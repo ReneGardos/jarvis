@@ -1,23 +1,29 @@
 // Maler Lærredets scener på et canvas (1000 × 700). Bruges af Lærredet og af Bordet, så en tegning ser ens ud begge steder.
-import { H, W, center, frameAt, outline, view } from "./sketch.js";
+import { H, W, center, curve, frameAt, outline, view } from "./sketch.js";
 import { paintBack } from "./sketch-back.js";
 import { moveScene } from "./sketch-move.js";
 
+const tone = (h, k) => { const c = [1, 3, 5].map((i) => parseInt((h.length === 4 ? "#" + [...h.slice(1)].map((x) => x + x).join("") : h).slice(i, i + 2), 16)); return `rgb(${c.map((v) => Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k))).join(",")})`; };
+/** Lyset falder oppe fra venstre: større flader bliver lidt lysere foroven og mørkere forneden, så tegningen ikke er flad. */
+function light(c, p, fill) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of p) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if ((x1 - x0) * (y1 - y0) < 260 || !/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(fill)) return fill; const g = c.createLinearGradient(x0 + (x1 - x0) * 0.3, y0, x0 + (x1 - x0) * 0.7, y1); g.addColorStop(0, tone(fill, 0.13)); g.addColorStop(0.45, fill); g.addColorStop(1, tone(fill, -0.15)); return g;
+}
 /** Én figur. k < 1 = på vej ind (toner og vokser frem). */
 export function paintShape(c, sh, k = 1) {
   if (k <= 0) return;
   c.save();
-  c.globalAlpha *= Math.min(1, k);
+  c.globalAlpha *= Math.min(1, k) * (sh.opacity ?? 1);
   if (k < 1) { const [cx, cy] = center(sh); const z = 0.6 + 0.4 * k; c.translate(cx, cy); c.scale(z, z); c.translate(-cx, -cy); }
   c.lineJoin = "round"; c.lineCap = "round";
   if (sh.kind === "text") {
     c.font = `600 ${sh.size}px system-ui, sans-serif`; c.textAlign = "center"; c.textBaseline = "alphabetic"; c.fillStyle = sh.fill; c.fillText(sh.text, sh.x, sh.y);
   } else if (sh.kind === "line") {
-    c.beginPath(); sh.points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+    c.beginPath(); (sh.smooth ? curve(sh.points) : sh.points).forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
     c.strokeStyle = sh.stroke !== "none" ? sh.stroke : sh.fill !== "none" ? sh.fill : "#fff"; c.lineWidth = sh.width; c.stroke();
   } else {
     const p = outline(sh, 64); c.beginPath(); p.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath();
-    if (sh.fill !== "none") { c.fillStyle = sh.fill; c.fill(); }
+    if (sh.fill !== "none") { c.fillStyle = sh.flat || sh.opacity < 1 ? sh.fill : light(c, p, sh.fill); c.fill(); }
     if (sh.stroke !== "none" && sh.width > 0) { c.strokeStyle = sh.stroke; c.lineWidth = sh.width; c.stroke(); }
   }
   c.restore();
