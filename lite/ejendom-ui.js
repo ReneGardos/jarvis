@@ -76,6 +76,7 @@ export function partsHTML(d) {
   return `${husMaal}<div class="ej-parts">
     ${tm ? `<div class="row" style="gap:6px;align-items:center"><b class="grow">Taget – målt på luftfotoet</b>${typeSel}</div><table class="ej-kv">${tagRows}</table>` : ""}
     ${dele.length ? `<b style="display:block;margin-top:8px">Bygninger på grunden – målt</b><p class="muted" style="font-size:11.5px;margin:2px 0 4px">Nummer = tallet på luftfotoet. Ret typen, hvis den er forkert – "Del af huset" lægges sammen med huset i Tegning.</p><table class="ej-kv ej-ptab">${partRows}</table>` : ""}
+    ${(() => { let u = []; try { u = (houseFromDossier({ ...d, husHelt: false }).model.site?.udhuse || []).filter((x) => x.udskilt); } catch {} return u.length || d.husHelt ? `<div class="row" style="gap:8px;align-items:center;margin-top:8px"><p class="muted grow" style="font-size:12px;margin:0">${d.husHelt ? "Hele kortets omrids regnes som huset." : `Kortets omrids er større end husets areal. ${u.map((x) => x.areal + " m²").join(" og ")} er skilt fra som udhus.`}</p><button type="button" class="btn sm" data-helt>${d.husHelt ? "Skil skure fra igen" : "Det hele er huset"}</button></div>` : ""; })()}
     ${tm ? "" : `<p class="muted" style="font-size:12px">Taget måles, når luftfotoet er hentet.</p>`}</div>`;
 }
 
@@ -181,6 +182,7 @@ export function mountDossier(host) {
     const box = $("#ejParts"); if (!box) return;
     box.innerHTML = partsHTML(d);
     box.querySelectorAll("[data-flip]").forEach((b) => (b.onclick = () => { const i = +b.dataset.flip, t = d.tagMaal?.tag?.[i]; const cur = d.tagValg?.[i] || t?.ridge || "x"; d.tagValg = { ...(d.tagValg || {}), [i]: cur === "x" ? "y" : "x" }; flipLine(d, i); persist(d); paintAir(d); paintParts(d); toast("Rygningen er vendt – byg huset igen i Tegning for at se det"); }));
+    const hb = box.querySelector("[data-helt]"); if (hb) hb.onclick = () => { d.husHelt = !d.husHelt; persist(d); paintParts(d); toast(d.husHelt ? "Hele omridset regnes nu som huset – byg huset igen i Tegning" : "Skurene skilles fra – byg huset igen i Tegning"); };
     const ts = box.querySelector("[data-rooftype]"); if (ts) ts.onchange = () => { d.tagValg = { ...(d.tagValg || {}), type: ts.value || undefined }; if (!ts.value) delete d.tagValg.type; persist(d); paintParts(d); };
     box.querySelectorAll("[data-part]").forEach((sel) => (sel.onchange = () => { d.deleTyper = { ...(d.deleTyper || {}), [sel.dataset.part]: sel.value }; persist(d); paintParts(d); toast(`Bygning ${+sel.dataset.part + 2}: ${sel.value}`);
       if (sel.value === "Del af huset" || d.tagMaal) { d.tagMaal = null; measureAll(d, houseFromDossier).then(() => { persist(d); paintAir(d); paintParts(d); }).catch(() => {}); } }));

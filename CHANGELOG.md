@@ -1,5 +1,10 @@
 # Changelog
 
+## App v370 – Skure og garager bliver ikke længere en del af huset
+- **Hus fra adresse:** er et skur eller en garage bygget sammen med huset, tegner kortet dem ofte som ét omrids. Kender Jarvis husets eget areal (BBR eller boligareal), skilles de fløje fra, der gør omridset for stort, og tegnes som udhuse på grunden – ikke som stue og værelser.
+- En bygning, der står op ad huset, regnes kun som "del af huset", når husets areal ellers ikke passer. Før blev den lagt sammen med boligen.
+- Under Ejendom → Bygninger på grunden står der, hvad der er skilt fra. Knappen "Det hele er huset" fortryder det.
+
 ## v369 – Samtaler fra telefonen dukker op på iPad'en med det samme
 
 - **Rettet:** Når iPad'en hentede samtaler fra telefonen, blev chatten ikke tegnet om. Man så den gamle udgave (uden telefonens seneste beskeder), og telefonens nye samtaler kom først i menuen, når man gik ud og ind af chatten. Nu vises de med det samme, og chatten står ved sidste svar.
