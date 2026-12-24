@@ -233,7 +233,7 @@ body .cad-app.ws .btn { min-height: 44px; padding: 0 16px; border: 0; border-rad
 .ws .kl-note { padding: 12px 14px; border: 0; border-radius: 12px; background: rgba(232,176,75,.12); color: #f0d7a5; font-size: 13px; line-height: 1.5; }
 
 /* Hologram kun hvor der er plads (findes også i menuen) */
-@container ws (max-width: 1099px) { .ws-holo { display: none; } }
+@container ws (max-width: 699px) { .ws-holo { display: none; } }   /* iPad har plads til hologram-knappen; på telefon ligger den under ⋯ */
 /* iPad stående: kun tekst i tilstandene */
 @container ws (min-width: 700px) and (max-width: 1099px) { .ws-modes button svg { display: none; } .ws-modes button { padding: 0 12px; } .ws-modes { position: static; transform: none; margin-left: auto; } .ws-end { margin-left: 0; } .ws .pe-status > .pe-kbd { display: none !important; } }
 /* Lav skærm (iPad liggende, små bærbare): slankere værktøjsø */

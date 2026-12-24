@@ -1,11 +1,14 @@
 # Changelog
 
-## v373 – Træk og slip: finger, vægge, døre og vinduer i 3D
+## v374 – Træk og slip: finger, vægge, døre og vinduer i 3D
 
 - **Fingertræk fra menuen virker nu på telefon og iPad:** hold et øjeblik på et element og træk det ud (et lodret strøg ruller stadig listen). Før blev trækket afbrudt.
 - **Skillevæg** i menuen Indsæt: slip den i et rum, så deler den rummet fra væg til væg på den korte led. Træk en dør ind i den bagefter.
 - **Døre og vinduer i 3D:** tryk på en dør eller et vindue for at vælge den, træk den så langs væggen – eller slet den.
 - **Ikke oven i hinanden:** et møbel, der slippes oven i et andet, rykkes til nærmeste frie plads (aldrig gennem en væg). Tæpper og lamper må gerne ligge under og hænge over.
+## v373 – Hologram-knap på iPad
+
+- På iPad lå hologrammet kun gemt under ⋯ i Tegning. Nu står knappen (sekskanten) i toplinjen på iPad og computer, og den åbner hologrammet til at se: tryk på en del for mål, og byg huset op i trin. “✎ Rediger” findes inde i hologrammet.
 
 ## v372 – Samtaler kan ikke længere forsvinde mellem enhederne, og du kan se, om de deles
 
