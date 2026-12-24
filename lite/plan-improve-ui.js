@@ -1,6 +1,6 @@
 // Fanen Planløsning: hele nye planløsninger til huset – idé for idé, med flere varianter, før/efter-tegninger,
 // 3D-forhåndsvisning (uden at røre tegningen), pris og omfang. Regnearbejdet ligger i plan-improve.js; her er kun skærmen.
-import { modernScore, improvements, storeForslag, planSvg, planDiff, scopeOf, roomRects, haveside, medHaveside, HAVESIDER, GRAD, FARVER, PRISKILDER, bygSelv, afOensker, harOensker, medOensker, STD_OENSKER, planStil, medStil, STILE, VALG, DANSKE } from "./plan-improve.js";
+import { modernScore, improvements, storeForslag, planSvg, planDiff, scopeOf, roomRects, haveside, medHaveside, HAVESIDER, GRAD, FARVER, PRISKILDER, bygSelv, afOensker, harOensker, medOensker, STD_OENSKER, planStil, medStil, STILE, VALG, DANSKE, pladsAf } from "./plan-improve.js";
 import { mesh3d } from "./cad.js";
 import { CATALOG } from "./cad-items.js";
 
@@ -64,6 +64,10 @@ const CSS = `
 .pl-boks p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; } .pl-boks ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.45; display: grid; gap: 4px; } .pl-boks ul small { color: var(--muted); } .pl-boks a { color: var(--accent); }
 .pl-ikke { margin: 0 0 12px; padding: 9px 11px; border-radius: 12px; background: rgba(255, 93, 93, .12); border: 1px solid rgba(255, 93, 93, .35); font-size: 13px; line-height: 1.45; }
 .pl-opf { margin: 0 0 12px; font-size: 13px; line-height: 1.5; } .pl-opf .op { color: #5fd47a; margin-right: 8px; display: inline-block; } .pl-opf .ned { color: #ffb3b3; margin-right: 8px; display: inline-block; }
+.pl-plads { display: grid; gap: 0; font-size: 12.5px; margin: 6px 0; } .pl-plads div { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 6px 0; border-bottom: 1px solid var(--line); } .pl-plads b { font-weight: 650; } .pl-plads span { color: var(--muted); white-space: nowrap; } .pl-plads small { grid-column: 1 / -1; color: var(--muted); line-height: 1.35; } .pl-plads .smal small { color: #f1cf95; } .pl-plads .trang small { color: #ffb3b3; }
+.pl-act .tre { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .pl-prv { margin: 0 0 12px; padding: 10px 12px; border-radius: 14px; background: rgba(110, 231, 160, .12); border: 1px solid rgba(110, 231, 160, .4); font-size: 13.5px; line-height: 1.45; } .pl-prv .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+#plProeve { position: fixed; z-index: 40; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 16px); display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; border-radius: 999px; background: rgba(13, 36, 26, .96); border: 1px solid #6ee7a0; box-shadow: 0 8px 28px rgba(0, 0, 0, .45); color: #e9eef5; font: 600 12.5px Inter, system-ui, sans-serif; }
+#plProeve span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; } #plProeve button { flex: 0 0 auto; min-height: 36px; padding: 0 11px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .25); background: none; color: inherit; font: inherit; cursor: pointer; } #plProeve button.ok { background: #6ee7a0; color: #04121a; border-color: #6ee7a0; }
 .pl-blink { animation: plBlink .55s ease-in-out infinite alternate; } @keyframes plBlink { from { opacity: 1; } to { opacity: .15; } }
 @media (min-width: 760px) { .pl-plans { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .pl-plans[data-vis] figure { display: block !important; } .pl-vis { display: none; } .pl-3d { display: block; margin-top: 10px; } .pl-3d canvas { height: 420px; } .pl-tip { display: none; } .pl-act { grid-template-columns: 1.3fr 1fr; } }
 @media (prefers-reduced-motion: reduce) { .pl-mark, .pl-blink { animation: none; } }`;
@@ -101,16 +105,47 @@ function prisHtml(o) {
       <ul class="pl-noter">${o.noter.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>
       <p class="pl-kilder">Kilder: ${PRISKILDER.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>`).join(" · ")} · appens egne materialepriser. Poster mærket “skøn” har ingen sikker kilde.</p></details></section>`;
 }
+/** Hvor meget plads er der i forslaget: rummenes indvendige mål og det trangeste sted omkring møblerne. */
+function pladsHtml(v) {
+  let p; try { p = pladsAf(v.m); } catch { return ""; } if (!p.rum.length) return ""; const m1 = (mm) => (mm / 1000).toFixed(1).replace(".", ",");
+  return `<details class="pl-det"><summary>Hvor meget plads er der? ${p.smalle ? `(${p.smalle} ${p.smalle === 1 ? "smalt sted" : "smalle steder"})` : "(god plads)"}</summary><div class="pl-plads">${[...p.rum].sort((a, b) => b.m2 - a.m2).map((r) => `<div class="${r.status}"><b>${esc(r.navn)}</b><span>${r.b ? `${m1(r.b)} × ${m1(r.d)} m · ` : "vinklet · "}${dk(r.m2)} m²</span>${r.tekst && r.status !== "tom" ? `<small>${esc(r.tekst)}</small>` : ""}</div>`).join("")}</div>
+    <p class="pl-groft">Målene er indvendige og afrundede. Røde og gule mållinjer på tegningen viser, hvor der er smalt. Sæt forslaget ind i 3D for at gå rundt og måle selv.</p></details>`;
+}
 function rumHtml(v) {
   const col = (l, title) => `<div style="display:block;border:0;padding:0"><h5>${title}</h5>${l.map((r) => `<div${r.ny ? ' class="ny"' : ""}><span>${esc(r.navn)}</span><span>${dk(r.m2)} m²</span></div>`).join("")}</div>`, ord = (l) => [...l].sort((p, q) => q.m2 - p.m2);
   return `<details class="pl-det"><summary>Rummene før og efter</summary><div class="pl-rum">${col(ord(v.foer), "I dag")}${col(ord(v.rum), "Forslaget")}</div></details>`;
 }
+
+// ---------------- Prøv forslaget i den rigtige tegning (Plan og 3D) – og gå tilbage til huset, som det var ----------------
+const FOER = "jarvis_plan_foer"; let foer = null, barT = 0, barApi = null;
+const hentFoer = () => { if (foer) return foer; try { const j = JSON.parse(localStorage.getItem(FOER) || "null"); if (j?.walls?.length) foer = j; } catch {} return foer; };
+const glemFoer = () => { foer = null; try { localStorage.removeItem(FOER); } catch {} };
+const udenFlag = (m) => { const n = { ...m, meta: { ...(m.meta || {}) } }; delete n.meta.planProeve; return n; };
+/** I 3D tages taget af, så man ser ned i rummene (kan slås til igen under Vis). */
+const tagAf = () => setTimeout(() => { try { document.querySelector('.v3d-laymenu [data-v="roof"][aria-pressed="true"]')?.click(); } catch {} }, 500);
+function fjernBar() { clearInterval(barT); barT = 0; document.getElementById("plProeve")?.remove(); }
+/** Den lille bjælke, der følger med rundt i Plan og 3D, mens et forslag prøves. */
+function visBar(navn, api) {
+  barApi = api; let bar = document.getElementById("plProeve");
+  if (!bar) { bar = document.createElement("div"); bar.id = "plProeve"; bar.setAttribute("role", "status"); document.body.appendChild(bar); }
+  bar.innerHTML = `<span>Prøver: ${esc(navn)}</span><button type="button" data-b="plan">Plan</button><button type="button" data-b="3d">3D</button><button type="button" data-b="tilbage">Tilbage</button><button type="button" class="ok" data-b="behold">Behold</button>`;
+  bar.querySelector('[data-b="plan"]').onclick = () => barApi.setPane("plan"); bar.querySelector('[data-b="3d"]').onclick = () => { barApi.setPane("3d"); tagAf(); };
+  bar.querySelector('[data-b="tilbage"]').onclick = () => tilbage(barApi); bar.querySelector('[data-b="behold"]').onclick = () => behold(barApi);
+  const place = () => { const b = document.getElementById("plProeve"); if (!b) return clearInterval(barT); const hostEl = document.querySelector(".ws-host"); if (!hostEl || !hostEl.getBoundingClientRect().height) return fjernBar();   // Tegning er lukket
+    const m = barApi.getModel?.(); if (m && !m.meta?.planProeve) return fjernBar();                                                                                        // fortrudt eller erstattet et andet sted
+    const bund = [".ws-top", ".ws-modes", ".ws-sub"].map((q) => document.querySelector(q)).filter((e) => e && e.getBoundingClientRect().height).reduce((y, e) => Math.max(y, e.getBoundingClientRect().bottom), 0); b.style.top = Math.round(bund + 8) + "px"; };
+  place(); clearInterval(barT); barT = setInterval(place, 700);
+}
+function tilbage(api) { const f = hentFoer(); fjernBar(); if (!f) { api.toast("Huset fra før kunne ikke findes – brug ↶ Fortryd i Plan."); return; } api.setModel(f); glemFoer(); api.refresh(); api.setPane("forbedr"); api.toast("Du er tilbage ved dit hus, som det var."); }
+function behold(api) { const m = api.getModel?.(); fjernBar(); glemFoer(); if (m?.meta?.planProeve) { api.setModel(udenFlag(m)); api.refresh(); } api.toast("✓ Forslaget er nu din tegning. Fortryd med ↶."); }
 
 /** Tegn fanen. api: { setModel, refresh, setPane, toast, focusPlan(box, markFn), ask(), talk(), threeUrl }. */
 export function renderImprove(host, m, api) {
   if (!host) return;
   if (!document.getElementById("plCss")) { const s = document.createElement("style"); s.id = "plCss"; s.textContent = CSS; document.head.appendChild(s); }
   stop3d();
+  // Prøves et forslag i tegningen lige nu, regnes forslagene stadig ud fra huset, som det var
+  const prv = m?.meta?.planProeve || null, live = m; if (prv) { const f = hentFoer(); if (f) m = f; visBar(prv, api); } else if (document.getElementById("plProeve")) fjernBar();
   if (!m?.walls?.length) { host.innerHTML = `<div class="empty">Tegn eller hent et hus først – så foreslår Jarvis nye planløsninger.</div>`; return; }
   if (st.m !== m) { st.m = m; st.vari = {}; st.vis = "efter"; try { st.hv = haveside(m); } catch { st.hv = {}; } try { st.sc = modernScore(m); } catch { st.sc = { score: 0, punkter: [] }; } try { st.F = storeForslag(m); } catch (e) { console.warn("planløsning", e); st.F = []; } try { st.smaa = improvements(m); } catch { st.smaa = []; } try { st.stil = planStil(m); } catch { st.stil = { id: null }; }
     // Dit eget forslag følger med, når tegningen kun har fået nyt valg (haveside, stil, ønsker)
@@ -124,10 +159,16 @@ export function renderImprove(host, m, api) {
   F.push(...st.F); if (st.egen?.v) F.push({ id: "egen", titel: "Dit eget", ide: "Sat sammen af dine egne valg under “Ret forslaget”.", varianter: [st.egen.v] });
   if (st.ide >= F.length) st.ide = 0;
   const I = F[st.ide], vi = I ? Math.min(st.vari[I.id] || 0, I.varianter.length - 1) : 0, v = I?.varianter[vi];
-  const use = (mm, titel, d) => { api.setModel(mm); api.refresh(); api.setPane("plan"); const n = antal(d); try { api.focusPlan?.(houseBox(mm), (s) => changeMarks(d, s)); } catch (e) { console.warn(e); } api.toast(`✓ ${titel} er tegnet ind${n ? ` – ${n} ændringer blinker på planen` : ""}. Fortryd med ↶.`); };
+  /** Sæt forslaget ind i den rigtige tegning og vis det i Plan (2D) eller 3D. Huset fra før gemmes, så man kan gå tilbage. */
+  const proev = (mm, titel, d, pane) => { if (!hentFoer() || !prv) { foer = m; try { localStorage.setItem(FOER, JSON.stringify(m)); } catch {} }
+    api.setModel({ ...mm, meta: { ...(mm.meta || {}), planProeve: titel } }); api.refresh(); api.setPane(pane); visBar(titel, api); if (pane === "3d") tagAf();
+    if (pane === "plan") { try { api.focusPlan?.(houseBox(mm), (s) => changeMarks(d, s)); } catch (e) { console.warn(e); } }
+    api.toast(pane === "3d" ? `${titel} står nu i 3D uden tag – drej huset, eller tryk “Gå ind” og “Mål”. “Tilbage” øverst giver dig dit hus igen.` : `${titel} er sat ind i Plan med møbler og mål. “Tilbage” øverst giver dig dit hus igen.`); };
+  const use = (mm, titel, d) => { fjernBar(); glemFoer(); api.setModel(mm); api.refresh(); api.setPane("plan"); const n = antal(d); try { api.focusPlan?.(houseBox(mm), (s) => changeMarks(d, s)); } catch (e) { console.warn(e); } api.toast(`✓ ${titel} er tegnet ind${n ? ` – ${n} ændringer blinker på planen` : ""}. Fortryd med ↶.`); };
   host.innerHTML = `<div class="plw">
   <details class="pl-score"><summary><div class="pi-ring" style="--p:${sc.score}"><b>${sc.score}</b><small>af 100</small></div><div><b>Moderne-tjek: ${sc.score} af 100</b><small>${sc.punkter.filter((p) => p.ok).length} af ${sc.punkter.length} punkter er opfyldt i dag</small></div><i>Se punkter</i></summary>
     <ul class="pi-check">${sc.punkter.map((p) => `<li class="${p.ok ? "ok" : "no"}"><i>${p.ok ? "✓" : "✕"}</i><div><b>${esc(p.navn)}</b><small>${esc(p.tekst)}</small></div></li>`).join("")}</ul></details>
+  ${prv ? `<div class="pl-prv"><b>Du prøver “${esc(prv)}” i tegningen.</b> Plan og 3D viser forslaget med møbler og mål. Forslagene herunder er stadig regnet ud fra dit hus, som det var.<div class="row"><button class="btn" type="button" data-pl-prv="plan">Se i Plan</button><button class="btn" type="button" data-pl-prv="3d">Se i 3D</button><button class="btn" type="button" data-pl-prv="tilbage">Tilbage til mit hus</button><button class="btn primary" type="button" data-pl-prv="behold">Behold forslaget</button></div></div>` : ""}
   ${I ? `<h3 class="pl-h">Nye planløsninger til dit hus</h3><p class="pl-sub">${st.F.length} idéer og ${st.F.reduce((n, x) => n + x.varianter.length, 0)} forslag, der er tydeligt forskellige. Bad og wc bliver, hvor de er. Vægge må stå nye steder, og nogle varianter flytter køkkenet eller sætter et nyt vindue i ydervæggen – det står på varianten og er med i prisen.</p>
   <div class="pl-have" role="group" aria-label="Havesiden"><b>Haven ligger mod</b><span class="seg">${HAVESIDER.map(([k, t]) => `<button type="button" data-pl-have="${k}" aria-pressed="${hv.side === k}">${t}</button>`).join("")}</span><small>${hv.kilde === "valgt" ? "Valgt af dig. Terrassedør og opholdsrum lægges mod haven." : hv.kilde === "grund" ? "Gættet ud fra grunden (siden med mest grund). Ret den, hvis det er forkert." : hv.side ? "Gættet ud fra de største vinduer. Vælg den rigtige side, så retter forslagene sig efter den." : "Vælg siden, så lægger forslagene terrassedør og opholdsrum mod haven."} Nord er op på tegningen.</small></div>
   <div class="pl-have" role="group" aria-label="Stil"><b>Din stil</b><span class="seg s4">${Object.entries(STILE).map(([k, x]) => `<button type="button" data-pl-stil="${k}" aria-pressed="${stil.id === k}">${x.navn}</button>`).join("")}<button type="button" data-pl-stil="" aria-pressed="${!stil.id}">Ingen</button></span><small>${stil.id ? `${esc(STILE[stil.id].tekst)} ${stil.kilde === "indretning" ? "Taget fra din stil under Design → Indretning." : stil.kilde === "design" ? "Gættet ud fra husets design – ret den, hvis det er forkert." : ""} De forslag, der passer bedst, står først.` : "Vælg en stil, så står de forslag, der passer bedst til den, først – og hvert forslag siger hvorfor."}</small></div>
@@ -146,7 +187,7 @@ export function renderImprove(host, m, api) {
     ${I.id === "egen" && st.egen.ikke.length ? `<div class="pl-ikke"><b>Kunne ikke lade sig gøre i dette hus:</b> ${esc(st.egen.ikke.join("; "))}.</div>` : ""}
     <div class="pl-fit"><b>Derfor passer det til dit hus</b><p>${esc(v.passer)}</p></div>
     <div class="pl-vis" role="tablist" aria-label="Visning">${[["foer", "I dag"], ["efter", "Forslaget"], ["3d", "3D"]].map(([k, t]) => `<button type="button" role="tab" data-pl-vis="${k}" aria-selected="${st.vis === k}">${t}</button>`).join("")}</div>
-    <div class="pl-plans" data-vis="${st.vis}"><figure class="foer" data-pl-flip="efter">${planSvg(m, { diff: v.diff, side: "foer", have: hv.side })}<figcaption>I dag</figcaption></figure><figure class="efter" data-pl-flip="foer">${planSvg(v.m, { diff: v.diff, have: hv.side })}<figcaption>Forslaget</figcaption></figure></div>
+    <div class="pl-plans" data-vis="${st.vis}"><figure class="foer" data-pl-flip="efter">${planSvg(m, { diff: v.diff, side: "foer", have: hv.side })}<figcaption>I dag</figcaption></figure><figure class="efter" data-pl-flip="foer">${planSvg(v.m, { diff: v.diff, have: hv.side, plads: true })}<figcaption>Forslaget</figcaption></figure></div>
     <div class="pl-3d"><div class="pl-3dmsg">Henter 3D …</div></div>
     <p class="pl-tip">Tryk på tegningen for at skifte mellem i dag og forslaget</p>
     ${legend(v.diff)}
@@ -156,15 +197,18 @@ export function renderImprove(host, m, api) {
     ${v.valg ? `<details class="pl-boks" data-boks="ret"${st.aaben.ret ? " open" : ""}><summary>Ret forslaget <i>Slå greb til og fra</i></summary><div class="ind">
       ${VALG.filter((x) => !x.kun || x.kun(v.valg)).map((x) => x.type === "ja" ? `<label class="pl-felt"><span>${esc(x.navn)}</span><input type="checkbox" data-pl-valg="${x.id}"${v.valg[x.id] ? " checked" : ""}></label>` : `<div class="pl-felt"><span>${esc(x.navn)}</span><select data-pl-valg="${x.id}">${x.muligheder.map(([k, t]) => `<option value="${k}"${String(v.valg[x.id] || "") === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></div>`).join("")}
       <p>Hver ændring bygger huset om med det samme og lægger resultatet i fanen “Dit eget”. Bad og wc flyttes ikke. Vil du rykke en bestemt væg, så brug forslaget og ret i Plan – eller sig det til Jarvis.</p></div></details>` : ""}
+    ${pladsHtml(v)}
     ${rumHtml(v)}
     ${prisHtml(v.omfang)}
-    <div class="pl-act"><button class="btn primary" type="button" id="plUse">Brug forslaget</button><div class="two"><button class="btn" type="button" id="pl3d">Se i 3D</button><button class="btn" type="button" id="plHolo">◈ Hologram</button></div></div>
+    <div class="pl-act"><div class="tre"><button class="btn primary" type="button" id="plPlan">Sæt ind i Plan (2D)</button><button class="btn primary" type="button" id="plTre">Sæt ind i 3D</button></div><div class="two"><button class="btn" type="button" id="plUse">Brug forslaget</button><button class="btn" type="button" id="plHolo">◈ Hologram</button></div></div>
+    <p class="pl-tip" style="display:block">“Sæt ind” viser forslaget i den rigtige tegning med møbler, så du kan gå rundt og måle – og du kan altid gå tilbage til dit hus.</p>
   </article>` : `<div class="card"><h3 style="margin-top:0">Ingen hele planløsninger til dette hus</h3><p class="muted">Jarvis kan kun lægge et hus om, når væggene er vandrette og lodrette, og der er mindst fire rum og et køkken med navn. ${smaa.length ? "Der er stadig enkelte greb nedenfor." : "Sæt navne på rummene i Plan, og prøv igen."}</p></div>`}
   ${smaa.length ? `<details class="pl-smaa"${I ? "" : " open"}><summary>Enkelte små greb (${smaa.length})</summary>${smaa.map((p, i) => `<div class="pl-lille"><div><b>${esc(p.titel)}</b><small>${esc(p.hvorfor)}</small></div><button class="btn" type="button" data-pl-lille="${i}">Brug</button></div>`).join("")}</details>` : ""}
   <div class="card pi-ask"><h4>Har du selv en idé?</h4><p class="muted">Skriv eller sig den, så tegner Jarvis den ind – fx “gør badet 3 meter bredt”, “del stuen” eller “fjern væggen mellem køkken og stue”.</p><div class="row"><button class="btn" type="button" id="piAsk">✦ Skriv en ændring</button><button class="btn" type="button" id="piTalk">🎙 Sig det</button></div></div></div>`;
   const q = (s) => host.querySelector(s), again = () => renderImprove(host, m, api);
   host.querySelectorAll("[data-pl-ide]").forEach((b) => (b.onclick = () => { st.ide = +b.dataset.plIde; again(); }));
   host.querySelectorAll("[data-pl-have]").forEach((b) => (b.onclick = () => { if (b.getAttribute("aria-pressed") === "true" && hv.kilde === "valgt") return; const mm = medHaveside(m, b.dataset.plHave); api.setModel(mm); api.toast(`Haven ligger mod ${b.textContent.toLowerCase()} – forslagene er regnet om.`); api.refresh(); }));
+  host.querySelectorAll("[data-pl-prv]").forEach((b) => (b.onclick = () => { const k = b.dataset.plPrv; if (k === "tilbage") tilbage(api); else if (k === "behold") behold(api); else { api.setPane(k); if (k === "3d") tagAf(); } }));
   const gem = (mm, tekst) => { api.setModel(mm); api.toast(tekst); api.refresh(); };
   host.querySelectorAll("details[data-boks]").forEach((d) => (d.ontoggle = () => { st.aaben[d.dataset.boks] = d.open; }));
   host.querySelectorAll("[data-pl-stil]").forEach((b) => (b.onclick = () => { if (b.getAttribute("aria-pressed") === "true" && stil.kilde === "valgt") return; st.ide = 0; gem(medStil(m, b.dataset.plStil), b.dataset.plStil ? `${b.textContent} stil – de forslag, der passer bedst, står først.` : "Ingen stil valgt."); }));
@@ -180,7 +224,7 @@ export function renderImprove(host, m, api) {
   host.querySelectorAll("[data-pl-lille]").forEach((b) => (b.onclick = () => { const p = smaa[+b.dataset.plLille]; if (p) use(p.m, p.titel, planDiff(m, p.m)); }));
   if (v) {
     q("#plUse").onclick = () => use(v.m, `${I.titel} (${v.navn})`, v.diff);
-    q("#pl3d").onclick = () => { setVis("3d"); q(".pl-3d").scrollIntoView({ block: "center", behavior: "smooth" }); };
+    q("#plPlan").onclick = () => proev(v.m, `${I.titel} – ${v.navn}`, v.diff, "plan"); q("#plTre").onclick = () => proev(v.m, `${I.titel} – ${v.navn}`, v.diff, "3d");
     q("#plHolo").onclick = () => import("./holo-cad.js").then((Hc) => Hc.openHologram({ model: m, compare: { m: v.m, titel: `${I.titel} – ${v.navn}`, onUse: (mm) => use(mm, I.titel, planDiff(m, mm)) } })).catch((e) => api.toast("⚠️ Hologrammet kunne ikke åbnes: " + e.message));
     if (st.vis === "3d" || wide()) start3d(q(".pl-3d"), m, v, api);
   }
