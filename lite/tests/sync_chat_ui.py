@@ -129,6 +129,7 @@ async def main():
         await page.evaluate("document.getElementById('histBtn')?.click()")
         await page.wait_for_selector("#drawer:not(.hidden)", timeout=5000)
         assert "Carport fra telefonen" in await page.inner_text("#drawer"), "telefonens nye samtale skal stå i menuen"
+        assert "Delt med dine enheder" in await page.inner_text("#drawer"), "menuen skal vise, at samtalerne deles"
         await page.keyboard.press("Escape")
         await page.evaluate("document.getElementById('scrim')?.click()")
 

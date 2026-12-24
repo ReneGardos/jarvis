@@ -31,7 +31,7 @@ import { renderAccount } from "./account-ui.js";
 import { renderSeo } from "./seo-ui.js";
 import { renderApps, openApp } from "./apps-ui.js";
 import { renderImages, setStudioImage } from "./imgedit-ui.js";
-import { COLLECTIONS, scheduleSync, status as syncStatus, syncAll } from "./sync.js";
+import { COLLECTIONS, markConvDeleted, scheduleSync, status as syncStatus, syncAll } from "./sync.js";
 import { parse as parseCommand, execute as execCommand } from "./commands.js";
 import { runWidgetAsk, widgetAsk } from "./widget-chat.js";
 import { createTools } from "./tools.js";
@@ -91,6 +91,20 @@ function refreshShownConv() {
   save("conversations");
   renderChatAgain();                                      // ny version (beskeder fra den anden enhed) – kladden overlever
 }
+// Linjen nederst i samtalemenuen: deles samtalerne med dine andre enheder – og hvis ikke, hvorfor?
+function syncLineHTML() {
+  const t = (ms) => new Date(ms).toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" });
+  let cls = "ok", txt;
+  if (PREVIEW) return "";
+  if (!isConnected()) { cls = "warn"; txt = "Ikke logget ind – samtalerne deles ikke med dine andre enheder. Tryk for at logge ind."; }
+  else if (activeUser()) { cls = "warn"; txt = "Deles ikke, mens en anden bruger er valgt nedenfor."; }
+  else if (syncStatus.running) txt = "Henter samtaler fra dine andre enheder …";
+  else if (syncStatus.error) { cls = "warn"; txt = `Kunne ikke dele samtalerne: ${String(syncStatus.error).replace(/[.\s]+$/, "")}. Tryk for at prøve igen.`; }
+  else if (syncStatus.skipped?.includes("conversations")) { cls = "warn"; txt = "Samtalerne er for store til at blive delt lige nu."; }
+  else txt = syncStatus.last ? `Delt med dine enheder · opdateret ${t(syncStatus.last)}` : "Delt med dine enheder";
+  return `<button class="dw-sync ${cls}" id="dwSync" type="button">${ic(cls === "ok" ? "refresh" : "shield", 14)}<span>${esc(txt)}</span></button>`;
+}
+
 // Lige åbnet (opstart eller tilbage til appen) i en tom samtale: åbn den samtale, du sidst skrev i – også på en anden enhed.
 // Har du selv trykket "Ny samtale" for nylig, bliver du der.
 let freshOpen = true;
@@ -358,7 +372,7 @@ document.addEventListener("jarvis-ask", (e) => {
 $("#dashMenuBtn").addEventListener("click", (e) => { if (tab !== "home") go("home"); openDashMenu(e.currentTarget, go); });
 
 // ---------------- Samtale-drawer ----------------
-function openDrawer() { renderDrawer(); $("#drawer").classList.remove("hidden"); $("#scrim").classList.remove("hidden"); }
+function openDrawer() { renderDrawer(); if (isConnected() && !syncStatus.running && Date.now() - (syncStatus.last || 0) > 15000) syncNow().then(() => { if (!$("#drawer").classList.contains("hidden")) renderDrawer(); }); $("#drawer").classList.remove("hidden"); $("#scrim").classList.remove("hidden"); }
 function closeDrawer() { $("#drawer").classList.add("hidden"); $("#scrim").classList.add("hidden"); }
 function convTime(c) { return c.messages?.[c.messages.length - 1]?.ts || c.createdAt || 0; }
 function convGroup(ts) {
@@ -430,11 +444,16 @@ function renderDrawer() {
       ${groups.map((g) => `<div class="dw-group">${g.g}</div>${g.items.map(row).join("")}`).join("") || (pinned.length ? "" : `<div class="dw-empty">Ingen samtaler endnu. Tryk på "Ny samtale" for at komme i gang.</div>`)}
       <div class="dw-none dw-empty hidden">Ingen samtaler passer på søgningen.</div>
     </div>
+    ${syncLineHTML()}
     ${usersOn ? `<div class="dw-foot"><label>${ic("user", 15)}<select id="dwUser" aria-label="Aktiv bruger">
         <option value="">${esc((state.settings.profile?.navn || "Ejer").split(" ")[0])} (ejer)</option>
         ${state.users.map((u) => `<option value="${u.id}" ${state.settings.activeUser === u.id ? "selected" : ""}>${esc(u.name)}${u.admin ? " · admin" : ""}</option>`).join("")}
       </select></label></div>` : ""}`;
   $("#dwClose").onclick = closeDrawer;
+  $("#dwSync") && ($("#dwSync").onclick = async () => {
+    if (!isConnected()) { try { const G = await import("./login-gate.js"); await G.showLoginGate(); location.reload(); } catch {} return; }
+    $("#dwSync").classList.add("busy"); await syncNow({ opened: false }); renderDrawer();
+  });
   $("#dwUser") && ($("#dwUser").onchange = (e) => trySwitch(e.target.value || null));
   $("#dwNew").onclick = () => newChat(null);
   $("#dwTemp").onclick = () => newChat(null, true);
@@ -465,7 +484,7 @@ function renderDrawer() {
       if (act === "pin") { c.pinned = !c.pinned; save("conversations"); renderDrawer(); }
       if (act === "rename") { const t = prompt("Nyt navn:", c.title || ""); if (t && t.trim()) { c.title = t.trim().slice(0, 80); c.titled = true; save("conversations"); renderDrawer(); document.dispatchEvent(new CustomEvent("conv-title", { detail: c.id })); } }
       if (act === "move") { dwMoving = id; renderDrawer(); }
-      if (act === "del" && confirm(`Slet "${c.title || "samtalen"}"?`)) { state.conversations = state.conversations.filter((x) => x.id !== id); if (state.settings.currentConv === id) { state.settings.currentConv = null; save("settings"); if (tab === "chat") renderChatAgain(); } save("conversations"); renderDrawer(); }
+      if (act === "del" && confirm(`Slet "${c.title || "samtalen"}"?`)) { markConvDeleted(id); state.conversations = state.conversations.filter((x) => x.id !== id); if (state.settings.currentConv === id) { state.settings.currentConv = null; save("settings"); if (tab === "chat") renderChatAgain(); } save("conversations"); renderDrawer(); }
     };
   };
   $("#drawer").onclick = (e) => { if (!e.target.closest("#dwMenu") && !e.target.closest("[data-more]")) closeMenu(); };

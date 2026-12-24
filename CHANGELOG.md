@@ -1,9 +1,14 @@
 # Changelog
 
-## v372 – Hologram-knap på iPad
+## v373 – Hologram-knap på iPad
 
 - På iPad lå hologrammet kun gemt under ⋯ i Tegning. Nu står knappen (sekskanten) i toplinjen på iPad og computer, og den åbner hologrammet til at se: tryk på en del for mål, og byg huset op i trin. “✎ Rediger” findes inde i hologrammet.
 
+## v372 – Samtaler kan ikke længere forsvinde mellem enhederne, og du kan se, om de deles
+
+- **Sikrere deling:** En samtale bliver kun fjernet fra dine andre enheder, når du selv har slettet den. Før kunne en samtale, der af en eller anden grund manglede på én enhed (fx fordi lageret på iPad'en ikke kunne gemme), blive slettet fra serveren og dermed også fra telefonen.
+- **Ny linje nederst i samtalemenuen:** "Delt med dine enheder · opdateret kl. 15.12". Er du ikke logget ind, eller kan serveren ikke nås, står der det i stedet – tryk på linjen for at logge ind eller prøve igen.
+- Åbner du samtalemenuen, henter Jarvis samtidig det nyeste fra dine andre enheder.
 ## App v371 – Bordet forstår, hvad du vil have – også når det er noget helt andet
 - **"Gå ind og skriv et dokument i stedet"** laver nu et dokument og lægger raketten væk. Før blev sætningen sendt til tegneren, som malede et dokument oven på raketten (Renés iPhone 24/12 kl. 14.58).
 - Kun det, der tydeligt handler om tegningen, går til tegneren. Alt andet vurderes ud fra hele bordet og det, der blev sagt lige før.
