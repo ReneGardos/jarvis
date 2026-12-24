@@ -1,5 +1,12 @@
 # Changelog
 
+## v367 – Træk og slip i Plan og 3D
+
+- **＋ Indsæt** øverst til venstre i både Plan og 3D: en menu med alle møbler og inventar efter slags – og døre og vinduer.
+- **Træk og slip:** træk et element ud på tegningen og slip det, hvor det skal være. Eller tryk på det, og tryk så dér, hvor det skal stå.
+- **Stiller sig selv:** møbler, der hører til ved en væg (sofa, seng, køkken, skabe …), stiller sig op ad væggen med ryggen til, når de slippes tæt på den. Døre og vinduer sætter sig i den nærmeste væg, hvor der er plads.
+- **I 3D:** træk i et møbel for at flytte det. Et tryk vælger det – så kan det drejes eller slettes. Taget tages af, mens du indretter.
+
 ## v366 – Planløsning: sæt forslaget ind i Plan og 3D
 
 - **Sæt ind i Plan (2D)** og **Sæt ind i 3D:** forslaget lægges ind i den rigtige tegning med møbler, så du kan gå rundt og måle. I 3D tages taget af. En bjælke øverst følger med: Plan · 3D · **Tilbage** (dit hus, som det var) · **Behold**.
