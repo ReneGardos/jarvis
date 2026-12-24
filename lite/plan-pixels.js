@@ -207,5 +207,6 @@ export function planLikeness(gray, W, H) {
   const lys = lyse / N; if (lys < 0.4) return { plan: false, lys: Math.round(lys * 100) / 100, rum: 0 };
   let px = null; try { px = roomsFromPixels(gray, W, H); } catch {}
   const rum = (px?.regions || []).filter((r) => r.area >= N * 0.004 && r.area <= N * 0.45).length;
-  return { plan: rum >= 4, lys: Math.round(lys * 100) / 100, rum };
+  const huller = (px?.openings || []).length;   // døre og vinduer i væggene – det har indrammede kort og skemaer ikke
+  return { plan: rum >= 4 || (rum >= 3 && huller >= 3), sikker: rum >= 4 && huller >= 4, lys: Math.round(lys * 100) / 100, rum, huller };
 }
