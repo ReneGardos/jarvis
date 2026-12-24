@@ -2126,6 +2126,7 @@ async function renderMore(want = "") {
         <p class="muted">Sletter samtaler, hukommelse, viden og indstillinger her. Konti på din Jarvis-server berøres ikke. Kan ikke fortrydes – tag backup først.</p>
         <button class="btn danger" id="wipe">Slet alle data</button></div>`)}
     ${sec("avanceret", `<div class="card"><h3 style="margin-top:0">App-version</h3><div id="verSlot"></div></div>
+      <div class="card"><h3 style="margin-top:0">Fejl på denne enhed</h3><div id="fejlSlot"></div></div>
       ${selfEditCardHTML()}
       <div class="card"><h3 style="margin-top:0">Slå en virksomhed op (CVR)</h3>
       <label>Søg på navn eller CVR-nummer
@@ -2234,6 +2235,7 @@ async function renderMore(want = "") {
   import("./connections-ui.js").then((C) => {
     const slot = $("#connSlot"), ver = $("#verSlot");
     if (ver) { ver.innerHTML = C.versionHTML(); C.wireVersion(ver); }
+    const fs0 = $("#fejlSlot"); if (fs0) import("./fejl.js").then(async (F) => { fs0.innerHTML = F.fejlKortHTML(); F.fejlKortWire(fs0, { toast, version: (await C.appVersion()) || F.fejlVersion() }); }).catch(() => {});
     if (!slot) return;
     slot.innerHTML = C.connectionsCardHTML(); C.wireConnections(slot, { go });
     const acc = () => { const tiles = [...slot.querySelectorAll(".svc")]; if (!tiles.length && !slot.querySelector(".conn-row")) return;
@@ -2294,6 +2296,8 @@ function showFatal(msg) {
   bar.textContent = "⚠️ " + String(msg).slice(0, 200);
 }
 addEventListener("error", (e) => { if (e.message && !/ResizeObserver|Script error/.test(e.message)) console.warn("fejl:", e.message); });
+// Skjulte fejl gøres synlige (fejl.js): gemmes på enheden og kan kopieres under Indstillinger → Avanceret
+import("./fejl.js").then((F) => F.fejlStart({ side: () => tab || "", vis: (t) => toast(`Noget gik galt: ${t.slice(0, 90)} – se Indstillinger → Avanceret → Fejl`, 7000) })).catch(() => {});
 // Fælles mail: alle mailfelter i appen får samme kontrol, og ethvert modul kan åbne mail-skriveren med en hændelse.
 installEmailInputs(document);
 addEventListener("jarvis:compose", (e) => openComposer(e.detail || {}));

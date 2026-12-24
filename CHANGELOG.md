@@ -1,10 +1,14 @@
 # Changelog
 
-## App v377 – Skure i husets omrids: vælg selv fløj for fløj, og ét stort rum deles rigtigt
+## App v378 – Skure i husets omrids: vælg selv fløj for fløj, og ét stort rum deles rigtigt
 - **Ejendom → Husets fløje på kortet:** hver fløj i kortets omrids vises med mål og retning ("Fløj mod øst, 10,5 × 4,7 m"). Vælg "Skur / udhus / garage", så tegnes den som udhus – også når Jarvis ikke kender husets areal. Valget huskes, når huset bygges igen.
 - **"Stuen er et skur" på ét stort rum:** går rummet både ind i huset og ud i en fløj, sættes der en væg i husets facadelinje, og kun fløjen tages ud. Resten af rummet bliver i boligen.
 - Mangler BBR, bruges bygningernes areal fra Boligsiden, hvis de er med i svaret – så kan skurene skilles fra af sig selv.
 - Når kortets omrids har fløje, og intet er skilt fra, står det nu i teksten efter "byg hus", sammen med hvad man kan gøre.
+## v377 – Skjulte fejl bliver synlige
+
+- Når et tryk “ikke gør noget”, er der næsten altid en fejl bag, som man ikke kan se på iPad og telefon. Nu viser Jarvis en kort besked, når det sker, og gemmer fejlen på enheden.
+- **Indstillinger → Avanceret → Fejl på denne enhed:** listen over de seneste fejl med side og tidspunkt. “Kopiér fejlliste” lægger den klar til at sende. Intet sendes automatisk.
 
 ## App v375 – "Stue/alrum er et skur": tag et rum ud af huset med ord
 - Er et skur, et udhus eller en garage tegnet som et rum i huset, så sig eller skriv det: "Stue/alrum er et skur", "depotet er ikke en del af huset" eller "gør værelse 5 til en garage". Rummet tages ud af boligen og står som bygning på grunden; væggen ind mod huset bliver ydervæg, og taget dækker kun huset.
