@@ -1,6 +1,6 @@
 # Changelog
 
-## App v366 – AI-arkitekt: tegningssæt, BIM og ændringer med før/efter
+## App v368 – AI-arkitekt: tegningssæt, BIM og ændringer med før/efter
 - **Tegningssæt som PDF:** 16–18 ark i A3 og rigtig målestok med titelfelt, tegningsnumre og revisioner: forside, situationsplan, planer, facader, snit, fundament, spær, opbygninger, detaljer, skemaer, materialer og 3D. Findes under Tegninger → Tegningssæt.
 - **BIM:** IFC med etager, vægge med lag, rum, tag, fundament og mængder. IFC kan læses ind igen, også fra andre programmer.
 - **Beskriv et hus på dansk eller engelsk** uden AI, også med garage og stil. Jarvis skriver, hvad den selv har valgt.
@@ -8,6 +8,19 @@
 - **Excel** med formler, spærliste, last-input, "Skil huset ad" og vejr i 3D.
 - **Rettet:** kiphøjden er nu ens i facade, snit, 3D, DXF, STEP og IFC. Udhæng måles fra murens yderside, så tagareal og kip kan være lidt større end før. Tilbygninger får deres eget tag i facader og CAD-filer. Bebygget areal passer på vinklede huse.
 - Status og mangler pr. krav: `docs/AI_ARKITEKT.md`.
+
+## v367 – Træk og slip i Plan og 3D
+
+- **＋ Indsæt** øverst til venstre i både Plan og 3D: en menu med alle møbler og inventar efter slags – og døre og vinduer.
+- **Træk og slip:** træk et element ud på tegningen og slip det, hvor det skal være. Eller tryk på det, og tryk så dér, hvor det skal stå.
+- **Stiller sig selv:** møbler, der hører til ved en væg (sofa, seng, køkken, skabe …), stiller sig op ad væggen med ryggen til, når de slippes tæt på den. Døre og vinduer sætter sig i den nærmeste væg, hvor der er plads.
+- **I 3D:** træk i et møbel for at flytte det. Et tryk vælger det – så kan det drejes eller slettes. Taget tages af, mens du indretter.
+
+## v366 – Planløsning: sæt forslaget ind i Plan og 3D
+
+- **Sæt ind i Plan (2D)** og **Sæt ind i 3D:** forslaget lægges ind i den rigtige tegning med møbler, så du kan gå rundt og måle. I 3D tages taget af. En bjælke øverst følger med: Plan · 3D · **Tilbage** (dit hus, som det var) · **Behold**.
+- **Hvor meget plads er der?** Hvert forslag viser rummenes indvendige mål (fx 3,9 × 3,2 m) og det trangeste sted omkring møblerne. På tegningen står målene i rummene, og smalle steder er markeret med cm.
+- Mens du prøver et forslag, er de andre forslag stadig regnet ud fra dit hus, som det var.
 
 ## App v365 – Design med rigtige mål på Bordet, 2D og 3D, med stemmen
 - **Huse:** "Tegn et hus på 120 kvadratmeter med tre værelser", "tegn et rum på 4 gange 5 meter", "byg en carport på 6 gange 4 meter". Planen kommer frem med rum, m² og mål. Arealet og ydermålene passer med det, der blev sagt. Uden AI.

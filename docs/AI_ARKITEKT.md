@@ -1,4 +1,4 @@
-# AI-arkitekten i Tegning (app v366)
+# AI-arkitekten i Tegning (app v368)
 
 Bygget oven på den eksisterende CAD-del. Ingen moduler er fjernet. Backup af main før arbejdet: grenen `backup/foer-arkitekt-2026-12-24`.
 

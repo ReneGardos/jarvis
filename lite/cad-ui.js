@@ -15,6 +15,7 @@ import { doorCheck, removeGuessedDoors } from "./holo-info.js";
 import { heatLoss, applyBuild, buildSummary, CONSTRUCTIONS, detailSectionSVG, layersOf, outwardSign, PRICES, roofThickness, takeoff, thicknessOf } from "./cad-build.js";
 import { detectRooms, facadeProSVG, sheetSVG, sitePlanSVG, skelDistances } from "./cad-plan.js";
 import { CATALOG as ITEMS } from "./cad-items.js";
+import { mountDrop, attach3d } from "./cad-drop-ui.js";
 import { deckPlates, upperItems, stairRise } from "./levels.js";
 import { siteParts, addSiteElement, removeSiteElement } from "./site-elements.js";
 import { duplicateProject, importBuilt, newId, openProjectsSheet, projectName, removeProject, thumbSVG, upsertProject } from "./cad-projects.js";
@@ -388,6 +389,9 @@ export function renderDrawing(host) {
   });
   // Planen viser én etage ad gangen; rettelser på en øvre etage gemmes i dens egen plan
   editor = mountPlanEditor($("#planEditor"), { get: () => levelView(getModel(), curLevel()), set: (m) => { const k = curLevel(); setModel(k ? mergeLevel(getModel(), k, m) : m); refresh(true); }, sections: () => planSections(getModel()) });
+  // Træk og slip i Plan: samme menu som i 3D
+  try { const lvlSet = (n) => { const k = curLevel(); setModel(k ? mergeLevel(getModel(), k, n) : n); refresh(); };
+    mountDrop($("#planEditor"), { kind: "plan", get: () => levelView(getModel(), curLevel()), set: lvlSet, toast, pointAt: (x, y) => editor.pointAt(x, y), surface: editor.surface, placed: (id) => setTimeout(() => editor?.selectItem?.(id), 60) }); } catch (e) { console.warn("træk og slip i Plan", e); }
   paintLevels();
   setPane(pane, true);
   refresh();
@@ -1012,7 +1016,7 @@ export { aiEditModel };
 
 // ---------------- Planløsning: hele nye planløsninger (skærmen ligger i plan-improve-ui.js) ----------------
 function renderImprove(m) {
-  renderImproveUI($("#cadImprove"), m, { setModel, refresh, setPane, toast, threeUrl: THREE_URL, focusPlan: (box, mark) => editor?.focus?.(box, mark), ask: () => $("#wsAsk")?.click(), talk: () => $("#wsTalk")?.click() });
+  renderImproveUI($("#cadImprove"), m, { setModel, getModel, refresh, setPane, toast, threeUrl: THREE_URL, focusPlan: (box, mark) => editor?.focus?.(box, mark), ask: () => $("#wsAsk")?.click(), talk: () => $("#wsTalk")?.click() });
 }
 
 // Fanen Indretning (Design): stil, gulve, vægge, møbler og fri plads. "Gå rundt og mål" åbner 3D i øjenhøjde med måleren slået til.
@@ -1461,7 +1465,7 @@ function build3d(THREE, host, m, quick) {
   for (const t of [...(m.items || []).map((x) => ({ ...x, floor: 0, z: 0 })), ...upperItems(m)]) {
     const c = ITEMS[t.type]; if (!c) continue;
     const q = ((t.rot || 0) % 180) === 90, h = t.type === "trappe" ? 1200 : c.h, tw = t.w || c.w, td = t.d || c.d;
-    if (t.type !== "trappe") { const o = furniture(THREE, { ...t, w: tw, d: td }, { ...c, h }, mat, FIN.palOf(m)); o.position.set(t.x, t.z + 8, -t.y); o.rotation.y = ((t.rot || 0) * Math.PI) / 180; scene.add(o); itemObjs.push(o); continue; }
+    if (t.type !== "trappe") { const o = furniture(THREE, { ...t, w: tw, d: td }, { ...c, h }, mat, FIN.palOf(m)); o.position.set(t.x, t.z + 8, -t.y); o.rotation.y = ((t.rot || 0) * Math.PI) / 180; if (!t.floor && t.id) o.userData.itemId = t.id; scene.add(o); itemObjs.push(o); continue; }
     const n = 13, rise = stairRise(m, t.floor) / n, sm = mat(0xb08a5e, { roughness: 0.7 });
     for (let i = 0; i < n; i++) { const st = new THREE.Mesh(new THREE.BoxGeometry(q ? td / n : tw, 40, q ? tw : td / n), sm); const along = -td / 2 + (i + 0.5) * td / n; st.position.set(t.x + (q ? along : 0), t.z + rise * (i + 1) - 20, -t.y - (q ? 0 : along)); st.castShadow = st.receiveShadow = true; scene.add(st); }
     // Vanger langs trappen, så den læses som én trappe og ikke løse brædder
@@ -1820,6 +1824,8 @@ function build3d(THREE, host, m, quick) {
     const r = cv.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), cam);
     return ray.intersectObjects(scene.children.filter((o) => (o.isMesh || o.isGroup) && o !== measG && o.visible && o !== ground && !o.userData.deco), true).find((h) => h.object.isMesh && !h.object.userData.deco) || ray.intersectObject(ground)[0];
   };
+  // Træk og slip i 3D: sæt møbler, døre og vinduer ind fra menuen, og flyt møbler ved at trække i dem (cad-drop-ui.js)
+  try { if (!curLevel()) attach3d({ THREE, cv, cam, box: $("#v3dWrap"), itemObjs, render, busy: () => measuring || walk, signal: off.signal }, { get: getModel, set: (n) => { setModel(n); refresh(); }, toast }); } catch (e) { console.warn("træk og slip i 3D", e); }
   cv.addEventListener("click", (e) => {
     if (!measuring || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
     const hit = hitAt(e); if (!hit) return;
