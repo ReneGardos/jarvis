@@ -81,7 +81,7 @@ export function cleanChart(c) {
   const items = (Array.isArray(c?.items) ? c.items : []).map((x) => (Array.isArray(x) ? { label: x[0], value: x[1] } : x)).map((x) => ({ label: String(x?.label ?? "").trim().slice(0, 40), value: typeof x?.value === "number" ? x.value : toNum(x?.value) })).filter((x) => x.label && Number.isFinite(x.value)).slice(0, 40);
   return { type: CHARTS[c?.type] ? c.type : "bar", title: String(c?.title || "").slice(0, 80), unit: String(c?.unit || "").slice(0, 10), items, from: ["ai", "app"].includes(c?.from) ? c.from : "" };
 }
-const chartType = (t) => (/lagkage|cirkel/.test(t) ? "pie" : /linje|kurve|udvikling/.test(t) ? "line" : /tabel/.test(t) ? "table" : /søjle/.test(t) ? "bar" : "");
+const chartType = (t) => (/lagkage|cirkel/.test(t) ? "pie" : /linje|kurve|udvikling/.test(t) ? "line" : /tabel|regneark|skema/.test(t) ? "table" : /søjle/.test(t) ? "bar" : "");
 /** Ret grafen med ord: "tilføj april 30", "sæt marts til 25", "fjern marts", "kald den omsætning". Ren funktion → ny graf eller null. */
 export function editChart(chart, text) {
   const t = norm(text); let m;
@@ -124,6 +124,7 @@ const insertRx = new RegExp(`^(?:tag (.+?) og )?(?:sæt|sætte|put|putte|læg|l�
 export function boardIntent(text, board) {
   const t = norm(text), P = (w, o) => resolvePanels(w, board, o), act = board.panels.find((p) => p.id === board.active); let m;
   if (!t) return null;
+  if (/^(?:glem|slet) (?:alt )?(?:det,? )?(?:du har lært|mine rettelser|hvad du har lært)$/.test(t)) return [{ op: "glem" }];
   if (/^(?:fortryd|fortryd det|nej fortryd|tag det tilbage)$/.test(t)) return [{ op: "undo" }];
   if (/^(?:ryd op|stil (?:dem|det hele|panelerne) (?:pænt )?op|arrangér|arranger|stil det (?:hele )?pænt|orden)$/.test(t)) return [{ op: "arrange" }];
   if (/^(?:luk alt|luk det hele|ryd bordet|tomt bord|fjern alt|fjern det hele|start forfra|ryd det hele)$/.test(t)) return [{ op: "close", ids: board.panels.map((p) => p.id) }];
@@ -140,8 +141,10 @@ export function boardIntent(text, board) {
     if (from.length && target) return [{ op: "insert", from, to: target }];
     if (from.length && isDok) return [{ op: "new", kind: "dok", title: "Dokument" }, { op: "insert", from, to: "$ny" }];
   }
+  // "lav den om til en pdf / et dokument" → et dokument med det, der ligger fremme
+  if ((m = /^(?:lav|gør|skift|omdan|forvandl|konvertér|konverter)(?: (.+?))?(?: om)? til (?:en |et )?(?:ny |nyt )?(?:pdf(?:fil)?|dokument|word-?dokument|rapport)$/.exec(t))) { const id = P(m[1] || "den")[0], p = board.panels.find((x) => x.id === id); if (p && p.kind !== "dok") return [{ op: "new", kind: "dok", title: p.title }, { op: "insert", from: [id], to: "$ny" }]; }
   // skift form
-  if ((m = /^(?:lav|gør|vis|skift|omdan|forvandl)(?: (.+?))?(?: om)?(?: til| i| som) (?:en |et )?(3d|3d-?tegning|3d-?model|2d|film|video|tegning|søjler|søjlegraf|søjlediagram|linje|linjegraf|kurve|lagkage|lagkagediagram|cirkeldiagram|tabel|graf)$/u.exec(t))) {
+  if ((m = /^(?:lav|gør|vis(?: mig)?|skift|omdan|forvandl)(?: (.+?))?(?: om)?(?: til| i| som) (?:en |et )?(3d|3d-?tegning|3d-?model|2d|film|video|tegning|søjler|søjlegraf|søjlediagram|linje|linjegraf|kurve|lagkage|lagkagediagram|cirkeldiagram|tabel|graf)$/u.exec(t))) {
     const w = m[1] || "den", ids = P(w); const p = board.panels.find((x) => x.id === ids[0]);
     if (p) {
       const v = m[2], ct = chartType(v);
@@ -186,7 +189,7 @@ export function boardIntent(text, board) {
   // flyer, plakat, invitation …
   if (wantsDesign(t) && !/^(?:åbn|start) /.test(t) && !/^tegn/.test(t) && !/kort over|(?:er|en|et|det) (?:kort|lille)$/.test(t)) return [{ op: "new", kind: "design", title: cap(t.replace(/^\S+ (?:mig )?(?:lige )?(?:en |et )?/, "")).slice(0, 60), said: String(text).trim() }];
   // graf
-  if ((m = new RegExp(`^${NEW} ${ART}((?:søjle|linje|lagkage|cirkel|kurve)?(?:graf|diagram)|kurve|tabel|lagkage)(?: frem)?(?:,? ?(?:over|af|med|for|på|som viser|der viser|:) ?(.+))?$`, "u").exec(t))) {
+  if ((m = new RegExp(`^${NEW} ${ART}((?:søjle|linje|lagkage|cirkel|kurve)?(?:graf|diagram)|kurve|tabel|regneark|skema|lagkage)(?: frem)?(?:,? ?(?:over|af|med|for|på|som viser|der viser|:) ?(.+))?$`, "u").exec(t))) {
     const type = chartType(m[1]) || "bar", d = m[2] && parseData(m[2]);
     if (d) return [{ op: "new", kind: "graf", title: d.title || "Graf", chart: cleanChart({ ...d, type: type === "bar" && !/søjle/.test(m[1]) && d.items.length > 8 ? "line" : type }) }];
     return [{ op: "new", kind: "graf", title: cap((m[2] || "Graf").replace(/^(?:min|mit|mine|vores) /, "")), type, about: m[2] || "" }];
@@ -292,7 +295,7 @@ export function closePanels(board, ids, bake = {}) {
   return arrange({ ...board, panels, active: gone.has(board.active) ? panels.at(-1)?.id || "" : board.active, focus: gone.has(board.focus) ? "" : board.focus });
 }
 /** Hvilken slags panel beder sætningen om ("graf", "dok" …), hvis den hører til på bordet – ellers "". Ren funktion. */
-export const boardKind = (text) => (wantsBoard(text) ? boardIntent(splitWishes(text)[0], emptyBoard())?.[0]?.kind || "bord" : "");
+export const boardKind = (text) => (wantsBoard(text, { voice: true }) ? boardIntent(splitWishes(text)[0], emptyBoard())?.[0]?.kind || "bord" : "");
 /** Skal sætningen åbne bordet, uanset hvor i appen René er? Ren funktion. */
 export function wantsBoard(text, { voice = false } = {}) {
   const t = norm(text);
@@ -311,12 +314,21 @@ export function wantsBoard(text, { voice = false } = {}) {
 
 // ---------- AI ----------
 /** Bordet beskrevet for AI'en. Ren funktion. */
+/** Nævner sætningen noget andet end en tegning? (dokument, graf, liste …) Så er den ikke til tegneren. Ren funktion. */
+export const foreign = (text) => /(?<!\p{L})(?:dokument\p{L}*|pdf\p{L}*|word|brev\p{L}*|rapport\p{L}*|notat\p{L}*|artikel|artiklen|graf|grafen|grafer|diagram\p{L}*|tabel\p{L}*|regneark\p{L}*|excel|flyer\p{L}*|plakat\p{L}*|opslag\p{L}*|præsentation\p{L}*|invitation\p{L}*|visitkort\p{L}*|liste\p{L}*|opgave\p{L}*|regning\p{L}*|faktura\p{L}*|kunde\p{L}*|mail\p{L}*|kalender\p{L}*|foto\p{L}*|hjemmeside\p{L}*|omsætning\p{L}*|kvadratmeter|m2|plantegning\p{L}*|skriv en|skriv et|skriv om)(?!\p{L})/iu.test(String(text || ""));
+/** Handler sætningen tydeligt om den tegning, der ligger fremme? Kun så går den direkte til tegneren. Ren funktion. */
+export function aboutDrawing(text, scene) {
+  const t = norm(text); if (!t || foreign(t)) return false; const has = (w) => new RegExp(`(?<!\\p{L})${w}[bdgklmnprst]?(?:en|et|n|t|r|er|erne|ene|ens|ets|s)?(?!\\p{L})`, "u").test(t);
+  if (Object.keys(scene?.objects || {}).some((n) => n.length > 2 && has(n.toLowerCase().replace(/\d+$/, "")))) return true;
+  if (/^(?:tegn|mal|farv|skitsér|skitser)(?!\p{L})/u.test(t)) return true;
+  return /^(?:gør|lav|sæt|flyt|drej|vend|spejl|tilføj|fjern|slet|giv|put|læg|farv|den|det|dem|og|også|lidt|mere|større|mindre)(?!\p{L})/u.test(t) && (/(?<!\p{L})(?:den|det|dem|farve\p{L}*|rød\p{L}*|blå\p{L}*|grøn\p{L}*|gul\p{L}*|sort\p{L}*|hvid\p{L}*|større|mindre|himmel|himlen|sol\p{L}*|baggrund\p{L}*|streg\p{L}*|cirkel|firkant|trekant|øje|øjne|vindue\p{L}*|dør\p{L}*|hjul|vinge\p{L}*|flamme\p{L}*|stjerne\p{L}*|sky\p{L}*|træ\p{L}*|hus|venstre|højre)(?!\p{L})/u.test(t));
+}
 export function describeBoard(board) {
   if (!board.panels.length) return "Bordet er tomt.";
   return board.panels.map((p) => `${p.id}${p.id === board.active ? " (aktiv)" : ""} ${p.kind} "${p.title}"` + (p.kind === "graf" ? ` ${p.chart.type}: ${p.chart.items.map((x) => `${x.label} ${x.value}`).join(", ")} ${p.chart.unit}` : p.kind === "tegning" ? ` visning ${p.mode}, ting: ${Object.keys(p.scene.objects || {}).join(", ") || "ingen"}` : p.kind === "dok" ? ` afsnit: ${p.doc.sections.map((s, i) => `${i + 1}) ${s.ref ? `[${s.ref}] ` : ""}${s.title || (s.md || s.items?.join("; ") || "billede").slice(0, 60)}`).join(" · ") || "tomt"}` : p.kind === "hus" && p.model ? ` ${husFacts(p.model, p.title)}` : p.kind === "ting" && p.spec ? ` ${tingFacts(p.spec)}` : p.kind === "svar" ? ` ${String(p.md).slice(0, 300)}` : p.kind === "liste" ? ` (${p.src})` : "")).join("\n").slice(0, 6000);
 }
 /** Planlæg: hvad skal ske på bordet? Bruges, når sætningen ikke forstås uden AI. Ren funktion. */
-export function boardPrompt(board, said) {
+export function boardPrompt(board, said, before = [], alt = "") {
   const sys = `Du er Jarvis og styrer et stort bord med paneler, mens René taler dansk. Gør PRÆCIS det, han beder om – ikke mere.
 Svar KUN med JSON: {"say":"meget kort svar på dansk (højst 12 ord)","do":[handlinger i rækkefølge]}
 Handlinger:
@@ -333,16 +345,25 @@ Handlinger:
 {"op":"insert","from":["p1"],"to":"p2"} (id "$ny" = det panel, du lige har lavet) · {"op":"pass","id":"p1","text":"det, der skal ændres i tegningen, designet, huset eller tingen, på dansk"}
 {"op":"mode","id":"p1","mode":"2d|3d|video"} · {"op":"focus","id":"p1"} · {"op":"close","ids":["p1"]} · {"op":"export","id":"p2","as":"pdf|png|film"}
 DOKUMENT = {"title":"…","subtitle":"…","sections":[{"title":"overskrift","md":"brødtekst (afsnit adskilt af tom linje)"},{"title":"…","items":["punkt","punkt"]},{"ref":"p1","title":"billedtekst"}]}
+{"op":"undo"} – tag det sidste tilbage
+Sådan tænker du:
+1. Hvad vil han HAVE? Et dokument, en tegning, en graf, en flyer, et hus, et svar …? Vælg den rigtige slags – også selv om noget helt andet ligger fremme.
+2. Nyt eller ret? Beder han om noget af en ANDEN slags end det aktive panel, så lav et nyt panel ("new"). Tegn ALDRIG et billede af et dokument, en graf eller en liste inde i en tegning. Brug kun "pass", når han retter på det, panelet viser.
+3. "i stedet" = han vil have det nye og ikke det gamle: lav det nye, og luk det gamle med "close".
+4. "nej", "forkert", "ikke det" = det sidste var en misforståelse: brug "undo" først, og gør så det, han mente.
+5. Et nyt dokument laves med "about" i stedet for "doc": {"op":"new","kind":"dok","title":"…","about":"hvad der skal stå"} – så skrives det bagefter. Har han ikke sagt, hvad det handler om, så udelad "about".
+6. Er du i tvivl, så gør det mest sandsynlige. Spørg kun, hvis du slet ikke kan gætte.
 Talegenkendelsen hører ofte forkert og staver efter lyden ("Læv en graf" = lav en graf, "Tejn Reket" = tegn en raket). Gæt på det, der lyder sådan.
 Regler: Skriv rigtig, færdig tekst på dansk – ingen pladsholdere. Kender du ikke tallene til en graf, så brug dit bedste skøn og skriv "(anslået)" i titlen.
 Er det bare snak eller et spørgsmål, så svar kort i "say"; kræver svaret mere end én sætning, så læg det i et "svar"-panel.`;
-  return [{ role: "system", content: sys }, { role: "user", content: `${describeBoard(board)}\n\nRené siger: "${String(said || "").slice(0, 1500)}"` }];
+  return [{ role: "system", content: sys }, { role: "user", content: `${describeBoard(board)}${before.length ? `\n\nLige før:\n${before.slice(-5).map((x) => `- René: "${x.said}"${x.did ? ` → ${x.did}` : ""}`).join("\n")}` : ""}\n\nRené siger: "${String(said || "").slice(0, 1500)}"${alt ? `\nEn anden talemodel hørte det som: "${String(alt).slice(0, 400)}". Brug den udgave – eller det, begge lyder som – der giver mest mening.` : ""}` }];
 }
 /** AI'ens plan gjort sikker. Ren funktion. */
 export function cleanPlan(j, board) {
   const ids = new Set(board.panels.map((p) => p.id)), ok = (id) => ids.has(id) || id === "$ny", out = [];
   for (const a of Array.isArray(j?.do) ? j.do.slice(0, 12) : []) {
-    if (a?.op === "new" && KINDS[a.kind]) out.push({ op: "new", kind: a.kind, title: String(a.title || "").slice(0, 80), mode: a.mode === "3d" ? "3d" : "2d", ...(typeof a.pass === "string" && a.kind === "tegning" ? { pass: a.pass.slice(0, 400) } : {}), ...(a.chart && a.kind === "graf" ? { chart: cleanChart({ ...a.chart, from: "ai" }) } : {}), ...(a.doc && a.kind === "dok" ? { doc: cleanDoc(a.doc) } : {}), ...(a.kind === "hus" || a.kind === "ting" ? { said: String(a.said || a.title || "").slice(0, 400) } : {}), ...(a.kind === "design" ? { said: String(a.said || a.title || "").slice(0, 600) } : {}), ...(a.kind === "liste" ? { src: a.src } : {}), ...(a.kind === "svar" ? { md: String(a.md || "").slice(0, 8000) } : {}), ...(a.query ? { query: String(a.query).slice(0, 80), en: true } : {}) });
+    if (a?.op === "undo") out.push({ op: "undo" });
+    else if (a?.op === "new" && KINDS[a.kind]) out.push({ op: "new", kind: a.kind, title: String(a.title || "").slice(0, 80), mode: a.mode === "3d" ? "3d" : "2d", ...(typeof a.pass === "string" && a.kind === "tegning" ? { pass: a.pass.slice(0, 400) } : {}), ...(a.chart && a.kind === "graf" ? { chart: cleanChart({ ...a.chart, from: "ai" }) } : {}), ...(a.doc && a.kind === "dok" ? { doc: cleanDoc(a.doc) } : a.kind === "dok" && a.about ? { about: String(a.about).slice(0, 800) } : {}), ...(a.kind === "hus" || a.kind === "ting" ? { said: String(a.said || a.title || "").slice(0, 400) } : {}), ...(a.kind === "design" ? { said: String(a.said || a.title || "").slice(0, 600) } : {}), ...(a.kind === "liste" ? { src: a.src } : {}), ...(a.kind === "svar" ? { md: String(a.md || "").slice(0, 8000) } : {}), ...(a.query ? { query: String(a.query).slice(0, 80), en: true } : {}) });
     else if (a?.op === "chart" && ids.has(a.id) && a.chart) out.push({ op: "chart", id: a.id, chart: cleanChart({ ...a.chart, from: "ai" }) });
     else if (a?.op === "look" && ok(a.id) && a.look) out.push({ op: "look", id: a.id, look: String(a.look) });
     else if (a?.op === "doc" && ok(a.id) && a.doc) out.push({ op: "doc", id: a.id, doc: cleanDoc(a.doc) });

@@ -18,7 +18,8 @@ import * as Live from "./live-voice.js";
 import { wantsWrite } from "./write.js";
 import { wantsDesign } from "./grafik.js";
 import { wantsBoard } from "./bord.js";
-import { wish } from "./say.js";
+import { useLearned, wish } from "./say.js";
+import { choose } from "./laert.js";
 import { readTolk, tolkPrompt, unclear } from "./tolk.js";
 import { isNative, nativeListen, nativeStopListening } from "./native.js";
 import { chunkSpeech, closeMic, LISTEN, micLog, micState, newSentences, openMic, playBlob, recordOnce, releaseForSpeech, stopPlayer, unlockInGesture, vadStep } from "./mic.js";
@@ -71,7 +72,7 @@ function setPhase(p) {
 function drawMini() {
   let el = document.getElementById("vMini");
   const onPage = !!$("#vLog");
-  if (!V.on || onPage) { el?.remove(); return; }
+  if (!V.on || onPage || document.querySelector(".bord")) { el?.remove(); return; }   // Bordet har sin egen mikrofon og viser selv, hvad der blev hørt
   if (!el) {
     el = document.createElement("div"); el.id = "vMini"; el.className = "vmini"; el.setAttribute("role", "status");
     el.innerHTML = `<button type="button" class="vmini-main" data-vm="tap"><b id="vMiniLabel"></b><span id="vMiniText"></span></button>
@@ -550,12 +551,13 @@ async function pageTurn(blob, type) {
   trace("stt", { ok: !r.error, chars: (r.text || "").length, model: r.model || "", err: r.error || "", ms: Math.round(performance.now() - t0), page: Live.active()?.name || "", ...(r.q || {}) });
   if (r.error) { heard("Talegenkendelsen fejlede: " + r.error); return; }
   const text = r.text && !(r.q?.sec > 0 && r.q.sec < 0.6) && !echoOfPrompt(r.text, sttVocabulary(state)) ? r.text : "";
-  if (!text || !V.on) return;
+  if (!text || !V.on) { if (!text && V.on && r.q?.sec > 1) Live.active()?.missed?.(); return; }
   // Halv sætning ("tegn en raket med …")? Vent på resten (højst 4 sek.), så siden får hele ønsket på én gang.
   clearTimeout(V.carryT);
+  const alts = V.carry ? [] : r.alts || [];                          // en samlet halv sætning har ingen anden udgave
   const full = V.carry ? Live.joinParts(V.carry, text) : text;
   V.carry = "";
-  if (Live.unfinished(full) && full.length < 300) {
+  if (Live.unfinished(full) && full.length < 300 && !(alts[0] && !Live.unfinished(alts[0]) && Live.active()?.ok?.(alts[0]))) {
     V.carry = full; bubble("du", full + " …"); trace("carry", { chars: full.length });
     // Send den halve sætning alene, hvis der ikke kommer mere: efter 2,5 sek. stilhed – men vent, så længe René taler
     // videre eller resten er på vej gennem talegenkendelsen (højst 12 sek.).
@@ -569,9 +571,12 @@ async function pageTurn(blob, type) {
     return;
   }
   bubble("du", full);
-  pageText(full);
+  pageText(full, alts);
 }
-function pageText(text) {
+function pageText(text, alts = []) {
+  useLearned(state.settings.hoert); let alt = "";
+  // to modeller har hørt sætningen: tag den udgave, siden forstår (diktat er altid ordret)
+  { const p = Live.active(); if (p?.name !== "skriv" && alts.length) { const c = choose([text, ...alts], (t) => (p?.ok ? p.ok(t) : canShow(wish(t)))); if (c.text !== text) { trace("valg", { anden: true }); bubble("du", c.text); } text = c.text; alt = c.alt; } }
   if (wantsEnd(text)) { bubble("jarvis", "Selv tak."); return stopVoice(); }
   const page = Live.active();
   if (/^(?:(?:gå |hop |kom )?tilbage til |åbn |vis |gå til )(?:jarvis-?)?bordet$/.test(wish(text).toLowerCase().replace(/[.!?]+$/, "")) && page?.name !== "bord") { bubble("jarvis", "Her er bordet."); return commandDeps().go("bord"); }
@@ -580,7 +585,7 @@ function pageText(text) {
   if (found && found.view !== page?.name) { trace("find", { kind: found.kind, view: found.view }); try { commandDeps().go(found.view); } catch {} bubble("jarvis", found.say); return; }
   if (!page) return handle(text);                     // siden blev lukket imens – så svarer Jarvis som normalt
   trace("page", { name: page.name, chars: text.length });
-  page.hear(text);                                     // siden har sin egen kø – vi venter ikke på den
+  page.hear(text, { alt });                            // siden har sin egen kø – vi venter ikke på den
 }
 
 // iOS-appen: talegenkendelse på selve telefonen (lyden forlader ikke enheden, ingen server-kald)
@@ -608,10 +613,10 @@ async function stt(blob, type) {
   const vocab = sttVocabulary(state);
   try {
     const ctx = Live.vocab() || COMMANDS;          // den side, der lytter med, fortæller hvad der tales om (fx tegne-ord på lærredet)
-    const res = await fetch(STT_API + "?lang=" + lang + "&prompt=" + encodeURIComponent([vocab, "Lærredet, Bordet, Design-studiet"].filter(Boolean).join(", ")) + (ctx ? "&ctx=" + encodeURIComponent(ctx) : ""), { method: "POST", headers: { "Content-Type": type || blob.type || "audio/wav" }, body: blob });
+    const res = await fetch(STT_API + "?lang=" + lang + (Live.active()?.name === "skriv" ? "" : "&alt=1") + "&prompt=" + encodeURIComponent([vocab, "Lærredet, Bordet, Design-studiet"].filter(Boolean).join(", ")) + (ctx ? "&ctx=" + encodeURIComponent(ctx) : ""), { method: "POST", headers: { "Content-Type": type || blob.type || "audio/wav" }, body: blob });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return { error: (data.error || "HTTP " + res.status) + (data.detail ? ` (${String(data.detail).slice(0, 80)})` : "") };
-    return { text: String(data.text || "").trim(), model: data.model, q: data.q || null };
+    return { text: String(data.text || "").trim(), model: data.model, q: data.q || null, alts: Array.isArray(data.alts) ? data.alts.map((x) => String(x).trim()).filter(Boolean).slice(0, 2) : [] };
   } catch (e) { return { error: "kunne ikke nå serveren: " + (e.message || e) }; }
 }
 
@@ -625,7 +630,7 @@ async function transcribe(blob, type, { queued = false, pending = null } = {}) {
   if (r.text && (r.q?.sec > 0 && r.q.sec < 0.6 || echoOfPrompt(r.text, sttVocabulary(state)))) { trace("stt", { ok: true, dropped: true, chars: r.text.length }); r.text = ""; }
   if (!r.text) { heard("Jeg hørte ikke noget tydeligt – prøv igen lidt tættere på telefonen"); if (V.on) listen(); return; }
   if (!r.shown) bubble("du", r.text);
-  await handle(r.text);
+  await handle(r.text, { alts: r.alts });
 }
 
 /** Efter et svar: lyt videre af sig selv (håndfri) eller vent på et tryk. */
@@ -633,13 +638,14 @@ function next() { if (!V.on) return; if (handsfree()) listen(); else { closeMic(
 
 /** Hører ordren til på Bordet, Lærredet eller en side? Kun de ordrer må tolken sætte i gang. */
 const canShow = (o) => wantsBoard(o, { voice: true }) || wantsDesign(o) || wantsWrite(o) || Sketch.wantsSketch(o) || !!voiceFind(o, state);
-async function understand(text) {
+async function understand(text, alts = []) {
   const t0 = performance.now(); let o = "";
   const before = V.log.slice(-7, -1).map((x) => `${x.who === "du" ? "René" : "Jarvis"}: ${x.text}`).filter((x) => x.length > 8);
-  try { o = wish(readTolk(await Promise.race([generate(tolkPrompt(text, before), { json: true, temperature: 0, max_tokens: 300, tier: "fast", background: true }), new Promise((r) => setTimeout(() => r(""), 2500))]))); } catch {}
+  try { o = wish(readTolk(await Promise.race([generate(tolkPrompt(text, before, alts.find((x) => x !== text) || ""), { json: true, temperature: 0, max_tokens: 300, tier: "fast", background: true }), new Promise((r) => setTimeout(() => r(""), 2500))]))); } catch {}
   const ok = !!o && canShow(o); trace("tolk", { ok, ms: Math.round(performance.now() - t0) }); return ok ? o : "";
 }
-async function handle(text, { fixed = false } = {}) {
+async function handle(text, { fixed = false, alts = [] } = {}) {
+  useLearned(state.settings.hoert); if (alts?.length) { const c = choose([text, ...alts], (t) => canShow(wish(t))); if (c.text !== text) { trace("valg", { anden: true }); bubble("du", c.text); text = c.text; } }
   const turn = ++V.turn;
   if (wantsEnd(text)) { const bye = "Selv tak. Vi tales ved."; bubble("jarvis", bye); await speak(bye); return stopVoice(); }
   if (wantsBriefing(text)) { await briefing(true); return next(); }
@@ -693,7 +699,7 @@ async function handle(text, { fixed = false } = {}) {
   }
   // Ikke genkendt som en ordre: måske er den hørt forkert ("Læv et billede, Henrik Hedt"). Spørg tolken, før chatten svarer.
   if (!fixed && aiReady() && unclear(text)) {
-    const o = await understand(text);
+    const o = await understand(text, alts);
     if (turn !== V.turn || !V.on) return;
     if (o) { bubble("jarvis", `Jeg forstod: “${o}”`); return handle(o, { fixed: true }); }
   }
