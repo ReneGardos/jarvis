@@ -2,11 +2,11 @@
 // Lytter med (live-voice), så mikrofonen er åben hele tiden. Al logik uden skærm ligger i bord.js.
 import { INSTEAD, protest, useLearned, wish } from "./say.js";
 import { alike, learn } from "./laert.js";
-import { esc, generate, save, state } from "./core.js";
+import { aiReady, esc, generate, save, state } from "./core.js";
 import { register } from "./live-voice.js";
-import { arrange, boardIntent, aboutDrawing, boardPrompt, chartScene, foreign, isQuestion, cleanChart, cleanDoc, cleanPlan, closePanels, describeBoard, emptyBoard, insert, KINDS, newPanel, norm, splitWishes } from "./bord.js";
+import { arrange, boardIntent, aboutDrawing, boardPrompt, chartScene, foreign, isQuestion, cleanChart, cleanDoc, cleanPlan, closePanels, describeBoard, solid, emptyBoard, insert, KINDS, newPanel, norm, splitWishes } from "./bord.js";
 import { drawChart, GH, GW } from "./bord-graf.js";
-import { H, W, applyOps, emptyScene, parseOps, partialAdds, partialList, sketchPrompt } from "./sketch.js";
+import { H, W, applyOps, describe as describeScene, emptyScene, noLetters, parseOps, partialAdds, partialList, sketchPrompt } from "./sketch.js";
 import { expandLib, LIB_NAMES } from "./sketch-lib.js";
 import { BACK_NAMES } from "./sketch-back.js";
 import { quickChain } from "./sketch-chain.js";
@@ -14,7 +14,10 @@ import { quickAny } from "./sketch-ui.js";
 import { canRecord, drawFrame, drawScene, recordCanvas } from "./sketch-paint.js";
 import { mount3d } from "./sketch-view3d.js";
 import { mountMaal } from "./maal-3d.js";
-import { cutList, editTing, husFacts, husFromWords, husMaal, husOps, husSVG, parseTing, runHus, tingFacts, tingFromWords, tingParts, tingPrompt, tingSVG } from "./maal.js";
+import { cutList, editTing, husFacts, husFromWords, husMaal, husOps, husSVG, parseMaal, parseTing, runHus, tingFacts, tingFromWords, tingParts, tingPrompt, tingSVG } from "./maal.js";
+import { attach, checkForm, loose, threeMF } from "./form3d.js";
+import { editForm, formFacts, formFromScene, formFromWords, formPrompt, parseForm, partialForm, polishNote, sizeForm, textIn, wantsForm } from "./form3d-ord.js";
+import { fineMesh, letterField, meshOf, mountForm } from "./form3d-view.js";
 import { floorsOf } from "./cad.js";
 import { facadeProSVG, sheetSVG } from "./cad-plan.js";
 import { editWithAI } from "./cad-ops.js";
@@ -41,15 +44,15 @@ const patch = (id, o, opt) => set({ ...board(), active: id, panels: board().pane
 export const live = () => !!R();
 register({ name: "bord", live, hear: (t, o) => { hear(t, o); }, ok: (t) => forstaar(t), missed: () => setStatus("Jeg hørte dig, men kunne ikke få ord ud af det – sig det igen"), phase: () => micState(), claims: (t) => !!boardIntent(splitWishes(wish(t))[0], board()),
   // Talegenkendelsen læser højst ca. 480 tegn: først det, der ligger fremme, så de ordrer, der passer til det
-  vocab: () => { const a = P(board().active), egne = { tegning: "Gør den større, flyt den til venstre, gør den rød, sæt en sol på himlen.", graf: "Tilføj april 50, lav grafen om til en lagkage.", hus: "Gør stuen fem meter bred, sæt et vindue mod syd, tag taget af, vis det som hologram.", ting: "Gør den 90 centimeter bred, en hylde mere, lav en stykliste.", dok: "Tilføj et afsnit, gør dokumentet kortere, gem dokumentet.", design: "Gør titlen større, skift farverne." }[a?.kind] || "";
-    const mine = (state.settings.hoert || []).slice(0, 4).map((x) => x.til.replace(/[.!?]*$/, ".")).join(" ").slice(0, 120); return `${mine ? mine + " " : ""}${board().panels.length ? "På bordet: " + board().panels.slice(-4).map((p) => `${KINDS[p.kind].toLowerCase()} ${p.title.slice(0, 24)}`).join(", ") + ". " : ""}${egne} Skriv et dokument i stedet. Tegn en raket. Lav en graf. Lav en pdf. Lav en flyer. Sæt grafen ind i dokumentet. Tegn et hus på 120 kvadratmeter. Tegn en reol på 80 gange 30 gange 200. Lav den om til 3D. Nej, jeg mente noget andet. Fortryd. Luk den.`.trim().slice(0, 480); } });
+  vocab: () => { const a = P(board().active), egne = { tegning: "Gør den større, flyt den til venstre, gør den rød, sæt en sol på himlen.", graf: "Tilføj april 50, lav grafen om til en lagkage.", hus: "Gør stuen fem meter bred, sæt et vindue mod syd, tag taget af, vis det som hologram.", ting: "Gør den 90 centimeter bred, en hylde mere, lav en stykliste.", dok: "Tilføj et afsnit, gør dokumentet kortere, gem dokumentet.", design: "Gør titlen større, skift farverne.", model: "Gør den 12 centimeter høj, gør hjulene sorte, sæt en fod på, print den." }[a?.kind] || "";
+    const mine = (state.settings.hoert || []).slice(0, 4).map((x) => x.til.replace(/[.!?]*$/, ".")).join(" ").slice(0, 120); return `${mine ? mine + " " : ""}${board().panels.length ? "På bordet: " + board().panels.slice(-4).map((p) => `${KINDS[p.kind].toLowerCase()} ${p.title.slice(0, 24)}`).join(", ") + ". " : ""}${egne} Skriv et dokument i stedet. Tegn en raket. Lav en graf. Lav en pdf. Lav en flyer. Lav en 3D-model af en hund. Sæt grafen ind i dokumentet. Tegn et hus på 120 kvadratmeter. Tegn en reol på 80 gange 30 gange 200. Lav den om til 3D. Nej, jeg mente noget andet. Fortryd. Luk den.`.trim().slice(0, 480); } });
 
 // ---------- Siden ----------
 export function renderBord(view, d = {}) {
   deps = { ...deps, ...d }; stopViews(); els.clear();
   view.innerHTML = `<section class="bord" aria-label="Bordet">
     <div class="bd-stage" id="bdStage"><svg class="bd-lines" aria-hidden="true"></svg>
-      <div class="bd-empty"><i class="bd-core"></i><h2>Hvad skal jeg trække frem?</h2><div class="bd-tips">${["Tegn en raket", "Lav en graf med januar 10, februar 20 og marts 35", "Tegn et hus på 120 kvadratmeter med tre værelser", "Tegn en reol på 80 gange 30 gange 200 cm", "Lav en flyer til julefrokosten", "Saml det hele i en pdf"].map((x) => `<button type="button" data-tip="${esc(x)}">“${esc(x)}”</button>`).join("")}</div></div></div>
+      <div class="bd-empty"><i class="bd-core"></i><h2>Hvad skal jeg trække frem?</h2><div class="bd-tips">${["Tegn en raket", "Lav en graf med januar 10, februar 20 og marts 35", "Tegn et hus på 120 kvadratmeter med tre værelser", "Tegn en reol på 80 gange 30 gange 200 cm", "Lav en 3D-model af en dinosaur", "Saml det hele i en pdf"].map((x) => `<button type="button" data-tip="${esc(x)}">“${esc(x)}”</button>`).join("")}</div></div></div>
     <div class="bd-dock">
       <p class="bd-say" id="bdSay" role="status" aria-live="polite"></p><button type="button" class="bd-heard" id="bdHeard" hidden></button><div class="bd-next" id="bdNext"></div>
       <button type="button" class="sk-mic" id="bdMic" aria-label="Tal til Jarvis">🎤 <span>Tal</span></button>
@@ -73,7 +76,7 @@ function setStatus(t, heard = false) { if (!heard && t && !/…$/.test(t)) statu
 const narrow = () => (R()?.clientWidth || 0) < 720;
 
 // ---------- Panelerne ----------
-const TOOLS = { tegning: [["2d", "2D"], ["3d", "3D"], ["video", "▶"]], graf: [["bar", "▮"], ["line", "╱"], ["pie", "◔"], ["table", "▤"], ["3d", "3D"]], dok: [], billede: [], design: [], liste: [], svar: [], hus: [["2d", "Plan"], ["facade", "Facade"], ["3d", "3D"], ["holo", "◈"]], ting: [["2d", "2D"], ["3d", "3D"]] };
+const TOOLS = { tegning: [["2d", "2D"], ["3d", "3D"], ["video", "▶"]], graf: [["bar", "▮"], ["line", "╱"], ["pie", "◔"], ["table", "▤"], ["3d", "3D"]], dok: [], billede: [], design: [], liste: [], svar: [], hus: [["2d", "Plan"], ["facade", "Facade"], ["3d", "3D"], ["holo", "◈"]], ting: [["2d", "2D"], ["3d", "3D"]], model: [["stl", "STL"]] };
 const EDIT = { tegning: "Ret selv på Lærredet", design: "Ret selv i Design-studiet", dok: "Åbn i Design-studiet", hus: "Ret selv i Tegning" };
 function paint() {
   const st = R()?.querySelector("#bdStage"); if (!st) return;
@@ -97,10 +100,10 @@ function paint() {
 }
 function build(p) {
   const el = document.createElement("article"); el.className = "bd-panel in"; el.dataset.id = p.id; el.dataset.kind = p.kind; setTimeout(() => el.classList.remove("in"), 700);
-  el.innerHTML = `<header class="bd-head"><b class="bd-title"></b><span class="bd-tools">${TOOLS[p.kind].map(([m, t]) => `<button type="button" data-m="${m}" aria-label="${m}">${t}</button>`).join("")}<button type="button" data-a="save" aria-label="Gem">${["dok", "design", "hus", "ting"].includes(p.kind) ? "PDF" : "⬇︎"}</button>${EDIT[p.kind] ? `<button type="button" data-a="edit" title="${EDIT[p.kind]}" aria-label="${EDIT[p.kind]}">✎</button>` : ""}<button type="button" data-a="focus" aria-label="Stort">⤢</button><button type="button" data-a="close" aria-label="Luk">✕</button></span></header>
+  el.innerHTML = `<header class="bd-head"><b class="bd-title"></b><span class="bd-tools">${TOOLS[p.kind].map(([m, t]) => `<button type="button" data-m="${m}" aria-label="${m}">${t}</button>`).join("")}<button type="button" data-a="save" aria-label="Gem">${["dok", "design", "hus", "ting"].includes(p.kind) ? "PDF" : p.kind === "model" ? "Print" : "⬇︎"}</button>${EDIT[p.kind] ? `<button type="button" data-a="edit" title="${EDIT[p.kind]}" aria-label="${EDIT[p.kind]}">✎</button>` : ""}<button type="button" data-a="focus" aria-label="Stort">⤢</button><button type="button" data-a="close" aria-label="Luk">✕</button></span></header>
     <div class="bd-body"></div><i class="bd-size" aria-hidden="true"></i>`;
   el.addEventListener("pointerdown", () => { if (board().active !== p.id) { B = { ...board(), active: p.id }; persist(); els.forEach((x, id) => x.classList.toggle("active", id === p.id)); } });
-  el.querySelectorAll("[data-m]").forEach((x) => (x.onclick = () => { const q = P(p.id), m = x.dataset.m; if (m === "holo") return run([{ op: "holo", id: p.id }]); if (q.kind === "graf" && m !== "3d") { grown.delete(p.id); patch(p.id, { mode: "2d", chart: { ...q.chart, type: m } }); } else patch(p.id, { mode: m }); }));
+  el.querySelectorAll("[data-m]").forEach((x) => (x.onclick = () => { const q = P(p.id), m = x.dataset.m; if (m === "holo") return run([{ op: "holo", id: p.id }]); if (m === "stl") return run([{ op: "export", id: p.id, as: "stl" }]); if (m === "3d" && solid(q)) return run([{ op: "form", id: p.id }]); if (q.kind === "graf" && m !== "3d") { grown.delete(p.id); patch(p.id, { mode: "2d", chart: { ...q.chart, type: m } }); } else patch(p.id, { mode: m }); }));
   el.querySelector('[data-a="close"]').onclick = () => run([{ op: "close", ids: [p.id] }]);
   el.querySelector('[data-a="focus"]').onclick = () => run([{ op: "focus", id: board().focus === p.id ? "" : p.id }]);
   el.querySelector('[data-a="edit"]')?.addEventListener("click", () => run([{ op: "edit", id: p.id }]));
@@ -112,15 +115,17 @@ function stopViews() { for (const id of [...views.keys()]) stopView(id); }
 const sceneOf = (p) => (p.kind === "graf" ? chartScene(p.chart) : p.scene || emptyScene());
 function canvas(body, w, h) { let cv = body.querySelector(":scope > canvas.bd-cv"); if (!cv) { body.innerHTML = ""; cv = document.createElement("canvas"); cv.className = "bd-cv"; body.append(cv); } if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } return cv; }
 function draw(p, el) {
-  const body = el.querySelector(".bd-body"), v = views.get(p.id), mode = ["tegning", "graf", "hus", "ting"].includes(p.kind) ? p.mode : "2d", maal = p.kind === "hus" || p.kind === "ting", src = p.kind === "hus" ? p.model : p.kind === "ting" ? p.spec : p.scene || p.chart;
+  const body = el.querySelector(".bd-body"), v = views.get(p.id), form = p.kind === "model", mode = form ? (p.mode === "2d" ? "2d" : "3d") : ["tegning", "graf", "hus", "ting"].includes(p.kind) ? p.mode : "2d", maal = p.kind === "hus" || p.kind === "ting", src = form ? p.form : p.kind === "hus" ? p.model : p.kind === "ting" ? p.spec : p.scene || p.chart;
   if (maal && !src) { stopView(p.id); body.innerHTML = '<p class="bd-msg">Regner målene ud …</p>'; return; }
+  if (form && !src) { stopView(p.id); body.innerHTML = '<p class="bd-msg bd-bygger"><i></i>Former modellen …</p>'; return; }
   if (v && v.mode !== mode) stopView(p.id);
+  if (form && mode === "2d") { body.innerHTML = '<button type="button" class="bd-vis3d">Tryk for at vise modellen igen</button>'; body.firstChild.onclick = () => patch(p.id, { mode: "3d" }, { remember: false }); return; }
   if (mode === "3d") {
     const now = views.get(p.id); if (now) { if (now.src !== src || now.tag !== p.tag) { now.src = src; now.tag = p.tag; now.three?.build(); } return; }
-    body.innerHTML = `<div class="bd-3d${maal ? " maal" : ""}"></div>`; const me = { mode, src, tag: p.tag }; views.set(p.id, me);
+    body.innerHTML = `<div class="bd-3d${maal || form ? " maal" : ""}"></div>`; const me = { mode, src, tag: p.tag }; views.set(p.id, me);
     // telefoner kan kun have få 3D-billeder i gang: den ældste skifter tilbage til 2D
     const live3 = [...views].filter(([, x]) => x.mode === "3d"); if (live3.length > 3) { const old = live3[0][0]; stopView(old); B = { ...board(), panels: board().panels.map((q) => (q.id === old ? { ...q, mode: "2d" } : q)) }; const o = els.get(old); if (o) draw(P(old), o); }
-    (maal ? mountMaal(body.firstChild, () => P(p.id) || p) : mount3d(body.firstChild, () => sceneOf(P(p.id) || p))).then((t) => { if (me.dead) return t.stop(); me.three = t; body.dataset.ready = "1"; docs(p.id); }).catch(() => { body.innerHTML = '<p class="bd-msg">3D kunne ikke hentes – tjek internetforbindelsen.</p>'; });
+    (form ? mountForm(body.firstChild, () => P(p.id) || p) : maal ? mountMaal(body.firstChild, () => P(p.id) || p) : mount3d(body.firstChild, () => sceneOf(P(p.id) || p))).then((t) => { if (me.dead) return t.stop(); me.three = t; body.dataset.ready = "1"; docs(p.id); }).catch(() => { body.innerHTML = '<p class="bd-msg">3D kunne ikke hentes – tjek internetforbindelsen.</p>'; });
     return;
   }
   if (mode === "video") {
@@ -164,10 +169,12 @@ async function svgCanvas(svg, w = 1800) {
 }
 /** Svar og lister bliver til tekst i et dokument. */
 const asText = (p) => (p.kind === "svar" ? { md: p.md } : p.kind === "liste" ? { kind: "list", items: listRows(p.src, state).map((r) => [r.t, r.s].filter(Boolean).join(" – ")) } : null);
+const formShots = new WeakMap();
 /** Et billede af et panel, som det ser ud nu (lyst, når det skal på papir). */
 async function shot(p) {   // 3D: skråt forfra, medmindre René selv har drejet den
   const paper3d = (t) => { const y = t.spin ? -0.5 : t.yaw, k = Math.cos(t.pitch), d = t.dist || 1500, bg = t.scene.background; t.camera.position.set(Math.sin(y) * k * d, Math.sin(t.pitch) * d, Math.cos(y) * k * d); t.camera.lookAt(0, 0, 0); if (p.kind === "hus" || p.kind === "ting") t.scene.background = new t.T.Color("#ffffff"); else if (p.kind === "tegning" && onPaper(p.scene)) t.scene.background = new t.T.Color(PAPER); t.renderer.render(t.scene, t.camera); t.scene.background = bg; };
   if (p.kind === "billede") { if (!p.photo?.url) return null; await loadImg(p.photo.url); const im = images.get(p.photo.url); return im.bad ? null : { url: p.photo.url, ratio: im.naturalHeight / im.naturalWidth || 0.66, credit: p.photo.credit }; }
+  if (p.kind === "model") { if (!p.form) return null; if (formShots.has(p.form)) return formShots.get(p.form); const box = document.createElement("div"); box.style.cssText = "position:fixed;left:-3000px;top:0;width:1000px;height:760px"; document.body.append(box); try { const t = await mountForm(box, () => p, { paper: true }); t.spin = false; t.clean = true; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const url = t.renderer.domElement.toDataURL("image/png"); t.stop(); const s = { url, ratio: 0.76 }; formShots.set(p.form, s); return s; } catch { return null; } finally { box.remove(); } }
   const cv = document.createElement("canvas"), t = views.get(p.id)?.three;
   if (p.mode === "3d" && t?.renderer) { paper3d(t); const e = t.renderer.domElement, r = p.kind === "hus" || p.kind === "ting" ? Math.min(0.9, e.height / e.width) : H / W; cv.width = 1400; cv.height = Math.round(1400 * r); const sh = Math.min(e.height, e.width * r); cv.getContext("2d").drawImage(e, 0, (e.height - sh) / 2, e.width, sh, 0, 0, cv.width, cv.height); }
   else if (p.kind === "hus" || p.kind === "ting") { if (!(p.model || p.spec)) return null; const s = await svgCanvas(svgOf({ ...p, mode: p.mode === "3d" ? "2d" : p.mode })); return { url: s.toDataURL("image/png"), ratio: s.height / s.width }; }
@@ -235,9 +242,9 @@ export function hear(text, { quiet = false, alt = "" } = {}) {
 }
 const isDraw = (t) => /^(?:tegn|mal|skitsér|skitser)(?:e)? /.test(norm(t));
 /** Forstår tegningen, huset eller tingen selv sætningen uden AI? */
-const drawsIt = (p, t) => p?.kind === "hus" ? !!(p.model && husOps(t, p.model)) : p?.kind === "ting" ? !!(p.spec && editTing(p.spec, t)) : p?.kind === "tegning" && !!(quickAny(t, p.scene) || quickChain(t, p.scene, quickAny));
+const drawsIt = (p, t) => p?.kind === "hus" ? !!(p.model && husOps(t, p.model)) : p?.kind === "ting" ? !!(p.spec && editTing(p.spec, t)) : p?.kind === "model" ? !!(p.form && editForm(p.form, t)) : p?.kind === "tegning" && !!(quickAny(t, p.scene) || quickChain(t, p.scene, quickAny));
 /** Huset eller tingen på bordet, som forstår sætningen, når et andet panel er valgt. */
-const other = (t) => [...board().panels].reverse().find((p) => (p.kind === "hus" || p.kind === "ting") && drawsIt(p, t));
+const other = (t) => [...board().panels].reverse().find((p) => (p.kind === "hus" || p.kind === "ting" || p.kind === "model") && drawsIt(p, t));
 // Det sidste, der blev sagt, og hvad det førte til – så "den", "det" og "nej, jeg mente …" kan forstås
 const before = []; let status = "", anden = "";
 /** Kan Bordet selv forstå sætningen? Bruges til at vælge mellem det, de to talemodeller hørte. */
@@ -263,7 +270,7 @@ async function lyt(t, raw, quiet, alt = "") {
   next();
 }
 /** Forslag til det næste – kan siges eller trykkes. */
-const NEXT = { tegning: ["Lav den om til 3D", "Gør den større", "Lav den om til en pdf"], graf: ["Lav den om til en lagkage", "Lav den om til 3D", "Lav den om til en pdf"], dok: ["Gør dokumentet grønt", "Tilføj et afsnit mere", "Gem dokumentet"], design: ["Gør titlen større", "Skift farverne", "Gem designet"], hus: ["Vis det i 3D", "Vis det som hologram", "Indret huset"], ting: ["Gør den 10 cm bredere", "Lav en stykliste", "Vis den i 2D"], billede: ["Lav det om til en pdf"], svar: ["Lav det om til en pdf"], liste: ["Lav det om til en pdf"] };
+const NEXT = { tegning: ["Lav den om til 3D", "Gør den større", "Lav den om til en pdf"], graf: ["Lav den om til en lagkage", "Lav den om til 3D", "Lav den om til en pdf"], dok: ["Gør dokumentet grønt", "Tilføj et afsnit mere", "Gem dokumentet"], design: ["Gør titlen større", "Skift farverne", "Gem designet"], hus: ["Vis det i 3D", "Vis det som hologram", "Indret huset"], ting: ["Gør den 10 cm bredere", "Lav en stykliste", "Vis den i 2D"], model: ["Gør den større", "Sæt en fod på", "Skriv mit navn på", "Print den"], billede: ["Lav det om til en pdf"], svar: ["Lav det om til en pdf"], liste: ["Lav det om til en pdf"] };
 function next() {
   const el = R()?.querySelector("#bdNext"); if (!el) return; const p = P(board().active), tom = p?.kind === "dok" && !p.doc.sections.length;
   const l = !p ? [] : tom ? (board().panels.length > 1 ? ["Sæt det hele ind i dokumentet"] : []) : NEXT[p.kind].filter((x) => !(/3D/.test(x) && p.mode === "3d") && !(/2D/.test(x) && p.mode === "2d") && !(/lagkage/.test(x) && p.chart?.type === "pie"));
@@ -288,6 +295,8 @@ async function act(text) {
     if (cur?.kind === "dok" && !cur.doc.sections.length && !isQuestion(w[i]) && !/^(?:gør|sæt|put|luk|flyt|fjern|gem|vis|åbn)(?!\p{L})/u.test(norm(w[i])) && norm(rest).split(" ").length > 1) return fillDoc(cur.id, rest.replace(/^(?:det|den|dokumentet) (?:skal |)(?:handle[r]?|være|dreje sig) (?:om )?/i, ""));
     if (isQuestion(w[i])) { const q = w[i].replace(/[.?!]+$/, ""); await run([{ op: "new", kind: "svar", title: q[0].toUpperCase() + q.slice(1, 60), ask: rest }]); return; }
     if (cur?.kind === "design" && !foreign(w[i])) return designIt(cur.id, rest);
+    if (cur?.kind === "model" && !cur.form && !isQuestion(w[i])) return former(cur.id, { said: `lav en 3d-model af ${rest.replace(/^(?:det (?:skal|er)(?: være)?|den skal(?: være| ligne)?|lav|tegn|af) /i, "")}` });
+    if (cur?.kind === "model" && !isDraw(w[i]) && !foreign(w[i]) && !/^(?:skriv et|skriv en|åbn) /.test(norm(w[i]))) return retForm(cur.id, rest);
     if ((cur?.kind === "hus" && cur.model || cur?.kind === "ting" && cur.spec) && !isDraw(w[i]) && !foreign(w[i]) && !/^skriv /.test(norm(w[i]))) return retMaal(cur.id, rest);
     if (isDraw(w[i])) { const d = cur?.kind === "tegning" ? cur : null; const id = d?.id || (await run([{ op: "new", kind: "tegning", title: w[i].replace(/^\S+ (?:en |et |mig )?/i, "").slice(0, 40) }])); await pass(id, w[i]); continue; }
     // kun det, der tydeligt handler om tegningen, går direkte til tegneren – alt andet afgør hjernen
@@ -306,6 +315,7 @@ async function run(ops) {
       if (o.kind === "dok" && !o.about && !P(made).doc.sections.length && !ops.some((x) => x.op === "insert")) say = "Dokumentet er klar – hvad skal der stå i det?";
       if (o.kind === "dok" && o.about) await fillDoc(made, o.about);
       if ((o.kind === "hus" || o.kind === "ting") && !o.model && !o.spec) { await byg(made, o); say = ""; }
+      if (o.kind === "model" && !o.form && !o.vent) { await former(made, o); say = ""; }
       if (o.kind === "design" && !o.design) { await designIt(made, o.said || o.title, true); say = ""; }
       if (o.kind === "svar" && !o.md) { await answer(made, o.ask || o.title); say = ""; }
       if (o.kind === "billede") await fillPhoto(made, o.query || o.title, o.en);
@@ -319,6 +329,7 @@ async function run(ops) {
     if (o.op === "focus") { set({ ...board(), focus: real(o.id) || "", active: real(o.id) || board().active }, { remember: false }); if (o.id) show(real(o.id)); }
     if (o.op === "mode") { const p = P(real(o.id)); if (p && (p.kind === "hus" || p.kind === "ting")) { patch(p.id, { mode: o.mode === "video" ? "3d" : p.kind === "ting" && o.mode === "facade" ? "2d" : o.mode, ...(o.side ? { side: o.side } : {}), ...(o.tag != null ? { tag: o.tag } : {}) }); docs(p.id); say = o.mode === "3d" ? "3D i rigtige mål – træk for at dreje, knib for at zoome" : o.mode === "facade" ? `Facaden mod ${P(p.id).side || "syd"}` : ""; }
       else if (p && (p.kind === "tegning" || p.kind === "graf")) { patch(p.id, { mode: p.kind === "graf" && o.mode === "video" ? "3d" : o.mode }); docs(p.id); say = o.mode === "3d" ? "3D – træk for at dreje" : ""; } }
+    if (o.op === "form") { made = await tilForm(real(o.id)); say = ""; }
     if (o.op === "chart") { grown.delete(real(o.id)); patch(real(o.id), { chart: o.chart, ...(o.chart.title ? { title: o.chart.title } : {}) }); docs(real(o.id)); say = "Grafen er rettet"; }
     if (o.op === "glem") { state.settings.hoert = []; useLearned([]); save("settings"); say = "Jeg har glemt dine rettelser"; }
     if (o.op === "holo") { await holo(real(o.id)); say = ""; }
@@ -344,13 +355,17 @@ function show(id) {
 }
 /** Sætningen gælder tegningen: uden AI, når det kan lade sig gøre – ellers tegner AI'en, mens man ser på. */
 async function pass(id, text) {
-  const p = P(id); if (p?.kind === "design") return designIt(id, text); if (p?.kind === "hus" || p?.kind === "ting") return retMaal(id, text); if (p?.kind !== "tegning") return plan(text); const put = (scene, say) => { const moving = scene.acts?.length && p.mode === "2d"; patch(id, { scene, preview: undefined, ...(p.title === "Tegning" && scene.title ? { title: scene.title } : {}), ...(moving ? { mode: "video" } : p.mode === "video" && !scene.acts?.length ? { mode: "2d" } : {}) }); docs(id); setStatus(say); };
+  const p = P(id); if (p?.kind === "design") return designIt(id, text); if (p?.kind === "model") return p.form ? retForm(id, text) : former(id, { said: text }); if (p?.kind === "hus" || p?.kind === "ting") return retMaal(id, text); if (p?.kind !== "tegning") return plan(text); const put = (scene, say) => { const moving = scene.acts?.length && p.mode === "2d"; patch(id, { scene, preview: undefined, ...(p.title === "Tegning" && scene.title ? { title: scene.title } : {}), ...(moving ? { mode: "video" } : p.mode === "video" && !scene.acts?.length ? { mode: "2d" } : {}) }); docs(id); setStatus(say); };
   const q = quickAny(text, p.scene); if (q) { const r = applyOps(p.scene, q.ops); return put({ ...r.scene, last: q.ops.remove || !q.name ? r.scene.last : q.name }, q.say); }
   const c = quickChain(text, p.scene, quickAny); if (c) return put(c.scene, c.says.slice(0, 3).join(" · "));
   setStatus("Tegner …"); let n = 0; const base = p.scene, video = p.mode === "video";
-  const raw = await generate(sketchPrompt(base, text, { video, lib: LIB_NAMES, backs: BACK_NAMES }), { json: true, temperature: 0.4, max_tokens: 2000, onToken: (full) => { const add = partialAdds(full), lib = partialList(full, "lib"); if (video || add.length + lib.length <= n) return; n = add.length + lib.length; const el = els.get(id), now = P(id); if (el && now?.mode === "2d") draw({ ...now, preview: applyOps(base, expandLib({ objects: partialList(full, "objects"), add, lib }, base)).scene }, el); } });
-  const ops = parseOps(raw); if (!ops) return setStatus("Jeg forstod ikke svaret – sig det gerne igen"); if (ops.andet) { paint(); const el = els.get(id); if (el && P(id)) draw(P(id), el); return plan(text); }   // tegneren: "det her er ikke til mig"
-  put(applyOps(P(id).scene, expandLib(ops, P(id).scene)).scene, "Tegnet");
+  const raw = await generate(sketchPrompt(base, text, { video, lib: LIB_NAMES, backs: BACK_NAMES }), { json: true, temperature: 0.4, max_tokens: 3400, onToken: (full) => { const add = partialAdds(full), lib = partialList(full, "lib"); if (video || add.length + lib.length <= n) return; n = add.length + lib.length; const el = els.get(id), now = P(id); if (el && now?.mode === "2d") draw({ ...now, preview: applyOps(base, expandLib(noLetters({ objects: partialList(full, "objects"), add, lib }, text), base)).scene }, el); } });
+  const ops = noLetters(parseOps(raw), text, p.scene); if (!ops) return setStatus("Jeg forstod ikke svaret – sig det gerne igen"); if (ops.andet) { paint(); const el = els.get(id); if (el && P(id)) draw(P(id), el); return plan(text); }   // tegneren: "det her er ikke til mig"
+  const r = applyOps(P(id).scene, expandLib(ops, P(id).scene)); put(r.scene, "Tegnet");
+  // en ny, enkel tegning: kig på den igen og gør den mere detaljeret, hvis René ikke allerede er videre
+  const mine = ops.objects?.length && !ops.lib?.length && !video && (ops.add || []).length >= 3 && r.added.length < 34; if (!mine || pending > 1) return; setStatus("Tegner detaljer …"); const før = P(id).scene;
+  try { const o = noLetters(parseOps(await generate(sketchPrompt(før, `Se tegningen af ${Object.keys(før.objects).join(" og ")} efter. Ret proportioner, der ikke passer, og tilføj 10-20 detaljer (skygge, lys, kanter, mønster, små dele), så den ligner det, jeg bad om: ${text}. Behold alt det, der er godt.`), { json: true, temperature: 0.3, max_tokens: 2600 })), text, før); if (o && !o.andet && !o.clear && !(o.remove?.length > 6) && P(id)?.scene === før) { const q = applyOps(før, { ...o, title: undefined, bg: undefined, back: undefined }); if (q.added.length + q.changed.length) return put(q.scene, "Tegnet"); } } catch (e) { console.warn("bord: detaljer", e); }
+  setStatus("Tegnet");
 }
 /** Flyer, plakat, opslag …: AI'en designer, mens man ser på – eller retter det, der er. */
 async function designIt(id, text, fresh = false) {
@@ -383,6 +398,47 @@ async function byg(id, o) {
   if (!h) { setStatus("Tegner huset …"); const j = parseOps(await generate([{ role: "system", content: PROGRAM_PROMPT }, { role: "user", content: said }], { json: true, temperature: 0.2, max_tokens: 800 })); try { const m = applyBuild(programToModel(normalizeProgram(j)), {}); h = { m, navn: "Hus", tekst: husFacts(m, "Hus") }; } catch {} }
   if (!P(id)) return; if (!h) { run([{ op: "close", ids: [id] }]); return setStatus("Sig, hvor stort huset skal være, og hvilke rum det skal have"); }
   patch(id, { model: h.m, projId: newId(), title: `${h.navn} ${String(husMaal(h.m).m2 * floorsOf(h.m)).replace(".", ",")} m²` }, { remember: false }); keepHus(id); docs(id); setStatus(h.tekst);
+}
+/** Hvad er der at sige om modellen – mål, vægt, tid, og om den kan printes? */
+const omForm = (f) => { const m = meshOf(f, 64, letterField); return m ? { m, c: checkForm(m) } : null; };
+function vis(id, form, say = "", opt = {}) {
+  const x = omForm(form); if (!x || !P(id)) { setStatus("Den form kunne ikke bygges – sig det på en anden måde"); return null; }
+  patch(id, { form, mode: "3d", ...(form.navn && !opt.navn ? { title: form.navn } : {}) }, { remember: opt.remember !== false }); docs(id); setStatus(`${say ? say + " · " : ""}${formFacts(form, x.c)}${form.note && !say ? ". " + form.note : ""}`); return x.c;
+}
+/** Spørg AI'en om en form, og vis delene, efterhånden som de kommer. */
+async function spørg(id, spec, said, note = "") {
+  let n = 0, sidst = 0; const raw = await generate(formPrompt(spec, said, { note }), { json: true, temperature: spec ? 0.2 : 0.35, max_tokens: spec ? 2600 : 3800, onToken: (full) => {
+    if (spec) return; const l = partialForm(full), now = performance.now(); if (l.length <= n || now - sidst < 700 || !l.some((p) => !p.cut) || !P(id)) return; n = l.length; sidst = now; patch(id, { form: { navn: P(id).title, parts: l, live: true } }, { remember: false }); setStatus(`Former … ${n} dele`); } });
+  const r = parseForm(raw, spec, said); if (!r) return null; const x = omForm(r.spec); if (x && x.c.pieces > (r.spec.pieces || 1)) { const a = attach(r.spec, letterField); if (a.moved.length) r.spec = { ...r.spec, parts: a.parts }; } return r;
+}
+/** En ny 3D-model: færdig fra biblioteket, når den findes – ellers former AI'en den, mens man ser på. */
+async function former(id, o) {
+  const said = o.said || P(id).title, w = wantsForm(said) || wantsForm(`lav en 3d-model af ${said}`); if (!w?.what) return setStatus("Hvad skal modellen forestille? Sig fx “en drage” eller “en holder til mine briller”");
+  let klar = formFromWords(w); const navn = textIn(said);
+  if (klar) { if (navn) klar = editForm(klar, `skriv ${navn} på den`)?.spec || klar; vis(id, klar, "", { remember: false }); const rest = navn ? "" : w.rest; if (rest) { setStatus(`Tilføjer: ${rest} …`); await retForm(id, `${rest} (modellen er lige lavet; tilføj eller ret kun det)`); } return; }
+  setStatus("Former modellen …"); let r = null; try { r = await spørg(id, null, w.what + (navn ? ` (med teksten "${navn}")` : "")); } catch (e) { if (P(id) && !P(id).form) await run([{ op: "close", ids: [id] }]); throw e; }
+  if (!P(id)) return; if (!r) { await run([{ op: "close", ids: [id] }]); return setStatus("Den fik jeg ikke formet – sig gerne, hvad det er, med lidt flere ord"); }
+  const x = parsedSize(r.spec, w), c = vis(id, x, "", { remember: false }); if (!c) return;
+  if (pending > 1) return;   // René er allerede videre
+  // anden runde: Jarvis ser sin egen model efter og gør den mere detaljeret
+  setStatus("Finpudser detaljerne …"); const før = P(id).form; try { const b = await spørg(id, før, w.what, polishNote(c)); if (b && P(id)?.form === før) { const y = omForm(b.spec); if (y && y.c.pieces <= Math.max(1, c.pieces) && y.c.open === 0) return void vis(id, b.spec, "", { remember: true }); } } catch (e) { console.warn("bord: finpuds", e); }
+  if (P(id)?.form === før) setStatus(formFacts(før, c));
+}
+const parsedSize = (spec, w) => { const m = parseMaal(w.what); return m.h || m.w || m.d || m.one || m.list.length === 3 ? sizeForm(spec, m) : spec; };
+async function retForm(id, text) {
+  const p = P(id); if (!p?.form) return; let t = text; if (/^skriv mit navn på/i.test(t)) { const n = String(state.settings.name || state.settings.userName || "René").split(" ")[0]; t = `skriv ${n} på den`; }
+  const e = editForm(p.form, t); if (e) return void vis(id, e.spec, e.tekst, { navn: true });
+  setStatus("Former om …"); const r = await spørg(id, p.form, t); if (!r || !P(id)) return setStatus("Det kunne jeg ikke ændre – sig fx “gør hjulene større” eller “sæt en hat på”"); vis(id, r.spec, r.svar || "Rettet", { navn: r.spec.navn === p.form.navn });
+}
+/** Tegningen bliver til en rigtig 3D-model – ikke bare en tyk tegning. */
+async function tilForm(id) {
+  const p = P(id); if (!p?.scene?.shapes?.length) return ""; const kendt = formFromScene(p.scene), titel = p.title === "Tegning" ? kendt?.navn || "3D-model" : p.title;
+  if (kendt) { const n = await run([{ op: "new", kind: "model", title: titel, form: kendt }]); vis(n, kendt, "", { remember: false, navn: true }); return n; }
+  if (!aiReady()) { patch(id, { mode: "3d" }); setStatus("3D af tegningen – AI'en er ikke klar til at forme en rigtig model"); return id; }
+  setStatus("Former en rigtig 3D-model af tegningen …"); const n = await run([{ op: "new", kind: "model", title: titel, form: null, vent: true }]); let r = null;
+  try { r = await spørg(n, null, `${p.title}: ${Object.keys(p.scene.objects || {}).join(", ")}`, `Lav denne flade tegning om til en rigtig 3D-model med dybde. Gæt, hvordan den ser ud fra siden og bagfra. Behold farverne.
+${describeScene(p.scene).slice(0, 2600)}`); } catch (e) { console.warn("bord: til 3D", e); }
+  if (!P(n)) return id; if (!r) { await run([{ op: "close", ids: [n] }]); patch(id, { mode: "3d" }); setStatus("Jeg kunne ikke forme en model – her er tegningen i 3D"); return id; } vis(n, r.spec, "", { remember: false }); return n;
 }
 async function retMaal(id, text) {
   const p = P(id); if (!(p?.model || p?.spec)) return;
@@ -465,6 +521,12 @@ async function gem(id, as) {
   if (p.kind === "hus" && ["dxf", "stl", "step"].includes(as) || p.kind === "ting" && ["dxf", "stl", "step"].includes(as)) {
     const C = await import("./cad.js"), G = await import("./print3d-geo.js"); if (p.kind === "ting" && as !== "stl") return setStatus("Tingen kan gemmes som STL, PDF eller billede");
     const data = as === "dxf" ? C.toDXF(p.model) : as === "step" ? C.toSTEP(p.model) : G.toBinarySTL(p.kind === "hus" ? G.houseMesh(C.mesh3d(p.model), { scale: 1, plate: 0, base: false }) : G.fromPrimitives(tingParts(p.spec))); blob = new Blob([data], { type: "application/octet-stream" }); name = `${base}.${as}`;
+  } else if (p.kind === "model" && as !== "png" && as !== "pdf") {
+    if (!p.form) return setStatus("Modellen er ikke klar endnu"); setStatus("Gør filen klar til printeren …"); const m = (await fineMesh(p.form, 170)) || meshOf(p.form, 64, letterField); if (!m) return setStatus("Modellen er tom"); const c = checkForm(m);
+    if (as === "stl") { const G = await import("./print3d-geo.js"); blob = new Blob([G.toBinarySTL(loose(m), p.title)], { type: "model/stl" }); name = base + ".stl"; } else { const { makeZip, packFiles } = await import("./zip.js"); blob = new Blob([makeZip(await packFiles(threeMF(m, p.title)))], { type: "model/3mf" }); name = base + ".3mf"; }
+    const how = await saveFile(blob, name); lastExport = { name, bytes: blob.size }; return setStatus(how === "cancelled" ? "Ikke gemt" : `${name} er klar – åbn den i printerens program (Bambu Studio, PrusaSlicer, Cura). ${formFacts(p.form, c)}`);
+  } else if (p.kind === "hus" && as === "print") {
+    const C = await import("./cad.js"), G = await import("./print3d-geo.js"); blob = new Blob([G.toBinarySTL(G.houseMesh(C.mesh3d(p.model), { scale: 100, plate: 2 }))], { type: "model/stl" }); name = `${base}-1-100.stl`;
   } else if (p.kind === "design" && as !== "png") {
     if (!p.design) return setStatus("Designet er ikke klar endnu"); setStatus("Laver PDF …"); await Promise.all(p.design.pages.flatMap((g) => g.els).filter((e) => e.type === "image" && e.src).map((e) => loadImg(e.src))); blob = new Blob([await toPdf(p.design, images)], { type: "application/pdf" }); name = base + ".pdf";
   } else if (p.kind === "dok" || as === "pdf" || (p.kind === "hus" || p.kind === "ting") && !as || p.kind === "svar" || p.kind === "liste") {

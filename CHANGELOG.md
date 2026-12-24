@@ -1,10 +1,19 @@
 # Changelog
 
-## App v379 – Fotorealistiske billeder direkte på telefonen
+## App v380 – Fotorealistiske billeder direkte på telefonen
 - **Tegninger → Tegningssæt → Fotorealistiske billeder:** vælg billeder (indgang, have, luft, aften, stue, køkken, soveværelse, bad), vejr og kvalitet, og tryk Lav billederne. De regnes på telefonens egen grafikchip – uden computer, uden betaling, og tegningen bliver på enheden.
 - **Foto i 3D:** drej huset, eller gå ind, og tryk Foto. Så regnes billedet fra netop den vinkel.
 - **Gem billedet** i Fotos, eller læg det i tegningssættet. Filen til Blender (gratis, på computer) er stadig et tilvalg.
 - Huset, materialerne, gulvene og møblerne er dem fra tegningen, i rigtige mål. Hæk, træer og græs er pynt.
+
+## 379 – Rigtige 3D-modeller, du kan printe, og bedre tegninger
+
+- **3D er nu rigtig 3D.** Før fik den flade tegning bare tykkelse. Nu formes tingen som ét massivt legeme, der ligner fra alle sider. Sig "lav en 3D-model af en drage", "tegn en raket i 3D" eller "lav den om til 3D".
+- **Klar til 3D-printeren.** Sig "print den" (3MF med farver) eller "gem som STL". Du får mål, vægt, printtid, og om den skal have støtte.
+- **33 færdige modeller uden ventetid:** raket, bil, hund, dinosaur, borg, vase, telefonholder, knage, æske med låg og flere. Alt andet former AI'en, mens du ser på – og finpudser det bagefter.
+- **Ret med ord:** "gør den 12 cm høj", "gør hjulene sorte", "sæt en fod på", "skriv René på den", "giv den en øsken til nøglering".
+- **Bedre tegninger:** bløde former, lys og skygge, og langt flere detaljer. Dyr, huse og biler er tegnet om.
+- **Ingen bogstaver**, medmindre du beder om tekst.
 
 ## App v378 – Skure i husets omrids: vælg selv fløj for fløj, og ét stort rum deles rigtigt
 - **Ejendom → Husets fløje på kortet:** hver fløj i kortets omrids vises med mål og retning ("Fløj mod øst, 10,5 × 4,7 m"). Vælg "Skur / udhus / garage", så tegnes den som udhus – også når Jarvis ikke kender husets areal. Valget huskes, når huset bygges igen.

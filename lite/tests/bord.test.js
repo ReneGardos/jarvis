@@ -16,11 +16,11 @@ test("tal, der bliver sagt", () => {
 });
 
 test("træk frem: tegning, 3D, graf, billede og pdf", () => {
-  for (const [t, kind, x] of [["Lav et lærred", "tegning"], ["Jarvis, lav en 3D-tegning af en bil", "tegning", "3d"], ["lav en pdf", "dok"], ["Lav en PDF-fil", "dok"], ["åbn et nyt dokument", "dok"], ["skriv en rapport om solenergi", "dok"],
+  for (const [t, kind, x] of [["Lav et lærred", "tegning"], ["Jarvis, lav en 3D-tegning af en bil", "model"], ["lav en telefonholder, jeg kan printe", "model"], ["lav en pdf", "dok"], ["Lav en PDF-fil", "dok"], ["åbn et nyt dokument", "dok"], ["skriv en rapport om solenergi", "dok"],
     ["lav en graf med januar 10, februar 20 og marts 15", "graf"], ["vis mig en lagkage over husleje 5000, mad 3000 og transport 1200", "graf", "pie"], ["lav en graf over min omsætning", "graf"], ["træk en graf frem", "graf"], ["vis mig et billede af en tiger", "billede"]]) {
     const r = it(t); assert.ok(r, t); assert.equal(r[0].op, "new", t); assert.equal(r[0].kind, kind, t); if (x) assert.ok(r[0].mode === x || r[0].chart?.type === x, t);
   }
-  assert.equal(it("lav en 3d-tegning af en bil")[0].pass, "tegn en bil"); assert.equal(it("lav en graf over min omsætning")[0].about, "min omsætning"); assert.ok(!it("lav en pdf")[0].about);
+  assert.equal(it("lav en graf over min omsætning")[0].about, "min omsætning"); assert.ok(!it("lav en pdf")[0].about);
 });
 
 test("sæt det ene ind i det andet", () => {

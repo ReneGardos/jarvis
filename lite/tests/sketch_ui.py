@@ -160,7 +160,7 @@ async def run(p, name, viewport, wav):
     await page.wait_for_function("document.querySelector('#sk3d') && !document.querySelector('#sk3d').hidden && document.querySelector('#sk3d').dataset.ready", timeout=20000)
     # 3D bygges rigtigt med three.js (ligger i appen): én klods pr. figur (tekst tæller ikke), og der er tegnet noget på lærredet
     ready = await page.evaluate("document.querySelector('#sk3d').dataset.ready")
-    want = await page.evaluate("window.__sk.snapshot().scene.shapes.filter((s) => s.kind !== 'text').length")
+    want = await page.evaluate("window.__sk.snapshot().scene.shapes.filter((s) => s.kind !== 'text' && !(s.opacity < 1)).length")
     assert ready != "fejl" and int(ready) == want, f"3D: {ready} klodser, ventede {want}"
     await page.wait_for_timeout(600)
     lit = await page.evaluate("(() => { const c = document.querySelector('#sk3d canvas'); const g = c.getContext('webgl2') || c.getContext('webgl'); const px = new Uint8Array(4 * 40); const seen = new Set(); for (let i = 0; i < 40; i++) { g.readPixels(Math.floor(c.width * (0.3 + i / 100)), Math.floor(c.height / 2), 1, 1, g.RGBA, g.UNSIGNED_BYTE, px.subarray(i * 4, i * 4 + 4)); seen.add(px[i*4] >> 3 << 10 | px[i*4+1] >> 3 << 5 | px[i*4+2] >> 3); } return seen.size; })()")

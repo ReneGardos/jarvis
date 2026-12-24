@@ -17,7 +17,7 @@ import { background, canRecord, drawFrame, paintShape, pickMime, recordCanvas } 
 export { pickMime };
 /** Alle kommandoer, der klares med det samme uden AI. */
 export const quickAny = (t, sc) => quickBack(t) || quickMove(t, sc) || quickDrawMove(t, sc) || quickGroup(t, sc) || quickSplit(t, sc) || quickOps(t, sc) || quickColor(t, sc) || quickCopy(t, sc) || quickOrder(t, sc) || quickDraw(t, sc);
-import { H, W, toCanvas, applyOps, bounds, emptyScene, groupFrame, objectAt, objectBounds, quickGroup, quickSplit, spreadTransform, fileName, frameAt, center, outline, parseOps, partialAdds, partialList, pushUndo, bareOpen, quickOps, sketchIntent, sketchPrompt, to3d, view, wantsSketch } from "./sketch.js";
+import { H, W, toCanvas, applyOps, bounds, emptyScene, groupFrame, noLetters, objectAt, objectBounds, quickGroup, quickSplit, spreadTransform, fileName, frameAt, center, outline, parseOps, partialAdds, partialList, pushUndo, bareOpen, quickOps, sketchIntent, sketchPrompt, to3d, view, wantsSketch } from "./sketch.js";
 
 export { bareOpen, wantsSketch };
 
@@ -120,7 +120,7 @@ export function micState() {
 export function hear(text, { quiet = false } = {}) {
   const t = wish(text); if (!t) return Promise.resolve();
   // "lav en graf …" / "lav en pdf" / "vis et billede af …" mens lærredet er åbent: tag tegningen med over på Bordet
-  if (!quiet && deps.go && ["graf", "dok", "billede", "design", "hus", "ting", "liste"].includes(boardKind(t))) return import("./bord-ui.js").then((B) => { B.adopt(S().scene, S().mode); deps.go("bord"); return B.hear(t); });
+  if (!quiet && deps.go && (["graf", "dok", "billede", "design", "hus", "ting", "liste", "model"].includes(boardKind(t)) || S().scene.shapes.length && /3 ?-?d.*(?:model|figur|print)|(?:model|figur).*3 ?-?d|^(?:3d-?)?print den/i.test(t))) return import("./bord-ui.js").then((B) => { B.adopt(S().scene, S().mode); deps.go("bord"); return B.hear(t); });
   if (!quiet) showHeard(t);
   // Sætninger, der kommer, mens Jarvis tegner, samles til én besked – så "tegn et hus" + "med rød dør" bliver ét ønske.
   const it = sketchIntent(t);
@@ -201,14 +201,14 @@ async function draw(text, { video = false } = {}) {
     if (video) return;
     const adds = partialAdds(full), libs = partialList(full, "lib"); if (adds.length + libs.length <= shownN) return;
     shownN = adds.length + libs.length;
-    const r = applyOps(base, expandLib({ objects: partialList(full, "objects"), add: adds, lib: libs }, base)); const now = performance.now();
+    const r = applyOps(base, expandLib(noLetters({ objects: partialList(full, "objects"), add: adds, lib: libs }, text), base)); const now = performance.now();
     r.added.slice(shown).forEach((id) => born.set(id, now));
     shown = r.added.length; preview = r.scene; redraw();
   };
-  try { raw = await generate(sketchPrompt(s.scene, text, { video, lib: LIB_NAMES, backs: BACK_NAMES }), { json: true, temperature: 0.4, max_tokens: video ? 2200 : 1800, onToken }); }
+  try { raw = await generate(sketchPrompt(s.scene, text, { video, lib: LIB_NAMES, backs: BACK_NAMES }), { json: true, temperature: 0.4, max_tokens: video ? 2200 : 3400, onToken }); }
   catch (e) { preview = null; redraw(); setStatus("AI'en svarede ikke: " + (e.message || e)); return false; }
   preview = null;
-  const ops = parseOps(raw);
+  const ops = noLetters(parseOps(raw), text, s.scene);
   lastAi = { said: text, ops };
   if (!ops) { setStatus("Jeg forstod ikke svaret – sig det gerne igen"); return false; }
   if (ops.andet && deps.go) { redraw(); const Bd = await import("./bord-ui.js"); Bd.adopt(s.scene, s.mode); deps.go("bord"); Bd.hear(text); return false; }   // ikke en tegning: tag den med over på Bordet, hvor alt kan laves
