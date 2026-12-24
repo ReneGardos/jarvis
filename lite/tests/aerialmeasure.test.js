@@ -24,7 +24,12 @@ test("bygninger: sammenbygget, garage efter mål, skur, nabo og BBR", () => {
     { ring: sq(14, 2, 3, 4), areal: 12 }, { ring: sq(20, 0, 3.2, 6), areal: 19 }, { ring: sq(0, 14, 2.5, 3), areal: 7.5 }, { ring: sq(60, 0, 10, 8), areal: 80 }, { ring: sq(-10, 0, 3, 3.5), areal: 10.5 } ] },
     bygninger: [{ anvendelse: "Fritliggende enfamiliehus", bebygget_m2: 126 }, { anvendelse: "Carport", bebygget_m2: 10.5 }] };
   const p = classifyParts(d);
-  assert.equal(p[0].sammenbygget, true); assert.equal(p[0].type, "Del af huset");
+  assert.equal(p[0].sammenbygget, true); assert.equal(p[0].type, "Udhus/skur", "huset er 126 m² i BBR uden den – så er den et skur");
+  // mangler huset netop det areal i forhold til BBR, er den en del af huset
+  const d2 = { ...d, bygninger: [{ anvendelse: "Fritliggende enfamiliehus", bolig_m2: 138, bebygget_m2: 138 }] };
+  assert.equal(classifyParts(d2)[0].type, "Del af huset");
+  // uden nogen oplysning om husets areal: skur, ikke bolig
+  assert.equal(classifyParts({ ...d, bygninger: [] })[0].type, "Udhus/skur");
   assert.equal(p[1].type, "Garage"); assert.equal(p[2].type, "Udhus/skur"); assert.equal(p[3].type, "Naboens / ignorér");
   assert.equal(p[4].type, "Carport"); assert.ok(p[4].bbr);
   assert.equal(polyDist(sq(0, 0, 1, 1), sq(3, 0, 1, 1)), 2);
@@ -42,4 +47,21 @@ test("automatisk valg: overlap og BBR-areal", async () => {
   if (!iou) return; // aerial.js kræver DOM-moduler i browseren
   assert.ok(Math.abs(iou(sq(0, 0, 10, 10), sq(5, 0, 10, 10)) - 1 / 3) < 0.03);
   assert.equal(bbrHouseArea({ bygninger: [{ anvendelse: "Garage", bebygget_m2: 40 }, { anvendelse: "Fritliggende enfamiliehus", bebygget_m2: 126 }] }), 126);
+});
+
+test("skure i husets omrids skilles fra, når husets areal er kendt", async () => {
+  const { splitWings } = await import("../aerial-measure.js"); const { houseFromDossier } = await import("../ejendom.js");
+  // hus 9 × 11 m (99 m²) med et langt skur (10,5 × 4,7) mod øst og et lille skur (5,9 × 2,4) mod nord – tegnet som ét omrids på kortet
+  const ring = [[0, 0], [9, 0], [9, 5], [19.5, 5], [19.5, 9.7], [9, 9.7], [9, 11], [12.9, 11], [12.9, 13.4], [7, 13.4], [7, 11], [0, 11]].map(([x, y]) => [527000 + x, 6254000 + y]);
+  const a = (p) => Math.abs(p.reduce((s, q, i) => { const b = p[(i + 1) % p.length]; return s + q[0] * b[1] - b[0] * q[1]; }, 0)) / 2;
+  const sp = splitWings(ring, 99);
+  assert.equal(sp.skure.length, 2); assert.ok(Math.abs(a(sp.ring) - 99) < 6, "huset er " + a(sp.ring).toFixed(1));
+  assert.deepEqual(sp.skure.map((u) => u.areal).sort((x, y) => x - y), [14, 49]);
+  assert.equal(splitWings(ring, 160).skure.length, 0, "passer arealet, røres omridset ikke"); assert.equal(splitWings(ring, 0).skure.length, 0);
+  const d = { adresse: { adresse: "Testvej 1" }, bygninger: [{ anvendelse: "Fritliggende enfamiliehus", bolig_m2: 99, bebygget_m2: 99, etager: 1, opfoert: 1965 }], fodaftryk: { hus: { ring }, udhuse: [] } };
+  const { model, notes } = houseFromDossier(d), m = model || houseFromDossier(d).m;
+  const b = m.walls.filter((w) => w.type !== "int").flatMap((w) => [[w.x1, w.y1], [w.x2, w.y2]]), bw = Math.max(...b.map((p) => p[0])) - Math.min(...b.map((p) => p[0]));
+  assert.ok(bw < 10000, "huset er ikke 19,5 m bredt længere: " + bw); assert.equal(m.site.udhuse.length, 2);
+  assert.ok((notes || []).some((t) => /udhus og ikke som en del af boligen/.test(t)));
+  assert.ok(houseFromDossier({ ...d, husHelt: true }).model.site.udhuse.length === 0);
 });
