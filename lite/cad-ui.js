@@ -1825,7 +1825,7 @@ function build3d(THREE, host, m, quick) {
     return ray.intersectObjects(scene.children.filter((o) => (o.isMesh || o.isGroup) && o !== measG && o.visible && o !== ground && !o.userData.deco), true).find((h) => h.object.isMesh && !h.object.userData.deco) || ray.intersectObject(ground)[0];
   };
   // Træk og slip i 3D: sæt møbler, døre og vinduer ind fra menuen, og flyt møbler ved at trække i dem (cad-drop-ui.js)
-  try { if (!curLevel()) attach3d({ THREE, cv, cam, box: $("#v3dWrap"), itemObjs, render, busy: () => measuring || walk, signal: off.signal }, { get: getModel, set: (n) => { setModel(n); refresh(); }, toast }); } catch (e) { console.warn("træk og slip i 3D", e); }
+  try { if (!curLevel()) attach3d({ THREE, cv, cam, scene, box: $("#v3dWrap"), itemObjs, render, busy: () => measuring || walk, signal: off.signal }, { get: getModel, set: (n) => { setModel(n); refresh(); }, toast }); } catch (e) { console.warn("træk og slip i 3D", e); }
   cv.addEventListener("click", (e) => {
     if (!measuring || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
     const hit = hitAt(e); if (!hit) return;

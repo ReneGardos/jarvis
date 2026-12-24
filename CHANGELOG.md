@@ -18,6 +18,11 @@
 - Ord som "flyver", "grav", "plagat" og "pde" lige efter en ordre bliver til flyer, graf, plakat og pdf.
 - Ordrer, der også står i ordlisten, bliver ikke længere forvekslet med et ekko.
 
+## v378 – Træk og slip: døre og vinduer følger med i 3D, og en kort væg
+
+- **Døre og vinduer i 3D:** den valgte lyser op, og markeringen følger fingeren langs væggen, mens du trækker. Du kan ikke længere komme til at vælge et vindue gennem taget eller en væg, der står foran.
+- **Kort væg** i menuen Indsæt → Vægge: 1,5 m vinkelret ud fra den nærmeste væg – til en niche, en garderobe eller en køkkenhalvø.
+
 ## v376 – Træk og slip: finger, vægge, døre og vinduer i 3D
 
 - **Fingertræk fra menuen virker nu på telefon og iPad:** hold et øjeblik på et element og træk det ud (et lodret strøg ruller stadig listen). Før blev trækket afbrudt.
