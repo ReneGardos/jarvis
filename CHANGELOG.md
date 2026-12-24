@@ -1,5 +1,11 @@
 # Changelog
 
+## App v383 – Plantegning i chatten virker hele vejen
+- **"Tegn den op" kommer nu rigtigt frem.** Rettelsen i v381 målte på en formindsket udgave af billedet, hvor væggene flød sammen, og fandt derfor ikke plantegningen.
+- **"Tegn den", "ja tak", "lav plantegningen", "kan du tegne den i 3D?"** i beskeden efter billedet gælder nu billedet. Før blev billedet glemt, og var der en adresse i samtalen, tegnede Jarvis huset fra adressen i stedet.
+- Tilbuddet kommer med det samme, uden at vente på AI'en.
+- **Er AI'en travl,** tegnes huset alligevel efter væggene på billedet. Rummene hedder så Rum 1, 2, 3, og mangler målene, skønnes de ud fra dørene (det står i svaret).
+
 ## v382 – Tegning: alt følger fingeren
 
 - **Du ser møblet, før du slipper:** i både Plan og 3D står det i rigtig størrelse under fingeren, med afstande til vægge og andre møbler. Orange betyder, at der står noget i forvejen.
