@@ -58,7 +58,7 @@ export function renderAccount(mount, { go }) {
         owned = null;
         freshProfile(user);
         toast(`Logget ind som ${user.email}`);
-        import("./app.js").then((m) => m.syncNow()).catch(() => {});
+        import("./app.js").then((m) => m.syncNow({ opened: true })).catch(() => {});
         renderAccount(host, { go });
       } else {
         const r = await acc.register(String(f.get("email")).trim(), String(f.get("password")), String(f.get("name") || "").trim());

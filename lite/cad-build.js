@@ -64,6 +64,15 @@ export const constructionOf = (build, part) => CONSTRUCTIONS[part]?.[{ ...DEFAUL
 /** Samlet tykkelse (mm), hvor ventilerede lag tæller med i væggen (ikke for tag, hvor de ligger på spærene). */
 export const thicknessOf = (layers) => Math.round(layers.reduce((s, l) => s + l.d, 0));
 
+/** Tagets tykkelse oven på spærenes underside: d vinkelret på fladen, v lodret (mm). 0 uden valgt konstruktion. Samme tal i snit, facade, 3D, STEP og IFC. */
+export function roofThickness(m) {
+  if (!m?.build) return { d: 0, v: 0 };
+  const rl = layersOf(m.build, "roof"), flat = !m.roof?.type || m.roof.type === "flat";
+  if (flat) { const d = thicknessOf(rl); return { d, v: d }; }
+  const d = (rl.find((l) => l.rafter)?.d ?? 195) + rl.filter((l) => l.vent && !l.rafter).reduce((s, l) => s + l.d, 0);
+  return { d, v: d / Math.cos(((m.roof.pitch ?? 30) * Math.PI) / 180) };
+}
+
 /** U-værdi. Lag uden for et ventileret hulrum tæller ikke (DS/EN ISO 6946); koldt loft regnes kun på loftslagene. */
 export function uOf(build, part) {
   const ls = layersOf(build, part), c = constructionOf(build, part);
@@ -304,7 +313,7 @@ export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.
   const rpl = flat ? null : roofPlan(m), crossed = rpl ? rpl.parts.filter((q) => (s.axis === "x" ? q.x0 - 1 <= s.pos && s.pos <= q.x1 + 1 : q.y0 - 1 <= s.pos && s.pos <= q.y1 + 1)) : [];
   if (rpl && crossed.length >= 2) {
     const rafter = roofL.find((l) => l.rafter) || { d: 195 }, raftD = rafter.d, coverT = roofL.filter((l) => l.vent && !l.rafter).reduce((t, l) => t + l.d, 0);
-    const lift = wallTop + 95 - H, eL = outL - oh, eR = outR + oh;
+    const lift = m.build ? wallTop - H : wallTop + 95 - H, eL = outL - oh, eR = outR + oh;
     const zAtW = (u) => { const q = s.axis === "x" ? [s.pos, s.h0 + u] : [s.h0 + u, s.pos], z = roofHeightAt(m, rpl, q[0], q[1]); return z == null ? null : z + lift; };
     const runs = []; let cur = null;
     for (let u = eL; u <= eR + 1; u += 40) { const z = zAtW(Math.min(u, eR)); if (z == null) { cur = null; continue; } if (!cur) runs.push((cur = [])); cur.push([Math.min(u, eR), z]); }
@@ -317,10 +326,10 @@ export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.
       const r = r0.filter((p, k) => k === 0 || k === r0.length - 1 || Math.abs((r0[k - 1][1] + r0[k + 1][1]) / 2 - p[1]) > 1.5);
       if (r.length < 2) continue;
       band(r, 0, raftD, rc.cold ? "#f8f8f6" : FILL.insulation);
-      if (!rc.cold) zig([r[0][0] + 300, r[0][1] + raftD / 2], [r.at(-1)[0] - 300, r.at(-1)[1] + raftD / 2], raftD * 0.6);
+      if (!rc.cold) for (let k = 1; k < r.length; k++) { const [p, q] = [r[k - 1], r[k]]; if (q[0] - p[0] > 700) zig([p[0] + 60, p[1] + raftD / 2], [q[0] - 60, q[1] + raftD / 2], raftD * 0.6); }   // ét stykke pr. tagflade
       band(r, raftD + 2, raftD + 2 + 25, FILL.wood);
       band(r, raftD + coverT - 30, raftD + coverT, FILL.tile);
-      top = Math.max(top, ...r.map(([, z]) => z + (raftD + coverT) * 1.3));
+      top = Math.max(top, ...r.map(([, z]) => z + (raftD + coverT) / Math.cos(pitch)));
       for (const ue of [r[0][0], r.at(-1)[0]]) { const z = r.find((p) => p[0] === ue)[1]; P.push(`<rect x="${(ue - 12).toFixed(0)}" y="${Y(z + raftD + coverT + 20).toFixed(0)}" width="25" height="${(raftD + coverT + 40).toFixed(0)}" fill="#c9a77a" stroke="#333" stroke-width="6"/>`); }
     }
     // Ydervægge, der står under en høj del af taget, er gavle: muren fortsætter op under taget
@@ -397,7 +406,7 @@ export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.
       P.push(`<rect x="${(ue - (side < 0 ? 0 : 25)).toFixed(0)}" y="${Y(zf(ue) + raftD / cos + 20).toFixed(0)}" width="25" height="${(raftD / cos + 40).toFixed(0)}" fill="#c9a77a" stroke="#333" stroke-width="6"/>`);
     }
     if (!mono) P.push(`<rect x="${(ridgeU - 20).toFixed(0)}" y="${Y(ridgeZ + raftD / cos + 60).toFixed(0)}" width="40" height="${(raftD / cos + 60).toFixed(0)}" fill="#c9a77a" stroke="#333" stroke-width="6"/>`);
-    top = ridgeZ + (raftD + coverT) / cos;
+    top = ridgeZ + (mono ? oh * tan : 0) + (raftD + coverT) / cos;   // ensidigt tag: højeste punkt er udhængets kant
     if (rc.cold) {
       // Loft: gips + forskalling + dampspærre under hanebåndsbjælken; isolering ovenpå
       const ceil = roofL.filter((l) => l.ceiling);
@@ -542,14 +551,14 @@ export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.
     const d = detail === 2 ? D2 : D1, half = 1500, vx0 = d.cx - half, vx1 = d.cx + half, vz0 = d.cz - half, vz1 = d.cz + half;
     const lst = detail === 2 ? (flat ? roofL : roofL.filter((l) => l.vent || l.rafter || l.kind === "tile")).concat(extL.filter((l) => l.kind !== "air")) : extL.filter((l) => l.kind !== "air").concat(floorL);
     const head = detail === 2 ? (flat ? "Detalje 2 · Tagkant (fladt tag)" : "Detalje 2 · Tagfod og murrem") : "Detalje 1 · Fundament, sokkel og terrændæk";
-    const panelX = vx1 + 150, panelW = 2900, lines2 = [...lst.map(fmt), detail === 1 ? "Stribefundament + letklinkerblokke, kantisolering 100 mm" : `Udhæng ${dk(oh)} mm · ventileret tagrum`].map((t) => t);
+    const panelX = vx1 + 150, panelW = 2900, lines2 = [...lst.map(fmt), detail === 1 ? "Stribefundament + letklinkerblokke, kantisolering 100 mm" : `Udhæng ${dk(oh)} mm · ${rc.cold ? "ventileret tagrum" : flat ? "fladt tag" : "isoleret tag"}`].map((t) => t);
     const txt = lines2.map((t, i) => `<text x="${panelX + 120}" y="${(Y(vz1) + 520 + i * 150).toFixed(0)}" font-size="98" fill="#222">${i + 1}. ${t}</text>`).join("");
     const box = `<rect x="${vx0}" y="${Y(vz1)}" width="${vx1 - vx0}" height="${vz1 - vz0}" fill="none" stroke="#0e7490" stroke-width="14"/>`;
     return `<svg xmlns="http://www.w3.org/2000/svg" class="cad-detail" viewBox="${(vx0 - 100).toFixed(0)} ${(Y(vz1) - 420).toFixed(0)} ${(vx1 - vx0 + panelW + 400).toFixed(0)} ${(vz1 - vz0 + 620).toFixed(0)}" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-label="${esc(head)}">
     <defs>${defs.join("")}<clipPath id="${id}clip"><rect x="${vx0}" y="${Y(vz1)}" width="${vx1 - vx0}" height="${vz1 - vz0}"/></clipPath></defs>
     <rect x="${vx0 - 100}" y="${Y(vz1) - 420}" width="${vx1 - vx0 + panelW + 400}" height="${vz1 - vz0 + 620}" fill="#fff"/>
     <g clip-path="url(#${id}clip)">${P.join("")}</g>${box}
-    <text x="${vx0}" y="${Y(vz1) - 160}" font-size="150" font-weight="700" fill="#111">${esc(head)}</text><text x="${panelX}" y="${Y(vz1) - 160}" font-size="110" fill="#555">Mål 1:20 · fra ${esc(title)}</text>
+    <text x="${vx0}" y="${Y(vz1) - 160}" font-size="130" font-weight="700" fill="#111">${esc(head)}</text><text x="${panelX}" y="${Y(vz1) - 160}" font-size="110" fill="#555">Mål 1:20 · fra ${esc(title)}</text>
     <rect x="${panelX}" y="${Y(vz1)}" width="${panelW}" height="${vz1 - vz0}" fill="#f8fafc" stroke="#cbd5e1" stroke-width="8"/><text x="${panelX + 120}" y="${Y(vz1) + 280}" font-size="125" font-weight="700" fill="#111">Opbygning (udefra og ind)</text>${txt}</svg>`;
   }
   P.push(callout(D1, 1), callout(D2, 2));

@@ -356,6 +356,8 @@ export async function editWithAI(generate, m, text) {
   // Overflader og indretning forstås uden AI ("klinker i badet", "indret i dansk design") – hurtigt, og virker uden net
   const lokale = STRUKTUR.test(text) ? [] : F.finishOps(text, m);
   if (lokale.length) { const o = applyOps(m, lokale); if (o.changed) return { m: o.m, changed: true, tekst: [...o.gjort.map((t) => "✓ " + t), ...o.fejl.map((t) => "⚠️ " + t)].join("\n") }; }
+  // Tilbygning, garage, facade og engelske sætninger forstås også uden AI
+  try { const O = await import("./arkitekt-ord.js"); if (O.erEngelsk(text) || /tilbygning|garage|facade/i.test(text)) { const ops = O.forstaa(text, m), o = ops?.length ? O.udfoer(m, ops) : null; if (o?.changed) return { m: o.m, changed: true, tekst: [...o.gjort.map((t) => "✓ " + t), ...o.fejl.map((t) => "⚠️ " + t)].join("\n") }; } } catch (e) { console.warn("arkitekt-ord", e); }
   const raw = await generate([{ role: "system", content: OPS_PROMPT + "\n\nHUSET LIGE NU:\n" + describeModel(m) + "\n" + F.describeFinish(m) }, { role: "user", content: text }], { temperature: 0.1, max_tokens: 700, json: true });
   const { ops, svar } = parseOps(raw);
   if (!ops.length) return { m, changed: false, tekst: svar || "Det forstod jeg ikke helt. Sig fx “flyt badets østvæg 50 cm”, “klinker i badet”, “sildeben i stuen” eller “indret huset i dansk design”." };
