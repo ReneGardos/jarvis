@@ -7267,3 +7267,11 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .bd-dock .bd-stop[hidden] { display: none; }
 @media (max-width: 760px) { .bd-panel.out { display: none; } .bd-panel[data-kind="dok"].tom .bd-body { aspect-ratio: 10 / 7; } }
 @media (min-width: 761px) and (max-width: 1099px) { .bd-stage { height: calc(100dvh - 370px); } .bd-dock { margin-bottom: 110px; } }
+
+/* Delingslinjen i samtalemenuen: deles samtalerne med de andre enheder? */
+.dw-sync { display: flex; align-items: center; gap: 8px; width: 100%; margin: 0; padding: 10px 14px; border: 0; border-top: 1px solid var(--line); background: none;
+  color: var(--muted); font-size: 12.5px; line-height: 1.35; text-align: left; cursor: pointer; }
+.dw-sync svg { flex: none; }
+.dw-sync.warn { color: #f5c26b; }
+.dw-sync.busy svg { animation: dwspin 1s linear infinite; }
+@keyframes dwspin { to { transform: rotate(360deg); } }
