@@ -56,9 +56,27 @@ export const COLLECTIONS = {
   leads: { get: (s) => s.settings.leads?.list || [], set: (s, v) => { (s.settings.leads ||= { profil: {} }).list = Array.isArray(v) ? v : []; }, key: "settings" },
   leadprofil: { get: (s) => (s.settings.leads ? [{ id: "leadprofil", ...(s.settings.leads.profil || {}), afvist: s.settings.leads.afvist || [] }] : []),
     set: (s, v) => { const p = v.find((x) => x.id === "leadprofil"); if (p) { const { id, afvist, ...rest } = p; const l = (s.settings.leads ||= { list: [] }); l.profil = rest; l.afvist = Array.isArray(afvist) ? afvist : []; } }, key: "settings", combine: combineLeadprofil },
+  // Tegninger og 3D-huse (Tegning og Bordet gemmer dem her) – så et hus tegnet på telefonen kan åbnes på iPad'en
+  cadDrawings: { get: (s) => s.settings.cadProjects || [], set: (s, v) => { s.settings.cadProjects = Array.isArray(v) ? v : []; }, key: "settings" },
+  // Bordet: felterne (tegninger, grafer, billeder, tekst) – ligger i enhedens localStorage, så de læses og skrives direkte dér
+  bord: { get: () => readBord().panels || [], set: (s, v) => writeBord(v), key: "bord", noSave: true },
   profile: { get: (s) => [{ id: "profile", ...(s.settings.profile || {}) }],
     set: (s, v) => { const p = v.find((x) => x.id === "profile"); if (p) { const { id, ...rest } = p; s.settings.profile = rest; } }, key: "settings", combine: combineDoc },
 };
+
+// Bordet (bord-ui.js) gemmer sig selv i localStorage under denne nøgle. Skriver synkroniseringen nye felter,
+// får Bordet besked og tegner sig selv om.
+const BORD_KEY = "jarvis_bord";
+function readBord() { try { return JSON.parse(globalThis.localStorage?.getItem(BORD_KEY) || "null") || {}; } catch { return {}; } }
+function writeBord(panels) {
+  const b = readBord();
+  const next = { ...b, panels: Array.isArray(panels) ? panels : [] };
+  const top = Math.max(0, ...next.panels.map((p) => parseInt(String(p.id).slice(1), 10) || 0));
+  next.n = Math.max(next.n || 0, top);                       // nye felter her får et højere nummer end dem fra den anden enhed
+  if (next.active && !next.panels.some((p) => p.id === next.active)) next.active = next.panels[next.panels.length - 1]?.id || null;
+  try { globalThis.localStorage?.setItem(BORD_KEY, JSON.stringify(next)); } catch {}
+  try { globalThis.dispatchEvent?.(new Event("jarvis:bord-synced")); } catch {}
+}
 
 // ---------------- rene hjælpere (testes i node) ----------------
 export function hash(v) {
@@ -203,8 +221,11 @@ export async function syncAll(deps) {
   }
   const nytMaerke = state.settings.syncMark !== marks;
   const touched = new Set();
+  status.errors = {}; status.counts = {};
   try {
     for (const [name, c] of Object.entries(COLLECTIONS)) {
+     // Én samling, der fejler, må ikke stoppe resten (før stoppede fx en fejl i opgaverne delingen af samtalerne)
+     try {
       const all = (c.get(state) || []).filter(Boolean);
       const temps = all.filter((x) => x.temp);           // midlertidige chats synkroniseres aldrig
       const local = all.filter((x) => !x.temp);
@@ -226,10 +247,18 @@ export async function syncAll(deps) {
         }
         if (changedLocal) { c.set(state, [...temps, ...m.items]); touched.add(c.key); }
         mine.base[name] = m.base;
+        status.counts[name] = m.items.length;
         break;
       }
+     } catch (e) {
+      if (e?.status === 401 || e?.status === 403) throw e;              // logget ud: ingen grund til at prøve resten
+      status.errors[name] = e?.message || String(e);
+     }
     }
-    for (const k of new Set([...touched, ...(nytMaerke ? ["settings"] : [])])) save(k, { fromSync: true });
+    const errs = Object.entries(status.errors);
+    if (errs.length) status.error = `${NAVNE[errs[0][0]] || errs[0][0]}: ${errs[0][1]}`;
+    const noSave = new Set(Object.values(COLLECTIONS).filter((c) => c.noSave).map((c) => c.key));
+    for (const k of new Set([...touched, ...(nytMaerke ? ["settings"] : [])])) if (!noSave.has(k)) save(k, { fromSync: true });
     status.changed = touched.size > 0;
     status.last = Date.now();
     meta.last = status.last;
@@ -245,7 +274,7 @@ export async function syncAll(deps) {
 }
 
 // ---------------- Gendan fra sikkerhedskopi (serveren gemmer den forrige udgave, når meget forsvinder på én gang) ----------------
-export const NAVNE = { tasks: "Opgaver", conversations: "Samtaler", memories: "Minder", knowledge: "Viden", projects: "Projekter", folders: "Mapper", cadProjects: "Tegninger", runs: "Agentopgaver", meetings: "Møder", bills: "Regninger", cases: "Juridiske sager",
+export const NAVNE = { tasks: "Opgaver", conversations: "Samtaler", cadDrawings: "Tegninger og huse", bord: "Bordet", memories: "Minder", knowledge: "Viden", projects: "Projekter", folders: "Mapper", cadProjects: "Tegninger", runs: "Agentopgaver", meetings: "Møder", bills: "Regninger", cases: "Juridiske sager",
   ansog: "Ansøgninger", estates: "Ejendomme", alerts: "Kursalarmer", invest: "Investering", investhist: "Investering – historik", profile: "Profil", leads: "Leads", leadprofil: "Lead-indstillinger", jobsoeg: "Jobprofil", "business.customers": "Kunder", "business.employees": "Medarbejdere", "business.jobs": "Job",
   "business.invoices": "Fakturaer", "business.companies": "Firmaer", "business.quotes": "Tilbud", "business.expenses": "Udgifter" };
 

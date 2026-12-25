@@ -94,7 +94,7 @@ test("motor: to enheder synkroniserer via en falsk server, inkl. 409 og sletning
   await syncAll(deps(ipad, "ipad"));
   await syncAll(deps(phone, "phone"));
   assert.deepEqual(phone.tasks.map((t) => t.id), ["fra-andet"]);
-  assert.equal(Object.keys(COLLECTIONS).length, 27);           // + jobsøgning · kursalarmer;           // 4.4: + regninger · 5.1: + firmaer, tilbud, udgifter · 6.1: + juridiske sager · ejendomme
+  assert.equal(Object.keys(COLLECTIONS).length, 29);           // + jobsøgning · kursalarmer · tegninger og huse · Bordet;           // 4.4: + regninger · 5.1: + firmaer, tilbud, udgifter · 6.1: + juridiske sager · ejendomme
   assert.ok(!server.users && !server.settings);         // lokale profiler og indstillinger sendes ikke
 });
 
@@ -183,4 +183,35 @@ test("samtaler: slettet med vilje her → fjernes fra serveren (og dermed fra de
 test("andre samlinger: uændret adfærd for sletning uden gone-funktion", () => {
   const a = { id: "t1", title: "Opgave" };
   assert.deepEqual(merge3([], [a], B([a])).items, []);
+});
+
+test("Bordet og tegningerne følger med til den anden enhed, og én fejlende samling stopper ikke resten", async () => {
+  const server = {};
+  const api = async (path, opts = {}) => {
+    const name = decodeURIComponent(path.split("/").pop());
+    if (name === "tasks") { const e = new Error("Serverfejl"); e.status = 500; throw e; }      // opgaverne fejler
+    const doc = (server[name] ||= { rev: 0, data: [] });
+    if (opts.method !== "PUT") return JSON.parse(JSON.stringify(doc));
+    if (opts.body.base_rev !== doc.rev) { const e = new Error("409"); e.status = 409; e.body = JSON.parse(JSON.stringify(doc)); throw e; }
+    doc.rev++; doc.data = opts.body.data; return { rev: doc.rev };
+  };
+  const mkLS = () => ({ _m: {}, getItem(k) { return this._m[k] ?? null; }, setItem(k, v) { this._m[k] = String(v); } });
+  const lsPhone = mkLS(), lsIpad = mkLS();
+  const mk = () => ({ settings: {}, tasks: [], conversations: [], memories: [], knowledge: [], projects: [], folders: [], cadProjects: [], runs: [], meetings: [], business: { customers: [], employees: [], jobs: [], invoices: [] } });
+  const phone = mk(), ipad = mk();
+  phone.settings.cadProjects = [{ id: "hus1", name: "Hus på 120 m²", model: { walls: [[0, 0, 10, 0]] } }];
+  phone.conversations = [{ id: "c1", title: "Fra telefonen", messages: [{ role: "user", content: "Hej", ts: 1 }] }];
+  lsPhone.setItem("jarvis_bord", JSON.stringify({ panels: [{ id: "p1", kind: "graf", title: "Omsætning" }], active: "p1" }));
+  const saved = [];
+  const dep = (s, ls, key) => ({ api, state: s, save: (k) => saved.push(k), isConnected: () => true, userKey: "rene@x", trusted: () => true, _ls: ls });
+  const run = async (s, ls) => { const old = globalThis.localStorage; globalThis.localStorage = ls; try { return await syncAll(dep(s, ls)); } finally { globalThis.localStorage = old; } };
+  const st1 = await run(phone, lsPhone);
+  assert.ok(st1.errors.tasks, "opgaverne fejlede");
+  assert.match(st1.error, /Opgaver/);
+  assert.equal(server.conversations.data.length, 1, "samtalerne blev delt alligevel");
+  await run(ipad, lsIpad);
+  assert.deepEqual(ipad.conversations.map((c) => c.id), ["c1"]);
+  assert.deepEqual(ipad.settings.cadProjects.map((p) => p.name), ["Hus på 120 m²"]);
+  assert.deepEqual(JSON.parse(lsIpad.getItem("jarvis_bord")).panels.map((p) => p.title), ["Omsætning"]);
+  assert.ok(!saved.includes("bord"), "Bordet gemmer sig selv – ikke via save()");
 });

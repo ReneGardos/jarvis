@@ -88,7 +88,8 @@ export function changesBetween(before = {}, after = {}) {
 
 /** Gem et checkpoint (filerne FØR en ændring), nyeste sidst. */
 export function addCheckpoint(p, label) {
-  p.checkpoints = [...(p.checkpoints || []), { ts: Date.now(), label: String(label || "Ændring").slice(0, 120), files: { ...p.files } }].slice(-MAX_CHECKPOINTS);
+  p.redo = [];
+  p.checkpoints = [...(p.checkpoints || []), { id: "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), ts: Date.now(), label: String(label || "Ændring").slice(0, 120), files: { ...p.files } }].slice(-MAX_CHECKPOINTS);
   return p;
 }
 /** Gå tilbage til et checkpoint. Den nuværende tilstand gemmes først, så man også kan fortryde fortrydelsen. */
@@ -100,10 +101,24 @@ export function restoreCheckpoint(p, i) {
   return true;
 }
 
+/** Fortryd/gentag ét trin. Returnerer navnet på det, der blev fortrudt eller gentaget – eller "". */
+export function undo(p) {
+  const c = p.checkpoints?.at(-1); if (!c) return "";
+  p.checkpoints = p.checkpoints.slice(0, -1);
+  p.redo = [...(p.redo || []), { ...c, files: { ...p.files } }].slice(-MAX_CHECKPOINTS);
+  p.files = { ...c.files }; return c.label;
+}
+export function redo(p) {
+  const c = p.redo?.at(-1); if (!c) return "";
+  const rest = p.redo.slice(0, -1);
+  p.checkpoints = [...(p.checkpoints || []), { ...c, files: { ...p.files } }].slice(-MAX_CHECKPOINTS);
+  p.redo = rest; p.files = { ...c.files }; return c.label;
+}
+
 // ---------------- AI-udvikleren ----------------
 const DESIGN = `Design: moderne, roligt og professionelt (luft, tydelig typografi, system-ui eller én Google Font, afrundede hjørner, bløde skygger),
 mobil først (responsivt, min. 44 px trykflader), tilgængeligt (labels, alt-tekster, kontrast, :focus-visible), dansk tekst medmindre andet ønskes.
-Rigtigt indhold – aldrig "Lorem ipsum". Ingen hemmeligheder/nøgler i koden.`;
+Farver og hjørner ALTID som variabler i :root (--bg, --card, --soft, --ink, --muted, --line, --brand, --hot, --r) og brugt med var(). Rigtigt indhold – aldrig "Lorem ipsum" og aldrig opdigtede kunder, udtalelser, priser eller tal. Ingen hemmeligheder/nøgler i koden.`;
 
 const STACK = `Teknik (kører direkte i browseren uden build – forhåndsvisningen og GitHub Pages kan det):
 - Statisk: index.html + css/js-filer med relative stier (style.css, js/app.js). Flere sider = flere .html-filer med fælles menu.

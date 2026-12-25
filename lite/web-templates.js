@@ -67,7 +67,7 @@ export const MORE_TEMPLATES = {
 </body>
 </html>
 `,
-      "style.css": `:root { --bg: #f7f5f0; --ink: #16201c; --muted: #5a6660; --brand: #14483a; --hot: #e2673f; --line: #ddd8cc; --fx-a: #f3b08f; --fx-b: #9fd3bd; --fx-c: #f3dfa2; --fx-bar: #e2673f; }
+      "style.css": `:root { --bg: #f7f5f0; --ink: #16201c; --muted: #5a6660; --brand: #14483a; --hot: #e2673f; --soft: #e9e2d0; --line: #ddd8cc; --fx-a: #f3b08f; --fx-b: #9fd3bd; --fx-c: #f3dfa2; --fx-bar: #e2673f; }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; scroll-padding-top: 80px; }
 body { margin: 0; font: 17px/1.65 "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif; color: var(--ink); background: var(--bg); overflow-x: clip; }
@@ -79,12 +79,12 @@ p { margin: 0; } a { color: inherit; } :focus-visible { outline: 3px solid var(-
 .bar { display: flex; align-items: center; gap: 28px; min-height: 68px; } .logo { font: 500 24px/1 "Iowan Old Style", Georgia, serif; text-decoration: none; margin-right: auto; } .logo span { color: var(--hot); }
 nav { display: flex; gap: 24px; } nav a { text-decoration: none; padding: 10px 0; } nav a:hover { color: var(--hot); }
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 54px; padding: 0 28px; border: 0; border-radius: 999px; background: var(--brand); color: #fff; font: 600 17px/1 inherit; font-family: inherit; text-decoration: none; cursor: pointer; }
-.btn:hover { background: var(--hot); } .btn.small { min-height: 44px; padding: 0 20px; font-size: 15px; }
+.btn:hover { background: var(--hot); color: #1f0f08; } .btn.small { min-height: 44px; padding: 0 20px; font-size: 15px; }
 .hero { min-height: min(88vh, 860px); display: grid; align-items: center; padding: 60px 0; } .lead { font-size: clamp(19px, 2.3vw, 26px); max-width: 32ch; margin: 28px 0 36px; color: var(--muted); }
 .cta { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; } .link { padding: 12px 0; text-underline-offset: 6px; }
 .band { border-block: 1px solid var(--line); padding: 26px 0; font: 500 clamp(28px, 4vw, 46px)/1.1 "Iowan Old Style", Georgia, serif; } .band i { width: 12px; height: 12px; border-radius: 50%; background: var(--hot); }
 .services { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 18px; margin-top: 52px; } .services article { background: var(--brand); color: #fff; border-radius: 28px; padding: 34px; min-height: 300px; display: flex; flex-direction: column; justify-content: flex-end; gap: 12px; }
-.services article:nth-child(2) { background: var(--hot); color: #1f0f08; } .services article:nth-child(3) { background: #e9e2d0; color: var(--ink); }
+.services article:nth-child(2) { background: var(--hot); color: #1f0f08; } .services article:nth-child(3) { background: var(--soft); color: var(--ink); }
 .dark { background: #10231d; color: #f2efe6; } .split { display: grid; grid-template-columns: 1fr 1.1fr; gap: 60px; } .sticky { position: sticky; top: 120px; align-self: start; display: grid; gap: 18px; } .sticky p, .flow p { color: #b9c7bf; }
 .flow { list-style: none; margin: 0; padding: 0; } .flow li { padding: 42px 0; border-top: 1px solid #2c4a3f; display: grid; gap: 10px; }
 .contact { display: grid; grid-template-columns: 1fr 1fr; gap: 60px; } .contact > div { display: grid; gap: 16px; align-content: start; } form { display: grid; gap: 18px; } label { display: grid; gap: 6px; font-weight: 600; }

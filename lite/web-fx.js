@@ -27,9 +27,9 @@ export const FX_CSS = `/* Animationer (lavet af Jarvis). Brug: <h1 data-fx="word
 .fx-on [data-fx~="blur"]:not(.fx-in) { opacity: 0; filter: blur(14px); }
 .fx-on [data-fx~="wipe"]:not(.fx-in) { clip-path: inset(0 100% 0 0); }
 .fx-on [data-fx~="stagger"] > .fx-item:not(.fx-in) { opacity: 0; transform: translateY(28px); }
-.fx-move { transition: opacity .8s cubic-bezier(.16,1,.3,1), transform .9s cubic-bezier(.16,1,.3,1), filter .8s ease, clip-path 1s cubic-bezier(.7,0,.2,1); transition-delay: var(--fx-d, 0ms); }
+.fx-move { transition: opacity calc(.8s * var(--fx-t, 1)) cubic-bezier(.16,1,.3,1), transform calc(.9s * var(--fx-t, 1)) cubic-bezier(.16,1,.3,1), filter calc(.8s * var(--fx-t, 1)) ease, clip-path calc(1s * var(--fx-t, 1)) cubic-bezier(.7,0,.2,1); transition-delay: calc(var(--fx-d, 0ms) + var(--fx-wait, 0ms)); }
 .fx-w { display: inline-block; overflow: hidden; vertical-align: bottom; padding-bottom: .12em; margin-bottom: -.12em; }
-.fx-w > span { display: inline-block; transition: transform .9s cubic-bezier(.16,1,.3,1); transition-delay: var(--fx-d, 0ms); }
+.fx-w > span { display: inline-block; transition: transform calc(.9s * var(--fx-t, 1)) cubic-bezier(.16,1,.3,1); transition-delay: calc(var(--fx-d, 0ms) + var(--fx-wait, 0ms)); }
 .fx-on [data-fx~="words"]:not(.fx-in) .fx-w > span { transform: translateY(110%); }
 [data-fx~="lift"] { transition: transform .3s cubic-bezier(.16,1,.3,1), box-shadow .3s; }
 [data-fx~="lift"]:hover { transform: translateY(-6px); box-shadow: 0 22px 48px rgba(0,0,0,.18); }

@@ -1,6 +1,14 @@
 # Changelog
 
-## Webstudie 2: peg på siden og ret den, animationer og tjek (app v395)
+## Webstudie 2: peg på siden og ret den, animationer, sektioner og stil (app v396)
+
+- **Let at finde på telefonen:** før hed det "Kode" og lå langt nede. Nu hedder det Webstudie, ligger øverst i Mere i gruppen "Web og apps" og har en genvej på forsiden.
+- **Sektion:** 12 færdige sektioner (bl.a. før/efter, priser, galleri, tidslinje, spørgsmål og svar, kontakt), der sættes ind uden AI og bruger sidens egne farver. Alle tekster er tydelige pladsholdere.
+- **Stil:** 10 farvetemaer, 6 skrifter og 3 slags hjørner skifter hele siden med ét tryk og kan altid tages af igen.
+- **Byg efter et billede:** vælg et skærmbillede eller en skitse; farverne måles i billedet, og opbygningen læses af billed-AI'en.
+- **Sider:** ny side med samme top og bund, automatisk i menuen; titel og Google-beskrivelse pr. side.
+- **Fortryd og gentag**, forskelle linje for linje mellem versioner, søg og erstat i alle filer, fart og ventetid på animationer og en vejledning til eget domæne.
+- **Rettet:** "Fortryd denne ændring" kunne gå tilbage til en forkert version, når der var mere end 20 versioner.
 
 - **Peg og ret:** tryk på en tekst, et billede eller en knap i forhåndsvisningen, og ret tekst, farve, størrelse, link, billede eller rækkefølge med det samme. Det kræver ingen AI. Du kan også bede Jarvis ændre netop dét element.
 - **Animér:** 21 effekter og en knap, der sætter bevægelse på hele siden. Virker uden AI og på GitHub Pages, og følger telefonens "Reducér bevægelse".
@@ -13,6 +21,12 @@
 - **Rettet:** forhåndsvisningen kunne blive ved med at være blank på telefon i nye Chrome-udgaver, og kodefeltet viste ingen kode.
 - Webstudiet står nu øverst under Web, apps og kode, og forsiden siger tydeligt til, når GitHub-nøglen mangler.
 
+## v394 – Bordet, tegninger og huse følger med mellem telefon, iPad og computer
+
+- **Bordet deles:** Det, du har fået frem på Bordet (tegninger, grafer, dokumenter, huse, billeder), lå kun på den enhed, hvor du sagde det. Nu følger felterne med til dine andre enheder, og Bordet tegner sig selv om, når der kommer nyt.
+- **Tegninger og 3D-huse deles:** Husprojekter fra Tegning og Bordet blev kun gemt på enheden. Nu følger de med, så et hus tegnet på telefonen kan åbnes på iPad'en.
+- **Mere robust deling:** Fejlede én samling (fx opgaverne), stoppede delingen af alt det efterfølgende – også samtalerne. Nu fortsætter resten, og linjen nederst i samtalemenuen siger, hvad der fejlede.
+- **Fejlsøgning:** Når appen åbnes, sender den (højst hvert 10. minut) en lille rapport til din egen server om, hvor mange samtaler, felter på Bordet og tegninger enheden har, og om noget fejlede. Kun tal, aldrig indhold – så kan vi se, om en enhed halter bagefter.
 ## "Find de bedste cases i 8600 Silkeborg" virker (app v393)
 
 - Chatten valgte markedstal (Boligmarked) i stedet for at gennemgå boligerne. Nu går "cases" + by/postnummer altid til områdegennemgangen, som selv henter boligerne til salg. Det gælder, også når AI'en vælger forkert.
