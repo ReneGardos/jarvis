@@ -304,7 +304,7 @@ export function applyOp(model, op) {
     }
     if (kind === "drejgrund" || kind === "spejlgrund" || kind === "fjernudhus" || kind === "omdoebudhus") {
       // Grund og udhuse fra kortet: drej, spejlvend, fjern eller omdøb – når kortet ikke ligger rigtigt om det tegnede hus
-      const site = m.site || {}, us = site.udhuse || []; if (!site.grundPts?.length && !us.length) throw new Error("Der er ingen grund eller udhuse på tegningen – sæt adressen på først (⋯ → Sæt adresse på tegningen).");
+      const site = m.site || {}, us = site.udhuse || []; if (!site.grundPts?.length && !us.length) throw new Error("Der er ingen grund eller udhuse på tegningen – sæt adressen på først (⋯ → Fra adresse).");
       if (kind === "fjernudhus" || kind === "omdoebudhus") {
         const want = norm(op.navn || op.udhus || op.rum), i = us.findIndex((u) => norm(u.type) === want) >= 0 ? us.findIndex((u) => norm(u.type) === want) : us.findIndex((u) => want && norm(u.type).includes(want));
         if (i < 0) throw new Error(`Jeg kan ikke finde "${op.navn || op.udhus || ""}". På grunden står: ${us.map((u) => u.type).join(", ") || "ingen udhuse"}.`);
@@ -316,7 +316,7 @@ export function applyOp(model, op) {
       if (kind === "drejgrund") { const k = ((Math.round((+op.grader || 90) / 90) % 4) + 4) % 4; if (!k) throw new Error("Hvor meget skal grunden drejes? Sig 90, 180 eller 270 grader.");
         T = ([x, y]) => { let dx = x - cx, dy = y - cy; for (let n = 0; n < k; n++) [dx, dy] = [-dy, dx]; return [Math.round(cx + dx), Math.round(cy + dy)]; }; tekst = `Grund og udhuse er drejet ${k * 90}° om huset.`; }
       else { const lodret = /nord|syd|op|ned|lodret|y/i.test(op.akse || op.retning || ""); T = ([x, y]) => (lodret ? [x, Math.round(2 * cy - y)] : [Math.round(2 * cx - x), y]); tekst = `Grund og udhuse er spejlvendt ${lodret ? "nord-syd" : "øst-vest"}.`; }
-      const ny = { ...site, udhuse: us.map((u) => ({ ...u, pts: (u.pts || []).map(T) })) }; if (site.grundPts?.length) ny.grundPts = site.grundPts.map(T); if (site.addrPt) ny.addrPt = T(site.addrPt); delete ny.frame;
+      const ny = { ...site, udhuse: us.map((u) => ({ ...u, pts: (u.pts || []).map(T) })) }; if (site.grundPts?.length) ny.grundPts = site.grundPts.map(T); if (site.addrPt) ny.addrPt = T(site.addrPt); delete ny.frame; delete ny.fotoFrame;
       m.site = ny; return { m, tekst: tekst + " Nord følger ikke længere kortet." };
     }
     if (kind === "tag") {
