@@ -39,7 +39,7 @@ export async function mountModel(box, parts, onPick = () => {}) {
   el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
   el.addEventListener("wheel", (e) => { e.preventDefault(); zoom = Math.max(0.4, Math.min(8, zoom * (e.deltaY > 0 ? 0.92 : 1.08))); dirty = true; }, { passive: false });
   const stop = () => { dead = true; ro.disconnect(); meshes.forEach((m) => { m.geometry.dispose(); m.material.dispose(); }); try { renderer.dispose(); renderer.forceContextLoss?.(); } catch {} };
-  const loop = () => { if (dead) return; if (!box.isConnected) return stop(); if (dirty) { dirty = false; const d = (1050 * (1 + amount * 0.9) * Math.max(1, 1 / cam.aspect)) / zoom, c = Math.cos(pitch); cam.position.set(Math.sin(yaw) * c * d, Math.sin(pitch) * d, Math.cos(yaw) * c * d); cam.lookAt(0, 0, 0); renderer.render(scene, cam); } requestAnimationFrame(loop); };
+  const loop = () => { if (dead) return; if (!box.isConnected) return stop(); if (dirty) { dirty = false; const d = (840 * (1 + amount * 0.9) * Math.max(1, 1 / cam.aspect)) / zoom, c = Math.cos(pitch); cam.position.set(Math.sin(yaw) * c * d, Math.sin(pitch) * d, Math.cos(yaw) * c * d); cam.lookAt(0, 0, 0); renderer.render(scene, cam); } requestAnimationFrame(loop); };
   paint(); spread(); requestAnimationFrame(loop); box.dataset.ready = String(parts.length);
   return { explode(v) { amount = Math.max(0, Math.min(1, +v || 0)); spread(); }, select(i) { sel = i; paint(); }, hideOthers(on) { solo = !!on; paint(); }, stop };
 }
