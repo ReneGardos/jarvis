@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { attachSite, outbuildingModel, buildingName } from "../site-attach.js";
+import { skelNote, stilVed, attachSite, outbuildingModel, buildingName } from "../site-attach.js";
 import { traceToModel } from "../plan-trace.js";
 import { HUS } from "./plantrace.test.js";
+import { bygObjekt } from "../objekt.js";
 import { validateModel, bounds } from "../cad.js";
 
 const hus = () => traceToModel(HUS, { aspect: 1300 / 1390, furnish: false });
@@ -39,8 +40,8 @@ test("naboernes bygninger bliver ikke til anekser: kun bygninger inden for skell
   d.fodaftryk.udhuse.push(nabo(500040, 6200000), nabo(499960, 6200005), nabo(500005, 6200040), nabo(500003, 6199960), nabo(500045, 6200030)); d.deleTyper = { 0: "Skur", 1: "Anneks", 2: "Anneks", 3: "Anneks", 4: "Anneks", 5: "Anneks" };
   const r = attachSite(hus(), d); assert.ok(!r.fejl, r.fejl); assert.equal(r.m.site.udhuse.length, 1, "kun skuret på grunden"); assert.match(r.noter.join(" "), /5 bygninger i nærheden er udeladt, fordi de ligger uden for skellet/);
   const uden = { ...d, matrikel: { grundareal: null, omrids: [] } }, r2 = attachSite(hus(), uden); assert.ok(!r2.fejl, r2.fejl); assert.equal(r2.m.site.grundPts, undefined);
-  assert.ok(r2.m.site.udhuse.length <= 3 && r2.m.site.udhuse.length >= 1, "højst tre, tæt på huset: " + r2.m.site.udhuse.length); assert.match(r2.noter.join(" "), /Skellet kunne ikke hentes/); assert.match(r2.noter.join(" "), /sandsynligvis er naboens/);
-  const kunNaboer = { ...uden, fodaftryk: { ...d.fodaftryk, udhuse: [nabo(500060, 6200000)] }, deleTyper: { 0: "Anneks" } }; assert.match(attachSite(hus(), kunNaboer).fejl, /ikke noget at lægge ind/);
+  assert.ok(r2.m.site.udhuse.length <= 3 && r2.m.site.udhuse.length >= 1, "højst tre, tæt på huset: " + r2.m.site.udhuse.length); assert.match(r2.noter.join(" "), /grundens skel/); assert.match(r2.noter.join(" "), /sandsynligvis er naboens/);
+  const kunNaboer = { ...uden, fodaftryk: { ...d.fodaftryk, udhuse: [nabo(500060, 6200000)] }, deleTyper: { 0: "Anneks" } }; { const q = attachSite(hus(), kunNaboer); assert.ok(!q.fejl && !q.m.site.udhuse); assert.match(q.noter.join(" "), /ingen udhuse/); }
 });
 
 test("bygninger får et navn, der siger noget: skur, udhus, garage – ikke seks gange \"Anneks\"", () => {
@@ -49,4 +50,16 @@ test("bygninger får et navn, der siger noget: skur, udhus, garage – ikke seks
   assert.equal(buildingName({ type: "Anneks", areal: 36, pts: sq(6000, 6000) }), "Garage"); assert.equal(buildingName({ type: "Anneks", areal: 70, pts: sq(10000, 7000) }), "Anneks"); assert.equal(buildingName({ type: "carport", areal: 20, pts: sq(5000, 4000) }), "Carport");
   const d = dossier(); d.fodaftryk.udhuse = [{ ring: ring(499992, 6199992, 499995, 6199995), areal: 9, type: "Anneks" }, { ring: ring(500016, 6200010, 500019, 6200013), areal: 9, type: "Anneks" }]; d.deleTyper = { 0: "Anneks", 1: "Anneks" };
   assert.deepEqual(attachSite(hus(), d).m.site.udhuse.map((u) => u.type), ["Skur 1", "Skur 2"]);
+});
+
+test("carport på en adresse: huset hentes ind, og carporten står ved siden af det inden for skellet", () => {
+  const cp = bygObjekt({ type: "carport", slags: "ude", maal: { b: 3500, d: 6000 }, t: "carport", navn: "Carport" }), m = cp.m || cp, r = attachSite(m, dossier()); assert.ok(!r.fejl, r.fejl); assert.deepEqual(r.m.walls, m.walls); assert.ok(r.valg);
+  const hus2 = r.m.site.udhuse.find((u) => u.hus), xs = hus2.pts.map((p) => p[0]), ys = hus2.pts.map((p) => p[1]); assert.ok(Math.abs(Math.max(...xs) - Math.min(...xs) - 14000) < 500 && Math.abs(Math.max(...ys) - Math.min(...ys) - 8000) < 500);
+  const b = bounds(m); for (const side of ["oest", "vest", "syd", "nord", ""]) { const q = stilVed(r.m, side), h = q.m.site.udhuse.find((u) => u.hus).pts, X = h.map((p) => p[0]), Y = h.map((p) => p[1]); const gap = Math.max(Math.min(...X) - b.maxX, b.minX - Math.max(...X), Math.min(...Y) - b.maxY, b.minY - Math.max(...Y)); assert.ok(gap > 800 && gap < 1100, `${side}: ${gap}`); if (side) assert.equal(q.side, side); }
+  assert.doesNotMatch(r.noter.join(" "), /ud over skellet/);
+});
+test("uden Datafordeler-nøgle kommer huset stadig med, og den rigtige årsag siges", () => {
+  const d = { ...dossier(), matrikel: null, fejl: { mat: "Naboernes salgspriser kræver adgang til Datafordeleren: …" } }, m = bygObjekt({ type: "carport", slags: "ude", maal: {}, t: "carport", navn: "Carport" }), r = attachSite(m.m || m, d);
+  assert.ok(!r.fejl && r.m.site.udhuse[0].hus && !r.m.site.grundPts); assert.match(r.noter.join(" "), /ikke har en nøgle/); assert.match(skelNote({ fejl: { mat: "… (HTTP 401) …" } }), /afviste nøglen/);
+  const uden = attachSite(m.m || m, { ...d, fodaftryk: { hus: null, udhuse: [] } }); assert.ok(!uden.fejl); assert.equal(uden.m.site.adresse, "Testvej 1, 7430 Ikast");
 });

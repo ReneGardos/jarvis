@@ -43,7 +43,7 @@ test("fra chatten: kortet bruges først (ingen websøgning), CVR beriger, og fir
   const cvr = { "viborg tømrer aps": { navn: "Viborg Tømrer ApS", cvr: 1, adresse: "Håndværkervej 1, 8800 Viborg", branche: "Tømrer", ansatte: "5-9", telefon: "", email: "", startdato: "2015", status: "aktiv" } };
   const deps = { isConnected: () => true, places: async () => ({ places: parseOsm(OSM) }), research: { cvr: async (q) => { const c = cvr[q.toLowerCase()]; if (!c) throw new Error("x"); return c; } },
     api: { search: async () => { soegt++; return { answer: "", sources: [] }; } }, applyAction: (a) => `Opgave: ${a.title}` };
-  const r = await runControl({ tool: "lead_find", branche: "tømrer", omraade: "Viborg" }, deps);
+  const r = await runControl({ tool: "lead_find", branche: "tømrer", omraade: "Viborg", antal: 2 }, deps);
   assert.ok(r.ok, r.text); assert.equal(soegt, 0); assert.match(r.text, /åbne kortdata/);
   const v = findLead(state.settings.leads.list, "viborg"), h = findLead(state.settings.leads.list, "hansen");
   assert.equal(v.telefon, "+45 86 00 00 00"); assert.equal(v.web, "https://viborgtomrer.dk/"); assert.equal(v.cvr, 1);        // CVR + kortets telefon
