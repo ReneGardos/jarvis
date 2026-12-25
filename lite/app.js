@@ -1120,6 +1120,7 @@ function renderChat() {
   $("#toBottom").onclick = () => { stick = true; toBottom("smooth"); };
 
   chatUI = { draw: () => draw(), toBottom: (f) => toBottom(f), chat, conv };
+  let drawnN = -1;
   const draw = () => {
     if (conv.messages.length) { chat.innerHTML = ""; }
     else {
@@ -1140,7 +1141,11 @@ function renderChat() {
         <div class="hero-hint muted">Tryk <b>＋</b> for tegning, kode, beregnere og vejr · vedhæft billeder, video, PDF, Word og Excel · slå <b>Søg</b> til for svar med kilder</div>
       </div>`;
     }
-    conv.messages.forEach((m, i) => chat.appendChild(bubble(m, i, conv)));
+    // Kun nye beskeder glider ind. Tegnes samtalen om (åbning, synkronisering, færdigt svar), står de gamle stille –
+    // ellers animerer Safari (iPad og Mac) alle beskeder på én gang under spring til bunden og viser en blank side.
+    const before = drawnN;
+    conv.messages.forEach((m, i) => { const el = chat.appendChild(bubble(m, i, conv)); if (before < 0 || i < before) el.classList?.add("still"); });
+    drawnN = conv.messages.length;
     markWideTables(chat);
     $("#heroLoad")?.addEventListener("click", quickLoad);
   };
@@ -1573,7 +1578,21 @@ function renderChat() {
     ro.observe(chat);
   }
   chat.querySelectorAll("img").forEach((im) => { if (!im.complete) im.addEventListener("load", () => { if (stick) toBottom(true); }, { once: true }); });
+  // Fejlsøgning: hvor står chatten 3 sek. efter, at en samtale er åbnet? Sendes højst hvert 10. min. til din egen server
+  // (samme sted som tale-rapporterne), så vi kan se, hvad iPad'en og Mac'en faktisk viser – kun tal, aldrig indhold.
+  if (conv.messages.length > 2 && isConnected() && Date.now() - scrollDiagAt > 600000) setTimeout(() => {
+    if (!document.body.contains(chat)) return;
+    scrollDiagAt = Date.now();
+    const se = document.scrollingElement || document.documentElement, ms = chat.querySelectorAll(".msg"), last = ms[ms.length - 1]?.getBoundingClientRect();
+    const box = $("#composer .composer-box")?.getBoundingClientRect(), head = document.querySelector(".top")?.getBoundingClientRect().bottom || 0;
+    const vis = [...ms].filter((x) => { const r = x.getBoundingClientRect(); return r.bottom > head + 20 && r.top < (box?.top || innerHeight) - 20; }).length;
+    const env = { ua: navigator.userAgent.slice(0, 160), w: innerWidth, h: innerHeight, vv: Math.round(visualViewport?.height || 0), touch: navigator.maxTouchPoints || 0, standalone: !!matchMedia("(display-mode: standalone)").matches };
+    const ev = { e: "chat-open", n: conv.messages.length, st: Math.round(se.scrollTop), sy: Math.round(scrollY), sh: se.scrollHeight, ch: Math.round(chat.getBoundingClientRect().height),
+      lastTop: Math.round(last?.top ?? -1), lastBottom: Math.round(last?.bottom ?? -1), boxTop: Math.round(box?.top ?? -1), vis, stick, touched, opacity: getComputedStyle($("#view")).opacity };
+    serverApi("/api/diag/voice", { method: "POST", body: { version: "chat-scroll-1", env, events: [ev] }, timeoutMs: 8000 }).catch(() => {});
+  }, 3000);
 }
+let scrollDiagAt = 0;
 // Kopiér-knap på kodeblokke (alle steder, hvor markdown vises)
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-copycode]"); if (!b) return;
