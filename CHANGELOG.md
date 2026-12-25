@@ -1,6 +1,6 @@
 # Changelog
 
-## v400 – SUCCESS MARKETING: nyt design fra bunden
+## v401 – SUCCESS MARKETING: nyt design fra bunden
 
 - **Nyt logo:** et S af ét blankt guldrør, tegnet i 3D. Det ligger i appen, på hjemmesiden og som ikon.
 - **Bureauet står forrest:** øverst navn, logo og en guldmegafon med feltet, hvor du skriver dit mål. Derunder resultaterne. Kunden vælges i et lille felt.
@@ -10,7 +10,7 @@
 - **Ny hjemmeside** i samme stil.
 - **Rettet:** begyndte man på næste opslag i kalenderen, mens det forrige blev gemt, kunne teksten forsvinde.
 
-## v400 – SUCCESS MARKETING: ét login og levende kalender
+## v401 – SUCCESS MARKETING: ét login og levende kalender
 
 - **Forbind konti med ét login:** tryk Forbind ved Facebook og Instagram, LinkedIn, Meta Ads eller WordPress, log ind, og vælg side. Første gang hos Meta og LinkedIn registreres en app; guiden viser trinene. Appen advarer, før et login udløber.
 - **Kalender:** træk opslag til en ny dag eller et nyt tidspunkt med mus eller finger, skift mellem måned og uge, og opret på dagen. Holdet kan skrive opslaget eller planlægge ugen.
@@ -21,6 +21,16 @@
 - **Dynamisk flade:** kun det ændrede tegnes om, tal tæller op, og du ser, hvem der arbejder. Leads trækkes mellem trin i CRM.
 - **Klar til eget domæne:** siden kan udgives alene med appen under `/app/`. Se `docs/SUCCESS_MARKETING.md`.
 - **Sikkerhed:** serverens log skriver ikke længere adresser med nøgler i.
+
+## App v400 – Tegning: ikke kun huse, og meget mere at rette i
+- **Tegn hvad du vil:** badeværelse, toilet, køkken, værelse, kontor, butik, lager, lejlighed, skur, garage, carport, anneks, drivhus, sauna m.m. "Tegn et badeværelse på 2,4 x 2,5 m med badekar og to vaske" virker i chatten, med tale og i Tegning, uden AI. Eller vælg under ⋯ → Tegn noget nyt.
+- **Præcise mål:** rum får de indvendige mål, du siger, og små bygninger de udvendige. Før blev et bad på 2,4 x 2,5 m til 2,4 x 3,6 m med sadeltag. Et rum inde i en bygning har nu hverken tag, facader eller have.
+- **Vægopslag** (Tegninger): hver væg i rummet set lige på med fliser, inventar, døre, vinduer og mål, og hvor brede kantfliserne bliver. Kan udskrives.
+- **Skemaer** (Projekt): alle vægge, døre og vinduer, rum og inventar i tabeller. Ret et felt, eller sæt flueben ved flere og ret dem på én gang. Kan hentes til Excel.
+- **Markér flere** (Vælg): ramme som i AutoCAD – mod højre det, der er helt inde, mod venstre alt, den rører. Flyt, kopiér, drej, slet, og ret tykkelse og højde samlet.
+- **Døre:** vend hængsel og åbningsretning, og vælg dobbeltdør, skydedør eller foldedør. **Vægge:** egen højde (halvvæg) og bærende/ikke bærende.
+- Den tegning, du har åben, bliver liggende under Projekter, når du tegner noget nyt.
+- Firkantede rum måles nu præcist til væggens inderside i hele Tegning (før op til 5 cm for lidt).
 
 ## v399 – Bed Jarvis ringe: mad, bord, tid eller hvad som helst
 

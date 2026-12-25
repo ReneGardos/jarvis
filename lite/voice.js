@@ -19,6 +19,7 @@ import * as Live from "./live-voice.js";
 import { wantsWrite } from "./write.js";
 import { wantsDesign } from "./grafik.js";
 import { wantsBoard } from "./bord.js";
+import { findObjekt } from "./objekt.js";
 import { useLearned, wish } from "./say.js";
 import { choose } from "./laert.js";
 import { readTolk, tolkPrompt, unclear } from "./tolk.js";
@@ -581,6 +582,7 @@ function pageText(text, alts = []) {
   if (wantsEnd(text)) { bubble("jarvis", "Selv tak."); return stopVoice(); }
   const page = Live.active();
   if (/^(?:(?:gå |hop |kom )?tilbage til |åbn |vis |gå til )(?:jarvis-?)?bordet$/.test(wish(text).toLowerCase().replace(/[.!?]+$/, "")) && page?.name !== "bord") { bubble("jarvis", "Her er bordet."); return commandDeps().go("bord"); }
+  if (findObjekt(wish(text)) && /^(?:tegn|lav|design|byg|opret|skits|konstru|start)/i.test(wish(text)) && !["bord", "laerred", "skriv", "grafik", "tegning"].includes(page?.name)) return handle(text);
   if ((wantsBoard(wish(text), { voice: true }) || Sketch.wantsSketch(wish(text)) && !Sketch.bareOpen(wish(text))) && !["bord", "laerred", "skriv", "grafik"].includes(page?.name)) return handle(text);   // "lav en graf …" fra en hvilken som helst side
   const found = page?.claims?.(text) ? null : voiceFind(text, state);   // "vis dokumentet" på Bordet er dokumentet på Bordet, ikke siden Dokumenter
   if (found && found.view !== page?.name) { trace("find", { kind: found.kind, view: found.view }); try { commandDeps().go(found.view); } catch {} bubble("jarvis", found.say); return; }
@@ -663,6 +665,11 @@ async function handle(text, { fixed = false, alts = [] } = {}) {
   if (wantsBriefing(text)) { await briefing(true); return next(); }
   if (await isMarketing(text, undefined, { sureOnly: true })) return marketing(text, turn);
   const order = wish(text);   // "jeg vil gerne have, at du tegner en raket" → "tegn en raket"
+  // "Tegn et badeværelse på 2 gange 3 meter" → Tegning, i de rigtige mål, og vi lytter videre
+  if (findObjekt(order) && /^(?:tegn|lav|design|byg|opret|skits|konstru|start)/i.test(order)) {
+    try { const svar = (await (await import("./app.js")).tegnObjekt(order)).split("\n")[0].replace(/^✓ /, ""); trace("page", { open: "tegning" }); try { commandDeps().go("tegning"); } catch {} bubble("jarvis", svar); await speak(svar); return next(); }
+    catch (e) { console.warn("objekt:", e); }
+  }
   // "Lav en graf …" / "lav en pdf" / "lav et lærred" / "åbn bordet" → Bordet: det kommer frem med det samme, og vi lytter videre.
   if (wantsBoard(order, { voice: true }) || Sketch.wantsSketch(order) && !Sketch.bareOpen(order)) {
     trace("page", { open: "bord" });

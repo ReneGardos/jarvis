@@ -146,7 +146,8 @@ export function estimate(m) {
   const foot = plan ? plan.parts.reduce((q, r) => q + ((r.x1 - r.x0) * (r.y1 - r.y0)) / 1e6, 0) : fw * fd;
   const roof = m.roof || { type: "flat" }, oh = (roof.overhang ?? 400) / 1000;
   let roofArea;
-  if (plan) roofArea = buildRoof(m, plan, () => 0, () => {}).area;
+  if (plan && !roof.ingen) roofArea = buildRoof(m, plan, () => 0, () => {}).area;
+  else if (roof.ingen) roofArea = 0;   // et rum inde i en bygning har intet tag
   else if (roof.type === "flat") roofArea = (fw + 2 * oh) * (fd + 2 * oh);
   else {
     const pitch = (roof.pitch ?? 30) * Math.PI / 180;
@@ -345,9 +346,7 @@ export function plan2d(m) {
       } else if (o.type === "door" && o.style === "garage") {   // port: stiplet linje i murens forkant, intet dørslag
         L.windows.push([[a0[0] + g.nx * h, a0[1] + g.ny * h], [a1[0] + g.nx * h, a1[1] + g.ny * h]], [[a0[0] - g.nx * h, a0[1] - g.ny * h], [a1[0] - g.nx * h, a1[1] - g.ny * h]]);
       } else if (o.type === "door") {
-        const hinge = a0, open = o.width;
-        L.doors.push([hinge, [hinge[0] + g.uy * open, hinge[1] - g.ux * open]]); // dørblad (90°)
-        L.doors.push(arc(hinge, open, Math.atan2(-g.ux, g.uy), Math.atan2(g.uy, g.ux)));
+        L.doors.push(...doorSwing(o, a0, a1, g));
       } else {
         // vindue: tre linjer i karmen
         for (const s of [0.5, 0, -0.5]) {
@@ -366,6 +365,15 @@ export function plan2d(m) {
   return L;
 }
 
+/** Dørens tegn i planen: dørblad + slag. o.hs = hængsel i den anden side, o.vend = åbner den anden vej, o.slag = "dobbelt" | "skyde" | "fold". */
+export function doorSwing(o, a0, a1, g) {
+  const s = o.vend ? -1 : 1, nx = g.uy * s, ny = -g.ux * s, blad = (h, til, b) => { const v = Math.atan2(til[1] - h[1], til[0] - h[0]); return [[h, [h[0] + nx * b, h[1] + ny * b]], arc(h, b, Math.atan2(ny, nx), v)]; };
+  const mid = [(a0[0] + a1[0]) / 2, (a0[1] + a1[1]) / 2], b = o.width, slag = o.slag || (o.style === "skyde" ? "skyde" : o.style === "fransk" ? "dobbelt" : "");
+  if (slag === "dobbelt") return [...blad(a0, a1, b / 2), ...blad(a1, a0, b / 2)];
+  if (slag === "skyde") { const f = 60 * s, u = o.hs ? -1 : 1, p = (c, t) => [c[0] + g.nx * f * t, c[1] + g.ny * f * t]; return [[p(a0, 1), p(a1, 1)], [p([a0[0] - g.ux * b * 0.9 * u, a0[1] - g.uy * b * 0.9 * u], 1.9), p([a1[0] - g.ux * b * 0.9 * u, a1[1] - g.uy * b * 0.9 * u], 1.9)]]; }
+  if (slag === "fold") { const q = b / 4, h = o.hs ? a1 : a0, u = o.hs ? -1 : 1, pt = (i, ud) => [h[0] + g.ux * u * q * i + nx * ud, h[1] + g.uy * u * q * i + ny * ud]; return [[h, pt(0.5, q), pt(1, 0), pt(1.5, q), pt(2, 0)]]; }
+  return o.hs ? blad(a1, a0, b) : blad(a0, a1, b);
+}
 function along2(p0, p1, t) { return [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t]; }
 function arc(center, r, a0, a1, _s) {
   const pts = [], steps = 10;
@@ -428,7 +436,7 @@ export function mesh3d(m) {
     for (const r of plan ? plan.parts : (m.annex && slabRects(m)) || [{ x0: b.minX, y0: b.minY, x1: b.maxX, y1: b.maxY }]) quad(addV(r.x0, r.y0, 0), addV(r.x1, r.y0, 0), addV(r.x1, r.y1, 0), addV(r.x0, r.y1, 0), "slab");
   }
   const dele = roofModels(m);
-  for (const d of dele) { const pl = dele.length > 1 ? roofPlan(d) : plan; if (pl) buildRoof(d, pl, addV, quad, lines.roof, marks); else addRoof(d, bounds(d), addV, quad); }
+  if (!m.roof?.ingen) for (const d of dele) { const pl = dele.length > 1 ? roofPlan(d) : plan; if (pl) buildRoof(d, pl, addV, quad, lines.roof, marks); else addRoof(d, bounds(d), addV, quad); }
   return { vertices: V, faces: F, groups, bounds: b, lines, marks, roofParts: plan?.parts.length || 1, roofPlanned: !!plan };
 }
 
