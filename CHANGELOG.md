@@ -1,5 +1,11 @@
 # Changelog
 
+## v394 – Bordet, tegninger og huse følger med mellem telefon, iPad og computer
+
+- **Bordet deles:** Det, du har fået frem på Bordet (tegninger, grafer, dokumenter, huse, billeder), lå kun på den enhed, hvor du sagde det. Nu følger felterne med til dine andre enheder, og Bordet tegner sig selv om, når der kommer nyt.
+- **Tegninger og 3D-huse deles:** Husprojekter fra Tegning og Bordet blev kun gemt på enheden. Nu følger de med, så et hus tegnet på telefonen kan åbnes på iPad'en.
+- **Mere robust deling:** Fejlede én samling (fx opgaverne), stoppede delingen af alt det efterfølgende – også samtalerne. Nu fortsætter resten, og linjen nederst i samtalemenuen siger, hvad der fejlede.
+- **Fejlsøgning:** Når appen åbnes, sender den (højst hvert 10. minut) en lille rapport til din egen server om, hvor mange samtaler, felter på Bordet og tegninger enheden har, og om noget fejlede. Kun tal, aldrig indhold – så kan vi se, om en enhed halter bagefter.
 ## "Find de bedste cases i 8600 Silkeborg" virker (app v393)
 
 - Chatten valgte markedstal (Boligmarked) i stedet for at gennemgå boligerne. Nu går "cases" + by/postnummer altid til områdegennemgangen, som selv henter boligerne til salg. Det gælder, også når AI'en vælger forkert.
