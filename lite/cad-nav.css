@@ -104,3 +104,4 @@ body .cad-app.ws .nv-r h4 { margin: 14px 6px 8px; font: 600 13px var(--ui) !impo
 /* Egne streger og noter i "automatisk" farve er lyse på mørkt papir – og mørke på lyst */
 .ws.lys .pe-svg [stroke="#e9eef5"] { stroke: #1b1d21; } .ws.lys .pe-svg [fill="#e9eef5"] { fill: #1b1d21; }
 .ws.lys .pe-udenfor { fill: #eef1f4; fill-opacity: .72; }
+.ws.lys .pe-svg text[fill="#e9eef5"] { stroke: rgba(255,255,255,.85); }
