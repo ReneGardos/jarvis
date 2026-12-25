@@ -775,6 +775,56 @@ async def prop_report(pid: int, db: AsyncSession = Depends(get_db)):
     return {"report": weekly_report(gp.name, gp.snapshot), "snapshot": gp.snapshot}
 
 
+async def _setup_props(user_id: int, db, conns: dict) -> list[str]:
+    """First visit after login: find the user's websites and GA4 properties and create them – nothing to type."""
+    from app.infra.engines import google as G
+    sites, props, errors = [], [], []
+    for cid, c in conns.items():
+        try:
+            tok = await G._token(user_id, cid)
+            if c["kind"] == "gsc":
+                sites += [{"conn_id": cid, "site_url": x.get("siteUrl"), "permission": x.get("permissionLevel")} for x in await G.gsc_sites(tok)]
+            else:
+                props += [{"conn_id": cid, **p} for p in await G.ga4_properties(tok)]
+        except R.TaskError as e:
+            errors.append(str(e))
+    for m in G.match_properties(sites, props):
+        db.add(GoogleProperty(**m))
+    await db.commit()
+    return errors
+
+
+@router.get("/google/overview")
+async def google_overview(refresh: bool = False, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Everything the Google card needs in one call. Connected → websites are found, data is fetched (at most every
+    12 hours unless refresh=1) directly in this request – no worker or Mac – and summarised."""
+    from app.infra.engines import google as G
+    from app.services.appbuilder import secret
+    conns = await _conns(user.id, ("gsc", "ga4"))
+    if not conns:
+        async with system_session(SessionLocal) as s:
+            ready = bool(await secret(s, "google_oauth_client_id")) and bool(await secret(s, "google_oauth_client_secret"))
+        return {"connected": False, "can_connect": ready, "sites": [], "errors": []}
+    errors: list[str] = []
+    rows = (await db.scalars(select(GoogleProperty).where(GoogleProperty.active.is_(True)).order_by(GoogleProperty.id))).all()
+    if not rows:
+        errors += await _setup_props(user.id, db, conns)
+        rows = (await db.scalars(select(GoogleProperty).where(GoogleProperty.active.is_(True)).order_by(GoogleProperty.id))).all()
+    now = datetime.now(timezone.utc)
+    stale = [g.id for g in rows if refresh or not g.last_sync_at or (now - g.last_sync_at).total_seconds() > 12 * 3600][:4]
+    for pid in stale:
+        t = await S.run_now(user.id, "google.sync", {"property_id": pid}, title="Hent Google-data")
+        if t["status"] != R.COMPLETED and t.get("error"):
+            errors.append(t["error"])
+    out = []
+    for g in rows:
+        await db.refresh(g)
+        out.append({"id": g.id, "name": g.name, "site_url": g.site_url, "has_search": bool(g.site_url and g.gsc_conn_id),
+                    "has_analytics": bool(g.ga4_property and g.ga4_conn_id), **G.overview(g.snapshot or {})})
+    accounts = sorted({c.get("account", "") for c in conns.values() if c.get("account")})
+    return {"connected": True, "accounts": accounts, "sites": out, "errors": list(dict.fromkeys(errors))[:3]}
+
+
 class RecIn(BaseModel):
     status: str
 
@@ -995,6 +1045,30 @@ async def generate_posts(body: GenIn, user: User = Depends(current_user), db: As
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
     return await _enqueue(db, user, "social.generate", body.model_dump(exclude_defaults=True) | {"topic": body.topic},
                           key=f"gen-{stamp}", title=f"Udkast: {body.topic[:80]}")
+
+
+class WriteIn(BaseModel):
+    topic: str = Field(min_length=3, max_length=1000)
+    platforms: list[str] = ["instagram", "facebook"]
+    tone: str = Field(default="", max_length=80)
+
+
+@router.post("/social/write")
+async def write_posts(body: WriteIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Write the post now (free AI) and return the texts per platform, ready to share from the phone. No accounts,
+    no developer apps: the phone's own share sheet sends it to Instagram, Facebook, LinkedIn or TikTok."""
+    try:
+        t = await S.run_now(user.id, "social.generate", {"topic": body.topic, "platforms": body.platforms, "tone": body.tone, "count": 1},
+                            title=f"Opslag: {body.topic[:80]}")
+    except R.TaskError as e:
+        raise _err(e) from e
+    if t["status"] != R.COMPLETED:
+        raise HTTPException(502, t.get("error") or "Jarvis kunne ikke skrive opslaget lige nu – prøv igen")
+    ids = (t.get("result") or {}).get("drafts") or []
+    posts = (await db.scalars(select(SocialPost).where(SocialPost.id.in_(ids)))).all() if ids else []
+    return {"posts": [{"id": p.id, "title": p.title, "body": p.body,
+                       "variants": {k: v for k, v in (p.variants or {}).items() if not k.startswith("_")},
+                       "image_idea": ((p.variants or {}).get("_meta") or {}).get("image_concept", "")} for p in posts]}
 
 
 @router.delete("/social/posts/{pid}")

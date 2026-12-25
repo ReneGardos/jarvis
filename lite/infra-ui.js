@@ -1,4 +1,4 @@
-// Siden "Infrastruktur": de seks motorer (computer, telefoner, Google, sociale medier, medier, Mac-server/cloud) på én skærm.
+// "Avanceret" på siden Infrastruktur (infra-home.js): de seks motorer med Mac, Android-styring og opgavekøen.
 // Samme holografiske stil og klasser som System og Live. Alle knapper kalder rigtige endpoints – intet er pynt.
 import { esc } from "./core.js";
 import { ic } from "./icons.js";
@@ -160,12 +160,10 @@ function cloudBody(d) {
 }
 
 function html() {
-  if (!isConnected()) return `<h2>Infrastruktur</h2><div class="card"><p>Log ind på din Jarvis-server for at se computer, telefoner, Google, sociale medier, medier og server.</p>
+  if (!isConnected()) return `<div class="card"><p>Log ind på din Jarvis-server for at se computer, telefoner, Google, sociale medier, medier og server.</p>
     <button class="btn" type="button" data-go-page="account">Log ind</button></div>`;
   const o = st ? overall(st) : { tone: "idle", text: busy ? "Henter…" : "Ingen data" };
-  return `<h2>Infrastruktur</h2>
-    <p class="muted lv-lead">Seks motorer på én fælles opgavekø – kører på din Mac, gratis først.${st?.zero_cost_mode ? " <b>0 kr.-tilstand er slået til.</b>" : ""}</p>
-    ${err ? `<p class="lv-note">${esc(err)}</p>` : ""}${flash ? `<p class="lv-note">${esc(flash)}</p>` : ""}
+  return `${err ? `<p class="lv-note">${esc(err)}</p>` : ""}${flash ? `<p class="lv-note">${esc(flash)}</p>` : ""}
     <div class="card lv-card" aria-live="polite"><p class="lv-head"><span class="lv-dot ${TONE[o.tone]}" aria-hidden="true"></span><b>${esc(o.text)}</b></p>
       <ul class="lv-list">${st ? globalRows(st).map(row).join("") : ""}</ul>
       <div class="row"><button class="btn sm" type="button" data-refresh>${busy ? "Henter…" : "Opdatér"}</button><button class="btn ghost sm" type="button" data-go-page="system">System</button></div></div>
@@ -306,7 +304,7 @@ function wire() {
   });
 }
 
-export function renderInfra(root) {
+export function renderAdvanced(root) {
   root.innerHTML = `<div id="infraRoot"></div>`;          // egne lyttere på egen container – aldrig på den fælles #view
   host = root.querySelector("#infraRoot"); st = null; err = ""; flash = ""; open = ""; extra = {};
   wire();
