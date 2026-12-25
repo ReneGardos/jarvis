@@ -94,6 +94,12 @@ async def run(browser, name, w, h, touch):
     await press("[data-done]"); await press("[data-act=undo]"); await page.wait_for_timeout(200)
     assert await walls() == n0, (name, "fortryd virkede ikke")
 
+    # Safari på iPhone/iPad ignorerer touch-action på SVG (WebKit 200610) og taber et træk, når det berørte element tegnes om (164875):
+    # overalt på planen skal fingeren derfor ramme en fast HTML-flade, og trækket skal være spærret for rulning.
+    fl = await page.evaluate("""() => { const s = document.querySelector('.pe-svg'), seen = new Set(), bad = []; for (const h of s.querySelectorAll('.pe-hit, .pe-item, .pe-ophit')) { const r = h.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); if (!e || e.closest('button, .pe-toolbar, .pe-float, .pe-props, .cd-menu')) continue; if (s.contains(e)) bad.push(h.getAttribute('class')); else seen.add(e); }
+      const t = document.querySelector('.pe-touch'), ev = new Event('touchmove', { cancelable: true, bubbles: true }); t.dispatchEvent(ev); return { bad: bad.slice(0, 3), ramt: seen.has(t), ta: getComputedStyle(t).touchAction, spaerret: ev.defaultPrevented, html: t instanceof HTMLElement }; }""")
+    assert not fl["bad"] and fl["ramt"] and fl["ta"] == "none" and fl["spaerret"] and fl["html"], (name, "berøring rammer SVG'en direkte", fl)
+
     # 3D: tegnes, øerne er fri af hinanden, visning skifter blødt, og fladen er ikke tom
     await mode("3d"); await page.wait_for_selector("#view3d canvas", timeout=30000); await page.wait_for_timeout(1200)
     assert not (o := await page.evaluate(OVERLAP)), (name, "3d", o)
