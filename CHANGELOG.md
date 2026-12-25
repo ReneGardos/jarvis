@@ -1,5 +1,10 @@
 # Changelog
 
+## v391 – Ingen blank side, når en samtale åbnes på iPad og Mac
+
+- **Rettet:** Når en samtale blev åbnet eller tegnet om, gled ALLE beskeder ind på én gang, og hele siden tonede frem, samtidig med at chatten sprang ned til sidste svar. Det kan Safari (iPad og Mac) ikke følge med til, så siden stod blank, til man selv rullede. Nu står de gamle beskeder stille, og kun nye beskeder glider ind. Chatten tones heller ikke frem, når man skifter til den.
+- **Fejlsøgning:** 3 sekunder efter at en samtale er åbnet, sender appen (højst hvert 10. minut) en lille rapport til din egen server om, hvor chatten står: skærmstørrelse, rulleposition og om sidste besked er synlig. Den indeholder kun tal, aldrig hvad der står i samtalen.
+
 ## v390 – Telefon: ring for mig, svar for mig og dit eget call center
 
 - **Ny side: Telefon** (Menu → Dig, eller sig "åbn call center").
