@@ -1,5 +1,12 @@
 # Changelog
 
+## App v405 – Tegning: skriv adressen, og tegn på den rigtige grund
+- **Fra adresse** (nålen øverst i Tegning): skriv adressen, så kommer luftfotoet. "Find selv" lader Jarvis finde bygningerne; under "Jeg vælger" trykker du på taget eller trækker en kasse om det. Vælg gerne flere, og sæt om det er hus, garage, carport eller skur.
+- **Markeringen rettes ind:** en løs kasse drejes og flyttes, til den følger tagets kanter. Hjørner og sider kan trækkes bagefter, og alt kan fortrydes.
+- **Tegn på grunden:** arket er grunden i stedet for et uendeligt lærred. Slå det og luftfotoet til og fra under Lag. Mangler skellet, tegner du grunden på luftfotoet.
+- Tegn huset, start en tom tegning på grunden, eller læg grunden om den tegning, du har. Den gamle tegning bliver liggende under Alle projekter.
+- **Rettet:** på telefon dækkede "+" for Lag-knappen i Plan.
+
 ## v404 – Styring: se og styr dine computere fra telefon, tablet og computer
 - **Ét kontrolcenter:** Siden Computer er blevet til Styring. Se computerens skærm live, tryk, skriv, rul og zoom – og giv ordrer med stemmen.
 - **Fortsæt overalt:** Start på telefonen, følg med på tabletten, og tag styringen på computeren. Opgaver, agenter og godkendelser er de samme alle steder.
