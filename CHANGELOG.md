@@ -1,5 +1,15 @@
 # Changelog
 
+## App v409 – Tegning: flere professionelle værktøjer, L-formede rum og carport på stolper
+- **Bue** gennem tre punkter, **vinkelmål** i grader og **revisionssky** (Tegn-menuen). Kommandoer: BU, VM, SKY.
+- **Revisioner som i Revit:** giv skyen et bogstav og skriv, hvad der er ændret. Listen med bogstav, dato og tekst kommer over titelfeltet på tegningen.
+- **Parallel, række og spejl** på det, du har tegnet: knapper i panelet, eller skriv `o 300`, `ar 4x500`, `mi`, `ro`, `co 500` med delen valgt.
+- Skravering viser arealet, og en bue viser radius og længde.
+- **L-formede rum:** "tegn en L-formet stue på 6 x 5 m med hak på 2 x 2 i nordøst". Uden hjørne vælger Jarvis det, der koster færrest døre, vinduer og møbler, og flytter et vindue, der sad i hakket.
+- **Carport på stolper:** åbne fag i fuld højde hele vejen rundt, også i 3D. "…med skur" giver et lukket skur bagest med dør.
+- Frie streger og noter kan ses på både lyst og mørkt papir.
+- Rettet: på iPad nåede Tegn-menuen ned under skrivefeltet.
+
 ## Boligcases bliver færdige, også når Plandata ikke svarer (app v408)
 
 - Gennemgangen ventede på lokalplan-opslag hos Plandata for hver bolig og løb tør for tid ("Serveren svarer ikke"). Nu laver den ét prøveopslag: svarer Plandata ikke, regnes byggeretten efter BR18's standard. Ellers bruges højst 8 sek. pr. opslag og 60 sek. i alt.
@@ -53,7 +63,7 @@
 - Er Danmarks Statistik nede, beregnes områdets m²-pris ud fra udbudspriserne (median −4 %), og det står på kortet.
 - Kortet centreres på det fundne sted (før kunne det ende over Kiel).
 
-## v409 – Tegning: ny navigation og nyt udseende
+## v410 – Tegning: ny navigation og nyt udseende
 
 - **Én bjælke i stedet for tre rækker menu** på telefonen. Titlen er en menu: tryk på den for at skifte side, og på ‹ for oversigten.
 - **Tegninger** åbner som et galleri med rigtige miniaturer af plan, snit, facader, tag, el, kloak og vægopslag. **Projekt** åbner med nøgletal for huset.
