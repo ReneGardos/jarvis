@@ -492,3 +492,90 @@ def test_iphone_shortcuts_built_by_the_mac_and_old_macs_update_themselves(users)
             assert (await c.get(u.path + "?" + u.query.replace("s=", "s=x"))).status_code == 403
             assert (await c.get(u.path.replace("/spoerg", "/send") + "?" + u.query)).status_code == 403   # signature is per file
     run(scenario())
+
+
+def test_one_tap_google_overview_and_social_write_without_a_mac(users, monkeypatch):  # noqa: F811
+    """Google: one login → both services, websites found and paired by themselves, data fetched in the request (no worker,
+    no Mac), cached for 12 hours. Social: the post is written in the request and comes back ready to share."""
+    _, A, B = users
+    from urllib.parse import parse_qs, urlparse
+
+    import app.services.appbuilder as AB
+    import app.services.assistant as assistant
+    from app.infra.engines import google as G
+    from app.services import connect as C
+
+    async def fake_secret(db, name):
+        return {"google_oauth_client_id": "cid", "google_oauth_client_secret": "csec"}.get(name, "")
+    monkeypatch.setattr(AB, "secret", fake_secret)
+
+    async def fake_exchange(endpoint, data):
+        import base64
+        import json
+        b = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip("=")  # noqa: E731
+        return {"access_token": "AT", "refresh_token": "RT", "expires_at": 9e12, "id_token": f"{b({'alg': 'none'})}.{b({'email': 'rene@gmail.com'})}.x"}
+    monkeypatch.setattr(C, "exchange", fake_exchange)
+    calls = {"gsc": 0}
+
+    async def fake_token(user_id, conn_id):
+        return "tok"
+
+    async def fake_sites(tok):
+        return [{"siteUrl": "sc-domain:successcleaning.dk", "permissionLevel": "siteOwner"}]
+
+    async def fake_props(tok):
+        return [{"property": "properties/77", "name": "Success Cleaning", "account": "Success"}]
+
+    async def fake_gsc(token, site, body):
+        calls["gsc"] += 1
+        if body["dimensions"] == ["query"]:
+            return {"rows": [{"keys": ["vinduespudser odense"], "clicks": 12, "impressions": 400, "ctr": 0.03, "position": 6.0}]}
+        return {}
+
+    async def fake_ga4(token, prop, body):
+        assert prop == "properties/77"
+        return {"dimensionHeaders": [{"name": d["name"]} for d in body["dimensions"]], "metricHeaders": [{"name": m["name"]} for m in body["metrics"]],
+                "rows": [{"dimensionValues": [{"value": "x"} for _ in body["dimensions"]], "metricValues": [{"value": "9"} for _ in body["metrics"]]}]}
+    for name, fn in (("_token", fake_token), ("gsc_sites", fake_sites), ("ga4_properties", fake_props), ("gsc_query", fake_gsc), ("ga4_report", fake_ga4)):
+        monkeypatch.setattr(G, name, fn)
+
+    def fake_make_llm(db, forced, agent=""):
+        async def llm(messages, tier, json_mode):
+            return ('{"posts": [{"title": "Rene vinduer", "body": "Vi pudser vinduer i Odense.", "image_concept": "Et skinnende vindue",'
+                    ' "variants": {"instagram": {"text": "Skinnende vinduer i Odense", "hashtags": ["vinduespudsning"]},'
+                    ' "facebook": {"text": "Vi har tid til dine vinduer.", "hashtags": []}}}]}')
+        return (llm,)
+    monkeypatch.setattr(assistant, "make_llm", fake_make_llm)
+
+    async def scenario():
+        async with client() as c:
+            first = (await c.get("/api/infra/google/overview", headers=A)).json()
+            assert first == {"connected": False, "can_connect": True, "sites": [], "errors": []}
+            r = await c.post("/api/connect/start", json={"kind": "google_web"}, headers=A)
+            q = parse_qs(urlparse(r.json()["auth_url"]).query)
+            sc = q["scope"][0].split()
+            assert any("webmasters.readonly" in x for x in sc) and any("analytics.readonly" in x for x in sc)
+            back = await c.get(f"/api/connect/callback?state={q['state'][0]}&code=K", follow_redirects=False)
+            assert back.headers["location"].endswith("?forbundet=google_web#infrastruktur"), back.headers["location"]
+            assert sorted(m["kind"] for m in (await c.get("/api/connect", headers=A)).json()) == ["ga4", "gsc"]
+
+            ov = (await c.get("/api/infra/google/overview", headers=A)).json()
+            assert ov["connected"] and ov["accounts"] == ["rene@gmail.com"] and ov["errors"] == [], ov
+            site = ov["sites"][0]
+            assert site["name"] == "successcleaning.dk" and site["has_search"] and site["has_analytics"]
+            assert site["search"]["now"]["clicks"] == 12 and site["top_queries"][0]["query"] == "vinduespudser odense"
+            assert site["visits"]["sessions"] == 9
+            n = calls["gsc"]
+            again = (await c.get("/api/infra/google/overview", headers=A)).json()
+            assert calls["gsc"] == n and len(again["sites"]) == 1                     # cached, no duplicate websites
+            await c.get("/api/infra/google/overview?refresh=1", headers=A)
+            assert calls["gsc"] > n
+            assert (await c.get("/api/infra/google/overview", headers=B)).json()["connected"] is False
+
+            w = await c.post("/api/infra/social/write", json={"topic": "Vinduespudsning i Odense", "platforms": ["instagram", "facebook"]}, headers=A)
+            assert w.status_code == 200, w.text
+            post = w.json()["posts"][0]
+            assert "Skinnende vinduer" in post["variants"]["instagram"]["text"] and "#vinduespudsning" in post["variants"]["instagram"]["text"]
+            assert post["image_idea"] == "Et skinnende vindue" and "_meta" not in post["variants"]
+            assert (await c.post("/api/infra/social/write", json={"topic": "x"}, headers=A)).status_code == 422
+    run(scenario())
