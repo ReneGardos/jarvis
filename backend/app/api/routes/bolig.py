@@ -22,7 +22,7 @@ async def _safe(coro):
         raise HTTPException(400, str(e)) from e
     except Exception as e:  # noqa: BLE001 – eksterne datakilder kan være nede
         if "All connection attempts failed" in str(e) or type(e).__name__ in ("ConnectError", "ConnectTimeout"):
-            raise HTTPException(502, "Datakilden kunne ikke nås lige nu (forbindelsen fejlede tre gange) – prøv igen om lidt") from e
+            raise HTTPException(502, "Datakilden kunne ikke nås lige nu (forbindelsen fejlede) – prøv igen om lidt") from e
         raise HTTPException(502, f"Datakilden svarede ikke: {e}") from e
 
 

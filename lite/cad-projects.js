@@ -9,6 +9,7 @@ export const newId = () => "p" + Date.now().toString(36) + Math.random().toStrin
 export function projectName(m, date = new Date()) {
   const a = m?.site?.adresse || m?.meta?.adresse;
   if (a) return String(a).split(",")[0] + (m.annex ? " – tilbygning" : "");
+  const ob = m?.meta?.objekt?.navn; if (ob) { let q = ""; try { const b = bounds(m), t = (m.walls[0]?.thickness || 0) * (m.meta.objekt.slags === "inde" && m.meta.objekt.type !== "lejlighed" ? 1 : -1); q = ` ${Math.round(((b.w - t) * (b.d - t)) / 1e5) / 10} m²`.replace(".", ","); } catch {} return `${ob}${q} · ${date.toLocaleDateString("da-DK", { day: "numeric", month: "short" })}`; }
   let area = 0; try { const b = bounds({ walls: (m?.walls || []).filter((w) => w.type !== "int") }); area = Math.round((b.w * b.d) / 1e6); } catch {}
   return `${area ? `Hus ${area} m²` : "Ny tegning"} · ${date.toLocaleDateString("da-DK", { day: "numeric", month: "short" })}`;
 }

@@ -7413,3 +7413,7 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .web-pick .wp-head { margin-inline: -16px; padding-inline: 16px 6px; } .web-pick .wp-head b { min-width: 0; font-size: 16px; }
 @media (max-width: 1099px) { body.web-full { overflow: hidden; } body.web-full :is(main, #view) { transform: none !important; animation: none !important; filter: none !important; will-change: auto !important; contain: none !important; padding: 0; } }
 .web, .web-panes { overflow: clip; }      /* aldrig "hidden": så kan browseren selv rulle studiet væk, når et skjult felt får fokus */
+
+/* Undersøgt firma */
+.lc { line-height: 1.5; margin: 8px 0; } .lc p { margin: 6px 0; } .lc ul { margin: 4px 0 10px; padding-left: 20px; } .lc li { margin: 3px 0; overflow-wrap: anywhere; } .lc li a { font-size: 12px; white-space: nowrap; }
+@media (max-width: 480px) { .lc li a { white-space: normal; } }

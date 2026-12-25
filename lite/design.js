@@ -70,6 +70,7 @@ export const FRAMES = { trae: { navn: "Træ", kr: 1.0, u: 0 }, traealu: { navn: 
 export const FRAME_COLORS = { hvid: { navn: "Hvid", color: "#f4f4f2" }, sort: { navn: "Sort", color: "#1f2124" }, antracit: { navn: "Antracit", color: "#3d4247" }, graa: { navn: "Lysegrå", color: "#b9bcbf" }, eg: { navn: "Eg/natur", color: "#a57c4f" }, groen: { navn: "Mørkegrøn", color: "#2f4a3a" } };
 export const GLASS = { lag2: { navn: "2-lags energi", u: 1.1, kr: 0.85 }, lag3: { navn: "3-lags energi", u: 0.75, kr: 1.0 }, sol: { navn: "3-lags solafskærm.", u: 0.75, kr: 1.15 }, lyd: { navn: "3-lags lydglas", u: 0.8, kr: 1.2 } };
 export const DOORS = {
+  inder: { navn: "Inderdør", glass: 0, leaves: 1 },
   massiv: { navn: "Hoveddør, massiv", glass: 0, leaves: 1 }, glas: { navn: "Hoveddør med glas", glass: 0.35, leaves: 1 }, terrasse: { navn: "Terrassedør", glass: 0.75, leaves: 1 },
   fransk: { navn: "Fransk dør (2 fløje)", glass: 0.75, leaves: 2 }, skyde: { navn: "Skydedør", glass: 0.85, leaves: 2, slide: true }, garage: { navn: "Garageport (ledhejs)", glass: 0, leaves: 1, panels: true },
 };

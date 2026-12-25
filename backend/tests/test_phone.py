@@ -70,3 +70,11 @@ def test_call_rows_and_numbers():
     assert [r["id"] for r in rows] == ["b", "a"] and rows[0]["inbound"] and "transcript" not in rows[0]
     assert P.number_list({"inbound_numbers": [{"phone_number": "+4522334455"}, {}]}) == ["+4522334455"]
     assert P.hook_name("x") != P.hook_name("y") and len(P.hook_name("x")) < 100
+
+
+def test_premium_numbers_are_refused_and_food_gets_a_price():
+    for n in ("90 12 34 56", "+45 90123456", "0045 90 12 34 56"):
+        with pytest.raises(ValueError, match="overtakserede"):
+            P.e164(n)
+    t = P.build_call("22334455", "Bestil to pizzaer til afhentning kl. 18", owner="René")["task"]
+    assert "samlet pris" in t and "ingen aftaler, der koster penge, ud over det opgaven beskriver" in t and "Afslut høfligt" in t
