@@ -3,7 +3,7 @@
   python lite/tests/styring_device.py ios "iPhone"      Safari i Apples simulator (macOS, safaridriver)
   python lite/tests/styring_device.py ios "iPad"
   python lite/tests/styring_device.py android           Chrome på en Android-emulator (adb), rigtige tryk med `adb shell input`
-  python lite/tests/styring_device.py webkit            WebKit fra Playwright i iPhone- og iPad-størrelse
+  python lite/tests/styring_device.py chromium          hurtig lokal prøve i iPhone- og iPad-størrelse
 """
 import base64, io, json, os, pathlib, re, subprocess, sys, time, urllib.error, urllib.request
 
@@ -29,6 +29,9 @@ st.on_input = draw
 draw()
 
 
+DEV = None
+
+
 def small():
     """Billederne i loggen (små), så de kan ses uden at hente noget."""
     for f in sorted(SHOTS.glob("*.png")):
@@ -40,6 +43,7 @@ def small():
 
 
 def until(fn, what, t=40):
+    global DEV
     end, v = time.time() + t, None
     while time.time() < end:
         try:
@@ -49,6 +53,10 @@ def until(fn, what, t=40):
         if v:
             return v
         time.sleep(0.25)
+    if DEV:
+        try: print("tilstand:", DEV.js("return [document.querySelector('#ccOver')?.innerText,document.querySelector('#ccWho')?.innerText,document.querySelector('#ccStage')?.className,document.querySelector('#ccCanvas')?.width,scrollY,innerWidth,innerHeight,window.__f]"))
+        except Exception as e: print(e)  # noqa: BLE001
+    print("server:", st.calls[-5:], {k: v for k, v in list(st.sessions.items())[-1:]})
     raise SystemExit(f"FEJL: {what} · {locals().get('err')} · sidste input {st.inputs[-4:]}")
 
 
@@ -57,6 +65,8 @@ localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admi
 
 
 def scenario(d, base, name, want):
+    global DEV
+    DEV = d
     d.open(base + "/manifest.webmanifest"); d.js(INIT % base); d.open(base + "/index.html#computer")
     d.js("window.__f=[];addEventListener('error',e=>__f.push(e.message));addEventListener('unhandledrejection',e=>__f.push(String(e.reason)))")
     until(lambda: d.js("return !!document.querySelector('.sty-pick button')"), "siden åbner", 90)
@@ -141,10 +151,18 @@ class Ios(Base):
     def js(self, s): return self.call("POST", self.s + "/execute/sync", {"script": s, "args": []})
     def shot(self, n): (SHOTS / f"{n}.png").write_bytes(base64.b64decode(self.call("GET", self.s + "/screenshot")))
 
+    def el(self, sel): return self.call("POST", self.s + "/element", {"using": "css selector", "value": sel})
+
+    def tap(self, sel):
+        self.js(CENTER % json.dumps(sel)); time.sleep(0.3)
+        self.call("POST", f"{self.s}/element/{list(self.el(sel).values())[0]}/click", {})      # et rigtigt tryk fra iOS
+
     def _act(self, pts, ms):
-        a = [{"type": "pointerMove", "duration": 0, "x": round(pts[0][0]), "y": round(pts[0][1])}, {"type": "pointerDown", "button": 0}]
-        for x, y in pts[1:]:
-            a.append({"type": "pointerMove", "duration": ms, "x": round(x), "y": round(y)})
+        o = self.el("#ccStage"); cx, cy = self.js("const r=document.querySelector('#ccStage').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]")
+        mv = lambda p, t: {"type": "pointerMove", "duration": t, "origin": o, "x": round(p[0] - cx), "y": round(p[1] - cy)}  # noqa: E731
+        a = [mv(pts[0], 0), {"type": "pointerDown", "button": 0}]
+        for q in pts[1:]:
+            a.append(mv(q, ms))
         a += [{"type": "pause", "duration": 60}, {"type": "pointerUp", "button": 0}]
         self.call("POST", self.s + "/actions", {"actions": [{"type": "pointer", "id": "f", "parameters": {"pointerType": "touch"}, "actions": a}]})
 
@@ -153,7 +171,7 @@ class Ios(Base):
     def swipe(self, a, b): self._act([(a[0] + (b[0] - a[0]) * i / 8, a[1] + (b[1] - a[1]) * i / 8) for i in range(9)], 40)
 
     def type(self, sel, text):
-        e = list(self.call("POST", self.s + "/element", {"using": "css selector", "value": sel}).values())[0]
+        e = list(self.el(sel).values())[0]
         self.call("POST", f"{self.s}/element/{e}/value", {"text": text})
 
     def quit(self):
@@ -233,7 +251,7 @@ if __name__ == "__main__":
                 try: scenario(d, base, "android-tablet" if tab else "android-telefon", "Android-tablet" if tab else "Android-telefon")
                 except BaseException: d.shot("android-fejl"); print(sh("logcat", "-d", "-t", "4000", "*:E")[-6000:]); raise
             else:
-                b = p.webkit.launch()
+                b = (p.chromium if mode == "chromium" else p.webkit).launch()
                 for n, want in (("iPhone 15", "iPhone"), ("iPad Pro 11", "iPad")):
                     c = b.new_context(**p.devices[n]); pg = c.new_page()
                     if want == "iPad": pg.add_init_script("Object.defineProperty(navigator,'maxTouchPoints',{get:()=>5})")
