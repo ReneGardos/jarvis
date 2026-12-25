@@ -1,7 +1,7 @@
-"""Browsertest: samtalemenuen (v2) på iPad og telefon.
+"""Browsertest: samtalemenuen og projekterne på iPad, telefon og computer.
 
-Uddrag pr. samtale (ikke værktøjs-JSON), filter efter assistent, søgning i indhold med fremhævet uddrag,
-omdøb direkte i rækken, "Vælg" → slet flere → Fortryd, gem som tekst, og at menuen er bred nok på iPad.
+Uddrag, filter, søgning, omdøb, gem som tekst, vælg flere → slet → fortryd, arkiv, om samtalen med resumé,
+opret projekt (type, viden, forslag til samtaler), projektsiden, ret og slet projekt med fortryd, lås menuen fast.
 
 Kør:  python lite/tests/drawer_ui.py [mappe-til-skærmbilleder]
 """
@@ -56,10 +56,21 @@ async def run(b, name, vp, touch):
     await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith((BASE, API)) else r.fallback())
     await page.route(BASE + "**", serve)
     await page.route(API + "/**", api)
+    bodies = []
+
+    async def ai(route):
+        bodies.append(json.loads(route.request.post_data or "{}"))
+        await route.fulfill(status=200, headers={"content-type": "text/event-stream", "access-control-allow-origin": "*"},
+                            body='data: {"text":"Her er det, kort sagt: tre rater."}\n\ndata: {"done":{"finish":"stop"}}\n\ndata: [DONE]\n\n')
+    await page.route("**/api/chat", ai)
     await page.goto(BASE + "index.html")
     await page.wait_for_selector("#view > *", timeout=20000); await page.wait_for_timeout(800)
     await page.evaluate("import('./app.js').then((m) => m.syncNow())"); await page.wait_for_timeout(1000)
     await page.evaluate("import('./app.js').then((m) => m.go('chat'))"); await page.wait_for_timeout(600)
+
+    async def open_menu():
+        await page.evaluate("document.getElementById('histBtn').click()")
+        await page.wait_for_selector("#drawer:not(.hidden)")
 
     async def open_dw():
         await page.evaluate("document.getElementById('histBtn').click()")
@@ -71,7 +82,7 @@ async def run(b, name, vp, touch):
     snip = await page.inner_text("#drawer .dw-item[data-id='c1'] .dw-snip")
     assert "U-værdi 0,15" in snip and "tool" not in snip, f"uddrag skal være seneste rigtige svar, ikke værktøjs-JSON: {snip}"
     assert "---" not in await page.inner_text("#drawer .dw-item[data-id='c3'] .dw-snip")
-    if SHOTS: await page.screenshot(path=f"{SHOTS}/dw2-{name}-liste.png")
+    if SHOTS: await page.screenshot(path=f"{SHOTS}/dw3-{name}-liste.png")
 
     # filter efter assistent
     await page.click("#drawer [data-filter='developer']")
@@ -90,7 +101,7 @@ async def run(b, name, vp, touch):
 
     # omdøb direkte i rækken
     await page.click("#drawer .dw-item[data-id='c4'] [data-more]")
-    if SHOTS: await page.screenshot(path=f"{SHOTS}/dw2-{name}-menu.png")
+    if SHOTS: await page.screenshot(path=f"{SHOTS}/dw3-{name}-menu.png")
     await page.click("#dwMenu [data-act=rename]")
     await page.fill("#drawer .dw-rename", "Nyt tag på huset")
     await page.press("#drawer .dw-rename", "Enter")
@@ -109,13 +120,90 @@ async def run(b, name, vp, touch):
     await page.click("#dwSel")
     await page.click("#drawer .dw-item[data-id='c2']"); await page.click("#drawer .dw-item[data-id='c3']")
     assert "2 valgt" in await page.inner_text("#drawer .dw-selbar")
-    if SHOTS: await page.screenshot(path=f"{SHOTS}/dw2-{name}-vaelg.png")
+    if SHOTS: await page.screenshot(path=f"{SHOTS}/dw3-{name}-vaelg.png")
     await page.click("#drawer [data-bulk=del]")
     await page.wait_for_selector("#dwUndo:not(.hidden)")
-    assert await page.evaluate("import('./core.js').then((c) => c.state.conversations.filter((x) => x.messages?.length).length)") == 2
+    count = "import('./core.js').then((c) => c.state.conversations.filter((x) => x.messages?.length).length)"
+    assert await page.evaluate(count) == 2
     await page.click("#dwUndo button")
     await page.wait_for_function("document.querySelectorAll('#drawer .dw-item[data-id]').length === 4")
     assert await page.evaluate("JSON.parse(localStorage.getItem('jarvis_conv_deleted') || '{}')") == {}, "fortrudte samtaler må ikke slettes ved næste synkronisering"
+
+    # arkivér → Arkiv-fanen → hent frem
+    await page.click("#drawer .dw-item[data-id='c3'] [data-more]"); await page.click("#dwMenu [data-act=arch]")
+    await page.wait_for_function("document.querySelectorAll('#drawer .dw-item[data-id]').length === 3")
+    await page.click("#drawer [data-tab2=arkiv]")
+    await page.click("#drawer .dw-item[data-id='c3'] [data-more]"); await page.click("#dwMenu [data-act=arch]")
+    await page.wait_for_function("document.querySelectorAll('#drawer .dw-item[data-id]').length === 4")
+
+    # om samtalen med resumé
+    await page.click("#drawer .dw-item[data-id='c1'] [data-more]"); await page.click("#dwMenu [data-act=info]")
+    assert "1 fra dig" in await page.inner_text("#drawer .dw-info")
+    await page.click("#inSum"); await page.wait_for_function("document.querySelector('.in-sum')?.innerText.includes('kort sagt')")
+    if SHOTS: await page.screenshot(path=f"{SHOTS}/dw3-{name}-info.png")
+    await page.click("#dwBack")
+
+    # tom projektfane → vælg type → formular
+    await page.click("#drawer [data-tab2=projekter]")
+    if SHOTS: await page.screenshot(path=f"{SHOTS}/dw3-{name}-projekter-tom.png")
+    await page.click("#drawer [data-start=byggesag]")
+    assert "Bygherre:" in await page.input_value("#pfBrief")
+    await page.click("#dwForm [type=submit]"); await page.wait_for_selector("#pfErr:not(.hidden)")      # navn mangler
+    await page.fill("#pfName", "Viborg tilbygning")
+    await page.wait_for_selector("#pfChats input[value=c1]")                                             # foreslår den samtale, der passer
+    await page.check("#pfChats input[value=c1]")
+    await page.fill("#pfBrief", "Adresse: Skovvej 2, Viborg\nBygherre: \nBudget: 400.000 kr.")
+    if SHOTS: await page.screenshot(path=f"{SHOTS}/dw3-{name}-nyt-projekt.png")
+    await page.click("#dwForm [type=submit]")
+    await page.wait_for_selector(".pj h1")
+    f = await page.evaluate("import('./core.js').then((c) => ({ f: c.state.folders[0], n: c.state.conversations.filter((x) => x.folder === c.state.folders[0].id).map((x) => x.id) }))")
+    assert f["n"] == ["c1"] and f["f"]["type"] == "byggesag" and f["f"]["agent"] == "konstruktor", f
+    assert f["f"]["instructions"] == "Adresse: Skovvej 2, Viborg\nBudget: 400.000 kr.", f
+    await page.set_input_files("#pvFile", {"name": "aftale.txt", "mimeType": "text/plain", "buffer": "Betaling sker i tre rater.".encode()})
+    await page.wait_for_function("document.querySelector('#pvFiles')?.innerText.includes('aftale.txt')")
+    if SHOTS: await page.wait_for_timeout(3200); await page.screenshot(path=f"{SHOTS}/dw3-{name}-projektside.png")
+
+    # projektets viden og filer når frem til AI'en i en ny samtale
+    await page.click("#pvNewChat"); await page.wait_for_selector("#input")
+    await page.fill("#input", "Hvordan er aftalen om betaling?"); await page.click("#sendBtn")
+    await page.wait_for_function("document.querySelector('#chat')?.innerText.includes('kort sagt')", timeout=20000)
+    await page.wait_for_selector("#sendBtn:not(.stop)", timeout=20000)
+    big = next(b for b in reversed(bodies) if "Hvordan er aftalen" in json.dumps(b, ensure_ascii=False) and "Skovvej 2" in json.dumps(b, ensure_ascii=False))
+    assert "tre rater" in json.dumps(big, ensure_ascii=False)
+
+    # projektet i menuen: fold ud, ret, slet med fortryd
+    await open_menu(); await page.click("#drawer [data-tab2=projekter]")
+    if not await page.query_selector(".dw-proj.open"): await page.click("#drawer [data-exp]")
+    assert await page.locator(".dw-inproj .dw-item").count() == 2
+    if SHOTS: await page.screenshot(path=f"{SHOTS}/dw3-{name}-projekter.png")
+    await page.click("#drawer [data-pmore]"); await page.click("#dwMenu [data-act=edit]")
+    await page.click("#dwForm [data-color=mos]"); await page.click("#pfDel")
+    await page.wait_for_selector("#dwUndo:not(.hidden)")
+    assert await page.evaluate("import('./core.js').then((c) => c.state.folders.length)") == 0
+    assert await page.evaluate(count) == 5, "samtalerne skal overleve, at projektet slettes"
+    await page.click("#dwUndo button")
+    assert await page.evaluate("import('./core.js').then((c) => [c.state.folders.length, c.state.conversations.filter((x) => x.folder).length, c.state.knowledge.filter((k) => k.folder).length])") == [1, 2, 1]
+    await page.click("#drawer [data-tab2=chats]")
+    if SHOTS: await page.screenshot(path=f"{SHOTS}/dw3-{name}-liste.png")
+
+    # lås fast (iPad på tværs og computer): skrivefelt og chat ligger ved siden af menuen, og den bliver, når man skifter samtale
+    if vp["width"] >= 1024:
+        await page.click("#dwDock"); await page.wait_for_selector("body.dw-dock")
+        await page.click("#drawer .dw-item[data-id='c4']"); await page.wait_for_timeout(500)
+        g = await page.evaluate("""(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); return { d: r('#drawer').right, c: r('#composer .composer-box').left, m: r('#chat').left, right: r('#composer .composer-box').right, w: innerWidth, open: !document.querySelector('#drawer').classList.contains('hidden'), scroll: document.documentElement.scrollWidth }; })()""")
+        assert g["open"] and g["c"] >= g["d"] and g["m"] >= g["d"] and g["right"] <= g["w"] and g["scroll"] <= g["w"], g
+        if SHOTS: await page.screenshot(path=f"{SHOTS}/dw3-{name}-laast.png")
+        if vp["width"] < 1366:                                   # menuen dækker hovedmenuen her, så den har selv vej til alle funktioner og Hjem
+            await page.click("#dwMere"); await page.wait_for_selector("#sheet:not(.hidden)")
+            await page.evaluate("import('./app.js').then((m) => m.go('chat'))"); await page.evaluate("document.getElementById('sheet').classList.add('hidden')")
+            await page.click("#dwHome")
+        else:
+            await page.evaluate("import('./app.js').then((m) => m.go('home'))")
+        await page.wait_for_selector("#drawer.hidden", state="attached")
+        await page.evaluate("import('./app.js').then((m) => m.go('chat'))"); await page.wait_for_selector("#drawer:not(.hidden)")
+        await page.click("#dwDock"); await page.wait_for_selector("#drawer.hidden", state="attached")
+        assert not await page.evaluate("document.body.classList.contains('dw-dock')")
+        await open_menu()
 
     # Escape lukker menuen
     await page.keyboard.press("Escape")

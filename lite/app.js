@@ -32,7 +32,9 @@ import { renderAccount } from "./account-ui.js";
 import { renderSeo } from "./seo-ui.js";
 import { renderApps, openApp } from "./apps-ui.js";
 import { renderImages, setStudioImage } from "./imgedit-ui.js";
-import { COLLECTIONS, markConvDeleted, unmarkConvDeleted, scheduleSync, status as syncStatus, syncAll } from "./sync.js";
+import * as Samtaler from "./samtaler-ui.js";
+import { lastAt, projectContext } from "./samtaler.js";
+import { COLLECTIONS, scheduleSync, status as syncStatus, syncAll } from "./sync.js";
 import { parse as parseCommand, execute as execCommand } from "./commands.js";
 import { runWidgetAsk, widgetAsk } from "./widget-chat.js";
 import { createTools } from "./tools.js";
@@ -126,7 +128,7 @@ let freshOpen = true;
 function jumpToLatest(cur) {
   if (cur?.messages?.length || cur?.temp || Date.now() - newChatAt < 60000) return false;
   try { if (cur && localStorage.getItem("jarvis_draft_" + cur.id)) return false; } catch {}   // du var i gang med at skrive her
-  const latest = state.conversations.filter((c) => !c.temp && c.messages?.length).sort((a, b) => convTime(b) - convTime(a))[0];
+  const latest = state.conversations.filter((c) => !c.temp && !c.archived && c.messages?.length).sort((a, b) => convTime(b) - convTime(a))[0];
   if (!latest || latest.id === cur?.id) return false;
   state.settings.currentConv = latest.id; save("settings");
   return true;
@@ -394,20 +396,9 @@ document.addEventListener("jarvis-ask", (e) => {
 $("#dashMenuBtn").addEventListener("click", (e) => { if (tab !== "home") go("home"); openDashMenu(e.currentTarget, go); });
 
 // ---------------- Samtale-drawer ----------------
-function openDrawer() { renderDrawer(); if (isConnected() && !syncStatus.running && Date.now() - (syncStatus.last || 0) > 15000) syncNow().then(() => { if (!$("#drawer").classList.contains("hidden")) renderDrawer(); }); $("#drawer").classList.remove("hidden"); $("#scrim").classList.remove("hidden"); }
-function closeDrawer() { $("#drawer").classList.add("hidden"); $("#scrim").classList.add("hidden"); dwSelect = null; }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#drawer")?.classList.contains("hidden") && !$("#dwMenu")) closeDrawer(); });
-function convTime(c) { return c.messages?.[c.messages.length - 1]?.ts || c.createdAt || 0; }
-function convGroup(ts) {
-  const now = new Date(), d = new Date(ts), start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime(), day = 86400000;
-  if (ts >= start) return "I dag";
-  if (ts >= start - day) return "I går";
-  if (ts >= start - 6 * day) return "Seneste 7 dage";
-  if (ts >= start - 29 * day) return "Seneste 30 dage";
-  const m = d.toLocaleDateString("da-DK", { month: "long", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
-  return m.charAt(0).toUpperCase() + m.slice(1);
-}
-let dwMoving = null; // id på chat der flyttes til projekt
+// Selve menuen ligger i samtaler-ui.js; her er kun det, den skal bruge fra appen.
+const openDrawer = (t) => Samtaler.openMenu(t), closeDrawer = () => Samtaler.closeMenu(), renderDrawer = () => Samtaler.render();
+const convTime = lastAt;
 function openChat(id) { dropTempChats(id); state.settings.currentConv = id; const c = state.conversations.find((x) => x.id === id); if (c?.agent) state.settings.agent = c.agent; save("settings"); closeDrawer(); go("chat"); }
 /** Midlertidige chats gemmes ikke og bruges ikke til hukommelse – de forsvinder når du åbner en anden chat. */
 export function dropTempChats(exceptId = null) {
@@ -415,220 +406,22 @@ export function dropTempChats(exceptId = null) {
   state.conversations = state.conversations.filter((c) => !c.temp || c.id === exceptId);
   if (state.conversations.length !== before) save("conversations");
 }
-function newChat(folder, temp = false) { newChatAt = Date.now(); dropTempChats(); const c = { id: uid(), title: temp ? "Midlertidig chat" : "Ny samtale", agent: state.settings.agent, folder: folder || null, messages: [], createdAt: Date.now(), ...(temp ? { temp: true } : {}) }; state.conversations.unshift(c); state.settings.currentConv = c.id; save("conversations"); save("settings"); closeDrawer(); go("chat"); if (temp) toast("Midlertidig chat – den gemmes ikke, og Jarvis husker intet fra den"); }
-function assignFolder(convId, folderId) { const c = state.conversations.find((x) => x.id === convId); if (c) { c.folder = folderId || null; save("conversations"); } dwMoving = null; renderDrawer(); }
-
-// ---------------- Samtalemenuen ----------------
-// Som i Claude/ChatGPT: Ny samtale øverst, søgning i titler OG indhold (med uddrag), filter efter assistent,
-// Fastgjort, Projekter, datoer. Hver række viser assistent, titel, et uddrag af seneste besked og tidspunkt.
-// Funktioner: fastgør, omdøb (direkte i rækken), flyt til projekt, eksportér som tekst, slet med Fortryd,
-// og "Vælg" for at slette, flytte eller fastgøre flere på én gang.
-let dwFilter = "", dwQuery = "", dwSelect = null, dwFoldersOpen = true, dwUndoT = 0;
-const dwClean = (t) => String(t || "").replace(/```[\s\S]*?```/g, " [kode] ").replace(/-{3,}|={3,}/g, " ").replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-  .replace(/[#>*_`~|]+/g, " ").replace(/\s+/g, " ").trim();
-function dwSnippet(c) {
-  const ms = c.messages || [];
-  for (let i = ms.length - 1; i >= 0; i--) {
-    const m = ms[i];
-    if (!(m.role === "assistant" || m.role === "user") || typeof m.content !== "string") continue;
-    const raw = m.content.trim();
-    if (!raw || /^[{[]/.test(raw) || /^<\w/.test(raw)) continue;          // værktøjskald (JSON) og HTML er ikke et uddrag
-    const t = dwClean(raw); if (t.replace(/[^\p{L}]/gu, "").length < 3) continue;
-    return (m.role === "user" ? "Du: " : "") + t.slice(0, 110);
-  }
-  return "";
-}
-function dwHit(c, q) {           // uddrag omkring søgeordet, eller "" hvis intet match
-  if (!q) return null;
-  if ((c.title || "").toLowerCase().includes(q)) return { where: "title", text: dwSnippet(c) };
-  for (const m of c.messages || []) {
-    const t = typeof m.content === "string" ? dwClean(m.content) : ""; const i = t.toLowerCase().indexOf(q);
-    if (i >= 0) return { where: "body", text: (i > 40 ? "…" : "") + t.slice(Math.max(0, i - 40), i + q.length + 60) + (i + q.length + 60 < t.length ? "…" : "") };
-  }
-  return "";
-}
-const dwMark = (txt, q) => { const e = esc(txt); if (!q) return e; const i = e.toLowerCase().indexOf(esc(q).toLowerCase()); return i < 0 ? e : e.slice(0, i) + "<mark>" + e.slice(i, i + esc(q).length) + "</mark>" + e.slice(i + esc(q).length); };
-const dwAgent = (a) => AGENTS[a] || AGENTS[state.settings.agent] || { name: "Jarvis", icon: "✦" };
-const dwShort = (name) => String(name || "").replace(/^Jarvis /, "").split(/[ –-]/)[0];
-
-function renderDrawer() {
-  const folders = state.folders || [];
-  const convs = [...state.conversations].filter((c) => c.messages?.length && !c.temp);
-  const cur = state.settings.currentConv;
-
-  if (dwMoving) { // vælg projekt for en eller flere chats
-    const ids = Array.isArray(dwMoving) ? dwMoving : [dwMoving];
-    const c = state.conversations.find((x) => x.id === ids[0]);
-    $("#drawer").innerHTML = `<div class="dw-head"><button class="iconbtn" id="dwBack" aria-label="Tilbage">${ic("back", 18)}</button><b>${ids.length > 1 ? `Flyt ${ids.length} samtaler` : "Flyt til projekt"}</b><span></span></div>
-      <div class="dw-list">
-        <div class="dw-item ${ids.length === 1 && !c?.folder ? "active" : ""}" data-set=""><span class="dw-ic">${ic("chat", 15)}</span><span class="dw-title">Intet projekt</span></div>
-        ${folders.map((f) => `<div class="dw-item ${ids.length === 1 && c?.folder === f.id ? "active" : ""}" data-set="${f.id}"><span class="dw-ic">${ic("book", 15)}</span><span class="dw-title">${esc(f.name)}</span></div>`).join("")}
-        <div class="dw-item dw-add" data-newfolder="1"><span class="dw-ic">${ic("plus", 15)}</span><span class="dw-title">Nyt projekt …</span></div>
-      </div>`;
-    $("#dwBack").onclick = () => { dwMoving = null; renderDrawer(); };
-    $("#drawer .dw-list").onclick = (e) => {
-      const setTo = (fid) => { for (const id of ids) { const x = state.conversations.find((y) => y.id === id); if (x) x.folder = fid || null; } save("conversations"); dwMoving = null; dwSelect = null; renderDrawer(); };
-      if (e.target.closest("[data-newfolder]")) { const name = prompt("Navn på projektet:"); if (name && name.trim()) { const id = uid(); state.folders = [...folders, { id, name: name.trim(), instructions: "", createdAt: Date.now() }]; save("folders"); setTo(id); } return; }
-      const it = e.target.closest("[data-set]"); if (it) setTo(it.dataset.set || null);
-    };
-    return;
-  }
-
-  const q = dwQuery.trim().toLowerCase();
-  const agentsUsed = [...new Set(convs.map((c) => c.agent).filter((a) => AGENTS[a]))];
-  if (dwFilter && !agentsUsed.includes(dwFilter)) dwFilter = "";
-  const shown = convs.filter((c) => !dwFilter || c.agent === dwFilter).sort((a, b) => convTime(b) - convTime(a));
-  const hits = q ? shown.map((c) => [c, dwHit(c, q)]).filter(([, h]) => h !== "") : null;
-  const pinned = shown.filter((c) => c.pinned);
-  const recent = shown.filter((c) => !c.pinned);
-  const groups = []; for (const c of recent) { const g = convGroup(convTime(c)); let last = groups[groups.length - 1]; if (!last || last.g !== g) groups.push(last = { g, items: [] }); last.items.push(c); }
-  const folderName = (id) => folders.find((f) => f.id === id)?.name || "";
-  const sel = dwSelect;
-  const row = (c, hit) => { const ag = dwAgent(c.agent), snip = hit ? hit.text : dwSnippet(c);
-    return `<div class="dw-item ${c.id === cur ? "active" : ""} ${sel?.has(c.id) ? "picked" : ""}" data-id="${c.id}" role="button" tabindex="0" title="${esc(c.title || "Ny samtale")}">
-      ${sel ? `<span class="dw-check" aria-hidden="true">${sel.has(c.id) ? ic("check", 14) : ""}</span>` : `<span class="dw-ic" title="${esc(ag.name)}">${ag.icon}</span>`}
-      <div class="dw-main"><div class="dw-line"><span class="dw-title">${q ? dwMark(c.title || "Ny samtale", q) : esc(c.title || "Ny samtale")}</span><span class="dw-time">${esc(dwTime(convTime(c)))}</span></div>
-      <span class="dw-snip">${c.pinned && !sel ? `<span class="dw-pin">${ic("pin", 11)}</span>` : ""}${c.folder && folderName(c.folder) ? `<span class="dw-tag">${esc(folderName(c.folder))}</span>` : ""}${q && hit?.where === "body" ? dwMark(snip, q) : esc(snip)}</span></div>
-      ${sel ? "" : `<button class="dw-more" data-more="${c.id}" type="button" aria-label="Mere for ${esc(c.title || "samtalen")}">${ic("dots", 16)}</button>`}</div>`; };
-  const usersOn = state.users.length || activeUser();
-  const chips = agentsUsed.length > 1 ? `<div class="dw-chips" role="tablist">${[["", "Alle"], ...agentsUsed.map((a) => [a, `${AGENTS[a].icon} ${dwShort(AGENTS[a].name)}`])]
-    .map(([k, l]) => `<button type="button" class="dw-chip ${dwFilter === k ? "on" : ""}" data-filter="${k}" role="tab" aria-selected="${dwFilter === k}">${esc(l)}</button>`).join("")}</div>` : "";
-  const folderBlock = folders.length ? `<div class="dw-group dw-group-row"><button type="button" class="dw-fold" id="dwFold" aria-expanded="${dwFoldersOpen}">${ic(dwFoldersOpen ? "chevdown" : "chevright", 13)}<span>Projekter</span><span class="dw-count">${folders.length}</span></button>
-      <button class="dw-plus" id="dwNewFolder" type="button" aria-label="Nyt projekt" title="Nyt projekt">${ic("plus", 15)}</button></div>
-      ${dwFoldersOpen ? folders.map((f) => { const n = convs.filter((c) => c.folder === f.id).length;
-        return `<div class="dw-folder" data-openfolder="${f.id}" role="button" tabindex="0"><span class="dw-fic">${ic("book", 15)}</span><span class="dw-title">${esc(f.name)}</span><span class="dw-count">${n}</span>
-          <button class="dw-more" data-newin="${f.id}" type="button" title="Ny samtale i projektet" aria-label="Ny samtale i ${esc(f.name)}">${ic("plus", 15)}</button></div>`; }).join("") : ""}` : "";
-  const list = hits
-    ? (hits.length ? `<div class="dw-group">${hits.length} ${hits.length === 1 ? "samtale" : "samtaler"} med "${esc(dwQuery.trim())}"</div>${hits.map(([c, h]) => row(c, h)).join("")}` : `<div class="dw-empty dw-none">Ingen samtaler passer på "${esc(dwQuery.trim())}". Prøv et andet ord – der søges også i selve beskederne.</div>`)
-    : `${pinned.length ? `<div class="dw-group">Fastgjort</div>${pinned.map((c) => row(c)).join("")}` : ""}
-       ${sel || dwFilter ? "" : folderBlock}
-       ${groups.map((g) => `<div class="dw-group">${g.g}</div>${g.items.map((c) => row(c)).join("")}`).join("") || (pinned.length ? "" : `<div class="dw-empty">${dwFilter ? "Ingen samtaler med den assistent endnu." : `Ingen samtaler endnu. Tryk på "Ny samtale" for at komme i gang.`}</div>`)}
-       ${folders.length || sel || dwFilter ? "" : `<button type="button" class="dw-addproj" id="dwNewFolder">${ic("book", 14)}<span>Nyt projekt – saml samtaler om en byggesag eller kunde</span></button>`}`;
-  $("#drawer").innerHTML = `
-    <div class="dw-head"><b>Samtaler <span class="dw-total">${convs.length}</span></b>
-      <span class="dw-headbtns">${convs.length ? `<button class="dw-selbtn ${sel ? "on" : ""}" id="dwSel" type="button">${sel ? "Færdig" : "Vælg"}</button>` : ""}<button class="iconbtn" id="dwClose" aria-label="Luk">✕</button></span></div>
-    ${sel ? `<div class="dw-selbar"><span>${sel.size ? `${sel.size} valgt` : "Tryk på samtaler for at vælge dem"}</span>
-        <button type="button" data-bulk="pin" ${sel.size ? "" : "disabled"}>${ic("pin", 14)}<span>Fastgør</span></button>
-        <button type="button" data-bulk="move" ${sel.size ? "" : "disabled"}>${ic("book", 14)}<span>Flyt</span></button>
-        <button type="button" data-bulk="del" class="bad" ${sel.size ? "" : "disabled"}>${ic("trash", 14)}<span>Slet</span></button></div>`
-      : `<div class="dw-top">
-      <button class="dw-new" id="dwNew" type="button">${ic("edit", 18)}<span>Ny samtale</span></button>
-      <button class="dw-temp" id="dwTemp" type="button" title="Midlertidig chat – gemmes ikke og huskes ikke" aria-label="Midlertidig chat">${ic("eyeoff", 18)}</button>
-    </div>`}
-    <label class="dw-search">${ic("search", 16)}<input id="dwSearch" type="search" placeholder="Søg i titler og beskeder" autocomplete="off" value="${esc(dwQuery)}" />${dwQuery ? `<button type="button" class="dw-clear" id="dwClear" aria-label="Ryd søgning">✕</button>` : ""}</label>
-    ${chips}
-    <div class="dw-list" id="dwList">${list}</div>
-    <div class="dw-undo hidden" id="dwUndo" role="status"><span></span><button type="button">Fortryd</button></div>
-    ${syncLineHTML()}
-    ${usersOn ? `<div class="dw-foot"><label>${ic("user", 15)}<select id="dwUser" aria-label="Aktiv bruger">
-        <option value="">${esc((state.settings.profile?.navn || "Ejer").split(" ")[0])} (ejer)</option>
-        ${state.users.map((u) => `<option value="${u.id}" ${state.settings.activeUser === u.id ? "selected" : ""}>${esc(u.name)}${u.admin ? " · admin" : ""}</option>`).join("")}
-      </select></label></div>` : ""}`;
-
-  $("#dwClose").onclick = closeDrawer;
-  $("#dwSel") && ($("#dwSel").onclick = () => { dwSelect = dwSelect ? null : new Set(); renderDrawer(); });
-  $("#dwSync") && ($("#dwSync").onclick = async () => {
-    if (!isConnected()) { try { const G = await import("./login-gate.js"); await G.showLoginGate(); location.reload(); } catch {} return; }
-    $("#dwSync").classList.add("busy"); await syncNow({ opened: false }); renderDrawer();
-  });
-  $("#dwUser") && ($("#dwUser").onchange = (e) => trySwitch(e.target.value || null));
-  $("#dwNew") && ($("#dwNew").onclick = () => newChat(null));
-  $("#dwTemp") && ($("#dwTemp").onclick = () => newChat(null, true));
-  $("#dwFold") && ($("#dwFold").onclick = () => { dwFoldersOpen = !dwFoldersOpen; renderDrawer(); });
-  $$("#dwNewFolder").forEach((b) => (b.onclick = () => { const name = prompt("Navn på projektet:"); if (name && name.trim()) { state.folders = [...folders, { id: uid(), name: name.trim(), instructions: "", createdAt: Date.now() }]; save("folders"); dwFoldersOpen = true; renderDrawer(); } }));
-  $$("#drawer [data-filter]").forEach((b) => (b.onclick = () => { dwFilter = b.dataset.filter; renderDrawer(); }));
-  const si = $("#dwSearch");
-  let st = 0;
-  si.oninput = () => { clearTimeout(st); st = setTimeout(() => { dwQuery = si.value; const pos = si.selectionStart; renderDrawer(); const n = $("#dwSearch"); n.focus(); try { n.setSelectionRange(pos, pos); } catch {} }, 120); };
-  si.onkeydown = (e) => { if (e.key === "Enter") { const first = $("#dwList .dw-item[data-id]"); if (first) openChat(first.dataset.id); } if (e.key === "Escape") { e.stopPropagation(); if (dwQuery) { dwQuery = ""; renderDrawer(); } else closeDrawer(); } };
-  $("#dwClear") && ($("#dwClear").onclick = (e) => { e.preventDefault(); dwQuery = ""; renderDrawer(); $("#dwSearch").focus(); });
-
-  // Slet med Fortryd (i stedet for "Er du sikker?")
-  const remove = (ids) => {
-    const gone = state.conversations.filter((x) => ids.includes(x.id)); if (!gone.length) return;
-    const at = gone.map((x) => state.conversations.indexOf(x));
-    ids.forEach(markConvDeleted);
-    state.conversations = state.conversations.filter((x) => !ids.includes(x.id));
-    if (ids.includes(state.settings.currentConv)) { state.settings.currentConv = null; save("settings"); if (tab === "chat") renderChatAgain(); }
-    save("conversations"); dwSelect = null; renderDrawer();
-    const u = $("#dwUndo"); u.querySelector("span").textContent = gone.length > 1 ? `${gone.length} samtaler slettet` : `"${(gone[0].title || "Samtalen").slice(0, 40)}" slettet`;
-    u.classList.remove("hidden"); clearTimeout(dwUndoT); dwUndoT = setTimeout(() => $("#dwUndo")?.classList.add("hidden"), 7000);
-    u.querySelector("button").onclick = () => {
-      clearTimeout(dwUndoT);
-      gone.forEach((x, i) => { unmarkConvDeleted(x.id); state.conversations.splice(Math.min(at[i], state.conversations.length), 0, x); });
-      save("conversations"); renderDrawer();
-    };
-  };
-  const exportConv = (c) => {
-    const who = (m) => (m.role === "user" ? "Du" : dwAgent(c.agent).name);
-    const md = `# ${c.title || "Samtale"}\n\n` + (c.messages || []).filter((m) => typeof m.content === "string" && (m.role === "user" || m.role === "assistant"))
-      .map((m) => `**${who(m)}** · ${m.ts ? new Date(m.ts).toLocaleString("da-DK") : ""}\n\n${m.content}`).join("\n\n---\n\n");
-    download(`${(c.title || "samtale").replace(/[^\p{L}\p{N} _-]+/gu, "").trim().slice(0, 60) || "samtale"}.md`, md, "text/markdown");
-  };
-  const rename = (id) => {
-    const c = state.conversations.find((x) => x.id === id); const el = $(`#dwList .dw-item[data-id="${id}"] .dw-title`); if (!c || !el) return;
-    const inp = document.createElement("input"); inp.className = "dw-rename"; inp.value = c.title || ""; inp.setAttribute("aria-label", "Nyt navn");
-    el.replaceWith(inp); inp.focus(); inp.select();
-    let done = false;
-    const finish = (ok) => { if (done) return; done = true; const t = inp.value.trim(); if (ok && t && t !== c.title) { c.title = t.slice(0, 80); c.titled = true; save("conversations"); document.dispatchEvent(new CustomEvent("conv-title", { detail: c.id })); } renderDrawer(); };
-    inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") finish(true); if (e.key === "Escape") finish(false); };
-    inp.onclick = (e) => e.stopPropagation();
-    inp.onblur = () => finish(true);
-  };
-  const closeMenu = () => $("#dwMenu")?.remove();
-  const openMenu = (btn, id) => {
-    closeMenu();
-    const c = state.conversations.find((x) => x.id === id); if (!c) return;
-    const m = document.createElement("div"); m.id = "dwMenu"; m.className = "dw-menu"; m.setAttribute("role", "menu");
-    m.innerHTML = `<button data-act="pin" type="button">${ic("pin", 15)} ${c.pinned ? "Fjern fastgørelse" : "Fastgør"}</button>
-      <button data-act="rename" type="button">${ic("edit", 15)} Omdøb</button>
-      <button data-act="move" type="button">${ic("book", 15)} ${c.folder ? "Flyt til andet projekt" : "Læg i projekt"}</button>
-      <button data-act="export" type="button">${ic("download", 15)} Gem som tekst</button>
-      <button data-act="del" type="button" class="bad">${ic("trash", 15)} Slet</button>`;
-    $("#drawer").appendChild(m);
-    const r = btn.getBoundingClientRect(), d = $("#drawer").getBoundingClientRect();
-    m.style.top = Math.max(8, Math.min(r.bottom - d.top + 4, d.height - m.offsetHeight - 10)) + "px"; m.style.right = "12px";
-    m.querySelector("button")?.focus({ preventScroll: true });
-    m.onclick = (e) => {
-      const act = e.target.closest("[data-act]")?.dataset.act; if (!act) return;
-      closeMenu();
-      if (act === "pin") { c.pinned = !c.pinned; save("conversations"); renderDrawer(); }
-      if (act === "rename") rename(id);
-      if (act === "move") { dwMoving = id; renderDrawer(); }
-      if (act === "export") exportConv(c);
-      if (act === "del") remove([id]);
-    };
-    m.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); closeMenu(); btn.focus(); } };
-  };
-  $$("#drawer [data-bulk]").forEach((b) => (b.onclick = () => {
-    const ids = [...(dwSelect || [])]; if (!ids.length) return;
-    if (b.dataset.bulk === "del") remove(ids);
-    if (b.dataset.bulk === "move") { dwMoving = ids; renderDrawer(); }
-    if (b.dataset.bulk === "pin") { const all = ids.every((id) => state.conversations.find((x) => x.id === id)?.pinned); for (const id of ids) { const x = state.conversations.find((y) => y.id === id); if (x) x.pinned = !all; } save("conversations"); dwSelect = null; renderDrawer(); }
-  }));
-  $("#drawer").onclick = (e) => { if (!e.target.closest("#dwMenu") && !e.target.closest("[data-more]")) closeMenu(); };
-  $("#dwList").onclick = (e) => {
-    const ni = e.target.closest("[data-newin]"); if (ni) { e.stopPropagation(); newChat(ni.dataset.newin); return; }
-    const more = e.target.closest("[data-more]"); if (more) { e.stopPropagation(); openMenu(more, more.dataset.more); return; }
-    const of = e.target.closest("[data-openfolder]"); if (of) { openProject(of.dataset.openfolder); return; }
-    const it = e.target.closest("[data-id]"); if (!it) return;
-    if (dwSelect) { dwSelect.has(it.dataset.id) ? dwSelect.delete(it.dataset.id) : dwSelect.add(it.dataset.id); renderDrawer(); return; }
-    openChat(it.dataset.id);
-  };
-  $("#dwList").onkeydown = (e) => { if (e.key === "Enter" && e.target.matches("[data-id], [data-openfolder]")) e.target.click(); };
-  // Hold fingeren på en samtale (telefon/iPad) = menuen
-  let lp = 0;
-  $("#dwList").ontouchstart = (e) => { const it = e.target.closest(".dw-item[data-id]"); if (!it || dwSelect) return; clearTimeout(lp); lp = setTimeout(() => { const b = it.querySelector("[data-more]"); if (b) { navigator.vibrate?.(10); openMenu(b, it.dataset.id); it.dataset.lp = "1"; } }, 520); };
-  $("#dwList").ontouchmove = () => clearTimeout(lp);
-  $("#dwList").ontouchend = (e) => { clearTimeout(lp); const it = e.target.closest(".dw-item[data-lp]"); if (it) { delete it.dataset.lp; e.preventDefault(); } };
-  // Stryg til venstre for at lukke menuen
-  const dw = $("#drawer"); let sx = null, sy = 0;
-  dw.ontouchstart = (e) => { if (e.target.closest(".dw-rename, input, select")) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; };
-  dw.ontouchend = (e) => { if (sx == null) return; const t = e.changedTouches[0], dx = t.clientX - sx, dy = Math.abs(t.clientY - sy); sx = null; if (dx < -70 && dy < 50) closeDrawer(); };
-}
-const dwTime = (ts) => { if (!ts) return ""; const d = new Date(ts), now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("da-DK", { day: "numeric", month: "short", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) }); };
-$("#histBtn") && $("#histBtn").addEventListener("click", openDrawer);
-$("#scrim") && $("#scrim").addEventListener("click", closeDrawer);
+function newChat(folder, temp = false) { newChatAt = Date.now(); dropTempChats(); const pa = (state.folders || []).find((f) => f.id === folder)?.agent; if (pa && AGENTS[pa]) state.settings.agent = pa; const c = { id: uid(), title: temp ? "Midlertidig chat" : "Ny samtale", agent: state.settings.agent, folder: folder || null, messages: [], createdAt: Date.now(), ...(temp ? { temp: true } : {}) }; state.conversations.unshift(c); state.settings.currentConv = c.id; save("conversations"); save("settings"); closeDrawer(); go("chat"); if (temp) toast("Midlertidig chat – den gemmes ikke, og Jarvis husker intet fra den"); }
+Samtaler.initMenu({
+  openChat, newChat, go: (t) => go(t), tab: () => tab, rerenderChat: () => renderChatAgain(), syncLine: () => syncLineHTML(), generate,
+  busyId: () => (sending ? chatUI.conv?.id : null), addFiles: (files, id) => handleProjectFiles(files, id),
+  onOpen: () => { if (isConnected() && !syncStatus.running && Date.now() - (syncStatus.last || 0) > 15000) syncNow().catch(() => {}); },
+  usersHTML: () => (state.users.length || activeUser() ? `<div class="dw-foot"><label>${ic("user", 15)}<select id="dwUser" aria-label="Aktiv bruger">
+    <option value="">${esc((state.settings.profile?.navn || "Ejer").split(" ")[0])} (ejer)</option>
+    ${state.users.map((u) => `<option value="${u.id}" ${state.settings.activeUser === u.id ? "selected" : ""}>${esc(u.name)}${u.admin ? " (admin)" : ""}</option>`).join("")}</select></label></div>` : ""),
+  wireFoot: () => {
+    $("#dwUser") && ($("#dwUser").onchange = (e) => trySwitch(e.target.value || null));
+    $("#dwSync") && ($("#dwSync").onclick = async () => {
+      if (!isConnected()) { try { const G = await import("./login-gate.js"); await G.showLoginGate(); location.reload(); } catch {} return; }
+      $("#dwSync").classList.add("busy"); await syncNow({ opened: false }); renderDrawer();
+    });
+  },
+});
 
 // ---------------- Kommandopalette / global søgning ----------------
 let cmdActs = [];
@@ -678,7 +471,7 @@ $("#cmdk") && $("#cmdk").addEventListener("click", (e) => {
   if (e.target.id === "cmdk") return closeCmd();
   const a = e.target.closest("[data-act]"); if (a) { closeCmd(); cmdActs[+a.dataset.act]?.run(); return; }
   const cc = e.target.closest("[data-conv]"); if (cc) { closeCmd(); openChat(cc.dataset.conv); return; }
-  const f = e.target.closest("[data-folder]"); if (f) { closeCmd(); openDrawer(); return; }
+  const f = e.target.closest("[data-folder]"); if (f) { closeCmd(); openProject(f.dataset.folder); return; }
   if (e.target.closest("[data-know]")) { closeCmd(); go("know"); }
 });
 document.addEventListener("input", (e) => { if (e.target.id === "cmdkInput") renderCmd(e.target.value); });
@@ -723,47 +516,21 @@ async function extractText(file) {
   return file.text();
 }
 async function handleProjectFiles(files, folderId) {
-  const msg = $("#pvMsg");
+  const bad = []; let ok = 0;
   for (const file of files) {
-    if (msg) msg.innerHTML = `<span class="work">Læser ${esc(file.name)}…</span>`;
+    const msg = $("#pvMsg"); if (msg) msg.innerHTML = `<span class="work">Læser ${esc(file.name)}…</span>`;
     try {
       const text = await extractText(file);
-      if (!String(text).trim()) throw new Error("ingen tekst fundet (måske en scannet PDF – prøv et foto i stedet)");
+      if (!String(text).trim()) throw new Error("der er ingen tekst i den. Er det en scannet PDF, så prøv et foto i stedet");
       state.knowledge.unshift({ id: uid(), folder: folderId, kind: "file", title: file.name, text: String(text).slice(0, 40000), category: "Projektfil", source: file.name, createdAt: Date.now() });
-      save("knowledge");
-    } catch (err) { if (msg) msg.textContent = "⚠️ " + file.name + ": " + (err.message || err); }
+      save("knowledge"); ok++;
+    } catch (err) { bad.push(`${file.name} kunne ikke læses: ${err.message || err}`); }
   }
-  if (msg) msg.textContent = ""; renderProjectView();
+  if (tab === "project" && state.settings.openFolder === folderId) { renderProjectView(); const m = $("#pvMsg"); if (m) m.textContent = bad.join(" "); }
+  if (ok) toast(ok === 1 ? "Filen er tilføjet" : `${ok} filer er tilføjet`);
 }
-function renderProjectView() {
-  const id = state.settings.openFolder, f = (state.folders || []).find((x) => x.id === id);
-  if (!f) { go("chat"); return; }
-  const chats = state.conversations.filter((c) => c.folder === id && c.messages?.length).sort((a, b) => convTime(b) - convTime(a));
-  const files = (state.knowledge || []).filter((k) => k.folder === id);
-  view().innerHTML = `
-    <div class="card"><div class="row"><h2 class="grow" style="margin:0">📁 ${esc(f.name)}</h2><button class="btn sub sm" id="pvRename">Omdøb</button></div>
-      <p class="muted" style="font-size:12.5px;margin:6px 0">Projekt-kontekst gives automatisk til alle chats i projektet.</p>
-      <textarea id="pvCtx" rows="3" placeholder="Fx: Dette projekt handler om Success Cleaning. Brug guld #D4AF37 og en professionel tone.">${esc(f.instructions || "")}</textarea>
-      <div class="row" style="margin-top:6px"><button class="btn" id="pvSaveCtx">Gem kontekst</button><button class="btn sub" id="pvNewChat">＋ Ny chat i projekt</button></div>
-    </div>
-    <div class="card"><div class="row"><h3 class="grow" style="margin:0">Projekt-filer</h3><button class="btn sub sm" id="pvAdd">＋ Tilføj fil</button></div>
-      <input type="file" id="pvFile" accept=".txt,.md,.csv,.json,.pdf,.docx,.xlsx,.xlsm,.pptx,.odt,.ods,.odp,.rtf,image/*" multiple style="display:none" />
-      <p class="muted" style="font-size:12px">PDF, Word, Excel, PowerPoint, tekstfiler og billeder. Jarvis læser dem og bruger dem i projektets chats.</p>
-      <div id="pvFiles">${files.length ? files.map((k) => `<div class="item"><div class="body"><b>${esc(k.title || "fil")}</b><div class="sub">${esc((k.text || "").slice(0, 120))}…</div></div><button class="x" data-delfile="${k.id}">✕</button></div>`).join("") : `<div class="empty">Ingen filer endnu.</div>`}</div>
-      <div id="pvMsg" class="muted" style="margin-top:6px"></div>
-    </div>
-    <div class="card"><h3 style="margin-top:0">Chats i projektet (${chats.length})</h3>
-      ${chats.length ? chats.map((c) => `<div class="item" data-openchat="${c.id}" style="cursor:pointer"><div class="body">${esc(c.title || "Ny samtale")}</div></div>`).join("") : `<div class="empty">Ingen chats endnu.</div>`}
-    </div>`;
-  $("#pvRename").onclick = () => { const n = prompt("Nyt navn:", f.name); if (n && n.trim()) { f.name = n.trim(); save("folders"); renderProjectView(); } };
-  $("#pvSaveCtx").onclick = () => { f.instructions = $("#pvCtx").value.trim(); save("folders"); toast("Kontekst gemt ✓"); };
-  $("#pvNewChat").onclick = () => newChat(id);
-  $("#pvAdd").onclick = () => $("#pvFile").click();
-  $("#pvFile").onchange = (e) => handleProjectFiles([...e.target.files], id);
-  $("#pvFiles").onclick = (e) => { const d = e.target.closest("[data-delfile]"); if (d) { state.knowledge = state.knowledge.filter((k) => k.id !== d.dataset.delfile); save("knowledge"); renderProjectView(); } };
-  view().querySelectorAll("[data-openchat]").forEach((el) => el.onclick = () => openChatInView(el.dataset.openchat));
-}
-function openProject(id) { state.settings.openFolder = id; save("settings"); closeDrawer(); go("project"); }
+function renderProjectView() { Samtaler.renderProject(view()); }
+const openProject = (id) => Samtaler.openProject(id);
 document.addEventListener("model-changed", updateHeader);
 function updateHeader() {
   $("#modelBtn").textContent = aiMode() === "server" ? (ownAiConfig()?.mode === "first" ? "Egen AI · klar" : "Server · klar") : (llm.model ? llm.model.replace(/-q4f(16|32)_1-MLC$/, "") : "Hent model");
@@ -824,7 +591,8 @@ function historyOf(conv, upto = conv.messages.length) {
 /** Ekstra instruktioner, der gælder for alle assistenter i chatten. */
 function chatExtras(conv) {
   let extra = calcToolInstructions();
-  if (conv.folder) { const f = (state.folders || []).find((x) => x.id === conv.folder); if (f?.instructions) extra = [`Projekt "${f.name}": ${f.instructions}`, extra].filter(Boolean).join("\n\n"); }
+  // Projektet: det, Jarvis skal vide, og de afsnit i projektets filer, der passer til det seneste spørgsmål
+  if (conv.folder) { const f = (state.folders || []).find((x) => x.id === conv.folder); const ask = [...conv.messages].reverse().find((m) => m.role === "user")?.content || ""; extra = [projectContext(f, (state.knowledge || []).filter((k) => k.folder === conv.folder), ask), extra].filter(Boolean).join("\n\n"); }
   return extra;
 }
 const genOpts = (bot, { onToken, onThink, max_tokens = 4096 }) => ({

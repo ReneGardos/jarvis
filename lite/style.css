@@ -324,30 +324,7 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .iconbtn:hover { background: rgba(255, 255, 255, .07); color: var(--text); }
 .scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); z-index: 60; backdrop-filter: blur(3px); }
 .scrim.hidden, .drawer.hidden { display: none; }
-.drawer { position: fixed; top: 0; left: 0; bottom: 0; width: min(86vw, 344px); z-index: 61;
-  background: var(--panel); border-right: 1px solid var(--line-strong); display: flex; flex-direction: column;
-  box-shadow: 8px 0 40px rgba(0, 0, 0, .45); animation: drawerIn .22s ease-out; padding-bottom: calc(10px + var(--safe-b)); }
-@keyframes drawerIn { from { transform: translateX(-100%); } to { transform: translateX(0); } }
-.dw-head { display: flex; align-items: center; justify-content: space-between; padding: calc(14px + var(--safe-t)) 16px 10px; font-size: 17px; font-weight: 600; }
-.dw-list { flex: 1; overflow-y: auto; padding: 4px 10px 12px; }
-.dw-group { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 14px 8px 5px; font-weight: 600; }
-.dw-item { display: flex; align-items: center; gap: 6px; padding: 10px 11px; border-radius: 11px; cursor: pointer; color: var(--text-dim); }
-.dw-item:hover { background: rgba(255, 255, 255, .06); color: var(--text); }
-.dw-item.active { background: var(--accent-soft); color: var(--text); }
-.dw-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-.dw-del { background: none; border: 0; color: var(--muted); font-size: 13px; padding: 2px 6px; border-radius: 7px; opacity: .5; cursor: pointer; }
-.dw-item:hover .dw-del { opacity: 1; }
-.dw-del:hover { color: var(--bad); background: rgba(255, 255, 255, .08); }
-@media (min-width: 768px) { .drawer { width: 304px; } }
 
-.dw-sub { font-size: 11px; color: var(--muted); padding: 8px 11px 2px; opacity: .85; }
-.dw-folder { display: flex; align-items: center; gap: 5px; padding: 9px 11px; border-radius: 11px; font-size: 14px; font-weight: 500; color: var(--text); background: rgba(255, 255, 255, .03); margin-top: 3px; }
-.dw-folderchats { padding-left: 10px; border-left: 2px solid var(--line); margin: 2px 0 2px 16px; }
-.dw-move { background: none; border: 0; color: var(--muted); font-size: 12px; padding: 2px 5px; border-radius: 7px; opacity: .45; cursor: pointer; }
-.dw-item:hover .dw-move { opacity: 1; }
-.dw-move:hover { background: rgba(255, 255, 255, .08); }
-.dw-newin { display: block; width: calc(100% - 22px); margin: 3px 11px 8px; background: none; border: 1px dashed var(--line-strong); color: var(--muted); border-radius: 9px; padding: 7px; font-size: 12.5px; cursor: pointer; transition: .18s; }
-.dw-newin:hover { color: var(--accent-ink); border-color: var(--accent-line); }
 
 /* Kommandopalette */
 .cmdk { position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, .5); backdrop-filter: blur(4px); display: flex; justify-content: center; align-items: flex-start; padding: 12vh 16px 16px; }
@@ -5105,42 +5082,7 @@ details.card > summary::-webkit-details-marker { display: none; }
 @keyframes phPulse { to { background: rgba(62, 232, 255, .14); } }
 @media (prefers-reduced-motion: reduce) { .press-ring { animation: none; --p: 100%; } .dash-v4 .dash-panel.dragging { transform: none !important; } .dash-v4 .dash-ph { animation: none; } }
 
-/* ---- Samtalelisten (som i Claude): rolig liste, ny samtale øverst, søgning, ⋯-menu pr. samtale ---- */
-.drawer { position: fixed; }
-.dw-top { display: flex; gap: 8px; margin: 0 12px 10px; }
-.dw-new { flex: 1; display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 12px; cursor: pointer; font-size: 15px; font-weight: 600;
-  background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--text); }
-.dw-new:hover { background: rgba(82, 194, 232, .2); }
-.dw-temp { width: 44px; flex: none; display: grid; place-items: center; border-radius: 12px; border: 1px solid var(--line); background: none; color: var(--muted); cursor: pointer; }
-.dw-temp:hover { color: var(--text); border-color: var(--line-strong); }
-.dw-search { display: flex; align-items: center; gap: 8px; margin: 0 12px 6px; padding: 0 12px; border-radius: 11px; background: var(--panel2); border: 1px solid var(--line); color: var(--muted); }
-.dw-search input { border: 0 !important; background: none !important; padding: 9px 0; box-shadow: none !important; outline: none; flex: 1; min-width: 0; }
-.dw-group { text-transform: none; letter-spacing: 0; font-size: 12px; padding: 16px 10px 4px; }
 .dw-group-row { display: flex; align-items: center; justify-content: space-between; }
-.dw-plus { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; border: 0; background: none; color: var(--muted); cursor: pointer; }
-.dw-plus:hover { background: var(--panel2); color: var(--text); }
-.dw-item { padding: 8px 6px 8px 11px; gap: 4px; }
-.dw-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.dw-meta { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dw-more { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border: 0; background: none; color: var(--muted); border-radius: 8px; cursor: pointer; opacity: .55; }
-.dw-item:hover .dw-more, .dw-item.active .dw-more, .dw-folder:hover .dw-more { opacity: 1; }
-.dw-more:hover { background: rgba(255, 255, 255, .08); color: var(--text); }
-@media (hover: none) { .dw-more { opacity: .8; } }
-.dw-folder { cursor: pointer; gap: 8px; background: none; font-weight: 500; padding: 7px 6px 7px 11px; }
-.dw-folder:hover { background: rgba(255, 255, 255, .05); }
-.dw-fic { color: var(--accent-ink); display: grid; place-items: center; }
-.dw-count { font-size: 11.5px; color: var(--muted); background: var(--panel2); border-radius: 999px; padding: 1px 7px; }
-.dw-empty { color: var(--muted); font-size: 12.5px; padding: 6px 11px 4px; line-height: 1.45; }
-.dw-foot { border-top: 1px solid var(--line); padding: 10px 14px 0; }
-.dw-foot label { display: flex; align-items: center; gap: 8px; color: var(--muted); }
-.dw-foot select { flex: 1; font-size: 13px; padding: 7px 9px; }
-.dw-menu { position: absolute; z-index: 5; min-width: 200px; background: var(--panel3); border: 1px solid var(--line-strong); border-radius: 12px; padding: 5px;
-  box-shadow: 0 14px 40px rgba(0, 0, 0, .5); display: flex; flex-direction: column; }
-.dw-menu button { display: flex; align-items: center; gap: 10px; text-align: left; padding: 10px 12px; border: 0; background: none; color: var(--text); border-radius: 8px; cursor: pointer; font-size: 14px; }
-.dw-menu button:hover { background: rgba(255, 255, 255, .07); }
-.dw-menu button.bad { color: var(--bad); }
-.drawer { background: var(--bg2, #10131b); backdrop-filter: none; -webkit-backdrop-filter: none; }
-.drawer .dw-head { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
 /* Indstillinger: oversigt med emner (telefon: ét emne ad gangen · computer: liste til venstre) */
 .set { max-width: 1040px; margin: 0 auto; }
 .set-title { margin: 0 0 12px; }
@@ -7331,13 +7273,6 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .bd-dock .bd-heard { grid-column: 1 / -1; justify-self: start; max-width: 100%; border: 0; background: none; padding: 0; text-align: left; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; } .bd-heard u { color: #8fd3ff; margin-left: 4px; text-underline-offset: 3px; } .bd-dock .bd-heard[hidden] { display: none; }
 .bd-dock .bd-next button.alt { background: rgba(255, 209, 102, .14); border-color: rgba(255, 209, 102, .55); color: #ffe3a3; }
 
-/* Delingslinjen i samtalemenuen: deles samtalerne med de andre enheder? */
-.dw-sync { display: flex; align-items: center; gap: 8px; width: 100%; margin: 0; padding: 10px 14px; border: 0; border-top: 1px solid var(--line); background: none;
-  color: var(--muted); font-size: 12.5px; line-height: 1.35; text-align: left; cursor: pointer; }
-.dw-sync svg { flex: none; }
-.dw-sync.warn { color: #f5c26b; }
-.dw-sync.busy svg { animation: dwspin 1s linear infinite; }
-@keyframes dwspin { to { transform: rotate(360deg); } }
 
 /* 3D-modeller på Bordet */
 .bd-vis3d { margin: auto; padding: 14px 20px; border-radius: 12px; border: 1px solid rgba(79,195,247,.4); background: rgba(79,195,247,.12); color: #d8f3ff; font: inherit; cursor: pointer; }
@@ -7432,63 +7367,3 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .lc { line-height: 1.5; margin: 8px 0; } .lc p { margin: 6px 0; } .lc ul { margin: 4px 0 10px; padding-left: 20px; } .lc li { margin: 3px 0; overflow-wrap: anywhere; } .lc li a { font-size: 12px; white-space: nowrap; }
 @media (max-width: 480px) { .lc li a { white-space: normal; } }
 
-/* ===== Samtalemenuen v2: bredere på iPad, lettere baggrund, rækker med assistent, uddrag og tid ===== */
-.scrim:has(+ .drawer:not(.hidden)), #scrim { backdrop-filter: none; -webkit-backdrop-filter: none; }
-#scrim { background: rgba(4, 6, 10, .42); }
-.drawer { width: min(90vw, 360px); animation: drawerIn .24s cubic-bezier(.2, .8, .2, 1); }
-@media (min-width: 768px) { .drawer { width: 380px; } }
-@media (min-width: 1280px) { .drawer { width: 400px; } }
-.drawer .dw-head { padding: calc(12px + env(safe-area-inset-top, 0px)) 12px 8px 18px; }
-.dw-head b { display: flex; align-items: baseline; gap: 8px; font-size: 18px; letter-spacing: -.01em; }
-.dw-total { font-size: 12px; font-weight: 500; color: var(--muted); }
-.dw-headbtns { display: flex; align-items: center; gap: 4px; }
-.dw-selbtn { border: 0; background: none; color: var(--accent-ink, var(--accent)); font-size: 14px; font-weight: 600; padding: 7px 10px; border-radius: 9px; cursor: pointer; }
-.dw-selbtn:hover, .dw-selbtn.on { background: var(--accent-soft); }
-.dw-top { margin: 2px 12px 10px; }
-.dw-new { padding: 12px 14px; }
-.dw-search { position: relative; margin: 0 12px 8px; transition: border-color .15s; }
-.dw-search:focus-within { border-color: var(--accent-line); }
-.dw-search input { font-size: 15px; }
-.dw-clear { border: 0; background: var(--panel3, rgba(255,255,255,.08)); color: var(--muted); width: 22px; height: 22px; border-radius: 50%; font-size: 11px; cursor: pointer; flex: none; }
-.dw-chips { display: flex; gap: 6px; overflow-x: auto; padding: 0 12px 6px; scrollbar-width: none; }
-.dw-chips::-webkit-scrollbar { display: none; }
-.dw-chip { flex: none; border: 1px solid var(--line); background: none; color: var(--text-dim); border-radius: 999px; padding: 6px 12px; font-size: 13px; cursor: pointer; white-space: nowrap; }
-.dw-chip.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--text); }
-.dw-list { padding: 0 8px 12px; overscroll-behavior: contain; }
-.dw-group { padding: 16px 10px 5px; font-size: 12px; font-weight: 600; color: var(--muted); }
-.dw-item { position: relative; align-items: center; gap: 10px; padding: 9px 4px 9px 10px; border-radius: 12px; margin: 1px 0; transition: background .12s; }
-.dw-item:hover { background: rgba(255, 255, 255, .045); }
-.dw-item.active { background: var(--accent-soft); color: var(--text); }
-.dw-item.active::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--accent); }
-.dw-ic { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: var(--panel2); font-size: 15px; line-height: 1; color: var(--muted); }
-.dw-item.active .dw-ic { background: rgba(255, 255, 255, .08); }
-.dw-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.dw-line .dw-title { flex: 1; font-size: 14.5px; font-weight: 500; color: var(--text); }
-.dw-time { flex: none; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.dw-snip { display: block; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; line-height: 1.35; }
-.dw-snip mark, .dw-title mark { background: rgba(82, 194, 232, .28); color: var(--text); border-radius: 3px; padding: 0 1px; }
-.dw-pin { display: inline-flex; vertical-align: -1px; margin-right: 4px; color: var(--accent-ink, var(--accent)); }
-.dw-tag { display: inline-block; font-size: 11px; padding: 0 6px; margin-right: 6px; border-radius: 6px; background: var(--panel2); color: var(--text-dim); }
-.dw-more { width: 32px; height: 32px; }
-@media (hover: hover) { .dw-item .dw-more { opacity: 0; } .dw-item:hover .dw-more, .dw-item.active .dw-more, .dw-item:focus-within .dw-more { opacity: 1; } }
-.dw-item.picked { background: var(--accent-soft); }
-.dw-check { flex: none; width: 22px; height: 22px; margin: 4px; border-radius: 50%; border: 2px solid var(--line-strong); display: grid; place-items: center; color: #fff; }
-.dw-item.picked .dw-check { background: var(--accent); border-color: var(--accent); }
-.dw-selbar { display: flex; align-items: center; gap: 6px; margin: 2px 12px 10px; padding: 6px 6px 6px 12px; border-radius: 12px; background: var(--panel2); font-size: 13px; color: var(--muted); }
-.dw-selbar > span { flex: 1; }
-.dw-selbar button { display: flex; align-items: center; gap: 5px; border: 0; background: none; color: var(--text); padding: 7px 9px; border-radius: 9px; font-size: 13px; cursor: pointer; }
-.dw-selbar button:hover:not(:disabled) { background: rgba(255, 255, 255, .07); }
-.dw-selbar button:disabled { opacity: .35; cursor: default; }
-.dw-selbar button.bad { color: var(--bad); }
-.dw-fold { display: flex; align-items: center; gap: 6px; border: 0; background: none; color: inherit; font: inherit; padding: 0; cursor: pointer; }
-.dw-folder { padding: 8px 4px 8px 12px; border-radius: 12px; }
-.dw-addproj { display: flex; align-items: center; gap: 8px; width: calc(100% - 4px); margin: 14px 2px 4px; padding: 10px 12px; border: 1px dashed var(--line-strong); border-radius: 12px;
-  background: none; color: var(--muted); font-size: 12.5px; text-align: left; cursor: pointer; }
-.dw-addproj:hover { color: var(--text); border-color: var(--accent-line); }
-.dw-rename { flex: 1; min-width: 0; font-size: 14.5px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--accent-line); background: var(--panel2); color: var(--text); }
-.dw-undo { display: flex; align-items: center; gap: 10px; margin: 0 12px 8px; padding: 10px 12px; border-radius: 12px; background: var(--panel3, #1c2230); border: 1px solid var(--line-strong); font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
-.dw-undo.hidden { display: none; }
-.dw-undo span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dw-undo button { border: 0; background: none; color: var(--accent-ink, var(--accent)); font-weight: 600; cursor: pointer; font-size: 13px; }
-.dw-add .dw-title { color: var(--accent-ink, var(--accent)); }
-@media (prefers-reduced-motion: reduce) { .drawer { animation: none; } }
