@@ -1,6 +1,7 @@
 // Sagsmappe: hele projektet samlet i én ZIP – til dit eget fremtidige projekt, en ansøgning til kommunen eller et tilbud.
 // Rapport (HTML, klar til print/PDF), tegninger (SVG), CAD/BIM (DXF, IFC), lister (CSV), data (JSON) og originale arkivtegninger.
 // Rene funktioner; kun download() rører DOM'en.
+import { slabRects } from "./roof3d.js";
 import { kloakPlanSVG } from "./kloak.js";
 import { bounds, estimate, facade, section, stacked, toDXF, sectionDXF, facadeDXF } from "./cad.js";
 import { detailSectionSVG, takeoff, heatLoss, buildSummary } from "./cad-build.js";
@@ -32,7 +33,9 @@ function sections(m) {
 export function footArea(m) {
   const ext = (m.walls || []).filter((w) => w.type !== "int" && w.phase !== "ny"); if (!ext.length) return 0;
   const t = (ext[0].thickness || 400) / 1000;
-  const core = m.roofParts?.length ? m.roofParts.reduce((s, r) => s + ((r.x1 - r.x0) * (r.y1 - r.y0)) / 1e6, 0) : (() => { const b = bounds({ walls: ext }); return (b.w * b.d) / 1e6; })();
+  // Husets rigtige omrids (L, T, U). Er husets dele målt op, bruges de. Den omskrevne firkant bruges kun, når væggene ikke danner en lukket form
+  const helt = (m.roofParts || []).filter((r) => !r.tilbyg), R = helt.length ? helt : slabRects({ walls: ext, roof: { type: "flat" } });
+  const core = R?.length ? R.reduce((s, r) => s + ((r.x1 - r.x0) * (r.y1 - r.y0)) / 1e6, 0) : (() => { const b = bounds({ walls: ext }); return (b.w * b.d) / 1e6; })();
   const per = ext.reduce((s, w) => s + Math.hypot(w.x2 - w.x1, w.y2 - w.y1) / 1000, 0);
   return Math.round((core + (per * t) / 2 + t * t) * 10) / 10;
 }

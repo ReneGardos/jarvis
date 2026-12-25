@@ -72,7 +72,7 @@ export function inspect(m, pick) {
   }
   if (pick.kind === "roof") {
     const r = m.roof || { type: "flat" }, flat = r.type === "flat";
-    return { titel: ROOF_NAME[r.type] || "Tag", rum: "Hele huset", linjer: [["Hældning", flat ? "ca. 1,5° (fald mod afløb)" : `${r.pitch ?? 30}°`], ["Udhæng", cm(r.overhang ?? 400)], ["Tagdækning", COVERS[d.cover]?.navn || "–"], ...(m.roofParts?.some((p) => p.tilbyg) ? [["Tilbygning", "Eget fladt tag"]] : [])] };
+    return { titel: ROOF_NAME[r.type] || "Tag", rum: "Hele huset", linjer: [["Hældning", flat ? "ca. 1,5° (fald mod afløb)" : `${r.pitch ?? 30}°`], ["Udhæng", cm(r.overhang ?? 400)], ["Tagdækning", COVERS[d.cover]?.navn || "–"], ...(m.roofParts?.some((p) => p.tilbyg) ? [[m.roofParts.some((p) => p.floej) ? "Fløj" : "Tilbygning", m.roofParts.every((p) => !p.tilbyg || p.type === "flat") ? "Eget fladt tag" : "Eget tag i ét plan"]] : [])] };
   }
   if (pick.kind === "annex") {
     const p = (m.roofParts || []).filter((x) => x.tilbyg)[pick.i]; if (!p) return null;

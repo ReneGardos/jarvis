@@ -1,5 +1,12 @@
 # Changelog
 
+## v391 – Ny etage på vinkelhuse
+
+- **L-, T- og U-huse kan få en 1. sal med trappe og egne rum.** Etagen lægges over husets største del. Fløjene bliver i ét plan og beholder deres egen tagform, som slutter mod husets mur.
+- **Alle tegninger følger med:** planer, facader, snit, tagplan, spær, 3D og fotobilleder.
+- **Siger ærligt nej**, når fløjens tag ville ramme taget på 1. sal, når et vindue sidder lige dér, hvor etagen skal slutte, og når huset har skrå vægge.
+- **Rettet:** etageareal og rumfang talte garage, udestue og fløj med på alle etager. Bebygget areal i sagsmappen kunne være for stort på vinkelhuse (hele firkanten om huset) og for lille på huse med udestue. Muren over en udestue eller garage blev hvid på fotobilleder.
+
 ## v389 – Ny etage på et hus, du allerede har tegnet
 
 - **"Læg en etage ovenpå med tre værelser og et bad":** Jarvis finder selv en plads til trappen i stueplanet, hvor døre og gangplads bliver fri, og lægger 1. sal rundt om den med gang, bad og værelser. Stueplanet bliver stående. Menuen Etager gør det samme.
