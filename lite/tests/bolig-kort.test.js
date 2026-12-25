@@ -147,3 +147,24 @@ test("Boliga-søgeside: pris før adresse, stednavn i adressen, liggetid og grun
   assert.equal(l[3].dage_til_salg, 240);          // 8 md.
   assert.equal(l[4].dage_til_salg, 17);
 });
+
+test("chatten: uden søgeside henter Jarvis selv annoncerne for området (serverbrowseren) – kun første gang", async () => {
+  state.settings.bolig = {};
+  const sent = [], got = [];
+  const api = { post: async (p, body) => { sent.push(body); return { boliger: [], kilde: "" }; },
+                get: async (p) => { got.push(p); return { postnr: "8800", kilde: "Boligsiden", url: "https://www.boligsiden.dk/postnummer/8800/tilsalg", tekst: SOEGESIDE }; } };
+  const r = await runControl({ tool: "property_area", omraade: "8800 Viborg" }, { api, isConnected: () => true, userText: "find de bedste cases i 8800 Viborg" });
+  assert.ok(r.ok, r.text);
+  assert.equal(got.length, 1); assert.match(got[0], /^\/api\/property\/annoncer\?omraade=8800\+Viborg$/);
+  assert.equal(sent[0].boliger.length, 3);
+  assert.equal(state.settings.bolig.boligerOmraade, "8800 Viborg");
+  // opfølgning i samme område: ingen ny hentning
+  await runControl({ tool: "property_area", max_pris: 2000000 }, { api, isConnected: () => true, userText: "kun under 2 mio" });
+  assert.equal(got.length, 1); assert.equal(sent[1].boliger.length, 3);
+  // nyt område: henter igen; fejler hentningen, siger Jarvis det ærligt og beder om bogmærket
+  api.get = async () => { throw new Error("Boligsiden: siden viste ingen annoncer"); };
+  const r2 = await runControl({ tool: "property_area", omraade: "7500 Holstebro" }, { api, isConnected: () => true, userText: "og i Holstebro" });
+  assert.match(r2.text, /kunne ikke hente annoncerne selv \(Boligsiden: siden viste ingen annoncer\)/);
+  assert.equal(sent[2].boliger.length, 0);                    // Viborg-boligerne bruges ikke til Holstebro
+});
+

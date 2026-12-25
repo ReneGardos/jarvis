@@ -1,12 +1,20 @@
 # Changelog
 
-## v392 – Bed Jarvis ringe: mad, bord, tid eller hvad som helst
+## v393 – Bed Jarvis ringe: mad, bord, tid eller hvad som helst
 
 - Sig eller skriv det bare: "bestil to pizzaer hos Napoli i Viborg til kl. 18", "book en tid hos frisøren på fredag".
 - Jarvis finder selv nummeret, siger hvad den vil gøre, og ringer, når du siger ja. Også når du taler med den – før skulle du over i chatten og trykke.
 - Ved du ikke hvor, finder Jarvis nogle steder i byen, du kan vælge imellem.
 - Svaret kommer ind i samtalen, når opkaldet er slut.
 - Overtakserede 90-numre ringes aldrig op.
+
+## Serverbrowser: Jarvis læser sider med JavaScript uden E2B (app v392)
+
+- **Ny serverbrowser (Obscura, open source):** sider, der kræver JavaScript, eller som afviser en almindelig hentning, vises nu automatisk på serveren, når Jarvis læser dem (alle agenter, research, jobannoncer, overvågning). Det kræver hverken E2B eller din Mac.
+- **Browser-agenten** kan læse sider og tage skærmbilleder på serveren. Klik og udfyldning kører stadig på skycomputeren eller Mac'en.
+- **Boliganalysen:** "find de bedste cases i 8800 Viborg" henter nu selv boligerne til salg (Boligsiden, så Boliga), uden at du skal bruge bogmærket. Opfølgninger genbruger listen. Afviser siden, siger Jarvis det.
+- **System-siden** viser serverbrowserens status.
+- Kun læsning og ærlig: robots.txt respekteres, ingen stealth, ingen login og ingen kontooprettelse.
 
 ## v391 – Ingen blank side, når en samtale åbnes på iPad og Mac
 
