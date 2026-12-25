@@ -19,13 +19,13 @@ DANGEROUS_WIN = re.compile(r"(remove-item\b.*-recurse|\brd\s+/s|\brmdir\s+/s|\bd
 
 def _sh(args, timeout=15, **kw):
     try:
-        return subprocess.run(args, capture_output=True, text=True, timeout=timeout, **kw)
+        return subprocess.run(args, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout, **kw)
     except OSError as e:
         raise ActionError(f"{args[0]}: {e}") from None
 
 
 def _ps(script: str, timeout=30, **env):
-    return _sh(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], timeout, env={**os.environ, **env})
+    return _sh(["powershell", "-NoProfile", "-NonInteractive", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + script], timeout, env={**os.environ, **env})
 
 
 def confirm(text: str, seconds: int = 60) -> bool:

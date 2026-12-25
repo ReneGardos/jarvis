@@ -57,6 +57,14 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if a.cmd == "run":
         from jarvis_mac.agent import run_forever
+        if platform.system() == "Windows":           # kører uden vindue: programmer, vi kalder, må ikke blinke sorte vinduer op
+            import subprocess
+
+            class Quiet(subprocess.Popen):
+                def __init__(self, *args, **kw):
+                    kw["creationflags"] = kw.get("creationflags") or 0x08000000
+                    super().__init__(*args, **kw)
+            subprocess.Popen = Quiet
         if platform.system() != "Darwin":
             from jarvis_mac.desk import can_control, tesseract
             why = can_control()
