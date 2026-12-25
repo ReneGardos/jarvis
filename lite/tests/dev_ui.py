@@ -49,7 +49,9 @@ async def run(browser, name, viewport, mobile):
     errors, calls = [], []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("dialog", lambda d: asyncio.ensure_future(d.accept()))
-    st = {"started": False, "checks": "pending", "gh": False}
+    st = {"started": False, "checks": "pending", "gh": False,
+          "auto": {"on": True, "publish": False, "goal": "", "wishes": [], "current": None, "log": [{"at": "2026-12-25T21:00:00+00:00", "text": "Byggede en genvej"}],
+                   "waiting": [{"branch": BRANCH, "pr": 50, "title": "Hurtigere forside", "why": "Mindre ventetid"}], "last_start": None}}
 
     async def api(route):
         req = route.request
@@ -72,6 +74,13 @@ async def run(browser, name, viewport, mobile):
                              "commit": {"sha": "abcdef1"}, "sensitive": [], "plan": "1. CSS"})
         if path.startswith("/api/selfdev/session"):
             return await ok(session(st["checks"]))
+        if path.startswith("/api/selfdev/auto"):
+            if path.endswith("/run"):
+                return await ok({"did": "started", "log": "Byggede en ny knap", "auto": st["auto"]})
+            for k in ("on", "publish", "goal"):
+                if k in body: st["auto"][k] = body[k]
+            if body.get("wish"): st["auto"]["wishes"].append(body["wish"])
+            return await ok(st["auto"])
         if path == "/api/selfdev/merge":
             return await ok({"merged": True, "deploy": ["Appen udgives på GitHub Pages om ca. 1-2 minutter"], "files": ["lite/style.css"]})
         return await ok({})
@@ -106,6 +115,18 @@ async def run(browser, name, viewport, mobile):
     await page.fill("#dvIn", "")
     await page.wait_for_selector(".dev-empty [data-ex]")
     assert await page.locator(".dev-empty [data-ex]").count() == 4
+
+    # Selvkørende udvikling: til/fra, ønsker og "byg nu"
+    await page.click(".da-card > summary")
+    assert await page.is_checked("[data-auto=on]") and not await page.is_checked("[data-auto=publish]")
+    await page.fill(".da-add input", "Lav en huskeliste til byggepladsen")
+    await page.click(".da-add button")
+    await page.wait_for_selector(".da-wish >> text=huskeliste")
+    await page.click("[data-run]")
+    await page.wait_for_selector("#toast >> text=Byggede en ny knap")
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"dev-{name}-0-auto.png"))
+    await page.wait_for_selector("#toast.hidden", state="attached", timeout=9000)
+    await page.click(".da-card > summary")
 
     # Preview-iframen indlæser appen (uden service worker → advarsel om at grenens filer ikke kunne hentes)
     if mobile:
