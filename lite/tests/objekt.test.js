@@ -69,3 +69,14 @@ test("vægopslag: rigtige mål, spejlvendt korrekt, og fliser regnes", async () 
 test("ramme: mod højre kun det, der er helt inde – mod venstre alt, den rører", async () => {
   const m = (await byg("tegn et værelse på 3x4 m tomt")).m; assert.equal(m.items.length, 0); const a = [-500, -500], b = [1500, 1500]; assert.equal(S.iFirkant(m, a, b).size, 0); assert.equal(S.iFirkant(m, b, a).size, 2);
 });
+
+test("L-formet rum: hakket skæres i det nævnte hjørne, arealet passer, og tegningen er gyldig", async () => {
+  const { detectRooms } = await import("../cad-plan.js"), { validateModel } = await import("../cad.js");
+  const r = await (await import("../objekt.js")).objektFraTekst("tegn en L-formet stue på 6 x 5 m med hak på 2 x 2 i nordøst"); assert.ok(r, "forstået"); assert.equal(r.m.walls.filter((w) => w.type !== "int").length, 6); assert.ok(validateModel(r.m).ok, JSON.stringify(validateModel(r.m).errors || ""));
+  const rum = detectRooms(r.m); assert.equal(rum.length, 1); assert.ok(Math.abs(rum[0].area - 26) < 0.6, `areal ${rum[0].area}`); assert.match(r.tekst, /L-formet stue.*26/); assert.match(r.antagelser.join(" "), /nordøst/);
+  const u = await (await import("../objekt.js")).objektFraTekst("tegn et l-formet kontor 4 x 4 m"); assert.equal(u.m.walls.length, 6); assert.match(u.antagelser.join(" "), /ikke nævnt/); assert.ok(validateModel(u.m).ok);
+});
+test("carport står på stolper hele vejen rundt, og et skur bagest kan bestilles", async () => {
+  const { validateModel } = await import("../cad.js"), c = await (await import("../objekt.js")).objektFraTekst("tegn en carport på 3,5 x 6 m"); assert.ok(validateModel(c.m).ok); for (const w of c.m.walls) { const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1), aaben = w.openings.reduce((s, o) => s + o.width, 0); assert.ok(aaben / L > 0.8, `væg ${L}: ${aaben}`); assert.ok(w.openings.every((o) => o.open && o.height >= c.m.wallHeight - 200)); }
+  const s = await (await import("../objekt.js")).objektFraTekst("tegn en carport på 3,5 x 7 m med skur"); assert.ok(validateModel(s.m).ok); assert.equal(s.m.walls.length, 5); assert.equal(s.m.walls[2].openings.length, 0); assert.ok(s.m.labels.some((l) => l.text === "Skur")); assert.match(s.antagelser.join(" "), /Skuret/);
+});

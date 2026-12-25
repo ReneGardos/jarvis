@@ -7460,6 +7460,20 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .lc { line-height: 1.5; margin: 8px 0; } .lc p { margin: 6px 0; } .lc ul { margin: 4px 0 10px; padding-left: 20px; } .lc li { margin: 3px 0; overflow-wrap: anywhere; } .lc li a { font-size: 12px; white-space: nowrap; }
 @media (max-width: 480px) { .lc li a { white-space: normal; } }
 
+/* Selvkørende udvikling (øverst i Udvikling) */
+.da-card { margin: 0; padding: 10px 14px; }
+.da-card > summary { cursor: pointer; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; min-height: 28px; }
+.da-card > summary .muted { font-size: 13px; }
+.da-body { display: flex; flex-direction: column; gap: 14px; padding-top: 12px; max-height: 55dvh; overflow-y: auto; }
+.da-body .switch { align-items: flex-start; }
+.da-body small { display: block; }
+.da-lab { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 14px; }
+.da-lab textarea, .da-lab input { font-weight: 400; font-size: 16px; }
+.da-wish, .da-wait { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-weight: 400; padding: 8px 0; border-top: 1px solid var(--line); }
+.da-wish span, .da-wait div { min-width: 0; overflow-wrap: anywhere; }
+.da-add { display: flex; gap: 8px; }
+.da-add input { flex: 1; min-width: 0; }
+.da-log div { padding: 5px 0; font-size: 13.5px; }
 .tf #ccSoeg { width: 100%; min-height: 44px; margin-bottom: 10px; } .tf .check { display: flex; align-items: center; gap: 10px; min-height: 44px; } .tf .check input { width: 20px; height: 20px; flex: none; }
 .tf .linkbtn { background: none; border: 0; padding: 0; color: var(--accent-ink); font: inherit; text-decoration: underline; cursor: pointer; } .tf-kald button:disabled { opacity: .55; cursor: default; } .tf-jagt { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .tf .hq-kpis { margin-bottom: 12px; } .tf-nu { margin-top: 0; }
