@@ -45,7 +45,7 @@ async def run(p, name, viewport):
     assert await page.evaluate("document.querySelector('#wnCard').offsetHeight") <= 60   # én smal linje, så kortene kommer først
     await page.click("#wnCard summary")                                           # teksten foldes ud
     await page.click("#wnCard [data-wn-go='dag']")
-    await page.wait_for_selector(".dy-page", timeout=15000)
+    await page.wait_for_selector(".rx-page", timeout=15000)
     await page.evaluate("import('./app.js').then(m => m.go('home'))")
     await page.wait_for_selector("#wnClose")
     await page.click("#wnClose")
