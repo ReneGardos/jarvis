@@ -1,4 +1,4 @@
-# AI-arkitekten i Tegning (app v389)
+# AI-arkitekten i Tegning (app v395)
 
 Bygget oven på den eksisterende CAD-del. Ingen moduler er fjernet. Backup af main før arbejdet: grenen `backup/foer-arkitekt-2026-12-24`.
 
@@ -23,7 +23,7 @@ Test: `lite/tests/arkitekt.test.js` (accepttest 1–12), `lite/tests/arkitekt_ui
 
 | Krav | Status |
 |---|---|
-| 1–2 Hus ud fra beskrivelse, DA/EN | Virker uden AI for almindelige huse. Huse i to etager får egen plan på hver etage med trappe (`lite/etageplan.js`). Et hus, der allerede er tegnet, kan få en 1. sal med trappe og egne rum (`lite/nyetage.js`, kun rektangulære huse). Vinkelhuse og 2. sal bliver kopier uden trappe, og det skrives. Særlige rum og former sendes til AI'en. Jarvis skriver, hvad den selv har valgt |
+| 1–2 Hus ud fra beskrivelse, DA/EN | Virker uden AI for almindelige huse. Huse i to etager får egen plan på hver etage med trappe (`lite/etageplan.js`). Et hus, der allerede er tegnet, kan få en 1. sal med trappe og egne rum (`lite/nyetage.js`). På L-, T- og U-huse lægges den over den største del, og fløjene bliver i ét plan med eget tag. Huse med skrå vægge og 2. sal får en kopi uden trappe, og det skrives. Særlige rum og former sendes til AI'en. Jarvis skriver, hvad den selv har valgt |
 | 3 Planer, facader, snit, detaljer | Virker: plan pr. etage, 4 facader, 2 snit, fundament, spær, opbygninger 1:5/1:10, detaljer 1:20. **Mangler:** kælderplan, trappedetaljer, stål- og træsamlinger |
 | 4 3D-visninger | Virker: plan, 3D, snit i 3D, skilt ad, dag/nat, overskyet, tåge. **Mangler:** trådmodel, regn og sne |
 | 5 Visualisering | Virker: 3D i appen og fotorealistiske billeder regnet på telefonen (`lite/foto-gpu.js`, strålemotor i WebGL2; `lite/foto-vis.js`, studiet): otte faste billeder eller din egen vinkel fra 3D, klart, overskyet, regn eller sne. Udhuse, terrasse, solceller, ovenlys, skorsten, carport og trapper kommer med (`lite/foto-grund.js`); udhusenes højde er skønnet. Kan også laves i Blender (`lite/foto-blender.js` + `.py`). Hæk, træer og græs er pynt. **Mangler:** regn og sne i Blender-filen. AI-billeder ligger i Billeder og er ikke målfaste |

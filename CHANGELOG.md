@@ -1,6 +1,6 @@
 # Changelog
 
-## v396 – SUCCESS MARKETING: nyt logo, ét login og levende kalender
+## v397 – SUCCESS MARKETING: nyt logo, ét login og levende kalender
 
 - **Forbind konti med ét login:** tryk Forbind ved Facebook og Instagram, LinkedIn, Meta Ads eller WordPress, log ind, og vælg side. Første gang hos Meta og LinkedIn registreres en app; guiden viser trinene. Appen advarer, før et login udløber.
 - **Kalender:** træk opslag til en ny dag eller et nyt tidspunkt med mus eller finger, skift mellem måned og uge, og opret på dagen. Holdet kan skrive opslaget eller planlægge ugen.
@@ -13,7 +13,7 @@
 - **Klar til eget domæne:** siden kan udgives alene med appen under `/app/`. Se `docs/SUCCESS_MARKETING.md`.
 - **Sikkerhed:** serverens log skriver ikke længere adresser med nøgler i.
 
-## v395 – SUCCESS MARKETING: et marketingbureau inde i JARVIS
+## v396 – SUCCESS MARKETING: et marketingbureau inde i JARVIS
 
 - **Sig målet:** "Jarvis, start en kampagne i Midtjylland, der skaffer 20 erhvervskunder". Det virker i chatten, i tale og på siden SUCCESS MARKETING. Marketing Director laver planen og deler den ud til 15 medarbejdere.
 - **17 sektioner i sort og guld:** overblik, kampagner i ti faser, opslag, kalender, billeder, SEO, annoncer, leads, CRM, mail, analyse, konkurrenter, dagsplan og regler.
@@ -22,6 +22,14 @@
 - **Mail kræver samtykke**, og hver mail har et afmeldingslink. Fundne leads får aldrig mail automatisk.
 - **Egen hjemmeside og logo:** `success-marketing/`.
 - **Godt at vide:** udgivelse og tal kræver, at du forbinder virksomhedens egne konti under Settings. Mangler et tal, står der "Ingen data". Status for hver integration står i `docs/SUCCESS_MARKETING.md`.
+
+## v395 – Ny etage på vinkelhuse
+
+- **L-, T- og U-huse kan få en 1. sal med trappe og egne rum.** Etagen lægges over husets største del. Fløjene bliver i ét plan og beholder deres egen tagform, som slutter mod husets mur.
+- **Alle tegninger følger med:** planer, facader, snit, tagplan, spær, 3D og fotobilleder.
+- **Siger ærligt nej**, når fløjens tag ville ramme taget på 1. sal, når et vindue sidder lige dér, hvor etagen skal slutte, og når huset har skrå vægge.
+- **Rettet:** etageareal og rumfang talte garage, udestue og fløj med på alle etager. Bebygget areal i sagsmappen kunne være for stort på vinkelhuse (hele firkanten om huset) og for lille på huse med udestue. Muren over en udestue eller garage blev hvid på fotobilleder.
+- Rettet: efter v391 blev sideskiftets klasse hængende, når chatten åbnede uden animation. Nu ryddes den altid.
 
 ## v394 – Bordet, tegninger og huse følger med mellem telefon, iPad og computer
 

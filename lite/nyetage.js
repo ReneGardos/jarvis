@@ -1,6 +1,7 @@
 // Ny etage på et hus, der allerede er tegnet. Stueplanet bliver stående: Jarvis finder en plads til trappen, hvor døre og gangveje
 // stadig er fri, og lægger 1. sal rundt om den med gang, bad og værelser. Rene funktioner (mm).
-import { annexRects, annexSeams, isAnnexWall, validateModel } from "./cad.js";
+import { annexRects, annexSeams, isAnnexWall, stacked, validateModel } from "./cad.js";
+import { buildRoof, extLoop, roofPlan } from "./roof3d.js";
 import { CATALOG, itemBox } from "./cad-items.js";
 import { detectRooms as findRum } from "./cad-plan.js";
 import { levelView, stairDir, stairSteps } from "./levels.js";
@@ -24,8 +25,30 @@ export function krop(m) {
   return r;
 }
 
+/**
+ * Vinkelhuse (L, T, U): 1. sal lægges over husets største del, og fløjene bliver i ét plan med deres eget tag.
+ * En ydervæg, der løber langs både huset og fløjen, deles ved hjørnet. → { m, floeje } eller { fejl }.
+ */
+export function medFloeje(m) {
+  if (m.annex) return { fejl: "Huset har en tilbygning, der er tegnet for sig. Dér kan jeg ikke lave planen til 1. sal endnu" };
+  const loop = extLoop(m); if (!loop) return { fejl: "Jeg kan kun lave planen til 1. sal på huse med rette hjørner og lukkede ydervægge" };
+  const P = roofPlan({ ...m, floors: 1 }).parts, h = P[0], ax = annexRects(m), daek = (p) => ax.reduce((s, r) => s + Math.max(0, Math.min(p.x1, r.x1) - Math.max(p.x0, r.x0)) * Math.max(0, Math.min(p.y1, r.y1) - Math.max(p.y0, r.y0)), 0) / (p.w * p.d), floeje = P.slice(1).filter((p) => daek(p) < 0.5);
+  const walls = []; for (const w of m.walls) {
+    const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1), v = Math.abs(w.x1 - w.x2) < 5, ret = v ? Math.sign(w.y2 - w.y1) : Math.sign(w.x2 - w.x1), paaKanten = w.type !== "int" && (v ? [h.x0, h.x1].some((k) => Math.abs(k - w.x1) < 30) : [h.y0, h.y1].some((k) => Math.abs(k - w.y1) < 30));
+    const snit = paaKanten ? (v ? [h.y0, h.y1].map((k) => (k - w.y1) * ret) : [h.x0, h.x1].map((k) => (k - w.x1) * ret)).filter((d) => d > 60 && d < L - 60).sort((a, b) => a - b) : [];
+    if (!snit.length) { walls.push(w); continue; }
+    if ((w.openings || []).some((o) => snit.some((d) => Math.abs(o.pos - d) < o.width / 2 + 20))) return { fejl: "Et vindue eller en dør sidder lige dér, hvor 1. sal skal slutte mod fløjen. Flyt den lidt, så prøver jeg igen" };
+    const kanter = [0, ...snit, L]; for (let i = 0; i + 1 < kanter.length; i++) { const [a, b] = [kanter[i], kanter[i + 1]], q = (d) => (v ? [w.x1, w.y1 + ret * d] : [w.x1 + ret * d, w.y1]), [p, e] = [q(a), q(b)]; walls.push({ ...w, ...(i && w.id ? { id: `${w.id}_${i}` } : {}), x1: Math.round(p[0]), y1: Math.round(p[1]), x2: Math.round(e[0]), y2: Math.round(e[1]), openings: (w.openings || []).filter((o) => o.pos > a && o.pos < b).map((o) => ({ ...o, pos: Math.round(o.pos - a) })) }); }
+  }
+  const type = m.roof?.type || "flat", n = { ...m, walls, roofParts: [...(m.roofParts || []), ...floeje.map((p) => ({ x0: p.x0, y0: p.y0, x1: p.x1, y1: p.y1, type, tilbyg: true, floej: true }))] };
+  // Fløjens tag må ikke nå op over husets nye tagfod
+  const st = stacked({ ...n, floors: 2 }), rp = roofPlan(st), mk = {}; if (!rp) return { fejl: "Jeg kan ikke lægge taget rigtigt på det her hus" }; buildRoof(st, rp, (x, y, z) => [x, y, z], () => {}, null, mk); const lave = new Set(rp.parts.filter((p) => p.lav || (p.tilbyg && p.i)).map((p) => p.i)), top = Math.max(0, ...(mk.facet || []).filter((f) => lave.has(f.del)).flatMap((f) => f.pts.map((p) => p[2])));
+  if (top + 300 > st.wallHeight) return { fejl: "Taget på fløjen er så højt, at det rammer taget på 1. sal. Gør taghældningen mindre, så prøver jeg igen" };
+  return krop(n) ? { m: n, floeje } : { fejl: "Husets form er for sammensat til, at jeg kan lave planen til 1. sal" };
+}
+
 /** Steder, hvor en lige trappe kan stå i stueplanet: langs en væg, uden at spærre døre. Sorteret, bedst først. */
-export function trappesteder(m, loeb) {
+export function trappesteder(m, loeb, k0 = null) {
   const R = detectRooms(m), ud = [], K = (m.items || []).filter((t) => t.type !== "trappe" && CATALOG[t.type]).map((t) => ({ t, b: itemBox({ ...CATALOG[t.type], ...t }) }));
   const O = (m.walls || []).flatMap((w) => (w.openings || []).map((o) => { const [x, y, ux, uy] = paa(w, o.pos); return { o, x, y, ux, uy, t: w.thickness || 108 }; }));
   // fri plads foran døre: 80 cm på begge sider
@@ -37,7 +60,7 @@ export function trappesteder(m, loeb) {
     for (const rot of [0, 90, 180, 270]) { const [dx, dy] = stairDir({ rot }), w = dx ? loeb : B, d = dx ? B : loeb;
       const X = [], Y = []; for (let x = b.x0 - 25; x + w <= b.x1 + 26; x += 100) X.push(x); if (b.x1 - b.x0 >= w) X.push(b.x1 + 25 - w); for (let y = b.y0 - 25; y + d <= b.y1 + 26; y += 100) Y.push(y); if (b.y1 - b.y0 >= d) Y.push(b.y1 + 25 - d);
       for (const x0 of X) for (const y0 of Y) {
-        const s = { x0, y0, x1: x0 + w, y1: y0 + d }, vaeg = (px, py, qx, qy) => { let n = 0; for (let i = 0; i <= 8; i++) if (!r._at(px + ((qx - px) * i) / 8, py + ((qy - py) * i) / 8)) n++; return n >= 7; }, langs = dx ? [vaeg(x0 + 60, y0 - 90, s.x1 - 60, y0 - 90), vaeg(x0 + 60, s.y1 + 90, s.x1 - 60, s.y1 + 90)] : [vaeg(x0 - 90, y0 + 60, x0 - 90, s.y1 - 60), vaeg(s.x1 + 90, y0 + 60, s.x1 + 90, s.y1 - 60)]; if (!langs[0] && !langs[1]) continue; if (!ok(x0 + 60, y0 + 60, s.x1 - 60, s.y1 - 60)) continue;
+        const s = { x0, y0, x1: x0 + w, y1: y0 + d }, vaeg = (px, py, qx, qy) => { let n = 0; for (let i = 0; i <= 8; i++) if (!r._at(px + ((qx - px) * i) / 8, py + ((qy - py) * i) / 8)) n++; return n >= 7; }, langs = dx ? [vaeg(x0 + 60, y0 - 90, s.x1 - 60, y0 - 90), vaeg(x0 + 60, s.y1 + 90, s.x1 - 60, s.y1 + 90)] : [vaeg(x0 - 90, y0 + 60, x0 - 90, s.y1 - 60), vaeg(s.x1 + 90, y0 + 60, s.x1 + 90, s.y1 - 60)]; if (k0 && (x0 < k0.x0 || s.x1 > k0.x1 || y0 < k0.y0 || s.y1 > k0.y1)) continue; if (!langs[0] && !langs[1]) continue; if (!ok(x0 + 60, y0 + 60, s.x1 - 60, s.y1 - 60)) continue;
         const fod = { x: (x0 + s.x1) / 2 - dx * (w / 2 + 450), y: (y0 + s.y1) / 2 - dy * (d / 2 + 450) }; if (!ok(fod.x - 380, fod.y - 380, fod.x + 380, fod.y + 380) || foran.some((f) => rammer(f, s))) continue;
         const ramt = K.filter((k) => rammer({ x0: k.b.x0 + 40, y0: k.b.y0 + 40, x1: k.b.x1 - 40, y1: k.b.y1 - 40 }, s)); if (ramt.some((k) => /køkken|bad|bryggers/i.test(CATALOG[k.t.type].kat || ""))) continue;
         const p = (/entr|gang|hall|fordeling/i.test(navn) ? 0 : /stue|opholds/i.test(navn) ? 0.5 : 0.8) + (3 * (B * loeb)) / 1e6 / r.area + ramt.length * 0.15 + ruder.filter((q) => rammer(q, s)).length * 0.5; ud.push({ s, rot, r, navn, fod, p, ramt: ramt.map((k) => k.t) });
@@ -115,7 +138,7 @@ function byg(m, K, R, H, vend, harSove, lav, onsk) {
   const V = (u, v) => (vend ? [v, u] : [u, v]), I = K.W.map(([ret, k, a, b]) => { const [p, q] = ret === "v" ? [V(a, k), V(b, k)] : [V(k, a), V(k, b)]; return { x1: r10(p[0]), y1: r10(p[1]), x2: r10(q[0]), y2: r10(q[1]), thickness: T, type: "int", openings: [] }; }), ext = m.walls.filter((w) => w.type !== "int"), eO = ext.map(() => []);
   const seen = new Set(); for (const r of R) for (const k of [r.u0, r.u1]) { if (Math.abs(k - H.u0) < 5 || Math.abs(k - H.u1) < 5 || r.gu != null) continue; const id = `${Math.round(k / 20)}|${Math.round(r.v0 / 20)}`; if (seen.has(id) || K.W.some(([ret, q, a, b]) => ret === "u" && Math.abs(q - k) < 30 && a <= r.v0 + 30 && b >= r.v1 - 30)) continue; seen.add(id); const [p, q] = [V(k, r.v0), V(k, r.v1)]; I.push({ x1: r10(p[0]), y1: r10(p[1]), x2: r10(q[0]), y2: r10(q[1]), thickness: T, type: "int", openings: [] }); }
   const find = (ws, x, y, tol) => ws.findIndex((w) => { const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1), ux = (w.x2 - w.x1) / L, uy = (w.y2 - w.y1) / L, s = (x - w.x1) * ux + (y - w.y1) * uy; return s > 0 && s < L && Math.abs((x - w.x1) * uy - (y - w.y1) * ux) < tol; });
-  const saet = (ws, L, x, y, o, tol = 40) => { const i = find(ws, x, y, tol); if (i < 0) return false; const w = ws[i], len = Math.hypot(w.x2 - w.x1, w.y2 - w.y1), pos = Math.round(Math.hypot(x - w.x1, y - w.y1)), l = L(i); if (pos - o.width / 2 < 60 || pos + o.width / 2 > len - 60 || l.some((q) => Math.abs(q.pos - pos) < (q.width + o.width) / 2 + 120)) return false; l.push({ pos, ...o }); return true; }, iw = (i) => I[i].openings;
+  const saet = (ws, L, x, y, o, tol = 40) => { const i = find(ws, x, y, tol); if (i < 0) return false; const w = ws[i], len = Math.hypot(w.x2 - w.x1, w.y2 - w.y1), pos = Math.round(Math.hypot(x - w.x1, y - w.y1)), l = L(i); const fri = tol === 60 ? 320 : 60; if (pos - o.width / 2 < fri || pos + o.width / 2 > len - fri || l.some((q) => Math.abs(q.pos - pos) < (q.width + o.width) / 2 + 120)) return false; l.push({ pos, ...o }); return true; }, iw = (i) => I[i].openings;
   const doer = (b, x = {}) => ({ width: b, height: 2100, sill: 0, type: "door", ...x }); for (const h of K.hul) if (!saet(I, iw, ...V(h.u, h.v), doer(h.b, { open: true }))) return null;
   // Vinduer: helst lige over stueplanets, ellers jævnt fordelt. Ikke mod garage eller udestue
   const under = ext.flatMap((w) => (w.openings || []).filter((o) => !erDoer(o) && (o.width || 0) >= 700).map((o) => paa(w, o.pos))), eL = (i) => (lav(ext[i]) ? [{ pos: 0, width: 1e9 }] : eO[i]);
@@ -140,9 +163,10 @@ export function nyEtage(m0, oensker = {}) {
   if (m0.levels?.[1]?.walls) return { fejl: "Jeg kan kun lave planen til 1. sal, ikke til en etage mere" }; let m = { ...m0, floors: 1 };
   // Garagen er kun i ét plan
   const gar = (m.walls || []).filter((w) => w.gar === "ny"), F = m.walls.find((w) => w.gar === "faelles"); if (gar.length && F && !(m.roofParts || []).some((r) => r.gar)) { m = { ...m, roofParts: [...(m.roofParts || []), garRect(gar, F)] }; note.push("Garagen bliver i ét plan med fladt tag"); }
-  const k0 = krop(m); if (!k0) return { fejl: "Jeg kan kun lave planen til 1. sal på rektangulære huse (garage og udestue må gerne stikke ud)" };
+  let k0 = krop(m); if (!k0) { const v = medFloeje(m); if (v.fejl) return v; m = v.m; k0 = krop(m); }
+  const fl = (m.roofParts || []).filter((q) => q.floej), dk = (v) => (Math.round(v / 100) / 10).toFixed(1).replace(".", ","); if (fl.length) note.push(`1. sal ligger over husets største del (${dk(k0.x1 - k0.x0 + k0.t)} × ${dk(k0.y1 - k0.y0 + k0.t)} m). ${fl.length === 1 ? "Fløjen bliver" : `De ${fl.length} fløje bliver`} i ét plan med eget tag`);
   const stige = (m.wallHeight || 2600) + 300, trin = stairSteps(stige), har = (m.items || []).find((t) => t.type === "trappe"), ax = annexRects(m), lav = (w) => ax.length > 0 && isAnnexWall(m, w, ax), rum = detectRooms(m), harSove = rum.some((r) => /sovev/i.test(r.name || "")); let steder = [], loeb = 0;
-  if (har) { const b = itemBox({ w: B, d: 3000, ...har }); steder = [{ s: b, rot: ((har.rot || 0) % 360 + 360) % 360, p: 0, ramt: [], gammel: true }]; }
+  if (har) { const b = itemBox({ w: B, d: 3000, ...har }); steder = [{ s: b, rot: ((har.rot || 0) % 360 + 360) % 360, p: 0, ramt: [], gammel: true }]; if (b.x0 < k0.x0 || b.x1 > k0.x1 || b.y0 < k0.y0 || b.y1 > k0.y1) return { fejl: "Trappen står i fløjen, og 1. sal ligger over husets største del. Flyt eller fjern trappen, så prøver jeg igen" }; }
   const proev = (st) => { const ud = [];
     for (const k of st) { const [dx, dy] = stairDir(k); for (const vend of [false, true]) { const H = vend ? { u0: k0.y0, u1: k0.y1, v0: k0.x0, v1: k0.x1, t: k0.t } : { u0: k0.x0, u1: k0.x1, v0: k0.y0, v1: k0.y1, t: k0.t }, S = vend ? { u0: k.s.y0, u1: k.s.y1, v0: k.s.x0, v1: k.s.x1 } : { u0: k.s.x0, u1: k.s.x1, v0: k.s.y0, v1: k.s.y1 }, du = vend ? dy : dx, dv = vend ? dx : dy, vaadt = rum.filter((r) => VAAD.test(r.name || "")).map((r) => (vend ? [r.y, r.x] : [r.x, r.y]));
       for (const K of skemaer(H, S, du || dv, !!du)) { const f = fordel(K, H, onsk, vaadt); if (f) ud.push({ p: f.p + k.p, k, K, R: f.R, H, vend }); } } }
@@ -151,7 +175,7 @@ export function nyEtage(m0, oensker = {}) {
       const s = q.k.s, trappe = har || { id: "trappe1", type: "trappe", x: Math.round((s.x0 + s.x1) / 2), y: Math.round((s.y0 + s.y1) / 2), w: B, d: loeb, rot: q.k.rot }, n = { ...m, floors: 2, items: [...(m.items || []).filter((t) => !q.k.ramt.includes(t)), ...(har ? [] : [trappe])], levels: { ...(m.levels || {}), 1: lv } }; const lv1 = levelView(n, 1); if (validateModel(lv1).errors.length || validateModel(n).errors.length) continue;
       const fundet = detectRooms(lv1); if (!lv.labels.every((l) => fundet.some((r) => r._at(l.x, l.y))) || fundet.filter((r) => r.area > 1.6 && r.name === "Rum").length) continue; return { m: n, q }; }
     return null; };
-  let r = null; const vil = onsk.vaer; for (;;) { if (har) r = proev(steder); else for (const l of [3500, 3150]) { loeb = l; r = proev(trappesteder(m, l)); if (r) break; } if (r || onsk.vaer + onsk.kontor <= 1) break; if (onsk.vaer > 1) onsk.vaer--; else onsk.kontor--; }
+  let r = null; const vil = onsk.vaer; for (;;) { if (har) r = proev(steder); else for (const l of [3500, 3150]) { loeb = l; r = proev(trappesteder(m, l, k0)); if (r) break; } if (r || onsk.vaer + onsk.kontor <= 1) break; if (onsk.vaer > 1) onsk.vaer--; else onsk.kontor--; }
   if (!r) return { fejl: har ? "Trappen står et sted, hvor der ikke kan blive gang og værelser rundt om den på 1. sal. Flyt eller fjern den, så prøver jeg igen" : "Der er ikke et sted i stueplanet, hvor en trappe kan stå uden at spærre for døre eller gangplads, og hvor 1. sal samtidig går op" };
   if (vil && onsk.vaer < vil) note.push(`Der er kun plads til ${onsk.vaer} af de ${vil} værelser`); if (!har) note.push(`Trappen står i ${(r.q.k.navn || "stueplanet").toLowerCase()} (${trin} trin på ${String(Math.round(stige / trin) / 10).replace(".", ",")} cm)`); const fj = r.q.k.ramt.filter((t) => t.type !== "trappe"); if (fj.length) note.push(`${fj.length} ${fj.length === 1 ? "møbel" : "møbler"} er fjernet, hvor trappen står`);
   if (vil && r.q.R.some((x) => x.type === "ophold")) note.push("Der var også plads til et opholdsrum ovenpå"); return { m: r.m, note };
@@ -166,12 +190,12 @@ export function skiftEtager(m0, antal, oensker = {}) {
   if (oensker.vaer || oensker.kontor || oensker.bad != null) oensker = { ...oensker, nyplan: true };   // nye ønsker: læg planen igen
   const foer = Math.max(1, m0.floors || 1), n = Math.max(1, Math.min(3, Math.round(+antal || 1))); let m = { ...m0, floors: n }; const lv = m0.levels?.[1];
   if (n === 1) {
-    if (lv?.walls) { const tr = (m0.items || []).filter((t) => t.type === "trappe"); m = { ...m, items: (m0.items || []).filter((t) => t.type !== "trappe"), levels: { ...m0.levels, 1: { ...lv, ...(tr.length ? { trappe: tr } : {}) } } }; }
-    if (m.roofParts?.some((r) => r.gar)) { m = { ...m, roofParts: m.roofParts.filter((r) => !r.gar) }; if (!m.roofParts.length) delete m.roofParts; } return { m, tekst: foer > 1 ? "Huset er nu i ét plan. Planen af 1. sal er gemt, hvis du vil have den igen." : "Huset er allerede i ét plan." };
+    if (lv?.walls) { const tr = (m0.items || []).filter((t) => t.type === "trappe"); m = { ...m, items: (m0.items || []).filter((t) => t.type !== "trappe"), levels: { ...m0.levels, 1: { ...lv, ...(tr.length ? { trappe: tr } : {}), ...(m0.roofParts?.some((r) => r.floej) ? { floeje: m0.roofParts.filter((r) => r.floej) } : {}) } } }; }
+    if (m.roofParts?.some((r) => r.gar || r.floej)) { m = { ...m, roofParts: m.roofParts.filter((r) => !r.gar && !r.floej) }; if (!m.roofParts.length) delete m.roofParts; } return { m, tekst: foer > 1 ? "Huset er nu i ét plan. Planen af 1. sal er gemt, hvis du vil have den igen." : "Huset er allerede i ét plan." };
   }
   if (n === 2 && lv?.walls && !oensker.nyplan) { if (foer > 2) return { m, tekst: "Huset har nu 2 etager." }; if (foer === 2) return { m, tekst: "Huset har allerede 2 etager. Skriv “lav en ny plan til 1. sal”, hvis rummene ovenpå skal lægges om." };
-    const g = (m.walls || []).filter((w) => w.gar === "ny"), F = m.walls.find((w) => w.gar === "faelles"), har = (m.items || []).some((t) => t.type === "trappe"), { trappe, ...rest } = lv; m = { ...m, levels: { ...m.levels, 1: rest }, items: [...(m.items || []), ...(har ? [] : trappe || [])] };
-    if (g.length && F && !m.roofParts?.some((r) => r.gar)) m = { ...m, roofParts: [...(m.roofParts || []), garRect(g, F)] }; return { m, tekst: "Huset har nu 2 etager igen med den plan, 1. sal havde før." }; }
+    const g = (m.walls || []).filter((w) => w.gar === "ny"), F = m.walls.find((w) => w.gar === "faelles"), har = (m.items || []).some((t) => t.type === "trappe"), { trappe, floeje, ...rest } = lv; m = { ...m, levels: { ...m.levels, 1: rest }, items: [...(m.items || []), ...(har ? [] : trappe || [])] };
+    if (g.length && F && !m.roofParts?.some((r) => r.gar)) m = { ...m, roofParts: [...(m.roofParts || []), garRect(g, F)] }; if (floeje?.length) m = { ...m, roofParts: [...(m.roofParts || []), ...floeje] }; if (krop({ ...m, floors: 1 })) return { m, tekst: "Huset har nu 2 etager igen med den plan, 1. sal havde før." }; m = { ...m0, floors: n }; }   // huset er ændret imens: læg planen igen
   if (n === 2) { const { 1: _, ...andre } = m0.levels || {}, uden = { ...m0, floors: 1, levels: andre, ...(oensker.nyplan ? { items: (m0.items || []).filter((t) => t.type !== "trappe") } : {}) }, r = nyEtage(uden, oensker); if (r.m) return { m: r.m, ny: true, tekst: `${foer > 1 ? "1. sal har fået sin egen plan" : "Huset har fået en 1. sal"} med egne rum. ${r.note.join(". ")}. ${BAERER}` };
     if (foer === 2) return { fejl: `${r.fejl}.` }; return { m, tekst: `Huset har nu 2 etager, men 1. sal er kun en kopi af stueplanen uden trappe. ${r.fejl}. ${BAERER}` }; }
   return { m, tekst: foer === 3 ? "Huset har allerede 3 etager." : `Huset har nu 3 etager. Jarvis kan ikke lave planen til 2. sal endnu, så den er en kopi af stueplanen. ${BAERER}` };

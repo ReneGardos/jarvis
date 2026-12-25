@@ -25,7 +25,7 @@ export function mergeLevel(m, k, edited) {
   const alle = (m.walls || []).filter((w) => w.type !== "int"), ax = annexRects(m), lav = (w) => ax.length > 0 && isAnnexWall(m, w, ax), ext = alle.filter((w) => !lav(w)), eExt = (edited.walls || []).filter((w) => w.type !== "int");
   const same = eExt.length === ext.length && eExt.every((w, i) => Math.abs(w.x1 - ext[i].x1) + Math.abs(w.y1 - ext[i].y1) + Math.abs(w.x2 - ext[i].x2) + Math.abs(w.y2 - ext[i].y2) < 2);
   const prev = m.levels?.[k] || {};
-  const lv = { ...(prev.trappe ? { trappe: prev.trappe } : {}), ext: same ? alle.map((w, i) => (lav(w) ? prev.ext?.[i] || [] : clone(eExt[ext.indexOf(w)].openings) || [])) : prev.ext, walls: clone((edited.walls || []).filter((w) => w.type === "int" && !w.naht)), labels: clone(edited.labels) || [], items: clone(edited.items) || [] };
+  const lv = { ...(prev.trappe ? { trappe: prev.trappe } : {}), ...(prev.floeje ? { floeje: prev.floeje } : {}), ext: same ? alle.map((w, i) => (lav(w) ? prev.ext?.[i] || [] : clone(eExt[ext.indexOf(w)].openings) || [])) : prev.ext, walls: clone((edited.walls || []).filter((w) => w.type === "int" && !w.naht)), labels: clone(edited.labels) || [], items: clone(edited.items) || [] };
   return { ...m, levels: { ...(m.levels || {}), [k]: lv } };
 }
 
@@ -51,7 +51,7 @@ export function deckPlates(m) {
   const H = floorH(m), step = H + DECK, b = bounds({ walls: m.walls.filter((w) => w.type !== "int") });
   const base = slabRects(m) || [{ x0: b.minX, y0: b.minY, x1: b.maxX, y1: b.maxY }], out = [];
   // intet dæk over udestuen (den er i ét plan)
-  for (let k = 1; k < n; k++) { const holes = stairHoles(m, k); let rects = base.map((r) => ({ ...r })); for (const h of [...annexRects(m).map((a) => ({ x0: a.x0 - 300, y0: a.y0 - 300, x1: a.x1 + 300, y1: a.y1 + 300 })), ...holes]) rects = rects.flatMap((r) => cut(r, h)); out.push({ k, z0: step * k - DECK, z1: step * k, rects, holes }); }
+  for (let k = 1; k < n; k++) { const holes = stairHoles(m, k); let rects = base.map((r) => ({ ...r })); for (const h of [...annexRects(m).map((a) => { const e = a.floej ? 0 : 300; return { x0: a.x0 - e, y0: a.y0 - e, x1: a.x1 + e, y1: a.y1 + e }; }), ...holes]) rects = rects.flatMap((r) => cut(r, h)); out.push({ k, z0: step * k - DECK, z1: step * k, rects, holes }); }
   return out;
 }
 /** Inventar på øvre etager med højden (z, mm) af det gulv, det står på. */

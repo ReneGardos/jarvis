@@ -72,9 +72,10 @@ export function dragging(root, onDrop) {
     const z = zone(x, y); if (z !== d.zone) { d.zone?.classList.remove("mk-over"); z?.classList.add("mk-over"); d.zone = z; }
   };
   const stop = (drop) => {
-    if (!d) return; clearTimeout(d.hold); const { el, zone: z, on, from } = d; d.ghost?.remove(); el.classList.remove("mk-lift"); z?.classList.remove("mk-over"); root.classList.remove("mk-dragging"); d = null;
+    if (!d) return; clearTimeout(d.hold); const { el, zone: z, on, from, px, py } = d; d.ghost?.remove(); el.classList.remove("mk-lift"); z?.classList.remove("mk-over"); root.classList.remove("mk-dragging"); d = null;
     if (!on) return;
-    const eat = (e) => { e.stopPropagation(); e.preventDefault(); }; root.addEventListener("click", eat, { capture: true, once: true }); setTimeout(() => root.removeEventListener("click", eat, { capture: true }), 60);
+    // Kun klikket, der hører til selve slippet, skal væk. Et klik et andet sted lige efter er et rigtigt klik.
+    const eat = (e) => { if (Math.hypot(e.clientX - px, e.clientY - py) > 8) return; e.stopPropagation(); e.preventDefault(); }; root.addEventListener("click", eat, { capture: true, once: true }); setTimeout(() => root.removeEventListener("click", eat, { capture: true }), 60);
     if (drop && z && z !== from) onDrop(el, z);
   };
   root.addEventListener("pointerdown", (e) => {

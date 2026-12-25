@@ -118,6 +118,8 @@ export function applyBuild(m, build) {
 /** Hvilken side af en ydervæg vender ud? +1 = venstre normal (nx,ny) peger væk fra bygningens midte. */
 export function outwardSign(w, m) {
   const g = wallGeom(w), mx = (w.x1 + w.x2) / 2, my = (w.y1 + w.y2) / 2;
+  // Husets facade over en udestue, garage eller lav fløj: udad er mod den lave del
+  if (w.facade || w.naht) { const r = annexRects(m).map((q) => [(q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2]).sort((p, q) => Math.hypot(p[0] - mx, p[1] - my) - Math.hypot(q[0] - mx, q[1] - my))[0]; if (r) return (r[0] - mx) * g.nx + (r[1] - my) * g.ny >= 0 ? 1 : -1; }
   // Virker også for L-, T- og U-huse: er punktet lige uden for væggen (venstre normal) inde i huset? (stråle-test mod alle ydervægge)
   const ext = (m.walls || []).filter((x) => x.type !== "int" && x.phase !== "ny");
   if (ext.length >= 4 && w.phase !== "ny") {
@@ -194,12 +196,15 @@ export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.
     frac = ax === "x" ? (pos - bm.minX) / Math.max(1, bm.w) : (pos - bm.minY) / Math.max(1, bm.d); axis = ax; m = main;
   }
   // Udestue i et hus med flere etager: huset snittes for sig (udestuen er let og i ét plan), og udestuen tegnes til som omrids
-  let UD = null;
+  let UD = null, FL = [];
   if (m._stacked && annexRects(m).length && !(m.annex && nyWalls.length)) {
     const rects = annexRects(m), seams = m.walls.filter((w) => w.facade), onSeam = (w) => seams.some((q) => Math.abs(w.x1 - w.x2) < 5 === Math.abs(q.x1 - q.x2) < 5 && (Math.abs(q.x1 - q.x2) < 5 ? Math.abs(w.x1 - q.x1) : Math.abs(w.y1 - q.y1)) < 120);
-    const main = { ...m, roofParts: (m.roofParts || []).filter((r) => !r.tilbyg), walls: [...m.walls.filter((w) => !w.annex && !w.facade && !(w.type === "int" && onSeam(w))), ...seams.map((w) => ({ ...w, type: "ext", facade: undefined, z0: 0, h: undefined, floor: undefined }))] };
-    const bf = bounds(m), bm = bounds(main), ax = axis || section(main).axis, pos = ax === "x" ? bf.minX + bf.w * (frac ?? 0.5) : bf.minY + bf.d * (frac ?? 0.5);
-    const hit = rects.find((r) => (ax === "x" ? pos > r.x0 && pos < r.x1 : pos > r.y0 && pos < r.y1));
+    const eb = bounds({ walls: m.walls.filter((w) => w.type !== "int" && !w.annex) }), kl = (v, a, b) => Math.max(a, Math.min(b, v)), klip = (w) => ({ ...w, x1: kl(w.x1, eb.minX, eb.maxX), x2: kl(w.x2, eb.minX, eb.maxX), y1: kl(w.y1, eb.minY, eb.maxY), y2: kl(w.y2, eb.minY, eb.maxY) });
+    const main = { ...m, roofParts: (m.roofParts || []).filter((r) => !r.tilbyg), walls: [...m.walls.filter((w) => !w.annex && !w.facade && !(w.type === "int" && onSeam(w))), ...seams.map(klip).map((w) => ({ ...w, type: "ext", facade: undefined, z0: 0, h: undefined, floor: undefined }))] };
+    const bf = bounds(m), bm = bounds(main), ax = axis || section(main).axis, raa = ax === "x" ? bf.minX + bf.w * (frac ?? 0.5) : bf.minY + bf.d * (frac ?? 0.5), pos = ax === "x" ? kl(raa, bm.minX + 500, bm.maxX - 500) : kl(raa, bm.minY + 500, bm.maxY - 500);   // snittet går altid gennem selve huset
+    const hits = rects.filter((r) => r.floej && (ax === "x" ? pos > r.x0 && pos < r.x1 : pos > r.y0 && pos < r.y1));
+    if (hits.length) { const rp = roofPlan(m), tyk = roofThickness(m).v || 260; FL = hits.map((r) => { const a = ax === "x" ? r.y0 : r.x0, z = ax === "x" ? r.y1 : r.x1, tag = []; for (let u = a - 1000; u <= z + 1000; u += 50) { const h = roofHeightAt(mFull, rp, ax === "x" ? pos : u, ax === "x" ? u : pos, (p) => p.lav || p.tilbyg); if (h != null) tag.push([u, h]); } return { a, z, h: m.floorHeight || 2600, tag, tyk }; }); }
+    const hit = rects.find((r) => !r.floej && (ax === "x" ? pos > r.x0 && pos < r.x1 : pos > r.y0 && pos < r.y1));
     frac = ax === "x" ? (pos - bm.minX) / Math.max(1, bm.w) : (pos - bm.minY) / Math.max(1, bm.d); axis = ax; m = main;
     if (hit) UD = { a: ax === "x" ? hit.y0 : hit.x0, z: ax === "x" ? hit.y1 : hit.x1, h: m.floorHeight || 2600, gar: !!hit.gar, navn: hit.gar ? "Garage" : (mFull.meta?.tilbygning || [])[0] || "Udestue" };
   }
@@ -230,7 +235,8 @@ export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.
       AX = { a, far, dirA, fOut, fIn, hOut, min: Math.min(fOut, hOut), max: Math.max(fOut, hOut) };
     }
   }
-  const exL = AX ? Math.min(outL, AX.min - (AX.a.roof?.overhang ?? 300)) : outL, exR = AX ? Math.max(outR, AX.max + (AX.a.roof?.overhang ?? 300)) : outR;
+  const floejU = FL.flatMap((f) => [f.a - s.h0 - left.th / 2 - (roof.overhang ?? 400), f.z - s.h0 + left.th / 2 + (roof.overhang ?? 400)]);
+  const exL = floejU.length ? Math.min(outL, ...floejU) : AX ? Math.min(outL, AX.min - (AX.a.roof?.overhang ?? 300)) : outL, exR = floejU.length ? Math.max(outR, ...floejU) : AX ? Math.max(outR, AX.max + (AX.a.roof?.overhang ?? 300)) : outR;
   const pitch = (roof.pitch ?? 30) * Math.PI / 180, oh = roof.overhang ?? 500;
   const flat = rc.flat || roof.type === "flat" || !roof.type;
   const along = !flat && !s.slopesAcross; // snittet går på langs af rygningen
@@ -507,11 +513,18 @@ export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.
       `<rect x="${(x0 - (right_ ? 0 : 200)).toFixed(0)}" y="${Y(UD.h + 220).toFixed(0)}" width="${(x1 - x0 + 200).toFixed(0)}" height="220" fill="#e9e4d8" stroke="#111" stroke-width="12"/>`,
       `<text x="${((x0 + x1) / 2).toFixed(0)}" y="${Y(UD.h / 2).toFixed(0)}" font-size="150" fill="#0a6f93" text-anchor="middle">${esc(UD.navn)}</text><text x="${((x0 + x1) / 2).toFixed(0)}" y="${(Y(UD.h / 2) + 200).toFixed(0)}" font-size="110" fill="#555" text-anchor="middle">${UD.gar ? "" : "let, glas · "}ét plan · ${dk((x1 - x0) / 1000, 2)} m</text></g>`);
   }
+  // Lave fløje: gulv, ydervæg og fløjens eget tag i ét plan (omrids – ikke lagdelt)
+  for (const f of FL) {
+    const u0 = f.a - s.h0, u1 = f.z - s.h0, hoejre = (u0 + u1) / 2 > (outL + outR) / 2, th = left.th, ind = hoejre ? outR : outL, ud = hoejre ? u1 + th / 2 : u0 - th / 2, x0 = Math.min(ind, ud), x1 = Math.max(ind, ud), g = hoejre ? x1 - th : x0, T = f.tag.map(([u, z]) => [u - s.h0, z]).filter(([u]) => (hoejre ? u >= outR - 1 : u <= outL + 1));
+    P.push(`<g class="snit-floej"><rect x="${x0.toFixed(0)}" y="${Y(0)}" width="${(x1 - x0).toFixed(0)}" height="${floorT.toFixed(0)}" fill="#d9d9d6" stroke="#111" stroke-width="10"/><rect x="${g.toFixed(0)}" y="${Y(f.h).toFixed(0)}" width="${th.toFixed(0)}" height="${(f.h + 900).toFixed(0)}" fill="#d9d4c8" stroke="#111" stroke-width="12"/>`,
+      T.length > 1 ? `<polygon points="${[...T, ...[...T].reverse().map(([u, z]) => [u, z + f.tyk])].map(([u, z]) => `${u.toFixed(0)},${Y(z).toFixed(0)}`).join(" ")}" fill="#e9e4d8" stroke="#111" stroke-width="12"/>` : "", `<line x1="${x0.toFixed(0)}" y1="${Y(f.h)}" x2="${x1.toFixed(0)}" y2="${Y(f.h)}" stroke="#111" stroke-width="10"/>`,
+      `<text x="${((x0 + x1) / 2).toFixed(0)}" y="${Y(f.h / 2).toFixed(0)}" font-size="150" fill="#333" text-anchor="middle">Fløj i ét plan</text><text x="${((x0 + x1) / 2).toFixed(0)}" y="${(Y(f.h / 2) + 200).toFixed(0)}" font-size="110" fill="#555" text-anchor="middle">${dk((x1 - x0) / 1000, 2)} m · uden lag</text></g>`);
+  }
   // Mål: rumhøjde, isolering, kip
   const dims = [];
   const vdim = (x, z0, z1, txt) => { dims.push(`<line x1="${x}" y1="${Y(z0)}" x2="${x}" y2="${Y(z1)}" stroke="#555" stroke-width="8"/><line x1="${x - 60}" y1="${Y(z0) + 60}" x2="${x + 60}" y2="${Y(z0) - 60}" stroke="#555" stroke-width="10"/><line x1="${x - 60}" y1="${Y(z1) + 60}" x2="${x + 60}" y2="${Y(z1) - 60}" stroke="#555" stroke-width="10"/><text x="${x - 90}" y="${Y((z0 + z1) / 2)}" font-size="150" fill="#333" text-anchor="middle" transform="rotate(-90 ${x - 90} ${Y((z0 + z1) / 2)})">${txt}</text>`); };
-  vdim(outR + 450, 0, H, `${dk(H)}`);
-  if (top > H + 200) vdim(outR + 850, 0, top, `${dk(top)}`);
+  const dR = FL.length ? exR : outR; vdim(dR + 450, 0, H, `${dk(H)}`);
+  if (top > H + 200) vdim(dR + 850, 0, top, `${dk(top)}`);
   const hdim = (x0, x1, zz, txt) => dims.push(`<line x1="${x0}" y1="${Y(zz)}" x2="${x1}" y2="${Y(zz)}" stroke="#555" stroke-width="8"/><line x1="${x0 - 50}" y1="${Y(zz) + 50}" x2="${x0 + 50}" y2="${Y(zz) - 50}" stroke="#555" stroke-width="10"/><line x1="${x1 - 50}" y1="${Y(zz) + 50}" x2="${x1 + 50}" y2="${Y(zz) - 50}" stroke="#555" stroke-width="10"/><text x="${(x0 + x1) / 2}" y="${Y(zz) - 50}" font-size="140" fill="#333" text-anchor="middle">${txt}</text>`);
   hdim(outL, outR, -1500, `${dk(outR - outL)}`);
   if (AX) { const p0 = Math.min(AX.fOut, AX.hOut), p1 = Math.max(AX.fOut, AX.hOut); hdim(p0, p1, -1500, `${dk(p1 - p0)}`); }
