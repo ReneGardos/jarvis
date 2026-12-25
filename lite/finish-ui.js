@@ -2,7 +2,7 @@
 // Regnearbejdet ligger i finishes.js; her er kun skærmen. Tegningen her er lys (som en salgsopstilling), så materialerne kan ses.
 import * as F from "./finishes.js";
 import { CATALOG, symbolSVG } from "./cad-items.js";
-import { bounds } from "./cad.js";
+import { bounds, doorSwing } from "./cad.js";
 
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const dk = (v, n = 1) => v.toFixed(n).replace(".", ","), hex = (n) => "#" + n.toString(16).padStart(6, "0");
@@ -39,7 +39,7 @@ export function finishPlan(m, rooms, cl, { w = 720 } = {}) {
   const walls = (m.walls || []).map((wl) => {
     const len = Math.hypot(wl.x2 - wl.x1, wl.y2 - wl.y1) || 1, ux = (wl.x2 - wl.x1) / len, uy = (wl.y2 - wl.y1) / len, t = wl.thickness || (wl.type === "int" ? 108 : 300);
     const ops = (wl.openings || []).map((o) => { const a = [wl.x1 + ux * (o.pos - o.width / 2), wl.y1 + uy * (o.pos - o.width / 2)], e = [wl.x1 + ux * (o.pos + o.width / 2), wl.y1 + uy * (o.pos + o.width / 2)];
-      return `<line x1="${a[0]}" y1="${-a[1]}" x2="${e[0]}" y2="${-e[1]}" stroke="#f4f2ed" stroke-width="${t + 20}"/>${o.type === "door" ? `<path d="M${a[0]} ${-a[1]}L${a[0] - uy * o.width} ${-(a[1] + ux * o.width)}A${o.width} ${o.width} 0 0 ${1} ${e[0]} ${-e[1]}" fill="none" stroke="#6b7078" stroke-width="${px * 1}"/>` : `<line x1="${a[0]}" y1="${-a[1]}" x2="${e[0]}" y2="${-e[1]}" stroke="#4d9bd6" stroke-width="${Math.max(px * 2, 50)}"/>`}`; }).join("");
+      return `<line x1="${a[0]}" y1="${-a[1]}" x2="${e[0]}" y2="${-e[1]}" stroke="#f4f2ed" stroke-width="${t + 20}"/>${o.type === "door" ? `${o.open || o.style === "garage" ? "" : doorSwing(o, a, e, { ux, uy, nx: -uy, ny: ux }).map((g) => `<polyline points="${g.map((p) => `${p[0].toFixed(0)},${(-p[1]).toFixed(0)}`).join(" ")}" fill="none" stroke="#6b7078" stroke-width="${px}"/>`).join("")}` : `<line x1="${a[0]}" y1="${-a[1]}" x2="${e[0]}" y2="${-e[1]}" stroke="#4d9bd6" stroke-width="${Math.max(px * 2, 50)}"/>`}`; }).join("");
     return `<line x1="${wl.x1}" y1="${-wl.y1}" x2="${wl.x2}" y2="${-wl.y2}" stroke="#23262b" stroke-width="${t}" stroke-linecap="square"/>${ops}`;
   }).join("");
   const items = (m.items || []).filter((t) => CATALOG[t.type]).sort((a, c) => (a.type === "taeppe" ? -1 : 0) - (c.type === "taeppe" ? -1 : 0)).map((t) => symbolSVG(t, { sw: px * 1.1, cls: "in-it" })).join("");
