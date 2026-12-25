@@ -165,6 +165,18 @@ async def main():
         print("åbnet igen:", g)
         assert g["gap"] <= 4 and g["lastBottom"] <= g["boxTop"] + 2, f"skal åbne ved sidste svar: {g}"
 
+        # --- 4) Bordet og tegningerne fra telefonen følger også med ---
+        server["bord"] = {"rev": 1, "data": [{"id": "p1", "kind": "graf", "title": "Omsætning fra telefonen", "mode": "2d", "x": 0, "y": 0, "w": 0.4, "h": 0.5,
+                                             "chart": {"type": "bar", "title": "Omsætning fra telefonen", "items": [{"label": "Jan", "value": 10}]}}]}
+        server["cadDrawings"] = {"rev": 1, "data": [{"id": "hus1", "name": "Hus fra telefonen", "model": {"walls": []}, "updatedAt": now}]}
+        await sync()
+        got = await page.evaluate("({ bord: JSON.parse(localStorage.getItem('jarvis_bord') || '{}').panels?.map((p) => p.title), n: JSON.parse(localStorage.getItem('jarvis_bord') || '{}').n })")
+        assert got["bord"] == ["Omsætning fra telefonen"] and got["n"] >= 1, got
+        names = await page.evaluate("import('./core.js').then((c) => (c.state.settings.cadProjects || []).map((p) => p.name))")
+        assert names == ["Hus fra telefonen"], names
+        await page.evaluate("import('./app.js').then((m) => m.go('bord'))")
+        await page.wait_for_function("document.querySelector('#view')?.innerText.includes('Omsætning fra telefonen')", timeout=10000)
+
         assert not errors, errors
         print("sync_chat_ui: OK")
         await b.close()

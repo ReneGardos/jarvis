@@ -1,6 +1,6 @@
 # Changelog
 
-## v395 – SUCCESS MARKETING: nyt logo, ét login og levende kalender
+## v396 – SUCCESS MARKETING: nyt logo, ét login og levende kalender
 
 - **Forbind konti med ét login:** tryk Forbind ved Facebook og Instagram, LinkedIn, Meta Ads eller WordPress, log ind, og vælg side. Første gang hos Meta og LinkedIn registreres en app; guiden viser trinene. Appen advarer, før et login udløber.
 - **Kalender:** træk opslag til en ny dag eller et nyt tidspunkt med mus eller finger, skift mellem måned og uge, og opret på dagen. Holdet kan skrive opslaget eller planlægge ugen.
@@ -13,7 +13,7 @@
 - **Klar til eget domæne:** siden kan udgives alene med appen under `/app/`. Se `docs/SUCCESS_MARKETING.md`.
 - **Sikkerhed:** serverens log skriver ikke længere adresser med nøgler i.
 
-## v394 – SUCCESS MARKETING: et marketingbureau inde i JARVIS
+## v395 – SUCCESS MARKETING: et marketingbureau inde i JARVIS
 
 - **Sig målet:** "Jarvis, start en kampagne i Midtjylland, der skaffer 20 erhvervskunder". Det virker i chatten, i tale og på siden SUCCESS MARKETING. Marketing Director laver planen og deler den ud til 15 medarbejdere.
 - **17 sektioner i sort og guld:** overblik, kampagner i ti faser, opslag, kalender, billeder, SEO, annoncer, leads, CRM, mail, analyse, konkurrenter, dagsplan og regler.
@@ -22,6 +22,13 @@
 - **Mail kræver samtykke**, og hver mail har et afmeldingslink. Fundne leads får aldrig mail automatisk.
 - **Egen hjemmeside og logo:** `success-marketing/`.
 - **Godt at vide:** udgivelse og tal kræver, at du forbinder virksomhedens egne konti under Settings. Mangler et tal, står der "Ingen data". Status for hver integration står i `docs/SUCCESS_MARKETING.md`.
+
+## v394 – Bordet, tegninger og huse følger med mellem telefon, iPad og computer
+
+- **Bordet deles:** Det, du har fået frem på Bordet (tegninger, grafer, dokumenter, huse, billeder), lå kun på den enhed, hvor du sagde det. Nu følger felterne med til dine andre enheder, og Bordet tegner sig selv om, når der kommer nyt.
+- **Tegninger og 3D-huse deles:** Husprojekter fra Tegning og Bordet blev kun gemt på enheden. Nu følger de med, så et hus tegnet på telefonen kan åbnes på iPad'en.
+- **Mere robust deling:** Fejlede én samling (fx opgaverne), stoppede delingen af alt det efterfølgende – også samtalerne. Nu fortsætter resten, og linjen nederst i samtalemenuen siger, hvad der fejlede.
+- **Fejlsøgning:** Når appen åbnes, sender den (højst hvert 10. minut) en lille rapport til din egen server om, hvor mange samtaler, felter på Bordet og tegninger enheden har, og om noget fejlede. Kun tal, aldrig indhold – så kan vi se, om en enhed halter bagefter.
 
 ## "Find de bedste cases i 8600 Silkeborg" virker (app v393)
 
