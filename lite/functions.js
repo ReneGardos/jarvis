@@ -242,6 +242,7 @@ export const CHAT_FUNCTIONS = [
   { cat: "Forretning og marked", id: "ads_research", kind: "ask", icon: "megaphone", label: "Konkurrentens annoncer", sub: "Hvad siger de – og hvad mangler", text: "Undersøg annoncerne fra konkurrenten " },
   { cat: "Forretning og marked", id: "ads_rewrite", kind: "ask", icon: "edit", label: "Skriv min annonce om", sub: "3 varianter til Facebook/Instagram", text: "Skriv min annonce om: " },
   { cat: "Forretning og marked", id: "lead_find", kind: "ask", icon: "search", label: "Find kunder", sub: "Firmaer der passer, med score", text: "Find kunder: " },
+  { cat: "Forretning og marked", id: "telefon", kind: "view", icon: "headset", label: "Telefon og call center", sub: "Bestil bord, tag imod besked, ring til leads" },
   { cat: "Forretning og marked", id: "lead_list", kind: "ask", icon: "book", label: "Mine leads", sub: "Udkast, svar og opfølgning", text: "Vis mine leads " },
   { cat: "Forretning og marked", id: "trade_scan", kind: "ask", icon: "trend", label: "Trader: scan", sub: "Udbrud og oversolgte papirer", text: "Scan for udbrud i " },
   { cat: "Forretning og marked", id: "trade_sim", kind: "ask", icon: "spark", label: "Trader: tidsmaskine", sub: "Afspil handlen 10.000 gange", text: "Simulér en handel i " },

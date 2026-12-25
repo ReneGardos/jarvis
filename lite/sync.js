@@ -15,6 +15,9 @@ export function combineDoc(foerst = {}, anden = {}) {
   return out;
 }
 
+/** Fjernede firmaer fra begge enheder lægges sammen, så et firma, du har fjernet ét sted, ikke dukker op igen. */
+export const combineLeadprofil = (a = {}, b = {}) => ({ ...combineDoc(a, b), afvist: [...new Set([...(a.afvist || []), ...(b.afvist || [])])].slice(-1000) });
+
 /** Samlinger der synkroniseres. Lokale indstillinger, lokale brugerprofiler (PIN-koder) og cache følger ikke med. */
 export const COLLECTIONS = {
   tasks: { get: (s) => s.tasks, set: (s, v) => { s.tasks = v; }, key: "tasks" },
@@ -49,6 +52,10 @@ export const COLLECTIONS = {
   // Investering: historik pr. dag (beholdningens værdi og Jarvis' bud) – ét element pr. dag, så to enheder kan lægge sammen
   investhist: { get: (s) => [...(s.settings.invest?.vaerdi || []).map((x) => ({ id: `v:${x.dato}`, ...x })), ...(s.settings.invest?.bud || []).map((x) => ({ id: `b:${x.dato}`, ...x }))],
     set: (s, v) => { const i = (s.settings.invest ||= {}), del = (p) => v.filter((x) => String(x.id).startsWith(p) && x.dato).map(({ id, ...x }) => x).sort((a, b) => (a.dato < b.dato ? -1 : 1)); i.vaerdi = del("v:"); i.bud = del("b:"); }, key: "settings" },
+  // Leads og det, du har noteret om opkald – så ringelisten er den samme på telefon, iPad og computer
+  leads: { get: (s) => s.settings.leads?.list || [], set: (s, v) => { (s.settings.leads ||= { profil: {} }).list = Array.isArray(v) ? v : []; }, key: "settings" },
+  leadprofil: { get: (s) => (s.settings.leads ? [{ id: "leadprofil", ...(s.settings.leads.profil || {}), afvist: s.settings.leads.afvist || [] }] : []),
+    set: (s, v) => { const p = v.find((x) => x.id === "leadprofil"); if (p) { const { id, afvist, ...rest } = p; const l = (s.settings.leads ||= { list: [] }); l.profil = rest; l.afvist = Array.isArray(afvist) ? afvist : []; } }, key: "settings", combine: combineLeadprofil },
   profile: { get: (s) => [{ id: "profile", ...(s.settings.profile || {}) }],
     set: (s, v) => { const p = v.find((x) => x.id === "profile"); if (p) { const { id, ...rest } = p; s.settings.profile = rest; } }, key: "settings", combine: combineDoc },
 };
@@ -239,7 +246,7 @@ export async function syncAll(deps) {
 
 // ---------------- Gendan fra sikkerhedskopi (serveren gemmer den forrige udgave, når meget forsvinder på én gang) ----------------
 export const NAVNE = { tasks: "Opgaver", conversations: "Samtaler", memories: "Minder", knowledge: "Viden", projects: "Projekter", folders: "Mapper", cadProjects: "Tegninger", runs: "Agentopgaver", meetings: "Møder", bills: "Regninger", cases: "Juridiske sager",
-  ansog: "Ansøgninger", estates: "Ejendomme", alerts: "Kursalarmer", invest: "Investering", investhist: "Investering – historik", profile: "Profil", jobsoeg: "Jobprofil", "business.customers": "Kunder", "business.employees": "Medarbejdere", "business.jobs": "Job",
+  ansog: "Ansøgninger", estates: "Ejendomme", alerts: "Kursalarmer", invest: "Investering", investhist: "Investering – historik", profile: "Profil", leads: "Leads", leadprofil: "Lead-indstillinger", jobsoeg: "Jobprofil", "business.customers": "Kunder", "business.employees": "Medarbejdere", "business.jobs": "Job",
   "business.invoices": "Fakturaer", "business.companies": "Firmaer", "business.quotes": "Tilbud", "business.expenses": "Udgifter" };
 
 /** Læg det manglende fra en kopi tilbage. Det, du har nu, ændres ikke. → { items, antal } (antal = det, der kommer tilbage). Ren funktion. */

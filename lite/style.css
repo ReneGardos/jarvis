@@ -7285,3 +7285,31 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .bd-bygger { display: grid; justify-items: center; gap: 14px; margin: auto; } .bd-bygger i { width: 46px; height: 46px; border-radius: 10px; border: 2px solid #4fc3f7; animation: bdform 1.6s ease-in-out infinite; }
 @keyframes bdform { 50% { border-radius: 50%; transform: rotate(180deg) scale(.7); } }
 @media (prefers-reduced-motion: reduce) { .bd-bygger i { animation: none; } }
+
+/* Telefon: ring for mig, svar for mig, call center */
+.tf { max-width: 760px; margin: 0 auto; }
+.tf .card h3 { margin: 0 0 8px; } .tf .card h4 { margin: 16px 0 4px; }
+.tf-tabs { display: flex; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 3px; margin-bottom: 14px; }
+.tf-tabs button { flex: 1; min-height: 44px; background: none; border: 0; border-radius: 9px; color: var(--muted); font: 600 14px Inter, system-ui, sans-serif; padding: 6px 4px; cursor: pointer; }
+.tf-tabs button[aria-selected="true"] { background: var(--accent-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.tf .chips .chip { min-height: 40px; cursor: pointer; }
+.tf .row > .job-field { flex: 1 1 130px; min-width: 0; }
+.tf-steps { margin: 0 0 8px; padding-left: 20px; line-height: 1.6; }
+.tf-kald, .tf-uden, .tf-hist { list-style: none; margin: 0; padding: 0; }
+.tf-kald li + li { border-top: 1px solid var(--line); }
+.tf-kald button { width: 100%; min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: none; border: 0; color: var(--text); font: inherit; text-align: left; padding: 8px 0; cursor: pointer; }
+.tf-kald button > span:first-child { min-width: 0; overflow-wrap: anywhere; } .tf-kald small { color: var(--muted); font-weight: 400; } .tf-kald span small { display: block; }
+.tf-res { padding: 4px 0 12px; } .tf-res p { margin: 6px 0; } .tf-udskrift { white-space: pre-wrap; font-size: 13.5px; color: var(--text-dim); }
+.tf-top { display: flex; justify-content: space-between; gap: 12px; } .tf-top p { margin: 0; } .tf-score { font-size: 24px; white-space: nowrap; } .tf-score small { font-size: 13px; color: var(--muted); }
+.tf-nu { margin-top: 12px; scroll-margin-top: 80px; }
+.tf-ring { display: flex; align-items: center; justify-content: center; min-height: 52px; font-size: 17px; margin: 12px 0 6px; text-decoration: none; }
+.tf-links { display: flex; gap: 16px; margin: 0 0 10px; }
+.tf-manus { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 4px 0; line-height: 1.55; } .tf-manus ul { padding-left: 20px; margin: 6px 0; }
+.tf-hist { font-size: 13px; color: var(--muted); margin-top: 10px; }
+.tf-udfald { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 8px; } .tf-udfald .btn { min-height: 44px; margin: 0; }
+.tf summary { cursor: pointer; min-height: 32px; } .tf-mere { margin-top: 14px; }
+.tf-uden li { padding: 6px 0; } .tf-uden small { display: block; }
+.tf-koder > div { display: flex; align-items: center; gap: 10px; padding: 6px 0; } .tf-koder span { width: 52px; color: var(--muted); } .tf-koder code { flex: 1; font-size: 15px; overflow-wrap: anywhere; }
+.tf-lov { font-size: 12px; }
+.tf .hq-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } @media (max-width: 480px) { .tf .hq-kpi { padding: 10px; } .tf .hq-kpi span { text-transform: none; letter-spacing: 0; } }
+.tf .row { align-items: flex-end; } .tf-find > summary { color: var(--accent-ink); } .tf-res .btn { margin: 4px 0 10px; }
