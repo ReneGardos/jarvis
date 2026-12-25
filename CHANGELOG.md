@@ -1,5 +1,12 @@
 # Changelog
 
+## Boligcases: Jarvis henter selv alle boligerne til salg fra Boliga (app v401)
+
+- Boligsidens og Boligas hjemmesider spærrer robotter ude (Cloudflare). Det respekterer Jarvis. Deres åbne data virker derimod: Jarvis henter nu selv alle boligerne til salg i postnummeret fra Boliga, med Boligsiden som reserve og EDC's søgeside i serverbrowseren til sidst.
+- Ved mange boliger gennemgås de 60 billigste pr. m² grundigt (lokalplan, byggeret, renovering, maks. bud). Koordinaterne følger med, så adresseopslagene springes over.
+- Er Danmarks Statistik nede, beregnes områdets m²-pris ud fra udbudspriserne (median −4 %), og det står på kortet.
+- Kortet centreres på det fundne sted (før kunne det ende over Kiel).
+
 ## App v400 – Tegning: ikke kun huse, og meget mere at rette i
 - **Tegn hvad du vil:** badeværelse, toilet, køkken, værelse, kontor, butik, lager, lejlighed, skur, garage, carport, anneks, drivhus, sauna m.m. "Tegn et badeværelse på 2,4 x 2,5 m med badekar og to vaske" virker i chatten, med tale og i Tegning, uden AI. Eller vælg under ⋯ → Tegn noget nyt.
 - **Præcise mål:** rum får de indvendige mål, du siger, og små bygninger de udvendige. Før blev et bad på 2,4 x 2,5 m til 2,4 x 3,6 m med sadeltag. Et rum inde i en bygning har nu hverken tag, facader eller have.
