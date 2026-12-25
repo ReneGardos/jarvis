@@ -6,6 +6,7 @@
 - **Alle tegninger følger med:** planer, facader, snit, tagplan, spær, 3D og fotobilleder.
 - **Siger ærligt nej**, når fløjens tag ville ramme taget på 1. sal, når et vindue sidder lige dér, hvor etagen skal slutte, og når huset har skrå vægge.
 - **Rettet:** etageareal og rumfang talte garage, udestue og fløj med på alle etager. Bebygget areal i sagsmappen kunne være for stort på vinkelhuse (hele firkanten om huset) og for lille på huse med udestue. Muren over en udestue eller garage blev hvid på fotobilleder.
+- Rettet: efter v391 blev sideskiftets klasse hængende, når chatten åbnede uden animation. Nu ryddes den altid.
 
 ## v391 – Ingen blank side, når en samtale åbnes på iPad og Mac
 
