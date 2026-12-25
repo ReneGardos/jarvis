@@ -13,7 +13,8 @@
 .nv-bl { display: flex; margin-left: auto; } .nv-bl svg { width: 19px; height: 19px; }
 .nv-menu { position: absolute; z-index: 60; left: 44px; top: calc(100% + 6px); width: 260px; max-width: calc(100cqw - 60px); max-height: calc(100cqh - 90px); overflow: auto; display: grid; gap: 2px; padding: 8px; background: var(--panel2); border: 1px solid var(--line-strong); border-radius: 18px; box-shadow: 0 18px 50px rgba(0,0,0,.5); animation: nvind .16s cubic-bezier(.2,.8,.2,1); }
 .nv-menu button { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 12px; border: 0; border-radius: 11px; background: none; color: var(--text); font: 550 15px var(--ui); text-align: left; cursor: pointer; } .nv-menu button svg { width: 20px; height: 20px; color: var(--muted); } .nv-menu button:hover { background: var(--panel3); } .nv-menu [aria-current] { background: var(--accent-soft); color: var(--accent-ink); } .nv-menu [aria-current] svg { color: inherit; }
-.ws .cad-more > summary.nv-find { width: auto; display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 12px; border-radius: 13px; background: var(--panel3); color: var(--text); font: 600 14px var(--ui); cursor: pointer; } .nv-find svg { width: 19px; height: 19px; } .nv-find kbd { font: 550 11.5px var(--ui); color: var(--muted); }
+.ws .cad-more > summary.nv-find { width: auto; display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 12px; border-radius: 13px; background: var(--panel3); color: var(--text); font: 600 14px var(--ui); cursor: pointer; } .nv-find svg { width: 19px; height: 19px; } .nv-find svg + svg { display: none; }
+.nv-find kbd { font: 550 11.5px var(--ui); color: var(--muted); }
 .ws .cad-more .cad-menu { display: none !important; }
 .ws-ib.ws-askbtn { display: none !important; }
 
@@ -68,7 +69,7 @@ body .cad-app.ws .nv-r h4 { margin: 14px 6px 8px; font: 600 13px var(--ui) !impo
 /* ---- Plan og 3D: Indsæt ved tommelfingeren på telefon ---- */
 .ws .cd-btn { border-color: transparent; background: var(--accent); color: #04161d; } .ws .cd-btn b { background: rgba(4,22,29,.14); color: inherit; }
 @container ws (max-width: 699px) {
-  .ws .nv-find span, .ws .nv-find kbd { display: none; } .ws .cad-more > summary.nv-find { width: 46px; padding: 0; justify-content: center; }
+  .ws .nv-find span, .ws .nv-find kbd, .nv-find svg:first-child { display: none; } .nv-find svg + svg { display: block; width: 21px; height: 21px; } .ws .cad-more > summary.nv-find { width: 46px; padding: 0; justify-content: center; }
   body .ws .cd-btn, body .ws .cd-btn.k3d, body:has(#plProeve) .ws .cd-btn.k3d { left: auto; right: 10px; top: auto; bottom: 84px; width: 54px; height: 54px; padding: 0; justify-content: center; border-radius: 18px; } .ws .cd-btn b { background: none; font-size: 30px; font-weight: 400; } .ws .cd-btn span { display: none; }
   body .ws .cd-menu, body .ws .cd-menu.k3d { top: auto; bottom: 84px; left: 10px; right: 10px; width: auto; max-height: min(420px, calc(100% - 160px)); z-index: 24; } body .ws .cd-undo { left: 10px; top: 66px; }
   .ws #planEditor:has(.pe-props:not(:empty)) .cd-btn, .ws #planEditor:has(.pe-tip:not([hidden])) .cd-btn, .ws #planEditor:has(.pe-fly:not([hidden])) .cd-btn, .ws .v3d:has(.cd-bar:not([hidden])) .cd-btn, .ws .v3d:has(.v3d-lay[open]) .cd-btn { display: none; }
@@ -99,3 +100,5 @@ body .cad-app.ws .nv-r h4 { margin: 14px 6px 8px; font: 600 13px var(--ui) !impo
 .ws.lys .pe-secdot { fill: #fff; } .ws.lys .pe-fit rect { fill: #fff; stroke: rgba(22,40,60,.16); stroke-width: calc(var(--s) * 1px); } .ws.lys .pe-fit.smal text { fill: #a35a00; } .ws.lys .pe-fit.trang text { fill: #c62828; } .ws.lys .pe-fit.smal line { stroke: #d98a1f; }
 .ws.lys .pe-udim { stroke: #0b8fb8; } .ws.lys .pe-udimt { fill: #0a6f90; } .ws.lys .pe-grund { fill: rgba(80,150,90,.07); } .ws.lys .cg svg.cg-l line { stroke: #0b8fb8; }
 .cd-hud line { filter: drop-shadow(0 0 1px rgba(0,0,0,.9)); }
+/* Egne streger og noter i "automatisk" farve er lyse på mørkt papir – og mørke på lyst */
+.ws.lys .pe-svg [stroke="#e9eef5"] { stroke: #1b1d21; } .ws.lys .pe-svg [fill="#e9eef5"] { fill: #1b1d21; }

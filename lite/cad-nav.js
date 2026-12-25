@@ -15,7 +15,7 @@ const ik = (k) => I(IK[k] || IK.vaerk);
 // Menuen ⋯ deles i grupper efter linjernes id. Nye linjer, vi ikke kender, lægges under "Mere".
 const MENU = { cadNyt: "Nyt", cadNew: "Nyt", cadProjects: "Nyt", cadPhoto: "Nyt", cadDemo: "Nyt", cadProjOpen: "Nyt", cadAddr: "Grund", cadUdhus: "Grund", cadTerrasse: "Grund", cadIndk: "Grund", cadFloors: "Huset", cadEdit: "Huset", cadAudit: "Huset", cadVers: "Huset", cadHolo: "Huset", cadHoloEdit: "Huset", cadTraceCopy: "Mere" };
 const MIK = { cadNyt: "ny", cadNew: "plan", cadProjects: "projekt", cadPhoto: "fil", cadDemo: "3d", cadProjOpen: "saet", cadAddr: "grund", cadUdhus: "rum", cadTerrasse: "indret", cadIndk: "tilbyg", cadFloors: "snit", cadEdit: "vaerk", cadAudit: "tjek", cadVers: "saet", cadHolo: "holo", cadHoloEdit: "holo" };
-const KORT = { cadNyt: "Tegn noget nyt", cadNew: "Tom tegning", cadProjects: "Mine projekter", cadPhoto: "Importér fil eller foto", cadDemo: "Demohus", cadProjOpen: "Byg projekt med agenter", cadUdhus: "Åbn et udhus", cadTerrasse: "Terrasse", cadIndk: "Indkørsel", cadEdit: "Skalér mål og tag", cadAudit: "Tjek for fejl", cadVers: "Versioner", cadHolo: "Hologram", cadHoloEdit: "Rediger som hologram", cadTraceCopy: "Kopiér aflæsning af billede" };
+const KORT = { cadNyt: "Tegn noget nyt", cadNew: "Tom tegning", cadProjects: "Mine projekter", cadPhoto: "Importér fil eller foto", cadDemo: "Demohus", cadProjOpen: "Byg projekt med agenter", cadUdhus: "Åbn et udhus", cadAddr: "Adresse og luftfoto", cadTerrasse: "Terrasse", cadIndk: "Indkørsel", cadEdit: "Skalér mål og tag", cadAudit: "Tjek for fejl", cadVers: "Versioner", cadHolo: "Hologram", cadHoloEdit: "Rediger som hologram", cadTraceCopy: "Kopiér aflæsning af billede" };
 const ls = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 
 /**
@@ -28,7 +28,7 @@ export function mountNav(app, ctx) {
   // ---- Bjælken: hvor er jeg, tilbage til oversigten, forrige/næste ----
   const side = document.createElement("div"); side.className = "nv-side"; side.hidden = true; top.insertBefore(side, q(".cad-proj"));
   const flyt = document.createElement("i"); flyt.className = "nv-flyt"; q(".ws-modes").prepend(flyt);
-  const knap = q(".cad-more > summary"); knap.innerHTML = `${ik("find")}<span>Find eller spørg</span><kbd>${/Mac|iP/.test(navigator.platform || "") ? "⌘" : "Ctrl "}K</kbd>`; knap.classList.add("nv-find"); knap.setAttribute("aria-label", "Find en funktion, eller spørg Jarvis");
+  const knap = q(".cad-more > summary"); knap.innerHTML = `${ik("find")}${ik("oversigt")}<span>Find eller spørg</span><kbd>${/Mac|iP/.test(navigator.platform || "") ? "⌘" : "Ctrl "}K</kbd>`; knap.classList.add("nv-find"); knap.setAttribute("aria-label", "Find en funktion, eller spørg Jarvis");
   knap.addEventListener("click", (e) => { e.preventDefault(); aabn(); });
   function tegnBjaelke() {
     const p = app.dataset.pane, md = app.dataset.mode, S = sider(md), vis = ["docs", "proj"].includes(md) && !oversigt(p);
@@ -97,7 +97,7 @@ export function mountNav(app, ctx) {
     const mal = () => { const t = inp.value.trim(); valgt = 0; vist = [];
       if (t) { vist = find(t, L, 9); const ai = { id: "ai", navn: `Bed Jarvis: “${t}”`, gruppe: "Jarvis", ik: "spark", goer: () => ctx.besked(t) }; if (erBesked(t) || !vist.length) vist.unshift(ai); else vist.push(ai); R.innerHTML = vist.map(rk).join(""); }
       else { valgt = -1; const G = (n) => L.filter((x) => x.gruppe === n && x.menu); const sek = (navn, l) => (l.length ? `<h4>${navn}</h4><div class="nv-g">${l.map(flise).join("")}</div>` : "");
-        R.innerHTML = sek("Senest brugt", senest) + sek("Gå til", L.filter((x) => x.id.startsWith("p:"))) + sek("Nyt", G("Nyt")) + sek("Grund og have", G("Grund")) + sek("Huset", G("Huset")) + sek("Mere", G("Mere")); } };
+        R.innerHTML = sek("Senest brugt", senest) + sek("Nyt", G("Nyt")) + sek("Gå til", L.filter((x) => x.id.startsWith("p:"))) + sek("Grund og have", G("Grund")) + sek("Huset", G("Huset")) + sek("Mere", G("Mere")); } };
     mal(); inp.oninput = mal; R.onclick = (e) => { const b = e.target.closest("[data-n]"); if (b) koer(vist[+b.dataset.n]); };
     ark.querySelector("form").onsubmit = (e) => { e.preventDefault(); koer(vist[Math.max(0, valgt)] && inp.value.trim() ? vist[Math.max(0, valgt)] : null); };
     ark.onkeydown = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return luk(); } if (/^Arrow(Down|Up)$/.test(e.key) && inp.value.trim()) { e.preventDefault(); valgt = (valgt + (e.key === "ArrowDown" ? 1 : -1) + vist.length) % vist.length; R.querySelectorAll(".nv-x").forEach((b, i) => b.classList.toggle("on", i === valgt)); R.querySelector(".on")?.scrollIntoView({ block: "nearest" }); }
