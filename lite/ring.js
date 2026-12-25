@@ -1,13 +1,16 @@
 // "Jarvis, bestil bord hos Latin fredag kl. 19 til fire" – find nummeret, sig hvad der sker, og ring, når brugeren siger ja.
-// Værktøjet phone_call FORBEREDER kun. Der ringes først efter brugerens eget ja (knap, chat eller stemme) til netop det opkald.
-// Et ja gælder ét opkald, i tre minutter, og kun hvis det er det næste, brugeren siger. AI'en kan ikke selv sige ja.
+// Fuldautomatisk (René, 25/12): har brugeren SELV bedt om opkaldet og selv nævnt stedet eller nummeret, og er der ét sikkert fund,
+// ringer Jarvis efter STOP_MS uden at spørge. "Stop" når altid at virke i den tid. I alle andre tilfælde (AI'en fandt på stedet,
+// flere steder at vælge imellem, en gammel besked) spørges der først. Samme bestilling ringes aldrig op to gange.
 import { esc, save, state, toast } from "./core.js";
 import * as P from "./phone.js";
 import { fraSide, sammeFirma } from "./leads.js";
 import { osmTags, overpassQuery, parseOsm, udvid } from "./osm.js";
 
 export const FRIST = 3 * 60_000;
-let venter = null, sidste = 0;          // { id, at, to, sted, opgave } eller { id, at, valg: [...], opgave }
+export const STOP_MS = 8000;
+const IGEN = 15 * 60_000;
+let venter = null, sidste = 0, ur = null;          // { id, at, to, sted, opgave } eller { id, at, valg: [...], opgave }
 
 const cifre = (n) => String(n || "").replace(/\D/g, "").replace(/^(00)?45(?=\d{8}$)/, "");
 /** Et almindeligt dansk nummer (eller et udenlandsk med +). 90-numre er overtakserede, og alarmnumre ringes aldrig op. Ren funktion. */
@@ -20,9 +23,19 @@ export function godtNummer(n) {
 /** Er det et ja eller nej til opkaldet? Kun korte, tydelige svar tæller – "ja, men gør det til kl. 20" er en rettelse. Ren funktion. */
 export function svar(t) {
   const s = String(t || "").toLowerCase().replace(/[.,!?"“”]/g, " ").replace(/\s+/g, " ").trim();
-  if (/^(nej|nej tak|stop|vent|annuller|annullér|glem det|lad være|ikke alligevel|nej (ikke|lad være|stop).*)$/.test(s)) return "nej";
+  if (/^(nej|nej tak|stop|stop stop|stop det|vent|annuller|annullér|glem det|lad være|ikke alligevel|nej (ikke|lad være|stop).*)$/.test(s)) return "nej";
   if (/^(ja|jo|jep|ja tak|ja gerne|okay|ok|gør det|ring|ring op|ring bare|ring til dem|ring nu)( (ja|tak|ja tak|gerne|bare|gør det|ring|ring op|ring bare|ring nu|til dem|nu|du må gerne|det må du gerne|jarvis))*$/.test(s)) return "ja";
   return "";
+}
+
+const ord = (s) => String(s || "").toLowerCase().replace(/[^a-zæøåé0-9 ]/g, " ").split(/\s+/).filter(Boolean);
+/** Har brugeren selv bestilt netop det her opkald? `sagt` = brugerens egne seneste beskeder. Ren funktion. */
+export function egenOrdre(sagt, a) {
+  const t = " " + ord(sagt).join(" ") + " ";
+  if (!/ (ring|ringe|ringer|bestil|bestille|book|booke|afbestil|afbestille|aflys|aflyse|flyt|reserver|reservér|reservere) /.test(t) || / (ikke|måske|hvordan) /.test(t)) return false;
+  if (a.nummer || a.to) return cifre(a.nummer || a.to).length >= 8 && cifre(String(sagt)).includes(cifre(a.nummer || a.to));
+  const s = ord(a.sted).filter((w) => w.length > 2 && !/^(restaurant|café|cafe|pizzeria|frisør|salon|hos|den|det)$/.test(w));
+  return s.length > 0 && s.every((w) => t.includes(` ${w}`));
 }
 
 /** "den første", "nummer to" eller navnet → plads på listen (-1 = ingen af dem). Ren funktion. */
@@ -85,10 +98,10 @@ export async function findSlags(slags, by, fetchFn = globalThis.fetch) {
 const navn = () => String(state.settings.profile?.navn || "").trim();
 const tel = (n) => String(n).replace(/[^\d+]/g, "");
 const ny = (x) => (venter = { id: "r" + Date.now().toString(36) + ++sidste, at: Date.now(), ...x });
-export const nulstil = () => { venter = null; };
+export const nulstil = () => { venter = null; clearTimeout(ur); };
 
 /** Vis opkaldet og spørg. */
-async function klargoer(s, opgave) {
+async function klargoer(s, opgave, auto = null) {
   const hos = s.navn || s.telefon;
   let p;
   try { p = (await P.previewCall(s.telefon, opgave, navn())).preview; }
@@ -98,26 +111,53 @@ async function klargoer(s, opgave) {
     return { ok: false, text: `Jeg fandt ${hos} på ${s.telefon}, men jeg kan ikke ringe: ${e.message || "telefonen svarer ikke"}`, html: `<p>${ring} <button class="btn sub sm" type="button" data-gopage="telefon">Åbn Telefon</button></p>` };
   }
   const v = ny({ to: p.to, sted: hos, opgave });
+  if (auto) {
+    state.settings.ringSidst = { key: auto.key, at: Date.now() }; save("settings");
+    clearTimeout(ur);
+    ur = setTimeout(async () => { if (venter?.id !== v.id) return; const r = await ring(auto.sig); if (!r.ok) auto.sig?.(r.text); else toast(r.text, 5000); }, auto.ms);
+    return { ok: true, text: `Jeg ringer til ${hos}${s.adresse ? `, ${s.adresse}` : ""} på ${s.telefon} om lidt. Sig stop, hvis det er forkert.\n${opgave}`,
+      html: `<p><button class="btn sub sm" type="button" data-ring="nej:${v.id}">Stop</button> <button class="btn ghost sm" type="button" data-ring="ja:${v.id}">Ring nu</button></p>` };
+  }
   return { ok: true, text: `${hos}${s.adresse ? `, ${s.adresse}` : ""}: ${s.telefon}${s.kilde ? ` (fra ${s.kilde})` : ""}.\n${opgave}\nSkal jeg ringe?`,
     html: `<p><button class="btn sm" type="button" data-ring="ja:${v.id}">Ring op</button> <button class="btn ghost sm" type="button" data-ring="nej:${v.id}">Nej</button></p><p class="muted">Jarvis siger først: "${esc(p.first_sentence)}" Højst ${esc(p.max_minutes)} min. Opkaldet koster pr. minut.</p>` };
 }
 
-/** Værktøjet phone_call: find stedet og forbered opkaldet. Ringer ikke. */
+/** Sidste udvej: søg på nettet, og læs nummeret på en side, der handler om stedet. */
+async function fraNettet(sted, by, deps) {
+  if (!deps.api?.search || !deps.api?.side) return [];
+  try {
+    const r = await deps.api.search(`${sted} ${by} telefonnummer kontakt`.replace(/\s+/g, " "));
+    const navne = ord(sted).filter((w) => w.length > 2);
+    for (const s of (r.sources || []).filter((x) => /^https:/.test(x.url || "") && navne.every((w) => ` ${ord(x.title).join(" ")} ${ord(x.url).join(" ")}`.includes(w))).slice(0, 3)) {
+      try {
+        const t = String((await deps.api.side(s.url)).text || ""), f = fraSide(t).telefon;
+        if (godtNummer(f) && navne.every((w) => t.toLowerCase().includes(w)) && (!by || t.toLowerCase().includes(by.toLowerCase()))) return [{ navn: sted, telefon: f, adresse: by, kilde: new URL(s.url).hostname.replace(/^www\./, "") }];
+      } catch { /* prøv den næste side */ }
+    }
+  } catch { /* søgningen svarer ikke */ }
+  return [];
+}
+
+/** Værktøjet phone_call: find stedet, og ring – eller spørg først, hvis noget er usikkert. */
 export async function forbered(a, deps, fetchFn = globalThis.fetch) {
-  venter = null;
+  const key = [a.sted || a.slags, a.nummer || a.to, a.opgave].map((x) => ord(x).join(" ")).join("|"), sidst = state.settings.ringSidst;
+  if (sidst && sidst.key === key && Date.now() - sidst.at < IGEN) return { ok: true, text: "Det opkald er allerede sat i gang." };
+  nulstil();
+  const auto = deps.friskt && egenOrdre(deps.sagt || "", a) ? { key, sig: deps.sig, ms: deps.stopMs || STOP_MS } : null;
   let opgave = String(a.opgave || a.task || "").replace(/\s+/g, " ").trim(); const sted = String(a.sted || "").trim(), by = String(a.by || "").trim(), nummer = String(a.nummer || a.to || "").trim();
   if (opgave.length < 8) return { ok: false, text: "Hvad skal jeg sige, når jeg ringer? Fx dato, klokkeslæt og hvor mange I er." };
   const mit = state.settings.profile?.telefon || state.settings.jobsoeg?.tlf || "";
   if (mit && !opgave.replace(/\D/g, "").includes(cifre(mit))) opgave += ` Spørger de efter et telefonnummer, er det ${mit}.`;
   if (nummer) {
     if (!godtNummer(nummer)) return { ok: false, text: `Jeg ringer ikke til ${nummer}. Det er enten ikke et helt nummer eller et overtakseret nummer.` };
-    return klargoer({ navn: sted, telefon: nummer }, opgave);
+    return klargoer({ navn: sted, telefon: nummer }, opgave, auto);
   }
   if (!sted && !a.slags) return { ok: false, text: "Hvem skal jeg ringe til?" };
   if (!sted && !by) return { ok: false, text: "Hvilken by skal det være i?" };
-  const l = sted ? await findNummer(sted, by, deps, fetchFn) : await findSlags(a.slags, by, fetchFn);
+  let l = sted ? await findNummer(sted, by, deps, fetchFn) : await findSlags(a.slags, by, fetchFn);
+  if (!l.length && sted) l = await fraNettet(sted, by, deps);
   if (!l.length) return { ok: false, text: `Jeg kunne ikke finde et telefonnummer til ${sted || a.slags}${by ? ` i ${by}` : ""}. ${sted && !by ? "Hvilken by ligger det i, eller har du nummeret?" : "Har du nummeret?"}` };
-  if (l.length === 1) return klargoer(l[0], opgave);
+  if (l.length === 1) return klargoer(l[0], opgave, sted ? auto : null);
   const v = ny({ valg: l, opgave });
   return { ok: true, text: `Jeg fandt ${l.length}. Hvem skal jeg ringe til?\n${l.map((x, i) => `${i + 1}. ${x.navn}${x.adresse ? `, ${x.adresse}` : ""}`).join("\n")}`,
     html: `<p>${l.map((x, i) => `<button class="btn sub sm" type="button" data-ring="v${i}:${v.id}">${esc(x.navn)}</button>`).join(" ")}</p>` };
@@ -133,7 +173,7 @@ function faerdig(o, v, sig) {
 }
 
 async function ring(sig) {
-  const o = venter; venter = null;                                     // først: et dobbelttryk må ikke give to opkald
+  const o = venter; nulstil();                                     // først: et dobbelttryk må ikke give to opkald
   try {
     const r = await P.placeCall(o.to, o.opgave, navn());
     P.watchCall(r.call_id, (v) => faerdig(o, v, sig));
@@ -149,10 +189,11 @@ export function besked(tekst, sig, nu = Date.now()) {
   if (!venter) return null;
   if (nu - venter.at > FRIST) { venter = null; return null; }
   const s = svar(tekst);
-  if (s === "nej") { venter = null; return Promise.resolve({ ok: true, text: "Okay, jeg ringer ikke." }); }
+  if (s === "nej") { nulstil(); state.settings.ringSidst = null; return Promise.resolve({ ok: true, text: "Okay, jeg ringer ikke." }); }
   if (venter.valg) { const i = valgt(tekst, venter.valg); if (i >= 0) return klargoer(venter.valg[i], venter.opgave); }
   else if (s === "ja") return ring(sig);
-  venter = null;
+  nulstil();                                                            // en rettelse eller et nyt emne stopper også nedtællingen
+  state.settings.ringSidst = null;
   return null;
 }
 
@@ -160,7 +201,7 @@ export function besked(tekst, sig, nu = Date.now()) {
 export async function knap(vaerdi, sig) {
   const [hvad, id] = String(vaerdi).split(":");
   if (!venter || venter.id !== id || Date.now() - venter.at > FRIST) return { ok: false, text: "Det opkald gælder ikke længere. Sig det igen, så gør jeg det klar." };
-  if (hvad === "nej") { venter = null; return { ok: true, text: "Okay, jeg ringer ikke." }; }
+  if (hvad === "nej") { nulstil(); state.settings.ringSidst = null; return { ok: true, text: "Okay, jeg ringer ikke." }; }
   if (hvad === "ja" && venter.to) return ring(sig);
   const s = venter.valg?.[Number(hvad.slice(1))];
   return s ? klargoer(s, venter.opgave) : { ok: false, text: "Prøv igen." };

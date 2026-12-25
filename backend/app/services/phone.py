@@ -2,7 +2,8 @@
 
 Nøglen er den Bland-forbindelse, brugeren har lavet under Forbindelser (kind "bland", API-nøgle). Den forlader aldrig serveren.
 Faste rammer (kan ikke slås fra):
-  * Hvert opkald kræver brugerens ja (confirmed=True fra appen efter en dialog).
+  * Hvert opkald kræver confirmed=True fra appen: brugerens ja, eller at han selv har bestilt netop det opkald og ikke sagt stop
+    (lite/ring.js, egenOrdre).
   * Første sætning siger altid, at det er en AI-assistent, der ringer på vegne af brugeren (EU's AI-forordning art. 50:
     folk skal vide, at de taler med en AI). Stemmen må gerne være brugerens egen.
   * Ét opkald ad gangen, højst MAX_PER_DAY om dagen, højst MAX_MINUTES minutter. Ingen masseopkald.

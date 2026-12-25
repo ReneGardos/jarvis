@@ -1616,11 +1616,14 @@ const ctlDeps = () => ({ go, applyAction, isConnected, isOwner, confirm: (t) => 
  * Talefunktionen: udfør de handlinger i et svar, som er sikre at køre af sig selv (åbn side, find, vis, søg).
  * Alt, der ændrer eller sender noget, køres IKKE her – det skal godkendes i chatten. Returnerer [{ label, ok, text, pending }].
  */
+const ringDeps = (conv, m) => ({ sagt: (conv?.messages || []).slice(0, m ? conv.messages.indexOf(m) : undefined).filter((x) => x.role === "user").slice(-3).map((x) => String(x.content || "")).join("\n"),
+  friskt: Date.now() - (m?.ts || Date.now()) < 120_000, sig: conv ? sigOmOpkald(conv) : null,
+  stopMs: m ? Ring.STOP_MS : 2 * Ring.STOP_MS });   // i tale skal Jarvis nå at sige det højt, før "stop" kan høres
 export async function runVoiceActions(answer) {
   const out = [];
   for (const a of parseControl(answer).slice(0, 3)) {
     if (!isAuto(a)) { out.push({ label: CTL[a.tool].label, pending: true, text: describeCtl(a) }); continue; }
-    let r; try { r = await runControl(a, ctlDeps()); } catch (e) { r = { ok: false, text: e.message || String(e) }; }
+    let r; try { r = await runControl(a, { ...ctlDeps(), ...ringDeps(currentConv()) }); } catch (e) { r = { ok: false, text: e.message || String(e) }; }
     out.push({ label: CTL[a.tool].label, ok: r?.ok !== false, text: String(r?.text || "").slice(0, 600) });
   }
   return out;
@@ -1660,7 +1663,7 @@ async function runCtl(m, j, actions, el, conv = null) {
   try {
     const prevUser = at > 0 ? msgs.slice(Math.max(0, at - 8), at).reverse().find((x) => x.role === "user" && typeof x.image === "string") : null;
     const progress = (txt) => { const c = (el.isConnected ? el : document).querySelector(`[data-ctl="${j}"]`); if (!c) return; let s = c.querySelector(".ctl-prog"); if (!s) { s = document.createElement("div"); s.className = "ctl-prog muted"; c.appendChild(s); } s.textContent = txt; };
-    r = await runControl(actions[j], { ...ctlDeps(), userText, progress, photos: () => (typeof prevUser?.image === "string" && prevUser.image.startsWith("data:image/") ? [prevUser.image] : []),
+    r = await runControl(actions[j], { ...ctlDeps(), userText, ...ringDeps(conv, m), progress, photos: () => (typeof prevUser?.image === "string" && prevUser.image.startsWith("data:image/") ? [prevUser.image] : []),
       files: () => msgs.slice(0, at).reverse().find((x) => x.role === "user" && x.files?.length)?.files || [] });
   } catch (e) { r = { ok: false, text: e.message || String(e) }; }
   delete m._running[j];
