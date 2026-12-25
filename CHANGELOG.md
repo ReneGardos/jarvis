@@ -1,6 +1,6 @@
 # Changelog
 
-## App v402 – Tegning: tegn frit, egne lag og komponenter – og adressen virker for carport og skur
+## App v404 – Tegning: tegn frit, egne lag og komponenter – og adressen virker for carport og skur
 - **Tegn** (ny knap): linje, firkant, cirkel, note med pil, skravering og "Skravér et rum" med ét tryk. Farve, stregtype, tykkelse, mønster og afstand kan rettes, og punkterne kan trækkes. Kommandolinjen kender LI, FR, CI, NO, SK, SR og KO.
 - **Egne lag** (Lag): opret, farv, skjul og lås. Hver etage har sine egne streger; lagene er fælles.
 - **Egne komponenter** (Indret): markér vægge, møbler og streger og gem dem, eller lav en ting med egne mål. Ligger klar i alle tegninger.
@@ -8,6 +8,14 @@
 - **Adresse på carport, skur og anneks:** det rigtige hus hentes fra kortet, og bygningen stilles ved siden af. Vælg side med ét tryk. Før læste Jarvis carporten som huset og gav op.
 - Mangler skellet, siges den rigtige årsag (fx at Datafordeler-nøglen ikke er sat ind).
 - Rettet: værktøjsmenuen på telefon lå bag panelet, så "Rumtekst" ikke kunne trykkes.
+
+## v403 – Ny samtalemenu: overskuelig, hurtig at finde rundt i, og flere funktioner
+
+- **Nyt udseende:** Hver samtale viser nu, hvilken assistent den er med (ikon), titel, et kort uddrag af det seneste svar og tidspunktet. Den samtale, du er i, er markeret med en streg. Værktøjskald og tabelstreger vises ikke længere som uddrag.
+- **iPad og computer:** Menuen er bredere (380–400 px i stedet for 304), og baggrunden bag den er ikke længere sløret, så man kan se, hvor man er. Stryg til venstre eller tryk Esc for at lukke den.
+- **Find ting:** Søg i både titler og selve beskederne – resultatet viser et uddrag med søgeordet fremhævet. Enter åbner den første. Filtrér efter assistent (fx Bygningskonstruktør eller Programmør). Projekter kan foldes sammen, og den tomme projekt-boks fylder ikke længere.
+- **Nye funktioner:** Omdøb direkte i rækken, "Gem som tekst" (download samtalen), "Vælg" for at fastgøre, flytte eller slette flere på én gang, og slet med **Fortryd** i stedet for "Er du sikker?". Hold fingeren på en samtale for at få menuen.
+- Ny browsertest (`drawer_ui.py`) på iPad, telefon og computer.
 
 ## Boligcases: Jarvis henter selv alle boligerne til salg fra Boliga (app v401)
 
