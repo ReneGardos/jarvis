@@ -1,5 +1,13 @@
 # Changelog
 
+## App v401 – Jarvis udvikler sig selv
+- **Selvkørende udvikling** (System → Udvikling, øverst): Jarvis finder selv forbedringer på din ønskeliste, på GitHub og på nettet, bygger dem, retter testfejl og giver besked, når de er klar. Højst én ny i døgnet og højst tre, der venter på dig. Skriv et mål, tilføj ønsker (også GitHub-links), eller tryk "Find og byg en forbedring nu".
+- **"Udgiv selv"** er slået fra. Slår du det til, udgives dine egne ønsker uden dit tryk, når alle tests er grønne. Idéer og kode fra GitHub og nettet og ændringer i sikkerhedsfiler venter altid på dig.
+- **Selvændring virker nu med de gratis modeller:** Jarvis vælger en model, der kan rumme opgaven, og skifter selv til den næste, når ét loft er nået. Store filer (style.css er over 700 kB) vises som uddrag, og Jarvis kan bede om at se mere.
+- "Hent nyeste fra main" klarer, at andre ændringer også har hævet app-versionen.
+- Fejl vises med årsag og gemmes i loggen. Ryger forbindelsen undervejs, venter appen på, at serveren bliver færdig.
+- `/api/cron/selftest-selfdev` prøver hele vejen mod rigtig GitHub og AI og lukker prøven igen.
+
 ## App v400 – Tegning: ikke kun huse, og meget mere at rette i
 - **Tegn hvad du vil:** badeværelse, toilet, køkken, værelse, kontor, butik, lager, lejlighed, skur, garage, carport, anneks, drivhus, sauna m.m. "Tegn et badeværelse på 2,4 x 2,5 m med badekar og to vaske" virker i chatten, med tale og i Tegning, uden AI. Eller vælg under ⋯ → Tegn noget nyt.
 - **Præcise mål:** rum får de indvendige mål, du siger, og små bygninger de udvendige. Før blev et bad på 2,4 x 2,5 m til 2,4 x 3,6 m med sadeltag. Et rum inde i en bygning har nu hverken tag, facader eller have.
