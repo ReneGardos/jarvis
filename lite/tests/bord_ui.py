@@ -181,7 +181,12 @@ async def run(p, name, viewport, touch):
     await say("sæt grafen og tegningen ind i pdf'en"); await page.wait_for_timeout(1500)
     b = await B(); assert [s.get("ref") for s in b["panels"][2]["doc"]["sections"]] == ["p1", "p2"], b["panels"][2]["doc"]
     cut = await page.evaluate("[...document.querySelectorAll('.bd-panel [data-a=close]')].filter((b) => b.getBoundingClientRect().right > b.closest('.bd-panel').getBoundingClientRect().right).length"); assert not cut, "luk-knappen er klippet af"
-    med = await page.evaluate(INK, "dok"); assert med != tom; await shot("2-sat-ind")
+    med = tom
+    for _ in range(60):   # vent, til siden er tegnet om – på en langsom maskine tager det mere end halvandet sekund
+        med = await page.evaluate(INK, "dok")
+        if med != tom: break
+        await page.wait_for_timeout(250)
+    assert med != tom; await shot("2-sat-ind")
     await say("tilføj april 50 til grafen"); await page.wait_for_timeout(1500)
     b = await B(); assert len(b["panels"][0]["chart"]["items"]) == 4, b["panels"][0]["chart"]
     assert await page.evaluate(INK, "dok") != med, "dokumentet følger grafen"

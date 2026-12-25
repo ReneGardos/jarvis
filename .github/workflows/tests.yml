@@ -102,6 +102,7 @@ jobs:
         run: python lite/tests/aktie_chat_ui.py
       - name: Synkronisering – tomt lager sletter intet, gendan fra sikkerhedskopi
         run: python lite/tests/sync_ui.py
+  # Browsertestene er delt i tre job, der kører samtidig: samlet ramte de grænsen på 30 minutter
   lite-ui:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -139,6 +140,17 @@ jobs:
         run: python lite/tests/anim_ui.py
       - name: YouTube-studie (manus → video → godkendelse)
         run: python lite/tests/ytstudio_ui.py
+  lite-ui-2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Playwright + Chromium
+        run: |
+          pip install playwright==1.49.1 pillow pypdf
+          python -m playwright install --with-deps chromium
       - name: Lærred – tegner mens du taler, lytter videre, 3D og video
         run: python lite/tests/sketch_ui.py
       - name: Lærred 2 – hele sætninger, ting der hænger sammen, flyt/større/drej uden AI (computer + telefon)
@@ -159,6 +171,17 @@ jobs:
         run: python lite/tests/grafik2_ui.py
       - name: Design-studie 3 – video, fjern baggrund, links, søgbar PDF, Skriv til design (computer + telefon)
         run: python lite/tests/grafik3_ui.py
+  lite-ui-3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Playwright + Chromium
+        run: |
+          pip install playwright==1.49.1 pillow pypdf
+          python -m playwright install --with-deps chromium
       - name: Konti med et login (Google, GitHub, flere konti)
         run: python lite/tests/accounts_ui.py
       - name: Indstillinger i browseren
