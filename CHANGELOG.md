@@ -1,6 +1,6 @@
 # Changelog
 
-## v401 – SUCCESS MARKETING: nyt design fra bunden
+## v402 – SUCCESS MARKETING: nyt design fra bunden
 
 - **Nyt logo:** et S af ét blankt guldrør, tegnet i 3D. Det ligger i appen, på hjemmesiden og som ikon.
 - **Bureauet står forrest:** øverst navn, logo og en guldmegafon med feltet, hvor du skriver dit mål. Derunder resultaterne. Kunden vælges i et lille felt.
@@ -10,7 +10,7 @@
 - **Ny hjemmeside** i samme stil.
 - **Rettet:** begyndte man på næste opslag i kalenderen, mens det forrige blev gemt, kunne teksten forsvinde.
 
-## v401 – SUCCESS MARKETING: ét login og levende kalender
+## v402 – SUCCESS MARKETING: ét login og levende kalender
 
 - **Forbind konti med ét login:** tryk Forbind ved Facebook og Instagram, LinkedIn, Meta Ads eller WordPress, log ind, og vælg side. Første gang hos Meta og LinkedIn registreres en app; guiden viser trinene. Appen advarer, før et login udløber.
 - **Kalender:** træk opslag til en ny dag eller et nyt tidspunkt med mus eller finger, skift mellem måned og uge, og opret på dagen. Holdet kan skrive opslaget eller planlægge ugen.
@@ -21,6 +21,13 @@
 - **Dynamisk flade:** kun det ændrede tegnes om, tal tæller op, og du ser, hvem der arbejder. Leads trækkes mellem trin i CRM.
 - **Klar til eget domæne:** siden kan udgives alene med appen under `/app/`. Se `docs/SUCCESS_MARKETING.md`.
 - **Sikkerhed:** serverens log skriver ikke længere adresser med nøgler i.
+
+## Boligcases: Jarvis henter selv alle boligerne til salg fra Boliga (app v401)
+
+- Boligsidens og Boligas hjemmesider spærrer robotter ude (Cloudflare). Det respekterer Jarvis. Deres åbne data virker derimod: Jarvis henter nu selv alle boligerne til salg i postnummeret fra Boliga, med Boligsiden som reserve og EDC's søgeside i serverbrowseren til sidst.
+- Ved mange boliger gennemgås de 60 billigste pr. m² grundigt (lokalplan, byggeret, renovering, maks. bud). Koordinaterne følger med, så adresseopslagene springes over.
+- Er Danmarks Statistik nede, beregnes områdets m²-pris ud fra udbudspriserne (median −4 %), og det står på kortet.
+- Kortet centreres på det fundne sted (før kunne det ende over Kiel).
 
 ## App v400 – Tegning: ikke kun huse, og meget mere at rette i
 - **Tegn hvad du vil:** badeværelse, toilet, køkken, værelse, kontor, butik, lager, lejlighed, skur, garage, carport, anneks, drivhus, sauna m.m. "Tegn et badeværelse på 2,4 x 2,5 m med badekar og to vaske" virker i chatten, med tale og i Tegning, uden AI. Eller vælg under ⋯ → Tegn noget nyt.
