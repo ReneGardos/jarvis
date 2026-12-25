@@ -46,6 +46,7 @@ export const CATALOG = {
   vaskeskab:  { navn: "Vaskeskab 120 med to vaske", w: 1200, d: 480, h: 850, kat: "Bad", color: 0xc9a77a },
   badekarfrit:{ navn: "Fritstående badekar", w: 1700, d: 800, h: 580, kat: "Bad", color: 0xfafafa },
   haandklaede:{ navn: "Håndklædetørrer", w: 500, d: 100, h: 1200, kat: "Bad", color: 0xc3c8cc },
+  egen:       { navn: "Egen ting", w: 600, d: 600, h: 900, kat: "Egne", color: 0xb9bec6 },
   trappe:     { navn: "Trappe (lige)", w: 900, d: 3000, h: 2600, kat: "Bygning", color: 0xc9a77a },
 };
 export const KATEGORIER = ["Sove", "Stue", "Køkken", "Bad", "Kontor", "Bygning"];
@@ -140,6 +141,7 @@ export function symbolSVG(t, { sw = 14, cls = "it" } = {}) {
       s.push(Lp(0, hd - 150, 0, -hd + 250), `<path d="M-120 ${-hd + 420} L0 ${-hd + 250} L120 ${-hd + 420}" fill="none"/>`);
       break;
     }
+    case "egen": { const n = String(t.navn || "Egen").replace(/[&<>"]/g, ""), f = Math.min(d * 0.4, (w * 1.5) / Math.max(3, n.length)); s.push(R(-hw, -hd, w, d, 20), `<text x="0" y="${f * 0.35}" font-size="${f.toFixed(0)}" text-anchor="middle" stroke="none" fill="currentColor" font-family="Inter, Arial, sans-serif">${n}</text>`); break; }
     default: s.push(R(-hw, -hd, w, d, 30));
   }
   return `<g class="${cls}" data-item="${t.id}" transform="translate(${t.x} ${-t.y}) rotate(${-(t.rot || 0)})" stroke-width="${sw}">${s.join("")}</g>`;

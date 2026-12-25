@@ -151,6 +151,16 @@ async def run(browser, name, w, h, touch):
     await shot("7-tom-paa-grund")
     # … og der kan tegnes en væg på den
     await page.evaluate("import('./core.js').then(m => 1)"); assert await page.locator("#cadStart").is_hidden() and await page.locator(".pe-udenfor").count() == 1
+    # 6) En carport på en adresse uden skel: den stilles ved huset, og siden kan vælges
+    await page.evaluate("async () => { const O = await import('./objekt.js'), U = (await import('./cad-ui.js')), t = 'tegn en carport på 3,5 x 6 m', b = document.querySelector('#cadPrompt'); b.value = t; document.querySelector('#cadAsk').requestSubmit(); }"); await page.wait_for_timeout(1500)
+    if await page.locator("#cadSheetOv [data-x]").count(): await press("#cadSheetOv [data-x]")
+    assert await model("m.meta?.objekt?.type") == "carport", await model("m.meta")
+    await aabn(); assert "carport" in (await page.inner_text("[data-go='om']")).lower(); await press("[data-go='om']"); await page.wait_for_selector("#luftOv", state="detached", timeout=20000); await page.wait_for_selector("[data-side='vest']")
+    for side in ("vest", "oest"):
+        await press(f"[data-side='{side}']"); await page.wait_for_timeout(300)
+        q = await model("({ h: m.site.udhuse.find(u => u.hus).pts.map(p => p[0]), w: m.walls.map(w => w.x1), foto: !!m.site.foto, a: m.site.adresse })")
+        assert (min(q["h"]) > max(q["w"]) if side == "vest" else max(q["h"]) < min(q["w"])) and q["foto"] and q["a"], f"{name}: carport {side}: {q}"
+    await press("#cadSheetOv [data-x]"); await page.wait_for_timeout(500); await shot("8-carport")
     assert not errors, f"{name}: {errors}"
     print("OK", name, f"hus {bw/1000:.1f} × {bd/1000:.1f} m, grund {sider}"); await ctx.close()
 

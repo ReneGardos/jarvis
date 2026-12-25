@@ -370,6 +370,14 @@ body:not(.cad-max) .ws-top #wsBack { display: none; }
 .fv-rk { display: flex; gap: 8px; overflow-x: auto; } .fv-rk button { flex: none; height: 52px; min-width: 52px; padding: 0; border: 2px solid transparent; border-radius: 9px; background: #1d2024; color: #b6bcc4; font: 13px var(--ui); overflow: hidden; cursor: pointer; } .fv-rk button:not(:has(img)) { padding: 0 12px; } .fv-rk img { display: block; height: 100%; } .fv-rk [aria-pressed="true"] { border-color: var(--accent); }
 .fv-kn { display: flex; flex-wrap: wrap; gap: 8px; } .fv-kn .btn { flex: 1 1 140px; min-height: 48px; }
 
+/* Egne lag, noter og komponenter */
+.ws .pe-lag { display: grid; grid-template-columns: minmax(0, 1fr) 40px 40px 40px; align-items: center; } .ws .pe-lag .pe-toggle span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws .pe-lag select { appearance: none; -webkit-appearance: none; width: 40px; min-height: 40px; padding: 0; border: 0; color: transparent; font-size: 16px; cursor: pointer; background: radial-gradient(circle, var(--c) 0 8px, transparent 9px); } .ws .pe-lag select option { color: var(--text); background: var(--panel2); }
+.ws .pe-lb { min-width: 40px; min-height: 40px; border: 0; border-radius: 9px; background: none; color: var(--muted); font-size: 15px; cursor: pointer; }
+.ws .pe-panel textarea { width: 100%; min-height: 64px; padding: 10px 12px; border: 1px solid transparent; border-radius: 11px; background: var(--panel3); color: var(--text); font: 500 16px/1.4 Inter, system-ui, sans-serif; resize: vertical; } .ws .pe-panel textarea:focus { border-color: var(--accent); outline: 0; }
+.ws .pe-komp { position: relative; } .ws .pe-komp .pe-pal { width: 100%; } .ws .pe-komp .pe-lb { position: absolute; right: 0; top: 0; }
+.ws .pe-svg [data-det] { cursor: pointer; }
+@media (max-width: 700px) { .ws:has(.pe-fly:not([hidden]), .pe-show[open]) .pe-props { display: none; } }   /* værktøjsmenuen må ikke ligge bag panelet */
 /* ---------- Fra adresse: luftfoto, vælg bygninger, grunden (luft-ui.js) ---------- */
 .lf { position: fixed; inset: 0; z-index: 1250; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: #0b0f14; color: #e9eef5; font: 500 14px/1.4 Inter, system-ui, sans-serif; }
 .lf button, .lf input, .lf select { font: inherit; color: inherit; }
