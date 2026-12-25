@@ -187,6 +187,7 @@ export function markConvDeleted(id) {
   for (const [k, t] of Object.entries(d)) if (now - t > 90 * 864e5) delete d[k];          // glem efter 90 dage
   try { localStorage.setItem(DEL_KEY, JSON.stringify(d)); } catch {}
 }
+export function unmarkConvDeleted(id) { const d = readDel(); delete d[String(id)]; try { localStorage.setItem(DEL_KEY, JSON.stringify(d)); } catch {} }
 const isDeletedConv = (id) => !!readDel()[String(id)];
 
 // ---------------- motor (browser) ----------------

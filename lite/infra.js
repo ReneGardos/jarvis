@@ -100,3 +100,74 @@ export function shortcutSteps(r = {}) {
     `Del-arket: lav en genvej mere med \"Modtag tekst/URL'er fra Del-arket\" og POST til ${e.share || "…/api/phone-bridge/share"}.`,
   ];
 }
+
+// ------------------------------------------------------------------ den enkle side (infra-home.js): kun det, der virker uden Mac
+export const TOOLS = [
+  { id: "google", name: "Google-tal", icon: "chart", line: "Klik, søgeord og besøgende på dine websites" },
+  { id: "social", name: "Opslag", icon: "megaphone", line: "Jarvis skriver – du deler fra telefonen" },
+  { id: "media", name: "Video og billeder", icon: "play", line: "Laves på telefonen, gratis" },
+  { id: "phone", name: "Telefonen", icon: "headset", line: "Notifikationer, Del til Jarvis og Siri" },
+];
+
+export const SOCIAL = [
+  { key: "instagram", name: "Instagram" }, { key: "facebook", name: "Facebook" },
+  { key: "linkedin", name: "LinkedIn" }, { key: "tiktok", name: "TikTok" },
+];
+
+/** Ændring i procent som tekst med fortegn; ingen værdi → "" (vi finder ikke på noget). */
+export function change(v) {
+  if (typeof v !== "number" || !isFinite(v)) return "";
+  const r = Math.round(v);
+  return r === 0 ? "±0 %" : `${r > 0 ? "+" : "−"}${Math.abs(r)} %`;
+}
+export const changeTone = (v) => (typeof v !== "number" || !isFinite(v) || Math.round(v) === 0 ? "" : v > 0 ? "up" : "down");
+
+/** Tal med tusindtalsprik (dansk). */
+export const num = (v) => (typeof v === "number" && isFinite(v) ? Math.round(v).toLocaleString("da-DK") : "–");
+
+/** Tekst → sikker HTML, hvor adresser bliver links (fx Googles "slå API'et til her"). esc gives udefra. */
+export function linkify(text, esc) {
+  return String(text || "").split(/(https:\/\/[^\s<>"']+)/g).map((part, i) => {
+    if (i % 2 === 0) return esc(part);
+    const url = part.replace(/[.,)]+$/, ""), rest = part.slice(url.length);
+    return `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url.includes("console.") ? "Slå det til her" : url)}</a>${esc(rest)}`;
+  }).join("");
+}
+
+/** De nøgletal, kortet for ét website viser – kun dem Google faktisk har sendt. */
+export function siteStats(site = {}) {
+  const out = [];
+  const s = site.search?.now, sc = site.search?.change_pct || {};
+  if (s) {
+    out.push({ label: "Klik fra Google", value: num(s.clicks), change: change(sc.clicks), tone: changeTone(sc.clicks) });
+    out.push({ label: "Visninger i Google", value: num(s.impressions), change: change(sc.impressions), tone: changeTone(sc.impressions) });
+  }
+  const v = site.visits, vc = v?.change_pct || {};
+  if (v) {
+    out.push({ label: "Besøgende", value: num(v.users), change: change(vc.activeUsers), tone: changeTone(vc.activeUsers) });
+    out.push({ label: "Besøg", value: num(v.sessions), change: change(vc.sessions), tone: changeTone(vc.sessions) });
+  }
+  return out;
+}
+
+/** Hvad Google-kortet skal vise: "connect" | "setup" | "empty" | "sites". */
+export function googleState(ov) {
+  if (!ov) return "loading";
+  if (!ov.connected) return ov.can_connect === false ? "setup" : "connect";
+  return (ov.sites || []).length ? "sites" : "empty";
+}
+
+/** Platform-tekst klar til at dele; Instagram og TikTok tager ikke tekst med fra Del-arket, så den kopieres også. */
+export function shareHint(platform) {
+  return ["instagram", "tiktok"].includes(platform)
+    ? "Teksten kopieres – vælg appen, og sæt den ind som billedtekst."
+    : "Vælg appen i Del-menuen. Teksten er også kopieret, hvis appen ikke tager den med.";
+}
+
+/** iPhone, Android eller computer – så telefonsiden kun viser det, der passer. */
+export function deviceKind(ua = "", touch = 0, platform = "") {
+  if (/iP(hone|od)/.test(ua)) return "iphone";
+  if (/iPad/.test(ua) || (platform === "MacIntel" && touch > 1)) return "iphone";
+  if (/Android/.test(ua)) return "android";
+  return "computer";
+}
