@@ -48,7 +48,7 @@ def test_fresh_database_and_idempotent_rerun():
     wipe()
     run_migrations()
     run_migrations()  # anden kørsel må ikke fejle
-    assert sql("SELECT version_num FROM alembic_version", fetch=True)[0][0][0] == "0020"
+    assert sql("SELECT version_num FROM alembic_version", fetch=True)[0][0][0] == "0021"
     for t in OWNED:
         assert "user_id" in columns(t), t
     assert {"role", "status", "org_id"} <= columns("users")
@@ -57,7 +57,8 @@ def test_fresh_database_and_idempotent_rerun():
     assert "max_steps" in columns("agent_settings")
     assert {"embedding", "embed_model"} <= columns("memories")
     assert {"stable_id", "bridge_id", "permission_level", "online"} <= columns("network_devices")
-    assert {"level", "approval", "idempotency_key", "expires_at", "network_device_id"} <= columns("device_actions")
+    assert {"level", "approval", "idempotency_key", "expires_at", "network_device_id", "control", "progress"} <= columns("device_actions")
+    assert {"status", "controller", "device_seen_at"} <= columns("remote_sessions")
     assert {"settings", "network", "last_scan_at"} <= columns("devices")
 
 
@@ -71,7 +72,7 @@ def test_concurrent_cold_starts_migrate_safely():
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT) for _ in range(3)]
     results = [(p.wait(timeout=180), p.stdout.read().decode()[-2000:]) for p in procs]
     assert all(rc == 0 for rc, _ in results), results
-    assert sql("SELECT version_num FROM alembic_version", fetch=True)[0][0][0] == "0020"
+    assert sql("SELECT version_num FROM alembic_version", fetch=True)[0][0][0] == "0021"
 
 
 def test_concurrent_first_start_creates_exactly_one_owner():

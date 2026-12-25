@@ -29,6 +29,8 @@ class ActionError(Exception):
 class Ctx:
     cfg: dict
     run: Callable[..., subprocess.CompletedProcess] = field(default=None)  # type: ignore[assignment]
+    pc: bool = False                       # Windows/Linux: brug handlingerne i pc.py
+    tick: Callable[[str], None] | None = None   # meld et skridt i en opgave; venter ved pause og kaster ActionError ved stop
 
     def __post_init__(self):
         if self.run is None:
@@ -225,11 +227,12 @@ def clipboard_write(a, ctx):
 
 
 def list_dir(a, ctx):
-    p = allowed_path(a.get("path") or ctx.cfg["folders"][0], ctx.cfg["folders"])
+    roots = [str(Path(os.path.expanduser(f)).resolve()) for f in ctx.cfg["folders"] if os.path.isdir(os.path.expanduser(f))]
+    p = allowed_path(a.get("path") or (roots[0] if roots else ctx.cfg["folders"][0]), ctx.cfg["folders"])
     if not p.is_dir():
         raise ActionError("Ikke en mappe")
     items = sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower()))
-    return {"path": str(p), "items": [{"name": x.name, "dir": x.is_dir(), "size": x.stat().st_size if x.is_file() else None}
+    return {"path": str(p), "parent": str(p.parent) if str(p) not in roots else "", "folders": roots, "items": [{"name": x.name, "dir": x.is_dir(), "size": x.stat().st_size if x.is_file() else None}
                                       for x in items if not x.name.startswith(".")][:200]}
 
 
@@ -241,6 +244,78 @@ def read_file(a, ctx):
     if b"\0" in data[:2000]:
         raise ActionError("Det er ikke en tekstfil")
     return {"path": str(p), "text": data.decode("utf-8", errors="replace"), "truncated": p.stat().st_size > MAX_READ}
+
+
+MAX_FILE = 1_000_000
+
+
+def file_get(a, ctx):
+    """Hent en fil (højst 1 MB) fra en tilladt mappe – også billeder og PDF."""
+    p = allowed_path(a["path"], ctx.cfg["folders"])
+    if not p.is_file():
+        raise ActionError("Filen findes ikke")
+    if p.stat().st_size > MAX_FILE:
+        raise ActionError(f"Filen er for stor ({p.stat().st_size / 1e6:.1f} MB) – højst 1 MB kan sendes gennem Jarvis")
+    return {"name": p.name, "size": p.stat().st_size, "data": base64.b64encode(p.read_bytes()).decode()}
+
+
+def file_put(a, ctx):
+    """Læg en fil i en tilladt mappe. Findes navnet, får den nye fil et nummer – intet overskrives."""
+    folder = allowed_path(a.get("folder") or ctx.cfg["folders"][-1], ctx.cfg["folders"])
+    name = os.path.basename(str(a["name"]).replace("\\", "/")).strip().lstrip(".")
+    if not folder.is_dir() or not name:
+        raise ActionError("Mappen eller navnet er ugyldigt")
+    try:
+        data = base64.b64decode(str(a["data"]), validate=True)
+    except ValueError:
+        raise ActionError("Filen kom ikke rigtigt frem") from None
+    if len(data) > MAX_FILE:
+        raise ActionError("Højst 1 MB")
+    p, n = folder / name, 1
+    while p.exists():
+        n += 1
+        p = folder / f"{Path(name).stem} ({n}){Path(name).suffix}"
+    p.write_bytes(data)
+    return {"path": str(p), "size": len(data)}
+
+
+def file_op(a, ctx):
+    """Ny mappe, omdøb, flyt, kopiér – og smid ud (flyttes til Jarvis' egen papirkurv, slettes aldrig helt)."""
+    import shutil
+
+    from jarvis_mac import config
+    op, src = str(a["op"]), allowed_path(a["path"], ctx.cfg["folders"])
+    roots = {Path(os.path.expanduser(f)).resolve() for f in ctx.cfg["folders"]}
+    if op == "mkdir":
+        src.mkdir(parents=False, exist_ok=False)
+        return {"path": str(src)}
+    if src in roots:
+        raise ActionError("Selve mappen kan ikke flyttes eller slettes")
+    if not src.exists():
+        raise ActionError("Filen findes ikke")
+    if op == "trash":
+        bin_ = config.HOME / "papirkurv"
+        bin_.mkdir(parents=True, exist_ok=True)
+        dst = bin_ / f"{int(time.time())}-{src.name}"
+        shutil.move(str(src), str(dst))
+        return {"trashed": src.name, "path": str(dst)}
+    if op not in ("rename", "move", "copy"):
+        raise ActionError("Ukendt filhandling")
+    to = str(a.get("to") or "").strip()
+    dst = allowed_path(str(src.parent / os.path.basename(to)) if op == "rename" else to, ctx.cfg["folders"])
+    if not to:
+        raise ActionError("Mangler det nye navn")
+    if dst.is_dir() and op != "rename":
+        dst = dst / src.name
+    if dst.exists():
+        raise ActionError("Der findes allerede noget med det navn")
+    (shutil.copytree if src.is_dir() else shutil.copy2)(src, dst) if op == "copy" else shutil.move(str(src), str(dst))
+    return {"path": str(dst)}
+
+
+def remote_start(a, ctx):
+    from jarvis_mac import live
+    return live.start(a, ctx)
 
 
 def _maybe_confirm(ctx, text):
@@ -589,8 +664,12 @@ def _client(ctx):
 def _tell(ctx, text: str) -> None:
     """Besked til dig: notifikation på Mac'en + push på telefonen (hvis notifikationer er slået til i appen)."""
     try:
-        ctx.osa(f"display notification {q(text[:200])} with title \"Jarvis\" sound name \"Glass\"")
-    except ActionError:
+        if ctx.pc:
+            from jarvis_mac import pc
+            pc.HANDLERS["notify"]({"text": text[:200]}, ctx)
+        else:
+            ctx.osa(f"display notification {q(text[:200])} with title \"Jarvis\" sound name \"Glass\"")
+    except Exception:  # noqa: BLE001 – beskeden på skærmen er en bonus
         pass
     try:
         _client(ctx).call("POST", "/api/device/tell", {"text": text[:400]}, timeout=15)
@@ -628,10 +707,15 @@ def scroll(a, ctx):
 
 
 def computer_task(a, ctx):
+    return run_task(a, ctx)
+
+
+def run_task(a, ctx, io=None):
+    """En hel opgave med autopiloten – ens på alle systemer (io = øjne og hænder)."""
     from jarvis_mac import autopilot as ap
     task = str(a["task"])
     steps = max(3, min(60, int(float(a.get("max_steps") or 30))))
-    res = ap.run(task, ctx, _ask(ctx), lambda t: _tell(ctx, t), start_url=str(a.get("start_url") or ""), max_steps=steps)
+    res = ap.run(task, ctx, _ask(ctx), lambda t: _tell(ctx, t), start_url=str(a.get("start_url") or ""), max_steps=steps, io=io, tick=ctx.tick)
     import re
     shown = re.sub(r"(N[ØO]GLE|CLIENT_ID|CLIENT_SECRET)\s*:\s*\S+", r"\1: [skjult]", res["result"])   # nøgler vises aldrig i notifikationer
     _tell(ctx, "Færdig: " + shown[:160])
@@ -681,6 +765,7 @@ HANDLERS: dict[str, Callable[[dict, Ctx], dict]] = {
     "hotkey": hotkey, "run_shortcut": run_shortcut, "generate_image": generate_image, "shell": shell,
     "ha_states": ha_states, "ha_service": ha_service, "ha_overview": ha_overview, "ha_camera": ha_camera, "browser_task": browser_task,
     "sms_read": sms_read, "sms_send": sms_send, "eboks_list": eboks_list, "speak_audio": speak_audio,
+    "file_get": file_get, "file_put": file_put, "file_op": file_op, "remote_start": remote_start,
     "click": click, "scroll": scroll, "computer_task": computer_task, "eboks_fetch": eboks_fetch,
     "net_scan": _net("act_scan"), "net_control": _net("act_control"), "net_play": _net("act_play"), "net_mirror": net_mirror,
 }
@@ -703,7 +788,11 @@ def execute(action: str, args: dict, ctx: Ctx) -> tuple[bool, dict, str]:
     if action not in capabilities(ctx.cfg):
         return False, {}, f"'{action}' er slået fra på denne Mac"
     try:
-        return True, HANDLERS[action](args or {}, ctx), ""
+        fn = HANDLERS[action]
+        if ctx.pc:
+            from jarvis_mac import pc
+            fn = pc.HANDLERS.get(action, fn)
+        return True, fn(args or {}, ctx), ""
     except (ActionError, _android.AdbError) as e:
         return False, {}, str(e)
     except subprocess.TimeoutExpired:
