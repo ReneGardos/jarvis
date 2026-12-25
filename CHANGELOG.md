@@ -71,6 +71,15 @@
 - Er Danmarks Statistik nede, beregnes områdets m²-pris ud fra udbudspriserne (median −4 %), og det står på kortet.
 - Kortet centreres på det fundne sted (før kunne det ende over Kiel).
 
+## v411 – Tegning: ny navigation og nyt udseende
+
+- **Én bjælke i stedet for tre rækker menu** på telefonen. Titlen er en menu: tryk på den for at skifte side, og på ‹ for oversigten.
+- **Tegninger** åbner som et galleri med rigtige miniaturer af plan, snit, facader, tag, el, kloak og vægopslag. **Projekt** åbner med nøgletal for huset.
+- **Find eller spørg** (Ctrl/⌘ K): ét felt, der finder alle funktioner, tegninger, værktøjer, møbler, filer og projekter – også med stavefejl. Skriver man en sætning, får Jarvis den som besked. Menuen ⋯ med 17 linjer er væk; alt ligger her i grupper.
+- **Lyst papir i Plan**, så vægge, gulve og møbler er nemme at se. Slås fra under Lag.
+- På telefonen sidder ＋ Indsæt nede ved tommelfingeren (den dækkede før knappen Lag).
+- Roligere sider: nøgletal i én stribe, ens knapper, og cm-mærker ved trange steder vises først, når man zoomer ind.
+
 ## App v400 – Tegning: ikke kun huse, og meget mere at rette i
 - **Tegn hvad du vil:** badeværelse, toilet, køkken, værelse, kontor, butik, lager, lejlighed, skur, garage, carport, anneks, drivhus, sauna m.m. "Tegn et badeværelse på 2,4 x 2,5 m med badekar og to vaske" virker i chatten, med tale og i Tegning, uden AI. Eller vælg under ⋯ → Tegn noget nyt.
 - **Præcise mål:** rum får de indvendige mål, du siger, og små bygninger de udvendige. Før blev et bad på 2,4 x 2,5 m til 2,4 x 3,6 m med sadeltag. Et rum inde i en bygning har nu hverken tag, facader eller have.

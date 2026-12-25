@@ -1,0 +1,107 @@
+/* Tegning – nyt udseende og navigation (cad-nav.js). Lægger sig oven på cad.css.
+   Én bjælke · oversigter med miniaturer · ét søgefelt til alt · lyst papir i Plan. */
+.ws { --bg: #0b0d11; --panel: #13161c; --panel2: #1a1e26; --panel3: #262b35; --line: rgba(255,255,255,.07); --line-strong: rgba(255,255,255,.13); --muted: #97a1af; --island: rgba(19,22,28,.95); --hvid: #f3f5f8; }
+.ws :is(.pe-toolbar, .pe-float, .v3d-bar, .v3d-views, .cad-ask, .pe-props, .lvl-sw) { -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3); box-shadow: 0 8px 30px rgba(4,8,14,.28); }
+
+/* ---- Bjælken ---- */
+.ws-modes button { position: relative; z-index: 1; transition: color .18s; }
+.ws-modes button[aria-selected="true"], body:not(.cad-max) .ws-modes button[aria-selected="true"] { background: none !important; color: #0c1016; }
+.ws-modes button[aria-selected="true"] svg { color: inherit; }
+.nv-flyt { position: absolute; left: 0; top: 0; border-radius: 10px; background: var(--hvid); transition: transform .28s cubic-bezier(.2,.8,.2,1), width .28s cubic-bezier(.2,.8,.2,1); pointer-events: none; }
+.nv-side { display: flex; align-items: center; gap: 2px; min-width: 0; position: relative; } .nv-side[hidden] { display: none; }
+.nv-titel { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 44px; padding: 0 8px; border: 0; border-radius: 10px; background: none; color: var(--text); font: 650 17px var(--ui); cursor: pointer; } .nv-titel b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; } .nv-titel svg { width: 18px; height: 18px; color: var(--muted); } .nv-titel:hover { background: var(--panel3); }
+.nv-bl { display: flex; margin-left: auto; } .nv-bl svg { width: 19px; height: 19px; }
+.nv-menu { position: absolute; z-index: 60; left: 44px; top: calc(100% + 6px); width: 260px; max-width: calc(100cqw - 60px); max-height: calc(100cqh - 90px); overflow: auto; display: grid; gap: 2px; padding: 8px; background: var(--panel2); border: 1px solid var(--line-strong); border-radius: 18px; box-shadow: 0 18px 50px rgba(0,0,0,.5); animation: nvind .16s cubic-bezier(.2,.8,.2,1); }
+.nv-menu button { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 12px; border: 0; border-radius: 11px; background: none; color: var(--text); font: 550 15px var(--ui); text-align: left; cursor: pointer; } .nv-menu button svg { width: 20px; height: 20px; color: var(--muted); } .nv-menu button:hover { background: var(--panel3); } .nv-menu [aria-current] { background: var(--accent-soft); color: var(--accent-ink); } .nv-menu [aria-current] svg { color: inherit; }
+.ws .cad-more > summary.nv-find { width: auto; display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 12px; border-radius: 13px; background: var(--panel3); color: var(--text); font: 600 14px var(--ui); cursor: pointer; } .nv-find svg { width: 19px; height: 19px; } .nv-find svg + svg { display: none; }
+.nv-find kbd { font: 550 11.5px var(--ui); color: var(--muted); }
+.ws .cad-more .cad-menu { display: none !important; }
+.ws-ib.ws-askbtn { display: none !important; }
+
+/* Tegninger og Projekt: ingen fanerække. Brede skærme har siderne til venstre, resten bruger oversigten og titlen */
+.ws.has-sub:is([data-mode="docs"], [data-mode="proj"]) .ws-sub { display: none !important; }
+.ws-sub button { display: inline-flex; align-items: center; gap: 9px; } .ws-sub button svg { width: 19px; height: 19px; }
+.ws.has-sub[data-mode="build"] .ws-sub { padding: 5px 12px; justify-content: center; gap: 2px; }
+@container ws (min-width: 1000px) {
+  .ws.has-sub:is([data-mode="docs"], [data-mode="proj"]) { grid-template-columns: 216px minmax(0, 1fr); } .ws.has-sub:is([data-mode="docs"], [data-mode="proj"]) .ws-top { grid-column: 1 / -1; }
+  .ws.has-sub:is([data-mode="docs"], [data-mode="proj"]) .ws-sub { display: flex !important; grid-row: 3; grid-column: 1; flex-direction: column; justify-content: flex-start; gap: 3px; padding: 14px 10px; border: 0; border-right: 1px solid var(--line); overflow: hidden auto; }
+  .ws.has-sub:is([data-mode="docs"], [data-mode="proj"]) .ws-stage { grid-column: 2; }
+  .ws-sub button { justify-content: flex-start; padding: 0 12px !important; } .ws-sub button svg { color: var(--muted); } .ws-sub button[aria-selected="true"] svg { color: inherit; }
+  .nv-side { display: none; }
+}
+@container ws (max-width: 999px) { .ws[data-side] .ws-top .cad-proj { display: none; } }
+@container ws (min-width: 700px) and (max-width: 999px) { .ws-modes { position: relative; left: auto; top: auto; } }
+@container ws (min-width: 1000px) and (max-width: 1099px) { .ws-modes { position: absolute; left: 50%; margin: 0; transform: translateX(-50%); } .ws-end { margin-left: auto; } .nv-find kbd { display: none; } }
+@container ws (min-width: 700px) and (max-width: 999px) { .nv-bl { margin-left: 4px; } .nv-find span, .nv-find kbd { display: none; } }
+@container ws (max-width: 1449px) { .nv-find kbd { display: none; } }
+@container ws (min-width: 1000px) and (max-width: 1279px) { .nv-find span { display: none; } .ws .cad-more > summary.nv-find { width: 46px; padding: 0; justify-content: center; } }
+
+/* ---- Oversigter ---- */
+.nv-h { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; margin: 4px 0 20px; } body .cad-app.ws .nv-h h2 { margin: 0; font: 680 26px/1.15 var(--ui) !important; letter-spacing: -.02em !important; text-transform: none; color: var(--text) !important; } .nv-h p { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+.nv-gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 22px 18px; }
+.nv-kort { display: grid; gap: 2px; padding: 0; border: 0; background: none; color: var(--text); text-align: left; font-family: var(--ui); cursor: pointer; align-content: start; } .nv-kort b { margin-top: 9px; font-size: 15px; font-weight: 620; } .nv-kort small { font-size: 12.5px; color: var(--muted); }
+.nv-ark { display: grid; place-items: center; aspect-ratio: 4 / 3; border-radius: 14px; background: #fff; color: #b9c1cc; overflow: hidden; transition: transform .2s cubic-bezier(.2,.8,.2,1), box-shadow .2s; box-shadow: 0 1px 2px rgba(0,0,0,.4); } .nv-ark svg { width: 34px; height: 34px; } .nv-ark img { width: 100%; height: 100%; object-fit: contain; padding: 8px; box-sizing: border-box; animation: nvtone .25s; }
+.nv-kort:hover .nv-ark { transform: translateY(-3px); box-shadow: 0 14px 34px rgba(0,0,0,.42); } .nv-kort:active .nv-ark { transform: scale(.975); }
+.nv-tal { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1px; margin-bottom: 22px; border-radius: 18px; overflow: hidden; background: var(--line); }
+.nv-t { display: grid; align-content: start; gap: 4px; padding: 16px 18px; border: 0; background: var(--panel); color: var(--text); font-family: var(--ui); text-align: left; } button.nv-t { cursor: pointer; } button.nv-t:hover { background: var(--panel2); } .nv-t small { font-size: 13px; color: var(--muted); } .nv-t b { font-size: 22px; font-weight: 660; letter-spacing: -.015em; font-variant-numeric: tabular-nums; } .nv-t i { font-style: normal; font-size: 12.5px; color: var(--muted); } .nv-t.ok b { color: var(--ok); } .nv-t.warn b { color: var(--warn); }
+.nv-liste { border-radius: 18px; background: var(--panel); overflow: hidden; }
+.nv-rk { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 68px; padding: 10px 16px; border: 0; background: none; color: var(--text); font-family: var(--ui); text-align: left; cursor: pointer; } .nv-rk + .nv-rk { border-top: 1px solid var(--line); } .nv-rk:hover { background: var(--panel2); } .nv-rk > svg:first-child { color: var(--accent); } .nv-rk > svg:last-child { width: 18px; color: var(--muted); } .nv-rk span { flex: 1; min-width: 0; display: grid; gap: 2px; } .nv-rk b { font-size: 15.5px; font-weight: 620; } .nv-rk small { font-size: 13px; color: var(--muted); }
+.nv-tom { display: grid; justify-items: center; gap: 8px; padding: 14vh 20px; text-align: center; } .nv-tom > svg { width: 40px; height: 40px; color: var(--accent); } .nv-tom b { font-size: 19px; } .nv-tom p { margin: 0 0 10px; color: var(--muted); }
+
+/* ---- Find eller spørg ---- */
+.ws .pl-have .seg button[aria-pressed="true"] { background: var(--hvid); color: #0c1016; }
+.nv-ov { outline: 0; position: fixed; inset: 0; z-index: 90; display: grid; justify-items: center; align-items: start; padding: max(9cqh, 12px) 16px 16px; background: rgba(5,7,10,.55); animation: nvtone .14s; } .nv-ov.ud { opacity: 0; transition: opacity .15s; pointer-events: none; }
+.nv-p { width: min(680px, 100%); max-height: 78cqh; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--panel2); border: 1px solid var(--line-strong); border-radius: 22px; box-shadow: 0 30px 90px rgba(0,0,0,.6); overflow: hidden; animation: nvind .2s cubic-bezier(.2,.8,.2,1); }
+.nv-s { display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 8px 8px 18px; border-bottom: 1px solid var(--line); } .nv-s > svg { color: var(--accent); } .ws .nv-s input { flex: 1; min-width: 0; height: 46px; margin: 0; padding: 0; border: 0 !important; outline: 0; background: none !important; box-shadow: none !important; color: var(--text); font: 450 18px var(--ui); }
+.nv-r { overflow: auto; overscroll-behavior: contain; padding: 8px 12px 14px; }
+body .cad-app.ws .nv-r h4 { margin: 14px 6px 8px; font: 600 13px var(--ui) !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--muted) !important; }
+.nv-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(142px, 1fr)); gap: 6px; }
+.nv-fl { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 12px; border: 0; border-radius: 12px; background: rgba(255,255,255,.045); color: var(--text); font: 550 13.5px/1.2 var(--ui); text-align: left; cursor: pointer; } .nv-fl svg { width: 20px; height: 20px; color: var(--accent); } .nv-fl:hover { background: var(--panel3); } .nv-fl:active { transform: scale(.97); }
+.nv-x { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 50px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: var(--text); font: 550 15.5px var(--ui); text-align: left; cursor: pointer; } .nv-x span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .nv-x small { color: var(--muted); font-size: 12.5px; } .nv-x svg { width: 21px; height: 21px; color: var(--accent); } .nv-x:hover, .nv-x.on { background: var(--panel3); }
+
+/* ---- Siderne: roligere tal, noter og knapper ---- */
+.ws .cad-pane:not(.full):not(.ws-design) { animation: nvside .2s cubic-bezier(.2,.8,.2,1); }
+.ws .cad-pane:not(.full) .cad-kpi { display: flex; flex-wrap: nowrap; gap: 0; border-radius: 16px; background: var(--panel); overflow-x: auto; scrollbar-width: none; } .ws .cad-pane:not(.full) .cad-kpi > div { flex: 1 0 auto; min-width: 84px; padding: 12px 16px; border-radius: 0; background: none; } .ws .cad-pane:not(.full) .cad-kpi > div + div { border-left: 1px solid var(--line); } .ws .cad-kpi:empty { display: none !important; }
+.ws[data-mode="build"] .cd-btn, .ws[data-mode="build"] .cd-undo { display: none; }
+.ws .kl-note { padding: 0; background: none; color: var(--muted); font-size: 13.5px; } .ws .kl-note.ok { color: var(--ok); }
+.ws .cad-sheet, .ws .kl-sheet { border-radius: 14px; }
+.ws .seg { background: var(--panel2); } .ws .seg button[aria-selected="true"], .ws .ds-nav button[aria-selected="true"] { background: var(--hvid); color: #0c1016; }
+
+/* ---- Plan og 3D: Indsæt ved tommelfingeren på telefon ---- */
+.ws .cd-btn { border-color: transparent; background: var(--accent); color: #04161d; } .ws .cd-btn b { background: rgba(4,22,29,.14); color: inherit; }
+@container ws (max-width: 699px) {
+  .ws .nv-find span, .ws .nv-find kbd, .nv-find svg:first-child { display: none; } .nv-find svg + svg { display: block; width: 21px; height: 21px; } .ws .cad-more > summary.nv-find { width: 46px; padding: 0; justify-content: center; }
+  body .ws .cd-btn, body .ws .cd-btn.k3d, body:has(#plProeve) .ws .cd-btn.k3d { left: auto; right: 10px; top: auto; bottom: 84px; width: 54px; height: 54px; padding: 0; justify-content: center; border-radius: 18px; } .ws .cd-btn b { background: none; font-size: 30px; font-weight: 400; } .ws .cd-btn span { display: none; }
+  body .ws .cd-menu, body .ws .cd-menu.k3d { top: auto; bottom: 84px; left: 10px; right: 10px; width: auto; max-height: min(420px, calc(100% - 160px)); z-index: 24; } body .ws .cd-undo { left: 10px; top: 66px; }
+  .ws #planEditor:has(.pe-props:not(:empty)) .cd-btn, .ws #planEditor:has(.pe-tip:not([hidden])) .cd-btn, .ws #planEditor:has(.pe-fly:not([hidden])) .cd-btn, .ws .v3d:has(.cd-bar:not([hidden])) .cd-btn, .ws .v3d:has(.v3d-lay[open]) .cd-btn { display: none; }
+  .ws[data-side] .ws-adr { display: none; } .ws-end { gap: 0; } .ws .lvl-sw { left: 72px; }
+  body:not(.cad-max) .ws-modes { position: relative; left: auto; right: auto; top: auto; bottom: auto; }
+  .ws .cad-pane:not(.full) .cad-kpi > div { flex: 1 1 0; min-width: 0; padding: 11px 9px 11px 11px; } .ws .cad-kpi span { font-size: 11.5px; } .ws .cad-kpi b { font-size: 15.5px; }
+  .nv-bl, .ws[data-side] .ws-talkbtn { display: none; }
+  body:not(.cad-max) .ws-top { padding-top: 2px; } .nv-side { flex: 1 1 0; } .nv-titel { font-size: 18px; }
+  .nv-gal { grid-template-columns: 1fr 1fr; gap: 18px 12px; } .nv-h { margin: 2px 0 16px; } .nv-h .btn { width: 100%; } body .cad-app.ws .nv-h h2 { font-size: 24px !important; }
+  .nv-tal { grid-template-columns: 1fr 1fr; } .nv-t { padding: 14px; } .nv-t b { font-size: 19px; }
+  .nv-ov { padding: 0; align-items: end; } .nv-p { max-height: none; height: min(88cqh, 720px); border-radius: 24px 24px 0 0; border-width: 1px 0 0; animation-name: nvop; } .nv-g { grid-template-columns: 1fr 1fr; }
+}
+@keyframes nvind { from { opacity: 0; transform: translateY(-8px) scale(.985); } } @keyframes nvop { from { transform: translateY(40%); } } @keyframes nvtone { from { opacity: 0; } } @keyframes nvside { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .nv-ov, .nv-p, .nv-menu, .nv-ark img, .ws .cad-pane { animation: none !important; } .nv-flyt { transition: none; } }
+
+/* ---- Plan på lyst papir ---- */
+.ws.lys .pe-wrap, .ws.lys .pe-svg { background: #eef1f4; } .ws.lys .pe-bg { fill: #eef1f4; }
+.ws.lys .pe-grid { stroke: rgba(22,40,60,.045); } .ws.lys .pe-grid.maj { stroke: rgba(22,40,60,.09); }
+.ws.lys .pe-wallfill.ext { fill: #20262f; } .ws.lys .pe-wallfill.int { fill: #4a5461; } .ws.lys .pe-wallfill.layered { fill: #fff; stroke: #20262f; } .ws.lys .pe-wallfill.sel { fill: #12a5d0; } .ws.lys .pe-wallfill.layered.sel { fill: #cdeefa; stroke: #0b8fb8; }
+.ws.lys .pe-lay { stroke: rgba(32,38,47,.42); } .ws.lys .pe-zig { stroke: #c99a18; } .ws.lys .pe-hatch { stroke: rgba(170,90,50,.42); }
+.ws.lys .pe-open { stroke: #20262f; } .ws.lys .pe-win { stroke: #1583cf; } .ws.lys .pe-door { stroke: #7b8694; }
+.ws.lys .pe-room { fill: rgba(255,255,255,.18); } .ws.lys .pe-room.wet { fill: rgba(86,156,235,.14); }
+.ws.lys .pe-dim, .ws.lys .pe-tick { stroke: #8b96a4; } .ws.lys .pe-dimtxt { fill: #4b5563; } .ws.lys .pe-label { fill: #171c23; paint-order: stroke; stroke: rgba(255,255,255,.75); stroke-width: calc(var(--s) * 3px); stroke-linejoin: round; } .ws.lys .pe-area { fill: #4b5563; paint-order: stroke; stroke: rgba(255,255,255,.75); stroke-width: calc(var(--s) * 2.5px); }
+.ws.lys :is(.pe-seltxt, .pe-dyn) { fill: #0a6f90; stroke: #fff; } .ws.lys .pe-cross line { stroke: #20262f; } .ws.lys .pe-hit:hover { stroke: rgba(18,165,208,.18); }
+.ws.lys .pe-item :is(rect, ellipse, circle, path, line) { stroke: #59636f; } .ws.lys .pe-item > :is(rect, circle, ellipse):first-child { fill: rgba(255,255,255,.72); } .ws.lys .pe-item .soft { fill: rgba(30,45,60,.05); } .ws.lys .pe-item.sel :is(rect, ellipse, circle, path, line) { stroke: #0b8fb8; }
+.ws.lys .pe-axis { stroke: #9aa6b4; opacity: .5; } .ws.lys .pe-axb { fill: #fff; stroke: #9aa6b4; } .ws.lys .pe-axt { fill: #4b5563; }
+.ws.lys .pe-tag :is(rect, circle) { fill: #fff; stroke: #1583cf; } .ws.lys .pe-tag text { fill: #0f5f97; } .ws.lys .pe-tag.door :is(rect, circle) { stroke: #a4adb8; } .ws.lys .pe-tag.door text { fill: #4b5563; }
+.ws.lys .pe-secdot { fill: #fff; } .ws.lys .pe-fit rect { fill: #fff; stroke: rgba(22,40,60,.16); stroke-width: calc(var(--s) * 1px); } .ws.lys .pe-fit.smal text { fill: #a35a00; } .ws.lys .pe-fit.trang text { fill: #c62828; } .ws.lys .pe-fit.smal line { stroke: #d98a1f; }
+.ws.lys .pe-udim { stroke: #0b8fb8; } .ws.lys .pe-udimt { fill: #0a6f90; } .ws.lys .pe-grund { fill: rgba(80,150,90,.07); } .ws.lys .cg svg.cg-l line { stroke: #0b8fb8; }
+.cd-hud line { filter: drop-shadow(0 0 1px rgba(0,0,0,.9)); }
+/* Egne streger og noter i "automatisk" farve er lyse på mørkt papir – og mørke på lyst */
+.ws.lys .pe-svg [stroke="#e9eef5"] { stroke: #1b1d21; } .ws.lys .pe-svg [fill="#e9eef5"] { fill: #1b1d21; }
+.ws.lys .pe-udenfor { fill: #eef1f4; fill-opacity: .72; }
+.ws.lys .pe-svg text[fill="#e9eef5"] { stroke: rgba(255,255,255,.85); }
