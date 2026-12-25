@@ -38,7 +38,7 @@ async def run(p, name, viewport):
         except Exception:
             pass
     t = await page.inner_text("#wnCard")
-    assert "Nyt i Jarvis" in t and "SUCCESS MARKETING" in t, t
+    assert "Nyt i Jarvis" in t and "Teknik" in t, t
     assert await page.locator("#wnCard [data-wn-go]").count() == 1                 # kun det nyeste – forsiden skal være kort
     assert await page.locator(".dash-quick [data-go='live']").count() == 1
     if SHOTS: await page.screenshot(path=str(SHOTS / f"nyt-{name}.png"))

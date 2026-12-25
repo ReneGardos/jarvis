@@ -282,6 +282,9 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
   sb.push(`<text x="${ob.minX.toFixed(0)}" y="${(sbY + fs * 1.3).toFixed(0)}" font-size="${(fs * 0.7).toFixed(0)}">0</text><text x="${(ob.minX + 5000).toFixed(0)}" y="${(sbY + fs * 1.3).toFixed(0)}" font-size="${(fs * 0.7).toFixed(0)}" text-anchor="middle">5 m</text>`);
   const tbW = Math.min(vw * 0.46, 9000 * Math.max(0.9, k)), tbH = fs * 5.2, tbX = vx + vw - tbW - 200, tbY = vy + vh - tbH - 200;
   const net = rooms.reduce((s, r) => s + r.area, 0);
+  // Revisionsliste over titelfeltet (de seneste seks)
+  const revs = ark ? [] : (m.rev || []).slice(-6), rvH = fs * 0.95, rvY = tbY - (revs.length + 1) * rvH;
+  const revSvg = !revs.length ? "" : `<g font-size="${(fs * 0.6).toFixed(0)}" fill="#222"><rect x="${tbX.toFixed(0)}" y="${rvY.toFixed(0)}" width="${tbW.toFixed(0)}" height="${((revs.length + 1) * rvH).toFixed(0)}" fill="#fff" stroke="#222" stroke-width="${(lw * 0.6).toFixed(1)}"/>${["Rev.", "Dato", "Ændring"].map((t, i) => `<text x="${(tbX + fs * [0.5, 2.2, 5.4][i]).toFixed(0)}" y="${(rvY + rvH * 0.72).toFixed(0)}" font-weight="700">${t}</text>`).join("")}${revs.map((r, i) => { const y = rvY + rvH * (i + 1.72); return `<line x1="${tbX.toFixed(0)}" y1="${(rvY + rvH * (i + 1)).toFixed(0)}" x2="${(tbX + tbW).toFixed(0)}" y2="${(rvY + rvH * (i + 1)).toFixed(0)}" stroke="#222" stroke-width="${(lw * 0.4).toFixed(1)}"/><text x="${(tbX + fs * 0.5).toFixed(0)}" y="${y.toFixed(0)}" font-weight="700">${esc(r.b)}</text><text x="${(tbX + fs * 2.2).toFixed(0)}" y="${y.toFixed(0)}">${esc(r.dato.split("-").reverse().join("."))}</text><text x="${(tbX + fs * 5.4).toFixed(0)}" y="${y.toFixed(0)}">${esc(String(r.tekst || "").slice(0, Math.max(12, Math.round((tbW / fs - 6) * 2.6))))}</text>`; }).join("")}</g>`;
   const tb = ark ? "" : `<g font-size="${(fs * 0.7).toFixed(0)}" fill="#222"><rect x="${tbX.toFixed(0)}" y="${tbY.toFixed(0)}" width="${tbW.toFixed(0)}" height="${tbH.toFixed(0)}" fill="#fff" stroke="#222" stroke-width="${lw}"/>
     <line x1="${tbX.toFixed(0)}" y1="${(tbY + tbH * 0.42).toFixed(0)}" x2="${(tbX + tbW).toFixed(0)}" y2="${(tbY + tbH * 0.42).toFixed(0)}" stroke="#222" stroke-width="${lw * 0.6}"/>
     <rect x="${tbX.toFixed(0)}" y="${tbY.toFixed(0)}" width="${(lw * 6).toFixed(0)}" height="${tbH.toFixed(0)}" fill="#D4AF37"/>
@@ -312,7 +315,7 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
   return `<svg xmlns="http://www.w3.org/2000/svg" class="cad-sheet-svg" width="${paperW.toFixed(1)}mm" height="${paperH.toFixed(1)}mm" viewBox="${vx.toFixed(0)} ${vy.toFixed(0)} ${vw.toFixed(0)} ${vh.toFixed(0)}" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-label="${esc(title)}">
     <rect x="${vx.toFixed(0)}" y="${vy.toFixed(0)}" width="${vw.toFixed(0)}" height="${vh.toFixed(0)}" fill="#fff"/>
     ${ark ? "" : `<rect x="${(vx + 150).toFixed(0)}" y="${(vy + 150).toFixed(0)}" width="${(vw - 300).toFixed(0)}" height="${(vh - 300).toFixed(0)}" fill="none" stroke="#222" stroke-width="${lw * 1.2}"/>`}
-    ${parts.join("")}${north}${sb.join("")}${sch}${tb}</svg>`;
+    ${parts.join("")}${north}${sb.join("")}${sch}${tb}${revSvg}</svg>`;
 }
 
 // ---------------- Facader ----------------
