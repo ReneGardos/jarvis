@@ -1,16 +1,5 @@
 # Changelog
 
-## v411 – Din dag og ny forside
-
-- **Reaktoren:** kuglen på forsiden har fået en ring med ét segment for hver ting i din dag. Det, du har klaret, er tændt. Tryk på et segment for at se tingen.
-- **Ny kerne:** kuglen er nu en linse af glas med ringe i flere dybder og en lysende midte. Ringene åbner sig, når Jarvis lytter, løber hurtigere, når den tænker, og sender bølger ud, når den taler. Den er også det nye logo i toppen.
-- **Én ting ad gangen:** det vigtigste står stort med ét tydeligt svar, fx Færdig, Se regningen eller Sæt en på. Stryg til siden for den næste.
-- **Lyset følger dagen:** cyan, når der er ro, guld, når noget skal ske nu, og rødt, når noget er for sent.
-- **Siden "Din dag":** Vigtigst nu, Længere fremme og Klaret i dag. Find den i menuen, eller skriv "åbn min dag".
-- **Læs op** og **Læg min dag**, hvor Jarvis lægger en plan ud fra det, der står i overblikket.
-- Flyt en opgave til i morgen, skjul en ting for i dag, eller vis mindre af den slags. Du kan fortryde lige bagefter.
-- Bygget af rigtige data og faste regler. Ingen AI gætter, og et tryk sender aldrig noget.
-
 ## App v410 – Jarvis udvikler sig selv
 - **Selvkørende udvikling** (System → Udvikling, øverst): Jarvis finder selv forbedringer på din ønskeliste, på GitHub og på nettet, bygger dem, retter testfejl og giver besked, når de er klar. Højst én ny i døgnet og højst tre, der venter på dig. Skriv et mål, tilføj ønsker (også GitHub-links), eller tryk "Find og byg en forbedring nu".
 - **"Udgiv selv"** er slået fra. Slår du det til, udgives dine egne ønsker uden dit tryk, når alle tests er grønne. Idéer og kode fra GitHub og nettet og ændringer i sikkerhedsfiler venter altid på dig.
@@ -53,6 +42,17 @@
 - Mangler skellet, siges den rigtige årsag (fx at Datafordeler-nøglen ikke er sat ind).
 - Rettet: værktøjsmenuen på telefon lå bag panelet, så "Rumtekst" ikke kunne trykkes.
 
+## Din dag og ny forside
+
+- **Reaktoren:** kuglen på forsiden har fået en ring med ét segment for hver ting i din dag. Det, du har klaret, er tændt. Tryk på et segment for at se tingen.
+- **Ny kerne:** kuglen er nu en linse af glas med ringe i flere dybder og en lysende midte. Ringene åbner sig, når Jarvis lytter, løber hurtigere, når den tænker, og sender bølger ud, når den taler. Den er også det nye logo i toppen.
+- **Én ting ad gangen:** det vigtigste står stort med ét tydeligt svar, fx Færdig, Se regningen eller Sæt en på. Stryg til siden for den næste.
+- **Lyset følger dagen:** cyan, når der er ro, guld, når noget skal ske nu, og rødt, når noget er for sent.
+- **Siden "Din dag":** Vigtigst nu, Længere fremme og Klaret i dag. Find den i menuen, eller skriv "åbn min dag".
+- **Læs op** og **Læg min dag**, hvor Jarvis lægger en plan ud fra det, der står i overblikket.
+- Flyt en opgave til i morgen, skjul en ting for i dag, eller vis mindre af den slags. Du kan fortryde lige bagefter.
+- Bygget af rigtige data og faste regler. Ingen AI gætter, og et tryk sender aldrig noget.
+
 ## App v405 – Tegning: skriv adressen, og tegn på den rigtige grund
 - **Fra adresse** (nålen øverst i Tegning): skriv adressen, så kommer luftfotoet. "Find selv" lader Jarvis finde bygningerne; under "Jeg vælger" trykker du på taget eller trækker en kasse om det. Vælg gerne flere, og sæt om det er hus, garage, carport eller skur.
 - **Markeringen rettes ind:** en løs kasse drejes og flyttes, til den følger tagets kanter. Hjørner og sider kan trækkes bagefter, og alt kan fortrydes.
@@ -81,6 +81,15 @@
 - Ved mange boliger gennemgås de 60 billigste pr. m² grundigt (lokalplan, byggeret, renovering, maks. bud). Koordinaterne følger med, så adresseopslagene springes over.
 - Er Danmarks Statistik nede, beregnes områdets m²-pris ud fra udbudspriserne (median −4 %), og det står på kortet.
 - Kortet centreres på det fundne sted (før kunne det ende over Kiel).
+
+## v411 – Tegning: ny navigation og nyt udseende
+
+- **Én bjælke i stedet for tre rækker menu** på telefonen. Titlen er en menu: tryk på den for at skifte side, og på ‹ for oversigten.
+- **Tegninger** åbner som et galleri med rigtige miniaturer af plan, snit, facader, tag, el, kloak og vægopslag. **Projekt** åbner med nøgletal for huset.
+- **Find eller spørg** (Ctrl/⌘ K): ét felt, der finder alle funktioner, tegninger, værktøjer, møbler, filer og projekter – også med stavefejl. Skriver man en sætning, får Jarvis den som besked. Menuen ⋯ med 17 linjer er væk; alt ligger her i grupper.
+- **Lyst papir i Plan**, så vægge, gulve og møbler er nemme at se. Slås fra under Lag.
+- På telefonen sidder ＋ Indsæt nede ved tommelfingeren (den dækkede før knappen Lag).
+- Roligere sider: nøgletal i én stribe, ens knapper, og cm-mærker ved trange steder vises først, når man zoomer ind.
 
 ## App v400 – Tegning: ikke kun huse, og meget mere at rette i
 - **Tegn hvad du vil:** badeværelse, toilet, køkken, værelse, kontor, butik, lager, lejlighed, skur, garage, carport, anneks, drivhus, sauna m.m. "Tegn et badeværelse på 2,4 x 2,5 m med badekar og to vaske" virker i chatten, med tale og i Tegning, uden AI. Eller vælg under ⋯ → Tegn noget nyt.
