@@ -152,7 +152,7 @@ export async function execute(cmd, deps) {
       go(cmd.view);
       return { reply: "Åbner." };
     case "task": {
-      const t = { id: uid(), title: cmd.title, due: cmd.due ? cmd.due.toISOString() : null, priority: 2, done: false, createdAt: Date.now() };
+      const t = { id: uid(), title: cmd.title, due: cmd.due ? cmd.due.toISOString() : null, priority: 2, done: false, createdAt: Date.now(), ...(deps.inProject?.() || {}) };
       state.tasks.unshift(t); save("tasks");
       return { reply: `Opgave oprettet: ${t.title}${cmd.due ? ` – ${fmt(cmd.due)}` : ""}.` };
     }

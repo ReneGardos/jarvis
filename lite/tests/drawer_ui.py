@@ -16,13 +16,13 @@ NOW = int(time.time() * 1000)
 M = lambda role, content, ago: {"role": role, "content": content, "ts": NOW - ago}
 CONVS = [
     {"id": "c1", "title": "Tilbygning i Viborg", "agent": "konstruktor", "createdAt": NOW - 9e6, "messages": [
-        M("user", "Hvad er kravene til U-værdi i en tilbygning?", 9e6), M("assistant", "Ydervægge skal højst have U-værdi 0,15 W/m²K.", 8.9e6),
+        M("user", "Hvad er kravene til U-værdi i en tilbygning på Skovvej 2?", 9e6), M("assistant", "Ydervægge skal højst have U-værdi 0,15 W/m²K.", 8.9e6),
         M("assistant", '{"tool":"adresse","q":"Viborg"}', 8.8e6)]},
     {"id": "c2", "title": "Hjemmeside til firmaet", "agent": "developer", "createdAt": NOW - 2e8, "messages": [
         M("user", "Lav en forside", 2e8), M("assistant", "Her er forsiden med kontaktformular.", 1.9e8)]},
     {"id": "c3", "title": "Ugeplan", "agent": "konstruktor", "createdAt": NOW - 4e8, "messages": [
         M("user", "Lav min ugeplan", 4e8), M("assistant", "| Dag | Opgave |\n|---|---|\n| Man | Tag |", 3.9e8)]},
-    {"id": "c4", "title": "Tagrenovering", "agent": "konstruktor", "createdAt": NOW - 5e8, "messages": [M("user", "Pris på nyt tag?", 5e8), M("assistant", "Ca. 1.200 kr. pr. m².", 4.9e8)]},
+    {"id": "c4", "title": "Tagrenovering", "agent": "konstruktor", "createdAt": NOW - 5e8, "messages": [M("user", "Pris på nyt tag på Skovvej 2?", 5e8), M("assistant", "Ca. 1.200 kr. pr. m².", 4.9e8)]},
 ]
 
 
@@ -61,7 +61,7 @@ async def run(b, name, vp, touch):
     async def ai(route):
         bodies.append(json.loads(route.request.post_data or "{}"))
         await route.fulfill(status=200, headers={"content-type": "text/event-stream", "access-control-allow-origin": "*"},
-                            body='data: {"text":"Her er det, kort sagt: tre rater."}\n\ndata: {"done":{"finish":"stop"}}\n\ndata: [DONE]\n\n')
+                            body=f'data: {json.dumps({"text": "Adresse: Skovvej 99" + chr(10) + "Bygherre: Hansen" + chr(10) + "Frist: ikke oplyst"})}\n\ndata: [DONE]\n\n' if "udfylder oplysningerne" in (route.request.post_data or "") else 'data: {"text":"Her er det, kort sagt: tre rater."}\n\ndata: {"done":{"finish":"stop"}}\n\ndata: [DONE]\n\n')
     await page.route("**/api/chat", ai)
     await page.goto(BASE + "index.html")
     await page.wait_for_selector("#view > *", timeout=20000); await page.wait_for_timeout(800)
@@ -143,6 +143,18 @@ async def run(b, name, vp, touch):
     if SHOTS: await page.screenshot(path=f"{SHOTS}/dw3-{name}-info.png")
     await page.click("#dwBack")
 
+    # Jarvis ser selv, at to samtaler handler om samme adresse; et tryk giver en udfyldt formular. "Nej tak" huskes
+    assert "2 samtaler om Skovvej 2" in await page.inner_text("#drawer .dw-tip")
+    if SHOTS: await page.screenshot(path=f"{SHOTS}/dw3-{name}-forslag.png")
+    await page.click("#dwTipYes")
+    assert await page.input_value("#pfName") == "Skovvej 2" and "Adresse: Skovvej 2" in await page.input_value("#pfBrief")
+    assert await page.locator("#pfChats input:checked").count() == 2
+    await page.click("#pfFill button"); await page.wait_for_function("document.querySelector('#pfBrief').value.includes('Bygherre: Hansen')")
+    v = await page.input_value("#pfBrief"); assert "Skovvej 99" not in v and "ikke oplyst" not in v, v
+    if SHOTS: await page.screenshot(path=f"{SHOTS}/dw3-{name}-udfyldt.png")
+    await page.click("#dwBack"); await page.click("#dwBack") if await page.query_selector("#dwBack") else None
+    await page.click("#dwTipNo"); assert not await page.query_selector("#drawer .dw-tip")
+
     # tom projektfane → vælg type → formular
     await page.click("#drawer [data-tab2=projekter]")
     if SHOTS: await page.screenshot(path=f"{SHOTS}/dw3-{name}-projekter-tom.png")
@@ -161,15 +173,18 @@ async def run(b, name, vp, touch):
     assert f["f"]["instructions"] == "Adresse: Skovvej 2, Viborg\nBudget: 400.000 kr.", f
     await page.set_input_files("#pvFile", {"name": "aftale.txt", "mimeType": "text/plain", "buffer": "Betaling sker i tre rater.".encode()})
     await page.wait_for_function("document.querySelector('#pvFiles')?.innerText.includes('aftale.txt')")
+    await page.fill("#pjT", "Bestil vinduer"); await page.press("#pjT", "Enter")
+    await page.fill("#pjT", "Ring til Hansen"); await page.press("#pjT", "Enter")
+    await page.click("#pjTodo li:first-child input"); await page.wait_for_selector("#pjTodo li.done")
+    assert await page.inner_text("#pjN") == "1"
     if SHOTS: await page.wait_for_timeout(3200); await page.screenshot(path=f"{SHOTS}/dw3-{name}-projektside.png")
 
     # projektets viden og filer når frem til AI'en i en ny samtale
-    await page.click("#pvNewChat"); await page.wait_for_selector("#input")
-    await page.fill("#input", "Hvordan er aftalen om betaling?"); await page.click("#sendBtn")
+    await page.fill("#pjQ", "Hvordan er aftalen om betaling?"); await page.click("#pvNewChat")
     await page.wait_for_function("document.querySelector('#chat')?.innerText.includes('kort sagt')", timeout=20000)
     await page.wait_for_selector("#sendBtn:not(.stop)", timeout=20000)
     big = next(b for b in reversed(bodies) if "Hvordan er aftalen" in json.dumps(b, ensure_ascii=False) and "Skovvej 2" in json.dumps(b, ensure_ascii=False))
-    assert "tre rater" in json.dumps(big, ensure_ascii=False)
+    big = json.dumps(big, ensure_ascii=False); assert "tre rater" in big and "Bestil vinduer" in big and "Ring til Hansen" not in big
 
     # projektet i menuen: fold ud, ret, slet med fortryd
     await open_menu(); await page.click("#drawer [data-tab2=projekter]")
@@ -177,7 +192,7 @@ async def run(b, name, vp, touch):
     assert await page.locator(".dw-inproj .dw-item").count() == 2
     if SHOTS: await page.screenshot(path=f"{SHOTS}/dw3-{name}-projekter.png")
     await page.click("#drawer [data-pmore]"); await page.click("#dwMenu [data-act=edit]")
-    await page.click("#dwForm [data-color=mos]"); await page.click("#pfDel")
+    await page.click("#dwForm .pf-more summary"); await page.click("#dwForm [data-color=mos]"); await page.click("#pfDel")
     await page.wait_for_selector("#dwUndo:not(.hidden)")
     assert await page.evaluate("import('./core.js').then((c) => c.state.folders.length)") == 0
     assert await page.evaluate(count) == 5, "samtalerne skal overleve, at projektet slettes"

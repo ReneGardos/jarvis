@@ -37,3 +37,26 @@ test("tal: samtale og projekt; gamle projekter uden type og farve virker", () =>
   assert.deepEqual([p.chats.length, p.files.length, p.last], [1, 1, 11]);
   assert.equal(S.typeOf({}).id, "andet"); assert.match(S.colorOf({}), /^#/);
 });
+
+test("søgning med flere ord: ordene må stå hver for sig, men skal alle være der", () => {
+  const x = c("a", "Tagrenovering", ["Hvad koster det?", "Ca. 1.200 kr. pr. m² med tagpap"]);
+  assert.equal(S.findIn(x, "tagrenovering tagpap").word, "tagpap");
+  assert.equal(S.findIn(x, "tagpap carport"), null);
+});
+test("forslag: spredte samtaler om samme adresse samles; nej tak huskes; findes projektet, lægges de derind", () => {
+  const all = [c("a", "Byggesag – Danmarksgade 31", ["x"]), c("b", "Plan", ["Tegn Danmarksgade 31, 7430 Ikast"]), c("d", "Uge 31", ["Hej"]), c("e", "Vej", ["Besøg på Østergade 4"])];
+  const t = S.insight(all); assert.deepEqual([t.name, t.ids], ["Danmarksgade 31", ["a", "b"]]);
+  assert.equal(S.insight(all, [], ["a", "b"]), null);
+  const f = { id: "f", name: "Østergade", instructions: "Adresse: Østergade 4, Viborg" };
+  assert.equal(S.insight([all[3]], [f]).folder, f);
+  assert.equal(S.insight([c("z", "Aktier", ["Køb 31 aktier"])]), null);
+});
+test("udfyldning: kun tomme felter fyldes, dit eget ændres aldrig, 'ukendt' springes over", () => {
+  const r = S.mergeBrief("Adresse: Min egen\nBudget: \nFrist: ", "Her er det:\n- **Adresse**: En anden\nBudget: 400.000 kr.\nFrist: Ikke oplyst\nAreal: 171 m²");
+  assert.equal(r.text, "Adresse: Min egen\nBudget: 400.000 kr.\nFrist: \nAreal: 171 m²"); assert.equal(r.added, 2);
+});
+test("projektets åbne opgaver kommer med i det, Jarvis ved", () => {
+  const f = { id: "f", name: "Sag" }, ts = [{ folder: "f", title: "Bestil vinduer" }, { folder: "f", title: "Gammel", done: true }];
+  const t = S.projectContext(f, [], "", ts); assert.match(t, /Bestil vinduer/); assert.doesNotMatch(t, /Gammel/);
+  assert.equal(S.projectStats(f, [], [], ts).open, 1);
+});

@@ -4,6 +4,10 @@
 
 - **Projekter oprettes i en rigtig formular** inde i menuen: navn, type (byggesag, kunde, ejendom, firma, web og app, andet), det Jarvis skal vide, assistent og farve. Jarvis foreslår selv de samtaler, der hører til. Projekter kan rettes, fastgøres og slettes med Fortryd; samtalerne bevares.
 - **Projektets filer bruges nu i samtalerne:** de afsnit, der passer til spørgsmålet, sendes med. Før lå filerne kun i den fælles viden.
+- **Jarvis finder selv sammenhængen:** ligger flere samtaler om samme adresse spredt, tilbyder menuen at samle dem i et projekt med ét tryk. Nej tak huskes.
+- **Udfyld ud fra samtalerne:** Jarvis læser samtalerne og udfylder kun de tomme felter. Det, du selv har skrevet, ændres aldrig.
+- **Projektsiden** har spørgefelt og opgaver. Opgaver, der oprettes fra en samtale i projektet, lægges der også, og Jarvis kender de åbne.
+- **Søgning med flere ord** finder samtaler, selv om ordene ikke står ved siden af hinanden. Farve og assistent er foldet sammen i formularen.
 - **Faner:** Samtaler, Projekter og Arkiv, med én søgning på tværs. Projektets farve følger samtalerne i listen.
 - **Om samtalen:** resumé, assistent, projekt, datoer, antal beskeder og filer.
 - **Nyt i listen:** kladder, "Jarvis svarer", antal filer, arkivér, filtre for kladder og filer, piletaster og højreklik. Listen springer ikke længere til toppen, når den opdateres.

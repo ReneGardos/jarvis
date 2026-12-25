@@ -19,7 +19,7 @@ import { DOCX_MIME, changeSummary, cleanEdited, docxFromText, editPrompt, edited
 import { ownAiConfig } from "./own-ai.js";
 import * as IH from "./image-help.js";
 import {
-  $, $$, AGENTS, applyAction, buildContext, download, esc, exportAll, extractMemories, generate, importAll, learnFromResearch, llm, loadAll,
+  $, $$, AGENTS, applyAction, buildContext, download, esc, exportAll, extractMemories, generate, importAll, inProject, learnFromResearch, llm, loadAll,
   aiMode, aiReady, isMobile, loadModel, modelCatalog, parseActions, progress, recommendedModel, save, smallerModel, state, stopGenerating, stripActions, toast, uid, webgpuInfo, STT_API, friendlyError,
   canTool, canAgent, allowedAgents, activeUser, isOwner, userLabel, saveHooks, serverAccess,
   isStale, PREVIEW, storage,
@@ -159,7 +159,7 @@ export { syncStatus };
 
 /** Afhængigheder til lynkommandoer (bruges af chat og stemme). */
 export function commandDeps(extra = {}) {
-  return { state, save, go, uid, toast, tools: createTools({ buildProject }), ...extra };
+  return { state, save, go, uid, toast, inProject, tools: createTools({ buildProject }), ...extra };
 }
 import { initManagerUI, runManagerInChat, renderRunCard, isManagerActive, cancelManager } from "./manager-ui.js";
 import { renderBuild } from "./build.js";
@@ -408,7 +408,8 @@ export function dropTempChats(exceptId = null) {
 }
 function newChat(folder, temp = false) { newChatAt = Date.now(); dropTempChats(); const pa = (state.folders || []).find((f) => f.id === folder)?.agent; if (pa && AGENTS[pa]) state.settings.agent = pa; const c = { id: uid(), title: temp ? "Midlertidig chat" : "Ny samtale", agent: state.settings.agent, folder: folder || null, messages: [], createdAt: Date.now(), ...(temp ? { temp: true } : {}) }; state.conversations.unshift(c); state.settings.currentConv = c.id; save("conversations"); save("settings"); closeDrawer(); go("chat"); if (temp) toast("Midlertidig chat – den gemmes ikke, og Jarvis husker intet fra den"); }
 Samtaler.initMenu({
-  openChat, newChat, go: (t) => go(t), tab: () => tab, rerenderChat: () => renderChatAgain(), syncLine: () => syncLineHTML(), generate,
+  openChat, newChat, go: (t) => go(t),
+  ask: (folder, text) => { askQueue = String(text).slice(0, 8000); newChat(folder); }, tab: () => tab, rerenderChat: () => renderChatAgain(), syncLine: () => syncLineHTML(), generate,
   busyId: () => (sending ? chatUI.conv?.id : null), addFiles: (files, id) => handleProjectFiles(files, id),
   onOpen: () => { if (isConnected() && !syncStatus.running && Date.now() - (syncStatus.last || 0) > 15000) syncNow().catch(() => {}); },
   usersHTML: () => (state.users.length || activeUser() ? `<div class="dw-foot"><label>${ic("user", 15)}<select id="dwUser" aria-label="Aktiv bruger">
@@ -592,7 +593,7 @@ function historyOf(conv, upto = conv.messages.length) {
 function chatExtras(conv) {
   let extra = calcToolInstructions();
   // Projektet: det, Jarvis skal vide, og de afsnit i projektets filer, der passer til det seneste spørgsmål
-  if (conv.folder) { const f = (state.folders || []).find((x) => x.id === conv.folder); const ask = [...conv.messages].reverse().find((m) => m.role === "user")?.content || ""; extra = [projectContext(f, (state.knowledge || []).filter((k) => k.folder === conv.folder), ask), extra].filter(Boolean).join("\n\n"); }
+  if (conv.folder) { const f = (state.folders || []).find((x) => x.id === conv.folder); const ask = [...conv.messages].reverse().find((m) => m.role === "user")?.content || ""; extra = [projectContext(f, (state.knowledge || []).filter((k) => k.folder === conv.folder), ask, state.tasks || []), extra].filter(Boolean).join("\n\n"); }
   return extra;
 }
 const genOpts = (bot, { onToken, onThink, max_tokens = 4096 }) => ({

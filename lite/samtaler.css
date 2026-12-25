@@ -176,13 +176,12 @@
   body.dw-dock.has-rail:not(.rail-hidden):is(.art-open, .studio-open) .composer { left: var(--rail-w) !important; } }
 
 /* Projektsiden */
-.pj { max-width: 1000px; margin: 0 auto; padding: 8px 4px 40px; }
+.pj { max-width: 1000px; margin: 0 auto; padding: 8px 4px 110px; }
 .pj-head { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
 .pj-head .dw-tile { width: 54px; height: 54px; border-radius: 15px; }
 .pj-head > div { flex: 1; min-width: 0; }
 .pj h1 { margin: 0; font-size: 26px; line-height: 1.2; letter-spacing: -.025em; font-weight: 650; overflow-wrap: anywhere; }
 .pj-head p { margin: 3px 0 0; font-size: 14px; color: var(--muted); }
-.pj-new { width: 100%; background: var(--pc); }
 .pj-cols { display: grid; gap: 30px; margin-top: 26px; }
 .pj aside { display: grid; gap: 28px; align-content: start; min-width: 0; } .pj-main { min-width: 0; }
 .pj h2 { margin: 0 0 10px; font-size: 16px; font-weight: 600; }
@@ -190,7 +189,31 @@
 .pj-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; } .pj-h h2 { margin: 0; }
 .pj-empty { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
 .pj #pvSaved { margin-top: 7px; }
-@media (min-width: 900px) { .pj-new { width: auto; } .pj-cols { grid-template-columns: minmax(0, 1fr) 320px; gap: 44px; } }
+@media (min-width: 900px) { .pj-cols { grid-template-columns: minmax(0, 1fr) 320px; gap: 44px; } }
 body.dw-dock .pj-cols { grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 1366px) { body.dw-dock .pj-cols { grid-template-columns: minmax(0, 1fr) 280px; gap: 32px; } }
 @media (prefers-reduced-motion: reduce) { .drawer, .dw-live::after { animation: none; } .dw-exp svg { transition: none; } }
+
+/* Forslag, udfyldning, spørgefelt og opgaver */
+.dw-tip { margin: 12px 4px 0; padding: 12px 14px 8px; border-radius: 14px; background: var(--panel2); font-size: 14px; line-height: 1.45; color: var(--text-dim); }
+.dw-tip p { margin: 0; } .dw-tip b { color: var(--text); font-weight: 600; }
+.dw-tip div { display: flex; gap: 18px; }
+.dw-tip button { min-height: 40px; padding: 0; border: 0; background: none; color: var(--accent-ink); font-size: 14px; font-weight: 650; cursor: pointer; }
+.dw-tip .no { color: var(--muted); font-weight: 500; }
+#pfFill:not(:empty) { display: block; margin-bottom: 10px; } #pfFill .pf-h { margin: 7px 0 0; }
+.dw-soft:disabled { opacity: .7; cursor: default; }
+.pf-more summary { display: flex; align-items: center; gap: 7px; min-height: 40px; font-size: 14px; font-weight: 600; color: var(--text-dim); cursor: pointer; list-style: none; }
+.pf-more summary::-webkit-details-marker { display: none; }
+.pf-more[open] summary svg { transform: rotate(180deg); }
+.pf-more > :not(summary) { margin-top: 14px; } .pf-more > label { display: block; }
+.pj-ask { display: flex; align-items: flex-end; gap: 8px; padding: 7px 7px 7px 6px; border: 1px solid var(--line-strong); border-radius: 18px; background: var(--panel2); }
+.pj-ask:focus-within { border-color: var(--pc); }
+.pj .pj-ask textarea { flex: 1; min-height: 46px; padding: 10px 12px; border: 0 !important; background: none; resize: none; outline: none; box-shadow: none; }
+.pj-ask button { flex: none; width: 46px; height: 46px; display: grid; place-items: center; border: 0; border-radius: 13px; background: var(--pc); color: #06141b; cursor: pointer; }
+.pj-todo { list-style: none; margin: 0 0 6px; padding: 0; }
+.pj-todo li { display: flex; align-items: center; gap: 10px; font-size: 14.5px; } .pj-todo small { color: var(--muted); }
+.pj-todo label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 42px; cursor: pointer; overflow-wrap: anywhere; }
+.pj-todo input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--pc); }
+.pj-todo .done span { color: var(--muted); text-decoration: line-through; }
+.pj #pjT { width: 100%; box-sizing: border-box; height: 44px; margin: 0; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: none; color: var(--text); font: inherit; font-size: 16px; }
+.pj #pjFill { margin-top: 10px; }
