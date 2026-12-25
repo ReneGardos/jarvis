@@ -36,6 +36,8 @@ export function attachSite(m, d) {
   // Verdenshjørner kan kun føres med, når tegningen ikke er drejet (ellers ville nordpil og sol pege forkert)
   if (!site.grundPts && !site.udhuse.length) return { m: { ...m, site: { ...(m.site || {}), adresse: site.adresse } }, tekst: `${site.adresse || "Adressen"} er sat på tegningen.`, noter: ["Der ligger ingen udhuse tæt på huset på kortet.", skelNote(d)] };
   if (!turn && s.frame) site.frame = { ...s.frame, sx: s.frame.sx + ax - bx, sy: s.frame.sy + ay - by }; else delete site.frame;
+  // Luftfotoet kan godt drejes med, så det passer under grunden – også når nord ikke loves
+  if (turn && s.frame) site.fotoFrame = { ...s.frame, theta: s.frame.theta - Math.PI / 2, sx: -(s.frame.sy + ay) - bx, sy: s.frame.sx + ax - by }; else delete site.fotoFrame;
   const afvig = Math.round(Math.max(Math.abs(A.w - (turn ? B.d : B.w)), Math.abs(A.d - (turn ? B.w : B.d))) / 100) / 10;
   const dele = [site.grundPts ? `grunden${site.grund ? ` (${site.grund} m²)` : ""}` : null, site.udhuse.length ? `${site.udhuse.length} udhus/garage (${site.udhuse.map((u) => u.type).join(", ")})` : null].filter(Boolean);
   const noter = [!site.grundPts ? skelNote(d) + " Kun bygninger tæt på huset er taget med." : null,
@@ -62,10 +64,11 @@ function saetObjekt(m, d) {
   const adresse = d?.adresse?.adresse || "", navn = m.meta.objekt.navn || "Bygningen", kun = (...noter) => ({ m: { ...m, site: { ...(m.site || {}), adresse } }, tekst: `${adresse || "Adressen"} er sat på tegningen.`, noter });
   if (m.meta.objekt.slags === "inde") return kun("Et rum eller en lejlighed har ingen grund, så kun adressen er sat på.");
   let s; try { s = houseFromDossier(d).model.site; } catch { return kun("Huset kunne ikke hentes fra kortet."); }
-  if (!(d?.fodaftryk?.hus?.ring?.length >= 3) || !(s.husPts?.length >= 3)) return kun("Kortet har intet hus på den adresse, så der er ikke tegnet noget om bygningen.", skelNote(d));
+  const valgt = d?.omrids_manuelt?.length >= 3;   /* bygningerne er valgt på luftfotoet: tag dem alle */
+  if (!(valgt || d?.fodaftryk?.hus?.ring?.length >= 3) || !(s.husPts?.length >= 3)) return kun("Kortet har intet hus på den adresse, så der er ikke tegnet noget om bygningen.", skelNote(d));
   const h = ramme(s.husPts), taet = (u) => { const r = ramme(u.pts); return Math.max(h.minX - r.maxX, r.minX - h.maxX, h.minY - r.maxY, r.minY - h.maxY, 0); }, mid2 = (P) => [P.reduce((a, p) => a + p[0], 0) / P.length, P.reduce((a, p) => a + p[1], 0) / P.length];
-  const andre = (s.udhuse || []).filter((u) => u.pts?.length >= 3 && (s.grundPts ? iPoly(mid2(u.pts), s.grundPts) : taet(u) <= 6000)).sort((a, b) => taet(a) - taet(b)).slice(0, s.grundPts ? 8 : 3).map((u) => ({ ...u, type: buildingName(u) }));
-  const site = { adresse, grund: s.grund ?? null, byggeret: s.byggeret ?? null, udhuse: [{ type: "Huset", hus: true, areal: Math.round(d.fodaftryk.hus.areal || 0) || null, pts: s.husPts }, ...andre], ...(s.grundPts ? { grundPts: s.grundPts } : {}), ...(s.addrPt ? { addrPt: s.addrPt } : {}), ...(s.frame ? { frame: s.frame } : {}) };
+  const andre = (s.udhuse || []).filter((u) => u.pts?.length >= 3 && (valgt || (s.grundPts ? iPoly(mid2(u.pts), s.grundPts) : taet(u) <= 6000))).sort((a, b) => taet(a) - taet(b)).slice(0, valgt || s.grundPts ? 8 : 3).map((u) => ({ ...u, type: buildingName(u) }));
+  const site = { adresse, grund: s.grund ?? null, byggeret: s.byggeret ?? null, udhuse: [{ type: "Huset", hus: true, areal: Math.round(Math.abs(s.husPts.reduce((a, p, i) => { const q = s.husPts[(i + 1) % s.husPts.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2e6), pts: s.husPts }, ...andre], ...(s.grundPts ? { grundPts: s.grundPts } : {}), ...(s.addrPt ? { addrPt: s.addrPt } : {}), ...(s.frame ? { frame: s.frame } : {}) };
   const r = stilVed({ ...m, site });
   return { m: r.m, valg: true, tekst: `${navn} er stillet ved huset på ${adresse || "adressen"}.`, noter: [r.tekst, andre.length ? `Også med: ${andre.map((u) => u.type).join(", ")}.` : null, s.grundPts ? null : skelNote(d), "Huset er tegnet efter kortets omrids og vises som en klods. Tjek afstandene på stedet, før du bygger."].filter(Boolean) };
 }

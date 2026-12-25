@@ -46,12 +46,12 @@ async def dossier(adresse: str, db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/luftfoto")
-async def luftfoto(x: float, y: float, r: float = 40, db: AsyncSession = Depends(get_db)):
+async def luftfoto(x: float, y: float, r: float = 40, size: int = 768, db: AsyncSession = Depends(get_db)):
     """Luftfoto over et punkt i UTM32 (ETRS89/zone 32) som data-URL med bbox – til omrids og AI-analyse."""
     from app.services import dossier as D
     if not (400000 < x < 900000 and 6000000 < y < 6450000):
         raise HTTPException(400, "Koordinaten ligger ikke i Danmark")
-    return await _safe(D.aerial(x, y, max(15.0, min(r, 120.0)), db=db))
+    return await _safe(D.aerial(x, y, max(15.0, min(r, 120.0)), size=max(256, min(size, 1280)), db=db))
 
 
 @router.get("/hoejder")
