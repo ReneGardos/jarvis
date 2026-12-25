@@ -47,7 +47,7 @@ def test_clean_text_title_and_render_decision():
 
 def test_listing_urls_and_postnr():
     from app.services import boligkort as BK
-    assert BK.listing_urls("8800")[0] == ("Boligsiden", "https://www.boligsiden.dk/postnummer/8800/tilsalg")
+    assert BK.listing_urls("8800")[0] == ("EDC", "https://www.edc.dk/sog/?postnr=8800")
     assert BK.postnr_of("Viborg 8800") == "8800" and BK.postnr_of("Viborg") == ""
     with pytest.raises(ValueError):
         BK.listing_urls("88")
@@ -167,3 +167,45 @@ def test_fetch_url_renders_javascript_pages_automatically(site, monkeypatch):
     assert page["engine"] == "obscura" and "Kongevejen 3" in page["text"]
     plain = run(web.fetch(site + "/", render="never"))
     assert "Kongevejen" not in plain["text"]
+
+
+# ------------------------------------------------------------------ boligerne til salg fra datatjenesterne
+BOLIGA = {"meta": {"totalCount": 3, "totalPages": 1}, "results": [
+    {"id": 2378088, "latitude": 56.15328, "longitude": 9.68456, "propertyType": 7, "price": 398000, "size": 0, "lotSize": 937,
+     "street": "Linåbakken 10, Linå", "zipCode": 8600, "city": "Silkeborg", "isActive": True},
+    {"id": 2390001, "latitude": 56.17, "longitude": 9.55, "propertyType": 1, "price": 2495000, "size": 142, "lotSize": 812, "buildYear": 1972,
+     "energyClass": "D", "street": "Kongevejen 3", "zipCode": 8600, "city": "Silkeborg", "daysForSale": 143, "priceChangePercentTotal": -4.2,
+     "squaremeterPrice": 17570.0, "isActive": True, "isForeclosure": False},
+    {"id": 2390002, "propertyType": 3, "price": 1650000, "size": 74, "street": "Torvet 1, 2. th", "zipCode": 8600, "city": "Silkeborg"},
+]}
+
+
+def test_boliga_data_becomes_listings_for_the_review():
+    from app.services import boligkort as BK
+    huse = BK.parse_boliga_search(BOLIGA, "1")
+    assert len(huse) == 1                                   # grund (type 7) og lejlighed (type 3) er ikke huse
+    h = huse[0]
+    assert h["adresse"] == "Kongevejen 3, 8600 Silkeborg" and h["pris"] == 2495000 and h["boligareal"] == 142
+    assert h["grund"] == 812 and h["opfoert"] == 1972 and h["energimaerke"] == "D" and h["dage_til_salg"] == 143
+    assert h["prisfald"] == 1 and h["prisfald_pct"] == -4.2 and h["lat"] == 56.17 and h["url"].endswith("/2390001")
+    assert [x["adresse"] for x in BK.parse_boliga_search(BOLIGA, "2")] == ["Torvet 1, 2. th, 8600 Silkeborg"]
+    assert BK.given_point(h)                                 # koordinaten sparer adresseopslaget
+    bs = BK.from_boligsiden([{"adresse": "Vej 1, 8600 Silkeborg", "pris": 2e6, "boligareal": 120, "byggeaar": 1965, "energimaerke": "e",
+                               "prisfald_pct": -2, "lat": 56.1, "lon": 9.5}, {"adresse": "", "pris": 1, "boligareal": 1}])
+    assert len(bs) == 1 and bs[0]["energimaerke"] == "E" and bs[0]["opfoert"] == 1965 and bs[0]["prisfald"] == 1
+    assert BK.asking_m2([{"kvm_pris": v} for v in (15000, 16000, 17000, 18000, 19000)]) == round(17000 * 0.96)
+    assert BK.asking_m2([{"kvm_pris": 15000}]) == 0                 # for få boliger til et retvisende tal
+
+
+def test_listing_sources_are_tried_in_order(monkeypatch):
+    from app.services import boligkort as BK
+
+    async def boom(pn, kat):
+        raise RuntimeError("HTTP 403")
+
+    async def ok(pn, kat):
+        return BK.parse_boliga_search(BOLIGA, kat)
+    monkeypatch.setattr(BK, "_boliga", boom)
+    monkeypatch.setattr(BK, "_boligsiden", ok)
+    r = run(BK.listing_pages("8600 Silkeborg"))
+    assert r["kilde"] == "Boligsiden" and r["postnr"] == "8600" and len(r["boliger"]) == 1

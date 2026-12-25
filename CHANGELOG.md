@@ -1,6 +1,6 @@
 # Changelog
 
-## App v401 – Tegning: tegn frit, egne lag og komponenter – og adressen virker for carport og skur
+## App v402 – Tegning: tegn frit, egne lag og komponenter – og adressen virker for carport og skur
 - **Tegn** (ny knap): linje, firkant, cirkel, note med pil, skravering og "Skravér et rum" med ét tryk. Farve, stregtype, tykkelse, mønster og afstand kan rettes, og punkterne kan trækkes. Kommandolinjen kender LI, FR, CI, NO, SK, SR og KO.
 - **Egne lag** (Lag): opret, farv, skjul og lås. Hver etage har sine egne streger; lagene er fælles.
 - **Egne komponenter** (Indret): markér vægge, møbler og streger og gem dem, eller lav en ting med egne mål. Ligger klar i alle tegninger.
@@ -8,6 +8,13 @@
 - **Adresse på carport, skur og anneks:** det rigtige hus hentes fra kortet, og bygningen stilles ved siden af. Vælg side med ét tryk. Før læste Jarvis carporten som huset og gav op.
 - Mangler skellet, siges den rigtige årsag (fx at Datafordeler-nøglen ikke er sat ind).
 - Rettet: værktøjsmenuen på telefon lå bag panelet, så "Rumtekst" ikke kunne trykkes.
+
+## Boligcases: Jarvis henter selv alle boligerne til salg fra Boliga (app v401)
+
+- Boligsidens og Boligas hjemmesider spærrer robotter ude (Cloudflare). Det respekterer Jarvis. Deres åbne data virker derimod: Jarvis henter nu selv alle boligerne til salg i postnummeret fra Boliga, med Boligsiden som reserve og EDC's søgeside i serverbrowseren til sidst.
+- Ved mange boliger gennemgås de 60 billigste pr. m² grundigt (lokalplan, byggeret, renovering, maks. bud). Koordinaterne følger med, så adresseopslagene springes over.
+- Er Danmarks Statistik nede, beregnes områdets m²-pris ud fra udbudspriserne (median −4 %), og det står på kortet.
+- Kortet centreres på det fundne sted (før kunne det ende over Kiel).
 
 ## App v400 – Tegning: ikke kun huse, og meget mere at rette i
 - **Tegn hvad du vil:** badeværelse, toilet, køkken, værelse, kontor, butik, lager, lejlighed, skur, garage, carport, anneks, drivhus, sauna m.m. "Tegn et badeværelse på 2,4 x 2,5 m med badekar og to vaske" virker i chatten, med tale og i Tegning, uden AI. Eller vælg under ⋯ → Tegn noget nyt.
