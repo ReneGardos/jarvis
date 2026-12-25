@@ -55,7 +55,7 @@ Test: `lite/tests/arkitekt.test.js` (accepttest 1–12), `lite/tests/arkitekt_ui
 - Beslag og armering er tommelfingerregler og mærket "Skøn".
 - Ikke afprøvet på en rigtig iPhone, iPad eller Mac M1, og ikke åbnet i Revit eller ArchiCAD.
 
-## Facade og detaljer (app v403)
+## Facade og detaljer (app v405)
 - `lite/vinduer.js`: `komponer(m)` sætter vinduer om efter rum, linje og etage. Bruges af `husFraTekst` og handlingen `facade_arkitekt`. Kun vinduer ændres.
 - `lite/foto-detaljer.js`: tagrender, nedløb, underbeklædning, murstik, udelampe, gardiner og bede til fotoscenen. Bruges både af strålemotoren og Blender-filen.
 - Løv i `foto-gpu.js`: materialenumre med ,5 er løv, hvor bladformen skæres ud i strålemotoren (`blad`).

@@ -1,11 +1,26 @@
 # Changelog
 
-## v403 – Huse og fotobilleder som fra en rigtig arkitekt
+## v405 – Huse og fotobilleder som fra en rigtig arkitekt
 
 - **Fotobillederne har fået rigtige byggedetaljer:** tagrender og nedløb, underbeklædning, murstik over vinduerne, dybere vinduesfalse, udelampe ved døren og gardiner i stue og værelser. Mursten er brændt forskelligt, og facaden er mørkere nederst, hvor regnen sprøjter op.
 - **Nyt lys og ny have:** lavere sol, klarere himmel, blå time om aftenen, bede med planter, tætte træer med udskårne blade og et skel af træer i stedet for en flad horisont. Kameraet vælger den side af huset, der har dør og vinduer.
 - **Vinduerne sættes som af en arkitekt:** nye huse får store glaspartier i stuen, vinduer på linje og over hinanden, og ingen lange tomme mure ud for opholdsrum. På et hus, du har tegnet, kan du skrive "Gør facaden flottere" eller trykke på knappen under Fotorealistiske billeder. Du ser før og efter.
 - Billederne tager cirka dobbelt så lang tid at regne som før. Træer, bede og gardiner er pynt og står ikke på tegningerne.
+
+## v404 – Styring: se og styr dine computere fra telefon, tablet og computer
+- **Ét kontrolcenter:** Siden Computer er blevet til Styring. Se computerens skærm live, tryk, skriv, rul og zoom – og giv ordrer med stemmen.
+- **Fortsæt overalt:** Start på telefonen, følg med på tabletten, og tag styringen på computeren. Opgaver, agenter og godkendelser er de samme alle steder.
+- **Windows og Linux:** Hjælperen virker nu også dér, og en server i skyen kan få sin egen virtuelle skærm.
+- **Nødstop, pause og rettigheder:** Stop alt med ét tryk, sæt opgaver på pause, og vælg pr. computer, hvad Jarvis må.
+- **Filer:** Hent, læg op, omdøb og ryd op i de mapper, computeren deler.
+
+## v403 – Ny samtalemenu: overskuelig, hurtig at finde rundt i, og flere funktioner
+
+- **Nyt udseende:** Hver samtale viser nu, hvilken assistent den er med (ikon), titel, et kort uddrag af det seneste svar og tidspunktet. Den samtale, du er i, er markeret med en streg. Værktøjskald og tabelstreger vises ikke længere som uddrag.
+- **iPad og computer:** Menuen er bredere (380–400 px i stedet for 304), og baggrunden bag den er ikke længere sløret, så man kan se, hvor man er. Stryg til venstre eller tryk Esc for at lukke den.
+- **Find ting:** Søg i både titler og selve beskederne – resultatet viser et uddrag med søgeordet fremhævet. Enter åbner den første. Filtrér efter assistent (fx Bygningskonstruktør eller Programmør). Projekter kan foldes sammen, og den tomme projekt-boks fylder ikke længere.
+- **Nye funktioner:** Omdøb direkte i rækken, "Gem som tekst" (download samtalen), "Vælg" for at fastgøre, flytte eller slette flere på én gang, og slet med **Fortryd** i stedet for "Er du sikker?". Hold fingeren på en samtale for at få menuen.
+- Ny browsertest (`drawer_ui.py`) på iPad, telefon og computer.
 
 ## Boligcases: Jarvis henter selv alle boligerne til salg fra Boliga (app v401)
 
