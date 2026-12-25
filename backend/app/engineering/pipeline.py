@@ -158,7 +158,8 @@ async def _vision(st: dict, d: Deps, t: float) -> str:
         raise RuntimeError("Billederne kunne ikke aflæses")
     st["observations"] = obs
     n = sum(len(o["read"]) for o in obs)
-    return f"{len(st['images'])} billeder, {n} tekster læst"
+    k = len(st["images"])
+    return f"{k} {'billede' if k == 1 else 'billeder'}, {n} {'tekst' if n == 1 else 'tekster'} læst"
 
 
 async def _identify(st: dict, d: Deps, t: float) -> str:
