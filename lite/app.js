@@ -58,7 +58,21 @@ const SYNC_KEYS = new Set(Object.values(COLLECTIONS).map((c) => c.key));
 const syncDeps = (opts = {}) => ({ api: serverApi, state, save, isConnected: () => isConnected() && !activeUser() && !PREVIEW, trusted: () => !storage.failed, userKey: cachedUser()?.email || "?",
   onChanged: (st) => afterSync(st, opts) });
 export async function syncNow(opts = {}) {
-  return syncAll(syncDeps(opts));
+  const st = await syncAll(syncDeps(opts));
+  syncDiag(st);
+  return st;
+}
+// Fejlsøgning af deling mellem enheder: hvor mange elementer hver enhed har, og hvad der fejlede. Kun tal og fejltekster,
+// aldrig indhold. Højst hvert 10. minut, til din egen server (samme sted som tale-rapporterne).
+let syncDiagAt = 0;
+function syncDiag(st) {
+  if (!isConnected() || activeUser() || PREVIEW || Date.now() - syncDiagAt < 600000 || !st?.last) return;
+  syncDiagAt = Date.now();
+  const n = (k) => st.counts?.[k] ?? -1;
+  const ev = { e: "sync", conv: n("conversations"), convLocal: (state.conversations || []).filter((c) => !c.temp).length, temp: (state.conversations || []).filter((c) => c.temp).length,
+    bord: n("bord"), tegn: n("cadDrawings"), tasks: n("tasks"), mem: n("memories"), err: String(st.error || "").slice(0, 180), errs: Object.keys(st.errors || {}).join(",").slice(0, 180), skipped: (st.skipped || []).join(",").slice(0, 180) };
+  const env = { ua: navigator.userAgent.slice(0, 160), w: innerWidth, h: innerHeight, standalone: !!matchMedia("(display-mode: standalone)").matches };
+  serverApi("/api/diag/voice", { method: "POST", body: { version: "sync-1", env, events: [ev] }, timeoutMs: 8000 }).catch(() => {});
 }
 // Nyt fra en anden enhed (fx samtaler fra telefonen på iPad'en): vis det med det samme – ikke først, når man går ud og ind.
 let chatRefreshPending = false;
@@ -128,6 +142,7 @@ function nudgeServer() {
 function startSync() {
   setTimeout(nudgeServer, 4000);
   saveHooks.add((key) => { if (SYNC_KEYS.has(key) && isConnected()) scheduleSync(syncDeps()); });
+  addEventListener("jarvis:bord-changed", () => { if (isConnected()) scheduleSync(syncDeps()); });   // Bordet gemmer sig selv i localStorage
   let hiddenAt = 0;
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") { hiddenAt = Date.now(); return; }
