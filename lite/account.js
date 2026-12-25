@@ -251,7 +251,7 @@ export const dataAccess = () => api("/api/auth/data-access");
 
 /** Gør en brugers dataeksport læsbar: samlinger fra appen (synkroniseret) + serverens egne tabeller. Ren funktion. */
 export const DATA_LABEL = { conversations: "Samtaler", tasks: "Opgaver", memories: "Minder", knowledge: "Viden", projects: "Kodeprojekter",
-  folders: "Mapper", cadProjects: "Tegninger", runs: "Manager-kørsler", meetings: "Møder", bills: "Regninger", profile: "Profil",
+  folders: "Mapper", cadProjects: "Tegninger", lab: "Engineering Lab", runs: "Manager-kørsler", meetings: "Møder", bills: "Regninger", profile: "Profil",
   "business.customers": "Kunder", "business.employees": "Medarbejdere", "business.jobs": "Firma-opgaver", "business.invoices": "Fakturaer",
   "business.companies": "Firmaer", "business.quotes": "Tilbud", "business.expenses": "Udgifter" };
 export function summarizeUserData(exp) {
