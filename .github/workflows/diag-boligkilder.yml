@@ -14,6 +14,7 @@ jobs:
           tar xzf o.tgz obscura
       - name: Almindelig hentning (som serveren)
         run: |
+          set +e
           for u in \
             "https://api.statbank.dk/v1/tableinfo/BM010?format=JSON&lang=da" \
             "https://api.boligsiden.dk/search/cases?zipCodes=8600&addressTypes=villa&per_page=5" \
@@ -25,11 +26,13 @@ jobs:
             "https://www.nybolig.dk/til-salg/villa/8600-silkeborg" \
             "https://www.danbolig.dk/bolig/silkeborg/8600/" \
             "https://www.estate.dk/til-salg/8600-silkeborg/" ; do
-            code=$(curl -s -o body.txt -w "%{http_code} %{size_download}" -m 20 -A "Mozilla/5.0 (compatible; JarvisAssistant/1.0)" "$u")
+            code=$(curl -s -o body.txt -L -w "%{http_code} %{size_download}" -m 20 -A "Mozilla/5.0 (compatible; JarvisAssistant/1.0)" "$u")
             echo "== $u -> $code"; head -c 300 body.txt | tr '\n' ' '; echo
           done
       - name: Obscura (med JavaScript)
+        if: always()
         run: |
+          set +e
           for u in \
             "https://www.boligsiden.dk/postnummer/8600/tilsalg" \
             "https://www.boliga.dk/resultat?zipCodes=8600" \
