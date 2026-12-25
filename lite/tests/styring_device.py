@@ -54,9 +54,9 @@ def until(fn, what, t=40):
             return v
         time.sleep(0.25)
     if DEV:
-        try: print("tilstand:", DEV.js("return [document.querySelector('#ccOver')?.innerText,document.querySelector('#ccWho')?.innerText,document.querySelector('#ccStage')?.className,document.querySelector('#ccCanvas')?.width,scrollY,innerWidth,innerHeight,window.__f]"))
+        try: print("tilstand:", DEV.js("return [document.querySelector('#ccOver')?.innerText,document.querySelector('#ccWho')?.innerText,document.querySelector('#ccStage')?.className,document.querySelector('#ccCanvas')?.width,scrollY,innerWidth,innerHeight,window.__f,window.__e]"))
         except Exception as e: print(e)  # noqa: BLE001
-    print("server:", st.calls[-5:], {k: v for k, v in list(st.sessions.items())[-1:]})
+    print("server:", [c[:2] for c in st.calls[-5:]], {k: v for k, v in list(st.sessions.items())[-1:]})
     raise SystemExit(f"FEJL: {what} · {locals().get('err')} · sidste input {st.inputs[-4:]}")
 
 
@@ -68,7 +68,7 @@ def scenario(d, base, name, want):
     global DEV
     DEV = d
     d.open(base + "/manifest.webmanifest"); d.js(INIT % base); d.open(base + "/index.html#computer")
-    d.js("window.__f=[];addEventListener('error',e=>__f.push(e.message));addEventListener('unhandledrejection',e=>__f.push(String(e.reason)))")
+    d.js("window.__e=[];for(const t of ['touchstart','touchend','pointerdown','pointerup','pointercancel','click'])addEventListener(t,e=>{const p=e.touches?.[0]||e;__e.push(t+':'+(e.target.dataset?.cc||e.target.id||e.target.className||e.target.tagName)+'@'+Math.round(p.clientX)+','+Math.round(p.clientY));if(__e.length>40)__e.shift()},true);window.__f=[];addEventListener('error',e=>__f.push(e.message));addEventListener('unhandledrejection',e=>__f.push(String(e.reason)))")
     until(lambda: d.js("return !!document.querySelector('.sty-pick button')"), "siden åbner", 90)
     vis = lambda s: d.js(f"const e=document.querySelector({json.dumps(s)});return !!e&&e.getBoundingClientRect().height>0")  # noqa: E731
     until(lambda: vis("[data-cc=live]"), "knappen Vis skærmen")
@@ -155,7 +155,10 @@ class Ios(Base):
 
     def tap(self, sel):
         self.js(CENTER % json.dumps(sel)); time.sleep(0.3)
+        n = self.js("return window.__e?__e.length:0")
         self.call("POST", f"{self.s}/element/{list(self.el(sel).values())[0]}/click", {})      # et rigtigt tryk fra iOS
+        time.sleep(1.2)
+        print("tryk", sel, self.js(CENTER % json.dumps(sel)) if self.js(f"return !!document.querySelector({json.dumps(sel)})") else "", self.js(f"return (window.__e||[]).slice({n})"))
 
     def _act(self, pts, ms):
         o = self.el("#ccStage"); cx, cy = self.js("const r=document.querySelector('#ccStage').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]")
