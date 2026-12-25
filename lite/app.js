@@ -45,7 +45,7 @@ import { renderComputer } from "./computer-ui.js";
 import { renderMail } from "./mail-ui.js";
 import { installEmailInputs, openComposer } from "./email-ui.js";
 import { emailsInText } from "./email-kit.js";
-import { groupOfTool, groupsFor, CONTROL_HELP, controlHelpFor, describe as describeCtl, isAuto, parseControl, resultHtml, runControl, ACTIONS as CTL } from "./chat-actions.js";
+import { groupOfTool, groupsFor, CONTROL_HELP, controlHelpFor, describe as describeCtl, isAuto, parseControl, rerouteProperty, resultHtml, runControl, ACTIONS as CTL } from "./chat-actions.js";
 import { renderPages } from "./pages-ui.js";
 import { apps as srvApps, api as srvApi, automations as srvAutomations, customAgents as srvCustomAgents, jobs as srvJobs, mode as srvMode, mail as srvMail, devices as srvDevices, network as srvNetwork } from "./account.js";
 import { record as recordActivity } from "./patterns.js";
@@ -1745,7 +1745,8 @@ function bubble(m, i, conv) {
     return el;
   }
   const live = m === liveBot;
-  const actions = live ? [] : parseControl(m.content);
+  const prevUserTxt = live ? "" : String(conv.messages.slice(0, i).reverse().find((x) => x.role === "user")?.content || "");
+  const actions = live ? [] : parseControl(m.content).map((x) => rerouteProperty(x, prevUserTxt));
   m.ctl ||= {};
   const agentKey = m.agent || conv.agent;
   const cut = !live && (m.finish === "length" || m.stopped) && m.content && !m.error;
