@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { state } from "../core.js";
 import { runControl, controlHelpFor, describe, rerouteProperty } from "../chat-actions.js";
-import { parseListings, resultsHtml, scoreColor } from "../bolig-kort.js";
+import { parseListings, pickCandidates, resultsHtml, scoreColor } from "../bolig-kort.js";
 
 const SOEGESIDE = `Boliger til salg i 8800 Viborg
 Sortér efter: Nyeste
@@ -155,7 +155,7 @@ test("chatten: uden søgeside henter Jarvis selv annoncerne for området (server
                 get: async (p) => { got.push(p); return { postnr: "8800", kilde: "Boligsiden", url: "https://www.boligsiden.dk/postnummer/8800/tilsalg", tekst: SOEGESIDE }; } };
   const r = await runControl({ tool: "property_area", omraade: "8800 Viborg" }, { api, isConnected: () => true, userText: "find de bedste cases i 8800 Viborg" });
   assert.ok(r.ok, r.text);
-  assert.equal(got.length, 1); assert.match(got[0], /^\/api\/property\/annoncer\?omraade=8800\+Viborg$/);
+  assert.equal(got.length, 1); assert.match(got[0], /^\/api\/property\/annoncer\?omraade=8800\+Viborg&kategori=hus$/);
   assert.equal(sent[0].boliger.length, 3);
   assert.equal(state.settings.bolig.boligerOmraade, "8800 Viborg");
   // opfølgning i samme område: ingen ny hentning
@@ -191,5 +191,22 @@ test("en gammel boligliste fra et andet område (uden kendt område) stopper ikk
   await runControl({ tool: "property_area", omraade: "8600 Silkeborg" }, { api, isConnected: () => true, userText: "Bedste købs case Silkeborg?" });
   assert.equal(got.length, 1);                                   // prøvede selv
   assert.equal(sent[0].boliger.length, 0);                       // Viborg-boligen bruges ikke i Silkeborg
+});
+
+test("boliger fra Boligas data bruges direkte – de billigste pr. m² gennemgås, med koordinater (intet adresseopslag)", async () => {
+  state.settings.bolig = {};
+  const mange = Array.from({ length: 90 }, (_, i) => ({ adresse: `Vej ${i}, 8600 Silkeborg`, pris: 2e6 + i * 1e4, boligareal: 100, kvm_pris: 20000 + i * 100, lat: 56.1, lon: 9.5 }));
+  assert.equal(pickCandidates(mange).length, 60);
+  assert.equal(pickCandidates(mange)[0].adresse, "Vej 0, 8600 Silkeborg");
+  assert.equal(pickCandidates(mange, 2050000).length, 6);
+  const sent = [];
+  const api = { post: async (p, body, o) => { sent.push([body, o]); return { boliger: [{ adresse: "Vej 0, 8600 Silkeborg", vurdering: { score: 70, margin_pct: 12, maks_bud: 1900000, hvorfor: ["under områdets m²-pris"] } }], kommune: "Silkeborg", m2pris: 19500, m2pris_kilde: "udbud", omraade: { type: "cirkel", lat: 56.17, lon: 9.55, radius_m: 8000 } }; },
+                get: async () => ({ kilde: "Boliga", boliger: mange }) };
+  const r = await runControl({ tool: "property_area", omraade: "8600 Silkeborg" }, { api, isConnected: () => true, userText: "Bedste købs case Silkeborg?" });
+  assert.equal(sent[0][0].boliger.length, 60); assert.equal(sent[0][0].boliger[0].lat, 56.1);
+  assert.ok(sent[0][1].timeoutMs >= 240000);
+  assert.match(r.text, /hentet selv fra Boliga: 90 til salg, de 60 billigste pr\. m² gennemgået/);
+  assert.match(r.html, /udbudspriser −4 %/);
+  assert.equal(state.settings.bolig.kortOmraade.lat, 56.17);   // kortet husker det fundne sted (ellers blev det centreret over Kiel)
 });
 
