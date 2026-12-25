@@ -1,4 +1,5 @@
 """Android via ADB: kun godkendte telefoner, ingen shell-strenge, faste operationer – testet uden telefon (falsk adb)."""
+import sys
 import base64
 import subprocess
 
@@ -154,6 +155,7 @@ def test_qr_pairing_times_out_honestly_and_usb_adopt_needs_allow():
     assert ok and c.cfg["android_devices"] == ["R58USB01"]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Mac- og Linux-filen har Unix-rettigheder")
 def test_platform_tools_are_fetched_by_themselves(tmp_path, monkeypatch):
     import io
     import zipfile

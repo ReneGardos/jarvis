@@ -105,15 +105,19 @@ async def install_cmd(browser):
             out = []
         elif path == "/api/devices/pair":
             out = {"code": "ABCD2345", "expires_at": "2099-12-07T19:00:00Z"}
+        elif path == "/api/control/overview":
+            out = {"stopped_at": "", "devices": [], "sessions": [], "tasks": [], "jobs": [], "approvals": [], "perms": {}}
         await route.fulfill(status=200, headers=h, body=json.dumps(out))
     await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith((BASE, API)) else r.fallback())
     await page.route(BASE + "**", serve)
     await page.route(API + "/**", api)
     await page.goto(BASE + "index.html#computer")
-    await page.wait_for_selector("#pairBtn", timeout=90000)
-    await page.click("#pairBtn")
-    await page.wait_for_function("document.querySelector('#pairOut').innerText.includes('get.sh')", timeout=10000)
-    txt = await page.inner_text("#pairOut")
+    await page.wait_for_selector("[data-cc=pair]", state="attached", timeout=90000)
+    if await page.locator(".sty-tabs").is_visible():
+        await page.click(".sty-tabs [data-cc='tab:computere']")
+    await page.click("[data-cc=pair]")
+    await page.wait_for_function("document.querySelector('#ccPair').innerText.includes('get.sh')", timeout=10000)
+    txt = await page.inner_text("#ccPair")
     assert "mac/get.sh | bash -s -- ABCD2345" in txt, txt
     assert not errors, errors
     await ctx.close()
