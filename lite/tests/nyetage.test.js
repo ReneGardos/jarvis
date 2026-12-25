@@ -38,9 +38,9 @@ test("trappen ender på gangen ovenpå, ikke i et værelse eller i en væg", () 
 test("ingen vinduer ovenpå ind over garagens tag, og garagen er lav", () => {
   const r = nyEtage(HUSE[3][1], { vaer: 3 }); assert.equal(r.m.roofParts.filter((q) => q.gar && q.tilbyg).length, 1); const ext = r.m.walls.filter((w) => w.type !== "int"); ext.forEach((w, i) => { if (w.gar === "ny") assert.deepEqual(r.m.levels[1].ext[i], []); });
 });
-test("for lille hus og vinkelhus: ærligt nej, og kopien kaldes en kopi", () => {
-  const L = { units: "mm", wallHeight: 2600, walls: [[0, 0, 12000, 0], [12000, 0, 12000, 6000], [12000, 6000, 6000, 6000], [6000, 6000, 6000, 12000], [6000, 12000, 0, 12000], [0, 12000, 0, 0]].map(([x1, y1, x2, y2]) => ({ x1, y1, x2, y2, thickness: 300, type: "ext", openings: [] })), labels: [{ x: 3000, y: 3000, text: "Stue" }], roof: { type: "gable", pitch: 30 } };
-  assert.equal(krop(L), null); assert.match(nyEtage(L).fejl, /rektangulære/); const r = skiftEtager(L, 2); assert.match(r.tekst, /kopi af stueplanen uden trappe/); assert.match(r.tekst, /ingeniør/); assert.match(skiftEtager(HUSE[1][1], 3).tekst, /kan ikke lave planen til 2\. sal/);
+test("for lille hus og hus med skrå væg: ærligt nej, og kopien kaldes en kopi", () => {
+  const L = { units: "mm", wallHeight: 2600, walls: [[0, 0, 12000, 0], [12000, 0, 10000, 9000], [10000, 9000, 0, 9000], [0, 9000, 0, 0]].map(([x1, y1, x2, y2]) => ({ x1, y1, x2, y2, thickness: 300, type: "ext", openings: [] })), labels: [{ x: 3000, y: 3000, text: "Stue" }], roof: { type: "gable", pitch: 30 } };
+  assert.equal(krop(L), null); assert.match(nyEtage(L).fejl, /rette hjørner/); const r = skiftEtager(L, 2); assert.match(r.tekst, /kopi af stueplanen uden trappe/); assert.match(r.tekst, /ingeniør/); assert.match(skiftEtager(HUSE[1][1], 3).tekst, /kan ikke lave planen til 2\. sal/);
   assert.match(nyEtage(hus("Tegn et sommerhus på 60 m² med to værelser")).fejl, /ikke et sted/);
 });
 test("fjern og hent 1. sal igen: samme plan, samme trappe, og taget som før", () => {

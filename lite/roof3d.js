@@ -75,6 +75,12 @@ export function roofPlan(m) {
   // Tilbygninger (udestue, udhus) med eget fladt tag: en fløj, der for mere end halvdelen er dækket af tilbygningens rum, får fladt tag
   const flats = (m.roofParts || []).filter((r) => r.type === "flat" && r.tilbyg);
   if (flats.length) for (const p of parts) { if (p.i === 0) continue; const cov = flats.reduce((a, r) => a + ov(p, r), 0) / (p.w * p.d); if (cov > 0.5) { p.kind = "flat"; p.tilbyg = true; } }
+  // Lave fløje på et hus med flere etager (roofParts med floej): egen tagform i stueetagens højde. Taget slutter mod husets mur (p.mur) i stedet for i en skotrende
+  const lave = (m._stacked || (m.floors || 1) > 1) ? (m.roofParts || []).filter((r) => r.floej) : [];
+  if (lave.length) {
+    for (const p of parts) if (p.i > 0 && lave.reduce((a, r) => a + ov(p, r), 0) / (p.w * p.d) > 0.5) p.tilbyg = p.lav = true;
+    for (const p of parts) for (const [sd, j] of Object.entries(p.joins)) if (!!p.lav !== !!parts[j.to].lav) { if (p.lav) (p.mur ||= {})[sd] = true; delete p.joins[sd]; }
+  }
   return { parts, mainAxis, type };
 }
 
@@ -112,24 +118,25 @@ export const roofOH = (m) => (m?.roof?.overhang ?? 400) + (m?.build ? ((m.walls 
 export function buildRoof(m, plan, addV, quad, lines = null, marks = null) {
   const mk = (k, v) => marks && (marks[k] ||= []).push(v);
   const t2 = ((m.walls || []).find((w) => w.type === "ext")?.thickness || 300) / 2;
-  const wb = m.wallHeight || 2600, base = wb + roofLift(m), pitch = ((m.roof?.pitch ?? 30) * Math.PI) / 180, tanP = Math.tan(pitch), OH = roofOH(m);
+  const pitch = ((m.roof?.pitch ?? 30) * Math.PI) / 180, tanP = Math.tan(pitch), OH = roofOH(m);
   let area = 0;
   const L = (a, b) => lines && lines.push([...a, ...b]);
   let curPart = 0;
-  const face = (pts, g = "roof") => { const ids = pts.map((p) => addV(...p)); quad(ids[0], ids[1], ids[2], ids[3] ?? ids[2], g); if (g === "roof") mk("facet", { pts, del: curPart }); };
+  const face = (pts, g = "roof") => { const ids = pts.map((p) => addV(...p)); quad(ids[0], ids[1], ids[2], ids[3] ?? ids[2], g, g === "wall" && !!plan.parts[curPart]?.lav); if (g === "roof") mk("facet", { pts, del: curPart }); };
   const battens = (eA, eB, rA, rB) => { // lægter parallelt med tagfoden hver 35. cm op ad fladen
     if (!lines) return; const len = Math.hypot(rA[0] - eA[0], rA[1] - eA[1], rA[2] - eA[2]), n = Math.floor(len / 350);
     for (let k = 1; k < n; k++) { const t = k / n, a = eA.map((v, i) => v + (rA[i] - v) * t), b = eB.map((v, i) => v + (rB[i] - v) * t); L(a, b); }
   };
   for (const p of plan.parts) {
     curPart = p.i;
+    const wb = p.tilbyg && m._stacked && m.floorHeight ? m.floorHeight : m.wallHeight || 2600, base = p.kind === "flat" ? wb + roofLift(m) : partBase(m, p);
     // ingen udhæng kun når (næsten) hele siden støder op til en anden del – ellers får den frie del af facaden sit udhæng
-    const oh = (s) => (p.joins[s] && p.joins[s].len >= 0.9 * (s[0] === "x" ? p.d : p.w) ? 0 : OH);
+    const oh = (s) => (p.mur?.[s] ? 0 : p.joins[s] && p.joins[s].len >= 0.9 * (s[0] === "x" ? p.d : p.w) ? 0 : OH);
     const ex = { x0: p.x0 - oh("x0"), x1: p.x1 + oh("x1"), y0: p.y0 - oh("y0"), y1: p.y1 + oh("y1") };
     if (p.kind === "flat") {
       const base = partBase(m, p);   // en udestue i et hus med flere etager har sit tag i første sals højde
       face([[ex.x0, ex.y0, base], [ex.x1, ex.y0, base], [ex.x1, ex.y1, base], [ex.x0, ex.y1, base]]);
-      for (const [sd, a, b] of [["y0", [ex.x0, ex.y0, base], [ex.x1, ex.y0, base]], ["y1", [ex.x0, ex.y1, base], [ex.x1, ex.y1, base]], ["x0", [ex.x0, ex.y0, base], [ex.x0, ex.y1, base]], ["x1", [ex.x1, ex.y0, base], [ex.x1, ex.y1, base]]]) if (!p.joins[sd]) mk("kant", { a, b });
+      for (const [sd, a, b] of [["y0", [ex.x0, ex.y0, base], [ex.x1, ex.y0, base]], ["y1", [ex.x0, ex.y1, base], [ex.x1, ex.y1, base]], ["x0", [ex.x0, ex.y0, base], [ex.x0, ex.y1, base]], ["x1", [ex.x1, ex.y0, base], [ex.x1, ex.y1, base]]]) if (p.mur?.[sd]) mk("inddaekning", { a, b }); else if (!p.joins[sd]) mk("kant", { a, b });
       area += ((ex.x1 - ex.x0) * (ex.y1 - ex.y0)) / 1e6; continue;
     }
     if (p.kind === "mono") {
@@ -142,8 +149,8 @@ export function buildRoof(m, plan, addV, quad, lines = null, marks = null) {
       // trekantede sidevægge under den skrå flade (på vægmidten)
       const low = p.lowSide || (p.axis === "x" ? "y0" : "x0");
       const ya = p.y0 - t2, yb = p.y1 + t2, xa = p.x0 - t2, xb = p.x1 + t2;
-      if (low[0] === "y") for (const [x, s2] of [[xa, "x0"], [xb, "x1"]]) { if (!p.joins[s2]) face([[x, ya, wb], [x, yb, wb], [x, yb, z(x, yb)], [x, ya, z(x, ya)]], "wall"); }
-      else for (const [y, s2] of [[ya, "y0"], [yb, "y1"]]) { if (!p.joins[s2]) face([[xa, y, wb], [xb, y, wb], [xb, y, z(xb, y)], [xa, y, z(xa, y)]], "wall"); }
+      if (low[0] === "y") for (const [x, s2] of [[xa, "x0"], [xb, "x1"]]) { if (!p.joins[s2] && !p.mur?.[s2]) face([[x, ya, wb], [x, yb, wb], [x, yb, z(x, yb)], [x, ya, z(x, ya)]], "wall"); }
+      else for (const [y, s2] of [[ya, "y0"], [yb, "y1"]]) { if (!p.joins[s2] && !p.mur?.[s2]) face([[xa, y, wb], [xb, y, wb], [xb, y, z(xb, y)], [xa, y, z(xa, y)]], "wall"); }
       continue;
     }
     // Sadel-/valmtag. u = langs rygningen, v = på tværs. Byg i (u,v) og vend til (x,y).
@@ -163,6 +170,7 @@ export function buildRoof(m, plan, addV, quad, lines = null, marks = null) {
         const hEdge = zq(0), qHalf = (q.axis === "x" ? q.d : q.w) / 2;
         const sR = Math.max(0, Math.min(qHalf, (ridge - hEdge) / tanP)), sE = (base - tanP * 0 - hEdge) / tanP; // negativ: tagfoden stopper før væggen
         E[k] = { ru: wall + dir * sR, eu: wall + dir * Math.max(-OH, Math.min(0, sE)), gable: false };
+      } else if (p.mur?.[side]) { E[k] = { ru: wall, eu: wall, mur: true };
       } else if (p.kind === "hip" && !j) {
         const inset = half + OH; E[k] = { ru: edge - dir * Math.min(inset, (u1 - u0) / 2 - 1), eu: edge, gable: false, hip: true };
       } else E[k] = { ru: edge, eu: edge, gable: true, wall };
@@ -180,8 +188,10 @@ export function buildRoof(m, plan, addV, quad, lines = null, marks = null) {
     for (const [k, , dir] of ends) {
       const e = E[k];
       if (e.hip) { const vA = xy(e.eu, v0, zAt(v0)), vB = xy(e.eu, v1, zAt(v1)), r = k === "0" ? rA : rB; face(dir < 0 ? [vB, vA, r] : [vA, vB, r]); mk("eave", { a: vA, b: vB, out: X ? [dir, 0] : [0, dir] }); mk("hip", { a: vA, b: r }); mk("hip", { a: vB, b: r }); area += (Math.abs(v1 - v0) * Math.hypot(Math.abs(e.ru - e.eu), ridge - zAt(v0))) / 2 / 1e6; if (lines) { L(vA, r); L(vB, r); } }
+      else if (e.mur) { const r = k === "0" ? rA : rB; for (const v of [v0, v1]) { const a = xy(e.eu, v, zAt(v)); mk("inddaekning", { a, b: r }); if (lines) L(a, r); } }
       else if (e.gable) { // gavltrekant i facadens plan, lukket ned til murkronen
         const uw = e.wall + dir * t2, vw0 = (X ? p.y0 : p.x0) - t2, vw1 = (X ? p.y1 : p.x1) + t2, zw = zAt(vw0);
+        if (p.lav) mk("gavl", { pts: [xy(uw, vw0, wb), xy(uw, vw1, wb), xy(uw, vw1, zw), xy(uw, c, ridge), xy(uw, vw0, zw)] });
         face([xy(uw, vw0, wb), xy(uw, vw1, wb), xy(uw, vw1, zw), xy(uw, vw0, zw)], "wall");
         face([xy(uw, vw0, zw), xy(uw, vw1, zw), xy(uw, c, ridge)], "wall");
         { const r = k === "0" ? rA : rB; mk("rake", { a: xy(e.eu, v0, zAt(v0)), b: r }); mk("rake", { a: xy(e.eu, v1, zAt(v1)), b: r }); }
@@ -195,15 +205,17 @@ export function buildRoof(m, plan, addV, quad, lines = null, marks = null) {
 export function slabRects(m) { const pl = roofPlan(m); if (!pl && m?.annex) { const R = roofModels(m).map(slabRects); return R.every(Boolean) ? R.flat() : null; } return pl ? pl.parts.map(({ x0, y0, x1, y1 }) => ({ x0, y0, x1, y1 })) : null; }
 
 /** Tagets højde i et punkt (mm) – højeste tagflade over punktet, eller null hvis intet tag dækker. Bruges af snit. */
-export function roofHeightAt(m, plan, x, y) {
-  const base = (m.wallHeight || 2600) + roofLift(m), tanP = Math.tan(((m.roof?.pitch ?? 30) * Math.PI) / 180), OH = roofOH(m);
+export function roofHeightAt(m, plan, x, y, kun = null) {
+  const tanP = Math.tan(((m.roof?.pitch ?? 30) * Math.PI) / 180), OH = roofOH(m);
   let best = null;
   for (const p of plan.parts) {
+    if (kun && !kun(p)) continue;
     // delens tag rækker udhænget ud, og for en fløj også ind over naboen (indtil skotrenden)
     const ext = { x0: p.x0 - OH, x1: p.x1 + OH, y0: p.y0 - OH, y1: p.y1 + OH }, half = (p.axis === "x" ? p.d : p.w) / 2;
     for (const [sd, j] of Object.entries(p.joins)) if (j.to < p.i) { if (sd === "x0") ext.x0 = p.x0 - half; if (sd === "x1") ext.x1 = p.x1 + half; if (sd === "y0") ext.y0 = p.y0 - half; if (sd === "y1") ext.y1 = p.y1 + half; }
+    for (const sd of Object.keys(p.mur || {})) ext[sd] = p[sd];
     if (x < ext.x0 || x > ext.x1 || y < ext.y0 || y > ext.y1) continue;
-    const pb = partBase(m, p), z = p.kind === "flat" ? pb : surfaceZ(p, x, y, base, tanP, OH);
+    const pb = partBase(m, p), z = p.kind === "flat" ? pb : surfaceZ(p, x, y, pb, tanP, OH);
     if (z >= pb - 1 && (best == null || z > best)) best = z;
   }
   return best;

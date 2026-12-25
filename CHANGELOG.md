@@ -1,5 +1,13 @@
 # Changelog
 
+## v395 – Ny etage på vinkelhuse
+
+- **L-, T- og U-huse kan få en 1. sal med trappe og egne rum.** Etagen lægges over husets største del. Fløjene bliver i ét plan og beholder deres egen tagform, som slutter mod husets mur.
+- **Alle tegninger følger med:** planer, facader, snit, tagplan, spær, 3D og fotobilleder.
+- **Siger ærligt nej**, når fløjens tag ville ramme taget på 1. sal, når et vindue sidder lige dér, hvor etagen skal slutte, og når huset har skrå vægge.
+- **Rettet:** etageareal og rumfang talte garage, udestue og fløj med på alle etager. Bebygget areal i sagsmappen kunne være for stort på vinkelhuse (hele firkanten om huset) og for lille på huse med udestue. Muren over en udestue eller garage blev hvid på fotobilleder.
+- Rettet: efter v391 blev sideskiftets klasse hængende, når chatten åbnede uden animation. Nu ryddes den altid.
+
 ## v394 – Bordet, tegninger og huse følger med mellem telefon, iPad og computer
 
 - **Bordet deles:** Det, du har fået frem på Bordet (tegninger, grafer, dokumenter, huse, billeder), lå kun på den enhed, hvor du sagde det. Nu følger felterne med til dine andre enheder, og Bordet tegner sig selv om, når der kommer nyt.
