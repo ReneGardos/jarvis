@@ -1,5 +1,10 @@
 # Changelog
 
+## Boligcases: ingen ventetid på Danmarks Statistik, og Jarvis henter selv boligerne (app v398)
+
+- Gennemgangen af et område ventede for længe på markedstallene fra Danmarks Statistik, så appen sagde "Serveren svarer ikke". Nu venter den højst 15 sekunder og fortsætter uden markedstal.
+- En gammel boligliste fra et andet område forhindrede Jarvis i at hente boligerne selv. Nu henter den, når området er nyt, og bruger aldrig et andet områdes boliger.
+
 ## v397 – SUCCESS MARKETING: et marketingbureau inde i JARVIS
 
 - **Sig målet:** "Jarvis, start en kampagne i Midtjylland, der skaffer 20 erhvervskunder". Det virker i chatten, i tale og på siden SUCCESS MARKETING. Marketing Director laver planen og deler den ud til 15 medarbejdere.
