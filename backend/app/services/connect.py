@@ -71,6 +71,10 @@ CATALOG: dict[str, dict] = {
     "ga4": {"name": "Google Analytics", "icon": "chart", "group": "Website og SEO", "auth": "google", "rest": True,
             "scopes": [G + "analytics.readonly"],
             "about": "Besøgende, sessioner, trafikkilder, landingssider og konverteringer (GA4) – kun læsning."},
+    # Ét tryk på Infrastruktur → Google-tal: Search Console og Analytics med samme login (gemmes som to forbindelser).
+    "google_web": {"name": "Google-tal for dine websites", "icon": "chart", "group": "Website og SEO", "auth": "google", "rest": True,
+                   "bundle": ["gsc", "ga4"],
+                   "about": "Search Console og Analytics med ét login: klik, søgeord, besøgende og konkrete råd – kun læsning."},
     # Udgivelse (app/infra/engines/social.py) med det samme Google-login: kun det, opslaget kræver.
     "social_youtube": {"name": "YouTube (udgivelse)", "icon": "play", "group": "Sociale medier", "auth": "google", "rest": True,
                        "scopes": [G + "youtube.upload", G + "youtube.readonly"],
