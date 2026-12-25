@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { state } from "../core.js";
-import { runControl, controlHelpFor, describe } from "../chat-actions.js";
+import { runControl, controlHelpFor, describe, rerouteProperty } from "../chat-actions.js";
 import { parseListings, resultsHtml, scoreColor } from "../bolig-kort.js";
 
 const SOEGESIDE = `Boliger til salg i 8800 Viborg
@@ -166,5 +166,20 @@ test("chatten: uden søgeside henter Jarvis selv annoncerne for området (server
   const r2 = await runControl({ tool: "property_area", omraade: "7500 Holstebro" }, { api, isConnected: () => true, userText: "og i Holstebro" });
   assert.match(r2.text, /kunne ikke hente annoncerne selv \(Boligsiden: siden viste ingen annoncer\)/);
   assert.equal(sent[2].boliger.length, 0);                    // Viborg-boligerne bruges ikke til Holstebro
+});
+
+test("\"find bedste bolig købs cases i Silkeborg 8600\" gennemgår boligerne – også hvis AI'en valgte markedstal", async () => {
+  const t = "Find bedste bolig købs cases i Silkeborg 8600";
+  assert.deepEqual(rerouteProperty({ tool: "property_market", omraade: "8600 Silkeborg", kategori: "hus" }, t),
+    { tool: "property_area", omraade: "8600 Silkeborg", kategori: "hus" });
+  assert.deepEqual(rerouteProperty({ tool: "property_screen", region: "Midtjylland" }, t), { tool: "property_area", omraade: "Silkeborg 8600" });
+  assert.equal(rerouteProperty({ tool: "property_market", omraade: "Odense" }, "hvad koster huse i Odense").tool, "property_market");
+  assert.equal(rerouteProperty({ tool: "property_screen" }, "hvilke kommuner har gode cases").tool, "property_screen");
+  state.settings.bolig = {};
+  const got = [];
+  const api = { post: async () => ({ boliger: [], kilde: "" }), get: async (p) => { got.push(p); return { kilde: "Boligsiden", tekst: SOEGESIDE }; } };
+  const r = await runControl({ tool: "property_market", omraade: "8600 Silkeborg", kategori: "hus" }, { api, isConnected: () => true, userText: t });
+  assert.ok(r.ok, r.text); assert.match(got[0], /annoncer\?omraade=8600\+Silkeborg/);
+  assert.match(controlHelpFor(t), /ALTID property_area/);
 });
 
