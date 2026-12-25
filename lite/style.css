@@ -7313,3 +7313,8 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .tf-lov { font-size: 12px; }
 .tf .hq-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } @media (max-width: 480px) { .tf .hq-kpi { padding: 10px; } .tf .hq-kpi span { text-transform: none; letter-spacing: 0; } }
 .tf .row { align-items: flex-end; } .tf-find > summary { color: var(--accent-ink); } .tf-res .btn { margin: 4px 0 10px; }
+
+/* Safari (iPad og Mac): ingen animation af hele siden eller af gamle beskeder, når en samtale åbnes ved sidste svar –
+   ellers kan Safari vise en blank side, indtil man selv ruller. Nye beskeder glider stadig ind. */
+#chat .msg.still { animation: none; }
+#view.vt-enter:has(> #chat), #view.vt-enter[data-dir="back"]:has(> #chat) { animation: none; }
