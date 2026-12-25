@@ -20,6 +20,8 @@ export function waitingItems(s, now = new Date()) {
     out.push({ type: "faktura", vigtig: 3, titel: `Faktura ${i.nr} til ${navn(i.kunde)} er forfalden`, sub: `Sendt ${i.dato}`, side: "company" });
   for (const l of (s.leads?.list || []).filter((x) => x.status === "svar"))
     out.push({ type: "lead", vigtig: 3, titel: `${l.navn} har svaret`, sub: l.note || "Aftal et møde", sig: `vis lead ${l.navn}` });
+  for (const l of (s.leads?.list || []).filter((x) => x.ring_igen && x.ring_igen.slice(0, 10) <= today && !["nej", "moede"].includes(x.status)))
+    out.push({ type: "lead", vigtig: 3, titel: `Ring til ${l.navn}`, sub: l.note || "Aftalt opfølgning på telefonen", sig: `vis lead ${l.navn}` });
   for (const l of (s.leads?.list || []).filter((x) => x.status === "udkast"))
     out.push({ type: "lead", vigtig: 2, titel: `Udkast til ${l.navn} er klar`, sub: l.udkast?.subject || "Læs og send", sig: `send mailen til ${l.navn}` });
   for (const l of followUps(s.leads?.list || [], today))

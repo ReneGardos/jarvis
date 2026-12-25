@@ -206,7 +206,18 @@ export async function areaScan(a, deps) {
   if (s.pendingListText) s.pendingListText = "";
   let boliger = Array.isArray(a.boliger) ? a.boliger : txt ? parseListings(txt) : [];
   if (txt && boliger.length < 2 && String(txt).length > 400 && deps.generate) { try { boliger = await parseListingsAI(txt, deps.generate); } catch { /* reglerne må række */ } }
-  if (!boliger.length && s.boliger?.length) boliger = s.boliger;      // genbrug sidste søgeside
+  let hentet = null, hentFejl = "";
+  const navn = typeof a.omraade === "string" ? a.omraade : area.navn || area.omraade || s.kortSoeg || "";
+  const nytOmraade = !s.boliger?.length || (s.boligerOmraade && s.boligerOmraade !== String(navn));
+  if (!boliger.length && !txt && navn && deps.get && (nytOmraade || a.hent_selv)) {   // Jarvis henter selv annoncerne (serverbrowseren)
+    try {
+      hentet = await deps.get(`/api/property/annoncer?${new URLSearchParams({ omraade: String(navn) })}`);
+      boliger = parseListings(hentet.tekst);
+      if (boliger.length < 2 && deps.generate) { try { boliger = await parseListingsAI(hentet.tekst, deps.generate); } catch { /* reglerne må række */ } }
+    } catch (e) { hentFejl = e?.message || String(e); }
+  }
+  const andetOmraade = s.boligerOmraade && navn && s.boligerOmraade !== String(navn);
+  if (!boliger.length && s.boliger?.length && !andetOmraade) boliger = s.boliger;      // genbrug sidste søgeside (samme område)
   const mode = a.reno_mode || s.renoMode || "selv", geo = (s.geo ||= {});
   const { renoQuick, planKey } = await import("./reno-plan.js");
   const send = boliger.slice(0, 40).map((b) => { const g = geo[planKey(b.adresse)], q = b.boligareal > 0 ? renoQuick(b, mode) : null;
@@ -216,12 +227,15 @@ export async function areaScan(a, deps) {
   s.kortOmraade = area.type ? area : { omraade: area.omraade, radius_m: area.radius_m };
   for (const b of r.boliger || []) if (b.lat && b.lon) geo[planKey(b.adresse)] = [b.lat, b.lon];      // næste gennemgang slipper for adresseopslag
   const gk = Object.keys(geo); if (gk.length > 400) gk.slice(0, gk.length - 400).forEach((k) => delete geo[k]);
-  s.boliger = boliger; s.scan = { ...r, reno_mode: mode, tid: Date.now() }; save("settings");
+  s.boliger = boliger; s.scan = { ...r, reno_mode: mode, tid: Date.now() };
+  if (navn && (hentet || txt)) s.boligerOmraade = String(navn);
+  save("settings");
   const top = (r.boliger || []).filter((b) => b.vurdering?.score != null).slice(0, 3);
   const text = top.length
     ? `${r.boliger.length} boliger gennemgået i ${r.kommune || "området"} (${r.m2pris ? r.m2pris.toLocaleString("da-DK") + " kr/m²" : "ukendt m²-pris"}). Bedste cases: ${top.map((b, i) => `${i + 1}) ${b.adresse} – score ${b.vurdering.score}, margin ${b.vurdering.margin_pct} %, maks. bud ${Math.round(b.vurdering.maks_bud / 1000)}k`).join("; ")}.`
-    : `Området ${r.kommune ? `i ${r.kommune} ` : ""}er sat (${r.m2pris ? r.m2pris.toLocaleString("da-DK") + " kr/m²" : "ingen markedstal"}). Send en søgeside fra Boligsiden/Boliga med bogmærket, så gennemgår jeg alle boligerne.`;
-  return { ok: true, text, html: resultsHtml(r, { kortId: "bk" + Date.now().toString(36) }), openPage: "bolig" };
+    : `Området ${r.kommune ? `i ${r.kommune} ` : ""}er sat (${r.m2pris ? r.m2pris.toLocaleString("da-DK") + " kr/m²" : "ingen markedstal"}). ${hentFejl ? `Jeg kunne ikke hente annoncerne selv (${hentFejl}). ` : ""}Send en søgeside fra Boligsiden/Boliga med bogmærket, så gennemgår jeg alle boligerne.`;
+  const kilde = hentet && boliger.length ? ` (hentet selv fra ${hentet.kilde})` : "";
+  return { ok: true, text: text + (top.length ? kilde : ""), html: resultsHtml(r, { kortId: "bk" + Date.now().toString(36) }), openPage: "bolig" };
 }
 
 // ---------------- Siden: Kort og områder ----------------
@@ -273,7 +287,7 @@ export async function renderKort(host) {
     const b = e.target; b.disabled = true; b.textContent = s.boliger?.length ? `Gennemgår ${s.boliger.length} boliger…` : "Henter området…";
     try {
       const r = await areaScan({ omraade: area || $("#bkQ").value.trim(), radius_km: s.radiusKm, max_pris: s.maxPris, kategori: s.kat },
-        { api: { post: (p, body, o) => api(p, { method: "POST", body, ...o }) } });
+        { api: { post: (p, body, o) => api(p, { method: "POST", body, ...o }) }, get: (p) => api(p, SLOW) });
       $("#bkOut").innerHTML = resultsHtml(S().scan); M?.setBoliger(S().scan.boliger); if (area) M?.setArea(area);
       if (!r.ok) toast(r.text);
     } catch (err) { $("#bkOut").innerHTML = `<p class="muted">⚠️ ${esc(err.message)}</p>`; }

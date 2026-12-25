@@ -4,6 +4,7 @@ import { nearest, wish } from "./say.js";
 const PAGES = [
   ["home", "forsiden|forside|hjem|overblikket|overblik|dashboard"], ["chat", "chatten|chat|samtalen|samtaler"],
   ["tasks", "opgaverne|opgaver|opgavelisten|to do|todo"], ["firma", "firmaet|firma|fakturaerne|fakturaer|faktura|kunderne|kunder|kundelisten|medarbejderne|medarbejdere|tilbud|udgifter|administration"],
+  ["telefon", "call center|callcenter|call centeret|callcenteret|telefonen|telefon|telefonsiden|ringelisten"],
   ["bills", "regningerne|regninger|regning"], ["job", "jobsøgningen|jobsøgning|mine ansøgninger"], ["company", "agent hq|agent-hq|agenterne|agenter|agentfirmaet"],
   ["tegning", "tegningerne|tegninger|tegning|plantegning|cad"], ["ejendomme", "mine ejendomme|ejendommene|ejendomme|portefølje"], ["bolig", "boligmarkedet|bolig|boliger|boligsager"],
   ["mail", "mailen|mails|mail|indbakken|indbakke"], ["know", "vidensbasen|vidensbase|viden|dokumenterne|dokumenter"],

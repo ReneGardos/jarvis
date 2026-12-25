@@ -330,6 +330,6 @@ hver i sin egen PR med test, merget efter grøn CI. Audit: projektdokumentet `ja
 derfor i timevis. Gratis løsning: en ekstern cron-tjeneste (fx cron-job.org) der kalder `/api/cron/tick` hvert 5.–15. minut med headeren `Authorization: Bearer <CRON_SECRET>` –
 kræver at René opretter kontoen og sætter `CRON_SECRET` (mindst 24 tegn) på Vercel.
 
-## SUCCESS MARKETING (v390)
+## SUCCESS MARKETING (v393)
 
 Modul med 17 sektioner, 15 medarbejdere og adskilte virksomheder. Status for hver del og hver integration: `docs/SUCCESS_MARKETING.md`.

@@ -151,9 +151,27 @@ async def search(query: str, limit: int = 8, lang: str = "da", key: str | None =
     return uniq[:limit + 1]
 
 
-async def fetch(url: str, max_chars: int = 15000) -> dict:
+async def _rendered(url: str, max_chars: int) -> dict | None:
+    """Siden vist i serverbrowseren (Obscura, med JavaScript). None, når den ikke kan bruges her."""
+    from app.tools import obscura as O
+    if not O.enabled():
+        return None
+    try:
+        r = await O.fetch(url, dump="text", max_chars=max_chars)
+    except O.Unavailable:
+        return None
+    return {"url": r["url"], "title": r["title"], "text": r["text"][:max_chars], "type": "html", "engine": "obscura"}
+
+
+async def fetch(url: str, max_chars: int = 15000, render: str = "auto") -> dict:
+    """Hent en side. render: "auto" (vis i serverbrowseren, når siden kræver JavaScript eller afviser almindelig
+    hentning), "always" eller "never"."""
     import httpx
     await assert_public_url(url)
+    if render == "always":
+        got = await _rendered(url, max_chars)
+        if got:
+            return got
     async with httpx.AsyncClient(timeout=25, follow_redirects=False, headers={"User-Agent": UA}) as c:
         for _ in range(5):  # følg redirects manuelt så hver destination SSRF-tjekkes
             r = await c.get(url)
@@ -162,6 +180,13 @@ async def fetch(url: str, max_chars: int = 15000) -> dict:
                 await assert_public_url(url)
                 continue
             break
+        if r.status_code in (403, 429, 503) and render == "auto" and "html" in r.headers.get("content-type", "html"):
+            try:
+                got = await _rendered(url, max_chars)    # mange sider viser først indholdet til en rigtig browser
+            except Exception:  # noqa: BLE001 – så gælder den oprindelige fejl
+                got = None
+            if got and got["text"]:
+                return got
         r.raise_for_status()
         ctype = r.headers.get("content-type", "")
         content = r.content[:MAX_BYTES]
@@ -170,7 +195,16 @@ async def fetch(url: str, max_chars: int = 15000) -> dict:
         text = parse_bytes(content, "application/pdf", "download.pdf")
         return {"url": url, "title": url.rsplit("/", 1)[-1], "text": text[:max_chars], "type": "pdf"}
     if "html" in ctype or not ctype:
-        title, text = html_to_text(content.decode(r.encoding or "utf-8", errors="replace"))
+        html = content.decode(r.encoding or "utf-8", errors="replace")
+        title, text = html_to_text(html)
+        from app.tools.obscura import needs_render
+        if render == "auto" and needs_render(html, text):
+            try:
+                got = await _rendered(url, max_chars)
+            except Exception:  # noqa: BLE001 – den almindelige tekst er bedre end ingenting
+                got = None
+            if got and len(got["text"]) > len(text):
+                return {**got, "title": got["title"] or title}
     else:
         title, text = "", content.decode(errors="replace")
     return {"url": url, "title": title, "text": text[:max_chars], "type": "html"}

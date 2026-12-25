@@ -115,6 +115,7 @@ for r in (auth, admin, apps, selfdev, github, chat, memory, planning, documents,
 app.include_router(network.bridge_router)
 app.include_router(network.public_router)
 app.include_router(connect.public_router)
+app.include_router(phone.public_router)
 app.include_router(hooks.router)
 app.include_router(infra.router)
 app.include_router(infra.bridge)

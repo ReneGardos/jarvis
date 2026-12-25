@@ -1,6 +1,6 @@
 # Changelog
 
-## v390 – SUCCESS MARKETING: et marketingbureau inde i JARVIS
+## v393 – SUCCESS MARKETING: et marketingbureau inde i JARVIS
 
 - **Sig målet:** "Jarvis, start en kampagne i Midtjylland, der skaffer 20 erhvervskunder". Det virker i chatten, i tale og på siden SUCCESS MARKETING. Marketing Director laver planen og deler den ud til 15 medarbejdere.
 - **17 sektioner i sort og guld:** overblik, kampagner i ti faser, opslag, kalender, billeder, SEO, annoncer, leads, CRM, mail, analyse, konkurrenter, dagsplan og regler.
@@ -9,6 +9,31 @@
 - **Mail kræver samtykke**, og hver mail har et afmeldingslink. Fundne leads får aldrig mail automatisk.
 - **Egen hjemmeside og logo:** `success-marketing/`.
 - **Godt at vide:** udgivelse og tal kræver, at du forbinder virksomhedens egne konti under Settings. Mangler et tal, står der "Ingen data". Status for hver integration står i `docs/SUCCESS_MARKETING.md`.
+
+## Serverbrowser: Jarvis læser sider med JavaScript uden E2B (app v392)
+
+- **Ny serverbrowser (Obscura, open source):** sider, der kræver JavaScript, eller som afviser en almindelig hentning, vises nu automatisk på serveren, når Jarvis læser dem (alle agenter, research, jobannoncer, overvågning). Det kræver hverken E2B eller din Mac.
+- **Browser-agenten** kan læse sider og tage skærmbilleder på serveren. Klik og udfyldning kører stadig på skycomputeren eller Mac'en.
+- **Boliganalysen:** "find de bedste cases i 8800 Viborg" henter nu selv boligerne til salg (Boligsiden, så Boliga), uden at du skal bruge bogmærket. Opfølgninger genbruger listen. Afviser siden, siger Jarvis det.
+- **System-siden** viser serverbrowserens status.
+- Kun læsning og ærlig: robots.txt respekteres, ingen stealth, ingen login og ingen kontooprettelse.
+
+## v391 – Ingen blank side, når en samtale åbnes på iPad og Mac
+
+- **Rettet:** Når en samtale blev åbnet eller tegnet om, gled ALLE beskeder ind på én gang, og hele siden tonede frem, samtidig med at chatten sprang ned til sidste svar. Det kan Safari (iPad og Mac) ikke følge med til, så siden stod blank, til man selv rullede. Nu står de gamle beskeder stille, og kun nye beskeder glider ind. Chatten tones heller ikke frem, når man skifter til den.
+- **Fejlsøgning:** 3 sekunder efter at en samtale er åbnet, sender appen (højst hvert 10. minut) en lille rapport til din egen server om, hvor chatten står: skærmstørrelse, rulleposition og om sidste besked er synlig. Den indeholder kun tal, aldrig hvad der står i samtalen.
+
+## v390 – Telefon: ring for mig, svar for mig og dit eget call center
+
+- **Ny side: Telefon** (Menu → Dig, eller sig "åbn call center").
+- **Ring for mig:** bestil bord, bestil tid, flyt eller afbestil. Du ser opkaldet, før der ringes, og får svaret på dansk med en knap til kalenderen. Er tiden optaget, siger Jarvis kun ja til en anden, hvis du har givet lov.
+- **Svar for mig:** Jarvis tager telefonen, når du ikke kan, tager imod besked og sender den som notifikation.
+- **Call center:** ringeliste med de bedste firmaer øverst, ét tryk for at ringe, talemanus, og "Hvordan gik det?". Dem, du ikke fik fat i, kommer igen på et andet tidspunkt.
+- **Bedre leads:** op til 25 ad gangen, flere brancher på én gang og større omkreds. Jarvis læser firmaernes hjemmesider og vurderer, hvem der har brug for det, du sælger. Fjernede firmaer kommer ikke igen.
+- **Rettet:** et lead kunne få telefon, mail og reklamebeskyttelse fra et helt andet firma, når CVR kun fandt et navn, der lignede. Dine egne konkurrenter kunne også få høj score.
+- **Rettet:** leads fulgte ikke med mellem telefon, iPad og computer.
+- **Eget dansk nummer via Twilio** virker nu ved opkald (nøglen blev ikke sendt med før).
+- **Godt at vide:** Jarvis' AI-stemme ringer ikke op og sælger uden samtykke (markedsføringslovens § 10). Nye firmaer ringer du selv til.
 
 ## v389 – Ny etage på et hus, du allerede har tegnet
 

@@ -134,6 +134,8 @@ jobs:
         run: python lite/tests/settings_conn.py
       - name: 'Alt kan findes: hvert menupunkt fører et sted hen og viser indhold'
         run: python lite/tests/findalt_ui.py
+      - name: 'Telefon: bestil bord, svar for mig og call center'
+        run: python lite/tests/telefon_ui.py
       - name: Salg og marked – Værktøjer-menu og forsidekort
         run: python lite/tests/salg_ui.py
       - name: Animationer – 30 skabeloner, egen tekst, skift skabelon

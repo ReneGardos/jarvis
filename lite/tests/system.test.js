@@ -46,3 +46,11 @@ test("alle modeller hviler → advarsel", () => {
   const r = by(rows({ gateway: { ok: true, state: { providers: [P({ cooling: [{ model: "a" }, { model: "b" }] }), P({ pausedSeconds: 30 })] } } }));
   assert.equal(r.ai.tone, "warn"); assert.equal(r.ai.text, "0 af 2 udbydere klar");
 });
+
+test("serverbrowseren vises på System-siden, når serveren melder den", async () => {
+  const r = rows({ online: true, appVersion: 215, loggedIn: true, backend: { ok: true, version: "1", database: true },
+    system: { ...SYS, browser: { tone: "warn", text: "Kunne ikke starte: GLIBC" } }, gateway: { ok: true, state: { providers: [P()] } } });
+  const b = r.find((x) => x.id === "browser");
+  assert.ok(b && b.tone === "warn" && /skycomputeren/.test(b.hint || b.help || JSON.stringify(b)));
+});
+
