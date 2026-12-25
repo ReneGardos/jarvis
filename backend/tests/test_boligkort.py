@@ -65,3 +65,37 @@ def test_koordinater_fra_appen_og_praecise_photon_traef():
     assert K.photon_exact(f("14", "8800"), "Vestergade 12, 8800 Viborg") is None      # forkert husnummer
     assert K.photon_exact(f("12", "8000"), "Vestergade 12, 8800 Viborg") is None      # forkert postnummer
     assert K.photon_exact(f("12", "8800"), "Vestergade, Viborg") is None              # uden nummer/postnr → Nominatim
+
+
+def test_scan_never_waits_for_plandata_or_market_figures(monkeypatch):
+    """Plandata og Danmarks Statistik svarer ikke → gennemgangen bliver færdig på få sekunder med BR18-standard og udbudspriser."""
+    import asyncio
+    import time
+
+    from app.services import boligkort as BK
+    from app.services import property as P
+    calls = {"plan": 0}
+
+    async def geocode(q):
+        return {"lat": 56.17, "lon": 9.55, "adresse": "8600 Silkeborg", "kommune": "Silkeborg", "postnr": "8600"}
+
+    async def haenger(*a, **k):
+        calls["plan"] += 1
+        await asyncio.sleep(60)
+
+    async def nede(*a, **k):
+        raise RuntimeError("All connection attempts failed")
+    monkeypatch.setattr(P, "geocode", geocode)
+    monkeypatch.setattr(P, "plan_at", haenger)
+    monkeypatch.setattr(P, "market", nede)
+    monkeypatch.setattr(BK, "PLAN_WAIT", 0.3)
+    boliger = [{"adresse": f"Vej {i}, 8600 Silkeborg", "pris": 2_000_000 + i * 10_000, "boligareal": 120, "grund": 800, "kvm_pris": 16000 + i * 50,
+                "lat": 56.17, "lon": 9.55} for i in range(60)]
+    t0 = time.monotonic()
+    r = asyncio.new_event_loop().run_until_complete(BK.scan({"omraade": "8600 Silkeborg", "radius_m": 12000}, boliger))
+    assert time.monotonic() - t0 < 5
+    assert calls["plan"] == 1                                        # ét prøveopslag – ikke 60
+    assert len(r["boliger"]) == 60 and r["m2pris_kilde"] == "udbud" and r["m2pris"] > 0
+    assert r["boliger"][0]["vurdering"]["score"] is not None and r["boliger"][0]["byggeret"]["kilde"] == "BR18-standard"
+    assert any(f.startswith("lokalplaner: Plandata svarede ikke") for f in r["fejl"]) and any(f.startswith("markedstal") for f in r["fejl"])
+
