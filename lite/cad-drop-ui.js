@@ -21,7 +21,7 @@ const CSS = `
 .cd-hint[hidden], .cd-bar[hidden], .cd-undo[hidden] { display: none; }
 .cd-undo { position: absolute; left: 124px; top: 10px; z-index: 13; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .25); background: rgba(13, 22, 32, .92); color: #e9eef5; font-size: 20px; line-height: 1; cursor: pointer; }
 .cd-hud { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 9998; pointer-events: none; } .cd-hud text { font: 700 13px Inter, system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; fill: #fff; } .cd-hud .b { font-size: 13.5px; fill: #04121a; }
-@container ws (max-width: 700px) { .cd-btn.k3d { top: 66px; } .cd-undo { left: 66px; top: 66px; } .cd-menu.k3d, .cd-hint.k3d { top: 118px; } }
+@container ws (max-width: 700px) { .cd-btn:not(.k3d) { left: 72px; top: 14px; } .cd-menu:not(.k3d), .cd-hint:not(.k3d) { top: 72px; } .cd-btn.k3d { top: 66px; } .cd-undo { left: 66px; top: 66px; } .cd-menu.k3d, .cd-hint.k3d { top: 118px; } }
 @media (max-width: 700px) { body:has(#plProeve) .cd-btn { top: 64px; } body:has(#plProeve) .cd-btn.k3d, body:has(#plProeve) .cd-undo { top: 120px; } body:has(#plProeve) .cd-menu, body:has(#plProeve) .cd-hint { top: 116px; } .cd-btn span { display: none; } .cd-btn { padding: 0 10px; } }`;
 
 // Fælles tilstand for Plan og 3D: hvad der er valgt i menuen, og hvilket møbel der sidst blev sat ind i 3D

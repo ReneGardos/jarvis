@@ -1,0 +1,53 @@
+/* Styring: telefon = faner, tablet = to spalter, computer = tre spalter. Samme elementer – kun placeringen skifter. */
+body[data-tab="computer"] main { max-width: 1680px; }
+.sty { container: sty / inline-size; display: flex; flex-direction: column; gap: 12px; }
+.sty h2 { margin: 0; } .sty h3 { margin: 18px 0 8px; font-size: 13px; font-weight: 600; color: var(--text-dim); } .sty section > h3:first-child { margin-top: 0; }
+.sty-head { display: flex; align-items: center; gap: 12px; }
+.sty-pill { flex: 1; color: var(--muted); font-size: 13px; }
+.sty-stop { background: #d8344a; color: #fff; border: 0; border-radius: 12px; font-weight: 700; padding: 0 18px; min-height: 44px; cursor: pointer; }
+.sty-stop:active { transform: scale(.97); } .sty.stopped .sty-stop { opacity: .4; }
+.sty-alarm { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border: 1px solid #d8344a; background: rgba(216, 52, 74, .14); border-radius: 12px; padding: 12px 14px; font-size: 14px; }
+.sty-tabs { display: flex; gap: 2px; background: var(--panel); border-radius: 12px; padding: 3px; }
+.sty-tabs button { flex: 1; min-width: 0; min-height: 42px; padding: 0 2px; border: 0; background: none; border-radius: 9px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+.sty-tabs i { font-style: normal; font-weight: 700; color: var(--accent-ink); margin-left: 3px; }
+.sty[data-tab="skaerm"] [data-cc="tab:skaerm"], .sty[data-tab="opgaver"] [data-cc="tab:opgaver"], .sty[data-tab="godkend"] [data-cc="tab:godkend"], .sty[data-tab="computere"] .sty-tabs [data-cc="tab:computere"], .sty[data-tab="mere"] [data-cc="tab:mere"] { background: var(--panel3); color: var(--text); }
+.sty-grid, .sty-col { min-width: 0; }
+.sty-pick { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-bottom: 8px; }
+.sty-pick button, .sty-sys button, .sty-crumb button { display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto; min-height: 38px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--text-dim); font-size: 13px; cursor: pointer; }
+.sty-pick .on, .sty-sys .on, .sty-crumb .on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--text); }
+.sty-stage { position: relative; background: #05070b; border: 1px solid var(--line); border-radius: 12px; aspect-ratio: 16 / 10; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; outline: none; display: grid; place-items: center; }
+.sty-stage:focus-visible { border-color: var(--accent); }
+.sty-stage canvas { transform-origin: 0 0; visibility: hidden; display: block; } .sty-stage.on canvas { visibility: visible; }
+.sty-over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 18px; touch-action: auto; } .sty-over[hidden] { display: none; } .sty-over p { margin: 0; max-width: 40ch; }
+.sty-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; } .sty-tools[hidden], .sty-kb[hidden] { display: none; }
+.sty-tools button, .sty-keyrow button { min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); font-size: 13px; cursor: pointer; }
+.sty-tools button[hidden] { display: none; } .sty-tools [aria-pressed="true"], .sty-tools [aria-expanded="true"] { background: var(--accent-soft); border-color: var(--accent-line); }
+#ccTake { background: var(--accent); color: var(--on-accent); font-weight: 600; } .sty-who { flex: 1 1 90px; font-size: 13px; color: var(--text-dim); }
+@media (hover: hover) and (pointer: fine) { .sty-tools .touch { display: none; } }
+.sty-kb { margin-top: 8px; } .sty-kb form, .sty-cmd { display: flex; gap: 8px; } .sty-kb input, .sty-cmd input { flex: 1; min-width: 0; min-height: 46px; font-size: 16px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--panel); }
+.sty-keyrow { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 2px; scrollbar-width: none; } .sty-keyrow button { flex: 0 0 auto; min-width: 44px; }
+.sty-cmd { margin-top: 12px; } .sty-mic { width: 46px; flex: 0 0 46px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--panel); cursor: pointer; } .sty-mic.on { background: var(--accent-soft); border-color: var(--accent); }
+.sty-say { min-height: 1.5em; margin: 8px 2px 0; font-size: 13.5px; color: var(--text-dim); }
+.sty-item { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; font-size: 14px; overflow-wrap: anywhere; } .sty-item.warn { border-color: rgba(231, 184, 92, .45); } .sty-item.sel { border-color: var(--accent-line); }
+.sty-item p { margin: 6px 0 0; color: var(--text-dim); font-size: 13.5px; } .sty-item small { color: var(--muted); font-size: 12px; } .sty-item .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } .sty .btn.sm { min-height: 40px; display: inline-flex; align-items: center; }
+.sty-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; align-items: baseline; } .sty-top > b { flex: 1 1 60%; font-weight: 600; } .sty-name { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; padding: 4px 0; min-height: 32px; cursor: pointer; }
+.sty summary { cursor: pointer; padding: 8px 0; font-size: 13px; color: var(--accent-ink); } .sty-item ol { margin: 4px 0 0; padding-left: 20px; font-size: 13px; color: var(--text-dim); }
+.sty-perm { display: flex; justify-content: space-between; align-items: center; min-height: 40px; border-bottom: 1px solid var(--line); font-size: 14px; } .sty-perm input { width: 22px; height: 22px; accent-color: var(--accent); }
+.sty-none { color: var(--muted); font-size: 13.5px; margin: 0 0 10px; } .sty-sys, .sty-crumb { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.sty-new pre { white-space: pre-wrap; word-break: break-all; background: var(--bg); border-radius: 8px; padding: 10px; font-size: 12px; margin: 6px 0; user-select: all; }
+.sty-files { list-style: none; margin: 6px 0; padding: 0; max-height: 420px; overflow: auto; } .sty-files li { display: flex; border-bottom: 1px solid var(--line); } .sty-files button { background: none; border: 0; min-height: 44px; min-width: 40px; cursor: pointer; } .sty-f { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sty-f small { color: var(--muted); margin-left: 8px; } .sty-path { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.sty.full { position: fixed; inset: 0; z-index: 200; background: #05070b; padding: calc(6px + var(--safe-t)) 6px calc(6px + var(--safe-b)); gap: 0; } .sty.full > *:not(.sty-grid), .sty.full .sty-side, .sty.full .sty-left, .sty.full .sty-pick, .sty.full .sty-say, .sty.full .sty-cmd { display: none !important; }
+.sty.full .sty-grid { flex: 1; min-height: 0; display: flex; } .sty.full .sty-main { flex: 1; display: flex !important; flex-direction: column; min-height: 0; } .sty.full .sty-stage { flex: 1; aspect-ratio: auto; border: 0; min-height: 0; }
+/* telefon: én fane ad gangen */
+@container sty (max-width: 679px) {
+  .sty [data-sec] { display: none; }
+  .sty[data-tab="skaerm"] [data-sec="skaerm"], .sty[data-tab="opgaver"] [data-sec="opgaver"], .sty[data-tab="godkend"] [data-sec="godkend"], .sty[data-tab="computere"] [data-sec="computere"], .sty[data-tab="mere"] [data-sec="mere"] { display: block; }
+  .sty-head { position: sticky; top: calc(58px + var(--safe-t)); z-index: 20; background: var(--bg); padding: 6px 0; margin: -6px 0; }
+}
+/* tablet: skærmen øverst i fuld bredde, resten i to spalter */
+@container sty (min-width: 680px) {
+  .sty-tabs { display: none; } .sty-grid { display: grid; gap: 20px; grid-template-columns: 1fr 1fr; align-items: start; } .sty-main { grid-column: 1 / -1; }
+  .sty-head { position: sticky; top: calc(56px + var(--safe-t)); z-index: 20; background: var(--bg); padding: 8px 0; }
+}
+/* computer: computere · skærm · opgaver */
+@container sty (min-width: 1020px) { .sty-grid { grid-template-columns: 250px minmax(0, 1fr) 290px; } .sty-main { grid-column: 2; grid-row: 1; position: sticky; top: 120px; } .sty-left { grid-column: 1; grid-row: 1; } .sty-side { grid-column: 3; grid-row: 1; } }

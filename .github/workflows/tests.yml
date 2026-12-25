@@ -33,7 +33,7 @@ jobs:
   # Eget spor: rigtig 3D tegnes i software og tager flere minutter på GitHub
   tegning-ui:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -44,6 +44,8 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Tegning (CAD) – telefon, iPad, delt skærm og computer med rigtig 3D (øer overlapper ikke, tegn væg, design i 3D, drejning)
         run: python lite/tests/tegning_ui.py && python lite/tests/cadnav_ui.py
+      - name: Tegning – fra adresse, luftfoto, markering rettes ind og grunden som ark (telefon, iPad og computer)
+        run: python lite/tests/luft_ui.py
   # Filerne kontrolleres af de rigtige programmer: IfcOpenShell (BIM), ezdxf (CAD), openpyxl (Excel) og pypdf
   arkitekt:
     runs-on: ubuntu-latest
@@ -280,7 +282,7 @@ jobs:
         timeout-minutes: 12
       - name: Jarvis til Mac (autopilot, tilladelser, handlinger – uden Mac)
         working-directory: mac
-        run: python -m pytest -q tests && bash -n get.sh && bash -n install.sh && bash -n hub.sh && for f in server/*.sh; do bash -n "$f"; done
+        run: python -m pytest -q tests && bash -n get.sh && bash -n get-linux.sh && bash -n install.sh && bash -n hub.sh && for f in server/*.sh; do bash -n "$f"; done
       - name: Netværksbro i Docker bygger og starter (uden parring stopper den med en forklaring)
         working-directory: mac
         run: |
@@ -289,3 +291,40 @@ jobs:
           echo "$out"
           echo "$out" | grep -q "JARVIS_PAIR_CODE"
           docker run --rm --entrypoint python jarvis-bridge -c "from jarvis_mac import net, agent, config; print(len(net.drivers_info()), config.here(config.capabilities(config.DEFAULTS), mac=False))"
+  # Hele kæden på rigtigt: to server-instanser + Postgres, hjælperen på en rigtig skærm, og appen som iPhone, iPad og computer
+  styring:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: jarvis_test }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Installér
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb openbox xclip tesseract-ocr tesseract-ocr-dan libxtst6
+          pip install -q -r backend/requirements.txt pytest pillow playwright==1.49.1
+          python -m playwright install --with-deps chromium
+          (Xvfb :77 -screen 0 1280x800x24 >/dev/null 2>&1 &) ; sleep 2
+      - name: Hjælperen på en rigtig skærm
+        working-directory: mac
+        env: { DISPLAY: ":77" }
+        run: python -m pytest -q tests
+      - name: iPhone, iPad og computer → rigtig server → rigtig hjælper
+        env: { DISPLAY: ":77", SHOTS: /tmp/styring, TEST_DATABASE_URL: "postgresql+asyncpg://postgres:postgres@localhost:5432/jarvis_test" }
+        run: timeout 420 python lite/tests/styring_e2e.py backend
+      - name: Det samme uden WebSocket (HTTPS-reservevejen)
+        env: { DISPLAY: ":77" }
+        run: timeout 240 python lite/tests/styring_e2e.py http
+      - name: Installation på Linux-server med virtuel skærm (get.sh)
+        run: |
+          python lite/tests/styring_install.py bash mac/get.sh KODE1234 --virtuel-skaerm
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: styring, path: /tmp/styring, retention-days: 5 }

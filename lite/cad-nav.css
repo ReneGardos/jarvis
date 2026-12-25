@@ -33,7 +33,8 @@
 @container ws (min-width: 700px) and (max-width: 999px) { .ws-modes { position: relative; left: auto; top: auto; } }
 @container ws (min-width: 1000px) and (max-width: 1099px) { .ws-modes { position: absolute; left: 50%; margin: 0; transform: translateX(-50%); } .ws-end { margin-left: auto; } .nv-find kbd { display: none; } }
 @container ws (min-width: 700px) and (max-width: 999px) { .nv-bl { margin-left: 4px; } .nv-find span, .nv-find kbd { display: none; } }
-@container ws (min-width: 1100px) and (max-width: 1299px) { .nv-find kbd { display: none; } }
+@container ws (max-width: 1449px) { .nv-find kbd { display: none; } }
+@container ws (min-width: 1000px) and (max-width: 1279px) { .nv-find span { display: none; } .ws .cad-more > summary.nv-find { width: 46px; padding: 0; justify-content: center; } }
 
 /* ---- Oversigter ---- */
 .nv-h { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; margin: 4px 0 20px; } body .cad-app.ws .nv-h h2 { margin: 0; font: 680 26px/1.15 var(--ui) !important; letter-spacing: -.02em !important; text-transform: none; color: var(--text) !important; } .nv-h p { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
@@ -102,3 +103,4 @@ body .cad-app.ws .nv-r h4 { margin: 14px 6px 8px; font: 600 13px var(--ui) !impo
 .cd-hud line { filter: drop-shadow(0 0 1px rgba(0,0,0,.9)); }
 /* Egne streger og noter i "automatisk" farve er lyse på mørkt papir – og mørke på lyst */
 .ws.lys .pe-svg [stroke="#e9eef5"] { stroke: #1b1d21; } .ws.lys .pe-svg [fill="#e9eef5"] { fill: #1b1d21; }
+.ws.lys .pe-udenfor { fill: #eef1f4; fill-opacity: .72; }
