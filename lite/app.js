@@ -801,11 +801,13 @@ document.addEventListener("click", async (e) => {
 
 export async function sendMessage(text, { conv = currentConv(), onToken, onStatus, onThink, research, image, files, voice } = {}) {
   // Et ja eller nej til et opkald, Jarvis lige har gjort klar – afgøres her og aldrig af AI'en
-  const ringer = image || files?.length ? null : await Ring.besked(text, sigOmOpkald(conv));
+  const ringer = image || files?.length ? null : Ring.besked(text, sigOmOpkald(conv));
   if (ringer) {
-    conv.messages.push({ role: "user", content: text, ts: Date.now() }, { role: "assistant", content: ringer.text, ts: Date.now(), agent: conv.agent || state.settings.agent, sources: [] });
-    save("conversations"); onToken?.(ringer.text);
-    return ringer.text;
+    const bot = { role: "assistant", content: "", ts: Date.now(), agent: conv.agent || state.settings.agent, sources: [], status: "" };
+    conv.messages.push({ role: "user", content: text, ts: Date.now() }, bot); liveBot = bot;
+    bot.content = (await ringer).text; onToken?.(bot.content);
+    finishBot(bot); liveBot = null; save("conversations");
+    return bot.content;
   }
   const base = conv.agent || state.settings.agent, picked = turnAgent(base, text);
   const agent = picked !== base && canAgent(picked) && AGENTS[picked] ? picked : base;   // mail/kalender i en kodesamtale → assistenten

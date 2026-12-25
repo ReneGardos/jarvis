@@ -141,12 +141,15 @@ async function ring(sig) {
   } catch (e) { return { ok: false, text: `Opkaldet kunne ikke startes: ${e.message || e}` }; }
 }
 
-/** Brugerens næste besked. null = den handler ikke om opkaldet (og så er opkaldet glemt). `sig(tekst)` kaldes, når opkaldet er slut. */
-export async function besked(tekst, sig, nu = Date.now()) {
+/**
+ * Brugerens næste besked. null = den handler ikke om opkaldet (og så er opkaldet glemt); ellers et løfte om svaret.
+ * Selve afgørelsen er synkron med vilje: chatten tegner svarboblen i samme øjeblik, og må ikke vente på noget her.
+ */
+export function besked(tekst, sig, nu = Date.now()) {
   if (!venter) return null;
   if (nu - venter.at > FRIST) { venter = null; return null; }
   const s = svar(tekst);
-  if (s === "nej") { venter = null; return { ok: true, text: "Okay, jeg ringer ikke." }; }
+  if (s === "nej") { venter = null; return Promise.resolve({ ok: true, text: "Okay, jeg ringer ikke." }); }
   if (venter.valg) { const i = valgt(tekst, venter.valg); if (i >= 0) return klargoer(venter.valg[i], venter.opgave); }
   else if (s === "ja") return ring(sig);
   venter = null;

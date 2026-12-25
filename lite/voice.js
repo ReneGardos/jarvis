@@ -646,7 +646,7 @@ async function understand(text, alts = []) {
   const ok = !!o && canShow(o); trace("tolk", { ok, ms: Math.round(performance.now() - t0) }); return ok ? o : "";
 }
 async function handle(text, { fixed = false, alts = [] } = {}) {
-  const opkald = await Ring.besked(text, sigOmOpkald(currentConv()));   // "ja" / "nej" / "den første" til et opkald, der venter
+  const opkald = await (Ring.besked(text, sigOmOpkald(currentConv())) || null);   // "ja" / "nej" / "den første" til et opkald, der venter
   if (opkald) { bubble("jarvis", opkald.text); await speak(opkald.text); return next(); }
   useLearned(state.settings.hoert); if (alts?.length) { const c = choose([text, ...alts], (t) => canShow(wish(t))); if (c.text !== text) { trace("valg", { anden: true }); bubble("du", c.text); text = c.text; } }
   const turn = ++V.turn;
