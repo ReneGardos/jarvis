@@ -167,6 +167,7 @@ import { detectCaseIntent, runCase, mountCaseCard, followUp, wantsHouseDrawing, 
 import * as SketchUI from "./sketch-ui.js";
 import { wantsBoard } from "./bord.js";
 import { maalKind } from "./maal.js";
+import { findObjekt, objektFraTekst } from "./objekt.js";
 import { wish } from "./say.js";
 import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
 import { renderWeb } from "./web-ui.js";
@@ -723,6 +724,13 @@ const genOpts = (bot, { onToken, onThink, max_tokens = 4096 }) => ({
   onToken, onThink: (t) => { bot.think = t.slice(-6000); onThink?.(bot.think); },
   onMeta: (meta) => { if (meta.switched === "local") { toast("Gratis-AI'en er optaget – skifter til din egen server"); return; } bot.finish = meta.finish; if (meta.model) bot.model = meta.model; },
 });
+/** Et rum, en lejlighed eller en lille bygning ud fra en sætning → et nyt projekt i Tegning. Den tegning, man havde åben, ligger stadig under Projekter. */
+export async function tegnObjekt(text) {
+  const r = await objektFraTekst(text); if (!r) throw new Error("Det forstod jeg ikke som noget, der skal tegnes.");
+  state.settings.cadModel = r.m; state.settings.cadProjectId = null; state.settings.cadPane = "plan"; save("settings");
+  const inde = r.m.meta?.objekt?.slags === "inde";
+  return `✓ ${r.tekst}.${r.antagelser.length ? `\n\nValgt af mig: ${r.antagelser.join("; ")}.` : ""}\n\nRet det i **Tegning**, eller sig det her: ${inde ? "“klinker på gulvet”, “flyt døren 30 cm mod øst” eller “sæt et badekar ind”" : "“flyt døren 50 cm mod vest” eller “sæt et vindue mod syd”"}.`;
+}
 /** Billede af en plantegning → et nyt projekt i Tegning. Det projekt, man havde åbent, røres ikke. */
 async function drawPlanFrom(image, bot, hint = "") {
   const { readPlan } = await import("./drawing-import.js");
@@ -1482,6 +1490,15 @@ function renderChat() {
     // Handler beskeden om en plantegning, der er sendt som billede i samtalen, gælder billedet – ikke adressen fra tidligere og ikke lærredet
     const omPlan = !img && !files.length && !!IH.planFromEarlier(conv.messages, text);
     let caseAsk = !img && !files.length && !omPlan ? detectCaseIntent(text) : null;
+    // "Tegn et badeværelse på 2,4 x 2,5 m", "tegn en lejlighed på 75 m²", "lav et skur på 3 x 4 m" → Tegning, i de rigtige mål og uden AI
+    if (!caseAsk && !omPlan && !img && !files.length && findObjekt(wish(text)) && /^\s*(?:kan|vil|må|jeg|prøv|hey|jarvis|så|nu|tegn|lav|design|byg|opret|skits|konstru|start)/i.test(text)) {
+      input.value = ""; grow();
+      conv.messages.push({ role: "user", content: text, ts: Date.now() }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
+      const bot = { role: "assistant", content: "Tegner…", ts: Date.now(), instant: true, done: true }; conv.messages.push(bot); draw(); toBottom(true);
+      try { bot.content = await tegnObjekt(wish(text)); bot.plan = "klar"; } catch (e) { bot.content = "Kunne ikke tegne det: " + friendlyError(e); }
+      save("conversations"); draw(); toBottom(true);
+      return;
+    }
     // "lav plantegningen" / "tegn huset" uden adresse → brug adressen fra tidligere i samtalen
     if (!caseAsk && !omPlan && !img && !files.length && wantsHouseDrawing(text) && !maalKind(wish(text))) {
       const adr = conv.caseAddr || lastAddress(conv.messages.filter((x) => x.role === "user").slice(-8).map((x) => x.content));
