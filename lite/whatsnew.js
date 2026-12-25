@@ -3,7 +3,7 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
-  { id: 14, v: "v408", title: "Din dag", text: "Ringen om kuglen viser din dag: ét segment pr. ting, tændt når den er klaret. Det vigtigste står stort med ét svar. Stryg til siden for den næste.", go: "dag" },
+  { id: 14, v: "v409", title: "Din dag", text: "Ringen om kuglen viser din dag: ét segment pr. ting, tændt når den er klaret. Det vigtigste står stort med ét svar. Stryg til siden for den næste.", go: "dag" },
   { id: 13, v: "v397", title: "SUCCESS MARKETING", text: "Et AI-marketingbureau med 15 medarbejdere: kampagner, opslag, SEO, leads, mails og annoncer for hver af dine virksomheder. Intet går ud af huset uden dit ja, medmindre du frigiver det.", go: "marketing" },
   { id: 12, v: "v311", title: "Nyt udseende: Studio", text: "Hele appen er blevet roligere og tydeligere. Vil du have det gamle udseende, så vælg Holo under Indstillinger → Udseende.", go: "more" },
   { id: 11, v: "v310", title: "Ny Tegning", text: "Bedre plads til tegningen (tryk ⤢ for fuld skærm), værktøjerne er samlet i seks grupper, og Design foregår direkte på huset i 3D.", go: "tegning" },

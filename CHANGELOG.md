@@ -1,6 +1,6 @@
 # Changelog
 
-## v408 – Din dag og ny forside
+## v409 – Din dag og ny forside
 
 - **Reaktoren:** kuglen på forsiden har fået en ring med ét segment for hver ting i din dag. Det, du har klaret, er tændt. Tryk på et segment for at se tingen.
 - **Ny kerne:** kuglen er nu en linse af glas med ringe i flere dybder og en lysende midte. Ringene åbner sig, når Jarvis lytter, løber hurtigere, når den tænker, og sender bølger ud, når den taler. Den er også det nye logo i toppen.
@@ -10,6 +10,12 @@
 - **Læs op** og **Læg min dag**, hvor Jarvis lægger en plan ud fra det, der står i overblikket.
 - Flyt en opgave til i morgen, skjul en ting for i dag, eller vis mindre af den slags. Du kan fortryde lige bagefter.
 - Bygget af rigtige data og faste regler. Ingen AI gætter, og et tryk sender aldrig noget.
+
+## Boligcases bliver færdige, også når Plandata ikke svarer (app v408)
+
+- Gennemgangen ventede på lokalplan-opslag hos Plandata for hver bolig og løb tør for tid ("Serveren svarer ikke"). Nu laver den ét prøveopslag: svarer Plandata ikke, regnes byggeretten efter BR18's standard. Ellers bruges højst 8 sek. pr. opslag og 60 sek. i alt.
+- Resultatet fortæller, hvad der måtte undværes (markedstal, lokalplaner).
+- Når Jarvis selv henter boligerne for et postnummer, dækker området hele postnummeret (12 km) i stedet for 3 km fra midten.
 
 ## v407 – Leads i stor skala
 

@@ -57,7 +57,8 @@ export function buildDay(s, now = new Date(), srv = {}) {
   }
 
   for (const g of agendaDays(srv.events || [], now).slice(0, 4)) { const n = gap(today, g.key); if (n < 0 || n > 3) continue;
-    for (const e of g.items) add("kalender", `${e.id || e.title}:${g.key}`, n === 0 ? (e.now ? 95 : e.allDay ? 58 : 84) : 41 - n, e.title || "Aftale", [e.now ? "Lige nu" : n === 0 ? (e.allDay ? "Hele dagen" : `I dag kl. ${e.time}`) : `${g.label}${e.allDay ? "" : ` kl. ${e.time}`}`, e.location].filter(Boolean).join(" · "), e.account ? `Kalender: ${e.account}` : "Din kalender", { label: "Se kalenderen", go: "indbakke" }, { rolig: !e.now }); }
+    for (const e of g.items) { const snart = n === 1 && !e.allDay && new Date(e.start) - now < 3 * 3600e3;   // lige efter midnat er stadig "om lidt"
+      add("kalender", `${e.id || e.title}:${g.key}`, n === 0 ? (e.now ? 95 : e.allDay ? 58 : 84) : snart ? 84 : 41 - n, e.title || "Aftale", [e.now ? "Lige nu" : n === 0 ? (e.allDay ? "Hele dagen" : `I dag kl. ${e.time}`) : `${g.label}${e.allDay ? "" : ` kl. ${e.time}`}`, e.location].filter(Boolean).join(" · "), e.account ? `Kalender: ${e.account}` : "Din kalender", { label: "Se kalenderen", go: "indbakke" }, { rolig: !e.now }); } }
 
   const kendt = new Map([...(b.customers || []).map((c) => [c.email || c.mail, c.navn]), ...(s.settings?.leads?.list || []).map((l) => [l.email || l.mail, l.navn])].filter(([m]) => m).map(([m, v]) => [String(m).toLowerCase(), v]));
   for (const m of (srv.mails || []).filter((x) => x.unread)) { const k = kendt.get(String(m.from || "").toLowerCase()); if (k) add("mail", m.uid || m.subject, 83, `${k} har skrevet`, m.subject || "Uden emne", `Ulæst mail fra ${m.from}`, { label: "Læs mailen", go: "indbakke" }, { rolig: true }); }

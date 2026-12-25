@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { state } from "../core.js";
 import { runControl, controlHelpFor, describe, rerouteProperty } from "../chat-actions.js";
-import { parseListings, pickCandidates, resultsHtml, scoreColor } from "../bolig-kort.js";
+import { parseListings, pickCandidates, resultsHtml, scanNotes, scoreColor } from "../bolig-kort.js";
 
 const SOEGESIDE = `Boliger til salg i 8800 Viborg
 Sortér efter: Nyeste
@@ -207,6 +207,10 @@ test("boliger fra Boligas data bruges direkte – de billigste pr. m² gennemgå
   assert.ok(sent[0][1].timeoutMs >= 240000);
   assert.match(r.text, /hentet selv fra Boliga: 90 til salg, de 60 billigste pr\. m² gennemgået/);
   assert.match(r.html, /udbudspriser −4 %/);
+  assert.equal(sent[0][0].omraade.radius_m, 12000);            // hele postnummeret
+  assert.deepEqual(scanNotes({ m2pris_kilde: "udbud", fejl: ["markedstal: ", "lokalplaner: Plandata svarede ikke (TimeoutError) – byggeretten er regnet efter BR18's standard"] }),
+    ["Danmarks Statistik svarede ikke – områdets m²-pris er beregnet ud fra boligerne til salg (−4 %).", "Plandata svarede ikke – byggeretten er regnet efter BR18's standard"]);
+  assert.match(resultsHtml({ boliger: [], fejl: ["lokalplaner: Plandata svarede ikke (TimeoutError) – x"] }), /bk-note/);
   assert.equal(state.settings.bolig.kortOmraade.lat, 56.17);   // kortet husker det fundne sted (ellers blev det centreret over Kiel)
 });
 

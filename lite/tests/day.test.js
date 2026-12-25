@@ -21,6 +21,11 @@ test("Din dag: vagter uden medarbejder, aftaler og mail fra egne kunder – ande
   assert.deepEqual(d.nu.map((x) => x.key), ["besoeg:j1", "kalender:a:2026-12-22", "mail:1"]);
   assert.match(d.nu[0].sub, /kl\. 8\.30/);
 });
+test("Din dag: en aftale lige efter midnat er stadig noget, der sker nu", () => {
+  const e = (id, h) => ({ id, title: id, start: new Date(2026, 11, 23, h, 5).toISOString(), end: new Date(2026, 11, 23, h + 1, 5).toISOString() });
+  const d = buildDay(st({}), new Date(2026, 11, 22, 23, 59), { events: [e("tidlig", 0), e("frokost", 12)] });
+  assert.deepEqual(d.nu.map((x) => x.title), ["tidlig"]); assert.match(d.nu[0].sub, /morgen/i); assert.deepEqual(d.frem.map((x) => x.title), ["frokost"]);
+});
 test("Din dag: et tryk kan aldrig sende et mailudkast, og flere forfaldne fakturaer er én ting", () => {
   const inv = (nr) => ({ id: "i" + nr, nr, kunde: "k", dato: "2026-11-01", status: "sendt", linjer: [{ antal: 1, pris: 100 }] });
   const d = buildDay(st({ settings: { leads: { list: [{ id: "l", navn: "Nordic", status: "udkast" }] } }, business: { customers: [{ id: "k", navn: "Holm" }], invoices: [inv(1), inv(2)] } }), now);
