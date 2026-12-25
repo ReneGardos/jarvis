@@ -24,6 +24,7 @@ DEFAULT_RULES: tuple[Rule, ...] = (
     Rule("/api/auth/invite", ((20, 60), (100, 3600)), frozenset({"POST"})),
     Rule("/api/chat", ((60, 60), (1500, 86400))),
     Rule("/api/documents", ((60, 60),)),
+    Rule("/api/engineering/", ((40, 60), (400, 3600)), frozenset({"POST"})),      # billeder, AI og søgning; GET (fremskridt) følger den almindelige regel
     Rule("/api/remote/", ((1500, 60),)),                 # levende skærm uden WebSocket: ét kald pr. billede og pr. museklik
     Rule("/api/", ((300, 60),)),
 )
