@@ -330,6 +330,7 @@ export const KEY_PROVIDERS = [
   ["vercel_token", "Vercel (valgfri – Apps udgives på Vercel)", ""],
   ["datafordeler_api_key", "Datafordeler API-nøgle (BBR/matrikel – gratis)", ""], ["datafordeler_client_id", "Datafordeler client id (EJF salgspriser)", ""],
   ["datafordeler_client_secret", "Datafordeler client secret (EJF salgspriser)", ""],
+  ["cvr_username", "CVR-registret – brugernavn (gratis, søges hos Erhvervsstyrelsen)", ""], ["cvr_password", "CVR-registret – adgangskode", ""],
   ["finnhub_api_key", "Finnhub (valgfri – aktienyheder og kurser)", ""], ["coingecko_api_key", "CoinGecko demo-nøgle (valgfri – krypto)", "CG-"],
   ["e2b_api_key", "E2B (Skycomputer – Jarvis' egen virtuelle computer)", "e2b_"],
   ["brave_api_key", "Brave Search (Intelligence – websøgning)", "BSA"], ["core_api_key", "CORE (Intelligence – forskningsartikler, gratis)", ""],

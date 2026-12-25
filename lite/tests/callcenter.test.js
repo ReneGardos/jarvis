@@ -95,7 +95,7 @@ test("find: forkert CVR-svar bruges ikke, hjemmesiden læses, og et fjernet firm
 });
 
 test("synk: ringelisten følger med til de andre enheder, og fjernede firmaer lægges sammen", () => {
-  const s = { settings: { leads: { list: [f()], profil: { tilbud: "rengøring" }, afvist: ["11"] } } }, t = { settings: {} };
+  const s = { settings: { leads: { list: [f()], profil: { tilbud: "rengøring" }, afvist: ["11"], jagter: [] } } }, t = { settings: {} };
   for (const k of ["leads", "leadprofil"]) COLLECTIONS[k].set(t, COLLECTIONS[k].get(s));
   assert.deepEqual(t.settings.leads, s.settings.leads);
   assert.deepEqual(combineLeadprofil({ afvist: ["1"] }, { afvist: ["2"], tilbud: "x" }), { afvist: ["1", "2"], tilbud: "x" });
