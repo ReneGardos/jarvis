@@ -37,6 +37,8 @@ def e164(raw: str, country: str = "45") -> str:
             s = "+45" + s
         else:
             s = "+" + country + s.lstrip("0")
+    if s.startswith("+4590"):
+        raise ValueError("Jarvis ringer ikke til overtakserede numre (90 …)")
     if not NUMBER.match(s):
         raise ValueError("Ugyldigt telefonnummer – skriv fx 22 33 44 55 eller +45 22 33 44 55")
     return s
@@ -81,7 +83,8 @@ def build_call(to: str, task: str, *, owner: str, voice: str = "", from_number: 
         f"Du er {who}s personlige AI-assistent og ringer på vegne af {who}. Tal {'dansk' if lang == 'da' else 'engelsk'}, "
         "kort, venligt og naturligt. Hvis nogen spørger, så bekræft altid ærligt, at du er en AI-assistent. "
         "Giv aldrig CPR-nummer, kortnumre, adgangskoder eller MitID-koder, og indgå ingen aftaler, der koster penge, "
-        f"ud over det opgaven beskriver. Afslut høfligt, når opgaven er løst eller ikke kan løses.\n\nOpgave: {task[:1500]}"
+        "ud over det opgaven beskriver. Bestiller du mad, så få bestillingen gentaget, og spørg om samlet pris og tidspunkt. "
+        f"Afslut høfligt, når opgaven er løst eller ikke kan løses.\n\nOpgave: {task[:1500]}"
     )
     body = {"phone_number": e164(to), "task": prompt, "first_sentence": disclosure(who), "language": "da" if lang == "da" else "en",
             "max_duration": MAX_MINUTES, "record": False, "wait_for_greeting": True, "timezone": "Europe/Copenhagen",

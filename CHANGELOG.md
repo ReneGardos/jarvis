@@ -1,5 +1,13 @@
 # Changelog
 
+## v391 – Bed Jarvis ringe: mad, bord, tid eller hvad som helst
+
+- Sig eller skriv det bare: "bestil to pizzaer hos Napoli i Viborg til kl. 18", "book en tid hos frisøren på fredag".
+- Jarvis finder selv nummeret, siger hvad den vil gøre, og ringer, når du siger ja. Også når du taler med den – før skulle du over i chatten og trykke.
+- Ved du ikke hvor, finder Jarvis nogle steder i byen, du kan vælge imellem.
+- Svaret kommer ind i samtalen, når opkaldet er slut.
+- Overtakserede 90-numre ringes aldrig op.
+
 ## v390 – Telefon: ring for mig, svar for mig og dit eget call center
 
 - **Ny side: Telefon** (Menu → Dig, eller sig "åbn call center").

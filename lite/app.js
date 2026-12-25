@@ -45,6 +45,7 @@ import { renderComputer } from "./computer-ui.js";
 import { renderMail } from "./mail-ui.js";
 import { installEmailInputs, openComposer } from "./email-ui.js";
 import { emailsInText } from "./email-kit.js";
+import * as Ring from "./ring.js";
 import { groupOfTool, groupsFor, CONTROL_HELP, controlHelpFor, describe as describeCtl, isAuto, parseControl, resultHtml, runControl, ACTIONS as CTL } from "./chat-actions.js";
 import { renderPages } from "./pages-ui.js";
 import { apps as srvApps, api as srvApi, automations as srvAutomations, customAgents as srvCustomAgents, jobs as srvJobs, mode as srvMode, mail as srvMail, devices as srvDevices, network as srvNetwork } from "./account.js";
@@ -642,7 +643,7 @@ function updateHeader() {
 }
 
 // ---------------- Chat ----------------
-function currentConv() {
+export function currentConv() {
   let c = state.conversations.find((x) => x.id === state.settings.currentConv);
   if (!c) {
     c = { id: uid(), title: "Ny samtale", agent: state.settings.agent, messages: [], createdAt: Date.now() };
@@ -785,7 +786,27 @@ export const VOICE_RULE = `Brugeren TALER med dig, og dit svar bliver læst høj
 - Mangler du noget for at kunne hjælpe (hvem, hvornår, hvor meget), så spørg om netop det i stedet for at gætte eller holde foredrag.
 - Kræver noget en lang forklaring, så giv konklusionen først og tilbyd at uddybe.
 - Lyder det, brugeren sagde, mærkeligt eller afbrudt (talegenkendelsen kan høre forkert), så sig kort, hvad du forstod, og spørg, om det er rigtigt.`;
+/** Når opkaldet er slut, lander svaret i samtalen (og siges højt, hvis man taler med Jarvis imens). */
+export const sigOmOpkald = (conv) => (t) => {
+  conv.messages.push({ role: "assistant", content: t, ts: Date.now(), sources: [] }); save("conversations");
+  document.dispatchEvent(new CustomEvent("chat-redraw", { detail: { conv, bottom: true } }));
+  dispatchEvent(new CustomEvent("jarvis:opkald", { detail: t }));
+};
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest?.("[data-ring]"); if (!b) return; e.preventDefault();
+  const boks = b.closest("p"); boks.querySelectorAll("button").forEach((x) => (x.disabled = true));
+  const r = await Ring.knap(b.dataset.ring, sigOmOpkald(currentConv()));
+  if (boks.isConnected) boks.outerHTML = `<p>${esc(r.text).replace(/\n/g, "<br>")}</p>${r.html || ""}`;
+});
+
 export async function sendMessage(text, { conv = currentConv(), onToken, onStatus, onThink, research, image, files, voice } = {}) {
+  // Et ja eller nej til et opkald, Jarvis lige har gjort klar – afgøres her og aldrig af AI'en
+  const ringer = image || files?.length ? null : await Ring.besked(text, sigOmOpkald(conv));
+  if (ringer) {
+    conv.messages.push({ role: "user", content: text, ts: Date.now() }, { role: "assistant", content: ringer.text, ts: Date.now(), agent: conv.agent || state.settings.agent, sources: [] });
+    save("conversations"); onToken?.(ringer.text);
+    return ringer.text;
+  }
   const base = conv.agent || state.settings.agent, picked = turnAgent(base, text);
   const agent = picked !== base && canAgent(picked) && AGENTS[picked] ? picked : base;   // mail/kalender i en kodesamtale → assistenten
   const history = historyOf(conv);                       // før den nye besked tilføjes

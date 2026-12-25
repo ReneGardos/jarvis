@@ -31,11 +31,11 @@ export function osmTags(branche) {
 }
 
 /** Overpass-forespørgsel for en firkant (syd, vest, nord, øst). Kun tal og kendte mærker kommer med. */
-export function overpassQuery(tags, bbox, max = 40) {
+export function overpassQuery(tags, bbox, max = 40, ord = "") {
   const box = bbox.map((n) => Number(n).toFixed(5)).join(",");
   if (!tags.length || bbox.length !== 4 || bbox.some((n) => !Number.isFinite(Number(n)))) return "";
   const safe = (s) => String(s).replace(/[^a-z_]/g, "");
-  return `[out:json][timeout:20];(${tags.map(([k, v]) => `nwr["${safe(k)}"="${safe(v)}"]["name"](${box});`).join("")});out center tags ${Math.max(1, Math.min(60, max))};`;
+  return `[out:json][timeout:20];(${tags.map(([k, v]) => `nwr["${safe(k)}"="${safe(v)}"]["name"]${ord ? `[~"^(name|cuisine)$"~"${String(ord).replace(/[^a-zæøå|]/gi, "")}",i]` : ""}(${box});`).join("")});out center tags ${Math.max(1, Math.min(60, max))};`;
 }
 
 const web = (u) => { const s = String(u || "").trim(); if (!s) return ""; const full = /^https?:\/\//i.test(s) ? s : `https://${s}`; try { const x = new URL(full); return /^https?:$/.test(x.protocol) ? x.href : ""; } catch { return ""; } };
