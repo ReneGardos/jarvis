@@ -33,7 +33,8 @@ import { renderSeo } from "./seo-ui.js";
 import { renderApps, openApp } from "./apps-ui.js";
 import { renderImages, setStudioImage } from "./imgedit-ui.js";
 import * as Samtaler from "./samtaler-ui.js";
-import { lastAt, projectContext } from "./samtaler.js";
+import { lastAt, projectContext, shortTime } from "./samtaler.js";
+import * as Husk from "./husk.js";
 import { COLLECTIONS, scheduleSync, status as syncStatus, syncAll } from "./sync.js";
 import { parse as parseCommand, execute as execCommand } from "./commands.js";
 import { runWidgetAsk, widgetAsk } from "./widget-chat.js";
@@ -399,7 +400,9 @@ $("#dashMenuBtn").addEventListener("click", (e) => { if (tab !== "home") go("hom
 // Selve menuen ligger i samtaler-ui.js; her er kun det, den skal bruge fra appen.
 const openDrawer = (t) => Samtaler.openMenu(t), closeDrawer = () => Samtaler.closeMenu(), renderDrawer = () => Samtaler.render();
 const convTime = lastAt;
-function openChat(id) { dropTempChats(id); state.settings.currentConv = id; const c = state.conversations.find((x) => x.id === id); if (c?.agent) state.settings.agent = c.agent; save("settings"); closeDrawer(); go("chat"); }
+/** at = tidspunktet på en bestemt besked: chatten åbner ved den i stedet for ved det seneste svar. */
+let jumpTo = null;
+function openChat(id, at = 0) { jumpTo = at ? { id, at } : null; dropTempChats(id); state.settings.currentConv = id; const c = state.conversations.find((x) => x.id === id); if (c?.agent) state.settings.agent = c.agent; save("settings"); closeDrawer(); go("chat"); }
 /** Midlertidige chats gemmes ikke og bruges ikke til hukommelse – de forsvinder når du åbner en anden chat. */
 export function dropTempChats(exceptId = null) {
   const before = state.conversations.length;
@@ -454,29 +457,48 @@ const CMD_ACTIONS = [
 ];
 function openCmd() { $("#cmdk").classList.remove("hidden"); $("#cmdkInput").value = ""; renderCmd(""); setTimeout(() => $("#cmdkInput").focus(), 30); }
 function closeCmd() { $("#cmdk").classList.add("hidden"); }
-function renderCmd(q) {
-  q = (q || "").toLowerCase().trim();
-  cmdActs = CMD_ACTIONS.filter((a) => !q || a.label.toLowerCase().includes(q));
-  const convs = state.conversations.filter((c) => c.messages?.length && (!q || (c.title || "").toLowerCase().includes(q) || c.messages.some((m) => (m.content || "").toLowerCase().includes(q)))).sort((a, b) => convTime(b) - convTime(a)).slice(0, 8);
-  const folders = (state.folders || []).filter((f) => !q || f.name.toLowerCase().includes(q));
-  const know = (state.knowledge || []).filter((k) => !q ? false : ((k.title || "").toLowerCase().includes(q) || (k.text || "").toLowerCase().includes(q))).slice(0, 6);
-  const sec = (t, items) => items.length ? `<div class="cmdk-group">${t}</div>` + items.join("") : "";
-  const html = sec("Handlinger", cmdActs.map((a, i) => `<div class="cmdk-item" data-act="${i}"><span>${a.icon}</span> ${esc(a.label)}</div>`))
-    + sec("Chats", convs.map((c) => `<div class="cmdk-item" data-conv="${c.id}"><span>💬</span> ${esc(c.title || "Ny samtale")}</div>`))
-    + sec("Projekter", folders.map((f) => `<div class="cmdk-item" data-folder="${f.id}"><span>📁</span> ${esc(f.name)}</div>`))
-    + sec("Viden", know.map((k) => `<div class="cmdk-item" data-know="1"><span>📚</span> ${esc((k.title || k.text || "").slice(0, 60))}</div>`));
-  $("#cmdkResults").innerHTML = html || `<div class="cmdk-empty">Ingen resultater</div>`;
+let cmdSel = 0;
+function renderCmd(raw) {
+  const text = String(raw || "").trim(), q = text.toLowerCase(), S = Husk.searchEverything(state, text);
+  cmdActs = CMD_ACTIONS.filter((a) => !q || a.label.toLowerCase().includes(q)).slice(0, S ? 5 : 99);
+  const hit = (t) => { const e = String(t || ""), i = q ? e.toLowerCase().indexOf(q.split(/\s+/)[0]) : -1, n = q.split(/\s+/)[0]?.length || 0; return i < 0 ? esc(e) : `${esc(e.slice(0, i))}<mark>${esc(e.slice(i, i + n))}</mark>${esc(e.slice(i + n))}`; };
+  const row = (attr, icon, title, sub = "", right = "") => `<div class="cmdk-item" ${attr} role="option"><span class="cmdk-ic">${ic(icon, 17)}</span><span class="cmdk-t"><b>${title}</b>${sub ? `<small>${sub}</small>` : ""}</span>${right ? `<time>${esc(right)}</time>` : ""}</div>`;
+  const sec = (t, items) => items.length ? `<div class="cmdk-group">${t}</div>${items.join("")}` : "";
+  const chat = (c) => row(`data-conv="${c.id}"`, "chat", hit(c.title || "Ny samtale"), "", shortTime(convTime(c)));
+  const acts = sec(S ? "Gå til" : "Handlinger", cmdActs.map((a, i) => `<div class="cmdk-item" data-act="${i}" role="option"><span class="cmdk-ic">${a.icon}</span><span class="cmdk-t"><b>${hit(a.label)}</b></span></div>`));
+  const found = S && ["titles", "messages", "folders", "files", "tasks", "docs", "memories"].some((k) => S[k].length);
+  $("#cmdkResults").innerHTML = !S
+    ? sec("Seneste samtaler", state.conversations.filter((c) => c.messages?.length && !c.temp && !c.archived).sort((a, b) => convTime(b) - convTime(a)).slice(0, 4).map(chat)) + acts
+    : row("data-ask", "spark", `Spørg Jarvis: ${esc(text)}`, Husk.wantsPast(text) || found ? "Svarer med jeres tidligere samtaler" : "")
+      + sec("Samtaler", S.titles.map(chat))
+      + sec("I beskederne", S.messages.map((m) => row(`data-conv="${m.conv}" data-at="${m.ts}"`, m.role === "user" ? "user" : "reply", hit(Husk.around(m.body, text)), `${m.role === "user" ? "Du" : "Jarvis"} i ${esc(m.title)}`, shortTime(m.ts))))
+      + sec("Projekter", S.folders.map((f) => row(`data-folder="${f.id}"`, "folder", hit(f.name))))
+      + sec("Opgaver", S.tasks.map((t) => row(t.folder ? `data-folder="${t.folder}"` : 'data-page="tasks"', "check", hit(t.title))))
+      + sec("Dokumenter", S.docs.map((d) => row('data-page="docs"', "file", hit(d.title || "Dokument"))))
+      + sec("Filer og viden", S.files.map((k) => row(k.folder ? `data-folder="${k.folder}"` : 'data-page="know"', "book", hit(k.title || "Viden"), hit(Husk.around(k.text || "", text, 90)))))
+      + sec("Det, Jarvis husker om dig", S.memories.map((m) => row('data-page="know"', "brain", hit(Husk.around(m.content, text, 110)))))
+      + acts;
+  cmdSel = 0; markCmd();
+}
+function markCmd(d = 0) { const r = $$("#cmdkResults .cmdk-item"); if (!r.length) return; cmdSel = (cmdSel + d + r.length) % r.length; r.forEach((x, i) => { x.classList.toggle("sel", i === cmdSel); x.setAttribute("aria-selected", i === cmdSel); }); if (d) r[cmdSel].scrollIntoView({ block: "nearest" }); }
+function pickCmd(x) {
+  if (!x) return; const text = $("#cmdkInput").value.trim(), d = x.dataset; closeCmd();
+  if ("ask" in d) { askQueue = text.slice(0, 8000); newChat(null); }
+  else if (d.act) cmdActs[+d.act]?.run();
+  else if (d.conv) openChat(d.conv, +d.at || 0);
+  else if (d.folder) (state.folders || []).some((f) => f.id === d.folder) ? openProject(d.folder) : go("chat");
+  else if (d.page) go(d.page);
 }
 $("#cmdBtn") && $("#cmdBtn").addEventListener("click", openCmd);
-$("#cmdk") && $("#cmdk").addEventListener("click", (e) => {
-  if (e.target.id === "cmdk") return closeCmd();
-  const a = e.target.closest("[data-act]"); if (a) { closeCmd(); cmdActs[+a.dataset.act]?.run(); return; }
-  const cc = e.target.closest("[data-conv]"); if (cc) { closeCmd(); openChat(cc.dataset.conv); return; }
-  const f = e.target.closest("[data-folder]"); if (f) { closeCmd(); openProject(f.dataset.folder); return; }
-  if (e.target.closest("[data-know]")) { closeCmd(); go("know"); }
+$("#cmdk") && $("#cmdk").addEventListener("click", (e) => { if (e.target.id === "cmdk") return closeCmd(); pickCmd(e.target.closest(".cmdk-item")); });
+let cmdT = 0;
+document.addEventListener("input", (e) => { if (e.target.id === "cmdkInput") { clearTimeout(cmdT); cmdT = setTimeout(() => renderCmd(e.target.value), 90); } });
+$("#cmdkInput")?.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); markCmd(e.key === "ArrowDown" ? 1 : -1); }
+  if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); const moved = cmdSel; clearTimeout(cmdT); if (!moved) renderCmd(e.target.value); pickCmd($$("#cmdkResults .cmdk-item")[moved]); }
 });
-document.addEventListener("input", (e) => { if (e.target.id === "cmdkInput") renderCmd(e.target.value); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeCmd(); } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCmd(); });
+document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-past]"); if (b) openChat(b.dataset.past, +b.dataset.at || 0); });
 
 // ---------------- Projekt-visning (filer + kontekst + chats) ----------------
 function openChatInView(id) { dropTempChats(id); state.settings.currentConv = id; const c = state.conversations.find((x) => x.id === id); if (c?.agent) state.settings.agent = c.agent; save("settings"); go("chat"); }
@@ -771,8 +793,13 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   const small = !image && !files?.length && !research && !art && isSmallTalk(text, history, { strict: convFiles.length > 0 });
   const docs = small ? [] : convFiles, ask = String(text || "").trim() || (files?.some((f) => f.kind === "video") ? "Analysér videoen: hvad sker der hvornår, og hvad er vigtigt at lægge mærke til?" : files?.length ? "Analysér dokumentet." : "");
   let extra = [small ? "" : chatExtras(conv), summaryExtra(conv, history)].filter(Boolean).join("\n\n"), webSources = [];
+  // Tidligere samtaler: spørger du til noget, I har talt om – eller er det samme projekt eller adresse – får Jarvis de uddrag, der passer
+  const past = small && !Husk.wantsPast(text) || image || files?.length || conv.temp || state.settings.recall === false ? { asked: false, hits: [] } : Husk.recall(state.conversations, text, { cur: conv.id });
+  if (past.asked) status("Leder i jeres tidligere samtaler…");
+  if (past.hits.length) bot.recall = Husk.recallSources(past.hits);
+  extra = [extra, Husk.recallPrompt(past)].filter(Boolean).join("\n\n");
   // Som Claude: søg selv på nettet, når spørgsmålet handler om noget, der ændrer sig (priser, nyheder, regler nu, hvem der har en post …)
-  const autoWeb = !research && !AGENTS[agent]?.research && !small && !image && !files?.length && !art && state.settings.autoWeb !== false && isConnected() && needsWeb(text);
+  const autoWeb = !research && !past.asked && !AGENTS[agent]?.research && !small && !image && !files?.length && !art && state.settings.autoWeb !== false && isConnected() && needsWeb(text);
   if (research || AGENTS[agent]?.research || autoWeb) {
     status("Søger på nettet…");
     if (autoWeb) bot.autoWeb = true;
@@ -1447,7 +1474,7 @@ function renderChat() {
     // (route.js) afgøre det: tydelige flertrinsopgaver planlægges, alt andet svarer chatten på som altid (/chat tvinger chat).
     const forced = agent === "manager" || /^\/auto\s+/i.test(text);
     let routed = null;
-    if (!forced && !omPlan) {
+    if (!forced && !omPlan && !Husk.wantsPast(text)) {          // "hvad sagde du om …" er et spørgsmål, ikke en opgave med flere trin
       try {
         routed = await routeChat(text, { enabled: state.settings.autoPlan !== false, canManager: canAgent("manager"), agentIsDefault: agent !== "developer",
           hasAttachment: !!img || files.length > 0, research: researchNext },
@@ -1506,7 +1533,16 @@ function renderChat() {
   });
   if (askQueue) { const t = askQueue; askQueue = null; setTimeout(() => { if ($("#composer")) submit(t); else askQueue ??= t; }, 60); }   // gået videre inden? Så venter spørgsmålet, til chatten åbnes igen
   // Åbn altid ved det seneste svar – også når billeder, kodeblokke og skrifttyper først får deres højde lidt senere.
-  toBottom(true);
+  // Åbnet ved en bestemt besked (fra søgningen eller "Fra tidligere"): stå dér og markér den kort
+  if (jumpTo?.id === conv.id) {
+    const at = jumpTo.at; jumpTo = null; const el = [...chat.querySelectorAll(".msg")].find((x) => x._msg?.ts === at);
+    if (el) {
+      opening = false; stick = false; el.classList.add("found"); setTimeout(() => el.classList.remove("found"), 2600);
+      const show = () => { if (!touched && el.isConnected) { stick = false; const top = el.getBoundingClientRect().top + scrollY - 90; window.scrollTo(0, Math.max(0, top)); } };
+      show(); [60, 300, 900, 1600].forEach((ms) => setTimeout(show, ms));
+    }
+  }
+  toBottom(stick);
   document.fonts?.ready?.then(() => { if (stick && document.body.contains(chat)) toBottom(true); });
   [1500, 2400].forEach((ms) => setTimeout(() => { if (stick && !touched && document.body.contains(chat)) toBottom(true); }, ms));
   requestAnimationFrame(() => { if (stick) toBottom(true); });
@@ -1733,6 +1769,7 @@ function bubble(m, i, conv) {
     ${!live && m.plan && !m.error ? `<div class="action"><b>Plantegning</b> <button class="btn sm" data-plan="${m.plan}" type="button">${m.plan === "klar" ? "Åbn i Tegning" : "Tegn den op"}</button></div>` : ""}
     ${m.error ? `<div class="errcard" role="alert"><span>${esc(m.error.msg)}</span>${last ? `<button class="btn sm" data-retry type="button">${ic("refresh", 14)} Prøv igen</button>` : ""}</div>` : ""}
     ${cut && last ? `<div class="contcard"><span>${m.stopped ? "Du stoppede svaret." : m.interrupted ? "Svaret blev afbrudt." : "Svaret blev afkortet."}</span><button class="btn sm sub" data-continue type="button">${ic("play", 13)} Fortsæt</button></div>` : ""}
+    ${!live && m.content && m.recall?.length ? `<div class="pastbox"><span>${ic("clock", 13)}Fra tidligere</span>${m.recall.map((r) => state.conversations.some((c) => c.id === r.conv) ? `<button type="button" data-past="${esc(r.conv)}" data-at="${+r.ts || 0}"><b>${esc(r.title)}</b><small>${esc(shortTime(r.ts))}</small></button>` : "").join("")}</div>` : ""}
     ${(() => { const web = !live && m.content ? uniqSources((m.sources || []).filter((x) => x.kind === "web" && isUrl(x.source))) : []; return web.length ? `<details class="srcbox"><summary>${ic("globe", 14)} Kilder · ${web.length}</summary><div class="srcs">${web.slice(0, 8).map((x, k) => `<a class="src" href="${esc(x.source)}" target="_blank" rel="noopener noreferrer"><b>${k + 1}</b>${esc(String(x.title || x.source).split(" – ")[0].slice(0, 60))}</a>`).join("")}</div></details>` : ""; })()}
     ${!live && m.content ? `<div class="meta">
       ${nv ? `<span class="vnav" role="group" aria-label="Svarversioner"><button data-vk="${vi - 1}" type="button" aria-label="Forrige svar" ${vi <= 0 ? "disabled" : ""}>‹</button><span>${vi + 1}/${nv}</span><button data-vk="${vi + 1}" type="button" aria-label="Næste svar" ${vi >= nv - 1 ? "disabled" : ""}>›</button></span>` : ""}
@@ -2126,6 +2163,7 @@ async function renderMore(want = "") {
     </div>
       <div class="card"><h3 style="margin-top:0">Chatten</h3>
       <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="setAutoWeb" style="width:auto" ${state.settings.autoWeb !== false ? "checked" : ""}/> Søg selv på nettet, når spørgsmålet handler om noget aktuelt</label>
+      <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="setRecall" style="width:auto" ${state.settings.recall !== false ? "checked" : ""}/> Led i tidligere samtaler, når det hjælper svaret</label>
       <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="setAnalysis" style="width:auto" ${state.settings.analysis !== false ? "checked" : ""}/> Regn og analysér med kode (analyse-værktøjet)</label>
       <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="setDeep" style="width:auto" ${state.settings.deepThink ? "checked" : ""}/> Tænk grundigere (langsommere svar)</label></div>
       <div id="aiCenterSlot"></div>
@@ -2239,6 +2277,7 @@ async function renderMore(want = "") {
   };
   $("#memAdd").onclick = () => { const c = $("#memNew").value.trim(); if (!c) return; state.memories.unshift({ id: uid(), content: c, importance: 0.8, certainty: "bekraeftet", source: "manuel", createdAt: Date.now() }); save("memories"); $("#memNew").value = ""; drawMems(); };
   $("#autoMem").onchange = (e) => { state.settings.autoMemory = e.target.checked; save("settings"); };
+  $("#setRecall") && ($("#setRecall").onchange = (e) => { state.settings.recall = e.target.checked; save("settings"); });
   $("#setAutoWeb").onchange = (e) => { state.settings.autoWeb = e.target.checked; save("settings"); };
   $("#setAnalysis").onchange = (e) => { state.settings.analysis = e.target.checked; save("settings"); };
   $("#setDeep").onchange = (e) => { state.settings.deepThink = e.target.checked; save("settings"); };
