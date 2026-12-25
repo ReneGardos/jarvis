@@ -1,6 +1,6 @@
 # Changelog
 
-## v398 – Bed Jarvis ringe: mad, bord, tid eller hvad som helst
+## v399 – Bed Jarvis ringe: mad, bord, tid eller hvad som helst
 
 - Sig eller skriv det bare: "bestil to pizzaer hos Napoli i Viborg til kl. 18", "book en tid hos frisøren på fredag".
 - Jarvis finder selv nummeret, siger hvad den vil gøre, og ringer af sig selv. Du har 8 sekunder til at sige "stop". Er noget usikkert, spørger den først.
@@ -8,7 +8,7 @@
 - Svaret kommer ind i samtalen, når opkaldet er slut.
 - Overtakserede 90-numre ringes aldrig op.
 
-## v398 – Jarvis undersøger firmaerne til bunds
+## v399 – Jarvis undersøger firmaerne til bunds
 
 - Finder du firmaer, undersøger Jarvis selv hvert enkelt bagefter, ud fra **hvad du sælger**. Den siger til, når den er færdig.
 - **Sælger du hjemmesider:** deres side måles (mobil, fart, Google, alder, booking), læses og ses på et skærmbillede.
@@ -16,6 +16,11 @@
 - **Alt andet:** tegn på behov, og hvem der bestemmer.
 - Hvert fund har et link til, hvor det står. Påstande, der ikke kan findes i kilden, bliver smidt ud.
 - Fundene bruges i score, talemanus og mailudkast. Sig "undersøg <firma>" eller "undersøg alle mine leads".
+
+## Boligcases: ingen ventetid på Danmarks Statistik, og Jarvis henter selv boligerne (app v398)
+
+- Gennemgangen af et område ventede for længe på markedstallene fra Danmarks Statistik, så appen sagde "Serveren svarer ikke". Nu venter den højst 15 sekunder og fortsætter uden markedstal.
+- En gammel boligliste fra et andet område forhindrede Jarvis i at hente boligerne selv. Nu henter den, når området er nyt, og bruger aldrig et andet områdes boliger.
 
 ## v397 – SUCCESS MARKETING: et marketingbureau inde i JARVIS
 
