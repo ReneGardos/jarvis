@@ -431,6 +431,11 @@ async def tick(budget_s: float = 75.0, max_automations: int = 20) -> dict:
                     out["engineering"] = await resume_one(SessionLocal, budget_s * 0.9 - (time.monotonic() - started))
                 except Exception as e:  # noqa: BLE001
                     out["engineering"] = f"fejl: {type(e).__name__}"
+            try:                                    # selvkørende udvikling: arbejder i sit eget kald, hjerteslaget venter ikke
+                from app.services.selfdev_auto import poke as selfdev_poke
+                out["selfdev"] = await selfdev_poke()
+            except Exception as e:  # noqa: BLE001
+                out["selfdev"] = f"fejl: {type(e).__name__}"
             if time.monotonic() - started < budget_s:
                 try:
                     await periodic_maintenance()
