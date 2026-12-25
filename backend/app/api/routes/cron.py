@@ -136,3 +136,41 @@ async def selftest(authorization: str | None = Header(default=None)):
         out["llm"] = locals().get("spans", [])
     out["s"] = round(time.monotonic() - t0, 1)
     return out
+
+
+async def _guard(authorization: str | None) -> None:
+    if not _authorized(authorization) and not await _github_ok((authorization or "").removeprefix("Bearer ").strip()):
+        raise HTTPException(401, "Ikke tilladt")
+
+
+async def _owner_db():
+    """Session som ejeren (første super_admin) – det er ejerens GitHub-forbindelse, og beskeden skal til ham."""
+    from sqlalchemy import select
+
+    from app.db.models import User
+    from app.db.session import SessionLocal
+    from app.db.tenant import system_session
+    async with system_session(SessionLocal) as s:
+        return SessionLocal, await s.scalar(select(User.id).where(User.role == "super_admin").order_by(User.id).limit(1))
+
+
+@router.api_route("/selfdev", methods=["GET", "POST"])
+async def selfdev_step(authorization: str | None = Header(default=None)):
+    """Ét skridt i den selvkørende udvikling (find idé, byg, ret testfejl eller meld klar)."""
+    await _guard(authorization)
+    from app.db.tenant import user_session
+    from app.services import selfdev_auto
+    factory, uid = await _owner_db()
+    async with user_session(factory, uid) as db:
+        return await selfdev_auto.step(db)
+
+
+@router.api_route("/selftest-selfdev", methods=["GET", "POST"])
+async def selftest_selfdev(authorization: str | None = Header(default=None)):
+    """Prøver selvudviklingen mod rigtig GitHub og rigtig AI med en fast, harmløs opgave. Lukker pull requesten igen."""
+    await _guard(authorization)
+    from app.db.tenant import user_session
+    from app.services import selfdev
+    factory, uid = await _owner_db()
+    async with user_session(factory, uid) as db:
+        return await selfdev.selftest(db)
