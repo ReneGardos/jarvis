@@ -1,5 +1,18 @@
 # Changelog
 
+## Webstudie 2: peg på siden og ret den, animationer og tjek (app v395)
+
+- **Peg og ret:** tryk på en tekst, et billede eller en knap i forhåndsvisningen, og ret tekst, farve, størrelse, link, billede eller rækkefølge med det samme. Det kræver ingen AI. Du kan også bede Jarvis ændre netop dét element.
+- **Animér:** 21 effekter og en knap, der sætter bevægelse på hele siden. Virker uden AI og på GitHub Pages, og følger telefonens "Reducér bevægelse".
+- **Tjek:** siden åbnes som en telefon og får en karakter for mobil, søgemaskiner, tilgængelighed og fart. Simple mangler rettes med ét tryk.
+- **Browserlinje** med adresse, frem, tilbage og fuld skærm. Siden bliver stående samme sted, når den opdateres.
+- **Tre nye skabeloner:** Premium med animationer, 3D-side og Mobilapp.
+- **AI-udvikleren retter store filer med små udskiftninger** i stedet for at skrive hele filen igen. Det er hurtigere, og andet indhold går ikke tabt.
+- **Billeder fra telefonen** gøres selv mindre i stedet for at blive afvist over 600 KB.
+- **Rettet:** en ny opgave fra chatten kunne overskrive det projekt, der sidst var åbent.
+- **Rettet:** forhåndsvisningen kunne blive ved med at være blank på telefon i nye Chrome-udgaver, og kodefeltet viste ingen kode.
+- Webstudiet står nu øverst under Web, apps og kode, og forsiden siger tydeligt til, når GitHub-nøglen mangler.
+
 ## "Find de bedste cases i 8600 Silkeborg" virker (app v393)
 
 - Chatten valgte markedstal (Boligmarked) i stedet for at gennemgå boligerne. Nu går "cases" + by/postnummer altid til områdegennemgangen, som selv henter boligerne til salg. Det gælder, også når AI'en vælger forkert.

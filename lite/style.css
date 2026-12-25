@@ -7318,3 +7318,38 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
    ellers kan Safari vise en blank side, indtil man selv ruller. Nye beskeder glider stadig ind. */
 #chat .msg.still { animation: none; }
 #view.vt-enter:has(> #chat), #view.vt-enter[data-dir="back"]:has(> #chat) { animation: none; }
+
+/* Webstudie 2: browserlinje, peg og ret, animér, tjek */
+.web-need { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--text); font: inherit; cursor: pointer; }
+.web-need small { color: var(--text-dim); } .web-need svg { flex: none; }
+.web-vbar .iconbtn { flex: none; width: 38px; height: 38px; min-height: 0; } .web-vbar .iconbtn:disabled { opacity: .35; }
+.flip svg { transform: scaleX(-1); } .wp-head .up svg { transform: rotate(90deg); } .wp-head .dn svg { transform: rotate(-90deg); }
+.web-addr select { flex: 1 1 auto; max-width: none; border-radius: 999px; padding-left: 14px; font-size: 13px; text-overflow: ellipsis; }
+.web-tools { overflow-x: auto; scrollbar-width: none; } .web-tools > * { flex: none; }
+.wt { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: 600 12.5px/1 inherit; font-family: inherit; white-space: nowrap; cursor: pointer; transition: transform .15s, background .2s; }
+.wt:active { transform: scale(.96); } .wt[aria-pressed="true"], .wp-chips .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+.web-pick { border-top: 1px solid var(--line); background: var(--bg2); padding: 10px 12px; display: grid; gap: 10px; max-height: 46%; overflow: auto; flex: none; animation: wpIn .28s cubic-bezier(.16, 1, .3, 1); }
+.web-pick[hidden] { display: none; } .web-pick p { margin: 4px 0; } @keyframes wpIn { from { transform: translateY(24px); opacity: 0; } }
+.wp-head { display: flex; align-items: center; gap: 4px; position: sticky; top: -10px; z-index: 1; background: var(--bg2); } .wp-head .iconbtn { width: 38px; height: 38px; min-height: 0; flex: none; }
+.web-pick textarea, .web-pick input:not([type=color]) { width: 100%; min-width: 0; font: inherit; font-size: 16px; } .web-pick textarea { resize: vertical; min-height: 44px; }
+.wp-row { display: flex; align-items: center; gap: 10px; } .wp-row > span { white-space: nowrap; font-size: 13px; } .wp-row .btn { flex: none; }
+.wp-style label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; } .wp-style input[type=color] { width: 38px; height: 36px; min-height: 0; padding: 2px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); }
+.wp-fx summary { cursor: pointer; font-weight: 600; font-size: 14px; padding: 6px 0; } .wp-chips { display: flex; gap: 6px; margin: 4px -12px 8px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; } .wp-chips .chip { flex: none; }
+.wp-chips .chip { padding: 9px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 13px; cursor: pointer; max-width: none; }
+.wp-ask { display: flex; gap: 8px; } .wp-ask .btn { flex: none; }
+.web.full .web-view { position: fixed; inset: 0; z-index: 70; background: var(--bg); padding-top: var(--safe-t, env(safe-area-inset-top)); padding-bottom: env(safe-area-inset-bottom); display: flex !important; }
+.web { position: relative; } .web.busy::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 3; background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 40% 100% no-repeat; animation: wsBusy 1.3s ease-in-out infinite; }
+@keyframes wsBusy { from { background-position: -70% 0; } to { background-position: 170% 0; } }
+.wm.bot.live .st-run { animation: wsPulse 1.6s ease-in-out infinite; } @keyframes wsPulse { 50% { opacity: .55; } }
+.wa-score { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 14px; position: relative; margin: 8px 0 14px; } .wa-score svg { width: 84px; transform: rotate(-90deg); } .wa-score circle { fill: none; stroke: var(--line); stroke-width: 7; }
+.wa-score .v { stroke: var(--c); stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--p)); animation: waIn 1s cubic-bezier(.16, 1, .3, 1); } @keyframes waIn { from { stroke-dashoffset: 1; } }
+.wa-score b { position: absolute; width: 84px; text-align: center; font-size: 24px; } .wa-score span { font-weight: 600; }
+.wa-list { list-style: none; margin: 0 0 14px; padding: 0; } .wa-list li { padding: 9px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; } .wa-list small { display: block; color: var(--muted); }
+#wsAudit > .btn { width: 100%; margin-bottom: 8px; }
+@media (prefers-reduced-motion: reduce) { .web-pick, .web.busy::before, .wm.bot.live .st-run, .wa-score .v { animation: none; } }
+/* Forhåndsvisningen er aldrig display:none på telefon: nye Chrome-udgaver kan ellers blive ved med at vise den blank */
+@media (max-width: 1099px) { .web-panes { position: relative; } .web:not([data-tab="view"]) .web-view { display: flex; position: absolute; inset: 0; visibility: hidden; pointer-events: none; } }
+.web-pick > * { min-width: 0; }
+/* Kodefeltet: appens fælles udseende til tekstfelter lagde sig hen over koden */
+.wed textarea.wed-ta, .wed textarea.wed-ta:focus { background: transparent !important; border: 0 !important; box-shadow: none !important; border-radius: 0; color: transparent; padding: 12px; font: inherit; line-height: inherit; min-height: 0; }
+@media (min-width: 1100px) { .web-panes { grid-template-columns: minmax(250px, 310px) minmax(0, 1fr) minmax(0, 1.45fr); } .web-files { width: 150px; } }

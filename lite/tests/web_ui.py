@@ -159,6 +159,7 @@ async def run(browser, name, viewport, mobile):
     await page.click(".web-file[data-f='style.css']")
     await page.fill("#wsEditor textarea", "body { background: rgb(1, 2, 3); color: white; }\n")
     assert "tk-" in await page.inner_html("#wsEditor .wed-hl")
+    assert await page.locator("#wsEditor textarea").evaluate("e => getComputedStyle(e).backgroundColor") == "rgba(0, 0, 0, 0)", "feltet dækker for koden"
     await tab("view")
     await page.wait_for_function("(() => { try { return true } catch(e) { return false } })()")
     await page.wait_for_timeout(1200)
@@ -213,17 +214,101 @@ async def run(browser, name, viewport, mobile):
     await page.click(".web-sheet [data-close]")
     if SHOTS: await page.screenshot(path=str(SHOTS / f"web-{name}-3-kode.png"))
 
-    # 9) React-skabelon: JSX + npm-pakker
+    # 9) React-skabelon: JSX + npm-pakker (kræver net eller JARVIS_CDN_DIR)
+    if not os.environ.get("JARVIS_NO_CDN"):
+        await page.click("#wsBack")
+        page.once("dialog", lambda d: asyncio.ensure_future(d.accept("Opgaver")))
+        await page.click(".web-tpl[data-tpl=react]")
+        await page.wait_for_selector(".web")
+        await tab("view")
+        fr = page.frame_locator("#wsFrame")
+        await fr.locator("input[aria-label='Ny opgave']").fill("Køb skruer", timeout=30000)
+        await fr.locator("form.add button").click()
+        assert "Køb skruer" in await fr.locator(".list").inner_text()
+        if SHOTS: await page.screenshot(path=str(SHOTS / f"web-{name}-4-react.png"))
+
+    if SHOTS and mobile: await tab("code"); await page.screenshot(path=str(SHOTS / f"web-{name}-3-kode.png"))
+    # 10) Peg og ret: tekst, farve, animation, flyt – uden AI
+    n0 = len(st["prompts"])
     await page.click("#wsBack")
-    page.once("dialog", lambda d: asyncio.ensure_future(d.accept("Opgaver")))
-    await page.click(".web-tpl[data-tpl=react]")
+    page.once("dialog", lambda d: asyncio.ensure_future(d.accept("Studio")))
+    await page.click(".web-tpl[data-tpl=premium]")
     await page.wait_for_selector(".web")
     await tab("view")
     fr = page.frame_locator("#wsFrame")
-    await fr.locator("input[aria-label='Ny opgave']").fill("Køb skruer", timeout=30000)
-    await fr.locator("form.add button").click()
-    assert "Køb skruer" in await fr.locator(".list").inner_text()
-    if SHOTS: await page.screenshot(path=str(SHOTS / f"web-{name}-4-react.png"))
+    await fr.locator("h1.fx-in").wait_for(timeout=15000)
+    await page.wait_for_timeout(1200)
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"web-{name}-5-premium.png"))
+    await page.click("#wsPick")
+    await fr.locator(".lead").click()
+    await page.wait_for_selector("#wpText")
+    await page.fill("#wpText", "Ny tekst & <mere>")
+    await page.dispatch_event("#wpText", "change")
+    await page.wait_for_function("document.querySelector('#wpText')")
+    assert await fr.locator(".lead").inner_text(timeout=10000) == "Ny tekst & <mere>"
+    await page.wait_for_timeout(700)
+    await page.locator("[data-css=color]").evaluate("e => { e.value = '#ff0000'; e.dispatchEvent(new Event('change', { bubbles: true })); }")
+    await page.wait_for_timeout(700)
+    assert await fr.locator(".lead").evaluate("b => getComputedStyle(b).color") == "rgb(255, 0, 0)"
+    if not await page.locator(".wp-fx[open]").count(): await page.click(".wp-fx summary")
+    await page.click("[data-fxid=typing]")
+    await page.wait_for_selector("[data-fxid=typing][aria-pressed=true]")
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"web-{name}-6-ret.png"))
+    assert await fr.locator(".lead[data-fx~=typing]").count() == 1
+    await page.click("[data-pa=del]")
+    await page.wait_for_function("!document.querySelector('#wpText')")
+    await page.wait_for_timeout(700)
+    assert await fr.locator(".lead").count() == 0
+    # Bed Jarvis ændre netop elementet
+    await fr.locator("h1").click()
+    await page.wait_for_selector("#wpAsk")
+    st["replies"] = [json.dumps({"summary": "Ny overskrift.", "files": [{"path": "index.html", "action": "edit", "why": "h1"}]}),
+                     "@@FIND\n<h1 data-fx=\"words\">Rum, der føles rigtige</h1>\n@@NY\n<h1 data-fx=\"zoom\">Bedre rum</h1>\n@@SLUT"]
+    await page.fill("#wpIn", "gør den kortere")
+    turns["n"] = 0
+    await page.click("#wpAsk button")
+    await agent_done()
+    assert "@@FIND" in st["prompts"][n0 + 1]["messages"][0]["content"] and "Rum, der føles rigtige" in st["prompts"][n0]["messages"][1]["content"]
+    assert "gør den kortere" in await page.inner_text("#wsMsgs .wm.user")
+    await tab("view")
+    assert await fr.locator("h1").inner_text(timeout=10000) == "Bedre rum"
+    assert await fr.locator(".services").count() == 1, "resten af filen skal være urørt"
+    # 11) Tjek og fuld skærm
+    await page.click("#wsCheck")
+    await page.wait_for_selector(".wa-score b", timeout=20000)
+    score = int(await page.inner_text(".wa-score b"))
+    if SHOTS: await page.wait_for_timeout(900); await page.screenshot(path=str(SHOTS / f"web-{name}-7-tjek.png"))
+    assert score >= 95, await page.inner_text("#wsAudit")
+    await page.click(".web-sheet [data-close]")
+    await page.click("#wsFull")
+    box = await page.locator(".web-view").bounding_box()
+    assert box["x"] == 0 and box["y"] == 0 and box["height"] >= viewport["height"] - 1, box
+    await page.click("#wsFull")
+    # 12) Animér en almindelig side med ét tryk, og fjern det igen
+    await page.click("#wsBack")
+    page.once("dialog", lambda d: asyncio.ensure_future(d.accept("Landing")))
+    await page.click(".web-tpl[data-tpl=landing]")
+    await page.wait_for_selector(".web")
+    await tab("view")
+    await page.click("#wsLive"); await page.click("[data-l=vild]")
+    await fr.locator("h1[data-fx=words].fx-in").wait_for(timeout=15000)
+    assert await page.locator(".web-file[data-f='fx.js']").count() == 1
+    if SHOTS: await page.wait_for_timeout(1200); await page.screenshot(path=str(SHOTS / f"web-{name}-8-vild.png"))
+    await page.click("#wsLive"); await page.click("[data-l=off]")
+    await page.wait_for_function("!document.querySelector(\".web-file[data-f='fx.js']\")")
+    # 13) Mobilapp-skabelonen og browserens tilbage-knap
+    await page.click("#wsBack")
+    page.once("dialog", lambda d: asyncio.ensure_future(d.accept("Dagen")))
+    await page.click(".web-tpl[data-tpl=mobilapp]")
+    await page.wait_for_selector(".web")
+    await tab("view")
+    await fr.locator(".habit").first.click(timeout=15000)
+    assert (await fr.locator(".ring b").inner_text()).startswith("1 af 3")
+    if SHOTS: await page.wait_for_timeout(900); await page.screenshot(path=str(SHOTS / f"web-{name}-9-app.png"))
+    await fr.locator("[data-tab=uge]").click()
+    await fr.locator(".bars > div").nth(6).wait_for(timeout=10000)
+    ov = await page.evaluate("document.documentElement.scrollWidth - innerWidth")
+    assert ov <= 0, f"vandret rul {ov}"
 
     errors = [e for e in errors if "sandboxed" not in e and "opdater is not defined" not in e]   # den bevidste fejl kørte i sandkassen
     assert not errors, errors
