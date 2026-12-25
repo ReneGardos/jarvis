@@ -1,6 +1,6 @@
 // Computer: forbind din Mac (Jarvis til Mac), styr den med knapper, og se loggen over alt der er sket.
 import { $, $$, esc, toast } from "./core.js";
-import { ApiError, devices, isConnected } from "./account.js";
+import { ApiError, devices } from "./account.js";
 
 const STATUS = { queued: ["I kø", ""], running: ["Kører", "acc"], done: ["Udført", "ok"], failed: ["Fejlede", "bad"],
   expired: ["Ikke hentet", "warn"], cancelled: ["Annulleret", ""] };
@@ -21,7 +21,7 @@ export function ago(iso, now = Date.now()) {
   return `for ${Math.round(s / 86400)} d. siden`;
 }
 
-let host, nav, current = null, busy = false, pairTimer = null;
+let host, busy = false;
 
 async function act(fn, ok) {
   if (busy) return null;
@@ -31,45 +31,11 @@ async function act(fn, ok) {
   finally { busy = false; }
 }
 
-export function renderComputer(mount, { go }) {
-  host = mount; nav = go;
-  host.innerHTML = `<h2>Computer</h2>
-    <p class="muted">Med <b>Jarvis til Mac</b> kan Jarvis se din skærm, klikke, skrive, bruge din browser og Terminal og løse hele opgaver selv – fra appen, iPhonen eller med stemmen. Bed den i chatten, fx “log ind på e-Boks og hent min post”. MitID og betalinger klarer du altid selv.</p>
-    <div id="cmpBody"></div>`;
-  if (!isConnected()) {
-    $("#cmpBody").innerHTML = `<div class="card"><p>Computerstyring går gennem din Jarvis-konto.</p><button class="btn sm" id="toAcc" type="button">Log ind</button></div>`;
-    $("#toAcc").onclick = () => go("account");
-    return;
-  }
-  load();
-}
-
-async function load() {
-  const body = $("#cmpBody");
-  body.innerHTML = `<div class="muted">Henter…</div>`;
-  let list;
-  try { list = (await devices.list()).filter((d) => d.status === "active"); }
-  catch (e) { body.innerHTML = `<div class="warnbox">${esc(e.message)}</div>`; return; }
-  if (!current || !list.find((d) => d.id === current)) current = list[0]?.id ?? null;
-  const dev = list.find((d) => d.id === current);
-  body.innerHTML = `
-    ${list.length ? `<div class="dev-list">${list.map((d) => `
-      <button class="dev ${d.id === current ? "on" : ""}" data-dev="${d.id}" type="button">
-        <span class="st-light ${d.online ? "ok" : ""}"></span><b>${esc(d.name)}</b>
-        <small>${d.online ? "online" : "offline · set " + esc(ago(d.last_seen_at))}</small></button>`).join("")}</div>` : ""}
-    ${dev ? panel(dev) : ""}
-    <details class="card" ${list.length ? "" : "open"}><summary><b>Forbind en Mac</b></summary>
-      <ol class="steps-mini">
-        <li>Tryk <b>Lav kode</b> og kopiér linjen.</li>
-        <li>Åbn <b>Terminal</b> på Mac'en (⌘ + mellemrum, skriv “Terminal”), indsæt linjen og tryk Enter. Den henter, installerer, forbinder og starter alt.</li>
-        <li>Slå <b>python</b> til under Skærmoptagelse og Tilgængelighed, når macOS spørger. Færdig.</li>
-      </ol>
-      <button class="btn sm" id="pairBtn" type="button">Lav kode</button>
-      <div id="pairOut"></div>
-    </details>`;
-  $$("[data-dev]", host).forEach((b) => (b.onclick = () => { current = +b.dataset.dev; load(); }));
-  $("#pairBtn").onclick = pair;
-  if (dev) wirePanel(dev);
+/** Hurtige handlinger, alle enkelthandlinger og loggen for én computer (vises i Styring → Flere handlinger). */
+export function mountPanel(el, d) {
+  host = el;
+  host.innerHTML = panel(d);
+  wirePanel(d);
 }
 
 function panel(d) {
@@ -78,7 +44,7 @@ function panel(d) {
     <div class="row" style="justify-content:space-between;align-items:center">
       <b>${esc(d.name)}</b>
       <span class="badge ${d.online ? "ok" : ""}">${d.online ? "online" : "offline"}</span></div>
-    ${d.online ? "" : `<p class="muted">Mac'en svarer ikke. Den skal være tændt med Jarvis til Mac kørende (<code>jarvis-mac status</code>).</p>`}
+    ${d.online ? "" : `<p class="muted">Computeren svarer ikke. Den skal være tændt med Jarvis-hjælperen kørende (<code>jarvis-mac status</code>).</p>`}
     <div class="row cmp-quick">${quick.map(([a, l]) => `<button class="btn sub sm" data-q="${a}" type="button" ${d.online ? "" : "disabled"}>${l}</button>`).join("")}</div>
     <form class="cmp-form" id="cmpForm">
       <select id="cmpAct">
@@ -93,7 +59,6 @@ function panel(d) {
     </form>
     <div id="cmpResult"></div>
     <h3>Log</h3><div id="cmpLog"><div class="muted">Henter…</div></div>
-    <button class="btn ghost sm" id="devDel" type="button">Fjern ${esc(d.name)}</button>
   </section>`;
 }
 
@@ -122,7 +87,7 @@ function showResult(a) {
     ${r.text ? `<details><summary>Tekst på skærmen</summary><pre class="cmp-pre">${esc(String(r.text).slice(0, 4000))}</pre></details>` : ""}
     ${r.path ? `<div class="muted">Gemt: ${esc(r.path)}</div>` : ""}
     ${r.apps ? `<div>${esc(r.apps.join(", "))}</div>` : ""}
-    ${a.status === "queued" || a.status === "running" ? `<div class="muted">Mac'en arbejder stadig – se loggen om lidt.</div>` : ""}
+    ${a.status === "queued" || a.status === "running" ? `<div class="muted">Computeren arbejder stadig – se loggen om lidt.</div>` : ""}
   </div>`;
 }
 
@@ -159,30 +124,6 @@ function wirePanel(d) {
     const a = await act(() => devices.run(d.id, real, args));
     btn.disabled = false; showResult(a); logView(d);
   };
-  $("#devDel").onclick = async () => {
-    if (!confirm(`Fjern ${d.name}? Mac'en kan ikke længere modtage opgaver, før den parres igen.`)) return;
-    if (await act(() => devices.remove(d.id), "Fjernet")) { current = null; load(); }
-  };
   logView(d);
 }
 
-async function pair() {
-  const r = await act(() => devices.pair());
-  if (!r) return;
-  const cmd = pairCommand(r.code);
-  $("#pairOut").innerHTML = `<div class="okbox">
-    <div>Kode: <b class="pair-code">${esc(r.code)}</b> <small class="muted">(gælder i 10 minutter)</small></div>
-    <p>Kør dette i Terminal på din Mac:</p><pre class="cmp-pre" id="pairCmd">${esc(cmd)}</pre>
-    <button class="btn sub sm" id="copyCmd" type="button">Kopiér kommando</button>
-    <div class="muted" id="pairWait">Venter på din Mac…</div></div>`;
-  $("#copyCmd").onclick = async () => { try { await navigator.clipboard.writeText(cmd); toast("Kopieret"); } catch { toast("Markér og kopiér teksten"); } };
-  clearInterval(pairTimer);
-  const until = Date.now() + 10 * 60000;
-  pairTimer = setInterval(async () => {
-    if (!host?.isConnected || Date.now() > until) return clearInterval(pairTimer);
-    try {
-      const d = (await devices.list()).find((x) => x.id === r.device_id && x.status === "active");
-      if (d) { clearInterval(pairTimer); current = d.id; toast(`${d.name} er forbundet`); load(); }
-    } catch {}
-  }, 4000);
-}

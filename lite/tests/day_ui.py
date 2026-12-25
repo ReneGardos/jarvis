@@ -1,4 +1,4 @@
-"""Browsertest: "Din dag" – kortet på forsiden og siden: fold ud, færdig + fortryd, skjul, vis mindre, næste skridt, mail/kalender fra serveren.
+"""Browsertest: "Din dag" – reaktoren på forsiden og siden: vælg, stryg, færdig + fortryd, skjul, vis mindre, næste skridt, mail/kalender fra serveren.
 Kør:  python lite/tests/day_ui.py [mappe-til-skærmbilleder]
 """
 import asyncio, datetime, json, mimetypes, pathlib, sys
@@ -39,32 +39,39 @@ async def run(p, name, viewport):
     await page.goto(BASE + "index.html"); await page.wait_for_function("document.querySelector('#view')?.children.length > 0", timeout=90000); await page.wait_for_timeout(800)
     await page.evaluate("document.addEventListener('jarvis-ask', (e) => { (window.__spurgt ||= []).push(e.detail); e.stopImmediatePropagation(); }, true)")
     await page.evaluate(SEED)
-    await page.wait_for_function("document.querySelector('#dayCard')?.innerText.includes('Marketing')")     # serverens svar er med
-    kort = await page.inner_text("#dayCard"); assert "Se hele dagen" in kort and await page.locator("#dayCard .dy-row").count() == 3, kort
-    assert not await page.locator(".dash-pills .pill").count(), "pillerne gentager Din dag"
-    await page.wait_for_timeout(1500)   # kuglens startanimation stikker kort ud
-    bred = await page.evaluate("document.documentElement.scrollWidth > innerWidth && [...document.querySelectorAll('#view *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('.rs-list')).slice(0, 6).map((e) => `${e.id || e.className || e.tagName} ${Math.round(e.getBoundingClientRect().right)}`).concat(document.documentElement.scrollWidth, innerWidth)"); assert not bred, bred
-    if OUT: await page.wait_for_timeout(700); await page.screenshot(path=str(OUT / f"dag-forside-{name}.png"))
-    await page.click("#dayCard [data-do=all]"); await page.wait_for_selector(".dy-page")
-    t = await page.inner_text(".dy-page")
+    H = "#rxHome "
+    await page.wait_for_function("document.querySelector('#rxHome [data-rx=body]')?.innerText.includes('Marketing')")     # serverens svar er med
+    assert await page.locator(H + ".rx-seg").count() == 6 and await page.locator(H + ".rx-row").count() == 3, await page.inner_text(H)
+    await page.wait_for_timeout(1500)
+    bred = await page.evaluate("document.documentElement.scrollWidth > innerWidth"); assert not bred
+    smaa = await page.evaluate("[...document.querySelectorAll('#rxHome button')].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 38).map((b) => b.innerText)"); assert not smaa, smaa
+    if OUT: await page.screenshot(path=str(OUT / f"dag-forside-{name}.png"))
+    # Vælg med listen: den store tekst, segmentet og lyset følger med
+    foer = await page.inner_text(H + ".rx-focus h2"); await page.locator(H + ".rx-row", has_text="Norlys").click()
+    assert "Norlys" in await page.inner_text(H + ".rx-focus h2") != foer; assert await page.get_attribute("#rxHome", "data-tone") == "hot"
+    if name == "telefon":   # stryg til næste
+        nu = await page.inner_text(H + ".rx-focus h2")
+        await page.evaluate("""() => { const f = document.querySelector('#rxHome .rx-focus'), t = (x) => new Touch({ identifier: 1, target: f, clientX: x, clientY: 500 });
+          f.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [t(300)], changedTouches: [t(300)] })); f.dispatchEvent(new TouchEvent('touchend', { bubbles: true, touches: [], changedTouches: [t(120)] })); }""")
+        assert await page.inner_text(H + ".rx-focus h2") != nu
+    await page.locator(H + "[data-do=all]").click(); await page.wait_for_selector(".rx-page")
+    t = await page.inner_text(".rx-page")
     for x in ("Ring til Nordic Kontor", "Norlys: 1.240 kr.", "Holm har skrevet", "Møde med revisor", "Bestil sæbe", "Længere fremme", "kalender, mail, agenter"): assert x in t, (x, t)
-    if OUT: await page.wait_for_timeout(500); await page.screenshot(path=str(OUT / f"dag-side-{name}.png"), full_page=True)
-    row = page.locator('[data-dk="opgave:t1"]')
-    await row.locator("summary").click(); assert "Kommer fra: Din opgaveliste" in await row.inner_text()
-    if OUT: await page.screenshot(path=str(OUT / f"dag-aaben-{name}.png"))
-    await row.locator("[data-do=done]").click(); await page.wait_for_function("document.querySelector('.dy-done')?.innerText.includes('Ring til Nordic Kontor')")
-    assert await page.evaluate("import('./core.js').then(m => m.state.tasks.find(t => t.id === 't1').done)")
-    await page.click("#wlSnack button"); await page.wait_for_selector('[data-dk="opgave:t1"]')
+    if OUT: await page.wait_for_timeout(700); await page.screenshot(path=str(OUT / f"dag-side-{name}.png"), full_page=True)
+    vaelg = lambda k: page.locator(f'.rx-row[data-pick="{k}"]').click()
+    await vaelg("opgave:t1"); await page.click(".rx-dots"); assert "Kommer fra: Din opgaveliste" in await page.inner_text(".rx-more")
+    await page.click(".rx-focus [data-do=done]"); await page.wait_for_function("document.querySelector('.rx-done')?.innerText.includes('Ring til Nordic Kontor')")
+    assert await page.locator(".rx-seg.done").count() == 1 and await page.evaluate("import('./core.js').then(m => m.state.tasks.find(t => t.id === 't1').done)")
+    await page.click("#wlSnack button"); await page.wait_for_function("document.querySelector('.rx-focus').dataset.dk === 'opgave:t1'")
     assert not await page.evaluate("import('./core.js').then(m => m.state.tasks.find(t => t.id === 't1').done)"), "Fortryd skal åbne opgaven igen"
-    await page.click('[data-dk="opgave:t2"] summary'); await page.click('[data-dk="opgave:t2"] [data-do=move]')
-    await page.wait_for_function("[...document.querySelectorAll('.dy-sec')][1].innerText.includes('Send tilbud')")
-    await page.click('[data-dk="regning:r1"] summary'); await page.click('[data-dk="regning:r1"] [data-do=hide]')
-    await page.wait_for_function("document.querySelector('.dy-foot').innerText.includes('1 skjult til i morgen')"); assert not await page.locator('[data-dk="regning:r1"]').count()
-    await page.click("[data-do=unhide]"); await page.wait_for_selector('[data-dk="regning:r1"]')
-    await page.click('[data-dk="regning:r1"] summary'); await page.click('[data-dk="regning:r1"] [data-do=down]'); await page.wait_for_function("document.querySelector('.dy-foot').innerText.includes('Viser mindre af: Regninger')")
-    await page.click("[data-do=reset]"); await page.click("[data-do=plan]")
-    assert "Norlys" in (await page.evaluate("window.__spurgt"))[-1]
-    await page.click('[data-dk="regning:r1"] [data-do=act]'); await page.wait_for_function("document.body.dataset.tab === 'bills'")
+    await vaelg("opgave:t2"); await page.click(".rx-focus [data-do=move]")
+    await page.wait_for_function("[...document.querySelectorAll('.rx-sec')][1].innerText.includes('Send tilbud')")
+    await vaelg("regning:r1"); await page.click(".rx-focus [data-do=hide]")
+    await page.wait_for_function("document.querySelector('.rx-foot').innerText.includes('1 skjult til i morgen')"); assert not await page.locator('.rx-row[data-pick="regning:r1"]').count()
+    await page.click("[data-do=unhide]"); await vaelg("regning:r1")
+    await page.click(".rx-dots"); await page.click(".rx-focus [data-do=down]"); await page.wait_for_function("document.querySelector('.rx-foot').innerText.includes('Viser mindre af: Regninger')")
+    await page.click("[data-do=reset]"); await page.click("[data-do=plan]"); assert "Norlys" in (await page.evaluate("window.__spurgt"))[-1]
+    await vaelg("regning:r1"); await page.click(".rx-focus [data-do=act]"); await page.wait_for_function("document.body.dataset.tab === 'bills'")
     assert not errors, errors
     await b.close(); print("OK", name)
 

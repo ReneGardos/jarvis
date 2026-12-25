@@ -18,7 +18,6 @@ const naar = (n) => (n === 0 ? "i dag" : n === 1 ? "i morgen" : n > 1 ? `om ${n}
 const kl = (t) => { const m = /^(\d{1,2})[:.](\d{2})/.exec(String(t || "")); return m ? `kl. ${+m[1]}.${m[2]}` : ""; };
 
 export const KINDS = { opgave: "Opgaver", kalender: "Kalender", mail: "Mail", besoeg: "Vagter", faktura: "Fakturaer", regning: "Regninger", tilbud: "Tilbud", lead: "Leads", agent: "Agenter", alarm: "Kursalarmer", maal: "Mål" };
-const ICON = { opgave: "check", kalender: "calendar", mail: "mail", besoeg: "users", faktura: "receipt", regning: "receipt", tilbud: "pages", lead: "users", agent: "bot", alarm: "pulse", maal: "target" };
 
 /**
  * Hele dagen. s = appens tilstand, srv = { events, mails, approvals } fra serveren (valgfri).
@@ -31,37 +30,37 @@ export function buildDay(s, now = new Date(), srv = {}) {
 
   for (const t of (s.tasks || []).filter((x) => !x.done && x.due)) {
     const n = gap(today, dueDay(t.due)); if (!dueDay(t.due) || n > 7) continue;
-    add("opgave", t.id, n < 0 ? 76 + Math.min(8, -n) : n === 0 ? 74 : 40 - n, t.title || "Opgave", n < 0 ? `Skulle være færdig ${naar(n)}` : `Frist ${naar(n)}`, "Din opgaveliste", { label: "Åbn", go: "tasks" }, { task: t.id });
+    add("opgave", t.id, n < 0 ? 76 + Math.min(8, -n) : n === 0 ? 74 : 40 - n, t.title || "Opgave", n < 0 ? `Skulle være færdig ${naar(n)}` : `Frist ${naar(n)}`, "Din opgaveliste", { label: "Færdig", done: true }, { task: t.id, late: n < 0 });
   }
   const jobs = (b.jobs || []).filter((j) => !["aflyst", "faktureret"].includes(j.status));
   for (const j of jobs.filter((x) => x.status !== "udført" && gap(today, D(x.dato)) >= 0 && gap(today, D(x.dato)) <= 7)) {
     const n = gap(today, D(j.dato)), hvem = (b.employees || []).find((e) => e.id === j.medarbejder)?.navn;
-    if (!j.medarbejder && (b.employees || []).length) add("besoeg", j.id, n === 0 ? 92 : n === 1 ? 80 : 42 - n, `Ingen på vagten hos ${navn(j.kunde)}`, `Vagt ${naar(n)}${kl(j.tid) ? ` ${kl(j.tid)}` : ""}`, "Vagtplanen i Firma", { label: "Sæt på", go: "firma" });
-    else if (n <= 1) add("besoeg", j.id, n === 0 ? 70 : 38, `Vagt hos ${navn(j.kunde)}`, `${naar(n)[0].toUpperCase()}${naar(n).slice(1)}${kl(j.tid) ? ` ${kl(j.tid)}` : ""}${hvem ? ` · ${hvem}` : ""}`, "Vagtplanen i Firma", { label: "Åbn", go: "firma" });
+    if (!j.medarbejder && (b.employees || []).length) add("besoeg", j.id, n === 0 ? 92 : n === 1 ? 80 : 42 - n, `Ingen på vagten hos ${navn(j.kunde)}`, `Vagt ${naar(n)}${kl(j.tid) ? ` ${kl(j.tid)}` : ""}`, "Vagtplanen i Firma", { label: "Sæt en på", go: "firma" });
+    else if (n <= 1) add("besoeg", j.id, n === 0 ? 70 : 38, `Vagt hos ${navn(j.kunde)}`, `${naar(n)[0].toUpperCase()}${naar(n).slice(1)}${kl(j.tid) ? ` ${kl(j.tid)}` : ""}${hvem ? ` · ${hvem}` : ""}`, "Vagtplanen i Firma", { label: "Se vagten", go: "firma" }, { rolig: true });
   }
   const klar = jobs.filter((j) => j.status === "udført");
   if (klar.length) add("faktura", "ufaktureret", 62, klar.length === 1 ? `Vagten hos ${navn(klar[0].kunde)} er ikke faktureret` : `${klar.length} udførte vagter er ikke faktureret`, "Arbejdet er lavet, men ikke sendt som faktura", "Vagtplanen i Firma", { label: "Fakturér", go: "firma" });
 
   for (const x of (s.bills || []).filter((y) => y.status !== "betalt" && D(y.forfald))) {
     const n = gap(today, D(x.forfald)); if (n > 14) continue;
-    add("regning", x.id, n < 0 ? 90 : n === 0 ? 88 : n <= 3 ? 72 : 36 - n, `${x.kreditor || "Regning"}: ${kr(x.beloeb)}`, n < 0 ? `Forfaldt ${naar(n)}` : `Skal betales ${naar(n)}`, "Dine regninger", { label: "Se", go: "bills" });
+    add("regning", x.id, n < 0 ? 90 : n === 0 ? 88 : n <= 3 ? 72 : 36 - n, `${x.kreditor || "Regning"}: ${kr(x.beloeb)}`, n < 0 ? `Forfaldt ${naar(n)}` : `Skal betales ${naar(n)}`, "Dine regninger", { label: "Se regningen", go: "bills" }, { late: n < 0 });
   }
 
   const SIDE = { faktura: "company", tilbud: "company", agent: "agents" }, S = { 3: 82, 2: 56, 1: 22 };
   let venter = []; try { venter = waitingItems({ ...snapshot(s), approvals: srv.approvals || [] }, now); } catch { /* uden firma */ }
   // Flere forfaldne fakturaer er ÉN ting at tage sig af
   const forf = venter.filter((i) => i.type === "faktura" && i.vigtig === 3);
-  if (forf.length > 1) { venter = venter.filter((i) => !forf.includes(i)); add("faktura", "forfaldne", 82, `${forf.length} fakturaer er forfaldne`, forf.slice(0, 2).map((i) => i.titel.replace(/^Faktura (.*) er forfalden$/, "$1")).join(" · "), "Fakturaer i Firma", { label: "Se", go: "company" }); }
+  if (forf.length > 1) { venter = venter.filter((i) => !forf.includes(i)); add("faktura", "forfaldne", 82, `${forf.length} fakturaer er forfaldne`, forf.slice(0, 2).map((i) => i.titel.replace(/^Faktura (.*) er forfalden$/, "$1")).join(" · "), "Fakturaer i Firma", { label: "Se fakturaerne", go: "company" }, { late: true }); }
   for (const i of venter) {
     const sig = /^send mailen til /.test(i.sig || "") ? i.sig.replace(/^send mailen til /, "vis lead ") : i.sig;   // et tryk her må aldrig sende noget
-    add(i.type, i.titel, S[i.vigtig] + (i.type === "agent" ? 12 : 0), i.titel, i.sub || "", i.type === "agent" ? "Agenterne venter på dit ja" : `${KINDS[i.type]} i Jarvis`, sig ? { label: "Vis", ask: sig } : { label: i.type === "agent" ? "Se" : "Åbn", go: SIDE[i.type] || "company" });
+    add(i.type, i.titel, S[i.vigtig] + (i.type === "agent" ? 12 : 0), i.titel, i.sub || "", i.type === "agent" ? "Agenterne venter på dit ja" : `${KINDS[i.type]} i Jarvis`, sig ? { label: i.type === "lead" ? "Vis leadet" : "Vis", ask: sig } : { label: { agent: "Tag stilling", tilbud: "Se tilbuddet", faktura: "Se fakturaen" }[i.type] || "Åbn", go: SIDE[i.type] || "company" }, { late: i.type === "faktura" && i.vigtig === 3, rolig: i.type === "lead" });
   }
 
   for (const g of agendaDays(srv.events || [], now).slice(0, 4)) { const n = gap(today, g.key); if (n < 0 || n > 3) continue;
-    for (const e of g.items) add("kalender", `${e.id || e.title}:${g.key}`, n === 0 ? (e.now ? 95 : e.allDay ? 58 : 84) : 41 - n, e.title || "Aftale", [e.now ? "Lige nu" : n === 0 ? (e.allDay ? "Hele dagen" : `I dag kl. ${e.time}`) : `${g.label}${e.allDay ? "" : ` kl. ${e.time}`}`, e.location].filter(Boolean).join(" · "), e.account ? `Kalender: ${e.account}` : "Din kalender", { label: "Åbn", go: "indbakke" }); }
+    for (const e of g.items) add("kalender", `${e.id || e.title}:${g.key}`, n === 0 ? (e.now ? 95 : e.allDay ? 58 : 84) : 41 - n, e.title || "Aftale", [e.now ? "Lige nu" : n === 0 ? (e.allDay ? "Hele dagen" : `I dag kl. ${e.time}`) : `${g.label}${e.allDay ? "" : ` kl. ${e.time}`}`, e.location].filter(Boolean).join(" · "), e.account ? `Kalender: ${e.account}` : "Din kalender", { label: "Se kalenderen", go: "indbakke" }, { rolig: !e.now }); }
 
   const kendt = new Map([...(b.customers || []).map((c) => [c.email || c.mail, c.navn]), ...(s.settings?.leads?.list || []).map((l) => [l.email || l.mail, l.navn])].filter(([m]) => m).map(([m, v]) => [String(m).toLowerCase(), v]));
-  for (const m of (srv.mails || []).filter((x) => x.unread)) { const k = kendt.get(String(m.from || "").toLowerCase()); if (k) add("mail", m.uid || m.subject, 83, `${k} har skrevet`, m.subject || "Uden emne", `Ulæst mail fra ${m.from}`, { label: "Læs", go: "indbakke" }); }
+  for (const m of (srv.mails || []).filter((x) => x.unread)) { const k = kendt.get(String(m.from || "").toLowerCase()); if (k) add("mail", m.uid || m.subject, 83, `${k} har skrevet`, m.subject || "Uden emne", `Ulæst mail fra ${m.from}`, { label: "Læs mailen", go: "indbakke" }, { rolig: true }); }
 
   for (const c of (s.settings?.customWidgets || []).filter((x) => x.kind === "lib" && x.type === "goal")) {
     const g = goalProgress(s, c.cfg || {}, now); if (g.value >= g.target || g.onTrack) continue;
@@ -96,37 +95,54 @@ export function daySpeech(day, navn = "", now = new Date()) {
 /** Bed Jarvis lægge dagen: kun det, der faktisk står i overblikket. */
 export const planPrompt = (day) => `Lav en realistisk plan for resten af min dag ud fra det her, vigtigst først, med tidspunkter og korte pauser. Find ikke på nye opgaver:\n${[...day.nu, ...day.frem].slice(0, 12).map((x) => `- ${x.title} (${x.sub})`).join("\n")}`;
 
+/** Farven på lyset: hot = for sent eller akut, warm = skal ske nu, cool = ro. Ren funktion. */
+export const toneOf = (x) => (!x || x.rolig ? "cool" : x.late || x.score >= 88 ? "hot" : x.score >= 50 ? "warm" : "cool");
+
 // ---------------- HTML ----------------
-export function rowHtml(x, icon) {
-  return `<li class="dy-row" data-dk="${esc(x.key)}">
-    <div class="dy-line"><details><summary><span class="dy-ic k-${x.kind}">${icon(ICON[x.kind] || "check")}</span><span class="dy-t"><b>${esc(x.title)}</b><small>${esc(x.sub)}</small></span><svg class="dy-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary></details>
-      <button type="button" class="dy-act" data-do="act">${esc(x.act.label)}</button></div>
-    <div class="dy-more" hidden><p>Kommer fra: ${esc(x.why)}</p>
-      ${x.task ? `<button type="button" data-do="done">Færdig</button><button type="button" data-do="move">Flyt til i morgen</button>` : `<button type="button" data-do="hide">Skjul til i morgen</button>`}
-      <button type="button" data-do="up">Nyttigt</button><button type="button" data-do="down">Vis mindre af det her</button></div></li>`;
+const pt = (r, a) => { const t = ((a - 90) * Math.PI) / 180; return `${(150 + r * Math.cos(t)).toFixed(2)} ${(150 + r * Math.sin(t)).toFixed(2)}`; };
+const arc = (r, a, b) => `M ${pt(r, a)} A ${r} ${r} 0 ${b - a > 180 ? 1 : 0} 1 ${pt(r, b)}`;
+/** Reaktorens segmenter: ét pr. ting i dag. Klaret = tændt, valgt = størst. → [{ key, state, tone, d, hit }]. Ren funktion. */
+export function segments(day, cur) {
+  const xs = [...day.klaret.slice(0, 12).map(() => ({ state: "done", tone: "cool" })), ...day.nu.slice(0, 14).map((x) => ({ key: x.key, state: x.key === cur ? "on" : "off", tone: toneOf(x) }))];
+  const n = xs.length; if (!n) return [{ state: "calm", tone: "cool", d: arc(132, 0, 179.9) + arc(132, 180, 359.9) }];
+  const step = 360 / n, gap = n === 1 ? 14 : Math.min(9, step * 0.22);
+  return xs.map((x, i) => { const a = i * step + gap / 2, b = (i + 1) * step - gap / 2; return { ...x, d: arc(132, a, b) }; });
 }
-const list = (xs, icon) => `<ul class="dy-list">${xs.map((x) => rowHtml(x, icon)).join("")}</ul>`;
-
-/** Kortet øverst på forsiden: højst tre ting, resten på siden. Tomt, når der intet er at vise. */
-export function dayCardHtml(day, icon, max = 3) {
-  const n = day.nu.length; if (!n && !day.frem.length) return "";
-  const xs = n ? day.nu.slice(0, max) : day.frem.slice(0, 1), total = n + day.frem.length;
-  return `<header><h2>Din dag</h2><button type="button" class="dy-say" data-do="say" aria-label="Læs dagen op"><span>Læs op</span></button></header>
-    ${n ? "" : `<p class="dy-calm">Intet haster. Det næste er:</p>`}${list(xs, icon)}
-    ${total > xs.length ? `<button type="button" class="dy-all" data-do="all">Se hele dagen (${total})</button>` : ""}`;
+export function ringHtml(day, cur) {
+  const g = segments(day, cur), all = day.nu.length + day.klaret.length;
+  return `<svg viewBox="0 0 300 300" role="img" aria-label="${all ? `${day.klaret.length} af ${all} klaret i dag` : "Intet haster"}"><circle class="rx-in" cx="150" cy="150" r="116"/>
+    ${g.map((x) => `<path class="rx-seg ${x.state} t-${x.tone}" d="${x.d}"/>${x.key ? `<path class="rx-hit" data-pick="${esc(x.key)}" d="${x.d}"/>` : ""}`).join("")}</svg>`;
 }
 
-/** Hele siden. src = { navn: true|false|null } – hvad overblikket er bygget af. */
-export function dayPageHtml(day, icon, { date = "", sources = [], loading = false } = {}) {
-  const sec = (t, sub, xs, tom) => `<section class="dy-sec"><h2>${t}</h2><p class="dy-hint">${sub}</p>${xs.length ? list(xs, icon) : `<p class="dy-calm">${tom}</p>`}</section>`;
-  const off = sources.filter((x) => x.ok === false);
-  return `<div class="dy-page"><header class="dy-top"><div><small>${esc(date)}</small><h1>Din dag</h1></div>
-      <div class="dy-btns"><button type="button" class="btn sub" data-do="say">Læs op</button>${day.nu.length + day.frem.length ? `<button type="button" class="btn" data-do="plan">Læg min dag</button>` : ""}</div></header>
-    ${sec("Vigtigst nu", "Det, der haster eller venter på dig", day.nu, "Intet haster lige nu.")}
-    ${sec("Længere fremme", "De næste dage og dine mål", day.frem, "Der ligger ikke noget de næste dage.")}
-    ${day.klaret.length ? `<section class="dy-sec"><h2>Klaret i dag</h2><ul class="dy-done">${day.klaret.slice(0, 12).map((t) => `<li>${icon("check")}<span>${esc(t)}</span></li>`).join("")}</ul></section>` : ""}
-    <footer class="dy-foot"><p>${loading ? "Henter kalender, mail og agenter …" : `Bygget af: ${esc(sources.filter((x) => x.ok).map((x) => x.navn).join(", "))}.`}</p>
-      ${!loading && off.length ? `<p>Ikke med: ${esc(off.map((x) => x.navn).join(", "))}. <button type="button" data-do="connect">Se forbindelser</button></p>` : ""}
+/** Den ene ting, der står stort: hvad, hvornår, ét tydeligt svar – og resten bag ⋯. */
+export function focusHtml(x, dir = "") {
+  return `<article class="rx-focus t-${toneOf(x)} ${dir}" data-dk="${esc(x.key)}" aria-live="polite"><h2>${esc(x.title)}</h2><p>${esc(x.sub)}</p>
+    <div class="rx-acts"><button type="button" class="rx-do" data-do="${x.act.done ? "done" : "act"}">${esc(x.act.label)}</button>
+      <button type="button" class="rx-alt" data-do="${x.task ? "move" : "hide"}">${x.task ? "I morgen" : "Ikke i dag"}</button>
+      <button type="button" class="rx-dots" data-do="more" aria-label="Flere valg" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div>
+    <div class="rx-more" hidden><p>Kommer fra: ${esc(x.why)}</p>${x.task ? `<button type="button" data-do="tasks">Åbn opgaver</button>` : ""}<button type="button" data-do="up">Nyttigt</button><button type="button" data-do="down">Vis mindre af det her</button></div></article>`;
+}
+const rows = (xs, cur) => `<ul class="rx-list">${xs.map((x) => `<li><button type="button" class="rx-row t-${toneOf(x)}" data-pick="${esc(x.key)}" ${x.key === cur ? 'aria-current="true"' : ""}><i></i><span><b>${esc(x.title)}</b><small>${esc(x.sub)}</small></span></button></li>`).join("")}</ul>`;
+
+/** Teksten ved reaktoren på forsiden: det valgte, de næste tre og vejen til hele dagen. */
+export function homeBodyHtml(day, cur, dir = "") {
+  const all = [...day.nu, ...day.frem], x = all.find((i) => i.key === cur) || day.nu[0];
+  if (!x || (!day.nu.length && !cur)) { const nx = day.frem[0];
+    return `<article class="rx-focus t-cool"><h2>${day.klaret.length ? "Alt er klaret" : "Intet haster"}</h2><p>${nx ? `Det næste er ${esc(nx.title)} – ${esc(nx.sub[0].toLowerCase() + nx.sub.slice(1))}.` : "Du har ingen frister eller aftaler lige nu."}</p></article>${nx ? `<div class="rx-links"><button type="button" data-do="all">Hele dagen</button></div>` : ""}`; }
+  const next = day.nu.filter((i) => i.key !== x.key).slice(0, 3);
+  return `${focusHtml(x, dir)}${next.length ? rows(next) : ""}<div class="rx-links"><button type="button" data-do="say">Læs op</button><button type="button" data-do="all">Hele dagen (${all.length})</button></div>`;
+}
+
+/** Hele siden under reaktoren. sources = [{ navn, ok }] – hvad overblikket er bygget af. */
+export function pageBodyHtml(day, cur, { sources = [], loading = false, dir = "" } = {}) {
+  const all = [...day.nu, ...day.frem], x = all.find((i) => i.key === cur) || day.nu[0], off = sources.filter((i) => i.ok === false);
+  return `${x ? focusHtml(x, dir) : `<article class="rx-focus t-cool"><h2>${day.klaret.length ? "Alt er klaret" : "Intet haster"}</h2><p>Du har ingen frister eller aftaler lige nu.</p></article>`}
+    ${all.length ? `<div class="rx-links"><button type="button" data-do="say">Læs op</button><button type="button" data-do="plan">Læg min dag</button></div>` : ""}
+    ${day.nu.length ? `<section class="rx-sec"><h3>Vigtigst nu</h3>${rows(day.nu, x?.key)}</section>` : ""}
+    ${day.frem.length ? `<section class="rx-sec"><h3>Længere fremme</h3>${rows(day.frem, x?.key)}</section>` : ""}
+    ${day.klaret.length ? `<section class="rx-sec"><h3>Klaret i dag</h3><ul class="rx-done">${day.klaret.slice(0, 12).map((t) => `<li>${esc(t)}</li>`).join("")}</ul></section>` : ""}
+    <footer class="rx-foot"><p>${loading ? "Henter kalender, mail og agenter …" : `Bygget af ${esc(sources.filter((i) => i.ok).map((i) => i.navn).join(", "))}.`}</p>
+      ${!loading && off.length ? `<p>Ikke med: ${esc(off.map((i) => i.navn).join(", "))}. <button type="button" data-do="connect">Se forbindelser</button></p>` : ""}
       ${day.skjult ? `<p>${day.skjult} skjult til i morgen. <button type="button" data-do="unhide">Vis igen</button></p>` : ""}
-      ${day.mindre.length ? `<p>Viser mindre af: ${esc(day.mindre.map((k) => KINDS[k] || k).join(", "))}. <button type="button" data-do="reset">Nulstil</button></p>` : ""}</footer></div>`;
+      ${day.mindre.length ? `<p>Viser mindre af: ${esc(day.mindre.map((k) => KINDS[k] || k).join(", "))}. <button type="button" data-do="reset">Nulstil</button></p>` : ""}</footer>`;
 }

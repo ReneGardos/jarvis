@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildDay, dayCardHtml, dayPageHtml, daySpeech, hideTill, moveTask, planPrompt, rate } from "../day.js";
+import { buildDay, daySpeech, hideTill, homeBodyHtml, moveTask, pageBodyHtml, planPrompt, rate, ringHtml, segments, toneOf } from "../day.js";
 
-const now = new Date(2026, 11, 22, 9), ic = (n) => `<svg data-n="${n}"></svg>`;
+const now = new Date(2026, 11, 22, 9);
 const st = (x = {}) => ({ settings: {}, tasks: [], bills: [], business: {}, ...x });
 const T = (id, due, title = id) => ({ id, title, due });
 
@@ -12,7 +12,7 @@ test("Din dag: det, der haster, først – resten under Længere fremme", () => 
   assert.deepEqual(d.nu.map((x) => x.key), ["regning:r1", "opgave:sen", "opgave:idag"]);
   assert.deepEqual(d.frem.map((x) => x.key), ["opgave:snart", "regning:r2"]);
   assert.match(d.nu[1].sub, /for 2 dage siden/); assert.equal(d.nu[0].title, "Norlys: 1.200 kr.");
-  for (const x of [...d.nu, ...d.frem]) assert.ok(x.why && x.act.label && (x.act.go || x.act.ask), x.key);
+  for (const x of [...d.nu, ...d.frem]) assert.ok(x.why && x.act.label && (x.act.go || x.act.ask || x.act.done), x.key);
 });
 test("Din dag: vagter uden medarbejder, aftaler og mail fra egne kunder – anden mail nævnes ikke", () => {
   const s = st({ business: { employees: [{ id: "e", navn: "Maria" }], customers: [{ id: "k", navn: "Holm", email: "Info@holm.dk" }], jobs: [{ id: "j1", kunde: "k", dato: "2026-12-22", tid: "08:30", status: "planlagt" }, { id: "j2", kunde: "k", dato: "2026-12-22", medarbejder: "e", status: "aflyst" }] } });
@@ -43,9 +43,15 @@ test("Din dag: flyt til i morgen beholder fristens form, og datoer regnes i loka
   assert.match(buildDay(st({ tasks: [T("a", new Date(2026, 11, 22, 0, 10).toISOString())] }), now).nu[0].sub, /i dag/);
 });
 test("Din dag: tom dag, oplæsning og tekst, der ikke kan bryde siden", () => {
-  const tom = buildDay({}, now); assert.equal(dayCardHtml(tom, ic), ""); assert.match(daySpeech(tom, "René", now), /^Godmorgen René\. Intet haster/);
-  assert.match(dayPageHtml(tom, ic), /Intet haster lige nu/);
-  const d = buildDay(st({ tasks: ["1", "2", "3", "4", "5"].map((i) => T(i, "2026-12-22", `<img src=x>${i}`)) }), now), h = dayCardHtml(d, ic);
-  assert.ok(!h.includes("<img")); assert.equal(h.match(/dy-row/g).length, 3); assert.match(h, /Se hele dagen \(5\)/);
+  const tom = buildDay({}, now); assert.match(homeBodyHtml(tom, null), /Intet haster/); assert.match(pageBodyHtml(tom, null), /Intet haster/); assert.match(daySpeech(tom, "René", now), /^Godmorgen René\. Intet haster/);
+  const d = buildDay(st({ tasks: ["1", "2", "3", "4", "5"].map((i) => T(i, "2026-12-22", `<img src=x>${i}`)) }), now), h = homeBodyHtml(d, d.nu[1].key);
+  assert.ok(!(h + pageBodyHtml(d, null) + ringHtml(d, null)).includes("<img")); assert.equal(h.match(/class="rx-row/g).length, 3); assert.match(h, /Hele dagen \(5\)/); assert.match(h, /<h2>&lt;img src=x&gt;2</);
   assert.match(daySpeech(d, "", now), /Der er 5 ting.*Og 1 til\./); assert.match(planPrompt(d), /Find ikke på nye opgaver/);
+});
+test("Reaktoren: ét segment pr. ting i dag, klaret er tændt, og lyset følger, hvor meget det haster", () => {
+  const d = buildDay(st({ tasks: [T("sen", "2026-12-20"), T("idag", "2026-12-22"), T("snart", "2026-12-25"), { id: "f", title: "F", done: true, doneAt: now.getTime() }] }), now), g = segments(d, "opgave:idag");
+  assert.deepEqual(g.map((x) => [x.state, x.tone]), [["done", "cool"], ["off", "hot"], ["on", "warm"]]);
+  assert.match(ringHtml(d, null), /aria-label="1 af 3 klaret i dag"/); assert.equal(toneOf(null), "cool"); assert.equal(toneOf(d.frem[0]), "cool");
+  assert.equal(segments(buildDay({}, now), null)[0].state, "calm");
+  for (const n of [1, 2, 14]) for (const x of segments({ klaret: [], nu: Array.from({ length: n }, (_, i) => ({ key: "k" + i, score: 60 })) }, "k0")) assert.ok(!/NaN|undefined/.test(x.d));
 });

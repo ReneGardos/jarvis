@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import logging
+import queue
 import signal
 import threading
 import time
 from collections import deque
 
-from jarvis_mac.actions import Ctx, execute
+from jarvis_mac.actions import ActionError, Ctx, execute
 from jarvis_mac.client import Client, ServerError
 
 log = logging.getLogger("jarvis-mac")
@@ -16,16 +17,75 @@ log = logging.getLogger("jarvis-mac")
 _DONE: deque = deque(maxlen=500)          # idempotens: samme handling udføres aldrig to gange (fx efter genforbindelse)
 
 
-def handle_batch(client: Client, items: list[dict], ctx: Ctx) -> int:
+SLOW = {"computer_task", "browser_task", "eboks_fetch", "net_mirror"}     # hele opgaver: køres for sig, så skærm, stop og små ting virker imens
+
+
+def make_tick(client: Client, aid: int, sleep=time.sleep):
+    """Fremdrift + pause/stop for én opgave. Uden forbindelse arbejder opgaven videre; et stop når frem ved næste skridt."""
+    def tick(line: str) -> None:
+        while True:
+            try:
+                c = client.progress(aid, line)
+            except ServerError as e:
+                if e.status in (401, 404, 409, 410):
+                    raise ActionError("Stoppet") from None
+                return
+            except OSError:
+                return
+            if c == "stop":
+                raise ActionError("Stoppet af dig")
+            if c != "pause":
+                return
+            line = ""
+            sleep(1.5)
+    return tick
+
+
+class Worker:
+    """Kører hele opgaver én ad gangen i baggrunden."""
+
+    def __init__(self, client: Client, cfg: dict, pc: bool):
+        self.client, self.cfg, self.pc, self.q = client, cfg, pc, queue.Queue()
+        threading.Thread(target=self._loop, daemon=True, name="jarvis-opgaver").start()
+
+    def _loop(self) -> None:
+        while True:
+            it = self.q.get()
+            tick = make_tick(self.client, it["id"])
+            try:
+                tick("starter")
+                run_one(self.client, it, Ctx(self.cfg, pc=self.pc, tick=tick))
+            except ActionError as e:
+                _report(self.client, it["id"], False, {}, str(e))
+            except Exception as e:  # noqa: BLE001
+                log.warning("Opgave #%s: %s", it.get("id"), e)
+
+
+def _report(client, aid, ok, result, err) -> None:
+    try:
+        client.report(aid, ok, result, err)
+    except ServerError as e:
+        if e.status != 409:                    # 409 = opgaven er stoppet i appen imens
+            raise
+
+
+def run_one(client: Client, it: dict, ctx: Ctx) -> None:
+    ok, result, err = execute(it.get("action", ""), it.get("args") or {}, ctx)
+    log.info("%s #%s → %s%s", it.get("action"), it.get("id"), "ok" if ok else "fejl", f": {err}" if err else "")
+    _report(client, it["id"], ok, result, err)
+
+
+def handle_batch(client: Client, items: list[dict], ctx: Ctx, worker: "Worker | None" = None) -> int:
     n = 0
     for it in items:
         if it.get("id") in _DONE:
             log.info("Springer over #%s – allerede udført", it.get("id"))
             continue
         _DONE.append(it.get("id"))
-        ok, result, err = execute(it.get("action", ""), it.get("args") or {}, ctx)
-        log.info("%s #%s → %s%s", it.get("action"), it.get("id"), "ok" if ok else "fejl", f": {err}" if err else "")
-        client.report(it["id"], ok, result, err)
+        if worker and it.get("action") in SLOW:
+            worker.q.put(it)
+        else:
+            run_one(client, it, ctx)
         n += 1
     return n
 
@@ -84,7 +144,10 @@ class Monitor:
 def run_forever(cfg: dict, *, stop_after: float | None = None, sleep=time.sleep, stop: threading.Event | None = None) -> None:
     if not cfg.get("token"):
         raise SystemExit("Ikke parret. Kør:  jarvis-mac pair KODE")
-    client, ctx = Client(cfg["server"], cfg["token"]), Ctx(cfg)
+    from jarvis_mac.config import is_mac
+    pc = not is_mac()
+    client, ctx = Client(cfg["server"], cfg["token"]), Ctx(cfg, pc=pc)
+    worker = Worker(client, cfg, pc)
     backoff, started = 2.0, time.monotonic()
     stop = stop or threading.Event()
     if stop_after is None:                     # pæn nedlukning: launchd/systemd/Ctrl+C stopper løkken mellem to opgaver
@@ -110,8 +173,8 @@ def run_forever(cfg: dict, *, stop_after: float | None = None, sleep=time.sleep,
         raise
     except Exception as e:  # noqa: BLE001
         log.warning("Kunne ikke melde evner: %s", e)
-    log.info("Jarvis til Mac kører – venter på opgaver fra %s", cfg["server"])
-    if cfg.get("autopilot", True):          # macOS spørger om lov til skærm og mus/tastatur – for netop denne baggrundsproces
+    log.info("Jarvis-hjælperen kører – venter på opgaver fra %s", cfg["server"])
+    if cfg.get("autopilot", True) and not pc:   # macOS spørger om lov til skærm og mus/tastatur – for netop denne baggrundsproces
         try:
             from jarvis_mac import autopilot
             log.info("Tilladelser: %s", ", ".join(autopilot.permission_text(autopilot.permissions(prompt=True))))
@@ -124,11 +187,11 @@ def run_forever(cfg: dict, *, stop_after: float | None = None, sleep=time.sleep,
     try:
         while not stop.is_set() and (stop_after is None or time.monotonic() - started < stop_after):
             try:
-                handle_batch(client, client.next(wait=20), ctx)
+                handle_batch(client, client.next(wait=20), ctx, worker)
                 backoff = 2.0
             except ServerError as e:
                 if e.status == 401:
-                    raise SystemExit("Mac'en er fjernet fra Jarvis eller nøglen er ugyldig. Par igen med en ny kode.") from None
+                    raise SystemExit("Computeren er fjernet fra Jarvis eller nøglen er ugyldig. Par igen med en ny kode.") from None
                 log.warning("Serverfejl %s: %s", e.status, e)
                 sleep(backoff)
                 backoff = min(backoff * 2, 60)
@@ -138,3 +201,5 @@ def run_forever(cfg: dict, *, stop_after: float | None = None, sleep=time.sleep,
                 backoff = min(backoff * 2, 60)
     finally:
         stop.set()                              # stopper også overvågningen
+        from jarvis_mac import live
+        live.stop_all("hjælperen lukker")
