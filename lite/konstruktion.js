@@ -1,6 +1,6 @@
 // Konstruktion og mængder, der kan regnes direkte ud af modellen: spærplan, gitterspær, fundament, rumfang, laster og beslag.
 // Alt er geometri og tommelfingerregler – ikke dimensionering. Statik skal regnes af en ingeniør. Rene funktioner, mål i mm.
-import { bounds, estimate, floorsOf, stacked, wallGeom, DECK } from "./cad.js";
+import { bounds, estimate, floorsOf, lavAreal, stacked, wallGeom, DECK } from "./cad.js";
 import { layersOf, takeoff, thicknessOf } from "./cad-build.js";
 import { coverOf } from "./design.js";
 import { outerBox } from "./cad-plan.js";
@@ -11,6 +11,7 @@ const r1 = (v) => Math.round(v * 10) / 10, r2 = (v) => Math.round(v * 100) / 100
 export const FUND = { bredere: 120, hoejde: 250, frost: 900, sokkelTop: -200, terraen: -150 };   // samme mål som snittene i cad-build.js
 export const FORBEHOLD = "Foreløbige tal ud fra modellens geometri. Statik, brand og energi er ikke dokumenteret – skal eftervises af en rådgiver før byggeri.";
 
+const moed = (p, s) => !!(p.joins[s] || p.mur?.[s]);   // støder siden op til en anden del eller til husets mur?
 /** Fundamentets underkant (mm): frostfri dybde, eller dybere hvis gulvet er tykt. */
 export const fundBund = (m) => Math.min(-FUND.frost, -thicknessOf(layersOf(m.build, "floor")) - 250);
 
@@ -51,8 +52,8 @@ export function rafters(m0, { cc = m0?.spaerCC || 900 } = {}) {
       for (const u of us) add(xy(u, v0 - OH), xy(u, v1 + OH), run / Math.cos((grader * Math.PI) / 180));
     }
     const g = {}; for (const s of stk) { const k = Math.ceil(s / 10) * 10; g[k] = (g[k] || 0) + 1; }
-    const rygge = p.kind === "gable" ? [[xy(a0 - (p.joins[X ? "x0" : "y0"] ? 0 : OH), c), xy(a1 + (p.joins[X ? "x1" : "y1"] ? 0 : OH), c)]] : p.kind === "hip" ? [[xy(Math.min(c === c ? a0 + half : a0, (a0 + a1) / 2), c), xy(Math.max(a1 - half, (a0 + a1) / 2), c)]] : [];
-    dele.push({ del: p.i, type, akse: p.axis, cc: Math.round(step), fag: antal, spaend: Math.round(2 * half), haeldning: grader, laengder: Object.entries(g).map(([l, a]) => ({ L: +l, antal: a })).sort((x, y) => y.L - x.L), linjer, rygge, omrids: { x0: p.x0 - (p.joins.x0 ? 0 : OH), x1: p.x1 + (p.joins.x1 ? 0 : OH), y0: p.y0 - (p.joins.y0 ? 0 : OH), y1: p.y1 + (p.joins.y1 ? 0 : OH) }, base: partBase(m, p), kip: p.kind === "flat" ? partBase(m, p) : Math.round(partBase(m, p) + Math.tan((grader * Math.PI) / 180) * (p.kind === "mono" ? v1 - v0 + 2 * OH : half + OH)) });
+    const rygge = p.kind === "gable" ? [[xy(a0 - (moed(p, X ? "x0" : "y0") ? 0 : OH), c), xy(a1 + (moed(p, X ? "x1" : "y1") ? 0 : OH), c)]] : p.kind === "hip" ? [[xy(Math.min(c === c ? a0 + half : a0, (a0 + a1) / 2), c), xy(Math.max(a1 - half, (a0 + a1) / 2), c)]] : [];
+    dele.push({ del: p.i, type, akse: p.axis, cc: Math.round(step), fag: antal, spaend: Math.round(2 * half), haeldning: grader, laengder: Object.entries(g).map(([l, a]) => ({ L: +l, antal: a })).sort((x, y) => y.L - x.L), linjer, rygge, omrids: { x0: p.x0 - (moed(p, "x0") ? 0 : OH), x1: p.x1 + (moed(p, "x1") ? 0 : OH), y0: p.y0 - (moed(p, "y0") ? 0 : OH), y1: p.y1 + (moed(p, "y1") ? 0 : OH) }, base: partBase(m, p), kip: p.kind === "flat" ? partBase(m, p) : Math.round(partBase(m, p) + Math.tan((grader * Math.PI) / 180) * (p.kind === "mono" ? v1 - v0 + 2 * OH : half + OH)) });
   }
   const lbm = dele.flatMap((d) => d.laengder).reduce((s, x) => s + (x.L * x.antal) / 1000, 0), rl = layersOf(m.build, "roof").find((l) => /(\d+)×(\d+)/.test(l.navn) && /spær|bjælke/i.test(l.navn)), dim = rl ? /(\d+)×(\d+)/.exec(rl.navn).slice(1).map(Number) : [45, 195];
   return { cc, dele, lbm: r1(lbm), dim, m3: r2((lbm * dim[0] * dim[1]) / 1e6), udhaeng: m.roof?.overhang ?? 400 };
@@ -72,7 +73,7 @@ export function volumes(m0) {
   const m = stacked(m0), plan = roofPlan(m), b = bounds(m), n = floorsOf(m0), H = m0.wallHeight || 2600; let foot = 0, loft = 0;
   if (plan) { for (const p of plan.parts) { foot += ((p.x1 - p.x0) * (p.y1 - p.y0)) / 1e6; const nx = Math.max(8, Math.round((p.x1 - p.x0) / 200)), ny = Math.max(8, Math.round((p.y1 - p.y0) / 200)), dx = (p.x1 - p.x0) / nx, dy = (p.y1 - p.y0) / ny, base = partBase(m, p); for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) loft += (Math.max(0, (roofHeightAt(m, plan, p.x0 + (i + 0.5) * dx, p.y0 + (j + 0.5) * dy) ?? base) - base) * dx * dy) / 1e9; } }
   else foot = (b.w * b.d) / 1e6;
-  const etager = foot * ((H * n + DECK * (n - 1)) / 1000);
+  const etager = foot * ((H * n + DECK * (n - 1)) / 1000) - lavAreal(m0) * (((H + DECK) * (n - 1)) / 1000);
   return { etager: r1(etager), tagrum: r1(loft), ialt: r1(etager + loft) };
 }
 

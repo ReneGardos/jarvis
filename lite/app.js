@@ -271,9 +271,11 @@ function enterView(t) {
   v.classList.remove("vt-enter"); void v.offsetWidth; v.classList.add("vt-enter");
   // Fjern animationen bagefter: ellers bliver #view "indeholdende blok" for faste elementer (chatfeltet sad skævt)
   // Ikke { once: true }: animationer inde i siden (fx rækker i forsidekort) bobler op og ville bruge lytteren, før sidens egen animation er slut.
-  const vtDone = (e) => { if (e.target !== v) return; v.classList.remove("vt-enter"); v.removeEventListener("animationend", vtDone); };
-  v.addEventListener("animationend", vtDone);
-  if (getComputedStyle(v).animationName === "none") v.classList.remove("vt-enter");   // chatten (og "rolig") har ingen animation, så animationend kommer aldrig
+  const ryd = () => { v.classList.remove("vt-enter"); v.removeEventListener("animationend", vtDone); v.removeEventListener("animationcancel", vtUden); };
+  const vtDone = (e) => { if (e.target === v) ryd(); };
+  // Er animationen slået fra (chatten, "rolig" visning), kommer animationend aldrig – så ryddes der op med det samme
+  const vtUden = () => { if (getComputedStyle(v).animationName === "none") ryd(); };
+  v.addEventListener("animationend", vtDone); v.addEventListener("animationcancel", vtUden); requestAnimationFrame(vtUden);
   lastTab = t;
 }
 // "Agenter" i docken åbner Agent-HQ (agent-firmaet) for ejeren; de detaljerede visninger (Team, Manager …) ligger derinde

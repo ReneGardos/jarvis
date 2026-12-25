@@ -83,7 +83,9 @@ export function upperOpenings(o) {
 export function annexRects(m) { return (m?.roofParts || []).filter((r) => r.tilbyg && r.x1 > r.x0 && r.y1 > r.y0); }
 const inRect = (r, x, y, pad) => x > r.x0 - pad && x < r.x1 + pad && y > r.y0 - pad && y < r.y1 + pad;
 /** Hører ydervæggen til en udestue? (dens midte ligger på udestuens kant) */
-export function isAnnexWall(m, w, rects = annexRects(m)) { const x = (w.x1 + w.x2) / 2, y = (w.y1 + w.y2) / 2; return w.type !== "int" && rects.some((r) => inRect(r, x, y, 450)); }
+export function isAnnexWall(m, w, rects = annexRects(m)) { const x = (w.x1 + w.x2) / 2, y = (w.y1 + w.y2) / 2; return w.type !== "int" && rects.some((r) => (r.floej ? paaKant(r, w, x, y) : inRect(r, x, y, 450))); }
+// En fløjs vægge ligger præcis på fløjens kant. Husets egne vægge i forlængelse af fløjen hører ikke med
+const paaKant = (r, w, x, y) => (Math.abs(w.x1 - w.x2) < 5 ? (Math.abs(x - r.x0) < 30 || Math.abs(x - r.x1) < 30) && y > r.y0 + 10 && y < r.y1 - 10 : (Math.abs(y - r.y0) < 30 || Math.abs(y - r.y1) < 30) && x > r.x0 + 10 && x < r.x1 - 10);
 /**
  * Hvor udestuen støder op til huset, mangler husets øvre etager en ydervæg (i stueplan er der en indervæg eller åbent).
  * Returnerer vægstykker langs de kanter af udestuen, der ikke har en ydervæg: [{ x1, y1, x2, y2 }].
@@ -92,8 +94,8 @@ export function annexSeams(m, rects = annexRects(m)) {
   const out = [], ext = (m?.walls || []).filter((w) => w.type !== "int"), ints = (m?.walls || []).filter((w) => w.type === "int");
   const along = (ws, v, k, a, z, tol) => ws.filter((w) => (v ? Math.abs(w.x1 - w.x2) < 5 && Math.abs(w.x1 - k) <= tol : Math.abs(w.y1 - w.y2) < 5 && Math.abs(w.y1 - k) <= tol) && Math.min(Math.max(v ? w.y1 : w.x1, v ? w.y2 : w.x2), z) - Math.max(Math.min(v ? w.y1 : w.x1, v ? w.y2 : w.x2), a) > (z - a) * 0.5);
   for (const r of rects) for (const [v, k, a, z] of [[false, r.y0, r.x0, r.x1], [false, r.y1, r.x0, r.x1], [true, r.x0, r.y0, r.y1], [true, r.x1, r.y0, r.y1]]) {
-    if (along(ext, v, k, a, z, 500).length) continue;                      // fri kant: udestuens egen (lave) ydervæg
-    const iw = along(ints, v, k, a, z, 500)[0], kk = iw ? (v ? iw.x1 : iw.y1) : k, pad = (ext.find((w) => !isAnnexWall(m, w, rects))?.thickness || 300) / 2;   // læg væggen oven på indervæggen, hvis der er en
+    const tol = r.floej ? 30 : 500; if (along(ext, v, k, a, z, tol).length) continue;                      // fri kant: udestuens egen (lave) ydervæg
+    const iw = along(ints, v, k, a, z, tol)[0], kk = iw ? (v ? iw.x1 : iw.y1) : k, pad = (ext.find((w) => !isAnnexWall(m, w, rects))?.thickness || 300) / 2;   // læg væggen oven på indervæggen, hvis der er en
     out.push(v ? { x1: kk, y1: a - pad, x2: kk, y2: z + pad } : { x1: a - pad, y1: kk, x2: z + pad, y2: kk });
   }
   return out;
@@ -119,6 +121,8 @@ export function stacked(m) {
   for (const s of annexSeams(m, ax)) walls.push({ ...s, type: "int", facade: true, thickness: extT, openings: [], z0: H, h: (H + DECK) * (n - 1), floor: 1 });
   return { ...m, walls, wallHeight: H * n + DECK * (n - 1), floorHeight: H, _stacked: true };
 }
+/** Areal (m²) af bygningsdele i ét plan (udestue, garage, fløj) – de tæller kun med i stueetagen. */
+export const lavAreal = (m) => annexRects(m).reduce((s, r) => s + ((r.x1 - r.x0) * (r.y1 - r.y0)) / 1e6, 0);
 export function estimate(m) {
   const floors = floorsOf(m), baseH = m?._stacked ? m.floorHeight : m?.wallHeight; m = stacked(m);
   const H = (m.wallHeight || 2600) / 1000;
@@ -152,7 +156,7 @@ export function estimate(m) {
   }
   const r1 = (v) => Math.round(v * 10) / 10;
   return {
-    footprintArea: r1(foot), perimeter: r1(extLen), wallHeight: H, floors, floorArea: r1(foot * floors), floorHeight: (baseH || 2600) / 1000,
+    footprintArea: r1(foot), perimeter: r1(extLen), wallHeight: H, floors, floorArea: r1(foot * floors - lavAreal(m) * (floors - 1)), floorHeight: (baseH || 2600) / 1000,
     extWallArea: r1(extArea - extOpen), intWallArea: r1(intLen * H - intOpen),
     roofArea: r1(roofArea), slabArea: m.slab === false ? 0 : r1(foot), wallVolume: Math.round(wallVol * 100) / 100,
     windows: winN, windowArea: r1(winArea), doors: doorN, doorArea: r1(doorArea),
@@ -381,7 +385,8 @@ export function mesh3d(m) {
   m = stacked(m);
   const V = [], F = [], groups = {}, lines = { roof: [] }, marks = {};
   const addV = (x, y, z) => { V.push([r3(x), r3(y), r3(z)]); return V.length - 1; };
-  const quad = (a, b, c, d, g) => { F.push({ v: [a, b, c, d], g }); (groups[g] ||= []).push(F.length - 1); };
+  const quad = (a, b, c, d, g, lav) => { F.push({ v: [a, b, c, d], g, ...(lav ? { lav: true } : {}) });   // lav = gavl på en fløj i ét plan
+    (groups[g] ||= []).push(F.length - 1); };
 
   for (const w of m.walls) {
     const gg = wallGeom(w), v0 = V.length, zb = w.z0 || 0;
@@ -623,7 +628,7 @@ export function plateSolids(m) {
     let t, dir;
     if (f.g === "slab") { t = SLAB_T; dir = [0, 0, -1]; }
     else if (f.g === "roof") { const T = roofThickness(m).v; t = T || ROOF_T; dir = T ? [0, 0, 1] : n[2] >= 0 ? n.map((v) => -v) : n; }   // med valgt konstruktion ligger taget oven på spærenes underside; lodret forskudt, så fladerne mødes i rygningen
-    else if (f.g === "wall" && top > H + 1) {          // gavl over væghøjden (pulttagets sider)
+    else if (f.g === "wall" && (f.lav || top > H + 1)) {          // gavl over væghøjden (pulttagets sider)
       t = GABLE_T;
       const mid = P.reduce((a, p) => [a[0] + p[0] / P.length, a[1] + p[1] / P.length], [0, 0]);
       dir = (cx - mid[0]) * n[0] + (cy - mid[1]) * n[1] >= 0 ? n : n.map((v) => -v);
