@@ -130,6 +130,14 @@ class ScanIn(BaseModel):
     max_pris: float = Field(default=0, ge=0)
 
 
+@router.get("/annoncer")
+async def annoncer(omraade: str):
+    """Jarvis henter selv boligerne til salg i området (Boligsiden/Boliga i serverbrowseren) – teksten læses af appen."""
+    if not 2 <= len(omraade.strip()) <= 80:
+        raise HTTPException(400, "Skriv et postnummer eller en by")
+    return await _safe(BK.listing_pages(omraade.strip()))
+
+
 @router.post("/area-scan")
 async def area_scan(body: ScanIn):
     """Gennemgå boligerne i et område (tegnet på kortet, cirkel eller postnummer/by) og rangér købscases."""

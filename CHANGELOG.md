@@ -1,5 +1,13 @@
 # Changelog
 
+## Serverbrowser: Jarvis læser sider med JavaScript uden E2B (app v392)
+
+- **Ny serverbrowser (Obscura, open source):** sider, der kræver JavaScript, eller som afviser en almindelig hentning, vises nu automatisk på serveren, når Jarvis læser dem (alle agenter, research, jobannoncer, overvågning). Det kræver hverken E2B eller din Mac.
+- **Browser-agenten** kan læse sider og tage skærmbilleder på serveren. Klik og udfyldning kører stadig på skycomputeren eller Mac'en.
+- **Boliganalysen:** "find de bedste cases i 8800 Viborg" henter nu selv boligerne til salg (Boligsiden, så Boliga), uden at du skal bruge bogmærket. Opfølgninger genbruger listen. Afviser siden, siger Jarvis det.
+- **System-siden** viser serverbrowserens status.
+- Kun læsning og ærlig: robots.txt respekteres, ingen stealth, ingen login og ingen kontooprettelse.
+
 ## v391 – Ingen blank side, når en samtale åbnes på iPad og Mac
 
 - **Rettet:** Når en samtale blev åbnet eller tegnet om, gled ALLE beskeder ind på én gang, og hele siden tonede frem, samtidig med at chatten sprang ned til sidste svar. Det kan Safari (iPad og Mac) ikke følge med til, så siden stod blank, til man selv rullede. Nu står de gamle beskeder stille, og kun nye beskeder glider ind. Chatten tones heller ikke frem, når man skifter til den.
