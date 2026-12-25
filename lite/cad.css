@@ -412,3 +412,5 @@ body:not(.cad-max) .ws-top #wsBack { display: none; }
 .pe-udenfor { fill: #05080c; fill-opacity: .66; pointer-events: none; }
 .cad-start { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); z-index: 6; display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; width: min(92%, 460px); pointer-events: none; } .cad-start[hidden] { display: none; }
 .cad-startb { pointer-events: auto; flex: 1 1 180px; display: grid; gap: 3px; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font: 600 15px Inter, system-ui, sans-serif; text-align: left; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,.35); } .cad-startb small { font-weight: 500; font-size: 12.5px; color: var(--muted); } .cad-startb.pri { border-color: #38c6f4; }
+.ws.lys .pe-svg { --det: #1b1d21; --det-bg: #fff; }   /* frie streger og noter på lyst papir */
+@media (min-width: 700px) { .ws .pe-fly:has(> :nth-child(7)) { grid-template-columns: 1fr 1fr; min-width: 430px; } }   /* mange værktøjer: to kolonner, så listen ikke når ned under skrivefeltet */

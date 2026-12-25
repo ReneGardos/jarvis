@@ -1,6 +1,6 @@
 # Changelog
 
-## v409 – Samtalemenu og projekter, tegnet om fra bunden
+## v410 – Samtalemenu og projekter, tegnet om fra bunden
 
 - **Projekter oprettes i en rigtig formular** inde i menuen: navn, type (byggesag, kunde, ejendom, firma, web og app, andet), det Jarvis skal vide, assistent og farve. Jarvis foreslår selv de samtaler, der hører til. Projekter kan rettes, fastgøres og slettes med Fortryd; samtalerne bevares.
 - **Projektets filer bruges nu i samtalerne:** de afsnit, der passer til spørgsmålet, sendes med. Før lå filerne kun i den fælles viden.
@@ -14,6 +14,16 @@
 - **iPad på tværs og computer:** menuen kan låses fast ved siden af chatten.
 - **Ny projektside.** Fejl ved fil-upload bliver stående (de blev slettet med det samme før).
 - Kode: `lite/samtaler.js` (logik), `lite/samtaler-ui.js`, `lite/samtaler.css`.
+## App v409 – Tegning: flere professionelle værktøjer, L-formede rum og carport på stolper
+- **Bue** gennem tre punkter, **vinkelmål** i grader og **revisionssky** (Tegn-menuen). Kommandoer: BU, VM, SKY.
+- **Revisioner som i Revit:** giv skyen et bogstav og skriv, hvad der er ændret. Listen med bogstav, dato og tekst kommer over titelfeltet på tegningen.
+- **Parallel, række og spejl** på det, du har tegnet: knapper i panelet, eller skriv `o 300`, `ar 4x500`, `mi`, `ro`, `co 500` med delen valgt.
+- Skravering viser arealet, og en bue viser radius og længde.
+- **L-formede rum:** "tegn en L-formet stue på 6 x 5 m med hak på 2 x 2 i nordøst". Uden hjørne vælger Jarvis det, der koster færrest døre, vinduer og møbler, og flytter et vindue, der sad i hakket.
+- **Carport på stolper:** åbne fag i fuld højde hele vejen rundt, også i 3D. "…med skur" giver et lukket skur bagest med dør.
+- Frie streger og noter kan ses på både lyst og mørkt papir.
+- Rettet: på iPad nåede Tegn-menuen ned under skrivefeltet.
+
 ## Boligcases bliver færdige, også når Plandata ikke svarer (app v408)
 
 - Gennemgangen ventede på lokalplan-opslag hos Plandata for hver bolig og løb tør for tid ("Serveren svarer ikke"). Nu laver den ét prøveopslag: svarer Plandata ikke, regnes byggeretten efter BR18's standard. Ellers bruges højst 8 sek. pr. opslag og 60 sek. i alt.
