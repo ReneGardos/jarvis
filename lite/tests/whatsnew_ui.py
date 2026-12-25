@@ -44,14 +44,14 @@ async def run(p, name, viewport):
     if SHOTS: await page.screenshot(path=str(SHOTS / f"nyt-{name}.png"))
     assert await page.evaluate("document.querySelector('#wnCard').offsetHeight") <= 60   # én smal linje, så kortene kommer først
     await page.click("#wnCard summary")                                           # teksten foldes ud
-    await page.click("#wnCard [data-wn-go='marketing']")
-    await page.wait_for_selector("#mkRoot", timeout=15000)
+    await page.click("#wnCard [data-wn-go='teknik']")
+    await page.wait_for_function("document.querySelector('#view h2')?.textContent === 'Teknik'", timeout=15000)
     await page.evaluate("import('./app.js').then(m => m.go('home'))")
     await page.wait_for_selector("#wnClose")
     await page.click("#wnClose")
     await page.wait_for_function("!document.querySelector('#wnCard')", timeout=10000)
     seen = await page.evaluate("import('./core.js').then(m => m.state.settings.newsSeen)")
-    assert seen == 13, seen                                                        # gemt i indstillingerne (følger med til andre enheder)
+    assert seen == 14, seen                                                        # gemt i indstillingerne (følger med til andre enheder)
     await page.evaluate("import('./app.js').then(m => m.go('chat'))")
     await page.evaluate("import('./app.js').then(m => m.go('home'))")
     await page.wait_for_selector(".dash-quick", timeout=20000)
