@@ -40,6 +40,7 @@ import { cardTarget, openCardPage } from "./card-page.js";
 import { DETAIL, mountDetail } from "./widget-detail.js";
 import { haptic } from "./native.js";
 import { panelLayout } from "./command.js";
+import { mountDayCard, today as dayNow } from "./day-ui.js";
 import { runningVersion } from "./update.js";
 import { LIB } from "./widget-lib.js";
 import { HEIGHTS, defaultSize } from "./dash-layout.js";
@@ -239,7 +240,8 @@ export function renderDashboard(mount, { go }) {
   const name = (state.settings.profile?.navn || "").split(" ")[0];
   const h = headline(d, activeUser() ? userLabel() : name, now.getHours());
   const l = layout();
-  const pills = attentionPills(d);
+  const hasDay = !editing && dayNow().nu.length > 0;   // "Din dag" lige nedenunder siger det samme med næste skridt
+  const pills = hasDay ? [] : attentionPills(d);
   const kpis = computeKpis(state, now);
   if (!editing) editDevice = null;
   const raw = now.toLocaleDateString("da-DK", { weekday: "long", day: "numeric", month: "long" });
@@ -255,8 +257,8 @@ export function renderDashboard(mount, { go }) {
       <div class="dash-hud" id="dashHud" aria-hidden="false"></div>
       <div class="dash-text">
       <div class="dash-date">${esc(date)}${editing ? "" : `<button type="button" class="dash-tilpas" data-editdash>✎ Tilpas</button>`}</div>
-      <h1 class="dash-lead">${esc(h.lead)} <span class="dash-body">${esc(h.body)}</span></h1>
-      ${pills.length ? `<div class="dash-pills">${pills.map((x) => `<button type="button" class="pill ${x.tone}" data-go="${x.go}">${esc(x.text)}</button>`).join("")}</div>` : `<div class="dash-pills"><span class="pill ok">Intet presserende</span></div>`}
+      <h1 class="dash-lead">${esc(h.lead)} ${hasDay ? "" : `<span class="dash-body">${esc(h.body)}</span>`}</h1>
+      ${pills.length ? `<div class="dash-pills">${pills.map((x) => `<button type="button" class="pill ${x.tone}" data-go="${x.go}">${esc(x.text)}</button>`).join("")}</div>` : hasDay ? "" : `<div class="dash-pills"><span class="pill ok">Intet presserende</span></div>`}
       <div class="hud-legend" id="hudLegend"></div>
       <div class="sysbar" id="sysbar" aria-live="off"></div>
       <form class="cmdbar" id="cmdbar" role="search">
@@ -273,6 +275,7 @@ export function renderDashboard(mount, { go }) {
       </div>
       </div>
     </section>
+    ${!editing ? `<section class="dy-card" id="dayCard" aria-label="Din dag" hidden></section>` : ""}
     ${!editing ? resumeHTML() : ""}
     ${!editing ? promo : ""}
 
@@ -286,6 +289,7 @@ export function renderDashboard(mount, { go }) {
       ${editing ? "" : `<div class="dash-foot"><button type="button" class="btn sub" data-editdash>✎ Tilpas forsiden</button><button type="button" class="btn sub" data-addcard>+ Tilføj kort</button></div>
       <p class="dash-hint muted">Tryk på et kort for at åbne det · hold fingeren på det for at flytte, ændre størrelse eller fjerne det.<br><span class="dash-ver">Jarvis ${runningVersion() ? "v" + runningVersion() : ""}</span></p>`}`;
   wire(l);
+  if (!editing) mountDayCard(host.querySelector("#dayCard"), { go: nav });
   host.querySelector("#wnClose")?.addEventListener("click", () => { state.settings.newsSeen = newestId(); save("settings"); renderDashboard(host, { go }); });
   host.querySelectorAll("[data-wn-go]").forEach((b) => (b.onclick = () => go?.(b.dataset.wnGo)));
   $$(".dash-panel", host).forEach((p, i) => p.style.setProperty("--i", i));

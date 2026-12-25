@@ -1,5 +1,13 @@
 # Changelog
 
+## v402 – Din dag
+
+- **Øverst på forsiden:** de tre vigtigste ting lige nu fra opgaver, vagter, kalender, mail, fakturaer, regninger, tilbud, leads og agenter, hver med næste skridt.
+- **Siden "Din dag":** Vigtigst nu, Længere fremme og Klaret i dag. Skriv "åbn min dag", eller find den i menuen.
+- **Fold en ting ud:** se hvor den kommer fra, markér den færdig, flyt den til i morgen, skjul den, eller vis mindre af den slags. Alt kan fortrydes.
+- **Læs op** og **Læg min dag**, hvor Jarvis lægger en plan ud fra det, der står i overblikket.
+- Bygget af rigtige data og faste regler. Ingen AI gætter, og et tryk sender aldrig noget.
+
 ## App v400 – Tegning: ikke kun huse, og meget mere at rette i
 - **Tegn hvad du vil:** badeværelse, toilet, køkken, værelse, kontor, butik, lager, lejlighed, skur, garage, carport, anneks, drivhus, sauna m.m. "Tegn et badeværelse på 2,4 x 2,5 m med badekar og to vaske" virker i chatten, med tale og i Tegning, uden AI. Eller vælg under ⋯ → Tegn noget nyt.
 - **Præcise mål:** rum får de indvendige mål, du siger, og små bygninger de udvendige. Før blev et bad på 2,4 x 2,5 m til 2,4 x 3,6 m med sadeltag. Et rum inde i en bygning har nu hverken tag, facader eller have.

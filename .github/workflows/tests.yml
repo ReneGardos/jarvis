@@ -196,6 +196,8 @@ jobs:
         run: python lite/tests/bots_ui.py
       - name: 'Nyt i Jarvis på forsiden'
         run: python lite/tests/whatsnew_ui.py
+      - name: 'Din dag: kort, side, færdig/fortryd, skjul, vis mindre'
+        run: python lite/tests/day_ui.py
       - name: 'Fuld styring: Mac-opgave fra chatten + én installationskommando'
         run: python lite/tests/mac_do_chat.py
       - name: Jobsøgning (side og chat)
