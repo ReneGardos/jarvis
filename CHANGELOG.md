@@ -1,6 +1,6 @@
 # Changelog
 
-## v403 – Leads i stor skala
+## v406 – Leads i stor skala
 
 - **Direkte fra CVR-registret:** med et gratis login henter Jarvis firmaer ud fra branche, område, antal ansatte og startdato, fx nystartede firmaer den sidste måned. Reklamebeskyttede hentes slet ikke.
 - **Op til 100 firmaer ad gangen**, i en by, et postnummer, en landsdel eller hele landet. CVR, kort og websøgning slås sammen uden dubletter.
@@ -8,6 +8,28 @@
 - **Alle dine firmaer på én liste** med søgning, filtre og "Hent til Excel".
 - **Mailudkast** skrives sammen med undersøgelsen, og sælger du hjemmesider, sammenlignes firmaets side med andre i samme branche.
 - **Rettet:** overskrifter fra jobopslag og artikler kunne ende som firmaer.
+
+## App v405 – Tegning: skriv adressen, og tegn på den rigtige grund
+- **Fra adresse** (nålen øverst i Tegning): skriv adressen, så kommer luftfotoet. "Find selv" lader Jarvis finde bygningerne; under "Jeg vælger" trykker du på taget eller trækker en kasse om det. Vælg gerne flere, og sæt om det er hus, garage, carport eller skur.
+- **Markeringen rettes ind:** en løs kasse drejes og flyttes, til den følger tagets kanter. Hjørner og sider kan trækkes bagefter, og alt kan fortrydes.
+- **Tegn på grunden:** arket er grunden i stedet for et uendeligt lærred. Slå det og luftfotoet til og fra under Lag. Mangler skellet, tegner du grunden på luftfotoet.
+- Tegn huset, start en tom tegning på grunden, eller læg grunden om den tegning, du har. Den gamle tegning bliver liggende under Alle projekter.
+- **Rettet:** på telefon dækkede "+" for Lag-knappen i Plan.
+
+## v404 – Styring: se og styr dine computere fra telefon, tablet og computer
+- **Ét kontrolcenter:** Siden Computer er blevet til Styring. Se computerens skærm live, tryk, skriv, rul og zoom – og giv ordrer med stemmen.
+- **Fortsæt overalt:** Start på telefonen, følg med på tabletten, og tag styringen på computeren. Opgaver, agenter og godkendelser er de samme alle steder.
+- **Windows og Linux:** Hjælperen virker nu også dér, og en server i skyen kan få sin egen virtuelle skærm.
+- **Nødstop, pause og rettigheder:** Stop alt med ét tryk, sæt opgaver på pause, og vælg pr. computer, hvad Jarvis må.
+- **Filer:** Hent, læg op, omdøb og ryd op i de mapper, computeren deler.
+
+## v403 – Ny samtalemenu: overskuelig, hurtig at finde rundt i, og flere funktioner
+
+- **Nyt udseende:** Hver samtale viser nu, hvilken assistent den er med (ikon), titel, et kort uddrag af det seneste svar og tidspunktet. Den samtale, du er i, er markeret med en streg. Værktøjskald og tabelstreger vises ikke længere som uddrag.
+- **iPad og computer:** Menuen er bredere (380–400 px i stedet for 304), og baggrunden bag den er ikke længere sløret, så man kan se, hvor man er. Stryg til venstre eller tryk Esc for at lukke den.
+- **Find ting:** Søg i både titler og selve beskederne – resultatet viser et uddrag med søgeordet fremhævet. Enter åbner den første. Filtrér efter assistent (fx Bygningskonstruktør eller Programmør). Projekter kan foldes sammen, og den tomme projekt-boks fylder ikke længere.
+- **Nye funktioner:** Omdøb direkte i rækken, "Gem som tekst" (download samtalen), "Vælg" for at fastgøre, flytte eller slette flere på én gang, og slet med **Fortryd** i stedet for "Er du sikker?". Hold fingeren på en samtale for at få menuen.
+- Ny browsertest (`drawer_ui.py`) på iPad, telefon og computer.
 
 ## Boligcases: Jarvis henter selv alle boligerne til salg fra Boliga (app v401)
 
