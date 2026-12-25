@@ -8,6 +8,7 @@ import { applyDesign, COVERS, FACADES, STYLES } from "./design.js";
 import { addExtension } from "./ejendom.js";
 import { finishOps } from "./finishes.js";
 import { bebygget } from "./konstruktion.js";
+import { garageLav, garageVaek } from "./etageplan.js";
 import { clean, husFromWords, husOps, parseMaal, runHus } from "./maal.js";
 
 const dk = (v, d = 1) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("da-DK");
@@ -22,7 +23,8 @@ const EN = [
   [/\bwindows?\b/g, "vindue"], [/\bdoors?\b/g, "dør"], [/\bwalls?\b/g, "væg"], [/\bstor(?:e?ys?|ies)\b|\bfloors\b/g, "etager"], [/\bbetween\b/g, "mellem"], [/\bfloor plan\b/g, "plantegning"], [/\bsummer ?house\b/g, "sommerhus"], [/\bhouse\b|\bhome\b/g, "hus"], [/\bliving space\b|\bliving area\b/g, ""],
   [/^(?:please )?(?:design|draw|create|build|make)(?: me)? an? /g, "tegn et "], [/^(?:please )?(?:make|set)\b/g, "gør"], [/\b(?:replace|change)\b/g, "ændr"], [/\bmove\b/g, "flyt"], [/\b(?:add|insert|put)\b/g, "tilføj"], [/\b(?:remove|delete)\b/g, "fjern"], [/\bwith\b/g, "med"], [/\band\b/g, "og"], [/\bto\b/g, "til"], [/\bthe\b/g, ""], [/\bof\b/g, "på"], [/\bin\b/g, "i"], [/\bintegrated\b/g, "integreret"],
 ];
-export const erEngelsk = (t) => (String(t).toLowerCase().match(/\b(?:the|make|move|change|add|replace|design|with|house|room|wall|roof|please|kitchen|bedrooms?|draw|remove|build|between|extension|square|wider|bricks?|flat|storeys?|garage by|wooden|window|to)\b/g) || []).length >= 2;
+// "to" er også et dansk tal ("to bade i to plan"), så det tæller kun, når sætningen ikke er dansk
+export const erEngelsk = (t) => (String(t).toLowerCase().replace(/[æøå]|(?<!\p{L})(?:og|med|på|et|en|hus|huset|tegn)(?!\p{L})/u.test(String(t).toLowerCase()) ? /\bto\b/g : /$^/g, " ").match(/\b(?:the|make|move|change|add|replace|design|with|house|room|wall|roof|please|kitchen|bedrooms?|draw|remove|build|between|extension|square|wider|bricks?|flat|storeys?|garage by|wooden|window|to)\b/g) || []).length >= 2;
 /** Byggesætninger på engelsk → dansk. Dansk tekst kommer uændret tilbage. */
 export function tilDansk(text) {
   let t = String(text || ""); if (!erEngelsk(t)) return t; t = t.toLowerCase().replace(/[“”"!?]/g, " ").replace(/\.(?=\s|$)/g, " ").replace(new RegExp(`\\b(${Object.keys(TAL).join("|")})\\b`, "g"), (w) => TAL[w]);
@@ -34,11 +36,12 @@ export function tilDansk(text) {
 export function removeGarage(m) {
   const F = m.walls.find((w) => w.gar === "faelles"); if (!F) return null; const O = m.walls.find((w) => w.gar === "rest"), y0 = Math.min(F.y1, F.y2), top = O ? Math.max(O.y1, O.y2) : Math.max(F.y1, F.y2), orig = F.orig, ok = orig && Math.abs(orig.x1 - F.x1) < 5 && Math.abs(Math.min(orig.y1, orig.y2) - y0) < 5 && Math.abs(Math.max(orig.y1, orig.y2) - top) < 5;
   const w = ok ? { ...orig, thickness: m.walls.find((q) => q.type !== "int").thickness } : { x1: F.x1, y1: y0, x2: F.x1, y2: top, type: "ext", thickness: m.walls.find((q) => q.type !== "int").thickness, openings: (O?.openings || []).map((o) => ({ ...o, pos: o.pos + (Math.min(O.y1, O.y2) - y0) })) };
-  const i = m.walls.indexOf(F); return { ...m, walls: m.walls.flatMap((q, k) => (k === i ? [w] : q.gar ? [] : [q])), labels: (m.labels || []).filter((l) => l.text !== "Garage") };
+  const i = m.walls.indexOf(F); return garageVaek(m, { ...m, walls: m.walls.flatMap((q, k) => (k === i ? [w] : q.gar ? [] : [q])), labels: (m.labels || []).filter((l) => l.text !== "Garage") });
 }
 const lod = (w) => Math.abs(w.x1 - w.x2) < 5;
 /** Garage bygget sammen med huset: fælles væg med dør, egen port, samme tag. side: "E" eller "W". */
-export function addGarage(m, { bredde = 4000, dybde = 0, side = "" } = {}) {   // udvendige mål
+export function addGarage(m, valg) { const g = garageNy(m, valg); return { ...g, m: garageLav(m, g.m) }; }
+function garageNy(m, { bredde = 4000, dybde = 0, side = "" } = {}) {   // udvendige mål
   if (namedRooms(m).some((r) => /garage/i.test(r.navn))) throw new Error("Huset har allerede en garage – sig hvor stor den skal være.");
   const ext = m.walls.filter((w) => w.type !== "int"), b = bounds({ walls: ext }), t = ext[0]?.thickness || 398, y0 = b.minY, frit = !dybde, B = Math.max(2600, Math.min(12000, bredde)), DY = Math.max(4500, Math.min(14000, dybde || 6500)); bredde = B - t / 2; dybde = DY - t;
   for (const s of side ? [side] : ["E", "W"]) {
@@ -103,7 +106,7 @@ export { bebygget };
 /** Et nyt hus ud fra en beskrivelse på dansk eller engelsk – uden AI. → { m, tekst, antagelser } eller null. */
 export function husFraTekst(text) {
   let da = tilDansk(text); if (!/^(?:tegn|lav|design|byg|konstru|opret|skits|vis)/i.test(da.trim())) da = `Tegn ${da.trim()}`; const gar = /garage/i.test(da), uden = da.replace(/,?\s*(?:og\s+|med\s+)?(?:en\s+)?(?:integreret\s+)?(?:garage|carport)\p{L}*(?:\s+på\s+[\d.,]+\s*(?:m2|m²|kvm))?/giu, "").replace(/\b(?:moderne|modern|skandinavisk|scandinavian|nordisk|klassisk|minimalistisk|minimalist|contemporary)\w*\s*/gi, "");
-  const h = husFromWords(uden); if (!h) return null; let m = h.m; const x = parseMaal(uden, { hus: true }), antagelser = [], tekst = [h.tekst]; if (!x.m2 && !x.list.length) antagelser.push("Størrelsen er ikke nævnt – areal er valgt ud fra antal værelser"); if (!/etage|plan/.test(da)) antagelser.push("Ét plan"); antagelser.push("Rumhøjde 2,60 m og standardopbygning – ret dem under Design");
+  const h = husFromWords(uden); if (!h) return null; let m = h.m; const x = parseMaal(uden, { hus: true }), antagelser = [], tekst = [h.tekst]; if (!x.m2 && !x.list.length) antagelser.push("Størrelsen er ikke nævnt – areal er valgt ud fra antal værelser"); if (!/etage|plan/.test(da)) antagelser.push("Ét plan"); antagelser.push(...(h.note || [])); antagelser.push("Rumhøjde 2,60 m og standardopbygning – ret dem under Design");
   const s = STIL.find(([re]) => re.test(text)), k = s && stilNoegle(s[1]); if (k) { m = applyDesign(m, { style: k }, { buildFn: applyBuild }); tekst.push(`Stil: ${STYLES[k].navn}`); }
   if (!/tag/i.test(uden)) antagelser.push(m.roof.type === "flat" ? "Fladt tag" : `${{ gable: "Sadeltag", hip: "Valmtag", mono: "Ensidigt tag" }[m.roof.type]} på ${m.roof.pitch}°`);
   if (gar) try { const g = addGarage(m); m = g.m; tekst.push(g.tekst); antagelser.push("Garagen er lagt oven i boligarealet"); } catch (e) { antagelser.push(`Garage: ${e.message}`); }

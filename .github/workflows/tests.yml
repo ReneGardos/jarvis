@@ -73,10 +73,12 @@ jobs:
         with: { node-version: 22 }
       - name: Hent Blender
         run: |
+          set -o pipefail   # blender.org afviser en gang imellem: prøv igen med pause
+          curl() { for n in 1 2 3 4 5 6; do command curl "$@" && return 0; sleep $((n * 20)); done; return 1; }
           sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libxkbcommon0 libsm6 libice6
           B=https://download.blender.org/release; G=${{ matrix.blender }}
           [ "$G" = nyeste ] && G=$(curl -fsSL $B/ | grep -oE 'Blender[0-9]+\.[0-9]+/' | tr -d 'Blender/' | sort -V | uniq | while read g; do curl -fsSL "$B/Blender$g/" | grep -q "blender-$g\.[0-9]*-linux-x64.tar.xz" && echo $g; done | tail -1)
-          V=$(curl -fsSL "$B/Blender$G/" | grep -oE "blender-$G\.[0-9]+-linux-x64" | grep -oE "$G\.[0-9]+" | sort -V | tail -1); echo "Blender $V"; curl -fsSL "https://download.blender.org/release/Blender${V%.*}/blender-$V-linux-x64.tar.xz" | tar xJ -C /tmp && mv /tmp/blender-$V-linux-x64 /tmp/blender
+          V=$(curl -fsSL "$B/Blender$G/" | grep -oE "blender-$G\.[0-9]+-linux-x64" | grep -oE "$G\.[0-9]+" | sort -V | tail -1); echo "Blender $V"; curl -fsSL -o /tmp/b.tar.xz "https://download.blender.org/release/Blender${V%.*}/blender-$V-linux-x64.tar.xz" && tar xJf /tmp/b.tar.xz -C /tmp && mv /tmp/blender-$V-linux-x64 /tmp/blender
       - run: pip install pillow && python lite/tests/foto_blender.py /tmp/blender/blender /tmp/foto
       - uses: actions/upload-artifact@v4
         if: always()
@@ -100,6 +102,7 @@ jobs:
         run: python lite/tests/aktie_chat_ui.py
       - name: Synkronisering – tomt lager sletter intet, gendan fra sikkerhedskopi
         run: python lite/tests/sync_ui.py
+  # Browsertestene er delt i tre job, der kører samtidig: samlet ramte de grænsen på 30 minutter
   lite-ui:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -137,6 +140,17 @@ jobs:
         run: python lite/tests/anim_ui.py
       - name: YouTube-studie (manus → video → godkendelse)
         run: python lite/tests/ytstudio_ui.py
+  lite-ui-2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Playwright + Chromium
+        run: |
+          pip install playwright==1.49.1 pillow pypdf
+          python -m playwright install --with-deps chromium
       - name: Lærred – tegner mens du taler, lytter videre, 3D og video
         run: python lite/tests/sketch_ui.py
       - name: Lærred 2 – hele sætninger, ting der hænger sammen, flyt/større/drej uden AI (computer + telefon)
@@ -157,6 +171,17 @@ jobs:
         run: python lite/tests/grafik2_ui.py
       - name: Design-studie 3 – video, fjern baggrund, links, søgbar PDF, Skriv til design (computer + telefon)
         run: python lite/tests/grafik3_ui.py
+  lite-ui-3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Playwright + Chromium
+        run: |
+          pip install playwright==1.49.1 pillow pypdf
+          python -m playwright install --with-deps chromium
       - name: Konti med et login (Google, GitHub, flere konti)
         run: python lite/tests/accounts_ui.py
       - name: Indstillinger i browseren
