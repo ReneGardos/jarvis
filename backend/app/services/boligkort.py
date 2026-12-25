@@ -270,3 +270,42 @@ async def scan(area: dict, listings: list[dict] | None = None, kategori: str = "
     return {"omraade": area, "kommune": kom, "marked": mk, "m2pris": m2pris, "boliger": ranked,
             "ikke_fundet": [r.get("adresse") for r in inner if r.get("fejl")], "uden_for": sum(1 for r in res if r is None),
             "fejl": errs, "kilde": "Plandata.dk, Finans Danmark/Danmarks Statistik, OpenStreetMap"}
+
+
+# ---------------- Jarvis henter selv annoncerne (serverbrowseren Obscura – ingen bogmærke, ingen E2B) ----------------
+def listing_urls(postnr: str) -> list[tuple[str, str]]:
+    """Søgesider med boliger til salg i et postnummer, i den rækkefølge de prøves. Ren funktion."""
+    if not re.fullmatch(r"\d{4}", postnr or ""):
+        raise ValueError("Mangler et postnummer (fx 8800)")
+    return [("Boligsiden", f"https://www.boligsiden.dk/postnummer/{postnr}/tilsalg"),
+            ("Boliga", f"https://www.boliga.dk/resultat?zipCodes={postnr}")]
+
+
+def postnr_of(text: str) -> str:
+    m = re.search(r"\b([1-9]\d{3})\b", text or "")
+    return m.group(1) if m else ""
+
+
+async def listing_pages(omraade: str) -> dict:
+    """Vis søgesiden for området i serverbrowseren og returnér teksten – appen læser boligerne ud af den (parseListings)."""
+    from app.services import property as P
+    from app.tools import web
+    pn = postnr_of(omraade)
+    if not pn:
+        g = await P.geocode(omraade)
+        pn = str(g.get("postnr") or "")
+    why: list[str] = []
+    for navn, url in listing_urls(pn):
+        try:
+            page = await web.fetch(url, max_chars=40000, render="always")
+        except Exception as e:  # noqa: BLE001 – prøv næste side
+            why.append(f"{navn}: {str(e)[:120]}")
+            continue
+        if page.get("engine") != "obscura":
+            why.append(f"{navn}: serverbrowseren kunne ikke bruges her")
+            continue
+        if len(page.get("text") or "") < 600 or not re.search(r"\d[\d.]{4,}\s*kr", page["text"]):
+            why.append(f"{navn}: siden viste ingen annoncer (siden afviser måske automatisk adgang)")
+            continue
+        return {"postnr": pn, "kilde": navn, "url": url, "tekst": page["text"]}
+    raise RuntimeError("Kunne ikke hente annoncerne selv – " + "; ".join(why) + ". Brug bogmærket på søgesiden i stedet.")

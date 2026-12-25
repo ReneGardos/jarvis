@@ -1,12 +1,20 @@
 # Changelog
 
-## v392 – Ny etage på vinkelhuse
+## v393 – Ny etage på vinkelhuse
 
 - **L-, T- og U-huse kan få en 1. sal med trappe og egne rum.** Etagen lægges over husets største del. Fløjene bliver i ét plan og beholder deres egen tagform, som slutter mod husets mur.
 - **Alle tegninger følger med:** planer, facader, snit, tagplan, spær, 3D og fotobilleder.
 - **Siger ærligt nej**, når fløjens tag ville ramme taget på 1. sal, når et vindue sidder lige dér, hvor etagen skal slutte, og når huset har skrå vægge.
 - **Rettet:** etageareal og rumfang talte garage, udestue og fløj med på alle etager. Bebygget areal i sagsmappen kunne være for stort på vinkelhuse (hele firkanten om huset) og for lille på huse med udestue. Muren over en udestue eller garage blev hvid på fotobilleder.
 - Rettet: efter v391 blev sideskiftets klasse hængende, når chatten åbnede uden animation. Nu ryddes den altid.
+
+## Serverbrowser: Jarvis læser sider med JavaScript uden E2B (app v392)
+
+- **Ny serverbrowser (Obscura, open source):** sider, der kræver JavaScript, eller som afviser en almindelig hentning, vises nu automatisk på serveren, når Jarvis læser dem (alle agenter, research, jobannoncer, overvågning). Det kræver hverken E2B eller din Mac.
+- **Browser-agenten** kan læse sider og tage skærmbilleder på serveren. Klik og udfyldning kører stadig på skycomputeren eller Mac'en.
+- **Boliganalysen:** "find de bedste cases i 8800 Viborg" henter nu selv boligerne til salg (Boligsiden, så Boliga), uden at du skal bruge bogmærket. Opfølgninger genbruger listen. Afviser siden, siger Jarvis det.
+- **System-siden** viser serverbrowserens status.
+- Kun læsning og ærlig: robots.txt respekteres, ingen stealth, ingen login og ingen kontooprettelse.
 
 ## v391 – Ingen blank side, når en samtale åbnes på iPad og Mac
 

@@ -1589,7 +1589,7 @@ const ctlDeps = () => ({ go, applyAction, isConnected, isOwner, confirm: (t) => 
     seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
     search: (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`),
     side: (url) => srvApi("/api/ansog/side", { method: "POST", body: { url, kontakt: true } }),
-    get: (path) => srvApi(path),
+    get: (path, opts = {}) => srvApi(path, opts),
     post: (path, body, opts = {}) => srvApi(path, { method: "POST", body, ...opts }), apps: srvApps } });
 
 /**

@@ -614,7 +614,7 @@ export async function runControl(a, deps) {
     }
     case "property_area": {
       const K = await import("./bolig-kort.js");
-      return K.areaScan(a, { api, generate: deps.generate, userText: deps.userText });
+      return K.areaScan(a, { api, get: (p) => api.get(p, { timeoutMs: 120000 }), generate: deps.generate, userText: deps.userText });
     }
     case "deal_calc": case "property_analyze": {
       const B = await import("./bolig.js");

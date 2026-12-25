@@ -32,6 +32,8 @@ export function rows(r = {}) {
       s.heartbeat?.tone === "ok" ? "" : "Hjerteslaget hvert 15. minut skubber agenter, rutiner og planer, når appen er lukket."));
     out.push(row("jobs", "Agenter og opgaver", s.jobs?.tone || "ok", s.jobs?.text || "", s.jobs?.waiting ? `${s.jobs.waiting} venter på dit ja.` : ""));
     out.push(row("devices", "Computere", s.devices?.tone || "idle", s.devices?.text || ""));
+    if (s.browser) out.push(row("browser", "Serverbrowser", s.browser.tone || "idle", s.browser.text || "",
+      s.browser.tone === "warn" ? "Jarvis læser så sider uden JavaScript; skærmbilleder kræver skycomputeren eller din Mac." : ""));
   } else if (r.loggedIn && s?.error && !r.backend?.error) {
     out.push(row("jobs", "Agenter og opgaver", s.error === "old" ? "idle" : "warn", s.error === "old" ? "Serveren er ikke opdateret til System-siden endnu" : "Kunne ikke hente status"));
   }

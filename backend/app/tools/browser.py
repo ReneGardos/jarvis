@@ -15,12 +15,24 @@ Playwright importeres først når browseren bruges, så resten af backenden kan 
 from __future__ import annotations
 
 import base64
+import json
 import os
 import re
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
 from app.core.netsafe import assert_public_url
+
+READ_JS = ("JSON.stringify({u: location.href, t: document.title, x: document.body ? document.body.innerText : '', "
+           "l: [...document.querySelectorAll('a[href]')].map(a => ({text: (a.innerText || a.title || '').trim().slice(0, 120), href: a.href}))"
+           ".filter(l => /^https?:/.test(l.href)).slice(0, __N__)})")
+
+
+def _allowed(url: str, hosts: frozenset[str]) -> bool:
+    """Eksplicit tilladt intern vært (kun tests/lokalt)?"""
+    from urllib.parse import urlparse
+    return bool(hosts) and (urlparse(url).hostname or "") in hosts
+
 
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 JarvisBrowser/1.0"
 ACTIONS = {"goto", "click", "fill", "select", "check", "uncheck", "press", "wait"}
@@ -92,9 +104,32 @@ class IsolatedBrowser:
             .filter(l => /^https?:/.test(l.href)).slice(0, n)""", self.limits.max_links)
         return {"url": page.url, "title": title, "text": text[: text_chars or self.limits.max_text], "links": links}
 
+    def chromium_available(self) -> bool:
+        """Findes Playwright + Chromium her? (Ikke på Vercel – dér bruges serverbrowseren Obscura.)"""
+        import importlib.util
+        if self.executable_path or os.environ.get("JARVIS_CHROME_PATH"):
+            return True
+        if importlib.util.find_spec("playwright") is None:
+            return False
+        return not os.environ.get("VERCEL")
+
+    async def _obscura_read(self, url: str) -> dict:
+        from app.tools import obscura as O
+        raw = await O.evaluate(url, READ_JS.replace("__N__", str(self.limits.max_links)), allow_private=_allowed(url, self.allow_hosts))
+        try:
+            j = json.loads(raw)
+        except json.JSONDecodeError:
+            j = {"t": "", "x": raw, "l": []}
+        text = re.sub(r"\n\s*\n+", "\n\n", re.sub(r"[ \t]+", " ", j.get("x") or "")).strip()
+        links = [{"text": str(x.get("text", ""))[:120], "href": x.get("href", "")} for x in (j.get("l") or [])
+                 if re.match(r"^https?:", str(x.get("href", "")))][: self.limits.max_links]
+        return {"url": j.get("u") or url, "title": j.get("t", ""), "text": text[: self.limits.max_text], "links": links, "engine": "obscura"}
+
     async def read(self, url: str) -> dict:
         """Åbner en side og returnerer titel, tekst og links."""
         await self._guard(url)  # afvis før browseren overhovedet startes
+        if not self.chromium_available():
+            return await self._obscura_read(url)
         async with self._page() as page:
             await self._goto(page, url)
             return await self._snapshot(page)
@@ -102,6 +137,11 @@ class IsolatedBrowser:
     async def screenshot(self, url: str) -> dict:
         """Skærmbillede (PNG, kun det synlige vindue) til visuel inspektion med en vision-model."""
         await self._guard(url)  # afvis før browseren overhovedet startes
+        if not self.chromium_available():
+            from app.tools import obscura as O
+            r = await O.screenshot(url, allow_private=_allowed(url, self.allow_hosts))
+            return {"url": r["url"], "title": r["title"], "png_base64": base64.b64encode(r["png"]).decode(), "bytes": len(r["png"]),
+                    "engine": "obscura"}
         async with self._page() as page:
             await self._goto(page, url)
             png = await page.screenshot(full_page=False, type="png")
@@ -135,6 +175,9 @@ class IsolatedBrowser:
         """Udfører handlinger på en side. Stopper ved første fejl og rapporterer præcis hvad der skete."""
         plan = self.validate_steps(steps)
         await self._guard(url)
+        if not self.chromium_available():
+            raise RuntimeError("Serverbrowseren kan kun læse sider og tage skærmbilleder. Klik og udfyldning kører på "
+                               "skycomputeren eller på din Mac (Jarvis til Mac).")
         log: list[dict] = []
         async with self._page() as page:
             await self._goto(page, url)
