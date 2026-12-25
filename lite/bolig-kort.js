@@ -162,7 +162,7 @@ export function resultsHtml(r, { kortId = "" } = {}) {
   const top = list.filter((b) => b.vurdering?.score != null);
   return `${kortId ? `<div class="bl-map bk-map" id="${kortId}" data-map='${esc(JSON.stringify({ area: r.omraade, boliger: list.map(({ adresse, pris, boligareal, grund, lat, lon, vurdering }) => ({ adresse, pris, boligareal, grund, lat, lon, vurdering: vurdering && { score: vurdering.score, margin_pct: vurdering.margin_pct, maks_bud: vurdering.maks_bud } })) }))}'></div>` : ""}
     <div class="bl-kpis"><div><b>${list.length}</b><small>boliger i området</small></div>
-      <div><b>${r.m2pris ? kr(r.m2pris).replace(" kr", "") : "–"}</b><small>kr/m² (${esc(r.kommune || "kommunen")}, solgte)</small></div>
+      <div><b>${r.m2pris ? kr(r.m2pris).replace(" kr", "") : "–"}</b><small>kr/m² (${esc(r.kommune || "kommunen")}, ${r.m2pris_kilde === "udbud" ? "udbudspriser −4 %" : "solgte"})</small></div>
       ${mk.aendring_1aar_pct != null ? `<div><b>${mk.aendring_1aar_pct > 0 ? "+" : ""}${String(mk.aendring_1aar_pct).replace(".", ",")} %</b><small>prisudvikling 1 år</small></div>` : ""}
       ${mk.salgstid_dage ? `<div><b>${mk.salgstid_dage} dage</b><small>salgstid</small></div>` : ""}</div>
     ${top.length ? `<ol class="bk-list">${top.slice(0, 12).map((b, i) => { const v = b.vurdering; return `<li class="bk-item">
@@ -198,6 +198,13 @@ function areaFromArgs(a) {
   return pn ? { omraade: pn, radius_m: 8000 } : null;       // søgesidens eget område
 }
 
+/** Mange boliger fra datatjenesten → de mest lovende til den grundige gennemgang (billigst pr. m² først). Ren funktion. */
+export function pickCandidates(list, maxPris = 0, n = 60) {
+  const m2 = (b) => Number(b.kvm_pris) || (Number(b.boligareal) > 0 ? Number(b.pris) / Number(b.boligareal) : Infinity);
+  return (list || []).filter((b) => b && b.adresse && Number(b.pris) > 0 && (!maxPris || Number(b.pris) <= maxPris))
+    .sort((x, y) => m2(x) - m2(y)).slice(0, n);
+}
+
 export async function areaScan(a, deps) {
   const s = S();
   const area = areaFromArgs(a);
@@ -211,9 +218,14 @@ export async function areaScan(a, deps) {
   const nytOmraade = !s.boliger?.length || s.boligerOmraade !== String(navn);   // også en gammel liste uden kendt område
   if (!boliger.length && !txt && navn && deps.get && (nytOmraade || a.hent_selv)) {   // Jarvis henter selv annoncerne (serverbrowseren)
     try {
-      hentet = await deps.get(`/api/property/annoncer?${new URLSearchParams({ omraade: String(navn) })}`);
-      boliger = parseListings(hentet.tekst);
-      if (boliger.length < 2 && deps.generate) { try { boliger = await parseListingsAI(hentet.tekst, deps.generate); } catch { /* reglerne må række */ } }
+      hentet = await deps.get(`/api/property/annoncer?${new URLSearchParams({ omraade: String(navn), kategori: a.kategori || s.kat || "hus" })}`);
+      if (Array.isArray(hentet.boliger)) {
+        hentet.antal = hentet.boliger.length;
+        boliger = pickCandidates(hentet.boliger, Number(a.max_pris) || 0);
+      } else {
+        boliger = parseListings(hentet.tekst);
+        if (boliger.length < 2 && deps.generate) { try { boliger = await parseListingsAI(hentet.tekst, deps.generate); } catch { /* reglerne må række */ } }
+      }
     } catch (e) { hentFejl = e?.message || String(e); }
   }
   const pnNavn = (String(navn).match(/\b[1-9]\d{3}\b/) || [])[0];
@@ -222,11 +234,12 @@ export async function areaScan(a, deps) {
   if (!boliger.length && s.boliger?.length && !andetOmraade) boliger = s.boliger;      // genbrug sidste søgeside (samme område)
   const mode = a.reno_mode || s.renoMode || "selv", geo = (s.geo ||= {});
   const { renoQuick, planKey } = await import("./reno-plan.js");
-  const send = boliger.slice(0, 40).map((b) => { const g = geo[planKey(b.adresse)], q = b.boligareal > 0 ? renoQuick(b, mode) : null;
+  const send = boliger.slice(0, 60).map((b) => { const g = geo[planKey(b.adresse)], q = b.boligareal > 0 ? renoQuick(b, mode) : null;
     return { ...b, ...(g ? { lat: g[0], lon: g[1] } : {}), ...(q || {}) }; });
   const r = await deps.api.post("/api/property/area-scan", { omraade: area, boliger: send, kategori: a.kategori || s.kat || "hus",
-    maal_margin: Number(a.maal_margin) || 15, max_pris: Number(a.max_pris) || 0 }, SLOW);
-  s.kortOmraade = area.type ? area : { omraade: area.omraade, radius_m: area.radius_m };
+    maal_margin: Number(a.maal_margin) || 15, max_pris: Number(a.max_pris) || 0 }, { timeoutMs: 280000 });
+  s.kortOmraade = r.omraade && Number(r.omraade.lat) && Number(r.omraade.lon) ? r.omraade   // serverens fundne sted (ellers centreres kortet forkert)
+    : area.type ? area : { omraade: area.omraade, radius_m: area.radius_m };
   for (const b of r.boliger || []) if (b.lat && b.lon) geo[planKey(b.adresse)] = [b.lat, b.lon];      // næste gennemgang slipper for adresseopslag
   const gk = Object.keys(geo); if (gk.length > 400) gk.slice(0, gk.length - 400).forEach((k) => delete geo[k]);
   s.boliger = boliger; s.scan = { ...r, reno_mode: mode, tid: Date.now() };
@@ -236,7 +249,7 @@ export async function areaScan(a, deps) {
   const text = top.length
     ? `${r.boliger.length} boliger gennemgået i ${r.kommune || "området"} (${r.m2pris ? r.m2pris.toLocaleString("da-DK") + " kr/m²" : "ukendt m²-pris"}). Bedste cases: ${top.map((b, i) => `${i + 1}) ${b.adresse} – score ${b.vurdering.score}, margin ${b.vurdering.margin_pct} %, maks. bud ${Math.round(b.vurdering.maks_bud / 1000)}k`).join("; ")}.`
     : `Området ${r.kommune ? `i ${r.kommune} ` : ""}er sat (${r.m2pris ? r.m2pris.toLocaleString("da-DK") + " kr/m²" : "ingen markedstal"}). ${hentFejl ? `Jeg kunne ikke hente annoncerne selv (${hentFejl}). ` : ""}Send en søgeside fra Boligsiden/Boliga med bogmærket, så gennemgår jeg alle boligerne.`;
-  const kilde = hentet && boliger.length ? ` (hentet selv fra ${hentet.kilde})` : "";
+  const kilde = hentet && boliger.length ? ` (hentet selv fra ${hentet.kilde}${hentet.antal > boliger.length ? `: ${hentet.antal} til salg, de ${boliger.length} billigste pr. m² gennemgået` : ""})` : "";
   return { ok: true, text: text + (top.length ? kilde : ""), html: resultsHtml(r, { kortId: "bk" + Date.now().toString(36) }), openPage: "bolig" };
 }
 

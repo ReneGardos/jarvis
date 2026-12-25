@@ -32,7 +32,7 @@ import { renderAccount } from "./account-ui.js";
 import { renderSeo } from "./seo-ui.js";
 import { renderApps, openApp } from "./apps-ui.js";
 import { renderImages, setStudioImage } from "./imgedit-ui.js";
-import { COLLECTIONS, markConvDeleted, scheduleSync, status as syncStatus, syncAll } from "./sync.js";
+import { COLLECTIONS, markConvDeleted, unmarkConvDeleted, scheduleSync, status as syncStatus, syncAll } from "./sync.js";
 import { parse as parseCommand, execute as execCommand } from "./commands.js";
 import { runWidgetAsk, widgetAsk } from "./widget-chat.js";
 import { createTools } from "./tools.js";
@@ -206,7 +206,7 @@ const RENDER = { images: () => renderImages(view()), animationer: () => onPage(i
   dev: () => onPage(import("./dev-ui.js"), (D) => D.renderDev(view(), { go })), intel: () => onPage(import("./intel.js"), (I) => I.renderIntel(view())),
   live: () => onPage(import("./live-ui.js"), (L) => L.renderLive(view(), { go })),
   system: () => onPage(import("./system-ui.js"), (S) => S.renderSystem(view(), { go })),
-  infrastruktur: () => onPage(import("./infra-ui.js"), (I) => I.renderInfra(view(), { go })),
+  infrastruktur: () => onPage(import("./infra-home.js"), (I) => I.renderInfra(view(), { go })),
   command: () => onPage(import("./command-ui.js"), (C) => C.renderCommand(view(), { go })),
   marketing: () => { const where = go._mk; go._mk = null; return onPage(import("./marketing-ui.js"), (Mk) => Mk.renderMarketing(view(), { go, where })); },
   forbindelser: () => onPage(Promise.all([import("./connections-ui.js"), import("./forbind-ui.js")]), ([C, FB]) => { view().innerHTML = `<h2>Forbindelser</h2>${FB.guideCardHTML()}<div id="connSlot"></div>
@@ -395,7 +395,8 @@ $("#dashMenuBtn").addEventListener("click", (e) => { if (tab !== "home") go("hom
 
 // ---------------- Samtale-drawer ----------------
 function openDrawer() { renderDrawer(); if (isConnected() && !syncStatus.running && Date.now() - (syncStatus.last || 0) > 15000) syncNow().then(() => { if (!$("#drawer").classList.contains("hidden")) renderDrawer(); }); $("#drawer").classList.remove("hidden"); $("#scrim").classList.remove("hidden"); }
-function closeDrawer() { $("#drawer").classList.add("hidden"); $("#scrim").classList.add("hidden"); }
+function closeDrawer() { $("#drawer").classList.add("hidden"); $("#scrim").classList.add("hidden"); dwSelect = null; }
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#drawer")?.classList.contains("hidden") && !$("#dwMenu")) closeDrawer(); });
 function convTime(c) { return c.messages?.[c.messages.length - 1]?.ts || c.createdAt || 0; }
 function convGroup(ts) {
   const now = new Date(), d = new Date(ts), start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime(), day = 86400000;
@@ -417,76 +418,162 @@ export function dropTempChats(exceptId = null) {
 function newChat(folder, temp = false) { newChatAt = Date.now(); dropTempChats(); const c = { id: uid(), title: temp ? "Midlertidig chat" : "Ny samtale", agent: state.settings.agent, folder: folder || null, messages: [], createdAt: Date.now(), ...(temp ? { temp: true } : {}) }; state.conversations.unshift(c); state.settings.currentConv = c.id; save("conversations"); save("settings"); closeDrawer(); go("chat"); if (temp) toast("Midlertidig chat – den gemmes ikke, og Jarvis husker intet fra den"); }
 function assignFolder(convId, folderId) { const c = state.conversations.find((x) => x.id === convId); if (c) { c.folder = folderId || null; save("conversations"); } dwMoving = null; renderDrawer(); }
 
+// ---------------- Samtalemenuen ----------------
+// Som i Claude/ChatGPT: Ny samtale øverst, søgning i titler OG indhold (med uddrag), filter efter assistent,
+// Fastgjort, Projekter, datoer. Hver række viser assistent, titel, et uddrag af seneste besked og tidspunkt.
+// Funktioner: fastgør, omdøb (direkte i rækken), flyt til projekt, eksportér som tekst, slet med Fortryd,
+// og "Vælg" for at slette, flytte eller fastgøre flere på én gang.
+let dwFilter = "", dwQuery = "", dwSelect = null, dwFoldersOpen = true, dwUndoT = 0;
+const dwClean = (t) => String(t || "").replace(/```[\s\S]*?```/g, " [kode] ").replace(/-{3,}|={3,}/g, " ").replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+  .replace(/[#>*_`~|]+/g, " ").replace(/\s+/g, " ").trim();
+function dwSnippet(c) {
+  const ms = c.messages || [];
+  for (let i = ms.length - 1; i >= 0; i--) {
+    const m = ms[i];
+    if (!(m.role === "assistant" || m.role === "user") || typeof m.content !== "string") continue;
+    const raw = m.content.trim();
+    if (!raw || /^[{[]/.test(raw) || /^<\w/.test(raw)) continue;          // værktøjskald (JSON) og HTML er ikke et uddrag
+    const t = dwClean(raw); if (t.replace(/[^\p{L}]/gu, "").length < 3) continue;
+    return (m.role === "user" ? "Du: " : "") + t.slice(0, 110);
+  }
+  return "";
+}
+function dwHit(c, q) {           // uddrag omkring søgeordet, eller "" hvis intet match
+  if (!q) return null;
+  if ((c.title || "").toLowerCase().includes(q)) return { where: "title", text: dwSnippet(c) };
+  for (const m of c.messages || []) {
+    const t = typeof m.content === "string" ? dwClean(m.content) : ""; const i = t.toLowerCase().indexOf(q);
+    if (i >= 0) return { where: "body", text: (i > 40 ? "…" : "") + t.slice(Math.max(0, i - 40), i + q.length + 60) + (i + q.length + 60 < t.length ? "…" : "") };
+  }
+  return "";
+}
+const dwMark = (txt, q) => { const e = esc(txt); if (!q) return e; const i = e.toLowerCase().indexOf(esc(q).toLowerCase()); return i < 0 ? e : e.slice(0, i) + "<mark>" + e.slice(i, i + esc(q).length) + "</mark>" + e.slice(i + esc(q).length); };
+const dwAgent = (a) => AGENTS[a] || AGENTS[state.settings.agent] || { name: "Jarvis", icon: "✦" };
+const dwShort = (name) => String(name || "").replace(/^Jarvis /, "").split(/[ –-]/)[0];
+
 function renderDrawer() {
   const folders = state.folders || [];
-  const convs = [...state.conversations].filter((c) => c.messages?.length);
+  const convs = [...state.conversations].filter((c) => c.messages?.length && !c.temp);
   const cur = state.settings.currentConv;
 
-  if (dwMoving) { // vælg projekt for en chat
-    const c = state.conversations.find((x) => x.id === dwMoving);
-    $("#drawer").innerHTML = `<div class="dw-head"><b>Flyt til projekt</b><button class="iconbtn" id="dwClose">✕</button></div>
+  if (dwMoving) { // vælg projekt for en eller flere chats
+    const ids = Array.isArray(dwMoving) ? dwMoving : [dwMoving];
+    const c = state.conversations.find((x) => x.id === ids[0]);
+    $("#drawer").innerHTML = `<div class="dw-head"><button class="iconbtn" id="dwBack" aria-label="Tilbage">${ic("back", 18)}</button><b>${ids.length > 1 ? `Flyt ${ids.length} samtaler` : "Flyt til projekt"}</b><span></span></div>
       <div class="dw-list">
-        <div class="dw-item ${!c?.folder ? "active" : ""}" data-set=""><span class="dw-title">Ingen – løs chat</span></div>
-        ${folders.map((f) => `<div class="dw-item ${c?.folder === f.id ? "active" : ""}" data-set="${f.id}"><span class="dw-title">📁 ${esc(f.name)}</span></div>`).join("")}
-        <div class="dw-item" data-newfolder="1"><span class="dw-title" style="color:var(--accent)">＋ Nyt projekt…</span></div>
+        <div class="dw-item ${ids.length === 1 && !c?.folder ? "active" : ""}" data-set=""><span class="dw-ic">${ic("chat", 15)}</span><span class="dw-title">Intet projekt</span></div>
+        ${folders.map((f) => `<div class="dw-item ${ids.length === 1 && c?.folder === f.id ? "active" : ""}" data-set="${f.id}"><span class="dw-ic">${ic("book", 15)}</span><span class="dw-title">${esc(f.name)}</span></div>`).join("")}
+        <div class="dw-item dw-add" data-newfolder="1"><span class="dw-ic">${ic("plus", 15)}</span><span class="dw-title">Nyt projekt …</span></div>
       </div>`;
-    $("#dwClose").onclick = () => { dwMoving = null; renderDrawer(); };
+    $("#dwBack").onclick = () => { dwMoving = null; renderDrawer(); };
     $("#drawer .dw-list").onclick = (e) => {
-      if (e.target.closest("[data-newfolder]")) { const name = prompt("Projektnavn:"); if (name && name.trim()) { const id = uid(); state.folders = [...(state.folders || []), { id, name: name.trim(), instructions: "", createdAt: Date.now() }]; save("folders"); assignFolder(dwMoving, id); } return; }
-      const it = e.target.closest("[data-set]"); if (it) assignFolder(dwMoving, it.dataset.set || null);
+      const setTo = (fid) => { for (const id of ids) { const x = state.conversations.find((y) => y.id === id); if (x) x.folder = fid || null; } save("conversations"); dwMoving = null; dwSelect = null; renderDrawer(); };
+      if (e.target.closest("[data-newfolder]")) { const name = prompt("Navn på projektet:"); if (name && name.trim()) { const id = uid(); state.folders = [...folders, { id, name: name.trim(), instructions: "", createdAt: Date.now() }]; save("folders"); setTo(id); } return; }
+      const it = e.target.closest("[data-set]"); if (it) setTo(it.dataset.set || null);
     };
     return;
   }
 
-  // ---- Samtalelisten (som i Claude): ny samtale øverst, søgning, fastgjorte, projekter og seneste efter dato ----
-  const sorted = convs.sort((a, b) => convTime(b) - convTime(a));
-  const pinned = sorted.filter((c) => c.pinned);
-  const recent = sorted.filter((c) => !c.pinned);
+  const q = dwQuery.trim().toLowerCase();
+  const agentsUsed = [...new Set(convs.map((c) => c.agent).filter((a) => AGENTS[a]))];
+  if (dwFilter && !agentsUsed.includes(dwFilter)) dwFilter = "";
+  const shown = convs.filter((c) => !dwFilter || c.agent === dwFilter).sort((a, b) => convTime(b) - convTime(a));
+  const hits = q ? shown.map((c) => [c, dwHit(c, q)]).filter(([, h]) => h !== "") : null;
+  const pinned = shown.filter((c) => c.pinned);
+  const recent = shown.filter((c) => !c.pinned);
   const groups = []; for (const c of recent) { const g = convGroup(convTime(c)); let last = groups[groups.length - 1]; if (!last || last.g !== g) groups.push(last = { g, items: [] }); last.items.push(c); }
   const folderName = (id) => folders.find((f) => f.id === id)?.name || "";
-  const row = (c) => `<div class="dw-item ${c.id === cur ? "active" : ""}" data-id="${c.id}" role="button" tabindex="0">
-      <div class="dw-main"><span class="dw-title">${esc(c.title || "Ny samtale")}</span>
-      <span class="dw-meta">${esc(dwTime(convTime(c)))}${c.folder && folderName(c.folder) ? ` · ${esc(folderName(c.folder))}` : ""}</span></div>
-      <button class="dw-more" data-more="${c.id}" type="button" aria-label="Mere for ${esc(c.title || "samtalen")}">${ic("dots", 16)}</button></div>`;
+  const sel = dwSelect;
+  const row = (c, hit) => { const ag = dwAgent(c.agent), snip = hit ? hit.text : dwSnippet(c);
+    return `<div class="dw-item ${c.id === cur ? "active" : ""} ${sel?.has(c.id) ? "picked" : ""}" data-id="${c.id}" role="button" tabindex="0" title="${esc(c.title || "Ny samtale")}">
+      ${sel ? `<span class="dw-check" aria-hidden="true">${sel.has(c.id) ? ic("check", 14) : ""}</span>` : `<span class="dw-ic" title="${esc(ag.name)}">${ag.icon}</span>`}
+      <div class="dw-main"><div class="dw-line"><span class="dw-title">${q ? dwMark(c.title || "Ny samtale", q) : esc(c.title || "Ny samtale")}</span><span class="dw-time">${esc(dwTime(convTime(c)))}</span></div>
+      <span class="dw-snip">${c.pinned && !sel ? `<span class="dw-pin">${ic("pin", 11)}</span>` : ""}${c.folder && folderName(c.folder) ? `<span class="dw-tag">${esc(folderName(c.folder))}</span>` : ""}${q && hit?.where === "body" ? dwMark(snip, q) : esc(snip)}</span></div>
+      ${sel ? "" : `<button class="dw-more" data-more="${c.id}" type="button" aria-label="Mere for ${esc(c.title || "samtalen")}">${ic("dots", 16)}</button>`}</div>`; };
   const usersOn = state.users.length || activeUser();
+  const chips = agentsUsed.length > 1 ? `<div class="dw-chips" role="tablist">${[["", "Alle"], ...agentsUsed.map((a) => [a, `${AGENTS[a].icon} ${dwShort(AGENTS[a].name)}`])]
+    .map(([k, l]) => `<button type="button" class="dw-chip ${dwFilter === k ? "on" : ""}" data-filter="${k}" role="tab" aria-selected="${dwFilter === k}">${esc(l)}</button>`).join("")}</div>` : "";
+  const folderBlock = folders.length ? `<div class="dw-group dw-group-row"><button type="button" class="dw-fold" id="dwFold" aria-expanded="${dwFoldersOpen}">${ic(dwFoldersOpen ? "chevdown" : "chevright", 13)}<span>Projekter</span><span class="dw-count">${folders.length}</span></button>
+      <button class="dw-plus" id="dwNewFolder" type="button" aria-label="Nyt projekt" title="Nyt projekt">${ic("plus", 15)}</button></div>
+      ${dwFoldersOpen ? folders.map((f) => { const n = convs.filter((c) => c.folder === f.id).length;
+        return `<div class="dw-folder" data-openfolder="${f.id}" role="button" tabindex="0"><span class="dw-fic">${ic("book", 15)}</span><span class="dw-title">${esc(f.name)}</span><span class="dw-count">${n}</span>
+          <button class="dw-more" data-newin="${f.id}" type="button" title="Ny samtale i projektet" aria-label="Ny samtale i ${esc(f.name)}">${ic("plus", 15)}</button></div>`; }).join("") : ""}` : "";
+  const list = hits
+    ? (hits.length ? `<div class="dw-group">${hits.length} ${hits.length === 1 ? "samtale" : "samtaler"} med "${esc(dwQuery.trim())}"</div>${hits.map(([c, h]) => row(c, h)).join("")}` : `<div class="dw-empty dw-none">Ingen samtaler passer på "${esc(dwQuery.trim())}". Prøv et andet ord – der søges også i selve beskederne.</div>`)
+    : `${pinned.length ? `<div class="dw-group">Fastgjort</div>${pinned.map((c) => row(c)).join("")}` : ""}
+       ${sel || dwFilter ? "" : folderBlock}
+       ${groups.map((g) => `<div class="dw-group">${g.g}</div>${g.items.map((c) => row(c)).join("")}`).join("") || (pinned.length ? "" : `<div class="dw-empty">${dwFilter ? "Ingen samtaler med den assistent endnu." : `Ingen samtaler endnu. Tryk på "Ny samtale" for at komme i gang.`}</div>`)}
+       ${folders.length || sel || dwFilter ? "" : `<button type="button" class="dw-addproj" id="dwNewFolder">${ic("book", 14)}<span>Nyt projekt – saml samtaler om en byggesag eller kunde</span></button>`}`;
   $("#drawer").innerHTML = `
-    <div class="dw-head"><b>Samtaler</b><button class="iconbtn" id="dwClose" aria-label="Luk">✕</button></div>
-    <div class="dw-top">
+    <div class="dw-head"><b>Samtaler <span class="dw-total">${convs.length}</span></b>
+      <span class="dw-headbtns">${convs.length ? `<button class="dw-selbtn ${sel ? "on" : ""}" id="dwSel" type="button">${sel ? "Færdig" : "Vælg"}</button>` : ""}<button class="iconbtn" id="dwClose" aria-label="Luk">✕</button></span></div>
+    ${sel ? `<div class="dw-selbar"><span>${sel.size ? `${sel.size} valgt` : "Tryk på samtaler for at vælge dem"}</span>
+        <button type="button" data-bulk="pin" ${sel.size ? "" : "disabled"}>${ic("pin", 14)}<span>Fastgør</span></button>
+        <button type="button" data-bulk="move" ${sel.size ? "" : "disabled"}>${ic("book", 14)}<span>Flyt</span></button>
+        <button type="button" data-bulk="del" class="bad" ${sel.size ? "" : "disabled"}>${ic("trash", 14)}<span>Slet</span></button></div>`
+      : `<div class="dw-top">
       <button class="dw-new" id="dwNew" type="button">${ic("edit", 18)}<span>Ny samtale</span></button>
       <button class="dw-temp" id="dwTemp" type="button" title="Midlertidig chat – gemmes ikke og huskes ikke" aria-label="Midlertidig chat">${ic("eyeoff", 18)}</button>
-    </div>
-    <label class="dw-search">${ic("search", 16)}<input id="dwSearch" type="search" placeholder="Søg i samtaler" autocomplete="off" /></label>
-    <div class="dw-list" id="dwList">
-      ${pinned.length ? `<div class="dw-group">Fastgjort</div>${pinned.map(row).join("")}` : ""}
-      <div class="dw-group dw-group-row"><span>Projekter</span><button class="dw-plus" id="dwNewFolder" type="button" aria-label="Nyt projekt" title="Nyt projekt">${ic("plus", 15)}</button></div>
-      ${folders.length ? folders.map((f) => { const n = convs.filter((c) => c.folder === f.id).length;
-        return `<div class="dw-folder" data-openfolder="${f.id}" role="button" tabindex="0"><span class="dw-fic">${ic("book", 15)}</span><span class="dw-title">${esc(f.name)}</span><span class="dw-count">${n}</span>
-          <button class="dw-more" data-newin="${f.id}" type="button" title="Ny samtale i projektet" aria-label="Ny samtale i ${esc(f.name)}">${ic("plus", 15)}</button></div>`; }).join("")
-        : `<div class="dw-empty">Saml samtaler om det samme i et projekt – fx en byggesag eller en kunde.</div>`}
-      ${groups.map((g) => `<div class="dw-group">${g.g}</div>${g.items.map(row).join("")}`).join("") || (pinned.length ? "" : `<div class="dw-empty">Ingen samtaler endnu. Tryk på "Ny samtale" for at komme i gang.</div>`)}
-      <div class="dw-none dw-empty hidden">Ingen samtaler passer på søgningen.</div>
-    </div>
+    </div>`}
+    <label class="dw-search">${ic("search", 16)}<input id="dwSearch" type="search" placeholder="Søg i titler og beskeder" autocomplete="off" value="${esc(dwQuery)}" />${dwQuery ? `<button type="button" class="dw-clear" id="dwClear" aria-label="Ryd søgning">✕</button>` : ""}</label>
+    ${chips}
+    <div class="dw-list" id="dwList">${list}</div>
+    <div class="dw-undo hidden" id="dwUndo" role="status"><span></span><button type="button">Fortryd</button></div>
     ${syncLineHTML()}
     ${usersOn ? `<div class="dw-foot"><label>${ic("user", 15)}<select id="dwUser" aria-label="Aktiv bruger">
         <option value="">${esc((state.settings.profile?.navn || "Ejer").split(" ")[0])} (ejer)</option>
         ${state.users.map((u) => `<option value="${u.id}" ${state.settings.activeUser === u.id ? "selected" : ""}>${esc(u.name)}${u.admin ? " · admin" : ""}</option>`).join("")}
       </select></label></div>` : ""}`;
+
   $("#dwClose").onclick = closeDrawer;
+  $("#dwSel") && ($("#dwSel").onclick = () => { dwSelect = dwSelect ? null : new Set(); renderDrawer(); });
   $("#dwSync") && ($("#dwSync").onclick = async () => {
     if (!isConnected()) { try { const G = await import("./login-gate.js"); await G.showLoginGate(); location.reload(); } catch {} return; }
     $("#dwSync").classList.add("busy"); await syncNow({ opened: false }); renderDrawer();
   });
   $("#dwUser") && ($("#dwUser").onchange = (e) => trySwitch(e.target.value || null));
-  $("#dwNew").onclick = () => newChat(null);
-  $("#dwTemp").onclick = () => newChat(null, true);
-  $("#dwNewFolder").onclick = () => { const name = prompt("Navn på projektet:"); if (name && name.trim()) { state.folders = [...(state.folders || []), { id: uid(), name: name.trim(), instructions: "", createdAt: Date.now() }]; save("folders"); renderDrawer(); } };
-  // Søgning i både titler og indhold
-  const hay = new Map(convs.map((c) => [c.id, (c.title + " " + c.messages.map((m) => typeof m.content === "string" ? m.content : "").join(" ")).toLowerCase().slice(0, 20000)]));
-  $("#dwSearch").oninput = (e) => {
-    const q = e.target.value.trim().toLowerCase(); let any = false;
-    $$("#dwList .dw-item[data-id]").forEach((it) => { const hit = !q || hay.get(it.dataset.id)?.includes(q); it.classList.toggle("hidden", !hit); any ||= hit; });
-    $$("#dwList .dw-group, #dwList .dw-folder, #dwList > .dw-empty:not(.dw-none)").forEach((el) => el.classList.toggle("hidden", !!q));
-    $("#dwList .dw-none").classList.toggle("hidden", !q || any);
+  $("#dwNew") && ($("#dwNew").onclick = () => newChat(null));
+  $("#dwTemp") && ($("#dwTemp").onclick = () => newChat(null, true));
+  $("#dwFold") && ($("#dwFold").onclick = () => { dwFoldersOpen = !dwFoldersOpen; renderDrawer(); });
+  $$("#dwNewFolder").forEach((b) => (b.onclick = () => { const name = prompt("Navn på projektet:"); if (name && name.trim()) { state.folders = [...folders, { id: uid(), name: name.trim(), instructions: "", createdAt: Date.now() }]; save("folders"); dwFoldersOpen = true; renderDrawer(); } }));
+  $$("#drawer [data-filter]").forEach((b) => (b.onclick = () => { dwFilter = b.dataset.filter; renderDrawer(); }));
+  const si = $("#dwSearch");
+  let st = 0;
+  si.oninput = () => { clearTimeout(st); st = setTimeout(() => { dwQuery = si.value; const pos = si.selectionStart; renderDrawer(); const n = $("#dwSearch"); n.focus(); try { n.setSelectionRange(pos, pos); } catch {} }, 120); };
+  si.onkeydown = (e) => { if (e.key === "Enter") { const first = $("#dwList .dw-item[data-id]"); if (first) openChat(first.dataset.id); } if (e.key === "Escape") { e.stopPropagation(); if (dwQuery) { dwQuery = ""; renderDrawer(); } else closeDrawer(); } };
+  $("#dwClear") && ($("#dwClear").onclick = (e) => { e.preventDefault(); dwQuery = ""; renderDrawer(); $("#dwSearch").focus(); });
+
+  // Slet med Fortryd (i stedet for "Er du sikker?")
+  const remove = (ids) => {
+    const gone = state.conversations.filter((x) => ids.includes(x.id)); if (!gone.length) return;
+    const at = gone.map((x) => state.conversations.indexOf(x));
+    ids.forEach(markConvDeleted);
+    state.conversations = state.conversations.filter((x) => !ids.includes(x.id));
+    if (ids.includes(state.settings.currentConv)) { state.settings.currentConv = null; save("settings"); if (tab === "chat") renderChatAgain(); }
+    save("conversations"); dwSelect = null; renderDrawer();
+    const u = $("#dwUndo"); u.querySelector("span").textContent = gone.length > 1 ? `${gone.length} samtaler slettet` : `"${(gone[0].title || "Samtalen").slice(0, 40)}" slettet`;
+    u.classList.remove("hidden"); clearTimeout(dwUndoT); dwUndoT = setTimeout(() => $("#dwUndo")?.classList.add("hidden"), 7000);
+    u.querySelector("button").onclick = () => {
+      clearTimeout(dwUndoT);
+      gone.forEach((x, i) => { unmarkConvDeleted(x.id); state.conversations.splice(Math.min(at[i], state.conversations.length), 0, x); });
+      save("conversations"); renderDrawer();
+    };
+  };
+  const exportConv = (c) => {
+    const who = (m) => (m.role === "user" ? "Du" : dwAgent(c.agent).name);
+    const md = `# ${c.title || "Samtale"}\n\n` + (c.messages || []).filter((m) => typeof m.content === "string" && (m.role === "user" || m.role === "assistant"))
+      .map((m) => `**${who(m)}** · ${m.ts ? new Date(m.ts).toLocaleString("da-DK") : ""}\n\n${m.content}`).join("\n\n---\n\n");
+    download(`${(c.title || "samtale").replace(/[^\p{L}\p{N} _-]+/gu, "").trim().slice(0, 60) || "samtale"}.md`, md, "text/markdown");
+  };
+  const rename = (id) => {
+    const c = state.conversations.find((x) => x.id === id); const el = $(`#dwList .dw-item[data-id="${id}"] .dw-title`); if (!c || !el) return;
+    const inp = document.createElement("input"); inp.className = "dw-rename"; inp.value = c.title || ""; inp.setAttribute("aria-label", "Nyt navn");
+    el.replaceWith(inp); inp.focus(); inp.select();
+    let done = false;
+    const finish = (ok) => { if (done) return; done = true; const t = inp.value.trim(); if (ok && t && t !== c.title) { c.title = t.slice(0, 80); c.titled = true; save("conversations"); document.dispatchEvent(new CustomEvent("conv-title", { detail: c.id })); } renderDrawer(); };
+    inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") finish(true); if (e.key === "Escape") finish(false); };
+    inp.onclick = (e) => e.stopPropagation();
+    inp.onblur = () => finish(true);
   };
   const closeMenu = () => $("#dwMenu")?.remove();
   const openMenu = (btn, id) => {
@@ -495,28 +582,49 @@ function renderDrawer() {
     const m = document.createElement("div"); m.id = "dwMenu"; m.className = "dw-menu"; m.setAttribute("role", "menu");
     m.innerHTML = `<button data-act="pin" type="button">${ic("pin", 15)} ${c.pinned ? "Fjern fastgørelse" : "Fastgør"}</button>
       <button data-act="rename" type="button">${ic("edit", 15)} Omdøb</button>
-      <button data-act="move" type="button">${ic("book", 15)} Flyt til projekt</button>
+      <button data-act="move" type="button">${ic("book", 15)} ${c.folder ? "Flyt til andet projekt" : "Læg i projekt"}</button>
+      <button data-act="export" type="button">${ic("download", 15)} Gem som tekst</button>
       <button data-act="del" type="button" class="bad">${ic("trash", 15)} Slet</button>`;
     $("#drawer").appendChild(m);
     const r = btn.getBoundingClientRect(), d = $("#drawer").getBoundingClientRect();
-    m.style.top = Math.min(r.bottom - d.top + 4, d.height - m.offsetHeight - 10) + "px"; m.style.right = "12px";
+    m.style.top = Math.max(8, Math.min(r.bottom - d.top + 4, d.height - m.offsetHeight - 10)) + "px"; m.style.right = "12px";
+    m.querySelector("button")?.focus({ preventScroll: true });
     m.onclick = (e) => {
       const act = e.target.closest("[data-act]")?.dataset.act; if (!act) return;
       closeMenu();
       if (act === "pin") { c.pinned = !c.pinned; save("conversations"); renderDrawer(); }
-      if (act === "rename") { const t = prompt("Nyt navn:", c.title || ""); if (t && t.trim()) { c.title = t.trim().slice(0, 80); c.titled = true; save("conversations"); renderDrawer(); document.dispatchEvent(new CustomEvent("conv-title", { detail: c.id })); } }
+      if (act === "rename") rename(id);
       if (act === "move") { dwMoving = id; renderDrawer(); }
-      if (act === "del" && confirm(`Slet "${c.title || "samtalen"}"?`)) { markConvDeleted(id); state.conversations = state.conversations.filter((x) => x.id !== id); if (state.settings.currentConv === id) { state.settings.currentConv = null; save("settings"); if (tab === "chat") renderChatAgain(); } save("conversations"); renderDrawer(); }
+      if (act === "export") exportConv(c);
+      if (act === "del") remove([id]);
     };
+    m.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); closeMenu(); btn.focus(); } };
   };
+  $$("#drawer [data-bulk]").forEach((b) => (b.onclick = () => {
+    const ids = [...(dwSelect || [])]; if (!ids.length) return;
+    if (b.dataset.bulk === "del") remove(ids);
+    if (b.dataset.bulk === "move") { dwMoving = ids; renderDrawer(); }
+    if (b.dataset.bulk === "pin") { const all = ids.every((id) => state.conversations.find((x) => x.id === id)?.pinned); for (const id of ids) { const x = state.conversations.find((y) => y.id === id); if (x) x.pinned = !all; } save("conversations"); dwSelect = null; renderDrawer(); }
+  }));
   $("#drawer").onclick = (e) => { if (!e.target.closest("#dwMenu") && !e.target.closest("[data-more]")) closeMenu(); };
   $("#dwList").onclick = (e) => {
     const ni = e.target.closest("[data-newin]"); if (ni) { e.stopPropagation(); newChat(ni.dataset.newin); return; }
     const more = e.target.closest("[data-more]"); if (more) { e.stopPropagation(); openMenu(more, more.dataset.more); return; }
     const of = e.target.closest("[data-openfolder]"); if (of) { openProject(of.dataset.openfolder); return; }
-    const it = e.target.closest("[data-id]"); if (it) openChat(it.dataset.id);
+    const it = e.target.closest("[data-id]"); if (!it) return;
+    if (dwSelect) { dwSelect.has(it.dataset.id) ? dwSelect.delete(it.dataset.id) : dwSelect.add(it.dataset.id); renderDrawer(); return; }
+    openChat(it.dataset.id);
   };
   $("#dwList").onkeydown = (e) => { if (e.key === "Enter" && e.target.matches("[data-id], [data-openfolder]")) e.target.click(); };
+  // Hold fingeren på en samtale (telefon/iPad) = menuen
+  let lp = 0;
+  $("#dwList").ontouchstart = (e) => { const it = e.target.closest(".dw-item[data-id]"); if (!it || dwSelect) return; clearTimeout(lp); lp = setTimeout(() => { const b = it.querySelector("[data-more]"); if (b) { navigator.vibrate?.(10); openMenu(b, it.dataset.id); it.dataset.lp = "1"; } }, 520); };
+  $("#dwList").ontouchmove = () => clearTimeout(lp);
+  $("#dwList").ontouchend = (e) => { clearTimeout(lp); const it = e.target.closest(".dw-item[data-lp]"); if (it) { delete it.dataset.lp; e.preventDefault(); } };
+  // Stryg til venstre for at lukke menuen
+  const dw = $("#drawer"); let sx = null, sy = 0;
+  dw.ontouchstart = (e) => { if (e.target.closest(".dw-rename, input, select")) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; };
+  dw.ontouchend = (e) => { if (sx == null) return; const t = e.changedTouches[0], dx = t.clientX - sx, dy = Math.abs(t.clientY - sy); sx = null; if (dx < -70 && dy < 50) closeDrawer(); };
 }
 const dwTime = (ts) => { if (!ts) return ""; const d = new Date(ts), now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("da-DK", { day: "numeric", month: "short", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) }); };
 $("#histBtn") && $("#histBtn").addEventListener("click", openDrawer);
@@ -542,7 +650,7 @@ const CMD_ACTIONS = [
   { label: "Live: hvad agenterne laver lige nu", icon: "📡", run: () => go("live") },
   { label: "System: virker alt?", icon: "🩺", run: () => go("system") },
   { label: "SUCCESS MARKETING: dit AI-marketingbureau", icon: "📣", run: () => go("marketing") },
-  { label: "Infrastruktur: computer, telefoner, Google, sociale medier, medier og Mac-server", icon: "🛰️", run: () => go("infrastruktur") },
+  { label: "Infrastruktur: Google-tal, opslag, video og telefonen", icon: "🛰️", run: () => go("infrastruktur") },
   { label: "Bordet: træk tegninger, 3D, grafer og PDF frem med stemmen", icon: "🛰️", run: () => go("bord") },
   { label: "Lærred: Jarvis tegner mens du taler (2D, 3D og video)", icon: "🎨", run: () => go("laerred") },
   { label: "Skriv: Jarvis skriver og designer et dokument mens du taler (PDF)", icon: "✍️", run: () => go("skriv") },
@@ -2545,7 +2653,7 @@ document.addEventListener("click", (e) => {
   const qs = new URLSearchParams(location.search);
   const shared = [qs.get("share_text"), qs.get("share_url")].filter(Boolean).join("\n").trim();
   const wantsVoice = !/[#?&]bolig=/.test(location.hash + location.search) && /voice/i.test(location.hash + location.search);
-  const hashView = (location.hash.match(/^#(marketing|reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|telefon|chat|agents|apps|company|forbind|status|indbakke|invest)$/) || [])[1]
+  const hashView = (location.hash.match(/^#(marketing|reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|telefon|chat|agents|apps|company|forbind|status|indbakke|invest|infrastruktur)$/) || [])[1]
     || (PREVIEW && RENDER[location.hash.slice(1)] ? location.hash.slice(1) : undefined);
   // Bolig: ?bolig=… (bogmærket/iPhone-genvejen på Boligsiden, Boliga m.fl.) eller delt tekst der ligner en boligannonce → boliganalyse i chatten
   // Bogmærket sender siden i #bolig=… (kommer ikke med til serveren, så lange søgesider ikke afvises som "414 URI Too Long"); ?bolig= virker stadig for gamle bogmærker
