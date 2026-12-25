@@ -1,12 +1,17 @@
 # Changelog
 
-## v393 – Ny etage på vinkelhuse
+## v394 – Ny etage på vinkelhuse
 
 - **L-, T- og U-huse kan få en 1. sal med trappe og egne rum.** Etagen lægges over husets største del. Fløjene bliver i ét plan og beholder deres egen tagform, som slutter mod husets mur.
 - **Alle tegninger følger med:** planer, facader, snit, tagplan, spær, 3D og fotobilleder.
 - **Siger ærligt nej**, når fløjens tag ville ramme taget på 1. sal, når et vindue sidder lige dér, hvor etagen skal slutte, og når huset har skrå vægge.
 - **Rettet:** etageareal og rumfang talte garage, udestue og fløj med på alle etager. Bebygget areal i sagsmappen kunne være for stort på vinkelhuse (hele firkanten om huset) og for lille på huse med udestue. Muren over en udestue eller garage blev hvid på fotobilleder.
 - Rettet: efter v391 blev sideskiftets klasse hængende, når chatten åbnede uden animation. Nu ryddes den altid.
+
+## "Find de bedste cases i 8600 Silkeborg" virker (app v393)
+
+- Chatten valgte markedstal (Boligmarked) i stedet for at gennemgå boligerne. Nu går "cases" + by/postnummer altid til områdegennemgangen, som selv henter boligerne til salg. Det gælder, også når AI'en vælger forkert.
+- Markedstal fra Danmarks Statistik prøves op til tre gange, når forbindelsen fejler, og fejlbeskeden er forståelig.
 
 ## Serverbrowser: Jarvis læser sider med JavaScript uden E2B (app v392)
 
