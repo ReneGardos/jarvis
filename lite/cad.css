@@ -127,7 +127,7 @@ body[data-tab="tegning"] .toast { left: 50%; bottom: calc(150px + var(--safe-b))
 
 /* Egenskaber: ø til højre, ark i bunden på telefon */
 .ws .pe-props { position: absolute; z-index: 13; right: calc(var(--gap) + var(--sa-right)); top: 76px; width: 316px; max-height: calc(100% - 100px); overflow: auto; margin: 0; background: var(--panel2); border: 1px solid var(--line-strong); border-radius: 18px; box-shadow: 0 18px 50px rgba(0,0,0,.45); }
-.ws .pe-props:empty { display: none; }
+.ws .pe-props:empty { display: none; } .pe-mere { display: none !important; } .ws .pe-wrap.traekker .pe-props { opacity: .12; pointer-events: none; } .ws .pe-props { transition: opacity .15s; }
 .ws .pe-panel { position: relative; display: grid; gap: 12px; padding: 16px; background: none; border: 0; }
 .ws .pe-panel > .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-right: 44px; }
 .ws .pe-panel > .row > b { flex: 1 1 100%; font-size: 16px; line-height: 28px; }
@@ -271,6 +271,11 @@ body .cad-app.ws .btn { min-height: 44px; padding: 0 16px; border: 0; border-rad
   .ws .pe-showmenu { bottom: auto; top: calc(100% + 8px); max-height: calc(100cqh - 270px); width: min(300px, calc(100cqw - 20px)); }
   .pe-tip { top: auto; bottom: 82px; left: 10px; right: 10px; transform: none; max-width: none; } .pe-tip span { flex: 1; }
   .ws .pe-props { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 56%; border-radius: 20px 20px 0 0; border-inline: 0; border-bottom: 0; z-index: 22; }
+  /* Telefon: kun en smal bjælke, så man kan se det, man har valgt. "Mere" folder resten ud. */
+  .ws .pe-props.smal { bottom: calc(var(--safe-b) + 78px); left: 8px; right: 8px; border-radius: 18px; border: 1px solid var(--line-strong); max-height: none; overflow: hidden; }
+  .ws .pe-props.smal .pe-panel { padding: 7px 8px 7px 14px; gap: 0; } .ws .pe-props.smal .pe-panel > :not(.row):not(.pe-x) { display: none; } .ws .pe-props.smal .pe-panel > .row { flex-wrap: nowrap; gap: 6px; padding-right: 44px; } .ws .pe-props.smal .pe-panel > .row > b { flex: 1 1 0; min-width: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ws .pe-props.smal .pe-panel > .row > .btn { padding: 0 10px; min-height: 42px; flex: 0 0 auto; }
+  .ws .pe-props.smal [data-p="rot"] { display: none; }   /* ⟳ sidder på møblet */
+  .ws .pe-mere { display: inline-flex !important; }
   .ws .pe-palette { grid-template-columns: repeat(4, 1fr); }
   .ws .v3d-views { left: 10px; right: 10px; } .ws .v3d-views button { flex: 1; min-width: 0; padding: 0; }
   .ws .v3d-pad { bottom: 84px; }

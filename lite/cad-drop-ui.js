@@ -1,6 +1,8 @@
 // Træk og slip i Plan (2D) og 3D: knappen "＋ Indsæt" åbner en menu med møbler, inventar, døre og vinduer.
 // Træk et element ud på tegningen og slip det – eller tryk på det og tryk så dér, hvor det skal stå. Regnearbejdet ligger i cad-drop.js.
 import * as D from "./cad-drop.js";
+import * as Y from "./cad-dyn.js";
+import { mountGreb } from "./cad-greb-ui.js";
 import { CATALOG, symbolSVG } from "./cad-items.js";
 
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -23,7 +25,7 @@ const CSS = `
 @media (max-width: 700px) { body:has(#plProeve) .cd-btn { top: 64px; } body:has(#plProeve) .cd-btn.k3d, body:has(#plProeve) .cd-undo { top: 120px; } body:has(#plProeve) .cd-menu, body:has(#plProeve) .cd-hint { top: 116px; } .cd-btn span { display: none; } .cd-btn { padding: 0 10px; } }`;
 
 // Fælles tilstand for Plan og 3D: hvad der er valgt i menuen, og hvilket møbel der sidst blev sat ind i 3D
-const S = { kat: 0, armed: null, sel3d: null, selOp: null, selV: null, roots: new Map() };
+const S = { kat: 0, armed: null, sel3d: null, selOp: null, selV: null, selRum: null, roots: new Map() };
 const thumb = (t) => (t.slags === "vaeg" ? `<svg viewBox="0 0 100 44" aria-hidden="true"><rect x="8" y="6" width="84" height="32" fill="none" stroke="#9aa7b8" stroke-width="3"/><line x1="50" y1="6" x2="50" y2="${t.type === "kortvaeg" ? 24 : 38}" stroke="#4ade80" stroke-width="5"/></svg>` : t.slags === "aabning"
   ? `<svg viewBox="0 0 100 44" aria-hidden="true"><line x1="6" y1="30" x2="94" y2="30" stroke="#9aa7b8" stroke-width="7"/><line x1="${50 - Math.min(38, t.w / 60)}" y1="30" x2="${50 + Math.min(38, t.w / 60)}" y2="30" stroke="${D.AABNINGER[t.type].o.type === "door" ? "#fbbf24" : "#40c8ff"}" stroke-width="7"/>${D.AABNINGER[t.type].o.type === "door" ? `<path d="M${50 - Math.min(38, t.w / 60)} 30 A 22 22 0 0 1 ${50 - Math.min(38, t.w / 60) + 22} 8" fill="none" stroke="#cfd8e3" stroke-width="1.5"/>` : ""}</svg>`
   : `<svg viewBox="${-t.w / 2 - 80} ${-t.d / 2 - 80} ${t.w + 160} ${t.d + 160}" aria-hidden="true">${symbolSVG({ id: "p", type: t.type, x: 0, y: 0, w: t.w, d: t.d, rot: 0 }, { sw: Math.max(t.w, t.d) / 40, cls: "pal-sym" })}</svg>`);
@@ -40,12 +42,15 @@ function hud(f, skaerm = null, tekst = null) {
   const pille = (x, y, t, bg, c = "") => { const w = t.length * 7.6 + 16; return `<rect x="${x - w / 2}" y="${y - 12}" width="${w}" height="24" rx="12" fill="${bg}"/><text x="${x}" y="${y}"${c ? ` class="${c}"` : ""}>${esc(t)}</text>`; };
   let h = ""; if (f && !f.fejl && skaerm) { const col = FARVE[f.status] || FARVE.ok, P = f.hjoerner.map(([x, y]) => skaerm(x, y).map((v) => Math.round(v * 10) / 10));
     h += `<polygon points="${P.map((p) => p.join()).join(" ")}" fill="${col}" fill-opacity=".22" stroke="${col}" stroke-width="2.5" stroke-linejoin="round"/>`;
+    for (const l of f.linjer || []) { const a = skaerm(...l.a), b = skaerm(...l.b); h += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#ff5fd2" stroke-width="2"/>`; }
     for (const q of f.maal || []) { const a = skaerm(...q.a), b = skaerm(...q.b); if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 26) continue; h += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#fff" stroke-width="1.6" stroke-dasharray="5 4"/>` + pille((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, cm(q.mm), q.mm < 600 && f.slags === "moebel" ? "rgba(190,70,20,.95)" : "rgba(13,22,32,.9)"); } }
-  if (tekst) { const x = Math.max(tekst.t.length * 3.8 + 14, Math.min(innerWidth - tekst.t.length * 3.8 - 14, tekst.x)); h += pille(x, Math.max(20, tekst.y - 56), tekst.t, tekst.nej ? "#ff8b8b" : f?.status === "optaget" ? "#ffb020" : "#40e0ff", "b"); }
+  if (tekst?.t) { const x = Math.max(tekst.t.length * 3.8 + 14, Math.min(innerWidth - tekst.t.length * 3.8 - 14, tekst.x)); h += pille(x, Math.max(20, tekst.y - 56), tekst.t, tekst.nej ? "#ff8b8b" : f?.status === "optaget" ? "#ffb020" : "#40e0ff", "b"); }
   hudEl.innerHTML = h; }
 /** Plan-editoren melder ind, mens et møbel trækkes på planen. */
-export function planHud(f) { const r = S.roots.get("plan"); if (f && r) hud(f, r.ctx.skaerm); else hud(null); }
-const kortTekst = (navn, f) => (f.fejl ? f.fejl.split(/ – |\. /)[0].replace(/\.$/, "") : f.status === "optaget" ? `${navn} – her står noget` : f.vedVaeg ? `${navn} – op ad væggen` : navn);
+export function planHud(f, tekst = null) { const r = S.roots.get("plan"); if (f && r) hud(f, r.ctx.skaerm, tekst); else hud(null); }
+/** Plan-editoren melder ind, hver gang planen er tegnet: det valgte får greb og skrivbare mål. */
+export function planTegnet(valg, m, traekkes) { S.roots.get("plan")?.greb?.tegn(valg, m, traekkes); }
+const kortTekst = (navn, f) => (f.fejl ? f.fejl.split(/ – |\. /)[0].replace(/\.$/, "") : f.status === "optaget" ? `${navn} – her står noget` : f.note ? `${navn} – ${f.note}` : f.vedVaeg ? `${navn} – op ad væggen` : navn);
 /** Kald højst fn én gang pr. billede, med de nyeste værdier. */
 const pr = (fn) => { let id = 0, a = null; const g = (...x) => { a = x; id ||= requestAnimationFrame(() => { id = 0; fn(...a); }); }; g.stop = () => { cancelAnimationFrame(id); id = 0; }; return g; };
 const flade = (x, y) => { for (const r of S.roots.values()) { if (!r.box.isConnected || !r.box.getBoundingClientRect().width) continue; const pt = r.ctx.pointAt(x, y); if (pt) return { r, pt }; } return null; };
@@ -68,7 +73,7 @@ export function mountDrop(box, ctx) {
   const M = D.dropMenu(), ac = new AbortController(), sig = { signal: ac.signal }, mk = (cls, tag = "div") => { const e = document.createElement(tag); e.className = cls + (ctx.kind === "3d" ? " k3d" : ""); box.appendChild(e); return e; };
   const btn = mk("cd-btn", "button"); btn.type = "button"; btn.setAttribute("aria-expanded", "false"); btn.setAttribute("aria-label", "Indsæt møbler, døre og vinduer"); btn.innerHTML = `<b>+</b><span>Indsæt</span>`;
   const menu = mk("cd-menu"), hint = mk("cd-hint"), bar = mk("cd-bar"), fortryd = ctx.kind === "3d" && ctx.undo ? mk("cd-undo", "button") : null; hint.hidden = bar.hidden = true;
-  if (fortryd) { fortryd.type = "button"; fortryd.textContent = "↶"; fortryd.setAttribute("aria-label", "Fortryd"); fortryd.onclick = () => { S.sel3d = S.selOp = S.selV = null; ctx.undo(); paint(); }; }
+  if (fortryd) { fortryd.type = "button"; fortryd.textContent = "↶"; fortryd.setAttribute("aria-label", "Fortryd"); fortryd.onclick = () => { S.sel3d = S.selOp = S.selV = S.selRum = null; ctx.undo(); paint(); }; }
   const open = (on) => { menu.classList.toggle("on", on); btn.setAttribute("aria-expanded", String(on)); if (on) { fill(); ctx.aabnet?.(); } };
   const fill = () => { const g = M[S.kat] || M[0];
     menu.innerHTML = `<header><select aria-label="Vælg slags">${M.map((x, i) => `<option value="${i}"${i === S.kat ? " selected" : ""}>${esc(x.navn)} (${x.ting.length})</option>`).join("")}</select><small>Træk et element ud på tegningen og slip det (med finger: hold et øjeblik, og træk så) – eller tryk på det, og tryk dér, hvor det skal stå.</small></header>
@@ -106,16 +111,21 @@ export function mountDrop(box, ctx) {
     if (vg) { ctx.mark?.(); bar.hidden = false; bar.innerHTML = `<span>Væg ${cm(Math.hypot(vg.x2 - vg.x1, vg.y2 - vg.y1))} · træk den</span><button type="button" class="slet" data-a="slet">Slet</button><button type="button" class="ok" data-a="ok" aria-label="Færdig">✓</button>`;
       bar.querySelector('[data-a="slet"]').onclick = () => { const r = D.sletVaeg(ctx.get(), S.selV); S.selV = null; if (r.m) { ctx.set(r.m); ctx.toast(r.tekst); } paint(); };
       bar.querySelector('[data-a="ok"]').onclick = () => { S.selV = null; paint(); }; return; }
+    const rum = ctx.kind === "3d" && S.selRum ? Y.rumVed(ctx.get(), S.selRum) : null;
+    if (rum) { ctx.mark?.(); bar.hidden = false; bar.innerHTML = `<span>${esc(rum.navn)} ${m2(rum.areal)} · tryk på et mål</span><button type="button" class="ok" data-a="ok" aria-label="Færdig">✓</button>`; bar.querySelector('[data-a="ok"]').onclick = () => { S.selRum = null; paint(); }; return; }
     const op = ctx.kind === "3d" && S.selOp ? ctx.get().walls?.[S.selOp.i]?.openings?.[S.selOp.j] : null; ctx.mark?.();
     if (op) { bar.hidden = false; bar.innerHTML = `<span>${op.type === "door" ? "Dør" : "Vindue"} ${Math.round(op.width / 10)} cm · træk for at flytte</span><button type="button" class="slet" data-a="slet">Slet</button><button type="button" class="ok" data-a="ok" aria-label="Færdig">✓</button>`;
       bar.querySelector('[data-a="slet"]').onclick = () => { const r = D.sletAabning(ctx.get(), S.selOp.i, S.selOp.j); S.selOp = null; if (r.m) { ctx.set(r.m); ctx.toast(r.tekst); } paint(); };
       bar.querySelector('[data-a="ok"]').onclick = () => { S.selOp = null; paint(); }; return; }
     const t = ctx.kind === "3d" && S.sel3d ? (ctx.get().items || []).find((x) => x.id === S.sel3d) : null; bar.hidden = !t;
-    if (t) { bar.innerHTML = `<span>${esc(CATALOG[t.type]?.navn || t.type)}</span><button type="button" data-a="drej">Drej</button><button type="button" class="slet" data-a="slet">Slet</button><button type="button" class="ok" data-a="ok" aria-label="Færdig">✓</button>`;
-      bar.querySelector('[data-a="drej"]').onclick = () => { const r = D.drej(ctx.get(), t.id); if (r.m) ctx.set(r.m); };
+    if (t) { bar.innerHTML = `<span>${esc(CATALOG[t.type]?.navn || t.type)}</span><button type="button" data-a="drej">Drej</button><button type="button" data-a="kopi">Kopi</button><button type="button" class="slet" data-a="slet">Slet</button><button type="button" class="ok" data-a="ok" aria-label="Færdig">✓</button>`;
+      bar.querySelector('[data-a="drej"]').onclick = () => { const r = Y.drej90(ctx.get(), t.id); if (r.m) ctx.set(r.m); };
+      bar.querySelector('[data-a="kopi"]').onclick = () => { const r = Y.kopier(ctx.get(), t.id); if (r.fejl) return ctx.toast("⚠️ " + r.fejl); S.sel3d = r.id; ctx.set(r.m); ctx.toast("✓ " + r.tekst); paint(); };
       bar.querySelector('[data-a="slet"]').onclick = () => { const r = D.slet(ctx.get(), t.id); S.sel3d = null; if (r.m) { ctx.set(r.m); ctx.toast("Slettet. Fortryd med ↶."); } paint(); };
       bar.querySelector('[data-a="ok"]').onclick = () => { S.sel3d = null; paint(); }; } };
-  const root = { paint, box, ctx, off: () => { ac.abort(); for (const e of [btn, menu, hint, bar, fortryd]) e?.remove(); if (S.roots.get(ctx.kind) === root) S.roots.delete(ctx.kind); } }; S.roots.set(ctx.kind, root); paint();
+  // Greb og skrivbare mål på det valgte
+  const greb = ctx.proev && ctx.surface ? mountGreb(box, { surface: ctx.surface, get: ctx.get, skaerm: ctx.skaerm, pointAt: ctx.pointAt, proev: ctx.proev, laeg: ctx.laeg, toast: ctx.toast, hud: (f, t) => hud(f, ctx.skaerm, t) }) : null;
+  const root = { paint, box, ctx, greb, off: () => { ac.abort(); greb?.off(); for (const e of [btn, menu, hint, bar, fortryd]) e?.remove(); if (S.roots.get(ctx.kind) === root) S.roots.delete(ctx.kind); } }; S.roots.set(ctx.kind, root); paint();
   return root;
 }
 
@@ -142,12 +152,15 @@ export function attach3d(v, ctx) {
     if (!mark) { mark = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0x40e0ff, transparent: true, opacity: 0.42, depthTest: false })); mark.renderOrder = 30; mark.userData.deco = true; v.scene.add(mark); }
     mark.scale.set(l, h, (w.thickness || (w.type === "int" ? 108 : 300)) + ekstra); mark.position.set(w.x1 + ux * p, z + h / 2, -(w.y1 + uy * p)); mark.rotation.y = Math.atan2(uy, ux); mark.visible = true; v.render(); };
   const visOp = (w, o) => kasse(w, o.width + 80, (o.height || 2100) + 80, (o.sill || 0) - 40, o.pos, 140), visV = (w) => { const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1); kasse(w, L, H() + 20, 0, L / 2, 30); };
-  const valgt = () => { const W = ctx.get().walls || []; if (S.selV != null && W[S.selV]) return visV(W[S.selV]); const w = S.selOp && W[S.selOp.i], o = w?.openings?.[S.selOp.j]; if (o) visOp(w, o); else skjul(); };
+  const valgt = () => { if (!laast) root?.greb?.tegn(S.sel3d ? { item: S.sel3d } : S.selOp ? { open: S.selOp } : S.selV != null ? { wall: S.selV } : S.selRum ? { rum: S.selRum } : null); const W = ctx.get().walls || []; if (S.selV != null && W[S.selV]) return visV(W[S.selV]); const w = S.selOp && W[S.selOp.i], o = w?.openings?.[S.selOp.j]; if (o) visOp(w, o); else skjul(); };
   // Det møbel, der er på vej ind fra menuen, står i rummet i rigtig størrelse, før det slippes
   let gaest = null; const vaekGaest = () => { if (!gaest) return; v.scene.remove(gaest.o); gaest.o.traverse((x) => x.geometry?.dispose?.()); gaest = null; v.render(); };
   const vis = (f, type) => { if (!f) { vaekGaest(); return valgt(); } if (f.slags === "aabning") return visOp(f.w, f.o); if (f.slags === "vaeg") return visV(f.w);
     if (gaest?.type !== type) { vaekGaest(); const o = v.lavMoebel({ type, w: f.w, d: f.d, id: "gaest" }); v.scene.add(o); gaest = { type, o }; } gaest.o.position.set(f.x, 8, -f.y); gaest.o.rotation.y = (f.rot * Math.PI) / 180; v.render(); };
-  const root = mountDrop(v.box, { kind: "3d", get: ctx.get, set: ctx.set, toast: ctx.toast, undo: ctx.undo, canUndo: ctx.canUndo, pointAt, skaerm, vis, surface: cv, before: tagAf, aabnet: () => { tagAf(); v.sePaaGulvet?.(); }, placed: (id) => { S.sel3d = id; S.selOp = S.selV = null; root.paint(); }, mark: valgt });
+  const proev = (m, f) => { if (m && f?.slags === "aabning") return visOp(f.w, f.o); v.proev(m || ctx.get()); if (!m) valgt(); };
+  const laeg = (m, tekst, r) => { if (S.selV != null && r?.i != null) S.selV = r.i; ctx.set(m); if (tekst) ctx.toast("✓ " + tekst); root.paint(); };
+  let laast = false, root = null; const laas = () => { laast = true; root?.greb?.tegn(null); };   // mens noget trækkes, viser kun hud-laget mål
+  root = mountDrop(v.box, { proev, laeg, kind: "3d", get: ctx.get, set: ctx.set, toast: ctx.toast, undo: ctx.undo, canUndo: ctx.canUndo, pointAt, skaerm, vis, surface: cv, before: tagAf, aabnet: () => { tagAf(); v.sePaaGulvet?.(); }, placed: (id) => { S.sel3d = id; S.selOp = S.selV = S.selRum = null; root?.paint(); }, mark: valgt });
   // Til afprøvning: hvor på skærmen ligger et punkt i tegningen (x, y, højde)?
   v.box.__cd = { skaerm };
   const sigte = () => [[ray.ray.origin.x, -ray.ray.origin.z, ray.ray.origin.y], [ray.ray.direction.x, -ray.ray.direction.z, ray.ray.direction.y]];
@@ -155,31 +168,32 @@ export function attach3d(v, ctx) {
   const foelg = (e, flyt, slut) => { const g = pr(flyt); const mv = (ev) => { if (ev.pointerId !== e.pointerId) return; ev.preventDefault(); g(ev.clientX, ev.clientY); }, op = (ev) => { if (ev.pointerId !== e.pointerId) return; removeEventListener("pointermove", mv, true); removeEventListener("pointerup", op); removeEventListener("pointercancel", op); g.stop(); hud(null); slut(ev.clientX, ev.clientY, ev.type === "pointercancel"); };
     addEventListener("pointermove", mv, { passive: false, capture: true }); addEventListener("pointerup", op); addEventListener("pointercancel", op); };   // capture: før spærringen herunder
   // Mens noget trækkes, må kameraet ikke dreje med
-  let laast = false; cv.addEventListener("pointermove", (e) => { if (laast) e.stopImmediatePropagation(); }, { ...sig, capture: true });
-  const vaelg = (d) => { S.sel3d = S.selOp = S.selV = null; Object.assign(S, d); root.paint(); };
-  const traekAabning = (e, a) => { laast = true; const navn = a.o.type === "door" ? "Dør" : "Vindue"; let sidst = null, roert = false; vaelg({ selOp: { i: a.i, j: a.j } });
+  cv.addEventListener("pointermove", (e) => { if (laast) e.stopImmediatePropagation(); }, { ...sig, capture: true });
+  const vaelg = (d) => { S.sel3d = S.selOp = S.selV = S.selRum = null; Object.assign(S, d); root.paint(); };
+  const traekAabning = (e, a) => { laas(); const navn = a.o.type === "door" ? "Dør" : "Vindue"; let sidst = null, roert = false; vaelg({ selOp: { i: a.i, j: a.j } });
     foelg(e, (x, y) => { if (!roert && Math.hypot(x - e.clientX, y - e.clientY) < 5) return; roert = true; if (!aim(x, y)) return; const p = D.punktPaaVaeg(ctx.get(), a.i, ...sigte()); if (!p) return; const f = D.forhaandsvisAabning(ctx.get(), a.i, a.j, p); if (!f.fejl) { sidst = p; visOp(f.w, f.o); } hud(f, skaerm, { x, y, t: kortTekst(navn, f), nej: !!f.fejl }); },
       (x, y, afbrudt) => { laast = false; if (afbrudt || !sidst) return root.paint(); const r = D.flytAabning(ctx.get(), a.i, a.j, sidst); if (r.fejl) { ctx.toast("⚠️ " + r.fejl); return root.paint(); } S.selOp = null; ctx.set(r.m); ctx.toast("✓ " + r.tekst); }); };
-  const traekVaeg = (e, i) => { laast = true; const p0 = pointAt(e.clientX, e.clientY), w = ctx.get().walls[i], lod = Math.abs(w.x1 - w.x2) <= 5; let sidst = null, rum = [], t0 = 0, roert = false; vaelg({ selV: i }); if (!p0) { laast = false; return; }
+  const traekVaeg = (e, i) => { laas(); const p0 = pointAt(e.clientX, e.clientY), w = ctx.get().walls[i], lod = Math.abs(w.x1 - w.x2) <= 5; let sidst = null, rum = [], t0 = 0, roert = false; vaelg({ selV: i }); if (!p0) { laast = false; return; }
     foelg(e, (x, y) => { if (!roert && Math.hypot(x - e.clientX, y - e.clientY) < 5) return; roert = true; const p = pointAt(x, y); if (!p) return; const til = [w.x1 + (lod ? p[0] - p0[0] : 0), w.y1 + (lod ? 0 : p[1] - p0[1])], nu = performance.now(), tung = nu - t0 > 140, r = D.flytVaeg(ctx.get(), i, til, { rum: tung }); if (r.fejl) return hud(null, null, { x, y, t: kortTekst("Væg", r), nej: true });
-        if (tung) { rum = r.rum; t0 = performance.now(); } sidst = til; const n = r.m.walls[i], t = (n.thickness || 108) / 2, b = [Math.min(n.x1, n.x2), Math.min(n.y1, n.y2), Math.max(n.x1, n.x2), Math.max(n.y1, n.y2)], mx = (b[0] + b[2]) / 2, my = (b[1] + b[3]) / 2; visV(n);
-        hud({ slags: "vaeg", hjoerner: lod ? [[b[0] - t, b[1]], [b[0] + t, b[1]], [b[0] + t, b[3]], [b[0] - t, b[3]]] : [[b[0], b[1] - t], [b[2], b[1] - t], [b[2], b[1] + t], [b[0], b[1] + t]], status: "ok", maal: D.afstande({ walls: r.m.walls.filter((_, k) => k !== i) }, lod ? [mx - t, my, mx + t, my] : [mx, my - t, mx, my + t]).filter((q) => (lod ? "ew" : "ns").includes(q.side)) }, skaerm, { x, y, t: rum.length ? rum.slice(0, 2).map((q) => `${q.navn} ${m2(q.efter)}`).join(" · ") : r.d ? `${r.d > 0 ? "+" : "−"}${cm(Math.abs(r.d))}` : "Væg" }); },
-      (x, y, afbrudt) => { laast = false; if (afbrudt || !sidst) return root.paint(); const r = D.flytVaeg(ctx.get(), i, sidst); if (r.fejl) { ctx.toast("⚠️ " + r.fejl); return root.paint(); } if (!r.d) return root.paint(); S.selV = null; ctx.set(r.m); ctx.toast(`✓ ${r.tekst}${r.rum.length ? " " + r.rum.slice(0, 2).map((q) => `${q.navn}: ${m2(q.foer)} → ${m2(q.efter)}`).join(" · ") : ""}`); }); };
+        if (tung) { rum = r.rum; t0 = performance.now(); } sidst = til; visV(r.m.walls[r.i ?? i]); if (r.moebler) v.proev(r.m);
+        hud(Y.vaegVisning(r.m, r.i ?? i), skaerm, { x, y, t: rum.length ? rum.slice(0, 2).map((q) => `${q.navn} ${m2(q.efter)}`).join(" · ") : r.d ? `${r.d > 0 ? "+" : "−"}${cm(Math.abs(r.d))}` : "Væg" }); },
+      (x, y, afbrudt) => { laast = false; if (afbrudt || !sidst) { v.proev(ctx.get()); return root.paint(); } const r = D.flytVaeg(ctx.get(), i, sidst); if (r.fejl) { ctx.toast("⚠️ " + r.fejl); return root.paint(); } if (!r.d) return root.paint(); S.selV = r.i; ctx.set(r.m); ctx.toast(`✓ ${r.tekst}${r.rum.length ? " " + r.rum.slice(0, 2).map((q) => `${q.navn}: ${m2(q.foer)} → ${m2(q.efter)}`).join(" · ") : ""}`); }); };
   // Træk i et møbel, en dør, et vindue eller en indervæg. Et tryk vælger (Drej / Slet).
   cv.addEventListener("pointerdown", (e) => {
     if (S.armed || v.busy() || laast || e.button > 0 || !e.isPrimary || !aim(e.clientX, e.clientY)) return; const o = itemAt(e.clientX, e.clientY);
-    if (!o) { const tag = { tag: document.querySelector('.v3d-laymenu [data-v="roof"]')?.getAttribute("aria-pressed") === "true" }; aim(e.clientX, e.clientY); const a = D.aabningISigte(ctx.get(), ...sigte(), tag), i = a ? null : D.vaegISigte(ctx.get(), ...sigte(), tag); if (!a && i == null) return;
-      const er = a ? S.selOp?.i === a.i && S.selOp?.j === a.j : S.selV === i, start = (ev) => (a ? traekAabning(ev, a) : traekVaeg(ev, i));
+    if (!o) { const tag = { tag: document.querySelector('.v3d-laymenu [data-v="roof"]')?.getAttribute("aria-pressed") === "true" }; aim(e.clientX, e.clientY); const a = D.aabningISigte(ctx.get(), ...sigte(), tag), i = a ? null : D.vaegISigte(ctx.get(), ...sigte(), tag); if (!a && i == null) { // et tryk på gulvet i et rum viser rummets mål
+        const p = tag.tag ? null : pointAt(e.clientX, e.clientY); if (!p) return; const op = (ev) => { if (ev.pointerId !== e.pointerId) return; removeEventListener("pointerup", op); removeEventListener("pointercancel", op); if (ev.type !== "pointerup" || Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > 8) return; const r = Y.rumVed(ctx.get(), p); if (r || S.sel3d || S.selOp || S.selV != null || S.selRum) vaelg(r ? { selRum: p } : {}); }; addEventListener("pointerup", op); addEventListener("pointercancel", op); return; }
+      const er = !a && ctx.get().walls[i].type !== "int" ? false : a ? S.selOp?.i === a.i && S.selOp?.j === a.j : S.selV === i, start = (ev) => (a ? traekAabning(ev, a) : traekVaeg(ev, i));
       if (er || (a && e.pointerType === "mouse")) { e.stopImmediatePropagation(); e.preventDefault(); return start(e); }
       // Ellers: hold et øjeblik, så griber man fat. Et strøg drejer stadig huset, og et kort tryk vælger.
       const x0 = e.clientX, y0 = e.clientY; let xy = e, ur = 0; const mv = (ev) => { if (ev.pointerId !== e.pointerId) return; xy = ev; if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) slip(); }, op = (ev) => { if (ev.pointerId !== e.pointerId) return; slip(); if (ev.type === "pointerup") vaelg(a ? { selOp: { i: a.i, j: a.j } } : { selV: i }); }, slip = () => { clearTimeout(ur); removeEventListener("pointermove", mv); removeEventListener("pointerup", op); removeEventListener("pointercancel", op); };
       addEventListener("pointermove", mv); addEventListener("pointerup", op); addEventListener("pointercancel", op); ur = setTimeout(() => { slip(); v.stop?.(); try { navigator.vibrate?.(12); } catch {} start(xy); }, 260); return; }
     const p0 = pointAt(e.clientX, e.clientY); if (!p0) return; e.stopImmediatePropagation(); e.preventDefault();
-    const id = o.userData.itemId, t = (ctx.get().items || []).find((q) => q.id === id); if (!t) return; const off = [t.x - p0[0], t.y - p0[1]], navn = D.navnAf(t.type); let sidst = null; laast = true;
-    foelg(e, (x, y) => { if (!sidst && Math.hypot(x - e.clientX, y - e.clientY) < 6) return; const p = pointAt(x, y); if (!p) return; const f = D.forhaandsvis(ctx.get(), t.type, [p[0] + off[0], p[1] + off[1]], { id }); if (f.fejl) return; sidst = [f.x, f.y]; o.position.set(f.x, o.position.y, -f.y); o.rotation.y = (f.rot * Math.PI) / 180; v.render(); hud(f, skaerm, { x, y, t: kortTekst(navn, f) }); },
+    const id = o.userData.itemId, t = (ctx.get().items || []).find((q) => q.id === id); if (!t) return; const off = [t.x - p0[0], t.y - p0[1]], navn = D.navnAf(t.type); let sidst = null; laas();
+    foelg(e, (x, y) => { if (!sidst && Math.hypot(x - e.clientX, y - e.clientY) < 6) return; const p = pointAt(x, y); if (!p) return; const f = D.forhaandsvis(ctx.get(), t.type, [p[0] + off[0], p[1] + off[1]], { id }); if (f.fejl) return; sidst = [p[0] + off[0], p[1] + off[1]]; o.position.set(f.x, o.position.y, -f.y); o.rotation.y = (f.rot * Math.PI) / 180; v.render(); hud(f, skaerm, { x, y, t: kortTekst(navn, f) }); },
       (x, y, afbrudt) => { laast = false; if (!sidst) { if (!afbrudt) vaelg({ sel3d: id }); return; } const tilbage = () => { o.position.set(t.x, o.position.y, -t.y); o.rotation.y = ((t.rot || 0) * Math.PI) / 180; v.render(); }; if (afbrudt) return tilbage();
-        const r = D.flyt(ctx.get(), id, sidst); if (r.fejl) { tilbage(); return ctx.toast("⚠️ " + r.fejl); } if (/rykket/.test(r.tekst)) ctx.toast(r.tekst); S.selOp = S.selV = null; S.sel3d = id; ctx.set(r.m); root.paint(); });
+        const r = D.flyt(ctx.get(), id, sidst); if (r.fejl) { tilbage(); return ctx.toast("⚠️ " + r.fejl); } if (/rykket/.test(r.tekst)) ctx.toast(r.tekst); S.selOp = S.selV = S.selRum = null; S.sel3d = id; ctx.set(r.m); root.paint(); });
   }, { ...sig, capture: true });
   v.signal.addEventListener("abort", () => { hud(null); root?.off(); });
-  return { pointAt, itemAt, paint: () => root?.paint() };
+  return { pointAt, itemAt, paint: () => root?.paint(), fulgt: () => { if (!laast) root?.greb?.tegn(); } };
 }
