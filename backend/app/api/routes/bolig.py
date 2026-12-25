@@ -133,11 +133,11 @@ class ScanIn(BaseModel):
 
 
 @router.get("/annoncer")
-async def annoncer(omraade: str):
-    """Jarvis henter selv boligerne til salg i området (Boligsiden/Boliga i serverbrowseren) – teksten læses af appen."""
+async def annoncer(omraade: str, kategori: str = "hus"):
+    """Jarvis henter selv boligerne til salg i området (Boligas/Boligsidens data, ellers en søgeside i serverbrowseren)."""
     if not 2 <= len(omraade.strip()) <= 80:
         raise HTTPException(400, "Skriv et postnummer eller en by")
-    return await _safe(BK.listing_pages(omraade.strip()))
+    return await _safe(BK.listing_pages(omraade.strip(), kategori[:20]))
 
 
 @router.post("/area-scan")
