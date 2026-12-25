@@ -334,7 +334,7 @@ body:not(.cad-max) .ws-top #wsBack { display: none; }
   .ws .ws-askbtn { display: grid !important; } .ws .cad-ask { display: none !important; } .ws.asking .cad-ask { display: flex !important; }
 }
 /* Etagevælger: øverst til venstre, fri af vejledningen og fortryd-knapperne */
-.ws .lvl-sw { left: calc(var(--gap) + var(--sa-left)); top: var(--gap); transform: none; flex-direction: row-reverse; z-index: 9; background: var(--island); border-color: var(--line-strong); backdrop-filter: none; }
+.ws .lvl-sw { left: calc(var(--gap) + 118px + var(--sa-left)); top: var(--gap); transform: none; flex-direction: row-reverse; z-index: 9; background: var(--island); border-color: var(--line-strong); backdrop-filter: none; }
 .ws .lvl-sw button { min-height: 42px; padding: 0 13px; color: var(--text-dim); font: 600 13.5px var(--ui); } .ws .lvl-sw button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent-ink); }
 @container ws (max-width: 699px) { .ws .lvl-sw { left: 72px; } .ws .lvl-sw button { padding: 0 9px; } .ws .lvl-sw:has(:nth-child(3)) { left: var(--gap); top: calc(var(--gap) + 60px); flex-direction: column; } }
 @container ws (min-width: 700px) and (max-height: 520px) { .ws .lvl-sw { left: calc(160px + var(--sa-left)); } }

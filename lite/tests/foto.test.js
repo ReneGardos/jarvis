@@ -49,3 +49,23 @@ test("have, lys og materialer: ingen strå på belægningen, solen står aldrig 
 test("din egen vinkel får skærmens facon og samme antal billedpunkter", async () => {
   const S = await fotoScene(m, { billeder: [], egen: { pos: [5, -12, 1.7], maal: [8, 4, 1.5], linse: 40, asp: 0.6, ude: true } }); assert.equal(S.kameraer.length, 1); assert.equal(S.kameraer[0].titel, "Din vinkel"); const M = maalTil(S.kameraer[0], STR.god); assert.ok(M.h > M.w); assert.ok(Math.abs((M.w * M.h) / (STR.god.w * STR.god.h) - 1) < 0.03);
 });
+
+// ---------------- Grunden, taget og trapperne ----------------
+import { skjult, tagUnder, trapper } from "../foto-grund.js";
+import { stairSteps } from "../levels.js";
+const medAlt = () => { const b = bounds(m); return { ...m, addons: [{ type: "solceller", n: 6 }, { type: "skorsten", n: 1 }, { type: "ovenlys", n: 2 }, { type: "carport", n: 1 }], site: { udhuse: [{ type: "Udhus", pts: [[b.minX, b.minY - 9000], [b.minX + 4000, b.minY - 9000], [b.minX + 4000, b.minY - 6000], [b.minX, b.minY - 6000]] }, { type: "Drivhus", pts: [[b.maxX, b.maxY + 6000], [b.maxX + 2500, b.maxY + 6000], [b.maxX + 2500, b.maxY + 8000]] }, { type: "Skur", pts: [[1, 1]] }], elementer: [{ id: "t", type: "terrasse", x0: b.minX, y0: b.maxY + 200, x1: b.minX + 5000, y1: b.maxY + 4200 }, { id: "i", type: "indkoersel", x0: b.maxX - 3000, y0: b.minY - 7000, x1: b.maxX, y1: b.minY - 200 }] } }; };
+test("udhuse, solceller, terrasse og carport kommer med på rette sted, og solceller ligger fladt på taget", async () => {
+  const M = medAlt(), b = bounds(M), S = await fotoScene(M, { billeder: ["gade", "have", "luft"] }); for (const k of ["skur", "udtag", "stolpe", "solcelle", "ovenlys", "skorsten", "traeterrasse"]) assert.ok(S.dele.some((d) => d.mat === k), k); for (const d of S.dele) assert.ok(d.v.every(Number.isFinite) && d.f.every((q) => q.every((i) => i < d.v.length / 3)), d.mat);
+  const s = S.dele.find((d) => d.mat === "skur"); near(Math.min(...akse(s, 0)), b.minX / 1000, 0.001); near(Math.max(...akse(s, 1)), (b.minY - 6000) / 1000, 0.001);
+  const tag = S.dele.find((d) => d.mat === "tag"), T = tag.f.flatMap((f) => f.slice(1, -1).map((_, i) => [f[0], f[i + 1], f[i + 2]].map((j) => tag.v.slice(j * 3, j * 3 + 3).map((v) => v * 1000)))), p = S.dele.find((d) => d.mat === "solcelle"); assert.ok(p.v.length / 24 >= 10, "for få solceller");
+  for (let i = 0; i < p.v.length; i += 3) { const t = tagUnder(T, p.v[i] * 1000, p.v[i + 1] * 1000); assert.ok(t && p.v[i + 2] * 1000 - t.z > 0 && p.v[i + 2] * 1000 - t.z < 110, "solcellen svæver eller stikker ned i taget"); }
+  for (const k of S.kameraer) assert.ok(skjult(k.pos, S.hus, [{ x0: b.minX, y0: b.minY - 9000, x1: b.minX + 4000, y1: b.minY - 6000, h: 2200 }]) < 100, k.navn);
+});
+test("står et udhus lige foran kameraet, vælges en anden vinkel", async () => {
+  const fri = (await fotoScene(m, { billeder: ["gade"] })).kameraer[0], h = (await fotoScene(m, { billeder: ["gade"] })).hus, q = [(fri.pos[0] * 2 + (h.x0 + h.x1) / 2) / 3, (fri.pos[1] * 2 + (h.y0 + h.y1) / 2) / 3].map((v) => v * 1000), u = [[q[0] - 1500, q[1] - 1500], [q[0] + 1500, q[1] - 1500], [q[0] + 1500, q[1] + 1500], [q[0] - 1500, q[1] + 1500]];
+  const ny = (await fotoScene({ ...m, site: { udhuse: [{ type: "Udhus", pts: u }] } }, { billeder: ["gade"] })).kameraer[0], sp = [{ x0: u[0][0], y0: u[0][1], x1: u[2][0], y1: u[2][1], h: 2200 }]; assert.ok(skjult(fri.pos, h, sp) > 0); assert.ok(skjult(ny.pos, h, sp) < skjult(fri.pos, h, sp));
+});
+test("trappen når næste gulv og holder sig inden for sine mål; regn og sne regnes som overskyet", async () => {
+  for (const rot of [0, 90]) { const M = { ...m, floors: 2, items: [{ id: "t", type: "trappe", x: 5000, y: 4000, w: 900, d: 3000, rot }] }, T = trapper(M, 0, 0), P = T.flatMap((t) => t.pts), n = stairSteps(2900), H = Math.max(...T.slice(0, n).flatMap((t) => t.pts.map((p) => p[2]))); assert.equal(n, 15); near(H, (m.wallHeight || 2600) + 300, 1); const i = rot ? 1 : 0; near(Math.max(...P.map((p) => p[i])) - Math.min(...P.map((p) => p[i])), 900, 1); }
+  const S = await fotoScene(m, { billeder: ["gade"], vejr: "sne" }); assert.equal(S.vejr, "sne"); assert.ok(lysTil(S, S.kameraer[0]).sky); const g = have(S, S.kameraer[0]); assert.ok(g.every((d) => d.v.every(Number.isFinite))); assert.equal(g.find((d) => d.mat === "krone").f.length, 0);
+});

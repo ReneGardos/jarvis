@@ -111,6 +111,12 @@ async def run(browser, name, w, h, touch):
     await page.wait_for_function("document.querySelector('#cadMsg').textContent.includes('vægge')", timeout=20000)
     ind = await page.evaluate("import('./core.js').then(m => m.state.settings.cadModel.projekt.navn)"); assert ind == "Hus på Ærø"
     m1 = await page.evaluate(ORD); await page.wait_for_timeout(1500); await aabn(); assert await page.evaluate(ORD) == m1, "projektet skal være ens efter genindlæsning"
+    # 6) hus i to etager: egen plan ovenpå, trappe i 3D
+    if await page.locator("#cadPrompt").is_hidden(): await page.locator("#wsAsk").click()
+    if (await page.inner_text("#cadMode")) != "Ny": await page.locator("#cadMode").click()
+    await skriv("Tegn et hus på 180 m² i to etager med fire værelser og garage"); await page.wait_for_function("document.querySelector('#cadMsg').textContent.includes('2 etager')", timeout=20000); await page.wait_for_timeout(900); await shot("to-etager-stue")
+    await page.locator("#cadMsg").click(); await page.locator("[data-lvl='1']").click(); await page.wait_for_timeout(900); await shot("to-etager-sal"); t = await page.inner_text("#planEditor"); assert "Soveværelse" in t and "Køkken" not in t and "Garage" not in t, (name, t[:300])
+    await page.locator(".ws-modes [data-mode='3d']").click(); await page.wait_for_selector("#view3d canvas", timeout=60000); await page.wait_for_timeout(2500); await shot("to-etager-3d")
     assert not errors, (name, errors[:5]); print("OK", name, n, "ark"); await ctx.close()
 
 

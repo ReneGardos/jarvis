@@ -5,6 +5,7 @@
 import { detectRooms } from "./cad-plan.js";
 import { CATALOG, addItem, autoFurnish } from "./cad-items.js";
 import * as F from "./finishes.js";
+import { levelView } from "./levels.js";
 import { addSiteElement, removeSiteElement } from "./site-elements.js";
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -250,9 +251,11 @@ export function applyOp(model, op) {
     }
     if (kind === "indret" || kind === "rydmoebler") {
       const r = op.rum ? need(op.rum) : null, inside = (it) => !r || (it.x >= r.bbox.x0 && it.x <= r.bbox.x1 && it.y >= r.bbox.y0 && it.y <= r.bbox.y1), before = (m.items || []).length;
-      m.items = (m.items || []).filter((it) => !inside(it));
+      m.items = (m.items || []).filter((it) => it.type === "trappe" || !inside(it));
       if (kind === "rydmoebler") { if (before === m.items.length) throw new Error("Der står ingen møbler dér."); return { m, tekst: `${before - m.items.length} møbler fjernet${r ? " fra " + r.navn : ""}.` }; }
-      const out = autoFurnish(m, r ? [r] : rooms), n = (out.items || []).length - m.items.length;
+      let out = autoFurnish(m, r ? [r] : rooms), n = (out.items || []).length - m.items.length;
+      // Hele huset: også de øvre etager, der har deres egen plan
+      if (!r) for (let k = 1; k < (m.floors || 1); k++) if (m.levels?.[k]?.walls) { const lv = autoFurnish({ ...levelView(m, k), items: [] }, namedRooms(levelView(m, k))).items || []; out = { ...out, levels: { ...out.levels, [k]: { ...out.levels[k], items: lv } } }; n += lv.length; }
       if (n <= 0) throw new Error(`Jeg ved ikke, hvordan ${r ? r.navn : "rummene"} skal indrettes – sig hvilke møbler der skal ind.`);
       return { m: out, tekst: `${r ? r.navn : "Huset"} er indrettet med ${n} møbler.` };
     }
@@ -325,7 +328,7 @@ export function applyOp(model, op) {
       if (res.fejl) throw new Error(res.fejl); return { m: res.m, tekst: res.tekst };
     }
     if (kind === "fjernterrasse" || kind === "fjernindkoersel") { const res = removeSiteElement(m, kind.replace("fjern", ""), op.side); if (res.fejl) throw new Error(res.fejl); return { m: res.m, tekst: res.tekst }; }
-    if (kind === "etager") { const n = Math.max(1, Math.min(3, Math.round(+op.antal || 1))); m.floors = n; return { m, tekst: n === 1 ? "Huset er nu i ét plan." : `Huset har nu ${n} etager.` }; }
+    if (kind === "etager") { const foer = m.floors || 1, n = Math.max(1, Math.min(3, Math.round(+op.antal || 1))); m.floors = n; return { m, tekst: n === 1 ? "Huset er nu i ét plan." : `Huset har nu ${n} etager.${n > foer && !m.levels?.[n - 1] ? " Den nye etage starter som en kopi af stueplanen. Sæt en trappe ind, og ret rummene under Plan." : ""}` }; }
     if (kind === "vaeghoejde") { const h = Math.round(+op.mm || 0); if (h < 2100 || h > 4000) throw new Error("Væghøjden skal være mellem 2,1 og 4 m."); m.wallHeight = h; return { m, tekst: `Væghøjden er nu ${dk(h / 1000)} m.` }; }
     throw new Error("Den ændring kan jeg ikke lave endnu.");
   } catch (e) { return { fejl: e.message }; }

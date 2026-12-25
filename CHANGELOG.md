@@ -1,5 +1,18 @@
 # Changelog
 
+## v386 – Huse i to etager med trappe, og fotobilleder med sne og regn
+
+- **Beskriv et hus i to etager, og hver etage får sin egen plan:** entré, køkken, stue og toilet nede, værelser og bad ovenpå. Før var 1. sal en kopi af stueplanen med et ekstra køkken og ingen trappe.
+- **Trappen passer sammen:** den starter i entréen, har trin på højst 20 cm, hul i etagedækket og ender ved gangen ovenpå.
+- **Garage på et hus i to etager** er kun én etage høj.
+- **Indret** møblerer begge etager og lader trappen stå.
+- **Rettet:** væggen manglede mellem vinduer, der står forskudt over hinanden. Garage og udestue fik mure i to etagers højde i 3D. På iPad og computer dækkede Indsæt-knappen etageknapperne. "To plan med to bade" blev læst som engelsk.
+- **Alt på tegningen kommer med på billedet:** udhuse, garager, carporte og drivhuse fra kortet, terrasse og indkørsel, solceller, ovenlys, skorsten, overdækning, varmepumpe og trapper.
+- **Nyt vejr: Regn og Sne.** Sneen ligger kun dér, hvor der er åbent op til himlen, og træerne står uden blade. Regn giver våde flader og vandpytter.
+- **Står et udhus i vejen**, vælger Jarvis en anden vinkel på samme side af huset.
+- **Solceller, der ikke kan ligge fladt på taget**, tegnes ikke. Jarvis skriver, hvor mange der ikke var plads til.
+- **Godt at vide:** udhusenes højde er skønnet, for den står ikke på kortet. Regn og sne laves på enheden, ikke i Blender.
+
 ## App v383 – Plantegning i chatten virker hele vejen
 - **"Tegn den op" kommer nu rigtigt frem.** Rettelsen i v381 målte på en formindsket udgave af billedet, hvor væggene flød sammen, og fandt derfor ikke plantegningen.
 - **"Tegn den", "ja tak", "lav plantegningen", "kan du tegne den i 3D?"** i beskeden efter billedet gælder nu billedet. Før blev billedet glemt, og var der en adresse i samtalen, tegnede Jarvis huset fra adressen i stedet.
