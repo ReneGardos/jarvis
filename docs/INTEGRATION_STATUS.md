@@ -91,3 +91,7 @@ were used. Those adapters are tested with API-shaped mocked responses.
 | Feature | Status | Evidence |
 |---|---|---|
 | Infrastructure Center: global view + six panels, phone/desktop, no horizontal scroll | IMPLEMENTED AND TESTED | `lite/tests/infra.test.js`, `lite/tests/infra_ui.py` (mocked API) |
+
+## SUCCESS MARKETING
+
+See `docs/SUCCESS_MARKETING.md`. Meta, LinkedIn, WordPress and the ad platforms are implemented; LIVE TEST PENDING until account keys exist.

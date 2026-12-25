@@ -102,3 +102,4 @@ def load_engines() -> None:
         return
     _loaded = True
     from app.infra.engines import cloud, computer, google, media, phone, social  # noqa: F401
+    from app.marketing import tasks  # noqa: F401

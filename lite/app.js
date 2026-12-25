@@ -8,7 +8,8 @@ import { ESCAPE as ROUTE_ESCAPE, route as routeChat } from "./route.js";
 import { badgeText as memBadge } from "./memkind.js";
 import { LANGUAGES as PERSONA_LANGUAGES, normalize as normalizePersona, PERSONALITIES, STYLES as PERSONA_STYLES, toServer as personaToServer } from "./persona.js";
 import { planWhere } from "./serverplan.js";
-import { initPlanUI, renderPlanCard, resumePlans, startServerPlan } from "./serverplan-ui.js";
+import { answersChoice, marketingIntent, opensMarketing } from "./marketing.js";
+import { followServerPlan, initPlanUI, renderPlanCard, resumePlans, startServerPlan } from "./serverplan-ui.js";
 // Mærket fra FORRIGE session læses med det samme (før noget kan sendes) og ryddes – så et svar, brugeren når at starte,
 // mens appen stadig starter op, aldrig forveksles med et afbrudt svar.
 const bootInflight = readInflight(); clearInflight();
@@ -206,6 +207,7 @@ const RENDER = { images: () => renderImages(view()), animationer: () => onPage(i
   system: () => onPage(import("./system-ui.js"), (S) => S.renderSystem(view(), { go })),
   infrastruktur: () => onPage(import("./infra-ui.js"), (I) => I.renderInfra(view(), { go })),
   command: () => onPage(import("./command-ui.js"), (C) => C.renderCommand(view(), { go })),
+  marketing: () => { const where = go._mk; go._mk = null; return onPage(import("./marketing-ui.js"), (Mk) => Mk.renderMarketing(view(), { go, where })); },
   forbindelser: () => onPage(Promise.all([import("./connections-ui.js"), import("./forbind-ui.js")]), ([C, FB]) => { view().innerHTML = `<h2>Forbindelser</h2>${FB.guideCardHTML()}<div id="connSlot"></div>
     <div class="card conn-more"><h3 style="margin-top:0">Flere forbindelser</h3>
       <button class="btn sub" type="button" data-go-page="forbind">Bank, kalender, Digital Post og Mac – trin for trin</button>
@@ -229,7 +231,7 @@ export function go(t) {
   if (!RENDER[t] && t !== "chat" && (GUIDED[t] || /^[a-z0-9]+$/.test(t)) && typeof openTool === "function" && !go._inTool) { go._inTool = true; try { return openTool(t); } finally { go._inTool = false; } }
   tab = t;
   document.body.dataset.tab = t;
-  const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "indbakke", "status", "forbind", "tasks", "more", "tegning", "bolig", "ejendomme", "invest", "print3d", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev", "animationer", "laerred", "skriv", "grafik", "forbindelser", "job", "telefon", "intel", "images", "enheder"].includes(t) ? "menu" : t;
+  const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "indbakke", "status", "forbind", "tasks", "more", "tegning", "bolig", "ejendomme", "invest", "print3d", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev", "marketing", "animationer", "laerred", "skriv", "grafik", "forbindelser", "job", "telefon", "intel", "images", "enheder"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   // Hver side får sit eget, friske #view. Den forrige side mister dermed sin plads på skærmen (isConnected = false),
   // så dens tidsstyrede opdateringer stopper og ikke tegner sig selv oven på den nye side (Live hoppede ellers tilbage).
@@ -345,7 +347,7 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "telefon", "intel", "images", "enheder"];
+const VIEW_TOOLS = ["bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "marketing", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "telefon", "intel", "images", "enheder"];
 const OWNER_ONLY = ["more", "users", "bills", "company"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
@@ -374,7 +376,7 @@ function openTool(id) {
   if (ASK_TOOLS[id]) { if (sa === undefined && !canTool(id)) return toast("Du har ikke adgang til denne funktion"); document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: ASK_TOOLS[id] })); return; }
   if (sa === true) { if (VIEW_TOOLS.includes(id)) return go(id); if (GUIDED[id]) return askGuided(id); pendingCalc = id; return go("chat"); }
   if (OWNER_ONLY.includes(id) && !isOwner()) return toast("Kun ejeren har adgang til dette");
-  if (!["more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills", "dev", "forbindelser", "live", "system", "infrastruktur", "command", "forbind", "status", "indbakke", "job", "telefon", "intel", "enheder"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
+  if (!["more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills", "dev", "forbindelser", "live", "system", "infrastruktur", "marketing", "command", "forbind", "status", "indbakke", "job", "telefon", "intel", "enheder"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
   if (VIEW_TOOLS.includes(id)) return go(id);
   if (GUIDED[id]) return askGuided(id);      // Jarvis spørger dig – ingen formular at udfylde
   pendingCalc = id; go("chat"); // øvrige beregnere indsættes i chatten
@@ -538,6 +540,7 @@ const CMD_ACTIONS = [
   { label: "Kontrolcenter: hele Jarvis på én skærm", icon: "◈", run: () => go("command") },
   { label: "Live: hvad agenterne laver lige nu", icon: "📡", run: () => go("live") },
   { label: "System: virker alt?", icon: "🩺", run: () => go("system") },
+  { label: "SUCCESS MARKETING: dit AI-marketingbureau", icon: "📣", run: () => go("marketing") },
   { label: "Infrastruktur: computer, telefoner, Google, sociale medier, medier og Mac-server", icon: "🛰️", run: () => go("infrastruktur") },
   { label: "Bordet: træk tegninger, 3D, grafer og PDF frem med stemmen", icon: "🛰️", run: () => go("bord") },
   { label: "Lærred: Jarvis tegner mens du taler (2D, 3D og video)", icon: "🎨", run: () => go("laerred") },
@@ -793,6 +796,37 @@ async function runDocEdit(bot, doc, instruction, status) {
 function downloadMade(f, as = "docx") {
   if (as === "docx") return download(/\.docx$/i.test(f.name) ? f.name : f.name + ".docx", new Blob([docxFromText(f.text, { title: f.name.replace(/\.docx$/i, "") })], { type: DOCX_MIME }));
   download(f.name.replace(/\.docx$/i, "") + ".txt", f.text, "text/plain;charset=utf-8");
+}
+
+/** Hører beskeden til i SUCCESS MARKETING? sureOnly: kun når det er nævnt direkte (talen prøver tegning og design først). */
+export async function isMarketing(text, conv = currentConv(), { sureOnly = false } = {}) {
+  if (/^\/(chat|auto)\b/i.test(text)) return false;
+  const kind = marketingIntent(text) || (answersChoice(text, conv.mkAsk) ? "sure" : "");
+  if (!kind || (sureOnly && kind !== "sure") || serverAccess("marketing") === false) return false;
+  return (await import("./marketing-ui.js")).takes(kind);
+}
+
+/** Giver opgaven til Marketing Director og svarer i samtalen. Bruges af både chat og tale. Returnerer svarteksten. */
+export async function askMarketing(text, conv = currentConv(), onChange = () => {}) {
+  if (opensMarketing(text)) { go("marketing"); return "SUCCESS MARKETING er åben."; }
+  const Mk = await import("./marketing-ui.js"), full = answersChoice(text, conv.mkAsk) ? `${conv.mkAsk.text} (${text})` : text;
+  conv.mkAsk = null;
+  conv.messages.push({ role: "user", content: text, ts: Date.now() });
+  if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
+  const bot = { role: "assistant", from: "SUCCESS MARKETING", content: "Giver opgaven til Marketing Director …", ts: Date.now(), instant: true, done: true };
+  conv.messages.push(bot); onChange();
+  try {
+    const r = await Mk.askFromChat(full, conv.mkBusiness);
+    bot.content = r.text + (r.choices?.length ? `\n\n${r.choices.map((c) => `- ${c.name}`).join("\n")}` : "");
+    if (r.type === "question" && r.choices?.length) conv.mkAsk = { text: full, names: r.choices.map((c) => c.name) };   // næste besked er svaret på "hvilken virksomhed?"
+    if (r.business_id || r.business) {
+      conv.mkBusiness = r.business_id || r.business.id;
+      go._mk = { business: conv.mkBusiness, campaign: r.campaign_id };                                                    // åbnes siden bagefter, står den det rigtige sted
+    }
+    if (r.job_id) followServerPlan(r.job_id, text, conv, { onChange, note: "Se planen, teksterne og godkendelserne i SUCCESS MARKETING." });
+  } catch (e) { bot.content = "Marketing Director kunne ikke tage opgaven: " + friendlyError(e); }
+  save("conversations"); onChange();
+  return bot.content;
 }
 
 // Talefunktionen: svaret læses højt, så det skal være kort og lyde som tale – ikke en artikel.
@@ -1475,6 +1509,12 @@ function renderChat() {
       save("conversations"); draw(); toBottom(true);
       return;
     }
+    // SUCCESS MARKETING: "start en kampagne", "vis marketingresultaterne …" går til Marketing Director på serveren
+    if (!omPlan && !img && !files.length && await isMarketing(text, conv)) {
+      input.value = ""; grow();
+      await askMarketing(text, conv, () => { draw(); toBottom(true); });
+      return;
+    }
     if (!aiReady()) { await quickLoad(); if (!aiReady()) return; }
     if (text.length <= 160) logActivity("ask", text);
     input.value = ""; pendingImg = null; pendingFiles = []; drawAttach(); grow();
@@ -1759,8 +1799,8 @@ function bubble(m, i, conv) {
   el._msg = m;                                                        // så en færdig handling kan finde boblen igen
   el.dataset.i = i;
   const nv = !live && Array.isArray(m.versions) && m.versions.length > 1 ? m.versions.length : 0, vi = Math.min(m.vi ?? nv - 1, nv - 1);
-  el.innerHTML = `<div class="msg-head"><span class="av">${ic(AGENT_ICON[agentKey] || "bot", 14)}</span><b>${esc(AGENTS[agentKey]?.name || "Jarvis")}</b>
-      <span class="muted">${[m.instant ? "lynkommando" : "", shortModel(m.model), fmtTime(m.ts)].filter(Boolean).map(esc).join(" · ")}</span></div>
+  el.innerHTML = `<div class="msg-head"><span class="av">${ic(m.from ? "megaphone" : AGENT_ICON[agentKey] || "bot", 14)}</span><b>${esc(m.from || AGENTS[agentKey]?.name || "Jarvis")}</b>
+      <span class="muted">${[m.instant && !m.from ? "lynkommando" : "", shortModel(m.model), fmtTime(m.ts)].filter(Boolean).map(esc).join(" · ")}</span></div>
     ${m.think ? thinkHTML(m, live) : ""}
     <div class="content">${m.content ? md(stripActions(live ? hideForslag(m.content) : m.content)) : ""}</div>${m.card ? `<div class="case-slot"></div>` : ""}
     ${!live && m.files?.length ? `<div class="made-files">${m.files.map((f, k) => `<div class="made-file">${ic("file", 18)}<span><b>${esc(f.name)}</b><small>${esc(fileSize(f))}</small></span>
@@ -2463,7 +2503,7 @@ document.addEventListener("click", (e) => {
   const qs = new URLSearchParams(location.search);
   const shared = [qs.get("share_text"), qs.get("share_url")].filter(Boolean).join("\n").trim();
   const wantsVoice = !/[#?&]bolig=/.test(location.hash + location.search) && /voice/i.test(location.hash + location.search);
-  const hashView = (location.hash.match(/^#(reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|telefon|chat|agents|apps|company|forbind|status|indbakke|invest)$/) || [])[1]
+  const hashView = (location.hash.match(/^#(marketing|reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|telefon|chat|agents|apps|company|forbind|status|indbakke|invest)$/) || [])[1]
     || (PREVIEW && RENDER[location.hash.slice(1)] ? location.hash.slice(1) : undefined);
   // Bolig: ?bolig=… (bogmærket/iPhone-genvejen på Boligsiden, Boliga m.fl.) eller delt tekst der ligner en boligannonce → boliganalyse i chatten
   // Bogmærket sender siden i #bolig=… (kommer ikke med til serveren, så lange søgesider ikke afvises som "414 URI Too Long"); ?bolig= virker stadig for gamle bogmærker

@@ -171,6 +171,15 @@ export async function startServerPlan(text, conv, { onChange = () => {}, note = 
   return job;
 }
 
+/** Følg en plan, der allerede er oprettet på serveren (fx af Marketing Director). Beskeden ligger i samtalen i forvejen. */
+export function followServerPlan(jobId, text, conv, { onChange = () => {}, note = "" } = {}) {
+  const m = { role: "plan", jobId, request: text, note, ts: Date.now(), snap: { goal: text, status: "queued", terminal: false, steps: [] } };
+  conv.messages.push(m);
+  save("conversations");
+  onChange();
+  drive(m, conv, onChange);
+}
+
 /** Følg de planer i samtalen, der ikke er afsluttet (kaldes, når chatten tegnes). */
 export function resumePlans(conv, onChange) {
   if (!isConnected()) return;

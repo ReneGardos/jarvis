@@ -13,6 +13,7 @@ mail-siden, svar, faktura, leads, jobansøgninger, chatten og server-agenterne.
   "user"                          brugeren trykkede Send og bekræftede (direkte i appen)
   "approval:<id>"                 brugeren godkendte en agents forslag i Godkendelser
   "standing:agent_known_contacts" agent i autonom tilstand, modtageren er kendt, under dagsloftet (sat af værktøjsrammen)
+  "standing:mk_consented"         nyhedsbrev til en modtager med samtykke, frigivet af brugeren (marketing/mailing.py)
   "standing:jobs"                 jobsøgningens automatiske afsendelse – kun hvis brugeren har slået den til på serveren
 Alt andet afvises – også fra agenter, der prøver at sende "selv".
 """
@@ -31,6 +32,7 @@ ACTIONS = {"read": "allow", "analyze": "allow", "draft": "allow", "send": "appro
 STANDING = {
     "jobs": "Jobsøgning må sende ansøgninger selv (højst dagens maksimum)",
     "agent_known_contacts": "Autonome agenter må skrive til kendte kontakter (dagsloft)",
+    "mk_consented": "SUCCESS MARKETING må sende nyhedsbreve til modtagere med samtykke (niveau 3, frigivet af brugeren)",
     "auto_reply": "Jarvis må svare selv på mails fra kendte kontakter (kunder, medarbejdere, betroede) – kun svar, dagsloft",
 }
 CLIENT_STANDING = {"jobs", "auto_reply"}           # de stående tilladelser appen selv må påberåbe sig – resten sættes af serveren
@@ -61,8 +63,8 @@ def check_basis(action: str, basis: str, *, granted: dict | None = None) -> str:
         scope = b.split(":", 1)[1]
         if scope not in STANDING:
             raise EmailPermissionError(f"Ukendt stående tilladelse: {scope}")
-        if scope == "agent_known_contacts":
-            return b                        # kun værktøjsrammen sætter denne (efter kendt-modtager-vagten)
+        if scope in ("agent_known_contacts", "mk_consented"):
+            return b                        # sættes kun af serveren: værktøjsrammen hhv. marketing/mailing.py (efter samtykkekontrol)
         if not (granted or {}).get(scope, {}).get("enabled"):
             raise EmailPermissionError("Automatisk afsendelse er ikke slået til – slå den til under Jobsøgning" if scope == "jobs"
                                        else "Automatiske svar er ikke slået til – slå dem til under Mail → Jarvis svarer")
