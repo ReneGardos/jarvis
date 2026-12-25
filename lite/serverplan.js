@@ -1,7 +1,10 @@
 // Planer på serveren (rene funktioner, ingen DOM): hvordan et plan-job vises i chatten, og hvordan det færdige svar
 // lægges i samtalen præcis én gang. Selve planen lever på serveren (backend/app/orchestration/plans.py).
 export const AGENT_NAME = { research: "Research", business: "Forretning", finance: "Økonomi", marketing: "Marketing",
-  document: "Dokumenter", planning: "Planlægning", sales: "Salg", legal: "Jura", assistant: "Assistent", app: "Appen" };
+  document: "Dokumenter", planning: "Planlægning", sales: "Salg", legal: "Jura", assistant: "Assistent", app: "Appen",
+  mk_director: "Marketing Director", mk_strategy: "Strategy Director", mk_seo: "SEO Specialist", mk_social: "Social Media Manager", mk_content: "Content Creator", mk_copy: "Copywriter",
+  mk_design: "Graphic Designer", mk_video: "Video Producer", mk_ads: "Advertising Specialist", mk_leads: "Lead Generation Agent", mk_sales: "Sales Agent", mk_email: "Email Marketing Agent",
+  mk_competitor: "Competitor Intelligence Agent", mk_analytics: "Marketing Analytics Agent", mk_brand: "Brand Manager" };
 export const STEP_ICON = { pending: "○", running: "◌", waiting: "!", device: "◌", done: "✓", failed: "✕", skipped: "–" };
 export const STEP_TEXT = { pending: "Venter", running: "Arbejder", waiting: "Venter på dit ja", device: "Udføres i appen", done: "Færdig", failed: "Fejlede", skipped: "Sprunget over" };
 const JOB = { queued: ["Starter", "acc"], running: ["Planlægger", "acc"], waiting_steps: ["Kører", "acc"], succeeded: ["Færdig", "ok"],

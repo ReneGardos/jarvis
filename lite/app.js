@@ -8,7 +8,8 @@ import { ESCAPE as ROUTE_ESCAPE, route as routeChat } from "./route.js";
 import { badgeText as memBadge } from "./memkind.js";
 import { LANGUAGES as PERSONA_LANGUAGES, normalize as normalizePersona, PERSONALITIES, STYLES as PERSONA_STYLES, toServer as personaToServer } from "./persona.js";
 import { planWhere } from "./serverplan.js";
-import { initPlanUI, renderPlanCard, resumePlans, startServerPlan } from "./serverplan-ui.js";
+import { answersChoice, marketingIntent, opensMarketing } from "./marketing.js";
+import { followServerPlan, initPlanUI, renderPlanCard, resumePlans, startServerPlan } from "./serverplan-ui.js";
 // Mærket fra FORRIGE session læses med det samme (før noget kan sendes) og ryddes – så et svar, brugeren når at starte,
 // mens appen stadig starter op, aldrig forveksles med et afbrudt svar.
 const bootInflight = readInflight(); clearInflight();
@@ -45,6 +46,7 @@ import { renderComputer } from "./computer-ui.js";
 import { renderMail } from "./mail-ui.js";
 import { installEmailInputs, openComposer } from "./email-ui.js";
 import { emailsInText } from "./email-kit.js";
+import * as Ring from "./ring.js";
 import { groupOfTool, groupsFor, CONTROL_HELP, controlHelpFor, describe as describeCtl, isAuto, parseControl, rerouteProperty, resultHtml, runControl, ACTIONS as CTL } from "./chat-actions.js";
 import { renderPages } from "./pages-ui.js";
 import { apps as srvApps, api as srvApi, automations as srvAutomations, customAgents as srvCustomAgents, jobs as srvJobs, mode as srvMode, mail as srvMail, devices as srvDevices, network as srvNetwork } from "./account.js";
@@ -166,6 +168,7 @@ import { detectCaseIntent, runCase, mountCaseCard, followUp, wantsHouseDrawing, 
 import * as SketchUI from "./sketch-ui.js";
 import { wantsBoard } from "./bord.js";
 import { maalKind } from "./maal.js";
+import { findObjekt, objektFraTekst } from "./objekt.js";
 import { wish } from "./say.js";
 import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
 import { renderWeb } from "./web-ui.js";
@@ -206,6 +209,7 @@ const RENDER = { images: () => renderImages(view()), animationer: () => onPage(i
   system: () => onPage(import("./system-ui.js"), (S) => S.renderSystem(view(), { go })),
   infrastruktur: () => onPage(import("./infra-ui.js"), (I) => I.renderInfra(view(), { go })),
   command: () => onPage(import("./command-ui.js"), (C) => C.renderCommand(view(), { go })),
+  marketing: () => { const where = go._mk; go._mk = null; return onPage(import("./marketing-ui.js"), (Mk) => Mk.renderMarketing(view(), { go, where })); },
   forbindelser: () => onPage(Promise.all([import("./connections-ui.js"), import("./forbind-ui.js")]), ([C, FB]) => { view().innerHTML = `<h2>Forbindelser</h2>${FB.guideCardHTML()}<div id="connSlot"></div>
     <div class="card conn-more"><h3 style="margin-top:0">Flere forbindelser</h3>
       <button class="btn sub" type="button" data-go-page="forbind">Bank, kalender, Digital Post og Mac – trin for trin</button>
@@ -229,7 +233,7 @@ export function go(t) {
   if (!RENDER[t] && t !== "chat" && (GUIDED[t] || /^[a-z0-9]+$/.test(t)) && typeof openTool === "function" && !go._inTool) { go._inTool = true; try { return openTool(t); } finally { go._inTool = false; } }
   tab = t;
   document.body.dataset.tab = t;
-  const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "indbakke", "status", "forbind", "tasks", "more", "tegning", "bolig", "ejendomme", "invest", "print3d", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev", "animationer", "laerred", "skriv", "grafik", "forbindelser", "job", "telefon", "intel", "images", "enheder"].includes(t) ? "menu" : t;
+  const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "indbakke", "status", "forbind", "tasks", "more", "tegning", "bolig", "ejendomme", "invest", "print3d", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev", "marketing", "animationer", "laerred", "skriv", "grafik", "forbindelser", "job", "telefon", "intel", "images", "enheder"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   // Hver side får sit eget, friske #view. Den forrige side mister dermed sin plads på skærmen (isConnected = false),
   // så dens tidsstyrede opdateringer stopper og ikke tegner sig selv oven på den nye side (Live hoppede ellers tilbage).
@@ -345,7 +349,7 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "telefon", "intel", "images", "enheder"];
+const VIEW_TOOLS = ["bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "marketing", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "telefon", "intel", "images", "enheder"];
 const OWNER_ONLY = ["more", "users", "bills", "company"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
@@ -374,7 +378,7 @@ function openTool(id) {
   if (ASK_TOOLS[id]) { if (sa === undefined && !canTool(id)) return toast("Du har ikke adgang til denne funktion"); document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: ASK_TOOLS[id] })); return; }
   if (sa === true) { if (VIEW_TOOLS.includes(id)) return go(id); if (GUIDED[id]) return askGuided(id); pendingCalc = id; return go("chat"); }
   if (OWNER_ONLY.includes(id) && !isOwner()) return toast("Kun ejeren har adgang til dette");
-  if (!["more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills", "dev", "forbindelser", "live", "system", "infrastruktur", "command", "forbind", "status", "indbakke", "job", "telefon", "intel", "enheder"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
+  if (!["more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills", "dev", "forbindelser", "live", "system", "infrastruktur", "marketing", "command", "forbind", "status", "indbakke", "job", "telefon", "intel", "enheder"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
   if (VIEW_TOOLS.includes(id)) return go(id);
   if (GUIDED[id]) return askGuided(id);      // Jarvis spørger dig – ingen formular at udfylde
   pendingCalc = id; go("chat"); // øvrige beregnere indsættes i chatten
@@ -538,6 +542,7 @@ const CMD_ACTIONS = [
   { label: "Kontrolcenter: hele Jarvis på én skærm", icon: "◈", run: () => go("command") },
   { label: "Live: hvad agenterne laver lige nu", icon: "📡", run: () => go("live") },
   { label: "System: virker alt?", icon: "🩺", run: () => go("system") },
+  { label: "SUCCESS MARKETING: dit AI-marketingbureau", icon: "📣", run: () => go("marketing") },
   { label: "Infrastruktur: computer, telefoner, Google, sociale medier, medier og Mac-server", icon: "🛰️", run: () => go("infrastruktur") },
   { label: "Bordet: træk tegninger, 3D, grafer og PDF frem med stemmen", icon: "🛰️", run: () => go("bord") },
   { label: "Lærred: Jarvis tegner mens du taler (2D, 3D og video)", icon: "🎨", run: () => go("laerred") },
@@ -660,7 +665,7 @@ function updateHeader() {
 }
 
 // ---------------- Chat ----------------
-function currentConv() {
+export function currentConv() {
   let c = state.conversations.find((x) => x.id === state.settings.currentConv);
   if (!c) {
     c = { id: uid(), title: "Ny samtale", agent: state.settings.agent, messages: [], createdAt: Date.now() };
@@ -720,6 +725,13 @@ const genOpts = (bot, { onToken, onThink, max_tokens = 4096 }) => ({
   onToken, onThink: (t) => { bot.think = t.slice(-6000); onThink?.(bot.think); },
   onMeta: (meta) => { if (meta.switched === "local") { toast("Gratis-AI'en er optaget – skifter til din egen server"); return; } bot.finish = meta.finish; if (meta.model) bot.model = meta.model; },
 });
+/** Et rum, en lejlighed eller en lille bygning ud fra en sætning → et nyt projekt i Tegning. Den tegning, man havde åben, ligger stadig under Projekter. */
+export async function tegnObjekt(text) {
+  const r = await objektFraTekst(text); if (!r) throw new Error("Det forstod jeg ikke som noget, der skal tegnes.");
+  state.settings.cadModel = r.m; state.settings.cadProjectId = null; state.settings.cadPane = "plan"; save("settings");
+  const inde = r.m.meta?.objekt?.slags === "inde";
+  return `✓ ${r.tekst}.${r.antagelser.length ? `\n\nValgt af mig: ${r.antagelser.join("; ")}.` : ""}\n\nRet det i **Tegning**, eller sig det her: ${inde ? "“klinker på gulvet”, “flyt døren 30 cm mod øst” eller “sæt et badekar ind”" : "“flyt døren 50 cm mod vest” eller “sæt et vindue mod syd”"}.`;
+}
 /** Billede af en plantegning → et nyt projekt i Tegning. Det projekt, man havde åbent, røres ikke. */
 async function drawPlanFrom(image, bot, hint = "") {
   const { readPlan } = await import("./drawing-import.js");
@@ -795,6 +807,37 @@ function downloadMade(f, as = "docx") {
   download(f.name.replace(/\.docx$/i, "") + ".txt", f.text, "text/plain;charset=utf-8");
 }
 
+/** Hører beskeden til i SUCCESS MARKETING? sureOnly: kun når det er nævnt direkte (talen prøver tegning og design først). */
+export async function isMarketing(text, conv = currentConv(), { sureOnly = false } = {}) {
+  if (/^\/(chat|auto)\b/i.test(text)) return false;
+  const kind = marketingIntent(text) || (answersChoice(text, conv.mkAsk) ? "sure" : "");
+  if (!kind || (sureOnly && kind !== "sure") || serverAccess("marketing") === false) return false;
+  return (await import("./marketing-ui.js")).takes(kind);
+}
+
+/** Giver opgaven til Marketing Director og svarer i samtalen. Bruges af både chat og tale. Returnerer svarteksten. */
+export async function askMarketing(text, conv = currentConv(), onChange = () => {}) {
+  if (opensMarketing(text)) { go("marketing"); return "SUCCESS MARKETING er åben."; }
+  const Mk = await import("./marketing-ui.js"), full = answersChoice(text, conv.mkAsk) ? `${conv.mkAsk.text} (${text})` : text;
+  conv.mkAsk = null;
+  conv.messages.push({ role: "user", content: text, ts: Date.now() });
+  if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
+  const bot = { role: "assistant", from: "SUCCESS MARKETING", content: "Giver opgaven til Marketing Director …", ts: Date.now(), instant: true, done: true };
+  conv.messages.push(bot); onChange();
+  try {
+    const r = await Mk.askFromChat(full, conv.mkBusiness);
+    bot.content = r.text + (r.choices?.length ? `\n\n${r.choices.map((c) => `- ${c.name}`).join("\n")}` : "");
+    if (r.type === "question" && r.choices?.length) conv.mkAsk = { text: full, names: r.choices.map((c) => c.name) };   // næste besked er svaret på "hvilken virksomhed?"
+    if (r.business_id || r.business) {
+      conv.mkBusiness = r.business_id || r.business.id;
+      go._mk = { business: conv.mkBusiness, campaign: r.campaign_id };                                                    // åbnes siden bagefter, står den det rigtige sted
+    }
+    if (r.job_id) followServerPlan(r.job_id, text, conv, { onChange, note: "Se planen, teksterne og godkendelserne i SUCCESS MARKETING." });
+  } catch (e) { bot.content = "Marketing Director kunne ikke tage opgaven: " + friendlyError(e); }
+  save("conversations"); onChange();
+  return bot.content;
+}
+
 // Talefunktionen: svaret læses højt, så det skal være kort og lyde som tale – ikke en artikel.
 export const VOICE_RULE = `Brugeren TALER med dig, og dit svar bliver læst højt. Før en rigtig samtale, som en rolig og venlig kollega:
 - Svar kort i naturligt, mundtligt dansk: 1-3 sætninger ad gangen. Ingen overskrifter, punktopstillinger, tabeller, emojis, links eller forkortelser. Sig tal og beløb, som man siger dem.
@@ -803,7 +846,29 @@ export const VOICE_RULE = `Brugeren TALER med dig, og dit svar bliver læst høj
 - Mangler du noget for at kunne hjælpe (hvem, hvornår, hvor meget), så spørg om netop det i stedet for at gætte eller holde foredrag.
 - Kræver noget en lang forklaring, så giv konklusionen først og tilbyd at uddybe.
 - Lyder det, brugeren sagde, mærkeligt eller afbrudt (talegenkendelsen kan høre forkert), så sig kort, hvad du forstod, og spørg, om det er rigtigt.`;
+/** Når opkaldet er slut, lander svaret i samtalen (og siges højt, hvis man taler med Jarvis imens). */
+export const sigOmOpkald = (conv) => (t) => {
+  conv.messages.push({ role: "assistant", content: t, ts: Date.now(), sources: [] }); save("conversations");
+  document.dispatchEvent(new CustomEvent("chat-redraw", { detail: { conv, bottom: true } }));
+  dispatchEvent(new CustomEvent("jarvis:opkald", { detail: t }));
+};
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest?.("[data-ring]"); if (!b) return; e.preventDefault();
+  const boks = b.closest("p"); boks.querySelectorAll("button").forEach((x) => (x.disabled = true));
+  const r = await Ring.knap(b.dataset.ring, sigOmOpkald(currentConv()));
+  if (boks.isConnected) boks.outerHTML = `<p>${esc(r.text).replace(/\n/g, "<br>")}</p>${r.html || ""}`;
+});
+
 export async function sendMessage(text, { conv = currentConv(), onToken, onStatus, onThink, research, image, files, voice } = {}) {
+  // Et ja eller nej til et opkald, Jarvis lige har gjort klar – afgøres her og aldrig af AI'en
+  const ringer = image || files?.length ? null : Ring.besked(text, sigOmOpkald(conv));
+  if (ringer) {
+    const bot = { role: "assistant", content: "", ts: Date.now(), agent: conv.agent || state.settings.agent, sources: [], status: "" };
+    conv.messages.push({ role: "user", content: text, ts: Date.now() }, bot); liveBot = bot;
+    bot.content = (await ringer).text; onToken?.(bot.content);
+    finishBot(bot); liveBot = null; save("conversations");
+    return bot.content;
+  }
   const base = conv.agent || state.settings.agent, picked = turnAgent(base, text);
   const agent = picked !== base && canAgent(picked) && AGENTS[picked] ? picked : base;   // mail/kalender i en kodesamtale → assistenten
   const history = historyOf(conv);                       // før den nye besked tilføjes
@@ -1426,6 +1491,15 @@ function renderChat() {
     // Handler beskeden om en plantegning, der er sendt som billede i samtalen, gælder billedet – ikke adressen fra tidligere og ikke lærredet
     const omPlan = !img && !files.length && !!IH.planFromEarlier(conv.messages, text);
     let caseAsk = !img && !files.length && !omPlan ? detectCaseIntent(text) : null;
+    // "Tegn et badeværelse på 2,4 x 2,5 m", "tegn en lejlighed på 75 m²", "lav et skur på 3 x 4 m" → Tegning, i de rigtige mål og uden AI
+    if (!caseAsk && !omPlan && !img && !files.length && findObjekt(wish(text)) && /^\s*(?:kan|vil|må|jeg|prøv|hey|jarvis|så|nu|tegn|lav|design|byg|opret|skits|konstru|start)/i.test(text)) {
+      input.value = ""; grow();
+      conv.messages.push({ role: "user", content: text, ts: Date.now() }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
+      const bot = { role: "assistant", content: "Tegner…", ts: Date.now(), instant: true, done: true }; conv.messages.push(bot); draw(); toBottom(true);
+      try { bot.content = await tegnObjekt(wish(text)); bot.plan = "klar"; } catch (e) { bot.content = "Kunne ikke tegne det: " + friendlyError(e); }
+      save("conversations"); draw(); toBottom(true);
+      return;
+    }
     // "lav plantegningen" / "tegn huset" uden adresse → brug adressen fra tidligere i samtalen
     if (!caseAsk && !omPlan && !img && !files.length && wantsHouseDrawing(text) && !maalKind(wish(text))) {
       const adr = conv.caseAddr || lastAddress(conv.messages.filter((x) => x.role === "user").slice(-8).map((x) => x.content));
@@ -1473,6 +1547,12 @@ function renderChat() {
       try { bot.content = (await runWidgetAsk(wAsk, { go })).reply; }
       catch (e) { bot.content = "Kunne ikke lave kortet: " + friendlyError(e); }
       save("conversations"); draw(); toBottom(true);
+      return;
+    }
+    // SUCCESS MARKETING: "start en kampagne", "vis marketingresultaterne …" går til Marketing Director på serveren
+    if (!omPlan && !img && !files.length && await isMarketing(text, conv)) {
+      input.value = ""; grow();
+      await askMarketing(text, conv, () => { draw(); toBottom(true); });
       return;
     }
     if (!aiReady()) { await quickLoad(); if (!aiReady()) return; }
@@ -1598,7 +1678,9 @@ document.addEventListener("click", (e) => {
 /** Beskriv et kamerabillede ud fra det, brugeren spurgte om (billed-AI'en). */
 const seeCamera = (url, q, cam) => generate([{ role: "system", content: "Du ser et øjebliksbillede fra brugerens eget overvågningskamera. Svar kort på dansk (2-4 sætninger): hvad ses der, er der personer, dyr, køretøjer eller pakker, og er der noget usædvanligt? Gæt ikke på hvem personer er." },
   { role: "user", content: [{ type: "text", text: `Kamera: ${cam || "ukendt"}. ${q ? "Brugeren spurgte: " + q : "Hvad ses der?"}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0.2, max_tokens: 400 });
-const ctlDeps = () => ({ go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), compose: (o) => openComposer(o), generate, see: seeCamera,
+/** Svar på noget, der er kørt i baggrunden: lægges i samtalen, også hvis man er gået videere. */
+const sigISamtalen = (t) => { const conv = currentConv(); conv.messages.push({ role: "assistant", content: t, ts: Date.now(), sources: [] }); save("conversations"); document.dispatchEvent(new CustomEvent("chat-redraw", { detail: { conv, bottom: true } })); toast(t.split("\n")[0], 6000); };
+const ctlDeps = () => ({ sig: sigISamtalen, go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), compose: (o) => openComposer(o), generate, see: seeCamera,
   places: (branche, omraade, o) => import("./osm.js").then((O) => O.findPlaces(branche, omraade, undefined, o)),   // Jarvis' egen firmasøger (åbne kortdata)
   api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices, network: srvNetwork, approvals: { list: () => srvApi("/api/approvals") },
     seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
@@ -1611,11 +1693,14 @@ const ctlDeps = () => ({ go, applyAction, isConnected, isOwner, confirm: (t) => 
  * Talefunktionen: udfør de handlinger i et svar, som er sikre at køre af sig selv (åbn side, find, vis, søg).
  * Alt, der ændrer eller sender noget, køres IKKE her – det skal godkendes i chatten. Returnerer [{ label, ok, text, pending }].
  */
+const ringDeps = (conv, m) => ({ sagt: (conv?.messages || []).slice(0, m ? conv.messages.indexOf(m) : undefined).filter((x) => x.role === "user").slice(-3).map((x) => String(x.content || "")).join("\n"),
+  friskt: Date.now() - (m?.ts || Date.now()) < 120_000, sig: conv ? sigOmOpkald(conv) : null,
+  stopMs: m ? Ring.STOP_MS : 2 * Ring.STOP_MS });   // i tale skal Jarvis nå at sige det højt, før "stop" kan høres
 export async function runVoiceActions(answer) {
   const out = [];
   for (const a of parseControl(answer).slice(0, 3)) {
     if (!isAuto(a)) { out.push({ label: CTL[a.tool].label, pending: true, text: describeCtl(a) }); continue; }
-    let r; try { r = await runControl(a, ctlDeps()); } catch (e) { r = { ok: false, text: e.message || String(e) }; }
+    let r; try { r = await runControl(a, { ...ctlDeps(), ...ringDeps(currentConv()) }); } catch (e) { r = { ok: false, text: e.message || String(e) }; }
     out.push({ label: CTL[a.tool].label, ok: r?.ok !== false, text: String(r?.text || "").slice(0, 600) });
   }
   return out;
@@ -1655,7 +1740,7 @@ async function runCtl(m, j, actions, el, conv = null) {
   try {
     const prevUser = at > 0 ? msgs.slice(Math.max(0, at - 8), at).reverse().find((x) => x.role === "user" && typeof x.image === "string") : null;
     const progress = (txt) => { const c = (el.isConnected ? el : document).querySelector(`[data-ctl="${j}"]`); if (!c) return; let s = c.querySelector(".ctl-prog"); if (!s) { s = document.createElement("div"); s.className = "ctl-prog muted"; c.appendChild(s); } s.textContent = txt; };
-    r = await runControl(actions[j], { ...ctlDeps(), userText, progress, photos: () => (typeof prevUser?.image === "string" && prevUser.image.startsWith("data:image/") ? [prevUser.image] : []),
+    r = await runControl(actions[j], { ...ctlDeps(), userText, ...ringDeps(conv, m), progress, photos: () => (typeof prevUser?.image === "string" && prevUser.image.startsWith("data:image/") ? [prevUser.image] : []),
       files: () => msgs.slice(0, at).reverse().find((x) => x.role === "user" && x.files?.length)?.files || [] });
   } catch (e) { r = { ok: false, text: e.message || String(e) }; }
   delete m._running[j];
@@ -1757,8 +1842,8 @@ function bubble(m, i, conv) {
   el._msg = m;                                                        // så en færdig handling kan finde boblen igen
   el.dataset.i = i;
   const nv = !live && Array.isArray(m.versions) && m.versions.length > 1 ? m.versions.length : 0, vi = Math.min(m.vi ?? nv - 1, nv - 1);
-  el.innerHTML = `<div class="msg-head"><span class="av">${ic(AGENT_ICON[agentKey] || "bot", 14)}</span><b>${esc(AGENTS[agentKey]?.name || "Jarvis")}</b>
-      <span class="muted">${[m.instant ? "lynkommando" : "", shortModel(m.model), fmtTime(m.ts)].filter(Boolean).map(esc).join(" · ")}</span></div>
+  el.innerHTML = `<div class="msg-head"><span class="av">${ic(m.from ? "megaphone" : AGENT_ICON[agentKey] || "bot", 14)}</span><b>${esc(m.from || AGENTS[agentKey]?.name || "Jarvis")}</b>
+      <span class="muted">${[m.instant && !m.from ? "lynkommando" : "", shortModel(m.model), fmtTime(m.ts)].filter(Boolean).map(esc).join(" · ")}</span></div>
     ${m.think ? thinkHTML(m, live) : ""}
     <div class="content">${m.content ? md(stripActions(live ? hideForslag(m.content) : m.content)) : ""}</div>${m.card ? `<div class="case-slot"></div>` : ""}
     ${!live && m.files?.length ? `<div class="made-files">${m.files.map((f, k) => `<div class="made-file">${ic("file", 18)}<span><b>${esc(f.name)}</b><small>${esc(fileSize(f))}</small></span>
@@ -2461,7 +2546,7 @@ document.addEventListener("click", (e) => {
   const qs = new URLSearchParams(location.search);
   const shared = [qs.get("share_text"), qs.get("share_url")].filter(Boolean).join("\n").trim();
   const wantsVoice = !/[#?&]bolig=/.test(location.hash + location.search) && /voice/i.test(location.hash + location.search);
-  const hashView = (location.hash.match(/^#(reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|telefon|chat|agents|apps|company|forbind|status|indbakke|invest)$/) || [])[1]
+  const hashView = (location.hash.match(/^#(marketing|reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|telefon|chat|agents|apps|company|forbind|status|indbakke|invest)$/) || [])[1]
     || (PREVIEW && RENDER[location.hash.slice(1)] ? location.hash.slice(1) : undefined);
   // Bolig: ?bolig=… (bogmærket/iPhone-genvejen på Boligsiden, Boliga m.fl.) eller delt tekst der ligner en boligannonce → boliganalyse i chatten
   // Bogmærket sender siden i #bolig=… (kommer ikke med til serveren, så lange søgesider ikke afvises som "414 URI Too Long"); ?bolig= virker stadig for gamle bogmærker

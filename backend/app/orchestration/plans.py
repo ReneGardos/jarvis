@@ -50,12 +50,12 @@ def new_plan(goal: str, device: bool = False) -> Job:
                log=[{"at": _now().isoformat(), "to": "queued", "note": "plan"}], pending_approvals=[], guidance=[], guidance_applied=0)
 
 
-async def usable_agents(db) -> dict[str, str]:
+async def usable_agents(db, keys=P.PLAN_AGENTS) -> dict[str, str]:
     """De server-agenter, brugeren må bruge lige nu (ikke slået fra af admin eller af brugeren selv)."""
     from app.services.assistant import load_policy
     pol = await load_policy(db)
     out = {}
-    for k in P.PLAN_AGENTS:
+    for k in keys:
         if k not in AGENTS or k in pol.disabled_agents:
             continue
         if not (await service.limits_for(db, k)).enabled:
@@ -64,23 +64,31 @@ async def usable_agents(db) -> dict[str, str]:
     return out
 
 
+async def _team(work, job: Job) -> tuple[dict[str, str], str, int]:
+    """→ (agenter, ekstra instruktion, højst antal trin). En plan i SUCCESS MARKETING bruger marketingmedarbejderne."""
+    from app.marketing import bind
+    mk = await bind.plan_setup(work, job, lambda keys: usable_agents(work, keys))
+    return (mk[0], mk[1], bind.MAX_STEPS) if mk else (await usable_agents(work), "", P.MAX_STEPS)
+
+
 async def _make_plan(user_id: int, job: Job) -> tuple[str, list[dict], str]:
     """→ (mål, trin, note). Ét genforsøg med forklaringen; ellers ét trin med assistenten."""
     async with user_session(SessionLocal, user_id) as work:
         work.info["job_id"] = job.id
-        agents = await usable_agents(work)
+        agents, extra, max_steps = await _team(work, job)
         if (job.review or {}).get("device"):
             agents = {**agents, P.DEVICE_AGENT: P.DEVICE_DESC}
         if not agents:
             raise RuntimeError("Ingen server-agenter er slået til – slå mindst én til under Agenter")
         llm = service.llm_factory(work, "planning")
-        msgs = [{"role": "system", "content": P.planner_prompt(agents)}, {"role": "user", "content": job.goal[:6000]}]
+        msgs = [{"role": "system", "content": P.planner_prompt(agents, max_steps) + (f"\n\n{extra}" if extra else "")},
+                {"role": "user", "content": job.goal[:6000]}]
         err = ""
         for _ in range(2):
             try:
                 raw = await llm(msgs, "reasoning", True)
                 raw = raw if isinstance(raw, str) else getattr(raw, "text", str(raw))
-                goal, steps = P.parse_plan(raw, list(agents))
+                goal, steps = P.parse_plan(raw, list(agents), max_steps)
                 await work.commit()
                 return goal, steps, ""
             except ValueError as e:
@@ -90,7 +98,7 @@ async def _make_plan(user_id: int, job: Job) -> tuple[str, list[dict], str]:
                 err = f"{type(e).__name__}: {str(e)[:200]}"
                 break
         await work.commit()
-        agent = "assistant" if "assistant" in agents else next((a for a in agents if a != P.DEVICE_AGENT), next(iter(agents)))
+        agent = next((a for a in ("assistant", "mk_director") if a in agents), "") or next((a for a in agents if a != P.DEVICE_AGENT), next(iter(agents)))
         return "", [P.new_step("s1", agent, job.goal[:4000])], f"Kunne ikke lave en plan ({err[:200]}) – løser opgaven som ét trin."
 
 
@@ -99,11 +107,11 @@ async def _replan(user_id: int, job: Job, steps: list[dict], round_no: int) -> t
     async with user_session(SessionLocal, user_id) as work:
         work.info["job_id"] = job.id
         try:
-            agents = await usable_agents(work)
+            agents, extra, _ = await _team(work, job)
             if not agents:
                 return [], "genplanlægning sprunget over: ingen agenter"
             raw = await service.llm_factory(work, "planning")(
-                [{"role": "system", "content": P.replan_prompt(agents)}, {"role": "user", "content": P.replan_input(job.goal, steps)}],
+                [{"role": "system", "content": P.replan_prompt(agents) + (f"\n\n{extra}" if extra else "")}, {"role": "user", "content": P.replan_input(job.goal, steps)}],
                 "reasoning", True)
             raw = raw if isinstance(raw, str) else getattr(raw, "text", str(raw))
             data = P._json(raw) or {}
@@ -127,6 +135,10 @@ async def _final_answer(user_id: int, job: Job, steps: list[dict]) -> str:
             sys_ = P.final_prompt()
             pb = await persona_block(work)
             sys_ = sys_ + ("\n\n" + pb if pb else "")
+            extra = (await _team(work, job))[1] if (job.review or {}).get("mk") else ""
+            if extra:
+                sys_ += ("\n\nDu er AI Marketing Director og rapporterer til brugeren: hvad er lavet, hvad er kontrolleret, hvad venter på "
+                         "godkendelse. Sig aldrig, at noget er udgivet eller sendt, medmindre et trin viser det.\n\n" + extra.split("\n\n", 1)[1])
             dig = P.digest(job.goal, steps)
             if P.wants_challenge(steps):                  # en anden agent udfordrer resultaterne, før svaret skrives
                 try:
@@ -185,7 +197,16 @@ async def advance(user_id: int, job_id: int) -> Job:
             await _cancel(db, job, steps)
             job.steps = steps
             await db.commit()
+            if (job.review or {}).get("mk"):
+                from app.marketing import bind
+                await bind.finished(user_id, job)
             return job
+        if (job.review or {}).get("mk") and job.status in (S.QUEUED, S.WAITING_STEPS):
+            from app.marketing import bind
+            if await bind.stopped(user_id, job):         # nødstoppet: intet nyt trin startes
+                _log(job, S.PAUSED, "nødstoppet er slået til")
+                await db.commit()
+                return job
         if job.status == S.QUEUED:
             _log(job, S.RUNNING, "planlægger" if not steps else "genoptaget")
             job.started_at = job.started_at or _now()
@@ -211,6 +232,7 @@ async def advance(user_id: int, job_id: int) -> Job:
                 new_ids, note = await _replan(user_id, job, steps, replans + 1)
                 job.log = [*job.log, {"at": _now().isoformat(), "from": S.WAITING_STEPS, "to": S.WAITING_STEPS, "note": note}]
             P.skip_blocked(steps)
+            from app.marketing import bind
             for st in P.ready(steps):
                 if st["agent"] == P.DEVICE_AGENT:          # appen udfører trinnet (se device_step)
                     P.hand_to_device(st, steps, job.goal, _now().isoformat())
@@ -222,6 +244,7 @@ async def advance(user_id: int, job_id: int) -> Job:
                 db.add(child)
                 await db.flush()
                 st["job_id"], st["status"] = child.id, P.RUNNING
+                await bind.child(db, job, child, st)
             job.steps = steps
             job.heartbeat_at = _now()
             if P.finished(steps):
@@ -237,7 +260,10 @@ async def advance(user_id: int, job_id: int) -> Job:
                 else:
                     _log(job, S.SUCCEEDED, "alle trin færdige" if res == "succeeded" else "delvist færdig")
         await db.commit()
-        return job
+    if job.status in S.TERMINAL and (job.review or {}).get("mk"):
+        from app.marketing import bind
+        await bind.finished(user_id, job)
+    return job
 
 
 async def device_step(user_id: int, job_id: int, sid: str, device_id: str, *, claim: bool = False,

@@ -59,6 +59,17 @@ export function detectRooms(m, cell = 50) {
     rooms.push({ area: Math.round(area * 10) / 10, x: toX(f.sx / f.n), y: toY(f.sy / f.n), cells: f.n, val: grid[k], rects: rects.filter((q) => (q.x1 - q.x0) * (q.y1 - q.y0) > 4 * c * c),
       bbox: { x0: toX(f.bx0), y0: toY(f.by0), x1: toX(f.bx1), y1: toY(f.by1) }, _at: (x, y) => { const i = Math.floor((x - minX) / c), j = Math.floor((y - minY) / c); return i >= 0 && j >= 0 && i < nx && j < ny && grid[j * nx + i] === grid[k]; } });
   }
+  // Firkantede rum måles præcist til væggenes inderside (gitteret alene rammer op til en celle ved siden af, og det kan ses i et lille bad)
+  const faces = { x: [], y: [] };
+  for (const w of ws) { const t = (w.thickness || (w.type === "ext" ? 300 : 108)) / 2, v = Math.abs(w.x1 - w.x2) < 1, h = Math.abs(w.y1 - w.y2) < 1; if (v) faces.x.push({ lo: w.x1 - t, hi: w.x1 + t, a: Math.min(w.y1, w.y2), b: Math.max(w.y1, w.y2) }); else if (h) faces.y.push({ lo: w.y1 - t, hi: w.y1 + t, a: Math.min(w.x1, w.x2), b: Math.max(w.x1, w.x2) }); }
+  for (const r of rooms) {
+    const B = r.bbox, nc = (Math.round((B.x1 - B.x0) / c) + 1) * (Math.round((B.y1 - B.y0) / c) + 1); if (r.cells !== nc) continue;
+    // den inderste væg, der rører kanten, bestemmer – så rummet aldrig bliver målt ind i en væg
+    const kant = (list, v, side, m0, m1) => { let best = null, len = 0; for (const f of list) { const o = Math.min(f.b, m1) - Math.max(f.a, m0); if (o < c * 2) continue; const k = side < 0 ? f.hi : f.lo; if (Math.abs(k - v) > c * 1.6) continue; len += o; if (best === null || (side < 0 ? k > best : k < best)) best = k; } return len >= (m1 - m0) * 0.5 ? best : null; };
+    const q = { x0: kant(faces.x, B.x0, -1, B.y0, B.y1), x1: kant(faces.x, B.x1, 1, B.y0, B.y1), y0: kant(faces.y, B.y0, -1, B.x0, B.x1), y1: kant(faces.y, B.y1, 1, B.x0, B.x1) };
+    if (Object.values(q).some((v) => v === null)) continue;
+    r.bbox = q; r.area = Math.round(((q.x1 - q.x0) * (q.y1 - q.y0)) / 1e5) / 10; r.rects = [{ ...q }]; r.praecis = true;
+  }
   // Navngiv rum ud fra tekster/rum i modellen
   const named = [...(m.labels || []).map((l) => ({ x: l.x, y: l.y, text: l.text })), ...(m.rooms || []).map((r) => ({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2, text: r.name, type: r.type }))];
   for (const r of rooms) {

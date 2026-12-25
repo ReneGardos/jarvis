@@ -4,6 +4,7 @@ import { esc, save, state, toast } from "./core.js";
 import * as C from "./callcenter.js";
 import * as P from "./phone.js";
 import * as L from "./leads.js";
+import * as K from "./leadcheck.js";
 import { isConnected } from "./account.js";
 
 const FANER = { ring: "Ring for mig", svar: "Svar for mig", center: "Call center" };
@@ -162,17 +163,21 @@ function centerUi(body, ctx) {
       <button class="btn" type="submit" ${soeger ? "disabled" : ""}>${soeger ? "Søger …" : "Find firmaer"}</button> <button class="btn sub" type="button" id="ccMaal">Foreslå målgrupper</button>
       <p class="muted" id="ccMsg" role="status"></p></form></details>
     ${vent.length ? `<div class="card"><h3>Næste på listen</h3><ul class="tf-kald">${vent.slice(0, 40).map((x) => `<li><button type="button" data-lead="${esc(x.id)}"><span><b>${esc(x.navn)}</b><small>${esc(x.ring_igen && !k.includes(x) ? `Ring ${tid(x.ring_igen)}` : x.hvorfor || x.branche || x.adresse || "")}</small></span><b>${x.score ?? "–"}<small>/10</small></b></button></li>`).join("")}</ul></div>` : ""}
+    ${K.venter() ? `<p class="muted" role="status">Jarvis undersøger ${K.venter()} ${K.venter() === 1 ? "firma" : "firmaer"} mere. Lad appen være åben.</p>` : ""}
     ${uden.length ? `<details class="card"><summary>${uden.length} ${uden.length === 1 ? "firma" : "firmaer"}, du ikke skal ringe til</summary><ul class="tf-uden">${uden.slice(0, 60).map((x) => `<li>${esc(x.navn)}<small class="muted">${esc(C.maaRinge(x).grund)}</small></li>`).join("")}</ul></details>` : ""}
     <p class="muted tf-lov">${C.REGEL}</p>`;
   const om = () => centerUi(body, ctx);
+  // Et firma er undersøgt i baggrunden: tegn om – men aldrig mens der skrives eller en rapport læses halvt
+  const tegn = () => { if (body.isConnected && fane === "center" && !soeger && !body.contains(document.activeElement?.closest?.("input,textarea,select")) && !body.querySelector("#ccNote")?.value) om(); };
+  if (K.venter() && !K.iGang()) L.undersoegISkjul([], ctx.deps, tegn);           // appen blev lukket midt i det: fortsæt
   body.querySelectorAll("[data-lead]").forEach((b) => (b.onclick = () => { valgt = b.dataset.lead; om(); body.querySelector("#ccNu")?.scrollIntoView({ block: "start" }); }));
-  if (l) wireKort(body.querySelector("#ccNu"), l, ctx, om);
+  if (l) wireKort(body.querySelector("#ccNu"), l, ctx, om, tegn);
   const f = body.querySelector("#ccFind"), msg = body.querySelector("#ccMsg");
   f.onsubmit = async (e) => {
     e.preventDefault();
     const a = Object.fromEntries(new FormData(f)); Object.assign(p, a); save("settings");
     soeger = true; f.querySelector("[type=submit]").disabled = true; msg.textContent = "Finder firmaer, slår dem op i CVR og læser deres hjemmesider. Det tager lidt.";
-    let r; try { r = await L.leadFind(a, ctx.deps); } catch (err) { r = { ok: false, text: fejl(err) }; }
+    let r; try { r = await L.leadFind(a, { ...ctx.deps, efter: tegn }); } catch (err) { r = { ok: false, text: fejl(err) }; }
     soeger = false;
     if (!body.isConnected || fane !== "center") return toast(r.ok ? "Nye firmaer på ringelisten" : r.text, 6000);
     if (r.ok) { valgt = ""; om(); toast(`${r.fundet.length} firmaer fundet`); } else { f.querySelector("[type=submit]").disabled = false; msg.textContent = r.text; }
@@ -192,7 +197,7 @@ function centerUi(body, ctx) {
 function kort(l) {
   const r = C.maaRinge(l), m = l.manus, sidst = (l.opkald || []).slice(-3).reverse();
   return `<div class="tf-top"><div><h3>${esc(l.navn)}</h3><p class="muted">${esc([l.branche, l.adresse, l.ansatte && `${l.ansatte} ansatte`].filter(Boolean).join(" · "))}</p></div><b class="tf-score">${l.score ?? "–"}<small>/10</small></b></div>
-    ${l.hvorfor ? `<p>${esc(l.hvorfor)}</p>` : ""}${l.ring_igen ? `<p class="muted">Aftalt: ${esc(tid(l.ring_igen))}</p>` : ""}
+    ${K.rapportHtml(l) || (l.hvorfor ? `<p>${esc(l.hvorfor)}</p>` : "")}${l.undersoeg === "venter" ? "" : `<button class="btn ghost sm" type="button" id="ccUnd">${l.rapport ? "Undersøg igen" : "Undersøg dem grundigt"}</button>`}${l.ring_igen ? `<p class="muted">Aftalt: ${esc(tid(l.ring_igen))}</p>` : ""}
     ${r.tjek ? `<p class="warnbox">${esc(r.tjek)} <a href="https://datacvr.virk.dk/soegeresultater?fritekst=${encodeURIComponent(l.navn)}" target="_blank" rel="noopener">Slå op</a></p>` : ""}
     <a class="btn tf-ring" id="ccRing" href="tel:${esc(nr(l.telefon))}">Ring ${esc(l.telefon)}</a>
     <p class="tf-links">${[l.web && /^https?:\/\//i.test(l.web) && `<a href="${esc(l.web)}" target="_blank" rel="noopener">Hjemmeside</a>`, l.url && /^https:\/\//.test(l.url) && `<a href="${esc(l.url)}" target="_blank" rel="noopener">CVR</a>`].filter(Boolean).join("")}</p>
@@ -208,9 +213,13 @@ function kort(l) {
 }
 const manusHtml = (m) => `<div class="tf-manus"><p>${esc(m.aabning)}</p><ul>${m.spoergsmaal.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${m.afslutning ? `<p>${esc(m.afslutning)}</p>` : ""}${m.indvendinger.map((i) => `<details><summary>${esc(i.de)}</summary><p>${esc(i.dig)}</p></details>`).join("")}</div>`;
 
-function wireKort(el, l, { deps }, om) {
+function wireKort(el, l, { deps }, om, tegn) {
   const find = () => box().list.find((x) => x.id === l.id) || l;      // en synk kan have skiftet objektet ud
   valgt = l.id;
+  el.querySelector("#ccUnd")?.addEventListener("click", () => {
+    if (!box().profil?.tilbud) return toast("Skriv først under Find firmaer, hvad du sælger");
+    L.undersoegISkjul([l.id], deps, tegn); om();
+  });
   el.querySelector("#ccSkriv")?.addEventListener("click", async (e) => {
     e.target.disabled = true; e.target.textContent = "Skriver …";
     const tilbud = box().profil?.tilbud; let m = null;

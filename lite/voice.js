@@ -11,13 +11,15 @@ import { ownAiConfig } from "./own-ai.js";
 import { dayBriefing, echoOfPrompt, forSpeech, shortBriefing, sttVocabulary, wantsBriefing, wantsEnd } from "./day-brief.js";
 import { iso } from "./clean-ops.js";
 import { api, devices, isConnected, jobs as serverJobs } from "./account.js";
-import { commandDeps, runVoiceActions, sendMessage, speakText, stopSpeaking } from "./app.js";
+import { askMarketing, commandDeps, currentConv, isMarketing, runVoiceActions, sendMessage, sigOmOpkald, speakText, stopSpeaking } from "./app.js";
+import * as Ring from "./ring.js";
 import { voiceFind } from "./voice-nav.js";
 import * as Sketch from "./sketch-ui.js";
 import * as Live from "./live-voice.js";
 import { wantsWrite } from "./write.js";
 import { wantsDesign } from "./grafik.js";
 import { wantsBoard } from "./bord.js";
+import { findObjekt } from "./objekt.js";
 import { useLearned, wish } from "./say.js";
 import { choose } from "./laert.js";
 import { readTolk, tolkPrompt, unclear } from "./tolk.js";
@@ -580,6 +582,7 @@ function pageText(text, alts = []) {
   if (wantsEnd(text)) { bubble("jarvis", "Selv tak."); return stopVoice(); }
   const page = Live.active();
   if (/^(?:(?:gå |hop |kom )?tilbage til |åbn |vis |gå til )(?:jarvis-?)?bordet$/.test(wish(text).toLowerCase().replace(/[.!?]+$/, "")) && page?.name !== "bord") { bubble("jarvis", "Her er bordet."); return commandDeps().go("bord"); }
+  if (findObjekt(wish(text)) && /^(?:tegn|lav|design|byg|opret|skits|konstru|start)/i.test(wish(text)) && !["bord", "laerred", "skriv", "grafik", "tegning"].includes(page?.name)) return handle(text);
   if ((wantsBoard(wish(text), { voice: true }) || Sketch.wantsSketch(wish(text)) && !Sketch.bareOpen(wish(text))) && !["bord", "laerred", "skriv", "grafik"].includes(page?.name)) return handle(text);   // "lav en graf …" fra en hvilken som helst side
   const found = page?.claims?.(text) ? null : voiceFind(text, state);   // "vis dokumentet" på Bordet er dokumentet på Bordet, ikke siden Dokumenter
   if (found && found.view !== page?.name) { trace("find", { kind: found.kind, view: found.view }); try { commandDeps().go(found.view); } catch {} bubble("jarvis", found.say); return; }
@@ -644,12 +647,29 @@ async function understand(text, alts = []) {
   try { o = wish(readTolk(await Promise.race([generate(tolkPrompt(text, before, alts.find((x) => x !== text) || ""), { json: true, temperature: 0, max_tokens: 300, tier: "fast", background: true }), new Promise((r) => setTimeout(() => r(""), 2500))]))); } catch {}
   const ok = !!o && canShow(o); trace("tolk", { ok, ms: Math.round(performance.now() - t0) }); return ok ? o : "";
 }
+/** "Jarvis, start en kampagne" → Marketing Director på serveren. Planen kan følges i chatten og i SUCCESS MARKETING. */
+async function marketing(text, turn) {
+  setPhase("thinking");
+  const answer = await askMarketing(text);
+  if (turn !== V.turn || !V.on) return;
+  bubble("jarvis", answer);
+  await speak(answer.replace(/[*_#]/g, "").slice(0, 400));
+  if (turn === V.turn) next();
+}
 async function handle(text, { fixed = false, alts = [] } = {}) {
+  const opkald = await (Ring.besked(text, sigOmOpkald(currentConv())) || null);   // "ja" / "nej" / "den første" til et opkald, der venter
+  if (opkald) { bubble("jarvis", opkald.text); await speak(opkald.text); return next(); }
   useLearned(state.settings.hoert); if (alts?.length) { const c = choose([text, ...alts], (t) => canShow(wish(t))); if (c.text !== text) { trace("valg", { anden: true }); bubble("du", c.text); text = c.text; } }
   const turn = ++V.turn;
   if (wantsEnd(text)) { const bye = "Selv tak. Vi tales ved."; bubble("jarvis", bye); await speak(bye); return stopVoice(); }
   if (wantsBriefing(text)) { await briefing(true); return next(); }
+  if (await isMarketing(text, undefined, { sureOnly: true })) return marketing(text, turn);
   const order = wish(text);   // "jeg vil gerne have, at du tegner en raket" → "tegn en raket"
+  // "Tegn et badeværelse på 2 gange 3 meter" → Tegning, i de rigtige mål, og vi lytter videre
+  if (findObjekt(order) && /^(?:tegn|lav|design|byg|opret|skits|konstru|start)/i.test(order)) {
+    try { const svar = (await (await import("./app.js")).tegnObjekt(order)).split("\n")[0].replace(/^✓ /, ""); trace("page", { open: "tegning" }); try { commandDeps().go("tegning"); } catch {} bubble("jarvis", svar); await speak(svar); return next(); }
+    catch (e) { console.warn("objekt:", e); }
+  }
   // "Lav en graf …" / "lav en pdf" / "lav et lærred" / "åbn bordet" → Bordet: det kommer frem med det samme, og vi lytter videre.
   if (wantsBoard(order, { voice: true }) || Sketch.wantsSketch(order) && !Sketch.bareOpen(order)) {
     trace("page", { open: "bord" });
@@ -681,6 +701,7 @@ async function handle(text, { fixed = false, alts = [] } = {}) {
     Sketch.hear(order);
     return next();
   }
+  if (await isMarketing(text)) return marketing(text, turn);
   const found = voiceFind(text, state);
   if (found) {
     trace("find", { kind: found.kind, view: found.view });
@@ -733,6 +754,13 @@ async function handle(text, { fixed = false, alts = [] } = {}) {
   }
   if (turn === V.turn) next();
 }
+
+// Jarvis har talt med stedet, mens vi snakker: vis svaret, og sig det højt, hvis der ikke er gang i noget.
+addEventListener("jarvis:opkald", async (e) => {
+  if (!V.on) return;
+  bubble("jarvis", e.detail);
+  if (V.phase === "ready") { V.turn++; await speak(e.detail); if (V.on) next(); }
+});
 
 /** Tryk på kuglen: start, send nu, afbryd Jarvis eller tal igen – alt efter hvad der sker lige nu. */
 function orbTap() {

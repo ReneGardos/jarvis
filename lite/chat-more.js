@@ -63,7 +63,7 @@ export const MORE_ACTIONS = {
   connect_do: { label: "Gør i forbindelse", auto: false, server: true },
   intel_research: { label: "Intelligence-research", auto: true, server: true },
   mac_do: { label: "Mac'en gør det", auto: false, server: true },
-  phone_call: { label: "Ring op", auto: false, server: true },
+  phone_call: { label: "Opkald", auto: true, server: true },
   image_make: { label: "Laver billede", auto: true },
   devices_find: { label: "Find enheder derhjemme", auto: true, server: true },
   devices_list: { label: "Vis enheder", auto: true, server: true },
@@ -94,7 +94,7 @@ Job (Jarvis søger job for brugeren og sender selv personlige ansøgninger inden
 Ansøgninger af alle andre slags, som brugeren selv sender: {"tool":"ansog_write","type":"job|uopfordret|praktik|uddannelse|fond|bolig|kommune|andet","modtager":"…","brief":"ALT brugeren har fortalt: hvad der søges, hvorfor, fakta og ønsker","url":"(valgfri) modtagerens side"}
 Indbakke og kalender på tværs af ALLE konti (brug disse først til mail og aftaler): {"tool":"hub_inbox","ulaeste":false,"soeg":"(valgfri)"} · {"tool":"hub_agenda","dage":2} – kører straks.
 Forbindelser (Gmail, kalender, Drive, bank, egne MCP-servere – brug dem i stedet for at gætte): {"tool":"connect_read","forbindelse":"Gmail","vaerktoej":"værktøjets navn","args":{…}} (kun læsning – kører straks) · {"tool":"connect_do","forbindelse":"…","vaerktoej":"…","args":{…}} (ændrer/opretter noget – brugeren trykker Udfør). Brug kun værktøjer fra listen over forbundne tjenester.
-Opkald: {"tool":"phone_call","nummer":"+45… eller 8 cifre","opgave":"præcis hvad Jarvis skal opnå i opkaldet, med alle navne, dato, tider og antal brugeren har givet"} (bestille bord eller tid, flytte, afbestille, spørge – ALDRIG salgsopkald: dem ringer brugeren selv på siden Telefon → Call center) – Jarvis ringer selv op via Bland (dansk, brugerens valgte opkaldsstemme). Brugeren godkender først. Find nummeret i kontakter/web, hvis det ikke er oplyst – gæt aldrig.
+Opkald: {"tool":"phone_call","sted":"navnet på stedet","by":"…","slags":"pizzeria|frisør|… (kun når brugeren ikke har nævnt et bestemt sted)","nummer":"kun hvis brugeren selv har givet det","opgave":"alt det, der skal siges i opkaldet"} – når brugeren vil have bestilt mad, bord eller tid, flyttet eller afbestilt noget, eller have ringet og spurgt. Jarvis finder selv sted og nummer og ringer af sig selv. Bed ALDRIG brugeren om et telefonnummer eller en adresse på stedet, og spørg ikke om lov. Kender du ikke byen, så udelad "by". Skriv højst én kort linje før handlingen, og sig aldrig, at du har ringet. Opgaven skal have rigtig dato (regn "fredag" om), klokkeslæt, antal, navn og ønsker. Mad: hvad og hvor mange, afhentes eller leveres (adresse), hvornår, og at der betales ved afhentning eller levering. Mangler noget af det, så spørg om det hele i ÉT kort spørgsmål først. Gæt aldrig et nummer eller en by. ALDRIG salgsopkald: dem ringer brugeren selv på siden Telefon → Call center.
 SMS: {"tool":"sms_read","antal":15,"kontakt":"(valgfri)","ulaest":true} · {"tool":"sms_send","to":"+45…","text":"…"} (via Beskeder på Mac'en)
 Mac (fuld styring): {"tool":"mac_do","opgave":"præcis hvad der skal gøres – med alle oplysninger brugeren har givet","start":"https://… (valgfri)"} – når brugeren beder Jarvis gøre noget på computeren: bruge browseren/en hjemmeside, logge ind et sted, udfylde en formular, finde noget på en side, åbne og bruge et program, skrive noget, eller køre noget i Terminal. Jarvis ser skærmen og klikker/skriver selv på brugerens Mac (med brugerens logins). MitID godkender brugeren selv på telefonen; betalinger og overførsler gør Jarvis aldrig.
 Enheder på brugerens netværk – alle broer (hjem, kontor, sommerhus …), virker også når brugeren er ude: {"tool":"devices_find","netvaerk":"(valgfri) broens navn"} (søg nu – kører straks) · {"tool":"devices_list","filter":"online|offline|styrbare|tv|speaker|printer|camera|light|…","netvaerk":"(valgfri)"} (vis registret – kører straks; brug den til "hvad er offline", "find printere", "hvad kan du styre") · {"tool":"device_do","enhed":"enhedens navn","goer":"tænd|sluk|afspil|pause|stop|næste|forrige|lydstyrke|skru op|skru ned|lydløs|lyd til|status|radio|stream|del skærm|knap","vaerdi":"lydstyrke 0-100 · radiokanal (fx P3) · https-adresse · knap: home|back|up|down|left|right|ok"} – opfind aldrig enheder; sig først at noget er gjort, når svaret bekræfter det. Ovne, vaskemaskiner m.m. styres gennem producentens sky (LG, Bosch/Siemens, Samsung) uden computer derhjemme. Følsomme handlinger (tænde ovn/maskine, kamera, skærmdeling, computere) venter på brugerens godkendelse; låse og alarmer kan aldrig låses op/slås fra`;
@@ -114,7 +114,7 @@ export const MORE_GROUPS = [
 ];
 export const MORE_WORDS = {
   billede: /billed|foto|fotograf|motiv|plakat|wallpaper|baggrundsbillede|portræt|illustration|tegn (et|en|mig)|generer|nano banana|midjourney|realistisk|visualis/i,
-  telefon: /\bring\w*|opkald|telefon|bestil bord|ringe op|ring op/i,
+  telefon: /\bring\w*|opkald|telefon|bestil|\bbook|\bbord\b|afbestil|flyt min|aflys|takeaway|pizza|sushi|burger|frisør|tandlæge|restaurant|værksted/i,
   opgaver: /opgave|to.?do|påmind|husk|hukommelse|glem|deadline|færdig med/i,
   svar: /svar|besked|skriv tilbage|hvad skal jeg skrive/i,
   moede: /møde|referat|udskrift|handlingspunkt/i,
@@ -177,7 +177,7 @@ export function describeMore(a) {
     case "company_check": return String(a.navn || a.cvr || "");
     case "sms_read": return a.kontakt || (a.ulaest ? "ulæste" : "seneste");
     case "sms_send": return `til ${a.to}: ${String(a.text || "").slice(0, 60)}`;
-    case "phone_call": return `${a.nummer || a.to || ""}: ${String(a.opgave || a.task || "").slice(0, 70)}`;
+    case "phone_call": return `${a.sted || a.slags || a.nummer || a.to || ""}${a.by ? ` i ${a.by}` : ""}`;
     case "hub_inbox": return a.soeg ? `søg: ${a.soeg}` : a.ulaeste ? "ulæste" : "seneste";
     case "hub_agenda": return `${+a.dage || 2} dage`;
     case "mac_do": return String(a.opgave || a.task || "").slice(0, 120);
@@ -584,25 +584,7 @@ export async function runMore(a, deps) {
       const J = await import("./ansog-run.js");
       return J.runJob(a, deps);
     }
-    case "phone_call": {
-      const to = String(a.nummer || a.to || "").trim(), task = String(a.opgave || a.task || "").trim();
-      if (!to || !task) return { ok: false, text: "Mangler nummer eller hvad opkaldet går ud på" };
-      const Ph = await import("./phone.js");
-      const owner = String(state.settings.profile?.navn || "").trim();
-      let p;
-      try { p = (await Ph.previewCall(to, task, owner)).preview; } catch (e) { return { ok: false, text: e.message || "Kunne ikke forberede opkaldet" }; }
-      if (!deps.confirm(Ph.confirmText(p, task))) return { ok: false, text: "Ikke ringet op" };
-      let r;
-      try { r = await Ph.placeCall(to, task, owner); } catch (e) { return { ok: false, text: e.message || "Opkaldet kunne ikke startes" }; }
-      Ph.watchCall(r.call_id, (v) => {
-        const line = v.error ? `Opkaldet til ${p.to} gik ikke igennem: ${v.error}` : `Opkaldet til ${p.to} er slut${v.minutes ? ` (${v.minutes} min)` : ""}. ${v.summary || ""}`.trim();
-        (state.settings.callLog ||= []).unshift({ at: Date.now(), to: p.to, task: task.slice(0, 200), summary: v.summary || "", error: v.error || "", transcript: (v.transcript || "").slice(0, 3000) });
-        state.settings.callLog.length = Math.min(state.settings.callLog.length, 20); save("settings");
-        toast(line, 9000);
-        try { if (Notification?.permission === "granted") new Notification("Jarvis", { body: line.slice(0, 180) }); } catch {}
-      });
-      return { ok: true, text: `Ringer nu til ${p.to}. Jeg siger til, når opkaldet er slut, og fortæller hvordan det gik.` };
-    }
+    case "phone_call": return (await import("./ring.js")).forbered(a, deps);
     case "sms_send": {
       const to = String(a.to || "").trim(), text = String(a.text || "").trim();
       if (!to || !text) return { ok: false, text: "Mangler modtager eller tekst" };
