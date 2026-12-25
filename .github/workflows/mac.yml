@@ -2,9 +2,9 @@ name: Jarvis til Mac
 
 on:
   push:
-    paths: ["mac/**", ".github/workflows/mac.yml"]
+    paths: ["mac/**", "lite/tests/styring_install.py", ".github/workflows/mac.yml"]
   pull_request:
-    paths: ["mac/**", ".github/workflows/mac.yml"]
+    paths: ["mac/**", "lite/tests/styring_install.py", ".github/workflows/mac.yml"]
   workflow_dispatch:
 
 permissions:
@@ -35,3 +35,19 @@ jobs:
           .venv/bin/jarvis-mac status
           .venv/bin/jarvis-mac test battery
           .venv/bin/python -c "import Vision, Quartz; print('pyobjc Vision OK')"
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env: { PYTHONUTF8: "1" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q pytest ./mac
+      - name: Rigtig skærm, mus og tastatur på Windows
+        working-directory: mac
+        run: python -m pytest -q -rs tests
+      - name: Skriv i et rigtigt vindue
+        run: python mac/tests/windows_typing.py
+      - name: Installation (get.ps1) mod en testserver – parring, live skærm og fjernstyring
+        run: python lite/tests/styring_install.py powershell -NoProfile -ExecutionPolicy Bypass -File mac/get.ps1 KODE1234
