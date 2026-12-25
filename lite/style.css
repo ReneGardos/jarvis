@@ -7432,6 +7432,9 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .lc { line-height: 1.5; margin: 8px 0; } .lc p { margin: 6px 0; } .lc ul { margin: 4px 0 10px; padding-left: 20px; } .lc li { margin: 3px 0; overflow-wrap: anywhere; } .lc li a { font-size: 12px; white-space: nowrap; }
 @media (max-width: 480px) { .lc li a { white-space: normal; } }
 
+.tf #ccSoeg { width: 100%; min-height: 44px; margin-bottom: 10px; } .tf .check { display: flex; align-items: center; gap: 10px; min-height: 44px; } .tf .check input { width: 20px; height: 20px; flex: none; }
+.tf .linkbtn { background: none; border: 0; padding: 0; color: var(--accent-ink); font: inherit; text-decoration: underline; cursor: pointer; } .tf-kald button:disabled { opacity: .55; cursor: default; } .tf-jagt { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.tf .hq-kpis { margin-bottom: 12px; } .tf-nu { margin-top: 0; }
 /* ===== Samtalemenuen v2: bredere på iPad, lettere baggrund, rækker med assistent, uddrag og tid ===== */
 .scrim:has(+ .drawer:not(.hidden)), #scrim { backdrop-filter: none; -webkit-backdrop-filter: none; }
 #scrim { background: rgba(4, 6, 10, .42); }

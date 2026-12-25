@@ -1,5 +1,14 @@
 # Changelog
 
+## v407 – Leads i stor skala
+
+- **Direkte fra CVR-registret:** med et gratis login henter Jarvis firmaer ud fra branche, område, antal ansatte og startdato, fx nystartede firmaer den sidste måned. Reklamebeskyttede hentes slet ikke.
+- **Op til 100 firmaer ad gangen**, i en by, et postnummer, en landsdel eller hele landet. CVR, kort og websøgning slås sammen uden dubletter.
+- **Daglige søgninger:** sæt hak ved "Søg igen hver dag", eller sig "find tandlæger i Viborg hver dag". Jarvis finder kun nye og undersøger de bedste.
+- **Alle dine firmaer på én liste** med søgning, filtre og "Hent til Excel".
+- **Mailudkast** skrives sammen med undersøgelsen, og sælger du hjemmesider, sammenlignes firmaets side med andre i samme branche.
+- **Rettet:** overskrifter fra jobopslag og artikler kunne ende som firmaer.
+
 ## App v406 – Tegning: tegn frit, egne lag og komponenter – og adressen virker for carport og skur
 - **Tegn** (ny knap): linje, firkant, cirkel, note med pil, skravering og "Skravér et rum" med ét tryk. Farve, stregtype, tykkelse, mønster og afstand kan rettes, og punkterne kan trækkes. Kommandolinjen kender LI, FR, CI, NO, SK, SR og KO.
 - **Egne lag** (Lag): opret, farv, skjul og lås. Hver etage har sine egne streger; lagene er fælles.
