@@ -380,6 +380,8 @@ async def collect_user_data(db: AsyncSession, user: User) -> dict:
             return None
         return v
 
+    from app.marketing.scope import ALL, set_business
+    set_business(db, ALL)                    # marketingdata for alle brugerens virksomheder (kun læsning)
     out = {"format": "jarvis-export", "version": 1, "exported_at": datetime.now().astimezone().isoformat(),
            "account": {"email": user.email, "name": user.display_name, "role": user.role, "language": user.language,
                        "timezone": getattr(user, "timezone", None), "created_at": val(getattr(user, "created_at", None))},

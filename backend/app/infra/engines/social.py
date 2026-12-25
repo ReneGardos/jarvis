@@ -142,8 +142,12 @@ def publish_error(status: int, text: str, *, sent: bool) -> R.TaskError:
 
 
 # ------------------------------------------------------------------ accounts (stored encrypted with the other connections)
-async def account(user_id: int, platform: str) -> dict:
-    """The user's connection for a platform: {"token", ...fields}. Google platforms use the existing Google login."""
+async def account(user_id: int, platform: str, business_id: int | None = None) -> dict:
+    """The user's connection for a platform: {"token", ...fields}. Google platforms use the existing Google login.
+    A post owned by a SUCCESS MARKETING business uses ONLY that business' own account – never the user's shared one."""
+    if business_id:
+        from app.marketing.accounts import for_business
+        return await for_business(user_id, business_id, platform)
     from app.db.session import SessionLocal
     from app.db.tenant import system_session
     from app.services import connect as C
@@ -311,6 +315,28 @@ def _v_publish(p: dict) -> dict:
 @handler("social.publish", worker="social", risk=R.HIGH, description="Udgiv opslag", validate=_v_publish, timeout_s=600,
          max_attempts=3, trusted=trusted)
 async def publish(ctx: TaskContext) -> dict:
+    """Publish one post on one platform. A post owned by a business passes the emergency stop first, and its content follows along."""
+    from app.db.models import SocialPost
+    from app.db.session import SessionLocal
+    from app.db.tenant import user_session
+    async with user_session(SessionLocal, ctx.user_id) as db:
+        post = await db.get(SocialPost, ctx.payload["post_id"])
+        business_id = post.mk_business_id if post else None
+    if not business_id:
+        return await _publish(ctx, None)
+    from app.marketing.content import on_failure, on_publication
+    from app.marketing.tasks import live
+    try:
+        await live(ctx.user_id, business_id)
+        res = await _publish(ctx, business_id)
+    except R.TaskError as e:
+        await on_failure(ctx.user_id, ctx.payload["post_id"], e, last=e.permanent or ctx.attempt >= 3)
+        raise
+    await on_publication(ctx.user_id, ctx.payload["post_id"])
+    return res
+
+
+async def _publish(ctx: TaskContext, business_id: int | None) -> dict:
     from sqlalchemy import select
 
     from app.db.models import SocialPost, SocialPublication
@@ -334,10 +360,10 @@ async def publish(ctx: TaskContext) -> dict:
         text = variant.get("text") or caption_for(platform, post.body, hashtags(post.body, variant.get("hashtags")))
         media = await resolve_media(ctx.user_id, list(post.media or []), PLATFORMS[platform].needs_public_media_url)
         check_media(platform, media)
+        acc = await account(ctx.user_id, platform, *([business_id] if business_id else []))      # a missing login must fail before the post is marked as being sent
         pub.status, pub.task_id = "publishing", ctx.task_id
         await db.commit()
         pub_id, title = pub.id, variant.get("title") or post.title
-    acc = await account(ctx.user_id, platform)
     try:
         fn = ADAPTERS[platform]
         if platform in ("youtube", "pinterest"):

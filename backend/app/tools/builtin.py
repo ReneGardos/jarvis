@@ -480,3 +480,9 @@ register_cad_tools(registry)
 from app.tools.vision import register as register_vision  # noqa: E402
 
 register_vision(reg)
+
+
+# SUCCESS MARKETING: medarbejdernes værktøjer (app/marketing/tools.py)
+from app.marketing.tools import register as register_marketing  # noqa: E402
+
+register_marketing(registry)

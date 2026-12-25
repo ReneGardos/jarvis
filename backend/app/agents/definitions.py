@@ -171,6 +171,12 @@ for _a in AGENTS.values():
         _a.max_steps = max(_a.max_steps, 10)
 AGENTS["assistant"].max_steps = 12
 
+# SUCCESS MARKETING's 15 medarbejdere. De arbejder kun i opgaver, der er bundet til én virksomhed, og får derfor ikke
+# TEAM_TOOLS: firmaets fælles tavle går på tværs af virksomheder.
+from app.marketing.agents import TEAM as _MARKETING  # noqa: E402 – AgentDef skal findes først
+
+AGENTS.update({a.key: a for a in _MARKETING})
+
 ORCHESTRATOR_PROMPT = """Du er hovedassistenten Jarvis og fordeler opgaver til specialiserede agenter.
 Agenter:
 {agents}
