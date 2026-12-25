@@ -25,7 +25,7 @@ nav { margin-left: auto; display: flex; gap: 22px; align-items: center; } nav a:
 nav .cta { min-height: 44px; padding: 0 16px; }
 .hero { position: relative; overflow: hidden; min-height: min(740px, 86vh); display: grid; align-items: center; }
 .hero .in { position: relative; width: 100%; } .hero p { font-size: clamp(18px, 1.7vw, 21px); color: var(--t2); max-width: 34ch; margin: 22px 0 30px; }
-.hero svg { position: absolute; right: max(-60px, -4vw); top: 50%; translate: 0 -50%; width: min(56vw, 760px); height: auto; }
+.hero svg { position: absolute; right: max(-60px, -4vw); top: 50%; translate: 0 -50%; width: min(48vw, 640px); height: auto; }
 .gold { background: var(--g); color: #0a0a0a; } .gold .lead { color: #2a230a; }
 .lead { color: var(--t2); max-width: 58ch; margin-top: 14px; }
 .phases { margin-top: 40px; border-top: 1px solid rgba(0, 0, 0, .3); } .phases li { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 2.2fr) minmax(150px, 1fr); gap: 6px 28px; padding: 15px 0; border-bottom: 1px solid rgba(0, 0, 0, .3); align-items: baseline; }
@@ -36,30 +36,26 @@ nav .cta { min-height: 44px; padding: 0 16px; }
 .need { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 32px 64px; } .need li { display: grid; grid-template-columns: minmax(120px, .8fr) 2fr; gap: 16px; padding: 13px 0; border-bottom: 1px solid var(--line); } .need li span { color: var(--t2); }
 .end { text-align: center; border-top: 1px solid var(--line); } .end h2 { margin: 0 auto 26px; }
 footer { padding: 26px max(5vw, 18px) 40px; color: #aba79c; font-size: 15px; text-align: center; }
+.mk-logo { overflow: visible; } .mk-logo g[class^=mk-l] { animation: fold .9s cubic-bezier(.2, .8, .2, 1) both; } .mk-logo .mk-l2 { animation-delay: .15s; } .mk-logo .mk-l1 { animation-delay: .32s; }
+@keyframes fold { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { opacity: 1; clip-path: inset(-20%); } }
+.mk-ring { transform-origin: 70px 70px; animation: turn 90s linear infinite; } .mk-ring .on { animation: glow 2.4s ease-in-out infinite; } @keyframes turn { to { transform: rotate(360deg); } } @keyframes glow { 50% { r: 4.6px; } }
 @media (max-width: 760px) {
-  nav a:not(.cta) { display: none; } .hero { min-height: 0; align-items: start; padding-bottom: 88vw; } .hero svg { width: 104vw; right: -14vw; top: auto; bottom: -12vw; translate: none; }
+  nav a:not(.cta) { display: none; } .hero { min-height: 0; align-items: start; padding-bottom: 88vw; } .hero svg { width: 84vw; right: 8vw; top: auto; bottom: 2vw; translate: none; }
   .phases li { grid-template-columns: minmax(0, 1fr); } .need { grid-template-columns: minmax(0, 1fr); } .need li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
 @media (max-width: 420px) { header strong { font-size: 15px; } header small { font-size: 11px; } nav .cta { padding: 0 12px; font-size: 15px; } }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { animation: none !important; } }
 </style>
 </head>
 <body>
 <header><div class="in"><img src="logo.svg" alt="" width="40" height="40"><strong>SUCCESS MARKETING<small>POWERED BY JARVIS AI</small></strong>
-  <nav aria-label="Sider"><a href="#kampagne">Kampagnen</a><a href="#holdet">Holdet</a><a href="#kontrol">Kontrol</a><a class="cta" href="../#marketing">Åbn</a></nav></div></header>
+  <nav aria-label="Sider"><a href="#kampagne">Kampagnen</a><a href="#holdet">Holdet</a><a href="#kontrol">Kontrol</a><a class="cta" href="../#marketing" data-app>Åbn</a></nav></div></header>
 <main>
 <section class="band hero">
-  <svg viewBox="0 0 64 64" aria-hidden="true"><defs>
-    <linearGradient id="a" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#8a6d1c"/><stop offset=".5" stop-color="#D4AF37"/><stop offset="1" stop-color="#F2D57E"/></linearGradient>
-    <linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4d3c0d"/><stop offset="1" stop-color="#1d1705"/></linearGradient></defs>
-    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M45.6 23.300C42.6 19.3 38.3 17.3 33.6 17.300c-6.3 0-11 3.2-11 8.2 0 11 22.5 5.6 22.5 16.6 0 5-4.9 8.2-11.5 8.2-5.2 0-9.7-2.1-12.7-6.2" stroke="url(#b)" stroke-width="7"/>
-      <path d="M44 21.500C41 17.5 36.7 15.5 32 15.500c-6.3 0-11 3.2-11 8.2 0 11 22.5 5.6 22.5 16.6 0 5-4.9 8.2-11.5 8.2-5.2 0-9.7-2.1-12.7-6.2" stroke="url(#a)" stroke-width="7"/>
-      <path d="M43.2 20.300C40.3 17 36.5 15 32 14.300c-7 0-12.2 3.7-12.2 9.2" stroke="#fbeeb9" stroke-width=".5" opacity=".75"/>
-      <path d="M38.2 11.8 48.2 10.7 49.3 20.7" stroke="url(#a)" stroke-width="4.2"/></g></svg>
+  <!-- logo --><svg class="mk-logo live" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" aria-hidden="true"><g class="mk-ring"><path d="M74.88,14.21A56,56 0 0 1 88.23,17.05" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle class="on" cx="70.00" cy="14.00" r="3.4" fill="#fff3c4"/><path d="M97.15,21.02A56,56 0 0 1 108.19,29.04" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle cx="92.78" cy="18.84" r="2.2" fill="#d4af37"/><path d="M114.72,36.30A56,56 0 0 1 121.55,48.12" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle cx="111.62" cy="32.53" r="2.2" fill="#d4af37"/><path d="M124.56,57.40A56,56 0 0 1 125.99,70.98" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle class="on" cx="123.26" cy="52.70" r="3.4" fill="#fff3c4"/><path d="M124.97,80.69A56,56 0 0 1 120.75,93.67" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle cx="125.69" cy="75.85" r="2.2" fill="#d4af37"/><path d="M115.87,102.12A56,56 0 0 1 106.74,112.26" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle cx="118.50" cy="98.00" r="2.2" fill="#d4af37"/><path d="M98.84,118.00A56,56 0 0 1 86.37,123.55" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle cx="102.92" cy="115.30" r="2.2" fill="#d4af37"/><path d="M76.82,125.58A56,56 0 0 1 63.18,125.58" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle cx="81.64" cy="124.78" r="2.2" fill="#d4af37"/><path d="M53.63,123.55A56,56 0 0 1 41.16,118.00" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle class="on" cx="58.36" cy="124.78" r="3.4" fill="#fff3c4"/><path d="M33.26,112.26A56,56 0 0 1 24.13,102.12" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle cx="37.08" cy="115.30" r="2.2" fill="#d4af37"/><path d="M19.25,93.67A56,56 0 0 1 15.03,80.69" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle cx="21.50" cy="98.00" r="2.2" fill="#d4af37"/><path d="M14.01,70.98A56,56 0 0 1 15.44,57.40" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle class="on" cx="14.31" cy="75.85" r="3.4" fill="#fff3c4"/><path d="M18.45,48.12A56,56 0 0 1 25.28,36.30" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle cx="16.74" cy="52.70" r="2.2" fill="#d4af37"/><path d="M31.81,29.04A56,56 0 0 1 42.85,21.02" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle cx="28.38" cy="32.53" r="2.2" fill="#d4af37"/><path d="M51.77,17.05A56,56 0 0 1 65.12,14.21" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle cx="47.22" cy="18.84" r="2.2" fill="#d4af37"/></g><g transform="translate(70 70) scale(.82) translate(-54 -53)"><defs><linearGradient id="ha" gradientUnits="userSpaceOnUse" x1="18" y1="40" x2="72" y2="20"><stop offset="0" stop-color="#c79a2b"/><stop offset="0.45" stop-color="#ecca62"/><stop offset="1" stop-color="#fff1bd"/></linearGradient><linearGradient id="hb" gradientUnits="userSpaceOnUse" x1="18" y1="48" x2="72" y2="28"><stop offset="0" stop-color="#8f6a17"/><stop offset="0.5" stop-color="#c69a2c"/><stop offset="1" stop-color="#e6c35a"/></linearGradient><linearGradient id="hc" gradientUnits="userSpaceOnUse" x1="18" y1="38" x2="82" y2="66"><stop offset="0" stop-color="#4a370b"/><stop offset="0.3" stop-color="#8a6a1c"/><stop offset="0.7" stop-color="#745713"/><stop offset="1" stop-color="#33260a"/></linearGradient><linearGradient id="hd" gradientUnits="userSpaceOnUse" x1="18" y1="46" x2="82" y2="74"><stop offset="0" stop-color="#33260a"/><stop offset="0.4" stop-color="#5f4812"/><stop offset="1" stop-color="#241b07"/></linearGradient><linearGradient id="he" gradientUnits="userSpaceOnUse" x1="82" y1="60" x2="18" y2="84"><stop offset="0" stop-color="#c79a2b"/><stop offset="0.4" stop-color="#ecca62"/><stop offset="1" stop-color="#fff1bd"/></linearGradient><linearGradient id="hf" gradientUnits="userSpaceOnUse" x1="82" y1="68" x2="18" y2="92"><stop offset="0" stop-color="#8f6a17"/><stop offset="0.5" stop-color="#c69a2c"/><stop offset="1" stop-color="#e6c35a"/></linearGradient><linearGradient id="hg" gradientUnits="userSpaceOnUse" x1="62" y1="26" x2="92" y2="6"><stop offset="0" stop-color="#f0d06a"/><stop offset="1" stop-color="#fffbe6"/></linearGradient><linearGradient id="hh" gradientUnits="userSpaceOnUse" x1="62" y1="40" x2="92" y2="10"><stop offset="0" stop-color="#a67c1e"/><stop offset="1" stop-color="#ecca62"/></linearGradient></defs><g class="mk-l2"><path d="M18,35L82,58L82,66.5L18,43.5Z" fill="url(#hc)"/><path d="M18,43.5L82,66.5L82,75L18,52Z" fill="url(#hd)"/></g><g class="mk-l1"><path d="M18,35L61.4,19.45L64.4,26.9L18,43.5Z" fill="url(#ha)"/><path d="M18,43.5L64.1,27L66.9,34.5L18,52Z" fill="url(#hb)"/><path d="M64,6.5L92,16.7L64,26.9Z" transform="rotate(-20 64 26.7)" fill="url(#hg)"/><path d="M64,26.9L92,16.7L64,47Z" transform="rotate(-20 64 26.7)" fill="url(#hh)"/></g><g class="mk-l3"><path d="M18,81L82,58L82,66.5L18,89.5Z" fill="url(#he)"/><path d="M18,89.5L82,66.5L82,75L18,98Z" fill="url(#hf)"/></g><path d="M18,35L61.4,19.450M82,58L18,81" stroke="#fffbe6" stroke-width=".8" fill="none" opacity=".9"/></g></svg><!-- /logo -->
   <div class="in"><h1>Giv målet. Holdet laver kampagnen.</h1>
     <p>15 AI-medarbejdere undersøger, skriver, designer og kontrollerer. Du godkender, før det går ud.</p>
-    <a class="cta" href="../#marketing">Åbn SUCCESS MARKETING</a></div>
+    <a class="cta" href="../#marketing" data-app>Åbn SUCCESS MARKETING</a></div>
 </section>
 <section class="band gold" id="kampagne"><div class="in"><h2>En kampagne har ti faser</h2>
   <p class="lead">Sig "start en kampagne i Midtjylland, der skaffer 20 erhvervskunder". Marketing Director deler opgaven ud, og du kan følge hver fase.</p>
@@ -93,8 +89,12 @@ footer { padding: 26px max(5vw, 18px) 40px; color: #aba79c; font-size: 15px; tex
   </dl></div></section>
 <section class="band"><div class="in need"><div><h2>Forbind dine egne konti</h2><p class="lead">Planer, tekster, billeder og CRM virker uden. Udgivelse og tal kræver, at du har forbundet kontoen.</p></div>
   <ul><li><b>Sociale medier</b><span>Facebook-side, Instagram-erhvervskonto og LinkedIn-virksomhedsside</span></li><li><b>Hjemmeside</b><span>WordPress til artikler, Search Console og Analytics til tal</span></li><li><b>Annoncer</b><span>Meta, Google og LinkedIn. Annoncekroner betales direkte til platformen</span></li><li><b>E-mail</b><span>Din egen mailkonto som afsender</span></li></ul></div></section>
-<section class="band end"><h2>Start med din første virksomhed</h2><a class="cta" href="../#marketing">Åbn SUCCESS MARKETING</a></section>
+<section class="band end"><h2>Start med din første virksomhed</h2><a class="cta" href="../#marketing" data-app>Åbn SUCCESS MARKETING</a></section>
 </main>
 <footer>SUCCESS MARKETING er en del af JARVIS. Adgang kræver en konto. <a href="../">Gå til JARVIS</a></footer>
+<script>
+// På eget domæne ligger appen under /app/; i JARVIS ligger den én mappe oppe.
+if (!location.pathname.includes("/success-marketing/")) document.querySelectorAll("[data-app]").forEach((a) => { a.href = "/app/#marketing"; });
+</script>
 </body>
 </html>

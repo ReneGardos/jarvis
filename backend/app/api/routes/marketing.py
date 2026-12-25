@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import html
 from datetime import date, datetime
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -13,12 +14,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.definitions import AGENTS
 from app.api.deps import current_user, require_feature
+from app.core.config import get_settings
 from app.db.models import AuditLog, GoogleProperty, Job, User
 from app.db.session import SessionLocal, get_db
 from app.db.tenant import system_session
 from app.infra import runtime as R
 from app.marketing import accounts as A
-from app.marketing import ads, analytics, approvals, campaigns, content, core, crm, director, mailing, media, schedule, seo
+from app.marketing import ads, analytics, approvals, campaigns, content, core, crm, director, login, mailing, media, schedule, seo
 from app.marketing import policy as POL
 from app.marketing.agents import DEPARTMENTS, TEAM, department
 from app.marketing.models import (MkAccount, MkActivity, MkAd, MkAsset, MkBusiness, MkCampaign, MkCompany, MkCompetitor, MkContact, MkContent, MkDeal,
@@ -336,6 +338,17 @@ async def unschedule_content(cid: int, x: Biz = Depends(biz)):
     if not await content.cancel_scheduled(x.db, x.user.id, cid):
         raise HTTPException(409, "Opslaget er ved at blive sendt eller er allerede udgivet")
     return content.public(await _row(x, MkContent, cid))
+
+
+class MoveIn(BaseModel):
+    when: datetime | None = None
+
+
+@router.post("/b/{bid}/content/{cid}/move")
+async def move_content(cid: int, body: MoveIn, x: Biz = Depends(biz)):
+    """Nyt tidspunkt (træk i kalenderen). Teksten er uændret, så kvalitetskontrol og godkendelse står ved magt."""
+    with ok:
+        return content.public(await content.move(x.db, x.user.id, cid, body.when))
 
 
 class DoneIn(BaseModel):
@@ -935,6 +948,72 @@ async def drop_account(platform: str, x: Biz = Depends(biz)):
     await x.db.commit()
     await audit(x.db, "user", "marketing.account", f"mk:{x.b.id} {platform}", "removed")
     return {"ok": True}
+
+
+class LoginIn(BaseModel):
+    kind: str = Field(max_length=30)
+    site: str = Field(default="", max_length=300)
+    app: str = Field(default="", max_length=300)
+
+
+class PickIn(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=10)
+
+
+def _login_base(request: Request) -> str:
+    from app.api.routes.connect import _redirect
+    return _redirect(request).removesuffix("/api/connect/callback") + "/api/marketing/public/login"
+
+
+@router.get("/login")
+async def login_status(request: Request, user: User = Depends(current_user)):
+    """Er app'erne hos Meta og LinkedIn registreret? Adressen er den, der skal stå hos dem."""
+    async with system_session(SessionLocal) as db:
+        return await login.ready(db) | {"redirect_uri": f"{_login_base(request)}/callback", "can_setup": user.role == "super_admin"}
+
+
+@router.post("/b/{bid}/login")
+async def login_start(body: LoginIn, request: Request, x: Biz = Depends(biz)):
+    s = get_settings()
+    with ok:
+        async with system_session(SessionLocal) as db:
+            return {"auth_url": await login.start(db, user_id=x.user.id, business_id=x.b.id, kind=body.kind, redirect_base=_login_base(request),
+                                                  app_url=login.return_url(body.app, s.allowed_origins, s.public_app_url), site=body.site)}
+
+
+@router.get("/b/{bid}/login/{pick}")
+async def login_choices(pick: str, x: Biz = Depends(biz)):
+    with ok:
+        async with system_session(SessionLocal) as db:
+            return await login.choices(db, x.user.id, x.b.id, pick)
+
+
+@router.post("/b/{bid}/login/{pick}")
+async def login_choose(pick: str, body: PickIn, x: Biz = Depends(biz)):
+    with ok:
+        async with system_session(SessionLocal) as db:
+            out = await login.choose(db, x.db, x.user.id, x.b.id, pick, body.ids)
+        await audit(x.db, "user", "marketing.account", f"mk:{x.b.id} {', '.join(a['platform'] for a in out)}", "login")
+        return out
+
+
+async def _login_back(state: str, **kw) -> RedirectResponse:
+    async with system_session(SessionLocal) as db:
+        st, pick, err = await login.finish(db, state, **kw)
+    q = {"mk_virksomhed": st["business_id"]} if st else {}
+    q |= {"mk_fejl": err} if err else {"mk_valg": pick}
+    return RedirectResponse(f"{st['app_url'] if st else get_settings().public_app_url}?{urlencode(q)}#marketing", 302,
+                            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+
+@public.get("/login/callback")
+async def login_callback(state: str = "", code: str = "", error: str = "", error_description: str = ""):
+    return await _login_back(state, code=code, error=error_description or error)
+
+
+@public.get("/login/wordpress/{state}")
+async def login_wordpress(state: str, site_url: str = "", user_login: str = "", password: str = ""):
+    return await _login_back(state, wp={"site_url": site_url, "user_login": user_login, "password": password})
 
 
 # ------------------------------------------------------------------ dagsplan

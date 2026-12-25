@@ -1,8 +1,10 @@
 // SUCCESS MARKETING: de 17 sektioners indhold som HTML ud fra data. Ren tegning – hentning og knapper bor i marketing-ui.js.
 // Al tekst fra serveren går gennem esc(): den kan være skrevet af en model eller hentet fra nettet.
 import { esc } from "./core.js";
+import { calendar } from "./marketing-calendar.js";
+import { connectGrid, pickPanel } from "./marketing-connect.js";
 import { md as mdToHtml } from "./md.js";
-import { CONTENT_TONE, GROUPS, PHASE_TONE, SECTIONS, bar, dt, day, delta, fmt, jobText, jobTone, lineChart, localInput, monthGrid, orderKpis, plat, waitingLine } from "./marketing.js";
+import { CONTENT_TONE, GROUPS, PHASE_TONE, SECTIONS, bar, dt, day, delta, fmt, jobText, jobTone, lineChart, localInput, orderKpis, plat, waitingLine } from "./marketing.js";
 
 const dot = (t = "idle", text = "") => `<span class="mk-st ${t}"><i aria-hidden="true"></i>${esc(text)}</span>`;
 const btn = (act, label, { id = "", cls = "", extra = "" } = {}) => `<button type="button" class="mk-btn ${cls}" data-do="${act}"${id !== "" ? ` data-id="${esc(String(id))}"` : ""} ${extra}>${label}</button>`;
@@ -17,23 +19,31 @@ const md = (t) => `<div class="mk-md">${mdToHtml(t || "")}</div>`;
 const link = (u, t) => (/^https?:\/\//.test(u || "") ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t || u)}</a>` : esc(t || u || ""));
 
 export function kpiRow(kpis, n = 0) {
-  return `<div class="mk-kpis">${orderKpis(kpis, n).map((k) => { const d = delta(k); return `<div class="mk-kpi ${typeof k.value === "number" ? "" : "none"}"><span>${esc(k.label)}</span><b>${esc(fmt(k.value, k.unit))}</b>
+  return `<div class="mk-kpis">${orderKpis(kpis, n).map((k) => { const d = delta(k); return `<div class="mk-kpi ${typeof k.value === "number" ? "" : "none"}"><span>${esc(k.label)}</span><b ${typeof k.value === "number" ? `data-n="${k.value}" data-nk="${esc(k.key)}" data-u="${esc(k.unit || "")}"` : ""}>${esc(fmt(k.value, k.unit))}</b>
     <small>${d.text ? `<em class="${d.good === null ? "" : d.good ? "up" : "down"}">${d.text}</em> mod perioden før` : esc(typeof k.value === "number" ? k.source : `Kræver ${k.source}`)}</small></div>`; }).join("")}</div>`;
 }
 export function phases(c) {
   return `<ol class="mk-phases">${c.phases.map((p) => `<li class="${PHASE_TONE[p.status] || "idle"}" title="${esc(p.note || "")}"><i aria-hidden="true"></i><span>${esc(p.name)}</span></li>`).join("")}</ol>`;
 }
-const campCard = (c, s) => `<article class="mk-item"><div class="mk-top"><b>${esc(c.name)}</b>${dot(c.status === "running" || c.status === "working" ? "live" : c.status === "approval" ? "warn" : c.status === "failed" ? "bad" : c.status === "finished" ? "ok" : "idle", c.status_name)}</div>
+const campCard = (c, s) => `<article class="mk-item" data-key="camp${c.id}"><div class="mk-top"><b>${esc(c.name)}</b>${dot(c.status === "running" || c.status === "working" ? "live" : c.status === "approval" ? "warn" : c.status === "failed" ? "bad" : c.status === "finished" ? "ok" : "idle", c.status_name)}</div>
   <p>${esc(c.goal)}</p>${phases(c)}<div class="mk-row">${btn("campaign", "Åbn", { id: c.id })}${["draft", "failed"].includes(c.status) ? btn("campaign-start", c.status === "failed" ? "Prøv igen" : "Sæt i gang", { id: c.id, cls: "gold" }) : ""}
   ${c.status === "approval" ? btn("campaign-approve", "Godkend og planlæg indholdet", { id: c.id, cls: "gold" }) : ""}</div></article>`;
 export function approvals(list) {
-  return list.length ? list.map((a) => `<article class="mk-item warn"><div class="mk-top"><b>${esc(a.summary)}</b><small>${esc(a.agent_name)} · ${dt(a.created_at)}</small></div><p>${esc(a.reason)}</p>
+  return list.length ? list.map((a) => `<article class="mk-item warn" data-key="ap${a.id}"><div class="mk-top"><b>${esc(a.summary)}</b><small>${esc(a.agent_name)} · ${dt(a.created_at)}</small></div><p>${esc(a.reason)}</p>
     <div class="mk-row">${btn("approve", a.kind === "annonce" ? "Godkend beløbet" : "Godkend", { id: a.id, cls: "gold" })}${btn("reject", "Afvis", { id: a.id })}${a.args.content_id ? btn("content", "Se teksten", { id: a.args.content_id }) : ""}</div></article>`).join("") : empty("Intet venter på dig.");
 }
 export function taskList(tasks, open = 0) {
-  return tasks.length ? tasks.map((t) => `<article class="mk-item"><button type="button" class="mk-line" data-do="task" data-id="${t.job_id}" aria-expanded="${open === t.job_id}"><span><b>${esc(t.agent_name)}</b> ${esc(t.title)}</span>${dot(jobTone(t.status), jobText(t.status))}</button>
+  return tasks.length ? tasks.map((t) => `<article class="mk-item" data-key="job${t.job_id}"><button type="button" class="mk-line" data-do="task" data-id="${t.job_id}" aria-expanded="${open === t.job_id}"><span><b>${esc(t.agent_name)}</b> ${esc(t.title)}</span>${dot(jobTone(t.status), jobText(t.status))}</button>
     ${open === t.job_id ? `<div class="mk-open"><small>Startet ${dt(t.created_at)}${t.finished_at ? `, slut ${dt(t.finished_at)}` : ""}</small>${t.steps?.length ? `<ol class="mk-steps">${t.steps.map((s) => `<li>${esc(s.task.split("\n")[0].slice(0, 180))} <small>${esc(s.status === "done" ? "færdig" : s.status === "running" ? "i gang" : s.status === "failed" ? "fejlede" : s.status === "skipped" ? "sprunget over" : "venter")}</small></li>`).join("")}</ol>` : ""}
       ${t.error ? `<p class="mk-err">${esc(t.error)}</p>` : ""}${t.result ? md(t.result) : ""}${t.agent === "plan" && !["succeeded", "failed", "timed_out", "review_failed", "cancelled"].includes(t.status) ? `<div class="mk-row">${btn("plan-cancel", "Stop opgaven", { id: t.job_id })}</div>` : ""}</div>` : ""}</article>`).join("") : empty("Ingen opgaver endnu.");
+}
+
+/** Hvem arbejder lige nu? Hver medarbejder står kun én gang. */
+function liveBar(s) {
+  const act = (s.home?.active || []).filter((t) => t.business_id === s.biz?.id && t.agent !== "plan"), seen = new Set(), list = act.filter((t) => !seen.has(t.agent) && seen.add(t.agent));
+  const plans = (s.home?.active || []).filter((t) => t.business_id === s.biz?.id && t.agent === "plan").length;
+  if (!list.length && !plans) return "";
+  return `<div class="mk-live" data-key="live" role="status">${list.slice(0, 5).map((t) => `<button type="button" data-key="live-${esc(t.agent)}" data-do="task" data-id="${t.job_id}" data-goto="employees"><i aria-hidden="true"></i><b>${esc(s.names[t.agent] || t.agent)}</b><span>${esc(t.title.split("\n")[0].slice(0, 90))}</span></button>`).join("") || `<button type="button" data-do="goto" data-id="director"><i aria-hidden="true"></i><b>AI Marketing Director</b><span>Fordeler opgaverne</span></button>`}</div>`;
 }
 
 /** Rammen: logo, valg af virksomhed, nødstop, menu og sektionens indhold. */
@@ -48,9 +58,10 @@ export function frame(s, body) {
     <form class="mk-ask" data-form="ask"><label class="mk-sr" for="mkAsk">Opgave til Marketing Director</label><textarea id="mkAsk" name="text" rows="1" required minlength="2" placeholder="${b ? `Giv Marketing Director en opgave for ${esc(b.name)}` : "Tilføj Success Cleaning ApS til SUCCESS MARKETING"}"></textarea>
       <button class="mk-btn gold" ${s.asking ? "disabled" : ""}>${s.asking ? "Sender …" : "Send"}</button></form>
     ${s.flash ? `<div class="mk-note ${s.flash.tone || ""}" role="status">${s.flash.html || esc(s.flash.text)}${btn("flash", "Luk")}</div>` : ""}
+    ${liveBar(s)}
     <div class="mk-main"><nav class="mk-nav" aria-label="Sektioner"><label class="mk-navsel"><span class="mk-sr">Sektion</span><select data-section>${GROUPS.map((g) => `<optgroup label="${g}">${SECTIONS.filter((x) => x.group === g).map((x) => `<option value="${x.id}" ${x.id === s.section ? "selected" : ""}>${x.name}</option>`).join("")}</optgroup>`).join("")}</select></label>
       <div class="mk-navlist">${GROUPS.map((g) => `<div><span>${g}</span>${SECTIONS.filter((x) => x.group === g).map((x) => `<button type="button" data-sec="${x.id}" ${x.id === s.section ? 'aria-current="page"' : ""}>${x.name}${x.id === "overview" && wait ? `<em>${wait}</em>` : ""}</button>`).join("")}</div>`).join("")}</div></nav>
-      <div class="mk-body" data-body><div class="mk-title"><h2>${sec.name}</h2><p>${sec.about}</p></div>${body}</div></div>`;
+      <div class="mk-body" data-key="sec-${s.section}-${b?.id || 0}" data-body><div class="mk-title"><h2>${sec.name}</h2><p>${sec.about}</p></div>${body}</div></div>`;
 }
 
 export const businessForm = (b = {}) => form("business", `<div class="mk-grid2">${field("name", "Navn", b.name, { attr: "required maxlength=120" })}${field("cvr", "CVR-nummer", b.cvr, { ph: "8 cifre" })}${field("website", "Hjemmeside", b.website, { ph: "https://…" })}
@@ -84,17 +95,12 @@ const VIEWS = {
   social(s, d) {
     const acc = d.accounts.filter((a) => a.group === "social"), posts = d.content.filter((c) => ["post", "reel", "article"].includes(c.kind) && c.platform !== "wordpress");
     const col = (t, st) => { const l = posts.filter((c) => st.includes(c.status)); return `<div class="mk-col"><h4>${t} <small>${l.length}</small></h4>${l.slice(0, 20).map((c) => contentRow(c)).join("") || empty("Tomt")}</div>`; };
-    return `<div class="mk-row">${acc.map((a) => dot(a.account?.status === "ok" ? "ok" : a.account?.status === "error" ? "bad" : "idle", `${a.title}: ${a.account ? (a.account.status === "ok" ? "forbundet" : a.account.status === "error" ? "fejl" : "ikke testet") : "ikke forbundet"}`)).join("")}${btn("goto", "Konti", { id: "settings" })}${btn("content-new", "Nyt opslag", { cls: "gold" })}</div>
+    return `<div class="mk-row">${acc.map((a) => dot(a.account?.status === "ok" ? "ok" : a.account?.status === "error" ? "bad" : "idle", `${a.title}: ${a.account ? (a.account.status === "ok" ? "forbundet" : a.account.status === "error" ? "fejl" : "ikke testet") : "ikke forbundet"}`)).join("")}${acc.some((a) => a.account) ? btn("goto", "Konti", { id: "settings" }) : ""}${btn("content-new", "Nyt opslag", { cls: "gold" })}</div>
+      ${acc.some((a) => a.account) ? "" : card("Forbind de sociale medier", connectGrid(s, d))}
       ${s.open.content !== undefined ? contentEditor(s, d) : ""}<div class="mk-board">${col("Kladder", ["draft", "changes"])}${col("Klar", ["reviewed", "awaiting"])}${col("Planlagt", ["scheduled"])}${col("Udgivet", ["published"])}${col("Skal ses på", ["failed", "uncertain"])}</div>`;
   },
   calendar(s, d) {
-    const wd = ["Man", "Tir", "Ons", "Tor", "Fre", "Lør", "Søn"], w = monthGrid(s.cal.y, s.cal.m, d.content), nodate = d.content.filter((c) => !c.scheduled_at && !c.published_at && ["draft", "reviewed", "awaiting"].includes(c.status));
-    const today = localInput(new Date()).slice(0, 10), withItems = w.flat().filter((x) => x.inMonth && x.items.length);
-    return `<div class="mk-row">${btn("cal", "Forrige", { id: -1 })}<b class="mk-month">${new Date(s.cal.y, s.cal.m, 1).toLocaleDateString("da-DK", { month: "long", year: "numeric" })}</b>${btn("cal", "Næste", { id: 1 })}${btn("content-new", "Nyt indhold", { cls: "gold" })}</div>
-      ${s.open.content !== undefined ? contentEditor(s, d) : ""}
-      <div class="mk-cal" role="table" aria-label="Kalender">${wd.map((x) => `<span class="wd">${x}</span>`).join("")}${w.flat().map((x) => `<div class="${x.inMonth ? "" : "out"} ${x.key === today ? "today" : ""}"><span>${x.day}</span>${x.items.map((c) => `<button type="button" class="${CONTENT_TONE[c.status]}" data-do="content" data-id="${c.id}">${esc(plat(c.platform))}: ${esc((c.title || c.body).slice(0, 40))}</button>`).join("")}</div>`).join("")}</div>
-      <div class="mk-agenda">${withItems.map((x) => `<h4>${day(x.key)}</h4>${x.items.map((c) => contentRow(c)).join("")}`).join("") || empty("Intet planlagt i måneden.")}</div>
-      ${card("Uden dato", nodate.length ? nodate.map((c) => contentRow(c)).join("") : empty("Alt har en dato."))}`;
+    return `${s.open.content !== undefined ? contentEditor(s, d) : ""}${calendar(s, d.content)}`;
   },
   creative(s, d) {
     const f = s.open.asset, req = d.assets.filter((a) => a.status === "requested");
@@ -134,7 +140,7 @@ const VIEWS = {
   },
   crm(s, d) {
     return `${d.crm.pipeline.due ? `<p class="mk-note">${d.crm.pipeline.due} leads skal følges op i dag eller før.</p>` : ""}${s.open.deal ? dealCard(s, d) : ""}
-      <div class="mk-board">${d.crm.pipeline.stages.map((st) => { const l = d.crm.deals.filter((x) => x.stage === st.key); return `<div class="mk-col"><h4>${esc(st.name)} <small>${st.count}${st.value_dkk ? `, ${fmt(st.value_dkk, "kr")}` : ""}</small></h4>${l.slice(0, 30).map(dealRow).join("") || empty("Tomt")}</div>`; }).join("")}</div>
+      <div class="mk-board">${d.crm.pipeline.stages.map((st) => { const l = d.crm.deals.filter((x) => x.stage === st.key); return `<div class="mk-col" data-key="st-${st.key}" data-drop data-kind="deal" data-stage="${st.key}"><h4>${esc(st.name)} <small>${st.count}${st.value_dkk ? `, ${fmt(st.value_dkk, "kr")}` : ""}</small></h4>${l.slice(0, 30).map(dealRow).join("") || empty("Tomt")}</div>`; }).join("")}</div>
       ${card("Ny virksomhed", form("lead", `<div class="mk-grid2">${field("name", "Navn", "", { attr: "required minlength=2" })}${field("cvr", "CVR")}${field("industry", "Branche")}${field("city", "By")}${field("website", "Hjemmeside")}${field("phone", "Telefon")}${field("value_dkk", "Værdi i kr.", "", { type: "number", attr: "min=0" })}${field("category", "Kategori")}</div>${field("note", "Note", "", { type: "area" })}`, "Gem i CRM"))}`;
   },
   email(s, d) {
@@ -187,11 +193,11 @@ const VIEWS = {
   },
   settings(s, d) {
     const b = s.biz, L = { 1: "Alt, der går ud af huset, godkendes af dig.", 2: "Holdet producerer og planlægger selv. Opslag på frigivne kanaler udgives selv; resten godkendes af dig.", 3: "Frigivne kanaler, også e-mail og hjemmeside, kører selv inden for rammerne. Annoncekroner kræver stadig dit ja." };
-    return `${card("Autonomi og rammer", form("rules", `<fieldset class="mk-levels"><legend class="mk-sr">Niveau</legend>${[1, 2, 3].map((n) => `<label class="${b.level === n ? "on" : ""}"><input type="radio" name="level" value="${n}" ${b.level === n ? "checked" : ""}><b>Niveau ${n}: ${esc(s.home.levels[n])}</b><span>${L[n]}</span></label>`).join("")}</fieldset>
+    return `${s.pick ? pickPanel(s.pick) : ""}${card("Forbind konti", `<p>${esc(b.name)} bruger kun sine egne konti.</p>${connectGrid(s, d)}`)}${card("Autonomi og rammer", form("rules", `<fieldset class="mk-levels"><legend class="mk-sr">Niveau</legend>${[1, 2, 3].map((n) => `<label class="${b.level === n ? "on" : ""}"><input type="radio" name="level" value="${n}" ${b.level === n ? "checked" : ""}><b>Niveau ${n}: ${esc(s.home.levels[n])}</b><span>${L[n]}</span></label>`).join("")}</fieldset>
       <div class="mk-f"><span>Frigivne kanaler (niveau 2 og 3)</span><div class="mk-row">${["facebook", "instagram", "linkedin", "email", "website"].map((k) => check("auto", k, plat(k), b.policy.auto.includes(k))).join("")}</div></div>${check("allow_web", "1", "Tillad også automatisk udgivelse af tekster, der bygger på materiale fra nettet", b.policy.allow_web)}
       <div class="mk-grid2">${field("daily_posts", "Højst antal automatiske udgivelser pr. dag", b.policy.daily_posts, { type: "number", attr: "min=0 max=20" })}${field("monthly_budget_dkk", "Marketingbudget pr. måned, kr.", b.monthly_budget_dkk || "", { type: "number", attr: "min=0" })}${field("ad_daily_limit_dkk", "Annonceloft pr. dag, kr.", b.ad_daily_limit_dkk || "", { type: "number", attr: "min=0", help: "0 betyder, at ingen annoncer kan starte" })}${field("ad_monthly_limit_dkk", "Annonceloft pr. måned, kr.", b.ad_monthly_limit_dkk || "", { type: "number", attr: "min=0" })}${select("google_property_id", "Google-side (Search Console og Analytics)", [["", "Ingen"], ...d.seo.properties.map((p) => [p.id, p.name])], b.google_property_id ?? "")}</div>`, "Gem rammerne"))}
-      ${card("Konti", `<p>Hver virksomhed bruger kun sine egne konti. Nøgler gemmes krypteret og vises aldrig igen.</p>${d.accounts.map((a) => `<article class="mk-item"><button type="button" class="mk-line" data-do="account" data-id="${a.platform}" aria-expanded="${s.open.account === a.platform}"><b>${esc(a.title)}</b>${dot(a.account?.status === "ok" ? "ok" : a.account?.status === "error" ? "bad" : "idle", a.account ? { ok: "Forbundet", error: "Fejl", untested: "Ikke testet" }[a.account.status] || a.account.status : "Ikke forbundet")}</button>
-        ${s.open.account === a.platform ? `<div class="mk-open"><p>${esc(a.help)}</p>${a.account?.error ? `<p class="mk-err">${esc(a.account.error)}</p>` : ""}${form("account", `<div class="mk-grid2">${Object.entries(a.fields).map(([k, l]) => field(k, l, a.account?.fields?.[k], { attr: `data-f ${a.optional.includes(k) ? "" : "required"}` })).join("")}${field("token", a.secret, "", { type: "password", ph: a.account ? "Udfyld kun for at skifte" : "", attr: `autocomplete="off" ${a.account ? "" : "required"}` })}${a.extra.map((k) => field(k, k === "developer_token" ? "Developer token" : "OAuth client secret", "", { type: "password", attr: 'data-x autocomplete="off"' })).join("")}</div>`, "Gem og test", { id: a.platform })}${a.account ? `<div class="mk-row">${btn("account-test", "Test igen", { id: a.platform })}${btn("account-del", "Fjern", { id: a.platform })}</div>` : ""}</div>` : ""}</article>`).join("")}<p>Google Search Console og Analytics forbindes under JARVIS' forbindelser. ${btn("page", "Åbn forbindelser", { id: "forbindelser" })}</p>`)}
+      ${card("Andre konti og nøgler", `<details class="mk-adv" ${s.open.account ? "open" : ""}><summary>Google Ads, LinkedIn Ads, eller indsæt en nøgle selv</summary><p>Nøgler gemmes krypteret og vises aldrig igen.</p>${d.accounts.map((a) => `<article class="mk-item"><button type="button" class="mk-line" data-do="account" data-id="${a.platform}" aria-expanded="${s.open.account === a.platform}"><b>${esc(a.title)}</b>${dot(a.account?.status === "ok" ? "ok" : a.account?.status === "error" ? "bad" : "idle", a.account ? { ok: "Forbundet", error: "Fejl", untested: "Ikke testet" }[a.account.status] || a.account.status : "Ikke forbundet")}</button>
+        ${s.open.account === a.platform ? `<div class="mk-open"><p>${esc(a.help)}</p>${a.account?.error ? `<p class="mk-err">${esc(a.account.error)}</p>` : ""}${form("account", `<div class="mk-grid2">${Object.entries(a.fields).map(([k, l]) => field(k, l, a.account?.fields?.[k], { attr: `data-f ${a.optional.includes(k) ? "" : "required"}` })).join("")}${field("token", a.secret, "", { type: "password", ph: a.account ? "Udfyld kun for at skifte" : "", attr: `autocomplete="off" ${a.account ? "" : "required"}` })}${a.extra.map((k) => field(k, k === "developer_token" ? "Developer token" : "OAuth client secret", "", { type: "password", attr: 'data-x autocomplete="off"' })).join("")}</div>`, "Gem og test", { id: a.platform })}${a.account ? `<div class="mk-row">${btn("account-test", "Test igen", { id: a.platform })}${btn("account-del", "Fjern", { id: a.platform })}</div>` : ""}</div>` : ""}</article>`).join("")}</details><p>Google Search Console og Analytics forbindes under JARVIS' forbindelser. ${btn("page", "Åbn forbindelser", { id: "forbindelser" })}</p>`)}
       ${card("Nødstop", `<p>Stopper kun ${esc(b.name)}: planer på pause, planlagte opslag og mails trækkes tilbage, og annoncer sættes på pause.</p>${btn("stop-biz", b.stopped ? "Slå nødstop fra" : `Stop ${esc(b.name)}`, { cls: "stop", extra: `data-on="${b.stopped ? 0 : 1}"` })}`)}
       ${card("Udgifter", `<p>AI-arbejdet bruger JARVIS' gratis modeller og koster 0 kr. Annoncekroner, domæne, hosting og eventuelle betalte API-adgange afregner du direkte med leverandøren.</p>`)}
       ${card("Handlingslog", d.log.length ? `<div class="mk-scroll"><table><thead><tr><th>Tid</th><th>Hvem</th><th>Handling</th><th>Grundlag</th></tr></thead><tbody>${d.log.map((l) => `<tr><td>${dt(l.ts)}</td><td>${esc(l.actor === "user" ? "Dig" : s.names[l.actor] || l.actor)}</td><td>${esc(l.action.replace("marketing.", ""))} <small>${esc(l.target.replace(/^mk:\d+ ?/, ""))}</small></td><td>${esc(l.decision)}</td></tr>`).join("")}</tbody></table></div>` : empty("Ingen handlinger endnu."))}`;
@@ -200,7 +206,7 @@ const VIEWS = {
 export const view = (s, d) => VIEWS[s.section](s, d);
 
 function contentRow(c) {
-  return `<button type="button" class="mk-post" data-do="content" data-id="${c.id}"><span class="mk-top"><b>${esc(plat(c.platform))} <small>${esc(c.kind_name)}</small></b>${dot(CONTENT_TONE[c.status], c.status_name)}</span><span>${esc((c.title || c.body).slice(0, 110))}</span>${c.scheduled_at || c.published_at ? `<small>${dt(c.published_at || c.scheduled_at)}</small>` : ""}${c.error ? `<small class="mk-err">${esc(c.error.slice(0, 160))}</small>` : ""}</button>`;
+  return `<button type="button" class="mk-post" data-key="post${c.id}" data-do="content" data-id="${c.id}"><span class="mk-top"><b>${esc(plat(c.platform))} <small>${esc(c.kind_name)}</small></b>${dot(CONTENT_TONE[c.status], c.status_name)}</span><span>${esc((c.title || c.body).slice(0, 110))}</span>${c.scheduled_at || c.published_at ? `<small>${dt(c.published_at || c.scheduled_at)}</small>` : ""}${c.error ? `<small class="mk-err">${esc(c.error.slice(0, 160))}</small>` : ""}</button>`;
 }
 function contentEditor(s, d) {
   const all = d.content || d.campaign?.content || [], c = all.find((x) => x.id === s.open.content), edit = !c || ["draft", "changes", "reviewed", "awaiting", "failed"].includes(c.status), assets = (d.assets || []).filter((a) => a.status === "approved"), sel = new Set((c?.media || s.draftMedia || []).map((m) => m.asset_id));
@@ -212,7 +218,7 @@ function contentEditor(s, d) {
     ${c ? `<div class="mk-row">${edit && !c.blocked ? btn("publish", c.scheduled_at && new Date(c.scheduled_at) > new Date() ? `Godkend og planlæg til ${dt(c.scheduled_at)}` : "Godkend og udgiv nu", { id: c.id, cls: "gold" }) : ""}${["draft", "changes"].includes(c.status) ? btn("review-ok", "Teksten er i orden", { id: c.id }) : ""}${c.status === "scheduled" ? btn("unschedule", "Træk tilbage", { id: c.id }) : ""}${btn("copy-content", "Kopiér teksten", { id: c.id })}${c.blocked || c.status === "uncertain" ? btn("manual", "Jeg har udgivet den selv", { id: c.id }) : ""}${["draft", "changes", "reviewed", "awaiting", "failed"].includes(c.status) ? btn("content-del", "Slet", { id: c.id }) : ""}${edit ? "" : btn("close", "Luk")}</div>${c.blocked && edit ? `<small>${esc(c.blocked)}</small>` : ""}` : ""}`, { cls: "focus" });
 }
 function dealRow(x) {
-  return `<button type="button" class="mk-post" data-do="deal" data-id="${x.id}"><span class="mk-top"><b>${esc(x.company?.name || x.title)}</b><small>Score ${x.score}</small></span><span>${esc([x.company?.industry, x.company?.city].filter(Boolean).join(", "))}</span>${x.value_dkk ? `<small>${fmt(x.value_dkk, "kr")}</small>` : ""}${x.follow_up_on ? `<small class="${x.overdue ? "mk-err" : ""}">Følg op ${day(x.follow_up_on)}</small>` : ""}${x.company?.ad_protected ? `<small class="mk-err">Reklamebeskyttet</small>` : ""}</button>`;
+  return `<button type="button" class="mk-post" data-key="deal${x.id}" data-drag data-kind="deal" data-do="deal" data-id="${x.id}"><span class="mk-top"><b>${esc(x.company?.name || x.title)}</b><small>Score ${x.score}</small></span><span>${esc([x.company?.industry, x.company?.city].filter(Boolean).join(", "))}</span>${x.value_dkk ? `<small>${fmt(x.value_dkk, "kr")}</small>` : ""}${x.follow_up_on ? `<small class="${x.overdue ? "mk-err" : ""}">Følg op ${day(x.follow_up_on)}</small>` : ""}${x.company?.ad_protected ? `<small class="mk-err">Reklamebeskyttet</small>` : ""}</button>`;
 }
 function dealCard(s, d) {
   const x = d.deal; if (!x) return "";

@@ -6,9 +6,10 @@ Audit: `SUCCESS_MARKETING_AUDIT.md`. Beslutninger og faser: `SUCCESS_MARKETING_P
 
 1. Åbn **SUCCESS MARKETING** i menuen, eller sig "Tilføj denne virksomhed til SUCCESS MARKETING". Udfyld profilen (hjemmeside, ydelser, målgruppe, tone).
 2. Vælg niveau og lofter under **Settings**. Nye virksomheder starter på niveau 1: alt, der går ud, godkendes. Annonceloftet er 0, til du sætter det.
-3. Forbind virksomhedens egne konti samme sted. Hver nøgle testes med et rigtigt kald, gemmes krypteret og vises aldrig igen.
+3. Tryk **Forbind** ved Facebook, LinkedIn eller WordPress under **Settings**, og log ind. Du vælger side eller konto bagefter. Første gang hos Meta og LinkedIn skal ejeren registrere en app; guiden i appen viser trinene og adressen, der skal kopieres. Hver konto testes med et rigtigt kald, gemmes krypteret og vises aldrig igen.
 4. Giv en opgave øverst på siden, i chatten eller med tale. Godkendelser ligger på **Overview** og i JARVIS' almindelige godkendelser.
-5. Slå dagsplanen til under **Automation Center**, når du er tryg ved indholdet.
+5. I **Content Calendar** trækker du opslag til en ny dag og opretter nye ved at trykke på en dag. En flytning ændrer kun tidspunktet: teksten, kontrollen og godkendelsen følger med.
+6. Slå dagsplanen til under **Automation Center**, når du er tryg ved indholdet.
 
 ## Arkitektur
 
@@ -17,7 +18,9 @@ Audit: `SUCCESS_MARKETING_AUDIT.md`. Beslutninger og faser: `SUCCESS_MARKETING_P
 | Motorer (15 medarbejdere, kampagner, indhold, CRM, mail, annoncer, SEO, analyse, dagsplan) | `backend/app/marketing/` |
 | API | `backend/app/api/routes/marketing.py` (`/api/marketing/…`) |
 | Tabeller | `backend/migrations/versions/0020_success_marketing.py` |
-| Skærme | `lite/marketing.js` (rene funktioner), `marketing-views.js` (HTML), `marketing-ui.js` (hentning og handlinger), `marketing.css` |
+| Skærme | `lite/marketing.js` (rene funktioner), `marketing-views.js` (HTML), `marketing-calendar.js`, `marketing-connect.js` (HTML), `marketing-ui.js` (hentning og handlinger), `marketing-live.js` (opdaterer kun det ændrede, tæl-op og træk og slip), `marketing.css` |
+| Login hos Facebook, LinkedIn og WordPress | `backend/app/marketing/login.py` |
+| Logo | `lite/marketing-logo.js`. Efter en ændring: `node lite/success-marketing/build-logo.mjs` |
 | Chat og tale | `isMarketing` og `askMarketing` i `lite/app.js`, brugt af `voice.js` |
 | Hjemmeside | `lite/success-marketing/` |
 
@@ -36,9 +39,10 @@ Al tekst fra modellen og nettet vises som tekst. Indhold, der bygger på materia
 | Virksomheder, adskillelse, niveauer, lofter, nødstop, log | Testet | |
 | Kampagner i ti faser, 15 medarbejdere, kvalitetskontrol | Testet med efterlignet model | |
 | CRM og leads | Testet | |
-| Facebook og Instagram | Testet med efterlignet Meta | Sidens token og Metas godkendelse af appen |
-| LinkedIn-side | Bygget, ikke prøvet mod LinkedIn | LinkedIn-app med ret til at skrive for siden |
-| Artikler på hjemmesiden | Bygget, ikke prøvet mod et rigtigt site | WordPress med Application Password |
+| Facebook og Instagram, login og udgivelse | Testet med efterlignet Meta | En Meta-app (id og hemmelighed). Metas godkendelse, hvis andre end appens egne brugere skal logge ind |
+| Kalender med træk og slip | Testet med mus og touch | |
+| LinkedIn-side og egen profil | Testet med efterlignet LinkedIn | LinkedIn-app. Virksomhedssider kræver LinkedIns godkendelse (Community Management API). Login skal fornyes hver 60. dag |
+| Artikler på hjemmesiden | Bygget, ikke prøvet mod et rigtigt site | WordPress, hvor Application Passwords er slået til |
 | Search Console og Analytics | Bruger JARVIS' eksisterende Google-forbindelse | Google-login |
 | E-mail | Bruger JARVIS' eksisterende mailkonto | Mailkonto med ret til at sende og `PUBLIC_API_URL` på serveren til afmeldingslinket |
 | Meta Ads | Opretter kampagnen på pause | Annoncekonto. Annoncesæt og annonce færdiggøres i Ads Manager |
@@ -48,6 +52,16 @@ Al tekst fra modellen og nettet vises som tekst. Indhold, der bygger på materia
 
 **Ikke bygget:** svar på kommentarer, LinkedIn-artikler via API (teksten kopieres selv ind), oprettelse af kampagner hos Google og LinkedIn, annoncesæt hos Meta, metabeskrivelser i WordPress (rettelsen skrives, men sættes ind i dit SEO-plugin).
 
+## Eget domæne
+
+`lite/success-marketing/` kan udgives som sin egen side, for eksempel et Vercel-projekt med den mappe som rod. `vercel.json` i mappen viser hele appen under `/app/`, så besøgende bliver på domænet. Når domænet kendes:
+
+1. Opret projektet, og tilføj domænet. Sæt de DNS-poster, Vercel viser, hos den, der har domænet.
+2. Tilføj `https://domænet` til `EXTRA_ORIGINS` på backenden (kommasepareret), og udgiv den igen. Ellers afviser serveren appen derfra.
+3. Log ind én gang på det nye domæne. Login gemmes pr. domæne.
+
+Ikke prøvet endnu, fordi domænet ikke er valgt.
+
 ## Udgifter
 
 AI-infrastruktur: 0 kr. om måneden med JARVIS' nuværende gratis udbydere og deres kvoter. Annoncekroner, domæne, hosting og eventuelle betalte API'er betales direkte til leverandøren og indgår ikke i det tal.
@@ -55,7 +69,7 @@ AI-infrastruktur: 0 kr. om måneden med JARVIS' nuværende gratis udbydere og de
 ## Test
 
 ```
-cd backend && pytest tests/test_marketing.py tests/test_marketing_api.py
+cd backend && pytest tests/test_marketing.py tests/test_marketing_api.py tests/test_marketing_login.py
 cd lite && node --test tests/marketing.test.js
 python lite/tests/marketing_ui.py
 ```

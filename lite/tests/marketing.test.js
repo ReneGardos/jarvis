@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as M from "../marketing.js";
+import * as K from "../marketing-calendar.js";
+import * as C from "../marketing-connect.js";
+import { logo } from "../marketing-logo.js";
+import { readFileSync } from "node:fs";
+import { icon, put } from "../success-marketing/build-logo.mjs";
 
 test("chatten kender marketingopgaver og lader resten være", () => {
   for (const t of ["lad SUCCESS MARKETING analysere konkurrenterne", "få Marketing Director til at analysere vores vækstmuligheder", "Tilføj denne virksomhed til SUCCESS MARKETING"]) assert.equal(M.marketingIntent(t), "sure", t);
@@ -55,4 +60,45 @@ test("det, der venter, siges i rigtigt dansk", () => {
 test("17 sektioner i kendte grupper", () => {
   assert.equal(M.SECTIONS.length, 17);
   assert.ok(M.SECTIONS.every((s) => M.GROUPS.includes(s.group) && s.name && s.about));
+});
+
+test("kalenderen: måneden beholder klokkeslættet, ugen giver feltets, og uden dato tømmer", () => {
+  const c = { id: 1, status: "draft", scheduled_at: new Date("2026-05-04T14:30:00").toISOString() };
+  assert.equal(new Date(K.dropTime(c, "2026-05-09")).getTime(), new Date("2026-05-09T14:30:00").getTime());
+  assert.equal(new Date(K.dropTime(c, "2026-05-09", "19:00")).getHours(), 19);
+  assert.equal(new Date(K.dropTime({ status: "draft" }, "2026-05-09")).getHours(), 9);
+  assert.equal(K.dropTime(c, ""), null);
+  assert.ok(K.movable({ status: "scheduled" }) && !K.movable({ status: "published" }));
+  assert.equal(K.monday("2026-05-10"), "2026-05-04");
+  assert.equal(K.shift("2026-03-28", 2), "2026-03-30");                       // hen over sommertid
+  assert.deepEqual(["2026-01-01", "2026-12-31", "2027-01-04", "2024-12-30"].map(K.weekNo), [1, 53, 1, 1]);
+  assert.deepEqual(["00:10", "11:59", "12:00", "23:00"].map(K.slotOf), ["09:00", "09:00", "12:00", "19:00"]);
+});
+
+test("forbindelser: status, udløb, forslag og returadresse", () => {
+  const at = (d) => new Date(Date.now() + d * 864e5 + 6e4).toISOString();
+  assert.equal(C.status(null)[0], "idle");
+  assert.equal(C.status({ status: "ok", fields: {} })[1], "Forbundet");
+  assert.equal(C.status({ status: "ok", fields: { expires_at: at(5) } })[1], "Udløber om 5 dage");
+  assert.equal(C.status({ status: "ok", fields: { expires_at: at(-2) } })[0], "bad");
+  assert.ok(C.single([{ platform: "facebook" }, { platform: "instagram" }]) && !C.single([{ platform: "facebook" }, { platform: "facebook" }]));
+  const found = [{ id: "a", name: "Nordical Media" }, { id: "b", name: "Success Cleaning" }];
+  assert.equal(C.suggest(found, "Success Cleaning ApS"), "b");
+  assert.equal(C.suggest(found, "Noget Andet"), "");
+  assert.equal(C.fromLogin("?x=1"), null);
+  assert.equal(C.fromLogin("?mk_valg=../../secrets&mk_virksomhed=2").pick, "");
+  assert.equal(C.fromLogin("?mk_fejl=Afbrudt").error, "Afbrudt");
+});
+
+test("logoet: ringen har et punkt pr. medarbejder, og kun de aktive lyser", () => {
+  const svg = logo(64, "t", { on: [0, 4], live: true });
+  assert.equal(svg.match(/<circle/g).length, 15);
+  assert.equal(svg.match(/class="on"/g).length, 2);
+  assert.ok(!logo(24, "u").includes("<circle"));
+});
+
+test("siden og ikonet bruger samme logo som appen (kør success-marketing/build-logo.mjs efter en ændring)", () => {
+  const read = (f) => readFileSync(new URL(`../success-marketing/${f}`, import.meta.url), "utf8");
+  assert.equal(read("logo.svg"), icon());
+  assert.equal(put(read("index.html")), read("index.html"));
 });
