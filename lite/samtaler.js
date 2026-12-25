@@ -56,16 +56,19 @@ export function snippet(c, max = 110) {
   }
   return "";
 }
-/** Søgning i titel og beskeder: null = intet match, ellers uddraget omkring ordet. Flere ord må stå hver for sig. */
-export function findIn(c, q) {
+/** Søgning i titel og beskeder: null = intet match, ellers uddraget omkring ordet. loose = ordene må stå hver for sig. */
+export function findIn(c, q, loose = false) {
   if (!q) return null;
-  const parts = q.split(/\s+/).filter(Boolean);
-  if (parts.length > 1) {
-    const exact = findOne(c, q); if (exact) return exact;
-    const hits = parts.map((w) => findOne(c, w)); if (hits.some((h) => !h)) return null;
-    const i = hits.findIndex((h) => h.where === "body"); return i < 0 ? { ...hits[0], word: parts[0] } : { ...hits[i], word: parts[i] };
-  }
-  return findOne(c, q);
+  const parts = loose ? q.split(/\s+/).filter(Boolean) : [];
+  if (parts.length < 2) return findOne(c, q);
+  const hits = parts.map((w) => findOne(c, w)); if (hits.some((h) => !h)) return null;
+  const i = Math.max(0, hits.findIndex((h) => h.where === "body"));
+  return { ...hits[i], word: parts[i] };
+}
+/** Præcise træf først; kun hvis der ingen er, må ordene stå hver for sig. */
+export function searchAll(convs, q) {
+  for (const loose of [false, true]) { const out = convs.map((c) => [c, findIn(c, q, loose)]).filter(([, h]) => h); if (out.length) return out; }
+  return [];
 }
 function findOne(c, q) {
   if ((c.title || "").toLowerCase().includes(q)) return { where: "title", text: snippet(c) };

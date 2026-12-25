@@ -40,8 +40,11 @@ test("tal: samtale og projekt; gamle projekter uden type og farve virker", () =>
 
 test("søgning med flere ord: ordene må stå hver for sig, men skal alle være der", () => {
   const x = c("a", "Tagrenovering", ["Hvad koster det?", "Ca. 1.200 kr. pr. m² med tagpap"]);
-  assert.equal(S.findIn(x, "tagrenovering tagpap").word, "tagpap");
-  assert.equal(S.findIn(x, "tagpap carport"), null);
+  assert.equal(S.findIn(x, "tagrenovering tagpap", true).word, "tagpap");
+  assert.equal(S.findIn(x, "tagpap carport", true), null);
+  const y = c("b", "Andet", ["koster noget, hvad det"]);
+  assert.deepEqual(S.searchAll([x, y], "hvad koster det").map(([z]) => z.id), ["a"], "præcise træf skjuler løse");
+  assert.deepEqual(S.searchAll([x, y], "tagrenovering tagpap").map(([z]) => z.id), ["a"]);
 });
 test("forslag: spredte samtaler om samme adresse samles; nej tak huskes; findes projektet, lægges de derind", () => {
   const all = [c("a", "Byggesag – Danmarksgade 31", ["x"]), c("b", "Plan", ["Tegn Danmarksgade 31, 7430 Ikast"]), c("d", "Uge 31", ["Hej"]), c("e", "Vej", ["Besøg på Østergade 4"])];

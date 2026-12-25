@@ -152,7 +152,7 @@ function projectsHTML(folders, cur) {
 
 function searchHTML(q, all, folders, dr, cur) {
   const ps = folders.filter((f) => `${f.name} ${f.instructions || ""}`.toLowerCase().includes(q));
-  const hits = all.sort((a, b) => S.lastAt(b) - S.lastAt(a)).map((c) => [c, S.findIn(c, q)]).filter(([, h]) => h);
+  const hits = S.searchAll(all.sort((a, b) => S.lastAt(b) - S.lastAt(a)), q);
   hits.sort((a, b) => (a[1].where === "title" ? 0 : 1) - (b[1].where === "title" ? 0 : 1));
   if (!ps.length && !hits.length) return `<div class="dw-blank"><b>Ingen fund på "${esc(ui.q.trim())}"</b><p>Prøv et andet ord. Der søges i titler, beskeder og projekter.</p></div>`;
   return (ps.length ? group("Projekter") + ps.map((f) => `<div class="dw-folder" data-openfolder="${f.id}" role="button" tabindex="0">${tile(f)}<div class="dw-main"><span class="dw-title">${mark(f.name, q)}</span></div></div>`).join("") : "")
