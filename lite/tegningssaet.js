@@ -5,6 +5,7 @@ import { buildSummary, detailSectionSVG } from "./cad-build.js";
 import { detectRooms, facadeProSVG, outerBox, sheetSVG, sitePlanSVG } from "./cad-plan.js";
 import { openingSchedule } from "./cad-annot.js";
 import { designOf, facadeOf, coverOf, FRAMES, GLASS } from "./design.js";
+import { beregn, planBaerende } from "./ingenioer.js";
 import { levelName, levelView } from "./levels.js";
 import { bebygget, calcAll, foundation, FORBEHOLD, materials, rafters, truss } from "./konstruktion.js";
 import { finishOf, GULVE, VAEGGE } from "./finishes.js";
@@ -159,6 +160,11 @@ export function drawingSet(m, { date = new Date(), foto = [], images = true } = 
   if (sl.length) { const p = tr && placer([{ svg: tr, titel: "Gitterspær, princip" }], { box: { x: F.x + 150, y: F.y, w: F.w - 150, h: F.h } }), t1 = tabel(F.x, F.y + 4, [{ t: "Del", w: 24 }, { t: "Type", w: 32 }, { t: "Længde", w: 28, r: 1 }, { t: "Hældning", w: 26, r: 1 }, { t: "Antal", w: 20, r: 1 }], sl.slice(0, 26), { titel: "Spærliste" }), l = K.last, y2 = F.y + t1.h + 14;
     const t2 = tabel(F.x, y2, [{ t: "Last-input (foreløbigt)", w: 88 }, { t: "Værdi", w: 42, r: 1 }], [["Snelast sk × μ", `${dk(l.sne.sk, 1)} × ${dk(l.sne.mu, 2)} = ${dk(l.sne.s, 2)} kN/m²`], [`Basisvindtryk (${l.vind.vb} m/s)`, `${dk(l.vind.qb, 2)} kN/m²`], ["Egenlast tag", `${dk(l.tag.egenlast, 2)} kN/m²`], ["Linjelast pr. spær", `${dk(l.spaer.linjelast, 2)} kN/m`], ["Linjelast på ydervæg", `${dk(l.vaeg.linjelast, 1)} kN/m`]]);
     add("K-21", "Spær og laster", t1.svg + t2.svg + T(F.x, y2 + t2.h + 6, l.note, { size: 2.6, fill: "#a33" }) + (p?.svg || ""), p?.skala || null); }
+  // Ingeniørens overslag: bærende dele med last, dimension og udnyttelse, og hvilke vægge der bærer
+  const I = sikker("Ingeniørens overslag", () => beregn(m)); if (I) {
+    const st = { ok: "I orden", stram: "På grænsen", for: "Skal løses", info: "Til orientering" }, rk = I.dele.map((d) => [d.titel, d.svar, d.util == null ? "–" : d.util > 9 ? "–" : `${Math.round(d.util * 100)} %`, st[d.status]]), t1 = tabel(F.x, F.y + 2, [{ t: "Del", w: 66 }, { t: "Resultat", w: 238 }, { t: "Udnyttelse", w: 30, r: 1 }, { t: "Status", w: 40, r: 1 }], rk, { titel: "Statisk og energimæssigt overslag", rk: 6.4 }), y2 = F.y + t1.h + 10, w2 = I.vaegge.filter((w) => w.baerer).slice(0, 5).flatMap((w) => w.aabninger.map((q) => [w.mellem, `${dk(q.L)} m`, q.bjaelke, `${Math.ceil(q.tryk)} kN`])), t2 = w2.length ? tabel(F.x, y2, [{ t: "Bærende indervæg mellem", w: 90 }, { t: "Åbning", w: 24, r: 1 }, { t: "Bjælke, cirka", w: 104 }, { t: "Tryk i hver ende", w: 40, r: 1 }], w2, { titel: "Hvis en bærende væg skal åbnes" }) : { svg: "", h: 0 };
+    add("K-30", "Ingeniørens overslag", t1.svg + t2.svg + [I.forbehold, `Forudsætninger: vind ${I.valg.vb} m/s, terræn ${I.valg.terraen}, jordbund ${I.valg.jord}. ${I.antagelser[0]}`].map((t, i) => T(F.x, y2 + t2.h + 8 + i * 5, t, { size: 2.7, fill: i ? "#444" : "#a33" })).join(""));
+    const pl = placer(Array.from({ length: n }, (_, k) => ({ svg: planBaerende(m, I, k), titel: n > 1 ? `Bærende vægge, ${levelName(k).toLowerCase()}` : "Bærende vægge" }))); if (pl) add("K-31", "Bærende vægge", pl.svg, pl.skala); }
   // Detaljer
   const op = buildSummary(m.build).map((x) => ({ ...x, titel: { ext: "Ydervæg", int: "Indervæg", roof: "Tag og loft", floor: "Terrændæk" }[x.part] + " – " + x.navn })), v1 = placer(op.filter((x) => x.part === "ext" || x.part === "int" || x.part === "floor").map((x) => ({ svg: opbygningSVG(x) })), { skalaer: [10, 20], tekst: 0 }), v2 = placer(op.filter((x) => x.part === "roof").map((x) => ({ svg: opbygningSVG(x) })), { skalaer: [5, 10, 20], tekst: 0 });
   if (v1) add("D-01", "Væg- og gulvopbygning", v1.svg, v1.skala); if (v2) add("D-02", "Tagopbygning", v2.svg, v2.skala);

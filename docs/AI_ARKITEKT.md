@@ -59,3 +59,8 @@ Test: `lite/tests/arkitekt.test.js` (accepttest 1–12), `lite/tests/arkitekt_ui
 - `lite/vinduer.js`: `komponer(m)` sætter vinduer om efter rum, linje og etage. Bruges af `husFraTekst` og handlingen `facade_arkitekt`. Kun vinduer ændres.
 - `lite/foto-detaljer.js`: tagrender, nedløb, underbeklædning, murstik, udelampe, gardiner og bede til fotoscenen. Bruges både af strålemotoren og Blender-filen.
 - Løv i `foto-gpu.js`: materialenumre med ,5 er løv, hvor bladformen skæres ud i strålemotoren (`blad`).
+
+## Udearealer og ingeniør
+- `lite/udeareal.js`: `lavUdearealer`, `udeplan` (samme data til alle tegninger), symboler til plan og facade. Elementer lagt af Jarvis har `auto: true` og laves om, når huset ændres (`foelgHuset`). Flyttes de med hånden, bliver de liggende. Materialer: `UDEMAT` i `site-elements.js`.
+- `lite/ingenioer.js`: `beregn(m)` → dele med udnyttelse og mellemregninger, `vaegge` med bærende indervægge, `energi`. DS/EN 1990, 1991-1-1, 1991-1-3 og 1995-1-1 med DK NA:2024, vind efter 1991-1-4. Gitterspær løses med knudepunktsligevægt. Skønnede værdier (jordens bæreevne, vægges stivhed, letbetons styrke) er mærket som skøn i teksten.
+- Ikke regnet: brand, samlinger, lokale sugzoner, udmattelse, eksisterende huse. Garage og fløje regnes ikke for sig; hovedhusets største del er bestemmende.
