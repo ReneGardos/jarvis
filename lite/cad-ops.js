@@ -6,6 +6,7 @@ import { detectRooms } from "./cad-plan.js";
 import { CATALOG, addItem, autoFurnish } from "./cad-items.js";
 import * as F from "./finishes.js";
 import { levelView } from "./levels.js";
+import { skiftEtager } from "./nyetage.js";
 import { addSiteElement, removeSiteElement } from "./site-elements.js";
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -328,7 +329,12 @@ export function applyOp(model, op) {
       if (res.fejl) throw new Error(res.fejl); return { m: res.m, tekst: res.tekst };
     }
     if (kind === "fjernterrasse" || kind === "fjernindkoersel") { const res = removeSiteElement(m, kind.replace("fjern", ""), op.side); if (res.fejl) throw new Error(res.fejl); return { m: res.m, tekst: res.tekst }; }
-    if (kind === "etager") { const foer = m.floors || 1, n = Math.max(1, Math.min(3, Math.round(+op.antal || 1))); m.floors = n; return { m, tekst: n === 1 ? "Huset er nu i ét plan." : `Huset har nu ${n} etager.${n > foer && !m.levels?.[n - 1] ? " Den nye etage starter som en kopi af stueplanen. Sæt en trappe ind, og ret rummene under Plan." : ""}` }; }
+    if (kind === "etager") {
+      const r = skiftEtager(m, op.antal, op); if (r.fejl) throw new Error(r.fejl); let ny = r.m;
+      // Er stuen møbleret, møbleres den nye etage også
+      if (r.ny && (ny.items || []).filter((t) => t.type !== "trappe").length > 2) { const v = levelView(ny, 1); ny = { ...ny, levels: { ...ny.levels, 1: { ...ny.levels[1], items: autoFurnish(v, namedRooms(v)).items || [] } } }; }
+      return { m: ny, tekst: r.tekst };
+    }
     if (kind === "vaeghoejde") { const h = Math.round(+op.mm || 0); if (h < 2100 || h > 4000) throw new Error("Væghøjden skal være mellem 2,1 og 4 m."); m.wallHeight = h; return { m, tekst: `Væghøjden er nu ${dk(h / 1000)} m.` }; }
     throw new Error("Den ændring kan jeg ikke lave endnu.");
   } catch (e) { return { fejl: e.message }; }
@@ -379,7 +385,7 @@ Møbeltyper: ${Object.keys(CATALOG).join(", ")}
 {"op":"drej_grund","grader":90}   {"op":"spejl_grund","akse":"øst-vest|nord-syd"}   // når grund og udhuse fra kortet ligger forkert om huset
 {"op":"fjern_udhus","navn":"Skur 2"}   {"op":"omdoeb_udhus","navn":"Udhus","til":"Carport"}   // bygninger på grunden (ikke rum i huset)
 {"op":"tag","type":"saddeltag|valmtag|fladt|ensidig","haeldning":30}
-{"op":"etager","antal":2}   {"op":"vaeghoejde","mm":2500}
+{"op":"etager","antal":2,"vaer":3,"bad":1}   // ny etage med trappe og egne rum; vaer og bad kan udelades   {"op":"vaeghoejde","mm":2500}
 Regler: "en halv meter" = 500 mm, "20 cm" = 200. Siger brugeren "større"/"mindre" uden mål, så brug 500 mm. Er det uklart hvilket rum eller hvilken væg, så lav INGEN ændringer og stil ét kort spørgsmål i "svar". Find ikke på andre ændringer end dem, der bliver bedt om.`;
 
 /** Læs AI'ens svar. Returnerer { ops, svar }. */
@@ -419,7 +425,7 @@ export function looksLikeEdit(text, m) {
 }
 /** Ret tegningen ud fra en sætning: AI'en oversætter til små ændringer, som udføres her. Returnerer { m, changed, tekst }. */
 const SKUR_RE = /(?:(?:^|\s)er|(?:^|\s)til)\s+(?:bare\s+|kun\s+)?(?:et|en)\s+(skur|udhus|garage|carport|anneks)|ikke\s+(?:en\s+)?del\s+af\s+(?:huset|boligen)/i;
-const STRUKTUR = /(^|\s)(flyt|ryk|fjern|slet|del|udvid|forstør|formindsk|omdøb|kald|drej|vend|spejl|åbn|luk)|dør|vindue|taget|etage|terrasse|indkørsel|udestue|tilbygning/i;
+const STRUKTUR = /(^|\s)(flyt|ryk|fjern|slet|del|udvid|forstør|formindsk|omdøb|kald|drej|vend|spejl|åbn|luk)|dør|vindue|taget|etage|\bsal\b|terrasse|indkørsel|udestue|tilbygning/i;
 export async function editWithAI(generate, m, text) {
   // Overflader og indretning forstås uden AI ("klinker i badet", "indret i dansk design") – hurtigt, og virker uden net
   // "X er et skur" / "gør X til et udhus" / "X er ikke en del af huset" forstås også uden AI

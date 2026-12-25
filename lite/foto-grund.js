@@ -2,7 +2,7 @@
 // Alt kommer fra tegningen. Udhuse fra kortet har rigtig form og plads, men højden er skønnet, fordi kortet ikke kender den.
 import { bounds } from "./cad.js";
 import { addonPlacements } from "./design.js";
-import { itemsOn, stairRise, stairSteps } from "./levels.js";
+import { itemsOn, stairDir, stairRise, stairSteps } from "./levels.js";
 import { siteParts } from "./site-elements.js";
 
 const BOX = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]], JORD = -150;
@@ -12,9 +12,9 @@ const ram = (P) => ({ x0: Math.min(...P.map((p) => p[0])), y0: Math.min(...P.map
 
 /** Trapperne på én etage som trin og vanger (mm). */
 export function trapper(m, k, z) {
-  const ud = [], n = stairSteps(stairRise(m, k)); for (const t of itemsOn(m, k)) { if (t.type !== "trappe") continue; const w = t.w || 900, d = t.d || 3000, rise = stairRise(m, k) / n, q = (t.rot || 0) % 180 === 90;
+  const ud = [], n = stairSteps(stairRise(m, k)); for (const t of itemsOn(m, k)) { if (t.type !== "trappe") continue; const w = t.w || 900, d = t.d || 3000, rise = stairRise(m, k) / n, [vx, vy] = stairDir(t);
     // langs = trappens løb, tvaers = dens bredde; samme retning som i 3D
-    const P = (langs, tvaers, h) => (q ? [t.x + langs, t.y + tvaers, z + h] : [t.x + tvaers, t.y + langs, z + h]), kasse = (l0, l1, t0, t1, h0, h1, s = 0) => ud.push({ pts: [P(l0, t0, h0), P(l1, t0, h0 + s), P(l1, t1, h0 + s), P(l0, t1, h0), P(l0, t0, h1), P(l1, t0, h1 + s), P(l1, t1, h1 + s), P(l0, t1, h1)], faces: BOX });
+    const P = (langs, tvaers, h) => [t.x + vx * langs - vy * tvaers, t.y + vy * langs + vx * tvaers, z + h], kasse = (l0, l1, t0, t1, h0, h1, s = 0) => ud.push({ pts: [P(l0, t0, h0), P(l1, t0, h0 + s), P(l1, t1, h0 + s), P(l0, t1, h0), P(l0, t0, h1), P(l1, t0, h1 + s), P(l1, t1, h1 + s), P(l0, t1, h1)], faces: BOX });
     for (let i = 0; i < n; i++) kasse(-d / 2 + (i * d) / n - 15, -d / 2 + ((i + 1) * d) / n, -w / 2 + 41, w / 2 - 41, rise * (i + 1) - 40, rise * (i + 1));
     for (const s of [-1, 1]) kasse(-d / 2, d / 2, Math.min(s * (w / 2 - 40), (s * w) / 2), Math.max(s * (w / 2 - 40), (s * w) / 2), rise - 220, rise + 60, rise * (n - 1)); }
   return ud;

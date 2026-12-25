@@ -2,6 +2,7 @@
 import { esc } from "./core.js";
 import { addRevision, drawingSet, logEksport, projektOf, setImages, setPdf, setProjekt } from "./tegningssaet.js";
 import { planSVGof } from "./arkitekt-plan.js";
+import { levelView } from "./levels.js";
 import { BILLEDER, fotoScript, VEJR } from "./foto-blender.js";
 import { aabnFoto, STR } from "./foto-vis.js";
 
@@ -67,8 +68,8 @@ export function renderSaet(host, m, ctx) {
 
 /** Vis før og efter, og udfør først ved ja. onJa kaldes ved ja. */
 export function spoerg(a, b, tekst, linjer, onJa) {
-  document.getElementById("arkSpoerg")?.remove(); const ov = document.createElement("div"); ov.id = "arkSpoerg"; ov.className = "cad-ov"; const foer = document.activeElement;
-  ov.innerHTML = `<div class="cad-ovbox" role="dialog" aria-modal="true" aria-label="Skal ændringen udføres?"><div class="cad-ovhead"><b>Skal ændringen udføres?</b></div><div class="cad-ovbody"><p>${esc(tekst)}</p><div class="as-fe"><figure>${planSVGof(a)}<figcaption>Før</figcaption></figure><figure>${planSVGof(b, a)}<figcaption>Efter</figcaption></figure></div>${linjer.length ? `<table class="as-diff"><tbody>${linjer.map((l) => `<tr><th>${esc(l.navn)}</th><td>${esc(l.foer)}</td><td>${esc(l.efter)}</td></tr>`).join("")}</tbody></table>` : ""}<div class="as-knap"><button class="btn ghost" type="button" data-nej>Annuller</button><button class="btn" type="button" data-ja>Udfør ændringen</button></div></div></div>`;
+  document.getElementById("arkSpoerg")?.remove(); const ov = document.createElement("div"); ov.id = "arkSpoerg"; ov.className = "cad-ov"; const foer = document.activeElement, sal = b.levels?.[1]?.walls && ((a.floors || 1) < 2 || JSON.stringify(a.levels?.[1]?.walls) !== JSON.stringify(b.levels[1].walls)) && (b.floors || 1) > 1;
+  ov.innerHTML = `<div class="cad-ovbox" role="dialog" aria-modal="true" aria-label="Skal ændringen udføres?"><div class="cad-ovhead"><b>Skal ændringen udføres?</b></div><div class="cad-ovbody"><p>${esc(tekst)}</p><div class="as-fe">${sal ? `<figure>${planSVGof(b, a)}<figcaption>Stueplan med trappe</figcaption></figure><figure>${planSVGof(levelView(b, 1))}<figcaption>Ny 1. sal</figcaption></figure>` : `<figure>${planSVGof(a)}<figcaption>Før</figcaption></figure><figure>${planSVGof(b, a)}<figcaption>Efter</figcaption></figure>`}</div>${linjer.length ? `<table class="as-diff"><tbody>${linjer.map((l) => `<tr><th>${esc(l.navn)}</th><td>${esc(l.foer)}</td><td>${esc(l.efter)}</td></tr>`).join("")}</tbody></table>` : ""}<div class="as-knap"><button class="btn ghost" type="button" data-nej>Annuller</button><button class="btn" type="button" data-ja>Udfør ændringen</button></div></div></div>`;
   const luk = () => { ov.remove(); removeEventListener("keydown", tast, true); foer?.focus?.(); }, tast = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); luk(); } }; addEventListener("keydown", tast, true);
   ov.addEventListener("click", (e) => { if (e.target === ov || e.target.closest("[data-nej]")) luk(); if (e.target.closest("[data-ja]")) { luk(); onJa(); } }); document.body.appendChild(ov); ov.querySelector("[data-ja]").focus();
 }

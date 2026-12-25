@@ -1,6 +1,7 @@
 // Arkitekten forstår ord – dansk og engelsk, uden AI: nyt hus ud fra en beskrivelse, og ændringer på den tegning, der er åben.
 // Hver ændring bliver til en handling på modellen. Store ændringer vises med før/efter, før de udføres (se arkitekt-ui.js).
 import { bounds, estimate, floorsOf, validateModel } from "./cad.js";
+import { levelView } from "./levels.js";
 import { applyBuild } from "./cad-build.js";
 import { applyOp, namedRooms } from "./cad-ops.js";
 import { outerBox } from "./cad-plan.js";
@@ -20,6 +21,7 @@ const EN = [
   [/\bflat roof\b/g, "fladt tag"], [/\bhip(?:ped)? roof\b/g, "valmtag"], [/\b(?:gable[d]?|pitched) roof\b/g, "sadeltag"], [/\b(?:shed|mono[- ]?pitch(?:ed)?) roof\b/g, "ensidigt tag"], [/\broof pitch\b|\bpitch of the roof\b/g, "taghældning"], [/\broof\b/g, "tag"], [/\bceiling height\b|\bwall height\b/g, "loftshøjde"],
   [/\bextension\b/g, "tilbygning"], [/\bfacade\b|\bcladding\b/g, "facade"], [/\bbricks?\b/g, "tegl"], [/\b(?:wood(?:en)?|timber)\b/g, "træ"], [/\b(?:render|plaster|stucco)\b/g, "puds"], [/\bslate\b/g, "skifer"], [/\bdark\b/g, "mørk"], [/\bblack\b/g, "sort"], [/\bwhite\b/g, "hvid"], [/\bred\b/g, "rød"], [/\byellow\b/g, "gul"], [/\bgr[ae]y\b/g, "grå"],
   [/\bto the left\b/g, "til venstre"], [/\bto the right\b/g, "til højre"], [/\bnorth\b/g, "nord"], [/\bsouth\b/g, "syd"], [/\beast\b/g, "øst"], [/\bwest\b/g, "vest"], [/\bwider\b/g, "bredere"], [/\bnarrower\b/g, "smallere"], [/\bdeeper\b|\blonger\b/g, "dybere"], [/\bwide\b/g, "bred"], [/\bdeep\b|\blong\b/g, "dyb"],
+  [/\b(?:second|upper|upstairs|another|extra|new) (?:floor|storey|story|level)\b/g, "etage ovenpå"], [/\bone floor\b|\ba single floor\b/g, "1 plan"],
   [/\bwindows?\b/g, "vindue"], [/\bdoors?\b/g, "dør"], [/\bwalls?\b/g, "væg"], [/\bstor(?:e?ys?|ies)\b|\bfloors\b/g, "etager"], [/\bbetween\b/g, "mellem"], [/\bfloor plan\b/g, "plantegning"], [/\bsummer ?house\b/g, "sommerhus"], [/\bhouse\b|\bhome\b/g, "hus"], [/\bliving space\b|\bliving area\b/g, ""],
   [/^(?:please )?(?:design|draw|create|build|make)(?: me)? an? /g, "tegn et "], [/^(?:please )?(?:make|set)\b/g, "gør"], [/\b(?:replace|change)\b/g, "ændr"], [/\bmove\b/g, "flyt"], [/\b(?:add|insert|put)\b/g, "tilføj"], [/\b(?:remove|delete)\b/g, "fjern"], [/\bwith\b/g, "med"], [/\band\b/g, "og"], [/\bto\b/g, "til"], [/\bthe\b/g, ""], [/\bof\b/g, "på"], [/\bin\b/g, "i"], [/\bintegrated\b/g, "integreret"],
 ];
@@ -97,8 +99,8 @@ export function udfoer(m, ops) {
 
 /** Hvad ændrede sig? Bruges i forhåndsvisningen. stor = spørg, før det udføres. */
 export function forskel(a, b) {
-  const f = (m) => { const o = outerBox(m), q = estimate(m), r = namedRooms(m); return { "Bebygget areal": `${dk(bebygget(m))} m²`, Ydermål: `${dk(o.w / 1000, 2)} × ${dk(o.d / 1000, 2)} m`, Rum: String(r.length), "Vinduer og døre": `${q.windows} / ${q.doors}`, Etager: String(floorsOf(m)), Tag: `${{ gable: "Sadeltag", hip: "Valmtag", mono: "Ensidigt", flat: "Fladt" }[m.roof?.type] || "–"}${m.roof?.type === "flat" ? "" : ` ${m.roof?.pitch ?? 30}°`}` }; };
-  const A = f(a), B = f(b), linjer = Object.keys(A).filter((k) => A[k] !== B[k]).map((k) => ({ navn: k, foer: A[k], efter: B[k] })), r0 = namedRooms(a).length, r1 = namedRooms(b).length, da = Math.abs(bebygget(b) - bebygget(a)) / Math.max(1, bebygget(a)), tabt = estimate(b).windows + estimate(b).doors < estimate(a).windows + estimate(a).doors;
+  const f = (m) => { const o = outerBox(m), q = estimate(m), r = Array.from({ length: m.levels ? floorsOf(m) : 1 }, (_, k) => namedRooms(levelView(m, k))).flat(); return { "Bebygget areal": `${dk(bebygget(m))} m²`, Ydermål: `${dk(o.w / 1000, 2)} × ${dk(o.d / 1000, 2)} m`, Rum: String(r.length), "Vinduer og døre": `${q.windows} / ${q.doors}`, Etager: String(floorsOf(m)), Tag: `${{ gable: "Sadeltag", hip: "Valmtag", mono: "Ensidigt", flat: "Fladt" }[m.roof?.type] || "–"}${m.roof?.type === "flat" ? "" : ` ${m.roof?.pitch ?? 30}°`}` }; };
+  const A = f(a), B = f(b), linjer = Object.keys(A).filter((k) => A[k] !== B[k]).map((k) => ({ navn: k, foer: A[k], efter: B[k] })), r0 = +A.Rum, r1 = +B.Rum, da = Math.abs(bebygget(b) - bebygget(a)) / Math.max(1, bebygget(a)), tabt = estimate(b).windows + estimate(b).doors < estimate(a).windows + estimate(a).doors;
   return { linjer, stor: da > 0.08 || r1 < r0 || floorsOf(a) !== floorsOf(b) || (tabt && a.walls.length !== b.walls.length) };
 }
 export { bebygget };

@@ -33,7 +33,7 @@ test("garage: kun i stueplan, rummene ovenpå flyder ikke ud over den, og den ka
 });
 test("indret møblerer begge etager og lader trappen stå; ord om etager er ærlige", () => {
   const { m } = hus(SAET[0]), r = applyOps(m, [{ op: "indret" }]); assert.equal(r.m.items.filter((i) => i.type === "trappe").length, 1); assert.ok(r.m.items.length > 6); assert.ok(r.m.levels[1].items.some((i) => /seng/.test(i.type))); const igen = applyOps(r.m, [{ op: "indret" }]).m; assert.equal(igen.items.length, r.m.items.length); assert.ok(applyOps(r.m, [{ op: "ryd_moebler" }]).m.items.some((i) => i.type === "trappe"));
-  assert.match(hus("Tegn et hus på 90 m² i to etager med tre værelser").antagelser.join(), /kan ikke være på 90 m²/); assert.match(hus("Tegn et hus i 3 etager på 300 m²").antagelser.join(), /kopier af stueplanen/); assert.match(applyOps(hus("Tegn et hus på 120 m² med tre værelser").m, [{ op: "etager", antal: 2 }]).gjort.join(), /kopi af stueplanen/);
+  assert.match(hus("Tegn et hus på 90 m² i to etager med tre værelser").antagelser.join(), /kan ikke være på 90 m²/); assert.match(hus("Tegn et hus i 3 etager på 300 m²").antagelser.join(), /kopier af stueplanen/); assert.match(applyOps(hus("Tegn et hus på 120 m² med tre værelser").m, [{ op: "etager", antal: 2 }]).gjort.join(), /har fået en 1\. sal med egne rum/);
   assert.equal(erEngelsk("Tegn et hus i to plan med to bade"), false); assert.equal(erEngelsk("move the wall to the left"), true);
 });
 test("forskudte vinduer over hinanden: væggen lukker ved siden af dem", () => {

@@ -1,5 +1,14 @@
 # Changelog
 
+## v389 – Ny etage på et hus, du allerede har tegnet
+
+- **"Læg en etage ovenpå med tre værelser og et bad":** Jarvis finder selv en plads til trappen i stueplanet, hvor døre og gangplads bliver fri, og lægger 1. sal rundt om den med gang, bad og værelser. Stueplanet bliver stående. Menuen Etager gør det samme.
+- **Du ser før og efter**, før det udføres. Siger du "fjern 1. sal", gemmes planen, så den kan komme igen. "Lav en ny plan til 1. sal med fire værelser" lægger rummene om.
+- **Garage og udestue** bliver i ét plan.
+- **Trappehullet er stiplet på planen af 1. sal.**
+- **Rettet:** en trappe, der var drejet 90 eller 180 grader, gik den modsatte vej i 3D af pilen på tegningen.
+- **Godt at vide:** virker på rektangulære huse. Vinkelhuse og 2. sal får stadig en kopi, og det siges. Om huset kan bære en etage mere, skal en ingeniør vurdere.
+
 ## 388 – Bordet laver alt om til alt, af sig selv
 
 - **Sig det, som du vil:** "jeg vil gerne have den i 3D", "lav en plakat ud af den", "vis det som en tabel", "den skal kunne printes". Før virkede kun bestemte sætninger.

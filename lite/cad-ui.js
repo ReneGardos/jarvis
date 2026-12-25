@@ -17,7 +17,7 @@ import { detectRooms, facadeProSVG, sheetSVG, sitePlanSVG, skelDistances } from 
 import { CATALOG as ITEMS } from "./cad-items.js";
 import { mountDrop, attach3d, planHud, planTegnet } from "./cad-drop-ui.js";
 import { noegleUdenMoebler } from "./cad-drop.js";
-import { deckPlates, upperItems, stairRise, stairSteps } from "./levels.js";
+import { deckPlates, upperItems, stairDir, stairRise, stairSteps } from "./levels.js";
 import { siteParts, addSiteElement, removeSiteElement } from "./site-elements.js";
 import { duplicateProject, importBuilt, newId, openProjectsSheet, projectName, removeProject, thumbSVG, upsertProject } from "./cad-projects.js";
 import { addExtension, annexModel, buildGuide, mainModel, removeExtension, roofGroups } from "./ejendom.js";
@@ -299,7 +299,7 @@ export function renderDrawing(host) {
   $("#cadProjChip").onclick = openProjects;
   $("#cadProjects").onclick = () => { closeMenu(); openProjects(); };
   $("#cadDemo").onclick = () => { closeMenu(); setModel(applyBuild(demoHouse(), {})); refresh(); toast("Demohus indsat"); };
-  $("#cadFloors").onclick = () => { const mm = getModel(), n = (floorsOf(mm) % 3) + 1; closeMenu(); setModel({ ...mm, floors: n }); refresh(); $("#cadFloors").textContent = `Etager: ${n} – skift`; toast(n === 1 ? "Huset er nu i ét plan" : `Huset er nu i ${n} etager – stueplanets vinduer er gentaget ovenpå`); };
+  $("#cadFloors").onclick = () => { const mm = getModel(), n = (floorsOf(mm) % 3) + 1; closeMenu(); const o = applyOps(mm, [{ op: "etager", antal: n }]); setModel(o.changed ? o.m : { ...mm, floors: n }); refresh(); $("#cadMsg").textContent = `${o.gjort.map((t) => "✓ " + t).join(" ")}${n === 2 && o.m.levels?.[1]?.walls ? " Luk beskeden, og tryk 1. sal øverst for at se etagen ovenpå." : ""}`; $("#cadFloors").textContent = `Etager: ${n} – skift`;  };
   // Beskedboksen over tegningen kan altid lukkes med et tryk
   { const msg = $("#cadMsg"); if (msg && !msg.dataset.luk) { msg.dataset.luk = "1"; msg.title = "Tryk for at lukke"; msg.addEventListener("click", () => (msg.textContent = "")); } }
   $("#cadAddr").onclick = () => { closeMenu(); const cur = getModel(); if (!cur.walls?.length) return toast("Tegn eller hent et hus først");
@@ -1083,7 +1083,7 @@ function toggleTalk() {
 
 /** Sæt en ændring på tegningen. Store ændringer (areal, rum, etager) vises med før/efter og udføres først ved ja. */
 async function brugAendring(cur, out, spoergAltid = false) {
-  const msg = [...out.gjort.map((t) => "✓ " + t), ...out.fejl.map((t) => "⚠️ " + t)].join(" "), saet = () => { setModel(out.m); refresh(); if ($("#cadMsg")) $("#cadMsg").textContent = msg; };
+  const msg = [...out.gjort.map((t) => "✓ " + t), ...out.fejl.map((t) => "⚠️ " + t)].join(" "), saet = () => { setModel(out.m); refresh(); if ($("#cadMsg")) $("#cadMsg").textContent = msg + (out.m.levels?.[1]?.walls && floorsOf(cur) < floorsOf(out.m) ? " Luk beskeden, og tryk 1. sal øverst for at se etagen ovenpå." : ""); };
   if (!out.changed) return ($("#cadMsg").textContent = msg || "Der blev ikke ændret noget.");
   const { forskel } = await import("./arkitekt-ord.js"), d = forskel(cur, out.m);
   if (!d.stor && !spoergAltid) { saet(); return msg; }
@@ -1479,10 +1479,10 @@ function build3d(THREE, host, m, quick) {
     const c = ITEMS[t.type]; if (!c) continue;
     const q = ((t.rot || 0) % 180) === 90, h = t.type === "trappe" ? 1200 : c.h, tw = t.w || c.w, td = t.d || c.d;
     if (t.type !== "trappe") { const o = lavMoebel(t); o.position.set(t.x, t.z + 8, -t.y); o.rotation.y = ((t.rot || 0) * Math.PI) / 180; if (!t.floor && t.id) o.userData.itemId = t.id; scene.add(o); itemObjs.push(o); continue; }
-    const n = stairSteps(stairRise(m, t.floor)), rise = stairRise(m, t.floor) / n, sm = mat(0xb08a5e, { roughness: 0.7 });
-    for (let i = 0; i < n; i++) { const st = new THREE.Mesh(new THREE.BoxGeometry(q ? td / n : tw, 40, q ? tw : td / n), sm); const along = -td / 2 + (i + 0.5) * td / n; st.position.set(t.x + (q ? along : 0), t.z + rise * (i + 1) - 20, -t.y - (q ? 0 : along)); st.castShadow = st.receiveShadow = true; scene.add(st); }
+    const [vx, vy] = stairDir(t), sg = vx + vy, n = stairSteps(stairRise(m, t.floor)), rise = stairRise(m, t.floor) / n, sm = mat(0xb08a5e, { roughness: 0.7 });
+    for (let i = 0; i < n; i++) { const st = new THREE.Mesh(new THREE.BoxGeometry(q ? td / n : tw, 40, q ? tw : td / n), sm); const along = sg * (-td / 2 + (i + 0.5) * td / n); st.position.set(t.x + (q ? along : 0), t.z + rise * (i + 1) - 20, -t.y - (q ? 0 : along)); st.castShadow = st.receiveShadow = true; scene.add(st); }
     // Vanger langs trappen, så den læses som én trappe og ikke løse brædder
-    for (const sd of [-1, 1]) { const L = Math.hypot(td, rise * n), v = new THREE.Mesh(new THREE.BoxGeometry(q ? L : 40, 220, q ? 40 : L), sm); v.position.set(t.x + (q ? 0 : sd * (tw / 2 - 20)), t.z + (rise * n) / 2 - 40, -t.y - (q ? sd * (tw / 2 - 20) : 0)); const a = Math.atan2(rise * n, td); if (q) v.rotation.z = a; else v.rotation.x = a; v.castShadow = true; scene.add(v); }
+    for (const sd of [-1, 1]) { const L = Math.hypot(td, rise * n), v = new THREE.Mesh(new THREE.BoxGeometry(q ? L : 40, 220, q ? 40 : L), sm); v.position.set(t.x + (q ? 0 : sd * (tw / 2 - 20)), t.z + (rise * n) / 2 - 40, -t.y - (q ? sd * (tw / 2 - 20) : 0)); const a = Math.atan2(rise * n, td); if (q) v.rotation.z = a * sg; else v.rotation.x = a * sg; v.castShadow = true; scene.add(v); }
   }
   // Terrasse og indkørsel på grunden (site-elements.js)
   for (const e of siteParts(m)) {
