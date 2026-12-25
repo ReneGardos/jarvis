@@ -1,6 +1,6 @@
 # Changelog
 
-## v393 – SUCCESS MARKETING: et marketingbureau inde i JARVIS
+## v394 – SUCCESS MARKETING: et marketingbureau inde i JARVIS
 
 - **Sig målet:** "Jarvis, start en kampagne i Midtjylland, der skaffer 20 erhvervskunder". Det virker i chatten, i tale og på siden SUCCESS MARKETING. Marketing Director laver planen og deler den ud til 15 medarbejdere.
 - **17 sektioner i sort og guld:** overblik, kampagner i ti faser, opslag, kalender, billeder, SEO, annoncer, leads, CRM, mail, analyse, konkurrenter, dagsplan og regler.
@@ -9,6 +9,11 @@
 - **Mail kræver samtykke**, og hver mail har et afmeldingslink. Fundne leads får aldrig mail automatisk.
 - **Egen hjemmeside og logo:** `success-marketing/`.
 - **Godt at vide:** udgivelse og tal kræver, at du forbinder virksomhedens egne konti under Settings. Mangler et tal, står der "Ingen data". Status for hver integration står i `docs/SUCCESS_MARKETING.md`.
+
+## "Find de bedste cases i 8600 Silkeborg" virker (app v393)
+
+- Chatten valgte markedstal (Boligmarked) i stedet for at gennemgå boligerne. Nu går "cases" + by/postnummer altid til områdegennemgangen, som selv henter boligerne til salg. Det gælder, også når AI'en vælger forkert.
+- Markedstal fra Danmarks Statistik prøves op til tre gange, når forbindelsen fejler, og fejlbeskeden er forståelig.
 
 ## Serverbrowser: Jarvis læser sider med JavaScript uden E2B (app v392)
 
