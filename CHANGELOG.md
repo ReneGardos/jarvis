@@ -9,7 +9,7 @@
 - **Ny hjemmeside** i samme stil.
 - **Rettet:** begyndte man på næste opslag i kalenderen, mens det forrige blev gemt, kunne teksten forsvinde.
 
-## v398 – SUCCESS MARKETING: nyt logo, ét login og levende kalender
+## v399 – SUCCESS MARKETING: nyt logo, ét login og levende kalender
 
 - **Forbind konti med ét login:** tryk Forbind ved Facebook og Instagram, LinkedIn, Meta Ads eller WordPress, log ind, og vælg side. Første gang hos Meta og LinkedIn registreres en app; guiden viser trinene. Appen advarer, før et login udløber.
 - **Kalender:** træk opslag til en ny dag eller et nyt tidspunkt med mus eller finger, skift mellem måned og uge, og opret på dagen. Holdet kan skrive opslaget eller planlægge ugen.
@@ -21,6 +21,11 @@
 - **Nyt logo:** et foldet guldbånd med 15 punkter, ét for hver medarbejder. Punkterne lyser, når de arbejder.
 - **Klar til eget domæne:** siden kan udgives alene med appen under `/app/`. Se `docs/SUCCESS_MARKETING.md`.
 - **Sikkerhed:** serverens log skriver ikke længere adresser med nøgler i.
+
+## Boligcases: ingen ventetid på Danmarks Statistik, og Jarvis henter selv boligerne (app v398)
+
+- Gennemgangen af et område ventede for længe på markedstallene fra Danmarks Statistik, så appen sagde "Serveren svarer ikke". Nu venter den højst 15 sekunder og fortsætter uden markedstal.
+- En gammel boligliste fra et andet område forhindrede Jarvis i at hente boligerne selv. Nu henter den, når området er nyt, og bruger aldrig et andet områdes boliger.
 
 ## v397 – SUCCESS MARKETING: et marketingbureau inde i JARVIS
 

@@ -210,6 +210,9 @@ async def _geo_many(items: list[dict]) -> list[dict]:
     return out
 
 
+MARKET_WAIT = 15          # sekunder
+
+
 async def scan(area: dict, listings: list[dict] | None = None, kategori: str = "hus", maal_margin: float = 15, max_pris: float = 0) -> dict:
     from app.services import property as P
     area = clean_area(area)
@@ -235,10 +238,15 @@ async def scan(area: dict, listings: list[dict] | None = None, kategori: str = "
     kat = P.KAT.get((kategori or "hus").lower(), "1")
     mk = None
     if kom:
-        try:
-            mk = await P.market(kom, kat)
+        try:      # markedstallene er rart at have, men må aldrig holde gennemgangen hen (Danmarks Statistik svarer ikke altid)
+            mk = await asyncio.wait_for(P.market(kom, kat), MARKET_WAIT)
+        except asyncio.TimeoutError:
+            errs.append("markedstal: Danmarks Statistik svarede ikke i tide")
         except Exception as e:  # noqa: BLE001
             errs.append(f"markedstal: {e}")
+    if errs:
+        import logging
+        logging.getLogger("jarvis.bolig").info("area-scan %s: %s", area.get("navn") or kom, "; ".join(errs)[:400])
     m2pris = (mk or {}).get("m2_pris") or 0
     items = [x for x in (listings or []) if isinstance(x, dict)][:MAX_LISTINGS]
     geos = await _geo_many(items) if items else []
