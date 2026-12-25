@@ -180,6 +180,8 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
   for (const r of rooms) parts.push(`<rect x="${(r.bbox.x0 - 25).toFixed(0)}" y="${Y(r.bbox.y1 + 25).toFixed(0)}" width="${(r.bbox.x1 - r.bbox.x0 + 50).toFixed(0)}" height="${(r.bbox.y1 - r.bbox.y0 + 50).toFixed(0)}" fill="${roomTint(r.name)}"/>`);
   // Møbler og inventar
   if (m.items?.length) parts.push(`<g fill="none" stroke="#7a7f87">${m.items.map((t) => symbolSVG(t, { sw: lw * 0.75, cls: "sh-item" })).join("")}</g>`);
+  // Trappen nedefra: hullet i dækket, stiplet
+  if (m.nedefra?.length) parts.push(`<g fill="none" stroke="#7a7f87" stroke-dasharray="${lw * 4} ${lw * 2.5}">${m.nedefra.map((t) => symbolSVG(t, { sw: lw * 0.75, cls: "sh-item" })).join("")}</g>`);
   // Vægge (massive stykker mellem åbninger)
   for (const w of m.walls) {
     let g; try { g = wallGeom(w); } catch { continue; }

@@ -3,7 +3,7 @@
 // Rene funktioner øverst (testes i node); three.js hentes først, når hologrammet åbnes.
 import { esc, state } from "./core.js";
 import { bounds, demoHouse, mesh3d, wallGeom, along, stacked, floorsOf } from "./cad.js";
-import { deckPlates, stairSteps } from "./levels.js";
+import { deckPlates, stairDir, stairSteps } from "./levels.js";
 import { roofPlan } from "./roof3d.js";
 import * as E from "./holo-edit.js";
 import { detectRooms } from "./cad-plan.js";
@@ -317,7 +317,7 @@ function buildGeometry() {
       const box = (bw, bh, bd, x, y, z) => { for (const o of lit(new THREE.BoxGeometry(bw, bh, bd), IC, 0.1, 0.75)) { o.position.set(x, y, z); g.add(o); } };
       if (t.type === "trappe") { const n = stairSteps(h * 1000); for (let i = 0; i < n; i++) box(w, 0.04, d / n, 0, (h / n) * (i + 1), -d / 2 + (d / n) * (i + 0.5)); }
       else box(w, h, d, 0, h / 2, 0);
-      g.position.set(t.x / 1000 - cx, t.z / 1000 + 0.02, t.y / 1000 - cy); g.rotation.y = t.type === "trappe" ? ((t.rot || 0) % 180 === 90 ? Math.PI / 2 : 0) : -((t.rot || 0) * Math.PI) / 180; ig.add(g);   // trappen stiger samme vej som i 3D-visningen
+      g.position.set(t.x / 1000 - cx, t.z / 1000 + 0.02, t.y / 1000 - cy); g.rotation.y = t.type === "trappe" ? Math.atan2(...stairDir(t)) : -((t.rot || 0) * Math.PI) / 180; ig.add(g);   // trappen stiger samme vej som i 3D-visningen
       const pk = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), inv); pk.position.set(g.position.x, t.z / 1000 + h / 2, g.position.z); pk.rotation.y = g.rotation.y; pk.userData.pick = { kind: "item", i: t.idx, floor: t.floor }; picks.add(pk);
     }
     root.add(ig); groups.inv = ig; }

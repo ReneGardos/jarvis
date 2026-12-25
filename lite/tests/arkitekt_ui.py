@@ -117,6 +117,17 @@ async def run(browser, name, w, h, touch):
     await skriv("Tegn et hus på 180 m² i to etager med fire værelser og garage"); await page.wait_for_function("document.querySelector('#cadMsg').textContent.includes('2 etager')", timeout=20000); await page.wait_for_timeout(900); await shot("to-etager-stue")
     await page.locator("#cadMsg").click(); await page.locator("[data-lvl='1']").click(); await page.wait_for_timeout(900); await shot("to-etager-sal"); t = await page.inner_text("#planEditor"); assert "Soveværelse" in t and "Køkken" not in t and "Garage" not in t, (name, t[:300])
     await page.locator(".ws-modes [data-mode='3d']").click(); await page.wait_for_selector("#view3d canvas", timeout=60000); await page.wait_for_timeout(2500); await shot("to-etager-3d")
+    # 7) ny etage på et hus, der allerede er tegnet: før/efter, trappe, egen plan ovenpå
+    await page.locator(".ws-modes [data-mode='plan']").click(); await page.wait_for_timeout(600)
+    if await page.locator("#cadPrompt").is_hidden(): await page.locator("#wsAsk").click()
+    if (await page.inner_text("#cadMode")) != "Ny": await page.locator("#cadMode").click()
+    await skriv("Tegn et hus på 120 m² med tre værelser"); await page.wait_for_function("document.querySelector('#cadMsg').textContent.includes('120')", timeout=20000); await page.wait_for_timeout(700)
+    if await page.locator("#cadPrompt").is_hidden(): await page.locator("#wsAsk").click()
+    if (await page.inner_text("#cadMode")) == "Ny": await page.locator("#cadMode").click()
+    await skriv("Læg en etage ovenpå med tre værelser og et bad"); await page.wait_for_selector("text=Udfør ændringen", timeout=20000); await page.wait_for_timeout(500); await shot("ny-etage-spoerg")
+    await page.locator("text=Udfør ændringen").last.click(); await page.wait_for_function("document.querySelector('#cadMsg').textContent.includes('1. sal')", timeout=20000); await page.locator("#cadMsg").click(); await page.wait_for_timeout(500)
+    await page.locator("[data-lvl='1']").click(); await page.wait_for_timeout(900); await shot("ny-etage-sal"); t = await page.inner_text("#planEditor"); assert "Gang" in t and "Bad" in t and "Køkken" not in t, (name, t[:300])
+    await page.locator(".ws-modes [data-mode='3d']").click(); await page.wait_for_selector("#view3d canvas", timeout=60000); await page.wait_for_timeout(2500); await shot("ny-etage-3d")
     assert not errors, (name, errors[:5]); print("OK", name, n, "ark"); await ctx.close()
 
 
