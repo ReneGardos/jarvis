@@ -83,16 +83,16 @@ async def _get(url: str, params: dict | None = None, ttl: float = 6 * 3600, as_j
     hit = _cached(key, ttl)
     if hit is not None:
         return hit
-    async with httpx.AsyncClient(timeout=20, headers={"User-Agent": UA}) as c:
-        for forsoeg in range(3):       # Danmarks Statistik m.fl. afviser indimellem forbindelsen fra skyen – prøv igen et par gange
+    async with httpx.AsyncClient(timeout=httpx.Timeout(20, connect=6), headers={"User-Agent": UA}) as c:
+        for forsoeg in range(2):       # Danmarks Statistik m.fl. afviser indimellem forbindelsen fra skyen – prøv én gang til
             try:
                 r = await c.get(url, params=params)
                 break
-            except (httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout):
-                if forsoeg == 2:
+            except (httpx.ConnectError, httpx.ConnectTimeout):
+                if forsoeg == 1:
                     raise
                 import asyncio
-                await asyncio.sleep(0.8 * (forsoeg + 1))
+                await asyncio.sleep(0.8)
         r.raise_for_status()
         return _put(key, r.json() if as_json else r.text)
 
