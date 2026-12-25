@@ -62,6 +62,7 @@ def scenario(d, base, name, want):
     until(lambda: d.js("return !!document.querySelector('.sty-pick button')"), "siden åbner", 90)
     vis = lambda s: d.js(f"const e=document.querySelector({json.dumps(s)});return !!e&&e.getBoundingClientRect().height>0")  # noqa: E731
     until(lambda: vis("[data-cc=live]"), "knappen Vis skærmen")
+    if hasattr(d, "clear"): time.sleep(6); d.clear()
     d.shot(f"{name}-1"); d.tap("[data-cc=live]")
     until(lambda: d.js("const c=document.querySelector('#ccCanvas');if(!document.querySelector('.sty-stage.on')||c.width!==1280)return false;const p=c.getContext('2d').getImageData(320,200,1,1).data;return p[0]>180&&p[2]<120"), "skærmen vises live")
     seen = list(st.sessions.values())[-1]
@@ -118,7 +119,13 @@ class Ios(Base):
         caps = {"browserName": "Safari", "platformName": "iOS", "safari:useSimulator": True, "safari:deviceType": kind}
         if os.environ.get("IOS_UDID"):
             caps["safari:deviceUDID"] = os.environ["IOS_UDID"]
-        r = self.call("POST", "/session", {"capabilities": {"alwaysMatch": caps}}, 400)
+        for n in range(3):
+            try:
+                r = self.call("POST", "/session", {"capabilities": {"alwaysMatch": caps}}, 400); break
+            except RuntimeError as e:
+                print("forsøg", n + 1, e)
+                if n == 2: raise
+                subprocess.run(["xcrun", "simctl", "launch", "booted", "com.apple.mobilesafari"]); time.sleep(20)
         self.s = "/session/" + r["sessionId"]; print("enhed:", {k: v for k, v in r["capabilities"].items() if "safari" in k or "Version" in k})
         self.call("POST", self.s + "/timeouts", {"script": 30000, "pageLoad": 120000})
 
@@ -170,6 +177,14 @@ class Pw(Base):
 class Android(Pw):
     """Chrome på Android: siden læses gennem DevTools, men alle tryk er rigtige fingre fra Android selv."""
 
+    def clear(self):
+        """Luk Chromes egne beskeder ("få notifikationer", "føj til startskærm"), der ligger oven på siden."""
+        for _ in range(4):
+            sh("uiautomator", "dump", "/sdcard/u.xml"); x = sh("cat", "/sdcard/u.xml")
+            m = re.search(r'(?:text|content-desc)="(?:No thanks|Close|Got it|Dismiss)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]', x)
+            if not m: return
+            a = list(map(int, m.groups())); sh("input", "tap", str((a[0] + a[2]) // 2), str((a[1] + a[3]) // 2)); time.sleep(2)
+
     def place(self):
         """Hvor på telefonens skærm ligger siden? (statuslinje og adresselinje oven over)."""
         dpr = self.js("return devicePixelRatio")
@@ -206,6 +221,7 @@ if __name__ == "__main__":
         with sync_playwright() as p:
             if mode == "android":
                 subprocess.run(["adb", "reverse", "tcp:8944", "tcp:8944"], check=True)
+                sh("pm", "grant", "com.android.chrome", "android.permission.POST_NOTIFICATIONS")
                 sh("am", "set-debug-app", "--persistent", "com.android.chrome")
                 subprocess.run(["adb", "shell", "echo 'chrome --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line"])
                 sh("am", "start", "-n", "com.android.chrome/com.google.android.apps.chrome.Main", "-d", base + "/manifest.webmanifest")

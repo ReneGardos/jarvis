@@ -26,6 +26,11 @@ out = {}
 
 def go():
     time.sleep(1.5)
+    if platform.system() == "Windows":      # en ny Windows 11 åbner selv Start-menuen hen over vinduet
+        d.key("esc")
+        time.sleep(1)
+        root.after(0, root.focus_force)
+        time.sleep(0.5)
     at = lambda w: (w.winfo_rootx() + w.winfo_width() // 2, w.winfo_rooty() + w.winfo_height() // 2)  # noqa: E731
     d.click(*at(box))
     time.sleep(0.4)
