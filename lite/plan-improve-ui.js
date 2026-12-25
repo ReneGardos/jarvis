@@ -148,7 +148,7 @@ export function renderImprove(host, m, api) {
   // Prøves et forslag i tegningen lige nu, regnes forslagene stadig ud fra huset, som det var
   const prv = m?.meta?.planProeve || null, live = m; if (prv) { const f = hentFoer(); if (f) m = f; visBar(prv, api); } else if (document.getElementById("plProeve")) fjernBar();
   if (!m?.walls?.length) { host.innerHTML = `<div class="empty">Tegn eller hent et hus først – så foreslår Jarvis nye planløsninger.</div>`; return; }
-  if (st.m !== m) { st.m = m; st.vari = {}; st.vis = "efter"; try { st.hv = haveside(m); } catch { st.hv = {}; } try { st.sc = modernScore(m); } catch { st.sc = { score: 0, punkter: [] }; } try { st.F = storeForslag(m); } catch (e) { console.warn("planløsning", e); st.F = []; } try { st.smaa = improvements(m); } catch { st.smaa = []; } try { st.stil = planStil(m); } catch { st.stil = { id: null }; }
+  if (st.m !== m) { st.m = m; st.vari = {}; st.vis = "efter"; try { st.hv = haveside(klargoer(m).m); } catch { st.hv = {}; } try { st.sc = modernScore(m); } catch { st.sc = { score: 0, punkter: [] }; } try { st.F = storeForslag(m); } catch (e) { console.warn("planløsning", e); st.F = []; } try { st.smaa = improvements(m); } catch { st.smaa = []; } try { st.stil = planStil(m); } catch { st.stil = { id: null }; }
     // Dit eget forslag følger med, når tegningen kun har fået nyt valg (haveside, stil, ønsker)
     const key = m.walls.length + "|" + (m.labels || []).map((l) => l.text).join(); if (key !== st.key) st.egen = null; st.key = key;
     if (st.egen) { try { const r = bygSelv(m, st.egen.valg); st.egen = r.v ? { ...r, valg: st.egen.valg } : null; } catch { st.egen = null; } }

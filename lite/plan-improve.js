@@ -186,7 +186,7 @@ export function klargoer(m0) {
   const gaet = [], labels = (m.labels ||= []), inde = (r, x, y) => x >= r.bbox.x0 && x <= r.bbox.x1 && y >= r.bbox.y0 && y <= r.bbox.y1 && (!r.rects?.length || r.rects.some((q) => x >= q.x0 - 60 && x <= q.x1 + 60 && y >= q.y0 - 60 && y <= q.y1 + 60));
   const rum = findRooms(m), tom = (r) => /^(rum|room|unavngivet|\?+)?\s*\d*$/i.test(String(r.name || "").trim()) || (/^gang$/i.test(r.name) && !labels.some((l) => inde(r, l.x, l.y))), ting = (r) => new Set((m.items || []).filter((t) => inde(r, t.x, t.y)).map((t) => t.type)), roller = rum.filter((r) => !tom(r)).map((r) => roleOf(r.name));
   const yder = (r) => m.walls.some((w) => w.type !== "int" && (erV(w) ? (Math.abs(w.x1 - r.bbox.x0) < 400 || Math.abs(w.x1 - r.bbox.x1) < 400) && Math.min(Math.max(w.y1, w.y2), r.bbox.y1) - Math.max(Math.min(w.y1, w.y2), r.bbox.y0) > 1000 : (Math.abs(w.y1 - r.bbox.y0) < 400 || Math.abs(w.y1 - r.bbox.y1) < 400) && Math.min(Math.max(w.x1, w.x2), r.bbox.x1) - Math.max(Math.min(w.x1, w.x2), r.bbox.x0) > 1000));
-  const navngiv = (r, rolle) => { const [x, y] = midtAf(r), text = GAET[rolle]; m.labels = m.labels.filter((l) => !inde(r, l.x, l.y)); m.labels.push({ x: Math.round(x), y: Math.round(y), text }); r.name = text; r.gaettet = rolle; roller.push(rolle); gaet.push(text); };
+  const navngiv = (r, rolle) => { const [x, y] = midtAf(r), text = GAET[rolle]; m.labels = m.labels.filter((l) => !inde(r, l.x, l.y)); m.labels.push({ x: Math.round(x), y: Math.round(y), text }); const nyt = r.name !== text; r.name = text; r.gaettet = rolle; roller.push(rolle); if (nyt) gaet.push(text); };
   const uden = rum.filter(tom);
   for (const r of uden) { const t = ting(r), h = (...x) => x.some((k) => t.has(k)), rolle = h("koekken", "komfur", "koekkenoe") ? "koekken" : h("bruser", "badekar") ? "bad" : h("toilet") ? "wc" : h("seng1", "seng2") ? "vaer" : h("sofa", "tvbord") ? "stue" : h("spisebord") ? "spise" : h("vask", "tumbler", "teknik") ? "bryggers" : h("skrivebord") ? "kontor" : null; if (rolle) navngiv(r, rolle); }
   const rest = () => uden.filter((r) => !r.gaettet), sider = (r) => [r.bbox.x1 - r.bbox.x0, r.bbox.y1 - r.bbox.y0].sort((a, b) => a - b);
@@ -197,7 +197,7 @@ export function klargoer(m0) {
   if (gaet.length) noter.push(`${gaet.length} rum havde intet navn. Jarvis har gættet: ${[...new Set(gaet)].map((g) => { const n = gaet.filter((x) => x === g).length; return n > 1 ? `${n} × ${g.toLowerCase()}` : g.toLowerCase(); }).join(", ")}. Passer det ikke, så ret navnene i Plan.`);
   // Åbent køkken i forvejen: rummet har både køkken og ophold
   if (!rum.some((r) => ["koekken", "alrum"].includes(roleOf(r.name)))) { const r = rum.filter((q) => LIVE.has(roleOf(q.name))).find((q) => ting(q).has("koekken") || m.labels.some((l) => roleOf(l.text) === "koekken" && inde(q, l.x, l.y))); if (r) { const [x, y] = midtAf(r); m.labels = m.labels.filter((l) => !inde(r, l.x, l.y)); m.labels.push({ x: Math.round(x), y: Math.round(y), text: "Køkken-alrum" }); noter.push(`${r.name} har køkken i forvejen og regnes som køkken-alrum.`); } }
-  const ud = noter.length ? { m, noter, gaet } : { m: m0, noter, gaet }; KLAR.set(m0, ud); if (ud.m !== m0) KLAR.set(m, { m, noter, gaet }); return ud;
+  const ud = noter.length || uden.length ? { m, noter, gaet } : { m: m0, noter, gaet }; KLAR.set(m0, ud); if (ud.m !== m0) KLAR.set(m, { m, noter, gaet }); return ud;
 }
 
 // ---------------- Nettet ----------------
