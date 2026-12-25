@@ -5,42 +5,12 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 8
     steps:
-      - name: Hent Obscura
-        run: |
-          curl -fsSL -o o.tgz https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.9/obscura-x86_64-linux.tar.gz
-          echo "c96b3997f6a9993b113d3f680d4c0799583dace51bc6329803b34d9ec9c71b25  o.tgz" | sha256sum -c
-          tar xzf o.tgz obscura
-      - name: Almindelig hentning (som serveren)
+      - name: Felter
         run: |
           set +e
-          for u in \
-            "https://api.statbank.dk/v1/tableinfo/BM010?format=JSON&lang=da" \
-            "https://api.boligsiden.dk/search/cases?zipCodes=8600&addressTypes=villa&per_page=5" \
-            "https://www.boligsiden.dk/postnummer/8600/tilsalg" \
-            "https://www.boliga.dk/resultat?zipCodes=8600" \
-            "https://api.boliga.dk/api/v2/search/results?zipCodes=8600&pageSize=5" \
-            "https://home.dk/soeg/?q=8600" \
-            "https://www.edc.dk/sog/?postnr=8600" \
-            "https://www.nybolig.dk/til-salg/villa/8600-silkeborg" \
-            "https://www.danbolig.dk/bolig/silkeborg/8600/" \
-            "https://www.estate.dk/til-salg/8600-silkeborg/" ; do
-            code=$(curl -s -o body.txt -L -w "%{http_code} %{size_download}" -m 20 -A "Mozilla/5.0 (compatible; JarvisAssistant/1.0)" "$u")
-            echo "== $u -> $code"; head -c 300 body.txt | tr '\n' ' '; echo
-          done
-      - name: Obscura (med JavaScript)
-        if: always()
-        run: |
-          set +e
-          for u in \
-            "https://www.boligsiden.dk/postnummer/8600/tilsalg" \
-            "https://www.boliga.dk/resultat?zipCodes=8600" \
-            "https://home.dk/soeg/?q=8600" \
-            "https://www.edc.dk/sog/?postnr=8600" \
-            "https://www.nybolig.dk/til-salg/villa/8600-silkeborg" \
-            "https://www.danbolig.dk/bolig/silkeborg/8600/" ; do
-            echo "== $u"
-            timeout 60 ./obscura --obey-robots --user-agent "Mozilla/5.0 (compatible; JarvisAssistant/1.0)" fetch "$u" --dump text --wait 4 > t.txt 2> e.txt; echo "exit=$? tegn=$(wc -c < t.txt) priser=$(grep -cE '[0-9][0-9.]{4,} ?kr' t.txt)"
-            tail -2 e.txt | cut -c1-200; head -c 500 t.txt | tr '\n' ' '; echo
-          done
+          curl -s -m 25 -A "Mozilla/5.0 (compatible; JarvisAssistant/1.0)" "https://api.boliga.dk/api/v2/search/results?zipCodes=8600&pageSize=2&page=1" | python3 -c "import json,sys; d=json.load(sys.stdin); print(json.dumps(d['meta'])); print(json.dumps(d['results'][0], ensure_ascii=False, indent=0))"
+          echo ===; curl -s -m 25 -A "Mozilla/5.0 (compatible; JarvisAssistant/1.0)" "https://api.boliga.dk/api/v2/search/results?zipCodes=8600&pageSize=100&page=1&propertyType=1" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['meta']['totalCount'], len(d['results']))"
+          echo ===; curl -s -m 25 -A "Mozilla/5.0 (compatible; JarvisAssistant/1.0)" "https://api.boligsiden.dk/search/cases?zipCodes=8600&addressTypes=villa&per_page=1" | python3 -c "import json,sys; d=json.load(sys.stdin); c=d['cases'][0]; print(json.dumps({k:v for k,v in c.items() if k not in ('images','_links')}, ensure_ascii=False)[:2500]); print('total', d.get('totalHits'))"
+          echo ===; time curl -s -o /dev/null -w "%{http_code}\n" -m 60 "https://api.statbank.dk/v1/tableinfo/BM010?format=JSON&lang=da"; curl -s -o /dev/null -w "statistikbanken.dk %{http_code}\n" -m 30 "https://www.statistikbanken.dk/"
