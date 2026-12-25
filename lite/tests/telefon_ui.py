@@ -110,6 +110,30 @@ async def run(p, name, viewport):
     await page.get_by_text("Læg kl. 18:30 i kalenderen").wait_for(timeout=30000)
     await shot("1-ring")
 
+    # 2b) "Bestil en pizza" i samtalen: kortet spørger, "ja" ringer op, og svaret lander i samtalen
+    n = len(posts)
+    r = await page.evaluate("""async () => { const R = await import('./ring.js'), A = await import('./app.js');
+      const net = async () => ({ ok: true, json: async () => [{ class: 'amenity', name: 'Pizzeria Napoli', extratags: { phone: '86 11 22 33' }, address: { postcode: '8800', city: 'Viborg' } }] });
+      const f = await R.forbered({ sted: 'Pizzeria Napoli', by: 'Viborg', opgave: 'Bestil to pizzaer til afhentning kl. 18' }, {}, net);
+      return [f.text, await A.sendMessage('ja tak')]; }""")
+    assert r[0].endswith("Skal jeg ringe?") and "Jeg ringer til Pizzeria Napoli" in r[1], r
+    assert [b["confirmed"] for b in posts[n:]] == [False, True]
+    await page.wait_for_function("import('./core.js').then(({ state }) => state.conversations.some((c) => c.messages.some((m) => /Jeg har talt med Pizzeria Napoli/.test(m.content))))", timeout=30000)
+    # Fuldautomatisk: stedet er nævnt af brugeren selv → der ringes uden et ja
+    n = len(posts)
+    t = await page.evaluate("""async () => { const R = await import('./ring.js');
+      const net = async () => ({ ok: true, json: async () => [{ class: 'amenity', name: 'Pizzeria Napoli', extratags: { phone: '86 11 22 33' }, address: { postcode: '8800', city: 'Viborg' } }] });
+      return (await R.forbered({ sted: 'Pizzeria Napoli', by: 'Viborg', opgave: 'Bestil en calzone til afhentning kl. 19' }, { sagt: 'bestil en calzone hos Napoli til kl. 19', friskt: true, sig() {} }, net)).text; }""")
+    assert t.startswith("Jeg ringer til Pizzeria Napoli"), t
+    assert [b["confirmed"] for b in posts[n:]] == [False]
+    for _ in range(40):
+        if len(posts) == n + 2:
+            break
+        await page.wait_for_timeout(500)
+    assert [b["confirmed"] for b in posts[n:]] == [False, True]
+    posts[:] = posts[:2]
+    await go()
+
     # 3) Svar for mig
     await page.click('[data-fane="svar"]')
     await page.fill("#svOm", "Vi pudser vinduer i Midtjylland.")

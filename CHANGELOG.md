@@ -1,5 +1,13 @@
 # Changelog
 
+## v398 – Bed Jarvis ringe: mad, bord, tid eller hvad som helst
+
+- Sig eller skriv det bare: "bestil to pizzaer hos Napoli i Viborg til kl. 18", "book en tid hos frisøren på fredag".
+- Jarvis finder selv nummeret, siger hvad den vil gøre, og ringer af sig selv. Du har 8 sekunder til at sige "stop". Er noget usikkert, spørger den først.
+- Ved du ikke hvor, finder Jarvis nogle steder i byen, du kan vælge imellem.
+- Svaret kommer ind i samtalen, når opkaldet er slut.
+- Overtakserede 90-numre ringes aldrig op.
+
 ## v398 – Jarvis undersøger firmaerne til bunds
 
 - Finder du firmaer, undersøger Jarvis selv hvert enkelt bagefter, ud fra **hvad du sælger**. Den siger til, når den er færdig.
@@ -732,7 +740,6 @@ Opbygget efter de store tegneapps (Shapr3D, SketchUp til iPad, AutoCAD mobil, ma
 - Kurser: krypto fra CoinGecko, aktier fra Yahoo Finance (kan være 15 minutter forsinkede). Med en gratis Finnhub-nøgle (Konto → Nøgler) bliver amerikanske aktier realtid, og P/E, vækst og næste regnskab vises.
 - Siden lægger ingen ordrer og er ikke investeringsrådgivning.
 
-
 ## Trader i chatten: tidsmaskine, signaler og papirkonto som kort
 
 - **Tidsmaskinen** viser nu, hvor ofte handlen rammer målet, som ét stort tal med en bjælke over udfaldene (mål, ingen af delene, stop), en tydelig vurdering og indgang, stop og mål samlet. Knapperne "Hvor mange må jeg købe?" og "Prøv på papir" fører videre.
@@ -854,7 +861,6 @@ Opbygget efter de store tegneapps (Shapr3D, SketchUp til iPad, AutoCAD mobil, ma
 - **Jarvis forstår flere måder at spørge på:** "Har lejeren betalt?", "Hvad er min friværdi?", "Hvad koster huset om måneden?" og lignende gav før chatten ingen adgang til ejendommene.
 - Skrivefeltet har ikke længere dobbelt ramme, når du skriver.
 
-
 ## Ny plantype, tegningstjek og versioner (app v282)
 
 - **Ny plantype – indgang midt på langsiden:** entréen ligger i soverumssiden med hoveddør mod vejen, mens stue og terrasse vender mod haven. Planforslagene viser nu op til seks forslag fordelt på to plantyper.
@@ -946,7 +952,6 @@ Opbygget efter de store tegneapps (Shapr3D, SketchUp til iPad, AutoCAD mobil, ma
 - Roligere overskrifter, pænere knapper og felter, og fundene i "Find alt" er nemmere at læse.
 - På computer står en ejendom nu i en smallere, centreret kolonne i stedet for at strække sig over hele skærmen.
 - Ejendomskortene løfter sig, når du peger på dem.
-
 
 ## Mail ser ud som en rigtig mail-app (app v269) – 13. december 2026
 
@@ -1305,7 +1310,6 @@ Opbygget efter de store tegneapps (Shapr3D, SketchUp til iPad, AutoCAD mobil, ma
 - **Snit i tre retninger:** på langs, på tværs og i højden (se ned i huset som en plantegning).
 - **Sagskortet viser, hvordan Jarvis så huset:** luftfotoet med det brugte omrids (grønt, med mål på siderne), kortets bygning (blå) og adressepunktet (rødt).
 
-
 ## Tale 7.3: Jarvis hører hele sætningen (app v195)
 
 - **Fejlen:** før lyden blev sendt til talegenkendelsen, blev "stilhed" skåret af – men stilhed var målt som "under 8 % af det højeste punkt". Var ét ord (eller et smæld mod telefonen) meget højere end resten, blev resten af sætningen skåret væk. Talegenkendelsen fik en stump på 1–2 sekunder og gættede sig til resten. Fejlrapporterne fra telefonen viste netop det: 5 sek. optaget, 2 sek. sendt, 58 tegn skrevet.
@@ -1349,8 +1353,6 @@ Opbygget efter de store tegneapps (Shapr3D, SketchUp til iPad, AutoCAD mobil, ma
 - **Ingen små noter under svarene** (BR18, Tømrer: …). Kun rigtige web-kilder vises – samlet i én lille "Kilder"-knap.
 - **Jarvis spørger videre:** svar slutter med ét naturligt spørgsmål, der fører samtalen videre (fx om den skal gå i dybden eller tage næste skridt).
 - **Ny topbjælke i chatten:** samtalens titel i midten (tryk for alle samtaler), assistenten til venstre og ny samtale til højre – uden rod og uden at dække for teksten. ↓-knappen sidder nu over skrivefeltet.
-
-
 
 ## En tidligere samtale åbner ved sidste svar (app v190)
 
@@ -1542,7 +1544,6 @@ Opbygget efter de store tegneapps (Shapr3D, SketchUp til iPad, AutoCAD mobil, ma
 
 Afprøvet med en efterlignet Composio (serverens tests: login → Gmail → Kalender → indbakke og kalender, en andens konto kan ikke bindes til dig, sletning) og i browseren. **Ikke afprøvet mod den rigtige Composio, Google eller Microsoft.**
 
-
 ## Personlig assistent: samlet indbakke, samlet kalender, flere mailkonti og påmindelser (app v168)
 
 - **Indbakke** (Menu → Dig → Indbakke, og fra Status): mails fra alle dine konti på ét sted – Google-konti, din hovedmail og ekstra mailkonti – nyeste først. Filtrér pr. konto eller på ulæste, søg på tværs af alle konti, åbn en mail, og tryk **Lav et svar** (Jarvis laver et udkast; den sender intet).
@@ -1600,8 +1601,6 @@ Afprøvet med efterlignet Google/GitHub i browseren (telefon, computer, almindel
 - **Kursalarmer** (tjekkes, når du beder om scan eller "tjek alarmer") og **papirkonto** med 100.000 i legepenge.
 - Jarvis lægger aldrig rigtige ordrer. Alt regnes på enheden ud fra dagskurser. Ikke rådgivning.
 
-
-
 ## Adresser i chatten virker bedre (app v167)
 
 - "Find plantegning over Danmarksgade 31 i Ikast og byg huset" starter nu byggesagen (også uden postnummer og med "i <by>").
@@ -1640,7 +1639,6 @@ Afprøvet med efterlignet Google/GitHub i browseren (telefon, computer, almindel
 - **Ingen små noter under svarene** (BR18, Tømrer: …). Kun rigtige web-kilder vises – samlet i én lille "Kilder"-knap.
 - **Jarvis spørger videre:** svar slutter med ét naturligt spørgsmål, der fører samtalen videre (fx om den skal gå i dybden eller tage næste skridt).
 - **Ny topbjælke i chatten:** samtalens titel i midten (tryk for alle samtaler), assistenten til venstre og ny samtale til højre – uden rod og uden at dække for teksten. ↓-knappen sidder nu over skrivefeltet.
-
 
 ## Tegning på arkitektniveau: plan, snit, 3D, hologram og tilbygning (app v161)
 

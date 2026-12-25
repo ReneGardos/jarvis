@@ -11,7 +11,8 @@ import { ownAiConfig } from "./own-ai.js";
 import { dayBriefing, echoOfPrompt, forSpeech, shortBriefing, sttVocabulary, wantsBriefing, wantsEnd } from "./day-brief.js";
 import { iso } from "./clean-ops.js";
 import { api, devices, isConnected, jobs as serverJobs } from "./account.js";
-import { askMarketing, commandDeps, isMarketing, runVoiceActions, sendMessage, speakText, stopSpeaking } from "./app.js";
+import { askMarketing, commandDeps, currentConv, isMarketing, runVoiceActions, sendMessage, sigOmOpkald, speakText, stopSpeaking } from "./app.js";
+import * as Ring from "./ring.js";
 import { voiceFind } from "./voice-nav.js";
 import * as Sketch from "./sketch-ui.js";
 import * as Live from "./live-voice.js";
@@ -654,6 +655,8 @@ async function marketing(text, turn) {
   if (turn === V.turn) next();
 }
 async function handle(text, { fixed = false, alts = [] } = {}) {
+  const opkald = await (Ring.besked(text, sigOmOpkald(currentConv())) || null);   // "ja" / "nej" / "den første" til et opkald, der venter
+  if (opkald) { bubble("jarvis", opkald.text); await speak(opkald.text); return next(); }
   useLearned(state.settings.hoert); if (alts?.length) { const c = choose([text, ...alts], (t) => canShow(wish(t))); if (c.text !== text) { trace("valg", { anden: true }); bubble("du", c.text); text = c.text; } }
   const turn = ++V.turn;
   if (wantsEnd(text)) { const bye = "Selv tak. Vi tales ved."; bubble("jarvis", bye); await speak(bye); return stopVoice(); }
@@ -744,6 +747,13 @@ async function handle(text, { fixed = false, alts = [] } = {}) {
   }
   if (turn === V.turn) next();
 }
+
+// Jarvis har talt med stedet, mens vi snakker: vis svaret, og sig det højt, hvis der ikke er gang i noget.
+addEventListener("jarvis:opkald", async (e) => {
+  if (!V.on) return;
+  bubble("jarvis", e.detail);
+  if (V.phase === "ready") { V.turn++; await speak(e.detail); if (V.on) next(); }
+});
 
 /** Tryk på kuglen: start, send nu, afbryd Jarvis eller tal igen – alt efter hvad der sker lige nu. */
 function orbTap() {
