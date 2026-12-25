@@ -39,7 +39,9 @@ let B = null, undo = [], deps = { voiceTap() {}, stopVoice() {}, voiceOn: () => 
 const els = new Map(), views = new Map(), images = new Map(), grown = new Map();   // panel-id → element · 3D/film · billeder · hvornår grafen begyndte at gro
 const R = () => (root?.isConnected ? root : null), P = (id) => board().panels.find((p) => p.id === id);
 function board() { if (!B) { B = emptyBoard(); try { const j = JSON.parse(localStorage.getItem(KEY) || "null"); if (Array.isArray(j?.panels)) B = { ...B, ...j }; } catch {} } return B; }
-function persist() { try { localStorage.setItem(KEY, JSON.stringify(B)); } catch { setStatus("Bordet er for stort til at blive husket – gem det vigtige som PDF"); } }
+function persist() { try { localStorage.setItem(KEY, JSON.stringify(B)); try { dispatchEvent(new Event("jarvis:bord-changed")); } catch {} } catch { setStatus("Bordet er for stort til at blive husket – gem det vigtige som PDF"); } }
+// Nye felter fra en anden enhed (synkroniseringen har skrevet dem i localStorage): læs igen og tegn om
+if (typeof window !== "undefined") addEventListener("jarvis:bord-synced", () => { B = null; if (R()) { try { paint(); } catch {} } });
 function set(b, { remember = true } = {}) { if (remember) undo = [...undo, board()].slice(-30); B = b; persist(); paint(); }
 const patch = (id, o, opt) => set({ ...board(), active: id, panels: board().panels.map((p) => (p.id === id ? { ...p, ...o } : p)) }, opt);
 export const live = () => !!R();
