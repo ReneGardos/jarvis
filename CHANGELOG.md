@@ -1,5 +1,11 @@
 # Changelog
 
+## Boligcases bliver færdige, også når Plandata ikke svarer (app v408)
+
+- Gennemgangen ventede på lokalplan-opslag hos Plandata for hver bolig og løb tør for tid ("Serveren svarer ikke"). Nu laver den ét prøveopslag: svarer Plandata ikke, regnes byggeretten efter BR18's standard. Ellers bruges højst 8 sek. pr. opslag og 60 sek. i alt.
+- Resultatet fortæller, hvad der måtte undværes (markedstal, lokalplaner).
+- Når Jarvis selv henter boligerne for et postnummer, dækker området hele postnummeret (12 km) i stedet for 3 km fra midten.
+
 ## v407 – Leads i stor skala
 
 - **Direkte fra CVR-registret:** med et gratis login henter Jarvis firmaer ud fra branche, område, antal ansatte og startdato, fx nystartede firmaer den sidste måned. Reklamebeskyttede hentes slet ikke.

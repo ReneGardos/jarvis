@@ -174,6 +174,7 @@ export function resultsHtml(r, { kortId = "" } = {}) {
       : `<p class="muted" style="font-size:13px">${list.length ? "Boligerne mangler pris eller areal." : "Ingen boliger i området endnu. Send en søgeside fra Boligsiden/Boliga med bogmærket – eller indsæt listen – så gennemgår Jarvis dem alle."}</p>`}
     ${r.ikke_fundet?.length ? `<p class="muted" style="font-size:12px">Kunne ikke finde: ${esc(r.ikke_fundet.join(", "))}</p>` : ""}
     ${r.uden_for ? `<p class="muted" style="font-size:12px">${r.uden_for} bolig(er) lå uden for området og er sorteret fra.</p>` : ""}
+    ${scanNotes(r).map((t) => `<p class="muted bk-note" style="font-size:12px">⚠ ${esc(t)}</p>`).join("")}
     <p class="muted bl-src">Overslag: områdets gennemsnitlige m²-pris, renovering fra handlingsplanen (${r.reno_mode === "haandvaerker" ? "håndværkere" : "du laver selv arbejdet"}), byggeret fra lokalplan (ellers BR18), ca. 6 % handelsomkostninger. Kilder: ${esc(r.kilde || "")}. Tjek altid den konkrete bolig.</p>`;
 }
 
@@ -205,6 +206,17 @@ export function pickCandidates(list, maxPris = 0, n = 60) {
     .sort((x, y) => m2(x) - m2(y)).slice(0, n);
 }
 
+/** Det, gennemgangen måtte undvære (markedstal, lokalplaner) – i almindeligt sprog. Ren funktion. */
+export function scanNotes(r) {
+  const out = [];
+  for (const f of r?.fejl || []) {
+    const t = String(f);
+    if (/^markedstal/.test(t)) out.push(r.m2pris_kilde === "udbud" ? "Danmarks Statistik svarede ikke – områdets m²-pris er beregnet ud fra boligerne til salg (−4 %)." : "Danmarks Statistik svarede ikke – der er ingen m²-pris for området.");
+    else if (/^lokalplaner/.test(t)) out.push(t.replace(/^lokalplaner:\s*/, "").replace(/\s*\(\w+\)/, ""));
+  }
+  return out;
+}
+
 export async function areaScan(a, deps) {
   const s = S();
   const area = areaFromArgs(a);
@@ -222,6 +234,7 @@ export async function areaScan(a, deps) {
       if (Array.isArray(hentet.boliger)) {
         hentet.antal = hentet.boliger.length;
         boliger = pickCandidates(hentet.boliger, Number(a.max_pris) || 0);
+        if (!a.radius_km && area.omraade) area.radius_m = 12000;        // hele postnummeret, ikke kun 3 km fra midten
       } else {
         boliger = parseListings(hentet.tekst);
         if (boliger.length < 2 && deps.generate) { try { boliger = await parseListingsAI(hentet.tekst, deps.generate); } catch { /* reglerne må række */ } }

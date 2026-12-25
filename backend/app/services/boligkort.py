@@ -211,6 +211,8 @@ async def _geo_many(items: list[dict]) -> list[dict]:
 
 
 MARKET_WAIT = 15          # sekunder
+PLAN_WAIT = 8             # sekunder pr. lokalplan-opslag
+PLAN_BUDGET = 60          # sekunder i alt til lokalplaner
 
 
 async def scan(area: dict, listings: list[dict] | None = None, kategori: str = "hus", maal_margin: float = 15, max_pris: float = 0) -> dict:
@@ -254,7 +256,20 @@ async def scan(area: dict, listings: list[dict] | None = None, kategori: str = "
         m2pris = asking_m2(items)
         m2kilde = "udbud" if m2pris else ""
     geos = await _geo_many(items) if items else []
-    sem = asyncio.Semaphore(5)
+    sem = asyncio.Semaphore(8)
+    # Lokalplaner (Plandata) er rart at have, men må aldrig holde gennemgangen hen: ét prøveopslag først – svarer Plandata
+    # ikke, regnes alle boliger med BR18's standard-byggeret. Derefter højst PLAN_WAIT sek. pr. opslag og PLAN_BUDGET i alt.
+    import time
+    plan_ok = True
+    first = next((g for g in geos if g), None)
+    if first:
+        try:
+            await asyncio.wait_for(P.plan_at(first["lat"], first["lon"]), PLAN_WAIT)
+        except Exception as e:  # noqa: BLE001 – også timeout
+            plan_ok = False
+            errs.append(f"lokalplaner: Plandata svarede ikke ({type(e).__name__}) – byggeretten er regnet efter BR18's standard")
+    deadline = time.monotonic() + PLAN_BUDGET
+    missed = 0
 
     async def enrich(x: dict, g: dict | None) -> dict | None:
         if not g:
@@ -265,19 +280,32 @@ async def scan(area: dict, listings: list[dict] | None = None, kategori: str = "
             return None
         rest = None
         plan = None
-        async with sem:
-            try:
-                plan = await P.plan_at(g["lat"], g["lon"])
-            except Exception:  # noqa: BLE001
-                plan = {}
+        nonlocal missed
+        if plan_ok and missed < 4:
+            async with sem:
+                left = deadline - time.monotonic()
+                if left > 1 and missed < 4:
+                    try:
+                        plan = await asyncio.wait_for(P.plan_at(g["lat"], g["lon"]), min(PLAN_WAIT, left))
+                    except Exception:  # noqa: BLE001 – også timeout
+                        plan = None
+                        missed += 1
+        plan_kendt = plan is not None
+        plan = plan or {}
         right = P.build_right(plan or {}, num(x.get("grund")) or None, num(x.get("boligareal")) or None, kat)
         rest = right.get("rest_m2")
         v = score_listing(x, m2pris, rest, maal_margin)
-        return {**x, "lat": g["lat"], "lon": g["lon"], "adresse_fundet": g.get("adresse"), "byggeret": right,
+        return {**x, "lat": g["lat"], "lon": g["lon"], "adresse_fundet": g.get("adresse"), "byggeret": right, "plan_kendt": plan_kendt,
                 "lokalplan": ((plan or {}).get("lokalplan") or {}).get("nr"), "vurdering": v}
 
     res = await asyncio.gather(*(enrich(x, g) for x, g in zip(items, geos)))
     inner = [r for r in res if r is not None]
+    uden_plan = sum(1 for r in inner if not r.get("fejl") and not r.get("plan_kendt"))
+    if plan_ok and uden_plan:
+        errs.append(f"lokalplaner: Plandata nåede ikke at svare for {uden_plan} boliger – de er regnet efter BR18's standard")
+    if errs:
+        import logging
+        logging.getLogger("jarvis.bolig").info("area-scan færdig %s: %s", area.get("navn") or kom, "; ".join(errs)[:500])
     ranked = rank([r for r in inner if not r.get("fejl")])
     return {"omraade": area, "kommune": kom, "marked": mk, "m2pris": m2pris, "m2pris_kilde": m2kilde, "boliger": ranked,
             "ikke_fundet": [r.get("adresse") for r in inner if r.get("fejl")], "uden_for": sum(1 for r in res if r is None),
