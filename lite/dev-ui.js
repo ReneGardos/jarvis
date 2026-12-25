@@ -65,7 +65,13 @@ async function checkGh(loud = false) {
   if (ok && (S.ghWaiting || loud)) { toast("GitHub er forbundet – Jarvis kan nu ændre sig selv"); S.error = ""; }
   else if (loud) toast(S.gh.installed ? "Appen er installeret, men mangler adgang til " + S.repo : "GitHub er ikke forbundet endnu");
   if (ok) S.ghWaiting = false;
-  if (mounted()) { paintMsgs(); paintChanges(); if (ok) loadSessions(); }
+  if (mounted()) { paintMsgs(); paintChanges(); if (ok) { loadSessions(); showAuto(); } }
+}
+
+/** Kortet "Selvkørende udvikling" øverst (først når GitHub er forbundet). */
+function showAuto() {
+  import("./dev-auto.js").then((M) => M.mountAuto($("#dvAuto"), {
+    openBranch: (b) => { S.pane = "changes"; paintTabs(); openSession(b); } })).catch(() => {});
 }
 if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.ghWaiting && mounted()) checkGh(); });
 
@@ -90,6 +96,7 @@ export function renderDev(mount, { go }) {
       <div class="dev-title"><h2>Udvikling</h2><span class="muted" id="dvSub">Jarvis ændrer sig selv</span></div>
       <div class="dev-sess"><select id="dvSess" aria-label="Session"></select><button class="btn sub sm" id="dvNew" type="button">Ny</button></div>
     </header>
+    <div id="dvAuto"></div>
     <nav class="dev-tabs" role="tablist">
       <button data-p="chat" type="button">Chat</button><button data-p="preview" type="button">Preview</button><button data-p="changes" type="button">Ændringer <span id="dvBadge"></span></button>
     </nav>
@@ -264,7 +271,27 @@ async function refresh() {
 }
 
 // ------------------------------------------------------------------ chat
+/** Kaldet blev afbrudt (skærmen slukkede, netværket skiftede): vent på, at serveren bliver færdig, og find resultatet. */
+async function recover(known, text) {
+  const until = Date.now() + 5 * 60000;
+  while (Date.now() < until) {
+    await new Promise((r) => setTimeout(r, 6000));
+    try {
+      if (S.branch) {
+        const s = await selfdev.session(S.branch);
+        if (s.messages.filter((m) => m.role === "user" && m.text.trim() === text.trim()).length > known.said) return S.branch;
+      } else {
+        const hit = (await selfdev.list()).sessions.find((x) => !known.branches.includes(x.branch));
+        if (hit) return hit.branch;
+      }
+    } catch { /* stadig uden forbindelse – prøv igen */ }
+  }
+  return null;
+}
+
 async function send(text) {
+  const known = { branches: S.sessions.map((s) => s.branch),
+    said: (S.session?.messages || []).filter((m) => m.role === "user" && m.text.trim() === text.trim()).length };
   const att = S.att.splice(0); paintAtt();
   S.busy = true; S.busySince = Date.now(); S.pending = { text, att }; S.error = "";
   paintMsgs(); tick();
@@ -281,9 +308,15 @@ async function send(text) {
     } else if (r.commit) toast("Ny ændring gemt – testene kører");
     if (r.changed?.length) S.previewPage = guessPage(r.changed);
   } catch (e) {
+    const found = e.status ? null : await recover(known, text);      // telefonen mistede forbindelsen – serveren arbejder videre
+    if (found) {
+      S.branch = found; S.draft = []; ls.set(LS_BRANCH, found); loadSessions();
+      toast("Forbindelsen røg, men Jarvis blev færdig");
+    } else {
     S.error = e.message || "Noget gik galt";
     S.att = att.concat(S.att); paintAtt();             // bevar vedhæftningerne, så man kan prøve igen
     const inp = $("#dvIn"); if (inp && !inp.value) inp.value = text;
+    }
   } finally {
     S.busy = false; S.pending = null;
   }

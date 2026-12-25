@@ -69,7 +69,7 @@ const EKSISTERENDE = /(?:^| )(?:i|til|på|ved|ud af|inde i) (?:huset|boligen|stu
 /** Hvilket objekt beder sætningen om? → { type, slags, maal, t } eller null. Kun når tingen er det, der skal tegnes – ikke "lav et vindue i badeværelset". */
 export function findObjekt(text) {
   const t = norm(text); if (!t || t.length > 400 || EKSISTERENDE.test(t) || /adresse|\d{4} \p{L}{3,}|(?:vej|gade|allé|stræde|vænget?) \d|byggesag|faktura|mail|billede|foto|logo|flyer|plakat|video|\bapp\b|hjemmeside/u.test(t)) return null;
-  const v = VERB.exec(t)[0], rest = t.slice(v.length).replace(/^(?:mig |os )?(?:(?:en|et|mit|min|vores) )?(?:(?:ny|nyt|lille|stor|stort|smal|smalt|flot|moderne|lækker|lækkert|simpel|simpelt|professionel|detaljeret|almindelig|almindeligt|komplet|plantegning(?: af| til| over)?|tegning(?: af| til| over)?|en|et|dobbelt) )*/, "");
+  const v = VERB.exec(t)[0], rest = t.slice(v.length).replace(/^(?:mig |os )?(?:(?:en|et|mit|min|vores) )?(?:(?:l-formet|l formet|l-formede|vinkelformet|ny|nyt|lille|stor|stort|smal|smalt|flot|moderne|lækker|lækkert|simpel|simpelt|professionel|detaljeret|almindelig|almindeligt|komplet|plantegning(?: af| til| over)?|tegning(?: af| til| over)?|en|et|dobbelt) )*/, "");
   if (!v.trim() && !/\d/.test(t) && t.split(" ").length > 3) return null;
   let q;
   if ((q = /^(?:(\d|en|et|to|tre|fire|fem)[- ]?(?:værelses|rums) )?(?:lejlighed|bolig|ejerlejlighed|andelslejlighed|studiebolig|ungdomsbolig|hybel|penthouse)(?!\p{L})/u.exec(rest))) return { type: "lejlighed", slags: "inde", maal: maalI(t), t, vaer: q[1] ? TALORD[q[1]] || +q[1] : 0 };
@@ -142,7 +142,14 @@ export function bygObjekt({ type, slags = INDE[type] ? "inde" : "ude", maal = {}
   const R = { x0: tyk / 2, y0: tyk / 2, x1: W - tyk / 2, y1: D - tyk / 2 }, H = (v) => Math.min(v, h - 100);
   // Døre, port og vinduer
   const ds = sidenEfter(t, "dør|port|indgang") || "s", vs = sidenEfter(t, "vindue") || { s: "n", n: "s", e: "w", w: "e" }[ds];
-  if (S.aaben) { for (const sd2 of ["s", "e", "w"]) { const L = sd2 === "s" ? W : D, n = Math.max(1, Math.round(L / 3200)), fag = (L - tyk - 120) / n; for (let k = 0; k < n; k++) { const i = VI[sd2]; try { m = addOpening(m, i, tyk / 2 + 60 + fag * (k + 0.5), "door", { width: Math.round(fag - 120), height: h - 200, sill: 0, open: true }); } catch {} } } if (/skur/.test(t)) antag.push("Carporten er tegnet uden skur – sig “del rummet”, hvis der skal være et bagved"); }
+  if (S.aaben) {   // carport og overdækning: stolper hele vejen rundt (åbent mellem dem i fuld højde) – med skur bagest, hvis det er nævnt
+    const skur = /med (?:et |indbygget |lille |lukket )*(?:skur|redskabsrum|redskabsskur|depot)/.test(t) && D >= 4200 ? klem(Math.round((D * 0.3) / 100) * 100, 1500, 2400) : 0;
+    const aabn = (i, a0, a1) => { const len = a1 - a0, n = Math.max(1, Math.round(len / 3200)), fag = (len - 120) / n; for (let k = 0; k < n; k++) for (const hh of [h, h - 200]) { try { m = addOpening(m, i, a0 + 60 + fag * (k + 0.5), "door", { width: Math.round(fag - 120), height: hh, sill: 0, open: true }); break; } catch {} } };
+    aabn(0, tyk / 2, W - tyk / 2); aabn(1, tyk / 2, D - skur - tyk / 2); aabn(3, skur + tyk / 2, D - tyk / 2);
+    if (!skur) aabn(2, tyk / 2, W - tyk / 2);
+    else { const { openings, ...v } = m.walls[2]; void openings; m.walls.push({ ...v, x1: 0, y1: D - skur, x2: W, y2: D - skur, type: "int", openings: [] }); try { m = addOpening(m, m.walls.length - 1, W / 2, "door", { width: Math.min(900, W - 600), height: H(2000), sill: 0 }); } catch {}
+      m.labels = [{ x: Math.round(W / 2), y: Math.round((D - skur) / 2), text: navn }, { x: Math.round(W / 2), y: Math.round(D - skur / 2), text: "Skur" }]; antag.push(`Skuret bagest er ${dk(skur)} m dybt`); }
+  }
   else if (S.glas) { for (const [sd2, L] of [["n", W], ["e", D], ["w", D]]) m = saet(m, sd2, "window", { width: L - tyk - 200, height: h - 350, sill: 200 }); m = saet(m, "s", "door", { width: 900, height: H(1950), sill: 0, style: "terrasse" }); }
   else {
     if (S.port) { m = saet(m, ds, "door", { width: b > 5400 ? 5000 : Math.min(2500, b - 700), height: H(2125), sill: 0, style: "garage" }); const ny = { s: "e", n: "e", e: "s", w: "s" }[ds]; m = saet(m, ny, "door", { width: 900, height: H(2100), sill: 0 }, 0.82); }
@@ -163,9 +170,32 @@ export function bygObjekt({ type, slags = INDE[type] ? "inde" : "ude", maal = {}
       for (const w of bred) if (w >= 400 && (n = stilOpAdVaeg(m, R, k, { w: Math.round(w / 100) * 100 || w, nær: /koeleskab|hoejskab|tumbler|natbord|haandvask/.test(k) ? sidst : null }))) break;
       if (n) { m = n; sidst = m.items[m.items.length - 1]; } else mangler.push(CATALOG[k].navn.toLowerCase());
     } }
+  // L-form: et hjørne skæres af rummet ("L-formet stue 6 x 5 med hak på 2 x 2 i nordøst")
+  let hakA = 0; if (/(?:^| )l[- ]form|vinkelform|med (?:et )?hak/.test(t)) { if (!inde) antag.push("L-form kan jeg kun tegne for rum inde i en bygning endnu – bygningen er firkantet"); else { const r = skaerHak(m, W, D, tyk, t); m = r.m; hakA = r.areal; antag.push(...r.noter); } }
   if (mangler.length) antag.push(`Der var ikke plads til: ${[...new Set(mangler)].join(", ")}`);
-  const tekst = `${navn} på ${dk(b)} × ${dk(d)} m ${inde ? "indvendigt" : "udvendigt"} (${((b * d) / 1e6).toLocaleString("da-DK", { maximumFractionDigits: 1 })} m²), ${inde ? "loftshøjde" : "væghøjde"} ${dk(h)} m`;
+  const tekst = `${hakA ? "L-formet " + navn.toLowerCase() : navn} på ${dk(b)} × ${dk(d)} m ${inde ? "indvendigt" : "udvendigt"} (${((b * d) / 1e6 - hakA).toLocaleString("da-DK", { maximumFractionDigits: 1 })} m²), ${inde ? "loftshøjde" : "væghøjde"} ${dk(h)} m`;
   return { m, tekst, antagelser: antag };
+}
+/** Skær et hjørne af et firkantet rum, så det bliver L-formet. Hjørnet er det nævnte ("nordøst") – ellers det, der koster færrest døre, vinduer og møbler. */
+function skaerHak(m0, W, D, tyk, t) {
+  let m = JSON.parse(JSON.stringify(m0)); const tabt = [], q = /hak\p{L}*(?: i \p{L}+)?(?: på| paa)? (\d+(?:\.\d+)?) ?(mm|cm|meter|m)? x (\d+(?:\.\d+)?) ?(mm|cm|meter|m)?/u.exec(t), noter = [], r50 = (v) => Math.round(v / 50) * 50;
+  const hx = klem(q ? enhed(+q[1], q[2] || q[4]) : r50(W * 0.4), 500, r50(W * 0.65)), hy = klem(q ? enhed(+q[3], q[4] || q[2]) : r50(D * 0.4), 500, r50(D * 0.65)); if (!q) noter.push(`Hakkets størrelse er ikke nævnt – jeg har valgt ${dk(hx)} × ${dk(hy)} m`);
+  const boks = (k) => ({ x0: k[1] === "e" ? W - hx : 0, x1: k[1] === "e" ? W : hx, y0: k[0] === "n" ? D - hy : 0, y1: k[0] === "n" ? D : hy });
+  const pris = (k) => { const N = boks(k), hi = m.walls[k[0] === "n" ? 2 : 0], vi = m.walls[k[1] === "e" ? 1 : 3]; let p = 0; for (const [w, vandret] of [[hi, true], [vi, false]]) for (const o of w.openings || []) { const d = Math.sign(vandret ? w.x2 - w.x1 : w.y2 - w.y1), c = (vandret ? w.x1 : w.y1) + d * o.pos; if (c + o.width / 2 > (vandret ? N.x0 : N.y0) - tyk && c - o.width / 2 < (vandret ? N.x1 : N.y1) + tyk) p += o.type === "door" ? 5 : 2; }
+    for (const i of m.items || []) { const g = Math.max(i.w || 600, i.d || 600) / 2; if (i.x + g > N.x0 && i.x - g < N.x1 && i.y + g > N.y0 && i.y - g < N.y1) p += 1; } return p; };
+  const nv = /(nord|syd) ?(øst|vest)/.exec(t), k = nv ? (nv[1] === "nord" ? "n" : "s") + (nv[2] === "øst" ? "e" : "w") : ["ne", "nw", "se", "sw"].sort((a, c) => pris(a) - pris(c))[0], N = boks(k);
+  const C = [k[1] === "e" ? W : 0, k[0] === "n" ? D : 0], Q = [k[1] === "e" ? W - hx : hx, k[0] === "n" ? D - hy : hy], hi = k[0] === "n" ? 2 : 0, vi = k[1] === "e" ? 1 : 3; let vaek = 0;
+  const kort = (w, vandret, ny) => { const L0 = Math.hypot(w.x2 - w.x1, w.y2 - w.y1), e1 = Math.abs(w.x1 - C[0]) < 1 && Math.abs(w.y1 - C[1]) < 1, sk = vandret ? hx : hy; if (e1) { if (vandret) w.x1 = ny; else w.y1 = ny; } else if (vandret) w.x2 = ny; else w.y2 = ny;
+    const L = L0 - sk, alle = (w.openings || []).map((o) => (e1 ? { ...o, pos: o.pos - sk } : o)); w.openings = alle.filter((o) => o.pos - o.width / 2 >= tyk / 2 + 60 && o.pos + o.width / 2 <= L - tyk / 2 - 60); for (const o of alle) if (!w.openings.includes(o)) tabt.push({ o, i: m.walls.indexOf(w), L }); };
+  kort(m.walls[hi], true, Q[0]); kort(m.walls[vi], false, Q[1]);
+  const { openings, ...v } = m.walls[hi]; void openings; m.walls.push({ ...v, x1: C[0], y1: Q[1], x2: Q[0], y2: Q[1], openings: [] }, { ...v, x1: Q[0], y1: Q[1], x2: Q[0], y2: C[1], openings: [] });
+  // en dør eller et vindue, der sad i hakket, flyttes hen på resten af væggen, hvis der er plads
+  let flyttet = 0; for (const { o, i, L } of tabt) { let ok = false; for (const b of o.type === "door" ? [o.width] : [o.width, 1200, 900, 600]) { if (ok || b > o.width) continue; for (const f of [0.5, 0.3, 0.7, 0.2, 0.8, 0.15, 0.85]) { try { const { pos, ...rest } = o; void pos; m = addOpening(m, i, L * f, o.type, { ...rest, width: Math.min(b, L - tyk - 400) }); ok = true; break; } catch {} } } if (ok) flyttet++; else vaek++; }
+  const foer = (m.items || []).length; m.items = (m.items || []).filter((i) => { const g = Math.max(i.w || 600, i.d || 600) / 2; return !(i.x + g > N.x0 - tyk / 2 && i.x - g < N.x1 + tyk / 2 && i.y + g > N.y0 - tyk / 2 && i.y - g < N.y1 + tyk / 2); });
+  if (foer - m.items.length) noter.push(`${foer - m.items.length} ${foer - m.items.length === 1 ? "ting" : "ting"} stod i hakket og er taget ud – sæt ${foer - m.items.length === 1 ? "den" : "dem"} ind igen under Indret`); if (flyttet) noter.push(`${flyttet} dør/vindue sad i hakket og er flyttet hen på resten af væggen`); if (vaek) noter.push(`${vaek} dør/vindue sad i hakket og er taget ud`);
+  for (const l of m.labels || []) l.x = Math.round(k[1] === "e" ? (W - hx) / 2 : hx + (W - hx) / 2);
+  noter.unshift(`Hakket er ${dk(hx)} × ${dk(hy)} m i ${{ n: "nord", s: "syd" }[k[0]]}${{ e: "øst", w: "vest" }[k[1]]}`);
+  return { m, areal: ((hx - tyk) * (hy - tyk)) / 1e6 > 0 ? (hx * hy) / 1e6 : 0, noter };
 }
 /** Lejlighed: planen fra planmotoren, uden tag, og med lejlighedsskel mod naboerne (ingen vinduer i gavlene, når rummet har et andet). */
 export async function bygLejlighed({ maal = {}, t = "", vaer = 0 }) {
