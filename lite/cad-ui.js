@@ -299,7 +299,7 @@ export function renderDrawing(host) {
   $("#cadProjChip").onclick = openProjects;
   $("#cadProjects").onclick = () => { closeMenu(); openProjects(); };
   $("#cadDemo").onclick = () => { closeMenu(); setModel(applyBuild(demoHouse(), {})); refresh(); toast("Demohus indsat"); };
-  $("#cadFloors").onclick = () => { const mm = getModel(), n = (floorsOf(mm) % 3) + 1; closeMenu(); const o = applyOps(mm, [{ op: "etager", antal: n }]); setModel(o.changed ? o.m : { ...mm, floors: n }); refresh(); $("#cadMsg").textContent = `${o.gjort.map((t) => "✓ " + t).join(" ")}${n === 2 && o.m.levels?.[1]?.walls ? " Luk beskeden, og tryk 1. sal øverst for at se etagen ovenpå." : ""}`; $("#cadFloors").textContent = `Etager: ${n} – skift`;  };
+  $("#cadFloors").onclick = () => { const mm = getModel(), n = (floorsOf(mm) % 3) + 1; closeMenu(); const o = applyOps(mm, [{ op: "etager", antal: n }]); setModel(o.changed ? o.m : { ...mm, floors: n }); refresh(); $("#cadMsg").textContent = ""; toast(n === 2 && o.m.levels?.[1]?.walls ? "Huset har en 1. sal med trappe. En ingeniør skal vurdere, om huset kan bære den." : n === 1 ? "Huset er nu i ét plan" : `Huset har nu ${n} etager. Den øverste er en kopi af stueplanen uden trappe.`); $("#cadFloors").textContent = `Etager: ${n} – skift`;  };
   // Beskedboksen over tegningen kan altid lukkes med et tryk
   { const msg = $("#cadMsg"); if (msg && !msg.dataset.luk) { msg.dataset.luk = "1"; msg.title = "Tryk for at lukke"; msg.addEventListener("click", () => (msg.textContent = "")); } }
   $("#cadAddr").onclick = () => { closeMenu(); const cur = getModel(); if (!cur.walls?.length) return toast("Tegn eller hent et hus først");
