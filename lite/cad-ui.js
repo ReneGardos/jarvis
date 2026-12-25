@@ -1555,7 +1555,7 @@ function build3d(THREE, host, m, quick) {
     const rf = rmod.roof || {}, t2 = (ext[0]?.thickness || 300) / 2, tanP = Math.tan(((rf.pitch ?? 30) * Math.PI) / 180);
     const b = bR, ridgeX = rf.ridgeAxis === "x" || (!rf.ridgeAxis && b.w >= b.d);
     if (me.roofPlanned) { // gavle og sidevægge kommer fra tagplanen (én pr. tagdel, i facadens plan)
-      for (const fi of me.groups.wall || []) { const p = me.faces[fi].v.map((i) => me.vertices[i]); if (!p.some((q) => q[2] > H0 + 1)) continue; tri(p[0], p[1], p[2]); if (p[2] !== p[3]) tri(p[0], p[2], p[3]); }
+      for (const fi of me.groups.wall || []) { const p = me.faces[fi].v.map((i) => me.vertices[i]); if (!me.faces[fi].lav && !p.some((q) => q[2] > H0 + 1)) continue; tri(p[0], p[1], p[2]); if (p[2] !== p[3]) tri(p[0], p[2], p[3]); }
     } else if (rf.type === "gable" || !rf.type) {
       const oh = rf.overhang ?? 400, e = Math.max(0, tanP * (oh - t2));
       const gable = (P0, P1, apex) => { const [a, c] = [P0, P1], a2 = [a[0], a[1], H0 + e], c2 = [c[0], c[1], H0 + e]; tri(a, c, c2); tri(a, c2, a2); tri(a2, c2, apex); };

@@ -171,6 +171,7 @@ const roomTint = (n = "") => (/bad|toilet|wc|bryggers|vask/i.test(n) ? "#e7f0f7"
  */
 export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt", scale = 100, sections = [], date = new Date(), ark = false } = {}) {   // ark: kun selve planen – titelfelt og lister ligger på tegningssættets ark
   if (!m.walls?.length) return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><text x="4" y="20" font-size="6">Ingen vægge</text></svg>`;
+  if (m.walls.some((w) => w.naht)) m = { ...m, walls: m.walls.map((w) => (w.naht ? { ...w, type: "ext" } : w)) };   // ydervæg over en lav fløj
   const ob = outerBox(m), k = Math.max(1, Math.max(ob.w, ob.d) / (ark ? 24000 : 12000));
   const fs = 190 * Math.max(0.9, k), lw = 12 * Math.max(0.9, k);
   const Y = (y) => -y, P = (p) => `${p[0].toFixed(0)},${Y(p[1]).toFixed(0)}`;
@@ -300,7 +301,7 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
 
 // ---------------- Facader ----------------
 import { facade, mesh3d } from "./cad.js";
-import { extLoop } from "./roof3d.js";
+import { buildRoof, extLoop, roofPlan } from "./roof3d.js";
 const SIDE_NAME = { south: "syd", north: "nord", east: "øst", west: "vest" };
 
 /**
@@ -387,6 +388,8 @@ export function facadeProSVG(m, side, { title } = {}) {
         `<line x1="${lo[0].toFixed(0)}" y1="${Y(lo[1] + 20).toFixed(0)}" x2="${hi[0].toFixed(0)}" y2="${Y(hi[1] + 20).toFixed(0)}" stroke="#f4f1ea" stroke-width="60"/>`) });
     }
   }
+  // Gavle på lave fløje (de ligger under husets murkrone)
+  { const rp = axr.some((r) => r.floej) && roofPlan(m), mk = {}; if (rp) buildRoof(m, rp, () => 0, () => {}, null, mk); for (const e of mk.gavl || []) { const pr = e.pts.map(proj); if (areaOf(pr) < 2e4) continue; const dd = e.pts.reduce((a, p) => a + depth(p), 0) / e.pts.length; const z0 = Math.min(...pr.map((p) => p[1])); items.push({ d: dd - 2, draw: () => P.push(`<polygon points="${pts(pr.map(([u, z]) => [u, z <= z0 + 1 ? z - 14 : z]))}" fill="${wallFill}" stroke="${wallFill}" stroke-width="2"/>`) }); } }
   if (!Number.isFinite(minU)) { minU = 0; maxU = W; }
   // Terræn
   P.push(`<rect x="${minU - 2000}" y="${Y(-150)}" width="${maxU - minU + 4000}" height="900" fill="#e9e3d4"/><line x1="${minU - 2000}" y1="${Y(-150)}" x2="${maxU + 2000}" y2="${Y(-150)}" stroke="#5b4b33" stroke-width="22"/>`);
