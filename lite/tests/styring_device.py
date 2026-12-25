@@ -211,7 +211,7 @@ class Android(Pw):
         return dpr, int(m[1]) if m else 0, int(m[2]) if m else 0
 
     def px(self, x, y):
-        k, l, t = self.place(); return round(l + x * k), round(t + y * k)
+        k, l, t = self.place(); ox, oy = self.js("return [visualViewport.offsetLeft,visualViewport.offsetTop]"); return round(l + (x - ox) * k), round(t + (y - oy) * k)
 
     def at(self, x, y): sh("input", "tap", *map(str, self.px(x, y)))
     def swipe(self, a, b): sh("input", "swipe", *map(str, (*self.px(*a), *self.px(*b), 500)))
