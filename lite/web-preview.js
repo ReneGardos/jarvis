@@ -7,6 +7,7 @@
 //  - En lille "probe" sender konsol, fejl, klik på interne links og localStorage tilbage til Jarvis.
 // Rene funktioner – kan testes i node (tests/web-preview.test.js).
 import { dirOf, normPath, resolvePath } from "./web-core.js";
+import { annotate } from "./web-edit.js";
 
 export const APP_PREFIX = "@jarvis-app/";
 const JS_EXT = /\.(m?js|cjs|jsx|tsx?)$/i;
@@ -81,19 +82,29 @@ try{window.localStorage.length}catch(e){try{Object.defineProperty(window,"localS
 document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[href]");if(!a)return;var h=a.getAttribute("href");if(!h||h.charAt(0)==="#"||/^(mailto|tel|javascript):/i.test(h))return;e.preventDefault();
 if(/^[a-z][\\w+.-]*:|^\\/\\//i.test(h))P({kind:"external",url:a.href});else P({kind:"nav",href:h})},true);
 document.addEventListener("submit",function(e){var f=e.target;var act=f.getAttribute&&f.getAttribute("action");if(act&&!/^#/.test(act)&&!e.defaultPrevented){e.preventDefault();P({kind:"log",level:"info",text:"Formular sendt til "+act+" (sendes ikke i forhåndsvisningen)"})}});
-addEventListener("load",function(){P({kind:"ready",title:document.title})});
+var M=function(){var d=document.documentElement,w=d.clientWidth,n=0;Array.prototype.forEach.call(document.querySelectorAll("a[href],button,input,select,textarea"),function(e){var r=e.getBoundingClientRect();if(r.width&&r.height&&r.height<32&&getComputedStyle(e).display!=="inline")n++});var cl=/hidden|clip/.test(getComputedStyle(d).overflowX+(document.body?getComputedStyle(document.body).overflowX:""));return{width:w,overflow:cl?0:Math.max(0,d.scrollWidth-w),small:n}};
+addEventListener("load",function(){P({kind:"ready",title:document.title,m:M()});if(window.__JARVIS_SCROLL)scrollTo({top:window.__JARVIS_SCROLL,behavior:"instant"})});
+var st=0;addEventListener("scroll",function(){clearTimeout(st);st=setTimeout(function(){P({kind:"scroll",y:scrollY})},120)},{passive:true});
+var on=0,box=null,hit=function(e){var t=e.target;return t&&t.closest?t.closest("[data-jw]"):null};
+var mark=function(el){if(!box){box=document.createElement("div");box.style.cssText="position:fixed;z-index:2147483647;pointer-events:none;border:2px solid #4f8cff;background:rgba(79,140,255,.14);border-radius:6px;transition:all .12s ease-out;display:none";document.documentElement.appendChild(box)}if(!el){box.style.display="none";return}var r=el.getBoundingClientRect();box.style.display="block";box.style.left=r.left-3+"px";box.style.top=r.top-3+"px";box.style.width=r.width+"px";box.style.height=r.height+"px"};
+var pick=function(el){mark(el);var c=getComputedStyle(el);P({kind:"pick",off:+el.getAttribute("data-jw"),css:{color:c.color,background:c.backgroundColor,size:c.fontSize}})};
+addEventListener("message",function(e){var d=e.data;if(e.source!==parent||!d||!d.jarvisCmd)return;if(d.jarvisCmd==="inspect"){on=d.on?1:0;document.documentElement.style.cursor=on?"crosshair":"";if(!on)mark(null)}
+if(d.jarvisCmd==="select"){var el=document.querySelector('[data-jw="'+(+d.off)+'"]');if(el)pick(el);else mark(null)}});
+["pointerdown","mousedown","pointerup","mouseup","touchstart","touchend"].forEach(function(k){addEventListener(k,function(e){if(on)e.stopImmediatePropagation()},{capture:true,passive:true})});
+addEventListener("pointermove",function(e){if(on&&e.pointerType==="mouse"){var el=hit(e);if(el&&on!==2)mark(el)}},true);
+addEventListener("click",function(e){if(!on)return;e.preventDefault();e.stopImmediatePropagation();var el=hit(e);if(el)pick(el)},true);
 })();`;
 
 /**
  * Bygger forhåndsvisningen.
  * @returns {{ html: string, entry: string, warnings: string[] }}
  */
-export function buildDoc(files, entry = "index.html", { transform = null, store = {} } = {}) {
+export function buildDoc(files, entry = "index.html", { transform = null, store = {}, inspect = false, scroll = 0 } = {}) {
   const warnings = [];
   const htmls = Object.keys(files).filter((p) => /\.html?$/i.test(p));
   let page = normPath(entry);
   if (!page || files[page] == null) page = files["index.html"] != null ? "index.html" : htmls.sort()[0];
-  let html = page ? String(files[page]) : "";
+  let html = page ? (inspect ? annotate(files[page]) : String(files[page])) : "";
   if (!page) {
     const main = Object.keys(files).find((p) => /(^|\/)(main|index|app)\.(jsx?|tsx?)$/i.test(p));
     if (!main) return { html: `<!doctype html><meta charset="utf-8"><body style="font:16px system-ui;padding:24px;color:#555">Projektet har ingen HTML-fil endnu.</body>`, entry: "", warnings: ["Ingen HTML-fil"] };
@@ -157,7 +168,7 @@ export function buildDoc(files, entry = "index.html", { transform = null, store 
     importMap = `<script type="importmap">${escScript(JSON.stringify({ imports }))}</script>`;
   }
 
-  const head = `<meta charset="utf-8"><script>window.__JARVIS_STORE=${escScript(JSON.stringify(store || {}))};${PROBE}</script>${importMap}`;
+  const head = `<meta charset="utf-8"><script>window.__JARVIS_STORE=${escScript(JSON.stringify(store || {}))};window.__JARVIS_SCROLL=${Math.max(0, Math.round(+scroll || 0))};${PROBE}</script>${importMap}`;
   if (/<head[^>]*>/i.test(html)) html = html.replace(/<head[^>]*>/i, (h) => h + head);
   else if (/<html[^>]*>/i.test(html)) html = html.replace(/<html[^>]*>/i, (h) => `${h}<head>${head}</head>`);
   else html = `<!doctype html><html><head>${head}</head><body>${html}</body></html>`;

@@ -1,6 +1,6 @@
 # Changelog
 
-## v396 – SUCCESS MARKETING: et marketingbureau inde i JARVIS
+## v397 – SUCCESS MARKETING: et marketingbureau inde i JARVIS
 
 - **Sig målet:** "Jarvis, start en kampagne i Midtjylland, der skaffer 20 erhvervskunder". Det virker i chatten, i tale og på siden SUCCESS MARKETING. Marketing Director laver planen og deler den ud til 15 medarbejdere.
 - **17 sektioner i sort og guld:** overblik, kampagner i ti faser, opslag, kalender, billeder, SEO, annoncer, leads, CRM, mail, analyse, konkurrenter, dagsplan og regler.
@@ -9,6 +9,27 @@
 - **Mail kræver samtykke**, og hver mail har et afmeldingslink. Fundne leads får aldrig mail automatisk.
 - **Egen hjemmeside og logo:** `success-marketing/`.
 - **Godt at vide:** udgivelse og tal kræver, at du forbinder virksomhedens egne konti under Settings. Mangler et tal, står der "Ingen data". Status for hver integration står i `docs/SUCCESS_MARKETING.md`.
+
+## Webstudie 2: peg på siden og ret den, animationer, sektioner og stil (app v396)
+
+- **Let at finde på telefonen:** før hed det "Kode" og lå langt nede. Nu hedder det Webstudie, ligger øverst i Mere i gruppen "Web og apps" og har en genvej på forsiden.
+- **Sektion:** 12 færdige sektioner (bl.a. før/efter, priser, galleri, tidslinje, spørgsmål og svar, kontakt), der sættes ind uden AI og bruger sidens egne farver. Alle tekster er tydelige pladsholdere.
+- **Stil:** 10 farvetemaer, 6 skrifter og 3 slags hjørner skifter hele siden med ét tryk og kan altid tages af igen.
+- **Byg efter et billede:** vælg et skærmbillede eller en skitse; farverne måles i billedet, og opbygningen læses af billed-AI'en.
+- **Sider:** ny side med samme top og bund, automatisk i menuen; titel og Google-beskrivelse pr. side.
+- **Fortryd og gentag**, forskelle linje for linje mellem versioner, søg og erstat i alle filer, fart og ventetid på animationer og en vejledning til eget domæne.
+- **Rettet:** "Fortryd denne ændring" kunne gå tilbage til en forkert version, når der var mere end 20 versioner.
+
+- **Peg og ret:** tryk på en tekst, et billede eller en knap i forhåndsvisningen, og ret tekst, farve, størrelse, link, billede eller rækkefølge med det samme. Det kræver ingen AI. Du kan også bede Jarvis ændre netop dét element.
+- **Animér:** 21 effekter og en knap, der sætter bevægelse på hele siden. Virker uden AI og på GitHub Pages, og følger telefonens "Reducér bevægelse".
+- **Tjek:** siden åbnes som en telefon og får en karakter for mobil, søgemaskiner, tilgængelighed og fart. Simple mangler rettes med ét tryk.
+- **Browserlinje** med adresse, frem, tilbage og fuld skærm. Siden bliver stående samme sted, når den opdateres.
+- **Tre nye skabeloner:** Premium med animationer, 3D-side og Mobilapp.
+- **AI-udvikleren retter store filer med små udskiftninger** i stedet for at skrive hele filen igen. Det er hurtigere, og andet indhold går ikke tabt.
+- **Billeder fra telefonen** gøres selv mindre i stedet for at blive afvist over 600 KB.
+- **Rettet:** en ny opgave fra chatten kunne overskrive det projekt, der sidst var åbent.
+- **Rettet:** forhåndsvisningen kunne blive ved med at være blank på telefon i nye Chrome-udgaver, og kodefeltet viste ingen kode.
+- Webstudiet står nu øverst under Web, apps og kode, og forsiden siger tydeligt til, når GitHub-nøglen mangler.
 
 ## v395 – Ny etage på vinkelhuse
 
