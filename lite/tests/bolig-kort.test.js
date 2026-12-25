@@ -183,3 +183,13 @@ test("\"find bedste bolig købs cases i Silkeborg 8600\" gennemgår boligerne �
   assert.match(controlHelpFor(t), /ALTID property_area/);
 });
 
+test("en gammel boligliste fra et andet område (uden kendt område) stopper ikke den selv-hentning", async () => {
+  state.settings.bolig = { boliger: [{ adresse: "Vestergade 12, 8800 Viborg", pris: 1895000, boligareal: 128 }] };
+  const got = [], sent = [];
+  const api = { post: async (p, body) => { sent.push(body); return { boliger: [], kilde: "" }; },
+                get: async (p) => { got.push(p); throw new Error("Boligsiden: siden viste ingen annoncer"); } };
+  await runControl({ tool: "property_area", omraade: "8600 Silkeborg" }, { api, isConnected: () => true, userText: "Bedste købs case Silkeborg?" });
+  assert.equal(got.length, 1);                                   // prøvede selv
+  assert.equal(sent[0].boliger.length, 0);                       // Viborg-boligen bruges ikke i Silkeborg
+});
+

@@ -208,7 +208,7 @@ export async function areaScan(a, deps) {
   if (txt && boliger.length < 2 && String(txt).length > 400 && deps.generate) { try { boliger = await parseListingsAI(txt, deps.generate); } catch { /* reglerne må række */ } }
   let hentet = null, hentFejl = "";
   const navn = typeof a.omraade === "string" ? a.omraade : area.navn || area.omraade || s.kortSoeg || "";
-  const nytOmraade = !s.boliger?.length || (s.boligerOmraade && s.boligerOmraade !== String(navn));
+  const nytOmraade = !s.boliger?.length || s.boligerOmraade !== String(navn);   // også en gammel liste uden kendt område
   if (!boliger.length && !txt && navn && deps.get && (nytOmraade || a.hent_selv)) {   // Jarvis henter selv annoncerne (serverbrowseren)
     try {
       hentet = await deps.get(`/api/property/annoncer?${new URLSearchParams({ omraade: String(navn) })}`);
@@ -216,7 +216,9 @@ export async function areaScan(a, deps) {
       if (boliger.length < 2 && deps.generate) { try { boliger = await parseListingsAI(hentet.tekst, deps.generate); } catch { /* reglerne må række */ } }
     } catch (e) { hentFejl = e?.message || String(e); }
   }
-  const andetOmraade = s.boligerOmraade && navn && s.boligerOmraade !== String(navn);
+  const pnNavn = (String(navn).match(/\b[1-9]\d{3}\b/) || [])[0];
+  const andetOmraade = navn && (s.boligerOmraade ? s.boligerOmraade !== String(navn)
+    : !!pnNavn && !(s.boliger || []).some((b) => String(b.adresse || "").includes(pnNavn)));   // gammel liste: samme postnummer?
   if (!boliger.length && s.boliger?.length && !andetOmraade) boliger = s.boliger;      // genbrug sidste søgeside (samme område)
   const mode = a.reno_mode || s.renoMode || "selv", geo = (s.geo ||= {});
   const { renoQuick, planKey } = await import("./reno-plan.js");
