@@ -1,6 +1,6 @@
 # Changelog
 
-## v406 – Din dag og ny forside
+## v408 – Din dag og ny forside
 
 - **Reaktoren:** kuglen på forsiden har fået en ring med ét segment for hver ting i din dag. Det, du har klaret, er tændt. Tryk på et segment for at se tingen.
 - **Ny kerne:** kuglen er nu en linse af glas med ringe i flere dybder og en lysende midte. Ringene åbner sig, når Jarvis lytter, løber hurtigere, når den tænker, og sender bølger ud, når den taler. Den er også det nye logo i toppen.
@@ -10,6 +10,24 @@
 - **Læs op** og **Læg min dag**, hvor Jarvis lægger en plan ud fra det, der står i overblikket.
 - Flyt en opgave til i morgen, skjul en ting for i dag, eller vis mindre af den slags. Du kan fortryde lige bagefter.
 - Bygget af rigtige data og faste regler. Ingen AI gætter, og et tryk sender aldrig noget.
+
+## v407 – Leads i stor skala
+
+- **Direkte fra CVR-registret:** med et gratis login henter Jarvis firmaer ud fra branche, område, antal ansatte og startdato, fx nystartede firmaer den sidste måned. Reklamebeskyttede hentes slet ikke.
+- **Op til 100 firmaer ad gangen**, i en by, et postnummer, en landsdel eller hele landet. CVR, kort og websøgning slås sammen uden dubletter.
+- **Daglige søgninger:** sæt hak ved "Søg igen hver dag", eller sig "find tandlæger i Viborg hver dag". Jarvis finder kun nye og undersøger de bedste.
+- **Alle dine firmaer på én liste** med søgning, filtre og "Hent til Excel".
+- **Mailudkast** skrives sammen med undersøgelsen, og sælger du hjemmesider, sammenlignes firmaets side med andre i samme branche.
+- **Rettet:** overskrifter fra jobopslag og artikler kunne ende som firmaer.
+
+## App v406 – Tegning: tegn frit, egne lag og komponenter – og adressen virker for carport og skur
+- **Tegn** (ny knap): linje, firkant, cirkel, note med pil, skravering og "Skravér et rum" med ét tryk. Farve, stregtype, tykkelse, mønster og afstand kan rettes, og punkterne kan trækkes. Kommandolinjen kender LI, FR, CI, NO, SK, SR og KO.
+- **Egne lag** (Lag): opret, farv, skjul og lås. Hver etage har sine egne streger; lagene er fælles.
+- **Egne komponenter** (Indret): markér vægge, møbler og streger og gem dem, eller lav en ting med egne mål. Ligger klar i alle tegninger.
+- Det hele kommer med på papir og i DXF på egne lag.
+- **Adresse på carport, skur og anneks:** det rigtige hus hentes fra kortet, og bygningen stilles ved siden af. Vælg side med ét tryk. Før læste Jarvis carporten som huset og gav op.
+- Mangler skellet, siges den rigtige årsag (fx at Datafordeler-nøglen ikke er sat ind).
+- Rettet: værktøjsmenuen på telefon lå bag panelet, så "Rumtekst" ikke kunne trykkes.
 
 ## App v405 – Tegning: skriv adressen, og tegn på den rigtige grund
 - **Fra adresse** (nålen øverst i Tegning): skriv adressen, så kommer luftfotoet. "Find selv" lader Jarvis finde bygningerne; under "Jeg vælger" trykker du på taget eller trækker en kasse om det. Vælg gerne flere, og sæt om det er hus, garage, carport eller skur.

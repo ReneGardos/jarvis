@@ -5,10 +5,11 @@ import * as C from "./callcenter.js";
 import * as P from "./phone.js";
 import * as L from "./leads.js";
 import * as K from "./leadcheck.js";
+import * as S from "./leadsources.js";
 import { isConnected } from "./account.js";
 
 const FANER = { ring: "Ring for mig", svar: "Svar for mig", center: "Call center" };
-let fane = "ring", tlf = null, valgt = "", soeger = false;
+let fane = "ring", tlf = null, valgt = "", soeger = false, filter = "ring", soegt = "", vis = 40;
 const box = () => (state.settings.leads ||= { list: [], profil: {} });
 const mitNavn = () => String(state.settings.profile?.navn || state.settings.userName || "").trim();
 const fornavn = () => mitNavn().split(" ")[0];
@@ -150,8 +151,6 @@ async function svarUi(body, { go }) {
 function centerUi(body, ctx) {
   const t = box(), p = t.profil || (t.profil = {}), k = C.koe(t.list), n = C.tal(t.list), l = t.list.find((x) => x.id === valgt && C.maaRinge(x).ok) || k[0];
   const kpi = (navn, v, sub) => `<div class="hq-kpi"><span>${navn}</span><b>${v}</b><small>${sub}</small></div>`;
-  const vent = t.list.filter((x) => C.maaRinge(x).ok && x !== l && x.status !== "moede").sort((a, b) => (k.includes(b) - k.includes(a)) || (k.indexOf(a) - k.indexOf(b)) || String(a.ring_igen || "").localeCompare(b.ring_igen || ""));
-  const uden = t.list.filter((x) => !C.maaRinge(x).ok);
   body.innerHTML = `<div class="hq-kpis">${kpi("Klar til opkald", n.koe, n.aftalt ? `${n.aftalt} aftalt senere` : "&nbsp;")}${kpi("Ringet i dag", n.idag.ringet, `fik fat i ${n.idag.fat_i}`)}${kpi("Møder i ugen", n.uge.moeder, `af ${n.uge.ringet} opkald`)}</div>
     ${l ? `<section class="card tf-nu" id="ccNu">${kort(l)}</section>` : `<div class="card"><p style="margin:0">${t.list.length ? "Ringelisten er tom lige nu. Find flere firmaer herunder." : "Start med at finde firmaer herunder. De lander på ringelisten, de bedste øverst."}</p></div>`}
     <details class="card tf-find" ${l ? "" : "open"}><summary><b>${l ? "Find flere firmaer" : "Find firmaer"}</b></summary><form id="ccFind">
@@ -159,29 +158,53 @@ function centerUi(body, ctx) {
       <label class="job-field">Hvem skal du have fat i?<input name="branche" maxlength="120" required value="${esc(p.branche || "")}" placeholder="fx tandlæger, revisorer og kontorer"></label>
       <div class="row"><label class="job-field">By eller postnummer<input name="omraade" maxlength="60" required value="${esc(p.omraade || "")}" placeholder="fx Viborg"></label>
         <label class="job-field">Omkreds<select name="km">${[[0, "Kun byen"], [10, "+ 10 km"], [20, "+ 20 km"], [40, "+ 40 km"]].map(([v, x]) => `<option value="${v}" ${Number(p.km || 0) === v ? "selected" : ""}>${x}</option>`).join("")}</select></label>
-        <label class="job-field">Antal<select name="antal">${[5, 10, 15, 25].map((v) => `<option ${v === (Number(p.antal) || 10) ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>
+        <label class="job-field">Antal<select name="antal">${[5, 10, 25, 50, 100].map((v) => `<option ${v === (Number(p.antal) || 10) ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>
+      <div class="row"><label class="job-field">Ansatte<select name="stoerrelse">${[["", "Alle"], ["1-9", "1-9"], ["10-49", "10-49"], ["50-", "50 eller flere"]].map(([v, x]) => `<option value="${v}" ${p.stoerrelse === v ? "selected" : ""}>${x}</option>`).join("")}</select></label>
+        <label class="job-field">Startet<select name="nye_dage">${[[0, "Når som helst"], [30, "Sidste måned"], [90, "Sidste 3 måneder"], [365, "Sidste år"]].map(([v, x]) => `<option value="${v}" ${Number(p.nye_dage || 0) === v ? "selected" : ""}>${x}</option>`).join("")}</select></label></div>
+      <p class="muted">Ansatte og startdato kræver login til CVR-registret. <button class="linkbtn" type="button" id="ccCvr">Sådan får du det</button></p><div id="ccCvrHj" hidden><p>Skriv til <a href="mailto:cvrselvbetjening@erst.dk?subject=System-til-system-adgang%20til%20CVR">cvrselvbetjening@erst.dk</a>, og bed om system-til-system-adgang til CVR. Når du får brugernavn og adgangskode, sætter du dem ind under Konto → Nøgler. Så henter Jarvis firmaerne direkte fra registret.</p></div>
+      <label class="check"><input type="checkbox" name="dagligt"> Søg igen hver dag, når jeg åbner Jarvis</label>
       <button class="btn" type="submit" ${soeger ? "disabled" : ""}>${soeger ? "Søger …" : "Find firmaer"}</button> <button class="btn sub" type="button" id="ccMaal">Foreslå målgrupper</button>
       <p class="muted" id="ccMsg" role="status"></p></form></details>
-    ${vent.length ? `<div class="card"><h3>Næste på listen</h3><ul class="tf-kald">${vent.slice(0, 40).map((x) => `<li><button type="button" data-lead="${esc(x.id)}"><span><b>${esc(x.navn)}</b><small>${esc(x.ring_igen && !k.includes(x) ? `Ring ${tid(x.ring_igen)}` : x.hvorfor || x.branche || x.adresse || "")}</small></span><b>${x.score ?? "–"}<small>/10</small></b></button></li>`).join("")}</ul></div>` : ""}
     ${K.venter() ? `<p class="muted" role="status">Jarvis undersøger ${K.venter()} ${K.venter() === 1 ? "firma" : "firmaer"} mere. Lad appen være åben.</p>` : ""}
-    ${uden.length ? `<details class="card"><summary>${uden.length} ${uden.length === 1 ? "firma" : "firmaer"}, du ikke skal ringe til</summary><ul class="tf-uden">${uden.slice(0, 60).map((x) => `<li>${esc(x.navn)}<small class="muted">${esc(C.maaRinge(x).grund)}</small></li>`).join("")}</ul></details>` : ""}
+    ${L.jagter().length ? `<div class="card"><h3>Søger hver dag</h3><ul class="tf-uden">${L.jagter().map((j) => `<li class="tf-jagt"><span>${esc(j.branche)} i ${esc(j.omraade)}</span><button class="btn ghost sm" type="button" data-stopjagt="${esc(j.id)}">Stop</button></li>`).join("")}</ul></div>` : ""}
+    ${t.list.length ? `<div class="card" id="ccListe"><h3>Dine firmaer</h3>
+      <input type="search" id="ccSoeg" placeholder="Søg i navn, by, branche eller note" aria-label="Søg i dine firmaer" value="${esc(soegt)}">
+      <div class="chips" role="group" aria-label="Vis">${Object.entries(S.FILTRE).map(([k2, v]) => `<button type="button" class="chip ${filter === k2 ? "on" : ""}" aria-pressed="${filter === k2}" data-filter="${k2}">${v} ${S.filtrer(t.list, { filter: k2 }, C.maaRinge).length}</button>`).join("")}</div>
+      <div id="ccRows"></div>
+      <p><button class="btn sub sm" type="button" id="ccAlle">Undersøg de næste ${K.PR_GANG}</button> <button class="btn ghost sm" type="button" id="ccCsv">Hent til Excel</button></p></div>` : ""}
     <p class="muted tf-lov">${C.REGEL}</p>`;
   const om = () => centerUi(body, ctx);
   // Et firma er undersøgt i baggrunden: tegn om – men aldrig mens der skrives eller en rapport læses halvt
-  const tegn = () => { if (body.isConnected && fane === "center" && !soeger && !body.contains(document.activeElement?.closest?.("input,textarea,select")) && !body.querySelector("#ccNote")?.value) om(); };
+  const tegn = () => { if (body.isConnected && fane === "center" && !soeger && !body.contains(document.activeElement?.closest?.("input,textarea,select,details")) && !body.querySelector("#ccNote")?.value) om(); };
   if (K.venter() && !K.iGang()) L.undersoegISkjul([], ctx.deps, tegn);           // appen blev lukket midt i det: fortsæt
   body.querySelectorAll("[data-lead]").forEach((b) => (b.onclick = () => { valgt = b.dataset.lead; om(); body.querySelector("#ccNu")?.scrollIntoView({ block: "start" }); }));
+  const rows = () => {
+    const el = body.querySelector("#ccRows"); if (!el) return;
+    const alle = S.filtrer(t.list, { filter, q: soegt }, C.maaRinge);
+    el.innerHTML = alle.length ? `<ul class="tf-kald">${alle.slice(0, vis).map((x) => { const r = C.maaRinge(x), sub = !r.ok ? r.grund : x.undersoeg === "venter" ? "Undersøges …" : x.ring_igen ? `Ring ${tid(x.ring_igen)}` : x.rapport?.behov || x.hvorfor || x.branche || x.adresse || "";
+      return `<li><button type="button" data-lead="${esc(x.id)}" ${r.ok ? "" : "disabled"}><span><b>${esc(x.navn)}</b><small>${esc(sub.slice(0, 140))}</small></span><b>${x.score ?? "–"}<small>/10</small></b></button></li>`; }).join("")}</ul>${alle.length > vis ? `<button class="btn ghost sm" type="button" id="ccMere">Vis ${Math.min(40, alle.length - vis)} mere</button>` : ""}` : `<p class="muted">Ingen firmaer her.</p>`;
+    el.querySelectorAll("[data-lead]").forEach((b) => (b.onclick = () => { valgt = b.dataset.lead; om(); body.querySelector("#ccNu")?.scrollIntoView({ block: "start" }); }));
+    const m = el.querySelector("#ccMere"); if (m) m.onclick = () => { vis += 40; rows(); };
+  };
+  rows();
+  const sf = body.querySelector("#ccSoeg"); if (sf) sf.oninput = () => { soegt = sf.value; vis = 40; rows(); };
+  body.querySelectorAll("[data-filter]").forEach((b) => (b.onclick = () => { filter = b.dataset.filter; vis = 40; body.querySelectorAll("[data-filter]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", String(x === b)); }); rows(); }));
+  body.querySelectorAll("[data-stopjagt]").forEach((b) => (b.onclick = () => { L.stopJagt(b.dataset.stopjagt); om(); }));
+  body.querySelector("#ccAlle")?.addEventListener("click", async () => { const r = await L.leadResearch({ lead: "alle" }, { ...ctx.deps, efter: tegn }); toast(r.text, 6000); if (r.ok) om(); });
+  body.querySelector("#ccCsv")?.addEventListener("click", () => { const a = document.createElement("a"), u = URL.createObjectURL(new Blob([S.csv(S.filtrer(t.list, { filter, q: soegt }, C.maaRinge), L.STATUS_TXT)], { type: "text/csv;charset=utf-8" })); a.href = u; a.download = "firmaer.csv"; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); });
   if (l) wireKort(body.querySelector("#ccNu"), l, ctx, om, tegn);
   const f = body.querySelector("#ccFind"), msg = body.querySelector("#ccMsg");
   f.onsubmit = async (e) => {
     e.preventDefault();
-    const a = Object.fromEntries(new FormData(f)); Object.assign(p, a); save("settings");
+    const a = Object.fromEntries(new FormData(f)); Object.assign(p, a, { dagligt: undefined }); save("settings");
+    const [min, max] = String(a.stoerrelse || "").split("-"); Object.assign(a, { min_ansatte: Number(min) || 0, max_ansatte: Number(max) || 0, dagligt: !!a.dagligt });
     soeger = true; f.querySelector("[type=submit]").disabled = true; msg.textContent = "Finder firmaer, slår dem op i CVR og læser deres hjemmesider. Det tager lidt.";
     let r; try { r = await L.leadFind(a, { ...ctx.deps, efter: tegn }); } catch (err) { r = { ok: false, text: fejl(err) }; }
     soeger = false;
     if (!body.isConnected || fane !== "center") return toast(r.ok ? "Nye firmaer på ringelisten" : r.text, 6000);
     if (r.ok) { valgt = ""; om(); toast(`${r.fundet.length} firmaer fundet`); } else { f.querySelector("[type=submit]").disabled = false; msg.textContent = r.text; }
   };
+  body.querySelector("#ccCvr").onclick = () => { const h = body.querySelector("#ccCvrHj"); h.hidden = !h.hidden; };
   body.querySelector("#ccMaal").onclick = async () => {
     const tilbud = f.elements.tilbud.value.trim(); if (!tilbud) { msg.textContent = "Skriv først, hvad du sælger."; return; }
     msg.textContent = "Tænker …";
@@ -202,6 +225,7 @@ function kort(l) {
     <a class="btn tf-ring" id="ccRing" href="tel:${esc(nr(l.telefon))}">Ring ${esc(l.telefon)}</a>
     <p class="tf-links">${[l.web && /^https?:\/\//i.test(l.web) && `<a href="${esc(l.web)}" target="_blank" rel="noopener">Hjemmeside</a>`, l.url && /^https:\/\//.test(l.url) && `<a href="${esc(l.url)}" target="_blank" rel="noopener">CVR</a>`].filter(Boolean).join("")}</p>
     <div id="ccManus">${m ? manusHtml(m) : `${l.krog ? `<p><b>Åbning:</b> ${esc(l.krog)}</p>` : ""}<button class="btn sub sm" type="button" id="ccSkriv">Skriv talemanus</button>`}</div>
+    ${l.udkast?.text ? `<details class="tf-mere"><summary>Mailudkast</summary><p><b>${esc(l.udkast.subject || "")}</b></p><p class="tf-udskrift">${esc(l.udkast.text)}</p><p class="muted">Salgsmails kræver som udgangspunkt samtykke, også til firmaer.</p><button class="btn ghost sm" type="button" id="ccKopi">Kopiér</button></details>` : ""}
     ${sidst.length ? `<ul class="tf-hist">${sidst.map((o) => `<li>${esc(tid(o.at))}: ${esc(C.UDFALD[o.udfald] || o.udfald)}${o.note ? `. ${esc(o.note)}` : ""}</li>`).join("")}</ul>` : ""}
     <h4>Hvordan gik det?</h4><label class="job-field">Note<textarea id="ccNote" rows="2" maxlength="300"></textarea></label>
     <label class="job-field">Dato og tid (til møde eller ny opringning)<input type="datetime-local" id="ccTid"></label>
@@ -216,6 +240,7 @@ const manusHtml = (m) => `<div class="tf-manus"><p>${esc(m.aabning)}</p><ul>${m.
 function wireKort(el, l, { deps }, om, tegn) {
   const find = () => box().list.find((x) => x.id === l.id) || l;      // en synk kan have skiftet objektet ud
   valgt = l.id;
+  el.querySelector("#ccKopi")?.addEventListener("click", () => navigator.clipboard?.writeText(l.udkast.text).then(() => toast("Kopieret"), () => toast("Kunne ikke kopiere")));
   el.querySelector("#ccUnd")?.addEventListener("click", () => {
     if (!box().profil?.tilbud) return toast("Skriv først under Find firmaer, hvad du sælger");
     L.undersoegISkjul([l.id], deps, tegn); om();
