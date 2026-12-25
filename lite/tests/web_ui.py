@@ -66,6 +66,13 @@ async def run(browser, name, viewport, mobile):
     async def api(route):
         u, m = route.request.url, route.request.method
         h = {"content-type": "application/json", "access-control-allow-origin": "*"}
+        if "/api/siteforms" in u:
+            fid = "abcdefghijkmnpqrstuv"
+            if m == "POST" and u.endswith("/siteforms"):
+                st["form"] = json.loads(route.request.post_data)["name"]
+                return await route.fulfill(status=200, headers=h, body=json.dumps({"id": fid, "name": st["form"], "messages": [], "unread": 0}))
+            msgs = [{"id": "m1", "ts": "2026-12-25T18:00:00+00:00", "read": False, "fields": {"navn": "Anna <b>", "svar": "anna@firma.dk", "besked": "Ring på 12 34 56 78"}}]
+            return await route.fulfill(status=200, headers=h, body=json.dumps({"forms": [{"id": fid, "name": st["form"], "messages": msgs, "unread": 1}] if st.get("form") else []}))
         if "/api/apps/setup" in u:
             return await route.fulfill(status=200, headers=h, body=json.dumps({"github": {"ok": True, "login": "ReneGardos", "error": None}, "vercel": {"ok": False, "error": None}}))
         if u.endswith("/api/apps") and m == "POST":
@@ -387,6 +394,45 @@ async def run(browser, name, viewport, mobile):
     await page.click("#wsStart button[type=submit]")
     await page.wait_for_function("document.querySelectorAll('#wsMsgs .wm.user').length === 1 && !document.querySelector('.wm.bot.live')", timeout=60000)
     assert "image_url" in json.dumps(st["prompts"][n1]) and "orange knap" in json.dumps(st["prompts"][n1 + 1], ensure_ascii=False) and "#f07818" in json.dumps(st["prompts"][n1 + 1])
+
+    # 17) Nye sektioner og beskeder til Jarvis
+    await new("premium", "Firma")
+    for sec in ("forside", "historie", "rulleband", "hold"):
+        await page.click("#wsSec"); await page.click(f"[data-sec={sec}]"); await page.wait_for_timeout(300)
+    await page.click("[data-pa=close]")
+    await fr.locator(".jx-story article").nth(2).wait_for(timeout=15000)
+    if SHOTS:
+        await fr.locator(".jx-hero").scroll_into_view_if_needed(); await page.wait_for_timeout(1500); await page.screenshot(path=str(SHOTS / f"web-{name}-15-forside.png"))
+        await fr.locator(".jx-story article").nth(1).scroll_into_view_if_needed(); await page.wait_for_timeout(700); await page.screenshot(path=str(SHOTS / f"web-{name}-16-historie.png"))
+    await page.click("#wsMenu"); await page.click("[data-a=forms]"); await page.click("#fmOn")
+    await page.wait_for_function("document.querySelector(\".web-file[data-f='form.js']\")")
+    # i forhåndsvisningen sendes der ikke rigtigt
+    await fr.locator("[name=navn]").fill("Test"); await fr.locator("[name=svar]").fill("x"); await fr.locator("[name=besked]").fill("y")
+    await fr.locator("form .btn").click()
+    await fr.locator("[data-jarvis-svar]").wait_for(timeout=8000)
+    assert "Prøve" in await fr.locator("[data-jarvis-svar]").inner_text()
+    # på den udgivne side sendes beskeden
+    files = await page.evaluate("import('./core.js').then(m => m.state.projects.find(p => p.name === 'Firma').files)")
+    site = await ctx.new_page(); sent = []
+    async def sitefile(r):
+        f = r.request.url[len("http://site.test/"):] or "index.html"
+        await r.fulfill(status=200 if f in files else 404, body=files.get(f, ""), headers={"content-type": mimetypes.guess_type(f)[0] or "text/plain"})
+    async def formpost(r):
+        sent.append((r.request.method, r.request.headers.get("content-type", ""), r.request.post_data)); await r.fulfill(status=200, body=json.dumps({"ok": True, "text": "Tak for din besked."}), headers={"content-type": "application/json", "access-control-allow-origin": "*"})
+    await site.route("http://site.test/**", sitefile); await site.route("**/api/form/**", formpost)
+    await site.goto("http://site.test/index.html")
+    await site.fill("[name=navn]", "Anna"); await site.fill("[name=svar]", "a@b.dk"); await site.fill("[name=besked]", "Hej æøå"); await site.click("form .btn")
+    await site.wait_for_function("document.querySelector('[data-jarvis-svar]')?.textContent.includes('Tak')")
+    from urllib.parse import parse_qs
+    assert len(sent) == 1 and sent[0][0] == "POST" and "urlencoded" in sent[0][1] and parse_qs(sent[0][2])["besked"] == ["Hej æøå"], sent
+    assert site.url == "http://site.test/index.html" and await site.input_value("[name=navn]") == ""
+    await site.close()
+    await page.click("#wsBack")
+    await page.click("#wsInbox button")
+    await page.wait_for_selector(".ib article")
+    assert "Anna <b>" in await page.inner_text(".ib") and await page.locator(".ib a[href='mailto:anna@firma.dk']").count() == 1 and await page.locator(".ib a[href='tel:12345678']").count() == 1
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"web-{name}-17-beskeder.png"))
+    await page.click(".web-sheet [data-close]")
 
     errors = [e for e in errors if "sandboxed" not in e and "opdater is not defined" not in e]   # den bevidste fejl kørte i sandkassen
     assert not errors, errors

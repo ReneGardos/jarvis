@@ -1,5 +1,13 @@
 # Changelog
 
+## Webstudie 3: beskeder fra dine hjemmesider lander i Jarvis (app v397)
+
+- **Beskeder fra siden:** kontaktformularen kan sende direkte til Jarvis. Du får en notifikation og kan svare på mail eller ringe med ét tryk. Robotter og misbrug stoppes, og kun ejeren kan læse beskederne.
+- **Tal til Webstudiet:** mikrofon på forsiden og i chatten.
+- **Fire nye animerede sektioner:** Stor forside, Rulle-historie, Rullebånd og Holdet.
+- **Øverst i Værktøjer, også i en tilpasset menu:** Webstudiet sættes øverst én gang, selv om du har skjult eller flyttet "Kode". Det kan også vælges til bundlinjen.
+- **Rettet:** store billeder i et projekt kunne forsvinde, når projektet blev delt mellem telefon og computer. Versionerne sendes ikke længere med, så projekter ikke bliver for store til at blive delt.
+
 ## Webstudie 2: peg på siden og ret den, animationer, sektioner og stil (app v396)
 
 - **Let at finde på telefonen:** før hed det "Kode" og lå langt nede. Nu hedder det Webstudie, ligger øverst i Mere i gruppen "Web og apps" og har en genvej på forsiden.

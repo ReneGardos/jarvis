@@ -133,7 +133,7 @@ Projekt: "${p?.name || "Projekt"}". ${DESIGN}
 ${STACK}
 ${FX_GUIDE}`;
 }
-const hidden = (k) => FX_FILES.includes(k);      // animationsbiblioteket er færdigt og skal ikke fylde i prompten
+const hidden = (k) => FX_FILES.includes(k) || k === "form.js" || k === "sektioner.css";      // animationsbiblioteket er færdigt og skal ikke fylde i prompten
 
 /** Kort overblik over projektets filer til prompten (sti + størrelse + starten af små filer). */
 export function filesOverview(files, { maxChars = 6000, full = [] } = {}) {

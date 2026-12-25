@@ -7368,3 +7368,8 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .dns { margin: 8px 0; } .dns > div { display: grid; grid-template-columns: 62px 48px 1fr; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; } .dns code { overflow-wrap: anywhere; }
 @media (min-width: 700px) { .dash-quick.in-card { grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); } }
 .web-secs .sk { width: 40px; height: 40px; border-radius: 11px; flex: none; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-ink); }
+
+/* Webstudie 3: tale, beskeder */
+.web-extra { display: flex; flex-wrap: wrap; gap: 8px; } .web-ask .iconbtn { align-self: center; flex: none; width: 44px; height: 44px; } #wsMic.rec, #wsIdeaMic.rec { background: #f06b7e; border-color: #f06b7e; color: #fff; animation: wsPulse 1.2s ease-in-out infinite; } #wsMic.wait, #wsIdeaMic.wait { opacity: .5; }
+.ib h4 { margin: 14px 0 6px; } .ib article { border-top: 1px solid var(--line); padding: 12px 0; } .ib article p { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; } .ib article p b { color: var(--muted); font-weight: 500; margin-right: 6px; } .ib article.new { border-top: 2px solid var(--accent); } .ib .wp-row { margin-top: 8px; flex-wrap: wrap; }
+.web-lack { margin: 4px 0; padding: 8px 10px; border-radius: 10px; background: var(--accent-soft); color: var(--text-dim); font-size: 12.5px; }

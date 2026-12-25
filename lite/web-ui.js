@@ -2,10 +2,11 @@
 //  Projekter · skabeloner · AI-udvikler (planlægger → skriver fil for fil → tester selv → retter fejl) · editor ·
 //  live-forhåndsvisning (mobil/tablet/computer, flere sider, konsol) · checkpoints · billeder · ZIP ·
 //  GitHub (opret repo, skub ændringer, åbn eksisterende repo) · udgivelse på GitHub Pages eller Vercel.
-import { $, esc, generate, save, state, stopGenerating, toast } from "./core.js";
+import { $, STT_API, esc, generate, save, state, stopGenerating, toast } from "./core.js";
 import { ic } from "./icons.js";
 import { md } from "./md.js";
-import { apps, cachedUser, isConnected, platform } from "./account.js";
+import { apps, backendUrl, cachedUser, isConnected, platform, siteforms } from "./account.js";
+import { FORM_FILE, connectForms, connectedTo, countForms } from "./web-form.js";
 import { TEMPLATES, addCheckpoint, canPatch, changesBetween, deployTarget, extractCode, fileMessages, fixRequest, githubTokenUrl, langOf, newProject,
   normPath, parsePlan, planMessages, quickTarget, redo, restoreCheckpoint, slug, undo, VERCEL_TOKEN_URL } from "./web-core.js";
 import { buildDoc, navTarget, needsTransform } from "./web-preview.js";
@@ -52,7 +53,7 @@ function drawHome() {
       <textarea id="wsIdea" rows="3" placeholder="Fx: En hjemmeside til Success Cleaning med ydelser, priser, anmeldelser og en tilbudsformular – sort og guld"></textarea>
       <div class="row web-start-row"><select id="wsTpl" aria-label="Start fra">${Object.entries(TEMPLATES).map(([k, t]) => `<option value="${k}"${k === "tom" ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select>
         <button class="btn" type="submit">${ic("spark", 16)} Byg det</button></div>
-      <label class="wt web-shot">${ic("image", 15)} <span id="wsShotTxt">Byg efter et billede eller en skitse</span><input id="wsShot" type="file" accept="image/*" hidden></label>
+      <div class="web-extra"><button class="wt" id="wsIdeaMic" type="button">${ic("mic", 15)} <span>Tal</span></button><label class="wt web-shot">${ic("image", 15)} <span id="wsShotTxt">Byg efter et billede eller en skitse</span><input id="wsShot" type="file" accept="image/*" hidden></label></div>
     </form>
     <h3 class="web-h">Start fra en skabelon</h3>
     <div class="web-tpls">${Object.entries(TEMPLATES).map(([k, t]) => `<button class="web-tpl" data-tpl="${k}" type="button"><span class="web-tpl-ic">${ic(t.icon, 22)}</span><b>${esc(t.name)}</b><small>${esc(t.sub)}</small></button>`).join("")}</div>
@@ -60,6 +61,7 @@ function drawHome() {
       <b>${esc(p.name)}</b><small>${Object.keys(p.files).length} filer · ${new Date(p.updatedAt || p.createdAt || Date.now()).toLocaleDateString("da-DK")}${p.repo ? " · " + esc(p.repo) : ""}</small>
       ${p.live ? `<span class="web-live">● Live</span>` : ""}</button>`).join("")}</div>` : ""}
     <button class="web-mi" id="wsPaper" type="button">${ic("file", 18)}<span class="grow"><b>Skal det være på papir?</b><br><small class="muted">Brochurer, flyers og plakater laves i Design-studiet (PDF)</small></span></button>
+    <div id="wsInbox"></div>
     <h3 class="web-h" id="wsGit">GitHub og udgivelse</h3>
     <div id="wsSetup" class="card web-setup"><div class="muted">Tjekker forbindelser…</div></div>
     <div id="wsRepos"></div>
@@ -99,7 +101,82 @@ function drawHome() {
     const b = e.target.closest("[data-open]"); if (!b) return;
     const p = projects().find((x) => x.id === b.dataset.open); if (p) openProject(p);
   });
+  $("#wsIdeaMic").onclick = () => dictate($("#wsIdeaMic"), $("#wsIdea"));
+  drawInbox();
   drawSetup($("#wsSetup"), () => drawRepos());
+}
+
+// ---------------- Tale: tryk, tal, tryk igen – teksten lægges i feltet, så du kan rette den ----------------
+let rec = null;
+async function dictate(btn, input) {
+  if (rec) { if (rec.state === "recording") rec.stop(); return; }
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast("Tale virker ikke i denne browser");
+  let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { return toast("Giv Jarvis adgang til mikrofonen"); }
+  const parts = [], mark = (c) => { btn.classList.toggle("rec", c === "rec"); btn.classList.toggle("wait", c === "wait"); btn.setAttribute("aria-pressed", String(c === "rec")); };
+  const r = rec = new MediaRecorder(stream);
+  r.ondataavailable = (e) => { if (e.data?.size) parts.push(e.data); };
+  r.onstop = async () => {
+    rec = null; stream.getTracks().forEach((t) => t.stop()); mark("wait");
+    try {
+      const type = (r.mimeType || parts[0]?.type || "audio/webm").split(";")[0], blob = new Blob(parts, { type });
+      if (blob.size < 1500) throw new Error("hørte ikke noget");
+      const res = await fetch(`${STT_API}?lang=da&prompt=${encodeURIComponent("Vi bygger en hjemmeside: forside, sektion, knap, overskrift, baggrund, menu, kontaktformular, animation.")}`, { method: "POST", headers: { "Content-Type": type }, body: blob });
+      const j = await res.json().catch(() => ({})); if (!res.ok) throw new Error(j.error || "serveren svarede " + res.status);
+      const t = String(j.text || "").trim(); if (!t) throw new Error("hørte ikke noget");
+      if (input.isConnected) { input.value = (input.value.trim() ? input.value.trimEnd() + " " : "") + t; input.focus(); }
+    } catch (e) { toast("Kunne ikke skrive talen: " + (e.message || e)); } finally { mark(""); }
+  };
+  r.start(); mark("rec"); setTimeout(() => { if (r.state === "recording") r.stop(); }, 90_000);
+}
+
+// ---------------- Beskeder fra dine hjemmesider ----------------
+async function drawInbox() {
+  const el = $("#wsInbox"); if (!el || !isConnected() || !owner()) return;
+  let forms; try { forms = (await siteforms.list()).forms || []; } catch { return; }
+  if (!forms.length || !el.isConnected) return;
+  const n = forms.reduce((a, f) => a + f.unread, 0);
+  el.innerHTML = `<button class="web-mi" type="button">${ic("mail", 18)}<span class="grow"><b>Beskeder fra dine hjemmesider</b><br><small class="muted">${n ? `${n} ${n === 1 ? "ny besked" : "nye beskeder"}` : "Ingen nye"}</small></span>${n ? `<span class="web-err-badge">${n}</span>` : ""}</button>`;
+  el.firstElementChild.onclick = () => openInbox();
+}
+async function openInbox(only = "") {
+  const w = sheet(`<h3>Beskeder</h3><div id="ibBody"><p class="wm-status"><span class="spin"></span>Henter…</p></div><button class="btn ghost" data-close type="button">Luk</button>`), body = w.querySelector("#ibBody");
+  const load = async () => {
+    let forms; try { forms = (await siteforms.list()).forms.filter((f) => !only || f.id === only); } catch (e) { body.innerHTML = `<div class="warnbox">${esc(e.message)}</div>`; return; }
+    body.innerHTML = forms.map((f) => `<section class="ib"><h4>${esc(f.name)}</h4>${f.messages.map((m) => {
+      const v = Object.values(m.fields).join(" "), mail = v.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/)?.[0], tel = v.match(/(?:\+45\s?)?(?:\d\s?){8}\b/)?.[0]?.replace(/\s/g, "");
+      return `<article class="${m.read ? "" : "new"}"><small class="muted">${new Date(m.ts).toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</small>${Object.entries(m.fields).map(([k, x]) => `<p><b>${esc(k)}</b> ${esc(x)}</p>`).join("")}
+        <div class="wp-row">${mail ? `<a class="btn sm" href="mailto:${esc(mail)}">Svar på mail</a>` : ""}${tel ? `<a class="btn sm" href="tel:${esc(tel)}">Ring</a>` : ""}<button class="btn ghost sm" type="button" data-dm="${esc(m.id)}" data-f="${esc(f.id)}">Slet</button></div></article>`; }).join("") || `<p class="muted">Ingen beskeder endnu</p>`}
+      <button class="btn ghost sm" type="button" data-df="${esc(f.id)}">Slet formularen og alle beskeder</button></section>`).join("") || `<p class="muted">Ingen formularer endnu</p>`;
+    forms.filter((f) => f.unread).forEach((f) => siteforms.read(f.id).catch(() => {}));
+  };
+  body.onclick = async (e) => {
+    const m = e.target.closest("[data-dm]"), f = e.target.closest("[data-df]");
+    try {
+      if (m) { await siteforms.removeMessage(m.dataset.f, m.dataset.dm); await load(); }
+      if (f && confirm("Slet formularen og alle dens beskeder? Formularen på hjemmesiden holder op med at virke.")) { await siteforms.remove(f.dataset.df); await load(); }
+    } catch (err) { toast(err.message); }
+  };
+  await load(); onGone(w, () => drawInbox());
+}
+async function openForms() {
+  const p = ui.project; if (notNow()) return;
+  const n = countForms(p.files), to = connectedTo(p.files), id = to.split("/").pop();
+  if (to) {
+    const w = sheet(`<h3>Beskeder fra siden</h3><p>Formularen sender til Jarvis. Du får en notifikation, når der kommer en besked.</p><button class="btn" id="fmSee" type="button">Se beskeder</button><button class="btn ghost" data-close type="button">Luk</button>`);
+    w.querySelector("#fmSee").onclick = () => { w.remove(); openInbox(id); }; return;
+  }
+  const w = sheet(`<h3>Modtag beskeder i Jarvis</h3>${n ? `<p>Når nogen udfylder formularen på siden, lander beskeden her i Webstudiet, og du får en notifikation. Kunden behøver ikke åbne sit mailprogram.</p>
+    <p class="muted">Beskederne indeholder kundens oplysninger. Skriv på siden, hvad du bruger dem til, og slet dem, når du er færdig med dem.</p><button class="btn" id="fmOn" type="button">Slå til</button>` : `<p>Siden har ingen kontaktformular endnu.</p><button class="btn" id="fmAdd" type="button">Tilføj en kontaktformular</button>`}<button class="btn ghost" data-close type="button">Luk</button>`);
+  w.querySelector("#fmAdd")?.addEventListener("click", () => { w.remove(); addCheckpoint(p, "Ny sektion: Kontakt"); insertSection(p.files, ui.page, "kontakt"); ensureFx(p.files); redrawAll(); openForms(); });
+  w.querySelector("#fmOn")?.addEventListener("click", async (e) => {
+    if (!isConnected() || !owner()) return toast("Log ind på din Jarvis-server først");
+    const b = e.target; b.disabled = true; b.textContent = "Slår til…";
+    try {
+      const f = await siteforms.create(p.name); addCheckpoint(p, "Formularen sender til Jarvis");
+      if (!connectForms(p.files, `${backendUrl().replace(/\/$/, "")}/api/form/${f.id}`)) { p.checkpoints.pop(); await siteforms.remove(f.id); throw new Error("Formularen kunne ikke kobles til"); }
+      p.form = f.id; w.remove(); redrawAll(); toast(p.repo ? "Slået til. Udgiv ændringerne, så virker det på siden" : "Slået til. Det virker, når siden er udgivet", 6000);
+    } catch (err) { b.disabled = false; b.textContent = "Prøv igen"; toast(err.message, 6000); }
+  });
 }
 
 /** Billede → { url, colors }: mindre udgave til AI'en og de farver, der faktisk fylder mest (målt, ikke gættet). */
@@ -224,6 +301,7 @@ function drawProject() {
         <div class="web-chips" id="wsChips"></div>
         <form class="web-ask" id="wsAsk">
           <textarea id="wsIn" rows="2" placeholder="Beskriv hvad der skal bygges eller ændres…" aria-label="Besked til Jarvis"></textarea>
+          <button class="iconbtn" id="wsMic" type="button" aria-label="Tal til Jarvis">${ic("mic", 18)}</button>
           <button class="btn" id="wsSend" type="submit" aria-label="Send">${ic("send", 16)}</button>
         </form>
       </section>
@@ -273,6 +351,7 @@ function wireProject() {
   host.querySelector(".web-tabs").onclick = (e) => { const b = e.target.closest("[data-wtab]"); if (b) setTab(b.dataset.wtab); };
   $("#wsAsk").onsubmit = (e) => { e.preventDefault(); if (ui.busy) { stopGenerating(); ui.stop = true; return; } const t = $("#wsIn").value.trim(); if (t) { $("#wsIn").value = ""; runAgent(t); } };
   $("#wsIn").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && wide()) { e.preventDefault(); $("#wsAsk").requestSubmit(); } });
+  $("#wsMic").onclick = () => dictate($("#wsMic"), $("#wsIn"));
   $("#wsChips").onclick = (e) => { const b = e.target.closest("[data-chip]"); if (b && !ui.busy) runAgent(b.dataset.chip); };
   $("#wsMsgs").onclick = (e) => {
     const r = e.target.closest("[data-restore]");
@@ -470,6 +549,7 @@ function drawFiles() {
   el.innerHTML = `<div class="web-files-head"><b>Filer</b><span class="grow"></span>
       <button class="iconbtn sm" id="wsNewFile" type="button" aria-label="Ny fil">${ic("plus", 15)}</button>
       <label class="iconbtn sm" aria-label="Upload billede eller fil">${ic("image", 15)}<input id="wsUpload" type="file" multiple hidden></label></div>
+    ${p.mangler?.length ? `<p class="web-lack">${p.mangler.length} ${p.mangler.length === 1 ? "billede ligger" : "billeder ligger"} kun på den enhed, hvor du tilføjede ${p.mangler.length === 1 ? "det" : "dem"}: ${esc(p.mangler.slice(0, 4).join(", "))}</p>` : ""}
     ${paths.map((f) => `<button class="web-file${f === ui.file ? " on" : ""}" data-f="${esc(f)}" type="button" title="${esc(f)}"><span class="ext ext-${esc(f.split(".").pop())}">${esc((f.split(".").pop() || "").slice(0, 4))}</span><span class="nm">${esc(f)}</span></button>`).join("")}`;
   el.onclick = (e) => {
     const b = e.target.closest("[data-f]");
@@ -666,7 +746,7 @@ function walk(fn, word) { if (ui.busy) return; const l = fn(ui.project); if (l) 
 const notNow = () => { if (ui.busy) { toast("Vent, til Jarvis er færdig"); return true; } return false; };
 
 // ---------------- Færdige sektioner ----------------
-const SEC_ICON = { ydelser: "grid", foerefter: "eye", galleri: "image", priser: "tag", forloeb: "check", tal: "trend", udtalelse: "chat", faq: "bulb", opfordring: "megaphone", kontakt: "mail", aabent: "clock", video: "play" };
+const SEC_ICON = { forside: "home", historie: "layers", rulleband: "arrow", hold: "people", ydelser: "grid", foerefter: "eye", galleri: "image", priser: "tag", forloeb: "check", tal: "trend", udtalelse: "chat", faq: "bulb", opfordring: "megaphone", kontakt: "mail", aabent: "clock", video: "play" };
 function openSections() {
   const p = ui.project; if (notNow()) return;
   if (p.files[ui.page] == null) return toast("Projektet har ingen side endnu");
@@ -759,7 +839,7 @@ function openSearch() {
 }
 function openDiff(p, i) {
   const a = p.checkpoints[i], b = p.checkpoints[i + 1]?.files || p.files, ch = changesBetween(a.files, b);
-  sheet(`<h3>${esc(a.label)}</h3>${ch.map((c) => `<details class="dif" open><summary><b>${esc(c.path)}</b> <i class="add">+${c.added}</i> <i class="rem">−${c.removed}</i></summary>${/^data:/.test(b[c.path] || a.files[c.path] || "") ? `<p class="muted">Billede</p>` : ["fx.css", "fx.js"].includes(c.path) ? `<p class="muted">Animationsbiblioteket</p>` : `<pre>${lineDiff(a.files[c.path] ?? "", b[c.path] ?? "").slice(0, 400).map((l) => `<span class="d${l.t === "+" ? "a" : l.t === "-" ? "r" : ""}">${l.t === "…" ? "…" : l.t + " " + esc(l.s)}</span>`).join("\n")}</pre>`}</details>`).join("") || `<p class="muted">Ingen forskel</p>`}<button class="btn ghost" data-close type="button">Luk</button>`);
+  sheet(`<h3>${esc(a.label)}</h3>${ch.map((c) => `<details class="dif" open><summary><b>${esc(c.path)}</b> <i class="add">+${c.added}</i> <i class="rem">−${c.removed}</i></summary>${/^data:/.test(b[c.path] || a.files[c.path] || "") ? `<p class="muted">Billede</p>` : ["fx.css", "fx.js", FORM_FILE].includes(c.path) ? `<p class="muted">Færdigt bibliotek fra Jarvis</p>` : `<pre>${lineDiff(a.files[c.path] ?? "", b[c.path] ?? "").slice(0, 400).map((l) => `<span class="d${l.t === "+" ? "a" : l.t === "-" ? "r" : ""}">${l.t === "…" ? "…" : l.t + " " + esc(l.s)}</span>`).join("\n")}</pre>`}</details>`).join("") || `<p class="muted">Ingen forskel</p>`}<button class="btn ghost" data-close type="button">Luk</button>`);
 }
 async function openDomain() {
   const p = ui.project, w = sheet(`<h3>Eget domæne</h3><div id="dmBody"></div><button class="btn ghost" data-close type="button">Luk</button>`), body = w.querySelector("#dmBody");
@@ -839,6 +919,7 @@ function openMenu() {
   const p = ui.project;
   const w = sheet(`<h3>${esc(p.name)}</h3>
     <button class="web-mi" data-a="pages" type="button">${ic("file", 16)} Sider, titler og Google-tekst</button>
+    <button class="web-mi" data-a="forms" type="button">${ic("mail", 16)} Beskeder fra siden</button>
     <button class="web-mi" data-a="find" type="button">${ic("search", 16)} Søg og erstat i alle filer</button>
     <button class="web-mi" data-a="domain" type="button">${ic("globe", 16)} Eget domæne</button>
     <button class="web-mi" data-a="zip" type="button">${ic("down", 16)} Hent som ZIP</button>
@@ -850,7 +931,7 @@ function openMenu() {
   w.onclick = async (e) => {
     if (e.target === w || e.target.closest("[data-close]")) return w.remove();
     const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
-    if (a === "pages") { w.remove(); return openPages(); } if (a === "find") { w.remove(); return openSearch(); } if (a === "domain") { w.remove(); return openDomain(); }
+    if (a === "pages") { w.remove(); return openPages(); } if (a === "forms") { w.remove(); return openForms(); } if (a === "find") { w.remove(); return openSearch(); } if (a === "domain") { w.remove(); return openDomain(); }
     if (a === "zip") { w.remove(); zip(p); }
     if (a === "dup") { const c = { ...newProject(p.name + " (kopi)", "tom"), files: { ...p.files } }; projects().unshift(c); touch(c); w.remove(); openProject(c); }
     if (a === "del") { if (!confirm(`Slet "${p.name}" fra Jarvis? (GitHub-repoet slettes ikke)`)) return; state.projects = projects().filter((x) => x.id !== p.id); save("projects"); w.remove(); drawHome(); }
