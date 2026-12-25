@@ -4,6 +4,7 @@
   jarvis-mac run                                               Vent på opgaver (startes automatisk af install.sh)
   jarvis-mac listen                                            Håndfri: sig "Hey Jarvis" (kræver --voice)
   jarvis-mac permissions                                       Bed macOS om lov til skærm og mus/tastatur
+  jarvis-mac full                                              Slå fuld styring til (gøres af installationen; farlige kommandoer spørger stadig)
   jarvis-mac status                                            Vis forbindelse og hvad der er slået til
   jarvis-mac test ACTION [json-args]                           Prøv en handling lokalt, fx: test say '{"text":"Hej"}'
 """
@@ -31,6 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("run")
     sub.add_parser("listen")
     sub.add_parser("status")
+    sub.add_parser("full")
     sub.add_parser("permissions")
     pt = sub.add_parser("test")
     pt.add_argument("action")
@@ -56,9 +58,16 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "run":
         from jarvis_mac.agent import run_forever
         if platform.system() != "Darwin":
-            print("Hjemmebase: denne computer finder og styrer enheder på netværket (og Home Assistant). "
-                  "Skærm, mus og apps kræver en Mac.")
+            from jarvis_mac.desk import can_control, tesseract
+            why = can_control()
+            print(f"Skærm og mus: {'virker ikke her – ' + why + ' Netværksenheder og filer virker stadig.' if why else 'klar'}"
+                  f"{'' if why or tesseract() else ' (hele opgaver kræver Tesseract)'}")
         run_forever(cfg)
+        return 0
+    if a.cmd == "full":
+        cfg.update(autopilot=True, allow_shell=True, autonomy="full")
+        config.save(cfg)
+        print("Fuld styring er slået til. Farlige kommandoer kræver stadig et ja på denne skærm, og Jarvis betaler, overfører og godkender aldrig noget.")
         return 0
     if a.cmd == "listen":
         from jarvis_mac.voice import listen_forever
@@ -81,6 +90,9 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "status":
         print(f"Server: {cfg['server']}\nNavn: {cfg.get('name') or '–'}\nParret: {'ja' if cfg.get('token') else 'nej'}")
         print("Slået til:", ", ".join(config.here(config.capabilities(cfg))))
+        if platform.system() != "Darwin":
+            from jarvis_mac.desk import can_control
+            print("Skærm og mus:", can_control() or "klar")
         print("Tilladte mapper:", ", ".join(cfg["folders"]))
         print("Fuld styring:", "ja" if cfg.get("autonomy") == "full" else "nej (Terminal spørger hver gang)")
         if platform.system() == "Darwin":
@@ -100,7 +112,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"Forbindelse: FEJL ({e})")
         return 0
     if a.cmd == "test":
-        ok, res, err = execute(a.action, json.loads(a.args), Ctx(cfg))
+        ok, res, err = execute(a.action, json.loads(a.args), Ctx(cfg, pc=platform.system() != "Darwin"))
         res.pop("image", None) if isinstance(res, dict) else None
         print(json.dumps({"ok": ok, "result": res, "error": err}, ensure_ascii=False, indent=2))
         return 0 if ok else 1

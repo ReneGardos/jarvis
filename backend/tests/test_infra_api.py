@@ -468,7 +468,7 @@ def test_iphone_shortcuts_built_by_the_mac_and_old_macs_update_themselves(users)
                 assert act.action == "shell" and "git pull --ff-only" in act.args["command"] and "dk.jarvis.mac" in act.args["command"]
             assert (await c.post(f"/api/infra/computers/{mac['id']}/update", headers=B)).status_code == 404
             # the updated helper reports its new abilities → it now builds the iPhone shortcuts itself
-            await c.post("/api/device/heartbeat", json={"capabilities": ["look", "shell", "self_update", "iphone_shortcuts"], "version": "1.6.0"},
+            await c.post("/api/device/heartbeat", json={"capabilities": ["look", "shell", "self_update", "iphone_shortcuts"], "version": dv.MAC_LATEST},
                          headers={"X-Device-Token": token})
             assert not (await c.get("/api/infra/phones", headers=A)).json()["bridges"][0]["outdated"]
             assert (await c.post(f"/api/infra/computers/{mac['id']}/update", headers=A)).json()["via"] == "self_update"

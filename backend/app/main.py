@@ -9,7 +9,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from app.api.routes import admin, ansog, hooks, apps, infra, auth, bolig, business, chat, cloudpc, company, connect, cron, devices, documents, github, intel, jobs, legal, mail, marketing, markets, memory, n8n, phone, planning, push, selfdev, sync, system, hub, network, turns, bench
+from app.services.devices import Blocked
+from app.api.routes import admin, ansog, hooks, apps, infra, auth, bolig, business, chat, cloudpc, company, connect, cron, devices, documents, github, intel, jobs, legal, mail, marketing, markets, memory, n8n, phone, planning, push, selfdev, sync, system, hub, network, turns, bench, remote
 from app.core.config import get_settings
 from app.db.session import SessionLocal
 
@@ -79,6 +80,12 @@ async def tenant_violation(request: Request, exc: TenantViolation):
     return JSONResponse({"detail": "Ingen adgang til disse data"}, status_code=403)
 
 
+@app.exception_handler(Blocked)
+async def blocked(request: Request, exc: Blocked):
+    """Nødstop eller en rettighed, der er slået fra på computeren."""
+    return JSONResponse({"detail": str(exc)}, status_code=409)
+
+
 @app.exception_handler(Exception)
 async def unhandled(request: Request, exc: Exception):
     log.exception("Uventet fejl på %s", request.url.path)
@@ -110,7 +117,7 @@ async def health():
     return status
 
 
-for r in (auth, admin, apps, selfdev, github, chat, memory, planning, documents, jobs, company, cron, sync, push, devices, mail, system, bolig, n8n, business, markets, cloudpc, legal, connect, hub, ansog, intel, phone, turns, bench, network):
+for r in (auth, admin, apps, selfdev, github, chat, memory, planning, documents, jobs, company, cron, sync, push, devices, mail, system, bolig, n8n, business, markets, cloudpc, legal, connect, hub, ansog, intel, phone, turns, bench, network, remote):
     app.include_router(r.router)
 app.include_router(network.bridge_router)
 app.include_router(network.public_router)
