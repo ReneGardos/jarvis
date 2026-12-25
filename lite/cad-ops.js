@@ -7,6 +7,7 @@ import { CATALOG, addItem, autoFurnish } from "./cad-items.js";
 import * as F from "./finishes.js";
 import { levelView } from "./levels.js";
 import { skiftEtager } from "./nyetage.js";
+import { komponer } from "./vinduer.js";
 import { addSiteElement, removeSiteElement } from "./site-elements.js";
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -329,6 +330,7 @@ export function applyOp(model, op) {
       if (res.fejl) throw new Error(res.fejl); return { m: res.m, tekst: res.tekst };
     }
     if (kind === "fjernterrasse" || kind === "fjernindkoersel") { const res = removeSiteElement(m, kind.replace("fjern", ""), op.side); if (res.fejl) throw new Error(res.fejl); return { m: res.m, tekst: res.tekst }; }
+    if (kind === "facadearkitekt") { const r = komponer(m); if (!r.antal) throw new Error("Vinduerne sidder allerede på linje, og der er ikke plads til større."); return { m: r.m, tekst: r.tekst }; }
     if (kind === "etager") {
       const r = skiftEtager(m, op.antal, op); if (r.fejl) throw new Error(r.fejl); let ny = r.m;
       // Er stuen møbleret, møbleres den nye etage også
@@ -386,6 +388,7 @@ Møbeltyper: ${Object.keys(CATALOG).join(", ")}
 {"op":"fjern_udhus","navn":"Skur 2"}   {"op":"omdoeb_udhus","navn":"Udhus","til":"Carport"}   // bygninger på grunden (ikke rum i huset)
 {"op":"tag","type":"saddeltag|valmtag|fladt|ensidig","haeldning":30}
 {"op":"etager","antal":2,"vaer":3,"bad":1}   // ny etage med trappe og egne rum; vaer og bad kan udelades   {"op":"vaeghoejde","mm":2500}
+{"op":"facade_arkitekt"}   // gør facaden flottere: større vinduer i opholdsrum, vinduer på linje og over hinanden
 Regler: "en halv meter" = 500 mm, "20 cm" = 200. Siger brugeren "større"/"mindre" uden mål, så brug 500 mm. Er det uklart hvilket rum eller hvilken væg, så lav INGEN ændringer og stil ét kort spørgsmål i "svar". Find ikke på andre ændringer end dem, der bliver bedt om.`;
 
 /** Læs AI'ens svar. Returnerer { ops, svar }. */

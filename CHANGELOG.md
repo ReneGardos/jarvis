@@ -1,5 +1,12 @@
 # Changelog
 
+## v397 – Huse og fotobilleder som fra en rigtig arkitekt
+
+- **Fotobillederne har fået rigtige byggedetaljer:** tagrender og nedløb, underbeklædning, murstik over vinduerne, dybere vinduesfalse, udelampe ved døren og gardiner i stue og værelser. Mursten er brændt forskelligt, og facaden er mørkere nederst, hvor regnen sprøjter op.
+- **Nyt lys og ny have:** lavere sol, klarere himmel, blå time om aftenen, bede med planter, tætte træer med udskårne blade og et skel af træer i stedet for en flad horisont. Kameraet vælger den side af huset, der har dør og vinduer.
+- **Vinduerne sættes som af en arkitekt:** nye huse får store glaspartier i stuen, vinduer på linje og over hinanden, og ingen lange tomme mure ud for opholdsrum. På et hus, du har tegnet, kan du skrive "Gør facaden flottere" eller trykke på knappen under Fotorealistiske billeder. Du ser før og efter.
+- Billederne tager cirka dobbelt så lang tid at regne som før. Træer, bede og gardiner er pynt og står ikke på tegningerne.
+
 ## Webstudie 2: peg på siden og ret den, animationer, sektioner og stil (app v396)
 
 - **Let at finde på telefonen:** før hed det "Kode" og lå langt nede. Nu hedder det Webstudie, ligger øverst i Mere i gruppen "Web og apps" og har en genvej på forsiden.

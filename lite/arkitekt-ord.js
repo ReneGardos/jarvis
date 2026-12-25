@@ -10,6 +10,7 @@ import { addExtension } from "./ejendom.js";
 import { finishOps } from "./finishes.js";
 import { bebygget } from "./konstruktion.js";
 import { garageLav, garageVaek } from "./etageplan.js";
+import { komponer } from "./vinduer.js";
 import { clean, husFromWords, husOps, parseMaal, runHus } from "./maal.js";
 
 const dk = (v, d = 1) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("da-DK");
@@ -72,6 +73,7 @@ export function forstaa(text, m) {
   if (/tilbygning|bygge? (?:til|ud)|udvid huset/.test(t) && !/fjern|slet/.test(t)) { const m2 = x.m2 || (x.list.length ? 0 : 20), B = x.list[0] || x.w || 0, D = x.list[1] || x.d || 0; return [{ op: "tilbyg", side: side || "S", bredde: B, dybde: D, m2 }]; }
   if (/garage|carport/.test(t) && !/fjern|slet|vis/.test(t)) { const har = namedRooms(m).find((r) => /garage|carport/i.test(r.navn)), [a, b] = x.list.length ? x.list : [x.w || 0, x.d || 0]; if (har && (a || b)) return [{ op: "stoerrelse", rum: har.navn, ...(a ? { bredde: a - 0 } : {}), ...(b ? { dybde: b } : {}), udvendig: true }]; if (!har && bygger) return [{ op: "garage", side: /[EW]/.test(side) ? side : "", ...(a ? { bredde: a } : {}), ...(b ? { dybde: b } : {}) }]; }
   if (/køkkenø/.test(t) && /flyt|ryk|skub/.test(t)) { const mm = x.one || x.w || x.d || 500, r = /venstre/.test(t) ? "vest" : /højre/.test(t) ? "øst" : /(?:^| )(?:op|bagud)(?: |$)/.test(t) ? "nord" : /(?:^| )(?:ned|frem)(?: |$)/.test(t) ? "syd" : { N: "nord", S: "syd", E: "øst", W: "vest" }[side]; const it = (m.items || []).find((q) => q.type === "koekkenoe"), rum = it && namedRooms(m).find((q) => it.x >= q.bbox.x0 && it.x <= q.bbox.x1 && it.y >= q.bbox.y0 && it.y <= q.bbox.y1); return [{ op: "flyt_moebel", rum: rum?.navn || "", type: "koekkenoe", retning: r || "", mm, mangler: !it }]; }
+  if ((/(?:facade|vinduer|hus)/.test(t) && /arkitekt|flottere|pænere|smukkere|harmoni|på linje|komponer/.test(t)) || /(?:større|flere) (?:glaspartier|glas)|mere (?:dagslys|glas)/.test(t)) return [{ op: "facade_arkitekt" }];
   if (/facade|ydervæg|(?:udskift|erstat|ændr)/.test(t) && !/vindue|dør|tag|gulv/.test(t)) { const til = /(?: til | med | i )(?!.*(?: til | med ))(.+)$/.exec(t)?.[1] || t, h = FAC.find(([re]) => re.test(til)); if (h) return [{ op: "facade", facade: h[1] }]; }
   if (/tag(?:et|dækning)?(?!\p{L})/u.test(t) && /tegltag|teglsten|skifer|tagpap|ståltag|stål|zink|sedum|grønt tag|strå/.test(t)) { const K = Object.keys(COVERS), k = K.find((q) => (/skifer/.test(t) && /skifer/i.test(q)) || (/tagpap/.test(t) && /tagpap/i.test(q)) || (/stål|zink/.test(t) && /staal|zink/i.test(q)) || (/sedum|grønt/.test(t) && /sedum|groen/i.test(q)) || (/strå/.test(t) && /straa/i.test(q)) || (/tegl/.test(t) && /tegl/i.test(q))); if (k) return [{ op: "tagdaekning", cover: k }]; }
   return husOps(da, m) || (finishOps(da, m).length ? finishOps(da, m) : null);
@@ -99,9 +101,9 @@ export function udfoer(m, ops) {
 
 /** Hvad ændrede sig? Bruges i forhåndsvisningen. stor = spørg, før det udføres. */
 export function forskel(a, b) {
-  const f = (m) => { const o = outerBox(m), q = estimate(m), r = Array.from({ length: m.levels ? floorsOf(m) : 1 }, (_, k) => namedRooms(levelView(m, k))).flat(); return { "Bebygget areal": `${dk(bebygget(m))} m²`, Ydermål: `${dk(o.w / 1000, 2)} × ${dk(o.d / 1000, 2)} m`, Rum: String(r.length), "Vinduer og døre": `${q.windows} / ${q.doors}`, Etager: String(floorsOf(m)), Tag: `${{ gable: "Sadeltag", hip: "Valmtag", mono: "Ensidigt", flat: "Fladt" }[m.roof?.type] || "–"}${m.roof?.type === "flat" ? "" : ` ${m.roof?.pitch ?? 30}°`}` }; };
+  const f = (m) => { const o = outerBox(m), q = estimate(m), r = Array.from({ length: m.levels ? floorsOf(m) : 1 }, (_, k) => namedRooms(levelView(m, k))).flat(); return { "Bebygget areal": `${dk(bebygget(m))} m²`, Ydermål: `${dk(o.w / 1000, 2)} × ${dk(o.d / 1000, 2)} m`, Rum: String(r.length), "Vinduer og døre": `${q.windows} / ${q.doors}`, Vinduesareal: `${dk(q.windowArea || 0)} m²`, Etager: String(floorsOf(m)), Tag: `${{ gable: "Sadeltag", hip: "Valmtag", mono: "Ensidigt", flat: "Fladt" }[m.roof?.type] || "–"}${m.roof?.type === "flat" ? "" : ` ${m.roof?.pitch ?? 30}°`}` }; };
   const A = f(a), B = f(b), linjer = Object.keys(A).filter((k) => A[k] !== B[k]).map((k) => ({ navn: k, foer: A[k], efter: B[k] })), r0 = +A.Rum, r1 = +B.Rum, da = Math.abs(bebygget(b) - bebygget(a)) / Math.max(1, bebygget(a)), tabt = estimate(b).windows + estimate(b).doors < estimate(a).windows + estimate(a).doors;
-  return { linjer, stor: da > 0.08 || r1 < r0 || floorsOf(a) !== floorsOf(b) || (tabt && a.walls.length !== b.walls.length) };
+  return { linjer, stor: da > 0.08 || Math.abs(estimate(b).windowArea - estimate(a).windowArea) > 3 || r1 < r0 || floorsOf(a) !== floorsOf(b) || (tabt && a.walls.length !== b.walls.length) };
 }
 export { bebygget };
 
@@ -111,6 +113,7 @@ export function husFraTekst(text) {
   const h = husFromWords(uden); if (!h) return null; let m = h.m; const x = parseMaal(uden, { hus: true }), antagelser = [], tekst = [h.tekst]; if (!x.m2 && !x.list.length) antagelser.push("Størrelsen er ikke nævnt – areal er valgt ud fra antal værelser"); if (!/etage|plan/.test(da)) antagelser.push("Ét plan"); antagelser.push(...(h.note || [])); antagelser.push("Rumhøjde 2,60 m og standardopbygning – ret dem under Design");
   const s = STIL.find(([re]) => re.test(text)), k = s && stilNoegle(s[1]); if (k) { m = applyDesign(m, { style: k }, { buildFn: applyBuild }); tekst.push(`Stil: ${STYLES[k].navn}`); }
   if (!/tag/i.test(uden)) antagelser.push(m.roof.type === "flat" ? "Fladt tag" : `${{ gable: "Sadeltag", hip: "Valmtag", mono: "Ensidigt tag" }[m.roof.type]} på ${m.roof.pitch}°`);
+  try { const f = komponer(m); if (f.antal && !validateModel(f.m).errors.length) m = f.m; } catch {}   // vinduerne som en arkitekt ville sætte dem
   if (gar) try { const g = addGarage(m); m = g.m; tekst.push(g.tekst); antagelser.push("Garagen er lagt oven i boligarealet"); } catch (e) { antagelser.push(`Garage: ${e.message}`); }
   return { m, tekst: tekst.join(". "), antagelser };
 }

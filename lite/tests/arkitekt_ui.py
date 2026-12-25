@@ -78,6 +78,10 @@ async def run(browser, name, w, h, touch):
         from pypdf import PdfReader
         r = PdfReader(str(files["pdf"])); assert len(r.pages) == n; assert "Facader" in "".join(x.extract_text() for x in r.pages)
     except ImportError: pass
+    # Facaden flottere: før og efter vises, og Annuller ændrer intet
+    foer = await page.evaluate("import('./core.js').then(c => JSON.stringify(c.state.settings.cadModel.walls))"); await page.locator("[data-facade]").click(); await page.wait_for_timeout(700); await shot("facade")
+    if await page.locator("#arkSpoerg").count(): await page.keyboard.press("Escape"); await page.wait_for_timeout(300)
+    assert foer == await page.evaluate("import('./core.js').then(c => JSON.stringify(c.state.settings.cadModel.walls))")
     await page.locator("[data-foto='bad']").check(); assert await page.locator("[data-foto]:checked").count() == 5
     await page.locator(".as-foto summary").click()
     async with page.expect_download(timeout=60000) as d: await page.locator("[data-fotohent]").click()
