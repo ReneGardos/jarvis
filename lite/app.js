@@ -1598,7 +1598,9 @@ document.addEventListener("click", (e) => {
 /** Beskriv et kamerabillede ud fra det, brugeren spurgte om (billed-AI'en). */
 const seeCamera = (url, q, cam) => generate([{ role: "system", content: "Du ser et øjebliksbillede fra brugerens eget overvågningskamera. Svar kort på dansk (2-4 sætninger): hvad ses der, er der personer, dyr, køretøjer eller pakker, og er der noget usædvanligt? Gæt ikke på hvem personer er." },
   { role: "user", content: [{ type: "text", text: `Kamera: ${cam || "ukendt"}. ${q ? "Brugeren spurgte: " + q : "Hvad ses der?"}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0.2, max_tokens: 400 });
-const ctlDeps = () => ({ go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), compose: (o) => openComposer(o), generate, see: seeCamera,
+/** Svar på noget, der er kørt i baggrunden: lægges i samtalen, også hvis man er gået videere. */
+const sigISamtalen = (t) => { const conv = currentConv(); conv.messages.push({ role: "assistant", content: t, ts: Date.now(), sources: [] }); save("conversations"); document.dispatchEvent(new CustomEvent("chat-redraw", { detail: { conv, bottom: true } })); toast(t.split("\n")[0], 6000); };
+const ctlDeps = () => ({ sig: sigISamtalen, go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), compose: (o) => openComposer(o), generate, see: seeCamera,
   places: (branche, omraade, o) => import("./osm.js").then((O) => O.findPlaces(branche, omraade, undefined, o)),   // Jarvis' egen firmasøger (åbne kortdata)
   api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices, network: srvNetwork, approvals: { list: () => srvApi("/api/approvals") },
     seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),

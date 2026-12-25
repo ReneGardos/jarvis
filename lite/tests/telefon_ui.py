@@ -65,6 +65,12 @@ async def run(p, name, viewport):
             out = {"id": "i1", "done": True, "inbound": True, "from": "+4599887766", "summary": "Hansen vil have pris på vinduer. Haster ikke.", "transcript": "Jarvis: Hej", "error": "", "result": ""}
         elif path == "/api/phone/calls/c1":
             out = {"id": "c1", "done": True, "inbound": False, "to": "+4586123456", "summary": "Bord til 4 er bestilt kl. 18:30.", "transcript": "Jarvis: Hej", "error": "", "result": "løst"}
+        elif path == "/api/leads/undersoeg":
+            out = {"url": "https://holm.dk/", "score": 48, "titel": "Holm", "ms": 2400, "emails": ["info@holm.dk"], "mangler": [{"key": "viewport"}, {"key": "speed"}],
+                   "teknik": {"cms": "WordPress", "copyright": 2016, "ring_link": False, "formular": False, "booking": False, "maaling": True, "gammel_teknik": []},
+                   "sider": [{"slags": "forside", "url": "https://holm.dk/", "tekst": "Velkommen til Holm Tandklinik i Viborg med seks behandlingsrum"}], "billede": ""}
+        elif path == "/api/search":
+            out = {"answer": "", "sources": []}
         await route.fulfill(status=200, headers=H, body=json.dumps(out))
 
     await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) else r.fallback())
@@ -118,6 +124,11 @@ async def run(p, name, viewport):
     assert "Holm Tandklinik" in await page.inner_text("#ccNu h3")
     assert await page.get_attribute("#ccRing", "href") == "tel:86112233"
     assert await page.locator('[data-lead="c"]').count() == 0
+    # Undersøg grundigt: rapporten står på kortet bagefter (sælger hjemmesider → siden måles)
+    await page.evaluate("import('./core.js').then(({ state }) => { state.settings.leads.profil.tilbud = 'hjemmesider'; state.settings.leads.list[0].web = 'https://holm.dk'; })")
+    await page.click("#ccUnd")
+    await page.get_by_text("Siden er ikke lavet til mobil").wait_for(timeout=90000)
+    await shot("5-rapport")
     await page.click("#ccSkriv")
     await page.locator(".tf-manus").wait_for(timeout=60000)
     await shot("3-center")

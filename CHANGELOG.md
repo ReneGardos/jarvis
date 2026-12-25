@@ -1,5 +1,14 @@
 # Changelog
 
+## v397 – Jarvis undersøger firmaerne til bunds
+
+- Finder du firmaer, undersøger Jarvis selv hvert enkelt bagefter, ud fra **hvad du sælger**. Den siger til, når den er færdig.
+- **Sælger du hjemmesider:** deres side måles (mobil, fart, Google, alder, booking), læses og ses på et skærmbillede.
+- **Sælger du rengøring:** lokaler, afdelinger, åbningstider, ansatte, hygiejnekrav, og om de søger rengøringshjælp.
+- **Alt andet:** tegn på behov, og hvem der bestemmer.
+- Hvert fund har et link til, hvor det står. Påstande, der ikke kan findes i kilden, bliver smidt ud.
+- Fundene bruges i score, talemanus og mailudkast. Sig "undersøg <firma>" eller "undersøg alle mine leads".
+
 ## Webstudie 2: peg på siden og ret den, animationer, sektioner og stil (app v396)
 
 - **Let at finde på telefonen:** før hed det "Kode" og lå langt nede. Nu hedder det Webstudie, ligger øverst i Mere i gruppen "Web og apps" og har en genvej på forsiden.
