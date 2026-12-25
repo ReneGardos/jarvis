@@ -20,7 +20,7 @@ export function opslag(m, r, side) {
   for (const t of m.items || []) {
     if (t.x < B.x0 || t.x > B.x1 || t.y < B.y0 || t.y > B.y1 || /taeppe|pendel|loftslem/.test(t.type)) continue; const c = CATALOG[t.type]; if (!c) continue;
     const q = (t.rot || 0) % 180 === 90, w = q ? t.d : t.w, d = q ? t.w : t.d, x0 = t.x - w / 2, x1 = t.x + w / 2, y0 = t.y - d / 2, y1 = t.y + d / 2, afs = side === "n" ? B.y1 - y1 : side === "s" ? y0 - B.y0 : side === "e" ? B.x1 - x1 : x0 - B.x0; if (afs > 200) continue;
-    const u = [U(x0, y0), U(x1, y1)].sort((a, b) => a - b), z0 = t.z || 0; ting.push({ id: t.id, u0: u[0], u1: u[1], z0, z1: z0 + (t.h || c.h), type: t.type, navn: c.navn, front: RYG[(((t.rot || 0) % 360) + 360) % 360] === side });
+    const u = [U(x0, y0), U(x1, y1)].sort((a, b) => a - b), z0 = t.z || 0; ting.push({ id: t.id, u0: u[0], u1: u[1], z0, z1: z0 + (t.h || c.h), type: t.type, navn: t.navn || c.navn, front: RYG[(((t.rot || 0) % 360) + 360) % 360] === side });
   }
   return { side, bredde: Math.round(W), hoejde: hoejde || H, aabninger: aabninger.sort((a, b) => a.u0 - b.u0), ting: ting.sort((a, b) => a.u0 - b.u0), mod: VEND[side] };
 }

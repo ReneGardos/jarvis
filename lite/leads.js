@@ -108,7 +108,16 @@ export function mergeLeads(list, nye, afvist = []) {
     if (out.some((l) => (n.cvr && String(l.cvr) === String(n.cvr)) || low(l.navn) === low(n.navn))) continue;
     out.push({ id: uid(), status: "ny", oprettet: today(), ...n }); added++;
   }
-  return { list: out.slice(-500), added };
+  return { list: plads(out), added };
+}
+
+/** Højst MAKS firmaer: de dårligste, du aldrig har rørt, ryger først. Ren funktion. */
+export const MAKS = 1000;
+export function plads(list) {
+  if (list.length <= MAKS) return list;
+  const roert = (l) => l.status !== "ny" || l.opkald?.length || l.note || l.ring_igen;
+  const ud = new Set(list.filter((l) => !roert(l)).sort((a, b) => (a.score || 0) - (b.score || 0)).slice(0, list.length - MAKS));
+  return list.filter((l) => !ud.has(l));
 }
 
 export function findLead(list, q) {
@@ -225,10 +234,10 @@ export async function leadResearch(a, deps) {
   const t = L(), profil = setProfil(a), q = String(a.lead || a.navn || "").trim();
   if (!profil.tilbud) return { ok: false, text: "Hvad vil du sælge til dem? Så ved jeg, hvad jeg skal kigge efter." };
   if (!q || /^alle/i.test(q)) {
-    const ids = t.list.filter((l) => !l.reklamebeskyttet && l.status !== "nej" && (a.igen || !l.rapport || l.rapport.tilbud !== profil.tilbud.slice(0, 120))).map((l) => l.id);
+    const ids = t.list.filter((l) => !l.reklamebeskyttet && l.status !== "nej" && (a.igen || !l.rapport || l.rapport.tilbud !== profil.tilbud.slice(0, 120))).sort((x, y) => (y.score || 0) - (x.score || 0)).map((l) => l.id), rest = ids.length - K.PR_GANG;
     if (!ids.length) return { ok: false, text: t.list.length ? "Alle dine leads er undersøgt." : "Du har ingen leads endnu. Sig, hvilke firmaer jeg skal finde." };
-    undersoegISkjul(ids, deps);
-    return { ok: true, text: `Jeg undersøger ${ids.length} firmaer nu, ét ad gangen, og siger til, når jeg er færdig. Lad appen være åben.` };
+    undersoegISkjul(ids.slice(0, K.PR_GANG), deps, deps.efter);
+    return { ok: true, text: `Jeg undersøger ${rest > 0 ? `de ${K.PR_GANG} bedste` : `${ids.length} firmaer`} nu, ét ad gangen, og siger til, når jeg er færdig. Lad appen være åben.${rest > 0 ? ` ${rest} venter til næste gang.` : ""}` };
   }
   let l = findLead(t.list, q);
   if (!l) { const r = await leadAdd({ navn: q }, deps); if (!r.ok) return r; l = findLead(t.list, q) || t.list[t.list.length - 1]; }
@@ -241,8 +250,37 @@ export async function leadResearch(a, deps) {
   return { ok: true, html: leadHtml(l), text: `${l.navn}: ${l.score}/10. ${l.rapport.behov || l.hvorfor || ""}`.trim() };
 }
 
+// ---------------- Daglige søgninger ----------------
+const jagtId = (j) => [j.branche, j.omraade].map((x) => low(x).trim()).join("|");
+function saetJagt(j) { const t = L(); t.jagter = [...(t.jagter || []).filter((x) => jagtId(x) !== jagtId(j)), { ...j, sidst: Date.now() }].slice(-8); save("settings"); }
+export function stopJagt(id) { const t = L(); t.jagter = (t.jagter || []).filter((x) => jagtId(x) !== id); save("settings"); }
+export const jagter = () => (L().jagter || []).map((j) => ({ ...j, id: jagtId(j) }));
+/** Kører dem, der ikke har kørt i 20 timer, og undersøger de næste på listen. Kaldes, når appen åbnes. */
+export async function koerJagter(deps, nu = Date.now()) {
+  const t = L(); let nye = 0;
+  for (const j of t.jagter || []) {
+    if (nu - (j.sidst || 0) < 20 * 3600_000) continue;
+    j.sidst = nu; save("settings");                                   // først: to faner må ikke køre den samme
+    try { const r = await leadFind({ ...j, undersoeg: false }, deps); nye += r.fundet?.length || 0; } catch { /* prøver igen i morgen */ }
+  }
+  if (nye) deps.sig?.(`Dagens søgning fandt ${nye} nye ${nye === 1 ? "firma" : "firmaer"}. Jeg undersøger de bedste nu.`);
+  if ((t.jagter || []).length && L().profil.tilbud && !K.iGang()) {
+    const ids = L().list.filter((l) => !l.rapport && !l.reklamebeskyttet && l.status === "ny" && !String(l.undersoeg || "").startsWith("fejl")).sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, nye ? K.PR_GANG : 0).map((l) => l.id);
+    if (ids.length) undersoegISkjul(ids, deps);
+  }
+  return nye;
+}
+
+/** "Hvilke søgninger kører?" / "stop søgningen efter tandlæger". */
+export async function leadHunt(a) {
+  const l = jagter();
+  if (a.stop) { const q = low(a.stop), x = l.filter((j) => q === "alle" || j.id.includes(q) || q.includes(low(j.branche))); x.forEach((j) => stopJagt(j.id)); return { ok: !!x.length, text: x.length ? `Stoppet: ${x.map((j) => `${j.branche} i ${j.omraade}`).join(", ")}.` : "Den søgning kender jeg ikke." }; }
+  return { ok: true, text: l.length ? `Jeg søger hver dag efter: ${l.map((j) => `${j.branche} i ${j.omraade}`).join(", ")}.` : 'Ingen daglige søgninger endnu. Sig fx "find tandlæger i Viborg hver dag".' };
+}
+
 // ---------------- Chat-værktøjer ----------------
 const L = () => (state.settings.leads ||= { list: [], profil: {} });
+export { STATUS_TXT };
 const setProfil = (a) => { const p = L().profil; for (const k of ["tilbud", "branche", "omraade"]) if (a[k]) p[k] = String(a[k]).slice(0, 300); return p; };
 
 /** `sted` = adressen, vi fandt firmaet på. null = brugeren har selv skrevet navnet, så CVR-svaret vises, som det er. */
@@ -259,29 +297,40 @@ export async function leadFind(a, deps) {
   const t = L(), profil = setProfil(a);
   const branche = String(a.branche || "").trim(), omraade = String(a.omraade || "").trim();
   if (!branche) return { ok: false, text: "Hvilken slags firmaer leder du efter? Fx tømrere i Viborg eller tandlæger i Aarhus" };
-  const antal = Math.max(1, Math.min(25, Number(a.antal) || 6));
-  // 1) Jarvis' egen firmasøger på åbne kortdata (ingen konto). 2) Websøgning som reserve, når kortet ikke kender branchen/området.
-  let kort = [], kilde = "";
-  if (deps.places) { try { const k = await deps.places(branche, omraade, { km: Number(a.km) || 0 }); kort = k?.places || []; if (kort.length) kilde = "kort"; } catch { /* reserve nedenfor */ } }
-  const r = kort.length >= 2 ? { answer: "", sources: [] } : await deps.api.search(`${branche} ${omraade} firma kontakt`.replace(/\s+/g, " ").trim());
-  let raw = "";
-  if (kort.length >= 2) raw = JSON.stringify({ firmaer: kort.slice(0, antal * 2 + 3 + t.list.length).map((k) => k.navn) });
-  else
-  if (deps.generate) {
-    try { raw = await deps.generate([{ role: "system", content: `Uddrag navnene på konkrete danske firmaer (ikke portaler, lister eller anmeldelsessider) fra teksten. Svar KUN med JSON: {"firmaer":["Navn ApS"]} – højst ${antal + 4}. Opfind ingen navne.` },
-      { role: "user", content: `${String(r.answer || "").slice(0, 3000)}\n\nKilder:\n${(r.sources || []).slice(0, 10).map((s) => `- ${s.title}`).join("\n")}` }], { max_tokens: 400, temperature: 0, json: true }); } catch { /* titlerne må række */ }
+  const antal = Math.max(1, Math.min(100, Number(a.antal) || 10)), grundigt = !!profil.tilbud && !!deps.api?.post && a.undersoeg !== false;
+  // 1) CVR-registret (når loginnet er sat op) og kortet på samme tid. 2) Websøgning, når de ikke giver nok.
+  const S = await import("./leadsources.js");
+  const fund = await S.findAlle({ ...a, antal, kendte: t.list.length }, deps);
+  const kort = fund.firmaer, smalt = Number(a.nye_dage) || Number(a.min_ansatte) || Number(a.max_ansatte);
+  if (smalt && fund.cvr !== "ok") return { ok: false, text: `At søge på antal ansatte eller nystartede kræver CVR-registret. ${fund.cvr === "fejl" ? fund.fejl : "Loginnet til CVR mangler under Konto → Nøgler."}` };
+  let names = kort.map((k) => k.navn);
+  if (kort.length < Math.min(antal, 10) && !smalt) {
+    const spg = [`${branche} ${omraade} firma kontakt`, ...(antal > 10 ? [`${branche} i ${omraade} liste over virksomheder`, `bedste ${branche} nær ${omraade}`] : [])];
+    for (const q of spg) {
+      let r; try { r = await deps.api.search(q.replace(/\s+/g, " ").trim()); } catch { continue; }
+      let raw = "";
+      if (deps.generate) {
+        try { raw = await deps.generate([{ role: "system", content: `Uddrag navnene på konkrete danske firmaer (ikke portaler, lister eller anmeldelsessider) fra teksten. Svar KUN med JSON: {"firmaer":["Navn ApS"]} – højst ${Math.min(30, antal + 4)}. Opfind ingen navne.` },
+          { role: "user", content: `${String(r.answer || "").slice(0, 3000)}\n\nKilder:\n${(r.sources || []).slice(0, 10).map((s) => `- ${s.title}`).join("\n")}` }], { max_tokens: 600, temperature: 0, json: true }); } catch { /* titlerne må række */ }
+      }
+      names.push(...parseNames(raw, /"firmaer"\s*:\s*\[/.test(raw) ? [] : r.sources || []));   // sagde AI'en "ingen", så gæt ikke ud fra titlerne
+      if (new Set(names).size >= antal * 1.5) break;
+    }
   }
-  const names = parseNames(raw, r.sources || []).slice(0, antal * 2 + 3);
+  names = [...new Set(names)];
   if (!names.length) return { ok: false, text: `Jeg fandt ingen firmanavne for "${branche} ${omraade}". Prøv en anden by eller branche – eller sig "tilføj lead <firmanavn>".` };
   const kendt = new Set([...(t.afvist || []), ...t.list.map((l) => noegle(l)), ...t.list.map((l) => low(l.navn))]);
   const nye = [], koe = names.filter((n) => !kendt.has(low(n)));
   let gamle = names.length - koe.length;
+  let loft = false;                                       // det åbne CVR-opslag har et dagligt loft
   const tag = async (n) => {
     const k = kort.find((x) => x.navn === n);
     let l;
-    try { l = await enrich(n, deps, k ? k.adresse || "" : /^\d{4}/.test(omraade) ? omraade.slice(0, 4) : ""); if (k) { l.telefon ||= k.telefon; l.email ||= k.email; l.web = k.web; l.kilde = "kort"; } if (l.status_cvr === "ophørt") return; }
-    catch { if (!k || !(k.telefon || k.email || k.web)) return; l = { navn: k.navn, adresse: k.adresse, telefon: k.telefon, email: k.email, web: k.web, branche, kilde: "kort", ikke_i_cvr: true }; }
-    if (/^https:/i.test(l.web || "") && deps.api?.side) {
+    if (k?.kilde === "cvr") l = { ...k };                  // kommer direkte fra registret: intet at tjekke
+    else if (loft) { if (!k || !(k.telefon || k.email || k.web)) return; l = { navn: k.navn, adresse: k.adresse, telefon: k.telefon, email: k.email, web: k.web, branche, kilde: "kort", ikke_i_cvr: true, cvr_senere: true }; }
+    else try { l = await enrich(n, deps, k ? k.adresse || "" : /^\d{4}/.test(omraade) ? omraade.slice(0, 4) : ""); if (k) { l.telefon ||= k.telefon; l.email ||= k.email; l.web = k.web; l.kilde = "kort"; } if (l.status_cvr === "ophørt") return; }
+    catch (e) { if (/quota|loft|429|403/i.test(String(e?.message))) loft = true; if (!k || !(k.telefon || k.email || k.web)) return; l = { navn: k.navn, adresse: k.adresse, telefon: k.telefon, email: k.email, web: k.web, branche, kilde: "kort", ikke_i_cvr: true, ...(loft ? { cvr_senere: true } : {}) }; }
+    if (!grundigt && /^https:/i.test(l.web || "") && deps.api?.side) {
       try { const p = await deps.api.side(l.web), f = fraSide(p.text); l.om = f.om; l.telefon ||= f.telefon; l.email ||= (p.emails || [])[0] || ""; } catch { /* siden er en bonus */ }
     }
     if (kendt.has(noegle(l)) || kendt.has(low(l.navn))) gamle++;
@@ -289,7 +338,7 @@ export async function leadFind(a, deps) {
   };
   await Promise.all([0, 1, 2].map(async () => { while (koe.length && nye.length < antal) await tag(koe.shift()); }));
   if (!nye.length && gamle) return { ok: false, text: `De ${gamle} firmaer, jeg fandt, har du allerede på listen eller har fjernet. Prøv en anden by, et større område eller en anden slags firma.` };
-  if (nye.length && profil.tilbud && deps.generate) {
+  if (nye.length && nye.length <= 30 && profil.tilbud && deps.generate) {
     for (let i = 0; i < nye.length; i += 10) {
       const del = nye.slice(i, i + 10);
       try { for (const v of parseRank(await deps.generate(rankPrompt(del, profil), { max_tokens: 1200, temperature: 0.2, json: true }), del.length)) Object.assign(del[v.i], { fit: v.fit, hvorfor: v.hvorfor, krog: v.krog }); } catch { /* så gælder den faste score */ }
@@ -300,10 +349,18 @@ export async function leadFind(a, deps) {
   const m = mergeLeads(t.list, nye, t.afvist);
   t.list = m.list; save("settings");
   const vist = nye.map((n) => findLead(t.list, String(n.cvr || n.navn))).filter(Boolean).sort((x, y) => y.score - x.score);
-  const ids = vist.filter((l) => !l.reklamebeskyttet).map((l) => l.id), grundig = !!profil.tilbud && !!deps.api?.post && a.undersoeg !== false && ids.length > 0;
+  const kan = vist.filter((l) => !l.reklamebeskyttet).map((l) => l.id), ids = kan.slice(0, K.PR_GANG), grundig = grundigt && ids.length > 0;
+  if (a.dagligt) saetJagt({ branche, omraade, km: Number(a.km) || 0, antal, tilbud: profil.tilbud || "", min_ansatte: Number(a.min_ansatte) || 0, max_ansatte: Number(a.max_ansatte) || 0, nye_dage: Number(a.nye_dage) || 0 });
   if (grundig) undersoegISkjul(ids, deps, deps.efter);
-  return { ok: true, fundet: vist.map((l) => l.id), html: listHtml(vist, { limit: 25 }),
-    text: `Fandt ${nye.length} firmaer (${m.added} nye på listen). Bedst: ${vist.slice(0, 3).map((l) => `${l.navn} ${l.score}/10`).join(", ")}.${kilde === "kort" ? " Fundet på åbne kortdata (OpenStreetMap) – ikke alle firmaer står der." : ""}${vist.some((l) => l.reklamebeskyttet) ? ` ${vist.filter((l) => l.reklamebeskyttet).length} er reklamebeskyttede og kan ikke få mail.` : ""}${profil.tilbud ? "" : " Fortæl mig, hvad du sælger, så bliver scoren og udkastene bedre."} ${vist.some((l) => l.ikke_i_cvr) ? ` ${vist.filter((l) => l.ikke_i_cvr).length} kunne jeg ikke genkende i CVR – tjek dem selv for reklamebeskyttelse.` : ""} ${grundig ? ` Nu undersøger jeg dem grundigt, ét ad gangen, og siger til, når jeg er færdig. Lad appen være åben.` : profil.tilbud ? "" : " Fortæl mig, hvad du sælger, så undersøger jeg dem også."} Ring dem op fra Telefon → Call center, eller sig "skriv udkast til <firma>".` };
+  const besk = vist.filter((l) => l.reklamebeskyttet).length, ukendt = vist.filter((l) => l.ikke_i_cvr).length;
+  return { ok: true, fundet: vist.map((l) => l.id), html: listHtml(vist, { limit: 25 }), text: [
+    `Fandt ${nye.length} ${nye.length === 1 ? "firma" : "firmaer"} (${m.added} nye på listen). Bedst: ${vist.slice(0, 3).map((l) => `${l.navn} ${l.score}/10`).join(", ")}.`,
+    fund.cvr === "ok" ? `${fund.tal.cvr} kom direkte fra CVR.` : fund.tal.kort ? "Fundet på åbne kortdata (OpenStreetMap) – ikke alle firmaer står der." : "",
+    fund.cvr === "fejl" ? `CVR kunne ikke bruges: ${fund.fejl}.` : "",
+    besk ? `${besk} er reklamebeskyttede og må ikke kontaktes med reklame.` : "",
+    ukendt ? `${ukendt} kunne jeg ikke genkende i CVR – tjek dem selv for reklamebeskyttelse.` : "",
+    grundig ? `Nu undersøger jeg ${kan.length > ids.length ? `de ${ids.length} bedste` : "dem"} grundigt, ét ad gangen, og siger til, når jeg er færdig. Lad appen være åben.` : profil.tilbud ? "" : "Fortæl mig, hvad du sælger, så undersøger jeg dem også.",
+    a.dagligt ? "Jeg søger igen hver dag, når du åbner appen." : "", 'Ring dem op fra Telefon → Call center, eller sig "skriv udkast til <firma>".'].filter(Boolean).join(" ") };
 }
 
 export async function leadAdd(a, deps) {

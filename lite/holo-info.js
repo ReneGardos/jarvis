@@ -95,7 +95,7 @@ export function inspect(m, pick) {
 }
 
 export const polyArea = (pts) => Math.abs((pts || []).reduce((a, p, i) => { const q = pts[(i + 1) % pts.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
-export const outHeight = (type) => (/garage/i.test(type || "") ? 2500 : /carport|overdæk/i.test(type || "") ? 2300 : 2200);
+export const outHeight = (type) => (type === "Huset" ? 3000 : /garage/i.test(type || "") ? 2500 : /carport|overdæk/i.test(type || "") ? 2300 : 2200);
 
 /** Glaspartier (udestue): fire hjørner pr. rude i mm, midt i væggen. */
 export function glassPanes(m) {

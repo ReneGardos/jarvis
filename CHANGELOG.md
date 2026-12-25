@@ -1,12 +1,60 @@
 # Changelog
 
-## App v404 – Jarvis udvikler sig selv
+## App v410 – Jarvis udvikler sig selv
 - **Selvkørende udvikling** (System → Udvikling, øverst): Jarvis finder selv forbedringer på din ønskeliste, på GitHub og på nettet, bygger dem, retter testfejl og giver besked, når de er klar. Højst én ny i døgnet og højst tre, der venter på dig. Skriv et mål, tilføj ønsker (også GitHub-links), eller tryk "Find og byg en forbedring nu".
 - **"Udgiv selv"** er slået fra. Slår du det til, udgives dine egne ønsker uden dit tryk, når alle tests er grønne. Idéer og kode fra GitHub og nettet og ændringer i sikkerhedsfiler venter altid på dig.
 - **Selvændring virker nu med de gratis modeller:** Jarvis vælger en model, der kan rumme opgaven, og skifter selv til den næste, når ét loft er nået. Store filer (style.css er over 700 kB) vises som uddrag, og Jarvis kan bede om at se mere.
 - "Hent nyeste fra main" klarer, at andre ændringer også har hævet app-versionen.
 - Fejl vises med årsag og gemmes i loggen. Ryger forbindelsen undervejs, venter appen på, at serveren bliver færdig.
 - `/api/cron/selftest-selfdev` prøver hele vejen mod rigtig GitHub og AI og lukker prøven igen.
+
+## App v409 – Tegning: flere professionelle værktøjer, L-formede rum og carport på stolper
+- **Bue** gennem tre punkter, **vinkelmål** i grader og **revisionssky** (Tegn-menuen). Kommandoer: BU, VM, SKY.
+- **Revisioner som i Revit:** giv skyen et bogstav og skriv, hvad der er ændret. Listen med bogstav, dato og tekst kommer over titelfeltet på tegningen.
+- **Parallel, række og spejl** på det, du har tegnet: knapper i panelet, eller skriv `o 300`, `ar 4x500`, `mi`, `ro`, `co 500` med delen valgt.
+- Skravering viser arealet, og en bue viser radius og længde.
+- **L-formede rum:** "tegn en L-formet stue på 6 x 5 m med hak på 2 x 2 i nordøst". Uden hjørne vælger Jarvis det, der koster færrest døre, vinduer og møbler, og flytter et vindue, der sad i hakket.
+- **Carport på stolper:** åbne fag i fuld højde hele vejen rundt, også i 3D. "…med skur" giver et lukket skur bagest med dør.
+- Frie streger og noter kan ses på både lyst og mørkt papir.
+- Rettet: på iPad nåede Tegn-menuen ned under skrivefeltet.
+
+## Boligcases bliver færdige, også når Plandata ikke svarer (app v408)
+
+- Gennemgangen ventede på lokalplan-opslag hos Plandata for hver bolig og løb tør for tid ("Serveren svarer ikke"). Nu laver den ét prøveopslag: svarer Plandata ikke, regnes byggeretten efter BR18's standard. Ellers bruges højst 8 sek. pr. opslag og 60 sek. i alt.
+- Resultatet fortæller, hvad der måtte undværes (markedstal, lokalplaner).
+- Når Jarvis selv henter boligerne for et postnummer, dækker området hele postnummeret (12 km) i stedet for 3 km fra midten.
+
+## v407 – Leads i stor skala
+
+- **Direkte fra CVR-registret:** med et gratis login henter Jarvis firmaer ud fra branche, område, antal ansatte og startdato, fx nystartede firmaer den sidste måned. Reklamebeskyttede hentes slet ikke.
+- **Op til 100 firmaer ad gangen**, i en by, et postnummer, en landsdel eller hele landet. CVR, kort og websøgning slås sammen uden dubletter.
+- **Daglige søgninger:** sæt hak ved "Søg igen hver dag", eller sig "find tandlæger i Viborg hver dag". Jarvis finder kun nye og undersøger de bedste.
+- **Alle dine firmaer på én liste** med søgning, filtre og "Hent til Excel".
+- **Mailudkast** skrives sammen med undersøgelsen, og sælger du hjemmesider, sammenlignes firmaets side med andre i samme branche.
+- **Rettet:** overskrifter fra jobopslag og artikler kunne ende som firmaer.
+
+## App v406 – Tegning: tegn frit, egne lag og komponenter – og adressen virker for carport og skur
+- **Tegn** (ny knap): linje, firkant, cirkel, note med pil, skravering og "Skravér et rum" med ét tryk. Farve, stregtype, tykkelse, mønster og afstand kan rettes, og punkterne kan trækkes. Kommandolinjen kender LI, FR, CI, NO, SK, SR og KO.
+- **Egne lag** (Lag): opret, farv, skjul og lås. Hver etage har sine egne streger; lagene er fælles.
+- **Egne komponenter** (Indret): markér vægge, møbler og streger og gem dem, eller lav en ting med egne mål. Ligger klar i alle tegninger.
+- Det hele kommer med på papir og i DXF på egne lag.
+- **Adresse på carport, skur og anneks:** det rigtige hus hentes fra kortet, og bygningen stilles ved siden af. Vælg side med ét tryk. Før læste Jarvis carporten som huset og gav op.
+- Mangler skellet, siges den rigtige årsag (fx at Datafordeler-nøglen ikke er sat ind).
+- Rettet: værktøjsmenuen på telefon lå bag panelet, så "Rumtekst" ikke kunne trykkes.
+
+## App v405 – Tegning: skriv adressen, og tegn på den rigtige grund
+- **Fra adresse** (nålen øverst i Tegning): skriv adressen, så kommer luftfotoet. "Find selv" lader Jarvis finde bygningerne; under "Jeg vælger" trykker du på taget eller trækker en kasse om det. Vælg gerne flere, og sæt om det er hus, garage, carport eller skur.
+- **Markeringen rettes ind:** en løs kasse drejes og flyttes, til den følger tagets kanter. Hjørner og sider kan trækkes bagefter, og alt kan fortrydes.
+- **Tegn på grunden:** arket er grunden i stedet for et uendeligt lærred. Slå det og luftfotoet til og fra under Lag. Mangler skellet, tegner du grunden på luftfotoet.
+- Tegn huset, start en tom tegning på grunden, eller læg grunden om den tegning, du har. Den gamle tegning bliver liggende under Alle projekter.
+- **Rettet:** på telefon dækkede "+" for Lag-knappen i Plan.
+
+## v404 – Styring: se og styr dine computere fra telefon, tablet og computer
+- **Ét kontrolcenter:** Siden Computer er blevet til Styring. Se computerens skærm live, tryk, skriv, rul og zoom – og giv ordrer med stemmen.
+- **Fortsæt overalt:** Start på telefonen, følg med på tabletten, og tag styringen på computeren. Opgaver, agenter og godkendelser er de samme alle steder.
+- **Windows og Linux:** Hjælperen virker nu også dér, og en server i skyen kan få sin egen virtuelle skærm.
+- **Nødstop, pause og rettigheder:** Stop alt med ét tryk, sæt opgaver på pause, og vælg pr. computer, hvad Jarvis må.
+- **Filer:** Hent, læg op, omdøb og ryd op i de mapper, computeren deler.
 
 ## v403 – Ny samtalemenu: overskuelig, hurtig at finde rundt i, og flere funktioner
 

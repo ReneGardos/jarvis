@@ -16,7 +16,7 @@ export function levelView(m, k) {
   const ax = annexRects(m), lav = (w) => ax.length > 0 && isAnnexWall(m, w, ax), tyk = ext.find((w) => !lav(w))?.thickness || 300, naht = ax.length ? annexSeams(m, ax).map(klip).map((s) => ({ ...s, type: "int", facade: true, naht: true, thickness: tyk, openings: [] })) : [];
   const walls = [...ext.map((w, i) => (lav(w) ? null : { ...w, openings: clone(lv.ext?.[i]) || (w.openings || []).map(upperOpenings) })).filter(Boolean), ...naht, ...(lv.walls ? clone(lv.walls) : clone(ints))];
   const { levels, floors, ...rest } = m;
-  return { ...rest, walls, labels: clone(lv.labels) || clone(m.labels) || [], items: clone(lv.items) || [], nedefra: (k > 1 ? m.levels?.[k - 1]?.items || [] : m.items || []).filter((t) => t.type === "trappe").map((t) => ({ w: 900, d: 3000, ...t })), _level: k };
+  return { ...rest, walls, labels: clone(lv.labels) || clone(m.labels) || [], items: clone(lv.items) || [], detalje: clone(lv.detalje) || [], nedefra: (k > 1 ? m.levels?.[k - 1]?.items || [] : m.items || []).filter((t) => t.type === "trappe").map((t) => ({ w: 900, d: 3000, ...t })), _level: k };
 }
 
 // Gem en rettet etageplan tilbage i huset. Ydervæggenes placering kan ikke flyttes fra en øvre etage – kun deres vinduer.
@@ -26,7 +26,8 @@ export function mergeLevel(m, k, edited) {
   const same = eExt.length === ext.length && eExt.every((w, i) => Math.abs(w.x1 - ext[i].x1) + Math.abs(w.y1 - ext[i].y1) + Math.abs(w.x2 - ext[i].x2) + Math.abs(w.y2 - ext[i].y2) < 2);
   const prev = m.levels?.[k] || {};
   const lv = { ...(prev.trappe ? { trappe: prev.trappe } : {}), ...(prev.floeje ? { floeje: prev.floeje } : {}), ext: same ? alle.map((w, i) => (lav(w) ? prev.ext?.[i] || [] : clone(eExt[ext.indexOf(w)].openings) || [])) : prev.ext, walls: clone((edited.walls || []).filter((w) => w.type === "int" && !w.naht)), labels: clone(edited.labels) || [], items: clone(edited.items) || [] };
-  return { ...m, levels: { ...(m.levels || {}), [k]: lv } };
+  if (edited.detalje?.length) lv.detalje = clone(edited.detalje);
+  return { ...m, ...(edited.lag ? { lag: clone(edited.lag) } : {}), ...(edited.rev ? { rev: clone(edited.rev) } : {}), levels: { ...(m.levels || {}), [k]: lv } };
 }
 
 // Sæt en trappe i øvre plan samme sted som i stueplanet, så hullet i dækket passer

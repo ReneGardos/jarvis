@@ -12,7 +12,13 @@ REPO="https://github.com/ReneGardos/jarvis.git"
 VENV="$HOME/.jarvis-mac/venv"
 PLIST="$HOME/Library/LaunchAgents/dk.jarvis.mac.plist"
 
-[ "$(uname)" = "Darwin" ] || { echo "Jarvis til Mac virker kun på en Mac."; exit 1; }
+# Linux (egen computer eller server i skyen) har sit eget script med samme linje
+if [ "$(uname)" = "Linux" ]; then
+  if [ -f "$(dirname "$0")/get-linux.sh" ]; then exec bash "$(dirname "$0")/get-linux.sh" "$@"; fi
+  curl -fsSL https://raw.githubusercontent.com/ReneGardos/jarvis/main/mac/get-linux.sh | bash -s -- "$@"
+  exit $?
+fi
+[ "$(uname)" = "Darwin" ] || { echo "Brug get.ps1 på Windows. Dette script er til Mac og Linux."; exit 1; }
 if ! xcode-select -p >/dev/null 2>&1; then
   echo "Din Mac mangler Apples udviklerværktøjer (git og Python)."
   echo "Et vindue åbner nu: tryk 'Installer' og vent (ca. 5 min.). Kør så den samme kommando igen."
