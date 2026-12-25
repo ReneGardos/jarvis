@@ -1,5 +1,14 @@
 # Changelog
 
+## App v401 – Tegning: tegn frit, egne lag og komponenter – og adressen virker for carport og skur
+- **Tegn** (ny knap): linje, firkant, cirkel, note med pil, skravering og "Skravér et rum" med ét tryk. Farve, stregtype, tykkelse, mønster og afstand kan rettes, og punkterne kan trækkes. Kommandolinjen kender LI, FR, CI, NO, SK, SR og KO.
+- **Egne lag** (Lag): opret, farv, skjul og lås. Hver etage har sine egne streger; lagene er fælles.
+- **Egne komponenter** (Indret): markér vægge, møbler og streger og gem dem, eller lav en ting med egne mål. Ligger klar i alle tegninger.
+- Det hele kommer med på papir og i DXF på egne lag.
+- **Adresse på carport, skur og anneks:** det rigtige hus hentes fra kortet, og bygningen stilles ved siden af. Vælg side med ét tryk. Før læste Jarvis carporten som huset og gav op.
+- Mangler skellet, siges den rigtige årsag (fx at Datafordeler-nøglen ikke er sat ind).
+- Rettet: værktøjsmenuen på telefon lå bag panelet, så "Rumtekst" ikke kunne trykkes.
+
 ## App v400 – Tegning: ikke kun huse, og meget mere at rette i
 - **Tegn hvad du vil:** badeværelse, toilet, køkken, værelse, kontor, butik, lager, lejlighed, skur, garage, carport, anneks, drivhus, sauna m.m. "Tegn et badeværelse på 2,4 x 2,5 m med badekar og to vaske" virker i chatten, med tale og i Tegning, uden AI. Eller vælg under ⋯ → Tegn noget nyt.
 - **Præcise mål:** rum får de indvendige mål, du siger, og små bygninger de udvendige. Før blev et bad på 2,4 x 2,5 m til 2,4 x 3,6 m med sadeltag. Et rum inde i en bygning har nu hverken tag, facader eller have.

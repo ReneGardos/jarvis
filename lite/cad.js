@@ -1,3 +1,4 @@
+import { detaljeDXF } from "./detalje.js";
 import { roofPlan, buildRoof, roofHeightAt, REM, roofOH, roofModels, slabRects } from "./roof3d.js";
 import { roofThickness } from "./cad-build.js";
 // CAD-motor: parametrisk bygningsmodel → præcis geometri → DXF (2D + 3D), IFC4 og OBJ.
@@ -501,11 +502,11 @@ function addRoof(m, b, addV, quad) {
 // ---------------- DXF (AutoCAD R12 ASCII – importeres af AutoCAD, Revit, BricsCAD, LibreCAD) ----------------
 const LAYERS = { walls: ["WALL", 7], openings: ["OPENING", 3], doors: ["DOOR", 5], windows: ["WINDOW", 4], dims: ["DIM", 1], text: ["TEXT", 2], slab: ["SLAB", 8], roof: ["ROOF", 6] };
 
-function dxfHeader() {
-  const tbl = Object.values(LAYERS).map(([name, col]) =>
+function dxfHeader(egne = []) {
+  const tbl = [...Object.values(LAYERS), ...egne].map(([name, col]) =>
     `0\nLAYER\n2\n${name}\n70\n0\n62\n${col}\n6\nCONTINUOUS`).join("\n");
   return `0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n9\n$DWGCODEPAGE\n3\nANSI_1252\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n` +
-    `0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n${Object.keys(LAYERS).length}\n${tbl}\n0\nENDTAB\n0\nENDSEC\n` +
+    `0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n${Object.keys(LAYERS).length + egne.length}\n${tbl}\n0\nENDTAB\n0\nENDSEC\n` +
     `0\nSECTION\n2\nENTITIES\n`;
 }
 const dxfLine = (p0, p1, layer) => `0\nLINE\n8\n${layer}\n10\n${r3(p0[0])}\n20\n${r3(p0[1])}\n30\n0\n11\n${r3(p1[0])}\n21\n${r3(p1[1])}\n31\n0\n`;
@@ -518,8 +519,8 @@ const dxfText = (x, y, h, s, layer) => `0\nTEXT\n8\n${layer}\n10\n${r3(x)}\n20\n
 
 /** 2D-plantegning som DXF. */
 export function toDXF(m) {
-  const L = plan2d(m);
-  let s = dxfHeader();
+  const L = plan2d(m), D = m.detalje?.length ? detaljeDXF(m) : null;
+  let s = dxfHeader(D ? D.lag.map((l) => [l.navn, l.farve]) : []);
   for (const seg of L.walls) s += dxfLine(seg[0], seg[1], LAYERS.walls[0]);
   for (const seg of L.openings) s += dxfLine(seg[0], seg[1], LAYERS.openings[0]);
   for (const seg of L.doors) s += seg.length > 2 ? dxfPoly(seg, LAYERS.doors[0]) : dxfLine(seg[0], seg[1], LAYERS.doors[0]);
@@ -529,6 +530,7 @@ export function toDXF(m) {
     s += dxfText(d.mid[0] + (d.dir === "v" ? -250 : 0), d.mid[1] + (d.dir === "h" ? 120 : 0), 180, d.txt, LAYERS.dims[0]);
   }
   for (const t of L.text) s += dxfText(t.x, t.y, t.h, t.text, LAYERS.text[0]);
+  if (D) { for (const l of D.linjer) s += dxfLine(l.a, l.b, l.lag); for (const c of D.cirkler) s += `0\nCIRCLE\n8\n${c.lag}\n10\n${r3(c.x)}\n20\n${r3(c.y)}\n30\n0\n40\n${r3(c.r)}\n`; for (const t of D.tekster) s += dxfText(t.x, t.y, t.h, t.t, t.lag); }
   return s + "0\nENDSEC\n0\nEOF\n";
 }
 

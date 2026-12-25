@@ -306,16 +306,19 @@ export function renderDrawing(host) {
   $("#cadFloors").onclick = () => { const mm = getModel(), n = (floorsOf(mm) % 3) + 1; closeMenu(); const o = applyOps(mm, [{ op: "etager", antal: n }]); setModel(o.changed ? o.m : { ...mm, floors: n }); refresh(); $("#cadMsg").textContent = ""; toast(n === 2 && o.m.levels?.[1]?.walls ? "Huset har en 1. sal med trappe. En ingeniør skal vurdere, om huset kan bære den." : n === 1 ? "Huset er nu i ét plan" : `Huset har nu ${n} etager. Den øverste er en kopi af stueplanen uden trappe.`); $("#cadFloors").textContent = `Etager: ${n} – skift`;  };
   // Beskedboksen over tegningen kan altid lukkes med et tryk
   { const msg = $("#cadMsg"); if (msg && !msg.dataset.luk) { msg.dataset.luk = "1"; msg.title = "Tryk for at lukke"; msg.addEventListener("click", () => (msg.textContent = "")); } }
-  $("#cadAddr").onclick = () => { closeMenu(); const cur = getModel(); if (!cur.walls?.length) return toast("Tegn eller hent et hus først");
-    cadSheet("Sæt adresse på tegningen", `<p class="muted" style="margin:0 0 10px">Skriv adressen – vælg et af forslagene. Jarvis henter skel og udhuse på grunden og lægger dem om huset.</p>
-      <form id="cadAddrForm" autocomplete="off" style="display:grid;gap:10px"><input id="cadAddrIn" placeholder="fx Skovvej 4, 8800 Viborg" value="${esc(cur.site?.adresse || "")}" style="width:100%"/><button class="btn primary" type="submit">Hent grund og udhuse</button></form><p id="cadAddrMsg" class="muted" style="margin:10px 0 0" aria-live="polite"></p>`, async (ov) => {
-      const inp = ov.querySelector("#cadAddrIn"), out = ov.querySelector("#cadAddrMsg"), form = ov.querySelector("#cadAddrForm");
+  // Carport eller skur: vælg, hvilken side af huset den skal stå på
+  const sideKnapper = (m) => (m.site?.udhuse || []).some((u) => u.hus) ? `<p style="margin:12px 0 6px"><b>Hvor skal den stå ved huset?</b></p><div class="pe-ebtns" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${[["vest", "Venstre"], ["nord", "Ovenfor"], ["syd", "Nedenfor"], ["oest", "Højre"]].map(([k, n]) => `<button type="button" class="btn ghost sm" data-side="${k}" aria-pressed="${m.site.side === k}">${n}</button>`).join("")}</div><p class="muted" data-sidetxt aria-live="polite" style="margin:8px 0 0"></p>` : "";
+  const sideWire = (ov) => ov.querySelectorAll("[data-side]").forEach((b) => (b.onclick = async () => { const S = await import("./site-attach.js"); try { const r = S.stilVed(getModel(), b.dataset.side); setModel(r.m); refresh(); editor?.fit?.(); ov.querySelector("[data-sidetxt]").textContent = r.tekst; ov.querySelectorAll("[data-side]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); } catch (e) { toast(e.message); } }));
+  $("#cadAddr").onclick = () => { closeMenu(); const cur = getModel(); if (!cur.walls?.length) return toast("Tegn eller hent et hus først"); const ob = cur.meta?.objekt?.slags === "ude" ? (cur.meta.objekt.navn || "bygningen").toLowerCase() : "";
+    cadSheet("Sæt adresse på tegningen", `<p class="muted" style="margin:0 0 10px">${ob ? `Skriv adressen – vælg et af forslagene. Jarvis henter huset og grunden fra kortet og stiller tegningen (${esc(ob)}) ved siden af huset.` : "Skriv adressen – vælg et af forslagene. Jarvis henter skel og udhuse på grunden og lægger dem om huset."}</p>
+      <form id="cadAddrForm" autocomplete="off" style="display:grid;gap:10px"><input id="cadAddrIn" placeholder="fx Skovvej 4, 8800 Viborg" value="${esc(cur.site?.adresse || "")}" style="width:100%"/><button class="btn primary" type="submit">${ob ? "Hent hus og grund" : "Hent grund og udhuse"}</button></form>${ob ? sideKnapper(cur) : ""}<p id="cadAddrMsg" class="muted" style="margin:10px 0 0" aria-live="polite"></p>`, async (ov) => {
+      sideWire(ov); const inp = ov.querySelector("#cadAddrIn"), out = ov.querySelector("#cadAddrMsg"), form = ov.querySelector("#cadAddrForm");
       try { const { attachAddressSuggest } = await import("./addr-suggest.js"); attachAddressSuggest(inp, { onPick: () => form.requestSubmit() }); } catch {}
       setTimeout(() => inp.focus(), 60);
       form.onsubmit = async (e) => { e.preventDefault(); const adr = inp.value.trim(); if (!adr) return; out.textContent = "⏳ Henter kortdata for " + adr + " …"; form.querySelector("button").disabled = true;
         try { const { api } = await import("./account.js"), S = await import("./site-attach.js"), d = await api(`/api/property/dossier?adresse=${encodeURIComponent(adr)}`, { timeoutMs: 60000 }), r = S.attachSite(getModel(), d);
           if (r.fejl) { out.textContent = "⚠️ " + r.fejl; form.querySelector("button").disabled = false; return; }
-          setModel(r.m); refresh(); ov.remove(); cadSheet("Adressen er sat på", `<p>✓ ${esc(r.tekst)}</p><ul class="pi-why">${r.noter.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`);
+          setModel(r.m); refresh(); if (r.valg) editor?.fit?.(); ov.remove(); cadSheet("Adressen er sat på", `<p>✓ ${esc(r.tekst)}</p><ul class="pi-why">${r.noter.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>${r.valg ? sideKnapper(r.m) : ""}`, sideWire);
         } catch (err) { out.textContent = "⚠️ Adressen kunne ikke hentes: " + (err.message || err); form.querySelector("button").disabled = false; } }; }); };
   $("#cadUdhus").onclick = async () => { closeMenu(); const us = getModel().site?.udhuse || []; if (!us.length) return toast("Der er ingen udhuse på tegningen – sæt adressen på først");
     let i = 0; if (us.length > 1) { const v = prompt("Hvilket udhus?\n" + us.map((u, k) => `${k + 1}: ${u.type}${u.areal ? " (" + u.areal + " m²)" : ""}`).join("\n"), "1"); i = Math.max(0, Math.min(us.length - 1, (parseInt(v, 10) || 1) - 1)); if (v == null) return; }
@@ -1638,7 +1641,7 @@ function build3d(THREE, host, m, quick) {
   for (const u of m.site?.udhuse || []) {
     try {
       const shape = new THREE.Shape(u.pts.map(([x, y]) => new THREE.Vector2(x, y)));
-      const open = /carport|overdækning/i.test(u.type), hh = /garage/i.test(u.type) ? 2500 : open ? 2300 : 2200;
+      const open = /carport|overdækning/i.test(u.type), hh = u.hus ? 3000 : /garage/i.test(u.type) ? 2500 : open ? 2300 : 2200;
       const g = new THREE.ExtrudeGeometry(shape, { depth: open ? 150 : hh, bevelEnabled: false });
       g.rotateX(-Math.PI / 2);
       const o = new THREE.Mesh(g, mat(open ? 0x6d6a66 : /drivhus/i.test(u.type) ? 0xbfe3ee : 0xa8a196, { roughness: 0.9, transparent: /drivhus/i.test(u.type), opacity: 0.6 }));

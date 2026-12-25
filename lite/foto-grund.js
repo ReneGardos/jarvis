@@ -43,7 +43,7 @@ export function grundTing(m0, m, T, THREE) {
   // Udhuse fra kortet eller luftfotoet
   for (const u of m0.site?.udhuse || []) {
     let P = (u.pts || []).filter((p) => Number.isFinite(p?.[0]) && Number.isFinite(p?.[1])).map(([x, y]) => [x, y]); if (P.length > 1 && Math.hypot(P[0][0] - P.at(-1)[0], P[0][1] - P.at(-1)[1]) < 5) P = P.slice(0, -1); if (P.length < 3) continue;
-    const type = u.type || "", aaben = /carport|overdækning/i.test(type), hus = /drivhus/i.test(type), H = /garage/i.test(type) ? 2500 : aaben ? 2300 : 2200, b = ram(P), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, n = P.length;
+    const type = u.type || "", aaben = /carport|overdækning/i.test(type), hus = /drivhus/i.test(type), H = u.hus ? 3000 : /garage/i.test(type) ? 2500 : aaben ? 2300 : 2200, b = ram(P), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, n = P.length;
     let F; try { F = THREE.ShapeUtils.triangulateShape(P.map((p) => new THREE.Vector2(p[0], p[1])), []); } catch { continue; }
     const klods = (Q, z0, z1) => ({ pts: [...Q.map((p) => [...p, z0]), ...Q.map((p) => [...p, z1])], faces: [...F.map((f) => [f[2], f[1], f[0]]), ...F.map((f) => f.map((i) => i + n)), ...Q.map((_, i) => [i, (i + 1) % n, ((i + 1) % n) + n, i + n])] }), stoer = (e) => P.map(([x, y]) => { const l = Math.hypot(x - cx, y - cy) || 1; return [x + ((x - cx) / l) * e, y + ((y - cy) / l) * e]; });
     if (aaben) { for (const [x, y] of stoer(-120)) add("stolpe", midt(x, y, 100, 100, JORD, H - 151)); add("udtag", klods(P, H - 150, H)); }

@@ -1,6 +1,7 @@
 // Plantegning som et rigtigt tegningsark: rum med navn og areal (fundet ud fra væggene), målkæder på alle facader
 // (åbninger, indervægge, samlet mål), snitlinjer, nordpil, målestok og titelfelt – til skærm og print i 1:100.
 // Rene funktioner (testes i node). Mål i mm, y opad.
+import { boks as detBoks, detaljeSVG, synlige } from "./detalje.js";
 import { bounds, plan2d, wallGeom, stacked, annexRects } from "./cad.js";
 import { planLayers, roofThickness } from "./cad-build.js";
 import { symbolSVG } from "./cad-items.js";
@@ -190,6 +191,7 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
   // Rum
   const rooms = detectRooms(m, 50);
   for (const r of rooms) parts.push(`<rect x="${(r.bbox.x0 - 25).toFixed(0)}" y="${Y(r.bbox.y1 + 25).toFixed(0)}" width="${(r.bbox.x1 - r.bbox.x0 + 50).toFixed(0)}" height="${(r.bbox.y1 - r.bbox.y0 + 50).toFixed(0)}" fill="${roomTint(r.name)}"/>`);
+  if (m.detalje?.length) parts.push(detaljeSVG(m, { papir: true, maalestok: scale * Math.max(0.9, k), del: "flader" }));
   // Møbler og inventar
   if (m.items?.length) parts.push(`<g fill="none" stroke="#7a7f87">${m.items.map((t) => symbolSVG(t, { sw: lw * 0.75, cls: "sh-item" })).join("")}</g>`);
   // Trappen nedefra: hullet i dækket, stiplet
@@ -258,6 +260,8 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
       ? `<circle cx="${t.x.toFixed(0)}" cy="${Y(t.y).toFixed(0)}" r="${(tf * 1.05).toFixed(0)}" fill="#fff" stroke="${col}" stroke-width="${(lw * 0.6).toFixed(1)}"/><text x="${t.x.toFixed(0)}" y="${(Y(t.y) + tf * 0.36).toFixed(0)}" text-anchor="middle" font-size="${tf.toFixed(0)}" font-weight="700" fill="${col}">${t.code}</text>`
       : `<rect x="${(t.x - tf * 1.25).toFixed(0)}" y="${(Y(t.y) - tf * 0.8).toFixed(0)}" width="${(tf * 2.5).toFixed(0)}" height="${(tf * 1.6).toFixed(0)}" rx="${(tf * 0.25).toFixed(0)}" fill="#fff" stroke="${col}" stroke-width="${(lw * 0.6).toFixed(1)}"/><text x="${t.x.toFixed(0)}" y="${(Y(t.y) + tf * 0.36).toFixed(0)}" text-anchor="middle" font-size="${tf.toFixed(0)}" font-weight="700" fill="${col}">${t.code}</text>`);
   }
+  // Det, brugeren selv har tegnet: noter, linjer og figurer i den stregtykkelse, der er valgt
+  if (m.detalje?.length) parts.push(detaljeSVG(m, { papir: true, maalestok: scale * Math.max(0.9, k), del: "streger" }));
   // Snitlinjer
   const letters = ["A", "B", "C", "D"];
   sections.forEach((sec, i) => {
@@ -268,7 +272,8 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
   // Ramme, nordpil, målestok og titelfelt
   const rowH = fs * 0.95, schRows = ark ? 0 : Math.min(OS.schedule.length, 10), hasNy = !ark && (m.walls || []).some((w) => w.phase === "ny");
   const schH = schRows ? (schRows + 2.6) * rowH + (hasNy ? rowH * 1.6 : 0) : hasNy ? rowH * 2 : 0;
-  const mL = 3800 * Math.max(0.9, k), mR = 3600 * Math.max(0.9, k), mT = 3600 * Math.max(0.9, k), mB0 = ark ? axFar + fs * 4.6 : Math.max(4300 * Math.max(0.9, k), axFar + fs * 5.5), mB = mB0 + (schH ? schH + 400 : 0);
+  const dB = m.detalje?.length ? synlige(m).map(detBoks) : [], ud = (v) => (dB.length ? Math.max(0, v) + 600 : 0),   /* plads til det, der er tegnet uden for huset */
+    mL = Math.max(3800 * Math.max(0.9, k), ud(ob.minX - Math.min(...dB.map((b) => b.x0)))), mR = Math.max(3600 * Math.max(0.9, k), ud(Math.max(...dB.map((b) => b.x1)) - ob.maxX)), mT = Math.max(3600 * Math.max(0.9, k), ud(Math.max(...dB.map((b) => b.y1)) - ob.maxY)), mB0 = ark ? axFar + fs * 4.6 : Math.max(4300 * Math.max(0.9, k), axFar + fs * 5.5), mB = mB0 + (schH ? schH + 400 : 0);
   const vx = ob.minX - mL, vy = -(ob.maxY + mT), vw = ob.w + mL + mR, vh = ob.d + mT + mB;
   const na = 450 * Math.max(0.9, k), nx = ob.maxX + mR * 0.55, ny = Y(ob.maxY + mT * 0.45);
   const north = `<g transform="translate(${nx.toFixed(0)} ${ny.toFixed(0)})"><circle r="${na.toFixed(0)}" fill="none" stroke="#222" stroke-width="${lw}"/><path d="M0 ${(-na * 0.85).toFixed(0)} L${(na * 0.38).toFixed(0)} ${(na * 0.55).toFixed(0)} L0 ${(na * 0.25).toFixed(0)} L${(-na * 0.38).toFixed(0)} ${(na * 0.55).toFixed(0)} Z" fill="#222"/><text y="${(-na * 1.15).toFixed(0)}" text-anchor="middle" font-size="${fs.toFixed(0)}" font-weight="700">N</text></g>`;
@@ -499,11 +504,11 @@ export function sitePlanSVG(m, { title = "Situationsplan", project = "Jarvis-pro
   }
   for (const w of m.walls.filter((x) => x.type !== "int")) parts.push(`<line x1="${w.x1}" y1="${Y(w.y1)}" x2="${w.x2}" y2="${Y(w.y2)}" stroke="${w.phase === "ny" ? "#d0352b" : "#1d2026"}" stroke-width="${w.thickness || 300}" stroke-linecap="square"/>`);
   const ctr = [(ob.minX + ob.maxX) / 2, (ob.minY + ob.maxY) / 2];
-  parts.push(`<text x="${ctr[0].toFixed(0)}" y="${(Y(ctr[1]) + fs * 0.35).toFixed(0)}" font-size="${fs}" text-anchor="middle" fill="#fff" font-weight="700" paint-order="stroke" stroke="#1d2026" stroke-width="${lw * 3}">${m.annex ? "Hus + tilbygning" : "Hus"}</text>`);
+  parts.push(`<text x="${ctr[0].toFixed(0)}" y="${(Y(ctr[1]) + fs * 0.35).toFixed(0)}" font-size="${fs}" text-anchor="middle" fill="#fff" font-weight="700" paint-order="stroke" stroke="#1d2026" stroke-width="${lw * 3}">${m.annex ? "Hus + tilbygning" : String(m.meta?.objekt?.navn || "Hus").replace(/[<&>]/g, "")}</text>`);
   // Afstande til de tre nærmeste skel
   const dist = skelDistances(m).slice(0, 3);
   for (const d of dist) {
-    const bad = d.d < 2500, col = bad ? "#d0352b" : "#1f6fb2", mid = [(d.p[0] + d.f[0]) / 2, (d.p[1] + d.f[1]) / 2];
+    const lille = m.meta?.objekt?.slags === "ude" && m.meta.objekt.type !== "anneks", bad = d.d < 2500 && !lille, col = bad ? "#d0352b" : "#1f6fb2", mid = [(d.p[0] + d.f[0]) / 2, (d.p[1] + d.f[1]) / 2];
     parts.push(`<line x1="${d.p[0].toFixed(0)}" y1="${Y(d.p[1]).toFixed(0)}" x2="${d.f[0].toFixed(0)}" y2="${Y(d.f[1]).toFixed(0)}" stroke="${col}" stroke-width="${lw}" marker-start="url(#sa)" marker-end="url(#sa)"/>`);
     parts.push(`<text x="${mid[0].toFixed(0)}" y="${(Y(mid[1]) - fs * 0.3).toFixed(0)}" font-size="${fs * 0.85}" text-anchor="middle" fill="${col}" font-weight="700" paint-order="stroke" stroke="#fff" stroke-width="${lw * 4}">${(d.d / 1000).toFixed(1).replace(".", ",")} m${bad ? " (< 2,5)" : ""}</text>`);
   }
@@ -516,7 +521,7 @@ export function sitePlanSVG(m, { title = "Situationsplan", project = "Jarvis-pro
   const tx = vb.x + pad * 0.5, ty = vb.y + vb.h - tbH + pad * 0.2, dk = (n, d = 1) => Number(n).toFixed(d).replace(".", ",");
   const lines = [`${title} · 1:200`, project, m.site?.adresse || "", `Grund ${grundA ? dk(grundA, 0) + " m²" : "ukendt"} · bebygget ca. ${dk(husA + udA, 0)} m²${grundA ? ` · ${dk(((husA + udA) / grundA) * 100)} %` : ""}`,
     kl ? `Kloak (fra byggesagsarkivet): brun = spildevand, blå stiplet = regnvand, ○ = brønd, × = stik${kl.note ? " – " + kl.note : ""}` : "",
-    dist.length ? `Mindste afstand til skel: ${dk(dist[0].d / 1000)} m (BR18: min. 2,5 m – ellers særlige krav til højde og facader)` : "Skel ukendt – hent huset via Ejendomsmappen", `Dato ${date.toLocaleDateString("da-DK")}`].filter(Boolean);
+    dist.length ? `Mindste afstand til skel: ${dk(dist[0].d / 1000)} m ${m.meta?.objekt?.slags === "ude" ? "(BR18: nærmere skel end 2,5 m er der særlige krav til højde og længde)" : "(BR18: min. 2,5 m – ellers særlige krav til højde og facader)"}` : "Skel ukendt – hent huset via Ejendomsmappen", `Dato ${date.toLocaleDateString("da-DK")}`].filter(Boolean);
   const tb = `<g font-family="Inter, Arial, sans-serif">${lines.map((t, i) => `<text x="${tx.toFixed(0)}" y="${(ty + fs * (1.3 + i * 1.35)).toFixed(0)}" font-size="${fs * (i ? 0.85 : 1.1)}" font-weight="${i ? 400 : 700}" fill="#222">${t.replace(/[<&>]/g, "")}</text>`).join("")}</g>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" class="cad-sheet-svg" viewBox="${vb.x.toFixed(0)} ${vb.y.toFixed(0)} ${vb.w.toFixed(0)} ${vb.h.toFixed(0)}" width="${(vb.w / 200).toFixed(0)}mm" height="${(vb.h / 200).toFixed(0)}mm" font-family="Inter, Arial, sans-serif">
     <defs><marker id="sa" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto"><circle cx="5" cy="5" r="3" fill="currentColor"/></marker></defs>
