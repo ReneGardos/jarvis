@@ -4,12 +4,15 @@ import { api, backendUrl, token } from "./account.js";
 
 export const phoneStatus = () => api("/api/phone/status");
 export const savePhoneSettings = (s) => api("/api/phone/settings", { method: "PUT", body: s });
+export const listCalls = () => api("/api/phone/calls");
+export const phoneNumbers = () => api("/api/phone/numbers");
+export const saveAnswer = (body) => api("/api/phone/answer", { method: "PUT", body });
 export const callStatus = (id) => api(`/api/phone/calls/${encodeURIComponent(id)}`);
 
 /** Forbered et opkald: serveren svarer med det, der vil ske (nummer, første sætning, stemme). */
-export const previewCall = (to, task, owner = "") => api("/api/phone/call", { method: "POST", body: { to, task, owner, confirmed: false } });
+export const previewCall = (to, task, owner = "", extra = {}) => api("/api/phone/call", { method: "POST", body: { ...extra, to, task, owner, confirmed: false } });
 /** Ring op (efter brugerens ja). */
-export const placeCall = (to, task, owner = "") => api("/api/phone/call", { method: "POST", body: { to, task, owner, confirmed: true } });
+export const placeCall = (to, task, owner = "", extra = {}) => api("/api/phone/call", { method: "POST", body: { ...extra, to, task, owner, confirmed: true } });
 
 /** Send et lydklip til Bland og få en opkaldsstemme. */
 export async function cloneCallVoice(blob, name, { fetchFn = fetch } = {}) {

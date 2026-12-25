@@ -72,7 +72,7 @@ export function wireVoiceCard(root, { go } = {}) {
         <optgroup label="Blands stemmer">${vs.filter((v) => !v.own).map((v) => `<option value="${esc(v.id)}" ${phone.call_voice === v.id ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</optgroup></select></label>
       <label style="margin-top:8px">Dit nummer (det modtageren ser)
         <div class="row" style="gap:6px"><input id="vsFrom" inputmode="tel" placeholder="+45 …" value="${esc(phone.from_number || "")}" style="flex:1" /><button class="btn ghost sm" id="vsFromSave" type="button">Gem</button></div></label>
-      <p class="muted" style="font-size:12px;margin:6px 0 0">Nummeret skal være dit og lagt ind hos Bland (købt hos Bland eller dit eget via Twilio). Tomt = Blands nummer.
+      <p class="muted" style="font-size:12px;margin:6px 0 0">Nummeret skal være dit og lagt ind hos Bland (købt hos Bland eller dit eget via Twilio). Tomt = Blands nummer. Nøglen til eget Twilio-nummer sættes på siden Telefon.
         Jarvis siger altid først, at det er din AI-assistent, der ringer. ${phone.calls_today}/${phone.max_per_day} opkald i dag.
         Bed om et opkald i chatten, fx "ring til Restaurant X på 33 44 55 66 og bestil bord til 4 fredag kl. 19".</p>
       ${phone.error ? `<p class="warnbox" style="font-size:12px">${esc(phone.error)}</p>` : ""}`;

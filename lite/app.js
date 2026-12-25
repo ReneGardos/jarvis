@@ -185,6 +185,7 @@ const RENDER = { images: () => renderImages(view()), animationer: () => onPage(i
   company: () => onPage(import("./company-ui.js"), (C) => C.renderCompany(view(), { go })), bills: () => onPage(import("./bills.js"), (B) => B.renderBills(view())),
   docs: () => onPage(import("./docs-ui.js"), (D) => D.renderDocs(view())),
   job: () => onPage(import("./ansog-ui.js"), (J) => J.renderJob(view())),
+  telefon: () => onPage(import("./phone-ui.js"), (P) => P.renderPhone(view(), { go, deps: ctlDeps() })),
   dev: () => onPage(import("./dev-ui.js"), (D) => D.renderDev(view(), { go })), intel: () => onPage(import("./intel.js"), (I) => I.renderIntel(view())),
   live: () => onPage(import("./live-ui.js"), (L) => L.renderLive(view(), { go })),
   system: () => onPage(import("./system-ui.js"), (S) => S.renderSystem(view(), { go })),
@@ -213,7 +214,7 @@ export function go(t) {
   if (!RENDER[t] && t !== "chat" && (GUIDED[t] || /^[a-z0-9]+$/.test(t)) && typeof openTool === "function" && !go._inTool) { go._inTool = true; try { return openTool(t); } finally { go._inTool = false; } }
   tab = t;
   document.body.dataset.tab = t;
-  const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "indbakke", "status", "forbind", "tasks", "more", "tegning", "bolig", "ejendomme", "invest", "print3d", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev", "animationer", "laerred", "skriv", "grafik", "forbindelser", "job", "intel", "images", "enheder"].includes(t) ? "menu" : t;
+  const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "indbakke", "status", "forbind", "tasks", "more", "tegning", "bolig", "ejendomme", "invest", "print3d", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev", "animationer", "laerred", "skriv", "grafik", "forbindelser", "job", "telefon", "intel", "images", "enheder"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   // Hver side får sit eget, friske #view. Den forrige side mister dermed sin plads på skærmen (isConnected = false),
   // så dens tidsstyrede opdateringer stopper og ikke tegner sig selv oven på den nye side (Live hoppede ellers tilbage).
@@ -326,7 +327,7 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "intel", "images", "enheder"];
+const VIEW_TOOLS = ["bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "telefon", "intel", "images", "enheder"];
 const OWNER_ONLY = ["more", "users", "bills", "company"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
@@ -355,7 +356,7 @@ function openTool(id) {
   if (ASK_TOOLS[id]) { if (sa === undefined && !canTool(id)) return toast("Du har ikke adgang til denne funktion"); document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: ASK_TOOLS[id] })); return; }
   if (sa === true) { if (VIEW_TOOLS.includes(id)) return go(id); if (GUIDED[id]) return askGuided(id); pendingCalc = id; return go("chat"); }
   if (OWNER_ONLY.includes(id) && !isOwner()) return toast("Kun ejeren har adgang til dette");
-  if (!["more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills", "dev", "forbindelser", "live", "system", "infrastruktur", "command", "forbind", "status", "indbakke", "job", "intel", "enheder"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
+  if (!["more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills", "dev", "forbindelser", "live", "system", "infrastruktur", "command", "forbind", "status", "indbakke", "job", "telefon", "intel", "enheder"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
   if (VIEW_TOOLS.includes(id)) return go(id);
   if (GUIDED[id]) return askGuided(id);      // Jarvis spørger dig – ingen formular at udfylde
   pendingCalc = id; go("chat"); // øvrige beregnere indsættes i chatten
@@ -1096,6 +1097,7 @@ function renderChat() {
   $("#toBottom").onclick = () => { stick = true; toBottom("smooth"); };
 
   chatUI = { draw: () => draw(), toBottom: (f) => toBottom(f), chat, conv };
+  let drawnN = -1;
   const draw = () => {
     if (conv.messages.length) { chat.innerHTML = ""; }
     else {
@@ -1116,7 +1118,11 @@ function renderChat() {
         <div class="hero-hint muted">Tryk <b>＋</b> for tegning, kode, beregnere og vejr · vedhæft billeder, video, PDF, Word og Excel · slå <b>Søg</b> til for svar med kilder</div>
       </div>`;
     }
-    conv.messages.forEach((m, i) => chat.appendChild(bubble(m, i, conv)));
+    // Kun nye beskeder glider ind. Tegnes samtalen om (åbning, synkronisering, færdigt svar), står de gamle stille –
+    // ellers animerer Safari (iPad og Mac) alle beskeder på én gang under spring til bunden og viser en blank side.
+    const before = drawnN;
+    conv.messages.forEach((m, i) => { const el = chat.appendChild(bubble(m, i, conv)); if (before < 0 || i < before) el.classList?.add("still"); });
+    drawnN = conv.messages.length;
     markWideTables(chat);
     $("#heroLoad")?.addEventListener("click", quickLoad);
   };
@@ -1549,7 +1555,21 @@ function renderChat() {
     ro.observe(chat);
   }
   chat.querySelectorAll("img").forEach((im) => { if (!im.complete) im.addEventListener("load", () => { if (stick) toBottom(true); }, { once: true }); });
+  // Fejlsøgning: hvor står chatten 3 sek. efter, at en samtale er åbnet? Sendes højst hvert 10. min. til din egen server
+  // (samme sted som tale-rapporterne), så vi kan se, hvad iPad'en og Mac'en faktisk viser – kun tal, aldrig indhold.
+  if (conv.messages.length > 2 && isConnected() && Date.now() - scrollDiagAt > 600000) setTimeout(() => {
+    if (!document.body.contains(chat)) return;
+    scrollDiagAt = Date.now();
+    const se = document.scrollingElement || document.documentElement, ms = chat.querySelectorAll(".msg"), last = ms[ms.length - 1]?.getBoundingClientRect();
+    const box = $("#composer .composer-box")?.getBoundingClientRect(), head = document.querySelector(".top")?.getBoundingClientRect().bottom || 0;
+    const vis = [...ms].filter((x) => { const r = x.getBoundingClientRect(); return r.bottom > head + 20 && r.top < (box?.top || innerHeight) - 20; }).length;
+    const env = { ua: navigator.userAgent.slice(0, 160), w: innerWidth, h: innerHeight, vv: Math.round(visualViewport?.height || 0), touch: navigator.maxTouchPoints || 0, standalone: !!matchMedia("(display-mode: standalone)").matches };
+    const ev = { e: "chat-open", n: conv.messages.length, st: Math.round(se.scrollTop), sy: Math.round(scrollY), sh: se.scrollHeight, ch: Math.round(chat.getBoundingClientRect().height),
+      lastTop: Math.round(last?.top ?? -1), lastBottom: Math.round(last?.bottom ?? -1), boxTop: Math.round(box?.top ?? -1), vis, stick, touched, opacity: getComputedStyle($("#view")).opacity };
+    serverApi("/api/diag/voice", { method: "POST", body: { version: "chat-scroll-1", env, events: [ev] }, timeoutMs: 8000 }).catch(() => {});
+  }, 3000);
 }
+let scrollDiagAt = 0;
 // Kopiér-knap på kodeblokke (alle steder, hvor markdown vises)
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-copycode]"); if (!b) return;
@@ -1561,10 +1581,11 @@ document.addEventListener("click", (e) => {
 const seeCamera = (url, q, cam) => generate([{ role: "system", content: "Du ser et øjebliksbillede fra brugerens eget overvågningskamera. Svar kort på dansk (2-4 sætninger): hvad ses der, er der personer, dyr, køretøjer eller pakker, og er der noget usædvanligt? Gæt ikke på hvem personer er." },
   { role: "user", content: [{ type: "text", text: `Kamera: ${cam || "ukendt"}. ${q ? "Brugeren spurgte: " + q : "Hvad ses der?"}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0.2, max_tokens: 400 });
 const ctlDeps = () => ({ go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), compose: (o) => openComposer(o), generate, see: seeCamera,
-  places: (branche, omraade) => import("./osm.js").then((O) => O.findPlaces(branche, omraade)),   // Jarvis' egen firmasøger (åbne kortdata)
+  places: (branche, omraade, o) => import("./osm.js").then((O) => O.findPlaces(branche, omraade, undefined, o)),   // Jarvis' egen firmasøger (åbne kortdata)
   api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices, network: srvNetwork, approvals: { list: () => srvApi("/api/approvals") },
     seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
     search: (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`),
+    side: (url) => srvApi("/api/ansog/side", { method: "POST", body: { url, kontakt: true } }),
     get: (path) => srvApi(path),
     post: (path, body, opts = {}) => srvApi(path, { method: "POST", body, ...opts }), apps: srvApps } });
 
@@ -2421,7 +2442,7 @@ document.addEventListener("click", (e) => {
   const qs = new URLSearchParams(location.search);
   const shared = [qs.get("share_text"), qs.get("share_url")].filter(Boolean).join("\n").trim();
   const wantsVoice = !/[#?&]bolig=/.test(location.hash + location.search) && /voice/i.test(location.hash + location.search);
-  const hashView = (location.hash.match(/^#(reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|chat|agents|apps|company|forbind|status|indbakke|invest)$/) || [])[1]
+  const hashView = (location.hash.match(/^#(reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|telefon|chat|agents|apps|company|forbind|status|indbakke|invest)$/) || [])[1]
     || (PREVIEW && RENDER[location.hash.slice(1)] ? location.hash.slice(1) : undefined);
   // Bolig: ?bolig=… (bogmærket/iPhone-genvejen på Boligsiden, Boliga m.fl.) eller delt tekst der ligner en boligannonce → boliganalyse i chatten
   // Bogmærket sender siden i #bolig=… (kommer ikke med til serveren, så lange søgesider ikke afvises som "414 URI Too Long"); ?bolig= virker stadig for gamle bogmærker

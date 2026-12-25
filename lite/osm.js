@@ -17,13 +17,17 @@ const MAP = [
   [/bager/, [["shop", "bakery"]]], [/slagter/, [["shop", "butcher"]]], [/blomster/, [["shop", "florist"]]], [/autoværksted|mekaniker|værksted/, [["shop", "car_repair"]]],
   [/bilforhandler/, [["shop", "car"]]], [/cykel/, [["shop", "bicycle"]]], [/hotel/, [["tourism", "hotel"]]], [/fitness|træningscenter/, [["leisure", "fitness_centre"]]],
   [/optiker/, [["shop", "optician"]]], [/apotek/, [["amenity", "pharmacy"]]], [/forsikring/, [["office", "insurance"]]], [/it-?firma|software|webbureau|reklamebureau/, [["office", "it"], ["office", "advertising_agency"]]],
+  [/skole/, [["amenity", "school"]]], [/klinik/, [["amenity", "clinic"], ["healthcare", "clinic"], ["healthcare", "physiotherapist"], ["amenity", "dentist"]]], [/supermarked|dagligvare/, [["shop", "supermarket"]]],
+  [/kontor/, [["office", "company"], ["office", "it"], ["office", "insurance"], ["office", "accountant"], ["office", "lawyer"], ["office", "estate_agent"]]], [/boligforening|boligselskab|ejendomsselskab/, [["office", "property_management"], ["office", "estate_agent"]]],
   [/børnehave|vuggestue/, [["amenity", "kindergarten"]]], [/køreskole/, [["amenity", "driving_school"]]], [/skønhed|kosmetolog/, [["shop", "beauty"]]], [/tøj|butik/, [["shop", "clothes"]]],
 ];
 
 /** Hvilke kort-mærker svarer til branchen? Tom liste = Jarvis kender ikke branchen på kortet. */
 export function osmTags(branche) {
-  const b = String(branche || "").toLowerCase();
-  return (MAP.find(([re]) => re.test(b)) || [null, []])[1];
+  const ud = [];
+  for (const b of String(branche || "").toLowerCase().split(/,|\s+og\s+|\s+eller\s+|\//))   // "tandlæger, klinikker og kontorer" = alle tre
+    for (const m of (MAP.find(([re]) => re.test(b)) || [null, []])[1]) if (!ud.some((x) => x[0] === m[0] && x[1] === m[1])) ud.push(m);
+  return ud;
 }
 
 /** Overpass-forespørgsel for en firkant (syd, vest, nord, øst). Kun tal og kendte mærker kommer med. */
@@ -52,8 +56,14 @@ export function parseOsm(json) {
   return out.sort((a, b) => (!!b.email + !!b.telefon + !!b.web) - (!!a.email + !!a.telefon + !!a.web));
 }
 
+/** Gør firkanten `km` større til alle sider. Ren funktion. */
+export function udvid([s, w, n, e], km = 0) {
+  const k = Math.max(0, Math.min(50, Number(km) || 0)), la = k / 111.2, lo = la / Math.cos(((s + n) / 2) * Math.PI / 180);
+  return [s - la, w - lo, n + la, e + lo];
+}
+
 /** Slå området op (by/postnr.) og hent firmaerne. Returnerer { places, omraade, grund? }. Kaster ikke. */
-export async function findPlaces(branche, omraade, fetchFn = globalThis.fetch) {
+export async function findPlaces(branche, omraade, fetchFn = globalThis.fetch, { km = 0 } = {}) {
   const tags = osmTags(branche);
   if (!tags.length) return { places: [], grund: "ukendt branche" };
   if (!String(omraade || "").trim()) return { places: [], grund: "mangler område" };
@@ -62,7 +72,7 @@ export async function findPlaces(branche, omraade, fetchFn = globalThis.fetch) {
     const hit = (await g.json())?.[0];
     if (!hit?.boundingbox) return { places: [], grund: "ukendt område" };
     const [s, n, w, e] = hit.boundingbox.map(Number);
-    const q = overpassQuery(tags, [s, w, n, e]);
+    const q = overpassQuery(tags, udvid([s, w, n, e], km), 60);
     if (!q) return { places: [], grund: "ukendt område" };
     const r = await fetchFn("https://overpass-api.de/api/interpreter", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "data=" + encodeURIComponent(q) });
     if (!r.ok) return { places: [], grund: "kortet svarer ikke" };

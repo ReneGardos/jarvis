@@ -1,11 +1,28 @@
 # Changelog
 
-## v391 – Ny etage på vinkelhuse
+## v392 – Ny etage på vinkelhuse
 
 - **L-, T- og U-huse kan få en 1. sal med trappe og egne rum.** Etagen lægges over husets største del. Fløjene bliver i ét plan og beholder deres egen tagform, som slutter mod husets mur.
 - **Alle tegninger følger med:** planer, facader, snit, tagplan, spær, 3D og fotobilleder.
 - **Siger ærligt nej**, når fløjens tag ville ramme taget på 1. sal, når et vindue sidder lige dér, hvor etagen skal slutte, og når huset har skrå vægge.
 - **Rettet:** etageareal og rumfang talte garage, udestue og fløj med på alle etager. Bebygget areal i sagsmappen kunne være for stort på vinkelhuse (hele firkanten om huset) og for lille på huse med udestue. Muren over en udestue eller garage blev hvid på fotobilleder.
+
+## v391 – Ingen blank side, når en samtale åbnes på iPad og Mac
+
+- **Rettet:** Når en samtale blev åbnet eller tegnet om, gled ALLE beskeder ind på én gang, og hele siden tonede frem, samtidig med at chatten sprang ned til sidste svar. Det kan Safari (iPad og Mac) ikke følge med til, så siden stod blank, til man selv rullede. Nu står de gamle beskeder stille, og kun nye beskeder glider ind. Chatten tones heller ikke frem, når man skifter til den.
+- **Fejlsøgning:** 3 sekunder efter at en samtale er åbnet, sender appen (højst hvert 10. minut) en lille rapport til din egen server om, hvor chatten står: skærmstørrelse, rulleposition og om sidste besked er synlig. Den indeholder kun tal, aldrig hvad der står i samtalen.
+
+## v390 – Telefon: ring for mig, svar for mig og dit eget call center
+
+- **Ny side: Telefon** (Menu → Dig, eller sig "åbn call center").
+- **Ring for mig:** bestil bord, bestil tid, flyt eller afbestil. Du ser opkaldet, før der ringes, og får svaret på dansk med en knap til kalenderen. Er tiden optaget, siger Jarvis kun ja til en anden, hvis du har givet lov.
+- **Svar for mig:** Jarvis tager telefonen, når du ikke kan, tager imod besked og sender den som notifikation.
+- **Call center:** ringeliste med de bedste firmaer øverst, ét tryk for at ringe, talemanus, og "Hvordan gik det?". Dem, du ikke fik fat i, kommer igen på et andet tidspunkt.
+- **Bedre leads:** op til 25 ad gangen, flere brancher på én gang og større omkreds. Jarvis læser firmaernes hjemmesider og vurderer, hvem der har brug for det, du sælger. Fjernede firmaer kommer ikke igen.
+- **Rettet:** et lead kunne få telefon, mail og reklamebeskyttelse fra et helt andet firma, når CVR kun fandt et navn, der lignede. Dine egne konkurrenter kunne også få høj score.
+- **Rettet:** leads fulgte ikke med mellem telefon, iPad og computer.
+- **Eget dansk nummer via Twilio** virker nu ved opkald (nøglen blev ikke sendt med før).
+- **Godt at vide:** Jarvis' AI-stemme ringer ikke op og sælger uden samtykke (markedsføringslovens § 10). Nye firmaer ringer du selv til.
 
 ## v389 – Ny etage på et hus, du allerede har tegnet
 
