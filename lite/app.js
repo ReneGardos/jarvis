@@ -46,6 +46,7 @@ import { renderComputer } from "./computer-ui.js";
 import { renderMail } from "./mail-ui.js";
 import { installEmailInputs, openComposer } from "./email-ui.js";
 import { emailsInText } from "./email-kit.js";
+import * as Ring from "./ring.js";
 import { groupOfTool, groupsFor, CONTROL_HELP, controlHelpFor, describe as describeCtl, isAuto, parseControl, rerouteProperty, resultHtml, runControl, ACTIONS as CTL } from "./chat-actions.js";
 import { renderPages } from "./pages-ui.js";
 import { apps as srvApps, api as srvApi, automations as srvAutomations, customAgents as srvCustomAgents, jobs as srvJobs, mode as srvMode, mail as srvMail, devices as srvDevices, network as srvNetwork } from "./account.js";
@@ -663,7 +664,7 @@ function updateHeader() {
 }
 
 // ---------------- Chat ----------------
-function currentConv() {
+export function currentConv() {
   let c = state.conversations.find((x) => x.id === state.settings.currentConv);
   if (!c) {
     c = { id: uid(), title: "Ny samtale", agent: state.settings.agent, messages: [], createdAt: Date.now() };
@@ -837,7 +838,29 @@ export const VOICE_RULE = `Brugeren TALER med dig, og dit svar bliver læst høj
 - Mangler du noget for at kunne hjælpe (hvem, hvornår, hvor meget), så spørg om netop det i stedet for at gætte eller holde foredrag.
 - Kræver noget en lang forklaring, så giv konklusionen først og tilbyd at uddybe.
 - Lyder det, brugeren sagde, mærkeligt eller afbrudt (talegenkendelsen kan høre forkert), så sig kort, hvad du forstod, og spørg, om det er rigtigt.`;
+/** Når opkaldet er slut, lander svaret i samtalen (og siges højt, hvis man taler med Jarvis imens). */
+export const sigOmOpkald = (conv) => (t) => {
+  conv.messages.push({ role: "assistant", content: t, ts: Date.now(), sources: [] }); save("conversations");
+  document.dispatchEvent(new CustomEvent("chat-redraw", { detail: { conv, bottom: true } }));
+  dispatchEvent(new CustomEvent("jarvis:opkald", { detail: t }));
+};
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest?.("[data-ring]"); if (!b) return; e.preventDefault();
+  const boks = b.closest("p"); boks.querySelectorAll("button").forEach((x) => (x.disabled = true));
+  const r = await Ring.knap(b.dataset.ring, sigOmOpkald(currentConv()));
+  if (boks.isConnected) boks.outerHTML = `<p>${esc(r.text).replace(/\n/g, "<br>")}</p>${r.html || ""}`;
+});
+
 export async function sendMessage(text, { conv = currentConv(), onToken, onStatus, onThink, research, image, files, voice } = {}) {
+  // Et ja eller nej til et opkald, Jarvis lige har gjort klar – afgøres her og aldrig af AI'en
+  const ringer = image || files?.length ? null : Ring.besked(text, sigOmOpkald(conv));
+  if (ringer) {
+    const bot = { role: "assistant", content: "", ts: Date.now(), agent: conv.agent || state.settings.agent, sources: [], status: "" };
+    conv.messages.push({ role: "user", content: text, ts: Date.now() }, bot); liveBot = bot;
+    bot.content = (await ringer).text; onToken?.(bot.content);
+    finishBot(bot); liveBot = null; save("conversations");
+    return bot.content;
+  }
   const base = conv.agent || state.settings.agent, picked = turnAgent(base, text);
   const agent = picked !== base && canAgent(picked) && AGENTS[picked] ? picked : base;   // mail/kalender i en kodesamtale → assistenten
   const history = historyOf(conv);                       // før den nye besked tilføjes
@@ -1638,7 +1661,9 @@ document.addEventListener("click", (e) => {
 /** Beskriv et kamerabillede ud fra det, brugeren spurgte om (billed-AI'en). */
 const seeCamera = (url, q, cam) => generate([{ role: "system", content: "Du ser et øjebliksbillede fra brugerens eget overvågningskamera. Svar kort på dansk (2-4 sætninger): hvad ses der, er der personer, dyr, køretøjer eller pakker, og er der noget usædvanligt? Gæt ikke på hvem personer er." },
   { role: "user", content: [{ type: "text", text: `Kamera: ${cam || "ukendt"}. ${q ? "Brugeren spurgte: " + q : "Hvad ses der?"}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0.2, max_tokens: 400 });
-const ctlDeps = () => ({ go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), compose: (o) => openComposer(o), generate, see: seeCamera,
+/** Svar på noget, der er kørt i baggrunden: lægges i samtalen, også hvis man er gået videere. */
+const sigISamtalen = (t) => { const conv = currentConv(); conv.messages.push({ role: "assistant", content: t, ts: Date.now(), sources: [] }); save("conversations"); document.dispatchEvent(new CustomEvent("chat-redraw", { detail: { conv, bottom: true } })); toast(t.split("\n")[0], 6000); };
+const ctlDeps = () => ({ sig: sigISamtalen, go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), compose: (o) => openComposer(o), generate, see: seeCamera,
   places: (branche, omraade, o) => import("./osm.js").then((O) => O.findPlaces(branche, omraade, undefined, o)),   // Jarvis' egen firmasøger (åbne kortdata)
   api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices, network: srvNetwork, approvals: { list: () => srvApi("/api/approvals") },
     seo: (url) => srvApi("/api/seo/audit", { method: "POST", body: { url } }),
@@ -1651,11 +1676,14 @@ const ctlDeps = () => ({ go, applyAction, isConnected, isOwner, confirm: (t) => 
  * Talefunktionen: udfør de handlinger i et svar, som er sikre at køre af sig selv (åbn side, find, vis, søg).
  * Alt, der ændrer eller sender noget, køres IKKE her – det skal godkendes i chatten. Returnerer [{ label, ok, text, pending }].
  */
+const ringDeps = (conv, m) => ({ sagt: (conv?.messages || []).slice(0, m ? conv.messages.indexOf(m) : undefined).filter((x) => x.role === "user").slice(-3).map((x) => String(x.content || "")).join("\n"),
+  friskt: Date.now() - (m?.ts || Date.now()) < 120_000, sig: conv ? sigOmOpkald(conv) : null,
+  stopMs: m ? Ring.STOP_MS : 2 * Ring.STOP_MS });   // i tale skal Jarvis nå at sige det højt, før "stop" kan høres
 export async function runVoiceActions(answer) {
   const out = [];
   for (const a of parseControl(answer).slice(0, 3)) {
     if (!isAuto(a)) { out.push({ label: CTL[a.tool].label, pending: true, text: describeCtl(a) }); continue; }
-    let r; try { r = await runControl(a, ctlDeps()); } catch (e) { r = { ok: false, text: e.message || String(e) }; }
+    let r; try { r = await runControl(a, { ...ctlDeps(), ...ringDeps(currentConv()) }); } catch (e) { r = { ok: false, text: e.message || String(e) }; }
     out.push({ label: CTL[a.tool].label, ok: r?.ok !== false, text: String(r?.text || "").slice(0, 600) });
   }
   return out;
@@ -1695,7 +1723,7 @@ async function runCtl(m, j, actions, el, conv = null) {
   try {
     const prevUser = at > 0 ? msgs.slice(Math.max(0, at - 8), at).reverse().find((x) => x.role === "user" && typeof x.image === "string") : null;
     const progress = (txt) => { const c = (el.isConnected ? el : document).querySelector(`[data-ctl="${j}"]`); if (!c) return; let s = c.querySelector(".ctl-prog"); if (!s) { s = document.createElement("div"); s.className = "ctl-prog muted"; c.appendChild(s); } s.textContent = txt; };
-    r = await runControl(actions[j], { ...ctlDeps(), userText, progress, photos: () => (typeof prevUser?.image === "string" && prevUser.image.startsWith("data:image/") ? [prevUser.image] : []),
+    r = await runControl(actions[j], { ...ctlDeps(), userText, ...ringDeps(conv, m), progress, photos: () => (typeof prevUser?.image === "string" && prevUser.image.startsWith("data:image/") ? [prevUser.image] : []),
       files: () => msgs.slice(0, at).reverse().find((x) => x.role === "user" && x.files?.length)?.files || [] });
   } catch (e) { r = { ok: false, text: e.message || String(e) }; }
   delete m._running[j];

@@ -2,6 +2,7 @@
 // skriv en kort, personlig mail i din egen stil → DU godkender og sender én ad gangen → hold styr på svar og opfølgning.
 // Ingen masseudsendelse: Jarvis sender aldrig uden dit tryk, og firmaer med reklamebeskyttelse i CVR kan ikke få en mail herfra.
 import { esc, save, state, uid } from "./core.js";
+import * as K from "./leadcheck.js";
 import { emailProblem, isValidEmail, normalizeEmail } from "./email-kit.js";
 
 export const MAX_ORD = 75;
@@ -166,6 +167,7 @@ export function draftPrompt(l, profil = {}, { examples = [], name = "", opfoelgn
   if (examples.length) sys.push("Sådan plejer afsenderen at skrive (efterlign tone og længde, ikke indhold):\n" + examples.slice(-5).map((e) => `- ${String(e).slice(0, 200)}`).join("\n"));
   const user = [`Afsender: ${name || "(fornavn mangler – slut med 'Venlig hilsen')"}`, `Det afsenderen tilbyder: ${profil.tilbud || "(ikke angivet)"}`,
     `Modtager: ${l.navn}${l.branche ? ` – ${l.branche}` : ""}${l.adresse ? ` – ${l.adresse}` : ""}${l.ansatte ? ` – ${l.ansatte} ansatte` : ""}`,
+    K.fakta(l) ? `Fundet om dem (brug højst ét): ${K.fakta(l)}` : "",
     opfoelgning && l.udkast?.text ? `Den første mail lød:\n${l.udkast.text}` : ""].filter(Boolean).join("\n");
   return [{ role: "system", content: sys.join("\n") }, { role: "user", content: user }];
 }
@@ -202,9 +204,41 @@ export function leadHtml(l) {
   return `<div class="bl-verdict ${l.reklamebeskyttet ? "bad" : tone(l.score)}"><b>${esc(l.navn)}</b> · ${l.score ?? "–"}/10 · ${esc(STATUS_TXT[l.status] || l.status)}</div>
     <p style="font-size:13px">${esc([l.branche, l.adresse, l.ansatte && `${l.ansatte} ansatte`].filter(Boolean).join(" · "))}<br>${kontakt}</p>
     ${(l.why || []).length ? `<ul style="font-size:12.5px">${l.why.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
+    ${K.rapportHtml(l)}
     ${l.udkast?.text ? `<p style="font-size:12.5px;margin-bottom:2px"><b>${esc(l.udkast.subject || "Udkast")}</b> <span class="muted">(${wordCount(l.udkast.text)} ord)</span></p><blockquote style="font-size:13px;white-space:pre-wrap;margin:0 0 8px">${esc(l.udkast.text)}</blockquote>` : ""}
     ${l.kilde === "kort" ? `<p class="muted" style="font-size:11px;margin:0 0 4px">Kontaktoplysninger fra kortet: © OpenStreetMap-bidragydere</p>` : ""}
     <p class="muted" style="font-size:11.5px">${l.reklamebeskyttet ? "Reklamebeskyttet i CVR: Jarvis sender ikke salgsmails hertil." : `Intet er sendt, før du selv siger "send mailen til ${esc(l.navn)}" og godkender. ${LOV}`}</p>`;
+}
+
+/** Sæt firmaer til grundig undersøgelse, og kør i baggrunden. Når alle er færdige, siges det via deps.sig. */
+export function undersoegISkjul(ids, deps, efter) {
+  K.saetIKoe(ids);
+  const p = K.koerKoe(deps, (l) => rescore(l, L().profil), efter);
+  p.then((f) => { if (!f.length) return;
+    const top = f.map((id) => findLead(L().list, id)).filter(Boolean).sort((a, b) => b.score - a.score);
+    deps.sig?.(`Jeg har undersøgt ${top.length} ${top.length === 1 ? "firma" : "firmaer"}. ${top.length > 1 ? "Bedst: " : ""}\n${top.slice(0, 3).map((l) => `**${l.navn}** (${l.score}/10): ${l.rapport?.behov || l.hvorfor || "intet sikkert fundet"}`).join("\n\n")}\n\nSig "vis lead <firma>" for hele rapporten.`); }).catch(() => {});
+  return p;
+}
+
+/** "Undersøg Holm Tandklinik" / "undersøg alle mine leads". */
+export async function leadResearch(a, deps) {
+  const t = L(), profil = setProfil(a), q = String(a.lead || a.navn || "").trim();
+  if (!profil.tilbud) return { ok: false, text: "Hvad vil du sælge til dem? Så ved jeg, hvad jeg skal kigge efter." };
+  if (!q || /^alle/i.test(q)) {
+    const ids = t.list.filter((l) => !l.reklamebeskyttet && l.status !== "nej" && (a.igen || !l.rapport || l.rapport.tilbud !== profil.tilbud.slice(0, 120))).map((l) => l.id);
+    if (!ids.length) return { ok: false, text: t.list.length ? "Alle dine leads er undersøgt." : "Du har ingen leads endnu. Sig, hvilke firmaer jeg skal finde." };
+    undersoegISkjul(ids, deps);
+    return { ok: true, text: `Jeg undersøger ${ids.length} firmaer nu, ét ad gangen, og siger til, når jeg er færdig. Lad appen være åben.` };
+  }
+  let l = findLead(t.list, q);
+  if (!l) { const r = await leadAdd({ navn: q }, deps); if (!r.ok) return r; l = findLead(t.list, q) || t.list[t.list.length - 1]; }
+  if (l.reklamebeskyttet) return { ok: false, text: `${l.navn} er reklamebeskyttet i CVR, så dem må du ikke kontakte med reklame.` };
+  const id = l.id; l.undersoeg = "venter"; save("settings");
+  if (K.iGang()) return { ok: true, text: `${l.navn} er sat i kø. Jeg er i gang med at undersøge andre firmaer.` };
+  await K.koerKoe(deps, (x) => rescore(x, L().profil));
+  l = findLead(L().list, id);
+  if (!l?.rapport || l.undersoeg) return { ok: false, text: `Jeg kunne ikke undersøge ${l?.navn || q}: ${String(l?.undersoeg || "").replace(/^fejl: /, "")}` };
+  return { ok: true, html: leadHtml(l), text: `${l.navn}: ${l.score}/10. ${l.rapport.behov || l.hvorfor || ""}`.trim() };
 }
 
 // ---------------- Chat-værktøjer ----------------
@@ -266,8 +300,10 @@ export async function leadFind(a, deps) {
   const m = mergeLeads(t.list, nye, t.afvist);
   t.list = m.list; save("settings");
   const vist = nye.map((n) => findLead(t.list, String(n.cvr || n.navn))).filter(Boolean).sort((x, y) => y.score - x.score);
+  const ids = vist.filter((l) => !l.reklamebeskyttet).map((l) => l.id), grundig = !!profil.tilbud && !!deps.api?.post && a.undersoeg !== false && ids.length > 0;
+  if (grundig) undersoegISkjul(ids, deps, deps.efter);
   return { ok: true, fundet: vist.map((l) => l.id), html: listHtml(vist, { limit: 25 }),
-    text: `Fandt ${nye.length} firmaer (${m.added} nye på listen). Bedst: ${vist.slice(0, 3).map((l) => `${l.navn} ${l.score}/10`).join(", ")}.${kilde === "kort" ? " Fundet på åbne kortdata (OpenStreetMap) – ikke alle firmaer står der." : ""}${vist.some((l) => l.reklamebeskyttet) ? ` ${vist.filter((l) => l.reklamebeskyttet).length} er reklamebeskyttede og kan ikke få mail.` : ""}${profil.tilbud ? "" : " Fortæl mig, hvad du sælger, så bliver scoren og udkastene bedre."} ${vist.some((l) => l.ikke_i_cvr) ? ` ${vist.filter((l) => l.ikke_i_cvr).length} kunne jeg ikke genkende i CVR – tjek dem selv for reklamebeskyttelse.` : ""} Ring dem op fra Telefon → Call center, eller sig "skriv udkast til <firma>".` };
+    text: `Fandt ${nye.length} firmaer (${m.added} nye på listen). Bedst: ${vist.slice(0, 3).map((l) => `${l.navn} ${l.score}/10`).join(", ")}.${kilde === "kort" ? " Fundet på åbne kortdata (OpenStreetMap) – ikke alle firmaer står der." : ""}${vist.some((l) => l.reklamebeskyttet) ? ` ${vist.filter((l) => l.reklamebeskyttet).length} er reklamebeskyttede og kan ikke få mail.` : ""}${profil.tilbud ? "" : " Fortæl mig, hvad du sælger, så bliver scoren og udkastene bedre."} ${vist.some((l) => l.ikke_i_cvr) ? ` ${vist.filter((l) => l.ikke_i_cvr).length} kunne jeg ikke genkende i CVR – tjek dem selv for reklamebeskyttelse.` : ""} ${grundig ? ` Nu undersøger jeg dem grundigt, ét ad gangen, og siger til, når jeg er færdig. Lad appen være åben.` : profil.tilbud ? "" : " Fortæl mig, hvad du sælger, så undersøger jeg dem også."} Ring dem op fra Telefon → Call center, eller sig "skriv udkast til <firma>".` };
 }
 
 export async function leadAdd(a, deps) {
