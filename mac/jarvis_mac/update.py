@@ -35,6 +35,21 @@ def repo_dir(cfg: dict) -> Path | None:
     return None
 
 
+PACKAGE = "https://github.com/ReneGardos/jarvis/archive/refs/heads/main.zip#subdirectory=mac"
+
+
+def pip_update() -> dict:
+    """Windows og Linux: hent nyeste version direkte fra Jarvis' kodelager ind i hjælperens eget miljø."""
+    import subprocess
+
+    from jarvis_mac.actions import ActionError
+    p = subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--upgrade", "--force-reinstall", "--no-deps", "jarvis-mac @ " + PACKAGE],
+                       capture_output=True, text=True, timeout=600)
+    if p.returncode:
+        raise ActionError("Opdateringen mislykkedes: " + (p.stderr or p.stdout)[-300:])
+    return {"updated": True, "from": "", "to": "", "restart": True}
+
+
 def self_update(a, ctx) -> dict:
     """Handling (og automatisk ved start): git pull + pip install. Genstart sker bagefter (kode 75 → launchd)."""
     from jarvis_mac.actions import ActionError
@@ -54,7 +69,7 @@ def maybe_update(cfg: dict, latest: str, current: str, ctx) -> bool:
     if not cfg.get("auto_update", True) or not newer(latest, current):
         return False
     try:
-        r = self_update({}, ctx)
+        r = pip_update() if getattr(ctx, "pc", False) and not repo_dir(cfg) and sys.prefix != sys.base_prefix else self_update({}, ctx)
         log.info("Opdateret %s → %s", r["from"], r["to"])
         return bool(r["updated"])
     except Exception as e:  # noqa: BLE001 – en mislykket opdatering må aldrig stoppe hjælperen

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import (JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text,
+from sqlalchemy import (JSON, BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text,
                         UniqueConstraint, func, true as sa_true)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -508,6 +508,56 @@ class DeviceAction(Owned, Base):
     approval: Mapped[str] = mapped_column(String(12), default="", server_default="")         # "" / pending / approved / rejected
     idempotency_key: Mapped[str] = mapped_column(String(64), default="", server_default="", index=True)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Universel styring: pause/stop fra appen og de skridt, computeren har meldt
+    control: Mapped[str] = mapped_column(String(10), default="", server_default="")          # "" / pause / stop
+    progress: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")          # [{at, text}] – de seneste 60
+
+
+# ---------- Universel styring: levende skærm og fjernstyring (app/services/remote.py) ----------
+class RemoteSession(Owned, Base):
+    """En fjernsession til én computer. Alle brugerens enheder kan se med; én ad gangen styrer."""
+    __tablename__ = "remote_sessions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(10), default="open", index=True)              # open / paused / closed
+    controller: Mapped[str] = mapped_column(String(40), default="", server_default="")       # den enhed, der styrer
+    controller_name: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    quality: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")           # {w, fps}
+    reason: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    device_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class RemoteViewer(Owned, Base):
+    __tablename__ = "remote_viewers"
+    __table_args__ = (UniqueConstraint("session_id", "client", name="uq_remote_viewer"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[int] = mapped_column(ForeignKey("remote_sessions.id", ondelete="CASCADE"), index=True)
+    client: Mapped[str] = mapped_column(String(40))
+    name: Mapped[str] = mapped_column(String(60), default="")
+    instance: Mapped[str] = mapped_column(String(20), default="")                            # hvilken server-instans seeren hænger på
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class RemoteFrame(Owned, Base):
+    """Kun det SENESTE billede pr. session. UNLOGGED: skrives aldrig i Postgres' log eller backup."""
+    __tablename__ = "remote_frames"
+    __table_args__ = {"prefixes": ["UNLOGGED"]}
+    session_id: Mapped[int] = mapped_column(ForeignKey("remote_sessions.id", ondelete="CASCADE"), primary_key=True)
+    n: Mapped[int] = mapped_column(BigInteger, default=0)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class RemoteInput(Owned, Base):
+    """Mus og tastatur på vej til computeren (slettes, når de er hentet). UNLOGGED som billederne."""
+    __tablename__ = "remote_inputs"
+    __table_args__ = {"prefixes": ["UNLOGGED"]}
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[int] = mapped_column(ForeignKey("remote_sessions.id", ondelete="CASCADE"), index=True)
+    events: Mapped[list] = mapped_column(JSON, default=list)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 # ---------- 3.3: Personlig mail (IMAP/SMTP med app-adgangskode) ----------

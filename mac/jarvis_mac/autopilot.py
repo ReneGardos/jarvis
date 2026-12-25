@@ -206,8 +206,9 @@ def frontmost_app(ctx: Ctx) -> str:
 
 
 # ------------------------------------------------------------------ selve løkken
-def run(goal: str, ctx: Ctx, ask, tell, *, start_url: str = "", max_steps: int = 30, io=None) -> dict:
+def run(goal: str, ctx: Ctx, ask, tell, *, start_url: str = "", max_steps: int = 30, io=None, tick=None) -> dict:
     """ask(goal, app, elements, history, step, max_steps) -> AI-tekst · tell(text) -> giver besked på telefonen.
+    tick(linje) kaldes før hvert skridt: melder fremdrift, venter ved pause og stopper opgaven, når du trykker stop.
     io kan udskiftes i tests (observe/click/scroll/paste/key/open/sleep/app/shell)."""
     io = io or MacIO(ctx)
     if blocked(goal):
@@ -221,6 +222,8 @@ def run(goal: str, ctx: Ctx, ask, tell, *, start_url: str = "", max_steps: int =
         history.append(f"åbnede {start_url}")
         io.sleep(3)
     for step in range(1, max_steps + 1):
+        if tick:
+            tick(history[-1] if history else "ser på skærmen")
         els, img = io.observe()
         try:
             s = parse_step(ask(goal, io.app(), [{k: e[k] for k in ("id", "text", "x", "y")} for e in els], history, step, max_steps))
@@ -231,6 +234,8 @@ def run(goal: str, ctx: Ctx, ask, tell, *, start_url: str = "", max_steps: int =
             if bad >= 3:
                 raise ActionError("AI'en gav ikke brugbare skridt – prøv igen, eller beskriv opgaven mere præcist") from None
             continue
+        if tick and s["do"] not in ("done", "fail"):
+            tick("")                          # blev der trykket stop, mens AI'en tænkte, udføres skridtet ikke
         sig = json.dumps(s, sort_keys=True, ensure_ascii=False)
         repeats = repeats + 1 if sig == last and s["do"] not in ("wait",) else 0
         last = sig

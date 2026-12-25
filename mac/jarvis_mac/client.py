@@ -49,6 +49,20 @@ class Client:
     def next(self, wait: int = 20) -> list[dict]:
         return self.call("GET", f"/api/device/next?wait={wait}", timeout=wait + 20) or []
 
+    def progress(self, action_id: int, line: str = "") -> str:
+        """Meld et skridt i en opgave. Svaret er, hvad du har trykket i appen: "" · "pause" · "stop"."""
+        return str((self.call("POST", f"/api/device/actions/{action_id}/progress", {"line": line[:300]}, timeout=20) or {}).get("control") or "")
+
+    def exchange(self, session: int, body: bytes) -> dict:
+        """Fjernsession uden WebSocket: send ét billede, få ventende mus/tastatur tilbage."""
+        req = urllib.request.Request(f"{self.server}/api/remote/device/{int(session)}", data=body, method="POST",
+                                     headers={"Content-Type": "application/octet-stream", "User-Agent": "jarvis-mac", "X-Device-Token": self.token})
+        try:
+            with urllib.request.urlopen(req, timeout=30, context=_ctx()) as r:  # noqa: S310
+                return json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            raise ServerError(e.code, e.read()[:200].decode(errors="replace")) from None
+
     def report(self, action_id: int, ok: bool, result: dict, error: str = "") -> None:
         self.call("POST", f"/api/device/actions/{action_id}/result", {"ok": ok, "result": result, "error": error[:3900]},
                   timeout=60)
