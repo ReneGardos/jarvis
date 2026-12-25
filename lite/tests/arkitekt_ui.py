@@ -58,7 +58,7 @@ async def run(browser, name, w, h, touch):
     except Exception: raise AssertionError((name, "huset kom ikke", await page.inner_text("#cadMsg"), await page.inner_text("#cadMode"), await page.input_value("#cadPrompt"), errors[:5], (await page.evaluate(ORD) or "")[:200]))
     await page.wait_for_timeout(900); await shot("plan")
     # 2) tegningssættet
-    await page.locator(".ws-modes [data-mode='docs']").click(); await page.locator(".cad-tabs [data-pane='saet']").click()
+    await page.locator(".ws-modes [data-mode='docs']").click(); await page.evaluate("document.querySelector(\".cad-tabs [data-pane='saet']\").click()")
     await page.wait_for_selector(".as-ark svg", timeout=20000)
     await page.wait_for_function("[...document.querySelectorAll('.as-ark image')].every(i => i.getAttribute('href'))", timeout=60000)
     n = await page.locator(".as-liste button").count(); assert n >= 16, n

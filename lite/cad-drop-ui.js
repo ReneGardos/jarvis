@@ -60,6 +60,8 @@ function placer(ctx, type, pt) {
   const r = D.slip(ctx.get(), type, pt); if (r.fejl) { ctx.toast("⚠️ " + r.fejl); return null; }
   ctx.set(r.m); ctx.toast(`✓ ${r.tekst}${r.id ? " Træk det for at flytte det." : ""}`); ctx.placed?.(r.id); return r.id;
 }
+/** Gør et element klar: næste tryk på tegningen sætter det ind (bruges af søgefeltet). */
+export function goerKlar(type) { S.armed = type; for (const r of S.roots.values()) { if (r.box.getBoundingClientRect().width) r.ctx.before?.(); r.paint(); } }
 const disarm = () => { S.armed = null; for (const r of S.roots.values()) r.paint(); };
 
 /**
