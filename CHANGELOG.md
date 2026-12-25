@@ -1,5 +1,17 @@
 # Changelog
 
+## v390 – Telefon: ring for mig, svar for mig og dit eget call center
+
+- **Ny side: Telefon** (Menu → Dig, eller sig "åbn call center").
+- **Ring for mig:** bestil bord, bestil tid, flyt eller afbestil. Du ser opkaldet, før der ringes, og får svaret på dansk med en knap til kalenderen. Er tiden optaget, siger Jarvis kun ja til en anden, hvis du har givet lov.
+- **Svar for mig:** Jarvis tager telefonen, når du ikke kan, tager imod besked og sender den som notifikation.
+- **Call center:** ringeliste med de bedste firmaer øverst, ét tryk for at ringe, talemanus, og "Hvordan gik det?". Dem, du ikke fik fat i, kommer igen på et andet tidspunkt.
+- **Bedre leads:** op til 25 ad gangen, flere brancher på én gang og større omkreds. Jarvis læser firmaernes hjemmesider og vurderer, hvem der har brug for det, du sælger. Fjernede firmaer kommer ikke igen.
+- **Rettet:** et lead kunne få telefon, mail og reklamebeskyttelse fra et helt andet firma, når CVR kun fandt et navn, der lignede. Dine egne konkurrenter kunne også få høj score.
+- **Rettet:** leads fulgte ikke med mellem telefon, iPad og computer.
+- **Eget dansk nummer via Twilio** virker nu ved opkald (nøglen blev ikke sendt med før).
+- **Godt at vide:** Jarvis' AI-stemme ringer ikke op og sælger uden samtykke (markedsføringslovens § 10). Nye firmaer ringer du selv til.
+
 ## v389 – Ny etage på et hus, du allerede har tegnet
 
 - **"Læg en etage ovenpå med tre værelser og et bad":** Jarvis finder selv en plads til trappen i stueplanet, hvor døre og gangplads bliver fri, og lægger 1. sal rundt om den med gang, bad og værelser. Stueplanet bliver stående. Menuen Etager gør det samme.
