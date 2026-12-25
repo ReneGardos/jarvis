@@ -139,7 +139,7 @@ async def run(p, name, viewport, wav):
     await page.wait_for_function("!document.querySelector('#skMic').classList.contains('on')", timeout=15000)
     # 3D virker med ting
     await page.locator('[data-skmode="3d"]').click()
-    await page.wait_for_function(f"{SN}.mode === '3d'", timeout=15000)
+    await page.wait_for_selector('.bd-panel[data-kind="model"] .bd-3d canvas', timeout=40000)   # raketten er en rigtig model på Bordet
     await page.wait_for_timeout(800)
     if SHOTS: await page.screenshot(path=str(SHOTS / f"laerred2-3d-{name}.png"))
     w = await page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")

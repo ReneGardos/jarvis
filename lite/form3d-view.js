@@ -68,7 +68,7 @@ export async function mountForm(box, get, { paper = false } = {}) {
   const put = (m) => {
     wipe(body); const k = 620 / Math.max(...m.size, 1), n = m.tri.length, P = new Float32Array(n * 3), C = new Float32Array(n * 3), lin = new Map(); for (let i = 0; i < n; i++) { const v = m.tri[i] * 3; P[i * 3] = m.pos[v] * k; P[i * 3 + 1] = m.pos[v + 2] * k; P[i * 3 + 2] = -m.pos[v + 1] * k; const h = m.col[Math.floor(i / 3)]; let c = lin.get(h); if (!c) lin.set(h, (c = linear(h))); C[i * 3] = c[0]; C[i * 3 + 1] = c[1]; C[i * 3 + 2] = c[2]; }
     const geo = new T.BufferGeometry(); geo.setAttribute("position", new T.BufferAttribute(P, 3)); geo.setAttribute("normal", new T.BufferAttribute(normals(m), 3)); geo.setAttribute("color", new T.BufferAttribute(C, 3));
-    const me = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.46, metalness: 0.0, envMapIntensity: 0.85, clippingPlanes: [clip], side: T.DoubleSide })); me.castShadow = me.receiveShadow = true; body.add(me); three.maal = m.size; three.k = k; return k;
+    const me = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.46, metalness: 0.0, envMapIntensity: 0.85, clippingPlanes: [clip], side: T.DoubleSide })); me.castShadow = me.receiveShadow = true; body.add(me); three.maal = m.size; three.k = k; if (get()?.holo) { const mt = me.material; mt.transparent = true; mt.opacity = 0.3; mt.vertexColors = false; mt.color.set(0x39c8ff); mt.emissive.set(0x1690d8); mt.emissiveIntensity = 0.7; mt.blending = T.AdditiveBlending; mt.depthWrite = false; mt.needsUpdate = true; me.castShadow = false; const ed = new T.LineSegments(new T.EdgesGeometry(geo, 32), new T.LineBasicMaterial({ color: 0x9be8ff, transparent: true, opacity: 0.85, toneMapped: false, clippingPlanes: [clip] })); body.add(ed); } return k;
   };
   const deck = (m, k) => {
     wipe(world); wipe(dims); const big = Math.max(...m.size), step = big > 400 ? 100 : 10, W = Math.max(big * 1.9, step * 4), n = Math.ceil(W / step / 2) * 2, grid = new T.GridHelper(n * step * k, n, 0x2d6f96, 0x17314a); grid.position.y = -0.8; world.add(grid); const floor = new T.Mesh(new T.PlaneGeometry(n * step * k, n * step * k), new T.ShadowMaterial({ opacity: 0.42 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.4; floor.receiveShadow = true; world.add(floor);
@@ -77,7 +77,7 @@ export async function mountForm(box, get, { paper = false } = {}) {
     body.position.y = world.position.y = dims.position.y = -c / 2; three.top = c / 2; three.base = ((Math.hypot(a, b, c) * 0.5) / Math.sin((32 * Math.PI) / 360)) * 0.93 + 55;
   };
   three.build = () => {
-    clearTimeout(later); const spec = get()?.form; if (!spec) return 0; const first = !body.children.length, live = !!spec.live, a = paper ? cache.get(spec)?.[150] || meshOf(spec, 90, letterField) : meshOf(spec, live ? 44 : 64, letterField); if (!a) return 0; deck(a, put(a));
+    clearTimeout(later); const spec = get()?.form; if (!spec) return 0; three.holo = !!get()?.holo; const first = !body.children.length, live = !!spec.live, a = paper ? cache.get(spec)?.[150] || meshOf(spec, 90, letterField) : meshOf(spec, live ? 44 : 64, letterField); if (!a) return 0; deck(a, put(a));
     if (first || live && !grow) grow = performance.now(); box.dataset.ready = String(a.tri.length / 3);
     if (!live && !paper) later = setTimeout(async () => { const f = await fineMesh(spec); if (three.dead || get()?.form !== spec || !f) return; put(f); box.dataset.fine = String(f.tri.length / 3); }, 60);   // først hurtigt, så fint
     return 1;

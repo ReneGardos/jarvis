@@ -4,7 +4,7 @@ Falsk mikrofon (en lydfil med tale-lignende bidder og pauser), falsk talegenkend
 Tjekker:
   1. "Tegn en raket" i chatten åbner lærredet og tegner.
   2. Med stemmen: næste sætning optages og sendes til talegenkendelsen, MENS den forrige stadig tegnes (ingen venten).
-  3. "Lav det om til 3D" skifter til 3D, "lav det om til en video" skifter til video, og videoen bevæger sig.
+  3. 3D-knappen giver en rigtig 3D-model på Bordet, "lav det om til en video" skifter til video, og videoen bevæger sig.
   4. Fortryd og ingen vandret scroll på telefon.
 
 Kør:  python lite/tests/sketch_ui.py [mappe-til-skærmbilleder]
@@ -68,7 +68,7 @@ async def run(p, name, viewport, wav):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     log = []                                   # (tid, hændelse) – rækkefølgen viser, om Jarvis lytter, mens den tegner
-    said = ["giv den røde finner", "lav det om til 3D", "lav det om til en video"]
+    said = ["giv den røde finner", "gør den lidt større", "lav det om til en video"]
     t0 = time.monotonic()
 
     async def stt(route):
@@ -137,7 +137,6 @@ async def run(p, name, viewport, wav):
     modes = await page.evaluate("window.__sk && ((m) => m.snapshot().mode)(window.__sk)")
     assert modes == "video", modes
 
-    # 3D blev vist undervejs (three.js kan ikke hentes uden net her – så vises en besked, men skiftet skete)
     # Video: billedet ændrer sig over tid (raketten letter)
     a = await page.evaluate("document.querySelector('#skCanvas').toDataURL('image/jpeg', 0.5)")
     await page.wait_for_timeout(1500)
@@ -157,17 +156,11 @@ async def run(p, name, viewport, wav):
     await page.locator('[data-sk="undo"]').click()
     await page.wait_for_function(f"window.__sk && ((m) => m.snapshot().scene.shapes.length < {n})(window.__sk)", timeout=10000)
     await page.locator('[data-skmode="3d"]').click()
-    await page.wait_for_function("document.querySelector('#sk3d') && !document.querySelector('#sk3d').hidden && document.querySelector('#sk3d').dataset.ready", timeout=20000)
-    # 3D bygges rigtigt med three.js (ligger i appen): én klods pr. figur (tekst tæller ikke), og der er tegnet noget på lærredet
-    ready = await page.evaluate("document.querySelector('#sk3d').dataset.ready")
-    want = await page.evaluate("window.__sk.snapshot().scene.shapes.filter((s) => s.kind !== 'text' && !(s.opacity < 1)).length")
-    assert ready != "fejl" and int(ready) == want, f"3D: {ready} klodser, ventede {want}"
-    await page.wait_for_timeout(600)
-    lit = await page.evaluate("(() => { const c = document.querySelector('#sk3d canvas'); const g = c.getContext('webgl2') || c.getContext('webgl'); const px = new Uint8Array(4 * 40); const seen = new Set(); for (let i = 0; i < 40; i++) { g.readPixels(Math.floor(c.width * (0.3 + i / 100)), Math.floor(c.height / 2), 1, 1, g.RGBA, g.UNSIGNED_BYTE, px.subarray(i * 4, i * 4 + 4)); seen.add(px[i*4] >> 3 << 10 | px[i*4+1] >> 3 << 5 | px[i*4+2] >> 3); } return seen.size; })()")
-    assert lit > 2, f"3D-billedet er tomt ({lit} farver)"
+    # 3D er en rigtig model: tegningen tages med over på Bordet, og der er tegnet noget
+    await page.wait_for_selector(".bd-panel .bd-3d canvas", timeout=40000); await page.wait_for_timeout(1500)
+    kinds = await page.evaluate("import('./bord-ui.js').then((m) => m.snapshot().board.panels.map((p) => p.kind))"); assert "tegning" in kinds, kinds
     if SHOTS:
         await page.screenshot(path=str(SHOTS / f"laerred-3d-{name}.png"))
-    await page.locator('[data-skmode="2d"]').click()
     # Menuen har lærredet (Mere → Skab og undersøg), og tegningen er der stadig, når man kommer tilbage
     await page.evaluate("import('./app.js').then((m) => m.go('home'))")
     await page.evaluate("document.querySelector('#tabs button[data-tab=menu]').click()")

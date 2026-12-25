@@ -10,7 +10,7 @@ import { expandLib, LIB_NAMES, quickColor, quickCopy, quickDraw, quickOrder } fr
 import { BACK_NAMES, quickBack } from "./sketch-back.js";
 import { quickDrawMove, quickMove } from "./sketch-move.js";
 import { saveFile } from "./grafik-pdf.js";
-import { boardKind } from "./bord.js";
+import { boardIntent, boardKind } from "./bord.js";
 import { quickChain } from "./sketch-chain.js";
 import { mount3d } from "./sketch-view3d.js";
 import { background, canRecord, drawFrame, paintShape, pickMime, recordCanvas } from "./sketch-paint.js";
@@ -89,7 +89,7 @@ export function renderSketch(view, d = {}) {
   root = view.querySelector(".skx");
   root.querySelector("#skMic").onclick = () => deps.voiceTap();
   root.querySelector("#skForm").onsubmit = (e) => { e.preventDefault(); const i = root.querySelector("#skInput"); const t = i.value.trim(); if (!t) return; i.value = ""; hear(t); };
-  root.querySelectorAll("[data-skmode]").forEach((b) => (b.onclick = () => hear(b.dataset.skmode === "2d" ? "tilbage til 2d" : b.dataset.skmode === "3d" ? "lav det om til 3d" : "lav det om til en video", { quiet: true })));
+  root.querySelectorAll("[data-skmode]").forEach((b) => (b.onclick = () => b.dataset.skmode === "3d" && deps.go && tilBordet("lav det om til 3d") ? overTilBordet("lav det om til 3D") : hear(b.dataset.skmode === "2d" ? "tilbage til 2d" : b.dataset.skmode === "3d" ? "lav det om til 3d" : "lav det om til en video", { quiet: true })));
   root.querySelector('[data-sk="undo"]').onclick = () => hear("fortryd", { quiet: true });
   root.querySelector('[data-sk="clear"]').onclick = () => hear("start forfra", { quiet: true });
   root.querySelector('[data-sk="share"]').onclick = async (e) => { const f = lastFilm; if (!f) return; e.currentTarget.hidden = true; const how = await saveFile(f.blob, f.name); setStatus(how === "cancelled" ? "Ikke delt – filmen er stadig hentet til Filer" : "Filmen er delt"); };
@@ -119,6 +119,8 @@ export function micState() {
  */
 export function hear(text, { quiet = false } = {}) {
   const t = wish(text); if (!t) return Promise.resolve();
+  // "lav den om til …": Bordet kan lave tegningen om til hvad som helst – også en rigtig 3D-model
+  if (!quiet && deps.go && tilBordet(t)) return overTilBordet(t);
   // "lav en graf …" / "lav en pdf" / "vis et billede af …" mens lærredet er åbent: tag tegningen med over på Bordet
   if (!quiet && deps.go && (["graf", "dok", "billede", "design", "hus", "ting", "liste", "model"].includes(boardKind(t)) || S().scene.shapes.length && /3 ?-?d.*(?:model|figur|print)|(?:model|figur).*3 ?-?d|^(?:3d-?)?print den/i.test(t))) return import("./bord-ui.js").then((B) => { B.adopt(S().scene, S().mode); deps.go("bord"); return B.hear(t); });
   if (!quiet) showHeard(t);
@@ -134,6 +136,9 @@ export function hear(text, { quiet = false } = {}) {
   return job.done;
 }
 let waiting = null, lastAi = null;
+const somPanel = () => ({ id: "p1", kind: "tegning", title: S().scene.title || "Tegning", scene: S().scene });
+function tilBordet(t) { if (!S().scene.shapes.length) return false; const p = somPanel(), o = boardIntent(t, { n: 1, active: "p1", panels: [p] })?.[0]; return o?.op === "form" || o?.op === "omdan" && !["film", "tegning", "andet"].includes(o.til); }
+const overTilBordet = (t) => queue.then(() => import("./bord-ui.js")).then((B) => { B.adopt(S().scene, "2d"); deps.go("bord"); return B.hear(t); });
 
 async function act(text) {
   const it = sketchIntent(text), s = S();
