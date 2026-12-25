@@ -425,6 +425,7 @@ async def run(browser, name, viewport, mobile):
         print("DBG", await page.evaluate("import('./core.js').then(m => [m.state.projects[0].files['index.html'].match(/<h1.*h1>/)?.[0], document.querySelector('#wsFrame').srcdoc.match(/<h1.*h1>/)?.[0], document.querySelector('#wsMsgs').innerText])"), await fr.locator("h1").evaluate("e => [e.outerHTML, getComputedStyle(e).visibility, JSON.stringify(e.getBoundingClientRect())]")); raise
     assert "Vi gør rent i Viborg." in await fr.locator(".hero").inner_text() and await fr.locator(".bento li").count() == 4
     assert await page.locator("#wsPick[aria-pressed=true]").count() == 1
+    await page.wait_for_timeout(1700)     # den gamle visning ligger ovenpå, til den nye er tegnet
     await fr.locator("h1").click(); await page.wait_for_selector("#wpText")
     await page.click("[data-pa=close]")
     await page.click("#wsMenu"); await page.click("[data-a=kit]")

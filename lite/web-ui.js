@@ -728,7 +728,10 @@ async function refreshPreview(force) {
     const { html, warnings } = buildDoc(p.files, ui.page, { transform: tr, store: ui.stores[p.id] || {}, inspect: true, scroll: ui.scroll });
     warnings.forEach((w) => ui.logs.push({ level: "warn", text: w }));
     // Et nyt vindue hver gang: skiftes srcdoc to gange hurtigt i det samme, kan browseren blive stående på den gamle side
-    const n = f.cloneNode(false); n.srcdoc = html; f.replaceWith(n);
+    const n = f.cloneNode(false); n.srcdoc = html;
+    f.parentElement.querySelectorAll(".old").forEach((o) => o.remove());
+    f.removeAttribute("id"); f.classList.add("old"); f.after(n);              // den gamle bliver stående ovenpå, til den nye er tegnet, så der ikke blinkes hvidt
+    ui.swap = () => { ui.swap = null; f.remove(); }; const mine = ui.swap; setTimeout(() => { if (ui.swap === mine) mine(); else f.remove(); }, 1500);
   } catch (e) { ui.logs.push({ level: "error", text: e.message }); }
   drawLogs(); sizeStage();
 }
@@ -748,7 +751,7 @@ function onFrameMsg(e) {
   if (d.kind === "log") { ui.logs.push({ level: d.level, text: String(d.text).slice(0, 2000) }); if (ui.logs.length > 300) ui.logs.shift(); drawLogs(); }
   else if (d.kind === "store") ui.stores[p.id] = d.data;
   else if (d.kind === "scroll") ui.scroll = Number(d.y) || 0;
-  else if (d.kind === "ready") { if (ui.inspect) { tell({ jarvisCmd: "inspect", on: true }); if (ui.sel != null) setTimeout(() => ui.inspect && ui.sel != null && tell({ jarvisCmd: "select", off: ui.sel }), 500); } }
+  else if (d.kind === "ready") { if (ui.swap) setTimeout(ui.swap, 60); if (ui.inspect) { tell({ jarvisCmd: "inspect", on: true }); if (ui.sel != null) setTimeout(() => ui.inspect && ui.sel != null && tell({ jarvisCmd: "select", off: ui.sel }), 500); } }
   else if (d.kind === "pick") { if (ui.inspect && Number.isInteger(d.off)) { const same = ui.sel === d.off; ui.sel = d.off; ui.css = d.css || {}; if (!same || !$("#wsPanel")?.childElementCount) drawPanel(); } }
   else if (d.kind === "nav") { const t = navTarget(p.files, ui.page, d.href); if (t) goPage(t); else toast(`Siden “${d.href}” findes ikke i projektet`); }
   else if (d.kind === "external") toast("Eksterne links åbnes ikke i forhåndsvisningen");
