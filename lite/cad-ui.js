@@ -58,25 +58,28 @@ function cadSheet(title, html, wire) {
   ov.addEventListener("click", (e) => { if (e.target === ov || e.target.closest("[data-x]")) ov.remove(); });
   document.body.appendChild(ov); wire?.(ov);
 }
+// Carport eller skur: vælg, hvilken side af huset den skal stå på
+const sideKnapper = (m) => (m.site?.udhuse || []).some((u) => u.hus) ? `<p style="margin:12px 0 6px"><b>Hvor skal den stå ved huset?</b></p><div class="pe-ebtns" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${[["vest", "Venstre"], ["nord", "Ovenfor"], ["syd", "Nedenfor"], ["oest", "Højre"]].map(([k, n]) => `<button type="button" class="btn ghost sm" data-side="${k}" aria-pressed="${m.site.side === k}">${n}</button>`).join("")}</div><p class="muted" data-sidetxt aria-live="polite" style="margin:8px 0 0"></p>` : "";
+const sideWire = (ov) => ov.querySelectorAll("[data-side]").forEach((b) => (b.onclick = async () => { const S = await import("./site-attach.js"); try { const r = S.stilVed(getModel(), b.dataset.side); setModel(r.m); refresh(); editor?.fit?.(); ov.querySelector("[data-sidetxt]").textContent = r.tekst; ov.querySelectorAll("[data-side]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); } catch (e) { toast(e.message); } }));
 /** Tegn fra en adresse: luftfoto → bygningerne findes eller vælges → huset, en tom grund eller grunden om den tegning, man har. */
 const dkm = (v) => String(v).replace(".", ",");
 async function fraAdresse(adresse = "") {
   const [U, { api }, H, E, A] = await Promise.all([import("./luft-ui.js"), import("./account.js"), import("./house-auto.js"), import("./ejendom.js"), import("./aerial.js")]);
   const cur = getModel(), frist = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("tog for lang tid")), ms))]);
-  U.openLuft({ api, adresse: adresse || cur.site?.adresse || "", harTegning: !!cur.walls?.length, vis: { ark: state.settings.cadVis?.ark ?? true, foto: state.settings.cadVis?.foto ?? true },
+  U.openLuft({ api, adresse: adresse || cur.site?.adresse || "", harTegning: !!cur.walls?.length, objekt: cur.walls?.length && cur.meta?.objekt?.slags === "ude" ? cur.meta.objekt.navn || "bygningen" : "", vis: { ark: state.settings.cadVis?.ark ?? true, foto: state.settings.cadVis?.foto ?? true },
     autoHouse: (d) => frist(H.autoHouseSmart(d, { api }), 30000), trace: aiReady() ? (d) => frist(A.traceFromAerial(d, { api, generate, aiOk: true }), 45000) : null,
     onDone: async ({ slags, d, valgte, grund, foto, air, vis }) => {
-      const L = await import("./luft-model.js"), F = await import("./luft-foto.js"), { d: n, noter } = L.dossierMed({ ...d, _air: air }, valgte, grund); let m, tekst, noteliste = [...noter];
+      const L = await import("./luft-model.js"), F = await import("./luft-foto.js"), { d: n, noter } = L.dossierMed({ ...d, _air: air }, valgte, grund); let m, tekst, valg = false, noteliste = [...noter];
       if (slags === "hus") {
         try { await frist(H.measureAll(n, E.houseFromDossier), 20000); } catch (e) { console.warn("tagmåling:", e); }
         const r = E.houseFromDossier(n); m = r.model; noteliste.push(...r.notes); const b = bounds(m), t = m.walls.find((w) => w.type !== "int")?.thickness || 0; tekst = `Huset på ${m.site?.adresse || "adressen"} er tegnet: ${dkm(((b.w + t) / 1000).toFixed(1))} × ${dkm(((b.d + t) / 1000).toFixed(1))} m${m.site?.udhuse?.length ? ` og ${m.site.udhuse.length} bygning${m.site.udhuse.length > 1 ? "er" : ""} på grunden` : ""}.`;
       } else if (slags === "grund") { m = L.grundModel(d, valgte, grund, cur); if (!m) throw new Error("Vælg en bygning, eller tegn grunden først"); tekst = `Grunden er klar at tegne på${m.site.grund ? ` (${m.site.grund} m²)` : ""}. Vælg Væg og begynd.`; }
-      else { const { attachSite } = await import("./site-attach.js"), r = attachSite(cur, n); if (r.fejl) throw new Error(r.fejl); m = r.m; tekst = r.tekst; noteliste.push(...r.noter); }
+      else { const { attachSite } = await import("./site-attach.js"), r = attachSite(cur, n); if (r.fejl) throw new Error(r.fejl); m = r.m; tekst = r.tekst; valg = !!r.valg; noteliste.push(...r.noter); }
       m = { ...m, site: { ...(m.site || {}), foto } }; await F.gemFoto(foto, air);
       if (slags !== "om") { autosave(true); state.settings.cadProjectId = newId(); model = null; }   // den tegning, man havde, bliver liggende under Alle projekter
       state.settings.cadVis = vis; const ej = (state.settings.ejendom ||= {}); { const { _air, _dhm, ...let_ } = n; void _air; void _dhm; ej.last = let_; ej.adresse = d.adresse?.adresse || ej.adresse; }
       setModel(m); autosave(true); editor?.vis(vis); refresh(); setPane("plan"); paintProjChip(); toast("✓ " + tekst);
-      if (slags !== "grund" && noteliste.length) cadSheet(slags === "hus" ? "Huset er tegnet" : "Grunden er lagt om tegningen", `<p>✓ ${esc(tekst)}</p><ul class="pi-why">${noteliste.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`);
+      if (slags !== "grund" && noteliste.length) cadSheet(slags === "hus" ? "Huset er tegnet" : valg ? "Stillet ved huset" : "Grunden er lagt om tegningen", `<p>✓ ${esc(tekst)}</p><ul class="pi-why">${noteliste.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${valg ? sideKnapper(m) : ""}`, sideWire);
     } });
 }
 function openAudit() {
@@ -1686,7 +1689,7 @@ function build3d(THREE, host, m, quick) {
   for (const u of m.site?.udhuse || []) {
     try {
       const shape = new THREE.Shape(u.pts.map(([x, y]) => new THREE.Vector2(x, y)));
-      const open = /carport|overdækning/i.test(u.type), hh = /garage/i.test(u.type) ? 2500 : open ? 2300 : 2200;
+      const open = /carport|overdækning/i.test(u.type), hh = u.hus ? 3000 : /garage/i.test(u.type) ? 2500 : open ? 2300 : 2200;
       const g = new THREE.ExtrudeGeometry(shape, { depth: open ? 150 : hh, bevelEnabled: false });
       g.rotateX(-Math.PI / 2);
       const o = new THREE.Mesh(g, mat(open ? 0x6d6a66 : /drivhus/i.test(u.type) ? 0xbfe3ee : 0xa8a196, { roughness: 0.9, transparent: /drivhus/i.test(u.type), opacity: 0.6 }));

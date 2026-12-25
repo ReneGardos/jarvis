@@ -11,7 +11,7 @@ const FARVE = { Hus: "#38c6f4", Garage: "#ffb347", Carport: "#ffb347", Anneks: "
  * Åbn skærmen. deps: api, autoHouse(d) (Jarvis' egen husmåling), trace(d) (AI, kun hvis målingen ikke finder huset),
  * adresse, harTegning, vis {ark, foto}, onDone({ slags: "hus"|"grund"|"om", d, valgte, grund, foto, air, vis }) → tekst eller kaster.
  */
-export function openLuft({ api, autoHouse, trace = null, adresse = "", harTegning = false, vis = {}, onDone }) {
+export function openLuft({ api, autoHouse, trace = null, adresse = "", harTegning = false, objekt = "", vis = {}, onDone }) {
   document.getElementById("luftOv")?.remove();
   const el = document.createElement("div"); el.id = "luftOv"; el.className = "lf"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Tegn fra adresse og luftfoto");
   el.innerHTML = `<header class="lf-top"><button type="button" class="lf-ib" data-a="luk" aria-label="Luk">✕</button>
@@ -24,7 +24,7 @@ export function openLuft({ api, autoHouse, trace = null, adresse = "", harTegnin
       <div class="lf-seg" role="tablist" aria-label="Hvordan skal bygningerne findes?"><button type="button" role="tab" data-m="auto">✨ Find selv</button><button type="button" role="tab" data-m="vaelg">☝️ Jeg vælger</button><button type="button" role="tab" data-m="grund">▱ Grunden</button></div>
       <p class="lf-hint" id="lfHint" aria-live="polite"></p><div class="lf-list" id="lfList"></div><div class="lf-valgt" id="lfValgt"></div>
       <div class="lf-sw"><button type="button" role="switch" data-sw="ark"><i></i><span>Tegn på grunden<small>Arket er grunden – ikke uendeligt</small></span></button><button type="button" role="switch" data-sw="foto"><i></i><span>Luftfoto under tegningen<small>Kan slås til og fra under Lag</small></span></button></div>
-      <div class="lf-acts"><button type="button" class="lf-btn pri" data-go="hus">Tegn huset</button><button type="button" class="lf-btn" data-go="grund">Tom tegning på grunden</button>${harTegning ? `<button type="button" class="lf-btn" data-go="om">Læg grunden om min tegning</button>` : ""}</div></footer>`;
+      <div class="lf-acts"><button type="button" class="lf-btn pri" data-go="hus">Tegn huset</button><button type="button" class="lf-btn" data-go="grund">Tom tegning på grunden</button>${harTegning ? `<button type="button" class="lf-btn" data-go="om">${objekt ? `Stil ${objekt.toLowerCase()} ved huset` : "Læg grunden om min tegning"}</button>` : ""}</div></footer>`;
   document.body.appendChild(el);
   const $ = (s) => el.querySelector(s), stage = $("#lfStage"), world = $("#lfWorld"), svg = $("#lfSvg");
   const V = { ark: vis.ark !== false, foto: vis.foto !== false };
@@ -65,7 +65,7 @@ export function openLuft({ api, autoHouse, trace = null, adresse = "", harTegnin
       : valgte.map((v, i) => `<button type="button" class="lf-chip${i === sel ? " on" : ""}" data-i="${i}" style="--f:${farve(v.type)}"><i></i>${esc(v.type)} · ${dk(m2(v.ring))} m²</button>`).join("") || `<span class="lf-ingen">Ingen bygninger valgt endnu</span>`;
     const v = mode !== "grund" && valgte[sel]; $("#lfValgt").innerHTML = v ? `<label>Er <select data-type aria-label="Bygningens type">${TYPER.map((t) => `<option${t === v.type ? " selected" : ""}>${t}</option>`).join("")}</select></label><span class="lf-maal">${esc(maal(v.ring))}</span><button type="button" class="lf-chip" data-r="ret">⌖ Ret ind</button><button type="button" class="lf-chip fare" data-r="fjern">Fjern</button>` : "";
     for (const s of el.querySelectorAll("[data-sw]")) { const kan = s.dataset.sw === "foto" || kendt; s.setAttribute("aria-checked", String(V[s.dataset.sw] && kan)); s.disabled = !kan; if (s.dataset.sw === "ark") s.querySelector("small").textContent = kan ? "Arket er grunden – ikke uendeligt" : "Tegn grunden først"; }
-    const hus = valgte.some((x) => x.type === "Hus"); $('[data-go="hus"]').disabled = !hus || travl; $('[data-go="grund"]').disabled = !(kendt || valgte.length) || travl; const om = $('[data-go="om"]'); if (om) om.disabled = !(hus && (kendt || valgte.length > 1)) || travl;
+    const hus = valgte.some((x) => x.type === "Hus"); $('[data-go="hus"]').disabled = !hus || travl; $('[data-go="grund"]').disabled = !(kendt || valgte.length) || travl; const om = $('[data-go="om"]'); if (om) om.disabled = !(hus && (objekt || kendt || valgte.length > 1)) || travl;
     $('[data-a="fortryd"]').disabled = !hist.length;
   }
   const alt = () => { tegn(); panel(); };

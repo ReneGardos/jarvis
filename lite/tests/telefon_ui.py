@@ -148,10 +148,19 @@ async def run(p, name, viewport):
     assert "Holm Tandklinik" in await page.inner_text("#ccNu h3")
     assert await page.get_attribute("#ccRing", "href") == "tel:86112233"
     assert await page.locator('[data-lead="c"]').count() == 0
+    await page.click('[data-filter="ikke"]')                    # beskyttede kan ses, men ikke vælges
+    assert await page.locator('[data-lead="c"]').is_disabled() and "Reklamebeskyttet" in await page.inner_text("#ccRows")
+    await page.click('[data-filter="alle"]')
+    await page.fill("#ccSoeg", "revisor")
+    assert await page.locator("#ccRows [data-lead]").count() == 1
+    async with page.expect_download() as dl:
+        await page.click("#ccCsv")
+    assert "Revisor Bak" in pathlib.Path(await (await dl.value).path()).read_text(encoding="utf-8-sig")
+    await page.fill("#ccSoeg", "")
     # Undersøg grundigt: rapporten står på kortet bagefter (sælger hjemmesider → siden måles)
     await page.evaluate("import('./core.js').then(({ state }) => { state.settings.leads.profil.tilbud = 'hjemmesider'; state.settings.leads.list[0].web = 'https://holm.dk'; })")
     await page.click("#ccUnd")
-    await page.get_by_text("Siden er ikke lavet til mobil").wait_for(timeout=90000)
+    await page.locator("#ccNu").get_by_text("Siden er ikke lavet til mobil").first.wait_for(timeout=90000)
     await shot("5-rapport")
     await page.click("#ccSkriv")
     await page.locator(".tf-manus").wait_for(timeout=60000)

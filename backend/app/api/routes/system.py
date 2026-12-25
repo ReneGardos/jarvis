@@ -341,7 +341,7 @@ async def list_secrets(db: AsyncSession = Depends(get_db)):
 
 
 INTERNAL_SECRETS = {"vapid_private_key", "github_app", "github_app_state"}
-INTERNAL_PREFIXES = ("connect:", "cstate:", "devcloud:", "cloudsetup:")   # brugernes forbindelser, login-tilstande og apparat-skyer – aldrig i nøglelisten
+INTERNAL_PREFIXES = ("connect:", "cstate:", "devcloud:", "cloudsetup:", "phone:", "phonehook:")   # brugernes forbindelser, login-tilstande og apparat-skyer – aldrig i nøglelisten
 
 
 def _internal(name: str) -> bool:
