@@ -1,0 +1,212 @@
+"""Styring på RIGTIGE telefon- og tabletbrowsere mod en testserver med en tegnet skærm.
+
+  python lite/tests/styring_device.py ios "iPhone"      Safari i Apples simulator (macOS, safaridriver)
+  python lite/tests/styring_device.py ios "iPad"
+  python lite/tests/styring_device.py android           Chrome på en Android-emulator (adb), rigtige tryk med `adb shell input`
+  python lite/tests/styring_device.py webkit            WebKit fra Playwright i iPhone- og iPad-størrelse
+"""
+import base64, io, json, os, pathlib, re, subprocess, sys, time, urllib.error, urllib.request
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import styring_server as F
+from PIL import Image, ImageDraw
+
+SHOTS = pathlib.Path(os.environ.get("SHOTS") or "/tmp/enheder"); SHOTS.mkdir(parents=True, exist_ok=True)
+st = F.State(); st.devices = [F.device()]
+
+
+def draw(ev=()):
+    draw.log = (getattr(draw, "log", []) + [json.dumps(e, ensure_ascii=False)[:90] for e in ev if e["k"] != "move"])[-14:]
+    im = Image.new("RGB", (1280, 800), "#235")
+    d = ImageDraw.Draw(im)
+    d.rectangle([220, 120, 420, 280], fill="#e93")
+    for i, l in enumerate(draw.log):
+        d.text((500, 60 + i * 40), l.encode("ascii", "replace").decode(), fill="white")
+    b = io.BytesIO(); im.save(b, "JPEG", quality=70); st.push(b.getvalue(), 1280, 800)
+
+
+st.on_input = draw
+draw()
+
+
+def until(fn, what, t=40):
+    end, v = time.time() + t, None
+    while time.time() < end:
+        try:
+            v = fn()
+        except Exception as e:  # noqa: BLE001 – siden kan være ved at indlæse
+            v = None; err = e
+        if v:
+            return v
+        time.sleep(0.25)
+    raise SystemExit(f"FEJL: {what} · {locals().get('err')} · sidste input {st.inputs[-4:]}")
+
+
+INIT = """localStorage.setItem('jarvis_backend_url',%r);localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_device_account','1');
+localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));localStorage.removeItem('jarvis_cc_tab');"""
+
+
+def scenario(d, base, name, want):
+    d.open(base + "/manifest.webmanifest"); d.js(INIT % base); d.open(base + "/index.html#computer")
+    d.js("window.__f=[];addEventListener('error',e=>__f.push(e.message));addEventListener('unhandledrejection',e=>__f.push(String(e.reason)))")
+    until(lambda: d.js("return !!document.querySelector('.sty-pick button')"), "siden åbner", 90)
+    vis = lambda s: d.js(f"const e=document.querySelector({json.dumps(s)});return !!e&&e.getBoundingClientRect().height>0")  # noqa: E731
+    until(lambda: vis("[data-cc=live]"), "knappen Vis skærmen")
+    d.shot(f"{name}-1"); d.tap("[data-cc=live]")
+    until(lambda: d.js("const c=document.querySelector('#ccCanvas');if(!document.querySelector('.sty-stage.on')||c.width!==1280)return false;const p=c.getContext('2d').getImageData(320,200,1,1).data;return p[0]>180&&p[2]<120"), "skærmen vises live")
+    seen = list(st.sessions.values())[-1]
+    assert seen["controller_name"] == want, seen["controller_name"]
+    print("✓ live skærm på", want)
+    time.sleep(1)
+    before = len(st.inputs); d.tap_canvas(0.25, 0.25)
+    c = until(lambda: next((e for e in st.inputs[before:] if e["k"] == "click"), None), "tryk på skærmen")
+    assert abs(c["x"] - 0.25) < 0.02 and abs(c["y"] - 0.25) < 0.03, c
+    print("✓ tryk rammer rigtigt", c)
+    before = len(st.inputs); d.tap("#ccKb"); time.sleep(0.6); d.type("#ccText", "Hej fra Jarvis"); d.tap("#ccType button")
+    until(lambda: any(e.get("v") == "Hej fra Jarvis" for e in st.inputs[before:]), "tekst"); print("✓ tastatur")
+    d.shot(f"{name}-2"); d.js("document.activeElement.blur()"); time.sleep(1)
+    before = len(st.inputs); d.swipe_canvas(0.5, 0.75, 0.5, 0.25)
+    until(lambda: any(e["k"] == "wheel" and e["dy"] < 0 for e in st.inputs[before:]), "stryg = rul"); print("✓ rul")
+    d.tap("#ccFull"); time.sleep(0.8)
+    r = d.js("const r=document.querySelector('.sty').getBoundingClientRect();return [r.left,r.top,innerWidth-r.right,innerHeight-r.bottom].map(Math.round)")
+    assert all(abs(x) <= 2 for x in r), ("fuld skærm", r)
+    before = len(st.inputs); d.tap_canvas(0.75, 0.6)
+    c = until(lambda: next((e for e in st.inputs[before:] if e["k"] == "click"), None), "tryk i fuld skærm"); assert abs(c["x"] - 0.75) < 0.02 and abs(c["y"] - 0.6) < 0.03, c
+    d.shot(f"{name}-3"); d.tap("#ccFull"); time.sleep(0.5); print("✓ fuld skærm")
+    assert d.js("return document.documentElement.scrollWidth-innerWidth") <= 1, "vandret rul"
+    d.js("scrollTo(0,0)"); d.tap("[data-cc=stopall]"); until(lambda: st.stopped, "nødstop"); until(lambda: vis("[data-cc=release]"), "nødstop vises"); d.shot(f"{name}-4")
+    d.tap("[data-cc=release]"); until(lambda: not st.stopped, "ophævet"); print("✓ nødstop")
+    errs = [e for e in d.js("return window.__f||[]") if "ServiceWorker" not in e and "fetch" not in e.lower() and "Load failed" not in e]
+    assert not errs, errs
+    print("ALT OK", name)
+
+
+CENTER = "const e=document.querySelector(%s);e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]"
+CANVAS = "const e=document.querySelector('#ccCanvas');if(!document.querySelector('.sty.full'))e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return [r.x+r.width*%s,r.y+r.height*%s]"
+
+
+class Base:
+    def tap(self, sel):
+        self.js(CENTER % json.dumps(sel)); time.sleep(0.3)
+        self.at(*self.js(CENTER % json.dumps(sel)))
+
+    def tap_canvas(self, x, y):
+        self.js(CANVAS % (x, y)); time.sleep(0.4)
+        self.at(*self.js(CANVAS % (x, y)))
+
+    def swipe_canvas(self, x0, y0, x1, y1):
+        self.js(CANVAS % (x0, y0)); time.sleep(0.4)
+        self.swipe(self.js(CANVAS % (x0, y0)), self.js(CANVAS % (x1, y1)))
+
+
+class Ios(Base):
+    """Rigtig Safari i simulatoren gennem Apples safaridriver (W3C WebDriver)."""
+
+    def __init__(self, kind):
+        self.p = subprocess.Popen(["safaridriver", "-p", "4723"]); time.sleep(2)
+        caps = {"browserName": "Safari", "platformName": "iOS", "safari:useSimulator": True, "safari:deviceType": kind}
+        if os.environ.get("IOS_UDID"):
+            caps["safari:deviceUDID"] = os.environ["IOS_UDID"]
+        r = self.call("POST", "/session", {"capabilities": {"alwaysMatch": caps}}, 400)
+        self.s = "/session/" + r["sessionId"]; print("enhed:", {k: v for k, v in r["capabilities"].items() if "safari" in k or "Version" in k})
+        self.call("POST", self.s + "/timeouts", {"script": 30000, "pageLoad": 120000})
+
+    def call(self, m, path, body=None, t=150):
+        r = urllib.request.Request("http://127.0.0.1:4723" + path, method=m, data=json.dumps(body).encode() if body is not None else None, headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(r, timeout=t) as x:
+                return json.loads(x.read())["value"]
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(e.read()[:500]) from None
+
+    def open(self, u): self.call("POST", self.s + "/url", {"url": u}); time.sleep(1)
+    def js(self, s): return self.call("POST", self.s + "/execute/sync", {"script": s, "args": []})
+    def shot(self, n): (SHOTS / f"{n}.png").write_bytes(base64.b64decode(self.call("GET", self.s + "/screenshot")))
+
+    def _act(self, pts, ms):
+        a = [{"type": "pointerMove", "duration": 0, "x": round(pts[0][0]), "y": round(pts[0][1])}, {"type": "pointerDown", "button": 0}]
+        for x, y in pts[1:]:
+            a.append({"type": "pointerMove", "duration": ms, "x": round(x), "y": round(y)})
+        a += [{"type": "pause", "duration": 60}, {"type": "pointerUp", "button": 0}]
+        self.call("POST", self.s + "/actions", {"actions": [{"type": "pointer", "id": "f", "parameters": {"pointerType": "touch"}, "actions": a}]})
+
+    def at(self, x, y): self._act([(x, y)], 0)
+
+    def swipe(self, a, b): self._act([(a[0] + (b[0] - a[0]) * i / 8, a[1] + (b[1] - a[1]) * i / 8) for i in range(9)], 40)
+
+    def type(self, sel, text):
+        e = list(self.call("POST", self.s + "/element", {"using": "css selector", "value": sel}).values())[0]
+        self.call("POST", f"{self.s}/element/{e}/value", {"text": text})
+
+    def quit(self):
+        try: self.call("DELETE", self.s)
+        finally: self.p.kill()
+
+
+class Pw(Base):
+    def __init__(self, page, touch): self.pg, self.t = page, touch
+    def open(self, u): self.pg.goto(u)
+    def js(self, s): return self.pg.evaluate("(s)=>Function(s)()", s)
+    def shot(self, n): self.pg.screenshot(path=str(SHOTS / f"{n}.png"))
+    def at(self, x, y): self.pg.touchscreen.tap(x, y)
+    def type(self, sel, text): self.pg.fill(sel, text)
+
+    def swipe(self, a, b):       # Playwright kan ikke stryge – send de samme pointer-hændelser, som en finger giver
+        self.js(f"""const c=document.querySelector('#ccStage'),e=(t,x,y)=>c.dispatchEvent(new PointerEvent(t,{{pointerId:7,pointerType:'touch',clientX:x,clientY:y,bubbles:true}}));c.setPointerCapture=()=>{{}};
+          e('pointerdown',{a[0]},{a[1]});for(let i=1;i<9;i++)e('pointermove',{a[0]}+({b[0]}-{a[0]})*i/8,{a[1]}+({b[1]}-{a[1]})*i/8);e('pointerup',{b[0]},{b[1]})""")
+
+
+class Android(Pw):
+    """Chrome på Android: siden læses gennem DevTools, men alle tryk er rigtige fingre fra Android selv."""
+
+    def place(self):
+        """Hvor på telefonens skærm ligger siden? (statuslinje og adresselinje oven over)."""
+        dpr = self.js("return devicePixelRatio")
+        sh("uiautomator", "dump", "/sdcard/u.xml"); x = sh("cat", "/sdcard/u.xml")
+        m = re.search(r'class="android\.webkit\.WebView"[^>]*bounds="\[(\d+),(\d+)\]', x) or re.search(r'compositor_view_holder[^>]*bounds="\[(\d+),(\d+)\]', x)
+        return dpr, int(m[1]) if m else 0, int(m[2]) if m else 0
+
+    def px(self, x, y):
+        k, l, t = self.place(); return round(l + x * k), round(t + y * k)
+
+    def at(self, x, y): sh("input", "tap", *map(str, self.px(x, y)))
+    def swipe(self, a, b): sh("input", "swipe", *map(str, (*self.px(*a), *self.px(*b), 500)))
+
+    def type(self, sel, text):
+        self.tap(sel); time.sleep(1.5); sh("input", "text", text.replace(" ", "%s")); time.sleep(1)
+
+    def shot(self, n): (SHOTS / f"{n}.png").write_bytes(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+
+
+def sh(*a): return subprocess.run(["adb", "shell", *a], capture_output=True, text=True, timeout=60).stdout
+
+
+if __name__ == "__main__":
+    srv, base = F.serve(st, 8944); mode = sys.argv[1]
+    if mode == "ios":
+        kind = sys.argv[2]; d = Ios(kind)
+        try: scenario(d, base, kind.lower(), kind)
+        except BaseException:
+            d.shot(kind.lower() + "-fejl"); print(d.js("return document.querySelector('.sty')?.innerText"), d.js("return window.__f")); raise
+        finally: d.quit()
+    else:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            if mode == "android":
+                subprocess.run(["adb", "reverse", "tcp:8944", "tcp:8944"], check=True)
+                sh("am", "set-debug-app", "--persistent", "com.android.chrome")
+                subprocess.run(["adb", "shell", "echo 'chrome --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line"])
+                sh("am", "start", "-n", "com.android.chrome/com.google.android.apps.chrome.Main", "-d", base + "/manifest.webmanifest")
+                subprocess.run(["adb", "forward", "tcp:9222", "localabstract:chrome_devtools_remote"], check=True)
+                until(lambda: urllib.request.urlopen("http://127.0.0.1:9222/json/version", timeout=3).read(), "Chrome på Android", 90)
+                b = p.chromium.connect_over_cdp("http://127.0.0.1:9222"); pg = until(lambda: next((x for x in b.contexts[0].pages if "8944" in x.url), None), "fanen")
+                print("enhed:", sh("getprop", "ro.product.model").strip(), "Android", sh("getprop", "ro.build.version.release").strip(), b.version)
+                d = Android(pg, True); tab = "tablet" in sys.argv
+                try: scenario(d, base, "android-tablet" if tab else "android-telefon", "Android-tablet" if tab else "Android-telefon")
+                except BaseException: d.shot("android-fejl"); raise
+            else:
+                b = p.webkit.launch()
+                for n, want in (("iPhone 15", "iPhone"), ("iPad Pro 11", "iPad")):
+                    c = b.new_context(**p.devices[n]); pg = c.new_page()
+                    if want == "iPad": pg.add_init_script("Object.defineProperty(navigator,'maxTouchPoints',{get:()=>5})")
+                    scenario(Pw(pg, True), base, "webkit-" + want.lower(), want); st.stopped = ""; st.sessions.clear()

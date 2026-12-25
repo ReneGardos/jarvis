@@ -464,6 +464,7 @@ class MacDesk(Desk):
     def __init__(self):
         super().__init__()
         self.pos = (0.0, 0.0)
+        self.last = (0.0, (0.0, 0.0), "", 0)
 
     def why(self) -> str:
         try:
@@ -492,9 +493,11 @@ class MacDesk(Desk):
         w, h = jpeg_size(data)
         return data, w, h
 
-    def _mouse(self, kind, button=0):
+    def _mouse(self, kind, button=0, clicks=0):
         import Quartz
         e = Quartz.CGEventCreateMouseEvent(None, kind, self.pos, button)
+        if clicks:
+            Quartz.CGEventSetIntegerValueField(e, Quartz.kCGMouseEventClickState, clicks)
         Quartz.CGEventPost(Quartz.kCGHIDEventTap, e)
 
     def move(self, x, y):
@@ -507,18 +510,25 @@ class MacDesk(Desk):
         import Quartz
         right = name == "right"
         kinds = (Quartz.kCGEventRightMouseDown, Quartz.kCGEventRightMouseUp) if right else (Quartz.kCGEventLeftMouseDown, Quartz.kCGEventLeftMouseUp)
-        self._mouse(kinds[0 if down else 1], 1 if right else 0)
+        if down:                                              # macOS tæller ikke selv: to hurtige tryk skal mærkes som et dobbeltklik
+            t, p, b, n = self.last
+            near = abs(p[0] - self.pos[0]) < 6 and abs(p[1] - self.pos[1]) < 6
+            self.last = (time.monotonic(), self.pos, name, n % 3 + 1 if b == name and near and time.monotonic() - t < 0.5 else 1)
+        self._mouse(kinds[0 if down else 1], 1 if right else 0, self.last[3])
         (self.held.add if down else self.held.discard)(name)
 
     def click(self, x, y, button="left", double=False):
-        from jarvis_mac.autopilot import mouse_click
-        self.pos = (float(x), float(y))
-        mouse_click(x, y, double, button == "right")
+        self.move(x, y)
+        time.sleep(0.02)
+        for _ in range(2 if double else 1):
+            self.button(button, True)
+            time.sleep(0.02)
+            self.button(button, False)
 
     def scroll(self, dy, dx=0):
-        from jarvis_mac.autopilot import mouse_scroll
-        if dy:
-            mouse_scroll(int(dy))
+        import Quartz
+        e = Quartz.CGEventCreateScrollWheelEvent(None, Quartz.kCGScrollEventUnitLine, 2, int(dy), -int(dx))
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, e)
 
     def key(self, keys):
         from jarvis_mac.actions import hotkey_script

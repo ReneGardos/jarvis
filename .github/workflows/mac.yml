@@ -36,7 +36,8 @@ jobs:
           .venv/bin/jarvis-mac test battery
           .venv/bin/python -c "import Vision, Quartz; print('pyobjc Vision OK')"
   windows:
-    runs-on: windows-latest
+    strategy: { fail-fast: false, matrix: { os: [windows-latest, windows-11-arm] } }     # server og rigtig Windows 11
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env: { PYTHONUTF8: "1" }
     steps:
@@ -48,6 +49,19 @@ jobs:
         working-directory: mac
         run: python -m pytest -q -rs tests
       - name: Skriv i et rigtigt vindue
-        run: python mac/tests/windows_typing.py
+        run: python mac/tests/real_typing.py
       - name: Installation (get.ps1) mod en testserver – parring, live skærm og fjernstyring
         run: python lite/tests/styring_install.py powershell -NoProfile -ExecutionPolicy Bypass -File mac/get.ps1 KODE1234
+  mac-styring:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q pytest pillow "./mac[screen]"
+      - name: Rigtig skærm, mus og tastatur på en Mac
+        run: python mac/tests/real_typing.py
+      - name: Installation (get.sh) mod en testserver – parring, live skærm og fjernstyring
+        env: { JARVIS_DIR: "${{ github.workspace }}" }
+        run: python lite/tests/styring_install.py bash mac/get.sh KODE1234

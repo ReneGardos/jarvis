@@ -1,4 +1,5 @@
-"""Rigtig prøve på Windows: et vindue med et tekstfelt og en knap styres med Jarvis' egen mus og tastatur."""
+"""Rigtig prøve på Windows, Mac og Linux: et vindue med et tekstfelt og en knap styres med Jarvis' egen mus og tastatur."""
+import platform
 import threading
 import time
 import tkinter as tk
@@ -6,6 +7,7 @@ import tkinter as tk
 from jarvis_mac.desk import desk
 
 d = desk()
+MAC = platform.system() == "Darwin"
 root = tk.Tk()
 root.geometry("600x300+100+100")
 root.attributes("-topmost", True)
@@ -14,6 +16,10 @@ box.place(x=20, y=20, width=500, height=50)
 hits = []
 btn = tk.Button(root, text="Tryk", command=lambda: hits.append(1))
 btn.place(x=20, y=120, width=200, height=80)
+dbl = []
+pad = tk.Label(root, text="Dobbelt", bg="orange")
+pad.place(x=260, y=120, width=200, height=80)
+pad.bind("<Double-Button-1>", lambda e: dbl.append(1))
 out = {}
 
 
@@ -27,8 +33,12 @@ def go():
     d.click(*at(btn))
     time.sleep(0.6)
     out["text"] = box.get()
+    for _ in range(2):       # to hurtige tryk fra en telefon skal blive til et dobbeltklik
+        d.click(*at(pad))
+        time.sleep(0.12)
+    time.sleep(0.5)
     d.click(*at(box))
-    d.key("ctrl+a")          # tk: markør til start – vi tjekker bare, at intet skrives
+    time.sleep(0.6)
     d.key("end")
     d.key("backspace")
     time.sleep(0.5)
@@ -40,5 +50,5 @@ def go():
 threading.Thread(target=go, daemon=True).start()
 root.after(20000, root.destroy)
 root.mainloop()
-print(out, hits, d.size())
-assert out["text"] == "Hej æøå € fra Jarvis" and hits == [1] and out["efter"] == "Hej æøå € fra Jarvi" and out["jpg"] > 1500
+print(out, hits, dbl, d.size())
+assert out["text"] == "Hej æøå € fra Jarvis" and hits == [1] and dbl and out["efter"] == "Hej æøå € fra Jarvi" and out["jpg"] > 1500
