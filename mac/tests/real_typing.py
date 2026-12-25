@@ -1,4 +1,5 @@
 """Rigtig prøve på Windows, Mac og Linux: et vindue med et tekstfelt og en knap styres med Jarvis' egen mus og tastatur."""
+import os
 import platform
 import threading
 import time
@@ -43,7 +44,13 @@ def go():
     d.key("backspace")
     time.sleep(0.5)
     out["efter"] = box.get()
-    out["jpg"] = len(d.grab(800, 60)[0])
+    jpg = d.grab(1000, 60)[0]
+    out["jpg"] = len(jpg)
+    open("skaerm.jpg", "wb").write(jpg)
+    if os.environ.get("CI"):
+        import base64
+        print("B64 skaerm", base64.b64encode(jpg).decode())
+    out["vinduer"] = d.windows()[:8]
     root.after(0, root.destroy)
 
 

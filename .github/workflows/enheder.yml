@@ -20,13 +20,12 @@ jobs:
         run: PYTHONPATH=mac python3 lite/tests/styring_prod.py
   webkit:
     runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright/python:v1.49.1-noble
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: pip install -q pillow playwright==1.49.1 && python -m playwright install --with-deps webkit
-      - run: python lite/tests/styring_device.py webkit
+      - run: pip install -q --break-system-packages pillow playwright==1.49.1
+      - run: python3 lite/tests/styring_device.py webkit
         env: { SHOTS: /tmp/enheder }
       - uses: actions/upload-artifact@v4
         if: always()
@@ -72,6 +71,9 @@ jobs:
           arch: x86_64
           profile: ${{ matrix.profil }}
           disable-animations: true
+          ram-size: 4096M
+          heap-size: 1024M
+          cores: 4
           script: python lite/tests/styring_device.py android ${{ matrix.navn }}
       - uses: actions/upload-artifact@v4
         if: always()

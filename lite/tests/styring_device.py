@@ -29,6 +29,16 @@ st.on_input = draw
 draw()
 
 
+def small():
+    """Billederne i loggen (små), så de kan ses uden at hente noget."""
+    for f in sorted(SHOTS.glob("*.png")):
+        try:
+            im = Image.open(f).convert("RGB"); im.thumbnail((420, 900)); b = io.BytesIO(); im.save(b, "JPEG", quality=45)
+            print(f"B64 {f.stem} {base64.b64encode(b.getvalue()).decode()}")
+        except Exception as e:  # noqa: BLE001
+            print(f, e)
+
+
 def until(fn, what, t=40):
     end, v = time.time() + t, None
     while time.time() < end:
@@ -182,6 +192,7 @@ def sh(*a): return subprocess.run(["adb", "shell", *a], capture_output=True, tex
 
 
 if __name__ == "__main__":
+    import atexit; atexit.register(small)
     srv, base = F.serve(st, 8944); mode = sys.argv[1]
     if mode == "ios":
         kind = sys.argv[2]; d = Ios(kind)
@@ -203,7 +214,7 @@ if __name__ == "__main__":
                 print("enhed:", sh("getprop", "ro.product.model").strip(), "Android", sh("getprop", "ro.build.version.release").strip(), b.version)
                 d = Android(pg, True); tab = "tablet" in sys.argv
                 try: scenario(d, base, "android-tablet" if tab else "android-telefon", "Android-tablet" if tab else "Android-telefon")
-                except BaseException: d.shot("android-fejl"); raise
+                except BaseException: d.shot("android-fejl"); print(sh("logcat", "-d", "-t", "4000", "*:E")[-6000:]); raise
             else:
                 b = p.webkit.launch()
                 for n, want in (("iPhone 15", "iPhone"), ("iPad Pro 11", "iPad")):
