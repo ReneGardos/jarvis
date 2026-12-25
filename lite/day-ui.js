@@ -41,6 +41,7 @@ function view(root, { go, body }) {
     const day = today(), all = [...day.nu, ...day.frem];
     if (!all.some((x) => x.key === cur)) cur = day.nu[0]?.key || null;
     root.dataset.tone = toneOf(all.find((x) => x.key === cur));
+    root.querySelector(".rx-orb")?.dispatchEvent(new Event("orb-tint"));
     if (ring) ring.innerHTML = ringHtml(day, cur);
     text.innerHTML = body(day, cur, dir);
   };
