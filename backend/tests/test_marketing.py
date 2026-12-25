@@ -139,7 +139,7 @@ def test_linjeskift_i_emnet_fjernes():
 def test_manglende_data_er_aldrig_nul():
     assert analytics.derive({"ad_spend": None, "ad_leads": 5}) == {"cpl": None, "cac": None, "roas": None, "roi": None}
     d = analytics.derive({"ad_spend": 1000.0, "ad_leads": 10, "customers": 2, "ad_revenue": 3000.0, "revenue": 5000.0})
-    assert d == {"cpl": 100.0, "cac": 500.0, "roas": 3.0, "roi": 400.0}
+    assert d == {"cpl": 100.0, "cac": 500.0, "roas": 3.0, "roi": 200.0}
     assert analytics.derive({"ad_spend": 1000.0, "ad_leads": 0})["cpl"] is None
     assert analytics.change({"a": 10, "b": None, "c": 5}, {"a": 5, "b": 2, "c": 0}) == {"a": 100.0, "b": None, "c": None}
 

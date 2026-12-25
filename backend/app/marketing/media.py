@@ -76,7 +76,7 @@ async def add(db, *, title: str = "", kind: str = "image", url: str = "", data: 
     return a
 
 
-async def fill(db, asset_id: int, *, url: str = "", data: str = "", model: str = "") -> MkAsset:
+async def fill(db, asset_id: int, *, url: str = "", data: str = "", model: str = "", media_project_id: int | None = None) -> MkAsset:
     """Et bestilt billede er lavet: læg det på bestillingen."""
     a = await db.get(MkAsset, asset_id)
     if a is None:
@@ -87,6 +87,8 @@ async def fill(db, asset_id: int, *, url: str = "", data: str = "", model: str =
         a.mime, a.data = check_data(data), data
     elif re.fullmatch(r"https://[^\s\"'<>]{4,900}", url or ""):
         a.url = url
+    elif media_project_id and a.kind == "video":
+        a.media_project_id = media_project_id
     else:
         raise ValueError("Mangler billedet")
     a.model, a.status = model[:120], "draft"

@@ -3,6 +3,7 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
+  { id: 13, v: "v390", title: "SUCCESS MARKETING", text: "Et AI-marketingbureau med 15 medarbejdere: kampagner, opslag, SEO, leads, mails og annoncer for hver af dine virksomheder. Intet går ud af huset uden dit ja, medmindre du frigiver det.", go: "marketing" },
   { id: 12, v: "v311", title: "Nyt udseende: Studio", text: "Hele appen er blevet roligere og tydeligere. Vil du have det gamle udseende, så vælg Holo under Indstillinger → Udseende.", go: "more" },
   { id: 11, v: "v310", title: "Ny Tegning", text: "Bedre plads til tegningen (tryk ⤢ for fuld skærm), værktøjerne er samlet i seks grupper, og Design foregår direkte på huset i 3D.", go: "tegning" },
   { id: 10, v: "v298", title: "Jarvis laver billeder – gratis", text: "Skriv \"lav et billede af …\" i chatten, så laver Jarvis det selv (FLUX og fotorealistiske SDXL-modeller). Gem, del eller redigér det i Billeder.", go: "images" },

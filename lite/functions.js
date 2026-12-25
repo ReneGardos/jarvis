@@ -233,6 +233,7 @@ export const CHAT_FUNCTIONS = [
   { cat: "Firma og økonomi", id: "timepris", kind: "guided", icon: "clock", label: "Timepris", sub: "Løn → pris pr. time", perm: "timepris" },
   { cat: "Firma og økonomi", id: "laan", kind: "guided", icon: "chart", label: "Lån og ydelse", sub: "Ydelse og samlet rente", perm: "laan" },
   { cat: "Firma og økonomi", id: "doc_new", kind: "ask", icon: "file", label: "Lav et dokument", sub: "Tilbud, guide, analyse", text: "Lav et dokument om " },
+  { cat: "Firma og økonomi", id: "marketing", kind: "view", icon: "megaphone", label: "SUCCESS MARKETING", sub: "AI-marketingbureau: kampagner, opslag, SEO, leads", perm: "firma" },
   { cat: "Firma og økonomi", id: "firma", kind: "view", icon: "briefcase", label: "Firma-siden", sub: "Kunder, vagter, faktura", perm: "firma" },
 
   // Forretning og marked

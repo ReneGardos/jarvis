@@ -3,7 +3,7 @@
 Definitioner (vises også i appen):
 * Omsætning: værdien af vundne handler i CRM. ROAS: den omsætning, annonceplatformen selv har målt, delt med annonceudgiften.
 * CPL: annonceudgift delt med leads målt af annonceplatformen. CAC: annonceudgift delt med nye kunder i CRM.
-* ROI: (omsætning − annonceudgift) / annonceudgift. Løn, produktion og bureau er ikke med.
+* ROI: (platformens målte annonceomsætning − annonceudgift) / annonceudgift. Al anden omsætning holdes udenfor, for den skyldes ikke annoncerne. Løn, produktion og bureau er ikke med.
 """
 from __future__ import annotations
 
@@ -26,7 +26,9 @@ UNITS = {"revenue": "kr", "ad_spend": "kr", "ad_revenue": "kr", "cpl": "kr", "ca
 LOWER_IS_BETTER = {"position", "cpl", "cac"}
 SOURCES = {"revenue": "CRM", "leads": "CRM", "customers": "CRM", "sessions": "Google Analytics 4", "conversions": "Google Analytics 4",
            "clicks": "Search Console", "impressions": "Search Console", "position": "Search Console", "social_views": "Instagram", "engagement": "Facebook/Instagram",
-           "followers": "Facebook/Instagram", "ad_spend": "Annonceplatformene", "ad_leads": "Annonceplatformene", "ad_revenue": "Annonceplatformene"}
+           "followers": "Facebook/Instagram", "ad_spend": "Annonceplatformene", "ad_leads": "Annonceplatformene", "ad_revenue": "Annonceplatformene",
+           "ad_impressions": "Annonceplatformene", "ad_clicks": "Annonceplatformene", "cpl": "annonceudgift og annonceleads", "cac": "annonceudgift og nye kunder",
+           "roas": "annonceomsætning", "roi": "annonceomsætning"}
 
 
 async def put(db, day: date, channel: str, key: str, value: float, *, ref: str = "", campaign_id: int | None = None, source: str = "") -> None:
@@ -44,7 +46,7 @@ def derive(v: dict) -> dict:
         return round(a / b, 2) if a is not None and b else None
     spend = v.get("ad_spend")
     return {"cpl": div(spend, v.get("ad_leads")), "cac": div(spend, v.get("customers")), "roas": div(v.get("ad_revenue"), spend),
-            "roi": round((v["revenue"] - spend) / spend * 100, 1) if v.get("revenue") is not None and spend else None}
+            "roi": round((v["ad_revenue"] - spend) / spend * 100, 1) if v.get("ad_revenue") is not None and spend else None}
 
 
 def _bounds(start: date, end: date) -> tuple[datetime, datetime]:

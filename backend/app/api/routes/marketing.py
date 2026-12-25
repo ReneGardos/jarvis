@@ -415,6 +415,7 @@ class FillIn(BaseModel):
     url: str = ""
     data: str = Field(default="", max_length=media.MAX_DATA + 100)
     model: str = ""
+    media_project_id: int | None = None
 
 
 @router.post("/b/{bid}/assets/{aid}/fill")

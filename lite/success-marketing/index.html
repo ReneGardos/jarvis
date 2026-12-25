@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SUCCESS MARKETING</title>
+<meta name="description" content="Marketingbureau med 15 AI-medarbejdere, bygget ind i JARVIS. Du giver målet og godkender. Holdet laver kampagnen.">
+<meta name="theme-color" content="#0A0A0A">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<style>
+:root { color-scheme: dark; --k: #0a0a0a; --p: #1a1a1a; --g: #d4af37; --gd: #b8962e; --gl: #f2d57e; --t2: #cfcbc0; --line: rgba(255, 255, 255, .14); }
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-behavior: smooth; scroll-padding-top: 80px; }
+body { margin: 0; background: var(--k); color: #fff; font: 17px/1.55 "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif; overflow-x: clip; }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; } ul, ol { list-style: none; }
+h1 { font-size: clamp(36px, 5.6vw, 68px); line-height: 1.04; letter-spacing: -.03em; font-weight: 600; max-width: 13ch; }
+h2 { font-size: clamp(28px, 3.6vw, 44px); line-height: 1.1; letter-spacing: -.02em; font-weight: 600; max-width: 20ch; }
+h3 { font-size: 18px; font-weight: 600; }
+a { color: var(--gl); } :focus-visible { outline: 3px solid var(--gl); outline-offset: 3px; }
+.band { padding: clamp(48px, 7vw, 104px) max(5vw, 18px); } .in { max-width: 1200px; margin: auto; }
+header { position: sticky; top: 0; z-index: 2; background: var(--k); border-bottom: 1px solid var(--line); padding: 10px max(5vw, 18px); }
+header .in { display: flex; align-items: center; gap: 12px; } header img { width: 40px; height: 40px; } header strong { letter-spacing: .04em; line-height: 1.1; } header small { display: block; font-size: 12px; font-weight: 400; color: var(--gl); letter-spacing: .06em; margin-top: 3px; }
+nav { margin-left: auto; display: flex; gap: 22px; align-items: center; } nav a:not(.cta) { color: #fff; text-decoration: none; padding: 10px 0; } nav a:not(.cta):hover { color: var(--gl); }
+.cta { display: inline-flex; align-items: center; min-height: 48px; padding: 0 22px; border-radius: 10px; background: var(--g); color: #0a0a0a; font-weight: 600; text-decoration: none; } .cta:hover { background: var(--gl); }
+nav .cta { min-height: 44px; padding: 0 16px; }
+.hero { position: relative; overflow: hidden; min-height: min(740px, 86vh); display: grid; align-items: center; }
+.hero .in { position: relative; width: 100%; } .hero p { font-size: clamp(18px, 1.7vw, 21px); color: var(--t2); max-width: 34ch; margin: 22px 0 30px; }
+.hero svg { position: absolute; right: max(-60px, -4vw); top: 50%; translate: 0 -50%; width: min(56vw, 760px); height: auto; }
+.gold { background: var(--g); color: #0a0a0a; } .gold .lead { color: #2a230a; }
+.lead { color: var(--t2); max-width: 58ch; margin-top: 14px; }
+.phases { margin-top: 40px; border-top: 1px solid rgba(0, 0, 0, .3); } .phases li { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 2.2fr) minmax(150px, 1fr); gap: 6px 28px; padding: 15px 0; border-bottom: 1px solid rgba(0, 0, 0, .3); align-items: baseline; }
+.phases b { font-size: 20px; font-weight: 600; } .phases span { font-size: 15px; } .phases .you { background: #0a0a0a; color: var(--gl); padding: 15px 18px; margin: 0 -18px; border-radius: 10px; }
+.team { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 40px 36px; margin-top: 44px; } .team h3 { color: var(--gl); padding-bottom: 10px; border-bottom: 1px solid var(--gd); }
+.team li { padding: 11px 0; border-bottom: 1px solid var(--line); } .team li span { display: block; font-size: 15px; color: var(--t2); }
+.panel { background: var(--p); } .rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 34px 56px; margin-top: 40px; } .rules dt { font-weight: 600; font-size: 20px; margin-bottom: 6px; } .rules dd { color: var(--t2); max-width: 48ch; }
+.need { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 32px 64px; } .need li { display: grid; grid-template-columns: minmax(120px, .8fr) 2fr; gap: 16px; padding: 13px 0; border-bottom: 1px solid var(--line); } .need li span { color: var(--t2); }
+.end { text-align: center; border-top: 1px solid var(--line); } .end h2 { margin: 0 auto 26px; }
+footer { padding: 26px max(5vw, 18px) 40px; color: #aba79c; font-size: 15px; text-align: center; }
+@media (max-width: 760px) {
+  nav a:not(.cta) { display: none; } .hero { min-height: 0; align-items: start; padding-bottom: 88vw; } .hero svg { width: 104vw; right: -14vw; top: auto; bottom: -12vw; translate: none; }
+  .phases li { grid-template-columns: minmax(0, 1fr); } .need { grid-template-columns: minmax(0, 1fr); } .need li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
+@media (max-width: 420px) { header strong { font-size: 15px; } header small { font-size: 11px; } nav .cta { padding: 0 12px; font-size: 15px; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<header><div class="in"><img src="logo.svg" alt="" width="40" height="40"><strong>SUCCESS MARKETING<small>POWERED BY JARVIS AI</small></strong>
+  <nav aria-label="Sider"><a href="#kampagne">Kampagnen</a><a href="#holdet">Holdet</a><a href="#kontrol">Kontrol</a><a class="cta" href="../#marketing">Åbn</a></nav></div></header>
+<main>
+<section class="band hero">
+  <svg viewBox="0 0 64 64" aria-hidden="true"><defs>
+    <linearGradient id="a" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#8a6d1c"/><stop offset=".5" stop-color="#D4AF37"/><stop offset="1" stop-color="#F2D57E"/></linearGradient>
+    <linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4d3c0d"/><stop offset="1" stop-color="#1d1705"/></linearGradient></defs>
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M45.6 23.300C42.6 19.3 38.3 17.3 33.6 17.300c-6.3 0-11 3.2-11 8.2 0 11 22.5 5.6 22.5 16.6 0 5-4.9 8.2-11.5 8.2-5.2 0-9.7-2.1-12.7-6.2" stroke="url(#b)" stroke-width="7"/>
+      <path d="M44 21.500C41 17.5 36.7 15.5 32 15.500c-6.3 0-11 3.2-11 8.2 0 11 22.5 5.6 22.5 16.6 0 5-4.9 8.2-11.5 8.2-5.2 0-9.7-2.1-12.7-6.2" stroke="url(#a)" stroke-width="7"/>
+      <path d="M43.2 20.300C40.3 17 36.5 15 32 14.300c-7 0-12.2 3.7-12.2 9.2" stroke="#fbeeb9" stroke-width=".5" opacity=".75"/>
+      <path d="M38.2 11.8 48.2 10.7 49.3 20.7" stroke="url(#a)" stroke-width="4.2"/></g></svg>
+  <div class="in"><h1>Giv målet. Holdet laver kampagnen.</h1>
+    <p>15 AI-medarbejdere undersøger, skriver, designer og kontrollerer. Du godkender, før det går ud.</p>
+    <a class="cta" href="../#marketing">Åbn SUCCESS MARKETING</a></div>
+</section>
+<section class="band gold" id="kampagne"><div class="in"><h2>En kampagne har ti faser</h2>
+  <p class="lead">Sig "start en kampagne i Midtjylland, der skaffer 20 erhvervskunder". Marketing Director deler opgaven ud, og du kan følge hver fase.</p>
+  <ol class="phases">
+    <li><b>Research</b><span>Konkurrenter og marked, gemt med kilde</span><span>Competitor Intelligence</span></li>
+    <li><b>Strategi</b><span>Målgruppe, budskab og valg af kanaler</span><span>AI Strategy Director</span></li>
+    <li><b>Budgetplan</b><span>Fordeling inden for de lofter, du har sat</span><span>Advertising Specialist</span></li>
+    <li><b>Indhold</b><span>Opslag, artikler, mails, annoncetekster og billeder</span><span>Content, Copy og Design</span></li>
+    <li><b>Kvalitetskontrol</b><span>Fakta, tone og brand tjekkes af en anden end den, der skrev</span><span>Brand Manager</span></li>
+    <li class="you"><b>Godkendelse</b><span>Du læser, retter og siger ja eller nej</span><span>Dig</span></li>
+    <li><b>Publicering</b><span>Godkendt indhold kommer ud på de planlagte tidspunkter</span><span>Social Media Manager</span></li>
+    <li><b>Overvågning</b><span>Tal hentes fra de konti, du har forbundet</span><span>Marketing Analytics</span></li>
+    <li><b>Optimering</b><span>Forslag til, hvad der skal ændres og hvorfor</span><span>AI Marketing Director</span></li>
+    <li><b>Rapport</b><span>Hvad kampagnen gav, og hvad den kostede</span><span>Marketing Analytics</span></li>
+  </ol></div></section>
+<section class="band" id="holdet"><div class="in"><h2>Femten medarbejdere med hvert sit fag</h2>
+  <div class="team">
+    <div><h3>Ledelse</h3><ul><li>AI Marketing Director<span>Planlægger og fordeler</span></li><li>AI Strategy Director<span>Marked, målgruppe og vækst</span></li></ul></div>
+    <div><h3>Marketing</h3><ul><li>SEO Specialist<span>Teknisk og lokal synlighed</span></li><li>Social Media Manager<span>Facebook, Instagram og LinkedIn</span></li><li>Content Creator<span>Artikler og opslag</span></li><li>Copywriter<span>Salgstekster og mails</span></li><li>Graphic Designer<span>Billeder og bannere</span></li><li>Video Producer<span>Manuskript til film og Reels</span></li><li>Advertising Specialist<span>Annoncer og A/B-test</span></li></ul></div>
+    <div><h3>Forretningsudvikling</h3><ul><li>Lead Generation Agent<span>Finder virksomheder, slår op i CVR</span></li><li>Sales Agent<span>Tilbud og opfølgning</span></li><li>Email Marketing Agent<span>Nyhedsbreve og flows</span></li></ul></div>
+    <div><h3>Analyse og kvalitet</h3><ul><li>Competitor Intelligence Agent<span>Priser og positionering</span></li><li>Marketing Analytics Agent<span>Tal og rapporter</span></li><li>Brand Manager<span>Kontrollerer alt indhold</span></li></ul></div>
+  </div></div></section>
+<section class="band panel" id="kontrol"><div class="in"><h2>Du bestemmer, hvor meget holdet må selv</h2>
+  <dl class="rules">
+    <div><dt>Tre niveauer</dt><dd>Manuel, semi-autonom eller autonom. Nye virksomheder starter altid på manuel, hvor intet går ud uden dit ja.</dd></div>
+    <div><dt>Penge kræver altid dit ja</dt><dd>Annoncer har et loft pr. dag og pr. måned. Holdet kan foreslå et beløb, men aldrig selv hæve det.</dd></div>
+    <div><dt>Hver virksomhed for sig</dt><dd>Data, konti og regler er adskilt i databasen, så én virksomheds oplysninger ikke kan havne hos en anden.</dd></div>
+    <div><dt>Mail kun med samtykke</dt><dd>Hver modtager har en kilde til sit samtykke, og hver mail har et afmeldingslink. Fundne leads får aldrig mail automatisk.</dd></div>
+    <div><dt>Nødstop</dt><dd>Ét tryk stopper planer, udgivelser og udsendelser for én eller alle virksomheder.</dd></div>
+    <div><dt>Alt står i loggen</dt><dd>Hver handling har tidspunkt, medarbejder og resultat.</dd></div>
+  </dl></div></section>
+<section class="band"><div class="in need"><div><h2>Forbind dine egne konti</h2><p class="lead">Planer, tekster, billeder og CRM virker uden. Udgivelse og tal kræver, at du har forbundet kontoen.</p></div>
+  <ul><li><b>Sociale medier</b><span>Facebook-side, Instagram-erhvervskonto og LinkedIn-virksomhedsside</span></li><li><b>Hjemmeside</b><span>WordPress til artikler, Search Console og Analytics til tal</span></li><li><b>Annoncer</b><span>Meta, Google og LinkedIn. Annoncekroner betales direkte til platformen</span></li><li><b>E-mail</b><span>Din egen mailkonto som afsender</span></li></ul></div></section>
+<section class="band end"><h2>Start med din første virksomhed</h2><a class="cta" href="../#marketing">Åbn SUCCESS MARKETING</a></section>
+</main>
+<footer>SUCCESS MARKETING er en del af JARVIS. Adgang kræver en konto. <a href="../">Gå til JARVIS</a></footer>
+</body>
+</html>
