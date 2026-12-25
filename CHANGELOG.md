@@ -1,6 +1,6 @@
 # Changelog
 
-## v384 – Huse i to etager med trappe, og fotobilleder med sne og regn
+## v386 – Huse i to etager med trappe, og fotobilleder med sne og regn
 
 - **Beskriv et hus i to etager, og hver etage får sin egen plan:** entré, køkken, stue og toilet nede, værelser og bad ovenpå. Før var 1. sal en kopi af stueplanen med et ekstra køkken og ingen trappe.
 - **Trappen passer sammen:** den starter i entréen, har trin på højst 20 cm, hul i etagedækket og ender ved gangen ovenpå.
@@ -18,6 +18,17 @@
 - **"Tegn den", "ja tak", "lav plantegningen", "kan du tegne den i 3D?"** i beskeden efter billedet gælder nu billedet. Før blev billedet glemt, og var der en adresse i samtalen, tegnede Jarvis huset fra adressen i stedet.
 - Tilbuddet kommer med det samme, uden at vente på AI'en.
 - **Er AI'en travl,** tegnes huset alligevel efter væggene på billedet. Rummene hedder så Rum 1, 2, 3, og mangler målene, skønnes de ud fra dørene (det står i svaret).
+
+## v385 – Tegning: greb, skrivbare mål og hjælpelinjer i 2D og 3D
+
+- **Mål, man kan trykke på:** vælg et møbel, en dør, et vindue, en væg eller et rum, tryk på et mål, og skriv det nye ("60" eller "2,4 m"). Tegningen retter sig.
+- **Greb på møblet:** træk i hjørnerne for at ændre størrelse, og i ⟳ for at dreje frit i trin på 15° (et tryk drejer 90°). Kopi laver et magen til. Døre og vinduer gøres bredere ved at trække i kanterne.
+- **Hjælpelinjer:** møblet griber fat, når det står midt i rummet, på linje med et andet møbel eller midt for et vindue eller en dør.
+- **Vægge:** kan trækkes direkte, også ydervægge og også i 3D. Nabovægge følger med, møbler op ad væggen flytter med, og m² vises undervejs.
+- **Rum:** tryk på gulvet for at se mål og m². Dobbelttryk på planen zoomer ind på rummet og ud igen.
+- **Plan glider:** ændringer og Fortryd springer ikke, planen ruller med ved kanten og glider videre, når man slipper den i fart.
+- **Telefon:** det valgte vises i en smal bjælke i stedet for et panel, der dækkede halvdelen af tegningen ("Mere" folder ud).
+- **Rettet:** i Plan stod nabovægge tilbage, når en væg blev flyttet, hvis de stødte til midt på den. På telefonen kunne et tryk ramme Slet, fordi panelet dukkede op under fingeren.
 
 ## v382 – Tegning: alt følger fingeren
 
