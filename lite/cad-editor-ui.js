@@ -531,7 +531,9 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     } else box.innerHTML = "";
   }
   /** Ligger det valgte nede bag bjælken på en telefon, løftes planen, så det kan ses. */
-  const visValgt = () => { const b = $(".pe-props", host), m = get(); if (!b?.firstElementChild || flyvId) return; const r = b.getBoundingClientRect(), s = svg.getBoundingClientRect(); if (r.width < s.width * 0.8) return;
+  const visValgt = () => { const b = $(".pe-props", host), m = get(); if (!b?.firstElementChild || flyvId) return; const r = b.getBoundingClientRect(), s = svg.getBoundingClientRect(), dt = selected?.det && (m.detalje || []).find((e) => e.id === selected.det);
+    if (dt) { const q = DET.boks(dt), k = s.width / vb.w, X1 = s.left + (q.x1 - vb.x) * k, Y0 = s.top + (-q.y1 - vb.y) * k, Y1 = s.top + (-q.y0 - vb.y) * k, bred = dt.k === "note" ? 110 : 20; if (r.width >= s.width * 0.8) { const over = Y1 + 30 - r.top; if (over > 0) flyv({ ...vb, y: vb.y + Math.min(over, Math.max(0, Y0 - s.top - 70)) / k }); } else if (Y1 > r.top && Y0 < r.bottom && X1 + bred > r.left) flyv({ ...vb, x: vb.x + (X1 + bred - r.left) / k }); return; }   /* det valgte må ikke gemme sig bag panelet */
+    if (r.width < s.width * 0.8) return;
     const t = selected?.item && m.items.find((x) => x.id === selected.item), y = t ? Math.min(DR.boks(t)[1], t.y) : selected?.open ? (() => { const w = m.walls[selected.open.i], g = wallGeom(w); return w.y1 + g.uy * w.openings[selected.open.j].pos; })() : null; if (y == null) return;
     const px = s.top + ((-y - vb.y) / vb.h) * s.height, over = px + 46 - r.top; if (over > 0) flyv({ ...vb, y: vb.y + over * pxToMm() }); };
   const kopier = () => { const r = DYN.kopier(get(), selected.item); if (r.fejl) return toast(r.fejl); if (commit(() => r.m, r.tekst)) { selected = { item: r.id }; draw(); } };
