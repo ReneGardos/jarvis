@@ -649,6 +649,8 @@ class SocialPost(Owned, Base, TimestampMixin):
     scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     profile: Mapped[str] = mapped_column(String(120), default="")           # firma/profil (fx "Success Cleaning")
+    # SUCCESS MARKETING: sat → opslaget udgives KUN via virksomhedens egen konto (mk_accounts), aldrig brugerens fælles
+    mk_business_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
 
 
 class SocialPublication(Owned, Base, TimestampMixin):
@@ -678,3 +680,7 @@ class MediaProject(Owned, Base, TimestampMixin):
     spec: Mapped[dict] = mapped_column(JSON, default=dict)                  # {"script", "scenes": [...], "voice", "subtitles"}
     assets: Mapped[list] = mapped_column(JSON, default=list)                # [{"id","kind","path","bytes","meta"}]
     output: Mapped[dict] = mapped_column(JSON, default=dict)                # {"path","width","height","seconds","bytes","engine"}
+
+
+# SUCCESS MARKETING's tabeller ligger i deres eget modul, men hører til samme metadata (Alembic og create_all skal se dem)
+from app.marketing import models as _marketing_models  # noqa: E402,F401

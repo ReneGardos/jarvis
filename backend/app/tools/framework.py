@@ -37,6 +37,9 @@ class Tool:
     summary: Callable[[dict], str] | None = None
     # 4.4: vagt for autonom udførelse (fx kendt modtager og dagsloft). Returnerer (ok, begrundelse).
     auto_ok: Callable[[ToolContext, dict], Awaitable[tuple[bool, str]]] | None = None
+    # Skriver kun til et mellemlager (kladder, forslag), hvor en senere godkendelse står imellem indholdet og enhver virkning.
+    # Må derfor bruges, selv om agenten har læst ubetroet tekst fra nettet; rækken mærkes, så godkendelsen kan tage højde for det.
+    staging: bool = False
 
     def describe(self) -> str:
         ps = ", ".join(f'"{k}": {v}' for k, v in self.params.items())
@@ -67,6 +70,9 @@ class ToolRegistry:
                             decision=res.decision, details={"args": args, "reason": res.reason})
         if res.decision == Decision.DENY:
             return {"ok": False, "error": f"Afvist: {res.reason}"}
+        if (res.decision == Decision.APPROVE and tool.staging and ctx.tainted and ctx.policy.autonomy != "suggest"
+                and tool.risk <= min(Risk.WRITE_LOCAL, ctx.policy.auto_allow_max)):
+            res = type(res)(Decision.ALLOW, "gemmes kun som kladde og mærkes som bygget på ubetroet materiale")
         if res.decision == Decision.APPROVE and tool.auto_ok and autonomous_ok(tool.risk, ctx.policy):
             ok, why = await tool.auto_ok(ctx, args)
             if ok:
