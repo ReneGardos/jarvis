@@ -62,7 +62,7 @@ test("chatten: tilføj ejendom, udgifter og lån, overblik og kontekst", async (
   state.estates = [];
   const r = await runControl({ tool: "estate_add", navn: "Vestergade 12", adresse: "Vestergade 12, 8800 Viborg", type: "udlejning", koebspris: 1800000, vaerdi: 2400000, husleje: 9500, restgaeld: 1200000, rente_pct: 4, ydelse: 6500 }, { isConnected: () => false });
   assert.ok(r.ok, r.text); assert.equal(state.estates.length, 1);
-  assert.match(r.html, /data-go-page="ejendomme"/);
+  assert.match(r.html, /data-es-chat="open:/);
   const u = await runControl({ tool: "estate_update", ejendom: "vestergade", udgift: [{ kategori: "skat", beloeb: 14400, frekvens: "aar" }, { navn: "Forsikring", beloeb: 500, frekvens: "md" }], opgave: { tekst: "Mal vinduer", forfald: "2027-05-01" }, felter: { vaerdi: 2500000 } }, { isConnected: () => false });
   assert.ok(u.ok, u.text);
   const e = state.estates[0];

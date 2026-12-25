@@ -54,16 +54,17 @@ test("hukommelse i tal og hurtige kommandoer der alle gør noget", () => {
 });
 
 import { movePanel, panelLayout, togglePanel } from "../command.js";
-test("paneler på forsiden: kernen, live-strømmen og agenterne over dine kort, systemets tal under – og man kan flytte forbi kortene", () => {
+test("paneler på forsiden: kernen og live-strømmen over dine kort, agenterne under, systemets tal skjult – og man kan flytte forbi kortene", () => {
   const l = panelLayout(null);
-  assert.deepEqual(l.top, ["orb", "feed", "agents"]);
-  assert.deepEqual(l.below, ["core", "mon", "mem", "llm"]);
-  assert.deepEqual(l.hidden, ["time", "quick"]);
-  const down = movePanel(l, "agents", 1);              // agenter ned forbi dine kort
-  assert.deepEqual(down.top, ["orb", "feed"]); assert.equal(down.below[0], "agents");
-  assert.deepEqual(movePanel(movePanel(l, "feed", 1), "feed", 1).below.slice(0, 1), ["feed"]);
+  assert.deepEqual(l.top, ["orb", "feed"]);
+  assert.deepEqual(l.below, ["agents"]);
+  assert.deepEqual(l.hidden, ["core", "mon", "mem", "llm", "time", "quick"]);
+  const up = movePanel(l, "agents", -1);               // agenter op forbi dine kort
+  assert.deepEqual(up.top, ["orb", "feed", "agents"]); assert.deepEqual(up.below, []);
+  assert.deepEqual(movePanel(movePanel(l, "feed", 1), "feed", 1).below.slice(-1), ["feed"]);
   assert.equal(movePanel(l, "orb", -1), l); assert.equal(movePanel(l, "cards", 1), l);
-  const h = togglePanel(l, "mon", false);
+  const h = togglePanel(togglePanel(l, "mon", true), "mon", false);
+  assert.ok(togglePanel(l, "mon", true).shown.includes("mon"));
   assert.ok(!h.shown.includes("mon") && h.hidden.includes("mon"));
   assert.ok(togglePanel(h, "time", true).shown.includes("time"));
   assert.ok(!togglePanel(l, "cards", false).hidden.includes("cards"));
@@ -87,4 +88,28 @@ test("agentkort: ikonnavne fra serveren bliver til ikoner (ikke tekst), og tjek-
   assert.equal(taskLabel("Tjek-ind som Sekretær. Dit mål: Hold Renés indbakke under kontrol. Og mere til."), "Tjek-ind: Hold Renés indbakke under kontrol.");
   assert.equal(taskLabel("Find priser"), "Find priser");
   assert.ok(taskLabel("x".repeat(300)).length <= 110);
+});
+
+import { currentSaved, LAYOUT_V, outage } from "../command.js";
+test("forsiden v2: gamle gemte opstillinger erstattes én gang af den kortere standard", () => {
+  assert.equal(currentSaved({ order: ["orb"], hidden: [] }), null);
+  assert.deepEqual(currentSaved({ v: LAYOUT_V, order: ["orb"], hidden: [] }).order, ["orb"]);
+});
+test("nedbrud vises ét sted: én samlet besked, og live-strømmen gentager den ikke", () => {
+  assert.equal(outage({ logged: true, backend: { ok: true }, gateway: { ok: true } }), null);
+  assert.match(outage({ logged: true, backend: { error: "offline" }, gateway: { ok: true } }).text, /Serveren svarer ikke/);
+  assert.match(outage({ logged: true, backend: { error: "offline" }, gateway: { ok: false, reason: "offline" } }).text, /serveren og AI-motoren/);
+  assert.match(outage({ online: false }).text, /offline/);
+  assert.equal(outage({ logged: false, backend: { error: "offline" } }), null);
+  assert.match(outage({ rows: [{ tone: "bad", name: "Server", text: "Kan ikke nås" }, { tone: "bad", name: "AI-modeller", text: "Chat-serveren kan ikke nås" }] }).text, /serveren og AI-motoren/);
+  assert.match(outage({ rows: [{ tone: "bad", name: "Lager", text: "Fuldt" }] }).text, /Lager: Fuldt/);
+  const rows = [{ tone: "bad", name: "Server", text: "Kan ikke nås" }, { tone: "warn", name: "Baggrund", text: "Ukendt" }];
+  assert.deepEqual(feedItems({ systemRows: rows, skipDown: true }).map((x) => x.level), ["warn"]);
+  assert.deepEqual(feedItems({ systemRows: rows }).map((x) => x.level), ["error", "warn"]);
+});
+test("den sammenfoldede linje siger, hvad der ikke virker", async () => {
+  const { foldedText } = await import("../command-ui.js"), o = { text: "Alt virker" };
+  assert.equal(foldedText(o, [{ tone: "ok", name: "A" }]), "Alt virker");
+  assert.equal(foldedText(o, [{ tone: "bad", name: "Mail" }]), "Mail virker ikke");
+  assert.equal(foldedText(o, [{ tone: "bad", name: "Mail" }, { tone: "bad", name: "Mac" }]), "Mail virker ikke + 1");
 });

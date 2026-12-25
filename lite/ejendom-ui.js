@@ -76,6 +76,8 @@ export function partsHTML(d) {
   return `${husMaal}<div class="ej-parts">
     ${tm ? `<div class="row" style="gap:6px;align-items:center"><b class="grow">Taget – målt på luftfotoet</b>${typeSel}</div><table class="ej-kv">${tagRows}</table>` : ""}
     ${dele.length ? `<b style="display:block;margin-top:8px">Bygninger på grunden – målt</b><p class="muted" style="font-size:11.5px;margin:2px 0 4px">Nummer = tallet på luftfotoet. Ret typen, hvis den er forkert – "Del af huset" lægges sammen med huset i Tegning.</p><table class="ej-kv ej-ptab">${partRows}</table>` : ""}
+    ${(() => { let fl = []; try { fl = houseFromDossier({ ...d, husHelt: false }).model.site?.floeje || []; } catch {} if (!fl.length) return "";
+      return `<b style="display:block;margin-top:8px">Husets fløje på kortet</b><p class="muted" style="font-size:11.5px;margin:2px 0 4px">Kortet tegner ofte sammenbyggede skure og garager med i husets omrids. Vælg, hvad hver fløj er – så tegnes skure som udhuse og ikke som rum i boligen.</p><table class="ej-kv ej-ptab">${fl.map((w) => `<tr><td>Fløj mod ${w.retning}<br><small class="muted">${String(w.l).replace(".", ",")} × ${String(w.b).replace(".", ",")} m · ${w.areal} m²${w.valgt ? "" : w.skur ? " · skilt fra, fordi husets areal ellers ikke passer" : ""}</small></td><td><select data-floej="${w.i}"><option value="hus"${w.skur ? "" : " selected"}>Del af huset</option><option value="skur"${w.skur ? " selected" : ""}>Skur / udhus / garage</option></select></td></tr>`).join("")}</table>`; })()}
     ${tm ? "" : `<p class="muted" style="font-size:12px">Taget måles, når luftfotoet er hentet.</p>`}</div>`;
 }
 
@@ -181,6 +183,7 @@ export function mountDossier(host) {
     const box = $("#ejParts"); if (!box) return;
     box.innerHTML = partsHTML(d);
     box.querySelectorAll("[data-flip]").forEach((b) => (b.onclick = () => { const i = +b.dataset.flip, t = d.tagMaal?.tag?.[i]; const cur = d.tagValg?.[i] || t?.ridge || "x"; d.tagValg = { ...(d.tagValg || {}), [i]: cur === "x" ? "y" : "x" }; flipLine(d, i); persist(d); paintAir(d); paintParts(d); toast("Rygningen er vendt – byg huset igen i Tegning for at se det"); }));
+    box.querySelectorAll("[data-floej]").forEach((sel) => (sel.onchange = () => { d.floeje = { ...(d.floeje || {}), [sel.dataset.floej]: sel.value }; delete d.husHelt; persist(d); paintParts(d); toast(sel.value === "skur" ? "Fløjen tegnes nu som udhus – byg huset igen i Tegning" : "Fløjen er nu en del af huset – byg huset igen i Tegning"); }));
     const ts = box.querySelector("[data-rooftype]"); if (ts) ts.onchange = () => { d.tagValg = { ...(d.tagValg || {}), type: ts.value || undefined }; if (!ts.value) delete d.tagValg.type; persist(d); paintParts(d); };
     box.querySelectorAll("[data-part]").forEach((sel) => (sel.onchange = () => { d.deleTyper = { ...(d.deleTyper || {}), [sel.dataset.part]: sel.value }; persist(d); paintParts(d); toast(`Bygning ${+sel.dataset.part + 2}: ${sel.value}`);
       if (sel.value === "Del af huset" || d.tagMaal) { d.tagMaal = null; measureAll(d, houseFromDossier).then(() => { persist(d); paintAir(d); paintParts(d); }).catch(() => {}); } }));

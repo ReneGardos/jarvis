@@ -24,7 +24,7 @@ BASE_RELIABILITY = {
     "core": 0.75, "arxiv": 0.7, "zenodo": 0.6,
     "nvd": 0.95, "cisa_kev": 0.95, "cisa_advisories": 0.95, "mitre_attack": 0.9,
     "wikidata": 0.75, "wikipedia": 0.7, "osm": 0.8, "cvr": 0.9, "datagov": 0.85, "eudata": 0.85,
-    "wayback": 0.7, "internet_archive": 0.6, "commoncrawl": 0.5,
+    "wayback": 0.7, "internet_archive": 0.45, "commoncrawl": 0.5,
     "github": 0.6, "github_code": 0.55,
     "gdelt": 0.5, "rss": 0.5, "web": 0.5, "marginalia": 0.4, "wiby": 0.35,
     "ahmia": 0.15,
@@ -46,7 +46,7 @@ def make(provider: str, category: str, *, title: str, url: str = "", snippet: st
         "title": clean(title)[:300] or url[:300],
         "url": (url or "").strip()[:1000],
         "snippet": clean(snippet)[:1200],
-        "published": (published or "")[:40],
+        "published": norm_date(published),
         "retrieved_at": now_iso(),
         "provider": provider,
         "source_name": source_name or provider,
@@ -57,6 +57,24 @@ def make(provider: str, category: str, *, title: str, url: str = "", snippet: st
         "meta": meta or {},
         "also_found_in": [],
     }
+
+
+def norm_date(v) -> str:
+    """Alle kilders datoer → ÅÅÅÅ[-MM[-DD]] (RSS: "Fri, 18 Dec 26 12:00:00 +0000", CVR: "28/11 - 1931"). Ukendt form beholdes."""
+    s = str(v or "").strip()
+    m = re.match(r"\d{4}(-\d{2}){0,2}", s)
+    if m:
+        return m.group(0)
+    m = re.match(r"(\d{1,2})/(\d{1,2})\s*-\s*(\d{4})$", s)
+    if m:
+        return f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
+    if re.match(r"([A-Za-z]{3},\s*)?\d{1,2} [A-Za-z]{3}", s):
+        from email.utils import parsedate_to_datetime
+        try:
+            return parsedate_to_datetime(s).date().isoformat()
+        except (TypeError, ValueError):
+            pass
+    return s[:40]
 
 
 def clean(t: str) -> str:
@@ -102,6 +120,8 @@ def reliability(r: dict) -> float:
             base = max(base, 0.7)
         elif any(x in d for x in ("reuters.com", "apnews.com", "bbc.", "dr.dk", "nature.com", "science.org")):
             base = max(base, 0.75)
+    if r.get("kind") == "ai_summary":
+        base = 0.2
     if d.endswith(".onion"):
         base = min(base, 0.15)
     return round(base, 2)
@@ -109,7 +129,7 @@ def reliability(r: dict) -> float:
 
 def dedupe(results: list[dict], title_threshold: float = 0.9) -> list[dict]:
     """Fletter dubletter (samme DOI/URL, eller næsten samme titel). Den mest pålidelige beholdes;
-    de andre udbydere noteres i also_found_in, hvilket tæller som uafhængig bekræftelse."""
+    de andre udbydere noteres i also_found_in. Det er SAMME dokument i flere registre – altså ikke en uafhængig bekræftelse."""
     out: list[dict] = []
     by_key: dict[str, dict] = {}
     for r in results:

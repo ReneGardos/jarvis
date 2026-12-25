@@ -63,6 +63,22 @@ test("markedsanalyse: ærlig vurdering, nyheder og logbog", async () => {
   assert.match(controlHelpFor("hvad sker der med bitcoin"), /market_analyze/);
 });
 
+test("markedsanalyse i chatten: ét kort i stedet for en tekstvæg, med knapper og ærligt signal", async () => {
+  state.settings.marketJournal = [];
+  const api = { get: async () => MKT };
+  const r = await runControl({ tool: "market_analyze", symbol: "btc" }, { api, isConnected: () => true });
+  assert.equal(r.lead, "", "den lange tekst er kun til modellen – kortet viser tallene");
+  assert.match(r.html, /class="ec mkc"/); assert.match(r.html, /class="ec-kpis"/); assert.match(r.html, /Målt signal/);
+  assert.match(r.html, /data-mk="open:btc"/); assert.match(r.html, /data-mk="watch:btc"/); assert.match(r.html, /data-mk="sim:btc"/);
+  assert.match(r.html, /Ingen pålidelig fordel<\/b> – brug det ikke som købssignal/);
+  assert.doesNotMatch(r.html, /style="/, "ingen inline-stil i kortet");
+  const { resultHtml } = await import("../chat-actions.js");
+  assert.doesNotMatch(resultHtml(r).replace(r.html, ""), /RSI/, "teksten til modellen vises ikke oven på kortet");
+  const { marketHtml } = await import("../forretning.js");
+  const tom = marketHtml({ symbol: { navn: "<b>X</b>" }, teknisk: {}, vurdering: {}, nyheder: { items: [{ titel: "<img onerror=1>", url: 'javascript:"x"', kilde: "k" }] } }, null, "x");
+  assert.doesNotMatch(tom, /<b>X<\/b>|<img/); assert.match(tom, /Kurs/);
+});
+
 test("logbog: gamle vurderinger scores når horisonten er passeret", () => {
   const j = [{ key: "bitcoin", dato: "2026-10-01", kurs: 80000, p_op: 60, horisont_dage: 20 }, { key: "bitcoin", dato: "2026-12-01", kurs: 90000, p_op: 40, horisont_dage: 20 },
     { key: "aapl", dato: "2026-10-01", kurs: 200, p_op: 70, horisont_dage: 20 }];

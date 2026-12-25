@@ -63,6 +63,11 @@ async def overview(db: AsyncSession = Depends(get_db)):
     }
 
 
+@router.post("/system/nudge", summary="Slå hjerteslaget nu, hvis det er over 12 minutter siden")
+async def nudge():
+    return await auto.nudge()
+
+
 @router.get("/system/health")
 async def system_health(db: AsyncSession = Depends(get_db)):
     """System-overblikket: database, hjerteslag, brugerens opgaver og computere – vurderet ud fra rigtige tal."""
@@ -77,7 +82,19 @@ async def system_health(db: AsyncSession = Depends(get_db)):
             "heartbeat": H.heartbeat_status(hb, now),
             "jobs": H.jobs_status([{"status": r[0], "heartbeat_at": r[1], "finished_at": r[2]} for r in jobs], now),
             "devices": H.devices_status([{"status": r[0], "last_seen_at": r[1], "name": r[2]} for r in devs], now),
+            "browser": _browser_status(),
             "cloud_spent_month_dkk": round(await registry.cloud_spent_this_month(db), 2)}
+
+
+def _browser_status() -> dict:
+    """Serverbrowseren (Obscura): læser sider med JavaScript og tager skærmbilleder uden E2B."""
+    from app.tools import obscura as O
+    st = O.status()
+    if not st["slaaet_til"]:
+        return {"tone": "idle", "text": "Slået fra", **st}
+    if st["fejl"]:
+        return {"tone": "warn", "text": f"Kunne ikke starte: {st['fejl']}", **st}
+    return {"tone": "ok", "text": f"Obscura {st['version']} " + ("kører" if st["klar"] else "klar (hentes første gang, en side læses)"), **st}
 
 
 # ---------------- Agenter ----------------

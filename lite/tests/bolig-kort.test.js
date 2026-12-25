@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { state } from "../core.js";
-import { runControl, controlHelpFor, describe } from "../chat-actions.js";
+import { runControl, controlHelpFor, describe, rerouteProperty } from "../chat-actions.js";
 import { parseListings, resultsHtml, scoreColor } from "../bolig-kort.js";
 
 const SOEGESIDE = `Boliger til salg i 8800 Viborg
@@ -50,6 +50,9 @@ test("chatten: område + søgeside → serveren rangerer, kort og liste i svaret
   assert.ok(r.ok, r.text);
   assert.equal(sent[0], "/api/property/area-scan");
   assert.equal(sent[1].boliger.length, 3); assert.equal(sent[1].omraade.radius_m, 3000);
+  // samme renoveringstal som handlingsplanen sendes med til scoren; første gang kendes ingen koordinater
+  assert.ok(sent[1].boliger[0].renovering > 50000 && sent[1].boliger[0].standard >= 1 && sent[1].boliger[0].reno_mode === "selv");
+  assert.equal(sent[1].boliger[0].lat, undefined);
   assert.match(r.text, /Bedste cases: 1\) Vestergade 12/);
   assert.match(r.html, /class="bl-map bk-map"/);
   assert.match(r.html, /Maks\. bud/);
@@ -58,6 +61,9 @@ test("chatten: område + søgeside → serveren rangerer, kort og liste i svaret
   // opfølgning uden nye data genbruger område og boliger
   await runControl({ tool: "property_area", max_pris: 2000000 }, { api, isConnected: () => true, userText: "kun under 2 mio" });
   assert.equal(sent[1].boliger.length, 3); assert.equal(sent[1].max_pris, 2000000);
+  assert.equal(sent[1].boliger[0].lat, 56.45);                 // koordinaten fra første gennemgang genbruges → intet nyt adresseopslag
+  await runControl({ tool: "property_area", reno_mode: "haandvaerker" }, { api, isConnected: () => true, userText: "regn med håndværkere" });
+  assert.equal(sent[1].boliger[0].reno_mode, "haandvaerker");
   assert.match(controlHelpFor("find de bedste cases i området på kortet"), /property_area/);
   assert.equal(describe({ tool: "property_area", omraade: "8800 Viborg", annoncer: "brugerens besked" }), "8800 Viborg · boliger fra søgesiden");
   assert.equal(scoreColor(80), "#2fb67c"); assert.equal(scoreColor(null), "#8a8f98");
@@ -71,3 +77,119 @@ test("chatten: søgeside fra bogmærket uden område bruger søgesidens postnumm
   await runControl({ tool: "property_area" }, { api, isConnected: () => true, userText: "Gennemgå boligerne" });
   assert.deepEqual(sent.omraade, { omraade: "7500 Holstebro", radius_m: 8000 });
 });
+
+// Rigtig opbygning fra boliga.dk (set 20/12-2026): prisen står FØR adressen, liggetid som "dg."/"md.", grunde blandet ind
+const BOLIGA = `Villaer til salg i 8800 Viborg
+1.295.000 kr.
+Klintevej 3
+8800 Viborg
+Se, hvad boligen vil koste dig
+Beregn boliglån hos Nordea
+Villa
+V
+3
+60 m²
+0 dg.
+3.245.000 kr.
+Møgeltoft 7
+8800 Viborg
+Se, hvad boligen vil koste dig
+Beregn lån hos Jyske Bank
+Villa
+V
+6
+154 m²
+0 dg.
+Annonce
+Vil du bygge på grunden?
+Se dit næste drømmehjem her
+400.000 kr.
+Mosegårdsvej 25 - 31, Sparkær
+8800 Viborg
+Se, hvad boligen vil koste dig
+Helårsgrund
+G
+3521 m²
+8 md.
+1.395.000 kr.
+Østervang 19, Sparkær
+8800 Viborg
+Se, hvad boligen vil koste dig
+Villa
+V
+4
+142 m²
+5 dg.
+Åbent hus:
+21. dec.
+1.495.000 kr.
+Klovenhøjvej 9
+8800 Viborg
+Villa
+V
+6
+186 m²
+8 md.
+5.895.000 kr.
+Nørresøvej 16A
+8800 Viborg
+Villa
+V
+7
+188 m²
+17 dg.`;
+
+test("Boliga-søgeside: pris før adresse, stednavn i adressen, liggetid og grunde sorteret fra", () => {
+  const l = parseListings(BOLIGA);
+  assert.deepEqual(l.map((b) => [b.adresse, b.pris, b.boligareal]), [
+    ["Klintevej 3, 8800 Viborg", 1295000, 60], ["Møgeltoft 7, 8800 Viborg", 3245000, 154], ["Østervang 19, 8800 Viborg", 1395000, 142],
+    ["Klovenhøjvej 9, 8800 Viborg", 1495000, 186], ["Nørresøvej 16A, 8800 Viborg", 5895000, 188]]);
+  assert.equal(l[3].dage_til_salg, 240);          // 8 md.
+  assert.equal(l[4].dage_til_salg, 17);
+});
+
+test("chatten: uden søgeside henter Jarvis selv annoncerne for området (serverbrowseren) – kun første gang", async () => {
+  state.settings.bolig = {};
+  const sent = [], got = [];
+  const api = { post: async (p, body) => { sent.push(body); return { boliger: [], kilde: "" }; },
+                get: async (p) => { got.push(p); return { postnr: "8800", kilde: "Boligsiden", url: "https://www.boligsiden.dk/postnummer/8800/tilsalg", tekst: SOEGESIDE }; } };
+  const r = await runControl({ tool: "property_area", omraade: "8800 Viborg" }, { api, isConnected: () => true, userText: "find de bedste cases i 8800 Viborg" });
+  assert.ok(r.ok, r.text);
+  assert.equal(got.length, 1); assert.match(got[0], /^\/api\/property\/annoncer\?omraade=8800\+Viborg$/);
+  assert.equal(sent[0].boliger.length, 3);
+  assert.equal(state.settings.bolig.boligerOmraade, "8800 Viborg");
+  // opfølgning i samme område: ingen ny hentning
+  await runControl({ tool: "property_area", max_pris: 2000000 }, { api, isConnected: () => true, userText: "kun under 2 mio" });
+  assert.equal(got.length, 1); assert.equal(sent[1].boliger.length, 3);
+  // nyt område: henter igen; fejler hentningen, siger Jarvis det ærligt og beder om bogmærket
+  api.get = async () => { throw new Error("Boligsiden: siden viste ingen annoncer"); };
+  const r2 = await runControl({ tool: "property_area", omraade: "7500 Holstebro" }, { api, isConnected: () => true, userText: "og i Holstebro" });
+  assert.match(r2.text, /kunne ikke hente annoncerne selv \(Boligsiden: siden viste ingen annoncer\)/);
+  assert.equal(sent[2].boliger.length, 0);                    // Viborg-boligerne bruges ikke til Holstebro
+});
+
+test("\"find bedste bolig købs cases i Silkeborg 8600\" gennemgår boligerne – også hvis AI'en valgte markedstal", async () => {
+  const t = "Find bedste bolig købs cases i Silkeborg 8600";
+  assert.deepEqual(rerouteProperty({ tool: "property_market", omraade: "8600 Silkeborg", kategori: "hus" }, t),
+    { tool: "property_area", omraade: "8600 Silkeborg", kategori: "hus" });
+  assert.deepEqual(rerouteProperty({ tool: "property_screen", region: "Midtjylland" }, t), { tool: "property_area", omraade: "Silkeborg 8600" });
+  assert.equal(rerouteProperty({ tool: "property_market", omraade: "Odense" }, "hvad koster huse i Odense").tool, "property_market");
+  assert.equal(rerouteProperty({ tool: "property_screen" }, "hvilke kommuner har gode cases").tool, "property_screen");
+  state.settings.bolig = {};
+  const got = [];
+  const api = { post: async () => ({ boliger: [], kilde: "" }), get: async (p) => { got.push(p); return { kilde: "Boligsiden", tekst: SOEGESIDE }; } };
+  const r = await runControl({ tool: "property_market", omraade: "8600 Silkeborg", kategori: "hus" }, { api, isConnected: () => true, userText: t });
+  assert.ok(r.ok, r.text); assert.match(got[0], /annoncer\?omraade=8600\+Silkeborg/);
+  assert.match(controlHelpFor(t), /ALTID property_area/);
+});
+
+test("en gammel boligliste fra et andet område (uden kendt område) stopper ikke den selv-hentning", async () => {
+  state.settings.bolig = { boliger: [{ adresse: "Vestergade 12, 8800 Viborg", pris: 1895000, boligareal: 128 }] };
+  const got = [], sent = [];
+  const api = { post: async (p, body) => { sent.push(body); return { boliger: [], kilde: "" }; },
+                get: async (p) => { got.push(p); throw new Error("Boligsiden: siden viste ingen annoncer"); } };
+  await runControl({ tool: "property_area", omraade: "8600 Silkeborg" }, { api, isConnected: () => true, userText: "Bedste købs case Silkeborg?" });
+  assert.equal(got.length, 1);                                   // prøvede selv
+  assert.equal(sent[0].boliger.length, 0);                       // Viborg-boligen bruges ikke i Silkeborg
+});
+

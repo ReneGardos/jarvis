@@ -233,6 +233,7 @@ export const CHAT_FUNCTIONS = [
   { cat: "Firma og økonomi", id: "timepris", kind: "guided", icon: "clock", label: "Timepris", sub: "Løn → pris pr. time", perm: "timepris" },
   { cat: "Firma og økonomi", id: "laan", kind: "guided", icon: "chart", label: "Lån og ydelse", sub: "Ydelse og samlet rente", perm: "laan" },
   { cat: "Firma og økonomi", id: "doc_new", kind: "ask", icon: "file", label: "Lav et dokument", sub: "Tilbud, guide, analyse", text: "Lav et dokument om " },
+  { cat: "Firma og økonomi", id: "marketing", kind: "view", icon: "megaphone", label: "SUCCESS MARKETING", sub: "AI-marketingbureau: kampagner, opslag, SEO, leads", perm: "firma" },
   { cat: "Firma og økonomi", id: "firma", kind: "view", icon: "briefcase", label: "Firma-siden", sub: "Kunder, vagter, faktura", perm: "firma" },
 
   // Forretning og marked
@@ -242,6 +243,7 @@ export const CHAT_FUNCTIONS = [
   { cat: "Forretning og marked", id: "ads_research", kind: "ask", icon: "megaphone", label: "Konkurrentens annoncer", sub: "Hvad siger de – og hvad mangler", text: "Undersøg annoncerne fra konkurrenten " },
   { cat: "Forretning og marked", id: "ads_rewrite", kind: "ask", icon: "edit", label: "Skriv min annonce om", sub: "3 varianter til Facebook/Instagram", text: "Skriv min annonce om: " },
   { cat: "Forretning og marked", id: "lead_find", kind: "ask", icon: "search", label: "Find kunder", sub: "Firmaer der passer, med score", text: "Find kunder: " },
+  { cat: "Forretning og marked", id: "telefon", kind: "view", icon: "headset", label: "Telefon og call center", sub: "Bestil bord, tag imod besked, ring til leads" },
   { cat: "Forretning og marked", id: "lead_list", kind: "ask", icon: "book", label: "Mine leads", sub: "Udkast, svar og opfølgning", text: "Vis mine leads " },
   { cat: "Forretning og marked", id: "trade_scan", kind: "ask", icon: "trend", label: "Trader: scan", sub: "Udbrud og oversolgte papirer", text: "Scan for udbrud i " },
   { cat: "Forretning og marked", id: "trade_sim", kind: "ask", icon: "spark", label: "Trader: tidsmaskine", sub: "Afspil handlen 10.000 gange", text: "Simulér en handel i " },
@@ -299,9 +301,9 @@ export const CHAT_FUNCTIONS = [
   { cat: "Rengøring", id: "agreement", kind: "ask", icon: "repeat", label: "Fast aftale", sub: "Fast kunde, fast pris", text: "Opret en fast aftale med ", perm: "firma" },
 
   // Web, apps og kode
+  { cat: "Web, apps og kode", id: "code", kind: "view", icon: "code", label: "Webstudie", sub: "Byg hjemmesider og apps", perm: "code" },
   { cat: "Web, apps og kode", id: "app_new", kind: "ask", icon: "code", label: "Byg en app", sub: "Udgives på GitHub", text: "Byg en app der " },
   { cat: "Web, apps og kode", id: "app_list", kind: "send", icon: "code", label: "Mine apps", sub: "Se og ret", text: "Vis mine apps" },
-  { cat: "Web, apps og kode", id: "code", kind: "view", icon: "code", label: "Webstudie", sub: "Hjemmesider, apps og spil", perm: "code" },
   { cat: "Web, apps og kode", id: "seo", kind: "ask", icon: "search", label: "SEO-tjek", sub: "Fejl på en hjemmeside", text: "Lav et SEO-tjek af ", perm: "seo" },
   { cat: "Web, apps og kode", id: "artifact", kind: "ask", icon: "layers", label: "Byg en side live", sub: "Vises ved siden af chatten", text: "Byg en side der " },
   { cat: "Web, apps og kode", id: "images", kind: "view", icon: "image", label: "Billeder", sub: "Redigér, beskær og komprimér" },

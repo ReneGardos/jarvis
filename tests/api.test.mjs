@@ -481,3 +481,83 @@ test("fælles grænse: ingen store → kun lokal; store tæller på tværs; nede
   assert.equal((await limit("lok", L1, { env, fetchFn: count, now: 2 })).ok, false);
   assert.equal(calls, 1);                                               // lokal grænse nået → storen spørges ikke
 });
+
+// ---------------- Minutloftet (8.000 tokens hos Groqs gratis niveau) ----------------
+import { fitPayload, trimMessages, estTokens, parseTooLarge, countImages, IMAGE_TOKENS } from "../api/chat.js";
+
+test("passer til minutloftet: max_tokens skæres ned, før der sendes", () => {
+  const messages = [{ role: "system", content: "x".repeat(16000) }, { role: "user", content: "hej" }];   // ≈5.000 tokens input
+  const p = fitPayload({ messages, max_tokens: 4096 }, 8000);
+  assert.ok(estTokens(p.messages) + p.max_tokens <= 8000, `${estTokens(p.messages)} + ${p.max_tokens}`);
+  assert.ok(p.max_tokens >= 900, "der skal stadig være plads til et ordentligt svar");
+  assert.equal(p.messages, messages, "beskederne røres ikke, når det er nok at skære i max_tokens");
+});
+
+test("passer til minutloftet: for lang samtale → de ældste beskeder droppes, systemprompt og nyeste besked bevares", () => {
+  const old = Array.from({ length: 10 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: `gammel ${i} ` + "y".repeat(3000) }));
+  const messages = [{ role: "system", content: "SYSTEM " + "s".repeat(6000) }, ...old, { role: "user", content: "NYESTE spørgsmål" }];
+  const p = fitPayload({ messages, max_tokens: 2000 }, 8000);
+  assert.ok(estTokens(p.messages) + p.max_tokens <= 8000);
+  assert.match(p.messages[0].content, /^SYSTEM/);
+  assert.equal(p.messages.at(-1).content, "NYESTE spørgsmål");
+  assert.ok(p.messages.length < messages.length);
+  assert.equal(trimMessages([{ role: "user", content: "a" }], 100).messages.length, 1);
+});
+
+test("413 'Request too large' → samme model prøves igen med en mindre forespørgsel (ikke fejl i chatten)", async () => {
+  const sent = [];
+  fakeGroq((url, init) => {
+    const b = JSON.parse(init.body); sent.push(b);
+    if (sent.length === 1) return new Response(JSON.stringify({ error: { message: `Request too large for model \`${b.model}\` on tokens per minute (TPM): Limit 8000, Requested 9000, please reduce your message size` } }), { status: 413 });
+    return sse(["Svar"]);
+  });
+  const r = await chat(post({ messages: [{ role: "system", content: "z".repeat(9000) }, { role: "user", content: "hej" }], max_tokens: 4096 }));
+  assert.equal(r.status, 200);
+  assert.match(await r.text(), /"text":"Svar"/);
+  assert.equal(sent[1].model, sent[0].model, "samme model");
+  assert.ok(sent[1].max_tokens < sent[0].max_tokens, "mindre forespørgsel");
+  assert.deepEqual(parseTooLarge("on input tokens per minute (ITPM): Limit 7000, Requested 8635"), { limit: 7000, requested: 8635, inputOnly: true });
+});
+
+test("billede + lang systemprompt: skæres til, så to billedkald kan nås inden for Groqs 7.000 input-tokens i minuttet", async () => {
+  const sent = [];
+  fakeGroq((url, init) => { sent.push(JSON.parse(init.body)); return sse(["En plantegning"]); });
+  const img = { type: "image_url", image_url: { url: "data:image/jpeg;base64,/9j/4AAQ" } };
+  const r = await chat(post({ messages: [{ role: "system", content: "ROLLE " + "s".repeat(17400) + " SIDSTE REGEL" }, { role: "user", content: [{ type: "text", text: "Hvad viser billedet?" }, img] }], max_tokens: 4096 }));
+  assert.equal(r.status, 200); assert.match(await r.text(), /En plantegning/);
+  assert.equal(sent.length, 1, "afvises ikke først");
+  const b = sent[0];
+  assert.equal(b.model, "qwen/qwen3.8-27b"); assert.equal(countImages(b.messages), 1, "billedet er stadig med");
+  assert.ok(estTokens(b.messages) + IMAGE_TOKENS <= 4000, String(estTokens(b.messages)));
+  assert.ok(b.max_tokens >= 3000 && estTokens(b.messages) + IMAGE_TOKENS + b.max_tokens <= 8000);
+  assert.match(b.messages[0].content, /^ROLLE/); assert.match(b.messages[0].content, /SIDSTE REGEL$/);
+});
+
+test("stt: sidens ord (ctx) erstatter firma-ordene, og korte kommandoer er ikke ekko", async () => {
+  const { buildPrompt, echoesPrompt } = await import("../api/stt.js");
+  const p = buildPrompt("da", "René, Mette", "Vi tegner på lærredet. Tegn en raket. Gør den større, flyt den til venstre.");
+  assert.ok(p.startsWith("Hej Jarvis. Det er René. Vi tegner på lærredet."));
+  assert.ok(!/rengøring|faktura/i.test(p)); assert.ok(p.includes("Mette"));
+  assert.ok(buildPrompt("da", "").includes("rengøring"), "uden ctx: som før");
+  for (const t of ["Tegn en raket.", "Gør den større.", "flyt den til venstre"]) assert.ok(!echoesPrompt(t, p), t);
+  assert.ok(echoesPrompt("Vi tegner på lærredet. Tegn en raket. Gør den større", p));
+  assert.ok(echoesPrompt("Hej Jarvis. Det er René.", p));
+});
+
+test("stt: en ordre, der også står i ordlisten, er ikke et ekko", async () => {
+  const { buildPrompt, oneOrder } = await import("../api/stt.js"), p = buildPrompt("da", "Mette", "Tegn en raket. Tegn et hus på 120 kvadratmeter. Lav en graf."), d = (n) => ({ segments: [{ avg_logprob: -0.2, no_speech_prob: n }] });
+  assert.ok(oneOrder(d(0), "Tegn et hus på 120 kvadratmeter.", p)); assert.ok(!oneOrder(d(0.8), "Tegn et hus på 120 kvadratmeter.", p)); assert.ok(!oneOrder(d(0), "Tegn en raket. Tegn et hus på 120 kvadratmeter.", p)); assert.ok(!oneOrder(d(0), "Hej Jarvis.", p));
+});
+test("stt: opdigtet undertekst over rigtig tale høres igen, og en anden models udgave følger med", async () => {
+  const { invented } = await import("../api/stt.js"), old = globalThis.fetch, key = process.env.GROQ_KEY; process.env.GROQ_KEY = "k"; const seen = [];
+  const ghost = { text: "Danske tekster af Jesper Buhl Scandinavian Text Service 2018", duration: 4.2, segments: [{ text: "Danske tekster af Jesper Buhl Scandinavian Text Service 2018", avg_logprob: -0.16, no_speech_prob: 0.1 }] }, ok = (t, p = -0.3) => ({ text: t, duration: 3, segments: [{ text: t, avg_logprob: p, no_speech_prob: 0 }] });
+  assert.ok(invented(ghost, "") && !invented({ ...ghost, duration: 0.5 }, "") && !invented(ok("hej"), "hej") && !invented({ text: "", duration: 3 }, ""));
+  const mock = (map) => { seen.length = 0; globalThis.fetch = async (u, o) => { const k = `${o.body.get("model")}${o.body.get("prompt") ? "+" : "-"}`; seen.push(k); return new Response(JSON.stringify(map[k] || ghost), { status: 200 }); }; };
+  const req = (alt) => new Request(`https://x/api/stt?lang=da${alt ? "&alt=1" : ""}`, { method: "POST", headers: { "Content-Type": "audio/wav", origin: "https://renegardos.github.io", "x-forwarded-for": "5.5.5.77" }, body: new Uint8Array(4000) });
+  try {
+    mock({ "whisper-large-v3-": ok("Lav en graf.") }); let j = await (await stt(req(false))).json(); assert.equal(j.text, "Lav en graf."); assert.deepEqual(seen, ["whisper-large-v3+", "whisper-large-v3-"]);
+    mock({ "whisper-large-v3+": ok("Læv en kraft."), "whisper-large-v3-turbo-": ok("Lav en graf.") }); j = await (await stt(req(true))).json(); assert.equal(j.text, "Læv en kraft."); assert.deepEqual(j.alts, ["Lav en graf."]);
+    mock({ "whisper-large-v3-turbo-": ok("Tegn en bil.") }); j = await (await stt(req(true))).json(); assert.equal(j.text, "Tegn en bil."); assert.equal(j.alts, undefined);
+    mock({ "whisper-large-v3+": ok("Tegn en bil"), "whisper-large-v3-turbo-": ok("tegn en bil.") }); j = await (await stt(req(true))).json(); assert.equal(j.alts, undefined, "ens udgaver sendes ikke med");
+  } finally { globalThis.fetch = old; if (key === undefined) delete process.env.GROQ_KEY; else process.env.GROQ_KEY = key; }
+});

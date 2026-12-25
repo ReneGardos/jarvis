@@ -1,5 +1,943 @@
 # Changelog
 
+## App v400 – Tegning: ikke kun huse, og meget mere at rette i
+- **Tegn hvad du vil:** badeværelse, toilet, køkken, værelse, kontor, butik, lager, lejlighed, skur, garage, carport, anneks, drivhus, sauna m.m. "Tegn et badeværelse på 2,4 x 2,5 m med badekar og to vaske" virker i chatten, med tale og i Tegning, uden AI. Eller vælg under ⋯ → Tegn noget nyt.
+- **Præcise mål:** rum får de indvendige mål, du siger, og små bygninger de udvendige. Før blev et bad på 2,4 x 2,5 m til 2,4 x 3,6 m med sadeltag. Et rum inde i en bygning har nu hverken tag, facader eller have.
+- **Vægopslag** (Tegninger): hver væg i rummet set lige på med fliser, inventar, døre, vinduer og mål, og hvor brede kantfliserne bliver. Kan udskrives.
+- **Skemaer** (Projekt): alle vægge, døre og vinduer, rum og inventar i tabeller. Ret et felt, eller sæt flueben ved flere og ret dem på én gang. Kan hentes til Excel.
+- **Markér flere** (Vælg): ramme som i AutoCAD – mod højre det, der er helt inde, mod venstre alt, den rører. Flyt, kopiér, drej, slet, og ret tykkelse og højde samlet.
+- **Døre:** vend hængsel og åbningsretning, og vælg dobbeltdør, skydedør eller foldedør. **Vægge:** egen højde (halvvæg) og bærende/ikke bærende.
+- Den tegning, du har åben, bliver liggende under Projekter, når du tegner noget nyt.
+- Firkantede rum måles nu præcist til væggens inderside i hele Tegning (før op til 5 cm for lidt).
+
+## v399 – Bed Jarvis ringe: mad, bord, tid eller hvad som helst
+
+- Sig eller skriv det bare: "bestil to pizzaer hos Napoli i Viborg til kl. 18", "book en tid hos frisøren på fredag".
+- Jarvis finder selv nummeret, siger hvad den vil gøre, og ringer af sig selv. Du har 8 sekunder til at sige "stop". Er noget usikkert, spørger den først.
+- Ved du ikke hvor, finder Jarvis nogle steder i byen, du kan vælge imellem.
+- Svaret kommer ind i samtalen, når opkaldet er slut.
+- Overtakserede 90-numre ringes aldrig op.
+
+## v399 – Jarvis undersøger firmaerne til bunds
+
+- Finder du firmaer, undersøger Jarvis selv hvert enkelt bagefter, ud fra **hvad du sælger**. Den siger til, når den er færdig.
+- **Sælger du hjemmesider:** deres side måles (mobil, fart, Google, alder, booking), læses og ses på et skærmbillede.
+- **Sælger du rengøring:** lokaler, afdelinger, åbningstider, ansatte, hygiejnekrav, og om de søger rengøringshjælp.
+- **Alt andet:** tegn på behov, og hvem der bestemmer.
+- Hvert fund har et link til, hvor det står. Påstande, der ikke kan findes i kilden, bliver smidt ud.
+- Fundene bruges i score, talemanus og mailudkast. Sig "undersøg <firma>" eller "undersøg alle mine leads".
+
+## Boligcases: ingen ventetid på Danmarks Statistik, og Jarvis henter selv boligerne (app v398)
+
+- Gennemgangen af et område ventede for længe på markedstallene fra Danmarks Statistik, så appen sagde "Serveren svarer ikke". Nu venter den højst 15 sekunder og fortsætter uden markedstal.
+- En gammel boligliste fra et andet område forhindrede Jarvis i at hente boligerne selv. Nu henter den, når området er nyt, og bruger aldrig et andet områdes boliger.
+
+## v397 – SUCCESS MARKETING: et marketingbureau inde i JARVIS
+
+- **Sig målet:** "Jarvis, start en kampagne i Midtjylland, der skaffer 20 erhvervskunder". Det virker i chatten, i tale og på siden SUCCESS MARKETING. Marketing Director laver planen og deler den ud til 15 medarbejdere.
+- **17 sektioner i sort og guld:** overblik, kampagner i ti faser, opslag, kalender, billeder, SEO, annoncer, leads, CRM, mail, analyse, konkurrenter, dagsplan og regler.
+- **Flere virksomheder:** hver virksomhed har egne data, konti, regler og lofter. Serveren holder dem adskilt og afviser forespørgsler på tværs.
+- **Du bestemmer:** nye virksomheder starter på niveau 1, hvor alt godkendes. Annoncekroner kræver altid dit ja. Nødstop virker for én eller alle virksomheder.
+- **Mail kræver samtykke**, og hver mail har et afmeldingslink. Fundne leads får aldrig mail automatisk.
+- **Egen hjemmeside og logo:** `success-marketing/`.
+- **Godt at vide:** udgivelse og tal kræver, at du forbinder virksomhedens egne konti under Settings. Mangler et tal, står der "Ingen data". Status for hver integration står i `docs/SUCCESS_MARKETING.md`.
+
+## Webstudie 2: peg på siden og ret den, animationer, sektioner og stil (app v396)
+
+- **Let at finde på telefonen:** før hed det "Kode" og lå langt nede. Nu hedder det Webstudie, ligger øverst i Mere i gruppen "Web og apps" og har en genvej på forsiden.
+- **Sektion:** 12 færdige sektioner (bl.a. før/efter, priser, galleri, tidslinje, spørgsmål og svar, kontakt), der sættes ind uden AI og bruger sidens egne farver. Alle tekster er tydelige pladsholdere.
+- **Stil:** 10 farvetemaer, 6 skrifter og 3 slags hjørner skifter hele siden med ét tryk og kan altid tages af igen.
+- **Byg efter et billede:** vælg et skærmbillede eller en skitse; farverne måles i billedet, og opbygningen læses af billed-AI'en.
+- **Sider:** ny side med samme top og bund, automatisk i menuen; titel og Google-beskrivelse pr. side.
+- **Fortryd og gentag**, forskelle linje for linje mellem versioner, søg og erstat i alle filer, fart og ventetid på animationer og en vejledning til eget domæne.
+- **Rettet:** "Fortryd denne ændring" kunne gå tilbage til en forkert version, når der var mere end 20 versioner.
+
+- **Peg og ret:** tryk på en tekst, et billede eller en knap i forhåndsvisningen, og ret tekst, farve, størrelse, link, billede eller rækkefølge med det samme. Det kræver ingen AI. Du kan også bede Jarvis ændre netop dét element.
+- **Animér:** 21 effekter og en knap, der sætter bevægelse på hele siden. Virker uden AI og på GitHub Pages, og følger telefonens "Reducér bevægelse".
+- **Tjek:** siden åbnes som en telefon og får en karakter for mobil, søgemaskiner, tilgængelighed og fart. Simple mangler rettes med ét tryk.
+- **Browserlinje** med adresse, frem, tilbage og fuld skærm. Siden bliver stående samme sted, når den opdateres.
+- **Tre nye skabeloner:** Premium med animationer, 3D-side og Mobilapp.
+- **AI-udvikleren retter store filer med små udskiftninger** i stedet for at skrive hele filen igen. Det er hurtigere, og andet indhold går ikke tabt.
+- **Billeder fra telefonen** gøres selv mindre i stedet for at blive afvist over 600 KB.
+- **Rettet:** en ny opgave fra chatten kunne overskrive det projekt, der sidst var åbent.
+- **Rettet:** forhåndsvisningen kunne blive ved med at være blank på telefon i nye Chrome-udgaver, og kodefeltet viste ingen kode.
+- Webstudiet står nu øverst under Web, apps og kode, og forsiden siger tydeligt til, når GitHub-nøglen mangler.
+
+## v395 – Ny etage på vinkelhuse
+
+- **L-, T- og U-huse kan få en 1. sal med trappe og egne rum.** Etagen lægges over husets største del. Fløjene bliver i ét plan og beholder deres egen tagform, som slutter mod husets mur.
+- **Alle tegninger følger med:** planer, facader, snit, tagplan, spær, 3D og fotobilleder.
+- **Siger ærligt nej**, når fløjens tag ville ramme taget på 1. sal, når et vindue sidder lige dér, hvor etagen skal slutte, og når huset har skrå vægge.
+- **Rettet:** etageareal og rumfang talte garage, udestue og fløj med på alle etager. Bebygget areal i sagsmappen kunne være for stort på vinkelhuse (hele firkanten om huset) og for lille på huse med udestue. Muren over en udestue eller garage blev hvid på fotobilleder.
+- Rettet: efter v391 blev sideskiftets klasse hængende, når chatten åbnede uden animation. Nu ryddes den altid.
+
+## v394 – Bordet, tegninger og huse følger med mellem telefon, iPad og computer
+
+- **Bordet deles:** Det, du har fået frem på Bordet (tegninger, grafer, dokumenter, huse, billeder), lå kun på den enhed, hvor du sagde det. Nu følger felterne med til dine andre enheder, og Bordet tegner sig selv om, når der kommer nyt.
+- **Tegninger og 3D-huse deles:** Husprojekter fra Tegning og Bordet blev kun gemt på enheden. Nu følger de med, så et hus tegnet på telefonen kan åbnes på iPad'en.
+- **Mere robust deling:** Fejlede én samling (fx opgaverne), stoppede delingen af alt det efterfølgende – også samtalerne. Nu fortsætter resten, og linjen nederst i samtalemenuen siger, hvad der fejlede.
+- **Fejlsøgning:** Når appen åbnes, sender den (højst hvert 10. minut) en lille rapport til din egen server om, hvor mange samtaler, felter på Bordet og tegninger enheden har, og om noget fejlede. Kun tal, aldrig indhold – så kan vi se, om en enhed halter bagefter.
+
+## "Find de bedste cases i 8600 Silkeborg" virker (app v393)
+
+- Chatten valgte markedstal (Boligmarked) i stedet for at gennemgå boligerne. Nu går "cases" + by/postnummer altid til områdegennemgangen, som selv henter boligerne til salg. Det gælder, også når AI'en vælger forkert.
+- Markedstal fra Danmarks Statistik prøves op til tre gange, når forbindelsen fejler, og fejlbeskeden er forståelig.
+
+## Serverbrowser: Jarvis læser sider med JavaScript uden E2B (app v392)
+
+- **Ny serverbrowser (Obscura, open source):** sider, der kræver JavaScript, eller som afviser en almindelig hentning, vises nu automatisk på serveren, når Jarvis læser dem (alle agenter, research, jobannoncer, overvågning). Det kræver hverken E2B eller din Mac.
+- **Browser-agenten** kan læse sider og tage skærmbilleder på serveren. Klik og udfyldning kører stadig på skycomputeren eller Mac'en.
+- **Boliganalysen:** "find de bedste cases i 8800 Viborg" henter nu selv boligerne til salg (Boligsiden, så Boliga), uden at du skal bruge bogmærket. Opfølgninger genbruger listen. Afviser siden, siger Jarvis det.
+- **System-siden** viser serverbrowserens status.
+- Kun læsning og ærlig: robots.txt respekteres, ingen stealth, ingen login og ingen kontooprettelse.
+
+## v391 – Ingen blank side, når en samtale åbnes på iPad og Mac
+
+- **Rettet:** Når en samtale blev åbnet eller tegnet om, gled ALLE beskeder ind på én gang, og hele siden tonede frem, samtidig med at chatten sprang ned til sidste svar. Det kan Safari (iPad og Mac) ikke følge med til, så siden stod blank, til man selv rullede. Nu står de gamle beskeder stille, og kun nye beskeder glider ind. Chatten tones heller ikke frem, når man skifter til den.
+- **Fejlsøgning:** 3 sekunder efter at en samtale er åbnet, sender appen (højst hvert 10. minut) en lille rapport til din egen server om, hvor chatten står: skærmstørrelse, rulleposition og om sidste besked er synlig. Den indeholder kun tal, aldrig hvad der står i samtalen.
+
+## v390 – Telefon: ring for mig, svar for mig og dit eget call center
+
+- **Ny side: Telefon** (Menu → Dig, eller sig "åbn call center").
+- **Ring for mig:** bestil bord, bestil tid, flyt eller afbestil. Du ser opkaldet, før der ringes, og får svaret på dansk med en knap til kalenderen. Er tiden optaget, siger Jarvis kun ja til en anden, hvis du har givet lov.
+- **Svar for mig:** Jarvis tager telefonen, når du ikke kan, tager imod besked og sender den som notifikation.
+- **Call center:** ringeliste med de bedste firmaer øverst, ét tryk for at ringe, talemanus, og "Hvordan gik det?". Dem, du ikke fik fat i, kommer igen på et andet tidspunkt.
+- **Bedre leads:** op til 25 ad gangen, flere brancher på én gang og større omkreds. Jarvis læser firmaernes hjemmesider og vurderer, hvem der har brug for det, du sælger. Fjernede firmaer kommer ikke igen.
+- **Rettet:** et lead kunne få telefon, mail og reklamebeskyttelse fra et helt andet firma, når CVR kun fandt et navn, der lignede. Dine egne konkurrenter kunne også få høj score.
+- **Rettet:** leads fulgte ikke med mellem telefon, iPad og computer.
+- **Eget dansk nummer via Twilio** virker nu ved opkald (nøglen blev ikke sendt med før).
+- **Godt at vide:** Jarvis' AI-stemme ringer ikke op og sælger uden samtykke (markedsføringslovens § 10). Nye firmaer ringer du selv til.
+
+## v389 – Ny etage på et hus, du allerede har tegnet
+
+- **"Læg en etage ovenpå med tre værelser og et bad":** Jarvis finder selv en plads til trappen i stueplanet, hvor døre og gangplads bliver fri, og lægger 1. sal rundt om den med gang, bad og værelser. Stueplanet bliver stående. Menuen Etager gør det samme.
+- **Du ser før og efter**, før det udføres. Siger du "fjern 1. sal", gemmes planen, så den kan komme igen. "Lav en ny plan til 1. sal med fire værelser" lægger rummene om.
+- **Garage og udestue** bliver i ét plan.
+- **Trappehullet er stiplet på planen af 1. sal.**
+- **Rettet:** en trappe, der var drejet 90 eller 180 grader, gik den modsatte vej i 3D af pilen på tegningen.
+- **Godt at vide:** virker på rektangulære huse. Vinkelhuse og 2. sal får stadig en kopi, og det siges. Om huset kan bære en etage mere, skal en ingeniør vurdere.
+
+## 388 – Bordet laver alt om til alt, af sig selv
+
+- **Sig det, som du vil:** "jeg vil gerne have den i 3D", "lav en plakat ud af den", "vis det som en tabel", "den skal kunne printes". Før virkede kun bestemte sætninger.
+- **Alt kan blive til alt:** tegning, 3D-model, hologram, film, PDF, plakat, præsentation, graf, tabel og punktliste. Indholdet følger med.
+- **Den skifter selv:** får en tegning et mål ("den skal være 10 cm høj"), eller vil du se den bagfra, bliver den til en rigtig 3D-model.
+- **Hologram af alle 3D-modeller:** "vis den som hologram".
+- **Lærredet:** 3D giver nu den rigtige model og ikke længere den tykke tegning.
+- **Færre "sig det igen":** kan AI'ens svar ikke bruges, prøver Jarvis selv en gang til.
+
+## v386 – Huse i to etager med trappe, og fotobilleder med sne og regn
+
+- **Beskriv et hus i to etager, og hver etage får sin egen plan:** entré, køkken, stue og toilet nede, værelser og bad ovenpå. Før var 1. sal en kopi af stueplanen med et ekstra køkken og ingen trappe.
+- **Trappen passer sammen:** den starter i entréen, har trin på højst 20 cm, hul i etagedækket og ender ved gangen ovenpå.
+- **Garage på et hus i to etager** er kun én etage høj.
+- **Indret** møblerer begge etager og lader trappen stå.
+- **Rettet:** væggen manglede mellem vinduer, der står forskudt over hinanden. Garage og udestue fik mure i to etagers højde i 3D. På iPad og computer dækkede Indsæt-knappen etageknapperne. "To plan med to bade" blev læst som engelsk.
+- **Alt på tegningen kommer med på billedet:** udhuse, garager, carporte og drivhuse fra kortet, terrasse og indkørsel, solceller, ovenlys, skorsten, overdækning, varmepumpe og trapper.
+- **Nyt vejr: Regn og Sne.** Sneen ligger kun dér, hvor der er åbent op til himlen, og træerne står uden blade. Regn giver våde flader og vandpytter.
+- **Står et udhus i vejen**, vælger Jarvis en anden vinkel på samme side af huset.
+- **Solceller, der ikke kan ligge fladt på taget**, tegnes ikke. Jarvis skriver, hvor mange der ikke var plads til.
+- **Godt at vide:** udhusenes højde er skønnet, for den står ikke på kortet. Regn og sne laves på enheden, ikke i Blender.
+
+## App v383 – Plantegning i chatten virker hele vejen
+- **"Tegn den op" kommer nu rigtigt frem.** Rettelsen i v381 målte på en formindsket udgave af billedet, hvor væggene flød sammen, og fandt derfor ikke plantegningen.
+- **"Tegn den", "ja tak", "lav plantegningen", "kan du tegne den i 3D?"** i beskeden efter billedet gælder nu billedet. Før blev billedet glemt, og var der en adresse i samtalen, tegnede Jarvis huset fra adressen i stedet.
+- Tilbuddet kommer med det samme, uden at vente på AI'en.
+- **Er AI'en travl,** tegnes huset alligevel efter væggene på billedet. Rummene hedder så Rum 1, 2, 3, og mangler målene, skønnes de ud fra dørene (det står i svaret).
+
+## v387 – Tegning: 2D kan nu styres med fingeren på iPhone og iPad
+
+- **Rettet:** i Plan rullede siden, eller trækket stoppede, når man trak i møbler, vægge, døre og vinduer på iPhone og iPad. Det skyldes to fejl i Safari med SVG-tegninger. Berøring går nu gennem en fast flade oven på planen.
+
+## v385 – Tegning: greb, skrivbare mål og hjælpelinjer i 2D og 3D
+
+- **Mål, man kan trykke på:** vælg et møbel, en dør, et vindue, en væg eller et rum, tryk på et mål, og skriv det nye ("60" eller "2,4 m"). Tegningen retter sig.
+- **Greb på møblet:** træk i hjørnerne for at ændre størrelse, og i ⟳ for at dreje frit i trin på 15° (et tryk drejer 90°). Kopi laver et magen til. Døre og vinduer gøres bredere ved at trække i kanterne.
+- **Hjælpelinjer:** møblet griber fat, når det står midt i rummet, på linje med et andet møbel eller midt for et vindue eller en dør.
+- **Vægge:** kan trækkes direkte, også ydervægge og også i 3D. Nabovægge følger med, møbler op ad væggen flytter med, og m² vises undervejs.
+- **Rum:** tryk på gulvet for at se mål og m². Dobbelttryk på planen zoomer ind på rummet og ud igen.
+- **Plan glider:** ændringer og Fortryd springer ikke, planen ruller med ved kanten og glider videre, når man slipper den i fart.
+- **Telefon:** det valgte vises i en smal bjælke i stedet for et panel, der dækkede halvdelen af tegningen ("Mere" folder ud).
+- **Rettet:** i Plan stod nabovægge tilbage, når en væg blev flyttet, hvis de stødte til midt på den. På telefonen kunne et tryk ramme Slet, fordi panelet dukkede op under fingeren.
+
+## v382 – Tegning: alt følger fingeren
+
+- **Du ser møblet, før du slipper:** i både Plan og 3D står det i rigtig størrelse under fingeren, med afstande til vægge og andre møbler. Orange betyder, at der står noget i forvejen.
+- **Indervægge kan trækkes i 3D:** hold på en væg og træk den. Rummenes nye m² vises undervejs, og vægge, der støder til, følger med. Den kan også slettes.
+- **Døre og vinduer:** hold et øjeblik og træk – man skal ikke længere vælge dem først.
+- **3D bygger ikke huset om**, når du flytter, drejer, sletter eller fortryder møbler. De glider på plads.
+- **Indsæt i 3D vipper kameraet op**, så du kan se ned i rummene. Fortryd-knap ↶ i 3D.
+- **Rettet:** Plan zoomede tilbage, hver gang noget blev sat ind. Møbler bag en væg kunne vælges. Møbler med ændrede mål stillede sig forkert ved væggen.
+
+## App v381 – Plantegning i chatten: tilbuddet om at tegne den op kommer igen
+- Sender du et billede af en plantegning, måler Jarvis nu på selve billedet (lys baggrund, lukkede rum mellem tykke vægge), om det er en plantegning. Før afhang det af, at AI'en brugte netop ordet "plantegning" – ellers kom der bare en beskrivelse.
+- Knappen **Tegn den op** står nu også under svaret, når du sender plantegningen sammen med et spørgsmål.
+- Flere navne genkendes: grundrids, arkitekttegning, "tegning af et hus", planløsning m.fl.
+
+## App v380 – Fotorealistiske billeder direkte på telefonen
+- **Tegninger → Tegningssæt → Fotorealistiske billeder:** vælg billeder (indgang, have, luft, aften, stue, køkken, soveværelse, bad), vejr og kvalitet, og tryk Lav billederne. De regnes på telefonens egen grafikchip – uden computer, uden betaling, og tegningen bliver på enheden.
+- **Foto i 3D:** drej huset, eller gå ind, og tryk Foto. Så regnes billedet fra netop den vinkel.
+- **Gem billedet** i Fotos, eller læg det i tegningssættet. Filen til Blender (gratis, på computer) er stadig et tilvalg.
+- Huset, materialerne, gulvene og møblerne er dem fra tegningen, i rigtige mål. Hæk, træer og græs er pynt.
+
+## 379 – Rigtige 3D-modeller, du kan printe, og bedre tegninger
+
+- **3D er nu rigtig 3D.** Før fik den flade tegning bare tykkelse. Nu formes tingen som ét massivt legeme, der ligner fra alle sider. Sig "lav en 3D-model af en drage", "tegn en raket i 3D" eller "lav den om til 3D".
+- **Klar til 3D-printeren.** Sig "print den" (3MF med farver) eller "gem som STL". Du får mål, vægt, printtid, og om den skal have støtte.
+- **33 færdige modeller uden ventetid:** raket, bil, hund, dinosaur, borg, vase, telefonholder, knage, æske med låg og flere. Alt andet former AI'en, mens du ser på – og finpudser det bagefter.
+- **Ret med ord:** "gør den 12 cm høj", "gør hjulene sorte", "sæt en fod på", "skriv René på den", "giv den en øsken til nøglering".
+- **Bedre tegninger:** bløde former, lys og skygge, og langt flere detaljer. Dyr, huse og biler er tegnet om.
+- **Ingen bogstaver**, medmindre du beder om tekst.
+
+## App v378 – Skure i husets omrids: vælg selv fløj for fløj, og ét stort rum deles rigtigt
+- **Ejendom → Husets fløje på kortet:** hver fløj i kortets omrids vises med mål og retning ("Fløj mod øst, 10,5 × 4,7 m"). Vælg "Skur / udhus / garage", så tegnes den som udhus – også når Jarvis ikke kender husets areal. Valget huskes, når huset bygges igen.
+- **"Stuen er et skur" på ét stort rum:** går rummet både ind i huset og ud i en fløj, sættes der en væg i husets facadelinje, og kun fløjen tages ud. Resten af rummet bliver i boligen.
+- Mangler BBR, bruges bygningernes areal fra Boligsiden, hvis de er med i svaret – så kan skurene skilles fra af sig selv.
+- Når kortets omrids har fløje, og intet er skilt fra, står det nu i teksten efter "byg hus", sammen med hvad man kan gøre.
+## v377 – Skjulte fejl bliver synlige
+
+- Når et tryk “ikke gør noget”, er der næsten altid en fejl bag, som man ikke kan se på iPad og telefon. Nu viser Jarvis en kort besked, når det sker, og gemmer fejlen på enheden.
+- **Indstillinger → Avanceret → Fejl på denne enhed:** listen over de seneste fejl med side og tidspunkt. “Kopiér fejlliste” lægger den klar til at sende. Intet sendes automatisk.
+
+## App v375 – "Stue/alrum er et skur": tag et rum ud af huset med ord
+- Er et skur, et udhus eller en garage tegnet som et rum i huset, så sig eller skriv det: "Stue/alrum er et skur", "depotet er ikke en del af huset" eller "gør værelse 5 til en garage". Rummet tages ud af boligen og står som bygning på grunden; væggen ind mod huset bliver ydervæg, og taget dækker kun huset.
+- Virker på den tegning, du allerede har åben – uden at hente adressen igen, og uden AI.
+- Hus fra adresse: en dør eller et vindue, der ikke kunne være på sin væg i husets rigtige form, gav en ugyldig tegning. De tages nu væk.
+
+## App v374 – Jarvis hører dig rigtigt oftere
+- **Tabte sætninger:** talegenkendelsen svarede nogle gange med en opdigtet undertekst-linje oven i rigtig tale (6 af 35 målte optagelser). Den blev smidt væk, og Jarvis troede, der ikke blev sagt noget. Nu høres lyden igen.
+- **To modeller hører med:** hver sætning høres af begge Groq-talemodeller. Jarvis tager den udgave, der giver mening, og AI'en ser begge, når den er i tvivl.
+- **"Mente du …?"** Lyder det som to ting, kan den anden vælges med ét tryk. Det forkerte tages tilbage.
+- **Ret og husk:** på Bordet står der, hvad der blev hørt. Tryk Ret, så huskes rettelsen til næste gang, på alle dine enheder. "Glem det, du har lært" sletter det igen.
+- Ord som "flyver", "grav", "plagat" og "pde" lige efter en ordre bliver til flyer, graf, plakat og pdf.
+- Ordrer, der også står i ordlisten, bliver ikke længere forvekslet med et ekko.
+
+## v378 – Træk og slip: døre og vinduer følger med i 3D, og en kort væg
+
+- **Døre og vinduer i 3D:** den valgte lyser op, og markeringen følger fingeren langs væggen, mens du trækker. Du kan ikke længere komme til at vælge et vindue gennem taget eller en væg, der står foran.
+- **Kort væg** i menuen Indsæt → Vægge: 1,5 m vinkelret ud fra den nærmeste væg – til en niche, en garderobe eller en køkkenhalvø.
+
+## v376 – Træk og slip: finger, vægge, døre og vinduer i 3D
+
+- **Fingertræk fra menuen virker nu på telefon og iPad:** hold et øjeblik på et element og træk det ud (et lodret strøg ruller stadig listen). Før blev trækket afbrudt.
+- **Skillevæg** i menuen Indsæt: slip den i et rum, så deler den rummet fra væg til væg på den korte led. Træk en dør ind i den bagefter.
+- **Døre og vinduer i 3D:** tryk på en dør eller et vindue for at vælge den, træk den så langs væggen – eller slet den.
+- **Ikke oven i hinanden:** et møbel, der slippes oven i et andet, rykkes til nærmeste frie plads (aldrig gennem en væg). Tæpper og lamper må gerne ligge under og hænge over.
+## v373 – Hologram-knap på iPad
+
+- På iPad lå hologrammet kun gemt under ⋯ i Tegning. Nu står knappen (sekskanten) i toplinjen på iPad og computer, og den åbner hologrammet til at se: tryk på en del for mål, og byg huset op i trin. “✎ Rediger” findes inde i hologrammet.
+
+## v372 – Samtaler kan ikke længere forsvinde mellem enhederne, og du kan se, om de deles
+
+- **Sikrere deling:** En samtale bliver kun fjernet fra dine andre enheder, når du selv har slettet den. Før kunne en samtale, der af en eller anden grund manglede på én enhed (fx fordi lageret på iPad'en ikke kunne gemme), blive slettet fra serveren og dermed også fra telefonen.
+- **Ny linje nederst i samtalemenuen:** "Delt med dine enheder · opdateret kl. 15.12". Er du ikke logget ind, eller kan serveren ikke nås, står der det i stedet – tryk på linjen for at logge ind eller prøve igen.
+- Åbner du samtalemenuen, henter Jarvis samtidig det nyeste fra dine andre enheder.
+## App v371 – Bordet forstår, hvad du vil have – også når det er noget helt andet
+- **"Gå ind og skriv et dokument i stedet"** laver nu et dokument og lægger raketten væk. Før blev sætningen sendt til tegneren, som malede et dokument oven på raketten (Renés iPhone 24/12 kl. 14.58).
+- Kun det, der tydeligt handler om tegningen, går til tegneren. Alt andet vurderes ud fra hele bordet og det, der blev sagt lige før.
+- **Protest virker:** "nej, ikke det" tager det sidste tilbage. "Nej, jeg vil have en graf …" gør det og laver grafen.
+- "Gå ind og …", "hop over og …", "jeg sagde …", "jeg vil hellere have …", "kom med …" og "lav den om til en pdf" forstås.
+- Et tomt dokument spørger, hvad der skal stå, og næste sætning bliver skrevet. Afsnittene kommer frem, mens de skrives.
+- Bordet viser tydeligt, hvad der blev hørt og gjort, og foreslår næste skridt, der kan siges eller trykkes. Lyttebjælken dækker ikke længere knapperne.
+- Talegenkendelsen får ordrer med, der passer til det, der ligger fremme.
+
+## App v370 – Skure og garager bliver ikke længere en del af huset
+- **Hus fra adresse:** er et skur eller en garage bygget sammen med huset, tegner kortet dem ofte som ét omrids. Kender Jarvis husets eget areal (BBR eller boligareal), skilles de fløje fra, der gør omridset for stort, og tegnes som udhuse på grunden – ikke som stue og værelser.
+- En bygning, der står op ad huset, regnes kun som "del af huset", når husets areal ellers ikke passer. Før blev den lagt sammen med boligen.
+- Under Ejendom → Bygninger på grunden står der, hvad der er skilt fra. Knappen "Det hele er huset" fortryder det.
+
+## v369 – Samtaler fra telefonen dukker op på iPad'en med det samme
+
+- **Rettet:** Når iPad'en hentede samtaler fra telefonen, blev chatten ikke tegnet om. Man så den gamle udgave (uden telefonens seneste beskeder), og telefonens nye samtaler kom først i menuen, når man gik ud og ind af chatten. Nu vises de med det samme, og chatten står ved sidste svar.
+- **Rettet:** Skrev man videre i den gamle udgave, kunne beskeden havne i en kopi, der ikke blev gemt. Nu flettes de, så intet går tabt – heller ikke et svar, der blev færdigt, mens synkroniseringen kørte.
+- **Nyt:** Åbner du appen (eller kommer tilbage efter mere end 5 minutter) i en tom "Ny samtale", åbner Jarvis den samtale, du sidst skrev i – også hvis det var på telefonen. Har du selv lige trykket "Ny samtale" eller er i gang med at skrive, bliver du, hvor du er.
+- Ny browsertest (`sync_chat_ui.py`) med en iPad: fejlen kan genskabes med den gamle kode og er væk med den nye.
+## App v368 – AI-arkitekt: tegningssæt, BIM og ændringer med før/efter
+- **Tegningssæt som PDF:** 16–18 ark i A3 og rigtig målestok med titelfelt, tegningsnumre og revisioner: forside, situationsplan, planer, facader, snit, fundament, spær, opbygninger, detaljer, skemaer, materialer og 3D. Findes under Tegninger → Tegningssæt.
+- **BIM:** IFC med etager, vægge med lag, rum, tag, fundament og mængder. IFC kan læses ind igen, også fra andre programmer.
+- **Beskriv et hus på dansk eller engelsk** uden AI, også med garage og stil. Jarvis skriver, hvad den selv har valgt.
+- **Ret med ord:** tilbygning, garage, facade, køkkenø og engelske sætninger. Store ændringer vises med før og efter, og du siger ja først.
+- **Excel** med formler, spærliste, last-input, "Skil huset ad" og vejr i 3D.
+- **Rettet:** kiphøjden er nu ens i facade, snit, 3D, DXF, STEP og IFC. Udhæng måles fra murens yderside, så tagareal og kip kan være lidt større end før. Tilbygninger får deres eget tag i facader og CAD-filer. Bebygget areal passer på vinklede huse.
+- Status og mangler pr. krav: `docs/AI_ARKITEKT.md`.
+
+## v367 – Træk og slip i Plan og 3D
+
+- **＋ Indsæt** øverst til venstre i både Plan og 3D: en menu med alle møbler og inventar efter slags – og døre og vinduer.
+- **Træk og slip:** træk et element ud på tegningen og slip det, hvor det skal være. Eller tryk på det, og tryk så dér, hvor det skal stå.
+- **Stiller sig selv:** møbler, der hører til ved en væg (sofa, seng, køkken, skabe …), stiller sig op ad væggen med ryggen til, når de slippes tæt på den. Døre og vinduer sætter sig i den nærmeste væg, hvor der er plads.
+- **I 3D:** træk i et møbel for at flytte det. Et tryk vælger det – så kan det drejes eller slettes. Taget tages af, mens du indretter.
+
+## v366 – Planløsning: sæt forslaget ind i Plan og 3D
+
+- **Sæt ind i Plan (2D)** og **Sæt ind i 3D:** forslaget lægges ind i den rigtige tegning med møbler, så du kan gå rundt og måle. I 3D tages taget af. En bjælke øverst følger med: Plan · 3D · **Tilbage** (dit hus, som det var) · **Behold**.
+- **Hvor meget plads er der?** Hvert forslag viser rummenes indvendige mål (fx 3,9 × 3,2 m) og det trangeste sted omkring møblerne. På tegningen står målene i rummene, og smalle steder er markeret med cm.
+- Mens du prøver et forslag, er de andre forslag stadig regnet ud fra dit hus, som det var.
+
+## App v365 – Design med rigtige mål på Bordet, 2D og 3D, med stemmen
+- **Huse:** "Tegn et hus på 120 kvadratmeter med tre værelser", "tegn et rum på 4 gange 5 meter", "byg en carport på 6 gange 4 meter". Planen kommer frem med rum, m² og mål. Arealet og ydermålene passer med det, der blev sagt. Uden AI.
+- **Ret med ord:** "gør stuen 5 meter bred", "sæt en dør mellem køkkenet og stuen", "tilføj et værelse", "fladt tag", "to etager", "indret stuen".
+- **Se det:** Plan, Facade, 3D med målpile og **hologram** ("vis det som hologram", "tag taget af", "vis facaden mod nord").
+- **Samme tegning som siden Tegning:** huset gemmes som et projekt. "Vis mit hus" henter den tegning, der er i gang, og "ret huset selv" åbner den i Tegning.
+- **Møbler og ting:** reol, skab, kommode, bord, skrivebord, bænk, stol, seng, hylde, kasse, højbed – "tegn en reol på 80 gange 30 gange 200 i eg", så "gør den 90 cm bred" og "en hylde mere". Arbejdstegning i mm, 3D og "lav en stykliste". Andre ting ("et hundehus på 100 gange 70 gange 80") bygger AI'en af dele i mm.
+- "Saml det hele i en pdf" tager tegninger, 3D og stykliste med. Huse kan også gemmes som DXF, STEP og STL, ting som STL.
+- Kendte grænser: rumfordelingen er et forslag, ikke et projekt fra en arkitekt; konstruktioner og styrke er ikke regnet ud.
+
+## v364 – Planløsning: flere muligheder
+
+- **Flere forslag:** op til seks varianter pr. idé (før fire) og en ny idé, **Rum for sig**: væggene mellem stue og spisestue fjernes, køkkenet beholder sin dør.
+- **Dine ønsker:** vælg mindste antal værelser, kontor, to bade, soveværelse med eget bad, om køkkenet må flyttes, og en prisgrænse. De forslag, der passer bedst, samles i en fane for sig med ✓ og ✕.
+- **Ret forslaget:** slå hvert greb til og fra (alrum-størrelse, flyt køkken, walk-in, større soveværelse, nyt værelse, ekstra bad …). Huset bygges om med det samme og lægges i fanen “Dit eget”. Det, der ikke kan lade sig gøre i huset, står øverst.
+- **Flere greb:** del et stort værelse i to, vinkelkøkken (når køkkenet står ved et hjørne), én stor stue.
+- **Din stil:** Nordisk, Klassisk eller Familie. De forslag, der passer bedst, står først, og hvert forslag siger hvorfor. Nordisk giver mere glas i opholdsrummene. Stilen gættes ud fra husets design, hvis du har valgt et.
+- **Det gør danske husejere typisk:** Bolius’ typiske ombygninger med kilder – og hvor de findes i fanen.
+
+## App v363 – Indretning: gulve, vægge og møbler i rigtige mål – i plan og 3D
+- **Ny fane Indretning** (Tegning → Design → Indretning): vælg stil (Dansk design, Nordisk lys, Mørk og moderne, Klassisk), og gulv og vægge rum for rum.
+- **Gulve i rigtigt mål**: egeplanker, douglas, sildeben, parket, klinker 60 × 60 / 30 × 60 / 120 × 60, tern, terrazzo, beton m.fl. – tegnet i målestok både på plantegningen og i 3D.
+- **Vægge**: maling i farver, fliser (10 × 20, 60 × 60 …) og egelameller. Døre og vinduer er skåret fri. Badet får fliser og klinker som standard.
+- **"Indret hele huset"**: køkken, sofa, spisebord, senge, bad – plus tæppe, lamper, skænk, pendel og planter. 18 nye møbler i typiske handelsmål. Intet stilles foran en dør.
+- **Hvor trangt bliver det?** Fri plads omkring møblerne måles (fx 80 cm bag en spisestol, 110 cm foran køkkenet). Smalle og trange steder vises med mål på tegningen og i en liste.
+- **Mål inde i huset**: i 3D viser ét tryk den fri bredde og længde dér og højden til loftet; to tryk giver afstanden imellem. Virker også, mens man går rundt. Måletallene har nu fast størrelse på skærmen.
+- **Sig det**: "klinker i badet", "sildeben i stuen", "mal værelse 1 grøn", "indret huset i dansk design" – forstås uden AI, så det virker med det samme, også i chatten og med 🎙.
+- **Materialeliste**: m² gulv og vægfliser pr. materiale, med spild og antal klinker.
+- Gulve og vægflader følger nu rummets rigtige form i vinklede rum (før: en firkant, der kunne stikke ud gennem væggen i 3D).
+
+## v362 – Plantegning fra billede: vinduer bliver ikke til døre, og hoveddøren kommer med
+
+Fundet ved at køre aflæsningen på Renés egen plantegning:
+- **Vinduer blev til døre.** Et vindue tegnet som et gråt bånd blev aflæst både som vindue (kanterne) og som dørhul (midten), og døren vandt. Nu slås de sammen til ét vindue.
+- **Falske døre** opstod mellem en væg og fed tekst (“VÆRELSE”) eller et dørblad. De tæller ikke længere som vægge.
+- **Hoveddøren blev et vindue.** En entré uden yderdør får nu sin dør dér, hvor “vinduet” i entréens ydervæg stod (mærket “sat af Jarvis”). En åbning med dørblad er en dør, også når den har tærskel-streger.
+- **Åben passage** (fx gang → entré uden dør) tegnes som en åbning uden dørblad i stedet for en dør. Et hul uden dørblad i en ydervæg er et vindue.
+- På Renés plantegning giver det nu de 10 døre, der er tegnet (hoveddør, bryggers, bad, wc, tre værelser, to til spisestuen, køkken/bryggers) + passagen gang/entré. Udhusets dør i glasvæggen findes ikke endnu.
+- Gælder tegninger, der tegnes op fra nu af – upload plantegningen igen.
+
+## App v361 – Jarvis forstår, når talegenkendelsen staver forkert (fra Renés iPhone)
+- "Læv en PDF-fil", "Tejn Reket" og "Tegnet billede af en raket" bliver til "lav en PDF-fil" og "tegn en raket".
+- Talegenkendelsen får nu eksempler på de almindelige ordrer med, også uden for Lærredet og Bordet, så den lettere staver dem rigtigt.
+- **Tolken:** er en kort sætning ikke til at genkende ("Læv et billede, Henrik Hedt"), gætter en hurtig AI på, hvad der blev sagt, ud fra lyden og det, der blev sagt før. Jarvis viser "Jeg forstod: …". Den kan kun tegne, vise og åbne – aldrig sende, slette eller betale.
+- "Tegn raket" uden "en" virker.
+
+## App v360 – Ét samlet Bord: sig det, og det sker dér
+- **Alt samles på Bordet.** "Tegn en raket", "lav en flyer til julefrokosten", "skriv et brev til udlejeren", "vis mine opgaver" og "hvor mange liter er en kubikmeter?" kommer frem som paneler på samme side. Man bliver ikke sendt rundt.
+- Nye paneler: **Design** (flyer, plakat, opslag, invitation, præsentation), **Lister** (egne opgaver, regninger, fakturaer, kunder, besøg) og **Svar** på spørgsmål.
+- "Saml det hele i en pdf" tager også svar og lister med som rigtig tekst. "Gør pdf'en grøn" skifter farver.
+- ✎ eller "ret tegningen selv" åbner tegningen på Lærredet og designet i Design-studiet. "← Bordet" tager ændringerne med tilbage.
+- Dokumenter, som Jarvis skriver på Bordet, ligger også under Dokumenter.
+- "Åbn design-studiet" og "åbn skrivesiden" åbner bare siden; før begyndte AI'en at lave noget.
+- Lærredet, Design-studiet og Skriv findes stadig, når man åbner dem selv. Diktat sker i Skriv.
+
+## App v359 – Bordet på telefonen: panelet er altid synligt
+- Panelets top lander ikke længere bag topbjælken, heller ikke i ældre browsere eller på langsomme telefoner.
+
+## v358 – Planløsning tænker som en arkitekt
+
+- **Nye væglinjer:** en væg må stå, hvor der ingen væg er i dag. Et stort rum kan deles ca. 60/40, og en væg kan rykkes 0,5–1,5 m (fx et større soveværelse eller to lige store børneværelser).
+- **Køkkenet kan flyttes:** til det største opholdsrum, helst mod haven. Det gamle køkken bliver værelse eller kontor. Tegningen viser rørføringen, og prisen har egne poster for vand, afløb, el og genopsætning (Handyhand-bud + skøn, mærket).
+- **Køkken-alrummet møbleres om:** køkkenø når der er bredt nok, ellers halvø; spisebord og sofagruppe i hver sin zone – ikke foran døre og glaspartier.
+- **Vinduer og døre i ydervæg:** nyt hul og "eksisterende hul gøres større" prissættes hver for sig, og teksten siger, hvilket rum der får hvad.
+- **Gangen:** forlænges eller drejes, så nye værelser får dør fra gangen. Kan det ikke lade sig gøre, står det på varianten.
+- **Havesiden:** vælg Nord/Syd/Øst/Vest i fanen (gemmes i tegningen). Uden valg gættes den ud fra grunden eller de største vinduer. Terrassedør og sofagruppe lægges mod haven.
+- **Varianter:** dem, der ligner hinanden (under 2 m væg til forskel), sorteres fra – højst fire pr. idé.
+- **Moderne-tjek pr. variant:** viser, hvad der vindes og tabes, og hvorfor "Flest værelser" kan ende lavere. Børnebad/gæstebad tæller nu som bad.
+- Idéen "Køkkenet flytter" bruger den nye motor.
+
+## v357 – Dørtjek: se og fjern døre, der ikke er på din plantegning
+
+- **Projekt → Rum** har fået en liste over alle døre med de rum, de forbinder (fx “Gang ↔ Bad”). “Vis” zoomer ind på døren i planen med en gul ring, ✕ fjerner den.
+- Døre, Jarvis selv har sat, og to døre mellem de samme rum er mærket, og gættede døre kan fjernes med ét tryk. Rum uden dør nævnes nederst.
+
+## v356 – Snit gennem udestuen
+
+- Det detaljerede snit (med lag og koter) viser nu huset for sig i huse med flere etager, og udestuen tegnes som et lavt omrids med glasvæg og fladt tag ved siden af, når snittet går igennem den. Før blev ydervæg og etagedæk tegnet helt ud over udestuen.
+
+## App v355 – Jarvis forstår, som man taler (fra Renés iPad)
+- "Jeg vil gerne have, at du tegner en raket" åbner nu Lærredet og tegner. Før endte den i billedtjenesten. Det samme med "kan du lave …", "du skal …", "jeg kunne godt tænke mig …" og "jeg vil gerne have en graf over …".
+- "Åben lærede" og "Åben lader" (lærredet hørt forkert) åbner Lærredet. "Åben" tæller som "åbn", og sidenavne, der er hørt lidt forkert, genkendes, når ét navn ligner klart mest.
+- Talegenkendelsen får navnene Lærredet, Bordet og Design-studiet med, så de lettere høres rigtigt.
+- Når de gratis billedtjenester har travlt, siger Jarvis det på dansk og foreslår at tegne selv.
+- Bordet: på telefonen retter siden selv efter, hvis et panel rullede for langt; på iPad er luk-knappen ikke længere klippet af.
+
+## v354 – Udestuen i ét plan også på facadetegningerne
+
+- **Facader:** i huse med flere etager tegnes udestuen nu lav med sit eget flade tag, og husets facade ses ovenover.
+- **Mængder:** ydervægsarealet regner udestuen i én etage (før blev den talt i fuld højde).
+- **Snit:** væggene har rigtig højde i det enkle snit og i DXF. Det detaljerede snit (med lag og koter) viser stadig forkert, hvis det skærer gennem udestuen i et hus med flere etager.
+
+## v352 – Udestuen bliver i ét plan
+
+- Har huset flere etager, blev udestuen før stablet i fuld højde. Nu bliver den i ét plan med sit eget lave, flade tag og glas, husets facade fortsætter ovenover, og der er intet etagedæk over den. Gælder 3D, hologram og 3D-eksport. Facade- og snittegningerne viser den stadig i fuld højde.
+
+## App v351 – Bordet: sig det, og det kommer frem
+- Ny side **Bordet**: ét arbejdsbord, hvor tegninger, 3D, grafer, billeder og PDF-dokumenter kommer frem som paneler, når man siger det – og mikrofonen lytter videre imens.
+- "Lav en graf med januar 10, februar 20 og marts 35", "lav en 3D-tegning af en bil", "lav en pdf", "vis mig et billede af en ørn", "lav en graf over min omsætning" (egne tal fra appen).
+- "Sæt grafen og tegningen ind i pdf'en" – eller træk panelet over på dokumentet. Dokumentet er levende: ret grafen, og siden retter sig. Lukkes grafen, bliver billedet stående.
+- Grafer: søjler, linje, lagkage, tabel og 3D. "Tilføj april 50", "sæt januar til 12", "lav grafen om til en lagkage". Tal fra AI er mærket "tjek dem".
+- "Gør grafen større", "flyt den til venstre", "luk tegningen", "vis det hele", "ryd op", "fortryd", "gem pdf'en".
+- Virker fra chatten, stemmen på enhver side og Lærredet (tegningen følger med over). Bordet huskes til næste gang.
+- Rettet: sætninger, der slutter på "pdf'en", blev opfattet som halve ("… en"), så Jarvis ventede og blandede dem sammen med den næste. Det gjaldt også Skriv og Design-studiet.
+- Lærredets maler og 3D-visning er delt ud i egne filer, så de kan bruges begge steder.
+- Kendt begrænsning: ikke afprøvet på en rigtig iPhone eller med den rigtige AI endnu – kun i testbrowser med falske svar.
+
+## v350 – Ret grund og udhuse med ord
+- **Sig eller skriv:** “spejlvend grunden”, “drej grunden 90 grader”, “fjern skur 2”, “omdøb udhuset til carport” – når kortets grund og bygninger ligger forkert om det tegnede hus.
+- **Adresseforslag:** et tomt svar (fx ved dårlig forbindelse) huskes ikke længere, så forslagene kommer, når man skriver videre.
+
+## v349 – Hologram i flere etager, flyt terrassen med fingeren
+
+- **Hologram:** døre er gule og vinduer lyseblå, så de kan kendes fra hinanden. Huse i flere etager vises med etagedæk (med trappehul), og højde, mål og tryk-felter følger alle etager.
+- **Plantegning fra billede: kun de døre, der står på tegningen.** Før fik hvert rum uden aflæst dør en ekstra, gættet dør – derfor kom der flere døre end på den rigtige plantegning. Nu gættes der kun, hvis der slet ingen døre kan aflæses, og gættede døre nævnes i opsummeringen. Gælder tegninger, der tegnes op fra nu af.
+- **Terrasse og indkørsel** kan trækkes rundt i planen med værktøjet Vælg (de bliver på grunden) og slettes med Ret → viskelæder. De er med i “Pris for valgene” under Design (vejledende: terrasse 1.600 kr/m², indkørsel 900 kr/m² ekskl. moms).
+
+## v348 – Huset bliver stående stort, og udhusene får rigtige navne
+- **Plan:** ligger udhusene langt fra huset, vises huset stadig stort med lidt luft omkring – zoom selv ud for at se resten. Før blev huset bittelille.
+- **Navne:** bygninger på grunden kaldes Skur, Udhus, Garage eller Anneks efter størrelse og form, og nummereres, når flere hedder det samme.
+
+## Lærred 16: gem 3D som film, og hjul, vinger og ben lever i 3D (app v347)
+
+- **3D som film:** sig "gem den", mens noget bevæger sig i 3D, så får du en film. Står alt stille, giver "gem den som video" en tur hele vejen rundt om tegningen. "Gem billedet" giver altid et billede. På telefonen kommer knappen **Del film**, så den kan lægges i Fotos.
+- **Levende dele i 3D:** hjulene drejer, fuglens og sommerfuglens vinger slår, og hunden og mennesket går.
+- Hakker 3D på en telefon, skruer den selv ned for opløsning og skygger.
+
+## v346 – Adresse på tegningen: kun egne udhuse, forslag til adressen, og boksen kan lukkes
+- **Naboernes bygninger** blev talt med som anekser. Nu tages kun bygninger inden for skellet med – eller højst tre tæt på huset, når skellet ikke kan hentes. Jarvis skriver, hvor mange der er udeladt.
+- **Adressefeltet** har forslag, mens du skriver (samme som i Ejendomsmappen), i stedet for en tom boks.
+- **Beskedboksen** over tegningen lukkes med et tryk, og resultatet vises i et vindue med luk-knap.
+
+## v345 – Tegning: møbler ovenpå, trappehul og terrasse/indkørsel
+
+- **Øvre etager i 3D:** etagedæk med trægulv mellem etagerne, møblerne på 1. og 2. sal vises, og trappen laver hul i dækket og når helt op til næste gulv.
+- **Terrasse og indkørsel på grunden:** ⋯ → “Terrasse på grunden” / “Indkørsel på grunden” (fx “syd 6x4”), eller sig “læg en terrasse ud for stuen mod syd”. De vises i plan, 3D, situationsplan og hologram. Indkørslen går fra huset ud til skel og sigter mod garagen, hvis der er en.
+
+## v344 – Hologrammet: tryk for mål, byg op i fem trin, før/efter
+
+- **Tryk på en del af huset** – væg, vindue, dør, møbel, udestue eller udhus – og se en boks med mål, materiale/type og hvilket rum det hører til.
+- **Byg op i fem trin:** gulv → ydervægge → indervægge → tag → inventar (skyder eller knapper).
+- **Møblerne er med i hologrammet**, også på øvre etager; trapper vises som trin.
+- **Udestue** med lysende glas og eget fladt tag. **Grund, udhuse, terrasse og indkørsel** vises omkring huset – ny vinkel “Hele grunden”.
+- **Før/efter i hologram** på hvert forslag under Planløsning: det, der fjernes, er rødt; nye døre, glas og møbler lyser op. “Brug forslaget” kan trykkes direkte i hologrammet.
+
+## Lærred 15: landskab og bevægelse i 3D (app v343)
+
+- **Landskabet er med i 3D:** himmel, græs, strand med hav, nat med stjerner, sne, ørken og by hele vejen rundt om tegningen, med skygger på jorden. Sol, måne og stjerner lyser.
+- **Tingene bevæger sig i 3D:** sig "bilen kører og solen står op", mens du ser 3D. Det, der kører, går, flyver eller sejler, tager en rundtur på jorden og kigger den vej, det bevæger sig. Jarvis bliver i 3D i stedet for at skifte til video.
+- Kameraet kan ikke længere komme ned under jorden.
+
+## v342 – Forslagene viser nu, hvad der ændres
+- **Stor forslagstegning med markeringer:** nye vægge grønne, fjernede røde og stiplede, nye døre gule, nyt glas blåt, nye møbler lilla og nye rumnavne fremhævet – med forklaring under tegningen. Før så “Nu” og “Forslag” ens ud.
+- **“Brug forslaget”** åbner planen bagefter, så ændringen ses med det samme.
+
+## v341 – Adresse på en optegnet tegning, og udhuse som egne tegninger
+- **📍 Sæt adresse på tegningen** (⋯ i Tegning): grunden og udhuse/garage hentes fra kortet og lægges om det hus, der er tegnet op fra et billede. Væggene røres ikke.
+- **🏚 Åbn et udhus som egen tegning:** udhusets omrids bliver til en lille plantegning med vægge, dør/port og tag.
+- Jarvis siger ligeud, når grunden er drejet, eller kortets hus ikke passer med tegningen.
+
+## Lærred 14: flere ønsker i én sætning, og hjul, vinger og ben der bevæger sig (app v339)
+
+- **Flere ønsker på én gang, uden AI:** "tegn en strand med en palme og en båd", "tegn et hus, et træ og en sol", "tegn en bil og en sol, bilen kører og solen står op", "tegn et hus og gør det rødt". Fortryd tager det hele på én gang. Forstår Jarvis ikke alle led, får AI'en hele sætningen.
+- **Levende dele:** hjulene drejer, når bilen, bussen eller lastbilen kører, fuglens og sommerfuglens vinger slår, og hunden og mennesket bevæger benene.
+- Når der er mange ting, står de på række på jorden i stedet for at svæve, og sol, måne og skyer bliver på himlen.
+- På telefonen vises det, du sagde, på én linje, så det dækker mindre af tegningen.
+## v340 – Ret tegningen fra chatten og med tale
+- **Chat og tale:** når der ligger en tegning i Tegning, kan du skrive eller sige ændringen direkte i chatten – “flyt badets østvæg 50 cm”, “del stuen”, “gør stuen til en udestue”, “lav huset i to etager”. Jarvis udfører den og svarer med, hvad der blev ændret.
+- Almindelige spørgsmål, adresser og nye huse går stadig til den normale chat.
+
+## Lærred 13: sæt tegningen i bevægelse med stemmen (app v336)
+
+- **Bevægelse uden AI:** "få bilen til at køre", "lad raketten lette", "solen står op og fuglene flyver", "få den til at hoppe". Tingene kan køre, gå, flyve, svømme, sejle, lette, lande, stå op, gå ned, falde, svæve, hoppe, danse, snurre, ryste, banke og blinke. Også "mod venstre", "hurtigt" og "langsomt".
+- **Tegn og sæt i gang på én gang:** "tegn en blå bil der kører".
+- **Video:** bevægelsen vises med det samme og kører i ring; "gem" gemmer den som video. "Stop bilen" eller "stop bevægelserne" stopper igen. Solen står op bag horisonten, når der er en baggrund.
+- En fugl eller en ballon "til venstre" er nu i luften i stedet for på jorden.
+## v337 – Udestue findes selv, moderne-tjek og forslag som hele indretningsgreb
+- **Udhus/udestue:** findes nu direkte på billedet ud fra glas og stolper – også når AI'en ikke peger på det. Får glasvægge og eget fladt tag. Et stiplet overdækket areal tegnes ikke.
+- **Døre og vinduer fra billedet:** sættes dér, hvor de er tegnet (hullerne i væggene), i stedet for et gæt.
+- **Planløsning bygget om:** moderne-tjek med otte punkter og point, og forslag som hele greb – køkken-alrum, forældreafdeling, hjemmekontor, bryggers som praktisk indgang, glas fra gulv til loft, bad med bruseniche, gæstebad, terrassedør. Kategorier, “Brug alle” og liste over, hvad der ændres.
+- **Nye ting at sige:** “del stuen” (væg dér, hvor et åbent rum knækker) og “gør stuen til en udestue”.
+
+## Lærred 12: baggrunde og del gruppen op (app v335)
+
+- **Baggrunde uden AI:** "sæt himmel og græs", "gør det til nat", "skift baggrunden til en strand". Der er ni: himmel og græs, nat, solnedgang, strand, hav, sne, rummet, ørken og by. "Gør baggrunden blå" giver en ren farve, og "fjern baggrunden" tager den væk. De er med i video og gemte billeder; 3D får himlens farve.
+- **Del op:** "del gruppen op" giver tingene tilbage, hvor de står nu, også efter at gruppen er flyttet, gjort større eller drejet.
+- Rammen om valgte ting kan nu ses på lyse baggrunde, og "2 valgt" står rigtigt i sin boks.
+
+## Lærred 11: vælg flere, "det hele", gruppér og 10 nye ting (app v334)
+
+- **Vælg flere:** tryk på ☑︎ (eller hold Shift) og tryk på de ting, der skal med. De får gul ramme og kan trækkes samlet. Sig så fx "gør dem større", "flyt dem til venstre", "gør dem røde", "drej dem" eller "slet dem". Afstanden mellem dem skalerer med.
+- **Det hele:** "flyt det hele til venstre", "gør det hele større", "farv det hele blåt", "spejlvend alt".
+- **Gruppér:** "gruppér huset og træet" eller "gruppér dem" gør flere ting til én ting, der hedder "gruppen". Billedet ser ud præcis som før.
+- **10 nye ting** (31 i alt): fugl, sommerfugl, ballon, slot, lastbil, bus, palme, busk, hegn og stol, også i flertal ("tegn tre fugle").
+- På telefonen står knapperne på én linje, og teksten med det, du sagde, fylder mindre over tegningen.
+
+## v333 – Tydeligere plantegning og udestue med glas
+- **Plan:** rummene er tonet efter type (bad, wc og bryggers blå; stue og køkken varm; værelser neutral; udhus grøn) og følger rummets rigtige form. Dør- og vinduesmærker skjules, når hele huset vises, og kommer frem ved zoom.
+- **Udestue/udhus:** lette rum fra billedet får glas fra gulv til tag mellem stolperne og tynde vægge – i plan og 3D.
+- **Sig det:** “gør stuen til en udestue” giver glasvægge og markerer rummet som tilbygning.
+
+## Lærred 10: flere på én gang, kopi, lag og drej med fingeren (app v331)
+
+- **Flere på én gang:** "tegn tre træer", "tegn fem gule stjerner på himlen", "tegn to røde biler til venstre" (højst 10). De står pænt på række, og ting på himlen svæver lidt i forskellig højde.
+- **Kopi:** "lav en til", "kopiér huset" eller "kopiér den" laver en kopi på nærmeste ledige plads ved siden af.
+- **Lag:** "læg den forrest", "læg træet bagerst", "send den bagud".
+- **Drej-håndtag:** den valgte ting har en blå prik over sig. Træk i den for at dreje, og den klikker fast på hver 15. grad.
+- "I midten" og andre steder, du siger, bliver nu overholdt, også hvis der står noget i forvejen.
+## v332 – Ny fane: Planløsning, og udhus/udestue kommer med
+- **Planløsning (under Projekt):** Jarvis foreslår forbedringer af huset – åbent køkken-alrum, større bad, mere dagslys, to små værelser til ét soveværelse, bad direkte fra soveværelset, dør til bryggers, terrassedør. Hvert forslag vises før/efter med tal og forbehold, og tegnes ind med ét tryk.
+- **Lette rum fra billedet:** udhus, udestue og vinterhave med glas og stolper i stedet for tykke vægge findes nu også og markeres som tilbygning.
+
+## Lærred 9: færdige ting, farv med et ord, tryk og træk (app v329)
+
+- **21 færdige ting** tegnes med det samme og pænt, uden at vente på AI: raket, hus, træ, juletræ, sol, måne, sky, bil, båd, fly, stjerne, hjerte, blomst, kat, hund, fisk, menneske, snemand, bjerg, regnbue og gave. Sig fx "tegn en rød bil til venstre", "sæt et træ ved siden af huset", "tilføj en lille sol på himlen" eller "tegn en kæmpe stjerne".
+- **Farv uden AI:** "gør huset blåt", "farv bilen grøn", "mal den lilla".
+- **Tryk for at vælge:** tryk på en ting, så får den en blå ramme, og "den" er nu den ting, når du taler. **Træk** for at flytte den, og **træk i det blå hjørne** for at gøre den større eller mindre. Fortryd virker.
+- Større og mindre: tingen bliver stående på jorden i stedet for at vokse ned under den.
+- AI'en bruger også de færdige ting ("tegn en blå bil der kører" → bilen fra biblioteket plus det, AI'en selv tilføjer).
+
+## "Nogle vigtige mails?" virker i chatten (app v328) – 23. december 2026
+
+- **Fejlen "Ingen mailkonto forbundet"**, selvom Gmail er forbundet: modellen sendte en skabelon (`{{last_unread_uid}}`) som mail-id, og uden kontonavn i id'et ledte serveren efter en gammel IMAP-konto. Nu genkendes skabeloner: chatten viser i stedet dine vigtige ulæste mails, serveren svarer "ugyldigt mail-id", og agent-værktøjet beder modellen hente indbakken først.
+- **Vigtige mails = mails fra mennesker:** "vigtige mails" sorterer notifikationer (fx GitHub), nyhedsbreve og no-reply fra og viser ulæste først – både i chatten (`mail_check` med `important`) og for agenterne (`mail_inbox` med `important`).
+
+## Tale & tegning 8: Jarvis hører hele sætningen og tegner præcis det, du siger (app v327)
+
+- **Hele sætninger:** holder du en tænkepause midt i en sætning ("tegn en raket med … røde finner"), venter Jarvis på resten og sender det hele som ét ønske. Pausen, før en sætning sendes på sider, der lytter med, er 1,4 sek. i stedet for 1 sek.
+- **Talegenkendelsen kender siden:** på Lærred, Skriv og Design-studie får den sidens ord ("tegn", "spejlvend", "raket", "gem som PDF" …) i stedet for firma-ord som "rengøring" og "faktura", så den gætter rigtigt. Korte kommandoer bliver ikke længere smidt væk, fordi de ligner ordlisten.
+- **Tegningen hænger sammen:** hver ting (raket, hus, træ …) har sin egen ramme, og delene tegnes inde i den, så vinduer, døre og finner sidder, hvor de skal, og cirkler forbliver runde.
+- **Præcist og med det samme, uden AI:** "flyt raketten til venstre", "lidt op", "læg den i midten", "øverst til højre", "gør den større/mindre/bredere/dobbelt så stor", "drej den 45 grader", "spejlvend huset", "slet træet". "Den" er den ting, du sidst talte om.
+- **AI'en gør præcis det, du beder om:** den ser tingene med deres placering og bruger dem til "ved siden af", "under" og "på", flytter og skalerer hele ting i stedet for hver del for sig, og sætninger, der kommer, mens den tegner, slås sammen til ét ønske.
+- Gamle tegninger virker som før.
+
+## v325 – Roligere top på forsiden
+
+- **Rettet:** med kontrolcenteret foldet sammen lå kuglen oven på "Tilpas", og "Dine kort" stod over hilsenen. Nu kommer dato, hilsen og kugle i den rækkefølge.
+- **Kontrolcenter-linjen** følger det nye udseende og siger, hvad der ikke virker, i stedet for bare "Noget virker ikke".
+- **Fortsæt hvor du slap** er én række på telefonen, som du skubber til siden.
+- **Nyt i Jarvis, Kom i gang og Gør forsiden din** er én smal linje. Tryk for at folde teksten ud.
+- **Jarvis har lagt mærke til** står nu under dine kort.
+## v326 – Jarvis finder selv rummene på billedet
+- **Ny hovedmetode:** Jarvis finder væggene på selve billedet (de tykke, mørke streger), lukker dør- og vinduesåbninger og måler hvert rum direkte. AI'en skal kun sætte navne på og læse de trykte mål – ikke tegne rummene.
+- **Afprøvet på en rigtig plantegning:** alle rum findes med de rigtige kanter, også når AI'en peger 2,5 % ved siden af. Åbne rum (køkken + spisestue) bliver ét rum med begge navne.
+- **Reserve – anden gennemgang:** når rummene er aflæst, får AI'en listen og skal finde dem, der mangler på billedet (gang, wc, bryggers og det tredje værelse bliver oftest overset).
+- **📋 Kopiér aflæsning af billede** (under ⋯ i Tegning): kopierer, hvad AI'en så, hvad der blev rettet, og hvad resultatet blev – til fejlsøgning. Selve billedet er ikke med.
+
+## Design-studie 3: video, fjern baggrund, links og søgbar tekst i PDF – og Skriv-dokumenter i Design-studiet (app v324)
+
+- **🎬 Video:** giv hver side en animation (tone frem, glid op, pop, skub ind, skrivemaskine) og et antal sekunder, se den med ▶ Afspil, og gem hele designet som video (MP4, eller WebM i browsere uden MP4). Sig også "gem den som video".
+- **✂️ Fjern baggrund** på et foto med ensfarvet baggrund (en vare på et bord, en person foran en væg), helt på telefonen, med en styrke du kan skrue på.
+- **Links:** giv en tekst, figur eller et billede et link (hjemmeside, mail eller telefon). Det kan klikkes i PDF'en, og det kan QR-koder også.
+- **Søgbar PDF:** teksten ligger nu som rigtig tekst i PDF'en, så du kan søge i den og kopiere fra den, og designet ser stadig ud præcis som på skærmen.
+- **Skriv → Design-studie:** knappen 🎨 Design i Skriv (eller "åbn i design-studiet") laver dokumentet om til et design på A4-sider med forside, overskrifter, punkter, tabeller, citater og faktabokse og sidetal, så du kan rette det frit som i Canva.
+- Escape fravælger det valgte element.
+
+## Investering: mere avanceret – varmekort, score del for del, efterprøvning og risiko
+
+- **Rettet:** Bitcoin, Ethereum og Solana manglede i Jarvis' bud, fordi CoinGecko afviste den lange historik. Kurserne hentes nu fra Yahoo (CoinGecko er reserve).
+- **Sådan er scoren regnet:** hvert bud kan foldes ud, så du ser, hvad der trækker op og ned.
+- **Filtre** på Jarvis' bud: danske, USA, krypto – og lav, middel eller høj risiko.
+- **Varmekort** over alle målte papirer, farvet efter seneste dags bevægelse.
+- **Efterprøvning måned for måned:** slog de højeste score gennemsnittet de seneste op til 12 måneder? Vises også, når svaret er nej.
+- **Risiko i min beholdning:** udsving, en dårlig dag, største fald, beta mod S&P 500, hvem der står for risikoen, og hvilke papirer der følges ad.
+- MarketWatch-nyheder hentes fra den nye adresse.
+- **Stresstest** i risikokortet: hvad koster en dårlig dag eller et markedsfald på 10, 20 og 30 % i kroner.
+- **Jarvis' måling** på papirsiden: score, plads på listen og hvad der trækker op og ned.
+- **Score i bevægelse:** hvilke papirer er på vej op og ned i scoren i forhold til for en uge siden – og en lille pil på hvert bud.
+- **Hvad nu hvis?** i risikokortet: skriv et papir og et beløb og se, hvordan udsving, en dårlig dag, beta og spredning ville ændre sig. Intet købes, og intet gemmes.
+- **Markedsklima:** medvind, blandet eller modvind – ud fra hvor mange af de målte papirer der ligger i optrend og nedtrend.
+- **For og imod** på papirsiden: AI skriver argumenter for og imod ud fra de målte tal og dagens overskrifter, med link til den overskrift, punktet bygger på. Siger aldrig køb eller sælg.
+- **Jarvis' tjek af min beholdning:** faste regler finder skæve vægte, papirer der følges ad, store udsving, høj beta og papirer med lav score.
+- **Værdi over tid:** Jarvis gemmer beholdningens værdi hver dag og viser kurven, bedste og værste dag.
+- **I chatten:** "hvad taler for og imod Novo?" giver For og imod-kortet, og "tjek min beholdning" giver tjekket og risikoen direkte i chatten.
+- **Nyt siden sidst** på Jarvis' bud: hvem er kommet ind blandt de fem øverste, og hvem er røget ud, siden du sidst kiggede.
+- **Score på Min liste:** hvert papir, Jarvis har målt, viser sin score ved navnet.
+- **Mere præcis risiko:** kurserne parres nu på dato, før udsving, beta og sammenhæng regnes – før kunne mønter (der handles i weekenden) og aktier fra forskellige børser komme skævt for hinanden. Mønter måles på hverdage ligesom aktier.
+- **Rettet i nyheder og analyse:** nyheder om amerikanske aktier og mønter findes nu på navnet (Nvidia, Bitcoin) i stedet for forkortelsen, og delord tæller ikke længere med ("Costs" er ikke Costco, "konkurrenter" er ikke renter). For og imod får igen 12-måneders afkastet, og sætninger, der ligner købs- eller salgsråd, fjernes. Kun det seneste døgns overskrifter flytter scoren.
+- **Rettet i Min beholdning:** gevinst "siden køb" regnes kun på papirer med købskurs (før talte de andre som gratis). Med mange papirer på listen hentes beholdning og valuta altid. Samme papir købt ad to gange lægges sammen i risikoen.
+- **Rettet i beskeder:** fredagens store bevægelser sendes ikke igen lørdag, søndag og på helligdage.
+- **Rettet for mønter:** 5-års grafen virker nu (Yahoo i stedet for CoinGecko, der kun giver et år), og afviser CoinGecko os, hentes møntkurserne fra Yahoo, så de ikke mangler i beholdningen.
+- **Ny fane: Plan.** *Min målfordeling:* skriv, hvor mange procent hvert papir skal fylde, og se afstanden i kroner – og hvordan nye penge kan fordeles uden at sælge noget. *Opsparing:* se et dårligt, et middel og et godt forløb, risikoen for tab og hvad omkostningerne koster. Alle antagelser er dine egne.
+- **Gennemsnitslinjer på grafen:** 50- og 200-dages snit på 1M, 6M og 1Å, med afstand og seneste krydsning.
+- **Vigtig rettelse i synkroniseringen:** en ny enhed (eller en telefon, hvor browserens lager er ryddet) kunne tømme beholdning, liste, profil og jobprofil på serveren og på dine andre enheder. Nu hentes det gemte altid først, og to enheders rettelser lægges sammen.
+- **Sikkerhedskopi:** forsvinder meget på én gang, gemmer serveren den forrige udgave i ca. 30 dage. Under Konto → Synkronisering kan du gendanne det eller slette kopien helt.
+- **Vigtig rettelse i synkroniseringen (2):** kunne telefonens lager ikke læses ved start, så det ud, som om alt var slettet – og minder, opgaver og samtaler blev slettet på serveren. Nu slettes intet, medmindre lageret er læst uden fejl; det gemte hentes ned igen.
+- **Målfordeling, opsparing, værdi over tid og Jarvis' tidligere bud** følger nu med til dine andre enheder.
+- **Dagens temaer** på Nyheder: overskrifterne samlet efter emne (renter, AI, regnskaber, energi, krypto …) med en kort dansk sætning pr. tema.
+
+## Design-studie 2: elementer, ikoner, QR-koder, brandkit, vælg flere, lag og flere formater – endnu mere som Canva (app v322)
+
+- **✨ Elementer:** 8 figurer (stjerne, hjerte, pil, taleboble, sekskant, badge, diamant, kryds), 30 ikoner, QR-koder til et link og dit eget logo med ét tryk.
+- **Brandkit:** gem dine farver, skrifter og logo én gang ("Dit brand" i galleriet). "🎨 Brug dit brand" farver et helt design om og sørger for, at tekst og figurer stadig kan ses.
+- **☑︎ Vælg flere** (eller Shift-klik): justér venstre/midt/højre/top/bund, fordel jævnt, gruppér (Ctrl/Cmd+G), træk og slet flere på én gang.
+- **☰ Lag:** se alle elementer, flyt op/ned, skjul og lås.
+- **Fotos:** filtre (lysstyrke, kontrast, mætning, varme, sort/hvid). **Tekst:** kontur og skygge.
+- **Lav i flere formater:** én knap laver en kopi i fx Instagram, story, A4 eller YouTube-miniature. Nye formater: A6, YouTube-miniature, LinkedIn og Pinterest.
+- **8 nye skabeloner** (nu 22): YouTube-miniature, LinkedIn-opslag, Pinterest, kupon med QR, takkekort, julekort, prisliste og ugeplan.
+- Jarvis kan også bruge figurer, ikoner og QR-koder, når han designer med stemmen.
+## v323 – Væggene måles på selve billedet
+- **Præcisere optegning:** når AI'en har peget rummene ud, finder Jarvis de sorte vægstreger på billedet og lægger hver rumkant midt i væggen. Tynde streger fra møbler og skabe tæller ikke som vægge.
+- **Afprøvet på en rigtig plantegning** med bevidst skæve firkanter (op til 1,8 % ved siden af): fejlen på rummenes areal faldt fra ca. 22 % til ca. 10 %, og alle 13 rum kom med hver gang.
+- **To rum med samme navn** smelter ikke længere sammen, når der er en væg imellem dem.
+
+## Investering som sin egen app: faner, Jarvis' bud og flere nyheder (app v321)
+
+- **Fire faner:** Overblik, Jarvis' bud, Mine papirer og Nyheder. Siden husker, hvilken fane du stod på.
+- **Jarvis' bud:** Jarvis måler selv ca. 30 store danske og amerikanske aktier og de største mønter plus din egen liste, og viser en rangliste med score 0–100, grunde, advarsler og risiko for hvert papir. Scoren bygger på momentum, trend, afstand til årets top, overophedning og udsving; dagens overskrifter kan flytte den højst 6 point.
+- **Ærligt regnskab:** Jarvis gemmer dagens fem øverste bud og viser fra dagen efter, hvordan de er gået – også når de går dårligt. "Holdt opskriften sidst?" viser, hvordan toppen for tre måneder siden har klaret sig mod alle papirer. "Svagest lige nu" viser bunden af listen.
+- **I chatten:** spørg "hvad er dine bedste bud?" og få ranglisten som kort.
+- **Nyheder:** egen fane med op til 30 overskrifter og filtre for danske, internationale og nyheder om dine egne papirer.
+- Ranglisten er en måling, ikke en anbefaling. Jarvis kender ikke din økonomi og lægger ingen ordrer.
+- **Egen kategori i menuen:** Investering står nu for sig selv i Værktøjer (ikke under Salg og marked) med Investering, Jarvis' bud, Spørg om et papir, Kursalarmer, Trader: scan, Tidsmaskine og Papirkonto.
+
+## v320 – Mere detaljeret optegning og flere ting at bede Jarvis om
+- **Inventar fra tegningen:** badekar, toilet, håndvask, bruser, køkken, køleskab, komfur, skabe, senge m.m. aflæses fra billedet og sættes samme sted. Rum uden aflæst inventar møbleres efter rumtype.
+- **Nye ting du kan sige:** “gør badet 3 meter bredt”, “flyt vinduet i stuen 40 cm mod øst”, “gør døren 1 meter bred”, “indret værelse 1”, “ryd møblerne i stuen”, “flyt sofaen mod nord”, “drej sengen”.
+- **Jarvis kender tegningen bedre:** han får nu at vide, hvilke døre, vinduer og møbler der er i hvert rum, så han kan forstå “vinduet” og “sofaen”.
+
+## Design-studie: flyers, plakater, opslag, invitationer, CV og præsentationer – som Canva (app v319)
+
+- **Ny side: Design-studie** (Skab og undersøg → Design-studie). 14 skabeloner (flyer, plakat, Instagram-opslag og -citat, story, invitation, CV, visitkort, menukort, præsentation, gavekort/diplom, Facebook-cover, nyhedsbrev, tomt) i 6 farvepaletter, og 10 formater fra A4/A5/A3 til Instagram, story, 16:9 og visitkort.
+- **Ret som i Canva:** tryk for at vælge, træk for at flytte (klikker på sidens midte og kanter), træk i hjørnet for at skalere, drej med håndtaget, dobbelttryk på en tekst for at skrive i den. Panel med skrift (6 skrifttyper), størrelse, fed/kursiv/versaler, justering, farver, kant, runde hjørner, gennemsigtighed, forrest/bagerst, kopiér, lås og slet. Baggrund med farve eller forløb, hele paletter med ét tryk, flere sider, fortryd/gentag (også Ctrl/Cmd+Z), piletaster.
+- **Billeder:** dine egne (skaleres ned på telefonen) eller gratis fotos (Wikimedia) ud fra et søgeord.
+- **Jarvis designer med stemmen:** "lav en plakat til julefrokosten" → studiet åbner, og designet bygger sig op, mens AI'en skriver. Bliv ved: "gør titlen guld og større", "tilføj et billede af en kop kaffe", "lav en side mere", "skift til Instagram-opslag".
+- **Gem som rigtig PDF** (i papirstørrelsen, fx A3 = 297 × 420 mm, ca. 200 dpi) og **PNG** – uden udskriftsvindue; på telefonen via Del-arket. PDF-biblioteket (pdf-lib, MIT) ligger i appen, så det virker uden net.
+- Dine designs gemmes på enheden under "Mine designs".
+- "Skriv" tager stadig breve, rapporter, artikler m.m.; flyers, plakater, invitationer, foldere og CV går nu til Design-studiet.
+
+## v318 – Tal med Jarvis om tegningen, og billede i chatten virker igen
+- **🎙 i Tegning:** tryk på mikrofonen øverst og sig, hvad der skal ændres. Jarvis udfører det, siger hvad han gjorde, og lytter videre, til du siger "stop".
+- **Ændringer i små skridt:** flyt en væg, sæt/fjern dør og vindue, fjern en væg mellem to rum, omdøb rum, sæt møbler, skift tag, etager og væghøjde. Før skulle AI'en skrive hele huset om for hver ændring og ødelagde resten.
+- **Chat:** et billede af en plantegning tegnes nu op med den nye metode. Fejlen "null is not an object (id.kategori)" er rettet.
+
+## Skriv: Jarvis skriver og designer et dokument, mens du taler – og gemmer det som PDF (app v316)
+
+- **Sig "skriv et brev til udlejeren om varmen"** (eller "lav en pdf til kunderne", "design en folder", "diktér") → siden **Skriv** åbner, og Jarvis begynder at skrive. Nye afsnit kommer frem, mens AI'en skriver.
+- **Tal videre:** "tilføj et afsnit om priser", "gør indledningen kortere", "fjern afsnit 3" – Jarvis bygger videre på dokumentet, mens mikrofonen lytter.
+- **Diktat:** sig "diktér", så skrives det, du siger, ordret. "Ny overskrift Priser", "punkt gratis fragt", "nyt afsnit", "slet sidste sætning", "stop diktat".
+- **Design:** fem temaer (Klassisk, Moderne, Elegant, Farverig, Minimal), egen farve og en forside – med stemmen ("gør det elegant") eller knapperne. Gratis billeder, når Jarvis foreslår dem.
+- **"Gem som PDF"** åbner udskriften, hvor du vælger Gem som PDF. Dokumentet gemmes løbende under Dokumenter. Fortryd og nyt dokument.
+- Findes i menuen (Skab og undersøg → Skriv), i søgningen og med "åbn skriveren".
+## v317 – Plantegning fra billede tegnes rigtigt op
+- **Ny metode:** AI'en peger rummene ud på billedet og læser de trykte mål; vægge, målestok, døre og vinduer regnes derefter ud i Jarvis. Før skrev AI'en selv alle vægge og digtede et andet hus.
+- **Alle rum med:** også gang, entré, wc, bryggers og udhus – og husets rigtige form med fremspring.
+- **Målestok fra de trykte mål** (fx "3,46m"); uden mål bruges et anslået areal.
+- **Besked bagefter:** hvor mange rum, m², døre og vinduer der blev fundet, og hvad der blev udeladt (fx overdækket terrasse).
+
+## v315 – Billeder i chatten virker igen, og plantegninger kan tegnes op
+
+- **Fejlen:** "billedforståelse kræver en vision-model". Groq har kun én åben billedmodel tilbage (qwen3.8), og beskeden var 292 tokens for lang til dens loft på 7.000 pr. minut. AI-serveren holder nu billedkald på højst 4.000 tokens, så to kald kan nås i samme minut, og de døde modeller er fjernet.
+- **Plantegning som billede:** Jarvis genkender den og tilbyder at tegne den op. "Tegn den op" laver et nyt projekt i Tegning. Man kan også skrive "tegn den" sammen med billedet.
+- Tests: `tests/api.test.mjs`, `lite/tests/image_plan_ui.py`.
+
+## v314 – Tegning: fuld skærm er nu et valg
+
+- Tegning ligger inde i appen igen, så topbjælke, menu og dok er synlige. Knappen ⤢ øverst til højre slår fuld skærm til; ⤢, ‹ eller Esc slår den fra. Tegning starter altid inde i appen.
+- Layoutet følger fladens egen bredde og ikke skærmens, så det passer, når sidemenuen foldes ud eller ind. På telefon står de fem flader øverst som faner, når dokken er synlig.
+
+## Jarvis lytter hele tiden – og flere sider bygger sig op, mens du taler (app v312)
+
+- **Lyt hele tiden (overalt):** du kan tale videre, mens Jarvis tænker. Næste sætning bliver hørt og vist med det samme, og Jarvis svarer på dem i rækkefølge. Jarvis venter med at tale, til du er færdig med din sætning. Mikrofonen slukker ikke længere efter et par tavse runder – kun når du siger stop eller trykker. Kan slås fra under Tale og stemme ("Lyt hele tiden").
+- **Lærredet** lytter, så længe det er åbent.
+- **Sider der lytter med:** på Animationer, 3D-print og Studio går hver sætning direkte til siden, og den ændrer sig med det samme – uden chat og uden oplæsning:
+  - Animationer: "titlen skal være Sommerudsalg", "tilføj gratis fragt", "skift til klaptavle", "gem videoen".
+  - 3D-print: ny måde **Med ord** – "en knage til badeværelset, 6 cm høj", "gør den 1 cm bredere", "tilføj to skruehuller". Også med tekstfelt og fortryd.
+  - Studio: siden bygges, mens du taler ("lav en overskrift", "tilføj en graf over omsætningen").
+- Rettet: en optagelse kunne hænge, hvis Jarvis begyndte at tale, mens mikrofonen stadig var åben.
+- **Lærredets 3D** bruger nu 3D-biblioteket, der ligger i appen (virker uden net), og den flade tegning skjules rigtigt i 3D.
+## v313 – Egen plantegning for hver etage
+- **Etagevælger** oven på planen (Stue / 1. sal / 2. sal), når huset har flere etager.
+- **Øvre etager** har egne indervægge, rumnavne, inventar og vinduer. Ydervæggene følger stueplanet.
+- **3D, snit og mængder** bruger etagens egen plan; hver etage har sin egen fortryd-historik.
+
+## Nyt udseende i hele appen: Studio (app v311) – 22. december 2026
+
+- **Studio** er det nye standardtema: rolig grafit, tydelig skrift og én farve til det vigtige – samme stil som den nye Tegning. Det gælder alle sider: forside, chat, Firma, Bolig, agenter, opgaver og indstillinger.
+- **Forsiden** starter med hilsen og ét stort spørg-felt. Uret, scanlinjen, den store kugle og det tomme live-felt er væk, så dine kort kommer op på første skærm.
+- Større skrift og knapper, almindelige overskrifter i stedet for spærret "computer-skrift", og de seks nøgletal i Firma står på én række.
+- Alle skiftes én gang fra Holo til Studio. Holo og de andre temaer findes stadig under Indstillinger → Udseende, og har man selv valgt Azur, Guld, Arktis eller Nova, beholder man det.
+
+## Tegning (CAD) bygget om fra bunden (app v310) – 22. december 2026
+
+Opbygget efter de store tegneapps (Shapr3D, SketchUp til iPad, AutoCAD mobil, magicplan) – på telefon, iPad og computer.
+
+- **Tegningen er hele skærmen.** Topbjælke, sidemenu og dok er væk herinde; ‹ fører tilbage, hvor du kom fra. Knapperne ligger som få øer i kanten.
+- **Fem arbejdsflader i stedet for 11 faner:** Plan, 3D, Design, Tegninger (plan 1:100, snit, facader, tag, el og ventilation, kloak) og Projekt (rum, tilbygning, eksport).
+- **15 værktøjer samlet i 6 grupper:** Vælg, Væg, Åbning, Indret, Mål, Ret. Vejledningen står på selve tegningen med en Færdig-knap, og egenskaber kommer frem, når man vælger noget.
+- **Design foregår på huset i 3D:** vælg tegl, tag eller vinduer, og se huset skifte. Kameraet bliver, hvor du satte det, og taghældningen følger fingeren. Ét afsnit ad gangen i stedet for en side på 3.300–5.000 px.
+- **3D er ny:** himmel, sol og bløde skygger, græs, træer, spejling i glas og zink, trægulv og fliser, rigtige møbler i stedet for klodser, lysninger i vindueshuller, blød drejning, dobbelttryk for at zoome ind, og visning fra alle fire verdenshjørner. "Gå ind" starter med det bedste kig i det største rum.
+- **3D virker uden net:** motoren (three.js r160, MIT) ligger nu i appen i stedet for at blive hentet fra en fremmed server. Gælder også hologram og 3D-print.
+- Rettet: siden hoppede til toppen ved hvert valg i Design; 3D glemte kamera og til/fra-valg ved hver ændring; hvert valg byggede 3D-programmerne forfra; gul isolering kunne ses i vindueshullerne.
+- Erstatter navigationen og 3D-visningen fra v289 og v290. Beholdt derfra: rumnavne, der tilpasser sig rummet, tagsten og false med struktur, og plan og 3D side om side på brede skærme (v297) og nøgletallene i Rum, Snit og Facader (v300 og v302).
+- Ny test: `lite/tests/tegning_ui.py` (syv skærme, rigtig WebGL).
+
+## v305 – Rigtige sider bag arbejdskortene
+
+- **Mål:** fremdrift dag for dag mod et jævnt tempo, hvad du mangler pr. dag, og hvilke fakturaer, opgaver, kunder eller vagter der tæller med.
+- **Omsætning:** 12 måneder, betalt og ikke betalt, og dine største kunder. Kortet åbner nu sin egen side i stedet for Firma.
+- **Leads:** fra fundet til møde, og en liste du kan filtrere på opfølgning, udkast og svar. Et tryk åbner firmaet i chatten.
+- **Tilbud → ordre, Papirkonto og Venter på dig** har også fået deres egne sider.
+- **Hjemmeside-status:** Jarvis husker målingerne på enheden og viser svartiden over tid, og hvornår siden ikke svarede.
+- **Rettet:** ugen på Mål-kortet begyndte om søndagen i dansk tid. Nu går den fra mandag til søndag.
+- **Rettet:** et spørgsmål sendt fra en anden side gik tabt, hvis man gik videre, lige før chatten nåede at sende det. Nu venter det og bliver sendt, når du åbner chatten igen. Bolig-siden fejlede også, hvis man forlod den, mens kortet blev hentet.
+
+## v303 – Hurtigere test, sikrere udgivelse og en rettelse på Enheder
+
+- **Enheder:** søgte man, mens siden stadig hentede, kunne et gammelt svar lægge sig oven på de nye tal. Nu tegnes kun det nyeste. (Det var også grunden til, at testen fejlede en gang imellem.)
+- **Udgivelse:** ændringer tæt på hinanden annullerer ikke længere hinandens udgivelse af appen. Den, der er i gang, bliver færdig, og derefter udgives den nyeste.
+- **Test:** hver ændring testes én gang i stedet for to, og en ny ændring til samme PR stopper den gamle test, så køen bliver kortere.
+## v304 – Huse i to og tre etager
+- **Etager:** ⋯ → Etager skifter mellem 1, 2 og 3. Facaderne får fuld højde, stueplanets vinduer gentages ovenpå (døre bliver til vinduer), og taget løftes.
+- **Følger med overalt:** 3D, hologram, facader, snit (med etagedæk og kote pr. etage), arealer og mængder.
+- **Fra adresse:** siger BBR to etager, tegnes huset nu i to etager i stedet for kun stueplanet.
+- **Rettet:** vinduer over hinanden blev dækket af væggen i 3D.
+
+## Backend: sikkerhedsopdatering af Pillow og wcmatch
+
+- Pillow (GHSA-rr9w-vmjp-9cg9): der findes endnu ingen rettet udgave. Fejlen sidder i `ImageMath`, som hverken Jarvis eller dens pakker bruger, så den kan ikke ramme Jarvis. Sikkerhedstjekket springer netop den fejl over, indtil Pillow 13.1.0 udkommer – så skal Pillow opdateres og undtagelsen fjernes.
+- wcmatch (hentes med af e2b) skal være mindst 13.0: ældre udgaver kan låse processoren med særlige filnavnsmønstre (GHSA-5fhc-4v76-7q52).
+- Sikkerhedstjekket på GitHub bliver grønt igen.
+
+## Investering: reserve, når kurskilden ikke svarer (app v301)
+
+- Svarer Yahoo ikke serveren, viser Investering nu **seneste lukkekurs fra Stooq** i stedet for "ingen kurs" – for amerikanske aktier, S&P 500, Nasdaq, DAX, guld og dollar/euro i kroner. Papirerne mærkes "lukkekurs", og siden siger det øverst.
+- Grafen (1 uge til 5 år) falder tilbage til daglige kurser fra Stooq på samme måde. Dagens forløb kan ikke vises uden Yahoo.
+- Danske aktier, C25, VIX, renten og olie har ingen reserve endnu.
+- **Markedsnyheder på dansk:** nyhederne på Investering kommer nu fra DR Penge, Børsen og MarketWatch (udgivernes egne RSS-feeds) i stedet for GDELT, som afviste serveren med "for mange forespørgsler". Danske aktier viser de overskrifter fra DR og Børsen, der nævner dem. Stemningsprikken forstår nu også danske ord (stiger, dykker, opjusterer, underskud …).
+## v302 – Rum og Design
+- **Rum:** nøgletal øverst (antal rum, nettoareal, opholdsrum, rum der mangler dagslys) og hvor meget glas der mangler i hvert rum.
+- **Design:** stilarterne står i to kolonner med farvebånd, så der skal rulles halvt så meget.
+
+## v300 – Nøgletal i Snit og Facader, roligt 3D-kamera
+- **Snit:** væghøjde, kiphøjde, taghældning og husdybde står over tegningen.
+- **Facader:** antal vinduer, glasareal, glas i forhold til gulv (advarer under 10 %) og kiphøjde.
+- **Side om side:** 3D beholder synsvinklen, når du retter i planen.
+
+## Gratis billeder i chatten og på Billeder (app v298) – 22. december 2026
+
+- **Chatten laver selv billeder**: "lav et billede af …" → nyt chatværktøj `image_make` kører med det samme (ingen Udfør)
+  og viser billedet med Gem, Del og Redigér. Den gratis chat-AI skriver en detaljeret engelsk fotobeskrivelse først.
+- **Gratis, direkte fra telefonen** (`lite/imagegen.js`) – ingen server, nøgle eller betaling: Pollinations (FLUX, 5–20 sek.)
+  først; svarer den ikke eller kræver nøgle, overtager AI Horde (frivilliges grafikkort, Juggernaut XL og andre
+  fotorealistiske SDXL-modeller, typisk 1–5 min. i kø). Status vises mens der ventes.
+- **Redigér med AI gratis**: Billeder-siden og chatten ("gør himlen mere orange" + vedhæftet billede) bruger AI Hordes
+  img2img. "Forrige version" fortryder.
+- **Billeder gemmes kun på enheden** (`lite/gallery.js`, IndexedDB), ikke i samtalen – så de sendes ikke med synkroniseringen.
+- Billeder-siden brugte før `/api/image`, som aldrig er udgivet (betalt, holdt ude af `deploy-gateway.mjs`) → gav fejl. Den
+  bruger nu den gratis motor. `api/image.js` ligger der stadig til en evt. betalt opgradering.
+- Manager-agenten "billede" har fået `image_photo_create`. Test: `lite/tests/imagegen.test.js`, browsertest `lite/tests/imagegen_ui.py` (i CI).
+## v296 – Kortene på forsiden og siderne bag dem er lavet om
+
+- **Når du trykker på et kort**, får du nu en rigtig side i stedet for det samme lille kort på en tom flade:
+  - **Vejr:** time for time i et døgn, 7 dage, vind, nedbør, UV og solopgang – og én sætning om, hvornår det regner.
+  - **Krypto:** graf for døgn, uge, måned og år, højeste og laveste pris, markedsværdi og rekord. Tryk på en mønt for at skifte.
+  - **Elpris:** hele døgnet i søjler, i dag og i morgen, og hvornår de tre billigste timer i træk er.
+  - **Valuta, luftkvalitet, nedtælling, helligdage og ur** har også fået deres egne sider.
+- **Kortene på forsiden:** ens, afrundede kort med almindelig skrift. Væk er "01 //"-numrene, skrivemaskineskriften, de stiplede linjer og de sekskantede ikoner. Hver korttype har sit eget ikon, krypto har små grafer, og elpris viser timen nu og den billigste.
+- **Rettet:** elpris-kortet kunne pege på en billig time, der ikke var med i grafen. "−0,0 %" vises ikke mere.
+- Alle tal kommer fra de samme gratis kilder som før. Ingen nye nøgler og ingen udgifter.
+
+## Intelligence Engine 1.1 – prøvet mod de rigtige kilder (app v295)
+
+- **Søgeplan:** spørgsmålet laves om til søgeord på dansk og engelsk, og hver kilde får dem, den forstår. Før fik engelske databaser den danske sætning og svarede ofte intet.
+- **Relevans før pålidelighed:** kilder, der ikke handler om emnet, ryger ud. Før kunne en fin, men irrelevant artikel ligge øverst.
+- **Rapporten bliver skrevet:** store undersøgelser var for store til Groqs minutloft og endte som en linkliste. Nu holdes størrelsen, og for store opgaver går videre til en model med mere plads – også for de andre server-agenter.
+- **Ærlig påstandskontrol:** en kildehenvisning er ikke længere nok til "Verificeret". Tal og indhold holdes op mod kildens tekst, og en AI-sammenfatning tæller aldrig som kilde.
+- **Reparerede kilder:** data.gov (nyt API), Marginalia (nyt API), Common Crawl (ældre indeks som reserve), PubMed (resuméer og relevans), GitHub (relevans i stedet for flest stjerner).
+- **Test alle kilder** i Intelligence Center, og en ugentlig live-prøve i GitHub Actions.
+
+## Investering: ny side med marked, liste, beholdning, signaler og nyheder (app v294)
+
+- **Ny side Investering** (Mere → Salg og marked, kommandopaletten, eller `#invest`). Den opdaterer selv hvert minut, mens den er åben.
+- **Markedet nu:** C25, S&P 500, Nasdaq, Europa, DAX, VIX, renten, dollaren, guld, olie, Bitcoin og Ethereum med dagens ændring.
+- **Sådan bevæger markedet sig:** et kort AI-overblik, der kun bygger på de viste kurser og dagens overskrifter (gemmes i 20 minutter).
+- **Min liste** og **Største bevægelser i dag**; tryk på et papir for graf (1 dag til 5 år), nøgletal, det testede signal, nyheder med stemning, kursalarm og "Test en handel".
+- **Min beholdning:** skriv hvad du ejer, og se værdi i kroner, dagens bevægelse og gevinst siden køb. Advarer, når ét papir fylder over 40 %.
+- **Signaler på min liste:** udbrud, oversolgt og tæt-på-udbrud med forslag til stop og mål (samme måling som Trader).
+- **Besked i løbet af dagen:** serveren tjekker listen og beholdningen og sender en notifikation, når en aktie flytter sig 3 % eller en mønt 6 % (én gang pr. papir pr. retning pr. dag).
+- Kurser: krypto fra CoinGecko, aktier fra Yahoo Finance (kan være 15 minutter forsinkede). Med en gratis Finnhub-nøgle (Konto → Nøgler) bliver amerikanske aktier realtid, og P/E, vækst og næste regnskab vises.
+- Siden lægger ingen ordrer og er ikke investeringsrådgivning.
+
+## Trader i chatten: tidsmaskine, signaler og papirkonto som kort
+
+- **Tidsmaskinen** viser nu, hvor ofte handlen rammer målet, som ét stort tal med en bjælke over udfaldene (mål, ingen af delene, stop), en tydelig vurdering og indgang, stop og mål samlet. Knapperne "Hvor mange må jeg købe?" og "Prøv på papir" fører videre.
+- **Signaler på din liste** står som ét felt pr. papir med mærke (Udbrud, Oversolgt, Tæt på) og knappen "Test i tidsmaskinen".
+- **Positionsstørrelse, papirkonto, nyheder og kursalarmer** har fået samme kort i stedet for tabeller og lange tekster.
+
+## Aktier i chatten: analysen som ét kort
+
+- **Kort i stedet for tekstvæg:** Spørger du Jarvis om en aktie eller kryptovaluta, får du ét kort med kurs, afkast (1 uge til 1 år), graf, det målte signal, nøgletal og de vigtigste nyheder – ikke en lang tekst efterfulgt af de samme tal.
+- **Ærligt signal:** Kortet siger tydeligt, når signalet ikke har nogen målt fordel, og at det så ikke skal bruges som købssignal.
+- **Knapper:** "Åbn med graf" går direkte til papiret under Investering, "Følg" lægger det på din liste, og "Test en handel" prøver det i tidsmaskinen.
+- **Største bevægelser** viser ikke længere samme papir to gange.
+
+## Investering: sammenlign, hent beholdning ind, fordeling og regnskabsdatoer
+
+- **Sammenlign papirer:** Vælg op til fire fra din liste og se, hvem der har klaret sig bedst over 1 måned, 6 måneder, 1 år eller 5 år – alle regnet i procent fra samme startdag.
+- **Hent din beholdning ind på én gang:** Eksportér fra Nordnet eller Saxo (eller et regneark), vælg filen, og Jarvis læser navn, antal og købskurs. Du kan også bare skrive "10 NVDA 100". Symboler, Jarvis kun har gættet ud fra navnet, er markeret, så du kan rette dem først. Filen bliver på din enhed.
+- **Fordeling:** Se, hvor meget hvert papir og hver valuta fylder – med besked, hvis tre papirer er næsten det hele, eller hvis det meste ligger i dollar.
+- **Kommende regnskaber:** Hvornår selskaberne på din liste aflægger regnskab, nærmeste først. Kræver den gratis Finnhub-nøgle og dækker kun amerikanske aktier.
+
+## Bolig: Jarvis søger selv på DBA (app v293)
+
+- Når du beder om en handlingsplan, **søger Jarvis nu selv på DBA** efter de ting, hvor brugt sparer mest (højst 6 søgninger), og sætter de billigste annoncer ind i planen med link til annoncen. Ingen bogmærke nødvendig. Ny knap **Søg på DBA nu** på planen.
+- Samme søgeord slås højst op hver 6. time, og serveren gemmer hvert svar i en time, så DBA ikke belastes.
+- "Gives væk" læses som gratis.
+- **Ikke automatisk:** Facebook Marketplace (kræver dit login) og Boliga (deres robots.txt forbyder automatiske postnummer-søgninger og AI-robotter). De virker fortsat med "Send til Jarvis"-bogmærket fra din egen browser.
+
+## Lærred: Jarvis tegner, mens du taler (app v292)
+
+- **Sig "tegn en raket"** (eller skriv det i chatten) → lærredet åbner, og Jarvis begynder at tegne med det samme. Figurerne kommer frem én ad gangen, mens AI'en skriver.
+- **Bliv ved med at tale:** på lærredet lytter Jarvis hele tiden. Hver sætning tegnes for sig, mens mikrofonen allerede hører den næste – den venter ikke på et svar og læser ikke op. "Giv den røde finner", "flere vinduer", "gør flammerne større" bygger videre på tegningen.
+- **"Lav det om til 3D"** → samme tegning som 3D-model (drej med fingeren). **"Lav det om til en video"** → Jarvis finder på en bevægelse (raketten letter) og afspiller den. **"Gem"** gemmer billede eller video. Også: "fortryd", "start forfra", "tilbage til 2D", "stop".
+- Tegn selv med fingeren (✏️). Kortere pause (1 sek.) før en sætning sendes på lærredet, og Jarvis stopper ikke efter få sekunders stilhed.
+- Byggetegninger ("tegn plantegningen", "carport", "tilbygning") går stadig til Tegning/CAD.
+- Findes under Mere → Værktøjer → Lærred, i søgningen og med "åbn lærredet".
+
+## AI: Mistral (open source) som hovedmodel, NVIDIA som reserve
+
+- **Mistral først:** Når `MISTRAL_KEY` ligger på Vercel-projektet `jarvis-ai`, svarer Jarvis med Mistrals open source-modeller (Mistral Large 3 og Small 3.2, Apache 2.0). Gratisplanen har ca. 500.000 tokens i minuttet mod Groqs 8.000, så lange samtaler giver ikke længere "for stor"-fejl. Mistral kan også se billeder. Uden nøglen kører alt som før med Groq forrest.
+- **Groq er reserve:** De to Llama-modeller, der svarede "findes ikke" (404), er fjernet fra listerne (samme rettelse som PR #233).
+- **NVIDIA som ekstra reserve:** Ny udbyder med open source-modeller fra build.nvidia.com (`NVIDIA_KEY`). Det er en prøvetjeneste, så den bruges kun, når `AI_ALLOW_UNVERIFIED_FREE_PROVIDERS=true` også er sat.
+## v291 – Chatten: intet dækker skrivefeltet eller svarene
+
+- **iPad:** Tale-knappen i bundmenuen stak et par millimeter op over skrivefeltets kant. Skrivefeltet sidder nu lidt højere, så de ikke rører hinanden.
+- **Computer:** Den runde "Tal"-knap nederst til højre lå oven på svarene og forslagene i chatten. Den er skjult i chatten, fordi skrivefeltet har sin egen mikrofon. På de andre sider er den der stadig.
+- Browsertesten tjekker nu på mobil, iPad og computer, at intet ligger oven på skrivefeltet.
+## v297 – Tag med struktur og plan + 3D side om side
+- **3D:** tagsten i rækker (skygge under hver række, små farveforskelle) og stående false på metaltag.
+- **Brede skærme:** plan og 3D står side om side på iPad på langs og computer; 3D følger med, når du retter i planen.
+
+## v289 – Rettet: Live hoppede tilbage, når man gik til en anden side
+
+- **Fejlen:** Live-siden spørger serveren hvert par sekunder og tjekkede kun, om pladsen på skærmen stadig fandtes, ikke om man stadig var på Live. Pladsen (#view) genbruges af alle sider, så Live tegnede sig selv oven på Opgaver, Chat og de andre sider, når næste svar kom. Kontrolcenteret, System og flere andre sider havde samme svaghed.
+- **Rettelsen:** Hver side får sit eget, friske #view. Den forrige sides opdateringer stopper derfor af sig selv. Dermed er det rettet for alle sider på én gang. Sider, der stadig er ved at blive hentet, når man går videre, startes heller ikke længere. Gamle klik-håndterere på #view (fx fra Opgaver og Viden) følger heller ikke længere med til næste side.
+- Afprøvet: Live → Opgaver, Chat, Forside, Kontrolcenter og Mere. Ingen Live-indhold og ingen Live-kald efter skiftet. Den gamle version tegnede Live oven på siden 6 gange på 15 sekunder.
+## Rettet i v310: spørgsmålet gik tabt, når man skiftede side med det samme
+
+- Skiftede man side lige efter at have spurgt Jarvis, blev spørgsmålet hverken gemt eller besvaret. Nu gemmes det, og svaret laves færdigt. Test: `reno_ui.py`.
+- Bolig: et svar, der kommer efter et sideskift, giver ikke længere en fejl.
+
+## v290 – 3D-modellen og fanerne i Tegning
+- **3D:** himlen lyser huset op og spejler sig i ruderne, græs og terræn har struktur og fortsætter til horisonten, blød kontaktskygge under huset, træer i haven, blødere skygger.
+- **Fanerne:** handlingsknapper i én rullebar linje, nøgletal i ét samlet felt, rolige noter og tegningsark med ramme – mere tegning på skærmen.
+
+## Rettet: "AI-udbyderen svarede med en fejl"
+
+- **Årsag:** Groqs gratis niveau tillader kun ca. 8.000 tokens pr. minut pr. model, og én forespørgsel tæller både samtalen og den plads, der er sat af til svaret. Jarvis' forespørgsler var vokset til 8.300–8.600 tokens, så alle modeller afviste dem, og reserve-udbyderen (Gemini) kræver nu betaling.
+- **Rettelse på serveren:** Forespørgslen gøres nu så lille, at den passer, før den sendes – først ved at sætte lidt mindre plads af til svaret, og om nødvendigt ved at lade de ældste beskeder i en lang samtale ude (systemprompten og din nyeste besked bevares altid). Afviser en model den alligevel, prøves samme model igen med en mindre forespørgsel.
+- Fejlbeskeden viser nu den rigtige årsag i stedet for den sidste udbyders fejl.
+
+## v288 – Chatten starter i bunden på iPad og computer; gadesøgningen vises med det samme
+
+- **iPad og computer:** Safari har ikke den funktion, der holder siden fast, når noget indlæses sent (billeder, tegninger, sagskort). Derfor kunne chatten ende et stykke oppe, så man selv skulle rulle. Nu følger chatten med, så længe du står i bunden – også senere end de første sekunder. Ruller du selv op, slipper den.
+- **Søgning på en adresse (sagskortet):** Kortet opdaterede den udgave, der blev tegnet først. Blev chatten tegnet om undervejs (fx når svaret var færdigt), kom resultatet først frem, når man gik ud og ind af chatten. Nu opdateres altid det kort, du ser.
+- Browsertesten kører nu også på iPad og stor skærm og efterligner Safari.
+## v289 – Tegning: ny navigation og 3D-visning
+- **Fire faste grupper** (Model · Tegninger · Teknik · Projekt) med fanerne som piller – alle 11 faner nås med to tryk uden at rulle sidelæns.
+- **3D:** visningsterning (Top/Syd/Øst/3D) oven på modellen, 2D/3D-genvej begge veje, himmel med overgang, værktøjer i fast gitter der ikke gemmer sig bag bundmenuen.
+- **Plan:** rumnavne tilpasser sig rummet (skrumper/forkortes) i stedet for at ligge oven i hinanden.
+
+## v287 – Husanalysen rettet ud fra de rigtige serverlogs
+- **Fejl fundet:** sagskortet gik ned ("draw is not defined"), når det blev startet fra chatten – kortet kom først frem efter genstart. Rettet.
+- **Bygningsomrids:** hentes nu fra OpenStreetMaps eget API først; Overpass-spejlene svarede "200 OK" med en fejlside og gav intet hus.
+- **Luftfoto:** Esri hentes i Web Mercator først (UTM-kaldet gav fejl 500 hver gang).
+- **Adresse:** "Danmarksgade 31, 7430 Ikast" i stedet for "31, Danmarksgade, Marienlund …" – salgsopslag søgte før kun på "31".
+- **Sagskortet:** nyt udseende (nøgletal i én linje, tjekliste, store knapper) og tydelig besked når Datafordeler-nøglen mangler.
+
+## Mail i Jarvis' tema – og ingen hakken (app v286) – 21. december 2026
+
+- **Mail følger nu Jarvis' tema** (mørk, dine farver og skrift) i stedet for Gmails hvide flade. Opbygningen er stadig som Gmail: søgefelt, chips, rækker med bogstav-avatarer, "til mig ▾", Svar-knapper og Skriv-knap.
+- **Siden blev ved med at blive længere og hakkede:** nyhedsbreve med "100 % høj"-layout fik rammen om mailen til at vokse i ring (390 → 3.000+ px). Nu fryses højden, og mailen bliver præcis så høj som indholdet.
+- **Computer:** mail er nu en fast side som Gmail – kun listen og mailen ruller, ikke hele siden. Topbjælken dækker ikke længere emnet, og Send-knappen bliver ikke skåret af.
+- Temaets bevægende scanlinje er slået fra på mailsiden, så den ikke tegnes om hele tiden.
+- Skriveren: bundlinjen er ikke længere gennemsigtig (Gem kladde lå oven i Vedhæft).
+
+## Mail ser ud som Gmail (app v285) – 21. december 2026
+
+- **Indbakken** som i Gmail: lys flade, søgefelt øverst, filtre som chips (Alle, Ulæste, konti, Jarvis svarer), runde farvede bogstav-avatarer, fed skrift for ulæste, afsender og tid på samme linje, emne og uddrag under.
+- **"Skriv"-knappen** nederst til højre på telefonen og øverst til højre på computeren.
+- **Læsevisningen** som i Gmail: emne med "Indbakke"-mærke, afsender med "til mig ▾" (tryk for Fra/Til/Cc/Dato), svar-pil ved den nyeste besked, og knapperne **Svar · Svar til alle · Videresend** under mailen. Mere (⋮): Svar til alle, Videresend, Opgaver, Åbn i Gmail, Kopiér.
+- **Skriveren** som Gmails: Fra, Til, Cc/Bcc og Emne som linjer, stor skriveflade og blå Send-knap. Jarvis-hjælpen ligger i en diskret boks.
+- **Billeder inde i mailen** (logoer og billeder sendt med mailen) vises nu.
+- Bilag vises som Gmails bilagskort med filtype.
+
+## Mail: svar som i Gmail – og Jarvis skriver svaret (app v284)
+
+- **Svar direkte under mailen:** "Svar" og "Svar alle" åbner et svarfelt lige under tråden, ligesom i Gmail, i stedet for et stort vindue. Den store skriver (modtagere, emne, bilag) er ét tryk væk.
+- **Lad Jarvis svare:** Ét tryk, så læser Jarvis hele tråden og skriver svaret. Du kan også skrive et par stikord ("ja tak, torsdag kl. 10"), så laver den resten. Ret med Kortere, Venligere, Mere formel eller Prøv igen.
+- **Jarvis gætter ikke:** Mangler den en pris, en dato eller en beslutning, står der [UDFYLD: …] i teksten, og mailen kan ikke sendes, før du har rettet det.
+- **Send med fortryd:** Du har 5 sekunder til at fortryde, og det sendte svar vises med det samme i tråden.
+- **Kladder bliver liggende:** Det, du har skrevet, står der stadig, når du kommer tilbage til mailen. Har "Jarvis svarer" allerede lavet et udkast, ligger det klar i svarfeltet.
+- Hurtigsvar lægges i svarfeltet, så du kan rette før du sender.
+
+## Ejendomme i chatten: Jarvis finder selv og viser det pænt (app v283)
+
+- **"Find alt" sker nu i chatten:** Bed Jarvis finde udgifter, lån eller husleje, så søger den selv i bank, mail og regninger og viser fundene som et kort i chatten. Før blev du sendt væk til en anden side. Tryk "Læg alle ind" eller "Vælg selv". Uden ejendomsnavn søger den i alle ejendomme.
+- **Ærlig besked, når noget mangler:** Kortet viser, hvad banken og mailen gav, og tilbyder at forbinde dem, hvis de ikke kunne læses.
+- **Pæne kort i stedet for tekstvægge:** Overblik, regnskab, udgiftstjek og salgsberegning vises som kort med store tal og knapper – ikke som en lang tekst efterfulgt af de samme tal igen.
+- **Jarvis forstår flere måder at spørge på:** "Har lejeren betalt?", "Hvad er min friværdi?", "Hvad koster huset om måneden?" og lignende gav før chatten ingen adgang til ejendommene.
+- Skrivefeltet har ikke længere dobbelt ramme, når du skriver.
+
+## Ny plantype, tegningstjek og versioner (app v282)
+
+- **Ny plantype – indgang midt på langsiden:** entréen ligger i soverumssiden med hoveddør mod vejen, mens stue og terrasse vender mod haven. Planforslagene viser nu op til seks forslag fordelt på to plantyper.
+- **🩺 Tjek tegningen for fejl** (menuen ••• under Tegning): finder vægge uden længde, dobbelte vægge, hjørner der ikke mødes, skæve vægge og åbninger uden for væggen eller oven i hinanden – og retter dem med ét tryk. Løse ender i ydervæggen, manglende yderdør og skrå vægge meldes.
+- **🕘 Versioner:** de seneste 8 versioner af tegningen gemmes automatisk med en log over, hvad der er ændret (fx "+1 vindue · tag 30° → 40°"). Gendan en tidligere version med ét tryk.
+
+## Planforslag: flere måder at lægge rummene på (app v281)
+
+- **🧩 Planforslag på sagskortet:** Jarvis lægger de samme rum ud på op til fire måder i husets omrids, giver hvert forslag point og en kort begrundelse, og viser dem som små plantegninger. Tryk for at vælge et andet.
+- **Point gives for** stue og terrassedør mod sol (syd/vest ud fra husets rigtige nordretning), indgang mod vejen, terrasse mod haven, soverum mod den kølige side og et rent rumtjek.
+- **Det bedste forslag vælges automatisk**, når en adresse tegnes – så stuen ikke længere tilfældigt havner mod nord. Dit eget valg huskes.
+
+## Bolig: ret handlingsplanen, samme tal i score og plan, rigtige søgesider (app v280)
+
+- **Ret planen selv:** sæt flueben ved de arbejder, der skal med, ret mængderne, og skift mellem "Jeg laver selv arbejdet" og "Håndværkere". Planen gemmes på boligen og opdaterer købscasen med det samme. Ny knap **Hent indkøbsliste (regneark)**.
+- **Samme renoveringstal overalt:** scoren på boligkortet bruger nu handlingsplanens tal i stedet for et groft skøn pr. m². Vælg på kortet, om du selv laver arbejdet eller bruger håndværkere. Hver bolig viser renoveringsbeløbet.
+- **Nyrenoveret sælges lidt dyrere:** købscasen og scoren regner med 1–8 % over områdets gennemsnit, afhængigt af hvor meget der renoveres. Det er en antagelse, den står i svaret, og du kan rette den i "Standard efter".
+- **Boliga-søgesider læses rigtigt:** prisen står før adressen på Boliga, så hver bolig fik naboens pris. Rettet og tjekket mod en rigtig søgning i 8800 Viborg. Adresser med stednavn ("Østervang 19, Sparkær") og liggetid ("12 dg.", "8 md.") læses nu, og byggegrunde sorteres fra.
+- **DBA-søgninger læses rigtigt:** titlen står før prisen på DBA. Rettet og tjekket mod en rigtig søgning. Betalte placeringer, "1 kr."-annoncer, legetøj og reservedele tæller ikke som billigste fund.
+- **Hurtigere gennemgang:** adresser slås op fire ad gangen, og koordinater huskes, så næste gennemgang af de samme boliger ikke slår dem op igen.
+- Browsertesten af handlingsplanen kører nu automatisk ved hver ændring.
+
+## Mails vises som de er lavet (app v279) – 20. december 2026
+
+- **Gmail-mails hentes nu i originalform** direkte fra Gmail: nyhedsbreve, ordrer, notifikationer og alt med layout vises med billeder, tabeller og links – ikke som en klump tekst med lange links (eller rå data, når teksten manglede).
+- Mailen vises på en hvid flade i en lukket ramme: ingen scripts, ingen formularer, links åbner i en ny fane. Brede nyhedsbreve skaleres ned, så de passer på telefonen. Citeret tekst er skjult bag "···".
+- **Bilag** vises under mailen med navn og størrelse og kan åbnes med ét tryk.
+- Indbakken: afsender, dato og uddrag kommer fra trådens nyeste besked, og uddrag med "&#39;" og "&amp;" vises som almindelig tekst.
+- Rigtige Til/Cc og Message-ID fra Gmail, så svar havner i den rigtige tråd.
+## El, ventilation og åbent køkken (app v278)
+
+- **Ny fane "El & vent." under Tegning:** el-plan med stikkontakter, lampeudtag og afbrydere pr. rum, faste tilslutninger (komfur 400 V, ovn, opvask, vask, tumbler), gruppeliste til eltavlen og HPFI. Ventilation med luftmængder (grundluftskifte 0,3 l/s pr. m², udsugning i køkken, bad, toilet og bryggers), anlægstype efter byggeår, indblæsning/udsugning pr. rum og skønnet kanallængde. Udskrift og SVG.
+- **Åbent køkken:** ligger køkkenet inde i huset uden vindue, åbnes væggen mod stuen/alrummet, så det får dagslys.
+- **Sammenhængstjek:** yderdør, bad/toilet, og om køkkenet ligger ved stue eller spiseplads.
+- Garderobeskab i entréen og loftslem i gangen.
+
+## Boliganalyse: handlingsplan med billigste materialer og maskiner (app v277)
+
+- **Ny handlingsplan for renovering** (chat: "lav en handlingsplan for renoveringen", knappen **Handlingsplan** på hver bolig på kortet og på Bolig-siden): hvilke arbejder der skal laves og i hvilken rækkefølge (riv ned → tag/vinduer/isolering → el/VVS/varme → bad/køkken → gulve/maling), materialer med mængder og pris nyt og brugt, maskiner med anbefaling (lej, eller køb brugt og sælg igen), budget for gør-det-selv nyt, gør-det-selv brugt og håndværkere, buffer (15 %, 20 % før 1960) og timer/uger.
+- Hvert materiale og hver maskine har links til **Facebook Marketplace, DBA, genbrug, byggemarkeder og udlejning i nærheden**.
+- **Billigste fund:** Tryk på "Send til Jarvis"-bogmærket på en søgning på Facebook Marketplace eller DBA. Jarvis læser annoncerne på telefonen (ingen AI-kvote), kobler dem til planens materialer og maskiner og viser de tre billigste med besparelsen i forhold til ny pris. Jarvis henter aldrig selv fra Facebook eller DBA.
+- **Bogmærket rettet:** "Send til Jarvis" sender nu siden efter `#` i stedet for `?`, så lange søgesider ikke bliver afvist af serveren. Kopiér bogmærke-/genvejskoden igen under Bolig → Købscase → "Send en bolig …" (det gamle bogmærke virker stadig på korte sider).
+- Boligkortet på telefon: kortet er lavere, så resultaterne kan ses, knapperne står på én række, og der er et link til, hvordan bogmærket laves. "Regn casen" tager nu byggeår og energimærke med.
+- Planen sætter renoveringsbeløbet i købscasen, så margin og maks. bud regnes med det.
+- Autoriserede dele (el, vand/afløb, varmepumpe), asbest før 1986, vådrumsregler, tilskud og håndværkerfradrag står i planen. Priserne er vejledende 2026-niveau inkl. moms.
+
+## Huset er færdigt indeni (app v276)
+
+- **Inventar sættes ind automatisk** i huse tegnet fra en adresse: køkken, køleskab, bad (bruser, toilet, håndvask – også i smalle badeværelser), senge, sofa, vaskemaskiner.
+- **Radiatorer under vinduerne** i huse før 2005 med vandbåren varme (nyere huse regnes med gulvvarme), og **varmeunit/teknikskab** i bryggers efter BBR's varmekilde (fjernvarme, varmepumpe, gas/olie).
+- **Vindue i alle opholdsrum** med ydervæg, **terrassedøren er en rigtig dør** (skyde-/terrassedør i stedet for et vindue fra gulv til loft), og **bryggerset får en bagdør**.
+- **Rumtjek:** dagslys (glasareal i % af gulvareal) og redningsåbning pr. rum; rum uden ydervæg eller med for lidt lys vises på sagskortet.
+
+## Roligere forside og oprydning (app v275) – 20. december 2026
+
+- **Forsiden er ca. 30 % kortere på telefon:** kernen er mindre, dine kort kommer lige efter live-strømmen, og agenterne står under dine kort. AI-kerne, systemmonitor, hukommelse og AI-modeller er skjult som standard (de står på Live og System, og kan hentes ind igen med ✎). Gamle gemte opstillinger skiftes én gang til den nye standard.
+- **En fejl står ét sted:** er serveren, AI-motoren eller nettet nede, står det i én statuslinje øverst med "Prøv igen". Live-strømmen, kernen ("Offline" i stedet for røde "FEJL") og kortet Server-opgaver gentager det ikke længere, og "Intet presser sig på" vises ikke samtidig.
+- **Højst ét kom-i-gang-kort ad gangen:** Kom i gang → Nyt i Jarvis (kun det nyeste) → Gør forsiden din.
+- **Samme navne overalt:** siden bag fanen Agenter hedder nu Agenter (ikke Bots), "Ny agent", Live hedder ikke også "Kommandocentralen", og Indstillinger → Forbindelser.
+- Større trykflader på "Alle →" og luk-krydser. Content-Security-Policy (`object-src 'none'; base-uri 'self'`).
+- **Repo:** 117 testskærmbilleder (115 MB) fjernet fra roden og spærret i `.gitignore`. README beskriver, hvordan Jarvis faktisk kører i dag. Gamle statusfiler peger på `docs/JARVIS_IMPLEMENTATION_STATUS.md`.
+
 ## Tagrapport som de professionelle tagmålinger (app v274)
 
 - **Ny fane "Tag" under Tegning:** tagplan set oppefra med nummererede flader (areal, hældning, hvilken vej de vender), og alle kanter farvet efter type med længde: rygning, grat, skotrende, tagfod, vindskede og inddækning.
@@ -29,7 +967,6 @@
 - Roligere overskrifter, pænere knapper og felter, og fundene i "Find alt" er nemmere at læse.
 - På computer står en ejendom nu i en smallere, centreret kolonne i stedet for at strække sig over hele skærmen.
 - Ejendomskortene løfter sig, når du peger på dem.
-
 
 ## Mail ser ud som en rigtig mail-app (app v269) – 13. december 2026
 
@@ -388,7 +1325,6 @@
 - **Snit i tre retninger:** på langs, på tværs og i højden (se ned i huset som en plantegning).
 - **Sagskortet viser, hvordan Jarvis så huset:** luftfotoet med det brugte omrids (grønt, med mål på siderne), kortets bygning (blå) og adressepunktet (rødt).
 
-
 ## Tale 7.3: Jarvis hører hele sætningen (app v195)
 
 - **Fejlen:** før lyden blev sendt til talegenkendelsen, blev "stilhed" skåret af – men stilhed var målt som "under 8 % af det højeste punkt". Var ét ord (eller et smæld mod telefonen) meget højere end resten, blev resten af sætningen skåret væk. Talegenkendelsen fik en stump på 1–2 sekunder og gættede sig til resten. Fejlrapporterne fra telefonen viste netop det: 5 sek. optaget, 2 sek. sendt, 58 tegn skrevet.
@@ -432,8 +1368,6 @@
 - **Ingen små noter under svarene** (BR18, Tømrer: …). Kun rigtige web-kilder vises – samlet i én lille "Kilder"-knap.
 - **Jarvis spørger videre:** svar slutter med ét naturligt spørgsmål, der fører samtalen videre (fx om den skal gå i dybden eller tage næste skridt).
 - **Ny topbjælke i chatten:** samtalens titel i midten (tryk for alle samtaler), assistenten til venstre og ny samtale til højre – uden rod og uden at dække for teksten. ↓-knappen sidder nu over skrivefeltet.
-
-
 
 ## En tidligere samtale åbner ved sidste svar (app v190)
 
@@ -625,7 +1559,6 @@
 
 Afprøvet med en efterlignet Composio (serverens tests: login → Gmail → Kalender → indbakke og kalender, en andens konto kan ikke bindes til dig, sletning) og i browseren. **Ikke afprøvet mod den rigtige Composio, Google eller Microsoft.**
 
-
 ## Personlig assistent: samlet indbakke, samlet kalender, flere mailkonti og påmindelser (app v168)
 
 - **Indbakke** (Menu → Dig → Indbakke, og fra Status): mails fra alle dine konti på ét sted – Google-konti, din hovedmail og ekstra mailkonti – nyeste først. Filtrér pr. konto eller på ulæste, søg på tværs af alle konti, åbn en mail, og tryk **Lav et svar** (Jarvis laver et udkast; den sender intet).
@@ -683,8 +1616,6 @@ Afprøvet med efterlignet Google/GitHub i browseren (telefon, computer, almindel
 - **Kursalarmer** (tjekkes, når du beder om scan eller "tjek alarmer") og **papirkonto** med 100.000 i legepenge.
 - Jarvis lægger aldrig rigtige ordrer. Alt regnes på enheden ud fra dagskurser. Ikke rådgivning.
 
-
-
 ## Adresser i chatten virker bedre (app v167)
 
 - "Find plantegning over Danmarksgade 31 i Ikast og byg huset" starter nu byggesagen (også uden postnummer og med "i <by>").
@@ -723,7 +1654,6 @@ Afprøvet med efterlignet Google/GitHub i browseren (telefon, computer, almindel
 - **Ingen små noter under svarene** (BR18, Tømrer: …). Kun rigtige web-kilder vises – samlet i én lille "Kilder"-knap.
 - **Jarvis spørger videre:** svar slutter med ét naturligt spørgsmål, der fører samtalen videre (fx om den skal gå i dybden eller tage næste skridt).
 - **Ny topbjælke i chatten:** samtalens titel i midten (tryk for alle samtaler), assistenten til venstre og ny samtale til højre – uden rod og uden at dække for teksten. ↓-knappen sidder nu over skrivefeltet.
-
 
 ## Tegning på arkitektniveau: plan, snit, 3D, hologram og tilbygning (app v161)
 

@@ -3,6 +3,12 @@
 // rot i grader mod uret: 0/90/180/270). Rene funktioner – testes i node.
 
 export const CATALOG = {
+  loftslem:   { navn: "Loftslem", w: 600, d: 1200, h: 20, kat: "Teknik", color: 0xe9e6de },
+  radiator:   { navn: "Radiator", w: 1000, d: 110, h: 600, kat: "Teknik", color: 0xf2f2f0 },
+  teknik:     { navn: "Varmeunit/teknikskab", w: 600, d: 600, h: 2000, kat: "Teknik", color: 0xdfe3e6 },
+  tumbler:    { navn: "Tørretumbler", w: 600, d: 600, h: 850, kat: "Bryggers", color: 0xf2f2f0 },
+  opvask:     { navn: "Opvaskemaskine", w: 600, d: 600, h: 850, kat: "Køkken", color: 0xd9dde0 },
+  komfur:     { navn: "Komfur/ovn", w: 600, d: 600, h: 900, kat: "Køkken", color: 0x3a3d42 },
   seng2:      { navn: "Dobbeltseng", w: 1800, d: 2000, h: 500, kat: "Sove", color: 0xe8e2d8 },
   seng1:      { navn: "Enkeltseng", w: 900, d: 2000, h: 500, kat: "Sove", color: 0xe8e2d8 },
   natbord:    { navn: "Natbord", w: 450, d: 400, h: 500, kat: "Sove", color: 0xb08a5e },
@@ -22,6 +28,24 @@ export const CATALOG = {
   vask:       { navn: "Vaskemaskine", w: 600, d: 600, h: 850, kat: "Bad", color: 0xeceff2 },
   skrivebord: { navn: "Skrivebord", w: 1400, d: 700, h: 740, kat: "Kontor", color: 0xb08a5e },
   reol:       { navn: "Reol", w: 800, d: 350, h: 1900, kat: "Kontor", color: 0xb08a5e },
+  // Flere møbler i rigtige mål (typiske handelsmål) – bruges af "indret i dansk design"
+  sofa2:      { navn: "Sofa, 2 pers.", w: 1700, d: 880, h: 780, kat: "Stue", color: 0x7d8a94 },
+  hjoernesofa:{ navn: "Hjørnesofa", w: 2800, d: 2000, h: 780, kat: "Stue", color: 0x7d8a94 },
+  skaenk:     { navn: "Skænk", w: 1800, d: 450, h: 750, kat: "Stue", color: 0xc9a77a },
+  taeppe:     { navn: "Tæppe 170 × 240", w: 2400, d: 1700, h: 12, kat: "Stue", color: 0xcfc8ba },
+  gulvlampe:  { navn: "Gulvlampe", w: 400, d: 400, h: 1500, kat: "Stue", color: 0x23262a },
+  plante:     { navn: "Stor plante", w: 500, d: 500, h: 1400, kat: "Stue", color: 0x5f7f56 },
+  spisebord4: { navn: "Spisebord (4)", w: 1400, d: 850, h: 740, kat: "Køkken", color: 0xc9a77a },
+  spisebord8: { navn: "Plankebord (8)", w: 2400, d: 1000, h: 740, kat: "Køkken", color: 0xc9a77a },
+  rundbord:   { navn: "Rundt spisebord Ø120", w: 1200, d: 1200, h: 740, kat: "Køkken", color: 0xc9a77a },
+  pendel:     { navn: "Pendel over bord", w: 450, d: 450, h: 300, kat: "Køkken", color: 0x23262a },
+  hoejskab:   { navn: "Højskab med ovn", w: 600, d: 600, h: 2100, kat: "Køkken", color: 0xf1efea },
+  seng160:    { navn: "Dobbeltseng 160", w: 1600, d: 2000, h: 500, kat: "Sove", color: 0xe8e2d8 },
+  seng140:    { navn: "Seng 140", w: 1400, d: 2000, h: 500, kat: "Sove", color: 0xe8e2d8 },
+  kommode:    { navn: "Kommode", w: 1000, d: 450, h: 800, kat: "Sove", color: 0xc9a77a },
+  vaskeskab:  { navn: "Vaskeskab 120 med to vaske", w: 1200, d: 480, h: 850, kat: "Bad", color: 0xc9a77a },
+  badekarfrit:{ navn: "Fritstående badekar", w: 1700, d: 800, h: 580, kat: "Bad", color: 0xfafafa },
+  haandklaede:{ navn: "Håndklædetørrer", w: 500, d: 100, h: 1200, kat: "Bad", color: 0xc3c8cc },
   trappe:     { navn: "Trappe (lige)", w: 900, d: 3000, h: 2600, kat: "Bygning", color: 0xc9a77a },
 };
 export const KATEGORIER = ["Sove", "Stue", "Køkken", "Bad", "Kontor", "Bygning"];
@@ -72,6 +96,20 @@ export function symbolSVG(t, { sw = 14, cls = "it" } = {}) {
       s.push(Lp(-hw, -hd + 650, hw, -hd + 650), `<path d="M${-hw} ${-hd + 650} L${-hw + w * 0.35} ${hd} L${hw} ${hd}" fill="none"/>`);
       break;
     }
+    case "sofa2": s.push(R(-hw, -hd, w, d, 80), R(-hw + 150, -hd + 220, w - 300, d - 220, 60, "soft"), Lp(0, -hd + 220, 0, hd)); break;
+    case "hjoernesofa": s.push(`<path d="M${-hw} ${-hd}H${hw}V${hd}H${hw - 950}V${-hd + 950}H${-hw}Z"/>`, `<path class="soft" d="M${-hw + 150} ${-hd + 220}H${hw - 220}V${hd - 60}H${hw - 890}V${-hd + 890}H${-hw + 150}Z"/>`); break;
+    case "rundbord": s.push(C(0, 0, hw)); for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2 + Math.PI / 4; s.push(R(Math.cos(a) * (hw + 150) - 210, Math.sin(a) * (hw + 150) - 210, 420, 420, 60, "soft")); } break;
+    case "spisebord4": case "spisebord8": { s.push(R(-hw, -hd, w, d, 30)); const n = t.type === "spisebord8" ? 4 : 2; for (let i = 0; i < n; i++) for (const sg of [-1, 1]) s.push(R(-hw + (w * (i + 0.5)) / n - 210, sg * (hd + 170) - 210, 420, 420, 60, "soft")); break; }
+    case "taeppe": s.push(`<rect class="soft" x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="20" stroke-dasharray="${sw * 4} ${sw * 3}"/>`); break;
+    case "pendel": s.push(`<circle cx="0" cy="0" r="${hw}" fill="none" stroke-dasharray="${sw * 3} ${sw * 2}"/>`, Lp(-90, 0, 90, 0), Lp(0, -90, 0, 90)); break;
+    case "gulvlampe": s.push(C(0, 0, hw), C(0, 0, 60, "soft")); break;
+    case "plante": s.push(C(0, 0, hw, "soft"), `<path d="M0 ${-hw}V${hw}M${-hw} 0H${hw}M${-hw * 0.7} ${-hw * 0.7}L${hw * 0.7} ${hw * 0.7}M${-hw * 0.7} ${hw * 0.7}L${hw * 0.7} ${-hw * 0.7}" fill="none"/>`); break;
+    case "skaenk": case "kommode": s.push(R(-hw, -hd, w, d, 20), Lp(-hw / 3, -hd, -hw / 3, hd), Lp(hw / 3, -hd, hw / 3, hd)); break;
+    case "hoejskab": s.push(R(-hw, -hd, w, d, 10), Lp(-hw, -hd, hw, hd), Lp(-hw, hd, hw, -hd)); break;
+    case "seng160": case "seng140": { s.push(R(-hw, -hd, w, d, 40), R(-hw + 100, -hd + 80, hw - 150, 380, 60, "soft"), R(50, -hd + 80, hw - 150, 380, 60, "soft"), Lp(-hw, -hd + 650, hw, -hd + 650)); break; }
+    case "vaskeskab": s.push(R(-hw, -hd, w, d, 20), `<ellipse class="soft" cx="${-hw / 2}" cy="20" rx="${hw / 2 - 90}" ry="${hd - 90}"/>`, `<ellipse class="soft" cx="${hw / 2}" cy="20" rx="${hw / 2 - 90}" ry="${hd - 90}"/>`); break;
+    case "badekarfrit": s.push(R(-hw, -hd, w, d, hd), R(-hw + 90, -hd + 90, w - 180, d - 180, hd - 90, "soft")); break;
+    case "haandklaede": s.push(R(-hw, -hd, w, d, 20), Lp(-hw + 80, 0, hw - 80, 0)); break;
     case "sofa": s.push(R(-hw, -hd, w, d, 80), R(-hw + 150, -hd + 220, w - 300, d - 220, 60, "soft"), Lp(0, -hd + 220, 0, hd)); break;
     case "lænestol": s.push(R(-hw, -hd, w, d, 80), R(-hw + 130, -hd + 200, w - 260, d - 200, 60, "soft")); break;
     case "spisebord": {
@@ -121,6 +159,8 @@ export function autoFurnish(m, rooms) {
       else { put("seng2", x1 - p - 1000, cy, 90); if (d > 3600) put("garderobe", cx, y0 + p + 300, 0); }
     } else if (/værelse|vaerelse/.test(nm) && w > 2000 && d > 2200) {
       put("seng1", x0 + p + 450, y1 - p - 1000, 0); if (w > 2600) put("skrivebord", x1 - p - 700, y0 + p + 350, 180);
+    } else if (/alrum/.test(nm) && rooms.some((q) => /^(køkken|koekken)$/i.test(q.name.trim()))) { // huset har et særskilt køkken → alrummet er spise-/opholdsstue
+      put("spisebord", cx, cy, longX ? 0 : 90); if (Math.max(w, d) > 5200) put("sofa", longX ? x0 + p + 1100 : cx, longX ? cy : y0 + p + 450, longX ? 90 : 180);
     } else if (/alrum/.test(nm)) {
       put("koekken", x0 + p + 1200, y1 - p - 300, 0); if (w > 5000 && d > 3500) put("koekkenoe", x0 + p + 1200, cy - 300, 0);
       if (w > 5500) put("spisebord", x1 - p - 1500, cy, 0); put("koeleskab", x0 + p + 2400 + 330, y1 - p - 325, 0);
@@ -131,6 +171,9 @@ export function autoFurnish(m, rooms) {
     } else if (/spise/.test(nm)) put("spisebord", cx, cy, longX ? 0 : 90);
     else if (/bad/.test(nm) && w > 1500 && d > 1500) {
       put("bruser", x1 - p - 450, y1 - p - 450); put("toilet", x0 + p + 200 + 100, y0 + p + 325, 180); put("haandvask", x0 + p + 300 + 100, y1 - p - 225, 0);
+    } else if (/bad/.test(nm) && Math.min(w, d) >= 1000 && Math.max(w, d) >= 2200) { // smalt bad: bruser i den ene ende, toilet i den anden, håndvask imellem
+      if (longX) { put("bruser", x1 - 500, cy); put("toilet", x0 + p + 330, cy, 90); put("haandvask", cx - 200, y1 - p - 225, 0); }
+      else { put("bruser", cx, y1 - 500); put("toilet", cx, y0 + p + 330, 180); put("haandvask", x0 + p + 225, cy - 200, 90); }
     } else if (/toilet/.test(nm)) { put("toilet", cx, y1 - p - 325, 0); put("haandvask", cx, y0 + p + 225, 180); }
     else if (/bryggers|vask/.test(nm) && w > 1300) { put("vask", x0 + p + 300, y1 - p - 300); put("vask", x0 + p + 950, y1 - p - 300); }
     else if (/kontor/.test(nm)) put("skrivebord", cx, y1 - p - 350, 0);

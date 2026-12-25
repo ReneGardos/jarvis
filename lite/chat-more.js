@@ -6,6 +6,7 @@ import { chatCommand, commandOutcome, devicesCtx, friendlyError, idemKey, pickHu
 import { md } from "./md.js";
 import { addBill, billSummary, kr, makeBill, payText } from "./bills.js";
 import { AUTONOMY, BY_KEY, DEPARTMENTS, localSignals } from "./company.js";
+import { importantMails, validMailUid } from "./mail-ai.js";
 
 export const MORE_ACTIONS = {
   task_list: { label: "Opgaver", auto: true },
@@ -62,16 +63,18 @@ export const MORE_ACTIONS = {
   connect_do: { label: "Gør i forbindelse", auto: false, server: true },
   intel_research: { label: "Intelligence-research", auto: true, server: true },
   mac_do: { label: "Mac'en gør det", auto: false, server: true },
-  phone_call: { label: "Ring op", auto: false, server: true },
+  phone_call: { label: "Opkald", auto: true, server: true },
+  image_make: { label: "Laver billede", auto: true },
   devices_find: { label: "Find enheder derhjemme", auto: true, server: true },
   devices_list: { label: "Vis enheder", auto: true, server: true },
   device_do: { label: "Styr enhed", auto: false, server: true },
 };
 
 export const MORE_PAGES = { indbakke: "Indbakke", docs: "Dokumenter", dev: "Udvikling", firma: "Firma", build: "Beregnere", code: "Kode", seo: "SEO-tjek", shortcuts: "Genveje", users: "Brugere", more: "Indstillinger",
-  company: "Agent-HQ", bills: "Regninger", job: "Jobsøgning", intel: "Intelligence Center", enheder: "Enheder" };
+  company: "Agent-HQ", bills: "Regninger", job: "Jobsøgning", telefon: "Telefon og call center", intel: "Intelligence Center", enheder: "Enheder" };
 
-export const MORE_HELP = `Opgaver: {"tool":"task_list","filter":"åbne|i dag|over tid|alle"} · {"tool":"task_done","title":"…"} · {"tool":"task_delete","title":"…"} · {"tool":"memory_list","q":"(valgfri)"} · {"tool":"memory_forget","content":"…"}
+export const MORE_HELP = `Billeder (gratis, laves direkte i appen – brug den ALTID når brugeren vil have et billede, foto, motiv, plakatbillede, produktbillede, baggrund eller lignende; skriv kun én kort sætning + blokken, aldrig "jeg kan ikke lave billeder"): {"tool":"image_make","prompt":"detaljeret ENGELSK fotobeskrivelse: motiv og handling, sted (danske detaljer når relevant), tid på dagen og lys, kamera og objektiv (fx 35mm, f/2.8), komposition, ægte materialer – tekst der skal stå i billedet i anførselstegn på originalsproget","format":"1:1|4:5|3:2|16:9|9:16","kvalitet":"auto|hurtig|kvalitet"} (auto = hurtig FLUX, ellers fotorealistisk SDXL i kø; "kvalitet" når brugeren vil have det mest fotorealistiske og kan vente et par minutter). Ændring af et vedhæftet/tidligere billede: samme blok + "rediger":true og "styrke":0.3-0.8 (lav = små ændringer). Logoer, ikoner og diagrammer laves stadig som SVG (image_svg_create).
+Opgaver: {"tool":"task_list","filter":"åbne|i dag|over tid|alle"} · {"tool":"task_done","title":"…"} · {"tool":"task_delete","title":"…"} · {"tool":"memory_list","q":"(valgfri)"} · {"tool":"memory_forget","content":"…"}
 Svar: {"tool":"reply_draft","besked":"beskeden der skal svares på","fra":"(valgfri)","tone":"venlig|kort|professionel|ja|nej|udsæt","kanal":"sms|mail|social","indhold":"hvad brugeren vil svare (valgfri)"} (tre svarforslag i brugerens stil)
 Møde: {"tool":"meeting_find","q":"søgeord"} (find møder, opsummering og handlingspunkter)
 Genvej: {"tool":"shortcut_create","trigger":"sætning","trin":["lynkommando", "…"]} (lynkommandoer uden AI, fx "åbn opgaver", "timer 25 min")
@@ -80,7 +83,7 @@ Selvudvikling: {"tool":"self_improve","opgave":"præcis hvad Jarvis skal ændre/
 System: {"tool":"look_set","tema":"azur|guld|arktis|nova","bevaegelse":"calm|standard|full"} · {"tool":"github_scout","emner":"ai agents, pwa"} · {"tool":"data_export"} · {"tool":"pages_list"}
 Agenter: {"tool":"company_status"} (alle afdelinger, signaler, ventende) · {"tool":"company_hire","poster":["bogholder","salg"] eller "alle","autonomi":"suggest|assist|auto"} (poster: ${DEPARTMENTS.map((d) => d.key).join(", ")}) ·
 {"tool":"agent_task","agent":"navn eller post","opgave":"…"} · {"tool":"agent_autonomy","agent":"…","niveau":"suggest|assist|auto"} · {"tool":"approvals_list"} · {"tool":"approval_decide","id":12,"svar":"ja|nej"} · {"tool":"routine_list"} · {"tool":"routine_toggle","navn":"…","til":true} · {"tool":"job_list"}
-Mail: {"tool":"mail_read","uid":"…"} (læs hele mailen – uid fra mail_check)
+Mail: {"tool":"mail_read","uid":"…"} (læs hele mailen – uid SKAL kopieres præcis fra et mail_check-resultat, fx "gmail-1|18c2…"; har du ingen uid, så brug mail_check først – opfind aldrig en uid)
 Regninger: {"tool":"bill_add","tekst":"regningens tekst (beløb/FI/forfald findes selv)","kreditor":"…","beloeb":123.5,"forfald":"YYYY-MM-DD","kilde":"mail|eboks|sms"} · {"tool":"bill_list"} · {"tool":"bill_paid","kreditor":"…"} · {"tool":"eboks_check","dage":14,"q":"(valgfri)"} (Jarvis betaler aldrig selv – brugeren betaler i bankappen med MitID)
 Research: {"tool":"intel_research","q":"spørgsmålet","dybde":"quick|standard|deep","kategorier":["web","knowledge","archive","academic","osint","github"]} (valgfri; udelad = Jarvis vælger) – grundig research med kildekontrol på tværs af web, Wikipedia/Wikidata, forskning (OpenAlex, PubMed, arXiv …), arkiver (Wayback), OSINT (NVD, CISA, GDELT, CVR) og GitHub. Brug den til research, sammenligninger, "undersøg …", fakta der skal kunne tjekkes. Citér kun kildernes [n], og kald "Ubekræftet" aldrig fakta. "darkweb" kun hvis brugeren udtrykkeligt beder om Tor/onion
 Dokumenter: {"tool":"doc_create","type":"guide|opskrift|bog|salgsopstilling|tilbud|oplaeg|analyse|rapport","titel":"…","brief":"ALT brugeren har bedt om og oplyst (fakta, tal, navne, ønsker til længde og tone)","mappe":"(valgfri)","research":false,"billeder":true} – når brugeren beder om en guide, opskrift, bog, salgsopstilling, tilbud, oplæg, analyse eller rapport: skriv KUN én kort sætning + denne blok. Skriv ALDRIG selve indholdet i chatten – værktøjet laver et færdigt dokument med opsætning og billeder, som brugeren kan åbne, printe og lægge i en mappe. research=true når der skal aktuelle fakta eller kilder til. · {"tool":"doc_list","q":"(valgfri)"}
@@ -91,13 +94,14 @@ Job (Jarvis søger job for brugeren og sender selv personlige ansøgninger inden
 Ansøgninger af alle andre slags, som brugeren selv sender: {"tool":"ansog_write","type":"job|uopfordret|praktik|uddannelse|fond|bolig|kommune|andet","modtager":"…","brief":"ALT brugeren har fortalt: hvad der søges, hvorfor, fakta og ønsker","url":"(valgfri) modtagerens side"}
 Indbakke og kalender på tværs af ALLE konti (brug disse først til mail og aftaler): {"tool":"hub_inbox","ulaeste":false,"soeg":"(valgfri)"} · {"tool":"hub_agenda","dage":2} – kører straks.
 Forbindelser (Gmail, kalender, Drive, bank, egne MCP-servere – brug dem i stedet for at gætte): {"tool":"connect_read","forbindelse":"Gmail","vaerktoej":"værktøjets navn","args":{…}} (kun læsning – kører straks) · {"tool":"connect_do","forbindelse":"…","vaerktoej":"…","args":{…}} (ændrer/opretter noget – brugeren trykker Udfør). Brug kun værktøjer fra listen over forbundne tjenester.
-Opkald: {"tool":"phone_call","nummer":"+45… eller 8 cifre","opgave":"præcis hvad Jarvis skal opnå i opkaldet, med alle navne, tider og antal brugeren har givet"} – Jarvis ringer selv op via Bland (dansk, brugerens valgte opkaldsstemme). Brugeren godkender først. Find nummeret i kontakter/web, hvis det ikke er oplyst – gæt aldrig.
+Opkald: {"tool":"phone_call","sted":"navnet på stedet","by":"…","slags":"pizzeria|frisør|… (kun når brugeren ikke har nævnt et bestemt sted)","nummer":"kun hvis brugeren selv har givet det","opgave":"alt det, der skal siges i opkaldet"} – når brugeren vil have bestilt mad, bord eller tid, flyttet eller afbestilt noget, eller have ringet og spurgt. Jarvis finder selv sted og nummer og ringer af sig selv. Bed ALDRIG brugeren om et telefonnummer eller en adresse på stedet, og spørg ikke om lov. Kender du ikke byen, så udelad "by". Skriv højst én kort linje før handlingen, og sig aldrig, at du har ringet. Opgaven skal have rigtig dato (regn "fredag" om), klokkeslæt, antal, navn og ønsker. Mad: hvad og hvor mange, afhentes eller leveres (adresse), hvornår, og at der betales ved afhentning eller levering. Mangler noget af det, så spørg om det hele i ÉT kort spørgsmål først. Gæt aldrig et nummer eller en by. ALDRIG salgsopkald: dem ringer brugeren selv på siden Telefon → Call center.
 SMS: {"tool":"sms_read","antal":15,"kontakt":"(valgfri)","ulaest":true} · {"tool":"sms_send","to":"+45…","text":"…"} (via Beskeder på Mac'en)
 Mac (fuld styring): {"tool":"mac_do","opgave":"præcis hvad der skal gøres – med alle oplysninger brugeren har givet","start":"https://… (valgfri)"} – når brugeren beder Jarvis gøre noget på computeren: bruge browseren/en hjemmeside, logge ind et sted, udfylde en formular, finde noget på en side, åbne og bruge et program, skrive noget, eller køre noget i Terminal. Jarvis ser skærmen og klikker/skriver selv på brugerens Mac (med brugerens logins). MitID godkender brugeren selv på telefonen; betalinger og overførsler gør Jarvis aldrig.
 Enheder på brugerens netværk – alle broer (hjem, kontor, sommerhus …), virker også når brugeren er ude: {"tool":"devices_find","netvaerk":"(valgfri) broens navn"} (søg nu – kører straks) · {"tool":"devices_list","filter":"online|offline|styrbare|tv|speaker|printer|camera|light|…","netvaerk":"(valgfri)"} (vis registret – kører straks; brug den til "hvad er offline", "find printere", "hvad kan du styre") · {"tool":"device_do","enhed":"enhedens navn","goer":"tænd|sluk|afspil|pause|stop|næste|forrige|lydstyrke|skru op|skru ned|lydløs|lyd til|status|radio|stream|del skærm|knap","vaerdi":"lydstyrke 0-100 · radiokanal (fx P3) · https-adresse · knap: home|back|up|down|left|right|ok"} – opfind aldrig enheder; sig først at noget er gjort, når svaret bekræfter det. Ovne, vaskemaskiner m.m. styres gennem producentens sky (LG, Bosch/Siemens, Samsung) uden computer derhjemme. Følsomme handlinger (tænde ovn/maskine, kamera, skærmdeling, computere) venter på brugerens godkendelse; låse og alarmer kan aldrig låses op/slås fra`;
 
 export const MORE_GROUPS = [
   [/jobagent_run|job_apply|job_find|job_market|job_log|job_settings|ansog_write/, "job"],   // først: linjerne nævner også mail og dokumenter
+  [/image_make/, "billede"],
   [/devices_find|device_do|devices_list/, "enheder"],
   [/law_lookup|case_analyze|contract_review|legal_letter|case_list/, "jura"], [/scam_check|company_check/, "tjek"],   // først: linjerne nævner også doc_create/company_
   [/"task_|"memory_list|"memory_forget/, "opgaver"], [/reply_draft/, "svar"], [/meeting_find/, "moede"], [/shortcut_create/, "genveje"],
@@ -109,7 +113,8 @@ export const MORE_GROUPS = [
   [/connect_read|connect_do/, "forbind"], [/mac_do/, "mac"], [/phone_call/, "telefon"],
 ];
 export const MORE_WORDS = {
-  telefon: /\bring\w*|opkald|telefon|bestil bord|ringe op|ring op/i,
+  billede: /billed|foto|fotograf|motiv|plakat|wallpaper|baggrundsbillede|portræt|illustration|tegn (et|en|mig)|generer|nano banana|midjourney|realistisk|visualis/i,
+  telefon: /\bring\w*|opkald|telefon|bestil|\bbook|\bbord\b|afbestil|flyt min|aflys|takeaway|pizza|sushi|burger|frisør|tandlæge|restaurant|værksted/i,
   opgaver: /opgave|to.?do|påmind|husk|hukommelse|glem|deadline|færdig med/i,
   svar: /svar|besked|skriv tilbage|hvad skal jeg skrive/i,
   moede: /møde|referat|udskrift|handlingspunkt/i,
@@ -148,6 +153,7 @@ export function describeMore(a) {
     case "self_improve": return String(a.opgave || "").slice(0, 120);
     case "doc_create": return `${a.type || "dokument"}: ${String(a.titel || a.title || "").slice(0, 80)}`;
     case "doc_list": return a.q || "alle";
+    case "image_make": return `${a.rediger ? "redigerer: " : ""}${String(a.prompt || "").slice(0, 90)}${a.format ? ` (${a.format})` : ""}`;
     case "improve_method": return String(a.emne || "").slice(0, 100);
     case "lesson_save": return String(a.laering || "").slice(0, 100);
     case "look_set": return [a.tema, a.bevaegelse].filter(Boolean).join(" · ");
@@ -171,7 +177,7 @@ export function describeMore(a) {
     case "company_check": return String(a.navn || a.cvr || "");
     case "sms_read": return a.kontakt || (a.ulaest ? "ulæste" : "seneste");
     case "sms_send": return `til ${a.to}: ${String(a.text || "").slice(0, 60)}`;
-    case "phone_call": return `${a.nummer || a.to || ""}: ${String(a.opgave || a.task || "").slice(0, 70)}`;
+    case "phone_call": return `${a.sted || a.slags || a.nummer || a.to || ""}${a.by ? ` i ${a.by}` : ""}`;
     case "hub_inbox": return a.soeg ? `søg: ${a.soeg}` : a.ulaeste ? "ulæste" : "seneste";
     case "hub_agenda": return `${+a.dage || 2} dage`;
     case "mac_do": return String(a.opgave || a.task || "").slice(0, 120);
@@ -396,6 +402,13 @@ export async function runMore(a, deps) {
       return { ok: true, text: list.length ? list.map((j) => `#${j.id} ${j.status}: ${String(j.goal).slice(0, 80)}`).join("\n") : "Ingen agent-opgaver.", openPage: "agents" };
     }
     case "mail_read": {
+      if (!validMailUid(a.uid)) {
+        // Modellen gættede/skrev en skabelon i stedet for et rigtigt id → vis de vigtige ulæste i stedet for en fejl
+        const all = await api.mail.inbox("", true).catch(() => []);
+        const imp = importantMails(all);
+        return { ok: true, mails: (imp.length ? imp : all).slice(0, 8),
+          text: imp.length ? `${imp.length} ulæste fra rigtige afsendere – tryk på en for at læse den` : all.length ? `Ingen ulæste fra rigtige afsendere – ${all.length} automatiske (notifikationer, nyhedsbreve)` : "Ingen ulæste mails" };
+      }
       const m = await api.mail.message(String(a.uid || ""));
       return { ok: true, text: `${m.from_name || m.from} · ${m.subject}`, html: `<div class="mail-body">${esc(String(m.text || m.message || "").slice(0, 4000)).replace(/\n/g, "<br>")}</div>` };
     }
@@ -519,6 +532,25 @@ export async function runMore(a, deps) {
       }
       return { ok: true, text, html: `<details class="cn-raw"><summary>Data fra ${esc(r.conn)}</summary><pre>${esc(raw.slice(0, 4000))}</pre></details>` };
     }
+    case "image_make": {
+      const G = await import("./imagegen.js");
+      const prompt = String(a.prompt || a.beskrivelse || "").trim();
+      if (prompt.length < 3) return { ok: false, text: "Hvad skal billedet vise?" };
+      const edit = !!(a.rediger || a.edit);
+      const src = edit ? (deps.photos ? deps.photos()[0] : null) || (await lastGalleryImage()) : null;
+      if (edit && !src) return { ok: false, text: "Jeg fandt intet billede at ændre – vedhæft billedet og skriv, hvad der skal ændres." };
+      const fmt = G.ASPECTS[a.format] ? a.format : "1:1";
+      const t0 = Date.now();
+      try {
+        const r = await G.makeImage(prompt, { aspect: fmt, mode: ["hurtig", "kvalitet"].includes(a.kvalitet) ? a.kvalitet : "auto", image: src, strength: Number(a.styrke) || 0.55, onStatus: deps.progress });
+        const { saveImage } = await import("./gallery.js");
+        const gal = await saveImage(r.image, { prompt, source: r.source });
+        return { ok: true, text: `${edit ? "Ændret" : "Færdigt"} på ${Math.round((Date.now() - t0) / 1000)} sek. · ${r.source}`, gal };
+      } catch (e) {
+        if (e.tried) console.warn(e.message);
+        return { ok: false, text: e.tried ? "De gratis billedtjenester har travlt lige nu. Prøv igen om lidt – eller sig “tegn …”, så tegner jeg det selv på Lærredet." : `${e.message || e}. Prøv igen om et øjeblik.` };
+      }
+    }
     case "doc_create": {
       if (!deps.generate) return { ok: false, text: "Ingen AI-model tilgængelig" };
       if (!String(a.titel || a.title || a.brief || "").trim()) return { ok: false, text: "Hvad skal dokumentet handle om?" };
@@ -552,25 +584,7 @@ export async function runMore(a, deps) {
       const J = await import("./ansog-run.js");
       return J.runJob(a, deps);
     }
-    case "phone_call": {
-      const to = String(a.nummer || a.to || "").trim(), task = String(a.opgave || a.task || "").trim();
-      if (!to || !task) return { ok: false, text: "Mangler nummer eller hvad opkaldet går ud på" };
-      const Ph = await import("./phone.js");
-      const owner = String(state.settings.profile?.navn || "").trim();
-      let p;
-      try { p = (await Ph.previewCall(to, task, owner)).preview; } catch (e) { return { ok: false, text: e.message || "Kunne ikke forberede opkaldet" }; }
-      if (!deps.confirm(Ph.confirmText(p, task))) return { ok: false, text: "Ikke ringet op" };
-      let r;
-      try { r = await Ph.placeCall(to, task, owner); } catch (e) { return { ok: false, text: e.message || "Opkaldet kunne ikke startes" }; }
-      Ph.watchCall(r.call_id, (v) => {
-        const line = v.error ? `Opkaldet til ${p.to} gik ikke igennem: ${v.error}` : `Opkaldet til ${p.to} er slut${v.minutes ? ` (${v.minutes} min)` : ""}. ${v.summary || ""}`.trim();
-        (state.settings.callLog ||= []).unshift({ at: Date.now(), to: p.to, task: task.slice(0, 200), summary: v.summary || "", error: v.error || "", transcript: (v.transcript || "").slice(0, 3000) });
-        state.settings.callLog.length = Math.min(state.settings.callLog.length, 20); save("settings");
-        toast(line, 9000);
-        try { if (Notification?.permission === "granted") new Notification("Jarvis", { body: line.slice(0, 180) }); } catch {}
-      });
-      return { ok: true, text: `Ringer nu til ${p.to}. Jeg siger til, når opkaldet er slut, og fortæller hvordan det gik.` };
-    }
+    case "phone_call": return (await import("./ring.js")).forbered(a, deps);
     case "sms_send": {
       const to = String(a.to || "").trim(), text = String(a.text || "").trim();
       if (!to || !text) return { ok: false, text: "Mangler modtager eller tekst" };
@@ -591,3 +605,8 @@ export function connectCtx(list = []) {
 
 /** Kendte enheder derhjemme som en linje til chatten (så modellen bruger de rigtige navne). */
 export const homeDevicesCtx = (list = []) => devicesCtx(list);
+
+/** Det seneste billede Jarvis har lavet (til "gør det lidt mere …"). */
+async function lastGalleryImage() {
+  try { const { listImages } = await import("./gallery.js"); return (await listImages(1))[0]?.image || null; } catch { return null; }
+}

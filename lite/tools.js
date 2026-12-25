@@ -233,6 +233,12 @@ export function createTools({ buildProject, backendUrl = () => state.settings.ba
   });
 
   // ---- Billeder ----
+  add("image_photo_create", ["image"], RISK.WRITE_LOCAL, "Lav et fotorealistisk billede gratis (FLUX/SDXL). prompt = detaljeret ENGELSK fotobeskrivelse (motiv, sted, lys, kamera/objektiv).", { prompt: "engelsk fotobeskrivelse", format: "1:1|4:5|3:2|16:9|9:16" }, async ({ prompt, format }) => {
+    const G = await import("./imagegen.js"), { saveImage } = await import("./gallery.js");
+    const r = await G.makeImage(S(prompt, 1500), { aspect: G.ASPECTS[format] ? format : "1:1" });
+    const gal = await saveImage(r.image, { prompt, source: r.source });
+    return { gemt: "Billede", kilde: r.source, artifact: { type: "photo", title: S(prompt, 80), gal } };
+  });
   add("image_svg_create", ["image"], RISK.WRITE_LOCAL, "Gem en færdig illustration som SVG (vises og kan hentes). Skriv hele SVG-koden selv, med viewBox.", { title: "titel", svg: "<svg viewBox=…>…</svg>" }, async ({ title, svg }) => {
     const clean = sanitizeSVG(svg);
     return { gemt: S(title, 80) || "Illustration", bytes: clean.length, artifact: { type: "svg", title: S(title, 80) || "Illustration", svg: clean } };

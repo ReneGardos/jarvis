@@ -46,8 +46,8 @@ test("siden er koblet på: visning, menu (+), kommandopalet og service worker", 
   const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
   const fns = readFileSync(new URL("../functions.js", import.meta.url), "utf8");
   const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(app, /infrastruktur: \(\) => import\("\.\/infra-home\.js"\)/);
-  assert.match(app, /\|indbakke\|infrastruktur\)\$\//);                     // Google-login lander tilbage på siden (#infrastruktur)
+  assert.match(app, /infrastruktur: \(\) => onPage\(import\("\.\/infra-home\.js"\)/);
+  assert.match(app, /\|invest\|infrastruktur\)\$\//);                     // Google-login lander tilbage på siden
   assert.match(app, /const VIEW_TOOLS = \[[^\]]*"infrastruktur"/);
   assert.match(fns, /id: "infrastruktur", kind: "view"/);
   assert.ok(sw.includes('"infra-ui.js"') && sw.includes('"infra.js"') && sw.includes('"infra-home.js"'));
@@ -95,4 +95,17 @@ test("deling og enhed", () => {
   assert.equal(deviceKind("Mozilla (iPhone; CPU iPhone OS 18_0)"), "iphone");
   assert.equal(deviceKind("Mozilla (Macintosh)", 5, "MacIntel"), "iphone");
   assert.equal(deviceKind("Mozilla (Linux; Android 15)"), "android"); assert.equal(deviceKind("Mozilla (Windows NT)"), "computer");
+});
+
+test("ingen side kan tegne sig oven på den næste: #view udskiftes, og sene sider startes ikke", () => {
+  const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const i = app.indexOf("const RENDER = {"), blk = app.slice(i, app.indexOf("\nfunction ", i));
+  assert.doesNotMatch(blk, /(?<!onPage\()import\("[^"]+"\)\.then\(\((\w)\) => \1\.render/);
+  assert.match(app, /old\.replaceWith\(fresh\)/);
+});
+test("et spørgsmål til chatten går ikke tabt, når man går videre til en anden side", async () => {
+  const { readFileSync } = await import("node:fs"), src = readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(src, /if \(\$\("#composer"\)\) submit\(t\); else askQueue \?\?= t;/);
+  assert.ok(!/\$\("#attach"\)\.innerHTML/.test(src), "drawAttach skal tåle, at chatten er væk");
+  assert.match(readFileSync(new URL("../bolig-kort.js", import.meta.url), "utf8"), /if \(!el\.isConnected\) return;/);
 });

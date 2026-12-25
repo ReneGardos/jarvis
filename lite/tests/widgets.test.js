@@ -95,7 +95,7 @@ test("net-kort henter og tegner med falsk fetch (vejr, elpris, github, valuta)",
     "api.open-meteo.com": { current: { temperature_2m: 4.2, apparent_temperature: 1, weather_code: 3, wind_speed_10m: 20 },
       daily: { time: ["2026-12-05", "2026-12-06"], weather_code: [3, 61], temperature_2m_min: [1, 2], temperature_2m_max: [5, 6], sunrise: ["2026-12-05T08:20"], sunset: ["2026-12-05T15:40"] } } });
   const html = LIB.weather.render(await LIB.weather.load({ city: "København" }, ctx(wf)));
-  assert.match(html, /4,2°/); assert.match(html, /Overskyet/);
+  assert.match(html, /4°/); assert.match(html, /Overskyet/);
 
   const ef = fake({ DayAheadPrices: { records: [{ TimeDK: "2026-12-05T15:00:00", DayAheadPriceDKK: 900 }, { TimeDK: "2026-12-05T16:00:00", DayAheadPriceDKK: 300 }] } });
   const e = LIB.elpris.render(await LIB.elpris.load({ area: "DK2" }, ctx(ef)), { area: "DK2" });

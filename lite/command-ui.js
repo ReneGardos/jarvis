@@ -13,7 +13,7 @@ import { icon } from "./dash-pro.js";
 import { mountOrb } from "./orb.js";
 import * as Pulse from "./pulse.js";
 import { ic } from "./icons.js";
-import { AGENT_STATUS, agentCards, agentIcon, CORE_TEXT, coreRows, coreState, feedItems, memorySummary, monitorRows, movePanel, panelLayout, PANELS, QUICK, timeline, togglePanel } from "./command.js";
+import { AGENT_STATUS, agentCards, agentIcon, CORE_TEXT, coreRows, coreState, currentSaved, feedItems, LAYOUT_V, memorySummary, monitorRows, movePanel, outage, panelLayout, PANELS, QUICK, timeline, togglePanel } from "./command.js";
 
 const MEM_NAME = { fact: "Fakta", preference: "Præferencer", person: "Personer", project: "Projekter", episode: "Hændelser", skill: "Arbejdsgange", procedure: "Arbejdsgange", note: "Noter", firma: "Firma", projekt: "Projekter", praeference: "Præferencer" };
 let S = {}, host = null, nav = null, timers = [], unsub = null, isHome = false, first = true, kcEdit = false;
@@ -80,10 +80,11 @@ function html() {
     agentsWorking: working, aiReady: S.gateway ? ready : null, aiTotal: S.gateway ? prov.length : null, system: o });
   const agents = agentCards(S.agents || [], S.snap, 6);
   const line = timeline(state.tasks || [], S.events || [], new Date());
-  const feed = feedItems({ notifications: S.notes || [], snap: S.snap, systemRows: list, approvals: S.appr || [] });
+  const down = outage({ online: S.online, logged: S.logged, backend: S.backend, gateway: S.gateway, rows: list });
+  const feed = feedItems({ notifications: S.notes || [], snap: S.snap, systemRows: list, approvals: S.appr || [], skipDown: !!down });
   const mon = monitorRows({ ...(S.device || {}), latencyMs: S.latency, online: S.online });
   const now = new Date();
-  if (isHome && state.settings.kcHome === false) return `<button type="button" class="kc-collapsed" id="kcShow"><span class="kc-logo" aria-hidden="true"></span><b>Kontrolcenter</b><span class="kc-dot ${TONE[o.tone]}"></span><span>${esc(o.text)}${working ? ` · ${working} arbejder` : ""}</span><i>Vis ▾</i></button>`;
+  if (isHome && state.settings.kcHome === false) return `<button type="button" class="kc-collapsed" id="kcShow"><span class="kc-logo" aria-hidden="true"></span><b>Kontrolcenter</b><span class="kc-dot ${TONE[o.tone]}"></span><span class="kc-ctxt">${esc(foldedText(o, list))}${working ? ` · ${working} arbejder` : ""}</span><i>Vis ▾</i></button>`;
   return `<div class="kc${isHome ? " kc-home" : ""}${first ? " kc-first" : ""}" data-core="${pState}">
   <header class="kc-head">
     <div class="kc-brand"><span class="kc-logo" aria-hidden="true"></span><div><b>JARVIS</b><small>KONTROLCENTER</small></div></div>
@@ -93,6 +94,7 @@ function html() {
     ${isHome ? `<button type="button" class="kc-ref" id="kcHide" aria-label="Skjul kontrolcenteret" title="Skjul">▴</button>` : ""}
     <button type="button" class="kc-ref" id="kcRefresh" aria-label="Opdatér" title="Opdatér">↻</button>
   </header>
+  ${down ? `<div class="kc-alert" role="status"><span class="kc-dot bad"></span><div><b>${esc(down.text)}</b><span>${esc(down.sub)}</span></div><button type="button" class="btn sm ghost" data-retry>Prøv igen</button></div>` : ""}
   ${!S.logged ? `<p class="kc-note">Du er ikke logget ind på serveren – agenter, hukommelse og notifikationer vises, når du logger ind under <button type="button" class="linkish" data-go="account">Konto</button>.</p>` : ""}
   <div class="kc-grid">
     <section class="kc-panel kc-core-list" aria-label="AI-kerne"><h3>AI-kerne</h3>
@@ -100,10 +102,10 @@ function html() {
 
     <section class="kc-panel kc-orb-wrap" aria-label="Jarvis">
       <div class="kc-orb" id="kcOrb"></div>
-      ${isHome ? greetHTML() : ""}
+      ${isHome ? greetHTML(!!down) : ""}
       <div class="kc-scan" aria-hidden="true"></div>
       <div class="kc-orb-txt"><b>JARVIS</b><span id="kcCoreTxt" class="kc-state ${pState}">${esc(CORE_TEXT[pState] || "Klar")}</span><small>${S.appVersion ? "v" + esc(S.appVersion) : ""}</small></div>
-      <form class="kc-ask" id="kcAsk"><input id="kcAskIn" type="text" enterkeyhint="send" autocomplete="off" placeholder="${isHome ? "Spørg Jarvis – eller “læg vejret på forsiden”" : "Giv Jarvis en opgave – fx “analysér mit projekt”"}" aria-label="Giv Jarvis en opgave"/>
+      <form class="kc-ask" id="kcAsk"><input id="kcAskIn" type="text" enterkeyhint="send" autocomplete="off" placeholder="${isHome ? "Spørg Jarvis om noget" : "Giv Jarvis en opgave – fx “analysér mit projekt”"}" aria-label="Giv Jarvis en opgave"/>
         ${isHome ? `<button type="button" class="kc-mic" id="kcHolo" aria-label="Åbn Holo-rummet (3D)" title="Holo-rum: dine kort i 3D">${icon("cube")}</button>` : ""}<button type="button" class="kc-mic" data-go="voice" aria-label="Tal med Jarvis">${icon("mic")}</button><button type="submit" class="kc-send" aria-label="Send">→</button></form>
     </section>
 
@@ -111,7 +113,7 @@ function html() {
       ${feed.length ? `<ul>${feed.map((f) => f.approve != null
         ? `<li class="lv-warn kc-appr"><div><span class="kc-tag warn">JA?</span><b>${esc(f.title)}</b>${f.sub ? `<span>${esc(f.sub)}</span>` : ""}</div><div class="kc-yn"><button type="button" class="yes" data-yes="${esc(String(f.approve))}">Ja, gør det</button><button type="button" data-no="${esc(String(f.approve))}">Nej</button></div></li>`
         : `<li class="lv-${f.level}"><button type="button" ${f.go ? `data-go="${esc(f.go)}"` : ""}><span class="kc-tag ${f.level}">${f.level === "error" ? "FEJL" : f.level === "warn" ? "OBS" : "INFO"}</span><b>${esc(f.title)}</b>${f.sub ? `<span>${esc(f.sub)}</span>` : ""}</button></li>`).join("")}</ul>`
-        : `<p class="kc-empty">${S.logged ? "Intet nyt – alt kører, og intet venter på dig." : "Log ind for at se notifikationer."}</p>`}</section>
+        : `<p class="kc-empty">${down ? "Ingen nye beskeder." : S.logged ? "Intet nyt – alt kører, og intet venter på dig." : "Log ind for at se notifikationer."}</p>`}</section>
 
     <section class="kc-panel kc-agents" aria-label="Aktive agenter"><h3>Agenter <button type="button" class="kc-more" data-go="agents">Alle →</button></h3>
       ${agents.length ? `<div class="kc-agent-grid">${agents.map((a) => `<button type="button" class="kc-agent ${a.status}" ${a.status === "working" || a.status === "waiting" ? `data-go="live"` : a.status === "disabled" ? `data-go="agents"` : `data-agent="${esc(a.name)}"`} title="${a.status === "standby" || a.status === "planning" ? "Giv " + esc(a.name) + " en opgave" : esc(AGENT_STATUS[a.status])}">
@@ -167,8 +169,8 @@ const hms = (d) => d.toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-d
 
 let orbMounted = null;
 const P_CLASS = { "kc-orb-wrap": "orb", "kc-core-list": "core", "kc-feed": "feed", "kc-agents": "agents", "kc-mon": "mon", "kc-mem": "mem", "kc-llm": "llm", "kc-time": "time", "kc-quick": "quick" };
-const myLayout = () => panelLayout(state.settings.kcLayout?.[dashOwner()]);
-const saveLayout = (l) => { state.settings.kcLayout = { ...(state.settings.kcLayout || {}), [dashOwner()]: { order: l.order, hidden: l.hidden } }; save("settings"); };
+const myLayout = () => panelLayout(currentSaved(state.settings.kcLayout?.[dashOwner()]));
+const saveLayout = (l) => { state.settings.kcLayout = { ...(state.settings.kcLayout || {}), [dashOwner()]: { v: LAYOUT_V, order: l.order, hidden: l.hidden } }; save("settings"); };
 
 /** Giver panelerne navn og – på forsiden – brugerens egen rækkefølge: panelerne over dine kort står i det øverste gitter,
  *  dem under dine kort i et gitter til sidst (flyttes ned under kortene ved tegning). Plus redigeringsknapper. */
@@ -195,7 +197,7 @@ const structure = (root) => root.className.replace(" kc-first", "") + "|" + [...
 const belowHost = () => (isHome ? document.querySelector("#kcBelow") : null);
 
 function mountCore(slot) {
-  try { mountOrb(slot, { onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, size: Math.min(320, Math.max(180, (host.clientWidth || 360) * 0.42)), mode: Pulse.pulse.state, count: (host.clientWidth || 360) < 700 ? 520 : 1100 }); orbMounted = slot; } catch { orbMounted = null; }
+  try { mountOrb(slot, { onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, size: (host.clientWidth || 360) < 700 ? 132 : Math.min(320, Math.max(180, (host.clientWidth || 360) * 0.42)), mode: Pulse.pulse.state, count: (host.clientWidth || 360) < 700 ? 520 : 1100 }); orbMounted = slot; } catch { orbMounted = null; }
 }
 
 /** Tegner kontrolcenteret. Første gang hele siden; derefter kun de paneler, hvis indhold faktisk er ændret. */
@@ -239,13 +241,13 @@ function paint() {
 }
 
 /** Hilsen og det, der kræver opmærksomhed, øverst i kernen på forsiden. */
-function greetHTML() {
+function greetHTML(down = false) {
   const now = new Date(), d = computeDashboard(state, now);
   const name = (state.settings.profile?.navn || "").split(" ")[0];
   const h = headline(d, activeUser() ? userLabel() : name, now.getHours());
   const pills = attentionPills(d);
-  return `<div class="kc-greet"><h1>${esc(h.lead)}</h1>${h.body ? `<p>${esc(h.body)}</p>` : ""}
-    <div class="kc-pills">${pills.length ? pills.map((x) => `<button type="button" class="pill ${x.tone}" data-go="${x.go}">${esc(x.text)}</button>`).join("") : `<span class="pill ok">Intet presser sig på</span>`}</div></div>`;
+  return `<div class="kc-greet"><h1>${esc(h.lead)}</h1>${h.body && !down ? `<p>${esc(h.body)}</p>` : ""}
+    <div class="kc-pills">${pills.length ? pills.map((x) => `<button type="button" class="pill ${x.tone}" data-go="${x.go}">${esc(x.text)}</button>`).join("") : down ? "" : `<span class="pill ok">Intet presser sig på</span>`}</div></div>`;
 }
 
 /** Sender opgaven til Jarvis i chatten – samme vej som resten af appen (fordeler → agenter → plan). */
@@ -287,7 +289,7 @@ function wire(scope = host) {
   all("[data-yes]").forEach((b) => b.addEventListener("click", () => decide(b.dataset.yes, true, b)));
   all("[data-no]").forEach((b) => b.addEventListener("click", () => decide(b.dataset.no, false, b)));
   all("#kcAsk").forEach((f) => f.addEventListener("submit", (e) => { e.preventDefault(); ask(host.querySelector("#kcAskIn").value); }));
-  all("#kcRefresh").forEach((b) => b.addEventListener("click", () => load(true)));
+  all("#kcRefresh, [data-retry]").forEach((b) => b.addEventListener("click", () => load(true)));
   all("#kcHolo").forEach((b) => b.addEventListener("click", () => document.querySelector("#dashHome #holoGo")?.click()));
   all("#kcHide").forEach((b) => b.addEventListener("click", () => { state.settings.kcHome = false; save("settings"); kcEdit = false; orbMounted = null; paint(); refreshDashboard(); }));
   all("#kcShow").forEach((b) => b.addEventListener("click", () => { state.settings.kcHome = true; save("settings"); orbMounted = null; paint(); refreshDashboard(); }));
@@ -305,6 +307,11 @@ function wire(scope = host) {
   });
 }
 let held = 0;
+/** Den sammenfoldede linje siger, HVAD der ikke virker – ikke bare at noget gør det. */
+export function foldedText(o, list = []) {
+  const bad = list.filter((x) => x.tone === "bad");
+  return bad.length ? `${bad[0].name} virker ikke${bad.length > 1 ? ` + ${bad.length - 1}` : ""}` : o.text;
+}
 if (typeof document !== "undefined") document.addEventListener("click", (e) => { if (Date.now() - held < 600 && e.target.closest?.("#kcHome, #kcBelow")) { e.preventDefault(); e.stopPropagation(); } }, true);
 
 function stop() { timers.forEach(clearInterval); timers = []; unsub?.(); unsub = null; }

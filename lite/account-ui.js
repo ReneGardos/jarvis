@@ -1,9 +1,9 @@
 // Konto: log ind / opret konto på Jarvis-serveren. Appen virker fuldt uden konto (alt gemmes på enheden);
 // kontoen giver server-agenter og senere synkronisering mellem enheder.
-import { $, $$, esc, toast } from "./core.js";
+import { $, $$, esc, save, state, toast } from "./core.js";
 import { freshProfile } from "./login-gate.js";
 import * as acc from "./account.js";
-import { onStatus, status as syncStatus } from "./sync.js";
+import { backups, onStatus, restore, status as syncStatus } from "./sync.js";
 
 let host, nav, mode = "login", pending = null, owned = null;
 
@@ -58,7 +58,7 @@ export function renderAccount(mount, { go }) {
         owned = null;
         freshProfile(user);
         toast(`Logget ind som ${user.email}`);
-        import("./app.js").then((m) => m.syncNow()).catch(() => {});
+        import("./app.js").then((m) => m.syncNow({ opened: true })).catch(() => {});
         renderAccount(host, { go });
       } else {
         const r = await acc.register(String(f.get("email")).trim(), String(f.get("password")), String(f.get("name") || "").trim());
@@ -123,6 +123,24 @@ async function signedIn(u) {
     } catch (x) { toast(x.message, 5000); }
     e.target.disabled = false;
   };
+  // Sikkerhedskopier: vises kun, når serveren har noget, der mangler på denne enhed
+  let bakHtml = "";
+  const drawBak = async () => {
+    try {
+      const b = await backups({ api: acc.api, state });
+      bakHtml = b.length ? `<div class="acc-bak"><b>Kan gendannes</b><div class="sub">Meget forsvandt på én gang, så serveren gemte en kopi (slettes efter ca. 30 dage).</div>
+        ${b.map((x) => `<div class="acc-bakr"><span>${esc(x.navn)}: ${x.antal} <small class="muted">${esc(new Date(x.dato).toLocaleDateString("da-DK", { day: "numeric", month: "short" }))}</small></span><button class="btn sub sm" type="button" data-bak="${esc(x.name)}">Gendan</button></div>`).join("")}
+        <button class="btn ghost sm" type="button" data-bakdel>Slet kopierne</button></div>` : "";
+    } catch { bakHtml = ""; }
+    const el = $("#accBak"); if (el) el.innerHTML = bakHtml;
+  };
+  $("#accSync")?.addEventListener("click", async (e) => {
+    const g = e.target.closest("[data-bak]"), d = e.target.closest("[data-bakdel]");
+    try {
+      if (g) { g.disabled = true; const n = await restore(g.dataset.bak, { api: acc.api, state, save }); toast(n ? `${n} gendannet` : "Alt er her allerede"); await drawBak(); }
+      if (d && confirm("Slet sikkerhedskopierne på serveren? Så kan det slettede ikke gendannes.")) { await acc.api("/api/sync/backups", { method: "DELETE" }); await drawBak(); }
+    } catch (x) { toast(x.message, 5000); }
+  });
   const drawSync = (st) => {
     const el = $("#accSync"); if (!el) return;
     const when = st.last ? new Date(st.last).toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "aldrig";
@@ -131,10 +149,12 @@ async function signedIn(u) {
       ${st.error ? `<div class="sub bad-t">${esc(st.error)}</div>` : ""}
       ${st.skipped?.length ? `<div class="sub bad-t">For stor til at synkronisere: ${esc(st.skipped.join(", "))}</div>` : ""}</div>
       <button class="btn sub sm" id="syncNow" ${st.running ? "disabled" : ""}>Synkronisér nu</button></div>
-      <div class="muted" style="font-size:12px;margin-top:6px">Opgaver, samtaler, viden, minder, firma og projekter følger med mellem dine enheder. Billeder i samtaler bliver på den enhed, de er taget på.</div>`;
+      <div class="muted" style="font-size:12px;margin-top:6px">Opgaver, samtaler, viden, minder, firma og projekter følger med mellem dine enheder. Billeder i samtaler bliver på den enhed, de er taget på.</div>
+      <div id="accBak">${bakHtml}</div>`;
     $("#syncNow").onclick = async () => { const { syncNow } = await import("./app.js"); syncNow(); };
   };
   drawSync(syncStatus);
+  drawBak();
   drawPush();
   const off = onStatus((st) => { if (!$("#accSync")) return off(); drawSync(st); });
   let fresh = null;

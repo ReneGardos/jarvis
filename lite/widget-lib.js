@@ -14,9 +14,14 @@ const MIN = 60e3, HOUR = 60 * MIN;
 
 // ---------------- små hjælpere ----------------
 const kr = (n, d = 0) => (Number.isFinite(+n) ? (+n).toLocaleString("da-DK", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–");
-const pct = (n) => (Number.isFinite(+n) ? `${n >= 0 ? "+" : ""}${(+n).toFixed(1).replace(".", ",")} %` : "");
+export const num = kr;
+/** Ændring i procent: "+1,4 %", "−0,8 %" og "0,0 %" (aldrig "−0,0 %"). */
+const pct = (n) => { if (n == null || !Number.isFinite(+n)) return ""; const r = Math.round(+n * 10) / 10; return `${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(r).toFixed(1).replace(".", ",")} %`; };
+export const pctText = pct;
+/** Pris med så mange decimaler, som beløbet fortjener: 316.252 kr. · 401,20 kr. · 1,234 kr. */
+export const price = (v) => (v == null || !Number.isFinite(+v) ? "–" : `${kr(v, v >= 1000 ? 0 : v >= 10 ? 2 : v >= 0.1 ? 3 : 5)} kr.`);
 const dayKey = (d) => new Date(d).toISOString().slice(0, 10);
-async function getJson(url, fetchImpl = globalThis.fetch) {
+export async function getJson(url, fetchImpl = globalThis.fetch) {
   const r = await fetchImpl(url);
   if (!r.ok) throw new Error(`Kilden svarede ${r.status}`);
   return r.json();
@@ -29,13 +34,13 @@ const note = (t) => `<p class="muted wl-note">${esc(t)}</p>`;
 const askBtn = (text, label) => `<button class="btn sub sm" data-wask="${esc(text)}" type="button">${esc(label)}</button>`;
 
 /** Små søjler (SVG) – bruges af analyse-kortene. values: tal, labels: tekst under. Ren funktion. */
-export function bars(values, labels = [], { h = 64, fmt = (v) => kr(v) } = {}) {
+export function bars(values, labels = [], { h = 64, fmt = (v) => kr(v), cls = () => "" } = {}) {
   const max = Math.max(1, ...values.map((v) => Math.abs(+v || 0)));
   const n = values.length || 1, w = 100 / n;
   return `<div class="wl-bars" role="img" aria-label="${esc(values.map((v, i) => `${labels[i] || i + 1}: ${fmt(v)}`).join(", "))}">
     <svg viewBox="0 0 100 ${h}" preserveAspectRatio="none">${values.map((v, i) => {
       const bh = Math.max(1.5, (Math.abs(+v || 0) / max) * (h - 4));
-      return `<rect x="${(i * w + w * 0.15).toFixed(2)}" y="${(h - bh).toFixed(2)}" width="${(w * 0.7).toFixed(2)}" height="${bh.toFixed(2)}" rx="1.2"><title>${esc(labels[i] || "")}: ${esc(fmt(v))}</title></rect>`;
+      return `<rect class="${cls(i)}" x="${(i * w + w * 0.15).toFixed(2)}" y="${(h - bh).toFixed(2)}" width="${(w * 0.7).toFixed(2)}" height="${bh.toFixed(2)}" rx="1.2"><title>${esc(labels[i] || "")}: ${esc(fmt(v))}</title></rect>`;
     }).join("")}</svg>
     <div class="wl-bar-labels">${labels.map((l) => `<span>${esc(l)}</span>`).join("")}</div></div>`;
 }
@@ -124,7 +129,7 @@ export function daysUntil(date, now = new Date()) {
   return Math.round((Date.UTC(y, m - 1, d) - a) / 864e5);
 }
 
-const invoiceTotal = (i) => (i.linjer || []).reduce((a, l) => a + (+l.antal || 0) * (+l.pris || 0), 0) * 1.25;
+export const invoiceTotal = (i) => (i.linjer || []).reduce((a, l) => a + (+l.antal || 0) * (+l.pris || 0), 0) * 1.25;
 
 /** Faktureret omsætning pr. måned (inkl. moms) de seneste n måneder. */
 export function revenueByMonth(business, now = new Date(), n = 6) {
@@ -203,7 +208,7 @@ export function cleanCfg(type, cfg = {}) {
 
 // ---------------- byer → koordinater (open-meteo geokodning) ----------------
 const geoCache = new Map();
-async function geocode(place, f) {
+export async function geocode(place, f) {
   const p = normPlace(place);
   if (p && Number.isFinite(p.lat) && Number.isFinite(p.lon)) return { lat: p.lat, lon: p.lon, name: p.name };
   const city = p?.name || "København";
@@ -217,9 +222,25 @@ async function geocode(place, f) {
   return g;
 }
 
-const WMO = { 0: "Klart", 1: "Næsten klart", 2: "Let skyet", 3: "Overskyet", 45: "Tåge", 48: "Rimtåge", 51: "Let støvregn", 53: "Støvregn", 55: "Kraftig støvregn",
+export const WMO = { 0: "Klart", 1: "Næsten klart", 2: "Let skyet", 3: "Overskyet", 45: "Tåge", 48: "Rimtåge", 51: "Let støvregn", 53: "Støvregn", 55: "Kraftig støvregn",
   61: "Let regn", 63: "Regn", 65: "Kraftig regn", 71: "Let sne", 73: "Sne", 75: "Kraftig sne", 80: "Byger", 81: "Kraftige byger", 82: "Voldsomme byger", 95: "Torden", 96: "Torden m. hagl" };
-const COIN_NAMES = { bitcoin: "Bitcoin", ethereum: "Ethereum", solana: "Solana", cardano: "Cardano", ripple: "XRP", dogecoin: "Dogecoin" };
+/** Vejrikon i to farver ud fra WMO-koden (sol/måne, skyer, regn, sne, tåge, torden). Ren funktion. */
+export function weatherIcon(code, day = true) {
+  const c = +code, sun = (x, y, r) => `<g class="sun"><circle cx="${x}" cy="${y}" r="${r}"/>${[0, 45, 90, 135, 180, 225, 270, 315].map((a) => { const k = a * Math.PI / 180, q = (d) => `${(x + Math.cos(k) * d).toFixed(1)} ${(y + Math.sin(k) * d).toFixed(1)}`; return `<path d="M${q(r + 2.2)}L${q(r + 4)}"/>`; }).join("")}</g>`;
+  const moon = (x, y, s) => `<path class="moon" transform="translate(${x} ${y}) scale(${s})" d="M6 0A8 8 0 1 0 12 9 6.5 6.5 0 0 1 6 0z"/>`;
+  const cloud = `<path class="cloud" d="M9.5 24h12a5 5 0 0 0 .6-10 7 7 0 0 0-13.4-1.6A5.9 5.9 0 0 0 9.5 24z"/>`;
+  const drops = (n) => `<g class="rain">${[11, 16, 21].slice(0, n).map((x) => `<path d="M${x} 26.5l-1.4 3.2"/>`).join("")}</g>`;
+  let g = cloud;
+  if (c === 0) g = day ? sun(16, 16, 6) : moon(9, 7, 1.1);
+  else if (c === 1 || c === 2) g = (day ? sun(21.5, 10, 4) : moon(18, 3, 0.75)) + cloud;
+  else if (c === 45 || c === 48) g = cloud + `<g class="fog"><path d="M8 27h16M11 30h10"/></g>`;
+  else if (c >= 51 && c <= 55) g = cloud + drops(2);
+  else if ((c >= 61 && c <= 67) || (c >= 80 && c <= 82)) g = cloud + drops(3);
+  else if ((c >= 71 && c <= 77) || c === 85 || c === 86) g = cloud + `<g class="snow">${[11, 16, 21].map((x) => `<circle cx="${x}" cy="28.5" r="1.1"/>`).join("")}</g>`;
+  else if (c >= 95) g = cloud + `<path class="bolt" d="M17 21l-3.5 5h3.5l-1.5 5"/>`;
+  return `<svg class="wx" viewBox="0 0 32 32" aria-hidden="true">${g}</svg>`;
+}
+export const COIN_NAMES = { bitcoin: "Bitcoin", ethereum: "Ethereum", solana: "Solana", cardano: "Cardano", ripple: "XRP", dogecoin: "Dogecoin" };
 
 // ---------------- steder, repos og tidszoner: forslag mens man skriver ----------------
 
@@ -400,17 +421,27 @@ const QUICK = { "Tal med Jarvis": ["voice", "mic"], "Spørg Jarvis": ["chat", "c
   "Svar på besked": ["reply", "reply"], "Ny tegning": ["tegning", "ruler"], "Mail": ["mail", "mail"], "Møde": ["meeting", "calendar"], "Bolig & marked": ["bolig", "home"], "Byg en side": ["pages", "pages"], "Agenter": ["agents", "bot"] };
 
 /** Fremdrift mod et mål + prognose ud fra hvor langt man er i perioden. Ren funktion. */
+/** Dagens dato i lokal tid (toISOString er UTC, så i Danmark blev "mandag kl. 00" til søndag). */
+export const localDay = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+
+/** Perioden og det, der tæller med i målet: { days: [datoer], items: [{ day, n, title, sub, go }] }. Ren funktion. */
+export function goalItems(st = {}, c = {}, now = new Date()) {
+  const b = st.business || {}, week = c.metric === "opgaver" || c.metric === "vagter", kunde = (id) => (b.customers || []).find((x) => x.id === id)?.navn || "Kunde";
+  const first = week ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7) : new Date(now.getFullYear(), now.getMonth(), 1);
+  const n = week ? 7 : new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const days = Array.from({ length: n }, (_, i) => localDay(new Date(first.getFullYear(), first.getMonth(), first.getDate() + i)));
+  const made = (x) => (x.createdAt ? localDay(x.createdAt) : String(x.oprettet || "").slice(0, 10));
+  const all = c.metric === "opgaver" ? (st.tasks || []).filter((t) => t.done && t.doneAt).map((t) => ({ day: localDay(t.doneAt), n: 1, title: t.title || "Opgave" }))
+    : c.metric === "kunder" ? (b.customers || []).map((x) => ({ day: made(x), n: 1, title: x.navn || "Kunde" }))
+    : c.metric === "vagter" ? (b.jobs || []).map((j) => ({ day: String(j.dato || ""), n: 1, title: kunde(j.kunde), sub: j.beskrivelse || "" }))
+    : (b.invoices || []).filter((i) => i.status !== "kladde").map((i) => ({ day: String(i.dato || ""), n: invoiceTotal(i), title: kunde(i.kunde), sub: `Faktura ${i.nr ?? ""}` }));
+  return { days, items: all.filter((x) => x.day >= days[0] && x.day <= days[n - 1]).sort((x, y) => (x.day < y.day ? 1 : x.day > y.day ? -1 : 0)) };
+}
+
 export function goalProgress(st = {}, c = {}, now = new Date()) {
-  const b = st.business || {}, target = Math.max(1, +c.target || 1);
-  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-  const dow = (now.getDay() + 6) % 7, weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow), weekKey = dayKey(weekStart);
-  const weekEnd = dayKey(new Date(weekStart.getTime() + 6 * 864e5));
-  const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  let value = 0, label = "", frac = 1, money = false;
-  if (c.metric === "opgaver") { value = (st.tasks || []).filter((t) => t.done && t.doneAt && dayKey(t.doneAt) >= weekKey).length; label = "løste opgaver denne uge"; frac = (dow + 1) / 7; }
-  else if (c.metric === "kunder") { value = (b.customers || []).filter((x) => String(x.oprettet || x.createdAt || "").slice(0, 7) === month || (x.createdAt && new Date(x.createdAt).toISOString().slice(0, 7) === month)).length; label = "nye kunder denne måned"; frac = now.getDate() / dim; }
-  else if (c.metric === "vagter") { value = (b.jobs || []).filter((j) => j.dato >= weekKey && j.dato <= weekEnd).length; label = "vagter denne uge"; frac = 1; }
-  else { value = (b.invoices || []).filter((i) => (i.dato || "").startsWith(month) && i.status !== "kladde").reduce((a, i) => a + (i.linjer || []).reduce((s2, l) => s2 + (+l.antal || 0) * (+l.pris || 0), 0) * 1.25, 0); label = "omsætning denne måned"; frac = now.getDate() / dim; money = true; }
+  const { days, items } = goalItems(st, c, now), target = Math.max(1, +c.target || 1);
+  const [label, money] = { opgaver: ["løste opgaver denne uge", false], kunder: ["nye kunder denne måned", false], vagter: ["vagter denne uge", false] }[c.metric] || ["omsætning denne måned", true];
+  const value = items.reduce((a, x) => a + x.n, 0), frac = c.metric === "vagter" ? 1 : (days.indexOf(localDay(now)) + 1) / days.length;
   const forecast = frac > 0 ? value / frac : value;
   return { value, target, label, money, forecast, onTrack: forecast >= target };
 }
@@ -424,6 +455,20 @@ export async function pingUrl(url, f = globalThis.fetch, timeout = 8000) {
   finally { clearTimeout(timer); }
 }
 
+const UP_KEY = "jarvis-oppetid";
+const upStore = () => { try { return globalThis.localStorage || null; } catch { return null; } };
+/** Målingerne for en adresse på denne enhed: [[tid, ms eller 0 når den ikke svarede], …] */
+export function uptimeLog(url, store = upStore()) { try { const l = JSON.parse(store?.getItem(UP_KEY) || "{}")[url]; return Array.isArray(l) ? l : []; } catch { return []; } }
+/** Mål adresserne og gem svaret (de seneste 200 pr. adresse). Er enheden selv uden net, gemmes intet. */
+export async function checkSites(urls, f, { store = upStore(), now = Date.now() } = {}) {
+  const rs = await Promise.all(urls.map((u) => pingUrl(u, f)));
+  if (rs.some((r) => r.up) || globalThis.navigator?.onLine !== false) {
+    try { const all = JSON.parse(store?.getItem(UP_KEY) || "{}"); for (const r of rs) all[r.url] = [...(all[r.url] || []), [now, r.up ? Math.max(1, r.ms) : 0]].slice(-200); store?.setItem(UP_KEY, JSON.stringify(all)); } catch { /* uden lager vises kun den seneste måling */ }
+  }
+  return rs;
+}
+export const siteUrls = (c) => { const urls = String(c.urls || "").split(/[\s,]+/).filter((u) => /^https:\/\//.test(u)).slice(0, 6); if (!urls.length) throw new Error("Skriv en https-adresse under ✎"); return urls; };
+
 // ---------------- selve biblioteket ----------------
 export const LIB = {
   // ===== Fra nettet =====
@@ -433,14 +478,14 @@ export const LIB = {
     async load(c, { fetch: f }) {
       const g = await geocode(c.city, f);
       const j = await getJson("https://api.open-meteo.com/v1/forecast?" + new URLSearchParams({ latitude: g.lat, longitude: g.lon, timezone: "Europe/Copenhagen",
-        current: "temperature_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation", daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,sunrise,sunset", forecast_days: "4" }), f);
+        current: "temperature_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation,is_day", daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,sunrise,sunset", forecast_days: "4" }), f);
       return { g, j };
     },
     render({ g, j }) {
       const cur = j.current || {}, d = j.daily || {};
-      return `<div class="wl-big"><b>${kr(cur.temperature_2m, 1)}°</b><span>${esc(WMO[cur.weather_code] || "")} · føles som ${kr(cur.apparent_temperature)}° · vind ${kr(cur.wind_speed_10m)} km/t</span></div>
-        ${list((d.time || []).slice(1).map((t, i) => row(`${esc(new Date(t).toLocaleDateString("da-DK", { weekday: "short" }))} · ${esc(WMO[d.weather_code[i + 1]] || "")}`, `${kr(d.temperature_2m_min[i + 1])}° / ${kr(d.temperature_2m_max[i + 1])}°`)))}
-        ${note(`${g.name} · sol op ${(d.sunrise?.[0] || "").slice(11)} · ned ${(d.sunset?.[0] || "").slice(11)} · Open-Meteo`)}`;
+      return `<div class="wx-now">${weatherIcon(cur.weather_code, cur.is_day !== 0)}<div class="wl-big"><b>${kr(cur.temperature_2m)}°</b><span>${esc(WMO[cur.weather_code] || "")} · føles som ${kr(cur.apparent_temperature)}°</span></div></div>
+        <div class="wx-days">${(d.time || []).slice(1, 4).map((t, i) => `<div><span>${esc(new Date(t).toLocaleDateString("da-DK", { weekday: "short" }).replace(".", ""))}</span>${weatherIcon(d.weather_code[i + 1])}<b>${kr(d.temperature_2m_max[i + 1])}°</b><small>${kr(d.temperature_2m_min[i + 1])}°</small></div>`).join("")}</div>
+        ${note(`${g.name} · vind ${kr(cur.wind_speed_10m / 3.6)} m/s · sol ned ${(d.sunset?.[0] || "").slice(11)}`)}`;
     },
   },
   air: {
@@ -456,7 +501,7 @@ export const LIB = {
       const aqi = cur.european_aqi, lvl = aqi == null ? "–" : aqi <= 20 ? "God" : aqi <= 40 ? "Rimelig" : aqi <= 60 ? "Moderat" : aqi <= 80 ? "Dårlig" : "Meget dårlig";
       const pol = [["Birk", cur.birch_pollen], ["Græs", cur.grass_pollen], ["El", cur.alder_pollen]].filter(([, v]) => v != null);
       return readouts([["Luftkvalitet", `${kr(aqi)} <small>${lvl}</small>`], ["PM2,5", `${kr(cur.pm2_5, 1)} µg`], ["PM10", `${kr(cur.pm10, 1)} µg`],
-        ...pol.map(([n, v]) => [`${n}pollen`, kr(v)])]) + note(`${g.name} · Open-Meteo`);
+        ...pol.map(([n, v]) => [`${n}pollen`, kr(v)])]) + note(g.name);
     },
   },
   elpris: {
@@ -474,11 +519,11 @@ export const LIB = {
     render({ hours, nowH }, c) {
       const cur = hours.find((h) => h.hour === nowH) || hours[0];
       const ahead = hours.filter((h) => h.hour >= nowH);
-      const cheap = ahead.slice().sort((a, b) => a.kwh - b.kwh)[0];
       const shown = ahead.slice(0, 24);
-      return `<div class="wl-big"><b>${kr(cur.kwh, 2)}</b><span>kr./kWh nu (spot, ekskl. afgifter og net)</span></div>
-        ${bars(shown.map((h) => h.kwh), shown.map((h, i) => (i % 4 ? "" : h.hour.slice(11) )), { fmt: (v) => kr(v, 2) + " kr." })}
-        ${cheap ? note(`Billigst: kl. ${cheap.hour.slice(11)}${cheap.hour.slice(0, 10) !== nowH.slice(0, 10) ? " i morgen" : ""} (${kr(cheap.kwh, 2)} kr.) · ${c.area} · Energi Data Service`) : ""}`;
+      const cheap = shown.slice().sort((a, b) => a.kwh - b.kwh)[0];
+      return `<div class="wl-big"><b>${kr(cur.kwh, 2)}</b><span>kr. pr. kWh nu</span></div>
+        ${bars(shown.map((h) => h.kwh), shown.map((h, i) => (i % 4 ? "" : h.hour.slice(11) )), { fmt: (v) => kr(v, 2) + " kr.", cls: (i) => (shown[i] === cur ? "now" : shown[i] === cheap ? "best" : "") })}
+        ${cheap ? note(`Billigst: kl. ${cheap.hour.slice(11)}${cheap.hour.slice(0, 10) !== nowH.slice(0, 10) ? " i morgen" : ""} (${kr(cheap.kwh, 2)} kr.) · spotpris uden afgifter`) : ""}`;
     },
   },
   fx: {
@@ -491,18 +536,24 @@ export const LIB = {
       return { rates: parseFx(j), date: j.date };
     },
     render({ rates, date }) {
-      return list(rates.map((r) => row(`<b>${esc(r.code)}</b>`, `${kr(r.dkk * (["JPY"].includes(r.code) ? 100 : 1), 3)} kr.${r.code === "JPY" ? " pr. 100" : ""}`))) + note(`Kurs fra ${date || "i dag"} · ECB via Frankfurter`);
+      return list(rates.map((r) => row(`<b>${esc(r.code)}</b>`, `${kr(r.dkk * (["JPY"].includes(r.code) ? 100 : 1), 3)} kr.${r.code === "JPY" ? " pr. 100" : ""}`))) + note(`Kurs fra ${date ? new Date(date).toLocaleDateString("da-DK", { day: "numeric", month: "long" }) : "i dag"} · Den Europæiske Centralbank`);
     },
   },
   crypto: {
     title: "Krypto", cat: "net", desc: "Priser i kr. og ændring det sidste døgn.", ttl: 10 * MIN,
     fields: [{ k: "coins", label: "Mønter", type: "multi", def: ["bitcoin", "ethereum"], options: Object.keys(COIN_NAMES) }],
     async load(c, { fetch: f }) {
+      try {
+        const m = await getJson("https://api.coingecko.com/api/v3/coins/markets?" + new URLSearchParams({ vs_currency: "dkk", ids: c.coins.join(","), sparkline: "true" }), f);
+        const by = new Map(m.map((x) => [x.id, x]));
+        const out = c.coins.map((id) => by.get(id)).filter((x) => Number.isFinite(+x?.current_price)).map((x) => { const s = x.sparkline_in_7d?.price || [], st = Math.ceil(s.length / 40) || 1; return { id: x.id, price: x.current_price, change: x.price_change_percentage_24h, spark: s.filter((_, i) => i % st === 0) }; });
+        if (out.length) return out;
+      } catch { /* prøver det enkle opslag */ }
       const j = await getJson("https://api.coingecko.com/api/v3/simple/price?" + new URLSearchParams({ ids: c.coins.join(","), vs_currencies: "dkk", include_24hr_change: "true" }), f);
       return parseCoins(j, c.coins);
     },
     render(coins) {
-      return list(coins.map((x) => row(esc(COIN_NAMES[x.id] || x.id), `${kr(x.price)} kr. <span class="${x.change >= 0 ? "wl-up" : "wl-down"}">${pct(x.change)}</span>`))) + note("CoinGecko");
+      return `<ul class="wl-quotes">${coins.map((x) => { const up = x.change >= 0; return `<li><b>${esc(COIN_NAMES[x.id] || x.id)}</b><i class="${up ? "wl-up" : "wl-down"}">${x.spark?.length ? spark(x.spark, { h: 28 }) : ""}</i><span><b>${price(x.price)}</b><small class="${Math.abs(x.change) < 0.05 ? "" : up ? "wl-up" : "wl-down"}">${pct(x.change)}</small></span></li>`; }).join("")}</ul>`;
     },
   },
   hn: {
@@ -681,9 +732,9 @@ export const LIB = {
     fields: [{ k: "max", label: "Antal linjer", type: "number", def: 5, min: 3, max: 10 }],
     load(c, { state, now }) { const s = snapshot(state); return { items: waitingItems(s, now), w: weekStats(s, now), max: +c.max || 5 }; },
     render({ items, w, max }) {
-      const IK = { alarm: "📈", tilbud: "📄", faktura: "🧾", lead: "✉️" };
+      const IK = { alarm: "pulse", tilbud: "pages", faktura: "receipt", lead: "mail" };
       return `<div class="wl-big"><b>${items.length}</b><span>${items.length ? "venter på dit ja" : "Intet venter på dig"} · ${w.mails_sendt} mails og ${w.tilbud_sendt} tilbud sendt på 7 dage</span></div>
-        ${items.length ? list(items.slice(0, max).map((i) => row(`${IK[i.type] || "•"} ${esc(i.titel)}`, "", i.vigtig === 3 ? "warn" : ""))) : ""}
+        ${items.length ? list(items.slice(0, max).map((i) => row(`${icon(IK[i.type] || "bell", "ic wl-rowic")}${esc(i.titel)}`, "", i.vigtig === 3 ? "warn" : ""))) : ""}
         ${items.length > max ? note(`+ ${items.length - max} flere`) : ""}${askBtn("Hvad venter på mig", "Åbn i chatten")}`;
     },
   },
@@ -795,11 +846,7 @@ export const LIB = {
   uptime: {
     title: "Hjemmeside-status", cat: "proj", desc: "Er din hjemmeside oppe, og hvor hurtigt svarer den?", ttl: 5 * MIN,
     fields: [{ k: "urls", label: "Adresser (én pr. linje)", long: true, def: "https://successcleaning.dk" }],
-    async load(c, { fetch: f }) {
-      const urls = String(c.urls || "").split(/[\s,]+/).filter((u) => /^https:\/\//.test(u)).slice(0, 6);
-      if (!urls.length) throw new Error("Skriv en https-adresse under ✎");
-      return Promise.all(urls.map((u) => pingUrl(u, f)));
-    },
+    load: async (c, { fetch: f }) => checkSites(siteUrls(c), f),
     render(rs) {
       return list(rs.map((r) => row(`<span class="st-dot ${r.up ? "ok" : "bad"}"></span>${esc(r.url.replace(/^https:\/\//, ""))}`, r.up ? `${r.ms} ms` : "Svarer ikke"))) + note("Tjekkes hvert 5. minut, mens forsiden er åben");
     },

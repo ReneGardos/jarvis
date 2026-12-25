@@ -125,31 +125,56 @@ export function trackRecord(entries = journal()) {
   return { antal: done.length, ramt: done.filter((e) => e.ramt).length, pct: done.length ? Math.round(done.filter((e) => e.ramt).length / done.length * 100) : null };
 }
 
-function spark(h) {
-  if (!h?.length) return "";
-  const v = h.map((x) => x.c), mn = Math.min(...v), mx = Math.max(...v), w = 300, ht = 60;
-  const pts = v.map((y, i) => `${(i / (v.length - 1) * w).toFixed(1)},${(ht - 4 - (y - mn) / Math.max(1e-9, mx - mn) * (ht - 8)).toFixed(1)}`).join(" ");
-  return `<svg viewBox="0 0 ${w} ${ht}" class="spark" role="img" aria-label="Kursudvikling"><polyline fill="none" stroke="currentColor" stroke-width="2" points="${pts}"/></svg>`;
+function spark(h, up = true) {
+  if (!h?.length || h.length < 2) return "";
+  const v = h.map((x) => x.c), mn = Math.min(...v), mx = Math.max(...v), w = 320, ht = 84, sp = Math.max(1e-9, mx - mn);
+  const xy = v.map((y, i) => `${(i / (v.length - 1) * w).toFixed(1)},${(ht - 6 - (y - mn) / sp * (ht - 12)).toFixed(1)}`);
+  return `<svg viewBox="0 0 ${w} ${ht}" class="mk-spark ${up ? "up" : "down"}" preserveAspectRatio="none" role="img" aria-label="Kursudvikling: fra ${num(v[0])} til ${num(v.at(-1))}, lav ${num(mn)}, høj ${num(mx)}">
+    <polygon points="0,${ht} ${xy.join(" ")} ${w},${ht}"/><polyline points="${xy.join(" ")}"/></svg>`;
+}
+const num = (n, d) => (n == null || !Number.isFinite(Number(n)) ? "–" : Number(n).toLocaleString("da-DK", { maximumFractionDigits: d ?? (Math.abs(n) >= 1000 ? 0 : 2) }));
+const pp = (n) => (n == null || !Number.isFinite(Number(n)) ? "–" : `${n > 0 ? "+" : ""}${num(n, 1)} %`);
+const sgn = (n) => (!Number.isFinite(Number(n)) || Number(n) === 0 ? "" : n > 0 ? "pos" : "neg");
+
+/** Aktie-/kryptoanalysen som ét kort i chatten: kurs, afkast, graf, målt signal (ærligt), nøgletal, nyheder og knapper. */
+export function marketHtml(r, rec, sym = "") {
+  const t = r.teknisk || {}, b = r.backtest || {}, v = r.vurdering || {}, n = r.nyheder || {}, af = t.afkast || {};
+  const navn = r.symbol?.navn || sym, kode = sym || r.symbol?.yahoo || r.symbol?.id || navn;
+  const tone = v.retning?.startsWith("svagt op") ? "ok" : v.retning?.startsWith("svagt ned") ? "bad" : "tjek";
+  const kpi = (val, lab, cls = "") => `<div class="${cls}"><b>${val}</b><small>${esc(lab)}</small></div>`;
+  const li = (l, val) => (val == null || val === "" || val === "–" ? "" : `<li><span>${esc(l)}</span><b>${esc(String(val))}</b></li>`);
+  const news = n.items || [], dot = (x) => `<i class="mk-dot ${x.sentiment > 0.15 ? "pos" : x.sentiment < -0.15 ? "neg" : ""}" title="${x.sentiment > 0.15 ? "Positiv" : x.sentiment < -0.15 ? "Negativ" : "Neutral"} overskrift"></i>`;
+  const nli = (x) => `<li>${dot(x)}<span><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.titel)}</a><small>${esc(x.kilde || "")}</small></span></li>`;
+  return `<div class="ec mkc"><div class="ec-h"><b>${esc(navn)}</b><span>${esc(String(kode).toUpperCase() !== String(navn).toUpperCase() ? String(kode).toUpperCase() + " · " : "")}${esc(t.dato || "")}</span></div>
+    <div class="ec-kpis">${kpi(num(t.kurs), "Kurs", "big")}${kpi(pp(af["1u"]), "1 uge", sgn(af["1u"]))}${kpi(pp(af["1m"]), "1 måned", sgn(af["1m"]))}${kpi(pp(af["3m"]), "3 måneder", sgn(af["3m"]))}${kpi(pp(af["1aar"]), "1 år", sgn(af["1aar"]))}</div>
+    ${spark(r.historik, (af["1aar"] ?? af["3m"] ?? af["1m"] ?? 0) >= 0)}
+    <div class="ec-sec"><h5>Målt signal</h5>
+      <p class="mk-verdict"><i class="ec-pill ${tone}">${esc(v.retning || "ukendt")}</i>${v.sandsynlighed_op != null ? `<span>${v.sandsynlighed_op} % sandsynlighed for højere kurs om ${b.horisont_dage ?? 20} handelsdage</span>` : ""}</p>
+      ${b.ok ? `<p class="ec-note">Testet på kurser, modellen ikke har set: ramte ${pct(b.traeffer_pct)} mod ${pct(b.naivt_pct)} ved bare at gætte (${b.fordel_pp >= 0 ? "+" : ""}${String(b.fordel_pp).replace(".", ",")} point, ${b.test_punkter} tests). ${b.paalidelig ? "Lille, men målbar fordel." : "<b>Ingen pålidelig fordel</b> – brug det ikke som købssignal."}${(b.vigtigst || []).length ? ` Vigtigst nu: ${b.vigtigst.map((x) => `${esc(x.faktor)} (${esc(x.retning)})`).join(", ")}.` : ""}</p>` : ""}
+      ${(v.noter || []).length ? `<ul class="ec-warn">${v.noter.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div>
+    <div class="ec-sec"><h5>Nøgletal</h5><ul class="ec-list">${li("Trend (50/200 dage)", t.trend)}${li("RSI (14)", t.rsi14 != null ? `${num(t.rsi14, 0)}${t.rsi_tekst ? ` · ${t.rsi_tekst}` : ""}` : null)}${li("Udsving pr. år", t.volatilitet_pct != null ? `${num(t.volatilitet_pct, 0)} %` : null)}${li("Største fald (1 år)", t.max_fald_1aar_pct != null ? `${num(t.max_fald_1aar_pct, 0)} %` : null)}${li("50- / 200-dages snit", t.sma50 != null ? `${num(t.sma50)} / ${num(t.sma200)}` : null)}${li("1 år høj / lav", t.top_1aar != null ? `${num(t.top_1aar)} / ${num(t.bund_1aar)}` : null)}</ul></div>
+    ${news.length || n.opsummering ? `<div class="ec-sec"><h5>Nyheder${news.length ? ` <em>${news.length}</em>` : ""}</h5>${n.opsummering ? `<p class="mk-sum">${esc(n.opsummering)}</p>` : ""}
+      ${news.length ? `<ul class="mk-news">${news.slice(0, 3).map(nli).join("")}</ul>${news.length > 3 ? `<details class="mk-more"><summary>Vis ${news.length - 3} mere</summary><ul class="mk-news">${news.slice(3, 12).map(nli).join("")}</ul></details>` : ""}` : ""}
+      ${n.score != null && news.length ? `<p class="ec-note">Stemning i overskrifterne: ${n.score > 0 ? "+" : ""}${String(n.score).replace(".", ",")} (${esc(n.metode || "")}; −1 til +1).</p>` : ""}</div>` : ""}
+    ${rec?.antal ? `<p class="ec-note">Jarvis' logbog: ${rec.ramt} af ${rec.antal} tidligere vurderinger ramte rigtigt (${rec.pct} %).</p>` : ""}
+    <div class="ec-acts"><button type="button" class="btn sm" data-mk="open:${esc(kode)}">Åbn med graf</button><button type="button" class="btn sub sm" data-mk="watch:${esc(kode)}">Følg</button><button type="button" class="btn sub sm" data-mk="sim:${esc(kode)}">Test en handel</button></div>
+    <p class="ec-note">${esc(v.forbehold || "Ikke investeringsrådgivning.")} Kilde: ${esc(r.kilde || "")}.</p></div>`;
 }
 
-export function marketHtml(r, rec) {
-  const t = r.teknisk || {}, b = r.backtest || {}, v = r.vurdering || {}, n = r.nyheder || {};
-  const tone = v.retning?.startsWith("svagt op") ? "ok" : v.retning?.startsWith("svagt ned") ? "bad" : "warn";
-  return `<div class="bl-kpis">
-      <div><b>${t.kurs?.toLocaleString("da-DK")}</b><small>Kurs ${esc(t.dato || "")}</small></div>
-      <div><b>${pct(t.afkast?.["1m"])}</b><small>1 måned</small></div>
-      <div><b>${pct(t.afkast?.["1aar"])}</b><small>1 år</small></div>
-      <div><b>${t.rsi14 ?? "–"}</b><small>RSI (${esc(t.rsi_tekst || "")})</small></div>
-      <div><b>${pct(t.volatilitet_pct)}</b><small>Volatilitet p.a.</small></div>
-      <div><b>${esc(t.trend || "")}</b><small>Trend (50/200 dage)</small></div></div>
-    ${spark(r.historik)}
-    <div class="bl-verdict ${tone}"><b>${esc(v.retning || "")}</b>${v.sandsynlighed_op != null ? ` · ${v.sandsynlighed_op} % sandsynlighed for højere kurs om ${b.horisont_dage} handelsdage` : ""}</div>
-    ${b.ok ? `<p style="font-size:13px">Testet på historikken: ramte <b>${pct(b.traeffer_pct)}</b> mod ${pct(b.naivt_pct)} ved bare at gætte (${b.fordel_pp >= 0 ? "+" : ""}${String(b.fordel_pp).replace(".", ",")} point, ${b.test_punkter} tests). ${b.paalidelig ? "Lille, men målbar fordel." : "<b>Ingen pålidelig fordel.</b>"} Vigtigst nu: ${(b.vigtigst || []).map((x) => `${esc(x.faktor)} (${x.retning})`).join(", ")}.</p>` : `<p class="muted" style="font-size:13px">Signal ikke testet: ${esc(b.grund || "")}</p>`}
-    ${(v.noter || []).length ? `<ul style="font-size:13px">${v.noter.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
-    ${(n.items || []).length ? `<details><summary>Nyheder (${n.items.length}) · stemning ${n.score > 0 ? "+" : ""}${String(n.score).replace(".", ",")} (${esc(n.metode)})</summary>${n.opsummering ? `<p style="font-size:13px">${esc(n.opsummering)}</p>` : ""}
-      <ul style="font-size:12.5px">${n.items.map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.titel)}</a> <span class="muted">${esc(x.kilde || "")}${x.sentiment != null ? ` · ${x.sentiment > 0 ? "+" : ""}${x.sentiment}` : ""}</span></li>`).join("")}</ul></details>` : ""}
-    ${rec?.antal ? `<p style="font-size:12.5px">Jarvis' logbog: ${rec.ramt} af ${rec.antal} tidligere vurderinger ramte rigtigt (${rec.pct} %).</p>` : ""}
-    <p class="muted" style="font-size:11.5px">${esc(v.forbehold || "")} Kilde: ${esc(r.kilde || "")}.</p>`;
+/** Klik på en knap i aktiekortet (data-mk="handling:symbol"). */
+export async function marketClick(btn) {
+  const [act, sym] = String(btn.dataset.mk || "").split(/:(.*)/s); if (!sym) return;
+  if (act === "tab") { (await import("./invest-ui.js")).requestTab(sym); return void dispatchEvent(new CustomEvent("jarvis:go", { detail: "invest" })); }
+  if (act === "open") { (await import("./invest-ui.js")).requestOpen(sym); return void dispatchEvent(new CustomEvent("jarvis:go", { detail: "invest" })); }
+  if (act === "ask") return void dispatchEvent(new CustomEvent("jarvis:ask", { detail: sym }));
+  if (act === "sim") return void dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Simulér en handel i ${sym} med de foreslåede niveauer (tidsmaskinen)` }));
+  if (act === "watch") {
+    const { addWatch } = await import("./invest.js"), { DEFAULT_WATCH } = await import("./trader.js"), { toast } = await import("./core.js");
+    const t = (state.settings.trader ||= {}); t.watch ||= [...DEFAULT_WATCH];
+    const before = t.watch.length; t.watch = addWatch(t.watch, sym); save("settings");
+    btn.textContent = t.watch.length > before ? "Følger ✓" : "Følger allerede ✓"; btn.disabled = true;
+    toast(t.watch.length > before ? `${sym.toUpperCase()} står nu på din liste under Investering` : `${sym.toUpperCase()} står allerede på din liste`);
+  }
 }
 
 export async function marketAnalyze(a, api) {
@@ -166,7 +191,7 @@ export async function marketAnalyze(a, api) {
   state.settings.marketJournal = j.slice(-300); save("settings");
   const rec = trackRecord(state.settings.marketJournal);
   return { ok: true, text: `${r.symbol?.navn}: kurs ${t.kurs} (${t.dato}), 1 md ${pct(t.afkast?.["1m"])}, 1 år ${pct(t.afkast?.["1aar"])}, RSI ${t.rsi14}, ${t.trend}. Vurdering: ${v.retning}${v.sandsynlighed_op != null ? ` (${v.sandsynlighed_op} % for op om ${b.horisont_dage} dage)` : ""}. ${b.ok ? `Signalet ramte ${pct(b.traeffer_pct)} mod ${pct(b.naivt_pct)} naivt${b.paalidelig ? "" : " – ingen pålidelig fordel"}.` : ""} ${(v.noter || []).join(" ")}${sc.changed ? ` Logbog opdateret: ${sc.hits}/${sc.scored} ramt for dette aktiv.` : ""}`,
-    html: marketHtml(r, rec) };
+    lead: "", html: marketHtml(r, rec, sym) };
 }
 
 // Knappen "Hent mappen" i chatten

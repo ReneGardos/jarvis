@@ -1,7 +1,7 @@
 """Ren logik til morgenbrief og påmindelser (ingen database – testes isoleret)."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from app.core.config import get_settings
@@ -147,4 +147,28 @@ def price_alerts(alerts: list[dict], prices: dict[str, float], already: set[str]
         name = str(a.get("navn") or sym)[:60]
         out.append({"key": key, "title": "Kursalarm",
                     "body": f"{name} er {way} {num(limit)} (seneste lukkekurs {num(price)}). Ikke rådgivning."})
+    return out
+
+
+def market_moves(quotes: list[dict], already: set[str], day: str, stock_pct: float = 3.0, crypto_pct: float = 6.0) -> list[dict]:
+    """Store bevægelser på brugerens liste i løbet af dagen – én besked pr. papir pr. retning pr. dag. Ren funktion.
+    quotes: [{key, navn, type, kurs, aendring_pct}]. Returnerer [{key, title, body}]."""
+    out = []
+    for q in quotes or []:
+        ch = q.get("aendring_pct")
+        if not isinstance(ch, (int, float)) or not q.get("key"):
+            continue
+        tid = q.get("tid")
+        if tid and datetime.fromtimestamp(int(tid), timezone.utc).strftime("%Y-%m-%d") != day:
+            continue                                       # børsen har ikke handlet i dag (weekend, helligdag, før åbning): bevægelsen er gammel
+        limit = crypto_pct if q.get("type") == "krypto" else stock_pct
+        if abs(ch) < limit:
+            continue
+        key = f"{day}|{q['key']}|{'op' if ch > 0 else 'ned'}"
+        if key in already:
+            continue
+        num = lambda x: f"{x:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")  # noqa: E731 – dansk talformat
+        name = str(q.get("navn") or q["key"])[:60]
+        out.append({"key": key, "title": f"{name} {'stiger' if ch > 0 else 'falder'} {num(abs(ch))} %",
+                    "body": f"Kurs {num(float(q.get('kurs') or 0))} {q.get('valuta') or ''} – {'op' if ch > 0 else 'ned'} {num(abs(ch))} % siden sidste lukning. Åbn Investering for nyheder og graf. Ikke rådgivning.".replace("  ", " ")})
     return out

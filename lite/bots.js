@@ -167,7 +167,7 @@ export function sections(rows) {
   const firm = rows.filter((r) => r.kind === "custom" && r.department);
   const groups = rows.filter((r) => r.kind === "group");
   const mine = rows.filter((r) => r.kind === "builtin" || (r.kind === "custom" && !r.department));
-  return [["Dine bots", mine], ["Grupper", groups], ["Firmaet", firm]].filter(([, list]) => list.length);
+  return [["Dine agenter", mine], ["Grupper", groups], ["Firmaet", firm]].filter(([, list]) => list.length);
 }
 
 export const MAX_GROUP = 6;

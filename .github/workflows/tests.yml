@@ -2,10 +2,15 @@
 name: Tests
 on:
   push:
+    branches: [main]      # grene testes via deres PR (sammen med main) – ellers kørte alt to gange og fyldte køen
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
+# Et nyt push til samme PR stopper den gamle kørsel. Main stoppes aldrig midt i.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   js:
     runs-on: ubuntu-latest
@@ -25,9 +30,10 @@ jobs:
       - name: Lite (beregnere, CAD, manager, værktøjer)
         working-directory: lite
         run: node --test tests/*.test.js
-  lite-ui:
+  # Eget spor: rigtig 3D tegnes i software og tager flere minutter på GitHub
+  tegning-ui:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -36,8 +42,84 @@ jobs:
         run: |
           pip install playwright==1.49.1
           python -m playwright install --with-deps chromium
+      - name: Tegning (CAD) – telefon, iPad, delt skærm og computer med rigtig 3D (øer overlapper ikke, tegn væg, design i 3D, drejning)
+        run: python lite/tests/tegning_ui.py
+  # Filerne kontrolleres af de rigtige programmer: IfcOpenShell (BIM), ezdxf (CAD), openpyxl (Excel) og pypdf
+  arkitekt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: IFC, DXF, Excel og PDF læst af uafhængige programmer
+        run: |
+          pip install ifcopenshell==0.8.4 pytest ezdxf openpyxl pypdf playwright==1.49.1
+          python lite/tests/arkitekt_filer.py
+      - name: Arkitekten i browseren (beskriv → tegningssæt → filer → ret med ord → IFC ind igen)
+        run: |
+          python -m playwright install --with-deps chromium
+          python lite/tests/arkitekt_ui.py
+  # De fotorealistiske billeder regnes af den rigtige Blender (små og hurtige) og kan hentes som artefakt
+  foto:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { blender: ["4.2", "nyeste"] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Hent Blender
+        run: |
+          set -o pipefail   # blender.org afviser en gang imellem: prøv igen med pause
+          curl() { for n in 1 2 3 4 5 6; do command curl "$@" && return 0; sleep $((n * 20)); done; return 1; }
+          sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libxkbcommon0 libsm6 libice6
+          B=https://download.blender.org/release; G=${{ matrix.blender }}
+          [ "$G" = nyeste ] && G=$(curl -fsSL $B/ | grep -oE 'Blender[0-9]+\.[0-9]+/' | tr -d 'Blender/' | sort -V | uniq | while read g; do curl -fsSL "$B/Blender$g/" | grep -q "blender-$g\.[0-9]*-linux-x64.tar.xz" && echo $g; done | tail -1)
+          V=$(curl -fsSL "$B/Blender$G/" | grep -oE "blender-$G\.[0-9]+-linux-x64" | grep -oE "$G\.[0-9]+" | sort -V | tail -1); echo "Blender $V"; curl -fsSL -o /tmp/b.tar.xz "https://download.blender.org/release/Blender${V%.*}/blender-$V-linux-x64.tar.xz" && tar xJf /tmp/b.tar.xz -C /tmp && mv /tmp/blender-$V-linux-x64 /tmp/blender
+      - run: pip install pillow && python lite/tests/foto_blender.py /tmp/blender/blender /tmp/foto
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "foto-${{ matrix.blender }}", path: /tmp/foto, retention-days: 5 }
+  invest-ui:        # eget job, så investeringstestene altid kører – også når en anden browsertest fejler først
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Playwright + Chromium
+        run: |
+          pip install playwright==1.49.1
+          python -m playwright install --with-deps chromium
+      - name: Investering – marked, liste, beholdning, graf og kursalarm (telefon + computer)
+        run: python lite/tests/invest_ui.py
+      - name: Investering – sammenlign, import, fordeling og regnskaber (browser)
+        run: python lite/tests/invest_plus_ui.py
+      - name: Aktier i chatten – analysen som kort, Følg og Åbn med graf (telefon + computer)
+        run: python lite/tests/aktie_chat_ui.py
+      - name: Synkronisering – tomt lager sletter intet, gendan fra sikkerhedskopi
+        run: python lite/tests/sync_ui.py
+  # Browsertestene er delt i tre job, der kører samtidig: samlet ramte de grænsen på 30 minutter
+  lite-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Playwright + Chromium
+        run: |
+          pip install playwright==1.49.1 pillow pypdf
+          python -m playwright install --with-deps chromium
       - name: Chat i browseren (svar, fejl → Prøv igen, afkortet → Fortsæt)
         run: python lite/tests/chat_ui.py
+      - name: Samtaler fra telefonen dukker op på iPad'en med det samme (synkronisering i chatten)
+        run: python lite/tests/sync_chat_ui.py
+      - name: Browsertest – gratis billeder i chat og Billeder
+        run: python lite/tests/imagegen_ui.py
       - name: Dokumenter i chatten (Word/Excel læses, analyseres, opfølgning henter de relevante dele)
         run: python lite/tests/docs_ui.py
       - name: Studio (træk og slip + chat) og Firma (flere firmaer + menu) i browseren
@@ -52,12 +134,56 @@ jobs:
         run: python lite/tests/settings_conn.py
       - name: 'Alt kan findes: hvert menupunkt fører et sted hen og viser indhold'
         run: python lite/tests/findalt_ui.py
+      - name: 'Telefon: bestil bord, svar for mig og call center'
+        run: python lite/tests/telefon_ui.py
       - name: Salg og marked – Værktøjer-menu og forsidekort
         run: python lite/tests/salg_ui.py
       - name: Animationer – 30 skabeloner, egen tekst, skift skabelon
         run: python lite/tests/anim_ui.py
       - name: YouTube-studie (manus → video → godkendelse)
         run: python lite/tests/ytstudio_ui.py
+  lite-ui-2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Playwright + Chromium
+        run: |
+          pip install playwright==1.49.1 pillow pypdf
+          python -m playwright install --with-deps chromium
+      - name: Lærred – tegner mens du taler, lytter videre, 3D og video
+        run: python lite/tests/sketch_ui.py
+      - name: Lærred 2 – hele sætninger, ting der hænger sammen, flyt/større/drej uden AI (computer + telefon)
+        run: python lite/tests/sketch2_ui.py
+      - name: Lærred 3 – færdige ting, farve, tryk for at vælge, træk og hjørne (computer + telefon)
+        run: python lite/tests/sketch3_ui.py
+      - name: Bordet – graf, 3D, billede og PDF trækkes frem med stemmen og sættes ind i hinanden (computer + telefon)
+        run: python lite/tests/bord_ui.py
+      - name: Browsertest – 3D-modeller med ord og fil til 3D-printeren (telefon + computer)
+        run: python lite/tests/form3d_ui.py
+      - name: Lyt hele tiden + sider der lytter med (Animationer, 3D-print, Studio)
+        run: python lite/tests/live_pages_ui.py
+      - name: Skriv – Jarvis skriver, designer og gemmer som PDF mens du taler (telefon + computer)
+        run: python lite/tests/write_ui.py
+      - name: Design-studie – skabeloner, træk og ret, AI-design med stemmen, rigtig PDF og PNG (computer + telefon)
+        run: python lite/tests/grafik_ui.py
+      - name: Design-studie 2 – brandkit, elementer, QR, vælg flere, justér, gruppér, lag, filtre, flere formater (computer + telefon)
+        run: python lite/tests/grafik2_ui.py
+      - name: Design-studie 3 – video, fjern baggrund, links, søgbar PDF, Skriv til design (computer + telefon)
+        run: python lite/tests/grafik3_ui.py
+  lite-ui-3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Playwright + Chromium
+        run: |
+          pip install playwright==1.49.1 pillow pypdf
+          python -m playwright install --with-deps chromium
       - name: Konti med et login (Google, GitHub, flere konti)
         run: python lite/tests/accounts_ui.py
       - name: Indstillinger i browseren
@@ -106,6 +232,8 @@ jobs:
         run: python lite/tests/system_ui.py
       - name: Infrastruktur – seks motorer, iPhone-nøgle, tilladelser, video og godkendelse (telefon + computer)
         run: python lite/tests/infra_ui.py
+      - name: SUCCESS MARKETING – 17 sektioner, godkendelse, nødstop, kampagne, annonce, konto og chat (telefon + computer)
+        run: python lite/tests/marketing_ui.py
       - name: Skarp Nexus – hovedskærmene på telefon og iPad (ingen vandret scroll, ingen JS-fejl)
         run: python lite/tests/look_shots.py /tmp/look
       - name: CAD – STEP-eksporten indlæst af OpenCascade
@@ -116,7 +244,11 @@ jobs:
         run: python lite/tests/route_ui.py
       - name: Planer på serveren – kort, genindlæsning, svar én gang, Stop
         run: python lite/tests/serverplan_ui.py
-      - name: Layout-tjek – 14 hovedskærme på telefon, iPad og computer (ingen vandret scroll, ingen fejl)
+      - name: Bolig – handlingsplan for renovering (bogmærke fra Marketplace, ret planen, indkøbsliste; telefon + computer)
+        run: python lite/tests/reno_ui.py
+      - name: Billede af plantegning i chatten → tegnet op i Tegning
+        run: python lite/tests/image_plan_ui.py
+      - name: Layout-tjek – 15 hovedskærme på telefon, iPad og computer (ingen vandret scroll, ingen fejl)
         run: python lite/tests/layout_audit.py
   backend:
     runs-on: ubuntu-latest

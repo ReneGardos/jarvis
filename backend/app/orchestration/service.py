@@ -218,16 +218,21 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
                 lim = await limits_for(work, r.agent)
                 policy = await load_policy(work)
                 cap, tainted = delegation_limits(r.log)
+                from app.marketing import bind
+                mk = await bind.load(work, user_id, job_id)        # hører opgaven til en virksomhed i SUCCESS MARKETING?
+                if mk is None and r.agent.startswith("mk_"):
+                    raise PermissionError("Marketingmedarbejderne arbejder kun i opgaver for en virksomhed i SUCCESS MARKETING")
                 if custom or cap:
                     from dataclasses import replace as _replace
                     from app.core.policy import stricter
                     policy = _replace(policy, autonomy=stricter(custom_autonomy if custom else policy.autonomy, cap or "auto"))
                 ctx = ToolContext(actor="agent", agent=r.agent, policy=policy, db=work, tainted=tainted,
                                   request_approval=approval_requester(work), audit=auditor(work))
-                memory_block = ""
+                memory_block = mk.context if mk else ""
                 try:
                     from app.memory.service import memory_service
-                    memory_block = await memory_service.context_block(work, r.goal)
+                    if mk is None:                                  # den personlige hukommelse går på tværs af virksomheder
+                        memory_block = await memory_service.context_block(work, r.goal)
                 except Exception as e:  # noqa: BLE001
                     log.info("Hukommelse utilgængelig for job %s: %s", job_id, e)
                 if custom:
@@ -250,7 +255,7 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
                 if plan is None:
                     sol = ""
                     try:
-                        if learn.is_bench(r.goal):
+                        if learn.is_bench(r.goal) or mk:
                             raise LookupError("benchmark: ingen løsningshukommelse")
                         from app.memory.service import memory_service
                         hits = await memory_service.search(work, r.goal, limit=6, kind=learn.SOLUTION_KIND)
@@ -296,7 +301,7 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
         if any(isinstance(x, dict) and x.get("from_job") for x in (job.log or [])):
             from app.orchestration import plans           # et trin i en plan er færdigt → skub planen videre
             await plans.on_child_finished(user_id, job)
-        if job.status == S.SUCCEEDED and job.result and not learn.is_bench(job.goal):
+        if job.status == S.SUCCEEDED and job.result and not learn.is_bench(job.goal) and not job.agent.startswith("mk_"):
             # Husk fremgangsmåden, så lignende opgaver går hurtigere næste gang
             try:
                 from app.memory.service import memory_service

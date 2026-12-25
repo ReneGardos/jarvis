@@ -157,6 +157,8 @@ export function mergeCase({ prev = {}, input = {}, listing = null, lookup = null
   if (base.tilbyg_m2 == null && rest > 15) { base.tilbyg_m2 = Math.min(Math.floor(rest), 40); kilder.tilbyg_m2 = "forslag ud fra byggeretten"; antagelser.push(`Tilbygning på ${base.tilbyg_m2} m² (byggeretten giver ca. ${rest} m²)`); }
   if (mk && kilder.m2pris !== "dig" && kilder.m2pris !== "naboernes handler") antagelser.push(`m²-pris = kommunens gennemsnit (${mk.omraade}); naboernes handler giver et skarpere tal`);
   if (base.tilbyg_m2 && !base.tilbyg_pris_m2) antagelser.push(`Byggepris ${SATSER.tilbyg_m2.toLocaleString("da-DK")} kr/m² inkl. moms`);
+  if (kilder.standard === "handlingsplanen" && base.standard > 1) antagelser.push(`Nyrenoveret sælges ca. ${Math.round((base.standard - 1) * 100)} % over områdets m²-pris (ret "Standard efter", hvis du er uenig)`);
+  if (kilder.renovering === "handlingsplanen" && base.renovering > 0) antagelser.push(`Renovering ${Math.round(base.renovering).toLocaleString("da-DK")} kr fra handlingsplanen`);
   if (!base.rente_pct) antagelser.push("Rente 4,5 %, 20 % udbetaling, 12 måneder");
   const mangler = [["koebspris", "købspris"], ["boligareal", "boligareal (m²)"], ["m2pris", "områdets kr/m² (adresse, kommune eller naboernes salgspriser)"]].filter(([k]) => !(base[k] > 0)).map(([, l]) => l);
   return { sag: base, kilder, mangler, antagelser };
@@ -325,8 +327,8 @@ export function dealHtml(d) {
 const appUrl = () => (typeof location !== "undefined" ? location.origin + location.pathname.replace(/[^/]*$/, "") : "https://renegardos.github.io/jarvis/");
 /** JavaScript der læser den side brugeren ser (kun tekst, max ~6.500 tegn). Ren funktion. */
 export const PAGE_GRAB = `var m=document.querySelector('main')||document.body;var t=(m.innerText||'').replace(/\\n{3,}/g,'\\n\\n').slice(0,15000);`;
-export const bookmarklet = (url = appUrl()) => `javascript:(()=>{${PAGE_GRAB}window.open('${url}?bolig='+encodeURIComponent(location.href+'\\n'+t))})()`;
-export const shortcutJs = (url = appUrl()) => `${PAGE_GRAB}completion('${url}?bolig='+encodeURIComponent(location.href+'\\n'+t));`;
+export const bookmarklet = (url = appUrl()) => `javascript:(()=>{${PAGE_GRAB}window.open('${url}#bolig='+encodeURIComponent(location.href+'\\n'+t))})()`;
+export const shortcutJs = (url = appUrl()) => `${PAGE_GRAB}completion('${url}#bolig='+encodeURIComponent(location.href+'\\n'+t));`;
 
 // ---------------- Siden ----------------
 const S = () => (state.settings.bolig ||= {});
@@ -342,6 +344,7 @@ export function renderBolig(host) {
       <textarea id="blAsk" rows="4" placeholder="Annonce, adresse eller spørgsmål…"></textarea>
       <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn sm" id="blAskGo" type="button">Analysér</button>
         <button class="btn sub sm" id="blAskChat" type="button">Spørg Jarvis i chatten</button>
+        <button class="btn sub sm" id="blPlan" type="button">Handlingsplan: materialer, maskiner, budget</button>
         ${sagTxt ? `<button class="btn ghost sm" id="blNew" type="button">Ny bolig</button>` : ""}</div>
       ${sagTxt ? `<p class="muted" style="font-size:12px;margin:8px 0 0">Aktiv sag: <b>${esc(sagTxt)}</b>${s.last ? ` – ${esc(s.last)}` : ""}</p>` : ""}
       <div id="blAskOut" style="margin-top:10px"></div>
@@ -354,6 +357,7 @@ export function renderBolig(host) {
         <p style="font-size:13px;margin-top:10px"><b>iPhone:</b> Åbn Genveje → ny genvej → <i>Vis i delingsark</i> (input: Safari-websider) → handlingen <i>Kør JavaScript på webside</i> med koden herunder → <i>Åbn URL'er</i> med resultatet. Navngiv den "Send til Jarvis". Del derefter en bolig fra Safari og vælg genvejen.</p>
         <textarea id="blSc" rows="3" readonly style="font:12px var(--mono, monospace)">${esc(shortcutJs())}</textarea>
         <button class="btn sub sm" id="blScCopy" type="button">Kopiér genvejs-koden</button>
+        <p style="font-size:13px"><b>Billige materialer:</b> Samme bogmærke virker på en søgning på Facebook Marketplace eller DBA (fx "vinduer" eller "køkken"). Jarvis læser annoncerne og sætter de billigste ind i din handlingsplan med besparelsen i forhold til ny pris.</p>
         <p class="muted" style="font-size:12px">Deler du fra Boligsiden-appen på Android, eller deler du en tekst med "kontantpris", går den også direkte til boliganalysen.</p>
       </details></div>
     <details class="bl-manual"><summary>Manuelle værktøjer (områder, adresse, naboernes priser, købscase)</summary>
@@ -393,9 +397,9 @@ export function renderBolig(host) {
       const hasNumbers = /kr\b|mio|m²|m2|kvm|pris/i.test(t);
       const onlyAdr = !hasNumbers && /\d{4}\s+[A-ZÆØÅ]/.test(t) && t.length < 90;
       const r = await analyzeProperty(onlyAdr ? { adresse: t, ny: true } : { annonce: t, ny: true }, { api: { get: api }, isConnected, generate });
-      $("#blAskOut").innerHTML = `<p style="font-size:13px">${esc(r.text).replace(/\n/g, "<br>")}</p>${r.html}`;
+      out("#blAskOut").innerHTML = `<p style="font-size:13px">${esc(r.text).replace(/\n/g, "<br>")}</p>${r.html}`;
       syncCaseInputs();
-    } catch (err) { $("#blAskOut").innerHTML = `<p class="muted">⚠️ ${esc(err.message)}</p>`; } finally { done(); }
+    } catch (err) { out("#blAskOut").innerHTML = `<p class="muted">⚠️ ${esc(err.message)}</p>`; } finally { done(); }
   };
   let kortOk = false;
   const kort = () => { if (kortOk || host.dataset.blmode !== "kort") return; kortOk = true; import("./bolig-kort.js").then((K) => { const h = $("#blKort"); if (h) K.renderKort(h); }).catch((e) => toast(e.message)); };
@@ -405,18 +409,21 @@ export function renderBolig(host) {
   $("#blAskGo").onclick = (e) => askGo(e.target);
   if (on) api("/api/property/comps/status").then((st) => { const el = $("#blDf"); if (!el) return;
     el.innerHTML = st.klar ? "✓ Naboernes faktiske salgspriser hentes automatisk fra Datafordeleren." : `Naboernes faktiske salgspriser: ikke sat op endnu. ${esc(st.vejledning)}`; }).catch(() => {});
+  // Svaret kan komme, efter man har skiftet fane eller side – så er feltet væk, og svaret lægges bare til side.
+  const out = (id) => $(id) || document.createElement("div");
   const copy = (id) => { const t = $(id).value; (navigator.clipboard?.writeText(t) || Promise.reject()).then(() => toast("Kopieret")).catch(() => { $(id).select(); toast("Markeret – kopiér med ⌘C"); }); };
   $("#blBmCopy").onclick = () => copy("#blBm"); $("#blScCopy").onclick = () => copy("#blSc");
+  $("#blPlan").onclick = () => { const t = $("#blAsk").value.trim(); dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Lav en komplet handlingsplan for renoveringen (reno_plan)${t ? `: ${t.slice(0, 600)}` : sagTxt ? ` af ${sagTxt}` : ""} – materialer, maskiner, priser, budget og hvor jeg finder det billigst.` })); };
   $("#blAskChat").onclick = () => { const t = $("#blAsk").value.trim(); dispatchEvent(new CustomEvent("jarvis:ask", { detail: t ? `Analysér denne bolig:\n${t}` : "Analysér min aktive boligsag og sig hvad jeg skal byde" })); };
   if ($("#blNew")) $("#blNew").onclick = () => { s.case = {}; s.kilder = {}; s.last = ""; s.adresse = ""; s.lastLookup = null; save("settings"); renderBolig(host); };
   $("#blKat").value = s.kat || "hus";
   const busy = (b, t) => { b.disabled = true; const o = b.textContent; b.textContent = t; return () => { b.disabled = false; b.textContent = o; }; };
   $("#blScreen").onclick = async (e) => {
     const done = busy(e.target, "Henter…"); s.region = $("#blRegion").value; s.kat = $("#blKat").value; save("settings");
-    try { const r = await api(`/api/property/screen?region=${encodeURIComponent(s.region)}&kategori=${s.kat}`); $("#blScreenOut").innerHTML = screenHtml(r); bindRows(); }
-    catch (err) { $("#blScreenOut").innerHTML = `<p class="muted">⚠️ ${esc(err.message)}</p>`; } finally { done(); }
+    try { const r = await api(`/api/property/screen?region=${encodeURIComponent(s.region)}&kategori=${s.kat}`); out("#blScreenOut").innerHTML = screenHtml(r); bindRows(); }
+    catch (err) { out("#blScreenOut").innerHTML = `<p class="muted">⚠️ ${esc(err.message)}</p>`; } finally { done(); }
   };
-  const bindRows = () => $("#blScreenOut").querySelectorAll("[data-omr]").forEach((tr) => {
+  const bindRows = () => out("#blScreenOut").querySelectorAll("[data-omr]").forEach((tr) => {
     const open = async () => { try { const m = await api(`/api/property/market?omraade=${encodeURIComponent(tr.dataset.omr)}&kategori=${s.kat || "hus"}`); tr.insertAdjacentHTML("afterend", `<tr class="bl-detail"><td colspan="6">${marketHtml(m)}</td></tr>`); tr.onclick = null; } catch (err) { toast(err.message); } };
     tr.onclick = open; tr.onkeydown = (ev) => { if (ev.key === "Enter") open(); };
   });
@@ -439,22 +446,22 @@ export function renderBolig(host) {
       const q = new URLSearchParams({ adresse: adr, kategori: s.kat || "hus" });
       if (s.case.grund) q.set("grund", s.case.grund); if (s.case.boligareal) q.set("areal", s.case.boligareal);
       const r = await api(`/api/property/lookup?${q}`);
-      $("#blLookupOut").innerHTML = lookupHtml(r);
+      out("#blLookupOut").innerHTML = lookupHtml(r);
       if (r.marked?.m2_pris && !s.case.m2pris) s.case.m2pris = r.marked.m2_pris;
       if (r.byggeret?.rest_m2 && !s.case.tilbyg_m2) s.case.tilbyg_m2 = Math.min(r.byggeret.rest_m2, 40);
       save("settings"); syncCaseInputs();
-    } catch (err) { $("#blLookupOut").innerHTML = `<p class="muted">⚠️ ${esc(err.message)}</p>`; } finally { done(); }
+    } catch (err) { out("#blLookupOut").innerHTML = `<p class="muted">⚠️ ${esc(err.message)}</p>`; } finally { done(); }
   };
   $("#blCompsGo").onclick = () => {
     s.comps = $("#blComps").value; save("settings");
     const r = compsFromText(s.comps);
-    $("#blCompsOut").innerHTML = r.antal ? `<p><b>${kr(r.median_kr_m2)}/m²</b> (median af ${r.antal} handler, ${kr(r.min)}–${kr(r.max)}/m²) <button class="btn sub sm" id="blUseComp" type="button">Brug i købscasen</button></p>` : `<p class="muted">Fandt ingen linjer med både pris (kr) og m².</p>`;
+    out("#blCompsOut").innerHTML = r.antal ? `<p><b>${kr(r.median_kr_m2)}/m²</b> (median af ${r.antal} handler, ${kr(r.min)}–${kr(r.max)}/m²) <button class="btn sub sm" id="blUseComp" type="button">Brug i købscasen</button></p>` : `<p class="muted">Fandt ingen linjer med både pris (kr) og m².</p>`;
     if (r.antal) $("#blUseComp").onclick = () => { (s.case ||= {}).m2pris = r.median_kr_m2; save("settings"); syncCaseInputs(); toast("m²-prisen er sat ind"); };
   };
   const syncCaseInputs = () => document.querySelectorAll("[data-c]").forEach((el) => { const v = (s.case || {})[el.dataset.c]; if (el.type === "checkbox") el.checked = !!v; else if (v != null && v !== "") el.value = v; });
   $("#blCalc").onclick = () => {
     const c2 = {}; document.querySelectorAll("[data-c]").forEach((el) => { c2[el.dataset.c] = el.type === "checkbox" ? el.checked : el.value; });
     s.case = { ...s.case, ...c2 }; save("settings");
-    try { $("#blCalcOut").innerHTML = dealHtml(dealCalc(s.case)); } catch (err) { $("#blCalcOut").innerHTML = `<p class="muted">⚠️ ${esc(err.message)}</p>`; }
+    try { out("#blCalcOut").innerHTML = dealHtml(dealCalc(s.case)); } catch (err) { out("#blCalcOut").innerHTML = `<p class="muted">⚠️ ${esc(err.message)}</p>`; }
   };
 }

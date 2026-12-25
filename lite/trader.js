@@ -2,6 +2,7 @@
 // Alt regnes på enheden ud fra de daglige lukkekurser, serveren allerede henter til market_analyze (/api/markets/analyze → seneste).
 // Jarvis lægger ALDRIG rigtige ordrer – papirkontoen er legepenge. Ikke rådgivning.
 import { esc, save, state } from "./core.js";
+import { DEFAULT_WATCH } from "./invest.js";
 
 const num = (v) => { const t = String(v ?? "").replace(/\s/g, "").replace(",", "."); if (!t) return null; const n = Number(t); return Number.isFinite(n) ? n : null; };
 const pos = (v) => { const n = num(v); return n > 0 ? n : null; };   // 0 fra modellen betyder "ikke angivet"
@@ -167,54 +168,71 @@ export function budgetCheck(acc, budget = {}, today = new Date().toISOString().s
   return { ok: true, ...info };
 }
 
-// ---------------- Kort i chatten ----------------
+// ---------------- Kort i chatten (samme .ec-kort som ejendomme og aktieanalysen) ----------------
+const kpi = (val, lab, cls = "") => `<div class="${cls}"><b>${val}</b><small>${esc(lab)}</small></div>`;
+const card = (title, sub, body, acts = "", note = "") => `<div class="ec trc"><div class="ec-h"><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ""}</div>${body}${acts ? `<div class="ec-acts">${acts}</div>` : ""}${note ? `<p class="ec-note">${note}</p>` : ""}</div>`;
+const row = (l, val, cls = "") => `<li class="${cls}"><span>${esc(l)}</span><b>${val}</b></li>`;
+const sg = (n) => (!Number.isFinite(Number(n)) || Number(n) === 0 ? "" : n > 0 ? "pos" : "neg");
+const ask = (label, text, primary = false) => `<button type="button" class="btn ${primary ? "" : "sub "}sm" data-mk="ask:${esc(text)}">${esc(label)}</button>`;
+
 export function simHtml(navn, r) {
-  const tone = r.forventet_pct > 0 && r.p_maal > r.break_even_pct ? "ok" : r.forventet_pct < 0 ? "bad" : "warn";
-  return `<div class="bl-kpis">
-      <div><b>${pc(r.p_maal)}</b><small>Rammer målet</small></div>
-      <div><b>${pc(r.p_stop)}</b><small>Rammer stoppet</small></div>
-      <div><b>${pc(r.p_ingen)}</b><small>Ingen af delene</small></div>
-      <div><b>${da(r.rr)}</b><small>Gevinst/risiko</small></div>
-      <div><b>${pc(r.forventet_pct)}</b><small>Snit pr. handel</small></div>
-      <div><b>${pc(r.vaerste5_pct)}</b><small>Værste 5 %</small></div></div>
-    <div class="bl-verdict ${tone}"><b>${esc(navn)} · ${r.retning}</b> ved ${da(r.entry)} · stop ${da(r.stop)} · mål ${da(r.target)} · ${r.dage} handelsdage</div>
-    <p style="font-size:13px">Afspillet ${r.runs.toLocaleString("da-DK")} gange ud fra ${r.historik_dage} dages kursudsving. Handlen skal ramme målet mere end <b>${pc(r.break_even_pct)}</b> af gangene for at gå i nul – den ramte ${pc(r.p_maal)}.${r.dage_til_maal ? ` Når den rammer, tager det typisk ${da(r.dage_til_maal, 1)} dage.` : ""}</p>
-    <p class="muted" style="font-size:11.5px">Stop og mål er tjekket på lukkekurs, ikke i løbet af dagen. ${FORBEHOLD}</p>`;
+  const god = r.forventet_pct > 0 && r.p_maal > r.break_even_pct, tone = god ? "ok" : r.forventet_pct < 0 ? "bad" : "tjek";
+  const dom = god ? "Positiv forventning" : r.forventet_pct < 0 ? "Negativ forventning" : "Omkring nul";
+  const w = (p) => Math.round(Math.max(0, Math.min(100, Number(p) || 0)) * 10) / 10;
+  return card(navn, `${r.retning} · ${r.dage} handelsdage`,
+    `<div class="ec-kpis">${kpi(pc(r.p_maal), "Rammer målet", `big ${god ? "pos" : ""}`)}${kpi(pc(r.p_stop), "Rammer stoppet")}${kpi(pc(r.p_ingen), "Ingen af delene")}${kpi(pc(r.forventet_pct), "Snit pr. handel", sg(r.forventet_pct))}${kpi(pc(r.vaerste5_pct), "Værste 5 %", "neg")}</div>
+    <svg class="trd-bar" viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="Udfald: mål ${pc(r.p_maal)}, ingen af delene ${pc(r.p_ingen)}, stop ${pc(r.p_stop)}"><rect class="n" x="0" width="100" height="6"/><rect class="m" x="0" width="${w(r.p_maal)}" height="6"/><rect class="s" x="${(100 - w(r.p_stop)).toFixed(1)}" width="${w(r.p_stop)}" height="6"/></svg>
+    <p class="mk-verdict"><i class="ec-pill ${tone}">${dom}</i><span>Skal ramme målet mere end ${pc(r.break_even_pct)} af gangene for at gå i nul – den ramte ${pc(r.p_maal)}.</span></p>
+    <ul class="ec-list">${row("Indgang", da(r.entry))}${row("Stop", da(r.stop), "sub")}${row("Mål", da(r.target), "sub")}${row("Gevinst/risiko", da(r.rr), "sub")}${r.dage_til_maal ? row("Typisk tid til målet", `${da(r.dage_til_maal, 1)} dage`, "sub") : ""}</ul>`,
+    ask("Hvor mange må jeg købe?", `Hvor mange ${navn} må jeg købe med indgang ${da(r.entry)} og stop ${da(r.stop)}?`, true) + ask("Prøv på papir", `Køb ${navn} på papirkontoen`),
+    `Afspillet ${r.runs.toLocaleString("da-DK")} gange ud fra ${r.historik_dage} dages kursudsving. Stop og mål er tjekket på lukkekurs, ikke i løbet af dagen. ${esc(FORBEHOLD)}`);
 }
 
 export function riskHtml(r, navn = "") {
-  return `<div class="bl-kpis">
-      <div><b>${r.antal}</b><small>Antal stk.</small></div>
-      <div><b>${da(r.beloeb, 0)}</b><small>Position (${pc(r.andel_pct)} af kontoen)</small></div>
-      <div><b>${da(r.max_tab, 0)}</b><small>Største tab ved stop</small></div>
-      <div><b>${r.rr == null ? "–" : da(r.rr)}</b><small>Gevinst/risiko</small></div></div>
-    ${navn ? `<p style="font-size:13px"><b>${esc(navn)}</b></p>` : ""}
-    ${r.advarsler.length ? `<ul style="font-size:13px">${r.advarsler.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
-    <p class="muted" style="font-size:11.5px">Et stop sikrer ikke prisen, hvis kursen springer hen over det. ${FORBEHOLD}</p>`;
+  return card(navn || "Positionsstørrelse", `${pc(r.risiko_pct)} risiko pr. handel`,
+    `<div class="ec-kpis">${kpi(`${da(r.antal, 0)} stk.`, "Køb højst", "big")}${kpi(da(r.beloeb, 0), `Position (${pc(r.andel_pct)} af kontoen)`)}${kpi(da(r.max_tab, 0), "Største tab ved stop", "neg")}${kpi(r.rr == null ? "–" : da(r.rr), "Gevinst/risiko")}</div>
+    ${r.advarsler.length ? `<ul class="ec-warn">${r.advarsler.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}`,
+    navn ? ask("Test handlen i tidsmaskinen", `Simulér en handel i ${navn} med de foreslåede niveauer (tidsmaskinen)`, true) : "",
+    `Et stop sikrer ikke prisen, hvis kursen springer hen over det. ${esc(FORBEHOLD)}`);
 }
 
 export function scanHtml(rows, hits = [], fejl = []) {
-  const farve = { udbrud: "pos", oversolgt: "pos", taet_paa: "", ingen: "muted" };
-  return `${hits.length ? `<div class="bl-verdict warn"><b>Alarm:</b> ${hits.map((a) => `${esc(a.navn)} er ${a.retning} ${da(a.graense)}`).join(" · ")}</div>` : ""}
-    <table class="bl-calc"><thead><tr><th>Papir</th><th>Opsætning</th></tr></thead><tbody>
-    ${rows.map((x) => `<tr><td><b>${esc(x.navn)}</b><small style="display:block">${da(x.setup.kurs)} <span class="${x.setup.dag_pct >= 0 ? "pos" : "neg"}">${x.setup.dag_pct >= 0 ? "+" : ""}${pc(x.setup.dag_pct)}</span> · RSI ${x.setup.rsi ?? "–"}</small></td><td class="${farve[x.setup.type] || ""}">${esc(x.setup.tekst)}${x.setup.type !== "ingen" ? `<small class="muted" style="display:block">forslag: stop ${da(x.setup.stop)} · mål ${da(x.setup.maal)}</small>` : ""}</td></tr>`).join("")}
-    </tbody></table>
-    ${fejl.length ? `<p class="muted" style="font-size:12px">Kunne ikke hente: ${fejl.map(esc).join(", ")}</p>` : ""}
-    <p class="muted" style="font-size:11.5px">Prøv "simulér ${esc(rows[0]?.navn || "novo")} med de foreslåede niveauer", før du gør noget. ${FORBEHOLD}</p>`;
+  const PILL = { udbrud: ["ok", "Udbrud"], oversolgt: ["ok", "Oversolgt"], taet_paa: ["tjek", "Tæt på"], ingen: ["", "Intet nu"] };
+  const gode = rows.filter((x) => x.setup.type !== "ingen").length;
+  return card("Signaler på din liste", `${gode} af ${rows.length} med opsætning`,
+    `${hits.length ? `<ul class="ec-warn">${hits.map((a) => `<li><b>Alarm:</b> ${esc(a.navn)} er ${esc(a.retning)} ${da(a.graense)}</li>`).join("")}</ul>` : ""}
+    <ul class="trd-scan">${rows.map((x) => { const [cls, lab] = PILL[x.setup.type] || ["", x.setup.type]; return `<li><div class="trd-top"><span><b>${esc(x.navn)}</b><small>${da(x.setup.kurs)} <em class="${sg(x.setup.dag_pct)}">${x.setup.dag_pct >= 0 ? "+" : ""}${pc(x.setup.dag_pct)}</em> · RSI ${x.setup.rsi ?? "–"}</small></span><i class="ec-pill ${cls}">${lab}</i></div>
+      <p>${esc(x.setup.tekst)}${x.setup.type !== "ingen" ? ` <small>Forslag: stop ${da(x.setup.stop)} · mål ${da(x.setup.maal)}</small>` : ""}</p>
+      ${x.setup.type !== "ingen" ? `<button type="button" class="btn sub sm" data-mk="sim:${esc(x.key || x.navn)}">Test i tidsmaskinen</button>` : ""}</li>`; }).join("")}</ul>
+    ${fejl.length ? `<p class="ec-note">Kunne ikke hente: ${fejl.map(esc).join(", ")}</p>` : ""}`,
+    "", `En opsætning er et mønster i kursen, ikke en anbefaling – test den, før du gør noget. ${esc(FORBEHOLD)}`);
 }
 
 export function paperHtml(v) {
-  return `<div class="bl-kpis">
-      <div><b>${da(v.total, 0)}</b><small>Papirkonto i alt</small></div>
-      <div><b class="${v.afkast_pct >= 0 ? "pos" : "neg"}">${pc(v.afkast_pct)}</b><small>Afkast</small></div>
-      <div><b>${da(v.kontant, 0)}</b><small>Kontant</small></div>
-      <div><b>${v.lukkede ? `${v.vundne}/${v.lukkede}` : "–"}</b><small>Vundne handler</small></div></div>
-    ${v.rows.length ? `<table class="bl-calc"><thead><tr><th>Papir</th><th>Kurs</th><th>Gevinst</th></tr></thead><tbody>${v.rows.map((r) => `<tr><td><b>${esc(r.navn)}</b><small class="muted" style="display:block">${r.antal} stk. à ${da(r.snit)}</small></td><td>${da(r.kurs)}</td><td class="${r.gevinst >= 0 ? "pos" : "neg"}">${da(r.gevinst, 0)}<small style="display:block">${pc(r.pct)}</small></td></tr>`).join("")}</tbody></table>` : `<p style="font-size:13px">Ingen åbne positioner.</p>`}
-    <p class="muted" style="font-size:11.5px">Legepenge – ingen rigtige ordrer. Kurserne regnes i hvert papirs egen valuta uden omregning. ${FORBEHOLD}</p>`;
+  return card("Papirkonto", "legepenge",
+    `<div class="ec-kpis">${kpi(da(v.total, 0), "I alt", "big")}${kpi(`${v.afkast_pct > 0 ? "+" : ""}${pc(v.afkast_pct)}`, "Afkast", sg(v.afkast_pct))}${kpi(da(v.kontant, 0), "Kontant")}${kpi(v.lukkede ? `${v.vundne} af ${v.lukkede}` : "–", "Vundne handler")}</div>
+    ${v.rows.length ? `<div class="ec-sec"><h5>Åbne positioner <em>${v.rows.length}</em></h5><ul class="ec-list two">${v.rows.map((r) => `<li><span><b>${esc(r.navn)}</b><small>${da(r.antal, 0)} stk. à ${da(r.snit)} · nu ${da(r.kurs)}</small></span><span class="r ${sg(r.gevinst)}"><b>${r.gevinst > 0 ? "+" : ""}${da(r.gevinst, 0)}</b><small>${r.pct > 0 ? "+" : ""}${pc(r.pct)}</small></span></li>`).join("")}</ul></div>` : `<p class="ec-note">Ingen åbne positioner. Sig fx "køb 10 novo på papir".</p>`}`,
+    "", `Legepenge – ingen rigtige ordrer. Kurserne regnes i hvert papirs egen valuta uden omregning. ${esc(FORBEHOLD)}`);
 }
 
-// ---------------- Chat-værktøjer ----------------
-export const DEFAULT_WATCH = ["novo", "vestas", "mærsk", "AAPL", "NVDA", "btc"];
+export function newsHtml(navn, ny, items, sym = navn) {
+  const sc = Number(ny.score) || 0, tone = sc > 0.15 ? "ok" : sc < -0.15 ? "bad" : "tjek", stemning = sc > 0.15 ? "Overvejende positiv" : sc < -0.15 ? "Overvejende negativ" : "Blandet";
+  const safe = (u) => (/^https?:\/\//i.test(String(u || "")) ? u : "");
+  return card(navn, `${items.length} nyheder`,
+    `<p class="mk-verdict"><i class="ec-pill ${tone}">${stemning}</i><span>stemning i overskrifterne</span></p>
+    ${ny.opsummering ? `<p class="mk-sum">${esc(ny.opsummering)}</p>` : ""}
+    <ul class="mk-news">${items.map((n) => `<li><i class="mk-dot ${n.sentiment > 0.15 ? "pos" : n.sentiment < -0.15 ? "neg" : ""}"></i><span>${safe(n.url) ? `<a href="${esc(safe(n.url))}" target="_blank" rel="noopener">${esc(n.titel)}</a>` : esc(n.titel)}<small>${esc([n.kilde, n.dato].filter(Boolean).join(" · "))}</small></span></li>`).join("")}</ul>`,
+    `<button type="button" class="btn sm" data-mk="open:${esc(sym)}">Åbn med graf</button>`,
+    `Stemningen er et groft skøn ud fra overskrifter (${esc(ny.metode || "automatisk")}). ${esc(FORBEHOLD)}`);
+}
+
+export function alertsHtml(alerts, prices = {}) {
+  return card("Kursalarmer", `${alerts.filter((x) => !x.ramt).length} aktive`,
+    `<ul class="ec-list two">${alerts.map((x) => `<li><span><b>${esc(x.navn)}</b><small>${esc(x.retning)} ${da(x.graense)}</small></span><span class="r"><b>${x.ramt ? "Ramt" : prices[x.key] ? da(prices[x.key]) : "–"}</b><small>${x.ramt ? `${esc(x.ramt)} ved ${da(x.kurs)}` : prices[x.key] ? "kurs nu" : ""}</small></span></li>`).join("")}</ul>`,
+    "", `Alarmer tjekkes, når du åbner Jarvis, og på dagens lukkekurs, hvis du har slået notifikationer til.`);
+}
+
+export { DEFAULT_WATCH };
 // Tåler en halvt udfyldt post (fx kun `alerts`, hentet fra en anden enhed via synkronisering)
 const T = () => { const t = (state.settings.trader ||= {}); t.watch ||= [...DEFAULT_WATCH]; t.alerts ||= []; t.paper ||= newPaper(); return t; };
 const cache = new Map();   // nøgle → {t, data} (10 min), så scan + simulering ikke henter det samme to gange
@@ -261,7 +279,7 @@ export async function tradeScan(a, api) {
   if (!rows.length) return { ok: false, text: "Jeg kunne ikke hente kurser lige nu – prøv igen om lidt" };
   const sorted = rankSetups(rows), hits = fireAlerts(prices);
   const gode = sorted.filter((x) => x.setup.type !== "ingen");
-  return { ok: true, html: scanHtml(sorted, hits, fejl),
+  return { ok: true, lead: "", html: scanHtml(sorted, hits, fejl),
     text: `Scannet ${rows.length} papirer. ${gode.length ? gode.slice(0, 3).map((x) => `${x.navn}: ${x.setup.tekst} (forslag stop ${da(x.setup.stop)}, mål ${da(x.setup.maal)})`).join("; ") : "Ingen tydelige opsætninger i dag"}.${hits.length ? ` ALARM: ${hits.map((h) => `${h.navn} ${h.retning} ${da(h.graense)}`).join(", ")}.` : ""} ${FORBEHOLD}` };
 }
 
@@ -272,7 +290,7 @@ export async function tradeSim(a, api) {
   const entry = pos(a.entry ?? a.indgang) ?? q.kurs, stop = pos(a.stop) ?? su.stop, target = pos(a.maal ?? a.target) ?? (pos(a.stop) ? entry + 2 * (entry - stop) : su.maal);
   const r = simulate({ closes: q.closes, entry, stop, target, dage: a.dage || 10, runs: 10000 });
   if (!r.ok) return { ok: false, text: r.grund };
-  return { ok: true, html: simHtml(q.navn, r),
+  return { ok: true, lead: "", html: simHtml(q.navn, r),
     text: `${q.navn} afspillet ${r.runs} gange over ${r.dage} handelsdage (${r.retning} ${da(r.entry)}, stop ${da(r.stop)}, mål ${da(r.target)}): rammer målet ${pc(r.p_maal)}, stoppet ${pc(r.p_stop)}, ingen af delene ${pc(r.p_ingen)}. Skal ramme over ${pc(r.break_even_pct)} for at gå i nul. Snit pr. handel ${pc(r.forventet_pct)}. ${FORBEHOLD}` };
 }
 
@@ -283,11 +301,7 @@ export async function tradeNews(a, api) {
   const q = await quote(sym, api), ny = q.nyheder || {}, items = (ny.items || []).filter((n) => n.titel).slice(0, 6);
   if (!items.length) return { ok: true, text: `Jeg fandt ingen friske nyheder om ${q.navn}.` };
   const sc = Number(ny.score) || 0, stemning = sc > 0.15 ? "overvejende positiv" : sc < -0.15 ? "overvejende negativ" : "blandet";
-  const safe = (u) => (/^https?:\/\//i.test(String(u || "")) ? u : "");
-  return { ok: true, html: `<div class="bl-verdict ${sc > 0.15 ? "ok" : sc < -0.15 ? "bad" : "warn"}"><b>${esc(q.navn)}</b> · stemning: ${stemning}</div>
-      ${ny.opsummering ? `<p style="font-size:13px">${esc(ny.opsummering)}</p>` : ""}
-      <ol class="src-list">${items.map((n) => `<li>${safe(n.url) ? `<a href="${esc(safe(n.url))}" target="_blank" rel="noopener">${esc(n.titel)}</a>` : esc(n.titel)}<small class="muted"> · ${esc([n.kilde, n.dato].filter(Boolean).join(" · "))}</small></li>`).join("")}</ol>
-      <p class="muted" style="font-size:11.5px">Stemningen er et groft skøn ud fra overskrifter (${esc(ny.metode || "automatisk")}). ${FORBEHOLD}</p>`,
+  return { ok: true, lead: "", html: newsHtml(q.navn, ny, items, sym),
     text: `${q.navn}: stemningen i ${items.length} nyheder er ${stemning}.${ny.opsummering ? " " + ny.opsummering : ""} Seneste: ${items.slice(0, 3).map((n) => `"${n.titel}" (${n.kilde || "ukendt kilde"})`).join("; ")}. ${FORBEHOLD}` };
 }
 
@@ -315,7 +329,7 @@ export async function tradeRisk(a, api) {
   const r = positionSize({ konto, risiko_pct: pos(a.risiko_pct) ?? 1, entry, stop, target, max_pos_pct: pos(a.max_pos_pct) ?? 25 });
   if (r.ok && forslag) r.advarsler.unshift(`Du gav intet stop – jeg har brugt mit forslag: stop ${da(stop)}, mål ${da(target)}`);
   if (!r.ok) return { ok: false, text: r.grund };
-  return { ok: true, html: riskHtml(r, navn),
+  return { ok: true, lead: "", html: riskHtml(r, navn),
     text: `${navn ? navn + ": " : ""}køb højst ${r.antal} stk. (${da(r.beloeb, 0)}, ${pc(r.andel_pct)} af kontoen). Største tab ved stop: ${da(r.max_tab, 0)} (${pc(r.risiko_pct)} af kontoen).${r.rr != null ? ` Gevinst/risiko ${da(r.rr)}.` : ""}${r.advarsler.length ? " Bemærk: " + r.advarsler.join(". ") + "." : ""} ${FORBEHOLD}` };
 }
 
@@ -342,8 +356,7 @@ export async function tradeAlert(a, api) {
   const prices = {};
   for (const x of aktive.slice(0, 8)) { try { const q = await quote(x.symbol || x.key, api); prices[x.key] = q.kurs; } catch { /* springes over */ } }
   const hits = fireAlerts(prices);
-  const linje = (x) => `<tr><td>${esc(x.navn)}</td><td>${x.retning} ${da(x.graense)}</td><td>${x.ramt ? `ramt ${esc(x.ramt)} ved ${da(x.kurs)}` : prices[x.key] ? `kurs ${da(prices[x.key])}` : "–"}</td></tr>`;
-  return { ok: true, html: `<table class="bl-calc"><tbody>${t.alerts.map(linje).join("")}</tbody></table>`,
+  return { ok: true, html: alertsHtml(t.alerts, prices),
     text: hits.length ? `ALARM: ${hits.map((h) => `${h.navn} er ${h.retning} ${da(h.graense)} (kurs ${da(h.kurs)})`).join("; ")}.` : `Ingen alarmer udløst. ${aktive.length} aktive.` };
 }
 
@@ -372,6 +385,6 @@ export async function tradePaper(a, api) {
   for (const [key, p] of Object.entries(t.paper.pos)) if (prices[key] == null) { try { prices[key] = (await quote(p.symbol || key, api)).kurs; } catch { /* bruger snitkurs */ } }
   remember(prices);
   const v = paperValue(t.paper, prices);
-  return { ok: true, html: paperHtml(v),
+  return { ok: true, lead: besked, html: paperHtml(v),
     text: `${besked}Papirkonto: ${da(v.total, 0)} (${v.afkast_pct >= 0 ? "+" : ""}${pc(v.afkast_pct)}), kontant ${da(v.kontant, 0)}, ${v.rows.length} åbne positioner${v.lukkede ? `, ${v.vundne} af ${v.lukkede} lukkede handler vundet` : ""}. Legepenge – ingen rigtige ordrer.` };
 }

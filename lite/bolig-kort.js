@@ -12,35 +12,46 @@ const LEAFLET = "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/";
 const SLOW = { timeoutMs: 120000 };
 
 // ---------------- Læs mange boliger fra en søgeside (ren funktion) ----------------
-const ADR = /^([A-ZÆØÅ][A-Za-zÆØÅæøåéü .'-]{1,40}?\s\d{1,4}[A-Za-z]?(?:,\s*(?:\d{1,2}\.?\s*(?:th|tv|mf|sal)?\.?|st\.?\s*(?:th|tv|mf)?\.?))?)(?:,\s*(\d{4}\s+[A-ZÆØÅ][\wæøåÆØÅ .-]+))?\s*$/;
+// "Vestergade 12", "Søndersøvej 4, 1. th", "Østervang 19, Sparkær" (stednavn), "Mosegårdsvej 25 - 31, Sparkær" – evt. med ", 8800 Viborg" på samme linje
+const ADR = /^([A-ZÆØÅ][A-Za-zÆØÅæøåéü .'-]{1,40}?\s\d{1,4}\s?[A-Za-z]?(?:\s?-\s?\d{1,4})?(?:,\s*(?:\d{1,2}\.?\s*(?:th|tv|mf|sal)?\.?|st\.?\s*(?:th|tv|mf)?\.?))?)(?:,\s*([A-ZÆØÅ][A-Za-zÆØÅæøå .-]{1,30}))?(?:,\s*(\d{4}\s+[A-ZÆØÅ][\wæøåÆØÅ .-]+))?\s*$/;
 const POST = /^(\d{4})\s+([A-ZÆØÅ][\wæøåÆØÅ .-]+)$/;
+const PRIS = /^(?:kr\.?\s*)?(\d{1,2}[.\s]\d{3}[.\s]\d{3})\s*(?:kr\.?|,-)?$/i;
 const n = (s) => Number(String(s).replace(/\./g, "").replace(/\s/g, "").replace(",", ".")) || 0;
 
 export function parseListings(text) {
-  const lines = String(text || "").replace(/ /g, " ").split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  const lines = String(text || "").replace(/ /g, " ").split(/\n+/).map((l) => l.trim()).filter(Boolean);
   const starts = [];
   for (let i = 0; i < lines.length; i++) {
     const m = lines[i].match(ADR);
     if (!m) continue;
-    const post = m[2] || (lines[i + 1]?.match(POST) ? lines[i + 1] : "") || (lines[i + 2]?.match(POST) ? lines[i + 2] : "");
-    if (post) starts.push({ i, adresse: `${m[1]}, ${post}`.replace(/\s+/g, " ") });
+    const post = m[3] || (lines[i + 1]?.match(POST) ? lines[i + 1] : "") || (lines[i + 2]?.match(POST) ? lines[i + 2] : "");
+    if (!post) continue;
+    // Boliga m.fl. skriver prisen LIGE FØR adressen ("1.295.000 kr." / "Klintevej 3" / "8800 Viborg") – så hører den til denne bolig
+    let pre = -1; for (let k = i - 1; k >= Math.max(0, i - 3); k--) { if (PRIS.test(lines[k])) { pre = k; break; } if (lines[k].match(ADR) || POST.test(lines[k])) break; }
+    starts.push({ i, pre, adresse: `${m[1].replace(/\s?-\s?\d{1,4}$/, "")}, ${post}`.replace(/\s+/g, " ") });
   }
+  const foer = starts.length > 0 && starts.filter((s) => s.pre >= 0).length >= starts.length * 0.6;     // sidens opbygning: pris før adresse?
+  const from = (s) => (foer && s.pre >= 0 ? s.pre : s.i);
   const out = [], seen = new Set();
   starts.forEach((s, k) => {
-    const chunk = lines.slice(s.i, starts[k + 1]?.i ?? Math.min(lines.length, s.i + 25)).join("\n");
+    const next = starts[k + 1];
+    const chunk = lines.slice(from(s), next ? from(next) : Math.min(lines.length, s.i + 25)).join("\n");
     const prices = [...chunk.matchAll(/(\d{1,2}[.\s]\d{3}[.\s]\d{3})\s*kr/gi)].map((m) => n(m[1]));
     const pris = prices.find((p) => p >= 200000) || 0;      // første pris = udbudsprisen (reklamer o.l. kommer efter)
+    const erGrund = /^(helårsgrund|fritidsgrund|sommerhusgrund|byggegrund|grund)$/im.test(chunk);
     const m2s = [...chunk.matchAll(/(grund\w*\s*[:\-]?\s*)?(\d{1,3}(?:\.\d{3})?|\d{2,5})\s*(?:m²|m2|kvm)/gi)].map((m) => ({ grund: !!m[1], v: n(m[2]) }));
     let bolig = m2s.find((x) => !x.grund && x.v >= 20 && x.v <= 600)?.v || 0;
     let grund = m2s.find((x) => x.grund)?.v || m2s.filter((x) => !x.grund && x.v > bolig && x.v >= 150).map((x) => x.v)[0] || 0;
     const aar = (chunk.match(/(?:opført|bygget|byggeår)\D{0,6}((?:17|18|19|20)\d{2})/i) || [])[1];
     const em = (chunk.match(/energi[\wæøå]*\s*[:\-]?\s*([A-G])\b/i) || chunk.match(/\b([A-G])(?:2010|2015|2020)?\s*energi/i) || [])[1];
-    const dage = (chunk.match(/(\d{1,4})\s*dage?\b/i) || [])[1];
+    // Liggetid: "143 dage", "12 dg.", "8 md.", "2 år"
+    const lt = chunk.match(/(?:^|\n|\s)(\d{1,4})\s*(dage?|dg|md|mdr|måneder?|år)\.?(?=\n|$|\s*·)/i);
+    const dage = lt ? Math.round(+lt[1] * (/^d/i.test(lt[2]) ? 1 : /^m/i.test(lt[2]) ? 30 : 365)) : 0;
     const key = s.adresse.toLowerCase();
-    if (!pris || seen.has(key)) return;
+    if (!pris || seen.has(key) || erGrund) return;           // grunde uden hus er ikke en renoveringscase
     seen.add(key);
     out.push({ adresse: s.adresse, pris, boligareal: bolig, grund, opfoert: aar ? +aar : 0, energimaerke: em ? em.toUpperCase() : "",
-      dage_til_salg: dage ? +dage : 0, prisfald: /prisfald|nedsat|reduceret|ny pris/i.test(chunk) ? 1 : 0 });
+      dage_til_salg: dage, prisfald: /prisfald|nedsat|reduceret|ny pris/i.test(chunk) ? 1 : 0 });
   });
   return out;
 }
@@ -64,6 +75,10 @@ export function loadLeaflet() {
     document.head.appendChild(js);
   }));
 }
+
+/** Tekst til chatten: komplet renoveringsplan (materialer, maskiner, budget) for én bolig. */
+export const planAsk = (b) => `Lav en komplet handlingsplan for renoveringen af ${b.adresse} (reno_plan): ${b.boligareal || "?"} m²${b.opfoert ? `, opført ${b.opfoert}` : ""}${b.energimaerke ? `, energimærke ${b.energimaerke}` : ""}.`;
+if (typeof document !== "undefined") document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-bkplan]"); if (b) dispatchEvent(new CustomEvent("jarvis:ask", { detail: b.dataset.bkplan })); });
 
 export const scoreColor = (s) => (s == null ? "#8a8f98" : s >= 70 ? "#2fb67c" : s >= 55 ? "#9bc53d" : s >= 40 ? "#f0b429" : "#e5484d");
 
@@ -134,8 +149,8 @@ export function openCase(b) {
   if (!b) return;
   const s = S();
   s.case = { adresse: b.adresse, koebspris: b.pris, boligareal: b.boligareal, grund: b.grund || undefined, m2pris: s.scan?.m2pris || undefined,
-    tilbyg_m2: b.vurdering?.tilbyg_m2 || 0, renovering: b.vurdering?.renovering || 0 };
-  s.kilder = { koebspris: "søgesiden", boligareal: "søgesiden", m2pris: "kommunens gennemsnit" }; s.adresse = b.adresse;
+    tilbyg_m2: b.vurdering?.tilbyg_m2 || 0, renovering: b.vurdering?.renovering || 0, standard: b.vurdering?.standard > 1 ? b.vurdering.standard : undefined, opfoert: b.opfoert || undefined, energimaerke: b.energimaerke || undefined };
+  s.kilder = { koebspris: "søgesiden", boligareal: "søgesiden", m2pris: "kommunens gennemsnit", ...(b.vurdering?.renovering ? { renovering: "handlingsplanen" } : {}), ...(b.vurdering?.standard > 1 ? { standard: "handlingsplanen" } : {}) }; s.adresse = b.adresse;
   state.settings.boligMode = "case"; save("settings");
   dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Regn købscasen for ${b.adresse} (pris ${b.pris} kr, ${b.boligareal} m², grund ${b.grund || "?"} m²) og sig hvad jeg skal byde.` }));
 }
@@ -153,13 +168,13 @@ export function resultsHtml(r, { kortId = "" } = {}) {
     ${top.length ? `<ol class="bk-list">${top.slice(0, 12).map((b, i) => { const v = b.vurdering; return `<li class="bk-item">
         <span class="bk-score" style="--sc:${scoreColor(v.score)}">${v.score}</span>
         <div class="bk-body"><b>${esc(b.adresse)}</b><div class="bk-sub">${mio(b.pris)} · ${b.boligareal || "?"} m²${b.grund ? ` · grund ${b.grund} m²` : ""}${b.opfoert ? ` · ${b.opfoert}` : ""}${b.energimaerke ? ` · ${esc(b.energimaerke)}` : ""}${b.lokalplan ? ` · lokalplan ${esc(b.lokalplan)}` : ""}</div>
-          <div class="bk-nums"><span>Margin <b>${String(v.margin_pct).replace(".", ",")} %</b></span><span>Fortjeneste <b>${mio(v.fortjeneste)}</b></span><span>Maks. bud <b>${mio(v.maks_bud)}</b></span>${v.tilbyg_m2 ? `<span>+${v.tilbyg_m2} m²</span>` : ""}</div>
+          <div class="bk-nums"><span>Margin <b>${String(v.margin_pct).replace(".", ",")} %</b></span><span>Fortjeneste <b>${mio(v.fortjeneste)}</b></span><span>Maks. bud <b>${mio(v.maks_bud)}</b></span><span>Renovering <b>${mio(v.renovering)}</b></span>${v.tilbyg_m2 ? `<span>+${v.tilbyg_m2} m²</span>` : ""}</div>
           <div class="bk-why">${esc(v.hvorfor.join(" · "))}</div>
-          <button type="button" class="btn sub sm" data-bkcase="${list.indexOf(b)}">Regn casen</button></div></li>`; }).join("")}</ol>`
+          <div class="bk-act"><button type="button" class="btn sub sm" data-bkcase="${list.indexOf(b)}">Regn casen</button><button type="button" class="btn ghost sm" data-bkplan="${esc(planAsk(b))}">Handlingsplan</button></div></div></li>`; }).join("")}</ol>`
       : `<p class="muted" style="font-size:13px">${list.length ? "Boligerne mangler pris eller areal." : "Ingen boliger i området endnu. Send en søgeside fra Boligsiden/Boliga med bogmærket – eller indsæt listen – så gennemgår Jarvis dem alle."}</p>`}
     ${r.ikke_fundet?.length ? `<p class="muted" style="font-size:12px">Kunne ikke finde: ${esc(r.ikke_fundet.join(", "))}</p>` : ""}
     ${r.uden_for ? `<p class="muted" style="font-size:12px">${r.uden_for} bolig(er) lå uden for området og er sorteret fra.</p>` : ""}
-    <p class="muted bl-src">Overslag: områdets gennemsnitlige m²-pris, renovering efter energimærke/alder, byggeret fra lokalplan (ellers BR18), ca. 6 % handelsomkostninger. Kilder: ${esc(r.kilde || "")}. Tjek altid den konkrete bolig.</p>`;
+    <p class="muted bl-src">Overslag: områdets gennemsnitlige m²-pris, renovering fra handlingsplanen (${r.reno_mode === "haandvaerker" ? "håndværkere" : "du laver selv arbejdet"}), byggeret fra lokalplan (ellers BR18), ca. 6 % handelsomkostninger. Kilder: ${esc(r.kilde || "")}. Tjek altid den konkrete bolig.</p>`;
 }
 
 // Kort i chatten: tegnes, når et .bl-map-element dukker op
@@ -191,16 +206,38 @@ export async function areaScan(a, deps) {
   if (s.pendingListText) s.pendingListText = "";
   let boliger = Array.isArray(a.boliger) ? a.boliger : txt ? parseListings(txt) : [];
   if (txt && boliger.length < 2 && String(txt).length > 400 && deps.generate) { try { boliger = await parseListingsAI(txt, deps.generate); } catch { /* reglerne må række */ } }
-  if (!boliger.length && s.boliger?.length) boliger = s.boliger;      // genbrug sidste søgeside
-  const r = await deps.api.post("/api/property/area-scan", { omraade: area, boliger: boliger.slice(0, 40), kategori: a.kategori || s.kat || "hus",
+  let hentet = null, hentFejl = "";
+  const navn = typeof a.omraade === "string" ? a.omraade : area.navn || area.omraade || s.kortSoeg || "";
+  const nytOmraade = !s.boliger?.length || s.boligerOmraade !== String(navn);   // også en gammel liste uden kendt område
+  if (!boliger.length && !txt && navn && deps.get && (nytOmraade || a.hent_selv)) {   // Jarvis henter selv annoncerne (serverbrowseren)
+    try {
+      hentet = await deps.get(`/api/property/annoncer?${new URLSearchParams({ omraade: String(navn) })}`);
+      boliger = parseListings(hentet.tekst);
+      if (boliger.length < 2 && deps.generate) { try { boliger = await parseListingsAI(hentet.tekst, deps.generate); } catch { /* reglerne må række */ } }
+    } catch (e) { hentFejl = e?.message || String(e); }
+  }
+  const pnNavn = (String(navn).match(/\b[1-9]\d{3}\b/) || [])[0];
+  const andetOmraade = navn && (s.boligerOmraade ? s.boligerOmraade !== String(navn)
+    : !!pnNavn && !(s.boliger || []).some((b) => String(b.adresse || "").includes(pnNavn)));   // gammel liste: samme postnummer?
+  if (!boliger.length && s.boliger?.length && !andetOmraade) boliger = s.boliger;      // genbrug sidste søgeside (samme område)
+  const mode = a.reno_mode || s.renoMode || "selv", geo = (s.geo ||= {});
+  const { renoQuick, planKey } = await import("./reno-plan.js");
+  const send = boliger.slice(0, 40).map((b) => { const g = geo[planKey(b.adresse)], q = b.boligareal > 0 ? renoQuick(b, mode) : null;
+    return { ...b, ...(g ? { lat: g[0], lon: g[1] } : {}), ...(q || {}) }; });
+  const r = await deps.api.post("/api/property/area-scan", { omraade: area, boliger: send, kategori: a.kategori || s.kat || "hus",
     maal_margin: Number(a.maal_margin) || 15, max_pris: Number(a.max_pris) || 0 }, SLOW);
   s.kortOmraade = area.type ? area : { omraade: area.omraade, radius_m: area.radius_m };
-  s.boliger = boliger; s.scan = { ...r, tid: Date.now() }; save("settings");
+  for (const b of r.boliger || []) if (b.lat && b.lon) geo[planKey(b.adresse)] = [b.lat, b.lon];      // næste gennemgang slipper for adresseopslag
+  const gk = Object.keys(geo); if (gk.length > 400) gk.slice(0, gk.length - 400).forEach((k) => delete geo[k]);
+  s.boliger = boliger; s.scan = { ...r, reno_mode: mode, tid: Date.now() };
+  if (navn && (hentet || txt)) s.boligerOmraade = String(navn);
+  save("settings");
   const top = (r.boliger || []).filter((b) => b.vurdering?.score != null).slice(0, 3);
   const text = top.length
     ? `${r.boliger.length} boliger gennemgået i ${r.kommune || "området"} (${r.m2pris ? r.m2pris.toLocaleString("da-DK") + " kr/m²" : "ukendt m²-pris"}). Bedste cases: ${top.map((b, i) => `${i + 1}) ${b.adresse} – score ${b.vurdering.score}, margin ${b.vurdering.margin_pct} %, maks. bud ${Math.round(b.vurdering.maks_bud / 1000)}k`).join("; ")}.`
-    : `Området ${r.kommune ? `i ${r.kommune} ` : ""}er sat (${r.m2pris ? r.m2pris.toLocaleString("da-DK") + " kr/m²" : "ingen markedstal"}). Send en søgeside fra Boligsiden/Boliga med bogmærket, så gennemgår jeg alle boligerne.`;
-  return { ok: true, text, html: resultsHtml(r, { kortId: "bk" + Date.now().toString(36) }), openPage: "bolig" };
+    : `Området ${r.kommune ? `i ${r.kommune} ` : ""}er sat (${r.m2pris ? r.m2pris.toLocaleString("da-DK") + " kr/m²" : "ingen markedstal"}). ${hentFejl ? `Jeg kunne ikke hente annoncerne selv (${hentFejl}). ` : ""}Send en søgeside fra Boligsiden/Boliga med bogmærket, så gennemgår jeg alle boligerne.`;
+  const kilde = hentet && boliger.length ? ` (hentet selv fra ${hentet.kilde})` : "";
+  return { ok: true, text: text + (top.length ? kilde : ""), html: resultsHtml(r, { kortId: "bk" + Date.now().toString(36) }), openPage: "bolig" };
 }
 
 // ---------------- Siden: Kort og områder ----------------
@@ -213,19 +250,23 @@ export async function renderKort(host) {
     <div class="bk-map bk-map-big" id="bkMap"></div>
     <div class="bk-bar"><input id="bkMax" type="number" inputmode="numeric" placeholder="Maks. pris (valgfri)" value="${s.maxPris || ""}" aria-label="Maks. pris"/>
       <select id="bkKat" aria-label="Boligtype"><option value="hus">Hus</option><option value="lejlighed">Ejerlejlighed</option><option value="fritidshus">Fritidshus</option></select>
+      <select id="bkMode" aria-label="Hvem laver renoveringen"><option value="selv">Jeg laver selv arbejdet</option><option value="haandvaerker">Håndværkere laver arbejdet</option></select>
       <button class="btn sm" id="bkScan" type="button" ${on ? "" : "disabled"}>Find de bedste cases</button></div>
     <details class="bk-in" ${s.boliger?.length ? "" : "open"}><summary>Boliger at gennemgå (${s.boliger?.length || 0})</summary>
-      <p class="muted" style="font-size:12.5px">Åbn en søgning på Boligsiden/Boliga for området og tryk på dit "Send til Jarvis"-bogmærke – eller kopiér søgesiden og indsæt den her. Jarvis gennemgår alle boligerne: lokalplan, byggeret, markedspris, renovering og maks. bud.</p>
+      <p class="muted" style="font-size:12.5px">Åbn en søgning på Boligsiden/Boliga for området og tryk på dit "Send til Jarvis"-bogmærke – eller kopiér søgesiden og indsæt den her. Jarvis gennemgår alle boligerne: lokalplan, byggeret, markedspris, renovering og maks. bud. <a href="#" id="bkHow">Sådan laver du bogmærket</a></p>
       <textarea id="bkTxt" rows="4" placeholder="Indsæt søgesiden eller en liste med boliger"></textarea>
       <button class="btn sub sm" id="bkRead" type="button">Læs boligerne</button></details>
     <div id="bkOut">${s.scan ? resultsHtml(s.scan) : ""}</div>
     ${on ? "" : `<p class="muted">Log ind under Konto for at gennemgå områder.</p>`}</div>`;
-  $("#bkKat").value = s.kat || "hus";
+  $("#bkKat").value = s.kat || "hus"; $("#bkMode").value = s.renoMode === "haandvaerker" ? "haandvaerker" : "selv";
+  $("#bkMode").onchange = (e) => { s.renoMode = e.target.value; save("settings"); };
   const el = $("#bkMap");
   let area = s.kortOmraade?.type ? s.kortOmraade : null;
   const M = await mountMap(el, { area, boliger: s.scan?.boliger, editable: true, boligerRef: () => S().scan?.boliger,
     onArea: (a) => { area = a; s.kortOmraade = a; save("settings"); } }).catch((e) => { el.innerHTML = `<p class="muted">${esc(e.message)}</p>`; return null; });
+  if (!el.isConnected) return;   // man er gået til en anden side, mens kortet blev hentet
   attachAddressSuggest($("#bkQ"), { types: "alle", onPick: () => $("#bkFind")?.click() });
+  $("#bkHow").onclick = (e) => { e.preventDefault(); document.querySelector('[data-blm="case"]')?.click(); setTimeout(() => { const d = document.querySelector(".bl-send"); if (d) { d.open = true; d.scrollIntoView({ block: "start" }); } }, 80); };
   $("#bkR").oninput = (e) => { s.radiusKm = +e.target.value; $("#bkRv").textContent = `${s.radiusKm} km`; save("settings"); };
   $("#bkFind").onclick = async () => {
     const q = $("#bkQ").value.trim(); if (!q) return toast("Skriv et postnummer eller en by");
@@ -248,7 +289,7 @@ export async function renderKort(host) {
     const b = e.target; b.disabled = true; b.textContent = s.boliger?.length ? `Gennemgår ${s.boliger.length} boliger…` : "Henter området…";
     try {
       const r = await areaScan({ omraade: area || $("#bkQ").value.trim(), radius_km: s.radiusKm, max_pris: s.maxPris, kategori: s.kat },
-        { api: { post: (p, body, o) => api(p, { method: "POST", body, ...o }) } });
+        { api: { post: (p, body, o) => api(p, { method: "POST", body, ...o }) }, get: (p) => api(p, SLOW) });
       $("#bkOut").innerHTML = resultsHtml(S().scan); M?.setBoliger(S().scan.boliger); if (area) M?.setArea(area);
       if (!r.ok) toast(r.text);
     } catch (err) { $("#bkOut").innerHTML = `<p class="muted">⚠️ ${esc(err.message)}</p>`; }

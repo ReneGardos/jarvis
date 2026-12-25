@@ -1,4 +1,5 @@
-import { roofPlan, buildRoof, roofHeightAt } from "./roof3d.js";
+import { roofPlan, buildRoof, roofHeightAt, REM, roofOH, roofModels, slabRects } from "./roof3d.js";
+import { roofThickness } from "./cad-build.js";
 // CAD-motor: parametrisk bygningsmodel → præcis geometri → DXF (2D + 3D), IFC4 og OBJ.
 // Alle mål i millimeter. Akseparallelle vægge (vandret/lodret), som dækker langt de fleste boligplaner.
 // Rene funktioner uden afhængigheder, så geometrien kan testes eksakt (node --test).
@@ -54,9 +55,78 @@ export const SCHEMA = `Du laver bygningsmodeller til CAD. Svar KUN med JSON i de
 Regler: ydervægge type "ext" (tykkelse 300), indervægge "int" (108). Åbninger: "pos" = afstand i mm fra vægstart til midten, "sill" = brystningshøjde (0 for døre, 900 for vinduer). Tag: "type" kan være "gable" (gavltag), "hip" (valmtag), "mono" (ensidet/pulttag, fx carport/skur) eller "flat" (fladt). Luk ydervæggene i en sammenhængende ring. Placer labels midt i rummene. Brug kun tal uden enheder.`;
 
 /** Deterministisk materiale-/mængdeberegning (ikke overladt til sprogmodellen). Alle arealer i m², volumen i m³. */
+// Flere etager: modellen tegnes som ét plan (stueplanet), og "floors" stabler den. Ydervæggene får fuld højde,
+// vinduerne gentages på hver etage (døre bliver til vinduer ovenpå), og et etagedæk på DECK mm lægges imellem.
+export const DECK = 300;
+// Åbninger samlet i lodrette søjler (samme plads på væggen, forskellig højde), så væggen kan deles rigtigt rundt om vinduer over hinanden
+export function openingColumns(openings, len = Infinity) {
+  const cols = [];
+  for (const o of [...(openings || [])].sort((p, q) => p.pos - q.pos || (p.sill || 0) - (q.sill || 0))) {
+    const a = Math.max(0, o.pos - o.width / 2), b = Math.min(len, o.pos + o.width / 2); if (b <= a) continue;
+    const gap = { z0: o.sill || 0, z1: (o.sill || 0) + o.height, o }, last = cols[cols.length - 1];
+    if (last && a < last.b - 1) { last.a = Math.min(last.a, a); last.b = Math.max(last.b, b); last.gaps.push(gap); } else cols.push({ a, b, gaps: [gap] });
+  }
+  for (const c of cols) c.gaps.sort((p, q) => p.z0 - q.z0);
+  // Vinduer, der kun delvist står over hinanden, deles i strimler. Ellers forsvinder væggen ved siden af det smalle eller forskudte vindue
+  return cols.flatMap((c) => {
+    const kant = (g) => [Math.max(0, g.o.pos - g.o.width / 2), Math.min(len, g.o.pos + g.o.width / 2)], ks = [...new Set(c.gaps.flatMap(kant).map((v) => Math.round(v * 10) / 10))].sort((p, q) => p - q); if (ks.length <= 2) return [c];
+    return ks.slice(1).map((b, i) => ({ a: ks[i], b, gaps: c.gaps.filter((g) => { const [p, q] = kant(g); return p < b - 0.2 && q > ks[i] + 0.2; }) })).filter((s) => s.gaps.length && s.b - s.a > 0.5);
+  });
+}
+export function floorsOf(m) { return Math.max(1, Math.min(3, Math.round(m?.floors || 1))); }
+// Standard for en øvre etage: stueplanets vinduer gentaget, døre bliver til vinduer (mål regnes fra etagens eget gulv)
+export function upperOpenings(o) {
+  const door = o.type === "door";
+  return { ...o, type: door ? "window" : o.type, style: door ? undefined : o.style, height: door ? Math.min(1300, o.height) : o.height, sill: door ? 900 : o.sill || 0 };
+}
+/** Udestuer/lette tilbygninger (roofParts med tilbyg) er altid i ét plan, også når huset har flere etager. */
+export function annexRects(m) { return (m?.roofParts || []).filter((r) => r.tilbyg && r.x1 > r.x0 && r.y1 > r.y0); }
+const inRect = (r, x, y, pad) => x > r.x0 - pad && x < r.x1 + pad && y > r.y0 - pad && y < r.y1 + pad;
+/** Hører ydervæggen til en udestue? (dens midte ligger på udestuens kant) */
+export function isAnnexWall(m, w, rects = annexRects(m)) { const x = (w.x1 + w.x2) / 2, y = (w.y1 + w.y2) / 2; return w.type !== "int" && rects.some((r) => (r.floej ? paaKant(r, w, x, y) : inRect(r, x, y, 450))); }
+// En fløjs vægge ligger præcis på fløjens kant. Husets egne vægge i forlængelse af fløjen hører ikke med
+const paaKant = (r, w, x, y) => (Math.abs(w.x1 - w.x2) < 5 ? (Math.abs(x - r.x0) < 30 || Math.abs(x - r.x1) < 30) && y > r.y0 + 10 && y < r.y1 - 10 : (Math.abs(y - r.y0) < 30 || Math.abs(y - r.y1) < 30) && x > r.x0 + 10 && x < r.x1 - 10);
+/**
+ * Hvor udestuen støder op til huset, mangler husets øvre etager en ydervæg (i stueplan er der en indervæg eller åbent).
+ * Returnerer vægstykker langs de kanter af udestuen, der ikke har en ydervæg: [{ x1, y1, x2, y2 }].
+ */
+export function annexSeams(m, rects = annexRects(m)) {
+  const out = [], ext = (m?.walls || []).filter((w) => w.type !== "int"), ints = (m?.walls || []).filter((w) => w.type === "int");
+  const along = (ws, v, k, a, z, tol) => ws.filter((w) => (v ? Math.abs(w.x1 - w.x2) < 5 && Math.abs(w.x1 - k) <= tol : Math.abs(w.y1 - w.y2) < 5 && Math.abs(w.y1 - k) <= tol) && Math.min(Math.max(v ? w.y1 : w.x1, v ? w.y2 : w.x2), z) - Math.max(Math.min(v ? w.y1 : w.x1, v ? w.y2 : w.x2), a) > (z - a) * 0.5);
+  for (const r of rects) for (const [v, k, a, z] of [[false, r.y0, r.x0, r.x1], [false, r.y1, r.x0, r.x1], [true, r.x0, r.y0, r.y1], [true, r.x1, r.y0, r.y1]]) {
+    const tol = r.floej ? 30 : 500; if (along(ext, v, k, a, z, tol).length) continue;                      // fri kant: udestuens egen (lave) ydervæg
+    const iw = along(ints, v, k, a, z, tol)[0], kk = iw ? (v ? iw.x1 : iw.y1) : k, pad = (ext.find((w) => !isAnnexWall(m, w, rects))?.thickness || 300) / 2;   // læg væggen oven på indervæggen, hvis der er en
+    out.push(v ? { x1: kk, y1: a - pad, x2: kk, y2: z + pad } : { x1: a - pad, y1: kk, x2: z + pad, y2: kk });
+  }
+  return out;
+}
+export function stacked(m) {
+  const n = floorsOf(m); if (!m || n < 2 || m._stacked) return m;
+  const H = m.wallHeight || 2600, step = H + DECK, ext = (m.walls || []).filter((w) => w.type !== "int"), ints = (m.walls || []).filter((w) => w.type === "int");
+  const ax = annexRects(m), extT = ext.find((w) => !isAnnexWall(m, w, ax))?.thickness || 300;
+  const walls = ext.map((w, i) => {
+    if (ax.length && isAnnexWall(m, w, ax)) return { ...w, h: H, annex: true };   // udestuen bliver i ét plan
+    const extra = [];
+    for (let k = 1; k < n; k++) {
+      const own = m.levels?.[k]?.ext?.[i], ops = own || (w.openings || []).map(upperOpenings);
+      for (const o of ops) extra.push({ ...o, sill: (o.sill || 0) + step * k, floor: k });
+    }
+    return extra.length ? { ...w, openings: [...(w.openings || []), ...extra] } : w;
+  });
+  // Indervægge: hver etage har sine egne (øvre etager arver stueplanets, indtil de er tegnet om)
+  for (const w of ints) walls.push({ ...w, h: H });
+  const inAnnex = (w) => ax.some((r) => inRect(r, (w.x1 + w.x2) / 2, (w.y1 + w.y2) / 2, -200));
+  for (let k = 1; k < n; k++) for (const w of m.levels?.[k]?.walls || ints) if (!inAnnex(w)) walls.push({ ...w, z0: step * k, h: H, floor: k });
+  // Husets facade over udestuens tag: fra første dæk og op til tagfoden ("facade" = tegnes som ydervæg, men tæller ikke med i husets omrids)
+  for (const s of annexSeams(m, ax)) walls.push({ ...s, type: "int", facade: true, thickness: extT, openings: [], z0: H, h: (H + DECK) * (n - 1), floor: 1 });
+  return { ...m, walls, wallHeight: H * n + DECK * (n - 1), floorHeight: H, _stacked: true };
+}
+/** Areal (m²) af bygningsdele i ét plan (udestue, garage, fløj) – de tæller kun med i stueetagen. */
+export const lavAreal = (m) => annexRects(m).reduce((s, r) => s + ((r.x1 - r.x0) * (r.y1 - r.y0)) / 1e6, 0);
 export function estimate(m) {
+  const floors = floorsOf(m), baseH = m?._stacked ? m.floorHeight : m?.wallHeight; m = stacked(m);
   const H = (m.wallHeight || 2600) / 1000;
-  let extLen = 0, intLen = 0, extOpen = 0, intOpen = 0, winN = 0, winArea = 0, doorN = 0, doorArea = 0, wallVol = 0;
+  let extLen = 0, extArea = 0, intLen = 0, extOpen = 0, intOpen = 0, winN = 0, winArea = 0, doorN = 0, doorArea = 0, wallVol = 0;
   for (const w of m.walls || []) {
     let g; try { g = wallGeom(w); } catch { continue; }
     const L = g.len / 1000, t = (w.thickness || (w.type === "ext" ? 300 : 108)) / 1000;
@@ -65,15 +135,19 @@ export function estimate(m) {
       const a = ((o.width || 0) / 1000) * ((o.height || 0) / 1000); oArea += a;
       if (o.type === "door") { doorN++; doorArea += a; } else { winN++; winArea += a; }
     }
-    if (w.type === "int") { intLen += L; intOpen += oArea; } else { extLen += L; extOpen += oArea; }
-    wallVol += Math.max(0, L * H - oArea) * t;
+    const wH = w.h ? w.h / 1000 : H;
+    // Ydervægsflade regnes pr. væg: en udestue er kun én etage høj, og husets facade over den tæller som ydervæg
+    if (w.facade) extArea += L * wH;
+    else if (w.type === "int") { intLen += L * (wH / H); intOpen += oArea; } else { extLen += L; extArea += L * wH; extOpen += oArea; }
+    wallVol += Math.max(0, L * wH - oArea) * t;
   }
   const b = bounds(m), fw = b.w / 1000, fd = b.d / 1000, plan = roofPlan(m);
   // husets rigtige form (L, T …) – ikke den omskrevne firkant
   const foot = plan ? plan.parts.reduce((q, r) => q + ((r.x1 - r.x0) * (r.y1 - r.y0)) / 1e6, 0) : fw * fd;
   const roof = m.roof || { type: "flat" }, oh = (roof.overhang ?? 400) / 1000;
   let roofArea;
-  if (plan) roofArea = buildRoof(m, plan, () => 0, () => {}).area;
+  if (plan && !roof.ingen) roofArea = buildRoof(m, plan, () => 0, () => {}).area;
+  else if (roof.ingen) roofArea = 0;   // et rum inde i en bygning har intet tag
   else if (roof.type === "flat") roofArea = (fw + 2 * oh) * (fd + 2 * oh);
   else {
     const pitch = (roof.pitch ?? 30) * Math.PI / 180;
@@ -83,16 +157,21 @@ export function estimate(m) {
   }
   const r1 = (v) => Math.round(v * 10) / 10;
   return {
-    footprintArea: r1(foot), perimeter: r1(extLen), wallHeight: H,
-    extWallArea: r1(extLen * H - extOpen), intWallArea: r1(intLen * H - intOpen),
+    footprintArea: r1(foot), perimeter: r1(extLen), wallHeight: H, floors, floorArea: r1(foot * floors - lavAreal(m) * (floors - 1)), floorHeight: (baseH || 2600) / 1000,
+    extWallArea: r1(extArea - extOpen), intWallArea: r1(intLen * H - intOpen),
     roofArea: r1(roofArea), slabArea: m.slab === false ? 0 : r1(foot), wallVolume: Math.round(wallVol * 100) / 100,
     windows: winN, windowArea: r1(winArea), doors: doorN, doorArea: r1(doorArea),
   };
 }
 
 /** Facadetegning (elevation) for en side: "south" | "north" | "east" | "west". Koordinater i mm (u vandret, z lodret op). */
+/** Tagets overside over murkronen, målt i ydervæggens midterlinje (0 uden valgt konstruktion) – så facade og snit får samme kip. */
+function roofRise(m) {
+  if (!m.build) return 0; const flat = !m.roof?.type || m.roof.type === "flat", t2 = ((m.walls || []).find((w) => w.type === "ext")?.thickness || 300) / 2;
+  return REM + roofThickness(m).v + (flat ? 0 : Math.tan(((m.roof.pitch ?? 30) * Math.PI) / 180) * t2);
+}
 export function facade(m, side) {
-  const b = bounds(m), H = m.wallHeight || 2600;
+  const b = bounds(m), H0 = m.wallHeight || 2600, H = H0 + roofRise(m);
   const horiz = side === "south" || side === "north";
   const width = horiz ? b.w : b.d;
   const roof = m.roof || { type: "flat" };
@@ -104,7 +183,7 @@ export function facade(m, side) {
   if (!roof.type || roof.type === "flat") {
     outline = [[0, 0], [0, H], [width, H], [width, 0]];
   } else if (mono) {
-    const acrossY = ridgeX, highZ = H + Math.tan((roof.pitch ?? 30) * Math.PI / 180) * (acrossY ? b.d : b.w);
+    const acrossY = ridgeX, highZ = H + Math.tan((roof.pitch ?? 30) * Math.PI / 180) * ((acrossY ? b.d : b.w) + (m.build ? roofOH(m) : 0));
     const highSide = acrossY ? "north" : "east", lowSide = acrossY ? "south" : "west";
     if (side === highSide) { top = highZ; outline = [[0, 0], [0, highZ], [width, highZ], [width, 0]]; }
     else if (side === lowSide) { outline = [[0, 0], [0, H], [width, H], [width, 0]]; }
@@ -131,7 +210,7 @@ export function facade(m, side) {
       openings.push({ u, sill: o.sill || 0, w: o.width, h: o.height, type: o.type, style: o.style, ny: o.phase === "ny" || w.phase === "ny" });
     }
   }
-  return { side, width, top, eave: H, outline, openings };
+  return { side, width, top, eave: H0, outline, openings };
 }
 
 /** Facade som DXF (LINE-entiteter) – kan importeres i AutoCAD/BricsCAD/Revit. */
@@ -153,7 +232,8 @@ export function facadeDXF(m, side) {
 /** Snittegning (vertikalt snit). axis "x" = snitplan vinkelret på X (vandret akse = Y); "y" omvendt.
  *  Default: snit vinkelret på rygningen gennem midten, så tagets form ses. Koordinater i mm (u vandret, z op). */
 export function section(m, axis, frac = 0.5) {
-  const b = bounds(m), H = m.wallHeight || 2600;
+  m = stacked(m);
+  const b = bounds(m), H0 = m.wallHeight || 2600, H = H0 + roofRise(m), tv = roofThickness(m).v;
   const roof = m.roof || { type: "flat" };
   const ridgeX = roof.ridgeAxis === "x" || (!roof.ridgeAxis && b.w >= b.d);
   axis = axis || (ridgeX ? "x" : "y");
@@ -165,7 +245,7 @@ export function section(m, axis, frac = 0.5) {
   let top = H, outline;
   if (!roof.type || roof.type === "flat") { outline = [[0, 0], [0, H], [width, H], [width, 0]]; }
   else if (mono) {
-    const highZ = H + Math.tan((roof.pitch ?? 30) * Math.PI / 180) * width;
+    const highZ = H + Math.tan((roof.pitch ?? 30) * Math.PI / 180) * (width + (m.build ? roofOH(m) : 0));
     if (slopesAcross) { top = highZ; outline = [[0, 0], [0, H], [width, highZ], [width, 0]]; }          // rampe lav→høj
     else { const midZ = (H + highZ) / 2; top = midZ; outline = [[0, 0], [0, midZ], [width, midZ], [width, 0]]; }
   } else {
@@ -179,7 +259,7 @@ export function section(m, axis, frac = 0.5) {
   const plan = roofPlan(m);
   if (plan && plan.parts.length > 1) {
     const pr = [];
-    for (let u = 0; u <= width + 1; u += 50) { const z = roofHeightAt(m, plan, axis === "x" ? pos : h0 + u, axis === "x" ? h0 + u : pos); pr.push([Math.min(u, width), z == null ? 0 : z]); }
+    for (let u = 0; u <= width + 1; u += 50) { const z = roofHeightAt(m, plan, axis === "x" ? pos : h0 + u, axis === "x" ? h0 + u : pos); pr.push([Math.min(u, width), z == null ? 0 : z + tv]); }
     const simp = pr.filter((p, k) => k === 0 || k === pr.length - 1 || Math.abs((pr[k - 1][1] + pr[k + 1][1]) / 2 - p[1]) > 2);
     outline = [[0, 0], ...simp, [width, 0]]; top = Math.max(H, ...simp.map((p) => p[1]));
   }
@@ -194,9 +274,10 @@ export function section(m, axis, frac = 0.5) {
     let g; try { g = wallGeom(w); } catch { continue; }
     let gap = null; const along = t * g.len;
     for (const o of w.openings || []) if (Math.abs(o.pos - along) <= o.width / 2) { gap = { sill: o.sill || 0, h: o.height, type: o.type }; break; }
-    cuts.push({ u: hx - h0, th, height: H, gap });
+    // højde = væggens top over terræn; z0 = hvor den begynder (husets facade over en udestue begynder ved første dæk)
+    cuts.push({ u: hx - h0, th, height: (w.z0 || 0) + (w.h || H0), z0: w.z0 || 0, gap: w.z0 ? null : gap });
   }
-  return { axis, pos, frac: f, h0, width, top, eave: H, outline, cuts, slopesAcross, ridgeX };
+  return { axis, pos, frac: f, h0, width, top, eave: H0, outline, cuts, slopesAcross, ridgeX };
 }
 
 /** Snit som DXF. */
@@ -207,7 +288,7 @@ export function sectionDXF(m, axis) {
   s += dxfLine([0, 0], [s0.width, 0], LAYERS.walls[0]);
   for (const c of s0.cuts) {
     const x0 = c.u - c.th / 2, x1 = c.u + c.th / 2;
-    s += dxfLine([x0, 0], [x0, c.height], LAYERS.walls[0]) + dxfLine([x1, 0], [x1, c.height], LAYERS.walls[0]) + dxfLine([x0, c.height], [x1, c.height], LAYERS.walls[0]);
+    s += dxfLine([x0, c.z0 || 0], [x0, c.height], LAYERS.walls[0]) + dxfLine([x1, c.z0 || 0], [x1, c.height], LAYERS.walls[0]) + dxfLine([x0, c.height], [x1, c.height], LAYERS.walls[0]);
     if (c.gap) { const lay = c.gap.type === "door" ? LAYERS.doors[0] : LAYERS.windows[0]; s += dxfLine([x0, c.gap.sill], [x1, c.gap.sill], lay) + dxfLine([x0, c.gap.sill + c.gap.h], [x1, c.gap.sill + c.gap.h], lay); }
   }
   s += dxfText(s0.width / 2, -500, 200, (s0.width / 1000).toFixed(2) + " m", LAYERS.dims[0]) + dxfText(-700, s0.top / 2, 200, (s0.top / 1000).toFixed(2) + " m", LAYERS.dims[0]);
@@ -262,10 +343,10 @@ export function plan2d(m) {
       L.openings.push([[a1[0] + g.nx * h, a1[1] + g.ny * h], [a1[0] - g.nx * h, a1[1] - g.ny * h]]);
       if (o.type === "door" && o.open) {
         // åben passage (fx gang → stue): kun karmene
+      } else if (o.type === "door" && o.style === "garage") {   // port: stiplet linje i murens forkant, intet dørslag
+        L.windows.push([[a0[0] + g.nx * h, a0[1] + g.ny * h], [a1[0] + g.nx * h, a1[1] + g.ny * h]], [[a0[0] - g.nx * h, a0[1] - g.ny * h], [a1[0] - g.nx * h, a1[1] - g.ny * h]]);
       } else if (o.type === "door") {
-        const hinge = a0, open = o.width;
-        L.doors.push([hinge, [hinge[0] + g.uy * open, hinge[1] - g.ux * open]]); // dørblad (90°)
-        L.doors.push(arc(hinge, open, Math.atan2(-g.ux, g.uy), Math.atan2(g.uy, g.ux)));
+        L.doors.push(...doorSwing(o, a0, a1, g));
       } else {
         // vindue: tre linjer i karmen
         for (const s of [0.5, 0, -0.5]) {
@@ -284,6 +365,15 @@ export function plan2d(m) {
   return L;
 }
 
+/** Dørens tegn i planen: dørblad + slag. o.hs = hængsel i den anden side, o.vend = åbner den anden vej, o.slag = "dobbelt" | "skyde" | "fold". */
+export function doorSwing(o, a0, a1, g) {
+  const s = o.vend ? -1 : 1, nx = g.uy * s, ny = -g.ux * s, blad = (h, til, b) => { const v = Math.atan2(til[1] - h[1], til[0] - h[0]); return [[h, [h[0] + nx * b, h[1] + ny * b]], arc(h, b, Math.atan2(ny, nx), v)]; };
+  const mid = [(a0[0] + a1[0]) / 2, (a0[1] + a1[1]) / 2], b = o.width, slag = o.slag || (o.style === "skyde" ? "skyde" : o.style === "fransk" ? "dobbelt" : "");
+  if (slag === "dobbelt") return [...blad(a0, a1, b / 2), ...blad(a1, a0, b / 2)];
+  if (slag === "skyde") { const f = 60 * s, u = o.hs ? -1 : 1, p = (c, t) => [c[0] + g.nx * f * t, c[1] + g.ny * f * t]; return [[p(a0, 1), p(a1, 1)], [p([a0[0] - g.ux * b * 0.9 * u, a0[1] - g.uy * b * 0.9 * u], 1.9), p([a1[0] - g.ux * b * 0.9 * u, a1[1] - g.uy * b * 0.9 * u], 1.9)]]; }
+  if (slag === "fold") { const q = b / 4, h = o.hs ? a1 : a0, u = o.hs ? -1 : 1, pt = (i, ud) => [h[0] + g.ux * u * q * i + nx * ud, h[1] + g.uy * u * q * i + ny * ud]; return [[h, pt(0.5, q), pt(1, 0), pt(1.5, q), pt(2, 0)]]; }
+  return o.hs ? blad(a1, a0, b) : blad(a0, a1, b);
+}
 function along2(p0, p1, t) { return [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t]; }
 function arc(center, r, a0, a1, _s) {
   const pts = [], steps = 10;
@@ -300,14 +390,16 @@ function dim(p0, p1, value, dir) {
 // ---------------- 3D-geometri (mesh: vertices + faces) ----------------
 /** Bygger en 3D-mesh af vægge (med huller), gulvplade og tag. Returnerer {vertices:[[x,y,z]], faces:[[i,j,k,...]], groups}. */
 export function mesh3d(m) {
+  m = stacked(m);
   const V = [], F = [], groups = {}, lines = { roof: [] }, marks = {};
   const addV = (x, y, z) => { V.push([r3(x), r3(y), r3(z)]); return V.length - 1; };
-  const quad = (a, b, c, d, g) => { F.push({ v: [a, b, c, d], g }); (groups[g] ||= []).push(F.length - 1); };
+  const quad = (a, b, c, d, g, lav) => { F.push({ v: [a, b, c, d], g, ...(lav ? { lav: true } : {}) });   // lav = gavl på en fløj i ét plan
+    (groups[g] ||= []).push(F.length - 1); };
 
   for (const w of m.walls) {
-    const gg = wallGeom(w);
+    const gg = wallGeom(w), v0 = V.length, zb = w.z0 || 0;
     const t = w.thickness || (w.type === "ext" ? 300 : 108);
-    const h = t / 2, H = m.wallHeight;
+    const h = t / 2, H = w.h || m.wallHeight;
     const ops = [...(w.openings || [])].sort((a, b) => a.pos - b.pos);
     for (const side of [1, -1]) {
       const sx = gg.nx * h * side, sy = gg.ny * h * side;
@@ -318,11 +410,11 @@ export function mesh3d(m) {
         const a = addV(x0 + sx, y0 + sy, z0), b = addV(x1 + sx, y1 + sy, z0), c = addV(x1 + sx, y1 + sy, z1), e = addV(x0 + sx, y0 + sy, z1);
         quad(a, b, c, e, "wall");
       };
-      for (const o of ops) {
-        const a = o.pos - o.width / 2, b = o.pos + o.width / 2, sill = o.sill || 0, top = sill + o.height;
+      for (const col of openingColumns(ops)) {
+        const { a, b } = col; let z = 0;
         if (a > cursor) panel(cursor, a, 0, H);         // fuld væg før åbning
-        if (sill > 0) panel(a, b, 0, sill);              // brystning under vindue
-        if (top < H) panel(a, b, top, H);                // over åbning
+        for (const g of col.gaps) { if (g.z0 > z) panel(a, b, z, Math.min(H, g.z0)); z = Math.max(z, g.z1); }   // brystning under vindue / væg mellem etagernes vinduer
+        if (z < H) panel(a, b, z, H);                    // over øverste åbning
         cursor = b;
       }
       if (cursor < gg.len) panel(cursor, gg.len, 0, H);
@@ -335,14 +427,16 @@ export function mesh3d(m) {
         c = addV(x - gg.nx * h, y - gg.ny * h, H), e = addV(x + gg.nx * h, y + gg.ny * h, H);
       quad(a, b, c, e, "wall");
     }
+    if (zb) for (let i = v0; i < V.length; i++) V[i][2] = r3(V[i][2] + zb);   // indervæg på en øvre etage
   }
   const b = bounds(m);
   const plan = roofPlan(m);
   if (m.slab !== false) {
     // gulvpladen følger husets form: én plade pr. del (L-, T- og U-huse får ikke et gulv i det tomme hjørne)
-    for (const r of plan ? plan.parts : [{ x0: b.minX, y0: b.minY, x1: b.maxX, y1: b.maxY }]) quad(addV(r.x0, r.y0, 0), addV(r.x1, r.y0, 0), addV(r.x1, r.y1, 0), addV(r.x0, r.y1, 0), "slab");
+    for (const r of plan ? plan.parts : (m.annex && slabRects(m)) || [{ x0: b.minX, y0: b.minY, x1: b.maxX, y1: b.maxY }]) quad(addV(r.x0, r.y0, 0), addV(r.x1, r.y0, 0), addV(r.x1, r.y1, 0), addV(r.x0, r.y1, 0), "slab");
   }
-  if (plan) buildRoof(m, plan, addV, quad, lines.roof, marks); else addRoof(m, b, addV, quad);
+  const dele = roofModels(m);
+  if (!m.roof?.ingen) for (const d of dele) { const pl = dele.length > 1 ? roofPlan(d) : plan; if (pl) buildRoof(d, pl, addV, quad, lines.roof, marks); else addRoof(d, bounds(d), addV, quad); }
   return { vertices: V, faces: F, groups, bounds: b, lines, marks, roofParts: plan?.parts.length || 1, roofPlanned: !!plan };
 }
 
@@ -488,21 +582,21 @@ export function wallBoxes(m) {
   for (const w of m.walls || []) {
     const g = wallGeom(w);
     if (!(g.len > 1)) continue;
-    const t = w.thickness || (w.type === "ext" ? 300 : 108), h = t / 2, H = m.wallHeight || 2600;
+    const t = w.thickness || (w.type === "ext" ? 300 : 108), h = t / 2, H = w.h || m.wallHeight || 2600, zb = w.z0 || 0;
     const box = (d0, d1, z0, z1) => {
-      if (d1 - d0 < 1 || z1 - z0 < 1) return;
+      if (d1 - d0 < 1 || z1 - z0 < 1) return; z0 += zb; z1 += zb;
       const [x0, y0] = along(w, d0, g), [x1, y1] = along(w, d1, g);
       const P = (x, y, s, z) => [r3(x + g.nx * h * s), r3(y + g.ny * h * s), r3(z)];
       out.push({ corners: [P(x0, y0, -1, z0), P(x1, y1, -1, z0), P(x1, y1, 1, z0), P(x0, y0, 1, z0),
         P(x0, y0, -1, z1), P(x1, y1, -1, z1), P(x1, y1, 1, z1), P(x0, y0, 1, z1)], volume: (d1 - d0) * t * (z1 - z0) });
     };
     let cursor = 0;
-    for (const o of [...(w.openings || [])].sort((a, b) => a.pos - b.pos)) {
-      const a = Math.max(cursor, o.pos - o.width / 2), b = Math.min(g.len, o.pos + o.width / 2), sill = o.sill || 0, top = Math.min(H, sill + o.height);
+    for (const col of openingColumns(w.openings, g.len)) {
+      const a = Math.max(cursor, col.a), b = col.b; let z = 0;
       if (b <= a) continue;
       box(cursor, a, 0, H);
-      if (sill > 0) box(a, b, 0, sill);
-      if (top < H) box(a, b, top, H);
+      for (const gp of col.gaps) { if (gp.z0 > z) box(a, b, z, Math.min(H, gp.z0)); z = Math.max(z, Math.min(H, gp.z1)); }
+      if (z < H) box(a, b, z, H);
       cursor = b;
     }
     box(cursor, g.len, 0, H);
@@ -541,8 +635,8 @@ export function plateSolids(m) {
     const top = Math.max(...P.map((p) => p[2]));
     let t, dir;
     if (f.g === "slab") { t = SLAB_T; dir = [0, 0, -1]; }
-    else if (f.g === "roof") { t = ROOF_T; dir = n[2] >= 0 ? n.map((v) => -v) : n; }
-    else if (f.g === "wall" && top > H + 1) {          // gavl over væghøjden (pulttagets sider)
+    else if (f.g === "roof") { const T = roofThickness(m).v; t = T || ROOF_T; dir = T ? [0, 0, 1] : n[2] >= 0 ? n.map((v) => -v) : n; }   // med valgt konstruktion ligger taget oven på spærenes underside; lodret forskudt, så fladerne mødes i rygningen
+    else if (f.g === "wall" && (f.lav || top > H + 1)) {          // gavl over væghøjden (pulttagets sider)
       t = GABLE_T;
       const mid = P.reduce((a, p) => [a[0] + p[0] / P.length, a[1] + p[1] / P.length], [0, 0]);
       dir = (cx - mid[0]) * n[0] + (cy - mid[1]) * n[1] >= 0 ? n : n.map((v) => -v);

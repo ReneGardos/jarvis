@@ -17,8 +17,21 @@ const BASE_PROMPT = { da: "Hej Jarvis. Det er René. Vi taler dansk om rengørin
 /** Har Whisper bare gentaget prompten (sker ved stilhed)? Ren funktion. */
 export function echoesPrompt(text, prompt) {
   const w = (x) => String(x || "").toLowerCase().replace(/[^a-zæøå0-9 ]+/g, " ").split(/\s+/).filter((y) => y.length > 1);
-  const t = w(text), known = new Set(w(prompt));
-  return t.length >= 3 && t.filter((x) => known.has(x)).length / t.length >= 0.85;
+  const t = w(text), p = w(prompt), known = new Set(p);
+  if (t.length < 3) return false;
+  // Et ægte ekko er en lang stump af ordlisten ord for ord. Korte kommandoer, der tilfældigvis bruger ordlistens ord
+  // ("tegn en raket" på lærredet, hvor ordlisten er tegne-ord), er rigtig tale.
+  let run = 0, at = 0;
+  for (let i = 0; i < t.length; i++) for (let j = 0; j < p.length; j++) { let k = 0; while (t[i + k] && t[i + k] === p[j + k]) k++; if (k > run) { run = k; at = j; } }
+  // ordlistens begyndelse ("Hej Jarvis, det er René") er det, Whisper oftest gentager ved stilhed
+  if (at <= 1 && run >= 4 && run >= t.length * 0.7) return true;
+  return run >= Math.min(6, Math.max(4, p.length - 1)) || (t.length >= 6 && t.filter((x) => known.has(x)).length / t.length >= 0.85);
+}
+
+/** Siger René præcis én af de ordrer, der står som eksempel i ordlisten ("Tegn et hus på 120 kvadratmeter"), er det tale og ikke et ekko. Ren funktion. */
+export function oneOrder(data, text, prompt) {
+  const f = (x) => String(x || "").toLowerCase().replace(/[^a-zæøå0-9 ]+/g, " ").replace(/\s+/g, " ").trim(), t = f(text), l = String(prompt || "").split(/[.!?]+/).map(f).filter(Boolean);
+  const s = Array.isArray(data?.segments) ? data.segments : []; return l.slice(2).includes(t) && s.length > 0 && s.every((x) => (+x.no_speech_prob || 0) < 0.3 && (+x.avg_logprob || 0) > -0.6);
 }
 
 // Hvad Whisper finder på, når der kun er stilhed eller støj (lært af undertekster i træningsdata).
@@ -54,6 +67,11 @@ export function confidence(data) {
 }
 /** Mere tekst end der kan nå at blive sagt på den tid (ca. 20 tegn i sekundet er hurtig dansk tale)? Så har Whisper digtet. Ren funktion. */
 export function tooDense(text, sec) { return sec > 0 && String(text || "").length > 20 * sec + 8; }
+/** Digtede Whisper en undertekst-linje ("Danske tekster af …") oven i rigtig tale? Så blev der sagt noget, vi ikke fik fat i. Ren funktion. */
+export function invented(data, text) { return !text && !!String(data?.text || "").trim() && +data?.duration > 0.9 && !(confidenceAll(data).nospeech > 0.6); }
+const confidenceAll = (data) => { const s = Array.isArray(data?.segments) ? data.segments : []; return { nospeech: s.length ? s.reduce((a, x) => a + (+x.no_speech_prob || 0), 0) / s.length : 0 }; };
+/** Er to udskrifter i praksis ens (store bogstaver og tegn tæller ikke)? Ren funktion. */
+export const sameText = (a, b) => { const f = (x) => String(x || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(); return f(a) === f(b); };
 /** Skal vi høre lyden én gang til uden ordlisten? Ved lav sikkerhed eller umuligt meget tekst. Ren funktion. */
 export function doubtful(data, text) {
   if (!text) return false;
@@ -71,10 +89,17 @@ export function pickBetter(a, b) {
   return score(b) > score(a) + 0.05 ? "b" : "a";
 }
 
-/** Ordlisten til Whisper: faste fagord + navne fra appen. Kort, fordi Whisper kun læser de sidste ~224 tokens. Ren funktion. */
-export function buildPrompt(lang, extra = "") {
-  const clean = String(extra || "").replace(/[\u0000-\u001f<>{}]/g, " ").replace(/\s+/g, " ").trim().slice(0, 400);
-  return [BASE_PROMPT[lang] || BASE_PROMPT.da, clean].filter(Boolean).join(" ");
+const GREET = { da: "Hej Jarvis. Det er René.", en: "Hi Jarvis, it's René." };
+const tidy = (x, n) => String(x || "").replace(/[\u0000-\u001f<>{}]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
+/**
+ * Ordlisten til Whisper: faste fagord + navne fra appen. Kort, fordi Whisper kun læser de sidste ~224 tokens. Ren funktion.
+ * ctx: hvad der tales om lige nu (fx tegne-ord på lærredet). Så erstatter den firma-ordene, der ellers trækker
+ * udskriften mod "rengøring" og "faktura", når René siger "raket" eller "spejlvend".
+ */
+export function buildPrompt(lang, extra = "", ctx = "") {
+  const c = tidy(ctx, 500);
+  const base = c ? `${GREET[lang] || GREET.da} ${c}` : BASE_PROMPT[lang] || BASE_PROMPT.da;
+  return [base, tidy(extra, c ? 200 : 400)].filter(Boolean).join(" ");
 }
 
 export default async function handler(req) {
@@ -99,7 +124,7 @@ export default async function handler(req) {
   const langIn = (q.get("lang") || "da").toLowerCase();
   const lang = LANGS.has(langIn) ? langIn : "da";
   const ext = /mp4|m4a/.test(ct) ? "m4a" : /ogg/.test(ct) ? "ogg" : /wav/.test(ct) ? "wav" : /mpeg|mp3/.test(ct) ? "mp3" : "webm";
-  const prompt = buildPrompt(lang, q.get("prompt") || "");
+  const prompt = buildPrompt(lang, q.get("prompt") || "", q.get("ctx") || "");
 
   const form = (model, withPrompt) => {
     const fd = new FormData();
@@ -112,9 +137,9 @@ export default async function handler(req) {
     return fd;
   };
   /** Ét forsøg: prøver modellerne i rækkefølge. Returnerer { up, model }. */
-  const ask = async (withPrompt) => {
+  const ask = async (withPrompt, models = MODELS) => {
     let up = null, model;
-    for (model of MODELS) {
+    for (model of models) {
       try {
         up = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
           method: "POST", headers: { Authorization: `Bearer ${process.env.GROQ_KEY}` }, body: form(model, withPrompt),
@@ -125,16 +150,19 @@ export default async function handler(req) {
     return { up, model };
   };
 
+  // Anden mening: den lille model hører det samme UDEN ordliste. Den har sin egen kvote og kører samtidig, så det koster næsten ingen tid.
+  const second$ = q.get("alt") === "1" && buf.byteLength < 500_000
+    ? ask(false, [MODELS[1]]).then(async (r) => { if (!r.up?.ok) return null; const d = await r.up.json().catch(() => ({})); return { data: d, text: keepSpeech(d).slice(0, 2000), model: r.model }; }).catch(() => null) : null;
   let { up, model } = await ask(true);
   if (!up) return json({ error: "Kunne ikke nå tale-tjenesten" }, 502, cors);
   if (!up.ok) { const t = await up.text().catch(() => ""); return json({ error: "Tale-tjenesten svarede med en fejl", status: up.status, detail: t.slice(0, 200) }, 502, cors); }
   let data = await up.json().catch(() => ({}));
   let text = keepSpeech(data).slice(0, 20000);
-  const echoed = echoesPrompt(text, prompt);              // Whisper gentog bare ordlisten – så ved vi ikke, hvad der blev sagt
+  const echoed = echoesPrompt(text, prompt) && !oneOrder(data, text, prompt);              // Whisper gentog bare ordlisten – så ved vi ikke, hvad der blev sagt
   if (echoed) text = "";
   // Tvivlsom udskrift (lav sikkerhed, eller mere tekst end lyden kan rumme): hør den igen uden ordlisten, og behold den bedste.
   let tries = 1, used = "ordliste";
-  if (echoed || doubtful(data, text)) {
+  if (echoed || invented(data, text) || doubtful(data, text)) {
     const second = await ask(false).catch(() => ({ up: null }));
     if (second.up?.ok) {
       tries = 2;
@@ -143,7 +171,10 @@ export default async function handler(req) {
       if (pickBetter({ data, text }, { data: d2, text: t2 }) === "b") { data = d2; text = t2; model = second.model; used = "uden"; }
     }
   }
+  const other = second$ ? await Promise.race([second$, new Promise((r) => setTimeout(() => r(null), text ? 700 : 4000))]) : null;
+  const alts = other?.text && !tooDense(other.text, +other.data?.duration || 0) ? [other.text] : [];
+  if (!text && alts.length) { text = alts.shift(); data = other.data; model = other.model; used = "anden model"; }   // den første fik intet ud af det
   // Stadig mere tekst end der kan være sagt på den tid → det er digt, ikke tale. Hellere bede om en gentagelse end skrive noget forkert.
   if (tooDense(text, +data?.duration || 0) && (confidence(data) ?? 0) < -0.5) text = "";
-  return json({ text, model, q: { ...quality(data, text), tries, used } }, 200, cors);
+  return json({ text, ...(alts.length && !sameText(alts[0], text) ? { alts } : {}), model, q: { ...quality(data, text), tries, used } }, 200, cors);
 }

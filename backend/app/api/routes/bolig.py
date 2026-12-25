@@ -21,6 +21,8 @@ async def _safe(coro):
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
     except Exception as e:  # noqa: BLE001 – eksterne datakilder kan være nede
+        if "All connection attempts failed" in str(e) or type(e).__name__ in ("ConnectError", "ConnectTimeout"):
+            raise HTTPException(502, "Datakilden kunne ikke nås lige nu (forbindelsen fejlede) – prøv igen om lidt") from e
         raise HTTPException(502, f"Datakilden svarede ikke: {e}") from e
 
 
@@ -130,7 +132,26 @@ class ScanIn(BaseModel):
     max_pris: float = Field(default=0, ge=0)
 
 
+@router.get("/annoncer")
+async def annoncer(omraade: str):
+    """Jarvis henter selv boligerne til salg i området (Boligsiden/Boliga i serverbrowseren) – teksten læses af appen."""
+    if not 2 <= len(omraade.strip()) <= 80:
+        raise HTTPException(400, "Skriv et postnummer eller en by")
+    return await _safe(BK.listing_pages(omraade.strip()))
+
+
 @router.post("/area-scan")
 async def area_scan(body: ScanIn):
     """Gennemgå boligerne i et område (tegnet på kortet, cirkel eller postnummer/by) og rangér købscases."""
     return await _safe(BK.scan(body.omraade, body.boliger, body.kategori, body.maal_margin, body.max_pris))
+
+
+class MarketIn(BaseModel):
+    soeg: list[str] = Field(default_factory=list, max_length=12)
+
+
+@router.post("/market-search")
+async def market_search(body: MarketIn):
+    """Jarvis søger selv på DBA efter brugte materialer og maskiner til handlingsplanen (højst 6 søgninger, gemt i en time)."""
+    from app.services import marked
+    return await _safe(marked.search_many(body.soeg))

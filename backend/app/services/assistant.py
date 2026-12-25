@@ -31,7 +31,7 @@ async def load_policy(db: AsyncSession) -> PolicyConfig:
                         disabled_tools=set(v.get("disabled_tools", [])))
 
 
-from app.llm.failover import MAX_ATTEMPTS, call_with_failover  # noqa: E402
+from app.llm.failover import MAX_ATTEMPTS, call_with_failover, shrink, token_limits  # noqa: E402
 from app.llm.ratelimit import failover_wait  # noqa: E402
 
 
@@ -46,14 +46,23 @@ def make_llm(db: AsyncSession, forced_model: str | None, agent_name: str = ""):
         async def call(decision):
             from app.llm.base import NATIVE_TOOLS
             native = NATIVE_TOOLS.get() if decision.spec.provider in ("openai", "openai_compatible") and not json_mode else None
-            res = await registry.chat(db, decision.spec, messages, agent=agent_name, json_mode=json_mode,
-                                      temperature=0.1 if json_mode else 0.4, max_tokens=3000,
-                                      **({"tools": native} if native else {}))
-            return res.text
+            msgs = messages
+            for left in (2, 1, 0):
+                try:
+                    res = await registry.chat(db, decision.spec, msgs, agent=agent_name, json_mode=json_mode,
+                                              temperature=0.1 if json_mode else 0.4, max_tokens=3000,
+                                              **({"tools": native} if native else {}))
+                    return res.text
+                except Exception as e:  # noqa: BLE001
+                    lim = token_limits(e)      # lange værktøjssvar voksede forbi Groqs loft → forkort dem og prøv samme model
+                    smaller = shrink(msgs, *lim) if lim and left else None
+                    if not smaller:
+                        raise
+                    msgs = smaller
 
         # Loft, serverfejl, netværksfejl eller ugyldig nøgle hos én model → den hviler, og næste tilladte model
         # (også hos en anden gratis udbyder) får præcis de samme beskeder.
-        return await call_with_failover(route, call, registry.cool, forced=bool(forced_model))
+        return await call_with_failover(route, call, registry.cool, forced=bool(forced_model), soonest=registry.soonest)
 
     async def stream(messages: list[dict], tier: str | None) -> AsyncIterator[str]:
         for attempt in range(MAX_ATTEMPTS):

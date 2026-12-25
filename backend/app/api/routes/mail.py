@@ -128,6 +128,9 @@ async def get_message(uid: str, bilag: bool = False, db: AsyncSession = Depends(
         text = m.get("text") or m.get("message") or ""
         return {"to": [], "cc": [], "references": "", "message_id": "", "attachments": [], **m,
                 "uid": uid, "text": text, "message": m.get("message") or text}
+    if not uid.strip().isdigit():
+        # fx en skabelon som {{last_unread_uid}} fra en model – det er ikke "ingen mailkonto"
+        raise HTTPException(400, "Ugyldigt mail-id – hent indbakken først og brug et id derfra")
     try:
         cfg = await _cfg(db)
         return await (M.read(cfg, uid, bilag) if bilag else M.read(cfg, uid))

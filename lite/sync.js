@@ -1,9 +1,22 @@
+import { combineInvest, syncDoc as investDoc } from "./invest.js";
 // Synkronisering mellem enheder via Jarvis-serveren.
 //
 // Tre-vejs-fletning pr. element: vi husker et "fingeraftryk" af hvert element ved sidste synkronisering (basis).
 // Så kan vi skelne "slettet her" fra "nyt derovre" og "ændret begge steder" – i stedet for at lade sidste skrivning
 // vinde blindt. Samtaler flettes som forening af beskeder, så ingen besked går tabt. Store vedhæftninger
 // (billeder som data-URL) bliver på enheden og sendes ikke til serveren.
+
+const harVaerdi = (v) => v != null && v !== "" && v !== 0 && !(typeof v === "object" && !Object.keys(v).length);
+/** Samling med ét fast dokument (profil, investering …): flet felt for felt, så en tom enhed ALDRIG overskriver det, der er gemt.
+ *  foerst = den side, der vinder, når begge har skrevet noget i feltet. Ren funktion. */
+export function combineDoc(foerst = {}, anden = {}) {
+  const out = { ...anden, ...foerst };
+  for (const k of Object.keys(out)) if (!harVaerdi(foerst[k]) && harVaerdi(anden[k])) out[k] = anden[k];
+  return out;
+}
+
+/** Fjernede firmaer fra begge enheder lægges sammen, så et firma, du har fjernet ét sted, ikke dukker op igen. */
+export const combineLeadprofil = (a = {}, b = {}) => ({ ...combineDoc(a, b), afvist: [...new Set([...(a.afvist || []), ...(b.afvist || [])])].slice(-1000) });
 
 /** Samlinger der synkroniseres. Lokale indstillinger, lokale brugerprofiler (PIN-koder) og cache følger ikke med. */
 export const COLLECTIONS = {
@@ -30,12 +43,40 @@ export const COLLECTIONS = {
   "business.quotes": { get: (s) => s.business?.quotes, set: (s, v) => { s.business.quotes = v; }, key: "business" },
   "business.expenses": { get: (s) => s.business?.expenses, set: (s, v) => { s.business.expenses = v; }, key: "business" },
   jobsoeg: { get: (s) => (s.settings.jobsoeg ? [{ id: "jobsoeg", ...s.settings.jobsoeg }] : []),
-    set: (s, v) => { const p = v.find((x) => x.id === "jobsoeg"); if (p) { const { id, ...rest } = p; s.settings.jobsoeg = rest; } }, key: "settings" },
+    set: (s, v) => { const p = v.find((x) => x.id === "jobsoeg"); if (p) { const { id, ...rest } = p; s.settings.jobsoeg = rest; } }, key: "settings", combine: combineDoc },
   // Kursalarmer (Trader) – så serveren kan sende en besked, også når appen er lukket
   alerts: { get: (s) => s.settings.trader?.alerts || [], set: (s, v) => { (s.settings.trader ||= {}).alerts = Array.isArray(v) ? v : []; }, key: "settings" },
+  // Investering: listen og beholdningen – så serveren kan give besked om store bevægelser, når appen er lukket
+  invest: { get: (s) => [investDoc(s.settings)],
+    set: (s, v) => { const p = v.find((x) => x.id === "invest"); if (p) { if (Array.isArray(p.watch)) (s.settings.trader ||= {}).watch = p.watch; const i = (s.settings.invest ||= {}); if (Array.isArray(p.holdings)) i.holdings = p.holdings; if (p.graense_aktie) i.graense_aktie = p.graense_aktie; if (p.graense_krypto) i.graense_krypto = p.graense_krypto; if (p.maal) i.maal = p.maal; if (p.maalIndskud != null) i.maalIndskud = p.maalIndskud; if (p.opspar && Object.keys(p.opspar).length) i.opspar = p.opspar; } }, key: "settings", combine: combineInvest },
+  // Investering: historik pr. dag (beholdningens værdi og Jarvis' bud) – ét element pr. dag, så to enheder kan lægge sammen
+  investhist: { get: (s) => [...(s.settings.invest?.vaerdi || []).map((x) => ({ id: `v:${x.dato}`, ...x })), ...(s.settings.invest?.bud || []).map((x) => ({ id: `b:${x.dato}`, ...x }))],
+    set: (s, v) => { const i = (s.settings.invest ||= {}), del = (p) => v.filter((x) => String(x.id).startsWith(p) && x.dato).map(({ id, ...x }) => x).sort((a, b) => (a.dato < b.dato ? -1 : 1)); i.vaerdi = del("v:"); i.bud = del("b:"); }, key: "settings" },
+  // Leads og det, du har noteret om opkald – så ringelisten er den samme på telefon, iPad og computer
+  leads: { get: (s) => s.settings.leads?.list || [], set: (s, v) => { (s.settings.leads ||= { profil: {} }).list = Array.isArray(v) ? v : []; }, key: "settings" },
+  leadprofil: { get: (s) => (s.settings.leads ? [{ id: "leadprofil", ...(s.settings.leads.profil || {}), afvist: s.settings.leads.afvist || [] }] : []),
+    set: (s, v) => { const p = v.find((x) => x.id === "leadprofil"); if (p) { const { id, afvist, ...rest } = p; const l = (s.settings.leads ||= { list: [] }); l.profil = rest; l.afvist = Array.isArray(afvist) ? afvist : []; } }, key: "settings", combine: combineLeadprofil },
+  // Tegninger og 3D-huse (Tegning og Bordet gemmer dem her) – så et hus tegnet på telefonen kan åbnes på iPad'en
+  cadDrawings: { get: (s) => s.settings.cadProjects || [], set: (s, v) => { s.settings.cadProjects = Array.isArray(v) ? v : []; }, key: "settings" },
+  // Bordet: felterne (tegninger, grafer, billeder, tekst) – ligger i enhedens localStorage, så de læses og skrives direkte dér
+  bord: { get: () => readBord().panels || [], set: (s, v) => writeBord(v), key: "bord", noSave: true },
   profile: { get: (s) => [{ id: "profile", ...(s.settings.profile || {}) }],
-    set: (s, v) => { const p = v.find((x) => x.id === "profile"); if (p) { const { id, ...rest } = p; s.settings.profile = rest; } }, key: "settings" },
+    set: (s, v) => { const p = v.find((x) => x.id === "profile"); if (p) { const { id, ...rest } = p; s.settings.profile = rest; } }, key: "settings", combine: combineDoc },
 };
+
+// Bordet (bord-ui.js) gemmer sig selv i localStorage under denne nøgle. Skriver synkroniseringen nye felter,
+// får Bordet besked og tegner sig selv om.
+const BORD_KEY = "jarvis_bord";
+function readBord() { try { return JSON.parse(globalThis.localStorage?.getItem(BORD_KEY) || "null") || {}; } catch { return {}; } }
+function writeBord(panels) {
+  const b = readBord();
+  const next = { ...b, panels: Array.isArray(panels) ? panels : [] };
+  const top = Math.max(0, ...next.panels.map((p) => parseInt(String(p.id).slice(1), 10) || 0));
+  next.n = Math.max(next.n || 0, top);                       // nye felter her får et højere nummer end dem fra den anden enhed
+  if (next.active && !next.panels.some((p) => p.id === next.active)) next.active = next.panels[next.panels.length - 1]?.id || null;
+  try { globalThis.localStorage?.setItem(BORD_KEY, JSON.stringify(next)); } catch {}
+  try { globalThis.dispatchEvent?.(new Event("jarvis:bord-synced")); } catch {}
+}
 
 // ---------------- rene hjælpere (testes i node) ----------------
 export function hash(v) {
@@ -92,9 +133,13 @@ export function mergeMessages(a = [], b = []) {
  * @param local   elementer på denne enhed
  * @param remote  elementer på serveren
  * @param base    { id: fingeraftryk } fra sidste synkronisering (tom første gang)
+ * @param combine  fletter ét dokument felt for felt (foerst, anden) i stedet for at vælge en hel side
+ * @param gone     (id) → true, hvis brugeren selv har slettet elementet på DENNE enhed. Gives den, slettes et element kun
+ *                 på serveren, når det er slettet med vilje – ikke fordi det af en eller anden grund mangler her
+ *                 (lager der ikke kunne gemme, ny installation …). Så kan en samtale aldrig forsvinde fra de andre enheder ved et uheld.
  * @returns { items, base, conflicts }
  */
-export function merge3(local = [], remote = [], base = {}, kind) {
+export function merge3(local = [], remote = [], base = {}, kind, combine, gone) {
   const L = new Map(local.map((x) => [idOf(x), x]));
   const R = new Map(remote.map((x) => [idOf(x), x]));
   const order = [...L.keys(), ...[...R.keys()].filter((k) => !L.has(k))];
@@ -110,7 +155,8 @@ export function merge3(local = [], remote = [], base = {}, kind) {
       else if (b && hr === b) pick = l;                       // kun ændret her
       else {                                                  // ændret begge steder (eller ingen basis)
         conflicts += b ? 1 : 0;
-        if (kind === "conversation") {
+        if (combine) pick = b ? combine(l, r) : combine(r, l);   // første gang på enheden vinder det gemte; ellers det, du lige har rettet her
+        else if (kind === "conversation") {
           const newer = stamp(r) > stamp(l) ? reattach(r, l) : l;
           pick = { ...newer, messages: mergeMessages(l.messages, reattach(r, l).messages) };
         } else pick = stamp(r) > stamp(l) ? reattach(r, l) : l;
@@ -120,7 +166,7 @@ export function merge3(local = [], remote = [], base = {}, kind) {
       if (b) conflicts++;                                     // slettet derovre men ændret her → behold
       pick = l;
     } else {
-      if (b && hr === b) continue;                            // slettet her, uændret derovre → forbliv slettet
+      if (b && hr === b && (!gone || gone(id))) continue;     // slettet her, uændret derovre → forbliv slettet
       if (b) conflicts++;
       pick = r;
     }
@@ -130,6 +176,18 @@ export function merge3(local = [], remote = [], base = {}, kind) {
   for (const x of items) nb[idOf(x)] = hash(strip(x));
   return { items, base: nb, conflicts };
 }
+
+// ---------------- slettede samtaler (kun på denne enhed) ----------------
+const DEL_KEY = "jarvis_conv_deleted";
+const readDel = () => { try { return JSON.parse(localStorage.getItem(DEL_KEY) || "{}") || {}; } catch { return {}; } };
+/** Kaldes, når brugeren selv sletter en samtale – så må synkroniseringen også fjerne den fra serveren og de andre enheder. */
+export function markConvDeleted(id) {
+  const d = readDel(), now = Date.now();
+  d[String(id)] = now;
+  for (const [k, t] of Object.entries(d)) if (now - t > 90 * 864e5) delete d[k];          // glem efter 90 dage
+  try { localStorage.setItem(DEL_KEY, JSON.stringify(d)); } catch {}
+}
+const isDeletedConv = (id) => !!readDel()[String(id)];
 
 // ---------------- motor (browser) ----------------
 const SYNC_KEY = "jarvis_sync_meta";
@@ -146,20 +204,34 @@ const emit = () => listeners.forEach((fn) => { try { fn(status); } catch {} });
  * Én samling ad gangen; en 409 betyder at en anden enhed skrev imens → hent igen, flet, prøv igen (maks. 3 gange).
  */
 export async function syncAll(deps) {
-  const { api, state, save, isConnected, userKey } = deps;
+  const { api, state, save, isConnected, userKey, trusted } = deps;
   if (!isConnected() || status.running) return status;
   status.running = true; status.error = null; status.conflicts = 0; status.skipped = []; emit();
   const meta = readMeta();
   const mine = (meta[userKey] ||= { base: {} });
+  // Basis ("hvad var her sidst") ligger i localStorage, dataene i IndexedDB. Forsvinder dataene, eller kan de ikke læses (iOS hænger af og til),
+  // ligner det, at brugeren har slettet alt – og så blev alt slettet på serveren. Derfor: samme mærke skal ligge begge steder, og lageret skal
+  // være læst uden fejl. Ellers bruges basis ikke: intet slettes, og det gemte hentes ned igen.
+  const ok = !trusted || trusted();
+  const marks = (state.settings ||= {}).syncMark;
+  if (!ok || !mine.mark || marks?.[userKey] !== mine.mark) {
+    mine.base = {};
+    mine.mark = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    if (ok) state.settings.syncMark = { ...(marks || {}), [userKey]: mine.mark };      // ved læsefejl gemmes mærket ikke, så næste start også er forsigtig
+  }
+  const nytMaerke = state.settings.syncMark !== marks;
   const touched = new Set();
+  status.errors = {}; status.counts = {};
   try {
     for (const [name, c] of Object.entries(COLLECTIONS)) {
+     // Én samling, der fejler, må ikke stoppe resten (før stoppede fx en fejl i opgaverne delingen af samtalerne)
+     try {
       const all = (c.get(state) || []).filter(Boolean);
       const temps = all.filter((x) => x.temp);           // midlertidige chats synkroniseres aldrig
       const local = all.filter((x) => !x.temp);
       let remote = await api(`/api/sync/${name}`);
       for (let attempt = 0; attempt < 3; attempt++) {
-        const m = merge3(local, remote.data || [], mine.base[name] || {}, c.kind);
+        const m = merge3(local, remote.data || [], mine.base[name] || {}, c.kind, c.combine, c.kind === "conversation" ? isDeletedConv : undefined);
         status.conflicts += m.conflicts;
         const changedRemote = hash(strip(m.items)) !== hash(strip(remote.data || []));
         const changedLocal = hash(strip(m.items)) !== hash(strip(local));
@@ -175,20 +247,61 @@ export async function syncAll(deps) {
         }
         if (changedLocal) { c.set(state, [...temps, ...m.items]); touched.add(c.key); }
         mine.base[name] = m.base;
+        status.counts[name] = m.items.length;
         break;
       }
+     } catch (e) {
+      if (e?.status === 401 || e?.status === 403) throw e;              // logget ud: ingen grund til at prøve resten
+      status.errors[name] = e?.message || String(e);
+     }
     }
-    for (const k of touched) save(k, { fromSync: true });
+    const errs = Object.entries(status.errors);
+    if (errs.length) status.error = `${NAVNE[errs[0][0]] || errs[0][0]}: ${errs[0][1]}`;
+    const noSave = new Set(Object.values(COLLECTIONS).filter((c) => c.noSave).map((c) => c.key));
+    for (const k of new Set([...touched, ...(nytMaerke ? ["settings"] : [])])) if (!noSave.has(k)) save(k, { fromSync: true });
     status.changed = touched.size > 0;
     status.last = Date.now();
     meta.last = status.last;
     writeMeta(meta);
+    status.touched = [...touched];
+    if (status.changed) { try { deps.onChanged?.(status); } catch (e) { console.warn("sync-opdatering:", e); } }
   } catch (e) {
     status.error = e.message || String(e);
   } finally {
     status.running = false; emit();
   }
   return status;
+}
+
+// ---------------- Gendan fra sikkerhedskopi (serveren gemmer den forrige udgave, når meget forsvinder på én gang) ----------------
+export const NAVNE = { tasks: "Opgaver", conversations: "Samtaler", cadDrawings: "Tegninger og huse", bord: "Bordet", memories: "Minder", knowledge: "Viden", projects: "Projekter", folders: "Mapper", cadProjects: "Tegninger", runs: "Agentopgaver", meetings: "Møder", bills: "Regninger", cases: "Juridiske sager",
+  ansog: "Ansøgninger", estates: "Ejendomme", alerts: "Kursalarmer", invest: "Investering", investhist: "Investering – historik", profile: "Profil", leads: "Leads", leadprofil: "Lead-indstillinger", jobsoeg: "Jobprofil", "business.customers": "Kunder", "business.employees": "Medarbejdere", "business.jobs": "Job",
+  "business.invoices": "Fakturaer", "business.companies": "Firmaer", "business.quotes": "Tilbud", "business.expenses": "Udgifter" };
+
+/** Læg det manglende fra en kopi tilbage. Det, du har nu, ændres ikke. → { items, antal } (antal = det, der kommer tilbage). Ren funktion. */
+export function restoreItems(nu = [], kopi = [], combine) {
+  if (combine) {
+    const l = nu[0] || {}, r = kopi[0]; if (!r) return { items: nu, antal: 0 };
+    const x = combine(l, r); return { items: [x], antal: hash(strip(x)) === hash(strip(l)) ? 0 : 1 };
+  }
+  const har = new Set(nu.map(idOf)), mangler = kopi.filter((x) => x && !har.has(idOf(x)));
+  return { items: [...nu, ...mangler], antal: mangler.length };
+}
+
+/** Hvad kan gendannes? → [{ name, navn, antal, dato }] */
+export async function backups({ api, state }) {
+  const m = (await api("/api/sync")).collections || {}, out = [];
+  for (const k of Object.keys(m).filter((x) => x.startsWith("bak.") && COLLECTIONS[x.slice(4)])) {
+    const name = k.slice(4), c = COLLECTIONS[name], d = await api(`/api/sync/${k}`), { antal } = restoreItems(c.get(state) || [], d.data || [], c.combine);
+    if (antal) out.push({ name, navn: NAVNE[name] || name, antal, dato: m[k].updated_at });
+  }
+  return out;
+}
+
+export async function restore(name, { api, state, save }) {
+  const c = COLLECTIONS[name], d = await api(`/api/sync/bak.${name}`), r = restoreItems(c.get(state) || [], d.data || [], c.combine);
+  if (r.antal) { c.set(state, r.items); save(c.key); }
+  return r.antal;
 }
 
 let timer = null;

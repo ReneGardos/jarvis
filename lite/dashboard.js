@@ -1,7 +1,7 @@
 // Kommandocentral: overblik bygget KUN af rigtige data på enheden (+ serverens jobs når du er logget ind).
 // Ingen tal opfindes: mangler der data, vises en tom tilstand med en vej videre.
 import { homeCardHTML, wireHomeCard } from "./forbind-ui.js";
-import { newestId, newsCardHTML } from "./whatsnew.js";
+import { newestId, newsCardHTML, nudgeHTML } from "./whatsnew.js";
 import { $, $$, AGENTS, activeUser, esc, save, state, toast, userLabel } from "./core.js";
 import { cachedUser, isConnected, jobs as serverJobs, JOB_STATUS } from "./account.js";
 
@@ -35,8 +35,9 @@ import { areaChart, computeKpis, donut, fitCharts, icon, inboxList, kpiStrip, mo
 import { runWidgetAsk, widgetAsk } from "./widget-chat.js";
 import { mail as srvMail } from "./account.js";
 import { dashOwner, isPrimaryViewer, myWidgets } from "./who.js";
-import { buildMyDashboard, dropCache, hydrateLib, libBody, openCatalog, openConfig, quickAdd, refreshWidget, snack } from "./widget-ui.js";
+import { buildMyDashboard, ctxFor, dropCache, hydrateLib, libBody, openCatalog, openConfig, quickAdd, refreshWidget, snack } from "./widget-ui.js";
 import { cardTarget, openCardPage } from "./card-page.js";
+import { DETAIL, mountDetail } from "./widget-detail.js";
 import { haptic } from "./native.js";
 import { panelLayout } from "./command.js";
 import { runningVersion } from "./update.js";
@@ -245,6 +246,10 @@ export function renderDashboard(mount, { go }) {
   const date = raw.charAt(0).toUpperCase() + raw.slice(1);
   let sugg = [];
   try { sugg = habitSuggestions(); } catch {}
+  // Højst ÉT "kom i gang"-kort ad gangen: Kom i gang → Nyt i Jarvis → Gør forsiden din
+  const wlHTML = !state.settings.wlStarted && !myWidgets(state.settings.customWidgets).some((w) => w.kind === "lib") ? nudgeHTML({ label: "Gør forsiden din", title: "Lad Jarvis bygge den", closeId: "wlNo", closeLabel: "Ikke nu",
+    body: `<p>Jarvis kan selv finde vejret der hvor du er, elprisen i dit område, dit GitHub-projekt og dine tal – og lægge det på her.</p><button class="btn sm" id="wlBuild" type="button">Byg min forside</button><button class="btn ghost sm" id="wlPick" type="button">Vælg selv</button>` }) : "";
+  const promo = homeCardHTML() || newsCardHTML(state.settings.newsSeen, 1) || wlHTML;
   host.innerHTML = `
     <section class="dash-head has-hud pro">
       <div class="dash-hud" id="dashHud" aria-hidden="false"></div>
@@ -257,7 +262,7 @@ export function renderDashboard(mount, { go }) {
       <form class="cmdbar" id="cmdbar" role="search">
         ${icon("search", "ic cmd-ic")}
         <input id="cmdIn" type="text" autocomplete="off" enterkeyhint="send" aria-label="Spørg Jarvis eller skriv hvad du vil se på forsiden"
-          placeholder="Spørg Jarvis – eller skriv fx “læg vejret på forsiden”"/>
+          placeholder="Spørg Jarvis"/>
         <button type="button" class="cmd-mic cmd-3d" id="kcGo" aria-label="Åbn Kontrolcenteret" title="Kontrolcenter: hele Jarvis på én skærm">${icon("pulse")}</button>
         <button type="button" class="cmd-mic cmd-3d" id="holoGo" aria-label="Åbn Holo-rummet (3D)" title="Holo-rum: dine kort i 3D">${icon("cube")}</button>
         <button type="button" class="cmd-mic" data-go="voice" aria-label="Tal med Jarvis">${icon("mic")}</button>
@@ -268,19 +273,15 @@ export function renderDashboard(mount, { go }) {
       </div>
       </div>
     </section>
-    ${!editing ? newsCardHTML(state.settings.newsSeen) : ""}
     ${!editing ? resumeHTML() : ""}
-    ${!editing ? homeCardHTML() : ""}
-    ${!editing && sugg.length ? `<section class="dash-sugg" aria-label="Forslag"><h2>Jarvis har lagt mærke til</h2>${suggestionCards(sugg.slice(0, 2))}</section>` : ""}
-    ${!editing && !state.settings.wlStarted && !myWidgets(state.settings.customWidgets).some((w) => w.kind === "lib") ? `<section class="wl-welcome card" aria-label="Gør forsiden din">
-      <div><b>Gør forsiden din</b><span>Jarvis kan selv finde vejret der hvor du er, elprisen i dit område, dit GitHub-projekt og dine tal – og lægge det på her.</span></div>
-      <div class="wl-welcome-act"><button class="btn sm" id="wlBuild" type="button">✨ Byg min forside</button><button class="btn ghost sm" id="wlPick" type="button">Vælg selv</button>
-      <button class="x" id="wlNo" type="button" aria-label="Ikke nu">×</button></div></section>` : ""}
+    ${!editing ? promo : ""}
+
     ${editing ? editBar(l) : ""}
     <div class="dash-stage ${editing ? "editing" : ""}" ${editing && editDevice && PREVIEW_WIDTH[editDevice] ? `style="max-width:${PREVIEW_WIDTH[editDevice]}px"` : ""}>
       <div class="dash-grid ${l.mode === "free" ? "free" : "packed"}" id="dashGrid" data-cols="${COLS[curDevice()]}">
         ${l.order.filter((k) => !l.hidden.includes(k) && !shownInControl(k) && (editing || !isEmptyCard(k, d))).map((k) => panel(k, d, l)).join("")}
         ${l.mode === "grid" ? `<button type="button" class="dash-add-tile" id="dashAddTile"><b>+ Tilføj kort</b><span>Vejr, nyheder, grafer, mail, mål – eller skriv hvad du vil se</span></button>` : ""}</div></div>
+    ${!editing && sugg.length ? `<section class="dash-sugg" aria-label="Forslag"><h2>Jarvis har lagt mærke til</h2>${suggestionCards(sugg.slice(0, 2))}</section>` : ""}
       ${editing ? `<div class="dash-dock" role="toolbar" aria-label="Redigér forsiden"><button type="button" class="btn sub" data-addcard>+ Tilføj</button><button type="button" class="dash-done btn" id="dashDone">✓ Færdig</button></div>` : ""}
       ${editing ? "" : `<div class="dash-foot"><button type="button" class="btn sub" data-editdash>✎ Tilpas forsiden</button><button type="button" class="btn sub" data-addcard>+ Tilføj kort</button></div>
       <p class="dash-hint muted">Tryk på et kort for at åbne det · hold fingeren på det for at flytte, ændre størrelse eller fjerne det.<br><span class="dash-ver">Jarvis ${runningVersion() ? "v" + runningVersion() : ""}</span></p>`}`;
@@ -341,7 +342,7 @@ function editBar(l) {
   </div>`;
 }
 
-const QUICK_LINKS = [["chat", "chat", "Ny chat"], ["live", "pulse", "Live"], ["tegning", "ruler", "Tegning"], ["bolig", "home", "Ejendom"], ["print3d", "box", "3D-print"], ["tasks", "check", "Opgaver"]];
+const QUICK_LINKS = [["chat", "chat", "Ny chat"], ["live", "pulse", "Live"], ["tegning", "ruler", "Tegning"], ["bolig", "home", "Ejendom"], ["print3d", "box", "3D-print"], ["tasks", "check", "Opgaver"], ["code", "code", "Webstudie"], ["grafik", "image", "Design"], ["mail", "mail", "Mail"]];
 const BODY = {
   quick: () => `<nav class="dash-quick in-card" aria-label="Genveje">${QUICK_LINKS.map(([g, ic, l]) => `<button type="button" data-go="${g}">${icon(ic)}<span>${l}</span></button>`).join("")}</nav>`,
   kpis: () => kpiStrip(computeKpis(state, new Date()), { mailUnread: isConnected() ? null : "off" }),
@@ -477,8 +478,9 @@ async function loadServer() {
         }).join("")}</ul><button class="linkbtn" data-go="agents">Alle opgaver</button>`
       : `<div class="dash-empty"><p>Ingen server-opgaver endnu${u ? ` for ${esc(u.email)}` : ""}.</p><button class="btn sub sm" data-go="agents">Giv en agent en opgave</button></div>`);
     el.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => nav(b.dataset.go)));
-  } catch (e) {
-    el.innerHTML = `<div class="warnbox">${esc(e.message)}</div>`;
+  } catch {
+    // Selve nedbruddet står ÉT sted: statuslinjen øverst i kontrolcenteret. Her bare et roligt tomt kort.
+    el.innerHTML = `<p class="muted">Venter på serveren – opgaverne vises, når den svarer igen.</p>`;
   }
 }
 
@@ -649,23 +651,25 @@ function openCard(key, { big = false } = {}) {
   const spec = cw?.kind === "lib" ? LIB[cw.type] : null;
   const related = spec ? Object.entries(LIB).filter(([k, x]) => x.cat === spec.cat && k !== cw.type && !myWidgets(state.settings.customWidgets).some((w) => w.type === k)).slice(0, 4).map(([k, x]) => ({ type: k, title: x.title, desc: x.desc })) : [];
   const libEl = () => document.querySelector(`#cpBody [data-lib]`);
+  const leave = (then) => { document.querySelector("#cardPage [data-cp=close]")?.click(); setTimeout(then, 30); };
   openCardPage({
     key, cw, go: nav, title: titleOf(key), iconName: cw ? (cw.type || cw.kind) : key,
     bodyHTML: cw ? widgetBody(cw) : panelBody || BODY[key]?.(computeDashboard(state, new Date())) || "",
-    at: +(host?.querySelector(`[data-w="${CSS.escape(key)}"] [data-lib]`)?.dataset.at || 0) || null,
+    at: spec && !spec.local ? +(host?.querySelector(`[data-w="${CSS.escape(key)}"] [data-lib]`)?.dataset.at || 0) || null : null,
     related,
     size: clampSize(l.size[key] || defaultSize(key, dev), cols),
     sizes: l.mode === "grid" && cols > 1 ? [1, 2, 3].slice(0, cols).map((n) => [n, dev === "mobile" ? ["", "Halv bredde", "Hel bredde"][n] : `${n} ${n === 1 ? "kolonne" : "kolonner"}`]) : [],
     onSize: (n) => { const c = layout(); c.size[key] = n; saveLayout(c); },
+    detail: spec && DETAIL[cw.type] ? (el, onMeta) => mountDetail(el, cw, () => ctxFor(cw), { onMeta, onGo: (p) => leave(() => nav(p)), onAsk: (t) => leave(() => document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: t }))) }) : null,
     onMount: (body) => {
-      if (spec && !spec.local) refreshWidget(cw, libEl(), false);
+      if (spec) { hydrateLib(document.querySelector("#cardPage"), nav); }
       body.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => { document.querySelector("#cardPage [data-cp=close]")?.click(); setTimeout(() => nav(b.dataset.go), 30); }));
       fitCharts(body);
     },
     onRefresh: spec && !spec.local ? () => refreshWidget(cw, libEl(), true) : null,
     onEdit: spec?.fields?.length ? () => openConfig(cw, () => redraw()) : cw && !spec ? () => { const t = prompt("Nyt navn:", cw.title); if (t) { cw.title = t.slice(0, 80); save("settings"); redraw(); } } : null,
-    onAsk: () => {
-      const txt = (document.querySelector("#cpBody")?.innerText || "").replace(/\s+/g, " ").trim().slice(0, 600);
+    onAsk: (shown) => {
+      const txt = String(shown || "").replace(/\s+/g, " ").trim().slice(0, 600);
       const text = `Fortæl mig mere om mit kort “${titleOf(key)}”${spec ? ` (${spec.title})` : ""}. Det viser lige nu: ${txt || "intet"}. Hvad skal jeg være opmærksom på?`;
       nav("chat"); setTimeout(() => { const i = $("#input"); if (!i) return; i.value = text; i.dispatchEvent(new Event("input")); document.getElementById("composer")?.requestSubmit(); }, 150);
     },

@@ -1,12 +1,14 @@
 // Sagsmappe: hele projektet samlet i én ZIP – til dit eget fremtidige projekt, en ansøgning til kommunen eller et tilbud.
 // Rapport (HTML, klar til print/PDF), tegninger (SVG), CAD/BIM (DXF, IFC), lister (CSV), data (JSON) og originale arkivtegninger.
 // Rene funktioner; kun download() rører DOM'en.
+import { slabRects } from "./roof3d.js";
 import { kloakPlanSVG } from "./kloak.js";
-import { bounds, estimate, section, toDXF, toIFC, sectionDXF, facadeDXF } from "./cad.js";
+import { bounds, estimate, facade, section, stacked, toDXF, sectionDXF, facadeDXF } from "./cad.js";
 import { detailSectionSVG, takeoff, heatLoss, buildSummary } from "./cad-build.js";
 import { facadeProSVG, sheetSVG, sitePlanSVG, skelDistances, detectRooms } from "./cad-plan.js";
 import { annexModel, buildGuide, mainModel } from "./ejendom.js";
 import { makeZip } from "./zip.js";
+import { toBIM } from "./bim.js";
 
 export const PURPOSES = {
   projekt: { navn: "Mit fremtidige projekt", kort: "Projekt", tekst: "Overblik over huset, mulighederne, økonomien og næste skridt." },
@@ -31,7 +33,9 @@ function sections(m) {
 export function footArea(m) {
   const ext = (m.walls || []).filter((w) => w.type !== "int" && w.phase !== "ny"); if (!ext.length) return 0;
   const t = (ext[0].thickness || 400) / 1000;
-  const core = m.roofParts?.length ? m.roofParts.reduce((s, r) => s + ((r.x1 - r.x0) * (r.y1 - r.y0)) / 1e6, 0) : (() => { const b = bounds({ walls: ext }); return (b.w * b.d) / 1e6; })();
+  // Husets rigtige omrids (L, T, U). Er husets dele målt op, bruges de. Den omskrevne firkant bruges kun, når væggene ikke danner en lukket form
+  const helt = (m.roofParts || []).filter((r) => !r.tilbyg), R = helt.length ? helt : slabRects({ walls: ext, roof: { type: "flat" } });
+  const core = R?.length ? R.reduce((s, r) => s + ((r.x1 - r.x0) * (r.y1 - r.y0)) / 1e6, 0) : (() => { const b = bounds({ walls: ext }); return (b.w * b.d) / 1e6; })();
   const per = ext.reduce((s, w) => s + Math.hypot(w.x2 - w.x1, w.y2 - w.y1) / 1000, 0);
   return Math.round((core + (per * t) / 2 + t * t) * 10) / 10;
 }
@@ -51,7 +55,8 @@ export function caseFacts(d, m, opts = {}) {
     grund, bebygget_foer: Math.round(foer * 10) / 10, bebygget_efter: Math.round(efter * 10) / 10, tilbygning: m.annex ? Math.round((m.annex.width * m.annex.depth) / 1e5) / 10 : 0,
     pct_foer: grund ? Math.round((foer / grund) * 1000) / 10 : null, pct_efter: grund ? Math.round((efter / grund) * 1000) / 10 : null,
     maks_pct: br.bebygpct ?? null, rest_m2: br.rest_m2 ?? null, skel_m: skel ? Math.round(skel.d / 100) / 10 : null,
-    hoejde_m: (() => { const bb = bounds(main), span = Math.min(bb.w, bb.d) || 8000; return Math.round(((m.wallHeight || 2600) + 300 + (m.roof?.type === "flat" ? 0 : m.roof?.type === "mono" ? Math.tan(((m.roof?.pitch || 15) * Math.PI) / 180) * span : (Math.tan(((m.roof?.pitch || 25) * Math.PI) / 180) * span) / 2)) / 100) / 10; })(),
+    // højden måles fra terræn (15 cm under gulv) til tagets overside – samme kip som facaderne
+    hoejde_m: Math.round((Math.max(...["south", "east", "north", "west"].map((sd) => facade(stacked(main), sd).top)) + 150) / 100) / 10,
     takeoff: t, guide: g, heat: hl, rum: (() => { try { return detectRooms(m); } catch { return []; } })(),
   };
 }
@@ -161,7 +166,7 @@ export function caseFiles({ d = null, m, purpose = "projekt", company = {}, kund
     ...sections(m).map((s, i) => { try { return { name: `${base}/tegninger/03 Snit ${i ? "B-B" : "A-A"}.svg`, data: detailSectionSVG(m, { title: i ? "Snit B-B" : "Snit A-A", axis: s.axis, frac: s.frac }) }; } catch { return null; } }),
     ...["south", "east", "north", "west"].map((s, i) => { try { return { name: `${base}/tegninger/04 Facade ${i + 1} ${{ south: "syd", east: "oest", north: "nord", west: "vest" }[s]}.svg`, data: facadeProSVG(m, s) }; } catch { return null; } }),
     { name: `${base}/cad/plan.dxf`, data: toDXF(m) },
-    { name: `${base}/cad/model.ifc`, data: (() => { try { return toIFC(m, { project: f.adresse || "Jarvis" }); } catch { return ""; } })() },
+    { name: `${base}/cad/model.ifc`, data: (() => { try { return toBIM(m, { name: f.adresse || "Jarvis" }); } catch { return ""; } })() },
     ...sections(m).map((s, i) => { try { return { name: `${base}/cad/snit-${i ? "B" : "A"}.dxf`, data: sectionDXF(m, s.axis) }; } catch { return null; } }),
     { name: `${base}/cad/facade-syd.dxf`, data: (() => { try { return facadeDXF(m, "south"); } catch { return ""; } })() },
     { name: `${base}/lister/materialer-og-priser.csv`, data: csv([["Post", "Mængde", "Enhed", "Pris pr. enhed", "Beløb"], ...f.takeoff.rows.map((r) => [r.post, String(r.mængde).replace(".", ","), r.enhed, r.pris, r.beløb]), ["Arbejdsløn", f.guide.timer, "timer", f.guide.timepris, f.guide.arbejde], ["I alt ekskl. moms", "", "", "", f.guide.total], ["I alt inkl. moms", "", "", "", f.guide.inklMoms]]) },

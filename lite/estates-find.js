@@ -475,7 +475,7 @@ export async function autoFind(e0, deps) {
       // En låneopgørelse er ikke en driftsudgift
       udg.push(...(l.length ? u.filter((x) => !["andet"].includes(x.kategori) && !/rente|ydelse|lån/i.test(x.navn)) : u)); laanDoc.push(...l);
     }
-    kilder.push({ k: "mail", ok: true, tekst: `${mail.value.length} mails læst${bilag ? `, ${bilag} bilag` : ""}` });
+    kilder.push({ k: "mail", ok: true, tekst: `${mail.value.length} ${mail.value.length === 1 ? "mail" : "mails"} læst${bilag ? `, ${bilag} bilag` : ""}` });
   } else kilder.push({ k: "mail", ok: false, tekst: mail.reason?.message || "fejl" });
   const bills = matchBills(e, deps.bills || []).filter((b) => belongs(`${b.kreditor} ${b.note || ""}`, e, others) !== "nej").map((b) => ({ navn: b.kreditor, kategori: b.kategori, beloeb: num(b.beloeb), frekvens: b.kategori === "forsikring" ? "kvartal" : b.kategori === "skat" ? "halvaar" : "aar", kilde: "Regninger" }));
   if (bills.length) { udg.push(...bills); kilder.push({ k: "regninger", ok: true, tekst: `${bills.length} regninger` }); }

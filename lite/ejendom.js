@@ -1,11 +1,12 @@
 // Ejendom → CAD: byg det eksisterende hus ud fra BBR (areal, etager, tag, ydervæg, opførelsesår), tegn en tilbygning
 // på en valgt facade og lav en opførelsesplan med faser, timer, materialer og pris. Rene funktioner (testes i node).
+import { completeInterior } from "./interior.js";
 import { normalizeProgram, programToModel, ROOM_TYPES, roomType } from "./plan.js";
 import { applyBuild, layersOf, thicknessOf, DEFAULT_BUILD } from "./cad-build.js";
 import { fitModel, frameOf, insetRect, orthogonalize, rectangles, rectWalls, wallsFromPolygon } from "./footprint.js";
 import { bounds, wallGeom } from "./cad.js";
 import { sewerProposal } from "./kloak.js";
-import { classifyParts, unionRings } from "./aerial-measure.js";
+import { classifyParts, splitWings, unionRings } from "./aerial-measure.js";
 
 const r100 = (v) => Math.round(v / 100) * 100;
 
@@ -36,6 +37,15 @@ const WALL = (v = "") => (/træ|bindingsværk/i.test(v) ? "traeskelet" : /letbet
  * Det eksisterende hus som CAD-model ud fra ejendomsmappen. Grundplanen er et kvalificeret gæt (BBR har areal, ikke
  * omrids): et rektangel i forholdet ca. 1,7:1 og et rumprogram ud fra boligareal og antal værelser.
  */
+/** Spejl en (rektangulær) planmodel på langs (flipX) og/eller på tværs (flipY). Åbningernes placering langs væggen følger med. Ren funktion. */
+export function flipModel(m0, { flipX = false, flipY = false } = {}) {
+  const b = bounds(m0), X = (x) => (flipX ? b.minX + b.maxX - x : x), Y = (y) => (flipY ? b.minY + b.maxY - y : y);
+  return { ...m0,
+    walls: m0.walls.map((w) => ({ ...w, x1: X(w.x1), y1: Y(w.y1), x2: X(w.x2), y2: Y(w.y2), openings: (w.openings || []).map((o) => ({ ...o })) })),
+    labels: (m0.labels || []).map((l) => ({ ...l, x: X(l.x), y: Y(l.y) })), items: (m0.items || []).map((t) => ({ ...t, x: X(t.x), y: Y(t.y) })),
+    rooms: (m0.rooms || []).map((r) => (r.w != null ? { ...r, x: flipX ? b.minX + b.maxX - r.x - r.w : r.x, y: flipY ? b.minY + b.maxY - r.y - r.d : r.y } : r)) };
+}
+
 /** Rumvalget for huset: dit eget valg (d.rumValg) oven på et gæt ud fra BBR/salgsannonce. Ren funktion. */
 export function roomChoice(d) {
   const b = (d.bygninger || []).find((x) => (x.bolig_m2 || 0) > 0) || d.bygninger?.[0] || {}, bs = { ...(d.salg?.adresse || {}), ...(d.salgFakta || {}) };
@@ -72,27 +82,39 @@ export function houseFromDossier(d) {
   // Bygninger på grunden: målt type (eller brugerens valg). "Del af huset" lægges sammen med husets omrids.
   const dele = partsOf(d), heleHus = (d.fodaftryk?.udhuse || []).filter((_, i) => dele[i]?.type === "Del af huset").map((u) => u.ring);
   let ring = d.omrids_manuelt?.length >= 3 ? d.omrids_manuelt : d.fodaftryk?.hus?.ring;
+  // Kortets omrids kan have skure og garager med, når de er bygget sammen med huset. Kender vi husets eget areal, skilles de fra og tegnes som udhuse.
+  const kendt = b.bebygget_m2 || (b.bolig_m2 || bs.boligareal ? bolig / etager : 0); let udskilt = [];
+  let floeje = [];
+  if (ring && d.husHelt !== true && !(d.omrids_manuelt?.length >= 3)) { try { const sp = splitWings(ring, kendt, d.floeje || {}); ring = sp.ring; udskilt = sp.skure; floeje = sp.floeje; } catch {} }
   if (ring && heleHus.length && !(d.omrids_manuelt?.length >= 3)) { try { ring = unionRings([ring, ...heleHus]); } catch {} }
   const fp = ring ? footprintPlan(ring, thicknessOf(layersOf({ ...DEFAULT_BUILD, ...build, ins: { ...DEFAULT_BUILD.ins, ...build.ins } }, "ext"))) : null;
   const share = fp ? fp.mainArea / fp.totalArea : 1;
   // Skalér rummene, så summen passer med BBR-arealet pr. etage (ca. 88 % netto – resten er vægge og gang)
   const def = rum.map((r) => ROOM_TYPES[roomType(r.navn)]?.m2 || 12), k = (bolig / etager) * 0.88 * share / def.reduce((a, z) => a + z, 0);
   rum.forEach((r, i) => { r.m2 = Math.max(3, Math.round(def[i] * k * 10) / 10); });
-  let m = programToModel(normalizeProgram({ navn: d.adresse?.adresse || "Eksisterende hus", rum, bredde: W, dybde: D, tag: roof.type, haeldning: roof.pitch || 25 }));
+  let m = programToModel(normalizeProgram({ navn: d.adresse?.adresse || "Eksisterende hus", rum, bredde: W, dybde: D, tag: roof.type, haeldning: roof.pitch || 25, indgang: d.planValg?.indgang || "" }));
+  if (d.planValg && (d.planValg.flipX || d.planValg.flipY)) m = flipModel(m, d.planValg);   // valgt planforslag: spejlet på langs og/eller på tværs
   m = applyBuild(m, build);
   m.roof = { ...(m.roof || {}), ...roof, overhang: roof.type === "flat" ? 300 : 500 };
+  if (etager > 1) m.floors = Math.min(3, etager);
   if (fp) m = applyFootprint(m, fp);
+  // en åbning, der ikke kan være på sin væg i den rigtige husform, tages væk (ellers er tegningen ugyldig)
+  if (fp) for (const w of m.walls) { const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1); if (w.openings?.length) w.openings = w.openings.filter((o) => o.pos - o.width / 2 >= 50 && o.pos + o.width / 2 <= L - 50); }
   const notes = [
     fp ? `Husets form er taget fra ${d.omrids_manuelt ? (d.omrids_kilde === "Højdemodel (målt)" ? "Danmarks Højdemodel (laserscanning)" : d.omrids_kilde === "Luftfoto (målt)" ? "en måling af taget på luftfotoet" : d.omrids_kilde === "AI-luftfoto" ? "AI-tegning på luftfotoet" : "dit omrids på luftfotoet") : (d.fodaftryk_kilde === "GeoDanmark" ? "GeoDanmarks officielle bygningsomrids" : "kortets bygningsomrids")} (${dk(fp.totalArea / 1e6)} m² bebygget${fp.rects.length > 1 ? `, ${fp.rects.length} bygningsdele` : ""}). Rummene er et kvalificeret gæt – ret dem til.`
       : `Grundplanen er et kvalificeret gæt ud fra BBR (bebygget ${Math.round(foot)} m², bolig ${Math.round(bolig)} m², ${rooms} værelser) – ret væggene, så de passer med virkeligheden.`,
     ins.note,
-    ...(etager > 1 ? [`BBR siger ${etager} etager – kun stueplanet er tegnet.`] : []),
+    ...(etager > 1 ? [`BBR siger ${etager} etager – huset er tegnet i ${Math.min(3, etager)} etager med stueplanets indretning gentaget ovenpå. Ret antallet under ⋯ → Etager.`] : []),
   ];
   m.meta = { ...(m.meta || {}), kilde: "Ejendomsmappe (BBR, Plandata)", adresse: d.adresse?.adresse, opfoert: year, eksisterende: true };
   m.site = { grund: d.matrikel?.grundareal || bs.grundareal || null, byggeret: d.byggeret || null, adresse: d.adresse?.adresse || "" };
   if (fp) {
     m.site.frame = { cx: fp.frame.cx, cy: fp.frame.cy, theta: fp.frame.theta, sx: fp.shift[0], sy: fp.shift[1] };
     m.site.udhuse = (d.fodaftryk?.udhuse || []).map((u, i) => ({ u, t: dele[i]?.type || u.type })).filter(({ t }) => t !== "Del af huset" && t !== "Naboens / ignorér").map(({ u, t }) => ({ type: t, areal: u.areal, pts: orthogonalize(u.ring.map(fp.frame.fwd), 400).map(([x, y]) => [x - fp.shift[0], y - fp.shift[1]]) }));
+    for (const u of udskilt) m.site.udhuse.push({ type: u.areal >= 25 ? "Garage/udhus" : "Udhus/skur", areal: u.areal, udskilt: true, pts: orthogonalize(u.ring.map(fp.frame.fwd), 400).map(([x, y]) => [Math.round(x - fp.shift[0]), Math.round(y - fp.shift[1])]) });
+    m.site.floeje = floeje;
+    if (!udskilt.length && floeje.length && !Object.keys(d.floeje || {}).length) notes.push(`Kortets omrids har ${floeje.length === 1 ? "en fløj" : floeje.length + " fløje"} (${floeje.map((w) => `${w.areal} m² mod ${w.retning}`).join(", ")}). Er ${floeje.length === 1 ? "den" : "en af dem"} et skur eller en garage, så vælg det under Ejendom → Bygninger på grunden – eller sig i Tegning fx "depotet er et skur".`);
+    if (udskilt.length) notes.push(`${kendt ? `Kortets omrids var ${Math.round(udskilt.reduce((s, u) => s + u.areal, 0) + fp.totalArea / 1e6)} m², men huset er ${Math.round(kendt)} m² (${b.bebygget_m2 ? "BBR" : "boligareal"}). ` : ""}${udskilt.length === 1 ? `En sammenbygget bygning på ${udskilt[0].areal} m² er` : `${udskilt.length} sammenbyggede bygninger (${udskilt.map((u) => u.areal + " m²").join(", ")}) er`} derfor tegnet som udhus og ikke som en del af boligen.`);
     if (d.matrikel?.omrids?.length) m.site.grundPts = d.matrikel.omrids.map(fp.frame.fwd).map(([x, y]) => [Math.round(x - fp.shift[0]), Math.round(y - fp.shift[1])]);
     if (m.site.udhuse.length) notes.push(`${m.site.udhuse.length} udhus/garage på grunden er tegnet med (${m.site.udhuse.map((u) => u.type).join(", ")}).`);
   }
@@ -111,6 +133,8 @@ export function houseFromDossier(d) {
   if (d.luftfotoAI) { const r = applyAerialAI(m, d.luftfotoAI); m = r.model; notes.push(...r.notes); }
   // Taget målt på luftfotoet (rygningens retning pr. bygningsdel og tagform) – og brugerens egne rettelser
   if (fp) { const r = applyRoofMeasure(m, d); m = r.model; notes.push(...r.notes); }
+  // Gør huset færdigt indeni: vinduer i alle opholdsrum, terrassedør, bagdør, køkken, bad, senge, radiatorer og teknik
+  try { const it = completeInterior(m, { varme: b.varme || "", year }); m = it.model; m.meta = { ...(m.meta || {}), rumtjek: it.checks }; notes.push(...it.notes); } catch (e) { console.warn("indretning:", e); }
   // Kloak: kommunens tegning, hvis den er aflæst – ellers et forslag (separatsystem), så kloakplanen altid findes
   if (d.kloak?.ledninger?.length) m.site.kloak = d.kloak;
   else { try { m.site.kloak = sewerProposal(m); if (m.site.kloak) notes.push("Kloakken er et forslag (separatsystem) – hent kommunens kloaktegning for den rigtige."); } catch {} }

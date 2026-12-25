@@ -1,0 +1,202 @@
+// Tegningssæt: hele projektet på A3-ark i rigtig målestok med titelfelt, tegningsnumre og revisioner.
+// Hvert ark er en SVG i mm (viewBox 0 0 420 297) og kommer fra den samme model – så plan, facader, snit, skemaer og 3D altid passer sammen.
+import { bounds, estimate, floorsOf, section, wallGeom } from "./cad.js";
+import { buildSummary, detailSectionSVG } from "./cad-build.js";
+import { detectRooms, facadeProSVG, outerBox, sheetSVG, sitePlanSVG } from "./cad-plan.js";
+import { openingSchedule } from "./cad-annot.js";
+import { designOf, facadeOf, coverOf, FRAMES, GLASS } from "./design.js";
+import { levelName, levelView } from "./levels.js";
+import { bebygget, calcAll, foundation, FORBEHOLD, materials, rafters, truss } from "./konstruktion.js";
+import { finishOf, GULVE, VAEGGE } from "./finishes.js";
+
+export const ARK = { w: 420, h: 297 }, RAMME = { x: 18, y: 8, w: 394, h: 281 }, FELT = 25;
+const FLADE = { x: RAMME.x + 5, y: RAMME.y + 5, w: RAMME.w - 10, h: RAMME.h - FELT - 9 };
+const SKALA = [5, 10, 20, 50, 100, 200, 500, 1000];
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const dk = (v, d = 1) => (v == null || !Number.isFinite(+v) ? "–" : (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("da-DK"));
+const T = (x, y, s, { size = 3, bold, anchor, fill = "#1b1d21" } = {}) => `<text x="${x}" y="${y}" font-size="${size}"${bold ? ' font-weight="700"' : ""}${anchor ? ` text-anchor="${anchor}"` : ""} fill="${fill}">${esc(s)}</text>`;
+const L = (x1, y1, x2, y2, w = 0.25, c = "#1b1d21", dash) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
+
+/** Projektets oplysninger. Ligger på modellen, så de følger med, når projektet gemmes, kopieres eller eksporteres. */
+export function projektOf(m) {
+  const p = m?.projekt || {};
+  return { nr: p.nr || "", navn: p.navn || "", bygherre: p.bygherre || "", adresse: p.adresse || m?.site?.adresse || "", beskrivelse: p.beskrivelse || "", tegner: p.tegner || "", fase: p.fase || "Skitseprojekt", revisioner: p.revisioner || [], eksport: p.eksport || [] };
+}
+export const setProjekt = (m, patch) => ({ ...m, projekt: { ...projektOf(m), ...patch } });
+/** Ny revision: A, B, C … med dato og tekst. */
+export function addRevision(m, tekst, date = new Date()) {
+  const r = projektOf(m).revisioner, n = r.length, bog = n < 26 ? String.fromCharCode(65 + n) : `A${n - 25}`;
+  return setProjekt(m, { revisioner: [...r, { rev: bog, dato: date.toISOString().slice(0, 10), tekst: String(tekst || "Ændringer").slice(0, 80) }] });
+}
+/** Notér en eksport i projektets historik (de seneste 40). */
+export const logEksport = (m, fil, date = new Date()) => setProjekt(m, { eksport: [...projektOf(m).eksport, { t: date.toISOString(), fil, rev: projektOf(m).revisioner.at(-1)?.rev || "" }].slice(-40) });
+
+// ---------------- Placering af tegninger på arket ----------------
+const vb = (svg) => /viewBox="([^"]+)"/.exec(svg)[1].trim().split(/[\s,]+/).map(Number);
+const inner = (svg) => svg.replace(/^[\s\S]*?<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "");
+/**
+ * Læg tegninger (viewBox i mm i virkeligheden) på arket i den største målestok, hvor alt er plads.
+ * Returnerer { svg, skala }. Er der ikke plads i 1:1000, fordeles der ikke – så skal arket deles.
+ */
+export function placer(views, { box = FLADE, skalaer = SKALA, gap = 6, tekst = 7 } = {}) {
+  const V = views.map((v) => ({ ...v, b: vb(v.svg) }));
+  for (const s of skalaer) {
+    const rows = [[]]; let x = 0, ok = true;
+    for (const v of V) { const w = v.b[2] / s; if (w > box.w) { ok = false; break; } if (x + w > box.w + 0.01) { rows.push([]); x = 0; } rows[rows.length - 1].push(v); x += w + gap; }
+    if (!ok) continue;
+    const hs = rows.map((r) => Math.max(...r.map((v) => v.b[3] / s)) + tekst), H = hs.reduce((a, h) => a + h, 0) + gap * (rows.length - 1); if (H > box.h) continue;
+    let y = box.y + Math.max(0, (box.h - H) / 2), out = "";
+    rows.forEach((r, i) => {
+      const W = r.reduce((a, v) => a + v.b[2] / s, 0) + gap * (r.length - 1); let px = box.x + (box.w - W) / 2;
+      for (const v of r) { const w = v.b[2] / s, h = v.b[3] / s; out += `<g transform="translate(${px.toFixed(3)} ${y.toFixed(3)}) scale(${1 / s}) translate(${-v.b[0]} ${-v.b[1]})">${inner(v.svg)}</g>`; if (v.titel) out += T((px + 1).toFixed(2), (y + h + 4).toFixed(2), `${v.titel} · 1:${s}`, { size: 3.2, bold: true }) + L(px + 1, y + h + 5.2, px + 1 + Math.min(w - 2, 60), y + h + 5.2, 0.35); px += w + gap; }
+      y += hs[i] + gap;
+    });
+    return { svg: out, skala: s };
+  }
+  return null;
+}
+
+// ---------------- Titelfelt ----------------
+function titelfelt(P, a, i, n, date) {
+  const y = RAMME.y + RAMME.h - FELT, x = RAMME.x, w = RAMME.w, rev = P.revisioner.at(-1), c = [0, 112, 200, 290, 330, 362], X = c.map((v) => x + v), lab = (cx, t) => T(cx + 2, y + 4, t, { size: 2, fill: "#667" });
+  return `<rect x="${x}" y="${RAMME.y}" width="${w}" height="${RAMME.h}" fill="none" stroke="#1b1d21" stroke-width="0.5"/>${L(x, y, x + w, y, 0.5)}${X.slice(1).map((cx) => L(cx, y, cx, y + FELT, 0.25)).join("")}<rect x="${x}" y="${y}" width="1.6" height="${FELT}" fill="#D4AF37"/>
+    ${T(x + 5, y + 4, "Projekt", { size: 2, fill: "#667" })}${T(x + 5, y + 9.5, kort(P.navn || P.adresse || "Unavngivet projekt", 48), { size: 4.2, bold: true })}${T(x + 5, y + 14.5, kort(P.navn ? P.adresse || "Adresse ikke angivet" : "", 60), { size: 2.8 })}${T(x + 5, y + 21.5, "FORELØBIG TEGNING – ikke til udførelse. Mål kontrolleres på stedet.", { size: 2.3, fill: "#a33" })}
+    ${lab(X[1], "Bygherre")}${T(X[1] + 2, y + 9.5, kort(P.bygherre || "–", 34), { size: 3 })}${lab2(X[1], y, "Fase")}${T(X[1] + 2, y + 21.5, P.fase, { size: 3 })}
+    ${lab(X[2], "Tegning")}${T(X[2] + 2, y + 9.5, kort(a.titel, 32), { size: 3.6, bold: true })}${lab2(X[2], y, "Sag nr.")}${T(X[2] + 2, y + 21.5, P.nr || "–", { size: 3 })}${T(X[3] - 2, y + 21.5, `Tegnet: ${P.tegner || "Jarvis"}`, { size: 2.4, anchor: "end", fill: "#667" })}
+    ${lab(X[3], "Målestok (A3)")}${T(X[3] + 2, y + 9.5, a.skala ? `1:${a.skala}` : "–", { size: 3.6, bold: true })}${lab2(X[3], y, "Dato")}${T(X[3] + 2, y + 21.5, date.toLocaleDateString("da-DK"), { size: 3 })}
+    ${lab(X[4], "Rev.")}${T(X[4] + 2, y + 9.5, rev?.rev || "–", { size: 3.6, bold: true })}${lab2(X[4], y, "Rev. dato")}${T(X[4] + 2, y + 21.5, rev?.dato || "–", { size: 2.8 })}
+    ${lab(X[5], "Tegning nr.")}${T(X[5] + 2, y + 10.5, a.nr, { size: 5.2, bold: true })}${lab2(X[5], y, "Ark")}${T(X[5] + 2, y + 21.5, `${i + 1} af ${n}`, { size: 3 })}`;
+}
+const lab2 = (cx, y, t) => T(cx + 2, y + 16.5, t, { size: 2, fill: "#667" });
+const kort = (s, n) => (String(s).length > n ? String(s).slice(0, n - 1).trimEnd() + "…" : String(s));
+
+// ---------------- Tabeller ----------------
+/** Tabel i mm. cols: [{ t, w, r }]. Returnerer { svg, h }. */
+function tabel(x, y, cols, rows, { titel = "", rk = 5.4, size = 2.7 } = {}) {
+  const W = cols.reduce((a, c) => a + c.w, 0); let s = "", yy = y; if (titel) { s += T(x, yy + 3.6, titel, { size: 3.6, bold: true }); yy += 6; }
+  const row = (cells, head, fill) => { let cx = x; if (fill) s += `<rect x="${x}" y="${yy}" width="${W}" height="${rk}" fill="${fill}"/>`; cells.forEach((c, i) => { const q = cols[i]; s += T(q.r ? cx + q.w - 1.5 : cx + 1.5, yy + rk * 0.68, kort(c ?? "–", Math.floor(q.w / (size * 0.47))), { size, bold: head, anchor: q.r ? "end" : undefined }); cx += q.w; }); s += L(x, yy + rk, x + W, yy + rk, head ? 0.35 : 0.12, head ? "#1b1d21" : "#9aa"); yy += rk; };
+  row(cols.map((c) => c.t), true, "#eceff2"); for (const r of rows) row(r.c || r, !!r.bold); return { svg: s, h: yy - y, w: W };
+}
+
+// ---------------- Nye tegninger: fundament, spær, opbygninger ----------------
+const SV = (x0, y0, x1, y1, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" font-family="Helvetica,Arial,sans-serif">${body}</svg>`;
+const bar = (a, b, t) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, h = t / 2; return [[a[0] - ux * h - uy * h, a[1] - uy * h + ux * h], [b[0] + ux * h - uy * h, b[1] + uy * h + ux * h], [b[0] + ux * h + uy * h, b[1] + uy * h - ux * h], [a[0] - ux * h + uy * h, a[1] - uy * h - ux * h]]; };
+const poly = (P, at) => `<polygon points="${P.map((p) => `${p[0].toFixed(0)},${(-p[1]).toFixed(0)}`).join(" ")}" ${at}/>`;
+function maal(a, b, off, txt, fs) {   // mållinje mellem to punkter i planen, forskudt off på tværs
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l, A = [a[0] + nx * off, a[1] + ny * off], B = [b[0] + nx * off, b[1] + ny * off], v = Math.abs(a[0] - b[0]) < 1, mx = (A[0] + B[0]) / 2, my = -(A[1] + B[1]) / 2, k = fs * 0.35;
+  const ln = (p, q, w) => `<line x1="${p[0].toFixed(0)}" y1="${(-p[1]).toFixed(0)}" x2="${q[0].toFixed(0)}" y2="${(-q[1]).toFixed(0)}" stroke="#333" stroke-width="${w}"/>`;
+  return ln(A, B, 12) + [A, B].map((p) => ln([p[0] - k, p[1] - k], [p[0] + k, p[1] + k], 20)).join("") + (v ? `<text x="${mx - fs * 0.35}" y="${my}" font-size="${fs}" text-anchor="middle" fill="#222" transform="rotate(-90 ${mx - fs * 0.35} ${my})">${txt}</text>` : `<text x="${mx}" y="${my - fs * 0.35}" font-size="${fs}" text-anchor="middle" fill="#222">${txt}</text>`);
+}
+/** Fundamentsplan: stribefundamenter, sokkel, bredder og koter. */
+export function foundationSVG(m) {
+  const F = foundation(m), b = outerBox(m), fs = 250, F0 = F[0]; let s = "";
+  for (const f of F) s += poly(bar([f.x1, f.y1], [f.x2, f.y2], f.bredde), `fill="#e4e4e0" stroke="#444" stroke-width="18" stroke-dasharray="150 80"`);
+  for (const f of F) s += poly(bar([f.x1, f.y1], [f.x2, f.y2], f.sokkel), `fill="#bdbdb8" stroke="none"`);
+  for (const f of F) { const g = wallGeom(f), h = f.sokkel / 2; for (const q of [1, -1]) s += `<line x1="${(f.x1 + g.nx * h * q - g.ux * h * 0).toFixed(0)}" y1="${(-(f.y1 + g.ny * h * q)).toFixed(0)}" x2="${(f.x2 + g.nx * h * q).toFixed(0)}" y2="${(-(f.y2 + g.ny * h * q)).toFixed(0)}" stroke="#1b1d21" stroke-width="16"/>`; }
+  for (const r of detectRooms(m, 100).slice(0, 14)) if (r.area > 4) s += `<text x="${r.lx.toFixed(0)}" y="${(-r.ly).toFixed(0)}" font-size="${fs * 0.72}" text-anchor="middle" fill="#8a8f96">${esc(r.name)}</text>`;
+  s += maal([b.minX, b.maxY], [b.maxX, b.maxY], 1100, Math.round(b.w), fs) + maal([b.minX, b.minY], [b.minX, b.maxY], 1100, Math.round(b.d), fs);
+  const n = [`Stribefundament ${F0.bredde} × ${F0.top - F0.bund} mm, beton`, `Sokkel ${F0.sokkel} mm letklinkerblokke`, `Underkant fundament kote ${dk(F0.bund / 1000, 2)} m (gulv = 0,00)`, "Bærende indervægge: fundament vurderes af ingeniør"];
+  n.forEach((t, i) => (s += `<text x="${b.minX}" y="${-b.minY + 1000 + i * fs * 1.5}" font-size="${fs}" fill="#222">${esc(t)}</text>`));
+  return SV(b.minX - 1900, -b.maxY - 1900, b.maxX + 900, -b.minY + 1000 + n.length * fs * 1.5, s);
+}
+/** Spærplan: spær, rygning, udhæng og længder. */
+export function rafterSVG(m) {
+  const R = rafters(m); if (!R) return null; const o = R.dele.reduce((q, d) => ({ x0: Math.min(q.x0, d.omrids.x0), x1: Math.max(q.x1, d.omrids.x1), y0: Math.min(q.y0, d.omrids.y0), y1: Math.max(q.y1, d.omrids.y1) }), { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 }), fs = 250; let s = "";
+  for (const d of R.dele) { const q = d.omrids; s += `<rect x="${q.x0}" y="${-q.y1}" width="${q.x1 - q.x0}" height="${q.y1 - q.y0}" fill="#faf7f0" stroke="#1b1d21" stroke-width="24"/>`; for (const [a, b] of d.linjer) s += `<line x1="${a[0].toFixed(0)}" y1="${(-a[1]).toFixed(0)}" x2="${b[0].toFixed(0)}" y2="${(-b[1]).toFixed(0)}" stroke="#a8783a" stroke-width="45"/>`; for (const [a, b] of d.rygge) s += `<line x1="${a[0].toFixed(0)}" y1="${(-a[1]).toFixed(0)}" x2="${b[0].toFixed(0)}" y2="${(-b[1]).toFixed(0)}" stroke="#b3261e" stroke-width="60"/>`; }
+  for (const w of m.walls || []) if (w.type !== "int") s += `<line x1="${w.x1}" y1="${-w.y1}" x2="${w.x2}" y2="${-w.y2}" stroke="#445" stroke-width="16" stroke-dasharray="180 90"/>`;
+  for (const d of R.dele) { const q = d.omrids, cx = (q.x0 + q.x1) / 2, cy = (q.y0 + q.y1) / 2, y = d.akse === "x" ? cy + (q.y1 - q.y0) / 4 : cy, x = d.akse === "x" ? cx : cx + (q.x1 - q.x0) / 4, t = `${d.fag} fag c/c ${d.cc} · ${d.haeldning}°`; s += `<rect x="${(x - t.length * fs * 0.27).toFixed(0)}" y="${(-y - fs * 0.95).toFixed(0)}" width="${(t.length * fs * 0.54).toFixed(0)}" height="${fs * 1.35}" fill="#fff" stroke="#a8783a" stroke-width="8"/><text x="${x.toFixed(0)}" y="${(-y).toFixed(0)}" font-size="${fs}" text-anchor="middle" fill="#222">${esc(t)}</text>`; }
+  s += maal([o.x0, o.y1], [o.x1, o.y1], 700, Math.round(o.x1 - o.x0), fs) + maal([o.x0, o.y0], [o.x0, o.y1], 700, Math.round(o.y1 - o.y0), fs);
+  [`Spær ${R.dim.join(" × ")} mm efter valgt opbygning – dimensioneres af leverandør eller ingeniør`, `Udhæng ${R.udhaeng} mm · rygning vist rødt · murens midterlinje stiplet`].forEach((t, i) => (s += `<text x="${o.x0}" y="${-o.y0 + 700 + i * fs * 1.5}" font-size="${fs}" fill="#222">${esc(t)}</text>`));
+  return SV(o.x0 - 1500, -o.y1 - 1500, o.x1 + 500, -o.y0 + 700 + 2 * fs * 1.5, s);
+}
+/** Gitterspær med knudepunkter og stanglængder. */
+export function trussSVG(m) {
+  const R = rafters(m), d = R?.dele[0], t = truss(d, { udhaeng: R?.udhaeng }); if (!t) return null; const N = t.knuder, fs = 170; let s = "";
+  for (const q of t.staenger) { const a = N[q.a], b = N[q.b], mx = (a[0] + b[0]) / 2, my = -(a[1] + b[1]) / 2, ang = (Math.atan2(-(b[1] - a[1]), b[0] - a[0]) * 180) / Math.PI, r = ang > 90 ? ang - 180 : ang < -90 ? ang + 180 : ang; s += `<line x1="${a[0]}" y1="${-a[1]}" x2="${b[0]}" y2="${-b[1]}" stroke="#a8783a" stroke-width="${/hoved|fod/.test(q.navn) ? 120 : 80}"/><text x="${mx}" y="${my - 110}" font-size="${fs}" text-anchor="middle" fill="#222" transform="rotate(${r.toFixed(1)} ${mx} ${my})">${q.L}</text>`; }
+  s += maal([N.A[0], 0], [N.B[0], 0], -650, `Spænd ${d.spaend}`, fs) + `<text x="0" y="${-t.hoejde - 260}" font-size="${fs}" text-anchor="middle" fill="#222">Højde ${t.hoejde} · ${d.haeldning}°</text>`;
+  return SV(N.U1[0] - 500, -t.hoejde - 700, N.U2[0] + 500, 950, s);
+}
+const FARVE = { masonry: "#d9a78f", insulation: "#f5e9a8", concrete: "#cfcfcb", wood: "#e2c08c", clad: "#c9a26a", board: "#eef0f2", tile: "#8d8f93", air: "#ffffff", membrane: "#2563eb" };
+/** Opbygning i 1:10: lagene i rigtig tykkelse med navn, mål og U-værdi. Væg skæres vandret, tag og gulv lodret. */
+export function opbygningSVG(part) {
+  const lod = part.part === "roof" || part.part === "floor", LEN = 700, fs = 32, lag = part.layers; let pos = 0, s = "", id = "o" + part.part;
+  s += `<defs><pattern id="${id}" width="70" height="70" patternUnits="userSpaceOnUse"><path d="M0 0L35 70L70 0" fill="none" stroke="#9a8a2a" stroke-width="4"/></pattern></defs>`;
+  const tot = lag.reduce((a, l) => a + Math.max(l.d, 3), 0), rows = lag.length, H = lod ? Math.max(tot, rows * 52) : Math.max(LEN, rows * 52), off = lod ? (H - tot) / 2 : 0;
+  lag.forEach((l, i) => {
+    const d = Math.max(l.d, 3), x = lod ? 0 : pos, y = lod ? off + pos : (H - LEN) / 2, w = lod ? LEN : d, h = lod ? d : LEN, c = lod ? [LEN, y + d / 2] : [pos + d / 2, y + (LEN * (i + 0.5)) / rows], ty = (H * (i + 0.5)) / rows, tx = (lod ? LEN : tot) + 190;
+    s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${FARVE[l.kind] || "#eee"}" stroke="#1b1d21" stroke-width="3"/>`; if (l.kind === "insulation") s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#${id})"/>`;
+    s += `<circle cx="${c[0]}" cy="${c[1]}" r="6" fill="#111"/><polyline points="${c[0]},${c[1]} ${tx - 60},${ty} ${tx - 12},${ty}" fill="none" stroke="#555" stroke-width="2.5"/><text x="${tx}" y="${ty + fs * 0.35}" font-size="${fs}" fill="#1b1d21">${esc(`${dk(l.d, 1)} mm · ${l.navn}`)}</text>`; pos += d;
+  });
+  s += `<text x="0" y="-48" font-size="${fs * 1.15}" font-weight="700" fill="#1b1d21">${esc(part.titel)}</text><text x="0" y="${H + 58}" font-size="${fs}" fill="#1b1d21">${esc(`I alt ${dk(part.tykkelse)} mm · U = ${dk(part.U, 2)} W/m²K${part.krav ? ` (mindstekrav ${dk(part.krav, 2)})` : ""}`)}</text>`;
+  return SV(-20, -100, 1750, H + 90, s);
+}
+
+function cuts(m) { if (Array.isArray(m.sections) && m.sections.length === 2) return m.sections; let a = "x"; try { a = section(m).axis; } catch {} return [{ axis: a, frac: 0.5 }, { axis: a === "x" ? "y" : "x", frac: 0.4 }]; }
+const billede = (navn, x, y, w, h, t) => `<image data-img="${navn}" x="${x}" y="${y}" width="${w}" height="${h}"/>${t ? T(x + 2, y + h + 4, t, { size: 3.2, bold: true }) : ""}`;
+
+/**
+ * Alle ark. foto: [{ navn, titel }] er billeder fra 3D-visningen, som sendes med i images.
+ * Returnerer { ark: [{ nr, titel, skala, svg, w, h }], mangler: [tekst] }. "iso", "eks", "iso2" er tegnet af render-soft.js.
+ */
+export function drawingSet(m, { date = new Date(), foto = [], images = true } = {}) {
+  if (!m?.walls?.length) throw new Error("Der er ingen tegning endnu – tegn eller beskriv et hus først");
+  const P = projektOf(m), K = calcAll(m), q = K.q, A = [], mangler = [], n = floorsOf(m), sec = cuts(m), add = (nr, titel, body, skala = null) => A.push({ nr, titel, body, skala }), F = FLADE;
+  const sikker = (navn, f) => { try { return f(); } catch (e) { mangler.push(`${navn}: ${e.message}`); return null; } };
+  // Situationsplan
+  const site = sikker("Situationsplan", () => placer([{ svg: sitePlanSVG(m, { project: P.navn || "Jarvis", date }), titel: "Situationsplan" }], { skalaer: [100, 200, 500, 1000] }));
+  if (site) { site.svg = site.svg.replace("Situationsplan · 1:200", `Situationsplan · 1:${site.skala}`); const skel = !!m.site?.grundPts?.length; if (!skel) mangler.push("Situationsplan: skel er ikke hentet – sæt adressen på tegningen"); add("A-01", "Situationsplan", site.svg + (skel ? "" : `<rect x="${F.x}" y="${F.y}" width="150" height="9" fill="#fff4e5" stroke="#b45309" stroke-width="0.3"/>${T(F.x + 3, F.y + 6, "Skel og terræn er ikke hentet. Sæt adressen på tegningen, før arket bruges.", { size: 3, fill: "#7a3b00" })}`), site.skala); }
+  // Planer pr. etage
+  for (let k = 0; k < n; k++) { const v = sikker(`Plan ${levelName(k)}`, () => placer([{ svg: sheetSVG(levelView(m, k), { sections: k ? [] : sec, ark: true, date }), titel: `Plan, ${k ? levelName(k) : "stueplan"}` }])); if (v) add(`A-1${k}`, k ? `Plan ${levelName(k)}` : "Stueplan", v.svg, v.skala); else mangler.push(`Plan ${levelName(k)}: for stor til A3`); }
+  // Facader, snit
+  const fac = ["south", "east", "north", "west"].map((s) => ({ svg: facadeProSVG(m, s), titel: { south: "Facade mod syd", east: "Facade mod øst", north: "Facade mod nord", west: "Facade mod vest" }[s] })), f4 = placer(fac);
+  if (f4 && f4.skala <= 100) add("A-20", "Facader", f4.svg, f4.skala); else for (let i = 0; i < 4; i += 2) { const p = placer(fac.slice(i, i + 2)); if (p) add(`A-2${i / 2}`, i ? "Facader nord og vest" : "Facader syd og øst", p.svg, p.skala); }
+  const sn = sec.map((s, i) => sikker(`Snit ${i ? "B-B" : "A-A"}`, () => ({ svg: detailSectionSVG(m, { title: i ? "Snit B-B" : "Snit A-A", axis: s.axis, frac: s.frac }), titel: i ? "Snit B-B" : "Snit A-A" }))).filter(Boolean);
+  sn.forEach((s, i) => { const p = placer([s]); if (p) add(`A-3${i}`, i ? "Snit B-B" : "Snit A-A", p.svg, p.skala); });
+  // Konstruktion
+  const fu = placer([{ svg: foundationSVG(m), titel: "Fundamentsplan" }]); if (fu) add("K-10", "Fundamentsplan", fu.svg, fu.skala);
+  const sp = sikker("Spærplan", () => rafterSVG(m)); if (sp) { const p = placer([{ svg: sp, titel: "Tag- og spærplan" }]); if (p) { const d = K.spaer.dele.flatMap((x) => x.laengder.map((l) => [`Del ${x.del + 1}`, x.type === "flat" ? "Bjælke" : "Spær", `${dk(l.L / 1000, 2)} m`, l.antal])); add("K-20", "Tag- og spærplan", p.svg, p.skala); A.at(-1).spaer = d; } } else mangler.push("Spærplan: tagets omrids kan ikke læses (skrå eller åbne ydervægge)");
+  const tr = trussSVG(m), sl = (K.spaer?.dele || []).flatMap((x) => x.laengder.map((l) => [`Del ${x.del + 1}`, { gable: "Sadeltag", hip: "Valm", mono: "Ensidigt", flat: "Fladt" }[x.type], `${dk(l.L / 1000, 2)} m`, `${x.haeldning}°`, l.antal]));
+  if (sl.length) { const p = tr && placer([{ svg: tr, titel: "Gitterspær, princip" }], { box: { x: F.x + 150, y: F.y, w: F.w - 150, h: F.h } }), t1 = tabel(F.x, F.y + 4, [{ t: "Del", w: 24 }, { t: "Type", w: 32 }, { t: "Længde", w: 28, r: 1 }, { t: "Hældning", w: 26, r: 1 }, { t: "Antal", w: 20, r: 1 }], sl.slice(0, 26), { titel: "Spærliste" }), l = K.last, y2 = F.y + t1.h + 14;
+    const t2 = tabel(F.x, y2, [{ t: "Last-input (foreløbigt)", w: 88 }, { t: "Værdi", w: 42, r: 1 }], [["Snelast sk × μ", `${dk(l.sne.sk, 1)} × ${dk(l.sne.mu, 2)} = ${dk(l.sne.s, 2)} kN/m²`], [`Basisvindtryk (${l.vind.vb} m/s)`, `${dk(l.vind.qb, 2)} kN/m²`], ["Egenlast tag", `${dk(l.tag.egenlast, 2)} kN/m²`], ["Linjelast pr. spær", `${dk(l.spaer.linjelast, 2)} kN/m`], ["Linjelast på ydervæg", `${dk(l.vaeg.linjelast, 1)} kN/m`]]);
+    add("K-21", "Spær og laster", t1.svg + t2.svg + T(F.x, y2 + t2.h + 6, l.note, { size: 2.6, fill: "#a33" }) + (p?.svg || ""), p?.skala || null); }
+  // Detaljer
+  const op = buildSummary(m.build).map((x) => ({ ...x, titel: { ext: "Ydervæg", int: "Indervæg", roof: "Tag og loft", floor: "Terrændæk" }[x.part] + " – " + x.navn })), v1 = placer(op.filter((x) => x.part === "ext" || x.part === "int" || x.part === "floor").map((x) => ({ svg: opbygningSVG(x) })), { skalaer: [10, 20], tekst: 0 }), v2 = placer(op.filter((x) => x.part === "roof").map((x) => ({ svg: opbygningSVG(x) })), { skalaer: [5, 10, 20], tekst: 0 });
+  if (v1) add("D-01", "Væg- og gulvopbygning", v1.svg, v1.skala); if (v2) add("D-02", "Tagopbygning", v2.svg, v2.skala);
+  for (const d of [1, 2]) { const s = sikker(`Detalje ${d}`, () => detailSectionSVG(m, { title: "Snit A-A", axis: sec[0].axis, frac: sec[0].frac, detail: d })); if (s) { const p = placer([{ svg: s, titel: d === 1 ? "Fundament og sokkel" : "Tagfod" }], { skalaer: [20, 50] }); if (p) add(`D-1${d}`, d === 1 ? "Detalje, fundament" : "Detalje, tagfod", p.svg, p.skala); } }
+  // Skemaer
+  const etager = Array.from({ length: n }, (_, k) => ({ k, mv: k ? levelView(m, k) : m })), OS = etager.map(({ k, mv }) => ({ k, o: openingSchedule(mv) })), D = designOf(m);
+  const oRows = OS.flatMap(({ k, o }) => o.schedule.map((r) => [n > 1 ? levelName(k) : "", r.code, r.type, `${r.w} × ${r.h}`, r.type === "Dør" ? "–" : String(r.sill), dk((r.w * r.h) / 1e6, 2), String(r.count)]));
+  const to = tabel(F.x, F.y + 2, [{ t: n > 1 ? "Etage" : "", w: n > 1 ? 24 : 4 }, { t: "Mærke", w: 24 }, { t: "Type", w: 40 }, { t: "B × H (mm)", w: 44 }, { t: "Brystning", w: 32, r: 1 }, { t: "m² pr. stk.", w: 32, r: 1 }, { t: "Antal", w: 24, r: 1 }], oRows.slice(0, 36), { titel: "Vinduer og døre" });
+  add("S-01", "Vindues- og dørskema", to.svg + [`Ramme: ${FRAMES[D.window.frame]?.navn || "–"}`, `Glas: ${GLASS[D.window.glass]?.navn || "–"}`, `Vinduer i alt: ${q.windows} stk. · ${dk(q.windowArea)} m²`, `Døre i alt: ${q.doors} stk.`, "Mærkerne V1, D1 … står på planen. Mål er murhul og kontrolleres på stedet."].map((t, i) => T(F.x + to.w + 14, F.y + 12 + i * 6, t, { size: 3 })).join(""));
+  const rum = etager.flatMap(({ k, mv }) => detectRooms(mv).sort((a, b) => a.name.localeCompare(b.name, "da")).map((r) => ({ k, r }))), net = rum.reduce((a, x) => a + x.r.area, 0), fin = (r, w) => sikker("Overflader", () => (w === "gulv" ? GULVE : VAEGGE)[finishOf(m, r.name)?.[w]]?.navn) || "–";
+  const tr2 = tabel(F.x, F.y + 2, [{ t: "Nr.", w: 14 }, { t: "Rum", w: 50 }, { t: n > 1 ? "Etage" : "", w: n > 1 ? 22 : 4 }, { t: "Areal m²", w: 26, r: 1 }, { t: "Rumhøjde", w: 28, r: 1 }, { t: "Gulv", w: 56 }, { t: "Vægge", w: 56 }], [...rum.slice(0, 34).map((x, i) => [String(i + 1).padStart(2, "0"), x.r.name, n > 1 ? levelName(x.k) : "", dk(x.r.area), dk((m.wallHeight || 2600) / 1000, 2), fin(x.r, "gulv"), fin(x.r, "vaeg")]), { bold: true, c: ["", "Nettoareal i alt", "", dk(net), "", "", ""] }], { titel: "Rum og arealer" });
+  const ob = outerBox(m), nt = [["Bebygget areal", `${dk(bebygget(m))} m²`], ["Ydermål", `${dk(ob.w / 1000, 2)} × ${dk(ob.d / 1000, 2)} m`], ["Etager", String(n)], ["Tagflade", `${dk(q.roofArea)} m²`], ["Ydervæg, netto", `${dk(q.extWallArea)} m²`], ["Rumfang, etager", `${dk(K.rum.etager)} m³`], ["Rumfang, tagrum", `${dk(K.rum.tagrum)} m³`], ["Beton, fundament", `${dk(K.beton.fundament, 1)} m³`], ["Beton, terrændæk", `${dk(K.beton.terraendaek, 1)} m³`]];
+  add("S-02", "Rum- og arealskema", tr2.svg + tabel(F.x + tr2.w + 10, F.y + 2, [{ t: "Nøgletal", w: 52 }, { t: "", w: 62, r: 1 }], nt, { titel: "Bygningen" }).svg);
+  // Materialer (flere ark, hvis listen er lang)
+  const M = materials(m), pr = 38, rk = M.rows.map((r) => [r.gruppe, r.post, dk(r.mængde, 1), r.enhed, r.pris == null ? "–" : dk(r.pris, 0), r.beløb == null ? "–" : dk(r.beløb, 0), r.kilde + (r.egenPris ? " · egen pris" : "")]);
+  for (let i = 0; i < rk.length; i += pr) { const last = i + pr >= rk.length, t = tabel(F.x, F.y + 2, [{ t: "Gruppe", w: 52 }, { t: "Materiale", w: 120 }, { t: "Mængde", w: 28, r: 1 }, { t: "Enhed", w: 18 }, { t: "Kr./enhed", w: 26, r: 1 }, { t: "Beløb kr.", w: 32, r: 1 }, { t: "Grundlag", w: 88 }], [...rk.slice(i, i + pr), ...(last ? [{ bold: true, c: ["", "Materialer i alt ekskl. moms (vejledende)", "", "", "", dk(M.total, 0), ""] }, { bold: true, c: ["", "Materialer i alt inkl. moms (vejledende)", "", "", "", dk(M.moms, 0), ""] }] : [])], { titel: "Materialeoversigt", rk: 5.1 }); add(`S-${String(3 + i / pr).padStart(2, "0")}`, "Materialeoversigt", t.svg); }
+  // 3D
+  if (images) add("V-01", "3D-visninger", billede("iso", F.x, F.y, F.w / 2 - 4, 112, "Fra syd") + billede("iso2", F.x + F.w / 2 + 4, F.y, F.w / 2 - 4, 112, "Fra nord") + billede("eks", F.x, F.y + 122, F.w / 2 - 4, F.h - 130, "Eksploderet: fundament, gulv, vægge, spær, tag") + `<g>${[`Facade: ${facadeOf(m)?.navn || "–"}`, `Tag: ${coverOf(m)?.navn || "–"}${m.roof?.type === "flat" ? "" : `, ${m.roof?.pitch ?? "–"}°`}`, `Bebygget areal: ${dk(bebygget(m))} m² (ydermål ${dk(ob.w / 1000, 2)} × ${dk(ob.d / 1000, 2)} m)`, "Billederne er tegnet direkte ud fra modellen – samme mål som på arkene."].map((t, i) => T(F.x + F.w / 2 + 6, F.y + 136 + i * 7, t, { size: 3.4 })).join("")}</g>`);
+  foto.forEach((f, i) => add(`V-1${i}`, kort(f.titel || "Visualisering", 30), `<image ${f.href ? `href="${f.href}"` : `data-img="${f.navn}"`} x="${F.x}" y="${F.y}" width="${F.w}" height="${F.h}"/>`));
+  // Forside sidst – så tegningslisten er komplet
+  const liste = A.map((a) => [a.nr, a.titel, a.skala ? `1:${a.skala}` : "–", P.revisioner.at(-1)?.rev || "–"]), hx = F.x + 6;
+  const fors = `<rect x="${RAMME.x}" y="${RAMME.y}" width="${RAMME.w}" height="46" fill="#0e2a3b"/><rect x="${RAMME.x}" y="${RAMME.y + 46}" width="${RAMME.w}" height="1.4" fill="#D4AF37"/>${T(hx, RAMME.y + 22, kort(P.navn || P.adresse || "Unavngivet projekt", 46), { size: 12, bold: true, fill: "#fff" })}${T(hx, RAMME.y + 33, [P.navn && P.adresse, P.bygherre && `Bygherre: ${P.bygherre}`, P.nr && `Sag ${P.nr}`, date.toLocaleDateString("da-DK", { day: "numeric", month: "long", year: "numeric" })].filter(Boolean).join("  ·  "), { size: 4.2, fill: "#cfe3ee" })}
+    ${images ? `<image data-img="iso" x="${F.x}" y="${F.y + 52}" width="212" height="134"/>` : ""}${[...(P.beskrivelse ? [kort(P.beskrivelse, 105)] : []), `${dk(bebygget(m))} m² bebygget · ${rum.length} rum · ${n} ${n > 1 ? "etager" : "etage"} · ${facadeOf(m)?.navn || ""}`, ...FORBEHOLD.split(/(?<=modellens geometri\.) /)].map((t, i) => T(F.x + 2, F.y + 194 + i * 6, t, { size: 3.3, fill: i ? "#444" : "#1b1d21" })).join("")}`;
+  const tl = tabel(F.x + 222, F.y + 48, [{ t: "Nr.", w: 20 }, { t: "Tegning", w: 88 }, { t: "Mål", w: 24, r: 1 }, { t: "Rev.", w: 20, r: 1 }], liste, { titel: "Tegningsliste", rk: Math.min(5.8, 118 / (liste.length + 1)) }), rv = P.revisioner.slice(-6);
+  const rt = tabel(F.x + 222, F.y + 48 + tl.h + 8, [{ t: "Rev.", w: 14 }, { t: "Dato", w: 28 }, { t: "Ændring", w: 110 }], rv.length ? rv.map((r) => [r.rev, r.dato, r.tekst]) : [["–", "–", "Ingen revisioner endnu"]], { titel: "Revisioner" });
+  A.unshift({ nr: "A-00", titel: "Forside", skala: null, body: fors + tl.svg + rt.svg });
+  const ark = A.map((a, i) => ({ nr: a.nr, titel: a.titel, skala: a.skala, w: ARK.w, h: ARK.h, title: `${a.nr} ${a.titel}`, svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${ARK.w}mm" height="${ARK.h}mm" viewBox="0 0 ${ARK.w} ${ARK.h}" font-family="Helvetica,Arial,sans-serif" role="img" aria-label="${esc(a.nr)} ${esc(a.titel)}"><rect width="${ARK.w}" height="${ARK.h}" fill="#fff"/>${a.body}${titelfelt(P, a, i, A.length, date)}</svg>` }));
+  return { ark, mangler };
+}
+
+/** Billederne til arkene: Map(navn → { w, h, rgb }). */
+export async function setImages(m, { w = 1500 } = {}) {
+  const { renderSoft } = await import("./render-soft.js"), h = Math.round(w * 0.62), S = (o) => renderSoft(m, { w, h, ...o });
+  return new Map([["iso", S({ az: -38, el: 24 })], ["iso2", S({ az: 142, el: 24 })], ["eks", S({ az: -38, el: 24, eksploder: true })]]);
+}
+/** Hele sættet som PDF. foto: [{ navn, titel, w, h, rgb }]. → { pdf, ark, mangler } */
+export async function setPdf(m, { date = new Date(), foto = [] } = {}) {
+  const [{ sheetsToPdf }, images] = [await import("./svg-pdf.js"), await setImages(m)]; for (const f of foto) if (f.rgb) images.set(f.navn, f);
+  const { ark, mangler } = drawingSet(m, { date, foto }), P = projektOf(m);
+  return { pdf: await sheetsToPdf(ark, { title: `Tegningssæt – ${P.navn || P.adresse || "projekt"}`, author: P.tegner || "Jarvis", images, date }), ark, mangler };
+}

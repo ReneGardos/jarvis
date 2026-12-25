@@ -1,4 +1,4 @@
-# JARVIS Intelligence Engine 1.0
+# JARVIS Intelligence Engine 1.1
 
 Research på tværs af lovligt tilgængelige kilder, med kildekontrol, research-agent, vidensbase og vidensgraf.
 I appen hedder det **Intelligence Center** (Mere → Web & kode). I chatten hedder værktøjet `intel_research` ("undersøg …").
@@ -14,7 +14,9 @@ backend/app/intel/
   research.py      JARVIS DEEP RESEARCH AGENT: delspørgsmål → søg → følg referencer → læs originaler → verificér → rapport → påstandskontrol
   orchestrator.py  forstår forespørgslen, vælger kilder (ikke alle hver gang), søger parallelt, fjerner dubletter
   providers.py     33 kilder (30 aktive + Bing/Google Scholar som "ikke tilgængelig")
-  verify.py        primær / bekræftet / enkelt kilde / ubekræftet + tillid pr. kilde og pr. påstand
+  plan.py          søgeplan (dansk + engelsk + navn), rette søgeord til hver kilde, relevans, uddrag af de rigtige afsnit
+  verify.py        kildestatus + hver påstand holdt op mod kildens tekst (tal, ord, særskilt AI-kontrol)
+  probe.py         live-test af alle kilder (knap i appen + ugentlig GitHub Actions)
   safety.py        indholdsfilter, domæne-lister, sikker hentning (SSRF, ingen .onion, ingen binærfiler)
   graph.py         entiteter og relationer: bekræftet (fra kildens metadata) vs. udledt (AI)
   github.py        repo-analyse: arkitektur, afhængigheder, licens, integrationsforslag
@@ -47,8 +49,8 @@ Nøgler sættes under **Konto → Nøgler** (krypteret i databasen) eller som mi
 
 | | Kilder pr. søgning | Maks. kilder | Originaler læst | Delspørgsmål | Referencer | Tidsloft |
 |---|---|---|---|---|---|---|
-| Hurtig | 4 | 12 | 0 | 0 | nej | 25 s |
-| Standard | 7 | 25 | 3 | 0 | nej | 70 s |
+| Hurtig | 5 | 12 | 2 | 0 | nej | 45 s |
+| Standard | 8 | 25 | 4 | 0 | nej | 90 s |
 | Dyb | 10 | 40 | 6 | 3 | nej | 160 s |
 | Avanceret | 14 | 60 | 8 | 5 | ja | 250 s |
 
@@ -99,8 +101,19 @@ Ingen ekstra tjenester er nødvendige: Neon/Postgres er nok. Redis og objektlage
 - `backend/tests/test_intel_api.py` (Postgres i CI): login, kilder, indstillinger, research, gem, eksport, dubletter i vidensbasen, tenant-isolation, graf, SSE, sletning og dagligt loft.
 - `lite/tests/intel.test.js` (5 tests): SSE-parser, rapport-HTML (henvisninger, ingen klikbare onion-links, escaping), chat-værktøjet og grafen.
 
-**Ikke testet mod de rigtige API'er:** udviklingsmiljøet havde ingen netadgang til kilderne. Parserne er skrevet efter den dokumenterede
-svarform. Kør en "Hurtig" og en "Dyb" research efter udrulning, og se fanen **Kilder & API**: dér står kald, fejl og svartid pr. kilde.
+**Live-prøve:** `.github/workflows/intel-live.yml` kører `backend/scripts/intel_probe.py` mod de rigtige kilder, når motoren ændres, og hver mandag.
+22. december 2026 svarede 22 af 28 kilder derfra. Semantic Scholar, Marginalia, GDELT og GitHub-kodesøgning afviste på grund af delte gratis lofter,
+Common Crawl var overbelastet, og Jarvis' websøgning kræver serverens nøgler. Test fra serveren selv: Intelligence Center → Kilder & API → **Test alle kilder**.
+
+## Hvad en påstands status betyder
+
+| Status | Betydning |
+|---|---|
+| Efterprøvet | teksten er genfundet i kilden (ord eller AI-kontrol), og kilden er primær, omtalt af flere, eller der er mindst to |
+| Én kilde | teksten er genfundet, men kun i én almindelig kilde |
+| Ikke efterprøvet | der er en rigtig kilde, men indholdet er ikke kontrolleret |
+| Svag | kilden støtter kun en del, eller et tal i påstanden står ikke i kilden |
+| Uden belæg | kilden findes ikke, siger noget andet eller er ubekræftet |
 
 ## Ikke lavet (kendte begrænsninger)
 

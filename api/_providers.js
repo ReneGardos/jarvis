@@ -23,17 +23,13 @@ export const PROVIDERS = {
     // Hver liste slutter med modeller, der har deres EGEN kvote – så en travl/opbrugt model ikke giver fejl i chatten.
     // Modeller kontoen ikke har (fx udfasede) springes automatisk over.
     tiers: {
-      reasoning: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b", "llama-3.1-8b-instant"],
-      fast: ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "llama-3.1-8b-instant", "openai/gpt-oss-120b"],
-      code: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b"],
-      vision: [
-        "meta-llama/llama-4-scout-17b-16e-instruct",
-        "meta-llama/llama-4-maverick-17b-128e-instruct",
-        "qwen/qwen3.8-27b",
-        "qwen/qwen3.6-27b",
-        "llama-3.2-90b-vision-preview",
-        "llama-3.2-11b-vision-preview",
-      ],
+      // llama-3.3-70b-versatile og llama-3.1-8b-instant fjernet 21/12-2026: Groq svarer 404 model_not_found.
+      reasoning: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"],
+      fast: ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b"],
+      code: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"],
+      // Groqs eneste åbne billedmodel pr. 23/12-2026 (console.groq.com/docs/vision). Llama 4, Llama 3.2 vision og
+      // qwen3.6 svarer 404/400 og er fjernet.
+      vision: ["qwen/qwen3.8-27b"],
     },
     json: true,
   },
@@ -45,11 +41,14 @@ export const PROVIDERS = {
       code: ["gemini-flash-latest", "gemini-flash-lite-latest"], vision: ["gemini-flash-latest", "gemini-flash-lite-latest"] },
     json: true,
   },
+  // HOVEDMODEL, når MISTRAL_KEY er sat: kun Mistrals open source-modeller (Apache 2.0 – Mistral Large 3 og Small 3.2).
+  // Gratis "Experiment"-plan: ca. 500.000 tokens/min og 1 forespørgsel/sek. – langt over Groqs 8.000 tokens/min.
+  // OBS: på gratisplanen må Mistral bruge indholdet til træning (slå AI_PRIVATE_ONLY til for at springe den over).
   mistral: {
-    label: "Mistral", url: "https://api.mistral.ai/v1/chat/completions", keyEnv: "MISTRAL_KEY", class: "free", trains: true,
+    label: "Mistral (open source)", url: "https://api.mistral.ai/v1/chat/completions", keyEnv: "MISTRAL_KEY", class: "free", trains: true,
     modelEnv: "MISTRAL_MODEL",
-    tiers: { reasoning: ["mistral-medium-latest", "mistral-small-latest"], fast: ["mistral-small-latest"],
-      code: ["codestral-latest", "mistral-medium-latest"], vision: [] },
+    tiers: { reasoning: ["mistral-large-latest", "mistral-small-latest"], fast: ["mistral-small-latest", "mistral-large-latest"],
+      code: ["mistral-large-latest", "mistral-small-latest"], vision: ["mistral-small-latest", "mistral-large-latest"] },
     json: true,
   },
   openrouter: {
@@ -65,6 +64,17 @@ export const PROVIDERS = {
     tiers: { reasoning: ["gpt-oss-120b"], fast: ["gpt-oss-120b"], code: ["gpt-oss-120b"], vision: [] },
     json: true,
   },
+  // NVIDIA API-kataloget (build.nvidia.com): open source-modeller, ca. 40 forespørgsler/min. Det er en PRØVE-tjeneste
+  // (vilkårene sigter mod udvikling og test), så den står som "unverified" og bruges kun som reserve, når ejeren
+  // både har sat NVIDIA_KEY og AI_ALLOW_UNVERIFIED_FREE_PROVIDERS=true.
+  nvidia: {
+    label: "NVIDIA (open source)", url: "https://integrate.api.nvidia.com/v1/chat/completions", keyEnv: "NVIDIA_KEY",
+    class: "unverified", trains: true, modelEnv: "NVIDIA_MODEL",
+    tiers: { reasoning: ["openai/gpt-oss-120b", "qwen/qwen3-next-80b-a3b-instruct", "meta/llama-3.3-70b-instruct"],
+      fast: ["openai/gpt-oss-20b", "meta/llama-3.3-70b-instruct"], code: ["openai/gpt-oss-120b", "qwen/qwen3-coder-480b-a35b-instruct"],
+      vision: ["meta/llama-4-maverick-17b-128e-instruct"] },
+    json: true,
+  },
   // Din egen OpenAI-kompatible server (fx selfhost/gate foran Ollama). Klassen kan sættes til "paid" for en betalt tjeneste.
   custom: {
     label: "Egen server", urlEnv: "AI_CUSTOM_URL", keyEnv: "AI_CUSTOM_KEY", classEnv: "AI_CUSTOM_CLASS", class: "selfhosted", trains: false,
@@ -73,7 +83,8 @@ export const PROVIDERS = {
     json: true,
   },
 };
-export const DEFAULT_ORDER = ["groq", "gemini", "mistral", "openrouter", "cerebras", "custom"];
+// Mistral først: den har langt mest plads på gratisplanen. Uden MISTRAL_KEY springes den bare over, og Groq tager over.
+export const DEFAULT_ORDER = ["mistral", "groq", "gemini", "nvidia", "openrouter", "cerebras", "custom"];
 export const TIER_NAMES = ["reasoning", "fast", "code", "vision"];
 
 const envOf = (env) => env || globalThis.process?.env || {};

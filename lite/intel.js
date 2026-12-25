@@ -6,8 +6,8 @@ import { md } from "./md.js";
 
 export const CATS = { web: "Web", knowledge: "Vidensbaser", archive: "Arkiver", academic: "Forskning", osint: "OSINT", github: "GitHub", darkweb: "Tor/onion" };
 export const DEPTHS = { quick: "Hurtig", standard: "Standard", deep: "Dyb", advanced: "Avanceret" };
-export const VERIFY = { primary: ["Primær kilde", "ok"], corroborated: ["Bekræftet af flere", "ok"], single: ["Enkelt kilde", "warn"], unverified: ["Ubekræftet", "bad"] };
-export const CLAIM = { verified: ["Verificeret", "ok"], weak: ["Svag – én kilde", "warn"], unsupported: ["Uden belæg", "bad"] };
+export const VERIFY = { primary: ["Primær kilde", "ok"], corroborated: ["Omtalt af flere", "ok"], single: ["Enkelt kilde", "warn"], unverified: ["Ubekræftet", "bad"] };
+export const CLAIM = { verified: ["Efterprøvet", "ok"], single: ["Én kilde", "warn"], unchecked: ["Ikke efterprøvet", "warn"], weak: ["Svag", "warn"], unsupported: ["Uden belæg", "bad"] };
 // De 12 sektioner fra planen: forudindstillinger + faner
 export const PRESETS = [
   { id: "global", label: "Global søgning", cats: null, depth: "standard" },
@@ -64,14 +64,15 @@ export function resultHtml(r) {
   return `<div class="intel-res">
     <div class="hq-kpis intel-kpis">
       <div class="hq-kpi"><span>Kilder</span><b>${sources.length}</b><small>${esc(DEPTHS[r.depth] || r.depth || "")}</small></div>
-      <div class="hq-kpi"><span>Primære + bekræftede</span><b>${(v.primary || 0) + (v.corroborated || 0)}</b><small>enkelt ${v.single || 0}</small></div>
+      <div class="hq-kpi"><span>Primære + omtalt af flere</span><b>${(v.primary || 0) + (v.corroborated || 0)}</b><small>enkelt ${v.single || 0}</small></div>
       <div class="hq-kpi ${v.unverified ? "warn" : ""}"><span>Ubekræftede</span><b>${v.unverified || 0}</b><small>bør ikke bruges som fakta</small></div>
       <div class="hq-kpi"><span>Tid</span><b>${esc(String(r.stats?.seconds ?? "–"))} s</b><small>${r.stats?.fetched ?? 0} originaler læst</small></div>
     </div>
     ${(r.notes || r.stats?.notes || []).map((n) => `<p class="muted" style="font-size:12px">ℹ️ ${esc(n)}</p>`).join("")}
+    ${r.ai === false && sources.length ? `<div class="warnbox">Ingen AI-model kunne skrive rapporten lige nu, så du får kildelisten. Prøv igen om lidt.</div>` : ""}
     <div class="card intel-report">${report}</div>
-    ${claims.length ? `<details class="card"><summary>Påstandskontrol (${claims.filter((c) => c.status === "verified").length}/${claims.length} verificeret)</summary>
-      <ul class="intel-claims">${claims.map((c) => `<li>${badge(CLAIM, c.status)} ${esc(c.text)} <span class="muted">[${c.sources.join(", ")}]</span></li>`).join("")}</ul></details>` : ""}
+    ${claims.length ? `<details class="card"><summary>Påstandskontrol (${claims.filter((c) => c.status === "verified").length}/${claims.length} efterprøvet)</summary>
+      <ul class="intel-claims">${claims.map((c) => `<li>${badge(CLAIM, c.status)} ${esc(c.text)}${c.reason ? ` <span class="muted">– ${esc(c.reason)}</span>` : ""}</li>`).join("")}</ul></details>` : ""}
     <h3>Kilder</h3><div class="isrc-list">${sources.map((s, i) => sourceHtml(s, i + 1)).join("") || `<p class="muted">Ingen kilder.</p>`}</div>
   </div>`;
 }
@@ -193,7 +194,7 @@ async function runLive(el, query) {
           else if (data.type === "provider_error") prov.set(data.provider, { ...(prov.get(data.provider) || { name: data.provider }), s: "err", err: data.error });
           else if (data.type === "stage") stage = data.text;
           else if (data.type === "subquestions") stage = `Delspørgsmål: ${data.items.join(" · ")}`;
-          else if (data.type === "collected") stage = `${data.unique} unikke kilder (${data.raw} fund, ${data.removed} filtreret fra)`;
+          else if (data.type === "collected") stage = `${data.unique} unikke kilder (${data.raw} fund${data.off_topic ? `, ${data.off_topic} uden for emnet` : ""})`;
           draw();
         }
       }
@@ -210,7 +211,7 @@ async function tabReports(el, api) {
   const { reports } = await api("/api/intel/reports");
   el.innerHTML = reports.length ? `<div class="isrc-list">${reports.map((r) => `<article class="isrc"><div class="isrc-head"><div class="isrc-title"><b>${esc(r.query)}</b></div>
       <span class="badge acc">${esc(DEPTHS[r.depth] || r.depth)}</span></div>
-      <div class="isrc-meta">${esc(String(r.created_at || "").slice(0, 16).replace("T", " "))} · ${r.sources} kilder · primære ${r.verification?.primary || 0}, bekræftede ${r.verification?.corroborated || 0}, ubekræftede ${r.verification?.unverified || 0}${r.expires_at ? " · slettes " + esc(r.expires_at.slice(0, 10)) : ""}</div>
+      <div class="isrc-meta">${esc(String(r.created_at || "").slice(0, 16).replace("T", " "))} · ${r.sources} kilder · primære ${r.verification?.primary || 0}, omtalt af flere ${r.verification?.corroborated || 0}, ubekræftede ${r.verification?.unverified || 0}${r.expires_at ? " · slettes " + esc(r.expires_at.slice(0, 10)) : ""}</div>
       <div class="row" style="gap:6px;margin-top:6px"><button class="btn sm" type="button" data-open="${r.id}">Åbn</button><button class="btn sub sm" type="button" data-export="md" data-rid="${r.id}">Markdown</button>
       <button class="btn ghost sm" type="button" data-export="json" data-rid="${r.id}">JSON</button><button class="btn ghost sm" type="button" data-del="${r.id}">Slet</button></div></article>`).join("")}</div>`
     : `<p class="muted">Ingen rapporter endnu. Start en undersøgelse under Søg.</p>`;
@@ -268,16 +269,18 @@ async function tabGithub(el, api) {
   };
 }
 
+const PROBE = { ok: ["Virker", "ok"], empty: ["Tomt svar", "warn"], error: ["Fejler", "bad"] };
 const STATE = { ready: ["Klar", "ok"], needs_key: ["Mangler nøgle", "warn"], disabled: ["Slået fra", ""], unavailable: ["Ikke tilgængelig", "bad"] };
 
 async function tabProviders(el, api) {
   const [p, s] = await Promise.all([api("/api/intel/providers"), api("/api/intel/settings")]);
   const off = new Set(s.disabled || []);
-  el.innerHTML = `<p class="muted" style="font-size:12.5px">Nøgler gemmes krypteret på serveren under <b>Konto → Nøgler</b> og sendes aldrig til appen. Kilder uden nøgle bruger gratis, offentlige API'er. Status nedenfor gælder den serverinstans, der svarede.</p>
+  el.innerHTML = `<p class="muted" style="font-size:12.5px">Nøgler gemmes krypteret på serveren under <b>Konto → Nøgler</b> og sendes aldrig til appen. Kilder uden nøgle bruger gratis, offentlige API'er. </p>
+    <div class="row" style="gap:8px;margin-bottom:10px"><button class="btn sub" id="iprobe" type="button">Test alle kilder</button><span id="iprobeOut" class="muted" role="status">Prøver hver kilde med en lille søgning (ca. 20 sek.)</span></div>
     ${Object.entries(p.categories).map(([cat, label]) => `<div class="card"><h3 style="margin-top:0">${esc(label)}</h3><table class="intel-table"><tbody>
       ${p.providers.filter((x) => x.category === cat).map((x) => `<tr><td><label class="row" style="gap:6px"><input type="checkbox" data-prov="${x.id}" ${off.has(x.id) ? "" : "checked"} ${x.state === "unavailable" ? "disabled" : ""}/> ${esc(x.name)}</label>
         ${x.note ? `<small class="muted">${esc(x.note)}</small>` : ""}${x.key ? `<small class="muted"> · nøgle: <code>${esc(x.key)}</code>${x.key_set ? " ✓" : ""}</small>` : ""}</td>
-        <td>${badge(STATE, x.state)}${x.paid ? ` <span class="badge">betalt</span>` : ""}</td>
+        <td data-pstate="${x.id}">${badge(STATE, x.state)}${x.paid ? ` <span class="badge">betalt</span>` : ""}</td>
         <td><small class="muted">${x.health?.calls ? `${x.health.calls} kald · ${x.health.errors} fejl · ${x.health.last_ms} ms${x.health.rate_remaining ? ` · ${esc(x.health.rate_remaining)} tilbage` : ""}` : "ikke brugt endnu"}${x.health?.last_error ? `<br><span class="bad">${esc(x.health.last_error)}</span>` : ""}</small></td></tr>`).join("")}
     </tbody></table></div>`).join("")}
     <div class="card"><h3 style="margin-top:0">Dine RSS-feeds</h3><textarea id="ifeeds" rows="3" placeholder="https://… (én pr. linje, kun https)">${esc((s.feeds || []).join("\n"))}</textarea>
@@ -286,6 +289,15 @@ async function tabProviders(el, api) {
     const disabled = $$("[data-prov]", el).filter((x) => !x.checked && !x.disabled).map((x) => x.dataset.prov);
     await api("/api/intel/settings", { method: "PUT", body: { disabled } }); toast("Gemt");
   });
+  $("#iprobe", el).onclick = async (e) => {
+    const out = $("#iprobeOut", el); e.target.disabled = true; out.textContent = "Tester kilderne …";
+    try {
+      const r = await api("/api/intel/probe", { method: "POST", timeoutMs: 60000 });
+      for (const x of r.results) { const td = $(`[data-pstate="${x.id}"]`, el); if (td && x.state !== "skip") td.innerHTML = badge(PROBE, x.state) + `<small class="muted">${x.ms} ms${x.state === "ok" ? "" : " · " + esc(x.info)}</small>`; }
+      out.textContent = `${r.ok} af ${r.tried} kilder svarede med resultater`;
+    } catch (err) { out.textContent = err.message; }
+    e.target.disabled = false;
+  };
   $("#ifsave", el).onclick = async () => { const r = await api("/api/intel/settings", { method: "PUT", body: { feeds: $("#ifeeds", el).value.split(/\s+/).filter(Boolean) } }); toast(`${r.feeds.length} feeds gemt`); };
 }
 

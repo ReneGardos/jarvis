@@ -57,17 +57,16 @@ export function cachedProgress() {
   return progress({ settings: state.settings, mail: { connected: !!c.mail }, calendar: { connected: !!c.calendar }, mac: c.mac || {}, phone: { ...(c.phone || {}), standalone: standalone() }, conns: c.conns || [] });
 }
 
-/** Kortet på forsiden, indtil alt er forbundet eller kortet er lukket. */
+const NUDGE_CHEV = `<svg class="nudge-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>`;
+/** Linjen på forsiden, indtil alt er forbundet eller kortet er lukket. */
 export function homeCardHTML() {
   const f = prefs(state.settings);
   if (f.dismissed) return "";
   const p = cachedProgress();
   if (p.complete) return "";
-  return `<section class="fb-home card" aria-label="Kom i gang">
-    <div class="fb-ring" style="--p:${p.pct}"><span>${p.done}/${p.total}</span></div>
-    <div class="fb-home-txt"><b>Forbind dit liv til Jarvis</b><span>${p.next ? `Næste: ${esc(p.next.title)} – ${esc(p.next.sub)}` : "Næsten færdig"}</span></div>
-    <div class="fb-home-act"><button class="btn sm" type="button" data-go="forbind">Fortsæt</button>
-      <button class="iconbtn" type="button" id="fbHide" aria-label="Skjul">${ic("close", 16)}</button></div>
+  return `<section class="fb-home card nudge" aria-label="Kom i gang">
+    <button class="nudge-row" type="button" data-go="forbind"><span class="nudge-n">${p.done}/${p.total}</span><b>Kom i gang</b><span class="nudge-t">${p.next ? `Næste: ${esc(p.next.title)}` : "Næsten færdig"}</span>${NUDGE_CHEV}</button>
+    <button class="nudge-x" type="button" id="fbHide" aria-label="Skjul">${ic("close", 16)}</button>
   </section>`;
 }
 /** Samme kort øverst på Forbindelser – vises altid dér (også når alt er klaret), så de to sider hænger sammen. */

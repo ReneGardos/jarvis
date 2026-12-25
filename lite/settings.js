@@ -2,7 +2,7 @@
 
 /** Emnerne i den rækkefølge, de vises. words = ekstra søgeord ud over teksten på siden. */
 export const SECTIONS = [
-  { id: "konti", group: "Dig og dine konti", title: "Konti og forbindelser", icon: "key", words: "google gmail microsoft outlook hotmail github mail icloud bank mac login log ind forbind konto" },
+  { id: "konti", group: "Dig og dine konti", title: "Forbindelser", icon: "key", words: "google gmail microsoft outlook hotmail github mail icloud bank mac login log ind forbind konto" },
   { id: "mig", group: "Dig og dine konti", title: "Om dig og hukommelse", icon: "user", words: "navn firma profil hukommelse husk viden træn lær" },
   { id: "assistent", group: "Jarvis", title: "Din assistent", icon: "spark", words: "navn personlighed stil tone sprog instruktioner friday atlas nova identitet" },
   { id: "ai", group: "Jarvis", title: "AI-hjerne", icon: "brain", words: "server lokal model groq egen ai webgpu hjerne tokens chatten søg nettet analyse tænk grundigt" },

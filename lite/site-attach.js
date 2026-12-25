@@ -1,0 +1,65 @@
+// Sæt en adresse på en tegning, der er tegnet op fra et billede: grunden, udhuse og garage hentes fra kortet
+// (samme opslag som "tegn huset på adressen") og lægges om det hus, der allerede er tegnet.
+// Tegningen fra billedet har ingen verdenshjørner, så kortets hus lægges oven på det tegnede: samme midte,
+// og drejet en kvart omgang, hvis det ellers ville ligge på tværs. Rene funktioner (ingen DOM).
+import { houseFromDossier } from "./ejendom.js";
+import { bounds } from "./cad.js";
+
+const mid = (b) => [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2];
+
+/**
+ * Læg grund og udhuse fra et adresseopslag (d) om modellen m. Returnerer { m, tekst, noter } eller { fejl }.
+ */
+export function attachSite(m, d) {
+  if (!m?.walls?.length) return { fejl: "Der er ingen tegning at sætte adressen på." };
+  let src; try { src = houseFromDossier(d); } catch (e) { return { fejl: "Adressen kunne ikke bruges: " + e.message }; }
+  const s = src?.model?.site; if (!s || (!s.grundPts?.length && !s.udhuse?.length)) return { fejl: "Kortet har hverken grund eller udhuse for den adresse – husets form kunne ikke findes på kortet." };
+  const A = bounds(src.model), B = bounds(m), [ax, ay] = mid(A), [bx, by] = mid(B);
+  const turn = A.w >= A.d !== B.w >= B.d;   // kortets hus ligger på tværs af det tegnede → drej 90°
+  const T = ([x, y]) => { const dx = x - ax, dy = y - ay; return turn ? [Math.round(bx - dy), Math.round(by + dx)] : [Math.round(bx + dx), Math.round(by + dy)]; };
+  const site = { ...(m.site || {}), adresse: s.adresse || d?.adresse?.adresse || "", grund: s.grund ?? null, byggeret: s.byggeret ?? null };
+  if (s.grundPts?.length) site.grundPts = s.grundPts.map(T);
+  // Kun bygninger PÅ grunden er husets udhuse. Kortet giver alle bygninger i nærheden – også naboernes.
+  //  · kendes skellet: bygningens midte skal ligge inden for det
+  //  · kendes skellet ikke: kun bygninger tæt på huset (højst 10 m fra facaden), og højst tre – resten er sandsynligvis naboens
+  const inside = (pt, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b2 = poly[j]; if (a[1] > pt[1] !== b2[1] > pt[1] && pt[0] < ((b2[0] - a[0]) * (pt[1] - a[1])) / (b2[1] - a[1]) + a[0]) c = !c; } return c; };
+  const all = (s.udhuse || []).map((u) => { const pts = (u.pts || []).map(T), cx = pts.reduce((a, p) => a + p[0], 0) / (pts.length || 1), cy = pts.reduce((a, p) => a + p[1], 0) / (pts.length || 1);
+    const gap = Math.max(B.minX - cx, cx - B.maxX, B.minY - cy, cy - B.maxY, 0); return { ...u, pts, _c: [cx, cy], _gap: gap }; }).filter((u) => u.pts.length >= 3);
+  const kept = site.grundPts ? all.filter((u) => inside(u._c, site.grundPts)) : all.filter((u) => u._gap <= 10000).sort((p, q) => p._gap - q._gap).slice(0, 3);
+  const fravalgt = all.length - kept.length;
+  // Kortet kalder ofte alt "Anneks" eller "Bygning". Giv et bedre navn ud fra størrelsen – og nummerér, hvis flere hedder det samme.
+  const named = kept.map(({ _c, _gap, ...u }) => ({ ...u, type: buildingName(u) })), count = {};
+  for (const u of named) count[u.type] = (count[u.type] || 0) + 1; const seen = {};
+  site.udhuse = named.map((u) => (count[u.type] > 1 ? { ...u, type: `${u.type} ${(seen[u.type] = (seen[u.type] || 0) + 1)}` } : u));
+  if (s.addrPt) site.addrPt = T(s.addrPt);
+  // Verdenshjørner kan kun føres med, når tegningen ikke er drejet (ellers ville nordpil og sol pege forkert)
+  if (!site.grundPts && !site.udhuse.length) return { fejl: "Kortet har ikke skellet for den adresse, og der ligger ingen udhuse tæt på huset – der er ikke noget at lægge ind. (Skellet kræver Datafordeler-nøglen under Konto → Nøgler.)" };
+  if (!turn && s.frame) site.frame = { ...s.frame, sx: s.frame.sx + ax - bx, sy: s.frame.sy + ay - by }; else delete site.frame;
+  const afvig = Math.round(Math.max(Math.abs(A.w - (turn ? B.d : B.w)), Math.abs(A.d - (turn ? B.w : B.d))) / 100) / 10;
+  const dele = [site.grundPts ? `grunden${site.grund ? ` (${site.grund} m²)` : ""}` : null, site.udhuse.length ? `${site.udhuse.length} udhus/garage (${site.udhuse.map((u) => u.type).join(", ")})` : null].filter(Boolean);
+  const noter = [!site.grundPts ? "Skellet kunne ikke hentes, så grunden er ikke tegnet – kun bygninger tæt på huset er taget med." : null,
+    fravalgt ? `${fravalgt} bygning${fravalgt > 1 ? "er" : ""} i nærheden er udeladt, fordi ${site.grundPts ? "de ligger uden for skellet" : "de sandsynligvis er naboens"}.` : null,
+    turn ? "Tegningen lå på tværs af kortets hus, så det hele er drejet en kvart omgang, og nord kendes ikke." : null,
+    afvig > 1.5 ? `Kortets hus er ${String(afvig).replace(".", ",")} m anderledes i ydermål end din tegning – tjek, at grunden ligger rigtigt om huset.` : null,
+    "Ligger det forkert om huset? Sig eller skriv “spejlvend grunden”, “drej grunden 90 grader” eller “fjern skur 2”."].filter(Boolean);
+  return { m: { ...m, site }, tekst: `${site.adresse || "Adressen"}: ${dele.join(" og ")} er lagt om huset.`, noter };
+}
+
+/** Navn til en bygning på grunden: kortets eget navn, hvis det siger noget – ellers et gæt ud fra areal og form. */
+export function buildingName(u) {
+  const t = String(u?.type || "").trim(); if (/garage|carport|skur|drivhus|udestue|vinterhave|redskab|værksted|stald|lade/i.test(t)) return t.charAt(0).toUpperCase() + t.slice(1);
+  const xs = (u?.pts || []).map((p) => p[0]), ys = (u?.pts || []).map((p) => p[1]), w = xs.length ? (Math.max(...xs) - Math.min(...xs)) / 1000 : 0, d = ys.length ? (Math.max(...ys) - Math.min(...ys)) / 1000 : 0, a = +u?.areal || w * d;
+  if (a && a < 12) return "Skur"; if (a < 22) return "Udhus"; if (a <= 48 && Math.min(w, d) >= 2.8 && Math.max(w, d) >= 5) return "Garage"; if (a <= 48) return "Udhus"; return "Anneks";
+}
+
+/** Et udhus fra kortet som sin egen lille plantegning (vægge langs omridset, port/dør og navn). */
+export function outbuildingModel(u, n = 1) {
+  const pts = (u?.pts || []).filter((p) => Array.isArray(p)); if (pts.length < 3) return null;
+  const x0 = Math.min(...pts.map((p) => p[0])), y0 = Math.min(...pts.map((p) => p[1])), P = pts.map(([x, y]) => [Math.round(x - x0), Math.round(y - y0)]);
+  const walls = P.map((a, i) => { const b = P[(i + 1) % P.length]; return { x1: a[0], y1: a[1], x2: b[0], y2: b[1], thickness: 150, type: "ext", openings: [] }; }).filter((w) => Math.hypot(w.x2 - w.x1, w.y2 - w.y1) > 300);
+  if (walls.length < 3) return null;
+  const navn = u.type || "Udhus", garage = /garage|carport/i.test(navn), long = [...walls].sort((p, q) => Math.hypot(q.x2 - q.x1, q.y2 - q.y1) - Math.hypot(p.x2 - p.x1, p.y2 - p.y1)), w = garage ? long[long.length - 1] : long[0], L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
+  const bredde = Math.min(garage ? 2400 : 900, L - 400); if (bredde >= 700) w.openings.push({ type: "door", width: Math.round(bredde), height: garage ? 2100 : 2000, sill: 0, pos: Math.round(L / 2) });
+  const cx = P.reduce((a, p) => a + p[0], 0) / P.length, cy = P.reduce((a, p) => a + p[1], 0) / P.length;
+  return { walls, labels: [{ x: Math.round(cx), y: Math.round(cy), text: navn }], items: [], wallHeight: 2300, slab: true, roof: { type: "mono", pitch: 8, overhang: 200 }, meta: { kilde: "Udhus fra kortet", navn: `${navn} ${n}`, areal: u.areal ?? null } };
+}

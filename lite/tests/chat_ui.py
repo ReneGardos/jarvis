@@ -57,6 +57,9 @@ async def run(browser, name, viewport, mobile):
         if state["mode"] == "length":
             return await route.fulfill(status=200, headers=h, body=sse([{"think": "Brugeren vil vide noget om tag."}, {"text": "Et sadeltag består af spær, lægter og"},
                                                                         {"done": {"finish": "length", "model": "openai/gpt-oss-120b"}}]))
+        if state["mode"] == "long":
+            t = "\n\n".join(f"Afsnit {i}: " + "En lang forklaring om tagkonstruktion og isolering. " * 4 for i in range(1, 31)) + "\n\nSIDSTE LINJE.\n\nForslag: A? | B? | C?"
+            return await route.fulfill(status=200, headers=h, body=sse([{"text": t}, {"done": {"finish": "stop"}}]))
         if state["mode"] == "wide":
             t = ("Sammenligning af isoleringsmaterialer:\n\n| Materiale | Lambdaværdi | Brandklasse | Pris pr. m² | Bemærkninger |\n|---|---|---|---|---|\n"
                  "| Mineraluld | 0,034 | A1 (ubrændbar) | 45 kr. | Standardløsning til vægge og tag |\n"
@@ -136,9 +139,12 @@ async def run(browser, name, viewport, mobile):
     await page.evaluate("document.querySelector('#input').dispatchEvent(new Event('input'))")
 
     # 1b) Åbnes chatten igen fra en anden side, står den ved det seneste svar (ikke i toppen)
-    await page.evaluate("document.querySelector('[data-tab=home]').click()")
+    # brug det, man faktisk trykker på: sidemenuen på computer/iPad, ellers docken
+    await page.evaluate("""(() => { const vis = (e) => e && e.offsetParent !== null;
+      const h = [...document.querySelectorAll('nav.rail [data-tab=home], nav.rail [data-go=home], [data-tab=home]')].find(vis) || document.querySelector('[data-tab=home]'); h.click(); })()""")
     await page.wait_for_timeout(300)
-    await page.evaluate("document.querySelector('[data-tab=chat]').click()")
+    await page.evaluate("""(() => { const vis = (e) => e && e.offsetParent !== null;
+      const c = [...document.querySelectorAll('nav.rail [data-tab=chat], nav.rail [data-go=chat], [data-tab=chat]')].find(vis) || document.querySelector('[data-tab=chat]'); c.click(); })()""")
     await page.wait_for_selector("#input")
     await page.wait_for_timeout(1200)
     assert await page.input_value("#input") == "Halvskrevet besked", "kladden forsvandt"
@@ -151,7 +157,8 @@ async def run(browser, name, viewport, mobile):
     hidden = await page.evaluate("""(() => { const last = [...document.querySelectorAll('#chat > *')].pop().getBoundingClientRect();
       const comp = document.querySelector('#composer .composer-box').getBoundingClientRect(); return last.bottom - comp.top; })()""")
     assert hidden <= 0, f"sidste svar er {hidden}px gemt bag skrivefeltet"
-    assert hidden > -60, f"for stort tomrum ({-hidden}px) mellem sidste svar og skrivefeltet"
+    scrollable = await page.evaluate("document.documentElement.scrollHeight > innerHeight + 4")
+    assert hidden > -60 or not scrollable, f"for stort tomrum ({-hidden}px) mellem sidste svar og skrivefeltet"
 
     # 1c) Åbn en TIDLIGERE samtale fra listen: den skal vise det sidste svar – ikke en blank side
     await page.evaluate("document.querySelector('#histBtn').click()")
@@ -250,6 +257,47 @@ async def run(browser, name, viewport, mobile):
     await page.wait_for_function("document.querySelector('#fRes')?.textContent.includes('4.774')")
     if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-6-beregner.png"))
 
+    # 6) Lang samtale + appen åbnes forfra direkte i chatten (som når man kommer ind på iPad/computer): start ved sidste svar
+    await page.goto(BASE + "index.html")
+    await page.wait_for_selector("#view > *"); await page.wait_for_timeout(800)
+    await page.evaluate("document.querySelector('[data-tab=chat]').click()")
+    await page.wait_for_selector("#composer #fnBtn")
+    state["mode"] = "long"
+    await send("Forklar det hele grundigt")
+    try:
+        await page.wait_for_function("document.querySelector('#chat .msg.bot:last-of-type .content')?.textContent.includes('SIDSTE LINJE') && !document.querySelector('#sendBtn.stop')", timeout=60000)
+    except Exception:
+        if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-fejl-lang.png"))
+        print("DBG", state, await page.evaluate("[document.querySelectorAll('#chat .msg').length, document.querySelector('#sendBtn')?.className, (document.querySelector('#chat .msg.bot:last-of-type .content')?.textContent||'').slice(-80), document.querySelector('#toast')?.textContent]"))
+        raise
+    await page.reload()
+    await page.wait_for_selector("#view > *"); await page.wait_for_timeout(800)
+    await page.evaluate("document.querySelector('[data-tab=chat]').click()")
+    await page.wait_for_selector("#composer #fnBtn")
+    await page.wait_for_timeout(3000)
+    pos = await page.evaluate("""(() => { const all = [...document.querySelectorAll('#chat .msg .content')]; const last = all.pop(); const r = last.getBoundingClientRect();
+        const box = document.querySelector('#composer .composer-box').getBoundingClientRect(); return { bottom: Math.round(r.bottom), boxTop: Math.round(box.top), y: Math.round(scrollY), max: document.documentElement.scrollHeight - innerHeight }; })()""")
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-7-lang.png"))
+    assert pos["y"] >= pos["max"] - 40, f"lang samtale åbnede ikke i bunden: {pos}"
+    # noget, der indlæses SENT (billede, tegning, sagskort) skubber ikke sidste svar op over kanten.
+    # Safari (iPad/Mac) har ingen "scroll anchoring" som Chrome – slå det fra, så testen opfører sig som Safari.
+    await page.add_style_tag(content="* { overflow-anchor: none !important; }")
+    await page.wait_for_timeout(1500)
+    await page.evaluate("(() => { const d = document.createElement('div'); d.style.height = '600px'; d.className = 'sent-indhold'; document.querySelector('#chat .msg').appendChild(d); })()")
+    await page.wait_for_timeout(500)
+    late = await page.evaluate("[Math.round(scrollY), document.documentElement.scrollHeight - innerHeight]")
+    assert late[0] >= late[1] - 40, f"sent indlæst indhold skubbede chatten væk fra bunden: {late}"
+
+    # intet ligger oven på skrivefeltet eller svarene: docken (med tale-knappen) og "Tal"-knappen på computer
+    geo = await page.evaluate("""(() => { const box = document.querySelector('#composer .composer-box').getBoundingClientRect();
+        const vis = (e) => e && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
+        const dock = document.querySelector('.dock'); const parts = vis(dock) ? [...dock.querySelectorAll('*')].map((e) => e.getBoundingClientRect()).filter((b) => b.width) : [];
+        const fab = document.getElementById('talkFab');
+        return { boxBottom: Math.round(box.bottom), dockTop: parts.length ? Math.round(Math.min(...parts.map((b) => b.top))) : null, fab: vis(fab) }; })()""")
+    print(name, geo)
+    assert geo["dockTop"] is None or geo["dockTop"] >= geo["boxBottom"] - 1, f"docken dækker skrivefeltet: {geo}"
+    assert not geo["fab"], "Tal-knappen må ikke ligge oven på chatten (skrivefeltet har sin egen mikrofon)"
+
     assert not errors, errors
     print(f"{name}: OK ({state['calls']} chatkald)")
     await ctx.close()
@@ -261,6 +309,8 @@ async def main():
         browser = await p.chromium.launch(executable_path=os.environ.get("CHROME") or None)
         await run(browser, "mobil", {"width": 390, "height": 844}, True)
         await run(browser, "computer", {"width": 1280, "height": 860}, False)
+        await run(browser, "ipad", {"width": 820, "height": 1180}, False)
+        await run(browser, "storskaerm", {"width": 1600, "height": 1000}, False)
         await browser.close()
 
 

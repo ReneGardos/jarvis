@@ -107,6 +107,12 @@ class Registry:
         # Op til et døgn: et dagsloft hos en gratis udbyder skal huskes, så der ikke spildes kald på en model, der er lukket
         self._cool[f"{spec.provider}:{spec.model}"] = time.time() + max(1.0, min(seconds, 86400.0))
 
+    def soonest(self) -> float | None:
+        """Sekunder, til den første model, der hviler, er klar igen – None, hvis ingen hviler."""
+        now = time.time()
+        left = [t - now for t in self._cool.values() if t > now]
+        return min(left) if left else None
+
     async def seed(self, db: AsyncSession) -> None:
         # Tilføj standardmodeller der mangler (også i eksisterende installationer), uden at røre brugerens ændringer
         have = {(p, m) for p, m in (await db.execute(select(ModelConfig.provider, ModelConfig.model))).all()}

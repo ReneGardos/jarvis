@@ -53,6 +53,8 @@ class Settings(BaseModel):
         _env("MIGRATION_DATABASE_URL") or _env("DATABASE_URL_UNPOOLED") or _env("DATABASE_URL", "postgresql+asyncpg://jarvis:jarvis@localhost:5432/jarvis")))
     # Serverless har ingen baggrundsproces: Vercel Cron / GitHub Actions kalder /api/cron/tick med denne hemmelighed
     cron_secret: str = Field(default_factory=lambda: _env("CRON_SECRET"))
+    # Ekstra nøgle til et eksternt ur (Neon-funktionen "ur"). Egen nøgle, så den kan skiftes uden at ramme Vercel Cron og GitHub.
+    cron_secret_clock: str = Field(default_factory=lambda: _env("CRON_SECRET_CLOCK"))
     run_migrations_on_start: bool = Field(default_factory=lambda: _env("RUN_MIGRATIONS_ON_START", "0") == "1")
     qdrant_url: str = Field(default_factory=lambda: _env("QDRANT_URL", "http://localhost:6333"))
     qdrant_api_key: str = Field(default_factory=lambda: _env("QDRANT_API_KEY"))

@@ -44,6 +44,8 @@ function copyFromMain(target) {
 // Reserve-lager i hukommelsen, hvis IndexedDB er utilgængelig (sker fx på iOS i private mode / lige efter installation).
 // Så kan appen altid starte og bruges – data gemmes bare ikke på disk i den situation.
 const memStore = {};
+/** failed = mindst én læsning fra telefonens lager slog fejl i denne kørsel. Så er tomme lister IKKE et tegn på, at brugeren har slettet noget. */
+export const storage = { failed: false };
 let dbFailed = false;
 function db() {
   if (dbFailed || typeof indexedDB === "undefined") return Promise.reject(new Error("IndexedDB utilgængelig"));
@@ -63,7 +65,7 @@ async function kvGet(key) {
   try {
     const d = await db();
     return await new Promise((res, rej) => { const t = d.transaction("kv").objectStore("kv").get(key); t.onsuccess = () => res(t.result); t.onerror = () => rej(t.error); });
-  } catch { return memStore[key]; }
+  } catch { storage.failed = true; return memStore[key]; }
 }
 async function kvSet(key, val) {
   memStore[key] = val; // altid i hukommelsen
@@ -644,7 +646,7 @@ export function activeUser() { const id = state.settings.activeUser; return id ?
 // Ikke logget ind (gammel lokal tilstand): de lokale profiler med PIN bestemmer som før.
 export const FEATURES = {
   agents: { label: "Agenter", tools: ["agents", "company"] },
-  firma: { label: "Firma, forretning og regninger", tools: ["firma", "bills", "rengtilbud", "rengtjek"] },
+  firma: { label: "Firma, forretning og regninger", tools: ["firma", "marketing", "bills", "rengtilbud", "rengtjek"] },
   byggeri: { label: "Byggeri og tegning", tools: ["tegning", "build", "uvaerdi", "trappe", "materialer", "dagslys", "ventilation", "co2", "project"] },
   bolig: { label: "Bolig og marked", tools: ["bolig"] },
   web: { label: "Web og kode", tools: ["code", "seo", "pages"] },

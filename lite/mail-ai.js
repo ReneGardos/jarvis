@@ -65,6 +65,18 @@ export function isAutomated(m = {}) {
   return NOREPLY.test(String(m.from || "")) || BULK.test(`${m.subject || ""} ${m.snippet || ""}`);
 }
 
+/** Vigtige mails: fra rigtige mennesker (ikke notifikationer, nyhedsbreve, no-reply), ulæste først. */
+export function importantMails(list = []) {
+  return (Array.isArray(list) ? list : []).filter((m) => m && !isAutomated(m))
+    .sort((a, b) => (b.unread ? 1 : 0) - (a.unread ? 1 : 0));
+}
+
+/** Er det et rigtigt mail-id fra indbakken ("kilde|id" eller et IMAP-tal) – ikke en skabelon som {{last_unread_uid}}? */
+export function validMailUid(uid = "") {
+  const u = String(uid || "").trim();
+  return !!u && !/[{}<>…]|\.\.\./.test(u) && (/^[^\s|{}<>]+\|[^\s{}<>]+$/.test(u) || /^\d+$/.test(u));
+}
+
 const STYLE = {
   venlig: "venlig og imødekommende", professionel: "professionel og præcis", kort: "meget kort – få sætninger",
   formel: "formel og høflig", uformel: "uformel og afslappet",
@@ -90,6 +102,36 @@ export function writePrompt({ instruction = "", to = [], subject = "", draft = "
     { role: "user", content: `Skriv mailteksten.${to.length ? ` Til: ${to.join(", ")}.` : ""}${subject ? ` Emne: ${subject}.` : ""}\nHvad mailen skal sige: ${instruction || "(se mailen der svares på – lav et passende svar)"}` +
       (draft.trim() ? `\n\nBrugerens udkast, som skal bruges:\n${draft.slice(0, 6000)}` : "") + mailCtx(reply) + "\n\nSvar KUN med mailteksten." }];
 }
+
+/** Tråden som tekst til AI'en: de nyeste beskeder, ældste først, uden citeret gammel tekst. "mig" markerer brugerens egne. */
+export function threadCtx(thread = [], me = [], { max = 5, per = 1800 } = {}) {
+  const mine = new Set((me || []).map((a) => String(a).toLowerCase()));
+  return (thread || []).slice(-max).map((x, i, arr) => {
+    const own = mine.has(String(x.from || "").toLowerCase());
+    const body = (splitQuoted(x.text || x.message || "").main || "").trim().slice(0, i === arr.length - 1 ? per * 3 : per);
+    return `[${i + 1}] Fra: ${own ? "mig (brugeren)" : `${x.from_name || ""} <${x.from || ""}>`.trim()}${x.date ? ` · ${String(x.date).slice(0, 16).replace("T", " ")}` : ""}\n${body || "(ingen tekst)"}`;
+  }).join("\n\n");
+}
+
+/** Jarvis skriver svaret på en mail ud fra HELE tråden. Uden instruks finder den selv ud af, hvad der skal svares. */
+export function replyPrompt({ thread = [], subject = "", instruction = "", mine = [], to = "", ...o } = {}) {
+  const how = String(instruction || "").trim()
+    ? `Det skal svaret sige (brugerens egne ord – gør dem til en færdig mail): ${String(instruction).trim().slice(0, 1500)}`
+    : "Brugeren har ikke sagt, hvad der skal svares. Svar på det, der bliver spurgt om eller bedt om i den nyeste besked. Bekræft kun det, der allerede fremgår af tråden. Mangler du en oplysning eller en beslutning fra brugeren (pris, dato, ja/nej), så skriv [UDFYLD: hvad der mangler] præcis dér i teksten i stedet for at gætte.";
+  return [{ role: "system", content: system(o) },
+    { role: "user", content: `Skriv mit svar på den nyeste besked i tråden${to ? ` (til ${to})` : ""}. ${how}
+Hold det kort og naturligt – som et svar i en samtale, ikke et brev. Gentag ikke det, afsenderen skrev.
+
+Emne: ${subject || "(intet emne)"}
+
+Tråden (ældste først):
+${threadCtx(thread, mine)}
+
+Svar KUN med mailteksten.` }];
+}
+
+/** Steder i et Jarvis-svar, brugeren selv skal udfylde: [UDFYLD: …]. */
+export function blanks(text = "") { return [...String(text).matchAll(/\[UDFYLD:?\s*([^\]]*)\]/gi)].map((m) => m[1].trim() || "mangler"); }
 
 export const REWRITES = {
   forbedr: "Gør teksten bedre: klarere, bedre flow og korrekt sprog. Bevar indhold og længde.",
@@ -248,10 +290,19 @@ export function displayName(name = "", email = "") {
   if (n && n.toLowerCase() !== String(email).toLowerCase()) return n;
   const e = String(email || "");
   const [local, dom = ""] = e.split("@");
-  if (NOREPLY.test(e) || /^(notifications?|noreply|no-reply|info|support|hello|team|mail)$/i.test(local)) {
+  if (NOREPLY.test(e) || /^(notifications?|noreply|no-reply|info|support|hello|team|mail|nyhed(er)?|news(letter)?|nyhedsbrev|kundeservice|service|ordre|order|faktura|invoice|billing)$/i.test(local)) {
     const parts = dom.toLowerCase().split(".").filter((x) => !["mail", "email", "em", "e", "notify", "notifications", "news", "www"].includes(x));
     const base = parts.length >= 2 ? parts[parts.length - 2] : parts[0] || "";
     if (base) return BRANDS[base] || base.charAt(0).toUpperCase() + base.slice(1);
   }
   return e || "Ukendt";
+}
+
+/** "1,2 MB" / "340 kB". */
+export function fileSize(n = 0) {
+  const b = Number(n) || 0;
+  if (!b) return "";
+  if (b < 1000) return `${b} B`;
+  if (b < 1_000_000) return `${Math.round(b / 1000)} kB`;
+  return `${(b / 1_000_000).toLocaleString("da-DK", { maximumFractionDigits: 1 })} MB`;
 }
