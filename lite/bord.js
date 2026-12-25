@@ -7,6 +7,7 @@ import { husFacts, maalKind, tingFacts } from "./maal.js";
 import { LISTS, listOf } from "./bord-data.js";
 import { wantsDesign } from "./grafik.js";
 import { emptyScene } from "./sketch.js";
+import { omdan } from "./bord-om.js";
 import { printAsk, wantsForm } from "./form3d-ord.js";
 
 export const KINDS = { tegning: "Tegning", graf: "Graf", dok: "Dokument", billede: "Billede", design: "Design", liste: "Liste", svar: "Svar", hus: "Hus", ting: "Ting", model: "3D-model" };
@@ -155,6 +156,8 @@ export function boardIntent(text, board) {
       if (p.kind === "tegning") { if (/^3d/.test(v)) return [solid(p) ? { op: "form", id: p.id } : { op: "mode", id: p.id, mode: "3d" }]; if (/film|video/.test(v)) return [{ op: "mode", id: p.id, mode: "video" }]; if (/2d|tegning/.test(v)) return [{ op: "mode", id: p.id, mode: "2d" }]; }
     }
   }
+  // "lav den om til …", "vis den som …", "en plakat ud af den", "i 3D": alt kan blive til alt
+  const om = omdan(t, board, (w) => P(w)); if (om) return om;
   // en rigtig 3D-model: "lav en 3D-model af en raket", "en telefonholder, jeg kan printe"
   const wf = wantsForm(text); if (wf) return [{ op: "new", kind: "model", title: cap((wf.name ? wf.head : wf.what.replace(/^(?:en|et) /, "")) || "3D-model").slice(0, 50), said: wf.said }];
   const pr = printAsk(text); if (pr) { const q = (act && ["model", "ting", "hus", "tegning"].includes(act.kind) && act) || board.panels.filter((p) => p.kind === "model").at(-1) || board.panels.filter((p) => ["ting", "hus"].includes(p.kind)).at(-1); if (q) return q.kind === "tegning" ? [{ op: "form", id: q.id }, { op: "export", id: "$ny", as: pr }] : [{ op: "export", id: q.id, as: q.kind === "model" ? pr : q.kind === "hus" ? "print" : "stl" }]; }
@@ -356,6 +359,7 @@ Handlinger:
 {"op":"insert","from":["p1"],"to":"p2"} (id "$ny" = det panel, du lige har lavet) · {"op":"pass","id":"p1","text":"det, der skal ændres i tegningen, designet, huset eller tingen, på dansk"}
 {"op":"mode","id":"p1","mode":"2d|3d|video"} · {"op":"focus","id":"p1"} · {"op":"close","ids":["p1"]} · {"op":"export","id":"p2","as":"pdf|png|film|3mf|stl"} (3mf/stl = fil til 3D-printeren)
 DOKUMENT = {"title":"…","subtitle":"…","sections":[{"title":"overskrift","md":"brødtekst (afsnit adskilt af tom linje)"},{"title":"…","items":["punkt","punkt"]},{"ref":"p1","title":"billedtekst"}]}
+{"op":"omdan","id":"p1","til":"tegning|model|dok|design|graf|film|holo|punkter|andet","hvad":"plakat"} – lav det, panel p1 viser, om til noget andet med det samme indhold ("andet": til en anden ting, fx "en hund")
 {"op":"undo"} – tag det sidste tilbage
 Sådan tænker du:
 1. Hvad vil han HAVE? Et dokument, en tegning, en graf, en flyer, et hus, et svar …? Vælg den rigtige slags – også selv om noget helt andet ligger fremme.
@@ -363,7 +367,8 @@ Sådan tænker du:
 3. "i stedet" = han vil have det nye og ikke det gamle: lav det nye, og luk det gamle med "close".
 4. "nej", "forkert", "ikke det" = det sidste var en misforståelse: brug "undo" først, og gør så det, han mente.
 5. Et nyt dokument laves med "about" i stedet for "doc": {"op":"new","kind":"dok","title":"…","about":"hvad der skal stå"} – så skrives det bagefter. Har han ikke sagt, hvad det handler om, så udelad "about".
-6. Er du i tvivl, så gør det mest sandsynlige. Spørg kun, hvis du slet ikke kan gætte.
+6. Er du i tvivl, så GØR det mest sandsynlige. Spørg aldrig om lov, og bed ham aldrig sige det på en anden måde – han kan altid sige "fortryd".
+6b. Passer ønsket ikke til den slags, der ligger fremme, så skift selv form med "omdan" (en tegning, der skal måles, drejes eller printes, er en "model").
 Talegenkendelsen hører ofte forkert og staver efter lyden ("Læv en graf" = lav en graf, "Tejn Reket" = tegn en raket). Gæt på det, der lyder sådan.
 Regler: Skriv rigtig, færdig tekst på dansk – ingen pladsholdere. Kender du ikke tallene til en graf, så brug dit bedste skøn og skriv "(anslået)" i titlen.
 Er det bare snak eller et spørgsmål, så svar kort i "say"; kræver svaret mere end én sætning, så læg det i et "svar"-panel.`;
@@ -374,6 +379,7 @@ export function cleanPlan(j, board) {
   const ids = new Set(board.panels.map((p) => p.id)), ok = (id) => ids.has(id) || id === "$ny", out = [];
   for (const a of Array.isArray(j?.do) ? j.do.slice(0, 12) : []) {
     if (a?.op === "undo") out.push({ op: "undo" });
+    else if (a?.op === "omdan" && ok(a.id) && ["tegning", "model", "dok", "design", "graf", "film", "holo", "punkter", "andet"].includes(a.til)) out.push({ op: "omdan", id: a.id, til: a.til, hvad: String(a.hvad || "").slice(0, 200), said: String(a.said || a.hvad || "").slice(0, 400) });
     else if (a?.op === "new" && KINDS[a.kind]) out.push({ op: "new", kind: a.kind, title: String(a.title || "").slice(0, 80), mode: a.mode === "3d" ? "3d" : "2d", ...(typeof a.pass === "string" && a.kind === "tegning" ? { pass: a.pass.slice(0, 400) } : {}), ...(a.chart && a.kind === "graf" ? { chart: cleanChart({ ...a.chart, from: "ai" }) } : {}), ...(a.doc && a.kind === "dok" ? { doc: cleanDoc(a.doc) } : a.kind === "dok" && a.about ? { about: String(a.about).slice(0, 800) } : {}), ...(a.kind === "hus" || a.kind === "ting" || a.kind === "model" ? { said: String(a.said || a.title || "").slice(0, 400) } : {}), ...(a.kind === "design" ? { said: String(a.said || a.title || "").slice(0, 600) } : {}), ...(a.kind === "liste" ? { src: a.src } : {}), ...(a.kind === "svar" ? { md: String(a.md || "").slice(0, 8000) } : {}), ...(a.query ? { query: String(a.query).slice(0, 80), en: true } : {}) });
     else if (a?.op === "chart" && ids.has(a.id) && a.chart) out.push({ op: "chart", id: a.id, chart: cleanChart({ ...a.chart, from: "ai" }) });
     else if (a?.op === "look" && ok(a.id) && a.look) out.push({ op: "look", id: a.id, look: String(a.look) });

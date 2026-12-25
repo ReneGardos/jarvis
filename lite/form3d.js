@@ -146,7 +146,7 @@ export function meshForm(spec, { res = 96, field, bed = true, color = "#8fb7d6" 
   const bb = boundsOf(B), big = Math.max(...bb.size, 1), bl = Math.max(0, ...B.map((b) => b.blend)) * 0.3; let h = big / res; const vol = ((bb.size[0] + 4 * h) * (bb.size[1] + 4 * h) * (bb.size[2] + 4 * h)) / h ** 3; if (vol > 9e6) h *= Math.cbrt(vol / 9e6);
   const lo = bb.lo.map((v) => v - bl - 2.37 * h), N = bb.size.map((v) => Math.ceil((v + 2 * bl) / h) + 6), [nx, ny, nz] = N, sx = 1, sy = nx, sz = nx * ny, V = new Float32Array(nx * ny * nz), K = 8, bx = Math.ceil(nx / K), by = Math.ceil(ny / K), bz = Math.ceil(nz / K), lists = new Array(bx * by * bz), R = ((K + 2) / 2) * h * Math.sqrt(3) * 1.15;
   // flad bund: rører modellen kun pladen i et punkt, skæres et par tiendedele af, så den kan stå
-  let floor = null; const run = () => {
+  let floor = null, tabt = 0; const run = () => {
     for (let k = 0; k < bz; k++) for (let j = 0; j < by; j++) for (let i = 0; i < bx; i++) {
       const cx = lo[0] + (i * K + (K - 1) / 2) * h, cy = lo[1] + (j * K + (K - 1) / 2) * h, cz = lo[2] + (k * K + (K - 1) / 2) * h; let D = dist(B, cx, cy, cz); if (floor !== null) D = Math.max(D, floor - cz);
       const x1 = Math.min(nx, (i + 1) * K), y1 = Math.min(ny, (j + 1) * K), z1 = Math.min(nz, (k + 1) * K);
@@ -158,7 +158,7 @@ export function meshForm(spec, { res = 96, field, bed = true, color = "#8fb7d6" 
   run();
   if (bed) { // hvor lavt når den, og hvor meget rører pladen?
     let z0 = -1, cnt = 0; const layer = (z) => { let c = 0; for (let q = z * sz; q < (z + 1) * sz; q++) if (V[q] < 0) c++; return c; }; for (let z = 0; z < nz && z0 < 0; z++) if ((cnt = layer(z))) z0 = z;
-    if (z0 >= 0) { let foot = 0; for (let z = z0; z < Math.min(nz, z0 + Math.ceil(nz * 0.5)); z++) foot = Math.max(foot, layer(z)); let real = lo[2] + z0 * h; for (let s = 0; s < 8; s++) { const t = real - (h / 2 ** (s + 1)); let hit = false; for (let q = 0; q < sz && !hit; q++) if (V[z0 * sz + q] < 0 && dist(B, lo[0] + (q % nx) * h, lo[1] + Math.floor(q / nx) * h, t) < 0) hit = true; if (hit) real = t; } const next = layer(Math.min(nz - 1, z0 + Math.max(1, Math.round((bb.size[2] * 0.012) / h)))); if (cnt < foot * 0.06 && next > cnt * 1.3) { floor = real + Math.max(0.35, bb.size[2] * 0.014); run(); } }
+    if (z0 >= 0) { let foot = 0; for (let z = z0; z < Math.min(nz, z0 + Math.ceil(nz * 0.5)); z++) foot = Math.max(foot, layer(z)); let real = lo[2] + z0 * h; for (let s = 0; s < 8; s++) { const t = real - (h / 2 ** (s + 1)); let hit = false; for (let q = 0; q < sz && !hit; q++) if (V[z0 * sz + q] < 0 && dist(B, lo[0] + (q % nx) * h, lo[1] + Math.floor(q / nx) * h, t) < 0) hit = true; if (hit) real = t; } const next = layer(Math.min(nz - 1, z0 + Math.max(1, Math.round((bb.size[2] * 0.012) / h)))); if (cnt < foot * 0.06 && next > cnt * 1.3) { floor = real + Math.max(0.35, bb.size[2] * 0.014); tabt = floor - real; run(); } }
   }
   const E = (L, x, y, z) => { const v = dist(L, x, y, z); return floor !== null && floor - z > v ? floor - z : v; };
   const listAt = (x, y, z) => lists[(x >> 3) + bx * ((y >> 3) + by * (z >> 3))];
@@ -189,6 +189,7 @@ export function meshForm(spec, { res = 96, field, bed = true, color = "#8fb7d6" 
   let L0 = [Infinity, Infinity, Infinity], H0 = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < pos.length; i++) { const k = i % 3; if (pos[i] < L0[k]) L0[k] = pos[i]; if (pos[i] > H0[k]) H0[k] = pos[i]; }
   { // står på pladen: bunden gøres helt plan (beregningen kan ramme nogle hundrededele ved siden af i kanten)
     const low = []; for (let i = 2; i < pos.length; i += 3) if (pos[i] < L0[2] + 0.4 * h) low.push(pos[i]); low.sort((a, b) => a - b); const z0 = low[low.length >> 1]; L0[2] = z0; for (let i = 2; i < pos.length; i += 3) { const z = pos[i] - z0; pos[i] = z < 0.4 * h ? 0 : z; }
+    if (tabt) { const H = H0[2] - z0, k = (H + tabt) / H; for (let i = 2; i < pos.length; i += 3) pos[i] *= k; H0[2] = z0 + H * k; }   // højden, der blev sagt, holder
   }
   const mx = (L0[0] + H0[0]) / 2, my = (L0[1] + H0[1]) / 2; for (let i = 0; i < pos.length; i += 3) { pos[i] -= mx; pos[i + 1] -= my; }
   return { pos, tri, col, size: H0.map((v, i) => v - L0[i]), flat: floor !== null, shift: [mx, my, L0[2]], h };

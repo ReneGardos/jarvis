@@ -1,5 +1,14 @@
 # Changelog
 
+## 388 – Bordet laver alt om til alt, af sig selv
+
+- **Sig det, som du vil:** "jeg vil gerne have den i 3D", "lav en plakat ud af den", "vis det som en tabel", "den skal kunne printes". Før virkede kun bestemte sætninger.
+- **Alt kan blive til alt:** tegning, 3D-model, hologram, film, PDF, plakat, præsentation, graf, tabel og punktliste. Indholdet følger med.
+- **Den skifter selv:** får en tegning et mål ("den skal være 10 cm høj"), eller vil du se den bagfra, bliver den til en rigtig 3D-model.
+- **Hologram af alle 3D-modeller:** "vis den som hologram".
+- **Lærredet:** 3D giver nu den rigtige model og ikke længere den tykke tegning.
+- **Færre "sig det igen":** kan AI'ens svar ikke bruges, prøver Jarvis selv en gang til.
+
 ## v386 – Huse i to etager med trappe, og fotobilleder med sne og regn
 
 - **Beskriv et hus i to etager, og hver etage får sin egen plan:** entré, køkken, stue og toilet nede, værelser og bad ovenpå. Før var 1. sal en kopi af stueplanen med et ekstra køkken og ingen trappe.
