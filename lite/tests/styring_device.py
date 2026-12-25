@@ -113,7 +113,8 @@ class Ios(Base):
     """Rigtig Safari i simulatoren gennem Apples safaridriver (W3C WebDriver)."""
 
     def __init__(self, kind):
-        self.p = subprocess.Popen(["safaridriver", "-p", "4723"]); time.sleep(2)
+        self.p = subprocess.Popen(["safaridriver", "-p", "4723"])
+        until(lambda: self.call("GET", "/status", None, 5) is not None, "safaridriver", 60)
         caps = {"browserName": "Safari", "platformName": "iOS", "safari:useSimulator": True, "safari:deviceType": kind}
         if os.environ.get("IOS_UDID"):
             caps["safari:deviceUDID"] = os.environ["IOS_UDID"]
@@ -122,7 +123,7 @@ class Ios(Base):
         self.call("POST", self.s + "/timeouts", {"script": 30000, "pageLoad": 120000})
 
     def call(self, m, path, body=None, t=150):
-        r = urllib.request.Request("http://127.0.0.1:4723" + path, method=m, data=json.dumps(body).encode() if body is not None else None, headers={"Content-Type": "application/json"})
+        r = urllib.request.Request("http://localhost:4723" + path, method=m, data=json.dumps(body).encode() if body is not None else None, headers={"Content-Type": "application/json"})
         try:
             with urllib.request.urlopen(r, timeout=t) as x:
                 return json.loads(x.read())["value"]

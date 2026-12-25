@@ -48,6 +48,8 @@ jobs:
       - name: Rigtig skærm, mus og tastatur på Windows
         working-directory: mac
         run: python -m pytest -q -rs tests
+      - name: Luk Windows' velkomstbillede (dækker skærmen på en helt ny maskine)
+        run: Get-Process WWAHost,CloudExperienceHost*,UserOOBEBroker -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0
       - name: Skriv i et rigtigt vindue
         run: python mac/tests/real_typing.py
       - name: Installation (get.ps1) mod en testserver – parring, live skærm og fjernstyring
