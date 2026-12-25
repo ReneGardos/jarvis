@@ -1,5 +1,15 @@
 # Changelog
 
+## App v400 – Tegning: ikke kun huse, og meget mere at rette i
+- **Tegn hvad du vil:** badeværelse, toilet, køkken, værelse, kontor, butik, lager, lejlighed, skur, garage, carport, anneks, drivhus, sauna m.m. "Tegn et badeværelse på 2,4 x 2,5 m med badekar og to vaske" virker i chatten, med tale og i Tegning, uden AI. Eller vælg under ⋯ → Tegn noget nyt.
+- **Præcise mål:** rum får de indvendige mål, du siger, og små bygninger de udvendige. Før blev et bad på 2,4 x 2,5 m til 2,4 x 3,6 m med sadeltag. Et rum inde i en bygning har nu hverken tag, facader eller have.
+- **Vægopslag** (Tegninger): hver væg i rummet set lige på med fliser, inventar, døre, vinduer og mål, og hvor brede kantfliserne bliver. Kan udskrives.
+- **Skemaer** (Projekt): alle vægge, døre og vinduer, rum og inventar i tabeller. Ret et felt, eller sæt flueben ved flere og ret dem på én gang. Kan hentes til Excel.
+- **Markér flere** (Vælg): ramme som i AutoCAD – mod højre det, der er helt inde, mod venstre alt, den rører. Flyt, kopiér, drej, slet, og ret tykkelse og højde samlet.
+- **Døre:** vend hængsel og åbningsretning, og vælg dobbeltdør, skydedør eller foldedør. **Vægge:** egen højde (halvvæg) og bærende/ikke bærende.
+- Den tegning, du har åben, bliver liggende under Projekter, når du tegner noget nyt.
+- Firkantede rum måles nu præcist til væggens inderside i hele Tegning (før op til 5 cm for lidt).
+
 ## v399 – Bed Jarvis ringe: mad, bord, tid eller hvad som helst
 
 - Sig eller skriv det bare: "bestil to pizzaer hos Napoli i Viborg til kl. 18", "book en tid hos frisøren på fredag".

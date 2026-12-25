@@ -19,8 +19,11 @@ export const CONSTRUCTIONS = {
     betonsandwich: { navn: "Betonsandwich-element", layers: [L("Forplade, beton", 70, 1.7, "concrete"), L("Mineraluld", 250, 0.034, "insulation", { ins: true }), L("Bagplade, beton", 150, 1.7, "concrete")] },
     clt: { navn: "Massivtræ (CLT) med træfiber", layers: [L("Træbeklædning", 22, 0, "clad", { vent: true }), L("Ventileret hulrum", 25, 0, "air", { vent: true }), L("Træfiberplade", 60, 0.043, "insulation"), L("Træfiber-isolering", 200, 0.038, "insulation", { ins: true }), L("CLT-element", 100, 0.13, "wood")] },
     letbeton: { navn: "Massiv letbeton med facadeisolering", layers: [L("Puds", 10, 1.0, "board"), L("EPS facadeisolering", 200, 0.031, "insulation", { ins: true }), L("Letbeton", 150, 0.2, "concrete"), L("Spartel", 5, 0.5, "board")] },
+    skurvaeg: { navn: "Let skurvæg, uisoleret", layers: [L("Træbeklædning", 22, 0.13, "clad"), L("Vindspærre", 0.2, 0, "membrane"), L("Stolper 45×95", 95, 0, "air")] },
+    skille: { navn: "Skillevæg i bolig (gips + skelet 70)", layers: [L("Gips 2×13", 26, 0.25, "board"), L("Skelet 70 + mineraluld", 70, 0.037, "insulation", { ins: true, traeandel: 10 }), L("Gips 2×13", 26, 0.25, "board")] },
   },
   int: {
+    vaadrum: { navn: "Vådrumsvæg (vådrumsplade + membran)", layers: [L("Gips 13", 13, 0.25, "board"), L("Skelet 95 + mineraluld", 95, 0.037, "insulation", { ins: true, traeandel: 10 }), L("Vådrumsplade 13", 13, 0.25, "board"), L("Vådrumsmembran", 1, 0, "membrane")] },
     let: { navn: "Let skillevæg (stål/træ + gips)", layers: [L("Gips 13", 13, 0.25, "board"), L("Skelet 70 + mineraluld", 70, 0.037, "insulation", { ins: true, traeandel: 10 }), L("Gips 13", 13, 0.25, "board")] },
     letbetonv: { navn: "Letbeton-skillevæg (lyd)", layers: [L("Spartel", 5, 0.5, "board"), L("Letbeton", 100, 0.2, "concrete"), L("Spartel", 5, 0.5, "board")] },
     murvaeg: { navn: "Muret skillevæg", layers: [L("Puds", 5, 1, "board"), L("Mursten", 108, 0.6, "masonry"), L("Puds", 5, 1, "board")] },
