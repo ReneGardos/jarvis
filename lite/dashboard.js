@@ -342,7 +342,7 @@ function editBar(l) {
   </div>`;
 }
 
-const QUICK_LINKS = [["chat", "chat", "Ny chat"], ["live", "pulse", "Live"], ["tegning", "ruler", "Tegning"], ["bolig", "home", "Ejendom"], ["print3d", "box", "3D-print"], ["tasks", "check", "Opgaver"]];
+const QUICK_LINKS = [["chat", "chat", "Ny chat"], ["live", "pulse", "Live"], ["tegning", "ruler", "Tegning"], ["bolig", "home", "Ejendom"], ["print3d", "box", "3D-print"], ["tasks", "check", "Opgaver"], ["code", "code", "Webstudie"], ["grafik", "image", "Design"], ["mail", "mail", "Mail"]];
 const BODY = {
   quick: () => `<nav class="dash-quick in-card" aria-label="Genveje">${QUICK_LINKS.map(([g, ic, l]) => `<button type="button" data-go="${g}">${icon(ic)}<span>${l}</span></button>`).join("")}</nav>`,
   kpis: () => kpiStrip(computeKpis(state, new Date()), { mailUnread: isConnected() ? null : "off" }),

@@ -3,6 +3,10 @@
 // planlægger → skriver fil for fil → tester selv i forhåndsvisningen → retter fejl, versioner (checkpoints) og udgivelse
 // til GitHub (Pages eller Vercel).
 
+import { FX_FILES, FX_GUIDE, ensureFx } from "./web-fx.js";
+import { PATCH_MIN, PATCH_RULES } from "./web-edit.js";
+import { MORE_TEMPLATES } from "./web-templates.js";
+
 export const MAX_CHECKPOINTS = 20;
 export const TEXT_EXT = /\.(html?|css|scss|m?js|cjs|jsx|tsx?|json|md|txt|svg|xml|ya?ml|toml|webmanifest|csv|gitignore|nojekyll|env\.example|py|sh)$/i;
 
@@ -84,7 +88,8 @@ export function changesBetween(before = {}, after = {}) {
 
 /** Gem et checkpoint (filerne FØR en ændring), nyeste sidst. */
 export function addCheckpoint(p, label) {
-  p.checkpoints = [...(p.checkpoints || []), { ts: Date.now(), label: String(label || "Ændring").slice(0, 120), files: { ...p.files } }].slice(-MAX_CHECKPOINTS);
+  p.redo = [];
+  p.checkpoints = [...(p.checkpoints || []), { id: "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), ts: Date.now(), label: String(label || "Ændring").slice(0, 120), files: { ...p.files } }].slice(-MAX_CHECKPOINTS);
   return p;
 }
 /** Gå tilbage til et checkpoint. Den nuværende tilstand gemmes først, så man også kan fortryde fortrydelsen. */
@@ -96,10 +101,24 @@ export function restoreCheckpoint(p, i) {
   return true;
 }
 
+/** Fortryd/gentag ét trin. Returnerer navnet på det, der blev fortrudt eller gentaget – eller "". */
+export function undo(p) {
+  const c = p.checkpoints?.at(-1); if (!c) return "";
+  p.checkpoints = p.checkpoints.slice(0, -1);
+  p.redo = [...(p.redo || []), { ...c, files: { ...p.files } }].slice(-MAX_CHECKPOINTS);
+  p.files = { ...c.files }; return c.label;
+}
+export function redo(p) {
+  const c = p.redo?.at(-1); if (!c) return "";
+  const rest = p.redo.slice(0, -1);
+  p.checkpoints = [...(p.checkpoints || []), { ...c, files: { ...p.files } }].slice(-MAX_CHECKPOINTS);
+  p.redo = rest; p.files = { ...c.files }; return c.label;
+}
+
 // ---------------- AI-udvikleren ----------------
 const DESIGN = `Design: moderne, roligt og professionelt (luft, tydelig typografi, system-ui eller én Google Font, afrundede hjørner, bløde skygger),
 mobil først (responsivt, min. 44 px trykflader), tilgængeligt (labels, alt-tekster, kontrast, :focus-visible), dansk tekst medmindre andet ønskes.
-Rigtigt indhold – aldrig "Lorem ipsum". Ingen hemmeligheder/nøgler i koden.`;
+Farver og hjørner ALTID som variabler i :root (--bg, --card, --soft, --ink, --muted, --line, --brand, --hot, --r) og brugt med var(). Rigtigt indhold – aldrig "Lorem ipsum" og aldrig opdigtede kunder, udtalelser, priser eller tal. Ingen hemmeligheder/nøgler i koden.`;
 
 const STACK = `Teknik (kører direkte i browseren uden build – forhåndsvisningen og GitHub Pages kan det):
 - Statisk: index.html + css/js-filer med relative stier (style.css, js/app.js). Flere sider = flere .html-filer med fælles menu.
@@ -111,19 +130,21 @@ const STACK = `Teknik (kører direkte i browseren uden build – forhåndsvisnin
 export function systemPrompt(p) {
   return `Du er Jarvis' webudvikler – en erfaren full-stack-udvikler og designer, der bygger færdige, fungerende hjemmesider, webapps og spil.
 Projekt: "${p?.name || "Projekt"}". ${DESIGN}
-${STACK}`;
+${STACK}
+${FX_GUIDE}`;
 }
+const hidden = (k) => FX_FILES.includes(k);      // animationsbiblioteket er færdigt og skal ikke fylde i prompten
 
 /** Kort overblik over projektets filer til prompten (sti + størrelse + starten af små filer). */
 export function filesOverview(files, { maxChars = 6000, full = [] } = {}) {
-  const paths = Object.keys(files).sort();
+  const paths = Object.keys(files).filter((k) => !hidden(k)).sort();
   let out = `Filer i projektet (${paths.length}):\n` + paths.map((p) => `- ${p} (${String(files[p]).split("\n").length} linjer)`).join("\n");
   for (const p of full) if (files[p] != null) out += `\n\n=== ${p} ===\n${files[p]}`;
   return out.slice(0, maxChars + full.reduce((n, p) => n + String(files[p] || "").length, 0));
 }
 
 export function planMessages(p, request, { errors = [] } = {}) {
-  const small = Object.keys(p.files).filter((k) => String(p.files[k]).length < 2500).slice(0, 6);
+  const small = Object.keys(p.files).filter((k) => !hidden(k) && String(p.files[k]).length < 2500).slice(0, 6);
   return [
     { role: "system", content: systemPrompt(p) + `
 
@@ -147,7 +168,7 @@ export function parsePlan(text, files = {}) {
   const seen = new Set();
   const list = j.files.map((f) => {
     const path = normPath(f?.path);
-    if (!path || seen.has(path)) return null;
+    if (!path || seen.has(path) || hidden(path)) return null;
     seen.add(path);
     let action = String(f.action || "").toLowerCase();
     if (!["create", "edit", "delete"].includes(action)) action = path in files ? "edit" : "create";
@@ -158,10 +179,13 @@ export function parsePlan(text, files = {}) {
   return { summary: String(j.summary || "").slice(0, 400), files: list };
 }
 
+/** Store filer rettes med små udskiftninger (hurtigere, og intet andet går tabt). */
+export const canPatch = (p, item) => item.action === "edit" && String(p.files[item.path] || "").length > PATCH_MIN;
+
 /** Prompt til at skrive ÉN fil (hele filen). Andre filer vises forkortet, så vi holder os under modellens grænser. */
-export function fileMessages(p, plan, item, request, { written = {}, errors = [] } = {}) {
+export function fileMessages(p, plan, item, request, { written = {}, errors = [], patch = canPatch(p, item) } = {}) {
   const cur = p.files[item.path];
-  const others = Object.keys({ ...p.files, ...written }).filter((k) => k !== item.path).sort();
+  const others = Object.keys({ ...p.files, ...written }).filter((k) => k !== item.path && !hidden(k) && !String(p.files[k]).startsWith("data:")).sort();
   const peek = others.map((k) => {
     const c = String(written[k] ?? p.files[k] ?? "");
     const lim = /\.(html?)$/i.test(k) ? 1800 : /\.(css|s?css)$/i.test(k) ? 900 : 1400;
@@ -171,7 +195,7 @@ export function fileMessages(p, plan, item, request, { written = {}, errors = []
   return [
     { role: "system", content: systemPrompt(p) + `
 
-Skriv HELE filen ${item.path} – komplet og fungerende, aldrig "…" eller "resten uændret". Svar KUN med én kodeblok (\`\`\`${langOf(item.path)}), ingen forklaring.
+${patch ? `Ret filen ${item.path}. ${PATCH_RULES}` : `Skriv HELE filen ${item.path} – komplet og fungerende, aldrig "…" eller "resten uændret". Svar KUN med én kodeblok (\`\`\`${langOf(item.path)}), ingen forklaring.`}
 Sørg for at stier, id'er, klasser og funktioner passer med de andre filer i planen.` },
     { role: "user", content: `Ønske: ${request}
 
@@ -202,7 +226,7 @@ export function parseFileBlocks(text) {
 
 /** Er ønsket stort nok til planlægning, eller er det én fil? (bruges til at spare et AI-kald) */
 export function quickTarget(p, request) {
-  const paths = Object.keys(p.files);
+  const paths = Object.keys(p.files).filter((k) => !hidden(k));
   if (paths.length === 1) return paths[0];
   const named = paths.filter((k) => new RegExp(`(?<![\\w.-])${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w.-])`, "i").test(request));
   return named.length === 1 && String(request).length < 300 ? named[0] : null;
@@ -236,6 +260,7 @@ a { color: var(--brand); }
 `;
 
 export const TEMPLATES = {
+  ...MORE_TEMPLATES,
   landing: {
     name: "Landingsside", sub: "Hero, fordele, priser, FAQ og kontakt", icon: "home",
     files: () => ({
@@ -783,7 +808,8 @@ render();
 };
 
 export function newProject(name, template = "tom") {
-  const t = TEMPLATES[template] || TEMPLATES.tom;
+  const t = TEMPLATES[template] || TEMPLATES.tom, files = t.files();
+  ensureFx(files);
   return { id: "w" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: String(name || t.name).slice(0, 80), kind: "web",
-    template, files: t.files(), versions: [], checkpoints: [], chat: [], createdAt: Date.now(), updatedAt: Date.now() };
+    template, files, versions: [], checkpoints: [], chat: [], createdAt: Date.now(), updatedAt: Date.now() };
 }
