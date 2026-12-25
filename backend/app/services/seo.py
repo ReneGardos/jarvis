@@ -187,8 +187,8 @@ def analyze_html(html: str, url: str, *, status: int = 200, ms: int | None = Non
     return Report(url=url, score=score, checks=c, facts=facts)
 
 
-async def audit(url: str) -> Report:
-    """Henter siden (kun offentlige adresser, hver omdirigering tjekkes) og analyserer den."""
+async def fetch_html(url: str) -> tuple[str, str, dict]:
+    """(html, endelig adresse, {status, ms, size, headers}). Kun offentlige adresser; hver omdirigering tjekkes."""
     import httpx
 
     from app.core.netsafe import assert_public_url
@@ -211,4 +211,10 @@ async def audit(url: str) -> Report:
     if "html" not in ctype and ctype:
         raise ValueError(f"Adressen er ikke en webside ({ctype.split(';')[0]})")
     html = body.decode(r.encoding or "utf-8", errors="replace")
-    return analyze_html(html, url, status=r.status_code, ms=ms, size=len(r.content), headers=dict(r.headers))
+    return html, url, {"status": r.status_code, "ms": ms, "size": len(r.content), "headers": dict(r.headers)}
+
+
+async def audit(url: str) -> Report:
+    """Henter siden og analyserer den."""
+    html, url, info = await fetch_html(url)
+    return analyze_html(html, url, **info)
