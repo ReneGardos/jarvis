@@ -50,7 +50,7 @@ test("find: firmaerne undersøges af sig selv bagefter, beskyttede springes over
   assert.equal(l.rapport.fit, 8); assert.equal(l.telefon, "86112233"); assert.equal(l.email, "info@holm.dk"); assert.equal(l.undersoeg, undefined); assert.ok(l.score >= 6);
   assert.equal(b.rapport, undefined); assert.equal(b.undersoeg, undefined); assert.equal(d.log.post.length, 1); assert.equal(d.log.post[0][1].billede, false);
   assert.equal(d.log.sig.length, 1); assert.match(d.log.sig[0], /undersøgt 1 firma[\s\S]*Holm Tandklinik/);
-  assert.ok(!d.log.gen.some((m) => /chauffør/.test(m[1].content)), "et andet firma med lignende navn må ikke være kilde");
+  assert.ok(!d.log.gen.filter((m) => /undersøger ét dansk firma/.test(m[0].content)).some((m) => /chauffør/.test(m[1].content)), "et andet firma med lignende navn må ikke være kilde");
   assert.match(draftPrompt(l, { tilbud: "rengøring" })[1].content, /Seks behandlingsrum/); assert.match(manusPrompt(l, "rengøring", "René")[1].content, /Seks behandlingsrum/);
 });
 

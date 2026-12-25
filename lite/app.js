@@ -1663,6 +1663,8 @@ const seeCamera = (url, q, cam) => generate([{ role: "system", content: "Du ser 
   { role: "user", content: [{ type: "text", text: `Kamera: ${cam || "ukendt"}. ${q ? "Brugeren spurgte: " + q : "Hvad ses der?"}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0.2, max_tokens: 400 });
 /** Svar på noget, der er kørt i baggrunden: lægges i samtalen, også hvis man er gået videere. */
 const sigISamtalen = (t) => { const conv = currentConv(); conv.messages.push({ role: "assistant", content: t, ts: Date.now(), sources: [] }); save("conversations"); document.dispatchEvent(new CustomEvent("chat-redraw", { detail: { conv, bottom: true } })); toast(t.split("\n")[0], 6000); };
+// Daglige lead-søgninger: én gang i døgnet, lidt efter at appen er åbnet, så opstarten ikke bliver langsom
+if (!PREVIEW) setTimeout(() => { if (state.settings.leads?.jagter?.length && isConnected()) import("./leads.js").then((L) => L.koerJagter(ctlDeps())).catch(() => {}); }, 25_000);
 const ctlDeps = () => ({ sig: sigISamtalen, go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), compose: (o) => openComposer(o), generate, see: seeCamera,
   places: (branche, omraade, o) => import("./osm.js").then((O) => O.findPlaces(branche, omraade, undefined, o)),   // Jarvis' egen firmasøger (åbne kortdata)
   api: { automations: srvAutomations, customAgents: srvCustomAgents, jobs: srvJobs, mode: srvMode, mail: srvMail, devices: srvDevices, network: srvNetwork, approvals: { list: () => srvApi("/api/approvals") },

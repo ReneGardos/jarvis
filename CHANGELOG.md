@@ -1,5 +1,14 @@
 # Changelog
 
+## v400 – Leads i stor skala
+
+- **Direkte fra CVR-registret:** med et gratis login henter Jarvis firmaer ud fra branche, område, antal ansatte og startdato, fx nystartede firmaer den sidste måned. Reklamebeskyttede hentes slet ikke.
+- **Op til 100 firmaer ad gangen**, i en by, et postnummer, en landsdel eller hele landet. CVR, kort og websøgning slås sammen uden dubletter.
+- **Daglige søgninger:** sæt hak ved "Søg igen hver dag", eller sig "find tandlæger i Viborg hver dag". Jarvis finder kun nye og undersøger de bedste.
+- **Alle dine firmaer på én liste** med søgning, filtre og "Hent til Excel".
+- **Mailudkast** skrives sammen med undersøgelsen, og sælger du hjemmesider, sammenlignes firmaets side med andre i samme branche.
+- **Rettet:** overskrifter fra jobopslag og artikler kunne ende som firmaer.
+
 ## v399 – Bed Jarvis ringe: mad, bord, tid eller hvad som helst
 
 - Sig eller skriv det bare: "bestil to pizzaer hos Napoli i Viborg til kl. 18", "book en tid hos frisøren på fredag".
