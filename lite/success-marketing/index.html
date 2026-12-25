@@ -7,7 +7,7 @@
 <meta name="description" content="Marketingbureau med 15 AI-medarbejdere, bygget ind i JARVIS. Du giver målet og godkender. Holdet laver kampagnen.">
 <meta name="theme-color" content="#050505">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
-<link rel="preload" as="image" href="s.webp">
+<link rel="preload" as="image" href="megafon.webp">
 <style>
 @font-face { font-family: Titel; src: url(fonts/unbounded.woff2) format("woff2"); font-weight: 200 900; font-display: swap; }
 @font-face { font-family: Tekst; src: url(fonts/hanken.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
@@ -18,35 +18,36 @@ h1, h2, h3, strong.w { font-family: Titel, "Avenir Next", system-ui, sans-serif;
 h1 { font-size: clamp(39px, 5.8vw, 88px); } h2 { font-size: clamp(33px, 4.6vw, 66px); } h3 { font-size: clamp(22px, 2vw, 28px); } ul, ol { list-style: none; } img { display: block; max-width: 100%; height: auto; }
 a { color: inherit; } :focus-visible { outline: 3px solid var(--g); outline-offset: 4px; }
 .cta { display: inline-flex; align-items: center; justify-content: center; min-height: 60px; padding: 0 34px; border-radius: 30px; background: var(--gold); color: #120c00; font-weight: 650; text-decoration: none; transition: filter .15s; } .cta:hover { filter: brightness(1.1); }
-header { background: linear-gradient(#050505 40%, transparent); position: absolute; z-index: 3; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; padding: calc(env(safe-area-inset-top, 0px) + 22px) var(--side); } header strong { font-size: 20px; } header a { min-height: 44px; display: flex; align-items: center; font-weight: 550; text-decoration: none; }
-.hero { position: relative; min-height: 100svh; display: flex; align-items: flex-end; padding: 0 var(--side) calc(env(safe-area-inset-bottom, 0px) + 6vh); overflow: hidden; }
-.hero img { position: absolute; width: auto; max-width: none; } .hero p { color: var(--t2); max-width: 36ch; margin: 20px 0 30px; font-size: clamp(18px, 1.5vw, 23px); } .hero > div { position: relative; z-index: 1; }
-@media (max-width: 899px) { .hero img { height: 72svh; left: 50%; top: 62px; transform: translateX(-50%); } .hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 40%, #050505 74%); } .hero .cta { width: 100%; } }
-@media (min-width: 900px) { .hero { align-items: center; padding-bottom: 0; } .hero img { height: 122vh; right: 3vw; top: -11vh; } .hero > div { max-width: 52vw; } }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(env(safe-area-inset-top, 0px) + 18px) var(--side) 14px; } header strong { display: flex; align-items: center; gap: 12px; font-size: clamp(15px, 4.3vw, 21px); font-weight: 500; letter-spacing: -.02em; white-space: nowrap; } header strong img { height: 44px; width: auto; } header a { min-height: 44px; display: flex; align-items: center; font-weight: 550; text-decoration: none; white-space: nowrap; }
+.hero { padding: 0 var(--side) 24px; display: grid; gap: 8px; } .hero p { color: var(--t2); max-width: 36ch; margin: 20px 0 30px; font-size: clamp(18px, 1.5vw, 23px); } .hero img { width: 100%; }
+@media (max-width: 899px) { .hero img { order: -1; max-height: 40svh; object-fit: contain; } .hero .cta { width: 100%; } }
+@media (min-width: 900px) { .hero { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 3vw; align-items: center; min-height: calc(100svh - 90px); } .hero img { max-height: 78svh; object-fit: contain; } }
 section { padding: clamp(84px, 11vw, 180px) var(--side); }
 .demo { display: grid; gap: 44px; align-items: center; } .demo p { color: var(--t2); margin-top: 20px; max-width: 42ch; } @media (min-width: 900px) { .demo { grid-template-columns: 1fr minmax(360px, 460px); gap: 8vw; } }
-.card { position: relative; border-radius: 38px; overflow: hidden; min-height: 560px; display: flex; align-items: flex-end; background: #0a0a0a url(bobler.webp) center / cover; } .card::before { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 34%, rgba(5, 5, 5, .95) 84%); } .card > * { position: relative; }
-.card .tag { position: absolute; top: 22px; left: 24px; font-size: 16px; } .card div { padding: 26px; width: 100%; } .card h3 { font-size: 28px; } .card span.b { display: flex; gap: 10px; margin-top: 22px; } .card i { font-style: normal; height: 56px; border-radius: 28px; display: grid; place-items: center; background: rgba(255, 255, 255, .16); padding: 0 24px; } .card i:first-child { flex: 1; background: var(--gold); color: #120c00; font-weight: 650; }
-.gold { background: linear-gradient(160deg, #ffefb6, #e0ae3a 38%, #b97d1c); color: #120c00; } .steps { margin-top: clamp(40px, 5vw, 80px); display: grid; gap: 44px 6vw; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); } .steps p { margin-top: 12px; font-size: 18px; max-width: 34ch; }
-.team ul { margin-top: clamp(36px, 4vw, 64px); } .team li { font: 300 clamp(25px, 4.4vw, 62px)/1.24 Titel, system-ui, sans-serif; letter-spacing: -.05em; color: #6f675a; overflow-wrap: anywhere; } .team li b { font-weight: 300; color: #fff; }
+.post { background: #fff; color: #16130c; border-radius: 26px; overflow: hidden; } .post header { padding: 14px 18px; justify-content: flex-start; } .post header img { width: 44px; height: 44px; padding: 5px; border-radius: 50%; background: #0a0a0a; object-fit: contain; } .post header div { line-height: 1.25; } .post header small { color: #6b6455; font-size: 15px; } .post .ad { background: linear-gradient(150deg, #ffe48e, #dba42a); padding: 32px 26px 0; overflow: hidden; } .post .ad b { font: 550 clamp(33px, 9vw, 44px)/1.06 Titel, system-ui, sans-serif; letter-spacing: -.05em; } .post .ad img { width: 88%; margin: -8px 0 -8px 14%; } .post .txt { padding: 16px 18px 20px; color: #16130c; margin: 0; }
+.say { display: flex; gap: 10px; margin-top: 16px; } .say i { font-style: normal; height: 58px; border-radius: 29px; display: grid; place-items: center; background: #211d15; padding: 0 28px; } .say i:first-child { flex: 1; background: var(--gold); color: #120c00; font-weight: 650; }
+.grow { display: grid; align-items: center; gap: 20px; padding-top: 0; padding-bottom: 0; background: #050505; } .grow p { color: var(--t2); margin-top: 20px; max-width: 40ch; } .grow img { width: 100%; -webkit-mask: linear-gradient(90deg, transparent, #000 12% 88%, transparent), linear-gradient(#000 78%, transparent); -webkit-mask-composite: source-in; mask: linear-gradient(90deg, transparent, #000 12% 88%, transparent) intersect, linear-gradient(#000 78%, transparent); } @media (min-width: 900px) { .grow { grid-template-columns: 1.1fr 1fr; gap: 5vw; } } @media (max-width: 899px) { .grow img { width: calc(100% + 2 * var(--side)); max-width: none; margin: 0 calc(-1 * var(--side)); } .grow { padding-top: 40px; } }
+.gold { background: linear-gradient(160deg, #ffefb6, #e0ae3a 38%, #b97d1c); color: #120c00; } .steps { margin-top: clamp(40px, 5vw, 80px); display: grid; gap: 44px 6vw; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); } .steps p { margin-top: 12px; font-size: 18px; max-width: 34ch; }
+.team ul { margin-top: clamp(36px, 4vw, 64px); } .team li { font: 300 clamp(25px, 4.4vw, 62px)/1.24 Titel, system-ui, sans-serif; letter-spacing: -.05em; color: #a1947c; overflow-wrap: anywhere; } .team li b { font-weight: 300; color: #fff; }
 .rules { display: grid; gap: 48px 7vw; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); margin-top: clamp(40px, 5vw, 80px); } .rules h3 { color: var(--g); } .rules p { color: var(--t2); margin-top: 12px; max-width: 44ch; }
-.end { text-align: center; padding-bottom: 90px; } .end img { width: min(52vw, 300px); margin: 0 auto 44px; } .end .cta { margin-top: 34px; }
+.end { text-align: center; padding-bottom: 90px; } .end img { width: min(44vw, 230px); margin: 0 auto 44px; } .end .cta { margin-top: 34px; }
 footer { padding: 28px var(--side) calc(env(safe-area-inset-bottom, 0px) + 40px); color: var(--t3); font-size: 16px; display: flex; flex-wrap: wrap; gap: 8px 28px; justify-content: space-between; }
-@media (prefers-reduced-motion: no-preference) { .hero img { animation: ind 1.4s cubic-bezier(.2, .8, .2, 1) both; } @keyframes ind { from { opacity: 0; scale: 1.08; } } }
+@media (prefers-reduced-motion: no-preference) { .hero img { animation: ind .9s cubic-bezier(.2, .8, .2, 1) both; } @keyframes ind { from { opacity: 0; translate: 40px 24px; rotate: 6deg; } } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 </style>
 </head>
 <body>
-<header><strong class="w">success marketing</strong><a href="../#marketing" data-app>Log ind</a></header>
+<header><strong class="w"><img src="s.webp" alt="" width="673" height="1180">SUCCESS MARKETING</strong><a href="../#marketing" data-app>Log ind</a></header>
 <main>
-<div class="hero"><img src="s.webp" alt="" width="673" height="1180"><div><h1>Sig målet.<br>Vi laver kampagnen.</h1><p>15 AI-medarbejdere tager opgaven fra idé til færdigt opslag. Du siger ja, før noget går ud.</p><a class="cta" href="../#marketing" data-app>Start en kampagne</a></div></div>
+<div class="hero"><div><h1>Sig målet.<br>Vi laver kampagnen.</h1><p>Et marketingbureau med 15 AI-medarbejdere. De tager opgaven fra idé til færdigt opslag, og du siger ja, før noget går ud.</p><a class="cta" href="../#marketing" data-app>Start en kampagne</a></div><img src="megafon.webp" alt="" width="1100" height="1137" fetchpriority="high"></div>
 <section class="demo"><div><h2>Holdet arbejder. Du siger ja.</h2><p>Tekst, billede og tidspunkt ligger klar på din telefon. Godkend med ét tryk, ret det, eller send det tilbage.</p></div>
-  <div class="card" role="img" aria-label="Eksempel på et opslag, der venter på godkendelse"><span class="tag">Eksempel: Instagram, i morgen 09.00</span><div><h3>Et rent kontor giver ro i hovedet.</h3><span class="b"><i>Godkend</i><i>Ret</i></span></div></div></section>
+  <div role="img" aria-label="Eksempel på et opslag, der venter på dit ja"><div class="post"><header><img src="s.webp" alt=""><div><b>SUCCESS MARKETING</b><br><small>Eksempel, i morgen kl. 9.00</small></div></header><div class="ad"><b>Flere kunder i januar?</b><img src="megafon.webp" alt="" loading="lazy"></div><p class="txt">Fortæl os dit mål, så lægger vi planen sammen med dig.</p></div><div class="say"><i>Godkend</i><i>Ret</i></div></div></section>
 <section class="gold"><h2>Fra én sætning til en hel kampagne</h2><div class="steps">
   <div><h3>Du siger det</h3><p>"Skaf 20 erhvervskunder i Midtjylland." Mere skal der ikke til.</p></div>
   <div><h3>Holdet planlægger</h3><p>Konkurrenter, målgruppe, kanaler og budget. Kilderne bliver gemt.</p></div>
   <div><h3>Holdet laver det</h3><p>Opslag, billeder, mails, artikler og annoncer. En anden end den, der skrev, kontrollerer det.</p></div>
   <div><h3>Du ser, hvad det gav</h3><p>Besøg, kunder og pris pr. kunde fra de konti, du har forbundet.</p></div></div></section>
+<section class="grow"><img src="vaekst.webp" alt="" width="1300" height="1300" loading="lazy"><div><h2>Se, hvad der virker</h2><p>Holdet læser tallene fra dine egne konti og foreslår, hvad I skal gøre mere af. Du kan altid se, hvor et tal kommer fra.</p></div></section>
 <section class="team"><h2>Femten på holdet</h2><ul id="hold"><li><b>Marketingchef</b>, strategi, <b>SEO</b>, sociale medier, <b>indhold</b>, tekst, <b>grafik</b>, video, <b>annoncer</b>, kundeemner, <b>salg</b>, mails, <b>konkurrenter</b>, tal og <b>brand</b>.</li></ul></section>
 <section><h2>Du har altid hånden på knappen</h2><div class="rules">
   <div><h3>Dit ja først</h3><p>Nye virksomheder starter med, at alt skal godkendes. Du kan give holdet mere frihed senere.</p></div>

@@ -3,7 +3,7 @@
 import { esc } from "./core.js";
 import { calendar, dkey, shift } from "./marketing-calendar.js";
 import { connectGrid, pickPanel } from "./marketing-connect.js";
-import { inboxView } from "./marketing-inbox.js";
+import { inboxView, preview } from "./marketing-inbox.js";
 import { md as mdToHtml } from "./md.js";
 import { CONTENT_TONE, GROUPS, PHASE_TONE, SECTIONS, bar, dt, day, delta, fmt, jobText, jobTone, lineChart, localInput, orderKpis, plat, waitingLine } from "./marketing.js";
 
@@ -67,9 +67,9 @@ export function frame(s, body) {
   const sec = SECTIONS.find((x) => x.id === s.section), b = s.biz;
   const wait = (s.home?.businesses || []).find((x) => x.id === b?.id)?.waiting || 0, front = s.section === "overview" && b && !s.open?.newBusiness;
   return `<header class="mk-head"><button type="button" class="mk-back" data-do="page" data-id="home" aria-label="Tilbage til JARVIS">${ico("back", 2)}</button>
-      <div class="mk-brand">${s.logo}<div><strong>success marketing</strong><small>Powered by JARVIS AI</small></div></div>
-      ${s.home?.businesses?.length ? `<label class="mk-pick"><span class="mk-sr">Virksomhed</span><select data-pick>${s.home.businesses.map((x) => `<option value="${x.id}" ${x.id === b?.id ? "selected" : ""}>${esc(x.name)}${x.archived ? " (arkiveret)" : ""}</option>`).join("")}</select></label>` : ""}
-      <div class="mk-tools">${btn("new-business", "Tilføj virksomhed")}${stopBtn(s)}</div></header>
+      <div class="mk-brand">${s.logo}<div><strong>SUCCESS MARKETING</strong><small>Powered by JARVIS AI</small></div></div>
+      ${s.home?.businesses?.length ? `<label class="mk-pick"><span>Kunde</span><select data-pick>${s.home.businesses.map((x) => `<option value="${x.id}" ${x.id === b?.id ? "selected" : ""}>${esc(x.name)}${x.archived ? " (arkiveret)" : ""}</option>`).join("")}</select></label>` : ""}
+      <div class="mk-tools">${btn("ask-open", "Ny opgave", { cls: "gold" })}${btn("new-business", "Tilføj virksomhed")}${stopBtn(s)}</div></header>
     ${s.home?.stopped ? `<div class="mk-note bad" role="status">Nødstoppet er slået til for alle virksomheder. Intet udgives, sendes eller startes.</div>` : b?.stopped ? `<div class="mk-note bad" role="status">Nødstoppet er slået til for ${esc(b.name)}. ${btn("stop-biz", "Slå fra", { extra: 'data-on="0"' })}</div>` : ""}
     <div class="mk-asks ${s.askOpen || !b ? "open" : ""}"><form class="mk-ask" data-form="ask"><label for="mkAsk">Hvad skal holdet lave?</label><textarea id="mkAsk" name="text" rows="1" required minlength="2" placeholder="${b ? "Fx: Lav en kampagne, der skaffer 20 nye kunder" : "Tilføj Success Cleaning ApS til SUCCESS MARKETING"}"></textarea>
       <button class="mk-btn gold" ${s.asking ? "disabled" : ""}>${s.asking ? "Sender …" : "Send"}</button></form>
@@ -78,22 +78,26 @@ export function frame(s, body) {
     <div class="mk-main"><nav class="mk-nav" aria-label="Sektioner"><div class="mk-navlist">${GROUPS.map((g) => `<div><span>${g}</span>${SECTIONS.filter((x) => x.group === g).map((x) => secBtn(x, s, x.id === "overview" ? wait : 0)).join("")}</div>`).join("")}</div></nav>
       <div class="mk-body ${front ? "front" : ""}" data-key="sec-${s.section}-${b?.id || 0}" data-body>${front ? "" : `<div class="mk-title"><h2>${sec.name}</h2><p>${sec.about}</p></div>`}${liveBar(s)}${body}</div></div>
     <div class="mk-menu" ${s.menu ? "" : "hidden"} role="dialog" aria-label="Alle sektioner">${GROUPS.map((g) => `<div><h3>${g}</h3>${SECTIONS.filter((x) => x.group === g).map((x) => secBtn(x, s, 0)).join("")}</div>`).join("")}
-      <div class="mk-row">${btn("new-business", "Tilføj virksomhed")}${stopBtn(s)}</div><p class="mk-powered">success marketing<small>Powered by JARVIS AI</small></p></div>
+      <div class="mk-row">${btn("new-business", "Tilføj virksomhed")}${stopBtn(s)}</div><p class="mk-powered">SUCCESS MARKETING<small>Powered by JARVIS AI</small></p></div>
     ${b ? tabs(s, wait, s.unread || 0) : ""}`;
 }
 
 /** Den første sætning bruges som overskrift, så kortet kan læses på et øjeblik. */
 export const headline = (c) => { const t = String(c?.title || c?.body || "").trim().split("\n")[0], m = t.match(/^.{12,}?[.!?](?=\s|$)/); const x = m ? m[0] : t; return x.length > 90 ? `${x.slice(0, 88).trimEnd()} …` : x; };
-const when = (c) => (c?.scheduled_at ? dt(c.scheduled_at) : "Udgives, når du siger ja");
+const when = (c) => (c?.scheduled_at ? dt(c.scheduled_at) : "udgives, når du siger ja");
 
-/** Det øverste på forsiden: det, der venter på et ja, vist som det opslag, det er. */
+/** Toppen af forsiden: bureauet selv. Feltet åbner opgavearket. */
+const welcome = () => `<section class="mk-hello" data-key="hello"><div><h2>Klar til næste kampagne?</h2><p>Skriv dit mål, så går holdet i gang.</p></div><img src="marketing-img/megafon.webp" alt="" width="560" height="480">
+  <button type="button" data-do="ask-open"><span>Fx: 20 nye kunder i Aarhus</span><i aria-hidden="true">${ico("back", 2.4)}</i></button></section>`;
+
+/** Det, der venter på et ja, vist som det opslag, det er. Knapperne ligger under opslaget, aldrig oven på det. */
 function nextUp(s, d) {
-  const a = d.approvals[0], c = a && (d.content || []).find((x) => x.id === a.args.content_id), pic = c?.media?.[0]?.asset_id, n = d.approvals.length;
-  if (!a) return `<section class="mk-next calm" data-key="next-0"><div class="mk-pic"><img src="marketing-img/s-stor.webp" alt=""></div><div class="mk-over"><h2>Intet venter på dig</h2><p>Giv holdet en opgave, så ligger resultatet her til dit ja.</p><div class="mk-row"><button type="button" class="mk-btn gold" data-do="ask-open">Giv en opgave</button></div></div></section>`;
-  return `<section class="mk-next ${pic ? "" : "plain"}" data-key="next-${a.id}">${pic ? `<div class="mk-pic"><img data-asset="${pic}" alt=""></div>` : ""}
-    <div class="mk-tag">${c ? `<i class="mk-pf ${esc(c.platform)}" aria-hidden="true">${esc({ facebook: "f", instagram: "ig", linkedin: "in", wordpress: "w" }[c.platform] || "•")}</i>${esc(when(c))}` : esc(a.agent_name)}${n > 1 ? `<span>1 af ${n}</span>` : ""}</div>
-    <div class="mk-over"><h2>${esc(c ? headline(c) : a.summary)}</h2><p>${esc(a.reason)}</p>
-      <div class="mk-row">${btn("approve", a.kind === "annonce" ? "Godkend beløbet" : "Godkend", { id: a.id, cls: "gold" })}${a.args.content_id ? `<button type="button" class="mk-btn round" data-do="content" data-id="${a.args.content_id}" aria-label="Se og ret teksten">${ico("pen")}</button>` : ""}<button type="button" class="mk-btn round" data-do="reject" data-id="${a.id}" aria-label="Afvis">${ico("x")}</button></div></div></section>`;
+  const a = d.approvals[0], n = d.approvals.length; if (!a) return "";
+  const c = (d.content || []).find((x) => x.id === a.args.content_id), pic = c?.media?.[0]?.asset_id;
+  const post = c ? preview({ platform: c.platform, kind: c.kind, body: c.body, hashtags: c.hashtags, asset: pic ? { id: pic, has_data: true } : null, name: s.biz.name }) : "";
+  return `<section class="mk-next" data-key="next-${a.id}"><header><h3>${n === 1 ? "Venter på dit ja" : `${n} ting venter på dit ja`}</h3><small>${esc(c ? `${plat(c.platform)}, ${when(c)}` : a.agent_name)}</small></header>
+    ${post ? `<div class="mk-frame">${post}</div>` : `<h2>${esc(c ? headline(c) : a.summary)}</h2>`}<p>${esc(a.reason)}</p>
+    <div class="mk-row">${btn("approve", a.kind === "annonce" ? "Godkend beløbet" : "Godkend", { id: a.id, cls: "gold" })}${a.args.content_id ? btn("content", "Ret", { id: a.args.content_id }) : ""}${btn("reject", "Afvis", { id: a.id })}</div></section>`;
 }
 /** De næste syv dage: hvad kommer ud, og hvor er der hul. */
 function weekStrip(d) {
@@ -117,8 +121,10 @@ export const businessForm = (b = {}) => form("business", `<div class="mk-grid2">
 const VIEWS = {
   overview(s, d) {
     const nums = d.dash.report.kpis.filter((k) => typeof k.value === "number"), rest = d.approvals.slice(1);
-    return `<div class="mk-frontgrid">${nextUp(s, d)}<div>${todoRows(d.dash, d.approvals.length)}${nums.length ? `<section class="mk-big" data-key="big">${kpiRow(nums, 3)}${btn("goto", "Se alle tal", { id: "analytics", cls: "text" })}</section>` : `<p class="mk-note">Tallene kommer, når du har forbundet virksomhedens konti. ${btn("goto", "Forbind konti", { id: "settings" })}</p>`}</div></div>
-      ${weekStrip(d)}
+    return `${welcome()}
+      ${nums.length ? `<section class="mk-big" data-key="big"><header><h3>De sidste 28 dage</h3>${btn("goto", "Se alle tal", { id: "analytics", cls: "text" })}</header>${kpiRow(nums, 3)}</section>` : `<p class="mk-note">Tallene kommer, når du har forbundet virksomhedens konti. ${btn("goto", "Forbind konti", { id: "settings" })}</p>`}
+      <div class="mk-frontgrid">${nextUp(s, d)}<div>${todoRows(d.dash, d.approvals.length)}
+      ${weekStrip(d)}</div></div>
       ${s.biz.missing?.length ? `<p class="mk-note">Profilen mangler ${esc(s.biz.missing.join(", "))}. ${btn("goto", "Udfyld profilen", { id: "business" })}</p>` : ""}
       ${rest.length ? card("Venter også på dig", approvals(rest)) : ""}
       ${d.an?.series.points.length ? card(esc(d.an.series.label), lineChart({ points: d.an.series.points, label: d.an.series.label, unit: d.an.report.kpis.find((x) => x.key === d.an.series.key)?.unit || "", from: d.an.report.from, to: d.an.report.to }), { side: `<label class="mk-inl"><span class="mk-sr">Nøgletal</span><select data-series>${d.an.daily.map((x) => `<option value="${x}" ${x === d.an.series.key ? "selected" : ""}>${esc(d.an.labels[x])}</option>`).join("")}</select></label>` }) : ""}

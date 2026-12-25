@@ -3,8 +3,9 @@
 ## v399 – SUCCESS MARKETING: nyt design fra bunden
 
 - **Nyt logo:** et S af ét blankt guldrør, tegnet i 3D. Det ligger i appen, på hjemmesiden og som ikon.
+- **Bureauet står forrest:** øverst navn, logo og en guldmegafon med feltet, hvor du skriver dit mål. Derunder resultaterne. Kunden vælges i et lille felt.
 - **Telefonen først:** bureauet fylder hele skærmen med sin egen menu i bunden: Forside, Kalender, Opgave, Indbakke og Mere. Pilen øverst går tilbage til JARVIS.
-- **Forsiden viser det, der venter på dit ja,** som selve opslaget med billede. Godkend, ret eller afvis med ét tryk. Derunder: det, der mangler et skub, de vigtigste tal og de næste syv dage.
+- **Forsiden viser det, der venter på dit ja,** som det rigtige opslag med knapperne under. Derefter: det, der mangler et skub, og de næste syv dage.
 - **Danske navne** på alle sektioner, og formularer fylder først, når du åbner dem.
 - **Ny hjemmeside** i samme stil.
 - **Rettet:** begyndte man på næste opslag i kalenderen, mens det forrige blev gemt, kunne teksten forsvinde.

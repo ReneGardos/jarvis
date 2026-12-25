@@ -193,7 +193,7 @@ async def run(p, name, viewport):
     assert await sent("POST", "/stop") == {"on": True}
     if not wide:
         await page.click(".mk-tabs [data-do='menu']")
-        await page.click(".mk-tabs [data-do='ask-open']")
+    await page.click(f"{'.mk-tools' if wide else '.mk-tabs'} [data-do='ask-open']")
     await page.fill("#mkAsk", "Lav et opslag om vinduer")
     await page.press("#mkAsk", "Enter")
     assert await sent("POST", "/ask") == {"text": "Lav et opslag om vinduer", "business_id": 1}
@@ -236,8 +236,7 @@ async def run(p, name, viewport):
     if SHOTS:
         await page.screenshot(path=str(SHOTS / f"mk-{name}-preview.png"))
     # et kort ord i feltet øverst er en genvej
-    if not wide:
-        await page.click(".mk-tabs [data-do='ask-open']")
+    await page.click(f"{'.mk-tools' if wide else '.mk-tabs'} [data-do='ask-open']")
     await page.fill("#mkAsk", "indbak")
     await page.click("#mkJump >> text=Gå til Indbakke")
     await page.wait_for_selector(".mk-inbox")

@@ -79,5 +79,6 @@ python lite/tests/marketing_ui.py
 ## Design
 
 - Farver, skrift og runding står som variabler øverst i `lite/marketing.css` (`--gold`, `--title`, `--text`, `--r`). Skrifterne Unbounded og Hanken Grotesk ligger i `lite/fonts/` (SIL Open Font License, se `OFL.txt`).
-- Logoet er en 3D-scene i `docs/marketing-logo/scene.html`. Åbn den gennem en lokal webserver fra repoets rod med `?k=mark` for at tegne det igen. Færdige billeder: `lite/marketing-img/` og `lite/success-marketing/`. Ikonet `logo.svg` laves med `node lite/success-marketing/build-logo.mjs`.
+- Logoet, megafonen og vækstsøjlerne er tegnet i Blender med `docs/marketing-logo/scene.py`. Færdige billeder: `lite/marketing-img/` og `lite/success-marketing/`. Ikonet `logo.svg` laves med `node lite/success-marketing/build-logo.mjs`.
+- Bureauet står altid forrest med navn og logo. Kunden vælges i feltet "Kunde". Tekst og knapper ligger aldrig oven på et billede; opslag vises, som de kommer til at se ud.
 - Under 1040 px skjules JARVIS' topbar og menu, og bureauet viser sin egen (`tabs()` og `.mk-menu` i `marketing-views.js`).
