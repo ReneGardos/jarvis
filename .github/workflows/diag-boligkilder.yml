@@ -1,0 +1,43 @@
+name: diag-boligkilder (midlertidig)
+on:
+  push:
+    branches: [diag/boligkilder]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Hent Obscura
+        run: |
+          curl -fsSL -o o.tgz https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.9/obscura-x86_64-linux.tar.gz
+          echo "c96b3997f6a9993b113d3f680d4c0799583dace51bc6329803b34d9ec9c71b25  o.tgz" | sha256sum -c
+          tar xzf o.tgz obscura
+      - name: Almindelig hentning (som serveren)
+        run: |
+          for u in \
+            "https://api.statbank.dk/v1/tableinfo/BM010?format=JSON&lang=da" \
+            "https://api.boligsiden.dk/search/cases?zipCodes=8600&addressTypes=villa&per_page=5" \
+            "https://www.boligsiden.dk/postnummer/8600/tilsalg" \
+            "https://www.boliga.dk/resultat?zipCodes=8600" \
+            "https://api.boliga.dk/api/v2/search/results?zipCodes=8600&pageSize=5" \
+            "https://home.dk/soeg/?q=8600" \
+            "https://www.edc.dk/sog/?postnr=8600" \
+            "https://www.nybolig.dk/til-salg/villa/8600-silkeborg" \
+            "https://www.danbolig.dk/bolig/silkeborg/8600/" \
+            "https://www.estate.dk/til-salg/8600-silkeborg/" ; do
+            code=$(curl -s -o body.txt -w "%{http_code} %{size_download}" -m 20 -A "Mozilla/5.0 (compatible; JarvisAssistant/1.0)" "$u")
+            echo "== $u -> $code"; head -c 300 body.txt | tr '\n' ' '; echo
+          done
+      - name: Obscura (med JavaScript)
+        run: |
+          for u in \
+            "https://www.boligsiden.dk/postnummer/8600/tilsalg" \
+            "https://www.boliga.dk/resultat?zipCodes=8600" \
+            "https://home.dk/soeg/?q=8600" \
+            "https://www.edc.dk/sog/?postnr=8600" \
+            "https://www.nybolig.dk/til-salg/villa/8600-silkeborg" \
+            "https://www.danbolig.dk/bolig/silkeborg/8600/" ; do
+            echo "== $u"
+            timeout 60 ./obscura --obey-robots --user-agent "Mozilla/5.0 (compatible; JarvisAssistant/1.0)" fetch "$u" --dump text --wait 4 > t.txt 2> e.txt; echo "exit=$? tegn=$(wc -c < t.txt) priser=$(grep -cE '[0-9][0-9.]{4,} ?kr' t.txt)"
+            tail -2 e.txt | cut -c1-200; head -c 500 t.txt | tr '\n' ' '; echo
+          done
