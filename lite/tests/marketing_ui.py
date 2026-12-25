@@ -1,4 +1,4 @@
-"""Browsertest: SUCCESS MARKETING (telefon + computer). Alle 17 sektioner tegnes med data optaget fra den rigtige server
+"""Browsertest: SUCCESS MARKETING (telefon + computer). Alle 18 sektioner tegnes med data optaget fra den rigtige server
 (tests/fixtures/marketing.json) · nødstop, godkendelse, ny kampagne, annonce, konto og opgave til direktøren sender de rigtige kald ·
 chatten sender marketingopgaver videre · tekst fra modellen og nettet kan ikke køre kode · ingen vandret scroll, ingen JS-fejl.
 
@@ -15,7 +15,7 @@ BASE, API = "http://jarvis.test/", "https://jarvis-backend-gilt-seven.vercel.app
 REAL, TOKEN = os.environ.get("MK_SERVER", ""), os.environ.get("MK_TOKEN", "t")
 FIX = json.loads((ROOT / "tests/fixtures/marketing.json").read_text())
 M = "/api/marketing"
-SECTIONS = {"overview": "Aktive kampagner", "director": "Strategiforslag", "employees": "Brand Manager", "social": "Planlagt", "calendar": "Uden dato", "creative": "Mediebibliotek", "seo": "Prioriteret plan",
+SECTIONS = {"overview": "Aktive kampagner", "director": "Strategiforslag", "employees": "Brand Manager", "social": "Planlagt", "inbox": "Mangler svar", "calendar": "Uden dato", "creative": "Mediebibliotek", "seo": "Prioriteret plan",
             "ads": "Annoncelofter", "leads": "Slå op i CVR", "crm": "Vundet", "email": "Tilføj modtagere", "campaigns": "Ny kampagne", "analytics": "Sådan regnes det", "competitors": "Kilder",
             "automation": "21:00", "business": "Virksomhedens viden", "settings": "Autonomi og rammer"}
 FREE = next(c for c in FIX["/b/1/content"] if not c["scheduled_at"] and not c["published_at"] and c["status"] in ("draft", "changes", "reviewed", "awaiting", "failed"))
@@ -203,6 +203,33 @@ async def run(p, name, viewport):
     await goto("ads")
     await page.click("[data-do='ad-start']")
     assert await sent("POST", "/b/1/ads/1/start") == {"daily_budget_dkk": 100.0} and "100" in dialogs[-1]
+    # indbakken: forslaget står klar, men sendes først, når man trykker
+    await goto("inbox")
+    assert "Skriv til os med adressen" in await page.input_value("form[data-form='reply'][data-id='1'] textarea")
+    assert not [c for c in calls if c[1].endswith("/reply")] and not await page.evaluate("window.XSS")
+    await page.fill("form[data-form='reply'][data-id='1'] textarea", "Hej Kim. Ring til os.")
+    await page.click("form[data-form='reply'][data-id='1'] .gold")
+    assert await sent("POST", "/b/1/inbox/1/reply") == {"text": "Hej Kim. Ring til os."}
+    await page.click("[data-do='inbox-done'][data-id='4'][data-on='0']")
+    assert await sent("POST", "/b/1/inbox/4/done") == {"on": False}
+    # forhåndsvisningen følger teksten, mens man skriver
+    await goto("social")
+    await page.click("[data-do='content-new']")
+    await page.fill("form[data-form='content'] [name=body]", "Nyt opslag <b onclick=1>x</b> " + "ord " * 120)
+    await page.fill("form[data-form='content'] [name=hashtags]", "rengøring")
+    await page.wait_for_selector(".mk-pv.facebook")
+    assert await page.locator(".mk-pv button").count() == 1 and not await page.query_selector(".mk-pv b[onclick]")
+    await page.click(".mk-pv button")
+    assert "#rengøring" in await page.inner_text(".mk-pv")
+    await page.select_option("form[data-form='content'] [name=platform]", "instagram")
+    await page.wait_for_selector(".mk-pv.instagram")
+    if SHOTS:
+        await page.screenshot(path=str(SHOTS / f"mk-{name}-preview.png"))
+    # et kort ord i feltet øverst er en genvej
+    await page.fill("#mkAsk", "indbak")
+    await page.click("#mkJump >> text=Gå til Inbox")
+    await page.wait_for_selector(".mk-inbox")
+    assert await page.input_value("#mkAsk") == ""
     # kalenderen: træk et opslag til en anden dag, skift visning, og opret på dagen
     await goto("calendar")
     await page.click("[data-do='cal-view'][data-id='week']")
@@ -296,6 +323,6 @@ async def main():
         SHOTS.mkdir(parents=True, exist_ok=True)
     async with async_playwright() as p:
         await asyncio.gather(run(p, "telefon", {"width": 390, "height": 844}), run(p, "computer", {"width": 1440, "height": 900}))
-    print("SUCCESS MARKETING: alle 17 sektioner OK på telefon og computer")
+    print("SUCCESS MARKETING: alle 18 sektioner OK på telefon og computer")
 
 asyncio.run(main())

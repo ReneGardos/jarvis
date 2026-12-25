@@ -20,10 +20,10 @@ from app.db.session import SessionLocal, get_db
 from app.db.tenant import system_session
 from app.infra import runtime as R
 from app.marketing import accounts as A
-from app.marketing import ads, analytics, approvals, campaigns, content, core, crm, director, login, mailing, media, schedule, seo
+from app.marketing import ads, analytics, approvals, campaigns, content, core, crm, director, inbox, login, mailing, media, schedule, seo
 from app.marketing import policy as POL
 from app.marketing.agents import DEPARTMENTS, TEAM, department
-from app.marketing.models import (MkAccount, MkActivity, MkAd, MkAsset, MkBusiness, MkCampaign, MkCompany, MkCompetitor, MkContact, MkContent, MkDeal,
+from app.marketing.models import (MkAccount, MkActivity, MkAd, MkAsset, MkBusiness, MkCampaign, MkComment, MkCompany, MkCompetitor, MkContact, MkContent, MkDeal,
                                   MkKeyword, MkMailing, MkNote, MkRun, MkSeoIssue, MkSubscriber, MkTask)
 from app.marketing.scope import ALL, set_business
 from app.services.audit import audit
@@ -232,7 +232,7 @@ async def dashboard(days: int = 28, x: Biz = Depends(biz)):
     camps = (await x.db.scalars(select(MkCampaign).where(MkCampaign.status.in_(("working", "approval", "running"))).order_by(MkCampaign.id.desc()).limit(10))).all()
     plans = {j.id: j.steps for j in (await x.db.scalars(select(Job).where(Job.id.in_([c.plan_job_id for c in camps if c.plan_job_id] or [0])))).all()}
     return {"report": rep, "campaigns": [campaigns.public(c, plans.get(c.plan_job_id)) for c in camps], "content": await content.overview(x.db),
-            "pipeline": await crm.pipeline(x.db), "waiting": len(await approvals.pending(x.db, x.b.id))}
+            "pipeline": await crm.pipeline(x.db), "unread": await inbox.unread(x.db), "waiting": len(await approvals.pending(x.db, x.b.id))}
 
 
 @router.get("/b/{bid}/tasks")
@@ -394,6 +394,54 @@ async def repurpose(body: RepurposeIn, x: Biz = Depends(biz)):
             new_step("reel", "mk_video", f"Lav et manuskript til en Instagram Reel ud fra budskabet, og gem det med mk_content (kind=script, platform=instagram).\nBudskab: {msg}"),
             new_step("qa", "mk_brand", "Gennemgå de fem nye tekster med mk_list (type=content), og bedøm hver med mk_review.", ["posts", "article", "reel"])], kind="repurpose")
         return {"job_id": job.id}
+
+
+# ------------------------------------------------------------------ indbakke
+class ReplyIn(BaseModel):
+    text: str = Field(min_length=1, max_length=8000)
+
+
+class OnIn(BaseModel):
+    on: bool = True
+
+
+@router.get("/b/{bid}/inbox")
+async def list_inbox(x: Biz = Depends(biz)):
+    rows = (await x.db.scalars(select(MkComment).order_by(MkComment.at.desc()).limit(200))).all()
+    return {"comments": [inbox.public(c) for c in rows], "unread": await inbox.unread(x.db)}
+
+
+@router.post("/b/{bid}/inbox/sync")
+async def sync_inbox(x: Biz = Depends(biz)):
+    with ok:
+        return await inbox.sync(x.db)
+
+
+@router.post("/b/{bid}/inbox/suggest")
+async def suggest_inbox(x: Biz = Depends(biz)):
+    """Bed Social Media Manager om svarforslag. Intet sendes."""
+    with ok:
+        if not await inbox.unread(x.db):
+            raise ValueError("Der er ingen nye kommentarer")
+        return {"job_id": (await schedule.suggest_replies(x.db, x.user.id)).id}
+
+
+@router.post("/b/{bid}/inbox/{cid}/reply")
+async def reply_inbox(cid: int, body: ReplyIn, x: Biz = Depends(biz)):
+    with ok:
+        return inbox.public(await inbox.reply(x.db, x.user.id, cid, body.text))
+
+
+@router.post("/b/{bid}/inbox/{cid}/hide")
+async def hide_inbox(cid: int, body: OnIn, x: Biz = Depends(biz)):
+    with ok:
+        return inbox.public(await inbox.hide(x.db, x.user.id, cid, body.on))
+
+
+@router.post("/b/{bid}/inbox/{cid}/done")
+async def done_inbox(cid: int, body: OnIn, x: Biz = Depends(biz)):
+    with ok:
+        return inbox.public(await inbox.done(x.db, cid, body.on))
 
 
 # ------------------------------------------------------------------ mediebibliotek
@@ -719,6 +767,7 @@ class AdIn(BaseModel):
     end_on: date | None = None
     external_id: str = ""
     campaign_id: int | None = None
+    setup: dict | None = None               # søgeord, byer, billede og pixel (adbuild.clean_setup)
 
 
 @router.get("/b/{bid}/ads")

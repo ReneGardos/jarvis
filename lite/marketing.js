@@ -2,12 +2,13 @@
 // Data kommer fra /api/marketing (backend/app/api/routes/marketing.py). Mangler et tal, står der "Ingen data" – aldrig 0.
 import { esc } from "./core.js";
 
-/** De 17 sektioner: [id, navn, forklaring, gruppe]. */
+/** De 18 sektioner: [id, navn, forklaring, gruppe]. */
 export const SECTIONS = [
   ["overview", "Overview", "Overblik over virksomheden", "Ledelse"],
   ["director", "Marketing Director", "Giv én opgave, og følg planen", "Ledelse"],
   ["employees", "AI Employees", "De 15 medarbejdere og deres arbejde", "Ledelse"],
   ["social", "Social Media", "Facebook, Instagram og LinkedIn", "Indhold"],
+  ["inbox", "Inbox", "Kommentarer på jeres opslag", "Indhold"],
   ["calendar", "Content Calendar", "Hvad kommer ud hvornår", "Indhold"],
   ["creative", "Creative Studio", "Billeder, video og mediebibliotek", "Indhold"],
   ["seo", "SEO Center", "Gennemgang, søgeord og rettelser", "Synlighed"],
@@ -157,6 +158,7 @@ export function waitingLine(o = {}) {
   const parts = [];
   if (o.waiting) parts.push(`${o.waiting} ting venter på din godkendelse`);
   const c = o.content || {}, n = (k, one, many) => (k === 1 ? `1 ${one}` : `${k} ${many}`);
+  if (o.unread) parts.push(`${n(o.unread, "ny kommentar", "nye kommentarer")} i indbakken`);
   if (c.reviewed) parts.push(`${n(c.reviewed, "kontrolleret tekst", "kontrollerede tekster")} er klar til at blive planlagt`);
   if (c.failed) parts.push(`${n(c.failed, "udgivelse", "udgivelser")} fejlede`);
   if (c.uncertain) parts.push(`${n(c.uncertain, "udgivelse", "udgivelser")} skal du selv tjekke på platformen`);

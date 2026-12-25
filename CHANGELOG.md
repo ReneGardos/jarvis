@@ -4,6 +4,10 @@
 
 - **Forbind konti med ét login:** tryk Forbind ved Facebook og Instagram, LinkedIn, Meta Ads eller WordPress, log ind, og vælg side. Første gang hos Meta og LinkedIn registreres en app; guiden viser trinene. Appen advarer, før et login udløber.
 - **Kalender:** træk opslag til en ny dag eller et nyt tidspunkt med mus eller finger, skift mellem måned og uge, og opret på dagen. Holdet kan skrive opslaget eller planlægge ugen.
+- **Indbakke:** kommentarer fra Facebook og Instagram samles ét sted. Holdet foreslår svar, og du sender dem selv.
+- **Hele annoncer:** er felterne udfyldt, opretter JARVIS hele annoncen hos Meta eller Google på pause. Penge bruges først, når du trykker Start, og aldrig over dine lofter.
+- **Forhåndsvisning:** se opslaget, som det cirka ser ud på Facebook, Instagram og LinkedIn, mens du skriver.
+- **Genveje:** skriv fx "kalender" i feltet øverst for at hoppe derhen. Overblikket har fået en graf.
 - **Dynamisk flade:** kun det ændrede tegnes om, tal tæller op, og du ser, hvem der arbejder. Leads trækkes mellem trin i CRM.
 - **Nyt logo:** et foldet guldbånd med 15 punkter, ét for hver medarbejder. Punkterne lyser, når de arbejder.
 - **Klar til eget domæne:** siden kan udgives alene med appen under `/app/`. Se `docs/SUCCESS_MARKETING.md`.

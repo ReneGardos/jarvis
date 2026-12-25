@@ -25,7 +25,7 @@ LI_AUTH, LI_TOKEN = "https://www.linkedin.com/oauth/v2/authorization", "https://
 META_ID, META_SECRET, META_CONFIG = "meta_app_id", "meta_app_secret", "meta_login_config_id"
 LI_ID, LI_SECRET = "linkedin_client_id", "linkedin_client_secret"
 
-META_SCOPES = ("business_management", "pages_show_list", "pages_read_engagement", "pages_manage_posts", "instagram_basic", "instagram_content_publish", "instagram_manage_comments")
+META_SCOPES = ("business_management", "pages_show_list", "pages_read_engagement", "pages_manage_posts", "pages_read_user_content", "pages_manage_engagement", "instagram_basic", "instagram_content_publish", "instagram_manage_comments")
 # LinkedIn afviser hele login'et, hvis appen ikke har ret til bare ét scope. Derfor er profil og virksomhedsside hver sin mulighed.
 KINDS: dict[str, dict] = {
     "meta": {"name": "Facebook og Instagram", "app": "meta", "scopes": META_SCOPES, "platforms": ("facebook", "instagram")},

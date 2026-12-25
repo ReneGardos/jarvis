@@ -6,6 +6,7 @@ import { SECTIONS, fmt, parseRecipients, plansToPush } from "./marketing.js";
 import { logo } from "./marketing-logo.js";
 import { SETUP, fromLogin, single } from "./marketing-connect.js";
 import { dkey, dropTime, monday, shift, weekNo } from "./marketing-calendar.js";
+import { jumps, preview } from "./marketing-inbox.js";
 import { countUp, dragging, morph } from "./marketing-live.js";
 import { businessForm, frame, view } from "./marketing-views.js";
 
@@ -16,14 +17,14 @@ const B = () => `${M}/b/${s.biz.id}`;
 
 /** Hvad hver sektion skal bruge fra serveren. */
 const LOAD = {
-  overview: () => ({ dash: "/dashboard", approvals: "/approvals" }),
+  overview: () => ({ dash: "/dashboard", approvals: "/approvals", an: `/analytics?days=28&series=${s.series}` }), inbox: () => ({ inbox: "/inbox", accounts: "/accounts" }),
   director: () => ({ tasks: "/tasks", notes: "/notes" }),
   employees: () => ({ tasks: "/tasks?limit=200" }),
   social: () => ({ content: "/content", accounts: "/accounts", assets: "/assets", login: `${M}/login` }),
   calendar: () => ({ content: "/content", assets: "/assets" }),
   creative: () => ({ assets: "/assets" }),
   seo: () => ({ seo: "/seo" }),
-  ads: () => ({ ads: "/ads" }),
+  ads: () => ({ ads: "/ads", assets: "/assets" }),
   leads: () => ({ crm: "/crm", ...(s.open.deal ? { deal: `/crm/deals/${s.open.deal}` } : {}) }),
   crm: () => ({ crm: "/crm", ...(s.open.deal ? { deal: `/crm/deals/${s.open.deal}` } : {}) }),
   email: () => ({ email: "/email" }),
@@ -104,8 +105,20 @@ function paint(quiet) {
   s.clearAsk = false;
   morph(root(), next, { fresh: first });
   if (Math.abs(scrollY - y) > 1) scrollTo(0, y);
-  countUp(root(), shownNumbers, fmt);
+  countUp(root(), shownNumbers, fmt); showPreview();
   images();
+}
+
+/** Forhåndsvisningen følger det, der står i felterne lige nu. */
+function showPreview(full = false) {
+  const box = root().querySelector("#mkPreview"); if (!box) return;
+  const form = root().querySelector('form[data-form="content"]'), c = content(s.open.content), f = form ? Object.fromEntries(new FormData(form).entries()) : c; if (!f) return;
+  const ids = form ? new FormData(form).getAll("media").map(Number) : (c.media || []).map((m) => m.asset_id), asset = (data.assets || []).find((a) => a.id === ids[0]);
+  const html = preview({ platform: f.platform, kind: f.kind, body: f.body, hashtags: f.hashtags, asset, name: s.biz.name, full });
+  if (box.dataset.shown !== html) { box.innerHTML = html; box.dataset.shown = html; images(); }
+}
+function showJumps(text) {
+  const box = root().querySelector("#mkJump"); if (!box) return; box.replaceChildren(...jumps(text, s.home.businesses).map((j) => { const b = document.createElement("button"); b.type = "button"; b.className = "mk-btn"; b.dataset.do = "jump"; b.dataset.id = j.id; b.dataset.kind = j.kind; b.textContent = `Gå til ${j.name}`; return b; }));
 }
 
 /** Mediebibliotekets billeder kræver login, så de hentes med nøgle og vises som blob. */
@@ -226,6 +239,13 @@ async function dropped(el, zone) {
 }
 
 const DO = {
+  jump: (id, b) => { root().querySelector("#mkAsk").value = ""; showJumps(""); if (b.dataset.kind === "sec") return section(id); s.bid = +id; state.settings.mkBusiness = s.bid; save("settings"); return section(s.section); },
+  "preview-full": () => showPreview(true),
+  folder: (id) => { s.folder = id; paint(); },
+  "inbox-sync": () => act(async () => { const r = await post(`${B()}/inbox/sync`); if (r.errors.length) say(r.errors.join(" "), "bad"); else toast(r.new ? `${r.new} nye kommentarer` : "Ingen nye kommentarer"); }),
+  "inbox-suggest": () => act(() => post(`${B()}/inbox/suggest`), "Holdet skriver forslag"),
+  "inbox-hide": (id, b) => act(() => post(`${B()}/inbox/${id}/hide`, { on: b.dataset.on === "1" }), b.dataset.on === "1" ? "Skjult" : "Vist igen"),
+  "inbox-done": (id, b) => act(() => post(`${B()}/inbox/${id}/done`, { on: b.dataset.on === "1" })),
   reload: () => load(), flash: () => { s.flash = null; paint(); }, close: () => { s.open = {}; s.draftMedia = null; load(); }, page: (id) => nav(id),
   goto: (id) => section(id), "new-business": () => { s.open = { newBusiness: true }; paint(); },
   "stop-all": () => (s.home.stopped ? confirm("Slå nødstoppet fra? Planer og tilbagetrukne opslag starter ikke af sig selv.") : true) && act(async () => { const r = await post(`${M}/stop`, { on: !s.home.stopped }); say(r.text, r.stopped ? "bad" : ""); }),
@@ -271,7 +291,7 @@ const DO = {
   "kw-del": (id) => act(() => post(`${B()}/seo/keywords/${id}`, undefined, "DELETE")), "copy-schema": () => copy(data.seo.schema),
   // annoncer
   ad: (id) => { s.open = { ad: +id }; paint(); }, "ad-pause": (id) => act(() => post(`${B()}/ads/${id}/pause`), "Sat på pause"),
-  "ad-start": (id) => { const a = data.ads.ads.find((x) => x.id === +id); return confirm(`Godkend op til ${a.daily_budget_dkk} kr. om dagen til "${a.name}" hos ${a.platform_name}?`) && act(async () => say((await post(`${B()}/ads/${id}/start`, { daily_budget_dkk: a.daily_budget_dkk })).message)); },
+  "ad-start": (id) => { const a = data.ads.ads.find((x) => x.id === +id); return confirm(`Godkend op til ${a.daily_budget_dkk} kr. om dagen til "${a.name}" hos ${a.platform_name}? ${a.external_id ? "Annoncen begynder at bruge penge." : `Annoncen oprettes på pause med ${s.biz.name} som annoncør og betaler. Du bekræfter også, at den ikke er politisk.`}`) && act(async () => say((await post(`${B()}/ads/${id}/start`, { daily_budget_dkk: a.daily_budget_dkk })).message)); },
   sync: () => act(() => post(`${B()}/sync`), "Henter tal i baggrunden"),
   // salg
   "cvr-add": (i) => act(async () => { await post(`${B()}/crm/leads`, s.cvr[+i]); s.cvr = null; }, "Gemt som lead"),
@@ -304,6 +324,7 @@ const FORMS = {
     const isNew = !s.biz || s.open.newBusiness, r = await post(isNew ? `${M}/businesses` : B(), body, isNew ? "POST" : "PATCH");
     if (isNew) { s.bid = r.id; s.open = {}; s.section = "settings"; say(`${r.name} er oprettet på niveau 1. Vælg rammer, og forbind konti her.`); }
   }, "Gemt"),
+  reply: (f, _, id) => act(() => post(`${B()}/inbox/${id}/reply`, { text: f.text }), "Svaret er sendt"),
   quick: (f, fd, day, form, how) => {
     const platforms = fd.getAll("platform"); if (!platforms.length) return toast("Vælg mindst én platform");
     const when = new Date(`${day}T${f.time}:00`);
@@ -321,7 +342,8 @@ const FORMS = {
   image: (f) => making(async () => { await post(`${B()}/assets`, { title: f.title, prompt: f.prompt, aspect: f.aspect, kind: "image", ...(await makeOne(f)) }); }),
   issue: (f, _, id) => act(() => post(`${B()}/seo/issues/${id}`, { fix: f.fix }, "PATCH"), "Gemt"), keyword: (f) => act(() => post(`${B()}/seo/keywords`, f), "Tilføjet"),
   ad: (f, _, id) => act(async () => { await post(`${B()}/ads${id ? `/${id}` : ""}`, { platform: f.platform, objective: f.objective, name: f.name, audience: f.audience, landing_url: f.landing_url, external_id: f.external_id, daily_budget_dkk: num(f.daily_budget_dkk) || 0,
-    variants: [0, 1].map((i) => ({ headline: f[`h${i}`], text: f[`t${i}`] })).filter((v) => v.headline || v.text) }, id ? "PUT" : "POST"); s.open = {}; }, "Gemt som kladde"),
+    setup: { places: f.places, keywords: f.keywords, asset_id: f.asset_id, pixel_id: f.pixel_id },
+    variants: [0, 1, 2, 3].map((i) => ({ headline: f[`h${i}`], text: f[`t${i}`], cta: data.ads.ads.find((x) => x.id === +id)?.variants[i]?.cta || "" })).filter((v) => v.headline || v.text) }, id ? "PUT" : "POST"); s.open = {}; }, "Gemt som kladde"),
   leadsearch: (f) => ask(`Find ${num(f.n) || 20} relevante B2B-virksomheder: ${f.what}${f.where ? ` i ${f.where}` : ""}. Slå dem op i CVR, og gem dem som leads med kilde.`),
   cvr: (f) => act(async () => { s.cvr = await api(`${B()}/crm/cvr?q=${encodeURIComponent(f.q)}`); }),
   lead: (f) => act(() => post(`${B()}/crm/leads`, { ...f, value_dkk: num(f.value_dkk) }), "Gemt"),
@@ -359,7 +381,7 @@ function wire(el) {
     delete form.dataset.dirty; document.activeElement?.blur?.(); sending = form;        // går det galt, bliver det skrevne stående
     FORMS[form.dataset.form]?.(f, fd, form.dataset.id || "", form, e.submitter?.value)?.finally?.(() => { sending = null; });
   });
-  el.addEventListener("input", (e) => { const f = e.target.closest("form"); if (f && f.dataset.form !== "ask") f.dataset.dirty = "1"; });
+  el.addEventListener("input", (e) => { const f = e.target.closest("form"); if (f && f.dataset.form !== "ask") f.dataset.dirty = "1"; if (f?.dataset.form === "content") showPreview(); if (e.target.id === "mkAsk") showJumps(e.target.value); });
   el.addEventListener("keydown", (e) => { if (e.target.id === "mkAsk" && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.target.form.requestSubmit(); } });
   el.addEventListener("change", async (e) => {
     const t = e.target;

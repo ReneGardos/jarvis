@@ -17,8 +17,8 @@ Audit: `SUCCESS_MARKETING_AUDIT.md`. Beslutninger og faser: `SUCCESS_MARKETING_P
 |---|---|
 | Motorer (15 medarbejdere, kampagner, indhold, CRM, mail, annoncer, SEO, analyse, dagsplan) | `backend/app/marketing/` |
 | API | `backend/app/api/routes/marketing.py` (`/api/marketing/…`) |
-| Tabeller | `backend/migrations/versions/0020_success_marketing.py` |
-| Skærme | `lite/marketing.js` (rene funktioner), `marketing-views.js` (HTML), `marketing-calendar.js`, `marketing-connect.js` (HTML), `marketing-ui.js` (hentning og handlinger), `marketing-live.js` (opdaterer kun det ændrede, tæl-op og træk og slip), `marketing.css` |
+| Tabeller | `backend/migrations/versions/0020_success_marketing.py` og `0021_marketing_inbox.py` |
+| Skærme | `lite/marketing.js` (rene funktioner), `marketing-views.js` (HTML), `marketing-calendar.js`, `marketing-connect.js`, `marketing-inbox.js` (HTML), `marketing-ui.js` (hentning og handlinger), `marketing-live.js` (opdaterer kun det ændrede, tæl-op og træk og slip), `marketing.css` |
 | Login hos Facebook, LinkedIn og WordPress | `backend/app/marketing/login.py` |
 | Logo | `lite/marketing-logo.js`. Efter en ændring: `node lite/success-marketing/build-logo.mjs` |
 | Chat og tale | `isMarketing` og `askMarketing` i `lite/app.js`, brugt af `voice.js` |
@@ -45,12 +45,14 @@ Al tekst fra modellen og nettet vises som tekst. Indhold, der bygger på materia
 | Artikler på hjemmesiden | Bygget, ikke prøvet mod et rigtigt site | WordPress, hvor Application Passwords er slået til |
 | Search Console og Analytics | Bruger JARVIS' eksisterende Google-forbindelse | Google-login |
 | E-mail | Bruger JARVIS' eksisterende mailkonto | Mailkonto med ret til at sende og `PUBLIC_API_URL` på serveren til afmeldingslinket |
-| Meta Ads | Opretter kampagnen på pause | Annoncekonto. Annoncesæt og annonce færdiggøres i Ads Manager |
-| Google Ads og LinkedIn Ads | Henter tal og starter eller pauser en kampagne, der allerede findes | Udviklertoken eller API-adgang og kampagnens id |
+| Indbakke med kommentarer og svar | Testet med efterlignet Meta. LinkedIn er ikke med | Login fra denne version, så siden må læse og besvare kommentarer |
+| Meta Ads | Opretter kampagne, annoncesæt og én annonce pr. variant på pause. Testet med efterlignet Meta | Annoncekonto, Facebook-side, godkendt billede og landingsside. Leads og Salg kræver også jeres Meta-pixel. Målet Engagement færdiggøres i Ads Manager |
+| Google Ads | Opretter en hel søgekampagne på pause. Opbygningen er testet, men intet er sendt til Google | Udviklertoken, søgeord, tre overskrifter og to tekster |
+| LinkedIn Ads | Henter tal og starter eller pauser en kampagne, der allerede findes | API-adgang og kampagnens id |
 | Billeder | JARVIS' eksisterende billedmotor | |
 | Video | Manuskript på serveren, film på din egen Mac | Mac-programmet |
 
-**Ikke bygget:** svar på kommentarer, LinkedIn-artikler via API (teksten kopieres selv ind), oprettelse af kampagner hos Google og LinkedIn, annoncesæt hos Meta, metabeskrivelser i WordPress (rettelsen skrives, men sættes ind i dit SEO-plugin).
+**Ikke bygget:** kommentarer fra LinkedIn, LinkedIn-artikler via API (teksten kopieres selv ind), oprettelse af kampagner hos LinkedIn, metabeskrivelser i WordPress (rettelsen skrives, men sættes ind i dit SEO-plugin).
 
 ## Eget domæne
 
@@ -69,7 +71,7 @@ AI-infrastruktur: 0 kr. om måneden med JARVIS' nuværende gratis udbydere og de
 ## Test
 
 ```
-cd backend && pytest tests/test_marketing.py tests/test_marketing_api.py tests/test_marketing_login.py
+cd backend && pytest tests/test_marketing.py tests/test_marketing_api.py tests/test_marketing_login.py tests/test_marketing_inbox.py
 cd lite && node --test tests/marketing.test.js
 python lite/tests/marketing_ui.py
 ```

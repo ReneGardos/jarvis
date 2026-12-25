@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as M from "../marketing.js";
 import * as K from "../marketing-calendar.js";
 import * as C from "../marketing-connect.js";
+import { jumps, preview } from "../marketing-inbox.js";
 import { logo } from "../marketing-logo.js";
 import { readFileSync } from "node:fs";
 import { icon, put } from "../success-marketing/build-logo.mjs";
@@ -57,8 +58,8 @@ test("det, der venter, siges i rigtigt dansk", () => {
   assert.deepEqual(M.waitingLine({}), []);
 });
 
-test("17 sektioner i kendte grupper", () => {
-  assert.equal(M.SECTIONS.length, 17);
+test("18 sektioner i kendte grupper", () => {
+  assert.equal(M.SECTIONS.length, 18);
   assert.ok(M.SECTIONS.every((s) => M.GROUPS.includes(s.group) && s.name && s.about));
 });
 
@@ -101,4 +102,14 @@ test("siden og ikonet bruger samme logo som appen (kør success-marketing/build-
   const read = (f) => readFileSync(new URL(`../success-marketing/${f}`, import.meta.url), "utf8");
   assert.equal(read("logo.svg"), icon());
   assert.equal(put(read("index.html")), read("index.html"));
+});
+
+test("genveje kommer kun af korte ord, og forhåndsvisningen kan ikke køre kode", () => {
+  const b = [{ id: 7, name: "Nordical Media" }];
+  assert.deepEqual(jumps("kalender").map((j) => j.id), ["calendar"]);
+  assert.equal(jumps("nordical", b)[0].id, 7);
+  assert.deepEqual(jumps("lav en kampagne om vinduer i Herning", b), []);
+  const html = preview({ platform: "instagram", body: "<script>x</script>", hashtags: "ren #hus", name: "<i>" });
+  assert.ok(!html.includes("<script") && html.includes("#ren") && html.includes("Instagram kræver et billede"));
+  assert.equal(preview({ platform: "wordpress", body: "x" }), "");
 });
