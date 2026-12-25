@@ -173,10 +173,12 @@ async def run(browser, name, viewport, mobile):
     await page.wait_for_selector("#drawer .dw-item[data-id]")
     # søg i samtalerne (også i indholdet) og fastgør via ⋯-menuen
     await page.fill("#dwSearch", "kravene til u-værdi")
+    await page.wait_for_selector("#drawer .dw-snip mark")          # resultatet viser uddrag med søgeordet fremhævet
     vis_titles = await page.eval_on_selector_all("#drawer .dw-item[data-id]:not(.hidden) .dw-title", "els => els.map(e => e.textContent)")
     assert vis_titles == ["U-værdier ved tilbygning"], vis_titles
     await page.fill("#dwSearch", "")
     await page.evaluate("document.querySelector('#dwSearch').dispatchEvent(new Event('input'))")
+    await page.wait_for_function("!document.querySelector('#drawer .dw-snip mark')")
     await page.evaluate("[...document.querySelectorAll('#drawer .dw-item[data-id]')].find(e => e.textContent.includes('U-værdier')).querySelector('[data-more]').click()")
     await page.click("#dwMenu [data-act=pin]")
     await page.wait_for_function("document.querySelector('#drawer .dw-group')?.textContent === 'Fastgjort'")

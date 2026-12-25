@@ -1,4 +1,5 @@
 """Enheder på netværket – ren logik + styring mod falske enheder (ingen rigtig netværkstrafik)."""
+import os
 import json
 import struct
 
@@ -244,7 +245,7 @@ def test_scan_stores_devices_and_remembers_mac(tmp_path, monkeypatch):
     again = net.scan(2, ssdp=lambda s: [dict(tv)], mdns=lambda s: [], arp=lambda: {})          # slukket/uden ARP: adressen huskes
     assert again[0]["mac"] == "a8:bb:cc:dd:ee:ff" and "on" in again[0]["can"]
     st = net.load_store()
-    assert st["devices"][0]["name"] == "Stue TV" and (tmp_path / "net.json").stat().st_mode & 0o777 == 0o600
+    assert st["devices"][0]["name"] == "Stue TV" and (os.name == "nt" or (tmp_path / "net.json").stat().st_mode & 0o777 == 0o600)
 
 
 def test_actions_through_execute(tmp_path, monkeypatch):

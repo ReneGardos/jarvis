@@ -88,6 +88,8 @@ async def run_action(did: int, body: ActionIn, user: User = Depends(require_feat
         raise HTTPException(404, "Computeren findes ikke eller er ikke parret")
     try:
         a = await dv.enqueue(db, d, body.action, body.args, requested_by="user")
+    except dv.Blocked:
+        raise                                    # nødstop/rettigheder → 409 (app/main.py)
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
     if not body.wait:
@@ -157,8 +159,8 @@ async def claim(body: ClaimIn, request: Request):
 
 
 class _Dev:
-    def __init__(self, id: int, user_id: int, name: str):
-        self.id, self.user_id, self.name = id, user_id, name
+    def __init__(self, id: int, user_id: int, name: str, platform: str = "mac"):
+        self.id, self.user_id, self.name, self.platform = id, user_id, name, platform
 
 
 async def _device(token: str | None) -> _Dev:
@@ -168,7 +170,7 @@ async def _device(token: str | None) -> _Dev:
         d = await s.scalar(select(Device).where(Device.token_hash == dv.sha(token), Device.status == "active"))
         if not d:
             raise HTTPException(401, "Nøglen er ugyldig eller computeren er fjernet – par igen")
-        out = _Dev(d.id, d.user_id, d.name)
+        out = _Dev(d.id, d.user_id, d.name, d.platform)
         d.last_seen_at = datetime.now(timezone.utc)
         await s.commit()
         return out
@@ -226,6 +228,8 @@ async def report(aid: int, body: ResultIn, x_device_token: str | None = Header(d
             from app.services import network as nw          # en søgning fra appen opdaterer også enhedsregistret
             b = await s.get(Device, d.id)
             await nw.sync_registry(s, b, body.result["devices"], full=True, network=body.result.get("network"))
+        if a.action == "file_put":                           # filen er lagt – indholdet skal ikke ligge i databasen
+            a.args = {k: v for k, v in (a.args or {}).items() if k != "data"}
         old = datetime.now(timezone.utc) - timedelta(days=dv.KEEP_DAYS)
         await s.execute(delete(DeviceAction).where(DeviceAction.device_id == d.id, DeviceAction.created_at < old))
         await s.commit()
@@ -288,7 +292,7 @@ async def device_step(body: StepIn, x_device_token: str | None = Header(default=
     """Autopiloten på Mac'en spørger: hvad er næste skridt? Svarer med AI'ens rå JSON-linje (Mac'en tjekker den selv)."""
     d = await _device(x_device_token)
     from app.services.assistant import make_llm
-    msgs = dv.step_messages(body.goal, body.app, body.elements, body.history, body.step, body.max_steps)
+    msgs = dv.step_messages(body.goal, body.app, body.elements, body.history, body.step, body.max_steps, d.platform)
     async with user_session(SessionLocal, d.user_id) as s:
         llm = make_llm(s, None, "personal")[0]
         try:

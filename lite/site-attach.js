@@ -12,6 +12,7 @@ const mid = (b) => [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2];
  */
 export function attachSite(m, d) {
   if (!m?.walls?.length) return { fejl: "Der er ingen tegning at sætte adressen på." };
+  if (m.meta?.objekt) return saetObjekt(m, d);
   let src; try { src = houseFromDossier(d); } catch (e) { return { fejl: "Adressen kunne ikke bruges: " + e.message }; }
   const s = src?.model?.site; if (!s || (!s.grundPts?.length && !s.udhuse?.length)) return { fejl: "Kortet har hverken grund eller udhuse for den adresse – husets form kunne ikke findes på kortet." };
   const A = bounds(src.model), B = bounds(m), [ax, ay] = mid(A), [bx, by] = mid(B);
@@ -33,16 +34,58 @@ export function attachSite(m, d) {
   site.udhuse = named.map((u) => (count[u.type] > 1 ? { ...u, type: `${u.type} ${(seen[u.type] = (seen[u.type] || 0) + 1)}` } : u));
   if (s.addrPt) site.addrPt = T(s.addrPt);
   // Verdenshjørner kan kun føres med, når tegningen ikke er drejet (ellers ville nordpil og sol pege forkert)
-  if (!site.grundPts && !site.udhuse.length) return { fejl: "Kortet har ikke skellet for den adresse, og der ligger ingen udhuse tæt på huset – der er ikke noget at lægge ind. (Skellet kræver Datafordeler-nøglen under Konto → Nøgler.)" };
+  if (!site.grundPts && !site.udhuse.length) return { m: { ...m, site: { ...(m.site || {}), adresse: site.adresse } }, tekst: `${site.adresse || "Adressen"} er sat på tegningen.`, noter: ["Der ligger ingen udhuse tæt på huset på kortet.", skelNote(d)] };
   if (!turn && s.frame) site.frame = { ...s.frame, sx: s.frame.sx + ax - bx, sy: s.frame.sy + ay - by }; else delete site.frame;
+  // Luftfotoet kan godt drejes med, så det passer under grunden – også når nord ikke loves
+  if (turn && s.frame) site.fotoFrame = { ...s.frame, theta: s.frame.theta - Math.PI / 2, sx: -(s.frame.sy + ay) - bx, sy: s.frame.sx + ax - by }; else delete site.fotoFrame;
   const afvig = Math.round(Math.max(Math.abs(A.w - (turn ? B.d : B.w)), Math.abs(A.d - (turn ? B.w : B.d))) / 100) / 10;
   const dele = [site.grundPts ? `grunden${site.grund ? ` (${site.grund} m²)` : ""}` : null, site.udhuse.length ? `${site.udhuse.length} udhus/garage (${site.udhuse.map((u) => u.type).join(", ")})` : null].filter(Boolean);
-  const noter = [!site.grundPts ? "Skellet kunne ikke hentes, så grunden er ikke tegnet – kun bygninger tæt på huset er taget med." : null,
+  const noter = [!site.grundPts ? skelNote(d) + " Kun bygninger tæt på huset er taget med." : null,
     fravalgt ? `${fravalgt} bygning${fravalgt > 1 ? "er" : ""} i nærheden er udeladt, fordi ${site.grundPts ? "de ligger uden for skellet" : "de sandsynligvis er naboens"}.` : null,
     turn ? "Tegningen lå på tværs af kortets hus, så det hele er drejet en kvart omgang, og nord kendes ikke." : null,
     afvig > 1.5 ? `Kortets hus er ${String(afvig).replace(".", ",")} m anderledes i ydermål end din tegning – tjek, at grunden ligger rigtigt om huset.` : null,
     "Ligger det forkert om huset? Sig eller skriv “spejlvend grunden”, “drej grunden 90 grader” eller “fjern skur 2”."].filter(Boolean);
   return { m: { ...m, site }, tekst: `${site.adresse || "Adressen"}: ${dele.join(" og ")} er lagt om huset.`, noter };
+}
+
+/** Hvorfor skellet mangler – den rigtige grund, ikke et gæt. */
+export function skelNote(d) {
+  const f = String(d?.fejl?.mat || "");
+  if (/HTTP 40[13]/.test(f)) return "Grundens skel mangler: Datafordeleren afviste nøglen. Tjek den under Konto → Nøgler.";
+  if (/kræver adgang|nøgle/i.test(f)) return "Grundens skel mangler, fordi Jarvis ikke har en nøgle til Datafordeleren. API-nøglen er gratis på datafordeler.dk og sættes ind under Konto → Nøgler.";
+  return f ? "Grundens skel kunne ikke hentes lige nu – prøv igen om lidt." : "Kortet har ikke grundens skel for den adresse.";
+}
+const ramme = (P) => ({ minX: Math.min(...P.map((p) => p[0])), maxX: Math.max(...P.map((p) => p[0])), minY: Math.min(...P.map((p) => p[1])), maxY: Math.max(...P.map((p) => p[1])) });
+const iPoly = (pt, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if (a[1] > pt[1] !== b[1] > pt[1] && pt[0] < ((b[0] - a[0]) * (pt[1] - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+export const SIDER = { oest: "Højre", vest: "Venstre", syd: "Nedenfor", nord: "Ovenfor" };   // set på tegningen: op, ned, højre, venstre
+
+/** Tegningen er en carport, et skur eller et rum: det rigtige hus på adressen hentes ind som bygning, og tegningen stilles ved siden af det. */
+function saetObjekt(m, d) {
+  const adresse = d?.adresse?.adresse || "", navn = m.meta.objekt.navn || "Bygningen", kun = (...noter) => ({ m: { ...m, site: { ...(m.site || {}), adresse } }, tekst: `${adresse || "Adressen"} er sat på tegningen.`, noter });
+  if (m.meta.objekt.slags === "inde") return kun("Et rum eller en lejlighed har ingen grund, så kun adressen er sat på.");
+  let s; try { s = houseFromDossier(d).model.site; } catch { return kun("Huset kunne ikke hentes fra kortet."); }
+  const valgt = d?.omrids_manuelt?.length >= 3;   /* bygningerne er valgt på luftfotoet: tag dem alle */
+  if (!(valgt || d?.fodaftryk?.hus?.ring?.length >= 3) || !(s.husPts?.length >= 3)) return kun("Kortet har intet hus på den adresse, så der er ikke tegnet noget om bygningen.", skelNote(d));
+  const h = ramme(s.husPts), taet = (u) => { const r = ramme(u.pts); return Math.max(h.minX - r.maxX, r.minX - h.maxX, h.minY - r.maxY, r.minY - h.maxY, 0); }, mid2 = (P) => [P.reduce((a, p) => a + p[0], 0) / P.length, P.reduce((a, p) => a + p[1], 0) / P.length];
+  const andre = (s.udhuse || []).filter((u) => u.pts?.length >= 3 && (valgt || (s.grundPts ? iPoly(mid2(u.pts), s.grundPts) : taet(u) <= 6000))).sort((a, b) => taet(a) - taet(b)).slice(0, valgt || s.grundPts ? 8 : 3).map((u) => ({ ...u, type: buildingName(u) }));
+  const site = { adresse, grund: s.grund ?? null, byggeret: s.byggeret ?? null, udhuse: [{ type: "Huset", hus: true, areal: Math.round(Math.abs(s.husPts.reduce((a, p, i) => { const q = s.husPts[(i + 1) % s.husPts.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2e6), pts: s.husPts }, ...andre], ...(s.grundPts ? { grundPts: s.grundPts } : {}), ...(s.addrPt ? { addrPt: s.addrPt } : {}), ...(s.frame ? { frame: s.frame } : {}) };
+  const r = stilVed({ ...m, site });
+  return { m: r.m, valg: true, tekst: `${navn} er stillet ved huset på ${adresse || "adressen"}.`, noter: [r.tekst, andre.length ? `Også med: ${andre.map((u) => u.type).join(", ")}.` : null, s.grundPts ? null : skelNote(d), "Huset er tegnet efter kortets omrids og vises som en klods. Tjek afstandene på stedet, før du bygger."].filter(Boolean) };
+}
+/**
+ * Stil den tegnede bygning på en side af huset, 1 m fra facaden. Bygningen bliver liggende, og grunden flyttes under den, så vægge og mål ikke røres.
+ * Uden side vælges den, der er plads på: inde på grunden, fri af andre bygninger og nærmest vejen.
+ */
+export function stilVed(m, side = "", afstand = 1000) {
+  const s = m.site || {}, hus = (s.udhuse || []).find((u) => u.hus); if (!hus) throw new Error("Huset er ikke hentet fra kortet endnu – sæt adressen på først.");
+  const t = (m.walls[0]?.thickness || 100) / 2, b = bounds(m), B = { minX: b.minX - t, maxX: b.maxX + t, minY: b.minY - t, maxY: b.maxY + t }, H = ramme(hus.pts), W = B.maxX - B.minX, D = B.maxY - B.minY, vej = s.addrPt || [(H.minX + H.maxX) / 2, H.minY];
+  const foran = vej[1] <= (H.minY + H.maxY) / 2, hoejre = vej[0] >= (H.minX + H.maxX) / 2, y0 = foran ? H.minY : H.maxY - D, x0 = hoejre ? H.maxX - W : H.minX;
+  const P = { oest: [H.maxX + afstand, y0], vest: [H.minX - afstand - W, y0], syd: [x0, H.minY - afstand - D], nord: [x0, H.maxY + afstand] };
+  const point = (k) => { const [x, y] = P[k], r = { minX: x, maxX: x + W, minY: y, maxY: y + D }; let p = Math.hypot(x + W / 2 - vej[0], y + D / 2 - vej[1]) / 1000; for (const u of s.udhuse) if (u !== hus) { const q = ramme(u.pts); if (q.minX < r.maxX && q.maxX > r.minX && q.minY < r.maxY && q.maxY > r.minY) p += 500; } if (s.grundPts) p += 1000 * [[x, y], [x + W, y], [x + W, y + D], [x, y + D]].filter((c) => !iPoly(c, s.grundPts)).length; if (k === "syd" || k === "nord") p += 4; return p; };
+  const k = P[side] ? side : Object.keys(P).sort((a, c) => point(a) - point(c))[0], dx = B.minX - P[k][0], dy = B.minY - P[k][1], T = ([x, y]) => [Math.round(x + dx), Math.round(y + dy)];
+  const site = { ...s, side: k, udhuse: s.udhuse.map((u) => ({ ...u, pts: u.pts.map(T) })) }; if (s.grundPts) site.grundPts = s.grundPts.map(T); if (s.addrPt) site.addrPt = T(s.addrPt); if (s.frame) site.frame = { ...s.frame, sx: s.frame.sx - dx, sy: s.frame.sy - dy };
+  const ord = { oest: "til højre for", vest: "til venstre for", syd: "neden for", nord: "oven for" }[k], kant = point(k);
+  return { m: { ...m, site }, side: k, tekst: `Den står ${ord} huset på tegningen, ${String(afstand / 1000).replace(".", ",")} m fra facaden.${s.grundPts && kant >= 1000 ? " Her går den ud over skellet." : ""}${kant % 1000 >= 500 ? " Her står der allerede en bygning." : ""}` };
 }
 
 /** Navn til en bygning på grunden: kortets eget navn, hvis det siger noget – ellers et gæt ud fra areal og form. */

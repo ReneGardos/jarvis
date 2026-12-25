@@ -55,6 +55,30 @@ function cadSheet(title, html, wire) {
   ov.addEventListener("click", (e) => { if (e.target === ov || e.target.closest("[data-x]")) ov.remove(); });
   document.body.appendChild(ov); wire?.(ov);
 }
+// Carport eller skur: vælg, hvilken side af huset den skal stå på
+const sideKnapper = (m) => (m.site?.udhuse || []).some((u) => u.hus) ? `<p style="margin:12px 0 6px"><b>Hvor skal den stå ved huset?</b></p><div class="pe-ebtns" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${[["vest", "Venstre"], ["nord", "Ovenfor"], ["syd", "Nedenfor"], ["oest", "Højre"]].map(([k, n]) => `<button type="button" class="btn ghost sm" data-side="${k}" aria-pressed="${m.site.side === k}">${n}</button>`).join("")}</div><p class="muted" data-sidetxt aria-live="polite" style="margin:8px 0 0"></p>` : "";
+const sideWire = (ov) => ov.querySelectorAll("[data-side]").forEach((b) => (b.onclick = async () => { const S = await import("./site-attach.js"); try { const r = S.stilVed(getModel(), b.dataset.side); setModel(r.m); refresh(); editor?.fit?.(); ov.querySelector("[data-sidetxt]").textContent = r.tekst; ov.querySelectorAll("[data-side]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); } catch (e) { toast(e.message); } }));
+/** Tegn fra en adresse: luftfoto → bygningerne findes eller vælges → huset, en tom grund eller grunden om den tegning, man har. */
+const dkm = (v) => String(v).replace(".", ",");
+async function fraAdresse(adresse = "") {
+  const [U, { api }, H, E, A] = await Promise.all([import("./luft-ui.js"), import("./account.js"), import("./house-auto.js"), import("./ejendom.js"), import("./aerial.js")]);
+  const cur = getModel(), frist = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("tog for lang tid")), ms))]);
+  U.openLuft({ api, adresse: adresse || cur.site?.adresse || "", harTegning: !!cur.walls?.length, objekt: cur.walls?.length && cur.meta?.objekt?.slags === "ude" ? cur.meta.objekt.navn || "bygningen" : "", vis: { ark: state.settings.cadVis?.ark ?? true, foto: state.settings.cadVis?.foto ?? true },
+    autoHouse: (d) => frist(H.autoHouseSmart(d, { api }), 30000), trace: aiReady() ? (d) => frist(A.traceFromAerial(d, { api, generate, aiOk: true }), 45000) : null,
+    onDone: async ({ slags, d, valgte, grund, foto, air, vis }) => {
+      const L = await import("./luft-model.js"), F = await import("./luft-foto.js"), { d: n, noter } = L.dossierMed({ ...d, _air: air }, valgte, grund); let m, tekst, valg = false, noteliste = [...noter];
+      if (slags === "hus") {
+        try { await frist(H.measureAll(n, E.houseFromDossier), 20000); } catch (e) { console.warn("tagmåling:", e); }
+        const r = E.houseFromDossier(n); m = r.model; noteliste.push(...r.notes); const b = bounds(m), t = m.walls.find((w) => w.type !== "int")?.thickness || 0; tekst = `Huset på ${m.site?.adresse || "adressen"} er tegnet: ${dkm(((b.w + t) / 1000).toFixed(1))} × ${dkm(((b.d + t) / 1000).toFixed(1))} m${m.site?.udhuse?.length ? ` og ${m.site.udhuse.length} bygning${m.site.udhuse.length > 1 ? "er" : ""} på grunden` : ""}.`;
+      } else if (slags === "grund") { m = L.grundModel(d, valgte, grund, cur); if (!m) throw new Error("Vælg en bygning, eller tegn grunden først"); tekst = `Grunden er klar at tegne på${m.site.grund ? ` (${m.site.grund} m²)` : ""}. Vælg Væg og begynd.`; }
+      else { const { attachSite } = await import("./site-attach.js"), r = attachSite(cur, n); if (r.fejl) throw new Error(r.fejl); m = r.m; tekst = r.tekst; valg = !!r.valg; noteliste.push(...r.noter); }
+      m = { ...m, site: { ...(m.site || {}), foto } }; await F.gemFoto(foto, air);
+      if (slags !== "om") { autosave(true); state.settings.cadProjectId = newId(); model = null; }   // den tegning, man havde, bliver liggende under Alle projekter
+      state.settings.cadVis = vis; const ej = (state.settings.ejendom ||= {}); { const { _air, _dhm, ...let_ } = n; void _air; void _dhm; ej.last = let_; ej.adresse = d.adresse?.adresse || ej.adresse; }
+      setModel(m); autosave(true); editor?.vis(vis); refresh(); setPane("plan"); paintProjChip(); toast("✓ " + tekst);
+      if (slags !== "grund" && noteliste.length) cadSheet(slags === "hus" ? "Huset er tegnet" : valg ? "Stillet ved huset" : "Grunden er lagt om tegningen", `<p>✓ ${esc(tekst)}</p><ul class="pi-why">${noteliste.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${valg ? sideKnapper(m) : ""}`, sideWire);
+    } });
+}
 function openAudit() {
   const r = auditModel(getModel());
   cadSheet("Tegningstjek", r.ok ? `<p class="ok">✅ Ingen fejl fundet – tegningen er ren.</p>` : `<ul class="cad-issues">${r.issues.map((i) => `<li class="${i.kan_rettes ? "fix" : "warn"}">${i.kan_rettes ? "🔧" : "⚠️"} ${esc(i.tekst)}</li>`).join("")}</ul>${r.rettet ? `<p class="muted">🔧 = kan rettes automatisk. Tegningen er ikke ændret endnu.</p><button class="btn" type="button" data-fix>Ret ${r.rettet} ting automatisk</button>` : `<p class="muted">Disse skal rettes i hånden i Plan.</p>`}`,
@@ -71,7 +95,7 @@ let saveT = null;
 function autosave(now = false) {
   clearTimeout(saveT);
   const run = () => {
-    const m = state.settings.cadModel; if (!m?.walls?.length) return;
+    const m = state.settings.cadModel; if (!m?.walls?.length && !(m?.site?.grundPts?.length > 2)) return;   // en grund uden hus gemmes også
     state.settings.cadProjectId ||= newId();
     state.settings.cadProjects = upsertProject(state.settings.cadProjects || [], state.settings.cadProjectId, m);
     save("settings"); paintProjChip();
@@ -85,7 +109,7 @@ function openProjects() {
   openProjectsSheet({
     list: () => state.settings.cadProjects || [], currentId: () => state.settings.cadProjectId,
     open: (id) => { const p = (state.settings.cadProjects || []).find((x) => x.id === id); if (!p) return; state.settings.cadProjectId = id; model = p.model; state.settings.cadModel = p.model; save("settings"); refresh(); setPane("plan"); paintProjChip(); toast(`Åbnede ${p.name}`); },
-    create: () => { state.settings.cadProjectId = newId(); model = null; setModel({ units: "mm", wallHeight: 2600, slab: true, roof: { type: "gable", pitch: 30, overhang: 500 }, walls: [], labels: [], build: getModel().build }); refresh(); setPane("plan"); paintProjChip(); toast("Nyt projekt – tegn, beskriv et hus eller hent en adresse under Bolig"); },
+    create: () => { state.settings.cadProjectId = newId(); model = null; setModel({ units: "mm", wallHeight: 2600, slab: true, roof: { type: "gable", pitch: 30, overhang: 500 }, walls: [], labels: [], build: getModel().build }); refresh(); setPane("plan"); paintProjChip(); toast("Nyt projekt – tegn, beskriv et hus eller tryk på nålen for at hente en adresse"); },
     rename: (id, name) => { state.settings.cadProjects = (state.settings.cadProjects || []).map((p) => (p.id === id ? { ...p, name } : p)); save("settings"); paintProjChip(); },
     duplicate: (id) => { state.settings.cadProjects = duplicateProject(state.settings.cadProjects || [], id); save("settings"); },
     remove: (id) => { state.settings.cadProjects = removeProject(state.settings.cadProjects || [], id); if (id === state.settings.cadProjectId) state.settings.cadProjectId = null; save("settings"); },
@@ -125,15 +149,15 @@ const MODES = [["plan", "Plan", "plan", ["plan"]], ["3d", "3D", "cube", ["3d"]],
 const modeOf = (p) => MODES.find((m) => m[3].includes(p)) || MODES[0], lastPane = Object.fromEntries(MODES.map((m) => [m[0], m[3][0]]));
 const ic = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const IC = {
-  foto: ic('<path d="M4 8h3.500l1.500-2.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13" r="3.400"/>'),
+  foto: ic('<path d="M4 8h3.500l1.500-2.5h6L16.500 8H20v11H4z"/><circle cx="12" cy="13" r="3.400"/>'),
   full: '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>',
   unfull: '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7"/></svg>',
   back: ic('<path d="M15 5l-7 7 7 7"/>'), more: ic('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>'), send: ic('<path d="M12 19V5M6 11l6-6 6 6"/>'),
   spark: ic('<path d="M11 4l1.700 5.300L18 11l-5.300 1.700L11 18l-1.700-5.300L4 11l5.300-1.700z"/><path d="M19 15v5M16.500 17.500h5"/>'), holo: ic('<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9z"/><path d="M12 8l4 2.200v4L12 16.500 8 14.200v-4z"/>'),
   plan: ic('<path d="M4 4h16v16H4zM4 11h8M12 4v10M12 18v2"/>'), cube: ic('<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9z"/><path d="M4 7.500l8 4.500 8-4.500M12 12v9"/>'), swatch: ic('<path d="M4 4h6v13a3 3 0 01-6 0z"/><path d="M10 8l4-4 4.500 4.500L9 18M13.500 14H20v6H7"/>'),
   sheets: ic('<path d="M7 3h9l4 4v11H7z"/><path d="M16 3v4h4M4 7v14h12"/>'), folder: ic('<path d="M3 6h6l2 2h10v11H3z"/>'), layers: ic('<path d="M12 4l9 5-9 5-9-5z"/><path d="M3 14l9 5 9-5"/>'),
-  sun: ic('<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600L7 7M17 17l1.400 1.400M18.400 5.600L17 7M7 17l-1.400 1.400"/>'), cut: ic('<path d="M4 20V9l8-5 8 5v11z"/><path d="M12 2v20" stroke-dasharray="2.500 2.500"/>'),
-  walk: ic('<circle cx="13" cy="4.500" r="1.700"/><path d="M12.500 9l-3 3.500M12.500 9l-1 5 3 2.500 1 4.500M11.500 14l-1.500 3-2.500 3M12.500 9l2.500 2.500 3 .500"/>'), ruler: ic('<path d="M4 16L16 4l4 4L8 20z"/><path d="M8 12l2 2M11 9l2 2M14 6l2 2"/>'),
+  sun: ic('<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600L7 7M17 17l1.400 1.400M18.400 5.600L17 7M7 17l-1.400 1.400"/>'), cut: ic('<path d="M4 20V9l8-5 8 5v11z"/><path d="M12 2v20" stroke-dasharray="2.5 2.5"/>'),
+  walk: ic('<circle cx="13" cy="4.500" r="1.700"/><path d="M12.5 9l-3 3.500M12.5 9l-1 5 3 2.5 1 4.500M11.500 14l-1.500 3-2.5 3M12.5 9l2.5 2.5 3 .500"/>'), ruler: ic('<path d="M4 16L16 4l4 4L8 20z"/><path d="M8 12l2 2M11 9l2 2M14 6l2 2"/>'),
 };
 let fromPage = "home";
 document.addEventListener("jarvis-nav", (e) => { if (e.detail !== "tegning") fromPage = e.detail; });
@@ -185,6 +209,7 @@ export function renderDrawing(host) {
       <button class="cad-proj" id="cadProjChip" type="button" title="Skift projekt"><b></b><small id="wsMeta"></small></button>
       <nav class="ws-modes" role="tablist" aria-label="Arbejdsflade">${MODES.map(([k, l, ic]) => `<button type="button" role="tab" data-mode="${k}">${IC[ic]}<span>${l}</span></button>`).join("")}</nav>
       <span class="ws-end">
+      <button type="button" class="ws-ib ws-adr" id="wsAdr" title="Tegn fra en adresse: luftfoto, bygninger og grund" aria-label="Tegn fra adresse og luftfoto"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21c4.5-4.6 7-8.2 7-11.2A7 7 0 0 0 5 9.8c0 3 2.5 6.6 7 11.2z"/><circle cx="12" cy="9.8" r="2.5"/></svg></button>
       <button type="button" class="ws-ib ws-talkbtn" id="wsTalk" aria-label="Tal med Jarvis om tegningen" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
       <button type="button" class="ws-ib ws-askbtn" id="wsAsk" aria-label="Ret tegningen med ord" aria-expanded="false">${IC.spark}</button>
       <button class="ws-ib ws-holo" id="cadHoloTop" type="button" title="Se huset som hologram – tryk på en del for mål" aria-label="Hologram">${IC.holo}</button>
@@ -194,7 +219,7 @@ export function renderDrawing(host) {
         <button type="button" id="cadNyt">✚ Tegn noget nyt: rum, lejlighed, skur …</button>
         <button type="button" id="cadNew">Ny tom tegning</button>
         <button type="button" id="cadFloors">Etager: ${floorsOf(getModel())} – skift</button>
-        <button type="button" id="cadAddr">📍 Sæt adresse på tegningen (grund og udhuse)</button>
+        <button type="button" id="cadAddr">📍 Fra adresse – luftfoto, bygninger og grund</button>
         <button type="button" id="cadUdhus">🏚 Åbn et udhus som egen tegning</button>
         <button type="button" id="cadTerrasse">🌿 Terrasse på grunden</button>
         <button type="button" id="cadIndk">🚗 Indkørsel på grunden</button>
@@ -221,7 +246,7 @@ export function renderDrawing(host) {
     <div id="cadEditor"></div>
     <div id="cadProjBox" hidden><div class="card"><div class="row"><input id="projReq" class="grow" placeholder="fx 'garage 6×6 m med saddeltag, port og dør'" /><button class="btn sm" id="projGo">Byg projekt</button></div>
       <div id="projStatus" class="muted" style="margin-top:8px"></div><div id="cadProject" style="margin-top:8px"></div></div></div></div>
-    <section class="cad-pane full" data-p="plan"><div id="planEditor"></div><div class="lvl-sw" id="lvlSw" role="tablist" aria-label="Etage"></div><div id="cadKpi" class="cad-kpi"></div></section>
+    <section class="cad-pane full" data-p="plan"><div id="planEditor"></div><div class="cad-start" id="cadStart" hidden><button type="button" class="cad-startb pri" data-start="adr">📍 Start fra en adresse<small>Luftfoto, bygninger og grund</small></button><button type="button" class="cad-startb" data-start="selv">✎ Tegn selv<small>Tomt ark</small></button></div><div class="lvl-sw" id="lvlSw" role="tablist" aria-label="Etage"></div><div id="cadKpi" class="cad-kpi"></div></section>
     <button class="ws-split" id="wsSplit" type="button" title="Vis eller skjul 3D ved siden af planen">3D</button>
     <section class="cad-pane full" data-p="3d"><div class="v3d" id="v3dWrap">
         <div id="view3d" class="v3d-canvas"></div>
@@ -306,17 +331,8 @@ export function renderDrawing(host) {
   $("#cadFloors").onclick = () => { const mm = getModel(), n = (floorsOf(mm) % 3) + 1; closeMenu(); const o = applyOps(mm, [{ op: "etager", antal: n }]); setModel(o.changed ? o.m : { ...mm, floors: n }); refresh(); $("#cadMsg").textContent = ""; toast(n === 2 && o.m.levels?.[1]?.walls ? "Huset har en 1. sal med trappe. En ingeniør skal vurdere, om huset kan bære den." : n === 1 ? "Huset er nu i ét plan" : `Huset har nu ${n} etager. Den øverste er en kopi af stueplanen uden trappe.`); $("#cadFloors").textContent = `Etager: ${n} – skift`;  };
   // Beskedboksen over tegningen kan altid lukkes med et tryk
   { const msg = $("#cadMsg"); if (msg && !msg.dataset.luk) { msg.dataset.luk = "1"; msg.title = "Tryk for at lukke"; msg.addEventListener("click", () => (msg.textContent = "")); } }
-  $("#cadAddr").onclick = () => { closeMenu(); const cur = getModel(); if (!cur.walls?.length) return toast("Tegn eller hent et hus først");
-    cadSheet("Sæt adresse på tegningen", `<p class="muted" style="margin:0 0 10px">Skriv adressen – vælg et af forslagene. Jarvis henter skel og udhuse på grunden og lægger dem om huset.</p>
-      <form id="cadAddrForm" autocomplete="off" style="display:grid;gap:10px"><input id="cadAddrIn" placeholder="fx Skovvej 4, 8800 Viborg" value="${esc(cur.site?.adresse || "")}" style="width:100%"/><button class="btn primary" type="submit">Hent grund og udhuse</button></form><p id="cadAddrMsg" class="muted" style="margin:10px 0 0" aria-live="polite"></p>`, async (ov) => {
-      const inp = ov.querySelector("#cadAddrIn"), out = ov.querySelector("#cadAddrMsg"), form = ov.querySelector("#cadAddrForm");
-      try { const { attachAddressSuggest } = await import("./addr-suggest.js"); attachAddressSuggest(inp, { onPick: () => form.requestSubmit() }); } catch {}
-      setTimeout(() => inp.focus(), 60);
-      form.onsubmit = async (e) => { e.preventDefault(); const adr = inp.value.trim(); if (!adr) return; out.textContent = "⏳ Henter kortdata for " + adr + " …"; form.querySelector("button").disabled = true;
-        try { const { api } = await import("./account.js"), S = await import("./site-attach.js"), d = await api(`/api/property/dossier?adresse=${encodeURIComponent(adr)}`, { timeoutMs: 60000 }), r = S.attachSite(getModel(), d);
-          if (r.fejl) { out.textContent = "⚠️ " + r.fejl; form.querySelector("button").disabled = false; return; }
-          setModel(r.m); refresh(); ov.remove(); cadSheet("Adressen er sat på", `<p>✓ ${esc(r.tekst)}</p><ul class="pi-why">${r.noter.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`);
-        } catch (err) { out.textContent = "⚠️ Adressen kunne ikke hentes: " + (err.message || err); form.querySelector("button").disabled = false; } }; }); };
+  $("#cadAddr").onclick = () => { closeMenu(); fraAdresse(); }; $("#wsAdr").onclick = () => fraAdresse();
+  $("#cadStart").onclick = (e) => { const a = e.target.closest("[data-start]")?.dataset.start; if (!a) return; if (a === "adr") return fraAdresse(); startLukket = true; paintStart(getModel()); };
   $("#cadUdhus").onclick = async () => { closeMenu(); const us = getModel().site?.udhuse || []; if (!us.length) return toast("Der er ingen udhuse på tegningen – sæt adressen på først");
     let i = 0; if (us.length > 1) { const v = prompt("Hvilket udhus?\n" + us.map((u, k) => `${k + 1}: ${u.type}${u.areal ? " (" + u.areal + " m²)" : ""}`).join("\n"), "1"); i = Math.max(0, Math.min(us.length - 1, (parseInt(v, 10) || 1) - 1)); if (v == null) return; }
     const S = await import("./site-attach.js"), um = S.outbuildingModel(us[i], i + 1); if (!um) return toast("Udhusets omrids kunne ikke bruges");
@@ -396,7 +412,7 @@ export function renderDrawing(host) {
     } catch (err) { toast("⚠️ " + err.message); }
   });
   // Planen viser én etage ad gangen; rettelser på en øvre etage gemmes i dens egen plan
-  editor = mountPlanEditor($("#planEditor"), { get: () => levelView(getModel(), curLevel()), set: (m) => { const k = curLevel(); setModel(k ? mergeLevel(getModel(), k, m) : m); refresh(true); }, onDrag: planHud, onDraw: planTegnet, sections: () => planSections(getModel()) });
+  editor = mountPlanEditor($("#planEditor"), { get: () => levelView(getModel(), curLevel()), set: (m) => { const k = curLevel(); setModel(k ? mergeLevel(getModel(), k, m) : m); refresh(true); }, onDrag: planHud, onDraw: planTegnet, sections: () => planSections(getModel()), onAdresse: () => fraAdresse() });
   // Træk og slip i Plan: samme menu som i 3D
   try { const lvlSet = (n) => editor.apply(n);
     mountDrop($("#planEditor"), { kind: "plan", get: () => levelView(getModel(), curLevel()), set: lvlSet, toast, pointAt: (x, y) => editor.pointAt(x, y), surface: editor.surface, skaerm: (x, y) => editor.screenAt(x, y), vis: (f) => editor.preview(f?.m || null), undo: () => editor.undo(), proev: (m) => editor.preview(m), laeg: (m, tekst, r) => { if (editor.apply(m, true)) { if (r?.i != null && r.d) editor.select({ wall: r.i }); if (tekst) toast(tekst); } }, placed: (id) => setTimeout(() => editor?.selectItem?.(id), 60) }); } catch (e) { console.warn("træk og slip i Plan", e); }
@@ -842,6 +858,9 @@ function paintLevels() {
   el.innerHTML = n < 2 ? "" : Array.from({ length: n }, (_, i) => `<button type="button" role="tab" data-lvl="${i}" aria-selected="${i === k}">${levelName(i)}</button>`).reverse().join("");
   el.querySelectorAll("[data-lvl]").forEach((b) => (b.onclick = () => { level = +b.dataset.lvl; paintLevels(); editor?.load(levelView(getModel(), curLevel())); if (level) toast(`${levelName(level)}: indervægge, rum og vinduer rettes for sig. Ydervæggene følger stueplanet.`); }));
 }
+let startLukket = false;
+/** Helt tom tegning: vælg mellem en adresse og et tomt ark. */
+function paintStart(m) { const s = $("#cadStart"); if (!s) return; if (m.walls?.length || m.site?.grundPts?.length || m.site?.udhuse?.length) startLukket = false; s.hidden = startLukket || !!(m.walls?.length || m.site?.grundPts?.length || m.site?.udhuse?.length); }
 function refresh(fromEditor = false) {
   const m = getModel();
   const v = validateModel(m);
@@ -850,7 +869,8 @@ function refresh(fromEditor = false) {
   // Den aktive fane tegnes; tunge visninger samles efter hurtige redigeringer
   clearTimeout(slowTimer);
   slowTimer = setTimeout(() => renderPane(getModel()), fromEditor ? 300 : 0);
-  if (!m.walls?.length) { $("#wsMeta").textContent = "Tom tegning"; $("#cadKpi").innerHTML = ""; $("#cadCheck").innerHTML = ""; return; }
+  if (!m.walls?.length) { $("#wsMeta").textContent = m.site?.grundPts?.length ? `Grund${m.site.grund ? ` ${m.site.grund} m²` : ""} · tom tegning` : "Tom tegning"; paintStart(m); $("#cadKpi").innerHTML = ""; $("#cadCheck").innerHTML = ""; return; }
+  paintStart(m);
   const b = bounds(m), q = estimate(m), t = (m.walls.find((w) => w.type !== "int")?.thickness || 0);
   const ow = (b.w + t) / 1000, od = (b.d + t) / 1000, dk = (n, d = 1) => Number(n).toFixed(d).replace(".", ",");
   const bs = m.build ? buildSummary(m.build) : [];
@@ -1638,7 +1658,7 @@ function build3d(THREE, host, m, quick) {
   for (const u of m.site?.udhuse || []) {
     try {
       const shape = new THREE.Shape(u.pts.map(([x, y]) => new THREE.Vector2(x, y)));
-      const open = /carport|overdækning/i.test(u.type), hh = /garage/i.test(u.type) ? 2500 : open ? 2300 : 2200;
+      const open = /carport|overdækning/i.test(u.type), hh = u.hus ? 3000 : /garage/i.test(u.type) ? 2500 : open ? 2300 : 2200;
       const g = new THREE.ExtrudeGeometry(shape, { depth: open ? 150 : hh, bevelEnabled: false });
       g.rotateX(-Math.PI / 2);
       const o = new THREE.Mesh(g, mat(open ? 0x6d6a66 : /drivhus/i.test(u.type) ? 0xbfe3ee : 0xa8a196, { roughness: 0.9, transparent: /drivhus/i.test(u.type), opacity: 0.6 }));

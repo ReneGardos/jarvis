@@ -17,7 +17,7 @@ Audit: `SUCCESS_MARKETING_AUDIT.md`. Beslutninger og faser: `SUCCESS_MARKETING_P
 |---|---|
 | Motorer (15 medarbejdere, kampagner, indhold, CRM, mail, annoncer, SEO, analyse, dagsplan) | `backend/app/marketing/` |
 | API | `backend/app/api/routes/marketing.py` (`/api/marketing/…`) |
-| Tabeller | `backend/migrations/versions/0020_success_marketing.py` og `0021_marketing_inbox.py` |
+| Tabeller | `backend/migrations/versions/0020_success_marketing.py` og `0022_marketing_inbox.py` |
 | Skærme | `lite/marketing.js` (rene funktioner), `marketing-views.js` (HTML), `marketing-calendar.js`, `marketing-connect.js`, `marketing-inbox.js` (HTML), `marketing-ui.js` (hentning og handlinger), `marketing-live.js` (opdaterer kun det ændrede, tæl-op og træk og slip), `marketing.css` |
 | Login hos Facebook, LinkedIn og WordPress | `backend/app/marketing/login.py` |
 | Logo | `lite/marketing-logo.js`. Efter en ændring: `node lite/success-marketing/build-logo.mjs` |

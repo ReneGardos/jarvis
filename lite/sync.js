@@ -54,8 +54,8 @@ export const COLLECTIONS = {
     set: (s, v) => { const i = (s.settings.invest ||= {}), del = (p) => v.filter((x) => String(x.id).startsWith(p) && x.dato).map(({ id, ...x }) => x).sort((a, b) => (a.dato < b.dato ? -1 : 1)); i.vaerdi = del("v:"); i.bud = del("b:"); }, key: "settings" },
   // Leads og det, du har noteret om opkald – så ringelisten er den samme på telefon, iPad og computer
   leads: { get: (s) => s.settings.leads?.list || [], set: (s, v) => { (s.settings.leads ||= { profil: {} }).list = Array.isArray(v) ? v : []; }, key: "settings" },
-  leadprofil: { get: (s) => (s.settings.leads ? [{ id: "leadprofil", ...(s.settings.leads.profil || {}), afvist: s.settings.leads.afvist || [] }] : []),
-    set: (s, v) => { const p = v.find((x) => x.id === "leadprofil"); if (p) { const { id, afvist, ...rest } = p; const l = (s.settings.leads ||= { list: [] }); l.profil = rest; l.afvist = Array.isArray(afvist) ? afvist : []; } }, key: "settings", combine: combineLeadprofil },
+  leadprofil: { get: (s) => (s.settings.leads ? [{ id: "leadprofil", ...(s.settings.leads.profil || {}), afvist: s.settings.leads.afvist || [], jagter: s.settings.leads.jagter || [] }] : []),
+    set: (s, v) => { const p = v.find((x) => x.id === "leadprofil"); if (p) { const { id, afvist, jagter, ...rest } = p; const l = (s.settings.leads ||= { list: [] }); l.profil = rest; l.afvist = Array.isArray(afvist) ? afvist : []; l.jagter = Array.isArray(jagter) ? jagter : []; } }, key: "settings", combine: combineLeadprofil },
   // Tegninger og 3D-huse (Tegning og Bordet gemmer dem her) – så et hus tegnet på telefonen kan åbnes på iPad'en
   cadDrawings: { get: (s) => s.settings.cadProjects || [], set: (s, v) => { s.settings.cadProjects = Array.isArray(v) ? v : []; }, key: "settings" },
   // Bordet: felterne (tegninger, grafer, billeder, tekst) – ligger i enhedens localStorage, så de læses og skrives direkte dér
@@ -187,6 +187,7 @@ export function markConvDeleted(id) {
   for (const [k, t] of Object.entries(d)) if (now - t > 90 * 864e5) delete d[k];          // glem efter 90 dage
   try { localStorage.setItem(DEL_KEY, JSON.stringify(d)); } catch {}
 }
+export function unmarkConvDeleted(id) { const d = readDel(); delete d[String(id)]; try { localStorage.setItem(DEL_KEY, JSON.stringify(d)); } catch {} }
 const isDeletedConv = (id) => !!readDel()[String(id)];
 
 // ---------------- motor (browser) ----------------

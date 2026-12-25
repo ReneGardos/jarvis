@@ -128,7 +128,8 @@ def test_config_file_is_private(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "HOME", tmp_path / "h")
     monkeypatch.setattr(config, "FILE", tmp_path / "h" / "config.json")
     config.save({**config.DEFAULTS, "token": "jdv_x"})
-    assert oct(os.stat(config.FILE).st_mode)[-3:] == "600"
+    if os.name != "nt":                      # på Windows beskytter brugermappens egne rettigheder filen
+        assert oct(os.stat(config.FILE).st_mode)[-3:] == "600"
     assert config.load()["token"] == "jdv_x"
     assert "shell" not in config.capabilities(config.load())
     assert "shell" in config.capabilities({**config.load(), "allow_shell": True})

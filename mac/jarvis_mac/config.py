@@ -11,7 +11,7 @@ DEFAULT_SERVER = "https://jarvis-backend-gilt-seven.vercel.app"
 
 # Handlinger der er slået til som standard. "shell" er slået FRA – slå den selv til, hvis du vil.
 DEFAULT_ENABLED = ["look", "frontmost", "list_apps", "battery", "notify", "say", "open_url", "open_app", "volume",
-                   "media", "clipboard_read", "clipboard_write", "list_dir", "read_file", "type_text", "hotkey",
+                   "media", "clipboard_read", "clipboard_write", "list_dir", "read_file", "file_get", "file_put", "file_op", "type_text", "hotkey",
                    "run_shortcut", "generate_image", "ha_states", "ha_service", "ha_overview", "ha_camera"]
 
 DEFAULTS = {
@@ -38,6 +38,7 @@ DEFAULTS = {
     "roest_say": True,               # brug også Røst, når Mac'en selv læser op ("Hey Jarvis")
     "eboks_folder": "",              # mappe med e-Boks-breve (Postboks/Net-Eboks). Tom = find selv ~/Documents/e-Boks m.fl.
     "autopilot": True,               # 7.0: mus, rul, autopilot og e-Boks-login (kræver Tilgængelighed + Skærmoptagelse)
+    "remote": True,                  # live skærm og fjernstyring fra din egen Jarvis-app (du får en besked på skærmen, når den starter)
     "autonomy": "ask",               # "full" = Terminal-kommandoer køres uden dialog (farlige spørger altid). Sættes af --full
     "mitid_user": "",                # dit MitID-bruger-ID (ikke en kode) – så kan e-Boks-login udfylde det selv
     "auto_update": True,             # hent selv nye versioner, når serveren melder en nyere (git pull i ~/jarvis)
@@ -84,7 +85,15 @@ def is_mac() -> bool:
 
 def here(caps: list[str], mac: bool | None = None) -> list[str]:
     """Det, der faktisk virker på DENNE computer (meldes til serveren ved parring)."""
-    return caps if (is_mac() if mac is None else mac) else [c for c in caps if c in PORTABLE]
+    if is_mac() if mac is None else mac:
+        return caps
+    ok = set(PORTABLE)
+    if mac is None:
+        ok |= {"list_dir", "read_file", "file_get", "file_put", "file_op", "shell", "battery"}
+        from jarvis_mac import desk, pc
+        if not desk.can_control():             # skærm og mus virker her (ikke Wayland, ikke en server uden skærm)
+            ok |= pc.SCREEN - (set() if desk.tesseract() else {"computer_task"})
+    return [c for c in caps if c in ok]
 
 
 def capabilities(cfg: dict) -> list[str]:
@@ -104,6 +113,10 @@ def _capabilities(cfg: dict) -> list[str]:
         caps.append("speak_audio")     # Røst: naturlig dansk stemme (./install.sh --roest)
     if cfg.get("autopilot", True):
         caps += [x for x in ("click", "scroll", "computer_task", "eboks_fetch") if x not in caps]
+    if cfg.get("remote", True) and "remote_start" not in caps:
+        caps.append("remote_start")
+    if "list_dir" in caps:                # nye filhandlinger følger med for dem, der allerede har filer slået til
+        caps += [x for x in ("file_get", "file_put", "file_op") if x not in caps]
     if "ha_states" in caps:              # nye læse-handlinger til Home Assistant følger med for dem, der allerede har HA slået til
         caps += [x for x in ("ha_overview", "ha_camera") if x not in caps]
     caps += [x for x in ("self_update",) if x not in caps]                      # opdatér dig selv (git pull i ~/jarvis)
