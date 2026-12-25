@@ -25,6 +25,7 @@ export function matTal(navn, d) {
     case "thatch": case "green": Object.assign(o, { korn: 0.7, ru: 0.95, dyb: 0.02 }); break;
     case "render": case "beton": case "maling": case "v_maling": case "g_plan": Object.assign(o, { ru: 0.88, korn: d.art === "render" || d.art === "beton" ? 0.12 : 0.02 }); break;
     case "g_beton": Object.assign(o, { ru: 0.35, korn: 0.18 }); break;
+    case "grus": Object.assign(o, { type: T.sten, bw: 0.022, rh: 0.018, mo: 0.005, of: -1, var: 0.45, dyb: 0.004, ru: 0.92, fuge: moerk(0.55) }); break;
     case "g_terrazzo": sten(0.03, 0.025, 0.004, -1, { var: 0.5, ru: 0.25, fuge: c }); break;
     case "g_planke": sten(d.l || 2.2, d.b || 0.18, 0.0022, -1, { var: 0.16, dyb: 0.0006, ru: 0.42, korn: 0.3, fuge: moerk(0.3) }); break;
     case "g_sildeben": sten(d.l || 0.35, d.b || 0.07, 0.002, 0.5, { var: 0.3, dyb: 0.0005, ru: 0.42, korn: 0.25, fuge: moerk(0.35) }); break;
@@ -58,6 +59,8 @@ export function have(S, kam) {
     const br = H * (0.3 + r() * 0.07); for (let k = 0; k < antal; k++) { const v = k * 2.39996 + r() * 0.6, h = (k + 0.5) / antal, bue = Math.sin(Math.PI * Math.min(1, 0.18 + h * 0.86)) ** 0.7, u = br * bue * (0.55 + 0.45 * Math.sqrt(r())), m = [x + skaev[0] + Math.cos(v) * u, y + skaev[1] + Math.sin(v) * u, J + bund + (H - bund) * (0.08 + h * 0.88)], f = [x + skaev[0] * 0.6, y + skaev[1] * 0.6, Math.max(J + bund, m[2] - u * 0.8)]; if (pr0 > 60) { const d = m.map((q, i) => q - f[i]), L = Math.hypot(...d) || 1; gren(f, d.map((q) => q / L), L * 0.95, R * 0.28, 0); }
       const s = H * 0.074 * (0.75 + r() * 0.5); for (let b = 0; b < pr; b++) { const c = [m[0] + gs() * s * 1.75, m[1] + gs() * s * 1.75, m[2] + gs() * s * 1.15], a = () => c.map((w) => w + gs() * blad); tri(krone, a(), a(), a()); } } };
   const cx = (X0 + X1) / 2, cy = (Y0 + Y1) / 2, iVejen = (x, y, e) => kam && Math.hypot(x - kam.pos[0], y - kam.pos[1]) < e;
+  // Træer, som er tegnet på situationsplanen, står på deres rigtige plads – undtagen lige foran kameraet
+  const plan = S.traeer || []; for (const t of plan) { const f = kam && [kam.maal[0] - kam.pos[0], kam.maal[1] - kam.pos[1]], L = f && Math.hypot(...f), a = f ? ((t.x - kam.pos[0]) * f[0] + (t.y - kam.pos[1]) * f[1]) / L : 0, b = f ? Math.abs((t.x - kam.pos[0]) * f[1] - (t.y - kam.pos[1]) * f[0]) / L : 99; if (kam?.ude && a > -t.d && a < L * 0.8 && b < a * 0.62 + t.d * 0.6 && kam.pos[2] < 4) { S.skjulteTraeer = (S.skjulteTraeer || 0) + 1; continue; } trae(t.x, t.y, t.h, 40, 115, 0.3); }
   for (let i = 0; i < 9; i++) { const v = (2 * Math.PI * (i + 0.15 + r() * 0.55)) / 9, x = cx + Math.cos(v) * (lx / 2 + 4 + r() * 7), y = cy + Math.sin(v) * (ly / 2 + 4 + r() * 7), H = 7 + r() * 5; if (!iVejen(x, y, 9)) trae(x, y, H, 44, 115, 0.36); }
   // Skel af store træer længere ude, så man ikke ser en flad horisont
   for (let i = 0; i < 46; i++) { const v = (2 * Math.PI * (i + r() * 0.9)) / 46, a = 34 + r() * 38, x = cx + Math.cos(v) * (lx / 2 + a), y = cy + Math.sin(v) * (ly / 2 + a); if (!iVejen(x, y, 25)) trae(x, y, 9 + r() * 8, 22, 40, 0.7); }

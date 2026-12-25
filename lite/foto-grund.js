@@ -3,7 +3,8 @@
 import { bounds } from "./cad.js";
 import { addonPlacements } from "./design.js";
 import { itemsOn, stairDir, stairRise, stairSteps } from "./levels.js";
-import { siteParts } from "./site-elements.js";
+import { siteParts, UDEMAT } from "./site-elements.js";
+import { havebord, havemoebler } from "./udeareal.js";
 
 const BOX = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]], JORD = -150;
 const boks = (x0, y0, z0, x1, y1, z1) => ({ pts: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], faces: BOX });
@@ -37,7 +38,7 @@ function paaTag(T, x, y, w, d, h0, h1) {
  * ud: { ting: [[materiale, form]], mat, spaerrer (kasser i mm, som kameraet skal gå uden om), naer (hører med i billedet), haard, koersel, terrasse, mangler }.
  */
 export function grundTing(m0, m, T, THREE) {
-  const ting = [], spaerrer = [], naer = [], haard = [], koersel = [], mangler = []; let terrasse = false;
+  const ting = [], spaerrer = [], naer = [], haard = [], koersel = [], egne = [], mangler = []; let terrasse = false;
   const mat = { traeterrasse: { art: "g_planke", farve: "#a07f58", b: 0.145, l: 4, ude: true }, skur: { art: "boardV", farve: "#7d7468", ude: true }, udtag: { art: "lak", farve: "#3a3d40", ru: 0.85, ude: true }, stolpe: { art: "lak", farve: "#4a4744", ru: 0.7, ude: true }, solcelle: { art: "lak", farve: "#0d1626", ru: 0.08, ude: true }, ramme: { art: "lak", farve: "#23272c", ru: 0.5, ude: true }, alu: { art: "metal", farve: "#9aa0a5", ru: 0.35, ude: true }, skorsten: { art: "lak", farve: "#2d3238", ru: 0.5, ude: true }, ovenlys: { art: "lak", farve: "#26323d", ru: 0.03, ude: true } };
   const brugt = new Set(), add = (navn, s) => { brugt.add(navn); ting.push([navn, s]); }, farvet = (hex) => { const n = `ude_${hex}`; mat[n] ??= { art: "lak", farve: hex, ru: 0.5, ude: true }; return n; };
   // Udhuse fra kortet eller luftfotoet
@@ -52,8 +53,8 @@ export function grundTing(m0, m, T, THREE) {
     spaerrer.push({ ...b, h: H, aaben }); if (!aaben) haard.push(b);
   }
   // Terrasse og indkørsel, som er lagt på grunden
-  const deck = (x0, y0, x1, y1) => { terrasse = true; add("traeterrasse", boks(x0, y0, JORD, x1, y1, -20)); haard.push({ x0, y0, x1, y1 }); };
-  for (const e of siteParts(m0)) if (e.type === "terrasse") deck(e.x0, e.y0, e.x1, e.y1); else koersel.push({ x0: e.x0, y0: e.y0, x1: e.x1, y1: e.y1 });
+  const ude = (e, z) => { const n = `ude_${e.mat}`, M = UDEMAT[e.mat]; mat[n] ??= { ...M.foto, ude: true }; add(n, boks(e.x0, e.y0, z - 260, e.x1, e.y1, z)); haard.push({ x0: e.x0, y0: e.y0, x1: e.x1, y1: e.y1 }); }, deck = (x0, y0, x1, y1) => { terrasse = true; add("traeterrasse", boks(x0, y0, JORD, x1, y1, -20)); haard.push({ x0, y0, x1, y1 }); };
+  for (const e of siteParts(m0)) if (UDEMAT[e.mat]) { const t = e.type === "terrasse"; ude(e, t ? -20 : -104); if (t) { terrasse = true; const b = havebord(e); if (b) { mat.havetrae = { art: "moebeltrae", farve: "#8f6a45", ru: 0.6, ude: true }; for (const q of havemoebler(b)) add("havetrae", boks(...q)); } } else egne.push(e.type); } else if (e.type === "terrasse") deck(e.x0, e.y0, e.x1, e.y1); else koersel.push({ x0: e.x0, y0: e.y0, x1: e.x1, y1: e.y1 });
   // Tilvalg
   const ext = (m.walls || []).filter((w) => w.type !== "int"); let A = []; try { A = addonPlacements(m, bounds(m), (ext[0]?.thickness || 300) / 2); } catch {}
   const loft = m.wallHeight || 2600; let sol = 0, vindue = 0;
@@ -68,7 +69,7 @@ export function grundTing(m0, m, T, THREE) {
     else { add(farvet(p.color || "#cccccc"), midt(p.x, p.y, p.w, p.d, JORD, p.z + p.h)); haard.push(b); naer.push({ ...b, h: p.h }); }
   }
   if (sol) mangler.push(`${sol} ${sol === 1 ? "solcelle" : "solceller"} er der ikke plads til på tagfladen`); if (vindue) mangler.push(`${vindue} ovenlys er der ikke plads til på tagfladen`);
-  return { ting, mat: Object.fromEntries(Object.entries(mat).filter(([k]) => brugt.has(k))), spaerrer, naer, haard, koersel, terrasse, mangler };
+  return { ting, mat: Object.fromEntries(Object.entries(mat).filter(([k]) => brugt.has(k))), spaerrer, naer, haard, koersel, egne, terrasse, mangler };
 }
 
 /** Hvor mange af husets punkter er skjult bag et udhus, set fra pos (m)? Tæller 100, hvis kameraet står inde i et. */

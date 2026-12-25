@@ -125,13 +125,13 @@ def materiale(navn, d):
         L.new(bland(g, c, lin(farve, 0.7)), bc)
         b.inputs["Roughness"].default_value = 0.72
         L.new(bump(g, 0.25, 0.002, bump(h, 1.0, 0.012)), nor)
-    elif art in ("render", "maling", "v_maling", "beton", "g_beton", "g_plan", "g_terrazzo"):
-        ru = {"render": 0.92, "maling": 0.75, "v_maling": 0.75, "beton": 0.85, "g_beton": 0.35, "g_plan": 0.6, "g_terrazzo": 0.25}[art]
+    elif art in ("render", "maling", "v_maling", "beton", "grus", "g_beton", "g_plan", "g_terrazzo"):
+        ru = {"render": 0.92, "maling": 0.75, "v_maling": 0.75, "beton": 0.85, "grus": 0.95, "g_beton": 0.35, "g_plan": 0.6, "g_terrazzo": 0.25}[art]
         b.inputs["Roughness"].default_value = ru
-        s = {"g_terrazzo": 45, "render": 2, "beton": 3, "g_beton": 2}.get(art, 1.5)
-        k = {"g_terrazzo": 0.6, "beton": 0.75, "g_beton": 0.8, "render": 0.9}.get(art, 0.97)
+        s = {"g_terrazzo": 45, "grus": 60, "render": 2, "beton": 3, "g_beton": 2}.get(art, 1.5)
+        k = {"g_terrazzo": 0.6, "grus": 0.5, "beton": 0.75, "g_beton": 0.8, "render": 0.9}.get(art, 0.97)
         L.new(bland(stoej(s), lin(farve), lin(farve, k)), bc)
-        if art in ("render", "beton"):
+        if art in ("render", "beton", "grus"):
             L.new(bump(stoej(120), 0.3, 0.003), nor)
     elif art in ("tile", "wave", "slate", "seam", "pv", "panel"):
         bw, rh, fu, of = {"tile": (0.3, 0.35, 0.004, 0.0), "wave": (1.0, 1.5, 0.004, 0.0), "slate": (0.3, 0.2, 0.003, 0.5), "seam": (0.5, 200.0, 0.012, 0.0), "pv": (1.0, 1.7, 0.015, 0.0), "panel": (3.0, 1.2, 0.008, 0.0)}[art]
@@ -291,6 +291,15 @@ if any(k["ude"] for k in S["kameraer"]):
             midt = np.array([tx + q[0] * th * 0.27, ty + q[1] * th * 0.27, JORD + th * 0.66 + q[2] * th * 0.3])
             m = midt + rng.normal(0, th * 0.055, (700, 3))
             B.append(m[:, None, :] + rng.normal(0, 0.07, (700, 3, 3)))
+    # Træerne fra situationsplanen
+    for t in S.get("traeer", []):
+        tx, ty, th = t["x"], t["y"], t["h"]
+        stammer.append((tx, ty, th, th * 0.018))
+        for _ in range(26):
+            q = rng.normal(0, 1, 3); q /= np.linalg.norm(q); q *= rng.uniform(0.35, 1.0)
+            midt = np.array([tx + q[0] * t["d"] * 0.4, ty + q[1] * t["d"] * 0.4, JORD + th * 0.64 + q[2] * th * 0.28])
+            m = midt + rng.normal(0, th * 0.05, (600, 3))
+            B.append(m[:, None, :] + rng.normal(0, 0.055, (600, 3, 3)))
     trekanter("trae", np.concatenate(B), "blad")
     for tx, ty, th, r0 in stammer:
         ring = lambda z, r: [(tx + math.cos(a * math.pi / 4) * r, ty + math.sin(a * math.pi / 4) * r, z) for a in range(8)]
