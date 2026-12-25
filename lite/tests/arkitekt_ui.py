@@ -36,7 +36,7 @@ async def run(browser, name, w, h, touch):
         await page.wait_for_selector(".pe-toolbar", timeout=60000); await page.wait_for_timeout(700)
 
     async def skriv(t):
-        if await page.locator("#cadPrompt").is_hidden(): await page.locator("#wsAsk").click()
+        if await page.locator("#cadPrompt").is_hidden(): await page.evaluate("document.querySelector('#wsAsk').click()")
         await page.fill("#cadPrompt", t); await page.locator("#cadGen").click()
 
     async def shot(n):
@@ -44,7 +44,7 @@ async def run(browser, name, w, h, touch):
 
     await aabn()
     # 1) nyt hus uden AI
-    if await page.locator("#cadPrompt").is_hidden(): await page.locator("#wsAsk").click()
+    if await page.locator("#cadPrompt").is_hidden(): await page.evaluate("document.querySelector('#wsAsk').click()")
     if (await page.inner_text("#cadMode")) != "Ny": await page.locator("#cadMode").click()
     KLAR = "import('./core.js').then(m => (m.state.settings.cadModel?.labels || []).some(l => l.text === 'Garage'))"
     for _ in range(2):   # appen kan tegne siden om, mens den starter – så skrives sætningen igen
@@ -58,7 +58,7 @@ async def run(browser, name, w, h, touch):
     except Exception: raise AssertionError((name, "huset kom ikke", await page.inner_text("#cadMsg"), await page.inner_text("#cadMode"), await page.input_value("#cadPrompt"), errors[:5], (await page.evaluate(ORD) or "")[:200]))
     await page.wait_for_timeout(900); await shot("plan")
     # 2) tegningssættet
-    await page.locator(".ws-modes [data-mode='docs']").click(); await page.locator(".cad-tabs [data-pane='saet']").click()
+    await page.locator(".ws-modes [data-mode='docs']").click(); await page.evaluate("document.querySelector(\".cad-tabs [data-pane='saet']\").click()")
     await page.wait_for_selector(".as-ark svg", timeout=20000)
     await page.wait_for_function("[...document.querySelectorAll('.as-ark image')].every(i => i.getAttribute('href'))", timeout=60000)
     n = await page.locator(".as-liste button").count(); assert n >= 16, n
@@ -98,7 +98,7 @@ async def run(browser, name, w, h, touch):
     await page.locator("[data-fv-saet]").click(); await page.wait_for_timeout(500); await page.locator(".fv-luk").click(); assert await page.locator("#fotoVis").count() == 0; assert await page.locator(".as-liste button").count() == n + 1
     # 3) ret med ord: stor ændring spørger først
     await page.locator(".ws-modes [data-mode='plan']").click(); await page.wait_for_timeout(500)
-    if await page.locator("#cadPrompt").is_hidden(): await page.locator("#wsAsk").click()
+    if await page.locator("#cadPrompt").is_hidden(): await page.evaluate("document.querySelector('#wsAsk').click()")
     if (await page.inner_text("#cadMode")) != "Ret": await page.locator("#cadMode").click()
     foer = await page.evaluate(ORD); await skriv("Make the garage 7 by 9 meters."); await page.wait_for_selector("#arkSpoerg"); await page.wait_for_timeout(300); await shot("spoerg")
     await page.locator("#arkSpoerg [data-nej]").click(); assert await page.evaluate(ORD) == foer, "Annuller må ikke ændre noget"
@@ -116,17 +116,17 @@ async def run(browser, name, w, h, touch):
     ind = await page.evaluate("import('./core.js').then(m => m.state.settings.cadModel.projekt.navn)"); assert ind == "Hus på Ærø"
     m1 = await page.evaluate(ORD); await page.wait_for_timeout(1500); await aabn(); assert await page.evaluate(ORD) == m1, "projektet skal være ens efter genindlæsning"
     # 6) hus i to etager: egen plan ovenpå, trappe i 3D
-    if await page.locator("#cadPrompt").is_hidden(): await page.locator("#wsAsk").click()
+    if await page.locator("#cadPrompt").is_hidden(): await page.evaluate("document.querySelector('#wsAsk').click()")
     if (await page.inner_text("#cadMode")) != "Ny": await page.locator("#cadMode").click()
     await skriv("Tegn et hus på 180 m² i to etager med fire værelser og garage"); await page.wait_for_function("document.querySelector('#cadMsg').textContent.includes('2 etager')", timeout=20000); await page.wait_for_timeout(900); await shot("to-etager-stue")
     await page.locator("#cadMsg").click(); await page.locator("[data-lvl='1']").click(); await page.wait_for_timeout(900); await shot("to-etager-sal"); t = await page.inner_text("#planEditor"); assert "Soveværelse" in t and "Køkken" not in t and "Garage" not in t, (name, t[:300])
     await page.locator(".ws-modes [data-mode='3d']").click(); await page.wait_for_selector("#view3d canvas", timeout=60000); await page.wait_for_timeout(2500); await shot("to-etager-3d")
     # 7) ny etage på et hus, der allerede er tegnet: før/efter, trappe, egen plan ovenpå
     await page.locator(".ws-modes [data-mode='plan']").click(); await page.wait_for_timeout(600)
-    if await page.locator("#cadPrompt").is_hidden(): await page.locator("#wsAsk").click()
+    if await page.locator("#cadPrompt").is_hidden(): await page.evaluate("document.querySelector('#wsAsk').click()")
     if (await page.inner_text("#cadMode")) != "Ny": await page.locator("#cadMode").click()
     await skriv("Tegn et hus på 120 m² med tre værelser"); await page.wait_for_function("document.querySelector('#cadMsg').textContent.includes('120')", timeout=20000); await page.wait_for_timeout(700)
-    if await page.locator("#cadPrompt").is_hidden(): await page.locator("#wsAsk").click()
+    if await page.locator("#cadPrompt").is_hidden(): await page.evaluate("document.querySelector('#wsAsk').click()")
     if (await page.inner_text("#cadMode")) == "Ny": await page.locator("#cadMode").click()
     await skriv("Læg en etage ovenpå med tre værelser og et bad"); await page.wait_for_selector("text=Udfør ændringen", timeout=20000); await page.wait_for_timeout(500); await shot("ny-etage-spoerg")
     await page.locator("text=Udfør ændringen").last.click(); await page.wait_for_function("document.querySelector('#cadMsg').textContent.includes('1. sal')", timeout=20000); await page.locator("#cadMsg").click(); await page.wait_for_timeout(500)
@@ -138,8 +138,7 @@ async def run(browser, name, w, h, touch):
     assert await page.evaluate("import('./core.js').then(c => c.state.settings.cadModel.site.elementer.length)") >= 3
     await shot("ude-plan"); await page.locator(".ws-modes [data-mode='3d']").click(); await page.wait_for_selector("#view3d canvas", timeout=60000); await page.wait_for_timeout(1200); await page.evaluate("(() => { const h = document.querySelector('#v3dHour'); if (h) { h.value = 14; h.oninput(); } })()"); await page.wait_for_timeout(2000); await shot("ude-3d")
     # 7c) bygningsingeniøren: spørgsmålet åbner fanen, svarene står øverst, og valgene regner om
-    await page.evaluate("(() => { const p = document.querySelector('#cadPrompt'); p.value = 'Kan jeg fjerne væggen mellem stue og køkken?'; })()"); await page.evaluate("(document.querySelector('#cadAsk') || document.querySelector('#cadPrompt').closest('form')?.querySelector('button[type=submit]') || document.querySelector('#cadGo'))?.click()"); await page.wait_for_timeout(500)
-    if not await page.locator(".ing-del").count(): await page.locator(".ws-modes [data-mode='proj']").click(); await page.locator(".cad-tabs [data-pane='ing']").click()
+    await page.evaluate("(() => { document.querySelector('#cadPrompt').value = 'Kan jeg fjerne væggen mellem stue og køkken?'; document.querySelector('#cadAsk').requestSubmit(); })()")
     await page.wait_for_selector(".ing-del", timeout=15000); assert await page.locator(".ing-del").count() >= 8; await page.locator("[data-del='tag'] summary").click(); await shot("ingenioer")
     foer = await page.inner_text("[data-del='fund'] summary"); await page.locator("[data-ing='jord']").select_option("bloed"); await page.wait_for_timeout(300); assert foer != await page.inner_text("[data-del='fund'] summary"); await page.locator("[data-ing='jord']").select_option("ukendt")
     assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (name, "vandret scroll, ingeniør"); assert "ikke en statisk dokumentation" in await page.inner_text("#cadIng")

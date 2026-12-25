@@ -1,6 +1,6 @@
 # Changelog
 
-## v411 – Udearealer i rigtige materialer og en bygningsingeniør
+## v412 – Udearealer i rigtige materialer og en bygningsingeniør
 
 - **Udearealerne er en del af tegningen:** terrasse ud for stuen, indkørsel til garagen, sti til hoveddøren, bede og træer. De står samme sted på situationsplan, stueplan, facader, 3D og fotobilleder. Nye huse får dem med det samme. På et hus, du har tegnet: ⋯ → Tegn udearealerne, eller skriv "Tegn haven".
 - **Rigtige materialer:** lærk, hårdttræ, betonfliser, skifer, teglklinker, belægningssten, perlegrus og asfalt. Skriv fx "Lav terrassen i skifer" eller "Indkørsel med grus". Mønster, farve og pris følger med.
@@ -8,7 +8,7 @@
 - **Bygningsingeniør (Projekt → Ingeniør):** laster, spær, bjælkelag, bjælker over vinduer, ydervæg, fundament, forankring, stabilitet mod vind, varmetab og varmepumpe. Svaret står først, og alle mellemregninger kan foldes ud. Den viser også, hvilke vægge der bærer, og hvilken bjælke det cirka kræver at åbne dem. To nye ark i tegningssættet: K-30 og K-31.
 - Regnet med de danske nationale annekser fra 2024. Det er et overslag og ikke en statisk dokumentation. En ingeniør skal regne det efter.
 
-## v411 – Huse og fotobilleder som fra en rigtig arkitekt
+## v412 – Huse og fotobilleder som fra en rigtig arkitekt
 
 - **Fotobillederne har fået rigtige byggedetaljer:** tagrender og nedløb, underbeklædning, murstik over vinduerne, dybere vinduesfalse, udelampe ved døren og gardiner i stue og værelser. Mursten er brændt forskelligt, og facaden er mørkere nederst, hvor regnen sprøjter op.
 - **Nyt lys og ny have:** lavere sol, klarere himmel, blå time om aftenen, bede med planter, tætte træer med udskårne blade og et skel af træer i stedet for en flad horisont. Kameraet vælger den side af huset, der har dør og vinduer.
@@ -85,6 +85,15 @@
 - Ved mange boliger gennemgås de 60 billigste pr. m² grundigt (lokalplan, byggeret, renovering, maks. bud). Koordinaterne følger med, så adresseopslagene springes over.
 - Er Danmarks Statistik nede, beregnes områdets m²-pris ud fra udbudspriserne (median −4 %), og det står på kortet.
 - Kortet centreres på det fundne sted (før kunne det ende over Kiel).
+
+## v411 – Tegning: ny navigation og nyt udseende
+
+- **Én bjælke i stedet for tre rækker menu** på telefonen. Titlen er en menu: tryk på den for at skifte side, og på ‹ for oversigten.
+- **Tegninger** åbner som et galleri med rigtige miniaturer af plan, snit, facader, tag, el, kloak og vægopslag. **Projekt** åbner med nøgletal for huset.
+- **Find eller spørg** (Ctrl/⌘ K): ét felt, der finder alle funktioner, tegninger, værktøjer, møbler, filer og projekter – også med stavefejl. Skriver man en sætning, får Jarvis den som besked. Menuen ⋯ med 17 linjer er væk; alt ligger her i grupper.
+- **Lyst papir i Plan**, så vægge, gulve og møbler er nemme at se. Slås fra under Lag.
+- På telefonen sidder ＋ Indsæt nede ved tommelfingeren (den dækkede før knappen Lag).
+- Roligere sider: nøgletal i én stribe, ens knapper, og cm-mærker ved trange steder vises først, når man zoomer ind.
 
 ## App v400 – Tegning: ikke kun huse, og meget mere at rette i
 - **Tegn hvad du vil:** badeværelse, toilet, køkken, værelse, kontor, butik, lager, lejlighed, skur, garage, carport, anneks, drivhus, sauna m.m. "Tegn et badeværelse på 2,4 x 2,5 m med badekar og to vaske" virker i chatten, med tale og i Tegning, uden AI. Eller vælg under ⋯ → Tegn noget nyt.

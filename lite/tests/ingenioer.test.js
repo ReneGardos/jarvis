@@ -37,7 +37,9 @@ test("alle huse: hele rapporten kan regnes, uden huller, og bærende vægge hæn
   }
 });
 test("loft til kip: hviler kipbjælken på en indervæg, står væggen som bærende", () => {
-  for (const t of ["Tegn et nordisk hus på 150 m² med tre værelser og garage", "Tegn et nordisk hus på 170 m² i to etager med fire værelser"]) { const m = husFraTekst(t).m, r = beregn(m), k = D(r, "kip"); assert.ok(k, t); const paa = /Hviler på (\d+)/.exec(JSON.stringify(k.linjer)); assert.equal(r.vaegge.filter((w) => /kipbjælken/.test(w.hvad)).length, paa ? +paa[1] : 0, t); }
+  for (const t of ["Tegn et nordisk hus på 150 m² med tre værelser og garage", "Tegn et nordisk hus på 170 m² i to etager med fire værelser"]) { const m = husFraTekst(t).m, r = beregn(m), k = D(r, "kip"); assert.ok(k, t); const paa = /Hviler på (\d+)/.exec(JSON.stringify(k.linjer)); assert.equal(r.vaegge.filter((w) => /kipbjælken/.test(w.hvad)).length, paa ? +paa[1] : 0, t);
+    // Punktlasten fra kipbjælken deles ligeligt mellem åbningens to ender
+    const V = +/"([\d,]+) kN"\](?:,|\]).*$/.exec(JSON.stringify(k.linjer.at(-1)) + ",")[1].replace(",", "."); for (const w of r.vaegge.filter((w) => w.hvad === "kipbjælken")) for (const a of w.aabninger) assert.ok(a.tryk > V * 0.98 && a.tryk < V + 3, `${a.tryk} mod ${V}`); }
 });
 test("dine valg slår igennem: blød bund, vestkysten og villakvarter", () => {
   const m = HUSE[0], a = beregn(m), bl = beregn({ ...m, ing: { jord: "bloed" } }), ve = beregn({ ...m, ing: { vb: "27" } }), vi = beregn({ ...m, ing: { terraen: "III" } }); assert.equal(D(bl, "fund").status, "for"); assert.match(D(bl, "fund").svar, /pæle/); assert.ok(D(ve, "stab").util > D(a, "stab").util * 1.2 && D(vi, "stab").util < D(a, "stab").util); assert.ok(ve.loefter > a.loefter); assert.deepEqual(valgAf({ ing: { vb: "99" } }), { vb: "24", terraen: "II", jord: "ukendt" });
