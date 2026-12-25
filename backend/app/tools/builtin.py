@@ -74,9 +74,11 @@ async def _web_search(ctx: ToolContext, a: dict):
     return wrap_untrusted(text, "websøgning")[0]
 
 
-@reg("fetch_url", "Hent og læs indholdet af en webside eller online-PDF.", {"url": "fuld URL"}, Risk.READ, taints=True)
+@reg("fetch_url", "Hent og læs indholdet af en webside eller online-PDF. Sider, der kræver JavaScript (fx boligsider og "
+     "kommunale arkiver), vises automatisk i serverbrowseren.", {"url": "fuld URL", "vis": "auto (standard) | altid = vis altid siden i serverbrowseren"},
+     Risk.READ, taints=True)
 async def _fetch(ctx: ToolContext, a: dict):
-    page = await web.fetch(a["url"])
+    page = await web.fetch(a["url"], render="always" if str(a.get("vis", "")).lower() in ("altid", "always", "true") else "auto")
     ctx.sources.append({"title": page["title"] or page["url"], "url": page["url"]})
     wrapped, scan = wrap_untrusted(page["text"], page["url"])
     return {"title": page["title"], "content": wrapped, "injection_warning": scan.suspicious}
