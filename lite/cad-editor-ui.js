@@ -70,6 +70,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       </div>
       <div class="pe-canvas">
         <svg class="pe-svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Plantegning – tegneflade"></svg>
+        <div class="pe-touch"></div>
         <div class="pe-hud" aria-live="polite"></div>
         <div class="pe-tip" hidden><span></span><button type="button" data-done>Færdig</button></div>
         <div class="pe-float" role="toolbar" aria-label="Visning">
@@ -102,6 +103,9 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       <div class="pe-legend" hidden><span><i class="ex"></i>Eksisterende</span><span><i class="ny"></i>Ny</span><span><i class="sec"></i>Snit</span></div>
       <div class="pe-props"></div>
     </div>`;
+  // Al berøring går gennem en fast, usynlig flade oven på planen. Safari på iPhone/iPad følger ikke touch-action på SVG (WebKit 200610), så siden
+  // rullede i stedet for at trække – og et træk dør, hvis det, man rørte ved, tegnes om undervejs (WebKit 164875). Fladen bliver altid stående.
+  const flade = $(".pe-touch", host), under = (ev) => document.elementsFromPoint(ev.clientX, ev.clientY).find((e) => e !== flade && svg.contains(e)) || svg;
   const svg = $(".pe-svg", host), hud = $(".pe-hud", host), cmd = $(".pe-cmd", host), promptEl = $(".pe-prompt", host);
 
   // focusBox: zoom ind på netop dette udsnit (fx huset uden grund, lige efter et planforslag er brugt); flash: markering, der tegnes oven på i nogle sekunder
@@ -551,17 +555,20 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   // ---------------- pointer: tryk, træk, panorér, knib ----------------
   const ptrs = new Map();
   let drag = null;
+  for (const t of ["touchstart", "touchmove"]) flade.addEventListener(t, (ev) => { if (ev.cancelable) ev.preventDefault(); }, { passive: false });   // ingen rulning, lup eller tekstmarkering
+  flade.addEventListener("contextmenu", (ev) => ev.preventDefault());
   let holdT = 0, sidstEv = null, billede = 0, rul = 0, fart = null, svaev = 0;
-  svg.addEventListener("pointerdown", (ev) => {
+  flade.addEventListener("pointerdown", (ev) => {
     clearTimeout(holdT); cancelAnimationFrame(svaev); svaev = 0; cancelAnimationFrame(flyvId); flyvId = 0; stopGlid();
-    svg.setPointerCapture(ev.pointerId);
+    try { flade.setPointerCapture(ev.pointerId); } catch {}
+    if (document.activeElement?.matches?.("input, textarea, select") && host.contains(document.activeElement)) document.activeElement.blur();
     ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     if (ptrs.size === 2) { // knib/panorér med to fingre
       const [a, b] = [...ptrs.values()];
       drag = { kind: "pinch", d0: Math.hypot(a.x - b.x, a.y - b.y), c0: [(a.x + b.x) / 2, (a.y + b.y) / 2], vb0: { ...vb } };
       temp = null; return;
     }
-    const raw = toModel(ev), t = ramt(ev.target, raw);
+    const raw = toModel(ev), t = ramt(under(ev), raw);
     const base = { x0: ev.clientX, y0: ev.clientY, raw0: raw, moved: false, target: t };
     const grip = t.closest?.("[data-grip]"), opEl = t.closest?.("[data-op]"), labelEl = t.closest?.("[data-label]"), wallEl = t.closest?.("[data-wall]");
     if (tool === "select" && grip && selected?.wall != null) drag = { ...base, kind: "grip", which: grip.dataset.grip, i: selected.wall };
@@ -575,7 +582,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     if (drag.kind === "pan" && tool === "select" && wallEl) { const d = drag; holdT = setTimeout(() => { if (drag !== d || d.moved || ptrs.size !== 1) return; try { navigator.vibrate?.(12); } catch {} d.kind = "grip"; d.which = "m"; d.i = +wallEl.dataset.wall; selected = { wall: d.i }; draw(); }, 240); }
     fart = drag.kind === "pan" ? { x: ev.clientX, y: ev.clientY, t: ev.timeStamp, vx: 0, vy: 0 } : null;
   });
-  svg.addEventListener("pointermove", (ev) => {
+  flade.addEventListener("pointermove", (ev) => {
     if (ptrs.has(ev.pointerId)) ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     const raw = toModel(ev);
     if (drag?.kind === "pinch" && ptrs.size >= 2) {
@@ -597,6 +604,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       }
       sidstEv = ev; billede ||= requestAnimationFrame(() => { billede = 0; if (drag) flytMed(sidstEv); }); return;
     }
+    if (ev.pointerType === "mouse" && !drag) flade.style.cursor = getComputedStyle(under(ev)).cursor;
     cursor = snapped(raw);
     if (tool !== "select" || drag) draw();
     else { const xy = $(".pe-xy", host); if (xy) xy.textContent = `X ${Math.round(raw[0])}  Y ${Math.round(raw[1])}`; }
@@ -661,11 +669,11 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     if (dob && tool === "select" && !d.target.closest?.("[data-item],[data-op]")) return zoomRum(raw);
     tap({ target: d.target }, raw);
   };
-  svg.addEventListener("pointerup", up);
-  svg.addEventListener("pointercancel", (ev) => { ptrs.delete(ev.pointerId); clearTimeout(holdT); cancelAnimationFrame(billede); cancelAnimationFrame(rul); billede = rul = 0; drag = null; temp = null; flash(""); onDrag?.(null); draw(); });
-  svg.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse" && !drag) { cursor = null; draw(); } });
-  svg.addEventListener("dblclick", () => { start = null; chainStart = null; setPrompt(); draw(); });
-  svg.addEventListener("wheel", (ev) => {
+  flade.addEventListener("pointerup", up);
+  flade.addEventListener("pointercancel", (ev) => { ptrs.delete(ev.pointerId); clearTimeout(holdT); cancelAnimationFrame(billede); cancelAnimationFrame(rul); billede = rul = 0; drag = null; temp = null; flash(""); onDrag?.(null); draw(); });
+  flade.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse" && !drag) { cursor = null; draw(); } });
+  flade.addEventListener("dblclick", () => { start = null; chainStart = null; setPrompt(); draw(); });
+  flade.addEventListener("wheel", (ev) => {
     ev.preventDefault();
     const [mx, my] = toModel(ev), k = Math.exp(ev.deltaY * 0.0015);
     const nw = Math.min(Math.max(vb.w * k, 1500), 250000), f = nw / vb.w;
@@ -783,7 +791,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     if (!GROUPS[gi][1].includes(tool)) setTool(lastIn[gi]);
     if (!was) { fly.hidden = false; b.setAttribute("aria-expanded", "true"); }
   }));
-  svg.addEventListener("pointerdown", () => { closeFly(); const d = host.querySelector(".pe-show[open]"); if (d) d.open = false; }, true);
+  flade.addEventListener("pointerdown", () => { closeFly(); const d = host.querySelector(".pe-show[open]"); if (d) d.open = false; }, true);
   host.querySelector("[data-done]").onclick = () => setTool("select");
   // Luk-knap i egenskabspanelet (samme sted på alle skærme)
   $(".pe-props", host).addEventListener("click", (e) => { if (e.target.closest("[data-close]")) { if (tool === "item") setTool("select"); else { selected = null; draw(); } } });
@@ -816,7 +824,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     redraw: draw,
     fit() { fit(); draw(); },
     /** Til træk og slip udefra (cad-drop-ui.js): tegnefladen, punktet under en skærmposition (mm) og valg af et møbel. */
-    surface: svg,
+    surface: flade,
     pointAt(cx, cy) { const r = svg.getBoundingClientRect(); return cx < r.left || cx > r.right || cy < r.top || cy > r.bottom ? null : toModel({ clientX: cx, clientY: cy }); },
     selectItem(id) { selected = id ? { item: id } : null; draw(); },
     /** Vis en tegning, som den ville se ud (mens noget trækkes) – null rydder. Gemmer intet. */

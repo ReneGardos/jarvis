@@ -6,6 +6,10 @@
 - Tilbuddet kommer med det samme, uden at vente på AI'en.
 - **Er AI'en travl,** tegnes huset alligevel efter væggene på billedet. Rummene hedder så Rum 1, 2, 3, og mangler målene, skønnes de ud fra dørene (det står i svaret).
 
+## v386 – Tegning: 2D kan nu styres med fingeren på iPhone og iPad
+
+- **Rettet:** i Plan rullede siden, eller trækket stoppede, når man trak i møbler, vægge, døre og vinduer på iPhone og iPad. Det skyldes to fejl i Safari med SVG-tegninger. Berøring går nu gennem en fast flade oven på planen.
+
 ## v385 – Tegning: greb, skrivbare mål og hjælpelinjer i 2D og 3D
 
 - **Mål, man kan trykke på:** vælg et møbel, en dør, et vindue, en væg eller et rum, tryk på et mål, og skriv det nye ("60" eller "2,4 m"). Tegningen retter sig.

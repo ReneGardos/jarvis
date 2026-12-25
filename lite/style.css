@@ -2490,6 +2490,7 @@ main:has(.ag2) { padding-bottom: 0; }
 .pe-ophit:hover, .pe-ophit.sel { stroke: rgba(240,179,92,.22); cursor: ew-resize; }
 .pe-grip { fill: #52c2e8; stroke: #0b1520; stroke-width: calc(var(--s) * 1.5px); cursor: move; }
 .pe-grip.mid { fill: #f0b35c; }
+.pe-touch { position: absolute; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .pe-rumsel { fill: rgba(64,224,255,.13); pointer-events: none; }
 .pe-seldim { stroke: #52c2e8; stroke-width: calc(var(--s) * 1px); stroke-dasharray: calc(var(--s) * 4px) calc(var(--s) * 3px); }
 .pe-seltxt, .pe-dyn { fill: #bfeaff; font-family: Inter, system-ui, sans-serif; font-weight: 600; paint-order: stroke; stroke: #1c2129; stroke-width: calc(var(--s) * 3px); }
