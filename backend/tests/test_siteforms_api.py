@@ -19,7 +19,9 @@ def test_besked_fra_hjemmeside(users):
     async def scenario():
         async with client() as c:
             own = await login(c, "ejer@jarvis.test", "Ejer-adgangskode-123")
+            c.cookies.clear()             # login sætter en cookie; herfra tæller kun det, der står i kaldet
             assert (await c.post("/api/siteforms", json={"name": "Success Cleaning"})).status_code == 401
+            assert (await c.get("/api/siteforms")).status_code == 401
             assert (await c.post("/api/siteforms", json={"name": "Success Cleaning"}, headers=a)).status_code == 403
             f = (await c.post("/api/siteforms", json={"name": "Success Cleaning"}, headers=own)).json()
             path = f["url"][f["url"].index("/api/form/"):]
