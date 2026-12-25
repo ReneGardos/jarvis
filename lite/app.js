@@ -258,6 +258,7 @@ function enterView(t) {
   // Ikke { once: true }: animationer inde i siden (fx rækker i forsidekort) bobler op og ville bruge lytteren, før sidens egen animation er slut.
   const vtDone = (e) => { if (e.target !== v) return; v.classList.remove("vt-enter"); v.removeEventListener("animationend", vtDone); };
   v.addEventListener("animationend", vtDone);
+  if (getComputedStyle(v).animationName === "none") v.classList.remove("vt-enter");   // chatten (og "rolig") har ingen animation, så animationend kommer aldrig
   lastTab = t;
 }
 // "Agenter" i docken åbner Agent-HQ (agent-firmaet) for ejeren; de detaljerede visninger (Team, Manager …) ligger derinde

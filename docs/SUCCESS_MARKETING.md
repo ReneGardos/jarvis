@@ -16,12 +16,14 @@ Audit: `SUCCESS_MARKETING_AUDIT.md`. Beslutninger og faser: `SUCCESS_MARKETING_P
 |---|---|
 | Motorer (15 medarbejdere, kampagner, indhold, CRM, mail, annoncer, SEO, analyse, dagsplan) | `backend/app/marketing/` |
 | API | `backend/app/api/routes/marketing.py` (`/api/marketing/…`) |
-| Tabeller med adskillelse pr. bruger og virksomhed (RLS) | `backend/migrations/versions/0020_success_marketing.py` |
+| Tabeller | `backend/migrations/versions/0020_success_marketing.py` |
 | Skærme | `lite/marketing.js` (rene funktioner), `marketing-views.js` (HTML), `marketing-ui.js` (hentning og handlinger), `marketing.css` |
 | Chat og tale | `isMarketing` og `askMarketing` i `lite/app.js`, brugt af `voice.js` |
 | Hjemmeside | `lite/success-marketing/` |
 
 Der er ingen ny AI-motor, kø eller planlægger. Medarbejderne kører som planer på JARVIS' eksisterende server, med samme modelvalg, godkendelser og tidsplan.
+
+Adskillelsen mellem virksomheder ligger i datalaget (`scope.py`): en forespørgsel uden valgt virksomhed fejler, og rækker kan ikke skrives til eller pege på en anden virksomhed.
 
 Al tekst fra modellen og nettet vises som tekst. Indhold, der bygger på materiale fra nettet, udgives ikke automatisk, medmindre du selv slår det til for virksomheden.
 

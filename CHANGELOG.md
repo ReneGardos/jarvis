@@ -4,7 +4,7 @@
 
 - **Sig målet:** "Jarvis, start en kampagne i Midtjylland, der skaffer 20 erhvervskunder". Det virker i chatten, i tale og på siden SUCCESS MARKETING. Marketing Director laver planen og deler den ud til 15 medarbejdere.
 - **17 sektioner i sort og guld:** overblik, kampagner i ti faser, opslag, kalender, billeder, SEO, annoncer, leads, CRM, mail, analyse, konkurrenter, dagsplan og regler.
-- **Flere virksomheder:** hver virksomhed har egne data, konti, regler og lofter. Databasen holder dem adskilt.
+- **Flere virksomheder:** hver virksomhed har egne data, konti, regler og lofter. Serveren holder dem adskilt og afviser forespørgsler på tværs.
 - **Du bestemmer:** nye virksomheder starter på niveau 1, hvor alt godkendes. Annoncekroner kræver altid dit ja. Nødstop virker for én eller alle virksomheder.
 - **Mail kræver samtykke**, og hver mail har et afmeldingslink. Fundne leads får aldrig mail automatisk.
 - **Egen hjemmeside og logo:** `success-marketing/`.
