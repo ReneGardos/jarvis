@@ -11,7 +11,7 @@ import { ownAiConfig } from "./own-ai.js";
 import { dayBriefing, echoOfPrompt, forSpeech, shortBriefing, sttVocabulary, wantsBriefing, wantsEnd } from "./day-brief.js";
 import { iso } from "./clean-ops.js";
 import { api, devices, isConnected, jobs as serverJobs } from "./account.js";
-import { commandDeps, runVoiceActions, sendMessage, speakText, stopSpeaking } from "./app.js";
+import { askMarketing, commandDeps, isMarketing, runVoiceActions, sendMessage, speakText, stopSpeaking } from "./app.js";
 import { voiceFind } from "./voice-nav.js";
 import * as Sketch from "./sketch-ui.js";
 import * as Live from "./live-voice.js";
@@ -644,11 +644,21 @@ async function understand(text, alts = []) {
   try { o = wish(readTolk(await Promise.race([generate(tolkPrompt(text, before, alts.find((x) => x !== text) || ""), { json: true, temperature: 0, max_tokens: 300, tier: "fast", background: true }), new Promise((r) => setTimeout(() => r(""), 2500))]))); } catch {}
   const ok = !!o && canShow(o); trace("tolk", { ok, ms: Math.round(performance.now() - t0) }); return ok ? o : "";
 }
+/** "Jarvis, start en kampagne" → Marketing Director på serveren. Planen kan følges i chatten og i SUCCESS MARKETING. */
+async function marketing(text, turn) {
+  setPhase("thinking");
+  const answer = await askMarketing(text);
+  if (turn !== V.turn || !V.on) return;
+  bubble("jarvis", answer);
+  await speak(answer.replace(/[*_#]/g, "").slice(0, 400));
+  if (turn === V.turn) next();
+}
 async function handle(text, { fixed = false, alts = [] } = {}) {
   useLearned(state.settings.hoert); if (alts?.length) { const c = choose([text, ...alts], (t) => canShow(wish(t))); if (c.text !== text) { trace("valg", { anden: true }); bubble("du", c.text); text = c.text; } }
   const turn = ++V.turn;
   if (wantsEnd(text)) { const bye = "Selv tak. Vi tales ved."; bubble("jarvis", bye); await speak(bye); return stopVoice(); }
   if (wantsBriefing(text)) { await briefing(true); return next(); }
+  if (await isMarketing(text, undefined, { sureOnly: true })) return marketing(text, turn);
   const order = wish(text);   // "jeg vil gerne have, at du tegner en raket" → "tegn en raket"
   // "Lav en graf …" / "lav en pdf" / "lav et lærred" / "åbn bordet" → Bordet: det kommer frem med det samme, og vi lytter videre.
   if (wantsBoard(order, { voice: true }) || Sketch.wantsSketch(order) && !Sketch.bareOpen(order)) {
@@ -681,6 +691,7 @@ async function handle(text, { fixed = false, alts = [] } = {}) {
     Sketch.hear(order);
     return next();
   }
+  if (await isMarketing(text)) return marketing(text, turn);
   const found = voiceFind(text, state);
   if (found) {
     trace("find", { kind: found.kind, view: found.view });

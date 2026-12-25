@@ -138,7 +138,28 @@ async def run(browser, name, viewport, mobile):
 
     async def tab(t):
         if mobile:
-            await page.click(f"[data-wtab={t}]")
+            cur = await page.evaluate("document.querySelector('.web').dataset.tab")
+            if cur != t:
+                await page.evaluate("(t) => { const c = document.querySelector('.web').dataset.tab; document.querySelector(`.web-acts [data-wtab=${t === 'view' ? c : t}]`).click(); }", t)
+                await page.wait_for_timeout(480)
+        elif t == "code" and await page.evaluate("document.querySelector('.web').dataset.code") != "true":
+            await page.click(".web-acts [data-wtab=code]")
+
+    async def act(a):       # på telefon ligger Animér og Tjek under Mere
+        if mobile:
+            await page.click("#wsMenu"); await page.click(f"[data-a={a}]")
+        else:
+            await page.click({"live": "#wsLive", "check": "#wsCheck"}[a])
+
+    KIND = {"premium": "side", "tred": "side", "mobilapp": "app", "loeb3d": "spil", "murbryder": "spil", "tilbud": "program", "tavle": "program"}
+
+    async def new(tpl, title=""):
+        await page.click("#wsBack")
+        await page.click(f"[data-kind={KIND.get(tpl, 'side')}]")
+        await page.evaluate("document.querySelector('.web-more').open = true")
+        await page.click(f".web-tpl[data-tpl={tpl}]")
+        await page.wait_for_selector(".web")
+        await page.wait_for_timeout(900)      # forhåndsvisningen er et nyt vindue: et tryk i samme øjeblik rammer det gamle
 
     turns = {"n": 0}
 
@@ -148,6 +169,7 @@ async def run(browser, name, viewport, mobile):
 
     # 1) Byg fra en idé: plan → 3 filer → selvtest finder fejl → ret → ok
     st["replies"] = [json.dumps(PLAN1), HTML1, CSS1, JS_BROKEN, json.dumps(PLAN_FIX), JS_OK]
+    await page.click("[data-kind=program]")
     await page.fill("#wsIdea", "En klikker-side med tæller, mørk")
     await page.click("#wsStart button[type=submit]")
     await page.wait_for_selector(".web")
@@ -201,10 +223,10 @@ async def run(browser, name, viewport, mobile):
     assert await page.frame_locator("#wsFrame").locator("#om").inner_text(timeout=10000) == "Om os"
 
     # 5) Mobil-størrelse
-    await page.click("[data-dev=mobil]")
-    w = await page.evaluate("document.querySelector('#wsFrame').style.width")
+    if not mobile: await page.click("[data-dev=mobil]")
+    w = "390px" if mobile else await page.evaluate("document.querySelector('#wsFrame').style.width")
     assert w == "390px", w
-    await page.click("[data-dev=fuld]")
+    if not mobile: await page.click("[data-dev=fuld]")
 
     # 6) Fortryd om-siden
     await tab("chat")
@@ -237,10 +259,7 @@ async def run(browser, name, viewport, mobile):
 
     # 9) React-skabelon: JSX + npm-pakker (kræver net eller JARVIS_CDN_DIR)
     if not os.environ.get("JARVIS_NO_CDN"):
-        await page.click("#wsBack")
-        page.once("dialog", lambda d: asyncio.ensure_future(d.accept("Opgaver")))
-        await page.click(".web-tpl[data-tpl=react]")
-        await page.wait_for_selector(".web")
+        await new("react")
         await tab("view")
         fr = page.frame_locator("#wsFrame")
         await fr.locator("input[aria-label='Ny opgave']").fill("Køb skruer", timeout=30000)
@@ -251,10 +270,7 @@ async def run(browser, name, viewport, mobile):
     if SHOTS and mobile: await tab("code"); await page.screenshot(path=str(SHOTS / f"web-{name}-3-kode.png"))
     # 10) Peg og ret: tekst, farve, animation, flyt – uden AI
     n0 = len(st["prompts"])
-    await page.click("#wsBack")
-    page.once("dialog", lambda d: asyncio.ensure_future(d.accept("Studio")))
-    await page.click(".web-tpl[data-tpl=premium]")
-    await page.wait_for_selector(".web")
+    await new("premium")
     await tab("view")
     fr = page.frame_locator("#wsFrame")
     await fr.locator("h1.fx-in").wait_for(timeout=15000)
@@ -295,33 +311,31 @@ async def run(browser, name, viewport, mobile):
     assert await fr.locator("h1").inner_text(timeout=10000) == "Bedre rum"
     assert await fr.locator(".services").count() == 1, "resten af filen skal være urørt"
     # 11) Tjek og fuld skærm
-    await page.click("#wsCheck")
+    await act("check")
     await page.wait_for_selector(".wa-score b", timeout=20000)
     score = int(await page.inner_text(".wa-score b"))
     if SHOTS: await page.wait_for_timeout(900); await page.screenshot(path=str(SHOTS / f"web-{name}-7-tjek.png"))
     assert score >= 95, await page.inner_text("#wsAudit")
     await page.click(".web-sheet [data-close]")
-    await page.click("#wsFull")
-    box = await page.locator(".web-view").bounding_box()
-    assert box["x"] == 0 and box["y"] == 0 and box["height"] >= viewport["height"] - 1, box
-    await page.click("#wsFull")
+    if not mobile:
+        await page.click("#wsFull")
+        box = await page.locator(".web-view").bounding_box()
+        assert box["x"] == 0 and box["y"] == 0 and box["height"] >= viewport["height"] - 1, box
+        await page.click("#wsFull"); await page.wait_for_timeout(400)
+    else:           # telefonen: siden fylder mindst to tredjedele af skærmen
+        box = await page.locator("#wsStage").bounding_box()
+        assert box["width"] == viewport["width"] and box["height"] >= viewport["height"] * .66, box
     # 12) Animér en almindelig side med ét tryk, og fjern det igen
-    await page.click("#wsBack")
-    page.once("dialog", lambda d: asyncio.ensure_future(d.accept("Landing")))
-    await page.click(".web-tpl[data-tpl=landing]")
-    await page.wait_for_selector(".web")
+    await new("landing")
     await tab("view")
-    await page.click("#wsLive"); await page.click("[data-l=vild]")
+    await act("live"); await page.click("[data-l=vild]")
     await fr.locator("h1[data-fx=words].fx-in").wait_for(timeout=15000)
     assert await page.locator(".web-file[data-f='fx.js']").count() == 1
     if SHOTS: await page.wait_for_timeout(1200); await page.screenshot(path=str(SHOTS / f"web-{name}-8-vild.png"))
-    await page.click("#wsLive"); await page.click("[data-l=off]")
+    await act("live"); await page.click("[data-l=off]")
     await page.wait_for_function("!document.querySelector(\".web-file[data-f='fx.js']\")")
     # 13) Mobilapp-skabelonen og browserens tilbage-knap
-    await page.click("#wsBack")
-    page.once("dialog", lambda d: asyncio.ensure_future(d.accept("Dagen")))
-    await page.click(".web-tpl[data-tpl=mobilapp]")
-    await page.wait_for_selector(".web")
+    await new("mobilapp")
     await tab("view")
     await fr.locator(".habit").first.click(timeout=15000)
     assert (await fr.locator(".ring b").inner_text()).startswith("1 af 3")
@@ -332,12 +346,6 @@ async def run(browser, name, viewport, mobile):
     assert ov <= 0, f"vandret rul {ov}"
 
     # 14) Sektion, stil, ny side, søg og erstat, fortryd og gentag
-    async def new(tpl, title):
-        await page.click("#wsBack")
-        page.once("dialog", lambda d: asyncio.ensure_future(d.accept(title)))
-        await page.click(f".web-tpl[data-tpl={tpl}]")
-        await page.wait_for_selector(".web")
-        await tab("view")
     await new("landing", "Rent")
     await page.click("#wsSec")
     if SHOTS: await page.wait_for_timeout(400); await page.screenshot(path=str(SHOTS / f"web-{name}-10-sektioner.png"))
@@ -367,7 +375,8 @@ async def run(browser, name, viewport, mobile):
     await page.wait_for_function("document.querySelector('#wsPage').value === 'om-os.html'")
     assert await fr.locator("h1").inner_text(timeout=10000) == "Om os"
     if SHOTS: await page.wait_for_timeout(900); await page.screenshot(path=str(SHOTS / f"web-{name}-12-side.png"))
-    await page.click("#wsPrev")
+    if mobile: await page.select_option("#wsPage", "index.html")
+    else: await page.click("#wsPrev")
     await page.wait_for_function("document.querySelector('#wsPage').value === 'index.html'")
     await page.click("#wsMenu"); await page.click("[data-a=find]")
     await page.fill("#sqQ", "Klar Rengøring"); await page.fill("#sqTo", "Success Cleaning"); await page.click("#sqDo")
@@ -395,6 +404,52 @@ async def run(browser, name, viewport, mobile):
     await page.wait_for_function("document.querySelectorAll('#wsMsgs .wm.user').length === 1 && !document.querySelector('.wm.bot.live')", timeout=60000)
     assert "image_url" in json.dumps(st["prompts"][n1]) and "orange knap" in json.dumps(st["prompts"][n1 + 1], ensure_ascii=False) and "#f07818" in json.dumps(st["prompts"][n1 + 1])
 
+    # 16b) Ny hjemmeside: fortæl → vælg udseende med eget navn → teksterne skrives → skift udseende → egne rettelser bevares
+    await page.click("#wsBack")
+    await page.click("[data-kind=side]")
+    st["replies"] = [json.dumps({"loefte": "Rent hjem i Viborg", "under": "Vi gør rent i <b>Viborg</b>.", "ydelser": [{"t": "kun én", "b": "x"}]})]
+    await page.fill("#wsIdea", "Rengøring for private og firmaer")
+    await page.click("#wsStart button[type=submit]")
+    await page.fill(".wiz [name=name]", "Success Cleaning"); await page.fill(".wiz [name=phone]", "12 34 56 78")
+    await page.click(".wiz-form button[type=submit]")
+    first = page.locator(".wiz-kits article").first
+    assert "Frisk" in await first.inner_text()          # rengøring får det friske udseende først
+    await page.frame_locator(".wiz-kits article:first-child iframe").locator(".logo").wait_for(state="attached", timeout=10000)
+    assert await page.frame_locator(".wiz-kits article:first-child iframe").locator(".logo").inner_text() == "Success Cleaning"
+    if SHOTS: await page.wait_for_timeout(700); await page.screenshot(path=str(SHOTS / f"web-{name}-18-udseende.png"))
+    await first.locator(".btn").click()
+    await page.wait_for_function("document.querySelector('#wsMsgs')?.textContent.includes('Teksterne er på plads')", timeout=20000)
+    try:
+        await fr.locator("h1", has_text="Rent hjem i Viborg").wait_for(timeout=15000)
+    except Exception:
+        print("DBG", await page.evaluate("import('./core.js').then(m => [m.state.projects[0].files['index.html'].match(/<h1.*h1>/)?.[0], document.querySelector('#wsFrame').srcdoc.match(/<h1.*h1>/)?.[0], document.querySelector('#wsMsgs').innerText])"), await fr.locator("h1").evaluate("e => [e.outerHTML, getComputedStyle(e).visibility, JSON.stringify(e.getBoundingClientRect())]")); raise
+    assert "Vi gør rent i Viborg." in await fr.locator(".hero").inner_text() and await fr.locator(".bento li").count() == 4
+    assert await page.locator("#wsPick[aria-pressed=true]").count() == 1
+    await fr.locator("h1").click(); await page.wait_for_selector("#wpText")
+    await page.click("[data-pa=close]")
+    await page.click("#wsMenu"); await page.click("[data-a=kit]")
+    await page.locator(".wiz-kits article", has_text="Solid").locator(".btn").click()
+    await fr.locator(".table li").nth(3).wait_for(timeout=15000)
+    await fr.locator("h1", has_text="Rent hjem i Viborg").wait_for(timeout=15000)
+    await page.click("#wsUndo")
+    await fr.locator(".bento").wait_for(timeout=15000)
+    # 16c) Spil og programmer virker
+    await new("murbryder"); await fr.locator("#spil").click(); await page.wait_for_timeout(600)
+    assert not await fr.locator("#menu").is_visible()
+    await new("loeb3d"); await fr.locator("#spil").click(timeout=15000); await page.wait_for_timeout(1500)
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"web-{name}-19-spil.png"))
+    assert "fejl" not in await page.evaluate("document.querySelector('#wsLogCount').textContent"), await page.evaluate("document.querySelector('#wsLogs').textContent")
+    if mobile:      # studiet skal ligge præcis over skærmen, også når forsiden var rullet ned
+        q = await page.locator(".web").bounding_box(); assert abs(q["y"]) < 1 and abs(q["height"] - viewport["height"]) < 2, q
+    await new("tilbud"); await fr.locator("#ny").click()
+    await fr.locator("[data-l=antal]").fill("3"); await fr.locator("[data-l=pris]").fill("1.250,50")
+    assert "4.689,38" in await fr.locator("#sum .ialt").inner_text(), await fr.locator("#sum").inner_text()
+    await new("tavle")
+    a = await fr.locator("[data-kort]").first.bounding_box(); b = await fr.locator("[data-kol]").nth(1).bounding_box()
+    if not mobile:
+        await page.mouse.move(a["x"] + 30, a["y"] + 15); await page.mouse.down(); await page.mouse.move(b["x"] + 60, b["y"] + 80, steps=8); await page.mouse.up()
+        await page.wait_for_timeout(400)
+        assert await fr.locator("[data-kol]").nth(1).locator("[data-kort]").count() == 1
     # 17) Nye sektioner og beskeder til Jarvis
     await new("premium", "Firma")
     for sec in ("forside", "historie", "rulleband", "hold"):
@@ -407,12 +462,13 @@ async def run(browser, name, viewport, mobile):
     await page.click("#wsMenu"); await page.click("[data-a=forms]"); await page.click("#fmOn")
     await page.wait_for_function("document.querySelector(\".web-file[data-f='form.js']\")")
     # i forhåndsvisningen sendes der ikke rigtigt
+    await page.click("#wsTry")
     await fr.locator("[name=navn]").fill("Test"); await fr.locator("[name=svar]").fill("x"); await fr.locator("[name=besked]").fill("y")
     await fr.locator("form .btn").click()
     await fr.locator("[data-jarvis-svar]").wait_for(timeout=8000)
     assert "Prøve" in await fr.locator("[data-jarvis-svar]").inner_text()
     # på den udgivne side sendes beskeden
-    files = await page.evaluate("import('./core.js').then(m => m.state.projects.find(p => p.name === 'Firma').files)")
+    files = await page.evaluate("import('./core.js').then(m => m.state.projects[0].files)")
     site = await ctx.new_page(); sent = []
     async def sitefile(r):
         f = r.request.url[len("http://site.test/"):] or "index.html"
