@@ -54,8 +54,17 @@ until(lambda: got["hb"] and "remote_start" in got["hb"]["capabilities"], "hjælp
 until(lambda: st.frame, "skærmen kommer live")
 until(lambda: len(got["results"]) >= 2, "handlinger udføres, mens skærmen er live")
 assert all(b["ok"] for _, b in got["results"]), got["results"]
-n = st.n
-st.queue += [{"k": "move", "x": 0.3, "y": 0.3}, {"k": "click", "x": 0.5, "y": 0.5, "b": "right"}]
-until(lambda: st.n > n, "et højreklik kan ses på skærmen")
+n, last = st.n, 0.0
+
+
+def click():                                   # skrivebordet kan være et øjeblik om at starte: prøv igen, til menuen kommer
+    global last
+    if time.time() - last > 3:
+        last = time.time()
+        st.queue.extend([{"k": "move", "x": 0.3, "y": 0.3}, {"k": "click", "x": 0.5, "y": 0.5, "b": "right"}])
+    return st.n > n
+
+
+until(click, "et højreklik kan ses på skærmen")
 st.sessions[1].update(status="closed", reason="test")
 print("ALT OK", json.dumps(got["claim"], ensure_ascii=False)[:300])
