@@ -35,6 +35,8 @@ export function attachSite(m, d) {
   // Verdenshjørner kan kun føres med, når tegningen ikke er drejet (ellers ville nordpil og sol pege forkert)
   if (!site.grundPts && !site.udhuse.length) return { fejl: "Kortet har ikke skellet for den adresse, og der ligger ingen udhuse tæt på huset – der er ikke noget at lægge ind. (Skellet kræver Datafordeler-nøglen under Konto → Nøgler.)" };
   if (!turn && s.frame) site.frame = { ...s.frame, sx: s.frame.sx + ax - bx, sy: s.frame.sy + ay - by }; else delete site.frame;
+  // Luftfotoet kan godt drejes med, så det passer under grunden – også når nord ikke loves
+  if (turn && s.frame) site.fotoFrame = { ...s.frame, theta: s.frame.theta - Math.PI / 2, sx: -(s.frame.sy + ay) - bx, sy: s.frame.sx + ax - by }; else delete site.fotoFrame;
   const afvig = Math.round(Math.max(Math.abs(A.w - (turn ? B.d : B.w)), Math.abs(A.d - (turn ? B.w : B.d))) / 100) / 10;
   const dele = [site.grundPts ? `grunden${site.grund ? ` (${site.grund} m²)` : ""}` : null, site.udhuse.length ? `${site.udhuse.length} udhus/garage (${site.udhuse.map((u) => u.type).join(", ")})` : null].filter(Boolean);
   const noter = [!site.grundPts ? "Skellet kunne ikke hentes, så grunden er ikke tegnet – kun bygninger tæt på huset er taget med." : null,
