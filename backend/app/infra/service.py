@@ -196,6 +196,40 @@ async def claim(workers: tuple[str, ...] | None = None, *, allow_local_only: boo
         return t
 
 
+async def claim_id(task_id: int) -> bool:
+    """Claim one specific queued task (used to run it right away inside a request)."""
+    async with system_session(SessionLocal) as db:
+        q = select(InfraTask).where(InfraTask.id == task_id, InfraTask.status.in_((R.QUEUED, R.RETRYING)))
+        if db.bind.dialect.name == "postgresql":
+            q = q.with_for_update(skip_locked=True)
+        t = await db.scalar(q)
+        if not t:
+            return False
+        now = _now()
+        _move(t, R.RUNNING)
+        t.attempts += 1
+        t.locked_by, t.heartbeat_at, t.started_at, t.run_after = WORKER_ID, now, t.started_at or now, None
+        _hist(t, R.Execution(attempt=t.attempts, started=now.isoformat()).as_dict())
+        await db.commit()
+        return True
+
+
+async def run_now(user_id: int, kind: str, payload: dict, *, title: str = "", key: str = "") -> dict:
+    """Do the job now, in this request, through the same durable runtime (history, retries, errors) – no worker or Mac
+    needed. Only for kinds that can run on the server (not local_only). Returns the task as public()."""
+    spec = get(kind)
+    if spec.local_only:
+        raise R.Unsupported(f"{kind} kræver Jarvis til Mac")
+    async with system_session(SessionLocal) as db:
+        t, _ = await enqueue(db, user_id, kind, payload, title=title, idempotency_key=key or f"now-{time.time_ns()}")
+        await db.commit()
+        tid = t.id
+    if await claim_id(tid):
+        await run(tid)
+    async with system_session(SessionLocal) as db:
+        return public(await db.get(InfraTask, tid))
+
+
 async def run(task_id: int) -> str:
     """Run one claimed task to its next resting state. Returns the new status."""
     async with system_session(SessionLocal) as db:
