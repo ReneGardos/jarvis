@@ -57,6 +57,7 @@ test("find: firmaerne undersøges af sig selv bagefter, beskyttede springes over
 test("hjemmesidesalg: siden måles og ses på skærmbillede; ingen hjemmeside er i sig selv et fund", async () => {
   const d = deps(), r = await K.undersoeg(lead(), "hjemmesider", d);
   assert.equal(d.log.post[0][1].billede, true); assert.equal(r.rapport.score, 48); assert.equal(r.rapport.syn, "Siden ser gammel ud."); assert.ok(r.rapport.maalt.length > 3);
+  const g = await K.undersoeg(lead(), "hjemmesider", deps({ generate: async () => "" })); assert.equal(g.rapport.fit, 7); assert.equal(g.rapport.hvorfor, "Siden er ikke lavet til mobil");
   const u = await K.undersoeg(lead({ web: "" }), "hjemmesider", deps()); assert.match(u.rapport.maalt[0].tekst, /ingen hjemmeside/);
   const n = await K.undersoeg(lead(), "hjemmesider", deps({ api: { ...deps().api, post: async () => { throw new Error("nede"); } } })); assert.match(n.rapport.maalt[0].tekst, /kunne ikke åbnes \(nede\)/);
 });

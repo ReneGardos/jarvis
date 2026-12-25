@@ -120,6 +120,8 @@ export async function undersoeg(l, tilbud, deps) {
     try { ai = parseRapport(await deps.generate(undersoegPrompt(l, tilbud, slags, kilder, slags === "web" ? maal : [], syn), { max_tokens: 1100, temperature: 0.2, json: true }), kilder); } catch { /* ét forsøg mere */ }
   }
   if (!ai && (slags !== "web" || !maal.length)) throw new Error("AI'en svarede ikke");
+  // Svarer AI'en ikke, siger målingerne stadig noget om behovet, når man sælger hjemmesider
+  if (!ai) { const n = maal.filter((m) => m.tungt).length; ai = { fit: Math.min(9, 3 + 2 * n), hvorfor: n ? maal[0].tekst : "Hjemmesiden er i orden" }; }
   const tekst = (side?.sider || []).map((s) => s.tekst).join(" ");
   return { web: side?.url || web, telefon: fraSide(tekst).telefon, email: side?.emails?.[0] || "",
     rapport: { at: new Date().toISOString().slice(0, 10), slags, tilbud: String(tilbud).slice(0, 120), ...(ai || {}), ...(slags === "web" ? { score: side?.score ?? null, cms: side?.teknik?.cms || "", maalt: maal.slice(0, 7), syn } : {}),
