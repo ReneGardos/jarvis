@@ -1,12 +1,23 @@
 # Changelog
 
-## v393 – Bed Jarvis ringe: mad, bord, tid eller hvad som helst
+## v395 – Bed Jarvis ringe: mad, bord, tid eller hvad som helst
 
 - Sig eller skriv det bare: "bestil to pizzaer hos Napoli i Viborg til kl. 18", "book en tid hos frisøren på fredag".
 - Jarvis finder selv nummeret, siger hvad den vil gøre, og ringer af sig selv. Du har 8 sekunder til at sige "stop". Er noget usikkert, spørger den først.
 - Ved du ikke hvor, finder Jarvis nogle steder i byen, du kan vælge imellem.
 - Svaret kommer ind i samtalen, når opkaldet er slut.
 - Overtakserede 90-numre ringes aldrig op.
+
+## v394 – Bordet, tegninger og huse følger med mellem telefon, iPad og computer
+
+- **Bordet deles:** Det, du har fået frem på Bordet (tegninger, grafer, dokumenter, huse, billeder), lå kun på den enhed, hvor du sagde det. Nu følger felterne med til dine andre enheder, og Bordet tegner sig selv om, når der kommer nyt.
+- **Tegninger og 3D-huse deles:** Husprojekter fra Tegning og Bordet blev kun gemt på enheden. Nu følger de med, så et hus tegnet på telefonen kan åbnes på iPad'en.
+- **Mere robust deling:** Fejlede én samling (fx opgaverne), stoppede delingen af alt det efterfølgende – også samtalerne. Nu fortsætter resten, og linjen nederst i samtalemenuen siger, hvad der fejlede.
+- **Fejlsøgning:** Når appen åbnes, sender den (højst hvert 10. minut) en lille rapport til din egen server om, hvor mange samtaler, felter på Bordet og tegninger enheden har, og om noget fejlede. Kun tal, aldrig indhold – så kan vi se, om en enhed halter bagefter.
+## "Find de bedste cases i 8600 Silkeborg" virker (app v393)
+
+- Chatten valgte markedstal (Boligmarked) i stedet for at gennemgå boligerne. Nu går "cases" + by/postnummer altid til områdegennemgangen, som selv henter boligerne til salg. Det gælder, også når AI'en vælger forkert.
+- Markedstal fra Danmarks Statistik prøves op til tre gange, når forbindelsen fejler, og fejlbeskeden er forståelig.
 
 ## Serverbrowser: Jarvis læser sider med JavaScript uden E2B (app v392)
 
