@@ -208,7 +208,7 @@ const RENDER = { images: () => renderImages(view()), animationer: () => onPage(i
   dag: () => onPage(import("./day-ui.js"), (Y) => Y.renderDay(view(), { go })),
   live: () => onPage(import("./live-ui.js"), (L) => L.renderLive(view(), { go })),
   system: () => onPage(import("./system-ui.js"), (S) => S.renderSystem(view(), { go })),
-  infrastruktur: () => onPage(import("./infra-ui.js"), (I) => I.renderInfra(view(), { go })),
+  infrastruktur: () => onPage(import("./infra-home.js"), (I) => I.renderInfra(view(), { go })),
   command: () => onPage(import("./command-ui.js"), (C) => C.renderCommand(view(), { go })),
   marketing: () => { const where = go._mk; go._mk = null; return onPage(import("./marketing-ui.js"), (Mk) => Mk.renderMarketing(view(), { go, where })); },
   forbindelser: () => onPage(Promise.all([import("./connections-ui.js"), import("./forbind-ui.js")]), ([C, FB]) => { view().innerHTML = `<h2>Forbindelser</h2>${FB.guideCardHTML()}<div id="connSlot"></div>
@@ -544,7 +544,7 @@ const CMD_ACTIONS = [
   { label: "Live: hvad agenterne laver lige nu", icon: "📡", run: () => go("live") },
   { label: "System: virker alt?", icon: "🩺", run: () => go("system") },
   { label: "SUCCESS MARKETING: dit AI-marketingbureau", icon: "📣", run: () => go("marketing") },
-  { label: "Infrastruktur: computer, telefoner, Google, sociale medier, medier og Mac-server", icon: "🛰️", run: () => go("infrastruktur") },
+  { label: "Infrastruktur: Google-tal, opslag, video og telefonen", icon: "🛰️", run: () => go("infrastruktur") },
   { label: "Bordet: træk tegninger, 3D, grafer og PDF frem med stemmen", icon: "🛰️", run: () => go("bord") },
   { label: "Lærred: Jarvis tegner mens du taler (2D, 3D og video)", icon: "🎨", run: () => go("laerred") },
   { label: "Skriv: Jarvis skriver og designer et dokument mens du taler (PDF)", icon: "✍️", run: () => go("skriv") },
@@ -2547,7 +2547,7 @@ document.addEventListener("click", (e) => {
   const qs = new URLSearchParams(location.search);
   const shared = [qs.get("share_text"), qs.get("share_url")].filter(Boolean).join("\n").trim();
   const wantsVoice = !/[#?&]bolig=/.test(location.hash + location.search) && /voice/i.test(location.hash + location.search);
-  const hashView = (location.hash.match(/^#(marketing|reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|telefon|chat|agents|apps|company|forbind|status|indbakke|invest)$/) || [])[1]
+  const hashView = (location.hash.match(/^#(marketing|reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|telefon|chat|agents|apps|company|forbind|status|indbakke|invest|infrastruktur)$/) || [])[1]
     || (PREVIEW && RENDER[location.hash.slice(1)] ? location.hash.slice(1) : undefined);
   // Bolig: ?bolig=… (bogmærket/iPhone-genvejen på Boligsiden, Boliga m.fl.) eller delt tekst der ligner en boligannonce → boliganalyse i chatten
   // Bogmærket sender siden i #bolig=… (kommer ikke med til serveren, så lange søgesider ikke afvises som "414 URI Too Long"); ?bolig= virker stadig for gamle bogmærker

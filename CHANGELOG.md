@@ -1,12 +1,19 @@
 # Changelog
 
-## v402 – Din dag
+## v403 – Din dag
 
 - **Øverst på forsiden:** de tre vigtigste ting lige nu fra opgaver, vagter, kalender, mail, fakturaer, regninger, tilbud, leads og agenter, hver med næste skridt.
 - **Siden "Din dag":** Vigtigst nu, Længere fremme og Klaret i dag. Skriv "åbn min dag", eller find den i menuen.
 - **Fold en ting ud:** se hvor den kommer fra, markér den færdig, flyt den til i morgen, skjul den, eller vis mindre af den slags. Alt kan fortrydes.
 - **Læs op** og **Læg min dag**, hvor Jarvis lægger en plan ud fra det, der står i overblikket.
 - Bygget af rigtige data og faste regler. Ingen AI gætter, og et tryk sender aldrig noget.
+
+## Boligcases: Jarvis henter selv alle boligerne til salg fra Boliga (app v401)
+
+- Boligsidens og Boligas hjemmesider spærrer robotter ude (Cloudflare). Det respekterer Jarvis. Deres åbne data virker derimod: Jarvis henter nu selv alle boligerne til salg i postnummeret fra Boliga, med Boligsiden som reserve og EDC's søgeside i serverbrowseren til sidst.
+- Ved mange boliger gennemgås de 60 billigste pr. m² grundigt (lokalplan, byggeret, renovering, maks. bud). Koordinaterne følger med, så adresseopslagene springes over.
+- Er Danmarks Statistik nede, beregnes områdets m²-pris ud fra udbudspriserne (median −4 %), og det står på kortet.
+- Kortet centreres på det fundne sted (før kunne det ende over Kiel).
 
 ## App v400 – Tegning: ikke kun huse, og meget mere at rette i
 - **Tegn hvad du vil:** badeværelse, toilet, køkken, værelse, kontor, butik, lager, lejlighed, skur, garage, carport, anneks, drivhus, sauna m.m. "Tegn et badeværelse på 2,4 x 2,5 m med badekar og to vaske" virker i chatten, med tale og i Tegning, uden AI. Eller vælg under ⋯ → Tegn noget nyt.
