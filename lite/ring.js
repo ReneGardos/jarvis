@@ -128,7 +128,7 @@ function faerdig(o, v, sig) {
   const t = v.error ? `Opkaldet til ${o.sted} gik ikke igennem: ${v.error}` : `Jeg har talt med ${o.sted}. ${v.summary || "Der er ikke noget resumé."}${v.result && v.result !== "løst" ? ` (${v.result})` : ""}`;
   (state.settings.callLog ||= []).unshift({ at: Date.now(), to: o.to, task: o.opgave.slice(0, 200), summary: v.summary || "", error: v.error || "", transcript: (v.transcript || "").slice(0, 3000) });
   state.settings.callLog.length = Math.min(state.settings.callLog.length, 20); save("settings");
-  toast(t, 9000); sig?.(t);
+  sig?.(t); toast(t, 9000);
   try { if (globalThis.Notification?.permission === "granted") new Notification("Jarvis", { body: t.slice(0, 180) }); } catch { /* ingen notifikationer */ }
 }
 
