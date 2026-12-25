@@ -1,38 +1,7 @@
-// SUCCESS MARKETING: logoet. Et S foldet af ét guldbånd, hvis øverste ende bliver til en stigende pil.
-// Ringen har 15 punkter, ét for hver medarbejder; de lyser, når medarbejderen arbejder. Rene funktioner uden DOM.
-const poly = (pts) => "M" + pts.map((p) => p.join(",")).join("L") + "Z";
-const grad = (id, [x1, y1, x2, y2], stops) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${stops.map(([o, c, a]) => `<stop offset="${o}" stop-color="${c}"${a === undefined ? "" : ` stop-opacity="${a}"`}/>`).join("")}</linearGradient>`;
+// SUCCESS MARKETING: logoet. Et S af ét blankt guldrør. Billedet er tegnet i 3D (docs/SUCCESS_MARKETING.md);
+// den flade udgave bruges, hvor der kræves SVG, fx som ikon i browserens fane.
+export const PATH = "M67.6,22.2L66.3,19.8L64.6,17.6L62.6,15.6L60.4,14.0L57.9,12.7L55.3,11.7L52.6,11.2L49.8,11.0L47.1,11.2L44.4,11.8L41.8,12.8L39.3,14.2L37.1,15.8L35.2,17.8L33.5,20.1L32.2,22.5L31.3,25.1L30.7,27.8L30.5,30.6L30.7,33.3L31.3,36.1L32.3,38.7L33.6,41.1L35.3,43.3L37.3,45.3L39.5,46.9L41.9,48.2L44.5,49.2L47.2,49.8L50.0,50.0L52.8,50.2L55.5,50.8L58.1,51.8L60.5,53.1L62.7,54.7L64.7,56.7L66.4,58.9L67.7,61.3L68.7,63.9L69.3,66.7L69.5,69.4L69.3,72.2L68.7,74.9L67.8,77.5L66.5,79.9L64.8,82.2L62.9,84.2L60.7,85.8L58.2,87.2L55.6,88.2L52.9,88.8L50.2,89.0L47.4,88.8L44.7,88.3L42.1,87.3L39.6,86.0L37.4,84.4L35.4,82.4L33.7,80.2L32.4,77.8";
 
-/** Ét bånd fra venstre (x1,y1) til højre (x2,y2), t højt, delt på langs i en lys og en mørk facet. */
-const band = (x1, y1, x2, y2, t, top, low) => `<path d="${poly([[x1, y1], [x2, y2], [x2, y2 + t / 2], [x1, y1 + t / 2]])}" fill="${top}"/><path d="${poly([[x1, y1 + t / 2], [x2, y2 + t / 2], [x2, y2 + t], [x1, y1 + t]])}" fill="${low}"/>`;
+export const logo = (size = 44, src = "marketing-img/s.webp") => `<img class="mk-logo" src="${src}" width="${size}" height="${size}" alt="" draggable="false">`;
 
-/** Selve symbolet i et felt på 100 × 100. id skal være unikt på siden (farveforløbene deles ellers). */
-export function mark(id) {
-  const u = (n) => `url(#${id}${n})`;
-  return `<defs>
-    ${grad(`${id}a`, [18, 40, 72, 20], [[0, "#c79a2b"], [0.45, "#ecca62"], [1, "#fff1bd"]])}${grad(`${id}b`, [18, 48, 72, 28], [[0, "#8f6a17"], [0.5, "#c69a2c"], [1, "#e6c35a"]])}
-    ${grad(`${id}c`, [18, 38, 82, 66], [[0, "#4a370b"], [0.3, "#8a6a1c"], [0.7, "#745713"], [1, "#33260a"]])}${grad(`${id}d`, [18, 46, 82, 74], [[0, "#33260a"], [0.4, "#5f4812"], [1, "#241b07"]])}
-    ${grad(`${id}e`, [82, 60, 18, 84], [[0, "#c79a2b"], [0.4, "#ecca62"], [1, "#fff1bd"]])}${grad(`${id}f`, [82, 68, 18, 92], [[0, "#8f6a17"], [0.5, "#c69a2c"], [1, "#e6c35a"]])}
-    ${grad(`${id}g`, [62, 26, 92, 6], [[0, "#f0d06a"], [1, "#fffbe6"]])}${grad(`${id}h`, [62, 40, 92, 10], [[0, "#a67c1e"], [1, "#ecca62"]])}</defs>
-    <g class="mk-l2">${band(18, 35, 82, 58, 17, u("c"), u("d"))}</g>
-    <g class="mk-l1"><path d="${poly([[18, 35], [61.4, 19.45], [64.4, 26.9], [18, 43.5]])}" fill="${u("a")}"/><path d="${poly([[18, 43.5], [64.1, 27], [66.9, 34.5], [18, 52]])}" fill="${u("b")}"/><path d="${poly([[64, 6.5], [92, 16.7], [64, 26.9]])}" transform="rotate(-20 64 26.7)" fill="${u("g")}"/><path d="${poly([[64, 26.9], [92, 16.7], [64, 47]])}" transform="rotate(-20 64 26.7)" fill="${u("h")}"/></g>
-    <g class="mk-l3">${band(18, 81, 82, 58, 17, u("e"), u("f"))}</g>
-    <path d="M18,35L61.4,19.450M82,58L18,81" stroke="#fffbe6" stroke-width=".8" fill="none" opacity=".9"/>`;
-}
-
-/** Ringen: 15 punkter og buerne imellem. on = numrene på dem, der arbejder. */
-export function ring(on = [], r = 56) {
-  const p = (deg, q = r) => { const a = (deg - 90) * Math.PI / 180; return `${(70 + q * Math.cos(a)).toFixed(2)},${(70 + q * Math.sin(a)).toFixed(2)}`; };
-  let h = "";
-  for (let k = 0; k < 15; k++) {
-    const lit = on.includes(k), [x, y] = p(k * 24).split(",");
-    h += `<path d="M${p(k * 24 + 5)}A${r},${r} 0 0 1 ${p(k * 24 + 19)}" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle class="${lit ? "on" : ""}" cx="${x}" cy="${y}" r="${lit ? 3.4 : 2.2}" fill="${lit ? "#fff3c4" : "#d4af37"}"/>`;
-  }
-  return `<g class="mk-ring">${h}</g>`;
-}
-
-/** Små størrelser får kun symbolet, større får ringen med. */
-export function logo(size = 40, id = "mk", { on = [], full = size >= 56, live = false } = {}) {
-  const inner = full ? `${ring(on)}<g transform="translate(70 70) scale(.82) translate(-54 -53)">${mark(id)}</g>` : mark(id);
-  return `<svg class="mk-logo${live ? " live" : ""}" xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${full ? "0 0 140 140" : "12 4 86 98"}" role="img" aria-label="SUCCESS MARKETING">${inner}</svg>`;
-}
+export const flat = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0b8"/><stop offset=".45" stop-color="#d9a62e"/><stop offset="1" stop-color="#8d5a10"/></linearGradient></defs><rect width="100" height="100" rx="22" fill="#050505"/><path d="${PATH}" fill="none" stroke="url(#g)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/></svg>\n`;

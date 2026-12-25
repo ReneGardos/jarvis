@@ -17,7 +17,7 @@ const B = () => `${M}/b/${s.biz.id}`;
 
 /** Hvad hver sektion skal bruge fra serveren. */
 const LOAD = {
-  overview: () => ({ dash: "/dashboard", approvals: "/approvals", an: `/analytics?days=28&series=${s.series}` }), inbox: () => ({ inbox: "/inbox", accounts: "/accounts" }),
+  overview: () => ({ dash: "/dashboard", approvals: "/approvals", content: "/content", an: `/analytics?days=28&series=${s.series}` }), inbox: () => ({ inbox: "/inbox", accounts: "/accounts" }),
   director: () => ({ tasks: "/tasks", notes: "/notes" }),
   employees: () => ({ tasks: "/tasks?limit=200" }),
   social: () => ({ content: "/content", accounts: "/accounts", assets: "/assets", login: `${M}/login` }),
@@ -50,8 +50,8 @@ export function renderMarketing(el, { go, where } = {}) {
   if (where?.campaign) { s.section = "campaigns"; s.open = { campaign: where.campaign }; }
   host.innerHTML = `<div class="mkt" id="mkRoot"></div>`;
   const root = host.firstElementChild;
-  if (!isConnected()) { root.innerHTML = `<div class="mk-hero">${logo(72, "mkHero")}<h2>SUCCESS MARKETING</h2><p>Log ind for at bruge bureauet. Dine virksomheder og kampagner ligger på din egen server.</p><button class="mk-btn gold" type="button" data-do="page" data-id="account">Log ind</button></div>`; wire(root); return; }
-  root.innerHTML = `<div class="mk-hero">${logo(72, "mkHero")}<p role="status">Henter bureauet …</p></div>`;
+  if (!isConnected()) { root.innerHTML = `<div class="mk-hero">${logo(120)}<h2>SUCCESS MARKETING</h2><p>Log ind for at bruge bureauet. Dine virksomheder og kampagner ligger på din egen server.</p><button class="mk-btn gold" type="button" data-do="page" data-id="account">Log ind</button></div>`; wire(root); return; }
+  root.innerHTML = `<div class="mk-hero">${logo(120)}<p role="status">Henter bureauet …</p></div>`;
   wire(root); drag?.off(); drag = dragging(root, dropped);
   load().then(() => back?.pick && picked(back.pick));
   clearTimeout(timer); loop(root);
@@ -73,14 +73,14 @@ async function load({ quiet = false } = {}) {
       if (me !== seq || !alive()) return;
       d = Object.fromEntries(keys.map((k, i) => [k, got[i]]));
     }
-    data = d; lastLoad = Date.now();
+    data = d; lastLoad = Date.now(); if (d?.dash) s.unread = d.dash.unread || 0; if (d?.inbox) s.unread = (d.inbox.comments || d.inbox).filter?.((c) => c.status === "new").length ?? s.unread;
     if (drag?.busy()) return;                               // flyt ikke noget, mens brugeren trækker
     paint(quiet);
   } catch (e) {
     if (me !== seq || !alive()) return;
     if (e.status === 404 && s.open && Object.keys(s.open).length) { s.open = {}; return load(); }        // det åbne er slettet et andet sted
     if (quiet) return;
-    root().innerHTML = `<div class="mk-hero">${logo(72, "mkHero")}<p class="mk-err" role="alert"></p><button class="mk-btn gold" type="button" data-do="reload">Prøv igen</button></div>`;
+    root().innerHTML = `<div class="mk-hero">${logo(120)}<p class="mk-err" role="alert"></p><button class="mk-btn gold" type="button" data-do="reload">Prøv igen</button></div>`;
     root().querySelector(".mk-err").textContent = e.status === 403 ? "Du har ikke adgang til SUCCESS MARKETING. Spørg ejeren." : e.status === 404 ? "Serveren kender ikke SUCCESS MARKETING endnu. Den skal opdateres først." : e.message || "Serveren svarede ikke";
   }
 }
@@ -93,8 +93,7 @@ function remember(home) {
 
 function paint(quiet) {
   const body = !s.biz || s.open.newBusiness ? `<div class="mk-hero small"><h2>${s.biz ? "Ny virksomhed" : "Tilføj din første virksomhed"}</h2><p>Skriv til Marketing Director ovenfor, eller udfyld felterne. Hver virksomhed får sine egne data, konti og regler.</p></div><section class="mk-card">${businessForm()}</section>` : view(s, data);
-  const team = s.home.team.map((a) => a.key), on = [...new Set(s.home.active.filter((t) => t.business_id === s.biz?.id).map((t) => (t.agent === "plan" ? 0 : team.indexOf(t.agent))))];
-  s.logo = logo(64, "mkHead", { on, live: on.length > 0 });       // ringens punkter lyser for dem, der arbejder
+  s.logo = logo(44);
   const html = frame(s, body);
   if (quiet && html === sig) return;
   const first = !sig; sig = html;
@@ -199,7 +198,7 @@ async function ask(text) {
     else if (r.type === "plan") { s.section = "director"; s.open = { task: r.job_id }; }
     const { md } = await import("./md.js"), { esc } = await import("./core.js");
     s.flash = { html: `<div class="mk-md">${md(r.text)}</div>${(r.choices || []).map((c) => `<button type="button" class="mk-btn" data-choice="${c.id}" data-text="${esc(text)}">${esc(c.name)}</button>`).join("")}` };
-    if (r.type !== "question") s.clearAsk = true;
+    if (r.type !== "question") { s.clearAsk = true; s.askOpen = false; }
   } catch (e) { say(e.message || "Opgaven kunne ikke sendes", "bad"); }
   s.asking = false; await load();
 }
@@ -247,7 +246,9 @@ const DO = {
   "inbox-hide": (id, b) => act(() => post(`${B()}/inbox/${id}/hide`, { on: b.dataset.on === "1" }), b.dataset.on === "1" ? "Skjult" : "Vist igen"),
   "inbox-done": (id, b) => act(() => post(`${B()}/inbox/${id}/done`, { on: b.dataset.on === "1" })),
   reload: () => load(), flash: () => { s.flash = null; paint(); }, close: () => { s.open = {}; s.draftMedia = null; load(); }, page: (id) => nav(id),
-  goto: (id) => section(id), "new-business": () => { s.open = { newBusiness: true }; paint(); },
+  menu: () => { s.menu = !s.menu; s.askOpen = false; paint(); }, "day-open": (id) => { s.cal.day = id; s.cal.y = +id.slice(0, 4); s.cal.m = +id.slice(5, 7) - 1; section("calendar"); },
+  "ask-open": () => { s.askOpen = !s.askOpen; s.menu = false; paint(); if (s.askOpen) root().querySelector("#mkAsk").focus(); },
+  goto: (id) => section(id), "new-business": () => { s.open = { newBusiness: true }; s.menu = false; paint(); scrollTo(0, 0); },
   "stop-all": () => (s.home.stopped ? confirm("Slå nødstoppet fra? Planer og tilbagetrukne opslag starter ikke af sig selv.") : true) && act(async () => { const r = await post(`${M}/stop`, { on: !s.home.stopped }); say(r.text, r.stopped ? "bad" : ""); }),
   "stop-biz": (_, b) => act(async () => { const on = b.dataset.on === "1", r = await post(`${B()}/stop`, { on }); say(on ? `Stoppet: ${r.plans} opgaver, ${r.posts} opslag, ${r.mailings} udsendelser og ${r.ads} annoncer. ${r.errors.join(" ")}` : `Nødstoppet er slået fra. ${r.resumed} opgaver fortsætter.`, on ? "bad" : ""); }),
   approve: (id) => act(async () => { const r = await approvals.approve(id); if (r && r.ok === false) throw new Error(r.error || "Handlingen lykkedes ikke"); say(r?.result?.message || r?.output?.message || "Godkendt"); }),
@@ -329,7 +330,7 @@ const FORMS = {
     const platforms = fd.getAll("platform"); if (!platforms.length) return toast("Vælg mindst én platform");
     const when = new Date(`${day}T${f.time}:00`);
     if (how === "ai") return ask(`Skriv et opslag til ${platforms.join(", ")} om: ${f.body.trim()}. Læg det i kalenderen ${day} kl. ${f.time}.`);
-    return act(async () => { for (const p of platforms) await post(`${B()}/content`, { kind: "post", platform: p, title: "", body: f.body, hashtags: [], scheduled_at: when.toISOString() }); form.reset(); }, "Lagt i kalenderen som kladde");
+    return act(async () => { for (const p of platforms) await post(`${B()}/content`, { kind: "post", platform: p, title: "", body: f.body, hashtags: [], scheduled_at: when.toISOString() }); if (form.elements.body.value === f.body) form.reset(); }, "Lagt i kalenderen som kladde");
   },
   "app-setup": (f, _, app) => act(async () => { const w = SETUP[app]; await platform.setSecret(w.id, f.id.trim()); await platform.setSecret(w.secret, f.secret.trim()); s.open = {}; if (app === "meta") await login("meta"); else say("LinkedIn er klar. Vælg, om du vil forbinde siden eller din profil."); }),
   "wp-login": (f) => login("wordpress", f.site.trim()),
@@ -363,7 +364,7 @@ const FORMS = {
     const r = await post(`${B()}/accounts/${id}`, { fields, token: f.token, extra }, "PUT"); say(r.status === "ok" ? "Kontoen er forbundet." : `Kontoen er gemt, men testen fejlede: ${r.error}`, r.status === "ok" ? "" : "bad"); }),
 };
 
-function section(id) { s.section = id; s.open = {}; s.cvr = null; s.flash = null; load().then(() => { if (alive()) scrollTo(0, 0); }); }
+function section(id) { s.section = id; s.open = {}; s.menu = false; s.askOpen = false; s.cvr = null; s.flash = null; load().then(() => { if (alive()) scrollTo(0, 0); }); }
 
 function wire(el) {
   el.addEventListener("click", (e) => {
@@ -382,7 +383,7 @@ function wire(el) {
     FORMS[form.dataset.form]?.(f, fd, form.dataset.id || "", form, e.submitter?.value)?.finally?.(() => { sending = null; });
   });
   el.addEventListener("input", (e) => { const f = e.target.closest("form"); if (f && f.dataset.form !== "ask") f.dataset.dirty = "1"; if (f?.dataset.form === "content") showPreview(); if (e.target.id === "mkAsk") showJumps(e.target.value); });
-  el.addEventListener("keydown", (e) => { if (e.target.id === "mkAsk" && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.target.form.requestSubmit(); } });
+  el.addEventListener("keydown", (e) => { if (e.key === "Escape" && (s.menu || s.askOpen)) { s.menu = s.askOpen = false; paint(); } if (e.target.id === "mkAsk" && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.target.form.requestSubmit(); } });
   el.addEventListener("change", async (e) => {
     const t = e.target;
     if (t.dataset.pick !== undefined) { s.bid = +t.value; state.settings.mkBusiness = s.bid; save("settings"); t.blur(); s.cvr = null; return section(s.section); }

@@ -2,96 +2,62 @@
 <html lang="da">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SUCCESS MARKETING</title>
 <meta name="description" content="Marketingbureau med 15 AI-medarbejdere, bygget ind i JARVIS. Du giver målet og godkender. Holdet laver kampagnen.">
-<meta name="theme-color" content="#0A0A0A">
+<meta name="theme-color" content="#050505">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="preload" as="image" href="s.webp">
 <style>
-:root { color-scheme: dark; --k: #0a0a0a; --p: #1a1a1a; --g: #d4af37; --gd: #b8962e; --gl: #f2d57e; --t2: #cfcbc0; --line: rgba(255, 255, 255, .14); }
-* { box-sizing: border-box; min-width: 0; }
-html { scroll-behavior: smooth; scroll-padding-top: 80px; }
-body { margin: 0; background: var(--k); color: #fff; font: 17px/1.55 "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif; overflow-x: clip; }
-h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; } ul, ol { list-style: none; }
-h1 { font-size: clamp(36px, 5.6vw, 68px); line-height: 1.04; letter-spacing: -.03em; font-weight: 600; max-width: 13ch; }
-h2 { font-size: clamp(28px, 3.6vw, 44px); line-height: 1.1; letter-spacing: -.02em; font-weight: 600; max-width: 20ch; }
-h3 { font-size: 18px; font-weight: 600; }
-a { color: var(--gl); } :focus-visible { outline: 3px solid var(--gl); outline-offset: 3px; }
-.band { padding: clamp(48px, 7vw, 104px) max(5vw, 18px); } .in { max-width: 1200px; margin: auto; }
-header { position: sticky; top: 0; z-index: 2; background: var(--k); border-bottom: 1px solid var(--line); padding: 10px max(5vw, 18px); }
-header .in { display: flex; align-items: center; gap: 12px; } header img { width: 40px; height: 40px; } header strong { letter-spacing: .04em; line-height: 1.1; } header small { display: block; font-size: 12px; font-weight: 400; color: var(--gl); letter-spacing: .06em; margin-top: 3px; }
-nav { margin-left: auto; display: flex; gap: 22px; align-items: center; } nav a:not(.cta) { color: #fff; text-decoration: none; padding: 10px 0; } nav a:not(.cta):hover { color: var(--gl); }
-.cta { display: inline-flex; align-items: center; min-height: 48px; padding: 0 22px; border-radius: 10px; background: var(--g); color: #0a0a0a; font-weight: 600; text-decoration: none; } .cta:hover { background: var(--gl); }
-nav .cta { min-height: 44px; padding: 0 16px; }
-.hero { position: relative; overflow: hidden; min-height: min(740px, 86vh); display: grid; align-items: center; }
-.hero .in { position: relative; width: 100%; } .hero p { font-size: clamp(18px, 1.7vw, 21px); color: var(--t2); max-width: 34ch; margin: 22px 0 30px; }
-.hero svg { position: absolute; right: max(-60px, -4vw); top: 50%; translate: 0 -50%; width: min(48vw, 640px); height: auto; }
-.gold { background: var(--g); color: #0a0a0a; } .gold .lead { color: #2a230a; }
-.lead { color: var(--t2); max-width: 58ch; margin-top: 14px; }
-.phases { margin-top: 40px; border-top: 1px solid rgba(0, 0, 0, .3); } .phases li { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 2.2fr) minmax(150px, 1fr); gap: 6px 28px; padding: 15px 0; border-bottom: 1px solid rgba(0, 0, 0, .3); align-items: baseline; }
-.phases b { font-size: 20px; font-weight: 600; } .phases span { font-size: 15px; } .phases .you { background: #0a0a0a; color: var(--gl); padding: 15px 18px; margin: 0 -18px; border-radius: 10px; }
-.team { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 40px 36px; margin-top: 44px; } .team h3 { color: var(--gl); padding-bottom: 10px; border-bottom: 1px solid var(--gd); }
-.team li { padding: 11px 0; border-bottom: 1px solid var(--line); } .team li span { display: block; font-size: 15px; color: var(--t2); }
-.panel { background: var(--p); } .rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 34px 56px; margin-top: 40px; } .rules dt { font-weight: 600; font-size: 20px; margin-bottom: 6px; } .rules dd { color: var(--t2); max-width: 48ch; }
-.need { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 32px 64px; } .need li { display: grid; grid-template-columns: minmax(120px, .8fr) 2fr; gap: 16px; padding: 13px 0; border-bottom: 1px solid var(--line); } .need li span { color: var(--t2); }
-.end { text-align: center; border-top: 1px solid var(--line); } .end h2 { margin: 0 auto 26px; }
-footer { padding: 26px max(5vw, 18px) 40px; color: #aba79c; font-size: 15px; text-align: center; }
-.mk-logo { overflow: visible; } .mk-logo g[class^=mk-l] { animation: fold .9s cubic-bezier(.2, .8, .2, 1) both; } .mk-logo .mk-l2 { animation-delay: .15s; } .mk-logo .mk-l1 { animation-delay: .32s; }
-@keyframes fold { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { opacity: 1; clip-path: inset(-20%); } }
-.mk-ring { transform-origin: 70px 70px; animation: turn 90s linear infinite; } .mk-ring .on { animation: glow 2.4s ease-in-out infinite; } @keyframes turn { to { transform: rotate(360deg); } } @keyframes glow { 50% { r: 4.6px; } }
-@media (max-width: 760px) {
-  nav a:not(.cta) { display: none; } .hero { min-height: 0; align-items: start; padding-bottom: 88vw; } .hero svg { width: 84vw; right: 8vw; top: auto; bottom: 2vw; translate: none; }
-  .phases li { grid-template-columns: minmax(0, 1fr); } .need { grid-template-columns: minmax(0, 1fr); } .need li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
-}
-@media (max-width: 420px) { header strong { font-size: 15px; } header small { font-size: 11px; } nav .cta { padding: 0 12px; font-size: 15px; } }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { animation: none !important; } }
+@font-face { font-family: Titel; src: url(fonts/unbounded.woff2) format("woff2"); font-weight: 200 900; font-display: swap; }
+@font-face { font-family: Tekst; src: url(fonts/hanken.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+:root { color-scheme: dark; --t2: #cdc6b8; --t3: #a1998a; --g: #f6d678; --gold: linear-gradient(135deg, #fff0b8, #d9a62e 45%, #9a6413); --side: max(6vw, 24px, env(safe-area-inset-left, 0px)); }
+* { box-sizing: border-box; min-width: 0; margin: 0; padding: 0; } html { scroll-behavior: smooth; }
+body { background: #050505; color: #fff; font: 18px/1.5 Tekst, "Avenir Next", system-ui, sans-serif; overflow-x: clip; }
+h1, h2, h3, strong.w { font-family: Titel, "Avenir Next", system-ui, sans-serif; font-weight: 300; letter-spacing: -.045em; line-height: 1.08; text-wrap: balance; }
+h1 { font-size: clamp(39px, 5.8vw, 88px); } h2 { font-size: clamp(33px, 4.6vw, 66px); } h3 { font-size: clamp(22px, 2vw, 28px); } ul, ol { list-style: none; } img { display: block; max-width: 100%; height: auto; }
+a { color: inherit; } :focus-visible { outline: 3px solid var(--g); outline-offset: 4px; }
+.cta { display: inline-flex; align-items: center; justify-content: center; min-height: 60px; padding: 0 34px; border-radius: 30px; background: var(--gold); color: #120c00; font-weight: 650; text-decoration: none; transition: filter .15s; } .cta:hover { filter: brightness(1.1); }
+header { background: linear-gradient(#050505 40%, transparent); position: absolute; z-index: 3; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; padding: calc(env(safe-area-inset-top, 0px) + 22px) var(--side); } header strong { font-size: 20px; } header a { min-height: 44px; display: flex; align-items: center; font-weight: 550; text-decoration: none; }
+.hero { position: relative; min-height: 100svh; display: flex; align-items: flex-end; padding: 0 var(--side) calc(env(safe-area-inset-bottom, 0px) + 6vh); overflow: hidden; }
+.hero img { position: absolute; width: auto; max-width: none; } .hero p { color: var(--t2); max-width: 36ch; margin: 20px 0 30px; font-size: clamp(18px, 1.5vw, 23px); } .hero > div { position: relative; z-index: 1; }
+@media (max-width: 899px) { .hero img { height: 72svh; left: 50%; top: 62px; transform: translateX(-50%); } .hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 40%, #050505 74%); } .hero .cta { width: 100%; } }
+@media (min-width: 900px) { .hero { align-items: center; padding-bottom: 0; } .hero img { height: 122vh; right: 3vw; top: -11vh; } .hero > div { max-width: 52vw; } }
+section { padding: clamp(84px, 11vw, 180px) var(--side); }
+.demo { display: grid; gap: 44px; align-items: center; } .demo p { color: var(--t2); margin-top: 20px; max-width: 42ch; } @media (min-width: 900px) { .demo { grid-template-columns: 1fr minmax(360px, 460px); gap: 8vw; } }
+.card { position: relative; border-radius: 38px; overflow: hidden; min-height: 560px; display: flex; align-items: flex-end; background: #0a0a0a url(bobler.webp) center / cover; } .card::before { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 34%, rgba(5, 5, 5, .95) 84%); } .card > * { position: relative; }
+.card .tag { position: absolute; top: 22px; left: 24px; font-size: 16px; } .card div { padding: 26px; width: 100%; } .card h3 { font-size: 28px; } .card span.b { display: flex; gap: 10px; margin-top: 22px; } .card i { font-style: normal; height: 56px; border-radius: 28px; display: grid; place-items: center; background: rgba(255, 255, 255, .16); padding: 0 24px; } .card i:first-child { flex: 1; background: var(--gold); color: #120c00; font-weight: 650; }
+.gold { background: linear-gradient(160deg, #ffefb6, #e0ae3a 38%, #b97d1c); color: #120c00; } .steps { margin-top: clamp(40px, 5vw, 80px); display: grid; gap: 44px 6vw; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); } .steps p { margin-top: 12px; font-size: 18px; max-width: 34ch; }
+.team ul { margin-top: clamp(36px, 4vw, 64px); } .team li { font: 300 clamp(25px, 4.4vw, 62px)/1.24 Titel, system-ui, sans-serif; letter-spacing: -.05em; color: #6f675a; overflow-wrap: anywhere; } .team li b { font-weight: 300; color: #fff; }
+.rules { display: grid; gap: 48px 7vw; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); margin-top: clamp(40px, 5vw, 80px); } .rules h3 { color: var(--g); } .rules p { color: var(--t2); margin-top: 12px; max-width: 44ch; }
+.end { text-align: center; padding-bottom: 90px; } .end img { width: min(52vw, 300px); margin: 0 auto 44px; } .end .cta { margin-top: 34px; }
+footer { padding: 28px var(--side) calc(env(safe-area-inset-bottom, 0px) + 40px); color: var(--t3); font-size: 16px; display: flex; flex-wrap: wrap; gap: 8px 28px; justify-content: space-between; }
+@media (prefers-reduced-motion: no-preference) { .hero img { animation: ind 1.4s cubic-bezier(.2, .8, .2, 1) both; } @keyframes ind { from { opacity: 0; scale: 1.08; } } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 </style>
 </head>
 <body>
-<header><div class="in"><img src="logo.svg" alt="" width="40" height="40"><strong>SUCCESS MARKETING<small>POWERED BY JARVIS AI</small></strong>
-  <nav aria-label="Sider"><a href="#kampagne">Kampagnen</a><a href="#holdet">Holdet</a><a href="#kontrol">Kontrol</a><a class="cta" href="../#marketing" data-app>Åbn</a></nav></div></header>
+<header><strong class="w">success marketing</strong><a href="../#marketing" data-app>Log ind</a></header>
 <main>
-<section class="band hero">
-  <!-- logo --><svg class="mk-logo live" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" aria-hidden="true"><g class="mk-ring"><path d="M74.88,14.21A56,56 0 0 1 88.23,17.05" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle class="on" cx="70.00" cy="14.00" r="3.4" fill="#fff3c4"/><path d="M97.15,21.02A56,56 0 0 1 108.19,29.04" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle cx="92.78" cy="18.84" r="2.2" fill="#d4af37"/><path d="M114.72,36.30A56,56 0 0 1 121.55,48.12" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle cx="111.62" cy="32.53" r="2.2" fill="#d4af37"/><path d="M124.56,57.40A56,56 0 0 1 125.99,70.98" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle class="on" cx="123.26" cy="52.70" r="3.4" fill="#fff3c4"/><path d="M124.97,80.69A56,56 0 0 1 120.75,93.67" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle cx="125.69" cy="75.85" r="2.2" fill="#d4af37"/><path d="M115.87,102.12A56,56 0 0 1 106.74,112.26" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle cx="118.50" cy="98.00" r="2.2" fill="#d4af37"/><path d="M98.84,118.00A56,56 0 0 1 86.37,123.55" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle cx="102.92" cy="115.30" r="2.2" fill="#d4af37"/><path d="M76.82,125.58A56,56 0 0 1 63.18,125.58" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle cx="81.64" cy="124.78" r="2.2" fill="#d4af37"/><path d="M53.63,123.55A56,56 0 0 1 41.16,118.00" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle class="on" cx="58.36" cy="124.78" r="3.4" fill="#fff3c4"/><path d="M33.26,112.26A56,56 0 0 1 24.13,102.12" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle cx="37.08" cy="115.30" r="2.2" fill="#d4af37"/><path d="M19.25,93.67A56,56 0 0 1 15.03,80.69" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle cx="21.50" cy="98.00" r="2.2" fill="#d4af37"/><path d="M14.01,70.98A56,56 0 0 1 15.44,57.40" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle class="on" cx="14.31" cy="75.85" r="3.4" fill="#fff3c4"/><path d="M18.45,48.12A56,56 0 0 1 25.28,36.30" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle cx="16.74" cy="52.70" r="2.2" fill="#d4af37"/><path d="M31.81,29.04A56,56 0 0 1 42.85,21.02" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle cx="28.38" cy="32.53" r="2.2" fill="#d4af37"/><path d="M51.77,17.05A56,56 0 0 1 65.12,14.21" fill="none" stroke="#b8962e" stroke-width="1" opacity=".6"/><circle cx="47.22" cy="18.84" r="2.2" fill="#d4af37"/></g><g transform="translate(70 70) scale(.82) translate(-54 -53)"><defs><linearGradient id="ha" gradientUnits="userSpaceOnUse" x1="18" y1="40" x2="72" y2="20"><stop offset="0" stop-color="#c79a2b"/><stop offset="0.45" stop-color="#ecca62"/><stop offset="1" stop-color="#fff1bd"/></linearGradient><linearGradient id="hb" gradientUnits="userSpaceOnUse" x1="18" y1="48" x2="72" y2="28"><stop offset="0" stop-color="#8f6a17"/><stop offset="0.5" stop-color="#c69a2c"/><stop offset="1" stop-color="#e6c35a"/></linearGradient><linearGradient id="hc" gradientUnits="userSpaceOnUse" x1="18" y1="38" x2="82" y2="66"><stop offset="0" stop-color="#4a370b"/><stop offset="0.3" stop-color="#8a6a1c"/><stop offset="0.7" stop-color="#745713"/><stop offset="1" stop-color="#33260a"/></linearGradient><linearGradient id="hd" gradientUnits="userSpaceOnUse" x1="18" y1="46" x2="82" y2="74"><stop offset="0" stop-color="#33260a"/><stop offset="0.4" stop-color="#5f4812"/><stop offset="1" stop-color="#241b07"/></linearGradient><linearGradient id="he" gradientUnits="userSpaceOnUse" x1="82" y1="60" x2="18" y2="84"><stop offset="0" stop-color="#c79a2b"/><stop offset="0.4" stop-color="#ecca62"/><stop offset="1" stop-color="#fff1bd"/></linearGradient><linearGradient id="hf" gradientUnits="userSpaceOnUse" x1="82" y1="68" x2="18" y2="92"><stop offset="0" stop-color="#8f6a17"/><stop offset="0.5" stop-color="#c69a2c"/><stop offset="1" stop-color="#e6c35a"/></linearGradient><linearGradient id="hg" gradientUnits="userSpaceOnUse" x1="62" y1="26" x2="92" y2="6"><stop offset="0" stop-color="#f0d06a"/><stop offset="1" stop-color="#fffbe6"/></linearGradient><linearGradient id="hh" gradientUnits="userSpaceOnUse" x1="62" y1="40" x2="92" y2="10"><stop offset="0" stop-color="#a67c1e"/><stop offset="1" stop-color="#ecca62"/></linearGradient></defs><g class="mk-l2"><path d="M18,35L82,58L82,66.5L18,43.5Z" fill="url(#hc)"/><path d="M18,43.5L82,66.5L82,75L18,52Z" fill="url(#hd)"/></g><g class="mk-l1"><path d="M18,35L61.4,19.45L64.4,26.9L18,43.5Z" fill="url(#ha)"/><path d="M18,43.5L64.1,27L66.9,34.5L18,52Z" fill="url(#hb)"/><path d="M64,6.5L92,16.7L64,26.9Z" transform="rotate(-20 64 26.7)" fill="url(#hg)"/><path d="M64,26.9L92,16.7L64,47Z" transform="rotate(-20 64 26.7)" fill="url(#hh)"/></g><g class="mk-l3"><path d="M18,81L82,58L82,66.5L18,89.5Z" fill="url(#he)"/><path d="M18,89.5L82,66.5L82,75L18,98Z" fill="url(#hf)"/></g><path d="M18,35L61.4,19.450M82,58L18,81" stroke="#fffbe6" stroke-width=".8" fill="none" opacity=".9"/></g></svg><!-- /logo -->
-  <div class="in"><h1>Giv målet. Holdet laver kampagnen.</h1>
-    <p>15 AI-medarbejdere undersøger, skriver, designer og kontrollerer. Du godkender, før det går ud.</p>
-    <a class="cta" href="../#marketing" data-app>Åbn SUCCESS MARKETING</a></div>
-</section>
-<section class="band gold" id="kampagne"><div class="in"><h2>En kampagne har ti faser</h2>
-  <p class="lead">Sig "start en kampagne i Midtjylland, der skaffer 20 erhvervskunder". Marketing Director deler opgaven ud, og du kan følge hver fase.</p>
-  <ol class="phases">
-    <li><b>Research</b><span>Konkurrenter og marked, gemt med kilde</span><span>Competitor Intelligence</span></li>
-    <li><b>Strategi</b><span>Målgruppe, budskab og valg af kanaler</span><span>AI Strategy Director</span></li>
-    <li><b>Budgetplan</b><span>Fordeling inden for de lofter, du har sat</span><span>Advertising Specialist</span></li>
-    <li><b>Indhold</b><span>Opslag, artikler, mails, annoncetekster og billeder</span><span>Content, Copy og Design</span></li>
-    <li><b>Kvalitetskontrol</b><span>Fakta, tone og brand tjekkes af en anden end den, der skrev</span><span>Brand Manager</span></li>
-    <li class="you"><b>Godkendelse</b><span>Du læser, retter og siger ja eller nej</span><span>Dig</span></li>
-    <li><b>Publicering</b><span>Godkendt indhold kommer ud på de planlagte tidspunkter</span><span>Social Media Manager</span></li>
-    <li><b>Overvågning</b><span>Tal hentes fra de konti, du har forbundet</span><span>Marketing Analytics</span></li>
-    <li><b>Optimering</b><span>Forslag til, hvad der skal ændres og hvorfor</span><span>AI Marketing Director</span></li>
-    <li><b>Rapport</b><span>Hvad kampagnen gav, og hvad den kostede</span><span>Marketing Analytics</span></li>
-  </ol></div></section>
-<section class="band" id="holdet"><div class="in"><h2>Femten medarbejdere med hvert sit fag</h2>
-  <div class="team">
-    <div><h3>Ledelse</h3><ul><li>AI Marketing Director<span>Planlægger og fordeler</span></li><li>AI Strategy Director<span>Marked, målgruppe og vækst</span></li></ul></div>
-    <div><h3>Marketing</h3><ul><li>SEO Specialist<span>Teknisk og lokal synlighed</span></li><li>Social Media Manager<span>Facebook, Instagram og LinkedIn</span></li><li>Content Creator<span>Artikler og opslag</span></li><li>Copywriter<span>Salgstekster og mails</span></li><li>Graphic Designer<span>Billeder og bannere</span></li><li>Video Producer<span>Manuskript til film og Reels</span></li><li>Advertising Specialist<span>Annoncer og A/B-test</span></li></ul></div>
-    <div><h3>Forretningsudvikling</h3><ul><li>Lead Generation Agent<span>Finder virksomheder, slår op i CVR</span></li><li>Sales Agent<span>Tilbud og opfølgning</span></li><li>Email Marketing Agent<span>Nyhedsbreve og flows</span></li></ul></div>
-    <div><h3>Analyse og kvalitet</h3><ul><li>Competitor Intelligence Agent<span>Priser og positionering</span></li><li>Marketing Analytics Agent<span>Tal og rapporter</span></li><li>Brand Manager<span>Kontrollerer alt indhold</span></li></ul></div>
-  </div></div></section>
-<section class="band panel" id="kontrol"><div class="in"><h2>Du bestemmer, hvor meget holdet må selv</h2>
-  <dl class="rules">
-    <div><dt>Tre niveauer</dt><dd>Manuel, semi-autonom eller autonom. Nye virksomheder starter altid på manuel, hvor intet går ud uden dit ja.</dd></div>
-    <div><dt>Penge kræver altid dit ja</dt><dd>Annoncer har et loft pr. dag og pr. måned. Holdet kan foreslå et beløb, men aldrig selv hæve det.</dd></div>
-    <div><dt>Hver virksomhed for sig</dt><dd>Data, konti og regler holdes adskilt på serveren, og opslag på tværs af virksomheder bliver afvist.</dd></div>
-    <div><dt>Mail kun med samtykke</dt><dd>Hver modtager har en kilde til sit samtykke, og hver mail har et afmeldingslink. Fundne leads får aldrig mail automatisk.</dd></div>
-    <div><dt>Nødstop</dt><dd>Ét tryk stopper planer, udgivelser og udsendelser for én eller alle virksomheder.</dd></div>
-    <div><dt>Alt står i loggen</dt><dd>Hver handling har tidspunkt, medarbejder og resultat.</dd></div>
-  </dl></div></section>
-<section class="band"><div class="in need"><div><h2>Forbind dine egne konti</h2><p class="lead">Planer, tekster, billeder og CRM virker uden. Udgivelse og tal kræver, at du har forbundet kontoen.</p></div>
-  <ul><li><b>Sociale medier</b><span>Facebook-side, Instagram-erhvervskonto og LinkedIn-virksomhedsside</span></li><li><b>Hjemmeside</b><span>WordPress til artikler, Search Console og Analytics til tal</span></li><li><b>Annoncer</b><span>Meta, Google og LinkedIn. Annoncekroner betales direkte til platformen</span></li><li><b>E-mail</b><span>Din egen mailkonto som afsender</span></li></ul></div></section>
-<section class="band end"><h2>Start med din første virksomhed</h2><a class="cta" href="../#marketing" data-app>Åbn SUCCESS MARKETING</a></section>
+<div class="hero"><img src="s.webp" alt="" width="673" height="1180"><div><h1>Sig målet.<br>Vi laver kampagnen.</h1><p>15 AI-medarbejdere tager opgaven fra idé til færdigt opslag. Du siger ja, før noget går ud.</p><a class="cta" href="../#marketing" data-app>Start en kampagne</a></div></div>
+<section class="demo"><div><h2>Holdet arbejder. Du siger ja.</h2><p>Tekst, billede og tidspunkt ligger klar på din telefon. Godkend med ét tryk, ret det, eller send det tilbage.</p></div>
+  <div class="card" role="img" aria-label="Eksempel på et opslag, der venter på godkendelse"><span class="tag">Eksempel: Instagram, i morgen 09.00</span><div><h3>Et rent kontor giver ro i hovedet.</h3><span class="b"><i>Godkend</i><i>Ret</i></span></div></div></section>
+<section class="gold"><h2>Fra én sætning til en hel kampagne</h2><div class="steps">
+  <div><h3>Du siger det</h3><p>"Skaf 20 erhvervskunder i Midtjylland." Mere skal der ikke til.</p></div>
+  <div><h3>Holdet planlægger</h3><p>Konkurrenter, målgruppe, kanaler og budget. Kilderne bliver gemt.</p></div>
+  <div><h3>Holdet laver det</h3><p>Opslag, billeder, mails, artikler og annoncer. En anden end den, der skrev, kontrollerer det.</p></div>
+  <div><h3>Du ser, hvad det gav</h3><p>Besøg, kunder og pris pr. kunde fra de konti, du har forbundet.</p></div></div></section>
+<section class="team"><h2>Femten på holdet</h2><ul id="hold"><li><b>Marketingchef</b>, strategi, <b>SEO</b>, sociale medier, <b>indhold</b>, tekst, <b>grafik</b>, video, <b>annoncer</b>, kundeemner, <b>salg</b>, mails, <b>konkurrenter</b>, tal og <b>brand</b>.</li></ul></section>
+<section><h2>Du har altid hånden på knappen</h2><div class="rules">
+  <div><h3>Dit ja først</h3><p>Nye virksomheder starter med, at alt skal godkendes. Du kan give holdet mere frihed senere.</p></div>
+  <div><h3>Loft over penge</h3><p>Annoncer har et loft pr. dag og pr. måned. Holdet kan foreslå et beløb, men aldrig selv hæve det.</p></div>
+  <div><h3>Hver virksomhed for sig</h3><p>Data, konti og regler bliver holdt adskilt.</p></div>
+  <div><h3>Kun mail med samtykke</h3><p>Alle mails har et afmeldingslink, og fundne kundeemner får aldrig mail automatisk.</p></div>
+  <div><h3>Dine egne konti</h3><p>Facebook, Instagram, LinkedIn, Google, WordPress og mail. Du forbinder dem selv, og annoncekroner betales direkte til platformen.</p></div>
+  <div><h3>Nødstop</h3><p>Ét tryk stopper alle planer, opslag og udsendelser.</p></div></div></section>
+<section class="end"><img src="s.webp" alt="" width="673" height="1180" loading="lazy"><h2>Hvad er dit mål?</h2><a class="cta" href="../#marketing" data-app>Start en kampagne</a></section>
 </main>
-<footer>SUCCESS MARKETING er en del af JARVIS. Adgang kræver en konto. <a href="../">Gå til JARVIS</a></footer>
+<footer><span>SUCCESS MARKETING. Powered by JARVIS AI.</span><span>Adgang kræver en konto i <a href="../">JARVIS</a></span></footer>
 <script>
 // På eget domæne ligger appen under /app/; i JARVIS ligger den én mappe oppe.
 if (!location.pathname.includes("/success-marketing/")) document.querySelectorAll("[data-app]").forEach((a) => { a.href = "/app/#marketing"; });

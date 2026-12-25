@@ -1,5 +1,14 @@
 # Changelog
 
+## v399 – SUCCESS MARKETING: nyt design fra bunden
+
+- **Nyt logo:** et S af ét blankt guldrør, tegnet i 3D. Det ligger i appen, på hjemmesiden og som ikon.
+- **Telefonen først:** bureauet fylder hele skærmen med sin egen menu i bunden: Forside, Kalender, Opgave, Indbakke og Mere. Pilen øverst går tilbage til JARVIS.
+- **Forsiden viser det, der venter på dit ja,** som selve opslaget med billede. Godkend, ret eller afvis med ét tryk. Derunder: det, der mangler et skub, de vigtigste tal og de næste syv dage.
+- **Danske navne** på alle sektioner, og formularer fylder først, når du åbner dem.
+- **Ny hjemmeside** i samme stil.
+- **Rettet:** begyndte man på næste opslag i kalenderen, mens det forrige blev gemt, kunne teksten forsvinde.
+
 ## v398 – SUCCESS MARKETING: nyt logo, ét login og levende kalender
 
 - **Forbind konti med ét login:** tryk Forbind ved Facebook og Instagram, LinkedIn, Meta Ads eller WordPress, log ind, og vælg side. Første gang hos Meta og LinkedIn registreres en app; guiden viser trinene. Appen advarer, før et login udløber.

@@ -4,9 +4,9 @@ import * as M from "../marketing.js";
 import * as K from "../marketing-calendar.js";
 import * as C from "../marketing-connect.js";
 import { jumps, preview } from "../marketing-inbox.js";
-import { logo } from "../marketing-logo.js";
+import { flat, logo } from "../marketing-logo.js";
+import { headline } from "../marketing-views.js";
 import { readFileSync } from "node:fs";
-import { icon, put } from "../success-marketing/build-logo.mjs";
 
 test("chatten kender marketingopgaver og lader resten være", () => {
   for (const t of ["lad SUCCESS MARKETING analysere konkurrenterne", "få Marketing Director til at analysere vores vækstmuligheder", "Tilføj denne virksomhed til SUCCESS MARKETING"]) assert.equal(M.marketingIntent(t), "sure", t);
@@ -91,17 +91,19 @@ test("forbindelser: status, udløb, forslag og returadresse", () => {
   assert.equal(C.fromLogin("?mk_fejl=Afbrudt").error, "Afbrudt");
 });
 
-test("logoet: ringen har et punkt pr. medarbejder, og kun de aktive lyser", () => {
-  const svg = logo(64, "t", { on: [0, 4], live: true });
-  assert.equal(svg.match(/<circle/g).length, 15);
-  assert.equal(svg.match(/class="on"/g).length, 2);
-  assert.ok(!logo(24, "u").includes("<circle"));
+test("logoet: ikonet er tegnet af samme form som i appen, og billederne findes både i appen og på siden", () => {
+  const at = (f) => new URL(`../${f}`, import.meta.url);
+  assert.equal(readFileSync(at("success-marketing/logo.svg"), "utf8"), flat());
+  const src = logo(44).match(/src="([^"]+)"/)[1], page = readFileSync(at("success-marketing/index.html"), "utf8"), css = readFileSync(at("marketing.css"), "utf8");
+  const files = [src, ...[...page.matchAll(/(?:src|href)="([\w./-]+\.(?:webp|svg|woff2))"/g)].map((m) => `success-marketing/${m[1]}`), ...[...page.matchAll(/url\(([\w./-]+)\)/g)].map((m) => `success-marketing/${m[1]}`), ...[...css.matchAll(/url\(([\w./-]+)\)/g)].map((m) => m[1])];
+  assert.ok(files.length > 6);
+  for (const f of files) assert.ok(readFileSync(at(f)).length > 300, f);
 });
 
-test("siden og ikonet bruger samme logo som appen (kør success-marketing/build-logo.mjs efter en ændring)", () => {
-  const read = (f) => readFileSync(new URL(`../success-marketing/${f}`, import.meta.url), "utf8");
-  assert.equal(read("logo.svg"), icon());
-  assert.equal(put(read("index.html")), read("index.html"));
+test("forsiden: det, der venter, står øverst som opslaget selv, og tekst fra nettet er kun tekst", () => {
+  assert.equal(headline({ body: "Et rent kontor giver ro i hovedet. Ring til os i dag." }), "Et rent kontor giver ro i hovedet.");
+  assert.ok(headline({ body: "ord ".repeat(60) }).length <= 92);
+  assert.equal(headline(null), "");
 });
 
 test("genveje kommer kun af korte ord, og forhåndsvisningen kan ikke køre kode", () => {

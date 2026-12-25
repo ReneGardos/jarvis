@@ -114,7 +114,9 @@ async def run(p, name, viewport):
         if wide:
             await page.click(f"[data-sec='{sec}']")
         else:
-            await page.select_option("[data-section]", sec)
+            # telefonen har sin egen menu i bunden; resten ligger under Mere
+            await page.click(".mk-tabs [data-do='menu']")
+            await page.click(f".mk-menu [data-sec='{sec}']")
         await page.wait_for_function("(t) => document.querySelector('.mk-body')?.innerHTML.includes(t)", arg=SECTIONS[sec])
         await page.wait_for_timeout(120)
 
@@ -157,7 +159,9 @@ async def run(p, name, viewport):
             await cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
         await page.wait_for_function("() => !document.querySelector('.mk-ghost')")
 
-    assert "POWERED BY JARVIS AI" in await page.inner_text(".mk-head")
+    assert "Powered by JARVIS AI" in await page.text_content(".mkt")
+    if not wide:
+        assert await page.evaluate("[...document.querySelectorAll('.top, .dock')].every(e => !e.offsetParent)"), "bureauet skal fylde hele telefonen"
     await page.select_option(".mk-pick select", "1")   # listen er alfabetisk; vælg Success Cleaning ApS
     await page.wait_for_selector("text=Aktive kampagner")
     for sec in SECTIONS:
@@ -183,14 +187,20 @@ async def run(p, name, viewport):
     await page.click("[data-do='approve']")
     await page.wait_for_selector("text=Udgives nu")
     assert any(c[1] == f"/api/approvals/{ap['id']}/approve" for c in calls)
-    await page.click("[data-do='stop-all']")
+    if not wide:
+        await page.click(".mk-tabs [data-do='menu']")
+    await page.click("[data-do='stop-all'] >> visible=true")
     assert await sent("POST", "/stop") == {"on": True}
+    if not wide:
+        await page.click(".mk-tabs [data-do='menu']")
+        await page.click(".mk-tabs [data-do='ask-open']")
     await page.fill("#mkAsk", "Lav et opslag om vinduer")
     await page.press("#mkAsk", "Enter")
     assert await sent("POST", "/ask") == {"text": "Lav et opslag om vinduer", "business_id": 1}
     await page.wait_for_selector(".mk-note:has-text('er i gang')")
     # ny kampagne
     await goto("campaigns")
+    await page.click("[data-key='fold-campaign'] > summary")
     f = "form[data-form='campaign']"
     await page.fill(f"{f} [name=name]", "Forår")
     await page.fill(f"{f} [name=goal]", "20 nye kunder")
@@ -226,8 +236,10 @@ async def run(p, name, viewport):
     if SHOTS:
         await page.screenshot(path=str(SHOTS / f"mk-{name}-preview.png"))
     # et kort ord i feltet øverst er en genvej
+    if not wide:
+        await page.click(".mk-tabs [data-do='ask-open']")
     await page.fill("#mkAsk", "indbak")
-    await page.click("#mkJump >> text=Gå til Inbox")
+    await page.click("#mkJump >> text=Gå til Indbakke")
     await page.wait_for_selector(".mk-inbox")
     assert await page.input_value("#mkAsk") == ""
     # kalenderen: træk et opslag til en anden dag, skift visning, og opret på dagen

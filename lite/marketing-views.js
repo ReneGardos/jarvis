@@ -1,7 +1,7 @@
 // SUCCESS MARKETING: de 18 sektioners indhold som HTML ud fra data. Ren tegning – hentning og knapper bor i marketing-ui.js.
 // Al tekst fra serveren går gennem esc(): den kan være skrevet af en model eller hentet fra nettet.
 import { esc } from "./core.js";
-import { calendar } from "./marketing-calendar.js";
+import { calendar, dkey, shift } from "./marketing-calendar.js";
 import { connectGrid, pickPanel } from "./marketing-connect.js";
 import { inboxView } from "./marketing-inbox.js";
 import { md as mdToHtml } from "./md.js";
@@ -10,6 +10,8 @@ import { CONTENT_TONE, GROUPS, PHASE_TONE, SECTIONS, bar, dt, day, delta, fmt, j
 const dot = (t = "idle", text = "") => `<span class="mk-st ${t}"><i aria-hidden="true"></i>${esc(text)}</span>`;
 const btn = (act, label, { id = "", cls = "", extra = "" } = {}) => `<button type="button" class="mk-btn ${cls}" data-do="${act}"${id !== "" ? ` data-id="${esc(String(id))}"` : ""} ${extra}>${label}</button>`;
 const card = (title, body, { side = "", cls = "" } = {}) => `<section class="mk-card ${cls}">${title || side ? `<header><h3>${title}</h3>${side}</header>` : ""}${body}</section>`;
+/** En formular, der først fylder noget, når man skal bruge den. */
+const fold = (key, title, body, open = false) => `<details class="mk-fold" data-key="fold-${key}" ${open ? "open" : ""}><summary class="mk-btn gold">${title}</summary><section class="mk-card">${body}</section></details>`;
 const empty = (t) => `<p class="mk-empty">${t}</p>`;
 const field = (name, label, value = "", { type = "text", ph = "", help = "", attr = "" } = {}) => `<label class="mk-f"><span>${esc(label)}</span>${type === "area"
   ? `<textarea name="${name}" rows="4" placeholder="${esc(ph)}" ${attr}>${esc(value ?? "")}</textarea>` : `<input name="${name}" type="${type}" value="${esc(value ?? "")}" placeholder="${esc(ph)}" ${attr}>`}${help ? `<small>${esc(help)}</small>` : ""}</label>`;
@@ -47,23 +49,63 @@ function liveBar(s) {
   return `<div class="mk-live" data-key="live" role="status">${list.slice(0, 5).map((t) => `<button type="button" data-key="live-${esc(t.agent)}" data-do="task" data-id="${t.job_id}" data-goto="employees"><i aria-hidden="true"></i><b>${esc(s.names[t.agent] || t.agent)}</b><span>${esc(t.title.split("\n")[0].slice(0, 90))}</span></button>`).join("") || `<button type="button" data-do="goto" data-id="director"><i aria-hidden="true"></i><b>AI Marketing Director</b><span>Fordeler opgaverne</span></button>`}</div>`;
 }
 
-/** Rammen: logo, valg af virksomhed, nødstop, menu og sektionens indhold. */
+const IC = { home: "M4 11l8-7 8 7v9h-5v-6H9v6H4z", cal: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", plus: "M12 5v14M5 12h14", msg: "M4 5h16v11H10l-5 4v-4H4z", more: "M5 12h.01M12 12h.01M19 12h.01", back: "M15 5l-7 7 7 7", x: "M6 6l12 12M18 6L6 18", pen: "M4 20l1-5L16 4l4 4L9 19zM14 6l4 4" };
+const ico = (k, w = 1.8) => `<svg class="mk-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
+const n1 = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/** Menuen i bunden på telefonen. Resten af sektionerne ligger under Mere. */
+function tabs(s, wait, unread) {
+  const t = (id, icon, label, n = 0) => `<button type="button" data-do="goto" data-id="${id}" ${s.section === id && !s.menu ? 'aria-current="page"' : ""}>${ico(icon)}<span>${label}</span>${n ? `<em>${n}</em>` : ""}</button>`;
+  return `<nav class="mk-tabs" aria-label="Genveje">${t("overview", "home", "Forside", wait)}${t("calendar", "cal", "Kalender")}<button type="button" class="ask" data-do="ask-open" aria-expanded="${!!s.askOpen}">${ico(s.askOpen ? "x" : "plus", 2.2)}<span>Opgave</span></button>${t("inbox", "msg", "Indbakke", unread)}
+    <button type="button" data-do="menu" aria-expanded="${!!s.menu}" ${s.menu || !["overview", "calendar", "inbox"].includes(s.section) ? 'aria-current="page"' : ""}>${ico("more", 3)}<span>Mere</span></button></nav>`;
+}
+const stopBtn = (s) => `<button type="button" class="mk-btn stop ${s.home?.stopped ? "on" : ""}" data-do="stop-all" aria-pressed="${!!s.home?.stopped}">${s.home?.stopped ? "Slå nødstop fra" : "Nødstop"}</button>`;
+const secBtn = (x, s, n) => `<button type="button" data-sec="${x.id}" ${x.id === s.section ? 'aria-current="page"' : ""}><b>${x.name}</b><small>${x.about}</small>${n ? `<em>${n}</em>` : ""}</button>`;
+
+/** Rammen: virksomhed øverst, sektionens indhold, og menuen (i siden på computer, i bunden på telefon). */
 export function frame(s, body) {
   const sec = SECTIONS.find((x) => x.id === s.section), b = s.biz;
-  const wait = (s.home?.businesses || []).find((x) => x.id === b?.id)?.waiting || 0;
-  return `<header class="mk-head"><div class="mk-brand">${s.logo}<div><strong>SUCCESS MARKETING</strong><small>POWERED BY JARVIS AI</small></div></div>
-    <div class="mk-tools">${s.home?.businesses?.length ? `<label class="mk-pick"><span class="mk-sr">Virksomhed</span><select data-pick>${s.home.businesses.map((x) => `<option value="${x.id}" ${x.id === b?.id ? "selected" : ""}>${esc(x.name)}${x.archived ? " (arkiveret)" : ""}</option>`).join("")}</select></label>` : ""}
-      ${btn("new-business", "Tilføj virksomhed")}
-      <button type="button" class="mk-btn stop ${s.home?.stopped ? "on" : ""}" data-do="stop-all" aria-pressed="${!!s.home?.stopped}">${s.home?.stopped ? "Slå nødstop fra" : "Nødstop"}</button></div></header>
-    ${s.home?.stopped ? `<p class="mk-note bad" role="status">Nødstoppet er slået til for alle virksomheder. Intet udgives, sendes eller startes.</p>` : b?.stopped ? `<p class="mk-note bad" role="status">Nødstoppet er slået til for ${esc(b.name)}. ${btn("stop-biz", "Slå fra", { extra: 'data-on="0"' })}</p>` : ""}
-    <form class="mk-ask" data-form="ask"><label class="mk-sr" for="mkAsk">Opgave til Marketing Director</label><textarea id="mkAsk" name="text" rows="1" required minlength="2" placeholder="${b ? `Giv Marketing Director en opgave for ${esc(b.name)}` : "Tilføj Success Cleaning ApS til SUCCESS MARKETING"}"></textarea>
+  const wait = (s.home?.businesses || []).find((x) => x.id === b?.id)?.waiting || 0, front = s.section === "overview" && b && !s.open?.newBusiness;
+  return `<header class="mk-head"><button type="button" class="mk-back" data-do="page" data-id="home" aria-label="Tilbage til JARVIS">${ico("back", 2)}</button>
+      <div class="mk-brand">${s.logo}<div><strong>success marketing</strong><small>Powered by JARVIS AI</small></div></div>
+      ${s.home?.businesses?.length ? `<label class="mk-pick"><span class="mk-sr">Virksomhed</span><select data-pick>${s.home.businesses.map((x) => `<option value="${x.id}" ${x.id === b?.id ? "selected" : ""}>${esc(x.name)}${x.archived ? " (arkiveret)" : ""}</option>`).join("")}</select></label>` : ""}
+      <div class="mk-tools">${btn("new-business", "Tilføj virksomhed")}${stopBtn(s)}</div></header>
+    ${s.home?.stopped ? `<div class="mk-note bad" role="status">Nødstoppet er slået til for alle virksomheder. Intet udgives, sendes eller startes.</div>` : b?.stopped ? `<div class="mk-note bad" role="status">Nødstoppet er slået til for ${esc(b.name)}. ${btn("stop-biz", "Slå fra", { extra: 'data-on="0"' })}</div>` : ""}
+    <div class="mk-asks ${s.askOpen || !b ? "open" : ""}"><form class="mk-ask" data-form="ask"><label for="mkAsk">Hvad skal holdet lave?</label><textarea id="mkAsk" name="text" rows="1" required minlength="2" placeholder="${b ? "Fx: Lav en kampagne, der skaffer 20 nye kunder" : "Tilføj Success Cleaning ApS til SUCCESS MARKETING"}"></textarea>
       <button class="mk-btn gold" ${s.asking ? "disabled" : ""}>${s.asking ? "Sender …" : "Send"}</button></form>
-    <div class="mk-jump" id="mkJump" data-keep></div>
+    <div class="mk-jump" id="mkJump" data-keep></div></div>
     ${s.flash ? `<div class="mk-note ${s.flash.tone || ""}" role="status">${s.flash.html || esc(s.flash.text)}${btn("flash", "Luk")}</div>` : ""}
-    ${liveBar(s)}
-    <div class="mk-main"><nav class="mk-nav" aria-label="Sektioner"><label class="mk-navsel"><span class="mk-sr">Sektion</span><select data-section>${GROUPS.map((g) => `<optgroup label="${g}">${SECTIONS.filter((x) => x.group === g).map((x) => `<option value="${x.id}" ${x.id === s.section ? "selected" : ""}>${x.name}</option>`).join("")}</optgroup>`).join("")}</select></label>
-      <div class="mk-navlist">${GROUPS.map((g) => `<div><span>${g}</span>${SECTIONS.filter((x) => x.group === g).map((x) => `<button type="button" data-sec="${x.id}" ${x.id === s.section ? 'aria-current="page"' : ""}>${x.name}${x.id === "overview" && wait ? `<em>${wait}</em>` : ""}</button>`).join("")}</div>`).join("")}</div></nav>
-      <div class="mk-body" data-key="sec-${s.section}-${b?.id || 0}" data-body><div class="mk-title"><h2>${sec.name}</h2><p>${sec.about}</p></div>${body}</div></div>`;
+    <div class="mk-main"><nav class="mk-nav" aria-label="Sektioner"><div class="mk-navlist">${GROUPS.map((g) => `<div><span>${g}</span>${SECTIONS.filter((x) => x.group === g).map((x) => secBtn(x, s, x.id === "overview" ? wait : 0)).join("")}</div>`).join("")}</div></nav>
+      <div class="mk-body ${front ? "front" : ""}" data-key="sec-${s.section}-${b?.id || 0}" data-body>${front ? "" : `<div class="mk-title"><h2>${sec.name}</h2><p>${sec.about}</p></div>`}${liveBar(s)}${body}</div></div>
+    <div class="mk-menu" ${s.menu ? "" : "hidden"} role="dialog" aria-label="Alle sektioner">${GROUPS.map((g) => `<div><h3>${g}</h3>${SECTIONS.filter((x) => x.group === g).map((x) => secBtn(x, s, 0)).join("")}</div>`).join("")}
+      <div class="mk-row">${btn("new-business", "Tilføj virksomhed")}${stopBtn(s)}</div><p class="mk-powered">success marketing<small>Powered by JARVIS AI</small></p></div>
+    ${b ? tabs(s, wait, s.unread || 0) : ""}`;
+}
+
+/** Den første sætning bruges som overskrift, så kortet kan læses på et øjeblik. */
+export const headline = (c) => { const t = String(c?.title || c?.body || "").trim().split("\n")[0], m = t.match(/^.{12,}?[.!?](?=\s|$)/); const x = m ? m[0] : t; return x.length > 90 ? `${x.slice(0, 88).trimEnd()} …` : x; };
+const when = (c) => (c?.scheduled_at ? dt(c.scheduled_at) : "Udgives, når du siger ja");
+
+/** Det øverste på forsiden: det, der venter på et ja, vist som det opslag, det er. */
+function nextUp(s, d) {
+  const a = d.approvals[0], c = a && (d.content || []).find((x) => x.id === a.args.content_id), pic = c?.media?.[0]?.asset_id, n = d.approvals.length;
+  if (!a) return `<section class="mk-next calm" data-key="next-0"><div class="mk-pic"><img src="marketing-img/s-stor.webp" alt=""></div><div class="mk-over"><h2>Intet venter på dig</h2><p>Giv holdet en opgave, så ligger resultatet her til dit ja.</p><div class="mk-row"><button type="button" class="mk-btn gold" data-do="ask-open">Giv en opgave</button></div></div></section>`;
+  return `<section class="mk-next ${pic ? "" : "plain"}" data-key="next-${a.id}">${pic ? `<div class="mk-pic"><img data-asset="${pic}" alt=""></div>` : ""}
+    <div class="mk-tag">${c ? `<i class="mk-pf ${esc(c.platform)}" aria-hidden="true">${esc({ facebook: "f", instagram: "ig", linkedin: "in", wordpress: "w" }[c.platform] || "•")}</i>${esc(when(c))}` : esc(a.agent_name)}${n > 1 ? `<span>1 af ${n}</span>` : ""}</div>
+    <div class="mk-over"><h2>${esc(c ? headline(c) : a.summary)}</h2><p>${esc(a.reason)}</p>
+      <div class="mk-row">${btn("approve", a.kind === "annonce" ? "Godkend beløbet" : "Godkend", { id: a.id, cls: "gold" })}${a.args.content_id ? `<button type="button" class="mk-btn round" data-do="content" data-id="${a.args.content_id}" aria-label="Se og ret teksten">${ico("pen")}</button>` : ""}<button type="button" class="mk-btn round" data-do="reject" data-id="${a.id}" aria-label="Afvis">${ico("x")}</button></div></div></section>`;
+}
+/** De næste syv dage: hvad kommer ud, og hvor er der hul. */
+function weekStrip(d) {
+  const from = dkey(new Date());
+  return `<section class="mk-strip" data-key="strip"><header><h3>De næste syv dage</h3>${btn("goto", "Kalender", { id: "calendar", cls: "text" })}</header><div>${[0, 1, 2, 3, 4, 5, 6].map((i) => {
+    const k = shift(from, i), list = (d.content || []).filter((c) => c.scheduled_at && dkey(new Date(c.scheduled_at)) === k), t = new Date(k + "T12:00:00"), pic = list.map((c) => c.media?.[0]?.asset_id).find(Boolean);
+    return `<button type="button" data-do="day-open" data-id="${k}" class="${list.length ? "has" : ""}" aria-label="${esc(t.toLocaleDateString("da-DK", { weekday: "long", day: "numeric", month: "long" }))}, ${n1(list.length, "opslag", "opslag")}"><small>${i ? t.toLocaleDateString("da-DK", { weekday: "short" }).replace(".", "") : "I dag"}</small><b>${t.getDate()}</b><span>${pic ? `<img data-asset="${pic}" alt="">` : list.length ? list.length : "+"}</span></button>`; }).join("")}</div></section>`;
+}
+/** Andet, der mangler et skub. Hver linje fører derhen, hvor det klares. */
+function todoRows(o, waiting) {
+  const c = o.content || {}, rows = [[Math.max(0, waiting - 1), "mere venter på dit ja", "mere venter på dit ja", "social"], [o.unread, "ny kommentar", "nye kommentarer", "inbox"], [c.reviewed, "kontrolleret tekst kan planlægges", "kontrollerede tekster kan planlægges", "social"], [c.failed, "udgivelse fejlede", "udgivelser fejlede", "social"], [c.uncertain, "udgivelse skal du selv tjekke", "udgivelser skal du selv tjekke", "social"], [o.pipeline?.due, "kunde skal følges op i dag", "kunder skal følges op i dag", "crm"]].filter((r) => r[0]);
+  return rows.length ? `<section class="mk-todo" data-key="todo">${rows.map(([n, one, many, id]) => `<button type="button" data-do="goto" data-id="${id}"><b>${n}</b><span>${n === 1 ? one : many}</span>${ico("back", 2)}</button>`).join("")}</section>` : "";
 }
 
 export const businessForm = (b = {}) => form("business", `<div class="mk-grid2">${field("name", "Navn", b.name, { attr: "required maxlength=120" })}${field("cvr", "CVR-nummer", b.cvr, { ph: "8 cifre" })}${field("website", "Hjemmeside", b.website, { ph: "https://…" })}
@@ -74,12 +116,12 @@ export const businessForm = (b = {}) => form("business", `<div class="mk-grid2">
 
 const VIEWS = {
   overview(s, d) {
-    const act = (s.home.active || []).filter((t) => t.business_id === s.biz.id), todo = waitingLine(d.dash);
-    return `${todo.length ? card("Det næste, du skal se på", `<ul class="mk-list">${todo.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`) : ""}
+    const nums = d.dash.report.kpis.filter((k) => typeof k.value === "number"), rest = d.approvals.slice(1);
+    return `<div class="mk-frontgrid">${nextUp(s, d)}<div>${todoRows(d.dash, d.approvals.length)}${nums.length ? `<section class="mk-big" data-key="big">${kpiRow(nums, 3)}${btn("goto", "Se alle tal", { id: "analytics", cls: "text" })}</section>` : `<p class="mk-note">Tallene kommer, når du har forbundet virksomhedens konti. ${btn("goto", "Forbind konti", { id: "settings" })}</p>`}</div></div>
+      ${weekStrip(d)}
       ${s.biz.missing?.length ? `<p class="mk-note">Profilen mangler ${esc(s.biz.missing.join(", "))}. ${btn("goto", "Udfyld profilen", { id: "business" })}</p>` : ""}
-      ${kpiRow(d.dash.report.kpis, 8)}
+      ${rest.length ? card("Venter også på dig", approvals(rest)) : ""}
       ${d.an?.series.points.length ? card(esc(d.an.series.label), lineChart({ points: d.an.series.points, label: d.an.series.label, unit: d.an.report.kpis.find((x) => x.key === d.an.series.key)?.unit || "", from: d.an.report.from, to: d.an.report.to }), { side: `<label class="mk-inl"><span class="mk-sr">Nøgletal</span><select data-series>${d.an.daily.map((x) => `<option value="${x}" ${x === d.an.series.key ? "selected" : ""}>${esc(d.an.labels[x])}</option>`).join("")}</select></label>` }) : ""}
-      <div class="mk-grid2">${card("Godkendelser", approvals(d.approvals))}${card("Arbejder lige nu", act.length ? act.map((t) => `<div class="mk-line"><span><b>${esc(s.names[t.agent] || "AI Marketing Director")}</b> ${esc(t.title)}</span>${dot(jobTone(t.status), jobText(t.status))}</div>`).join("") : empty("Ingen medarbejdere er i gang. Giv en opgave i feltet øverst."))}</div>
       ${card("Aktive kampagner", d.dash.campaigns.length ? d.dash.campaigns.map((c) => campCard(c, s)).join("") : empty("Ingen aktive kampagner."), { side: btn("goto", "Ny kampagne", { id: "campaigns" }) })}`;
   },
   director(s, d) {
@@ -146,7 +188,7 @@ const VIEWS = {
   crm(s, d) {
     return `${d.crm.pipeline.due ? `<p class="mk-note">${d.crm.pipeline.due} leads skal følges op i dag eller før.</p>` : ""}${s.open.deal ? dealCard(s, d) : ""}
       <div class="mk-board">${d.crm.pipeline.stages.map((st) => { const l = d.crm.deals.filter((x) => x.stage === st.key); return `<div class="mk-col" data-key="st-${st.key}" data-drop data-kind="deal" data-stage="${st.key}"><h4>${esc(st.name)} <small>${st.count}${st.value_dkk ? `, ${fmt(st.value_dkk, "kr")}` : ""}</small></h4>${l.slice(0, 30).map(dealRow).join("") || empty("Tomt")}</div>`; }).join("")}</div>
-      ${card("Ny virksomhed", form("lead", `<div class="mk-grid2">${field("name", "Navn", "", { attr: "required minlength=2" })}${field("cvr", "CVR")}${field("industry", "Branche")}${field("city", "By")}${field("website", "Hjemmeside")}${field("phone", "Telefon")}${field("value_dkk", "Værdi i kr.", "", { type: "number", attr: "min=0" })}${field("category", "Kategori")}</div>${field("note", "Note", "", { type: "area" })}`, "Gem i CRM"))}`;
+      ${fold("lead", "Ny kunde", form("lead", `<div class="mk-grid2">${field("name", "Navn", "", { attr: "required minlength=2" })}${field("cvr", "CVR")}${field("industry", "Branche")}${field("city", "By")}${field("website", "Hjemmeside")}${field("phone", "Telefon")}${field("value_dkk", "Værdi i kr.", "", { type: "number", attr: "min=0" })}${field("category", "Kategori")}</div>${field("note", "Note", "", { type: "area" })}`, "Gem i CRM"))}`;
   },
   email(s, d) {
     const e = d.email, on = e.subscribers.filter((x) => x.status === "active"), tags = [...new Set(on.flatMap((x) => x.tags))], m = e.mailings.find((x) => x.id === s.open.mail);
@@ -157,7 +199,7 @@ const VIEWS = {
       ${card("Mails", e.mailings.length ? e.mailings.map((x) => `<article class="mk-item"><div class="mk-top"><b>${esc(x.name)}</b>${dot(["sending", "active", "scheduled"].includes(x.status) ? "live" : x.status === "sent" ? "ok" : x.status === "awaiting" ? "warn" : "idle", `${x.kind_name}: ${x.status_name}`)}</div><p>${esc(x.subject || "Uden emne")}</p>
         <p>${x.stats.sent} sendt${x.stats.failed ? `, ${x.stats.failed} fejlede eller uvisse` : ""}${x.stats.clicked !== null ? `, ${x.stats.clicked} klikkede` : ""}${x.stats.clicked !== null && Object.keys(x.stats.variants).length > 1 ? ` (${Object.entries(x.stats.variants).map(([k, v]) => `${k.toUpperCase()}: ${v.clicked} af ${v.sent}`).join(", ")})` : ""}</p>
         <div class="mk-row">${["draft", "awaiting", "paused"].includes(x.status) ? `${x.kind !== "template" ? btn("mail-send", x.kind === "flow" ? "Start flowet" : `Send til ${x.audience}`, { id: x.id, cls: "gold", extra: x.problem ? `disabled title="${esc(x.problem)}"` : "" }) : ""}${btn("mail", "Ret", { id: x.id })}` : ""}${["scheduled", "sending", "active"].includes(x.status) ? btn("mail-pause", "Stop", { id: x.id }) : ""}${btn("mail-copy", "Lav kopi", { id: x.id })}</div></article>`).join("") : empty("Ingen mails endnu."))}
-      ${card("Tilføj modtagere", form("subs", `${field("list", "Én pr. linje", "", { type: "area", ph: "Eva Holm; eva@firma.dk", attr: "required" })}<div class="mk-grid2">${field("consent_source", "Hvordan gav de samtykke?", "", { ph: "Fx Tilmelding på hjemmesiden", attr: "required minlength=5" })}${field("consent_at", "Hvornår?", "", { type: "date" })}${field("tags", "Mærker", "", { ph: "kunder, erhverv" })}</div>`, "Tilføj"))}
+      ${fold("subs", "Tilføj modtagere", form("subs", `${field("list", "Én pr. linje", "", { type: "area", ph: "Eva Holm; eva@firma.dk", attr: "required" })}<div class="mk-grid2">${field("consent_source", "Hvordan gav de samtykke?", "", { ph: "Fx Tilmelding på hjemmesiden", attr: "required minlength=5" })}${field("consent_at", "Hvornår?", "", { type: "date" })}${field("tags", "Mærker", "", { ph: "kunder, erhverv" })}</div>`, "Tilføj"))}
       ${card(`Modtagere (${e.subscribers.length})`, e.subscribers.length ? `<div class="mk-scroll"><table><thead><tr><th>E-mail</th><th>Status</th><th>Samtykke</th><th></th></tr></thead><tbody>${e.subscribers.slice(0, 200).map((x) => `<tr><td>${esc(x.name)} ${esc(x.email)}</td><td>${x.status === "active" ? "Aktiv" : "Afmeldt"}</td><td>${esc(x.consent_source)}, ${day(x.consent_at)}</td><td>${x.status === "active" ? btn("sub-off", "Afmeld", { id: x.id }) : ""}${btn("sub-del", "Slet", { id: x.id })}</td></tr>`).join("")}</tbody></table></div>` : empty("Ingen modtagere endnu."))}`;
   },
   campaigns(s, d) {
@@ -167,7 +209,7 @@ const VIEWS = {
       ${s.open.content !== undefined ? contentEditor(s, d) : ""}${card(`Indhold (${c.content.length})`, c.content.map((x) => contentRow(x)).join("") || empty("Intet indhold endnu."))}
       ${c.ads.length ? card("Annoncer", c.ads.map((a) => `<div class="mk-line"><span>${esc(a.name)}</span>${dot("idle", a.status_name)}</div>`).join(""), { side: btn("goto", "Advertising", { id: "ads" }) }) : ""}${c.mailings.length ? card("Mails", c.mailings.map((a) => `<div class="mk-line"><span>${esc(a.name)}</span>${dot("idle", a.status_name)}</div>`).join(""), { side: btn("goto", "Email Marketing", { id: "email" }) }) : ""}
       ${card("Resultater", kpiRow(c.report.kpis, 6))}${c.result ? card("Konklusion", md(c.result)) : ""}`;
-    return `${card("Ny kampagne", form("campaign", `<div class="mk-grid2">${field("name", "Navn", "", { attr: "required" })}${field("geography", "Område", s.biz.geography)}${field("budget_dkk", "Budget i alt, kr.", "", { type: "number", attr: "min=0" })}${field("audience", "Målgruppe", (s.biz.audiences || []).join(", "))}${field("start_on", "Start", "", { type: "date" })}${field("end_on", "Slut", "", { type: "date" })}</div>${field("goal", "Mål", "", { type: "area", ph: "Fx: 20 nye erhvervskunder til vinduespolering", attr: "required" })}
+    return `${fold("campaign", "Ny kampagne", form("campaign", `<div class="mk-grid2">${field("name", "Navn", "", { attr: "required" })}${field("geography", "Område", s.biz.geography)}${field("budget_dkk", "Budget i alt, kr.", "", { type: "number", attr: "min=0" })}${field("audience", "Målgruppe", (s.biz.audiences || []).join(", "))}${field("start_on", "Start", "", { type: "date" })}${field("end_on", "Slut", "", { type: "date" })}</div>${field("goal", "Mål", "", { type: "area", ph: "Fx: 20 nye erhvervskunder til vinduespolering", attr: "required" })}
       <div class="mk-f"><span>Kanaler</span><div class="mk-row">${CH.map((k) => check("channels", k, plat(k), ["facebook", "instagram", "linkedin"].includes(k))).join("")}</div></div><div class="mk-grid2">${select("kpi", "Målepunkt", [["", "Intet"], ["leads", "Leads"], ["sessions", "Besøg på hjemmesiden"], ["conversions", "Konverteringer"], ["revenue", "Omsætning"]])}${field("target", "Måltal", "", { type: "number", attr: "min=0" })}</div>`, "Opret og sæt i gang"))}
       ${card("Kampagner", d.campaigns.length ? d.campaigns.map((x) => campCard(x, s)).join("") : empty("Ingen kampagner endnu."))}`;
   },
