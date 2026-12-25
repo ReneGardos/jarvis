@@ -1,5 +1,12 @@
 # Changelog
 
+## v404 – Styring: se og styr dine computere fra telefon, tablet og computer
+- **Ét kontrolcenter:** Siden Computer er blevet til Styring. Se computerens skærm live, tryk, skriv, rul og zoom – og giv ordrer med stemmen.
+- **Fortsæt overalt:** Start på telefonen, følg med på tabletten, og tag styringen på computeren. Opgaver, agenter og godkendelser er de samme alle steder.
+- **Windows og Linux:** Hjælperen virker nu også dér, og en server i skyen kan få sin egen virtuelle skærm.
+- **Nødstop, pause og rettigheder:** Stop alt med ét tryk, sæt opgaver på pause, og vælg pr. computer, hvad Jarvis må.
+- **Filer:** Hent, læg op, omdøb og ryd op i de mapper, computeren deler.
+
 ## v403 – Ny samtalemenu: overskuelig, hurtig at finde rundt i, og flere funktioner
 
 - **Nyt udseende:** Hver samtale viser nu, hvilken assistent den er med (ikon), titel, et kort uddrag af det seneste svar og tidspunktet. Den samtale, du er i, er markeret med en streg. Værktøjskald og tabelstreger vises ikke længere som uddrag.
