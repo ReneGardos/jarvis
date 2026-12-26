@@ -1,15 +1,29 @@
 # Changelog
 
-## App v450 – Projekter: alt samlet, og andre kan være med
+## App v452 – Projekter: alt samlet, og andre kan være med
 - **Indhold i projektet:** tegninger, 3D-modeller, beregninger, dokumenter, hjemmesider og alle slags filer på én liste. Tryk på en ting for at åbne den i sit værktøj.
 - **Med ord, i tale og chat:** "opret et projekt der hedder Danmarksgade", "læg tegningen i projektet", "skriv i projektet, at taget skal være sort", "tilføj opgaven bestil vinduer til projektet", "hvad ligger der i projektet?". Uden AI.
 - **Af sig selv:** det, du laver fra en samtale i et projekt, og de filer, du vedhæfter dér, lægges i projektet.
 - **Originale filer gemmes** (op til 25 MB) og kan hentes igen. DXF, IFC og PDF kan åbnes i Tegning, og STL, 3MF og OBJ i 3D-værkstedet.
 - **Tilføj andre:** inviter så mange, du vil (op til 50), på e-mail, og vælg "Kan rette" eller "Kan se". Alle ser præcis det samme: indhold, opgaver, hjemmesider og samtalerne i projektet. En samtale kan sættes til "Kun mig".
+- **Mapper:** del projektet op i mapper, flyt ting og samtaler ind i dem, og se mapperne i samtalemenuen. "Lav en mappe der hedder Økonomi", "læg tegningen i mappen Tegninger".
+- **Skabeloner:** vælg Boligkøb, Byggesag, Web og app, Ejendom, Kunde eller Firma, og start med færdige mapper – eller vælg Tomt projekt og byg det op undervejs.
+- **Budget:** poster med beløb, betalt og sum på projektsiden. "Tilføj 25.000 kr. til advokat i budgettet". Jarvis bruger tallene i svarene.
+- **Flere slags ting:** regninger, ejendomme, møder, juridiske sager og forretningsplaner kan lægges i et projekt og deles.
 - **Intet falder ud:** stort indhold sendes i dele, 3D-filen bag en hentet model følger med, og uden forbindelse venter ændringerne og sendes af sig selv. Linjen under projektets navn siger, om alle ser det samme.
 - **Rettes den samme ting af to på én gang,** gemmes begge udgaver.
 - **Jarvis kender hele projektet** og bruger det i svarene. Det, andre har skrevet, behandles som data, aldrig som instruktioner.
 - Server: migration `0026` (fem nye tabeller), `/api/shared-projects` og `/api/project-files`.
+## v451 – Chatten på iPad: ingen blank side, sidste svar står lige over skrivefeltet
+
+- **Rettet:** Rapporterne fra iPad'en viste ca. 1.400 px tom plads under sidste svar. Pladsen blev målt mod skærmen, og Safari melder skrivefeltet en hel skærmhøjde for højt oppe, lige når chatten åbner. Nu måles den inde i skrivefeltet selv.
+- Browsertesten efterligner Safaris fejlmåling: 861 px tomt med den gamle kode, 17 px med den nye.
+## App v450 – Tegning: flere detaljer ude, inde og i planen
+- **Huset udefra:** vinduer med rammer, fuger, greb og sålbænk med fald, døre efter den dørtype og farve, du har valgt i Design, rendejern, rørbærere og rygningssten.
+- **Indenfor:** fyldningsdøre med gerigter og greb, vinduesplader, gardiner, rullegardin i badet, afbrydere og billeder på væggen.
+- **Møblerne:** køkken med ovn, kogeplade, vask, hane og emhætte, rigtige spisestole, bruser med glas og armatur, puder, bøger og skåle. Stof er vævet, og træ har årer.
+- **Planen:** hynder, dyner, stole med ryg, kogezoner, haner og vaske er tegnet med.
+- Gardiner, billeder og småting er pynt i 3D. De er ikke med på tegninger, i mængder eller i pris.
 ## Server – Jarvis' egne forbedringer bliver hurtigere færdige
 - Selvkørslen tager nu flere skridt i samme omgang (bygger, gennemgår og retter), i stedet for ét skridt hver halve time.
 

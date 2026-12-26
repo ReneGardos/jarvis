@@ -5,6 +5,11 @@
 - Ny slags ting: en post i `SLAGS` i `lite/projekt.js` (og i `KINDS` i `backend/app/services/sharing.py`, `DELES` i `lite/deling.js`, hvis den skal kunne deles).
 - Originale filer: IndexedDB under `pf:<id>` og på serveren i `project_files` / `project_file_parts` (dele på 2,5 MB, højst 25 MB pr. fil og 250 MB pr. bruger).
 
+## Mapper, budget og skabeloner
+- `folder.mapper: [{ id, navn }]`, `folder.plads: { "slags:id": mappe-id }` (også `samtale:<id>`), `folder.budget: [{ id, tekst, beloeb, betalt }]`. Alle tre deles som en del af projektets oplysninger (`info`), og rettes de to steder, lægges de sammen.
+- Skabeloner: `mapper` på typen i `TYPES` i `lite/samtaler.js` (`startMapper`). "Tomt projekt" (`andet`) har ingen.
+- Flere slags ting: regning, ejendom, møde, juridisk sag og forretningsplan står i `SLAGS`. Serveren tager imod enhver slags, der passer på `KIND`.
+
 ## Fælles projekter
 - `folder.delt = { id, role, ejer }`. `state.delte[id]` er enhedens kopi af serverens indhold og synkroniseres ikke mellem egne enheder.
 - Hver ting er én række med `rev`. En skrivning med forældet `base` afvises, og appen henter, fletter og prøver igen (`lite/deling.js`). Er en tegning, model eller beregning rettet to steder, gemmes den ene som "(min udgave)".
