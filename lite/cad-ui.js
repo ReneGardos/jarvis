@@ -3,7 +3,7 @@ import { forskyd, gering } from "./fri-form.js";
 import { vaelgSnit } from "./snitvalg.js";
 import { samlGruppe, samlScene, varmOp } from "./scene-saml.js";
 import { $, aiReady, download, esc, generate, llm, save, saveProject, state, toast, uid } from "./core.js";
-import { roofPlan, roofReport, roofReportSVG } from "./roof3d.js";
+import { roofPlan, roofReport, roofReportSVG, tagLoeft } from "./roof3d.js";
 import { auditModel, pushVersion } from "./cad-audit.js";
 import { sunPosition, sunDir, northOf, latLonOfUtm, compass, dateOfDay, dayOfYear, rasterHeights, sunHours } from "./sun.js";
 import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA, section, sectionDXF, toDXF, toDXF3D, toOBJ, toSTEP, toSTL, validateModel, wallGeom, stacked, floorsOf } from "./cad.js";
@@ -1696,17 +1696,17 @@ function build3d(THREE, host, m, quick) {
     {
       const rl = m.build ? layersOf(m.build, "roof") : [];
       const tR = rflat ? Math.max(250, thicknessOf(rl)) : Math.max(220, rl.filter((l) => l.vent || l.rafter).reduce((t, l) => t + l.d, 0));
-      const top = [], under = [], side = [];
+      const top = [], under = [], side = [], loeft = roofPlan(rmod)?.fri && !rflat ? tagLoeft(me, tR) : null;
       for (const fi of me.groups.roof || []) {
         let p = me.faces[fi].v.map((i) => me.vertices[i]);
         p = p.filter((q, k) => p.findIndex((z) => z[0] === q[0] && z[1] === q[1] && z[2] === q[2]) === k);
         if (p.length < 3) continue;
         const u = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]], v = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]];
         let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const L = Math.hypot(...n) || 1; n = n.map((x) => x / L); if (n[2] < 0) n = n.map((x) => -x);
-        const q = p.map((a) => [a[0] + n[0] * tR, a[1] + n[1] * tR, a[2] + n[2] * tR]);
+        const q = p.map((a) => loeft ? loeft.op(a, n) : [a[0] + n[0] * tR, a[1] + n[1] * tR, a[2] + n[2] * tR]);
         const push = (arr, A, B, C) => { for (const z of [A, B, C]) arr.push(z[0], z[2], -z[1]); };
         for (let k = 1; k < p.length - 1; k++) { push(top, q[0], q[k], q[k + 1]); push(under, p[0], p[k], p[k + 1]); }
-        for (let k = 0; k < p.length; k++) { const a1 = p[k], a2 = p[(k + 1) % p.length], b1 = q[k], b2 = q[(k + 1) % p.length]; push(side, a1, a2, b2); push(side, a1, b2, b1); }
+        for (let k = 0; k < p.length; k++) { const a1 = p[k], a2 = p[(k + 1) % p.length], b1 = q[k], b2 = q[(k + 1) % p.length]; if (loeft?.delt(a1, a2)) continue; push(side, a1, a2, b2); push(side, a1, b2, b1); }
       }
       roofParts.push(...addMesh(geomFrom(top), (coverOf(m).pattern === "pv" || rflat ? mat : (c, o) => roofMat(c, o, coverOf(m).pattern === "seam"))(coverC, { roughness: coverOf(m).pattern === "seam" || coverOf(m).pattern === "pv" ? 0.45 : 0.85, metalness: coverOf(m).pattern === "seam" ? 0.35 : 0 })));
       roofParts.push(...addMesh(geomFrom(under), mat(0xe8e2d6), false));
