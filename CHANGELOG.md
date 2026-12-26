@@ -1,12 +1,7 @@
 # Changelog
 
-## App v449 – Fjernsyn: hele Jarvis på den store skærm, styret fra telefonen
-- **Ny side: Fjernsyn** (Mere → Fjernsyn). Åbn `renegardos.github.io/jarvis/tv.html` på fjernsynet eller en computer ved fjernsynet, skriv koden på telefonen (eller scan QR-koden), og sig ja. Fjernsynet viser hele Jarvis; telefonen, tabletten eller computeren er fjernbetjening.
-- **Fjernbetjeningen:** pegeplade (tryk = klik, to fingre = rul, hold = træk), tastatur der skriver direkte på fjernsynet, genveje til siderne og større skrift på fjernsynet.
-- **Kast op:** et billede eller en tekst på hele skærmen, et foto direkte til Jarvis i chatten, og en knap i topbjælken, der viser den side, du står på, på fjernsynet.
-- **Hænder og stemme:** stil telefonen, så kameraet ser dig – peg for at flytte markøren, knib for at klikke. Tal til Jarvis fra telefonen, eller start samtalen på fjernsynet, hvis der sidder webcam og mikrofon dér.
-- **Chromecast og Apple TV:** fra Chrome på en computer kan siden sendes til en Chromecast med ét tryk; til Apple TV bruges Skærmdublering, og vejledningen står på siden.
-- De to taler direkte sammen, når netværket tillader det, ellers gennem serveren. Fjernsynet er logget ind i 12 timer og kan afbrydes fra telefonen med det samme. Vejledning og hvad der er afprøvet: `docs/FJERNSYN.md`.
+## Server – Jarvis' egne forbedringer bliver hurtigere færdige
+- Selvkørslen tager nu flere skridt i samme omgang (bygger, gennemgår og retter), i stedet for ét skridt hver halve time.
 
 ## App v448 – Tegning: buede vægge og karnap i flere etager
 - **Buet væg** (Væg → Buet væg): tre tryk, og radius vises, mens du tegner. En lige væg kan bøjes med knappen "Bøj", og en bue rettes ved at trække i den eller gøres lige igen.
