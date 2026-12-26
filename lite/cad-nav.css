@@ -196,3 +196,6 @@ body .cad-app.ws .nv-r h4 { margin: 14px 6px 8px; font: 600 13px var(--ui) !impo
   .pe-tip:not([hidden]) ~ .pe-naeste { bottom: 142px; left: 10px; right: 10px; }
   .pe-ns small, .pe-nsh { display: none; } .pe-ns { max-width: calc(100% - 46px); }   /* krydset skal altid kunne nås */
 }
+
+/* Buet væg: ingen streger mellem de plane stykker */
+.pe-wallfill.bue:not(.layered) { stroke: none; }

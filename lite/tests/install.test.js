@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { elPlan, elRet, ventDim, ventPlan, installSVG } from "../install.js";
 import { houseFromDossier } from "../ejendom.js";
 import { pexDim, vvsPlan, vvsSVG } from "../vvs.js";
-import { omrids, rumAf, sanitet } from "../inst-grund.js";
+import { omrids, rumAf, sanitet, vaegSider } from "../inst-grund.js";
+import { skaerHjoerne } from "../skraa-ord.js";
 import { sewerProposal, sewerQuantities, kloakPlanSVG, faskineMaal, FALD } from "../kloak.js";
 import { ansoegningsData, ansoegningsStatus, ansoegningsTjek } from "../ansoegning.js";
 import { drawingSet } from "../tegningssaet.js";
@@ -194,4 +195,16 @@ test("faldstamme fra 1. sal på kloakplanen", () => {
   assert.equal(k1.sanitet.some((q) => q.type === "fs"), false); assert.ok(fs.length >= 1, String(fs.length)); assert.match(fs[0].navn, /1\. sal/); assert.ok(fs[0].qs >= 1.8 && k2.sum_qs > k1.sum_qs);
   assert.ok(k2.udluft.some((u) => u.x === fs[0].x && u.y === fs[0].y)); assert.ok(k2.ledninger.some((l) => l.inde && l.pts.some((p) => Math.hypot(p[0] - fs[0].x, p[1] - fs[0].y) < 1500)));
   assert.match(kloakPlanSVG({ ...to, site: { kloak: k2 } }), />FS</);
+});
+
+test("skrå vægge: omrids, vægsider, varmetab og kloak følger det skårne hjørne", () => {
+  const lige = { ...demoHouse(), labels: [{ x: 2000, y: 2500, text: "Stue" }, { x: 7000, y: 2500, text: "Værelse" }] }, m = skaerHjoerne(lige, [10000, 0], 1200).m;
+  assert.equal(omrids(m).length, 5); const v = rumAf(m).find((r) => r.name === "Værelse"), S = vaegSider(m, v), sk = S.filter((s) => s.skraa);
+  assert.equal(sk.length, 1); assert.ok(sk[0].ydre.length === 1 && Math.abs(sk[0].b - Math.hypot(1200, 1200)) < 400 && sk[0].vinduer.length === 0);
+  const [x, y] = sk[0].punkt(sk[0].b / 2); assert.ok(Math.abs(sk[0].u(x, y) - sk[0].b / 2) < 1 && x > 8500 && y < 1500);
+  assert.equal(vaegSider(lige, rumAf(lige).find((r) => r.name === "Værelse")).some((s) => s.skraa), false);
+  const VT = varmetab(m).rum.find((r) => r.navn === "Værelse"); assert.ok(VT.dele.vaeg > 0 && VT.dele.vindue > 0);
+  const el = elPlan(m); assert.ok(el.total.stik >= 12 && el.rum.every((r) => r.afbrydere >= 1));
+  const k = sewerProposal({ ...m, site: { grundPts: [[-6000, -9000], [15000, -9000], [15000, 20000], [-6000, 20000]], addrPt: [3000, -9000] } }); assert.ok(k.ledninger.some((l) => l.pts.some((p, i) => i && Math.abs(p[0] - l.pts[i - 1][0]) > 300 && Math.abs(p[1] - l.pts[i - 1][1]) > 300)), "ledningerne følger det skrå hjørne");
+  assert.equal(k.broende.filter((b) => b.type === "tagbroend").length, 5);
 });

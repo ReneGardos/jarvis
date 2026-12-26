@@ -7,7 +7,7 @@ const THREE_URL = "./vendor/three.module.min.js"; // r160, MIT – ligger i appe
 const lin = (h) => [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
 const dk = (v) => (v >= 100 ? (v / 10).toFixed(1).replace(".0", "").replace(".", ",") + " cm" : v.toFixed(v < 10 ? 1 : 0).replace(".0", "").replace(".", ",") + " mm");
 /** Hvordan plasten ser ud. */
-export const LOOK = { mat: [0.62, 0, 0.75], silke: [0.24, 0.12, 1.25], metal: [0.3, 0.88, 1.35], klar: [0.12, 0, 1.2] };
+export const LOOK = { mat: [0.62, 0, 0.75], silke: [0.24, 0.12, 1.25], metal: [0.3, 0.88, 1.35], klar: [0.12, 0, 1.2], print: [0.46, 0, 0.95] };
 export const VIEWS = { skraa: [-0.62, 0.42], for: [0, 0.04], side: [Math.PI / 2, 0.04], top: [0, 1.5], bag: [Math.PI, 0.3], under: [-0.6, -0.55] };
 
 export async function mountStage(box, on = {}) {
@@ -37,6 +37,7 @@ export async function mountStage(box, on = {}) {
     const g = new T.EdgesGeometry(new T.BoxGeometry(w, h, d)), ram = new T.LineSegments(g, new T.LineBasicMaterial({ color: fits ? 0x8fa3b5 : 0xff6a5c, transparent: true, opacity: fits ? 0.16 : 0.75, toneMapped: false })); ram.position.y = h / 2; plate.add(ram); wake();
   }
 
+  const glatLag = () => (S.look === "print" ? S.lagH || 0.2 : 0);   // "som printet": lagene kan ses hele tiden, når man går tæt på
   // ---------- Modellen ----------
   const mal = () => {
     if (!mesh) return; const m = S.m, C = mesh.geometry.attributes.color.array, cache = new Map(), any = S.valgt.size > 0, stoette = S.mode === "støtte", N = m.tri.length / 3;
@@ -55,7 +56,7 @@ export async function mountStage(box, on = {}) {
     skade = new Float32Array(n / 3); for (let i = 0; i < n / 3; i++) { const o = i * 9, u = [P[o + 3] - P[o], P[o + 4] - P[o + 1], P[o + 5] - P[o + 2]], w = [P[o + 6] - P[o], P[o + 7] - P[o + 1], P[o + 8] - P[o + 2]], y = u[2] * w[0] - u[0] * w[2], l = Math.hypot(u[1] * w[2] - u[2] * w[1], y, u[0] * w[1] - u[1] * w[0]) || 1, q = -y / l; if (q > 0.72 && Math.min(P[o + 1], P[o + 4], P[o + 7]) > 0.5) skade[i] = (q - 0.72) / 0.28 + 0.01; }
     const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0, envMapIntensity: 0.9, clippingPlanes: [clip], side: T.DoubleSide });
     { const L = LOOK[S.look] || LOOK.mat; mat.roughness = L[0]; mat.metalness = L[1]; mat.envMapIntensity = L[2]; if (S.look === "klar") { mat.transparent = true; mat.opacity = 0.62; } }
-    mat.onBeforeCompile = (s) => { s.uniforms.uLag = mat.userData.lag = { value: S.z === null ? 0 : S.lagH || 0.2 }; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying float vH;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvH = position.y;"); s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vH; uniform float uLag;").replace("#include <color_fragment>", "#include <color_fragment>\nif (uLag > 0.0) { float q = vH / uLag, w = fwidth(q); diffuseColor.rgb *= 1.0 - 0.34 * smoothstep(0.55, 0.1, w) * smoothstep(0.28, 0.5, abs(fract(q) - 0.5)); if (!gl_FrontFacing) diffuseColor.rgb *= 0.55; }"); };
+    mat.onBeforeCompile = (s) => { s.uniforms.uLag = mat.userData.lag = { value: S.z === null ? glatLag() : S.lagH || 0.2 }; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying float vH;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvH = position.y;"); s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vH; uniform float uLag;").replace("#include <color_fragment>", "#include <color_fragment>\nif (uLag > 0.0) { float q = vH / uLag, w = fwidth(q); diffuseColor.rgb *= 1.0 - 0.34 * smoothstep(0.55, 0.1, w) * smoothstep(0.28, 0.5, abs(fract(q) - 0.5)); if (!gl_FrontFacing) diffuseColor.rgb *= 0.55; }"); };
     mesh = new T.Mesh(g, mat); mesh.castShadow = mesh.receiveShadow = true; body.add(mesh); mal();
     const [a, b, c] = m.size, big = Math.max(a, b, c); sun.position.set(big * 0.9, c + big * 1.7, big * 1.2); sun.target.position.set(0, c / 2, 0); Object.assign(sun.shadow.camera, { left: -big * 1.3, right: big * 1.3, top: big * 1.3, bottom: -big * 1.3, near: 1, far: big * 6 }); sun.shadow.camera.updateProjectionMatrix();
     dims(); if (S.z !== null) lag(Math.min(S.z, c)); if (!før || fit || Math.abs(Math.max(...før.size) / big - 1) > 0.35) ramme(!før); if (grow && !calm) S.grow = performance.now(); wake();
@@ -87,7 +88,7 @@ export async function mountStage(box, on = {}) {
     for (let s = 0; s < n; s++) { let i = s, e = 0; while (i >= 0 && !brugt[i]) { brugt[i] = 1; const x = L[i * 4 + (e ? 0 : 2)], y = L[i * 4 + (e ? 1 : 3)]; ud.push(x, y); const k = key(x, y), j = (at.get(k) || []).find((q) => !brugt[q]); if (j === undefined) break; e = key(L[j * 4], L[j * 4 + 1]) === k ? 0 : 1; i = j; } } return ud;
   }
   function lag(z) {
-    S.z = z; const m = S.m; wipe(spor); hoved = null; if (mesh?.material.userData.lag) mesh.material.userData.lag.value = z === null ? 0 : S.lagH || 0.2; clip.constant = z === null ? 1e6 : z + 0.001; if (z === null || !m) { wake(); return; }
+    S.z = z; const m = S.m; wipe(spor); hoved = null; if (mesh?.material.userData.lag) mesh.material.userData.lag.value = z === null ? glatLag() : S.lagH || 0.2; clip.constant = z === null ? 1e6 : z + 0.001; if (z === null || !m) { wake(); return; }
     const L = lagStreger(m, Math.max(0.05, Math.min(m.size[2] - 0.02, z - 0.02))), P = new Float32Array((L.length / 4) * 6); for (let i = 0; i < L.length / 4; i++) P.set([L[i * 4], z + 0.12, -L[i * 4 + 1], L[i * 4 + 2], z + 0.12, -L[i * 4 + 3]], i * 6);
     const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(P, 3)); spor.add(new T.LineSegments(g, new T.LineBasicMaterial({ color: 0xffb454, toneMapped: false }))); vej = kaede(L);
     { const F = fyldStreger(L, S.infill ?? 15, Math.round(z / (S.lagH || 0.2))), Q = new Float32Array((F.length / 4) * 6); for (let i = 0; i < F.length / 4; i++) Q.set([F[i * 4], z + 0.05, -F[i * 4 + 1], F[i * 4 + 2], z + 0.05, -F[i * 4 + 3]], i * 6); const fg = new T.BufferGeometry(); fg.setAttribute("position", new T.BufferAttribute(Q, 3)); spor.add(new T.LineSegments(fg, new T.LineBasicMaterial({ color: 0xd98a3a, toneMapped: false, transparent: true, opacity: 0.8 }))); }

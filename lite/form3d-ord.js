@@ -1,5 +1,6 @@
 // 3D-modeller med ord: "lav en 3D-model af en raket", "en telefonholder, jeg kan printe", "gør den 12 cm høj", "sæt en fod på".
 // Det meste sker uden AI. Resten bygger AI'en af de samme dele (form3d.js). Rene funktioner (tests/form3d.test.js).
+import { FIGURER, figur, figurNavn } from "./form3d-figur.js";
 import { boundsOf, cleanForm, compile, tightBounds } from "./form3d.js";
 import { FORMS, FORM_NAMES, formName, formOf } from "./form3d-lib.js";
 import { clean, parseMaal, tingIn } from "./maal.js";
@@ -30,7 +31,7 @@ export function wantsForm(text) {
   q = q.replace(/^(en |et |min |mit |nogle )?((?:(?!3d|figur|model)\p{L}+ )*?)(?:3d-? ?(?:print|model|figur|tegning|objekt|skulptur|udgave|ting)?\p{L}*|figur|model|skulptur)(?= |$)(?: (?:af|med|over|som|på|der ligner|til)(?= ))?(?: (en|et)(?= ))?/u, (x, art, adj, art2) => `${art2 || art || ""} ${adj || ""}`.trim()).replace(/\s+/g, " ").trim();
   if (!q || /^(?:en|et|min|mit|3d|model|figur)$/u.test(q)) return tre && /model|figur|print|ting|objekt/.test(t) ? { what: "", said, name: "", rest: "", print } : null;
   const m = /^((?:en|et|min|mit|to|tre|fire|nogle|\d+) )?((?:(?:lille|stor|stort|flot|flotte|sej|sejt|ny|nyt|sød|sødt|sjov|rigtig|rigtigt|hul|rund|\p{L}+) )*?)(\p{L}[\p{L}-]*)(?= (?:på|med|der|som|til|i|af|over|hvor|uden|og|ved|fra|\d)|$)(.*)$/u.exec(q); if (!m) return null;
-  let head = m[3], name = formName(head); const adj = m[2].trim().split(" ").filter(Boolean), rest = m[4].trim(), many = /^(?:to|tre|fire|nogle|[2-9])/.test(m[1] || "");
+  let head = m[3], name = formName(head) || figurNavn(head); const adj = m[2].trim().split(" ").filter(Boolean), rest = m[4].trim(), many = /^(?:to|tre|fire|nogle|[2-9])/.test(m[1] || "");
   const known = name && !many; if (tingIn(head) && !name) return null;                                                // reol, bord …: byggetegning med stykliste
   if (!tre && !print && !(byg && (BRUG.has(name) || !name && NYTTE.test(head) && (m[1] || adj.length)))) return null;
   // farver og størrelser klares selv; andet ("med tre motorer") er et ønske til AI'en bagefter
@@ -43,7 +44,7 @@ export function wantsForm(text) {
 const mål = new WeakMap(), kasse = (spec) => { let b = mål.get(spec); if (!b) mål.set(spec, (b = tightBounds(compile({ ...spec, parts: spec.parts.filter((p) => p.type !== "text") })))); return b; };
 /** Bredde, dybde og højde i mm. Ren funktion. */
 export const dimsOf = (spec) => kasse(spec).size;
-export const scaleP = (p, k) => { const o = { ...p }, M = (v) => (Array.isArray(v) ? v.map(M) : +(v * k).toFixed(3)); for (const f of ["size", "at", "o", "a", "b", "r", "r2", "R", "h", "edge", "blend", "hollow", "points", "pitch", "celle", "radii", "dybde", "moenster"]) if (o[f] != null) o[f] = M(o[f]); if (o.row) o.row = [o.row[0], ...M(o.row.slice(1))]; return o; };
+export const scaleP = (p, k) => { const o = { ...p }, M = (v) => (Array.isArray(v) ? v.map(M) : +(v * k).toFixed(3)); for (const f of ["size", "at", "o", "a", "b", "r", "r2", "R", "h", "edge", "blend", "hollow", "points", "pitch", "celle", "radii", "dybde", "moenster", "tegnstr", "tegnz"]) if (o[f] != null) o[f] = M(o[f]); if (o.row) o.row = [o.row[0], ...M(o.row.slice(1))]; return o; };
 /** Hele modellen større eller mindre. Ren funktion. */
 export const scaleForm = (spec, k) => ({ ...spec, parts: spec.parts.map((p) => scaleP(p, k)) });
 const LIM = [3, 1000];
@@ -65,7 +66,7 @@ function boxParts(w, d, h, old) {
 export const textIn = (said) => /(?:med (?:mit |vores |hans |hendes )?(?:navn(?:et)?|tekst(?:en)?|ordet)|(?:hvor )?der står|med ordene) ["“]?([\p{L}\d][\p{L}\d &.!-]{0,22}?)["”]?(?= på(?: |$)|,|[.!?]?$)/iu.exec(String(said || "").trim())?.[1]?.trim() || "";
 /** Den færdige model fra biblioteket med farve og størrelse – eller null. Ren funktion. */
 export function formFromWords(w) {
-  if (!w?.name) return null; const c = colorIn(w.what), spec = formOf(w.name, { color: c?.farve || "" }), head = w.head.replace(/^\p{L}/u, (x) => x.toUpperCase()); spec.navn = head; spec.parts = cleanForm(spec.parts);
+  const fg = figurNavn(w?.head) || figurNavn(w?.name); if (!w?.name && !fg) return null; const c = colorIn(w.what), spec = fg ? figur(fg, c ? { farve: c.farve } : {}) : formOf(w.name, { color: c?.farve || "" }), head = w.head.replace(/^\p{L}/u, (x) => x.toUpperCase()); spec.navn = head; spec.parts = cleanForm(spec.parts);
   const x = parseMaal(w.what), small = /(?:^| )lille /.test(w.what + " "), big = /(?:^| )(?:stor|stort) /.test(w.what + " "); return x.list.length || x.w || x.d || x.h || x.one ? sizeForm(spec, x) : small || big ? scaleForm(spec, small ? 0.6 : 1.5) : spec;
 }
 
@@ -143,12 +144,12 @@ const DELE = `Mål i millimeter. x = højre, y = bagud (FORSIDEN vender mod -y),
 {"type":"pill","a":[x,y,z],"b":[x,y,z],"r":5,"r2":3} (rund stang fra a til b – bedst til arme, ben, halse, grene) · {"type":"tube","points":[[x,y,z],…],"r":3,"r2":2} (bøjet slange: hale, hank, kabel)
 {"type":"ring","R":10,"r":2} (ligger ned) · {"type":"turn","points":[[radius,z],…]} (drejet form nedefra og op: vase, flaske, raketkrop) · {"type":"plate","points":[[x,y],…],"h":4} (flad figur med tykkelse; rot [90,0,0] rejser den, så y bliver til op, [90,0,90] stiller den på langs) · {"type":"text","text":"…","size":10,"h":2}
 Alle: "name" (dansk, ental: øje, ben, hjul), "color":"#rrggbb", "mirror":"x" (laver også den spejlede side – brug det til øjne, ører, arme, ben, hjul), "copies":6 (kopier rundt om midten), "cut":true (skæres VÆK: huller, hulrum), "blend":4 (smelter blødt sammen med det, der står før – brug det til dyr og kroppe), "hollow":2 (hul og åben foroven, for turn/plate/cyl/box), "gitter":"gyroid"|"hex" med "celle":12 og "vaeg":1.6 (let gitter i hele delen: lampe, rist, svamp). Skruegevind: {"type":"gevind","r":4,"h":20,"pitch":1.25} (M8; brug "cut":true og r+0.2 for en møtrik).
-Flere greb: "egg":0.4 på ball (spidsere forneden, bredere foroven; negativ omvendt) · "taper":0.6 på box/plate (smallere foroven) · "radii":[8,5,7] på tube, ét tal pr. punkt (lår, hale, stamme) · "row":[5,8,0,0] (5 ens på række med 8 mm imellem: vinduer, planker, knapper) · "overflade" på alt med "dybde" 0.4-2 og "moenster" i mm: pels, skæl, fjer, træ, bark, sten, klippe, læder, ru, mursten, tagsten, strik, flet, brædder, riller, ringe, prikker, ternet.`;
+Flere greb: "egg":0.4 på ball (spidsere forneden, bredere foroven; negativ omvendt) · "taper":0.6 på box/plate (smallere foroven) · "radii":[8,5,7] på tube, ét tal pr. punkt (lår, hale, stamme) · "row":[5,8,0,0] (5 ens på række med 8 mm imellem: vinduer, planker, knapper) · "overflade" på alt med "dybde" 0.4-2 og "moenster" i mm: pels, skæl, fjer, træ, bark, sten, klippe, læder, ru, mursten, tagsten, strik, flet, brædder, riller, ringe, prikker, ternet. "tegning" med "farve2" og "tegnstr" i mm giver naturlige farver: striber, pletter, giraf, prikker, leopard, melering.`;
 const EKS = `Eksempel, en fugl: {"navn":"Fugl","parts":[{"name":"krop","type":"ball","size":[34,50,34],"at":[0,0,28],"color":"#3a86c8"},{"name":"mave","type":"ball","size":[25,30,26],"at":[0,-9,24],"color":"#f3e3c3","blend":2},{"name":"hoved","type":"ball","size":[27,27,26],"at":[0,-17,50],"color":"#3a86c8","blend":5},{"name":"næb","type":"cyl","r":4.5,"r2":0.6,"h":13,"at":[0,-35,49],"rot":[90,0,0],"color":"#f5a623"},{"name":"øje","type":"ball","size":[5,4,5],"at":[8,-27,54],"color":"#15181c","mirror":"x"},{"name":"vinge","type":"ball","size":[8,34,20],"at":[16.5,4,30],"rot":[14,0,0],"color":"#2a6aa5","mirror":"x","blend":1.5},{"name":"hale","type":"plate","points":[[-7,0],[7,0],[10,24],[-10,24]],"h":4,"at":[0,20,31],"rot":[18,0,0],"color":"#2a6aa5","blend":3},{"name":"ben","type":"pill","a":[7,0,14],"b":[7,-2,3],"r":2.4,"color":"#f5a623","mirror":"x"},{"name":"fod","type":"box","size":[11,17,3.4],"at":[7,-5,1.7],"r":1.2,"color":"#f5a623","mirror":"x"}]}`;
 /** Beskeder til AI'en: byg en ny model (spec = null) eller ret den, der er. Ren funktion. */
 export function formPrompt(spec, said, { note = "", kun = null } = {}) {
   const ny = !spec?.parts?.length, sys = `Du er en dygtig 3D-modellør. Brugeren taler dansk. Byg tingen, så man straks kan se, hvad det er – fra alle sider – og så den kan printes på en 3D-printer.
-Svar KUN med JSON. ${ny ? '{"navn":"kort navn","parts":[alle dele],"svar":"én kort sætning"}' : 'Ret modellen med så få ændringer som muligt: {"update":[{"i":nummer, felter der ændres}],"add":[nye dele],"remove":[numre],"svar":"én kort sætning"}. Er det en helt ny ting, så svar {"navn":"…","parts":[alle dele]}.'}
+Svar KUN med JSON. ${ny ? '{"navn":"kort navn","parts":[alle dele],"svar":"én kort sætning"}' : 'Ret modellen med så få ændringer som muligt: {"update":[{"i":nummer, felter der ændres}],"add":[nye dele],"remove":[numre],"svar":"én kort sætning"}. Er det en helt ny ting, så svar {"navn":"…","parts":[alle dele]}.'}${ny ? `\nEr tingen et dyr, et menneske eller en bil, så brug en færdig, naturtro krop i stedet for at bygge den selv: {"navn":"…","figur":"et af navnene","valg":{"farve":"#rrggbb"},"add":[ekstra dele som hat, saddel, sokkel],"svar":"…"}. Navne: ${FIGURER.join(", ")}. Figurerne ser mod -y, står på z=0 og er ca. 5-15 cm.` : ""}
 Dele: ${DELE}
 Sådan gør du:
 1. Tænk først: hvilke dele har tingen i virkeligheden, og hvordan er forholdet mellem dem? Regn "at" ud, så delene rører og går 1-3 mm ind i hinanden. Intet må svæve.
@@ -163,7 +164,8 @@ ${ny ? EKS : ""}`;
 export const polishNote = (c) => `Du har lige bygget modellen. Se den efter: Kan man tydeligt se, hvad det er, forfra, fra siden og bagfra? Passer størrelserne på delene til hinanden? ${c.pieces > 1 ? `Den er i ${c.pieces} løse stykker – ret "at", så alt hænger sammen. ` : ""}Ret det, der er forkert, og tilføj 5-15 detaljer, der gør den mere ægte. Ingen bogstaver eller tal.`;
 /** AI'ens svar → { spec, svar } eller null. Bogstaver, ingen har bedt om, bliver smidt væk. Ren funktion. */
 export function parseForm(raw, old, said = "") {
-  const j = parseOps(raw); if (!j) return null; const ok = (l) => cleanForm(l).filter((p) => p.type !== "text" || wantsLetters(said)), svar = String(j.svar || "").slice(0, 200);
+  const j = parseOps(raw); if (!j) return null; if (j.figur && figurNavn(j.figur)) { const f = figur(figurNavn(j.figur), j.valg), add = cleanForm(Array.isArray(j.add) ? j.add : j.parts || []); return { spec: { ...f, navn: String(j.navn || f.navn).slice(0, 40), parts: [...f.parts, ...add], ai: true }, svar: String(j.svar || "").slice(0, 200) }; }
+  const ok = (l) => cleanForm(l).filter((p) => p.type !== "text" || wantsLetters(said)), svar = String(j.svar || "").slice(0, 200);
   if (Array.isArray(j.parts) && j.parts.length) { const parts = ok(j.parts); return parts.some((p) => !p.cut) ? { spec: { navn: String(j.navn || old?.navn || "Model").slice(0, 40), parts, ai: true }, svar } : null; }
   if (!old) return null; let n = 0; const gone = new Set((Array.isArray(j.remove) ? j.remove : []).map(Number)), up = new Map((Array.isArray(j.update) ? j.update : []).map((u) => [Number(u?.i), u]));
   const parts = old.parts.map((p, i) => { if (gone.has(i)) { n++; return null; } const u = up.get(i); if (!u) return p; const { i: _, ...f } = u, q = cleanForm([{ ...p, ...f, type: f.type || p.type }])[0]; if (q) n++; return q || p; }).filter(Boolean), add = ok(j.add); n += add.length; if (!n || ![...parts, ...add].some((p) => !p.cut)) return null;
