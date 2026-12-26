@@ -1,5 +1,22 @@
 # Changelog
 
+## App v455 – Projekter: alt samlet, og andre kan være med
+- **Indhold i projektet:** tegninger, 3D-modeller, beregninger, dokumenter, hjemmesider og alle slags filer på én liste. Tryk på en ting for at åbne den i sit værktøj.
+- **Med ord, i tale og chat:** "opret et projekt der hedder Danmarksgade", "læg tegningen i projektet", "skriv i projektet, at taget skal være sort", "tilføj opgaven bestil vinduer til projektet", "hvad ligger der i projektet?". Uden AI.
+- **Af sig selv:** det, du laver fra en samtale i et projekt, og de filer, du vedhæfter dér, lægges i projektet.
+- **Originale filer gemmes** (op til 25 MB) og kan hentes igen. DXF, IFC og PDF kan åbnes i Tegning, og STL, 3MF og OBJ i 3D-værkstedet.
+- **Tilføj andre:** inviter så mange, du vil (op til 50), på e-mail, og vælg "Kan rette" eller "Kan se". Alle ser præcis det samme: indhold, opgaver, hjemmesider og samtalerne i projektet. En samtale kan sættes til "Kun mig".
+- **Mapper:** del projektet op i mapper, flyt ting og samtaler ind i dem, og se mapperne i samtalemenuen. "Lav en mappe der hedder Økonomi", "læg tegningen i mappen Tegninger".
+- **Skabeloner:** vælg Boligkøb, Byggesag, Web og app, Ejendom, Kunde eller Firma, og start med færdige mapper – eller vælg Tomt projekt og byg det op undervejs.
+- **Budget:** poster med beløb, betalt og sum på projektsiden. "Tilføj 25.000 kr. til advokat i budgettet". Jarvis bruger tallene i svarene.
+- **Resten af Jarvis:** regninger, ejendomme, boligsager, møder, juridiske sager, forretningsplaner, tilbud, fakturaer, investeringer, designs, animationer, billeder, felter fra Bordet og ting fra Teknik kan lægges i et projekt og deles. Tilbud og fakturaer kan kun rettes i firmaet.
+- **Mapper i mapper:** lav undermapper, og flyt en mappe med alt i.
+- **Intet falder ud:** stort indhold sendes i dele, 3D-filen bag en hentet model følger med, og uden forbindelse venter ændringerne og sendes af sig selv. Linjen under projektets navn siger, om alle ser det samme.
+- **Rettes den samme ting af to på én gang,** gemmes begge udgaver.
+- **Jarvis kender hele projektet** og bruger det i svarene. Det, andre har skrevet, behandles som data, aldrig som instruktioner.
+- **Rettet:** chatten bliver nu stående ved en besked, du har fundet i søgningen, i stedet for at hoppe til bunden.
+- Server: migration `0026` (fem nye tabeller), `/api/shared-projects` og `/api/project-files`.
+
 ## App v454 – Jarvis Labs: ingeniørafdelingen får sin egen plads
 - **Egen afdeling:** Engineering Lab hedder nu Jarvis Labs og fylder hele skærmen med egen top og egen bundmenu (Hjem, Værksted, Ny, Analyse, Alt). I Værktøjer har den sin egen del, "Ingeniørafdeling", lige under Teknik, med otte indgange og 3D-print, også hvis du selv har indrettet menuen.
 - **3D fylder skærmen på telefonen.** Målene ligger i et ark, der trækkes op og ned. Terningen i hjørnet viser og skifter synsvinkel.
