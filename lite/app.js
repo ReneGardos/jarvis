@@ -1589,8 +1589,10 @@ function renderChat() {
   [120, 400, 900].forEach((ms) => setTimeout(() => { if (stick && document.body.contains(chat)) toBottom(true); }, ms));
   // Plads under sidste svar = skrivefeltets faktiske højde (det vokser med tekst/vedhæftninger og flytter sig med docken),
   // så det seneste svar aldrig gemmer sig bag skrivefeltet.
+  // Måles INDE i skrivefeltet (dets bund minus boksens top), aldrig mod skærmen: Safari på iPad melder feltet en hel
+  // skærmhøjde for højt oppe, lige når siden skifter, og så blev der 1.400 px tomt under svaret (blank side).
   const comp = $("#composer");
-  const pad = () => { if (!document.body.contains(chat) || !comp) return; const box = comp.querySelector(".composer-box") || comp; const h = innerHeight - box.getBoundingClientRect().top; const tb = $("#toBottom"); if (tb) tb.style.bottom = Math.round(h + 12) + "px"; const top = document.querySelector(".top"); if (top) document.documentElement.style.setProperty("--top-h", Math.round(top.getBoundingClientRect().height) + "px"); chat.style.paddingBottom = Math.max(80, Math.round(h) + 18) + "px"; if (stick) toBottom(true); };
+  const pad = () => { if (!document.body.contains(chat) || !comp) return; const box = comp.querySelector(".composer-box") || comp; const h = Math.min(innerHeight * 0.7, Math.max(0, comp.getBoundingClientRect().bottom - box.getBoundingClientRect().top)); const tb = $("#toBottom"); if (tb) tb.style.bottom = Math.round(h + 12) + "px"; const top = document.querySelector(".top"); if (top) document.documentElement.style.setProperty("--top-h", Math.round(top.getBoundingClientRect().height) + "px"); chat.style.paddingBottom = Math.max(80, Math.round(h) + 18) + "px"; if (stick) toBottom(true); };
   pad();
   const rc = "ResizeObserver" in window && comp ? new ResizeObserver(pad) : null; rc?.observe(comp, { box: "border-box" });
   const mo = new MutationObserver(() => { if (!document.body.contains(chat)) return mo.disconnect(); pad(); });   // fx tastatur åbent (kb-open)
@@ -1615,8 +1617,8 @@ function renderChat() {
     const vis = [...ms].filter((x) => { const r = x.getBoundingClientRect(); return r.bottom > head + 20 && r.top < (box?.top || innerHeight) - 20; }).length;
     const env = { ua: navigator.userAgent.slice(0, 160), w: innerWidth, h: innerHeight, vv: Math.round(visualViewport?.height || 0), touch: navigator.maxTouchPoints || 0, standalone: !!matchMedia("(display-mode: standalone)").matches };
     const ev = { e: "chat-open", n: conv.messages.length, st: Math.round(se.scrollTop), sy: Math.round(scrollY), sh: se.scrollHeight, ch: Math.round(chat.getBoundingClientRect().height),
-      lastTop: Math.round(last?.top ?? -1), lastBottom: Math.round(last?.bottom ?? -1), boxTop: Math.round(box?.top ?? -1), vis, stick, touched, opacity: getComputedStyle($("#view")).opacity };
-    serverApi("/api/diag/voice", { method: "POST", body: { version: "chat-scroll-1", env, events: [ev] }, timeoutMs: 8000 }).catch(() => {});
+      lastTop: Math.round(last?.top ?? -1), lastBottom: Math.round(last?.bottom ?? -1), boxTop: Math.round(box?.top ?? -1), pb: Math.round(parseFloat(chat.style.paddingBottom) || 0), vis, stick, touched, opacity: getComputedStyle($("#view")).opacity };
+    serverApi("/api/diag/voice", { method: "POST", body: { version: "chat-scroll-2", env, events: [ev] }, timeoutMs: 8000 }).catch(() => {});
   }, 3000);
 }
 let scrollDiagAt = 0;
