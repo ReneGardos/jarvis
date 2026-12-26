@@ -1,6 +1,6 @@
 # Changelog
 
-## v424 – Mere virkelighedstro billeder, haver og tegninger
+## v427 – Mere virkelighedstro billeder, haver og tegninger
 
 - **Bedre lys på fotobillederne:** varmere sol, klarere farver og tættere på huset. Haver mod nord får lav aftensol i stedet for skygge.
 - **Rene ruder:** man ser spejling og rum uden prikker, også om aftenen.
@@ -14,7 +14,7 @@
 - **Situationsplanen** har signaturer med materialer og arealer, målestok som streg og større tekst.
 - **Snittet** har større tekst og viser et træ og en person på 1,75 m.
 
-## v424 – Udearealer i rigtige materialer og en bygningsingeniør
+## v427 – Udearealer i rigtige materialer og en bygningsingeniør
 
 - **Udearealerne er en del af tegningen:** terrasse ud for stuen, indkørsel til garagen, sti til hoveddøren, bede og træer. De står samme sted på situationsplan, stueplan, facader, 3D og fotobilleder. Nye huse får dem med det samme. På et hus, du har tegnet: ⋯ → Tegn udearealerne, eller skriv "Tegn haven".
 - **Rigtige materialer:** lærk, hårdttræ, betonfliser, skifer, teglklinker, belægningssten, perlegrus og asfalt. Skriv fx "Lav terrassen i skifer" eller "Indkørsel med grus". Mønster, farve og pris følger med.
@@ -22,12 +22,41 @@
 - **Bygningsingeniør (Projekt → Ingeniør):** laster, spær, bjælkelag, bjælker over vinduer, ydervæg, fundament, forankring, stabilitet mod vind, varmetab og varmepumpe. Svaret står først, og alle mellemregninger kan foldes ud. Den viser også, hvilke vægge der bærer, og hvilken bjælke det cirka kræver at åbne dem. To nye ark i tegningssættet: K-30 og K-31.
 - Regnet med de danske nationale annekser fra 2024. Det er et overslag og ikke en statisk dokumentation. En ingeniør skal regne det efter.
 
-## v424 – Huse og fotobilleder som fra en rigtig arkitekt
+## v427 – Huse og fotobilleder som fra en rigtig arkitekt
 
 - **Fotobillederne har fået rigtige byggedetaljer:** tagrender og nedløb, underbeklædning, murstik over vinduerne, dybere vinduesfalse, udelampe ved døren og gardiner i stue og værelser. Mursten er brændt forskelligt, og facaden er mørkere nederst, hvor regnen sprøjter op.
 - **Nyt lys og ny have:** lavere sol, klarere himmel, blå time om aftenen, bede med planter, tætte træer med udskårne blade og et skel af træer i stedet for en flad horisont. Kameraet vælger den side af huset, der har dør og vinduer.
 - **Vinduerne sættes som af en arkitekt:** nye huse får store glaspartier i stuen, vinduer på linje og over hinanden, og ingen lange tomme mure ud for opholdsrum. På et hus, du har tegnet, kan du skrive "Gør facaden flottere" eller trykke på knappen under Fotorealistiske billeder. Du ser før og efter.
 - Billederne tager cirka dobbelt så lang tid at regne som før. Træer, bede og gardiner er pynt og står ikke på tegningerne.
+
+## App v426 – Engineering Lab
+
+- **Ny afdeling:** "Design en gearkasse på 3 kW, 1450 o/min, udveksling 5:1" i chatten, med tale eller på siden. Mangler der tal, spørger Jarvis. Gearkasse, stålbjælke, gitterspær, løftebuk og kabinet konstrueres uden AI; andre ting kan beskrives frit med AI.
+- **Rigtig 3D:** eksakte flader, ikke billeder. Vælg, skjul, farv, mål afstand og vinkel, skær igennem, se som hologram eller CAD, og lad gearet køre.
+- **Skil ad:** rækkefølgen findes ud fra geometrien og styres på en tidslinje. Giver også samlevejledning, og kollisioner findes.
+- **Tegninger i målestok** (A0–A4): visninger, snit, eksploderet med numre, delark med mål og pasninger. De følger parametrene. PDF, DXF og SVG.
+- **Beregninger med inddata, formel og kilde**, rammesimulering, materialer med kilde og otte frie beregnere.
+- **Filer:** STEP, STL, OBJ, GLB, 3MF, Excel, CSV og hele projektet som ZIP. Versioner, fortryd, grene og noter.
+- Alt er foreløbigt, til en fagperson sætter navn på. Hvad der mangler, står i `docs/ENGINEERING_LAB.md`.
+
+## v425 – Jarvis husker, hvad I har talt om
+
+- **Spørg til fortiden:** "Hvad sagde du om taget sidst?", "Hvad talte vi om i går?", "Find samtalen om hjemmesiden". Jarvis leder i alle samtaler, svarer ud fra dem og viser "Fra tidligere" under svaret. Et tryk åbner den gamle samtale ved selve beskeden.
+- **Af sig selv:** er det samme projekt eller samme adresse, får Jarvis de uddrag med, der passer. Ellers sendes intet gammelt med.
+- **Gætter ikke:** findes der intet, siger Jarvis det.
+- **Den store søgning** (forstørrelsesglasset) finder nu selve beskederne, projekter, opgaver, dokumenter, filer og minder, kan styres med piletaster og Enter og kan spørge Jarvis direkte. Menuens søgning hopper også til beskeden.
+- **Rettet:** den gamle samtalemenus udseende var kommet med tilbage ved en sammenlægning og blandede sig med den nye.
+- Alt søges på enheden. Midlertidige samtaler er aldrig med. Kan slås fra under Indstillinger, Chatten.
+- Kode: `lite/husk.js`, tests `husk.test.js` og `husk_ui.py`.
+## App v424 – Tegning: byggetegninger fra alle sider
+- **Ny side: Tegninger → Byggetegninger.** Plan, alle fire facader, tag og snit samlet ét sted. Skriv "vis huset i 2D fra alle sider" eller "lav byggetegninger" i Tegning.
+- **Facader som i et rigtigt projekt:** modullinjer, målkæder for åbninger, moduler og ydermål, koter for terræn, sokkel, gulv, murkrone, kip og under- og overkant af hver åbning, mærker V1/D1 og nummererede materialenoter.
+- **1:50 på rigtigt papir:** Jarvis vælger selv A3, A2 eller A1, så skriften kan læses. Taget er i 1:100.
+- **Vindues- og dørtyper** tegnet i 1:20 med mål, antal, ramme og glas, og ark med vægtyper, signaturer og noter.
+- **Hent** alt som PDF, én tegning ad gangen, eller én DXF til AutoCAD og BricsCAD, hvor tegningerne ligger ved siden af hinanden.
+- **Kontrol:** Jarvis viser, hvad der er i orden, hvad der mangler, og hvad en fagperson skal gøre.
+- Vinduerne til vægtyper følger det nye lyse udseende, og advarsler kan læses.
+- Rettet: dørmærker lå oven på rumnavne, og rumhøjden stod oven i en væg på snittet.
 
 ## App v423 – Tegning: vægtyper lag for lag, som i Revit
 - **52 færdige vægge** med materialer, isolering, tykkelse, U-værdi, vægt og cirkapris: hulmur, træskelet, beton, kælder, ældre mure, skillevægge, vådrum, lydvægge, lejlighedsskel og bærende vægge.

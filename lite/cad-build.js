@@ -525,7 +525,7 @@ function snitRaa(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0 } 
       `<line x1="${kx - 160}" y1="${yy}" x2="${kx + 600}" y2="${yy}" stroke="#111" stroke-width="6"/>`,
       `<text x="${kx + 110}" y="${yy - 40}" font-size="160" fill="#111">${kz >= 0 ? "+" : "−"}${dk(Math.abs(kz) / 1000, 3)} ${label}</text>`);
   }
-  const roomMid = intCuts.length ? (() => { const xs = [inL, ...intCuts.map((c) => c.u).sort((a, b) => a - b), inR]; let best = [inL, inR]; for (let i = 1; i < xs.length; i++) if (xs[i] - xs[i - 1] > best[1] - best[0]) best = [xs[i - 1], xs[i]]; return (best[0] + best[1]) / 2; })() : (inL + inR) / 2;
+  const roomMid = intCuts.length ? (() => { const xs = [inL, ...intCuts.map((c) => c.u).sort((a, b) => a - b), inR]; let best = [inL, inL]; for (let i = 1; i < xs.length; i++) if (xs[i] - xs[i - 1] > best[1] - best[0]) best = [xs[i - 1], xs[i]]; return (best[0] + best[1]) / 2; })() : (inL + inR) / 2;
   if (m._stacked && m.floorHeight) {
     // Flere etager: etagedæk tegnes mellem planerne, og hver etage får sin egen rumhøjde og kote
     const fh = m.floorHeight, nF = Math.round((H + DECK) / (fh + DECK));
