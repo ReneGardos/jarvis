@@ -220,7 +220,6 @@ async function openLive() {
   const s = await act("live", () => api(`/api/devices/${d.id}/remote`, { method: "POST", body: { client: CLIENT, name: NAME } }));
   if (s && on()) {
     live.open(s.id);
-    await api(`/api/remote/${s.id}/take`, { method: "POST", body: { client: CLIENT, name: NAME } }).catch(() => {});
     refresh();
   }
 }
