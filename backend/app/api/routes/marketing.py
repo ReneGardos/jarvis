@@ -333,6 +333,13 @@ async def publish_content(cid: int, body: PublishIn, x: Biz = Depends(biz)):
         return content.public(await _row(x, MkContent, cid))
 
 
+@router.post("/b/{bid}/content/{cid}/share")
+async def share_content(cid: int, x: Biz = Depends(biz)):
+    """Lav en LinkedIn-kladde, der linker til artiklen på hjemmesiden. Den udgives først, når brugeren godkender den."""
+    with ok:
+        return content.public(await content.share(x.db, cid))
+
+
 @router.post("/b/{bid}/content/{cid}/unschedule")
 async def unschedule_content(cid: int, x: Biz = Depends(biz)):
     if not await content.cancel_scheduled(x.db, x.user.id, cid):
