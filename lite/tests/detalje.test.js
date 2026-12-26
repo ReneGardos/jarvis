@@ -37,3 +37,20 @@ test("komponent: gem markerede, sæt ind drejet, markér, flyt og slet samlet", 
   const f = flytValgte(x.m, x.valgt, 100, 0); assert.equal((f.m || f).items[1].x, x.m.items[1].x + 100); assert.ok(drejValgte(x.m, x.valgt)); const s = sletValgte(x.m, x.valgt); assert.equal(s.items.length, 1); assert.equal(s.detalje.length, 1); assert.ok(iFirkant(m, [-500, -500], [2500, 2500], false).has("d:" + r.id));
   assert.throws(() => D.egenTing({ navn: "", w: 600, d: 600, h: 900 })); assert.throws(() => D.egenTing({ navn: "x", w: 1, d: 600, h: 900 })); const e = D.indsaetKomponent(hus(), D.egenTing({ navn: "Brændeovn", w: 500, d: 450, h: 1100 }), [1000, 1000]).m.items[0]; assert.equal(e.navn, "Brændeovn"); assert.equal(e.h, 1100);
 });
+test("bue, vinkelmål og revisionssky: geometri, papir og DXF", () => {
+  let m = hus(), b = T(m, { k: "bue", pts: [[0, 0], [1000, 1000], [2000, 0]] }); m = b.m; const q = D.bueData(m.detalje[0]); assert.ok(Math.abs(q.r - 1000) < 1 && Math.abs(q.c[0] - 1000) < 1 && Math.abs(q.c[1]) < 1 && Math.abs(q.l - Math.PI * 1000) < 2);
+  const bb = D.boks(m.detalje[0]); assert.ok(Math.abs(bb.y1 - 1000) < 2 && bb.y0 > -2); assert.equal(D.bueData({ pts: [[0, 0], [5, 0], [10, 0]] }), null);
+  assert.equal(D.vinkelMaal({ pts: [[0, 0], [1000, 0], [0, 1000]] }).grader, 90); assert.equal(D.vinkelMaal({ pts: [[0, 0], [1000, 0], [1000, -1000]] }).grader, 45);
+  m = T(m, { k: "vinkel", pts: [[0, 0], [2000, 0], [2000, 2000]] }).m; const s = T(m, { k: "sky", pts: [[1000, 1000], [3000, 2500]] }); m = s.m; const r = D.nyRev(m, "Dør <flyttet>", new Date("2026-12-25")); m = D.retDetalje(r.m, s.id, { rev: r.b }); assert.equal(r.b, "A"); assert.equal(D.nyRev(m).b, "B");
+  const sb = D.boks(m.detalje[2]); assert.ok(sb.x0 < 1000 && sb.x1 > 3000 && sb.x1 < 3300, "skyens buer går lidt uden for firkanten");
+  const ark = sheetSVG(m, {}), svg = typeof ark === "string" ? ark : ark.svg; assert.match(svg, /Rev\./); assert.match(svg, /25\.12\.2026/); assert.match(svg, /Dør &lt;flyttet&gt;/); assert.match(svg, /45°/);
+  const d = toDXF(m); assert.match(d, /45%%d/); assert.match(d, /\nA\n/); assert.ok(!/NaN|undefined/.test(d + svg)); assert.equal(D.retRev(m, "A", "x").rev[0].tekst, "x");
+});
+test("parallel, række, spejl og skalér", () => {
+  let m = hus(), l = T(m, { k: "linje", pts: [[0, 0], [1000, 0], [1000, 1000]] }); let p = D.parallel(l.m, l.id, 200); assert.deepEqual(p.m.detalje[1].pts, [[0, 200], [800, 200], [800, 1000]]); p = D.parallel(l.m, l.id, -200); assert.deepEqual(p.m.detalje[1].pts, [[0, -200], [1200, -200], [1200, 1000]]);
+  const c = T(m, { k: "cirkel", pts: [[0, 0]], r: 500 }); assert.equal(D.parallel(c.m, c.id, 100).m.detalje[1].r, 600); assert.throws(() => D.parallel(c.m, c.id, -495)); const f = T(m, { k: "rekt", pts: [[0, 0], [1000, 500]] }); assert.deepEqual(D.parallel(f.m, f.id, 100).m.detalje[1].pts, [[-100, -100], [1100, 600]]);
+  const bu = T(m, { k: "bue", pts: [[0, 0], [1000, 1000], [2000, 0]] }); assert.ok(Math.abs(D.bueData(D.parallel(bu.m, bu.id, 500).m.detalje[1]).r - 1500) < 2); assert.throws(() => D.parallel(T(m, { k: "note", pts: [[0, 0]], tekst: "x" }).m, "nej", 5));
+  const r = D.raekke(l.m, l.id, 4, 500, 0); assert.equal(r.m.detalje.length, 4); assert.deepEqual(r.m.detalje[3].pts[0], [1500, 0]); assert.throws(() => D.raekke(l.m, l.id, 1, 500)); assert.throws(() => D.raekke(l.m, l.id, 3, 0, 0));
+  assert.deepEqual(D.spejl(l.m, l.id, "x").detalje[0].pts, [[1000, 0], [0, 0], [0, 1000]]); assert.deepEqual(D.spejl(l.m, l.id, "y").detalje[0].pts, [[0, 1000], [1000, 1000], [1000, 0]]); assert.equal(D.skaler(c.m, c.id, 2).detalje[0].r, 1000);
+  assert.ok(Math.abs(D.areal({ k: "skravering", pts: [[0, 0], [2000, 0], [2000, 1000], [0, 1000]] }) - 2) < 1e-9);
+});

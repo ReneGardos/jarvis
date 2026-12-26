@@ -122,3 +122,5 @@
   [data-theme="studio"] body #kcHome:has(.kc-collapsed) + #dashHome .dash-lead { align-self: center; margin: 0; }
   [data-theme="studio"] body #kcHome:has(.kc-collapsed) + #dashHome .dash-pills { grid-column: 1 / -1; grid-row: 3; }
 }
+[data-theme="studio"] .kc-collapsed { background: none; padding: 0 4px; min-height: 44px; } [data-theme="studio"] #view:has(.rx) { overflow-x: clip; }
+[data-theme="studio"] body:is([data-tab="home"], [data-tab="dag"]) .top { background: var(--bg); border-bottom-color: transparent; }

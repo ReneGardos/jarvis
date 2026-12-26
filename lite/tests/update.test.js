@@ -9,7 +9,7 @@ const mem = (o = {}) => ({ getItem: (k) => o[k] ?? null, setItem: (k, v) => { o[
 test("selvopdatering læser version og filliste fra den rigtige sw.js", () => {
   assert.ok(versionOf(SW) > 200);
   const files = shellOf(SW);
-  assert.ok(files.includes("app.js") && files.includes("dashboard.js") && files.includes("update.js"));
+  assert.ok(files.includes("app.js") && files.includes("dashboard.js") && files.includes("update.js") && files.includes("day.js"));
   assert.ok(!files.some((f) => f.endsWith(".png")));
 });
 

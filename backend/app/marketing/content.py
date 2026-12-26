@@ -277,6 +277,29 @@ async def cancel_scheduled(db, user_id: int, content_id: int | None = None) -> i
     return n
 
 
+async def move(db, user_id: int, content_id: int, when: datetime | None) -> MkContent:
+    """Brugeren flytter indholdet i kalenderen. Er det planlagt, flyttes selve udgivelsen med; ellers er det kun datoen."""
+    c = await db.get(MkContent, content_id)
+    if c is None:
+        raise LookupError("Indholdet findes ikke")
+    if when and when.tzinfo is None:
+        when = when.replace(tzinfo=TZ)
+    if c.status == "scheduled":
+        if when is None or when <= now():
+            raise ValueError("Planlagt indhold kan kun flyttes til et tidspunkt i fremtiden")
+        version = c.version
+        await _precheck(db, c)                       # hellere sige nej, før den gamle tid er trukket tilbage
+        if not await cancel_scheduled(db, user_id, content_id):
+            raise ValueError("Opslaget er ved at blive sendt og kan ikke flyttes")
+        await publish(db, user_id, content_id, when, basis="user", version=version)
+    elif c.status in EDITABLE:
+        c.scheduled_at = when
+        await db.commit()
+    else:
+        raise ValueError("Udgivet indhold kan ikke flyttes")
+    return c
+
+
 async def overview(db) -> dict:
     rows = (await db.execute(select(MkContent.status, func.count()).group_by(MkContent.status))).all()
     return {s: n for s, n in rows}
