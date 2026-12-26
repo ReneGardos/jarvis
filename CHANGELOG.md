@@ -1,5 +1,11 @@
 # Changelog
 
+## App v413 – Tegning: trim, forlæng og hjørne på frie streger, og hele DXF-filen kommer med
+- **Trim** (Ret): tryk på det stykke af en streg eller firkant, der skal væk. Det klippes ved de nærmeste kryds med andre streger og vægge.
+- **Forlæng** (Ret, ny): tryk på enden af en streg, så går den lige ud til det første, den rammer.
+- **Hjørne** (Ret): tryk på to streger, så mødes de i ét punkt.
+- **DXF-import:** før kom kun væggene med. Nu kommer inventar, installationer, skrå streger, cirkler og buer med som frie streger på lag med samme navne som i filen. Mål og skravering springes over, og meget store filer skæres ved 1.500 dele.
+
 ## v412 – SUCCESS MARKETING: nyt design fra bunden
 
 - **Nyt logo:** et S af ét blankt guldrør, tegnet i 3D. Det ligger i appen, på hjemmesiden og som ikon.
@@ -10,7 +16,7 @@
 - **Ny hjemmeside** i samme stil.
 - **Rettet:** begyndte man på næste opslag i kalenderen, mens det forrige blev gemt, kunne teksten forsvinde.
 
-## v413 – Tegning: levende 3D, forside og fremvisning
+## v414 – Tegning: levende 3D, forside og fremvisning
 
 - **Huset rejser sig fra planen**, når du går fra Plan til 3D.
 - **3D i hjørnet af Plan:** følger med, mens du tegner. Slået til på iPad; på telefon trykker du på terningen.
