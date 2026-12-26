@@ -1,5 +1,19 @@
 # Changelog
 
+## App v459 – Tegning: nabohusene rejser sig på luftfotoet
+- **Nabohuse i 3D:** vælg Sted → Luftfoto, så står naboernes huse om dit hus med det rigtige omrids. Tagfarven måles på fotoet; højde og tagform er et skøn, når kortet ikke kender dem.
+- **Skygger fra naboen** tæller med i soltimer og ses i 3D.
+- **Arkitektmodel med luftfoto:** fotoet bliver en svag grå tegning under den hvide model.
+- **Endnu mere virkelighed i 3D:** rigtige græsstrå i plænen, marker og levende hegn ud mod horisonten, blå himmel med skyer, og ruder, der spejler haven.
+- **Murværk og dør:** fuger ses også på gavle set skråt, stenene har mere spil og er mørkere ved jorden.
+- **Rigtige tagsten:** hver sten ligger for sig – buede tegl, dobbeltbølgede betonsten, skifer eller bølgeplader – med rygningssten, vindskeder og åben tagrende. Stråtag ligner nu strå og har ingen tagrende.
+- **Hjørner og lysninger:** rigtige sten i lysningen om vinduer og døre, og formuren er lukket i hjørnerne.
+- **Ved huset:** kant af rullesten langs soklen, dørmåtte og krukke ved hoveddøren, rørholdere på nedløbene og mindre, tættere blade på træerne.
+- **Haven:** bellis og mælkebøtter i plænen, tættere hække og løvskygge fra to træer mod sydvest.
+- **Farver:** beton, zink og sokkel er ikke længere blålige.
+- **Telefoner** får færre strå, så det bliver ved med at være hurtigt.
+- Omridsene kommer fra OpenStreetMap og gemmes på enheden. Kan slås fra under Sted.
+
 ## App v458 – Jarvis Labs: Jarvis undersøger selv, hvad tingen er, før han bygger
 - **Konstruktøren:** beder du om noget uden skabelon, finder Jarvis ud af, hvilke dele tingen har, søger på nettet, læser kilderne, bygger, kontrollerer (dele der hænger i luften, mangler eller går ind i hinanden, forkert størrelse) og retter op til to gange. Du ser hvert trin.
 - **Hvilken som helst ting:** skriv "byg en …" i chatten eller i Labs. Huse, rum, hjemmesider, tekster og figurer går stadig deres egen vej.
