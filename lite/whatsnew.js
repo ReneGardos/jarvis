@@ -3,6 +3,7 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
+  { id: 21, v: "v448", title: "Jarvis Labs: din egen ingeniørafdeling", text: "Find den under Værktøjer → Ingeniørafdeling. Tegn en del med fingeren, og den bliver til 3D. Træk i et mål, og modellen bygges om med det samme. Se spændingen i en del som farvekort, find den letteste udgave, der holder, og byg planetgear, rørflanger og konsoller.", go: "lab" },
   { id: 20, v: "v445", title: "Webstudie: lav din egen hjemmeside", text: "Fortæl, hvad du laver, og vælg et udseende. Jarvis skriver teksterne, og du retter ved at trykke på siden. Sæt webshop, booking eller prisberegner på, eller lav apps, spil og programmer. Ligger øverst under Mere.", go: "code" },
   { id: 19, v: "v445", title: "Naturtro 3D-figurer", text: "Skriv \"lav en tiger\", så står den der med det samme: 48 dyr, mennesker og biler med rigtige kroppe, pels, fjer, skæl og mønstre. Ret dem med ord, og hent filen til printeren.", go: "print3d" },
   { id: 18, v: "v442", title: "3D-værksted", text: "3D-print er bygget om: chat med Jarvis, se tingen blive bygget på din egen printplade, tryk på en del og ret den, giv den skæl eller pels, og hent filen til printeren.", go: "print3d" },
