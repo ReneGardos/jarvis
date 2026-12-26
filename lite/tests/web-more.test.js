@@ -5,43 +5,55 @@ import { FUNK_CSS, FUNK_JS, FUNK_SECTIONS } from "../web-funk.js";
 import { insertSection } from "../web-sections.js";
 import { connectForms, countForms } from "../web-form.js";
 import { newProject } from "../web-core.js";
+import { tags } from "../web-edit.js";
+import { blankLevel, knobs, paint, parseQuiz, readLevels, readQuiz, setKnob, solve, writeLevels, writeQuiz } from "../web-knobs.js";
+import { PRIVACY, addPrivacy, applyKnobs, composeSite, priceText, quickCommand, readGoods, suggestExtras, writeGoods } from "../web-compose.js";
 import { KITS, baseContent, buildSite } from "../web-kits.js";
 
 const mod = (src) => import("data:text/javascript," + encodeURIComponent(src));
 
 test("platformspil: alle krystaller og lågen kan nås i hver bane, og lågen kan nås fra hver krystal", async () => {
-  const f = PLAY_TEMPLATES.platform.files(), { BANER } = await mod(f["baner.js"]);
-  const [LØB, HOP, TYNGDE, FJEDER] = /LØB = ([\d.]+), HOP = ([\d.]+), TYNGDE = ([\d.]+), FJEDER = ([\d.]+)/.exec(f["game.js"]).slice(1).map(Number);
-  assert.ok(BANER.length >= 3);
-  for (const [n, map] of BANER.entries()) {
-    assert.equal(new Set(map.map((r) => r.length)).size, 1, `bane ${n + 1}: alle rækker er lige lange`);
-    const at = (a, b) => map[b]?.[a] ?? " ", solid = (a, b) => at(Math.floor(a), Math.floor(b)) === "#", find = (c) => map.flatMap((r, b) => [...r].flatMap((q, a) => (q === c ? [{ x: a + .5, y: b + .5 }] : [])));
-    // Samme fysik som i spillet, uden biller. Et trin er 5 billeder med samme knapper.
-    const step = (s, dir, jump) => {
-      let { x, y, vx, vy, g } = s; const w = .32, h = .82, seen = [];
-      for (let i = 0; i < 10; i++) {
-        const dt = 1 / 120; vx += (dir * LØB - vx) * Math.min(1, dt * 14); g -= dt; if (jump && g > 0 && i === 0) { vy = -HOP; g = 0; }
-        vy = Math.min(24, vy + TYNGDE * dt * (vy < 0 && !jump ? 2 : 1)); let nx = x + vx * dt; const q = Math.sign(vx);
-        if (q && [.05, h / 2, h].some((k) => solid(nx + q * w, y - k))) { nx = q > 0 ? Math.floor(nx + w) - w - .001 : Math.floor(nx - w) + 1 + w + .001; vx = 0; } x = Math.max(w, Math.min(map[0].length - w, nx));
-        const ny = y + vy * dt, feet = [x - w + .04, x + w - .04];
-        if (vy >= 0) { if (feet.some((a) => solid(a, ny) || (at(Math.floor(a), Math.floor(ny)) === "=" && y <= Math.floor(ny) + .02))) { y = Math.floor(ny); vy = 0; g = .09; } else y = ny; if (at(Math.floor(x), Math.floor(y - .1)) === "T") { vy = -FJEDER; g = 0; } }
-        else if (feet.some((a) => solid(a, ny - h))) { y = Math.floor(ny - h) + 1 + h; vy = 0; } else y = ny;
-        if (y > map.length + 1 || at(Math.floor(x), Math.floor(y - .15)) === "^") return null; seen.push([x, y]);
-      }
-      return { x, y, vx, vy, g, seen };
-    };
-    const reach = (from, goals) => {
-      const left = new Set(goals), key = (s) => `${Math.round(s.x * 3)},${Math.round(s.y * 3)},${Math.round(s.vx / 4)},${Math.round(s.vy / 5)},${s.g > 0}`, done = new Set(), queue = [{ ...from, vx: 0, vy: 0, g: 0 }];
-      for (let i = 0; i < queue.length && left.size && i < 120000; i++) for (const d of [-1, 0, 1]) for (const j of [false, true]) {
-        const s = step(queue[i], d, j); if (!s) continue; for (const [x, y] of s.seen) for (const o of left) if (o.gate ? Math.hypot(o.x - x, o.y - y) < .8 : Math.hypot(o.x - x, o.y - y + .45) < .7) { left.delete(o); o.from = { x, y: y }; }
-        const k = key(s); if (!done.has(k)) { done.add(k); delete s.seen; queue.push(s); }
-      }
-      return [...left];
-    };
-    const gems = find("o"), gate = { ...find("L")[0], gate: true }, start = find("S")[0]; gate.y += .5; assert.ok(gems.length && start && gate.x, `bane ${n + 1}`);
-    assert.deepEqual(reach({ x: start.x, y: start.y + .5 }, [...gems, gate]).map((o) => `${o.x},${o.y}`), [], `bane ${n + 1}: kan ikke nås`);
-    for (const o of gems) assert.deepEqual(reach(o.from, [{ ...gate }]), [], `bane ${n + 1}: låst inde ved ${o.x},${o.y}`);
-  }
+  const p = newProject("x", "platform"), L = readLevels(p.files), pause = async () => {}; assert.ok(L.length >= 3);
+  for (const [n, l] of [...L, blankLevel()].entries()) { assert.equal(new Set(l.map((r) => r.length)).size, 1); const r = await solve(l, p.files, { pause }); assert.ok(r.ok, `bane ${n + 1}: ${r.text}`); }
+  const muret = L[0].map((r, y) => (y < 8 ? r.slice(0, 12) + "#" + r.slice(13) : r)); assert.equal((await solve(muret, p.files, { pause })).ok, false); assert.match((await solve(L[0].map((r) => r.replace("S", " ")), p.files)).text, /start/);
+});
+
+test("skydere, baner og quiz: det, der læses, kan skrives tilbage uændret, og ugyldigt afvises", () => {
+  for (const t of ["loeb3d", "murbryder", "rumskib", "platform", "vendespil"]) { const k = knobs(newProject("x", t).files); assert.ok(k.length, t); for (const x of k) { assert.ok(!/undefined|NaN/.test(x.label), t); if (x.type === "tal") assert.ok(x.min <= x.value && x.value <= x.max && x.step > 0, t + x.id); } }
+  assert.deepEqual(knobs(newProject("x", "premium").files), []);
+  const g = newProject("x", "rumskib"), code = g.files["game.js"]; assert.ok(setKnob(g.files, "LIV", 5)); assert.match(g.files["game.js"], /LIV = 5,/); assert.ok(setKnob(g.files, "fjende.2", "#112233")); assert.ok(!setKnob(g.files, "LIV", "alert(1)")); assert.ok(!setKnob(g.files, "skib", '"+x+"')); assert.ok(setKnob(g.files, "LIV", 3) && setKnob(g.files, "fjende.2", "#4fd1c5")); assert.equal(g.files["game.js"], code);
+  const p = newProject("x", "platform"), L = readLevels(p.files); writeLevels(p.files, L); assert.deepEqual(readLevels(p.files), L); writeLevels(p.files, [['"];alert(1)//']]); assert.doesNotMatch(p.files["baner.js"], /alert/);
+  const m = paint(["S ", " L"], 1, 0, "S"); assert.deepEqual(m, [" S", " L"]); assert.equal(paint(m, 9, 9, "#"), m);
+  const q = newProject("x", "quiz"), Q = readQuiz(q.files); assert.equal(writeQuiz(q.files, Q), 10); assert.deepEqual(readQuiz(q.files), Q);
+  const svaer = { sek: 999, antal: 3, list: [{ q: 'Han sagde "hej" \\ [1]; }?', svar: ["ja, {a}", "nej]", ""], fordi: "" }, { q: "tom", svar: ["", "x"], fordi: "" }] }; assert.equal(writeQuiz(q.files, svaer), 1); const r = readQuiz(q.files); assert.equal(r.sek, 120); assert.deepEqual(r.list, [{ q: svaer.list[0].q, svar: ["ja, {a}", "nej]"], fordi: "" }]);
+  assert.equal(writeQuiz(q.files, { list: [], sek: 10, antal: 1 }), 0); assert.deepEqual(parseQuiz("nej"), []); assert.equal(parseQuiz('```{"list":[{"q":"a?","svar":["1","2"]},{"q":3}]}```').length, 1);
+});
+
+test("siden samles med de valgte funktioner i rækkefølge, menupunkter og brugerens mail", () => {
+  const c = baseContent({ name: "X", about: "tømrer", mail: "a@b.dk" });
+  for (const k of Object.keys(KITS)) { const h = composeSite(c, k, ["bestil", "booking"])["index.html"], at = (s) => h.indexOf(s); assert.ok(at('id="ydelser"') < at('id="bestil"') && at('id="bestil"') < at('id="booking"') && at('id="booking"') < at('id="kontakt"'), k); assert.match(h, /href="#bestil">Bestil<.*href="#kontakt">Kontakt/); assert.doesNotMatch(h, /din@mail\.dk/); assert.equal(tags(h).filter((t) => !t.self && !t.close).length, tags(h).filter((t) => t.close).length, k); }
+  assert.deepEqual(composeSite(c, "solid"), buildSite(c, "solid")); assert.deepEqual(suggestExtras("frisør i Viborg"), ["booking"]);
+});
+
+test("varelisten: rettes, tilføjes og flyttes uden at røre resten af siden", () => {
+  const f = composeSite(baseContent({ name: "X", about: "butik" }), "magasin", ["bestil"]), h = f["index.html"], G = readGoods(h); assert.equal(G.length, 3); assert.equal(readGoods("<p>x</p>"), null);
+  G[0].navn = 'Hylde <i>&"'; G[0].pris = "1200"; G.push({ navn: "Ny", tekst: "", pris: "12,50", pic: "", src: "img/a.webp" }); G.splice(1, 1);
+  const n = writeGoods(h, G), r = readGoods(n); assert.deepEqual(r.map((x) => [x.navn, x.pris]), [['Hylde <i>&"', "1.200 kr."], ["Vare tre", "100 kr."], ["Ny", "12,50 kr."]]); assert.doesNotMatch(n, /<h3>Hylde <i>/);
+  assert.equal(n.slice(0, n.indexOf("jf-varer")), h.slice(0, h.indexOf("jf-varer"))); assert.equal(n.slice(n.indexOf('data-jf="bestil"')), h.slice(h.indexOf('data-jf="bestil"'))); assert.equal(priceText("Fra 100 kr."), "Fra 100 kr."); assert.equal(writeGoods(n, r), writeGoods(writeGoods(n, r), readGoods(n)));
+});
+
+test("chatten: klare ønsker klares med det samme, alt andet går til AI'en", () => {
+  const side = { type: "side", site: {}, files: {} }, spil = newProject("x", "rumskib"), k = (t, p = side) => { const c = quickCommand(t, p); return c && [c.type, c.key || (c.set || []).map((s) => `${s.id}:${s.to}`).join(), !!c.rest].join(" "); };
+  for (const [t, v] of [["tilføj en webshop", "section bestil false"], ["Kan du sætte booking på siden?", "section booking false"], ["jeg vil gerne have at kunderne kan booke en tid", "section booking false"], ["sæt en webshop på med mine hjemmelavede lys", "section bestil true"], ["skift udseende til Avis", "kit avis false"], ["Fortryd.", "undo  false"],
+    ["lav overskriften større", null], ["gør kontaktformularen blå", null], ["fjern webshoppen", null], ["tilføj ikke en webshop", null], ["skriv en ny tekst om os", null]]) assert.equal(k(t), v, t);
+  assert.equal(k("gør spillet hurtigere", spil), "knobs FJENDE_FART:88 false"); assert.equal(k("gør spillet nemmere", spil), "knobs FJENDE_FART:57,LIV:5 false"); assert.equal(k("giv mig flere liv", spil), "knobs LIV:5 false"); assert.equal(k("tilføj en drage", spil), null); assert.equal(k("tilføj en webshop", spil), null);
+  const p = { ...spil, files: { ...spil.files } }; assert.equal(applyKnobs(p.files, quickCommand("gør det nemmere", p).set), 2); assert.match(p.files["game.js"], /LIV = 5/);
+});
+
+test("siden om privatliv: linket i bunden på alle sider, ikke i menuen, og uden løfter", () => {
+  const f = composeSite(baseContent({ name: "A & B", about: "tømrer", mail: "a@b.dk" }), "rolig", ["booking"]); addPrivacy(f, { navn: "A & B", mail: "a@b.dk" });
+  for (const p of ["index.html", PRIVACY]) { const h = f[p]; assert.equal((h.match(/href="privatliv\.html"/g) || []).length, 1, p); assert.ok(h.lastIndexOf('href="privatliv.html"') > h.indexOf("<footer")); }
+  assert.match(f[PRIVACY], /A &amp; B har ansvaret/); assert.match(f[PRIVACY], /Skriv her, hvor længe/); assert.match(f[PRIVACY], /Datatilsynet/); assert.equal((f[PRIVACY].match(/<h1/g) || []).length, 1); assert.equal(addPrivacy(f), null);
 });
 
 test("materialeberegner: tallene er regnet rigtigt, og der rundes altid op til hele pakker", async () => {

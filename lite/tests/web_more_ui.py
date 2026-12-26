@@ -17,9 +17,13 @@ async def serve(route):
 
 
 OUT = str(SHOTS) if SHOTS else ''
+LOGIN_TOP = "if (window === top) { localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'})); }"
 DOC="""async ({tpl,kit,secs})=>{const c=await import('./web-core.js'),k=await import('./web-kits.js'),pv=await import('./web-preview.js'),fx=await import('./web-fx.js'),s=await import('./web-sections.js');
  let f; if(kit){f=k.buildSite(k.baseContent({name:'Nordlys Byg',about:'tømrer i Viborg'}),kit)} else f=c.newProject('x',tpl).files;
  for(const q of secs||[]) s.insertSection(f,'index.html',q); if(kit||secs) fx.ensureFx(f); const d=pv.buildDoc(f); if(d.warnings.length) throw new Error(d.warnings.join()); return d.html}"""
+async def pic(g, path):
+    await g.wait_for_timeout(900); await g.screenshot(path=path)
+
 async def main():
   async with async_playwright() as p:
     b=await p.chromium.launch(executable_path=os.environ.get('CHROME') or None,args=['--autoplay-policy=no-user-gesture-required'])
@@ -77,7 +81,7 @@ async def main():
         await g.locator('section.jf-shop').scroll_into_view_if_needed(); await fin(g,e,'funk',True)
 
       if ok('studie'):   # gennem selve Webstudiet: galleriet viser det nye, og en funktion kan sættes ind og bruges
-        x=await b.new_context(viewport={'width':w,'height':h},has_touch=nm=='m',service_workers='block'); await x.add_init_script("if (window === top) { localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'})); }")
+        x=await b.new_context(viewport={'width':w,'height':h},has_touch=nm=='m',service_workers='block'); await x.add_init_script(LOGIN_TOP)
         g=await x.new_page(); e=[]; g.on('pageerror',lambda q:e.append(str(q))); await g.route('**/*',lambda r:r.abort() if not r.request.url.startswith(BASE) else r.fallback()); await g.route(BASE+'**',serve); await g.goto(BASE+'index.html'); await g.wait_for_function("document.querySelector('#view')?.children.length>0")
         await g.evaluate("import('./app.js').then(m=>m.go('code'))"); await g.wait_for_selector('.web-home')
         for k,l in [('side',['[data-kit=avis]','[data-kit=tegning]','[data-kit=plakat]']),('app',['[data-tpl=budget]']),('program',['[data-tpl=timer]','[data-tpl=kunder]','[data-tpl=materialer]']),('spil',['[data-tpl=rumskib]','[data-tpl=platform]','[data-tpl=vendespil]','[data-tpl=quiz]'])]:
@@ -89,6 +93,33 @@ async def main():
         await g.click('[data-sec=booking]'); await g.wait_for_timeout(600); await g.wait_for_function("document.querySelectorAll('.web-stage iframe').length===1"); fr=g.frame_locator('#wsFrame'); await fr.locator('.jf-dage button').first.wait_for(timeout=15000); await g.wait_for_timeout(1500); top=(await fr.locator('#booking').bounding_box())['y']; assert -20<top<h*.6,('den nye sektion skal kunne ses',top)
         if OUT: await g.screenshot(path=f'{OUT}/{nm}-studie.png')
         assert not e,e; print(nm,'studie OK'); await x.close()
+
+      if ok('udenkode'):   # skru på spil, tegn baner, ret quiz og varer, guiden med funktioner, og ønsker i chatten uden AI
+        x=await b.new_context(viewport={'width':w,'height':h},has_touch=nm=='m',service_workers='block'); await x.add_init_script(LOGIN_TOP)
+        g=await x.new_page(); e=[]; g.on('pageerror',lambda q:e.append(str(q))); g.on('dialog',lambda d:asyncio.ensure_future(d.accept())); await g.route('**/*',lambda r:r.abort() if not r.request.url.startswith(BASE) else r.fallback()); await g.route(BASE+'**',serve)
+        shot=lambda n:pic(g,f'{OUT}/{nm}-{n}.png') if OUT else asyncio.sleep(0)
+        F=lambda f:g.evaluate("(f)=>import('./core.js').then(m=>{const p=m.state.projects.find(q=>q.id===m.state.settings.currentProject);return p.files[f]})",f)
+        async def ny(kind,tpl):
+          if await g.locator('#wsBack').count(): await g.click('#wsBack')
+          await g.click(f'.web-home [data-kind={kind}]'); await g.click(f'#wsGal [data-tpl={tpl}]'); await g.wait_for_selector('#wsTune')
+        await g.goto(BASE+'index.html'); await g.wait_for_function("document.querySelector('#view')?.children.length>0"); await g.evaluate("import('./app.js').then(m=>m.go('code'))"); await g.wait_for_selector('.web-home')
+        await ny('spil','rumskib'); await g.click('#wsTune'); await g.wait_for_selector('.tune [data-kn=LIV]'); await g.wait_for_timeout(400); await shot('skru'); await g.locator('[data-kn=LIV]').fill('6'); await g.locator('[data-kn=LIV]').dispatch_event('change'); assert 'LIV = 6' in await F('game.js'); await g.click('.tune [data-reset]'); assert 'LIV = 3' in await F('game.js'); await g.click('.tune .btn[data-close]')
+        async def sig(t):
+          if nm=='m' and not await g.locator('#wsIn').is_visible(): await g.click('.web-acts [data-wtab=chat]')
+          await g.fill('#wsIn',t); await g.click('#wsSend'); await g.wait_for_timeout(500)
+        await sig('gør spillet nemmere'); assert 'LIV = 5' in await F('game.js'); assert 'Liv: 3 → 5' in await g.inner_text('#wsMsgs'); await shot('sig')
+        await sig('fortryd'); assert 'LIV = 3' in await F('game.js')
+        if nm=='m': await g.click('.web-sheet-top [data-wtab=view]')
+        await ny('spil','platform'); await g.click('#wsTune'); await g.click('.tune [data-go=baner]'); await g.wait_for_selector('.wmk-map canvas'); await g.wait_for_timeout(500); bx=await g.locator('.wmk-map canvas').bounding_box(); s=bx['height']/10
+        await g.click('.wmk-tiles [data-t="="]'); await g.mouse.move(bx['x']+s*3.5,bx['y']+s*1.5); await g.mouse.down(); await g.mouse.move(bx['x']+s*7.5,bx['y']+s*1.5,steps=4); await g.mouse.up(); await shot('baner')
+        await g.click('[data-a=tjek]'); await g.wait_for_function("document.querySelector('.wmk-msg').textContent.includes('kan gennemføres')",timeout=40000); await g.click('.wmk [data-save]'); js=await F('baner.js'); assert '"   =====      ' in js,js[300:900]
+        await ny('spil','quiz'); await g.click('#wsTune'); await g.click('.tune [data-go=quiz]'); await g.locator('.wmk-q textarea').first.fill('Hvad hedder "firmaet"?'); await g.locator('.wmk-q [data-s]').first.fill('Nordlys'); await shot('quizret'); await g.click('.wmk [data-save]'); assert 'Hvad hedder \\"firmaet\\"?' in await F('spoergsmaal.js')
+        await g.click('#wsBack'); await g.click('.web-home [data-kind=side]'); await g.click('#wsGal [data-kit=solid]'); await g.fill('.wiz [name=name]','Lys og Voks'); await g.fill('.wiz [name=about]','Butik med hjemmelavede lys'); await g.fill('.wiz [name=mail]','a@b.dk'); assert await g.get_attribute('[data-ex=bestil]','aria-pressed')=='true'; await g.click('[data-ex=booking]'); await g.locator('.wiz-ex').scroll_into_view_if_needed(); await shot('guide'); await g.click('.wiz-form [type=submit]'); await g.locator('.wiz-kits .btn').first.click(); await g.wait_for_selector('.web')
+        html=await F('index.html'); assert 'id="bestil"' in html and 'id="booking"' in html and 'data-mail="a@b.dk"' in html and 'din@mail.dk' not in html
+        await g.wait_for_function("import('./core.js').then(m=>!m.state.projects.find(q=>q.id===m.state.settings.currentProject).chat.some(c=>c.live))",timeout=60000)
+        await g.click('#wsMenu'); await g.click('[data-a=goods]'); await g.wait_for_selector('.wmk-v'); a=g.locator('.wmk-v').first; await a.locator('[data-k=navn]').fill('Bivokslys'); await a.locator('[data-k=pris]').fill('1250'); await a.locator('input[type=file]').set_input_files(str(ROOT/'webthumbs'/'quiz.webp')); await a.locator('.wmk-pic img').wait_for(); assert await a.locator('[data-k=navn]').input_value()=='Bivokslys'; await shot('varer'); await g.click('.wmk [data-save]'); html=await F('index.html'); assert '<h3>Bivokslys</h3>' in html and '1.250 kr.' in html and 'src="img/quiz.webp"' in html
+        await sig('tilføj en prisberegner'); assert 'id="beregner"' in await F('index.html'); await g.click('#wsMenu'); await g.click('[data-a=priv]'); assert 'Lys og Voks har ansvaret' in await F('privatliv.html'); await g.wait_for_timeout(700); await shot('privat')
+        assert not e,e; print(nm,'udenkode OK'); await x.close()
       await c.close()
     await b.close()
 asyncio.run(main())
