@@ -37,7 +37,7 @@ export async function gatherSources(query, webSearch = null) {
   if (webSearch) {
     try {
       const r = await webSearch(query);
-      if (r?.answer) out.push({ title: "Søgeresultat (sammenfatning)", text: String(r.answer).slice(0, 2500), url: (r.sources?.[0]?.url) || "", kilde: "Web" });
+      if (r?.answer) out.push({ title: "Søgeresultat (sammenfatning)", emne: r.sources?.[0]?.title || `Søgning: ${query}`, text: String(r.answer).slice(0, 2500), url: (r.sources?.[0]?.url) || "", kilde: "Web" });
       for (const x of (r?.sources || []).slice(0, 6)) out.push({ title: x.title, text: x.snippet || "", url: x.url, kilde: new URL(x.url).hostname.replace(/^www\./, "") });
     } catch (e) { out.push({ error: "Web: " + e.message }); }
   }
