@@ -1,6 +1,6 @@
 # Changelog
 
-## App v464 – Jarvis Labs: en hel ingeniørafdeling bag hver ting
+## App v465 – Jarvis Labs: en hel ingeniørafdeling bag hver ting
 - **Overingeniøren** gennemgår alt, Jarvis selv finder på: krav, svageste steder, kritik og fremstilling. Han vælger lasttilfældene, og Labs regner bøjning, udknækning, aksler, bolte, tryk, lejer og vælt med kendte formler. Et mål, der ikke findes på delen i modellen, afvises.
 - **Holder den ikke, bliver den forstærket** og regnet igen, før du får den. Du kan se, hvad der blev rettet.
 - **Flere løsninger:** Jarvis overvejer to-tre måder at løse opgaven på og forklarer sit valg.
@@ -9,8 +9,10 @@
 - **Moduler:** har en ting mange dele, deler Jarvis den op og bygger ét modul ad gangen i samme koordinatsystem. Det giver plads til op til 160 dele i stedet for 60. Er noget galt, bygges kun det modul om, som fejlen handler om.
 - **Bevægelse:** hjul, rotorer, aksler og vinger i Jarvis' egne konstruktioner kan dreje. Tryk på Kør i 3D.
 - En del, der hænger i luften, bliver altid rettet eller nævnt; før kunne én enkelt slippe igennem.
-
-## App v463 – Jarvis Labs: Jarvis ser på det, han har bygget
+- **Beregningerne følger med:** retter du en del med skyder, pile eller ord, regnes den om med det samme, så du ser, om den stadig holder.
+- **Svejsning og udmattelse:** Labs regner kantsømme (EN 1993-1-8) og ting, der rystes eller belastes igen og igen (EN 1993-1-9). Det gælder S235, S275 og S355.
+- **Næste skridt retter kun det, der skal ændres,** i stedet for at bygge hele tingen om. Normdele kan også rettes direkte.
+- En del, der måtte flyttes langt for at hænge sammen, bliver bygget om af Jarvis i stedet for bare at blive rykket på plads.
 - **Ser efter:** når Jarvis har bygget en ting, tegner han den fra fire sider, ser på billedet og vurderer, om den ligner. Gør den ikke, retter han og ser igen, højst tre gange. Vurderingen står i fanen Viden.
 - **Gør den bedre:** en knap i Viden, der lader Jarvis arbejde videre på modellen med det, han selv fandt forkert. Det bliver en ny revision, som kan fortrydes.
 - Kan AI'en ikke se billeder, bruges den gamle kontrol alene.
