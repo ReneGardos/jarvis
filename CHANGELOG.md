@@ -34,6 +34,15 @@
 - **Hop derhen, du siger:** “Kast mig ind på …”, “gå ind under 3D-tegning”, “vis facaderne”, “åbn ingeniørberegningerne” og “lav arkitekttegninger” virker nu, og flere sider kan åbnes ved navn.
 - **Ordrer om huset fra andre sider:** “Flyt døren i stuen” åbner Tegning og gør det dér.
 
+## Tegning – en uploadet plantegning bliver målt på billedet
+- **Præcis:** væggene lægges midt i de vægge, der er tegnet, og ydervægge og indervægge får den tykkelse, de har på tegningen. Før blev alle ydervægge 350 mm og huset lidt for lille.
+- **Alle rum findes** – også når ydervæggene er tykke og indervæggene tynde. Før kunne hele huset blive til ét rum. En smal gang deles ikke længere i stykker.
+- **Døre:** bredden måles, og hængselside og slag følger tegningen – også når dørblad og bue er tegnet med tynde streger. **Vinduer:** bredden måles, også små vinduer og vinduer tegnet som tynde streger.
+- **Målestok:** fra de trykte mål eller de trykte arealer (“27,8 m²”). Står der ingen mål, sættes den efter dørenes bredde – så står der, at målene er et skøn.
+- **Skæve og grå tegninger:** en scanning, der ligger skævt, rettes op først, og grå vægge læses også.
+- **Hurtigt:** væggene vises med det samme (under et sekund på en telefon i testen), mens Jarvis læser rumnavne og mål.
+- Kun det, der står på tegningen, tegnes: ingen gættede vinduer, når vinduerne er aflæst.
+
 ## App v452 – Fjernsyn: cast med ét tryk, udvidet skærm, og fjernsynet starter selv
 - **Cast-knappen** står nu altid i topbjælken. Ét tryk viser den side, du står på, på fjernsynet og åbner fjernbetjeningen. Har du flere fjernsyn, vælger du på en liste, og en grøn prik viser, hvilke der er tændt.
 - **Fjernsynet starter selv – uden kode:** cast-listen viser også de fjernsyn, hjemmebasen har fundet (Chromecast/Google TV, LG og Samsung), og de computere, du har forbundet under Styring. Vælg et, så åbner det Jarvis og er forbundet med det samme – også fra iPhone. I Chrome på Android og computer kan du desuden vælge en Chromecast direkte i Chromes egen liste. Kræver Jarvis til Mac 1.7.2 på hjemmebasen (den opdaterer sig selv).
