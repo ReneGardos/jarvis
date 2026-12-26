@@ -218,7 +218,11 @@ const steer = (id, what) => act("t" + id, () => api(`/api/device-actions/${id}/$
 async function openLive() {
   const d = cur(); if (!d) return; tab("skaerm");
   const s = await act("live", () => api(`/api/devices/${d.id}/remote`, { method: "POST", body: { client: CLIENT, name: NAME } }));
-  if (s && on()) { live.open(s.id); refresh(); }
+  if (s && on()) {
+    live.open(s.id);
+    await api(`/api/remote/${s.id}/take`, { method: "POST", body: { client: CLIENT, name: NAME } }).catch(() => {});
+    refresh();
+  }
 }
 async function closeLive() { const sid = live?.sid; live?.close(); if (sid) { const s = S?.sessions.find((x) => x.id === sid); if (!s || s.viewers.filter((v) => v.client !== CLIENT).length === 0) await act("close", () => api(`/api/remote/${sid}/state/close`, { method: "POST" })); } refresh(); }
 const take = () => live?.sid && act("take", () => api(`/api/remote/${live.sid}/take`, { method: "POST", body: { client: CLIENT, name: NAME } }), "Du styrer nu");
