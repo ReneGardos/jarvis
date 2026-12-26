@@ -1,0 +1,52 @@
+/* Tegning – lyst udseende. Ligger efter cad.css og cad-nav.css: hvide flader, blækfarvet tekst, én blå farve. Papir og hus er det farverige, knapperne er rolige. */
+.ws, .lf {
+  --bg: #e9ecef; --panel: #ffffff; --panel2: #ffffff; --panel3: #eff2f5; --line: rgba(20,30,42,.09); --line-strong: rgba(20,30,42,.13);
+  --text: #12171e; --text-dim: #36404c; --muted: #5f6a77; --accent: #0f6fa8; --accent-ink: #0b5a8a; --accent-soft: rgba(15,111,168,.1); --accent-line: rgba(15,111,168,.45);
+  --ok: #1d8a4e; --warn: #9a6200; --bad: #c23329; --island: rgba(255,255,255,.94); --hvid: #ffffff; --blaek: #161c24; color-scheme: light; }
+.ws-host.card { border-color: rgba(20,30,42,.16); background: #e9ecef; }
+.ws :is(.pe-toolbar, .pe-float, .v3d-bar, .v3d-views, .cad-ask, .pe-props, .lvl-sw) { border-color: rgba(20,30,42,.08); box-shadow: 0 1px 2px rgba(20,30,42,.08), 0 10px 28px rgba(20,30,42,.12); }
+.ws :is(.cad-menu, .pe-fly, .v3d-laymenu, .pe-showmenu, .nv-menu, .cad-msg:not(:empty)) { box-shadow: 0 2px 6px rgba(20,30,42,.08), 0 22px 60px rgba(20,30,42,.22); }
+
+/* Bjælken: grå rille med en hvid brik */
+.ws-modes, body:not(.cad-max) .ws-modes { background: #eceff2; } .ws-modes button { color: var(--muted); }
+.nv-flyt { box-shadow: 0 1px 2px rgba(20,30,42,.14), 0 3px 10px rgba(20,30,42,.12); }
+.ws :is(.seg, .ds-nav) button[aria-selected="true"], .ws .pl-have .seg button[aria-pressed="true"] { background: var(--blaek); color: #fff; }
+
+/* Hovedknapper er blæk, valgte ting er blå */
+.ws .cd-btn, .ws .cad-send, body .cad-app.ws .btn:not(.sub, .ghost, .danger), .ov-ok, .ws .pe-tip button { background: var(--blaek); color: #fff; }
+.ws .cd-btn b, .ws .cd-btn[aria-expanded="true"] b { background: rgba(255,255,255,.18); color: #fff; } .ws .cd-btn[aria-expanded="true"] { background: var(--accent); color: #fff; }
+.ws .cad-mode.ny { background: rgba(29,138,78,.12); color: #14693a; } .cad-app.ws .btn.danger { background: rgba(194,51,41,.1); color: #b02a21; }
+.ws .ds-checks li { background: rgba(200,130,20,.12); color: #6f4700; } .ws .ds-checks li.bad { background: rgba(194,51,41,.09); color: #9c241b; } .ws .kl-note { background: rgba(200,130,20,.11); color: #6f4700; }
+.ws .pe-showmenu .pe-toggle::after, .ws .v3d-laymenu > button.tg::after { background-color: #c3cad2; }
+.ws :is(.cad-sheet, .kl-sheet, .nv-ark, .as-ark) { box-shadow: 0 0 0 1px rgba(20,30,42,.06), 0 1px 2px rgba(20,30,42,.08), 0 12px 32px rgba(20,30,42,.1); } .nv-kort:hover .nv-ark { box-shadow: 0 0 0 1px rgba(20,30,42,.08), 0 18px 44px rgba(20,30,42,.18); }
+.nv-fl { background: #fff; box-shadow: 0 0 0 1px var(--line); } .nv-ov { background: rgba(28,38,50,.32); } .nv-p { box-shadow: 0 30px 90px rgba(20,30,42,.35); }
+.cad-startb { box-shadow: 0 10px 30px rgba(20,30,42,.12); }
+
+/* Indsæt-menu, greb, forslag */
+.cd-menu { background: #fff !important; color: var(--text) !important; border-color: var(--line-strong) !important; box-shadow: 0 2px 6px rgba(20,30,42,.08), 0 22px 60px rgba(20,30,42,.22) !important; }
+.cd-menu header { border-color: var(--line); } .cd-menu :is(header small, .cd-it small) { color: var(--muted); } .cd-it .pal-sym { stroke: #4b5563; } .cd-it { color: var(--text); }
+.cd-menu :is(select, input) { background: #f3f5f7; color: var(--text); border-color: var(--line-strong); } .cd-it.on { border-color: var(--accent); background: var(--accent-soft); }
+.ws .pl-var button span { background: rgba(20,30,42,.07); } .ws .pl-omf span, .ws .pl-tjek { background: #f3f5f7; } .ws .pl-tjek.fald { background: rgba(200,130,20,.11); }
+.ws :is(.pl-ideer, .pl-var) button[aria-selected="true"] { background: var(--accent-soft); border-color: var(--accent); box-shadow: none; } .ws .pl-plans figure { background: #fff; } .ws .pl-pris { background: #f8f9fa; }
+.ws :is(.pl-var button[aria-selected="true"] span, .pl-vis button[aria-selected="true"], .pl-plans .efter figcaption), .ws .sk-tabs button[aria-selected="true"] { background: var(--accent); color: #fff; }
+.ws .pl-3d { background: linear-gradient(#dfe8ef, #f4f6f7); } .ws .pl-grad.let { color: #14693a; } .ws .pl-grad.mellem { color: #7a4d00; } .ws .pl-opf .ned { color: #b02a21; } .ws .pl-opf .op { color: #14693a; }
+.ws .sk-t tr.paa td { background: var(--accent-soft); }
+.tvis-ring .t1 { fill: var(--text); } .tvis-ring .t2 { fill: var(--muted); }
+
+/* Luftfoto */
+.lf { background: #e9ecef; color: var(--text); } .lf-top, .lf-panel { background: #fff; border-color: var(--line-strong) !important; }
+.lf-ib, .lf-btn:not(.pri), .lf-chip, .lf-sw button { background: #f1f4f6; border-color: var(--line-strong); color: var(--text); } .lf-adr input { background: #f3f5f7; border-color: var(--line-strong); color: var(--text); } .lf-valgt select { background: #f3f5f7; color: var(--text); border-color: var(--line-strong); }
+.lf-go, .lf-btn.pri { background: var(--blaek); border-color: var(--blaek); color: #fff !important; } .lf-seg { background: #eceff2; } .lf-seg button { color: var(--muted); } .lf-seg button[aria-selected=true] { background: #fff; color: var(--text); box-shadow: 0 1px 3px rgba(20,30,42,.18); }
+.lf-stage { background: #dfe4e8; } .lf-tom, .lf-hint, .lf-ingen { color: var(--muted); } .lf-tom b { color: var(--text); } .lf-zoom button, .lf-vent { background: rgba(255,255,255,.95); color: var(--text); border-color: var(--line-strong); }
+
+.ws .in-acts .pri { background: var(--blaek) !important; color: #fff !important; } .ws .in-stil button[aria-selected="true"] { background: var(--accent-soft); box-shadow: none; }
+body .cad-app.ws .btn:is(.sub, .ghost) { background: #fff; color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); } body .cad-app.ws .btn:is(.sub, .ghost):hover { background: var(--panel3); }
+
+/* Rammen om Tegning (top, menu og dok) følger med, så skærmen er lys hele vejen rundt */
+body[data-tab="tegning"] { background: #e9ecef; }
+body[data-tab="tegning"] :is(header.top, .rail, .dock) { --bg: #e9ecef; --panel: #fff; --panel2: #fff; --panel3: #eff2f5; --line: rgba(20,30,42,.09); --line-strong: rgba(20,30,42,.14); --text: #12171e; --text-dim: #36404c; --muted: #5f6a77; --accent: #0f6fa8; --accent-ink: #0b5a8a; --accent-soft: rgba(15,111,168,.1); --accent-line: rgba(15,111,168,.4); --on-accent: #fff; color: var(--text); background: #fff; }
+body[data-tab="tegning"] .dock { background: rgba(255,255,255,.96); border-color: rgba(20,30,42,.08); box-shadow: 0 1px 2px rgba(20,30,42,.08), 0 10px 28px rgba(20,30,42,.14); }
+body[data-tab="tegning"] .dock .fab, body[data-tab="tegning"] .dock .fab svg { color: #fff !important; }
+body .cad-app.ws .tvis-hero .btn:not(.sub) { background: #fff; color: #12171e; }
+.ws .cd-btn b { line-height: 24px; text-align: center; }
+.ws .v3d-pad button { color: var(--text); }

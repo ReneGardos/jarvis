@@ -27,7 +27,9 @@ import { addExtension, annexModel, buildGuide, mainModel, removeExtension, roofG
 import { annexChecks } from "./cad-annot.js";
 import { designOf, facadeOf, coverOf, windowPanes, addonPlacements, applyDesign, FRAME_COLORS, WINDOWS } from "./design.js";
 import { finishPlan } from "./finish-ui.js";
-import { envFor, floorMat, furniture, grass, skyDome, tree, wallMat, wood } from "./cad-3d-parts.js";
+import { skarp } from "./cad-skarp.js";
+import { have } from "./cad-have.js";
+import { envFor, floorMat, furniture, grass, loev, skyDome, tree, wallMat, wood } from "./cad-3d-parts.js";
 import * as FIN from "./finishes.js";
 import * as OBJ from "./objekt.js";
 import { footArea } from "./case-folder.js";
@@ -1389,6 +1391,8 @@ function printPlan(m) {
 const MAT = { hulmur: 0xb85a3e, letbeton: 0xeeeae2, traeskelet: 0x9a7a55, int: 0xf2f0ec, roofTile: 0x5a524e, roofFlat: 0x3a3f47, slab: 0xc9c6be, ground: 0xc8d4bb };
 let gl3d = null;                     // samme WebGL-flade genbruges (iPad'en har kun få)
 const camMem = { key: null };        // kameraet huskes, så huset ikke springer tilbage, hver gang man ændrer noget
+/** Til test og fremvisning. */
+export const v3d = () => view3d;
 async function draw3d(m, quick = false) {
   const host = $("#view3d");
   if (!host) return;
@@ -1421,7 +1425,7 @@ function build3d(THREE, host, m, quick) {
   scene.environment = envFor(THREE, renderer); const off = new AbortController(), on = { signal: off.signal };
   const b = bounds(m), cx = (b.minX + b.maxX) / 2, cz = -(b.minY + b.maxY) / 2, R = Math.max(b.w, b.d, 4000);
   const cam = new THREE.PerspectiveCamera(38, W / H, 80, 900000), FOV = 38, sky = skyDome(THREE, 420000); sky.position.set(cx, 0, cz); scene.add(sky);
-  scene.fog = new THREE.Fog(0xdbe8f2, Math.max(70000, R * 7), Math.max(260000, R * 24));
+  scene.fog = new THREE.Fog(0xdbe8f2, Math.max(110000, R * 9), Math.max(900000, R * 60));
   const hemi = new THREE.HemisphereLight(0xeaf3ff, 0xb9b09c, 1); scene.add(hemi); let glassM = null;
   const sun = new THREE.DirectionalLight(0xfff4e0, 2.6);
   sun.position.set(cx + R * 0.9, R * 1.7, cz + R * 1.3); sun.target.position.set(cx, 0, cz); scene.add(sun, sun.target);
@@ -1468,14 +1472,15 @@ function build3d(THREE, host, m, quick) {
       sh.fragmentShader = "uniform int uPat; uniform vec3 uJoint; varying vec3 vWP; varying vec3 vWN;\nfloat hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n" + sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
   { vec3 n = normalize(vWN);
     if (abs(n.y) < 0.6) {
-      float h = abs(n.x) > abs(n.z) ? vWP.z : vWP.x, v = vWP.y, aw = max(max(fwidth(h), fwidth(v)), 0.3), far = smoothstep(5.0, 16.0, aw);
+      float h = abs(n.x) > abs(n.z) ? vWP.z : vWP.x, v = vWP.y, aw = max(max(fwidth(h), fwidth(v)), 0.3), far = smoothstep(9.0, 26.0, aw);
       vec3 c0 = diffuseColor.rgb, c = c0;
       if (uPat == 1 || uPat == 2) {
         float cH = uPat == 1 ? 66.0 : 50.0, L = uPat == 1 ? 240.0 : 540.0, J = uPat == 1 ? 12.0 : 10.0;
         float row = floor(v / cH), hh = h + mod(row, 2.0) * L * 0.5, col = floor(hh / L), fx = mod(hh, L), fy = mod(v, cH);
         float mort = max(1.0 - smoothstep(J - aw, J + aw, fx), 1.0 - smoothstep(J - aw, J + aw, fy));
         c = mix(c0 * (0.84 + 0.3 * hsh(vec2(row, col))), uJoint, mort);
-        c = mix(c, mix(c0, uJoint, 0.2), far);
+        float stor = hsh(floor(vec2(h / 720.0, v / 198.0))) * 0.5 + hsh(floor(vec2(h / 240.0 + 3.0, v / 132.0))) * 0.5;
+        c = mix(c, mix(c0, uJoint, 0.14) * (0.93 + 0.14 * stor * (1.0 - smoothstep(60.0, 160.0, aw)) ), far);
       } else if (uPat == 3 || uPat == 4) {
         float t = uPat == 3 ? h : v, f = mod(t, 150.0), ln = 1.0 - smoothstep(8.0 - aw, 8.0 + aw, f);
         c = c0 * (0.9 + 0.14 * hsh(vec2(floor(t / 150.0), 3.0))) * (1.0 - 0.5 * ln * (1.0 - far));
@@ -1624,7 +1629,7 @@ function build3d(THREE, host, m, quick) {
           const L = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]); if (L < 2500) continue;
           const ux = (e.b[0] - e.a[0]) / L, uy = (e.b[1] - e.a[1]) / L;
           for (const [q, sgn] of [[e.a, 1], [e.b, -1]]) {                                       // nedløb ved hver ende, ned langs muren
-            const g0 = [q[0] + ux * sgn * 300 + ox * 70, q[1] + uy * sgn * 300 + oy * 70, q[2] - 70], wallD = Math.max(60, ohR - tW - 60);
+            const ind = Math.max(300, ohR + 160), g0 = [q[0] + ux * sgn * ind + ox * 70, q[1] + uy * sgn * ind + oy * 70, q[2] - 70], wallD = Math.max(60, ohR - tW - 60);
             const p0 = [g0[0] - ox * (70 + wallD) , g0[1] - oy * (70 + wallD), q[2] - 380];
             rod(g0, [p0[0], p0[1], g0[2] - 120], 40, zinc); rod([p0[0], p0[1], g0[2] - 120], [p0[0], p0[1], 60], 45, zinc);
           }
@@ -1668,11 +1673,16 @@ function build3d(THREE, host, m, quick) {
   if (gpos.length) wallObjs.push(...addMesh(geomFrom(gpos), facadeMat(facade, { roughness: 0.95 })));
   // Vinduer med karm, glas og sålbænk; døre med karm og dørblad
   const glass = glassM = new THREE.MeshPhysicalMaterial({ color: 0x9cc7e6, transparent: true, opacity: 0.36, roughness: 0.03, metalness: 0.25, side: THREE.DoubleSide, clippingPlanes: clips });
-  const plast = mat(0xf3f1ec), brick = mat(facade), doorM = mat(0x4a3a2a, { roughness: 0.55 }), frameM = mat(frameC), sillM = mat(0x6d7075);
+  const plast = mat(0xf3f1ec), brick = mat(facade), doorM = mat(0x4a3a2a, { roughness: 0.55 }), frameM = mat(frameC), sillM = mat(0x6d7075), doorI = mat(0xf0eee8, { roughness: 0.5 }), grebM = mat(0x8c9196, { roughness: 0.35, metalness: 0.8 }), listM = mat(0xf4f2ed, { roughness: 0.6 });
   const box = (w, h, d, material, x, y, z, ang) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material); o.position.set(x, y, z); o.rotation.y = ang; o.castShadow = true; scene.add(o); return o; };
   for (const w of m.walls) {
     let g; try { g = wallGeom(w); } catch { continue; }
     const T = w.thickness || 300, sg = w.type === "int" ? 0 : outwardSign(w, m);
+    // Fodlister indvendigt, afbrudt ved døre
+    if (!OBJ.erInde(m) && !w.facade && !w.z0) for (const k of sg ? [-sg] : [-1, 1]) {
+      const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1), hul = (w.openings || []).filter((o) => (o.sill || 0) < 100).map((o) => [o.pos - o.width / 2 - 10, o.pos + o.width / 2 + 10]).sort((p, q) => p[0] - q[0]); let fra = 0;
+      for (const [a0, a1] of [...hul, [L, L]]) { if (a0 - fra > 120) { const c = (fra + a0) / 2, q = k * (T / 2 + 7); box(a0 - fra, 80, 14, listM, w.x1 + g.ux * c + g.nx * q, 48, -(w.y1 + g.uy * c + g.ny * q), Math.atan2(g.uy, g.ux)); } fra = a1; }
+    }
     for (const o of w.openings || []) {
       if (o.open && m.meta?.objekt?.slags === "ude") continue;   /* åbent fag i carport og overdækning: ingen dør, karm eller lysning */
       const c = [w.x1 + g.ux * o.pos, w.y1 + g.uy * o.pos], ang = Math.atan2(g.uy, g.ux), sill = o.sill || 0, fw = 60;
@@ -1690,7 +1700,8 @@ function build3d(THREE, host, m, quick) {
         for (const z of zs) box(o.width - 2 * fw, 50, 70, frameM, ...at(0, z - 25), ang);
         if (WINDOWS[o.style || DZ.window.style]?.bars) for (const p of ps) box(26, p.h, 40, frameM, ...at(p.x + p.w / 2, p.z + p.h / 2), ang);
       }
-      else box(o.width - 2 * fw, o.height - fw, 45, doorM, ...at(0, sill + (o.height - fw) / 2), ang);
+      else { box(o.width - 2 * fw, o.height - fw, 45, sg ? doorM : doorI, ...at(0, sill + (o.height - fw) / 2), ang);
+        for (const k of [-1, 1]) { const q = at(o.width / 2 - fw - 110, sill + 1020), e = 48 * k; box(130, 16, 18, grebM, q[0] + g.nx * e, q[1], q[2] - g.ny * e, ang); box(46, 46, 12, grebM, q[0] + g.ux * 50 + g.nx * 28 * k, q[1], q[2] - g.uy * 50 - g.ny * 28 * k, ang); } }
       box(o.width, fw, 110, frameM, ...at(0, sill + o.height - fw / 2), ang);
       if (o.type !== "door") box(o.width, fw, 110, frameM, ...at(0, sill + fw / 2), ang);
       box(fw, o.height, 110, frameM, ...at(-o.width / 2 + fw / 2, sill + o.height / 2), ang);
@@ -1762,11 +1773,11 @@ function build3d(THREE, host, m, quick) {
   } catch (e) { console.warn("have:", e); }
   // Nordpil på jorden ved husets hjørne – så solstudie og soltimer kan læses
   let nord = null; try {
-    const [nx2, ny2] = northOf(m), ang = Math.atan2(ny2, nx2), Ls = Math.max(900, R * 0.07), ax = b.maxX + Ls * 1.4, ay = b.maxY + Ls * 0.6;
+    const [nx2, ny2] = northOf(m), ang = Math.atan2(ny2, nx2), Ls = Math.max(700, R * 0.045), ax = b.maxX + Ls * 1.4, ay = b.maxY + Ls * 0.6;
     const sh = new THREE.Shape([new THREE.Vector2(Ls, 0), new THREE.Vector2(-Ls * 0.5, Ls * 0.42), new THREE.Vector2(-Ls * 0.22, 0), new THREE.Vector2(-Ls * 0.5, -Ls * 0.42)]);
     const ag = new THREE.ShapeGeometry(sh); ag.rotateZ(ang); ag.rotateX(-Math.PI / 2);
-    const arrow = new THREE.Mesh(ag, new THREE.MeshBasicMaterial({ color: 0xc0392b, side: THREE.DoubleSide })); arrow.position.set(ax, -120, -ay); nord = new THREE.Group(); nord.add(arrow); scene.add(nord);
-    const c2 = document.createElement("canvas"); c2.width = c2.height = 128; const g2 = c2.getContext("2d"); g2.fillStyle = "#c0392b"; g2.font = "bold 96px system-ui,sans-serif"; g2.textAlign = "center"; g2.textBaseline = "middle"; g2.fillText("N", 64, 70);
+    const arrow = new THREE.Mesh(ag, new THREE.MeshBasicMaterial({ color: 0x5b6672, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })); arrow.position.set(ax, -120, -ay); nord = new THREE.Group(); nord.add(arrow); scene.add(nord);
+    const c2 = document.createElement("canvas"); c2.width = c2.height = 128; const g2 = c2.getContext("2d"); g2.fillStyle = "#4a5460"; g2.font = "bold 96px system-ui,sans-serif"; g2.textAlign = "center"; g2.textBaseline = "middle"; g2.fillText("N", 64, 70);
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c2), transparent: true })); sp.scale.set(Ls * 0.9, Ls * 0.9, 1);
     sp.position.set(ax + nx2 * Ls * 1.6, 300, -(ay + ny2 * Ls * 1.6)); nord.add(sp);
   } catch (e) { console.warn("nordpil:", e); }
@@ -1779,7 +1790,10 @@ function build3d(THREE, host, m, quick) {
   const ground = new THREE.Mesh(new THREE.CircleGeometry(410000, 72), OBJ.erInde(m) ? mat(0xd3d6da, { roughness: 1 }) : grass(THREE));
   ground.rotation.x = -Math.PI / 2; ground.position.set(cx, -160, cz); ground.receiveShadow = true; scene.add(ground);
   // Omgivelser på en grund uden rigtige kortdata: et par træer bag huset, så man fornemmer størrelsen
-  if (!OBJ.erInde(m) && !(m.site?.grundPts?.length > 2)) [[-1.1, -1.25, 6200], [-0.35, -1.6, 7600], [1.25, -1.05, 5600], [1.7, 0.1, 6600], [-1.75, -0.2, 7000], [0.6, -2.1, 8200]].forEach(([fx, fz, h], i) => { const lille = Math.min(1, R / 9000), t = tree(THREE, h * (0.55 + 0.45 * lille), i + 1), ud = 1 + 0.9 * (1 - lille); t.position.set(cx + fx * R * ud, -160, cz + fz * R * ud);   /* ved et lille skur står træerne lidt længere væk */ scene.add(t); gardenObjs.push(t); });
+  if (!OBJ.erInde(m) && !(m.site?.grundPts?.length > 2)) try {
+    const mure = ext.filter((w) => !w.z0).flatMap((w) => { let g; try { g = wallGeom(w); } catch { return []; } const sg = outwardSign(w, m) || 1; return [{ x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2, ud: [g.nx * sg, g.ny * sg], t: w.thickness || 300, aabn: w.openings || [] }]; });
+    for (const o of have(THREE, { b, mure, R, loev, tree })) { scene.add(o); gardenObjs.push(o); }
+  } catch (e) { console.warn("haven:", e); }
 
   // Studie: himmel, have og græs væk; kun husets skygge på en lys flade
   let studieOn = false; const flade = new THREE.Mesh(new THREE.PlaneGeometry(R * 40, R * 40), new THREE.ShadowMaterial({ opacity: 0.2, fog: false })); flade.rotation.x = -Math.PI / 2; flade.position.set(cx, -158, cz); flade.receiveShadow = true; flade.visible = false; flade.userData.deco = true; scene.add(flade);
@@ -1791,7 +1805,7 @@ function build3d(THREE, host, m, quick) {
   const ty0 = (m.wallHeight || 2600) * 0.85; let az = 0.82, el = OBJ.erInde(m) ? 0.9 : 0.3, dist = fitD, tx = cx, ty = ty0, tz = cz;
   const camKey = state.settings.cadProjectId || "aktuel";
   if (camMem.key === camKey) { az = camMem.az; el = camMem.el; dist = camMem.z * fitD; tx = cx + camMem.dx; ty = camMem.ty; tz = cz + camMem.dz; }
-  let fulgt = null; const render = () => { renderer.render(scene, cam); fulgt?.(); };   // greb og mål følger kameraet
+  let fulgt = null, fin = null; const render = () => { renderer.render(scene, cam); fulgt?.(); fin?.ro(); };   // greb og mål følger kameraet
   // Solstudie og dag/nat: solen står rigtigt for husets placering og nordretning; om natten lyser vinduerne
   const fr = m.site?.frame, ll = fr?.cx ? latLonOfUtm(fr.cx, fr.cy) : { lat: 56.1, lon: 9.5 }, north = northOf(m);
   const MON = ["jan.", "feb.", "mar.", "apr.", "maj", "jun.", "jul.", "aug.", "sep.", "okt.", "nov.", "dec."];
@@ -1801,8 +1815,8 @@ function build3d(THREE, host, m, quick) {
     const p = sunPosition({ n: sunSt.n, hour: sunSt.hour, lat: ll.lat, lon: ll.lon }), d = sunDir(Math.max(p.alt, 2), p.az, north);
     sun.position.set(cx + d[0] * R * 3, d[2] * R * 3, cz - d[1] * R * 3); sun.target.position.set(cx, 0, cz); sun.target.updateMatrixWorld();
     const day = Math.max(0, Math.min(1, (p.alt + 3) / 15)), night = 1 - Math.max(0, Math.min(1, (p.alt + 8) / 10)), dusk = Math.max(0, 1 - Math.abs(p.alt - 3) / 9) * (1 - night);
-    sun.intensity = 2.6 * day; sun.color.setHSL(0.09, 0.9 * (1 - day * 0.7), 0.55 + 0.4 * day); hemi.intensity = 0.12 + 0.95 * day;
-    scene.traverse((o) => { const mt = o.material; if (mt && "envMapIntensity" in mt) mt.envMapIntensity = (mt === glassM ? 1.5 : mt.metalness > 0.2 ? 1 : 0.38) * (0.06 + 0.94 * day); });
+    sun.intensity = 3.5 * day; sun.color.setHSL(0.09, 0.9 * (1 - day * 0.7), 0.55 + 0.4 * day); hemi.intensity = 0.12 + 0.72 * day;
+    scene.traverse((o) => { const mt = o.material; if (mt && "envMapIntensity" in mt) mt.envMapIntensity = (mt === glassM ? 1.5 : mt.metalness > 0.2 ? 1 : 0.3) * (0.06 + 0.94 * day); });
     const bg = cNight.clone().lerp(cDay, 1 - night).lerp(cDusk, dusk * 0.7); scene.fog.color.copy(bg);
     { const u = sky.material.uniforms; u.hor.value.copy(bg); u.top.value.copy(tNight).lerp(tDay, day); u.low.value.copy(cNight).lerp(gDay, day); u.sunD.value.set(d[0], d[2], -d[1]); u.sunC.value.copy(sun.color).multiplyScalar(p.alt > -1 ? 0.35 + 0.65 * day : 0); }
     // Vejr: skyer tager solen og giver blødt lys; tåge lukker udsigten
@@ -1868,10 +1882,11 @@ function build3d(THREE, host, m, quick) {
   // ny dato → soltimerne regnes igen (kort pause, så skyderen ikke hakker)
   onDay = () => { if (heat) { clearTimeout(heatT); heatT = setTimeout(() => runHeat().catch(() => {}), 400); } }; void sunSet0;
   // Loft (kun synligt når du går rundt indenfor)
-  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.d), mat(0xf7f6f2, { roughness: 1 }));
+  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.d), mat(0xf7f6f2, { roughness: 1, emissive: 0xf7f3ea, emissiveIntensity: 0.3 }));
   ceiling.rotation.x = Math.PI / 2; ceiling.position.set(cx, (m.wallHeight || 2600) - 5, cz); ceiling.visible = false; scene.add(ceiling);
   const inner = new THREE.AmbientLight(0xfff4e6, 0); scene.add(inner);   // lys indenfor, når man går rundt
   const lens = (inside) => { inner.intensity = inside ? 1.9 : 0; cam.fov = inside ? 66 : FOV; cam.updateProjectionMatrix(); };
+  if (!quick) fin = skarp(THREE, renderer, scene, cam, { sun, hemi, rum: inner, inde: () => walk, lofter: (() => { const ud = []; for (const o of [...roofParts, ceiling]) o.traverse((x) => ud.push(x)); return ud; })(), optaget: () => measuring || !!heat || sunSt.playing || off.signal.aborted });   // står billedet stille, bliver det til et arkitektbillede
   // Gå-rundt: kamera i øjenhøjde (1,65 m), træk for at se dig om, pile/hjul/knib for at gå
   let walk = false, wx = cx, wz = cz, yaw = 0, pitch = 0;
   const update = () => {
@@ -2001,7 +2016,7 @@ function build3d(THREE, host, m, quick) {
     skud(visn, w, h) {
       const g = { az, el, dist, tx, ty, tz }, var0 = studieOn, f0 = clip.constant, W0 = host.clientWidth, H0 = host.clientHeight, ud = [], tag0 = roofParts.map((o) => o.visible); stop(); clip.constant = 1e9; if (nord) nord.visible = false;
       renderer.setPixelRatio(1); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); const F = fitFor(w / h);
-      for (const v of visn) { roofParts.forEach((o) => (o.visible = v.tag !== false)); studie(!!v.studio); az = v.az; el = v.el; dist = F * (v.zoom || 1); if (!v.studio) { const sx = Math.cos(az), sz = Math.sin(az); gardenObjs.forEach((o) => { if (o.isGroup) o.visible = (o.position.x - cx) * sx + (o.position.z - cz) * sz < R * 0.35; }); }   /* træer mellem kameraet og huset skygger for det */ tx = cx; tz = cz; ty = v.tag === false ? 0 : ty0; update(); ud.push(renderer.domElement.toDataURL("image/jpeg", 0.9)); }
+      for (const v of visn) { roofParts.forEach((o) => (o.visible = v.tag !== false)); studie(!!v.studio); az = v.az; el = v.el; dist = F * (v.zoom || 1); if (!v.studio) { const sx = Math.cos(az), sz = Math.sin(az); gardenObjs.forEach((o) => { if (o.isGroup) o.visible = (o.position.x - cx) * sx + (o.position.z - cz) * sz < R * 0.35; }); }   /* træer mellem kameraet og huset skygger for det */ tx = cx; tz = cz; ty = v.tag === false ? 0 : ty0; update(); if (fin && !fin.langsom) fin.fuld(fin.proev(100)); fin?.stop(); ud.push(renderer.domElement.toDataURL("image/jpeg", 0.92)); }
       roofParts.forEach((o, i) => (o.visible = tag0[i])); studie(var0); if (nord) nord.visible = true; clip.constant = f0; ({ az, el, dist, tx, ty, tz } = g); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); if (W0 && H0) { renderer.setSize(W0, H0); cam.aspect = W0 / H0; cam.updateProjectionMatrix(); } update(); return ud;
     },
     cut(f) { clip.constant = f >= 0.999 ? 1e9 : Math.max(200, f * top); render(); },
@@ -2046,7 +2061,9 @@ function build3d(THREE, host, m, quick) {
       if (v === "full") { const wrap = $("#v3dWrap"); const on = !wrap.classList.contains("v3d-full"); wrap.classList.toggle("v3d-full", on); document.body.classList.toggle("pe-lock", on); }
       update();
     },
-    release: () => { off.abort(); stop(); ro.disconnect(); },
+    /** Det færdige arkitektbillede med det samme. */
+    skarp: (n) => { stop(); fin?.fuld(n); }, get fin() { return fin; }, scene, THREE,
+    release: () => { off.abort(); stop(); ro.disconnect(); fin?.luk(); fin = null; },
     free: () => { scene.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); sun.shadow.map?.dispose(); },
   };
   const cutEl = $("#v3dCut"); if (cutEl && +cutEl.value < 100) view3d.cut(+cutEl.value / 100);
