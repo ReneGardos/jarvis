@@ -113,9 +113,9 @@ def materiale(navn, d):
         tr.inputs[0].default_value = (0.93, 0.96, 0.95, 1)
         gl.inputs["Roughness"].default_value = 0.0
         L.new(sk.outputs[0], mx.inputs[0]); L.new(tr.outputs[0], mx.inputs[1]); L.new(gl.outputs[0], mx.inputs[2]); L.new(mx.outputs[0], ud.inputs[0])
-    elif art in ("brick", "longbrick"):
-        bw, rh = (0.24, 0.0667) if art == "brick" else (0.54, 0.05)
-        c, h = sten(bw, rh, 0.006, lin(farve, 0.72), lin(farve, 1.2), lin(d.get("fuge") or "#cfc8bc", 0.8))
+    elif art in ("brick", "longbrick", "stik"):
+        bw, rh = {"brick": (0.24, 0.0667), "longbrick": (0.54, 0.05), "stik": (0.228, 0.0667)}[art]
+        c, h = sten(bw, rh, 0.006, lin(farve, 0.5), lin(farve, 1.2), lin(d.get("fuge") or "#cfc8bc", 0.6), 0.0 if art == "stik" else 0.5, art == "stik")
         L.new(c, bc)
         b.inputs["Roughness"].default_value = 0.88
         L.new(bump(stoej(160), 0.25, 0.002, bump(h, 0.9, 0.006)), nor)
@@ -125,13 +125,13 @@ def materiale(navn, d):
         L.new(bland(g, c, lin(farve, 0.7)), bc)
         b.inputs["Roughness"].default_value = 0.72
         L.new(bump(g, 0.25, 0.002, bump(h, 1.0, 0.012)), nor)
-    elif art in ("render", "maling", "v_maling", "beton", "g_beton", "g_plan", "g_terrazzo"):
-        ru = {"render": 0.92, "maling": 0.75, "v_maling": 0.75, "beton": 0.85, "g_beton": 0.35, "g_plan": 0.6, "g_terrazzo": 0.25}[art]
+    elif art in ("render", "maling", "v_maling", "beton", "grus", "g_beton", "g_plan", "g_terrazzo"):
+        ru = {"render": 0.92, "maling": 0.75, "v_maling": 0.75, "beton": 0.85, "grus": 0.95, "g_beton": 0.35, "g_plan": 0.6, "g_terrazzo": 0.25}[art]
         b.inputs["Roughness"].default_value = ru
-        s = {"g_terrazzo": 45, "render": 2, "beton": 3, "g_beton": 2}.get(art, 1.5)
-        k = {"g_terrazzo": 0.6, "beton": 0.75, "g_beton": 0.8, "render": 0.9}.get(art, 0.97)
+        s = {"g_terrazzo": 45, "grus": 60, "render": 2, "beton": 3, "g_beton": 2}.get(art, 1.5)
+        k = {"g_terrazzo": 0.6, "grus": 0.5, "beton": 0.75, "g_beton": 0.8, "render": 0.9}.get(art, 0.97)
         L.new(bland(stoej(s), lin(farve), lin(farve, k)), bc)
-        if art in ("render", "beton"):
+        if art in ("render", "beton", "grus"):
             L.new(bump(stoej(120), 0.3, 0.003), nor)
     elif art in ("tile", "wave", "slate", "seam", "pv", "panel"):
         bw, rh, fu, of = {"tile": (0.3, 0.35, 0.004, 0.0), "wave": (1.0, 1.5, 0.004, 0.0), "slate": (0.3, 0.2, 0.003, 0.5), "seam": (0.5, 200.0, 0.012, 0.0), "pv": (1.0, 1.7, 0.015, 0.0), "panel": (3.0, 1.2, 0.008, 0.0)}[art]
@@ -197,7 +197,7 @@ def materiale(navn, d):
         L.new(bland(stoej(0.35, 4), lin("#3f5a22"), lin("#6f8440")), bc)
         b.inputs["Roughness"].default_value = 0.8
     elif art == "blad":
-        L.new(bland(stoej(1.2, 4), lin("#2f4a1d"), lin("#55742f")), bc)
+        L.new(bland(stoej(1.2, 4), lin(farve, 0.6), lin(farve, 1.2)) if d.get("farve") else bland(stoej(1.2, 4), lin("#2f4a1d"), lin("#55742f")), bc)
         b.inputs["Roughness"].default_value = 0.55
     else:
         b.inputs["Roughness"].default_value = d.get("ru", 0.45)
@@ -291,6 +291,15 @@ if any(k["ude"] for k in S["kameraer"]):
             midt = np.array([tx + q[0] * th * 0.27, ty + q[1] * th * 0.27, JORD + th * 0.66 + q[2] * th * 0.3])
             m = midt + rng.normal(0, th * 0.055, (700, 3))
             B.append(m[:, None, :] + rng.normal(0, 0.07, (700, 3, 3)))
+    # Træerne fra situationsplanen
+    for t in S.get("traeer", []):
+        tx, ty, th = t["x"], t["y"], t["h"]
+        stammer.append((tx, ty, th, th * 0.018))
+        for _ in range(26):
+            q = rng.normal(0, 1, 3); q /= np.linalg.norm(q); q *= rng.uniform(0.35, 1.0)
+            midt = np.array([tx + q[0] * t["d"] * 0.4, ty + q[1] * t["d"] * 0.4, JORD + th * 0.64 + q[2] * th * 0.28])
+            m = midt + rng.normal(0, th * 0.05, (600, 3))
+            B.append(m[:, None, :] + rng.normal(0, 0.055, (600, 3, 3)))
     trekanter("trae", np.concatenate(B), "blad")
     for tx, ty, th, r0 in stammer:
         ring = lambda z, r: [(tx + math.cos(a * math.pi / 4) * r, ty + math.sin(a * math.pi / 4) * r, z) for a in range(8)]
@@ -327,7 +336,7 @@ for l in S["lamper"]:
 def lys(k):
     """Sol, himmel og lamper til ét billede."""
     aften, sky = k["lys"] == "aften", S["vejr"] != "klart"
-    hoejde = math.radians(1.5 if aften else 38)
+    hoejde = math.radians(1.5 if aften else 32)
     # solen står på den side, kameraet ser fra, forskudt 50 grader – så ligger facaden i lys med skygger
     d = Vector(k["pos"]) - Vector(k["maal"])
     az = math.atan2(d.y, d.x) + math.radians(50) if k["ude"] else math.radians(-120)

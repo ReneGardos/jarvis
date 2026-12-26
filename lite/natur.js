@@ -94,17 +94,6 @@ export function tagsten(THREE, tri, { farve, slags = "beton", clips = [], blank 
   mt.customProgramCacheKey = () => "tagsten"; return I;
 }
 
-/** Gardiner og en plante i vinduet, så huset ser beboet ud udefra. V = [{ x, y (underkant), z, a (vinkel), w, h, ind: [x, z] }]. Skjules, når man går rundt inde. */
-export function beboet(THREE, loev, V) {
-  const g = new THREE.Group(); g.userData.deco = true; if (!V.length) return g; const stof = new THREE.MeshStandardMaterial({ color: 0xece7dc, roughness: 1, side: THREE.DoubleSide }), potte = new THREE.MeshStandardMaterial({ color: 0xa9694c, roughness: 0.9 }), P = [], pt = [], K = [];
-  V.forEach((v, k) => { const co = Math.cos(v.a), si = Math.sin(v.a), W = (x, y, d) => [v.x + co * x + v.ind[0] * d, v.y + y, v.z - si * x + v.ind[1] * d];
-    for (const s of [-1, 1]) { const b = v.w * (0.17 + 0.05 * rnd(k + s)), n = 14; for (let i = 0; i < n; i++) { const q = (j) => { const t = j / n; return [s * (v.w / 2 + 30 - b * t), 150 + 26 * Math.sin(t * 21 + k)]; }, [x0, d0] = q(i), [x1, d1] = q(i + 1), A = W(x0, -60, d0), B = W(x1, -60, d1), C = W(x1, v.h + 60, d1), D = W(x0, v.h + 60, d0); P.push(...A, ...B, ...C, ...A, ...C, ...D); } }
-    if (rnd(k * 3.1 + 0.4) > 0.35) { const x = (rnd(k + 7) - 0.5) * v.w * 0.35, p = W(x, 0, 120); pt.push(p); for (let i = 0; i < 3; i++) K.push([p[0] + (rnd(k + i) - 0.5) * 90, p[1] + 210 + i * 70, p[2] + (rnd(k * 2 + i) - 0.5) * 90, 110]); } });
-  const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); geo.computeVertexNormals(); g.add(new THREE.Mesh(geo, stof));
-  for (const p of pt) { const o = new THREE.Mesh(new THREE.CylinderGeometry(75, 55, 130, 20), potte); o.position.set(p[0], p[1] + 65, p[2]); g.add(o); } if (K.length) g.add(loev(THREE, K, { pr: 16, str: 1, farve: 0x4f6b35, seed: 5 }));
-  g.traverse((o) => { o.userData.deco = true; o.receiveShadow = true; }); return g;
-}
-
 /** Små blomster i plænen: bellis og mælkebøtter i klynger. */
 export function plaeneblomster(THREE, { cx, cz, r, optaget, n = 420 }) {
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), op = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), L = []; for (let i = 0; L.length < n && i < n * 4; i++) { const k = Math.floor(rnd(i * 0.21) * 14), a = rnd(k + 0.3) * 6.283, d = r * 0.85 * Math.sqrt(rnd(k * 1.7 + 0.1)), x = Math.cos(a) * d + (rnd(i) + rnd(i + 3) - 1) * 1900, z = Math.sin(a) * d + (rnd(i + 1) + rnd(i + 4) - 1) * 1900; if (!optaget(x, z)) L.push([x, z, k % 3 === 0]); }
