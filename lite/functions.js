@@ -277,6 +277,7 @@ export const CHAT_FUNCTIONS = [
   // Jarvis Labs – ingeniørafdelingen
   { cat: "Ingeniørafdeling", id: "lab", kind: "view", icon: "cube", label: "Jarvis Labs", sub: "Din ingeniørafdeling: projekter, 3D og beregning", perm: "tegning" },
   { cat: "Ingeniørafdeling", id: "labny", kind: "view", icon: "plus", label: "Ny konstruktion", sub: "Gear, stål, spær, konsol, flange, kabinet", perm: "tegning" },
+  { cat: "Ingeniørafdeling", id: "labskitse", kind: "view", icon: "edit", label: "Tegn en del", sub: "Skitse med fingeren, der bliver til 3D", perm: "tegning" },
   { cat: "Ingeniørafdeling", id: "labstyrke", kind: "view", icon: "bolt", label: "3D-styrke", sub: "Farvekort over spænding i en del", perm: "tegning" },
   { cat: "Ingeniørafdeling", id: "labopt", kind: "view", icon: "spark", label: "Optimering", sub: "Find den letteste, der holder", perm: "tegning" },
   { cat: "Ingeniørafdeling", id: "labtegn", kind: "view", icon: "ruler", label: "Tekniske tegninger", sub: "Samling, snit og dele i målestok", perm: "tegning" },

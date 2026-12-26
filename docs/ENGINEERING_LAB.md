@@ -78,4 +78,5 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 - **Menuen:** `LAB_IND` i `app.js` oversætter `labny`, `labstyrke` osv. til en side i afdelingen. `pinLabs` samler dem én gang i menuer, brugeren selv har indrettet.
 - **Skydere** kalder `proev` (bygger uden at gemme). Først `change` laver en revision.
 - **FEM-grænser:** lineært elastisk, ét materiale, én del uden kontakt mellem dele. Træ, gummi og materialer uden E-modul i kilden afvises. For tynde dele afvises i stedet for at give et forkert tal. Skarpe indvendige hjørner giver spændinger, der vokser med finere net.
-- **Ikke med:** skitse-CAD med frie skitser, fri rundingsværktøj, kontakt- og bolteforspænding, udmattelse, ulineær beregning, CAM. Det er her, Fusion og SolidWorks stadig er foran.
+- **Skitse til 3D:** `lab-form.js` (rensning, konturer, legeme) og `lab-skitse.js` (tegnefladen). Første form er omridset; resten er huller, lommer eller tårne. Former må ikke krydse hinanden eller kanten, fordi kernen ikke har boolske operationer. Skitsen gemmes kun, når den kan bygges.
+- **Ikke med:** skitse på skrå flader eller sider, geometriske bindinger, runding af vilkårlige 3D-kanter, kontakt- og bolteforspænding, udmattelse, ulineær beregning, CAM. Det er her, Fusion og SolidWorks stadig er foran.

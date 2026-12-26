@@ -654,7 +654,7 @@ export function activeUser() { const id = state.settings.activeUser; return id ?
 export const FEATURES = {
   agents: { label: "Agenter", tools: ["agents", "company"] },
   firma: { label: "Firma, forretning og regninger", tools: ["firma", "marketing", "bills", "rengtilbud", "rengtjek"] },
-  byggeri: { label: "Byggeri og tegning", tools: ["tegning", "lab", "labny", "labstyrke", "labopt", "labtegn", "labregn", "labmat", "labhold", "build", "uvaerdi", "trappe", "materialer", "dagslys", "ventilation", "co2", "project"] },
+  byggeri: { label: "Byggeri og tegning", tools: ["tegning", "lab", "labny", "labskitse", "labstyrke", "labopt", "labtegn", "labregn", "labmat", "labhold", "build", "uvaerdi", "trappe", "materialer", "dagslys", "ventilation", "co2", "project"] },
   bolig: { label: "Bolig og marked", tools: ["bolig"] },
   web: { label: "Web og kode", tools: ["code", "seo", "pages"] },
   mail: { label: "Mail, svar og jobsøgning", tools: ["mail", "reply", "job"] },

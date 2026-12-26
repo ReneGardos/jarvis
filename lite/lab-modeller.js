@@ -1,6 +1,7 @@
 // Engineering Lab – parametriske konstruktioner. Hver skabelon har parametre med grænser og bygger rigtig geometri, styklistedata,
 // beregninger og simulering ud fra de samme tal. Ny skabelon = ny post i SKABELONER.
 // Et samlet emne: { type, navn, param, dele: { id: del }, komp: [{ id, del, navn, M, at }], regn: [kort], sim, advarsler, info }
+import { rensSkitse, skitseLegeme } from "./lab-form.js";
 import { add, cirkel, flade, flyt, ID, klip, lagLegeme, poly, rekt, RETNING, ret, rund, gange, drejOm } from "./lab-geo.js";
 import { akselLag, bolt, FLANGER, kileMaal, leje, LEJER, M as GEV, moetrik, naesteLaengde, notKontur, pasfeder, PROFILER, profilKontur, roerKontur, skive, skrue, taetning, TAETNING, tandKontur } from "./lab-dele.js";
 import { aksel, akselKort, bjaelkeKort, iSnit, ind, kileKort, kort, lejeKort, lejeLiv, soejleKort, tal, tandKort, tandpar, traeKort } from "./lab-calc.js";
@@ -161,6 +162,8 @@ export function rensFri(o) {
     if (f !== "roer" && f !== "profil") g.huller = (d.huller || []).slice(0, 60).map((q) => ({ x: tl(q.x, 0, -30000, 30000), y: tl(q.y, 0, -30000, 30000), d: tl(q.d, 10, 0.5, 5000) })); return g; }).filter(Boolean);
   return { navn: tx(o.navn) || "Egen konstruktion", svar: tx(o.svar, 300), dele };
 }
+/** En del tegnet i skitsen: ét legeme med de rigtige flader. */
+function skitse(p) { const s = samling("skitse", "Skitse", p), L = skitseLegeme(p.model, p.H, p.maade), d = L.hi.map((v, i) => v - L.lo[i]); s.ny({ id: "del", navn: "Skitsedel", mat: p.mat, legemer: [L] }, [0, 0, 0]); s.info = [["Yderste mål", `${d.map((v) => tal(v)).join(" × ")} mm`], ["Rumfang", `${tal(L.volumen / 1000)} cm³`]]; s.advarsler.push("Styrken er ikke regnet endnu. Brug 3D-styrke på delen."); return s; }
 function fri(p) {
   const o = rensFri(p.model || {}), s = samling("fri", o.navn, { model: o }); if (!o.dele.length) throw new Error("Der er ingen dele at vise.");
   o.dele.forEach((d, i) => {
@@ -231,10 +234,11 @@ export const SKABELONER = {
   flange: { navn: "Rørsamling med flanger", studie: "Rør og tryk", tekst: "To rør med PN16-flanger, pakning og bolte, regnet for tryk", byg: flange, param: [V("DN", "Rørstørrelse", 80, Object.fromEntries(Object.keys(FLANGER).map((k) => [k, `DN${k}`]))), P("p", "Tryk", "bar", 10, 0.5, 25, { kraeves: true, trin: 0.5 }), P("L", "Rørlængde til hver side", "mm", 200, 60, 1000, { trin: 10 }), V("mat", "Stål", "s235", { s235: "S235JR", s355: "S355J2", rustfri: "Rustfrit 1.4301" })] },
   konsol: { navn: "Vægkonsol", studie: "Konstruktion", tekst: "Vinkel i ét stykke med runding og huller – prøv den i 3D-styrke", byg: konsol, param: [P("F", "Last yderst", "N", 500, 1, 20000, { kraeves: true, trin: 10 }), P("a", "Udhæng", "mm", 160, 60, 500, { kraeves: true }), P("h", "Højde", "mm", 140, 60, 500), P("b", "Bredde", "mm", 60, 30, 300), P("t", "Godstykkelse", "mm", 15, 4, 40, { trin: 0.5 }), P("r", "Indvendig runding", "mm", 12, 2, 60), V("bolt", "Skruer", 8, { 6: "M6", 8: "M8", 10: "M10", 12: "M12" }), V("mat", "Materiale", "alu", { alu: "Aluminium 6082", s235: "Stål S235", s355: "Stål S355", rustfri: "Rustfrit 1.4301" })] },
   kabinet: { navn: "Kabinet til elektronik", studie: "Produkt", tekst: "Boks med låg, skruetårne og ventilation – til 3D-print eller fræsning", byg: kabinet, param: [P("L", "Længde", "mm", 120, 40, 400, { kraeves: true }), P("B", "Bredde", "mm", 80, 40, 300, { kraeves: true }), P("H", "Højde", "mm", 45, 20, 200, { kraeves: true }), P("t", "Vægtykkelse", "mm", 2.4, 1.2, 8, { trin: 0.1 }), P("r", "Hjørnerunding", "mm", 6, 1, 30), P("vent", "Ventilation (1 = ja)", "", 1, 0, 1, { hel: true }), V("mat", "Materiale", "pla", { pla: "PLA (3D-print)", alu: "Aluminium" })] },
+  skitse: { navn: "Tegn selv", studie: "Produkt", tekst: "Tegn omridset med fingeren, træk det op i 3D, og sæt huller, lommer og tårne på", byg: skitse, param: [P("H", "Højde", "mm", 12, 0.5, 500, { trin: 0.5 }), V("maade", "Skitsen bliver", "traek", { traek: "Trukket op", drej: "Drejet rundt" }), V("mat", "Materiale", "alu", { alu: "Aluminium 6082", s235: "Stål S235", s355: "Stål S355", rustfri: "Rustfrit 1.4301", "42crmo4": "42CrMo4+QT", pla: "PLA (3D-print)" })] },
   fri: { navn: "Fri konstruktion", studie: "Produkt", tekst: "Beskriv delene, så bygger Jarvis dem af rigtige legemer", byg: fri, param: [] },
 };
 /** Parametre med standardværdier, grænser og hele tal. Ukendte navne smides væk. */
-export function rensParam(type, p = {}) { const ud = {}; if (type === "fri") return { model: rensFri(p.model) }; for (const q of SKABELONER[type].param) { let v = p[q.k]; if (q.valg) v = q.valg[v] ? (typeof q.std === "number" ? Number(v) : v) : q.std; else { v = v === "" || v == null || !Number.isFinite(Number(v)) ? q.std : min(q.max, max(q.min, Number(v))); if (q.hel) v = round(v); } ud[q.k] = v; } return ud; }
+export function rensParam(type, p = {}) { const ud = {}; if (type === "fri") return { model: rensFri(p.model) }; for (const q of SKABELONER[type].param) { let v = p[q.k]; if (q.valg) v = q.valg[v] ? (typeof q.std === "number" ? Number(v) : v) : q.std; else { v = v === "" || v == null || !Number.isFinite(Number(v)) ? q.std : min(q.max, max(q.min, Number(v))); if (q.hel) v = round(v); } ud[q.k] = v; } if (type === "skitse") ud.model = rensSkitse(p.model); return ud; }
 export function byg(type, param) {
   const sk = SKABELONER[type]; if (!sk) throw new Error("Ukendt konstruktion."); const s = sk.byg(rensParam(type, param)); delete s.ny;
   for (const d of Object.values(s.dele)) { d.volumen = d.legemer.reduce((v, l) => v + l.volumen, 0); d.masse = mat(d.mat)?.rho ? (d.volumen * mat(d.mat).rho) / 1e9 : null; d.lo = [0, 1, 2].map((i) => min(...d.legemer.map((l) => l.lo[i]))); d.hi = [0, 1, 2].map((i) => max(...d.legemer.map((l) => l.hi[i]))); }

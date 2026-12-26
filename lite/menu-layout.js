@@ -64,7 +64,7 @@ export function pinTeknik(layout, cat = "Teknik og reparation", tools = ["teknik
 
 /** Ingeniørafdelingen fik sin egen del i menuen. Samles ÉN gang lige under Web og Teknik, også i en menu, brugeren selv har indrettet.
  *  Bagefter bestemmer brugeren igen selv. Ren funktion (muterer layout). */
-export function pinLabs(layout, cat = "Ingeniørafdeling", tools = ["lab", "labny", "labstyrke", "labopt", "labtegn", "labregn", "labmat", "labhold", "print3d"]) {
+export function pinLabs(layout, cat = "Ingeniørafdeling", tools = ["lab", "labny", "labskitse", "labstyrke", "labopt", "labtegn", "labregn", "labmat", "labhold", "print3d"]) {
   if (layout.labsPinned) return false;
   layout.labsPinned = true;
   layout.hidden = (layout.hidden || []).filter((t) => !tools.includes(t));
