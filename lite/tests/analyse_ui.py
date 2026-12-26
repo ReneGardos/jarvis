@@ -68,6 +68,10 @@ async def run(browser, name, w, h, touch):
     await fane("overblik"); assert await page.locator(".an-kort").count() == 4, name
     await fane("lys"); assert await page.locator(".an-liste > div").count() >= 4, name
     await fane("sol"); foer = await page.locator(".an-plan").inner_html(); await page.locator("[data-dag='355']").click(); await page.wait_for_selector("[data-dag='355'][aria-pressed='true']"); assert await page.locator(".an-plan").inner_html() != foer, name
+    # drej huset: med knappen på Sol, og med ord
+    if await page.locator("[data-drej]").count():
+        W = "import('./core.js').then(m => JSON.stringify(m.state.settings.cadModel.walls))"; v0 = await page.evaluate(W); await page.locator("[data-drej='180']").click(); await page.wait_for_function("v => import('./core.js').then(m => JSON.stringify(m.state.settings.cadModel.walls) !== v)", arg=v0, timeout=20000); await page.wait_for_selector(".an-plan svg", timeout=30000); await shot("an-drejet")
+        v1 = await page.evaluate(W); await skriv("drej huset 180 grader"); await page.wait_for_function("v => import('./core.js').then(m => JSON.stringify(m.state.settings.cadModel.walls) !== v)", arg=v1, timeout=20000); await page.locator('#cadMsg').click(); await page.evaluate("document.querySelector(\".cad-tabs [data-pane='analyse']\").click()"); await page.wait_for_selector(".an-plan svg", timeout=30000)
     # 3) klima: brug et forslag, og se at tallet falder
     await fane("klima"); K = "parseFloat((document.querySelector('.an-krop h3')?.textContent.split(':')[1] || '99').replace(',', '.'))"; a = await page.evaluate(K)
     assert await page.locator("[data-brug]").count() >= 1, name; await page.locator("[data-brug]").first.click(); await page.wait_for_function(f"{K} < {a}", timeout=30000)

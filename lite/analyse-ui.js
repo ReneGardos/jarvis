@@ -23,6 +23,7 @@ export function renderAnalyse(host, ctx) {
 }
 const plan = (svg, titel) => `<button type="button" class="an-plan" data-stor="${esc(titel)}" aria-label="Vis ${esc(titel.toLowerCase())} i fuld skærm">${svg}</button>`;
 const etager = (n) => (n > 1 ? `<div class="an-valg" role="group" aria-label="Etage">${Array.from({ length: n }, (_, k) => `<button type="button" data-etage="${k}" aria-pressed="${k === etage}">${esc(levelName(k))}</button>`).join("")}</div>` : "");
+const omgFelt = (m) => `<label class="an-felt">Omgivelser<select data-omg>${Object.entries(A.OMGIVELSER).map(([k, v]) => `<option value="${k}"${v === A.omgOf(m) ? " selected" : ""}>${v.navn}</option>`).join("")}</select></label>`;
 const kort = (f, titel, tal, tekst, st) => `<button type="button" class="an-kort ${st}" data-til="${f}"><small>${titel}</small><b>${tal}</b><span>${tekst}</span></button>`;
 
 const VIS = {
@@ -36,15 +37,15 @@ const VIS = {
   },
   lys(m, n) {
     const D = lys(m, etage), O = D.rum.filter((r) => r.ophold), moerk = O.filter((r) => !r.ok);
-    return `<div class="card"><h3>${moerk.length ? `${moerk.length === 1 ? "Ét rum er" : `${moerk.length} rum er`} for mørkt` : O.length ? "Alle opholdsrum har nok lys" : "Ingen opholdsrum på etagen"}</h3><p>Grøn, gul og orange har nok dagslys. Blå er for mørkt. Tallet er den del af gulvet, der får nok.</p>${etager(n)}${plan(A.dagslysSVG(D), "Dagslys")}</div>
+    return `<div class="card"><h3>${moerk.length ? `${moerk.length === 1 ? "Ét rum er" : `${moerk.length} rum er`} for mørkt` : O.length ? "Alle opholdsrum har nok lys" : "Ingen opholdsrum på etagen"}</h3><p>Grøn, gul og orange har nok dagslys. Blå er for mørkt. Tallet er den del af gulvet, der får nok.</p>${etager(n)}${plan(A.dagslysSVG(D), "Dagslys")}${omgFelt(m)}</div>
       <div class="card"><h3>Rum for rum</h3><div class="an-liste">${O.map((r) => `<div class="${r.ok ? "ok" : "for"}"><span><b>${esc(r.navn)}</b><small>Glas: ${dk(r.pct)} % af gulvet</small></span><span class="an-bar" role="img" aria-label="${r.andel} procent af gulvet har nok lys"><i style="width:${r.andel}%"></i></span><em>${r.andel} %</em></div>`).join("")}</div>
-      <p class="muted">Kravet er 300 lux på mindst halvdelen af gulvet i mindst halvdelen af dagslystimerne (BR18 § 379). Det svarer til en dagslysfaktor på ca. 2,1 %. Naboer og store træer er ikke regnet med.</p></div>`;
+      <p class="muted">Kravet er 300 lux på mindst halvdelen af gulvet i mindst halvdelen af dagslystimerne (BR18 § 379). Det svarer til en dagslysfaktor på ca. 2,1 %. Naboer er regnet ens hele vejen rundt efter det, du vælger.</p></div>`;
   },
   sol(m) {
     const S = sol(m, dag), R = ret(m), T = S.terrasser[0];
-    return `<div class="card"><h3>${T ? `Terrassen får ${dk(T.timer)} timers sol` : `Haven får ${dk(S.have)} timers sol i gennemsnit`}</h3><div class="an-valg" role="group" aria-label="Dag">${A.DAGE.map(([d, t]) => `<button type="button" data-dag="${d}" aria-pressed="${d === dag}">${t}</button>`).join("")}</div>${plan(A.solSVG(S), "Soltimer")}<p class="muted">Dagen er ${dk(S.dagslaengde)} timer lang. Hus, udhuse og træer kaster skygge. Naboens hus er ikke med.</p></div>
+    return `<div class="card"><h3>${T ? `Terrassen får ${dk(T.timer)} timers sol` : `Haven får ${dk(S.have)} timers sol i gennemsnit`}</h3><div class="an-valg" role="group" aria-label="Dag">${A.DAGE.map(([d, t]) => `<button type="button" data-dag="${d}" aria-pressed="${d === dag}">${t}</button>`).join("")}</div>${plan(A.solSVG(S), "Soltimer")}<p class="muted">Solen står højt nok over naboerne i ${dk(S.dagslaengde)} timer den dag. Hus, udhuse og træer kaster skygge. Naboer regnes ens hele vejen rundt.</p>${omgFelt(m)}</div>
       <div class="card"><h3>Sol ind i rummene</h3><div class="an-liste to">${S.rum.map((r) => `<div class="${r.timer >= 1.5 ? "ok" : "stram"}"><span><b>${esc(r.navn)}</b></span><em>${r.timer ? `kl. ${A.kl(r.fra)}–${A.kl(r.til)}` : "ingen sol"}</em></div>`).join("")}</div></div>
-      <div class="card"><h3>${R.bedst.v ? `Huset ville få mest sol, hvis det blev drejet ${R.bedst.v}°` : "Huset vender rigtigt"}</h3><div class="an-tabel"><table><thead><tr><th>Drejet</th><th>Terrasse</th><th>Stue og køkken</th></tr></thead><tbody>${R.alle.map((q) => `<tr${q === R.bedst ? ' class="bedst"' : ""}><th>${q.v ? `${q.v}°` : "Som nu"}</th><td>${q.terrasse == null ? "–" : `${dk(q.terrasse)} t`}</td><td>${dk(q.ophold)} t</td></tr>`).join("")}</tbody></table></div><p class="muted">Målt 21. marts.${m.site?.frame?.theta == null ? " Adressen er ikke hentet, så nord er sat til opad på tegningen." : ""}</p></div>`;
+      <div class="card"><h3>${R.bedst.v ? `Huset ville få mest sol, hvis det blev drejet ${R.bedst.v}°` : "Huset vender rigtigt"}</h3><div class="an-tabel"><table><thead><tr><th>Drejet</th><th>Terrasse</th><th>Stue og køkken</th><th></th></tr></thead><tbody>${R.alle.map((q) => `<tr${q === R.bedst ? ' class="bedst"' : ""}><th>${q.v ? `${q.v}°` : "Som nu"}</th><td>${q.terrasse == null ? "–" : `${dk(q.terrasse)} t`}</td><td>${dk(q.ophold)} t</td><td>${q.model ? `<button type="button" class="btn sm${q === R.bedst ? "" : " ghost"}" data-drej="${q.v}">Drej huset</button>` : ""}</td></tr>`).join("")}</tbody></table></div><p class="muted">Målt 21. marts. Grader er mod uret.${R.kan ? ` ${esc(R.kan)}` : R.alle.find((q) => q.fejl)?.fejl ? ` ${esc(R.alle.find((q) => q.fejl).fejl)}` : " Skal du have garage eller 1. sal, så lav dem først og drej huset bagefter."}${m.site?.frame?.theta == null ? " Adressen er ikke hentet, så nord er sat til opad på tegningen." : ""}</p></div>`;
   },
   klima(m) {
     const { nu: K, forslag } = kli(m), mx = Math.max(...K.dele.map((d) => d.pr), K.drift, 0.01), H = Math.max(K.total, K.krav) * 1.12;
@@ -72,5 +73,7 @@ function bind(krop, m, ctx, igen) {
   // Ret alt: én ad gangen, og tjek igen bagefter, fordi et møbel, der flyttes, kan ændre de andre fund
   paa("[data-retalt]", () => { let x = m, antal = 0; for (let i = 0; i < 12; i++) { const q = A.modeltjek(x).find((z) => z.ret); if (!q) break; const y = A.retFejl(x, q.ret); if (y === x) break; x = y; antal++; } saet(x, `${antal} ${antal === 1 ? "ting" : "ting"} rettet`); });
   paa("[data-skift]", (b) => { const v = m.varianter.find((x) => x.id === b.dataset.skift); saet(A.brugVariant(m, b.dataset.skift), `Tegningen er nu "${v.navn}". Fortryd virker som altid`); }); paa("[data-slet]", (b) => saet(A.sletVariant(m, b.dataset.slet), "Varianten er slettet"));
+  paa("[data-drej]", (b) => { const q = ret(m).alle.find((x) => x.v === +b.dataset.drej); if (q?.model) saet(q.model, `Huset er drejet ${q.v}°. Fortryd virker som altid`); });
+  const og = krop.querySelector("[data-omg]"); if (og) og.onchange = () => saet({ ...m, analyse: { ...(m.analyse || {}), omgivelser: og.value } });
   const s = krop.querySelector("[data-varme]"); if (s) s.onchange = () => saet({ ...m, analyse: { ...(m.analyse || {}), varme: s.value } }); const g = krop.querySelector(".an-gem"); if (g) g.onsubmit = (e) => { e.preventDefault(); try { saet(A.gemVariant(m, g.navn.value.trim()), "Varianten er gemt"); } catch (er) { ctx.toast?.(er.message); } };
 }

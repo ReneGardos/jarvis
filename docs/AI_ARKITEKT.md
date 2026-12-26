@@ -76,3 +76,5 @@ Test: `lite/tests/arkitekt.test.js` (accepttest 1–12), `lite/tests/arkitekt_ui
 - Dagslys: CIE-overskyet himmel gennem hvert felt i ruderne, skygge fra vægge, udhæng og egne fløje, og reflekteret lys efter BRE's gennemsnitsformel. Nabohuse og møbler er ikke med.
 - Klima: BR18 bilag 2 tabel 7 (A1–A3, C3–C4), udskiftning efter levetid, og drift med tabel 8.1. Lag uden tal i tabellen er markeret som skøn. Energien er et overslag og ikke Be18.
 - Varianter ligger i `m.varianter` (højst fire) med hele modellen, så man kan skifte tilbage.
+- `lite/drej-hus.js`: `drejHus(m, grader, { spejl })`, `vendMod(m, "s")`, `kanDrejes`. Nye huse vendes ikke af sig selv: garagens og 1. sals regler forudsætter den retning, skabelonerne har. Drej derfor til sidst.
+- Omgivelser (`m.analyse.omgivelser`) sætter højden af horisonten hele vejen rundt.

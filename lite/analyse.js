@@ -13,6 +13,7 @@ import { CATALOG, flytFraDoer } from "./cad-items.js";
 import { latLonOfUtm, northOf, sunDir, sunHours, sunPosition, inShadow } from "./sun.js";
 import { udeplan } from "./udeareal.js";
 import { detectRooms } from "./cad-plan.js";
+import { drejHus, kanDrejes } from "./drej-hus.js";
 
 const Y = (y) => -y, r1 = (v) => Math.round(v * 10) / 10, r2 = (v) => Math.round(v * 100) / 100;
 export const dk = (v, d = 1) => (Number.isFinite(+v) ? (+v).toLocaleString("da-DK", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–");
@@ -24,14 +25,17 @@ const kryds = (a, b, c, d) => { const r = [b[0] - a[0], b[1] - a[1]], s = [d[0] 
 // ---------------- Dagslys ----------------
 /** 300 lux i halvdelen af rummet i halvdelen af dagslystimerne (BR18 § 379) svarer i Danmark til ca. 2,1 % dagslysfaktor (DS/EN 17037). */
 export const DF_KRAV = 2.1;
-const TAU = 0.7, KARM = 0.75, HOR = Math.sin((10 * Math.PI) / 180);
+const TAU = 0.7, KARM = 0.75;
+/** Hvor højt naboer og træer rager op i horisonten (grader), og BRE's himmelfaktor for det. */
+export const OMGIVELSER = { aaben: { navn: "Åbent land", grader: 5, C: 37 }, villa: { navn: "Villakvarter", grader: 12, C: 34 }, taet: { navn: "Tæt by", grader: 30, C: 25 } };
+export const omgOf = (m) => OMGIVELSER[m.analyse?.omgivelser] || OMGIVELSER.villa;
 /**
  * Dagslysfaktor i hvert rum på etage k. Himlen er overskyet efter CIE (lysest øverst). Direkte himmellys regnes gennem hvert felt i ruderne
  * med skygge fra indervægge, udhæng og husets egne fløje; det reflekterede lys efter BRE's gennemsnitsformel.
  * → { rum: [{ navn, areal, ophold, median, andel, ok, celler: [[x, y, df]] }], cell }
  */
 export function dagslys(m, k = 0, { cell = 300 } = {}) {
-  const T = rumTjek(m, k), mv = T.model, H = mv.wallHeight || 2600, n = floorsOf(m), op = Math.max(0, n - 1 - k) * (H + DECK), oh = m.roof?.type ? (m.roof.overhang ?? 400) : 0, Z = 850;
+  const T = rumTjek(m, k), mv = T.model, H = mv.wallHeight || 2600, n = floorsOf(m), op = Math.max(0, n - 1 - k) * (H + DECK), oh = m.roof?.type ? (m.roof.overhang ?? 400) : 0, Z = 850, om0 = omgOf(m), HOR = Math.sin((om0.grader * Math.PI) / 180);
   const seg = (mv.walls || []).map((w) => { let g; try { g = wallGeom(w); } catch { return null; } return { w, g, a: [w.x1, w.y1], b: [w.x2, w.y2], int: w.type === "int", huller: (w.openings || []).filter(fri).map((o) => [(o.pos - o.width / 2) / g.len, (o.pos + o.width / 2) / g.len]) }; }).filter(Boolean);
   // Ruderne delt i felter på ca. 40 cm
   const ruder = T.aabninger.map((e) => { const o = e.o, gl = o.type === "door" ? DOORS[o.style || designOf(m).door]?.glass || 0 : KARM; if (gl < 0.05) return null; const w = mv.walls[e.wi], g = wallGeom(w), t = (w.thickness || 300) / 2, z0 = Math.max(o.sill || 0, Z), z1 = Math.min(H, (o.sill || 0) + o.height); if (z1 - z0 < 100) return null; const nu = Math.max(1, Math.round(o.width / 400)), nv = Math.max(1, Math.round((z1 - z0) / 400));
@@ -41,7 +45,7 @@ export function dagslys(m, k = 0, { cell = 300 } = {}) {
     if (r.kind === "garage") continue; const dele = r.r.dele || [r.r.bbox], celler = [];
     // Reflekteret lys (BRE): areal af glas, rummets overflader, lyse vægge og loft
     let Wg = 0; for (const q of ruder) if (r.vinduer.includes(q.e)) Wg += (q.e.o.width * q.e.o.height * q.gl) / 1e6;
-    let om = 0; for (const b of dele) om += 2 * (b.x1 - b.x0 + b.y1 - b.y0); const A = 2 * r.areal + (om / 1000) * (H / 1000), irc = Wg ? (TAU * Wg * (35 * 0.4 + 5 * 0.7)) / (A * 0.5) : 0;
+    let om = 0; for (const b of dele) om += 2 * (b.x1 - b.x0 + b.y1 - b.y0); const A = 2 * r.areal + (om / 1000) * (H / 1000), irc = Wg ? (TAU * Wg * (om0.C * 0.4 + 5 * 0.7)) / (A * 0.5) : 0;
     const naer = ruder.filter((q) => dele.some((b) => q.felter.some(([x, y]) => x > b.x0 - 9000 && x < b.x1 + 9000 && y > b.y0 - 9000 && y < b.y1 + 9000)));
     for (const [di, b] of dele.entries()) for (let x = b.x0 + cell / 2; x < b.x1; x += cell) for (let y = b.y0 + cell / 2; y < b.y1; y += cell) {
       if (dele.slice(0, di).some((q) => x > q.x0 && x < q.x1 && y > q.y0 && y < q.y1)) continue; let E = 0;
@@ -86,22 +90,22 @@ function hoejdekort(m, cell = 300, rand = 14000) {
 }
 /** Soltimer på grunden den dag, og hvornår solen kommer ind i hvert rum i stuen. */
 export function solplan(m, dag = 80, { cell = 600 } = {}) {
-  const hf = hoejdekort(m), ll = stedOf(m), north = northOf(m), opt = { n: dag, lat: ll.lat, lon: ll.lon, north, step: 0.5 }, pts = [], b = { x0: Math.min(...hf.P.map((p) => p[0])) - 8000, x1: Math.max(...hf.P.map((p) => p[0])) + 8000, y0: Math.min(...hf.P.map((p) => p[1])) - 8000, y1: Math.max(...hf.P.map((p) => p[1])) + 8000 };
+  const lavSol = Math.max(3, omgOf(m).grader * 0.7), hf = hoejdekort(m), ll = stedOf(m), north = northOf(m), opt = { n: dag, lat: ll.lat, lon: ll.lon, north, step: 0.5, mindst: lavSol }, pts = [], b = { x0: Math.min(...hf.P.map((p) => p[0])) - 8000, x1: Math.max(...hf.P.map((p) => p[0])) + 8000, y0: Math.min(...hf.P.map((p) => p[1])) - 8000, y1: Math.max(...hf.P.map((p) => p[1])) + 8000 };
   for (let y = b.y0 + cell / 2; y < b.y1; y += cell) for (let x = b.x0 + cell / 2; x < b.x1; x += cell) if (!iPoly(hf.P, [x, y])) pts.push([x, y, 100]);
   const S = sunHours(hf, pts, opt), celler = pts.map((p, i) => [p[0], p[1], S.hours[i]]), U = udeplan(m), terr = (U.dele || []).filter((e) => e.type === "terrasse").map((e) => { const T = []; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) T.push([e.x0 + ((e.x1 - e.x0) * (i + 0.5)) / 4, e.y0 + ((e.y1 - e.y0) * (j + 0.5)) / 4, 700]); const h = sunHours(hf, T, opt).hours; return { ...e, timer: r1(h.reduce((a, v) => a + v, 0) / h.length) }; });
-  const stil = []; for (let h = 0; h < 24; h += 0.25) { const p = sunPosition({ n: dag, hour: h, lat: ll.lat, lon: ll.lon }); if (p.alt > 3) stil.push({ h, d: sunDir(p.alt, p.az, north), alt: p.alt }); }
+  const stil = []; for (let h = 0; h < 24; h += 0.25) { const p = sunPosition({ n: dag, hour: h, lat: ll.lat, lon: ll.lon }); if (p.alt > lavSol) stil.push({ h, d: sunDir(p.alt, p.az, north), alt: p.alt }); }
   const R = rumTjek(m, 0), oh = m.roof?.overhang ?? 400, Hs = stacked(m).wallHeight || 2600, rum = R.rum.filter((r) => r.ophold).map((r) => { const ti = stil.filter(({ h, d }) => r.vinduer.some((e) => { const gl = e.dor ? DOORS[e.o.style || designOf(m).door]?.glass || 0 : 1; if (gl < 0.1) return false; const ca = d[0] * e.nx + d[1] * e.ny; if (ca < 0.12) return false; const z = (e.o.sill || 0) + e.o.height * 0.5; if (z + (oh / ca) * d[2] > Hs) return false; return !inShadow(hf, e.x + e.nx * 450, e.y + e.ny * 450, z, d); })).map((q) => q.h); return { navn: r.navn, timer: r1(ti.length * 0.25), fra: ti.length ? ti[0] : null, til: ti.length ? ti.at(-1) + 0.25 : null }; });
   return { dag, celler, cell, dagslaengde: S.dayLength, have: r1(S.hours.reduce((a, v) => a + v, 0) / Math.max(1, S.hours.length)), terrasser: terr, rum, b, model: R.model, north, traeer: U.traeer || [], P: hf.P };
 }
-/** Hvilken vej skal huset vende? Prøver fire retninger og måler sol på terrassen og i stue og køkken ved jævndøgn. */
+/** Hvilken vej skal huset vende? Prøver fire retninger og måler sol på terrassen og i stue og køkken ved jævndøgn. kan = "" når huset kan drejes. */
 export function retninger(m) {
-  const t0 = m.site?.frame?.theta || 0, ud = [0, 90, 180, 270].map((v) => { const x = { ...m, site: { ...(m.site || {}), frame: { ...(m.site?.frame || {}), theta: t0 + (v * Math.PI) / 180 } } }, S = solplan(x, 80, { cell: 3000 }), op = S.rum.filter((q) => /stue|alrum|køkken/i.test(q.navn)); return { v, terrasse: S.terrasser[0]?.timer ?? null, ophold: op.length ? r1(op.reduce((s, q) => s + q.timer, 0) / op.length) : 0 }; });
-  const p = (q) => (q.terrasse ?? 0) + q.ophold, bedst = ud.reduce((a, b) => (p(b) > p(a) + 0.8 ? b : a)); return { alle: ud, bedst };
+  const t0 = m.site?.frame?.theta || 0, kan = kanDrejes(m), ud = [0, 90, 180, 270].map((v) => { let x = m, fejl = kan; if (v) { const r = kan ? {} : drejHus(m, v); fejl = kan || r.fejl || ""; x = r.m || { ...m, site: { ...(m.site || {}), frame: { ...(m.site?.frame || {}), theta: t0 + (v * Math.PI) / 180 } } }; } const S = solplan(x, 80, { cell: 3000 }), op = S.rum.filter((q) => /stue|alrum|køkken/i.test(q.navn)); return { v, fejl, model: v && !fejl ? x : null, terrasse: S.terrasser[0]?.timer ?? null, ophold: op.length ? r1(op.reduce((s, q) => s + q.timer, 0) / op.length) : 0 }; });
+  const p = (q) => (q.terrasse ?? 0) + q.ophold, bedst = ud.reduce((a, b) => (p(b) > p(a) + 0.8 && (kan || !b.fejl) ? b : a)); return { alle: ud, bedst, kan };
 }
 export const kl = (h) => { const t = Math.floor(h), q = Math.round((h - t) * 60); return `${t}${q ? "." + String(q).padStart(2, "0") : ""}`; };
 export function solSVG(S) {
   const b = S.b, W = b.x1 - b.x0, fs = W / 44, a = (Math.atan2(S.north[0], S.north[1]) * 180) / Math.PI, h = b.y1 - b.y0 + fs * 3.6;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.x0.toFixed(0)} ${Y(b.y1).toFixed(0)} ${W.toFixed(0)} ${h.toFixed(0)}" font-family="Helvetica,Arial,sans-serif" role="img" aria-label="Soltimer på grunden"><rect x="${b.x0}" y="${Y(b.y1)}" width="${W}" height="${h}" fill="#fff"/>${felter(S.celler, S.cell, SOLTRIN)}<polygon points="${S.P.map((p) => `${p[0].toFixed(0)},${Y(p[1]).toFixed(0)}`).join(" ")}" fill="#f7f7f5"/>${vaeggeSVG(S.model)}${S.traeer.map((t) => `<circle cx="${t.x.toFixed(0)}" cy="${Y(t.y).toFixed(0)}" r="${(t.d * 0.42).toFixed(0)}" fill="#5f7a45" fill-opacity=".45" stroke="#3d5230" stroke-width="40"/>`).join("")}${S.terrasser.map((t) => `<rect x="${t.x0}" y="${Y(t.y1)}" width="${t.x1 - t.x0}" height="${t.y1 - t.y0}" fill="none" stroke="#111" stroke-width="70" stroke-dasharray="260 160"/><text x="${(t.x0 + t.x1) / 2}" y="${Y((t.y0 + t.y1) / 2)}" font-size="${fs}" font-weight="700" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="${fs * 0.3}">${dk(t.timer)} timer</text>`).join("")}<g transform="translate(${b.x1 - fs * 2} ${Y(b.y1) + fs * 2.4}) rotate(${a.toFixed(1)})"><circle r="${fs * 1.3}" fill="#fff" stroke="#222" stroke-width="40"/><path d="M0 ${-fs}L${fs * 0.45} ${fs * 0.6}L0 ${fs * 0.25}L${-fs * 0.45} ${fs * 0.6}Z" fill="#222"/><text y="${-fs * 1.45}" font-size="${fs * 0.8}" text-anchor="middle" font-weight="700">N</text></g>${skala(SOLTRIN, b.x0 + fs, Y(b.y0) + fs * 0.7, W * 0.72, fs * 0.8, "timer")}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.x0.toFixed(0)} ${Y(b.y1).toFixed(0)} ${W.toFixed(0)} ${h.toFixed(0)}" font-family="Helvetica,Arial,sans-serif" role="img" aria-label="Soltimer på grunden"><rect x="${b.x0}" y="${Y(b.y1)}" width="${W}" height="${h}" fill="#fff"/>${felter(S.celler, S.cell, SOLTRIN)}<polygon points="${S.P.map((p) => `${p[0].toFixed(0)},${Y(p[1]).toFixed(0)}`).join(" ")}" fill="#f7f7f5"/>${vaeggeSVG(S.model)}${S.traeer.filter((t) => t.x - t.d * 0.42 > b.x0 && t.x + t.d * 0.42 < b.x1 && t.y - t.d * 0.42 > b.y0 && t.y + t.d * 0.42 < b.y1).map((t) => `<circle cx="${t.x.toFixed(0)}" cy="${Y(t.y).toFixed(0)}" r="${(t.d * 0.42).toFixed(0)}" fill="#5f7a45" fill-opacity=".45" stroke="#3d5230" stroke-width="40"/>`).join("")}${S.terrasser.map((t) => `<rect x="${t.x0}" y="${Y(t.y1)}" width="${t.x1 - t.x0}" height="${t.y1 - t.y0}" fill="none" stroke="#111" stroke-width="70" stroke-dasharray="260 160"/><text x="${(t.x0 + t.x1) / 2}" y="${Y((t.y0 + t.y1) / 2)}" font-size="${fs}" font-weight="700" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="${fs * 0.3}">${dk(t.timer)} timer</text>`).join("")}<g transform="translate(${b.x1 - fs * 2} ${Y(b.y1) + fs * 2.4}) rotate(${a.toFixed(1)})"><circle r="${fs * 1.3}" fill="#fff" stroke="#222" stroke-width="40"/><path d="M0 ${-fs}L${fs * 0.45} ${fs * 0.6}L0 ${fs * 0.25}L${-fs * 0.45} ${fs * 0.6}Z" fill="#222"/><text y="${-fs * 1.45}" font-size="${fs * 0.8}" text-anchor="middle" font-weight="700">N</text></g>${skala(SOLTRIN, b.x0 + fs, Y(b.y0) + fs * 0.7, W * 0.72, fs * 0.8, "timer")}</svg>`;
 }
 
 // ---------------- Klima ----------------
@@ -178,6 +182,12 @@ export function klimaForslag(m) {
   if (m.roof?.type && m.roof.type !== "flat" && (m.roof.pitch ?? 30) >= 15) proev("tag", "Tagsten i beton", () => ({ ...m, design: { ...(m.design || {}), cover: "beton" } }));
   if (nu.varme !== "fjernvarme") proev("fjv", "Fjernvarme i stedet for " + VARMEKLIMA[nu.varme].navn.toLowerCase(), () => ({ ...m, analyse: { ...(m.analyse || {}), varme: "fjernvarme" } }));
   return { nu, forslag: ud.sort((a, b) => b.spar - a.spar) };
+}
+
+/** Klimaaftrykket som tegning til tegningssættet (mm på arket). */
+export function klimaSVG(m) {
+  const { nu: K, forslag } = klimaForslag(m), D = [...K.dele, { navn: "Strøm og varme i 50 år", pr: K.drift }].sort((a, b) => b.pr - a.pr), mx = Math.max(...D.map((d) => d.pr), 0.01), W = 360, y0 = 62, T = (x, y, t, s = 4, o = "") => `<text x="${x}" y="${y}" font-size="${s}" ${o}>${esc(t)}</text>`, h = y0 + D.length * 11 + 24 + Math.min(4, forslag.length) * 8 + 16, H0 = Math.max(K.total, K.krav) * 1.15;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${h}" font-family="Helvetica,Arial,sans-serif" fill="#111"><rect width="${W}" height="${h}" fill="#fff"/>${T(0, 8, `${dk(K.total, 1)} kg CO2 pr. m² pr. år. Grænsen for enfamiliehuse er ${dk(K.krav, 1)}.`, 7, 'font-weight="700"')}${T(0, 18, `${dk(K.ton, 0)} ton i alt over 50 år. ${dk(K.areal, 0)} m² er regnet med. Varme: ${VARMEKLIMA[K.varme].navn.toLowerCase()}, ca. ${K.kwh} kWh pr. m² om året.`)}<rect x="0" y="28" width="${W}" height="9" fill="#e6e8ea"/><rect x="0" y="28" width="${((K.total / H0) * W).toFixed(1)}" height="9" fill="${K.ok ? "#2f9e62" : "#c0392b"}"/><line x1="${((K.krav / H0) * W).toFixed(1)}" x2="${((K.krav / H0) * W).toFixed(1)}" y1="25" y2="40" stroke="#111" stroke-width="0.7"/>${T(((K.krav / H0) * W).toFixed(1), 46, `Grænse ${dk(K.krav, 1)}`, 3.5, 'text-anchor="middle"')}${D.map((d, i) => `${T(0, y0 + i * 11 + 5, d.navn)}<rect x="110" y="${y0 + i * 11}" width="${Math.max(0.5, (d.pr / mx) * 200).toFixed(1)}" height="6.5" fill="#1f6fa8"/>${T(W, y0 + i * 11 + 5, dk(d.pr, 2), 4, 'text-anchor="end" font-weight="700"')}`).join("")}${forslag.length ? T(0, y0 + D.length * 11 + 12, "Det kan sænke aftrykket", 5, 'font-weight="700"') + forslag.slice(0, 4).map((f, i) => T(0, y0 + D.length * 11 + 21 + i * 8, `${f.navn}: ${dk(K.total, 1)} bliver til ${dk(f.total, 1)}`)).join("") : ""}${T(0, h - 3, "Overslag efter BR18 bilag 2, tabel 7 og 8.1. Transport og byggeplads er ikke med. Kan ikke bruges som dokumentation til kommunen.", 3.5, 'fill="#8a2b20"')}</svg>`;
 }
 
 // ---------------- Modeltjek ----------------

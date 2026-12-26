@@ -1,5 +1,6 @@
 // Tegningssæt: hele projektet på A3-ark i rigtig målestok med titelfelt, tegningsnumre og revisioner.
 // Hvert ark er en SVG i mm (viewBox 0 0 420 297) og kommer fra den samme model – så plan, facader, snit, skemaer og 3D altid passer sammen.
+import { dagslys, dagslysSVG, klimaSVG, solplan, solSVG } from "./analyse.js";
 import { udeplan } from "./udeareal.js";
 import { bounds, estimate, floorsOf, section, stacked, wallGeom } from "./cad.js";
 import { buildSummary, detailSectionSVG } from "./cad-build.js";
@@ -302,11 +303,13 @@ export function drawingSet(m, { date = new Date(), foto = [], images = true, kun
     if (S.dele.length) { const L2 = S.dele.map((q) => [q.navn, q.maal || "–", q.antal]), kb = kantbaand(S.emner); if (kb) L2.push(["Kantbånd", "", `${dk(kb)} m`]); const h = 42; add("M-99", "Beslag og færdige dele", [0, 1].map((k) => { const r = L2.slice(k * h, (k + 1) * h); return r.length ? tabel(F.x + k * 194, F.y + 2, [{ t: "Del", w: 84 }, { t: "Mål", w: 72 }, { t: "Antal", w: 30, r: 1 }], r, { titel: k ? "" : "Beslag og færdige dele i hele huset" }).svg : ""; }).join("")); }
   });
   // 3D
+  // Analyse: dagslys, sol og klima
+  if (!kun) { const lys = sikker("Dagslys", () => placer(Array.from({ length: n }, (_, k) => ({ svg: dagslysSVG(dagslys(m, k)), titel: `Dagslys, ${levelName(k).toLowerCase()} (procent af gulvet med nok lys)` })))), so = sikker("Sol", () => placer([[80, "21. marts"], [172, "21. juni"]].map(([d, t]) => ({ svg: solSVG(solplan(m, d)), titel: `Soltimer ${t}` })))), kli = sikker("Klima", () => placer([{ svg: klimaSVG(m), titel: "Klimaaftryk" }], { skalaer: [1, 1.25, 1.5] })); if (lys) add("E-01", "Dagslys", lys.svg, lys.skala); if (so) add("E-02", "Soltimer", so.svg, so.skala); if (kli) add("E-03", "Klimaaftryk", kli.svg); }
   // Facaderne med have, træer og en person – til at vise huset frem. Målene står på A-2x
   if (!kun && udeplan(m).have) { const p = placer(["south", "east", "north", "west"].map((s) => ({ svg: facadeProSVG(m, s), titel: { south: "Mod syd", east: "Mod øst", north: "Mod nord", west: "Mod vest" }[s] }))); if (p) add("V-02", "Facader med omgivelser", p.svg, p.skala); }
   if (images && !kun) add("V-01", "3D-visninger", billede("iso", F.x, F.y, F.w / 2 - 4, 112, "Fra syd") + billede("iso2", F.x + F.w / 2 + 4, F.y, F.w / 2 - 4, 112, "Fra nord") + billede("eks", F.x, F.y + 122, F.w / 2 - 4, F.h - 130, "Eksploderet: fundament, gulv, vægge, spær, tag") + `<g>${[`Facade: ${facadeOf(m)?.navn || "–"}`, `Tag: ${coverOf(m)?.navn || "–"}${m.roof?.type === "flat" ? "" : `, ${m.roof?.pitch ?? "–"}°`}`, `Bebygget areal: ${dk(bebygget(m))} m² (ydermål ${dk(ob.w / 1000, 2)} × ${dk(ob.d / 1000, 2)} m)`, "Billederne er tegnet direkte ud fra modellen – samme mål som på arkene."].map((t, i) => T(F.x + F.w / 2 + 6, F.y + 136 + i * 7, t, { size: 3.4 })).join("")}</g>`);
   foto.forEach((f, i) => add(`V-1${i}`, kort(f.titel || "Visualisering", 30), `<image ${f.href ? `href="${f.href}"` : `data-img="${f.navn}"`} x="${F.x}" y="${F.y}" width="${F.w}" height="${F.h}"/>`));
-  { const ORD = "BAIKDMSV", o = (a) => ORD.indexOf(a.nr[0]) * 1000 + parseInt(a.nr.slice(2), 10); A.sort((a, b) => o(a) - o(b) || a.nr.localeCompare(b.nr)); }
+  { const ORD = "BAIKDMSEV", o = (a) => ORD.indexOf(a.nr[0]) * 1000 + parseInt(a.nr.slice(2), 10); A.sort((a, b) => o(a) - o(b) || a.nr.localeCompare(b.nr)); }
   if (kun === "ansoegning") { const med = A.filter((a) => /^A-/.test(a.nr)); A.length = 0; A.push({ nr: "B-01", titel: "Oplysninger og tjekliste", body: sikker("Oplysninger", () => ansoegningsArk(m)) || "", skala: null }, ...med); }
   // Forside sidst – så tegningslisten er komplet
   const liste = A.map((a) => [a.nr, a.titel, a.skala ? `1:${a.skala}` : "–", P.revisioner.at(-1)?.rev || "–"]), hx = F.x + 6;

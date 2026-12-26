@@ -470,7 +470,7 @@ body:not(.cad-max) .ws-top #wsBack { display: none; }
 .an { display: grid; gap: 12px; min-width: 0; } .an-krop { display: grid; gap: 12px; min-width: 0; } .an .card { min-width: 0; } .an h3 { margin: 0 0 8px; } .an p { margin: 0 0 10px; }
 .an-faner { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px; } .an-faner::-webkit-scrollbar { display: none; }
 .an-faner button, .an-valg button { flex: 0 0 auto; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: none; color: inherit; font: inherit; cursor: pointer; }
-.an-faner [aria-selected="true"], .an-valg [aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 650; }
+.an-faner [aria-selected="true"], .an-valg [aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 650; }
 .an-valg { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 .an-net { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
 .an-kort { display: grid; align-content: start; gap: 2px; text-align: left; padding: 14px; border-radius: 14px; border: 1px solid var(--line); border-top: 4px solid #35b26b; background: var(--card, transparent); color: inherit; font: inherit; cursor: pointer; } .an-kort.stram { border-top-color: #e0a020; } .an-kort.for { border-top-color: #d9534a; } .an-kort small, .an-kort span { color: var(--muted); font-size: 13.5px; line-height: 1.35; } .an-kort b { font-size: 24px; font-variant-numeric: tabular-nums; }
