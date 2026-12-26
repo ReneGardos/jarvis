@@ -1359,7 +1359,7 @@ async function aiEdit() {
       const np = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || "{}");
       if (!np.rum?.length) throw new Error("Ændringen gav ingen rum – prøv en mere præcis formulering");
       // Planen tegnes om, men design, konstruktion, grund, priser og projektdata følger med – og du ser den først
-      const ny = husSomFoer(normalizeProgram(np), cur), { walls, labels, program, plan, rooms, roof } = ny, m = applyBuild({ ...cur, walls, labels, program, plan, rooms, roof: { ...roof, ...cur.roof }, items: [], levels: undefined, annex: undefined, sections: undefined, dims: [] }, cur.build || {});
+      const ny = husSomFoer(normalizeProgram(np), cur), { walls, labels, program, plan, rooms, roof } = ny, m = applyBuild({ ...cur, walls, labels, program, plan, rooms, roof: { ...roof, ...cur.roof }, items: [], levels: undefined, annex: undefined, sections: undefined, dims: [], meta: { ...(cur.meta || {}), retning: ny.meta?.retning } }, cur.build || {});
       $("#cadPrompt").value = ""; return await brugAendring(cur, { m, gjort: ["Planen er tegnet om efter den nye rumliste" + (cur.items?.length ? " – møblerne er fjernet" : "")], fejl: [], changed: true }, true);
     } catch (e) { $("#cadMsg").textContent = "⚠️ " + e.message; }
     return;
