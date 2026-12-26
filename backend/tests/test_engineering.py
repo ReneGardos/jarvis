@@ -572,3 +572,28 @@ def test_your_own_measurements_fill_the_gaps_but_never_replace_the_manual():
     assert G.with_user(None, {"diameter": 120, "length": 300})["form"] == "cylinder"
     with pytest.raises(ValueError):
         G.with_user(None, {"width": 0})
+
+
+def test_marks_on_the_photo_need_a_real_frame():
+    from app.engineering import plate
+    o = obs(ting="pumpe", type_sikker=0.8, skilt=[{"billede": 1, "boks": [100, 100, 300, 500]}],
+            dele=[{"navn": "Motor", "billede": 1, "tilstand": "ok", "boks": [400, 100, 900, 600]}, {"navn": "Flange", "boks": "midt i"}, {"navn": "Kabel", "boks": [1, 2, 3, 4]}],
+            skader=[{"hvad": "Rust", "slags": "korrosion", "boks": [500, 500, 700, 2000]}])
+    m = plate.marks([o], [42])
+    assert [(x["kind"], x["label"], x["id"]) for x in m] == [("plate", "Typeskilt", 42), ("part", "Motor", 42), ("damage", "Rust", 42)] and m[2]["box"][3] == 1000.0
+    assert plate.marks([o], []) == [] and P.public(P.new_state())["marks"] == []
+
+
+def test_vision_is_tried_again_after_a_refusal(monkeypatch):
+    pytest.importorskip("sqlalchemy")
+    from app.engineering import service
+    from app.tools import vision
+    calls = []
+
+    async def see(db, messages, **kw):
+        calls.append(kw["agent"])
+        if len(calls) == 1:
+            raise RuntimeError("Billedet kunne ikke analyseres: HTTPStatusError")
+        return "{}", None
+    monkeypatch.setattr(vision, "see", see)
+    assert asyncio.run(service._see(None, [], "eng:vision", 100, wait=0)) == "{}" and len(calls) == 2

@@ -56,6 +56,23 @@ export function progressHTML(steps = [], status = "running", open = false) {
 /** Det dokument, man helst vil åbne: fabrikantens manual til netop modellen først. Ren funktion. */
 export const bestManual = (docs = []) => docs.filter((d) => /^https?:/i.test(d.url || "") && !["video", "cad", "page"].includes(d.doc_type)).map((d) => [d, (d.exact_model ? 4 : 0) + (d.origin === "manufacturer" ? 2 : 0) + (/manual|service|user/i.test(`${d.doc_type} ${d.doc_label}`) ? 1 : 0)]).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
 
+/** Dit foto med det, Jarvis har peget på: typeskilt, dele og skader. Kun rammer, AI'en selv har angivet; tallene henviser til listen under billedet. */
+export function scanHTML(images = [], marks = [], live = false) {
+  if (!images.length) return "";
+  const of = (id) => marks.filter((m) => m.id === id), main = [...images].sort((a, b) => of(b).length - of(a).length)[0], M = of(main), p = (v) => `${(v / 10).toFixed(1)}%`;
+  return `<figure class="tk-scan${live ? " live" : ""}"><div class="tk-scanimg"><img alt="Dit billede" data-full="${main}">${M.map((m, i) => `<i class="tk-mark ${m.kind}" style="top:${p(m.box[0])};left:${p(m.box[1])};height:${p(m.box[2] - m.box[0])};width:${p(m.box[3] - m.box[1])}"><b>${i + 1}</b></i>`).join("")}<span class="tk-sweep" aria-hidden="true"></span></div>
+    ${M.length ? `<ol class="tk-marks">${M.map((m) => `<li class="${m.kind}">${esc(m.label)}${m.note && !["ok", "uklart"].includes(m.note) ? ` <small>${esc(m.note)}</small>` : ""}</li>`).join("")}</ol>` : ""}
+    ${images.length > 1 ? `<div class="tk-photos">${images.filter((f) => f !== main).map((f) => `<img alt="Dit billede" data-thumb="${f}">`).join("")}</div>` : ""}</figure>`;
+}
+/** Nøgletal for en ting: hvor sikker genkendelsen er, og hvor meget Jarvis ved. Kun tal, der findes. */
+export function hudHTML(o) {
+  const n = Math.round((+o.confidence || 0) * 100), R = 25, C = 2 * Math.PI * R, c = o.counts || {}, doc = Object.entries(c).filter(([k]) => !["hypothesis", "outdated"].includes(k)).reduce((s, [, v]) => s + v, 0);
+  const specs = (o.facts || []).filter((f) => f.kind === "spec" && f.name && f.status !== "hypothesis" && f.text.length <= 16).slice(0, 3).map((f) => [f.name, f.text]);
+  const tiles = [["Dele", o.components?.length || 0], ["Med kilde", doc], ["Antagelser", c.hypothesis || 0], ["Dokumenter", o.documents?.length || 0], ...specs];
+  return `<div class="tk-hud"><div class="tk-ring" role="img" aria-label="Genkendelse ${n} %"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="${R}"/><circle class="v" cx="32" cy="32" r="${R}" stroke-dasharray="${((C * n) / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 32 32)"/></svg><b>${n}</b></div>
+    <dl class="tk-stats">${tiles.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></div>`;
+}
+
 /** Trinene, mens agenterne arbejder. */
 export function stepsHTML(steps = [], status = "running") {
   const mark = { done: "✓", failed: "!", running: "", pending: "" };

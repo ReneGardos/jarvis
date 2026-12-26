@@ -62,13 +62,33 @@ def boxes(observations: list[dict], images: list[int], per_call: int = 4) -> lis
     return out[:MAX]
 
 
+def one_box(b) -> list[float] | None:
+    """[ymin, xmin, ymax, xmax] i tusindedele, eller None, hvis AI'en har skrevet noget andet."""
+    if not isinstance(b, list) or len(b) != 4 or not all(isinstance(q, (int, float)) and not isinstance(q, bool) for q in b):
+        return None
+    y0, x0, y1, x1 = (max(0.0, min(1000.0, float(q))) for q in b)
+    return [y0, x0, y1, x1] if y1 - y0 >= 8 and x1 - x0 >= 8 else None
+
+
+def marks(observations: list[dict], images: list[int], per_call: int = 4) -> list[dict]:
+    """Det, AI'en har peget på i billederne, til visning oven på fotoet: typeskilt, dele og skader. Uden ramme, ingen markering."""
+    out = []
+    for i, o in enumerate(observations):
+        chunk = images[i * per_call:(i + 1) * per_call]
+        rows = [("plate", "Typeskilt", p["image"], p["box"], "") for p in o.get("plates", [])]
+        rows += [("part", p["name"], p.get("image"), p.get("box"), p.get("condition", "")) for p in o.get("parts", [])]
+        rows += [("damage", d["what"], d.get("image"), d.get("box"), d.get("kind", "")) for d in o.get("damage", [])]
+        for kind, label, n, box, note in rows:
+            n = n if isinstance(n, int) and not isinstance(n, bool) and len(chunk) > 1 else 1
+            if box and 1 <= n <= len(chunk):
+                out.append({"id": chunk[n - 1], "kind": kind, "label": label[:60], "note": note, "box": box})
+    return out[:30]
+
+
 def parse_boxes(v) -> list[dict]:
     out = []
     for x in v if isinstance(v, list) else [v]:
-        b = x.get("boks") if isinstance(x, dict) else None
-        if not isinstance(b, list) or len(b) != 4 or not all(isinstance(q, (int, float)) and not isinstance(q, bool) for q in b):
-            continue
-        y0, x0, y1, x1 = (max(0.0, min(1000.0, float(q))) for q in b)
+        y0, x0, y1, x1 = one_box(x.get("boks") if isinstance(x, dict) else None) or (0, 0, 0, 0)
         if y1 - y0 >= 8 and x1 - x0 >= 8:
             n = x.get("billede")
             out.append({"image": n if isinstance(n, int) and n > 0 else 1, "box": [y0, x0, y1, x1]})
