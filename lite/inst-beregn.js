@@ -132,6 +132,7 @@ export function vvsStykliste(V) {
   const rows = [{ post: "Tapsted tilsluttet (ventiler, armaturtilslutning)", mængde: t, enhed: "stk", pris: 1800, beløb: t * 1800 }, { post: "Rør-i-rør PEX 15 mm, koldt og varmt", mængde: m, enhed: "m", pris: 160, beløb: m * 160 }, { post: "Fordelerrør til brugsvand med skab", mængde: 1, enhed: "stk", pris: 7500, beløb: 7500 }, { post: "Stikledning Ø32 PE i jord", mængde: Math.max(1, Math.round(V.vand.m.stik)), enhed: "m", pris: 900, beløb: Math.max(1, Math.round(V.vand.m.stik)) * 900 }];
   if (g) rows.push({ post: "Gulvvarmeslange 16 mm, udlagt", mængde: Math.round(V.varme.m), enhed: "m", pris: 55, beløb: Math.round(V.varme.m) * 55 }, { post: `Gulvvarmefordeler med ${kr} kredse, styring og rumtermostater`, mængde: 1, enhed: "stk", pris: 8000 + kr * 1400, beløb: 8000 + kr * 1400 });
   else rows.push({ post: "Radiator med termostatventil, monteret", mængde: rad, enhed: "stk", pris: 4200, beløb: rad * 4200 }, { post: "Varmerør, frem og retur", mængde: Math.round(V.varme.m), enhed: "m", pris: 220, beløb: Math.round(V.varme.m) * 220 });
+  if (g && rad) rows.push({ post: "Radiator med termostatventil, monteret", mængde: rad, enhed: "stk", pris: 4200, beløb: rad * 4200 });
   void A; return sum(rows);
 }
 
