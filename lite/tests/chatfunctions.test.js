@@ -19,7 +19,7 @@ test("funktioner: unikke id'er, gyldige typer og tekst hvor det kræves", () => 
     if (f.kind === "ask" || f.kind === "send") assert.ok(f.text && f.text.length > 3, f.id);
     if (f.kind === "ask") assert.match(f.text, /[\s:]$/, `${f.id}: skal slutte, så man kan skrive videre`);
     if (f.kind === "calc") assert.ok(CALCS.includes(f.id), `${f.id} har ingen beregner`);
-    if (f.kind === "view") assert.ok(views.includes(f.id), `${f.id} findes ikke som side`);
+    if (f.kind === "view") assert.ok(views.includes(f.id) || new RegExp(`LAB_IND = \\{[^}]*\\b${f.id}:`).test(appSrc), `${f.id} findes ikke som side`);
     if (f.perm) assert.ok(TOOL_LABELS[f.perm], `${f.id}: ukendt rettighed ${f.perm}`);
   }
 });
