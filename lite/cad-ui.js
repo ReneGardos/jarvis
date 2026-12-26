@@ -1334,6 +1334,8 @@ async function aiEdit() {
   if (/ingeniør|statik|bæreevne|bærende|dimensioner|(?:regn|tjek) (?:på )?(?:huset|konstruktionen|bjælk)|(?:kan|må) (?:jeg |man |vi )?(?:godt )?(?:fjerne |vælte )?(?:den |en )?væg\p{L}* (?:fjernes|væltes|rives)|(?:kan|må) (?:jeg|man|vi) (?:godt )?(?:fjerne|vælte|rive) .*væg|hvor (?:stor|tyk|høj) .*(?:bjælke|spær|fundament)|engineer|load.?bearing/iu.test(instruction)) { $("#cadPrompt").value = ""; setPane("ing"); $("#cadMsg").textContent = ""; return; }
   // "sæt en karnap på stuen mod syd", "skær hjørnet mod sydøst af med 2 m"
   if (cur.walls?.length) try { const Q = await import("./skraa-ord.js"), K = curLevel(), r = Q.skraaFraTekst(instruction, levelView(cur, K)); if (r) { $("#cadPrompt").value = ""; if (r.changed) { if (editor) { editor.apply(r.m, true); refresh(true); } else { setModel(K ? mergeLevel(cur, K, r.m) : r.m); refresh(); } } return ($("#cadMsg").textContent = r.tekst); } } catch (e) { console.warn("komponent-ord", e); }
+  // Hele opstillinger og rum: "indret hele huset i eg", "lav stuen om til U-sofa i petrol", "lav et bad på 2 x 3 m mod nordøst"
+  if (cur.walls?.length) try { const Q = await import("./omraade-ord.js"), K = curLevel(), r = Q.udfoerOmraade(instruction, levelView(cur, K)); if (r) { $("#cadPrompt").value = ""; if (r.changed) { if (editor) { editor.apply(r.m, true); refresh(true); } else { setModel(K ? mergeLevel(cur, K, r.m) : r.m); refresh(); } } return ($("#cadMsg").textContent = r.tekst); } } catch (e) { console.warn("omraade-ord", e); }
   // Komponenter med valgbare mål: "sæt et skab på 120 cm med 3 låger ind i entréen", "gør reolen 80 cm bred", "alle skabe skal være i eg"
   if (cur.walls?.length) try { const Q = await import("./komponent-ord.js"), K = curLevel(), r = Q.udfoerKomponent(instruction, levelView(cur, K)); if (r) { $("#cadPrompt").value = ""; if (r.changed) { if (editor) { editor.apply(r.m, true); refresh(true); } else { setModel(K ? mergeLevel(cur, K, r.m) : r.m); refresh(); } } return ($("#cadMsg").textContent = r.tekst); } } catch (e) { console.warn("komponent-ord", e); }
   try {   // tydelige ændringer (dansk eller engelsk) udføres uden AI
@@ -2100,7 +2102,7 @@ function build3d(THREE, host, m, quick) {
   // Træk og slip i 3D: sæt møbler, døre og vinduer ind fra menuen, og flyt møbler ved at trække i dem (cad-drop-ui.js)
   let traek = null;
   try { if (!curLevel()) traek = attach3d({ THREE, cv, cam, scene, box: $("#v3dWrap"), itemObjs, wallObjs, lavMoebel, render, proev: (n) => view3d?.moebler(n), busy: () => measuring || walk || !!omgS.type, stop: () => { stop(); vel = [0, 0]; }, sePaaGulvet: () => { if (!walk && el < 1.1) flyTo({ el: 1.2 }); }, signal: off.signal },
-    { get: getModel, set: (n) => { if (editor?.apply(n)) { clearTimeout(slowTimer); draw3d(getModel()); } }, toast, undo: () => { editor.undo(); clearTimeout(slowTimer); draw3d(getModel()); }, canUndo: () => !!editor?.canUndo() }); } catch (e) { console.warn("træk og slip i 3D", e); }
+    { get: getModel, set: (n) => { if (editor?.apply(n)) { clearTimeout(slowTimer); draw3d(getModel()); } }, toast, undo: (stille) => { editor.undo(); if (stille) return; clearTimeout(slowTimer); draw3d(getModel()); }, canUndo: () => !!editor?.canUndo() }); } catch (e) { console.warn("træk og slip i 3D", e); }
   fulgt = traek?.fulgt || null;
   cv.addEventListener("click", (e) => {
     if (!measuring || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;

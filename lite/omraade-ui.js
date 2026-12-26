@@ -4,6 +4,7 @@ import * as O from "./omraade.js";
 import * as R from "./omraade-rum.js";
 import { symbolSVG } from "./cad-items.js";
 import { STOFFER } from "./siddemoebler.js";
+import { indretHus } from "./omraade-ord.js";
 
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]), m1 = (mm) => (mm / 1000).toFixed(2).replace(".", ","), FARVE = { hvid: "#f3f3f0", eg: "#b98f62", sort: "#2a2d31", groen: "#7d8f80", blaa: "#33475b", valnoed: "#6b4a32" };
 const CSS = `
@@ -20,6 +21,7 @@ const CSS = `
 .om-rul { display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; } .om-rul::-webkit-scrollbar { display: none; }
 .om-pan .om-kort { width: 112px; min-height: 96px; padding: 6px; border-radius: 12px; display: grid; justify-items: center; align-content: start; gap: 3px; white-space: normal; font-size: 12px; line-height: 1.2; text-align: center; } .om-kort svg { width: 100%; height: 50px; } .om-kort .pal-sym { stroke: #cfd8e3; fill: none; } .om-kort[aria-pressed="true"] .pal-sym { stroke: #04121a; } .om-kort small { font-weight: 400; font-size: 11px; opacity: .85; } .om-kort:disabled { opacity: .5; cursor: default; }
 @media (max-width: 560px) { .om-pan [data-a="side"] span, .om-pan [data-a="vend"] span { display: none; } }
+.om-lb { align-self: center; padding: 0 6px; color: #9aa7b8; }
 .om-pan .om-farve { display: inline-flex; align-items: center; gap: 7px; padding: 0 !important; width: 44px; justify-content: center; } .om-farve i { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .6); }`;
 
 let Z = null;   // den aktive markering
@@ -54,12 +56,14 @@ export function start(rod, maade = "indret", slut = null) {
   const stil = (b, top, h, P) => { if (z.traek) { pan.style.visibility = "hidden"; return; } pan.style.visibility = ""; const w = Math.min(760, b.width - 16), ph = pan.offsetHeight, my = P ? (Math.min(...P.map((p) => p[1])) + Math.max(...P.map((p) => p[1]))) / 2 : 0, oppe = P && my > top + h * 0.55; Object.assign(pan.style, { width: w + "px", left: b.left + (b.width - w) / 2 + "px", top: (oppe ? top + 8 : Math.max(top + 8, Math.min(innerHeight, top + h) - ph - 8)) + "px" }); };
 
   // ---------------- Regn ud og sæt ind ----------------
-  const regn = (f) => (z.maade === "rum" ? R.lavRum(z.m0, f, z.id, { vaegge: z.vaegge, moebler: z.moebler, udseende: z.udseende, gid: z.gid }) : O.udfyld(z.m0, z.id, f, { udseende: z.udseende, stof: z.stof, vend: z.vend, side: z.side, gid: z.gid }));
+  const regn = (f) => (z.maade === "hus" ? indretHus(z.m0, { udseende: z.udseende, stof: z.stof, variant: z.variant || 0, om: true }) : z.maade === "rum" ? R.lavRum(z.m0, f, z.id, { vaegge: z.vaegge, moebler: z.moebler, udseende: z.udseende, gid: z.gid }) : O.udfyld(z.m0, z.id, f, { udseende: z.udseende, stof: z.stof, vend: z.vend, side: z.side, gid: z.gid }));
   const maerke = (m) => `${(m.walls || []).length}|${(m.items || []).map((t) => t.id).join()}`;
   /** Har andre rettet tegningen imens (Fortryd, tale …), begynder vi forfra derfra. */
   const frisk = () => { const nu = z.ctx().get(); if (!z.m0 || (z.sat && maerke(nu) !== z.sat)) { z.m0 = nu; z.sat = null; z.gid = "o" + Math.random().toString(36).slice(2, 7); } };
-  const brug = () => { frisk(); const c = z.ctx(), r = z.id ? regn(z.raa) : { fejl: "Vælg, hvad der skal ind." }; if (z.vist) { c.proev(null); z.vist = false; }
-    if (r.fejl) { z.tekst = r.fejl; if (z.sat) { c.set(z.m0); z.sat = maerke(z.ctx().get()); } } else { c.set(r.m); z.sat = maerke(z.ctx().get()); z.tekst = r.tekst; z.valgt = r; if (z.maade === "rum") { z.f = r.felt; z.navn = r.navn; } }
+  /** Tag det forrige forslag af igen, før det næste lægges: så er hele valget ét tryk på Fortryd, uanset hvor mange forslag man har set. */
+  const tilbage = () => { if (!z.sat) return; const c = z.ctx(); if (c.undo) { c.undo(true); if (maerke(c.get()) === maerke(z.m0)) { z.sat = null; return; } } c.set(z.m0); z.sat = null; };
+  const brug = () => { frisk(); const c = z.ctx(), r = z.id || z.maade === "hus" ? regn(z.raa) : { fejl: "Vælg, hvad der skal ind." }; if (z.vist) { c.proev(null); z.vist = false; }
+    if (r.fejl) { z.tekst = r.fejl; tilbage(); } else { tilbage(); c.set(r.m); z.sat = maerke(z.ctx().get()); z.tekst = r.tekst; z.valgt = { ...r, ting: r.ting || r.m.items.filter((t) => t.omr) }; if (z.maade === "rum") { z.f = r.felt; z.navn = r.navn; } }
     panel(); };
   /** Jarvis vælger selv: hvad passer til rummet og størrelsen? */
   const taenk = () => { frisk(); const hel = O.rumI(z.m0).length;
@@ -72,7 +76,11 @@ export function start(rod, maade = "indret", slut = null) {
   // ---------------- Panelet ----------------
   const kort = (o) => { const f = z.f, pad = 100; return `<button type="button" class="om-kort" data-o="${o.id}" aria-pressed="${o.id === z.id}"${o.passer ? "" : " disabled"}>${o.ting ? `<svg viewBox="${f.x0 - pad} ${-f.y1 - pad} ${f.x1 - f.x0 + 2 * pad} ${f.y1 - f.y0 + 2 * pad}" aria-hidden="true"><rect x="${f.x0}" y="${-f.y1}" width="${f.x1 - f.x0}" height="${f.y1 - f.y0}" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="30"/>${o.ting.map((t) => symbolSVG(t, { sw: Math.max(f.x1 - f.x0, f.y1 - f.y0) / 90, cls: "pal-sym" })).join("")}</svg>` : `<svg viewBox="0 0 1 1" aria-hidden="true"></svg>`}<span>${esc(o.navn)}</span>${o.passer ? "" : `<small>kræver ${o.kraever}</small>`}</button>`; };
   const chip = (d, v, t, on) => `<button type="button" data-${d}="${v}" aria-pressed="${on}">${esc(t)}</button>`;
-  function panel() { if (Z !== z) return; const rum = z.maade === "rum", valgt = !!z.raa, rul = pan.querySelector(".om-kat")?.scrollLeft || 0, maader = chip("m", "indret", "Indret et område", !rum) + chip("m", "rum", "Lav et rum", rum);
+  // Hele huset: samme panel, bare uden felt – betræk og udseende hver for sig
+  const husPanel = () => { pan.innerHTML = `<div class="om-top"><span class="om-txt" aria-live="polite">${esc(z.tekst)}</span><button type="button" data-a="fjern">Fjern</button><button type="button" class="ok" data-a="ok">✓ Færdig</button></div>
+      <div class="om-rul"><button type="button" data-a="husnyt">✦ Andet forslag</button>${O.UDSEENDER.map((u) => `<button type="button" class="om-farve" data-u="${u.id}" aria-pressed="${u.id === z.udseende}" aria-label="${esc(u.navn)}" title="${esc(u.navn)}"><i style="background:${FARVE[u.id]}"></i></button>`).join("")}</div>
+      <div class="om-rul"><span class="om-lb">Betræk</span>${STOFFER.map((q, i) => `<button type="button" class="om-farve" data-s="${i}" aria-pressed="${i === z.stof}" aria-label="${esc(q[0])}" title="${esc(q[0])}"><i style="background:#${q[1].toString(16).padStart(6, "0")}"></i></button>`).join("")}</div>`; };
+  function panel() { if (Z !== z) return; if (z.maade === "hus") return husPanel(); const rum = z.maade === "rum", valgt = !!z.raa, rul = pan.querySelector(".om-kat")?.scrollLeft || 0, maader = chip("m", "indret", "Indret et område", !rum) + chip("m", "rum", "Lav et rum", rum);
     pan.innerHTML = `<div class="om-top"><span class="om-txt" aria-live="polite">${esc(z.tekst || (rum ? "Træk cirka, hvor rummet skal være – eller tegn rundt om det. Jarvis retter det ind." : "Træk et felt, tegn rundt om et sted, eller tryk i et rum."))}</span>${valgt ? `<button type="button" data-a="skriv" aria-label="Skriv, hvad der skal ind" aria-pressed="${!!z.skriv}">✎</button><button type="button" data-a="fjern">Fjern</button><button type="button" class="ok" data-a="ok">✓ Færdig</button>` : `<button type="button" data-a="luk" aria-label="Luk">✕</button>`}</div>
       ${z.skriv ? `<form class="om-skriv"><input type="text" enterkeyhint="done" autocomplete="off" aria-label="Skriv, hvad der skal ind" placeholder="${rum ? "fx soveværelse" : "fx U-sofa i petrol"}"><button class="ok">Sæt ind</button></form>` : ""}
       ${valgt ? "" : `<div class="om-rul">${maader}</div>`}
@@ -82,8 +90,9 @@ export function start(rod, maade = "indret", slut = null) {
     const k = pan.querySelector(".om-kat"), l = pan.querySelector(".om-liste"); if (k) k.scrollLeft = rul; for (const q of [k, l]) { const on = q?.querySelector('[aria-pressed="true"]'); if (!on) continue; const a = on.getBoundingClientRect(), b = q.getBoundingClientRect(); if (a.left < b.left || a.right > b.right) q.scrollLeft += a.left - b.left - 8; }
     lag.querySelectorAll(".om-greb").forEach((g) => g.remove()); if (valgt) for (let i = 0; i < 4; i++) { const g = document.createElement("div"); g.className = "om-greb"; g.dataset.g = i; g.innerHTML = "<i></i>"; lag.appendChild(g); } foer = ""; }
   pan.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b || b.disabled) return; const d = b.dataset;
-    if (d.a === "ok" || d.a === "luk") return stop(); if (d.a === "fjern") { frisk(); if (z.sat) z.ctx().set(z.m0); return nyt(); }
-    if (d.m) { if (d.m === z.maade) return; z.maade = d.m; z.id = null; z.kat = null; z.navn = ""; z.tekst = ""; if (!z.raa) return panel(); frisk(); if (z.sat) { z.ctx().set(z.m0); z.m0 = z.ctx().get(); z.sat = null; } if (d.m === "rum") z.f = z.raa; taenk(); return brug(); }
+    if (d.a === "ok" || d.a === "luk") return stop(); if (d.a === "fjern") { frisk(); tilbage(); return z.maade === "hus" ? stop() : nyt(); }
+    if (d.a === "husnyt") { z.variant = (z.variant || 0) + 1; return brug(); }
+    if (d.m) { if (d.m === z.maade) return; z.maade = d.m; z.id = null; z.kat = null; z.navn = ""; z.tekst = ""; if (!z.raa) return panel(); frisk(); if (z.sat) { tilbage(); z.m0 = z.ctx().get(); } if (d.m === "rum") z.f = z.raa; taenk(); return brug(); }
     if (d.r) { z.id = d.r; z.vaegge = null; return z.raa ? brug() : panel(); }
     if (d.k) { z.kat = d.k; z.side = null; if (!z.raa) return panel(); z.id = null; const v = R.bedste(O.forslag(z.m0, z.f, z.kat), z.kat); if (!v) { z.tekst = "Feltet er for lille til det. Træk i hjørnerne for at gøre det større."; return panel(); } z.id = v.id; return brug(); }
     if (d.o) { z.id = d.o; z.side = null; return brug(); } if (d.u) { z.udseende = d.u; z.stof = null; return brug(); } if (d.s) { z.stof = +d.s; return brug(); }
@@ -120,5 +129,7 @@ export function start(rod, maade = "indret", slut = null) {
     taenk(); brug(); };
   lag.addEventListener("pointerup", op, sig); lag.addEventListener("pointercancel", op, sig); lag.addEventListener("contextmenu", (e) => e.preventDefault(), sig); lag.addEventListener("wheel", (e) => e.preventDefault(), { ...sig, passive: false });
   document.addEventListener("keydown", (e) => { if (e.target.closest?.(".om-skriv") && e.key !== "Escape") return; if (e.key === "Escape" || (e.key === "Enter" && z.raa && !e.target.closest?.("button"))) { e.preventDefault(); e.stopPropagation(); stop(); } }, { ...sig, capture: true });
-  panel(); tegn(); return z;
+  // Hele huset skal ikke markeres: tegningen kan stadig drejes og zoomes, mens man vælger
+  if (z.maade === "hus") { lag.style.pointerEvents = "none"; brug(); } else panel();
+  tegn(); return z;
 }

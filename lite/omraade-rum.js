@@ -11,8 +11,8 @@ export const RUM = [
   { id: "koek", navn: "Køkken", kat: "Køkken", side: 1800, areal: 6, vaeg: false, vindue: true, ind: ["k-vinkel-oe", "k-hoej-oe", "k-oe", "k-vinkel", "k-hoej", "k-lige"] },
   { id: "alrum", navn: "Køkken-alrum", kat: "Køkken", side: 3000, areal: 18, vaeg: false, vindue: true, ind: ["k-spis", "k-oe", "k-vinkel"] },
   { id: "spis", navn: "Spisestue", kat: "Spiseplads", side: 2300, areal: 7, vaeg: false, vindue: true, ind: ["b-bord"] },
-  { id: "bad", navn: "Bad", kat: "Bad", side: 1600, areal: 4, vaeg: true, ind: ["w-kar", "w-lille", "w-vask"] },
-  { id: "wc", navn: "Wc", kat: "Bad", side: 1000, areal: 1.5, vaeg: true, ind: ["w-lille", "w-vask"] },
+  { id: "bad", navn: "Bad", kat: "Bad", side: 1600, areal: 4, vaeg: true, ind: ["w-kar", "w-lille", "w-smal", "w-wc", "w-vask"] },
+  { id: "wc", navn: "Wc", kat: "Bad", side: 1000, areal: 1.5, vaeg: true, ind: ["w-wc", "w-vask"] },
   { id: "kontor", navn: "Kontor", kat: "Kontor", side: 2000, areal: 5, vaeg: true, vindue: true, ind: ["o-reol", "o-to", "o-bord"] },
   { id: "bryg", navn: "Bryggers", kat: "Skabe og reoler", side: 1700, areal: 4, vaeg: true, ind: ["c-bryg", "c-vaeg"] },
   { id: "walk", navn: "Walk-in", kat: "Skabe og reoler", side: 1500, areal: 3, vaeg: true, ind: ["c-walk", "c-skyde", "c-vaeg"] },
@@ -33,7 +33,7 @@ const spring = (v, n) => Math.round(v / n) * n;
  * Ret et cirka-felt ind. → { x0, y0, x1, y1 } i vægmidter + ude (feltet ligger uden for huset). Kanter griber fat i husets vægge (op til 60 cm, eller når der kun ville
  * blive en smal sprække tilbage), derefter i linjer fra andre vægge (30 cm). Er feltet for lille til rumtypen, vokser det. En ny væg havner aldrig midt i en dør eller et vindue.
  */
-export function retInd(m, f0, id, luk = true) {
+export function retInd(m, f0, id, luk = true, slaek = 700) {
   const R = typ(id), f = { x0: Math.min(f0.x0, f0.x1), x1: Math.max(f0.x0, f0.x1), y0: Math.min(f0.y0, f0.y1), y1: Math.max(f0.y0, f0.y1) }, c = [(f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2];
   let q = heleRummet(m, c); if (!q) { let s = 0; for (const r of rumI(m)) for (const b of r.rects?.length ? r.rects : [r.bbox]) { const w = Math.min(f.x1, b.x1) - Math.max(f.x0, b.x0), h = Math.min(f.y1, b.y1) - Math.max(f.y0, b.y0); if (w > 0 && h > 0 && w * h > s && w * h > (f.x1 - f.x0) * (f.y1 - f.y0) * 0.3) { s = w * h; q = b; } } }
   const ud = { ...f, ude: !q };
@@ -45,7 +45,7 @@ export function retInd(m, f0, id, luk = true) {
       for (const [k, laast, ret] of [[lo, gA, 1], [hi, gB, -1]]) { if (laast) continue; const l = L.filter((v) => Math.abs(v.k - ud[k]) <= 300 && v.k > A + 850 && v.k < B - 850).sort((a, b) => Math.abs(a.k - ud[k]) - Math.abs(b.k - ud[k]))[0]; let v = l ? l.k : spring(ud[k], 50);
         // Ingen ny væg midt i en dør eller et vindue: ryk den til siden – helst så rummet bliver større
         const hul = !luk ? [] : linjer(m, !lod).filter((w) => [ud[p], ud[r]].some((e) => Math.abs(w.k - e) < 60)).flatMap(({ w }) => { const len = Math.hypot(w.x2 - w.x1, w.y2 - w.y1) || 1, u = (lod ? w.x2 - w.x1 : w.y2 - w.y1) / len, o0 = lod ? w.x1 : w.y1; return (w.openings || []).map((o) => { const s = o0 + u * o.pos; return [s - o.width / 2 - 120, s + o.width / 2 + 120, o.type === "door"]; }); });
-        for (let n = 0; n < 4; n++) { const h = hul.find(([a, b]) => v > a && v < b); if (!h) break; const stoerre = ret > 0 ? h[0] : h[1], mindre = ret > 0 ? h[1] : h[0]; if (h[2] && Math.abs(mindre - (k === lo ? ud[hi] : ud[lo])) >= mindst) { v = mindre; continue; }   /* naborummets dør skal ikke ende inde i det nye rum */ v = Math.abs(stoerre - v) <= Math.abs(mindre - v) + 400 && stoerre > A + 850 && stoerre < B - 850 ? stoerre : mindre; }
+        for (let n = 0; n < 4; n++) { const h = hul.find(([a, b]) => v > a && v < b); if (!h) break; const stoerre = ret > 0 ? h[0] : h[1], mindre = ret > 0 ? h[1] : h[0]; if (h[2] && Math.abs(mindre - (k === lo ? ud[hi] : ud[lo])) >= mindst) { v = mindre; continue; }   /* naborummets dør skal ikke ende inde i det nye rum */ v = Math.abs(stoerre - v) <= Math.abs(mindre - v) + slaek && stoerre > A + 850 && stoerre < B - 850 ? stoerre : mindre; }
         ud[k] = Math.round(v); } }
     else { const mindst = R.side + 300; if (ud[hi] - ud[lo] < mindst) ud[hi] = ud[lo] + mindst; for (const k of [lo, hi]) { const l = L.filter((v) => Math.abs(v.k - ud[k]) <= 700 && Math.min(v.b, ud[r]) - Math.max(v.a, ud[p]) > -600).sort((a, b) => Math.abs(a.k - ud[k]) - Math.abs(b.k - ud[k]))[0]; ud[k] = l ? l.k : spring(ud[k], 50); } } }
   return { x0: ud.x0, y0: ud.y0, x1: ud.x1, y1: ud.y1, ude: ud.ude };
@@ -75,8 +75,8 @@ function saetVindue(m, p) { const R = rumI({ ...m, walls: [...m.walls] }), her =
  * Lav rummet. → { m, tekst, navn, felt (gulvet, væg til væg), ids, vaegge, doer, vindue, areal } eller { fejl }.
  * vaegge: null = Jarvis vælger (soveværelse, bad … lukkes; stue og køkken må være åbne ind mod resten), true/false = brugerens valg. moebler: false = tomt rum.
  */
-export function lavRum(m0, f, id, { vaegge = null, moebler = true, udseende = "hvid", gid = "r" + Math.random().toString(36).slice(2, 7) } = {}) {
-  const T = typ(id); if (!T) return { fejl: "Den slags rum findes ikke." }; const e = retInd(m0, f, id, vaegge ?? T.vaeg), m = clone(m0); m.walls ||= []; m.items ||= []; m.labels ||= [];
+export function lavRum(m0, f, id, { slaek = 700, vaegge = null, moebler = true, udseende = "hvid", gid = "r" + Math.random().toString(36).slice(2, 7) } = {}) {
+  const T = typ(id); if (!T) return { fejl: "Den slags rum findes ikke." }; const e = retInd(m0, f, id, vaegge ?? T.vaeg, slaek), m = clone(m0); m.walls ||= []; m.items ||= []; m.labels ||= [];
   if (e.x1 - e.x0 < 900 || e.y1 - e.y0 < 900) return { fejl: "Feltet er for lille til et rum." };
   const luk = e.ude || (vaegge ?? T.vaeg), type = e.ude ? "ext" : "int", t = m.walls.find((w) => (type === "int" ? w.type === "int" : w.type !== "int"))?.thickness || (type === "int" ? 108 : 350); let nye = 0;
   if (luk) for (const [lod, k, a, b] of [[true, e.x0, e.y0, e.y1], [true, e.x1, e.y0, e.y1], [false, e.y0, e.x0, e.x1], [false, e.y1, e.x0, e.x1]]) {

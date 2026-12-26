@@ -50,7 +50,7 @@ async function shellFetch(e) {
 }
 
 // Tegningens ark. Står midt i filen, langt fra CACHE og de andre lister, så samtidige ændringer ikke støder sammen.
-const SHELL_ARK = ["siddemoebler.js", "omraade.js", "omraade-rum.js", "omraade-ui.js", "detaljer.js", "br18-tjek.js", "planer.js", "svg-dxf.js"];
+const SHELL_ARK = ["siddemoebler.js", "omraade.js", "omraade-rum.js", "omraade-ord.js", "omraade-ui.js", "detaljer.js", "br18-tjek.js", "planer.js", "svg-dxf.js"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL_ARK))));
 
 self.addEventListener("fetch", (e) => {

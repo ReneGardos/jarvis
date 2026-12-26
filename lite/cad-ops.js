@@ -457,6 +457,8 @@ export async function editWithAI(generate, m, text) {
   try { const v = vaegOps(text, { rum: namedRooms(m).map((r) => r.navn) }); if (v.length) { const o = applyOps(m, v); return { m: o.m, changed: o.changed, tekst: [...o.gjort.map((t) => "✓ " + t), ...o.fejl.map((t) => "⚠️ " + t)].join("\n") }; } } catch (e) { console.warn("vægtype", e); }
   // "sæt et skab på 120 cm med 3 låger ind i entréen" – komponenter med valgbare mål
   try { const S = await import("./skraa-ord.js"), r = S.skraaFraTekst(text, m); if (r) return r; } catch (e) { console.warn("skrå:", e); }
+  // "Indret hele huset i eg", "lav stuen om til U-sofa i petrol", "lav et soveværelse på 12 m² mod nordvest"
+  try { const O = await import("./omraade-ord.js"), r = O.udfoerOmraade(text, m); if (r) return { m, ...r }; } catch (e) { console.warn("område:", e); }
   try { const K = await import("./komponent-ord.js"), r = K.udfoerKomponent(text, m); if (r) return r; } catch (e) { console.warn("komponent:", e); }
   const lokale = STRUKTUR.test(text) ? [] : F.finishOps(text, m);
   if (lokale.length) { const o = applyOps(m, lokale); if (o.changed) return { m: o.m, changed: true, tekst: [...o.gjort.map((t) => "✓ " + t), ...o.fejl.map((t) => "⚠️ " + t)].join("\n") }; }

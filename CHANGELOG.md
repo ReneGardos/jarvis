@@ -73,6 +73,13 @@
 - **Tagetage (1½ plan):** sig, om loftet bruges til beboelse. Arealet regnes efter 1,5 m-reglen, tæller med i bebyggelsesprocenten og får sit eget ark med ståhøjder.
 - **Rettet:** en højde på 8,54 m blev rundet ned og godkendt som 8,5 m, og valmtage blev regnet som sadeltage i højder, snit og rumfang.
 
+## Tegning – Indret hele huset, og styr rummene med ord
+- **Hele huset i ét tryk:** tryk ＋ Indsæt → "✦ Indret hele huset". Jarvis møblerer alle rum og holder dørene fri. Har et rum intet navn, gætter han et ud fra størrelsen. Bagefter kan du bede om et andet forslag eller skifte udseende og betræk.
+- **Skriv eller sig det:** "indret hele huset i eg", "lav stuen om til U-sofa i petrol", "sæt et vinkelkøkken med ø i køkkenet", "gør sofaen rust", "vis et andet forslag til soveværelset". Det virker uden AI.
+- **Nye rum med ord:** "lav et soveværelse på 14 m² mod nordvest". Væggene rettes ind efter husets døre og vinduer, så målet kan afvige lidt. Det rigtige mål står i svaret.
+- **Smalle bade og små wc'er** har fået deres egne opstillinger.
+- **Fortryd:** uanset hvor mange forslag du ser, er hele valget ét tryk på Fortryd.
+
 ## Tegning – Vælg et område, og Jarvis fylder det ud
 - **Fyld et område:** tryk ＋ Indsæt → "Vælg et område, og fyld det ud". Træk et felt, tegn rundt om et sted, eller tryk i et rum – med finger, Apple Pencil eller mus, i Plan og i 3D. Feltet griber selv fat i væggene.
 - **Flere sofaer:** lige, chaiselong, hjørnesofa, U-sofa, daybed og sovesofa i frie mål, med valg af armlæn, polstring, ben og pyntepuder. Dertil seks lænestole, spisebords-, bar- og kontorstole, pufer og sofaborde. 16 slags betræk i uld, velour, bouclé og læder.
