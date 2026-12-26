@@ -49,7 +49,7 @@ import { renderMail } from "./mail-ui.js";
 import { installEmailInputs, openComposer } from "./email-ui.js";
 import { emailsInText } from "./email-kit.js";
 import * as Ring from "./ring.js";
-import { groupOfTool, groupsFor, CONTROL_HELP, controlHelpFor, describe as describeCtl, isAuto, parseControl, rerouteProperty, resultHtml, runControl, ACTIONS as CTL } from "./chat-actions.js";
+import { groupOfTool, groupsFor, CONTROL_HELP, controlHelpFor, describe as describeCtl, isAuto, parseControl, rerouteProperty, resultHtml, ctlNote, runControl, ACTIONS as CTL } from "./chat-actions.js";
 import { renderPages } from "./pages-ui.js";
 import { apps as srvApps, api as srvApi, automations as srvAutomations, customAgents as srvCustomAgents, jobs as srvJobs, mode as srvMode, mail as srvMail, devices as srvDevices, network as srvNetwork } from "./account.js";
 import { record as recordActivity } from "./patterns.js";
@@ -166,7 +166,7 @@ import { initManagerUI, runManagerInChat, renderRunCard, isManagerActive, cancel
 import { renderBuild } from "./build.js";
 import { renderDrawing, aiEditModel } from "./cad-ui.js";
 import { note as trainNote, lessons as trainLessons, startTraining, wireTrainCard } from "./train-run.js";
-import { detectCaseIntent, isCaseFollowUp, runCase, mountCaseCard, followUp, wantsHouseDrawing, lastAddress, refusesHouseDrawing } from "./case-ui.js";
+import { detectCaseIntent, isCaseFollowUp, hasOpenCase, runCase, mountCaseCard, followUp, wantsHouseDrawing, lastAddress, refusesHouseDrawing } from "./case-ui.js";
 import * as SketchUI from "./sketch-ui.js";
 import { wantsBoard } from "./bord.js";
 import { maalKind } from "./maal.js";
@@ -613,10 +613,13 @@ function convDocs(conv) {
 
 /** Historik til AI'en: fejlbeskeder sendes aldrig med (ellers "lærer" modellen af sine egne fejl). */
 function historyOf(conv, upto = conv.messages.length) {
+  // Hvad handlingerne gav (søgeresultater osv.) følger med, så man kan spørge videre: de tre nyeste fyldigt, ældre kort
+  const withRes = conv.messages.slice(0, upto).filter((m) => m.role === "assistant" && m.ctl && Object.keys(m.ctl).length), fresh = new Set(withRes.slice(-3));
+  const note = (m) => { if (!withRes.includes(m)) return ""; try { return ctlNote(parseControl(m.content), m.ctl, fresh.has(m) ? 700 : 160); } catch { return ""; } };
   return conv.messages.slice(0, upto)
     .map((m) => m.role === "calc" ? { role: "assistant", content: m.result ? `(beregning) ${m.result}` : "" }
       : m.role === "user" ? { role: "user", content: withFiles(m) }
-      : { role: m.role, content: m.error && !m.content ? "" : m.content })
+      : { role: m.role, content: m.error && !m.content ? "" : [m.content, note(m)].filter(Boolean).join("\n") })
     .filter((m) => (m.role === "user" || m.role === "assistant") && m.content);
 }
 /** Ekstra instruktioner, der gælder for alle assistenter i chatten. */
@@ -1446,7 +1449,7 @@ function renderChat() {
       return;
     }
     // Opfølgning på en åben byggesag i samtalen: "lav en tilbygning på 25 m² mod syd", "gør stuen 1 m længere"
-    if (!omPlan && !img && !files.length && isCaseFollowUp(text, conv.caseAddr)) {
+    if (!omPlan && !img && !files.length && isCaseFollowUp(text, conv.caseAddr) && hasOpenCase()) {
       input.value = ""; grow();
       conv.messages.push({ role: "user", content: text, ts: Date.now() });
       const bot = { role: "assistant", content: "Retter sagen …", ts: Date.now(), instant: true, done: true };
@@ -1663,6 +1666,8 @@ function startCaseCard(conv, ask) {
 }
 
 /** Udfører en handling fra chatten og viser resultatet i kortet. */
+/** En handling, der ikke lykkedes, kan prøves igen med ét tryk (ikke når brugeren selv sagde nej). */
+const retryBtn = (r, j) => r && !r.ok && !/annulleret|afbrudt af dig/i.test(r.text || "") ? ` <button class="btn sm sub ctl-retry" data-apply="${j}" type="button">Prøv igen</button>` : "";
 async function runCtl(m, j, actions, el, conv = null) {
   (m._running ||= {})[j] = true;
   let r; const t0 = Date.now();
@@ -1683,7 +1688,7 @@ async function runCtl(m, j, actions, el, conv = null) {
   if (!el.isConnected) document.dispatchEvent(new CustomEvent("chat-redraw", { detail: { conv } }));   // boblen findes ikke længere → tegn chatten
   const card = el.querySelector(`[data-ctl="${j}"]`);
   if (card) card.innerHTML = `<b>${esc(CTL[actions[j].tool].label)}</b> – ${esc(describeCtl(actions[j]))}
-    <span class="badge ${r.ok ? "ok" : "bad"}">${r.ok ? "Udført" : "Ikke udført"}</span>${resultHtml(r)}`;
+    <span class="badge ${r.ok ? "ok" : "bad"}">${r.ok ? "Udført" : "Ikke udført"}</span>${resultHtml(r)}${retryBtn(r, j)}`;
   if (r.ok && r.openApp) openApp(r.openApp);
   if (r.ok && r.startCase && conv) startCaseCard(conv, r.startCase);
   if (actions[j].tool === "page_create") { if (r.ok && r.pageId) openStudio(r.pageId, { fresh: true }); else endStream(false); }
@@ -1781,7 +1786,7 @@ function bubble(m, i, conv) {
       <button class="btn sm" data-dlfile="${k}" type="button">${ic("down", 14)} Word</button><button class="btn sm ghost" data-dltxt="${k}" type="button">Tekst</button></div>`).join("")}</div>` : ""}
     ${live ? `<div class="status${m.status ? "" : " hidden"}">${esc(m.status || "")}</div>` : ""}
     ${actions.map((a, j) => `<div class="action" data-ctl="${j}"><b>${esc(CTL[a.tool].label)}</b> – ${esc(describeCtl(a))}
-      ${m.ctl[j] ? `<span class="badge ${m.ctl[j].ok ? "ok" : "bad"}">${m.ctl[j].ok ? "Udført" : "Ikke udført"}</span>${resultHtml(m.ctl[j])}`
+      ${m.ctl[j] ? `<span class="badge ${m.ctl[j].ok ? "ok" : "bad"}">${m.ctl[j].ok ? "Udført" : "Ikke udført"}</span>${resultHtml(m.ctl[j])}${retryBtn(m.ctl[j], j)}`
         : isAuto(a) ? `<span class="muted">Henter…</span>` : `<button class="btn sm" data-apply="${j}" type="button">Udfør</button>`}</div>`).join("")}
     ${!live && m.plan && !m.error ? `<div class="action"><b>Plantegning</b> <button class="btn sm" data-plan="${m.plan}" type="button">${m.plan === "klar" ? "Åbn i Tegning" : "Tegn den op"}</button></div>` : ""}
     ${!live && m.teknik && !m.error ? `<div class="action"><b>Teknik</b> <button class="btn sm" data-teknik type="button">Undersøg til bunds og husk den</button></div>` : ""}
