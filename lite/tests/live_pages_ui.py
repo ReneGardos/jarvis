@@ -3,7 +3,7 @@
 Falsk mikrofon (lydfil med tale-bidder hvert 5,5 sek.), falsk talegenkendelse, falsk AI og falsk oplæsning.
   A. Forsiden: du kan tale, mens Jarvis tænker. Sætning 2 høres, før svaret på sætning 1 er færdigt, og begge besvares.
   B. Animationer: "titlen skal være Sommerudsalg" ændrer animationen.
-  C. 3D-print: "en knage til badeværelset" bygger en model "Med ord".
+  C. 3D-print: "en sæbeholder til badeværelset" bygger en model i 3D-værkstedet.
   D. Studio: "lav en overskrift der hedder Salg" bygger siden.
   E. Indstillingen "Lyt hele tiden" kan slås fra.
 
@@ -86,9 +86,9 @@ async def main():
             if "Du styrer en animation" in system:
                 log.append((now(), "ai", "anim"))
                 return await route.fulfill(status=200, headers=h, body=sse([{"text": json.dumps({"titel": "Sommerudsalg", "punkter": ["Gratis fragt"]})}, {"done": {"finish": "stop"}}]))
-            if "Brugeren beskriver en ting på dansk" in system:
+            if "dygtig 3D-modellør" in system:
                 log.append((now(), "ai", "print3d"))
-                parts = {"navn": "Knage", "svar": "Jeg har lavet en knage", "parts": [{"type": "box", "size": [18, 5, 60], "at": [0, 0, 0]}, {"type": "cylinder", "r": 3, "h": 25, "at": [0, 0, 45], "rot": [90, 0, 0]}]}
+                parts = {"navn": "Sæbeholder", "svar": "Jeg har lavet en sæbeholder", "parts": [{"name": "skål", "type": "box", "size": [90, 60, 16], "at": [0, 0, 8], "color": "#3f9f8f"}, {"name": "fordybning", "type": "box", "size": [80, 50, 16], "at": [0, 0, 13], "cut": True}]}
                 return await route.fulfill(status=200, headers=h, body=sse([{"text": json.dumps(parts)}, {"done": {"finish": "stop"}}]))
             if "side-designer" in system:
                 log.append((now(), "ai", "studio"))
@@ -159,11 +159,10 @@ async def main():
         # C. 3D-print med ord
         await page.evaluate("window.__a.go('print3d')")
         await page.wait_for_selector("#p3View", timeout=20000)
-        said["queue"] = ["en knage til badeværelset"]
-        await page.wait_for_function("(window.__c.state.settings.print3d?.wordParts || []).length === 2", timeout=40000)
-        await page.wait_for_function("document.querySelector('#p3Stats')?.textContent.includes('Volumen')", timeout=15000)
-        assert await page.locator('.p3-modes [data-m="ord"]').get_attribute("aria-selected") == "true"
-        await page.wait_for_function("document.querySelector('#p3Msg')?.textContent.toLowerCase().includes('knage')", timeout=15000)
+        said["queue"] = ["en sæbeholder til badeværelset"]
+        await page.wait_for_function("window.__c.state.settings.print3d?.doc?.navn === 'Sæbeholder'", timeout=40000)
+        await page.wait_for_function("document.querySelector('#p3Stats')?.textContent.includes('cm')", timeout=15000)
+        await page.wait_for_function("document.querySelector('.p3-chat')?.textContent.includes('Jeg har lavet en sæbeholder')", timeout=15000)
         print("C ok")
 
         # D. Studio

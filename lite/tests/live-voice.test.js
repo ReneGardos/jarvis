@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { active, names, queue, register } from "../live-voice.js";
 import { animVoicePrompt, applyAnimVoice, quickAnim } from "../anim-voice.js";
-import { cleanParts, describeParts, parseWords, wordsPrompt } from "../print3d-words.js";
 
 test("sider, der lytter med: den åbne side får sætningerne, og samme navn erstatter", () => {
   let open = "";
@@ -45,19 +44,6 @@ test("animationer: AI'ens ændringer lægges oven på – kun det nævnte ændre
   assert.deepEqual(applyAnimVoice("overskrift", d, null).changed, []);
   const [sys, user] = animVoicePrompt("klaptavle", d, "skriv Sommerudsalg");
   assert.match(sys.content, /klaptavle: /); assert.match(user.content, /Titel: Gammel/); assert.match(user.content, /Sommerudsalg/);
-});
-
-test("3D-print med ord: dele gøres sikre og beskrives, svaret læses", () => {
-  const p = cleanParts([{ type: "box", size: [60, "20", 9e9], at: [0, 0, 0] }, { type: "tube", r: 5, hole: 9, h: 10 }, { type: "cone", r: 4, h: 8 }, { type: "pyramid" }, { type: "sphere", r: -1 }]);
-  assert.equal(p.length, 4);
-  assert.deepEqual(p[0].size, [60, 20, 400]); assert.ok(p[1].hole < p[1].r); assert.equal(p[2].r2, 0); assert.equal(p[3].r, 0.2);
-  assert.match(describeParts(p), /1\. box size 60×20×400 at 0,0,0/);
-  const r = parseWords('Her:\n{"navn":"Knage","parts":[{"type":"box","size":[18,5,60]},{"type":"cylinder","r":3,"h":25,"at":[0,0,50],"rot":[90,0,0]}],"svar":"Lavet en knage"}');
-  assert.equal(r.name, "Knage"); assert.equal(r.parts.length, 2); assert.equal(r.reply, "Lavet en knage"); assert.deepEqual(r.parts[1].rot, [90, 0, 0]);
-  assert.equal(parseWords('{"parts":[]}'), null); assert.equal(parseWords("nej"), null);
-  const [sys, user] = wordsPrompt(r.parts, "Knage", "gør den højere");
-  assert.match(sys.content, /byg VIDERE/i); assert.match(user.content, /\("Knage"\)/); assert.match(user.content, /gør den højere/);
-  assert.match(wordsPrompt([], "", "en knage")[1].content, /ingen model endnu/);
 });
 
 test("halve sætninger: vent på resten, og sæt dem sammen", async () => {
