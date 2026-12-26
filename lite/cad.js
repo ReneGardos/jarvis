@@ -201,7 +201,7 @@ export function facade(m, side) {
   const TT = tagTop(m);
   if (TT && TT.dele > 1) {
     const dyb = [...new Set([...(horiz ? TT.ys : TT.xs), ...Array.from({ length: 41 }, (_, i) => (horiz ? b.minY + (b.d * i) / 40 : b.minX + (b.w * i) / 40))])], u0 = horiz ? b.minX : b.minY;
-    const us = [...new Set([...(horiz ? TT.xs : TT.ys).map((v) => v - u0), ...Array.from({ length: Math.ceil(width / 100) + 1 }, (_, i) => Math.min(width, i * 100))])].filter((u) => u >= 0 && u <= width).sort((p, q) => p - q);
+    const us = [...new Set([...(horiz ? TT.xs : TT.ys).map((v) => v - u0), ...Array.from({ length: Math.ceil(width / 100) + 1 }, (_, i) => Math.min(width, i * 100))])].filter((u) => u >= 0 && u <= width).sort((p, q) => p - q).filter((u, i, L) => i === L.length - 1 || L[i + 1] - u > 5);   // punkter helt tæt på hinanden ville skjule et knæk
     const pr = us.map((u) => [u, Math.max(H0, ...dyb.map((v) => (horiz ? TT.z(u0 + u, v) : TT.z(v, u0 + u)) ?? 0))]), simp = pr.filter((p, k) => k === 0 || k === pr.length - 1 || Math.abs(pr[k - 1][1] + ((pr[k + 1][1] - pr[k - 1][1]) * (p[0] - pr[k - 1][0])) / Math.max(1, pr[k + 1][0] - pr[k - 1][0]) - p[1]) > 2);
     outline = [[0, 0], ...simp, [width, 0]]; top = Math.max(...pr.map((p) => p[1]));
   }

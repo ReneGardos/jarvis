@@ -10,6 +10,9 @@ import { trapper } from "../foto-grund.js";
 import { deckPlates, levelView, mergeLevel, stairDir, stairHoles } from "../levels.js";
 import { friGang, krop, nyEtage, skiftEtager, trappesteder } from "../nyetage.js";
 
+import { iSkabelon } from "../drej-hus.js";
+/** Huset, som det vender i skabelonen – reglerne for trappen er målt i den retning. */
+const skabelon = (m) => { let u; iSkabelon(m, (x) => ((u = x), { m: x })); return u; };
 const hus = (t) => applyOps(husFraTekst(t).m, [{ op: "indret" }]).m, rum = (m, k) => namedRooms(levelView(m, k));
 const HUSE = [["demo", applyBuild(demoHouse(), {})], ...["Tegn et hus på 80 m² med to værelser", "Tegn et hus på 110 m² med tre værelser", "Tegn et hus på 140 m² med fire værelser og garage", "Tegn et hus på 180 m² med fire værelser", "Tegn et hus på 12 x 10 meter med tre værelser"].map((t) => [t, hus(t)])];
 const VALG = [{}, { vaer: 2 }, { vaer: 3, bad: 1 }, { vaer: 3, bad: 2 }, { vaer: 2, bad: 0, kontor: 1 }], ALLE = HUSE.flatMap(([t, m]) => VALG.map((o) => [`${t} ${JSON.stringify(o)}`, m, o, nyEtage(m, o)]));
@@ -29,7 +32,7 @@ test("trappen står frit: ikke i vægge, døre, køkken eller bad, og man kan st
   for (const [t, m, , r] of ALLE) { const s = r.m.items.find((i) => i.type === "trappe"), b = itemBox(s); assert.equal(stairHoles(r.m, 1).length, 1); assert.equal(deckPlates(r.m)[0].holes.length, 1);
     for (const w of m.walls) { const h = w.thickness / 2 - 15; assert.ok(!(b.x0 < Math.max(w.x1, w.x2) + (w.x1 === w.x2 ? h : 0) && b.x1 > Math.min(w.x1, w.x2) - (w.x1 === w.x2 ? h : 0) && b.y0 < Math.max(w.y1, w.y2) + (w.y1 === w.y2 ? h : 0) && b.y1 > Math.min(w.y1, w.y2) - (w.y1 === w.y2 ? h : 0)), `${t}: trappen rammer en væg`); }
     for (const i of m.items || []) if (/køkken|bad|bryggers/i.test(CATALOG[i.type]?.kat || "")) assert.ok(r.m.items.some((q) => q.id === i.id), `${t}: ${i.type} er væk`);
-    const k = trappesteder(m, s.d).find((q) => Math.abs((q.s.x0 + q.s.x1) / 2 - s.x) < 2 && Math.abs((q.s.y0 + q.s.y1) / 2 - s.y) < 2 && q.rot === s.rot); assert.ok(k && friGang(m, k), t); }
+    const M = skabelon(m), z = skabelon(r.m).items.find((i) => i.type === "trappe"), k = trappesteder(M, z.d).find((q) => Math.abs((q.s.x0 + q.s.x1) / 2 - z.x) < 2 && Math.abs((q.s.y0 + q.s.y1) / 2 - z.y) < 2 && q.rot === z.rot); assert.ok(k && friGang(M, k), t); }
 });
 test("trappen ender på gangen ovenpå, ikke i et værelse eller i en væg", () => {
   for (const [t, , , r] of ALLE) { const s = r.m.items.find((i) => i.type === "trappe"), [dx, dy] = stairDir(s), v = levelView(r.m, 1), x = s.x + dx * (s.d / 2 + 500), y = s.y + dy * (s.d / 2 + 500), R = rum(r.m, 1).find((q) => q.rects.some((b) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1)); assert.equal(R?.navn, "Gang", `${t}: ender i ${R?.navn}`);
