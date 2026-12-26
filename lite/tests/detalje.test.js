@@ -68,3 +68,17 @@ test("trim, forlæng og hjørne på frie streger", () => {
   let q = T({ ...hus(), walls: [] }, { k: "linje", pts: [[0, 0], [1000, 0]] }), q2 = T(q.m, { k: "linje", pts: [[2000, 500], [2000, 1500]] }), hj = D.hjoerne(q2.m, q.id, q2.id, [900, 0], [2000, 600]); assert.deepEqual(hj.detalje[0].pts, [[0, 0], [2000, 0]]); assert.deepEqual(hj.detalje[1].pts, [[2000, 0], [2000, 1500]]);
   const p1 = T({ ...hus(), walls: [] }, { k: "linje", pts: [[0, 0], [1000, 0]] }), p2 = T(p1.m, { k: "linje", pts: [[0, 500], [1000, 500]] }); assert.throws(() => D.hjoerne(p2.m, p1.id, p2.id), /parallelle/); assert.throws(() => D.hjoerne(p2.m, p1.id, p1.id));
 });
+test("noter og mål på snit og facader: kommer på arket, i DXF, og kan rammes", async () => {
+  const { facadeProSVG } = await import("../cad-plan.js"), { detailSectionSVG, snitArk } = await import("../cad-build.js"), { facadeDXF } = await import("../cad.js"); let m = hus(); const foer = facadeProSVG(m, "south").length;
+  assert.equal(D.maalData({ pts: [[0, 0], [6000, 100], [3000, 3000]] }).l, 6000); assert.equal(D.maalData({ pts: [[0, 0], [6000, 2500], [7000, 1000]] }).l, 2500, "ved siden af måles lodret"); assert.equal(D.maalData({ pts: [[0, 0], [0, 2500], [-500, 9000]] }).l, 2500);
+  m = D.noterPaa(m, "f:south", (q) => D.tilfoej(q, { k: "note", pts: [[1000, 1000], [2000, 3500]], tekst: "Ny <tegl>" }).m); m = D.noterPaa(m, "f:south", (q) => D.tilfoej(q, { k: "maal", pts: [[0, 0], [6400, 0], [3000, -700]] }).m); m = D.noterPaa(m, "s:A", (q) => D.tilfoej(q, { k: "note", pts: [[500, 500]], tekst: "Isolering" }).m);
+  const s = facadeProSVG(m, "south"); assert.match(s, /Ny &lt;tegl&gt;/); assert.match(s, />6400</); assert.ok(s.trim().endsWith("</svg>") && s.length > foer); assert.doesNotMatch(facadeProSVG(m, "north"), /tegl/);
+  assert.match(detailSectionSVG(m, { title: "Snit A-A" }), /Isolering/); assert.doesNotMatch(detailSectionSVG(m, { title: "Snit B-B" }), /Isolering/); assert.equal(snitArk({ title: "Snit A-A", detail: 2 }), "s:d2");
+  const d = facadeDXF(m, "south"), n = +d.match(/LAYER\s+70\s+(\d+)/)[1]; assert.match(d, /\n6400\n/); assert.equal((d.match(/0\nLAYER\n2\n/g) || []).length, n); assert.ok(!/NaN|undefined/.test(d + s));
+  const q = { detalje: m.noter["f:south"] }; assert.equal(D.naerDel(q, [2100, 3520], 50), q.detalje[0].id); assert.equal(D.naerDel(q, [3000, -720], 50), q.detalje[1].id); assert.equal(D.naerDel(q, [9000, 9000], 50), "");
+  let t = D.noterPaa(m, "s:A", () => ({ detalje: [] })); assert.ok(!t.noter["s:A"]); t = D.noterPaa(t, "f:south", () => ({ detalje: [] })); assert.equal(t.noter, undefined);
+});
+test("noter på en facade og et snit kommer med i tegningssættet", async () => {
+  const { drawingSet } = await import("../tegningssaet.js"); let m = D.noterPaa(hus(), "f:south", (q) => D.tilfoej(q, { k: "note", pts: [[1000, 1000], [2000, 3500]], tekst: "Facadepuds" }).m); m = D.noterPaa(m, "s:B", (q) => D.tilfoej(q, { k: "note", pts: [[500, 500]], tekst: "Radonspærre" }).m);
+  const alt = drawingSet(m, { images: false }).ark.map((a) => a.svg || a.body).join(""); assert.match(alt, /Facadepuds/); assert.match(alt, /Radonspærre/);
+});
