@@ -26,6 +26,8 @@ function ryddeGammelt() { // den gamle side gemte klodser i wordParts og alle fe
   const s = W(); if (s.v === 2) return; const parts = C.fraGammel(s.wordParts), doc = parts.length ? { id: uid(), navn: s.wordName || "Model", type: "form", spec: { navn: s.wordName || "Model", parts } } : null;
   const ny = { v: 2, fane: "chat", setup: { ...C.STD, material: C.MATERIALER[s.material] ? s.material : "PLA", infill: Number(s.infill) >= 0 ? Number(s.infill) : C.STD.infill }, doc, hist: doc ? [doc] : [], hi: 0, chat: [], lib: s.lib || [] }; for (const k of Object.keys(s)) delete s[k]; Object.assign(s, ny); gem();
 }
+/** Nettet bag en hentet fil: læs det (til deling i et projekt) og gem det (når det kommer fra en anden). */
+export const netLager = { hent: async (id) => ORG.get(id) || (await lagerKald(false, (l) => l.get(id)).catch(() => null)) || null, gem: (id, m) => { ORG.set(id, m); return lagerKald(true, (l) => { l.put(m, id); }); } };
 /** Åbn en STL-, 3MF- eller OBJ-fil fra et projekt. */
 export const aabnProjektFil = (f) => koe(() => aabnFil(f));
 /** Vis en ny udgave af modellen og husk den gamle, så den kan fortrydes. */

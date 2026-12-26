@@ -3,7 +3,7 @@
 ## Hvor tingene ligger
 - Et projekt er en post i `state.folders`. `ting: [{ k, id }]` peger på tegninger, 3D-modeller, beregninger, dokumenter og hjemmesider, som bliver i deres egne værktøjer. Filer (`state.knowledge`) og opgaver (`state.tasks`) peger selv på projektet med `folder`.
 - Ny slags ting: en post i `SLAGS` i `lite/projekt.js` (og i `KINDS` i `backend/app/services/sharing.py`, `DELES` i `lite/deling.js`, hvis den skal kunne deles).
-- Originale filer: IndexedDB under `pf:<id>` og på serveren i `project_files` / `project_file_parts` (dele på 2,5 MB, højst 15 MB pr. fil og 100 MB pr. bruger).
+- Originale filer: IndexedDB under `pf:<id>` og på serveren i `project_files` / `project_file_parts` (dele på 2,5 MB, højst 25 MB pr. fil og 250 MB pr. bruger).
 
 ## Fælles projekter
 - `folder.delt = { id, role, ejer }`. `state.delte[id]` er enhedens kopi af serverens indhold og synkroniseres ikke mellem egne enheder.
@@ -14,7 +14,9 @@
 ## Sikkerhed
 - Adgang afgøres kun i `role_in` og `file_for` i `sharing.py`. Tabellerne er med vilje ikke `Owned`.
 - Inviterede ser navnet på projektet, men intet indhold, før de selv siger ja. Kun en administrator får at vide, om en mail har en konto.
-- Samtaler deles kun én for én med Del. Fra en samtale i et fælles projekt lægges intet i projektet af sig selv.
+- Samtaler i et fælles projekt deles af sig selv og følger med, når der skrives videre (`aendret` i `deling.js`). `conv.privat` ("Kun mig") holder en samtale ude. De andre kan læse den og fortsætte i deres egen kopi.
+- Indhold over ca. 1,8 MB sendes som en fil i dele (`$stor`), og nettet bag en hentet 3D-fil følger med som `bilag`. Serveren sletter filer, en ting ikke længere peger på (`file_refs`).
+- Hjemmesiders kode og billeder sendes ordret (de vises kun i en lukket ramme). Versionerne (`checkpoints`) bliver på enheden.
 - Indhold fra andre renses (`ind`/`rens`), kan ikke overskrive ting uden for projektet og gives til AI'en som data. Filer fra andre åbnes aldrig som side, kun som billede eller download.
 
 ## Tale og chat

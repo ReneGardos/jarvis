@@ -10,8 +10,8 @@ import { hash } from "./sync.js";
 import { normalizeDoc } from "./docs.js";
 
 const P = "/api/shared-projects", F = "/api/project-files";
-const DELES = ["tegning", "model3d", "beregning", "dokument", "fil", "opgave"];
-const FLYGTIG = ["updated", "updatedAt", "dato", "billede", "folder", "embedding", "tokens"];
+const DELES = ["tegning", "model3d", "beregning", "dokument", "hjemmeside", "fil", "opgave"];
+const FLYGTIG = ["updated", "updatedAt", "dato", "billede", "folder", "embedding", "tokens", "bilag", "mangler"];
 export const aftryk = (d) => { const o = { ...(d || {}) }; for (const k of FLYGTIG) delete o[k]; return hash(o); };
 
 /** Indhold fra andre: tegn, der kan bryde ud af HTML, byttes, for tegne- og 3D-siderne viser navne mange steder. */
@@ -28,13 +28,20 @@ const SMAA = new Set(["info", "opgave", "fil"]);
 const tekst = (v, n) => String(v ?? "").slice(0, n);
 
 /** Det, der sendes, og det, der modtages. Kun kendte felter for de små ting. */
-export const ud = (k, x) => (SMAA.has(k) ? ind(k, "", x || {}) : JSON.parse(JSON.stringify(x ?? {})));
+export function ud(k, x) {
+  if (SMAA.has(k) || k === "samtale") return ind(k, "", x || {});
+  if (k === "hjemmeside") { const { checkpoints, redo, ...r } = x || {}; return JSON.parse(JSON.stringify(r)); }      // versionerne bliver på enheden
+  return JSON.parse(JSON.stringify(x ?? {}));
+}
+/** Kode og billeder i en hjemmeside skal frem præcis, som de er (de vises kun i en lukket ramme). Alt andet renses. */
+const filer = (o) => Object.fromEntries(Object.entries(o && typeof o === "object" ? o : {}).filter(([k, v]) => typeof v === "string" && k !== "__proto__").map(([k, v]) => [k.slice(0, 300), v]));
 export function ind(k, id, d) {
   if (!d || typeof d !== "object") return null;
   if (k === "info") return { ...vaelg(rens(d), ["type", "color"]), name: tekst(d.name, 60), instructions: tekst(d.instructions, 20000) };
   if (k === "opgave") return { ...rens(vaelg(d, ["due", "priority", "createdAt"])), title: tekst(d.title, 200), done: d.done === true };
   if (k === "fil") return { ...rens(vaelg(d, ["fil", "size", "createdAt"])), title: tekst(d.title, 200), text: tekst(d.text, 40000), source: tekst(d.source || d.title, 200) };
-  if (k === "samtale") return { title: tekst(d.title, 120), messages: (Array.isArray(d.messages) ? d.messages : []).slice(-400).map((m) => ({ role: m?.role === "user" ? "user" : "assistant", content: tekst(m?.content, 60000), ts: +m?.ts || 0 })) };
+  if (k === "samtale") return { title: tekst(d.title, 120), messages: (Array.isArray(d.messages) ? d.messages : []).filter((m) => typeof m?.content === "string" && m.content.trim() && ["user", "assistant"].includes(m.role)).slice(-400).map((m) => ({ role: m.role, content: tekst(m.content, 60000), ts: +m.ts || 0 })) };
+  if (k === "hjemmeside") { const { files, published, checkpoints, redo, ...r } = d; return { ...rens(r), id, files: filer(files), ...(published ? { published: filer(published) } : {}) }; }
   if (k === "dokument") return JSON.parse(JSON.stringify({ ...normalizeDoc({ ...d, id }, { now: +d.updatedAt || Date.now() }), id }));   // smider ukendt og HTML væk, men holder teksten ordret
   return { ...rens(d), id };
 }
@@ -43,13 +50,13 @@ const boks = (s, f) => { const c = ((s.delte ||= {})[f.delt.id] ||= { seq: 0, it
 /** Tingen i værktøjet her – kun hvis den hører til projektet. Ellers kunne en deltager overskrive ens private ting med et kendt id. */
 const taget = (s, f, k, id) => (k === "info" ? f : egne(s, f).some((t) => t.k === k && t.id === id) ? iVaerktoej(s, k, id) : null);
 /** Er tingen åben på skærmen lige nu? Så må den ikke skiftes ud under hænderne på én. */
-const AKTIV = { tegning: (s) => s.settings.cadProjectId, beregning: (s) => s.settings.labAktiv, model3d: (s) => s.settings.print3d?.doc?.id };
-const aaben = (s, k, id, side) => side && SLAGS[k]?.side === side && AKTIV[k]?.(s) === id;
+const AKTIV = { tegning: (s) => s.settings.cadProjectId, beregning: (s) => s.settings.labAktiv, model3d: (s) => s.settings.print3d?.doc?.id, hjemmeside: (s) => s.settings.currentProject };
+const aaben = (s, k, id, side) => side && (SLAGS[k]?.side === side || (k === "hjemmeside" && side === "web")) && AKTIV[k]?.(s) === id;
 
 function skriv(s, f, k, id, data, roert) {
   if (k === "info") { Object.assign(f, data); roert.add("folders"); return; }
   const S = SLAGS[k], L = S.liste(s), gl = L.find((x) => x.id === id);
-  const x = S.mappe ? { ...gl, ...data, id, folder: f.id } : { ...data, id };
+  const x = S.mappe ? { ...gl, ...data, id, folder: f.id } : k === "hjemmeside" ? { ...data, id, ...(gl?.checkpoints ? { checkpoints: gl.checkpoints } : {}), ...(gl?.redo ? { redo: gl.redo } : {}) } : { ...data, id };
   S.saet(s, gl ? L.map((q) => (q === gl ? x : q)) : [x, ...L]); roert.add(S.gem);
   if (k === "tegning" && s.settings.cadProjectId === id) s.settings.cadModel = data.model;
   if (k === "model3d" && s.settings.print3d?.doc?.id === id) { const { billede, dato, ...doc } = x; Object.assign(s.settings.print3d, { doc, hist: [doc], hi: 0 }); }
@@ -92,7 +99,7 @@ export function modtag(s, f, row, { side = "", nyId, roert = new Set(), nyt = []
 }
 
 /** Det, der er lavet eller rettet her, og som serveren ikke har endnu. */
-export function aendret(s, f) {
+export function aendret(s, f, slettet) {
   const c = boks(s, f); if (c.role === "viewer") return [];
   const out = new Map(), base = (key) => c.items[key]?.rev ?? c.grav[key] ?? 0;
   const med = (k, id, x, titel) => {
@@ -103,14 +110,23 @@ export function aendret(s, f) {
   };
   med("info", "info", f, f.name);
   for (const { k, id } of egne(s, f)) { const x = DELES.includes(k) && iVaerktoej(s, k, id); if (x) med(k, id, x, SLAGS[k].titel(x) || SLAGS[k].navn); }
+  // Samtaler i projektet deles, som de er lige nu, og følger med, når der skrives videre. "Kun mig" (privat) holder en samtale ude.
+  const mine = new Map((s.conversations || []).map((v) => [String(v.id), v]));
+  for (const v of mine.values()) if (v.folder === f.id && !v.temp && !v.privat && v.messages?.length) {
+    const key = noegle("samtale", v.id), r = c.items[key]; if (r && r.af !== c.me) continue;
+    const data = ud("samtale", v), h = aftryk(data); if (!data.messages.length || (r && aftryk(r.data) === h) || c.fejl[key]?.h === h) continue;
+    out.set(key, { kind: "samtale", id: String(v.id), title: tekst(v.title || "Samtale", 200), data, base: base(key), h });
+  }
+  for (const r of Object.values(c.items)) { const v = r.kind === "samtale" && r.af === c.me ? mine.get(r.id) : null; if (v ? v.folder !== f.id || v.privat : r.kind === "samtale" && r.af === c.me && slettet?.(r.id)) out.set(noegle("samtale", r.id), { kind: "samtale", id: r.id, title: r.title, base: r.rev, deleted: true }); }
   for (const [key, q] of Object.entries(c.koe)) out.set(key, { kind: q.kind, id: q.id, title: tekst(q.title, 200), base: base(key), ...(q.deleted ? { deleted: true } : { data: q.data, h: aftryk(q.data) }) });
   return [...out.values()];
 }
 /** Pakker på højst 2,8 MB (Vercel tager 4,5 MB pr. kald). */
-export function pakker(L, max = 2.8e6) { const ud = []; let n = Infinity; for (const x of L) { const z = JSON.stringify(x.data || "").length * 1.1 + 300; if (n + z > max || ud.at(-1)?.length >= 100) { ud.push([]); n = 0; } ud.at(-1).push(x); n += z; } return ud; }
+const STOR = 1.8e6;
+export function pakker(L, max = 2.8e6) { const ud = []; let n = Infinity; for (const x of L) { const z = JSON.stringify(x.send || x.data || "").length * 1.1 + 300; if (n + z > max || ud.at(-1)?.length >= 100) { ud.push([]); n = 0; } ud.at(-1).push(x); n += z; } return ud; }
 
 /** Hent og send for ét projekt. → { nyt: rækker fra andre, roert: lagre, der skal gemmes } */
-export async function synkProjekt(s, f, { api, side = "", nyId, foerFil = async () => {} }) {
+export async function synkProjekt(s, f, { api, side = "", nyId, foerFil = async () => {}, foerTing = async () => {}, slettet }) {
   const roert = new Set(), nyt = [], c = boks(s, f), sti = `${P}/${f.delt.id}/items`, valg = { side, nyId, roert, nyt };
   for (const [key, row] of Object.entries(c.vent)) { const [k] = key.split(":"); if (!aaben(s, k, String(row.id), side) || aftryk(ud(k, iVaerktoej(s, k, String(row.id)))) !== aftryk(c.items[key]?.data)) modtag(s, f, row, { ...valg, side: "" }); }
   for (let runde = 0; runde < 4; runde++) {
@@ -118,15 +134,21 @@ export async function synkProjekt(s, f, { api, side = "", nyId, foerFil = async 
       r = await api(`${sti}?since=${c.seq}`);
       Object.assign(c, { me: r.me, members: r.members, role: r.role });
       if (f.delt.role !== r.role) { f.delt = { ...f.delt, role: r.role }; roert.add("folders"); }
-      for (const row of r.items) modtag(s, f, row, valg);
+      for (const row of r.items) { if (row.data?.$stor) row.data = JSON.parse(await (await hentFil(api, String(row.data.$stor))).text()); modtag(s, f, row, valg); }
       if (r.items.length) roert.add("delte");
       c.seq = r.seq;
     }
-    const L = aendret(s, f); if (!L.length) break;
+    let L = aendret(s, f, slettet); if (!L.length) break;
     for (const x of L) if (x.kind === "fil" && !x.deleted) { await foerFil(f, x.id); const k = iVaerktoej(s, "fil", x.id); if (k) { x.data = ud("fil", k); x.h = aftryk(x.data); } }
+    for (const x of L) if (!x.deleted && x.kind === "model3d") { const b = await foerTing(f, x); if (b) x.data = { ...x.data, bilag: b }; }
+    // Det, der er for stort til ét kald, sendes som en fil i dele – så kommer alt frem, uanset størrelse (op til serverens grænse pr. fil)
+    for (const x of L) if (!x.deleted) { const t = JSON.stringify(x.data); if (t.length <= STOR) continue;
+      try { x.send = { $stor: await sendFil(api, new Blob([t]), "indhold.json", f.delt.id) }; }
+      catch (e) { if (!e?.status) throw e; c.fejl[noegle(x.kind, x.id)] = { h: x.h, t: String(e.message || e) }; roert.add("delte"); x.drop = true; } }
+    L = L.filter((x) => !x.drop); if (!L.length) break;
     let igen = false;
     for (const pk of pakker(L)) {
-      const res = (await api(sti, { method: "PUT", body: { items: pk.map(({ h, ...x }) => x) } })).results || [];
+      const res = (await api(sti, { method: "PUT", body: { items: pk.map(({ h, send, drop, ...x }) => (send ? { ...x, data: send } : x)) } })).results || [];
       res.forEach((q, i) => {
         const x = pk[i], key = noegle(x.kind, x.id); roert.add("delte");
         if (q.conflict) { igen = true; return; }
@@ -197,3 +219,21 @@ export async function hentFil(api, id) {
 }
 export const delFil = (api, id, project_id) => api(`${F}/${encodeURIComponent(id)}/share`, { method: "POST", body: { project_id } });
 export const sletFil = (api, id) => api(`${F}/${encodeURIComponent(id)}`, { method: "DELETE" });
+
+// ---------------- Binære bilag (fx nettet bag en hentet STL-fil) ----------------
+/** Et objekt med talrækker (Float32Array …) → én Blob, og tilbage igen. */
+export function pakBin(o) {
+  const buf = [], hoved = JSON.stringify(o, (k, v) => (ArrayBuffer.isView(v) ? { $b: buf.push(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) - 1, t: v.constructor.name, n: v.length } : v));
+  const h = new TextEncoder().encode(hoved), fyld = new Uint8Array((8 - ((4 + h.length) % 8)) % 8), dele = [new Uint8Array(new Uint32Array([h.length]).buffer), h, fyld];
+  for (const b of buf) dele.push(b, new Uint8Array((8 - (b.length % 8)) % 8));
+  return new Blob(dele);
+}
+const TYPER = { Float32Array, Float64Array, Uint32Array, Uint16Array, Uint8Array, Int32Array, Int16Array, Int8Array };
+export function udpakBin(ab) {
+  const n = new Uint32Array(ab.slice(0, 4))[0]; let at = 4 + n; at += (8 - (at % 8)) % 8; const steder = [];
+  const o = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n)), (k, v) => { if (v && typeof v === "object" && Number.isInteger(v.$b) && TYPER[v.t]) { steder[v.$b] = v; return v; } return v; });
+  const lav = (v) => { const T = TYPER[v.t], z = v.n * T.BYTES_PER_ELEMENT, a = new T(ab.slice(v.at, v.at + z)); return a; };
+  for (const v of steder) { if (!v) continue; v.at = at; const z = v.n * TYPER[v.t].BYTES_PER_ELEMENT; at += z + ((8 - (z % 8)) % 8); }
+  const byt = (x) => { if (x && typeof x === "object") for (const k of Object.keys(x)) { const v = x[k]; if (v && typeof v === "object" && Number.isInteger(v.$b) && TYPER[v.t]) x[k] = lav(v); else byt(v); } return x; };
+  return byt(o);
+}

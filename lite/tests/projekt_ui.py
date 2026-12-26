@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from sync_chat_ui import serve, BASE, API, IPAD_UA  # noqa: E402
 
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else ""
-FOLK = {1: ("René", "rene@x.dk", "super_admin"), 2: ("Lars", "lars@x.dk", "user")}
+FOLK = {1: ("René", "rene@x.dk", "super_admin"), 2: ("Lars", "lars@x.dk", "user"), 3: ("Mia", "mia@x.dk", "user")}
 W = lambda x: [{"x1": 0, "y1": 0, "x2": x, "y2": 0}, {"x1": x, "y1": 0, "x2": x, "y2": 8000}, {"x1": x, "y1": 8000, "x2": 0, "y2": 8000}, {"x1": 0, "y1": 8000, "x2": 0, "y2": 0}]
 PLAN = lambda i, n: {"id": i, "name": n, "created": 1, "updated": 2, "model": {"units": "mm", "wallHeight": 2600, "walls": [{**w, "thickness": 440, "type": "ext"} for w in W(10000)], "labels": [], "roof": {"type": "gable", "pitch": 30, "overhang": 500}}}
 
@@ -67,7 +67,7 @@ class Server:
         if not rolle: return 404, {"detail": "Projektet findes ikke"}
         if len(d) == 2: del self.p[d[1]]; return 200, {}
         if d[2] == "members":
-            if met == "POST": u = next(i for i, v in FOLK.items() if v[1] == body["email"]); p["m"].append({"id": 7, "user_id": u, "name": FOLK[u][0], "email": body["email"], "role": body["role"], "status": "invited"})
+            if met == "POST": u = next(i for i, v in FOLK.items() if v[1] == body["email"]); p["m"].append({"id": 7 + u, "user_id": u, "name": FOLK[u][0], "email": body["email"], "role": body["role"], "status": "invited"})
             if met == "DELETE": p["m"] = [m for m in p["m"] if str(m["id"]) != d[3]]
             return 200, {"members": self.folk(p), "account": True}
         if met == "GET":
@@ -94,13 +94,14 @@ async def person(b, srv, me, vp, start):
         if r.method == "OPTIONS": return await route.fulfill(status=204, headers=h)
         s = urlsplit(r.url)
         if s.path in ("/api/auth/me", "/api/me"): return await route.fulfill(status=200, headers=h, body=json.dumps(u))
+        if getattr(srv, "nede", False) and "shared-projects" in s.path: return await route.abort()
         st, ud = srv.svar(me, r.method, s.path, parse_qs(s.query), json.loads(r.post_data or "null"))
         await route.fulfill(status=st, headers=h, body=json.dumps(ud))
 
     await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith((BASE, API, "blob:", "data:")) else r.fallback())
     await page.route(BASE + "**", serve); await page.route(API + "/**", api)
     await page.goto(BASE + "index.html"); await page.wait_for_selector("#view > *", timeout=60000); await page.wait_for_timeout(1000)
-    await page.evaluate("(d) => import('./core.js').then((c) => { Object.assign(c.state.settings, d.settings || {}); for (const k of Object.keys(d)) if (k !== 'settings') c.state[k] = d[k]; ['settings', 'lab', 'tasks'].forEach((k) => c.save(k)); })", start)
+    await page.evaluate("(d) => import('./core.js').then((c) => { Object.assign(c.state.settings, d.settings || {}); for (const k of Object.keys(d)) if (k !== 'settings') c.state[k] = d[k]; ['settings', 'lab', 'tasks', 'projects'].forEach((k) => c.save(k)); })", start)
     return page
 
 
@@ -121,7 +122,8 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path=os.environ.get("CHROME") or None); srv = Server()
         a = await person(b, srv, 1, {"width": 1024, "height": 1180}, {"settings": {"cadProjects": [PLAN("p1", "Stueplan"), PLAN("p2", "HEMMELIG plan")], "cadProjectId": "p1"},
-            "lab": [{"id": "l1", "navn": "Bjælke over stuen", "nr": "JEL-2026-001", "type": "bjaelke", "cur": 0, "log": [], "status": "foreloebig", "updatedAt": 5, "ver": [{"rev": "A", "t": 1, "param": {"spaend": 4000}}]}]})
+            "lab": [{"id": "l1", "navn": "Bjælke over stuen", "nr": "JEL-2026-001", "type": "bjaelke", "cur": 0, "log": [], "status": "foreloebig", "updatedAt": 5, "ver": [{"rev": "A", "t": 1, "param": {"spaend": 4000}}]}],
+            "projects": [{"id": "w1", "name": "Firmaets forside", "files": {"index.html": "<!doctype html><title>Forside</title><h1>Velkommen</h1>"}, "createdAt": 5, "updatedAt": 5}]})
         # Alt med ord, uden AI
         await sig(a, "Opret et projekt der hedder Danmarksgade"); await a.wait_for_selector(".pj h1"); assert await a.inner_text(".pj h1") == "Danmarksgade"
         await billede(a, "tomt")
@@ -166,15 +168,35 @@ async def main():
         assert "Lars" in await a.inner_text("#pvFiles"); await billede(a, "efter-lars")
         # En samtale deles kun, når man selv trykker Del
         await sig(a, "Læg samtalen i projektet Danmarksgade"); await a.evaluate("import('./samtaler-ui.js').then((m) => import('./core.js').then((c) => m.openProject(c.state.folders[0].id)))"); await a.wait_for_selector("[data-delsamtale]"); await synk(a)
-        assert not any(k == "samtale" for k, _ in srv.p["sp1"]["rows"]); await a.click("[data-delsamtale]"); await a.wait_for_timeout(200); await synk(a); await synk(l); await l.wait_for_selector("[data-laessamtale]")
+        await synk(l); await l.wait_for_selector("[data-laessamtale]")                                     # samtaler i projektet deles af sig selv
         await l.click("[data-laessamtale]"); await l.wait_for_selector("#pdVidere"); assert "Opret et projekt" in await l.inner_text(".pd-samtale"); await l.click("#pjDlg [data-luk]")
+        # En tredje person kommer med og ser præcis det samme – og hendes ændring når de to andre
+        await a.click("#pjDel"); await a.fill("#pdMail", "mia@x.dk"); await a.click("#pdSend"); await a.wait_for_selector("#pdSvar .pd-ok"); await a.click("#pjDlg [data-luk]")
+        m = await person(b, srv, 3, {"width": 1366, "height": 900}, {})
+        await synk(m); await m.evaluate("import('./samtaler-ui.js').then((x) => x.openMenu('projekter'))"); await m.click("[data-invja]"); await m.wait_for_selector(".pj h1")
+        await m.wait_for_function("document.querySelectorAll('#pvFiles li').length === 4"); assert "Alle ser det samme" in await m.inner_text("#pjStatus"); await billede(m, "hos-mia")
+        ser = lambda x: x.evaluate("[...document.querySelectorAll('#pvFiles .pj-tt b')].map((b) => b.textContent).sort().join()")
+        assert await ser(m) == await ser(a) == await ser(l)
+        await m.fill("#pvCtx", await m.input_value("#pvCtx") + "\nVinduer: træ/alu"); await m.locator("#pvCtx").blur(); await synk(m); await synk(l); await synk(a)
+        for x in (a, l): assert "træ/alu" in await hent(x, "s.folders[0].instructions")
+        # En hjemmeside lagt i bagefter: Mia åbner den i Webstudiet med koden, præcis som den er
+        await sig(a, "Læg hjemmesiden i projektet Danmarksgade"); await synk(a); await synk(m); await m.wait_for_selector("#pvFiles [data-aabn='hjemmeside:w1']")
+        await m.click("#pvFiles [data-aabn='hjemmeside:w1']"); await m.wait_for_selector("#wsName", timeout=30000); assert await m.inner_text("#wsName") == "Firmaets forside"
+        assert "<h1>Velkommen</h1>" in await hent(m, "s.projects[0].files['index.html']")
+        for x in (a, m): await x.evaluate("import('./samtaler-ui.js').then((q) => import('./core.js').then((c) => q.openProject(c.state.folders[0].id)))"); await x.wait_for_selector(".pj h1")
+        # "Kun mig" tager samtalen tilbage hos alle
+        await a.click("[data-delsamtale]"); await a.wait_for_timeout(200); await synk(a); await synk(l); await l.wait_for_timeout(300); assert not await l.query_selector("[data-laessamtale]")
+        # Uden forbindelse: ændringen venter, siger det tydeligt, og sendes, når forbindelsen er tilbage
+        srv.nede = True; await a.fill("#pjT", "Ring til murer"); await a.press("#pjT", "Enter"); await synk(a); await a.wait_for_function("document.querySelector('#pjStatus')?.innerText.includes('Kan ikke dele')"); await billede(a, "uden-forbindelse")
+        srv.nede = False; await synk(a); await a.wait_for_function("document.querySelector('#pjStatus')?.innerText.includes('Alle ser det samme')"); await synk(m); assert "Ring til murer" in await m.inner_text("#pjTodo")
         # Lars fjernes: projektet og Renés ting forsvinder hos ham, hans egne bliver
-        await a.click("#pjDel"); await a.click("[data-ud]"); await a.wait_for_timeout(500); await synk(l); await l.wait_for_timeout(300)
+        await a.click("#pjDel"); await a.click("[data-ud='9']"); await a.wait_for_timeout(500); await synk(l); await l.wait_for_timeout(300)
         assert await hent(l, "[s.folders.length, s.settings.cadProjects.map((x) => x.id)]") == [0, ["egen"]]
         # René sletter projektet: der spørges først, og tegningerne bliver
         await a.click("#pjDlg [data-luk]"); await a.evaluate("import('./samtaler-ui.js').then((m) => m.openMenu('projekter'))"); await a.click("[data-pmore]"); await a.click("#dwMenu [data-act=del]"); await a.click("#pdJa"); await a.wait_for_timeout(500)
         assert await hent(a, "[s.folders.length, s.settings.cadProjects.length]") == [0, 2]
-        for x in (a, l):
+        for x in (a, l, m):
+            x.fejl = [e for e in x.fejl if 'sandboxed' not in e]      # forhåndsvisningens lukkede ramme må ikke læse appens lager – det er meningen
             assert not x.fejl, x.fejl
             assert await x.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "siden må ikke kunne skubbes til siden"
         await b.close()

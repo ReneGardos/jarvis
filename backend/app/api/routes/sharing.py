@@ -265,8 +265,9 @@ async def put_items(pid: str, body: ItemsIn, user: User = Depends(current_user),
         if x is None:
             x = SharedItem(project_id=pid, kind=it.kind, item_id=it.id, created_by=user.id, size=0)
             db.add(x)
-        if it.deleted and it.kind == "fil" and isinstance(x.data, dict) and x.data.get("fil"):
-            await db.execute(delete(ProjectFile).where(ProjectFile.id == str(x.data["fil"]), ProjectFile.project_id == pid))
+        gone = S.file_refs(x.data) - (set() if it.deleted else S.file_refs(it.data))       # filer, tingen ikke længere bruger
+        if gone:
+            await db.execute(delete(ProjectFile).where(ProjectFile.id.in_(gone), ProjectFile.project_id == pid))
         used += size - (x.size or 0)
         count += (1 if new and not it.deleted else 0) - (1 if it.deleted and not new else 0)
         p.seq += 1

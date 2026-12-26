@@ -145,7 +145,7 @@ jobs:
         run: python lite/tests/sync_chat_ui.py
       - name: Samtalemenuen (uddrag, filter, søgning, omdøb, vælg flere, fortryd, eksport)
         run: python lite/tests/drawer_ui.py
-      - name: Projekter – alt samlet, tale og chat, og to personer i samme projekt (iPad + telefon)
+      - name: Projekter – alt samlet, tale og chat, og tre personer i samme projekt (iPad, telefon og computer)
         run: python lite/tests/projekt_ui.py
       - name: Jarvis leder i tidligere samtaler (chatten og den store søgning)
         run: python lite/tests/husk_ui.py

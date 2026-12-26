@@ -19,8 +19,8 @@ MAX_PROJECT = 60_000_000
 MAX_ITEMS = 1000
 MAX_MEMBERS = 50
 PART = 2_500_000
-MAX_FILE = 15_000_000
-MAX_FILES_USER = 100_000_000
+MAX_FILE = 25_000_000           # samme grænse som i appen: det, der kan lægges i et projekt, kan også deles
+MAX_FILES_USER = 250_000_000
 
 
 def size_of(data) -> int:
@@ -55,6 +55,14 @@ async def file_for(db, fid: str, user: User) -> ProjectFile | None:
     if f.user_id == user.id or (f.project_id and await role_in(db, f.project_id, user)):
         return f
     return None
+
+
+def file_refs(data) -> set[str]:
+    """Filer, en ting peger på: originalen bag en fil, indhold, der var for stort til ét kald, og bilag (fx 3D-net)."""
+    if not isinstance(data, dict):
+        return set()
+    bilag = data.get("bilag") if isinstance(data.get("bilag"), dict) else {}
+    return {str(v) for v in (data.get("fil"), data.get("$stor"), *bilag.values()) if isinstance(v, str) and v}
 
 
 def parts_for(size: int) -> int:

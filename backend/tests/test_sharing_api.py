@@ -100,4 +100,43 @@ def test_files_follow_the_project(users):
             assert (await c.get(f"{F}/{f['id']}/parts/0", headers=b)).status_code == 404
             assert (await c.get(f"{F}/{f['id']}", headers=a)).status_code == 200
             assert (await c.post(F, json={"name": "stor.zip", "size": 99_000_000}, headers=a)).status_code == 413
+
+
+def test_many_members_and_large_content(users):
+    """Flere end to i samme projekt, og indhold, der er for stort til ét kald, går som en fil, der ryddes op igen."""
+    admin, a, b = users
+    F = "/api/project-files"
+
+    async def scenario():
+        async with client() as c:
+            pid = (await c.post(P, json={"name": "Stort hold"}, headers=a)).json()["id"]
+            folk = [b]
+            for i in range(3):
+                await c.post("/api/admin/users", json={"email": f"m{i}@jarvis.test", "password": "Hold-adgangskode-123"}, headers=admin)
+                tok = (await c.post("/api/auth/login", json={"email": f"m{i}@jarvis.test", "password": "Hold-adgangskode-123"})).json()["access_token"]
+                folk.append({"Authorization": f"Bearer {tok}"})
+            for mail in ("b@jarvis.test", "m0@jarvis.test", "m1@jarvis.test", "m2@jarvis.test"):
+                assert (await c.post(f"{P}/{pid}/members", json={"email": mail}, headers=a)).status_code == 200
+            for h in folk:
+                assert (await c.post(f"{P}/{pid}/accept", headers=h)).json()["role"] == "editor"
+            # Alle fem skriver efter tur, og alle ser det samme til sidst
+            rev = 0
+            for n, h in enumerate([a, *folk]):
+                r = await c.put(f"{P}/{pid}/items", json={"items": [{**DRAW, "base": rev, "data": {"name": f"Plan {n}"}}]}, headers=h)
+                rev = r.json()["results"][0]["rev"]
+            for h in [a, *folk]:
+                got = (await c.get(f"{P}/{pid}/items", headers=h)).json()
+                assert got["items"][0]["data"]["name"] == "Plan 4" and len(got["members"]) == 5
+            # Stort indhold: ligger som fil, kan hentes af alle, og den gamle fil slettes, når indholdet skiftes ud
+            ids = []
+            for raw in (b"gammel", b"ny"):
+                f = (await c.post(F, json={"name": "indhold.json", "size": len(raw), "project_id": pid}, headers=folk[1])).json()
+                await c.put(f"{F}/{f['id']}/parts/0", json={"data": base64.b64encode(raw).decode()}, headers=folk[1])
+                x = (await c.get(f"{P}/{pid}/items", headers=a)).json()["items"]
+                base = next((i["rev"] for i in x if i["kind"] == "model3d"), 0)
+                await c.put(f"{P}/{pid}/items", json={"items": [{"kind": "model3d", "id": "m1", "title": "Stor", "base": base, "data": {"$stor": f["id"]}}]}, headers=folk[1])
+                ids.append(f["id"])
+            assert (await c.get(f"{F}/{ids[0]}", headers=folk[1])).status_code == 404
+            assert base64.b64decode((await c.get(f"{F}/{ids[1]}/parts/0", headers=folk[2])).json()["data"]) == b"ny"
+    run(scenario())
     run(scenario())

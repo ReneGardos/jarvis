@@ -49,9 +49,11 @@ test("kun ting, man selv lige har lavet, lægges automatisk i projektet", () => 
 
 // ---------------- Deling: to personer mod en efterlignet server ----------------
 function server() {
-  const S = { seq: 0, rows: new Map() }, roller = { 1: "owner", 2: "editor", 3: "viewer" };
+  const S = { seq: 0, rows: new Map(), filer: new Map(), kald: [] }, roller = { 1: "owner", 2: "editor", 3: "viewer", 4: "editor", 5: "editor" };
   const api = (me) => async (sti, { method = "GET", body } = {}) => {
-    body = body && JSON.parse(JSON.stringify(body));
+    body = body && JSON.parse(JSON.stringify(body)); S.kald.push(`${method} ${sti}`);
+    if (S.nede) throw Object.assign(new Error("ingen forbindelse"), { status: 0 });
+    if (sti.startsWith("/api/project-files")) { const [, , , id, , n] = sti.split("/"); if (method === "POST") { const ny = `f${S.filer.size}`; S.filer.set(ny, []); return { id: ny, parts: Math.ceil(body.size / 2_500_000) }; } const d = S.filer.get(id); if (!d) throw Object.assign(new Error("Filen findes ikke"), { status: 404 }); if (method === "PUT") return void (d[n] = body.data); return n === undefined ? { parts: d.length } : { data: d[n] }; }
     if (method === "GET") { const n = +sti.split("since=")[1]; const L = [...S.rows.values()].filter((r) => r.rev > n).sort((a, b) => a.rev - b.rev); return JSON.parse(JSON.stringify({ role: roller[me], me, members: [], seq: L.at(-1)?.rev ?? n, more: false, items: L })); }
     return { results: body.items.map((x) => { const key = `${x.kind}:${x.id}`, r = S.rows.get(key); if ((r?.rev || 0) !== x.base) return { conflict: true }; S.rows.set(key, { ...x, data: x.deleted ? null : x.data, deleted: !!x.deleted, rev: ++S.seq, created_by: r?.created_by || me, updated_by: me, at: new Date().toISOString() }); return { rev: S.seq }; }) };
   };
@@ -60,7 +62,7 @@ function server() {
 let n = 0; const nyId = () => "kopi" + ++n;
 const hold = () => {
   const sv = server(), mig = (id, role, folderId) => { const f = { id: folderId, name: "Hus", instructions: "Budget: 1 mio.", delt: { id: "sp", role } }, s = ny({ folders: [f] }); return { s, f, go: (side) => D.synkProjekt(s, f, { api: sv.api(id), nyId, side }) }; };
-  return { sv, a: mig(1, "owner", "f"), b: mig(2, "editor", "delt-sp"), c: mig(3, "viewer", "delt-sp") };
+  return { sv, a: mig(1, "owner", "f"), b: mig(2, "editor", "delt-sp"), c: mig(3, "viewer", "delt-sp"), d: mig(4, "editor", "delt-sp"), e: mig(5, "editor", "delt-sp") };
 };
 test("en tegning når frem, rettes af den anden og kommer tilbage – uden kopier", async () => {
   const { sv, a, b } = hold(); a.s.settings.cadProjects = [plan("p1"), plan("hemmelig")]; P.laeg(a.s, a.f, "tegning", "p1");
@@ -104,6 +106,39 @@ test("mistet adgang: de andres ting forsvinder, ens egne bliver – og ejeren be
   D.afstem(b.s, { projects: [] }); assert.equal(b.s.folders.length, 0); assert.deepEqual(b.s.settings.cadProjects.map((x) => x.id), ["b1"]); assert.equal(b.s.conversations[0].folder, null);
   D.afstem(a.s, { projects: [] }); assert.ok(!a.f.delt); assert.deepEqual(P.indhold(a.s, a.f).map((x) => x.id).sort(), ["b1", "p1"]);
   const r = D.afstem(b.s, { projects: [{ id: "sp", role: "editor", name: "Hus", owner: "René" }] }); assert.equal(b.s.folders[0].id, "delt-sp"); assert.ok(r.roert.has("folders"));
+});
+test("fire personer: alle ser det samme, uanset hvem der retter hvornår", async () => {
+  const { a, b, d, e } = hold(), alle = [a, b, d, e], rundt = async () => { for (let i = 0; i < 2; i++) for (const x of alle) await x.go(); };
+  a.s.settings.cadProjects = [plan("p1")]; P.laeg(a.s, a.f, "tegning", "p1"); a.s.tasks = [{ id: "t1", title: "Mål op", folder: "f", createdAt: 1 }];
+  b.s.lab = [{ id: "l1", navn: "Bjælke", cur: 0, ver: [{ rev: "A", t: 1, param: { spaend: 4 } }], updatedAt: 9 }]; P.laeg(b.s, b.f, "beregning", "l1");
+  d.s.docs = [{ id: "d1", type: "rapport", title: "Aftale", sections: [{ kind: "text", title: "Betaling", md: "Tre rater <b>" }], updatedAt: 3 }]; P.laeg(d.s, d.f, "dokument", "d1");
+  e.s.projects = [{ id: "w1", name: "Forside", files: { "index.html": "<h1>Hej</h1><script>1<2</script>" }, checkpoints: [{ x: 1 }], createdAt: 1 }]; P.laeg(e.s, e.f, "hjemmeside", "w1");
+  await rundt();
+  const ser = (x) => P.indhold(x.s, x.f).map((t) => `${t.k}:${t.id}:${t.titel}`).sort().join(); for (const x of alle) assert.equal(ser(x), ser(a)); assert.equal(P.indhold(a.s, a.f).length, 5);
+  // Hjemmesidens kode kommer ordret frem, versionerne bliver hjemme, og alle kan åbne og rette videre
+  assert.equal(P.hentInd(a.s, a.f, "hjemmeside", "w1", nyId), "w1"); assert.equal(a.s.projects[0].files["index.html"], "<h1>Hej</h1><script>1<2</script>"); assert.ok(!a.s.projects[0].checkpoints);
+  a.s.projects[0] = { ...a.s.projects[0], files: { "index.html": "<h1>Hej alle</h1>" }, updatedAt: Date.now() }; P.hentInd(d.s, d.f, "beregning", "l1", nyId); d.s.lab[0] = { ...d.s.lab[0], navn: "Bjælke over stuen", updatedAt: Date.now() };
+  await rundt(); assert.equal(e.s.projects[0].files["index.html"], "<h1>Hej alle</h1>"); assert.deepEqual(e.s.projects[0].checkpoints, [{ x: 1 }]); assert.equal(b.s.lab[0].navn, "Bjælke over stuen");
+  for (const x of alle) assert.equal(ser(x), ser(a));
+});
+test("samtaler i projektet deles og følger med – medmindre de er sat til kun mig", async () => {
+  const { sv, a, b } = hold(), m = (role, content, ts) => ({ role, content, ts });
+  a.s.conversations = [{ id: "c1", title: "Tag", folder: "f", messages: [m("user", "Hvilket tag?", 1), m("assistant", "Sort tegl.", 2), m("assistant", '{"x":1}', 3)] }, { id: "c2", title: "Privat", folder: "f", privat: true, messages: [m("user", "hemmeligt", 1)] }, { id: "c3", title: "Uden for", messages: [m("user", "andet", 1)] }];
+  await a.go(); await b.go(); const hos = () => Object.values(b.s.delte.sp.items).filter((r) => r.kind === "samtale");
+  assert.deepEqual(hos().map((r) => r.id), ["c1"]); assert.equal(hos()[0].data.messages.length, 3); assert.ok(!JSON.stringify([...sv.S.rows.values()]).includes("hemmeligt"));
+  a.s.conversations[0].messages.push(m("user", "Og tagrender?", 4)); await a.go(); await b.go(); assert.equal(hos()[0].data.messages.at(-1).content, "Og tagrender?");
+  const seq = sv.S.seq; await b.go(); await a.go(); assert.equal(sv.S.seq, seq, "modtageren sender ikke andres samtaler tilbage");
+  a.s.conversations[0].privat = true; await a.go(); await b.go(); assert.equal(hos().length, 0);
+});
+test("stort indhold og afbrudt forbindelse: intet går tabt", async () => {
+  const { sv, a, b } = hold(); const stor = { ...plan("p1"), underlag: "x".repeat(2_600_000) }; a.s.settings.cadProjects = [stor]; P.laeg(a.s, a.f, "tegning", "p1");
+  sv.S.nede = true; await assert.rejects(a.go()); assert.equal(sv.S.seq, 0); sv.S.nede = false;
+  await a.go(); assert.ok(sv.S.rows.get("tegning:p1").data.$stor, "sendt som fil i dele"); await b.go();
+  assert.equal(b.s.delte.sp.items["tegning:p1"].data.underlag.length, 2_600_000); const seq = sv.S.seq; await a.go(); await b.go(); assert.equal(sv.S.seq, seq);
+});
+test("net bag en hentet 3D-fil pakkes og kommer ens ud", async () => {
+  const m = { pos: new Float32Array([1, 2, 3, 4.5]), tri: new Uint32Array([0, 1, 2]), navn: "beslag", dyb: { a: new Uint8Array([9, 8, 7]) } }, o = D.udpakBin(await D.pakBin(m).arrayBuffer());
+  assert.deepEqual(o, m); assert.ok(o.pos instanceof Float32Array);
 });
 test("filer sendes i dele og kommer ens tilbage", async () => {
   const gemt = {}, api = async (sti, { method = "GET", body } = {}) => { const n = sti.split("/parts/")[1]; if (method === "POST") return { id: "x", parts: Math.ceil(body.size / 2_500_000) }; if (method === "PUT") return void (gemt[n] = body.data); return n === undefined ? { parts: Object.keys(gemt).length } : { data: gemt[n] }; };
