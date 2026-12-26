@@ -1,12 +1,22 @@
 # Changelog
 
-## App v428 – Forsiden er et cockpit
+## App v430 – Forsiden er et cockpit
 
 - **Kernen i 3D:** ringene ligger i hver sin vinkel og drejer om en lysende midte. Træk med fingeren for at dreje den.
 - **Rigtige tal ved kernen:** omsætning, udestående, opgaver, agenter, mail og vagter. Tryk på et tal for at åbne siden bag det. Findes et tal ikke, vises det ikke.
 - **Tal med Jarvis på forsiden:** tryk på kernen og tal. Det, du siger, og Jarvis' svar står lige under kernen. Skriver du i feltet, kommer svaret samme sted.
 - **Jarvis gør mere selv:** mangler en vagt folk, foreslår Jarvis en, der er fri den dag – ét tryk sætter vedkommende på, og du kan fortryde. Forfaldne fakturaer: Jarvis skriver rykkerne som udkast og sender intet.
 - **Kortene** er blevet til instrumentpaneler, og genvejene er én række i stedet for ni fliser. Nøgletal-kortet er væk fra forsiden, fordi tallene nu står ved kernen.
+
+## App v429 – Tegning: komponenter med valgbare mål, og vælg flere i 3D
+- **Komponenter med valgbare mål** (Indret → Egne komponenter): skab, reol, skuffemøbel, køkkenrække, køkkenø, bord, bænk og brændeovn. Ret bredde, dybde, højde, låger, hylder, skuffer, sokkel, bordplade og farve, eller vælg en færdig størrelse. De tegnes rigtigt i plan, 3D og vægopslag.
+- **Ret alle af samme slags** på én gang, som en type i Revit. Gem din egen udgave under Egne komponenter.
+- **Vælg flere i 3D:** tryk på ＋ ved det valgte (eller Shift + klik). Træk hele flokken, kopiér, drej, slet, eller tryk "Ens" for alle, der ligner.
+- Rettet: en egen ting blev altid vist 90 cm høj i 3D, uanset den højde man havde skrevet.
+
+## v428 – Teknik har fået sin egen del i menuen
+- **Teknik og reparation** ligger nu for sig selv øverst under Værktøjer på telefon, iPad og computer: "Undersøg ting", "Find en fejl" og "Mine ting". Har du selv indrettet menuen, flyttes den én gang.
+- "Find en fejl" går direkte til fejlfindingen på en ting, Jarvis kender. Teknik kan også vælges til bundlinjen (Tilpas menu).
 
 ## App v426 – Engineering Lab
 
