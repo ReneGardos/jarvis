@@ -1,6 +1,6 @@
 # Changelog
 
-## Webstudie 3: helt nyt udseende, og beskeder fra dine hjemmesider lander i Jarvis (app v416)
+## Webstudie 3: helt nyt udseende, og beskeder fra dine hjemmesider lander i Jarvis (app v418)
 
 - **Siden fylder skærmen:** på telefonen er menuer og rammer væk, værktøjerne ligger nederst, og man retter ved at trykke på siden. "Redigér" og "Prøv" skifter mellem at rette og at bruge den.
 - **Ny hjemmeside på et par minutter:** fortæl, hvad I laver, vælg mellem fem gennemførte udseender med dit eget navn på, og Jarvis skriver teksterne og laver billeder. Egne rettelser overskrives aldrig, og hele udseendet kan skiftes bagefter.
@@ -13,6 +13,28 @@
 - **Fire nye animerede sektioner:** Stor forside, Rulle-historie, Rullebånd og Holdet.
 - **Øverst i Værktøjer, også i en tilpasset menu:** Webstudiet sættes øverst én gang, selv om du har skjult eller flyttet "Kode". Det kan også vælges til bundlinjen.
 - **Rettet:** store billeder i et projekt kunne forsvinde, når projektet blev delt mellem telefon og computer. Versionerne sendes ikke længere med, så projekter ikke bliver for store til at blive delt.
+
+## Boligcases: tryk ind på hver case, hurtig eller detaljeret søgning, tabscases for sig (app v417)
+
+- **Tryk på en bolig** for at se hele regnestykket: udbudspris, værdi i dag, renovering, handelsomkostninger, salgspris, fortjeneste, margin og maks. bud. Derunder fakta, byggeret, link til annoncen og knapperne Regn casen, Handlingsplan og Ejendomsdata.
+- **Cases med fortjeneste står øverst.** Boliger uden fortjeneste ved udbudsprisen er samlet for sig og viser, hvor meget afslag de kræver.
+- **Kort eller Detaljeret visning** med ét tryk (huskes).
+- **Hurtig eller detaljeret søgning:** hurtig gennemgår de 30 billigste uden lokalplaner, detaljeret de 60 billigste med lokalplaner. Sig "hurtigt overblik over cases i …", eller vælg det på Bolig → Kort.
+- Rettet: knappen Handlingsplan blev opfanget som en rettelse til en åben byggesag ("Kunne ikke rette sagen"). "Regn casen" virker nu også i chatten.
+
+## App v416 – Tegning: vælg flere, som det skal være – og noter og mål på snit og facader
+- **Vælg flere:** hold fingeren nede på en ting, eller tryk på ＋ ved det valgte. Tryk så på resten, eller træk en ramme. På computer: Shift + klik og Ctrl + A.
+- Panelet er nu en smal bjælke, så planen kan ses, mens man vælger. Før dækkede det halvdelen.
+- **Døre og vinduer** kan vælges, flyttes, slettes og rettes sammen. Et tryk på et møbel vælger møblet og ikke væggen ved siden af.
+- **Træk det valgte** direkte. Vægge, der støder op, strækkes med, så rummene bliver ved med at være lukkede.
+- Under Mere: alle ydervægge, indervægge, døre, vinduer eller møbler, "Alle som disse", stil på linje, fordel jævnt, og ret mål på alle valgte på én gang.
+- **Snit og facader:** Note, Mål, Linje, Firkant og Sky direkte på arket. Punkterne fanger hjørnerne. Kommer med på udskrift og i tegningssættet, og for facader også i DXF.
+- Rettet: et tal, man var ved at skrive i panelet, kunne forsvinde, når planen blev tegnet igen.
+
+## Server – Selvudvikling: strengere og kommer i mål
+- Jarvis gennemgår nu sine egne forbedringer kritisk, før de sendes til test, og kasserer dem, der ikke bliver gode nok.
+- "Ret fejlene" læser den rigtige del af testloggen, og links i loggen forveksles ikke med kode, der skal hentes.
+- Udgiv virker i ét tryk, også når andre ændringer er udgivet imens. Går en forbedring i stå flere gange, opgives den, så den næste kan komme til.
 
 ## v415 – Samtalemenu og projekter, tegnet om fra bunden
 
