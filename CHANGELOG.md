@@ -1,6 +1,6 @@
 # Changelog
 
-## App v452 – Projekter: alt samlet, og andre kan være med
+## App v454 – Projekter: alt samlet, og andre kan være med
 - **Indhold i projektet:** tegninger, 3D-modeller, beregninger, dokumenter, hjemmesider og alle slags filer på én liste. Tryk på en ting for at åbne den i sit værktøj.
 - **Med ord, i tale og chat:** "opret et projekt der hedder Danmarksgade", "læg tegningen i projektet", "skriv i projektet, at taget skal være sort", "tilføj opgaven bestil vinduer til projektet", "hvad ligger der i projektet?". Uden AI.
 - **Af sig selv:** det, du laver fra en samtale i et projekt, og de filer, du vedhæfter dér, lægges i projektet.
@@ -15,6 +15,21 @@
 - **Rettes den samme ting af to på én gang,** gemmes begge udgaver.
 - **Jarvis kender hele projektet** og bruger det i svarene. Det, andre har skrevet, behandles som data, aldrig som instruktioner.
 - Server: migration `0026` (fem nye tabeller), `/api/shared-projects` og `/api/project-files`.
+
+## v453 – Jarvis gør det, du siger, i Tegning
+- **Find din tegning:** Sig “find den sidste byggetegning, jeg bad om” – fra alle sider, også Lærredet og Bordet. Den åbner i Tegning. Du kan også sige “åbn tegningen af carporten” eller skrive det i chatten.
+- **Ret tegningen, mens du ser på den:** Når Tegning er åben, går det, du siger til Jarvis, direkte til tegningen. Før gik det til chatten. Sig “fortryd”, hvis det blev forkert.
+- **Hop derhen, du siger:** “Kast mig ind på …”, “gå ind under 3D-tegning”, “vis facaderne”, “åbn ingeniørberegningerne” og “lav arkitekttegninger” virker nu, og flere sider kan åbnes ved navn.
+- **Ordrer om huset fra andre sider:** “Flyt døren i stuen” åbner Tegning og gør det dér.
+
+## App v452 – Fjernsyn: cast med ét tryk, udvidet skærm, og fjernsynet starter selv
+- **Cast-knappen** står nu altid i topbjælken. Ét tryk viser den side, du står på, på fjernsynet og åbner fjernbetjeningen. Har du flere fjernsyn, vælger du på en liste, og en grøn prik viser, hvilke der er tændt.
+- **Fjernsynet starter selv – uden kode:** cast-listen viser også de fjernsyn, hjemmebasen har fundet (Chromecast/Google TV, LG og Samsung), og de computere, du har forbundet under Styring. Vælg et, så åbner det Jarvis og er forbundet med det samme – også fra iPhone. I Chrome på Android og computer kan du desuden vælge en Chromecast direkte i Chromes egen liste. Kræver Jarvis til Mac 1.7.2 på hjemmebasen (den opdaterer sig selv).
+- **Udvidet skærm:** træk et billede, en fil, et link eller markeret tekst ud til kanten af skærmen, og slip – så vises det på fjernsynet. Virker på telefon, iPad og computer.
+- **Mus og tastatur fra computeren:** musen glider over kanten og ind på fjernsynet, og tastaturet følger med. Før musen tilbage over kanten, eller tryk Esc. Første gang klikker du på den smalle kant; under Fjernsyn vælger du, om fjernsynet står til højre, til venstre eller over.
+- **Flere kan styre samtidig:** telefonen, iPad'en og computeren kan være forbundet til det samme fjernsyn på én gang.
+- **Fjernsynet husker sit login i 30 dage** i stedet for 12 timer. Gem Jarvis-siden som bogmærke eller startside på fjernsynet: så skal koden kun skrives første gang.
+
 ## v451 – Chatten på iPad: ingen blank side, sidste svar står lige over skrivefeltet
 
 - **Rettet:** Rapporterne fra iPad'en viste ca. 1.400 px tom plads under sidste svar. Pladsen blev målt mod skærmen, og Safari melder skrivefeltet en hel skærmhøjde for højt oppe, lige når chatten åbner. Nu måles den inde i skrivefeltet selv.

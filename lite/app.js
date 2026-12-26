@@ -1437,6 +1437,9 @@ function renderChat() {
     const omPlan = !img && !files.length && !!IH.planFromEarlier(conv.messages, text);
     let caseAsk = !img && !files.length && !omPlan ? detectCaseIntent(text) : null;
     // "Design en gearkasse på 3 kW", "konstruer en løftebuk til 1 ton" → Engineering Lab, uden AI
+    // "Find den sidste byggetegning, jeg bad om" → den åbner i Tegning
+    if (!caseAsk && !omPlan && !img && !files.length) { const TV = await import("./tegning-voice.js"), ft = (await import("./gor-det.js")).findTegning(text, TV.findCtx());
+      if (ft) { input.value = ""; grow(); conv.messages.push({ role: "user", content: text, ts: Date.now() }, { role: "assistant", content: ft.say, ts: Date.now(), instant: true, done: true }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50); save("conversations"); if (ft.ingen) { draw(); toBottom(true); return; } TV.wire({ go }); return void TV.aabnTegning(ft.id, ft.pane); } }
     const lab = !caseAsk && !omPlan && !img && !files.length ? tilLab(wish(text)) : null;
     if (lab) { input.value = ""; grow(); conv.messages.push({ role: "user", content: text, ts: Date.now() }, { role: "assistant", content: lab.tekst, ts: Date.now(), instant: true, done: true }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50); save("conversations"); return go("lab"); }
     // "Tegn et badeværelse på 2,4 x 2,5 m", "tegn en lejlighed på 75 m²", "lav et skur på 3 x 4 m" → Tegning, i de rigtige mål og uden AI
@@ -2560,9 +2563,10 @@ document.addEventListener("click", (e) => {
   // Fjernsyn: er denne enhed selv skærmen, så tag imod mus, tastatur og billeder fra telefonen. Ellers: knappen, der kaster siden op.
   try {
     if (localStorage.getItem("jarvis_tv")) (await import("./skaerm-tv.js")).startTv({ go, voiceTap, attach: (img) => { draft.img = img; go("chat"); } });
-    else { const tb = $("#tvBtn"), show = () => { try { tb.hidden = localStorage.getItem("jarvis_tv_has") !== "1"; } catch {} };
-      if (tb) { show(); document.addEventListener("jarvis:tv", show);
-        tb.onclick = async () => { if (tab === "skaerm") return; try { const n = await (await import("./skaerm-ui.js")).throwPage(tab); if (n) toast(`Viser denne side på ${n}`); else { show(); go("skaerm"); } } catch (e) { toast(e.message || "Kunne ikke nå fjernsynet"); } }; } }
+    else { const tb = $("#tvBtn"), show = () => { tb.hidden = !isConnected(); };          // cast-knappen: ét tryk, vælg fjernsyn, og siden er deroppe
+      if (tb) { show(); document.addEventListener("jarvis:tv", show); addEventListener("jarvis:loggedout", show);
+        tb.onclick = async () => { try { await (await import("./skaerm-ui.js")).castMenu(tb, tab, go); } catch (e) { toast(e.message || "Kunne ikke nå fjernsynet"); } }; }
+      import("./skaerm-udvid.js").then((U) => U.startUdvid()).catch((e) => console.warn("udvidet skærm:", e)); }   // træk ting ud til kanten, og lad musen glide over på fjernsynet
   } catch (e) { console.warn("fjernsyn:", e); }
   afterBoot?.then((q) => { if (q) dispatchEvent(new CustomEvent("jarvis:ask", { detail: q })); }).catch((e) => console.warn("bolig:", e));
   try { dropTempChats(); } catch {}

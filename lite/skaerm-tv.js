@@ -272,7 +272,7 @@ function handle(raw) {
     case "at": move(m.x * (innerWidth - 1), m.y * (innerHeight - 1)); break;
     case "tap": click(m.b, m.n); break;
     case "down": press(); break;
-    case "up": release(); break;
+    case "up": { const r = release(); if (m.click && r?.same && !r.was.right) { if (r.p.el.tagName === "SELECT" && !r.p.el.disabled && !r.p.el.multiple) pick(r.p.el); else { fire(r.p, "click", { detail: m.n }); if (m.n === 2) fire(r.p, "dblclick", { detail: 2 }); } } break; }   // en rigtig mus: slip = klik
     case "scroll": scroll(m.dx, m.dy); break;
     case "text": text(m.v); break;
     case "key": key(m); break;

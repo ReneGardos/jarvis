@@ -46,6 +46,20 @@ jobs:
         run: python lite/tests/tegning_ui.py && python lite/tests/cadnav_ui.py && python lite/tests/vaegtyper_ui.py && python lite/tests/omgivelser_ui.py
       - name: Tegning – fra adresse, luftfoto, markering rettes ind og grunden som ark (telefon, iPad og computer)
         run: python lite/tests/luft_ui.py
+  # Stemmen i Tegning: find sidste byggetegning, ret tegningen live, hop til sider og dele (falsk mikrofon)
+  tale-tegning:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Playwright + Chromium
+        run: |
+          pip install playwright==1.49.1
+          python -m playwright install --with-deps chromium
+      - name: Gør det, jeg siger
+        run: python lite/tests/gor_det_ui.py
   # Filerne kontrolleres af de rigtige programmer: IfcOpenShell (BIM), ezdxf (CAD), openpyxl (Excel) og pypdf
   arkitekt:
     runs-on: ubuntu-latest
