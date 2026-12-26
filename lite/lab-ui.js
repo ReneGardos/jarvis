@@ -28,7 +28,7 @@ const offs = (b, p) => { const A = skilt(b); if (!A) return null; return b.s.kom
 /** Åbn siden. ind: { type, param, tekst } – fx fra chatten. */
 export function renderLab(el, { go, ind } = {}) {
   host = el; gaa = go || gaa; view = null; if (ind?.aabn) sek = "oversigt"; if (KRAEVER.has(sek) && !akt()) sek = "oversigt";
-  host.innerHTML = `<div class="lab" id="labRod"></div>`; const rod = host.firstElementChild; rod.addEventListener("click", klik); rod.addEventListener("change", aendret); rod.addEventListener("input", skriver); rod.addEventListener("submit", send); if (!ind?.type || start(ind.type, ind.param || {}, ind.tekst || "").length || spoerg) vis();
+  host.innerHTML = `<div class="lab" id="labRod"></div>`; const rod = host.firstElementChild; rod.addEventListener("click", klik); rod.addEventListener("change", aendret); rod.addEventListener("input", skriver); rod.addEventListener("submit", send); if (ind?.fri) { sek = "oversigt"; ai("Konstruerer …", () => friMedAI(ind.tekst || "")); return; } if (!ind?.type || start(ind.type, ind.param || {}, ind.tekst || "").length || spoerg) vis();
 }
 export function start(type, param, tekst) {
   const m = O.mangler(type, param); spoerg = { type, param, tekst, m }; sek = "oversigt"; if (!m.length) opret(type, param, tekst); return m;

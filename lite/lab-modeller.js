@@ -157,19 +157,20 @@ const tl = (v, std, mi, ma) => { const x = Number(v); return Number.isFinite(x) 
 /** Renser en beskrivelse (fx fra AI'en): kun kendte former, tal i rimelige grænser, højst 60 dele. */
 export function rensFri(o) {
   o = o || {};
-  const dele = (Array.isArray(o.dele) ? o.dele : []).slice(0, 60).map((d) => { const f = ["kasse", "cylinder", "roer", "profil", "plade"].includes(d?.form) ? d.form : null; if (!f) return null; const at = [0, 1, 2].map((i) => tl(d.at?.[i], 0, -50000, 50000)), g = { navn: tx(d.navn, 40) || "Del", form: f, mat: MATERIALER[d.mat] ? d.mat : "s235", at, akse: ["x", "y", "z"].includes(d.akse) ? d.akse : "z", drej: tl(d.drej, 0, -360, 360), antal: round(tl(d.antal, 1, 1, 30)), trin: [0, 1, 2].map((i) => tl(d.trin?.[i], 0, -50000, 50000)) };
+  const dele = (Array.isArray(o.dele) ? o.dele : []).slice(0, 60).map((d) => { const f = ["kasse", "cylinder", "roer", "profil", "plade"].includes(d?.form) ? d.form : null; if (!f) return null; const at = [0, 1, 2].map((i) => tl(d.at?.[i], 0, -50000, 50000)), g = { navn: tx(d.navn, 40) || "Del", form: f, mat: MATERIALER[d.mat] ? d.mat : "s235", at, akse: ["x", "y", "z"].includes(d.akse) ? d.akse : "z", drej: tl(d.drej, 0, -360, 360), gruppe: tx(d.gruppe, 30), antal: round(tl(d.antal, 1, 1, 30)), trin: [0, 1, 2].map((i) => tl(d.trin?.[i], 0, -50000, 50000)) };
     if (f === "kasse") g.maal = [0, 1, 2].map((i) => tl(d.maal?.[i], 100, 0.5, 30000)); else if (f === "plade") { g.punkter = (d.punkter || []).slice(0, 60).map((q) => [tl(q?.[0], 0, -30000, 30000), tl(q?.[1], 0, -30000, 30000)]); g.h = tl(d.h, 10, 0.5, 5000); if (g.punkter.length < 3) return null; } else if (f === "profil") { g.profil = PROFILER[d.profil] ? d.profil : "IPE200"; g.h = tl(d.h, 1000, 1, 30000); } else { g.d = tl(d.d, 50, 0.5, 10000); g.h = tl(d.h, 100, 0.5, 30000); if (f === "roer") g.t = tl(d.t, 5, 0.2, g.d / 2 - 0.1); }
     if (f !== "roer" && f !== "profil") g.huller = (d.huller || []).slice(0, 60).map((q) => ({ x: tl(q.x, 0, -30000, 30000), y: tl(q.y, 0, -30000, 30000), d: tl(q.d, 10, 0.5, 5000) })); return g; }).filter(Boolean);
-  return { navn: tx(o.navn) || "Egen konstruktion", svar: tx(o.svar, 300), dele };
+  const beslag = (Array.isArray(o.beslag) ? o.beslag : []).slice(0, 30).map((q) => (Array.isArray(q) ? [tx(q[0], 70), typeof q[1] === "number" ? round(tl(q[1], 1, 1, 99999)) : tx(q[1], 20), tx(q[2], 90)] : [tx(q?.navn, 70), round(tl(q?.antal, 1, 1, 99999)), tx(q?.note, 90)])).filter((q) => q[0]);
+  return { navn: tx(o.navn) || "Egen konstruktion", svar: tx(o.svar, 300), dele, beslag };
 }
 function fri(p) {
-  const o = rensFri(p.model || {}), s = samling("fri", o.navn, { model: o }); if (!o.dele.length) throw new Error("Der er ingen dele at vise.");
+  const o = rensFri(p.model || {}), s = samling("fri", o.navn, { model: o }); const ens = new Map(); /* samme del skrevet to gange er stadig én position i styklisten */ if (!o.dele.length) throw new Error("Der er ingen dele at vise.");
   o.dele.forEach((d, i) => {
     const hul = (d.huller || []).map((q) => cirkel(q.d / 2, q.x, q.y)); let l;
     if (d.form === "kasse") l = { h: d.maal[2], ydre: rekt(d.maal[0], d.maal[1]), huller: hul }; else if (d.form === "plade") { let L = poly(d.punkter); if (flade(L).A < 0) L = poly([...d.punkter].reverse()); l = { h: d.h, ydre: L, huller: hul }; } else if (d.form === "profil") l = { h: d.h, ydre: profilKontur(d.profil) }; else l = { h: d.h, ydre: cirkel(d.d / 2), huller: d.form === "roer" ? [cirkel(d.d / 2 - d.t)] : hul };
-    const del = { id: `fri${i + 1}`, navn: d.navn, mat: d.mat, legemer: [lagLegeme([l])] }, R = RETNING[d.akse], Md = d.drej ? gange(R, drejOm([0, 0, 1], rad(d.drej))) : R; for (let k = 0; k < d.antal; k++) s.ny(del, add(d.at, d.trin, k), Md);
+    const noegle = JSON.stringify([d.navn, d.form, d.mat, d.maal, d.d, d.t, d.h, d.profil, d.punkter, d.huller]), del = ens.get(noegle) || ens.set(noegle, { id: `fri${i + 1}`, navn: d.navn, mat: d.mat, legemer: [lagLegeme([l])], note: [...new Set((d.huller || []).map((q) => q.d))].map((D) => `${d.huller.filter((q) => q.d === D).length} × hul Ø${tal(D)}`).join(", ") }).get(noegle), R = RETNING[d.akse], Md = d.drej ? gange(R, drejOm([0, 0, 1], rad(d.drej))) : R; for (let k = 0; k < d.antal; k++) s.ny(del, add(d.at, d.trin, k), Md, "", d.gruppe || "");
   });
-  s.advarsler.push("Fri model: kun geometri og vægt er regnet. Styrke er ikke eftervist."); return s;
+  s.beslag = o.beslag; s.advarsler.push("Fri model: kun geometri og vægt er regnet. Styrke er ikke eftervist."); return s;
 }
 
 export const SKABELONER = {

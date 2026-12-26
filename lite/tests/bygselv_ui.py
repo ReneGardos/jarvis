@@ -4,6 +4,7 @@
   2. Tegninger: målplan, skæreliste, opskæring, indkøb, samletrin og et delark vises og fylder ikke mere end skærmen.
   3. Ret et mål → tegningerne følger med. Hele sættet hentes som PDF.
   4. "tegn en carport" bliver i Tegning; med "skæreliste" kommer den i Labs med skråbånd og spær.
+  5. "lav produktionstegninger til en grill" → fri konstruktion (falsk AI) med emneliste, opskæring, indkøb og samletrin.
 Kør:  python lite/tests/bygselv_ui.py [mappe-til-skærmbilleder] [computer|telefon]
 """
 import asyncio, json, mimetypes, pathlib, sys
@@ -12,6 +13,7 @@ from playwright.async_api import async_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
 BASE = "http://localhost:5237/"
+GRILL = json.loads((ROOT / "tests" / "fri_eksempler.json").read_text(encoding="utf-8"))["grill"]
 
 
 async def serve(route):
@@ -29,7 +31,12 @@ async def run(p, name, viewport, touch):
     await page.route(BASE + "**", serve)
     await page.route("**/api/**", lambda r: r.fulfill(status=200, headers={"content-type": "application/json", "access-control-allow-origin": "*"}, body="{}"))
     await page.route("**/api/sync/**", lambda r: r.abort())   # en falsk server, der svarer tomt, får synkroniseringen til at tro, at projektet er slettet et andet sted
-    await page.route("**/api/chat", lambda r: r.fulfill(status=200, headers={"content-type": "text/event-stream", "access-control-allow-origin": "*"}, body="data: " + json.dumps({"text": '{"memories":[]}'}) + "\n\ndata: " + json.dumps({"done": {"finish": "stop"}}) + "\n\n"))
+    ai = []
+    async def chat(route):
+        m = json.loads(route.request.post_data or "{}").get("messages", []); sp = str(m[0].get("content")) if m else ""; out = '{"memories":[]}'
+        if "Du er konstruktør og tegner arbejdstegninger" in sp: ai.append(str(m[-1].get("content"))); out = json.dumps(GRILL, ensure_ascii=False)
+        await route.fulfill(status=200, headers={"content-type": "text/event-stream", "access-control-allow-origin": "*"}, body="data: " + json.dumps({"text": out}, ensure_ascii=False) + "\n\ndata: " + json.dumps({"done": {"finish": "stop"}}) + "\n\n")
+    await page.route("**/api/chat", chat)
     await page.goto(BASE + "index.html"); await page.wait_for_selector("[data-tab]", state="attached", timeout=90000)
     await page.evaluate("import('./app.js').then((a) => { window.__go = a.go; a.go('chat'); })"); await page.wait_for_selector("#input", timeout=30000)
     press = lambda sel: page.locator(sel).first.tap() if touch else page.locator(sel).first.click()
@@ -68,6 +75,12 @@ async def run(p, name, viewport, touch):
     await page.evaluate("window.__go('chat')"); await page.wait_for_selector("#input"); await page.fill("#input", "byg en carport på 3,6 x 6 m med skæreliste"); await page.press("#input", "Enter"); await klar(); q = await akt(); assert q["type"] == "carport" and q["nu"]["B"] == 3600, q; await shot("7-carport")
     await sek("tegninger"); assert "Sæt skråbånd i" in await ark("trin"); assert "Hak 45" in await ark("del-spaer"); await shot("8-spaer")
     await sek("beregning"); assert await page.locator(".lb-calc").count() >= 2; assert await page.locator(".lb-calc.nej").count() == 0; await shot("9-beregning")
+    # 5 – hvad som helst: en grill beskrevet af (en falsk) AI bliver til emneliste, opskæring, indkøb og samletrin
+    await page.evaluate("window.__go('chat')"); await page.wait_for_selector("#input"); await page.fill("#input", "lav produktionstegninger til en grill"); await page.press("#input", "Enter"); await klar(); g = await akt(); assert g["type"] == "fri" and "Kulgrill" in g["navn"], g["navn"]; assert ai and "grill" in ai[0], ai; await shot("10-grill")
+    await sek("tegninger"); valg = await page.locator("[data-tegn] option").evaluate_all("(o) => o.map((x) => x.value)")
+    for t in ["skaereliste", "opskaering", "indkoeb", "trin"]: assert t in valg, (t, valg)
+    e = await ark("skaereliste"); assert "emneliste" in e and "Rør Ø30×2" in e, e[:300]; await shot("11-emneliste")
+    assert "Brændkammer" in await ark("trin"); await shot("12-grilltrin"); assert "Maskinskrue M6" in await ark("indkoeb")
     assert not errors, errors
     await browser.close(); print(f"OK {name}")
 

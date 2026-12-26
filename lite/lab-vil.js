@@ -25,7 +25,7 @@ const erByg = (type) => BYG.some(([k]) => k === type);
 /** Skal chatten sende opgaven til Engineering Lab? Kun ved et tydeligt ønske om at konstruere noget, laboratoriet kan regne på. */
 export function vilLab(text) {
   const t = String(text || "").trim(); if (!t || t.length > 600) return null; if (/^(?:åbn|gå til|vis|open|go to|show)\s+(?:mit |my |the )?(?:engineering[ -]?lab|ingeniør(?:laboratori\w*|lab))\b/i.test(t) || /^engineering lab$/i.test(t)) return { aabn: true };
-  const type = typeI(t); if (!type || !VERBUM.test(t)) return null; if (/\?\s*$/.test(t) && !/^(?:kan|vil|can|could|would)\b/i.test(t)) return null;
+  const type = typeI(t); if (!type) return vilFri(t); if (!VERBUM.test(t)) return null; if (/\?\s*$/.test(t) && !/^(?:kan|vil|can|could|would)\b/i.test(t)) return null;
   if (/billede|logo|plakat|tekst om|artikel|video|picture|poster|på (?:huset|tegningen|taget)|i tegningen|bil(?:en|ens)?\b|cykel|car\b|bike/i.test(t)) return null;
   if (erByg(type)) { // en terrasse på huset og en carport til byggeansøgningen hører til i Tegning
     const hus = t.search(HUSORD), ord = t.search(BYG.find(([k]) => k === type)[1]); if (hus >= 0 && hus < ord) return null; if (/ansøgning|byggetilladelse|building permit/i.test(t)) return null; if (type === "carport" && !PRODUKTION.test(t)) return null;
@@ -33,12 +33,23 @@ export function vilLab(text) {
   if (type === "gearkasse" && !/gear(?:kasse|box|\s?reducer)|tandhjulsgear|reduktionsgear/i.test(t)) return null; if (type === "spaer" && /\bhus\b|house/i.test(t) && !/gitterspær|truss/i.test(t)) return null;
   return { type, param: tal(t, type) };
 }
+/**
+ * Hvad som helst andet – en grill, en robotarm, en trailer – når man beder om tegninger til at bygge efter, eller om at få det konstrueret.
+ * Labs lader AI'en beskrive delene, og koden bygger, måler og tegner dem. Huse, rum og plantegninger bliver i Tegning.
+ */
+const KONSTRUER = /^\s*(?:(?:hey |hej |ok )?jarvis[,:]?\s*)?(?:(?:kan|vil) du |jeg (?:vil|skal|ønsker)(?: gerne)? (?:have )?(?:dig til at )?|please |can you |i (?:want|need|would like) (?:to |you to )?)?(?:konstru|engineer)/i;
+function vilFri(t) {
+  if (!(VERBUM.test(t) && PRODUKTION.test(t)) && !KONSTRUER.test(t)) return null; if (/\?\s*$/.test(t) && !/^(?:kan|vil|can|could|would)\b/i.test(t)) return null;
+  if (HUSORD.test(t) || /garage|skur|værelse|badeværelse|køkken|rum(?:met)?(?![\p{L}])|billede|logo|plakat|tekst om|artikel|video|picture|poster|hjemmeside|website|app(?:en)?(?![\p{L}])|tilbud|faktura|ansøgning|på (?:huset|tegningen|taget)|i tegningen/iu.test(t)) return null;
+  if (t.replace(PRODUKTION, "").replace(/[^\p{L}]+/gu, " ").trim().split(" ").filter((o) => o.length > 2).length < 3) return null;   // der skal stå, hvad det er
+  return { type: "fri", param: {}, fri: true };
+}
 export const N = "(\\d+(?:[.,]\\d+)?)", num = (s) => Number(String(s).replace(",", "."));
 export const EN = { mm: 1, cm: 10, m: 1000, meter: 1000, metre: 1000, metres: 1000, meters: 1000 };
 /** Profilerne i lab-dele.js (testen holder øje med, at listerne er ens). */
 export const PROFILNAVNE = /^(?:IPE(?:80|1[02468]0|2[0247]0|3[036]0|400)|HEB(?:1[02468]0|200))$/;
 /** De tal, der altid skal kendes, i den rækkefølge man bliver spurgt. */
-export const KRAEVES = { gearkasse: { P: "effekt", n1: "omdrejninger ind", i: "udveksling" }, bjaelke: { L: "længde", g: "fast last", p: "nyttelast" }, spaer: { L: "spændvidde", v: "taghældning" }, loeftebuk: { last: "løftekapacitet", B: "fri bredde", H: "højde" }, kabinet: { L: "længde", B: "bredde", H: "højde" }, terrasse: { L: "længde", B: "dybde" }, carport: { B: "bredde", L: "længde" }, pergola: { B: "bredde", L: "længde" }, hegn: { L: "længde" }, hoejbed: { L: "længde", B: "bredde" }, arbejdsbord: { L: "længde" } };
+export const KRAEVES = { gearkasse: { P: "effekt", n1: "omdrejninger ind", i: "udveksling" }, bjaelke: { L: "længde", g: "fast last", p: "nyttelast" }, spaer: { L: "spændvidde", v: "taghældning" }, loeftebuk: { last: "løftekapacitet", B: "fri bredde", H: "højde" }, kabinet: { L: "længde", B: "bredde", H: "højde" }, terrasse: { L: "længde", B: "dybde" }, carport: { B: "bredde", L: "længde" }, pergola: { B: "bredde", L: "længde" }, hegn: { L: "længde" }, hoejbed: { L: "længde", B: "bredde" }, arbejdsbord: { L: "længde" }, fri: {} };
 export const manglerNavne = (type, param) => Object.entries(KRAEVES[type]).filter(([k]) => param[k] == null).map(([, n]) => n);
 /** Finder parametre i teksten til en bestemt konstruktion. Kun det, der faktisk står der. */
 export function tal(text, type) {

@@ -9,19 +9,31 @@ import { textWidth } from "./svg-pdf.js";
 const { max, min, ceil, hypot, round, abs } = Math, mm = (v) => tal(v, 0);
 export const SAVSNIT = 4;   // mm, der går til savklingen pr. snit
 
-/** Alt træ i konstruktionen, én linje pr. forskelligt stykke: { pos, navn, antal, b, h, L, snit, meter }. */
-export function traeliste(s) {
-  return s.stykliste.flatMap((r) => { const d = s.dele[r.del]; let t = d.trae; if (!t && mat(d.mat)?.trae && !d.koeb) { const [L, h, b] = d.hi.map((v, i) => v - d.lo[i]).sort((a, c) => c - a); t = { b: round(b), h: round(h), L: round(L), snit: "" }; } return t ? [{ pos: r.pos, del: r.del, navn: d.navn, antal: r.antal, b: t.b, h: t.h, L: t.L, snit: t.snit || "", meter: (r.antal * t.L) / 1000 }] : []; });
+export const STAALLAGER = [6000];   // stål- og aluminiumsprofiler handles typisk i 6 m
+/**
+ * Alt, der skal skæres til, én linje pr. forskelligt emne: { pos, del, navn, antal, slags, mat, tvaersnit, b, h, L, snit, meter }.
+ * slags: "trae" (kappes af lagerlængder), "stang" (rør, profiler og stænger), "plade" eller "emne" (drejes, fræses eller printes).
+ */
+export function emneliste(s) {
+  return s.stykliste.flatMap((r) => { const d = s.dele[r.del]; if (d.koeb || d.fast) return []; const m = mat(d.mat), ud = (o) => [{ pos: r.pos, del: r.del, navn: d.navn, antal: r.antal, mat: m?.navn || d.mat, snit: "", ...o, meter: (r.antal * o.L) / 1000 }];
+    let [L, h, b] = d.hi.map((v, i) => v - d.lo[i]).sort((a, c) => c - a).map((v) => round(v * 10) / 10);
+    if (d.trae || m?.trae) { const t = d.trae || { b: round(b), h: round(h), L: round(L), snit: "" }; return ud({ slags: "trae", tvaersnit: `${t.b}×${t.h}`, b: t.b, h: t.h, L: t.L, snit: t.snit || "" }); }
+    const q = d.legemer.length === 1 && d.legemer[0].lag?.length === 1 ? d.legemer[0].lag[0] : null, rund = q && q.ydre.every((g) => g.c && abs(g.r - q.ydre[0].r) < 1e-6 && hypot(g.c[0] - q.ydre[0].c[0], g.c[1] - q.ydre[0].c[1]) < 1e-6);
+    if (rund) { const D = round(q.ydre[0].r * 20) / 10, ri = q.huller?.length === 1 && q.huller[0].every((g) => g.c) ? q.huller[0][0].r : 0, l = round(q.h * 10) / 10, navn = ri ? `Rør Ø${tal(D, 1)}×${tal(D / 2 - ri, 1)}` : `Rund Ø${tal(D, 1)}`; return ud(l >= 3 * D ? { slags: "stang", tvaersnit: navn, b: D, h: D, L: l } : { slags: l <= 0.2 * D ? "plade" : "emne", tvaersnit: l <= 0.2 * D ? `Ø${tal(D, 1)}, t = ${tal(l, 1)}` : navn, b: l, h: D, L: max(D, l) }); }
+    if (b <= 0.2 * h && h > 60) return ud({ slags: "plade", tvaersnit: `t = ${tal(b, 1)}`, b, h, L });
+    return ud(L >= 3 * h ? { slags: "stang", tvaersnit: d.norm ? d.norm.replace(/^EN \d+ /, "") : `${tal(b, 1)}×${tal(h, 1)}`, b, h, L } : { slags: "emne", tvaersnit: `${tal(b, 1)}×${tal(h, 1)}`, b, h, L }); });
 }
+/** Alt træ i konstruktionen (skærelisten for byg selv). */
+export const traeliste = (s) => emneliste(s).filter((r) => r.slags === "trae");
 /**
  * Fordeler stykkerne på lagerlængder, så der købes mindst muligt (længste først, første plads der passer).
  * → [{ tvaersnit, b, h, planker: [{ lager, stk: [{ pos, L }], rest, antal }], koeb: [[lager, antal]], meter, spild }]
  */
-export function opskaering(liste, { lager = LAGER, snit = SAVSNIT } = {}) {
-  const maks = max(...lager), G = new Map();
-  for (const r of liste) { const k = `${r.b}×${r.h}`; if (!G.has(k)) G.set(k, { tvaersnit: k, b: r.b, h: r.h, stk: [] }); for (let i = 0; i < r.antal; i++) G.get(k).stk.push({ pos: r.pos, L: r.L }); }
+export function opskaering(liste, { lager = null, snit = SAVSNIT } = {}) {
+  const G = new Map();
+  for (const r of liste) { if (r.slags && r.slags !== "trae" && r.slags !== "stang") continue; const staal = r.slags === "stang", tv = r.tvaersnit || `${r.b}×${r.h}`, k = staal ? `${tv} · ${r.mat}` : tv; if (!G.has(k)) G.set(k, { tvaersnit: k, b: r.b, h: r.h, stk: [], lager: lager || (staal ? STAALLAGER : LAGER) }); for (let i = 0; i < r.antal; i++) G.get(k).stk.push({ pos: r.pos, L: r.L }); }
   return [...G.values()].sort((a, c) => c.b * c.h - a.b * a.h).map((g) => {
-    const B = []; for (const q of g.stk.sort((a, c) => c.L - a.L)) { if (q.L > maks) { B.push({ stk: [q], brugt: q.L, lang: true }); continue; } const b = B.find((x) => !x.lang && x.brugt + snit + q.L <= maks); if (b) { b.stk.push(q); b.brugt += snit + q.L; } else B.push({ stk: [q], brugt: q.L }); }
+    const B = [], lager = g.lager, maks = max(...lager); for (const q of g.stk.sort((a, c) => c.L - a.L)) { if (q.L > maks) { B.push({ stk: [q], brugt: q.L, lang: true }); continue; } const b = B.find((x) => !x.lang && x.brugt + snit + q.L <= maks); if (b) { b.stk.push(q); b.brugt += snit + q.L; } else B.push({ stk: [q], brugt: q.L }); }
     const ens = new Map(); for (const b of B) { b.lager = b.lang ? null : lager.find((l) => l >= b.brugt); b.rest = b.lang ? 0 : b.lager - b.brugt; const k = `${b.lager}|${b.stk.map((q) => `${q.pos}:${q.L}`).join()}`; if (ens.has(k)) ens.get(k).antal++; else ens.set(k, { lager: b.lager, stk: b.stk, rest: b.rest, antal: 1, lang: !!b.lang }); }
     const planker = [...ens.values()].sort((a, c) => (c.lager || 1e9) - (a.lager || 1e9) || c.antal - a.antal), K = new Map(); for (const b of planker) { const l = b.lager || b.stk[0].L; K.set(l, (K.get(l) || 0) + b.antal); }
     const koebt = planker.reduce((v, b) => v + (b.lager || b.stk[0].L) * b.antal, 0), brugt = g.stk.reduce((v, q) => v + q.L, 0);
@@ -54,39 +66,52 @@ function maalplan(s, m, format) {
 }
 
 // ---------------- Skæreliste og indkøb ----------------
+const SLAGS = { trae: "Kappes", stang: "Kappes", plade: "Skæres af plade", emne: "Bearbejdes" };
 function skaereark(s, m, liste, del, sider) {
-  const { ramme, tabel } = intern, A = new Ark("A3", `${s.navn} – skæreliste${sider > 1 ? ` ${del + 1}` : ""}`), r = liste.slice(del * 38, del * 38 + 38);
-  tabel(A, 13, 16, [["Pos.", 12], ["Antal", 14, 1], ["Benævnelse", 84], ["Tværsnit mm", 30], ["Kaplængde mm", 30, 1], ["I alt m", 22, 1], ["Tilskæring og bemærkning", 202]], r.map((q) => [q.pos, q.antal, q.navn, `${q.b} × ${q.h}`, mm(q.L), tal(q.meter, 1), [q.snit, s.dele[q.del].note?.replace(/^Kaplængde [\d.]+ mm\.?\s*/, "").replace(q.snit, "").replace(/^\.\s*/, "")].filter(Boolean).join(". ") || "Vinkelret kap i begge ender"]), 2.8, 5.4);
-  A.tekst("Kaplængden er det længste mål på stykket. Mærk hvert stykke med positionsnummeret, når det er kappet.", 14, A.h - 20, 2.6); ramme(A, { ...m, skala: "–", materiale: "Træ" }); return A;
+  const { ramme, tabel } = intern, kunTrae = liste.every((q) => q.slags === "trae"), A = new Ark("A3", `${s.navn} – ${kunTrae ? "skæreliste" : "emneliste"}${sider > 1 ? ` ${del + 1}` : ""}`), r = liste.slice(del * 38, del * 38 + 38), note = (q) => [q.snit, s.dele[q.del].note?.replace(/^Kaplængde [\d.]+ mm\.?\s*/, "").replace(q.snit, "").replace(/^\.\s*/, "")].filter(Boolean).join(". ");
+  if (kunTrae) tabel(A, 13, 16, [["Pos.", 12], ["Antal", 14, 1], ["Benævnelse", 84], ["Tværsnit mm", 30], ["Kaplængde mm", 30, 1], ["I alt m", 22, 1], ["Tilskæring og bemærkning", 202]], r.map((q) => [q.pos, q.antal, q.navn, `${q.b} × ${q.h}`, mm(q.L), tal(q.meter, 1), note(q) || "Vinkelret kap i begge ender"]), 2.8, 5.4);
+  else tabel(A, 13, 16, [["Pos.", 12], ["Antal", 14, 1], ["Benævnelse", 70], ["Materiale", 56], ["Tværsnit / tykkelse mm", 48], ["Råmål mm (l × b × t)", 52], ["Vægt kg", 20, 1], ["Fremstilling", 32], ["Bemærkning", 90]], r.map((q) => { const d = s.dele[q.del]; return [q.pos, q.antal, q.navn, q.mat, q.tvaersnit, `${tal(q.L, 1)} × ${tal(q.h, 1)} × ${tal(q.b, 1)}`, d.masse == null ? "–" : tal(d.masse, 2), SLAGS[q.slags], note(q)]; }), 2.8, 5.4);
+  A.tekst(kunTrae ? "Kaplængden er det længste mål på stykket. Mærk hvert stykke med positionsnummeret, når det er kappet." : "Råmål er emnets yderste mål uden tillæg til bearbejdning. Mærk hvert emne med positionsnummeret.", 14, A.h - 20, 2.6); ramme(A, { ...m, skala: "–", materiale: kunTrae ? "Træ" : "Se listen" }); return A;
 }
 function indkoebsark(s, m, plan) {
   const { ramme, tabel } = intern, A = new Ark("A3", `${s.navn} – indkøb`), tr = plan.flatMap((g) => g.koeb.map(([l, n], i) => [i ? "" : g.tvaersnit, mm(l), n, tal((l * n) / 1000, 1), i ? "" : `${tal(g.spild * 100, 0)} %`]));
-  A.tekst("Træ", 13, 17, 3.6, { fed: true }); const y = tabel(A, 13, 20, [["Tværsnit mm", 30], ["Længde mm", 26, 1], ["Antal", 16, 1], ["I alt m", 20, 1], ["Rest", 18, 1]], tr.slice(0, 38), 2.8, 5.4);
-  A.tekst(`I alt ${tal(plan.reduce((v, g) => v + g.meter, 0), 1)} løbende meter. Køb 5–10 % ekstra til fejl og knaster.`, 13, min(y + 6, A.h - 20), 2.6);
-  A.tekst("Beslag, skruer og andet", 133, 17, 3.6, { fed: true }); tabel(A, 133, 20, [["Benævnelse", 110], ["Antal", 26, 1], ["Bemærkning", 138]], (s.beslag || []).slice(0, 38).map(([n, a, b]) => [n, typeof a === "number" ? `${mm(a)} stk.` : a, b || ""]), 2.8, 5.4);
-  A.tekst("Skruer og beslag er forslag og er ikke beregnet. Brug rustfri eller varmgalvaniserede dele udendørs.", 133, A.h - 20, 2.6); ramme(A, { ...m, skala: "–", materiale: "–" }); return A;
+  A.tekst("Træ, rør og profiler", 13, 17, 3.6, { fed: true }); const y = tabel(A, 13, 20, [["Tværsnit mm", 42], ["Længde mm", 22, 1], ["Antal", 14, 1], ["I alt m", 18, 1], ["Rest", 14, 1]], tr.slice(0, 38), 2.8, 5.4);
+  A.tekst(`I alt ${tal(plan.reduce((v, g) => v + g.meter, 0), 1)} løbende meter. Køb lidt ekstra til fejl.`, 13, min(y + 6, A.h - 20), 2.6);
+  A.tekst("Beslag, skruer og indkøbte dele", 143, 17, 3.6, { fed: true }); tabel(A, 143, 20, [["Benævnelse", 106], ["Antal", 26, 1], ["Bemærkning", 132]], [...(s.beslag || []), ...s.stykliste.filter((r) => s.dele[r.del].koeb || s.dele[r.del].fast).map((r) => [r.navn, r.antal, r.norm || r.note || ""])].slice(0, 38).map(([n, a, b]) => [n, typeof a === "number" ? `${mm(a)} stk.` : a, b || ""]), 2.8, 5.4);
+  A.tekst("Skruer og beslag er forslag og er ikke beregnet. Brug rustfri eller varmgalvaniserede dele udendørs.", 143, A.h - 20, 2.6); ramme(A, { ...m, skala: "–", materiale: "–" }); return A;
 }
 /** Rækkerne i opskæringsplanen, delt på sider: overskrift pr. tværsnit og én række pr. forskelligt snitmønster. */
 const RAEKKER = 30, opRaekker = (plan) => plan.flatMap((g) => [{ g }, ...g.planker.map((b) => ({ b, g }))]);
 function opskaeringsark(s, m, plan, side, sider) {
-  const { ramme } = intern, A = new Ark("A3", `${s.navn} – opskæring${sider > 1 ? ` ${side + 1}` : ""}`), R = opRaekker(plan).slice(side * RAEKKER, (side + 1) * RAEKKER), x0 = 52, bw = A.w - 10 - 44 - x0, kx = bw / max(...LAGER, ...plan.flatMap((g) => g.planker.map((b) => b.lager || b.stk[0].L))); let y = 20;
+  const { ramme } = intern, A = new Ark("A3", `${s.navn} – opskæring${sider > 1 ? ` ${side + 1}` : ""}`), R = opRaekker(plan).slice(side * RAEKKER, (side + 1) * RAEKKER), x0 = 52, bw = A.w - 10 - 44 - x0, kx = bw / max(...LAGER, ...STAALLAGER, ...plan.flatMap((g) => g.planker.map((b) => b.lager || b.stk[0].L))); let y = 20;
   for (const r of R) {
-    if (!r.b) { A.tekst(`${r.g.tvaersnit} mm`, 13, y + 3.4, 3.4, { fed: true }).tekst(`${tal(r.g.meter, 1)} m købes · ${tal(r.g.spild * 100, 0)} % rest`, 50, y + 3.4, 2.6); y += 7.2; continue; }
+    if (!r.b) { A.tekst(/·/.test(r.g.tvaersnit) ? r.g.tvaersnit : `${r.g.tvaersnit} mm`, 13, y + 3.4, 3.4, { fed: true }).tekst(`${tal(r.g.meter, 1)} m købes · ${tal(r.g.spild * 100, 0)} % rest`, 13 + textWidth(/·/.test(r.g.tvaersnit) ? r.g.tvaersnit : `${r.g.tvaersnit} mm`, 3.4, true) + 8, y + 3.4, 2.6); y += 7.2; continue; }
     const b = r.b, l = b.lager || b.stk[0].L; A.tekst(`${b.antal} × ${b.lang ? "special" : ""} ${mm(l)}`.replace("  ", " "), 13, y + 3.6, 2.8); A.boks(x0, y, l * kx, 5, "synlig"); let x = x0;
     for (const q of b.stk) { const w = q.L * kx; x += w; if (x < x0 + l * kx - 0.2) A.linje([[x, y], [x, y + 5]], "synlig"); const t = `${q.pos} · ${mm(q.L)}`, kt = String(q.pos); if (textWidth(t, 2.5) < w - 1.5) A.tekst(t, x - w / 2, y + 3.4, 2.5, { anker: "middle" }); else if (textWidth(kt, 2.3) < w - 0.8) A.tekst(kt, x - w / 2, y + 3.3, 2.3, { anker: "middle" }); x += SAVSNIT * kx; }
     const rx = min(x, x0 + l * kx), re = x0 + l * kx; for (let h = rx + 1.2; h < re + 5; h += 1.6) { const a = [max(rx, h - 5), y + 5 - (max(rx, h - 5) - (h - 5))], c = [min(re, h), y + (h - min(re, h))]; if (c[0] > a[0] + 0.05) A.linje([a, c], "skrav"); }
     A.tekst(b.lang ? "Længere end lagerlængder – bestilles i mål eller samles" : `rest ${mm(b.rest)}`, re + 2, y + 3.6, 2.4); y += 7.2;
   }
-  A.tekst(`Tallet i hvert stykke er positionsnummer · kaplængde i mm. Der er regnet ${SAVSNIT} mm til hvert savsnit. Skraveret er rest. Lagerlængder: ${LAGER.map((l) => tal(l / 1000, 1)).join(" – ")} m.`, 14, A.h - 20, 2.6);
+  A.tekst(`Tallet i hvert stykke er positionsnummer · kaplængde i mm. Der er regnet ${SAVSNIT} mm til hvert savsnit. Skraveret er rest. Lagerlængder: træ ${LAGER.map((l) => tal(l / 1000, 1)).join(" – ")} m, stål og aluminium ${tal(STAALLAGER[0] / 1000, 0)} m.`, 14, A.h - 20, 2.6);
   ramme(A, { ...m, skala: "Ikke i mål", materiale: "Træ" }); return A;
 }
 
 // ---------------- Samletrin: konstruktionen bygget op ét trin ad gangen ----------------
-const PR_ARK = 6;
+const PR_ARK = 6, grp = (c) => c.trin ?? c.gruppe;
+/**
+ * Trinene i samlingen: [[gruppe, titel, tekst]]. Har konstruktionen ikke selv en rækkefølge, bygges den nedefra og op, én slags del ad gangen
+ * (eller efter de grupper, delene er mærket med).
+ */
+export function trinAf(s) {
+  if (s.trin?.length) return s.trin;
+  const G = new Map(), maerket = s.komp.some((c) => c.gruppe); for (const c of s.komp) { const k = maerket ? c.gruppe || "Øvrige dele" : c.del; if (!G.has(k)) G.set(k, { k, z: 1e9, navn: maerket ? k : s.dele[c.del].navn, komp: [] }); const g = G.get(k); g.z = min(g.z, c.lo[2]); g.komp.push(c); }
+  let L = [...G.values()]; if (!maerket) L.sort((a, b) => a.z - b.z); if (L.length > 12) { const rest = L.slice(11); L = [...L.slice(0, 11), { k: "resten", navn: "De sidste dele", komp: rest.flatMap((g) => g.komp) }]; }
+  for (const g of L) for (const c of g.komp) c.trin = g.k;
+  return L.map((g, i) => [g.k, maerket || g.k === "resten" ? g.navn : `Montér ${g.navn.toLowerCase()}`, i ? "Sæt delene på plads som vist, og fastgør dem, før næste trin." : "Begynd med disse dele på et plant underlag."]);
+}
 function trinark(s, m, format, side, sider) {
-  const { ramme, ting } = intern, A = new Ark(format, `${s.navn} – sådan samles den${sider > 1 ? ` ${side + 1}` : ""}`), T = s.trin.slice(side * PR_ARK, (side + 1) * PR_ARK), kol = A.w >= 400 ? 3 : 2, rk = ceil(PR_ARK / kol), cw = (A.w - 20) / kol, ch = (A.h - 20 - FELT - 4) / rk, hel = projicer(ting(s), SYN.iso, { felt: 500 }), mx = (hel.lo[0] + hel.hi[0]) / 2, my = (hel.lo[1] + hel.hi[1]) / 2, th = 24, k = min((cw - 12) / (hel.hi[0] - hel.lo[0]), (ch - th - 12) / (hel.hi[1] - hel.lo[1]));
+  const { ramme, ting } = intern, A = new Ark(format, `${s.navn} – sådan samles den${sider > 1 ? ` ${side + 1}` : ""}`), alle = trinAf(s), T = alle.slice(side * PR_ARK, (side + 1) * PR_ARK), kol = A.w >= 400 ? 3 : 2, rk = ceil(PR_ARK / kol), cw = (A.w - 20) / kol, ch = (A.h - 20 - FELT - 4) / rk, hel = projicer(ting(s), SYN.iso, { felt: 500 }), mx = (hel.lo[0] + hel.hi[0]) / 2, my = (hel.lo[1] + hel.hi[1]) / 2, th = 24, k = min((cw - 12) / (hel.hi[0] - hel.lo[0]), (ch - th - 12) / (hel.hi[1] - hel.lo[1]));
   T.forEach(([gr, titel, tekst], i) => {
-    const nr = side * PR_ARK + i, x = 10 + (i % kol) * cw, y = 10 + Math.floor(i / kol) * ch, cx = x + cw / 2, cy = y + 6 + (ch - th - 6) / 2, P = (p) => [cx + (p[0] - mx) * k, cy - (p[1] - my) * k], foer = new Set(s.trin.slice(0, nr).map((q) => q[0])), gl = s.komp.filter((c) => foer.has(c.gruppe)), ny = s.komp.filter((c) => c.gruppe === gr);
+    const nr = side * PR_ARK + i, x = 10 + (i % kol) * cw, y = 10 + Math.floor(i / kol) * ch, cx = x + cw / 2, cy = y + 6 + (ch - th - 6) / 2, P = (p) => [cx + (p[0] - mx) * k, cy - (p[1] - my) * k], foer = new Set(alle.slice(0, nr).map((q) => q[0])), gl = s.komp.filter((c) => foer.has(grp(c))), ny = s.komp.filter((c) => grp(c) === gr);
     if (i % kol) A.linje([[x, y + 3], [x, y + ch - 3]], "tynd"); if (i >= kol) A.linje([[x + 3, y], [x + cw - 3, y]], "tynd");
     if (gl.length) for (const l of projicer(ting({ ...s, komp: gl }), SYN.iso, { felt: 500 }).streger) A.linje(l.map(P), "tynd");
     if (ny.length) for (const l of projicer(ting({ ...s, komp: ny }), SYN.iso, { felt: 500 }).streger) A.linje(l.map(P), "ramme");
@@ -141,14 +166,18 @@ export function traedelark(s, id, m, format = "A3") {
   N.forEach((tx, i) => A.tekst(tx, 14, A.h - 20 - 4.4 * (N.length - 1 - i), 2.8)); ramme(A, { ...m, skala: skalaNavn(k), materiale: mat(d.mat)?.navn }); return A;
 }
 
-/** De ekstra ark til en konstruktion af træ: [[id, navn, (meta) => Ark]]. Tom liste, hvis der ikke er træ i den. */
+/**
+ * De ekstra ark til noget, man selv bygger: [[id, navn, (meta) => Ark]].
+ * Træ får skæreliste, opskæring, indkøb og samletrin. Frie konstruktioner (grill, robotarm …) får emneliste med alle materialer,
+ * opskæring af rør og profiler, indkøb og samletrin. Maskinskabelonerne har deres egne ark og får ingen herfra.
+ */
 export function produktionsark(s, format = "A3") {
-  const liste = traeliste(s); if (!liste.length) return [];
-  let plan = null; const P = () => (plan ||= opskaering(liste)), ns = ceil(liste.length / 38), no = ceil(opRaekker(P()).length / RAEKKER), nt = s.trin?.length ? ceil(s.trin.length / PR_ARK) : 0, f = format === "A4" ? "A3" : format, ud = [];
+  const alle = emneliste(s), trae = alle.filter((q) => q.slags === "trae"), fri = s.type === "fri" || s.bygSelv, liste = fri && alle.some((q) => q.slags !== "trae") ? alle : trae; if (!liste.length) return [];
+  let plan = null; const P = () => (plan ||= opskaering(liste)), ns = ceil(liste.length / 38), no = ceil(opRaekker(P()).length / RAEKKER), nt = fri && s.komp.length > 1 ? ceil(trinAf(s).length / PR_ARK) : 0, f = format === "A4" ? "A3" : format, ud = [], navn = liste === trae ? "Skæreliste" : "Emneliste";
   if (s.afsaet || s.koter) ud.push(["maalplan", "Målplan", (m) => maalplan(s, m, f)]);
-  for (let i = 0; i < ns; i++) ud.push([`skaereliste${i ? i + 1 : ""}`, ns > 1 ? `Skæreliste ${i + 1}` : "Skæreliste", (m) => skaereark(s, m, liste, i, ns)]);
+  for (let i = 0; i < ns; i++) ud.push([`skaereliste${i ? i + 1 : ""}`, ns > 1 ? `${navn} ${i + 1}` : navn, (m) => skaereark(s, m, liste, i, ns)]);
   for (let i = 0; i < no; i++) ud.push([`opskaering${i ? i + 1 : ""}`, no > 1 ? `Opskæring ${i + 1}` : "Opskæring", (m) => opskaeringsark(s, m, P(), i, no)]);
-  ud.push(["indkoeb", "Indkøb", (m) => indkoebsark(s, m, P())]);
+  if (P().length || s.beslag?.length || s.stykliste.some((r) => s.dele[r.del].koeb)) ud.push(["indkoeb", "Indkøb", (m) => indkoebsark(s, m, P())]);
   for (let i = 0; i < nt; i++) ud.push([`trin${i ? i + 1 : ""}`, nt > 1 ? `Samletrin ${i + 1}` : "Samletrin", (m) => trinark(s, m, f, i, nt)]);
   return ud;
 }

@@ -75,6 +75,16 @@ Regler:
 - Gamle skabeloner med træ (gitterspær) og frie modeller i træ får også skæreliste og opskæring; målene tages da fra delens yderste mål.
 - Carport kommer kun i Labs fra chatten, når der står skæreliste, produktionstegning eller lignende. Ellers tegner Tegning den som plan.
 
+### Hvad som helst (fri konstruktion)
+
+"lav produktionstegninger til en grill", "konstruer en robotarm": `vilFri` i `lab-vil.js` sender ønsket til Labs som `{ type: "fri", fri: true }`, og `friMedAI` lader AI'en beskrive delene (`FRI_PROMPT`).
+Der skal stå et ord fra `PRODUKTION` eller verbet konstruer/engineer. "Tegn/byg en grill" går stadig til 3D-værkstedet, og huse, rum og plantegninger til Tegning.
+- Delene kan have `gruppe` (trin i samlingen), og svaret kan have `beslag` (det, der købes færdigt). Begge renses i `rensFri`. Ens dele får én position.
+- `emneliste(s)` deler emnerne i træ, stang (rør, profiler, flad- og rundstål), plade og emne. `opskaering` lægger stang på `STAALLAGER` (6 m) og træ på `LAGER`.
+- `trinAf(s)`: konstruktionens egne trin, ellers grupperne i den rækkefølge, de står, ellers nedefra og op – højst 12 trin.
+- Eksempler til test: `lite/tests/fri_eksempler.json` (grill og robotarm). De er skrevet i hånden; et rigtigt AI-svar er ikke prøvet.
+- Robotarmen er dele, der kan fremstilles – ikke kinematik, motorvalg eller styring.
+
 Ikke bygget: skur og legehus som skelet, trapper, møbler med samlinger (tapper, dyvler), tagplader som dele, CSV af skærelisten.
 Ikke prøvet: rigtig telefon, og ingen tømrer har set tegningerne.
 

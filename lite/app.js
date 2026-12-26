@@ -641,6 +641,7 @@ const genOpts = (bot, { onToken, onThink, max_tokens = 4096 }) => ({
 /** "Design en gearkasse på 3 kW" → Engineering Lab. Giver svaret til samtalen, eller null, hvis det ikke er en opgave til laboratoriet. */
 export function tilLab(text) {
   const v = vilLab(text); if (!v || serverAccess("lab") === false) return null; go._lab = { ...v, tekst: text }; if (v.aabn) return { tekst: "Engineering Lab er åbent." };
+  if (v.fri) return { tekst: "Jeg konstruerer den i Labs nu: hver del for sig i 3D. Under Tegninger ligger samling, eksploderet tegning, emneliste, opskæring, indkøb, samletrin og et ark pr. del. Målene er et forslag, og styrken er ikke regnet – få en fagperson til at se det igennem, før du bygger." };
   const m = manglerNavne(v.type, v.param); return { tekst: m.length ? `Jeg har åbnet Engineering Lab. Jeg mangler ${m.join(", ").replace(/, ([^,]*)$/, " og $1")} – felterne er udfyldt med et forslag, du kan rette.` : "Jeg har konstrueret den i Engineering Lab med 3D-model, tegninger, beregninger og stykliste. Tallene er foreløbige og skal kontrolleres af en fagperson, før noget bygges." };
 }
 export async function tegnObjekt(text) {
