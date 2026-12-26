@@ -52,7 +52,7 @@ async def run(p, name, viewport, touch):
     klar = lambda: page.wait_for_selector("#lb3d[data-klar='1'] canvas", timeout=90000)
     akt = lambda: page.evaluate("import('./core.js').then(({ state }) => { const p = state.lab.find((x) => x.id === state.settings.labAktiv); return { ...p, nu: p.ver[p.cur].param }; })")
     async def shot(n):
-        await page.wait_for_timeout(450)   # sideskiftets bevægelse skal være slut
+        await page.wait_for_timeout(450); await page.wait_for_function("!document.querySelector('.vt-enter')?.getAnimations().some((a) => a.playState === 'running')", timeout=20000, polling=100)   # sideskiftets bevægelse skal være slut
         w = await page.evaluate("[document.documentElement.scrollWidth, innerWidth]"); assert w[0] <= w[1] + 1, (name, n, w, await page.evaluate("[...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 6).map((e) => e.tagName + '.' + e.className + ' ' + Math.round(e.getBoundingClientRect().right))"))
         if SHOTS: await page.wait_for_timeout(700); await page.screenshot(path=str(SHOTS / f"{name}-{n}.png"))
     async def hent(sel, ms=90000):
@@ -108,7 +108,9 @@ async def run(p, name, viewport, touch):
     await sek("oversigt"); await page.fill("[data-form='nyt'] input", "en havebænk til to personer"); await page.press("[data-form='nyt'] input", "Enter"); await klar(); q = await akt(); assert q["type"] == "fri" and len(q["nu"]["model"]["dele"]) == 2 and await page.get_attribute("#lb3d", "data-dele") == "3", q; await shot("15-fri")
     for t, k in [("Lav et gitterspær med 9 m spænd og 30 graders hældning", "spaer"), ("Konstruer en løftebuk til 800 kg, 3 m bred og 2,8 m høj", "loeftebuk"), ("Design et kabinet på 140 x 90 x 50 mm", "kabinet"), ("byg en stålbjælke IPE240 på 5 m, egenlast 2 kN/m og nyttelast 5 kN/m", "bjaelke")]:
         await page.evaluate("window.__go('chat')"); await page.wait_for_selector("#input"); await page.fill("#input", t); await page.press("#input", "Enter"); await klar(); q = await akt(); assert q["type"] == k, (t, q["type"]); await shot(f"16-{k}"); await sek("tegninger"); await page.wait_for_selector("#lbArk svg", timeout=60000)
-    await sek("oversigt"); await page.wait_for_function("document.querySelectorAll('.lb-liste li').length === 7", timeout=60000, polling=250)
+    await sek("oversigt"); 
+    try: await page.wait_for_function("document.querySelectorAll('.lb-liste li').length === 7", timeout=30000, polling=250)
+    except Exception: raise AssertionError(await page.evaluate("import('./core.js').then(({ state }) => ({ side: document.querySelector('#labRod')?.dataset.side, fane: document.body.dataset.tab, li: document.querySelectorAll('.lb-liste li').length, p: state.lab.map((x) => [x.nr, x.type, x.beskrivelse, x.createdAt]) }))"))
     await page.wait_for_selector("#lbHero[data-klar='1'] canvas", timeout=60000); y0 = await page.evaluate("window.__lab.view.V.yaw"); await page.wait_for_timeout(500); assert await page.evaluate("window.__lab.view.V.yaw") != y0
     await page.wait_for_function("document.querySelectorAll('.lb-mini img').length >= 12", timeout=90000); await shot("17-oversigt"); await page.evaluate("scrollTo(0, 700)"); await shot("18-oversigt-2"); await page.evaluate("scrollTo(0, 0)")
     # 7 – egen afdeling: Jarvis' egen top og bundlinje er væk, og Labs har sin egen del i menuen

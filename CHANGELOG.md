@@ -1,7 +1,7 @@
 # Changelog
 
-## App v438 – Jarvis Labs: ingeniørafdelingen får sin egen plads
-- **Egen afdeling:** Engineering Lab hedder nu Jarvis Labs og fylder hele skærmen med egen top og egen bundmenu (Hjem, Værksted, Ny, Analyse, Alt). I Værktøjer har den sin egen del med otte indgange, også hvis du selv har indrettet menuen.
+## App v440 – Jarvis Labs: ingeniørafdelingen får sin egen plads
+- **Egen afdeling:** Engineering Lab hedder nu Jarvis Labs og fylder hele skærmen med egen top og egen bundmenu (Hjem, Værksted, Ny, Analyse, Alt). I Værktøjer har den sin egen del med otte indgange, lige under Teknik, også hvis du selv har indrettet menuen.
 - **3D fylder skærmen på telefonen.** Målene ligger i et ark, der trækkes op og ned. Terningen i hjørnet viser og skifter synsvinkel.
 - **Skydere på målene:** modellen bygges om og regnes igen, mens du trækker. Når du slipper, bliver det én revision, som kan fortrydes.
 - **3D-styrke (FEM):** tryk på de flader, der holdes fast, og dem, kraften virker på. Resultatet er et farvekort over spænding eller flytning, sikkerhed mod flydning og laveste egensvingning. Regnes i baggrunden på enheden. Prøvet mod teorien for udkraget bjælke (0,3 %), egensvingning (0,2 %), rør i træk (2 % på længden) og plade med hul (3-20 % på spændingen, efter hvor fint nettet er).
@@ -10,6 +10,12 @@
 - **Forsiden** viser din seneste konstruktion som levende hologram, og projekter og skabeloner har rigtige 3D-billeder.
 - Status er stadig foreløbig: en fagperson skal kontrollere og godkende, før noget bygges.
 
+## App v439 – Tegning: næste skridt, frihånd, bedre fang og mørkt udseende
+- **Næste skridt:** Jarvis ser på tegningen og foreslår det næste – ét tryk udfører det, og forslaget vises stiplet på planen først. Luk rummet midt i en række vægge (Tab på computer), dør til et rum uden dør, vindue der giver nok dagslys, luk et hul, forlæng en løs væg, sæt vinduet midt i væggen eller ét mere magen til. "Spørg Jarvis" henter flere forslag fra AI'en. Virker uden net.
+- **Frihånd** (Væg → Frihånd, eller bare en pen): tegn en streg, og den bliver en lige væg. Runding = rum, kort streg over en væg = dør, streg langs en væg = vindue, kruseduller = slet. Med en pen tegner du; fingeren flytter planen.
+- **Fang:** skæring mellem vægge, vinkelret fra startpunktet, og stiplede hjælpelinjer, når du står i flugt med et hjørne.
+- **Mørk som resten af appen:** Tegning er ikke længere lys, når resten af Jarvis er mørk. Det lyse udseende kan slås til under Lag → Lyst udseende, og valget huskes.
+- Alt tre kan slås fra under Lag. Plan for resten af tegningsdelen: `docs/TEGNING_PLAN.md`.
 ## App v437 – Tegning: detaljerede komponenter, komponentark i tegningssættet og rigtige AutoCAD-filer
 - **Frontstile:** glat, ramme (shaker), kassette, lameller eller glas på skabe, skydeskabe, kommoder, køkkener og vaskemøbler. Ses i 3D, vægopslag, arbejdstegning, foto og BIM.
 - **Bordplader:** mørk eller hvid laminat, massiv eg, lys eller mørk sten og rustfrit stål.

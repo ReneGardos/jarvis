@@ -62,14 +62,14 @@ export function pinTeknik(layout, cat = "Teknik og reparation", tools = ["teknik
   return true;
 }
 
-/** Ingeniørafdelingen fik sin egen del i menuen. Samles ÉN gang lige under Web og apps, også i en menu, brugeren selv har indrettet.
+/** Ingeniørafdelingen fik sin egen del i menuen. Samles ÉN gang lige under Web og Teknik, også i en menu, brugeren selv har indrettet.
  *  Bagefter bestemmer brugeren igen selv. Ren funktion (muterer layout). */
 export function pinLabs(layout, cat = "Jarvis Labs", tools = ["lab", "labny", "labstyrke", "labopt", "labtegn", "labregn", "labmat", "labhold"]) {
   if (layout.labsPinned) return false;
   layout.labsPinned = true;
   layout.hidden = (layout.hidden || []).filter((t) => !tools.includes(t));
   for (const k of Object.keys(layout.order || {})) layout.order[k] = layout.order[k].filter((t) => !tools.includes(t));
-  if (layout.catOrder?.length) { const o = layout.catOrder.filter((c) => c !== cat); o.splice(o[0] === "Web og apps" ? 1 : 0, 0, cat); layout.catOrder = o; }
+  if (layout.catOrder?.length) { const o = layout.catOrder.filter((c) => c !== cat); const efter = Math.max(o.indexOf("Web og apps"), o.indexOf("Teknik og reparation")); o.splice(efter + 1, 0, cat); layout.catOrder = o; }
   return true;
 }
 
