@@ -1,6 +1,6 @@
 # Changelog
 
-## App v447 – Jarvis Labs: ingeniørafdelingen får sin egen plads
+## App v448 – Jarvis Labs: ingeniørafdelingen får sin egen plads
 - **Egen afdeling:** Engineering Lab hedder nu Jarvis Labs og fylder hele skærmen med egen top og egen bundmenu (Hjem, Værksted, Ny, Analyse, Alt). I Værktøjer har den sin egen del, "Ingeniørafdeling", lige under Teknik, med otte indgange og 3D-print, også hvis du selv har indrettet menuen.
 - **3D fylder skærmen på telefonen.** Målene ligger i et ark, der trækkes op og ned. Terningen i hjørnet viser og skifter synsvinkel.
 - **Skydere på målene:** modellen bygges om og regnes igen, mens du trækker. Når du slipper, bliver det én revision, som kan fortrydes.
@@ -10,6 +10,14 @@
 - **Nye konstruktioner:** planetgear med tre planeter (tænderne er kontrolleret for sammenstød, mens gearet drejer), rørsamling med PN16-flanger og vægkonsol i ét stykke.
 - **Forsiden** viser din seneste konstruktion som levende hologram, og projekter og skabeloner har rigtige 3D-billeder.
 - Status er stadig foreløbig: en fagperson skal kontrollere og godkende, før noget bygges.
+
+## App v447 – Design: egne materialer, nye idéer, udstyr, vurdering og designark
+- **Forslag og facade** (Tegning → Design): ni designs tegnet på dit eget hus, flere materialer på samme hus, RAL-farver, sokkel, murstik, skodder, gesims og ønsker skrevet med ord.
+- **Nye idéer:** vælg fx Mørkt, Billigst eller Mindst vedligehold, lås det, du vil beholde, og få seks designs ad gangen.
+- **Udstyr på facaden:** felter mellem vinduer, altankasser, markiser, espalier, lamper, baldakin, husnummer, værn og bånd mellem etagerne. Ses på facader, i 3D og på fotobilleder.
+- **Vurdering:** point for ro og balance, rettelser i ét tryk og prisen over 50 år med vedligehold.
+- **Sammenlign:** to designs med en skyder og en tabel. **Designark:** ét A3-ark som PDF med facader, prøver, m² og farvekoder.
+- Facaden kan ses om aftenen, og vinduer på 1. sal kan rettes ved at trykke på dem.
 
 ## v445 – 3D-værksted: naturtro dyr, mennesker og biler
 
