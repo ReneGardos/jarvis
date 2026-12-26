@@ -1,12 +1,20 @@
 # Changelog
 
-## App v431 – Tegningerne til byggeansøgningen er gået efter, ark for ark
+## App v432 – Tegningerne til byggeansøgningen er gået efter, ark for ark
 - **Samme højder overalt:** på vinkelhuse og huse med tilbygning viste snit, facader og ansøgning forskellige højder. Nu er de ens, og snittet lægges aldrig midt i en væg.
 - **Nyt ark A-02:** huset set mod skel med det skrå højdegrænseplan, arealer før og efter og regnestykket for bebyggelsesprocenten. Hele taget kontrolleres punkt for punkt.
 - **Nyt ark A-50:** redningsåbninger, udgange, røgalarmer og dagslys for hvert rum. Mangler noget, siger tjeklisten det.
 - **Læsbare tegninger:** større mål og rumnavne i 1:100, tagplan i ansøgningssættet, koter for fundament og åbninger, og højder målt fra terræn.
 - **Tilbygninger:** nyt og eksisterende er tydeligt markeret på situationsplan og facader. Vinduer, der ville sidde bag tilbygningens væg, rykkes eller mures til, og Jarvis siger det.
 - **Rettet:** vinduer oven i hinanden, ydermål som 15.999 mm, indervægge der gik ind i isoleringen, spær uden for taget på vinkelhuse, og nye huse fik ventilation som i 1975.
+
+## App v431 – Tegning: vælg stedet om huset, og tegn som en arkitekt
+- **Sted (ny knap i 3D):** vælg omgivelserne: Have, Luftfoto eller Frit. Luftfotoet lægges på jorden i rigtig størrelse, og træer sættes ind som et skøn.
+- **Kun grunden:** huset vises på sin egen udskårne grund, skåret efter skellet.
+- **Frit:** færdige steder (have, skov, mark, villavej, by og kyst), eller sæt selv træer, hæk, vej, sø, nabohuse, biler og personer ind. Tryk for at vælge, træk for at flytte.
+- **Tegningens udtryk:** Virkelig, Arkitektmodel i hvidt eller Streg med blyant og let farve.
+- **Dybde i materialerne:** fuger, tagsten, brædder og gulve har relief, og solen skinner ind gennem ruderne.
+- **Rettet:** de bløde skygger i 3D var blevet hårde, efter at 3D blev gjort hurtigere.
 
 ## App v430 – Tegning: hurtigere 3D, og bestil komponenter med ord
 - **Hurtigere 3D:** samme billede med cirka en femtedel af tegnekaldene (1.488 → 262 pr. billede på et testhus), og skyggerne regnes kun om, når noget er ændret.
