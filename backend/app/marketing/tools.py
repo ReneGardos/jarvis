@@ -13,9 +13,9 @@ from sqlalchemy import select
 
 from app.core.policy import Risk
 from app.db.tenant import tenant_of
-from app.marketing import ads, analytics, content, core, crm, mailing, media, seo
+from app.marketing import ads, analytics, content, core, crm, inbox, mailing, media, seo
 from app.marketing import policy as POL
-from app.marketing.models import (MkAd, MkAsset, MkBusiness, MkCampaign, MkCompany, MkCompetitor, MkContent, MkDeal, MkKeyword, MkMailing, MkNote,
+from app.marketing.models import (MkAd, MkAsset, MkBusiness, MkCampaign, MkComment, MkCompany, MkCompetitor, MkContent, MkDeal, MkKeyword, MkMailing, MkNote,
                                   MkSeoIssue)
 from app.marketing.scope import business_of, business_session
 from app.tools.framework import Tool
@@ -220,9 +220,10 @@ async def _asset(ctx, a, b):
 async def _ad(ctx, a, b):
     x = await ads.save(ctx.db, {"platform": a.get("platform"), "name": a.get("navn"), "objective": a.get("mål"), "audience": a.get("målgruppe"),
                                 "variants": a.get("varianter") if isinstance(a.get("varianter"), list) else None, "landing_url": a.get("landingsside"),
-                                "daily_budget_dkk": a.get("dagsbudget")}, agent=ctx.agent, campaign_id=ctx.db.info.get("mk_campaign"), ad_id=_int(a.get("id")))
+                                "daily_budget_dkk": a.get("dagsbudget"),
+                                **({"setup": {"keywords": _list(a.get("søgeord")), "places": _list(a.get("byer"))}} if a.get("søgeord") or a.get("byer") else {})}, agent=ctx.agent, campaign_id=ctx.db.info.get("mk_campaign"), ad_id=_int(a.get("id")))
     why = await ads.budget_problem(ctx.db, b, x, x.daily_budget_dkk)
-    return {"id": x.id, "status": "Gemt som kladde. Kun brugeren kan starte annoncen.", **({"bemærk": why} if why else {})}
+    return {"id": x.id, "status": "Gemt som kladde. Kun brugeren kan starte annoncen.", "mangler": ads.adbuild.missing(x), **({"bemærk": why} if why else {})}
 
 
 @staff
@@ -290,6 +291,19 @@ async def _report(ctx, a, b):
     return "Rapporten er gemt"
 
 
+@staff
+async def _comments(ctx, a, b):
+    ctx.tainted = True                                   # skrevet af fremmede
+    rows = (await ctx.db.scalars(select(MkComment).where(MkComment.status == "new", MkComment.suggestion == "").order_by(MkComment.at.desc()).limit(20))).all()
+    return [{"id": c.id, "platform": c.platform, "opslag": c.post_text, "fra": c.author, "kommentar": c.text[:1000]} for c in rows] or "Ingen nye kommentarer uden forslag"
+
+
+@staff
+async def _reply(ctx, a, b):
+    await inbox.suggest(ctx.db, _int(a.get("id")) or 0, str(a.get("svar") or ""), ctx.agent)
+    return "Gemt som forslag. Brugeren sender det selv."
+
+
 # ------------------------------------------------------------------ udførelse af en godkendelse
 def approved(fn):
     """Kun via `execute_approval`: brugeren er afsender, og virksomheden står i den godkendelse, serveren selv oprettede."""
@@ -351,7 +365,7 @@ def register(registry) -> None:
     add("mk_asset", "Bestil et billede eller en video til mediebiblioteket.", {"kind": "image|video", "titel": "", "prompt": "motivet på engelsk (video: manuskript og scener)",
         "format": "1:1|4:5|9:16|16:9"}, _asset)
     add("mk_ad", "Gem en annoncekladde.", {"platform": "meta|google|linkedin", "navn": "", "mål": "leads|traffic|sales|awareness|engagement", "målgruppe": "",
-        "varianter": '[{"headline":"","text":"","cta":""}] mindst to', "landingsside": "https://…", "dagsbudget": "kr.", "id": "ret denne (valgfri)"}, _ad)
+        "varianter": '[{"headline":"","text":"","cta":""}] mindst to', "landingsside": "https://…", "søgeord": "[ord] til Google", "byer": "[danske byer] (tom = hele Danmark)", "dagsbudget": "kr.", "id": "ret denne (valgfri)"}, _ad)
     add("mk_cvr", "Slå en virksomhed op i CVR på navn eller nummer.", {"q": "navn eller CVR-nummer"}, _cvr, Risk.READ, True)
     add("mk_lead", "Registrér en virksomhed som lead. Kun virksomhedsoplysninger, altid med kilde.", {"navn": "", "cvr": "", "branche": "", "by": "", "adresse": "", "hjemmeside": "",
         "telefon": "virksomhedens nummer", "ansatte": "tal", "reklamebeskyttet": "true|false fra mk_cvr", "kategori": "", "hvorfor": "hvorfor passer de", "kilde": "adresse eller CVR"}, _lead)
@@ -361,6 +375,8 @@ def register(registry) -> None:
         "emne_b": "til A/B-test (valgfri)", "tekst": "{navn} indsættes automatisk", "segment": "[tags] (valgfri)", "dage": "flow: dage efter tilmelding", "id": "", "send": "true"}, _mailing)
     add("mk_competitor", "Gem en konkurrent med kilder.", {"navn": "", "hjemmeside": "", "position": "", "priser": "eller 'ikke oplyst'", "styrker": "", "svagheder": "", "kilder": "[adresser]"},
         _competitor)
+    add("mk_comments", "Nye kommentarer på virksomhedens opslag, der mangler et svarforslag.", {}, _comments, Risk.READ, True)
+    add("mk_reply", "Gem et forslag til svar på en kommentar. Det sendes ikke.", {"id": "kommentarens id fra mk_comments", "svar": "det færdige svar"}, _reply)
     add("mk_report", "Gem en rapport.", {"titel": "", "tekst": "markdown"}, _report)
     for name, desc, fn, risk in (("mk_publish_now", "Udgiv det godkendte indhold.", _publish_now, Risk.EXTERNAL), ("mk_mailing_now", "Send den godkendte mail.", _mailing_now, Risk.EXTERNAL),
                                  ("mk_ad_now", "Start den godkendte annonce.", _ad_now, Risk.CONSEQUENTIAL), ("mk_seo_now", "Læg den godkendte rettelse på hjemmesiden.", _seo_now, Risk.EXTERNAL)):

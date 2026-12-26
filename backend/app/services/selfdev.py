@@ -452,6 +452,8 @@ def attachment_notes(attachments: list[dict]) -> tuple[str, dict[str, bytes]]:
 
 # ------------------------------------------------------------------ GitHub (udvidet med grene, PR'er og checks)
 class DevGitHub(GitHub):
+    is_app = False
+
     async def create_branch(self, full: str, branch: str, from_branch: str) -> str:
         sha = await self.head(full, from_branch)
         await self.req("POST", f"/repos/{full}/git/refs", json={"ref": f"refs/heads/{branch}", "sha": sha})
@@ -598,10 +600,13 @@ def _history_block(history: list[dict]) -> str:
 async def _client(db) -> DevGitHub:
     """Jarvis' egen GitHub-app (forbundet med ét tryk i appen) først, ellers et personligt token."""
     from app.services import github_app
-    token = await github_app.installation_token(db) or await secret(db, "github_token")
+    app_token = await github_app.installation_token(db)
+    token = app_token or await secret(db, "github_token")
     if not token:
         raise AppError("GitHub er ikke forbundet endnu. Tryk 'Forbind GitHub' i Udvikling.")
-    return DevGitHub(token)
+    gh = DevGitHub(token)
+    gh.is_app = bool(app_token)
+    return gh
 
 
 async def _repo(gh: DevGitHub) -> dict:
@@ -610,7 +615,8 @@ async def _repo(gh: DevGitHub) -> dict:
     if not r:
         raise AppError(f"Jarvis har ikke adgang til {full}. Åbn 'Administrér på GitHub' i Udvikling og giv appen adgang til repoet.")
     perms = r.get("permissions")
-    if perms is not None and not perms.get("push"):     # GitHub-app-nøgler viser ikke permissions – de afgøres af installationen
+    # GitHub svarer "push: false" til nøgler fra en GitHub-app, også når den må skrive (rettighederne ligger på installationen)
+    if perms is not None and not perms.get("push") and not getattr(gh, "is_app", False):
         raise AppError(f"GitHub-nøglen har ikke skriveadgang til {full}. Giv den Contents og Pull requests (læs/skriv).")
     return r
 
