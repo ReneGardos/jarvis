@@ -50,7 +50,12 @@ async def run(b, navn, w, h, touch):
     await p.keyboard.press("Escape"); assert await p.locator(".om-lag").count() == 0
     # 3) Samme i 3D
     await p.evaluate("document.querySelector('.ws-modes [data-mode=\\'3d\\'], .ws-modes [data-pane=\\'3d\\']').click()"); await p.wait_for_selector(".cd-btn.k3d", timeout=60000); await p.wait_for_timeout(2500); await tryk(".cd-btn.k3d"); await p.wait_for_timeout(1800); await tryk(".cd-menu.k3d [data-om=indret]"); await p.wait_for_timeout(400)
-    n = len((await model())["items"]); await traek([(500, 500), (3700, 3700)], "3d"); await p.wait_for_function("document.querySelector('.om-txt')?.textContent.includes('sat ind')", timeout=20000); assert len((await model())["items"]) > n; await shot("3d"); await tryk(".om-pan [data-a=ok]")
+    n = len((await model())["items"]); await traek([(500, 500), (3700, 3700)], "3d"); await p.wait_for_function("document.querySelector('.om-txt')?.textContent.includes('sat ind')", timeout=20000); assert len((await model())["items"]) > n; await shot("3d")
+    # Med ord: form og stof, og farveprikkerne skifter betræk
+    await tryk(".om-pan [data-a=skriv]"); await p.locator(".om-skriv input").fill("hjørnesofa i petrol"); await p.keyboard.press("Enter"); await p.wait_for_function("document.querySelector('.om-txt')?.textContent.startsWith('Hjørnesofa')", timeout=20000)
+    so = [i for i in (await model())["items"] if i.get("fam") == "loungesofa"]; assert so and so[-1]["p"]["stof"] == 6 and so[-1]["p"]["form"] == 2, (navn, so)
+    await p.evaluate("document.querySelector('.om-pan [data-s=\\'8\\']').click()"); await p.wait_for_timeout(400); so = [i for i in (await model())["items"] if i.get("fam") == "loungesofa"]; assert so[-1]["p"]["stof"] == 8, (navn, "nyt betræk")
+    await tryk(".om-pan [data-a=ok]")
     assert not fejl, (navn, fejl); print("ok", navn); await c.close()
 
 

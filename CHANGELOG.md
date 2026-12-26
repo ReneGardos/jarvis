@@ -2,7 +2,9 @@
 
 ## v458 – Vælg et område, og Jarvis fylder det ud
 - **Fyld et område:** tryk ＋ Indsæt → "Vælg et område, og fyld det ud". Træk et felt, tegn rundt om et sted, eller tryk i et rum – med finger, Apple Pencil eller mus, i Plan og i 3D. Feltet griber selv fat i væggene.
-- **42 færdige opstillinger:** 11 køkkener, 9 til stue og salon, 9 med skabe og reoler, og resten til spiseplads, soveværelse, bad og kontor. De tilpasser sig feltet, viger for døre, og høje skabe stilles ikke foran et vindue. Seks udseender.
+- **Flere sofaer:** lige, chaiselong, hjørnesofa, U-sofa, daybed og sovesofa i frie mål, med valg af armlæn, polstring, ben og pyntepuder. Dertil seks lænestole, spisebords-, bar- og kontorstole, pufer og sofaborde. 16 slags betræk i uld, velour, bouclé og læder.
+- **Skriv det:** "U-sofa i petrol" eller "vinkelkøkken med ø i eg". ✦ Nyt forslag viser det næste, der passer.
+- **60 færdige opstillinger:** 21 til stue og salon, 11 køkkener (med barstole ved øen, når der er plads), 9 med skabe og reoler, 5 til terrassen og resten til spiseplads, soveværelse, bad og kontor. De tilpasser sig feltet, viger for døre, og høje skabe stilles ikke foran et vindue. Seks udseender.
 - **Skift med det samme:** prøv en anden opstilling, en anden væg, spejl den, eller træk i feltets hjørner.
 - **Lav et rum:** træk cirka, hvor stuen eller soveværelset skal være. Jarvis retter feltet ind efter huset, sætter vægge, dør, vindue og navn og møblerer rummet. Han gætter selv, hvilket rum huset mangler.
 

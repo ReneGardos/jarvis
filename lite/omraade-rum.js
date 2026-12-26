@@ -5,7 +5,7 @@ import { klem, lodret, vandret, tyk, rumI, udfyld, heleRummet, gulvI, tilpasFelt
 
 /** Rumtyper: min = mindste side og areal; vaeg = lukket rum; vindue = skal have dagslys; ind = opstillinger, der prøves i rækkefølge. */
 export const RUM = [
-  { id: "stue", navn: "Stue", kat: "Stue og salon", side: 3000, areal: 14, vaeg: false, vindue: true, ind: ["s-sofa", "s-salon", "s-chaise"] },
+  { id: "stue", navn: "Stue", kat: "Stue og salon", side: 3000, areal: 14, vaeg: false, vindue: true, ind: ["s-stor", "s-hjtv", "s-sofa", "s-hjoerne", "s-chaise"] },
   { id: "sove", navn: "Soveværelse", kat: "Soveværelse", side: 2600, areal: 9, vaeg: true, vindue: true, ind: ["r-master", "r-seng"] },
   { id: "vaer", navn: "Værelse", kat: "Soveværelse", side: 2300, areal: 7, vaeg: true, vindue: true, ind: ["r-barn", "r-seng", "o-bord"] },
   { id: "koek", navn: "Køkken", kat: "Køkken", side: 1800, areal: 6, vaeg: false, vindue: true, ind: ["k-vinkel-oe", "k-hoej-oe", "k-oe", "k-vinkel", "k-hoej", "k-lige"] },
