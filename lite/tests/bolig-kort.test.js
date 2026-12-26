@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { state } from "../core.js";
 import { runControl, controlHelpFor, describe, rerouteProperty } from "../chat-actions.js";
-import { parseListings, pickCandidates, resultsHtml, scanNotes, scoreColor } from "../bolig-kort.js";
+import { caseHtml, parseListings, pickCandidates, resultsHtml, scanNotes, scoreColor, splitCases } from "../bolig-kort.js";
 
 const SOEGESIDE = `Boliger til salg i 8800 Viborg
 Sortér efter: Nyeste
@@ -212,5 +212,51 @@ test("boliger fra Boligas data bruges direkte – de billigste pr. m² gennemgå
     ["Danmarks Statistik svarede ikke – områdets m²-pris er beregnet ud fra boligerne til salg (−4 %).", "Plandata svarede ikke – byggeretten er regnet efter BR18's standard"]);
   assert.match(resultsHtml({ boliger: [], fejl: ["lokalplaner: Plandata svarede ikke (TimeoutError) – x"] }), /bk-note/);
   assert.equal(state.settings.bolig.kortOmraade.lat, 56.17);   // kortet husker det fundne sted (ellers blev det centreret over Kiel)
+});
+
+const CASE = (adresse, fortjeneste, extra = {}) => ({ adresse, pris: 2000000, boligareal: 120, grund: 800, opfoert: 1972, energimaerke: "D", dage_til_salg: 143, url: "https://www.boliga.dk/bolig/1",
+  byggeret: { bebygpct: 30, kilde: "BR18-standard", rest_m2: 120 },
+  vurdering: { score: fortjeneste > 0 ? 72 : 31, fortjeneste, margin_pct: fortjeneste > 0 ? 14.2 : -6.1, maks_bud: 1850000, afslag_pct: fortjeneste > 0 ? 0 : 7.5, renovering: 240000,
+    vaerdi_nu: 2300000, rabat_pct: 13, salgspris: 2500000, handelsomk: 135000, tilbyg_m2: 0, hvorfor: ["under områdets m²-pris (13 %)"], ...extra } });
+
+test("cases med fortjeneste står øverst; tabscases samles for sig med det afslag, de kræver", () => {
+  const list = [CASE("Tabvej 1, 8600 Silkeborg", -150000), CASE("Plusvej 2, 8600 Silkeborg", 320000), CASE("Tabvej 3, 8600 Silkeborg", -40000, { afslag_pct: 3 })];
+  const { plus, minus } = splitCases(list);
+  assert.deepEqual(plus.map((b) => b.adresse), ["Plusvej 2, 8600 Silkeborg"]);
+  assert.deepEqual(minus.map((b) => b.adresse), ["Tabvej 3, 8600 Silkeborg", "Tabvej 1, 8600 Silkeborg"]);      // mindst afslag først
+  state.settings.bolig = {};
+  const html = resultsHtml({ boliger: list, m2pris: 19000, maal_margin: 15, detalje: "hurtig" });
+  assert.match(html, /1 med fortjeneste · 2 kræver afslag · hurtig søgning/);
+  assert.ok(html.indexOf("Plusvej 2") < html.indexOf("bk-minus") && html.indexOf("bk-minus") < html.indexOf("Tabvej 3"));
+  assert.match(html, /2 boliger uden fortjeneste ved udbudsprisen/);
+  assert.doesNotMatch(html, /<details class="bk-item bk-case[^"]*" open/);              // kort visning som standard
+  state.settings.bolig = { caseVisning: "detaljeret" };
+  assert.match(resultsHtml({ boliger: list, m2pris: 19000 }), /<details class="bk-item bk-case" open/);
+  // ingen med fortjeneste → tabslisten er åben og siger det ærligt
+  assert.match(resultsHtml({ boliger: [list[0]], m2pris: 19000 }), /Ingen af boligerne giver fortjeneste[\s\S]*<details class="bk-minus" open/);
+});
+
+test("en case kan foldes ud: hele regnestykket, fakta, link til annoncen og knapper", () => {
+  const h = caseHtml(CASE("Plusvej 2, 8600 Silkeborg", 320000), 4, { maal: 15 });
+  for (const t of ["Udbudspris", "Værdi i dag", "Renovering", "Handelsomkostninger", "Salgspris efter renovering", "Fortjeneste", "Maks. bud (mål 15 % margin)", "opført 1972", "143 dage til salg", "Byggeret: 30 %"])
+    assert.ok(h.includes(t), t);
+  assert.match(h, /href="https:\/\/www\.boliga\.dk\/bolig\/1"[^>]*rel="noopener">Se annoncen/);
+  assert.match(h, /data-bkcase="4"/); assert.match(h, /Ejendomsdata/); assert.match(h, /Handlingsplan/);
+  const tab = caseHtml(CASE("Tabvej 1, 8600 Silkeborg", -150000), 0);
+  assert.match(tab, /bk-tab/); assert.match(tab, /Hænger først sammen med ca\. 7,5 % i afslag/); assert.match(tab, /class="bk-neg"/);
+  assert.doesNotMatch(caseHtml({ ...CASE("X 1, 8600 Y", 1), url: "javascript:alert(1)" }, 0), /Se annoncen/);
+});
+
+test("hurtig søgning: 30 billigste og ingen lokalplaner; detaljeret er standard", async () => {
+  state.settings.bolig = {};
+  const mange = Array.from({ length: 90 }, (_, i) => ({ adresse: `Vej ${i}, 8600 Silkeborg`, pris: 2e6, boligareal: 100, kvm_pris: 20000 + i, lat: 56.1, lon: 9.5 }));
+  const sent = [];
+  const api = { post: async (p, body) => { sent.push(body); return { boliger: [CASE("Vej 0, 8600 Silkeborg", -50000)], m2pris: 19000, detalje: body.detalje }; }, get: async () => ({ kilde: "Boliga", boliger: mange }) };
+  const r = await runControl({ tool: "property_area", omraade: "8600 Silkeborg", detalje: "hurtig" }, { api, isConnected: () => true, userText: "hurtigt overblik over cases i 8600 Silkeborg" });
+  assert.equal(sent[0].detalje, "hurtig"); assert.equal(sent[0].boliger.length, 30);
+  assert.match(r.text, /Ingen giver fortjeneste ved udbudsprisen – tættest på: 1\) Vej 0/);
+  await runControl({ tool: "property_area", omraade: "8700 Horsens" }, { api, isConnected: () => true, userText: "cases i 8700 Horsens" });
+  assert.equal(sent[1].detalje, "detaljeret"); assert.equal(sent[1].boliger.length, 60);
+  assert.match(controlHelpFor("find cases i 8600 Silkeborg"), /"detalje":"hurtig\|detaljeret/);
 });
 

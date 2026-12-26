@@ -278,12 +278,12 @@ export function renderDrawing(host) {
         <div class="seg" role="tablist"><button type="button" data-secv="0" aria-selected="true">Snit A-A · på tværs</button><button type="button" data-secv="1" aria-selected="false">Snit B-B · på langs</button><button type="button" data-secv="2" aria-selected="false" hidden>Snit C-C · tilbygning</button><button type="button" data-secv="3" aria-selected="false">① Fundament 1:20</button><button type="button" data-secv="4" aria-selected="false">② Tagfod 1:20</button></div>
         <label class="cad-secpos">Placering <input id="secPos" type="range" min="5" max="95" value="50" aria-label="Snittets placering"></label>
         ${dl([["secSvg", "SVG (tegning)"], ["secDxf", "DXF (AutoCAD)"], ["secPrint", "Print / PDF"]])}</div>
-      <div class="cad-kpi" id="cadSecKpi"></div><div id="cadSection" class="cad-sheet"></div>
+      <div class="cad-kpi" id="cadSecKpi"></div><div class="an-bar" id="secNoter"></div><div id="cadSection" class="cad-sheet"></div>
       <p class="muted cad-note">Snitlinjerne A og B vises i planen. Træk i "Placering" for at flytte snittet – tryk på tegningen for fuld skærm.</p></section>
     <section class="cad-pane" data-p="facader"><div class="cad-bar">
         <div class="seg cad-seg" role="tablist">${[["all", "Alle"], ["south", "Syd"], ["east", "Øst"], ["north", "Nord"], ["west", "Vest"]].map(([k, l]) => `<button type="button" data-facv="${k}" aria-selected="${k === facView}">${l}</button>`).join("")}</div>
         ${dl([["facSvg", "SVG (tegning)"], ["facDxf", "DXF (AutoCAD)"], ["facPrint", "Print / PDF"]])}</div>
-      <div class="cad-kpi" id="cadFacKpi"></div><div id="cadFacades" class="cad-facades"></div><p class="muted cad-note">Tryk på en tegning for at se den i fuld skærm og zoome.</p></section>
+      <div class="cad-kpi" id="cadFacKpi"></div><div class="an-bar" id="facNoter"></div><div id="cadFacades" class="cad-facades"></div><p class="muted cad-note">Tryk på en tegning for at se den i fuld skærm og zoome.</p></section>
     <section class="cad-pane" data-p="skema"><div id="cadSkema"></div></section>
     <section class="cad-pane" data-p="opslag"><div id="cadOpslag"></div></section>
     <section class="cad-pane" data-p="vtyper"><div id="cadVtyper"></div></section>
@@ -374,9 +374,13 @@ export function renderDrawing(host) {
   $("#print2dB").onclick = () => { closeDl(); printSheet(planSheet(getModel()), "Plantegning"); };
   $("#siteSvg").onclick = () => { closeDl(); download("situationsplan-1-200.svg", sitePlanSVG(getModel()), "image/svg+xml"); };
   $("#siteOpen") && ($("#siteOpen").onclick = () => openViewer(sitePlanSVG(getModel()), "Situationsplan 1:200"));
+  // Noter og mål direkte på snit og facader
+  import("./ark-noter.js").then((N) => { const x = { get: getModel, set: (m) => setModel(m) };
+    notFac = N.arkNoter({ ...x, bar: $("#facNoter"), flade: $("#cadFacades"), arkAf: (v) => { const k = v.closest("[data-side]")?.dataset.side; return k ? "f:" + k : ""; }, tegn: () => renderFacades(getModel()) });
+    notSec = N.arkNoter({ ...x, bar: $("#secNoter"), flade: $("#cadSection"), arkAf: () => secArk(), tegn: () => renderSection(getModel()) }); }).catch((e) => console.warn("noter:", e));
   $("#secDxf").onclick = () => { closeDl(); try { download("snit.dxf", sectionDXF(getModel(), sectionsOf(getModel())[secView].axis), "image/vnd.dxf"); } catch (err) { toast("⚠️ " + err.message); } };
   $("#facDxf").onclick = () => { closeDl(); const sides = facView === "all" ? ["south", "east", "north", "west"] : [facView]; sides.forEach((sd, i) => setTimeout(() => { try { download(`facade-${sd}.dxf`, facadeDXF(getModel(), sd), "image/vnd.dxf"); } catch (err) { toast("⚠️ " + err.message); } }, i * 300)); };
-  host.querySelectorAll("[data-facv]").forEach((b) => (b.onclick = () => { facView = b.dataset.facv; host.querySelectorAll("[data-facv]").forEach((x) => x.setAttribute("aria-selected", String(x === b))); renderFacades(getModel()); }));
+  host.querySelectorAll("[data-facv]").forEach((b) => (b.onclick = () => { facView = b.dataset.facv; notFac?.nulstil(); host.querySelectorAll("[data-facv]").forEach((x) => x.setAttribute("aria-selected", String(x === b))); renderFacades(getModel()); }));
   host.addEventListener("click", (e) => { const sh = e.target.closest(".cad-sheet"); if (sh && !e.target.closest("a,button,input")) { const svg = sh.querySelector("svg"); if (svg) openViewer(svg.outerHTML, sh.dataset.title || "Tegning"); } });
   $("#cadOpenFile").onchange = async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; try { const j = JSON.parse(await f.text()), m = j.model || j; if (!Array.isArray(m.walls)) throw new Error("Det er ikke en Jarvis-projektfil"); setModel(m); refresh(); setPane("plan"); toast("Projekt åbnet ✓"); } catch (err) { toast("⚠️ " + err.message); } };
   $("#secSvg").onclick = () => closeDl() || download(`${["snit-A", "snit-B", "snit-C-tilbygning", "detalje-1-fundament", "detalje-2-tagfod"][secView]}.svg`, currentSectionSVG(getModel()), "image/svg+xml");
@@ -385,7 +389,7 @@ export function renderDrawing(host) {
   $("#facSvg").onclick = () => closeDl() || (facView === "all" ? ["south", "east", "north", "west"] : [facView]).forEach((sd, i) => setTimeout(() => download(`facade-${sd}.svg`, facadeProSVG(getModel(), sd), "image/svg+xml"), i * 300));
   $("#facPrint").onclick = () => closeDl() || printSheet(["south", "east", "north", "west"].map((sd) => facadeProSVG(getModel(), sd)).join('<div style="height:8mm"></div>'), "Facader");
   $("#sheetSvg").onclick = () => closeDl() || download("plantegning-1-100.svg", planSheet(getModel()), "image/svg+xml");
-  host.querySelectorAll("[data-secv]").forEach((b) => (b.onclick = () => { secView = +b.dataset.secv; host.querySelectorAll("[data-secv]").forEach((x) => x.setAttribute("aria-selected", String(x === b))); if (secView < 2) $("#secPos").value = Math.round(sectionsOf(getModel())[secView].frac * 100); $("#secPos").disabled = secView >= 2; renderSection(getModel()); }));
+  host.querySelectorAll("[data-secv]").forEach((b) => (b.onclick = () => { secView = +b.dataset.secv; notSec?.nulstil(); host.querySelectorAll("[data-secv]").forEach((x) => x.setAttribute("aria-selected", String(x === b))); if (secView < 2) $("#secPos").value = Math.round(sectionsOf(getModel())[secView].frac * 100); $("#secPos").disabled = secView >= 2; renderSection(getModel()); }));
   $("#secPos").oninput = (e) => { const m = getModel(), secs = sectionsOf(m).map((x) => ({ ...x })); secs[secView].frac = +e.target.value / 100; clearTimeout(secTimer); secTimer = setTimeout(() => { setModel({ ...getModel(), sections: secs }); renderSection(getModel()); editor?.redraw(); }, 60); };
   host.querySelectorAll("[data-pane]").forEach((b) => (b.onclick = () => setPane(b.dataset.pane)));
   host.querySelectorAll("[data-v]").forEach((b) => (b.onclick = () => view3d?.action(b.dataset.v, b)));
@@ -727,7 +731,7 @@ function renderFacades(m) {
   const host = $("#cadFacades"); if (!host) return;
   if (!m.walls?.length) { host.innerHTML = `<div class="muted">Ingen vægge endnu.</div>`; return; }
   const NAME = { south: "Facade mod syd", east: "Facade mod øst", north: "Facade mod nord", west: "Facade mod vest" };
-  try { host.classList.toggle("one", facView !== "all"); host.innerHTML = (facView === "all" ? ["south", "east", "north", "west"] : [facView]).map((s) => `<div class="cad-sheet cad-fac" data-title="${NAME[s]}">${facadeProSVG(m, s)}</div>`).join(""); }
+  try { host.classList.toggle("one", facView !== "all"); host.innerHTML = (facView === "all" ? ["south", "east", "north", "west"] : [facView]).map((s) => `<div class="cad-sheet cad-fac" data-side="${s}" data-title="${NAME[s]}">${facadeProSVG(m, s)}</div>`).join(""); }
   catch { host.innerHTML = `<div class="muted">Facader kunne ikke tegnes for denne model.</div>`; }
 }
 
@@ -747,7 +751,7 @@ function sectionSVG(s) {
   return `<svg viewBox="0 0 ${W.toFixed(0)} ${Hh.toFixed(0)}" style="width:100%;background:#fff;border-radius:8px;border:1px solid var(--line)">
     <polygon points="${poly}" fill="#eef3f7" stroke="#123" stroke-width="55"/>${hLine}${walls}${slab}${dim}${dimSVG(X, Y, s.width, s.top)}</svg>`;
 }
-let secView = 0, secTimer = null;
+let secView = 0, secTimer = null, notFac = null, notSec = null;
 /** Snit A-A (på tværs af rygningen) og B-B (på langs). Gemmes på modellen, så snitlinjerne kan vises i planen. */
 function sectionsOf(m) {
   if (Array.isArray(m.sections) && m.sections.length === 2) return m.sections;
@@ -761,6 +765,7 @@ function annexSection(m) {
   return vert ? { axis: "y", frac: ((a.y0 + a.y1) / 2 - b.minY) / Math.max(1, b.d), annex: true } : { axis: "x", frac: ((a.x0 + a.x1) / 2 - b.minX) / Math.max(1, b.w), annex: true };
 }
 const planSections = (m) => { const c = annexSection(m); return c ? [...sectionsOf(m), c] : sectionsOf(m); };
+const secArk = () => (secView >= 3 ? `s:d${secView - 2}` : `s:${secView === 2 && !getModel().annex ? "A" : "ABC"[secView]}`);
 const currentSectionSVG = (m) => {
   const v = secView === 2 && !m.annex ? 0 : secView, c = annexSection(m);
   if (v === 2) return detailSectionSVG(m, { title: "Snit C-C", axis: c.axis, frac: c.frac });

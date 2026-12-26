@@ -14,6 +14,7 @@ import * as DR from "./cad-drop.js";
 import * as DYN from "./cad-dyn.js";
 import * as FIN from "./finishes.js";
 import * as SK from "./skema.js";
+import * as FL from "./flere.js";
 import * as DET from "./detalje.js";
 import * as DUI from "./detalje-ui.js";
 import { axesOf, openingSchedule } from "./cad-annot.js";
@@ -25,7 +26,7 @@ import * as VU from "./vaegtype-ui.js";
 const I = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const TOOLS = [
   ["select", "Vælg og flyt", I('<path d="M5 3l14 8-6 1.5L10 19z"/>'), "V"],
-  ["multi", "Markér flere", I('<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 3"/><path d="M9 12l2 2 4-4"/>'), "MA"],
+  ["multi", "Vælg flere", I('<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 3"/><path d="M9 12l2 2 4-4"/>'), "MA"],
   ["pan", "Panorér", I('<path d="M8 13V5.5a1.5 1.5 0 013 0V12m0-1V4.5a1.5 1.5 0 013 0V12m0-6.5a1.5 1.5 0 013 0V14a6 6 0 01-6 6h-1a6 6 0 01-5-2.7L4.6 14a1.5 1.5 0 012.4-1.8L8 13"/>'), "P"],
   ["ext", "Ydervæg", I('<path d="M3 17h18M3 13h18" stroke-width="2.6"/>'), "VÆG"],
   ["int", "Indervæg", I('<path d="M3 15h18"/>'), "I"],
@@ -432,26 +433,38 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   let fuld = false, sidstValgt = "";
   function flereSVG(m, s) {
     if (tool !== "multi") return ""; const P = [];
-    for (const k of flere) { if (k[0] === "w") { const w = m.walls[+k.slice(1)]; if (w) P.push(`<line x1="${w.x1}" y1="${-w.y1}" x2="${w.x2}" y2="${-w.y2}" stroke="#40e0ff" stroke-opacity=".6" stroke-width="${Math.max(w.thickness || 100, 7 * s)}"/>`); } else if (k[0] === "d") { const e = (m.detalje || []).find((q) => "d:" + q.id === k); if (e) { const b = DET.boks(e), g = 5 * s; P.push(`<rect x="${b.x0 - g}" y="${-b.y1 - g}" width="${b.x1 - b.x0 + 2 * g}" height="${b.y1 - b.y0 + 2 * g}" fill="#40e0ff" fill-opacity=".18" stroke="#40e0ff" stroke-width="${2 * s}"/>`); } } else { const t = (m.items || []).find((q) => "i:" + q.id === k); if (t) { const b = IT.itemBox(t); P.push(`<rect x="${b.x0}" y="${-b.y1}" width="${b.x1 - b.x0}" height="${b.y1 - b.y0}" fill="#40e0ff" fill-opacity=".25" stroke="#40e0ff" stroke-width="${2 * s}"/>`); } } }
+    for (const k of drag?.valgt || flere) { if (k[0] === "o") { const [i, j] = k.slice(1).split(":"), w = m.walls[i], o = w?.openings?.[j]; if (o) { const g = wallGeom(w), h = o.width / 2, c = [w.x1 + g.ux * o.pos, w.y1 + g.uy * o.pos]; P.push(`<line x1="${c[0] - g.ux * h}" y1="${-(c[1] - g.uy * h)}" x2="${c[0] + g.ux * h}" y2="${-(c[1] + g.uy * h)}" stroke="#ff9f43" stroke-opacity=".75" stroke-width="${Math.max((w.thickness || 100) + 60, 11 * s)}"/>`); } } else if (k[0] === "w") { const w = m.walls[+k.slice(1)]; if (w) P.push(`<line x1="${w.x1}" y1="${-w.y1}" x2="${w.x2}" y2="${-w.y2}" stroke="#40e0ff" stroke-opacity=".6" stroke-width="${Math.max(w.thickness || 100, 7 * s)}"/>`); } else if (k[0] === "d") { const e = (m.detalje || []).find((q) => "d:" + q.id === k); if (e) { const b = DET.boks(e), g = 5 * s; P.push(`<rect x="${b.x0 - g}" y="${-b.y1 - g}" width="${b.x1 - b.x0 + 2 * g}" height="${b.y1 - b.y0 + 2 * g}" fill="#40e0ff" fill-opacity=".18" stroke="#40e0ff" stroke-width="${2 * s}"/>`); } } else { const t = (m.items || []).find((q) => "i:" + q.id === k); if (t) { const b = IT.itemBox(t); P.push(`<rect x="${b.x0}" y="${-b.y1}" width="${b.x1 - b.x0}" height="${b.y1 - b.y0}" fill="#40e0ff" fill-opacity=".25" stroke="#40e0ff" stroke-width="${2 * s}"/>`); } } }
     if (ramme) { const [a, b] = ramme; P.push(`<rect x="${Math.min(a[0], b[0])}" y="${-Math.max(a[1], b[1])}" width="${Math.abs(a[0] - b[0])}" height="${Math.abs(a[1] - b[1])}" fill="#40e0ff" fill-opacity=".1" stroke="#40e0ff" stroke-width="${1.5 * s}" ${b[0] < a[0] ? `stroke-dasharray="${6 * s} ${4 * s}"` : ""}/>`); }
     return `<g pointer-events="none">${P.join("")}</g>`;
   }
-  /** Panelet for flere valgte: flyt, kopiér, drej, slet – og ret vægge på én gang. */
+  /** Panelet for flere valgte. På telefon er det en smal bjælke, så planen kan ses, mens man vælger videre. */
   function flerePanel(box, m) {
-    flere = new Set([...flere].filter((k) => (k[0] === "w" ? m.walls[+k.slice(1)] : k[0] === "d" ? (m.detalje || []).some((q) => "d:" + q.id === k) : (m.items || []).some((q) => "i:" + q.id === k)))); if (!flere.size) { box.innerHTML = ""; return; }
-    const W = [...flere].filter((k) => k[0] === "w"), nd = [...flere].filter((k) => k[0] === "d").length, n = flere.size - W.length - nd, th = [...new Set(W.map((k) => Math.round(m.walls[+k.slice(1)].thickness)))];
-    box.innerHTML = `<div class="pe-panel"><button type="button" class="pe-x" data-close aria-label="Ryd valget">✕</button><div class="row"><b class="grow">${[W.length ? `${W.length} ${W.length === 1 ? "væg" : "vægge"}` : "", n ? `${n} ${n === 1 ? "møbel" : "møbler"}` : "", nd ? `${nd} ${nd === 1 ? "streg/note" : "streger/noter"}` : ""].filter(Boolean).join(", ")}</b>${W.length ? `<button class="btn ghost sm" data-m="vt" type="button">Vægtype</button>` : ""}<button class="btn ghost sm" data-m="kopi" type="button">Kopiér</button><button class="btn ghost sm" data-m="komp" type="button">Gem som komponent</button><button class="btn ghost sm" data-m="drej" type="button">Drej 90°</button><button class="btn danger sm" data-m="slet" type="button">Slet</button></div>
-      <div class="pe-ebtns" style="display:grid;grid-template-columns:repeat(4,1fr);margin:8px 0">${[["w", "←"], ["n", "↑"], ["s", "↓"], ["e", "→"]].map(([k, l]) => `<button type="button" class="pe-eb" data-dir="${k}" aria-label="Flyt mod ${{ n: "nord", s: "syd", e: "øst", w: "vest" }[k]}">${l}</button>`).join("")}</div>
-      <div class="pe-fields" style="grid-template-columns:repeat(3,minmax(0,1fr))"><label>Trin (mm)<input data-m="trin" type="number" inputmode="numeric" step="10" min="1" value="${trin}"></label>${W.length ? `<label>Tykkelse<input data-m="thickness" type="number" inputmode="numeric" step="1" placeholder="${th.length > 1 ? "flere" : th[0]}"></label><label>Højde<input data-m="h" type="number" inputmode="numeric" step="10" placeholder="${m.wallHeight || 2600}"></label>` : ""}</div></div>`;
-    const q = (k) => box.querySelector(`[data-m="${k}"]`), gør = (fn, msg) => { let r; if (commit((mm) => { r = fn(mm); return r.m || r; }, msg) && r.valgt) { flere = r.valgt; draw(); } };
-    q("trin").onchange = () => { trin = Math.max(1, Math.round(+q("trin").value) || 100); };
-    box.querySelectorAll("[data-dir]").forEach((b) => (b.onclick = () => { const [x, y] = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] }[b.dataset.dir]; gør((mm) => SK.flytValgte(mm, flere, x * trin, y * trin)); }));
-    q("kopi").onclick = () => gør((mm) => SK.flytValgte(mm, flere, 500, -500, { kopi: true }), "Kopieret – flyt kopien med pilene"); q("drej").onclick = () => gør((mm) => SK.drejValgte(mm, flere));
-    if (q("vt")) q("vt").onclick = () => vaelgTil(W.map((k) => +String(k).replace("w", "")));
-    q("komp").onclick = () => { const n2 = prompt("Hvad skal komponenten hedde?"); if (!n2) return; try { const k = DET.komponentAf(get(), flere, n2); gemKomp([k, ...kompListe()].slice(0, 60)); toast(`"${k.navn}" er gemt – find den under Indret → Egne komponenter`); } catch (e) { toast(e.message); } };
-    q("slet").onclick = () => { const v = flere; flere = new Set(); if (!commit((mm) => SK.sletValgte(mm, v), `${v.size} slettet`)) flere = v; draw(); };
-    for (const f of ["thickness", "h"]) if (q(f)) q(f).onchange = () => { const r = SK.retFlere(get(), "vaegge", W, f, q(f).value); if (r.fejl.length) toast(r.fejl[0]); if (r.ok) commit(() => r.m, `${r.ok} vægge rettet`); };
+    flere = new Set([...flere].filter((k) => FL.findes(m, k))); const n = flere.size, F = n ? FL.felter(m, flere) : [], mobl = [...flere].filter((k) => k[0] === "i" || k[0] === "d").length;
+    const B = (a, k, l, t = "") => `<button type="button" class="pe-eb" data-${a}="${k}"${t ? ` aria-label="${t}"` : ""}>${l}</button>`;
+    box.innerHTML = `<div class="pe-panel pe-flere"><button type="button" class="pe-x" data-m="faerdig" aria-label="Færdig med at vælge flere">✕</button><div class="row"><b class="grow">${n ? (host.clientWidth < 700 && new Set([...flere].map((k) => k[0])).size > 1 ? `${n} valgt` : FL.tekst(flere)) : "Tryk på det, du vil vælge"}</b>${n ? `<button class="btn ghost sm" data-m="kopi" type="button">Kopiér</button><button class="btn danger sm" data-m="slet" type="button">Slet</button>` : ""}</div>
+      <div class="pe-sub">Vælg</div><div class="pe-ebtns tre">${n ? B("alle", "ligner", "Alle som disse") : ""}${[["alt", "Alt"], ["yder", "Ydervægge"], ["inder", "Indervægge"], ["doere", "Døre"], ["vinduer", "Vinduer"], ["moebler", "Møbler"], ["streger", "Streger"]].filter(([k]) => FL.alle(m, k).size).map(([k, l]) => B("alle", k, l)).join("")}${n ? B("alle", "intet", "Ryd valget") : ""}</div>
+      ${n ? `<div class="pe-sub">Flyt – eller træk det valgte med fingeren</div><div class="pe-fields"><label>Trin (mm)<input data-m="trin" type="number" inputmode="numeric" step="10" min="1" value="${trin}"></label></div><div class="pe-ebtns fire">${[["w", "←"], ["n", "↑"], ["s", "↓"], ["e", "→"]].map(([k, l]) => B("dir", k, l, `Flyt ${{ n: "op", s: "ned", e: "til højre", w: "til venstre" }[k]}`)).join("")}</div>
+      <div class="pe-ebtns tre">${[...flere].some((k) => k[0] === "w") ? B("m", "vt", "Vægtype") : ""}${B("m", "drej", "Drej 90°")}${B("m", "komp", "Gem som komponent")}</div>
+      ${mobl > 1 ? `<div class="pe-sub">Stil på linje</div><div class="pe-ebtns tre">${[["v", "Venstre"], ["cx", "Midte ↔"], ["h", "Højre"], ["t", "Øverst"], ["cy", "Midte ↕"], ["b", "Nederst"], ...(mobl > 2 ? [["fx", "Fordel ↔"], ["fy", "Fordel ↕"]] : [])].map(([k, l]) => B("lin", k, l)).join("")}</div>` : ""}
+      ${F.map((f, i) => `<div class="pe-sub">Ret ${f.ids.length} ${f.navn}</div><div class="pe-fields">${f.felter.map((q) => `<label>${q.navn}${q.valg ? `<select data-f="${i}:${q.k}">${q.flere ? `<option selected disabled value="?">Forskellige</option>` : ""}${q.valg.map(([v, t]) => `<option value="${v}"${!q.flere && v === q.v ? " selected" : ""}>${t}</option>`).join("")}</select>` : `<input data-f="${i}:${q.k}" type="number" inputmode="numeric" step="10" value="${q.v}" placeholder="Forskellige">`}</label>`).join("")}</div>`).join("")}` : `<p class="muted pe-hint">Tryk på vægge, døre, vinduer, møbler og streger én efter én, eller træk en ramme om dem. Tryk igen for at fjerne.</p>`}</div>`;
+    const q = (k) => box.querySelector(`[data-m="${k}"]`), gør = (fn, msg) => { let r; if (commit((mm) => { r = fn(mm); return r.m || r; }, msg)) { if (r.valgt) flere = r.valgt; draw(); } };
+    q("faerdig").onclick = () => setTool("select"); if (q("trin")) q("trin").onchange = () => { trin = Math.max(1, Math.round(+q("trin").value) || 100); };
+    box.querySelectorAll("[data-alle]").forEach((b) => (b.onclick = () => { const k = b.dataset.alle; flere = k === "intet" ? new Set() : k === "ligner" ? FL.ligner(get(), flere) : new Set([...flere, ...FL.alle(get(), k)]); draw(); }));
+    box.querySelectorAll("[data-dir]").forEach((b) => (b.onclick = () => { const [x, y] = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] }[b.dataset.dir]; gør((mm) => FL.flyt(mm, flere, x * trin, y * trin)); }));
+    box.querySelectorAll("[data-lin]").forEach((b) => (b.onclick = () => gør((mm) => FL.juster(mm, flere, b.dataset.lin))));
+    if (!n) return; q("kopi").onclick = flereKopi; q("slet").onclick = flereSlet; q("drej").onclick = () => gør((mm) => FL.drej(mm, flere)); if (q("vt")) q("vt").onclick = () => vaelgTil([...flere].filter((k) => k[0] === "w").map((k) => +k.slice(1)));
+    q("komp").onclick = () => { const n2 = prompt("Hvad skal komponenten hedde?"); if (!n2) return; try { const k = DET.komponentAf(get(), new Set([...flere].filter((x) => x[0] !== "o")), n2); gemKomp([k, ...kompListe()].slice(0, 60)); toast(`"${k.navn}" er gemt – find den under Indret → Egne komponenter`); } catch (e) { toast(e.message); } };
+    box.querySelectorAll("[data-f]").forEach((el) => (el.onchange = () => { if (el.dataset.brugt || !el.value) return; el.dataset.brugt = "1"; const [i, k] = el.dataset.f.split(":"), f = F[+i], r = SK.retFlere(get(), f.skema, f.ids, k, el.value); if (r.fejl.length) toast(`${r.ok ? `${r.ok} rettet. ` : ""}${r.fejl[0]}`); if (r.ok) commit(() => r.m, r.fejl.length ? "" : `${r.ok} ${f.navn} rettet`); draw(); }));
   }
+  const flereKopi = () => { let r; if (commit((mm) => (r = FL.flyt(mm, flere, 500, -500, { kopi: true })).m, "Kopieret – træk kopien på plads")) { flere = r.valgt; draw(); } };
+  const flereSlet = () => { const v = flere; if (commit((mm) => FL.slet(mm, v), `${v.size} slettet`)) flere = new Set(); draw(); };
+  const flereSkub = (dx, dy) => { let r; if (commit((mm) => (r = FL.flyt(mm, flere, dx, dy)).m)) { flere = r.valgt; draw(); } };
+  /** Det valgte som nøgle til "vælg flere". */
+  const noegle = (v) => (v?.wall != null ? "w" + v.wall : v?.open ? `o${v.open.i}:${v.open.j}` : v?.item ? "i:" + v.item : v?.det ? "d:" + v.det : "");
+  /** Hvad vil fingeren vælge? Møbler og døre går forud for væggens brede trykflade; en skravering kommer sidst. */
+  const flereVed = (t, raw) => { const m = get(), d = t.closest?.("[data-det]"), e = d && (m.detalje || []).find((q) => q.id === d.dataset.det), k = FL.ved(layers.items ? m : { ...m, items: [] }, raw, 14 * pxToMm()); if (!e || k[0] === "i" || k[0] === "o") return k || (e ? "d:" + e.id : ""); return e.k !== "skravering" ? "d:" + e.id : k || "d:" + e.id; };
+  const skiftFlere = (k) => { const m = get(), til = !flere.has(k); til ? flere.add(k) : flere.delete(k); const g = (k[0] === "w" ? m.walls[+k.slice(1)] : k[0] === "i" ? m.items?.find((q) => "i:" + q.id === k) : k[0] === "d" ? m.detalje?.find((q) => "d:" + q.id === k) : null)?.grp; if (g) for (const q of DET.gruppe(m, g)) til ? flere.add(q) : flere.delete(q); draw(); };
+  const startFlere = (k) => { setTool("multi"); flere = new Set(k ? [k] : []); draw(); };
   const detApi = { skriv: false, gør: (fn, msg) => { commit(fn, msg); draw(); }, ret: (p) => { const { tekst, pts, ...stil } = p; if (Object.keys(stil).length) naeste = { ...naeste, ...stil }; commit((mm) => DET.retDetalje(mm, selected.det, p)); draw(); }, vaelg: (id) => { selected = { det: id }; }, ryd: () => { selected = null; } };
   /** Tegn en fri del. Stilen fra den sidst rettede del følger med. */
   const friTegn = (e, msg) => { const st = { farve: naeste.farve, stil: naeste.stil, tyk: naeste.tyk, lag: naeste.lag, ...(e.k === "skravering" ? { moenster: naeste.moenster || "skraa", afst: naeste.afst || 200 } : {}) }; for (const k of Object.keys(st)) if (!st[k]) delete st[k]; if (st.lag && !DET.lagAf(get()).some((l) => l.navn === st.lag)) delete st.lag; let id = null; const ok = commit((mm) => { const r = DET.tilfoej(mm, { ...st, ...e }); id = r.id; return r.m; }, msg); return ok ? id : null; };
@@ -460,12 +473,16 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   const skriver = () => { const a = document.activeElement; return a?.matches?.(".pe-props textarea, .pe-props input[data-id]") && host.contains(a) ? a : null; };   // noteteksten må ikke forsvinde under fingrene, og den gemmes, når man trykker et andet sted
   host.addEventListener("pointerdown", (e) => { const a = skriver(); if (a && !e.target.closest(".pe-props")) a.blur(); }, true);
   host.addEventListener("click", (e) => { const a = skriver(); if (a && e.target.closest(".pe-props button")) a.blur(); }, true);
+  // Mens man skriver i et felt, må en gentegning ikke bygge panelet om og smide det skrevne væk
+  let iFelt = false, bygger = false; { const bx = $(".pe-props", host); bx.addEventListener("focusin", (e) => { iFelt = !!e.target.matches?.("input:not([type=checkbox]):not([type=range]), select"); }); for (const h of ["change", "focusout"]) bx.addEventListener(h, () => { iFelt = false; }, true); }
   function props() {
+    if (iFelt && $(".pe-props", host).contains(document.activeElement)) return;
     if (selected?.det && skriver()?.dataset.id === selected.det) return;
     const nu = JSON.stringify(selected); if (nu !== sidstValgt && !drag) { if (!selected || Object.keys(selected)[0] !== Object.keys(JSON.parse(sidstValgt || "null") || {})[0]) fuld = false; sidstValgt = nu; }
-    propsIndhold(); const box = $(".pe-props", host), row = box.querySelector(".pe-panel > .row"), mere = row && selected && box.querySelector(".pe-panel > :not(.row):not(.pe-x):not(.pe-hint)");
+    if (bygger) return; bygger = true; try { propsIndhold(); } finally { bygger = false; } const box = $(".pe-props", host), row = box.querySelector(".pe-panel > .row"), mere = row && (selected || tool === "multi") && box.querySelector(".pe-panel > :not(.row):not(.pe-x):not(.pe-hint)");
+    const kn = noegle(selected); if (row && kn && tool === "select") { const p = document.createElement("button"); p.type = "button"; p.className = "btn sub sm pe-plus"; p.setAttribute("aria-label", "Vælg flere"); p.title = "Vælg flere (Shift + klik, eller hold fingeren nede)"; p.innerHTML = `＋<span> Vælg flere</span>`; p.onclick = () => startFlere(kn); row.appendChild(p); }
     if (mere) { const b = document.createElement("button"); b.type = "button"; b.className = "btn sub sm pe-mere"; b.textContent = fuld ? "Mindre" : "Mere"; b.onclick = () => { fuld = !fuld; props(); }; row.appendChild(b); }
-    box.classList.toggle("smal", !!selected && !fuld);
+    box.classList.toggle("smal", (!!selected || tool === "multi") && !fuld); box.classList.toggle("flere", tool === "multi");
   }
   function propsIndhold() {
     const box = $(".pe-props", host), m = get();
@@ -669,8 +686,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     if (tool === "trim" && detEl) return commit((mm) => DET.trim(mm, detEl.dataset.det, raw), "Klippet");
     if (tool === "forl") { if (!detEl) return toast("Tryk på enden af en streg, du selv har tegnet"); return commit((mm) => DET.forlaengTil(mm, detEl.dataset.det, raw), "Forlænget"); }
     if (tool === "fillet" && detEl) { if (!foersteDet) { foersteDet = [detEl.dataset.det, raw]; setPrompt("Hjørne: tryk på den anden streg."); return; } const [a, pa] = foersteDet; foersteDet = null; commit((mm) => DET.hjoerne(mm, a, detEl.dataset.det, pa, raw), "Hjørne lukket"); setPrompt(); return; }
-    if (tool === "multi" && detEl && !wallEl) { const k = "d:" + detEl.dataset.det; flere.has(k) ? flere.delete(k) : flere.add(k); const g = m.detalje.find((e) => e.id === detEl.dataset.det)?.grp; if (g && flere.has(k)) for (const q of DET.gruppe(m, g)) flere.add(q); draw(); return; }
-    if (tool === "multi") { const k = itemEl && !wallEl ? "i:" + itemEl.dataset.item : wallEl ? "w" + wallEl.dataset.wall : opEl ? "w" + opEl.dataset.op.split(":")[0] : itemEl ? "i:" + itemEl.dataset.item : ""; if (k) { flere.has(k) ? flere.delete(k) : flere.add(k); const g = (k[0] === "w" ? m.walls[+k.slice(1)] : m.items?.find((q) => "i:" + q.id === k))?.grp; if (g && flere.has(k)) for (const q of DET.gruppe(m, g)) flere.add(q); } draw(); return; }
+    if (tool === "multi") { const k = flereVed(t, raw); if (k) skiftFlere(k); return; }
     if (tool === "select" && detEl && !opEl && !labelEl && !wallEl) { selected = { det: detEl.dataset.det }; draw(); visValgt(); return; }
     if (tool === "select" && itemEl && !opEl) { selected = { item: itemEl.dataset.item }; draw(); visValgt(); return; }
     const siteEl = t.closest?.("[data-site]");
@@ -695,7 +711,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   let drag = null;
   for (const t of ["touchstart", "touchmove"]) flade.addEventListener(t, (ev) => { if (ev.cancelable) ev.preventDefault(); }, { passive: false });   // ingen rulning, lup eller tekstmarkering
   flade.addEventListener("contextmenu", (ev) => ev.preventDefault());
-  let holdT = 0, sidstEv = null, billede = 0, rul = 0, fart = null, svaev = 0;
+  let holdT = 0, holdM = 0, sidstEv = null, billede = 0, rul = 0, fart = null, svaev = 0;
   flade.addEventListener("pointerdown", (ev) => {
     clearTimeout(holdT); cancelAnimationFrame(svaev); svaev = 0; cancelAnimationFrame(flyvId); flyvId = 0; stopGlid();
     try { flade.setPointerCapture(ev.pointerId); } catch {}
@@ -710,7 +726,8 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     const base = { x0: ev.clientX, y0: ev.clientY, raw0: raw, moved: false, target: t };
     const grip = t.closest?.("[data-grip]"), opEl = t.closest?.("[data-op]"), labelEl = t.closest?.("[data-label]"), wallEl = t.closest?.("[data-wall]");
     const dg = t.closest?.("[data-dgrip]"), valgtDet = selected?.det && document.elementsFromPoint(ev.clientX, ev.clientY).map((q) => q.closest?.("[data-det]")).find((q) => q?.dataset.det === selected.det), detEl = valgtDet || t.closest?.("[data-det]");   /* den valgte del kan trækkes, selv om den ligger over en væg */
-    if (tool === "multi") drag = { ...base, kind: "ramme" };
+    if (tool === "select" && ev.pointerType === "mouse" && (ev.shiftKey || ev.ctrlKey || ev.metaKey)) startFlere(noegle(selected));
+    if (tool === "multi") { const k = flereVed(t, raw); drag = { ...base, kind: k && flere.has(k) ? "flere" : "ramme" }; }
     else if (tool === "select" && dg && selected?.det) drag = { ...base, kind: "dgrip", id: selected.det, i: +dg.dataset.dgrip };
     else if (tool === "select" && detEl && (valgtDet || (!wallEl && !opEl && !labelEl)) && (selected?.det === detEl.dataset.det || (ev.pointerType === "mouse" && !t.closest("polygon")))) { selected = { det: detEl.dataset.det }; drag = { ...base, kind: "det", id: detEl.dataset.det }; }
     else if (tool === "select" && grip && selected?.wall != null) drag = { ...base, kind: "grip", which: grip.dataset.grip, i: selected.wall };
@@ -722,6 +739,8 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     else drag = { ...base, kind: tool === "select" || tool === "pan" || ev.pointerType !== "mouse" ? "pan" : "tap", vb0: { ...vb } };
     // Finger: hold et øjeblik på en væg, så griber man fat i den. Et strøg flytter stadig planen.
     if (drag.kind === "pan" && tool === "select" && wallEl) { const d = drag; holdT = setTimeout(() => { if (drag !== d || d.moved || ptrs.size !== 1) return; try { navigator.vibrate?.(12); } catch {} d.kind = "grip"; d.which = "m"; d.i = +wallEl.dataset.wall; selected = { wall: d.i }; draw(); }, 240); }
+    // Hold fingeren nede på en ting uden at flytte den: så vælger man flere, som i Billeder på telefonen
+    clearTimeout(holdM); if (tool === "select" && ev.pointerType !== "mouse" && (opEl || wallEl || detEl || t.closest?.("[data-item]"))) { const d = drag; holdM = setTimeout(() => { if (drag !== d || d.moved || ptrs.size !== 1) return; const k = flereVed(t, raw); if (!k) return; try { navigator.vibrate?.(18); } catch {} temp = null; onDrag?.(null); startFlere(k); drag = { ...base, kind: "flere", holdt: true }; toast("Vælg flere: tryk på det næste"); }, 520); }
     fart = drag.kind === "pan" ? { x: ev.clientX, y: ev.clientY, t: ev.timeStamp, vx: 0, vy: 0 } : null;
   });
   flade.addEventListener("pointermove", (ev) => {
@@ -758,7 +777,8 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       { const r = svg.getBoundingClientRect(), k = 26, sx = ev.clientX < r.left + k ? -1 : ev.clientX > r.right - k ? 1 : 0, sy = ev.clientY < r.top + k ? -1 : ev.clientY > r.bottom - k ? 1 : 0; cancelAnimationFrame(rul); rul = 0;
         if (sx || sy) rul = requestAnimationFrame(() => { rul = 0; if (!drag?.moved) return; const st = 5 * pxToMm(); vb = { ...vb, x: vb.x + sx * st, y: vb.y + sy * st }; flytMed(sidstEv); }); }
       try {
-        if (drag.kind === "det") { const f = (v) => Math.round(v / 10) * 10, dx = f(raw[0] - drag.raw0[0]), dy = f(raw[1] - drag.raw0[1]); temp = DET.flytDetalje(m, drag.id, dx, dy); flash(`Flyt ${Math.round(Math.hypot(dx, dy))} mm`); }
+        if (drag.kind === "flere") { const f = (v) => Math.round(v / 10) * 10; let dx = f(raw[0] - drag.raw0[0]), dy = f(raw[1] - drag.raw0[1]); if (orthoOn) { if (Math.abs(dx) > 3 * Math.abs(dy)) dy = 0; else if (Math.abs(dy) > 3 * Math.abs(dx)) dx = 0; } const r = FL.flyt(m, flere, dx, dy); temp = r.m; drag.valgt = r.valgt; flash(`Flyt ${dx && dy ? `${Math.abs(dx)} × ${Math.abs(dy)}` : Math.abs(dx || dy)} mm`); }
+        else if (drag.kind === "det") { const f = (v) => Math.round(v / 10) * 10, dx = f(raw[0] - drag.raw0[0]), dy = f(raw[1] - drag.raw0[1]); temp = DET.flytDetalje(m, drag.id, dx, dy); flash(`Flyt ${Math.round(Math.hypot(dx, dy))} mm`); }
         else if (drag.kind === "dgrip") { temp = DET.flytPunkt(m, drag.id, drag.i, p); const e = temp.detalje.find((q) => q.id === drag.id); if (e.k === "linje") flash(`Længde ${DET.linjeMaal(e).l} mm`); else if (e.k === "cirkel") flash(`Ø${e.r * 2} mm`); }
         else if (drag.kind === "grip") {
           const w = m.walls[drag.i], g = wallGeom(w);
@@ -795,11 +815,13 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   const flyv = (til) => { cancelAnimationFrame(flyvId); const fra = { ...vb }, t0 = performance.now(); if (roligt) { vb = til; return draw(); } const sk = (nu) => { const k = Math.min(1, (nu - t0) / 260), e = 1 - (1 - k) ** 3; vb = { x: fra.x + (til.x - fra.x) * e, y: fra.y + (til.y - fra.y) * e, w: fra.w + (til.w - fra.w) * e, h: fra.h + (til.h - fra.h) * e }; draw(); flyvId = k < 1 && host.isConnected ? requestAnimationFrame(sk) : 0; }; flyvId = requestAnimationFrame(sk); };
   const zoomRum = (raw) => { const r = inde ? null : DYN.rumVed(get(), raw), nu = { ...vb }; if (r) { const hb = r.x.hi - r.x.lo, hd = r.y.hi - r.y.lo; focusBox = { minX: r.x.lo - hb * 0.12, minY: r.y.lo - hd * 0.12, w: hb * 1.24, d: hd * 1.24 }; } else focusBox = null; fit(); const til = vb; vb = nu; focusBox = null; inde = !!r; flyv(til); };
   const up = (ev) => {
-    ptrs.delete(ev.pointerId); clearTimeout(holdT);
+    ptrs.delete(ev.pointerId); clearTimeout(holdT); clearTimeout(holdM);
     if (!drag) return;
     if (drag.moved && billede) { cancelAnimationFrame(billede); billede = 0; flytMed(ev); } cancelAnimationFrame(rul); rul = 0;
     if (drag.kind === "pinch") { if (ptrs.size === 0) drag = null; return; }
     const d = drag; drag = null; flash(""); onDrag?.(null);
+    if (d.holdt && !d.moved) return draw();
+    if (d.kind === "flere" && d.moved) { const n = temp, v = d.valgt; temp = null; if (n && commit(() => n) && v) flere = v; draw(); return; }
     if (d.kind === "ramme" && d.moved) { const r = ramme; ramme = null; if (r) for (const k of SK.iFirkant(get(), r[0], r[1])) flere.add(k); draw(); return; }
     if (d.moved) {
       if (d.kind === "pan") { // planen glider lidt videre, når man slipper i fart
@@ -816,7 +838,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     tap({ target: d.target }, raw);
   };
   flade.addEventListener("pointerup", up);
-  flade.addEventListener("pointercancel", (ev) => { ptrs.delete(ev.pointerId); clearTimeout(holdT); cancelAnimationFrame(billede); cancelAnimationFrame(rul); billede = rul = 0; drag = null; temp = null; flash(""); onDrag?.(null); draw(); });
+  flade.addEventListener("pointercancel", (ev) => { ptrs.delete(ev.pointerId); clearTimeout(holdT); clearTimeout(holdM); ramme = null; cancelAnimationFrame(billede); cancelAnimationFrame(rul); billede = rul = 0; drag = null; temp = null; flash(""); onDrag?.(null); draw(); });
   flade.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse" && !drag) { cursor = null; draw(); } });
   flade.addEventListener("dblclick", () => { start = null; chainStart = null; kaede = null; setPrompt(); draw(); });
   flade.addEventListener("wheel", (ev) => {
@@ -864,6 +886,13 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   const onKey = (ev) => {
     if (!host.isConnected) return document.removeEventListener("keydown", onKey);
     if (ev.target.closest?.("input,textarea,select")) { if (ev.key === "Escape") { cmd.blur(); start = null; setPrompt(); draw(); } return; }
+    if (tool === "multi" && host.getBoundingClientRect().height) {
+      if (ev.key === "Escape") { ev.preventDefault(); return setTool("select"); }
+      if (flere.size && (ev.key === "Delete" || ev.key === "Backspace")) { ev.preventDefault(); return flereSlet(); }
+      if (flere.size && /^Arrow/.test(ev.key)) { ev.preventDefault(); const st = ev.shiftKey ? 10 : trin; return flereSkub({ ArrowLeft: -st, ArrowRight: st }[ev.key] || 0, { ArrowUp: st, ArrowDown: -st }[ev.key] || 0); }
+      if (flere.size && (ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "d") { ev.preventDefault(); return flereKopi(); }
+    }
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "a" && (tool === "select" || tool === "multi") && host.getBoundingClientRect().height) { ev.preventDefault(); setTool("multi"); flere = FL.alle(get(), "alt"); return draw(); }
     if (ev.key === "Escape") { start = null; chainStart = null; kaede = null; skPts = []; measureLine = null; selected = null; placeType = null; setPrompt(); draw(); return; }
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") { ev.preventDefault(); act(ev.shiftKey ? "redo" : "undo"); return; }
     if (ev.key === "F3") { ev.preventDefault(); toggle("snap"); return; }
@@ -913,7 +942,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   const lastIn = GROUPS.map((g) => g[1][0]);
   function setTool(t) {
     skriver()?.blur(); if (t === "komp") komp = null;
-    tool = t; start = null; chainStart = null; measureLine = null; firstWall = null; areaPts = []; areaDone = null; kaede = null; skPts = []; foersteDet = null; flash(""); if (tool !== "select") selected = null; if (t !== "item") placeType = null;
+    tool = t; start = null; chainStart = null; measureLine = null; firstWall = null; areaPts = []; areaDone = null; kaede = null; skPts = []; foersteDet = null; flash(""); if (tool !== "select") selected = null; if (t !== "multi") { flere = new Set(); ramme = null; } else fuld = false; if (t !== "item") placeType = null;
     host.querySelectorAll("[data-tool]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.tool === t)));
     const gi = GROUPS.findIndex((g) => g[1].includes(t)); lastIn[gi] = t;
     host.querySelectorAll(".pe-gb").forEach((x) => x.setAttribute("aria-pressed", String(+x.dataset.g === gi)));
