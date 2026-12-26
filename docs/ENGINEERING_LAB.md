@@ -23,6 +23,8 @@ Bygget 26. december 2026 ud fra René's masterprompt "JARVIS ENGINEERING LAB". B
 | `lab-modeller.js` | Skabeloner. Ny konstruktion = ny post i `SKABELONER` |
 | `lab-calc.js`, `lab-fem.js` | Beregningskort og rammeberegning (FEM, bjælkeelementer) |
 | `lab-skil.js` | Adskillelse, samlevejledning og kollision ud fra geometrien |
+| `lab-byg-selv.js` | Byg selv i træ: terrasse, carport, pergola, hegn, højbed, arbejdsbord. Flettes ind i `SKABELONER` |
+| `lab-produktion.js` | Målplan, skæreliste, opskæring på lagerlængder, indkøb, samletrin og delark for træ |
 | `lab-tegn.js` | Projektion med skjulte linjer, snit, mål, pasninger, ark, DXF, rapport |
 | `lab-eksport.js` | STEP, STL, OBJ, GLB, 3MF, CSV, Excel, ZIP |
 | `lab-projekt.js` | Versioner, fortryd, grene, status, projektfil |
@@ -52,6 +54,40 @@ Projekterne ligger i `state.lab` og synkroniseres som samlingen `lab`.
 
 Accepttest: gearkasse ✅ · gitterspær ✅ · løftebuk ✅ · produkt (kabinet) ✅ · garage 🟡 (via Tegning) · elektrisk kredsløb ⬜ (kun kabel- og LED-beregning).
 
+## Byg selv i træ (v449)
+
+Skriv fx "byg en terrasse på 4 x 6 m" eller "lav produktionstegninger til en carport på 3,6 x 6 m". Hvert stykke træ er en del med `trae: { b, h, L, snit }`,
+og komponenterne har en `gruppe`, som samletrinene (`s.trin`) peger på. Ud over de almindelige ark får konstruktionen:
+
+| Ark | Indhold |
+|---|---|
+| Målplan | Set ovenfra med centermål (`s.afsaet`, `s.kaeder`), krydsmål og opstalt med koter (`s.koter`) |
+| Skæreliste | Pos., antal, tværsnit, kaplængde og tilskæring |
+| Opskæring | Stykkerne lagt på lagerlængder (`LAGER`), længste først, 4 mm pr. savsnit |
+| Indkøb | Træ pr. lagerlængde og `s.beslag` |
+| Samletrin | Seks trin pr. ark; det nye i hvert trin er tegnet med fed streg |
+| Delark | Stykket lagt ned: mål til alle knæk, snitvinkler, tværsnit og detaljer af skrå ender og hak |
+
+Regler:
+- En ny konstruktion = en post i `BYG_SELV` og en linje i `BYG` og `KRAEVES` i `lab-vil.js`. Den skal bestå `bygselv.test.js`.
+- Træ over 5,4 m deles med `stykker()` ved en understøtning. Skrå og udskårne stykker laves med `profil()`, så kaplængden regnes af formen.
+- Beregningerne er bøjning og nedbøjning (DS/EN 1995-1-1). Skruer, beslag, fundamenter, vind og forankring er forslag eller advarsler – ikke beregnet.
+- Gamle skabeloner med træ (gitterspær) og frie modeller i træ får også skæreliste og opskæring; målene tages da fra delens yderste mål.
+- Carport kommer kun i Labs fra chatten, når der står skæreliste, produktionstegning eller lignende. Ellers tegner Tegning den som plan.
+
+### Hvad som helst (fri konstruktion)
+
+"lav produktionstegninger til en grill", "konstruer en robotarm": `vilFri` i `lab-vil.js` sender ønsket til Labs som `{ type: "fri", fri: true }`, og `friMedAI` lader AI'en beskrive delene (`FRI_PROMPT`).
+Der skal stå et ord fra `PRODUKTION` eller verbet konstruer/engineer. "Tegn/byg en grill" går stadig til 3D-værkstedet, og huse, rum og plantegninger til Tegning.
+- Delene kan have `gruppe` (trin i samlingen), og svaret kan have `beslag` (det, der købes færdigt). Begge renses i `rensFri`. Ens dele får én position.
+- `emneliste(s)` deler emnerne i træ, stang (rør, profiler, flad- og rundstål), plade og emne. `opskaering` lægger stang på `STAALLAGER` (6 m) og træ på `LAGER`.
+- `trinAf(s)`: konstruktionens egne trin, ellers grupperne i den rækkefølge, de står, ellers nedefra og op – højst 12 trin.
+- Eksempler til test: `lite/tests/fri_eksempler.json` (grill og robotarm). De er skrevet i hånden; et rigtigt AI-svar er ikke prøvet.
+- Robotarmen er dele, der kan fremstilles – ikke kinematik, motorvalg eller styring.
+
+Ikke bygget: skur og legehus som skelet, trapper, møbler med samlinger (tapper, dyvler), tagplader som dele, CSV af skærelisten.
+Ikke prøvet: rigtig telefon, og ingen tømrer har set tegningerne.
+
 ## Næste skridt: tung CAD-server
 
 3D-FEM (Gmsh + CalculiX), CFD, FCStd og frie boolske operationer kræver en maskine, der altid er tændt. Et arbejdsprogram med FreeCAD i en lukket
@@ -66,4 +102,4 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 
 ## Test
 
-`cd lite && node --test tests/lab.test.js` · `python lite/tests/lab_ui.py [mappe] [computer|ipad|telefon]` · CI: `lab_filer.py`.
+`cd lite && node --test tests/lab.test.js tests/bygselv.test.js` · `python lite/tests/lab_ui.py [mappe] [computer|ipad|telefon]` · CI: `lab_filer.py`. · `python lite/tests/bygselv_ui.py [mappe] [computer|telefon]` (køres også af `lab_ui.py`).

@@ -1,5 +1,14 @@
 # Changelog
 
+## App v449 – Jarvis Labs: byg selv i træ med produktionstegninger
+- **Seks ting, du selv kan bygge:** træterrasse, carport, pergola, plankehegn, højbed og arbejdsbord. Skriv fx "byg en terrasse på 4 x 6 m", så står den i 3D med hvert stykke træ som sin egen del.
+- **Målplan:** fundamenter og stolper sat af med centermål, krydsmål til at kontrollere vinklerne og koter fra terræn.
+- **Skæreliste og opskæring:** alle stykker med tværsnit og kaplængde, lagt ud på lagerlængder (2,4–5,4 m) med 4 mm til savsnittet, så du ser, hvor mange planker der skal købes, og hvad der bliver til rest.
+- **Indkøbsliste** med træ, skruer, beslag og beton.
+- **Samletrin** tegnet ét for ét, og **delark** for hvert stykke med snitvinkler, hak og detaljer i stor målestok.
+- **Regnet efter Eurocode 5:** strøer, dragere, spær og remme vælges, så bøjning og nedbøjning holder med sne eller nyttelast. Vind, forankring, skruer og fundamenter er ikke regnet.
+- **Hvad som helst:** "lav produktionstegninger til en grill" eller "konstruer en robotarm" lader AI'en beskrive hver del, og Labs bygger den i 3D med emneliste (rør, profiler, plader og drejede emner med materiale, råmål og vægt), opskæring af rør og profiler på 6 m, indkøbsliste og samletrin. Skruer, lejer og motorer står på indkøbslisten og tegnes ikke.
+- Carporten kommer i Labs, når du beder om skæreliste eller produktionstegninger. "Tegn en carport" er stadig en plantegning i Tegning.
 ## App v448 – Tegning: buede vægge og karnap i flere etager
 - **Buet væg** (Væg → Buet væg): tre tryk, og radius vises, mens du tegner. En lige væg kan bøjes med knappen "Bøj", og en bue rettes ved at trække i den eller gøres lige igen.
 - **Med ord:** "gør væggen mod øst buet med 1,5 m", "sæt en rund karnap på stuen mod syd", "rund hjørnet mod nordøst af med 2 m".

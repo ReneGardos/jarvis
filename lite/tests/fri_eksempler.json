@@ -1,0 +1,43 @@
+{
+  "grill": {
+    "navn": "Kulgrill i rustfrit stål", "svar": "Kulgrill 60 × 40 cm på fire ben med kulrist, grillrist og hylde.",
+    "dele": [
+      { "navn": "Ben", "form": "roer", "d": 30, "t": 2, "h": 700, "at": [-270, -170, 0], "mat": "rustfri", "gruppe": "Stel", "antal": 2, "trin": [540, 0, 0] },
+      { "navn": "Ben", "form": "roer", "d": 30, "t": 2, "h": 700, "at": [-270, 170, 0], "mat": "rustfri", "gruppe": "Stel", "antal": 2, "trin": [540, 0, 0] },
+      { "navn": "Hylde", "form": "kasse", "maal": [510, 310, 2], "at": [0, 0, 150], "mat": "rustfri", "gruppe": "Stel" },
+      { "navn": "Bundplade", "form": "kasse", "maal": [600, 400, 3], "at": [0, 0, 700], "mat": "rustfri", "gruppe": "Brændkammer", "huller": [{ "x": -150, "y": 0, "d": 20 }, { "x": 150, "y": 0, "d": 20 }] },
+      { "navn": "Langside", "form": "kasse", "maal": [600, 3, 150], "at": [0, -198.5, 703], "mat": "rustfri", "gruppe": "Brændkammer", "antal": 2, "trin": [0, 397, 0] },
+      { "navn": "Endeplade", "form": "kasse", "maal": [3, 394, 150], "at": [-298.5, 0, 703], "mat": "rustfri", "gruppe": "Brændkammer", "antal": 2, "trin": [597, 0, 0] },
+      { "navn": "Bæreskinne til kulrist", "form": "kasse", "maal": [10, 394, 3], "at": [-292, 0, 733], "mat": "rustfri", "gruppe": "Brændkammer", "antal": 2, "trin": [584, 0, 0] },
+      { "navn": "Bæreskinne til grillrist", "form": "kasse", "maal": [10, 394, 3], "at": [-292, 0, 817], "mat": "rustfri", "gruppe": "Brændkammer", "antal": 2, "trin": [584, 0, 0] },
+      { "navn": "Stang til kulrist", "form": "cylinder", "d": 8, "h": 590, "akse": "x", "at": [-295, -160, 740], "mat": "s235", "gruppe": "Kulrist", "antal": 9, "trin": [0, 40, 0] },
+      { "navn": "Stang til grillrist", "form": "cylinder", "d": 6, "h": 590, "akse": "x", "at": [-295, -180, 823], "mat": "rustfri", "gruppe": "Grillrist", "antal": 13, "trin": [0, 30, 0] },
+      { "navn": "Håndtag", "form": "cylinder", "d": 30, "h": 200, "akse": "y", "at": [-315, -100, 800], "mat": "c24", "gruppe": "Håndtag", "antal": 2, "trin": [630, 0, 0] }
+    ],
+    "beslag": [
+      { "navn": "Maskinskrue M6 × 16, rustfri A2", "antal": 16, "note": "Ben og hylde" },
+      { "navn": "Bræddebolt M6 × 60, rustfri", "antal": 4, "note": "Håndtag" },
+      { "navn": "<script>alert(1)</script>", "antal": 1e12, "note": "skal renses" }
+    ]
+  },
+  "robotarm": {
+    "navn": "Robotarm med tre led", "svar": "Robotarm i aluminium med drejefod, over- og underarm og griber.",
+    "dele": [
+      { "navn": "Fodplade", "form": "kasse", "maal": [300, 300, 12], "at": [0, 0, 0], "mat": "alu", "gruppe": "Fod", "huller": [{ "x": -125, "y": -125, "d": 9 }, { "x": 125, "y": -125, "d": 9 }, { "x": 125, "y": 125, "d": 9 }, { "x": -125, "y": 125, "d": 9 }] },
+      { "navn": "Søjle", "form": "roer", "d": 120, "t": 6, "h": 250, "at": [0, 0, 12], "mat": "alu", "gruppe": "Fod" },
+      { "navn": "Drejeskive", "form": "cylinder", "d": 160, "h": 15, "at": [0, 0, 262], "mat": "alu", "gruppe": "Led 1 – drejning" },
+      { "navn": "Skulderkonsol", "form": "kasse", "maal": [10, 80, 140], "at": [-45, 0, 277], "mat": "alu", "gruppe": "Led 2 – skulder", "antal": 2, "trin": [90, 0, 0], "huller": [] },
+      { "navn": "Overarm", "form": "kasse", "maal": [80, 50, 400], "at": [0, 0, 300], "mat": "alu", "gruppe": "Led 2 – skulder" },
+      { "navn": "Albueplade", "form": "kasse", "maal": [10, 60, 120], "at": [-45, 0, 640], "mat": "alu", "gruppe": "Led 3 – albue", "antal": 2, "trin": [90, 0, 0] },
+      { "navn": "Underarm", "form": "kasse", "maal": [80, 40, 350], "at": [0, 0, 700], "mat": "alu", "gruppe": "Led 3 – albue" },
+      { "navn": "Håndled", "form": "cylinder", "d": 50, "h": 40, "at": [0, 0, 1050], "mat": "alu", "gruppe": "Griber" },
+      { "navn": "Griberplade", "form": "kasse", "maal": [100, 40, 8], "at": [0, 0, 1090], "mat": "alu", "gruppe": "Griber" },
+      { "navn": "Griberfinger", "form": "kasse", "maal": [8, 40, 80], "at": [-35, 0, 1098], "mat": "alu", "gruppe": "Griber", "antal": 2, "trin": [70, 0, 0] }
+    ],
+    "beslag": [
+      { "navn": "Servomotor med gear til led 1–3", "antal": 3, "note": "Vælges efter moment – ikke beregnet" },
+      { "navn": "Kugleleje 6004", "antal": 6, "note": "To pr. led" },
+      { "navn": "Maskinskrue M5 × 20", "antal": 24, "note": "Konsoller og plader" }
+    ]
+  }
+}

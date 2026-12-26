@@ -6,6 +6,7 @@ import { akselLag, bolt, kileMaal, leje, LEJER, M as GEV, moetrik, naesteLaengde
 import { aksel, akselKort, bjaelkeKort, iSnit, ind, kileKort, kort, lejeKort, lejeLiv, soejleKort, tal, tandKort, tandpar, traeKort } from "./lab-calc.js";
 import { mat, MATERIALER } from "./lab-mat.js";
 import { ramme } from "./lab-fem.js";
+import { BYG_SELV } from "./lab-byg-selv.js";
 const { PI, max, min, tan, cos, sin, ceil, round, hypot, atan2 } = Math, rad = (g) => (g * PI) / 180;
 
 const P = (k, navn, enhed, std, mi, ma, extra = {}) => ({ k, navn, enhed, std, min: mi, max: ma, ...extra });
@@ -156,19 +157,20 @@ const tl = (v, std, mi, ma) => { const x = Number(v); return Number.isFinite(x) 
 /** Renser en beskrivelse (fx fra AI'en): kun kendte former, tal i rimelige grænser, højst 60 dele. */
 export function rensFri(o) {
   o = o || {};
-  const dele = (Array.isArray(o.dele) ? o.dele : []).slice(0, 60).map((d) => { const f = ["kasse", "cylinder", "roer", "profil", "plade"].includes(d?.form) ? d.form : null; if (!f) return null; const at = [0, 1, 2].map((i) => tl(d.at?.[i], 0, -50000, 50000)), g = { navn: tx(d.navn, 40) || "Del", form: f, mat: MATERIALER[d.mat] ? d.mat : "s235", at, akse: ["x", "y", "z"].includes(d.akse) ? d.akse : "z", drej: tl(d.drej, 0, -360, 360), antal: round(tl(d.antal, 1, 1, 30)), trin: [0, 1, 2].map((i) => tl(d.trin?.[i], 0, -50000, 50000)) };
+  const dele = (Array.isArray(o.dele) ? o.dele : []).slice(0, 60).map((d) => { const f = ["kasse", "cylinder", "roer", "profil", "plade"].includes(d?.form) ? d.form : null; if (!f) return null; const at = [0, 1, 2].map((i) => tl(d.at?.[i], 0, -50000, 50000)), g = { navn: tx(d.navn, 40) || "Del", form: f, mat: MATERIALER[d.mat] ? d.mat : "s235", at, akse: ["x", "y", "z"].includes(d.akse) ? d.akse : "z", drej: tl(d.drej, 0, -360, 360), gruppe: tx(d.gruppe, 30), antal: round(tl(d.antal, 1, 1, 30)), trin: [0, 1, 2].map((i) => tl(d.trin?.[i], 0, -50000, 50000)) };
     if (f === "kasse") g.maal = [0, 1, 2].map((i) => tl(d.maal?.[i], 100, 0.5, 30000)); else if (f === "plade") { g.punkter = (d.punkter || []).slice(0, 60).map((q) => [tl(q?.[0], 0, -30000, 30000), tl(q?.[1], 0, -30000, 30000)]); g.h = tl(d.h, 10, 0.5, 5000); if (g.punkter.length < 3) return null; } else if (f === "profil") { g.profil = PROFILER[d.profil] ? d.profil : "IPE200"; g.h = tl(d.h, 1000, 1, 30000); } else { g.d = tl(d.d, 50, 0.5, 10000); g.h = tl(d.h, 100, 0.5, 30000); if (f === "roer") g.t = tl(d.t, 5, 0.2, g.d / 2 - 0.1); }
     if (f !== "roer" && f !== "profil") g.huller = (d.huller || []).slice(0, 60).map((q) => ({ x: tl(q.x, 0, -30000, 30000), y: tl(q.y, 0, -30000, 30000), d: tl(q.d, 10, 0.5, 5000) })); return g; }).filter(Boolean);
-  return { navn: tx(o.navn) || "Egen konstruktion", svar: tx(o.svar, 300), dele };
+  const beslag = (Array.isArray(o.beslag) ? o.beslag : []).slice(0, 30).map((q) => (Array.isArray(q) ? [tx(q[0], 70), typeof q[1] === "number" ? round(tl(q[1], 1, 1, 99999)) : tx(q[1], 20), tx(q[2], 90)] : [tx(q?.navn, 70), round(tl(q?.antal, 1, 1, 99999)), tx(q?.note, 90)])).filter((q) => q[0]);
+  return { navn: tx(o.navn) || "Egen konstruktion", svar: tx(o.svar, 300), dele, beslag };
 }
 function fri(p) {
-  const o = rensFri(p.model || {}), s = samling("fri", o.navn, { model: o }); if (!o.dele.length) throw new Error("Der er ingen dele at vise.");
+  const o = rensFri(p.model || {}), s = samling("fri", o.navn, { model: o }); const ens = new Map(); /* samme del skrevet to gange er stadig én position i styklisten */ if (!o.dele.length) throw new Error("Der er ingen dele at vise.");
   o.dele.forEach((d, i) => {
     const hul = (d.huller || []).map((q) => cirkel(q.d / 2, q.x, q.y)); let l;
     if (d.form === "kasse") l = { h: d.maal[2], ydre: rekt(d.maal[0], d.maal[1]), huller: hul }; else if (d.form === "plade") { let L = poly(d.punkter); if (flade(L).A < 0) L = poly([...d.punkter].reverse()); l = { h: d.h, ydre: L, huller: hul }; } else if (d.form === "profil") l = { h: d.h, ydre: profilKontur(d.profil) }; else l = { h: d.h, ydre: cirkel(d.d / 2), huller: d.form === "roer" ? [cirkel(d.d / 2 - d.t)] : hul };
-    const del = { id: `fri${i + 1}`, navn: d.navn, mat: d.mat, legemer: [lagLegeme([l])] }, R = RETNING[d.akse], Md = d.drej ? gange(R, drejOm([0, 0, 1], rad(d.drej))) : R; for (let k = 0; k < d.antal; k++) s.ny(del, add(d.at, d.trin, k), Md);
+    const noegle = JSON.stringify([d.navn, d.form, d.mat, d.maal, d.d, d.t, d.h, d.profil, d.punkter, d.huller]), del = ens.get(noegle) || ens.set(noegle, { id: `fri${i + 1}`, navn: d.navn, mat: d.mat, legemer: [lagLegeme([l])], note: [...new Set((d.huller || []).map((q) => q.d))].map((D) => `${d.huller.filter((q) => q.d === D).length} × hul Ø${tal(D)}`).join(", ") }).get(noegle), R = RETNING[d.akse], Md = d.drej ? gange(R, drejOm([0, 0, 1], rad(d.drej))) : R; for (let k = 0; k < d.antal; k++) s.ny(del, add(d.at, d.trin, k), Md, "", d.gruppe || "");
   });
-  s.advarsler.push("Fri model: kun geometri og vægt er regnet. Styrke er ikke eftervist."); return s;
+  s.beslag = o.beslag; s.advarsler.push("Fri model: kun geometri og vægt er regnet. Styrke er ikke eftervist."); return s;
 }
 
 export const SKABELONER = {
@@ -177,6 +179,7 @@ export const SKABELONER = {
   spaer: { navn: "Gitterspær i træ", studie: "Konstruktion", tekst: "W-spær med spærfod, spærhoved, gitter og tandplader, regnet med sne", byg: spaer, param: [P("L", "Spændvidde", "mm", 8000, 3000, 14000, { kraeves: true, trin: 50 }), P("v", "Taghældning", "°", 25, 15, 50, { kraeves: true }), P("cc", "Spærafstand", "mm", 1000, 400, 1200, { trin: 10 }), P("g", "Tagets vægt", "kN/m²", 0.6, 0.1, 2, { trin: 0.05 }), P("gl", "Loftets vægt", "kN/m²", 0.3, 0, 1, { trin: 0.05 }), P("ud", "Udhæng", "mm", 400, 0, 1000, { trin: 10 }), V("mat", "Træ", "c24", { c18: "C18", c24: "C24", c30: "C30" }), P("b", "Bredde", "mm", 45, 35, 100), P("ho", "Spærhoved, højde", "mm", 170, 95, 300), P("hu", "Spærfod, højde", "mm", 145, 95, 300), P("hd", "Gitter, højde", "mm", 95, 70, 200)] },
   loeftebuk: { navn: "Løftebuk", studie: "Maskin", tekst: "Portal til kædetalje: bjælke, stolper, fødder, bolte og stabilitet", byg: loeftebuk, param: [P("last", "Løftekapacitet", "kg", 500, 50, 3000, { kraeves: true, trin: 10 }), P("B", "Fri bredde", "mm", 2500, 800, 6000, { kraeves: true, trin: 10 }), P("H", "Højde til overkant", "mm", 2600, 1200, 5000, { kraeves: true, trin: 10 }), V("profil", "Bjælke", "HEB140", Object.fromEntries(Object.keys(PROFILER).filter((k) => /HEB(1[2468]0|200)|IPE(2[0247]0|3\d0|400)/.test(k)).map((k) => [k, k]))), P("rb", "Stolpe, rørbredde", "mm", 100, 60, 160, { trin: 10 }), P("fod", "Fodlængde", "mm", 1400, 600, 3000, { trin: 10 }), P("talje", "Taljens vægt", "kg", 25, 0, 300), P("dyn", "Stødtillæg", "", 1.25, 1.1, 2, { trin: 0.05 })] },
   kabinet: { navn: "Kabinet til elektronik", studie: "Produkt", tekst: "Boks med låg, skruetårne og ventilation – til 3D-print eller fræsning", byg: kabinet, param: [P("L", "Længde", "mm", 120, 40, 400, { kraeves: true }), P("B", "Bredde", "mm", 80, 40, 300, { kraeves: true }), P("H", "Højde", "mm", 45, 20, 200, { kraeves: true }), P("t", "Vægtykkelse", "mm", 2.4, 1.2, 8, { trin: 0.1 }), P("r", "Hjørnerunding", "mm", 6, 1, 30), P("vent", "Ventilation (1 = ja)", "", 1, 0, 1, { hel: true }), V("mat", "Materiale", "pla", { pla: "PLA (3D-print)", alu: "Aluminium" })] },
+  ...BYG_SELV,
   fri: { navn: "Fri konstruktion", studie: "Produkt", tekst: "Beskriv delene, så bygger Jarvis dem af rigtige legemer", byg: fri, param: [] },
 };
 /** Parametre med standardværdier, grænser og hele tal. Ukendte navne smides væk. */
