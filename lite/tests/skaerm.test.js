@@ -1,7 +1,7 @@
 // Fjernsyn som skærm: koder, markør, tekstredigering, beskeder, billedstykker og håndstyring (rene funktioner).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PART, castFromHash, cleanMsg, coalesce, codeFromHash, editText, fmtCode, handPointer, imageMsgs, movePointer, normCode, pageName, takePart, tvAddress, tvUrl, typed, ways, camError } from "../skaerm-core.js";
+import { EDGES, PART, castFromHash, dropKind, edgeEnter, edgeMove, cleanMsg, coalesce, codeFromHash, editText, fmtCode, handPointer, imageMsgs, movePointer, normCode, pageName, takePart, tvAddress, tvUrl, typed, ways, camError } from "../skaerm-core.js";
 
 test("fjernsyn: koder og adresser", () => {
   assert.equal(normCode(" ab-c 2 3d x"), "ABC23D"); assert.equal(fmtCode("abc23d"), "ABC 23D");
@@ -80,7 +80,34 @@ test("fjernsyn: hænderne styrer markøren – peg flytter, kort knib klikker, l
 
 test("fjernsyn: den rigtige vejledning står øverst på hver enhed", () => {
   const iphone = ways("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"), android = ways("Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile"), mac = ways("Mozilla/5.0 (Macintosh) Chrome/140", { presentation: true });
-  assert.equal(iphone[0].k, "airplay"); assert.equal(android[0].k, "kode"); assert.equal(android.find((w) => w.k === "cast").button, false);
+  assert.equal(iphone[0].k, "airplay"); assert.equal(android[0].k, "kode"); assert.equal(android.find((w) => w.k === "cast").button, true); assert.equal(iphone.find((w) => w.k === "cast").button, false);
   assert.equal(mac.find((w) => w.k === "cast").button, true);
   assert.match(camError("NotAllowedError"), /lov/); assert.match(camError("NotFoundError"), /ikke noget kamera/);
+});
+
+test("udvidet skærm: musen går over kanten, ind på fjernsynet og tilbage igen", () => {
+  const win = { w: 1000, h: 500 }, tv = { w: 1920, h: 1080 };
+  assert.deepEqual(Object.keys(EDGES), ["right", "left", "top"]);
+  assert.equal(edgeEnter("right", { x: 500, y: 250 }, win, tv), null);
+  assert.deepEqual(edgeEnter("right", { x: 999, y: 250 }, win, tv), { x: 0, y: 540 });
+  assert.deepEqual(edgeEnter("left", { x: 0, y: 125 }, win, tv), { x: 1919, y: 270 });
+  assert.deepEqual(edgeEnter("top", { x: 500, y: 0 }, win, tv), { x: 960, y: 1079 });
+  assert.deepEqual(edgeMove("right", { x: 0, y: 540 }, 100, -10, win, tv).pos, { x: 150, y: 525 });
+  assert.deepEqual(edgeMove("right", { x: 100, y: 540 }, 5000, 5000, win, tv).pos, { x: 1919, y: 1079 });       // fjernsynets andre kanter er en væg
+  const back = edgeMove("right", { x: 5, y: 540 }, -40, 0, win, tv).back; assert.ok(back && back.x > 990 && Math.round(back.y) === 250);
+  assert.ok(edgeMove("right", { x: 5, y: 540 }, -5, 0, win, tv).pos, "et lille ryk ved kanten sender ikke musen hjem");
+  assert.ok(edgeMove("left", { x: 1915, y: 10 }, 40, 0, win, tv).back); assert.ok(edgeMove("top", { x: 10, y: 1075 }, 0, 40, win, tv).back);
+  assert.deepEqual(cleanMsg({ k: "up", click: 1, n: 2, x: 9 }), { k: "up", click: true, n: 2 });
+  assert.deepEqual(cleanMsg({ k: "rtc", t: "offer", n: 1, c: "abc", sdp: "v=0" }), { k: "rtc", t: "offer", n: 1, c: "abc", sdp: "v=0" });
+});
+
+test("udvidet skærm: det, der slippes på kanten, bliver til billede eller tekst", () => {
+  const png = { type: "image/png", name: "a.png" };
+  assert.deepEqual(dropKind({ files: [{ type: "application/pdf" }, png] }), { kind: "file", file: png });
+  assert.deepEqual(dropKind({ html: '<meta charset="utf-8"><img alt="x" src="https://x.dk/a.jpg">', uri: "https://x.dk/side", text: "https://x.dk/side" }), { kind: "img", src: "https://x.dk/a.jpg" });
+  assert.deepEqual(dropKind({ uri: "https://x.dk/foto.webp?w=2" }), { kind: "img", src: "https://x.dk/foto.webp?w=2" });
+  assert.deepEqual(dropKind({ uri: "data:image/png;base64,AAAA" }), { kind: "img", src: "data:image/png;base64,AAAA" });
+  assert.deepEqual(dropKind({ text: "  Husk mælk  " }), { kind: "text", text: "Husk mælk" });
+  assert.deepEqual(dropKind({ uri: "https://jarvis.dk/plan" }), { kind: "text", text: "https://jarvis.dk/plan" });
+  assert.equal(dropKind({ files: [], text: " " }), null);
 });

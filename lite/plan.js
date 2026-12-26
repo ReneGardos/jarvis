@@ -74,7 +74,7 @@ export function layoutProgram(prog) {
   if (midt) { const e = p.rum.find((r) => r.type === "entre"); A.splice(Math.ceil(A.length / 2), 0, { ...e, m2: Math.max(e.m2, 6), zone: "A" }); }
   const sum = (xs) => xs.reduce((s, r) => s + r.m2, 0);
   const two = A.length && B.length;
-  const corridor = two && A.length >= 2 ? 1200 : 0;
+  const corridor = two && A.length >= 2 ? 1400 : 0;   // 1,30 m fri bredde mellem væggene: gang med døre i siden (BR18 § 210)
   let dA = A.some((r) => r.type === "sovevaerelse") ? 4000 : 3700;
   let dB = B.some((r) => r.type === "alrum") ? 5200 : 4600;
   if (!two) { dA = dB = Math.max(3600, Math.min(9000, Math.sqrt(sum(two ? [] : A.length ? A : B) * 1e6 / 2.2))); }
@@ -93,13 +93,15 @@ export function layoutProgram(prog) {
   } else if (two) {
     // Det "lette" bånd gøres mindre dybt, så rummene kommer tæt på de ønskede m² (men aldrig under 3 m)
     dA = r10(Math.max(3000, Math.min(dA, sum(A) * 1e6 / L)));
-    const bLen = L - colW; if (Bmain.length) dB = r10(Math.max(3600, Math.min(dB, sum(Bmain) * 1e6 / bLen)));
+    const bLen = L - colW; if (Bmain.length) dB = r10(Math.max(svc.length > 2 && useCol ? 4300 : 3600, Math.min(dB, sum(Bmain) * 1e6 / bLen)));
   }
   const rooms = [];
   const band = (list, y0, d, x0 = 0) => {
     const tot = sum(list); let x = x0; const len = L - x0;
+    // Entréen skal være mindst 1,0 m bred indvendig (BR18 § 209); det, den mangler, tages fra det største rum
+    const W = list.map((r) => len * r.m2 / tot), ie = list.findIndex((r) => r.type === "entre"), st = W.indexOf(Math.max(...W)); if (ie >= 0 && list.length > 1 && ie !== st && W[ie] < 1400 && W[st] > 3000) { W[st] -= 1400 - W[ie]; W[ie] = 1400; }
     list.forEach((r, i) => {
-      const w = i === list.length - 1 ? L - x : r10(len * r.m2 / tot);
+      const w = i === list.length - 1 ? L - x : r10(W[i]);
       rooms.push({ ...r, x, y: y0, w, d });
       x += w;
     });
@@ -113,7 +115,8 @@ export function layoutProgram(prog) {
       const order = ["entre", "toilet", "bryggers"];
       const col = [...svc].sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
       let raw = col.map((r) => Math.max(1400, r.m2 * 1e6 / colW)); const f = dB / raw.reduce((a, b) => a + b, 0);
-      raw = raw.map((v) => r10(v * f)); let y = yB;
+      raw = raw.map((v) => r10(v * f)); const ei = col.findIndex((r) => r.type === "entre"); if (ei >= 0 && raw[ei] < 1500 && raw.length > 1) { const rest = dB - raw[ei], ny = dB - 1500; raw = raw.map((v, i) => (i === ei ? 1500 : r10((v * ny) / rest))); }   // plads til 1,30 m i entréen, når der er døre i siden (BR18 § 210)
+      let y = yB;
       col.forEach((r, i) => { const d = i === col.length - 1 ? yB + dB - y : raw[i]; rooms.push({ ...r, x: 0, y, w: colW, d, col: true }); y += d; });
       if (Bmain.length) band(Bmain, yB, dB, colW);
     } else band(B, yB, dB);
@@ -164,7 +167,7 @@ export function programToModel(prog) {
     if (r.col && r.type !== "entre") {
       // Søjlerum: toilet → entré (væggen ovenover), bryggers → nabo-rummet mod øst
       if (r.type === "toilet" || !rooms.some((x) => x.x === r.x + r.w && x.y <= r.y + r.d / 2 && x.y + x.d >= r.y + r.d / 2)) {
-        const wt = hWall(r.y, r.x + r.w / 2); if (wt) add(wt, posOn(wt, r.x + Math.min(r.w / 2, 900), r.y), { width: 800, height: 2100, sill: 0, type: "door", into: [0, 1], room: r.navn });
+        const wt = hWall(r.y, r.x + r.w / 2); if (wt) add(wt, posOn(wt, r.x + Math.min(r.w / 2, 900), r.y), { width: 900, height: 2100, sill: 0, type: "door", into: [0, 1], room: r.navn });
       } else {
         const wv = vWall(r.x + r.w, r.y + 100, r.y + r.d - 100); if (wv) add(wv, posOn(wv, r.x + r.w, r.y + r.d / 2), { width: 900, height: 2100, sill: 0, type: "door", into: [-1, 0], room: r.navn });
       }
@@ -172,7 +175,7 @@ export function programToModel(prog) {
     }
     if (lay.two) { y = zoneA ? r.y + r.d : r.y; w = hWall(y, r.x + r.w / 2); }
     const open = ["stue", "alrum", "spisestue"].includes(r.type) && lay.corridor;
-    const width = open ? 1200 : ["bad", "toilet", "depot"].includes(r.type) ? 800 : 900;
+    const width = open ? 1200 : r.type === "depot" ? 800 : 900;   // 900 mm murhul giver 0,77 m fri passage (BR18 § 208)
     if (w) {
       let xs = [r.x + Math.min(r.w / 2, width / 2 + 450), r.x + r.w / 2, r.x + r.w - width / 2 - 450];
       if (r.x === 0 && !rooms.some((q) => q.type === "entre")) xs = xs.reverse();      // hold fri af hoveddøren for enden af gangen
@@ -202,23 +205,24 @@ export function programToModel(prog) {
     if (r.x + r.w === L) edges.push({ w: walls[1], a: r.y, b: r.y + r.d, fixed: L, horiz: false });
     if (!edges.length || r.type === "gang") continue;
     edges.sort((e1, e2) => (e2.b - e2.a) - (e1.b - e1.a));
-    // Stuer og alrum får terrassedør (glasdør) mod syd
+    // Stuer og alrum får terrassedør (glasdør) mod syd – så bred, at den og ét vindue giver dagslys nok i store rum
+    const lys = netArea(r, L, D) * 0.107; let doerglas = 0;
     if (["stue", "alrum", "udestue"].includes(r.type)) {
       const e = edges.find((x) => x.w === S);
-      if (e) add(S, posOn(S, (e.a + e.b) / 2, D), { width: 1800, height: 2100, sill: 0, type: "window", terrasse: true, room: r.navn });
+      const bred = Math.max(1800, Math.min(3600, Math.floor((e ? e.b - e.a - 1200 : 0) / 100) * 100, Math.ceil((((lys - 0.88) * 1e6) / 1900 + 310) / 100) * 100));
+      if (e && add(S, posOn(S, (e.a + e.b) / 2, D), { width: bred, height: 2100, sill: 0, type: "window", terrasse: true, room: r.navn })) doerglas = (bred - 310) * 1900 / 1e6;
     }
     if (["bad", "toilet"].includes(r.type)) { const e = edges[0]; const c = (e.a + e.b) / 2; add(e.w, e.horiz ? posOn(e.w, c, e.fixed) : posOn(e.w, e.fixed, c), { width: 600, height: 600, sill: 1500, type: "window", room: r.navn }); continue; }
     if (!t.beboelse && r.type !== "entre") continue;
-    const net = netArea(r, L, D);
-    const need = Math.max(1, Math.ceil((net * 0.10) / (1.2 * 1.2 * 0.8)) - (["stue", "alrum", "udestue"].includes(r.type) ? 1 : 0));
+    const need = Math.max(1, Math.ceil((lys - doerglas) / (1.2 * 1.2 * 0.61)));   // rent glas ≥ 10 % af gulvet (BR18 § 379): karm og ramme er trukket fra
     let placed = 0;
     for (const e of edges) {
-      const len = e.b - e.a, k = Math.max(0, Math.min(need - placed, Math.floor((len - 300) / 1800)));
+      const len = e.b - e.a, k = Math.max(0, Math.min(need - placed, Math.max(len >= 1100 ? 1 : 0, Math.min(Math.floor((len - 300) / 1800), Math.floor(len / 1350) - 1)))), mangler = placed + k < need && k ? Math.ceil((((lys - doerglas - placed * 0.88) / k) * 1000 + 310) / 100) * 100 : 1200, vb = Math.min(Math.max(1200, Math.min(2400, mangler)), Math.floor((len / Math.max(1, k) - 500) / 100) * 100);   // ét bredere vindue, når der ikke er plads til to
       for (let i = 1; i <= k; i++) {
         const c = e.a + (len * i) / (k + 1);
-        if (add(e.w, e.horiz ? posOn(e.w, c, e.fixed) : posOn(e.w, e.fixed, c), { width: 1200, height: 1200, sill: 900, type: "window", room: r.navn })) placed++;
+        for (const f of [0, 1600, -1600, 2000, -2000, 2400, -2400, 2800, -2800]) { const c1 = c + f; if (c1 < e.a + vb / 2 + 150 || c1 > e.b - vb / 2 - 150) continue; if (add(e.w, e.horiz ? posOn(e.w, c1, e.fixed) : posOn(e.w, e.fixed, c1), { width: vb, height: 1200, sill: 900, type: "window", room: r.navn })) { placed += vb > 1200 ? (vb - 310) / 890 : 1; break; } }   // ved siden af terrassedøren, når midten er optaget
       }
-      if (placed >= need) break;
+      if (placed >= need || placed * 0.88 + doerglas >= lys) break;
     }
   }
   for (const w of walls) w.openings.sort((a, b) => a.pos - b.pos);
@@ -231,6 +235,26 @@ export function programToModel(prog) {
     rooms: out, plan: { L, D, navn: lay.navn || "" },
     program: leanProgram(prog),
   };
+}
+
+/**
+ * Rumprogram → hus til Tegning. programToModel regner med y nedad (nord øverst på papiret); i Tegning går y opad. Uden at vende den lå stue og terrasse mod nord.
+ * plan.vendt fortæller planSVG, at den skal vende tilbage.
+ */
+export const husModel = (prog) => vendNS(programToModel(prog));
+/** Byt nord og syd om, på alle etager. Vægge, tekster, møbler, trappe og rum følger med; dørene slår stadig ind i samme rum. */
+export function vendNS(m) {
+  const D = m.plan?.D ?? Math.max(...m.walls.flatMap((w) => [w.y1, w.y2])), Y = (y) => D - y, len = (w) => Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
+  const hul = (O, l) => (O || []).map((o) => ({ ...o, pos: Math.round(l - o.pos), ...(o.into ? { into: [o.into[0], -o.into[1] || 0] } : {}) })).sort((a, b) => a.pos - b.pos);
+  const vaeg = (w) => ({ ...w, x1: w.x2, y1: Y(w.y2), x2: w.x1, y2: Y(w.y1), openings: hul(w.openings, len(w)) });   // væggen løber den anden vej, så dørene stadig slår ind i rummet
+  const tekst = (l) => ({ ...l, y: Y(l.y) }), ting = (t) => ({ ...t, y: Y(t.y), rot: (540 - (t.rot || 0)) % 360 }), ext = m.walls.filter((w) => w.type !== "int");
+  const n = { ...m, walls: m.walls.map(vaeg), labels: (m.labels || []).map(tekst), items: m.items?.map(ting) ?? m.items, rooms: (m.rooms || []).map((r) => (r.d != null ? { ...r, y: D - r.y - r.d } : r)), plan: m.plan ? { ...m.plan, vendt: !m.plan.vendt } : m.plan };
+  if (m.levels) n.levels = Object.fromEntries(Object.entries(m.levels).map(([k, v]) => [k, { ...v, ...(v.ext ? { ext: v.ext.map((O, i) => hul(O, len(ext[i]))) } : {}), ...(v.walls ? { walls: v.walls.map(vaeg) } : {}), ...(v.labels ? { labels: v.labels.map(tekst) } : {}), ...(v.items ? { items: v.items.map(ting) } : {}) }]));
+  return n;
+}
+/** Tegn et ændret rumprogram, så huset vender samme vej som før (også huse, der er tegnet, før stuen kom mod syd). */
+export function husSomFoer(prog, foer) {
+  const L = foer?.labels || [], op = L.filter((l) => /stue|alrum|køkken/i.test(l.text || "")), mid = (q) => q.reduce((s, l) => s + l.y, 0) / q.length, raa = op.length && op.length < L.length && mid(op) > mid(L) + 300; return raa ? programToModel(prog) : husModel(prog);
 }
 
 /** Programmet uden interne felter – gemmes i modellen så rummene kan rettes bagefter. */
@@ -318,6 +342,7 @@ function furniture(r, doorSide) {
 
 /** Hele plantegningen som SVG (mål i mm; skaleres frit). opts.compact = til chatten. */
 export function planSVG(m, opts = {}) {
+  if (m.plan?.vendt) m = vendNS(m);   // her tegnes med y nedad
   const L = m.plan?.L || Math.max(...m.walls.map((w) => Math.max(w.x1, w.x2))), D = m.plan?.D || Math.max(...m.walls.map((w) => Math.max(w.y1, w.y2)));
   const M = 2200, vbW = L + 2 * M, vbH = D + 2 * M + 1000;
   const out = [];
