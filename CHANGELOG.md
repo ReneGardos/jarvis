@@ -1,5 +1,19 @@
 # Changelog
 
+## Webstudie 3: helt nyt udseende, og beskeder fra dine hjemmesider lander i Jarvis (app v420)
+
+- **Siden fylder skærmen:** på telefonen er menuer og rammer væk, værktøjerne ligger nederst, og man retter ved at trykke på siden. "Redigér" og "Prøv" skifter mellem at rette og at bruge den.
+- **Ny hjemmeside på et par minutter:** fortæl, hvad I laver, vælg mellem fem gennemførte udseender med dit eget navn på, og Jarvis skriver teksterne og laver billeder. Egne rettelser overskrives aldrig, og hele udseendet kan skiftes bagefter.
+- **Forsiden** har billeder af alle skabeloner og dine projekter og er delt i Hjemmeside, App, Spil og Program.
+- **Nye spil og programmer:** 3D-løber, Murbryder, Tilbudsprogram (moms, rabat, print) og Opgavetavle (træk kort). Jarvis bygger videre på dem i stedet for at starte fra en tom side.
+- **Rettet:** effekten "Afslør" viste aldrig billedet, tegninger (.svg) kunne ikke ses i forhåndsvisningen, og kurven i webshoppen stod altid åben.
+
+- **Beskeder fra siden:** kontaktformularen kan sende direkte til Jarvis. Du får en notifikation og kan svare på mail eller ringe med ét tryk. Robotter og misbrug stoppes, og kun ejeren kan læse beskederne.
+- **Tal til Webstudiet:** mikrofon på forsiden og i chatten.
+- **Fire nye animerede sektioner:** Stor forside, Rulle-historie, Rullebånd og Holdet.
+- **Øverst i Værktøjer, også i en tilpasset menu:** Webstudiet sættes øverst én gang, selv om du har skjult eller flyttet "Kode". Det kan også vælges til bundlinjen.
+- **Rettet:** store billeder i et projekt kunne forsvinde, når projektet blev delt mellem telefon og computer. Versionerne sendes ikke længere med, så projekter ikke bliver for store til at blive delt.
+
 ## v418 – Teknik: genkend, forstå og reparér ting
 
 - **Ny side: Teknik.** Tag et billede, optag en video, eller tilføj en manual eller CAD-fil. Jarvis genkender tingen, finder dokumentation, beskriver delene, forklarer hvordan den virker, og husker det hele.
