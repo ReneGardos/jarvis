@@ -27,6 +27,8 @@ export async function cvr(query) {
     navn: d.name, cvr: d.vat, adresse: [d.address, d.zipcode && `${d.zipcode} ${d.city}`].filter(Boolean).join(", "),
     branche: d.industrydesc, form: d.companydesc, ansatte: d.employees, status: d.companycode ? "aktiv" : d.enddate ? "ophørt" : "",
     telefon: d.phone, email: d.email, startdato: d.startdate, reklamebeskyttet: !!d.protected, url: `https://datacvr.virk.dk/enhed/virksomhed/${d.vat}`,
+    ejere: Array.isArray(d.owners) ? d.owners.map((o) => o && o.name).filter(Boolean).slice(0, 6) : [],
+    konkurs: !!d.creditbankrupt, kreditstatus: d.creditstatus ? String(d.creditstatus).slice(0, 80) : "",
   };
 }
 

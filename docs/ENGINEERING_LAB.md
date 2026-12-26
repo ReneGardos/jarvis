@@ -126,7 +126,7 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 - `lab-bibliotek.js`: `state.labBib` (synkroniseres). `find` genkender tingen på de bærende ord; `praecis` = brug direkte uden AI. Ellers er den gamle model udgangspunkt, og kilder under 180 dage bruges igen. Resultater under 50 point gemmes ikke.
 - Chat: `vilLab` giver `fri` for "byg/konstruer en …" og for ordene i `TEKNIK`. `IKKE` holder huse, apps, tekster, mad og figurer ude.
 
-## Ret en fri konstruktion direkte (v460)
+## Ret en fri konstruktion direkte (v463)
 
 - `lab-ret.js` er rene funktioner over modellen: `felter`/`saetFelt`, `straek`/`flytDel` (træk i 3D), `folgMed` (naboer, der rører den flyttede flade, følger med), `skaler`, `kopier`/`slet`/`nyDel`, `retMedOrd` (uden AI; `null`, hvis noget ikke forstås), `brugRet` (AI'ens ændringer oven på modellen) og `reparer` (dobbelte og svævende dele).
 - Hver komponent har `src: [delens nummer, kopi]` og i en rørføring `led`. En ny form skal have felter i `FELTER` og akser i `AKSE`.
