@@ -1,5 +1,14 @@
 # Changelog
 
+## App v445 – Jarvis Labs: byg selv i træ med produktionstegninger
+- **Seks ting, du selv kan bygge:** træterrasse, carport, pergola, plankehegn, højbed og arbejdsbord. Skriv fx "byg en terrasse på 4 x 6 m", så står den i 3D med hvert stykke træ som sin egen del.
+- **Målplan:** fundamenter og stolper sat af med centermål, krydsmål til at kontrollere vinklerne og koter fra terræn.
+- **Skæreliste og opskæring:** alle stykker med tværsnit og kaplængde, lagt ud på lagerlængder (2,4–5,4 m) med 4 mm til savsnittet, så du ser, hvor mange planker der skal købes, og hvad der bliver til rest.
+- **Indkøbsliste** med træ, skruer, beslag og beton.
+- **Samletrin** tegnet ét for ét, og **delark** for hvert stykke med snitvinkler, hak og detaljer i stor målestok.
+- **Regnet efter Eurocode 5:** strøer, dragere, spær og remme vælges, så bøjning og nedbøjning holder med sne eller nyttelast. Vind, forankring, skruer og fundamenter er ikke regnet.
+- Carporten kommer i Labs, når du beder om skæreliste eller produktionstegninger. "Tegn en carport" er stadig en plantegning i Tegning.
+
 ## App v443 – Tegning: skrå vægge i alle vinkler
 - **Skrå væg** (Væg → Skrå væg): låser hver 15° og viser vinklen, mens du tegner. Vinklen kan også skrives på en valgt væg.
 - **Karnap og afskåret hjørne** med ord ("sæt en karnap på stuen mod syd, 3 m bred", "skær hjørnet mod nordøst af med 2 m") eller med knapper på en valgt ydervæg.

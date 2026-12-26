@@ -115,3 +115,5 @@ async def main():
             if len(sys.argv) < 3 or sys.argv[2] == n: await run(p, n, {"width": w, "height": h}, t)
 
 asyncio.run(main())
+import bygselv_ui   # byg selv i træ kører i samme job
+asyncio.run(bygselv_ui.main())

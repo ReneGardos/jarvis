@@ -6,6 +6,7 @@ import { akselLag, bolt, kileMaal, leje, LEJER, M as GEV, moetrik, naesteLaengde
 import { aksel, akselKort, bjaelkeKort, iSnit, ind, kileKort, kort, lejeKort, lejeLiv, soejleKort, tal, tandKort, tandpar, traeKort } from "./lab-calc.js";
 import { mat, MATERIALER } from "./lab-mat.js";
 import { ramme } from "./lab-fem.js";
+import { BYG_SELV } from "./lab-byg-selv.js";
 const { PI, max, min, tan, cos, sin, ceil, round, hypot, atan2 } = Math, rad = (g) => (g * PI) / 180;
 
 const P = (k, navn, enhed, std, mi, ma, extra = {}) => ({ k, navn, enhed, std, min: mi, max: ma, ...extra });
@@ -177,6 +178,7 @@ export const SKABELONER = {
   spaer: { navn: "Gitterspær i træ", studie: "Konstruktion", tekst: "W-spær med spærfod, spærhoved, gitter og tandplader, regnet med sne", byg: spaer, param: [P("L", "Spændvidde", "mm", 8000, 3000, 14000, { kraeves: true, trin: 50 }), P("v", "Taghældning", "°", 25, 15, 50, { kraeves: true }), P("cc", "Spærafstand", "mm", 1000, 400, 1200, { trin: 10 }), P("g", "Tagets vægt", "kN/m²", 0.6, 0.1, 2, { trin: 0.05 }), P("gl", "Loftets vægt", "kN/m²", 0.3, 0, 1, { trin: 0.05 }), P("ud", "Udhæng", "mm", 400, 0, 1000, { trin: 10 }), V("mat", "Træ", "c24", { c18: "C18", c24: "C24", c30: "C30" }), P("b", "Bredde", "mm", 45, 35, 100), P("ho", "Spærhoved, højde", "mm", 170, 95, 300), P("hu", "Spærfod, højde", "mm", 145, 95, 300), P("hd", "Gitter, højde", "mm", 95, 70, 200)] },
   loeftebuk: { navn: "Løftebuk", studie: "Maskin", tekst: "Portal til kædetalje: bjælke, stolper, fødder, bolte og stabilitet", byg: loeftebuk, param: [P("last", "Løftekapacitet", "kg", 500, 50, 3000, { kraeves: true, trin: 10 }), P("B", "Fri bredde", "mm", 2500, 800, 6000, { kraeves: true, trin: 10 }), P("H", "Højde til overkant", "mm", 2600, 1200, 5000, { kraeves: true, trin: 10 }), V("profil", "Bjælke", "HEB140", Object.fromEntries(Object.keys(PROFILER).filter((k) => /HEB(1[2468]0|200)|IPE(2[0247]0|3\d0|400)/.test(k)).map((k) => [k, k]))), P("rb", "Stolpe, rørbredde", "mm", 100, 60, 160, { trin: 10 }), P("fod", "Fodlængde", "mm", 1400, 600, 3000, { trin: 10 }), P("talje", "Taljens vægt", "kg", 25, 0, 300), P("dyn", "Stødtillæg", "", 1.25, 1.1, 2, { trin: 0.05 })] },
   kabinet: { navn: "Kabinet til elektronik", studie: "Produkt", tekst: "Boks med låg, skruetårne og ventilation – til 3D-print eller fræsning", byg: kabinet, param: [P("L", "Længde", "mm", 120, 40, 400, { kraeves: true }), P("B", "Bredde", "mm", 80, 40, 300, { kraeves: true }), P("H", "Højde", "mm", 45, 20, 200, { kraeves: true }), P("t", "Vægtykkelse", "mm", 2.4, 1.2, 8, { trin: 0.1 }), P("r", "Hjørnerunding", "mm", 6, 1, 30), P("vent", "Ventilation (1 = ja)", "", 1, 0, 1, { hel: true }), V("mat", "Materiale", "pla", { pla: "PLA (3D-print)", alu: "Aluminium" })] },
+  ...BYG_SELV,
   fri: { navn: "Fri konstruktion", studie: "Produkt", tekst: "Beskriv delene, så bygger Jarvis dem af rigtige legemer", byg: fri, param: [] },
 };
 /** Parametre med standardværdier, grænser og hele tal. Ukendte navne smides væk. */
