@@ -3,7 +3,7 @@
 // På telefon bruges docken som før.
 const WIDE = "(min-width: 1024px)";
 // "Agenter" er en del af Agent-HQ (samme side) – derfor kun ét punkt.
-const PRIMARY = [["home", "home", "Hjem"], ["chat", "chat", "Chat"], ["voice", "mic", "Tale"], ["company", "briefcase", "Agenter"]];
+const PRIMARY = [["home", "home", "Hjem"], ["chat", "chat", "Chat"], ["voice", "mic", "Tale"], ["company", "briefcase", "Agenter"], ["code", "code", "Webstudie"]];
 import { mountRailCore } from "./cores.js";
 
 // Sidemenuen kan skjules (« i menuen, ☰ i toppen viser den igen). Valget huskes.
@@ -46,10 +46,12 @@ export function buildRail({ go, openTool, icon }) {
   rail = document.createElement("nav");
   rail.className = "rail"; rail.setAttribute("aria-label", "Hovedmenu");
   const closed = new Set(collapsed());
+  // Webstudiet står fast øverst, når brugeren har adgang til det (kortet i Værktøjer følger adgangen)
+  const main = PRIMARY.filter(([id]) => id !== "code" || sheet.querySelector(".web-card:not(.hidden)"));
   const groups = readSheet(sheet).filter((g) => g.items.some((i) => !PRIMARY.some(([p]) => p === i.id)));
   rail.innerHTML = `<div class="rail-brand"><button class="rail-core" type="button" aria-label="Tal med Jarvis" title="Tryk og tal med Jarvis"></button><b>Jarvis</b>
       <button class="rail-hide" type="button" aria-label="Skjul menuen" title="Skjul menuen">«</button></div>
-    <ul class="rail-main">${PRIMARY.map(([id, ic, label]) => `<li><button data-rail="${id}" data-primary type="button">${icon(ic)}<span>${label}</span></button></li>`).join("")}</ul>
+    <ul class="rail-main">${main.map(([id, ic, label]) => `<li><button data-rail="${id}" data-primary type="button">${icon(ic)}<span>${label}</span></button></li>`).join("")}</ul>
     <div class="rail-groups">${groups.map((g) => `<section class="rail-group ${closed.has(g.title) ? "closed" : ""}">
       <button class="rail-gh" type="button" aria-expanded="${!closed.has(g.title)}" data-group="${g.title}">${g.title}<span aria-hidden="true">›</span></button>
       <ul>${g.items.filter((i) => !PRIMARY.some(([p]) => p === i.id)).map((i) => `<li><button data-rail="${i.id}" title="${i.hint}" type="button">${i.icon}<span>${i.label}</span></button></li>`).join("")}</ul></section>`).join("")}</div>

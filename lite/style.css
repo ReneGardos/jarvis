@@ -7530,3 +7530,28 @@ details.bk-case.bk-tab { opacity: .92; }
 .tbl-tools { display: flex; gap: 8px; margin: 6px 0 10px; }
 .tbl-tools button { min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 12.5px; cursor: pointer; }
 .tbl-tools button:hover { color: var(--text, inherit); border-color: var(--accent-line, var(--line)); }
+
+/* Webstudie-kortet øverst i Værktøjer og i chattens +-menu */
+.web-card { margin: 4px 0 14px; padding: 6px; border-radius: 18px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); background: color-mix(in srgb, var(--accent) 12%, var(--panel2)); }
+.web-card[hidden], .web-card.hidden { display: none; }
+.web-card button { font: inherit; color: var(--text); cursor: pointer; }
+.wc-main { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 10px; border: 0; background: none; text-align: left; border-radius: 14px; }
+.wc-ic { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 13px; background: var(--accent); color: #04121a; }
+.wc-t { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.wc-t b { font-size: 16px; }
+.wc-t small { font-size: 13px; color: var(--muted); font-weight: 400; }
+.wc-go { font-size: 24px; color: var(--accent-ink); }
+.wc-kinds { display: grid; grid-template-columns: repeat(4, minmax(0, auto)); gap: 6px; }
+.web-card .wc-kinds button { min-height: 44px; padding: 0 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); font-size: 13px; font-weight: 600; }
+.web-card button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) { .wc-main:hover, .web-card .wc-kinds button:hover { background: var(--panel3); } }
+@media (max-width: 420px) { .web-kinds { gap: 2px; } .web-kinds button { padding-left: 11px; padding-right: 11px; } }
+
+/* Webstudie: skru på spillet, tegn baner, ret quiz og varer */
+.wiz-ex { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; } .wiz-ex legend { font-weight: 600; margin-bottom: 8px; } .wiz-ex .chip { min-height: 44px; } .wiz-ex .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #04121a; }
+.web-sheet.tune { background: transparent; } .web-sheet.tune .web-sheet-card { max-height: min(62vh, 560px); overflow-y: auto; } .kn { display: grid; gap: 14px; margin: 14px 0; } .kn label span { display: flex; justify-content: space-between; font-size: 15px; } .kn output { font-variant-numeric: tabular-nums; color: var(--muted); } .kn input { width: 100%; min-height: 34px; accent-color: var(--accent); }
+.kn-c { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 10px; margin: 4px 0 16px; } .kn-c label { display: grid; gap: 4px; justify-items: center; text-align: center; } .kn-c input { width: 100%; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: none; }
+.wmk header h2 { flex: 1; min-width: 0; } .wmk-list .wp-ask { margin-top: 14px; } .wmk-bar { display: flex; gap: 8px; overflow-x: auto; padding: 6px 14px 10px; flex: none; } .wmk-bar > * { flex: none; min-height: 44px; } .wmk-bar select { width: auto; } .wmk-map { display: flex; flex: 1; min-height: 160px; overflow: auto; padding: 0 14px; overscroll-behavior: contain; } .wmk-map canvas { flex: none; display: block; margin: auto 0; border-radius: 8px; cursor: crosshair; }
+.wmk-msg { margin: 8px 16px; font-size: 14px; color: var(--muted); min-height: 1.4em; } .wmk-tiles { display: flex; gap: 6px; overflow-x: auto; padding: 0 14px 8px; flex: none; } .wmk-tiles button { flex: 1 0 60px; display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 70px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); font: inherit; cursor: pointer; } .wmk-tiles canvas { width: 30px; height: 30px; background: #ffe3c2; border-radius: 6px; } .wmk-tiles small { font-size: 12px; } .wmk-tiles [aria-pressed="true"] { outline: 2px solid var(--accent); background: var(--accent-soft); } .wmk-foot { padding: 4px 14px 14px; } .wmk-foot .btn { width: 100%; }
+.wmk-list { flex: 1; min-height: 0; overflow-y: auto; width: min(680px, 100%); margin: 0 auto; padding: 10px 16px 40px; } .wmk-list label { display: grid; gap: 5px; font-size: 14px; color: var(--muted); } .wmk-list input:not([type=file]), .wmk-list textarea { width: 100%; font-size: 16px; } .wmk-list [data-l] { display: grid; gap: 14px; margin: 16px 0; } .wmk-q, .wmk-v { border: 1px solid var(--line); border-radius: 16px; padding: 14px; background: var(--panel); display: grid; gap: 10px; } .wmk-q .ret input { border-color: #2f9e6b; } .wmk-tjek { color: var(--warn, #ffb547); font-weight: 600; }
+.wmk-v { grid-template-columns: 96px minmax(0, 1fr); align-items: start; gap: 14px; } .wmk-v > div { display: grid; gap: 10px; } .wmk-list .wmk-pic { width: 96px; height: 96px; border-radius: 12px; border: 1px dashed var(--line); display: grid; place-items: center; overflow: hidden; cursor: pointer; } .wmk-pic img { width: 100%; height: 100%; object-fit: cover; }

@@ -2,11 +2,13 @@
 // Alt indhold er tydelige pladsholdere: aldrig opdigtede kunder, udtalelser eller tal.
 import { elementAt, parentOf, tags } from "./web-edit.js";
 import { cssVars, roleOf } from "./web-theme.js";
+import { FUNK_CSS, FUNK_CSS_CODE, FUNK_JS, FUNK_JS_CODE, FUNK_SECTIONS } from "./web-funk.js";
 
 export const SECTIONS_FILE = "sektioner.css";
 const box = (seed, label) => `<div class="jx-img" style="--h:${seed}" role="img" aria-label="${label}"><span>${label}</span></div>`;
 
 export const SECTIONS = {
+  ...FUNK_SECTIONS,
   forside: { label: "Stor forside", sub: "Nordlys og ord for ord", html: `<section class="jx jx-full">
   <div class="jx-hero" data-fx="aurora"><div><h2 data-fx="words">Skriv dit løfte til kunden her</h2><p data-fx="blur">En sætning om, hvem du hjælper, og hvad de får ud af det.</p><p class="jx-acts" data-fx="reveal"><a class="jx-btn" href="#kontakt">Kontakt os</a></p></div></div>
 </section>` },
@@ -162,7 +164,7 @@ export function insertPoint(html, off = null) {
 export function insertSection(files, page, key, off = null) {
   const s = SECTIONS[key], h = files[page]; if (!s || h == null) return null;
   let code = s.html;
-  for (const id of ["kontakt", "priser", "faq"]) if (new RegExp(`\\sid=["']${id}["']`).test(h)) code = code.replace(` id="${id}"`, "");
+  for (const id of ["kontakt", "priser", "faq", "bestil", "booking", "beregner", "nyheder"]) if (new RegExp(`\\sid=["']${id}["']`).test(h)) code = code.replace(` id="${id}"`, "");
   const at = insertPoint(h, off), up = "../".repeat(page.split("/").length - 1);
   let out = h.slice(0, at).replace(/[ \t]*$/, "") + "\n"; const pos = out.length;
   out += code + "\n" + h.slice(at);
@@ -170,6 +172,11 @@ export function insertSection(files, page, key, off = null) {
   if (!/href=["'][^"']*sektioner\.css["']/i.test(out)) {
     const link = `  <link rel="stylesheet" href="${up}${SECTIONS_FILE}">\n`, i = out.search(/[ \t]*<link[^>]*tema\.css|<\/head>/i);
     if (i >= 0) { out = out.slice(0, i) + link + out.slice(i); shift = link.length; }
+  }
+  if (FUNK_SECTIONS[key]) {
+    if (!/href=["'][^"']*funktioner\.css["']/i.test(out)) { const l = `  <link rel="stylesheet" href="${up}${FUNK_CSS}">\n`, m = /[ \t]*<link[^>]*sektioner\.css[^>]*>\n?/i.exec(out); if (m) { const e = m.index + m[0].length; out = out.slice(0, e) + l + out.slice(e); shift += l.length; } }
+    if (s.funk && !/src=["'][^"']*funktioner\.js["']/i.test(out)) { const l = `  <script src="${up}${FUNK_JS}"></script>\n`, i = out.toLowerCase().lastIndexOf("</body>"); out = i >= 0 ? out.slice(0, i) + l + out.slice(i) : out + l; }
+    files[FUNK_CSS] ??= FUNK_CSS_CODE; if (s.funk) files[FUNK_JS] ??= FUNK_JS_CODE;
   }
   files[page] = out;
   files[SECTIONS_FILE] ??= sectionsCss(files);
