@@ -1,5 +1,10 @@
 # Changelog
 
+## App v460 – Jarvis Labs: Jarvis ser på det, han har bygget
+- **Ser efter:** når Jarvis har bygget en ting, tegner han den fra fire sider, ser på billedet og vurderer, om den ligner. Gør den ikke, retter han og ser igen, højst tre gange. Vurderingen står i fanen Viden.
+- **Gør den bedre:** en knap i Viden, der lader Jarvis arbejde videre på modellen med det, han selv fandt forkert. Det bliver en ny revision, som kan fortrydes.
+- Kan AI'en ikke se billeder, bruges den gamle kontrol alene.
+
 ## App v459 – Tegning: nabohusene rejser sig på luftfotoet
 - **Nabohuse i 3D:** vælg Sted → Luftfoto, så står naboernes huse om dit hus med det rigtige omrids. Tagfarven måles på fotoet; højde og tagform er et skøn, når kortet ikke kender dem.
 - **Skygger fra naboen** tæller med i soltimer og ses i 3D.
