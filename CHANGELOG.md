@@ -1,6 +1,15 @@
 # Changelog
 
-## v436 – 3D-værksted: 3D-print bygget om fra bunden
+## v438 – 3D-værksted: naturtro dyr, mennesker og biler
+
+- **48 naturtro figurer uden ventetid:** skriv "lav en tiger", "en sort hest på 15 cm" eller "en rød sportsvogn". 24 firbenede dyr, 9 fugle, 7 havdyr, 4 mennesker og 4 biler med rigtige kroppe, øjne, poter, hove, fjer og fælge. Også under Samling.
+- **Rigtige mønstre i farven:** striber, pletter, giraf, prikker, leopard, lys mave, overgang og melering. "Giv den hvide striber", eller vælg under Dele. Mønstret er farve, så det kommer med i 3MF, men ikke i STL.
+- **Bygger videre på figuren:** "tiger med hat på" starter med den naturtro tiger. AI'en kan selv bruge figurerne, når du beder om fx en politihund.
+- **Se den som printet:** vælg "Som printet, med lag" under udseendet, så ses lagene i den højde, du har valgt.
+- Pels og skæl følger nu med hen over bløde samlinger, og slanger har ingen synlige ringe tæt på.
+- Kode: `lite/form3d-figur.js` (figurerne), `lite/form3d-flade.js` (mønstre).
+
+## v437 – 3D-værksted: 3D-print bygget om fra bunden
 
 - **Chat, der bygger:** beskriv en ting, så vokser den frem på printpladen, mens Jarvis bygger. Ret bagefter med ord: "gør finnerne blå", "lav to skruehuller på 4 mm", "flyt hjulene 5 mm op". Det meste sker uden AI og med det samme. Du kan også spørge: "hvad koster den?", "skal den have støtte?".
 - **Tryk på en del og ret kun den:** træk den på plads med fingeren, skift farve, størrelse og runde kanter, kopiér, eller brug den som hul. "Den" i chatten betyder den valgte del.
@@ -24,6 +33,14 @@
 - **Fortryd og gendan,** og "Gå tilbage hertil" ved hvert svar. 3MF med farver og STL.
 - Den gamle model fra "Med ord" er flyttet med. `print3d-words.js` er fjernet.
 - Kode: `lite/print3d-core.js` (regler), `lite/form3d-flade.js` (overflader), `lite/print3d-pro.js` (filer, deling, plade, tjek, AR), `lite/print3d-view.js` (scenen), `lite/print3d.js`, `lite/print3d.css`.
+
+## App v436 – Tegning: detaljerede komponenter, komponentark i tegningssættet og rigtige AutoCAD-filer
+- **Frontstile:** glat, ramme (shaker), kassette, lameller eller glas på skabe, skydeskabe, kommoder, køkkener og vaskemøbler. Ses i 3D, vægopslag, arbejdstegning, foto og BIM.
+- **Bordplader:** mørk eller hvid laminat, massiv eg, lys eller mørk sten og rustfrit stål.
+- **Mere indhold:** bøjlestang og hylder i skydeskabe, sarg og runde ben på borde, skillevægge og rigtige skuffekasser i kommoder. Det hele står i skærelisten.
+- **Med ord:** "sæt et køkken på 3 m med rammelåger og bordplade i sten", "giv skabet glaslåger".
+- **Tegningssættet (PDF):** et ark pr. komponent med arbejdstegning og skæreliste (M-01 …), opskæringsplan (M-90) og beslag (M-99).
+- **DXF fra AutoCAD/BricsCAD:** blokke (også i hinanden, drejet, skaleret og spejlet), polylinjer med buer, splines, ellipser og tekst læses nu. Slukkede lag og layout-faner springes over. DWG giver en forklaring i stedet for en fejl.
 
 ## App v435 – Tegning: priser, arbejdstegninger og komponenter i BIM
 - **Pris på komponenterne** (Projekt → Skemaer → Stykliste): hele plader fra opskæringsplanen, massivt træ, kantbånd, beslag og hvidevarer. Priserne er vejledende, inkl. moms og uden arbejdsløn. Ret en pris, så gemmes den.

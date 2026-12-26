@@ -1,6 +1,6 @@
 // Jarvis Lite – app, navigation, chat, opgaver, viden, hukommelse og indstillinger.
 import { turnAgent } from "./agent-chat.js";
-import { md, hidePartialTable, nextReveal } from "./md.js";
+import { md, hidePartialTable, nextReveal, daySeps } from "./md.js";
 import { docBudget, estTokens, isSmallTalk, needsActions, pickMaxTokens } from "./budget.js";
 import { CHECKPOINT_MS, clearInflight, markInflight, readInflight, recoverInterrupted, throttle } from "./chat-recover.js";
 import { applyServerTurns, createTurn } from "./chat-turns.js";
@@ -1124,7 +1124,9 @@ function renderChat() {
     // Kun nye beskeder glider ind. Tegnes samtalen om (åbning, synkronisering, færdigt svar), står de gamle stille –
     // ellers animerer Safari (iPad og Mac) alle beskeder på én gang under spring til bunden og viser en blank side.
     const before = drawnN;
-    conv.messages.forEach((m, i) => { const el = chat.appendChild(bubble(m, i, conv)); if (before < 0 || i < before) el.classList?.add("still"); });
+    const seps = daySeps(conv.messages);
+    conv.messages.forEach((m, i) => { if (seps.has(i)) { const d = chat.appendChild(document.createElement("div")); d.className = "day-sep"; d.setAttribute("role", "separator"); d.textContent = seps.get(i); }
+      const el = chat.appendChild(bubble(m, i, conv)); if (before < 0 || i < before) el.classList?.add("still"); });
     drawnN = conv.messages.length;
     markWideTables(chat);
     $("#heroLoad")?.addEventListener("click", quickLoad);
