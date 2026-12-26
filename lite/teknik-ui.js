@@ -99,7 +99,9 @@ async function talk(btn, say, done) {
 async function home(el) {
   el.innerHTML = `<h2>Teknik</h2><div class="card tk-new"></div><div class="tk-lists"><p class="muted">Henter</p></div>`;
   composer($(".tk-new", el), { D: S.draft, button: "Undersøg", onSend: async (body) => { const inv = await post("/investigations", body); S.draft = blank(); start(inv.id); nav("inv", inv.id); } });
-  const [o, h] = await Promise.all([get("/overview"), get("/research-history")]); if (!here(el)) return; meta = o;
+  let o, h; const lists = $(".tk-lists", el);   // svarer serveren ikke, bliver billeder og tekst ovenfor stående
+  const load = async () => { try { [o, h] = await Promise.all([get("/overview"), get("/research-history")]); return true; } catch (e) { if (here(el)) { lists.innerHTML = `<p class="tk-warn">${esc(e.message || "Serveren svarer ikke")}</p><button class="btn sub sm" type="button" data-igen>Prøv igen</button>`; $("[data-igen]", lists).onclick = async () => { if (await load()) fill(); }; } return false; } };
+  const fill = () => { if (!here(el)) return; meta = o;
   const objs = o.objects_list || [], invs = h.investigations || [];
   $(".tk-lists", el).innerHTML = objs.length || invs.length ? `<form class="tk-find" role="search"><input type="search" aria-label="Søg i det, Jarvis ved" placeholder="Søg i ${o.knowledge} oplysninger" maxlength="300"><button class="btn sub" type="submit">Søg</button></form><div class="tk-hits"></div>
     ${objs.length ? `<h3>Det kender jeg</h3><div class="tk-grid">${objs.map((x) => K.rowHTML(x, "obj")).join("")}</div>` : ""}
@@ -109,6 +111,8 @@ async function home(el) {
     e.preventDefault(); const q = $("input", f).value.trim(), out = $(".tk-hits", el); if (q.length < 2) return out.replaceChildren(); out.innerHTML = `<p class="muted">Søger</p>`;
     try { const r = await get(`/knowledge?q=${encodeURIComponent(q)}`); out.innerHTML = r.results.length || r.objects.length ? `<div class="tk-grid">${r.objects.map((x) => K.rowHTML(x, "obj")).join("")}</div>${r.results.map((x) => `<div class="tk-hit"><button class="tk-link" type="button" data-obj="${x.object_id}">${esc(x.object)}${x.component ? `, ${esc(x.component)}` : ""}</button>${K.factHTML(x, { actions: false })}</div>`).join("")}` : `<p class="muted">Det ved jeg ikke noget om endnu.</p>`; rows(out); } catch (err) { out.innerHTML = `<p class="tk-warn">${esc(err.message)}</p>`; }
   };
+  };
+  if (await load()) fill();
 }
 function rows(el) { $$("[data-obj]", el).forEach((b) => b.onclick = () => nav("obj", +b.dataset.obj)); $$("[data-inv]", el).forEach((b) => b.onclick = () => nav("inv", +b.dataset.inv)); }
 

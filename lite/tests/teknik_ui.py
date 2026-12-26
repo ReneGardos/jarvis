@@ -46,7 +46,7 @@ CAD = {"name": "pumpe.stl", "format": "STL", "units": "", "size": [152, 60, 50],
 
 class Server:
     def __init__(self):
-        self.polls, self.calls, self.diag, self.sent = 0, [], None, None
+        self.polls, self.calls, self.diag, self.sent, self.down = 0, [], None, None, False
 
     def inv(self, status="done", n=4):
         steps = [{"key": k, "agent": k, "agent_name": a, "label": l, "status": "done" if i < n else "running" if i == n else "pending", "note": note if i < n else ""} for i, (k, a, l, note) in enumerate(STEPS)]
@@ -113,6 +113,8 @@ async def run(p, name, size):
         if u.startswith("/api/engineering/files/"):
             cad = u.endswith("/12")
             return await route.fulfill(status=200, body=stl() if cad else png(), headers={**h, "content-type": "application/octet-stream" if cad else "image/png"})
+        if u.startswith("/api/engineering") and srv.down:
+            return await route.abort()
         if u.startswith("/api/engineering"):
             if u.endswith("/run"):
                 await asyncio.sleep(6)
@@ -137,6 +139,14 @@ async def run(p, name, size):
     await page.wait_for_selector("#view")
     await page.wait_for_timeout(1200)
     await page.evaluate("document.dispatchEvent(new CustomEvent('jarvis-go', { detail: 'teknik' }))")
+    await page.wait_for_selector(".tk-row")
+    srv.down = True                                                        # serveren svarer ikke: det, man har skrevet, må ikke forsvinde
+    await page.fill(".tk-new [data-text]", "Kladde")
+    await page.evaluate("document.dispatchEvent(new CustomEvent('jarvis-go', { detail: 'teknik' }))")
+    await page.wait_for_selector("[data-igen]")
+    assert await page.locator(".tk-cam").count() == 1
+    srv.down = False
+    await page.click("[data-igen]")
     await page.wait_for_selector(".tk-row")
     await page.locator(".tk-new [data-in]").nth(1).set_input_files([{"name": "maskine.png", "mimeType": "image/png", "buffer": png()}])
     await page.wait_for_selector(".tk-thumbs img")
