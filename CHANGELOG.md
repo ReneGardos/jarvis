@@ -1,5 +1,12 @@
 # Changelog
 
+## App v435 – Tegning: priser, arbejdstegninger og komponenter i BIM
+- **Pris på komponenterne** (Projekt → Skemaer → Stykliste): hele plader fra opskæringsplanen, massivt træ, kantbånd, beslag og hvidevarer. Priserne er vejledende, inkl. moms og uden arbejdsløn. Ret en pris, så gemmes den.
+- **Arbejdstegning af hver komponent:** set forfra, uden låger med positionsnumre, fra siden og i isometri, med mål. Numrene passer til skærelisten. Kommer med på udskriften.
+- **BIM-filen (IFC4):** komponenter har alle dele med form, farve og materiale i stedet for én kasse. Ens ting deler én type, og mål og valg står som egenskaber.
+- Store bagplader deles, så de kan skæres af en standardplade.
+- Hemmeligheds-scanningen er grøn igen: en falsk alarm på ordet "kampagnegruppe" er undtaget.
+
 ## App v434 – Teknik: vedligehold, lydmåling og guidet fejlfinding
 - **Vedligehold:** ny fane på hver ting. Jarvis foreslår opgaver ud fra manualen, du kan tilføje dine egne, og du får en påmindelse på dagen, hvis notifikationer er slået til. Det forfaldne står øverst i Teknik.
 - **Logbog:** hvad der er lavet hvornår, og hvad det har kostet i alt.
