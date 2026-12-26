@@ -1,15 +1,30 @@
 # Changelog
 
-## v416 – SUCCESS MARKETING: hele LinkedIn med, og beskrivelser til Google
+## v418 – Teknik: genkend, forstå og reparér ting
 
-- **Hele LinkedIn-annoncer:** JARVIS opretter kampagnen og én annonce pr. variant på pause, i det dagsbudget du har godkendt. Målene Trafik og Kendskab.
-- **LinkedIn-kommentarer i indbakken:** holdet foreslår svar, og du sender dem selv. Det kræver en ekstra app hos LinkedIn; guiden viser trinene.
-- **Billeder og links på LinkedIn:** opslag kan få et billede, og et link vises med sidens titel og beskrivelse.
-- **Del artiklen:** en artikel på hjemmesiden bliver til et LinkedIn-opslag med ét tryk. LinkedIn lader ikke andre programmer udgive LinkedIn-artikler.
-- **Beskrivelser til Google:** en godkendt rettelse lægges på WordPress gennem SEOPress eller Rank Math. Bagefter tjekkes siden, og du får at vide, om den kan ses.
-- **Rettet:** LinkedIn-opslag med parenteser, stjerner eller understreger kunne blive klippet over.
-- **Rettet:** opslag til LinkedIn brugte en version af LinkedIns API fra november 2025. LinkedIn lukker en version efter cirka et år.
-- **Rettet:** en annoncekonto, der ikke afregner i DKK, kan ikke længere starte annoncer, når testen har vist det.
+- **Ny side: Teknik.** Tag et billede, optag en video, eller tilføj en manual eller CAD-fil. Jarvis genkender tingen, finder dokumentation, beskriver delene, forklarer hvordan den virker, og husker det hele.
+- **Ærlig genkendelse:** sikkerheden regnes ud fra beviser (læst typeskilt, mærke, dokumentation). Et gæt ud fra udseendet bliver aldrig til "Genkendt". Mangler der noget, siger Jarvis, hvilket billede der hjælper.
+- **Hver oplysning har status og kilde:** efterprøvet, fra fabrikanten, flere kilder, én kilde, oplyst af dig, AI-antagelse eller forældet. Delnumre og specifikationer uden kilde vises ikke.
+- **Fejlfinding:** mulige årsager, hvordan de skelnes, og en reparationsplan. Kun en kontrol, du selv har udført, kan gøre en fejl "Bekræftet". El, gas, kølemiddel, bærende dele og bremser henvises til en fagmand.
+- **3D og CAD:** STL og OBJ kan drejes, skilles ad og måles. STEP, DXF, IFC og FreeCAD læses for dele, samling og mål.
+- **Genbrug:** et kendt produkt søges ikke igen, tidligere reparationer tæller med, og chatten kan slå den tekniske viden op. Virker på alle dine enheder.
+
+## Boligcases: tryk ind på hver case, hurtig eller detaljeret søgning, tabscases for sig (app v417)
+
+- **Tryk på en bolig** for at se hele regnestykket: udbudspris, værdi i dag, renovering, handelsomkostninger, salgspris, fortjeneste, margin og maks. bud. Derunder fakta, byggeret, link til annoncen og knapperne Regn casen, Handlingsplan og Ejendomsdata.
+- **Cases med fortjeneste står øverst.** Boliger uden fortjeneste ved udbudsprisen er samlet for sig og viser, hvor meget afslag de kræver.
+- **Kort eller Detaljeret visning** med ét tryk (huskes).
+- **Hurtig eller detaljeret søgning:** hurtig gennemgår de 30 billigste uden lokalplaner, detaljeret de 60 billigste med lokalplaner. Sig "hurtigt overblik over cases i …", eller vælg det på Bolig → Kort.
+- Rettet: knappen Handlingsplan blev opfanget som en rettelse til en åben byggesag ("Kunne ikke rette sagen"). "Regn casen" virker nu også i chatten.
+
+## App v416 – Tegning: vælg flere, som det skal være – og noter og mål på snit og facader
+- **Vælg flere:** hold fingeren nede på en ting, eller tryk på ＋ ved det valgte. Tryk så på resten, eller træk en ramme. På computer: Shift + klik og Ctrl + A.
+- Panelet er nu en smal bjælke, så planen kan ses, mens man vælger. Før dækkede det halvdelen.
+- **Døre og vinduer** kan vælges, flyttes, slettes og rettes sammen. Et tryk på et møbel vælger møblet og ikke væggen ved siden af.
+- **Træk det valgte** direkte. Vægge, der støder op, strækkes med, så rummene bliver ved med at være lukkede.
+- Under Mere: alle ydervægge, indervægge, døre, vinduer eller møbler, "Alle som disse", stil på linje, fordel jævnt, og ret mål på alle valgte på én gang.
+- **Snit og facader:** Note, Mål, Linje, Firkant og Sky direkte på arket. Punkterne fanger hjørnerne. Kommer med på udskrift og i tegningssættet, og for facader også i DXF.
+- Rettet: et tal, man var ved at skrive i panelet, kunne forsvinde, når planen blev tegnet igen.
 
 ## Server – Selvudvikling: strengere og kommer i mål
 - Jarvis gennemgår nu sine egne forbedringer kritisk, før de sendes til test, og kasserer dem, der ikke bliver gode nok.
@@ -40,6 +55,17 @@
 - **Forlæng** (Ret, ny): tryk på enden af en streg, så går den lige ud til det første, den rammer.
 - **Hjørne** (Ret): tryk på to streger, så mødes de i ét punkt.
 - **DXF-import:** før kom kun væggene med. Nu kommer inventar, installationer, skrå streger, cirkler og buer med som frie streger på lag med samme navne som i filen. Mål og skravering springes over, og meget store filer skæres ved 1.500 dele.
+
+## SUCCESS MARKETING: hele LinkedIn med, og beskrivelser til Google
+
+- **Hele LinkedIn-annoncer:** JARVIS opretter kampagnen og én annonce pr. variant på pause, i det dagsbudget du har godkendt. Målene Trafik og Kendskab.
+- **LinkedIn-kommentarer i indbakken:** holdet foreslår svar, og du sender dem selv. Det kræver en ekstra app hos LinkedIn; guiden viser trinene.
+- **Billeder og links på LinkedIn:** opslag kan få et billede, og et link vises med sidens titel og beskrivelse.
+- **Del artiklen:** en artikel på hjemmesiden bliver til et LinkedIn-opslag med ét tryk. LinkedIn lader ikke andre programmer udgive LinkedIn-artikler.
+- **Beskrivelser til Google:** en godkendt rettelse lægges på WordPress gennem SEOPress eller Rank Math. Bagefter tjekkes siden, og du får at vide, om den kan ses.
+- **Rettet:** LinkedIn-opslag med parenteser, stjerner eller understreger kunne blive klippet over.
+- **Rettet:** opslag til LinkedIn brugte en version af LinkedIns API fra november 2025. LinkedIn lukker en version efter cirka et år.
+- **Rettet:** en annoncekonto, der ikke afregner i DKK, kan ikke længere starte annoncer, når testen har vist det.
 
 ## v412 – SUCCESS MARKETING: nyt design fra bunden
 
