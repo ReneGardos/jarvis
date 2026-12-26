@@ -1,5 +1,11 @@
 # Changelog
 
+## v453 – Jarvis gør det, du siger, i Tegning
+- **Find din tegning:** Sig “find den sidste byggetegning, jeg bad om” – fra alle sider, også Lærredet og Bordet. Den åbner i Tegning. Du kan også sige “åbn tegningen af carporten” eller skrive det i chatten.
+- **Ret tegningen, mens du ser på den:** Når Tegning er åben, går det, du siger til Jarvis, direkte til tegningen. Før gik det til chatten. Sig “fortryd”, hvis det blev forkert.
+- **Hop derhen, du siger:** “Kast mig ind på …”, “gå ind under 3D-tegning”, “vis facaderne”, “åbn ingeniørberegningerne” og “lav arkitekttegninger” virker nu, og flere sider kan åbnes ved navn.
+- **Ordrer om huset fra andre sider:** “Flyt døren i stuen” åbner Tegning og gør det dér.
+
 ## App v452 – Fjernsyn: cast med ét tryk, udvidet skærm, og fjernsynet starter selv
 - **Cast-knappen** står nu altid i topbjælken. Ét tryk viser den side, du står på, på fjernsynet og åbner fjernbetjeningen. Har du flere fjernsyn, vælger du på en liste, og en grøn prik viser, hvilke der er tændt.
 - **Fjernsynet starter selv – uden kode:** cast-listen viser også de fjernsyn, hjemmebasen har fundet (Chromecast/Google TV, LG og Samsung), og de computere, du har forbundet under Styring. Vælg et, så åbner det Jarvis og er forbundet med det samme – også fra iPhone. I Chrome på Android og computer kan du desuden vælge en Chromecast direkte i Chromes egen liste. Kræver Jarvis til Mac 1.7.2 på hjemmebasen (den opdaterer sig selv).
