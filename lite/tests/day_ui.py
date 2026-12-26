@@ -76,8 +76,28 @@ async def run(p, name, viewport):
     await b.close(); print("OK", name)
 
 
+async def lille(p, w, h, gammel=False):
+    """Telefonen: hovedknappen skal kunne trykkes uden at rulle, feltet må ikke zoome, og et gammelt stilark skal hele sig selv."""
+    b = await p.chromium.launch(); c = await b.new_context(viewport={"width": w, "height": h}, is_mobile=True, has_touch=True, device_scale_factor=2, service_workers="block")
+    await c.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));")
+    page = await c.new_page(); await page.route("**/*", ude); await page.route(BASE + "**", serve)
+    if gammel:
+        async def css(route):
+            if "frisk" in route.request.url: return await serve(route)
+            await route.fulfill(content_type="text/css", body=(ROOT / "style.css").read_text().replace("--rx", "--gl"))
+        await page.route("**/style.css*", css)
+    await page.goto(BASE + "index.html"); await page.wait_for_function("document.querySelector('#view')?.children.length > 0", timeout=90000); await page.wait_for_timeout(800); await page.evaluate(SEED); await page.wait_for_selector("#rxHome .rx-do")
+    if gammel: await page.wait_for_function("getComputedStyle(document.querySelector('#rxHome')).getPropertyValue('--rx-cool').trim() !== ''")
+    await page.wait_for_timeout(500)
+    r = await page.evaluate("""() => { const k = document.querySelector('#rxHome .rx-do').getBoundingClientRect(), t = document.elementFromPoint(k.left + k.width / 2, k.bottom - 6), s = document.querySelector('.rx-stage').getBoundingClientRect().width;
+      return { fri: !!t?.closest('.rx-do'), felt: parseFloat(getComputedStyle(document.querySelector('#rxHome .cmdbar input')).fontSize), bred: document.documentElement.scrollWidth - innerWidth, kugle: Math.abs(document.querySelector('.rx-orb canvas').getBoundingClientRect().width - s) < 2 }; }""")
+    assert r == {"fri": True, "felt": 16, "bred": 0, "kugle": True}, (w, h, r)
+    await b.close(); print("OK", w, h, "gammelt stilark" if gammel else "")
+
+
 async def main():
     async with async_playwright() as p:
         await run(p, "telefon", {"width": 390, "height": 844}); await run(p, "computer", {"width": 1280, "height": 900})
+        await lille(p, 375, 553); await lille(p, 390, 664); await lille(p, 390, 844, gammel=True)
 
 asyncio.run(main())
