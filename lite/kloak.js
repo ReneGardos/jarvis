@@ -4,6 +4,7 @@
 // Alle ledninger har dimension, fald, længde og bundkoter (gulv = 0,00). Bruges når kommunens kloaktegning ikke er hentet.
 // Rene funktioner. Mål i mm, lokale koordinater som planen.
 import { outerBox } from "./cad-plan.js";
+import { terraen } from "./terraen.js";
 import { floorsOf } from "./cad.js";
 import { levelName, levelView } from "./levels.js";
 import { antalRet, anvendRet, instRet, laegRet, maerke } from "./inst-ret.js";
@@ -86,18 +87,19 @@ export function sewerProposal(m, { regn = "faskine", draen = false, faskinePos =
     if (arm[0].len > 3000) broende.push({ x: arm[0].C[0], y: arm[0].C[1], type: "spulebroend", nr: "", s: arm[0].len });
   }
   // Koter: rensebrøndens bundkote bestemmes af den gennemføring, der kræver mest; alt andet regnes derfra med 20 ‰
-  const minUd = KOTE.terraen - KOTE.daekning - 0.11, bkR = Math.min(...grupper.map((G) => Math.min(minUd, KOTE.start - (G.inde / 1000) * f) - ((G.len + 1000) / 1000) * f)), ved = (s) => r2(bkR + (s / 1000) * f);
+  const TR = terraen(m), dkv = (x, y) => r2(TR.z(x, y) / 1000), minUd = (p) => dkv(...p) - KOTE.daekning - 0.11;   // dækslerne følger terrænet
+  const bkR = Math.min(minUd(rb), minUd(sk) + (ud / 1000) * f, ...grupper.map((G) => Math.min(minUd(G.C), KOTE.start - (G.inde / 1000) * f) - ((G.len + 1000) / 1000) * f)), ved = (s) => r2(bkR + (s / 1000) * f);
   for (const G of grupper) { const bkE = ved(G.len + 1000); ledninger.push({ type: "spildevand", pts: [G.ende, G.E, G.C], dim: "Ø110", fald: `${FALD.spildevand} ‰`, inde: true, note: G.navn, stamme: true, bk: [r2(Math.min(KOTE.start, bkE + (G.inde / 1000) * f)), ved(G.len)] }); gennem.push({ x: G.E[0], y: G.E[1], bk: bkE, rum: G.navn }); }
   for (const l of ledninger) if (l.arm) l.bk = [ved(l.len0), r2(bkR)];
-  for (const b of broende) if (b.type === "spulebroend") { b.dk = KOTE.terraen; b.bk = ved(b.s); delete b.s; }
+  for (const b of broende) if (b.type === "spulebroend") { b.dk = dkv(b.x, b.y); b.bk = ved(b.s); delete b.s; }
   broende.forEach((b, i) => (b.nr = `RB${i + 1}`));
   const bkS = r2(bkR - (ud / 1000) * f), bkStik = r2(bkS - ((toSkel - ud) / 1000) * f);
-  broende.unshift({ x: rb[0], y: rb[1], type: "rensebroend", nr: "R1", dk: KOTE.terraen, bk: r2(bkR) }, { x: sk[0], y: sk[1], type: "skelbroend", nr: "S1", dk: KOTE.terraen, bk: bkS });
+  broende.unshift({ x: rb[0], y: rb[1], type: "rensebroend", nr: "R1", dk: dkv(...rb), bk: r2(bkR) }, { x: sk[0], y: sk[1], type: "skelbroend", nr: "S1", dk: dkv(...sk), bk: bkS });
   ledninger.push({ type: "spildevand", pts: [rb, sk, [stik.x, stik.y]], dim: "Ø110", fald: `${FALD.spildevand} ‰`, note: "Stikledning", bk: [r2(bkR), bkStik] });
   let gi = 0; for (const q of san.filter((x) => x.type === "ga")) broende.push({ x: q.x, y: q.y, type: "gulvafloeb", nr: `G${++gi}`, sid: q.id });
   // Udluftning over tag: ved den stamme, der ligger længst fra rensebrønden
   const oeverst = [...grupper].sort((a, b) => b.len + b.inde - (a.len + a.inde))[0]; if (faldst.length) udluft.push(...faldst); else if (oeverst) udluft.push({ x: oeverst.ende[0], y: oeverst.ende[1] });
-  if (KOTE.terraen - bkS > 2.2) advarsler.push(`Skelbrønden bliver ${dk(KOTE.terraen - bkS, 2)} m dyb. Tjek stikkets kote hos forsyningen – måske skal rensebrønden flyttes tættere på de våde rum.`);
+  if (dkv(...sk) - bkS > 2.2) advarsler.push(`Skelbrønden bliver ${dk(dkv(...sk) - bkS, 2)} m dyb. Tjek stikkets kote hos forsyningen – måske skal rensebrønden flyttes tættere på de våde rum.`);
 
   // Regnvand: tagnedløb i husets udadvendte hjørner → tagbrønde → faskine i haven eller regnvandsstik ved vejen
   const tag_m2 = polyAreal(forskyd(O, Math.max(0, Math.min(1200, m.roof?.overhang ?? 400)))) / 1e6;   // tagets vandrette flade (det er den, regnen rammer)
@@ -105,7 +107,7 @@ export function sewerProposal(m, { regn = "faskine", draen = false, faskinePos =
   const RR = forskyd(O, 2100), rr = ringSti(RR), T0 = hj.map(({ i }, k) => { const p = pt(...O4[i]); return { id: `t${k}`, x: p[0], y: p[1], t: rr.tOf(RR[i]) }; });
   // Tagnedløb og tagbrønde kan flyttes, fjernes og sættes ind (valg.tag); mindst ét bliver stående
   const T1 = laegRet(T0.map((q) => ({ ...q })), tag, { flyttet: (q) => { q.t = rr.tOf([q.x, q.y]); }, ny: (q) => { const p = pt(q.x, q.y); return { x: p[0], y: p[1], t: rr.tOf(p) }; } });
-  const tb = (T1.length ? T1 : T0).map((q, k) => { broende.push({ x: q.x, y: q.y, type: "tagbroend", nr: `T${k + 1}`, dk: KOTE.terraen, tid: q.id }); return { p: [q.x, q.y], t: q.t, b: broende.at(-1) }; });
+  const tb = (T1.length ? T1 : T0).map((q, k) => { broende.push({ x: q.x, y: q.y, type: "tagbroend", nr: `T${k + 1}`, dk: dkv(q.x, q.y), tid: q.id }); return { p: [q.x, q.y], t: q.t, b: broende.at(-1) }; });
   // Dimensionsgivende regn: 140 l/s pr. hektar på hele tagfladen (normal forudsætning for afløb fra tage)
   const regn_ls = r2(tag_m2 * 0.014), regnDim = regn_ls <= 4 ? "Ø110" : "Ø160";
   const back = { S: "N", N: "S", E: "W", W: "E" }[side], fas = faskineMaal(tag_m2); let maal, mType, faskine = null;
@@ -121,15 +123,15 @@ export function sewerProposal(m, { regn = "faskine", draen = false, faskinePos =
   }
   const tUd = rr.tOf(maal), udP = pt(...rr.at(tUd));
   for (const T of tb) { const b = rr.between(T.t, tUd); T.len = b.len; T.dir = b.dir; const q = pt(...rr.at(T.t)); if (Math.hypot(q[0] - T.p[0], q[1] - T.p[1]) > 60) ledninger.push({ type: "regnvand", pts: [T.p, q], dim: "Ø110", fald: `${FALD.regnvand} ‰` }); }
-  const slut = Math.hypot(udP[0] - maal[0], udP[1] - maal[1]), bkM = Math.min(...tb.map((T) => KOTE.terraen - KOTE.daekning - ((T.len + slut + 1300) / 1000) * fr));
+  const slut = Math.hypot(udP[0] - maal[0], udP[1] - maal[1]), bkM = Math.min(dkv(...maal) - KOTE.daekning, ...tb.map((T) => dkv(...T.p) - KOTE.daekning - ((T.len + slut + 1300) / 1000) * fr));
   for (const dir of [1, -1]) { const arm = tb.filter((T) => T.dir === dir).sort((a, b) => b.len - a.len); if (!arm.length) continue; ledninger.push({ type: "regnvand", pts: rr.between(arm[0].t, tUd, dir).pts.map(([a, b]) => pt(a, b)), dim: regnDim, fald: `${FALD.regnvand} ‰`, bk: [r2(bkM + ((arm[0].len + slut) / 1000) * fr), r2(bkM + (slut / 1000) * fr)] }); }
   for (const T of tb) T.b.bk = r2(bkM + ((T.len + slut + 1300) / 1000) * fr);
   ledninger.push({ type: "regnvand", pts: [udP, maal], dim: regnDim, fald: `${FALD.regnvand} ‰`, note: regn === "vej" ? "Til regnvandsstik" : "Til faskine", bk: [r2(bkM + (slut / 1000) * fr), r2(bkM)] });
-  broende.push({ x: maal[0], y: maal[1], type: mType, nr: mType === "faskine" ? "F1" : "S2", dk: KOTE.terraen, bk: r2(bkM) });
+  broende.push({ x: maal[0], y: maal[1], type: mType, nr: mType === "faskine" ? "F1" : "S2", dk: dkv(...maal), bk: r2(bkM) });
   // Omfangsdræn (valgfrit): drænrør langs fundamentet med fald mod en drænbrønd med sandfang, der kobles på regnvandet
   if (draen) { const D = forskyd(O, 500), ds = ringSti(D), t0 = ds.tOf(maal), halv = ds.tot / 2, db = pt(...ds.at(t0)); for (const dir of [1, -1]) ledninger.push({ type: "draen", pts: ds.between(t0 + dir * halv * 0.999, t0, -dir).pts.map(([a, b]) => pt(a, b)), dim: "Ø80", fald: "3 ‰", note: "Omfangsdræn" });
-    broende.push({ x: db[0], y: db[1], type: "draenbroend", nr: "D1", dk: KOTE.terraen }); ledninger.push({ type: "regnvand", pts: [db, pt(...rr.at(rr.tOf(db)))], dim: "Ø110", fald: `${FALD.regnvand} ‰`, note: "Fra drænbrønd" }); }
-  return { valg: { regn, draen: !!draen, faskinePos: regn === "vej" ? null : faskinePos, rbPos, skPos, tag }, regn_ls, draen: !!draen, ledninger: dedupe(ledninger), broende, gennem, udluft, sanitet: san.map((q) => ({ id: q.id, type: q.type, kort: q.kort, navn: q.navn, x: q.x, y: q.y, rum: q.rum, afl: q.afl, qs: q.qs })), stik, side, faskine, tag_m2: Math.round(tag_m2), sum_qs: r2(san.reduce((a, q) => a + q.qs, 0)), koter: { ...KOTE, stik: bkStik }, advarsler, forslag: true,
+    broende.push({ x: db[0], y: db[1], type: "draenbroend", nr: "D1", dk: dkv(...db) }); ledninger.push({ type: "regnvand", pts: [db, pt(...rr.at(rr.tOf(db)))], dim: "Ø110", fald: `${FALD.regnvand} ‰`, note: "Fra drænbrønd" }); }
+  return { valg: { regn, draen: !!draen, faskinePos: regn === "vej" ? null : faskinePos, rbPos, skPos, tag }, regn_ls, draen: !!draen, ledninger: dedupe(ledninger), broende, gennem, udluft, sanitet: san.map((q) => ({ id: q.id, type: q.type, kort: q.kort, navn: q.navn, x: q.x, y: q.y, rum: q.rum, afl: q.afl, qs: q.qs })), stik, side, faskine, tag_m2: Math.round(tag_m2), sum_qs: r2(san.reduce((a, q) => a + q.qs, 0)), paaTerraen: JSON.stringify(m.site?.terraen || null), koter: { ...KOTE, terraen: dkv(...rb), stik: bkStik }, advarsler, forslag: true,
     note: "Forslag (separatsystem) – ikke kommunens registrerede kloak. Skal projekteres og udføres af autoriseret kloakmester." };
 }
 /** Afløb og brønde, man selv kan sætte ind på kloakplanen. */
