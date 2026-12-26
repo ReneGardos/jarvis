@@ -1,26 +1,17 @@
 // Sidemenuen bygges ud fra menuens egne knapper.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readSheet } from "../shell.js";
+import { railGrupper } from "../shell.js";
+import { saml } from "../samling.js";
 
-function fakeSheet(spec) {
-  const nodes = [];
-  for (const [title, items] of spec) {
-    nodes.push({ classList: { contains: (c) => c === "sheet-cat" }, textContent: title });
-    const buttons = items.map(([id, label, hint, hidden]) => ({
-      dataset: { tool: id }, hidden: !!hidden, classList: { contains: () => false },
-      querySelector: (q) => (q === "small" ? { textContent: hint } : { outerHTML: `<svg data-i="${id}"></svg>` }),
-      childNodes: [{ nodeType: 3, textContent: label }], textContent: label + hint,
-    }));
-    nodes.push({ classList: { contains: () => false }, querySelectorAll: () => buttons });
-  }
-  return { querySelectorAll: () => nodes };
-}
+const it = (tool, navn = tool) => ({ tool, navn, tip: "tip " + tool, ikon: "cube" });
 
-test("sidemenu: grupper og punkter fra menu-arket, skjulte springes over", () => {
-  const g = readSheet(fakeSheet([["Virksomhed", [["company", "Agent-HQ", "En agent til hver post"], ["bills", "Regninger", "Forfald"]]],
-    ["Byggeri", [["tegning", "Tegning", "CAD", true]]], ["Tom", []]]));
-  assert.equal(g.length, 1);
-  assert.deepEqual(g[0].items.map((i) => [i.id, i.label, i.hint]), [["company", "Agent-HQ", "En agent til hver post"], ["bills", "Regninger", "Forfald"]]);
-  assert.match(g[0].items[0].icon, /svg/);
+test("sidemenu: én linje pr. familie, resten foldet ud under, og adgang respekteres", () => {
+  const cats = saml([{ cat: "Dig", items: ["dag", "tasks", "bills"].map((t) => it(t)) }, { cat: "Indstillinger", items: ["more", "account", "users"].map((t) => it(t)) }], { custom: [{ id: "c_1", label: "Min" }] });
+  let g = railGrupper(cats);
+  assert.deepEqual(g.map((x) => x.title), ["Dig", "Jarvis"]);
+  assert.deepEqual([g[0].items[0].id, g[0].items[0].label, g[0].items[0].under.map((u) => u.id)], ["dag", "Din dag", ["tasks", "bills"]]);
+  assert.deepEqual(g[1].items.map((x) => x.id), ["users"], "Indstillinger og Konto står fast nederst, så kun resten vises");
+  g = railGrupper(cats, (t) => t === "tasks");
+  assert.deepEqual([g.length, g[0].items[0].id, g[0].items[0].under.length], [1, "tasks", 0]);
 });

@@ -70,7 +70,7 @@ test("teknik: chatten kan slå tidligere viden op og siger ærligt, når den man
 test("teknik: siden kan findes i menuen og ligger i appens lager", () => {
   assert.ok(src("index.html").includes('data-tool="teknik"') && src("index.html").includes("teknik.css"));
   for (const f of ["teknik.css", "teknik.js", "teknik-3d.js", "teknik-ui.js", "teknik-pleje.js", "teknik-lyd.js"]) assert.ok(src("sw.js").includes(`"${f}"`), f);
-  assert.equal((src("app.js").match(/"teknik"/g) || []).length, 6);
+  assert.equal((src("app.js").match(/"teknik"/g) || []).length, 5);
 });
 
 const rate = 16000, tone = (f, a = 0.2) => (t) => a * Math.sin(2 * Math.PI * f * t);

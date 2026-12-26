@@ -96,14 +96,18 @@ async def run(p, name, viewport, role="super_admin"):
     else:
         assert rows == ["mail", "mac"], rows                         # andre brugere ser ikke GitHub
     # eget menupunkt under Indstillinger og konto + egen side + kortet på Konto-siden
-    cat = await page.evaluate("""(() => { let c=''; for (const el of document.querySelectorAll('#sheet .sheet-cat, #sheet .sheet-grid')) { if (el.classList.contains('sheet-cat')) c=el.textContent.trim(); else if (el.querySelector('[data-tool=forbindelser]')) return c; } return null; })()""")
-    assert cat == "Indstillinger og konto", cat
+    cat = await page.evaluate("""(() => { let c=''; for (const el of document.querySelectorAll('#sheet .sheet-cat, #sheet .mm-grid')) { if (el.classList.contains('sheet-cat')) c=el.textContent.trim(); else if (el.querySelector('[data-tool=forbindelser]')) return c; } return null; })()""")
+    assert cat == "Jarvis", cat
     await page.evaluate("import('./app.js').then((m) => m.go('forbindelser'))")
     await page.wait_for_selector("#view h2 >> text=Forbindelser")
     await page.wait_for_selector("#connCard .conn-row")
     await page.wait_for_function("document.querySelector('[data-appver]') && document.querySelector('[data-appver]').textContent !== '…'")
     await page.evaluate("import('./app.js').then((m) => m.go('account'))")
-    await page.wait_for_selector("#accConn #connCard .conn-row", timeout=60000)
+    await page.click("#view [data-go-page=forbindelser]")                    # Konto peger videre i stedet for at vise det samme kort igen
+    await page.wait_for_selector("#view #connCard .conn-row", timeout=60000)
+    assert await page.locator("#connCard").count() == 1
+    await page.evaluate("import('./app.js').then((m) => m.go('account'))")
+    await page.wait_for_selector("#view [data-go-page=forbindelser]")
     await open_konti(page)
     await page.wait_for_selector("#connCard [data-row=mail] [data-conn=mail]")
     assert await page.locator("[data-appver]").count() == 1                 # versionen står under Avanceret

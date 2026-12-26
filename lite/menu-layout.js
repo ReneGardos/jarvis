@@ -1,6 +1,7 @@
-// Værktøjsmenuen ("Mere") og bundlinjen som du selv indretter: træk og slip, skjul og gendan, flyt mellem kategorier,
+// Værktøjsmenuen ("Mere") og bundlinjen: værktøjerne er samlet i familier (samling.js), som du selv kan flytte, skjule og gendanne, med
 // egne genveje (side, link eller "spørg Jarvis …") og valg af knapper i bundlinjen. Standardmenuen læses fra index.html.
 import { $, $$, esc, save, state, toast } from "./core.js";
+import { forsideFor, maerke, passer, saml } from "./samling.js";
 
 let DEFAULTS = null;            // [{cat, items:[{tool, html}]}] – læst én gang fra den oprindelige menu
 let editing = false;
@@ -89,30 +90,108 @@ export const DOCK_CHOICES = { home: ["home", "Hjem"], chat: ["chat", "Chat"], ag
   company: ["briefcase", "HQ"], code: ["code", "Webstudie"], bills: ["tag", "Regninger"], job: ["send", "Job"], telefon: ["headset", "Telefon"], teknik: ["gear", "Teknik"] };
 
 // ---------------- DOM ----------------
+/** Familierne i brugerens egen rækkefølge. Rækkefølgen gemmes for sig (famOrder), for den gamle gjaldt enkelte knapper. */
+function familier(lay) {
+  return applyLayout(saml(DEFAULTS, { hidden: lay.hidden, custom: lay.custom }), { order: lay.famOrder || {} });
+}
+
+const SENEST = "jarvis_menu_senest";
+const senest = () => { try { return JSON.parse(localStorage.getItem(SENEST) || "[]"); } catch { return []; } };
+/** Husk de sidst åbnede værktøjer (kun på denne enhed). Ren funktion: ny liste ud. */
+export const medSeneste = (liste, tool, max = 8) => [tool, ...(liste || []).filter((t) => t !== tool)].slice(0, max);
+export function husk(tool) { try { localStorage.setItem(SENEST, JSON.stringify(medSeneste(senest(), tool))); } catch {} }
+
 export function initMenu({ openTool, go, icon }) {
   const sheet = $("#sheet"); if (!sheet) return;
-  DEFAULTS ||= readDefaults(sheet);
+  DEFAULTS ||= readDefaults(sheet).map((c) => ({ cat: c.cat, items: c.items.map(laesKnap) }));
   if ([pinWebstudio(L()), pinTeknik(L())].some(Boolean)) save("settings");
   renderSheet({ openTool, go, icon });
   renderDock({ icon });
 }
 
+/** Navn, hjælpetekst og ikon ud af knappens HTML fra index.html. */
+export function laesKnap({ tool, html }) {
+  const ren = (x) => x.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").trim();
+  return { tool, html, ikon: /data-ic="([a-z0-9]+)"/i.exec(html)?.[1] || "spark", tip: ren(/<small>(.*?)<\/small>/s.exec(html)?.[1] || ""), navn: ren(html.replace(/<small>.*$/s, "")) };
+}
+
+/** Alle værktøjer med navn, tip og ikon (til fanerne og oversigterne). */
+export const register = () => (DEFAULTS || []).flatMap((c) => c.items);
+
+/** Familierne, som brugeren har indrettet dem (til sidemenuen på computer og liggende iPad). */
+export const menuFamilier = () => (DEFAULTS ? familier(L()) : []);
+
 function body() { return $("#sheet .sheet-panel"); }
+
+const VIS = 5;   // så mange genveje vises på en familie, før resten foldes sammen
+function kort(f) {
+  if (f.custom) return `<div class="mm-card mm-en" data-fam="${esc(f.tool)}" draggable="${editing}"><button class="mm-top" type="button" data-tool="${esc(f.tool)}" data-custom="1">
+      <span class="mm-ic" data-ic="${f.custom.kind === "url" ? "globe" : f.custom.kind === "ask" ? "chat" : "spark"}"></span><span class="mm-tx"><b>${esc(f.custom.label)}</b><small>${esc(f.custom.sub || { page: "Side", url: "Link", ask: "Spørg Jarvis", tool: "Værktøj" }[f.custom.kind] || "")}</small></span></button>
+      ${editing ? `<span class="m-x" data-del="${esc(f.tool)}" role="button" aria-label="Slet genvejen">✕</span>` : ""}</div>`;
+  const en = f.alle.length === 1 && !editing, m = maerke(f.id, state);
+  const chip = (i, n) => `<button type="button" class="mm-chip${n >= VIS && f.alle.length > VIS + 1 && !editing ? " mm-fold" : ""}" data-tool="${esc(i.tool)}"><span class="mm-cic" data-ic="${esc(i.ikon)}"></span><span class="mm-ct">${esc(i.kort)}<small>${esc(i.tip)}</small></span>${editing ? `<span class="m-x" data-hide="${esc(i.tool)}" role="button" aria-label="Skjul ${esc(i.kort)}">✕</span>` : ""}</button>`;
+  const top = `<span class="mm-ic" data-ic="${esc(f.ikon)}"></span><span class="mm-tx"><b>${esc(f.navn)}</b><small>${esc(f.linje)}</small></span>${m ? `<span class="mm-badge ${m.slags}">${esc(m.tekst)}</span>` : ""}<span class="mm-go" data-ic="chevron"></span>`;
+  return `<div class="mm-card${en ? " mm-en" : ""}" data-fam="${esc(f.id)}" draggable="${editing}">
+    <button class="mm-top" type="button" ${en ? `data-tool="${esc(f.alle[0].tool)}"` : `data-open="${esc(forsideFor(f))}"`}>${top}</button>
+    ${en ? "" : `<div class="mm-chips">${f.alle.map(chip).join("")}${f.alle.length > VIS + 1 && !editing ? `<button type="button" class="mm-chip mm-flere" data-flere aria-expanded="false">${f.alle.length - VIS} mere</button>` : ""}</div>`}</div>`;
+}
 
 export function renderSheet(deps) {
   const panel = body(); if (!panel) return;
-  panel.querySelectorAll(".sheet-cat, .sheet-grid, .menu-edit-bar, .menu-hidden, .menu-new").forEach((el) => el.remove());
-  const lay = L(), cats = applyLayout(DEFAULTS, lay);
-  const btn = (i) => i.custom
-    ? `<button data-tool="${esc(i.tool)}" data-custom="1" draggable="${editing}"><span data-ic="${i.custom.kind === "url" ? "globe" : i.custom.kind === "ask" ? "chat" : "spark"}"></span>${esc(i.custom.label)}<small>${esc(i.custom.sub || { page: "Side", url: "Link", ask: "Spørg Jarvis", tool: "Værktøj" }[i.custom.kind])}</small>${editing ? `<span class="m-x" data-del="${esc(i.tool)}" role="button" aria-label="Slet ${esc(i.custom.label)}">✕</span>` : ""}</button>`
-    : `<button data-tool="${esc(i.tool)}" draggable="${editing}">${i.html}${editing ? `<span class="m-x" data-hide="${esc(i.tool)}" role="button" aria-label="Skjul">✕</span>` : ""}</button>`;
-  const html = `<div class="menu-edit-bar"><button class="btn ${editing ? "" : "ghost"} sm" id="menuEdit" type="button">${editing ? "Færdig" : "Tilpas menu"}</button>
-      ${editing ? `<button class="btn ghost sm" id="menuReset" type="button">Nulstil</button><span class="muted">Træk for at flytte · ✕ skjuler</span>` : ""}</div>
-    ${cats.map((c) => `<div class="sheet-cat">${esc(c.cat)}</div><div class="sheet-grid ${editing ? "editing" : ""}" data-cat="${esc(c.cat)}">${c.items.map(btn).join("")}</div>`).join("")}
+  panel.querySelectorAll(".sheet-cat, .sheet-grid, .mm-grid, .mm-nav, .mm-senest, .mm-tom, .menu-edit-bar, .menu-hidden, .menu-new").forEach((el) => el.remove());
+  const lay = L(), cats = familier(lay), navne = new Map(DEFAULTS.flatMap((c) => c.items).map((i) => [i.tool, i]));
+  const nyligt = senest().filter((t) => navne.has(t) && !(lay.hidden || []).includes(t)).slice(0, 6);
+  if (!$("#menuEdit")) $("#sheetClose")?.insertAdjacentHTML("beforebegin", `<button class="btn ghost sm" id="menuEdit" type="button"></button>`);
+  $("#menuEdit").textContent = editing ? "Færdig" : "Tilpas";
+  const html = `${editing ? `<div class="menu-edit-bar"><button class="btn ghost sm" id="menuReset" type="button">Nulstil</button><span class="muted">Hold nede og træk for at flytte. ✕ skjuler.</span></div>`
+    : `<div class="mm-nav" role="tablist" aria-label="Afsnit">${cats.map((c, n) => `<button type="button" role="tab" data-til="${esc(c.cat)}" aria-selected="${!n}">${esc(c.cat)}</button>`).join("")}</div>
+      ${nyligt.length > 1 ? `<div class="mm-senest" aria-label="Senest brugt">${nyligt.map((t) => `<button type="button" data-open="${esc(t)}"><span data-ic="${esc(navne.get(t).ikon)}"></span>${esc(navne.get(t).navn)}</button>`).join("")}</div>` : ""}`}
+    ${cats.map((c) => `<div class="sheet-cat">${esc(c.cat)}</div><div class="mm-grid ${editing ? "editing" : ""}" data-cat="${esc(c.cat)}">${c.items.map(kort).join("")}</div>`).join("")}
+    <p class="mm-tom" hidden>Ingen værktøjer passer. <button type="button" class="linkbtn" data-spoerg>Spørg Jarvis i stedet</button></p>
     ${editing ? hiddenHtml(lay) + newHtml() + dockHtml(lay) : ""}`;
   panel.insertAdjacentHTML("beforeend", html);
   deps.icon?.(panel);
   wire(deps);
+  if (!editing) { wireNav(panel); soeg($("#sheetSearch")?.value || ""); }
+}
+
+/** Søgning: alle værktøjer foldes ud som linjer med hjælpetekst, og kun dem, der passer, vises. */
+export function soeg(tekst) {
+  const panel = body(), q = String(tekst || "").trim(); if (!panel || editing) return;
+  panel.classList.toggle("mm-soeger", !!q);
+  let fundet = 0;
+  const fam = new Map(familier(L()).flatMap((c) => c.items).map((f) => [f.tool, f]));
+  panel.querySelectorAll(".mm-card").forEach((k) => {
+    const f = fam.get(k.dataset.fam); let n = 0;
+    k.querySelectorAll("button[data-tool]").forEach((b) => {
+      const i = f?.alle.find((x) => x.tool === b.dataset.tool) || { tool: b.dataset.tool, navn: b.textContent };
+      const vis = !q || passer(q, i, f?.custom ? null : f); b.hidden = !vis;
+      if (vis && !b.classList.contains("hidden")) n++;
+    });
+    k.hidden = !!q && !n; fundet += n;
+  });
+  panel.querySelectorAll(".mm-grid").forEach((g) => { g.hidden = !!q && ![...g.children].some((k) => !k.hidden && !k.classList.contains("hidden")); g.previousElementSibling.hidden = g.hidden; });
+  const tom = panel.querySelector(".mm-tom"); if (tom) tom.hidden = !q || fundet > 0;
+}
+
+/** Afsnitslinjen: tryk ruller derhen, og det afsnit, man ser, er markeret. */
+function wireNav(panel) {
+  const nav = panel.querySelector(".mm-nav"); if (!nav) return;
+  const afsnit = [...panel.querySelectorAll(".sheet-cat")], knap = (c) => [...nav.children].find((b) => b.dataset.til === c);
+  const vaelg = (b) => { if (!b || b.getAttribute("aria-selected") === "true") return; [...nav.children].forEach((x) => x.setAttribute("aria-selected", String(x === b))); nav.scrollTo({ left: b.offsetLeft - 60, behavior: "smooth" }); };
+  let laas = 0;
+  nav.onclick = (e) => {
+    const b = e.target.closest("[data-til]"); if (!b) return;
+    const a = afsnit.find((x) => x.textContent.trim() === b.dataset.til); if (!a) return;
+    laas = Date.now() + 700; vaelg(b);
+    panel.scrollTo({ top: panel.scrollTop + a.getBoundingClientRect().top - panel.getBoundingClientRect().top - nav.offsetHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  };
+  panel.onscroll = () => {
+    if (Date.now() < laas) return;
+    const kant = nav.getBoundingClientRect().bottom + 24;
+    const synlig = afsnit.filter((a) => a.offsetParent);
+    vaelg(knap((synlig.filter((a) => a.getBoundingClientRect().top <= kant).pop() || synlig[0])?.textContent.trim()));
+  };
 }
 
 function hiddenHtml(lay) {
@@ -139,7 +218,7 @@ function wire(deps) {
   const lay = L(), panel = body();
   const redraw = () => { save("settings"); renderSheet(deps); };
   $("#menuEdit").onclick = (e) => { e.stopPropagation(); editing = !editing; renderSheet(deps); };
-  $("#menuReset")?.addEventListener("click", (e) => { e.stopPropagation(); if (!confirm("Nulstil menuen til standard? Dine egne genveje bevares.")) return; Object.assign(lay, { order: {}, hidden: [], catOrder: [], dock: null }); redraw(); renderDock(deps); });
+  $("#menuReset")?.addEventListener("click", (e) => { e.stopPropagation(); if (!confirm("Nulstil menuen til standard? Dine egne genveje bevares.")) return; Object.assign(lay, { order: {}, famOrder: {}, hidden: [], catOrder: [], dock: null }); redraw(); renderDock(deps); });
   panel.querySelectorAll("[data-hide]").forEach((x) => x.onclick = (e) => { e.stopPropagation(); hideTool(lay, x.dataset.hide); redraw(); });
   panel.querySelectorAll("[data-show]").forEach((x) => x.onclick = (e) => { e.stopPropagation(); showTool(lay, x.dataset.show); redraw(); });
   panel.querySelectorAll("[data-del]").forEach((x) => x.onclick = (e) => { e.stopPropagation(); lay.custom = (lay.custom || []).filter((c) => c.id !== x.dataset.del); redraw(); });
@@ -148,6 +227,8 @@ function wire(deps) {
     if (picked.length > 3) { x.checked = false; return toast("Højst 3 knapper"); }
     lay.dock = picked.length ? picked : null; save("settings"); renderDock(deps);
   });
+  panel.querySelectorAll("[data-flere]").forEach((x) => x.onclick = (e) => { e.stopPropagation(); x.closest(".mm-card").classList.add("mm-aaben"); x.setAttribute("aria-expanded", "true"); });
+  panel.querySelector("[data-spoerg]")?.addEventListener("click", (e) => { e.stopPropagation(); const q = $("#sheetSearch")?.value.trim(); $("#sheetClose")?.click(); if (q) document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: q })); });
   const form = $("#menuNew");
   if (form) {
     const kindSel = form.querySelector("[name=kind]"), pageSel = form.querySelector("[name=pageSel]"), val = form.querySelector("[name=value]");
@@ -166,12 +247,12 @@ function wire(deps) {
   if (!editing) return;
   // Træk og slip (mus/pen) – og på touch: hold fingeren nede og træk
   let drag = null;
-  panel.querySelectorAll(".sheet-grid.editing button[data-tool]").forEach((b) => {
-    b.addEventListener("dragstart", (e) => { drag = b.dataset.tool; e.dataTransfer.effectAllowed = "move"; b.classList.add("dragging"); });
+  panel.querySelectorAll(".mm-grid.editing button").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); }));   // i redigering åbner knapper ikke
+  panel.querySelectorAll(".mm-grid.editing .mm-card").forEach((b) => {
+    b.addEventListener("dragstart", (e) => { drag = b.dataset.fam; e.dataTransfer.effectAllowed = "move"; b.classList.add("dragging"); });
     b.addEventListener("dragend", () => b.classList.remove("dragging"));
-    b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); });        // i redigering åbner knapper ikke
   });
-  panel.querySelectorAll(".sheet-grid.editing").forEach((g) => {
+  panel.querySelectorAll(".mm-grid.editing").forEach((g) => {
     g.addEventListener("dragover", (e) => { e.preventDefault(); g.classList.add("drop-on"); });
     g.addEventListener("dragleave", () => g.classList.remove("drop-on"));
     g.addEventListener("drop", (e) => {
@@ -179,12 +260,12 @@ function wire(deps) {
       drop(g, drag, e.clientX, e.clientY); drag = null;
     });
   });
-  touchDrag(panel, (tool, x, y) => { const g = document.elementFromPoint(x, y)?.closest(".sheet-grid.editing"); if (g) drop(g, tool, x, y); });
+  touchDrag(panel, (tool, x, y) => { const g = document.elementFromPoint(x, y)?.closest(".mm-grid.editing"); if (g) drop(g, tool, x, y); });
   function drop(g, tool, x, y) {
-    const others = [...g.querySelectorAll("button[data-tool]")].filter((b) => b.dataset.tool !== tool);
+    const others = [...g.querySelectorAll(".mm-card")].filter((b) => b.dataset.fam !== tool);
     let idx = others.findIndex((b) => { const r = b.getBoundingClientRect(); return y < r.top + r.height / 2 || (y < r.bottom && x < r.left + r.width / 2); });
     if (idx < 0) idx = others.length;
-    moveTool(lay, applyLayout(DEFAULTS, lay), tool, g.dataset.cat, idx);
+    const nu = { order: lay.famOrder || {} }; moveTool(nu, familier(lay), tool, g.dataset.cat, idx); lay.famOrder = nu.order;
     redraw();
   }
 }
@@ -192,10 +273,10 @@ function wire(deps) {
 /** Touch: langt tryk (300 ms) på en knap → træk → slip. */
 function touchDrag(panel, onDrop) {
   let timer = null, tool = null, ghost = null;
-  panel.querySelectorAll(".sheet-grid.editing button[data-tool]").forEach((b) => {
+  panel.querySelectorAll(".mm-grid.editing .mm-card").forEach((b) => {
     b.addEventListener("touchstart", (e) => {
       const t = e.touches[0];
-      timer = setTimeout(() => { tool = b.dataset.tool; ghost = b.cloneNode(true); ghost.className = "menu-ghost"; document.body.appendChild(ghost); move(t.clientX, t.clientY); b.classList.add("dragging"); navigator.vibrate?.(10); }, 300);
+      timer = setTimeout(() => { tool = b.dataset.fam; ghost = b.querySelector(".mm-top").cloneNode(true); ghost.className = "menu-ghost"; document.body.appendChild(ghost); move(t.clientX, t.clientY); b.classList.add("dragging"); navigator.vibrate?.(10); }, 300);
     }, { passive: true });
     b.addEventListener("touchmove", (e) => { if (!tool) { clearTimeout(timer); return; } e.preventDefault(); const t = e.touches[0]; move(t.clientX, t.clientY); }, { passive: false });
     b.addEventListener("touchend", (e) => {

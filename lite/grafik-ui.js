@@ -1,5 +1,6 @@
 // Siden "Design-studie" (som Canva): skabeloner, formater, frit placerede elementer, flere sider, billeder, fortryd,
 // eksport til rigtig PDF og PNG – og Jarvis designer og retter med stemmen, mens du taler (live-voice.js).
+import { ic } from "./icons.js";
 import { guessFormat } from "./bord-design.js";
 import { esc, generate } from "./core.js";
 import { ANIMS, FONTS, FORMATS, ICONS, SHAPES, alignEls, applyBrand, applyOps, boundsOf, cleanDesign, corners, designIntent, designPrompt, distributeEls, dragEl, findEl, groupIds, moveLayer, newEl, newId, pageDur, parseJson, partialEls, pick, reformat, removeBg, safeLink, wantsDesign } from "./grafik.js";
@@ -102,7 +103,7 @@ export function renderGrafik(view, d = {}) {
   load();
   view.innerHTML = `<section class="gfx" aria-label="Design-studie"><div id="gfxBody"></div>
     <div class="gfx-bar">
-      <button type="button" class="sk-mic" id="gfxMic" aria-label="Tal til Jarvis">🎤 <span>Tal</span></button>
+      <button type="button" class="sk-mic" id="gfxMic" aria-label="Tal til Jarvis">${ic("mic", 18)} <span>Tal</span></button>
       <span class="sk-status" id="gfxStatus" role="status"></span>
     </div>
     <form class="sk-say" id="gfxForm"><input id="gfxInput" autocomplete="off" placeholder="Sig eller skriv: lav en flyer til julefrokost · gør titlen større · brug rød · gem som pdf"><button type="submit">Design</button></form>
@@ -170,7 +171,7 @@ function openEditor() {
       <input id="gfxTitle" class="gfx-title" aria-label="Titel" value="${esc(cur.title)}">
       <select id="gfxFormat" aria-label="Format">${Object.entries(FORMATS).map(([k, f]) => `<option value="${k}" ${k === cur.format ? "selected" : ""}>${esc(f.label)}</option>`).join("")}</select>
       <span class="sk-spacer"></span>
-      <button type="button" data-a="undo" title="Fortryd" aria-label="Fortryd">↶</button>
+      <button type="button" data-a="undo" title="Fortryd" aria-label="Fortryd">${ic("undo", 19)}</button>
       <button type="button" data-a="redo" title="Gentag" aria-label="Gentag">↷</button>
       <button type="button" data-a="png">PNG</button>
       <button type="button" data-a="video" title="Gem som video (MP4/WebM) med sidernes animation">🎬 Video</button>
@@ -183,11 +184,11 @@ function openEditor() {
       <button type="button" data-add="ellipse">◯ Cirkel</button>
       <button type="button" data-add="triangle">△ Trekant</button>
       <button type="button" data-add="line">— Streg</button>
-      <label class="gfx-file">🖼 Billede<input type="file" accept="image/*" id="gfxFile" hidden></label>
-      <button type="button" data-a="photo">🔎 Foto</button>
-      <button type="button" data-a="elements">✨ Elementer</button>
-      <button type="button" data-a="multi" aria-pressed="false">☑︎ Vælg flere</button>
-      <button type="button" data-a="layers">☰ Lag</button>
+      <label class="gfx-file">${ic("image", 17)} Billede<input type="file" accept="image/*" id="gfxFile" hidden></label>
+      <button type="button" data-a="photo">${ic("search", 17)} Foto</button>
+      <button type="button" data-a="elements">${ic("spark", 17)} Elementer</button>
+      <button type="button" data-a="multi" aria-pressed="false">${ic("multi", 17)} Vælg flere</button>
+      <button type="button" data-a="layers">${ic("layers", 17)} Lag</button>
     </div>
     <div class="gfx-work">
       <div class="gfx-stage" id="gfxStage"><canvas id="gfxCv" aria-label="Designet – tryk for at vælge, træk for at flytte"></canvas><textarea id="gfxEdit" class="gfx-edit" hidden aria-label="Ret tekst"></textarea></div>
@@ -419,7 +420,7 @@ function props() {
   if (multi.size > 1) {
     const grouped = selIds().every((id) => { const x = pg.els.find((q) => q.id === id); return x?.group && x.group === pg.els.find((q) => q.id === sel)?.group; });
     box.innerHTML = `<h4>${multi.size} valgt</h4>${alignHtml(multi.size)}
-      <div class="gfx-row"><button type="button" id="gpGroup">${grouped ? "⛓ Opløs gruppe" : "⛓ Gruppér"}</button><button type="button" id="gpDupM">⧉ Kopiér</button><button type="button" id="gpDelM" class="danger">🗑 Slet</button></div>
+      <div class="gfx-row"><button type="button" id="gpGroup">${grouped ? "⛓ Opløs gruppe" : "⛓ Gruppér"}</button><button type="button" id="gpDupM">${ic("copy", 16)} Kopiér</button><button type="button" id="gpDelM" class="danger">${ic("trash", 16)} Slet</button></div>
       <p class="muted small">Træk i en af dem for at flytte alle. Tryk på tom plads for at fravælge.</p>`;
     wireAlign(box);
     box.querySelector("#gpGroup").onclick = () => groupSel(!grouped);
@@ -437,7 +438,7 @@ function props() {
       ${brand.colors.length || brand.head || brand.body ? `<button type="button" id="gpBrand">🎨 Brug dit brand</button>` : ""}
       <h4>Animation (video)</h4><div class="gfx-row"><select id="gpAnim" aria-label="Animation">${Object.entries(ANIMS).map(([k, l]) => `<option value="${k}" ${k === (pg.anim || "none") ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>${pg.anim ? `<label>Sek. <input type="number" id="gpDur" min="1.5" max="15" step="0.5" value="${pg.dur || 4}"></label><button type="button" id="gpPlay">▶ Afspil</button>` : ""}</div>
       <h4>Lav i flere formater</h4><div class="gfx-row"><select id="gpCopyFmt">${Object.entries(FORMATS).filter(([k]) => k !== cur.format).map(([k, f]) => `<option value="${k}">${esc(f.label)}</option>`).join("")}</select><button type="button" id="gpCopy">Lav kopi</button></div>
-      <p class="muted small">Tryk på noget i designet for at rette det. Dobbelttryk på en tekst for at skrive i den. Shift-klik (eller ☑︎ Vælg flere) for at vælge flere.</p>`;
+      <p class="muted small">Tryk på noget i designet for at rette det. Dobbelttryk på en tekst for at skrive i den. Shift-klik (eller Vælg flere) for at vælge flere.</p>`;
     box.querySelector("#gpBg").onchange = (ev) => commit(applyOps(cur, { page: pageIdx + 1, bg: ev.target.value, ...(pg.gradient ? { gradient: { ...pg.gradient, from: ev.target.value } } : {}) }).design);
     box.querySelector("#gpGrad").onchange = (ev) => commit(applyOps(cur, { page: pageIdx + 1, gradient: ev.target.checked ? { from: pg.bg, to: "#ffffff", angle: 160 } : null }).design);
     box.querySelector("#gpGrad2")?.addEventListener("change", (ev) => commit(applyOps(cur, { page: pageIdx + 1, gradient: { ...pg.gradient, to: ev.target.value } }).design));
@@ -452,7 +453,7 @@ function props() {
   const common = alignHtml(1) + `<label>Link <input id="gpLink" inputmode="url" placeholder="fx din-side.dk – kan klikkes i PDF'en" value="${esc(e.link || "")}"></label>
     <label>Gennemsigtighed <input type="range" id="gpOp" min="0.1" max="1" step="0.05" value="${e.opacity}"></label>
     <div class="gfx-row"><button type="button" data-p="front" title="Læg forrest">⤒ Forrest</button><button type="button" data-p="back" title="Læg bagerst">⤓ Bagerst</button></div>
-    <div class="gfx-row"><button type="button" data-p="dup">⧉ Kopiér</button><button type="button" data-p="lock">${e.lock ? "🔓 Lås op" : "🔒 Lås"}</button><button type="button" data-p="del" class="danger">🗑 Slet</button></div>`;
+    <div class="gfx-row"><button type="button" data-p="dup">${ic("copy", 16)} Kopiér</button><button type="button" data-p="lock">${e.lock ? ic("unlock", 16) + " Lås op" : ic("lock", 16) + " Lås"}</button><button type="button" data-p="del" class="danger">${ic("trash", 16)} Slet</button></div>`;
   let html = "";
   if (e.type === "text") html = `<h4>Tekst</h4><textarea id="gpText" rows="3">${esc(e.text)}</textarea>
     <label>Skrift <select id="gpFont">${Object.entries(FONTS).map(([k, f]) => `<option value="${k}" ${k === e.font ? "selected" : ""}>${esc(f.label)}</option>`).join("")}</select></label>

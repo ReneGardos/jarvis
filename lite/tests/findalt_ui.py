@@ -10,11 +10,11 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
 BASE = "http://jarvis.test/"
 HTML = (ROOT / "index.html").read_text()
-TOOLS = re.findall(r'data-tool="([a-z0-9]+)"', HTML)
+TOOLS = [t for t in re.findall(r'data-tool="([a-z0-9]+)"', HTML) if t != "agents"]   # "agents" er samme side som "company" (DUBLET i samling.js)
 APP = (ROOT / "app.js").read_text()
 VIEWS = set(re.findall(r'"([a-z0-9]+)"', re.search(r"const VIEW_TOOLS = \[(.*?)\];", APP, re.S).group(1)))
 ASK = dict(re.findall(r'([a-z0-9]+): *"([^"]*)"', re.search(r"export const ASK_TOOLS = \{(.*?)\};", APP, re.S).group(1)))
-CATS = ["Teknik og reparation", "Dig", "Virksomhed", "Byggeri og bolig", "Beregnere", "Hjælp og tjek", "Investering", "Salg og marked", "Rengøring", "Skab og undersøg", "Jarvis og agenter", "Indstillinger og konto"]
+CATS = ["Dig", "Virksomhed", "Byggeri og bolig", "Skab", "Viden og hjælp", "Jarvis"]   # afsnittene i samling.js
 
 
 async def serve(route):
@@ -55,6 +55,20 @@ async def run(p, name, viewport):
     if SHOTS:
         await page.screenshot(path=str(SHOTS / f"findalt-{name}-menu.png"), full_page=False)
 
+    # Søgning folder alt ud og finder også på andre ord; et tryk uden for søgningen er uændret
+    for q, t in [("canva", "grafik"), ("todo", "tasks"), ("beton", "beton"), ("gennemgå aftale", "aftaletjek")]:
+        await page.fill("#sheetSearch", q)
+        await page.wait_for_function(f"document.querySelector('#sheet button[data-tool={t}]').offsetParent", timeout=10000)
+    await page.fill("#sheetSearch", "xyzxyz"); await page.wait_for_selector("#sheet .mm-tom:not([hidden])")
+    await page.fill("#sheetSearch", ""); await page.wait_for_selector("#sheet .mm-nav")
+    # Oversigten Salg: skriv på kortet, så står hele spørgsmålet i chatten
+    await page.evaluate("document.querySelector('#sheet [data-fam=salg] .mm-top').click()")
+    await page.wait_for_selector(".hubs form[data-ask=leads]")
+    # Fanerne skifter side og markerer den, man står på
+    await page.evaluate("import('./app.js').then((m) => m.go('tasks'))"); await page.wait_for_selector("#famBar [data-fane=tasks][aria-current=page]")
+    await page.click("#famBar [data-fane=bills]"); await page.wait_for_function("document.body.dataset.tab === 'bills'")
+    await page.evaluate("import('./app.js').then((m) => m.go('tegning'))"); await page.wait_for_function("!document.querySelector('#famBar')")
+
     # 2) Hver side åbner uden fejl og uden "ingen adgang"
     for t in [x for x in TOOLS if x in VIEWS and x not in ("chat", "voice", "home")]:
         errors.clear()
@@ -94,7 +108,7 @@ async def run(p, name, viewport):
     await page.wait_for_selector("#view .conn-more")
     if SHOTS:
         await page.screenshot(path=str(SHOTS / f"findalt-{name}-forbindelser.png"))
-    await page.click("#view .conn-more [data-go-page=forbind]")
+    await page.click("#famBar [data-fane=forbind]")                          # fanen "Trin for trin"
     await page.wait_for_function("document.body.dataset.tab === 'forbind'")
 
     # 5) +-menuen i chatten har de nye grupper

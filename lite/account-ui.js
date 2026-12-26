@@ -1,5 +1,6 @@
 // Konto: log ind / opret konto på Jarvis-serveren. Appen virker fuldt uden konto (alt gemmes på enheden);
 // kontoen giver server-agenter og senere synkronisering mellem enheder.
+import { ic } from "./icons.js";
 import { $, $$, esc, save, state, toast } from "./core.js";
 import { freshProfile } from "./login-gate.js";
 import * as acc from "./account.js";
@@ -83,7 +84,7 @@ async function signedIn(u) {
       </div>
       <div class="muted" style="font-size:12px;margin-top:8px">Server: ${esc(acc.backendUrl())}</div>
     </div>
-    <div id="accConn"></div>
+    <button type="button" class="mm-top side-link" data-go-page="forbindelser"><span class="mm-ic">${ic("key", 22)}</span><span class="mm-tx"><b>Forbindelser</b><small>Mail, bank, kalender, GitHub og Mac</small></span><span class="mm-go">${ic("chevron", 18)}</span></button>
     <div class="card sync-card" id="accSync"></div>
     <div class="card" id="accPush"><div class="muted">Henter…</div></div>
     <div class="row"><button class="btn sub sm" id="toAgents">Server-agenter</button>
@@ -111,7 +112,6 @@ async function signedIn(u) {
   };
   $("#accOut").onclick = async () => { await acc.logout(); toast("Logget ud"); renderAccount(host, { go: nav }); };
   $("#toAgents").onclick = () => nav("agents");
-  import("./connections-ui.js").then((C) => { const slot = $("#accConn"); if (!slot) return; slot.innerHTML = C.connectionsCardHTML(); C.wireConnections(slot, { go: nav }); }).catch(() => {});
   $("#accExport").onclick = async (e) => {
     e.target.disabled = true;
     try {
