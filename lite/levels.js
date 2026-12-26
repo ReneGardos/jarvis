@@ -16,7 +16,7 @@ export function levelView(m, k) {
   const ax = annexRects(m), lav = (w) => ax.length > 0 && isAnnexWall(m, w, ax), tyk = ext.find((w) => !lav(w))?.thickness || 300, naht = ax.length ? annexSeams(m, ax).map(klip).map((s) => ({ ...s, type: "int", facade: true, naht: true, thickness: tyk, openings: [] })) : [];
   const walls = [...ext.map((w, i) => (lav(w) ? null : { ...w, openings: clone(lv.ext?.[i]) || (w.openings || []).map(upperOpenings) })).filter(Boolean), ...naht, ...(lv.walls ? clone(lv.walls) : clone(ints))];
   const { levels, floors, ...rest } = m;
-  return { ...rest, walls, labels: clone(lv.labels) || clone(m.labels) || [], items: clone(lv.items) || [], detalje: clone(lv.detalje) || [], nedefra: (k > 1 ? m.levels?.[k - 1]?.items || [] : m.items || []).filter((t) => t.type === "trappe").map((t) => ({ w: 900, d: 3000, ...t })), _level: k };
+  return { ...rest, walls, labels: clone(lv.labels) || clone(m.labels) || [], items: clone(lv.items) || [], detalje: clone(lv.detalje) || [], inst: m.inst?.etager?.[k], nedefra: (k > 1 ? m.levels?.[k - 1]?.items || [] : m.items || []).filter((t) => t.type === "trappe").map((t) => ({ w: 900, d: 3000, ...t })), _level: k };
 }
 
 // Gem en rettet etageplan tilbage i huset. Ydervæggenes placering kan ikke flyttes fra en øvre etage – kun deres vinduer.

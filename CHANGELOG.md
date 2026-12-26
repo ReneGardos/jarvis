@@ -1,6 +1,6 @@
 # Changelog
 
-## App v463 – Tegning: 3D styres rigtigt med fingrene
+## App v464 – Tegning: 3D styres rigtigt med fingrene
 - **Huset følger fingeren:** det sted, du rører ved, bliver under fingeren, når du zoomer, flytter og vrider. Tæt på drejer kameraet om det, du rører ved, i stedet for husets midte.
 - **To fingre:** flyt, zoom og vrid i samme greb. Sætter eller løfter du en finger undervejs, hopper huset ikke.
 - **Et strøg flytter ikke længere møbler ved et uheld.** Hold et øjeblik på et møbel, eller tryk først på det, så kan du trække det. Sætter du en finger mere på, slippes møblet, og du zoomer.
@@ -9,6 +9,15 @@
 - **Mere flydende:** går billedet for langsomt, tegnes det grovere, mens du drejer, og bliver skarpt, når du slipper. Knapperne træder tilbage imens.
 - **iPhone og iPad:** siden selv zoomer og ruller ikke længere med, når du bruger 3D.
 - **Mus:** hjulet zoomer ind mod det, du peger på.
+## App v463 – Teknik: nyt hologram-udtryk, markeringer på dit foto og flere detaljer
+- **Nyt udseende:** Teknik har fået sit eget udtryk med lysende linjer, hjørnemarkeringer og måler-tal. Det gælder i alle temaer. Vælger du rolig bevægelse, står alt stille.
+- **Jarvis peger på dit foto:** typeskilt, dele og skader bliver rammet ind på billedet med numre og en liste under. Mens der undersøges, kører en scanning hen over billedet.
+- **Nøgletal øverst på hver ting:** hvor sikker genkendelsen er, antal dele, oplysninger med kilde, antagelser og dokumenter.
+- **3D som hologram:** gennemsigtig model med lysende kanter og gulvnet, som drejer selv, til du rører den. Skønnede dele er ravgule. Du kan skifte til massiv.
+- **Måltegningen** har fået en isometrisk visning og en tabel med data, og den vises som lysende streger på skærmen. PDF og DXF er stadig sort på hvidt.
+- **Flere detaljer:** op til 16 dele og 36 oplysninger pr. ting (før 12 og 26).
+- **Mere robust:** afviser billed-AI'en et kald, venter Jarvis kort og prøver én gang til.
+
 ## App v461 – Feedback: alle kan melde, og du får én liste over, hvad der skal forbedres
 - **Alle kan give feedback:** Mere → Feedback → Meld noget. Vælg “Noget virker ikke”, “Det kunne være bedre” eller “Det her er godt”, og vedhæft evt. et skærmbillede. Siden, man kom fra, enheden og app-versionen følger selv med.
 - **Fra chatten:** Skriv “Feedback: …” eller “Meld en fejl: …”, så sendes det uden AI. Kan en side ikke åbne, er der en knap: Meld fejlen.
@@ -80,6 +89,9 @@
 - **Nye forslag:** "Kald rummet Bad/Værelse/Stue …" til rum uden navn (gættet ud fra størrelsen), og "Indret Stue" til navngivne rum uden møbler.
 - Med et tegneværktøj i hånden vises kun de forslag, der hører til det, du er i gang med, så de ikke ligger i vejen for planen på telefonen.
 - Fang på skæringer regnes kun om, når tegningen ændres (hurtigere på store huse).
+
+## Tegning – Døre, garage og 1. sal passer, når huset er vendt
+- Når et hus vendes, så stuen ligger mod syd, slår dørene stadig ind i de samme rum. Garage og 1. sal lægges rigtigt, også på huse, der er vendt fra start.
 
 ## App v457 – Webstudiet er let at finde på telefon og iPad
 - **Stort kort øverst i Værktøjer (Mere) og i chattens +-menu** med direkte valg: Hjemmeside, App, Spil og Program. Det kan ikke forsvinde, når man indretter menuen selv.

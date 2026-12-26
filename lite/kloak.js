@@ -7,6 +7,7 @@ import { outerBox } from "./cad-plan.js";
 import { terraen } from "./terraen.js";
 import { floorsOf } from "./cad.js";
 import { levelName, levelView } from "./levels.js";
+import { antalRet, anvendRet, instRet, laegRet, maerke } from "./inst-ret.js";
 import { iRum, dk, esc, forskyd, iPoly, laengde, naermestKant, omrids, polyAreal, ringSti, rumAf, sanitet, streg, underlag } from "./inst-grund.js";
 
 const r10 = (v) => Math.round(v / 10) * 10, pt = (x, y) => [r10(x), r10(y)], r2 = (v) => Math.round(v * 100) / 100;
@@ -52,14 +53,16 @@ export function faskineMaal(tag_m2) {
  * → { ledninger: [{ type, pts, dim, fald, note, inde, bk: [opstrøms, nedstrøms] }], broende: [{ x, y, type, nr, dk, bk }], gennem: [{ x, y, bk, rum }],
  *     udluft: [{ x, y }], sanitet, stik, side, faskine, sum_qs, tag_m2, koter, advarsler[], forslag: true, note }
  */
-export function sewerProposal(m, { regn = "faskine", draen = false, faskinePos = null, rbPos = null } = {}) {
+export function sewerProposal(m, { regn = "faskine", draen = false, faskinePos = null, rbPos = null, skPos = null, tag = null } = {}) {
   if (!m?.walls?.length) return null;
   const ob = outerBox(m), O = omrids(m), side = streetSide(m, ob), g = m.site?.grundPts, n = RET[side], mid = [(ob.minX + ob.maxX) / 2, (ob.minY + ob.maxY) / 2], advarsler = [];
   const ring = ringSti(forskyd(O, 1000)), f = FALD.spildevand / 1000, ledninger = [], broende = [], gennem = [], udluft = [];
   // Rensebrønd ud for husets vejside (lidt forskudt fra midten, så den ikke står foran hoveddøren)
   const langt = side === "S" || side === "N" ? [mid[0] + ob.w * 0.18, mid[1] + n[1] * (ob.d / 2 + 1000)] : [mid[0] + n[0] * (ob.w / 2 + 1000), mid[1] + ob.d * 0.18], tR = ring.tOf(rbPos || langt), rb = pt(...ring.at(tR));
   let toSkel = g?.length >= 3 ? rayToPoly(rb, n, g) : null; if (toSkel == null || toSkel > 40000) toSkel = 6000;
-  const ud = Math.max(600, toSkel - 1000), sk = pt(rb[0] + n[0] * ud, rb[1] + n[1] * ud), stik = { x: r10(rb[0] + n[0] * toSkel), y: r10(rb[1] + n[1] * toSkel) };
+  let ud = Math.max(600, toSkel - 1000), sk = pt(rb[0] + n[0] * ud, rb[1] + n[1] * ud), stik = { x: r10(rb[0] + n[0] * toSkel), y: r10(rb[1] + n[1] * toSkel) };
+  // Skelbrønden sat med hånden (der, hvor forsyningens stik ligger): stikket går det korteste stykke videre til skel
+  if (skPos) { sk = pt(...skPos); ud = Math.max(1, Math.hypot(sk[0] - rb[0], sk[1] - rb[1])); const inde = g?.length >= 3 && iPoly(g, sk), p = inde ? naermestKant(g, sk).p : [sk[0] + n[0] * 1000, sk[1] + n[1] * 1000]; stik = { x: r10(p[0]), y: r10(p[1]) }; toSkel = ud + Math.hypot(stik.x - sk[0], stik.y - sk[1]); if (g?.length >= 3 && !inde) advarsler.push("Skelbrønden står uden for grunden. Den skal stå på egen grund, tæt på skel."); if (naermestKant(O, sk).d < 1000 || iPoly(O, sk)) advarsler.push("Skelbrønden står for tæt på huset."); }
   // Afløb i bygningen: sanitet pr. vådt rum → grenledninger til en stamme, der går vinkelret ud gennem nærmeste ydervæg
   const san = sanitet(m).filter((q) => q.afl), rum = rumAf(m), grupper = [], faldst = [];
   // Etagerne over stuen: afløbene i hvert vådt rum samles i en faldstamme, der går ned gennem stueplanet og føres op over tag som udluftning
@@ -93,7 +96,7 @@ export function sewerProposal(m, { regn = "faskine", draen = false, faskinePos =
   const bkS = r2(bkR - (ud / 1000) * f), bkStik = r2(bkS - ((toSkel - ud) / 1000) * f);
   broende.unshift({ x: rb[0], y: rb[1], type: "rensebroend", nr: "R1", dk: dkv(...rb), bk: r2(bkR) }, { x: sk[0], y: sk[1], type: "skelbroend", nr: "S1", dk: dkv(...sk), bk: bkS });
   ledninger.push({ type: "spildevand", pts: [rb, sk, [stik.x, stik.y]], dim: "Ø110", fald: `${FALD.spildevand} ‰`, note: "Stikledning", bk: [r2(bkR), bkStik] });
-  let gi = 0; for (const q of san.filter((x) => x.type === "ga")) broende.push({ x: q.x, y: q.y, type: "gulvafloeb", nr: `G${++gi}` });
+  let gi = 0; for (const q of san.filter((x) => x.type === "ga")) broende.push({ x: q.x, y: q.y, type: "gulvafloeb", nr: `G${++gi}`, sid: q.id });
   // Udluftning over tag: ved den stamme, der ligger længst fra rensebrønden
   const oeverst = [...grupper].sort((a, b) => b.len + b.inde - (a.len + a.inde))[0]; if (faldst.length) udluft.push(...faldst); else if (oeverst) udluft.push({ x: oeverst.ende[0], y: oeverst.ende[1] });
   if (dkv(...sk) - bkS > 2.2) advarsler.push(`Skelbrønden bliver ${dk(dkv(...sk) - bkS, 2)} m dyb. Tjek stikkets kote hos forsyningen – måske skal rensebrønden flyttes tættere på de våde rum.`);
@@ -101,7 +104,10 @@ export function sewerProposal(m, { regn = "faskine", draen = false, faskinePos =
   // Regnvand: tagnedløb i husets udadvendte hjørner → tagbrønde → faskine i haven eller regnvandsstik ved vejen
   const tag_m2 = polyAreal(forskyd(O, Math.max(0, Math.min(1200, m.roof?.overhang ?? 400)))) / 1e6;   // tagets vandrette flade (det er den, regnen rammer)
   const O4 = forskyd(O, 400), hj = O.map((v, i) => ({ v, i })).filter(({ v, i }) => { const a = O[(i - 1 + O.length) % O.length], b = O[(i + 1) % O.length]; return (v[0] - a[0]) * (b[1] - v[1]) - (v[1] - a[1]) * (b[0] - v[0]) > 0; }).slice(0, 8), fr = FALD.regnvand / 1000;
-  const RR = forskyd(O, 2100), rr = ringSti(RR), tb = hj.map(({ i }, k) => { const p = pt(...O4[i]); broende.push({ x: p[0], y: p[1], type: "tagbroend", nr: `T${k + 1}`, dk: dkv(...p) }); return { p, t: rr.tOf(RR[i]), b: broende.at(-1) }; });
+  const RR = forskyd(O, 2100), rr = ringSti(RR), T0 = hj.map(({ i }, k) => { const p = pt(...O4[i]); return { id: `t${k}`, x: p[0], y: p[1], t: rr.tOf(RR[i]) }; });
+  // Tagnedløb og tagbrønde kan flyttes, fjernes og sættes ind (valg.tag); mindst ét bliver stående
+  const T1 = laegRet(T0.map((q) => ({ ...q })), tag, { flyttet: (q) => { q.t = rr.tOf([q.x, q.y]); }, ny: (q) => { const p = pt(q.x, q.y); return { x: p[0], y: p[1], t: rr.tOf(p) }; } });
+  const tb = (T1.length ? T1 : T0).map((q, k) => { broende.push({ x: q.x, y: q.y, type: "tagbroend", nr: `T${k + 1}`, dk: dkv(q.x, q.y), tid: q.id }); return { p: [q.x, q.y], t: q.t, b: broende.at(-1) }; });
   // Dimensionsgivende regn: 140 l/s pr. hektar på hele tagfladen (normal forudsætning for afløb fra tage)
   const regn_ls = r2(tag_m2 * 0.014), regnDim = regn_ls <= 4 ? "Ø110" : "Ø160";
   const back = { S: "N", N: "S", E: "W", W: "E" }[side], fas = faskineMaal(tag_m2); let maal, mType, faskine = null;
@@ -125,8 +131,28 @@ export function sewerProposal(m, { regn = "faskine", draen = false, faskinePos =
   // Omfangsdræn (valgfrit): drænrør langs fundamentet med fald mod en drænbrønd med sandfang, der kobles på regnvandet
   if (draen) { const D = forskyd(O, 500), ds = ringSti(D), t0 = ds.tOf(maal), halv = ds.tot / 2, db = pt(...ds.at(t0)); for (const dir of [1, -1]) ledninger.push({ type: "draen", pts: ds.between(t0 + dir * halv * 0.999, t0, -dir).pts.map(([a, b]) => pt(a, b)), dim: "Ø80", fald: "3 ‰", note: "Omfangsdræn" });
     broende.push({ x: db[0], y: db[1], type: "draenbroend", nr: "D1", dk: dkv(...db) }); ledninger.push({ type: "regnvand", pts: [db, pt(...rr.at(rr.tOf(db)))], dim: "Ø110", fald: `${FALD.regnvand} ‰`, note: "Fra drænbrønd" }); }
-  return { valg: { regn, draen: !!draen, faskinePos: regn === "vej" ? null : faskinePos, rbPos }, regn_ls, draen: !!draen, ledninger: dedupe(ledninger), broende, gennem, udluft, sanitet: san.map((q) => ({ type: q.type, kort: q.kort, navn: q.navn, x: q.x, y: q.y, rum: q.rum, afl: q.afl, qs: q.qs })), stik, side, faskine, tag_m2: Math.round(tag_m2), sum_qs: r2(san.reduce((a, q) => a + q.qs, 0)), paaTerraen: JSON.stringify(m.site?.terraen || null), koter: { ...KOTE, terraen: dkv(...rb), stik: bkStik }, advarsler, forslag: true,
+  return { valg: { regn, draen: !!draen, faskinePos: regn === "vej" ? null : faskinePos, rbPos, skPos, tag }, regn_ls, draen: !!draen, ledninger: dedupe(ledninger), broende, gennem, udluft, sanitet: san.map((q) => ({ id: q.id, type: q.type, kort: q.kort, navn: q.navn, x: q.x, y: q.y, rum: q.rum, afl: q.afl, qs: q.qs })), stik, side, faskine, tag_m2: Math.round(tag_m2), sum_qs: r2(san.reduce((a, q) => a + q.qs, 0)), paaTerraen: JSON.stringify(m.site?.terraen || null), koter: { ...KOTE, terraen: dkv(...rb), stik: bkStik }, advarsler, forslag: true,
     note: "Forslag (separatsystem) – ikke kommunens registrerede kloak. Skal projekteres og udføres af autoriseret kloakmester." };
+}
+/** Afløb og brønde, man selv kan sætte ind på kloakplanen. */
+export const KLOAK_NYE = [["tag", "Tagbrønd"], ["ga", "Gulvafløb"], ["wc", "WC"], ["hv", "Håndvask"], ["br", "Bruser"], ["bk", "Badekar"], ["kv", "Køkkenvask"], ["vm", "Vaskemaskine"], ["uv", "Udslagsvask"]];
+const valgAf = (k) => k.valg || { regn: k.faskine ? "faskine" : "vej", draen: !!k.draen };
+/** Regn kloakforslaget igen med de samme valg (efter at et afløb er flyttet). Kommunens aflæste kloak røres ikke. */
+export const kloakIgen = (m, valg) => { const k = m.site?.kloak; return k?.forslag ? { ...m, site: { ...m.site, kloak: sewerProposal(m, valg || valgAf(k)) } } : m; };
+/** Hvor meget er rettet med hånden på kloakplanen? */
+export const kloakRettet = (m) => { const v = m.site?.kloak?.valg || {}; return (v.faskinePos ? 1 : 0) + (v.rbPos ? 1 : 0) + (v.skPos ? 1 : 0) + antalRet(v.tag) + antalRet(m.inst?.vand); };
+/**
+ * Ret kloakken med hånden. id: "faskine" | "rb" (rensebrønd) | "sk" (skelbrønd) | "t:<id>" (tagbrønd) | "s:<id>" (afløb i huset – det samme som på vandplanen).
+ * Koter, længder og faskine regnes om hver gang. → ny model
+ */
+export function kloakRet(m, h) {
+  const k = m.site?.kloak; if (!k?.forslag) return m; const v = { ...valgAf(k) }, id = String(h.id || ""), pos = [Math.round(h.x), Math.round(h.y)];
+  if (h.type === "nulstil") return kloakIgen({ ...m, inst: { ...(m.inst || {}), vand: undefined } }, { regn: v.regn, draen: v.draen });
+  if (h.type === "ny") return h.punkt.type === "tag" ? kloakIgen(m, { ...v, tag: anvendRet(v.tag, { ...h, punkt: { ...h.punkt } }) }) : kloakIgen(instRet(m, "vand", h));
+  if (id.startsWith("s:")) return kloakIgen(instRet(m, "vand", { ...h, id: id.slice(2) }));
+  if (id.startsWith("t:")) { if (h.type === "slet" && k.broende.filter((b) => b.type === "tagbroend").length < 2) return m; return kloakIgen(m, { ...v, tag: anvendRet(v.tag, { ...h, id: id.slice(2) }) }); }
+  if (h.type === "slet") return id === "faskine" ? kloakIgen(m, { ...v, regn: "vej", faskinePos: null }) : m;
+  const felt = { faskine: "faskinePos", rb: "rbPos", sk: "skPos" }[id]; return felt ? kloakIgen(m, { ...v, [felt]: pos }) : m;
 }
 const dedupe = (ls) => ls.filter((l) => l.pts.length >= 2 && laengde(l.pts) > 50);
 
@@ -170,14 +196,14 @@ export function kloakPlanSVG(m, { title = "Kloakplan", project = "", felt = true
     else if (bl > fs * 6) lab.push(`<text x="${mx}" y="${Y(my)}" dy="${l.type === "regnvand" ? fs * 1.05 : -fs * 0.5}" font-size="${fs * 0.62}" text-anchor="middle" fill="${st.c}" font-weight="600" transform="rotate(${rot} ${mx} ${Y(my)})"${hvid}>${esc(l.dim || "Ø110")} · ${esc(l.fald || "")} · ${dk(laengde(l.pts) / 1000)} m</text>`);
   }
   // Sanitet og gennemføringer
-  for (const q of k?.sanitet || []) if (q.type !== "ga") { P.push(`<circle cx="${q.x}" cy="${Y(q.y)}" r="${fs * 0.22}" fill="#8a5a2b"/>`); lab.push(`<text x="${q.x + fs * 0.35}" y="${Y(q.y) - fs * 0.25}" font-size="${fs * 0.52}" fill="#5b3a1a" font-weight="600"${hvid}>${esc(q.kort)}</text>`); }
+  for (const q of k?.sanitet || []) if (q.type !== "ga") { P.push(`<circle${q.id ? maerke(`s:${q.id}`, q.x, q.y) : ""} cx="${q.x}" cy="${Y(q.y)}" r="${fs * 0.22}" fill="#8a5a2b"/>`); lab.push(`<text x="${q.x + fs * 0.35}" y="${Y(q.y) - fs * 0.25}" font-size="${fs * 0.52}" fill="#5b3a1a" font-weight="600"${hvid}>${esc(q.kort)}</text>`); }
   for (const q of k?.gennem || []) { P.push(`<rect x="${q.x - fs * 0.3}" y="${Y(q.y) - fs * 0.3}" width="${fs * 0.6}" height="${fs * 0.6}" fill="#fff" stroke="#8a5a2b" stroke-width="${lw * 1.4}" transform="rotate(45 ${q.x} ${Y(q.y)})"/>`); lab.push(`<text x="${q.x + fs * 0.55}" y="${Y(q.y) + fs * 0.75}" font-size="${fs * 0.5}" fill="#5b3a1a"${hvid}>BK ${kt(q.bk)}</text>`); }
   for (const u of k?.udluft || []) { P.push(`<circle cx="${u.x}" cy="${Y(u.y)}" r="${fs * 0.42}" fill="#fff" stroke="#8a5a2b" stroke-width="${lw * 1.4}"/><text x="${u.x}" y="${Y(u.y) + fs * 0.2}" font-size="${fs * 0.55}" text-anchor="middle" font-weight="700" fill="#5b3a1a">U</text>`); }
   // Brønde
   for (const b of k?.broende || []) {
-    const r = b.type === "skelbroend" ? fs * 0.75 : b.type === "rensebroend" || b.type === "spulebroend" ? fs * 0.58 : b.type === "gulvafloeb" ? fs * 0.3 : fs * 0.45; let rx = r;
-    if (b.type === "faskine") { const F = k.faskine, w = (F ? (F.langs === "x" ? F.l : F.b) : 4) * 1000, h = (F ? (F.langs === "x" ? F.b : F.l) : 2.4) * 1000; rx = w / 2; P.push(`<rect x="${b.x - w / 2}" y="${Y(b.y) - h / 2}" width="${w}" height="${h}" fill="#dbeafe" stroke="#1f6fb2" stroke-width="${lw * 1.6}" stroke-dasharray="${lw * 4} ${lw * 3}"/>`); }
-    else P.push(`<circle cx="${b.x}" cy="${Y(b.y)}" r="${r}" fill="#fff" stroke="#222" stroke-width="${lw * 1.6}"/>${b.type === "gulvafloeb" ? `<path d="M${b.x - r} ${Y(b.y)}H${b.x + r}M${b.x} ${Y(b.y) - r}V${Y(b.y) + r}" stroke="#222" stroke-width="${lw}"/>` : b.type === "tagbroend" ? `<circle cx="${b.x}" cy="${Y(b.y)}" r="${r * 0.4}" fill="#1f6fb2"/>` : ""}`);
+    const r = b.type === "skelbroend" ? fs * 0.75 : b.type === "rensebroend" || b.type === "spulebroend" ? fs * 0.58 : b.type === "gulvafloeb" ? fs * 0.3 : fs * 0.45; let rx = r; const pid = !k.forslag ? "" : b.type === "faskine" ? "faskine" : b.type === "rensebroend" ? "rb" : b.nr === "S1" ? "sk" : b.tid ? `t:${b.tid}` : b.sid ? `s:${b.sid}` : "", G0 = `<g${pid ? maerke(pid, b.x, b.y) : ""}>`;
+    if (b.type === "faskine") { const F = k.faskine, w = (F ? (F.langs === "x" ? F.l : F.b) : 4) * 1000, h = (F ? (F.langs === "x" ? F.b : F.l) : 2.4) * 1000; rx = w / 2; P.push(`${G0}<rect x="${b.x - w / 2}" y="${Y(b.y) - h / 2}" width="${w}" height="${h}" fill="#dbeafe" stroke="#1f6fb2" stroke-width="${lw * 1.6}" stroke-dasharray="${lw * 4} ${lw * 3}"/></g>`); }
+    else P.push(`${G0}<circle cx="${b.x}" cy="${Y(b.y)}" r="${r}" fill="#fff" stroke="#222" stroke-width="${lw * 1.6}"/>${b.type === "gulvafloeb" ? `<path d="M${b.x - r} ${Y(b.y)}H${b.x + r}M${b.x} ${Y(b.y) - r}V${Y(b.y) + r}" stroke="#222" stroke-width="${lw}"/>` : b.type === "tagbroend" ? `<circle cx="${b.x}" cy="${Y(b.y)}" r="${r * 0.4}" fill="#1f6fb2"/>` : ""}</g>`);
     if (b.nr) lab.push(`<text x="${b.x + rx + fs * 0.25}" y="${Y(b.y) - r * 0.3}" font-size="${fs * 0.7}" font-weight="700" fill="#111"${hvid}>${esc(b.nr)}</text>`);
   }
   if (k?.faskine) { const F = k.faskine, b = k.broende.find((x) => x.type === "faskine"); if (b) lab.push(`<text x="${b.x}" y="${Y(b.y) + (F.langs === "x" ? F.b : F.l) * 500 + fs * 0.9}" font-size="${fs * 0.55}" text-anchor="middle" fill="#1f6fb2"${hvid}>${dk(F.l)} × ${dk(F.b)} × ${dk(F.h)} m · ${dk(F.vol)} m³ · ${dk(F.afstandHus / 1000)} m fra hus${F.afstandSkel != null ? ` · ${dk(F.afstandSkel / 1000)} m fra skel` : ""}</text>`); }
