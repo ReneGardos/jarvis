@@ -145,6 +145,8 @@ jobs:
         run: python lite/tests/sync_chat_ui.py
       - name: Samtalemenuen (uddrag, filter, søgning, omdøb, vælg flere, fortryd, eksport)
         run: python lite/tests/drawer_ui.py
+      - name: Jarvis leder i tidligere samtaler (chatten og den store søgning)
+        run: python lite/tests/husk_ui.py
       - name: Browsertest – gratis billeder i chat og Billeder
         run: python lite/tests/imagegen_ui.py
       - name: Dokumenter i chatten (Word/Excel læses, analyseres, opfølgning henter de relevante dele)

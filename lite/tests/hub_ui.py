@@ -11,6 +11,7 @@ SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
 BASE = "http://jarvis.test/"
 API = "https://jarvis-backend-gilt-seven.vercel.app"
 NOW = datetime.now().replace(second=0, microsecond=0)
+SNART = min(NOW + timedelta(hours=1), NOW.replace(hour=23, minute=58))      # altid i dag, også når testen kører efter kl. 23
 SOON = min(NOW + timedelta(hours=1), NOW.replace(hour=23, minute=59))  # "i dag", også når testen kører efter kl. 23
 iso = lambda d: d.isoformat()  # noqa: E731
 
