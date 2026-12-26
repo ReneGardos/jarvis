@@ -6,6 +6,7 @@ import { detectRooms } from "./cad-plan.js";
 import { CATALOG, addItem, autoFurnish } from "./cad-items.js";
 import * as F from "./finishes.js";
 import { levelView } from "./levels.js";
+import { saetTagetage, tagetage } from "./tagetage.js";
 import { skiftEtager } from "./nyetage.js";
 import { lignerVaeg, udfoerVaeg, vaegOps, vaegPrompt } from "./vaegtype-ret.js";
 import { addSiteElement, removeSiteElement } from "./site-elements.js";
@@ -316,8 +317,12 @@ export function applyOp(model, op) {
       if (kind === "drejgrund") { const k = ((Math.round((+op.grader || 90) / 90) % 4) + 4) % 4; if (!k) throw new Error("Hvor meget skal grunden drejes? Sig 90, 180 eller 270 grader.");
         T = ([x, y]) => { let dx = x - cx, dy = y - cy; for (let n = 0; n < k; n++) [dx, dy] = [-dy, dx]; return [Math.round(cx + dx), Math.round(cy + dy)]; }; tekst = `Grund og udhuse er drejet ${k * 90}° om huset.`; }
       else { const lodret = /nord|syd|op|ned|lodret|y/i.test(op.akse || op.retning || ""); T = ([x, y]) => (lodret ? [x, Math.round(2 * cy - y)] : [Math.round(2 * cx - x), y]); tekst = `Grund og udhuse er spejlvendt ${lodret ? "nord-syd" : "øst-vest"}.`; }
-      const ny = { ...site, udhuse: us.map((u) => ({ ...u, pts: (u.pts || []).map(T) })) }; if (site.grundPts?.length) ny.grundPts = site.grundPts.map(T); if (site.addrPt) ny.addrPt = T(site.addrPt); delete ny.frame; delete ny.fotoFrame;
+      const ny = { ...site, udhuse: us.map((u) => ({ ...u, pts: (u.pts || []).map(T) })) }; if (site.grundPts?.length) ny.grundPts = site.grundPts.map(T); if (site.addrPt) ny.addrPt = T(site.addrPt); if (site.terraen) ny.terraen = site.terraen.map(([x, y, z]) => [...T([x, y]), z]); delete ny.frame; delete ny.fotoFrame;
       m.site = ny; return { m, tekst: tekst + " Nord følger ikke længere kortet." };
+    }
+    if (kind === "tagetage") {
+      const v = norm(op.brug || op.status || "ny"), brug = /nej|ingen|fjern|ikke|slet/.test(v) ? "" : /findes|eksister|allerede/.test(v) ? "findes" : "ny", ny = saetTagetage(m, brug), T = brug ? tagetage(ny) : null; m.roof = ny.roof; if (brug && !T) throw new Error("Taget er for lavt til en tagetage. Vælg sadeltag med stejlere hældning, fx 45°.");
+      return { m, tekst: brug ? `Tagetagen regnes nu med: ${String(T.areal).replace(".", ",")} m² efter 1,5 m-reglen, og ${String(T.staa).replace(".", ",")} m² har mindst 2,3 m under skråvæggen.` : "Tagetagen regnes ikke længere med." };
     }
     if (kind === "tag") {
       const T = { saddeltag: "gable", sadeltag: "gable", gable: "gable", valmtag: "hip", valm: "hip", hip: "hip", fladt: "flat", flat: "flat", fladttag: "flat", ensidig: "mono", mono: "mono" }, type = T[norm(op.type)] || m.roof?.type || "gable";
@@ -387,6 +392,7 @@ Møbeltyper: ${Object.keys(CATALOG).join(", ")}
 {"op":"drej_grund","grader":90}   {"op":"spejl_grund","akse":"øst-vest|nord-syd"}   // når grund og udhuse fra kortet ligger forkert om huset
 {"op":"fjern_udhus","navn":"Skur 2"}   {"op":"omdoeb_udhus","navn":"Udhus","til":"Carport"}   // bygninger på grunden (ikke rum i huset)
 {"op":"tag","type":"saddeltag|valmtag|fladt|ensidig","haeldning":30}
+{"op":"tagetage","brug":"ny|findes|nej"}   // loftet bruges til beboelse (1½-plan) – regnes med i arealet
 {"op":"etager","antal":2,"vaer":3,"bad":1}   // ny etage med trappe og egne rum; vaer og bad kan udelades   {"op":"vaeghoejde","mm":2500}
 ${vaegPrompt()}
 Regler: "en halv meter" = 500 mm, "20 cm" = 200. Siger brugeren "større"/"mindre" uden mål, så brug 500 mm. Er det uklart hvilket rum eller hvilken væg, så lav INGEN ændringer og stil ét kort spørgsmål i "svar". Find ikke på andre ændringer end dem, der bliver bedt om.`;
@@ -424,7 +430,7 @@ export function looksLikeEdit(text, m) {
   const names = [...new Set((m.labels || []).map((l) => String(l.text || "").toLowerCase()).filter((n) => n.length > 2))];
   if (SKUR_RE.test(t) && names.some((n) => t.includes(n))) return true;   // "depotet er et skur", "stue/alrum er ikke en del af huset"
   if (lignerVaeg(t, names)) return true;
-  const thing = /karnap|hjørnet mod|del af huset|del af boligen|gulv|klinker|fliser|parket|sildeben|planker|vægfarve|dansk design|nordisk stil|indret|grunden|skel|udhus|skur|garage|carport|anneks|spejlvend|væg|vindue|dør|taget|tagtype|sadeltag|valmtag|fladt tag|etage|udestue|tilbygning|terrasse|indkørsel|trappe|møbl|sofa|seng|skab|reol|kommode|skuffem|køkkenrække|køkkenø|vinkelkøkken|vaskem|brændeovn|pejseovn|højbed|plantekasse|natbord|tv-møbel|tv-bord|bænk|skænk|spisebord|skrivebord|badekar|bruser|bredere|smallere|større|mindre|rummet|på tegningen|i tegningen/i.test(t) || names.some((n) => t.includes(n) || t.includes(n.replace(/e$/, "")));
+  const thing = /tagetage|1½|karnap|hjørnet mod|del af huset|del af boligen|gulv|klinker|fliser|parket|sildeben|planker|vægfarve|dansk design|nordisk stil|indret|grunden|skel|udhus|skur|garage|carport|anneks|spejlvend|væg|vindue|dør|taget|tagtype|sadeltag|valmtag|fladt tag|etage|udestue|tilbygning|terrasse|indkørsel|trappe|møbl|sofa|seng|skab|reol|kommode|skuffem|køkkenrække|køkkenø|vinkelkøkken|vaskem|brændeovn|pejseovn|højbed|plantekasse|natbord|tv-møbel|tv-bord|bænk|skænk|spisebord|skrivebord|badekar|bruser|bredere|smallere|større|mindre|rummet|på tegningen|i tegningen/i.test(t) || names.some((n) => t.includes(n) || t.includes(n.replace(/e$/, "")));
   return verb && thing;
 }
 /** Ret tegningen ud fra en sætning: AI'en oversætter til små ændringer, som udføres her. Returnerer { m, changed, tekst }. */

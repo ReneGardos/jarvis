@@ -1,6 +1,7 @@
 // Annoteringer som på en arkitekt-/BricsCAD-tegning: modullinjer (akser), dør- og vinduesmærker med liste,
 // rumstempler og regeltjek for tilbygninger. Rene funktioner – bruges af tegnefladen, tegningsarket og tilbygningen.
 import { wallGeom } from "./cad.js";
+import { byggeret } from "./terraen.js";
 
 const isNew = (w) => w?.phase === "ny";
 const r10 = (v) => Math.round(v / 10) * 10;
@@ -109,11 +110,11 @@ export function annexChecks(m, { baseArea = null, grund = null } = {}) {
   const a = m.annex; if (!a) return [];
   const out = [], area = (a.width * a.depth) / 1e6, site = m.site || {};
   const add = (level, title, text) => out.push({ ok: level === "ok", level, title, text });
-  const pct = site.byggeret?.bebygpct ?? 30;
+  const pct = byggeret(m).pct;
   grund ??= site.grund ?? null;
   if (grund && baseArea != null) {
     const after = baseArea + area, p = (after / grund) * 100;
-    add(p <= pct ? "ok" : "bad", "Bebyggelsesprocent", `${dk(p)} % efter tilbygningen (${dk(after)} m² på ${Math.round(grund)} m² grund) – grænsen er ${pct} %${site.byggeret?.kilde ? ` (${site.byggeret.kilde})` : ""}.`);
+    add(p <= pct ? "ok" : "bad", "Bebyggelsesprocent", `${dk(p)} % efter tilbygningen (${dk(after)} m² på ${Math.round(grund)} m² grund) – grænsen er ${pct} %${byggeret(m).egne.includes("pct") || site.byggeret?.kilde ? ` (${byggeret(m).pctKilde})` : ""}.`);
   } else if (site.byggeret?.rest_m2 != null) {
     add(area <= site.byggeret.rest_m2 ? "ok" : "bad", "Byggeret", `${dk(area)} m² ny – ledig byggeret ca. ${site.byggeret.rest_m2} m².`);
   } else add("info", "Bebyggelsesprocent", "Slå adressen op i Ejendomsmappen for at tjekke mod grund og lokalplan.");
