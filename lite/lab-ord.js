@@ -1,0 +1,42 @@
+// Engineering Lab – sprog: forstår en opgave på dansk og engelsk uden AI, finder tallene, spørger om det, der mangler, og retter et
+// projekt med ord. AI bruges kun, når ordene ikke rækker – og dens svar bliver altid renset til kendte parametre og former.
+import { SKABELONER, rensFri, rensParam } from "./lab-modeller.js";
+import { PROFILER } from "./lab-dele.js";
+import { MATERIALER } from "./lab-mat.js";
+import { EN, N, num, O, tal, typeI, vilLab } from "./lab-vil.js";
+export { tal, typeI, vilLab };
+/** Hvad mangler der at blive oplyst? Kun de vigtigste, med Jarvis' forslag. */
+export const mangler = (type, param) => SKABELONER[type].param.filter((q) => q.kraeves && param[q.k] == null).map((q) => ({ ...q, forslag: q.std }));
+const SYN = { L: "længde|length|spænd(?:vidde)?|span", B: "bredde|width|fri bredde", H: "højde|height", t: "væg(?:tykkelse)?|wall", P: "effekt|power", n1: "omdrejninger|speed|rpm", i: "udveksling|ratio", Lh: "levetid|life", KA: "stødfaktor|k_a|ka", m: "modul(?:et)?|module", z1: "tænder|tandtal|teeth", b: "tandbredde|face width", g: "fast last|egenlast|dead load|tagets vægt", p: "nyttelast|live load", F: "enkeltkraft|punktlast|point load", krav: "nedbøjningskrav|deflection", tp: "endeplade|end plate", huller: "antal huller|huller|holes", hulD: "huldiameter|hole diameter", v: "taghældning|hældning|pitch|slope", cc: "spærafstand|spacing", ud: "udhæng|overhang", ho: "spærhoved", hu: "spærfod", hd: "gitter", last: "løftekapacitet|kapacitet|last|capacity|load", fod: "fodlængde|fod", rb: "stolpe", talje: "talje|hoist", dyn: "stødtillæg", r: "hjørnerunding|runding|radius", vent: "ventilation" };
+/** Ret et projekt med ord: "sæt længden til 5 m", "make it 6 m", "længere", "brug S355". → { patch, ukendt } */
+export function retOrd(text, type, nu) {
+  const t = String(text).toLowerCase().trim(), patch = {}; if (type === "fri") return { patch: null }; const sk = SKABELONER[type].param;
+  for (const q of sk) {
+    if (q.valg) { const hit = Object.entries(q.valg).find(([k, navn]) => O(String(k).replace(/[^\p{L}\p{N}]/gu, "\\W?")).test(t) || t.includes(String(navn).toLowerCase())); if (hit && (typeof q.std !== "number" || /bolt/.test(t))) patch[q.k] = hit[0]; continue; }
+    const s = SYN[q.k]; if (!s) continue; const m = t.match(new RegExp(`(?<![\\p{L}\\p{N}])(?:${s})\\p{L}*(?:\\s+(?:skal|must|should))?[^\\d]{0,22}${N}\\s*(mm|cm|meters?|metres?|m|kg|tons?|t)?(?![\\p{L}\\d])`, "iu")) || t.match(new RegExp(`${N}\\s*(mm|cm|m|kg|tons?|t)?\\s*(?:${s})(?!\\p{L})`, "iu"));
+    if (m) { let v = num(m[1]); const e = m[2]; if (q.enhed === "mm") v *= EN[e] || (v < 30 && q.min >= 300 ? 1000 : 1); else if (q.enhed === "kg" && /^t/.test(e || "")) v *= 1000; patch[q.k] = v; }
+  }
+  const fri = tal(t, type); for (const [k, v] of Object.entries(fri)) if (patch[k] == null) patch[k] = v;
+  if (!Object.keys(patch).length && nu) { const R = [[/længere|longer/, "L", 1.2], [/kortere|shorter/, "L", 0.8], [/bredere|wider/, "B", 1.2], [/smallere|narrower/, "B", 0.8], [/højere|taller|higher/, "H", 1.2], [/lavere|lower/, "H", 0.85], [/tykkere|thicker/, "t", 1.5], [/tyndere|thinner/, "t", 0.7], [/stejlere|steeper/, "v", 1.2], [/fladere|flatter/, "v", 0.8]]; for (const [r, k, f] of R) if (r.test(t) && nu[k] != null) patch[k] = Math.round(nu[k] * f * 10) / 10;
+    if (/stærkere|kraftigere|stronger/.test(t) && nu.profil) { const L = Object.keys(PROFILER).filter((k) => k.slice(0, 3) === nu.profil.slice(0, 3)), n = L[L.indexOf(nu.profil) + 1]; if (n) patch.profil = n; } if (/udvid|større|bigger|larger/.test(t) && nu.L) patch.L = Math.round(nu.L * 1.2); }
+  const ren = rensParam(type, { ...nu, ...patch }), gr = Object.keys(patch).filter((k) => typeof patch[k] === "number" && Math.abs(ren[k] - patch[k]) > 1e-6).map((k) => { const q = sk.find((x) => x.k === k); return `${q.navn} går fra ${q.min} til ${q.max}${q.enhed ? ` ${q.enhed}` : ""}`; });
+  return { patch: Object.keys(patch).length ? patch : null, graenser: gr };
+}
+
+// ---------------- Specialister ----------------
+export const SPECIALISTER = [
+  { k: "arkitekt", navn: "Arkitekt", ikon: "home", opgave: "Bygninger, planer, facader og BIM", tegning: true }, { k: "konstruktion", navn: "Konstruktionsingeniør", ikon: "building", opgave: "Bjælker, søjler, spær, laster og nedbøjning", typer: ["bjaelke", "spaer", "loeftebuk"] }, { k: "maskin", navn: "Maskiningeniør", ikon: "gear", opgave: "Tandhjul, aksler, lejer, kiler og samlinger", typer: ["gearkasse", "loeftebuk"] }, { k: "el", navn: "Elingeniør", ikon: "bolt", opgave: "Kredsløb, kabler, sensorer og styring" },
+  { k: "produkt", navn: "Produktudvikler", ikon: "bulb", opgave: "Opfindelser, værktøj, kabinetter og prototyper", typer: ["kabinet", "fri"] }, { k: "materiale", navn: "Materialeingeniør", ikon: "layers", opgave: "Valg af materiale, styrke, korrosion og holdbarhed" }, { k: "beregning", navn: "Beregningsingeniør", ikon: "chart", opgave: "FEM, numerik og optimering" }, { k: "produktion", navn: "Produktionsingeniør", ikon: "box", opgave: "CNC, laser, 3D-print, tolerancer og samling" }];
+/** Prompt til en specialist. Tallene kommer fra beregningen – modellen må ikke finde på nye. */
+export function specialistPrompt(sp, fakta) { return `Du er ${sp.navn} i Jarvis' Engineering Lab. Dit område: ${sp.opgave}. Svar på dansk (engelsk, hvis der spørges på engelsk), kort og konkret.\nREGLER: Brug kun tallene i FAKTA. Find aldrig selv på mål, materialeværdier, bæreevner eller resultater – sig, hvad der mangler, og hvor det findes (norm eller datablad). Skeln mellem foreløbigt skøn, simulering og fagligt godkendt. Sig til, når noget kræver en fagperson (bærende konstruktion, el, løftegrej, trykbeholdere).\n\nFAKTA:\n${fakta || "Intet projekt er åbent."}`; }
+export function fakta(p, s) { return `Projekt: ${p.navn} (${SKABELONER[p.type].navn}), revision ${p.ver[p.cur].rev}\n${p.beskrivelse ? `Opgave: ${p.beskrivelse}\n` : ""}Parametre: ${p.type === "fri" ? "fri model" : SKABELONER[p.type].param.map((q) => `${q.navn} = ${p.ver[p.cur].param[q.k]} ${q.enhed || ""}`).join("; ")}\nHoveddata: ${s.info.map((i) => i.join(" ")).join("; ")}; vægt ${s.masse.toFixed(2)} kg\nBeregninger:\n${s.regn.map((k) => `- ${k.navn}: ${k.res}${k.krav ? `, krav ${k.krav}` : ""}${k.udnyt != null ? `, udnyttelse ${(k.udnyt * 100).toFixed(0)} %` : ""} (${k.ok === false ? "IKKE OPFYLDT" : "ok"})`).join("\n") || "- ingen"}\nStykliste: ${s.stykliste.map((r) => `${r.antal} × ${r.navn} (${r.mat})`).join("; ")}\nForbehold: ${s.advarsler.join(" ")}`; }
+
+// ---------------- Fri konstruktion via AI ----------------
+export const FRI_PROMPT = `Du er konstruktør. Beskriv genstanden som en samling af dele i millimeter. x = højre, y = bagud, z = op. Svar KUN med JSON:
+{"navn":"...","svar":"én kort sætning","dele":[{"navn":"Bordplade","form":"kasse","maal":[1200,600,27],"at":[0,0,700],"mat":"c24","huller":[{"x":0,"y":0,"d":20}]}]}
+form: "kasse" (maal [x,y,z], at = midt i bunden), "cylinder" (d, h), "roer" (d, t, h), "plade" (punkter [[x,y],…], h), "profil" (profil fx "IPE200", h = længde).
+akse: "x"|"y"|"z" = den retning, h og kassens tredje mål peger (standard z). antal + trin [dx,dy,dz] gentager en del. mat: ${Object.keys(MATERIALER).join(", ")}.
+Delene skal røre hinanden, hvor de er samlet, og må ikke gå ind i hinanden. Brug rigtige handelsmål. Højst 40 dele. Skriv ingen styrker eller godkendelser.`;
+export function laesFri(raw) { const t = String(raw || ""), a = t.indexOf("{"), b = t.lastIndexOf("}"); if (a < 0 || b <= a) return null; try { const o = rensFri(JSON.parse(t.slice(a, b + 1))); return o.dele.length ? o : null; } catch { return null; } }
+export const retPrompt = (type, p) => `Du retter parametre i en ${SKABELONER[type].navn}. Svar KUN med JSON {"patch":{…},"svar":"kort sætning"}. Brug kun disse nøgler:\n${SKABELONER[type].param.map((q) => `${q.k} = ${q.navn}${q.valg ? ` (${Object.keys(q.valg).join("|")})` : ` i ${q.enhed || "tal"}, ${q.min}–${q.max}`}, nu ${p[q.k]}`).join("\n")}\nForstår du ikke ønsket, så svar {"patch":{},"svar":"spørgsmål"}.`;
+export function laesRet(raw, type) { const m = String(raw || "").match(/\{[\s\S]*\}/); if (!m) return null; try { const o = JSON.parse(m[0]), ok = new Set(SKABELONER[type].param.map((q) => q.k)), patch = Object.fromEntries(Object.entries(o.patch || {}).filter(([k]) => ok.has(k))); return { patch: Object.keys(patch).length ? patch : null, svar: String(o.svar || "").slice(0, 300) }; } catch { return null; } }

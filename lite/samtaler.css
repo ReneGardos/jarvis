@@ -217,3 +217,4 @@ body.dw-dock .pj-cols { grid-template-columns: minmax(0, 1fr); }
 .pj-todo .done span { color: var(--muted); text-decoration: line-through; }
 .pj #pjT { width: 100%; box-sizing: border-box; height: 44px; margin: 0; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: none; color: var(--text); font: inherit; font-size: 16px; }
 .pj #pjFill { margin-top: 10px; }
+.dw-ask span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
