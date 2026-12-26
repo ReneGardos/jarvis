@@ -53,9 +53,9 @@ function bane(THREE, b, h, seed) {
  */
 export function aabninger(THREE, m, ctx) {
   const K = samler(THREE), { mat, design: DZ } = ctx, H = m.wallHeight || 2600;
-  const F = mat(ctx.ramme, { roughness: 0.45 }), plast = mat(0xf3f1ec), brick = mat(ctx.facade), hvid = mat(0xf1efe9, { roughness: 0.5 }), doerM = mat(0x4a3a2a, { roughness: 0.5 }), doerF = mat(0x3d2f22, { roughness: 0.55 }), greb = mat(0x9a9fa4, { roughness: 0.3, metalness: 0.85 });
+  const F = mat(ctx.ramme, { roughness: 0.45 }), plast = mat(0xf3f1ec), brick = mat(new THREE.Color(ctx.facade).multiplyScalar(0.6).getHex()), hvid = mat(0xf1efe9, { roughness: 0.5 }), doerM = mat(0x4a3a2a, { roughness: 0.5 }), doerF = mat(0x3d2f22, { roughness: 0.55 }), greb = mat(0x9a9fa4, { roughness: 0.3, metalness: 0.85 });
   const zink = mat(0x6d7075, { roughness: 0.45, metalness: 0.5 }), liste = mat(0xf4f2ed, { roughness: 0.55 }), sten = mat(0x77797b, { roughness: 0.8 }), sort = mat(0x24272b, { roughness: 0.6 }), stof = mat(0xe9e4da, { roughness: 1 }), traeM = mat(0xc9a97e, { roughness: 0.55 }), kontakt = mat(0xfafaf8, { roughness: 0.35 });
-  const lys = mat(0xfff1d6, { emissive: 0xffc46b, emissiveIntensity: 0.25, roughness: 0.4 }), fc = new THREE.Color(ctx.facade), sten3 = [0.86, 1, 1.12].map((f) => mat(fc.clone().multiplyScalar(f).getHex(), { roughness: 0.92 })), fuge = mat(ctx.fuge ?? 0xb9b2a6, { roughness: 1 });
+  const lys = mat(0xfff1d6, { emissive: 0xffc46b, emissiveIntensity: 0.25, roughness: 0.4 }), fc = new THREE.Color(ctx.facade), sten3 = [0.62, 0.77, 0.92].map((f) => mat(fc.clone().multiplyScalar(f).getHex(), { roughness: 0.92 })), fuge = mat(ctx.fuge ?? 0xb9b2a6, { roughness: 1 });
   for (const [wi, w] of m.walls.entries()) {
     let g; try { g = wallGeom(w); } catch { continue; }
     const T = w.thickness || 300, sg = w.type === "int" ? 0 : ctx.ude(w), s = sg || 1, ang0 = vaegramme(THREE, w, g, 0, s), OP = (w.openings || []).filter((o) => !ctx.spring?.(o));
