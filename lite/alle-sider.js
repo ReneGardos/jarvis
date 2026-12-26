@@ -1,6 +1,6 @@
 // "Alle sider": byggetegninger af hele bygningen i 2D – oppefra, taget, de fire sider og snittene – samlet ét sted og i samme målestok.
 // Hentes som PDF på A3, som én DXF med alle tegninger ved siden af hinanden, eller som SVG. Rene funktioner; siderSide tegner skærmen.
-import { bounds, facadeDXF, floorsOf, sectionDXF, toDXF, wallGeom } from "./cad.js";
+import { bounds, floorsOf, toDXF, wallGeom } from "./cad.js";
 import { vaelgSnit } from "./snitvalg.js";
 import { detailSectionSVG } from "./cad-build.js";
 import { detectRooms, facadeProSVG, outerBox, sheetSVG } from "./cad-plan.js";
@@ -13,6 +13,7 @@ import { facadeProjekt, forklaringArk, tegningsTjek, typeListe, typeOpstalt } fr
 import { oversigt, typeArk } from "./vaegtype-ret.js";
 import { arkNavn as detNavn, detalje, detaljeDXF, detaljer, DETALJEARK } from "./detaljer.js";
 import { fagplaner } from "./planer.js";
+import { boks, stregerDXF, svgStreger } from "./svg-dxf.js";
 import { br18Ark, br18Ret, br18Status, br18Tjek } from "./br18-tjek.js";
 import { ansoegningsData } from "./ansoegning.js";
 import { buildSummary } from "./cad-build.js";
@@ -90,14 +91,20 @@ const X = new Set(["10", "11", "12", "13"]), Y = new Set(["20", "21", "22", "23"
 /** Tegningens grænser i en DXF-krop (streger, cirkler og tekster). */
 function ramme(P) { const r = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }; let type = ""; for (const [k, v] of P) { if (k === "0") type = v; if (type === "POLYLINE") continue; if (X.has(k)) { r.x0 = Math.min(r.x0, +v); r.x1 = Math.max(r.x1, +v); } else if (Y.has(k)) { r.y0 = Math.min(r.y0, +v); r.y1 = Math.max(r.y1, +v); } } return r; }
 function flyt(P, dx, dy) { let type = "", s = ""; const r = (v) => Math.round(v * 1000) / 1000; for (const [k, v] of P) { if (k === "0") type = v; const f = type !== "POLYLINE"; s += `${k}\n${f && X.has(k) ? r(+v + dx) : f && Y.has(k) ? r(+v + dy) : v}\n`; } return s; }
+/** Planens egne to mål går fra midte til midte af væggen. I projektfilen står de rigtige mål på målplanen, så her tages de fra. */
+const udenMaal = (P) => { const E = []; for (const q of P) { if (q[0] === "0") E.push([]); E.at(-1)?.push(q); } return E.filter((e) => !e.some(([k, v]) => k === "8" && v === "DIM")).flat(); };
 /** Plan(er) øverst, de fire sider under, snittene nederst. Alt i 1:1 i mm på de sædvanlige lag. */
 export function siderDXF(m) {
   const n = floorsOf(m), inde = erInde(m), plan0 = toDXF(m), hoved = plan0.slice(0, plan0.indexOf("ENTITIES\n") + 9), raekker = [Array.from({ length: n }, (_, k) => [n > 1 ? (k ? levelName(k) : "Stueplan") : "Oppefra (plan)", k ? toDXF(levelView(m, k)) : plan0])];
-  if (!inde) { raekker.push(SIDER.map(([s, navn]) => [navn, facadeDXF(m, s)])); raekker.push(snitAf(m).map((s, i) => [i ? "Snit B-B" : "Snit A-A", sectionDXF(m, s.axis, s.frac)])); }
-  let y = 0, ud = ""; for (const r of raekker) { const D = r.map(([navn, t]) => { const P = par(krop(t)); return { navn, P, b: ramme(P) }; }).filter((d) => Number.isFinite(d.b.x0)); if (!D.length) continue; const h = Math.max(...D.map((d) => d.b.y1 - d.b.y0)); let x = 0; for (const d of D) { ud += flyt(d.P, x - d.b.x0, y - h - d.b.y0) + dxfTitel(x, y - h - 900, d.navn); x += d.b.x1 - d.b.x0 + 4000; } y -= h + 4000; }
+  let y = 0, ud = ""; for (const r of raekker) { const D = r.map(([navn, t]) => { const P = udenMaal(par(krop(t))); return { navn, P, b: ramme(P) }; }).filter((d) => Number.isFinite(d.b.x0)); if (!D.length) continue; const h = Math.max(...D.map((d) => d.b.y1 - d.b.y0)); let x = 0; for (const d of D) { ud += flyt(d.P, x - d.b.x0, y - h - d.b.y0) + dxfTitel(x, y - h - 900, d.navn); x += d.b.x1 - d.b.x0 + 4000; } y -= h + 4000; }
+  // Fagplanerne, hver på sit lag, så de kan tændes og slukkes
+  const planlag = new Set(), saet = (L) => { let fx = 0, fh = 0; for (const q of L) { ud += stregerDXF(q.S, q.lag, fx - q.b.x0, y - q.b.y1) + dxfTitel(fx, y - (q.b.y1 - q.b.y0) - 900, q.navn); planlag.add(q.lag); planlag.add(q.lag + "-TEKST"); fx += q.b.x1 - q.b.x0 + 4000; fh = Math.max(fh, q.b.y1 - q.b.y0); } if (L.length) y -= fh + 4000; };
+  // Facader, tag og snit er de samme tegninger som i PDF'en, med mål til ydersiden af væggen, koter og lag. Titlerne på en række står i samme højde
+  if (!inde) { const A = alleSider(m).sider, hent = (ids, lag) => { const L = ids.map((id) => A.find((q) => q.id === id)).filter(Boolean).map((q) => { const S = svgStreger(q.svg); return { navn: q.navn, lag, S, b: boks(S) }; }).filter((q) => Number.isFinite(q.b.x0)), h = Math.max(0, ...L.map((q) => q.b.y1 - q.b.y0)); L.forEach((q) => (q.b.y0 = q.b.y1 - h)); saet(L); }; hent(SIDER.map((q) => q[0]), "FACADE"); hent(["snit0", "snit1"], "SNIT"); hent(["tag"], "TAGPLAN"); }
+  if (!inde) { const F = fagplaner(m).map((p) => { try { const S = svgStreger(p.tegn(p.id === "afsaet" ? 100 : 50)); return { navn: p.navn, lag: `PLAN-${p.navn.split(/[ ,]/)[0].replace(/s?plan$/, "").toUpperCase().replace("Å", "AA").replace("Æ", "AE").replace("Ø", "OE")}`, S, b: boks(S) }; } catch (e) { console.warn("dxf", p.navn, e); return null; } }).filter((q) => q && Number.isFinite(q.b.x0)); saet(F); }
   // Detaljerne i 1:1 nederst på egne lag
   let x = 0; for (const d of inde ? [] : detaljer(m)) { ud += detaljeDXF(d, x - d.b.x0, y - d.b.y1); x += d.b.x1 - d.b.x0 + 600; }
-  const lag = [["DETALJE", 7], ["DETALJE-SKRAVERING", 8]], hv = hoved.replace(/(LAYER\n70\n)(\d+)/, (_, a, n2) => a + (+n2 + lag.length)).replace("\n0\nENDTAB", lag.map(([n2, f]) => `\n0\nLAYER\n2\n${n2}\n70\n0\n62\n${f}\n6\nCONTINUOUS`).join("") + "\n0\nENDTAB");
+  const lag = [["DETALJE", 7], ["DETALJE-SKRAVERING", 8], ...[...planlag].map((n2) => [n2, 7])], hv = hoved.replace(/(LAYER\n70\n)(\d+)/, (_, a, n2) => a + (+n2 + lag.length)).replace("\n0\nENDTAB", lag.map(([n2, f]) => `\n0\nLAYER\n2\n${n2}\n70\n0\n62\n${f}\n6\nCONTINUOUS`).join("") + "\n0\nENDTAB");
   return hv + ud + "0\nENDSEC\n0\nEOF\n";
 }
 const dxfTitel = (x, y, t) => `0\nTEXT\n8\nTEXT\n10\n${Math.round(x)}\n20\n${Math.round(y)}\n40\n350\n1\n${t.replace(/[^\x20-\x7e]/gu, (c) => "\\U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"))}\n`;

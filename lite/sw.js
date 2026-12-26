@@ -85,4 +85,4 @@ self.addEventListener("notificationclick", (e) => {
 });
 
 // Tegningens ark (detaljer, BR18-kontrol og fagplaner). Egen liste nederst, så den ikke støder sammen med de andre.
-const SHELL_ARK = ["detaljer.js", "br18-tjek.js", "planer.js"];
+const SHELL_ARK = ["detaljer.js", "br18-tjek.js", "planer.js", "svg-dxf.js"];

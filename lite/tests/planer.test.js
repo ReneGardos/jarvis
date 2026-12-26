@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { afsaetningsplan, fagplaner, friForDoere, hjoerner, indretningsplan, maalplan } from "../planer.js";
 import { husModel, husSomFoer, normalizeProgram, planSVG, programToModel, vendNS } from "../plan.js";
-import { fagArk, siderArk, vilHaveSider } from "../alle-sider.js";
+import { fagArk, siderArk, siderDXF, vilHaveSider } from "../alle-sider.js";
+import { boks, svgStreger } from "../svg-dxf.js";
 import { detectRooms, outerBox } from "../cad-plan.js";
 import { plan2d } from "../cad.js";
 import { itemBox } from "../cad-items.js";
@@ -31,3 +32,9 @@ test("nye huse: stue og køkken mod syd, soverum mod nord, og dørene slår ind 
   assert.ok(midte(husSomFoer(p, raa), /stue|alrum/i) > midte(husSomFoer(p, raa), /værelse/i), "et ældre hus bliver ikke vendt, når rummene rettes"); assert.ok(midte(husSomFoer(p, ny), /stue|alrum/i) < midte(husSomFoer(p, ny), /værelse/i));
 });
 test("ord: planerne kan bestilles ved navn", () => { for (const s of ["vis målplanen", "hent loftplan", "lav en gulvplan", "vis afsætningsplan"]) assert.ok(vilHaveSider(s), s); for (const s of ["læg klinker på gulvet i badet", "gør loftet højere"]) assert.ok(!vilHaveSider(s), s); });
+test("huse i to etager: stuen mod syd, entréen mod nord, og trappen passer stadig", () => { for (const t of ["Tegn et hus på 180 m² i to etager med fire værelser", "Tegn et hus på 140 m² i to etager med tre værelser"]) { const m = hus(t); assert.ok(midte(m, /stue/i) < midte(m, /entré/i), t); assert.ok(m.levels[1].ext.length === m.walls.filter((w) => w.type !== "int").length); } });
+test("DXF: planerne ligger på egne lag med rigtige tekster, og alle lag er anmeldt", () => {
+  const t = siderDXF(hus()), hoved = t.slice(0, t.indexOf("ENTITIES")), lag = new Set([...hoved.matchAll(/\n0\nLAYER\n2\n([^\n]+)/g)].map((q) => q[1])); for (const k of ["PLAN-MAAL", "PLAN-INDRETNING", "PLAN-GULV", "PLAN-LOFT", "PLAN-AFSAETNING", "FACADE", "SNIT"]) { assert.ok(lag.has(k), [...lag].join()); assert.ok(t.includes(`\n8\n${k}\n`), k); } assert.ok(lag.has("PLAN-MAAL-TEKST")); assert.doesNotMatch(t, /NaN|undefined|Infinity/); assert.equal((t.match(/\n0\nPOLYLINE\n/g) || []).length, (t.match(/\n0\nSEQEND\n/g) || []).length);
+  const l = t.slice(t.indexOf("ENTITIES\n") + 9).split("\n"); for (let i = 0; i + 1 < l.length - 1; i += 2) assert.match(l[i].trim(), /^\d+$/, `linje ${i}: ${l[i]}`);
+  const S = svgStreger('<svg><g transform="translate(100 0) rotate(90)"><rect x="0" y="0" width="10" height="20" fill="#fff" stroke="#000"/></g><rect width="5" height="5" fill="#eee"/><text x="3" y="4" font-size="10" text-anchor="middle">Å</text></svg>'); assert.equal(S.length, 2); { const b = boks([S[0]]); assert.deepEqual([b.x0, b.y0, b.x1, b.y1 + 0], [80, -10, 100, 0]); }; assert.equal(S[1].a, "middle");
+});

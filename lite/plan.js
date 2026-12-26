@@ -242,12 +242,16 @@ export function programToModel(prog) {
  * plan.vendt fortæller planSVG, at den skal vende tilbage.
  */
 export const husModel = (prog) => vendNS(programToModel(prog));
-/** Byt nord og syd om. Vægge, tekster, møbler og rum følger med; dørene slår stadig ind i samme rum. */
+/** Byt nord og syd om, på alle etager. Vægge, tekster, møbler, trappe og rum følger med; dørene slår stadig ind i samme rum. */
 export function vendNS(m) {
-  const D = m.plan?.D ?? Math.max(...m.walls.flatMap((w) => [w.y1, w.y2])), Y = (y) => D - y;
-  return { ...m, walls: m.walls.map((w) => { const l = Math.hypot(w.x2 - w.x1, w.y2 - w.y1); return { ...w, x1: w.x2, y1: Y(w.y2), x2: w.x1, y2: Y(w.y1), openings: (w.openings || []).map((o) => ({ ...o, pos: Math.round(l - o.pos), ...(o.into ? { into: [o.into[0], -o.into[1] || 0] } : {}) })).sort((a, b) => a.pos - b.pos) }; })   /* væggen løber den anden vej, så dørene stadig slår ind i rummet */, labels: (m.labels || []).map((l) => ({ ...l, y: Y(l.y) })), items: m.items?.map((t) => ({ ...t, y: Y(t.y), rot: (540 - (t.rot || 0)) % 360 })) ?? m.items, rooms: (m.rooms || []).map((r) => (r.d != null ? { ...r, y: D - r.y - r.d } : r)), plan: m.plan ? { ...m.plan, vendt: !m.plan.vendt } : m.plan };
+  const D = m.plan?.D ?? Math.max(...m.walls.flatMap((w) => [w.y1, w.y2])), Y = (y) => D - y, len = (w) => Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
+  const hul = (O, l) => (O || []).map((o) => ({ ...o, pos: Math.round(l - o.pos), ...(o.into ? { into: [o.into[0], -o.into[1] || 0] } : {}) })).sort((a, b) => a.pos - b.pos);
+  const vaeg = (w) => ({ ...w, x1: w.x2, y1: Y(w.y2), x2: w.x1, y2: Y(w.y1), openings: hul(w.openings, len(w)) });   // væggen løber den anden vej, så dørene stadig slår ind i rummet
+  const tekst = (l) => ({ ...l, y: Y(l.y) }), ting = (t) => ({ ...t, y: Y(t.y), rot: (540 - (t.rot || 0)) % 360 }), ext = m.walls.filter((w) => w.type !== "int");
+  const n = { ...m, walls: m.walls.map(vaeg), labels: (m.labels || []).map(tekst), items: m.items?.map(ting) ?? m.items, rooms: (m.rooms || []).map((r) => (r.d != null ? { ...r, y: D - r.y - r.d } : r)), plan: m.plan ? { ...m.plan, vendt: !m.plan.vendt } : m.plan };
+  if (m.levels) n.levels = Object.fromEntries(Object.entries(m.levels).map(([k, v]) => [k, { ...v, ...(v.ext ? { ext: v.ext.map((O, i) => hul(O, len(ext[i]))) } : {}), ...(v.walls ? { walls: v.walls.map(vaeg) } : {}), ...(v.labels ? { labels: v.labels.map(tekst) } : {}), ...(v.items ? { items: v.items.map(ting) } : {}) }]));
+  return n;
 }
-
 /** Tegn et ændret rumprogram, så huset vender samme vej som før (også huse, der er tegnet, før stuen kom mod syd). */
 export function husSomFoer(prog, foer) {
   const L = foer?.labels || [], op = L.filter((l) => /stue|alrum|køkken/i.test(l.text || "")), mid = (q) => q.reduce((s, l) => s + l.y, 0) / q.length, raa = op.length && op.length < L.length && mid(op) > mid(L) + 300; return raa ? programToModel(prog) : husModel(prog);
