@@ -420,11 +420,11 @@ export function outerDoor(m, r) { for (const s of ["n", "s", "e", "w"]) for (con
 export function looksLikeEdit(text, m) {
   const t = String(text || "").toLowerCase().trim(); if (!m?.walls?.length || t.length < 6 || t.length > 260) return false;
   if (/\b(adresse|matrikel|byggesag|ny tegning|tegn et (nyt )?hus|\d{4}\s+[a-zæøå])/i.test(t)) return false;   // nyt hus eller adresseopslag hører ikke til her
-  const verb = /(^|\s)(mal|læg|vælg|flyt|ryk|sæt|indsæt|tilføj|fjern|slet|gør|lav|del|drej|vend|spejl|indret|møblér|ryd|omdøb|kald|skift|udvid|forstør|formindsk|åbn|luk)/i.test(t);
+  const verb = /(^|\s)(mal|læg|vælg|flyt|ryk|sæt|indsæt|tilføj|fjern|slet|gør|lav|del|drej|vend|spejl|indret|møblér|ryd|omdøb|kald|skift|udvid|forstør|formindsk|åbn|luk|skær|byg|bøj|rund|afrund)/i.test(t);
   const names = [...new Set((m.labels || []).map((l) => String(l.text || "").toLowerCase()).filter((n) => n.length > 2))];
   if (SKUR_RE.test(t) && names.some((n) => t.includes(n))) return true;   // "depotet er et skur", "stue/alrum er ikke en del af huset"
   if (lignerVaeg(t, names)) return true;
-  const thing = /del af huset|del af boligen|gulv|klinker|fliser|parket|sildeben|planker|vægfarve|dansk design|nordisk stil|indret|grunden|skel|udhus|skur|garage|carport|anneks|spejlvend|væg|vindue|dør|taget|tagtype|sadeltag|valmtag|fladt tag|etage|udestue|tilbygning|terrasse|indkørsel|trappe|møbl|sofa|seng|skab|reol|kommode|skuffem|køkkenrække|køkkenø|vinkelkøkken|vaskem|brændeovn|pejseovn|højbed|plantekasse|natbord|tv-møbel|tv-bord|bænk|skænk|spisebord|skrivebord|badekar|bruser|bredere|smallere|større|mindre|rummet|på tegningen|i tegningen/i.test(t) || names.some((n) => t.includes(n) || t.includes(n.replace(/e$/, "")));
+  const thing = /karnap|hjørnet mod|buet|del af huset|del af boligen|gulv|klinker|fliser|parket|sildeben|planker|vægfarve|dansk design|nordisk stil|indret|grunden|skel|udhus|skur|garage|carport|anneks|spejlvend|væg|vindue|dør|taget|tagtype|sadeltag|valmtag|fladt tag|etage|udestue|tilbygning|terrasse|indkørsel|trappe|møbl|sofa|seng|skab|reol|kommode|skuffem|køkkenrække|køkkenø|vinkelkøkken|vaskem|brændeovn|pejseovn|højbed|plantekasse|natbord|tv-møbel|tv-bord|bænk|skænk|spisebord|skrivebord|badekar|bruser|bredere|smallere|større|mindre|rummet|på tegningen|i tegningen/i.test(t) || names.some((n) => t.includes(n) || t.includes(n.replace(/e$/, "")));
   return verb && thing;
 }
 /** Ret tegningen ud fra en sætning: AI'en oversætter til små ændringer, som udføres her. Returnerer { m, changed, tekst }. */
@@ -438,6 +438,7 @@ export async function editWithAI(generate, m, text) {
   // Vægtyper og isolering i vægge ("skift ydervæggene til træskelet med 245 mm isolering") forstås uden AI
   try { const v = vaegOps(text, { rum: namedRooms(m).map((r) => r.navn) }); if (v.length) { const o = applyOps(m, v); return { m: o.m, changed: o.changed, tekst: [...o.gjort.map((t) => "✓ " + t), ...o.fejl.map((t) => "⚠️ " + t)].join("\n") }; } } catch (e) { console.warn("vægtype", e); }
   // "sæt et skab på 120 cm med 3 låger ind i entréen" – komponenter med valgbare mål
+  try { const S = await import("./skraa-ord.js"), r = S.skraaFraTekst(text, m); if (r) return r; } catch (e) { console.warn("skrå:", e); }
   try { const K = await import("./komponent-ord.js"), r = K.udfoerKomponent(text, m); if (r) return r; } catch (e) { console.warn("komponent:", e); }
   const lokale = STRUKTUR.test(text) ? [] : F.finishOps(text, m);
   if (lokale.length) { const o = applyOps(m, lokale); if (o.changed) return { m: o.m, changed: true, tekst: [...o.gjort.map((t) => "✓ " + t), ...o.fejl.map((t) => "⚠️ " + t)].join("\n") }; }

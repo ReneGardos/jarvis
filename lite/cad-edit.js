@@ -26,13 +26,18 @@ export function snap([x, y], m, { grid = 100, tol = 250, mid = true, near = fals
   return { x: Math.round(x / grid) * grid, y: Math.round(y / grid) * grid, kind: "grid" };
 }
 
-/** Lås til vandret/lodret ud fra den største komponent (modellen understøtter akseparallelle vægge). */
+/** Lås til hver 15°, når der peges inden for 4° af den. Længden rundes til 10 mm. */
+export function polar([x0, y0], [x1, y1], { trin = 15, tol = 4 } = {}) {
+  const l = Math.hypot(x1 - x0, y1 - y0); if (l < 1) return [x1, y1]; const v = (Math.atan2(y1 - y0, x1 - x0) * 180) / Math.PI, n = Math.round(v / trin) * trin; if (Math.abs(v - n) > tol) return [x1, y1];
+  const a = (n * Math.PI) / 180, L = Math.round((l * Math.cos(((v - n) * Math.PI) / 180)) / 10) * 10; return [r3(x0 + Math.cos(a) * L), r3(y0 + Math.sin(a) * L)];
+}
+/** Lås til vandret/lodret ud fra den største komponent. */
 export function ortho([x0, y0], [x1, y1]) {
   return Math.abs(x1 - x0) >= Math.abs(y1 - y0) ? [x1, y0] : [x0, y1];
 }
 
-export function addWall(m, p0, p1, type = "ext", thickness) {
-  const [x1, y1] = p0, [x2, y2] = ortho(p0, p1);
+export function addWall(m, p0, p1, type = "ext", thickness, fri = false) {   // fri: skrå vægge er tilladt
+  const [x1, y1] = p0, [x2, y2] = fri ? p1 : ortho(p0, p1);
   if (Math.hypot(x2 - x1, y2 - y1) < MIN_WALL) throw new Error(`En væg skal være mindst ${MIN_WALL} mm`);
   const n = clone(m);
   n.walls = n.walls || [];
@@ -229,7 +234,7 @@ export function parseCommand(input, { start = null, dir = [1, 0] } = {}) {
   const TOOLS = { v: "ext", "væg": "ext", w: "ext", wall: "ext", l: "ext", i: "int", iv: "int", "indervæg": "int", r: "rect", rek: "rect", rec: "rect", "rektangel": "rect",
     vi: "window", vindue: "window", win: "window", d: "door", "dør": "door", door: "door", t: "label", tekst: "label", m: "measure", "mål": "measure", di: "measure",
     s: "erase", slet: "erase", e: "erase", erase: "erase", "vælg": "select", sel: "select", flyt: "select", p: "pan", pan: "pan" };
-  Object.assign(TOOLS, { li: "linje", linje: "linje", line: "linje", pl: "linje", fr: "frekt", firkant: "frekt", ci: "cirkel", cirkel: "cirkel", circle: "cirkel", no: "note", note: "note", le: "note", sk: "skrav", hatch: "skrav", ha: "skrav", skravering: "skrav", sr: "fyld", ko: "komp", komponent: "komp", ma: "multi", fo: "forl", bu: "bue", bue: "bue", arc: "bue", a: "bue", sky: "sky", rc: "sky", revcloud: "sky", vm: "vinkel", vinkel: "vinkel", dan: "vinkel" });
+  Object.assign(TOOLS, { li: "linje", linje: "linje", line: "linje", pl: "linje", fr: "frekt", firkant: "frekt", ci: "cirkel", cirkel: "cirkel", circle: "cirkel", no: "note", note: "note", le: "note", sk: "skrav", hatch: "skrav", ha: "skrav", skravering: "skrav", sr: "fyld", ko: "komp", komponent: "komp", ma: "multi", fo: "forl", pe: "pen", pen: "pen", "frihånd": "pen", bu: "bue", bue: "bue", arc: "bue", a: "bue", sky: "sky", rc: "sky", revcloud: "sky", vm: "vinkel", vinkel: "vinkel", dan: "vinkel" });
   if (t in TOOLS && TOOLS[t]) return { kind: "tool", tool: TOOLS[t] };
   if (["u", "undo", "fortryd"].includes(t)) return { kind: "undo" };
   if (["redo", "gentag"].includes(t)) return { kind: "redo" };

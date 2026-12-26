@@ -5,6 +5,7 @@ import { esc } from "./core.js";
 import { snapshot, waitingItems } from "./waiting.js";
 import { goalProgress, localDay } from "./widget-lib.js";
 import { agendaDays } from "./hub.js";
+import { computeKpis } from "./dash-pro.js";
 
 const kr = (n) => `${Math.round(+n || 0).toLocaleString("da-DK")} kr.`;
 const D = (s) => (/^\d{4}-\d{2}-\d{2}/.test(String(s || "")) ? String(s).slice(0, 10) : "");
@@ -35,7 +36,13 @@ export function buildDay(s, now = new Date(), srv = {}) {
   const jobs = (b.jobs || []).filter((j) => !["aflyst", "faktureret"].includes(j.status));
   for (const j of jobs.filter((x) => x.status !== "udført" && gap(today, D(x.dato)) >= 0 && gap(today, D(x.dato)) <= 7)) {
     const n = gap(today, D(j.dato)), hvem = (b.employees || []).find((e) => e.id === j.medarbejder)?.navn;
-    if (!j.medarbejder && (b.employees || []).length) add("besoeg", j.id, n === 0 ? 92 : n === 1 ? 80 : 42 - n, `Ingen på vagten hos ${navn(j.kunde)}`, `Vagt ${naar(n)}${kl(j.tid) ? ` ${kl(j.tid)}` : ""}`, "Vagtplanen i Firma", { label: "Sæt en på", go: "firma" });
+    if (!j.medarbejder && (b.employees || []).length) {
+      // Jarvis har fundet en, der ikke har andre vagter den dag – ét tryk sætter vedkommende på (kan fortrydes)
+      const fri = (b.employees || []).find((e) => e.id && !jobs.some((o) => o !== j && o.medarbejder === e.id && D(o.dato) === D(j.dato)));
+      const fornavn = String(fri?.navn || "").split(" ")[0];
+      add("besoeg", j.id, n === 0 ? 92 : n === 1 ? 80 : 42 - n, `Ingen på vagten hos ${navn(j.kunde)}`, `Vagt ${naar(n)}${kl(j.tid) ? ` ${kl(j.tid)}` : ""}${fornavn ? ` · ${fornavn} er fri` : ""}`, "Vagtplanen i Firma",
+        fornavn ? { label: `Sæt ${fornavn} på`, assign: { job: j.id, emp: fri.id, navn: fornavn } } : { label: "Sæt en på", go: "firma" }, fornavn ? { alt: { label: "Vælg selv", go: "firma" } } : {});
+    }
     else if (n <= 1) add("besoeg", j.id, n === 0 ? 70 : 38, `Vagt hos ${navn(j.kunde)}`, `${naar(n)[0].toUpperCase()}${naar(n).slice(1)}${kl(j.tid) ? ` ${kl(j.tid)}` : ""}${hvem ? ` · ${hvem}` : ""}`, "Vagtplanen i Firma", { label: "Se vagten", go: "firma" }, { rolig: true });
   }
   const klar = jobs.filter((j) => j.status === "udført");
@@ -50,7 +57,8 @@ export function buildDay(s, now = new Date(), srv = {}) {
   let venter = []; try { venter = waitingItems({ ...snapshot(s), approvals: srv.approvals || [] }, now); } catch { /* uden firma */ }
   // Flere forfaldne fakturaer er ÉN ting at tage sig af
   const forf = venter.filter((i) => i.type === "faktura" && i.vigtig === 3);
-  if (forf.length > 1) { venter = venter.filter((i) => !forf.includes(i)); add("faktura", "forfaldne", 82, `${forf.length} fakturaer er forfaldne`, forf.slice(0, 2).map((i) => i.titel.replace(/^Faktura (.*) er forfalden$/, "$1")).join(" · "), "Fakturaer i Firma", { label: "Se fakturaerne", go: "company" }, { late: true }); }
+  if (forf.length > 1) { venter = venter.filter((i) => !forf.includes(i)); add("faktura", "forfaldne", 82, `${forf.length} fakturaer er forfaldne`, forf.slice(0, 2).map((i) => i.titel.replace(/^Faktura (.*) er forfalden$/, "$1")).join(" · "), "Fakturaer i Firma",
+    { label: "Skriv rykkere", ask: `Skriv en kort, venlig rykker til hver af de her forfaldne fakturaer. Vis mig udkastene – send ikke noget:\n${forf.map((i) => `- ${i.titel} (${i.sub})`).join("\n")}` }, { late: true, alt: { label: "Se fakturaerne", go: "company" } }); }
   for (const i of venter) {
     const sig = /^send mailen til /.test(i.sig || "") ? i.sig.replace(/^send mailen til /, "vis lead ") : i.sig;   // et tryk her må aldrig sende noget
     add(i.type, i.titel, S[i.vigtig] + (i.type === "agent" ? 12 : 0), i.titel, i.sub || "", i.type === "agent" ? "Agenterne venter på dit ja" : `${KINDS[i.type]} i Jarvis`, sig ? { label: i.type === "lead" ? "Vis leadet" : "Vis", ask: sig } : { label: { agent: "Tag stilling", tilbud: "Se tilbuddet", faktura: "Se fakturaen" }[i.type] || "Åbn", go: SIDE[i.type] || "company" }, { late: i.type === "faktura" && i.vigtig === 3, rolig: i.type === "lead" });
@@ -118,10 +126,10 @@ export function ringHtml(day, cur) {
 /** Den ene ting, der står stort: hvad, hvornår, ét tydeligt svar – og resten bag ⋯. */
 export function focusHtml(x, dir = "") {
   return `<article class="rx-focus t-${toneOf(x)} ${dir}" data-dk="${esc(x.key)}" aria-live="polite"><h2>${esc(x.title)}</h2><p>${esc(x.sub)}</p>
-    <div class="rx-acts"><button type="button" class="rx-do" data-do="${x.act.done ? "done" : "act"}">${esc(x.act.label)}</button>
+    <div class="rx-acts"><button type="button" class="rx-do" data-do="${x.act.done ? "done" : x.act.assign ? "assign" : "act"}">${esc(x.act.label)}</button>
       <button type="button" class="rx-alt" data-do="${x.task ? "move" : "hide"}">${x.task ? "I morgen" : "Ikke i dag"}</button>
       <button type="button" class="rx-dots" data-do="more" aria-label="Flere valg" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div>
-    <div class="rx-more" hidden><p>Kommer fra: ${esc(x.why)}</p>${x.task ? `<button type="button" data-do="tasks">Åbn opgaver</button>` : ""}<button type="button" data-do="up">Nyttigt</button><button type="button" data-do="down">Vis mindre af det her</button></div></article>`;
+    <div class="rx-more" hidden><p>Kommer fra: ${esc(x.why)}</p>${x.alt ? `<button type="button" data-do="alt">${esc(x.alt.label)}</button>` : ""}${x.task ? `<button type="button" data-do="tasks">Åbn opgaver</button>` : ""}<button type="button" data-do="up">Nyttigt</button><button type="button" data-do="down">Vis mindre af det her</button></div></article>`;
 }
 const rows = (xs, cur) => `<ul class="rx-list">${xs.map((x) => `<li><button type="button" class="rx-row t-${toneOf(x)}" data-pick="${esc(x.key)}" ${x.key === cur ? 'aria-current="true"' : ""}><i></i><span><b>${esc(x.title)}</b><small>${esc(x.sub)}</small></span></button></li>`).join("")}</ul>`;
 
@@ -146,4 +154,56 @@ export function pageBodyHtml(day, cur, { sources = [], loading = false, dir = ""
       ${!loading && off.length ? `<p>Ikke med: ${esc(off.map((i) => i.navn).join(", "))}. <button type="button" data-do="connect">Se forbindelser</button></p>` : ""}
       ${day.skjult ? `<p>${day.skjult} skjult til i morgen. <button type="button" data-do="unhide">Vis igen</button></p>` : ""}
       ${day.mindre.length ? `<p>Viser mindre af: ${esc(day.mindre.map((k) => KINDS[k] || k).join(", "))}. <button type="button" data-do="reset">Nulstil</button></p>` : ""}</footer>`;
+}
+
+// ---------------- Cockpit: de fire målere ved kernen og samtalen med Jarvis på forsiden ----------------
+// Kun rigtige tal fra appens tilstand og serveren. Mangler et tal, vises måleren ikke – der gættes aldrig.
+const kort = (n) => { const v = Math.round(+n || 0), a = Math.abs(v);
+  return a >= 1e6 ? `${(v / 1e6).toLocaleString("da-DK", { maximumFractionDigits: 1 })} mio.` : a >= 10000 ? `${Math.round(v / 1000)}k` : a >= 1000 ? `${(v / 1000).toLocaleString("da-DK", { maximumFractionDigits: 1 })}k` : String(v); };
+
+/**
+ * Op til fire målere. srv = { mails, approvals } fra serveren (null = ikke hentet), online = er serveren forbundet,
+ * working = agenter der arbejder lige nu. → [{ key, label, value, unit, sub, tone, go, say }]. Ren funktion.
+ */
+export function gauges(s, now = new Date(), { mails = null, approvals = null, online = false, working = 0 } = {}) {
+  const k = computeKpis(s, now), out = [], tal = (n) => Math.round(n).toLocaleString("da-DK");
+  if ((s.business?.invoices || []).length) {   // uden fakturaer er der ingen omsætning at vise
+    const d = k.revenue.delta, ok = d != null && isFinite(d);
+    out.push({ key: "oms", label: "Omsætning", value: kort(k.revenue.value), unit: "kr.", sub: ok ? `${d >= 0 ? "▲" : "▼"} ${Math.abs(Math.round(d))} %` : "denne måned", tone: ok && d < 0 ? "warm" : "cool", go: "firma",
+      say: `Omsætning denne måned: ${tal(k.revenue.value)} kr.${ok ? ` ${d >= 0 ? "Op" : "Ned"} ${Math.abs(Math.round(d))} % mod sidste måned` : ""}` });
+    out.push({ key: "ude", label: "Udestår", value: kort(k.unpaid.value), unit: "kr.", sub: k.unpaid.overdue ? `${k.unpaid.overdue} over frist` : k.unpaid.count ? `${k.unpaid.count} ${k.unpaid.count === 1 ? "faktura" : "fakturaer"}` : "alt betalt", tone: k.unpaid.overdue ? "hot" : "cool", go: "firma",
+      say: `Udestående: ${tal(k.unpaid.value)} kr. ${k.unpaid.overdue ? `${k.unpaid.overdue} over frist` : ""}` });
+  }
+  out.push({ key: "opg", label: "Opgaver", value: String(k.tasks.open), unit: "", sub: k.tasks.late ? `${k.tasks.late} over frist` : "til tiden", tone: k.tasks.late ? "hot" : "cool", go: "tasks", say: `${k.tasks.open === 1 ? "1 åben opgave" : `${k.tasks.open} åbne opgaver`}. ${k.tasks.late ? `${k.tasks.late} over frist` : "Ingen over frist"}` });
+  const venter = Array.isArray(approvals) ? approvals.length : null;
+  if (venter || working) out.push({ key: "agt", label: "Agenter", value: String(venter || working), unit: "", sub: venter ? "venter på dig" : "arbejder nu", tone: venter ? "warm" : "cool", go: "agents", say: venter ? `${venter} venter på dit ja fra agenterne` : `${working} agenter arbejder` });
+  if (Array.isArray(mails)) { const u = mails.filter((m) => m.unread).length;
+    out.push({ key: "mail", label: "Mail", value: String(u), unit: "", sub: "ulæste", tone: "cool", go: "indbakke", say: `${u} ulæste mails` }); }
+  if (out.length < 4 && k.week.count) out.push({ key: "uge", label: "Vagter", value: String(k.week.count), unit: "", sub: "denne uge", tone: "cool", go: "firma", say: `${k.week.count} vagter de næste 7 dage` });
+  if (out.length < 4 && !online) out.push({ key: "srv", label: "Server", value: "–", unit: "", sub: "ikke forbundet", tone: "warm", go: "forbindelser", say: "Serveren er ikke forbundet" });
+  if (out.length < 4 && k.tasks.done14) out.push({ key: "lost", label: "Løst", value: String(k.tasks.done14), unit: "", sub: "på 14 dage", tone: "cool", go: "tasks", say: `${k.tasks.done14} opgaver løst på 14 dage` });
+  return out.slice(0, 4);
+}
+
+/** Målerne som HTML: to til venstre for kernen, to til højre. Hver er en knap, der åbner siden bag tallet. */
+export function gaugesHtml(list) {
+  const one = (g, side) => `<button type="button" class="ck-g t-${g.tone} ${side}" data-go="${esc(g.go)}" aria-label="${esc(`${g.say}. ${g.sub}`)}"><b>${esc(g.value)}${g.unit ? `<i>${esc(g.unit)}</i>` : ""}</b><span>${esc(g.label)}</span><small>${esc(g.sub)}</small></button>`;
+  const l = list.filter((_, i) => i % 2 === 0), r = list.filter((_, i) => i % 2 === 1);
+  return { left: l.map((g) => one(g, "l")).join(""), right: r.map((g) => one(g, "r")).join("") };
+}
+
+export const TALK_LABEL = { off: "Tryk på kernen, og tal med Jarvis", ready: "Tryk på kernen, når du vil sige noget", listening: "Jeg lytter – tal bare", hearing: "Jeg hører dig … tryk for at sende nu", thinking: "Tænker …", speaking: "Jarvis taler – tryk for at afbryde" };
+
+/**
+ * Samtalen på forsiden. live = { on, phase, du, jarvis } fra stemmen; typed = { du, jarvis, busy, pending } fra skrivefeltet.
+ * Stemmen vinder, mens den er i gang. → { label, html }. Ren funktion.
+ */
+export function talkHtml(live = {}, typed = null) {
+  const on = !!live.on, t = on ? { du: live.du, jarvis: live.jarvis, busy: live.phase === "thinking" } : typed;
+  const label = on ? TALK_LABEL[live.phase] || TALK_LABEL.listening : typed?.busy ? TALK_LABEL.thinking : TALK_LABEL.off;
+  if (!t || (!t.du && !t.jarvis)) return { label, html: "" };
+  return { label, html: `<div class="ck-talk" aria-live="polite">${t.du ? `<p class="du"><small>Du</small>${esc(t.du)}</p>` : ""}
+    <p class="ja"><small>Jarvis</small>${t.jarvis ? esc(t.jarvis) : `<span class="ck-dots" aria-label="Tænker"><i></i><i></i><i></i></span>`}</p>
+    ${t.pending ? `<p class="ck-note">Noget i svaret kræver dit ja. Det gør du i chatten.</p>` : ""}
+    <div class="ck-talk-acts">${on ? `<button type="button" data-talk="stop">Afslut samtalen</button>` : `<button type="button" data-talk="clear">Luk</button>`}<button type="button" data-talk="chat">Åbn i chatten</button></div></div>` };
 }

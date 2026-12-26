@@ -80,6 +80,8 @@ export const COLLECTIONS = {
     set: (s, v) => { const p = v.find((x) => x.id === "leadprofil"); if (p) { const { id, afvist, jagter, ...rest } = p; const l = (s.settings.leads ||= { list: [] }); l.profil = rest; l.afvist = Array.isArray(afvist) ? afvist : []; l.jagter = Array.isArray(jagter) ? jagter : []; } }, key: "settings", combine: combineLeadprofil },
   // Tegninger og 3D-huse (Tegning og Bordet gemmer dem her) – så et hus tegnet på telefonen kan åbnes på iPad'en
   cadDrawings: { get: (s) => s.settings.cadProjects || [], set: (s, v) => { s.settings.cadProjects = Array.isArray(v) ? v : []; }, key: "settings" },
+  // 3D-værkstedet: de modeller, der er gemt i samlingen
+  print3d: { get: (s) => s.settings.print3d?.lib || [], set: (s, v) => { (s.settings.print3d ||= {}).lib = Array.isArray(v) ? v : []; }, key: "settings" },
   // Bordet: felterne (tegninger, grafer, billeder, tekst) – ligger i enhedens localStorage, så de læses og skrives direkte dér
   bord: { get: () => readBord().panels || [], set: (s, v) => writeBord(v), key: "bord", noSave: true },
   profile: { get: (s) => [{ id: "profile", ...(s.settings.profile || {}) }],
@@ -297,7 +299,7 @@ export async function syncAll(deps) {
 }
 
 // ---------------- Gendan fra sikkerhedskopi (serveren gemmer den forrige udgave, når meget forsvinder på én gang) ----------------
-export const NAVNE = { lab: "Engineering Lab", tasks: "Opgaver", conversations: "Samtaler", cadDrawings: "Tegninger og huse", bord: "Bordet", memories: "Minder", knowledge: "Viden", projects: "Projekter", folders: "Mapper", cadProjects: "Tegninger", runs: "Agentopgaver", meetings: "Møder", bills: "Regninger", cases: "Juridiske sager",
+export const NAVNE = { lab: "Engineering Lab", tasks: "Opgaver", conversations: "Samtaler", cadDrawings: "Tegninger og huse", print3d: "3D-modeller", bord: "Bordet", memories: "Minder", knowledge: "Viden", projects: "Projekter", folders: "Mapper", cadProjects: "Tegninger", runs: "Agentopgaver", meetings: "Møder", bills: "Regninger", cases: "Juridiske sager",
   ansog: "Ansøgninger", estates: "Ejendomme", alerts: "Kursalarmer", invest: "Investering", investhist: "Investering – historik", profile: "Profil", leads: "Leads", leadprofil: "Lead-indstillinger", jobsoeg: "Jobprofil", "business.customers": "Kunder", "business.employees": "Medarbejdere", "business.jobs": "Job",
   "business.invoices": "Fakturaer", "business.companies": "Firmaer", "business.quotes": "Tilbud", "business.expenses": "Udgifter" };
 
