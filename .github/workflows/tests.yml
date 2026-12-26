@@ -64,6 +64,7 @@ jobs:
         run: |
           python -m playwright install --with-deps chromium
           python lite/tests/arkitekt_ui.py
+          python lite/tests/analyse_ui.py
   # Engineering Lab: filerne læst af OpenCascade, ezdxf, openpyxl og pypdf, og hele forløbet i browseren med rigtig 3D
   lab:
     runs-on: ubuntu-latest

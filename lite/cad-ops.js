@@ -8,6 +8,7 @@ import * as F from "./finishes.js";
 import { levelView } from "./levels.js";
 import { skiftEtager } from "./nyetage.js";
 import { komponer } from "./vinduer.js";
+import { iSkabelon } from "./drej-hus.js";
 import { fjernUdearealer, foelgHuset, lavUdearealer, skiftUdemat } from "./udeareal.js";
 import { lignerVaeg, udfoerVaeg, vaegOps, vaegPrompt } from "./vaegtype-ret.js";
 import { addSiteElement, removeSiteElement } from "./site-elements.js";
@@ -21,6 +22,8 @@ const SIDES = { nord: "n", op: "n", top: "n", øverst: "n", oeverst: "n", n: "n"
 export const sideOf = (s) => SIDES[String(s || "").toLowerCase().replace(/væg(gen)?|side(n)?|[^a-zæøå]/g, "")] || null;
 const SIDE_NAME = { n: "nord", s: "syd", e: "øst", w: "vest" };
 
+/** Møblér efter rummenes navne. Et drejet hus møbleres, som skabelonen ville være blevet, og vendes med. */
+const moebler = (m, kun) => iSkabelon(m, (x) => ({ m: autoFurnish(x, namedRooms(x).filter((r) => !kun || r.navn === kun)) })).m;
 /** Rummene med entydige navne ("Værelse 1/2/3" fra vest mod øst, nord mod syd). */
 export function namedRooms(m) {
   let rooms = []; try { rooms = detectRooms(m); } catch {}
@@ -257,9 +260,9 @@ export function applyOp(model, op) {
       const r = op.rum ? need(op.rum) : null, inside = (it) => !r || (it.x >= r.bbox.x0 && it.x <= r.bbox.x1 && it.y >= r.bbox.y0 && it.y <= r.bbox.y1), before = (m.items || []).length;
       m.items = (m.items || []).filter((it) => it.type === "trappe" || !inside(it));
       if (kind === "rydmoebler") { if (before === m.items.length) throw new Error("Der står ingen møbler dér."); return { m, tekst: `${before - m.items.length} møbler fjernet${r ? " fra " + r.navn : ""}.` }; }
-      let out = autoFurnish(m, r ? [r] : rooms), n = (out.items || []).length - m.items.length;
+      let out = moebler(m, r?.navn), n = (out.items || []).length - m.items.length;
       // Hele huset: også de øvre etager, der har deres egen plan
-      if (!r) for (let k = 1; k < (m.floors || 1); k++) if (m.levels?.[k]?.walls) { const lv = autoFurnish({ ...levelView(m, k), items: [] }, namedRooms(levelView(m, k))).items || []; out = { ...out, levels: { ...out.levels, [k]: { ...out.levels[k], items: lv } } }; n += lv.length; }
+      if (!r) for (let k = 1; k < (m.floors || 1); k++) if (m.levels?.[k]?.walls) { const lv = moebler({ ...levelView(m, k), items: [] }).items || []; out = { ...out, levels: { ...out.levels, [k]: { ...out.levels[k], items: lv } } }; n += lv.length; }
       if (n <= 0) throw new Error(`Jeg ved ikke, hvordan ${r ? r.navn : "rummene"} skal indrettes – sig hvilke møbler der skal ind.`);
       return { m: out, tekst: `${r ? r.navn : "Huset"} er indrettet med ${n} møbler.` };
     }
@@ -339,7 +342,7 @@ export function applyOp(model, op) {
     if (kind === "etager") {
       const r = skiftEtager(m, op.antal, op); if (r.fejl) throw new Error(r.fejl); let ny = r.m;
       // Er stuen møbleret, møbleres den nye etage også
-      if (r.ny && (ny.items || []).filter((t) => t.type !== "trappe").length > 2) { const v = levelView(ny, 1); ny = { ...ny, levels: { ...ny.levels, 1: { ...ny.levels[1], items: autoFurnish(v, namedRooms(v)).items || [] } } }; }
+      if (r.ny && (ny.items || []).filter((t) => t.type !== "trappe").length > 2) { const v = levelView(ny, 1); ny = { ...ny, levels: { ...ny.levels, 1: { ...ny.levels[1], items: moebler(v).items || [] } } }; }
       return { m: ny, tekst: r.tekst };
     }
     if (["vaegtype", "nyvaeg", "autovaegtyper"].includes(kind)) return udfoerVaeg(m, { ...op, op: kind }, { need, wallsOnSide, sideOf });
