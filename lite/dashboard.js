@@ -40,6 +40,7 @@ import { cardTarget, openCardPage } from "./card-page.js";
 import { DETAIL, mountDetail } from "./widget-detail.js";
 import { haptic } from "./native.js";
 import { panelLayout } from "./command.js";
+import { mountDayHome } from "./day-ui.js";
 import { runningVersion } from "./update.js";
 import { LIB } from "./widget-lib.js";
 import { HEIGHTS, defaultSize } from "./dash-layout.js";
@@ -251,14 +252,31 @@ export function renderDashboard(mount, { go }) {
     body: `<p>Jarvis kan selv finde vejret der hvor du er, elprisen i dit område, dit GitHub-projekt og dine tal – og lægge det på her.</p><button class="btn sm" id="wlBuild" type="button">Byg min forside</button><button class="btn ghost sm" id="wlPick" type="button">Vælg selv</button>` }) : "";
   const promo = homeCardHTML() || newsCardHTML(state.settings.newsSeen, 1) || wlHTML;
   host.innerHTML = `
-    <section class="dash-head has-hud pro">
-      <div class="dash-hud" id="dashHud" aria-hidden="false"></div>
-      <div class="dash-text">
-      <div class="dash-date">${esc(date)}${editing ? "" : `<button type="button" class="dash-tilpas" data-editdash>✎ Tilpas</button>`}</div>
-      <h1 class="dash-lead">${esc(h.lead)} <span class="dash-body">${esc(h.body)}</span></h1>
-      ${pills.length ? `<div class="dash-pills">${pills.map((x) => `<button type="button" class="pill ${x.tone}" data-go="${x.go}">${esc(x.text)}</button>`).join("")}</div>` : `<div class="dash-pills"><span class="pill ok">Intet presserende</span></div>`}
-      <div class="hud-legend" id="hudLegend"></div>
-      <div class="sysbar" id="sysbar" aria-live="off"></div>
+    ${editing ? `<section class="dash-head has-hud pro">
+          <div class="dash-hud" id="dashHud" aria-hidden="false"></div>
+          <div class="dash-text">
+          <div class="dash-date">${esc(date)}</div>
+          <h1 class="dash-lead">${esc(h.lead)} <span class="dash-body">${esc(h.body)}</span></h1>
+          ${pills.length ? `<div class="dash-pills">${pills.map((x) => `<button type="button" class="pill ${x.tone}" data-go="${x.go}">${esc(x.text)}</button>`).join("")}</div>` : `<div class="dash-pills"><span class="pill ok">Intet presserende</span></div>`}
+          <div class="hud-legend" id="hudLegend"></div>
+          <div class="sysbar" id="sysbar" aria-live="off"></div>
+          <form class="cmdbar" id="cmdbar" role="search">
+            ${icon("search", "ic cmd-ic")}
+            <input id="cmdIn" type="text" autocomplete="off" enterkeyhint="send" aria-label="Spørg Jarvis eller skriv hvad du vil se på forsiden"
+              placeholder="Spørg Jarvis"/>
+            <button type="button" class="cmd-mic cmd-3d" id="kcGo" aria-label="Åbn Kontrolcenteret" title="Kontrolcenter: hele Jarvis på én skærm">${icon("pulse")}</button>
+            <button type="button" class="cmd-mic cmd-3d" id="holoGo" aria-label="Åbn Holo-rummet (3D)" title="Holo-rum: dine kort i 3D">${icon("cube")}</button>
+            <button type="button" class="cmd-mic" data-go="voice" aria-label="Tal med Jarvis">${icon("mic")}</button>
+          </form>
+          <div class="dash-actions">
+            <button class="btn ghost sm" id="dashAdd">+ Tilføj kort</button>
+            <button class="btn ghost sm" id="dashEdit">${editing ? "Færdig" : "Tilpas"}</button>
+          </div>
+          </div>
+        </section>` : `<section class="rx" id="rxHome" aria-label="Din dag">
+      <div class="rx-top"><h1>${esc(h.lead.replace(/\.$/, ""))}</h1><span>${esc(date)}</span><button type="button" class="rx-edit" data-editdash>Tilpas</button></div>
+      <div class="rx-stage"><div data-rx="ring"></div><div class="rx-orb" id="dashHud"></div></div>
+      <div data-rx="body"></div>
       <form class="cmdbar" id="cmdbar" role="search">
         ${icon("search", "ic cmd-ic")}
         <input id="cmdIn" type="text" autocomplete="off" enterkeyhint="send" aria-label="Spørg Jarvis eller skriv hvad du vil se på forsiden"
@@ -267,12 +285,7 @@ export function renderDashboard(mount, { go }) {
         <button type="button" class="cmd-mic cmd-3d" id="holoGo" aria-label="Åbn Holo-rummet (3D)" title="Holo-rum: dine kort i 3D">${icon("cube")}</button>
         <button type="button" class="cmd-mic" data-go="voice" aria-label="Tal med Jarvis">${icon("mic")}</button>
       </form>
-      <div class="dash-actions">
-        <button class="btn ghost sm" id="dashAdd">+ Tilføj kort</button>
-        <button class="btn ghost sm" id="dashEdit">${editing ? "Færdig" : "Tilpas"}</button>
-      </div>
-      </div>
-    </section>
+    </section>`}
     ${!editing ? resumeHTML() : ""}
     ${!editing ? promo : ""}
 
@@ -286,6 +299,7 @@ export function renderDashboard(mount, { go }) {
       ${editing ? "" : `<div class="dash-foot"><button type="button" class="btn sub" data-editdash>✎ Tilpas forsiden</button><button type="button" class="btn sub" data-addcard>+ Tilføj kort</button></div>
       <p class="dash-hint muted">Tryk på et kort for at åbne det · hold fingeren på det for at flytte, ændre størrelse eller fjerne det.<br><span class="dash-ver">Jarvis ${runningVersion() ? "v" + runningVersion() : ""}</span></p>`}`;
   wire(l);
+  if (!editing) mountDayHome(host.querySelector("#rxHome"), { go: nav });
   host.querySelector("#wnClose")?.addEventListener("click", () => { state.settings.newsSeen = newestId(); save("settings"); renderDashboard(host, { go }); });
   host.querySelectorAll("[data-wn-go]").forEach((b) => (b.onclick = () => go?.(b.dataset.wnGo)));
   $$(".dash-panel", host).forEach((p, i) => p.style.setProperty("--i", i));
@@ -492,9 +506,9 @@ function wire(l) {
   $$("[data-go]", host).forEach((b) => (b.onclick = () => nav(b.dataset.go)));
   wireResume();
   $$("[data-chat]", host).forEach((b) => (b.onclick = () => { state.settings.currentConv = b.dataset.chat; save("settings"); nav("chat"); }));
-  $("#dashEdit").onclick = () => { editing = !editing; redraw(); };
+  ($("#dashEdit") || {}).onclick = () => { editing = !editing; redraw(); };
   $$("[data-editdash]", host).forEach((b) => (b.onclick = () => { editing = true; redraw(); window.scrollTo({ top: Math.max(0, ($("#dashGrid")?.getBoundingClientRect().top || 0) + scrollY - 140), behavior: "smooth" }); }));
-  $("#dashAdd").onclick = () => openForside(nav);
+  ($("#dashAdd") || {}).onclick = () => openForside(nav);
   $("#cmdbar")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const inp = $("#cmdIn"), text = inp.value.trim();
@@ -989,7 +1003,9 @@ function startHud() {
   hud?.destroy(); clearInterval(hudTick);
   const el = $("#dashHud");
   if (!el) return;
-  let rings = hudRings(state);
+  // På den nye forside er reaktorens segmenter dagens ting – kuglens egne ringe ville bare være pynt
+  const plain = el.classList.contains("rx-orb");
+  let rings = plain ? [] : hudRings(state);
   const mount = mountOrb;
   hud = mount(el, { rings, mode: Pulse.pulse.state, onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, onHold: () => nav?.("voice") });
   legend(rings);
@@ -999,7 +1015,7 @@ function startHud() {
     if (!el.isConnected) { hud?.destroy(); hud = null; return clearInterval(hudTick); }
     sysbar();
   }, 1000);
-  if (isConnected()) serverDevices.list().then((ds) => {
+  if (!plain && isConnected()) serverDevices.list().then((ds) => {
     const active = ds.filter((d) => d.status === "active");
     if (!active.length || !el.isConnected) return;
     rings = hudRings(state, active.some((d) => d.online));
