@@ -20,6 +20,15 @@ export function aendring(fra, til) {
   return null;
 }
 
+// Åbninger, der vender ind mod rummet – virker også i skrå vægge (et punkt lige inden for åbningen ligger i rummet)
+function aabningerVed(m, r) {
+  const R = r.rects?.length ? r.rects : [r.bbox], i = (x, y) => R.some((q) => x > q.x0 - 60 && x < q.x1 + 60 && y > q.y0 - 60 && y < q.y1 + 60), ud = [];
+  for (const w of m.walls || []) { let g; try { g = wallGeom(w); } catch { continue; } const t = (w.thickness || 300) / 2 + 250;
+    for (const o of w.openings || []) { const x = w.x1 + g.ux * o.pos, y = w.y1 + g.uy * o.pos; if (i(x + g.nx * t, y + g.ny * t) || i(x - g.nx * t, y - g.ny * t)) ud.push({ ...o, ydre: w.type !== "int" }); } }
+  return ud;
+}
+const glasVed = (m, r) => Math.round(aabningerVed(m, r).filter((o) => o.ydre).reduce((a, o) => a + (o.width * (o.type === "door" ? (o.glas ? o.height * 0.7 : 0) : o.height)) / 1e6, 0) * 100) / 100;
+
 // Vægender, der ikke rører en anden væg
 function loeseEnder(m) {
   const W = m.walls || [], ud = [];
@@ -35,7 +44,7 @@ function loeseEnder(m) {
  * Hvert forslag: { id, tekst, hvorfor, linjer: [[a, b]], boks, brug(m) → ny model }.
  */
 export function naesteSkridt(m, k = {}) {
-  const ud = [], vaeg = k.vaeg || E.addWall, maks = k.maks || 4, W = m?.walls || [];
+  const ud = [], vaeg = k.vaeg || ((mm, a, b, type, opt) => E.addWall(mm, a, b, type, undefined, opt)), maks = k.maks || 4, W = m?.walls || [];
   const add = (f) => { if (!ud.some((q) => q.id === f.id)) ud.push(f); };
 
   // Midt i en række vægge: luk rummet
@@ -43,12 +52,12 @@ export function naesteSkridt(m, k = {}) {
     const s = k.start, c = k.chainStart, type = k.tool, lige = Math.abs(s[0] - c[0]) < 1 || Math.abs(s[1] - c[1]) < 1;
     // Den væg, der ender her, fortæller hvilken vej hjørnet skal gå (ikke tilbage hen over den selv)
     const sidste = W.find((w) => dist([w.x2, w.y2], s) < 1 || dist([w.x1, w.y1], s) < 1), vandret = sidste ? Math.abs(sidste.y1 - sidste.y2) < 1 : true;
-    const hj = vandret ? [s[0], c[1]] : [c[0], s[1]], pkt = lige ? [s, c] : [s, hj, c];
+    const hj = vandret ? [s[0], c[1]] : [c[0], s[1]], pkt = lige || k.skraa ? [s, c] : [s, hj, c];   // med skrå vægge slået til lukkes der med én væg lige hjem
     // Går vejen tilbage hen over en væg, der allerede står der (kun én væg tegnet), er der intet rum at lukke
     const daekket = (p, q) => W.some((w) => { let g; try { g = wallGeom(w); } catch { return false; } const af = (z) => Math.abs((z[0] - w.x1) * g.nx + (z[1] - w.y1) * g.ny), t = (z) => (z[0] - w.x1) * g.ux + (z[1] - w.y1) * g.uy; return af(p) < 5 && af(q) < 5 && Math.min(t(p), t(q)) < g.len - 5 && Math.max(t(p), t(q)) > 5; });
     if (pkt.every((p, i) => i === 0 || (dist(p, pkt[i - 1]) >= E.MIN_WALL && !daekket(pkt[i - 1], p)))) {
       add({ id: "luk", tekst: "Luk rummet", hvorfor: lige ? `En væg på ${dk(dist(s, c) / 1000, 2)} m tilbage til start` : "To vægge tilbage til start", linjer: pkt.slice(1).map((p, i) => [pkt[i], p]), luk: true,
-        brug: (mm) => { let n = mm; for (let i = 1; i < pkt.length; i++) n = vaeg(n, pkt[i - 1], pkt[i], type); return n; } });
+        brug: (mm) => { let n = mm; for (let i = 1; i < pkt.length; i++) n = vaeg(n, pkt[i - 1], pkt[i], type, k.skraa && !lige ? { skraa: true } : undefined); return n; } });
     }
     return ud;
   }
@@ -90,7 +99,7 @@ export function naesteSkridt(m, k = {}) {
   for (const r of [...rum].sort((a, b) => taet(a) - taet(b))) {
     if (ud.length >= maks) break;
     if (UDEN_DOER_OK.test(r.navn)) continue;
-    const naboer = rum.filter((o) => o !== r), harDoer = outerDoor(m, r) || naboer.some((o) => doorBetween(m, r, o) || doorBetween(m, o, r));
+    const naboer = rum.filter((o) => o !== r), harDoer = outerDoor(m, r) || naboer.some((o) => doorBetween(m, r, o) || doorBetween(m, o, r)) || aabningerVed(m, r).some((o) => o.type === "door");
     if (!harDoer) {
       // Helst en dør til gang/entré, ellers til det største naborum, ellers ud til det fri
       const valg = [...naboer].sort((a, b) => (/gang|entr|forstue|fordeling/i.test(b.navn) - /gang|entr|forstue|fordeling/i.test(a.navn)) || b.area - a.area);
@@ -108,10 +117,10 @@ export function naesteSkridt(m, k = {}) {
     }
     const ude = outerSides(m, r), ophold = OPHOLD.test(r.navn) || (UNAVNGIVET.test(r.navn) && r.area >= 7);
     if (ophold && ude.length) {
-      const glas = roomGlass(m, r), krav = r.area * 0.1;
+      const glas = Math.max(roomGlass(m, r), glasVed(m, r)), krav = r.area * 0.1;
       if (glas < krav - 0.05) {
-        const bredde = Math.max(600, Math.min(2400, Math.ceil(((krav - glas) / 1.2) * 10) * 100)), side = ude.includes("syd") ? "syd" : ude[0], op = { op: "vindue", rum: r.navn, side, bredde };
-        if (!applyOp(m, op).fejl) add({ id: `lys-${r.navn}`, tekst: `Vindue på ${Math.round(bredde / 10)} cm i ${UNAVNGIVET.test(r.navn) ? "rummet" : r.navn} mod ${side}`, hvorfor: `${dk(glas)} m² glas til ${dk(r.area)} m² gulv – der skal ca. ${dk(krav)} m² til`, boks: r.bbox, brug: (mm) => { const t = applyOp(mm, op); if (t.fejl) throw new Error(t.fejl); return t.m; } });
+        const bredde = Math.max(600, Math.min(2400, Math.ceil(((krav - glas) / 1.2) * 10) * 100)), sider = [...ude].sort((x, y) => (y === "syd") - (x === "syd")), side = sider.find((sd) => !applyOp(m, { op: "vindue", rum: r.navn, side: sd, bredde }).fejl), op = { op: "vindue", rum: r.navn, side, bredde };   // helst mod syd, ellers den første side med plads
+        if (side) add({ id: `lys-${r.navn}`, tekst: `Vindue på ${Math.round(bredde / 10)} cm i ${UNAVNGIVET.test(r.navn) ? "rummet" : r.navn} mod ${side}`, hvorfor: `${dk(glas)} m² glas til ${dk(r.area)} m² gulv – der skal ca. ${dk(krav)} m² til`, boks: r.bbox, brug: (mm) => { const t = applyOp(mm, op); if (t.fejl) throw new Error(t.fejl); return t.m; } });
       }
     }
   }

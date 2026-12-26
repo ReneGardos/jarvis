@@ -1,6 +1,7 @@
 # Changelog
 
-## App v441 – Tegning: lagvisninger, forslag der lærer, og flere næste skridt
+## App v441 – Tegning: skrå vægge (første udgave), lagvisninger og forslag der lærer
+- **Skrå vægge:** slå "Kun vandret og lodret" fra under Lag, og vægge beholder deres vinkel. Retningen låser på hele 15°, når du er tæt på, og vinklen står ved siden af længden, mens du tegner. Skriv `@4000<37` for en præcis vinkel. Frihånd og "Luk rummet" følger med. Plan, rum, arealer, 3D og dagslys regner rigtigt. **Facader, snit og tagplan viser skrå vægge som husets ydre firkant** – tjeklisten siger det, når huset har skrå vægge.
 - **Lagvisninger** (Lag → Visning): Alt, Myndighed, Arbejde, Indretning og Rent sætter lagene med ét tryk. Gem dine egne med "＋ Gem" (fx El-plan). Det valgte huskes.
 - **Forslagene lærer:** det, du plejer at bruge, kommer først. Afviser du samme slags forslag tre gange uden at bruge det, kommer det ikke igen (slå "Forslag til næste skridt" fra og til for at begynde forfra).
 - **Nye forslag:** "Kald rummet Bad/Værelse/Stue …" til rum uden navn (gættet ud fra størrelsen), og "Indret Stue" til navngivne rum uden møbler.

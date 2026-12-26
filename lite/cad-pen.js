@@ -53,7 +53,7 @@ function paaVaeg(m, p, tol) {
  *   { slags: "vaeg", a, b, type }  { slags: "kaede", pts, type, lukket }  { slags: "rum", a, b, type }
  *   { slags: "doer", i, pos }      { slags: "vindue", i, pos, bredde }    { slags: "slet", vaegge: [i], aabninger: [[i, j]] }
  */
-export function genkend(pts, m, { px = 10 } = {}) {
+export function genkend(pts, m, { px = 10, skraa = false } = {}) {
   if (!Array.isArray(pts) || pts.length < 2) return null;
   const L = laengde(pts), b = boks(pts), diag = Math.hypot(b.w, b.h);
   if (L < 14 * px) return null;
@@ -94,6 +94,12 @@ export function genkend(pts, m, { px = 10 } = {}) {
   let rene = ud.filter((p, i) => i === 0 || dist(p, ud[i - 1]) >= Math.max(250, 8 * px));
   if (rene.length < 2) return null;
 
+  // Skrå vægge slået til: en lige streg, der tydeligt ikke er vandret eller lodret, beholder sin vinkel (15° ad gangen)
+  if (skraa && hj.length === 2) {
+    const [p0, q0] = hj, v = ((Math.atan2(q0[1] - p0[1], q0[0] - p0[0]) * 180) / Math.PI + 360) % 360, n = Math.round(v / 15) * 15;
+    if (n % 90 !== 0 && dist(p0, q0) >= 600) { const a = paaVaeg(m, p0, tol), L = R(dist(p0, q0), 50), r = (n * Math.PI) / 180, b = [Math.round(a[0] + Math.cos(r) * L), Math.round(a[1] + Math.sin(r) * L)];
+      return { slags: "vaeg", a, b, skraa: true, type: inde(hus, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], -tol) ? "int" : "ext" }; }
+  }
   if (rene.length === 2) {
     const [p, q] = rene, len = dist(p, q), vandret = Math.abs(q[0] - p[0]) >= Math.abs(q[1] - p[1]), midt = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
     for (const [i, w] of (m?.walls || []).entries()) {
@@ -126,9 +132,9 @@ export function genkend(pts, m, { px = 10 } = {}) {
  * Udfør det, stregen blev forstået som. Returnerer { m, tekst }. Kaster en fejl med en almindelig sætning, hvis det ikke kan lade sig gøre.
  * `vaeg(m, a, b, type)` og `firkant(m, a, b, type)` kan gives med, så tegnefladen bruger sine egne vægtyper.
  */
-export function udfoer(m, g, { vaeg = E.addWall, firkant = E.addRect } = {}) {
+export function udfoer(m, g, { vaeg = (mm, a, b, type, opt) => E.addWall(mm, a, b, type, undefined, opt), firkant = E.addRect } = {}) {
   if (!g) throw new Error("Det forstod jeg ikke – tegn en streg, en firkant eller en kort streg hen over en væg.");
-  if (g.slags === "vaeg") return { m: vaeg(m, g.a, g.b, g.type), tekst: `${g.type === "int" ? "Indervæg" : "Ydervæg"} ${dk(dist(g.a, g.b))} m` };
+  if (g.slags === "vaeg") return { m: vaeg(m, g.a, g.b, g.type, g.skraa ? { skraa: true } : undefined), tekst: `${g.type === "int" ? "Indervæg" : "Ydervæg"} ${dk(dist(g.a, g.b))} m` };
   if (g.slags === "kaede") { let n = m, antal = 0; for (let i = 1; i < g.pts.length; i++) { if (dist(g.pts[i], g.pts[i - 1]) < E.MIN_WALL) continue; n = vaeg(n, g.pts[i - 1], g.pts[i], g.type); antal++; } if (!antal) throw new Error("Stregen var for kort til en væg."); return { m: n, tekst: `${antal} ${g.type === "int" ? "indervægge" : "ydervægge"}${g.lukket ? " – lukket" : ""}` }; }
   if (g.slags === "rum") return { m: firkant(m, g.a, g.b, g.type), tekst: `Rum ${dk(Math.abs(g.b[0] - g.a[0]))} × ${dk(Math.abs(g.b[1] - g.a[1]))} m` };
   if (g.slags === "doer") return { m: E.addOpening(m, g.i, g.pos, "door", { width: 900 }), tekst: "Dør 90 cm" };

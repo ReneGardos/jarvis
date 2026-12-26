@@ -26,7 +26,7 @@ import * as VU from "./vaegtype-ui.js";
 import * as NS from "./cad-naeste.js";
 import * as PEN from "./cad-pen.js";
 import * as LAGV from "./cad-lag.js";
-import { fangMere } from "./cad-fang.js";
+import { fangMere, polar } from "./cad-fang.js";
 
 const I = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const TOOLS = [
@@ -198,7 +198,8 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     if (!snapKind && tool !== "select" && tool !== "pan" && tool !== "pen" && tool !== "multi") { const f = fangMere(p, model(), { tol: 12 * pxToMm(), fra: start, spor: layers.spor }); if (f) { snapKind = f.kind; sporLinjer = f.spor; return f.p; } }
     return [s.x, s.y];
   };
-  const constrain = (p) => (start && orthoOn && (tool === "ext" || tool === "int" || tool === "linje") ? E.ortho(start, p) : p);
+  // Lige streger: vandret/lodret. Slået fra: skrå vægge og streger, 15° ad gangen, når man er tæt på en hel vinkel
+  const constrain = (p) => (start && (tool === "ext" || tool === "int" || tool === "linje") ? (orthoOn ? E.ortho(start, p) : polar(start, p).p) : p);
   // Vejledningen står på selve tegningen (før kun i kommandolinjen, som er skjult på telefon og iPad)
   const setPrompt = (t) => {
     const txt = t || (start ? nextPrompt() : PROMPT[tool]); promptEl.textContent = txt;
@@ -206,7 +207,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     planNaeste();
   };
   const closeFly = () => host.querySelectorAll(".pe-fly").forEach((f) => { f.hidden = true; f.previousElementSibling.setAttribute("aria-expanded", "false"); });
-  const nextPrompt = () => tool === "linje" ? "Næste punkt eller længde – tryk Færdig, når linjen slutter:" : tool === "frekt" || tool === "sky" ? "Modsat hjørne, eller bredde,højde:" : tool === "cirkel" ? "Radius – tryk eller skriv den:" : tool === "note" ? "Hvor skal teksten stå?" : tool === "rect" ? "Modsat hjørne, eller bredde,højde (fx 6000,4000):" : tool === "measure" ? "Andet punkt:" : "Næste punkt, længde (fx 4500) eller C for at lukke:";
+  const nextPrompt = () => tool === "linje" ? "Næste punkt eller længde – tryk Færdig, når linjen slutter:" : tool === "frekt" || tool === "sky" ? "Modsat hjørne, eller bredde,højde:" : tool === "cirkel" ? "Radius – tryk eller skriv den:" : tool === "note" ? "Hvor skal teksten stå?" : tool === "rect" ? "Modsat hjørne, eller bredde,højde (fx 6000,4000):" : tool === "measure" ? "Andet punkt:" : orthoOn ? "Næste punkt, længde (fx 4500) eller C for at lukke:" : "Næste punkt – fri vinkel, 15° ad gangen. Skriv fx @4000<45, eller C for at lukke:";
   // Ændringer springer ikke – tegningen glider fra det, der vises nu, til det nye (180 ms). Selve modellen er gemt med det samme.
   const roligt = matchMedia("(prefers-reduced-motion: reduce)").matches; let glidId = 0;
   const stopGlid = () => { if (glidId) { cancelAnimationFrame(glidId); glidId = 0; temp = null; } };
@@ -372,7 +373,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       if (tool === "ext" || tool === "int") {
         const len = Math.hypot(c[0] - start[0], c[1] - start[1]);
         preview = `<line class="pe-preview" x1="${start[0]}" y1="${-start[1]}" x2="${c[0]}" y2="${-c[1]}" stroke-width="${tool === "ext" ? (m.walls?.find((w) => w.type !== "int")?.thickness || 300) : 108}"/>`
-          + `<text class="pe-dyn" x="${(start[0] + c[0]) / 2}" y="${-(start[1] + c[1]) / 2 - 18 * s}" font-size="${14 * s}" text-anchor="middle">${Math.round(len)}</text>`;
+          + `<text class="pe-dyn" x="${(start[0] + c[0]) / 2}" y="${-(start[1] + c[1]) / 2 - 18 * s}" font-size="${14 * s}" text-anchor="middle">${Math.round(len)}${orthoOn ? "" : ` · ${String(polar(start, c).vinkel).replace(".", ",")}°`}</text>`;
       } else if (tool === "rect") {
         const x = Math.min(start[0], c[0]), y = Math.max(start[1], c[1]);
         preview = `<rect class="pe-rectprev" x="${x}" y="${-y}" width="${Math.abs(c[0] - start[0])}" height="${Math.abs(c[1] - start[1])}"/><text class="pe-dyn" x="${(start[0] + c[0]) / 2}" y="${-(start[1] + c[1]) / 2}" font-size="${14 * s}" text-anchor="middle">${Math.round(Math.abs(c[0] - start[0]))} × ${Math.round(Math.abs(c[1] - start[1]))}</text>`;
@@ -444,7 +445,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   });
 
   // ---------------- næste skridt, sporing og frihånd ----------------
-  const tegnVaeg = (mm, a, b, type) => (typeNu(type, mm) || type === "int" ? VR.tegnVaeg(mm, a, b, type, typeNu(type, mm)) : E.addWall(mm, a, b, type, mm.walls?.find((w) => w.type !== "int")?.thickness));
+  const tegnVaeg = (mm, a, b, type, opt) => (typeNu(type, mm) || type === "int" ? VR.tegnVaeg(mm, a, b, type, typeNu(type, mm), opt) : E.addWall(mm, a, b, type, mm.walls?.find((w) => w.type !== "int")?.thickness, opt));
   const tegnRum = (mm, a, b, type) => VR.tegnFirkant(mm, a, b, type, typeNu(type, mm), "midte", mm.walls?.find((w) => (w.type === "int") === (type === "int"))?.thickness);
   const NS_TOOLS = ["select", "ext", "int", "rect", "window", "door", "pen"]; let nsFokus = null;
   const alleForslag = () => [...forslag, ...aiForslag].filter((f) => !skjulte.has(f.id)).slice(0, 4);
@@ -455,7 +456,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     // Med et tegneværktøj i hånden vises kun det, der hører til det, man er i gang med – og de gamle forslag forsvinder med det samme
     const passer = (f) => (layers.items || NS.regel(f.id) !== "indret") && (tool === "select" || tool === "pen" || f.luk || /^(midt|jaevnt|magen)$/.test(NS.regel(f.id)));
     if (forslag.some((f) => !passer(f))) { forslag = forslag.filter(passer); visNaeste(); }
-    const regn = (tegn) => { try { forslag = NS.ranger(NS.naesteSkridt(get(), { tool, start, chainStart, sidste, vaeg: tegnVaeg, maks: 7 }), state.settings.cadVaner || {}).filter(passer).slice(0, 3); } catch (e) { console.warn("næste skridt:", e); forslag = []; } visNaeste(); if (tegn && host.isConnected) draw(); };
+    const regn = (tegn) => { try { forslag = NS.ranger(NS.naesteSkridt(get(), { tool, start, chainStart, sidste, vaeg: tegnVaeg, maks: 7, skraa: !orthoOn }), state.settings.cadVaner || {}).filter(passer).slice(0, 3); } catch (e) { console.warn("næste skridt:", e); forslag = []; } visNaeste(); if (tegn && host.isConnected) draw(); };
     if ((tool === "ext" || tool === "int") && start) regn(false); else nsT = setTimeout(() => regn(true), 160);
   }
   function visNaeste() {
@@ -698,12 +699,13 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   const kopier = () => { const r = DYN.kopier(get(), selected.item); if (r.fejl) return toast(r.fejl); if (commit(() => r.m, r.tekst)) { selected = { item: r.id }; draw(); } };
 
   // ---------------- handlinger ----------------
-  function placePoint(p) {
+  function placePoint(p, { praecis = false } = {}) {
     const m = get();
     if (tool === "ext" || tool === "int") {
       if (!start) { start = p; chainStart = p; setPrompt(); draw(); return; }
-      const end = orthoOn ? E.ortho(start, p) : p;
-      if (commit((mm) => typeNu(tool, mm) || tool === "int" ? VR.tegnVaeg(mm, start, end, tool, typeNu(tool, mm)) : E.addWall(mm, start, end, tool, m.walls?.find((w) => w.type !== "int")?.thickness))) {
+      // Et skrevet mål (@4000<37) bruges præcist; et tryk lægges på nærmeste hele vinkel, hvis det er tæt på
+      const end = orthoOn ? E.ortho(start, p) : praecis || (chainStart && Math.hypot(p[0] - chainStart[0], p[1] - chainStart[1]) < 1) || snapKind ? p : polar(start, p).p, fra = start;
+      if (commit((mm) => tegnVaeg(mm, fra, end, tool, orthoOn ? undefined : { skraa: true }))) {
         start = end;
         if (chainStart && Math.hypot(end[0] - chainStart[0], end[1] - chainStart[1]) < 1) { start = null; chainStart = null; toast("Lukket"); }
       }
@@ -925,7 +927,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     if (d.kind === "pen") {
       cancelAnimationFrame(penBillede); penBillede = 0; penPts = null;
       if (d.moved) { // forstå stregen og tegn den rigtigt; Fortryd tager det tilbage
-        const g = PEN.genkend(d.pts, get(), { px: pxToMm() }); let r = null;
+        const g = PEN.genkend(d.pts, get(), { px: pxToMm(), skraa: !orthoOn }); let r = null;
         try { r = PEN.udfoer(get(), g, { vaeg: tegnVaeg, firkant: tegnRum }); } catch (e) { toast(e.message); draw(); return; }
         commit(() => r.m, r.tekst); draw(); return;
       }
@@ -980,7 +982,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
         if (!r.rel) return placePoint([start[0] + r.p[0], start[1] + r.p[1]]);                 // "6000,4000" = bredde,højde
       }
       if (tool === "select" || tool === "pan" || tool === "erase") setTool("ext");
-      return placePoint(r.p);
+      return placePoint(r.p, { praecis: true });
     }
     if (r.kind === "length" && selected?.wall != null) { const m = get(), w = m.walls[selected.wall], g = wallGeom(w); return commit((mm) => E.moveEndpoint(mm, selected.wall, 2, [w.x1 + g.ux * r.value, w.y1 + g.uy * r.value], { orthoLock: orthoOn })); }
     if (r.kind === "edit" && selected?.det) { const id = selected.det, g = (fn) => { commit(fn); draw(); };
@@ -1064,6 +1066,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   function toggle(k) {
     if ((k === "ark" && !layers.ark && !(get().site?.grundPts?.length > 2)) || (k === "photo" && !layers.photo && !(get().site?.frame || get().site?.fotoFrame))) { toast(k === "ark" ? "Tegningen har ingen grund endnu – skriv adressen først" : "Tegningen har intet luftfoto endnu – skriv adressen først"); return onAdresse?.(); }
     if (k === "snap") snapOn = !snapOn; else if (k === "ortho") orthoOn = !orthoOn; else layers[k] = !layers[k];
+    if (k === "ortho") { setPrompt(); if (!orthoOn && !state.settings.cadSkraaSet) { state.settings.cadSkraaSet = true; save("settings"); toast("Skrå vægge er slået til. Facader, snit og tag viser dem ikke præcist endnu – se tjeklisten."); } }
     const on = k === "snap" ? snapOn : k === "ortho" ? orthoOn : layers[k];
     host.querySelector(`[data-tg="${k}"]`)?.classList.toggle("on", on);
     if (k === "naeste" || k === "spor" || k === "pen") { state.settings[{ naeste: "cadNaeste", spor: "cadSpor", pen: "cadPen" }[k]] = layers[k]; save("settings"); if (k === "naeste") { skjulte.clear(); if (layers.naeste) state.settings.cadVaner = {}; planNaeste(); } }

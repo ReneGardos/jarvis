@@ -31,8 +31,9 @@ export function ortho([x0, y0], [x1, y1]) {
   return Math.abs(x1 - x0) >= Math.abs(y1 - y0) ? [x1, y0] : [x0, y1];
 }
 
-export function addWall(m, p0, p1, type = "ext", thickness) {
-  const [x1, y1] = p0, [x2, y2] = ortho(p0, p1);
+/** Ny væg. Som standard lægges den vandret eller lodret; med { skraa: true } beholder den sin vinkel (første udgave af skrå vægge). */
+export function addWall(m, p0, p1, type = "ext", thickness, { skraa = false } = {}) {
+  const [x1, y1] = p0, [x2, y2] = skraa ? p1 : ortho(p0, p1);
   if (Math.hypot(x2 - x1, y2 - y1) < MIN_WALL) throw new Error(`En væg skal være mindst ${MIN_WALL} mm`);
   const n = clone(m);
   n.walls = n.walls || [];

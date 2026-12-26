@@ -4,6 +4,7 @@
 - Tegn to vægge i træk → "Luk rummet" (Tab på computer) tegner de to sidste.
 - Frihånd: en rystet streg bliver en lige væg; kruseduller hen over den sletter den igen.
 - Forslagene ligger ikke oven på andre knapper, er store nok til en finger og kan slås fra under Lag.
+- Skrå vægge: med "Kun vandret og lodret" slået fra beholder væggen sin vinkel og danner rum.
 - Lagvisninger (Myndighed, Arbejde, Indretning, Rent) sætter lagene med ét tryk og huskes.
 
 Kør:  python lite/tests/naeste_ui.py [mappe-til-skærmbilleder]
@@ -121,6 +122,14 @@ async def run(browser, name, w, h, touch):
     await ev("document.querySelector('[data-tg=grid]').click()"); await page.wait_for_timeout(200)
     assert (await ev(tilstand))[0] is None, (name, "et lag ændret i hånden skal slippe den faste visning")
     await ev("document.querySelector('[data-lv=alt]').click()"); await page.wait_for_timeout(300); assert (await ev(tilstand))[:3] == ["alt", True, True], (name, "alt", await ev(tilstand))
+    # 6. Skrå vægge: slå "Kun vandret og lodret" fra, og en væg på tværs af stuens hjørne beholder sin vinkel og danner et nyt rum
+    rum = lambda: ev("Promise.all([import('./core.js'), import('./cad-plan.js')]).then(([c, p]) => p.detectRooms(c.state.settings.cadModel).length)")
+    await ev("document.querySelector('.pe-show').open = false"); r0 = await rum(); n2 = await vaegge()
+    await ev("document.querySelector('[data-tg=ortho]').click()"); await vaerktoej("int"); await tryk((0, 5600)); await tryk((2400, 8000)); await vaerktoej("select"); await page.wait_for_timeout(300)
+    w = (await ev(MODEL))["walls"][-1]; assert await vaegge() == n2 + 1 and abs(w["x2"] - w["x1"]) > 500 and abs(w["y2"] - w["y1"]) > 500, (name, "væggen blev ikke skrå", w)
+    assert await rum() == r0 + 1, (name, "den skrå væg gav ikke et nyt rum", await rum(), r0); await shot("6-skraa")
+    await ev("document.querySelector('[data-tg=ortho]').click()"); await vaerktoej("int"); await tryk((5000, 6000)); await tryk((6500, 7000)); await vaerktoej("select")
+    w = (await ev(MODEL))["walls"][-1]; assert w["x1"] == w["x2"] or w["y1"] == w["y2"], (name, "med 'Kun vandret og lodret' slået til skal væggen være lige", w)
     assert await ev("document.documentElement.scrollWidth - innerWidth") <= 0, (name, "vandret scroll")
     assert not fejl, (name, fejl[:4]); await ctx.close(); print("OK", name)
 

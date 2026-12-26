@@ -154,3 +154,37 @@ test("fang: skæringerne regnes kun én gang pr. tegning", () => {
   const m = E.addWall(E.addWall(tom(), [0, 3000], [9000, 3000], "int"), [4000, 0], [4000, 7000], "int");
   assert.equal(skaeringer(m), skaeringer(m)); assert.notEqual(skaeringer(m), skaeringer(structuredClone(m)));
 });
+
+test("skrå vægge: addWall beholder vinklen, når det er slået til – ellers lægges væggen stadig lige", () => {
+  const lige = E.addWall(tom(), [0, 0], [3000, 2000]).walls[0]; assert.equal(lige.y2, 0, "som før: vandret");
+  const skraa = E.addWall(tom(), [0, 0], [3000, 2000], "ext", undefined, { skraa: true }).walls[0]; assert.deepEqual([skraa.x2, skraa.y2], [3000, 2000]);
+  assert.throws(() => E.addWall(tom(), [0, 0], [50, 50], "ext", undefined, { skraa: true }), /mindst/);
+});
+test("polar sporing: tæt på en hel vinkel låses retningen og længden rundes; ellers er vinklen fri", async () => {
+  const { polar } = await import("../cad-fang.js");
+  const a = polar([0, 0], [2950, 3060]); assert.equal(a.laast, true); assert.equal(a.vinkel, 45); assert.ok(Math.abs(a.p[0] - a.p[1]) < 0.2); assert.ok(Math.abs(Math.hypot(...a.p) - 4250) < 1);
+  assert.deepEqual(polar([1000, 1000], [5003, 1040]).p, [5000, 1000], "næsten vandret bliver vandret");
+  const f = polar([0, 0], [4000, 1500]); assert.equal(f.laast, false); assert.equal(f.vinkel, 20.6); assert.deepEqual(f.p, [4000, 1500]);
+  assert.equal(polar([0, 0], [0, -3000]).vinkel, 270);
+});
+test("skrå vægge med pen, i 'luk rummet', i forslag om lys og i tjeklisten", async () => {
+  const skraaStreg = streg([[500, 500], [3500, 3500]], 30);
+  const u = genkend(skraaStreg, tom(), { px: 10 }); assert.ok(u.a[0] === u.b[0] || u.a[1] === u.b[1], "uden skrå vægge rettes stregen til en akse");
+  const g = genkend(skraaStreg, tom(), { px: 10, skraa: true }); assert.equal(g.skraa, true); assert.ok(Math.abs((g.b[1] - g.a[1]) - (g.b[0] - g.a[0])) < 2, "45°");
+  const w = udfoer(tom(), g).m.walls[0]; assert.ok(Math.abs(w.x2 - w.x1) > 2500 && Math.abs(w.y2 - w.y1) > 2500);
+  assert.equal(genkend(streg([[0, 0], [5000, 150]]), tom(), { px: 10, skraa: true }).skraa, undefined, "en næsten vandret streg er stadig vandret");
+  // Luk rummet: med skrå vægge går den sidste væg lige hjem
+  let m = E.addWall(tom(), [0, 0], [6000, 0], "ext"); m = E.addWall(m, [6000, 0], [6000, 4000], "ext");
+  const luk = naesteSkridt(m, { tool: "ext", start: [6000, 4000], chainStart: [0, 0], skraa: true })[0]; assert.equal(luk.linjer.length, 1);
+  const tre = luk.brug(m); assert.equal(tre.walls.length, 3); assert.equal(detectRooms(tre).length, 1, "en trekant er et rum");
+  // Et vindue i en skrå ydervæg tæller som rummets glas
+  const W = (x1, y1, x2, y2, type = "ext") => ({ x1, y1, x2, y2, type, thickness: type === "ext" ? 300 : 108, openings: [] });
+  const hus8 = { ...tom(), walls: [W(0, 0, 3000, 0), W(3000, 0, 5000, 2000), W(5000, 2000, 5000, 4000), W(5000, 4000, 0, 4000), W(0, 4000, 0, 0)], labels: [{ x: 2000, y: 2000, text: "Stue" }] };
+  hus8.walls[0].openings.push({ type: "door", pos: 1500, width: 900, height: 2100, sill: 0 });
+  const foer = naesteSkridt(hus8, { maks: 8 }).find((q) => q.id === "lys-Stue"); assert.ok(foer, "uden vindue mangler stuen lys");
+  hus8.walls[1].openings.push({ type: "window", pos: 1400, width: 1800, height: 1300, sill: 800 });
+  assert.ok(!naesteSkridt(hus8, { maks: 8 }).some((q) => q.id === "lys-Stue"), "2,3 m² glas i den skrå væg er nok til 18 m²");
+  const { myndighedsTjek } = await import("../myndighed.js");
+  const p = myndighedsTjek(hus8).find((q) => q.id === "skraavaeg"); assert.equal(p.level, "warn"); assert.match(p.text, /1 væg er ikke vandret eller lodret/);
+  assert.ok(!myndighedsTjek(hus()).some((q) => q.id === "skraavaeg"));
+});
