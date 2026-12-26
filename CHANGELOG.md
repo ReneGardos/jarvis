@@ -1,5 +1,13 @@
 # Changelog
 
+## App v445 – Tegning: buede vægge og karnap i flere etager
+- **Buet væg** (Væg → Buet væg): tre tryk, og radius vises, mens du tegner. En lige væg kan bøjes med knappen "Bøj", og en bue rettes ved at trække i den eller gøres lige igen.
+- **Med ord:** "gør væggen mod øst buet med 1,5 m", "sæt en rund karnap på stuen mod syd", "rund hjørnet mod nordøst af med 2 m".
+- **Flere etager:** karnap, afskåret hjørne og buede vægge virker nu på huse med flere etager, og vinduerne ovenpå bliver, hvor de er.
+- **Rund tagflade:** taget følger buen uden grater og sprækker, og tagplanen viser den som én flade med ét areal.
+- **DXF:** to buer med samme centrum på væglaget læses som en buet væg.
+- **Rettet:** rum ved en karnap fik gulv uden for muren, dækket på 1. sal blev lidt for lille ved skrå vægge, og små karnapper kunne give en forkert skotrende tværs over huset.
+
 ## App v443 – Tegning: skrå vægge i alle vinkler
 - **Skrå væg** (Væg → Skrå væg): låser hver 15° og viser vinklen, mens du tegner. Vinklen kan også skrives på en valgt væg.
 - **Karnap og afskåret hjørne** med ord ("sæt en karnap på stuen mod syd, 3 m bred", "skær hjørnet mod nordøst af med 2 m") eller med knapper på en valgt ydervæg.

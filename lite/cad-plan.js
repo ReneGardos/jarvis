@@ -1,6 +1,7 @@
 // Plantegning som et rigtigt tegningsark: rum med navn og areal (fundet ud fra væggene), målkæder på alle facader
 // (åbninger, indervægge, samlet mål), snitlinjer, nordpil, målestok og titelfelt – til skærm og print i 1:100.
 // Rene funktioner (testes i node). Mål i mm, y opad.
+import { bueTekster } from "./bue-vaeg.js";
 import { forskyd, gering, harSkraa, harSkraaVaeg, iPolygon, rumPolygoner, skraaMaal } from "./fri-form.js";
 import { boks as detBoks, detaljeSVG, medNoter, synlige } from "./detalje.js";
 import { bounds, plan2d, wallGeom, stacked, annexRects } from "./cad.js";
@@ -269,6 +270,7 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
   }
   // Skrå vægge måles langs væggen
   for (const q of skraaMaal(m, 520 * kg)) { const f2 = fs * 0.62; parts.push(`<line x1="${q.a[0].toFixed(0)}" y1="${Y(q.a[1]).toFixed(0)}" x2="${q.b[0].toFixed(0)}" y2="${Y(q.b[1]).toFixed(0)}" stroke="#444" stroke-width="${lw * 0.6}"/>${[q.a, q.b].map((p) => `<line x1="${(p[0] - tk).toFixed(0)}" y1="${(Y(p[1]) + tk).toFixed(0)}" x2="${(p[0] + tk).toFixed(0)}" y2="${(Y(p[1]) - tk).toFixed(0)}" stroke="#222" stroke-width="${lw}"/>`).join("")}<text x="${q.x.toFixed(0)}" y="${(Y(q.y) - f2 * 0.35).toFixed(0)}" font-size="${f2.toFixed(0)}" fill="#222" text-anchor="middle" transform="rotate(${-q.rot} ${q.x.toFixed(0)} ${Y(q.y).toFixed(0)})">${q.l}</text>`); }
+  for (const q of bueTekster(m, 420 * kg)) parts.push(`<text x="${q.x.toFixed(0)}" y="${Y(q.y).toFixed(0)}" font-size="${(fs * 0.62).toFixed(0)}" fill="#222" text-anchor="middle" transform="rotate(${-q.rot} ${q.x.toFixed(0)} ${Y(q.y).toFixed(0)})">${q.t}</text>`);
   // Brugerens faste mållinjer
   for (const d of m.dims || []) {
     const L0 = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) || 1, nx = -(d.b[1] - d.a[1]) / L0, ny = (d.b[0] - d.a[0]) / L0, off = d.off ?? 600;
