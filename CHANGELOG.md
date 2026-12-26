@@ -1,6 +1,6 @@
 # Changelog
 
-## v440 – 3D-værksted: 3D-print bygget om fra bunden
+## v441 – 3D-værksted: 3D-print bygget om fra bunden
 
 - **Chat, der bygger:** beskriv en ting, så vokser den frem på printpladen, mens Jarvis bygger. Ret bagefter med ord: "gør finnerne blå", "lav to skruehuller på 4 mm", "flyt hjulene 5 mm op". Det meste sker uden AI og med det samme. Du kan også spørge: "hvad koster den?", "skal den have støtte?".
 - **Tryk på en del og ret kun den:** træk den på plads med fingeren, skift farve, størrelse og runde kanter, kopiér, eller brug den som hul. "Den" i chatten betyder den valgte del.
@@ -24,7 +24,7 @@
 - **Fortryd og gendan,** og "Gå tilbage hertil" ved hvert svar. 3MF med farver og STL.
 - Den gamle model fra "Med ord" er flyttet med. `print3d-words.js` er fjernet.
 - Kode: `lite/print3d-core.js` (regler), `lite/form3d-flade.js` (overflader), `lite/print3d-pro.js` (filer, deling, plade, tjek, AR), `lite/print3d-view.js` (scenen), `lite/print3d.js`, `lite/print3d.css`.
-=======
+
 ## App v440 – Stærkere hjerne til Jarvis' selvudvikling (NVIDIA)
 - Læg en gratis NVIDIA-nøgle ind under Konto → Nøgler, så skriver Jarvis sin egen kode med NVIDIAs store åbne kodemodeller i stedet for den lille Gemini-model. Jarvis vælger selv de bedste modeller i NVIDIAs katalog og falder tilbage til Gemini, hvis de er optaget.
 - NVIDIA bruges kun til selvudvikling (tjenesten er gratis, men kun til udvikling og afprøvning), ikke til chat og agenter.
