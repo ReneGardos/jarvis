@@ -3,6 +3,8 @@
 // Punkterne sættes på de rigtige vægge: aldrig i en døråbning, afbryderen ved dørens lukkeside, bordstik ved køkkenet.
 // Vejledende projektforslag – el skal udføres af autoriseret elinstallatør, og ventilation dimensioneres endeligt af montøren. Rene funktioner.
 import { itemBox } from "./cad-items.js";
+import { outerBox } from "./cad-plan.js";
+import { streetSide } from "./kloak.js";
 import { ark, esc, iRum, langsVaeg, naermestKant, omrids, rumAf, streg, underlag, vaegSider } from "./inst-grund.js";
 
 const VAAD = new Set(["bad", "toilet", "bryggers"]);
@@ -17,9 +19,10 @@ const rot = (ind) => (Math.atan2(ind[0], ind[1]) * 180) / Math.PI;   // symbolet
 export function elPlan(m) {
   const rooms = rumAf(m).filter((r) => r.kind !== "ude"), punkter = [], rum = [], traek = [], ting = m.items || [], udeSet = new Map();
   const put = (type, x, y, r, o = {}) => { const ri = rooms.indexOf(r), p = { id: `${type}-${ri}-${punkter.filter((q) => q.type === type && q.ri === ri).length}`, ri, type, x: Math.round(x), y: Math.round(y), rot: 0, rum: r?.name || "", ...o }; punkter.push(p); return p; };
+  const koekRum = rooms.find((r) => ting.some((t) => t.type === "koekken" && iRum(r, t.x, t.y)));   // køkkenet står kun ét sted, også når to rum hedder alrum
   for (const r of rooms) {
     const A = r.areal, k = r.kind, sider = vaegSider(m, r), her = ting.filter((t) => iRum(r, t.x, t.y)); let stik, lamper, faste = [];
-    const koek = her.find((t) => t.type === "koekken"), harKoek = k === "koekken" || k === "alrum";
+    const koek = her.find((t) => t.type === "koekken"), harKoek = k === "koekken" || (k === "alrum" && (koekRum ? koekRum === r : rooms.find((x) => x.kind === "alrum" || x.kind === "koekken") === r));
     if (k === "stue") { stik = Math.max(4, Math.ceil(A / 4)); lamper = Math.max(1, Math.round(A / 14)); }
     else if (k === "alrum") { stik = Math.max(5, Math.ceil(A / 4)); lamper = Math.max(2, Math.round(A / 12)); }
     else if (k === "koekken") { stik = 3; lamper = Math.max(1, Math.round(A / 8)); }
@@ -80,6 +83,11 @@ export function elPlan(m) {
   const erStik = (q) => q.type === "stik" || q.type === "bordstik", erAfb = (q) => q.type === "afbryder" || q.type === "kors";
   rum.forEach((r, i) => { const her = punkter.filter((q) => q.ri === i); r.stik = her.filter(erStik).length; r.lamper = her.filter((q) => q.type === "lampe").length; r.afbrydere = her.filter(erAfb).length; });
   for (const l of punkter.filter((q) => q.type === "lampe")) { const A = punkter.filter((q) => erAfb(q) && q.ri === l.ri); if (A.length) { const a = A.reduce((p, q) => (Math.hypot(q.x - l.x, q.y - l.y) < Math.hypot(p.x - l.x, p.y - l.y) ? q : p)); traek.push([[a.x, a.y], [l.x, l.y]]); } }
+  // Målerskab på ydervæggen ved tavlen og stikledning i jord ud mod vejen
+  let stik = null; if (tavle) { const k = naermestKant(omrids(m), [tavle.x, tavle.y]), ms = [Math.round(k.p[0] + k.n[0] * 140), Math.round(k.p[1] + k.n[1] * 140)], ob = outerBox(m), sd = streetSide(m, ob), g = m.site?.grundPts, ud = [Math.round(ms[0] + k.n[0] * 1400), Math.round(ms[1] + k.n[1] * 1400)];
+    const maal = sd === "S" ? [ud[0], g?.length >= 3 ? Math.min(...g.map((p) => p[1])) : ob.minY - 6000] : sd === "N" ? [ud[0], g?.length >= 3 ? Math.max(...g.map((p) => p[1])) : ob.maxY + 6000] : sd === "W" ? [g?.length >= 3 ? Math.min(...g.map((p) => p[0])) : ob.minX - 6000, ud[1]] : [g?.length >= 3 ? Math.max(...g.map((p) => p[0])) : ob.maxX + 6000, ud[1]];
+    const L2 = Math.hypot(maal[0] - ud[0], maal[1] - ud[1]) || 1, kort = L2 > 3000 ? [Math.round(ud[0] + ((maal[0] - ud[0]) / L2) * 3000), Math.round(ud[1] + ((maal[1] - ud[1]) / L2) * 3000)] : maal.map(Math.round);
+    stik = { ms, pts: [ms, ud, kort], tilSkel: maal.map(Math.round), m: Math.round((Math.hypot(ud[0] - ms[0], ud[1] - ms[1]) + Math.hypot(maal[0] - ud[0], maal[1] - ud[1])) / 100) / 10 }; }
   // Grupper: rummene fordeles zonevis (fra venstre mod højre), hvidevarer på egne grupper
   const tot = { stik: rum.reduce((q, r) => q + r.stik, 0), lamper: rum.reduce((q, r) => q + r.lamper, 0), afbrydere: rum.reduce((q, r) => q + r.afbrydere, 0) };
   const zone = [...rum].sort((a, b) => a.cx - b.cx), nStik = Math.max(2, Math.ceil(tot.stik / 12)), nLys = Math.max(1, Math.ceil(tot.lamper / 12)), grupper = [];
@@ -94,7 +102,7 @@ export function elPlan(m) {
     p.gruppe = p.type === "stik" || p.type === "bordstik" ? st : p.type === "lampe" || p.type === "afbryder" || p.type === "kors" ? ly : p.type === "fast" ? grupper.find((g) => g.art === "fast" && g.navn === p.navn && g.rum[0] === p.rum)?.nr ?? st : p.type === "udelampe" || p.type === "udestik" ? grUde : p.type === "roeg" ? grLys1 : undefined; }
   for (const r of rum) { r.gruppe = { lys: grupper.find((g) => g.art === "lys" && g.rum.includes(r.navn))?.nr, stik: grupper.find((g) => g.art === "stik" && g.rum.includes(r.navn))?.nr }; delete r.cx; }
   const noter = ["Tallet ved hvert punkt er gruppens nummer i tavlen.", "Sædvanlige monteringshøjder over gulv: stikkontakter 0,3 m, afbrydere 1,05 m, stik over køkkenbord 1,15 m.", "Alle grupper beskyttes af fejlstrømsafbryder (HPFI/HFI type A, 30 mA).", "Bad og toilet: kun materiel, der er godkendt til området (mindst IP44 nær bruser og håndvask), og ingen stik i bruseområdet.", "Røgalarmer tilsluttes 230 V og har batteri som reserve.", "Hovedsikring og stikledning fastlægges af elinstallatøren sammen med netselskabet (typisk 3 × 25 A; 35 A med varmepumpe eller ladeboks)."];
-  return { rum, punkter, traek, grupper, tavle, noter, rettet: (ret.slet?.length || 0) + Object.keys(ret.flyt || {}).length + (ret.ekstra?.length || 0), total: { ...tot, grupper: grupper.length, hpfi: grupper.length > 12 ? 2 : 1, roegalarmer: punkter.filter((q) => q.type === "roeg").length, ude: udeSet.size } };
+  return { rum, punkter, traek, grupper, tavle, stik, noter, rettet: (ret.slet?.length || 0) + Object.keys(ret.flyt || {}).length + (ret.ekstra?.length || 0), total: { ...tot, grupper: grupper.length, hpfi: grupper.length > 12 ? 2 : 1, roegalarmer: punkter.filter((q) => q.type === "roeg").length, ude: udeSet.size } };
 }
 
 /** Typer, man selv kan sætte ind på el-planen. */
@@ -168,7 +176,7 @@ export const SYM = {
 };
 const sym = (p) => `<g data-pid="${p.id || ""}" transform="translate(${p.x} ${-p.y}) rotate(${(p.rot || 0).toFixed(0)})">${(SYM[p.type] || SYM.stik)(p.tekst)}</g>${p.tekst && p.type !== "fast" && p.type !== "roeg" ? `<text x="${p.x + 150}" y="${-p.y - 150}" font-size="120" fill="#555">${esc(p.tekst)}</text>` : ""}${p.gruppe && p.type !== "tavle" ? (() => { const v = ((p.rot || 0) * Math.PI) / 180, paa = ["stik", "bordstik", "afbryder", "kors", "udestik"].includes(p.type), dx = paa ? Math.sin(v) * 400 : 190, dy = paa ? -Math.cos(v) * 400 : 215; return `<text x="${(p.x + dx).toFixed(0)}" y="${(-p.y + dy + 45).toFixed(0)}" font-size="125" text-anchor="middle" fill="#1f5fa8" font-weight="700">${p.gruppe}</text>`; })() : ""}`;
 const lille = (k, t) => ({ svg: `<g transform="scale(0.72) translate(0 ${k === "lampe" || k === "udelampe" || k === "fast" || k === "roeg" || k === "tavle" ? 0 : 110})">${SYM[k](k === "fast" ? "K" : "")}</g>`, t });
-const EL_SIG = [lille("stik", "Stikkontakt med jord"), lille("bordstik", "Dobbelt stik over bordplade"), lille("fast", "Fast tilslutning (hvidevarer, teknik)"), lille("lampe", "Lampeudtag i loft"), lille("afbryder", "Afbryder"), lille("kors", "Korrespondance (flere døre)"), lille("data", "Data-/antenneudtag"), lille("roeg", "Røgalarm, 230 V med batteri"), lille("udelampe", "Udvendig lampe, IP44"), lille("udestik", "Udvendigt stik, IP44"), lille("tavle", "Eltavle med HPFI")];
+const EL_SIG = [lille("stik", "Stikkontakt med jord"), lille("bordstik", "Dobbelt stik over bordplade"), lille("fast", "Fast tilslutning (hvidevarer, teknik)"), lille("lampe", "Lampeudtag i loft"), lille("afbryder", "Afbryder"), lille("kors", "Korrespondance (flere døre)"), lille("data", "Data-/antenneudtag"), lille("roeg", "Røgalarm, 230 V med batteri"), lille("udelampe", "Udvendig lampe, IP44"), lille("udestik", "Udvendigt stik, IP44"), lille("tavle", "Eltavle med HPFI"), { svg: `<rect x="-120" y="-85" width="240" height="170" fill="#fff" stroke="#111" stroke-width="20"/><text y="38" font-size="100" text-anchor="middle" font-weight="700">MS</text>`, t: "Målerskab ude, stikledning stiplet" }];
 const VENT_SIG = (v) => [{ svg: `<circle r="120" fill="#fff" stroke="#1d6fd6" stroke-width="30"/><path d="M-70 0H70M0 -70V70" stroke="#1d6fd6" stroke-width="30"/>`, t: v?.naturlig ? "Frisk luft, ventil i væg eller vindue (l/s)" : "Indblæsning (l/s)" }, { svg: `<circle r="120" fill="#fff" stroke="#c0392b" stroke-width="30"/><path d="M-70 0H70" stroke="#c0392b" stroke-width="30"/>`, t: v?.naturlig ? "Aftræk over tag (l/s)" : "Udsugning (l/s)" }, ...(v?.naturlig ? [] : [{ svg: `<rect x="-130" y="-130" width="260" height="260" rx="30" fill="#e8f1fb" stroke="#1d6fd6" stroke-width="26"/>`, t: v?.aggregat ? `Aggregat (${v.aggregat.rum})` : "Aggregat" }, ...(v?.kanaler?.length ? [{ svg: `<line x1="-200" y1="0" x2="200" y2="0" stroke="#1d6fd6" stroke-width="130" opacity=".28"/><line x1="-200" y1="0" x2="200" y2="0" stroke="#1d6fd6" stroke-width="14" stroke-dasharray="110 70"/>`, t: "Kanal i rigtig bredde, med Ø og l/s" }, { svg: `<rect x="-170" y="-95" width="340" height="190" fill="#fff" stroke="#1d6fd6" stroke-width="22"/><path d="M-170 95L170 -95" stroke="#1d6fd6" stroke-width="16"/>`, t: "Lyddæmper ved aggregatet" }] : [])])];
 
 /** Installationsplan som tegning: planen som gråt underlag, el-symboler og/eller ventilation. lag: { el, vent }. */
@@ -188,9 +196,10 @@ export function installSVG(m, el, vent, { lag = { el: true, vent: true }, title 
   if (lag.el && el) {
     for (const [a, b] of el.traek || []) { const mx = (a[0] + b[0]) / 2 + (b[1] - a[1]) * 0.12, my = (a[1] + b[1]) / 2 - (b[0] - a[0]) * 0.12; s += `<path d="M${a[0]} ${-a[1]}Q${mx.toFixed(0)} ${(-my).toFixed(0)} ${b[0]} ${-b[1]}" fill="none" stroke="#6b7280" stroke-width="12" stroke-dasharray="70 55"/>`; }
     s += el.punkter.map(sym).join("");
+    if (el.stik) { const [a, b, c] = el.stik.pts; s += streg(el.stik.pts, "#111", 30, "220 110") + `<rect x="${a[0] - 170}" y="${-a[1] - 120}" width="340" height="240" fill="#fff" stroke="#111" stroke-width="22"/><text x="${a[0]}" y="${-a[1] + 50}" font-size="130" text-anchor="middle" font-weight="700" fill="#111">MS</text><text x="${((b[0] + c[0]) / 2 + 200).toFixed(0)}" y="${(-(b[1] + c[1]) / 2).toFixed(0)}" font-size="${fs * 0.6}" fill="#111" paint-order="stroke" stroke="#fff" stroke-width="36">Stikledning i jord til skel · ${String(el.stik.m).replace(".", ",")} m</text>`; }
     if (el.tavle) s += `<text x="${el.tavle.x}" y="${-el.tavle.y + 330}" font-size="150" text-anchor="middle" font-weight="700" fill="#111">EL</text>`;
   }
   const sig = [...(lag.el && el ? EL_SIG : []), ...(lag.vent && vent ? [...(lag.el && el ? [{ h: "Ventilation" }] : []), ...VENT_SIG(vent)] : [])];
   const under = [lag.el && el && `El: ${el.total.stik} stik · ${el.total.lamper} lampeudtag · ${el.total.afbrydere} afbrydere · ${el.total.grupper} grupper · ${el.total.roegalarmer} røgalarm${el.total.roegalarmer === 1 ? "" : "er"}`, lag.vent && vent && `Ventilation: ${vent.system} · ${String(vent.krav_ls).replace(".", ",")} l/s (${vent.m3h} m³/h)`, "Forslag. El udføres af autoriseret elinstallatør. Ventilationen dimensioneres endeligt af montøren."].filter(Boolean);
-  return ark(m, s, { titel: title, sig, under, fs, bredSig: 22 }).replace("<svg ", '<svg class="cad-install" ');
+  return ark(m, s, { titel: title, sig, under, fs, bredSig: 22, ekstra: lag.el && el?.stik ? el.stik.pts : [] }).replace("<svg ", '<svg class="cad-install" ');
 }

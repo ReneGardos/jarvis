@@ -166,3 +166,12 @@ test("vand i bundt, gruppenumre på el-planen, regnvandsstrøm og omfangsdræn",
   assert.ok(kd.draen && kd.ledninger.filter((l) => l.type === "draen").length === 2 && kd.broende.some((b) => b.type === "draenbroend")); assert.ok(sewerQuantities(kd).total > sewerQuantities(k).total);
   const mm = { ...m, site: { ...m.site, kloak: kd } }; assert.match(kloakPlanSVG(mm), /Omfangsdræn Ø80/); assert.match(kloakPlanSVG(mm), /Drænbrønd/);
 });
+
+test("egne placeringer i kloakken, gulvvarmeslanger, målerskab og kun ét køkken", () => {
+  const m = skel(hus(2020)), k0 = sewerProposal(m), k1 = sewerProposal(m, { faskinePos: [7000, 21000], rbPos: [16000, 2000] }), k2 = sewerProposal(m, { faskinePos: [16000, 6000] });
+  assert.ok(k1.faskine.x === 7000 && k1.faskine.y === 21000 && k1.advarsler.length === 0 && k1.valg.faskinePos[0] === 7000); assert.notDeepEqual([k1.broende[0].x, k1.broende[0].y], [k0.broende[0].x, k0.broende[0].y]);
+  assert.match(k2.advarsler.join(" "), /mindst 5 m fra huset/); assert.equal(sewerProposal(m, { ...k1.valg, draen: true }).faskine.x, 7000); assert.equal(sewerProposal(m, { regn: "vej", faskinePos: [7000, 21000] }).faskine, null);
+  const g = vvsPlan(m, { varme: "gulv" }), svg = vvsSVG(m, g, { lag: { varme: true } }); assert.ok(g.varme.punkter.filter((p) => p.type === "kreds").every((p) => p.boks.x1 > p.boks.x0)); assert.ok((svg.match(/opacity="\.55"/g) || []).length >= 8);
+  const el = elPlan(m); assert.ok(el.stik && el.stik.m > 3 && el.stik.pts.length === 3); assert.match(installSVG(m, el, null, { lag: { el: true } }), />MS</);
+  assert.equal(el.rum.filter((r) => r.faste.some((f) => /400 V/.test(f))).length, 1, "komfuret står kun i ét rum");
+});

@@ -49,12 +49,12 @@ export function faskineMaal(tag_m2) {
  * → { ledninger: [{ type, pts, dim, fald, note, inde, bk: [opstrøms, nedstrøms] }], broende: [{ x, y, type, nr, dk, bk }], gennem: [{ x, y, bk, rum }],
  *     udluft: [{ x, y }], sanitet, stik, side, faskine, sum_qs, tag_m2, koter, advarsler[], forslag: true, note }
  */
-export function sewerProposal(m, { regn = "faskine", draen = false } = {}) {
+export function sewerProposal(m, { regn = "faskine", draen = false, faskinePos = null, rbPos = null } = {}) {
   if (!m?.walls?.length) return null;
   const ob = outerBox(m), O = omrids(m), side = streetSide(m, ob), g = m.site?.grundPts, n = RET[side], mid = [(ob.minX + ob.maxX) / 2, (ob.minY + ob.maxY) / 2], advarsler = [];
   const ring = ringSti(forskyd(O, 1000)), f = FALD.spildevand / 1000, ledninger = [], broende = [], gennem = [], udluft = [];
   // Rensebrønd ud for husets vejside (lidt forskudt fra midten, så den ikke står foran hoveddøren)
-  const langt = side === "S" || side === "N" ? [mid[0] + ob.w * 0.18, mid[1] + n[1] * (ob.d / 2 + 1000)] : [mid[0] + n[0] * (ob.w / 2 + 1000), mid[1] + ob.d * 0.18], tR = ring.tOf(langt), rb = pt(...ring.at(tR));
+  const langt = side === "S" || side === "N" ? [mid[0] + ob.w * 0.18, mid[1] + n[1] * (ob.d / 2 + 1000)] : [mid[0] + n[0] * (ob.w / 2 + 1000), mid[1] + ob.d * 0.18], tR = ring.tOf(rbPos || langt), rb = pt(...ring.at(tR));
   let toSkel = g?.length >= 3 ? rayToPoly(rb, n, g) : null; if (toSkel == null || toSkel > 40000) toSkel = 6000;
   const ud = Math.max(600, toSkel - 1000), sk = pt(rb[0] + n[0] * ud, rb[1] + n[1] * ud), stik = { x: r10(rb[0] + n[0] * toSkel), y: r10(rb[1] + n[1] * toSkel) };
   // Afløb i bygningen: sanitet pr. vådt rum → grenledninger til en stamme, der går vinkelret ud gennem nærmeste ydervæg
@@ -102,7 +102,9 @@ export function sewerProposal(m, { regn = "faskine", draen = false } = {}) {
     // 5 m fra huset og 2 m fra skel: prøv bagsiden først, så siderne
     const halv = (ret) => (ret[0] ? fas.b : fas.b) * 500, ok = (c) => naermestKant(O, c).d >= 5000 + fas.b * 500 - 1 && (!(g?.length >= 3) || (iPoly(g, c) && naermestKant(g, c).d >= 2000 + fas.b * 500 - 1));
     const kand = [back, ...["S", "N", "E", "W"].filter((s) => s !== back && s !== side), side].flatMap((s) => { const d = RET[s], base = [mid[0] + d[0] * (ob.w / 2), mid[1] + d[1] * (ob.d / 2)]; return [0, -0.3, 0.3].flatMap((sk2) => [5600, 7000, 9000].map((a) => ({ s, c: pt(base[0] + d[0] * (a + halv(d)) + (d[0] ? 0 : ob.w * sk2), base[1] + d[1] * (a + halv(d)) + (d[1] ? 0 : ob.d * sk2)) }))); });
-    const valgt = kand.find((k) => ok(k.c)) || kand[0]; if (!ok(valgt.c)) advarsler.push("Der er ikke plads til en faskine 5 m fra huset og 2 m fra skel. Vælg regnvand til vejen, eller en anden løsning efter aftale med kommunen.");
+    const egen = faskinePos ? { c: pt(...faskinePos), s: Math.abs(faskinePos[0] - mid[0]) / ob.w > Math.abs(faskinePos[1] - mid[1]) / ob.d ? (faskinePos[0] > mid[0] ? "E" : "W") : faskinePos[1] > mid[1] ? "N" : "S" } : null, valgt = egen || kand.find((k) => ok(k.c)) || kand[0];
+    if (egen && !ok(egen.c)) { const dh = naermestKant(O, egen.c).d - fas.b * 500, ds = g?.length >= 3 ? (iPoly(g, egen.c) ? naermestKant(g, egen.c).d - fas.b * 500 : -1) : null; advarsler.push(`Faskinen står ${dk(Math.max(0, dh) / 1000)} m fra huset${ds != null ? (ds < 0 ? " og uden for grunden" : ` og ${dk(ds / 1000)} m fra skel`) : ""}. Den skal stå mindst 5 m fra huset og 2 m fra skel.`); }
+    else if (!ok(valgt.c)) advarsler.push("Der er ikke plads til en faskine 5 m fra huset og 2 m fra skel. Vælg regnvand til vejen, eller en anden løsning efter aftale med kommunen.");
     maal = valgt.c; mType = "faskine"; const langs = RET[valgt.s][0] ? "y" : "x"; faskine = { ...fas, x: maal[0], y: maal[1], langs, afstandHus: Math.round(naermestKant(O, maal).d - fas.b * 500), afstandSkel: g?.length >= 3 ? Math.round(naermestKant(g, maal).d - fas.b * 500) : null };
   }
   const tUd = rr.tOf(maal), udP = pt(...rr.at(tUd));
@@ -115,7 +117,7 @@ export function sewerProposal(m, { regn = "faskine", draen = false } = {}) {
   // Omfangsdræn (valgfrit): drænrør langs fundamentet med fald mod en drænbrønd med sandfang, der kobles på regnvandet
   if (draen) { const D = forskyd(O, 500), ds = ringSti(D), t0 = ds.tOf(maal), halv = ds.tot / 2, db = pt(...ds.at(t0)); for (const dir of [1, -1]) ledninger.push({ type: "draen", pts: ds.between(t0 + dir * halv * 0.999, t0, -dir).pts.map(([a, b]) => pt(a, b)), dim: "Ø80", fald: "3 ‰", note: "Omfangsdræn" });
     broende.push({ x: db[0], y: db[1], type: "draenbroend", nr: "D1", dk: KOTE.terraen }); ledninger.push({ type: "regnvand", pts: [db, pt(...rr.at(rr.tOf(db)))], dim: "Ø110", fald: `${FALD.regnvand} ‰`, note: "Fra drænbrønd" }); }
-  return { regn_ls, draen: !!draen, ledninger: dedupe(ledninger), broende, gennem, udluft, sanitet: san.map((q) => ({ type: q.type, kort: q.kort, navn: q.navn, x: q.x, y: q.y, rum: q.rum, afl: q.afl, qs: q.qs })), stik, side, faskine, tag_m2: Math.round(tag_m2), sum_qs: r2(san.reduce((a, q) => a + q.qs, 0)), koter: { ...KOTE, stik: bkStik }, advarsler, forslag: true,
+  return { valg: { regn, draen: !!draen, faskinePos: regn === "vej" ? null : faskinePos, rbPos }, regn_ls, draen: !!draen, ledninger: dedupe(ledninger), broende, gennem, udluft, sanitet: san.map((q) => ({ type: q.type, kort: q.kort, navn: q.navn, x: q.x, y: q.y, rum: q.rum, afl: q.afl, qs: q.qs })), stik, side, faskine, tag_m2: Math.round(tag_m2), sum_qs: r2(san.reduce((a, q) => a + q.qs, 0)), koter: { ...KOTE, stik: bkStik }, advarsler, forslag: true,
     note: "Forslag (separatsystem) – ikke kommunens registrerede kloak. Skal projekteres og udføres af autoriseret kloakmester." };
 }
 const dedupe = (ls) => ls.filter((l) => l.pts.length >= 2 && laengde(l.pts) > 50);
