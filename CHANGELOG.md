@@ -1,5 +1,10 @@
 # Changelog
 
+## v414 – Styring virker på flere enheder
+- **iPhone, iPad og Android:** Styring er prøvet i rigtig Safari og Chrome med rigtige tryk. På nogle Android-enheder kunne skærmen blive sort – det er rettet.
+- **Mac:** Dobbeltklik fra telefonen virker nu. Mangler Mac'en en tilladelse, siger appen præcis, hvad du skal slå til.
+- **Bedre besked:** Kan skærmen ikke vises, får du grunden i stedet for at vente. På en liggende tablet fylder skærmen ikke mere end vinduet.
+
 ## App v413 – Tegning: trim, forlæng og hjørne på frie streger, og hele DXF-filen kommer med
 - **Trim** (Ret): tryk på det stykke af en streg eller firkant, der skal væk. Det klippes ved de nærmeste kryds med andre streger og vægge.
 - **Forlæng** (Ret, ny): tryk på enden af en streg, så går den lige ud til det første, den rammer.

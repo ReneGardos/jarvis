@@ -35,8 +35,6 @@ def test_real_screen_and_mouse():
     d = D.desk()
     w, h = d.size()
     assert w > 300 and h > 200
-    if platform.system() == "Darwin" and os.environ.get("CI"):
-        pytest.skip("GitHubs Mac giver ikke lov til Skærmoptagelse")
     assert d.why() == ""
     jpg, jw, jh = d.grab(640)
     assert jpg[:2] == b"\xff\xd8" and jw <= 640 and abs(jw / jh - w / h) < 0.02 and D.jpeg_size(jpg) == (jw, jh)
