@@ -1,5 +1,12 @@
 # Changelog
 
+## v454 – Feedback: alle kan melde, og du får én liste over, hvad der skal forbedres
+- **Alle kan give feedback:** Mere → Feedback → Meld noget. Vælg “Noget virker ikke”, “Det kunne være bedre” eller “Det her er godt”, og vedhæft evt. et skærmbillede. Siden, man kom fra, enheden og app-versionen følger selv med.
+- **Fra chatten:** Skriv “Feedback: …” eller “Meld en fejl: …”, så sendes det uden AI. Kan en side ikke åbne, er der en knap: Meld fejlen.
+- **Din arbejdsliste:** Alt står samlet efter side. Fejl og det, flest har meldt, står øverst, og ens meldinger er lagt sammen. Du kan skrive en note, svare, markere som i gang eller løst, kopiere hele listen eller lade Jarvis bygge et forslag.
+- **Folk uden login:** Lav et link under Feedback og del det. De kan kun sende, ikke se noget. Du kan slukke linket igen.
+- **Besked:** Du får besked, når andre melder noget. De får besked, når du svarer eller har løst det, og kan se deres egne meldinger.
+
 ## v453 – Jarvis gør det, du siger, i Tegning
 - **Find din tegning:** Sig “find den sidste byggetegning, jeg bad om” – fra alle sider, også Lærredet og Bordet. Den åbner i Tegning. Du kan også sige “åbn tegningen af carporten” eller skrive det i chatten.
 - **Ret tegningen, mens du ser på den:** Når Tegning er åben, går det, du siger til Jarvis, direkte til tegningen. Før gik det til chatten. Sig “fortryd”, hvis det blev forkert.

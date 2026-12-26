@@ -61,6 +61,7 @@ const P = {
   archive: '<path d="M4 5h16v4H4zM5.5 9v10h13V9"/><path d="M10 13h4"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.01"/>',
   sidebar: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M9.5 5v14"/>',
+  bug: '<path d="M8.5 8a3.5 3.5 0 0 1 7 0"/><rect x="7.5" y="8" width="9" height="11.5" rx="4.5"/><path d="M12 8v11M3.5 8.5l4 2.5M20.5 8.5l-4 2.5M3 14.5h4.5M16.5 14.5H21M4 20.5l4-2.5M20 20.5l-4-2.5"/>',
   chevdown: '<path d="M6 9l6 6 6-6"/>',
   chevright: '<path d="M9 6l6 6-6 6"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>',
