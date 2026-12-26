@@ -5,7 +5,7 @@
 ## Forbind en computer
 1. Åbn **Styring → Forbind en computer**, vælg system, og tryk **Lav kode**. Koden gælder i 10 minutter og kun én gang.
 2. Kør linjen, appen viser, på computeren:
-   - **Mac** (Terminal): `curl -fsSL …/mac/get.sh | bash -s -- KODE`. Slå *python* til under Skærmoptagelse og Tilgængelighed.
+   - **Mac** (Terminal): `curl -fsSL …/mac/get.sh | bash -s -- KODE`. Slå *python* til under Skærmoptagelse og Tilgængelighed. Glemmer du det, siger appen præcis hvad der mangler, og den rigtige side åbner på Mac'en.
    - **Windows** (PowerShell, ikke administrator): `& ([scriptblock]::Create((irm …/mac/get.ps1))) KODE`
    - **Linux** (X11): samme linje som Mac. Wayland tillader ikke skærmstyring – vælg "… på Xorg" ved login.
    - **Server i skyen** (Ubuntu/Debian): samme linje med `--virtuel-skaerm`. Serveren får en virtuel skærm med en browser.
@@ -16,16 +16,16 @@ Telefon og tablet kræver ingen installation: åbn appen, log ind, og føj den t
 Fjern igen: **Fjern adgang** i appen (nøglen dør straks) og kør linjen med `--fjern` (Windows: `-Fjern`).
 
 ## Hvad er afprøvet
-"Automatisk test" kører i GitHub Actions ved hver ændring. Ingen af delene er en test på en fysisk enhed.
+Testene kører i GitHub Actions (`mac.yml`, `enheder.yml`, `tests.yml`, jobbet *styring*). Det er rigtige systemer og browsere, men i simulator, emulator eller på GitHubs maskiner – ikke Renés egne enheder.
 
-| Del | Afprøvet hvordan | Ikke afprøvet |
+| Enhed | Afprøvet hvordan | Ikke afprøvet |
 |---|---|---|
-| Linux (X11) som styret computer | Ubuntu i CI: live skærm, mus, tastatur, filer, terminal, pause, nødstop, installation | Andre distributioner, flere skærme |
-| Server i skyen med virtuel skærm | Installation, parring, live skærm og klik i CI | En rigtig udbyder |
-| Windows som styret computer | Windows Server i CI: skærm, mus, tastatur, installation, live session | Windows 10/11 Home, UAC-vinduer (kan ikke styres), Tesseract via winget |
-| Mac som styret computer | Kode, installation og enhedstests i CI. GitHubs Mac giver ikke lov til Skærmoptagelse | **Live skærm og fjernmus er IKKE afprøvet på en rigtig Mac** |
-| iPhone, iPad, Windows-browser som styrende enhed | Chromium med samme skærmstørrelse, touch og browsernavn | Rigtig Safari på iPhone/iPad |
-| Android-telefon og -tablet | Layout efter bredde – samme kode som iPhone/iPad | Rigtig Android-enhed |
+| iPhone og iPad (styrer) | Rigtig Safari 18.6 i Apples simulator med rigtige tryk: live skærm, præcise tryk, tastatur, rul, fuld skærm, nødstop | Fysisk enhed, stemme, knib-zoom |
+| Android-telefon og -tablet (styrer) | Rigtig Chrome på Android 14 i emulator, samme forløb | Fysisk enhed, Samsung Internet, stemme |
+| Mac (bliver styret) | macOS 15: skærm, mus, dobbeltklik, tastatur med æøå, installation, forklaring når tilladelser mangler, live session | Flere skærme, at tilladelserne slås til undervejs |
+| Windows (bliver styret) | Windows 11 og Windows Server: skærm, mus, tastatur, installation, live session | UAC-vinduer (kan ikke styres), Tesseract via winget |
+| Linux og server med virtuel skærm | Ubuntu: hele kæden mod rigtig server, installation | Andre distributioner, Wayland (understøttes ikke) |
+| Den rigtige server | WebSocket åbner, falsk nøgle afvises | En hel session med Renés egen konto |
 | Hele opgaver ("find … og gem det") | Autopilotens logik, pause og stop | Den rigtige AI på Windows og Linux |
 
 ## Sådan hænger det sammen

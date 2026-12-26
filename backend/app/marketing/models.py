@@ -264,6 +264,28 @@ class MkAd(BusinessOwned, Base, TimestampMixin):
     external_status: Mapped[str] = mapped_column(String(40), default="")
     error: Mapped[str] = mapped_column(Text, default="")
     agent: Mapped[str] = mapped_column(String(40), default="")
+    setup: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")   # søgeord, byer, billede, pixel og det, der er oprettet (se adbuild.py)
+
+
+class MkComment(BusinessOwned, Base, TimestampMixin):
+    """En kommentar på et af virksomhedens opslag. Forslag skrives af medarbejderne, svar sendes kun af brugeren."""
+    __tablename__ = "mk_comments"
+    __table_args__ = (UniqueConstraint("business_id", "platform", "external_id", name="uq_mk_comment"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    platform: Mapped[str] = mapped_column(String(20))
+    external_id: Mapped[str] = mapped_column(String(120))
+    post_text: Mapped[str] = mapped_column(String(300), default="")
+    url: Mapped[str] = mapped_column(String(500), default="")
+    author: Mapped[str] = mapped_column(String(160), default="")
+    text: Mapped[str] = mapped_column(Text, default="")
+    at: Mapped[datetime] = mapped_column(TS, index=True)
+    status: Mapped[str] = mapped_column(String(20), default="new", index=True)
+    suggestion: Mapped[str] = mapped_column(Text, default="")
+    suggested_by: Mapped[str] = mapped_column(String(40), default="")
+    reply: Mapped[str] = mapped_column(Text, default="")
+    reply_id: Mapped[str] = mapped_column(String(120), default="")
+    replied_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)
+    error: Mapped[str] = mapped_column(Text, default="")
 
 
 class MkMetric(BusinessOwned, Base, TimestampMixin):

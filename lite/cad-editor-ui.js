@@ -43,6 +43,7 @@ const TOOLS = [
   ["komp", "Egne komponenter", I('<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9z"/><path d="M4 7.500l8 4.500 8-4.500M12 12v9"/>'), "KO"],
   ["measure", "Mål", I('<path d="M4 16L16 4l4 4L8 20z"/><path d="M9 11l2 2M12 8l2 2"/>'), "M"],
   ["trim", "Trim (skær til)", I('<path d="M4 20L20 4"/><path d="M4 8h9M11 16h9" stroke-dasharray="2 2"/><circle cx="6" cy="6" r="2"/>'), "TR"],
+  ["forl", "Forlæng", I('<path d="M4 16h9"/><path d="M13 16h5" stroke-dasharray="2 2"/><path d="M19 5v15"/><path d="M15 13l3 3-3 3"/>'), "FO"],
   ["fillet", "Hjørne (fillet)", I('<path d="M5 20V9a4 4 0 014-4h11"/><circle cx="5" cy="20" r="1.5"/><circle cx="20" cy="5" r="1.5"/>'), "FI"],
   ["dim", "Mållinje", I('<path d="M4 8v8M20 8v8M4 12h16"/><path d="M7 10l-3 2 3 2M17 10l3 2-3 2"/>'), "DIM"],
   ["area", "Areal", I('<path d="M4 18L7 5l10 3 3 10z"/><path d="M9 13h4" />'), "AA"],
@@ -57,7 +58,7 @@ const GROUPS = [
   ["Indret", ["item", "komp", "label"], G('<path d="M4 12V8a2 2 0 012-2h12a2 2 0 012 2v4"/><path d="M3 12h3v3h12v-3h3v6H3zM6 18v2M18 18v2"/>')],
   ["Tegn", ["linje", "frekt", "cirkel", "bue", "note", "skrav", "fyld", "vinkel", "sky"], G('<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/>')],
   ["Mål", ["measure", "dim", "area"], G('<path d="M4 16L16 4l4 4L8 20z"/><path d="M8 12l2 2M11 9l2 2M14 6l2 2"/>')],
-  ["Ret", ["trim", "fillet", "erase"], G('<path d="M20 20H9l-5-5 9-9 7 7-7 7"/><path d="M8.500 10.500l7 7"/>')],
+  ["Ret", ["trim", "forl", "fillet", "erase"], G('<path d="M20 20H9l-5-5 9-9 7 7-7 7"/><path d="M8.500 10.500l7 7"/>')],
 ];
 const PROMPT = {
   select: "Tryk på en væg, dør, vindue, møbel eller et rum. Hold på en væg, og træk den. Mål kan trykkes på og skrives.",
@@ -67,7 +68,7 @@ const PROMPT = {
   window: "Tryk på en væg for at indsætte et vindue.", door: "Tryk på en væg for at indsætte en dør.",
   bue: "Bue – startpunkt:", vinkel: "Vinkelmål – tryk på hjørnet:", sky: "Revisionssky – første hjørne:",
   linje: "Linje – første punkt:", frekt: "Firkant – første hjørne:", cirkel: "Cirkel – centrum:", note: "Note – tryk på det, noten handler om:", skrav: "Skravering – tryk på hjørnerne, og slut på det første:", fyld: "Tryk i det rum, der skal skraveres.", komp: "Vælg en komponent, og tryk på planen, hvor den skal stå.",
-  label: "Tryk hvor rumteksten skal stå.", item: "Vælg et møbel og tryk i planen – eller træk det ind fra listen.", measure: "Mål – angiv første punkt:", trim: "Trim: tryk på den del af væggen, der skal skæres væk (ved enden).", fillet: "Hjørne: tryk på første væg.",
+  label: "Tryk hvor rumteksten skal stå.", item: "Vælg et møbel og tryk i planen – eller træk det ind fra listen.", measure: "Mål – angiv første punkt:", trim: "Trim: tryk på den del af en væg eller streg, der skal væk.", forl: "Forlæng: tryk på enden af en streg – den går ud til det første, den rammer.", fillet: "Hjørne: tryk på første væg.",
   dim: "Mållinje – angiv første punkt (gemmes på tegningen):", area: "Areal: tryk på hjørnerne – tryk på første punkt eller skriv C for at lukke.", erase: "Tryk på det, der skal slettes.",
 };
 
@@ -76,7 +77,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   let temp = null, firstWall = null, areaPts = [], areaDone = null;                                   // midlertidig model under træk (gemmes først når du slipper)
   const layers = { ark: !!state.settings.cadVis?.ark, photo: !!state.settings.cadVis?.foto, dims: true, text: true, openings: true, grid: true, build: true, rooms: true, items: true, axes: true, tags: true };
   let placeType = null, placeRot = 0, flere = new Set(), ramme = null, trin = 100;
-  let kaede = null, skPts = [], naeste = {}, komp = null; const FRI = { linje: "linje", frekt: "rekt", cirkel: "cirkel", note: "note", skrav: "skravering", fyld: "skravering", bue: "bue", vinkel: "vinkel", sky: "sky" };   // det frit tegnede: linjen under arbejde, skraveringens punkter, stil for det næste
+  let kaede = null, skPts = [], naeste = {}, komp = null, foersteDet = null; const FRI = { linje: "linje", frekt: "rekt", cirkel: "cirkel", note: "note", skrav: "skravering", fyld: "skravering", bue: "bue", vinkel: "vinkel", sky: "sky" };   // det frit tegnede: linjen under arbejde, skraveringens punkter, stil for det næste
   const kompListe = () => state.settings.cadKomp || [], gemKomp = (l) => { state.settings.cadKomp = l; save("settings"); };
   let roomsCache = { key: "", rooms: [] };
   const roomsOf = (m) => { const key = JSON.stringify(m.walls) + JSON.stringify(m.labels || []); if (roomsCache.key !== key) roomsCache = { key, rooms: detectRooms(m, temp ? 100 : 50) }; return roomsCache.rooms; };
@@ -251,7 +252,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     const kindOf = (n) => (/bad|wc|toilet|bryggers|vask/i.test(n) ? "wet" : /stue|alrum|køkken|koekken|spise/i.test(n) ? "live" : /værelse|vaerelse|sove|kontor|kammer/i.test(n) ? "bed" : /gang|entr|forstue|hall|fordeling/i.test(n) ? "hall" : /udhus|udestue|garage|carport|depot|skur|vinterhave/i.test(n) ? "out" : "");
     // Gulvet tegnes i det valgte materiale og i rigtigt mål (planker, sildeben, klinker); tonen for rumtype ligger ovenpå
     const nRooms = rooms.length ? FIN.numbered(rooms) : [], gulve = nRooms.length ? FIN.floorsSVG(m, nRooms, { px: s }) : { defs: "", rects: "" };
-    const fitSVG = layers.items && nRooms.length && (m.items || []).length && !temp ? FIN.clearanceSVG(FIN.clearances(m, nRooms), { px: s }) : "";
+    const fitSVG = s < 34 && layers.items && nRooms.length && (m.items || []).length && !temp ? FIN.clearanceSVG(FIN.clearances(m, nRooms), { px: s }) : "";
     const roomFill = gulve.defs + gulve.rects + rooms.map((r) => `<rect class="pe-room ${kindOf(r.name || "")}" x="${r.bbox.x0 - 25}" y="${-(r.bbox.y1 + 25)}" width="${r.bbox.x1 - r.bbox.x0 + 50}" height="${r.bbox.y1 - r.bbox.y0 + 50}"/>`).join("");
     const labeled = new Set();
     const labels = layers.text ? (m.labels || []).map((l, k) => {
@@ -641,6 +642,9 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     const detEl = t.closest?.("[data-det]");
     if (tool === "fyld") { const r = roomsOf(m).find((q) => (q.rects?.length ? q.rects : [q.bbox]).some((z) => raw[0] > z.x0 && raw[0] < z.x1 && raw[1] > z.y0 && raw[1] < z.y1)); if (!r) return toast("Tryk inde i et lukket rum"); let id = null; if (commit((mm) => { const q = DET.skraverRum(mm, r, { moenster: naeste.moenster || "skraa", afst: naeste.afst || 200, ...(naeste.farve ? { farve: naeste.farve } : {}) }); id = q.id; return q.m; }, `${r.name} er skraveret`)) { setTool("select"); selected = { det: id }; draw(); } return; }
     if (tool === "erase" && detEl) return commit((mm) => DET.sletDetalje(mm, detEl.dataset.det), "Slettet");
+    if (tool === "trim" && detEl) return commit((mm) => DET.trim(mm, detEl.dataset.det, raw), "Klippet");
+    if (tool === "forl") { if (!detEl) return toast("Tryk på enden af en streg, du selv har tegnet"); return commit((mm) => DET.forlaengTil(mm, detEl.dataset.det, raw), "Forlænget"); }
+    if (tool === "fillet" && detEl) { if (!foersteDet) { foersteDet = [detEl.dataset.det, raw]; setPrompt("Hjørne: tryk på den anden streg."); return; } const [a, pa] = foersteDet; foersteDet = null; commit((mm) => DET.hjoerne(mm, a, detEl.dataset.det, pa, raw), "Hjørne lukket"); setPrompt(); return; }
     if (tool === "multi" && detEl && !wallEl) { const k = "d:" + detEl.dataset.det; flere.has(k) ? flere.delete(k) : flere.add(k); const g = m.detalje.find((e) => e.id === detEl.dataset.det)?.grp; if (g && flere.has(k)) for (const q of DET.gruppe(m, g)) flere.add(q); draw(); return; }
     if (tool === "multi") { const k = itemEl && !wallEl ? "i:" + itemEl.dataset.item : wallEl ? "w" + wallEl.dataset.wall : opEl ? "w" + opEl.dataset.op.split(":")[0] : itemEl ? "i:" + itemEl.dataset.item : ""; if (k) { flere.has(k) ? flere.delete(k) : flere.add(k); const g = (k[0] === "w" ? m.walls[+k.slice(1)] : m.items?.find((q) => "i:" + q.id === k))?.grp; if (g && flere.has(k)) for (const q of DET.gruppe(m, g)) flere.add(q); } draw(); return; }
     if (tool === "select" && detEl && !opEl && !labelEl && !wallEl) { selected = { det: detEl.dataset.det }; draw(); visValgt(); return; }
@@ -884,7 +888,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   const lastIn = GROUPS.map((g) => g[1][0]);
   function setTool(t) {
     skriver()?.blur(); if (t === "komp") komp = null;
-    tool = t; start = null; chainStart = null; measureLine = null; firstWall = null; areaPts = []; areaDone = null; kaede = null; skPts = []; flash(""); if (tool !== "select") selected = null; if (t !== "item") placeType = null;
+    tool = t; start = null; chainStart = null; measureLine = null; firstWall = null; areaPts = []; areaDone = null; kaede = null; skPts = []; foersteDet = null; flash(""); if (tool !== "select") selected = null; if (t !== "item") placeType = null;
     host.querySelectorAll("[data-tool]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.tool === t)));
     const gi = GROUPS.findIndex((g) => g[1].includes(t)); lastIn[gi] = t;
     host.querySelectorAll(".pe-gb").forEach((x) => x.setAttribute("aria-pressed", String(+x.dataset.g === gi)));

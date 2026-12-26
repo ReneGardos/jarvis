@@ -11,6 +11,10 @@ on:
         description: "Prøv agent-motoren mod de rigtige tjenester (i stedet for et hjerteslag)"
         type: boolean
         default: false
+      selfdev:
+        description: "Prøv selvudviklingen mod rigtig GitHub og AI (laver en ændring og lukker den igen)"
+        type: boolean
+        default: false
 permissions:
   id-token: write      # kun til at bede GitHub om et kortlivet, signeret token (audience: jarvis-cron)
 jobs:
@@ -22,7 +26,7 @@ jobs:
         env:
           URL: ${{ secrets.JARVIS_API_URL || 'https://jarvis-backend-gilt-seven.vercel.app' }}
           SECRET: ${{ secrets.CRON_SECRET }}
-          WHAT: ${{ inputs.selftest && 'selftest' || 'tick' }}
+          WHAT: ${{ inputs.selfdev && 'selftest-selfdev' || inputs.selftest && 'selftest' || 'tick' }}
         run: |
           if [ -z "$SECRET" ]; then
             SECRET=$(curl -sS --max-time 20 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \

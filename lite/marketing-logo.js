@@ -1,0 +1,7 @@
+// SUCCESS MARKETING: logoet. Et S af ét blankt guldrør. Billedet er tegnet i 3D (docs/SUCCESS_MARKETING.md);
+// den flade udgave bruges, hvor der kræves SVG, fx som ikon i browserens fane.
+export const PATH = "M67.6,22.2L66.3,19.8L64.6,17.6L62.6,15.6L60.4,14.0L57.9,12.7L55.3,11.7L52.6,11.2L49.8,11.0L47.1,11.2L44.4,11.8L41.8,12.8L39.3,14.2L37.1,15.8L35.2,17.8L33.5,20.1L32.2,22.5L31.3,25.1L30.7,27.8L30.5,30.6L30.7,33.3L31.3,36.1L32.3,38.7L33.6,41.1L35.3,43.3L37.3,45.3L39.5,46.9L41.9,48.2L44.5,49.2L47.2,49.8L50.0,50.0L52.8,50.2L55.5,50.8L58.1,51.8L60.5,53.1L62.7,54.7L64.7,56.7L66.4,58.9L67.7,61.3L68.7,63.9L69.3,66.7L69.5,69.4L69.3,72.2L68.7,74.9L67.8,77.5L66.5,79.9L64.8,82.2L62.9,84.2L60.7,85.8L58.2,87.2L55.6,88.2L52.9,88.8L50.2,89.0L47.4,88.8L44.7,88.3L42.1,87.3L39.6,86.0L37.4,84.4L35.4,82.4L33.7,80.2L32.4,77.8";
+
+export const logo = (size = 44, src = "marketing-img/s.webp") => `<img class="mk-logo" src="${src}" width="${size}" height="${size}" alt="" draggable="false">`;
+
+export const flat = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0b8"/><stop offset=".45" stop-color="#d9a62e"/><stop offset="1" stop-color="#8d5a10"/></linearGradient></defs><rect width="100" height="100" rx="22" fill="#050505"/><path d="${PATH}" fill="none" stroke="url(#g)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/></svg>\n`;
