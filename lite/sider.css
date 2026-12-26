@@ -92,7 +92,7 @@ body.har-faner main { padding-top: 16px; }
 [data-theme="studio"] #view :is(.chip, .chips button) { min-height: 40px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
 [data-theme="studio"] #view .chip[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
 [data-theme="studio"] #view .segment { overflow-x: auto; scrollbar-width: none; }
-[data-theme="studio"] #view input:is([type="checkbox"], [type="radio"]) { accent-color: var(--accent); }
+[data-theme="studio"] #view input:is([type="checkbox"], [type="radio"]) { accent-color: var(--accent); color-scheme: dark; }
 [data-theme="studio"] #view label > input:is([type="checkbox"], [type="radio"]):not([hidden]) { width: 20px; height: 20px; flex: none; }
 [data-theme="studio"] #view .badge { font-size: 12px; }
 [data-theme="studio"] #view :is(.sk-bar, .wr-bar, .bd-dock, .gfx-add, .gfx-row) button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; border-color: transparent; background: var(--panel3); }
@@ -159,7 +159,7 @@ body.har-faner main { padding-top: 16px; }
 /* Udvikling: forslagene skal kunne læses */
 [data-theme="studio"] #view .dev-empty .chips { display: grid; gap: 8px; } [data-theme="studio"] #view .dev-empty .chip { width: 100%; max-width: none; height: auto; padding: 11px 14px; white-space: normal; line-height: 1.4; justify-content: flex-start; overflow: visible; }
 
-#dvRoot.dev { align-items: stretch; padding: 0; border: 0; border-radius: 0; background: none; height: calc(100dvh - 190px - var(--safe-b) - var(--fam-h, 0px)); } .dev-sess select { min-width: 110px; min-height: 40px; }
+#dvRoot.dev { align-items: stretch; padding: 0; border: 0; border-radius: 0; background: none; } @media (max-width: 1099px) { #dvRoot.dev { height: calc(100dvh - 190px - var(--safe-b) - var(--fam-h, 0px)); } } .dev-sess select { min-width: 110px; min-height: 40px; }
 
 /* Sider, der fylder hele skærmen, gør plads til fanerne */
 body.har-faner main:has(.mx), body.has-rail.har-faner main:has(.mx) { height: calc(100dvh - var(--top-h, 59px) - var(--fam-h, 0px)); padding-top: 10px; } body.har-faner .mx { min-height: 0; }
@@ -167,6 +167,8 @@ body.har-faner .mx > .warnbox { margin: 6px 16px; }
 body.har-faner .web:not(body.web-full .web) { height: calc(100dvh - var(--top-h, 62px) - 28px - var(--fam-h, 0px)); }
 #view .hub-tabs button { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
 [data-theme="studio"] #view .side-forslag .chip { max-width: none; }
+
+@media (min-width: 761px) and (max-width: 1099px) { [data-theme] .bd-stage { height: calc(100dvh - 380px); } }
 
 /* Skriv og Bordet på telefon */
 .wr-top h2 { font-size: 22px; font-weight: 680; letter-spacing: -.02em; } .wr-design select { min-height: 42px; } .wr-color input { width: 44px; height: 42px; border: 0; padding: 4px; background: var(--panel3); border-radius: 11px; }
