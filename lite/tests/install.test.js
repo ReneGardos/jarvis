@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { elPlan, elRet, ventPlan, installSVG } from "../install.js";
+import { elPlan, elRet, ventDim, ventPlan, installSVG } from "../install.js";
 import { houseFromDossier } from "../ejendom.js";
 import { vvsPlan, vvsSVG } from "../vvs.js";
 import { omrids, rumAf, sanitet } from "../inst-grund.js";
@@ -142,4 +142,16 @@ test("styklister for el og VVS, og gennemføringer på fundamentsplanen", () => 
   assert.equal(s1.rows.find((r) => /^Stikkontakt med jord/.test(r.post)).mængde, el.punkter.filter((p) => p.type === "stik").length); assert.equal(s1.total, s1.rows.reduce((a, r) => a + r.beløb, 0)); assert.ok(s1.total > 60000 && s1.total < 250000, String(s1.total));
   assert.ok(s2.rows.some((r) => /Radiator/.test(r.post)) && g.rows.some((r) => /Gulvvarmeslange/.test(r.post)) && s2.rows.every((r) => r.beløb === r.mængde * r.pris));
   const ark = drawingSet(m, { images: false }).ark; assert.match(ark.find((a) => a.nr === "K-10").svg, /G1: gennemføring Ø110/); assert.match(ark.find((a) => a.nr === "I-06").svg, /Stykliste – el/); assert.match(ark.find((a) => a.nr === "I-07").svg, /Valgte løsninger/);
+});
+
+test("ventilation: kanaler med dimension efter luftmængde, balance, mindste frisk luft i soverum", () => {
+  const m = hus(1975), v = ventPlan(m, { year: 2020 }), ind = v.punkter.filter((p) => p.type === "indbl"), ud = v.punkter.filter((p) => p.type === "udsug");
+  assert.equal(v.type, "balanceret"); assert.ok(Math.abs(ind.reduce((a, p) => a + p.ls, 0) - ud.reduce((a, p) => a + p.ls, 0)) <= 3);
+  assert.ok(ind.filter((p) => /Værelse/.test(p.navn)).every((p) => p.ls >= 6) && ind.find((p) => /Sove/.test(p.navn)).ls >= 10);
+  assert.equal(ventDim(15, 2.5), 100); assert.equal(ventDim(54, 3), 160); assert.equal(ventDim(100, 3), 250);
+  for (const k of v.kanaler) assert.ok((k.ls / 1000) / (Math.PI * (k.dim / 2000) ** 2) <= (k.hoved ? 3.05 : 2.55), `Ø${k.dim} ved ${k.ls} l/s er for hurtig`);
+  for (const p of v.punkter) assert.ok(v.kanaler.some((k) => k.art === p.type && k.pts.some((q) => Math.abs(q[0] - p.x) < 5)), p.navn);
+  assert.ok(v.kanaler.some((k) => k.art === "afkast") && v.kanaler.some((k) => k.art === "indtag")); assert.ok(v.kanal_m > 20 && Object.keys(v.kanalliste).length >= 2);
+  assert.match(installSVG(m, null, v, { lag: { vent: true } }), /Afkast Ø/);
+  const u = ventPlan(m, { year: 1995 }); assert.equal(u.type, "udsug"); assert.ok(u.kanaler.every((k) => k.art === "udsug" || k.art === "afkast")); assert.equal(ventPlan(m, { year: 1960 }).kanaler.length, 0);
 });
