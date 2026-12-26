@@ -109,3 +109,20 @@ test("faresignaler på selve siden, linket fører til", () => {
   assert.ok(f.some((x) => /udgiver sig for at være postnord/.test(x.tekst)));
   assert.deepEqual(T.pageSignals({ title: "PostNord – Spor din pakke", text: "Følg din forsendelse" }, "postnord.dk"), [], "den rigtige side er ikke et faresignal");
 });
+
+
+test("firmarapport: beløb, økonomi-afsnit, graf og samlet vurdering", () => {
+  assert.equal(T.kr(2400000), "2,4 mio. kr"); assert.equal(T.kr(-150000), "−150.000 kr"); assert.equal(T.kr(null), "–");
+  const oek = { aar: [{ aar: "2025", bruttofortjeneste: 2400000, resultat: -150000, egenkapital: 300000, ansatte: 7, pdf: "http://x/a.pdf" }, { aar: "2024", bruttofortjeneste: 2000000, resultat: 50000, egenkapital: 450000 }],
+    analyse: { flag: ["Underskud i seneste regnskab"], plus: ["Vækst på 20 % på et år"], solvens: 20, vaekst: 20, noegle: "bruttofortjeneste" } };
+  const h = T.econHtml(oek);
+  assert.match(h, /2,4 mio\. kr/); assert.match(h, /−150\.000 kr/); assert.match(h, /<svg class="tjek-econ"/); assert.match(h, /årsrapporten for 2025/); assert.match(h, /Underskud/);
+  assert.match(T.econHtml({ aar: [], analyse: { flag: ["Ingen offentliggjorte regnskabstal fundet"] } }), /Enkeltmandsvirksomheder/);
+  assert.equal(T.econHtml(null), "");
+  const t = T.trustScore({ status: "aktiv", startdato: "2004" }, { now: new Date("2026-12-26"), oekonomi: { flag: ["Negativ egenkapital – firmaet skylder mere, end det ejer"], plus: [] } });
+  assert.ok(t.grunde.some((g) => /Negativ egenkapital/.test(g.tekst) && g.effekt < 0));
+  const m = T.verdictMessages({ navn: "A ApS", cvr: { navn: "A ApS", cvr: "1" }, oekonomi: oek, rating: { score: 4.5, kilde: "Trustpilot" }, hits: [{ title: "x", snippet: "y" }] });
+  assert.match(m[0].content, /due diligence/); assert.match(m[1].content, /Årsrapporter/); assert.match(m[1].content, /4\.5\/5/);
+  const v = T.normalizeVerdict({ konklusion: "Ser solidt ud.", dom: "trygt", styrker: ["Overskud"], svagheder: [], raad: ["Betal efter levering"], laver: "Rengøring i Silkeborg" });
+  assert.match(T.verdictHtml(v), /Trygt at handle med/); assert.equal(T.normalizeVerdict({ dom: "hmm" }).dom, "uklar"); assert.equal(T.verdictHtml(T.normalizeVerdict({})), "");
+});

@@ -82,6 +82,7 @@ async def run(b, name, vp):
     assert ans and ans[0]["tools"], f"svaret skal sendes med værktøjerne: {seen['chat']}"
     txt = await page.inner_text(".tjek-score")
     assert "Tillid" in txt and "/100" in txt, txt
+    await page.evaluate("document.querySelectorAll('.tjek-rapport details').forEach((d) => d.open = true)")
     card = await page.inner_text(".jura-card")
     assert "1-2-3 Rent ApS" in card and "35123456" in card and "Ole Olsen" in card, card
     assert any("search=123rent" in u or "1-2-3%20rent%20ApS" in u for u in seen["cvr"]), seen["cvr"]
@@ -122,6 +123,9 @@ async def run_server(b, name, vp):
         if "gls-levering" in last:
             return await route.fulfill(status=200, headers=h, body=sse([{"text": 'Jeg tjekker.\n```json\n{"tool":"scam_check","tekst":"Din pakke venter","url":"https://gls-levering.shop/betal"}\n```'}]))
         sysm = "\n".join(m.get("content", "") for m in msgs if m.get("role") == "system")
+        if "due diligence" in sysm:
+            seen.setdefault("dom", []).append(msgs[-1].get("content", ""))
+            return await route.fulfill(status=200, headers=h, body=sse([{"text": json.dumps({"konklusion": "Et etableret rengøringsfirma med overskud og god soliditet – trygt at handle med.", "dom": "trygt", "laver": "Erhvervsrengøring i Silkeborg", "styrker": ["Overskud tre år i træk", "Trustpilot 4,7/5"], "svagheder": ["Faldende bruttofortjeneste i 2024"], "raad": ["Aftal fast pris skriftligt", "Betal efter udført arbejde"]}, ensure_ascii=False)}]))
         if "vurdere, om en besked" in sysm:
             seen.setdefault("scamsys", []).append(sysm)
             return await route.fulfill(status=200, headers=h, body=sse([{"text": json.dumps({"risiko": "middel", "kort": "Usikker.", "tegn": [], "ok": [], "goer": [], "anmeld": []})}]))
@@ -136,6 +140,13 @@ async def run_server(b, name, vp):
             res = [{"provider": "cvr", "title": "1-2-3 Rent ApS (CVR 29876543)", "snippet": "Anpartsselskab · Rengøring · Vestergade 1, 8600 Silkeborg · start 01/03 - 2004",
                     "url": "https://datacvr.virk.dk/enhed/virksomhed/29876543", "meta": {"cvr": 29876543, "owners": ["Hanne Hansen"]}}] if q in ("1-2-3 Rent ApS", "123 rent", "29876543") else []
             return await route.fulfill(status=200, headers=J, body=json.dumps({"results": res}))
+        if "/api/legal/firma" in u:
+            seen.setdefault("firma", []).append(u)
+            return await route.fulfill(status=200, headers=J, body=json.dumps({"cvr": "29876543", "aar": [
+                {"aar": "2025", "slut": "2025-12-31", "bruttofortjeneste": 6100000, "resultat": 820000, "egenkapital": 2400000, "aktiver": 5200000, "ansatte": 24, "pdf": "http://regnskaber.virk.dk/x/2025.pdf"},
+                {"aar": "2024", "slut": "2024-12-31", "bruttofortjeneste": 5600000, "resultat": 610000, "egenkapital": 1900000, "aktiver": 4800000, "ansatte": 22},
+                {"aar": "2023", "slut": "2023-12-31", "bruttofortjeneste": 5900000, "resultat": 540000, "egenkapital": 1500000, "aktiver": 4300000, "ansatte": 21}],
+                "analyse": {"flag": [], "plus": ["Overskud de seneste tre år", "Solid økonomi (soliditet 46,2 %)"], "solvens": 46.2, "vaekst": 8.9, "noegle": "bruttofortjeneste"}, "kilde": "Erhvervsstyrelsen"}))
         if "/api/ansog/side" in u:
             seen.setdefault("side", []).append(route.request.post_data)
             return await route.fulfill(status=200, headers=J, body=json.dumps({"url": "https://gls-levering.shop/betal", "title": "GLS – Din pakke venter", "text": "Betal 14,95 kr i gebyr for din pakke. Indtast kortnummer, udløbsdato og CVV.", "emails": []}))
@@ -161,8 +172,16 @@ async def run_server(b, name, vp):
     await send(page, "1-2-3 rent")
     await page.wait_for_selector(".tjek-score", state="attached", timeout=90000)
     card = await page.locator(".jura-card").last.inner_text()
-    assert "29876543" in card and "Hanne Hansen" in card, card
-    assert "4,7/5" in card and "123rent.dk" in card, card
+    assert "29876543" in card, card
+    assert "6,1 mio. kr" in card and "Overskud de seneste tre år" in card, card
+    assert "Trygt at handle med" in card and "Betal efter udført arbejde" in card, card
+    assert await page.locator(".tjek-rapport .tjek-econ").count() == 1
+    if SHOTS: await page.locator(".jura-card").last.screenshot(path=str(SHOTS / f"firmarapport-{name}.png"))
+    assert seen.get("firma") and "29876543" in seen["firma"][0], "årsrapporterne hentes via serveren"
+    assert seen.get("dom") and "Årsrapporter" in seen["dom"][0], "vurderingen bygger på regnskabstallene"
+    await page.evaluate("document.querySelectorAll('.tjek-rapport details').forEach((d) => d.open = true)")
+    card = await page.locator(".jura-card").last.inner_text()
+    assert "4,7/5" in card and "123rent.dk" in card and "Hanne Hansen" in card, card
     assert seen["intel"], "serveren blev brugt, da cvrapi.dk ikke svarede"
     if SHOTS: await page.locator(".jura-card").last.screenshot(path=str(SHOTS / f"firmatjek-server-{name}.png"))
     # Tryk "Overvåg" → Jarvis overvåger firmaet

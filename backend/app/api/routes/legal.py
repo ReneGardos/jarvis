@@ -25,3 +25,15 @@ async def lookup(q: str, love: str = ""):
         return await L.lookup(q[:500], laws=[x.strip() for x in love.split(",") if x.strip()][:3] or None)
     except Exception as e:  # noqa: BLE001 – eksterne kilder kan være nede
         raise HTTPException(502, f"Opslaget virkede ikke lige nu: {str(e)[:200]}") from e
+
+
+@router.get("/firma")
+async def firma(cvr: str):
+    """Et firmas offentliggjorte regnskaber (nøgletal for op til 5 år + faresignaler) til firmatjekket."""
+    from app.services import firmarapport as F
+    try:
+        return await F.regnskaber(cvr)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    except Exception as e:  # noqa: BLE001 – Erhvervsstyrelsen kan være nede
+        raise HTTPException(502, f"Regnskaberne kunne ikke hentes lige nu: {type(e).__name__}") from None

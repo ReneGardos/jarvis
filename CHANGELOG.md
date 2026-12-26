@@ -1,6 +1,12 @@
 # Changelog
 
-## Firmatjek finder firmaet, overvåger det og ser anmeldelser · svindeltjek læser selve siden
+## Firmatjek er en rigtig firmarapport · finder firmaet, overvåger det og ser anmeldelser · svindeltjek læser selve siden
+
+- **Firmarapport med regnskaber (nyt):** Jarvis henter firmaets offentliggjorte årsrapporter fra Erhvervsstyrelsen (op til 5 år) og læser nøgletallene. Det er bruttofortjeneste eller omsætning, resultat, egenkapital, aktiver og ansatte.
+  - Du får en graf over årene, soliditet og vækst, og et link til seneste årsrapport som PDF.
+  - Faresignaler vises tydeligt: negativ egenkapital, underskud to år i træk, faldende egenkapital, lav soliditet og manglende nye regnskaber.
+- **Min vurdering:** øverst skriver Jarvis en samlet vurdering som en revisor ud fra CVR, regnskaber, anmeldelser og omtale. Kan man trygt handle med dem, hvad laver de, styrker, svagheder og konkrete råd (fx betalingsvilkår). Regnskabet tæller også med i tillidsscoren.
+- Kortet er delt op i afsnit (vurdering, tillid, økonomi, CVR-oplysninger, omdømme). Der er en knap til at lave hele rapporten som dokument.
 
 - **Rettet: Firmatjek fandt ikke firmaet i CVR**, selvom nettet kendte det (René: "1-2-3 rent" → "ikke fundet i CVR"):
   - Fejler CVR-opslaget fra telefonen (kvote, netværk), spørger Jarvis i stedet via sin server.
