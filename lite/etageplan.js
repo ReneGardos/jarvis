@@ -1,7 +1,7 @@
 // Huse i to etager: hver etage får sin egen plan, og trappen passer sammen.
 // Stueplan: entré med trappe, toilet, bryggers, køkken og stue. 1. sal: værelser, bad og gang. Rene funktioner (mm).
 import { stairSteps } from "./levels.js";
-import { normalizeProgram, vendNS } from "./plan.js";
+import { normalizeProgram } from "./plan.js";
 
 const T = 108, GANG = 1200, ENT = 2100, SKAKT = 1050, DA = 4700, LOEB = 3500, H = 2600;
 // Mindste bredde af rummene. Små rum har fast bredde, så de ikke vokser med huset
@@ -81,8 +81,7 @@ export function toEtager(rum, { t = 400, areal = 0, bredde = 0, dybde = 0, tag =
   const trappe = { id: "trappe1", type: "trappe", x: ENT + SKAKT / 2, y: DA - T / 2 - LOEB / 2, w: 900, d: LOEB, rot: 0 };
   const m = { units: "mm", wallHeight: H, floors: 2, walls: [...nede.E, ...nede.I], roof: { type: tag, pitch: haeldning, overhang: 400, ridgeAxis: L >= D ? "x" : "y" }, slab: true, labels: nede.labels, items: [trappe], levels: { 1: { ext: oppe.E.map((w) => w.openings), walls: oppe.I, labels: oppe.labels, items: [] } } };
   const n = stairSteps(H + 300); note.push(`Lige trappe med ${n} trin på ${String(Math.round((H + 300) / n / 10) / 1).replace(".", ",")} cm`);
-  // Stuen med terrassedør skal ligge mod syd og entréen mod nord
-  const st = nede.labels.find((l) => /stue/i.test(l.text)); return { m: st && st.y > D / 2 ? { ...vendNS(m), rooms: undefined } : m, note };
+  return { m, note };   // stuen vendes mod syd i husFraTekst, som husker retningen, så garage og nye etager stadig passer
 }
 
 /** Garagen er kun én etage høj, og ovenpå skal vinduerne blive på de rigtige vægge, når ydervæggene har fået nye numre. */
