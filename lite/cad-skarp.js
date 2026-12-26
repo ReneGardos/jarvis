@@ -37,7 +37,7 @@ export function skarp(THREE, renderer, scene, cam, { sun, hemi, optaget = () => 
     if (I) rum.intensity = ri * 0.3;
     hemi.intensity = hi * 0.22;
     cam.setViewOffset(W, H, halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5, W, H);
-    renderer.setRenderTarget(maal[2]); renderer.render(scene, cam); renderer.setRenderTarget(null);
+    renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(maal[2]); renderer.render(scene, cam); renderer.setRenderTarget(null); renderer.shadowMap.needsUpdate = true;   // hvert lag har sit eget lys og dermed sine egne skygger; det næste almindelige billede skal have solens igen
     cam.clearViewOffset(); sun.position.copy(pos); sun.color.copy(farve); sun.intensity = si; hemi.intensity = hi; if (I) { rum.intensity = ri; skjult.forEach((o) => (o.castShadow = true)); }
     laeg.uniforms.t.value = maal[2].texture; laeg.uniforms.a.value = 1 / (i + 1); tegnQuad(laeg, maal[1]);
   };

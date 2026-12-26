@@ -38,6 +38,9 @@ DEADLINE = 265.0              # sekunder til hele ændringen (serveren stoppes e
 AUTO_MERGE = {"lite/sw.js", "CHANGELOG.md", "THIRD_PARTY_NOTICES.md"}   # ændres af næsten alle – flettes af Jarvis selv
 log = logging.getLogger("jarvis.selfdev")
 _started: ContextVar[float] = ContextVar("selfdev_started", default=0.0)
+_notes: ContextVar[str] = ContextVar("selfdev_notes", default="")           # erfaringer fra tidligere forsøg (selvkørslen)
+_slow: ContextVar[set | None] = ContextVar("selfdev_slow", default=None)     # modeller, der var for langsomme i denne omgang
+_used: ContextVar[list | None] = ContextVar("selfdev_used", default=None)   # hvilke modeller svarede faktisk
 MAX_ATTACH = 8
 MAX_BINARY = 3_000_000
 TREE_LIST_CHARS = 45_000
@@ -359,6 +362,18 @@ def show_files(files: dict[str, str], terms: dict[str, list[str]], common: list[
     return "\n\n".join(out)
 
 
+def rank_found(hits: dict[str, list[str]], already: list[str], sizes: dict[str, int], limit: int = 3) -> list[str]:
+    """Kodesøgningens fund → de filer, der er værd at læse med. Sjældne ord vejer tungest; tests og det allerede valgte tæller ikke."""
+    score: dict[str, float] = {}
+    for paths in hits.values():
+        paths = [p for p in dict.fromkeys(paths) if p in sizes and is_text_path(p)]
+        for p in paths:
+            score[p] = score.get(p, 0.0) + 1.0 / len(paths)
+    ok = [p for p in score if p not in already and "/tests/" not in p and p.startswith(("lite/", "backend/app/", "api/"))
+          and not p.startswith("lite/vendor/") and sizes[p] <= MAX_FILE]
+    return sorted(ok, key=lambda p: (-score[p], p))[:limit]
+
+
 def merge3(base: str, ours: str, theirs: str) -> str | None:
     """Tre-vejs-fletning linje for linje. None = de to har ændret de samme linjer."""
     if ours == base or ours == theirs:
@@ -535,6 +550,15 @@ class DevGitHub(GitHub):
     async def annotations(self, full: str, run_id: int) -> list[dict]:
         return await self.req("GET", f"/repos/{full}/check-runs/{run_id}/annotations", ok404=True) or []
 
+    async def search_code(self, full: str, word: str) -> list[str]:
+        """Hvilke filer på main indeholder ordet? (GitHubs kodesøgning – som grep.) Fejl giver bare ingen fund."""
+        try:
+            q = '"' + word.replace('"', " ").replace("\\", " ")[:80] + f'" repo:{full}'
+            r = await self.req("GET", "/search/code", params={"q": q, "per_page": 30})
+            return [i["path"] for i in (r or {}).get("items", []) if isinstance(i.get("path"), str)]
+        except Exception:  # noqa: BLE001
+            return []
+
     async def job_log(self, full: str, job_id: int) -> str:
         try:
             return await self.req("GET", f"/repos/{full}/actions/jobs/{job_id}/logs", raw=True, follow_redirects=True) or ""
@@ -584,14 +608,35 @@ def _left() -> float:
     return DEADLINE - (time.monotonic() - t0) if t0 else DEADLINE
 
 
-async def _ai_json(db, spec, messages: list[dict], max_tokens: int) -> str:
-    """Spørg den bedste model; ved loft, serverfejl eller for lidt plads prøves den næste med de samme beskeder."""
+def scarce(spec) -> bool:
+    """Den stærke gratis model med et lille døgnloft (Gemini Flash: ca. 20 kald i døgnet) – gemmes til selve koden."""
+    name = (getattr(spec, "model", "") or "").lower()
+    return "gemini" in name and "lite" not in name
+
+
+def effort_for(spec, left: float) -> str | None:
+    """Hvor grundigt skal modellen tænke? Den lille model får lov at tænke længe; den store skal nå at svare, før serveren stopper."""
+    name = (getattr(spec, "model", "") or "").lower()
+    if getattr(spec, "provider", "") != "openai_compatible" or "gemini" not in name:
+        return None
+    return "high" if "lite" in name else "medium" if left > 200 else "low"
+
+
+async def _ai_json(db, spec, messages: list[dict], max_tokens: int, *, strong: bool = True) -> str:
+    """Spørg den bedste model, der er klar; ved loft, serverfejl, for lidt plads eller for langsomt svar prøves den næste.
+    strong=False: planlægning og idéer – den stærke model med det lille døgnloft gemmes til selve koden."""
     from app.llm.ratelimit import failover_wait
     from app.llm.registry import registry
     size = sum(len(m["content"]) for m in messages)
     tried: list[str] = []
-    for s in [spec, *(m for m in await _models(db) if (m.provider, m.model) != (spec.provider, spec.model))]:
+    slow = _slow.get() if _slow.get() is not None else set()
+    order = await _models(db)
+    if not strong:
+        order = [m for m in order if not scarce(m)] + [m for m in order if scarce(m)]
+    for n, s in enumerate(order):
         name = getattr(s, "label", "") or s.model
+        if s.model in slow:
+            continue
         if model_room(s) < size:
             tried.append(f"{name}: opgaven fylder for meget")
             continue
@@ -599,16 +644,22 @@ async def _ai_json(db, spec, messages: list[dict], max_tokens: int) -> str:
         if left < 15:
             tried.append("tiden slap op")
             break
+        kw = {"effort": e} if (e := effort_for(s, left)) else {}
         try:
             res = await asyncio.wait_for(
-                registry.chat(db, s, messages, agent="selfdev", temperature=0.15, max_tokens=max_tokens, json_mode=True),
-                timeout=min(left, 150.0))
+                registry.chat(db, s, messages, agent="selfdev", temperature=0.15, max_tokens=max_tokens, json_mode=True, **kw),
+                timeout=max(15.0, min(left - (35 if n < len(order) - 1 else 0), 170.0)))      # gem tid til den næste model
+            if _used.get() is not None:
+                _used.get().append(name)
             return res.text
         except Exception as e:  # noqa: BLE001 – uanset fejl prøves den næste model; alle årsager vises til sidst
+            late = isinstance(e, (TimeoutError, asyncio.TimeoutError))
+            if late:
+                slow.add(s.model)                       # prøv den ikke igen i denne omgang
             wait = failover_wait(e)
-            registry.cool(s, 60.0 if wait is None else wait)
+            registry.cool(s, 300.0 if late else 60.0 if wait is None else wait)
             reason = "loftet er nået" if getattr(getattr(e, "response", None), "status_code", 0) == 429 else \
-                "svarede ikke i tide" if isinstance(e, (TimeoutError, asyncio.TimeoutError)) else str(e)[:140] or type(e).__name__
+                "svarede ikke i tide" if late else str(e)[:140] or type(e).__name__
             log.warning("selfdev: %s fejlede: %s", s.model, reason)
             tried.append(f"{name}: {reason}")
     raise AppError("Ingen AI-model kunne lave ændringen lige nu (" + "; ".join(tried[:6]) + "). Prøv igen om lidt, "
@@ -692,6 +743,8 @@ async def _develop(db, gh: DevGitHub, full: str, branch: str, instruction: str, 
     """Kernen: planlæg → læs → ret → tjek → commit på grenen. Returnerer resultat eller et spørgsmål."""
     if not _started.get():
         _started.set(time.monotonic())
+    _used.set([])
+    _slow.set(set())
     spec = await _model(db)
     budget = _budget(spec)
     att_text, binaries = attachment_notes(attachments)
@@ -709,14 +762,20 @@ async def _develop(db, gh: DevGitHub, full: str, branch: str, instruction: str, 
                                                + ARCH + "\n\n" + PLAN_RULES},
                  {"role": "user", "content": f"{ask}\n\nFiler i Jarvis-repoet:\n{tree_listing(tree)}{src_lists}"}]
     try:
-        plan = parse_plan(await _ai_json(db, spec, plan_msgs, 8000))
-    except AppError:
-        plan = parse_plan(await _ai_json(db, spec, plan_msgs + [{"role": "user", "content": "Svar kun med gyldig JSON efter reglerne."}], 8000))
+        plan = parse_plan(await _ai_json(db, spec, plan_msgs, 8000, strong=False))
+    except AppError as e:
+        if str(e).startswith(("Ingen AI-model", "Alle AI-modeller")):
+            raise
+        plan = parse_plan(await _ai_json(db, spec, plan_msgs + [{"role": "user", "content": "Svar kun med gyldig JSON efter reglerne."}], 8000,
+                                         strong=False))
     if plan["question"] and not plan["read"]:
         return {"question": plan["question"], "plan": plan["plan"]}
 
+    # Find selv de steder, planen ikke kendte: søg efter planens ord i koden, og læs de bedste fund med
+    words = [w for w in plan["search"] if 3 <= len(w) <= 60][:5]
+    found = rank_found(dict(zip(words, await asyncio.gather(*(gh.search_code(full, w) for w in words)))), plan["read"], sizes) if words else []
     src_budget = min(SOURCE_CHARS, budget // 3) if sources else 0
-    paths = pick_files(plan["read"], sizes, budget - src_budget)
+    paths = pick_files([*plan["read"], *found], sizes, budget - src_budget)
     texts = await asyncio.gather(*(gh.read(full, p, branch) for p in paths))
     files = dict(zip(paths, texts))
     src_files: dict[str, str] = {}
@@ -732,7 +791,8 @@ async def _develop(db, gh: DevGitHub, full: str, branch: str, instruction: str, 
     src_block = ("\n\nKildekode fra GitHub (må bruges – licensen tillader det):\n"
                  + "\n\n".join(f"=== {p} ===\n{c}" for p, c in src_files.items())) if src_files else ""
     system = ("Du er Jarvis' egen senior-udvikler. Du ændrer Jarvis' kildekode præcist, sikkert og i projektets stil – "
-              "som en erfaren udvikler i et pull request.\n" + ARCH + "\n\n" + EDIT_RULES)
+              "som en erfaren udvikler i et pull request.\n" + ARCH + "\n\n" + EDIT_RULES
+              + (f"\n\nErfaringer fra tidligere forsøg – lav ikke de samme fejl igen:\n{_notes.get()}" if _notes.get() else ""))
     terms: dict[str, list[str]] = {}
     note, change, new, errors, looks = "", None, {}, [], 0
     for _attempt in range(6):
@@ -797,7 +857,8 @@ async def _develop(db, gh: DevGitHub, full: str, branch: str, instruction: str, 
     files_out = sorted({*changed, *binaries})
     return {"summary": change["summary"], "plan": plan["plan"], "commit": commit, "changed": files_out, "deleted": deletes,
             "sources": [{"repo": s["repo"], "license": s["license"]} for s in sources],
-            "sensitive": [p for p in [*files_out, *deletes] if is_sensitive(p)], "model": getattr(spec, "label", "")}
+            "sensitive": [p for p in [*files_out, *deletes] if is_sensitive(p)],
+            "model": ", ".join(dict.fromkeys(_used.get() or [])) or getattr(spec, "label", "")}
 
 
 def _bot_comment(r: dict) -> str:

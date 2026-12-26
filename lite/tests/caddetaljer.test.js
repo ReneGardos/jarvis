@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import * as THREE from "../vendor/three.module.min.js";
 import { demoHouse, wallGeom } from "../cad.js";
 import { CATALOG, symbolSVG } from "../cad-items.js";
-import { aabninger, billeder, gardinTil, saml, samler, vaegramme } from "../cad-detaljer.js";
+import { aabninger, billeder, gardinTil, samler, vaegramme } from "../cad-detaljer.js";
+import { samlGruppe } from "../scene-saml.js";
 import { furniture } from "../cad-3d-parts.js";
 
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, ...o });
@@ -27,6 +28,6 @@ test("billeder hænger kun på fri væg bag møblet", () => {
   const r = billeder(m); assert.equal(r.length, 2); assert.ok(r.every((q) => Math.round(q.y) === 3950 && q.ud[1] === -1)); m.walls[0].openings.push({ type: "window", pos: 3000, width: 1200, height: 1200, sill: 900 }); assert.equal(billeder(m).length, 0);
 });
 test("alle møbler kan bygges, holder sig nær deres mål og samles", () => {
-  for (const [type, c] of Object.entries(CATALOG)) { if (type === "trappe" || type === "egen") continue; const o = furniture(THREE, { type, w: c.w, d: c.d }, { ...c }, mat), foer = new THREE.Box3().setFromObject(o); saml(THREE, o); const efter = new THREE.Box3().setFromObject(o);
+  for (const [type, c] of Object.entries(CATALOG)) { if (type === "trappe" || type === "egen") continue; const o = furniture(THREE, { type, w: c.w, d: c.d }, { ...c }, mat), foer = new THREE.Box3().setFromObject(o); samlGruppe(THREE, o); const efter = new THREE.Box3().setFromObject(o);
     assert.ok(Math.abs(foer.max.x - efter.max.x) < 25 && Math.abs(foer.max.y - efter.max.y) < 25, type); assert.ok(efter.max.x < c.w / 2 + 500 && efter.min.y > -30, `${type} ${JSON.stringify(efter)}`); assert.ok(!/NaN|undefined/.test(symbolSVG({ id: "a", type, x: 0, y: 0, w: c.w, d: c.d })), type); }
 });

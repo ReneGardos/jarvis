@@ -149,9 +149,3 @@ export function haengBilleder(THREE, K, m, mat, pal = {}) {
     const iw = q.w * 0.62, ih = q.h * 0.66, c = (i) => F[Math.floor(rnd(q.nr * 5 + i) * 6)], ho = 0.3 + rnd(q.nr) * 0.25; b(iw, ih, 2, F[5], 0, 0, 12, { kast: false }); b(iw, ih * ho, 2, c(1), 0, -ih / 2 + (ih * ho) / 2, 13, { kast: false }); b(iw * 0.6, ih * 0.2, 2, c(2), -iw * 0.2, -ih / 2 + ih * ho, 14, { kast: false }); K.cyl(M, iw * 0.17, 2, c(3), iw * (rnd(q.nr + 9) * 0.4 - 0.2), ih * 0.24, 13, { akse: "z", n: 32, kast: false });
   }
 }
-/** Samler et møbels dele, så et køkken med 60 dele kun koster ét net pr. materiale. */
-export function saml(THREE, gruppe) {
-  const K = samler(THREE), rest = []; gruppe.updateMatrixWorld(true); const inv = gruppe.matrixWorld.clone().invert();
-  gruppe.traverse((o) => { if (!o.isMesh) return; if (o.geometry.attributes.uv && o.material.map || o.geometry.attributes.color) return rest.push(o); K.laeg(o.geometry, o.material, inv.clone().multiply(o.matrixWorld)); });
-  const { userData } = gruppe; gruppe.clear(); for (const o of [...K.meshes(), ...rest]) gruppe.add(o); gruppe.userData = userData; return gruppe;
-}
