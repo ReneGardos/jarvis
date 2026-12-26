@@ -284,8 +284,8 @@ export function section(m, axis, frac = 0.5) {
 }
 
 /** Snit som DXF. */
-export function sectionDXF(m, axis) {
-  const s0 = section(m, axis); let s = dxfHeader();
+export function sectionDXF(m, axis, frac = 0.5) {
+  const s0 = section(m, axis, frac); let s = dxfHeader();
   for (let i = 0; i < s0.outline.length - 1; i++) s += dxfLine(s0.outline[i], s0.outline[i + 1], LAYERS.walls[0]);
   s += dxfLine(s0.outline[s0.outline.length - 1], s0.outline[0], LAYERS.walls[0]);
   s += dxfLine([0, 0], [s0.width, 0], LAYERS.walls[0]);
