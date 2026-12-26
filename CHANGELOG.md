@@ -1,5 +1,14 @@
 # Changelog
 
+## App v423 – Tegning: vægtyper lag for lag, som i Revit
+- **52 færdige vægge** med materialer, isolering, tykkelse, U-værdi, vægt og cirkapris: hulmur, træskelet, beton, kælder, ældre mure, skillevægge, vådrum, lydvægge, lejlighedsskel og bærende vægge.
+- **Hver væg kan have sin egen type.** Tryk på væggen → Vægtype. Ret materialer og mål lag for lag, og brug den på én væg, alle eller i andre tegninger.
+- **Skriv det i stedet:** "108 tegl, 250 isolering, 100 letbeton", "skift alle ydervægge til træskelet med 245 mm isolering", "gør væggen mellem værelse 1 og bad til vådrumsvæg" eller "byg en lydvæg i stuen 3 m fra vest". Det virker uden AI, og AI'en kender også typerne.
+- **Jarvis vælger selv:** Tegninger → Vægtyper → "Vælg selv" sætter vådrumsvægge, lyddæmpende vægge og vægge mod garage efter rummene.
+- **Tegn med en type**, og vælg om målene på et rektangel er udvendige, indvendige eller midt i væggen.
+- **Følger med overalt:** plan med mærker (Y1, I1), snit, 3D, varmetab, materialeliste, tegningssæt (ark D-03), hologram og BIM-fil.
+- **Standardmål** på døre og vinduer. Kommandoen `VT` åbner vægtyperne.
+
 ## Webstudie 3: helt nyt udseende, og beskeder fra dine hjemmesider lander i Jarvis (app v420)
 
 - **Siden fylder skærmen:** på telefonen er menuer og rammer væk, værktøjerne ligger nederst, og man retter ved at trykke på siden. "Redigér" og "Prøv" skifter mellem at rette og at bruge den.
@@ -59,6 +68,7 @@
 - **iPad på tværs og computer:** menuen kan låses fast ved siden af chatten.
 - **Ny projektside.** Fejl ved fil-upload bliver stående (de blev slettet med det samme før).
 - Kode: `lite/samtaler.js` (logik), `lite/samtaler-ui.js`, `lite/samtaler.css`.
+
 ## v414 – Styring virker på flere enheder
 - **iPhone, iPad og Android:** Styring er prøvet i rigtig Safari og Chrome med rigtige tryk. På nogle Android-enheder kunne skærmen blive sort – det er rettet.
 - **Mac:** Dobbeltklik fra telefonen virker nu. Mangler Mac'en en tilladelse, siger appen præcis, hvad du skal slå til.
