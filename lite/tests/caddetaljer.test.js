@@ -18,7 +18,7 @@ test("væggens ramme peger ud af huset og er højrehåndet", () => {
 });
 test("alle åbninger får dele, og intet stikker mere end en halv meter ud fra huset", () => {
   const m = demoHouse(), ude = (w) => { const g = wallGeom(w), x = (w.x1 + w.x2) / 2 + g.nx * 500, y = (w.y1 + w.y2) / 2 + g.ny * 500; return x > 0 && x < 10000 && y > 0 && y < 8000 ? -1 : 1; };
-  const { K } = aabninger(THREE, m, { mat, design: { window: { style: "fag2" }, door: "glas" }, facade: 0xb8705a, ramme: 0xffffff, glas: mat(3), mur: () => true, rumVed: () => "Stue", ude });
+  const { K } = aabninger(THREE, m, { mat, design: { window: { style: "fag2" }, door: "glas" }, facade: 0xb8705a, ramme: 0xffffff, glas: mat(3), rumVed: () => "Stue", ude });
   const r = K.meshes(), B = new THREE.Box3(); assert.ok(r.length < 26, String(r.length)); for (const o of r) { o.geometry.computeBoundingBox(); B.union(o.geometry.boundingBox); for (const v of o.geometry.attributes.position.array) assert.ok(Number.isFinite(v)); }
   assert.ok(B.min.x > -650 && B.max.x < 10650 && B.min.z > -8650 && B.max.z < 650 && B.min.y > -200, JSON.stringify(B));
 });

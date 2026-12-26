@@ -1,5 +1,6 @@
-// De små dele, der får huset til at ligne et hus på tæt hold: vinduesrammer og greb, murstik, sålbænke, gerigter, dørfyldninger,
-// lamper, gardiner og billeder. Åbninger, mål og typer følger tegningen; lamper, gardiner, billeder og afbrydere er pynt og står ikke på tegningerne.
+// De små dele, der får huset til at ligne et hus på tæt hold: vinduesrammer og greb, sålbænke, gerigter, dørfyldninger,
+// gardiner og billeder. Åbninger, mål og typer følger tegningen; gardiner, billeder og afbrydere er pynt og står ikke på tegningerne.
+// Stik over åbninger, indfatninger og udelamper vælges i Design og tegnes af design-pro.js.
 // Alt samles pr. materiale (samler), så mange dele koster få tegnekald på en telefon.
 import { wallGeom } from "./cad.js";
 import { DOORS, WINDOWS, windowPanes } from "./design.js";
@@ -48,14 +49,13 @@ function bane(THREE, b, h, seed) {
 }
 
 /**
- * Alle døre og vinduer med deres dele. ctx: { mat, design, facade (0xrrggbb), ramme (0xrrggbb), glas, fuge, mur (bool), rumVed(x, y), ude(w) → 1 | -1 | 0, spring(o) }
- * Returnerer { K, lamper } – K er samleren, som cad-ui.js tømmer i scenen.
+ * Alle døre og vinduer med deres dele. ctx: { mat, design, facade (0xrrggbb), ramme (0xrrggbb), doer (0xrrggbb), glas, rumVed(x, y), ude(w) → 1 | -1 | 0, spring(o) }
+ * Returnerer { K } – K er samleren, som cad-ui.js tømmer i scenen.
  */
 export function aabninger(THREE, m, ctx) {
   const K = samler(THREE), { mat, design: DZ } = ctx, H = m.wallHeight || 2600;
-  const F = mat(ctx.ramme, { roughness: 0.45 }), plast = mat(0xf3f1ec), brick = mat(new THREE.Color(ctx.facade).multiplyScalar(0.6).getHex()), hvid = mat(0xf1efe9, { roughness: 0.5 }), doerM = mat(0x4a3a2a, { roughness: 0.5 }), doerF = mat(0x3d2f22, { roughness: 0.55 }), greb = mat(0x9a9fa4, { roughness: 0.3, metalness: 0.85 });
+  const F = mat(ctx.ramme, { roughness: 0.45 }), plast = mat(0xf3f1ec), brick = mat(new THREE.Color(ctx.facade).multiplyScalar(0.6).getHex()), hvid = mat(0xf1efe9, { roughness: 0.5 }), doerM = mat(ctx.doer ?? 0x4a3a2a, { roughness: 0.5 }), doerF = mat(new THREE.Color(ctx.doer ?? 0x4a3a2a).multiplyScalar(0.82).getHex(), { roughness: 0.55 }), greb = mat(0x9a9fa4, { roughness: 0.3, metalness: 0.85 });
   const zink = mat(0x6d7075, { roughness: 0.45, metalness: 0.5 }), liste = mat(0xf4f2ed, { roughness: 0.55 }), sten = mat(0x77797b, { roughness: 0.8 }), sort = mat(0x24272b, { roughness: 0.6 }), stof = mat(0xe9e4da, { roughness: 1 }), traeM = mat(0xc9a97e, { roughness: 0.55 }), kontakt = mat(0xfafaf8, { roughness: 0.35 });
-  const lys = mat(0xfff1d6, { emissive: 0xffc46b, emissiveIntensity: 0.25, roughness: 0.4 }), fc = new THREE.Color(ctx.facade), sten3 = [0.62, 0.77, 0.92].map((f) => mat(fc.clone().multiplyScalar(f).getHex(), { roughness: 0.92 })), fuge = mat(ctx.fuge ?? 0xb9b2a6, { roughness: 1 });
   for (const [wi, w] of m.walls.entries()) {
     let g; try { g = wallGeom(w); } catch { continue; }
     const T = w.thickness || 300, sg = w.type === "int" ? 0 : ctx.ude(w), s = sg || 1, ang0 = vaegramme(THREE, w, g, 0, s), OP = (w.openings || []).filter((o) => !ctx.spring?.(o));
@@ -115,15 +115,10 @@ export function aabninger(THREE, m, ctx) {
         }
         b(W, 22, sg ? T * 0.55 : T + 8, sg ? sten : traeM, 0, y0 + 5, sg ? T * 0.2 : 0, { r: 4 });
         if (!sg) for (const k of [-1, 1]) if (!naer(W / 2 + 160, 40)) { b(82, 82, 9, kontakt, W / 2 + 150, 1050, k * (T / 2 + 5), { r: 4, kast: false }); b(52, 52, 6, kontakt, W / 2 + 150, 1050, k * (T / 2 + 11), { r: 3, kast: false, rx: 0.06 }); }
-        if (sg && !D.panels) {   // udelampe ved døren
-          const k = !naer(W / 2 + 300, 120) ? 1 : !naer(-W / 2 - 300, 120) ? -1 : 0, x = k * (W / 2 + 300); if (k && !w.z0) { b(90, 170, 18, sort, x, 1900, T / 2 + 9, { r: 5 }); b(18, 18, 70, sort, x, 1940, T / 2 + 40); K.cyl(M, 58, 34, sort, x, 1990, T / 2 + 95, { n: 24 }); K.cyl(M, 44, 130, lys, x, 1908, T / 2 + 95, { n: 24, kast: false }); K.cyl(M, 50, 12, sort, x, 1838, T / 2 + 95, { n: 24 }); }
-        }
       }
-      // Murstik af stående sten over åbninger i en muret facade
-      if (sg && ctx.mur(w) && !w.facade) { const n = Math.max(3, Math.round((W + 180) / 66)), bb = n * 66, yy = top + 116; if (top + 236 < H + 40) { b(bb + 10, 236, 8, fuge, 0, yy, T / 2 + 1, { kast: false }); for (let i = 0; i < n; i++) b(54, 226, 18, sten3[Math.floor(rnd(wi * 41 + oi * 7 + i) * 3)], -bb / 2 + 33 + i * 66, yy, T / 2 + 1, { r: 3, kast: false }); } }
     }
   }
-  return { K, lys };
+  return { K };
 }
 
 /** Billeder på væggen bag sofa, seng og skrivebord – kun hvor væggen er fri. Returnerer [{ x, y, ud: [nx, ny], z, w, h, slags }] i tegningens mm. */
