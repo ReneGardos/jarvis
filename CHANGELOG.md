@@ -1,6 +1,6 @@
 # Changelog
 
-## Webstudie 3: helt nyt udseende, og beskeder fra dine hjemmesider lander i Jarvis (app v408)
+## Webstudie 3: helt nyt udseende, og beskeder fra dine hjemmesider lander i Jarvis (app v413)
 
 - **Siden fylder skærmen:** på telefonen er menuer og rammer væk, værktøjerne ligger nederst, og man retter ved at trykke på siden. "Redigér" og "Prøv" skifter mellem at rette og at bruge den.
 - **Ny hjemmeside på et par minutter:** fortæl, hvad I laver, vælg mellem fem gennemførte udseender med dit eget navn på, og Jarvis skriver teksterne og laver billeder. Egne rettelser overskrives aldrig, og hele udseendet kan skiftes bagefter.
@@ -13,6 +13,52 @@
 - **Fire nye animerede sektioner:** Stor forside, Rulle-historie, Rullebånd og Holdet.
 - **Øverst i Værktøjer, også i en tilpasset menu:** Webstudiet sættes øverst én gang, selv om du har skjult eller flyttet "Kode". Det kan også vælges til bundlinjen.
 - **Rettet:** store billeder i et projekt kunne forsvinde, når projektet blev delt mellem telefon og computer. Versionerne sendes ikke længere med, så projekter ikke bliver for store til at blive delt.
+
+## v412 – SUCCESS MARKETING: nyt design fra bunden
+
+- **Nyt logo:** et S af ét blankt guldrør, tegnet i 3D. Det ligger i appen, på hjemmesiden og som ikon.
+- **Bureauet står forrest:** øverst navn, logo og en guldmegafon med feltet, hvor du skriver dit mål. Derunder resultaterne. Kunden vælges i et lille felt.
+- **Telefonen først:** bureauet fylder hele skærmen med sin egen menu i bunden: Forside, Kalender, Opgave, Indbakke og Mere. Pilen øverst går tilbage til JARVIS.
+- **Forsiden viser det, der venter på dit ja,** som det rigtige opslag med knapperne under. Derefter: det, der mangler et skub, og de næste syv dage.
+- **Danske navne** på alle sektioner, og formularer fylder først, når du åbner dem.
+- **Ny hjemmeside** i samme stil.
+- **Rettet:** begyndte man på næste opslag i kalenderen, mens det forrige blev gemt, kunne teksten forsvinde.
+
+## v412 – SUCCESS MARKETING: ét login og levende kalender
+
+- **Forbind konti med ét login:** tryk Forbind ved Facebook og Instagram, LinkedIn, Meta Ads eller WordPress, log ind, og vælg side. Første gang hos Meta og LinkedIn registreres en app; guiden viser trinene. Appen advarer, før et login udløber.
+- **Kalender:** træk opslag til en ny dag eller et nyt tidspunkt med mus eller finger, skift mellem måned og uge, og opret på dagen. Holdet kan skrive opslaget eller planlægge ugen.
+- **Indbakke:** kommentarer fra Facebook og Instagram samles ét sted. Holdet foreslår svar, og du sender dem selv.
+- **Hele annoncer:** er felterne udfyldt, opretter JARVIS hele annoncen hos Meta eller Google på pause. Penge bruges først, når du trykker Start, og aldrig over dine lofter.
+- **Forhåndsvisning:** se opslaget, som det cirka ser ud på Facebook, Instagram og LinkedIn, mens du skriver.
+- **Genveje:** skriv fx "kalender" i feltet øverst for at hoppe derhen. Overblikket har fået en graf.
+- **Dynamisk flade:** kun det ændrede tegnes om, tal tæller op, og du ser, hvem der arbejder. Leads trækkes mellem trin i CRM.
+- **Klar til eget domæne:** siden kan udgives alene med appen under `/app/`. Se `docs/SUCCESS_MARKETING.md`.
+- **Sikkerhed:** serverens log skriver ikke længere adresser med nøgler i.
+
+## App v410 – Jarvis udvikler sig selv
+- **Selvkørende udvikling** (System → Udvikling, øverst): Jarvis finder selv forbedringer på din ønskeliste, på GitHub og på nettet, bygger dem, retter testfejl og giver besked, når de er klar. Højst én ny i døgnet og højst tre, der venter på dig. Skriv et mål, tilføj ønsker (også GitHub-links), eller tryk "Find og byg en forbedring nu".
+- **"Udgiv selv"** er slået fra. Slår du det til, udgives dine egne ønsker uden dit tryk, når alle tests er grønne. Idéer og kode fra GitHub og nettet og ændringer i sikkerhedsfiler venter altid på dig.
+- **Selvændring virker nu med de gratis modeller:** Jarvis vælger en model, der kan rumme opgaven, og skifter selv til den næste, når ét loft er nået. Store filer (style.css er over 700 kB) vises som uddrag, og Jarvis kan bede om at se mere.
+- "Hent nyeste fra main" klarer, at andre ændringer også har hævet app-versionen.
+- Fejl vises med årsag og gemmes i loggen. Ryger forbindelsen undervejs, venter appen på, at serveren bliver færdig.
+- `/api/cron/selftest-selfdev` prøver hele vejen mod rigtig GitHub og AI og lukker prøven igen.
+
+## App v409 – Tegning: flere professionelle værktøjer, L-formede rum og carport på stolper
+- **Bue** gennem tre punkter, **vinkelmål** i grader og **revisionssky** (Tegn-menuen). Kommandoer: BU, VM, SKY.
+- **Revisioner som i Revit:** giv skyen et bogstav og skriv, hvad der er ændret. Listen med bogstav, dato og tekst kommer over titelfeltet på tegningen.
+- **Parallel, række og spejl** på det, du har tegnet: knapper i panelet, eller skriv `o 300`, `ar 4x500`, `mi`, `ro`, `co 500` med delen valgt.
+- Skravering viser arealet, og en bue viser radius og længde.
+- **L-formede rum:** "tegn en L-formet stue på 6 x 5 m med hak på 2 x 2 i nordøst". Uden hjørne vælger Jarvis det, der koster færrest døre, vinduer og møbler, og flytter et vindue, der sad i hakket.
+- **Carport på stolper:** åbne fag i fuld højde hele vejen rundt, også i 3D. "…med skur" giver et lukket skur bagest med dør.
+- Frie streger og noter kan ses på både lyst og mørkt papir.
+- Rettet: på iPad nåede Tegn-menuen ned under skrivefeltet.
+
+## Boligcases bliver færdige, også når Plandata ikke svarer (app v408)
+
+- Gennemgangen ventede på lokalplan-opslag hos Plandata for hver bolig og løb tør for tid ("Serveren svarer ikke"). Nu laver den ét prøveopslag: svarer Plandata ikke, regnes byggeretten efter BR18's standard. Ellers bruges højst 8 sek. pr. opslag og 60 sek. i alt.
+- Resultatet fortæller, hvad der måtte undværes (markedstal, lokalplaner).
+- Når Jarvis selv henter boligerne for et postnummer, dækker området hele postnummeret (12 km) i stedet for 3 km fra midten.
 
 ## v407 – Leads i stor skala
 
@@ -31,6 +77,17 @@
 - **Adresse på carport, skur og anneks:** det rigtige hus hentes fra kortet, og bygningen stilles ved siden af. Vælg side med ét tryk. Før læste Jarvis carporten som huset og gav op.
 - Mangler skellet, siges den rigtige årsag (fx at Datafordeler-nøglen ikke er sat ind).
 - Rettet: værktøjsmenuen på telefon lå bag panelet, så "Rumtekst" ikke kunne trykkes.
+
+## Din dag og ny forside
+
+- **Reaktoren:** kuglen på forsiden har fået en ring med ét segment for hver ting i din dag. Det, du har klaret, er tændt. Tryk på et segment for at se tingen.
+- **Ny kerne:** kuglen er nu en linse af glas med ringe i flere dybder og en lysende midte. Ringene åbner sig, når Jarvis lytter, løber hurtigere, når den tænker, og sender bølger ud, når den taler. Den er også det nye logo i toppen.
+- **Én ting ad gangen:** det vigtigste står stort med ét tydeligt svar, fx Færdig, Se regningen eller Sæt en på. Stryg til siden for den næste.
+- **Lyset følger dagen:** cyan, når der er ro, guld, når noget skal ske nu, og rødt, når noget er for sent.
+- **Siden "Din dag":** Vigtigst nu, Længere fremme og Klaret i dag. Find den i menuen, eller skriv "åbn min dag".
+- **Læs op** og **Læg min dag**, hvor Jarvis lægger en plan ud fra det, der står i overblikket.
+- Flyt en opgave til i morgen, skjul en ting for i dag, eller vis mindre af den slags. Du kan fortryde lige bagefter.
+- Bygget af rigtige data og faste regler. Ingen AI gætter, og et tryk sender aldrig noget.
 
 ## App v405 – Tegning: skriv adressen, og tegn på den rigtige grund
 - **Fra adresse** (nålen øverst i Tegning): skriv adressen, så kommer luftfotoet. "Find selv" lader Jarvis finde bygningerne; under "Jeg vælger" trykker du på taget eller trækker en kasse om det. Vælg gerne flere, og sæt om det er hus, garage, carport eller skur.
@@ -60,6 +117,15 @@
 - Ved mange boliger gennemgås de 60 billigste pr. m² grundigt (lokalplan, byggeret, renovering, maks. bud). Koordinaterne følger med, så adresseopslagene springes over.
 - Er Danmarks Statistik nede, beregnes områdets m²-pris ud fra udbudspriserne (median −4 %), og det står på kortet.
 - Kortet centreres på det fundne sted (før kunne det ende over Kiel).
+
+## v411 – Tegning: ny navigation og nyt udseende
+
+- **Én bjælke i stedet for tre rækker menu** på telefonen. Titlen er en menu: tryk på den for at skifte side, og på ‹ for oversigten.
+- **Tegninger** åbner som et galleri med rigtige miniaturer af plan, snit, facader, tag, el, kloak og vægopslag. **Projekt** åbner med nøgletal for huset.
+- **Find eller spørg** (Ctrl/⌘ K): ét felt, der finder alle funktioner, tegninger, værktøjer, møbler, filer og projekter – også med stavefejl. Skriver man en sætning, får Jarvis den som besked. Menuen ⋯ med 17 linjer er væk; alt ligger her i grupper.
+- **Lyst papir i Plan**, så vægge, gulve og møbler er nemme at se. Slås fra under Lag.
+- På telefonen sidder ＋ Indsæt nede ved tommelfingeren (den dækkede før knappen Lag).
+- Roligere sider: nøgletal i én stribe, ens knapper, og cm-mærker ved trange steder vises først, når man zoomer ind.
 
 ## App v400 – Tegning: ikke kun huse, og meget mere at rette i
 - **Tegn hvad du vil:** badeværelse, toilet, køkken, værelse, kontor, butik, lager, lejlighed, skur, garage, carport, anneks, drivhus, sauna m.m. "Tegn et badeværelse på 2,4 x 2,5 m med badekar og to vaske" virker i chatten, med tale og i Tegning, uden AI. Eller vælg under ⋯ → Tegn noget nyt.

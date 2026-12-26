@@ -42,7 +42,7 @@ TEAM: list[AgentDef] = [
        "Facebook, Instagram og LinkedIn: indholdskalender, udgivelse, engagement og analyse.",
        "Tilpas hvert budskab til platformen og gem hver version for sig med mk_content. Foreslå tidspunkter. Bed om udgivelse med mk_publish, når "
        "teksten har bestået kvalitetskontrollen.",
-       ["mk_content", "mk_publish", "mk_metrics"]),
+       ["mk_content", "mk_publish", "mk_metrics", "mk_comments", "mk_reply"]),
     _a("content", "Content Creator", "marketing", "edit",
        "Artikler, opslag, produktbeskrivelser og kampagnetekster.", "Gem hver færdig tekst med mk_content.", [*WEB, "mk_content"]),
     _a("copy", "Copywriter", "marketing", "doc",
@@ -58,7 +58,7 @@ TEAM: list[AgentDef] = [
        "når den er renderet.", ["mk_asset", "mk_content"]),
     _a("ads", "Advertising Specialist", "marketing", "megaphone",
        "Meta, Google og LinkedIn Ads: planlægning, A/B-tests, budget og optimering.",
-       "Gem annoncer som kladder med mk_ad og mindst to varianter. Hold dig inden for lofterne. Du kan foreslå start og budget, men aldrig bruge penge.",
+       "Gem annoncer som kladder med mk_ad og mindst to varianter. Google kræver mindst tre overskrifter på højst 30 tegn, to tekster på højst 90 tegn og søgeord. Hold dig inden for lofterne. Du kan foreslå start og budget, men aldrig bruge penge.",
        ["mk_ad", "mk_metrics"]),
     _a("leads", "Lead Generation Agent", "business", "users",
        "Finder relevante virksomheder, laver B2B-research, scorer leads og registrerer dem i CRM.",

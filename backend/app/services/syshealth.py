@@ -29,7 +29,7 @@ def tick_errors(out: dict) -> list[str]:
     """Hjerteslagets resultat → navnene på de dele, der fejlede."""
     names = {"reminders": "påmindelser", "proactive": "proaktive tjek", "company": "agent-firmaet", "maintenance": "vedligehold",
              "intel_purged": "oprydning", "plan_steps_run": "planer", "delegated_run": "uddelegerede opgaver",
-             "device_clouds": "apparater i producenternes skyer"}
+             "device_clouds": "apparater i producenternes skyer", "selfdev": "selvudvikling"}
     bad = []
     for k, v in (out or {}).items():
         vals = v if isinstance(v, list) else [v]

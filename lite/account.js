@@ -316,6 +316,9 @@ export const selfdev = {
   undo: (branch) => api("/api/selfdev/undo", { method: "POST", body: { branch } }),
   merge: (branch, confirm_sensitive = false) => api("/api/selfdev/merge", { method: "POST", body: { branch, confirm_sensitive } }),
   close: (branch) => api("/api/selfdev/close", { method: "POST", body: { branch } }),
+  auto: () => api("/api/selfdev/auto"),
+  autoSet: (body) => api("/api/selfdev/auto", { method: "POST", body }),
+  autoRun: () => api("/api/selfdev/auto/run", { method: "POST", body: {}, ...SLOW }),
 };
 
 // Jarvis' egen GitHub-app: forbindes med ét tryk fra Udvikling (ingen tokens at kopiere)

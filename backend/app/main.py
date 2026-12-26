@@ -16,6 +16,7 @@ from app.core.config import get_settings
 from app.db.session import SessionLocal
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)      # httpx skriver hele adressen i loggen, og nogle tjenester har nøglen i den
 log = logging.getLogger("jarvis")
 VERSION = "3.0.0-dev"
 

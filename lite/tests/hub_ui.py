@@ -11,6 +11,7 @@ SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
 BASE = "http://jarvis.test/"
 API = "https://jarvis-backend-gilt-seven.vercel.app"
 NOW = datetime.now().replace(second=0, microsecond=0)
+SOON = min(NOW + timedelta(hours=1), NOW.replace(hour=23, minute=59))  # "i dag", også når testen kører efter kl. 23
 iso = lambda d: d.isoformat()  # noqa: E731
 
 
@@ -53,7 +54,7 @@ async def run(p, name, viewport, launch):
             out = {"uid": q["uid"], "subject": "Tilbud på maling", "from_name": "Kunde A/S", "from": "k@x.dk", "account": "rene@gmail.com", "message": "Hej René\n\nKan I komme torsdag kl. 8?\n<script>alert(1)</script>", "url": "https://mail.google.com/x"}
         elif path == "/api/hub/agenda":
             out = {"calendars": [{"source": "gcal-1", "account": "rene@gmail.com", "kind": "gcal", "error": ""}], "caldav_error": "", "events": [
-                {"title": "Tandlæge", "start": iso(NOW + timedelta(hours=1)), "end": iso(NOW + timedelta(hours=2)), "location": "Vejle", "account": "rene@gmail.com", "url": "https://calendar.google.com/e"},
+                {"title": "Tandlæge", "start": iso(SOON), "end": iso(SOON + timedelta(hours=1)), "location": "Vejle", "account": "rene@gmail.com", "url": "https://calendar.google.com/e"},
                 {"title": "Fødselsdag – mor", "start": (NOW + timedelta(days=1)).date().isoformat(), "all_day": True, "account": "rene@gmail.com"}]}
         elif path == "/api/connect/catalog":
             out = {"redirect_uri": API + "/api/connect/callback", "items": [{"kind": "google", "ready": True}, {"kind": "github", "ready": True}]}
