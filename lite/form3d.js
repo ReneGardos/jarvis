@@ -4,6 +4,7 @@
 // Hver del er en afstandsfunktion (hvor langt er der til overfladen?). Så kan dele smelte blødt sammen, skæres ud af hinanden og blive
 // til ét net uden huller – også når de overlapper. Rene funktioner (tests/form3d.test.js).
 import { farveVed } from "./print3d-foto.js";
+import { leddel, ledSnit } from "./print3d-liv.js";
 import { TEGNINGER, flade, fladeNavn, tegning } from "./form3d-flade.js";
 
 export const TYPES = ["box", "cyl", "ball", "pill", "ring", "turn", "plate", "tube", "text", "gevind", "net"];
@@ -168,6 +169,7 @@ function grad(B, x, y, z, e = 0.02) { const a = dist(B, x + e, y, z) - dist(B, x
  * Metode: "dual contouring" – ét punkt pr. felt, lagt hvor fladerne mødes, så kanter er skarpe og nettet altid er lukket. Ren funktion.
  */
 export function meshForm(spec, { res = 96, field, bed = !spec.efter, ao = false, loft = 9e6, color = "#8fb7d6" } = {}) {
+  if (spec.led) return ledForm(spec, { res, field, ao, loft, color });
   const B = compile(spec, field); if (!B.some((b) => !b.cut)) return null;
   const bb = boundsOf(B), big = Math.max(...bb.size, 1), bl = Math.max(0, ...B.map((b) => b.blend)) * 0.3; let h = big / res; const vol = ((bb.size[0] + 4 * h) * (bb.size[1] + 4 * h) * (bb.size[2] + 4 * h)) / h ** 3; if (vol > loft) h *= Math.cbrt(vol / loft);
   const lo = bb.lo.map((v) => v - bl - 2.37 * h), N = bb.size.map((v) => Math.ceil((v + 2 * bl) / h) + 6), [nx, ny, nz] = N, sx = 1, sy = nx, sz = nx * ny, V = new Float32Array(nx * ny * nz), K = 8, bx = Math.ceil(nx / K), by = Math.ceil(ny / K), bz = Math.ceil(nz / K), lists = new Array(bx * by * bz), R = ((K + 2) / 2) * h * Math.sqrt(3) * 1.15;
@@ -223,6 +225,24 @@ export function meshForm(spec, { res = 96, field, bed = !spec.efter, ao = false,
   }
   const mx = (L0[0] + H0[0]) / 2, my = (L0[1] + H0[1]) / 2; for (let i = 0; i < pos.length; i += 3) { pos[i] -= mx; pos[i + 1] -= my; }
   return { pos, tri, col, own, ...(skygge ? { skygge } : {}), size: H0.map((v, i) => v - L0[i]), flat: floor !== null, shift: [mx, my, L0[2]], h };
+}
+
+/** Små afskårne stumper væk (en finnespids, der blev skåret af): kun det største stykke og andre store stykker bliver. */
+function udenKrummer(m) {
+  const n = m.pos.length / 3, top = new Int32Array(n).map((_, i) => i), find = (i) => { while (top[i] !== i) i = top[i] = top[top[i]]; return i; }; for (let i = 0; i < m.tri.length; i += 3) { const a = find(m.tri[i]); top[find(m.tri[i + 1])] = a; top[find(m.tri[i + 2])] = a; } const S = new Map(); for (let v = 0; v < n; v++) { const r = find(v); S.set(r, (S.get(r) || 0) + 1); } const stor = Math.max(...S.values()); if (S.size === 1) return m;
+  const ok = (r) => S.get(r) > stor * 0.25, ny = new Int32Array(n).fill(-1), pos = [], sk = [], tri = [], own = [], col = []; for (let v = 0; v < n; v++) if (ok(find(v))) { ny[v] = pos.length / 3; pos.push(m.pos[v * 3], m.pos[v * 3 + 1], m.pos[v * 3 + 2]); if (m.skygge) sk.push(m.skygge[v]); } for (let t = 0; t < m.tri.length; t += 3) if (ny[m.tri[t]] >= 0) { tri.push(ny[m.tri[t]], ny[m.tri[t + 1]], ny[m.tri[t + 2]]); own.push(m.own[t / 3]); col.push(m.col[t / 3]); } return { ...m, pos, tri, own, col, ...(m.skygge ? { skygge: sk } : {}) };
+}
+/** Hvor sidder leddene i en leddelt model (spec.led)? Regnes om, når modellen bliver rettet. */
+const LED = new WeakMap(); function ledAf(spec, field) {
+  const key = JSON.stringify([spec.s, spec.turn, spec.led]), g = LED.get(spec.parts); if (g?.key === key) return g.D; const hel = { ...spec, led: undefined }, m = meshForm(hel, { res: 56, field }); if (!m) return null; const B = compile(hel, field), W = new Map(); for (let i = 0; i < m.col.length; i++) W.set(m.col[i], (W.get(m.col[i]) || 0) + 1);
+  const D = leddel((x, y, z) => dist(B, x, y, z), [m.shift[0] - m.size[0] / 2, m.shift[1] - m.size[1] / 2, m.shift[2]], m.size, { ax: spec.led.ax ?? null, led: spec.led.n || 0, farve: [...W].sort((a, b) => b[1] - a[1])[0][0] }); LED.set(spec.parts, { key, D }); return D;
+}
+/** Leddelt: hvert led formes for sig, så mellemrummene er præcise, og stykkerne er helt adskilt i filen. m.led = leddene, eller null når modellen er for tynd. */
+function ledForm(spec, o) {
+  const D = ledAf(spec, o.field), hel = { ...spec, led: undefined }; if (!D) { const m = meshForm(hel, o); return m && Object.assign(m, { led: null }); }
+  const L = []; for (let i = 0; i < D.n; i++) { const m = meshForm({ ...hel, efter: [...(spec.efter || []), ...ledSnit(D, i)] }, { ...o, bed: false }); if (m) L.push(udenKrummer(m)); } if (!L.length) return null; const np = L.reduce((a, m) => a + m.pos.length, 0), nt = L.reduce((a, m) => a + m.tri.length, 0), pos = new Float32Array(np), tri = new Uint32Array(nt), own = new Int16Array(nt / 3), skygge = o.ao ? new Float32Array(np / 3) : null, col = []; let a = 0, b = 0, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const m of L) { for (let i = 0; i < m.pos.length; i++) { const v = m.pos[i] + m.shift[i % 3]; pos[a + i] = v; if (v < lo[i % 3]) lo[i % 3] = v; if (v > hi[i % 3]) hi[i % 3] = v; } for (let i = 0; i < m.tri.length; i++) tri[b + i] = m.tri[i] + a / 3; own.set(m.own, b / 3); if (skygge) skygge.set(m.skygge, a / 3); for (const c of m.col) col.push(c); a += m.pos.length; b += m.tri.length; }
+  const shift = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]]; for (let i = 0; i < np; i++) pos[i] -= shift[i % 3]; return { pos, tri, col, own, ...(skygge ? { skygge } : {}), size: hi.map((v, i) => v - lo[i]), flat: false, shift, h: L[0].h, led: { ax: D.ax, n: D.n, punkter: D.punkter, luft: D.luft, vinkel: D.vinkel } };
 }
 
 // ---------- Kan den printes? ----------

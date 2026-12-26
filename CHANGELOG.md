@@ -1,5 +1,14 @@
 # Changelog
 
+## v465 – 3D-værksted: modellerne lever
+
+- **Få liv i modellen:** "få den til at løbe", "lad den flyve", "gør den levende", eller tryk på løberen under modellen. Dyr går, løber og logrer, fugle slår vingerne ud og flyver, fisk svømmer, mennesker vinker og danser, biler kører. Alt andet kan danse og hoppe. Skelettet findes ud fra delene, så det virker også på det, Jarvis selv bygger.
+- **Frys og print:** stop midt i et spring, og print den sådan, med farver. "Lav en hund, der løber" virker også.
+- **Leddelte modeller:** "gør den leddelt" giver kugleled, der printes i ét hug og kan vrikkes bagefter. Leddene lægges mellem benene, følger med, når størrelsen ændres, og ligger som adskilte dele i filen.
+- **Gem en video** af modellen, der drejer en omgang.
+- Et tryk på modellen stopper bevægelsen. Bevæger telefonen sig roligere efter dine indstillinger, hilser figurerne ikke af sig selv.
+- Kode: `lite/print3d-liv.js`, og leddene i `lite/form3d.js`.
+
 ## v464 – 3D-værksted: fra billeder, nettet og ingeniøren
 
 - **Op til 6 billeder af den samme ting:** sig, hvilken side hvert billede viser. Jarvis ser på dem alle, bygger tingen og sammenligner bagefter sin model med billederne. Du får at vide, hvor godt omridset passer.

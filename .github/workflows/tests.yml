@@ -232,6 +232,8 @@ jobs:
         run: python lite/tests/print3d_ui.py
       - name: "3D-værksted: billeder, opslag, ingeniør og styrke"
         run: python lite/tests/print3d_foto_ui.py
+      - name: "3D-værksted: liv, frosne stillinger og leddelte modeller"
+        run: python lite/tests/print3d_liv_ui.py
       - name: Lyt hele tiden + sider der lytter med (Animationer, 3D-print, Studio)
         run: python lite/tests/live_pages_ui.py
       - name: Skriv – Jarvis skriver, designer og gemmer som PDF mens du taler (telefon + computer)
