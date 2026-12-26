@@ -123,6 +123,20 @@ class ClientIn(BaseModel):
     name: str = Field(default="", max_length=60)
 
 
+async def started(db: AsyncSession, did: int, a: DeviceAction, ok: bool, error: str) -> None:
+    """Computeren har svaret på remote_start: fejl lukker sessionen med forklaringen, en bemærkning vises under skærmen."""
+    try:
+        s = await db.get(RemoteSession, int(float((a.args or {}).get("session") or 0)))
+    except (TypeError, ValueError):
+        return
+    if not s or s.device_id != did or s.status == "closed":
+        return
+    if not ok:
+        await _close(db, s, (error or "Computeren kunne ikke vise skærmen")[:200])
+    else:
+        s.reason = str((a.result or {}).get("note") or "")[:200]
+
+
 async def _session(db: AsyncSession, sid: int) -> RemoteSession:
     s = await db.get(RemoteSession, sid)
     if not s:
@@ -258,7 +272,7 @@ async def _quality(db, s: RemoteSession, w: int, fps: float) -> None:
 
 
 def _viewer_state(s: RemoteSession, client: str) -> dict:
-    return {"state": s.status, "mine": s.controller == client, "who": s.controller_name}
+    return {"state": s.status, "mine": s.controller == client, "who": s.controller_name, "note": s.reason or ""}
 
 
 @router.websocket("/remote/view")

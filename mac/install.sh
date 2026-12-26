@@ -140,6 +140,6 @@ if grep -q '"token": "jdv_' "$HOME_DIR/config.json" 2>/dev/null; then
   echo "✓ Jarvis til Mac kører."
 else
   echo
-  echo "Næste skridt: åbn Jarvis-appen → Mere → Computer → 'Forbind en Mac', og kør så:"
+  echo "Næste skridt: åbn Jarvis-appen → Styring → Forbind en computer, og kør så:"
   echo "    $VENV/bin/jarvis-mac pair KODE && launchctl load $PLIST"
 fi
