@@ -1539,7 +1539,7 @@ function build3d(THREE, host, m, quick) {
       sh.fragmentShader = "uniform int uPat; uniform vec3 uJoint; varying vec3 vWP; varying vec3 vWN;\nfloat hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n" + medRelief(sh.fragmentShader).replace("#include <color_fragment>", `#include <color_fragment>
   { vec3 n = normalize(vWN);
     if (abs(n.y) < 0.6) {
-      float h = abs(n.x) > abs(n.z) ? vWP.z : vWP.x, v = vWP.y, aw = max(max(fwidth(h), fwidth(v)), 0.3), far = smoothstep(11.0, 34.0, aw);
+      float h = abs(n.x) > abs(n.z) ? vWP.z : vWP.x, v = vWP.y, aw = max(max(fwidth(h), fwidth(v)), 0.3), far = smoothstep(16.0, 62.0, aw);
       vec3 c0 = diffuseColor.rgb, c = c0;
       if (uPat == 1 || uPat == 2) {
         float cH = uPat == 1 ? 66.0 : 50.0, L = uPat == 1 ? 240.0 : 540.0, J = uPat == 1 ? 12.0 : 10.0;
