@@ -3,7 +3,7 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
-  { id: 22, v: "v457", title: "Labs: Jarvis undersøger, før han bygger", text: "Bed om en udstødning, en pumpe eller noget helt andet. Jarvis slår op, hvordan tingen er bygget, bygger den af rigtige dele, kontrollerer den og viser kilderne.", go: "lab" },
+  { id: 22, v: "v457", title: "Labs: Jarvis undersøger, før han bygger", text: "Bed om en udstødning, en pumpe eller noget helt andet. Jarvis slår op, hvordan tingen er bygget, bygger den af rigtige dele, viser kilderne og husker den til næste gang.", go: "lab" },
   { id: 21, v: "v455", title: "Projekter samler alt, også med andre", text: "Læg tegninger, 3D-modeller, beregninger, regninger, dokumenter og filer i et projekt, del det op i mapper, og hold et budget. Start fra en skabelon som Boligkøb, eller fra et tomt projekt. Tilføj dem, du vil have med, så ser og retter I præcis det samme.", go: "chat" },
   { id: 20, v: "v454", title: "Jarvis Labs: din egen ingeniørafdeling", text: "Find den under Værktøjer → Ingeniørafdeling. Tegn en del med fingeren, og den bliver til 3D. Træk i et mål, og modellen bygges om med det samme. Se spændingen i en del som farvekort, find den letteste udgave, der holder, og byg planetgear, rørflanger og konsoller.", go: "lab" },
   { id: 19, v: "v445", title: "Naturtro 3D-figurer", text: "Skriv \"lav en tiger\", så står den der med det samme: 48 dyr, mennesker og biler med rigtige kroppe, pels, fjer, skæl og mønstre. Ret dem med ord, og hent filen til printeren.", go: "print3d" },

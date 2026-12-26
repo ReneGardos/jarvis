@@ -87,3 +87,5 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 - `lab-roer.js`: `Streng` sætter led i forlængelse af hinanden, så AI'en ikke skal regne koordinater. `udstoedning` er skabelonen. `rensForm`/`formLegeme` er de avancerede former i en fri konstruktion.
 - `roerLegeme` i `lab-geo.js`: cylinder- og torusflader, eksakt rumfang, eget tætte net, bukkeliste i `L.buk`.
 - Ikke regnet for udstødning: tab i katalysator og potter, lyd, udslip, trykbølger, styrke og vibration. Portafstand og plads under bilen er skøn.
+- `lab-bibliotek.js`: `state.labBib` (synkroniseres). `find` genkender tingen på de bærende ord; `praecis` = brug direkte uden AI. Ellers er den gamle model udgangspunkt, og kilder under 180 dage bruges igen. Resultater under 50 point gemmes ikke.
+- Chat: `vilLab` giver `fri` for "byg/konstruer en …" og for ordene i `TEKNIK`. `IKKE` holder huse, apps, tekster, mad og figurer ude.
