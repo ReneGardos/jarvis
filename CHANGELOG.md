@@ -1,5 +1,17 @@
 # Changelog
 
+## Firmatjek finder firmaet, overvåger det og ser anmeldelser · svindeltjek læser selve siden
+
+- **Rettet: Firmatjek fandt ikke firmaet i CVR**, selvom nettet kendte det (René: "1-2-3 rent" → "ikke fundet i CVR"):
+  - Fejler CVR-opslaget fra telefonen (kvote, netværk), spørger Jarvis i stedet via sin server.
+  - Han prøver også "123 rent" og firmanavne med ApS/A/S fra søgeresultaterne.
+  - Til sidst finder han firmaets egen hjemmeside og læser CVR-nummeret der.
+  - Kortet siger, hvor CVR-nummeret blev fundet.
+- **Anmeldelser:** Trustpilot- og anmeldelsesscore fra søgeresultaterne vises på kortet og tæller med i tillidsscoren. Firmaets hjemmeside vises med link.
+- **Overvåg et firma (nyt):** tryk "Overvåg" på et firmatjek. Jarvis tjekker så CVR én gang i døgnet og siger til i chatten, hvis status (fx konkurs/ophørt), ejere, navn eller adresse ændrer sig. Du kan også sige "hvilke firmaer overvåger du?" eller "stop overvågning af …".
+- **Svindeltjek læser selve siden:** er der et link i beskeden, henter Jarvis sidens tekst via serveren (uden at du klikker). Han ser selv, om siden beder om kortoplysninger, MitID eller et lille pakkegebyr, eller udgiver sig for at være et kendt firma på et forkert domæne.
+- Svindeltjek slår også et CVR-nummer op via serveren, hvis opslaget fra telefonen fejler.
+- Tests: flere i `tests/tjek-smart.test.js`. `tjek_smart_ui.py` har et nyt forløb, hvor CVR-opslaget fejler som på telefonen, plus overvågning og svindelside.
 ## App v464 – Jarvis Labs: ret direkte, mens du står i 3D
 - **Tryk på en del og ret den:** skydere og felter til alle mål, materiale, navn, antal og placering. Modellen bygges om, mens du trækker.
 - **Træk i 3D:** pile flytter delen, klodser gør den større. Naboerne følger med, så bordpladen løftes, når benene bliver længere.

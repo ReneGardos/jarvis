@@ -16,9 +16,9 @@ export function nameVariants(q) {
   const base = raw.replace(FORMS, "").replace(/\s+/g, " ").trim() || raw;
   const out = [raw, base,
     base.replace(/\s*-\s*/g, "-"), base.replace(/-/g, " ").replace(/\s+/g, " "), base.replace(/[-\s]+/g, ""),
-    base.replace(/(\d)\s*[-\s]\s*(?=\d)/g, "$1-"), `${base} ApS`, `${base} A/S`];
+    base.replace(/(\d)\s*[-\s]\s*(?=\d)/g, "$1-"), base.replace(/(\d)\s*[-\s]\s*(?=\d)/g, "$1"), `${base} ApS`, `${base} A/S`];
   const seen = new Set();
-  return out.map((x) => x.trim()).filter((x) => x.length >= 2 && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase())).slice(0, 7);
+  return out.map((x) => x.trim()).filter((x) => x.length >= 2 && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase())).slice(0, 8);
 }
 
 /** CVR-numre (8 cifre) nævnt i en tekst – de der står ved "CVR" først. */
@@ -30,6 +30,47 @@ export function cvrInText(text) {
     (/cvr|se-?nr|virk/i.test(t.slice(Math.max(0, m.index - 24), m.index)) ? near : other).push(n);
   }
   return [...new Set([...near, ...other])];
+}
+
+/** Firmanavne med selskabsform i søgeresultater ("1-2-3 Rent ApS – rengøring i Silkeborg" → "1-2-3 Rent ApS"). */
+export function namesInText(text) {
+  const out = [];
+  for (const m of String(text || "").matchAll(/((?:[\p{Lu}\d][\p{L}\d&.'-]*\s+){0,4}[\p{Lu}\d][\p{L}\d&.'-]*)\s+(ApS|A\/S|I\/S|IVS|K\/S|P\/S)(?![\p{L}])/gu)) {
+    const n = `${m[1].trim()} ${m[2]}`.replace(/^(Om|Kontakt|Velkommen til|Hos)\s+/i, "");
+    if (n.length >= 4 && !out.includes(n)) out.push(n);
+  }
+  return out.slice(0, 6);
+}
+
+const DIR = /(^|\.)(krak|proff|trustpilot|facebook|linkedin|instagram|youtube|virk|cvrapi|degulesider|dgs|ownr|find-virksomhed|bedrift|google|wikipedia|eniro|118|resights|cvr|biq|firmanyt|kompass|yelp|tripadvisor|maps|apple|bing|yahoo|reddit|x|twitter|tiktok|jobindex|jobnet|indeed|boligsiden|dba|guloggratis|anmeld-haandvaerker|3byggetilbud|byggetilbud|mybanker|noddus|dk-firma|firmainfo)\.[a-z.]+$/i;
+/** Firmaets egen hjemmeside blandt søgeresultaterne (ikke kataloger/sociale medier) – helst et domæne, der ligner navnet. */
+export function officialSite(hits = [], navn = "") {
+  const key = String(navn || "").toLowerCase().replace(FORMS, "").replace(/[^\p{L}\p{N}]/gu, "");
+  const doms = [];
+  for (const h of hits) { try { const d = new URL(h.url).hostname.replace(/^www\./, "").toLowerCase(); if (d && !DIR.test(d) && !doms.includes(d)) doms.push(d); } catch {} }
+  const like = doms.find((d) => key.length >= 3 && d.split(".")[0].replace(/[^a-z0-9æøå]/g, "").includes(key.slice(0, Math.min(6, key.length))));
+  return like || "";
+}
+
+/** CVR-resultater fra Jarvis-serverens kildesøgning (/api/intel/search, udbyder "cvr") → samme form som research.cvr. */
+export function cvrFromIntel(results = []) {
+  return results.filter((r) => r && r.provider === "cvr" && r.meta?.cvr).map((r) => {
+    const parts = String(r.snippet || "").split(" · ").map((x) => x.trim());
+    const navn = String(r.title || "").replace(/\s*\(CVR \d+\)\s*$/, "");
+    return { navn, cvr: String(r.meta.cvr), form: parts[0] || "", branche: parts[1] || "", adresse: parts[2] || "",
+      startdato: (parts.find((p) => /^start /.test(p)) || "").replace(/^start /, ""), status: /ophørt/.test(r.snippet || "") ? "ophørt" : "aktiv",
+      ejere: (r.meta.owners || []).slice(0, 6), url: r.url || `https://datacvr.virk.dk/enhed/virksomhed/${r.meta.cvr}` };
+  });
+}
+
+/** Trustpilot-/anmeldelsesscore nævnt i søgeresultater ("TrustScore 4,3", "4.6 ud af 5", "4,8 stjerner"). */
+export function ratingFromHits(hits = []) {
+  for (const h of hits) {
+    const t = `${h.title || ""} ${h.snippet || ""}`;
+    const m = /trustscore\s*(\d[.,]\d)|(\d[.,]\d)\s*(?:ud af|\/)\s*5|(\d[.,]\d)\s*stjerner/i.exec(t);
+    if (m) { const v = parseFloat((m[1] || m[2] || m[3]).replace(",", ".")); if (v > 0 && v <= 5) { const n = /(\d[\d.]*)\s*(anmeldelser|reviews|bedømmelser)/i.exec(t); return { score: v, antal: n ? parseInt(n[1].replace(/\./g, ""), 10) : 0, kilde: /trustpilot/i.test(`${t} ${h.url}`) ? "Trustpilot" : "anmeldelser", url: h.url || "" }; } }
+  }
+  return null;
 }
 
 /** Hvor godt passer det fundne firmanavn til det, brugeren skrev (0–1)? */
@@ -46,7 +87,7 @@ export function nameMatch(asked, found) {
 const yearOf = (start) => { const m = /(\d{2})\/(\d{2})\s*-\s*(\d{4})|(\d{4})-(\d{2})-(\d{2})|(\d{4})/.exec(String(start || "")); return +(m?.[3] || m?.[4] || m?.[7] || 0) || null; };
 
 /** Tillidsscore for et firma ud fra CVR-data (0–100) med de grunde, der trak op og ned. */
-export function trustScore(c, { now = new Date(), klager = 0 } = {}) {
+export function trustScore(c, { now = new Date(), klager = 0, rating = null } = {}) {
   if (!c) return { score: 0, niveau: "ukendt", grunde: [{ tekst: "Firmaet blev ikke fundet i CVR", effekt: -1 }] };
   const g = [], add = (tekst, point) => g.push({ tekst, point });
   let s = 50;
@@ -66,6 +107,8 @@ export function trustScore(c, { now = new Date(), klager = 0 } = {}) {
   if (c.telefon || c.email) add("Telefon eller mail står i CVR", 3);
   if (c.kreditstatus) add(`Kreditstatus: ${c.kreditstatus}`, -15);
   if (klager >= 3) add("Mange klager i søgeresultaterne", -15); else if (klager > 0) add("Enkelte klager i søgeresultaterne", -5);
+  const rt = rating;
+  if (rt) { if (rt.score >= 4.3) add(`${rt.kilde} ${String(rt.score).replace(".", ",")}/5${rt.antal ? ` (${rt.antal} anmeldelser)` : ""}`, 8); else if (rt.score < 3) add(`Lav score på ${rt.kilde}: ${String(rt.score).replace(".", ",")}/5`, -12); else add(`${rt.kilde} ${String(rt.score).replace(".", ",")}/5`, 0); }
   for (const x of g) s += x.point;
   s = Math.max(0, Math.min(100, Math.round(s)));
   const niveau = s >= 75 ? "høj" : s >= 55 ? "middel" : s >= 35 ? "lav" : "meget lav";
@@ -111,10 +154,23 @@ export function scamSignals(text = "", { url = "", nummer = "" } = {}) {
   return { urls, domains, phones, emails, cvrs, flags, score, risiko: score >= 5 ? "høj" : score >= 2 ? "middel" : flags.length ? "lav" : "ingen" };
 }
 
+/** Faresignaler på selve siden, linket fører til (tekst hentet af Jarvis-serveren – ingen klik i browseren). */
+export function pageSignals(page = {}, domain = "") {
+  const t = `${page.title || ""}\n${page.text || ""}`.slice(0, 20000), d = String(domain || "").toLowerCase(), out = [];
+  if (/kortnummer|card number|cvv|cvc|sikkerhedskode|udløbsdato/i.test(t)) out.push({ tekst: "Siden beder om kortoplysninger", vaegt: 3 });
+  if (/mitid|nemid|engangskode|adgangskode|password|log ind med/i.test(t)) out.push({ tekst: "Siden beder om login, MitID eller adgangskode", vaegt: 2 });
+  for (const [b, real] of Object.entries(BRANDS)) {
+    if (new RegExp(b.replace(/(.)/g, "$1\\s?"), "i").test(page.title || "") && d && !(d === real || d.endsWith("." + real))) { out.push({ tekst: `Siden udgiver sig for at være ${b} (${real}), men ligger på ${d}`, vaegt: 3 }); break; }
+  }
+  if (/told|gebyr|betal (nu|her)|kr\.?\s*\d+[,.]\d{2}/i.test(t) && /pakke|forsendelse|levering/i.test(t)) out.push({ tekst: "Siden kræver et lille gebyr for en pakke", vaegt: 2 });
+  return out;
+}
+
 /** Næste skridt som knapper, ud fra hvad der blev fundet. */
 export function nextAsks(kind, ctx = {}) {
   const n = ctx.navn || "firmaet";
   if (kind === "firma") return [
+    ctx.cvr && !ctx.overvaaget ? [`Overvåg ${n}`, `Overvåg firmaet ${n} (CVR ${ctx.cvr}) og sig til, hvis status, ejere eller adresse ændrer sig.`] : null,
     ctx.web ? [`Svindeltjek ${ctx.web}`, `Er ${ctx.web} en svindelside? Tjek den.`] : null,
     [`Hvad skal jeg huske i en aftale med ${n}?`, `Jeg skal handle med ${n}${ctx.cvr ? ` (CVR ${ctx.cvr})` : ""}. Hvad skal jeg sikre mig i aftalen, og hvad skal jeg aldrig betale forud?`],
     ctx.lav ? [`Skriv en skriftlig aftale`, `Skriv et kort aftaleudkast mellem mig og ${n}${ctx.cvr ? ` (CVR ${ctx.cvr})` : ""} med pris, tidsplan, betaling efter udført arbejde og reklamationsret.`] : null,
@@ -177,7 +233,18 @@ export function trustHtml(t) {
 /** Signalerne Jarvis selv fandt i en besked som HTML. */
 export function signalsHtml(sig) {
   if (!sig || (!sig.flags.length && !sig.domains.length)) return "";
-  return `<details class="tjek-sig" ${sig.flags.length ? "open" : ""}><summary>Det så jeg selv i beskeden</summary>
+  return `<details class="tjek-sig" ${sig.flags.length ? "open" : ""}><summary>Det så jeg selv i beskeden${sig.side ? " og på siden" : ""}</summary>
     ${sig.flags.length ? `<ul>${sig.flags.map((x) => `<li>⚠️ ${esc(x.tekst)}</li>`).join("")}</ul>` : ""}
     ${sig.domains.length ? `<p class="muted">Domæner: ${sig.domains.map(esc).join(", ")}${sig.phones.length ? ` · Numre: ${sig.phones.map(esc).join(", ")}` : ""}</p>` : ""}</details>`;
+}
+
+// ---------------- Overvågning af firmaer (Jarvis tjekker selv én gang i døgnet) ----------------
+/** Det, der sammenlignes ved overvågning. */
+export const watchSnap = (c) => ({ navn: c?.navn || "", status: c?.konkurs ? "konkurs" : c?.status || "", adresse: c?.adresse || "", form: c?.form || "", ejere: (c?.ejere || []).join(", ") });
+/** Hvilke firmaer skal tjekkes nu (ikke tjekket i 20 timer)? */
+export function watchDue(list = [], now = Date.now()) { return list.filter((w) => w && w.cvr && now - (w.tjekket || 0) > 20 * 3600e3).slice(0, 5); }
+/** Hvad har ændret sig siden sidst? Tom liste = intet. */
+export function watchChanges(old = {}, nu = {}) {
+  const navne = { status: "Status", navn: "Navn", adresse: "Adresse", form: "Selskabsform", ejere: "Ejere" };
+  return Object.keys(navne).filter((k) => (old[k] || "") !== (nu[k] || "") && (nu[k] || old[k])).map((k) => ({ felt: navne[k], foer: old[k] || "–", nu: nu[k] || "–", alvorlig: k === "status" && /ophørt|konkurs|tvangsopl/i.test(nu[k] || "") }));
 }

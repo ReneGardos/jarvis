@@ -48,6 +48,7 @@ export const MORE_ACTIONS = {
   case_list: { label: "Mine sager", auto: true },
   scam_check: { label: "Svindeltjek", auto: true },
   company_check: { label: "Tjek firma", auto: true },
+  company_watch: { label: "Overvåg firma", auto: true },
   job_settings: { label: "Jobsøgning", auto: true },
   job_market: { label: "Jobmarkedet", auto: true, server: true },
   job_find: { label: "Find job", auto: true, server: true },
@@ -91,7 +92,7 @@ Teknik: {"tool":"engineering_lookup","q":"tingen, delen eller fejlen"} – slå 
 Dokumenter: {"tool":"doc_create","type":"guide|opskrift|bog|salgsopstilling|tilbud|oplaeg|analyse|rapport","titel":"…","brief":"ALT brugeren har bedt om og oplyst (fakta, tal, navne, ønsker til længde og tone)","mappe":"(valgfri)","research":false,"billeder":true} – når brugeren beder om en guide, opskrift, bog, salgsopstilling, tilbud, oplæg, analyse eller rapport: skriv KUN én kort sætning + denne blok. Skriv ALDRIG selve indholdet i chatten – værktøjet laver et færdigt dokument med opsætning og billeder, som brugeren kan åbne, printe og lægge i en mappe. research=true når der skal aktuelle fakta eller kilder til. · {"tool":"doc_list","q":"(valgfri)"}
 Læring: {"tool":"improve_method","emne":"hvad der skal gøres bedre","nu":"sådan gøres det i dag (hvis oplyst)","maal":"hvad der skal blive bedre (tid, pris, kvalitet …)"} – når brugeren beder dig finde en ny, smartere eller bedre måde at gøre noget på: du afprøver selv flere løsninger mod hinanden og kommer med en plan. · {"tool":"lesson_save","emne":"…","laering":"hvad virkede/virkede ikke, eller hvordan brugeren vil have det fremover"} – når brugeren fortæller, hvordan noget gik, eller hvordan du skal gøre fremover.
 Jura (retsbog, jurist og advokat-hjælp – BRUG værktøjerne i stedet for at svare om lov og ret fra hukommelsen; skriv kun én kort sætning + blokken): {"tool":"law_lookup","q":"spørgsmålet","love":"(valgfri) lejeloven,koebeloven,…"} (hvad siger loven om …) · {"tool":"case_analyze","situation":"ALT brugeren har fortalt om sagen (datoer, beløb, hvem, hvad der er sagt og skrevet)","maal":"hvad brugeren vil opnå"} (konkret sag: rettigheder, frister, muligheder, hvad modparten gør, næste skridt – frister lægges i Opgaver) · {"tool":"contract_review","fokus":"(valgfri) hvad brugeren er i tvivl om","tekst":"(kun hvis aftalen er indsat i beskeden og ikke vedhæftet)"} (gennemgå en vedhæftet/indsat kontrakt eller aftale før underskrift) · {"tool":"legal_letter","type":"klage|indsigelse|anke|juridisk_brev|gdpr_indsigt","titel":"…","brief":"ALT om sagen: modtager, datoer, beløb, krav og hvad brugeren vil opnå","love":"(valgfri)"} (færdigt brev klar til at sende – brug det i stedet for doc_create ved klager, indsigelser, anker, påkrav og indsigtsanmodninger) · {"tool":"case_list","q":"(valgfri)","luk":"(valgfri) sagen der skal lukkes"} (mine juridiske sager og frister; skriver brugeren om "sagen", så hører brevet/spørgsmålet til den seneste sag – legal_letter tager selv sagens fakta med). Tænk selv: har du nok til at begynde, så brug værktøjet med det samme i stedet for at stille flere spørgsmål – værktøjet siger selv, hvad der mangler. Hjælp med alle lovlige mål; aldrig med at bryde loven eller skade andre.
-Tjek: {"tool":"scam_check","tekst":"beskeden/annoncen (kopiér den)","nummer":"(valgfri)","url":"(valgfri)","firma":"(valgfri)"} (er det svindel? SMS, mail, annonce, webshop, opkald) · {"tool":"company_check","navn":"firmanavn eller CVR-nummer"} (er firmaet seriøst: CVR, alder, status, omtale og klager – fx før man handler med en håndværker). Et navn er nok – også med stavefejl eller uden "ApS": værktøjet finder selv CVR-nummeret, så spørg ALDRIG brugeren efter det. Svarer brugeren med et navn på dit spørgsmål, så kør værktøjet straks. Personopslag på privatpersoner og ansigtsgenkendelse laves ikke.
+Tjek: {"tool":"scam_check","tekst":"beskeden/annoncen (kopiér den)","nummer":"(valgfri)","url":"(valgfri)","firma":"(valgfri)"} (er det svindel? SMS, mail, annonce, webshop, opkald) · {"tool":"company_check","navn":"firmanavn eller CVR-nummer"} (er firmaet seriøst: CVR, alder, status, omtale og klager – fx før man handler med en håndværker). Et navn er nok – også med stavefejl eller uden "ApS": værktøjet finder selv CVR-nummeret, så spørg ALDRIG brugeren efter det. Svarer brugeren med et navn på dit spørgsmål, så kør værktøjet straks. · {"tool":"company_watch","cvr":"…","navn":"…"} (overvåg et firma: Jarvis tjekker CVR én gang i døgnet og siger til ved ændringer; uden cvr/navn = vis listen; "stop":"navn|alle"). Personopslag på privatpersoner og ansigtsgenkendelse laves ikke.
 Job (Jarvis søger job for brugeren og sender selv personlige ansøgninger inden for brugerens indstillinger på siden Jobsøgning – skriv kun én kort sætning + blokken, aldrig selve ansøgningen i chatten): {"tool":"jobagent_run","antal":5,"q":"(valgfri) stilling"} (find stillinger og virksomheder, skriv en personlig ansøgning til hver og send dem – brug den når brugeren vil have søgt job/sendt ansøgninger) · {"tool":"job_apply","url":"https://…","type":"job|uopfordret"} (søg ét bestemt opslag eller én virksomhed fra et link) · {"tool":"job_find","q":"stilling (valgfri)","uopfordret":false} (vis fund uden at søge) · {"tool":"job_market","q":"fag/stilling"} (undersøg jobmarkedet: efterspørgsel, løn, hvor jobbene er) · {"tool":"job_log","status":"sendt|klar|kraever|sprunget (valgfri)"} · {"tool":"job_settings"} (åbn indstillingerne: stillinger, områder, antal pr. dag, CV, send selv) ·
 Ansøgninger af alle andre slags, som brugeren selv sender: {"tool":"ansog_write","type":"job|uopfordret|praktik|uddannelse|fond|bolig|kommune|andet","modtager":"…","brief":"ALT brugeren har fortalt: hvad der søges, hvorfor, fakta og ønsker","url":"(valgfri) modtagerens side"}
 Indbakke og kalender på tværs af ALLE konti (brug disse først til mail og aftaler): {"tool":"hub_inbox","ulaeste":false,"soeg":"(valgfri)"} · {"tool":"hub_agenda","dage":2} – kører straks.
@@ -105,7 +106,7 @@ export const MORE_GROUPS = [
   [/jobagent_run|job_apply|job_find|job_market|job_log|job_settings|ansog_write/, "job"],   // først: linjerne nævner også mail og dokumenter
   [/image_make/, "billede"],
   [/devices_find|device_do|devices_list/, "enheder"],
-  [/law_lookup|case_analyze|contract_review|legal_letter|case_list/, "jura"], [/scam_check|company_check/, "tjek"],   // først: linjerne nævner også doc_create/company_
+  [/law_lookup|case_analyze|contract_review|legal_letter|case_list/, "jura"], [/scam_check|company_check|company_watch/, "tjek"],   // først: linjerne nævner også doc_create/company_
   [/"task_|"memory_list|"memory_forget/, "opgaver"], [/reply_draft/, "svar"], [/meeting_find/, "moede"], [/shortcut_create/, "genveje"],
   [/code_build/, "kode"], [/self_improve/, "selv"], [/look_set|github_scout|data_export|pages_list/, "system"],
   [/company_|agent_task|agent_autonomy|approval|routine_list|routine_toggle|job_list|^\{"tool":"agent_task/, "agenter"],
@@ -179,6 +180,7 @@ export function describeMore(a) {
     case "case_list": return a.q || "alle";
     case "scam_check": return String(a.url || a.nummer || a.firma || a.tekst || "").slice(0, 80);
     case "company_check": return String(a.navn || a.cvr || "");
+    case "company_watch": return String(a.stop ? `stop ${a.stop}` : a.navn || a.cvr || "liste");
     case "sms_read": return a.kontakt || (a.ulaest ? "ulæste" : "seneste");
     case "sms_send": return `til ${a.to}: ${String(a.text || "").slice(0, 60)}`;
     case "phone_call": return `${a.sted || a.slags || a.nummer || a.to || ""}${a.by ? ` i ${a.by}` : ""}`;
@@ -581,7 +583,7 @@ export async function runMore(a, deps) {
       const k = D.saveLesson({ emne: a.emne, laering: a.laering });
       return k ? { ok: true, text: "Det har jeg lært – jeg bruger det næste gang." } : { ok: false, text: "Hvad skal jeg lære af?" };
     }
-    case "law_lookup": case "case_analyze": case "contract_review": case "legal_letter": case "case_list": case "scam_check": case "company_check": {
+    case "law_lookup": case "case_analyze": case "contract_review": case "legal_letter": case "case_list": case "scam_check": case "company_check": case "company_watch": {
       const J = await import("./jura-run.js");
       return J.runLegal(a, deps);
     }
