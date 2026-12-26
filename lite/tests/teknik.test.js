@@ -148,3 +148,17 @@ test("teknik-model: måltegningen viser målene med kilde, mærker egne mål og 
   const c = Mo.sheet({ form: "cylinder", dims: { diameter: dim(120), length: dim(300) }, parts: [] }); assert.equal(Mo.scaleName(c.scale), "1:5"); assert.ok(c.ark.svg().includes(">300<") && c.ark.svg().includes(">120<"));
   assert.match(Mo.cardHTML({ form: "box", dims: { width: dim(598) }, parts: [] }, (x) => x), /Fundet: Bredde 598 mm[\s\S]*name="height"[\s\S]*name="depth"/); assert.match(Mo.cardHTML(GEO, (x) => x), /data-built="1"[\s\S]*Ret mine egne mål/);
 });
+
+test("teknik: markeringer på fotoet står dér, AI'en pegede, og nøgletallene er rigtige tal", () => {
+  const h = K.scanHTML([11, 12], [{ id: 12, kind: "plate", label: "Typeskilt", note: "", box: [100, 250, 300, 750] }, { id: 12, kind: "part", label: "<b>Motor", note: "slidt", box: [400, 0, 900, 500] }], true);
+  assert.match(h, /class="tk-scan live"[\s\S]*data-full="12"[\s\S]*top:10\.0%;left:25\.0%;height:20\.0%;width:50\.0%[\s\S]*data-thumb="11"/); assert.ok(h.includes("&lt;b&gt;Motor <small>slidt</small>") && !h.includes("<b>Motor"));
+  assert.equal(K.scanHTML([]), ""); assert.ok(!K.scanHTML([5]).includes("tk-marks"));
+  const o = { confidence: 0.98, status: "identified", counts: { manufacturer: 4, single: 2, hypothesis: 3 }, components: [1, 2], documents: [1], facts: [{ kind: "spec", name: "Effekt", text: "2300 W", status: "user" }, { kind: "spec", name: "Gæt", text: "5 kg", status: "hypothesis" }] };
+  const t = K.hudHTML(o); assert.match(t, /aria-label="Genkendelse 98 %"/); assert.match(t, /Med kilde<\/dt><dd>6</); assert.match(t, /Antagelser<\/dt><dd>3</); assert.match(t, /Effekt<\/dt><dd>2300 W</); assert.ok(!t.includes("5 kg"));
+});
+test("teknik-model: tegningen har isometri og data, og skærmudgaven er samme streger i lys", () => {
+  const S = Mo.sheet(GEO, { specs: [["Effekt", "2300 W", "Oplyst af dig"]] }), svg = S.ark.svg(), h = Mo.holo(svg);
+  assert.ok(svg.includes("Isometrisk (ikke i skala)") && svg.includes("Effekt: 2300 W  (oplyst af dig)"));
+  assert.ok(!h.includes("#111111") && !h.includes('fill="#ffffff"') && h.includes("currentColor"));
+  assert.equal((h.match(/<path/g) || []).length, (svg.match(/<path/g) || []).length);
+});
