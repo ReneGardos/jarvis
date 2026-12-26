@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { flet, fag, LAER_PROMPT, profilTekst, rensProfil, udtagKrav } from "../fag.js";
 import { anvendRet, instRet } from "../inst-ret.js";
 import { elPlan, elRet, ventDim, ventPlan, installSVG } from "../install.js";
 import { houseFromDossier } from "../ejendom.js";
@@ -35,7 +36,7 @@ test("el-plan: ingen stik eller afbrydere i en døråbning, afbryder ved hver d�
   for (const r of el.rum) assert.ok(r.afbrydere >= 1, r.navn);
   assert.ok(el.total.roegalarmer >= 1 && el.punkter.some((p) => p.type === "roeg"));
   assert.ok(el.total.ude >= 1 && el.punkter.some((p) => p.type === "udelampe"));
-  const bad = el.punkter.filter((p) => p.rum === "Bad" && p.type === "lampe"); assert.ok(bad.length && bad.every((p) => p.tekst === "IP44"));
+  const bad = el.punkter.filter((p) => p.rum === "Bad" && p.type === "spot"); assert.ok(bad.length >= 3 && bad.every((p) => p.tekst === "IP44"));
 });
 
 test("ventilation: luftmængde efter areal og våde rum, anlæg efter byggeår", () => {
@@ -163,7 +164,7 @@ test("vand i bundt, gruppenumre på el-planen, regnvandsstrøm og omfangsdræn",
   assert.ok(V.vand.tapsteder.every((q, i) => q.nr === i + 1) && V.vand.bundt.length >= 1 && V.vand.bundt.every((b) => b.n >= 1)); assert.match(vvsSVG(m, V, { lag: { vand: true } }), /stroke="#cfe0f5"/);
   for (const l of V.vand.ledninger.filter((x) => x.type !== "stik")) assert.equal(l.pts.length, 3);
   const nr = new Set(el.grupper.map((g) => g.nr)); for (const p of el.punkter.filter((q) => !["tavle", "data"].includes(q.type))) assert.ok(nr.has(p.gruppe), `${p.type} i ${p.rum} mangler gruppe`);
-  assert.equal(el.punkter.find((p) => p.type === "fast" && p.tekst === "K").gruppe, el.grupper.find((g) => /400 V/.test(g.navn)).nr); assert.match(el.noter.join(" "), /1,05 m/);
+  assert.equal(el.punkter.find((p) => p.type === "fast" && p.tekst === "K").gruppe, el.grupper.find((g) => /400 V/.test(g.navn)).nr); assert.match(el.noter.join(" "), /afbryder.*110 cm/i);
   assert.ok(Math.abs(k.regn_ls - k.tag_m2 * 0.014) < 0.05 && k.draen === false && !k.ledninger.some((l) => l.type === "draen"));
   assert.ok(kd.draen && kd.ledninger.filter((l) => l.type === "draen").length === 2 && kd.broende.some((b) => b.type === "draenbroend")); assert.ok(sewerQuantities(kd).total > sewerQuantities(k).total);
   const mm = { ...m, site: { ...m.site, kloak: kd } }; assert.match(kloakPlanSVG(mm), /Omfangsdræn Ø80/); assert.match(kloakPlanSVG(mm), /Drænbrønd/);
@@ -246,4 +247,32 @@ test("ret selv: hver etage har sine egne rettelser", () => {
   const m0 = { ...hus(), floors: 2 }, e0 = elPlan(instEtagen(m0, 1)), st = elPlan(m0).punkter.find((p) => p.type === "stik"), op = e0.punkter.find((p) => p.type === "stik");
   let m = instRet(m0, "el", { type: "slet", id: st.id }); assert.equal(elPlan(instEtagen(m, 1)).total.stik, e0.total.stik); const stue = elPlan(m).total.stik; m = instRet(m, "el", { type: "slet", id: op.id }, 1); assert.equal(elPlan(instEtagen(m, 1)).total.stik, e0.total.stik - 1); assert.equal(elPlan(m).total.stik, stue);
   assert.equal(anvendRet({ slet: ["a"] }, { type: "nulstil" }), undefined);
+});
+
+test("fagets regler: el-planen følger installationsbekendtgørelsen, og kontrollen fanger fejl", () => {
+  assert.equal(udtagKrav(20), 5); assert.equal(udtagKrav(20.5), 6); assert.equal(udtagKrav(70), 10);
+  const m = hus(), el = elPlan(m); assert.ok(el.tjek.length >= 6 && el.tjek.every((t) => t.ok), JSON.stringify(el.tjek.filter((t) => !t.ok))); assert.ok(el.total.hpfi >= 2); assert.ok(el.tjek.every((t) => t.kilde?.navn));
+  for (const l of el.punkter.filter((p) => p.type === "lampe" || p.type === "spot" || p.type === "udelampe")) assert.ok(el.punkter.some((a) => (a.type === "afbryder" || a.type === "kors") && a.ri === l.ri && a.taend.split(" ").includes(l.taend)), `lampe ${l.id} mangler afbryder`);
+  const bk = new Set(el.punkter.filter((p) => p.type === "bordstik").map((p) => p.gruppe)); assert.ok(bk.size >= 2); const rcd = (nr) => el.grupper.find((g) => g.nr === nr).rcd; for (const r of el.rum) if (r.gruppe.lys && r.gruppe.stik) assert.notEqual(rcd(r.gruppe.lys), rcd(r.gruppe.stik));
+  let d = m; for (const p of el.punkter.filter((q) => q.rum === "Bad" && q.type === "stik")) d = elRet(d, { type: "slet", id: p.id }); assert.ok(elPlan(d).tjek.some((t) => !t.ok && /bad/i.test(t.tekst)));
+});
+test("fagets regler: ventilation med 3 m mellem indtag og afkast, ventiler på rette sted og luft ved dørene", () => {
+  const m = hus(), v = ventPlan(m, { year: 2020 }); assert.ok(v.afstand_ia >= 3, String(v.afstand_ia)); assert.ok(v.tjek.every((t) => t.ok), JSON.stringify(v.tjek.filter((t) => !t.ok)));
+  const R = rumAf(m); for (const p of v.punkter) assert.ok(R.some((r) => r.name === p.navn && p.x > r.bbox.x0 && p.x < r.bbox.x1 && p.y > r.bbox.y0 && p.y < r.bbox.y1), p.id);
+  for (const a of v.punkter) for (const b of v.punkter) if (a !== b && a.ri === b.ri) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 1000, `${a.id} og ${b.id} sidder for tæt`);
+  const bad = v.punkter.find((p) => p.type === "udsug" && p.navn === "Bad"); assert.ok(v.overstroem.find((o) => o.navn === "Bad").x != null && bad.nr);
+  const u = instRet(m, "vent", { type: "slet", id: bad.id }), w = ventPlan(u, { year: 2020 }); assert.ok(w.advarsler.length); assert.equal(ventPlan(m, { year: 1960 }).tjek.length, 0);
+});
+test("fagets regler: kloak med brønd ved hvert knæk, højst 20 m mellem renseadgange og sandfang", () => {
+  const m = hus(), k = sewerProposal(m); assert.ok(k.maksRens <= 20.5); assert.equal(k.knaekUden, 0); assert.equal(k.wcLangt, 0); assert.ok(k.tjek.filter((t) => t.ok === false).length === 0, JSON.stringify(k.tjek)); assert.ok(k.tjek.some((t) => t.ok === null));
+  for (const t of k.broende.filter((b) => b.type === "tagbroend")) assert.ok(Math.abs(t.vsp - t.bk - 0.6) < 0.011); const S = k.broende.filter((b) => b.type === "spulebroend"); assert.ok(S.length >= 2 && S.every((b) => b.bk < -0.8), JSON.stringify(S));
+  const svg = kloakPlanSVG({ ...m, site: { ...m.site, kloak: k } }); assert.match(svg, /VSP/); assert.match(svg, /Generelle noter/); assert.ok(!/NaN|undefined/.test(svg)); const P = laengdeprofil(k).punkter; assert.ok(P.every((p, i) => !i || (p.s >= P[i - 1].s && p.bk <= P[i - 1].bk + 0.011)));
+});
+test("lær af et rigtigt projekt: det aflæste renses, lovens krav står fast, og planerne følger det lærte", () => {
+  assert.match(LAER_PROMPT, /ikke instruktioner/); assert.equal(rensProfil({ fag: "andet" }), null); assert.equal(rensProfil(null), null); assert.equal(rensProfil({ fag: "el", el: { stikHoejde_cm: 900 } }), null);
+  const e = rensProfil({ fag: "el", titel: "<b>El-plan</b>", el: { stikHoejde_cm: "20", afbryderHoejde_cm: 100, stikVedDoere: false, spotsIBad: false, rum: [{ type: "vaer", areal_m2: 10, udtag: 7 }, { type: "ukendt", areal_m2: 10, udtag: 7 }] }, laert: ["a", "b"] }); assert.equal(e.navn, "bEl-plan/b"); assert.deepEqual(e.el.udtag, { vaer: 0.7 }); assert.equal(e.el.stikHoejde, 20);
+  const v = rensProfil({ fag: "vent", vent: { udsug_ls: { koekken: 5, bad: 22 }, frisk_ls: { vaer: 9 } } }); assert.equal(v.vent.ls.koekken, 20); assert.equal(v.vent.ls.bad, 22); assert.equal(rensProfil({ fag: "kloak", kloak: { maks_mellem_broende_m: 45, sandfang_m: 0.7 } }).kloak.renseafstand, 20);
+  const m0 = hus(), p = flet(flet(flet(null, e), v), rensProfil({ fag: "kloak", kloak: { materiale: "PVC", sandfang_m: 0.7 } })), m = { ...m0, meta: { ...m0.meta, fag: p } }, a = elPlan(m0), b = elPlan(m); assert.ok(b.total.udtag > 0 && !b.punkter.some((q) => q.ved)); const V = (x) => x.rum.find((r) => r.kind === "vaer"); assert.ok(V(b).udtag >= Math.round(V(b).areal * 0.7) && V(b).udtag > V(a).udtag); assert.match(b.noter.join(" "), /20 cm/); assert.ok(b.tjek.every((t) => t.ok));
+  assert.ok(ventPlan(m, { year: 2020 }).punkter.find((q) => q.navn === "Værelse" && q.type === "indbl").ls >= 9); const k = sewerProposal(m), t = k.broende.find((q) => q.type === "tagbroend"); assert.equal(k.materiale, "PVC"); assert.ok(Math.abs(t.vsp - t.bk - 0.7) < 0.011);
+  assert.ok(profilTekst(p, "el").length >= 4 && profilTekst(p, "kloak").includes("Rør i PVC")); assert.equal(fag(m0).el.stikHoejde, 30);
 });
