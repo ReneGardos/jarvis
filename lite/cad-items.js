@@ -1,3 +1,4 @@
+import { planDele } from "./familier.js";
 // Inventar og møbler: katalog, plansymboler (som på en arkitekttegning), automatisk møblering pr. rum og redigering
 // (flyt, drej, ret mål, slet). Elementerne ligger i m.items = [{ id, type, x, y, w, d, rot }] (x,y = midtpunkt i mm,
 // rot i grader mod uret: 0/90/180/270). Rene funktioner – testes i node.
@@ -147,7 +148,7 @@ export function symbolSVG(t, { sw = 14, cls = "it" } = {}) {
       s.push(Lp(0, hd - 150, 0, -hd + 250), `<path d="M-120 ${-hd + 420} L0 ${-hd + 250} L120 ${-hd + 420}" fill="none"/>`);
       break;
     }
-    case "egen": { const n = String(t.navn || "Egen").replace(/[&<>"]/g, ""), f = Math.min(d * 0.4, (w * 1.5) / Math.max(3, n.length)); s.push(R(-hw, -hd, w, d, 20), `<text x="0" y="${f * 0.35}" font-size="${f.toFixed(0)}" text-anchor="middle" stroke="none" fill="currentColor" font-family="Inter, Arial, sans-serif">${n}</text>`); break; }
+    case "egen": if (t.fam) { for (const q of planDele(t)) { const x = q.x - q.w / 2, y = q.y - q.d / 2; s.push(q.k === "stiplet" ? `<rect x="${x}" y="${y}" width="${q.w}" height="${q.d}" stroke-dasharray="60 40"/>` : q.k === "roer" ? C(q.x, q.y, q.w / 2) : R(x, y, q.w, q.d, q.k === "omrids" ? 8 : 0)); } break; } else { const n = String(t.navn || "Egen").replace(/[&<>"]/g, ""), f = Math.min(d * 0.4, (w * 1.5) / Math.max(3, n.length)); s.push(R(-hw, -hd, w, d, 20), `<text x="0" y="${f * 0.35}" font-size="${f.toFixed(0)}" text-anchor="middle" stroke="none" fill="currentColor" font-family="Inter, Arial, sans-serif">${n}</text>`); break; }
     default: s.push(R(-hw, -hd, w, d, 30));
   }
   return `<g class="${cls}" data-item="${t.id}" data-t="${t.type}" transform="translate(${t.x} ${-t.y}) rotate(${-(t.rot || 0)})" stroke-width="${sw}">${s.join("")}</g>`;
