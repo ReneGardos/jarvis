@@ -7,6 +7,7 @@ import { sitePartsSVG, siteParts, UDEMAT, udePattern } from "./site-elements.js"
 import { bedSVG, moebelSVG, traeSVG, udeplan } from "./udeareal.js";
 import { dk, esc, omrids, polyAreal } from "./inst-grund.js";
 import { ansoegningsData, BYGGERET } from "./ansoegning.js";
+import { nytOgGammelt } from "./myndighed.js";
 
 const Y = (y) => -y, P = (p) => `${p[0].toFixed(0)},${Y(p[1]).toFixed(0)}`;
 const KL = { spildevand: ["#8a5a2b", ""], regnvand: ["#1f6fb2", "10 6"], faelles: ["#6b3fa0", ""], draen: ["#2e8b57", "3 5"] };
@@ -26,7 +27,7 @@ export function situationsplanSVG(m, { boks = true } = {}) {
   const U = udeplan(m), HV = U.have ? U : { traeer: [], bede: [], dele: [] };   // haven: træer, bede og belægning
   const alle = [...g, ...HV.traeer.flatMap((t) => [[t.x - t.d / 2, t.y - t.d / 2], [t.x + t.d / 2, t.y + t.d / 2]]), ...ud.flatMap((u) => u.pts || []), ...siteParts(m).flatMap((e) => [[e.x0, e.y0], [e.x1, e.y1]]), [ob.minX - 2500, ob.minY - 2500], [ob.maxX + 2500, ob.maxY + 2500], ...(kl?.broende || []).map((b) => [b.x, b.y])];
   let minX = Math.min(...alle.map((p) => p[0])), maxX = Math.max(...alle.map((p) => p[0])), minY = Math.min(...alle.map((p) => p[1])), maxY = Math.max(...alle.map((p) => p[1]));
-  const span = Math.max(maxX - minX, maxY - minY), fs = Math.max(420, span / 75), lw = fs / 14, S = [];
+  const span = Math.max(maxX - minX, maxY - minY), fs = Math.max(510, span / 68), lw = fs / 14, S = [];
   // Vej: uden for det skel, adressepunktet ligger ved
   const a = m.site?.addrPt, vejnavn = String(D.adresse || "").split(",")[0].replace(/\s+\d+\s*\w?$/, "").trim();
   if (har) {
@@ -51,9 +52,11 @@ export function situationsplanSVG(m, { boks = true } = {}) {
   S.push(HV.dele.map((e) => moebelSVG(e, Y, lw)).join(""), HV.bede.map((b) => bedSVG(b, Y, lw * 0.8)).join(""), HV.traeer.map((t) => traeSVG(t, Y, lw * 0.8)).join(""));
   // Huset: eksisterende gråt, nyt rødt
   S.push(`<defs><pattern id="sp-hus" width="${fs * 0.7}" height="${fs * 0.7}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="${fs * 0.7}" stroke="#8b9199" stroke-width="${lw * 0.7}"/></pattern></defs><polygon points="${O.map(P).join(" ")}" fill="#eceef0"/><polygon points="${O.map(P).join(" ")}" fill="url(#sp-hus)" stroke="#1d2026" stroke-width="${lw * 2.6}" stroke-linejoin="miter"/>`);
-  const ny = annexRects(m); for (const r of ny) S.push(`<rect x="${r.x0}" y="${Y(r.y1)}" width="${r.x1 - r.x0}" height="${r.y1 - r.y0}" fill="#f6cdc8" stroke="#d0352b" stroke-width="${lw * 2.6}"/>`);
-  const cx = (ob.minX + ob.maxX) / 2, cy = ob.minY + Math.min(ob.d * 0.3, 2600), navn = m.meta?.objekt?.navn || (D.etager > 1 ? `Bolig, ${D.etager} etager` : "Bolig");
-  S.push(`<g paint-order="stroke" stroke="#eceef0" stroke-width="${fs * 0.3}" text-anchor="middle" fill="#111"><text x="${cx.toFixed(0)}" y="${Y(cy).toFixed(0)}" font-size="${fs}" font-weight="700">${esc(navn)}</text><text x="${cx.toFixed(0)}" y="${(Y(cy) + fs * 1.15).toFixed(0)}" font-size="${fs * 0.75}">${dk(D.hus)} m² · gulv ±0,00</text>${ny.length ? `<text x="${cx.toFixed(0)}" y="${(Y(cy) + fs * 2.15).toFixed(0)}" font-size="${fs * 0.7}" fill="#b3261e">rødt = nyt</text>` : ""}</g>`);
+  const NG = nytOgGammelt(m), a0 = m.annex, ny = [...annexRects(m).filter(() => !!m.meta?.eksisterende), ...(a0 ? [a0] : [])], tA = (m.walls?.find((w) => w.type !== "int")?.thickness || 0) / 2;
+  if (a0) { const V = a0.side === "E" || a0.side === "W"; ny[ny.length - 1] = { x0: a0.x0 - (V && a0.side === "E" ? -tA : tA), x1: a0.x1 + (V && a0.side === "W" ? -tA : tA), y0: a0.y0 - (!V && a0.side === "N" ? -tA : tA), y1: a0.y1 + (!V && a0.side === "S" ? -tA : tA) }; }
+  for (const r of ny) S.push(`<rect x="${r.x0}" y="${Y(r.y1)}" width="${r.x1 - r.x0}" height="${r.y1 - r.y0}" fill="#f6cdc8" stroke="#d0352b" stroke-width="${lw * 2.6}"/>`);
+  const oh = a0 ? outerBox({ ...m, walls: m.walls.filter((w) => w.phase !== "ny") }) : ob, cx = (oh.minX + oh.maxX) / 2, cy = oh.minY + Math.min(oh.d * 0.3, 2600), navn = m.meta?.objekt?.navn || (D.etager > 1 ? `Bolig, ${D.etager} etager` : "Bolig");
+  S.push(`<g paint-order="stroke" stroke="#eceef0" stroke-width="${fs * 0.3}" text-anchor="middle" fill="#111"><text x="${cx.toFixed(0)}" y="${Y(cy).toFixed(0)}" font-size="${fs}" font-weight="700">${esc(navn)}</text><text x="${cx.toFixed(0)}" y="${(Y(cy) + fs * 1.15).toFixed(0)}" font-size="${fs * 0.75}">${dk(D.hus)} m² · gulv ±0,00 · terræn −0,15</text>${ny.length ? `<text x="${cx.toFixed(0)}" y="${(Y(cy) + fs * 2.15).toFixed(0)}" font-size="${fs * 0.7}" fill="#b3261e">rødt = nyt</text>` : ""}</g>`);
   // Ydermål og afstande til skel
   S.push(maal([ob.minX, ob.maxY], [ob.maxX, ob.maxY], dk(ob.w / 1000, 2), fs, "#222", fs * 1.5), maal([ob.maxX, ob.minY], [ob.maxX, ob.maxY], dk(ob.d / 1000, 2), fs, "#222", -fs * 1.5));
   const dist = skelDistances(m).slice(0, 4); for (const d of dist) S.push(maal(d.p, d.f, dk(d.d / 1000, 2), fs, d.d < BYGGERET.skel * 1000 ? "#d0352b" : "#1f5fa8"));
@@ -70,7 +73,7 @@ export function situationsplanSVG(m, { boks = true } = {}) {
     H("Bebyggelse"); L("Bolig, bebygget", `${dk(D.hus)} m²`); L("Udhuse, garage, carport", `${dk(D.udhuse)} m²`); L("Etageareal, der regnes med", `${dk(D.medregnet)} m²`); if (D.pct != null) L(`Bebyggelsesprocent (højst ${D.maksPct} %)`, `${dk(D.pct)} %`, rd(D.pct <= D.maksPct));
     L(`Etager (højst ${BYGGERET.etager})`, String(D.etager), rd(D.etager <= BYGGERET.etager)); if (D.hoejde != null) L(`Højde (højst ${dk(BYGGERET.hoejde)} m)`, `${dk(D.hoejde)} m`, rd(D.hoejde <= BYGGERET.hoejde)); if (D.skel != null) L(`Nærmeste skel (mindst ${dk(BYGGERET.skel)} m)`, `${dk(D.skel, 2)} m`, rd(D.skel >= BYGGERET.skel));
     H("Signaturer"); const sg = (svg, t) => { by += fs * 1.3; R.push(`<g transform="translate(${bx} ${by - fs * 0.25})">${svg}</g><text x="${bx + fs * 3.2}" y="${by}" font-size="${fs * 0.72}" fill="#333">${esc(t)}</text>`); }, ln = (c, w, d = "") => `<line x1="0" y1="0" x2="${fs * 2.6}" y2="0" stroke="${c}" stroke-width="${w}"${d ? ` stroke-dasharray="${d}"` : ""}/>`;
-    sg(ln("#c0392b", lw * 1.5, `${lw * 16} ${lw * 5} ${lw * 2} ${lw * 5}`), "Skel med skelpunkt"); sg(`<rect x="0" y="${-fs * 0.4}" width="${fs * 2.6}" height="${fs * 0.8}" fill="#dfe2e5" stroke="#1d2026" stroke-width="${lw * 2}"/>`, "Eksisterende bygning"); if (ny.length) sg(`<rect x="0" y="${-fs * 0.4}" width="${fs * 2.6}" height="${fs * 0.8}" fill="#f6cdc8" stroke="#d0352b" stroke-width="${lw * 2}"/>`, "Ny bygning");
+    sg(ln("#c0392b", lw * 1.5, `${lw * 16} ${lw * 5} ${lw * 2} ${lw * 5}`), "Skel med skelpunkt"); sg(`<rect x="0" y="${-fs * 0.4}" width="${fs * 2.6}" height="${fs * 0.8}" fill="#dfe2e5" stroke="#1d2026" stroke-width="${lw * 2}"/>`, NG.eksisterende ? "Eksisterende bygning" : "Ny bygning"); if (ny.length) sg(`<rect x="0" y="${-fs * 0.4}" width="${fs * 2.6}" height="${fs * 0.8}" fill="#f6cdc8" stroke="#d0352b" stroke-width="${lw * 2}"/>`, "Ny tilbygning");
     sg(ln("#1f5fa8", lw), "Afstand til skel (m)"); if (kl) { sg(ln("#8a5a2b", lw * 1.3), "Spildevand"); sg(ln("#1f6fb2", lw * 1.3, `${lw * 10} ${lw * 6}`), "Regnvand"); sg(`<circle cx="${fs * 1.3}" cy="0" r="${fs * 0.32}" fill="#fff" stroke="#222" stroke-width="${lw}"/>`, "Brønd (se afløbsplan)"); }
     HV.dele.forEach((e, i) => { const M = UDEMAT[e.mat]; sg(`${M ? `<defs>${udePattern("spu" + i, e.mat)}</defs>` : ""}<rect x="0" y="${-fs * 0.4}" width="${fs * 2.6}" height="${fs * 0.8}" fill="${M ? `url(#spu${i})` : "#ddd"}" stroke="#333" stroke-width="${lw * 0.6}"/>`, `${e.navn}${M ? `, ${M.navn.toLowerCase()}` : ""}: ${dk(e.areal)} m²`); });
     if (HV.bede.length) sg(bedSVG({ x0: 0, x1: fs * 2.6, y0: -fs * 0.4, y1: fs * 0.4 }, Y, lw * 0.6), "Bed med stauder"); if (HV.traeer.length) sg(`<circle cx="${fs * 1.3}" cy="0" r="${fs * 0.45}" fill="#9db985" stroke="#5f7a45" stroke-width="${lw}"/><circle cx="${fs * 1.3}" cy="0" r="${fs * 0.09}" fill="#6b4a32"/>`, `${HV.traeer.length} ${HV.traeer.length === 1 ? "træ" : "træer"}: ${[...new Set(HV.traeer.map((t) => t.navn.toLowerCase()))].join(", ")}`);

@@ -1,6 +1,7 @@
 // Tag pr. del af huset: hovedhuset får sit eget tag, fløje og tilbygninger får egne tage, der møder hovedtaget i en skotrende.
 // Små fremspring (karnap, bryggers) får et ensidigt tag. Gavlene lukkes. Rene funktioner – bruges af 3D, hologram og tagareal.
 import { rectangles } from "./footprint.js";
+import { roofThickness } from "./cad-build.js";
 
 const EPS = 60;
 const k10 = (v) => Math.round(v / 10) * 10;
@@ -204,6 +205,15 @@ export function buildRoof(m, plan, addV, quad, lines = null, marks = null) {
 /** Gulvpladen i husets rigtige form (ét rektangel pr. del) – ikke et rektangel over hele huset. */
 export function slabRects(m) { const pl = roofPlan(m); if (!pl && m?.annex) { const R = roofModels(m).map(slabRects); return R.every(Boolean) ? R.flat() : null; } return pl ? pl.parts.map(({ x0, y0, x1, y1 }) => ({ x0, y0, x1, y1 })) : null; }
 
+/**
+ * Tagets overside over hele huset – også vinkelhuse og huse med ny tilbygning. → { dele, z(x, y) → mm over gulv | null, xs, ys } eller null.
+ * xs/ys er de linjer, hvor taget knækker (rygninger og kanter), så den, der leder efter det højeste punkt, rammer kippen præcist.
+ */
+export function tagTop(m) {
+  const M = roofModels(m).map((x) => ({ x, p: roofPlan(x), tv: roofThickness(x).v })).filter((q) => q.p); if (!M.length) return null;
+  const D = M.flatMap((q) => q.p.parts), linjer = (a, b) => [...new Set(D.flatMap((p) => [p[a], p[b], (p[a] + p[b]) / 2]))];
+  return { dele: D.length, xs: linjer("x0", "x1"), ys: linjer("y0", "y1"), z: (x, y) => { let best = null; for (const q of M) { const z = roofHeightAt(q.x, q.p, x, y); if (z != null && (best == null || z + q.tv > best)) best = z + q.tv; } return best; } };
+}
 /** Tagets højde i et punkt (mm) – højeste tagflade over punktet, eller null hvis intet tag dækker. Bruges af snit. */
 export function roofHeightAt(m, plan, x, y, kun = null) {
   const tanP = Math.tan(((m.roof?.pitch ?? 30) * Math.PI) / 180), OH = roofOH(m);
