@@ -1,5 +1,16 @@
 # Changelog
 
+## App v450 – Teknik: måltegning og 3D ud fra manualen, typeskiltet læses to gange, og siden er enklere
+- **Måltegning og 3D-model ud fra manualen:** Jarvis leder selv efter tingens mål i manualer og datablade og tegner den set forfra, fra siden og oppefra med mål og kilde. Hent den som PDF, DXF eller STL, eller se den i 3D og skil den ad. Mangler der et mål, kan du måle selv. Delenes plads er et skøn og er tegnet stiplet.
+- **Finder flere manualer:** der søges nu også målrettet efter måltegninger og installationsvejledninger.
+- **Typeskiltet læses to gange:** Jarvis finder skiltet på billedet, klipper det ud i fuld størrelse og læser det igen forstørret. Ligner de to læsninger hinanden, bruges den skarpe. Er de uenige, står det der.
+- **Data fra skiltet** (effekt, spænding, serienummer) gemmes med dit eget billede som kilde.
+- **Direkte svar:** stiller du et spørgsmål, står svaret øverst med det, det bygger på. Et første indtryk vises, så snart billedet er set.
+- **Hurtigere:** trin, der ikke afhænger af hinanden, kører samtidig.
+- **Ved ikke, hvor skiltet sidder?** Jarvis siger, hvor det plejer at være på netop den slags ting.
+- **Enklere side:** én knap til kamera og én til alt andet, fire faner i stedet for syv, og "Den virker ikke", "Åbn manualen" og næste vedligehold øverst.
+- Rettet: mange store billeder på én gang blev afvist af serveren. De gøres nu mindre, før de sendes.
+
 ## Server – Jarvis' egne forbedringer bliver hurtigere færdige
 - Selvkørslen tager nu flere skridt i samme omgang (bygger, gennemgår og retter), i stedet for ét skridt hver halve time.
 

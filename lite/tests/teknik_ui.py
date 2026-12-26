@@ -47,22 +47,28 @@ CAD = {"name": "pumpe.stl", "format": "STL", "units": "", "size": [152, 60, 50],
 class Server:
     def __init__(self):
         self.polls, self.calls, self.diag, self.sent, self.down = 0, [], None, None, False
+        mm = lambda v: {"mm": v, "text": f"{v} mm", "status": "manufacturer", "evidence": [{**EV, "quote": "848 x 598 x 590 mm"}]}  # noqa: E731
+        self.geo = {"form": "box", "dims": {"width": mm(598), "height": mm(848)}, "other": [], "complete": False, "parts": [{"name": "Tromle", "shape": "cylinder", "zone": "midt", "share": 0.45}, {"name": "Afløbspumpe", "shape": "box", "zone": "bund", "share": 0.2}, {"name": "Motor", "shape": "box", "zone": "bund", "share": 0.2}]}
         self.care = {"owned": {"nickname": "Vaskemaskinen", "place": "Bryggers", "warranty_until": "2027-05-01"}, "cost": 45.5, "log": [{"id": 1, "kind": "service", "day": "2026-10-02", "text": "Rens pumpefilteret. Mønt i filteret.", "cost": 45.5, "data": {}}, {"id": 2, "kind": "sound", "day": "2026-10-02", "text": "", "cost": None, "data": {"normal": True, "situation": "", "peaks": [{"hz": 50, "db": 0}], "bands": [-1, -8, -15, -30, -40, -50], "beat_strength": 0}}],
                      "items": [{"id": 1, "object_id": 7, "title": "Rens pumpefilteret", "interval_days": 91, "last_done": "2026-10-02", "next_due": "2026-12-20", "how": "Skru filteret ud, og skyl det.", "status": "manufacturer", "evidence": [EV], "professional": False, "due": "late"},
                                {"id": 2, "object_id": 7, "title": "Afkalk maskinen", "interval_days": 182, "last_done": "", "next_due": "2027-06-20", "how": "", "status": "hypothesis", "evidence": [], "professional": False, "due": "ok"}]}
 
     def inv(self, status="done", n=4):
         steps = [{"key": k, "agent": k, "agent_name": a, "label": l, "status": "done" if i < n else "running" if i == n else "pending", "note": note if i < n else ""} for i, (k, a, l, note) in enumerate(STEPS)]
-        return {"id": 3, "title": IDENT["name"], "question": "Hvorfor brummer den?", "status": status, "object_id": 7 if status == "done" else None, "images": [11], "cover": 11, "identity": IDENT if n > 1 else {}, "steps": steps, "safety": SAFE if n > 1 else [], "sources": [], "notes": [], "unknown": ["Omdrejningstal"],
+        return {"id": 3, "title": IDENT["name"], "question": "Hvorfor brummer den?", "first": {"text": "En frontbetjent vaskemaskine.", "answer": ""} if n else {}, "answer": None, "status": status, "object_id": 7 if status == "done" else None, "images": [11], "cover": 11, "identity": IDENT if n > 1 else {}, "steps": steps, "safety": SAFE if n > 1 else [], "sources": [], "notes": [], "unknown": ["Omdrejningstal"],
                 "created_at": "2026-12-25T10:00:00+00:00", "files": [{"id": 11, "kind": "image", "name": "b.jpg"}, {"id": 12, "kind": "cad", "name": "pumpe.stl", "cad": CAD}], "stored": {"diagnosis_id": 5}, "diagnosis": {"symptom": "Hvorfor brummer den?", "causes": CAUSES, "questions": ["Kommer lyden ved tømning?"]} if status == "done" else None}
 
     def answer(self, m, p, body):
         self.calls.append((m, p))
         obj = {"id": 7, "name": IDENT["name"], "type": "vaskemaskine", "manufacturer": "Nordvask", "model": "NV-7412 X", "domain_label": "Husholdning og forbrugerelektronik", "status": "identified", "status_label": "Genkendt", "confidence": .98, "documented": 12,
-               "summary": "En frontbetjent vaskemaskine til hjemmet.", "system": {"explanation": "Vandet løber ind i karret, og motoren drejer tromlen. Til sidst tømmer pumpen maskinen.", "links": [{"from": "Motor", "to": "Tromle", "how": "rem"}, {"from": "Styreprint", "to": "Motor", "how": "signal"}, {"from": "Styreprint", "to": "Afløbspumpe", "how": "el"}, {"from": "Dørlås", "to": "Styreprint", "how": "signal"}]},
+               "summary": "En frontbetjent vaskemaskine til hjemmet.", "system": {"geometry": self.geo, "explanation": "Vandet løber ind i karret, og motoren drejer tromlen. Til sidst tømmer pumpen maskinen.", "links": [{"from": "Motor", "to": "Tromle", "how": "rem"}, {"from": "Styreprint", "to": "Motor", "how": "signal"}, {"from": "Styreprint", "to": "Afløbspumpe", "how": "el"}, {"from": "Dørlås", "to": "Styreprint", "how": "signal"}]},
                "components": COMPS, "facts": FACTS, "counts": {"manufacturer": 4, "hypothesis": 1}, "safety": SAFE, "related": [{"id": 8, "name": "Nordvask NV-7400", "why": "Samme delnummer: NV-55102"}],
                "owned": self.care["owned"], "documents": [{"title": "NV-7412 X Service Manual", "url": EV["url"], "doc_label": "Servicemanual", "doc_type": "service", "origin": "manufacturer", "site": "nordvask.example", "doc_version": "Rev. C", "retrieved_at": "2026-12-25", "exact_model": True}], "investigations": [{"id": 3, "title": IDENT["name"], "status": "done", "cover": 11}], "diagnoses": [self.diag] if self.diag else []}
         diag = {"id": 5, "symptom": "Hvorfor brummer den?", "outcome": "open", "causes": CAUSES, "questions": [], "plan": None}
+        if p.endswith("/dimensions"):
+            self.geo["dims"]["depth"] = {"mm": body["depth"], "text": "", "status": "user", "evidence": []}
+            self.geo["complete"] = True
+            return self.geo
         if p.endswith("/care") or p.endswith("/owned") or "/service" in p:
             if p.endswith("/done"):
                 self.care["items"][0].update(due="ok", next_due="2027-03-27")
@@ -75,7 +81,7 @@ class Server:
         if p == "/overview":
             return {"knowledge": 14, "objects_list": [obj], "due": [{**self.care["items"][0], "object": "Vaskemaskinen"}], "kinds": KINDS}
         if p == "/research-history":
-            return {"investigations": [{k: v for k, v in self.inv().items() if k in ("id", "title", "status", "cover", "created_at")}]}
+            return {"investigations": [{k: v for k, v in self.inv().items() if k in ("id", "object_id", "title", "status", "cover", "created_at")}]}
         if p == "/investigations" and m == "POST":
             self.sent = body
             return self.inv("queued", 0)
@@ -145,6 +151,15 @@ async def run(p, name, size):
     await page.route(BASE + "**", serve)
     await page.route(API + "/**", api)
 
+    async def sec(k):
+        """Et afsnit under Dele og viden."""
+        if await page.locator(".tk-tabs [data-tab=alt].on").count() == 0:
+            await page.click("[data-tab='alt']")
+            await page.wait_for_selector(f"[data-sec={k}]")
+        if not await page.evaluate(f"document.querySelector('[data-sec={k}]').open"):
+            await page.click(f"[data-sec={k}] > summary")
+        await page.wait_for_function(f"document.querySelector('[data-sec={k}] > .tk-body').childElementCount > 0")
+
     async def shot(n):
         await page.wait_for_function("!document.querySelector('.vt-enter')?.getAnimations().length")      # siden er gledet på plads
         assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), f"{name}/{n}: siden kan rulles sidelæns"
@@ -190,14 +205,18 @@ async def run(p, name, size):
     await page.wait_for_selector(".tk-row")
     await page.locator(".tk-new [data-in]").nth(1).set_input_files([{"name": "maskine.png", "mimeType": "image/png", "buffer": png()}])
     await page.wait_for_selector(".tk-thumbs img")
-    await page.locator(".tk-new [data-in]").nth(2).set_input_files([{"name": "pumpe.stl", "mimeType": "model/stl", "buffer": stl()}])
+    await page.locator(".tk-new [data-in]").nth(1).set_input_files([{"name": "pumpe.stl", "mimeType": "model/stl", "buffer": stl()}])
     await page.wait_for_selector(".tk-file")
     await page.fill(".tk-new [data-text]", "Hvorfor brummer den?")
     await shot("1-start")
     await page.click(".tk-new [data-send]")
+    await page.wait_for_selector(".tk-prog .tk-bar")
+    await page.click("[data-steps] summary")
     await page.wait_for_selector(".tk-steps .running")
     assert srv.sent["images"][0].startswith("data:image/jpeg") and srv.sent["files"][0]["name"] == "pumpe.stl" and srv.sent["question"] == "Hvorfor brummer den?"
     await shot("2-i-gang")
+    await page.wait_for_function("document.querySelector('.tk-svar')?.textContent.includes('Set på billedet')")      # første svar, længe før det hele er færdigt
+    assert await page.evaluate("document.querySelector('[data-steps]').open"), "trinene klapper sammen, når siden opdateres"
     await page.wait_for_selector("[data-obj='7']", timeout=20000)
     assert "Genkendt" in await page.inner_text(".tk-id") and "Ingen er bekræftet" in await page.inner_text(".tk-diag")
     await page.wait_for_function("[...document.querySelectorAll('.tk-photos img')].every(i => i.naturalWidth > 0)")
@@ -227,8 +246,11 @@ async def run(p, name, size):
     await page.click("[data-obj='7']")
     await page.wait_for_selector(".tk-tabs")
     await page.wait_for_selector(".tk-dl")
+    assert await page.get_attribute(".tk-tiles a", "href") == EV["url"]
     await shot("5-overblik")
-    await page.click("[data-tab='dele']")
+    await page.click("[data-tabgo=fejl]")
+    await page.wait_for_selector(".tk-sym")
+    await sec("dele")
     await page.locator("g[data-comp='1']").click()
     await page.wait_for_selector(".tk-comp h4")
     assert "Fra fabrikanten" in await page.inner_text(".tk-one") and "AI-antagelse" in await page.inner_text(".tk-one")
@@ -240,10 +262,30 @@ async def run(p, name, size):
     await page.locator(".tk-one [data-ok]").first.click()
     await page.wait_for_timeout(300)
     assert ("POST", "/knowledge/verify") in srv.calls
-    await page.click("[data-tab='dokumenter']")
+    await sec("dokumenter")
     assert "Servicemanual" in await page.inner_text(".tk-docs")
-    await page.click("[data-tab='model']")
-    await page.wait_for_selector("[data-view3d]")
+    await sec("model")
+    assert "Fundet: Bredde 598 mm, Højde 848 mm" in await page.inner_text(".tk-bp")          # manualen havde ikke dybden: mål selv
+    await page.fill(".tk-bp [name=depth]", "590")
+    await page.click(".tk-bp [type=submit]")
+    await page.wait_for_selector(".tk-sheet svg")
+    assert await page.locator(".tk-sheet svg text", has_text="590 *").count() == 2
+    await shot("13-tegning")
+    await page.evaluate("Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true })")
+    for kind, head in (("pdf", b"%PDF-"), ("dxf", b"0\nSECTION"), ("stl", b"\0\0\0\0")):
+        async with page.expect_download() as dl:
+            await page.click(f"[data-bp={kind}]")
+        data = pathlib.Path(await (await dl.value).path()).read_bytes()
+        assert data[:len(head)] == head and len(data) > 800, kind
+        if SHOTS and kind == "pdf":
+            (SHOTS / f"{name}-maaltegning.pdf").write_bytes(data)
+    await page.click("[data-built]")
+    await page.wait_for_selector(".tk-stage canvas")
+    await page.wait_for_function("document.querySelector('.tk-stage').dataset.ready === '4'")
+    await page.locator("[data-ex]").fill("60")
+    await page.click("[data-p='1']")
+    assert "skønnet størrelse" in await page.inner_text(".tk-pi")
+    await shot("14-model")
     await page.click("[data-tab='fejl']")
     await page.fill(".tk-sym textarea", "Den brummer")
     await page.click(".tk-sym button")
@@ -284,7 +326,7 @@ async def run(p, name, size):
     await shot("12-lyd")
     # Guiden: nej → næste årsag → ja → plan
     srv.diag = {"id": 5, "symptom": "Den brummer", "outcome": "open", "outcome_label": "åben", "cause": "", "note": "", "plan": None, "questions": [], "causes": [dict(CAUSES[0]), dict(CAUSES[1])]}
-    await page.click("[data-tab='viden']")
+    await sec("viden")
     await page.evaluate("location.hash = '#teknik=7'")                      # som når mærkaten scannes
     await page.wait_for_selector(".tk-own")
     await page.click("[data-tab='fejl']")
@@ -297,7 +339,7 @@ async def run(p, name, size):
     await page.wait_for_selector("[data-gplan]")
     await page.click("[data-gplan]")
     await page.wait_for_selector(".tk-plan")
-    await page.click("[data-tab='viden']")
+    await sec("viden")
     await page.fill(".tk-know textarea", "Remmen blev skiftet i maj")
     await page.click(".tk-know button")
     await page.wait_for_function("document.querySelector('.tk-know textarea')?.value === ''")

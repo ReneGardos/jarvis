@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import * as K from "../teknik.js";
 import * as L from "../teknik-lyd.js";
 import * as Pl from "../teknik-pleje.js";
+import * as Mo from "../teknik-model.js";
 import { controlHelpFor, describe, runControl } from "../chat-actions.js";
 import { needsActions } from "../budget.js";
 
@@ -69,7 +70,7 @@ test("teknik: chatten kan slå tidligere viden op og siger ærligt, når den man
 
 test("teknik: siden kan findes i menuen og ligger i appens lager", () => {
   assert.ok(src("index.html").includes('data-tool="teknik"') && src("index.html").includes("teknik.css"));
-  for (const f of ["teknik.css", "teknik.js", "teknik-3d.js", "teknik-ui.js", "teknik-pleje.js", "teknik-lyd.js"]) assert.ok(src("sw.js").includes(`"${f}"`), f);
+  for (const f of ["teknik.css", "teknik.js", "teknik-3d.js", "teknik-ui.js", "teknik-pleje.js", "teknik-lyd.js", "teknik-model.js"]) assert.ok(src("sw.js").includes(`"${f}"`), f);
   assert.equal((src("app.js").match(/"teknik"/g) || []).length, 6);
 });
 
@@ -111,4 +112,39 @@ test("teknik: rapporten udelader AI-antagelser om delene og viser status på res
   const t = Pl.reportText(o, { owned: { place: "Kælder", bought: "2024-05-01" }, items: [], log: [{ kind: "note", day: "2026-12-26", text: "Ny rem", cost: 200 }], cost: 200 });
   assert.ok(t.includes(`Pumpe: Tømmer maskinen [${K.KNOW.manufacturer[0]}]`), t); assert.ok(!t.includes("Opdigtet")); assert.match(t, /Købt: 1\.5\.2024/); assert.match(t, /Logbog, 200 kr\. i alt/);
   assert.ok(!Pl.ownedHTML({ place: '"><img>' }).includes("<img>"));
+});
+
+test("teknik: svaret står øverst, og et første indtryk ligner aldrig et kontrolleret svar", () => {
+  assert.match(K.answerHTML({ status: "running", first: { text: "En pumpe.", answer: "" } }), /En pumpe\.[\s\S]*ikke kontrolleret mod kilder endnu/);
+  const a = K.answerHTML({ status: "done", first: { text: "En pumpe." }, answer: { text: "Den flytter vand.", lines: ["Pumpe: Funktion <b>"], sure: true } });
+  assert.match(a, /Den flytter vand/); assert.ok(!a.includes("En pumpe.") && !a.includes("<b>\"") && a.includes("&lt;b&gt;"));
+  assert.match(K.answerHTML({ answer: { text: "Måske", lines: [], sure: false } }), /ikke et sikkert svar/);
+  assert.equal(K.answerHTML({}), "");
+});
+test("teknik: fremskridt og den rigtige manual", () => {
+  const h = K.progressHTML([{ label: "A", status: "done" }, { label: "B", status: "running", agent_name: "X" }, { label: "C", status: "running", agent_name: "Y" }, { label: "D", status: "pending" }]);
+  assert.match(h, /<b>B · C<\/b>/); assert.match(h, /width:25%/); assert.match(h, /Trin 2 af 4/);
+  const d = (x) => ({ url: "https://a.dk/x.pdf", doc_type: "service", doc_label: "Servicemanual", origin: "independent", exact_model: false, ...x });
+  assert.equal(K.bestManual([d({}), d({ exact_model: true, title: "rigtig" }), d({ origin: "manufacturer" })]).title, "rigtig");
+  assert.equal(K.bestManual([d({ url: "javascript:x" }), d({ doc_type: "video" })]), null);
+  assert.deepEqual(K.TABS.map((t) => t[0]), ["overblik", "fejl", "pleje", "alt"]);
+});
+
+const dim = (v, status = "manufacturer") => ({ mm: v, text: `${v} mm`, status, evidence: status === "user" ? [] : [{ title: "NV-7412 X datasheet", quote: "848 x 598 x 590 mm" }] });
+const GEO = { form: "box", dims: { width: dim(598), height: dim(848), depth: dim(590, "user") }, other: [{ name: "Dybde med åben låge", mm: 1017 }], parts: [{ name: "Tromle", shape: "cylinder", zone: "midt", share: 0.5 }, { name: "Afløbspumpe", shape: "box", zone: "bund", share: 0.2 }, { name: "Motor", shape: "box", zone: "bund", share: 0.2 }] };
+test("teknik-model: 3D-modellen har manualens ydre mål, og delene ligger inde i den uden at overlappe", () => {
+  const P = Mo.build3d(GEO), all = P.reduce((b, p) => ({ lo: b.lo.map((v, i) => Math.min(v, p.lo[i])), hi: b.hi.map((v, i) => Math.max(v, p.hi[i])) }), { lo: [9e9, 9e9, 9e9], hi: [-9e9, -9e9, -9e9] });
+  assert.deepEqual(P.map((p) => p.name), ["Ydre mål", "Tromle", "Afløbspumpe", "Motor"]); assert.deepEqual(P.map((p) => p.sure), [true, false, false, false]);
+  assert.deepEqual(all.hi.map((v, i) => Math.round(v - all.lo[i])), [598, 590, 848]);
+  const [, , pump, motor] = P; assert.ok(pump.hi[0] <= motor.lo[0] + 1e-6, "to dele samme sted ligger ved siden af hinanden");
+  const dv = new DataView(Mo.stl(P)); assert.equal(dv.getUint32(80, true), P.reduce((n, p) => n + p.tris.length / 9, 0)); assert.equal(dv.byteLength, 84 + dv.getUint32(80, true) * 50);
+  assert.deepEqual(Mo.build3d({ form: "box", dims: { width: dim(598) }, parts: [] }), []); assert.deepEqual(Mo.missing({ form: "box", dims: { width: dim(598) } }), ["height", "depth"]); assert.deepEqual(Mo.missing(null), ["width", "height", "depth"]);
+});
+test("teknik-model: måltegningen viser målene med kilde, mærker egne mål og tegner skønnede dele stiplet", () => {
+  const S = Mo.sheet(GEO, { name: "Vaskemaskinen", model: "Nordvask NV-7412 X", date: "26.12.2026" }), svg = S.ark.svg();
+  assert.equal(Mo.scaleName(S.scale), "1:10"); for (const t of [">598<", ">848<", ">590 *<", "Set forfra", "Set fra siden", "Set oppefra", "målt af dig", "fra fabrikanten", "848 x 598 x 590 mm", "skala 1:10", "2  Afløbspumpe", "kan ikke bruges til fremstilling"]) assert.ok(svg.includes(t), t);
+  assert.match(svg, /stroke-dasharray="2\.4 1\.2"/); assert.ok(S.ark.dxf().includes("SKJULT") && S.ark.dxf().endsWith("EOF\n"));
+  assert.equal(Mo.sheet({ form: "box", dims: { width: dim(598) }, parts: [] }), null);
+  const c = Mo.sheet({ form: "cylinder", dims: { diameter: dim(120), length: dim(300) }, parts: [] }); assert.equal(Mo.scaleName(c.scale), "1:5"); assert.ok(c.ark.svg().includes(">300<") && c.ark.svg().includes(">120<"));
+  assert.match(Mo.cardHTML({ form: "box", dims: { width: dim(598) }, parts: [] }, (x) => x), /Fundet: Bredde 598 mm[\s\S]*name="height"[\s\S]*name="depth"/); assert.match(Mo.cardHTML(GEO, (x) => x), /data-built="1"[\s\S]*Ret mine egne mål/);
 });
