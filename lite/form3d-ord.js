@@ -31,7 +31,7 @@ export function wantsForm(text) {
   q = q.replace(/^(en |et |min |mit |nogle )?((?:(?!3d|figur|model)\p{L}+ )*?)(?:3d-? ?(?:print|model|figur|tegning|objekt|skulptur|udgave|ting)?\p{L}*|figur|model|skulptur)(?= |$)(?: (?:af|med|over|som|på|der ligner|til)(?= ))?(?: (en|et)(?= ))?/u, (x, art, adj, art2) => `${art2 || art || ""} ${adj || ""}`.trim()).replace(/\s+/g, " ").trim();
   if (!q || /^(?:en|et|min|mit|3d|model|figur)$/u.test(q)) return tre && /model|figur|print|ting|objekt/.test(t) ? { what: "", said, name: "", rest: "", print } : null;
   const m = /^((?:en|et|min|mit|to|tre|fire|nogle|\d+) )?((?:(?:lille|stor|stort|flot|flotte|sej|sejt|ny|nyt|sød|sødt|sjov|rigtig|rigtigt|hul|rund|\p{L}+) )*?)(\p{L}[\p{L}-]*)(?= (?:på|med|der|som|til|i|af|over|hvor|uden|og|ved|fra|\d)|$)(.*)$/u.exec(q); if (!m) return null;
-  let head = m[3], name = formName(head); const adj = m[2].trim().split(" ").filter(Boolean), rest = m[4].trim(), many = /^(?:to|tre|fire|nogle|[2-9])/.test(m[1] || "");
+  let head = m[3], name = formName(head) || figurNavn(head); const adj = m[2].trim().split(" ").filter(Boolean), rest = m[4].trim(), many = /^(?:to|tre|fire|nogle|[2-9])/.test(m[1] || "");
   const known = name && !many; if (tingIn(head) && !name) return null;                                                // reol, bord …: byggetegning med stykliste
   if (!tre && !print && !(byg && (BRUG.has(name) || !name && NYTTE.test(head) && (m[1] || adj.length)))) return null;
   // farver og størrelser klares selv; andet ("med tre motorer") er et ønske til AI'en bagefter

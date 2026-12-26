@@ -84,8 +84,12 @@ async def run(p, name, viewport, touch):
     for q in ('[data-vis="lag"]', '[data-a="gem"]', '[data-a="hent"]', '[data-a="fortryd"]'): await inden_for(q)
     await say("fortryd"); assert await P("s.doc.spec.parts.find((p) => p.name === 'finne').color") == "#e23b36"; await page.click('[data-a="gendan"]'); assert await P("s.doc.spec.parts.find((p) => p.name === 'finne').color") == "#2f7fd0"
     assert "PETG" in await say("kan den tåle opvaskemaskinen?") and ai == ["svar"], ai
+    # 2b – naturtro figurer uden AI, mønster med ord, som printet, og fra samlingen
+    n = len(ai); t = await say("lav en tiger på 12 cm"); assert "Tiger er klar" in t and len(ai) == n, t; assert await P("s.doc.spec.figur"); await fin(); await shot("2b-tiger")
+    await say("lav en hest"); await say("giv den hvide striber"); assert await P("s.doc.spec.parts.find((p) => p.name === 'krop').tegning") == "striber" and len(ai) == n; await fin()
+    await fane("samling"); await page.click('[data-figur="ørn"]'); await page.wait_for_function("window.__c.state.settings.print3d.doc.navn === 'Ørn'", timeout=20000); await fin(); await shot("2c-oern"); await fane("chat")
     # 3 – AI'en bygger
-    t = await say("lav en ugle"); assert ai[-2:] == ["ny", "finpuds"], ai; assert await P("s.doc.navn") == "Ugle" and await P("s.doc.spec.parts.length") == 9; assert "hat" in await say("sæt en hat på den"); await fin(); await shot("2-ugle")
+    t = await say("lav en trold"); assert ai[-2:] == ["ny", "finpuds"], ai; assert await P("s.doc.navn") == "Ugle" and await P("s.doc.spec.parts.length") == 9; assert "hat" in await say("sæt en hat på den"); await fin(); await shot("2-ugle")
     n = await P("s.doc.spec.parts.length"); await say("gør den mere detaljeret"); assert ai[-4:] == ["område"] * 3 + ["flader"], ai; assert await P("s.doc.spec.parts.length") == n + 3 and await P("s.doc.spec.parts[0].overflade") == "fjer"; await fin(); await shot("2b-detaljer")
     # form med fingeren: byg på og grav, og fortryd igen
     await page.click('[data-pen="aabn"]'); q = await page.evaluate("(() => { const r = document.querySelector('.p3-gl').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()"); await inden_for("#p3PenR")
@@ -101,7 +105,7 @@ async def run(p, name, viewport, touch):
     await fane("dele"); await page.select_option("[data-fl]", "pels"); assert await P(f"s.doc.spec.parts[{i}].overflade") == "pels"; await fane("chat"); await fin()
     n = await P("s.doc.spec.parts.length"); await page.click('#p3Valgt [data-gør="slet"]'); assert await P("s.doc.spec.parts.length") == n - 1 and not await page.is_visible("#p3Valgt"); await page.click('[data-a="fortryd"]'); assert await P("s.doc.spec.parts.length") == n
     # 5 – skabelon, hul, lag, støtte, tjek og filer
-    await fane("samling"); await page.click("[data-skab=beslag]"); await page.wait_for_selector('[data-sk="l"]'); await page.fill('[data-sk="l"]', "60"); await page.press('[data-sk="l"]', "Tab"); await page.wait_for_timeout(300); assert await P("s.doc.spec.skab.v.l") == 60; await fin(); await shot("4-beslag")
+    await fane("samling"); await page.click("[data-skab=beslag]"); await page.wait_for_selector('[data-sk="l"]'); await page.fill('[data-sk="l"]', "60"); await page.press('[data-sk="l"]', "Tab"); await page.wait_for_function("window.__c.state.settings.print3d.doc.spec.skab?.v.l === 60", timeout=15000); await fin(); await shot("4-beslag")
     await fane("chat"); assert "hul" in (await say("lav et hul på 6 mm oppefra")).lower(); assert not await P("s.doc.spec.skab"); await fane("print"); await page.wait_for_selector(".p3-tal"); await page.click('[data-vis="lag"]'); await page.wait_for_selector("#p3Lag:not([hidden])"); assert "af" in await page.inner_text("#p3LagT"); await inden_for("#p3LagR"); await page.click('[data-a="spil"]'); await page.wait_for_timeout(700); await shot("5-lag"); await page.click('[data-vis="støtte"]'); await page.click('[data-vis="farver"]')
     await page.select_option('[data-op="printer"]', "egen"); await page.fill('[data-op="bed.2"]', "50"); await page.press('[data-op="bed.2"]', "Tab"); await page.wait_for_selector('[data-loes="passer"]'); await page.click('[data-loes="passer"]'); await page.wait_for_selector('[data-loes="passer"]', state="detached", timeout=15000); await fin()
     async with page.expect_download(timeout=60000) as dl: await page.click('[data-fil="stl"]')
@@ -114,7 +118,7 @@ async def run(p, name, viewport, touch):
     await page.set_input_files("#p3File", fil); await page.click('[data-fmode^="Lav en silhuet"]'); await page.wait_for_function("window.__c.state.settings.print3d.doc.foto?.mode === 'silhuet'"); await page.wait_for_timeout(800)
     await page.set_input_files("#p3File", fil); await page.click('[data-fmode^="Byg tingen"]'); await page.wait_for_function("window.__c.state.settings.print3d.doc.navn === 'Ugle' && !document.querySelector('.p3-m.vent')", timeout=60000); assert "billede" in ai, ai
     # 7 – ærlige fejl, samling og genindlæsning
-    fejl["n"] = 1; await say("lav en giraf"); assert await page.is_visible('.p3-m.fejl [data-a="igen"]'); assert await P("s.doc.navn") == "Ugle"; await page.click('[data-a="igen"]'); await page.wait_for_function("!document.querySelector('.p3-m.vent') && window.__c.state.settings.print3d.chat.at(-1).t.includes('finpudset')", timeout=60000)
+    fejl["n"] = 1; await say("lav en gnom"); assert await page.is_visible('.p3-m.fejl [data-a="igen"]'); assert await P("s.doc.navn") == "Ugle"; await page.click('[data-a="igen"]'); await page.wait_for_function("!document.querySelector('.p3-m.vent') && window.__c.state.settings.print3d.chat.at(-1).t.includes('finpudset')", timeout=60000)
     await fin(); await page.click('[data-a="gem"]'); assert (await P("s.lib[0].billede")).startswith("data:image/jpeg"); await say("start forfra"); await page.wait_for_timeout(600); await aabn(); await fane("samling"); await shot("8-samling"); await page.click("[data-aabn]"); await fin(); assert await P("s.doc.navn") == "Ugle"
     # 8 – hent en STL, bor i den, del den, læg flere på pladen, gitter og tre bud
     await fane("chat"); await page.set_input_files("#p3Fil", {"name": "min_klods.stl", "mimeType": "model/stl", "buffer": klods(90, 40, 30)}); await page.wait_for_function("window.__c.state.settings.print3d.chat.at(-1).t.includes('er åbnet')", timeout=60000); assert await P("s.doc.navn") == "min klods" and "9 × 4 × 3 cm" in await P("s.chat.at(-1).t")
@@ -123,7 +127,7 @@ async def run(p, name, viewport, touch):
     async with page.expect_download(timeout=60000) as dl: await page.click('[data-fil="3mf"]')
     x = zipfile.ZipFile(io.BytesIO(pathlib.Path(await (await dl.value).path()).read_bytes())).read("3D/3dmodel.model").decode(); assert x.count("<triangle ") > 5000
     await page.click('[data-vis="farver"]'); await fane("samling"); await page.click("[data-skab=rist]"); await fin(); await shot("11-rist"); await fane("chat")
-    n = ai.count("ny"); await say("vis tre bud på en ugle"); assert ai.count("ny") == n + 3 and await page.locator(".p3-bud button").count() == 3; await shot("12-bud"); await page.click('[data-bud="1"]'); await page.wait_for_function("window.__c.state.settings.print3d.doc.navn === 'Ugle'"); await fin()
+    n = ai.count("ny"); await say("vis tre bud på en trold"); assert ai.count("ny") == n + 3 and await page.locator(".p3-bud button").count() == 3; await shot("12-bud"); await page.click('[data-bud="1"]'); await page.wait_for_function("window.__c.state.settings.print3d.doc.navn === 'Ugle'"); await fin()
     await page.evaluate("window.__c.flushSaves()"); await page.wait_for_timeout(400)
     over = await page.evaluate("document.documentElement.scrollWidth - innerWidth"); assert over <= 0, over
     await page.evaluate("import('./app.js').then((a) => a.go('home'))"); await page.wait_for_timeout(500); assert not errors, errors
