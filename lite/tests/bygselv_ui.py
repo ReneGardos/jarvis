@@ -39,7 +39,7 @@ async def run(p, name, viewport, touch):
     ai = []
     async def chat(route):
         m = json.loads(route.request.post_data or "{}").get("messages", []); sp = str(m[0].get("content")) if m else ""; out = '{"memories":[]}'
-        if "Du er konstruktør og tegner arbejdstegninger" in sp: ai.append(str(m[-1].get("content"))); out = json.dumps(GRILL, ensure_ascii=False)
+        if "Du er erfaren konstruktør" in sp: ai.append(str(m[-1].get("content"))); out = json.dumps(GRILL, ensure_ascii=False)
         await route.fulfill(status=200, headers={"content-type": "text/event-stream", "access-control-allow-origin": "*"}, body="data: " + json.dumps({"text": out}, ensure_ascii=False) + "\n\ndata: " + json.dumps({"done": {"finish": "stop"}}) + "\n\n")
     await page.route("**/api/chat", chat)
     await page.goto(BASE + "index.html"); await page.wait_for_selector("[data-tab]", state="attached", timeout=90000)

@@ -1,5 +1,13 @@
 # Changelog
 
+## App v458 – Jarvis Labs: Jarvis undersøger selv, hvad tingen er, før han bygger
+- **Konstruktøren:** beder du om noget uden skabelon, finder Jarvis ud af, hvilke dele tingen har, søger på nettet, læser kilderne, bygger, kontrollerer (dele der hænger i luften, mangler eller går ind i hinanden, forkert størrelse) og retter op til to gange. Du ser hvert trin.
+- **Hvilken som helst ting:** skriv "byg en …" i chatten eller i Labs. Huse, rum, hjemmesider, tekster og figurer går stadig deres egen vej.
+- **Biblioteket** gemmer alt, Jarvis lærer at bygge, med kilder, og deler det mellem dine enheder. Beder du om samme ting igen, står den der straks; vil du have den anderledes, bygger han videre på den.
+- **Fanen Viden** viser opbygning, tal og links til kilderne. Et tal kommer kun med, hvis det står i kilden; resten er mærket som skøn.
+- **Slår data op:** "udstødning til BMW E46 330i" finder selv slagvolumen og cylindre og viser kilden, før der bygges.
+- **Ny skabelon: Udstødning.** Manifold, samler, lambdamuffe, flex, katalysator, flanger med bolte, forpotte, rør over bagaksel, bagpotte og ophæng til 1-6 cylindre. Rørene vælges efter motoren. Gasmængde, fart, trykfald og varmeudvidelse er regnet, og hvert rør har skærelængde og bukkeliste.
+- **Rigtige bukkede rør** i 3D-kernen og i STEP, plus kegler, potter, bælge og drejede former til alt det, Jarvis selv finder på.
 ## App v458 – Jarvis Labs: byg selv i træ med produktionstegninger
 - **Seks ting, du selv kan bygge:** træterrasse, carport, pergola, plankehegn, højbed og arbejdsbord. Skriv fx "byg en terrasse på 4 x 6 m", så står den i 3D med hvert stykke træ som sin egen del.
 - **Målplan:** fundamenter og stolper sat af med centermål, krydsmål til at kontrollere vinklerne og koter fra terræn.

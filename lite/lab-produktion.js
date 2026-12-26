@@ -18,6 +18,8 @@ export function emneliste(s) {
   return s.stykliste.flatMap((r) => { const d = s.dele[r.del]; if (d.koeb || d.fast) return []; const m = mat(d.mat), ud = (o) => [{ pos: r.pos, del: r.del, navn: d.navn, antal: r.antal, mat: m?.navn || d.mat, snit: "", ...o, meter: (r.antal * o.L) / 1000 }];
     let [L, h, b] = d.hi.map((v, i) => v - d.lo[i]).sort((a, c) => c - a).map((v) => round(v * 10) / 10);
     if (d.trae || m?.trae) { const t = d.trae || { b: round(b), h: round(h), L: round(L), snit: "" }; return ud({ slags: "trae", tvaersnit: `${t.b}×${t.h}`, b: t.b, h: t.h, L: t.L, snit: t.snit || "" }); }
+    if (d.roer) { const { d: D, t, L: l } = d.roer; return ud({ slags: "stang", tvaersnit: `${t ? `Rør Ø${tal(D, 1)}×${tal(t, 1)}` : `Rund Ø${tal(D, 1)}`}`, b: D, h: D, L: round(l * 10) / 10 }); }   // bukkede rør kappes i udstrakt længde
+    if (!d.legemer[0].lag) return ud({ slags: "emne", tvaersnit: `${tal(b, 1)}×${tal(h, 1)}`, b, h, L });
     const q = d.legemer.length === 1 && d.legemer[0].lag?.length === 1 ? d.legemer[0].lag[0] : null, rund = q && q.ydre.every((g) => g.c && abs(g.r - q.ydre[0].r) < 1e-6 && hypot(g.c[0] - q.ydre[0].c[0], g.c[1] - q.ydre[0].c[1]) < 1e-6);
     if (rund) { const D = round(q.ydre[0].r * 20) / 10, ri = q.huller?.length === 1 && q.huller[0].every((g) => g.c) ? q.huller[0][0].r : 0, l = round(q.h * 10) / 10, navn = ri ? `Rør Ø${tal(D, 1)}×${tal(D / 2 - ri, 1)}` : `Rund Ø${tal(D, 1)}`; return ud(l >= 3 * D ? { slags: "stang", tvaersnit: navn, b: D, h: D, L: l } : { slags: l <= 0.2 * D ? "plade" : "emne", tvaersnit: l <= 0.2 * D ? `Ø${tal(D, 1)}, t = ${tal(l, 1)}` : navn, b: l, h: D, L: max(D, l) }); }
     if (b <= 0.2 * h && h > 60) return ud({ slags: "plade", tvaersnit: `t = ${tal(b, 1)}`, b, h, L });
@@ -172,7 +174,7 @@ export function traedelark(s, id, m, format = "A3") {
  * opskæring af rør og profiler, indkøb og samletrin. Maskinskabelonerne har deres egne ark og får ingen herfra.
  */
 export function produktionsark(s, format = "A3") {
-  const alle = emneliste(s), trae = alle.filter((q) => q.slags === "trae"), fri = s.type === "fri" || s.bygSelv, liste = fri && alle.some((q) => q.slags !== "trae") ? alle : trae; if (!liste.length) return [];
+  const alle = emneliste(s), trae = alle.filter((q) => q.slags === "trae"), fri = s.type === "fri" || s.type === "udstoedning" || s.bygSelv, liste = fri && alle.some((q) => q.slags !== "trae") ? alle : trae; if (!liste.length) return [];
   let plan = null; const P = () => (plan ||= opskaering(liste)), ns = ceil(liste.length / 38), no = ceil(opRaekker(P()).length / RAEKKER), nt = fri && s.komp.length > 1 ? ceil(trinAf(s).length / PR_ARK) : 0, f = format === "A4" ? "A3" : format, ud = [], navn = liste === trae ? "Skæreliste" : "Emneliste";
   if (s.afsaet || s.koter) ud.push(["maalplan", "Målplan", (m) => maalplan(s, m, f)]);
   for (let i = 0; i < ns; i++) ud.push([`skaereliste${i ? i + 1 : ""}`, ns > 1 ? `${navn} ${i + 1}` : navn, (m) => skaereark(s, m, liste, i, ns)]);
