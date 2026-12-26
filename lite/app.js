@@ -228,6 +228,7 @@ export function logActivity(kind, key) {
   try { state.activity = recordActivity(state.activity || [], kind, key); save("activity"); } catch {}
 }
 
+addEventListener("hashchange", () => { if (/^#teknik=\d+$/.test(location.hash)) import("./teknik-ui.js").then((Tk) => { if (Tk.fromHash(location.hash)) go("teknik"); }); });   // QR-mærkat eller notifikation, mens appen er åben
 addEventListener("jarvis:go", (e) => { if (typeof e.detail === "string") go(e.detail); });
 document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-go-page]"); if (b) go(b.dataset.goPage); });
 // En side, der åbnes, mens appen stadig starter op, bliver startsiden (ellers blev den overskrevet af forsiden).
@@ -2486,6 +2487,7 @@ document.addEventListener("click", (e) => {
   const shared = [qs.get("share_text"), qs.get("share_url")].filter(Boolean).join("\n").trim();
   const wantsVoice = !/[#?&]bolig=/.test(location.hash + location.search) && /voice/i.test(location.hash + location.search);
   const hashView = (location.hash.match(/^#(marketing|lab|reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|telefon|chat|agents|apps|company|forbind|status|indbakke|invest|infrastruktur)$/) || [])[1]
+    || (/^#teknik=\d+$/.test(location.hash) && (await import("./teknik-ui.js")).fromHash(location.hash) ? "teknik" : undefined)
     || (PREVIEW && RENDER[location.hash.slice(1)] ? location.hash.slice(1) : undefined);
   // Bolig: ?bolig=… (bogmærket/iPhone-genvejen på Boligsiden, Boliga m.fl.) eller delt tekst der ligner en boligannonce → boliganalyse i chatten
   // Bogmærket sender siden i #bolig=… (kommer ikke med til serveren, så lange søgesider ikke afvises som "414 URI Too Long"); ?bolig= virker stadig for gamle bogmærker

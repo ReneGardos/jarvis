@@ -12,8 +12,8 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import EngDiagnosis, EngFile, EngInvestigation, EngObject
-from app.engineering import agents, cadread, diagnose, identify, knowledge, media, pipeline, safety, sourcing, store
+from app.db.models import EngDiagnosis, EngFile, EngInvestigation, EngLog, EngObject, EngService
+from app.engineering import agents, cadread, care, diagnose, identify, knowledge, media, pipeline, safety, sourcing, store
 
 log = logging.getLogger("jarvis.engineering")
 DAILY_LIMIT = int(os.environ.get("ENGINEERING_DAILY_LIMIT", "40"))
@@ -263,7 +263,9 @@ async def _context(db: AsyncSession, o: EngObject) -> tuple[dict, dict, list[str
     ident = {"name": o.name, "type": o.object_type, "manufacturer": o.manufacturer, "model": o.model, "domain": o.domain, "confidence": o.confidence,
              "status_label": identify.STATUS_LABEL.get(o.id_status, "Usikker"), "damage": []}
     known = await store.recall(db, ident, o.id)
-    return ident, known, [knowledge.fact_line(f, f["component"]) for f in known["facts"]]
+    logs = (await db.scalars(select(EngLog).where(EngLog.object_id == o.id).order_by(EngLog.day.desc(), EngLog.id.desc()).limit(12))).all()
+    mine = [care.sound_text(x.data, x.day) if x.kind == "sound" else f"Logbog {x.day}: {x.text[:300]}" for x in logs if x.kind == "sound" or x.text]
+    return ident, known, mine + [knowledge.fact_line(f, f["component"]) for f in known["facts"]]
 
 
 async def diagnose_object(db: AsyncSession, object_id: int, symptom: str) -> EngDiagnosis:
@@ -332,7 +334,7 @@ async def answer(db: AsyncSession, object_id: int, component_id: int | None, que
     comp = await store.get_component(db, component_id) if component_id else None
     if component_id and (not comp or comp["object"]["id"] != object_id):
         raise LookupError("Delen findes ikke")
-    ident, known, _ = await _context(db, o)
+    ident, known, ctx = await _context(db, o)
     facts = [f for rows in comp["profile"].values() for f in rows] if comp else []
     have = {f["id"] for f in facts}
     facts += [f for f in await store.search(db, question, object_id=object_id, limit=24) if f["id"] not in have]
@@ -340,6 +342,7 @@ async def answer(db: AsyncSession, object_id: int, component_id: int | None, que
     lines = [knowledge.fact_line(f, f.get("component", "")) for f in facts]
     if known.get("system", {}).get("explanation"):
         lines.append(f"Virkemåde (AI-forklaring): {known['system']['explanation'][:1500]}")
+    lines += [x for x in ctx if x.startswith(("Logbog ", "Lydmåling "))][:8]
     lines += [f"Tidligere sag: {h['symptom'][:200]} → {h['cause']} ({h['outcome']})" for h in known["history"][:5]]
     text = await ask(db, agents.ask_messages(ident, lines, question, comp["name"] if comp else ""), "knowledge", False)
     return {"answer": text.strip()[:6000], "facts": facts, "lines": lines, "safety": safety.describe(safety.risks_for(o.object_type, o.name, question))}
@@ -347,3 +350,108 @@ async def answer(db: AsyncSession, object_id: int, component_id: int | None, que
 
 def b64(b: bytes) -> str:
     return base64.b64encode(b).decode()
+
+
+# ---------------------------------------------------------------- vedligehold og logbog
+def today():
+    from zoneinfo import ZoneInfo
+
+    from app.core.config import get_settings
+    return _now().astimezone(ZoneInfo(get_settings().timezone)).date()
+
+
+def service_out(s: EngService) -> dict:
+    return {"id": s.id, "object_id": s.object_id, "title": s.title, "interval_days": s.interval_days, "last_done": s.last_done, "next_due": s.next_due, "how": s.how, "status": s.status,
+            "status_label": knowledge.STATUS.get(s.status, ("",))[0], "evidence": s.evidence or [], "professional": s.professional, "due": care.state(care.day(s.next_due), today())}
+
+
+def log_out(x: EngLog) -> dict:
+    return {"id": x.id, "kind": x.kind, "day": x.day, "text": x.text, "cost": x.cost, "data": x.data or {}}
+
+
+async def _obj(db: AsyncSession, oid: int) -> EngObject:
+    o = await db.get(EngObject, oid)
+    if not o:
+        raise LookupError("Tingen findes ikke")
+    return o
+
+
+async def care_out(db: AsyncSession, oid: int) -> dict:
+    o = await _obj(db, oid)
+    items = (await db.scalars(select(EngService).where(EngService.object_id == oid).order_by(EngService.next_due))).all()
+    logs = (await db.scalars(select(EngLog).where(EngLog.object_id == oid).order_by(EngLog.day.desc(), EngLog.id.desc()).limit(200))).all()
+    return {"owned": o.owned or {}, "items": [service_out(s) for s in items], "log": [log_out(x) for x in logs], "cost": round(sum(x.cost or 0 for x in logs), 2)}
+
+
+async def care_rows(db: AsyncSession) -> tuple[list[dict], list[dict]]:
+    objs = {o.id: o for o in (await db.scalars(select(EngObject))).all()}
+    items = (await db.scalars(select(EngService).order_by(EngService.next_due).limit(400))).all()
+    name = lambda o: (o.owned or {}).get("nickname") or o.name  # noqa: E731
+    return ([{**service_out(s), "object": name(objs[s.object_id])} for s in items if s.object_id in objs], [{"id": o.id, "name": name(o), "owned": o.owned or {}} for o in objs.values()])
+
+
+async def set_owned(db: AsyncSession, oid: int, v: dict) -> dict:
+    o = await _obj(db, oid)
+    o.owned = care.clean_owned(v)
+    await db.commit()
+    return await care_out(db, oid)
+
+
+async def add_service(db: AsyncSession, oid: int, title: str, interval: int, last: str = "", **extra) -> EngService:
+    await _obj(db, oid)
+    d = care.day(last)
+    if last and d is None:
+        raise ValueError("Datoen er ikke gyldig")
+    s = EngService(object_id=oid, title=title[:120], interval_days=interval, last_done=d.isoformat() if d else "", next_due=care.next_due(d, interval, today()).isoformat(), **extra)
+    db.add(s)
+    await db.commit()
+    return s
+
+
+async def service_done(db: AsyncSession, sid: int, when: str, note: str, cost: float | None) -> int:
+    s = await db.get(EngService, sid)
+    if not s:
+        raise LookupError("Opgaven findes ikke")
+    d = care.day(when) if when else today()
+    if d is None or d > today():
+        raise ValueError("Datoen skal være i dag eller tidligere")
+    if not s.last_done or d.isoformat() >= s.last_done:
+        s.last_done, s.next_due = d.isoformat(), care.next_due(d, s.interval_days, today()).isoformat()
+    db.add(EngLog(object_id=s.object_id, kind="service", day=d.isoformat(), text=f"{s.title}. {note}".strip().rstrip(".") + ".", cost=cost, data={"service_id": s.id}))
+    await db.commit()
+    return s.object_id
+
+
+async def add_log(db: AsyncSession, oid: int, kind: str, when: str, text: str, cost: float | None, sound: dict | None) -> int:
+    await _obj(db, oid)
+    d = care.day(when) if when else today()
+    if d is None:
+        raise ValueError("Datoen er ikke gyldig")
+    data = care.clean_sound(sound or {}) if kind == "sound" else {}
+    if kind != "sound" and not text:
+        raise ValueError("Skriv, hvad der er sket")
+    x = EngLog(object_id=oid, kind=kind, day=d.isoformat(), text=text[:4000], cost=cost, data=data)
+    db.add(x)
+    await db.commit()
+    return x.id
+
+
+async def suggest_service(db: AsyncSession, oid: int) -> int:
+    """Vedligeholdelsesplan fra manualen. Et forslag uden kilde mærkes som antagelse."""
+    from app.memory.textsearch import similarity
+    o = await _obj(db, oid)
+    ident, known, _ = await _context(db, o)
+    have = [s.title for s in (await db.scalars(select(EngService).where(EngService.object_id == oid))).all()]
+    src = known["sources"]
+    got = care.parse_suggest(await ask(db, care.suggest_messages(ident, pipeline.sources_text(src, ident, 20000), have), "service"), ident, src)
+    if not got:
+        raise RuntimeError("Jeg fandt ikke et brugbart forslag. Prøv igen, eller skriv opgaven selv.")
+    n = 0
+    for x in got:
+        if any(similarity(x["title"], h) >= 0.75 for h in have):
+            continue
+        db.add(EngService(object_id=oid, last_done="", next_due=care.next_due(None, x["interval_days"], today()).isoformat(), **x))
+        have.append(x["title"])
+        n += 1
+    await db.commit()
+    return n

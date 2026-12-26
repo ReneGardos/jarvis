@@ -226,3 +226,48 @@ def test_agent_tools_find_engineering_knowledge(users, fake):  # noqa: F811
             assert (await registry.execute(ctx, "engineering_object", {"object_id": oid}))["ok"]
         assert len(registry.subset(AGENTS["engineer"].tools)) == len(AGENTS["engineer"].tools)
     run(scenario())
+
+
+def test_care_log_sound_and_ownership(users, fake):  # noqa: F811
+    _, a, b = users
+    asked = []
+
+    async def scenario():
+        async with client() as c:
+            inv = (await c.post("/api/engineering/investigations", json={"images": [photo()]}, headers=a)).json()
+            oid = (await c.post(f"/api/engineering/investigations/{inv['id']}/run", headers=a)).json()["object_id"]
+            u = f"/api/engineering/objects/{oid}"
+            r = await c.put(f"{u}/owned", json={"place": "Kælder", "warranty_until": "2027-01-10"}, headers=a)
+            assert r.status_code == 200 and r.json()["owned"]["place"] == "Kælder"
+            assert (await c.put(f"{u}/owned", json={"bought": "i går"}, headers=a)).status_code == 400
+            s = (await c.post(f"{u}/service", json={"title": "Rens filter", "interval_days": 30, "last_done": "2026-01-01"}, headers=a)).json()["items"][0]
+            assert s["due"] == "late" and s["next_due"] == "2026-01-31"
+            assert (await c.get("/api/engineering/overview", headers=a)).json()["due"][0]["object"].startswith("Nordvask")
+            d = (await c.post(f"/api/engineering/service/{s['id']}/done", json={"note": "Mønt i filteret", "cost": 45.5}, headers=a)).json()
+            assert d["items"][0]["due"] != "late" and d["log"][0]["cost"] == 45.5 and d["cost"] == 45.5
+            g = await c.post(f"{u}/service/suggest", headers=a)
+            assert g.status_code == 200 and g.json()["added"] == 1 and any(x["status"] == "manufacturer" for x in g.json()["items"])
+            snd = {"peaks": [{"hz": 25, "db": 0}], "bands": [-3], "beat_hz": 2, "beat_strength": 0.7, "seconds": 8}
+            m = (await c.post(f"{u}/log", json={"kind": "sound", "sound": snd}, headers=a)).json()
+            assert m["log"][0]["data"]["peaks"][0]["hz"] == 25
+            assert (await c.post(f"{u}/log", json={"kind": "sound", "sound": {}}, headers=a)).status_code == 400
+            await c.post("/api/engineering/diagnose", json={"object_id": oid, "symptom": "larmer"}, headers=a)
+            assert any("Lydmåling" in x and "Mønt i filteret" in x for x in asked)              # målingen og logbogen er med i fejlfindingen
+            for m_, p, j in (("get", f"{u}/care", None), ("post", f"{u}/log", {"text": "x"}), ("post", f"/api/engineering/service/{s['id']}/done", {})):
+                assert (await getattr(c, m_)(p, headers=b, **({"json": j} if j is not None else {}))).status_code == 404, p
+            assert (await c.delete(f"/api/engineering/log/{m['log_id']}", headers=b)).status_code == 404
+            assert len((await c.delete(f"/api/engineering/log/{m['log_id']}", headers=a)).json()["log"]) == 1
+            assert len((await c.delete(f"/api/engineering/service/{s['id']}", headers=a)).json()["items"]) == 1
+
+    inner = service.ask
+
+    async def ask(db, messages, agent, json_mode=True):
+        asked.append(messages[-1]["content"])
+        if agent == "service":
+            return json.dumps({"opgaver": [{"titel": "Tøm pumpen", "dage": 60, "kilder": [{"n": 1, "citat": "pump filter is blocked a loud humming noise"}]}, {"titel": "Rens filter", "dage": 90, "kilder": []}]})
+        return await inner(db, messages, agent, json_mode)
+    service.ask = ask
+    try:
+        run(scenario())
+    finally:
+        service.ask = inner
