@@ -440,7 +440,7 @@ async def test_github_app_token_is_preferred(fake, monkeypatch):
     async def app_token(db):
         return "ghs_app"
     monkeypatch.setattr(gha, "installation_token", app_token)
-    fake.repos[J]["meta"].pop("permissions")          # app-nøgler viser ikke permissions
+    fake.repos[J]["meta"]["permissions"] = {"push": False, "pull": False}   # sådan svarer GitHub til app-nøgler
     assert (await sd.list_sessions(None))["sessions"] == [] and seen == ["ghs_app"]
 
 
