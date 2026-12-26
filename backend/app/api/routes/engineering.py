@@ -15,9 +15,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_user
-from app.db.models import EngFile, EngInvestigation, User
+from app.db.models import EngFile, EngInvestigation, EngLog, EngService, User
 from app.db.session import get_db
-from app.engineering import agents, cadread, domains, identify, knowledge, media, service, store
+from app.engineering import agents, cadread, care, domains, identify, knowledge, media, service, store
 from app.services.audit import audit
 
 router = APIRouter(prefix="/api/engineering", tags=["engineering"], dependencies=[Depends(current_user)])
@@ -127,7 +127,8 @@ async def _out(db: AsyncSession, inv: EngInvestigation) -> dict:
 # ---------------------------------------------------------------- undersøgelser
 @router.get("/overview")
 async def overview(db: AsyncSession = Depends(get_db)):
-    return {**await store.stats(db), "objects_list": await store.find_objects(db, limit=30), "domains": domains.public(), "today": await service.runs_today(db), "daily_limit": service.DAILY_LIMIT,
+    rows, _ = await service.care_rows(db)
+    return {**await store.stats(db), "due": [r for r in rows if r["due"] != "ok"][:12], "objects_list": await store.find_objects(db, limit=30), "domains": domains.public(), "today": await service.runs_today(db), "daily_limit": service.DAILY_LIMIT,
             "agents": [{"key": k, "name": n, "description": d} for k, (n, d) in agents.AGENTS.items()], "kinds": knowledge.KINDS, "statuses": {k: v[0] for k, v in knowledge.STATUS.items()}}
 
 
@@ -392,3 +393,107 @@ async def ask(body: AskIn, db: AsyncSession = Depends(get_db)):
         raise _bad(e) from e
 
 
+
+
+# ---------------------------------------------------------------- vedligehold, logbog og ejeroplysninger
+class OwnedIn(BaseModel):
+    nickname: str = Field(default="", max_length=80)
+    place: str = Field(default="", max_length=80)
+    serial: str = Field(default="", max_length=60)
+    bought: str = Field(default="", max_length=10)
+    warranty_until: str = Field(default="", max_length=10)
+    price: str = Field(default="", max_length=20)
+    shop: str = Field(default="", max_length=80)
+
+
+class ServiceIn(BaseModel):
+    title: str = Field(min_length=2, max_length=120)
+    interval_days: int = Field(ge=1, le=3650)
+    last_done: str = Field(default="", max_length=10)
+
+
+class DoneIn(BaseModel):
+    day: str = Field(default="", max_length=10)
+    note: str = Field(default="", max_length=1000)
+    cost: float | None = Field(default=None, ge=0, le=10_000_000)
+
+
+class LogIn(BaseModel):
+    kind: str = "note"
+    day: str = Field(default="", max_length=10)
+    text: str = Field(default="", max_length=4000)
+    cost: float | None = Field(default=None, ge=0, le=10_000_000)
+    sound: dict | None = None
+
+
+@router.get("/objects/{oid}/care", summary="Vedligehold, logbog og ejeroplysninger")
+async def care_get(oid: int, db: AsyncSession = Depends(get_db)):
+    try:
+        return await service.care_out(db, oid)
+    except LookupError as e:
+        raise _bad(e) from e
+
+
+@router.put("/objects/{oid}/owned")
+async def owned_put(oid: int, body: OwnedIn, db: AsyncSession = Depends(get_db)):
+    try:
+        return await service.set_owned(db, oid, body.model_dump())
+    except (LookupError, ValueError) as e:
+        raise _bad(e) from e
+
+
+@router.post("/objects/{oid}/service")
+async def service_add(oid: int, body: ServiceIn, db: AsyncSession = Depends(get_db)):
+    try:
+        await service.add_service(db, oid, body.title.strip(), body.interval_days, body.last_done, status="user")
+        return await service.care_out(db, oid)
+    except (LookupError, ValueError) as e:
+        raise _bad(e) from e
+
+
+@router.post("/objects/{oid}/service/suggest", summary="Vedligeholdelsesplan ud fra manualen")
+async def service_suggest(oid: int, db: AsyncSession = Depends(get_db)):
+    try:
+        n = await service.suggest_service(db, oid)
+    except Exception as e:  # noqa: BLE001
+        raise _bad(e) from e
+    return {**await service.care_out(db, oid), "added": n}
+
+
+@router.post("/service/{sid}/done")
+async def service_done(sid: int, body: DoneIn, db: AsyncSession = Depends(get_db)):
+    try:
+        return await service.care_out(db, await service.service_done(db, sid, body.day, body.note.strip(), body.cost))
+    except (LookupError, ValueError) as e:
+        raise _bad(e) from e
+
+
+@router.post("/objects/{oid}/log")
+async def log_add(oid: int, body: LogIn, db: AsyncSession = Depends(get_db)):
+    if body.kind not in care.LOG_KINDS:
+        raise HTTPException(400, "Ukendt slags post")
+    try:
+        lid = await service.add_log(db, oid, body.kind, body.day, body.text.strip(), body.cost, body.sound)
+    except (LookupError, ValueError) as e:
+        raise _bad(e) from e
+    return {**await service.care_out(db, oid), "log_id": lid}
+
+
+async def _remove(db: AsyncSession, M, rid: int) -> dict:
+    row = await db.get(M, rid)
+    if not row:
+        raise HTTPException(404, "Findes ikke længere")
+    oid = row.object_id
+    await db.delete(row)
+    await db.commit()
+    return await service.care_out(db, oid)
+
+
+@router.delete("/service/{sid}")
+async def service_delete(sid: int, db: AsyncSession = Depends(get_db)):
+    return await _remove(db, EngService, sid)
+
+
+@router.delete("/log/{lid}")
+async def log_delete(lid: int, db: AsyncSession = Depends(get_db)):
+    return await _remove(db, EngLog, lid)
