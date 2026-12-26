@@ -1,5 +1,13 @@
 # Changelog
 
+## App v441 – Tegning: skrå vægge i alle vinkler
+- **Skrå væg** (Væg → Skrå væg): låser hver 15° og viser vinklen, mens du tegner. Vinklen kan også skrives på en valgt væg.
+- **Karnap og afskåret hjørne** med ord ("sæt en karnap på stuen mod syd, 3 m bred", "skær hjørnet mod nordøst af med 2 m") eller med knapper på en valgt ydervæg.
+- **Taget følger huset:** rygninger, grater, skotrender og gavle beregnes for alle former – også fløje i 45° og karnapper. Sadeltag, valmtag, ensidigt og fladt.
+- **Rigtige tal:** bebygget areal, gulvplade, tagflade, spær og rumarealer regnes på den skrå form. Mål langs de skrå vægge på plan og ark.
+- **Hjørner i gering** i plan, 3D, facader og alle murens lag.
+- **DXF og BIM:** skrå vægge læses fra AutoCAD-filer, og IFC får gulv og rum i den rigtige form.
+
 ## App v440 – Stærkere hjerne til Jarvis' selvudvikling (NVIDIA)
 - Læg en gratis NVIDIA-nøgle ind under Konto → Nøgler, så skriver Jarvis sin egen kode med NVIDIAs store åbne kodemodeller i stedet for den lille Gemini-model. Jarvis vælger selv de bedste modeller i NVIDIAs katalog og falder tilbage til Gemini, hvis de er optaget.
 - NVIDIA bruges kun til selvudvikling (tjenesten er gratis, men kun til udvikling og afprøvning), ikke til chat og agenter.
