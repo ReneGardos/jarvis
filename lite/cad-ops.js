@@ -429,11 +429,11 @@ export function outerDoor(m, r) { for (const s of ["n", "s", "e", "w"]) for (con
 export function looksLikeEdit(text, m) {
   const t = String(text || "").toLowerCase().trim(); if (!m?.walls?.length || t.length < 6 || t.length > 260) return false;
   if (/\b(adresse|matrikel|byggesag|ny tegning|tegn et (nyt )?hus|\d{4}\s+[a-zæøå])/i.test(t)) return false;   // nyt hus eller adresseopslag hører ikke til her
-  const verb = /(^|\s)(mal|læg|vælg|flyt|ryk|sæt|indsæt|tilføj|fjern|slet|gør|lav|del|drej|vend|spejl|indret|møblér|ryd|omdøb|kald|skift|udvid|forstør|formindsk|åbn|luk|skær|byg)/i.test(t);
+  const verb = /(^|\s)(mal|læg|vælg|flyt|ryk|sæt|indsæt|tilføj|fjern|slet|gør|lav|del|drej|vend|spejl|indret|møblér|ryd|omdøb|kald|skift|udvid|forstør|formindsk|åbn|luk|skær|byg|bøj|rund|afrund)/i.test(t);
   const names = [...new Set((m.labels || []).map((l) => String(l.text || "").toLowerCase()).filter((n) => n.length > 2))];
   if (SKUR_RE.test(t) && names.some((n) => t.includes(n))) return true;   // "depotet er et skur", "stue/alrum er ikke en del af huset"
   if (lignerVaeg(t, names)) return true;
-  const thing = /karnap|hjørnet mod|del af huset|del af boligen|gulv|klinker|fliser|parket|sildeben|planker|vægfarve|dansk design|nordisk stil|indret|grunden|skel|udhus|skur|garage|carport|anneks|spejlvend|væg|vindue|dør|taget|tagtype|sadeltag|valmtag|fladt tag|etage|udestue|tilbygning|terrasse|indkørsel|trappe|møbl|sofa|seng|skab|reol|kommode|skuffem|køkkenrække|køkkenø|vinkelkøkken|vaskem|brændeovn|pejseovn|højbed|plantekasse|natbord|tv-møbel|tv-bord|bænk|skænk|spisebord|skrivebord|badekar|bruser|bredere|smallere|større|mindre|rummet|på tegningen|i tegningen/i.test(t) || names.some((n) => t.includes(n) || t.includes(n.replace(/e$/, "")));
+  const thing = /karnap|hjørnet mod|buet|del af huset|del af boligen|gulv|klinker|fliser|parket|sildeben|planker|vægfarve|dansk design|nordisk stil|indret|grunden|skel|udhus|skur|garage|carport|anneks|spejlvend|væg|vindue|dør|taget|tagtype|sadeltag|valmtag|fladt tag|etage|udestue|tilbygning|terrasse|indkørsel|trappe|møbl|sofa|seng|skab|reol|kommode|skuffem|køkkenrække|køkkenø|vinkelkøkken|vaskem|brændeovn|pejseovn|højbed|plantekasse|natbord|tv-møbel|tv-bord|bænk|skænk|spisebord|skrivebord|badekar|bruser|bredere|smallere|større|mindre|rummet|på tegningen|i tegningen/i.test(t) || names.some((n) => t.includes(n) || t.includes(n.replace(/e$/, "")));
   return verb && thing;
 }
 /** Ret tegningen ud fra en sætning: AI'en oversætter til små ændringer, som udføres her. Returnerer { m, changed, tekst }. */

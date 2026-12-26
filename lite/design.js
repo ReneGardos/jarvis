@@ -97,17 +97,22 @@ export const STYLES = {
 };
 
 export const designOf = (m) => {
-  const fk = Object.keys(FACADES).find((k) => FACADES[k] === facadeOf(m)), ck = Object.keys(COVERS).find((k) => COVERS[k] === coverOf(m));
+  const fk = Object.keys(FACADES).find((k) => FACADES[k] === facadeRaa(m)), ck = Object.keys(COVERS).find((k) => COVERS[k] === coverRaa(m));
   return { ...DEFAULT_DESIGN, facade: fk, cover: ck, ...(m?.design || {}), window: { ...DEFAULT_DESIGN.window, ...(m?.design?.window || {}) } };
 };
 
 /** Facadens farve: designvalg, ellers ud fra vægtypen (bagudkompatibelt). */
-export function facadeOf(m) {
+const egenFarve = (m, k) => (/^#[0-9a-f]{6}$/i.test(m?.design?.pro?.farver?.[k] || "") ? m.design.pro.farver[k] : null);
+/** Vinduesrammernes farve: egen farve, ellers den valgte standardfarve. */
+export const rammeFarve = (m) => egenFarve(m, "ramme") || FRAME_COLORS[designOf(m).window.color]?.color || "#f4f4f2";
+export const facadeOf = (m) => { const F = facadeRaa(m), c = egenFarve(m, "facade"); return c ? { ...F, color: c, ...(F.line ? { line: hexTo(c, 0.72) } : {}) } : F; };
+export const coverOf = (m) => { const C = coverRaa(m), c = egenFarve(m, "tag"); return c ? { ...C, color: c } : C; };
+function facadeRaa(m) {
   if (m?.design?.facade && FACADES[m.design.facade]) return FACADES[m.design.facade];
   const ext = m?.build?.ext;
   return ext === "traeskelet" ? FACADES.trae_natur : ext === "letbeton" ? FACADES.puds_hvid : FACADES.tegl_roed;
 }
-export function coverOf(m) {
+function coverRaa(m) {
   if (m?.design?.cover && COVERS[m.design.cover]) return COVERS[m.design.cover];
   return !m?.roof || m.roof.type === "flat" ? COVERS.tagpap : COVERS.beton;
 }
@@ -122,6 +127,7 @@ export function applyDesign(m, patch = {}, { buildFn = null } = {}) {
   if (patch.style && STYLES[patch.style]) {
     const s = STYLES[patch.style];
     out = { ...out, roof: { ...(out.roof || {}), ...s.roof }, design: { ...out.design, ...s.design, window: { ...s.design.window } } };
+    delete out.design.pro;   // en stil sætter alt – egne farver og detaljer hører til det gamle design
     if (buildFn) out = buildFn({ ...out, build: { ...(out.build || {}), ins: {} } }, { ...s.build, insMat: s.design.insMat });
     out.design.style = patch.style;
   }
@@ -135,6 +141,9 @@ export function applyDesign(m, patch = {}, { buildFn = null } = {}) {
     const cov = COVERS[out.design.cover];
     if (cov && (out.roof.pitch < cov.pitch[0] || out.roof.pitch > cov.pitch[1])) out.design = { ...out.design, cover: now === "flat" || out.roof.pitch < 4 ? "tagpap" : out.roof.pitch < 15 ? "staal" : out.roof.pitch < 25 ? "beton" : out.design.cover };
   }
+  const udenFarve = (k) => { if (out.design.pro?.farver?.[k]) { const farver = { ...out.design.pro.farver }; delete farver[k]; out.design = { ...out.design, pro: { ...out.design.pro, farver } }; } };
+  if (patch.facade && out.design.pro?.hjoerner && FACADES[patch.facade]?.group !== "Træ") { const pro = { ...out.design.pro }; delete pro.hjoerner; out.design = { ...out.design, pro }; }   // hjørnebrædder hører til træ
+  if (patch.facade) udenFarve("facade"); if (patch.cover) udenFarve("tag"); if (patch.window?.color) udenFarve("ramme");
   for (const k of ["facade", "cover", "door", "insMat"]) if (patch[k] != null) out.design = { ...out.design, [k]: patch[k] };
   if (patch.insMat && buildFn) out = buildFn(out, { insMat: patch.insMat });
   if (patch.window) out.design = { ...out.design, window: { ...out.design.window, ...patch.window } };
@@ -175,28 +184,37 @@ export const windowU = (m) => { const d = designOf(m); return Math.round(((GLASS
  * Returnerer { rows: [{ post, mængde, enhed, beløb }], total }.
  */
 export function designCost(m, q) {
-  const d = designOf(m), fac = FACADES[d.facade] || facadeOf(m), cov = coverOf(m);
+  const d = designOf(m), fac = facadeOf(m), cov = coverOf(m);
   const w = WINDOWS[d.window.style] || WINDOWS.fag2, fr = FRAMES[d.window.frame] || FRAMES.trae, gl = GLASS[d.window.glass] || GLASS.lag3;
   const winKr = Math.round((q.windowArea || 0) * 4200 * fr.kr * gl.kr * (1 + (w.cols * w.rows - 1) * 0.06));
-  const doorKr = Math.round((q.doors || 0) * ({ massiv: 14000, glas: 16000, terrasse: 15000, fransk: 24000, skyde: 38000, garage: 22000 }[d.door] || 16000) * fr.kr);
+  // Kun døre i ydervæggene: de indvendige døre hører ikke til facaden
+  const yder = m?.walls?.length ? m.walls.filter((x) => x.type !== "int").reduce((n, x) => n + (x.openings || []).filter((o) => o.type === "door").length, 0) : q.doors || 0;
+  const doorKr = Math.round(yder * ({ massiv: 14000, glas: 16000, terrasse: 15000, fransk: 24000, skyde: 38000, garage: 22000 }[d.door] || 16000) * fr.kr);
   const rows = [
     ...addonCost(m), ...siteCost(m),
     { post: `Facade: ${fac.navn}`, mængde: q.extWallArea, enhed: "m²", beløb: Math.round(q.extWallArea * fac.kr) },
     { post: `Tag: ${cov.navn}`, mængde: q.roofArea, enhed: "m²", beløb: Math.round(q.roofArea * cov.kr) },
     { post: `Vinduer: ${w.navn}, ${fr.navn}, ${gl.navn}`, mængde: q.windowArea, enhed: "m²", beløb: winKr },
-    { post: `Døre: ${DOORS[d.door]?.navn || "Dør"}`, mængde: q.doors, enhed: "stk", beløb: doorKr },
+    { post: `Yderdøre: ${DOORS[d.door]?.navn || "Dør"}`, mængde: yder, enhed: "stk", beløb: doorKr },
   ];
   return { rows, total: rows.reduce((s, r) => s + r.beløb, 0) };
 }
 
 const hexTo = (h, k) => { const n = parseInt(h.slice(1), 16), c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.max(0, Math.min(255, Math.round(v * k)))); return "#" + c.map((v) => v.toString(16).padStart(2, "0")).join(""); };
 
+/** Murværk i kvartstens-, kryds- eller stablet forbandt (L = stenlængde, h = skiftehøjde inkl. fuge). */
+function murForbandt(id, c, j, slags, L, h, sw) {
+  const n = slags === "kryds" ? 4 : slags === "stablet" ? 1 : 2, P = [];
+  for (let r = 0; r < n; r++) { const y = r * h, xs = slags === "stablet" ? [0] : slags === "kvart" ? [(r % 2) * L * 0.25] : r % 2 ? [L * 0.25, L * 0.75] : [r === 2 ? L * 0.5 : 0]; P.push(`M0 ${y + h - sw / 2}H${L}`, ...xs.map((x) => `M${x} ${y}V${y + h}`)); }
+  return `<pattern id="${id}" width="${L}" height="${n * h}" patternUnits="userSpaceOnUse"><rect width="${L}" height="${n * h}" fill="${c}"/><path d="${P.join("")}" stroke="${j}" stroke-width="${sw}"/></pattern>`;
+}
+
 /** SVG-mønster for en facade (id unik). Mål i mm (1 enhed = 1 mm). */
 export function facadePattern(id, f) {
   const c = f.color, j = f.joint || hexTo(c, 1.35), l = f.line || hexTo(c, 0.75);
   switch (f.pattern) {
-    case "brick": return `<pattern id="${id}" width="230" height="67" patternUnits="userSpaceOnUse"><rect width="230" height="67" fill="${c}"/><path d="M0 66.5H230M115 0V33.5M0 33.5H230M0 33.5V67M230 33.5V67" stroke="${j}" stroke-width="7"/></pattern>`;
-    case "longbrick": return `<pattern id="${id}" width="528" height="50" patternUnits="userSpaceOnUse"><rect width="528" height="50" fill="${c}"/><path d="M0 49.5H528M264 0V25M0 25H528M0 25V50M528 25V50" stroke="${j}" stroke-width="5"/></pattern>`;
+    case "brick": if (f.forbandt && f.forbandt !== "loeber") return murForbandt(id, c, j, f.forbandt, 230, 66.5, 7); return `<pattern id="${id}" width="230" height="67" patternUnits="userSpaceOnUse"><rect width="230" height="67" fill="${c}"/><path d="M0 66.5H230M115 0V33.5M0 33.5H230M0 33.5V67M230 33.5V67" stroke="${j}" stroke-width="7"/></pattern>`;
+    case "longbrick": if (f.forbandt && f.forbandt !== "loeber") return murForbandt(id, c, j, f.forbandt, 528, 50, 5); return `<pattern id="${id}" width="528" height="50" patternUnits="userSpaceOnUse"><rect width="528" height="50" fill="${c}"/><path d="M0 49.5H528M264 0V25M0 25H528M0 25V50M528 25V50" stroke="${j}" stroke-width="5"/></pattern>`;
     case "render": return `<pattern id="${id}" width="400" height="400" patternUnits="userSpaceOnUse"><rect width="400" height="400" fill="${c}"/><circle cx="90" cy="120" r="6" fill="${hexTo(c, 0.93)}"/><circle cx="300" cy="260" r="5" fill="${hexTo(c, 0.92)}"/><circle cx="210" cy="40" r="4" fill="${hexTo(c, 0.94)}"/></pattern>`;
     case "boardV": return `<pattern id="${id}" width="150" height="400" patternUnits="userSpaceOnUse"><rect width="150" height="400" fill="${c}"/><path d="M0 0V400M110 0V400" stroke="${l}" stroke-width="10"/></pattern>`;
     case "boardH": return `<pattern id="${id}" width="400" height="140" patternUnits="userSpaceOnUse"><rect width="400" height="140" fill="${c}"/><path d="M0 0H400" stroke="${l}" stroke-width="10"/></pattern>`;
