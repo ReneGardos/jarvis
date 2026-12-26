@@ -52,6 +52,7 @@ export function updateWall(m, i, patch) {
   if (!m.walls?.[i]) throw new Error("Væggen findes ikke");
   const n = clone(m);
   const w = Object.assign(n.walls[i], patch);
+  if (w.vt && patch.vt === undefined && (patch.type || (patch.thickness && patch.thickness !== m.walls[i].thickness))) { delete w.vt; delete w.vende; }   // ny tykkelse eller del: typen passer ikke længere (vaegtype-ret.js finder selv en, hvor det kan lade sig gøre)
   if (patch.type && !patch.thickness) w.thickness = DEFAULT_T[patch.type] || w.thickness;
   const g = wallGeom(w);
   if (g.len < MIN_WALL) throw new Error(`En væg skal være mindst ${MIN_WALL} mm`);
@@ -244,6 +245,7 @@ export function parseCommand(input, { start = null, dir = [1, 0] } = {}) {
   if ((mm = t.match(/^(?:mi|mirror|spejl)(?:\s+(x|y))?$/))) return { kind: "edit", op: "mirror", axis: mm[1] || "x" };
   if ((mm = t.match(/^(?:br|break|del)\s+(\d+(?:[.,]\d+)?)$/))) return { kind: "edit", op: "break", d: num(mm[1]) };
   if (["j", "join", "saml"].includes(t)) return { kind: "edit", op: "join" };
+  if (["vt", "vægtype", "type"].includes(t)) return { kind: "vtype" };
   if (["tr", "trim", "skær"].includes(t)) return { kind: "tool", tool: "trim" };
   if (["fi", "fillet", "hjørne", "hj"].includes(t)) return { kind: "tool", tool: "fillet" };
   if (["dim", "md", "mållinje", "dli"].includes(t)) return { kind: "tool", tool: "dim" };

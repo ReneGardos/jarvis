@@ -5,6 +5,7 @@ import { bounds, estimate, section, wallGeom, stacked, DECK, annexRects } from "
 import { roofPlan, roofHeightAt } from "./roof3d.js";
 import { uValue, BR18_U } from "./calc.js";
 import { INSULATION } from "./design.js";
+import { lagAf as typeLag, lagU, typeAf, typeMaterialer, typeTykkelse } from "./vaegtyper.js";
 
 // kind styrer signaturen: insulation (zigzag), masonry (skrå skravering), concrete (prikker), wood, board, membrane, tile, air, clad
 const L = (navn, d, lambda, kind, extra = {}) => ({ navn, d, lambda, kind, ...extra });
@@ -84,9 +85,24 @@ export function uOf(build, part) {
   return { U: Math.round(r.U * 1000) / 1000, krav: REQ[part] ?? null, ok: REQ[part] ? r.U <= REQ[part] : null };
 }
 
+/** Lagene i netop denne væg: dens egen vægtype (w.vt), ellers husets fælles opbygning. */
+export function vaegLag(m, w) { const t = typeAf(m, w?.vt); return t ? typeLag(t) : layersOf(m?.build, w?.type === "int" ? "int" : "ext"); }
+export const vaegU = (m, w) => { const t = typeAf(m, w?.vt); return t ? lagU(typeLag(t)) : uOf(m?.build, w?.type === "int" ? "int" : "ext").U; };
+/** Nettoareal (m²) af vægge med egen type: { typer: [{ t, del, areal }], ext, int } hvor ext/int er andelen af alle vægge i den del. */
+export function typedeFlader(m) {
+  const alle = { ext: 0, int: 0 }, egne = { ext: 0, int: 0 }, G = new Map(); if (!(m?.walls || []).some((w) => w.vt) && !Object.values(m?.levels || {}).some((l) => (l?.walls || []).some((w) => w.vt))) return { typer: [], ext: 0, int: 0 };
+  const s = stacked(m), H = s.wallHeight || 2600;
+  for (const w of s.walls || []) { let g; try { g = wallGeom(w); } catch { continue; } const del = w.type === "int" && !w.facade ? "int" : "ext", A = Math.max(0, (g.len * (w.h || H)) / 1e6 - (w.openings || []).reduce((q, o) => q + ((o.width || 0) * (o.height || 0)) / 1e6, 0)), t = typeAf(m, w.vt); alle[del] += A; if (t) { egne[del] += A; const e = G.get(t.id) || { t, del, areal: 0 }; e.areal += A; G.set(t.id, e); } }
+  return { typer: [...G.values()], ext: alle.ext ? egne.ext / alle.ext : 0, int: alle.int ? egne.int / alle.int : 0 };
+}
+
 /** Kort oversigt over alle bygningsdele (til UI og chat). */
-export function buildSummary(build) {
+export function buildSummary(build, m = null) {
+  const F = m ? typedeFlader(m) : null;
   return ["ext", "roof", "floor", "int"].map((part) => {
+    // Har alle vægge i delen deres egen type, er det den mest brugte type, der gælder – ikke en opbygning, ingen væg har
+    const egen = F?.[part] > 0.999 ? F.typer.filter((x) => x.del === part).sort((a, b) => b.areal - a.areal)[0]?.t : null;
+    if (egen) { const ls = typeLag(egen), U = lagU(ls), krav = REQ[part] ?? null; return { part, navn: egen.navn, tykkelse: thicknessOf(ls), isolering: ls.find((l) => l.ins)?.d || 0, U, krav, ok: krav ? U <= krav : null, layers: ls }; }
     const ls = layersOf(build, part), u = uOf(build, part), main = ls.find((l) => l.ins);
     return { part, navn: constructionOf(build, part).navn, tykkelse: thicknessOf(ls), isolering: main?.d || 0, ...u, layers: ls };
   });
@@ -97,9 +113,10 @@ export function buildSummary(build) {
  * Vinduer/døre antages U 0,9/1,2 (nye energiruder), fundament Ψ 0,12 W/mK. Ventilation og solindfald er ikke med.
  */
 export function heatLoss(m, { uWin = 0.9, uDoor = 1.2, psi = 0.12, gd = 2906, krPrKwh = 1.0 } = {}) {
-  const q = estimate(m), s = Object.fromEntries(buildSummary(m.build).map((x) => [x.part, x]));
+  const q = estimate(m), s = Object.fromEntries(buildSummary(m.build, m).map((x) => [x.part, x]));
+  const F = typedeFlader(m), uExt = (F.ext > 0.999 ? 0 : s.ext?.U || 0) * (1 - F.ext) + F.typer.filter((x) => x.del === "ext").reduce((a, x) => a + lagU(typeLag(x.t)) * x.areal, 0) / Math.max(0.01, F.typer.filter((x) => x.del === "ext").reduce((a, x) => a + x.areal, 0)) * F.ext;   // vægge med egen type vægtes efter areal
   const parts = [
-    { key: "ext", navn: "Ydervægge", A: q.extWallArea, U: s.ext?.U || 0 },
+    { key: "ext", navn: "Ydervægge", A: q.extWallArea, U: Math.round(uExt * 1000) / 1000 },
     { key: "roof", navn: "Loft/tag", A: q.footprintArea, U: s.roof?.U || 0 },
     { key: "floor", navn: "Gulv", A: q.footprintArea, U: s.floor?.U || 0 },
     { key: "win", navn: "Vinduer", A: q.windowArea, U: uWin },
@@ -114,7 +131,12 @@ export function heatLoss(m, { uWin = 0.9, uDoor = 1.2, psi = 0.12, gd = 2906, kr
 export function applyBuild(m, build) {
   const b = { ...DEFAULT_BUILD, ...(m.build || {}), ...(build || {}), ins: { ...(m.build?.ins || {}), ...(build?.ins || {}) } };
   const tExt = thicknessOf(layersOf(b, "ext")), tInt = thicknessOf(layersOf(b, "int"));
-  return { ...m, build: b, walls: (m.walls || []).map((w) => ({ ...w, thickness: w.type === "int" ? tInt : tExt })) };
+  // Vægge med egen type beholder den. Vælges en ny fælles opbygning, slipper de vægge, der fulgte med "alle ydervægge/indervægge".
+  const skift = (p) => !!m.build && !!build && (build[p] !== undefined && (build[p] !== (m.build[p] ?? DEFAULT_BUILD[p]) || Object.keys(build).every((k) => k === p || k === "ins")) || b.ins?.[p] !== m.build.ins?.[p] || (build.insMat !== undefined && build.insMat !== m.build.insMat)), std = m.vstd ? { ...m.vstd } : null, slip = {};
+  if (std) for (const p of ["ext", "int"]) if (std[p] && skift(p)) { slip[p] = std[p]; delete std[p]; }
+  const ud = { ...m, build: b, walls: (m.walls || []).map((w) => { const p = w.type === "int" ? "int" : "ext", t = w.vt && w.vt !== slip[p] ? typeAf(m, w.vt) : null; if (t) return { ...w, thickness: typeTykkelse(t) }; const { vt, ...r } = w; return { ...r, thickness: p === "int" ? tInt : tExt }; }) };
+  if (std) { if (std.ext || std.int) ud.vstd = std; else delete ud.vstd; }
+  return ud;
 }
 
 // ---------------- Lag i plantegningen ----------------
@@ -152,8 +174,8 @@ export function planLayers(m) {
   for (const w of m.walls || []) {
     let g; try { g = wallGeom(w); } catch { continue; }
     const part = w.type === "int" ? "int" : "ext";
-    const ls = layersOf(m.build, part), T = w.thickness || thicknessOf(ls), tot = thicknessOf(ls);
-    const sgn = part === "ext" ? outwardSign(w, m) : 1;
+    const ls = vaegLag(m, w), T = w.thickness || thicknessOf(ls), tot = thicknessOf(ls);
+    const sgn = part === "ext" ? outwardSign(w, m) : w.vende ? -1 : 1;
     // Solide stykker af væggen mellem åbningerne
     const ops = [...(w.openings || [])].sort((a, b) => a.pos - b.pos), spans = [];
     let cur = 0; for (const o of ops) { if (o.pos - o.width / 2 > cur) spans.push([cur, o.pos - o.width / 2]); cur = o.pos + o.width / 2; }
@@ -166,7 +188,7 @@ export function planLayers(m) {
       for (const [a, b] of spans) {
         if (i < ls.length - 1 && t > 0.5) out.lines.push([pt(a, s1), pt(b, s1)]);
         const mid = (s0 + s1) / 2;
-        if (l.kind === "insulation" && t >= 25 && part === "ext") out.zig.push(zigzag(pt(a + 20, mid), pt(b - 20, mid), Math.abs(t)));
+        if (l.kind === "insulation" && t >= 25 && (part === "ext" || w.vt)) out.zig.push(zigzag(pt(a + 20, mid), pt(b - 20, mid), Math.abs(t)));
         if (l.kind === "masonry" || l.kind === "concrete") {
           const step = l.kind === "masonry" ? 120 : 200;
           for (let d = a + step / 2; d < b - 20; d += step) out.hatch.push([pt(d, s0), pt(Math.min(b, d + Math.abs(t) * 0.8), s1)]);
@@ -213,10 +235,10 @@ export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.
   }
   const s = section(m, axis, frac); // standard: vinkelret på rygningen gennem midten
   const H = m.wallHeight || 2600, roof = m.roof || { type: "gable", pitch: 30 };
-  const extCuts = s.cuts.filter((c) => c.th >= 200).sort((a, b) => a.u - b.u);
-  const intCuts = s.cuts.filter((c) => c.th < 200);
+  const extCuts = s.cuts.filter((c) => (c.vt ? c.type !== "int" : c.th >= 200)).sort((a, b) => a.u - b.u);
+  const intCuts = s.cuts.filter((c) => (c.vt ? c.type === "int" : c.th < 200));
   const left = extCuts[0] || { u: 0, th: 400 }, right = extCuts[extCuts.length - 1] || { u: s.width, th: 400 };
-  const extL = layersOf(build, "ext"), floorL = layersOf(build, "floor"), roofL = layersOf(build, "roof"), intL = layersOf(build, "int");
+  const lagI = (c, del) => vaegLag(m, { vt: c.vt, type: del }), extL = lagI(left, "ext"), floorL = layersOf(build, "floor"), roofL = layersOf(build, "roof");
   const rc = constructionOf(build, "roof"), tExt = left.th, totExt = thicknessOf(extL);
   const outL = left.u - tExt / 2, outR = right.u + right.th / 2, inL = left.u + tExt / 2, inR = right.u - right.th / 2;
   const P = [], defs = [], labels = [];
@@ -285,8 +307,8 @@ export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.
   const wallTop = H + 0;
   for (const [c, dir] of [[left, 1], [right, -1]]) {
     let x = dir > 0 ? c.u - c.th / 2 : c.u + c.th / 2;
-    extL.forEach((l) => {
-      const t = (l.d / totExt) * c.th, x1 = x + dir * t;
+    const cL = lagI(c, "ext"), cT = thicknessOf(cL); cL.forEach((l) => {
+      const t = (l.d / cT) * c.th, x1 = x + dir * t;
       if (l.kind !== "air") rect(x, WZ0, x1, wallTop, l);
       if (l.kind === "membrane") line(x, WZ0, x, wallTop, "#2563eb", 8, "40 25");
       if (l.kind === "insulation") zig([(x + x1) / 2, WZ0 + 40], [(x + x1) / 2, wallTop - 40], t);
@@ -304,14 +326,13 @@ export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.
     // Murrem
     rect(c.u - 45, wallTop, c.u + 45, wallTop + 95, { kind: "wood" });
   }
-  const eu = uOf(build, "ext");
+  const eu = { ...uOf(build, "ext"), ...(left.vt ? { U: vaegU(m, { vt: left.vt, type: "ext" }) } : {}) };
   note(outL - 20, H * 0.62, outL - 1900, H * 0.95, [`Ydervæg ${dk(totExt)} mm`, ...extL.filter((l) => l.kind !== "air").map(fmt), `U = ${dk(eu.U, 3)} W/m²K (krav ${dk(eu.krav, 2)})`], "start");
 
   // Indervægge
-  const totInt = thicknessOf(intL);
   for (const c of intCuts) {
     let x = c.u - c.th / 2;
-    intL.forEach((l) => { const t = (l.d / totInt) * c.th, x1 = x + t; rect(x, 0, x1, H, l); x = x1; });
+    let iL = lagI(c, "int"); if (c.vende) iL = [...iL].reverse(); const totInt = thicknessOf(iL); iL.forEach((l) => { const t = (l.d / totInt) * c.th, x1 = x + t; rect(x, 0, x1, H, l); x = x1; });
     if (c.gap) P.push(`<rect x="${(c.u - c.th / 2 - 5).toFixed(1)}" y="${Y(c.gap.sill + c.gap.h).toFixed(1)}" width="${c.th + 10}" height="${c.gap.h}" fill="#fff" stroke="#999" stroke-width="5"/>`);
   }
 
@@ -609,12 +630,14 @@ const PNAME = {
 export function takeoff(m, q, prices = {}) {
   const P = { ...PRICES, ...(m.prices || {}), ...prices }, b = { ...DEFAULT_BUILD, ...(m.build || {}) };
   const rows = [], add = (key, qty, waste = 1.07) => { if (!(qty > 0)) return; const mq = PNAME[key][1] === "stk" ? Math.ceil(qty * waste) : Math.ceil(qty * waste * 10) / 10; rows.push({ key, post: PNAME[key][0], mængde: mq, enhed: PNAME[key][1], pris: P[key], beløb: Math.round(mq * P[key]) }); };
-  const ext = q.extWallArea, int = q.intWallArea, foot = q.footprintArea, roofA = q.roofArea;
+  const F = typedeFlader(m), ext = q.extWallArea * (1 - F.ext), int = q.intWallArea * (1 - F.int), foot = q.footprintArea, roofA = q.roofArea;
   const L = (part) => layersOf(b, part), ins = (part) => (L(part).find((l) => l.ins)?.d || 0) / 1000;
   // Ydervæg
   if (b.ext === "hulmur") { add("mursten", ext * 72, 1.05); add("moertel_m2", ext); add("mineraluld_m3", ext * ins("ext")); add("letbeton_m2", ext); }
   else if (b.ext === "traeskelet") { add("traebeklaedning_m2", ext); add("vindspaer_m2", ext); add("traeskelet_lbm", ext / 0.6 * 1.25); add("mineraluld_m3", ext * (ins("ext") + 0.045)); add("dampspaerre_m2", ext); add("gips_m2", ext * 2); }
   else { add("puds_m2", ext); add("eps_m3", ext * ins("ext")); add("letbeton_m2", ext); }
+  // Vægge med egen type: materialerne regnes lag for lag
+  for (const p of ["ext", "int"]) { const L2 = F.typer.filter((x) => x.del === p), sum = L2.reduce((s, x) => s + x.areal, 0), mål = (p === "ext" ? q.extWallArea : q.intWallArea) * F[p]; for (const x of L2) for (const r of typeMaterialer(x.t)) { const key = "vt_" + r.mat, mq = Math.ceil(((r.maengde * x.areal * mål) / Math.max(0.01, sum)) * 1.07 * 10) / 10, pris = Math.round(P[key] ?? r.pris); if (mq > 0) rows.push({ key, post: r.navn, mængde: mq, enhed: r.enhed, pris, beløb: Math.round(mq * pris) }); } }
   add("fundament_lbm", q.perimeter, 1.0);
   // Indervægge
   add("gips_m2", int * 2); add("traeskelet_lbm", int / 0.6 * 1.25); add("mineraluld_m3", int * 0.07);

@@ -4,6 +4,7 @@
 import { boks as detBoks, detaljeSVG, synlige } from "./detalje.js";
 import { bounds, plan2d, wallGeom, stacked, annexRects } from "./cad.js";
 import { planLayers, roofThickness } from "./cad-build.js";
+import { maerker } from "./vaegtype-ret.js";
 import { symbolSVG } from "./cad-items.js";
 import { sitePartsSVG, siteParts } from "./site-elements.js";
 import { axesOf, openingSchedule } from "./cad-annot.js";
@@ -212,6 +213,8 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
     for (const [a, b] of L.lines) parts.push(`<line x1="${a[0].toFixed(0)}" y1="${Y(a[1]).toFixed(0)}" x2="${b[0].toFixed(0)}" y2="${Y(b[1]).toFixed(0)}" stroke="#1b1d21" stroke-width="${lw * 0.55}"/>`);
     for (const z of L.zig) parts.push(`<polyline points="${z.map(P).join(" ")}" fill="none" stroke="#8a7a2a" stroke-width="${lw * 0.6}"/>`);
   }
+  // Vægtypernes mærker (Y1, I1 …), når mindst én væg har sin egen type
+  if ((m.walls || []).some((w) => w.vt)) for (const q of maerker(m)) parts.push(`<circle cx="${q.x.toFixed(0)}" cy="${Y(q.y).toFixed(0)}" r="${(fs * 0.85).toFixed(0)}" fill="#fff" stroke="#1d8a55" stroke-width="${lw}"/><text x="${q.x.toFixed(0)}" y="${(Y(q.y) + fs * 0.28).toFixed(0)}" text-anchor="middle" font-size="${(fs * 0.8).toFixed(0)}" font-weight="700" fill="#12603a">${q.kode}</text>`);
   // Åbninger: karme, vinduesglas og dørslag
   const L2 = plan2d(m);
   for (const g of L2.openings) parts.push(`<polyline points="${g.map(P).join(" ")}" fill="none" stroke="#1b1d21" stroke-width="${lw * 0.8}"/>`);
