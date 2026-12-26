@@ -47,3 +47,8 @@
 .skm-hands .hr-cam { position: relative; right: auto; bottom: auto; width: min(100%, 320px); height: auto; aspect-ratio: 4 / 3; border-radius: 14px; margin-top: 8px; }
 .skm-throw { display: grid; gap: 8px; } .skm-throw textarea { min-height: 70px; font-size: 16px; border-radius: 12px; padding: 10px 14px; resize: vertical; }
 .iconbtn#tvBtn[hidden] { display: none; }
+.skm-menu { position: fixed; z-index: 60; min-width: 220px; display: flex; flex-direction: column; gap: 2px; padding: 8px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line-strong); box-shadow: var(--shadow); }
+.skm-menu b { font-size: 12px; font-weight: 600; color: var(--muted); padding: 4px 10px 6px; }
+.skm-menu button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border: 0; background: none; color: var(--text); font-size: 15px; text-align: left; border-radius: 9px; cursor: pointer; }
+.skm-menu button:hover, .skm-menu button:focus-visible { background: var(--accent-soft); outline: none; }
+.skm-menu i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: 0 0 auto; } .skm-menu i.on { background: var(--ok); }

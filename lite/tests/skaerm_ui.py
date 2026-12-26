@@ -62,13 +62,13 @@ async def main():
         ph.on("dialog", lambda d: asyncio.ensure_future(d.accept()))
         await ph.goto(web + "/index.html#skaerm")
         await ph.wait_for_selector("#skmCodeIn", timeout=40000)
-        assert await ph.locator("#tvBtn").is_hidden(), "knappen i toppen vises først, når et fjernsyn er forbundet"
+        assert await ph.locator("#tvBtn").is_visible(), "cast-knappen står altid i toppen, når man er logget ind"
         await ph.screenshot(path=SHOTS / "2-telefon-forbind.png", full_page=True)
         await ph.fill("#skmCodeIn", "zzzzzz"); await ph.click("#skmCode button")
         await until(lambda: ph.evaluate("document.getElementById('toast').textContent.includes('forkert')"), "afvisning af forkert kode")
         await ph.fill("#skmCodeIn", code.lower()); await ph.click("#skmCode button")
         await ph.wait_for_selector(".skm-ask")
-        assert "12 timer" in await ph.inner_text(".skm-ask") and st.links[1]["status"] == "pending", "intet sker, før man har sagt ja"
+        assert "30 dage" in await ph.inner_text(".skm-ask") and st.links[1]["status"] == "pending", "intet sker, før man har sagt ja"
         await ph.screenshot(path=SHOTS / "3-telefon-ja.png")
         await ph.click("[data-skm=yes]")
         await ph.wait_for_selector("#skmPad")
@@ -151,6 +151,17 @@ async def main():
         # --- knappen i toppen kaster den side, man står på, op på fjernsynet
         await ph.evaluate("location.hash = ''"); await ph.click("#tabs [data-tab=home]"); await ph.click("#tvBtn")
         await until(lambda: tv.evaluate("document.body.dataset.tab === 'home'"), "siden blev kastet op")
+        await ph.wait_for_selector("#skmPad")                                   # … og telefonen står ved fjernbetjeningen
+        # --- med to fjernsyn vælger man på en liste, som når man caster fra en tv-app
+        t2 = post("/api/tv/start", {"name": "Soveværelset"}); post("/api/tv/claim", {"code": t2["code"], "phone": "iPhone"})
+        await ph.click("#tabs [data-tab=chat]"); await ph.click("#tvBtn")
+        await ph.wait_for_selector(".skm-menu")
+        assert await ph.locator(".skm-menu button").count() == 3 and "Soveværelset" in await ph.inner_text(".skm-menu")
+        await ph.screenshot(path=SHOTS / "8-telefon-cast.png")
+        await ph.click(".skm-menu button:has-text('Chrome på Linux')")
+        await until(lambda: tv.evaluate("document.body.dataset.tab === 'chat'"), "det valgte fjernsyn viser siden")
+        await ph.wait_for_selector("#skmPad")
+        urllib.request.urlopen(urllib.request.Request(web + "/api/tv/2", method="DELETE", headers={"Authorization": "Bearer tok-a"}), timeout=10)
         # --- en anden konto kan hverken sende eller læse
         try:
             post("/api/tv/1/send", {"to": "tv", "msgs": [{"k": "go", "page": "chat"}]}, "tok-b"); raise AssertionError("fremmed konto kunne sende")
