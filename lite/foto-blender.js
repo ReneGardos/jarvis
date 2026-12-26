@@ -8,6 +8,7 @@ import { coverOf, designOf, DOORS, facadeOf, FRAME_COLORS } from "./design.js";
 import { finishOf, GULVE, numbered, palOf, wallSkins } from "./finishes.js";
 import { bede, DETALJE_MAT, gardiner, murstik, tagdetaljer, udelampe } from "./foto-detaljer.js";
 import { grundTing, skjult, trapper } from "./foto-grund.js";
+import { indretningsstil, STIL_MAT } from "./foto-stil.js";
 import { cut, deckPlates, itemsOn, levelView, stairHoles } from "./levels.js";
 
 /** Billederne, man kan vælge. lys: dag | aften. */
@@ -60,7 +61,7 @@ export async function fotoScene(m0, { billeder = ["gade", "have", "aften", "stue
       // Gulv og loft får hul, hvor trappen kommer op
       const hul = (kk) => (kk > 0 && kk < n ? stairHoles(m0, kk) : []), e = 60, R4 = (hs) => hs.reduce((l, h) => l.flatMap((q) => cut(q, h)), Q.map((q) => ({ x0: q.x0 - e, y0: q.y0 - e, x1: q.x1 + e, y1: q.y1 + e })));
       for (const q of R4(hul(k))) add(gm, box(q.x0, q.y0, z - 40, q.x1, q.y1, z)); for (const q of R4(hul(k + 1))) add(M("loft", { art: "maling", farve: "#f8f7f3" }), box(q.x0, q.y0, z + H - 2, q.x1, q.y1, z + H + 30));
-      if (!k && !garage) { const V = fi.V, vm = M(`vaeg_${V.navn}`, { art: "v_" + V.art, farve: hx(V.farve), fuge: V.fuge ? hx(V.fuge) : undefined, b: (V.b || 0) / 1000, l: (V.h || 0) / 1000, forbandt: !!V.forbandt, blank: !!V.blank }); let S = []; try { S = wallSkins(mv, r, H); } catch {} for (const s of S) { const v = s.side === "e" || s.side === "w", d = s.side === "n" || s.side === "e" ? 5 : -5; add(vm, v ? box(Math.min(s.fast, s.fast + d), s.a, s.z0, Math.max(s.fast, s.fast + d), s.b, s.z1 - 3) : box(s.a, Math.min(s.fast, s.fast + d), s.z0, s.b, Math.max(s.fast, s.fast + d), s.z1 - 3)); } }
+      if (!k && !garage) { const V = fi.V, vm = M(`vaeg_${V.navn}`, { art: "v_" + V.art, farve: hx(V.farve), fuge: V.fuge ? hx(V.fuge) : undefined, b: (V.b || 0) / 1000, l: (V.h || 0) / 1000, forbandt: !!V.forbandt, blank: !!V.blank }); let S = []; try { S = wallSkins(mv, r, H); } catch {} for (const s of S) { const v = s.side === "e" || s.side === "w", d = s.side === "n" || s.side === "e" ? 5 : -5; add(vm, v ? box(Math.min(s.fast, s.fast + d), s.a, s.z0, Math.max(s.fast, s.fast + d), s.b, s.z1 - 3) : box(s.a, Math.min(s.fast, s.fast + d), s.z0, s.b, Math.max(s.fast, s.fast + d), s.z1 - 1)); } }
       const q = [...Q].sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0))[0]; lamper.push({ x: r4((q.x0 + q.x1) / 2000), y: r4((q.y0 + q.y1) / 2000), z: r4((z + H - 60) / 1000), w: r4(Math.max(0.4, (q.x1 - q.x0) / 2200)), d: r4(Math.max(0.4, (q.y1 - q.y0) / 2200)), areal: r4(r.area) }); rum.push({ ...r, k, z, q });
     }
   }
@@ -77,6 +78,8 @@ export async function fotoScene(m0, { billeder = ["gade", "have", "aften", "stue
   // Byggedetaljer: tagrender, nedløb, underbeklædning, murstik, gardiner og udelampe (foto-detaljer.js)
   const pynt = (T) => { for (const [navn, s] of T) add(M(navn, navn === "murstik" ? { ...mat.facade, art: "stik" } : DETALJE_MAT[navn]), s); }, erHoved = (o) => o.type === "door" && o.style !== "garage" && ((DOORS[o.style || D.door] || {}).glass || 0) < 0.5, lygte = udelampe(m0, erHoved), lygte2 = udelampe(m0, (o) => o.style !== "garage" && (o.sill || 0) < 200 && o.width >= 1500);   // én ved hoveddøren og én ved terrassen
   pynt([...tagdetaljer(m), ...murstik(m, F.pattern), ...gardiner(m, m0, rum, step), ...lygte.ting, ...lygte2.ting]); lamper.push(...lygte.lamper, ...lygte2.lamper);
+  // Tæppe, billeder, planter, bøger og vaser – kun på fotobillederne (foto-stil.js)
+  try { for (const [navn, s] of indretningsstil(m0, n, step, rum)) add(M(navn, STIL_MAT[navn]), s); } catch (e) { console.warn("Pynten kom ikke med", e); }
   // Husets kasse, indgang og kameraer
   const A = [...(G.facade?.v || []), ...(G.tag?.v || [])], ax = (i) => A.filter((_, k) => k % 3 === i), hus = { x0: Math.min(...ax(0)), x1: Math.max(...ax(0)), y0: Math.min(...ax(1)), y1: Math.max(...ax(1)), z1: Math.max(...ax(2)) }, sider = { S: 0, N: 0, E: 0, W: 0 }, glasS = { S: 0, N: 0, E: 0, W: 0 }; let garS = "";
   for (const w of m0.walls) if (w.type !== "int") { const g = wallGeom(w), s = outwardSign(w, m0), nx = g.nx * s, ny = g.ny * s, sd = Math.abs(nx) > Math.abs(ny) ? (nx > 0 ? "E" : "W") : ny > 0 ? "N" : "S"; for (const o of w.openings || []) { const ds = DOORS[o.style || D.door] || {}; if (o.style === "garage") { sider[sd] += 2; garS = w.x1 + w.x2 > (hus.x0 + hus.x1) * 1000 ? "E" : "W"; } else if (o.type === "door" && (ds.glass || 0) < 0.5) sider[sd] += 3; if (o.type !== "door" || (ds.glass || 0) >= 0.5) glasS[sd] += (o.width * o.height) / 1e6; } }

@@ -4,6 +4,7 @@
 
 - **Bedre lys på fotobillederne:** varmere sol, klarere farver og tættere på huset. Haver mod nord får lav aftensol i stedet for skygge.
 - **Rene ruder:** man ser spejling og rum uden prikker, også om aftenen.
+- **Indretning som i et boligmagasin:** bløde sofaer og senge med puder, tæppe, billeder på væggen, planter, bøger og vaser. Puder og planter er også med i 3D. Tæppe, billeder og vaser er pynt på fotobillederne og står ikke på tegningerne.
 - **Funkis med rigtig tagkant:** facaden går helt op til en tynd, mørk kapsel – på billeder, i 3D, på facader og i snit.
 - **Træer og bede i 3D har rigtigt løv.** Om natten er der måneskin, så huset kan ses.
 - **Situationsplanen** har signaturer med materialer og arealer, målestok som streg og større tekst.
