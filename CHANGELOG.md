@@ -1,5 +1,13 @@
 # Changelog
 
+## App v443 – Tegning: skrå vægge i alle vinkler
+- **Skrå væg** (Væg → Skrå væg): låser hver 15° og viser vinklen, mens du tegner. Vinklen kan også skrives på en valgt væg.
+- **Karnap og afskåret hjørne** med ord ("sæt en karnap på stuen mod syd, 3 m bred", "skær hjørnet mod nordøst af med 2 m") eller med knapper på en valgt ydervæg.
+- **Taget følger huset:** rygninger, grater, skotrender og gavle beregnes for alle former – også fløje i 45° og karnapper. Sadeltag, valmtag, ensidigt og fladt.
+- **Rigtige tal:** bebygget areal, gulvplade, tagflade, spær og rumarealer regnes på den skrå form. Mål langs de skrå vægge på plan og ark.
+- **Hjørner i gering** i plan, 3D, facader og alle murens lag.
+- **DXF og BIM:** skrå vægge læses fra AutoCAD-filer, og IFC får gulv og rum i den rigtige form.
+
 ## v442 – 3D-værksted: 3D-print bygget om fra bunden
 
 - **Chat, der bygger:** beskriv en ting, så vokser den frem på printpladen, mens Jarvis bygger. Ret bagefter med ord: "gør finnerne blå", "lav to skruehuller på 4 mm", "flyt hjulene 5 mm op". Det meste sker uden AI og med det samme. Du kan også spørge: "hvad koster den?", "skal den have støtte?".

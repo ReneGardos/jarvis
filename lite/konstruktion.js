@@ -5,6 +5,7 @@ import { bounds, estimate, floorsOf, lavAreal, stacked, wallGeom, DECK } from ".
 import { layersOf, takeoff, thicknessOf } from "./cad-build.js";
 import { coverOf } from "./design.js";
 import { outerBox } from "./cad-plan.js";
+import { iPolygon } from "./fri-form.js";
 import { deckPlates } from "./levels.js";
 import { partBase, roofHeightAt, roofModels, roofOH, roofPlan } from "./roof3d.js";
 
@@ -34,6 +35,7 @@ export function rafters(m0, { cc = m0?.spaerCC || 900 } = {}) {
   }
   const plan = roofPlan(m); if (!plan) return null;
   const OH = roofOH(m), pitch = m.roof?.pitch ?? 30, dele = [], P0 = (pitch * Math.PI) / 180;
+  if (plan.fri) return friSpaer(m, plan, { cc, OH, pitch });
   for (const p of plan.parts) {
     const X = p.axis === "x", a0 = X ? p.x0 : p.y0, a1 = X ? p.x1 : p.y1, v0 = X ? p.y0 : p.x0, v1 = X ? p.y1 : p.x1, c = (v0 + v1) / 2, half = (v1 - v0) / 2, L = a1 - a0;
     const antal = Math.max(2, Math.ceil(L / cc) + 1), step = L / (antal - 1), us = Array.from({ length: antal }, (_, i) => a0 + i * step), xy = (u, v) => (X ? [u, v] : [v, u]), linjer = [], stk = [];
@@ -60,6 +62,20 @@ export function rafters(m0, { cc = m0?.spaerCC || 900 } = {}) {
   return { cc, dele, lbm: r1(lbm), dim, m3: r2((lbm * dim[0] * dim[1]) / 1e6), udhaeng: m.roof?.overhang ?? 400 };
 }
 
+/** Spær på et hus med skrå vægge: vinkelret på hver tagkant, klippet til tagfladen. */
+function friSpaer(m, plan, { cc, OH, pitch }) {
+  const T = plan.fri, p = plan.parts[0], P0 = (pitch * Math.PI) / 180, skraat = p.kind === "gable" || p.kind === "hip", linjer = [], g = {}, rygge = []; let fag = 0, dyb = 0;
+  for (const f of T.flader) {
+    const K = T.kant, a = K[f.kant], b = K[(f.kant + 1) % K.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), u = skraat ? [(b[0] - a[0]) / l, (b[1] - a[1]) / l] : p.w >= p.d ? [1, 0] : [0, 1], n = [-u[1], u[0]], S = f.pts.map((q) => q[0] * u[0] + q[1] * u[1]), s0 = Math.min(...S) + 60, s1 = Math.max(...S) - 60, antal = Math.max(2, Math.ceil((s1 - s0) / cc) + 1);
+    for (let i = 0; i < antal; i++) { const s = s0 + ((s1 - s0) * i) / (antal - 1), v = []; f.pts.forEach((q, k) => { const r = f.pts[(k + 1) % f.pts.length], sa = q[0] * u[0] + q[1] * u[1], sb = r[0] * u[0] + r[1] * u[1]; if (sa > s !== sb > s) { const t = (s - sa) / (sb - sa), va = q[0] * n[0] + q[1] * n[1], vb = r[0] * n[0] + r[1] * n[1]; v.push(va + (vb - va) * t); } }); v.sort((x, y) => x - y);
+      for (let k = 0; k + 1 < v.length; k += 2) { if (v[k + 1] - v[k] < 300) continue; const xy = (w) => [u[0] * s + n[0] * w, u[1] * s + n[1] * w]; linjer.push([xy(v[k]), xy(v[k + 1])]); fag++; dyb = Math.max(dyb, v[k + 1] - v[k]); const L = Math.ceil((v[k + 1] - v[k]) / (p.kind === "flat" ? 1 : Math.cos(P0)) / 10) * 10; g[L] = (g[L] || 0) + 1; } }
+    f.pts.forEach((q, k) => { const r = f.pts[(k + 1) % f.pts.length]; if (skraat && q[2] > partBase(m, p) + 200 && Math.abs(q[2] - r[2]) < 30 && !rygge.some((z) => Math.hypot(z[0][0] - r[0], z[0][1] - r[1]) < 20 || Math.hypot(z[0][0] - q[0], z[0][1] - q[1]) < 20 && Math.hypot(z[1][0] - r[0], z[1][1] - r[1]) < 20)) rygge.push([[q[0], q[1]], [r[0], r[1]]]); });
+  }
+  const X = T.kant.map((q) => q[0]), Y = T.kant.map((q) => q[1]), laengder = Object.entries(g).map(([L, a]) => ({ L: +L, antal: a })).sort((x, y) => y.L - x.L), lbm = laengder.reduce((s, x) => s + (x.L * x.antal) / 1000, 0), rl = layersOf(m.build, "roof").find((l) => /(\d+)×(\d+)/.test(l.navn) && /spær|bjælke/i.test(l.navn)), dim = rl ? /(\d+)×(\d+)/.exec(rl.navn).slice(1).map(Number) : [45, 195];
+  const del = { del: 0, type: p.kind, akse: p.axis, cc, fag, spaend: Math.round(skraat ? 2 * (dyb - OH) : dyb - 2 * OH), haeldning: p.kind === "flat" ? 0 : pitch, laengder, linjer, rygge, omrids: { x0: Math.min(...X), x1: Math.max(...X), y0: Math.min(...Y), y1: Math.max(...Y) }, base: partBase(m, p), fri: true };
+  return { cc, dele: [del], lbm: r1(lbm), dim, m3: r2((lbm * dim[0] * dim[1]) / 1e6), udhaeng: m.roof?.overhang ?? 400 };
+}
+
 /** Gitterspær (W-spær) for en tagdel med sadeltag: knudepunkter og stænger med længder. */
 export function truss(del, { udhaeng = 400 } = {}) {
   if (!del || del.type !== "gable") return null;
@@ -72,7 +88,7 @@ export function truss(del, { udhaeng = 400 } = {}) {
 export function volumes(m0) {
   if (m0.annex && roofModels(m0).length > 1) { const V = roofModels(m0).map((x) => volumes(x)); return { etager: r1(V[0].etager + V[1].etager), tagrum: r1(V[0].tagrum + V[1].tagrum), ialt: r1(V[0].ialt + V[1].ialt) }; }
   const m = stacked(m0), plan = roofPlan(m), b = bounds(m), n = floorsOf(m0), H = m0.wallHeight || 2600; let foot = 0, loft = 0;
-  if (plan) { for (const p of plan.parts) { foot += ((p.x1 - p.x0) * (p.y1 - p.y0)) / 1e6; const nx = Math.max(8, Math.round((p.x1 - p.x0) / 200)), ny = Math.max(8, Math.round((p.y1 - p.y0) / 200)), dx = (p.x1 - p.x0) / nx, dy = (p.y1 - p.y0) / ny, base = partBase(m, p); for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) loft += (Math.max(0, (roofHeightAt(m, plan, p.x0 + (i + 0.5) * dx, p.y0 + (j + 0.5) * dy) ?? base) - base) * dx * dy) / 1e9; } }
+  if (plan) { for (const p of plan.parts) { foot += plan.fri ? plan.areal : ((p.x1 - p.x0) * (p.y1 - p.y0)) / 1e6; const nx = Math.max(8, Math.round((p.x1 - p.x0) / 200)), ny = Math.max(8, Math.round((p.y1 - p.y0) / 200)), dx = (p.x1 - p.x0) / nx, dy = (p.y1 - p.y0) / ny, base = partBase(m, p); for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) loft += (Math.max(0, (roofHeightAt(m, plan, p.x0 + (i + 0.5) * dx, p.y0 + (j + 0.5) * dy) ?? base) - base) * (plan.fri && !iPolygon(plan.poly, p.x0 + (i + 0.5) * dx, p.y0 + (j + 0.5) * dy) ? 0 : 1) * dx * dy) / 1e9; } }
   else foot = (b.w * b.d) / 1e6;
   const etager = foot * ((H * n + DECK * (n - 1)) / 1000) - lavAreal(m0) * (((H + DECK) * (n - 1)) / 1000);
   return { etager: r1(etager), tagrum: r1(loft), ialt: r1(etager + loft) };

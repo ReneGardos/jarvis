@@ -1,4 +1,5 @@
 // Tegningstjek: find og ret de fejl, der sniger sig ind i en tegning (som fejlfindingen i de store CAD-programmer):
+import { friLoop, harSkraa } from "./fri-form.js";
 // vægge uden længde, dobbelte vægge, hjørner der ikke mødes, næsten-lige vægge, åbninger uden for væggen eller oven i
 // hinanden – og en ændringslog, der viser hvad der er sket mellem to versioner. Rene funktioner.
 
@@ -47,7 +48,7 @@ export function auditModel(m0) {
   const ext = m.walls.filter((w) => w.type !== "int");
   if (ext.length >= 3) { const cnt = new Map(); for (const w of ext) for (const [x, y] of [[w.x1, w.y1], [w.x2, w.y2]]) { const k = `${Math.round(x / 20)},${Math.round(y / 20)}`; cnt.set(k, (cnt.get(k) || 0) + 1); } const aabne = [...cnt.values()].filter((v) => v === 1).length; if (aabne) add("aaben", `Ydervæggene er ikke lukket hele vejen rundt (${aabne} løse ender) – tag, areal og facader kan blive forkerte`, false); }
   if (ext.length && !ext.some((w) => (w.openings || []).some((o) => o.type === "door"))) add("ingen_doer", "Huset har ingen yderdør", false);
-  const skraa = m.walls.filter((w) => Math.abs(w.x2 - w.x1) > 5 && Math.abs(w.y2 - w.y1) > 5).length; if (skraa) add("skraa", `${skraa} skrå væg(ge) – tag og facader regnes kun præcist for retvinklede huse`, false);
+  const skraa = harSkraa(m) && !friLoop(m) && m.walls.filter((w) => Math.abs(w.x2 - w.x1) > 5 && Math.abs(w.y2 - w.y1) > 5).length; if (skraa) add("skraa", `${skraa} skrå væg(ge), men ydervæggene danner ikke et lukket omrids – tag og gulv kan ikke regnes, før hjørnerne mødes`, false);
   const rettet = issues.filter((i) => i.kan_rettes).length;
   return { issues, model: m, rettet, ok: !issues.length };
 }

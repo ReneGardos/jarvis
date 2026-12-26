@@ -2,6 +2,7 @@
 // Små fremspring (karnap, bryggers) får et ensidigt tag. Gavlene lukkes. Rene funktioner – bruges af 3D, hologram og tagareal.
 import { rectangles } from "./footprint.js";
 import { roofThickness } from "./cad-build.js";
+import { friLoop, friTag, gavlflader, harSkraa, polyAreal, strimler, tagKanter, trekanter } from "./fri-form.js";
 
 const EPS = 60;
 const k10 = (v) => Math.round(v / 10) * 10;
@@ -45,7 +46,13 @@ function touch(r, q) {
  * Tagplan: én del pr. rektangel. kind: gable (sadeltag), hip (valm), mono (ensidigt), flat. axis: rygningens retning ("x"/"y").
  * Hver del ved, hvilke sider der støder op til en anden del (ingen udhæng, skotrende i stedet for gavl).
  */
+/** Tagplan for et hus med skrå vægge: én del med sine egne flader (fri-form.js). Delens firkant er kun rammen om huset. */
+function friPlan(m) {
+  const L = friLoop(m); if (!L) return null; const X = L.pts.map((p) => p[0]), Y = L.pts.map((p) => p[1]), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y), type = m.roof?.type || "flat", kind = type === "flat" ? "flat" : type === "hip" ? "hip" : /mono|shed|pult/.test(type) ? "mono" : "gable";
+  const p = { x0, x1, y0, y1, i: 0, w: x1 - x0, d: y1 - y0, joins: {}, kind, axis: m.roof?.ridgeAxis || (x1 - x0 >= y1 - y0 ? "x" : "y") }, tag = friTag(m, partBase(m, p), roofOH(m)); return tag ? { fri: tag, poly: L.pts, areal: polyAreal(L.pts) / 1e6, parts: [p] } : null;
+}
 export function roofPlan(m) {
+  if (harSkraa(m)) return friPlan(m);
   const loop = extLoop(m); if (!loop) return null;
   let rects = rectangles(loop).filter((r) => (r.x1 - r.x0) > 200 && (r.y1 - r.y0) > 200);
   if (!rects.length) return null;
@@ -120,6 +127,13 @@ export function buildRoof(m, plan, addV, quad, lines = null, marks = null) {
   const mk = (k, v) => marks && (marks[k] ||= []).push(v);
   const t2 = ((m.walls || []).find((w) => w.type === "ext")?.thickness || 300) / 2;
   const pitch = ((m.roof?.pitch ?? 30) * Math.PI) / 180, tanP = Math.tan(pitch), OH = roofOH(m);
+  if (plan.fri) {
+    let A = 0; const T = plan.fri, H = m.wallHeight || 2600, tre = (P, g) => { for (const [i, j, k] of trekanter(P)) { const a = addV(...P[i]), b = addV(...P[j]), c = addV(...P[k]); quad(a, b, c, c, g, false); } };
+    for (const f of T.flader) { let nx = 0, ny = 0, nz = 0; f.pts.forEach((a, i) => { const b = f.pts[(i + 1) % f.pts.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); }); A += Math.hypot(nx, ny, nz) / 2 / 1e6; tre(f.pts, "roof"); mk("facet", { pts: f.pts, del: 0 }); }
+    for (const [k, L2] of Object.entries(tagKanter(T))) for (const e of L2) mk(k, e);
+    for (const g of gavlflader(T, H)) { const P = g.top, n = P.length; for (let i = 0; i + 1 < n; i++) { const a = [P[i][0], P[i][1], H], b = [P[i + 1][0], P[i + 1][1], H], ids = [a, b, P[i + 1], P[i]].filter((p, z, W) => W.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) < 1) === z); if (ids.length < 3) continue; const v = ids.map((p) => addV(...p)); quad(v[0], v[1], v[2], v[3] ?? v[2], "wall", false); } }
+    return { area: Math.round(A * 10) / 10, dele: 1 };
+  }
   let area = 0;
   const L = (a, b) => lines && lines.push([...a, ...b]);
   let curPart = 0;
@@ -203,7 +217,7 @@ export function buildRoof(m, plan, addV, quad, lines = null, marks = null) {
 }
 
 /** Gulvpladen i husets rigtige form (ét rektangel pr. del) – ikke et rektangel over hele huset. */
-export function slabRects(m) { const pl = roofPlan(m); if (!pl && m?.annex) { const R = roofModels(m).map(slabRects); return R.every(Boolean) ? R.flat() : null; } return pl ? pl.parts.map(({ x0, y0, x1, y1 }) => ({ x0, y0, x1, y1 })) : null; }
+export function slabRects(m) { const pl = roofPlan(m); if (pl?.fri) return strimler(pl.poly); if (!pl && m?.annex) { const R = roofModels(m).map(slabRects); return R.every(Boolean) ? R.flat() : null; } return pl ? pl.parts.map(({ x0, y0, x1, y1 }) => ({ x0, y0, x1, y1 })) : null; }
 
 /**
  * Tagets overside over hele huset – også vinkelhuse og huse med ny tilbygning. → { dele, z(x, y) → mm over gulv | null, xs, ys } eller null.
@@ -212,11 +226,13 @@ export function slabRects(m) { const pl = roofPlan(m); if (!pl && m?.annex) { co
 export function tagTop(m) {
   const M = roofModels(m).map((x) => ({ x, p: roofPlan(x), tv: roofThickness(x).v })).filter((q) => q.p); if (!M.length) return null;
   const D = M.flatMap((q) => q.p.parts), linjer = (a, b) => [...new Set(D.flatMap((p) => [p[a], p[b], (p[a] + p[b]) / 2]))];
-  return { dele: D.length, xs: linjer("x0", "x1"), ys: linjer("y0", "y1"), z: (x, y) => { let best = null; for (const q of M) { const z = roofHeightAt(q.x, q.p, x, y); if (z != null && (best == null || z + q.tv > best)) best = z + q.tv; } return best; } };
+  const fp = (i) => M.flatMap((q) => (q.p.fri ? q.p.fri.flader.flatMap((f) => f.pts.map((p) => p[i])) : []));   // rygningens ender, når væggene er skrå
+  return { dele: M.some((q) => q.p.fri) ? Math.max(2, D.length) : D.length, xs: [...new Set([...linjer("x0", "x1"), ...fp(0)])], ys: [...new Set([...linjer("y0", "y1"), ...fp(1)])], z: (x, y) => { let best = null; for (const q of M) { const z = roofHeightAt(q.x, q.p, x, y); if (z != null && (best == null || z + q.tv > best)) best = z + q.tv; } return best; } };
 }
 /** Tagets højde i et punkt (mm) – højeste tagflade over punktet, eller null hvis intet tag dækker. Bruges af snit. */
 export function roofHeightAt(m, plan, x, y, kun = null) {
   const tanP = Math.tan(((m.roof?.pitch ?? 30) * Math.PI) / 180), OH = roofOH(m);
+  if (plan.fri) return kun && !kun(plan.parts[0]) ? null : plan.fri.z(x, y);
   let best = null;
   for (const p of plan.parts) {
     if (kun && !kun(p)) continue;
@@ -274,7 +290,7 @@ export function roofReport(m, { north = [0, 1], stenPrM2 = 10 } = {}) {
       { post: "Tagrende", maengde: Math.ceil(K("eave")), enhed: "m" }, { post: "Nedløbsrør", maengde: nedloeb, enhed: "stk" }, { post: "Rendejern (c/c 60 cm)", maengde: Math.ceil(K("eave") / 0.6), enhed: "stk" },
       { post: "Vindskeder/sternbrædder", maengde: Math.ceil(K("rake") + K("eave")), enhed: "m" }, { post: "Tagfodsblik", maengde: Math.ceil(K("eave")), enhed: "m" },
       ...(K("inddaekning") ? [{ post: "Inddækning mod mur", maengde: Math.ceil(K("inddaekning")), enhed: "m" }] : [])];
-  const grundareal = Math.round(plan.parts.reduce((q, r) => q + ((r.x1 - r.x0) * (r.y1 - r.y0)) / 1e6, 0) * 10) / 10;
+  const grundareal = plan.fri ? Math.round(plan.areal * 10) / 10 : Math.round(plan.parts.reduce((q, r) => q + ((r.x1 - r.x0) * (r.y1 - r.y0)) / 1e6, 0) * 10) / 10;
   const hov = [...flader].sort((a, b) => b.areal - a.areal)[0];
   return { areal, grundareal, dele: plan.parts.length, hovedhaeldning: hov?.haeldning ?? 0, flader, kanter, linjer, spild_pct: Math.round(spild_pct), spildtabel, materialer, north };
 }
