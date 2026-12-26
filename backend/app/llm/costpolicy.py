@@ -25,6 +25,9 @@ VERIFIED_FREE_HOSTS = frozenset({
     "generativelanguage.googleapis.com",    # Google AI Studio: gratis niveau på Flash-/Flash-Lite-modeller
     "api.mistral.ai",                       # Mistral: gratis tilstand (indhold må bruges til træning)
 })
+# Gratis uden betalingskort, men kun til udvikling og afprøvning ifølge vilkårene (NVIDIA API-kataloget, build.nvidia.com).
+# Bruges derfor KUN af Jarvis' selvudvikling (app/services/selfdev.py) – ikke af chat, agenter eller kundeopgaver.
+DEV_FREE_HOSTS = frozenset({"integrate.api.nvidia.com"})
 OPENROUTER_HOST = "openrouter.ai"           # kun modeller, der ender på ":free", eller routeren "openrouter/free"
 
 
