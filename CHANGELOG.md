@@ -9,8 +9,6 @@
 - Pels og skæl følger nu med hen over bløde samlinger, og slanger har ingen synlige ringe tæt på.
 - Kode: `lite/form3d-figur.js` (figurerne), `lite/form3d-flade.js` (mønstre).
 
-## v437 – 3D-værksted: 3D-print bygget om fra bunden
-
 ## v438 – 3D-værksted: 3D-print bygget om fra bunden
 
 - **Chat, der bygger:** beskriv en ting, så vokser den frem på printpladen, mens Jarvis bygger. Ret bagefter med ord: "gør finnerne blå", "lav to skruehuller på 4 mm", "flyt hjulene 5 mm op". Det meste sker uden AI og med det samme. Du kan også spørge: "hvad koster den?", "skal den have støtte?".
