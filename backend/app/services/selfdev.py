@@ -646,10 +646,10 @@ async def _ai_json(db, spec, messages: list[dict], max_tokens: int, *, strong: b
             break
         kw = {"effort": e} if (e := effort_for(s, left)) else {}
         # Den stærke gratis model svarer ofte meget langsomt: den får et kort forsøg, og resten af tiden går til den næste
-        cap = 60.0 if scarce(s) and n < len(order) - 1 else 170.0
-        t1 = time.monotonic()
+        cap = 60.0 if scarce(s) else 170.0
         try:
-            for busy in range(3):
+            for busy in range(6):
+                t0 = time.monotonic()
                 try:
                     res = await asyncio.wait_for(
                         registry.chat(db, s, messages, agent="selfdev", temperature=0.15, max_tokens=max_tokens, json_mode=True, **kw),
@@ -657,25 +657,32 @@ async def _ai_json(db, spec, messages: list[dict], max_tokens: int, *, strong: b
                     break
                 except Exception as e:  # noqa: BLE001
                     # "Overbelastet lige nu" (5xx) går som regel over på få sekunder: prøv samme model igen, sidste gang uden ekstra tænkning
-                    if (busy == 2 or not isinstance(getattr(e, "status", None), int) or e.status < 500 or _left() < 60
-                            or time.monotonic() - t1 > 25):
+                    pause = (3.0, 8.0, 20.0, 35.0, 45.0)[min(busy, 4)]
+                    if (busy == 5 or not isinstance(getattr(e, "status", None), int) or e.status < 500 or scarce(s)
+                            or _left() < pause + 45 or time.monotonic() - t0 > 20):
                         raise
                     log.info("selfdev: %s er overbelastet (%s) – prøver igen", s.model, e.status)
-                    await asyncio.sleep(3.0 + 5.0 * busy)
-                    kw = {} if busy == 1 else kw
+                    await asyncio.sleep(pause)
+                    kw = {} if busy >= 1 else kw
             if _used.get() is not None:
                 _used.get().append(name)
             return res.text
         except Exception as e:  # noqa: BLE001 – uanset fejl prøves den næste model; alle årsager vises til sidst
-            late = isinstance(e, (TimeoutError, asyncio.TimeoutError)) or time.monotonic() - t1 > 45
+            late = isinstance(e, (TimeoutError, asyncio.TimeoutError)) or time.monotonic() - t0 > 45
             if late:
                 slow.add(s.model)                       # prøv den ikke igen i denne omgang
             wait = failover_wait(e)
             registry.cool(s, 300.0 if late else 60.0 if wait is None else wait)
-            reason = "loftet er nået" if getattr(getattr(e, "response", None), "status_code", 0) == 429 else \
-                "svarede ikke i tide" if late else str(e)[:140] or type(e).__name__
+            status = getattr(e, "status", None) or getattr(getattr(e, "response", None), "status_code", 0)
+            if status in (401, 402, 403, 404):
+                slow.add(s.model)                       # nøglen virker ikke til den model – spild ikke flere forsøg i denne omgang
+            reason = ("loftet er nået" if status == 429 else "svarede ikke i tide" if late and not status else
+                      "kræver betaling hos udbyderen" if status == 402 else "nøglen blev afvist" if status in (401, 403) else
+                      "er overbelastet hos udbyderen lige nu" if isinstance(status, int) and status >= 500 else
+                      str(e)[:140] or type(e).__name__)
             log.warning("selfdev: %s fejlede: %s", s.model, reason)
             tried.append(f"{name}: {reason}")
+    tried = [t for t in tried if "fylder for meget" not in t] or tried        # de små modeller er ikke forklaringen, når de store fejler
     raise AppError("Ingen AI-model kunne lave ændringen lige nu (" + "; ".join(tried[:6]) + "). Prøv igen om lidt, "
                    "eller del opgaven op i mindre dele.")
 

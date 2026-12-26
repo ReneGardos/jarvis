@@ -542,7 +542,7 @@ async def test_ai_switches_model_when_one_is_full(monkeypatch):
     class Busy:
         async def chat(self, db, s, messages, **kw):
             tries.append(kw.get("effort"))
-            if len(tries) < 3:
+            if len(tries) < 4:
                 raise Overloaded("high demand")
             return N(text="kom igennem")
 
@@ -558,7 +558,22 @@ async def test_ai_switches_model_when_one_is_full(monkeypatch):
         return [lite]
     monkeypatch.setattr(sd, "_models", one)
     n = len(cooled)
-    assert await sd._ai_json(None, lite, msg, 100) == "kom igennem" and tries == ["high", "high", None] and len(cooled) == n
+    assert await sd._ai_json(None, lite, msg, 100) == "kom igennem" and tries == ["high", "high", None, None] and len(cooled) == n
+
+    class Paywall(Exception):
+        status = 402
+
+    class Closed:
+        async def chat(self, db, s, messages, **kw):
+            tries.append(s.label)
+            raise Paywall("You need a subscription")
+
+        def cool(self, s, sec):
+            pass
+    monkeypatch.setitem(sys.modules, "app.llm.registry", N(registry=Closed()))
+    with pytest.raises(AppError, match="Lite: kræver betaling hos udbyderen"):
+        await sd._ai_json(None, lite, msg, 100)
+    assert lite.model in sd._slow.get()
     with pytest.raises(AppError, match="C: opgaven fylder for meget"):
         async def only(db):
             return [small]

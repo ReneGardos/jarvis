@@ -1,12 +1,19 @@
 # Changelog
 
-## App v433 – Tegning: flere detaljer ude, inde og i planen
+## App v435 – Tegning: flere detaljer ude, inde og i planen
 - **Huset udefra:** vinduer med rammer, fuger, greb og sålbænk med fald, stående sten over åbningerne, døre efter den dørtype du har valgt, udelampe, rendejern, rørbærere og rygningssten. Mursten, tagsten og brædder har fået relief, så lyset fanger fugerne.
 - **Indenfor:** fyldningsdøre med gerigter og greb, vinduesplader, gardiner, rullegardin i badet, afbrydere og billeder på væggen.
 - **Møblerne:** køkken med ovn, kogeplade, vask, hane og emhætte, rigtige spisestole, bruser med glas og armatur, puder, bøger og skåle. Stof er vævet, og træ har årer.
 - **Planen:** hynder, dyner, stole med ryg, kogezoner, haner og vaske er tegnet med.
 - Lamper, gardiner, billeder og småting er pynt i 3D. De er ikke med på tegninger, i mængder eller i pris.
 - **Lettere at vise:** delene samles, så 3D bruger omkring halvt så mange dele som før.
+## App v433 – Tegning: stykliste med opskæringsplan, og 3D åbner hurtigere
+- **Stykliste for komponenter** (Projekt → Skemaer → Stykliste, eller fra komponentens panel): hver del med antal, længde, bredde, tykkelse og materiale. Samlingerne er trukket fra, så målene kan saves efter.
+- **Opskæringsplan** på plader på 2440 × 1220 mm med savsnit, kantbånd og udnyttelse. Træ drejes ikke på tværs af årerne.
+- Beslag, hvidevarer og færdige dele tælles for hele huset. Hentes som CSV eller udskrives.
+- **3D åbner hurtigere**: delene samles før første billede, grafikprogrammerne gøres klar i baggrunden, og "rejs dig"-bevægelsen varer højst 2 sekunder.
+- Fotobilleder: valnød og eg i komponenter får årer som træ.
+
 ## App v432 – Tegningerne til byggeansøgningen er gået efter, ark for ark
 - **Samme højder overalt:** på vinkelhuse og huse med tilbygning viste snit, facader og ansøgning forskellige højder. Nu er de ens, og snittet lægges aldrig midt i en væg.
 - **Nyt ark A-02:** huset set mod skel med det skrå højdegrænseplan, arealer før og efter og regnestykket for bebyggelsesprocenten. Hele taget kontrolleres punkt for punkt.
