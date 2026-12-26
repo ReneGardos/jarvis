@@ -1,6 +1,6 @@
 # Changelog
 
-## v427 – Teknik har fået sin egen del i menuen
+## v428 – Teknik har fået sin egen del i menuen
 - **Teknik og reparation** ligger nu for sig selv øverst under Værktøjer på telefon, iPad og computer: "Undersøg ting", "Find en fejl" og "Mine ting". Har du selv indrettet menuen, flyttes den én gang.
 - "Find en fejl" går direkte til fejlfindingen på en ting, Jarvis kender. Teknik kan også vælges til bundlinjen (Tilpas menu).
 
