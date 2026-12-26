@@ -117,7 +117,8 @@ test("søgning på nettet: svaret vises som rigtig tekst uden kildemærker (Ren�
     api: { search: async () => ({ answer, sources: [{ title: "Bestil Nu - Ikast stenovn Pizza", url: "https://ikaststenovnpizza.dk/" }, { title: "Dublet", url: "https://ikaststenovnpizza.dk/" }, { title: "Ond", url: "javascript:alert(1)" }] }) } };
   const r = await runControl({ tool: "web_search", q: "pizza Ikast" }, deps), h = resultHtml(r);
   assert.doesNotMatch(h, /\*\*|【|†|\]\s*\(/, "ingen rå markdown eller kildemærker");
-  assert.match(h, /<strong>Adresse:<\/strong> Østergade 45, 7430, Danmark</);
+  assert.match(h, /<strong>Adresse:<\/strong> <a href="https:\/\/maps\.apple\.com\/[^"]+"[^>]*>Østergade 45, 7430, Danmark<\/a>/);
+  assert.match(h, /href="tel:\+4597120123"/);
   assert.match(h, /<a href="https:\/\/ikaststenovnpizza\.dk\/"[^>]*>ikaststenovnpizza\.dk<\/a>/);
   assert.equal((h.match(/class="src"/g) || []).length, 1, "dubletter og farlige links er væk");
   assert.match(h, /<small>ikaststenovnpizza\.dk<\/small>/);
