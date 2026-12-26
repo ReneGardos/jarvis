@@ -152,9 +152,9 @@ function openViewer(svg, title = "Tegning") {
   body.addEventListener("pointermove", (e) => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2 && d0) { const [a, b] = [...pts.values()]; z = Math.max(1, Math.min(6, z0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / d0)); set(); } });
   const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) d0 = 0; }; body.addEventListener("pointerup", up); body.addEventListener("pointercancel", up);
 }
-const PANE_NAME = { docs0: "Oversigt", proj0: "Oversigt", plan: "Plan", "3d": "3D", build: "Udseende", indret: "Indretning", ark: "Plan 1:100", opslag: "Vægopslag", vtyper: "Vægtyper", saet: "Tegningssæt", ansoeg: "Byggeansøgning", snit: "Snit", facader: "Facader", tag: "Tag", inst: "Installationer", kloak: "Kloak", forbedr: "Planløsning", skema: "Skemaer", rum: "Rum", tilbyg: "Tilbygning", eksport: "Eksport" };
+const PANE_NAME = { docs0: "Oversigt", proj0: "Oversigt", plan: "Plan", "3d": "3D", build: "Udseende", indret: "Indretning", ark: "Plan 1:100", opslag: "Vægopslag", vtyper: "Vægtyper", sider: "Byggetegninger", saet: "Tegningssæt", ansoeg: "Byggeansøgning", snit: "Snit", facader: "Facader", tag: "Tag", inst: "Installationer", kloak: "Kloak", forbedr: "Planløsning", skema: "Skemaer", rum: "Rum", tilbyg: "Tilbygning", eksport: "Eksport" };
 // Fem arbejdsflader i stedet for elleve faner i træk. "Design" er 3D-huset med valgene ved siden af.
-const MODES = [["plan", "Plan", "plan", ["plan"]], ["3d", "3D", "cube", ["3d"]], ["build", "Design", "swatch", ["build", "indret"]], ["docs", "Tegninger", "sheets", ["docs0", "ark", "opslag", "vtyper", "saet", "ansoeg", "snit", "facader", "tag", "inst", "kloak"]], ["proj", "Projekt", "folder", ["proj0", "forbedr", "skema", "rum", "tilbyg", "eksport"]]];
+const MODES = [["plan", "Plan", "plan", ["plan"]], ["3d", "3D", "cube", ["3d"]], ["build", "Design", "swatch", ["build", "indret"]], ["docs", "Tegninger", "sheets", ["docs0", "sider", "ark", "opslag", "vtyper", "saet", "ansoeg", "snit", "facader", "tag", "inst", "kloak"]], ["proj", "Projekt", "folder", ["proj0", "forbedr", "skema", "rum", "tilbyg", "eksport"]]];
 const modeOf = (p) => MODES.find((m) => m[3].includes(p)) || MODES[0], lastPane = Object.fromEntries(MODES.map((m) => [m[0], m[3][0]]));
 const ic = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const IC = {
@@ -289,6 +289,7 @@ export function renderDrawing(host) {
       <div class="cad-kpi" id="cadFacKpi"></div><div class="an-bar" id="facNoter"></div><div id="cadFacades" class="cad-facades"></div><p class="muted cad-note">Tryk på en tegning for at se den i fuld skærm og zoome.</p></section>
     <section class="cad-pane" data-p="skema"><div id="cadSkema"></div></section>
     <section class="cad-pane" data-p="opslag"><div id="cadOpslag"></div></section>
+    <section class="cad-pane" data-p="sider"><div id="cadSider"></div></section>
     <section class="cad-pane" data-p="vtyper"><div id="cadVtyper"></div></section>
     <section class="cad-pane" data-p="rum"><div id="cadRooms"></div><div id="cadRoomsEmpty" class="muted cad-note"></div></section>
     <section class="cad-pane" data-p="forbedr"><div id="cadImprove"></div></section>
@@ -302,6 +303,7 @@ export function renderDrawing(host) {
       <div class="cad-exp">
         <section class="card"><h3>Tegningssæt</h3>
           ${row("set", "PDF", "Komplet tegningssæt", "Forside, planer, facader, snit, fundament, spær, detaljer og skemaer på A3 i målestok")}
+          ${row("sider", "PDF", "Byggetegninger fra alle sider", "Plan, fire facader, tag og snit i 1:50 med mål og koter – også som én DXF")}
           ${row("site", "SVG", "Situationsplan 1:200", "Grund, hus, udhuse og afstand til skel")}
           ${row("sheet", "SVG", "Plantegning 1:100", "Rum, arealer, målkæder, snitlinjer og titelfelt")}</section>
         <section class="card"><h3>CAD og BIM</h3>
@@ -406,6 +408,7 @@ export function renderDrawing(host) {
     const m = getModel();
     const name = "jarvis-tegning";
     try {
+      if (b.dataset.exp === "sider") return setPane("sider");
       if (b.dataset.exp === "dxf2") download(name + ".dxf", toDXF(m), "image/vnd.dxf");
       if (b.dataset.exp === "dxf3") download(name + "-3d.dxf", toDXF3D(m), "image/vnd.dxf");
       if (b.dataset.exp === "ifc") { import("./bim.js").then((B) => { download(name + ".ifc", B.toBIM(m), "application/x-step"); toast("Fil hentet ✓"); }).catch((err) => toast("⚠️ " + err.message)); return; }
@@ -451,12 +454,13 @@ const MINI = {
   inst: async (m) => { const I = await import("./install.js"); return I.installSVG(m, I.elPlan(m), null, { lag: { el: true }, title: "El-plan" }); },
   ansoeg: async (m) => { const S = await (await import("./tegningssaet.js")).drawingSet(m, { images: false, kun: "ansoegning" }); return S.ark.find((a) => a.nr === "A-01")?.svg || S.ark[1]?.svg; },
   opslag: async (m) => { const V = await import("./vaegopslag.js"), R = FIN.roomsOf(m), r = R.find((q) => /bad|toilet/i.test(q.name)) || R.find((q) => /køkken/i.test(q.name)) || R[0]; return r && V.opslagSVG(m, r, "n"); },
+  sider: (m) => facadeProSVG(m, "south"),
   vtyper: (m) => VR.typeArk(m, { bredde: 125 }),
   saet: async (m) => { const S = await (await import("./tegningssaet.js")).drawingSet(m, { images: false }), a = S?.ark || S; return a?.[0]?.svg; },
 };
 function planSheetAf(m) { return planSheet(m); }
 const LINJE = {
-  ark: () => "Rum, mål og titelfelt", opslag: () => "Hver væg set indefra", vtyper: (m) => { const O = VR.oversigt(m); return `${O.length} ${O.length === 1 ? "type" : "typer"}, lag for lag`; }, saet: () => "Samlet sæt i A3", snit: () => "Højder og opbygning", facader: () => "Syd, øst, nord og vest", tag: () => "Flader, kanter og spild", inst: () => "El, vand, varme og ventilation", ansoeg: () => "Tjekliste og de ark, kommunen skal have", kloak: (m) => (m.site?.kloak ? (m.site.kloak.forslag ? "Jarvis' forslag" : "Fra kommunen") : "Ikke lavet endnu"),
+  sider: () => "Alle sider i 2D, 1:50, med mål og koter", ark: () => "Rum, mål og titelfelt", opslag: () => "Hver væg set indefra", vtyper: (m) => { const O = VR.oversigt(m); return `${O.length} ${O.length === 1 ? "type" : "typer"}, lag for lag`; }, saet: () => "Samlet sæt i A3", snit: () => "Højder og opbygning", facader: () => "Syd, øst, nord og vest", tag: () => "Flader, kanter og spild", inst: () => "El, vand, varme og ventilation", ansoeg: () => "Tjekliste og de ark, kommunen skal have", kloak: (m) => (m.site?.kloak ? (m.site.kloak.forslag ? "Jarvis' forslag" : "Fra kommunen") : "Ikke lavet endnu"),
   forbedr: () => "Nye idéer til rummene, med før og efter", skema: (m) => `${m.walls.length} vægge · ${m.walls.reduce((n, w) => n + (w.openings || []).length, 0)} døre og vinduer · ${(m.items || []).length} møbler`, rum: () => "Arealer, dagslys og tjek af døre", tilbyg: (m) => (m.annex ? `${dk1(m.annex.width / 1000)} × ${dk1(m.annex.depth / 1000)} m er tegnet` : "Byg til, og se pris og regler"), eksport: () => "PDF, CAD, Excel og sagsmappe",
 };
 function noegletal(m) {
@@ -532,6 +536,7 @@ function renderPane(m) {
   else if (pane === "forbedr") renderImprove(m);
   else if (pane === "indret") renderIndretPane(m);
   else if (pane === "skema") import("./skema-ui.js").then((U) => U.renderSkema($("#cadSkema"), levelView(getModel(), curLevel()), { get: () => levelView(getModel(), curLevel()), apply: (n) => { const ok = editor.apply(n, true); refresh(true); return ok; }, toast, download, vis: visDel }));
+  else if (pane === "sider") import("./alle-sider.js").then((U) => U.siderSide($("#cadSider"), getModel(), { openViewer, download, toast, navn: (projectName(getModel()) || "tegning").replace(/[^\wæøåÆØÅ -]+/g, "").trim() || "tegning" }));
   else if (pane === "vtyper") import("./vaegtype-ui.js").then((U) => U.renderSide($("#cadVtyper"), levelView(getModel(), curLevel()), { apply: (n, msg) => { const ok = editor.apply(n, true); refresh(true); if (ok && msg) toast(msg); return ok; }, generate: aiReady() ? generate : null, toast, download, gemte: () => state.settings.cadVtyper || [], gem: (l) => { state.settings.cadVtyper = l; save("settings"); } }));
   else if (pane === "opslag") import("./skema-ui.js").then((U) => U.renderOpslag($("#cadOpslag"), levelView(getModel(), curLevel()), { openViewer, download, toast, print: (h) => { const w = window.open("", "_blank"); if (!w) return toast("Tillad pop op-vinduer for at udskrive"); w.document.write(`<!doctype html><title>Vægopslag</title><style>@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif}svg{width:100%;height:auto}</style>${h}`); w.document.close(); setTimeout(() => w.print(), 400); } }));
   else if (pane === "tilbyg") renderAnnex(m);
@@ -1228,6 +1233,7 @@ async function aiEdit() {
   const instruction = $("#cadPrompt").value.trim();
   if (!instruction) return;
   const cur = getModel();
+  if (cur.walls?.length && /2\s*-?d|sider|facader|tegning/i.test(instruction)) { const S = await import("./alle-sider.js"); if (S.vilHaveSider(instruction)) { $("#cadPrompt").value = ""; setPane("sider"); return "Her er tegningen i 2D fra alle sider. Hent dem som PDF eller DXF øverst.";   /* siges højt ved tale; på skærmen forklarer siden sig selv */ } }
   // Vægtyper: "skift ydervæggene til træskelet med 245 mm isolering", "byg en lydvæg i stuen 3 m fra vest" – uden AI. Har man markeret vægge, gælder det dem.
   if (cur.walls?.length) try { const K = curLevel(), lv = levelView(cur, K), ops = VR.vaegOps(instruction, { rum: namedRooms(lv).map((r) => r.navn), valgt: editor?.valgteVaegge?.() || [] }); if (ops.length) { const out = applyOps(lv, ops); $("#cadPrompt").value = ""; const msg = [...out.gjort.map((t) => "✓ " + t), ...out.fejl.map((t) => "⚠️ " + t)].join(" "); if (out.changed) { editor.apply(out.m, true); refresh(true); } return ($("#cadMsg").textContent = msg); } } catch (e) { console.warn("vægtype", e); }
   // "Tegn et badeværelse på 2 x 3 m" er en ny tegning, også når der ligger et hus – huset gemmes under Projekter
