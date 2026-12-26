@@ -113,6 +113,8 @@ async def run(p, name, viewport, touch):
     t = await say("lav et knagebeslag i ét stykke" if False else "lav en raket på 12 cm"); await fin(); t = await say("kan den holde til 2 kg?"); assert "holde" in t.lower() or "knækker" in t or "grænsen" in t, t; assert "skøn" in t
     await fane("print"); await page.wait_for_selector("[data-varme]"); await page.click("[data-varme]"); await page.wait_for_function("document.querySelector('#p3Msg').textContent.includes('Rødt')"); await page.evaluate("document.querySelector('[data-regn]').scrollIntoView({ block: 'center' })"); await shot("10-styrke"); await page.click("[data-varme]")
     await page.fill('[data-hold="kg"]', "0.5"); await page.press('[data-hold="kg"]', "Tab"); assert not await page.locator("[data-varme]").count(); await page.click("[data-regn]"); await page.wait_for_selector("[data-varme]", timeout=90000)
+    # et tal, man er ved at skrive, må ikke forsvinde, når modellen tegnes færdig imens
+    await fane("maal"); await page.fill('[data-md="2"]', "150"); await page.evaluate("(async () => { const c = (await import('./core.js')).state.settings.print3d; document.querySelector('[data-vis=\"lag\"]').click(); document.querySelector('[data-vis=\"farver\"]').click(); })()"); await page.wait_for_timeout(800); assert await page.input_value('[data-md="2"]') == "150"; await page.press('[data-md="2"]', "Tab"); await page.wait_for_function("document.querySelector('#p3Stats').textContent.includes('15 cm')", timeout=20000)
     over = await page.evaluate("document.documentElement.scrollWidth - innerWidth"); assert over <= 0, over; assert not errors, errors
     print(name, "ok"); await browser.close()
 
