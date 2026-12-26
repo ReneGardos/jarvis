@@ -1433,6 +1433,9 @@ function renderChat() {
     const omPlan = !img && !files.length && !!IH.planFromEarlier(conv.messages, text);
     let caseAsk = !img && !files.length && !omPlan ? detectCaseIntent(text) : null;
     // "Design en gearkasse på 3 kW", "konstruer en løftebuk til 1 ton" → Engineering Lab, uden AI
+    // "Find den sidste byggetegning, jeg bad om" → den åbner i Tegning
+    if (!caseAsk && !omPlan && !img && !files.length) { const TV = await import("./tegning-voice.js"), ft = (await import("./gor-det.js")).findTegning(text, TV.findCtx());
+      if (ft) { input.value = ""; grow(); conv.messages.push({ role: "user", content: text, ts: Date.now() }, { role: "assistant", content: ft.say, ts: Date.now(), instant: true, done: true }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50); save("conversations"); if (ft.ingen) { draw(); toBottom(true); return; } TV.wire({ go }); return void TV.aabnTegning(ft.id, ft.pane); } }
     const lab = !caseAsk && !omPlan && !img && !files.length ? tilLab(wish(text)) : null;
     if (lab) { input.value = ""; grow(); conv.messages.push({ role: "user", content: text, ts: Date.now() }, { role: "assistant", content: lab.tekst, ts: Date.now(), instant: true, done: true }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50); save("conversations"); return go("lab"); }
     // "Tegn et badeværelse på 2,4 x 2,5 m", "tegn en lejlighed på 75 m²", "lav et skur på 3 x 4 m" → Tegning, i de rigtige mål og uden AI
