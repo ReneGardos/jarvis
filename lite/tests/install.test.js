@@ -188,3 +188,10 @@ test("vandrør efter hastighed med trykfald, tryktab i kanaler, flytbart aggrega
   assert.equal(dele.length, 2); assert.doesNotMatch(dele[0], /3\. Faskine/); assert.doesNotMatch(dele[1], /1\. Ledningsgrav/); assert.equal(kloakDetaljerSVG({ ledninger: [] }), "");
   assert.equal(drawingSet(m, { images: false }).ark.find((a) => a.nr === "A-42").skala, 25);
 });
+
+test("faldstamme fra 1. sal på kloakplanen", () => {
+  const et = skel(hus(1975)), to = { ...et, floors: 2 }, k1 = sewerProposal(et), k2 = sewerProposal(to), fs = k2.sanitet.filter((q) => q.type === "fs");
+  assert.equal(k1.sanitet.some((q) => q.type === "fs"), false); assert.ok(fs.length >= 1, String(fs.length)); assert.match(fs[0].navn, /1\. sal/); assert.ok(fs[0].qs >= 1.8 && k2.sum_qs > k1.sum_qs);
+  assert.ok(k2.udluft.some((u) => u.x === fs[0].x && u.y === fs[0].y)); assert.ok(k2.ledninger.some((l) => l.inde && l.pts.some((p) => Math.hypot(p[0] - fs[0].x, p[1] - fs[0].y) < 1500)));
+  assert.match(kloakPlanSVG({ ...to, site: { kloak: k2 } }), />FS</);
+});
