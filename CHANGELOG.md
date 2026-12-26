@@ -1,5 +1,15 @@
 # Changelog
 
+## v438 – Analyse: dagslys, sol, klima, modeltjek og varianter
+
+- **Projekt → Analyse** viser fire svar om huset: om rummene har nok dagslys, hvor meget sol der er, hvor stort klimaaftrykket er, og om der er fejl i modellen.
+- **Dagslys** som farvekort over planen, rum for rum, mod kravet i BR18 § 379.
+- **Sol** på terrassen og i haven i marts, juni og december, hvornår solen når ind i hvert rum, og hvilken vej huset helst skal vende.
+- **Klimaaftryk** over 50 år med bygningsreglementets egne tal, og forslag der kan sænke det og bruges på huset med ét tryk.
+- **Modeltjek** finder møbler foran døre og vinduer, vægge der rammer et vindue, og rum uden dør. Jarvis retter det, der kan rettes.
+- **Varianter:** gem op til fire løsninger, sammenlign dem og skift imellem dem.
+- Skriv også "er der nok dagslys?" eller "hvad er klimaaftrykket?" i Tegning.
+
 ## v436 – Mere virkelighedstro billeder, haver og tegninger
 
 - **Bedre lys på fotobillederne:** varmere sol, klarere farver og tættere på huset. Haver mod nord får lav aftensol i stedet for skygge.

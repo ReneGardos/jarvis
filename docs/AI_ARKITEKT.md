@@ -69,3 +69,10 @@ Test: `lite/tests/arkitekt.test.js` (accepttest 1–12), `lite/tests/arkitekt_ui
 - `lite/udeareal.js`: `lavUdearealer`, `udeplan` (samme data til alle tegninger), symboler til plan og facade. Elementer lagt af Jarvis har `auto: true` og laves om, når huset ændres (`foelgHuset`). Flyttes de med hånden, bliver de liggende. Materialer: `UDEMAT` i `site-elements.js`.
 - `lite/ingenioer.js`: `beregn(m)` → dele med udnyttelse og mellemregninger, `vaegge` med bærende indervægge, `energi`. DS/EN 1990, 1991-1-1, 1991-1-3 og 1995-1-1 med DK NA:2024, vind efter 1991-1-4. Gitterspær løses med knudepunktsligevægt. Skønnede værdier (jordens bæreevne, vægges stivhed, letbetons styrke) er mærket som skøn i teksten.
 - Ikke regnet: brand, samlinger, lokale sugzoner, udmattelse, eksisterende huse. Garage og fløje regnes ikke for sig; hovedhusets største del er bestemmende.
+
+## Analyse (app v438)
+
+- `lite/analyse.js` (rene funktioner): `dagslys`, `solplan`, `retninger`, `klima`, `klimaForslag`, `modeltjek`, `retFejl`, `noegle`, `gemVariant`. `lite/analyse-ui.js` er skærmen.
+- Dagslys: CIE-overskyet himmel gennem hvert felt i ruderne, skygge fra vægge, udhæng og egne fløje, og reflekteret lys efter BRE's gennemsnitsformel. Nabohuse og møbler er ikke med.
+- Klima: BR18 bilag 2 tabel 7 (A1–A3, C3–C4), udskiftning efter levetid, og drift med tabel 8.1. Lag uden tal i tabellen er markeret som skøn. Energien er et overslag og ikke Be18.
+- Varianter ligger i `m.varianter` (højst fire) med hele modellen, så man kan skifte tilbage.
