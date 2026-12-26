@@ -270,6 +270,10 @@ SYS = json.dumps({"forklaring": "Vandet løber ind, tromlen drejer, og pumpen t�
                   "virkninger": [{"del": "Afløbspumpe", "hvis": "den blokerer", "saa": "vandet bliver i maskinen"}]})
 
 
+GEO = json.dumps({"form": "kasse", "maal": [{"navn": "bredde", "vaerdi": "59,8", "enhed": "cm", "kilder": [{"n": 1, "citat": "Width of the appliance is 59,8 cm"}]}], "dele": [{"navn": "Afløbspumpe", "form": "cylinder", "plads": "bund", "fylder": 0.9}]})
+ANSWER = json.dumps({"svar": "Pumpen tømmer karret, når programmet er slut.", "linjer": [1, 99], "sikker": True})
+
+
 class Fake:
     """Alt udenom orkestratoren. Husker, hvad der blev spurgt om, og hvad der blev gemt."""
 
@@ -286,7 +290,7 @@ class Fake:
             self.asked.append(agent)
             if agent in self.fail:
                 raise RuntimeError("loft nået")
-            return {"components": COMP, "electrical": SYS, "verification": '{"svar":{"0":"ja","1":"ja"}}', "repair": DIAG}[agent]
+            return {"components": COMP, "electrical": SYS, "verification": '{"svar":{"0":"ja","1":"ja"}}', "repair": DIAG, "knowledge": ANSWER, "cad": GEO}[agent]
 
         async def research(qs, ident, s):
             self.searches += 1
@@ -319,7 +323,7 @@ def go(fake, budget=240, **kw):
 def test_full_investigation_from_photo_to_stored_knowledge():
     f = Fake()
     status, st = go(f)
-    assert status == "done" and list(st["steps"]) == ["vision", "identify", "recall", "research", "components", "system", "verify", "repair", "store"]
+    assert status == "done" and list(st["steps"]) == ["vision", "identify", "recall", "research", "components", "repair", "system", "verify", "geometry", "store"]
     assert all(s["status"] == "done" for s in st["steps"].values()), st["steps"]
     assert st["identity"]["status"] == "identified" and st["stored"]["object_id"] == 7
     facts = {(x["component"], x["kind"]): x for x in st["facts"]}
@@ -330,11 +334,11 @@ def test_full_investigation_from_photo_to_stored_knowledge():
     assert st["diagnosis"]["causes"][0]["level"] == "probable"
     assert "electrical" in f.asked and "mechanical" not in f.asked                  # fag-agenten vælges efter tingen
     pub = P.public(st)
-    assert "content" not in pub["sources"][0] and len(pub["steps"]) == 9 and pub["safety"]
+    assert "content" not in pub["sources"][0] and len(pub["steps"]) == 10 and st["geometry"]["dims"] == {} and st["geometry"]["parts"][0]["share"] == 0.5 and pub["safety"]
 
 
 def test_known_product_is_reused_without_new_research():
-    known = {"object_id": 7, "documented": 12, "age_days": 10, "parts": [{"name": "Afløbspumpe", "category": ""}], "facts": [], "system": {"explanation": "x"}, "summary": "Kendt", "sources": SRC, "history": []}
+    known = {"object_id": 7, "documented": 12, "age_days": 10, "parts": [{"name": "Afløbspumpe", "category": ""}], "facts": [], "system": {"explanation": "x", "geometry": {"form": "box", "dims": {}}}, "summary": "Kendt", "sources": SRC, "history": []}
     f = Fake(known=known)
     status, st = go(f)
     assert status == "done" and f.searches == 0 and f.asked == ["repair"] and st["parts"]
@@ -375,7 +379,7 @@ def test_partial_information_asks_for_more_or_continues_generally():
     assert asyncio.run(P.run(st, d, 240)) == "needs_input"
     assert "billede tættere på" in st["identity"]["missing"] and list(st["steps"]) == ["vision", "identify", "recall"]
     st2 = P.new_state(question="Hvordan virker den?", user={"type": "cirkulationspumpe"})
-    assert P.plan_steps({**st2, "identity": identify.combine([], st2["user"])}) == ["identify", "recall", "research", "components", "system", "verify", "store"]
+    assert P.plan_steps({**st2, "identity": identify.combine([], st2["user"])}) == ["identify", "recall", "research", "components", "system", "verify", "geometry", "answer", "store"]
     P.reset_from(st, "identify")
     assert list(st["steps"]) == ["vision"]
 
@@ -397,7 +401,7 @@ def test_images_are_cleaned_and_checked():
     im.save(b, "JPEG", exif=ex)
     out = media.clean_image(media.decode(media.data_url(b.getvalue()), media.MAX_IMAGE))
     assert b"HemmeligtKamera" in b.getvalue() and b"HemmeligtKamera" not in out
-    assert Image.open(io.BytesIO(out)).size == (1600, 800) and len(media.thumb(out)) < len(out)
+    assert Image.open(io.BytesIO(out)).size == (2400, 1200) and Image.open(io.BytesIO(media.fit(out))).size == (1600, 800) and media.fit(media.fit(out)) == media.fit(out) and len(media.thumb(out)) < len(out)
     for junk in (b"<html></html>", b"\x89PNG\r\n"):
         with pytest.raises(ValueError):
             media.clean_image(junk)
@@ -444,3 +448,127 @@ def test_sound_measurements_are_checked_and_described_without_a_verdict():
     assert "25 Hz" in t and "1.0 x omdrejningerne" in t and "120 pr. minut" in t and "centrifugering" in t and "leje" not in t
     with pytest.raises(ValueError):
         care.clean_sound({"peaks": [{"hz": "<script>"}]})
+
+
+# ---------------------------------------------------------------- typeskilt, samtidige trin og direkte svar
+def plate_answer(model="WAU28S90", **kw):
+    return json.dumps({"laest": ["NORDVASK", f"E-Nr {model}/01", "FD 9708", "220-240 V 2300 W"], "maerke": "Nordvask", "model": model, "andre_koder": ["9708"], "serienummer": "",
+                       "data": [{"navn": "Effekt", "vaerdi": "2300 W"}, {"navn": "Tryk", "vaerdi": "10 bar"}], **kw})
+
+
+def test_plate_is_read_again_and_corrects_lookalike_characters():
+    from app.engineering import plate
+    first = obs(ting="vaskemaskine", type_sikker=0.9, laest=[{"tekst": "NORDVASK WAU2BS9O"}], maerke="Nordvask", maerke_set_som="tekst", model="WAU2BS9O", skilt=[{"billede": 1, "boks": [100, 200, 300, 600]}])
+    assert plate.boxes([first], [42]) == [{"id": 42, "box": [100, 200, 300, 600]}]
+    o, note = plate.merge([first], [plate.parse(plate_answer())])
+    i = identify.combine(o, plate=note)
+    assert i["model"] == "WAU28S90" and note["corrected"] == "WAU2BS9O" and not i["conflicts"] and i["status"] == "identified"
+    assert "først læst som WAU2BS9O" in next(e["text"] for e in i["evidence"] if e["kind"] == "plate")
+    assert i["plate_data"] == [{"name": "Effekt", "value": "2300 W"}]                       # 10 bar står ikke på skiltet og droppes
+    assert plate.facts(i)[0]["status"] == "user" and i["other_codes"] == ["9708"]
+
+
+def test_plate_disagreement_is_shown_and_agreement_adds_evidence():
+    from app.engineering import plate
+    a = obs(ting="pumpe", type_sikker=0.8, laest=[{"tekst": "UPX 25-60"}], model="UPX 25-60")
+    o, note = plate.merge([a], [plate.parse(plate_answer("ALPHA2 32-40"))])
+    assert identify.combine(o, plate=note)["conflicts"] and not note["corrected"]
+    o, note = plate.merge([a], [plate.parse(plate_answer("UPX 25-60"))])
+    i = identify.combine(o, plate=note)
+    assert note["twice"] and not i["conflicts"] and i["confidence"] > identify.combine([a])["confidence"]
+    o, note = plate.merge([obs(ting="pumpe", type_sikker=0.8)], [plate.parse(plate_answer("UPX 25-6?"))])
+    assert identify.combine(o, plate=note)["model"] == ""                                   # ulæselige tegn er ikke et modelnummer
+    assert not plate.alike("UPX2560", "UPX3240") and plate.alike("AWHPS11ZB8", "AWHPS112B8") and not plate.alike("NV74", "NV75")
+
+
+def test_plate_boxes_are_checked_and_the_place_is_suggested():
+    from app.engineering import plate
+    assert plate.parse_boxes([{"boks": [0, 0, 5, 900]}, {"boks": "x"}, {"boks": [1, 2, 3]}, {"billede": 2, "boks": [-50, 0, 2000, 500]}, None]) == [{"image": 2, "box": [0.0, 0.0, 1000.0, 500.0]}]
+    assert plate.boxes([{"plates": [{"image": 9, "box": [0, 0, 9, 9]}]}], [1, 2]) == []
+    assert "lågen" in identify.combine([], {"type": "opvaskemaskine"})["missing"][0]
+    for k, rx in (("vaskemaskine", "bag lågen"), ("opvaskemaskine", "kanten af lågen"), ("skruemaskine", "håndtaget"), ("ukendt dims", "")):
+        assert rx in plate.where(k)
+
+
+def test_crop_enlarges_the_plate():
+    Image = pytest.importorskip("PIL.Image")
+    from app.engineering import plate, selftest
+    img = selftest.picture(4)
+    assert Image.open(io.BytesIO(img)).size == (2400, 1800)
+    c = Image.open(io.BytesIO(plate.crop(img, [280, 500, 400, 650])))
+    assert max(c.size) == 1500
+
+
+def test_question_gets_a_direct_answer_with_its_basis():
+    f = Fake()
+    status, st = go(f, question="Hvordan tømmes vandet?")
+    assert status == "done" and "repair" not in st["steps"] and st["answer"]["text"].startswith("Pumpen") and st["answer"]["sure"]
+    assert len(st["answer"]["lines"]) == 1                                                   # linje 99 findes ikke
+    assert "observations" not in P.public(st) and P.public(st)["answer"]["lines"]
+
+
+def test_plate_step_runs_only_when_a_plate_is_seen_and_a_failure_does_not_stop():
+    seen = json.dumps({"ting": "vaskemaskine", "type_sikker": 0.9, "laest": [{"tekst": "NORDVASK NV-7412 X"}], "maerke": "Nordvask", "maerke_set_som": "tekst", "model": "NV-7412 X", "kort": "En vaskemaskine.",
+                       "svar": "Den vasker tøj.", "skilt": [{"billede": 1, "boks": [10, 10, 200, 400]}]})
+    for good in (True, False):
+        d = Fake().deps()
+
+        async def see(ids):
+            return [seen]
+
+        async def zoom(found):
+            assert found[0]["id"] == 1
+            if not good:
+                raise RuntimeError("loft nået")
+            return [plate_answer("NV-7412 X")]
+        d.see, d.zoom = see, zoom
+        st = P.new_state(question="Hvad er det?", images=[1])
+        assert asyncio.run(P.run(st, d, 240)) == "done"
+        assert st["steps"]["plate"]["status"] == ("done" if good else "failed") and st["identity"]["model"] == "NV-7412 X"
+        assert any(x["name"] == "Effekt" and x["status"] == "user" for x in st["facts"]) is good
+        assert st["first"] == {"text": "En vaskemaskine.", "answer": "Den vasker tøj."}
+
+
+def test_independent_agents_run_at_the_same_time():
+    f = Fake()
+    d, now, most = f.deps(), 0, 0
+    inner = d.ask
+
+    async def ask(m, agent):
+        nonlocal now, most
+        now += 1
+        most = max(most, now)
+        await asyncio.sleep(0.02)
+        now -= 1
+        return await inner(m, agent)
+    d.ask = ask
+    st = P.new_state(question="Den larmer", images=[1])
+    assert asyncio.run(P.run(st, d, 240)) == "done" and most == 3
+
+
+def test_dimensions_need_the_number_in_a_quote_from_the_right_model():
+    from app.engineering import geometry as G
+    src = [{"title": "NV-7412 X datasheet", "exact_model": True, "origin": "manufacturer", "site": "nordvask.com", "content": "Dimensions (H x W x D): 848 x 598 x 590 mm. Net weight 71 kg. Depth with door open 1017 mm."},
+           {"title": "Another washer", "exact_model": False, "origin": "independent", "site": "x.dk", "content": "This model has a width of 600 mm and a height of 850 mm."}]
+    q = "Dimensions (H x W x D): 848 x 598 x 590 mm"
+    m = lambda n, v, k=1, c=q, u="mm": {"navn": n, "vaerdi": v, "enhed": u, "kilder": [{"n": k, "citat": c}]}  # noqa: E731
+    g = G.parse(json.dumps({"form": "kasse", "maal": [m("hoejde", "848"), m("bredde", "598"), m("dybde", "59"), m("dybde", "600", 2, "has a width of 600 mm and a height"), m("dybde", "590", 1, "590 mm deep says nobody anywhere")],
+                            "andre": [m("Dybde med åben låge", "1017", 1, "Depth with door open 1017 mm"), m("Vægt", "71", 1, "Net weight 71 kg", "kg")],
+                            "dele": [{"navn": "tromle", "form": "cylinder", "plads": "midt", "fylder": 3}, {"navn": "Opdigtet", "plads": "top"}]}), src, [{"name": "Tromle"}])
+    assert {k: v["mm"] for k, v in g["dims"].items()} == {"height": 848.0, "width": 598.0} and not g["complete"]         # 59 står ikke som tal, 600 er en anden model, og det sidste citat findes ikke
+    assert g["dims"]["width"]["status"] == "manufacturer" and g["other"] == [{"name": "Dybde med åben låge", **g["other"][0]}] and g["other"][0]["mm"] == 1017.0
+    assert g["parts"] == [{"name": "Tromle", "shape": "cylinder", "zone": "midt", "share": 0.5}]
+    cm = G.parse(json.dumps({"maal": [m("bredde", "59,8", 1, "is 59,8 cm wide", "cm")]}), [{"title": "t", "exact_model": True, "content": "The unit is 59,8 cm wide in total."}], [])
+    assert cm["dims"]["width"]["mm"] == 598.0 and G.parse("vrøvl", src, []) is None
+
+
+def test_your_own_measurements_fill_the_gaps_but_never_replace_the_manual():
+    from app.engineering import geometry as G
+    doc = {"form": "box", "dims": {"width": {"mm": 598.0, "status": "manufacturer", "evidence": [{}], "text": "598 mm"}}, "other": [], "parts": []}
+    g = G.with_user(doc, {"width": 610, "height": 850, "depth": 600, "length": None})
+    assert g["complete"] and g["dims"]["width"]["mm"] == 598.0 and g["dims"]["height"]["status"] == "user"
+    again = G.keep_user(g, {"form": "box", "dims": {"height": {"mm": 848.0, "status": "manufacturer"}}, "other": [], "parts": []})
+    assert again["dims"]["height"]["mm"] == 848.0 and again["dims"]["depth"]["status"] == "user" and not again["complete"]
+    assert G.with_user(None, {"diameter": 120, "length": 300})["form"] == "cylinder"
+    with pytest.raises(ValueError):
+        G.with_user(None, {"width": 0})

@@ -654,7 +654,7 @@ async function drawPlanFrom(image, bot, hint = "") {
   state.settings.cadModel = model; state.settings.cadProjectId = null; state.settings.cadPane = "plan"; save("settings");
   const rum = (model.labels || []).map((l) => l.text || l.name).filter(Boolean);
   if (udenNavne) { bot.plan = "klar"; bot.content = `✓ Plantegningen er tegnet op efter væggene på billedet: ${summary}.\n\n**Rumnavnene kunne ikke læses lige nu**, så rummene hedder Rum 1, 2, 3 … Sig fx “omdøb rum 1 til stue”, eller skriv “tegn den igen” om lidt.${skoennet ? "\n\n**Målene er et skøn** ud fra dørenes bredde – ret ét rum til det rigtige mål i **Tegning**." : ""}`; return; }
-  if (summary) { bot.plan = "klar"; bot.content = `✓ Plantegningen er tegnet op: ${summary}.\n\nÅbn **Tegning** og sammenlign med dit billede. Tryk på 🎙 øverst for at tale med mig, mens du ser den – sig fx “flyt badets østvæg 50 cm” eller “sæt et vindue i stuen mod syd”.`; return; }
+  if (summary) { bot.plan = "klar"; bot.content = `✓ Plantegningen er tegnet op: ${summary}.${skoennet ? "\n\n**Målene er et skøn**, fordi der ingen mål står på tegningen. Ret ét rum til det rigtige mål i **Tegning**, så følger resten med." : ""}\n\nÅbn **Tegning** og sammenlign med dit billede. Tryk på 🎙 øverst for at tale med mig, mens du ser den – sig fx “flyt badets østvæg 50 cm” eller “sæt et vindue i stuen mod syd”.`; return; }
   bot.plan = "klar";
   bot.content = `✓ Plantegningen er tegnet op${rum.length ? ` med ${rum.length} rum (${rum.slice(0, 8).join(", ")}${rum.length > 8 ? " …" : ""})` : ""}.\n\n**Tjek målene**, før du bruger den: de er aflæst fra billedet og kan være forkerte.${check.ok ? "" : ` Tegningen har også ${check.errors.length} ting, der skal rettes – de står under Projekt → Eksport.`}`;
 }
