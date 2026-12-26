@@ -64,6 +64,24 @@ jobs:
         run: |
           python -m playwright install --with-deps chromium
           python lite/tests/arkitekt_ui.py
+  # Engineering Lab: filerne læst af OpenCascade, ezdxf, openpyxl og pypdf, og hele forløbet i browseren med rigtig 3D
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: STEP, DXF, Excel og PDF læst af uafhængige programmer
+        run: |
+          pip install cadquery-ocp ezdxf openpyxl pypdf playwright==1.49.1
+          python lite/tests/lab_filer.py
+      - name: Engineering Lab i browseren (chat → gearkasse → skil ad → ret → tegninger → filer; computer, iPad og telefon)
+        run: |
+          python -m playwright install --with-deps chromium
+          python lite/tests/lab_ui.py
   # De fotorealistiske billeder regnes af den rigtige Blender (små og hurtige) og kan hentes som artefakt
   foto:
     runs-on: ubuntu-latest
