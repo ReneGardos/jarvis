@@ -1,5 +1,17 @@
 # Changelog
 
+
+## Bedre gratis billeder: Nano Banana via Puter + FLUX via Cloudflare (app v465) – 27. december 2026
+
+- Pollinations' gratis adresse er blevet svag (dec. 2026: modellen sana, højst 768 px, logo i billedet, 1 pr. 45 sek.)
+  → bruges nu kun som sidste udvej og kaldes "gratis prøve".
+- **Nano Banana 2 gratis**: "Forbind Puter" på Billeder-siden → billeder laves og redigeres med Googles Nano Banana 2 på
+  René's egen gratis Puter-konto (Puters månedlige gratis kvote). Puters script hentes kun, når kontoen er forbundet.
+- **Cloudflare Workers AI** (nyt `api/image-free.js`, udgives automatisk – gratis): FLUX.1 schnell / Leonardo Lucid Origin,
+  10.000 gratis neurons pr. døgn. Kræver `CF_ACCOUNT_ID` + `CF_AI_TOKEN` på `jarvis-ai` (vejledning `docs/BILLEDER.md`).
+- Rækkefølge: Nano Banana → Cloudflare → AI Horde → Pollinations. Redigering: Nano Banana → AI Horde (img2img).
+- Chatten foreslår at forbinde Puter, når billedet ikke kom fra Nano Banana.
+
 ## App v464 – Jarvis Labs: ret direkte, mens du står i 3D
 - **Tryk på en del og ret den:** skydere og felter til alle mål, materiale, navn, antal og placering. Modellen bygges om, mens du trækker.
 - **Træk i 3D:** pile flytter delen, klodser gør den større. Naboerne følger med, så bordpladen løftes, når benene bliver længere.
