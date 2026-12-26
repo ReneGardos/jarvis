@@ -35,8 +35,8 @@ export function skarp(THREE, renderer, scene, cam, { sun, hemi, optaget = () => 
     if (p.sol) { const ud = pos.clone().sub(m).normalize(), s1 = new THREE.Vector3(-ud.z, 0, ud.x).normalize(), s2 = ud.clone().cross(s1); sun.position.addScaledVector(s1, p.x * r * 0.022).addScaledVector(s2, p.y * r * 0.022); sun.intensity = si * p.vaegt; }
     else { const y = I ? 0.28 + 0.72 * p.d[1] : p.d[1], f = Math.sqrt((1 - y * y) / Math.max(1e-6, 1 - p.d[1] ** 2)); sun.position.set(m.x + p.d[0] * f * r, m.y + y * r, m.z + p.d[2] * f * r); sun.color.copy(hemi.color); sun.intensity = hi * (I ? 7 : 1.62) * p.vaegt;
       if (I) { skjult = lofter.filter((o) => o.castShadow); skjult.forEach((o) => (o.castShadow = false)); sun.color.set(0xfff6ea); } }   // indenfor falder det bløde lys fra hele loftet, så møbler og hjørner får dybde
-    if (I) rum.intensity = ri * 0.3;
-    hemi.intensity = hi * 0.15;
+    if (I) rum.intensity = ri * 0.46;
+    hemi.intensity = hi * (I ? 0.42 : 0.15);
     cam.setViewOffset(W, H, halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5, W, H);
     renderer.shadowMap.needsUpdate = flyttet = true;   // lyset står et nyt sted i hvert lag, så skyggerne skal regnes om (det levende billede gemmer dem ellers)
     renderer.setRenderTarget(maal[2]); renderer.render(scene, cam); renderer.setRenderTarget(null);
@@ -44,7 +44,8 @@ export function skarp(THREE, renderer, scene, cam, { sun, hemi, optaget = () => 
     laeg.uniforms.t.value = maal[2].texture; laeg.uniforms.a.value = 1 / (i + 1); tegnQuad(laeg, maal[1]);
   };
   const levende = () => { renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(maal[0]); renderer.render(scene, cam); renderer.setRenderTarget(null); };
-  const frem = (k) => { vis.uniforms.t.value = maal[1].texture; vis.uniforms.l.value = maal[0].texture; vis.uniforms.k.value = k; tegnQuad(vis, null); };
+  const frem = (k) => { vis.uniforms.t.value = maal[1].texture; vis.uniforms.l.value = maal[0].texture; vis.uniforms.k.value = k; vis.uniforms.kraft.value = inde() ? kraft * 0.15 : kraft;   // indenfor uden ekstra kontrast
+    tegnQuad(vis, null); };
   /* Det skarpe billede tegnes i et andet format og skal have sine egne grafikprogrammer: de gøres klar i baggrunden første gang */
   let varmer = null; const ro2 = () => { uret = setTimeout(() => { uret = 0; raf = requestAnimationFrame(videre); }, 60); };
   const varm = () => (varmer ||= (() => { klar(); renderer.setRenderTarget(maal[0]); const p = varmOp(renderer, scene, cam); renderer.setRenderTarget(null); return p.then(() => { renderer.varmSkarp = true; varmer = null; }); })());
