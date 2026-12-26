@@ -1,12 +1,19 @@
 # Changelog
 
-## App v431 – Tegning: stykliste med opskæringsplan, og 3D åbner hurtigere
+## App v432 – Tegning: stykliste med opskæringsplan, og 3D åbner hurtigere
 - **Stykliste for komponenter** (Projekt → Skemaer → Stykliste, eller fra komponentens panel): hver del med antal, længde, bredde, tykkelse og materiale. Samlingerne er trukket fra, så målene kan saves efter.
 - **Opskæringsplan** på plader på 2440 × 1220 mm med savsnit, kantbånd og udnyttelse. Træ drejes ikke på tværs af årerne.
 - Beslag, hvidevarer og færdige dele tælles for hele huset. Hentes som CSV eller udskrives.
 - **3D åbner hurtigere**: delene samles før første billede, grafikprogrammerne gøres klar i baggrunden, og "rejs dig"-bevægelsen varer højst 2 sekunder.
-- Rettet: det skarpe billede i 3D havde for hårde skygger siden v430.
 - Fotobilleder: valnød og eg i komponenter får årer som træ.
+
+## App v431 – Tegning: vælg stedet om huset, og tegn som en arkitekt
+- **Sted (ny knap i 3D):** vælg omgivelserne: Have, Luftfoto eller Frit. Luftfotoet lægges på jorden i rigtig størrelse, og træer sættes ind som et skøn.
+- **Kun grunden:** huset vises på sin egen udskårne grund, skåret efter skellet.
+- **Frit:** færdige steder (have, skov, mark, villavej, by og kyst), eller sæt selv træer, hæk, vej, sø, nabohuse, biler og personer ind. Tryk for at vælge, træk for at flytte.
+- **Tegningens udtryk:** Virkelig, Arkitektmodel i hvidt eller Streg med blyant og let farve.
+- **Dybde i materialerne:** fuger, tagsten, brædder og gulve har relief, og solen skinner ind gennem ruderne.
+- **Rettet:** de bløde skygger i 3D var blevet hårde, efter at 3D blev gjort hurtigere.
 
 ## App v430 – Tegning: hurtigere 3D, og bestil komponenter med ord
 - **Hurtigere 3D:** samme billede med cirka en femtedel af tegnekaldene (1.488 → 262 pr. billede på et testhus), og skyggerne regnes kun om, når noget er ændret.
