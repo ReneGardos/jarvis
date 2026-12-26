@@ -162,7 +162,7 @@ export { syncStatus };
 
 /** Afhængigheder til lynkommandoer (bruges af chat og stemme). */
 export function commandDeps(extra = {}) {
-  return { state, save, go, uid, toast, inProject, tools: createTools({ buildProject }), ...extra };
+  return { feedback: async (t, kind) => (t ? (await import("./meld-ui.js")).sendFeedback({ text: t, kind }) : openMeld({ kind })), state, save, go, uid, toast, inProject, tools: createTools({ buildProject }), ...extra };
 }
 import { initManagerUI, runManagerInChat, renderRunCard, isManagerActive, cancelManager } from "./manager-ui.js";
 import { renderBuild } from "./build.js";
@@ -207,7 +207,7 @@ import { stopPlayer } from "./mic.js";
 // ---------------- Navigation ----------------
 /** Sider, der hentes først når de åbnes: er man gået videre imens, startes siden ikke (den tegnede sig ellers oven på den nye). */
 const onPage = (loading, start) => { const here = view(); return loading.then((m) => (here.isConnected ? start(m) : undefined)); };
-const RENDER = { images: () => renderImages(view()), animationer: () => onPage(import("./anim-ui.js"), (A) => A.renderAnim(view())), grafik: () => onPage(import("./grafik-ui.js"), (G) => G.renderGrafik(view(), { voiceTap, stopVoice, voiceOn: () => !!document.body.dataset.voice && document.body.dataset.voice !== "off" })), skriv: () => onPage(import("./write-ui.js"), (Wr) => Wr.renderWrite(view(), { go, voiceTap, stopVoice, voiceOn: () => !!document.body.dataset.voice && document.body.dataset.voice !== "off" })), bord: () => onPage(import("./bord-ui.js"), (Bd) => Bd.renderBord(view(), { go, voiceTap, stopVoice, voiceOn: () => !!document.body.dataset.voice && document.body.dataset.voice !== "off" })), laerred: () => SketchUI.renderSketch(view(), { go, voiceTap, stopVoice, voiceOn: () => !!document.body.dataset.voice && document.body.dataset.voice !== "off" }), youtube: () => onPage(import("./yt-studio-ui.js"), (Y) => Y.renderYT(view())), pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => onPage(import("./styring-ui.js"), (St) => St.renderStyring(view(), { go, voiceTap, stopVoice, voiceOn: () => !!document.body.dataset.voice && document.body.dataset.voice !== "off" })), enheder: () => onPage(import("./enheder-ui.js"), (E) => E.renderEnheder(view(), { go })), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => { const v = view(); v.classList.remove("dash-v4", "kc-view"); v.innerHTML = `<div id="kcHome"></div><div id="dashHome"></div><div id="kcBelow"></div>`; renderDashboard(v.querySelector("#dashHome"), { go }); return onPage(import("./command-ui.js"), (C) => C.renderCommand(v.querySelector("#kcHome"), { go, home: true })); }, agents: () => onPage(import("./agents-ui.js"), (A) => A.takeAdvanced() ? renderAgents(view(), { go }) : onPage(import("./company-ui.js"), (C) => C.renderCompany(view(), { go }))), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), apps: () => renderApps(view(), { go }), bolig: () => onPage(import("./bolig.js"), (B) => B.renderBolig(view())), ejendomme: () => onPage(import("./estates-ui.js"), (E) => E.renderEstates(view())), invest: () => onPage(import("./invest-ui.js"), (V) => V.renderInvest(view())), print3d: () => onPage(import("./print3d.js"), (P) => P.renderPrint3d(view(), { voiceTap })), code: () => renderWeb(view(), { go }), web: () => renderWeb(view(), { go }), know: renderKnow, tasks: renderTasks, more: () => renderMore(_moreWant()), project: renderProjectView, firma: () => renderBusiness(view()), users: () => (isConnected() && isAdminAcc() ? onPage(import("./admin-users.js"), (T) => T.renderTeam(view(), { go })) : renderUsers(view())),
+const RENDER = { feedback: () => onPage(import("./meld-ui.js"), (M) => M.renderFeedback(view(), { go })), images: () => renderImages(view()), animationer: () => onPage(import("./anim-ui.js"), (A) => A.renderAnim(view())), grafik: () => onPage(import("./grafik-ui.js"), (G) => G.renderGrafik(view(), { voiceTap, stopVoice, voiceOn: () => !!document.body.dataset.voice && document.body.dataset.voice !== "off" })), skriv: () => onPage(import("./write-ui.js"), (Wr) => Wr.renderWrite(view(), { go, voiceTap, stopVoice, voiceOn: () => !!document.body.dataset.voice && document.body.dataset.voice !== "off" })), bord: () => onPage(import("./bord-ui.js"), (Bd) => Bd.renderBord(view(), { go, voiceTap, stopVoice, voiceOn: () => !!document.body.dataset.voice && document.body.dataset.voice !== "off" })), laerred: () => SketchUI.renderSketch(view(), { go, voiceTap, stopVoice, voiceOn: () => !!document.body.dataset.voice && document.body.dataset.voice !== "off" }), youtube: () => onPage(import("./yt-studio-ui.js"), (Y) => Y.renderYT(view())), pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => onPage(import("./styring-ui.js"), (St) => St.renderStyring(view(), { go, voiceTap, stopVoice, voiceOn: () => !!document.body.dataset.voice && document.body.dataset.voice !== "off" })), enheder: () => onPage(import("./enheder-ui.js"), (E) => E.renderEnheder(view(), { go })), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => { const v = view(); v.classList.remove("dash-v4", "kc-view"); v.innerHTML = `<div id="kcHome"></div><div id="dashHome"></div><div id="kcBelow"></div>`; renderDashboard(v.querySelector("#dashHome"), { go }); return onPage(import("./command-ui.js"), (C) => C.renderCommand(v.querySelector("#kcHome"), { go, home: true })); }, agents: () => onPage(import("./agents-ui.js"), (A) => A.takeAdvanced() ? renderAgents(view(), { go }) : onPage(import("./company-ui.js"), (C) => C.renderCompany(view(), { go }))), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), apps: () => renderApps(view(), { go }), bolig: () => onPage(import("./bolig.js"), (B) => B.renderBolig(view())), ejendomme: () => onPage(import("./estates-ui.js"), (E) => E.renderEstates(view())), invest: () => onPage(import("./invest-ui.js"), (V) => V.renderInvest(view())), print3d: () => onPage(import("./print3d.js"), (P) => P.renderPrint3d(view(), { voiceTap })), code: () => renderWeb(view(), { go }), web: () => renderWeb(view(), { go }), know: renderKnow, tasks: renderTasks, more: () => renderMore(_moreWant()), project: renderProjectView, firma: () => renderBusiness(view()), users: () => (isConnected() && isAdminAcc() ? onPage(import("./admin-users.js"), (T) => T.renderTeam(view(), { go })) : renderUsers(view())),
   forbind: () => onPage(import("./forbind-ui.js"), (F) => F.renderForbind(view(), { go })), indbakke: () => onPage(import("./hub-ui.js"), (H) => H.renderHub(view(), { go })), status: () => onPage(import("./forbind-ui.js"), (F) => F.renderStatus(view(), { go })),
   company: () => onPage(import("./company-ui.js"), (C) => C.renderCompany(view(), { go })), bills: () => onPage(import("./bills.js"), (B) => B.renderBills(view())),
   docs: () => onPage(import("./docs-ui.js"), (D) => D.renderDocs(view())),
@@ -269,12 +269,14 @@ export function go(t) {
   try { voicePageChanged(); } catch {}
 }
 /** En side der fejler, viser fejlen (i stedet for en tom skærm), så den kan rettes. */
+const openMeld = (o) => import("./meld-ui.js").then((M) => M.openMeld(o)).catch(() => toast("Feedback kunne ikke åbnes. Prøv igen."));
 function pageError(t, e) {
   console.error("side " + t + ":", e);
   const v = view(); if (!v) return;
   const safe = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   v.insertAdjacentHTML("afterbegin", `<div class="warnbox" role="alert"><b>Siden “${safe(t)}” kunne ikke åbne.</b><br><small>${safe(String(e?.message || e).slice(0, 300))}</small>
-    <div style="margin-top:8px"><button class="btn sm" type="button" data-retry-page>Prøv igen</button></div></div>`);
+    <div style="margin-top:8px"><button class="btn sm" type="button" data-retry-page>Prøv igen</button> <button class="btn sub sm" type="button" data-meld-fejl>Meld fejlen</button></div></div>`);
+  v.querySelector("[data-meld-fejl]")?.addEventListener("click", () => openMeld({ kind: "fejl", page: t, text: `Siden kunne ikke åbne: ${String(e?.message || e).slice(0, 200)}` }));
   v.querySelector("[data-retry-page]")?.addEventListener("click", () => go(t));
 }
 // Glidende sideskift: ny side glider ind fra den retning, du bevæger dig i docken.
@@ -365,7 +367,7 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["dag", "bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "marketing", "lab", "labny", "labskitse", "labstyrke", "labopt", "labtegn", "labregn", "labmat", "labhold", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "telefon", "skaerm", "intel", "teknik", "images", "enheder"];
+const VIEW_TOOLS = ["feedback", "dag", "bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "marketing", "lab", "labny", "labskitse", "labstyrke", "labopt", "labtegn", "labregn", "labmat", "labhold", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "telefon", "skaerm", "intel", "teknik", "images", "enheder"];
 const OWNER_ONLY = ["more", "users", "bills", "company"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
@@ -401,7 +403,7 @@ function openTool(id) {
   if (ASK_TOOLS[id]) { if (sa === undefined && !canTool(id)) return toast("Du har ikke adgang til denne funktion"); document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: ASK_TOOLS[id] })); return; }
   if (sa === true) { if (VIEW_TOOLS.includes(id)) return go(id); if (GUIDED[id]) return askGuided(id); pendingCalc = id; return go("chat"); }
   if (OWNER_ONLY.includes(id) && !isOwner()) return toast("Kun ejeren har adgang til dette");
-  if (!["dag", "more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills", "dev", "forbindelser", "live", "system", "infrastruktur", "marketing", "command", "forbind", "status", "indbakke", "job", "telefon", "skaerm", "intel", "teknik", "enheder"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
+  if (!["feedback", "dag", "more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills", "dev", "forbindelser", "live", "system", "infrastruktur", "marketing", "command", "forbind", "status", "indbakke", "job", "telefon", "skaerm", "intel", "teknik", "enheder"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
   if (VIEW_TOOLS.includes(id)) return go(id);
   if (GUIDED[id]) return askGuided(id);      // Jarvis spørger dig – ingen formular at udfylde
   pendingCalc = id; go("chat"); // øvrige beregnere indsættes i chatten
@@ -431,6 +433,7 @@ export function dropTempChats(exceptId = null) {
   if (state.conversations.length !== before) save("conversations");
 }
 function newChat(folder, temp = false) { newChatAt = Date.now(); dropTempChats(); const pa = (state.folders || []).find((f) => f.id === folder)?.agent; if (pa && AGENTS[pa]) state.settings.agent = pa; const c = { id: uid(), title: temp ? "Midlertidig chat" : "Ny samtale", agent: state.settings.agent, folder: folder || null, messages: [], createdAt: Date.now(), ...(temp ? { temp: true } : {}) }; state.conversations.unshift(c); state.settings.currentConv = c.id; save("conversations"); save("settings"); closeDrawer(); go("chat"); if (temp) toast("Midlertidig chat – den gemmes ikke, og Jarvis husker intet fra den"); }
+import("./meld-ui.js").then((M) => M.startMeld({ tab: () => tab })).catch(() => {});
 Samtaler.initMenu({
   openChat, newChat, go: (t) => go(t),
   ask: (folder, text) => { askQueue = String(text).slice(0, 8000); newChat(folder); }, tab: () => tab, rerenderChat: () => renderChatAgain(), syncLine: () => syncLineHTML(), generate,
@@ -463,6 +466,8 @@ const CMD_ACTIONS = [
   { label: "Webstudie: byg hjemmesider og apps (kode)", icon: "💻", run: () => go("code") },
   { label: "Stemme", icon: "🎙️", run: () => go("voice") },
   { label: "Indstillinger", icon: "⚙️", run: () => go("more") },
+  { label: "Meld en fejl eller et ønske (feedback)", icon: "✉️", run: () => openMeld({}) },
+  { label: "Feedback: det skal forbedres", icon: "📋", run: () => go("feedback") },
   { label: "Udvikling: få Jarvis til at ændre sig selv", icon: "🛠️", run: () => go("dev") },
   { label: "Forbindelser (mail, GitHub, Mac)", icon: "🔗", run: () => go("forbindelser") },
   { label: "Kontrolcenter: hele Jarvis på én skærm", icon: "◈", run: () => go("command") },
@@ -2586,7 +2591,7 @@ document.addEventListener("click", (e) => {
   const qs = new URLSearchParams(location.search);
   const shared = [qs.get("share_text"), qs.get("share_url")].filter(Boolean).join("\n").trim();
   const wantsVoice = !/[#?&]bolig=/.test(location.hash + location.search) && /voice/i.test(location.hash + location.search);
-  const hashView = (location.hash.match(/^#(marketing|lab|reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|telefon|skaerm|chat|agents|apps|company|forbind|status|indbakke|invest|infrastruktur)$/) || [])[1]
+  const hashView = (location.hash.match(/^#(feedback|marketing|lab|reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|telefon|skaerm|chat|agents|apps|company|forbind|status|indbakke|invest|infrastruktur)$/) || [])[1]
     || (/^#teknik=\d+$/.test(location.hash) && (await import("./teknik-ui.js")).fromHash(location.hash) ? "teknik" : undefined)
     || (PREVIEW && RENDER[location.hash.slice(1)] ? location.hash.slice(1) : undefined);
   // Bolig: ?bolig=… (bogmærket/iPhone-genvejen på Boligsiden, Boliga m.fl.) eller delt tekst der ligner en boligannonce → boliganalyse i chatten

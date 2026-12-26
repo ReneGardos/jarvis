@@ -1,5 +1,12 @@
 # Changelog
 
+## App v461 – Feedback: alle kan melde, og du får én liste over, hvad der skal forbedres
+- **Alle kan give feedback:** Mere → Feedback → Meld noget. Vælg “Noget virker ikke”, “Det kunne være bedre” eller “Det her er godt”, og vedhæft evt. et skærmbillede. Siden, man kom fra, enheden og app-versionen følger selv med.
+- **Fra chatten:** Skriv “Feedback: …” eller “Meld en fejl: …”, så sendes det uden AI. Kan en side ikke åbne, er der en knap: Meld fejlen.
+- **Din arbejdsliste:** Alt står samlet efter side. Fejl og det, flest har meldt, står øverst, og ens meldinger er lagt sammen. Du kan skrive en note, svare, markere som i gang eller løst, kopiere hele listen eller lade Jarvis bygge et forslag.
+- **Folk uden login:** Lav et link under Feedback og del det. De kan kun sende, ikke se noget. Du kan slukke linket igen.
+- **Besked:** Du får besked, når andre melder noget. De får besked, når du svarer eller har løst det, og kan se deres egne meldinger.
+
 ## App v460 – Juridisk hjælp, tjek og investering tænker selv
 
 - **Rettet: Firmatjek gik i stå.** Svarede du "1-2-3 rent" på "Hvad er firmaets navn?", blev det tolket som småsnak og sendt uden Jarvis' værktøjer, så han spurgte igen efter CVR-nummeret. Nu er et kort svar på Jarvis' eget spørgsmål altid indhold, og værktøjerne følger med. Det gælder alle de guidede hjælpere.
