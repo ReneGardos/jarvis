@@ -41,7 +41,7 @@ function painted(THREE, key, color, code, o = {}, pexpr = "vWP.xz") {
   m.customProgramCacheKey = () => "cad-" + key;
   return m;
 }
-export const grass = (THREE) => painted(THREE, "graes", 0x9db873, `float w = fwidth(p.x) + fwidth(p.y), a = mix(n2(p / 5200.0) * 0.6 + n2(p / 1300.0) * 0.4, 0.5, smoothstep(150.0, 900.0, w)), b = n2(p / 90.0), far = smoothstep(20.0, 120.0, w); c *= 0.90 + 0.18 * a + (b - 0.5) * 0.26 * (1.0 - far); c.r *= 0.94 + 0.12 * a;`, { roughness: 1 });
+export const grass = (THREE) => painted(THREE, "graes", 0x86a35a, `float w = fwidth(p.x) + fwidth(p.y), a = mix(n2(p / 5200.0) * 0.6 + n2(p / 1300.0) * 0.4, 0.5, smoothstep(150.0, 900.0, w)), b = n2(p / 90.0), far = smoothstep(20.0, 120.0, w); c *= 0.90 + 0.18 * a + (b - 0.5) * 0.26 * (1.0 - far); c.r *= 0.94 + 0.12 * a;`, { roughness: 1 });
 export const wood = (THREE, o) => painted(THREE, "traegulv", 0xc9a274, `float w = 140.0, i = floor(p.y / w), x = p.x + h2(vec2(i, 7.0)) * 2100.0, j = floor(x / 2100.0), aw = max(fwidth(p.y), 0.4);
   float g = max(1.0 - smoothstep(2.0, 2.0 + aw, mod(p.y, w)), 1.0 - smoothstep(2.0, 2.0 + aw, mod(x, 2100.0)));
   c *= 0.86 + 0.24 * h2(vec2(i, j)) + 0.07 * (n2(vec2(x / 260.0, p.y / 11.0)) - 0.5); c *= 1.0 - 0.45 * g * (1.0 - smoothstep(6.0, 30.0, aw));`, { roughness: 0.55, ...o });
@@ -96,11 +96,32 @@ export function wallMat(THREE, s, o = {}, langsX = true) {
 
 const rnd = (n) => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
 /** Et enkelt løvtræ. Pynt: tæller aldrig med i solstudiet (userData.deco). */
+/** Løv som små billedflader med rigtige blade og huller imellem. Tegnes én gang i et lærred og bruges af alle træer og buske. */
+let loevKort = null;
+function loevTex(THREE) {
+  if (loevKort) return loevKort; const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d"); g.clearRect(0, 0, 256, 256);
+  for (let i = 0; i < 95; i++) { const a = rnd(i * 1.7) * 6.283, r = 112 * Math.sqrt(rnd(i * 2.3 + 1)), x = 128 + Math.cos(a) * r, y = 128 + Math.sin(a) * r, l = 13 + rnd(i * 3.1) * 11, v = Math.round(150 + rnd(i * 4.9) * 105); g.save(); g.translate(x, y); g.rotate(rnd(i * 5.3) * 6.283); g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.moveTo(-l, 0); g.quadraticCurveTo(0, -l * 0.62, l, 0); g.quadraticCurveTo(0, l * 0.62, -l, 0); g.fill(); g.strokeStyle = `rgba(90,90,90,.35)`; g.lineWidth = 1; g.beginPath(); g.moveTo(-l, 0); g.lineTo(l, 0); g.stroke(); g.restore(); }
+  loevKort = new THREE.CanvasTexture(c); loevKort.anisotropy = 4; return loevKort;
+}
+/** Løvklynger samlet i ét net. klumper = [[x, y, z, radius]]. Normalerne peger ud fra klyngen, så kronen får blød form i lyset. */
+export function loev(THREE, klumper, { pr = 26, str = 0.9, farve = 0x6f8f4a, seed = 1 } = {}) {
+  const P = [], N = [], U = [], I = [], C = []; let k = seed * 13.7; const R = () => rnd((k += 1.37)), f = new THREE.Color(farve), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3();
+  const my = klumper.reduce((s, m) => s + m[1], 0) / klumper.length;
+  for (const [x, y, z, r] of klumper) for (let i = 0; i < pr; i++) { const a = R() * 6.283, u = R() * 2 - 1, d = r * (0.45 + 0.6 * Math.cbrt(R())), w = Math.sqrt(1 - u * u), n = [w * Math.cos(a), u, w * Math.sin(a)], c = [x + n[0] * d, y + n[1] * d * 0.85, z + n[2] * d], s = r * str * (0.7 + R() * 0.6) / 2, b = P.length / 3, lys = (0.72 + 0.4 * R()) * (0.8 + 0.2 * Math.max(-1, Math.min(1, (c[1] - my) / (r * 2.5) + n[1] * 0.6))); q.setFromEuler(e.set(R() * 6.283, R() * 6.283, R() * 6.283));
+    for (const [X, Y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { v.set(X * s, Y * s, 0).applyQuaternion(q); P.push(c[0] + v.x, c[1] + v.y, c[2] + v.z); N.push(n[0], n[1] * 0.8 + 0.35, n[2]); U.push((X + 1) / 2, (Y + 1) / 2); C.push(f.r * lys, f.g * lys, f.b * lys); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I);
+  const mt = new THREE.MeshStandardMaterial({ map: loevTex(THREE), alphaTest: 0.45, vertexColors: true, side: THREE.DoubleSide, roughness: 1 });
+  // Begge sider af et blad får kronens normal, ellers bliver halvdelen af bladene sorte
+  mt.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize( vNormal ); vec3 nonPerturbedNormal = normal;").replace("#include <opaque_fragment>", "outgoingLight += diffuseColor.rgb * 0.16 * clamp( dot( outgoingLight, vec3( 2.0 ) ), 0.0, 1.0 );\n#include <opaque_fragment>"); };
+  const o = new THREE.Mesh(g, mt); o.castShadow = o.receiveShadow = true; o.userData.deco = true; return o;
+}
+/** Et løvtræ i højden h (mm) med stamme, grene og rigtigt løv. */
 export function tree(THREE, h, seed) {
-  const g = new THREE.Group(), leaf = new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(0.25 + rnd(seed) * 0.05, 0.36, 0.34 + rnd(seed + 1) * 0.08), roughness: 1, flatShading: true });
-  const tr = new THREE.Mesh(new THREE.CylinderGeometry(h * 0.018, h * 0.03, h * 0.45, 7), new THREE.MeshStandardMaterial({ color: 0x6b5644, roughness: 1 })); tr.position.y = h * 0.22; g.add(tr);
-  for (let i = 0; i < 6; i++) { const r = h * (0.17 + rnd(seed + i * 3) * 0.09), a = i * 2.4 + seed, o = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), leaf); o.position.set(Math.cos(a) * h * 0.13, h * (0.5 + rnd(seed + i * 5) * 0.32), Math.sin(a) * h * 0.13); o.rotation.set(seed + i, i, 0); g.add(o); }
-  g.traverse((o) => { o.castShadow = true; o.receiveShadow = true; o.userData.deco = true; });
+  const g = new THREE.Group(), bark = new THREE.MeshStandardMaterial({ color: 0x6b5a4a, roughness: 1 }), K = [], op = new THREE.Vector3(0, 1, 0), pind = (a, b, r0, r1) => { const d = b.clone().sub(a), o = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, d.length(), 7), bark); o.position.copy(a).add(b).multiplyScalar(0.5); o.quaternion.setFromUnitVectors(op, d.normalize()); g.add(o); };
+  const top = new THREE.Vector3((rnd(seed) - 0.5) * h * 0.05, h * 0.55, (rnd(seed + 9) - 0.5) * h * 0.05); pind(new THREE.Vector3(0, 0, 0), top, h * 0.022, h * 0.011);
+  for (let i = 0; i < 15; i++) { const t = (i + 0.5) / 15, a = i * 2.4 + seed, r = h * 0.27 * Math.sin(Math.PI * Math.min(1, 0.2 + t * 0.8)) ** 0.7 * (0.55 + 0.45 * rnd(seed + i * 7)), c = new THREE.Vector3(top.x + Math.cos(a) * r, h * (0.3 + 0.62 * t), top.z + Math.sin(a) * r); K.push([c.x, c.y, c.z, h * (0.115 + rnd(seed + i * 3) * 0.05)]); if (i < 9) pind(new THREE.Vector3(top.x * 0.7, h * (0.24 + 0.24 * t), top.z * 0.7), c, h * 0.007, h * 0.003); }
+  g.add(loev(THREE, K, { pr: 30, str: 0.95, farve: new THREE.Color().setHSL(0.235 + rnd(seed) * 0.05, 0.42, 0.46 + rnd(seed + 1) * 0.08), seed }));
+  g.traverse((o) => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true; o.userData.deco = true; }); g.userData.deco = true;
   return g;
 }
 

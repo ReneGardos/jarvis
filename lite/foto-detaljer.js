@@ -4,6 +4,7 @@ import { wallGeom } from "./cad.js";
 import { outwardSign } from "./cad-build.js";
 import { CATALOG } from "./cad-items.js";
 import { itemsOn } from "./levels.js";
+import { roofThickness } from "./cad-build.js";
 import { buildRoof, roofPlan } from "./roof3d.js";
 
 const JORD = -150, KASSE = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
@@ -20,8 +21,10 @@ export function roer(A, B, r, halv = false, n = 12) {
 
 /** Tagrender, nedløb og underbeklædning langs hver tagfod. */
 export function tagdetaljer(m) {
-  const ud = [], plan = m.roof?.type && m.roof.type !== "flat" ? roofPlan(m) : null; if (!plan) return ud;
+  const ud = [], plan = m.roof?.type ? roofPlan(m) : null; if (!plan) return ud;
   const mk = {}, V = []; buildRoof(m, plan, (x, y, z) => V.push([x, y, z]) - 1, () => {}, null, mk);
+  // Fladt tag: en tynd, mørk kapsel af zink øverst på murkronen
+  { const v = roofThickness(m).v || 260, cx = V.reduce((s, p) => s + p[0], 0) / (V.length || 1), cy = V.reduce((s, p) => s + p[1], 0) / (V.length || 1); if (m.roof.type === "flat") for (const { a, b } of mk.kant || []) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 200) continue; const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L; let nx = uy, ny = -ux; if (((a[0] + b[0]) / 2 - cx) * nx + ((a[1] + b[1]) / 2 - cy) * ny < 0) { nx = -nx; ny = -ny; } const P = (q, k, h, s) => [q[0] + nx * k + ux * s, q[1] + ny * k + uy * s, q[2] + v + h], K = (h) => [P(a, -210, h, -22), P(b, -210, h, 22), P(b, 22, h, 22), P(a, 22, h, -22)]; ud.push(["kapsel", { pts: [...K(-48), ...K(46)], faces: KASSE }]); } if (m.roof.type === "flat") return ud; }
   const ext = (m.walls || []).filter((w) => w.type !== "int"), t2 = (ext[0]?.thickness || 300) / 2, lave = plan.parts.filter((p) => p.lav || p.tilbyg);
   for (const e of mk.eave || []) {
     const [ox, oy] = e.out, L = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]); if (L < 400) continue; const ux = (e.b[0] - e.a[0]) / L, uy = (e.b[1] - e.a[1]) / L, z = Math.min(e.a[2], e.b[2]), P = (q, k, dz, s = 0) => [q[0] + ox * k + ux * s, q[1] + oy * k + uy * s, z + dz];
@@ -80,6 +83,6 @@ export function bede(m0, optaget) {
 
 /** Materialerne til detaljerne. Kun dem, der bliver brugt, kommer med i scenen. */
 export const DETALJE_MAT = {
-  zink: { art: "metal", farve: "#8f969b", ru: 0.42, ude: true }, gardin: { art: "stof", farve: "#e8e2d6", ru: 1 }, udelampe: { art: "lak", farve: "#1d1f21", ru: 0.4, ude: true }, paere: { art: "skaerm", farve: "#ffd9a0", ude: true }, muld: { art: "beton", farve: "#33291f", ude: true },
+  kapsel: { art: "lak", farve: "#3a3c3e", ru: 0.55, ude: true }, zink: { art: "metal", farve: "#8f969b", ru: 0.42, ude: true }, gardin: { art: "stof", farve: "#e8e2d6", ru: 1 }, udelampe: { art: "lak", farve: "#1d1f21", ru: 0.4, ude: true }, paere: { art: "skaerm", farve: "#ffd9a0", ude: true }, muld: { art: "beton", farve: "#33291f", ude: true },
   plante_groen: { art: "blad", farve: "#56702f", ude: true }, plante_moerk: { art: "blad", farve: "#33491f", ude: true }, plante_graa: { art: "blad", farve: "#7c8a6a", ude: true }, plante_straa: { art: "blad", farve: "#b09a62", ude: true }, plante_lilla: { art: "blad", farve: "#6f5a9e", ude: true }, plante_hvid: { art: "blad", farve: "#e9e4ea", ude: true },
 };

@@ -5,7 +5,7 @@ import { boks as detBoks, detaljeSVG, synlige } from "./detalje.js";
 import { bounds, plan2d, wallGeom, stacked, annexRects } from "./cad.js";
 import { planLayers, roofThickness } from "./cad-build.js";
 import { symbolSVG } from "./cad-items.js";
-import { sitePartsSVG, siteParts, UDEMAT } from "./site-elements.js";
+import { sitePartsSVG, siteParts, udePattern, UDEMAT } from "./site-elements.js";
 import { bedSVG, moebelSVG, personSVG, traeOpstalt, traeSVG, udeplan } from "./udeareal.js";
 import { axesOf, openingSchedule } from "./cad-annot.js";
 import { designOf, facadeOf, coverOf, facadePattern, coverPattern, windowPanes, FRAME_COLORS, DOORS, WINDOWS } from "./design.js";
@@ -408,6 +408,8 @@ export function facadeProSVG(m, side, { title } = {}) {
       const ord = pr.map((p, k) => [p, q[k]]).sort((x, y) => x[0][1] - y[0][1]), lo = ord[0][0], hi = ord.at(-1)[0];
       if (Math.hypot(hi[0] - lo[0], hi[1] - lo[1]) < 200) continue;
       const dn = Math.min(...q.map(depth)) - 10;
+      const taet = flat && (roof.overhang ?? 400) <= 60;   // facaden går helt op til en tynd kapsel
+      if (taet) { const L0 = Math.min(lo[0], hi[0]), L1 = Math.max(lo[0], hi[0]), z = Math.max(lo[1], hi[1]); items.push({ d: dn, draw: () => P.push(`<rect x="${L0.toFixed(0)}" y="${Y(z + tR).toFixed(0)}" width="${(L1 - L0).toFixed(0)}" height="${(tR + 100).toFixed(0)}" fill="${wallFill}"/><path d="M${L0.toFixed(0)} ${Y(z - 100).toFixed(0)}V${Y(z + tR).toFixed(0)}M${L1.toFixed(0)} ${Y(z - 100).toFixed(0)}V${Y(z + tR).toFixed(0)}" stroke="#1d1d1d" stroke-width="20"/><rect class="kapsel" x="${(L0 - 30).toFixed(0)}" y="${Y(z + tR + 40).toFixed(0)}" width="${(L1 - L0 + 60).toFixed(0)}" height="90" fill="#3a3c3e" stroke="#1d1d1d" stroke-width="8"/>`) }); continue; }
       items.push({ d: dn, draw: () => P.push(`<polygon points="${pts([lo, hi, [hi[0], hi[1] + tR], [lo[0], lo[1] + tR]])}" fill="${roofFill}" stroke="#1d1d1d" stroke-width="16"/>`,
         `<line x1="${lo[0].toFixed(0)}" y1="${Y(lo[1] + 20).toFixed(0)}" x2="${hi[0].toFixed(0)}" y2="${Y(hi[1] + 20).toFixed(0)}" stroke="#f4f1ea" stroke-width="60"/>`) });
     }
@@ -507,7 +509,7 @@ export function sitePlanSVG(m, { title = "Situationsplan", project = "Jarvis-pro
   const g = m.site?.grundPts || [], ud = m.site?.udhuse || [], ob = outerBox(m), kl = m.site?.kloak, U = udeplan(m);
   const all = [...g, ...ud.flatMap((u) => u.pts), ...siteParts(m).flatMap((e) => [[e.x0, e.y0], [e.x1, e.y1]]), [ob.minX, ob.minY], [ob.maxX, ob.maxY], ...(U.have ? [[U.ramme.x0, U.ramme.y0], [U.ramme.x1, U.ramme.y1]] : []), ...(kl?.ledninger || []).flatMap((l) => l.pts), ...(kl?.broende || []).map((b) => [b.x, b.y])];
   const minX = Math.min(...all.map((p) => p[0])), maxX = Math.max(...all.map((p) => p[0])), minY = Math.min(...all.map((p) => p[1])), maxY = Math.max(...all.map((p) => p[1]));
-  const k = Math.max(1, Math.max(maxX - minX, maxY - minY) / 30000), fs = 380 * k, lw = 25 * k, pad = 3500 * k, tbH = (U.have ? 4700 : 3200) * k;
+  const k = Math.max(1, Math.max(maxX - minX, maxY - minY) / 30000), fs = 480 * k, lw = 25 * k, pad = 3500 * k, tbH = (U.have ? 13 : 9) * fs;
   const Y = (y) => -y, P = (p) => `${p[0].toFixed(0)},${Y(p[1]).toFixed(0)}`;
   const parts = [];
   if (g.length) parts.push(`<polygon points="${g.map(P).join(" ")}" fill="#f2f7ee" stroke="#c0392b" stroke-width="${lw * 1.6}" stroke-dasharray="${lw * 14} ${lw * 6}"/>`);
@@ -554,11 +556,22 @@ export function sitePlanSVG(m, { title = "Situationsplan", project = "Jarvis-pro
   const tx = vb.x + pad * 0.5, ty = vb.y + vb.h - tbH + pad * 0.2, dk = (n, d = 1) => Number(n).toFixed(d).replace(".", ",");
   const lines = [`${title} · 1:200`, project, m.site?.adresse || "", `Grund ${grundA ? dk(grundA, 0) + " m²" : "ukendt"} · bebygget ca. ${dk(husA + udA, 0)} m²${grundA ? ` · ${dk(((husA + udA) / grundA) * 100)} %` : ""}`,
     kl ? `Kloak (fra byggesagsarkivet): brun = spildevand, blå stiplet = regnvand, ○ = brønd, × = stik${kl.note ? " – " + kl.note : ""}` : "",
-    U.have ? `Udearealer: ${U.dele.map((e) => `${e.navn.toLowerCase()} ${dk(e.areal)} m² ${UDEMAT[e.mat] ? UDEMAT[e.mat].navn.toLowerCase() : ""}`.trim()).join(" · ")}${U.traeer.length ? ` · ${U.traeer.length} træer (${[...new Set(U.traeer.map((q) => q.navn.toLowerCase()))].join(", ")})` : ""}` : "",
     U.have && !g.length ? "Haven er vist i et antaget udsnit – hent adressen for at få det rigtige skel" : "",
     dist.length ? `Mindste afstand til skel: ${dk(dist[0].d / 1000)} m ${m.meta?.objekt?.slags === "ude" ? "(BR18: nærmere skel end 2,5 m er der særlige krav til højde og længde)" : "(BR18: min. 2,5 m – ellers særlige krav til højde og facader)"}` : "Skel ukendt – hent huset via Ejendomsmappen", `Dato ${date.toLocaleDateString("da-DK")}`].filter(Boolean);
   const tb = `<g font-family="Inter, Arial, sans-serif">${lines.map((t, i) => `<text x="${tx.toFixed(0)}" y="${(ty + fs * (1.3 + i * 1.35)).toFixed(0)}" font-size="${fs * (i ? 0.85 : 1.1)}" font-weight="${i ? 400 : 700}" fill="#222">${t.replace(/[<&>]/g, "")}</text>`).join("")}</g>`;
+  // Målestok som streg (holder også, når arket skaleres) og signaturer med de rigtige materialer
+  const sx = tx, sy = ty - fs * 0.55, b5 = 5000, streg = `<g class="maalstok" font-size="${fs * 0.7}" fill="#222" text-anchor="middle">${[0, 1, 2, 3].map((i) => `<rect x="${(sx + (i * b5) / 2).toFixed(0)}" y="${(sy - fs * 0.25).toFixed(0)}" width="${b5 / 2}" height="${(fs * 0.25).toFixed(0)}" fill="${i % 2 ? "#fff" : "#222"}" stroke="#222" stroke-width="${lw * 0.7}"/>`).join("")}${[0, 5, 10].map((v) => `<text x="${(sx + v * 1000).toFixed(0)}" y="${(sy - fs * 0.5).toFixed(0)}">${v}${v === 10 ? " m" : ""}</text>`).join("")}</g>`;
+  let sign = "";
+  if (U.have) {
+    const lx = vb.x + vb.w * 0.6, sw = fs * 1.7, sh = fs * 0.85, R = [], tekst = (s) => String(s).replace(/[<&>]/g, "");
+    U.dele.forEach((e, i) => { const M = UDEMAT[e.mat], pid = `sig${i}`; R.push([(x, y) => `${M ? `<defs>${udePattern(pid, e.mat)}</defs>` : ""}<rect x="${x}" y="${y}" width="${sw}" height="${sh}" fill="${M ? `url(#${pid})` : "#ddd"}" stroke="#333" stroke-width="${lw * 0.6}"/>`, `${e.navn}${M ? `, ${M.navn.toLowerCase()}` : ""} · ${dk(e.areal)} m²`]); });
+    if (U.bede.length) R.push([(x, y) => bedSVG({ x0: x, x1: x + sw, y0: -(y + sh), y1: -y }, Y, lw), "Bed med stauder"]);
+    if (U.haek.length) R.push([(x, y) => `<rect x="${x}" y="${y + sh * 0.2}" width="${sw}" height="${sh * 0.6}" fill="#6f8f4c"/>`, "Hæk"]);
+    if (U.traeer.length) R.push([(x, y) => `<circle cx="${x + sw / 2}" cy="${y + sh / 2}" r="${sh * 0.55}" fill="#9db985" stroke="#5f7a45" stroke-width="${lw}"/><circle cx="${x + sw / 2}" cy="${y + sh / 2}" r="${sh * 0.1}" fill="#6b4a32"/>`, `${U.traeer.length} ${U.traeer.length === 1 ? "træ" : "træer"}: ${[...new Set(U.traeer.map((q) => q.navn.toLowerCase()))].join(", ")}`]);
+    R.push([(x, y) => `<path d="M${x + sw * 0.35} ${y + sh}L${x + sw * 0.65} ${y + sh}L${x + sw / 2} ${y + sh * 0.2}Z" fill="#d0352b"/>`, "Hovedindgang"]);
+    sign = `<g class="signaturer" fill="#222"><text x="${lx.toFixed(0)}" y="${(ty + fs * 1.3).toFixed(0)}" font-size="${fs * 1.1}" font-weight="700">Signaturer</text>${R.map(([f, t], i) => { const y = Math.round(ty + fs * (1.9 + i * 1.35)); return `${f(Math.round(lx), y)}<text x="${(lx + sw + fs * 0.5).toFixed(0)}" y="${(y + sh * 0.8).toFixed(0)}" font-size="${fs * 0.85}">${tekst(t)}</text>`; }).join("")}</g>`;
+  }
   return `<svg xmlns="http://www.w3.org/2000/svg" class="cad-sheet-svg" viewBox="${vb.x.toFixed(0)} ${vb.y.toFixed(0)} ${vb.w.toFixed(0)} ${vb.h.toFixed(0)}" width="${(vb.w / 200).toFixed(0)}mm" height="${(vb.h / 200).toFixed(0)}mm" font-family="Inter, Arial, sans-serif">
     <defs><marker id="sa" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto"><circle cx="5" cy="5" r="3" fill="currentColor"/></marker></defs>
-    <rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" fill="#fff"/>${parts.join("")}${north}${tb}</svg>`;
+    <rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" fill="#fff"/>${parts.join("")}${north}${streg}${sign}${tb}</svg>`;
 }

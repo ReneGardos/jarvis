@@ -27,7 +27,7 @@ import { duplicateProject, importBuilt, newId, openProjectsSheet, projectName, r
 import { addExtension, annexModel, buildGuide, mainModel, removeExtension, roofGroups } from "./ejendom.js";
 import { annexChecks } from "./cad-annot.js";
 import { designOf, facadeOf, coverOf, windowPanes, addonPlacements, FRAME_COLORS, WINDOWS } from "./design.js";
-import { envFor, floorMat, furniture, grass, skyDome, tree, udeFlade, wallMat, wood } from "./cad-3d-parts.js";
+import { envFor, floorMat, furniture, grass, loev, skyDome, tree, udeFlade, wallMat, wood } from "./cad-3d-parts.js";
 import * as FIN from "./finishes.js";
 import * as OBJ from "./objekt.js";
 import { footArea } from "./case-folder.js";
@@ -1587,8 +1587,9 @@ function build3d(THREE, host, m, quick) {
   const UDE = OBJ.erInde(m) ? { have: false } : udeplan(m);
   if (UDE.have) {
     UDE.traeer.forEach((q, i) => { const t = tree(THREE, q.h, i + 1); t.position.set(q.x, -150, -q.y); scene.add(t); });
-    const muld = mat(0x4a3b2c, { roughness: 1 }), busk = [0x7f8f63, 0x5e7d3e, 0x8a7bb0, 0x6d8a4a].map((c) => mat(c, { roughness: 1 })), kugle = new THREE.IcosahedronGeometry(1, 1);
-    UDE.bede.forEach((q, k) => { const w = q.x1 - q.x0, d = q.y1 - q.y0, o = new THREE.Mesh(new THREE.BoxGeometry(w, 60, d), muld); o.position.set((q.x0 + q.x1) / 2, -135, -(q.y0 + q.y1) / 2); o.receiveShadow = true; o.userData.deco = true; scene.add(o); const lang = Math.max(w, d), n = Math.max(2, Math.round(lang / 480)); for (let i = 0; i < n; i++) { const s = 190 + ((i * 7 + k * 3) % 5) * 28, b = new THREE.Mesh(kugle, busk[(i + k) % 4]), u = (i + 0.5) / n; b.scale.set(s, s * 0.95, s); b.position.set(w > d ? q.x0 + w * u : (q.x0 + q.x1) / 2, -110 + s * 0.6, -(w > d ? (q.y0 + q.y1) / 2 : q.y0 + d * u)); b.castShadow = true; b.userData.deco = true; scene.add(b); } });
+    const muld = mat(0x4a3b2c, { roughness: 1 }), FARVER = [0x8f9f78, 0x64823f, 0x8f7fb8, 0x7d9a55], bunker = FARVER.map(() => []);
+    UDE.bede.forEach((q, k) => { const w = q.x1 - q.x0, d = q.y1 - q.y0, o = new THREE.Mesh(new THREE.BoxGeometry(w, 60, d), muld); o.position.set((q.x0 + q.x1) / 2, -135, -(q.y0 + q.y1) / 2); o.receiveShadow = true; o.userData.deco = true; scene.add(o); const lang = Math.max(w, d), n = Math.max(2, Math.round(lang / 380)); for (let i = 0; i < n; i++) { const s = 200 + ((i * 7 + k * 3) % 5) * 34, u = (i + 0.5) / n, side = ((i * 5) % 3 - 1) * 110; bunker[(Math.floor(i / 2) + k) % 4].push([w > d ? q.x0 + w * u : (q.x0 + q.x1) / 2 + side, -120 + s * 0.75, -(w > d ? (q.y0 + q.y1) / 2 + side : q.y0 + d * u), s]); } });
+    bunker.forEach((K, i) => { if (K.length) scene.add(loev(THREE, K, { pr: 16, str: 0.75, farve: FARVER[i], seed: i + 3 })); });
     for (const e of UDE.dele) { const h = havebord(e); if (!h) continue; const tr = mat(0x9b7650, { roughness: 0.8 }), k = (x, y, z, w, d, hh) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), tr); o.position.set(x, z + hh / 2, -y); o.castShadow = o.receiveShadow = true; o.userData.deco = true; scene.add(o); }; for (const [x0, y0, z0, x1, y1, z1] of havemoebler(h)) k((x0 + x1) / 2, (y0 + y1) / 2, z0, x1 - x0, y1 - y0, z1 - z0); }
   }
   // Tag med tykkelse – ét tag for huset og ét for en evt. tilbygning
@@ -1616,7 +1617,7 @@ function build3d(THREE, host, m, quick) {
       }
       roofParts.push(...addMesh(geomFrom(top), (coverOf(m).pattern === "pv" || rflat ? mat : (c, o) => roofMat(c, o, coverOf(m).pattern === "seam"))(coverC, { roughness: coverOf(m).pattern === "seam" || coverOf(m).pattern === "pv" ? 0.45 : 0.85, metalness: coverOf(m).pattern === "seam" ? 0.35 : 0 })));
       roofParts.push(...addMesh(geomFrom(under), mat(0xe8e2d6), false));
-      roofParts.push(...addMesh(geomFrom(side), mat(0xf4f1ea), false));
+      roofParts.push(...addMesh(geomFrom(side), mat(rflat && (rmod.roof?.overhang ?? 400) <= 60 ? facadeOf(m).color : 0xf4f1ea), false));   // fladt tag uden udhæng: facaden går helt op
       // Tagrender, nedløbsrør og rygningssten (fra tagplanen)
       if (me.marks && !rflat) {
         const V3 = (q) => new THREE.Vector3(q[0], q[2], -q[1]), up = new THREE.Vector3(0, 1, 0);
@@ -1802,7 +1803,7 @@ function build3d(THREE, host, m, quick) {
     const p = sunPosition({ n: sunSt.n, hour: sunSt.hour, lat: ll.lat, lon: ll.lon }), d = sunDir(Math.max(p.alt, 2), p.az, north);
     sun.position.set(cx + d[0] * R * 3, d[2] * R * 3, cz - d[1] * R * 3); sun.target.position.set(cx, 0, cz); sun.target.updateMatrixWorld();
     const day = Math.max(0, Math.min(1, (p.alt + 3) / 15)), night = 1 - Math.max(0, Math.min(1, (p.alt + 8) / 10)), dusk = Math.max(0, 1 - Math.abs(p.alt - 3) / 9) * (1 - night);
-    sun.intensity = 2.6 * day; sun.color.setHSL(0.09, 0.9 * (1 - day * 0.7), 0.55 + 0.4 * day); hemi.intensity = 0.12 + 0.95 * day;
+    sun.intensity = 2.6 * day; sun.color.setHSL(0.09, 0.9 * (1 - day * 0.7), 0.55 + 0.4 * day); hemi.intensity = 0.12 + 0.95 * day + 0.55 * night;   // måneskin, så huset kan ses om natten
     scene.traverse((o) => { const mt = o.material; if (mt && "envMapIntensity" in mt) mt.envMapIntensity = (mt === glassM ? 1.5 : mt.metalness > 0.2 ? 1 : 0.38) * (0.06 + 0.94 * day); });
     const bg = cNight.clone().lerp(cDay, 1 - night).lerp(cDusk, dusk * 0.7); scene.fog.color.copy(bg);
     { const u = sky.material.uniforms; u.hor.value.copy(bg); u.top.value.copy(tNight).lerp(tDay, day); u.low.value.copy(cNight).lerp(gDay, day); u.sunD.value.set(d[0], d[2], -d[1]); u.sunC.value.copy(sun.color).multiplyScalar(p.alt > -1 ? 0.35 + 0.65 * day : 0); }
