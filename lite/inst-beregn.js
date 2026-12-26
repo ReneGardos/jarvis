@@ -110,3 +110,27 @@ export function anbefalinger(m, { VT, V, vente = [], kloak, belastning } = {}) {
   if (belastning) add("El", `Hovedsikring 3 × ${belastning.hovedsikring} A, ${belastning.hpfi} HPFI type A`, `Forventet samtidig belastning er ${dk(belastning.samtidig_kW)} kW. Grupperne er fordelt jævnt på de tre faser.`, "Læg tomrør til carport eller indkørsel nu, så en ladeboks kan sættes op senere uden at grave. Overvej transientbeskyttelse i tavlen.");
   return ud;
 }
+
+// Overslagspriser inkl. materialer og montage, ekskl. moms (erfaringstal – få altid tilbud)
+const EL_PRIS = { stik: 900, bordstik: 1100, lampe: 900, afbryder: 750, kors: 950, data: 1200, roeg: 1100, udelampe: 1300, udestik: 1500, fast: 1200 };
+const EL_NAVN = { stik: "Stikkontakt med jord", bordstik: "Dobbelt stikkontakt over bordplade", lampe: "Lampeudtag i loft", afbryder: "Afbryder", kors: "Korrespondanceafbryder", data: "Data-/antenneudtag", roeg: "Røgalarm, 230 V med batteri", udelampe: "Udvendigt lampeudtag, IP44", udestik: "Udvendig stikkontakt, IP44", fast: "Fast tilslutning" };
+const sum = (rows) => ({ rows, total: rows.reduce((a, r) => a + r.beløb, 0) });
+/** Stykliste for el med overslag: hvert slags punkt, tavle, grupper, HPFI og kabler. → { rows: [{ post, mængde, enhed, pris, beløb }], total } */
+export function elStykliste(el, B = elBelastning(el)) {
+  const n = {}; for (const p of el.punkter) if (EL_PRIS[p.type]) n[p.type] = (n[p.type] || 0) + 1;
+  const rows = Object.entries(n).map(([t, a]) => ({ post: EL_NAVN[t], mængde: a, enhed: "stk", pris: EL_PRIS[t], beløb: a * EL_PRIS[t] })), tre = B.grupper.filter((g) => /^3×/.test(g.sikring)).length;
+  // kabel: fra tavlen til hvert punkt i lige linjer langs væggene, plus op og ned
+  const kabel = el.tavle ? Math.round(el.punkter.reduce((a, p) => a + (Math.abs(p.x - el.tavle.x) + Math.abs(p.y - el.tavle.y)) / 1000 * 0.45 + 1.5, 0)) : 0;
+  rows.push({ post: `Gruppetavle med ${B.grupper.length} grupper`, mængde: 1, enhed: "stk", pris: 9000 + B.grupper.length * 450, beløb: 9000 + B.grupper.length * 450 }, { post: "Fejlstrømsafbryder HPFI type A", mængde: B.hpfi, enhed: "stk", pris: 1800, beløb: B.hpfi * 1800 });
+  if (tre) rows.push({ post: "Tillæg, 400 V-tilslutning (komfur)", mængde: tre, enhed: "stk", pris: 1300, beløb: tre * 1300 });
+  if (kabel) rows.push({ post: "Installationskabel i rør, 1,5–2,5 mm²", mængde: kabel, enhed: "m", pris: 45, beløb: kabel * 45 });
+  return sum(rows);
+}
+/** Stykliste for vand og varme med overslag. */
+export function vvsStykliste(V) {
+  const t = V.vand.tapsteder.length, m = Math.round(V.vand.m.kv + V.vand.m.vv), g = V.varme.system === "gulv", A = Math.round(V.varme.rum.reduce((a, r) => a + r.areal, 0)), kr = V.varme.rum.reduce((a, r) => a + (r.kredse || 0), 0), rad = V.varme.punkter.filter((p) => p.type === "radiator").length;
+  const rows = [{ post: "Tapsted tilsluttet (ventiler, armaturtilslutning)", mængde: t, enhed: "stk", pris: 1800, beløb: t * 1800 }, { post: "Rør-i-rør PEX 15 mm, koldt og varmt", mængde: m, enhed: "m", pris: 160, beløb: m * 160 }, { post: "Fordelerrør til brugsvand med skab", mængde: 1, enhed: "stk", pris: 7500, beløb: 7500 }, { post: "Stikledning Ø32 PE i jord", mængde: Math.max(1, Math.round(V.vand.m.stik)), enhed: "m", pris: 900, beløb: Math.max(1, Math.round(V.vand.m.stik)) * 900 }];
+  if (g) rows.push({ post: "Gulvvarmeslange 16 mm, udlagt", mængde: Math.round(V.varme.m), enhed: "m", pris: 55, beløb: Math.round(V.varme.m) * 55 }, { post: `Gulvvarmefordeler med ${kr} kredse, styring og rumtermostater`, mængde: 1, enhed: "stk", pris: 8000 + kr * 1400, beløb: 8000 + kr * 1400 });
+  else rows.push({ post: "Radiator med termostatventil, monteret", mængde: rad, enhed: "stk", pris: 4200, beløb: rad * 4200 }, { post: "Varmerør, frem og retur", mængde: Math.round(V.varme.m), enhed: "m", pris: 220, beløb: Math.round(V.varme.m) * 220 });
+  void A; return sum(rows);
+}

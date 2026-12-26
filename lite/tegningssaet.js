@@ -11,7 +11,7 @@ import { finishOf, GULVE, VAEGGE } from "./finishes.js";
 import { oversigt, typeArk } from "./vaegtype-ret.js";
 import { kloakPlanSVG, sewerProposal } from "./kloak.js";
 import { situationsplanSVG } from "./situationsplan.js";
-import { anbefalinger, elBelastning, profilSVG, tavleSVG, ventetid } from "./inst-beregn.js";
+import { anbefalinger, elBelastning, elStykliste, profilSVG, tavleSVG, ventetid, vvsStykliste } from "./inst-beregn.js";
 import { elPlan, installSVG, ventPlan } from "./install.js";
 import { vvsPlan, vvsSVG } from "./vvs.js";
 import { ansoegningsData, ansoegningsStatus, ansoegningsTjek, BYGGERET, KAPITLER } from "./ansoegning.js";
@@ -108,7 +108,9 @@ export function foundationSVG(m) {
   for (const f of F) { const g = wallGeom(f), h = f.sokkel / 2; for (const q of [1, -1]) s += `<line x1="${(f.x1 + g.nx * h * q - g.ux * h * 0).toFixed(0)}" y1="${(-(f.y1 + g.ny * h * q)).toFixed(0)}" x2="${(f.x2 + g.nx * h * q).toFixed(0)}" y2="${(-(f.y2 + g.ny * h * q)).toFixed(0)}" stroke="#1b1d21" stroke-width="16"/>`; }
   for (const r of detectRooms(m, 100).slice(0, 14)) if (r.area > 4) s += `<text x="${r.lx.toFixed(0)}" y="${(-r.ly).toFixed(0)}" font-size="${fs * 0.72}" text-anchor="middle" fill="#8a8f96">${esc(r.name)}</text>`;
   s += maal([b.minX, b.maxY], [b.maxX, b.maxY], 1100, Math.round(b.w), fs) + maal([b.minX, b.minY], [b.minX, b.maxY], 1100, Math.round(b.d), fs);
-  const n = [`Stribefundament ${F0.bredde} × ${F0.top - F0.bund} mm, beton`, `Sokkel ${F0.sokkel} mm letklinkerblokke`, `Underkant fundament kote ${dk(F0.bund / 1000, 2)} m (gulv = 0,00)`, "Bærende indervægge: fundament vurderes af ingeniør"];
+  // Gennemføringer til afløb: udsparinger, der skal med i støbningen
+  const gf = m.site?.kloak?.gennem || []; gf.forEach((q, i) => (s += `<rect x="${q.x - 170}" y="${-q.y - 170}" width="340" height="340" fill="#fff" stroke="#8a5a2b" stroke-width="30" transform="rotate(45 ${q.x} ${-q.y})"/><text x="${q.x + 330}" y="${-q.y + 80}" font-size="${fs * 0.8}" fill="#5b3a1a" font-weight="700">G${i + 1}</text>`));
+  const n = [`Stribefundament ${F0.bredde} × ${F0.top - F0.bund} mm, beton`, `Sokkel ${F0.sokkel} mm letklinkerblokke`, `Underkant fundament kote ${dk(F0.bund / 1000, 2)} m (gulv = 0,00)`, "Bærende indervægge: fundament vurderes af ingeniør", ...gf.map((q, i) => `G${i + 1}: gennemføring Ø110 til afløb (${q.rum}), bundkote ${dk(q.bk, 2)} – føringsrør støbes i`)];
   n.forEach((t, i) => (s += `<text x="${b.minX}" y="${-b.minY + 1000 + i * fs * 1.5}" font-size="${fs}" fill="#222">${esc(t)}</text>`));
   return SV(b.minX - 1900, -b.maxY - 1900, b.maxX + 900, -b.minY + 1000 + n.length * fs * 1.5, s);
 }
@@ -207,10 +209,13 @@ export function drawingSet(m, { date = new Date(), foto = [], images = true, kun
     if (raad?.length) { const ombryd = (t, n = 118) => { const ud = []; let l = ""; for (const o of String(t).split(" ")) { if ((l + " " + o).length > n) { ud.push(l); l = o; } else l = l ? l + " " + o : o; } if (l) ud.push(l); return ud; }; let y = F.y + 6, sv = T(F.x, y, "Valgte løsninger og begrundelse", { size: 4.2, bold: true }); y += 5;
       for (const a of raad) { y += 7; sv += T(F.x, y, `${a.fag}: ${a.valg}`, { size: 3.4, bold: true }); for (const l of ombryd(a.hvorfor, 150)) { y += 4.6; sv += T(F.x + 2, y, l, { size: 2.8 }); } if (a.alternativ) for (const [i, l] of ombryd("Alternativ: " + a.alternativ, 150).entries()) { y += 4.6; sv += T(F.x + 2, y, l, { size: 2.8, fill: "#555" }); void i; } }
       if (V?.varme.VT) { y += 9; sv += T(F.x, y, "Forudsætninger for varmetabet", { size: 3.4, bold: true }); for (const l of V.varme.VT.forudsaetninger) { y += 4.6; sv += T(F.x + 2, y, l, { size: 2.8 }); } }
-      sv += T(F.x, F.y + F.h - 3, "Løsningerne er valgt ud fra tegningen og er et forslag. Den endelige projektering og dimensionering laver de autoriserede fagfolk.", { size: 2.6, fill: "#a33" }); add("I-06", "Løsninger og forudsætninger", sv); }
+      const kol = [{ t: "Post", w: 96 }, { t: "Mængde", w: 20, r: 1 }, { t: "", w: 12 }, { t: "Kr./enhed", w: 24, r: 1 }, { t: "Beløb kr.", w: 28, r: 1 }], rk = (L) => [...L.rows.map((r) => [r.post, dk(r.mængde, 0), r.enhed, dk(r.pris, 0), dk(r.beløb, 0)]), { bold: true, c: ["I alt ekskl. moms (overslag)", "", "", "", dk(L.total, 0)] }];
+      const s1 = B && sikker("Stykliste el", () => elStykliste(el, B)), s2 = V && sikker("Stykliste VVS", () => vvsStykliste(V));
+      if (s1 || s2) { const a = s1 ? tabel(F.x, F.y + 2, kol, rk(s1), { titel: "Stykliste – el", rk: 5 }) : null, b2 = s2 ? tabel(F.x + 196, F.y + 2, kol, rk(s2), { titel: "Stykliste – vand og varme", rk: 5 }) : null; add("I-06", "Styklister, el og VVS", (a?.svg || "") + (b2?.svg || "") + T(F.x, F.y + F.h - 3, "Overslag med materialer og montage ud fra erfaringstal, ekskl. moms. Kloak står på afløbsplanen. Få altid tilbud fra autoriserede installatører.", { size: 2.6, fill: "#a33" })); }
+      sv += T(F.x, F.y + F.h - 3, "Løsningerne er valgt ud fra tegningen og er et forslag. Den endelige projektering og dimensionering laver de autoriserede fagfolk.", { size: 2.6, fill: "#a33" }); add("I-07", "Løsninger og forudsætninger", sv); }
   }
   // Konstruktion
-  const fu = placer([{ svg: foundationSVG(m), titel: "Fundamentsplan" }]); if (fu) add("K-10", "Fundamentsplan", fu.svg, fu.skala);
+  const fu = placer([{ svg: foundationSVG(mk || m), titel: "Fundamentsplan" }]); if (fu) add("K-10", "Fundamentsplan", fu.svg, fu.skala);
   const sp = sikker("Spærplan", () => rafterSVG(m)); if (sp) { const p = placer([{ svg: sp, titel: "Tag- og spærplan" }]); if (p) { const d = K.spaer.dele.flatMap((x) => x.laengder.map((l) => [`Del ${x.del + 1}`, x.type === "flat" ? "Bjælke" : "Spær", `${dk(l.L / 1000, 2)} m`, l.antal])); add("K-20", "Tag- og spærplan", p.svg, p.skala); A.at(-1).spaer = d; } } else mangler.push("Spærplan: tagets omrids kan ikke læses (skrå eller åbne ydervægge)");
   const tr = trussSVG(m), sl = (K.spaer?.dele || []).flatMap((x) => x.laengder.map((l) => [`Del ${x.del + 1}`, { gable: "Sadeltag", hip: "Valm", mono: "Ensidigt", flat: "Fladt" }[x.type], `${dk(l.L / 1000, 2)} m`, `${x.haeldning}°`, l.antal]));
   if (sl.length) { const p = tr && placer([{ svg: tr, titel: "Gitterspær, princip" }], { box: { x: F.x + 150, y: F.y, w: F.w - 150, h: F.h } }), t1 = tabel(F.x, F.y + 4, [{ t: "Del", w: 24 }, { t: "Type", w: 32 }, { t: "Længde", w: 28, r: 1 }, { t: "Hældning", w: 26, r: 1 }, { t: "Antal", w: 20, r: 1 }], sl.slice(0, 26), { titel: "Spærliste" }), l = K.last, y2 = F.y + t1.h + 14;

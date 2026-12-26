@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { elPlan, ventPlan, installSVG } from "../install.js";
+import { elPlan, elRet, ventPlan, installSVG } from "../install.js";
 import { houseFromDossier } from "../ejendom.js";
 import { vvsPlan, vvsSVG } from "../vvs.js";
 import { omrids, rumAf, sanitet } from "../inst-grund.js";
@@ -9,7 +9,7 @@ import { ansoegningsData, ansoegningsStatus, ansoegningsTjek } from "../ansoegni
 import { drawingSet } from "../tegningssaet.js";
 import { demoHouse } from "../cad.js";
 import { situationsplanSVG } from "../situationsplan.js";
-import { anbefalinger, elBelastning, KLIMA, laengdeprofil, profilSVG, tavleSVG, varmetab, ventetid } from "../inst-beregn.js";
+import { elStykliste, vvsStykliste, anbefalinger, elBelastning, KLIMA, laengdeprofil, profilSVG, tavleSVG, varmetab, ventetid } from "../inst-beregn.js";
 
 const X = 520000, Y = 6220000;
 const hus = (year) => houseFromDossier({ adresse: { adresse: "Testvej 1", x: X + 5, y: Y - 3 }, bygninger: [{ anvendelse: "Fritliggende enfamiliehus", bebygget_m2: 162, bolig_m2: 150, etager: 1, opfoert: year, tag: "Tegl", varme: "Fjernvarme" }],
@@ -122,4 +122,24 @@ test("ventetid på varmt vand, el-belastning med faser, tavleskema, længdeprofi
   const A = anbefalinger(m, { VT: V.varme.VT, V, vente: vt, kloak: k, belastning: B }); assert.match(A.find((a) => a.fag === "Varmekilde").valg, /fjernvarme/i); assert.match(A.find((a) => a.fag === "Vand").valg, /uden cirkulation/); assert.ok(A.some((a) => a.fag === "Regnvand") && A.some((a) => a.fag === "El"));
   assert.match(anbefalinger({ ...m, meta: { ...m.meta, varme: "" } }, { VT: V.varme.VT, V: { varme: { kilde: "" } } }).find((a) => a.fag === "Varmekilde").valg, /varmepumpe/);
   const nr = drawingSet(m, { images: false }).ark.map((a) => a.nr); for (const x of ["A-41", "I-05", "I-06"]) assert.ok(nr.includes(x), x);
+});
+
+test("el-planen kan rettes med hånden: fjern, flyt, sæt ny, og gå tilbage til forslaget", () => {
+  let m = hus(1975); const e0 = elPlan(m), st = e0.punkter.find((p) => p.type === "stik" && p.rum === "Stue"), la = e0.punkter.find((p) => p.type === "lampe" && p.rum === "Stue");
+  assert.equal(new Set(e0.punkter.map((p) => p.id)).size, e0.punkter.length); assert.equal(e0.rettet, 0);
+  m = elRet(m, { type: "slet", id: st.id }); assert.equal(elPlan(m).total.stik, e0.total.stik - 1);
+  m = elRet(m, { type: "ny", punkt: { type: "stik", x: 9000, y: 6000 } }); const e1 = elPlan(m), ny = e1.punkter.find((p) => p.egen);
+  assert.equal(e1.total.stik, e0.total.stik); assert.equal(ny.rum, "Stue"); assert.ok(ny.x === 9000 && ny.y < 5000, "stikket sætter sig på nærmeste væg");   // væggen mod gangen
+  m = elRet(m, { type: "flyt", id: la.id, x: la.x + 400, y: la.y }); const e2 = elPlan(m); assert.equal(e2.punkter.find((p) => p.id === la.id).x, la.x + 400); assert.ok(e2.traek.some(([, b]) => b[0] === la.x + 400)); assert.equal(e2.rettet, 3);
+  m = elRet(m, { type: "flyt", id: ny.id, x: 12000, y: 6000 }); assert.ok(elPlan(m).punkter.find((p) => p.id === ny.id).x > 11000);
+  m = elRet(m, { type: "slet", id: ny.id }); assert.equal(elPlan(m).punkter.some((p) => p.egen), false);
+  assert.match(installSVG(m, elPlan(m), null, { lag: { el: true } }), new RegExp(`data-pid="${la.id}"`));
+  const tilbage = elPlan(elRet(m, { type: "nulstil" })); assert.equal(tilbage.rettet, 0); assert.equal(tilbage.total.stik, e0.total.stik);
+});
+
+test("styklister for el og VVS, og gennemføringer på fundamentsplanen", () => {
+  const m = skel(hus(1975)), el = elPlan(m), s1 = elStykliste(el), V = vvsPlan(m), s2 = vvsStykliste(V), g = vvsStykliste(vvsPlan(m, { varme: "gulv" }));
+  assert.equal(s1.rows.find((r) => /^Stikkontakt med jord/.test(r.post)).mængde, el.punkter.filter((p) => p.type === "stik").length); assert.equal(s1.total, s1.rows.reduce((a, r) => a + r.beløb, 0)); assert.ok(s1.total > 60000 && s1.total < 250000, String(s1.total));
+  assert.ok(s2.rows.some((r) => /Radiator/.test(r.post)) && g.rows.some((r) => /Gulvvarmeslange/.test(r.post)) && s2.rows.every((r) => r.beløb === r.mængde * r.pris));
+  const ark = drawingSet(m, { images: false }).ark; assert.match(ark.find((a) => a.nr === "K-10").svg, /G1: gennemføring Ø110/); assert.match(ark.find((a) => a.nr === "I-06").svg, /Stykliste – el/); assert.match(ark.find((a) => a.nr === "I-07").svg, /Valgte løsninger/);
 });
