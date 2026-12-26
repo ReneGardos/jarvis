@@ -271,7 +271,7 @@ export function runHus(m, ops) {
   const gjort = [], fejl = [];
   for (const op of ops) {
     if (op.op === "nyt_rum") { if (m.levels) { fejl.push("Jeg kan ikke lægge et ekstra rum til et hus i to etager endnu. Beskriv huset igen med det ekstra rum, eller del et rum under Plan."); continue; } if (!urørt(m)) { fejl.push("Der er rettet i huset i hånden, så jeg kan ikke lægge et rum til uden at lave planen om. Sig “ret huset selv” for at gøre det i Tegning."); continue; }
-      const type = Object.keys(ROOM_TYPES).find((k) => ROOM_TYPES[k].navn.toLowerCase() === op.navn.toLowerCase()), p = { ...m.program, bredde: 0, dybde: 0, rum: [...m.program.rum, { navn: op.navn, ...(type ? { type } : {}), ...(op.m2 ? { m2: op.m2 } : {}) }] }, n = husSomFoer(normalizeProgram(p), m); m = { ...applyBuild(n, m.build || {}), roof: m.roof, wallHeight: m.wallHeight, ...(m.floors ? { floors: m.floors } : {}), ...(m.meta ? { meta: m.meta } : {}) }; gjort.push(`${op.navn} lagt til – huset er nu ${dk(husMaal(m).m2, 1)} m²`); continue; }
+      const type = Object.keys(ROOM_TYPES).find((k) => ROOM_TYPES[k].navn.toLowerCase() === op.navn.toLowerCase()), p = { ...m.program, bredde: 0, dybde: 0, rum: [...m.program.rum, { navn: op.navn, ...(type ? { type } : {}), ...(op.m2 ? { m2: op.m2 } : {}) }] }, n = husSomFoer(normalizeProgram(p), m); m = { ...applyBuild(n, m.build || {}), roof: m.roof, wallHeight: m.wallHeight, ...(m.floors ? { floors: m.floors } : {}), ...(m.meta || n.meta ? { meta: { ...(m.meta || {}), retning: n.meta?.retning } } : {}) }; gjort.push(`${op.navn} lagt til – huset er nu ${dk(husMaal(m).m2, 1)} m²`); continue; }
     const r = applyOp(m, op); if (r.fejl) fejl.push(r.fejl); else { m = r.m; gjort.push(r.tekst); }
   }
   return { m, gjort, fejl };
