@@ -1,6 +1,6 @@
 # Changelog
 
-## App v451 – Fjernsyn: cast med ét tryk, og fjernsynet husker dig
+## App v452 – Fjernsyn: cast med ét tryk, udvidet skærm, og fjernsynet starter selv
 - **Cast-knappen** står nu altid i topbjælken. Ét tryk viser den side, du står på, på fjernsynet og åbner fjernbetjeningen. Har du flere fjernsyn, vælger du på en liste, og en grøn prik viser, hvilke der er tændt.
 - **Fjernsynet starter selv – uden kode:** cast-listen viser også de fjernsyn, hjemmebasen har fundet (Chromecast/Google TV, LG og Samsung), og de computere, du har forbundet under Styring. Vælg et, så åbner det Jarvis og er forbundet med det samme – også fra iPhone. I Chrome på Android og computer kan du desuden vælge en Chromecast direkte i Chromes egen liste. Kræver Jarvis til Mac 1.7.2 på hjemmebasen (den opdaterer sig selv).
 - **Udvidet skærm:** træk et billede, en fil, et link eller markeret tekst ud til kanten af skærmen, og slip – så vises det på fjernsynet. Virker på telefon, iPad og computer.
@@ -8,6 +8,10 @@
 - **Flere kan styre samtidig:** telefonen, iPad'en og computeren kan være forbundet til det samme fjernsyn på én gang.
 - **Fjernsynet husker sit login i 30 dage** i stedet for 12 timer. Gem Jarvis-siden som bogmærke eller startside på fjernsynet: så skal koden kun skrives første gang.
 
+## v451 – Chatten på iPad: ingen blank side, sidste svar står lige over skrivefeltet
+
+- **Rettet:** Rapporterne fra iPad'en viste ca. 1.400 px tom plads under sidste svar. Pladsen blev målt mod skærmen, og Safari melder skrivefeltet en hel skærmhøjde for højt oppe, lige når chatten åbner. Nu måles den inde i skrivefeltet selv.
+- Browsertesten efterligner Safaris fejlmåling: 861 px tomt med den gamle kode, 17 px med den nye.
 ## App v450 – Tegning: flere detaljer ude, inde og i planen
 - **Huset udefra:** vinduer med rammer, fuger, greb og sålbænk med fald, døre efter den dørtype og farve, du har valgt i Design, rendejern, rørbærere og rygningssten.
 - **Indenfor:** fyldningsdøre med gerigter og greb, vinduesplader, gardiner, rullegardin i badet, afbrydere og billeder på væggen.
