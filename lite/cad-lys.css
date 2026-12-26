@@ -50,3 +50,5 @@ body[data-tab="tegning"] .dock .fab, body[data-tab="tegning"] .dock .fab svg { c
 body .cad-app.ws .tvis-hero .btn:not(.sub) { background: #fff; color: #12171e; }
 .ws .cd-btn b { line-height: 24px; text-align: center; }
 .ws .v3d-pad button { color: var(--text); }
+/* iPad på højkant: navnet på siden skal kunne læses, så knapper, der også ligger i søgefeltet, viger på undersiderne */
+@container ws (min-width: 700px) and (max-width: 999px) { .ws[data-side] .ws-top :is(.nv-bl, .ws-adr, .ws-askbtn, .ws-holo) { display: none; } .ws[data-side] .nv-titel { flex: none; } }
