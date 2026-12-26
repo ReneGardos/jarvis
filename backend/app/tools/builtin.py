@@ -484,6 +484,12 @@ from app.tools.vision import register as register_vision  # noqa: E402
 register_vision(reg)
 
 
+# ---------------- Teknik (app/engineering) ----------------
+from app.tools.engineering import register as register_engineering  # noqa: E402
+
+register_engineering(reg)
+
+
 # SUCCESS MARKETING: medarbejdernes værktøjer (app/marketing/tools.py)
 from app.marketing.tools import register as register_marketing  # noqa: E402
 

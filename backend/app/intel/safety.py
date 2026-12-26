@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import re
 from urllib.parse import urlparse
@@ -82,7 +83,7 @@ def allowed_type(content_type: str) -> bool:
     return not ct or ct.startswith(_TEXT_TYPES)
 
 
-async def fetch_original(url: str, max_chars: int = 12000, client=None) -> dict:
+async def fetch_original(url: str, max_chars: int = 12000, client=None, max_bytes: int = MAX_FETCH_BYTES) -> dict:
     """Henter den oprindelige kilde sikkert og returnerer ren tekst. Kaster PermissionError/ValueError ved afvisning."""
     import httpx
 
@@ -110,7 +111,7 @@ async def fetch_original(url: str, max_chars: int = 12000, client=None) -> dict:
                 buf = bytearray()
                 async for chunk in r.aiter_bytes():
                     buf += chunk
-                    if len(buf) > MAX_FETCH_BYTES:
+                    if len(buf) > max_bytes:
                         break
                 enc = r.encoding or "utf-8"
                 break
@@ -119,10 +120,10 @@ async def fetch_original(url: str, max_chars: int = 12000, client=None) -> dict:
     finally:
         if own:
             await c.aclose()
-    data = bytes(buf[:MAX_FETCH_BYTES])
+    data = bytes(buf[:max_bytes])
     if "pdf" in ctype or data[:5] == b"%PDF-":
         from app.documents.parsers import parse_bytes
-        return {"url": url, "title": url.rsplit("/", 1)[-1], "text": parse_bytes(data, "application/pdf", "kilde.pdf")[:max_chars], "type": "pdf"}
+        return {"url": url, "title": url.rsplit("/", 1)[-1], "text": (await asyncio.to_thread(parse_bytes, data, "application/pdf", "kilde.pdf"))[:max_chars], "type": "pdf"}
     raw = data.decode(enc, errors="replace")
     if "html" in ctype or raw.lstrip()[:15].lower().startswith(("<!doctype", "<html")):
         title, text = html_to_text(raw)

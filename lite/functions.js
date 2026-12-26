@@ -308,6 +308,7 @@ export const CHAT_FUNCTIONS = [
   { cat: "Web, apps og kode", id: "artifact", kind: "ask", icon: "layers", label: "Byg en side live", sub: "Vises ved siden af chatten", text: "Byg en side der " },
   { cat: "Web, apps og kode", id: "images", kind: "view", icon: "image", label: "Billeder", sub: "Redigér, beskær og komprimér" },
   { cat: "Research", id: "intel_research", kind: "ask", icon: "globe", label: "Grundig research", sub: "Mange kilder med kildekontrol", text: "Lav grundig research om " },
+  { cat: "Research", id: "teknik", kind: "view", icon: "gear", label: "Teknik", sub: "Genkend, forstå og reparér en ting" },
   { cat: "Research", id: "intel", kind: "view", icon: "compass", label: "Intelligence Center", sub: "Rapporter og vidensgraf" },
 
   // Agenter og Jarvis
