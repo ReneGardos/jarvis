@@ -20,6 +20,9 @@ async def run(b, name, w, h, touch):
     # Tegninger åbner som oversigt, og alle miniaturer er rigtige billeder
     await tryk(".ws-modes [data-mode='docs']"); assert await pane() == "docs0"; n = await page.locator(".nv-kort").count(); assert n >= 7
     await page.wait_for_function("n => document.querySelectorAll('#cadDocs .nv-ark.klar').length === n", arg=n, timeout=60000); await page.wait_for_timeout(350); await shot("tegninger")
+    for _ in range(25):   # markøren glider; på en langsom maskine tager det længere end de 280 ms
+        if await ev("document.querySelector('.nv-flyt').getAnimations().length") == 0: break
+        await page.wait_for_timeout(200)
     m = await ev("(() => { const a = document.querySelector('.nv-flyt').getBoundingClientRect(), b = document.querySelector('.ws-modes [aria-selected=true]').getBoundingClientRect(); return Math.abs(a.left - b.left) + Math.abs(a.width - b.width) + Math.abs(a.top - b.top); })()"); assert m < 3, (name, "markøren sidder forkert", m)
     await tryk(".nv-kort[data-til='facader']"); assert await pane() == "facader"; await page.wait_for_timeout(300)
     if not bred:

@@ -46,7 +46,7 @@ export function skarp(THREE, renderer, scene, cam, { sun, hemi, optaget = () => 
     raf = 0; if (doed || optaget() || document.hidden) return stop();
     if (n === 0) { klar(); levende(); tid = 0; } else tid += nu - sidst;
     sidst = nu;
-    if (n === 6 && tid / 6 > 110) { langsom = true; return stop(); }   // en langsom maskine beholder det almindelige billede
+    if (n > 0 && n <= 6 && tid > 700) { langsom = true; return stop(); }   // en langsom maskine beholder det almindelige billede
     etLag(n++); if (n >= 8) frem(Math.min(1, (n - 7) / 22));
     if (n < (inde() ? lag * 2 : lag)) raf = requestAnimationFrame(videre); else efter();
   };
