@@ -2,7 +2,9 @@
 // Det er pynt, som en fotograf ville stille det op. Det står ikke på tegningerne og ændrer ikke projektet.
 import { wallGeom } from "./cad.js";
 import { CATALOG } from "./cad-items.js";
-import { itemsOn } from "./levels.js";
+import { itemsOn, levelView } from "./levels.js";
+import { wallSkins } from "./finishes.js";
+import { drej } from "./foto-rum.js";
 import { roer } from "./foto-detaljer.js";
 
 const KASSE = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
@@ -57,8 +59,15 @@ export function indretningsstil(m0, n, step, rum) {
       if (it.type === "sofabord") { const t = z0 + it.h + 7; for (const [i, [w, d, h, mt]] of [[270, 200, 28, "s_papir"], [240, 180, 24, "s_ler"]].entries()) ud.push([mt, kasse(P, -it.w * 0.22 - w / 2 + i * 8, -d / 2, t + (i ? 28 : 0), -it.w * 0.22 + w / 2 + i * 8, d / 2, t + (i ? 28 : 0) + h)]); ud.push(...vase(P(it.w * 0.2, 0, t))); }
       if (/^(?:seng2|seng160|seng140|seng1)$/.test(it.type)) { const a = vaegBag(it, 1000); if (a != null) billede(it, 0, 1000, 700, z0 + 1280, a, F2); }
       if (/^(?:spisebord|spisebord4|spisebord8|rundbord)$/.test(it.type)) { ud.push(...vase(P(0, 0, z0 + it.h + 7))); }
+      if (it.type === "koekken") { const t = z0 + 912; ud.push(["s_ramme", kasse(P, it.w * 0.02, -it.d / 2 + 60, t, it.w * 0.02 + 330, -it.d / 2 + 82, t + 430)], ["s_ramme", kasse(P, it.w * 0.02 + 210, -it.d / 2 + 88, t, it.w * 0.02 + 450, -it.d / 2 + 108, t + 310)]); for (const [i, mt] of ["s_oliven", "s_vase", "s_ler"].entries()) ud.push([mt, drej(P(it.w * 0.02 - 90 - i * 95, -it.d / 2 + 110, t), i === 0 ? [[0, 34], [190, 34], [235, 13], [290, 13], [291, 2]] : [[0, 38], [130 - i * 20, 42], [132 - i * 20, 2]], 18)]); }
+      if (it.type === "koekkenoe") ud.push(["s_vase", drej(P(-it.w * 0.2, 0, z0 + 908), [[0, 60], [12, 70], [50, 140], [82, 172], [80, 164], [48, 130], [16, 50], [14, 2]], 26)], ...[[0, 0, 0], [70, 30, 1], [-62, 48, 2], [10, -72, 0], [-30, -10, 3]].map(([x, y, q], i) => [["s_ler", "s_sand", "s_oliven", "s_ler"][q], drej(P(-it.w * 0.2 + x, y, z0 + 938 + (i === 4 ? 45 : 0)), [[0, 6], [8, 24], [36, 37], [62, 25], [72, 4]], 14)]));
+      if (/^(?:haandvask|vaskeskab)$/.test(it.type)) ud.push(["s_oliven", drej(P(it.w * 0.38, -it.d / 2 + 90, z0 + it.h + 24), [[0, 28], [120, 28], [135, 10], [165, 10], [166, 2]], 14)]);
       if (it.type === "skaenk") { const a = vaegBag(it, 900); if (a != null) billede(it, -it.w * 0.15, 800, 600, z0 + it.h + 330, a, F1); ud.push(...vase(P(it.w * 0.3, 0, z0 + it.h + 7))); }
     }
+    // Billeder på lange, tomme vægge i opholdsrum og gange – ikke hvor der står noget højt eller hænger et i forvejen
+    for (const r of rum) { if (r.k !== k || !/stue|alrum|køkken|gang|entr|værelse|kontor/i.test(r.name) || /bad|bryggers/i.test(r.name)) continue; let antal = 0;
+      let S = []; try { S = wallSkins(k ? levelView(m0, k) : m0, r); } catch {} for (const s of S.filter((q) => q.z0 === 0 && q.z1 > 2200 && q.b - q.a > 2000).sort((a, b) => b.b - b.a - a.b + a.a)) { if (antal >= 2) break; const v = s.side === "e" || s.side === "w", mid = (s.a + s.b) / 2, x = v ? s.fast : mid, y = v ? mid : s.fast, L0 = s.b - s.a; if (its.some((i) => { const du = Math.abs((v ? i.y : i.x) - mid), dk = Math.abs((v ? i.x : i.y) - s.fast), q = Math.max(i.w, i.d) / 2; return dk < q + 250 && du < q + 900 && (i.h > 850 || /sofa|seng|skaenk|koekken|skab|tvbord/.test(i.type)); })) continue;
+        const it = { x, y, w: 0, d: 0, rot: { n: 0, e: 270, s: 180, w: 90 }[s.side] }; if (L0 > 3600) { billede(it, -560, 900, 1200, z0 + 900, -8, F1); billede(it, 560, 900, 1200, z0 + 900, -8, F2); } else billede(it, 0, 800, 1050, z0 + 980, -8, antal ? F2 : F1); antal++; } }
   }
   return ud;
 }

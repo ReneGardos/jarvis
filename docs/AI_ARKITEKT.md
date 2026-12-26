@@ -59,6 +59,8 @@ Test: `lite/tests/arkitekt.test.js` (accepttest 1–12), `lite/tests/arkitekt_ui
 - `lite/vinduer.js`: `komponer(m)` sætter vinduer om efter rum, linje og etage. Bruges af `husFraTekst` og handlingen `facade_arkitekt`. Kun vinduer ændres.
 - `lite/foto-detaljer.js`: tagrender, nedløb, underbeklædning, murstik, udelampe, gardiner og bede til fotoscenen. Bruges både af strålemotoren og Blender-filen.
 - Løv i `foto-gpu.js`: materialenumre med ,5 er løv, hvor bladformen skæres ud i strålemotoren (`blad`).
+- `lite/foto-rum.js` laver det faste inventar på fotobillederne: døre, gerigter, fodlister, vinduesplader, kontakter, pendler, rygning og trin. Døre, vinduer og tag følger tegningen; pendler, kontakter og måtte er pynt.
+- `friDoere` i `lite/cad-items.js` flytter nyt inventar, der spærrer en dør. `vinduerBag` i `lite/cad-3d-parts.js` fjerner overskabe foran vinduer.
 - `lite/foto-stil.js` stiller pynt op på fotobillederne: tæppe, billeder, planter, bøger og vaser. Kun hvor der er plads, aldrig foran døre eller vinduer. Det ændrer ikke tegningen.
 - Set fra nord bruges lav aftensol (16°) i stedet for middagssol, fordi nordsiden ellers ligger i skygge.
 - Flade tage med højst 60 mm udhæng tegnes med facaden helt op til en mørk kapsel (foto, 3D, facade og snit).
