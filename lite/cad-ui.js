@@ -1178,10 +1178,11 @@ async function photoToCad(file) {
     // 1) Plantegning: AI'en peger rummene ud, og vægge, målestok, døre og vinduer regnes ud fra dem (plan-trace.js).
     //    Det holder alle rum og den rigtige form – i stedet for at AI'en digter væggene selv.
     try {
-      const D = await import("./drawing-import.js"), out = await D.traceFromImage(generate, dataUrl);
+      // Væggene måles på billedet på under et sekund og vises med det samme; rumnavne og trykte mål kommer på, når AI'en har læst dem.
+      const D = await import("./drawing-import.js"), out = await D.traceFromImage(generate, dataUrl, "", { onUdkast: (u) => { setModel(u.model); refresh(); $("#cadMsg").textContent = "✓ Væggene er tegnet op efter billedet. Læser rumnavne og mål …"; } });
       if (out) {
         setModel(out.model); refresh();
-        $("#cadMsg").textContent = "✓ Tegnet op efter billedet: " + out.summary + ". Sammenlign med din tegning – tryk 🎙 og sig, hvad der skal rettes.";
+        $("#cadMsg").textContent = (out.udenNavne ? "✓ Tegnet op efter væggene på billedet (rumnavnene kunne ikke læses, så rummene har numre): " : "✓ Tegnet op efter billedet: ") + out.summary + (out.skoennet ? ". Målene er et skøn – ret ét rum til det rigtige mål" : "") + ". Sammenlign med din tegning – tryk 🎙 og sig, hvad der skal rettes.";
         return;
       }
     } catch (e) { console.warn("plan-trace", e); }

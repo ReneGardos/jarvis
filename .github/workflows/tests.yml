@@ -46,6 +46,8 @@ jobs:
         run: python lite/tests/tegning_ui.py && python lite/tests/cadnav_ui.py && python lite/tests/vaegtyper_ui.py && python lite/tests/omgivelser_ui.py
       - name: Tegning – fra adresse, luftfoto, markering rettes ind og grunden som ark (telefon, iPad og computer)
         run: python lite/tests/luft_ui.py
+      - name: Tegning – upload af en plantegning (væggene vises straks, og vægge, døre og vinduer er målt på billedet)
+        run: python lite/tests/planbillede_ui.py
   # Stemmen i Tegning: find sidste byggetegning, ret tegningen live, hop til sider og dele (falsk mikrofon)
   tale-tegning:
     runs-on: ubuntu-latest
