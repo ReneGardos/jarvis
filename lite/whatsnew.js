@@ -3,7 +3,7 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
-  { id: 16, v: "v424", title: "3D-værksted", text: "3D-print er bygget om: chat med Jarvis, se tingen blive bygget på din egen printplade, tryk på en del og ret den, og hent filen til printeren.", go: "print3d" },
+  { id: 16, v: "v426", title: "3D-værksted", text: "3D-print er bygget om: chat med Jarvis, se tingen blive bygget på din egen printplade, tryk på en del og ret den, giv den skæl eller pels, og hent filen til printeren.", go: "print3d" },
   { id: 15, v: "v418", title: "Teknik: tag et billede, og forstå tingen", text: "Jarvis genkender maskiner, apparater og dele, finder manualen, forklarer hvordan det virker, og hjælper med at finde fejlen. Det, den lærer, husker den til næste gang.", go: "teknik" },
   { id: 14, v: "v412", title: "Din dag", text: "Ringen om kuglen viser din dag: ét segment pr. ting, tændt når den er klaret. Det vigtigste står stort med ét svar. Stryg til siden for den næste.", go: "dag" },
   { id: 13, v: "v397", title: "SUCCESS MARKETING", text: "Et AI-marketingbureau med 15 medarbejdere: kampagner, opslag, SEO, leads, mails og annoncer for hver af dine virksomheder. Intet går ud af huset uden dit ja, medmindre du frigiver det.", go: "marketing" },
