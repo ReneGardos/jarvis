@@ -11,7 +11,7 @@
 - **Plænen** har klipperetning, kløver og bellis. Skrå tage har rygning, og hoveddøren har trin og måtte.
 - **Funkis med rigtig tagkant:** facaden går helt op til en tynd, mørk kapsel – på billeder, i 3D, på facader og i snit.
 - **Træer og bede i 3D har rigtigt løv.** Om natten er der måneskin, så huset kan ses.
-- **Situationsplanen** har signaturer med materialer og arealer, målestok som streg og større tekst.
+- **Situationsplanen til byggeansøgning** viser nu også træer, bede, terrasse og belægning, med signaturer og arealer.
 - **Snittet** har større tekst og viser et træ og en person på 1,75 m.
 
 ## v430 – Udearealer i rigtige materialer og en bygningsingeniør
