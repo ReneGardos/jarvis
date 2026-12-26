@@ -11,6 +11,14 @@
 - **Enklere side:** én knap til kamera og én til alt andet, fire faner i stedet for syv, og "Den virker ikke", "Åbn manualen" og næste vedligehold øverst.
 - Rettet: mange store billeder på én gang blev afvist af serveren. De gøres nu mindre, før de sendes.
 
+## App v447 – Design: egne materialer, nye idéer, udstyr, vurdering og designark
+- **Forslag og facade** (Tegning → Design): ni designs tegnet på dit eget hus, flere materialer på samme hus, RAL-farver, sokkel, murstik, skodder, gesims og ønsker skrevet med ord.
+- **Nye idéer:** vælg fx Mørkt, Billigst eller Mindst vedligehold, lås det, du vil beholde, og få seks designs ad gangen.
+- **Udstyr på facaden:** felter mellem vinduer, altankasser, markiser, espalier, lamper, baldakin, husnummer, værn og bånd mellem etagerne. Ses på facader, i 3D og på fotobilleder.
+- **Vurdering:** point for ro og balance, rettelser i ét tryk og prisen over 50 år med vedligehold.
+- **Sammenlign:** to designs med en skyder og en tabel. **Designark:** ét A3-ark som PDF med facader, prøver, m² og farvekoder.
+- Facaden kan ses om aftenen, og vinduer på 1. sal kan rettes ved at trykke på dem.
+
 ## v445 – 3D-værksted: naturtro dyr, mennesker og biler
 
 - **48 naturtro figurer uden ventetid:** skriv "lav en tiger", "en sort hest på 15 cm" eller "en rød sportsvogn". 24 firbenede dyr, 9 fugle, 7 havdyr, 4 mennesker og 4 biler med rigtige kroppe, øjne, poter, hove, fjer og fælge. Også under Samling.
