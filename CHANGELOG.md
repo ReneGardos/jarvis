@@ -1,6 +1,6 @@
 # Changelog
 
-## App v424 – Engineering Lab
+## App v425 – Engineering Lab
 
 - **Ny afdeling:** "Design en gearkasse på 3 kW, 1450 o/min, udveksling 5:1" i chatten, med tale eller på siden. Mangler der tal, spørger Jarvis. Gearkasse, stålbjælke, gitterspær, løftebuk og kabinet konstrueres uden AI; andre ting kan beskrives frit med AI.
 - **Rigtig 3D:** eksakte flader, ikke billeder. Vælg, skjul, farv, mål afstand og vinkel, skær igennem, se som hologram eller CAD, og lad gearet køre.
@@ -9,6 +9,16 @@
 - **Beregninger med inddata, formel og kilde**, rammesimulering, materialer med kilde og otte frie beregnere.
 - **Filer:** STEP, STL, OBJ, GLB, 3MF, Excel, CSV og hele projektet som ZIP. Versioner, fortryd, grene og noter.
 - Alt er foreløbigt, til en fagperson sætter navn på. Hvad der mangler, står i `docs/ENGINEERING_LAB.md`.
+
+## App v424 – Tegning: byggetegninger fra alle sider
+- **Ny side: Tegninger → Byggetegninger.** Plan, alle fire facader, tag og snit samlet ét sted. Skriv "vis huset i 2D fra alle sider" eller "lav byggetegninger" i Tegning.
+- **Facader som i et rigtigt projekt:** modullinjer, målkæder for åbninger, moduler og ydermål, koter for terræn, sokkel, gulv, murkrone, kip og under- og overkant af hver åbning, mærker V1/D1 og nummererede materialenoter.
+- **1:50 på rigtigt papir:** Jarvis vælger selv A3, A2 eller A1, så skriften kan læses. Taget er i 1:100.
+- **Vindues- og dørtyper** tegnet i 1:20 med mål, antal, ramme og glas, og ark med vægtyper, signaturer og noter.
+- **Hent** alt som PDF, én tegning ad gangen, eller én DXF til AutoCAD og BricsCAD, hvor tegningerne ligger ved siden af hinanden.
+- **Kontrol:** Jarvis viser, hvad der er i orden, hvad der mangler, og hvad en fagperson skal gøre.
+- Vinduerne til vægtyper følger det nye lyse udseende, og advarsler kan læses.
+- Rettet: dørmærker lå oven på rumnavne, og rumhøjden stod oven i en væg på snittet.
 
 ## App v423 – Tegning: vægtyper lag for lag, som i Revit
 - **52 færdige vægge** med materialer, isolering, tykkelse, U-værdi, vægt og cirkapris: hulmur, træskelet, beton, kælder, ældre mure, skillevægge, vådrum, lydvægge, lejlighedsskel og bærende vægge.
