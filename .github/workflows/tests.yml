@@ -51,7 +51,7 @@ jobs:
   # Stemmen i Tegning: find sidste byggetegning, ret tegningen live, hop til sider og dele (falsk mikrofon)
   tale-tegning:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -62,6 +62,8 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Gør det, jeg siger
         run: python lite/tests/gor_det_ui.py
+      - name: Tegning – vælg et område med finger eller mus, og få det fyldt ud
+        run: python lite/tests/omraade_ui.py
   # Filerne kontrolleres af de rigtige programmer: IfcOpenShell (BIM), ezdxf (CAD), openpyxl (Excel) og pypdf
   arkitekt:
     runs-on: ubuntu-latest
