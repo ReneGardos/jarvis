@@ -229,7 +229,7 @@ export function parseCommand(input, { start = null, dir = [1, 0] } = {}) {
   const TOOLS = { v: "ext", "væg": "ext", w: "ext", wall: "ext", l: "ext", i: "int", iv: "int", "indervæg": "int", r: "rect", rek: "rect", rec: "rect", "rektangel": "rect",
     vi: "window", vindue: "window", win: "window", d: "door", "dør": "door", door: "door", t: "label", tekst: "label", m: "measure", "mål": "measure", di: "measure",
     s: "erase", slet: "erase", e: "erase", erase: "erase", "vælg": "select", sel: "select", flyt: "select", p: "pan", pan: "pan" };
-  Object.assign(TOOLS, { li: "linje", linje: "linje", line: "linje", pl: "linje", fr: "frekt", firkant: "frekt", ci: "cirkel", cirkel: "cirkel", circle: "cirkel", no: "note", note: "note", le: "note", sk: "skrav", hatch: "skrav", ha: "skrav", skravering: "skrav", sr: "fyld", ko: "komp", komponent: "komp", ma: "multi", fo: "forl", bu: "bue", bue: "bue", arc: "bue", a: "bue", sky: "sky", rc: "sky", revcloud: "sky", vm: "vinkel", vinkel: "vinkel", dan: "vinkel" });
+  Object.assign(TOOLS, { li: "linje", linje: "linje", line: "linje", pl: "linje", fr: "frekt", firkant: "frekt", ci: "cirkel", cirkel: "cirkel", circle: "cirkel", no: "note", note: "note", le: "note", sk: "skrav", hatch: "skrav", ha: "skrav", skravering: "skrav", sr: "fyld", ko: "komp", komponent: "komp", ma: "multi", fo: "forl", pe: "pen", pen: "pen", "frihånd": "pen", bu: "bue", bue: "bue", arc: "bue", a: "bue", sky: "sky", rc: "sky", revcloud: "sky", vm: "vinkel", vinkel: "vinkel", dan: "vinkel" });
   if (t in TOOLS && TOOLS[t]) return { kind: "tool", tool: TOOLS[t] };
   if (["u", "undo", "fortryd"].includes(t)) return { kind: "undo" };
   if (["redo", "gentag"].includes(t)) return { kind: "redo" };

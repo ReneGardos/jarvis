@@ -42,3 +42,28 @@ test("dag-overskrifter", () => {
   assert.deepEqual([...daySeps([{ ts: t(25) }, { ts: t(25, 11) }, {}, { ts: t(26) }], now)], [[0, "I går"], [3, "I dag"]]);
   assert.deepEqual([...daySeps([{ ts: t(25) }], now)], [[0, "I går"]]);
 });
+
+test("formler vises som matematik i stedet for rå LaTeX", async () => {
+  const { tex } = await import("../md.js");
+  assert.equal(tex("U = \\frac{1}{R_{si} + R + R_{se}}"), 'U = <span class="frac"><span>1</span><span>R<sub>si</sub> + R + R<sub>se</sub></span></span>');
+  assert.equal(tex("A = 12{,}5 \\times 4 = 50\\,\\text{m}^2"), "A = 12,5 × 4 = 50 m<sup>2</sup>");
+  assert.equal(tex("\\sqrt{a^2+b^2} \\approx 5 \\cdot \\pi"), '√<span class="rad">a<sup>2</sup>+b<sup>2</sup></span> ≈ 5 · π');
+  assert.equal(tex("M_{Ed} \\leq M_{Rd},\\ 30^\\circ"), "M<sub>Ed</sub> ≤ M<sub>Rd</sub>, 30°");
+  assert.ok(!tex("<img src=x onerror=1> \\frac{<b>}{2}").includes("<img") && !tex("\\frac{<b>}{2}").includes("<b>"));
+  const h = md("Varmetabet er \\(Q = U \\cdot A \\cdot \\Delta T\\) for væggen.\n\n\\[ q = \\frac{g \\cdot l^2}{8} \\]\n\nKoster $5 og $6. Men $x^2 = 4$ er en formel. `$a_b$` er kode.");
+  assert.match(h, /er <span class="math">Q = U · A · Δ T<\/span> for væggen/);
+  assert.match(h, /<div class="math">q = <span class="frac"><span>g · l<sup>2<\/sup><\/span><span>8<\/span><\/span><\/div>/);
+  assert.match(h, /Koster \$5 og \$6\./); assert.match(h, /<span class="math">x<sup>2<\/sup> = 4<\/span>/); assert.match(h, /<code>\$a_b\$<\/code>/);
+  assert.doesNotMatch(h, /\\\(|\\\[|\u0001|<p><div/);
+  assert.match(md("```\n\\(x\\)\n```"), /\\\(x\\\)/, "kodeblokke røres ikke");
+});
+test("m2 og m3 skrives pænt", () => {
+  assert.match(md("Huset er 250 m2, rummer 600 m3 og koster 12.000 kr./m2."), /250 m², rummer 600 m³ og koster 12\.000 kr\.\/m²\./);
+  for (const t of ["model m2x", "`25 m2`", "https://a.dk/25m2", "side 2"]) assert.doesNotMatch(md(t), /[²³]/, t);
+});
+test("tabeller kan kopieres til regneark", async () => {
+  const { rowsToTsv, rowsToCsv } = await import("../md.js");
+  const rows = [["Post", "Pris"], ["Tag; tegl", '25 "nye"'], ["Bad\nnyt", 185000]];
+  assert.equal(rowsToTsv(rows), 'Post\tPris\nTag; tegl\t25 "nye"\nBad nyt\t185000');
+  assert.equal(rowsToCsv(rows), 'Post;Pris\r\n"Tag; tegl";"25 ""nye"""\r\nBad nyt;185000');
+});

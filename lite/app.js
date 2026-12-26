@@ -1,6 +1,6 @@
 // Jarvis Lite – app, navigation, chat, opgaver, viden, hukommelse og indstillinger.
 import { turnAgent } from "./agent-chat.js";
-import { md, hidePartialTable, nextReveal, daySeps } from "./md.js";
+import { md, hidePartialTable, nextReveal, daySeps, rowsToTsv, rowsToCsv } from "./md.js";
 import { docBudget, estTokens, isSmallTalk, needsActions, pickMaxTokens } from "./budget.js";
 import { CHECKPOINT_MS, clearInflight, markInflight, readInflight, recoverInterrupted, throttle } from "./chat-recover.js";
 import { applyServerTurns, createTurn } from "./chat-turns.js";
@@ -173,7 +173,8 @@ import { maalKind } from "./maal.js";
 import { findObjekt, objektFraTekst } from "./objekt.js";
 import { manglerNavne, vilLab } from "./lab-vil.js";
 import { wish } from "./say.js";
-import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
+import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceLive, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
+import { Talk } from "./day-ui.js";
 import { renderWeb } from "./web-ui.js";
 import { renderBusiness } from "./business.js";
 import { gatherSources, sourcesPrompt, cvr, wikipedia, splitSuggestions } from "./research.js";
@@ -190,6 +191,8 @@ import { applyLook, lookCardHTML, wireLook, lookOf, THEMES } from "./look.js";
 import { sectionGroups, sectionSummary, matchSections, pickSection, SECTIONS } from "./settings.js";
 
 const view = () => $("#view");
+// Forsiden taler med Jarvis uden at kende stemmen og chatten direkte (så dens kode kan testes alene)
+Object.assign(Talk, { tap: () => voiceTap(), live: () => voiceLive(), stop: () => stopVoice(), send: (t, o) => sendMessage(t, o) });
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const lsDel = (k) => { try { localStorage.removeItem(k); } catch {} };
@@ -1028,6 +1031,21 @@ const hideForslag = (t) => String(t || "").replace(/\n\s*(?:\*\*)?Forslag:?[\s\S
 
 const draft = { img: null, files: [], text: "" };   // skrivefeltets kladde (se renderChat)
 /** Tabeller, der er bredere end skærmen, får en lille hjælpetekst om at skubbe sidelæns. */
+/** Tabeller i færdige svar får "Kopiér" (til Excel/Numbers) og "CSV". */
+function addTableTools(root) {
+  root.querySelectorAll(".content .tablewrap").forEach((w) => {
+    if (w.nextElementSibling?.classList.contains("tbl-tools") || w.querySelectorAll("tbody tr").length < 2) return;
+    w.insertAdjacentHTML("afterend", `<div class="tbl-tools"><button type="button" data-tblcopy>Kopiér tabel</button><button type="button" data-tblcsv>Hent CSV</button></div>`);
+  });
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-tblcopy],[data-tblcsv]"); if (!b) return;
+  const t = b.closest(".tbl-tools")?.previousElementSibling?.querySelector("table"); if (!t) return;
+  const rows = [...t.rows].map((r) => [...r.cells].map((c) => c.innerText ?? c.textContent));
+  if (b.hasAttribute("data-tblcsv")) {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + rowsToCsv(rows)], { type: "text/csv;charset=utf-8" })); a.download = "tabel.csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  } else (navigator.clipboard?.writeText(rowsToTsv(rows)) || Promise.reject()).then(() => { b.textContent = "Kopieret ✓"; setTimeout(() => (b.textContent = "Kopiér tabel"), 1600); }).catch(() => toast("Kunne ikke kopiere"));
+});
 function markWideTables(root) {
   requestAnimationFrame(() => root.querySelectorAll(".tablewrap").forEach((w) => w.classList.toggle("wide", w.scrollWidth > w.clientWidth + 4)));
 }
@@ -1809,6 +1827,7 @@ function bubble(m, i, conv) {
     </div>` : ""}
     ${last && !live && m.forslag?.length && m.done ? `<div class="followups">${m.forslag.map((f) => `<button class="starter" data-follow="${esc(f)}" type="button">${esc(f)}</button>`).join("")}</div>` : ""}`;
   if (!live && m.content) { try { decorateBubble(el, m, i, conv); decorateAnalysis(el.querySelector(".content")); } catch (e) { console.warn("artefakt:", e); } }
+  if (!live && m.content) addTableTools(el);
   if (m.card) {
     const slot = el.querySelector(".case-slot"), cc = mountCaseCard(slot, m, { onChange: () => save("conversations"), rerun: () => (m.card._rerun ? m.card._rerun() : null) });
     slot.addEventListener("case-repaint", () => cc.paint());

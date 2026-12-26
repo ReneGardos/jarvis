@@ -20,8 +20,10 @@ import { arealer, hoejdeprofilSVG, hoejdeTjek, REGLER, rumTjek } from "./myndigh
 import { roofModels, roofReport, roofReportSVG } from "./roof3d.js";
 import { northOf } from "./sun.js";
 import { ark as instArk, rumAf, underlag } from "./inst-grund.js";
+import { kantbaand, opskaering, pladeSVG, stykliste } from "./komponent-stykliste.js";
+import { arbejdstegning } from "./komponent-tegning.js";
 import { ansoegningsData, ansoegningsStatus, ansoegningsTjek, KAPITLER } from "./ansoegning.js";
-import { koteTekst, terraen } from "./terraen.js";
+import { koteTekst } from "./terraen.js";
 
 export const ARK = { w: 420, h: 297 }, RAMME = { x: 18, y: 8, w: 394, h: 281 }, FELT = 25;
 const FLADE = { x: RAMME.x + 5, y: RAMME.y + 5, w: RAMME.w - 10, h: RAMME.h - FELT - 9 };
@@ -282,10 +284,21 @@ export function drawingSet(m, { date = new Date(), foto = [], images = true, kun
   // Materialer (flere ark, hvis listen er lang)
   const M = materials(m), pr = 38, rk = M.rows.map((r) => [r.gruppe, r.post, dk(r.mængde, 1), r.enhed, r.pris == null ? "–" : dk(r.pris, 0), r.beløb == null ? "–" : dk(r.beløb, 0), r.kilde + (r.egenPris ? " · egen pris" : "")]);
   for (let i = 0; i < rk.length; i += pr) { const last = i + pr >= rk.length, t = tabel(F.x, F.y + 2, [{ t: "Gruppe", w: 52 }, { t: "Materiale", w: 120 }, { t: "Mængde", w: 28, r: 1 }, { t: "Enhed", w: 18 }, { t: "Kr./enhed", w: 26, r: 1 }, { t: "Beløb kr.", w: 32, r: 1 }, { t: "Grundlag", w: 88 }], [...rk.slice(i, i + pr), ...(last ? [{ bold: true, c: ["", "Materialer i alt ekskl. moms (vejledende)", "", "", "", dk(M.total, 0), ""] }, { bold: true, c: ["", "Materialer i alt inkl. moms (vejledende)", "", "", "", dk(M.moms, 0), ""] }] : [])], { titel: "Materialeoversigt", rk: 5.1 }); add(`S-${String(3 + i / pr).padStart(2, "0")}`, "Materialeoversigt", t.svg); }
+  // Komponenter: et ark pr. type med arbejdstegning og skæreliste, og til sidst opskæringsplan og beslag
+  if (!kun) sikker("Komponenter", () => {
+    const S = stykliste(m); S.typer.slice(0, 30).forEach((t, i) => {
+      const bw = 148, x = F.x + F.w - bw, p = [5, 10, 20, 25, 50, 100].reduce((ud, mst) => ud || placer([{ svg: arbejdstegning(t.t, { mst }) }], { box: { x: F.x, y: F.y, w: F.w - bw - 6, h: F.h }, skalaer: [mst], tekst: 0 }), null), rk = Math.min(5.4, (F.h - 40) / (t.emner.length + t.dele.length + 6));
+      const a = t.emner.length ? tabel(x, F.y + 2, [{ t: "Nr.", w: 9 }, { t: "Del", w: 46 }, { t: "Stk.", w: 11, r: 1 }, { t: "Længde", w: 18, r: 1 }, { t: "Bredde", w: 18, r: 1 }, { t: "Tyk.", w: 13, r: 1 }, { t: "Materiale", w: 33 }], t.emner.map((q, k) => [k + 1, q.navn, q.antal, q.l, q.b, q.t, q.mat]), { titel: "Skæreliste pr. stk., mm", rk }) : { svg: "", h: -8 };
+      const b = t.dele.length ? tabel(x, F.y + a.h + 10, [{ t: "Beslag og færdige dele", w: 74 }, { t: "Stk.", w: 14, r: 1 }, { t: "Mål", w: 60 }], t.dele.map((q) => [q.navn, q.antal, q.maal || "–"]), { titel: "Beslag pr. stk.", rk }) : { svg: "", h: 0 };
+      if (p) add(`M-${String(i + 1).padStart(2, "0")}`, kort(`${t.antal > 1 ? `${t.antal} × ` : ""}${t.navn}`, 30), p.svg + a.svg + b.svg + ombryd(`Antal i huset: ${t.antal}. ${t.note || ""}`, 88).map((q, k) => T(x, F.y + a.h + b.h + 18 + k * 4.2, q, { size: 2.6, fill: "#444" })).join(""), p.skala);
+    });
+    const O = opskaering(S.emner), PL = O.flatMap((g) => g.plader.map((q, i) => ({ svg: pladeSVG(q, `${g.mat} ${g.t} mm – ${i + 1} af ${g.plader.length}`) }))), pr = 12; for (let i = 0; i < PL.length; i += pr) { const p = placer(PL.slice(i, i + pr), { skalaer: [10, 20, 25, 50], tekst: 0, gap: 4 }); if (p) add(`M-${90 + Math.min(8, i / pr)}`, `Opskæringsplan${PL.length > pr ? ` ${i / pr + 1}` : ""}`, p.svg, p.skala); if (i / pr >= 8) { mangler.push("Opskæringsplan: kun de første plader er med på arkene – resten står i styklisten"); break; } }
+    if (S.dele.length) { const L2 = S.dele.map((q) => [q.navn, q.maal || "–", q.antal]), kb = kantbaand(S.emner); if (kb) L2.push(["Kantbånd", "", `${dk(kb)} m`]); const h = 42; add("M-99", "Beslag og færdige dele", [0, 1].map((k) => { const r = L2.slice(k * h, (k + 1) * h); return r.length ? tabel(F.x + k * 194, F.y + 2, [{ t: "Del", w: 84 }, { t: "Mål", w: 72 }, { t: "Antal", w: 30, r: 1 }], r, { titel: k ? "" : "Beslag og færdige dele i hele huset" }).svg : ""; }).join("")); }
+  });
   // 3D
   if (images && !kun) add("V-01", "3D-visninger", billede("iso", F.x, F.y, F.w / 2 - 4, 112, "Fra syd") + billede("iso2", F.x + F.w / 2 + 4, F.y, F.w / 2 - 4, 112, "Fra nord") + billede("eks", F.x, F.y + 122, F.w / 2 - 4, F.h - 130, "Eksploderet: fundament, gulv, vægge, spær, tag") + `<g>${[`Facade: ${facadeOf(m)?.navn || "–"}`, `Tag: ${coverOf(m)?.navn || "–"}${m.roof?.type === "flat" ? "" : `, ${m.roof?.pitch ?? "–"}°`}`, `Bebygget areal: ${dk(bebygget(m))} m² (ydermål ${dk(ob.w / 1000, 2)} × ${dk(ob.d / 1000, 2)} m)`, "Billederne er tegnet direkte ud fra modellen – samme mål som på arkene."].map((t, i) => T(F.x + F.w / 2 + 6, F.y + 136 + i * 7, t, { size: 3.4 })).join("")}</g>`);
   foto.forEach((f, i) => add(`V-1${i}`, kort(f.titel || "Visualisering", 30), `<image ${f.href ? `href="${f.href}"` : `data-img="${f.navn}"`} x="${F.x}" y="${F.y}" width="${F.w}" height="${F.h}"/>`));
-  { const ORD = "BAIKDSV", o = (a) => ORD.indexOf(a.nr[0]) * 1000 + parseInt(a.nr.slice(2), 10); A.sort((a, b) => o(a) - o(b) || a.nr.localeCompare(b.nr)); }
+  { const ORD = "BAIKDMSV", o = (a) => ORD.indexOf(a.nr[0]) * 1000 + parseInt(a.nr.slice(2), 10); A.sort((a, b) => o(a) - o(b) || a.nr.localeCompare(b.nr)); }
   if (kun === "ansoegning") { const med = A.filter((a) => /^A-/.test(a.nr)); A.length = 0; A.push({ nr: "B-01", titel: "Oplysninger og tjekliste", body: sikker("Oplysninger", () => ansoegningsArk(m)) || "", skala: null }, ...med); }
   // Forside sidst – så tegningslisten er komplet
   const liste = A.map((a) => [a.nr, a.titel, a.skala ? `1:${a.skala}` : "–", P.revisioner.at(-1)?.rev || "–"]), hx = F.x + 6;
