@@ -1,6 +1,6 @@
 # Changelog
 
-## v438 – 3D-værksted: 3D-print bygget om fra bunden
+## v440 – 3D-værksted: 3D-print bygget om fra bunden
 
 - **Chat, der bygger:** beskriv en ting, så vokser den frem på printpladen, mens Jarvis bygger. Ret bagefter med ord: "gør finnerne blå", "lav to skruehuller på 4 mm", "flyt hjulene 5 mm op". Det meste sker uden AI og med det samme. Du kan også spørge: "hvad koster den?", "skal den have støtte?".
 - **Tryk på en del og ret kun den:** træk den på plads med fingeren, skift farve, størrelse og runde kanter, kopiér, eller brug den som hul. "Den" i chatten betyder den valgte del.
@@ -27,6 +27,12 @@
 
 ## App v436 – Tegning: detaljerede komponenter, komponentark i tegningssættet og rigtige AutoCAD-filer
 
+## App v439 – Tegning: næste skridt, frihånd, bedre fang og mørkt udseende
+- **Næste skridt:** Jarvis ser på tegningen og foreslår det næste – ét tryk udfører det, og forslaget vises stiplet på planen først. Luk rummet midt i en række vægge (Tab på computer), dør til et rum uden dør, vindue der giver nok dagslys, luk et hul, forlæng en løs væg, sæt vinduet midt i væggen eller ét mere magen til. "Spørg Jarvis" henter flere forslag fra AI'en. Virker uden net.
+- **Frihånd** (Væg → Frihånd, eller bare en pen): tegn en streg, og den bliver en lige væg. Runding = rum, kort streg over en væg = dør, streg langs en væg = vindue, kruseduller = slet. Med en pen tegner du; fingeren flytter planen.
+- **Fang:** skæring mellem vægge, vinkelret fra startpunktet, og stiplede hjælpelinjer, når du står i flugt med et hjørne.
+- **Mørk som resten af appen:** Tegning er ikke længere lys, når resten af Jarvis er mørk. Det lyse udseende kan slås til under Lag → Lyst udseende, og valget huskes.
+- Alt tre kan slås fra under Lag. Plan for resten af tegningsdelen: `docs/TEGNING_PLAN.md`.
 ## App v437 – Tegning: detaljerede komponenter, komponentark i tegningssættet og rigtige AutoCAD-filer
 - **Frontstile:** glat, ramme (shaker), kassette, lameller eller glas på skabe, skydeskabe, kommoder, køkkener og vaskemøbler. Ses i 3D, vægopslag, arbejdstegning, foto og BIM.
 - **Bordplader:** mørk eller hvid laminat, massiv eg, lys eller mørk sten og rustfrit stål.

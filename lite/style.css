@@ -7487,3 +7487,15 @@ details.bk-case.bk-tab { opacity: .92; }
 #chat .day-sep::before, #chat .day-sep::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .content li > ul, .content li > ol { margin: 4px 0 2px; }
 .content a.tel { white-space: nowrap; }
+
+/* Chat: formler og tabelværktøjer */
+.content .math { font-family: "Cambria Math", "STIX Two Math", "Times New Roman", serif; font-size: 1.06em; white-space: nowrap; }
+.content div.math { display: block; margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: var(--panel2, rgba(127,127,127,.08)); overflow-x: auto; line-height: 2.1; white-space: nowrap; }
+.content .math .frac { display: inline-flex; flex-direction: column; align-items: stretch; text-align: center; vertical-align: middle; margin: 0 3px; line-height: 1.25; font-size: .92em; }
+.content .math .frac > span:first-child { border-bottom: 1px solid currentColor; padding: 0 4px 1px; }
+.content .math .frac > span:last-child { padding: 1px 4px 0; }
+.content .math .rad { border-top: 1px solid currentColor; padding: 0 2px; }
+.content .math sup, .content .math sub { font-size: .72em; line-height: 0; }
+.tbl-tools { display: flex; gap: 8px; margin: 6px 0 10px; }
+.tbl-tools button { min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 12.5px; cursor: pointer; }
+.tbl-tools button:hover { color: var(--text, inherit); border-color: var(--accent-line, var(--line)); }
