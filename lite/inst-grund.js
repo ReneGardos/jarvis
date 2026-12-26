@@ -3,6 +3,7 @@
 import { along, plan2d, wallGeom } from "./cad.js";
 import { detectRooms, outerBox } from "./cad-plan.js";
 import { itemBox } from "./cad-items.js";
+import { laegRet } from "./inst-ret.js";
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 export const dk = (v, d = 1) => (v == null || !Number.isFinite(+v) ? "–" : (Math.round(v * 10 ** d) / 10 ** d).toFixed(d).replace(".", ","));
@@ -176,8 +177,15 @@ export function sanitet(m) {
     if (r.kind === "toilet") { if (!har("wc")) add("wc", r.cx, B.y1 - 400, r, true); if (!har("hv")) add("hv", r.cx, B.y0 + 300, r, true); }
     if (r.kind === "bryggers") { if (!har("vm")) add("vm", B.x0 + 400, B.y0 + 400, r, true); add("ga", r.cx, r.cy, r, true); }
   }
+  // Rettelser med hånden (m.inst.vand). Gulvafløbet i brusenichen følger med bruseren, hvis det ikke selv er flyttet.
+  let L = ud; const e = m.inst?.vand;
+  if (e) {
+    const plads = (p) => { const r = rum.find((x) => iRum(x, p.x, p.y)) || rum.find((x) => iRum(x, p.x, p.y, 350)); if (!r) { p.rum = "Ude"; return p.type === "uk"; } p.rum = r.name; const B = r.bbox; p.x = Math.round(Math.max(B.x0 + 60, Math.min(B.x1 - 60, p.x))); p.y = Math.round(Math.max(B.y0 + 60, Math.min(B.y1 - 60, p.y))); return true; };
+    const med = {}; for (const b of ud) if (b.type === "br" && e.flyt?.[b.id]) { const g = ud.find((q) => q.type === "ga" && q.rum === b.rum && Math.hypot(q.x - b.x, q.y - b.y) < 50); if (g && !e.flyt[g.id]) med[g.id] = e.flyt[b.id]; }
+    L = laegRet(ud, { ...e, flyt: { ...med, ...(e.flyt || {}) } }, { flyttet: plads, ny: (q) => { const p = { type: q.type, ...SANITET[q.type], x: q.x, y: q.y, rum: "", forslag: false }; return SANITET[q.type] && plads(p) ? p : null; } });
+  }
   // bruseren har ikke sit eget afløb: gulvafløbet i brusenichen tager vandet
-  return ud.map((q) => (q.type === "br" && ud.some((g) => g.type === "ga" && g.rum === q.rum && Math.hypot(g.x - q.x, g.y - q.y) < 50) ? { ...q, afl: 0, qs: 0 } : q));
+  return L.map((q) => (q.type === "br" && L.some((g) => g.type === "ga" && g.rum === q.rum && Math.hypot(g.x - q.x, g.y - q.y) < 50) ? { ...q, afl: 0, qs: 0 } : q));
 }
 
 // ---------------- Tegning: planen som gråt underlag ----------------

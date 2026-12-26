@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { anvendRet, instRet } from "../inst-ret.js";
 import { elPlan, elRet, ventDim, ventPlan, installSVG } from "../install.js";
 import { houseFromDossier } from "../ejendom.js";
-import { pexDim, vvsPlan, vvsSVG } from "../vvs.js";
+import { instEtagen, pexDim, vvsPlan, vvsSVG } from "../vvs.js";
 import { omrids, rumAf, sanitet, vaegSider } from "../inst-grund.js";
 import { skaerHjoerne } from "../skraa-ord.js";
-import { sewerProposal, sewerQuantities, kloakPlanSVG, faskineMaal, FALD } from "../kloak.js";
+import { kloakRet, kloakIgen, kloakRettet, sewerProposal, sewerQuantities, kloakPlanSVG, faskineMaal, FALD } from "../kloak.js";
 import { ansoegningsData, ansoegningsStatus, ansoegningsTjek } from "../ansoegning.js";
 import { drawingSet } from "../tegningssaet.js";
 import { demoHouse } from "../cad.js";
@@ -207,4 +208,42 @@ test("skrå vægge: omrids, vægsider, varmetab og kloak følger det skårne hj�
   const el = elPlan(m); assert.ok(el.total.stik >= 12 && el.rum.every((r) => r.afbrydere >= 1));
   const k = sewerProposal({ ...m, site: { grundPts: [[-6000, -9000], [15000, -9000], [15000, 20000], [-6000, 20000]], addrPt: [3000, -9000] } }); assert.ok(k.ledninger.some((l) => l.pts.some((p, i) => i && Math.abs(p[0] - l.pts[i - 1][0]) > 300 && Math.abs(p[1] - l.pts[i - 1][1]) > 300)), "ledningerne følger det skrå hjørne");
   assert.equal(k.broende.filter((b) => b.type === "tagbroend").length, 5);
+});
+
+test("ret selv: vand – flyt, fjern, sæt ind og tilbage", () => {
+  const m0 = hus(), s0 = sanitet(m0), wc = s0.find((q) => q.type === "wc"), V0 = vvsPlan(m0), br = s0.find((q) => q.type === "br");
+  let m = instRet(m0, "vand", { type: "flyt", id: wc.id, x: wc.x + 250, y: wc.y }); assert.equal(sanitet(m).find((q) => q.id === wc.id).x, wc.x + 250); assert.equal(sanitet(m0).find((q) => q.id === wc.id).x, wc.x);
+  if (br) { const g = s0.find((q) => q.type === "ga" && Math.hypot(q.x - br.x, q.y - br.y) < 50), n = sanitet(instRet(m0, "vand", { type: "flyt", id: br.id, x: br.x - 200, y: br.y })); if (g) assert.equal(n.find((q) => q.id === g.id).x, n.find((q) => q.id === br.id).x); }
+  const r = rumAf(m).find((q) => q.name === wc.rum); m = instRet(m, "vand", { type: "ny", punkt: { type: "hv", x: r.cx, y: r.cy } }); assert.equal(sanitet(m).length, s0.length + 1); assert.equal(sanitet(m).at(-1).rum, wc.rum);
+  assert.ok(vvsPlan(m).vand.tapsteder.some((q) => q.id === "x-1")); m = instRet(m, "vand", { type: "slet", id: "uk1" }); assert.ok(!vvsPlan(m).vand.tapsteder.some((q) => q.type === "uk")); assert.equal(vvsPlan(m).rettet.vand, 3);
+  assert.deepEqual(vvsPlan(instRet(m, "vand", { type: "nulstil" })).vand.tapsteder.map((q) => [q.id, q.x, q.y]), V0.vand.tapsteder.map((q) => [q.id, q.x, q.y])); assert.ok(!/NaN|undefined/.test(vvsSVG(m, vvsPlan(m), { fag: "vand" })));
+});
+test("ret selv: ventilation holder balancen og siger til, når et vådrum mangler udsugning", () => {
+  const m0 = hus(), v0 = ventPlan(m0, { year: 2020 }), sum = (v, t) => v.punkter.filter((p) => p.type === t).reduce((a, p) => a + p.ls, 0), i0 = v0.punkter.find((p) => p.type === "indbl"), u0 = v0.punkter.find((p) => p.type === "udsug"); assert.equal(v0.advarsler.length, 0);
+  let m = instRet(m0, "vent", { type: "ls", id: i0.id, v: i0.ls + 4 }); let v = ventPlan(m, { year: 2020 }); assert.equal(v.punkter.find((p) => p.id === i0.id).ls, i0.ls + 4); assert.ok(Math.abs(sum(v, "indbl") - sum(v, "udsug")) <= 4);
+  m = instRet(m, "vent", { type: "slet", id: u0.id }); v = ventPlan(m, { year: 2020 }); assert.ok(v.advarsler.some((t) => t.includes(u0.navn) && /udsugning/.test(t)), v.advarsler.join());
+  m = instRet(m, "vent", { type: "ny", punkt: { type: "udsug", x: u0.x + 100, y: u0.y } }); v = ventPlan(m, { year: 2020 }); assert.equal(v.advarsler.length, 0, v.advarsler.join());
+  m = instRet(m, "vent", { type: "flyt", id: "agg", x: u0.x, y: u0.y }); assert.equal(ventPlan(m, { year: 2020 }).aggregat.x, Math.round(u0.x)); assert.ok(!/NaN|undefined/.test(installSVG(m, null, ventPlan(m, { year: 2020 }), { lag: { vent: true } })));
+});
+test("ret selv: varme – radiator flyttes til væg, deles om rummets varmetab, og et koldt rum giver advarsel", () => {
+  const m0 = hus(), o = { varme: "radiator" }, V0 = vvsPlan(m0, o), R0 = V0.varme.punkter.filter((p) => p.type === "radiator"); assert.ok(R0.length >= 3); const a = R0[0], rum = rumAf(m0)[a.ri], W = R0.filter((p) => p.ri === a.ri).reduce((s, p) => s + p.W, 0);
+  let m = instRet(m0, "varme", { type: "ny", punkt: { type: "radiator", x: rum.cx, y: rum.cy } }), V = vvsPlan(m, o), R = V.varme.punkter.filter((p) => p.type === "radiator" && p.ri === a.ri); assert.equal(R.length, R0.filter((p) => p.ri === a.ri).length + 1); assert.ok(Math.abs(R.reduce((s, p) => s + p.W, 0) - W) <= 30);
+  let k = m0; for (const p of R0.filter((p) => p.ri === a.ri)) k = instRet(k, "varme", { type: "slet", id: p.id }); assert.ok(vvsPlan(k, o).varme.advarsler.some((t) => t.includes(rum.name)));
+  m = instRet(m, "varme", { type: "nulstil" }); assert.equal(vvsPlan(m, o).varme.punkter.length, V0.varme.punkter.length);
+  const g = vvsPlan(m0, { varme: "gulv" }), kr = g.varme.punkter.find((p) => p.type === "kreds"), g1 = vvsPlan(instRet(m0, "varme", { type: "slet", id: kr.id }), { varme: "gulv" }); assert.equal(g1.varme.punkter.filter((p) => p.type === "kreds").length, g.varme.punkter.filter((p) => p.type === "kreds").length - 1); assert.equal(g1.varme.advarsler.length, 1);
+});
+test("ret selv: kloak følger vandplanen, og brønde, faskine og tagbrønde kan flyttes", () => {
+  const m0 = hus(); m0.site = { ...m0.site, kloak: sewerProposal(m0) }; const k0 = m0.site.kloak, f = k0.broende.find((b) => b.type === "faskine"), rb = k0.broende.find((b) => b.type === "rensebroend"), t = k0.broende.filter((b) => b.type === "tagbroend"), wc = k0.sanitet.find((q) => q.type === "wc");
+  let m = kloakRet(m0, { type: "flyt", id: "faskine", x: f.x + 600, y: f.y + 400 }); assert.equal(m.site.kloak.broende.find((b) => b.type === "faskine").x, Math.round((f.x + 600) / 10) * 10);
+  m = kloakRet(m, { type: "flyt", id: `t:${t[0].tid}`, x: t[0].x + 500, y: t[0].y }); assert.ok(Math.abs(m.site.kloak.broende.find((b) => b.tid === t[0].tid).x - t[0].x - 500) < 11); m = kloakRet(m, { type: "slet", id: `t:${t[1].tid}` }); assert.equal(m.site.kloak.broende.filter((b) => b.type === "tagbroend").length, t.length - 1);
+  m = kloakRet(m, { type: "ny", punkt: { type: "tag", x: t[1].x, y: t[1].y } }); assert.equal(m.site.kloak.broende.filter((b) => b.type === "tagbroend").length, t.length);
+  m = kloakRet(m, { type: "flyt", id: `s:${wc.id}`, x: wc.x + 200, y: wc.y }); assert.equal(sanitet(m).find((q) => q.id === wc.id).x, wc.x + 200); assert.equal(m.site.kloak.sanitet.find((q) => q.id === wc.id).x, wc.x + 200); assert.ok(kloakRettet(m) >= 4);
+  const s1 = k0.broende.find((b) => b.nr === "S1"), m2 = kloakRet(m, { type: "flyt", id: "sk", x: s1.x + 1500, y: s1.y }); assert.ok(Math.abs(m2.site.kloak.broende.find((b) => b.nr === "S1").x - s1.x - 1500) < 11); const svg = kloakPlanSVG(m2); assert.ok(!/NaN|undefined/.test(svg)); assert.match(svg, /data-pid="sk"/); assert.match(svg, /data-pid="faskine"/);
+  assert.ok(!/NaN|undefined/.test(profilSVG(laengdeprofil(m2)) || "")); const n = kloakRet(m2, { type: "nulstil" }); assert.equal(kloakRettet(n), 0); assert.deepEqual(n.site.kloak.broende, k0.broende); assert.ok(rb);
+  const kom = { ...m0, site: { ...m0.site, kloak: { ...k0, forslag: false } } }; assert.equal(kloakIgen(kom), kom);
+});
+test("ret selv: hver etage har sine egne rettelser", () => {
+  const m0 = { ...hus(), floors: 2 }, e0 = elPlan(instEtagen(m0, 1)), st = elPlan(m0).punkter.find((p) => p.type === "stik"), op = e0.punkter.find((p) => p.type === "stik");
+  let m = instRet(m0, "el", { type: "slet", id: st.id }); assert.equal(elPlan(instEtagen(m, 1)).total.stik, e0.total.stik); const stue = elPlan(m).total.stik; m = instRet(m, "el", { type: "slet", id: op.id }, 1); assert.equal(elPlan(instEtagen(m, 1)).total.stik, e0.total.stik - 1); assert.equal(elPlan(m).total.stik, stue);
+  assert.equal(anvendRet({ slet: ["a"] }, { type: "nulstil" }), undefined);
 });

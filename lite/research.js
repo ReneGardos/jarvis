@@ -27,6 +27,8 @@ export async function cvr(query) {
     navn: d.name, cvr: d.vat, adresse: [d.address, d.zipcode && `${d.zipcode} ${d.city}`].filter(Boolean).join(", "),
     branche: d.industrydesc, form: d.companydesc, ansatte: d.employees, status: d.companycode ? "aktiv" : d.enddate ? "ophørt" : "",
     telefon: d.phone, email: d.email, startdato: d.startdate, reklamebeskyttet: !!d.protected, url: `https://datacvr.virk.dk/enhed/virksomhed/${d.vat}`,
+    ejere: Array.isArray(d.owners) ? d.owners.map((o) => o && o.name).filter(Boolean).slice(0, 6) : [],
+    konkurs: !!d.creditbankrupt, kreditstatus: d.creditstatus ? String(d.creditstatus).slice(0, 80) : "",
   };
 }
 
@@ -37,7 +39,7 @@ export async function gatherSources(query, webSearch = null) {
   if (webSearch) {
     try {
       const r = await webSearch(query);
-      if (r?.answer) out.push({ title: "Søgeresultat (sammenfatning)", text: String(r.answer).slice(0, 2500), url: (r.sources?.[0]?.url) || "", kilde: "Web" });
+      if (r?.answer) out.push({ title: "Søgeresultat (sammenfatning)", emne: r.sources?.[0]?.title || `Søgning: ${query}`, text: String(r.answer).slice(0, 2500), url: (r.sources?.[0]?.url) || "", kilde: "Web" });
       for (const x of (r?.sources || []).slice(0, 6)) out.push({ title: x.title, text: x.snippet || "", url: x.url, kilde: new URL(x.url).hostname.replace(/^www\./, "") });
     } catch (e) { out.push({ error: "Web: " + e.message }); }
   }
