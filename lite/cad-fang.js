@@ -38,18 +38,6 @@ export function hjoerner(m) {
 }
 
 /**
- * Polar sporing: læg retningen fra `fra` til p på nærmeste hele vinkel (15° ad gangen), når den er tæt nok på; længden rundes til 10 mm.
- * Returnerer { p, vinkel (0–360, mod uret fra øst), laast }.
- */
-export function polar(fra, p, { trin = 15, tol = 5 } = {}) {
-  const dx = p[0] - fra[0], dy = p[1] - fra[1], l = Math.hypot(dx, dy); if (l < 1) return { p: [fra[0], fra[1]], vinkel: 0, laast: false };
-  const v = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360, n = Math.round(v / trin) * trin, af = Math.abs(v - n);
-  if (af > tol) return { p: [Math.round(p[0]), Math.round(p[1])], vinkel: Math.round(v * 10) / 10, laast: false };
-  const L = Math.max(10, Math.round(l / 10) * 10), a = (n * Math.PI) / 180;
-  return { p: [r1(fra[0] + Math.cos(a) * L), r1(fra[1] + Math.sin(a) * L)], vinkel: n % 360, laast: true };
-}
-
-/**
  * Udvidet fang ved punktet p. Rækkefølge: skæring → vinkelret fra `fra` på en væg → sporing (flugt i x og/eller y).
  * Returnerer null, hvis intet er tæt nok, ellers { p, kind, spor: [[fra, til], ...] } hvor spor er hjælpelinjer, der kan tegnes.
  * kind: "kryds" (skæring), "vinkelret", "spor".

@@ -44,7 +44,7 @@ function loeseEnder(m) {
  * Hvert forslag: { id, tekst, hvorfor, linjer: [[a, b]], boks, brug(m) → ny model }.
  */
 export function naesteSkridt(m, k = {}) {
-  const ud = [], vaeg = k.vaeg || ((mm, a, b, type, opt) => E.addWall(mm, a, b, type, undefined, opt)), maks = k.maks || 4, W = m?.walls || [];
+  const ud = [], vaeg = k.vaeg || ((mm, a, b, type, fri) => E.addWall(mm, a, b, type, undefined, !!fri)), maks = k.maks || 4, W = m?.walls || [];
   const add = (f) => { if (!ud.some((q) => q.id === f.id)) ud.push(f); };
 
   // Midt i en række vægge: luk rummet
@@ -57,7 +57,7 @@ export function naesteSkridt(m, k = {}) {
     const daekket = (p, q) => W.some((w) => { let g; try { g = wallGeom(w); } catch { return false; } const af = (z) => Math.abs((z[0] - w.x1) * g.nx + (z[1] - w.y1) * g.ny), t = (z) => (z[0] - w.x1) * g.ux + (z[1] - w.y1) * g.uy; return af(p) < 5 && af(q) < 5 && Math.min(t(p), t(q)) < g.len - 5 && Math.max(t(p), t(q)) > 5; });
     if (pkt.every((p, i) => i === 0 || (dist(p, pkt[i - 1]) >= E.MIN_WALL && !daekket(pkt[i - 1], p)))) {
       add({ id: "luk", tekst: "Luk rummet", hvorfor: lige ? `En væg på ${dk(dist(s, c) / 1000, 2)} m tilbage til start` : "To vægge tilbage til start", linjer: pkt.slice(1).map((p, i) => [pkt[i], p]), luk: true,
-        brug: (mm) => { let n = mm; for (let i = 1; i < pkt.length; i++) n = vaeg(n, pkt[i - 1], pkt[i], type, k.skraa && !lige ? { skraa: true } : undefined); return n; } });
+        brug: (mm) => { let n = mm; for (let i = 1; i < pkt.length; i++) n = vaeg(n, pkt[i - 1], pkt[i], type, !!k.skraa && !lige); return n; } });
     }
     return ud;
   }

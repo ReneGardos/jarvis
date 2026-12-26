@@ -1,12 +1,44 @@
 # Changelog
 
-## App v441 – Tegning: skrå vægge (første udgave), lagvisninger og forslag der lærer
-- **Skrå vægge:** slå "Kun vandret og lodret" fra under Lag, og vægge beholder deres vinkel. Retningen låser på hele 15°, når du er tæt på, og vinklen står ved siden af længden, mens du tegner. Skriv `@4000<37` for en præcis vinkel. Frihånd og "Luk rummet" følger med. Plan, rum, arealer, 3D og dagslys regner rigtigt. **Facader, snit og tagplan viser skrå vægge som husets ydre firkant** – tjeklisten siger det, når huset har skrå vægge.
+## App v445 – Tegning: lagvisninger, forslag der lærer, og skrå vægge i frihånd
+- **Skrå vægge i frihånd og forslag:** med "Kun vandret og lodret" slået fra beholder en skrå frihåndsstreg sin vinkel, "Luk rummet" lukker med én væg lige hjem, og dagslysforslaget tæller vinduer i skrå vægge. Et skrevet mål som `@4000<37` bruges præcist.
 - **Lagvisninger** (Lag → Visning): Alt, Myndighed, Arbejde, Indretning og Rent sætter lagene med ét tryk. Gem dine egne med "＋ Gem" (fx El-plan). Det valgte huskes.
 - **Forslagene lærer:** det, du plejer at bruge, kommer først. Afviser du samme slags forslag tre gange uden at bruge det, kommer det ikke igen (slå "Forslag til næste skridt" fra og til for at begynde forfra).
 - **Nye forslag:** "Kald rummet Bad/Værelse/Stue …" til rum uden navn (gættet ud fra størrelsen), og "Indret Stue" til navngivne rum uden møbler.
 - Med et tegneværktøj i hånden vises kun de forslag, der hører til det, du er i gang med, så de ikke ligger i vejen for planen på telefonen.
 - Fang på skæringer regnes kun om, når tegningen ændres (hurtigere på store huse).
+## App v443 – Tegning: skrå vægge i alle vinkler
+- **Skrå væg** (Væg → Skrå væg): låser hver 15° og viser vinklen, mens du tegner. Vinklen kan også skrives på en valgt væg.
+- **Karnap og afskåret hjørne** med ord ("sæt en karnap på stuen mod syd, 3 m bred", "skær hjørnet mod nordøst af med 2 m") eller med knapper på en valgt ydervæg.
+- **Taget følger huset:** rygninger, grater, skotrender og gavle beregnes for alle former – også fløje i 45° og karnapper. Sadeltag, valmtag, ensidigt og fladt.
+- **Rigtige tal:** bebygget areal, gulvplade, tagflade, spær og rumarealer regnes på den skrå form. Mål langs de skrå vægge på plan og ark.
+- **Hjørner i gering** i plan, 3D, facader og alle murens lag.
+- **DXF og BIM:** skrå vægge læses fra AutoCAD-filer, og IFC får gulv og rum i den rigtige form.
+
+## v442 – 3D-værksted: 3D-print bygget om fra bunden
+
+- **Chat, der bygger:** beskriv en ting, så vokser den frem på printpladen, mens Jarvis bygger. Ret bagefter med ord: "gør finnerne blå", "lav to skruehuller på 4 mm", "flyt hjulene 5 mm op". Det meste sker uden AI og med det samme. Du kan også spørge: "hvad koster den?", "skal den have støtte?".
+- **Tryk på en del og ret kun den:** træk den på plads med fingeren, skift farve, størrelse og runde kanter, kopiér, eller brug den som hul. "Den" i chatten betyder den valgte del.
+- **Din egen printer:** vælg model eller egne mål. Pladen vises i rigtig størrelse, og tjekket siger til, hvis modellen er for stor, kan vælte, er i løse stykker eller skal støttes – med en knap, der retter det.
+- **Lag for lag:** se printet blive afspillet, og se med rødt, hvor der skal støtte til. "Find bedste side" vender modellen, så den er nemmest at printe.
+- **Pris, vægt og tid** efter materiale, fyld, lag og din egen kilopris.
+- **Billeder i chatten:** byg tingen på billedet, eller lav relief, lysbillede eller silhuet.
+- **Samling:** gem modeller med billede (følger med til dine andre enheder), 14 skabeloner med dine mål og over 30 færdige ting.
+- **Åbn STL, 3MF og OBJ** og arbejd videre: bor huller, skriv på dem, læg dele til og del dem. Er filen urørt, bruges de originale trekanter.
+- **Jarvis ser sin egen model efter:** nye modeller vises for AI'en fra fire sider, så den kan se og rette det, der er skævt.
+- **"Vis tre bud på en lampe"** giver flere forslag med billede at vælge imellem.
+- **Plade:** flere eksemplarer stilles op på pladen, og en for stor model deles i to med huller og løse stifter.
+- **Tjek for tynde vægge** (lilla) sammen med støtte (rød). Vægt og tid regnes nu lag for lag efter printerens fart, og fyldet vises i laget.
+- **Let gitter** (gyroid og bikube), **gevind** og nye skabeloner: tandhjul med evolvent-tænder, bolt, møtrik, lampeskærm, rist og pasprøve.
+- **18 overflader med rigtig dybde:** pels, skæl, fjer, mursten, tagsten, strik, træ, sten … De er en del af formen og kommer med i printet. "Giv kroppen skæl", eller vælg under Dele.
+- **"Gør den mere detaljeret":** Jarvis går modellen efter område for område med nærbilleder og lægger detaljer til. Hver omgang kan fortrydes. Vælg under + hvor grundigt nye modeller bygges.
+- **Form med fingeren:** tegn direkte på modellen for at bygge på eller grave, evt. på begge sider.
+- **Nye former:** æg, tilspidsede kasser, slanger med skiftende tykkelse og rækker. Op til 260 dele (før 90).
+- **Finere filer** (tilpasset en 0,4 mm dyse), skygger i fuger og kroge, og plasten kan vises mat, i silke, metal eller gennemsigtig.
+- **Se den på bordet** i rigtig størrelse gennem kameraet på iPhone og iPad.
+- **Fortryd og gendan,** og "Gå tilbage hertil" ved hvert svar. 3MF med farver og STL.
+- Den gamle model fra "Med ord" er flyttet med. `print3d-words.js` er fjernet.
+- Kode: `lite/print3d-core.js` (regler), `lite/form3d-flade.js` (overflader), `lite/print3d-pro.js` (filer, deling, plade, tjek, AR), `lite/print3d-view.js` (scenen), `lite/print3d.js`, `lite/print3d.css`.
 
 ## App v440 – Stærkere hjerne til Jarvis' selvudvikling (NVIDIA)
 - Læg en gratis NVIDIA-nøgle ind under Konto → Nøgler, så skriver Jarvis sin egen kode med NVIDIAs store åbne kodemodeller i stedet for den lille Gemini-model. Jarvis vælger selv de bedste modeller i NVIDIAs katalog og falder tilbage til Gemini, hvis de er optaget.

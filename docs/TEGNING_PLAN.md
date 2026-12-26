@@ -80,15 +80,14 @@ Rækkefølgen er valgt, så hvert trin kan gå live for sig, og så det dyreste 
   når man peger på forslaget).
 - Mangler stadig af fase 2: farve, stregtykkelse, lås og frys pr. lag, faser, og at editoren deles i moduler.
 
-### Fase 1a – Skrå vægge, første udgave (v441) ✅
-- `E.addWall(…, { skraa: true })` beholder vinklen; editoren sender det med, når "Kun vandret og lodret" er slået fra.
-- `polar()` i `cad-fang.js`: 15° ad gangen inden for 5°, længde til 10 mm. Skrevne mål (`@4000<37`) bruges præcist.
-- Frihånd (`genkend(…, { skraa })`), "Luk rummet" (én væg lige hjem) og dagslysforslaget (`aabningerVed`) kender skrå vægge.
-- Virker allerede, fordi koden regner på vægge som linjestykker: `detectRooms`, plan, ark med plan, 3D-vægge, `rumTjek`, DXF/IFC.
-- **Virker ikke endnu:** facader, snit og tag bygger på husets ydre firkant; "ret med ord" finder ikke skrå vægge
-  (`wallsOnSide`); målkæder måler dem ikke; hjørner mellem skrå vægge er ikke geret. `myndighedsTjek` advarer (`skraavaeg`).
+### Fase 1b – Skrå vægge i frihånd og forslag (v445) ✅
+- Frihånd: med "Kun vandret og lodret" slået fra beholder en tydeligt skrå streg sin vinkel (15° ad gangen).
+- "Luk rummet" lukker med én væg lige hjem, når skrå vægge er i brug. Skrevne mål (`@4000<37`) bruges præcist.
+- Dagslysforslaget tæller vinduer i skrå ydervægge (`aabningerVed` i `cad-naeste.js`).
 
-### Fase 1 – Kernen: fri geometri – resten
+### Fase 1 – Kernen: fri geometri
+> **Status 26. dec. 2026 (app v441):** skrå vægge er lavet (`lite/fri-form.js`): omrids, lige skelet til taget, rum som polygoner, gering, mål langs væggen, 15°-lås, DXF ind og IFC. Mangler: buede vægge, bindinger, skrå vægge på huse i flere etager med tilbygning, og at trække en skrå væg parallelt med naboerne.
+
 - Vægge i alle vinkler: `detectRooms` som polygoner (planar graf i stedet for gitter), `wallsOnSide` → kant-opslag,
   målkæder langs vilkårlig retning, hjørnesamlinger med gering.
 - Buede vægge som segmenter med én fælles radius (tegnes som bue, eksporteres som ARC/IfcWall med kurve).

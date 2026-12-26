@@ -155,19 +155,11 @@ test("fang: skæringerne regnes kun én gang pr. tegning", () => {
   assert.equal(skaeringer(m), skaeringer(m)); assert.notEqual(skaeringer(m), skaeringer(structuredClone(m)));
 });
 
-test("skrå vægge: addWall beholder vinklen, når det er slået til – ellers lægges væggen stadig lige", () => {
+test("skrå vægge: frihånd og forslag bruger samme væg som værktøjet Skrå væg", () => {
   const lige = E.addWall(tom(), [0, 0], [3000, 2000]).walls[0]; assert.equal(lige.y2, 0, "som før: vandret");
-  const skraa = E.addWall(tom(), [0, 0], [3000, 2000], "ext", undefined, { skraa: true }).walls[0]; assert.deepEqual([skraa.x2, skraa.y2], [3000, 2000]);
-  assert.throws(() => E.addWall(tom(), [0, 0], [50, 50], "ext", undefined, { skraa: true }), /mindst/);
+  const skraa = E.addWall(tom(), [0, 0], [3000, 2000], "ext", undefined, true).walls[0]; assert.deepEqual([skraa.x2, skraa.y2], [3000, 2000]);
 });
-test("polar sporing: tæt på en hel vinkel låses retningen og længden rundes; ellers er vinklen fri", async () => {
-  const { polar } = await import("../cad-fang.js");
-  const a = polar([0, 0], [2950, 3060]); assert.equal(a.laast, true); assert.equal(a.vinkel, 45); assert.ok(Math.abs(a.p[0] - a.p[1]) < 0.2); assert.ok(Math.abs(Math.hypot(...a.p) - 4250) < 1);
-  assert.deepEqual(polar([1000, 1000], [5003, 1040]).p, [5000, 1000], "næsten vandret bliver vandret");
-  const f = polar([0, 0], [4000, 1500]); assert.equal(f.laast, false); assert.equal(f.vinkel, 20.6); assert.deepEqual(f.p, [4000, 1500]);
-  assert.equal(polar([0, 0], [0, -3000]).vinkel, 270);
-});
-test("skrå vægge med pen, i 'luk rummet', i forslag om lys og i tjeklisten", async () => {
+test("skrå vægge med pen, i 'luk rummet' og i forslag om lys", () => {
   const skraaStreg = streg([[500, 500], [3500, 3500]], 30);
   const u = genkend(skraaStreg, tom(), { px: 10 }); assert.ok(u.a[0] === u.b[0] || u.a[1] === u.b[1], "uden skrå vægge rettes stregen til en akse");
   const g = genkend(skraaStreg, tom(), { px: 10, skraa: true }); assert.equal(g.skraa, true); assert.ok(Math.abs((g.b[1] - g.a[1]) - (g.b[0] - g.a[0])) < 2, "45°");
@@ -184,7 +176,4 @@ test("skrå vægge med pen, i 'luk rummet', i forslag om lys og i tjeklisten", a
   const foer = naesteSkridt(hus8, { maks: 8 }).find((q) => q.id === "lys-Stue"); assert.ok(foer, "uden vindue mangler stuen lys");
   hus8.walls[1].openings.push({ type: "window", pos: 1400, width: 1800, height: 1300, sill: 800 });
   assert.ok(!naesteSkridt(hus8, { maks: 8 }).some((q) => q.id === "lys-Stue"), "2,3 m² glas i den skrå væg er nok til 18 m²");
-  const { myndighedsTjek } = await import("../myndighed.js");
-  const p = myndighedsTjek(hus8).find((q) => q.id === "skraavaeg"); assert.equal(p.level, "warn"); assert.match(p.text, /1 væg er ikke vandret eller lodret/);
-  assert.ok(!myndighedsTjek(hus()).some((q) => q.id === "skraavaeg"));
 });

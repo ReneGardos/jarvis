@@ -88,9 +88,6 @@ export function rumTjek(m, k = 0) {
 /** Punkterne til tjeklisten: [{ id, gruppe, level, title, text }] – brand, dagslys, adgang og højde. */
 export function myndighedsTjek(m) {
   const U = [], add = (id, gruppe, level, title, text) => U.push({ id, gruppe, level, title, text }), n = floorsOf(m), H = hoejdeTjek(m), navne = (L) => L.map((r) => r.navn).join(", ");
-  // Skrå vægge er en første udgave: plan, rum, arealer og 3D regner rigtigt, men facader, snit og tag bygger på vandrette og lodrette vægge
-  const skaeve = (m.walls || []).filter((w) => Math.min(Math.abs(w.x1 - w.x2), Math.abs(w.y1 - w.y2)) > 5).length;
-  if (skaeve) add("skraavaeg", "Tegninger", "warn", "Skrå vægge", `${skaeve} ${skaeve === 1 ? "væg er" : "vægge er"} ikke vandret eller lodret. Plan, rum og arealer er rigtige, men facader, snit og tagplan viser dem ikke præcist endnu. Ret de ark i hånden, eller få dem tegnet af en fagperson, før sættet sendes ind.`);
   if (H.margin != null) add("skraa", "Byggeret", H.margin >= 0 ? "ok" : "bad", "Skråt højdegrænseplan", H.margin >= 0 ? `Hele taget er kontrolleret punkt for punkt. Tættest på grænsen er der ${mt(H.margin)} m at give af.` : `Taget er ${mt(-H.margin)} m for højt ${mt(H.punkt.d)} m fra skel, hvor det højst må være ${mt(H.punkt.graense)} m. Flyt huset, sænk taget, eller søg om en helhedsvurdering.`);
   const alle = Array.from({ length: n }, (_, k) => rumTjek(m, k)), R = alle.flatMap((t) => t.rum), uden = R.filter((r) => r.ophold && r.kind !== "koekken" && !r.redning && !r.aabent), mork = R.filter((r) => r.ophold && r.pct < REGLER.dagslys && !r.aabent);
   add("redning", "Brand, lys og adgang", uden.length ? "bad" : "ok", "Redningsåbninger", uden.length ? `${navne(uden)} mangler en redningsåbning til det fri. Den skal være mindst 0,5 m bred og 0,6 m høj, tilsammen 1,5 m, og højst 1,2 m over gulvet.` : "Alle opholds- og soverum har en redningsåbning eller en dør til det fri.");
