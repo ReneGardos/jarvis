@@ -1,5 +1,54 @@
 # Changelog
 
+## App v463 – Teknik: nyt hologram-udtryk, markeringer på dit foto og flere detaljer
+- **Nyt udseende:** Teknik har fået sit eget udtryk med lysende linjer, hjørnemarkeringer og måler-tal. Det gælder i alle temaer. Vælger du rolig bevægelse, står alt stille.
+- **Jarvis peger på dit foto:** typeskilt, dele og skader bliver rammet ind på billedet med numre og en liste under. Mens der undersøges, kører en scanning hen over billedet.
+- **Nøgletal øverst på hver ting:** hvor sikker genkendelsen er, antal dele, oplysninger med kilde, antagelser og dokumenter.
+- **3D som hologram:** gennemsigtig model med lysende kanter og gulvnet, som drejer selv, til du rører den. Skønnede dele er ravgule. Du kan skifte til massiv.
+- **Måltegningen** har fået en isometrisk visning og en tabel med data, og den vises som lysende streger på skærmen. PDF og DXF er stadig sort på hvidt.
+- **Flere detaljer:** op til 16 dele og 36 oplysninger pr. ting (før 12 og 26).
+- **Mere robust:** afviser billed-AI'en et kald, venter Jarvis kort og prøver én gang til.
+
+## App v461 – Feedback: alle kan melde, og du får én liste over, hvad der skal forbedres
+- **Alle kan give feedback:** Mere → Feedback → Meld noget. Vælg “Noget virker ikke”, “Det kunne være bedre” eller “Det her er godt”, og vedhæft evt. et skærmbillede. Siden, man kom fra, enheden og app-versionen følger selv med.
+- **Fra chatten:** Skriv “Feedback: …” eller “Meld en fejl: …”, så sendes det uden AI. Kan en side ikke åbne, er der en knap: Meld fejlen.
+- **Din arbejdsliste:** Alt står samlet efter side. Fejl og det, flest har meldt, står øverst, og ens meldinger er lagt sammen. Du kan skrive en note, svare, markere som i gang eller løst, kopiere hele listen eller lade Jarvis bygge et forslag.
+- **Folk uden login:** Lav et link under Feedback og del det. De kan kun sende, ikke se noget. Du kan slukke linket igen.
+- **Besked:** Du får besked, når andre melder noget. De får besked, når du svarer eller har løst det, og kan se deres egne meldinger.
+
+## App v460 – Juridisk hjælp, tjek og investering tænker selv
+
+- **Rettet: Firmatjek gik i stå.** Svarede du "1-2-3 rent" på "Hvad er firmaets navn?", blev det tolket som småsnak og sendt uden Jarvis' værktøjer, så han spurgte igen efter CVR-nummeret. Nu er et kort svar på Jarvis' eget spørgsmål altid indhold, og værktøjerne følger med. Det gælder alle de guidede hjælpere.
+- **Firmatjek finder selv firmaet:**
+  - prøver flere stavemåder ("1-2-3 rent", "123rent", "… ApS")
+  - finder om nødvendigt CVR-nummeret i søgeresultater
+  - siger til, hvis det fundne firma ikke ligner navnet helt
+- **Tillidsscore 0–100 med begrundelser:** alder, status, konkurs, selskabsform, ansatte og klager. Kortet viser også ejere, telefon og mail fra CVR.
+- **Svindeltjek ser selv faresignaler:** links, domæner der efterligner PostNord, banker, MitID osv., forkortede links, usædvanlige domæneendelser, pres, betaling, koder og "hej mor". Det sker før AI'en vurderer. Er AI'en for mild, hæver Jarvis risikoen og forklarer hvorfor. Et CVR-nummer i beskeden slås op af sig selv.
+- **Næste skridt som knapper** under firmatjek, svindeltjek, juridisk vurdering, aftalegennemgang, lovopslag, Jarvis' bud, for/imod og beholdningstjek. Eksempler: "Skriv klagen", "Hvad mangler der i aftalen?", "Simulér det øverste bud".
+- **Klage eller brev bruger sagen:** skriver du "skriv klagen i sagen" eller om noget fra en sag i Mine sager, tager Jarvis selv sagens fakta, frister og regler med i brevet og noterer brevet på sagen.
+- **Mine sager:** sagen med den nærmeste frist står øverst og viser antal dage til fristen og breve, der er skrevet. Under listen er der knapper til "Næste skridt", "Skriv brevet" og "Luk sagen" (`case_list` med `luk`).
+- **Trader-scan:** under resultatet er der knapper til at teste den bedste opsætning i tidsmaskinen, sætte en alarm ved stop eller udbrud og lave en øvelseshandel på papir med 1 % risiko.
+- **Kursalarmer:** har du ingen eller få alarmer, foreslår Jarvis selv alarmer for papirerne på din liste (over 20-dages toppen og under et fornuftigt stop), så du kan sætte dem med ét tryk.
+- **Papirkonto:** knapper til "Hvad har jeg lært af mine handler?", "Mod at købe og holde?" og stop til åbne positioner (eller en øvelseshandel og et dagsbudget, hvis kontoen er tom).
+- **Tidsmaskinen vælger selv** det øverste af Jarvis' seneste bud (eller det første på din liste), hvis du ikke nævner et papir, og siger hvilket den valgte.
+- Juridisk hjælp, Svindeltjek og Firmatjek svarer som den personlige assistent (ikke bygningskonstruktøren), og chatten viser dem med deres eget ikon.
+- **Rettet:** et tryk i menuen lige efter opstart kunne fejle med "U.tab is not a function" (projekter var ikke klar endnu).
+- Tests: `tests/tjek-smart.test.js`, `tests/trader-next.test.js` og browsertesten `tjek_smart_ui.py` (telefon og computer, i CI).
+## App v459 – Tegning: nabohusene rejser sig på luftfotoet
+- **Nabohuse i 3D:** vælg Sted → Luftfoto, så står naboernes huse om dit hus med det rigtige omrids. Tagfarven måles på fotoet; højde og tagform er et skøn, når kortet ikke kender dem.
+- **Skygger fra naboen** tæller med i soltimer og ses i 3D.
+- **Arkitektmodel med luftfoto:** fotoet bliver en svag grå tegning under den hvide model.
+- **Endnu mere virkelighed i 3D:** rigtige græsstrå i plænen, marker og levende hegn ud mod horisonten, blå himmel med skyer, og ruder, der spejler haven.
+- **Murværk og dør:** fuger ses også på gavle set skråt, stenene har mere spil og er mørkere ved jorden.
+- **Rigtige tagsten:** hver sten ligger for sig – buede tegl, dobbeltbølgede betonsten, skifer eller bølgeplader – med rygningssten, vindskeder og åben tagrende. Stråtag ligner nu strå og har ingen tagrende.
+- **Hjørner og lysninger:** rigtige sten i lysningen om vinduer og døre, og formuren er lukket i hjørnerne.
+- **Ved huset:** kant af rullesten langs soklen, dørmåtte og krukke ved hoveddøren, rørholdere på nedløbene og mindre, tættere blade på træerne.
+- **Haven:** bellis og mælkebøtter i plænen, tættere hække og løvskygge fra to træer mod sydvest.
+- **Farver:** beton, zink og sokkel er ikke længere blålige.
+- **Telefoner** får færre strå, så det bliver ved med at være hurtigt.
+- Omridsene kommer fra OpenStreetMap og gemmes på enheden. Kan slås fra under Sted.
+
 ## App v458 – Jarvis Labs: Jarvis undersøger selv, hvad tingen er, før han bygger
 - **Konstruktøren:** beder du om noget uden skabelon, finder Jarvis ud af, hvilke dele tingen har, søger på nettet, læser kilderne, bygger, kontrollerer (dele der hænger i luften, mangler eller går ind i hinanden, forkert størrelse) og retter op til to gange. Du ser hvert trin.
 - **Hvilken som helst ting:** skriv "byg en …" i chatten eller i Labs. Huse, rum, hjemmesider, tekster og figurer går stadig deres egen vej.
