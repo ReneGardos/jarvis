@@ -645,15 +645,29 @@ async def _ai_json(db, spec, messages: list[dict], max_tokens: int, *, strong: b
             tried.append("tiden slap op")
             break
         kw = {"effort": e} if (e := effort_for(s, left)) else {}
+        # Den stærke gratis model svarer ofte meget langsomt: den får et kort forsøg, og resten af tiden går til den næste
+        cap = 60.0 if scarce(s) and n < len(order) - 1 else 170.0
+        t1 = time.monotonic()
         try:
-            res = await asyncio.wait_for(
-                registry.chat(db, s, messages, agent="selfdev", temperature=0.15, max_tokens=max_tokens, json_mode=True, **kw),
-                timeout=max(15.0, min(left - (35 if n < len(order) - 1 else 0), 170.0)))      # gem tid til den næste model
+            for busy in range(3):
+                try:
+                    res = await asyncio.wait_for(
+                        registry.chat(db, s, messages, agent="selfdev", temperature=0.15, max_tokens=max_tokens, json_mode=True, **kw),
+                        timeout=max(15.0, min(_left() - (35 if n < len(order) - 1 else 0), cap)))
+                    break
+                except Exception as e:  # noqa: BLE001
+                    # "Overbelastet lige nu" (5xx) går som regel over på få sekunder: prøv samme model igen, sidste gang uden ekstra tænkning
+                    if (busy == 2 or not isinstance(getattr(e, "status", None), int) or e.status < 500 or _left() < 60
+                            or time.monotonic() - t1 > 25):
+                        raise
+                    log.info("selfdev: %s er overbelastet (%s) – prøver igen", s.model, e.status)
+                    await asyncio.sleep(3.0 + 5.0 * busy)
+                    kw = {} if busy == 1 else kw
             if _used.get() is not None:
                 _used.get().append(name)
             return res.text
         except Exception as e:  # noqa: BLE001 – uanset fejl prøves den næste model; alle årsager vises til sidst
-            late = isinstance(e, (TimeoutError, asyncio.TimeoutError))
+            late = isinstance(e, (TimeoutError, asyncio.TimeoutError)) or time.monotonic() - t1 > 45
             if late:
                 slow.add(s.model)                       # prøv den ikke igen i denne omgang
             wait = failover_wait(e)

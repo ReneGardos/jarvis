@@ -532,6 +532,33 @@ async def test_ai_switches_model_when_one_is_full(monkeypatch):
     assert await sd._ai_json(None, flash, msg, 100) == "ok" and seen[1:] == [("Flash", "medium"), ("Lite", "high")]
     assert await sd._ai_json(None, flash, msg, 100) == "ok" and seen[3:] == [("Lite", "high")] and cooled[-1] == ("gemini-flash-latest", 300.0)
     assert sd.effort_for(flash, 120) == "low" and sd.effort_for(a, 250) is None
+
+    # "overbelastet lige nu" (503): samme model prøves igen, sidste gang uden ekstra tænkning
+    tries = []
+
+    class Overloaded(Exception):
+        status = 503
+
+    class Busy:
+        async def chat(self, db, s, messages, **kw):
+            tries.append(kw.get("effort"))
+            if len(tries) < 3:
+                raise Overloaded("high demand")
+            return N(text="kom igennem")
+
+        def cool(self, s, sec):
+            cooled.append((s.model, sec))
+
+    async def nap(_):
+        return None
+    monkeypatch.setattr(sd.asyncio, "sleep", nap)
+    monkeypatch.setitem(sys.modules, "app.llm.registry", N(registry=Busy()))
+
+    async def one(db):
+        return [lite]
+    monkeypatch.setattr(sd, "_models", one)
+    n = len(cooled)
+    assert await sd._ai_json(None, lite, msg, 100) == "kom igennem" and tries == ["high", "high", None] and len(cooled) == n
     with pytest.raises(AppError, match="C: opgaven fylder for meget"):
         async def only(db):
             return [small]
