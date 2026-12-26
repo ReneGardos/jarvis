@@ -251,7 +251,7 @@ class Fake:
         n, c = 0, sha
         while c in self.commits and c != self.repos[full]["refs"]["main"] and self.commits[c]["parents"]:
             n, c = n + 1, self.commits[c]["parents"][0]
-        return {**p, "head": {"ref": b, "sha": sha}, "mergeable": p.get("mergeable", True), "commits": n}
+        return {**p, "head": {"ref": b, "sha": sha}, "base": {"ref": "main"}, "mergeable": p.get("mergeable", True), "commits": n}
 
 
 class Spec:
