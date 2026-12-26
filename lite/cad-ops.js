@@ -7,6 +7,8 @@ import { CATALOG, addItem, autoFurnish } from "./cad-items.js";
 import * as F from "./finishes.js";
 import { levelView } from "./levels.js";
 import { skiftEtager } from "./nyetage.js";
+import { komponer } from "./vinduer.js";
+import { fjernUdearealer, foelgHuset, lavUdearealer, skiftUdemat } from "./udeareal.js";
 import { lignerVaeg, udfoerVaeg, vaegOps, vaegPrompt } from "./vaegtype-ret.js";
 import { addSiteElement, removeSiteElement } from "./site-elements.js";
 
@@ -326,10 +328,14 @@ export function applyOp(model, op) {
     }
     if (kind === "terrasse" || kind === "indkoersel") {
       // Terrasse ud for et rum (eller midt på facaden) og indkørsel fra huset ud til skel
-      const r0 = op.rum ? need(op.rum) : null, res = addSiteElement(m, kind, { side: op.side, bredde: op.bredde, dybde: op.dybde, ved: r0?.bbox });
+      const r0 = op.rum ? need(op.rum) : null, res = addSiteElement(m, kind, { side: op.side, bredde: op.bredde, dybde: op.dybde, ved: r0?.bbox, mat: op.materiale });
       if (res.fejl) throw new Error(res.fejl); return { m: res.m, tekst: res.tekst };
     }
     if (kind === "fjernterrasse" || kind === "fjernindkoersel") { const res = removeSiteElement(m, kind.replace("fjern", ""), op.side); if (res.fejl) throw new Error(res.fejl); return { m: res.m, tekst: res.tekst }; }
+    if (kind === "udearealer") { const r = lavUdearealer(m, op); if (r.fejl) throw new Error(r.fejl); return { m: r.m, tekst: r.tekst }; }
+    if (kind === "fjernudearealer") return { m: fjernUdearealer(m), tekst: "Udearealerne er fjernet." };
+    if (kind === "udemateriale") { const r = skiftUdemat(m, op.hvad, op.materiale); if (r.fejl) throw new Error(r.fejl); return { m: r.m, tekst: r.tekst }; }
+    if (kind === "facadearkitekt") { const r = komponer(m); if (!r.antal) throw new Error("Vinduerne sidder allerede på linje, og der er ikke plads til større."); return { m: r.m, tekst: r.tekst }; }
     if (kind === "etager") {
       const r = skiftEtager(m, op.antal, op); if (r.fejl) throw new Error(r.fejl); let ny = r.m;
       // Er stuen møbleret, møbleres den nye etage også
@@ -346,6 +352,7 @@ export function applyOp(model, op) {
 export function applyOps(model, ops) {
   let m = model; const gjort = [], fejl = [];
   for (const op of (Array.isArray(ops) ? ops : []).slice(0, 12)) { const r = applyOp(m, op); if (r.fejl) fejl.push(r.fejl); else { m = r.m; gjort.push(r.tekst); } }
+  if (gjort.length) m = foelgHuset(model, m);
   return { m, gjort, fejl, changed: gjort.length > 0 };
 }
 
@@ -388,6 +395,8 @@ Møbeltyper: ${Object.keys(CATALOG).join(", ")}
 {"op":"fjern_udhus","navn":"Skur 2"}   {"op":"omdoeb_udhus","navn":"Udhus","til":"Carport"}   // bygninger på grunden (ikke rum i huset)
 {"op":"tag","type":"saddeltag|valmtag|fladt|ensidig","haeldning":30}
 {"op":"etager","antal":2,"vaer":3,"bad":1}   // ny etage med trappe og egne rum; vaer og bad kan udelades   {"op":"vaeghoejde","mm":2500}
+{"op":"udearealer"}   // tegn haven: terrasse, indkørsel, sti, bede og træer.   {"op":"udemateriale","hvad":"terrasse|indkoersel|sti","materiale":"laerk|haardttrae|fliser|skifer|tegl|sten|grus|asfalt"}
+{"op":"facade_arkitekt"}   // gør facaden flottere: større vinduer i opholdsrum, vinduer på linje og over hinanden
 ${vaegPrompt()}
 Regler: "en halv meter" = 500 mm, "20 cm" = 200. Siger brugeren "større"/"mindre" uden mål, så brug 500 mm. Er det uklart hvilket rum eller hvilken væg, så lav INGEN ændringer og stil ét kort spørgsmål i "svar". Find ikke på andre ændringer end dem, der bliver bedt om.`;
 
