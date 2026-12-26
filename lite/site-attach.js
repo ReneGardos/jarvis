@@ -19,7 +19,8 @@ export function attachSite(m, d) {
   const turn = A.w >= A.d !== B.w >= B.d;   // kortets hus ligger på tværs af det tegnede → drej 90°
   const T = ([x, y]) => { const dx = x - ax, dy = y - ay; return turn ? [Math.round(bx - dy), Math.round(by + dx)] : [Math.round(bx + dx), Math.round(by + dy)]; };
   const site = { ...(m.site || {}), adresse: s.adresse || d?.adresse?.adresse || "", grund: s.grund ?? null, byggeret: s.byggeret ?? null };
-  if (s.grundPts?.length) site.grundPts = s.grundPts.map(T);
+  if (m.site?.adresse && m.site.adresse !== site.adresse) for (const k of ["terraen", "gulvkote", "graenser", "skeltyper"]) delete site[k];   // en anden adresse: terræn og lokalplan følger ikke med
+  if (s.grundPts?.length) { site.grundPts = s.grundPts.map(T); if (m.site?.grundPts?.length !== s.grundPts.length) delete site.skeltyper; }
   // Kun bygninger PÅ grunden er husets udhuse. Kortet giver alle bygninger i nærheden – også naboernes.
   //  · kendes skellet: bygningens midte skal ligge inden for det
   //  · kendes skellet ikke: kun bygninger tæt på huset (højst 10 m fra facaden), og højst tre – resten er sandsynligvis naboens

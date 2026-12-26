@@ -4,6 +4,7 @@ import { omrids, polyAreal } from "./inst-grund.js";
 import { bounds, estimate, floorsOf, lavAreal, stacked, wallGeom, DECK } from "./cad.js";
 import { layersOf, takeoff, thicknessOf } from "./cad-build.js";
 import { coverOf } from "./design.js";
+import { terraen } from "./terraen.js";
 import { outerBox } from "./cad-plan.js";
 import { deckPlates } from "./levels.js";
 import { partBase, roofHeightAt, roofModels, roofOH, roofPlan } from "./roof3d.js";
@@ -19,7 +20,8 @@ export const fundBund = (m) => Math.min(-FUND.frost, -thicknessOf(layersOf(m.bui
 /** Stribefundamenter under ydervæggene: [{ x1,y1,x2,y2, sokkel, bredde, bund, laengde }]. */
 export function foundation(m) {
   const bund = fundBund(m);
-  return (m.walls || []).filter((w) => w.type !== "int").map((w) => ({ x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2, sokkel: w.thickness || 300, bredde: (w.thickness || 300) + 2 * FUND.bredere, top: bund, bund: bund - FUND.hoejde, laengde: wallGeom(w).len, ny: w.phase === "ny" }));
+  const TR = terraen(m), ned = (w) => (TR.maalt ? Math.round(Math.min(bund, Math.min(TR.z(w.x1, w.y1), TR.z(w.x2, w.y2)) - (FUND.frost + FUND.terraen))) : bund);   // på skrå grund: frostfri dybde målt fra det laveste terræn ved væggen
+  return (m.walls || []).filter((w) => w.type !== "int").map((w) => ({ x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2, sokkel: w.thickness || 300, bredde: (w.thickness || 300) + 2 * FUND.bredere, top: ned(w), bund: ned(w) - FUND.hoejde, laengde: wallGeom(w).len, ny: w.phase === "ny" }));
 }
 
 /**
@@ -119,7 +121,7 @@ export function materials(m) {
 /** Alle nøgletal samlet ét sted. */
 export function calcAll(m) {
   const q = estimate(m); let R = null; try { R = rafters(m); } catch {}
-  return { q, rum: volumes(m), beton: concrete(m), spaer: R, last: loads(m), fund: { bund: fundBund(m) - FUND.hoejde, bredde: foundation(m)[0]?.bredde || 0 }, forbehold: FORBEHOLD };
+  return { q, rum: volumes(m), beton: concrete(m), spaer: R, last: loads(m), fund: { bund: Math.min(fundBund(m) - FUND.hoejde, ...foundation(m).map((f) => f.bund)), bredde: foundation(m)[0]?.bredde || 0 }, forbehold: FORBEHOLD };
 }
 
 /** Bebygget areal (m², ydermål) i husets rigtige form – også L og T. En ny tilbygning tæller med. */

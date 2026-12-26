@@ -7,6 +7,7 @@ import { uValue, BR18_U } from "./calc.js";
 import { INSULATION } from "./design.js";
 import { lagAf as typeLag, lagU, typeAf, typeMaterialer, typeTykkelse } from "./vaegtyper.js";
 import { medNoter } from "./detalje.js";
+import { terraen } from "./terraen.js";
 import { vaegEnder } from "./cad-plan.js";
 
 // kind styrer signaturen: insulation (zigzag), masonry (skrå skravering), concrete (prikker), wood, board, membrane, tile, air, clad
@@ -296,17 +297,20 @@ function snitRaa(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0, m
   const note = (x, z, tx, tz, lines, anchor = "start") => { labels.push({ x, z, tx, tz, lines, anchor }); };
 
   // Terræn og fundament
-  const floorT = thicknessOf(floorL), gz = -150, WZ0 = 0; // terræn 150 mm under gulv; soklen når op i niveau med gulvet, så muren begynder 150 mm over terræn
+  const floorT = thicknessOf(floorL), WZ0 = 0; // terræn 150 mm under gulv, når intet andet er målt; soklen når op i niveau med gulvet
+  const TR = terraen(m), jz = (u) => (s.axis === "x" ? TR.z(s.pos, u + s.h0) : TR.z(u + s.h0, s.pos)), gz = Math.round(jz(exR)), frost = (u) => Math.round(Math.min(-900, -floorT - 250, jz(u) - 750)), hz = Math.min(-1500, TR.maalt ? Math.min(frost(exL), frost(exR)) - 600 : -1500);   // fundamentet skal mindst 0,9 m under terræn i alt (frostfri dybde)
+  if (TR.maalt) { const bd = Math.min(-1550, hz - 100), ind = (u) => Math.min(-150, jz(u)), L0 = [[exL - 2500, jz(exL - 2500)], [outL, jz(outL)]], R0 = [[outR, jz(outR)], [exR + 2500, jz(exR + 2500)]]; P.push(`<polygon points="${[...L0, [outL, ind(outL)], [outR, ind(outR)], ...R0, [exR + 2500, bd], [exL - 2500, bd]].map(([x, z]) => `${x.toFixed(0)},${Y(z).toFixed(0)}`).join(" ")}" fill="#efe9dc"/>`); for (const [p, q] of [L0, R0]) line(p[0], p[1], q[0], q[1], "#6b5b3e", 14); }
+  else {
   P.push(`<rect x="${(exL - 2500).toFixed(0)}" y="${Y(gz)}" width="${(exR - exL + 5000).toFixed(0)}" height="1400" fill="#efe9dc"/>`);
-  line(exL - 2500, gz, exR + 2500, gz, "#6b5b3e", 14);
+  line(exL - 2500, gz, exR + 2500, gz, "#6b5b3e", 14); }
   for (const [o, i] of [[outL, inL], [outR, inR]]) {
-    const x0 = Math.min(o, i), x1 = Math.max(o, i), fb = Math.min(-900, -floorT - 250);
+    const x0 = Math.min(o, i), x1 = Math.max(o, i), fb = frost(o);
     rect(x0, WZ0, x1, fb, { kind: "concrete" });                             // sokkel/letklinkerblokke
     rect(x0 - 120, fb, x1 + 120, fb - 250, { kind: "concrete" });            // fundament
     const inner = o < i ? x1 : x0, dir = o < i ? 1 : -1;
     rect(inner, WZ0 - 20, inner + dir * 100, fb, { kind: "insulation" }); zig([inner + dir * 50, fb + 20], [inner + dir * 50, WZ0 - 40], 100); // kantisolering
   }
-  note(outL - 60, -1000, outL - 1900, -1250, ["Stribefundament og sokkel", "letklinkerblokke, kantisolering 100 mm", "sokkel 150 mm over terræn"], "start");
+  note(outL - 60, -1000, outL - 1900, -1250, ["Stribefundament og sokkel", "letklinkerblokke, kantisolering 100 mm", ...(TR.maalt ? [`terræn her i kote ${dk(jz(outL) / 1000, 2).replace("-", "−")}`, "fundament mindst 0,9 m under terræn"] : ["sokkel 150 mm over terræn"])], "start");
   // Terrændæk
   let z = 0;
   floorL.forEach((l) => { const z1 = z - l.d; rect(inL, z, inR, z1, l); if (l.kind === "insulation") zig([inL + 30, (z + z1) / 2], [inR - 30, (z + z1) / 2], l.d); z = z1; });
@@ -473,7 +477,7 @@ function snitRaa(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0, m
   // ---- Tilbygningen (rød signatur): fundament, gulv, ny ydervæg, tag og gennembrydning ----
   if (AX) {
     const { a, far, dirA, fOut, fIn, hOut } = AX, red = "#c2410c";
-    const fb = Math.min(-900, -floorT - 250), x0 = Math.min(far.u - far.th / 2, far.u + far.th / 2), x1 = Math.max(far.u - far.th / 2, far.u + far.th / 2);
+    const fb = frost(far.u), x0 = Math.min(far.u - far.th / 2, far.u + far.th / 2), x1 = Math.max(far.u - far.th / 2, far.u + far.th / 2);
     rect(x0, WZ0, x1, fb, { kind: "concrete" }); rect(x0 - 120, fb, x1 + 120, fb - 250, { kind: "concrete" });
     const inner = dirA < 0 ? x1 : x0; rect(inner, WZ0 - 20, inner - dirA * 100, fb, { kind: "insulation" });
     let zf = 0; const fa = Math.min(fIn, hOut), fz = Math.max(fIn, hOut);
@@ -519,7 +523,7 @@ function snitRaa(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0, m
 
   // Koter (højdemærker) og rumhøjde. Ligger to koter tæt, flyttes teksterne fra hinanden med en lille henvisning
   const md0 = (FL.length ? exR : outR) + (flat ? 300 : oh) + 330, md1 = md0 + 380 * Math.max(1, tq * 0.8), kx = Math.max(exR + 900, md1 + 330 * Math.max(1, tq * 0.8)), fk = 120 * tq, fhS = m._stacked && m.floorHeight ? m.floorHeight : 0, nS = fhS ? Math.round((H + DECK) / (fhS + DECK)) : 1;
-  const fbZ = Math.min(-900, -floorT - 250) - 250, kotes = [[fbZ, "UK fundament"], [gz, "Terræn"], [0, nS > 1 ? "Gulv, stue" : "Gulv"], ...Array.from({ length: nS - 1 }, (_, k) => [(k + 1) * (fhS + DECK), `Gulv, ${k + 1}. sal`]), [H, "Rem"], ...(top > H + 200 ? [[top, flat ? "Tag" : along ? "Tag i snittet" : "Kip"]] : [])];
+  const fbZ = frost(exR) - 250, kotes = [[fbZ, "UK fundament"], [gz, "Terræn"], [0, nS > 1 ? "Gulv, stue" : "Gulv"], ...Array.from({ length: nS - 1 }, (_, k) => [(k + 1) * (fhS + DECK), `Gulv, ${k + 1}. sal`]), [H, "Rem"], ...(top > H + 200 ? [[top, flat ? "Tag" : along ? "Tag i snittet" : "Kip"]] : [])];
   if (right.gap) kotes.push([right.gap.sill + right.gap.h, "OK åbning"], ...(right.gap.sill > 50 ? [[right.gap.sill, "UK åbning"]] : []));
   { const S = kotes.map(([kz, label]) => ({ kz, label, y: kz })).sort((a, b) => a.kz - b.kz), afst = fk * 1.35; for (let r = 0; r < 80; r++) { let ok = true; for (let i = 1; i < S.length; i++) { const f = (afst - (S[i].y - S[i - 1].y)) / 2; if (f > 0.5) { S[i].y += f; S[i - 1].y -= f; ok = false; } } if (ok) break; }
     for (const { kz, label, y } of S) { const yy = Y(kz), sz = 58 * tq, gulv = /^Gulv/.test(label), x1 = kx + 160 * tq, x2 = x1 + (label.length + 8) * fk * 0.55;
@@ -561,8 +565,8 @@ function snitRaa(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0, m
   vdim(md0, 0, H, `${dk(H)}`);
   if (top > H + 200) { vdim(md0, H, top, `${dk(top - H)}`); } vdim(md1, gz, top, `${dk(top - gz)}`);   // yderst: fra terræn til højeste punkt
   const hdim = (x0, x1, zz, txt) => dims.push(`<line x1="${x0}" y1="${Y(zz)}" x2="${x1}" y2="${Y(zz)}" stroke="#555" stroke-width="8"/><line x1="${x0 - 50}" y1="${Y(zz) + 50}" x2="${x0 + 50}" y2="${Y(zz) - 50}" stroke="#555" stroke-width="10"/><line x1="${x1 - 50}" y1="${Y(zz) + 50}" x2="${x1 + 50}" y2="${Y(zz) - 50}" stroke="#555" stroke-width="10"/><text x="${(x0 + x1) / 2}" y="${Y(zz) - 50}" font-size="${(130 * tq).toFixed(0)}" fill="#333" text-anchor="middle">${txt}</text>`);
-  hdim(outL, outR, -1500, `${dk(outR - outL)}`);
-  if (AX) { const p0 = Math.min(AX.fOut, AX.hOut), p1 = Math.max(AX.fOut, AX.hOut); hdim(p0, p1, -1500, `${dk(p1 - p0)}`); }
+  hdim(outL, outR, hz, `${dk(outR - outL)}`);
+  if (AX) { const p0 = Math.min(AX.fOut, AX.hOut), p1 = Math.max(AX.fOut, AX.hOut); hdim(p0, p1, hz, `${dk(p1 - p0)}`); }
   const ins = extL.find((l) => l.ins);
   if (ins) { const t = (ins.d / totExt) * tExt, x0 = outL + (extL.slice(0, extL.indexOf(ins)).reduce((s, l) => s + l.d, 0) / totExt) * tExt; hdim(x0, x0 + t, H - 350, `${dk(ins.d)}`); }
 
