@@ -33,7 +33,7 @@ jobs:
   # Eget spor: rigtig 3D tegnes i software og tager flere minutter på GitHub
   tegning-ui:
     runs-on: ubuntu-latest
-    timeout-minutes: 22
+    timeout-minutes: 35   # prøverne tager 20-25 minutter; ved 22 blev de afbrudt, selv om alt var i orden
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

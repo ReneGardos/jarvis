@@ -44,7 +44,7 @@ import * as VR from "./vaegtype-ret.js";
 import { MAT as VMAT, typeAf } from "./vaegtyper.js";
 import { footArea } from "./case-folder.js";
 import { bebygget } from "./konstruktion.js";
-import { leanProgram, normalizeProgram, planSVG, planText, programToModel, PROGRAM_PROMPT, ROOM_TYPES } from "./plan.js";
+import { husModel, husSomFoer, leanProgram, normalizeProgram, planSVG, planText, PROGRAM_PROMPT, ROOM_TYPES } from "./plan.js";
 
 const THREE_URL = "./vendor/three.module.min.js"; // r160, MIT – ligger i appen, så 3D virker uden net
 let model = null, view3d = null, editor = null, slowTimer = null;
@@ -553,7 +553,7 @@ function renderPane(m) {
   else if (pane === "forbedr") renderImprove(m);
   else if (pane === "indret") renderIndretPane(m);
   else if (pane === "skema") import("./skema-ui.js").then((U) => U.renderSkema($("#cadSkema"), levelView(getModel(), curLevel()), { print: (h) => { const w = window.open("", "_blank"); if (!w) return toast("Tillad pop op-vinduer for at udskrive"); w.document.write(`<!doctype html><title>Stykliste</title><style>@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;font-size:11pt}svg{width:100%;height:auto}table{border-collapse:collapse;width:100%;margin:0 0 6mm}th,td{border:1px solid #999;padding:1.5mm 2mm;text-align:left}button{display:none}figure{margin:0 0 6mm;break-inside:avoid}</style>${h}`); w.document.close(); setTimeout(() => w.print(), 400); }, openViewer, hele: getModel, priser: () => state.settings.cadKompPris || {}, gemPriser: (p) => { state.settings.cadKompPris = p; save("settings"); }, get: () => levelView(getModel(), curLevel()), apply: (n) => { const ok = editor.apply(n, true); refresh(true); return ok; }, toast, download, vis: visDel }));
-  else if (pane === "sider") import("./alle-sider.js").then((U) => U.siderSide($("#cadSider"), getModel(), { openViewer, download, toast, navn: (projectName(getModel()) || "tegning").replace(/[^\wæøåÆØÅ -]+/g, "").trim() || "tegning" }));
+  else if (pane === "sider") import("./alle-sider.js").then((U) => U.siderSide($("#cadSider"), getModel(), { openViewer, download, toast, ret: (n) => { if (editor && !curLevel()) editor.apply(n, true); else setModel(n); refresh(true); }, navn: (projectName(getModel()) || "tegning").replace(/[^\wæøåÆØÅ -]+/g, "").trim() || "tegning" }));
   else if (pane === "vtyper") import("./vaegtype-ui.js").then((U) => U.renderSide($("#cadVtyper"), levelView(getModel(), curLevel()), { apply: (n, msg) => { const ok = editor.apply(n, true); refresh(true); if (ok && msg) toast(msg); return ok; }, generate: aiReady() ? generate : null, toast, download, gemte: () => state.settings.cadVtyper || [], gem: (l) => { state.settings.cadVtyper = l; save("settings"); } }));
   else if (pane === "opslag") import("./skema-ui.js").then((U) => U.renderOpslag($("#cadOpslag"), levelView(getModel(), curLevel()), { openViewer, download, toast, print: (h) => { const w = window.open("", "_blank"); if (!w) return toast("Tillad pop op-vinduer for at udskrive"); w.document.write(`<!doctype html><title>Vægopslag</title><style>@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif}svg{width:100%;height:auto}</style>${h}`); w.document.close(); setTimeout(() => w.print(), 400); } }));
   else if (pane === "tilbyg") renderAnnex(m);
@@ -971,7 +971,7 @@ function renderRooms(m) {
       <select id="rmRoof" aria-label="Tag"><option value="gable">Saddeltag</option><option value="hip">Valmtag</option><option value="mono">Ensidig</option><option value="flat">Fladt</option></select>
     </div></div>`;
   $("#rmRoof").value = p.tag || "gable"; bindNames(); bindDoors(host);
-  const apply = (fn) => { const np = structuredClone(p); fn(np); try { setModel(programToModel(normalizeProgram(np))); refresh(); } catch (e) { toast(e.message); } };
+  const apply = (fn) => { const np = structuredClone(p); fn(np); try { setModel(husSomFoer(normalizeProgram(np), getModel())); refresh(); } catch (e) { toast(e.message); } };
   host.querySelectorAll(".rm-row input, .rm-row select").forEach((el) => el.addEventListener("change", () => {
     const i = +el.closest(".rm-row").dataset.i, k = el.dataset.k;
     apply((np) => { np.rum[i][k] = k === "m2" ? +el.value : el.value; if (k === "type" && !el.closest(".rm-row").querySelector("[data-k=navn]").value) np.rum[i].navn = ROOM_TYPES[el.value].navn; });
@@ -1084,7 +1084,7 @@ async function aiGenerate() {
     const rawP = await generate([{ role: "system", content: PROGRAM_PROMPT }, { role: "user", content: prompt }], { temperature: 0.2, max_tokens: 800, json: true });
     const prog = JSON.parse(rawP.match(/\{[\s\S]*\}/)?.[0] || "{}");
     if (prog.rum?.length) {
-      const m = programToModel(normalizeProgram(prog));
+      const m = husModel(normalizeProgram(prog));
       setModel(m); refresh();
       $("#cadMsg").textContent = "✓ " + planText(m).split("\n")[0] + " Ret rummene herunder.";
       return;
@@ -1205,7 +1205,7 @@ async function aiEditModel(cur, instruction) {
     const raw = await generate([{ role: "system", content: PROGRAM_PROMPT }, { role: "user", content: `Nuværende rumprogram:\n${JSON.stringify(cur.program)}\n\nÆndring: ${instruction}` }], { temperature: 0.2, max_tokens: 900, json: true });
     const np = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || "{}");
     if (!np.rum?.length) throw new Error("Ændringen gav ingen rum – prøv en mere præcis formulering");
-    return applyBuild(programToModel(normalizeProgram(np)), cur.build || {});
+    return applyBuild(husSomFoer(normalizeProgram(np), cur), cur.build || {});
   }
   const sys = `${SCHEMA}\n\nDu redigerer en EKSISTERENDE model. Her er den nuværende model som JSON:\n${JSON.stringify(cur)}\n\nUdfør brugerens ændring og returnér KUN den KOMPLETTE opdaterede model som JSON i samme skema. Bevar alt der ikke skal ændres (vægge, åbninger, labels). Flyt/skalér i millimeter.`;
   const raw = await generate([{ role: "system", content: sys }, { role: "user", content: instruction }], { temperature: 0.2, max_tokens: 2500, json: true });
@@ -1318,7 +1318,7 @@ async function aiEdit() {
       const np = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || "{}");
       if (!np.rum?.length) throw new Error("Ændringen gav ingen rum – prøv en mere præcis formulering");
       // Planen tegnes om, men design, konstruktion, grund, priser og projektdata følger med – og du ser den først
-      const ny = programToModel(normalizeProgram(np)), { walls, labels, program, plan, rooms, roof } = ny, m = applyBuild({ ...cur, walls, labels, program, plan, rooms, roof: { ...roof, ...cur.roof }, items: [], levels: undefined, annex: undefined, sections: undefined, dims: [] }, cur.build || {});
+      const ny = husSomFoer(normalizeProgram(np), cur), { walls, labels, program, plan, rooms, roof } = ny, m = applyBuild({ ...cur, walls, labels, program, plan, rooms, roof: { ...roof, ...cur.roof }, items: [], levels: undefined, annex: undefined, sections: undefined, dims: [] }, cur.build || {});
       $("#cadPrompt").value = ""; return await brugAendring(cur, { m, gjort: ["Planen er tegnet om efter den nye rumliste" + (cur.items?.length ? " – møblerne er fjernet" : "")], fejl: [], changed: true }, true);
     } catch (e) { $("#cadMsg").textContent = "⚠️ " + e.message; }
     return;

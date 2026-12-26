@@ -151,8 +151,11 @@ export function symbolSVG(t, { sw = 14, cls = "it" } = {}) {
 /** Automatisk møblering ud fra rummenes navne (rum fundet med detectRooms). Eksisterende møbler bevares. */
 export function autoFurnish(m, rooms) {
   let n = clone(m); n.items ||= [];
-  const put = (type, x, y, rot = 0) => { n = addItem(n, type, [x, y], { rot }); };
+  // Opstillingerne herunder lægger det tunge (køkken, seng, bad) mod nord. Er døren i nordvæggen, spejles rummets opstilling, så det ikke står foran døren
+  let spejl = null; const put = (type, x, y, rot = 0) => { n = addItem(n, type, [x, spejl == null ? y : spejl - y], { rot: spejl == null ? rot : (540 - rot) % 360 }); };
+  const doer = (r, k) => (m.walls || []).some((w) => Math.abs(w.y1 - w.y2) < 5 && Math.abs(w.y1 - k) < 320 && (w.openings || []).some((o) => { const x = w.x1 + Math.sign(w.x2 - w.x1) * o.pos; return o.type === "door" && x > r.bbox.x0 && x < r.bbox.x1; }));
   for (const r of rooms) {
+    spejl = doer(r, r.bbox.y1) && !doer(r, r.bbox.y0) ? r.bbox.y0 + r.bbox.y1 : null;
     const { x0, y0, x1, y1 } = r.bbox, w = x1 - x0, d = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, p = 120;
     if ((n.items || []).some((t) => t.x > x0 && t.x < x1 && t.y > y0 && t.y < y1)) continue; // allerede møbleret
     const nm = r.name.toLowerCase();
@@ -165,7 +168,7 @@ export function autoFurnish(m, rooms) {
     } else if (/alrum/.test(nm) && rooms.some((q) => /^(køkken|koekken)$/i.test(q.name.trim()))) { // huset har et særskilt køkken → alrummet er spise-/opholdsstue
       put("spisebord", cx, cy, longX ? 0 : 90); if (Math.max(w, d) > 5200) put("sofa", longX ? x0 + p + 1100 : cx, longX ? cy : y0 + p + 450, longX ? 90 : 180);
     } else if (/alrum/.test(nm)) {
-      put("koekken", x0 + p + 1200, y1 - p - 300, 0); if (w > 5000 && d > 3500) put("koekkenoe", x0 + p + 1200, cy - 300, 0);
+      put("koekken", x0 + p + 1200, y1 - p - 300, 0); if (w > 5000 && d > 3500) put("koekkenoe", w > 6000 ? x0 + 1900 : x0 + p + 1200, cy - 300, 0);
       if (w > 5500) put("spisebord", x1 - p - 1500, cy, 0); put("koeleskab", x0 + p + 2400 + 330, y1 - p - 325, 0);
     } else if (/køkken|koekken/.test(nm)) {
       put(longX ? "koekken" : "koekken", longX ? cx : x0 + p + 300, longX ? y1 - p - 300 : cy, longX ? 0 : 90);

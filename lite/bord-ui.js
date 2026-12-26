@@ -24,7 +24,7 @@ import { facadeProSVG, sheetSVG } from "./cad-plan.js";
 import { editWithAI } from "./cad-ops.js";
 import { applyBuild } from "./cad-build.js";
 import { newId, projectName, upsertProject } from "./cad-projects.js";
-import { normalizeProgram, programToModel, PROGRAM_PROMPT } from "./plan.js";
+import { husModel, normalizeProgram, PROGRAM_PROMPT } from "./plan.js";
 import { docToDesign } from "./grafik-templates.js";
 import { FORMATS, applyOps as designOps, cleanDesign, designPrompt, findEl, parseJson, partialEls } from "./grafik.js";
 import { guessFormat } from "./bord-design.js";
@@ -399,7 +399,7 @@ async function byg(id, o) {
   }
   if (o.mine) { const m = state.settings.cadModel; if (!m?.walls?.length) { run([{ op: "close", ids: [id] }]); return setStatus("Du har ingen hustegning endnu – sig fx “tegn et hus på 120 kvadratmeter med tre værelser”"); } state.settings.cadProjectId ||= newId(); const pr = (state.settings.cadProjects || []).find((x) => x.id === state.settings.cadProjectId); patch(id, { model: m, projId: state.settings.cadProjectId, title: pr?.name || projectName(m) }, { remember: false }); docs(id); return setStatus(husFacts(m, P(id).title)); }
   let h = husFromWords(said);
-  if (!h) { setStatus("Tegner huset …"); const j = parseOps(await generate([{ role: "system", content: PROGRAM_PROMPT }, { role: "user", content: said }], { json: true, temperature: 0.2, max_tokens: 800 })); try { const m = applyBuild(programToModel(normalizeProgram(j)), {}); h = { m, navn: "Hus", tekst: husFacts(m, "Hus") }; } catch {} }
+  if (!h) { setStatus("Tegner huset …"); const j = parseOps(await generate([{ role: "system", content: PROGRAM_PROMPT }, { role: "user", content: said }], { json: true, temperature: 0.2, max_tokens: 800 })); try { const m = applyBuild(husModel(normalizeProgram(j)), {}); h = { m, navn: "Hus", tekst: husFacts(m, "Hus") }; } catch {} }
   if (!P(id)) return; if (!h) { run([{ op: "close", ids: [id] }]); return setStatus("Sig, hvor stort huset skal være, og hvilke rum det skal have"); }
   patch(id, { model: h.m, projId: newId(), title: `${h.navn} ${String(husMaal(h.m).m2 * floorsOf(h.m)).replace(".", ",")} m²` }, { remember: false }); keepHus(id); docs(id); setStatus(h.tekst);
 }
