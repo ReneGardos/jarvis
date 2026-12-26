@@ -1,4 +1,5 @@
-// Jarvis' kerne: en linse. En glaskugle med blænderinge i flere dybder, en lysende kerne og fint støv på overfladen.
+// Jarvis' kerne: en reaktor i 3D. En glaskugle med ringe, der hver ligger i sin egen vinkel og drejer om en lysende kerne
+// (som et gyroskop) – bagsiden af en ring går bag kernen, forsiden foran. Træk med fingeren for at dreje den.
 // Hver del har en grund: ringene åbner sig, når Jarvis lytter, løber hurtigere, når den tænker, og kernen sender
 // bølger ud, når den taler. Farven følger dagen (--rx) eller tilstanden. Lever med Jarvis' puls (stemmens lydstyrke, tænker, svarer). Partiklerne kan glide over
 // i andre former (setShape), så kernen kan forme sig efter den side, man er på.
@@ -52,6 +53,29 @@ export function shapePoints(name, n) {
   }
 }
 
+/**
+ * En ring i rummet set forfra. n = ringens normal (enhedsvektor). → { phi, minor, front } til ctx.ellipse:
+ * phi er ellipsens drejning, minor dens korte akse (0..1), og front siger, om vinklerne 0..π er den halvdel, der vender mod os.
+ * Ren funktion.
+ */
+export function ringView(n) {
+  const [x, y, z] = n, l = Math.hypot(x, y);
+  if (l < 1e-6) return { phi: 0, minor: 1, front: true };           // ser lige ned på ringen: en hel cirkel
+  const ux = -y / l, uy = x / l;                                     // ringens lange akse i billedet
+  const vx = -z * uy, vy = z * ux, vz = x * uy - y * ux;             // v = n × u: den korte akse og dens dybde
+  const s = vx * -uy + vy * ux >= 0 ? 1 : -1;
+  return { phi: Math.atan2(uy, ux), minor: Math.abs(z), front: s * vz > 0 };
+}
+/** Del en bue [a, b] ved 0 og π (hvor ringen krydser fra forside til bagside). → [[fra, til, førsteHalvdel]]. Ren funktion. */
+export function splitArc(a, b) {
+  const out = []; let c = a;
+  while (c < b - 1e-9) { const k = Math.floor(c / Math.PI + 1e-9), e = Math.min(b, (k + 1) * Math.PI); out.push([c, e, ((k % 2) + 2) % 2 === 0]); c = e; }
+  return out;
+}
+const rotX = (v, a) => { const c = Math.cos(a), s = Math.sin(a); return [v[0], v[1] * c - v[2] * s, v[1] * s + v[2] * c]; };
+const rotY = (v, a) => { const c = Math.cos(a), s = Math.sin(a); return [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c]; };
+const rotZ = (v, a) => { const c = Math.cos(a), s = Math.sin(a); return [v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2]]; };
+
 /** Formen der passer til en side i appen. Ren funktion. */
 export function shapeForRoute(route) {
   return { chat: "chat", tasks: "tasks", mail: "mail", pages: "pages", agents: "agents", meeting: "ring", routines: "ring" }[route] || "sphere";
@@ -69,7 +93,7 @@ export const ORB_STYLE = {
 };
 export function orbStyle(state) { return ORB_STYLE[state === "busy" ? "thinking" : state] || ORB_STYLE.idle; }
 
-export function mountOrb(el, { rings = [], mode = "idle", onPulse = null, getPulse = null, onHold = null, size: maxSize = 340, shape = "sphere", count = 1600 } = {}) {
+export function mountOrb(el, { rings = [], mode = "idle", onPulse = null, getPulse = null, onHold = null, onTap = null, size: maxSize = 340, shape = "sphere", count = 1600 } = {}) {
   const canvas = document.createElement("canvas");
   canvas.className = "hud-canvas orb-canvas";
   canvas.setAttribute("role", "img");
@@ -87,7 +111,7 @@ export function mountOrb(el, { rings = [], mode = "idle", onPulse = null, getPul
   const seed = Array.from({ length: N }, (_, i) => ({ ph: (i * 2.399963) % TAU, sz: 0.6 + ((i * 0.7548777) % 1) * 1.1, tw: (i * 0.618034) % 1 }));
   let cur = spherePoints(N).map((p) => p.slice()), target = shapePoints(shape, N), curShape = shape;
   let state = mode, st = orbStyle(state), glow = st.glow, spin = st.spin, amp = 0, rot = 0, waves = [];
-  let iris = 0, tc = null;
+  let iris = 0, tc = null, tiltX = 0, tiltY = 0, velX = 0, velY = 0, grab = false;   // tilt: din finger drejer kernen, og den glider videre af sig selv
   let raf = 0, visible = true, last = performance.now(), t0 = last, S = 0, flat = shape === "sphere" || shape === "ring" ? 0 : 1;
 
   const size = () => {
@@ -121,7 +145,8 @@ export function mountOrb(el, { rings = [], mode = "idle", onPulse = null, getPul
     const A = tc.map(Math.round).join(","), ice = rgb("ice"), k = Math.min(1, dt * 3.2);
     iris += ((state === "listening" ? 1 : state === "speaking" ? 0.45 : 0) - iris) * Math.min(1, dt * 5);
     if (still) iris = state === "listening" ? 1 : state === "speaking" ? 0.45 : 0;
-    if (lens > 0.02) drawLens(t, A, ice, cx, cy, RL, lens);
+    if (!grab) { tiltX += velX * dt; tiltY += velY * dt; const f = Math.exp(-dt * 1.6); velX *= f; velY *= f; tiltX *= Math.exp(-dt * 0.5); tiltY *= Math.exp(-dt * 0.5); }   // glider ud og finder hjem igen
+    if (lens > 0.02) (S < 64 ? drawLens : drawCore)(t, A, ice, cx, cy, RL, lens, false);
     else { const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * (1.25 + amp * 0.5));
       g.addColorStop(0, `rgba(${A},${(0.32 + amp * 0.35) * glow})`); g.addColorStop(0.5, `rgba(${A},${0.1 * glow})`); g.addColorStop(1, `rgba(${A},0)`); ctx.fillStyle = g; ctx.fillRect(0, 0, S, S); }
     ctx.save(); ctx.globalCompositeOperation = "lighter";
@@ -146,6 +171,7 @@ export function mountOrb(el, { rings = [], mode = "idle", onPulse = null, getPul
       if (sz < 1.5) ctx.fillRect(px - sz / 2, py - sz / 2, sz, sz); else { ctx.beginPath(); ctx.arc(px, py, sz / 2, 0, TAU); ctx.fill(); }
     }
     ctx.restore();
+    if (lens > 0.02 && S >= 64) drawCore(t, A, ice, cx, cy, RL, lens, true);
     if (lens > 0.02) drawGlass(t, A, ice, cx, cy, RL, lens);
     // statusringe (diskret, uden tal)
     rings.forEach((r, i) => {
@@ -187,6 +213,52 @@ export function mountOrb(el, { rings = [], mode = "idle", onPulse = null, getPul
     ctx.fillStyle = g; ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
     ctx.restore();
   }
+  // Reaktoren i 3D. Ringe: radius, bredde (‰ af R), styrke, fart om egen akse, antal stykker, fyldt andel, hældning (x, y i grader), hvor hurtigt aksen vandrer, hvid.
+  const GYRO = [
+    [0.93, 20, 0.8, 0.5, 3, 0.82, 64, 0, 0.11, 0], [0.8, 58, 0.3, -0.34, 6, 0.8, -52, 38, -0.08, 0], [0.8, 14, 1, -0.34, 6, 0.14, -52, 38, -0.08, 1],
+    [0.64, 20, 0.95, 0.95, 2, 0.74, 28, -62, 0.16, 0], [0.49, 38, 0.5, -0.75, 9, 0.62, -74, -20, -0.21, 0]];
+  const RAD = Math.PI / 180;
+  // front = false: glød, glaskrop, ringenes bagsider og selve kernen. front = true: ringenes forsider (tegnes oven på støvet).
+  function drawCore(t, A, ice, cx, cy, R, w, front) {
+    const lit = 0.65 + 0.45 * glow, gx = tiltY + Math.sin(t * 0.21) * 0.1, gy = tiltX + Math.cos(t * 0.17) * 0.08;
+    if (!front) {
+      let g = ctx.createRadialGradient(cx, cy, R * 0.7, cx, cy, Math.min(S / 2, R * (1.3 + amp * 0.2)));
+      g.addColorStop(0, `rgba(${A},${0.34 * glow * w})`); g.addColorStop(1, `rgba(${A},0)`); ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.fillStyle = `rgba(5,9,13,${0.94 * w})`; ctx.fill();
+      g = ctx.createRadialGradient(cx - R * 0.25, cy - R * 0.3, R * 0.05, cx, cy, R);
+      g.addColorStop(0, `rgba(${A},${0.26 * w})`); g.addColorStop(0.62, `rgba(${A},${0.05 * w})`); g.addColorStop(0.9, `rgba(${A},${0.14 * w})`); g.addColorStop(1, `rgba(${A},${0.4 * w})`);
+      ctx.fillStyle = g; ctx.fill();
+      ctx.lineWidth = 1; ctx.strokeStyle = `rgba(${A},${0.42 * w})`; ctx.beginPath();   // måleskala i kanten: 60 streger, hver femte længere
+      for (let j = 0; j < 60; j++) { const a = (j / 60) * TAU + t * 0.015 + tiltX * 0.5, r1 = R * (j % 5 ? 0.965 : 0.94); ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); ctx.lineTo(cx + Math.cos(a) * R * 0.988, cy + Math.sin(a) * R * 0.988); }
+      ctx.stroke();
+    }
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R * 0.99, 0, TAU); ctx.clip(); ctx.lineCap = "butt";
+    for (const [r0, lw, al, sp, n, fill, ax, ay, pre, white] of GYRO) {
+      let nrm = rotZ(rotY(rotX([0, 0, 1], ax * RAD), ay * RAD), t * pre);          // ringens egen akse vandrer langsomt
+      nrm = rotX(rotY(nrm, gx), gy);                                                // hele kernen følger fingeren
+      const v = ringView(nrm), rr = R * r0 * (1 + iris * 0.09), a0 = rot * sp * 5 + r0 * 9;
+      const base = Math.min(1, (al * lit + amp * 0.25) * w);
+      ctx.lineWidth = Math.max(1, (lw * R) / 1000) * (front ? 1 : 0.8);
+      ctx.strokeStyle = `rgba(${white ? ice : A},${(front ? base : base * 0.3).toFixed(3)})`; ctx.shadowColor = `rgba(${A},${front ? 0.9 : 0})`; ctx.shadowBlur = front ? R * 0.05 : 0;
+      ctx.beginPath();
+      for (let j = 0; j < n; j++) for (const [a, b, first] of splitArc(a0 + (j * TAU) / n, a0 + ((j + fill) * TAU) / n)) {
+        if ((first === v.front) !== front) continue;
+        ctx.moveTo(cx + rr * Math.cos(a) * Math.cos(v.phi) - rr * v.minor * Math.sin(a) * Math.sin(v.phi), cy + rr * Math.cos(a) * Math.sin(v.phi) + rr * v.minor * Math.sin(a) * Math.cos(v.phi));
+        ctx.ellipse(cx, cy, rr, Math.max(0.001, rr * v.minor), v.phi, a, b);
+      }
+      ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+    if (!front) { ctx.globalCompositeOperation = "lighter";                       // kernen: hvid midte, farvet glød – vokser med stemmen
+      const nr = R * (0.26 + amp * 0.24 + 0.02 * Math.sin(t * 1.4));
+      let g = ctx.createRadialGradient(cx, cy, 0, cx, cy, nr * 2);
+      g.addColorStop(0, `rgba(${ice},${0.98 * w})`); g.addColorStop(0.14, `rgba(${ice},${0.72 * w * lit})`); g.addColorStop(0.34, `rgba(${A},${0.62 * w * lit})`); g.addColorStop(1, `rgba(${A},0)`);
+      ctx.fillStyle = g; ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+      for (let j = 0; j < 3; j++) { const a = t * (0.5 + j * 0.23) + j * 2.1 + gx * 2; ctx.strokeStyle = `rgba(${ice},${(0.5 * w * lit).toFixed(3)})`; ctx.lineWidth = 1;   // tre små lysbuer tæt om midten
+        ctx.beginPath(); ctx.ellipse(cx, cy, nr * 0.95, nr * (0.3 + 0.1 * j), a, 0.2, 2.2); ctx.stroke(); }
+    }
+    ctx.restore();
+  }
   // Glasset yderst: lys kant, genskin og de bølger, der sendes ud, når Jarvis taler.
   function drawGlass(t, A, ice, cx, cy, R, w) {
     let g = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
@@ -198,12 +270,19 @@ export function mountOrb(el, { rings = [], mode = "idle", onPulse = null, getPul
       ctx.lineWidth = 1.5; ctx.strokeStyle = `rgba(${A},${(Math.min(1, amp * 1.6) * (1 - ph) * 0.7 * w).toFixed(3)})`; ctx.beginPath(); ctx.arc(cx, cy, Math.min(S / 2 - 1, R * (1.04 + ph * 0.3)), 0, TAU); ctx.stroke(); }
   }
 
-  // langt tryk = onHold (fx start stemme)
+  // langt tryk = onHold (åbn stemmesiden) · kort tryk = onTap (tal med Jarvis her) · træk til siden = drej kernen
   let holdT = 0, down = null;
-  canvas.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY };
-    if (onHold) holdT = setTimeout(() => { if (down) { waves.push({ r: 0, tone: "accent" }); onHold(); } down = null; }, 550); });
-  canvas.addEventListener("pointermove", (e) => { if (down && Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 8) { clearTimeout(holdT); down = null; } });
-  const up = () => { clearTimeout(holdT); down = null; };
+  canvas.style.touchAction = "pan-y";                 // lodret træk ruller stadig siden
+  canvas.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moved: false };
+    if (onHold) holdT = setTimeout(() => { if (down && !down.moved) { waves.push({ r: 0, tone: "accent" }); onHold(); down = null; grab = false; } }, 550); });
+  canvas.addEventListener("pointermove", (e) => { if (!down) return;
+    if (!down.moved && Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 8) { down.moved = true; clearTimeout(holdT); grab = S >= 64; try { canvas.setPointerCapture(e.pointerId); } catch {} }
+    if (!grab) return;
+    const k = 3.2 / Math.max(80, S), dx = (e.clientX - down.lx) * k, dy = (e.clientY - down.ly) * k, now = performance.now(), dt = Math.max(0.008, (now - (down.lt || down.t)) / 1000);
+    tiltX = Math.max(-1.3, Math.min(1.3, tiltX + dx)); tiltY = Math.max(-1.3, Math.min(1.3, tiltY + dy)); velX = Math.max(-6, Math.min(6, dx / dt)); velY = Math.max(-6, Math.min(6, dy / dt));
+    down.lx = e.clientX; down.ly = e.clientY; down.lt = now; if (reduce()) frame(now); });
+  const up = (e) => { clearTimeout(holdT); const d = down; down = null; grab = false;
+    if (e.type === "pointerup" && d && !d.moved && performance.now() - d.t < 500 && onTap) { waves.push({ r: 0, tone: "accent" }); onTap(); } };
   canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
 
   const start = () => { cancelAnimationFrame(raf); if (!document.hidden && visible && !reduce()) { last = performance.now(); raf = requestAnimationFrame(frame); } };
