@@ -28,6 +28,10 @@
 - **Rettet:** chatten bliver nu stående ved en besked, du har fundet i søgningen, i stedet for at hoppe til bunden.
 - Server: migration `0026` (fem nye tabeller), `/api/shared-projects` og `/api/project-files`.
 
+## Tegning – Find den bedste løsning, og nabohusenes rigtige højde
+- **Find den bedste løsning** (Projekt → Analyse → Varianter, eller skriv "find den bedste løsning"): Jarvis prøver husets retning, vinduernes bredde og materialerne mod hinanden og viser den bedste samlet, den med mest lys og sol, den med mindst klimaaftryk og den billigste. Du bestemmer, hvad der må ændres. Brug en med ét tryk, eller gem den som variant.
+- **Nabohusenes højde** måles nu i Danmarks Højdemodel (laser fra fly) 60 m ud. Kun huse uden måling får et skøn.
+
 ## Tegning – Analyse: dagslys, sol, klima, modeltjek og varianter
 
 - **Projekt → Analyse** viser fire svar om huset: om rummene har nok dagslys, hvor meget sol der er, hvor stort klimaaftrykket er, og om der er fejl i modellen.
