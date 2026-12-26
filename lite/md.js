@@ -82,7 +82,7 @@ function table(rows) {
 
 // ---------------- Blokke ----------------
 function blocks(text) {
-  const lines = esc(text).split("\n");
+  const lines = esc(text).replace(/\]\s*\n\s*\((https?:\/\/[^\s)]+)\)/g, "]($1)").split("\n");
   let html = "", list = null, quote = [];
   const close = () => { if (list) { html += `</${list}>`; list = null; } };
   const flushQuote = () => { if (quote.length) { html += `<blockquote>${quote.map((q) => `<p>${inline(q)}</p>`).join("")}</blockquote>`; quote = []; } };
@@ -112,8 +112,21 @@ function blocks(text) {
   return html;
 }
 
+/** Fjerner modellens interne kildemærker (【6†L8-L15】, 【4†kilde】, [2†L1-L4]) og rydder op i mellemrum. Ren funktion. */
+export function cleanCites(src) {
+  return String(src || "")
+    .replace(/[ \t]*【[^【】\n]{0,80}】/g, "")
+    .replace(/[ \t]*\[\d+†[^\]\n]{0,60}\]/g, "")
+    .replace(/[ \t]+([.,;:!?])/g, "$1")
+    .replace(/[ \t]+$/gm, "");
+}
+/** Domænet uden www – til kildekort. Ren funktion. */
+export function hostOf(url) {
+  try { return new URL(String(url)).hostname.replace(/^www\./, ""); } catch { return ""; }
+}
+
 export function md(src) {
-  const s = String(src || "");
+  const s = cleanCites(src);
   const re = /```([\w+#.-]*)[^\n]*\n?([\s\S]*?)(```|$)/g;
   let html = "", last = 0, m;
   while ((m = re.exec(s))) {

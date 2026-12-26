@@ -165,7 +165,7 @@ import { initManagerUI, runManagerInChat, renderRunCard, isManagerActive, cancel
 import { renderBuild } from "./build.js";
 import { renderDrawing, aiEditModel } from "./cad-ui.js";
 import { note as trainNote, lessons as trainLessons, startTraining, wireTrainCard } from "./train-run.js";
-import { detectCaseIntent, isCaseFollowUp, runCase, mountCaseCard, followUp, wantsHouseDrawing, lastAddress, refusesHouseDrawing } from "./case-ui.js";
+import { detectCaseIntent, isCaseFollowUp, hasOpenCase, runCase, mountCaseCard, followUp, wantsHouseDrawing, lastAddress, refusesHouseDrawing } from "./case-ui.js";
 import * as SketchUI from "./sketch-ui.js";
 import { wantsBoard } from "./bord.js";
 import { maalKind } from "./maal.js";
@@ -1403,7 +1403,7 @@ function renderChat() {
       return;
     }
     // Opfølgning på en åben byggesag i samtalen: "lav en tilbygning på 25 m² mod syd", "gør stuen 1 m længere"
-    if (!omPlan && !img && !files.length && isCaseFollowUp(text, conv.caseAddr)) {
+    if (!omPlan && !img && !files.length && isCaseFollowUp(text, conv.caseAddr) && hasOpenCase()) {
       input.value = ""; grow();
       conv.messages.push({ role: "user", content: text, ts: Date.now() });
       const bot = { role: "assistant", content: "Retter sagen …", ts: Date.now(), instant: true, done: true };

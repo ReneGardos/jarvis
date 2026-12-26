@@ -86,3 +86,14 @@ test("rettelser til den åbne sag fanger ikke handlingsplaner, cases eller andre
   assert.equal(isCaseFollowUp("lav en tilbygning mod syd", ""), false);                                  // ingen åben sag
 });
 
+
+test("rettelse uden tegnet sag går til AI'en i stedet for en fejl", async () => {
+  const { hasOpenCase, isCaseFollowUp } = await import("../case-ui.js"), { state } = await import("../core.js");
+  const før = { e: state.settings.ejendom, m: state.settings.cadModel };
+  state.settings.ejendom = null; state.settings.cadModel = null;
+  assert.equal(hasOpenCase(), false);
+  state.settings.cadModel = { walls: [{}] };
+  assert.equal(hasOpenCase(), true);
+  state.settings.ejendom = før.e; state.settings.cadModel = før.m;
+  assert.equal(isCaseFollowUp("Lav en komplet handlingsplan for renoveringen af Brorsonsvej 9, 8600 Silkeborg (reno_plan): 250 m², opført 1967, energimærke D.", "Brorsonsvej 9, 8600 Silkeborg"), false);
+});

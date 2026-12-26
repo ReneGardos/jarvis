@@ -4,7 +4,7 @@
 import { checkRecipients, deliveryText, emailProblem, isValidEmail, normalizeEmail } from "./email-kit.js";
 import { importantMails } from "./mail-ai.js";
 import { esc, save, save as saveState, state, uid } from "./core.js";
-import { md } from "./md.js";
+import { md, cleanCites, hostOf } from "./md.js";
 import { cronFrom } from "./cron.js";
 import { upsertPage } from "./pages-ui.js";
 import { BLOCK_HELP, normalizeBlocks, pageText } from "./blocks.js";
@@ -514,9 +514,11 @@ export async function runControl(a, deps) {
     }
     case "web_search": {
       const r = await api.search(String(a.q || ""));
-      const src = (r.sources || []).slice(0, 5);
-      return { ok: true, text: (r.answer || "Fandt disse kilder:").slice(0, 1500),
-        html: src.length ? `<ol class="src-list">${src.map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a></li>`).join("")}</ol>` : "" };
+      const seen = new Set(), src = (r.sources || []).filter((x) => /^https?:\/\//i.test(x?.url || "") && !seen.has(x.url) && seen.add(x.url)).slice(0, 6);
+      let text = cleanCites(r.answer || "").trim() || (src.length ? "Fandt disse kilder:" : "Fandt ikke noget på nettet om det.");
+      if (text.length > 1800) { const cut = text.slice(0, 1800), nl = cut.lastIndexOf("\n"); text = (nl > 900 ? cut.slice(0, nl) : cut.replace(/\s+\S*$/, "")) + " …"; }   // klip ved en hel linje, ikke midt i et link
+      return { ok: true, text, rich: true,
+        html: src.length ? `<div class="srcs web-srcs">${src.map((x, k) => `<a class="src" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer"><b>${k + 1}</b><span>${esc(String(x.title || hostOf(x.url)).split(/ [–|] /)[0].slice(0, 48))}<small>${esc(hostOf(x.url))}</small></span></a>`).join("")}</div>` : "" };
     }
     case "agreement_create": case "week_plan": case "week_assign": case "route_day": case "payroll": case "invoice_month": {
       const C = await import("./clean-ops.js"), F = await import("./firms.js");
@@ -770,7 +772,7 @@ export function resultHtml(r) {
   // Dokumenter vises som kort (appen sætter selve kortet ind, så det følger med, hvis dokumentet rettes)
   const docIds = [r.doc, ...(r.docs || [])].filter(Boolean);
   const docsHtml = docIds.map((id) => `<div data-doc-slot="${esc(id)}"></div>`).join("");
-  return `<div class="ctl-res ${r.ok ? "ok" : "bad"}">${plan}${docsHtml}${esc((r.html && typeof r.lead === "string" ? r.lead : r.text) || "").replace(/\n/g, "<br>")}${r.ok && r.openPage ? ` <button class="btn sub sm" data-gopage="${esc(r.openPage)}" type="button">Åbn</button>` : ""}${r.ok && r.studio && r.pageId ? ` <button class="btn sub sm" data-studio="${esc(r.pageId)}" type="button">Åbn siden</button>` : ""}${r.html ? `<div class="content">${r.html}</div>` : ""}${mails}${r.gal ? `<div class="gen-slot" data-gal="${esc(r.gal)}"></div>` : ""}${r.image ? `<img class="cmp-shot" src="${esc(r.image)}" alt="Skærmbillede"/>` : ""}</div>`;
+  return `<div class="ctl-res ${r.ok ? "ok" : "bad"}">${plan}${docsHtml}${r.rich ? `<div class="content rich">${md(r.text || "")}</div>` : esc((r.html && typeof r.lead === "string" ? r.lead : r.text) || "").replace(/\n/g, "<br>")}${r.ok && r.openPage ? ` <button class="btn sub sm" data-gopage="${esc(r.openPage)}" type="button">Åbn</button>` : ""}${r.ok && r.studio && r.pageId ? ` <button class="btn sub sm" data-studio="${esc(r.pageId)}" type="button">Åbn siden</button>` : ""}${r.html ? `<div class="content">${r.html}</div>` : ""}${mails}${r.gal ? `<div class="gen-slot" data-gal="${esc(r.gal)}"></div>` : ""}${r.image ? `<img class="cmp-shot" src="${esc(r.image)}" alt="Skærmbillede"/>` : ""}</div>`;
 }
 
 /** Resultat af app_create/app_change som tekst. Ren funktion. */

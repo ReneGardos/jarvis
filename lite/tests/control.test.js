@@ -108,3 +108,18 @@ test("hjemmet: kamerabillede beskrives af billed-AI'en, oversigt pr. type, sikke
   assert.match(CONTROL_HELP, /ALDRIG alarmen fra/);
   assert.ok(!isAuto({ tool: "mac", action: "ha_service" }), "styring kræver Udfør");
 });
+
+test("søgning på nettet: svaret vises som rigtig tekst uden kildemærker (Renés skærmbillede 26/12)", async () => {
+  const { md, cleanCites } = await import("../md.js");
+  const answer = "**Ikast Stenovn Pizza (Østergade 45, 7430 Ikast)**\n- **Adresse:** Østergade 45, 7430, Danmark 【6†L8-L15】\n- **Telefon:** +45 97 12 01 23 【6†L15-L16】\n\nWebsitet: [ikaststenovnpizza.dk]\n(https://ikaststenovnpizza.dk/)";
+  assert.doesNotMatch(cleanCites(answer), /【|†/);
+  const deps = { go() {}, applyAction: () => "", isConnected: () => true, confirm: () => true,
+    api: { search: async () => ({ answer, sources: [{ title: "Bestil Nu - Ikast stenovn Pizza", url: "https://ikaststenovnpizza.dk/" }, { title: "Dublet", url: "https://ikaststenovnpizza.dk/" }, { title: "Ond", url: "javascript:alert(1)" }] }) } };
+  const r = await runControl({ tool: "web_search", q: "pizza Ikast" }, deps), h = resultHtml(r);
+  assert.doesNotMatch(h, /\*\*|【|†|\]\s*\(/, "ingen rå markdown eller kildemærker");
+  assert.match(h, /<strong>Adresse:<\/strong> Østergade 45, 7430, Danmark</);
+  assert.match(h, /<a href="https:\/\/ikaststenovnpizza\.dk\/"[^>]*>ikaststenovnpizza\.dk<\/a>/);
+  assert.equal((h.match(/class="src"/g) || []).length, 1, "dubletter og farlige links er væk");
+  assert.match(h, /<small>ikaststenovnpizza\.dk<\/small>/);
+  assert.ok(!md("x <script>alert(1)</script> 【1†a】").includes("<script>"));
+});
