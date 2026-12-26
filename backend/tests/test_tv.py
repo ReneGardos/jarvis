@@ -41,3 +41,13 @@ def test_hub_wakes_the_waiter():
         h.ring(1, "tv")
         assert await h.wait(1, "tv", 0.01) is True and await h.wait(1, "ctl", 0.01) is False
     asyncio.run(go())
+
+
+def test_cast_helpers():
+    ok = ["https://renegardos.github.io", "http://localhost:3000"]
+    assert T.base_ok("https://renegardos.github.io/jarvis/", ok) and T.base_ok("http://localhost:3000/", ok)
+    for bad in ("https://renegardos.github.io.evil.dk/jarvis/", "https://evil.dk/", "https://renegardos.github.io/jarvis", "https://renegardos.github.io/jarvis/#x/",
+                "https://renegardos.github.io@evil.dk/", "javascript:alert(1)/", "", "https://renegardos.github.io/a b/"):
+        assert not T.base_ok(bad, ok), bad
+    assert T.tv_page("https://renegardos.github.io/jarvis/", 7, "jtv_abc") == "https://renegardos.github.io/jarvis/tv.html#s=7.jtv_abc"
+    assert T.page_way(["dlna", "cast"]) == "Chromecast" and T.page_way(["lg", "dlna"]) == "LG" and T.page_way(["samsung"]) == "Samsung" and T.page_way(["dlna", "airplay"]) == "" and T.page_way(None) == ""
