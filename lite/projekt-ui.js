@@ -25,7 +25,7 @@ export function initProjekt(deps) {
     const vaerktoej = P.KAN_LAEGGES.some((k) => P.SLAGS[k].side === t);
     if (!vaerktoej) ctx = null;
     else if (fra === "chat") { const f = folder(nuSamtale()?.folder); ctx = f && !f.delt ? { id: f.id } : null; }     // en privat samtale deler aldrig noget af sig selv
-    if (t !== "project") planlaeg(400);
+    if (delte().length) planlaeg(400);
   });
   saveHooks.add((key) => { if (stille || !klar) return; nytLavet(key); if (DEL_KEYS.has(key) && delte().length) planlaeg(3000); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") planlaeg(800); });
@@ -35,7 +35,7 @@ export function initProjekt(deps) {
 const nuSamtale = () => state.conversations.find((c) => c.id === state.settings.currentConv);
 const delte = () => (state.folders || []).filter((f) => f.delt);
 /** Efter synkronisering mellem ens egne enheder: det, der kom, er ikke "nyt". */
-export const efterSynk = () => { P.husk(state); planlaeg(1500); };
+export const efterSynk = () => { P.husk(state); if (delte().length) planlaeg(1500); };
 
 function nytLavet(key) {
   const nye = P.nye(state, key); if (!nye.length) return;
