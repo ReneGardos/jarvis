@@ -540,10 +540,16 @@ export function stripActions(text) {
   return t.trim();
 }
 
+/** Oprettes en opgave fra en samtale i et projekt, hører opgaven også til projektet. */
+export function inProject() {
+  if (globalThis.document?.body?.dataset?.tab !== "chat") return {};
+  const f = state.conversations?.find((c) => c.id === state.settings.currentConv)?.folder;
+  return f ? { folder: f } : {};
+}
 export function applyAction(a) {
   if (a.tool === "task_create") {
     state.tasks.unshift({ id: uid(), title: String(a.title || "Opgave").slice(0, 200), due: a.due ? new Date(a.due).toISOString() : null,
-      priority: 2, done: false, createdAt: Date.now() });
+      priority: 2, done: false, createdAt: Date.now(), ...inProject() });
     save("tasks"); return "Opgave oprettet";
   }
   if (a.tool === "memory_save") {

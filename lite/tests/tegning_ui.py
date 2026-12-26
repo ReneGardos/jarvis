@@ -27,7 +27,8 @@ async def serve(route):
     await route.fulfill(status=200, body=f.read_bytes(), headers={"content-type": ctype})
 
 
-SMALL = """() => [...document.querySelectorAll('.cad-app button, .cad-app summary, .cad-app select')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height && r.height < 40 && !e.matches('.ws-grip'); })
+# 39,5: knapper på 40 px kan måle 39,99 midt i en overgang
+SMALL = """() => [...document.querySelectorAll('.cad-app button, .cad-app summary, .cad-app select')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height && r.height < 39.5 && !e.matches('.ws-grip'); })
   .map(e => (e.id || e.className || e.textContent).toString().slice(0, 30) + ' ' + Math.round(e.getBoundingClientRect().height))"""
 # Øer, der er synlige samtidig, må ikke ligge oven i hinanden eller uden for skærmen
 OVERLAP = """() => { const els = ['.ws-top', '.ws-modes', '.ws-sub', '.pe-toolbar', '.pe-float', '.pe-laybtn', '.lvl-sw', '.pe-tip', '.v3d-bar', '.v3d-views', '.cad-ask', '.ws-end', '.cad-proj', '.ws-design', '.top', '.dock', '.rail'].map(s => [s, document.querySelector(s)]).filter(([, e]) => e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== 'none');

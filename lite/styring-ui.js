@@ -106,6 +106,7 @@ function paintLive(st) {
   if (active) {
     $("#ccWho").textContent = st.phase === "paused" ? "På pause" : st.live === false ? "Computeren svarer ikke lige nu …" : st.mine ? "Du styrer" : st.who ? `${st.who} styrer` : "Kun visning";
     $("#ccWho").title = st.via ? `Forbindelse: ${st.via}` : "";
+    if (st.note !== live.told) { live.told = st.note; if (st.note) say(st.note); }
     $("#ccTake").hidden = !!st.mine; $("#ccHold").textContent = st.phase === "paused" ? "Fortsæt" : "Pause";
   }
   const other = d && S?.sessions.find((s) => s.device_id === d.id && s.live);
@@ -116,7 +117,7 @@ function paintLive(st) {
   else if (!d.live) h = `<p><b>${esc(d.name)}</b> kan ikke vise skærmen endnu.</p><p class="muted">${d.version && d.version !== d.latest ? `Den har version ${esc(d.version)}. Version ${esc(d.latest)} skal bruges.` : "Der er ingen skærm, Jarvis kan se her."}</p>${(d.capabilities || []).includes("self_update") && d.version !== d.latest ? `<button class="btn" data-cc="update" type="button">Opdatér hjælperen</button>` : ""}`;
   else if (!active) h = `${st.phase === "closed" && st.why ? `<p class="muted">${esc(st.why)}</p>` : ""}<button class="btn" data-cc="live" type="button">${other ? "Fortsæt her" : "Vis skærmen"}</button>${other ? `<p class="muted">Åben på ${esc(other.viewers.map((v) => v.name).join(", ") || other.controller_name || "en anden enhed")}</p>` : ""}`;
   else if (st.phase === "error") h = `<p>${esc(st.why)}</p><button class="btn" data-cc="live" type="button">Prøv igen</button>`;
-  else if (st.phase === "connecting") h = `<p>Forbinder til ${esc(d.name)} …</p>`;
+  else if (st.phase === "connecting") h = `<p>Forbinder til ${esc(d.name)} …</p>${st.why ? `<p class="muted">${esc(st.why)}</p><button class="btn sub sm" data-cc="unlive" type="button">Annullér</button>` : ""}`;
   put("#ccOver", h); over.hidden = !h; $("#ccStage").classList.toggle("on", active && !h);
 }
 
