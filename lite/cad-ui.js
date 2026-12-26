@@ -557,7 +557,7 @@ function renderPane(m) {
 }
 
 // ---------------- Kloak: kloakplan 1:100, forslag eller kommunens tegning ----------------
-let kloakRegn = "faskine";
+let kloakRegn = "faskine", kloakDraen = false;
 /** Tagrapport: flader, hældning, kantlængder, spild og materialer – som en professionel tagmåling. */
 function renderTag(m) {
   const host = $("#cadTag"); if (!host) return;
@@ -642,6 +642,7 @@ function renderKloak(m) {
   Promise.all([import("./kloak.js"), import("./inst-beregn.js")]).then(([K, BR]) => {
     const kl = m.site?.kloak, q = kl ? K.sewerQuantities(kl) : null; let profil = ""; try { profil = kl ? BR.profilSVG(kl) : ""; } catch { /* aflæst kloak uden koter */ }
     host.innerHTML = `<div class="kl-bar"><div class="seg" role="tablist"><button type="button" data-klr="faskine" aria-selected="${kloakRegn === "faskine"}">Regnvand i faskine</button><button type="button" data-klr="vej" aria-selected="${kloakRegn === "vej"}">Regnvand til vejen</button></div>
+        <button class="btn sub sm" type="button" id="klDraen" aria-pressed="${!!(kl?.draen ?? kloakDraen)}">${(kl?.draen ?? kloakDraen) ? "✓ Omfangsdræn" : "+ Omfangsdræn"}</button>
         <button class="btn sm" type="button" id="klNew">${kl ? "Lav nyt kloakforslag" : "Lav kloakforslag"}</button><button class="btn sub sm" type="button" id="klSvg">Hent kloakplan (SVG)</button>${kl ? `<button class="btn sub sm" type="button" id="klDel">Fjern kloak</button>` : ""}</div>
       ${kl?.forslag ? `<p class="kl-note">Dette er et <b>forslag</b> ud fra husets afløb (toilet, vaske, bruser, gulvafløb), tagnedløb og grunden – ikke kommunens registrerede kloak. Hent kommunens kloaktegning under Ejendomsmappe → Tegninger fra arkivet, så erstattes forslaget.</p>` : kl ? `<p class="kl-note ok">✓ Kloakken er aflæst fra kommunens kloaktegning.</p>` : ""}
       ${(kl?.advarsler || []).map((a) => `<p class="kl-note warn">${esc(a)}</p>`).join("")}
@@ -650,9 +651,10 @@ function renderKloak(m) {
       ${profil ? `<h3 class="in-h">Længdeprofil af hovedledningen</h3><button type="button" class="kl-sheet kl-stor" id="klProfil" aria-label="Åbn længdeprofilet i fuld skærm">${profil}</button>` : ""}
       ${kl?.koter ? `<p class="muted" style="font-size:12px">Koterne er målt fra gulvet i stuen (±0,00). Faskinen er sat til at rumme 30 mm regn fra taget – den endelige størrelse kræver en nedsivningstest. Forsyningen oplyser stikkets kote.</p>` : ""}
       ${q ? `<div class="cad-take"><table><thead><tr><th>Post</th><th class="n">Mængde</th><th class="n">Pris (vejl.)</th></tr></thead><tbody>${q.rows.map((r) => `<tr><td>${esc(r.post)}</td><td class="n">${String(r.mængde).replace(".", ",")} ${r.enhed}</td><td class="n">${kr(r.beløb)}</td></tr>`).join("")}<tr><td><b>I alt ekskl. moms</b></td><td></td><td class="n"><b>${kr(q.total)}</b></td></tr></tbody></table></div><p class="muted" style="font-size:12px">Inkl. gravearbejde og retablering, vejledende. Kloakarbejde skal udføres af autoriseret kloakmester og anmeldes til kommunen.</p>` : ""}`;
-    host.querySelectorAll("[data-klr]").forEach((b) => (b.onclick = () => { kloakRegn = b.dataset.klr; const mm = getModel(); setModel({ ...mm, site: { ...(mm.site || {}), kloak: K.sewerProposal(mm, { regn: kloakRegn }) } }); renderKloak(getModel()); }));
-    $("#klNew").onclick = () => { const mm = getModel(); setModel({ ...mm, site: { ...(mm.site || {}), kloak: K.sewerProposal(mm, { regn: kloakRegn }) } }); renderKloak(getModel()); toast("Kloakforslag lavet"); };
+    host.querySelectorAll("[data-klr]").forEach((b) => (b.onclick = () => { kloakRegn = b.dataset.klr; const mm = getModel(); setModel({ ...mm, site: { ...(mm.site || {}), kloak: K.sewerProposal(mm, { regn: kloakRegn, draen: kloakDraen }) } }); renderKloak(getModel()); }));
+    $("#klNew").onclick = () => { const mm = getModel(); setModel({ ...mm, site: { ...(mm.site || {}), kloak: K.sewerProposal(mm, { regn: kloakRegn, draen: kloakDraen }) } }); renderKloak(getModel()); toast("Kloakforslag lavet"); };
     $("#klSvg").onclick = () => download("kloakplan.svg", K.kloakPlanSVG(getModel()), "image/svg+xml");
+    $("#klDraen").onclick = () => { kloakDraen = !(getModel().site?.kloak?.draen ?? kloakDraen); const mm = getModel(); setModel({ ...mm, site: { ...(mm.site || {}), kloak: K.sewerProposal(mm, { regn: kloakRegn, draen: kloakDraen }) } }); renderKloak(getModel()); toast(kloakDraen ? "Omfangsdræn lagt ind" : "Omfangsdræn fjernet"); };
     $("#klStor").onclick = () => openViewer(K.kloakPlanSVG(getModel()), "Kloakplan"); if ($("#klProfil")) $("#klProfil").onclick = () => openViewer(profil, "Længdeprofil");
     const del = $("#klDel"); if (del) del.onclick = () => { const mm = getModel(), site = { ...(mm.site || {}) }; delete site.kloak; setModel({ ...mm, site }); renderKloak(getModel()); };
   });

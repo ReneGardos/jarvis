@@ -155,3 +155,14 @@ test("ventilation: kanaler med dimension efter luftmængde, balance, mindste fri
   assert.match(installSVG(m, null, v, { lag: { vent: true } }), /Afkast Ø/);
   const u = ventPlan(m, { year: 1995 }); assert.equal(u.type, "udsug"); assert.ok(u.kanaler.every((k) => k.art === "udsug" || k.art === "afkast")); assert.equal(ventPlan(m, { year: 1960 }).kanaler.length, 0);
 });
+
+test("vand i bundt, gruppenumre på el-planen, regnvandsstrøm og omfangsdræn", () => {
+  const m = skel(hus(1975)), V = vvsPlan(m), el = elPlan(m), k = sewerProposal(m), kd = sewerProposal(m, { draen: true });
+  assert.ok(V.vand.tapsteder.every((q, i) => q.nr === i + 1) && V.vand.bundt.length >= 1 && V.vand.bundt.every((b) => b.n >= 1)); assert.match(vvsSVG(m, V, { lag: { vand: true } }), /stroke="#cfe0f5"/);
+  for (const l of V.vand.ledninger.filter((x) => x.type !== "stik")) assert.equal(l.pts.length, 3);
+  const nr = new Set(el.grupper.map((g) => g.nr)); for (const p of el.punkter.filter((q) => !["tavle", "data"].includes(q.type))) assert.ok(nr.has(p.gruppe), `${p.type} i ${p.rum} mangler gruppe`);
+  assert.equal(el.punkter.find((p) => p.type === "fast" && p.tekst === "K").gruppe, el.grupper.find((g) => /400 V/.test(g.navn)).nr); assert.match(el.noter.join(" "), /1,05 m/);
+  assert.ok(Math.abs(k.regn_ls - k.tag_m2 * 0.014) < 0.05 && k.draen === false && !k.ledninger.some((l) => l.type === "draen"));
+  assert.ok(kd.draen && kd.ledninger.filter((l) => l.type === "draen").length === 2 && kd.broende.some((b) => b.type === "draenbroend")); assert.ok(sewerQuantities(kd).total > sewerQuantities(k).total);
+  const mm = { ...m, site: { ...m.site, kloak: kd } }; assert.match(kloakPlanSVG(mm), /Omfangsdræn Ø80/); assert.match(kloakPlanSVG(mm), /Drænbrønd/);
+});
