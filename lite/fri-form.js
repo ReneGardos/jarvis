@@ -18,6 +18,15 @@ export function forskyd(P, d) {
   for (let i = 0; i < n; i++) { const h = (i + n - 1) % n, a = U[h], b = U[i], na = venstre(a), nb = venstre(b), k = kryds(a, b), pa = [P[i][0] - na[0] * D[h], P[i][1] - na[1] * D[h]], pb = [P[i][0] - nb[0] * D[i], P[i][1] - nb[1] * D[i]]; if (Math.abs(k) < 0.02) { ud.push(pa); if (Math.abs(D[h] - D[i]) > 1) ud.push(pb); continue; } const t = kryds(minus(pb, pa), b) / k; ud.push([pa[0] + a[0] * t, pa[1] + a[1] * t]); }
   return ud;
 }
+/** Omridset flyttet d ud. Korte kanter i et indadgående hjørne, som udhænget dækker helt, falder væk i stedet for at vende forkert. */
+function udhaeng(P, d) {
+  let L = P.map((p, i) => { const u = enhed(p, P[(i + 1) % P.length]), n = venstre(u); return { u, p: [p[0] - n[0] * d, p[1] - n[1] * d] }; }), K = forskyd(P, d); if (K.length !== P.length) return K;
+  for (let gang = 0; gang < P.length; gang++) {
+    const n = L.length, vendt = L.map((l, i) => [pk(minus(K[(i + 1) % n], K[i]), l.u), i]).filter((v) => v[0] < -1).sort((a, b) => a[0] - b[0])[0]; if (!vendt || n <= 3) break;
+    L = L.filter((_, i) => i !== vendt[1]); K = L.map((b, i) => { const a = L[(i + L.length - 1) % L.length], k = kryds(a.u, b.u); if (Math.abs(k) < 0.02) return b.p; const t = kryds(minus(b.p, a.p), b.u) / k; return [a.p[0] + a.u[0] * t, a.p[1] + a.u[1] * t]; });
+  }
+  return K;
+}
 /** Trekanter i en enkel polygon (øreklipning). → [[i, j, k]] */
 export function trekanter(P) {
   const n = P.length, I = polyAreal(P) >= 0 ? P.map((_, i) => i) : P.map((_, i) => n - 1 - i), ud = []; let vagt = 0;
@@ -80,7 +89,7 @@ function gavlkanter(P) {
  * → { flader: [{ kant, pts: [[x, y, z]] }], gavle: Set(kanter), kant: omridset med udhæng, z(x, y) } eller null.
  */
 export function friTag(m, base, OH) {
-  const L = friLoop(m); if (!L) return null; const type = m.roof?.type || "flat", K = forskyd(L.pts, OH); if (polyAreal(K) <= 0 || enkelFejl(K)) return null; const tan = Math.tan(((m.roof?.pitch ?? 30) * Math.PI) / 180), n = K.length, U = K.map((p, i) => enhed(p, K[(i + 1) % n])), N = U.map(venstre); let flader, gavle = new Set(), zAf;
+  const L = friLoop(m); if (!L) return null; const type = m.roof?.type || "flat", K = udhaeng(L.pts, OH); if (polyAreal(K) <= 0 || enkelFejl(K)) return null; const tan = Math.tan(((m.roof?.pitch ?? 30) * Math.PI) / 180), n = K.length, U = K.map((p, i) => enhed(p, K[(i + 1) % n])), N = U.map(venstre); let flader, gavle = new Set(), zAf;
   const fladt = () => { flader = [{ kant: 0, pts: K.map((p) => [r1(p[0]), r1(p[1]), base]) }]; zAf = () => base; };
   if (type === "flat") fladt();
   else if (type === "mono" || type === "shed" || type === "pult") { const X = K.map((p) => p[0]), Y = K.map((p) => p[1]), b = Math.max(...X) - Math.min(...X), d = Math.max(...Y) - Math.min(...Y), q = (m.roof?.ridgeAxis ? m.roof.ridgeAxis === "x" : b >= d) ? 1 : 0, lav = Math.min(...(q ? Y : X)); zAf = (_, p) => base + tan * (p[q] - lav); flader = [{ kant: 0, pts: K.map((p) => [r1(p[0]), r1(p[1]), r1(zAf(null, p))]) }]; }
@@ -91,9 +100,10 @@ export function friTag(m, base, OH) {
 /** Tagets kanter efter slags → { ridge, hip, valley, eave, rake, kant: [{ a, b, out? }] } */
 export function tagKanter(T) {
   const ud = {}, add = (k, v) => (ud[k] ||= []).push(v), S = T.flader.flatMap((f, fi) => f.pts.map((a, i) => ({ a, b: f.pts[(i + 1) % f.pts.length], fi, f }))).filter((s) => afst(s.a, s.b) > 20), K = T.kant, n = K.length, taet = (p, q) => afst(p, q) < 9;
+  const nv = (f) => { let x = 0, y = 0, z = 0; f.pts.forEach((a, i) => { const b = f.pts[(i + 1) % f.pts.length]; x += (a[1] - b[1]) * (a[2] + b[2]); y += (a[2] - b[2]) * (a[0] + b[0]); z += (a[0] - b[0]) * (a[1] + b[1]); }); const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; }, glat = (f, g) => { const a = nv(f), b = nv(g); return a[0] * b[0] + a[1] * b[1] + a[2] * b[2] > 0.988; };   // buede vægge giver en rund tagflade uden grater
   const refl = K.map((p, i) => kryds(enhed(K[(i + n - 1) % n], p), enhed(p, K[(i + 1) % n])) < 0), set = new Set();
   S.forEach((s, i) => { if (set.has(i)) return; const j = S.findIndex((q, z) => z !== i && !set.has(z) && q.fi !== s.fi && ((taet(q.a, s.b) && taet(q.b, s.a)) || (taet(q.a, s.a) && taet(q.b, s.b)))); set.add(i);
-    if (j >= 0) { set.add(j); const dz = Math.abs(s.a[2] - s.b[2]) / afst(s.a, s.b), hj = K.findIndex((p) => taet(p, s.a) || taet(p, s.b)); add(hj >= 0 && refl[hj] ? "valley" : dz < 0.02 ? "ridge" : "hip", { a: s.a, b: s.b }); return; }
+    if (j >= 0) { set.add(j); if (glat(s.f, S[j].f)) return; const dz = Math.abs(s.a[2] - s.b[2]) / afst(s.a, s.b), hj = K.findIndex((p) => taet(p, s.a) || taet(p, s.b)); add(hj >= 0 && refl[hj] ? "valley" : dz < 0.02 ? "ridge" : "hip", { a: s.a, b: s.b }); return; }
     const u = enhed(s.a, s.b), k = K.findIndex((p, z) => { const v = enhed(p, K[(z + 1) % n]); return Math.abs(kryds(v, u)) < 0.01 && Math.abs(kryds(v, minus(s.a, p))) < 12; }), o = k >= 0 ? venstre(enhed(K[k], K[(k + 1) % n])).map((v) => -v) : [0, 0]; add(T.type === "flat" ? "kant" : T.gavle.has(k) || (/mono|shed|pult/.test(T.type) && Math.abs(s.a[2] - s.b[2]) > 5) ? "rake" : "eave", { a: s.a, b: s.b, out: o }); });
   return ud;
 }
@@ -107,7 +117,16 @@ export function gavlflader(T, H) {
   return ud;
 }
 /** Omridset som smalle rektangler (til dæk og andet, der regner i rektangler). */
-export function strimler(P, trin = 200) { const Y = P.map((p) => p[1]), y0 = Math.min(...Y), y1 = Math.max(...Y), n = Math.max(1, Math.ceil((y1 - y0) / trin)), h = (y1 - y0) / n, ud = []; for (let i = 0; i < n; i++) { const y = y0 + (i + 0.5) * h, X = []; P.forEach((a, k) => { const b = P[(k + 1) % P.length]; if (a[1] > y !== b[1] > y) X.push(a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1])); }); X.sort((a, b) => a - b); for (let k = 0; k + 1 < X.length; k += 2) if (X[k + 1] - X[k] > 1) { const f = ud.find((r) => Math.abs(r.y1 - (y0 + i * h)) < 0.01 && Math.abs(r.x0 - X[k]) < 0.5 && Math.abs(r.x1 - X[k + 1]) < 0.5); if (f) f.y1 = y0 + (i + 1) * h; else ud.push({ x0: X[k], x1: X[k + 1], y0: y0 + i * h, y1: y0 + (i + 1) * h }); } } return ud; }
+export function strimler(P, trin = 200) {
+  // Der deles ved hvert hjørne, så strimlerne tilsammen har præcis samme areal som fladen
+  const Y = [...new Set(P.map((p) => Math.round(p[1] * 10) / 10))].sort((a, b) => a - b), B = [], ud = [];
+  for (let i = 1; i < Y.length; i++) { const n = Math.max(1, Math.ceil((Y[i] - Y[i - 1]) / trin)), h = (Y[i] - Y[i - 1]) / n; for (let k = 0; k < n; k++) B.push([Y[i - 1] + k * h, k === n - 1 ? Y[i] : Y[i - 1] + (k + 1) * h]); }
+  for (const [a0, a1] of B) {
+    const y = (a0 + a1) / 2, X = []; P.forEach((a, k) => { const b = P[(k + 1) % P.length]; if (a[1] > y !== b[1] > y) X.push(a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1])); }); X.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < X.length; k += 2) if (X[k + 1] - X[k] > 1) { const f = ud.find((r) => Math.abs(r.y1 - a0) < 0.01 && Math.abs(r.x0 - X[k]) < 0.5 && Math.abs(r.x1 - X[k + 1]) < 0.5); if (f) f.y1 = a1; else ud.push({ x0: X[k], x1: X[k + 1], y0: a0, y1: a1 }); }
+  }
+  return ud;
+}
 
 /**
  * Gering i skrå hjørner. → [kStart, kSlut]: siden, der ligger o mm til venstre for væggens midterlinje, rækker k·o mm ud over enden. null, når begge hjørner er rette vinkler.
@@ -124,7 +143,7 @@ export function gering(m, w) {
 export function rumPolygoner(m) {
   const W = (m?.walls || []).filter((w) => afst([w.x1, w.y1], [w.x2, w.y2]) > 50).map((w) => ({ a: [w.x1, w.y1], b: [w.x2, w.y2], h: (w.thickness || (w.type === "int" ? 108 : 300)) / 2 }));
   // En væg, der stopper ved siden af en anden, føres ind til dens midterlinje
-  for (const w of W) for (const e of ["a", "b"]) { const p = w[e], u = enhed(w[e === "a" ? "b" : "a"], p); let best = null; for (const q of W) { if (q === w) continue; const v = enhed(q.a, q.b), c = kryds(u, v); if (Math.abs(c) < 0.1) continue; const t = kryds(minus(q.a, p), v) / c, s = kryds(minus(q.a, p), u) / c; if (Math.abs(t) <= q.h + 80 && s > -q.h - 20 && s < afst(q.a, q.b) + q.h + 20 && (!best || Math.abs(t) < Math.abs(best))) best = t; } if (best) w[e] = [p[0] + u[0] * best, p[1] + u[1] * best]; }
+  for (const w of W) for (const e of ["a", "b"]) { const p = w[e]; if (W.some((q) => q !== w && (afst(q.a, p) < 8 || afst(q.b, p) < 8))) continue; const u = enhed(w[e === "a" ? "b" : "a"], p); let best = null; for (const q of W) { if (q === w) continue; const v = enhed(q.a, q.b), c = kryds(u, v); if (Math.abs(c) < 0.1) continue; const t = kryds(minus(q.a, p), v) / c, s = kryds(minus(q.a, p), u) / c; if (Math.abs(t) <= q.h + 80 && s > -q.h - 20 && s < afst(q.a, q.b) + q.h + 20 && (best == null || Math.abs(t) < Math.abs(best))) best = t; } if (best) w[e] = [p[0] + u[0] * best, p[1] + u[1] * best]; }
   const N = [], id = (p) => { let i = N.findIndex((q) => afst(p, q) < 25); if (i < 0) i = N.push(p) - 1; return i; }, E = new Map();
   for (const w of W) { const u = enhed(w.a, w.b), l = afst(w.a, w.b), T = [0, l]; for (const q of W) { if (q === w) continue; const v = enhed(q.a, q.b), c = kryds(u, v); if (Math.abs(c) < 0.02) { for (const p of [q.a, q.b]) { const t = pk(minus(p, w.a), u); if (Math.abs(kryds(u, minus(p, w.a))) < 20 && t > 0 && t < l) T.push(t); } continue; } const t = kryds(minus(q.a, w.a), v) / c, s = kryds(minus(q.a, w.a), u) / c; if (t > -20 && t < l + 20 && s > -20 && s < afst(q.a, q.b) + 20) T.push(Math.max(0, Math.min(l, t))); }
     T.sort((a, b) => a - b); for (let i = 1; i < T.length; i++) { if (T[i] - T[i - 1] < 25) continue; const a = id([w.a[0] + u[0] * T[i - 1], w.a[1] + u[1] * T[i - 1]]), b = id([w.a[0] + u[0] * T[i], w.a[1] + u[1] * T[i]]); if (a !== b) { const k = Math.min(a, b) + "-" + Math.max(a, b); E.set(k, Math.max(E.get(k) || 0, w.h)); } } }
@@ -139,6 +158,7 @@ const ret = (P) => P.filter((p, i) => { const n = P.length, a = P[(i + n - 1) % 
 /** Mål langs de skrå ydervægge, på ydersiden og fra hjørne til hjørne: [{ a, b, x, y, l, rot }]. afstand: hvor langt fra væggen linjen ligger. */
 export function skraaMaal(m, afstand = 500) {
   const L = friLoop(m); if (!L) return []; const Y = forskyd(L.pts, L.t.map((t) => t / 2)), n = L.pts.length; if (Y.length !== n) return []; const ud = [];
-  for (let i = 0; i < n; i++) { const a = Y[i], b = Y[(i + 1) % n], u = enhed(a, b), l = afst(a, b); if (Math.abs(u[0]) > 0.9999 || Math.abs(u[1]) > 0.9999 || l < 400) continue; const o = [u[1] * afstand, -u[0] * afstand], A = [a[0] + o[0], a[1] + o[1]], B = [b[0] + o[0], b[1] + o[1]]; let rot = (Math.atan2(u[1], u[0]) * 180) / Math.PI; if (rot > 90) rot -= 180; if (rot <= -90) rot += 180; ud.push({ a: A, b: B, x: (A[0] + B[0]) / 2, y: (A[1] + B[1]) / 2, l: Math.round(l), rot }); }
+  const iBue = (p, q) => m.walls.some((w) => w.bue && ((afst([w.x1, w.y1], p) < 12 && afst([w.x2, w.y2], q) < 12) || (afst([w.x1, w.y1], q) < 12 && afst([w.x2, w.y2], p) < 12)));   // buer får deres eget mål
+  for (let i = 0; i < n; i++) { const a = Y[i], b = Y[(i + 1) % n], u = enhed(a, b), l = afst(a, b); if (iBue(L.pts[i], L.pts[(i + 1) % n])) continue; if (Math.abs(u[0]) > 0.9999 || Math.abs(u[1]) > 0.9999 || l < 400) continue; const o = [u[1] * afstand, -u[0] * afstand], A = [a[0] + o[0], a[1] + o[1]], B = [b[0] + o[0], b[1] + o[1]]; let rot = (Math.atan2(u[1], u[0]) * 180) / Math.PI; if (rot > 90) rot -= 180; if (rot <= -90) rot += 180; ud.push({ a: A, b: B, x: (A[0] + B[0]) / 2, y: (A[1] + B[1]) / 2, l: Math.round(l), rot }); }
   return ud;
 }
