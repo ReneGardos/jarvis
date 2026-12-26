@@ -1,6 +1,6 @@
 """Fjernsyn som skærm: fjernsynet (eller en computer ved fjernsynet) viser hele appen, og telefonen er mus, tastatur og stemme.
 
-Vejen:  fjernsyn ──kode──▶ serveren ◀──kode── telefon (logget ind).  Telefonen siger ja, og fjernsynet får sit eget login (12 timer),
+Vejen:  fjernsyn ──kode──▶ serveren ◀──kode── telefon (logget ind).  Telefonen siger ja, og fjernsynet får sit eget login (30 dage),
 som kan trækkes tilbage. Derefter taler de to direkte sammen (WebRTC). Serveren er kun postkasse: den bærer opkaldet til den direkte
 forbindelse og er reservevej, hvis netværket ikke tillader den. Postkassen er UNLOGGED og tømmes, når beskederne er hentet.
 
@@ -17,6 +17,7 @@ import string
 from datetime import datetime, timedelta, timezone
 
 CODE_TTL = timedelta(minutes=10)
+TV_LOGIN = timedelta(days=30)        # så længe husker et fjernsyn sit login (som en tv-app, man er logget ind i)
 ONLINE = timedelta(seconds=25)
 MSG_TTL = timedelta(seconds=90)
 MAX_LINKS = 6                      # fjernsyn pr. konto
@@ -119,3 +120,25 @@ class Hub:
 
 
 hub = Hub()
+
+
+# ---------------------------------------------------------------------- cast: fjernsynet starter selv Jarvis
+PAGE_PROTOCOLS = {"cast": "Chromecast", "lg": "LG", "samsung": "Samsung"}       # det, hjemmebasen kan åbne en hjemmeside på
+CAST_HELPER = "1.7.2"                                                         # ældre hjælpere kan kun åbne sider på LG
+
+
+def page_way(protocols) -> str:
+    """Hvordan kan en side åbnes på enheden? "" = det kan den ikke."""
+    return next((label for p, label in PAGE_PROTOCOLS.items() if p in (protocols or [])), "")
+
+
+def base_ok(base: str, origins: list[str]) -> bool:
+    """Adressen til appen skal være vores egen (ellers kunne fjernsynets engangsnøgle sendes et fremmed sted hen). Ren funktion."""
+    b = str(base or "")
+    if not b.endswith("/") or any(c in b for c in "#?@\\ ") or not b.startswith(("https://", "http://localhost", "http://127.0.0.1")):
+        return False
+    return any(b == o.rstrip("/") + "/" or b.startswith(o.rstrip("/") + "/") for o in origins if o)
+
+
+def tv_page(base: str, link_id: int, secret: str) -> str:
+    return f"{base}tv.html#s={link_id}.{secret}"

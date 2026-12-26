@@ -92,9 +92,11 @@ async def run(b, name, vp, touch):
     await page.click("#cmdBtn"); await page.fill("#cmdkInput", "Hvad sagde du om tagpap tidligere?"); await page.wait_for_selector("#cmdkResults [data-ask].sel")
     await page.press("#cmdkInput", "ArrowDown"); assert not await page.query_selector("#cmdkResults [data-ask].sel"); await page.press("#cmdkInput", "ArrowUp")
     await page.press("#cmdkInput", "Enter"); await page.wait_for_selector(".pastbox [data-past=tag]", timeout=20000)
-    # menuens søgning hopper også til beskeden
+    # menuens søgning hopper også til beskeden ([data-at]: vent på søgeresultatet – ellers rammer en hurtig maskine den gamle liste, før søgningen er tegnet)
     await page.evaluate("document.getElementById('histBtn').click()"); await page.fill("#dwSearch", "1.234 kr. pr. m²")
-    await page.click("#drawer .dw-item[data-id=tag]"); await seen("1.234 kr. pr. m²")
+    await page.click("#drawer .dw-item[data-id=tag][data-at]"); await seen("1.234 kr. pr. m²")
+    # ... og bliver stående, når synkroniseringen tegner chatten om et øjeblik efter
+    await page.evaluate("import('./app.js').then((m) => m.go('chat'))"); await page.wait_for_timeout(700); await seen("1.234 kr. pr. m²")
     assert not errors, errors
     print(f"{name}: OK"); await ctx.close()
 

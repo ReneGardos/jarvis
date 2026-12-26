@@ -33,6 +33,8 @@ const wide = () => matchMedia("(min-width: 1100px)").matches;
 /** Chatten (værktøjet code_build) kan sende en opgave hertil. */
 export function prefillCode(text) { pendingAsk = String(text || "").slice(0, 4000); }
 
+/** Næste gang Webstudiet åbnes, åbner det direkte i det valgte projekt (bruges af projektsiden). */
+export const aabnValgt = () => { ui.view = "project"; };
 export function renderWeb(mount, { go } = {}) {
   host = mount || $("#view"); nav = go;
   const cur = projects().find((p) => p.id === state.settings.currentProject && p.files);

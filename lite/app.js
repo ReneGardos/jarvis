@@ -33,7 +33,8 @@ import { renderSeo } from "./seo-ui.js";
 import { renderApps, openApp } from "./apps-ui.js";
 import { renderImages, setStudioImage } from "./imgedit-ui.js";
 import * as Samtaler from "./samtaler-ui.js";
-import { lastAt, projectContext, shortTime } from "./samtaler.js";
+import * as Projekt from "./projekt-ui.js";
+import { lastAt, shortTime } from "./samtaler.js";
 import * as Husk from "./husk.js";
 import { COLLECTIONS, scheduleSync, status as syncStatus, syncAll } from "./sync.js";
 import { parse as parseCommand, execute as execCommand } from "./commands.js";
@@ -82,6 +83,7 @@ function syncDiag(st) {
 let chatRefreshPending = false;
 let newChatAt = 0;          // du har selv trykket "Ny samtale" – så hopper vi ikke væk fra den
 function afterSync(st, { opened } = {}) {
+  Projekt.efterSynk();
   if (["home", "tasks", "know", "firma", "agents"].includes(tab)) return go(tab);
   if (tab !== "chat" || !(st.touched || []).includes("conversations")) return;
   if (!$("#drawer")?.classList.contains("hidden")) renderDrawer();
@@ -360,7 +362,7 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["dag", "bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "marketing", "lab", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "telefon", "skaerm", "intel", "teknik", "images", "enheder"];
+const VIEW_TOOLS = ["dag", "bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "marketing", "lab", "labny", "labskitse", "labstyrke", "labopt", "labtegn", "labregn", "labmat", "labhold", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "telefon", "skaerm", "intel", "teknik", "images", "enheder"];
 const OWNER_ONLY = ["more", "users", "bills", "company"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
@@ -383,9 +385,12 @@ export const ASK_TOOLS = { venter: "Hvad venter på mig", leads: "Find kunder: "
   dokument: "Lav et dokument: ", forretningsplan: "Lav en forretningsplan for: ", byggesag: "Lav en byggesag for adressen: ",
   lovopslag: "Hvad siger loven om: ", aftaletjek: "Gennemgå aftalen (vedhæft den med +): ", klagebrev: "Skriv en klage til: ", minesager: "Vis mine juridiske sager",
   skycomputer: "Brug skycomputeren til at: ", hjemmet: "Vis hjemmet: kameraer, døre og alarm" };
+const LAB_IND = { labny: "ny", labskitse: "skitse", labstyrke: "styrke", labopt: "optimer", labtegn: "tegninger", labregn: "regnelab", labmat: "materialer", labhold: "leder" };
 function openTool(id) {
   // Teknik har sin egen del i menuen: tre indgange til samme side
   if (/^teknik(fejl|viden)?$/.test(id)) return import("./teknik-ui.js").then((Tk) => { Tk.openTeknik("home", 0, id.slice(6)); go("teknik"); });
+  // Jarvis Labs har sin egen del i menuen: flere indgange til samme afdeling
+  if (LAB_IND[id]) { go._lab = { sek: LAB_IND[id] }; return go("lab"); }
   const sa = serverAccess(id);   // logget ind: ejerens valg for brugeren afgør
   if (sa === false) return toast("Du har ikke adgang til denne del. Spørg ejeren.");
   if (ASK_TOOLS[id]) { if (sa === undefined && !canTool(id)) return toast("Du har ikke adgang til denne funktion"); document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: ASK_TOOLS[id] })); return; }
@@ -424,7 +429,7 @@ function newChat(folder, temp = false) { newChatAt = Date.now(); dropTempChats()
 Samtaler.initMenu({
   openChat, newChat, go: (t) => go(t),
   ask: (folder, text) => { askQueue = String(text).slice(0, 8000); newChat(folder); }, tab: () => tab, rerenderChat: () => renderChatAgain(), syncLine: () => syncLineHTML(), generate,
-  busyId: () => (sending ? chatUI.conv?.id : null), addFiles: (files, id) => handleProjectFiles(files, id),
+  busyId: () => (sending ? chatUI.conv?.id : null),
   onOpen: () => { if (isConnected() && !syncStatus.running && Date.now() - (syncStatus.last || 0) > 15000) syncNow().catch(() => {}); },
   usersHTML: () => (state.users.length || activeUser() ? `<div class="dw-foot"><label>${ic("user", 15)}<select id="dwUser" aria-label="Aktiv bruger">
     <option value="">${esc((state.settings.profile?.navn || "Ejer").split(" ")[0])} (ejer)</option>
@@ -550,19 +555,10 @@ async function extractText(file) {
   if (OLD_OFFICE.test(file.name)) throw new Error("det gamle format kan ikke læses – gem som .docx/.xlsx eller PDF");
   return file.text();
 }
-async function handleProjectFiles(files, folderId) {
-  const bad = []; let ok = 0;
-  for (const file of files) {
-    const msg = $("#pvMsg"); if (msg) msg.innerHTML = `<span class="work">Læser ${esc(file.name)}…</span>`;
-    try {
-      const text = await extractText(file);
-      if (!String(text).trim()) throw new Error("der er ingen tekst i den. Er det en scannet PDF, så prøv et foto i stedet");
-      state.knowledge.unshift({ id: uid(), folder: folderId, kind: "file", title: file.name, text: String(text).slice(0, 40000), category: "Projektfil", source: file.name, createdAt: Date.now() });
-      save("knowledge"); ok++;
-    } catch (err) { bad.push(`${file.name} kunne ikke læses: ${err.message || err}`); }
-  }
-  if (tab === "project" && state.settings.openFolder === folderId) { renderProjectView(); const m = $("#pvMsg"); if (m) m.textContent = bad.join(" "); }
-  if (ok) toast(ok === 1 ? "Filen er tilføjet" : `${ok} filer er tilføjet`);
+/** Projekter: indhold, deling og det, der siges om dem (projekt-ui.js). */
+function startProjekter() {
+  Projekt.initProjekt({ go: (t) => go(t), tab: () => tab, openProject: (id) => Samtaler.openProject(id), openChat: (id) => openChat(id), spoerg: (id, t) => { askQueue = String(t).slice(0, 8000); newChat(id); }, laes: extractText, nytProjekt: () => Samtaler.editProject({}),
+    maaSynke: () => !activeUser() && !PREVIEW && !storage.failed, tegnMenu: () => { if (Samtaler.isOpen()) Samtaler.render(); }, adgang: (id) => serverAccess(id), aabnLab: (vis = "model") => { go._lab = { sek: vis }; } });
 }
 function renderProjectView() { Samtaler.renderProject(view()); }
 const openProject = (id) => Samtaler.openProject(id);
@@ -630,7 +626,7 @@ function historyOf(conv, upto = conv.messages.length) {
 function chatExtras(conv) {
   let extra = calcToolInstructions();
   // Projektet: det, Jarvis skal vide, og de afsnit i projektets filer, der passer til det seneste spørgsmål
-  if (conv.folder) { const f = (state.folders || []).find((x) => x.id === conv.folder); const ask = [...conv.messages].reverse().find((m) => m.role === "user")?.content || ""; extra = [projectContext(f, (state.knowledge || []).filter((k) => k.folder === conv.folder), ask, state.tasks || []), extra].filter(Boolean).join("\n\n"); }
+  if (conv.folder) { const f = (state.folders || []).find((x) => x.id === conv.folder); const ask = [...conv.messages].reverse().find((m) => m.role === "user")?.content || ""; extra = [f && Projekt.kontekst(f.id, ask), extra].filter(Boolean).join("\n\n"); }
   return extra;
 }
 const genOpts = (bot, { onToken, onThink, max_tokens = 4096 }) => ({
@@ -641,8 +637,8 @@ const genOpts = (bot, { onToken, onThink, max_tokens = 4096 }) => ({
 /** Et rum, en lejlighed eller en lille bygning ud fra en sætning → et nyt projekt i Tegning. Den tegning, man havde åben, ligger stadig under Projekter. */
 /** "Design en gearkasse på 3 kW" → Engineering Lab. Giver svaret til samtalen, eller null, hvis det ikke er en opgave til laboratoriet. */
 export function tilLab(text) {
-  const v = vilLab(text); if (!v || serverAccess("lab") === false) return null; go._lab = { ...v, tekst: text }; if (v.aabn) return { tekst: "Engineering Lab er åbent." };
-  const m = manglerNavne(v.type, v.param); return { tekst: m.length ? `Jeg har åbnet Engineering Lab. Jeg mangler ${m.join(", ").replace(/, ([^,]*)$/, " og $1")} – felterne er udfyldt med et forslag, du kan rette.` : "Jeg har konstrueret den i Engineering Lab med 3D-model, tegninger, beregninger og stykliste. Tallene er foreløbige og skal kontrolleres af en fagperson, før noget bygges." };
+  const v = vilLab(text); if (!v || serverAccess("lab") === false) return null; go._lab = { ...v, tekst: text }; if (v.aabn) return { tekst: "Jarvis Labs er åbent." };
+  const m = manglerNavne(v.type, v.param); return { tekst: m.length ? `Jeg har åbnet Jarvis Labs. Jeg mangler ${m.join(", ").replace(/, ([^,]*)$/, " og $1")} – felterne er udfyldt med et forslag, du kan rette.` : "Jeg har konstrueret den i Jarvis Labs med 3D-model, tegninger, beregninger og stykliste. Tallene er foreløbige og skal kontrolleres af en fagperson, før noget bygges." };
 }
 export async function tegnObjekt(text) {
   const r = await objektFraTekst(text); if (!r) throw new Error("Det forstod jeg ikke som noget, der skal tegnes.");
@@ -1207,7 +1203,7 @@ function renderChat() {
         try {
           const d = await readDocument(file, docOpts((p) => { slot.progress = p; drawAttach(); }));
           const k = pendingFiles.indexOf(slot);
-          if (k > -1) pendingFiles[k] = d;               // (fjernet imens? så smides den væk)
+          if (k > -1) pendingFiles[k] = Projekt.huskKilde(d, file);               // (fjernet imens? så smides den væk)
           if (d.note) toast(`${file.name}: ${d.note}`, 6000);
         } catch (e) { const k = pendingFiles.indexOf(slot); if (k > -1) pendingFiles.splice(k, 1); toast(`⚠️ ${file.name}: ${e.message || e}`, 6000); }
       } else if (OLD_OFFICE.test(file.name)) toast(`${file.name}: det gamle format kan ikke læses – gem den som .docx/.xlsx/.pptx eller PDF`, 6000);
@@ -1217,7 +1213,7 @@ function renderChat() {
         const used = pendingFiles.reduce((n, f) => n + f.text.length, 0);
         if (used >= MAX_FILES_CHARS) { toast("Der er ikke plads til flere filer i denne besked"); break; }
         if (text.length > STORE_MAX) { text = text.slice(0, STORE_MAX); toast(`${file.name} er meget lang – Jarvis læser de første ${Math.round(STORE_MAX / 1000)}k tegn`); }
-        pendingFiles.push({ name: file.name, text });
+        pendingFiles.push(Projekt.huskKilde({ name: file.name, text }, file));
       } else toast(`${file.name}: kan ikke læses – vedhæft billeder, video, PDF, Word, Excel, PowerPoint eller tekstfiler`, 5000);
     }
     drawAttach(); input.focus();
@@ -1416,6 +1412,17 @@ function renderChat() {
     if (!text && !img && !files.length) return;
     if (sending) return toast("Vent til svaret er færdigt – eller tryk stop");
     if (files.some((f) => f.loading)) return toast("Et øjeblik – Jarvis læser stadig dokumentet");
+    // Projekter: "læg tegningen i projektet", "tilføj Lars til projektet" … uden AI. En fil i samme besked lægges i, hvis det er den, der menes.
+    const pOrd = Projekt.forstaa(text);
+    if (pOrd && ((!img && !files.length) || (pOrd.goer === "laeg" && ["fil", "det"].includes(pOrd.hvad.k)))) {
+      input.value = ""; pendingImg = null; pendingFiles = []; drawAttach(); grow();
+      conv.messages.push({ role: "user", content: text, ts: Date.now(), ...(img ? { image: img } : {}), ...(files.length ? { files } : {}) }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
+      if (img || files.length) pOrd.hvad = { k: "fil", navn: "" };
+      let svar; try { svar = (await Projekt.udfoer(pOrd, { conv })).svar; } catch (e) { svar = "Det lykkedes ikke: " + friendlyError(e); }
+      conv.messages.push({ role: "assistant", content: svar, ts: Date.now(), instant: true, done: true }); save("conversations");
+      if (tab === "chat") { draw(); toBottom(true); }
+      return;
+    }
     // Lynkommandoer og genveje: udføres med det samme uden AI (gratis, virker også offline)
     const cmd = !img && !files.length ? parseCommand(text, { shortcuts: state.settings.shortcuts || [] }) : null;
     if (cmd) {
@@ -1433,6 +1440,9 @@ function renderChat() {
     const omPlan = !img && !files.length && !!IH.planFromEarlier(conv.messages, text);
     let caseAsk = !img && !files.length && !omPlan ? detectCaseIntent(text) : null;
     // "Design en gearkasse på 3 kW", "konstruer en løftebuk til 1 ton" → Engineering Lab, uden AI
+    // "Find den sidste byggetegning, jeg bad om" → den åbner i Tegning
+    if (!caseAsk && !omPlan && !img && !files.length) { const TV = await import("./tegning-voice.js"), ft = (await import("./gor-det.js")).findTegning(text, TV.findCtx());
+      if (ft) { input.value = ""; grow(); conv.messages.push({ role: "user", content: text, ts: Date.now() }, { role: "assistant", content: ft.say, ts: Date.now(), instant: true, done: true }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50); save("conversations"); if (ft.ingen) { draw(); toBottom(true); return; } TV.wire({ go }); return void TV.aabnTegning(ft.id, ft.pane); } }
     const lab = !caseAsk && !omPlan && !img && !files.length ? tilLab(wish(text)) : null;
     if (lab) { input.value = ""; grow(); conv.messages.push({ role: "user", content: text, ts: Date.now() }, { role: "assistant", content: lab.tekst, ts: Date.now(), instant: true, done: true }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50); save("conversations"); return go("lab"); }
     // "Tegn et badeværelse på 2,4 x 2,5 m", "tegn en lejlighed på 75 m²", "lav et skur på 3 x 4 m" → Tegning, i de rigtige mål og uden AI
@@ -1501,6 +1511,7 @@ function renderChat() {
     }
     if (!aiReady()) { await quickLoad(); if (!aiReady()) return; }
     if (text.length <= 160) logActivity("ask", text);
+    if (conv.folder && !again.files && !again.image && (img || files.length)) Projekt.vedhaeftet(conv.folder, img, files).catch((e) => console.warn("projektfil:", e));
     input.value = ""; pendingImg = null; pendingFiles = []; drawAttach(); grow();
     // Vis beskeden med det samme – fordeleren kan bruge et øjeblik, før svaret går i gang (næste draw() erstatter boblen)
     try {
@@ -1575,11 +1586,13 @@ function renderChat() {
   if (askQueue) { const t = askQueue; askQueue = null; setTimeout(() => { if ($("#composer")) submit(t); else askQueue ??= t; }, 60); }   // gået videre inden? Så venter spørgsmålet, til chatten åbnes igen
   // Åbn altid ved det seneste svar – også når billeder, kodeblokke og skrifttyper først får deres højde lidt senere.
   // Åbnet ved en bestemt besked (fra søgningen eller "Fra tidligere"): stå dér og markér den kort
+  // Tegnes chatten om lige bagefter (fx fordi synkroniseringen blev færdig), skal den stadig stå dér – ikke hoppe til bunden.
+  if (jumpTo && Date.now() > (jumpTo.til ||= Date.now() + 4000)) jumpTo = null;
   if (jumpTo?.id === conv.id) {
-    const at = jumpTo.at; jumpTo = null; const el = [...chat.querySelectorAll(".msg")].find((x) => x._msg?.ts === at);
+    const at = jumpTo.at, el = [...chat.querySelectorAll(".msg")].find((x) => x._msg?.ts === at);
     if (el) {
       opening = false; stick = false; el.classList.add("found"); setTimeout(() => el.classList.remove("found"), 2600);
-      const show = () => { if (!touched && el.isConnected) { stick = false; const top = el.getBoundingClientRect().top + scrollY - 90; window.scrollTo(0, Math.max(0, top)); } };
+      const show = () => { if (touched && el.isConnected) jumpTo = null; if (!touched && el.isConnected) { stick = false; const top = el.getBoundingClientRect().top + scrollY - 90; window.scrollTo(0, Math.max(0, top)); } };
       show(); [60, 300, 900, 1600].forEach((ms) => setTimeout(show, ms));
     }
   }
@@ -1590,8 +1603,10 @@ function renderChat() {
   [120, 400, 900].forEach((ms) => setTimeout(() => { if (stick && document.body.contains(chat)) toBottom(true); }, ms));
   // Plads under sidste svar = skrivefeltets faktiske højde (det vokser med tekst/vedhæftninger og flytter sig med docken),
   // så det seneste svar aldrig gemmer sig bag skrivefeltet.
+  // Måles INDE i skrivefeltet (dets bund minus boksens top), aldrig mod skærmen: Safari på iPad melder feltet en hel
+  // skærmhøjde for højt oppe, lige når siden skifter, og så blev der 1.400 px tomt under svaret (blank side).
   const comp = $("#composer");
-  const pad = () => { if (!document.body.contains(chat) || !comp) return; const box = comp.querySelector(".composer-box") || comp; const h = innerHeight - box.getBoundingClientRect().top; const tb = $("#toBottom"); if (tb) tb.style.bottom = Math.round(h + 12) + "px"; const top = document.querySelector(".top"); if (top) document.documentElement.style.setProperty("--top-h", Math.round(top.getBoundingClientRect().height) + "px"); chat.style.paddingBottom = Math.max(80, Math.round(h) + 18) + "px"; if (stick) toBottom(true); };
+  const pad = () => { if (!document.body.contains(chat) || !comp) return; const box = comp.querySelector(".composer-box") || comp; const h = Math.min(innerHeight * 0.7, Math.max(0, comp.getBoundingClientRect().bottom - box.getBoundingClientRect().top)); const tb = $("#toBottom"); if (tb) tb.style.bottom = Math.round(h + 12) + "px"; const top = document.querySelector(".top"); if (top) document.documentElement.style.setProperty("--top-h", Math.round(top.getBoundingClientRect().height) + "px"); chat.style.paddingBottom = Math.max(80, Math.round(h) + 18) + "px"; if (stick) toBottom(true); };
   pad();
   const rc = "ResizeObserver" in window && comp ? new ResizeObserver(pad) : null; rc?.observe(comp, { box: "border-box" });
   const mo = new MutationObserver(() => { if (!document.body.contains(chat)) return mo.disconnect(); pad(); });   // fx tastatur åbent (kb-open)
@@ -1616,8 +1631,8 @@ function renderChat() {
     const vis = [...ms].filter((x) => { const r = x.getBoundingClientRect(); return r.bottom > head + 20 && r.top < (box?.top || innerHeight) - 20; }).length;
     const env = { ua: navigator.userAgent.slice(0, 160), w: innerWidth, h: innerHeight, vv: Math.round(visualViewport?.height || 0), touch: navigator.maxTouchPoints || 0, standalone: !!matchMedia("(display-mode: standalone)").matches };
     const ev = { e: "chat-open", n: conv.messages.length, st: Math.round(se.scrollTop), sy: Math.round(scrollY), sh: se.scrollHeight, ch: Math.round(chat.getBoundingClientRect().height),
-      lastTop: Math.round(last?.top ?? -1), lastBottom: Math.round(last?.bottom ?? -1), boxTop: Math.round(box?.top ?? -1), vis, stick, touched, opacity: getComputedStyle($("#view")).opacity };
-    serverApi("/api/diag/voice", { method: "POST", body: { version: "chat-scroll-1", env, events: [ev] }, timeoutMs: 8000 }).catch(() => {});
+      lastTop: Math.round(last?.top ?? -1), lastBottom: Math.round(last?.bottom ?? -1), boxTop: Math.round(box?.top ?? -1), pb: Math.round(parseFloat(chat.style.paddingBottom) || 0), vis, stick, touched, opacity: getComputedStyle($("#view")).opacity };
+    serverApi("/api/diag/voice", { method: "POST", body: { version: "chat-scroll-2", env, events: [ev] }, timeoutMs: 8000 }).catch(() => {});
   }, 3000);
 }
 let scrollDiagAt = 0;
@@ -2553,14 +2568,16 @@ document.addEventListener("click", (e) => {
   // Fjernsyn: er denne enhed selv skærmen, så tag imod mus, tastatur og billeder fra telefonen. Ellers: knappen, der kaster siden op.
   try {
     if (localStorage.getItem("jarvis_tv")) (await import("./skaerm-tv.js")).startTv({ go, voiceTap, attach: (img) => { draft.img = img; go("chat"); } });
-    else { const tb = $("#tvBtn"), show = () => { try { tb.hidden = localStorage.getItem("jarvis_tv_has") !== "1"; } catch {} };
-      if (tb) { show(); document.addEventListener("jarvis:tv", show);
-        tb.onclick = async () => { if (tab === "skaerm") return; try { const n = await (await import("./skaerm-ui.js")).throwPage(tab); if (n) toast(`Viser denne side på ${n}`); else { show(); go("skaerm"); } } catch (e) { toast(e.message || "Kunne ikke nå fjernsynet"); } }; } }
+    else { const tb = $("#tvBtn"), show = () => { tb.hidden = !isConnected(); };          // cast-knappen: ét tryk, vælg fjernsyn, og siden er deroppe
+      if (tb) { show(); document.addEventListener("jarvis:tv", show); addEventListener("jarvis:loggedout", show);
+        tb.onclick = async () => { try { await (await import("./skaerm-ui.js")).castMenu(tb, tab, go); } catch (e) { toast(e.message || "Kunne ikke nå fjernsynet"); } }; }
+      import("./skaerm-udvid.js").then((U) => U.startUdvid()).catch((e) => console.warn("udvidet skærm:", e)); }   // træk ting ud til kanten, og lad musen glide over på fjernsynet
   } catch (e) { console.warn("fjernsyn:", e); }
   afterBoot?.then((q) => { if (q) dispatchEvent(new CustomEvent("jarvis:ask", { detail: q })); }).catch((e) => console.warn("bolig:", e));
   try { dropTempChats(); } catch {}
   if (PREVIEW) document.documentElement.dataset.preview = PREVIEW;
   else try { startSync(); } catch (e) { console.warn("sync:", e); }
+  try { startProjekter(); } catch (e) { console.warn("projekter:", e); }
   // iOS-appen: Siri/widget-beskeder ind, opgave-frister ud som lokale påmindelser
   try {
     installNativeInbox({
