@@ -50,12 +50,20 @@ Migration `0023`: `eng_objects`, `eng_components`, `eng_knowledge`, `eng_investi
 `intel_entities`/`intel_edges`. Søgning på betydning bruger Gemini-embeddings i Postgres som hukommelsen. Migrationen kører selv, når
 serveren starter med `RUN_MIGRATIONS_ON_START=1` (sat i produktion); ellers `python -m alembic upgrade head`.
 
+## Pleje og lyd
+
+- **Vedligehold** (`care.py`, `eng_service`): et interval er kun "Fra fabrikanten", når det står i en kilde. Ellers er det en AI-antagelse, og det vises. Påmindelser går gennem `services/proactive.py`.
+- **Logbog** (`eng_log`): service, reparation, notat og lydmåling. Bruges som baggrund ved fejlfinding.
+- **Lyd** (`lite/teknik-lyd.js`): spektrum, toner, områder og slag op til cirka 12 pr. sekund regnes på enheden. Kun tallene sendes. En telefonmikrofon er ikke kalibreret, så målinger er kun til sammenligning med samme telefon, samme sted. Den stiller ingen diagnose.
+- **Guide** (`lite/teknik-pleje.js`, `nextCause`): "Bekræftet" sættes kun af brugerens svar.
+- **Mærkat:** `#teknik=<id>` åbner tingen. Den virker kun for den konto, der ejer tingen.
+
 ## Bevidste valg og begrænsninger
 
 - **Ingen Qdrant:** den kører ikke i skyen. Postgres dækker behovet.
 - **Ingen FreeCAD, OpenCascade eller IfcOpenShell på serveren:** for store til Vercel. STEP/IFC/FreeCAD giver struktur og mål, ikke 3D-visning. DWG læses ikke.
 - **OCR** laves af billed-AI'en. Der er ingen særskilt OCR-motor.
-- **Video** er stillbilleder og udskrevet tale. Maskinens egne lyde analyseres ikke.
+- **Video** er stillbilleder og udskrevet tale. Maskinens lyd måles for sig (se Pleje og lyd).
 - **Stregkoder** læses kun i browsere med `BarcodeDetector` (Chrome på Android; ikke Safari på iPhone).
 - **CAD fundet på nettet** vises som link og hentes ikke automatisk.
 - Adskil virker på filens løse dele. Et enkelt sammenhængende net kan ikke skilles ad.

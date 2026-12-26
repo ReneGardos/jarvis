@@ -4,6 +4,7 @@ import { $, $$, esc, toast } from "./core.js";
 import { api, backendUrl, isConnected, token } from "./account.js";
 import { ic } from "./icons.js";
 import * as K from "./teknik.js";
+import * as Pl from "./teknik-pleje.js";
 
 const FILES = ".pdf,.docx,.txt,.md,.csv,.xlsx,.step,.stp,.stl,.obj,.dxf,.ifc,.fcstd,.dwg";
 const MAX_FILE = 3.2e6, MAX_IMAGES = 8;
@@ -12,6 +13,7 @@ let root = null, deps = { go() {}, transcribe: null }, S = { page: "home", mode:
 
 const get = (p) => api("/api/engineering" + p);
 const post = (p, body = {}, ms = 120000) => api("/api/engineering" + p, { method: "POST", body, timeoutMs: ms });
+const put = (p, body) => api("/api/engineering" + p, { method: "PUT", body }), del = (p) => api("/api/engineering" + p, { method: "DELETE" });
 const here = (el) => el?.isConnected;
 
 /** mode på forsiden: "" = undersøg, "fejl" = find en fejl, "viden" = det, Jarvis husker. */
@@ -108,10 +110,11 @@ async function home(el) {
   const load = async () => { try { [o, h] = await Promise.all([get("/overview"), get("/research-history")]); return true; } catch (e) { if (here(el)) { lists.innerHTML = `<p class="tk-warn">${esc(e.message || "Serveren svarer ikke")}</p><button class="btn sub sm" type="button" data-igen>Prøv igen</button>`; $("[data-igen]", lists).onclick = async () => { if (await load()) fill(); }; } return false; } };
   const fill = () => { if (!here(el)) return; meta = o;
   const objs = o.objects_list || [], invs = h.investigations || [];
-  $(".tk-lists", el).innerHTML = objs.length || invs.length ? `<form class="tk-find" role="search"><input type="search" aria-label="Søg i det, Jarvis ved" placeholder="Søg i ${o.knowledge} oplysninger" maxlength="300"><button class="btn sub" type="submit">Søg</button></form><div class="tk-hits"></div>
+  $(".tk-lists", el).innerHTML = objs.length || invs.length ? `${fejl ? "" : Pl.dueHTML(o.due)}<form class="tk-find" role="search"><input type="search" aria-label="Søg i det, Jarvis ved" placeholder="Søg i ${o.knowledge} oplysninger" maxlength="300"><button class="btn sub" type="submit">Søg</button></form><div class="tk-hits"></div>
     ${objs.length ? `<h3>${fejl ? "Eller vælg en ting, jeg kender" : "Det kender jeg"}</h3><div class="tk-grid">${objs.map((x) => K.rowHTML(x, "obj")).join("")}</div>` : ""}
     ${invs.length ? `<h3>Undersøgelser</h3><div class="tk-grid">${invs.slice(0, 20).map((x) => K.rowHTML(x, "inv")).join("")}</div>` : ""}` : `<p class="muted tk-empty">${viden ? "Jeg har ikke undersøgt noget endnu. Tryk på Undersøg, og tag det første billede." : "Alt, du undersøger, bliver gemt her og kan åbnes på dine andre enheder."}</p>`;
   thumbs(el); rows(el);
+  $$("[data-care]", el).forEach((b) => b.onclick = () => nav("obj", +b.dataset.care, { tab: "pleje" }));
   if (fejl) $$("[data-obj]", lists).forEach((b) => b.onclick = () => nav("obj", +b.dataset.obj, { tab: "fejl" }));   // direkte til fejlfindingen
   const f = $(".tk-find", el); if (f) f.onsubmit = async (e) => {
     e.preventDefault(); const q = $("input", f).value.trim(), out = $(".tk-hits", el); if (q.length < 2) return out.replaceChildren(); out.innerHTML = `<p class="muted">Søger</p>`;
@@ -162,9 +165,9 @@ async function investigation(el) {
 
 // ---------------- en ting, Jarvis kender ----------------
 async function object(el) {
-  const id = S.id, [o, m] = await Promise.all([get(`/objects/${id}`), meta ? meta : get("/overview")]); if (!here(el)) return; meta = m;
+  const id = S.id, [o, m, c0] = await Promise.all([get(`/objects/${id}`), meta ? meta : get("/overview"), get(`/objects/${id}/care`)]); if (!here(el)) return; meta = m; let care = c0; o.owned = care.owned;
   const by = Object.fromEntries(o.components.map((c) => [c.name, c.id])), links = o.system?.links || [], P = o.components.map((c) => ({ id: c.id, name: c.name }));
-  el.innerHTML = `<button class="btn ghost sm" type="button" data-home>Tilbage</button><div class="tk-idh tk-top"><h2>${esc(o.name)}</h2>${K.badge(K.STATUS, o.status)}</div>
+  el.innerHTML = `<button class="btn ghost sm" type="button" data-home>Tilbage</button><div class="tk-idh tk-top"><h2>${esc(o.owned.nickname || o.name)}</h2>${K.badge(K.STATUS, o.status)}</div>
     <nav class="tk-tabs" role="tablist">${K.TABS.map(([k, l]) => `<button type="button" role="tab" class="chip ${S.tab === k ? "on" : ""}" aria-selected="${S.tab === k}" data-tab="${k}">${l}</button>`).join("")}</nav><div class="tk-body"></div>`;
   $("[data-home]", el).onclick = () => nav("home"); const body = $(".tk-body", el);
   const show = async () => {
@@ -181,11 +184,13 @@ async function object(el) {
   const VIEWS = {
     overblik(b) {
       const n = o.counts, specs = o.facts.filter((f) => f.kind === "spec");
-      b.innerHTML = `<div class="card">${o.summary ? `<p>${esc(o.summary)}</p>` : ""}<dl class="tk-dl">${[["Type", o.type], ["Mærke", o.manufacturer], ["Model", o.model], ["Fagområde", o.domain_label], ["Genkendelse", K.pct(o.confidence)]].filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${K.safetyHTML(o.safety)}</div>
+      b.innerHTML = `<div class="card">${o.summary ? `<p>${esc(o.summary)}</p>` : ""}<dl class="tk-dl">${[["Type", o.type], ["Mærke", o.manufacturer], ["Model", o.model], ["Fagområde", o.domain_label], ["Genkendelse", K.pct(o.confidence)]].filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${K.safetyHTML(o.safety)}<div class="row tk-act"><button class="btn sub sm" type="button" data-pdf>Rapport som PDF</button><button class="btn sub sm" type="button" data-qr>QR-mærkat</button></div></div>${Pl.ownedHTML(care.owned)}
         <div class="card">${K.explainHTML(o) || `<p class="muted">Jeg har ikke en forklaring endnu.</p>`}${askBox()}</div>
         ${specs.length ? `<div class="card"><h3>Specifikationer</h3>${specs.map((f) => K.factHTML(f)).join("")}</div>` : ""}
         ${o.related.length ? `<div class="card"><h3>Ligner noget, jeg kender</h3>${o.related.map((r) => `<p><button class="tk-link" type="button" data-obj="${r.id}">${esc(r.name)}</button> <small class="muted">${esc(r.why)}</small></p>`).join("")}</div>` : ""}
         <button class="btn sub" type="button" data-again>Undersøg igen</button>`;
+      const busy = (s, f) => { const k = $(s, b); k.onclick = async () => { k.disabled = true; try { await f(); } catch (e) { toast(e.message || "Filen kunne ikke laves"); } k.disabled = false; }; };
+      busy("[data-pdf]", () => Pl.saveReport(o, care)); busy("[data-qr]", () => Pl.saveLabel(o)); Pl.bind(b, id, { post, put, del, changed: () => object(el) });
       bindAsk(b); $("[data-again]", b).onclick = async (e) => { e.currentTarget.disabled = true; try { const inv = await post("/research", { object_id: id }); start(inv.id); nav("inv", inv.id); } catch (err) { toast(err.message); e.target.disabled = false; } };
     },
     dele(b) {
@@ -204,11 +209,17 @@ async function object(el) {
     dokumenter(b) { b.innerHTML = `<div class="card">${K.docsHTML(o.documents)}</div>`; },
     fejl(b) {
       const known = o.facts.filter((f) => f.kind === "failure");
-      b.innerHTML = `<form class="card tk-sym"><h3>Hvad er der galt?</h3><textarea rows="2" maxlength="1500" aria-label="Beskriv fejlen" placeholder="Den larmer, når den centrifugerer"></textarea><button class="btn" type="submit">Find mulige årsager</button></form>
-        ${o.diagnoses.map((d) => `<div class="card">${K.diagnosisHTML(d)}</div>`).join("")}${known.length ? `<div class="card"><h3>Typiske fejl</h3>${known.map((f) => K.factHTML(f)).join("")}</div>` : ""}`;
+      b.innerHTML = `<form class="card tk-sym"><h3>Hvad er der galt?</h3><textarea rows="2" maxlength="1500" aria-label="Beskriv fejlen" placeholder="Den larmer, når den centrifugerer"></textarea><button class="btn" type="submit">Find mulige årsager</button></form><div class="tk-gbox"></div>
+        ${o.diagnoses.map((d) => `<div class="card">${K.diagnosisHTML(d)}</div>`).join("")}${known.length ? `<div class="card"><h3>Typiske fejl</h3>${known.map((f) => K.factHTML(f)).join("")}</div>` : ""}${Pl.soundHTML(care.log)}`;
+      Pl.bindSound(b, id, care.log, { post });
+      const open = o.diagnoses.find((d) => d.outcome === "open" && Pl.nextCause(d) !== null), g = $(".tk-gbox", b);
+      if (open) { g.innerHTML = `<div class="card"><h3>${esc(open.symptom)}</h3><p>Jeg kan føre dig gennem kontrollerne én ad gangen.</p><button class="btn" type="button" data-guide>Led mig igennem</button></div>`;
+        $("[data-guide]", g).onclick = () => Pl.runGuide($(".card", g), open, { outcome: (i, v) => post(`/diagnoses/${open.id}/outcome`, { cause: i, outcome: v }), close: () => object(el),
+          plan: async (i) => { toast("Skriver planen"); await post("/repair-plan", { diagnosis_id: open.id, cause: i }, 180000); await object(el); $(".tk-plan", el)?.scrollIntoView({ behavior: "smooth" }); } }); }
       $(".tk-sym", b).onsubmit = async (e) => { e.preventDefault(); const t = $("textarea", b).value.trim(), s = $("button", e.target); if (t.length < 3) return toast("Beskriv fejlen med et par ord"); s.disabled = true; s.textContent = "Leder"; try { await post("/diagnose", { object_id: id, symptom: t }, 180000); await object(el); } catch (err) { toast(err.message); s.disabled = false; s.textContent = "Find mulige årsager"; } };
       diagnosis(b, () => object(el));
     },
+    pleje(b) { b.innerHTML = Pl.careHTML(care); Pl.bind(b, id, { post, put, del, changed: (c) => { care = c; VIEWS.pleje(b); } }); },
     viden(b) {
       const n = o.counts, groups = Object.keys(meta.kinds).filter((k) => o.facts.some((f) => f.kind === k));
       b.innerHTML = `<div class="card"><p>${Object.entries(n).map(([k, v]) => `${K.badge(K.KNOW, k)} ${v}`).join(" ")}</p>${groups.map((k) => `<details><summary>${esc(meta.kinds[k])} (${o.facts.filter((f) => f.kind === k).length})</summary>${o.facts.filter((f) => f.kind === k).map((f) => `${f.component ? `<small class="muted">${esc(f.component)}</small>` : ""}${K.factHTML(f)}`).join("")}</details>`).join("") || `<p class="muted">Ingen viden endnu.</p>`}</div>
@@ -243,6 +254,9 @@ function models(el, compOf = () => 0, showComp = null) {
     } catch (e) { toast(e.message || "Modellen kunne ikke vises"); } finally { b.disabled = false; }
   });
 }
+
+/** #teknik=12 (QR-mærkat eller notifikation) → tingens side. */
+export const fromHash = (h) => { const m = String(h).match(/^#teknik=(\d{1,9})$/); if (m) openTeknik("obj", +m[1]); return !!m; };
 
 // Fra chatten: åbn en kendt ting, eller undersøg et billede til bunds
 if (typeof document !== "undefined") document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-teknik-obj]"); if (b) { openTeknik("obj", +b.dataset.teknikObj); document.dispatchEvent(new CustomEvent("jarvis-go", { detail: "teknik" })); } });

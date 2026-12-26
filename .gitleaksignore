@@ -1,0 +1,2 @@
+# Falsk alarm: ordet "kampagnegruppe" i en kommentar har 14 bogstaver ligesom et LinkedIn-klient-id. Kun denne ene linje undtages.
+d6c214c4ea61a6a44f3825630e440b319b87d3ef:backend/app/marketing/adbuild.py:linkedin-client-id:5
