@@ -3,7 +3,8 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
-  { id: 24, v: "v463", title: "Projekter: træk, find og del", text: "Træk filer mellem mapper, søg i alt indhold fra ét felt, og lad Jarvis lægge løse ting på plads. Vælg folk på en liste, eller bliv forbundet med et link eller en QR-kode, og skriv sammen i de samme samtaler.", go: "chat" },
+  { id: 25, v: "v465", title: "Projekter: træk, find og del", text: "Træk filer mellem mapper, søg i alt indhold fra ét felt, og lad Jarvis lægge løse ting på plads. Vælg folk på en liste, eller bliv forbundet med et link eller en QR-kode, og skriv sammen i de samme samtaler.", go: "chat" },
+  { id: 24, v: "v464", title: "Labs: ret direkte i 3D", text: "Tryk på en del, og ret den med skydere, eller træk i pilene i 3D. Naboerne følger med, og du kan skrive ændringen, mens modellen bliver stående.", go: "lab" },
   { id: 23, v: "v458", title: "Labs: Jarvis undersøger, før han bygger", text: "Bed om en udstødning, en pumpe eller noget helt andet. Jarvis slår op, hvordan tingen er bygget, bygger den af rigtige dele, viser kilderne, tegner emneliste, opskæring og samletrin og husker den til næste gang.", go: "lab" },
   { id: 22, v: "v456", title: "Webstudie: lav din egen hjemmeside", text: "Fortæl, hvad du laver, og vælg et udseende. Jarvis skriver teksterne, og du retter ved at trykke på siden. Sæt webshop, booking eller prisberegner på, eller lav apps, spil og programmer. Ligger øverst under Mere.", go: "code" },
   { id: 21, v: "v455", title: "Projekter samler alt, også med andre", text: "Læg tegninger, 3D-modeller, beregninger, regninger, dokumenter og filer i et projekt, del det op i mapper, og hold et budget. Start fra en skabelon som Boligkøb, eller fra et tomt projekt. Tilføj dem, du vil have med, så ser og retter I præcis det samme.", go: "chat" },

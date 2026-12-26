@@ -44,7 +44,7 @@ Svar KUN med ét JSON-objekt:
 "navn":"kort navn: måleværdien ved spec, den anden del ved connection, fejlens navn ved failure – ellers tom","tekst":"oplysningen på dansk, med enhed","kilder":[{"n":1,"citat":"5-12 ORD ORDRET fra kilden, på kildens sprog"}]}],
 "ukendt":["vigtigt, som kilderne ikke svarer på"]}
 Regler:
-- Højst 12 dele og 26 fakta, korte sætninger. Vigtigst først: funktion for hver del, derefter specifikationer, typiske fejl, kontrol og reservedele.
+- Højst 16 dele og 36 fakta, korte sætninger. Vigtigst først: funktion for hver del, derefter specifikationer, typiske fejl, kontrol og reservedele.
 - "citat" skal stå ordret i kilden. Har du ingen kilde, så lad "kilder" være tom – så gemmes det som en antagelse. Opfind aldrig delnumre, mål eller specifikationer.
 - Kilder om en anden model må bruges til generel virkemåde, men ikke til delnumre eller specifikationer.
 - Materialer kun, når en kilde nævner dem."""
