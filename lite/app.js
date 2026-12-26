@@ -173,7 +173,8 @@ import { maalKind } from "./maal.js";
 import { findObjekt, objektFraTekst } from "./objekt.js";
 import { manglerNavne, vilLab } from "./lab-vil.js";
 import { wish } from "./say.js";
-import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
+import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceLive, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
+import { Talk } from "./day-ui.js";
 import { renderWeb } from "./web-ui.js";
 import { renderBusiness } from "./business.js";
 import { gatherSources, sourcesPrompt, cvr, wikipedia, splitSuggestions } from "./research.js";
@@ -190,6 +191,8 @@ import { applyLook, lookCardHTML, wireLook, lookOf, THEMES } from "./look.js";
 import { sectionGroups, sectionSummary, matchSections, pickSection, SECTIONS } from "./settings.js";
 
 const view = () => $("#view");
+// Forsiden taler med Jarvis uden at kende stemmen og chatten direkte (så dens kode kan testes alene)
+Object.assign(Talk, { tap: () => voiceTap(), live: () => voiceLive(), stop: () => stopVoice(), send: (t, o) => sendMessage(t, o) });
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const lsDel = (k) => { try { localStorage.removeItem(k); } catch {} };
