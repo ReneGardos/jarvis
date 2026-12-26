@@ -1,5 +1,5 @@
 /* Tegning – lyst udseende. Ligger efter cad.css og cad-nav.css: hvide flader, blækfarvet tekst, én blå farve. Papir og hus er det farverige, knapperne er rolige. */
-.ws, .lf {
+.ws, .lf, .vt-ov {
   --bg: #e9ecef; --panel: #ffffff; --panel2: #ffffff; --panel3: #eff2f5; --line: rgba(20,30,42,.09); --line-strong: rgba(20,30,42,.13);
   --text: #12171e; --text-dim: #36404c; --muted: #5f6a77; --accent: #0f6fa8; --accent-ink: #0b5a8a; --accent-soft: rgba(15,111,168,.1); --accent-line: rgba(15,111,168,.45);
   --ok: #1d8a4e; --warn: #9a6200; --bad: #c23329; --island: rgba(255,255,255,.94); --hvid: #ffffff; --blaek: #161c24; color-scheme: light; }
