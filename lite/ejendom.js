@@ -11,6 +11,17 @@ import { classifyParts, splitWings, unionRings } from "./aerial-measure.js";
 const r100 = (v) => Math.round(v / 100) * 100;
 
 /** Typisk isolering i mm efter opførelsesår (BR61, BR77, BR95, BR08, BR10/BR15/BR18) – et kvalificeret gæt. */
+/** Returnerer true, hvis ejendommen har advarsler, fejl eller miljøforhold der kræver handling. Ren funktion. */
+export function requiresAction(d) {
+  if (!d) return false;
+  const vurdering = d.vurdering || [];
+  if (vurdering.some((v) => v.type === "advarsel")) return true;
+  if (Object.keys(d.fejl || {}).length > 0) return true;
+  if (d.geo?.stoej_db >= 58) return true;
+  if ((d.geo?.forurening || []).length > 0) return true;
+  return false;
+}
+
 export function insulationByYear(year) {
   const y = +year || 1975;
   if (y < 1961) return { ext: 50, roof: 50, floor: 50, note: "Huse fra før 1961 har ofte uisoleret hulmur og meget lidt loftisolering – tjek med et hul i muren og på loftet." };

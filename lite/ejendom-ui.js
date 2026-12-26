@@ -4,7 +4,7 @@
 import { $, aiReady, esc, generate, save, state, toast } from "./core.js";
 import { attachAddressSuggest } from "./addr-suggest.js";
 import { api, isConnected } from "./account.js";
-import { addExtension, houseFromDossier, partsOf } from "./ejendom.js";
+import { addExtension, houseFromDossier, partsOf, requiresAction } from "./ejendom.js";
 import { measureDossier, PART_TYPES, dimsOf } from "./aerial-measure.js";
 import { traceFromAerial } from "./aerial.js";
 import { measureAll, autoHouseSmart, learnFromManual, checkHTML } from "./house-auto.js";
@@ -154,12 +154,47 @@ export function dossierHTML(d) {
 
 export function mountDossier(host) {
   const st = (state.settings.ejendom ||= {});
+  st.cache ||= {};
+  if (st.last?.adresse?.adresse) st.cache[st.last.adresse.adresse] = st.last;
   host.innerHTML = `<div class="card ej-card"><h3 style="margin-top:0">Ejendomsmappe</h3>
     <p class="muted" style="font-size:12.5px;margin-top:0">Skriv en adresse – Jarvis samler matrikel, BBR, lokalplan og byggeret, jordart, støj, jordforurening, salg og annoncer samt links til lokalplan, attester, kloak- og byggesagstegninger. Derefter kan huset bygges i Tegning, og du kan planlægge en tilbygning.</p>
+    <div class="row" style="gap:6px;margin-bottom:8px">
+      <button class="btn sub sm" id="ejFilterAction" type="button">Kræver handling</button>
+    </div>
     <form class="row" id="ejForm" style="gap:6px" autocomplete="off"><input id="ejAdr" class="grow" placeholder="fx Skovvej 4, 8800 Viborg" value="${esc(st.adresse || "")}"/><button class="btn sm" id="ejGo" type="submit">Hent alt</button></form>
-    ${(st.hist || []).length ? `<div class="ej-recent" aria-label="Seneste adresser">${st.hist.map((h) => `<button type="button" data-ejh="${esc(h)}">🕘 ${esc(h.split(",")[0])}</button>`).join("")}</div>` : ""}
-    <div id="ejOut" style="margin-top:10px"></div></div>`;
-  host.querySelectorAll("[data-ejh]").forEach((b) => (b.onclick = () => { $("#ejAdr").value = b.dataset.ejh; if (st.last?.adresse?.adresse && st.adresse === b.dataset.ejh) show(st.last); else $("#ejForm").requestSubmit(); }));
+    <div id="ejRecentBox"></div>
+    <div id="ejOut" style="margin-top:10px"></div></div>;
+
+  let filterActive = false;
+  const filterBtn = host.querySelector("#ejFilterAction");
+  const recentBox = host.querySelector("#ejRecentBox");
+
+  const renderRecent = () => {
+    if (!recentBox) return;
+    const hist = st.hist || [];
+    const filtered = filterActive ? hist.filter((h) => {
+      const d = st.cache?.[h] || (st.last?.adresse?.adresse === h ? st.last : null);
+      return requiresAction(d);
+    }) : hist;
+    recentBox.innerHTML = filtered.length ? `<div class="ej-recent" aria-label="Seneste adresser">${filtered.map((h) => `<button type="button" data-ejh="${esc(h)}">${esc(h.split(",")[0])}</button>`).join("")}</div>` : (filterActive ? `<p class="muted" style="font-size:12.5px;margin:4px 0">Ingen ejendomme kræver handling i historikken.</p>` : "");
+    recentBox.querySelectorAll("[data-ejh]").forEach((b) => (b.onclick = () => {
+      const addr = b.dataset.ejh;
+      $("#ejAdr").value = addr;
+      const cached = st.cache?.[addr] || (st.last?.adresse?.adresse === addr ? st.last : null);
+      if (cached) show(cached); else $("#ejForm").requestSubmit();
+    }));
+  };
+
+  if (filterBtn) {
+    filterBtn.onclick = () => {
+      filterActive = !filterActive;
+      filterBtn.classList.toggle("on", filterActive);
+      renderRecent();
+    };
+  }
+
+  renderRecent();
+
   // Åbnet fra "Mine ejendomme": slå adressen op med det samme
   attachAddressSuggest($("#ejAdr"), { onPick: () => $("#ejForm").requestSubmit() });
   if (st.autoGo && st.adresse) { st.autoGo = false; setTimeout(() => $("#ejForm")?.requestSubmit(), 0); }
@@ -178,7 +213,15 @@ export function mountDossier(host) {
     }
     catch (e) { box.innerHTML = `<p class="muted" style="padding:12px">⚠️ Luftfoto: ${esc(e.message)}</p>`; }
   };
-  const persist = (d) => { st.last = d; save("settings"); };
+  const persist = (d) => {
+    st.last = d;
+    if (d?.adresse?.adresse) {
+      st.cache ||= {};
+      st.cache[d.adresse.adresse] = d;
+    }
+    save("settings");
+    renderRecent();
+  };
   const paintParts = (d) => {
     const box = $("#ejParts"); if (!box) return;
     box.innerHTML = partsHTML(d);
@@ -287,7 +330,10 @@ export function mountDossier(host) {
     out.innerHTML = `<p class="muted">Henter matrikel, BBR, planer, geodata, salg og dokumenter …</p>`;
     try {
       const d = await api(`/api/property/dossier?adresse=${encodeURIComponent(a)}`);
-      st.adresse = a; st.last = d; st.hist = [a, ...(st.hist || []).filter((x) => x.toLowerCase() !== a.toLowerCase())].slice(0, 6); save("settings"); show(d);
+      st.adresse = a; st.last = d;
+      st.cache ||= {}; st.cache[a] = d;
+      st.hist = [a, ...(st.hist || []).filter((x) => x.toLowerCase() !== a.toLowerCase())].slice(0, 6);
+      save("settings"); show(d); renderRecent();
     } catch (err) { out.innerHTML = `<p class="muted">⚠️ ${esc(err.message)}</p>`; } finally { btn.disabled = false; btn.textContent = "Hent alt"; }
   };
 }
