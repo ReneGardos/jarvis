@@ -26,6 +26,15 @@ Sådan virker det: serveren laver en forbindelse, der er godkendt på forhånd, 
 
 **Ikke afprøvet på rigtige enheder:** Chromecast, LG, Samsung og Chromes cast-liste er kun afprøvet mod falske enheder, der taler de samme protokoller (`mac/tests/test_net_wire.py`). En Chromecast er en svag computer – Jarvis kan være langsom på den. Apple TV kan ikke åbne hjemmesider; brug Skærmdublering (eller "Del Mac-skærm" under Enheder).
 
+## Udvidet skærm
+Fjernsynet ligger "ved siden af" din enhed. Under **Fjernsyn → Udvidet skærm** vælger du, om det står til højre, til venstre eller over.
+
+- **Træk og slip (telefon, iPad, computer):** træk et billede, en billedfil, et link eller markeret tekst ud mod kanten. Et felt dukker op; slip dér, og det vises på hele fjernsynet. Billeder fra andre websteder, som browseren ikke må læse, vises som adresse.
+- **Mus og tastatur (computer):** en smal stribe i kanten fører over på fjernsynet. Klik på den første gang (browseren kræver et klik, før den må låse musen); derefter glider musen selv over. Slip = klik, hjulet ruller, og alt, du taster, skrives på fjernsynet. Tilbage: før musen over kanten igen, eller tryk Esc.
+- **Flere på én gang:** telefon, iPad og computer kan styre samme fjernsyn samtidig. Hver har sin egen direkte forbindelse.
+
+Filer: `lite/skaerm-udvid.js`; regnereglerne (`edgeEnter`, `edgeMove`, `dropKind`) ligger i `skaerm-core.js`. Det er ikke en skærm, styresystemet kender: vinduer fra andre programmer kan ikke trækkes derover – kun det, der er i Jarvis.
+
 ## Det kan fjernbetjeningen
 - **Pegeplade:** før fingeren = flyt markøren, tryk = klik, to tryk = dobbeltklik, to fingre = rul, tryk med to fingre = højreklik, hold = træk. Med mus: bevæg, klik og rul.
 - **Tastatur:** det, du skriver i feltet, står på fjernsynet med det samme – også med diktering og autokorrektur. Enter, slet, Tab, Esc og pile.

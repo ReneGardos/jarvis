@@ -3,7 +3,7 @@
 import { $, $$, esc, state, STT_API, toast } from "./core.js";
 import { ApiError, api, isConnected } from "./account.js";
 import { deviceName } from "./styring-core.js";
-import { CODE_KEY, LINK_TEXT, PAGES, appBase, handPointer, imageMsgs, normCode, pageName, tvAddress, tvUrl, typed, ways } from "./skaerm-core.js";
+import { CODE_KEY, EDGES, LINK_TEXT, PAGES, appBase, handPointer, imageMsgs, normCode, pageName, tvAddress, tvUrl, typed, ways } from "./skaerm-core.js";
 import { Link } from "./skaerm-link.js";
 
 const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -78,6 +78,9 @@ function draw() {
     <h3>Kamera og stemme ved fjernsynet</h3>
     <div class="skm-chips"><button type="button" data-skm="cam" id="skmCam" aria-pressed="false">Kamera</button><button type="button" data-skm="snap">Vis Jarvis det, kameraet ser</button><button type="button" data-skm="mic" id="skmMic" aria-pressed="false">Samtale på fjernsynet</button></div>
     <p class="skm-note" id="skmNote" role="status" aria-live="polite"></p>
+    <h3>Udvidet skærm</h3>
+    <p class="muted">Træk et billede, et link eller markeret tekst ud til kanten af skærmen, og slip: så vises det på fjernsynet. På en computer glider musen over samme kant og ind på fjernsynet, og tastaturet følger med.</p>
+    <div class="skm-chips" id="skmEdge">${Object.entries(EDGES).map(([k, l]) => `<button type="button" data-skm="edge:${k}">Fjernsynet står ${l}</button>`).join("")}<button type="button" data-skm="udvid" id="skmUdvid" aria-pressed="true">Slået til</button></div>
     <h3>Størrelse på fjernsynet</h3>
     <div class="skm-chips">${[[1, "Normal"], [1.25, "Større"], [1.5, "Størst"]].map(([v, l]) => `<button type="button" data-skm="zoom:${v}">${l}</button>`).join("")}</div>
     <div class="skm-end"><button class="btn sub danger" data-skm="unlink" type="button">Afbryd fjernsynet</button></div>
@@ -241,6 +244,9 @@ function status() {
   const h = $("#skmHandsBtn"); if (h) h.setAttribute("aria-pressed", String(!!hands));
   const tk = $("#skmTalk"); if (tk) { tk.setAttribute("aria-pressed", String(!!rec)); tk.textContent = rec ? "Stop og send" : "Tal til Jarvis"; }
   const cl = $("#skmClear"); if (cl) cl.hidden = !tv.board;
+  const eg = EDGES[LS.get("jarvis_tv_edge")] ? LS.get("jarvis_tv_edge") : "right", off = LS.get("jarvis_tv_udvid") === "0";
+  $$('[data-skm^="edge:"]', root).forEach((b) => b.classList.toggle("on", !off && b.dataset.skm.slice(5) === eg));
+  const ud = $("#skmUdvid"); if (ud) { ud.setAttribute("aria-pressed", String(!off)); ud.textContent = off ? "Slået fra" : "Slået til"; }
   $$('[data-skm^="zoom:"]', root).forEach((b) => b.classList.toggle("on", +b.dataset.skm.slice(5) === (tv.zoom || 1)));
 }
 
@@ -319,6 +325,8 @@ async function click(e) {
     if (k === "cam") return send({ k: "cam", on: !tv.cam });
     if (k === "snap") return send({ k: "snap" });
     if (k === "mic") return send({ k: "mic" });
+    if (k === "edge") { LS.set("jarvis_tv_edge", v); LS.set("jarvis_tv_udvid", "1"); document.dispatchEvent(new Event("jarvis:tv")); return status(); }
+    if (k === "udvid") { LS.set("jarvis_tv_udvid", LS.get("jarvis_tv_udvid") === "0" ? "1" : "0"); document.dispatchEvent(new Event("jarvis:tv")); return status(); }
     if (k === "img") return $("#skmFile").click();
     if (k === "foto") return $("#skmShot").click();
     if (k === "clear") return send({ k: "show", kind: "clear" });

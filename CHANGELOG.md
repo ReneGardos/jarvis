@@ -3,6 +3,9 @@
 ## App v451 – Fjernsyn: cast med ét tryk, og fjernsynet husker dig
 - **Cast-knappen** står nu altid i topbjælken. Ét tryk viser den side, du står på, på fjernsynet og åbner fjernbetjeningen. Har du flere fjernsyn, vælger du på en liste, og en grøn prik viser, hvilke der er tændt.
 - **Fjernsynet starter selv – uden kode:** cast-listen viser også de fjernsyn, hjemmebasen har fundet (Chromecast/Google TV, LG og Samsung), og de computere, du har forbundet under Styring. Vælg et, så åbner det Jarvis og er forbundet med det samme – også fra iPhone. I Chrome på Android og computer kan du desuden vælge en Chromecast direkte i Chromes egen liste. Kræver Jarvis til Mac 1.7.2 på hjemmebasen (den opdaterer sig selv).
+- **Udvidet skærm:** træk et billede, en fil, et link eller markeret tekst ud til kanten af skærmen, og slip – så vises det på fjernsynet. Virker på telefon, iPad og computer.
+- **Mus og tastatur fra computeren:** musen glider over kanten og ind på fjernsynet, og tastaturet følger med. Før musen tilbage over kanten, eller tryk Esc. Første gang klikker du på den smalle kant; under Fjernsyn vælger du, om fjernsynet står til højre, til venstre eller over.
+- **Flere kan styre samtidig:** telefonen, iPad'en og computeren kan være forbundet til det samme fjernsyn på én gang.
 - **Fjernsynet husker sit login i 30 dage** i stedet for 12 timer. Gem Jarvis-siden som bogmærke eller startside på fjernsynet: så skal koden kun skrives første gang.
 
 ## App v450 – Tegning: flere detaljer ude, inde og i planen

@@ -134,7 +134,7 @@ def make(st: State):
                     ok = [x for x in body.get("msgs", [])[:80] if isinstance(x, dict) and x.get("k") in KINDS]
                     for x in ok:
                         st.n += 1
-                        st.msgs.append({"link": L["id"], "to": body["to"], "id": st.n, "body": x})
+                        st.msgs.append({"link": L["id"], "to": body["to"], "id": st.n, "body": x, "at": time.time()})
                     st.cv.notify_all()
                 return self.out(200, {"ok": True, "n": len(ok)})
             if parts[3] == "recv":
@@ -142,7 +142,7 @@ def make(st: State):
                 with st.cv:
                     if role == "tv":
                         L["seen"] = time.time()
-                    st.msgs = [x for x in st.msgs if not (x["link"] == L["id"] and x["to"] == role and x["id"] <= after)]
+                    st.msgs = [x for x in st.msgs if not (x["link"] == L["id"] and ((role == "tv" and x["to"] == "tv" and x["id"] <= after) or time.time() - x.get("at", 0) > 90))]
                     while True:
                         rows = [x for x in st.msgs if x["link"] == L["id"] and x["to"] == role and x["id"] > after]
                         if L["status"] != "linked":

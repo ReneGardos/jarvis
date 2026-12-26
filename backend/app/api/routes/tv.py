@@ -277,15 +277,16 @@ async def send(lid: int, body: SendIn, user: User = Depends(current_user), db: A
     return {"ok": True, "n": len(msgs)}
 
 
-@router.get("/{lid}/recv", summary="Hent post (venter højst 8 sek.). after = sidste nummer, jeg har fået – det ældre slettes")
+@router.get("/{lid}/recv", summary="Hent post (venter højst 8 sek.). after = sidste nummer, jeg har fået")
 async def recv(lid: int, role: str = Query("ctl", alias="as", pattern="^(tv|ctl)$"), after: int = 0, wait: float = 8,
                user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     link = await _mine(db, lid, user)
     now = T.now()
     if role == "tv" and (not link.seen_at or now - link.seen_at > timedelta(seconds=5)):
         link.seen_at = now
-    if after > 0:
+    if after > 0 and role == "tv":                             # fjernsynet er ene om sin post; flere kan styre samtidig, så deres post udløber i stedet
         await db.execute(delete(TvMsg).where(TvMsg.link_id == lid, TvMsg.dest == role, TvMsg.id <= after))
+    await db.execute(delete(TvMsg).where(TvMsg.link_id == lid, TvMsg.at < now - T.MSG_TTL))
     await db.commit()                                         # slip forbindelsen, mens vi venter
     end = time.monotonic() + max(0.0, min(10.0, wait))
     while True:

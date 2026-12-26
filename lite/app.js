@@ -2555,7 +2555,8 @@ document.addEventListener("click", (e) => {
     if (localStorage.getItem("jarvis_tv")) (await import("./skaerm-tv.js")).startTv({ go, voiceTap, attach: (img) => { draft.img = img; go("chat"); } });
     else { const tb = $("#tvBtn"), show = () => { tb.hidden = !isConnected(); };          // cast-knappen: ét tryk, vælg fjernsyn, og siden er deroppe
       if (tb) { show(); document.addEventListener("jarvis:tv", show); addEventListener("jarvis:loggedout", show);
-        tb.onclick = async () => { try { await (await import("./skaerm-ui.js")).castMenu(tb, tab, go); } catch (e) { toast(e.message || "Kunne ikke nå fjernsynet"); } }; } }
+        tb.onclick = async () => { try { await (await import("./skaerm-ui.js")).castMenu(tb, tab, go); } catch (e) { toast(e.message || "Kunne ikke nå fjernsynet"); } }; }
+      import("./skaerm-udvid.js").then((U) => U.startUdvid()).catch((e) => console.warn("udvidet skærm:", e)); }   // træk ting ud til kanten, og lad musen glide over på fjernsynet
   } catch (e) { console.warn("fjernsyn:", e); }
   afterBoot?.then((q) => { if (q) dispatchEvent(new CustomEvent("jarvis:ask", { detail: q })); }).catch((e) => console.warn("bolig:", e));
   try { dropTempChats(); } catch {}
