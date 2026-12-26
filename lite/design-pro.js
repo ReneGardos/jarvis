@@ -70,24 +70,27 @@ const PAT = { brick: 1, longbrick: 2, boardV: 3, boardH: 4, panel: 5, seam: 6, r
  */
 export function shaderData(m, H) { const f = flader(m), p = proOf(m), l = [f.sider.south, f.sider.east, f.sider.north, f.sider.west, f.under?.F || f.hoved, f.sokkel?.F || f.hoved, f.gavl || f.hoved];
   return { n: l.length, pat: l.map((q) => PAT[q.pattern] || 7), color: l.map((q) => q.color), joint: l.map((q) => q.joint || q.line || "#888888"), forbandt: FB[p.forbandt], under: f.under ? f.under.h : -1e9, sokkel: f.sokkel ? f.sokkel.h : -1e9, gavlFra: f.gavl ? H : 1e9 }; }
-/** GLSL: farven på facaden i punktet (h vandret, v lodret). Bruges af facadeMat i cad-ui.js. */
+/** GLSL: farve og relief (gH, gR og rl kommer fra medRelief i cad-3d-parts.js) på facaden i punktet (h vandret, v lodret). Bruges af facadeMat i cad-ui.js. */
 export const FACADE_GLSL = { hoved: `uniform int uPat[7]; uniform vec3 uCol[7]; uniform vec3 uJnt[7]; uniform int uForb; uniform vec3 uZon; varying vec3 vWP; varying vec3 vWN;
 float hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec3 facadeC(int pat, vec3 c0, vec3 jnt, float h, float v, float aw, float far){ vec3 c = c0;
   if (pat == 1 || pat == 2) { float cH = pat == 1 ? 66.0 : 50.0, L = pat == 1 ? 240.0 : 540.0, J = pat == 1 ? 12.0 : 10.0, row = floor(v / cH), off = mod(row, 2.0) * 0.5;
     if (uForb == 1) off = mod(row, 2.0) * 0.25; else if (uForb == 3) off = 0.0; else if (uForb == 2) { float q = mod(row, 4.0); if (mod(row, 2.0) > 0.5) { L *= 0.5; off = 0.5; } else off = q > 1.0 ? 0.5 : 0.0; }
     float hh = h + off * L, col = floor(hh / L), fx = mod(hh, L), fy = mod(v, cH), mort = max(1.0 - smoothstep(J - aw, J + aw, fx), 1.0 - smoothstep(J - aw, J + aw, fy));
-    c = mix(c0 * (0.84 + 0.3 * hsh(vec2(row, col))), jnt, mort); float stor = hsh(floor(vec2(h / 720.0, v / 198.0))) * 0.5 + hsh(floor(vec2(h / 240.0 + 3.0, v / 132.0))) * 0.5;
-    c = mix(c, mix(c0, jnt, 0.14) * (0.93 + 0.14 * stor * (1.0 - smoothstep(60.0, 160.0, aw))), far);
-  } else if (pat == 3 || pat == 4) { float t = pat == 3 ? h : v, f = mod(t, 150.0), ln = 1.0 - smoothstep(8.0 - aw, 8.0 + aw, f); c = c0 * (0.9 + 0.14 * hsh(vec2(floor(t / 150.0), 3.0))) * (1.0 - 0.5 * ln * (1.0 - far));
-  } else if (pat == 5) { float ln = max(1.0 - smoothstep(10.0 - aw, 10.0 + aw, mod(h, 1200.0)), 1.0 - smoothstep(10.0 - aw, 10.0 + aw, mod(v, 2400.0))); c = c0 * (1.0 - 0.45 * ln * (1.0 - far));
-  } else if (pat == 6) { float ln = 1.0 - smoothstep(14.0 - aw, 14.0 + aw, mod(h, 500.0)); c = c0 * (1.0 + 0.25 * ln * (1.0 - far));
-  } else if (pat == 8) { float row = floor(v / 200.0), hh = h + mod(row, 2.0) * 150.0, ln = max(1.0 - smoothstep(6.0 - aw, 6.0 + aw, mod(hh, 300.0)), 1.0 - smoothstep(9.0 - aw, 9.0 + aw, mod(v, 200.0))); c = c0 * (0.86 + 0.26 * hsh(vec2(row, floor(hh / 300.0)))) * (1.0 - 0.5 * ln * (1.0 - far));
-  } else c = c0 * (0.96 + 0.07 * hsh(floor(vec2(h, v) / 25.0)));
+    float t1 = hsh(vec2(row, col)), t2 = hsh(vec2(col, row) + 17.0), korn = rl(vec2(hh, v) / 7.0), skjold = rl(vec2(h, v) / 1400.0);
+    c = c0 * 0.80 * (0.72 + 0.50 * t1) * (0.90 + 0.2 * korn); c = mix(c, c * vec3(1.14, 0.94, 0.80), t2 * 0.7); c = mix(c, c0 * vec3(0.42, 0.36, 0.38), step(0.93, t2) * 0.7);
+    c = mix(c, jnt * (0.86 + 0.2 * korn), mort); c *= 0.92 + 0.14 * skjold; gH = (-9.0 * mort + korn * 1.4 + t1 * 2.0) * (1.0 - far); gR = 0.05 * korn;
+    c = mix(c, mix(c0 * 0.80, jnt, 0.14) * (0.9 + 0.16 * skjold), far);
+  } else if (pat == 3 || pat == 4) { float t = pat == 3 ? h : v, f = mod(t, 150.0), ln = 1.0 - smoothstep(8.0 - aw, 8.0 + aw, f); c = c0 * (0.9 + 0.14 * hsh(vec2(floor(t / 150.0), 3.0))) * (1.0 - 0.6 * ln * (1.0 - far));
+    vec2 aa = pat == 3 ? vec2(v / 420.0, h / 9.0) : vec2(h / 420.0, v / 9.0); float aare = rl(aa + floor(t / 150.0) * 7.0); c *= 1.0 + (aare - 0.5) * 0.24 * (1.0 - far); gH = (-14.0 * ln + aare * 1.2) * (1.0 - far);
+  } else if (pat == 5) { float ln = max(1.0 - smoothstep(10.0 - aw, 10.0 + aw, mod(h, 1200.0)), 1.0 - smoothstep(10.0 - aw, 10.0 + aw, mod(v, 2400.0))); c = c0 * (1.0 - 0.45 * ln * (1.0 - far)) * (0.95 + 0.08 * hsh(vec2(floor(h / 1200.0), floor(v / 2400.0)))); gH = -10.0 * ln * (1.0 - far);
+  } else if (pat == 6) { float ln = 1.0 - smoothstep(14.0 - aw, 14.0 + aw, mod(h, 500.0)); c = c0 * (1.0 + 0.25 * ln * (1.0 - far)); gH = 24.0 * ln * (1.0 - far);
+  } else if (pat == 8) { float row = floor(v / 200.0), hh = h + mod(row, 2.0) * 150.0, ln = max(1.0 - smoothstep(6.0 - aw, 6.0 + aw, mod(hh, 300.0)), 1.0 - smoothstep(9.0 - aw, 9.0 + aw, mod(v, 200.0))); c = c0 * (0.86 + 0.26 * hsh(vec2(row, floor(hh / 300.0)))) * (1.0 - 0.5 * ln * (1.0 - far)); gH = -8.0 * ln * (1.0 - far);
+  } else { float k = rl(vec2(h, v) / 5.0); c = c0 * (0.93 + 0.07 * rl(vec2(h, v) / 900.0) + 0.05 * rl(vec2(h, v) / 60.0)); gH = (k * 1.5 + rl(vec2(h, v) / 70.0) * 2.0) * (1.0 - smoothstep(3.0, 12.0, aw)); }
   return c; }
 `, farve: `#include <color_fragment>
   { vec3 n = normalize(vWN); if (dot(n, cameraPosition - vWP) < 0.0) n = -n;
-    if (abs(n.y) < 0.6) { bool ew = abs(n.x) > abs(n.z); float h = ew ? vWP.z : vWP.x, v = vWP.y, aw = max(max(fwidth(h), fwidth(v)), 0.3), far = smoothstep(9.0, 26.0, aw);
+    if (abs(n.y) < 0.6) { bool ew = abs(n.x) > abs(n.z); float h = ew ? vWP.z : vWP.x, v = vWP.y, aw = max(max(fwidth(h), fwidth(v)), 0.3), far = smoothstep(11.0, 34.0, aw);
       int k = ew ? (n.x > 0.0 ? 1 : 3) : (n.z > 0.0 ? 0 : 2); if (v < uZon.y) k = 5; else if (v < uZon.x) k = 4; else if (v > uZon.z) k = 6;
       diffuseColor.rgb = facadeC(uPat[k], uCol[k], uJnt[k], h, v, aw, far); } }` };
 /**
