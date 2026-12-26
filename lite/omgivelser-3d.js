@@ -3,6 +3,7 @@
 import { TING, fotoTilTegning, grundOf, iFlade, iHus, omgOf, tegningTilFoto, traerIFoto } from "./omgivelser.js";
 import { fotoMatrix } from "./luft-model.js";
 import { hentFoto } from "./luft-foto.js";
+import { hentNaboer, naboForm, naboerITegning } from "./nabohuse.js";
 import { grass, loev, painted, paving, tree } from "./cad-3d-parts.js";
 
 const JORD = -150, TYK = 1100, rnd = (n) => { const x = Math.sin(n * 91.7 + 3.1) * 43758.5453; return x - Math.floor(x); };
@@ -96,7 +97,7 @@ function bygger(THREE) {
   const kopi = (k, lav) => { if (!traer.has(k)) traer.set(k, lav()); const a = traer.get(k), g = new THREE.Group(); for (const o of a.children) { const c = o.isInstancedMesh ? Object.assign(new THREE.InstancedMesh(o.geometry, o.material, o.count), { instanceMatrix: o.instanceMatrix, instanceColor: o.instanceColor }) : new THREE.Mesh(o.geometry, o.material); c.position.copy(o.position); c.quaternion.copy(o.quaternion); c.scale.copy(o.scale); c.userData.udenStreg = !!o.userData.udenStreg; g.add(c); } return g; };
   const naal = (f) => { const g = new THREE.Group(), h = 9500, m = faelles("naal", () => painted(THREE, "naal", 0x2c4a2c, `vec2 q = vec2(vWP.x + vWP.z, vWP.y); float a = rl(q / 60.0), f = 1.0 - smoothstep(60.0, 260.0, fwidth(q.x) + fwidth(q.y)); c *= 0.6 + 0.8 * mix(0.5, a, f); gH = a * 90.0 * f;`, { roughness: 1, envMapIntensity: 0.3 })); cyl(g, 150, 60, h * 0.5, 0, 0, 0, faelles("bark2", () => mm(0x5b4636, { roughness: 1 })), 8);
     for (let i = 0; i < 9; i++) { const t = i / 8, r = h * (0.21 * (1 - t) + 0.02), geo = new THREE.ConeGeometry(r, h * 0.20, 22, 1, true), P = geo.attributes.position; for (let k = 0; k < P.count; k++) if (P.getY(k) < 0) { const q = 0.78 + 0.34 * rnd(f * 31 + i * 50 + (k % 22)); P.setX(k, P.getX(k) * q); P.setZ(k, P.getZ(k) * q); P.setY(k, P.getY(k) - 220 * rnd(k + i)); } geo.computeVertexNormals(); const o = new THREE.Mesh(geo, m); m.side = THREE.DoubleSide; o.position.y = h * (0.16 + 0.76 * t); o.rotation.y = i * 1.7; g.add(o); } return g; };
-  return (t) => {
+  const byg = (t) => {
     const T = TING[t.t], f = froeAf(t.id), g = new THREE.Group(), w = t.w || T.w || 1000, d = t.d || T.d || 1000, hvid = mm(0xf1efe9), moerk = mm(0x2b2f35, { roughness: 0.5 }), rude = mm(0x33424d, { roughness: 0.08, metalness: 0.5 });
     switch (t.t) {
       case "trae": g.add(kopi("t" + (f % 4), () => samlet(THREE, tree(THREE, 7200, (f % 4) * 1.7 + 1)))); break;
@@ -124,6 +125,7 @@ function bygger(THREE) {
     const skygge = g.userData.skygge; g.traverse((o) => { if (!o.isMesh) return; o.castShadow = !T.flad; o.receiveShadow = true; if (!skygge) o.userData.deco = true; }); g.userData.deco = true;
     return g;
   };
+  return Object.assign(byg, { tegl, pande });
 }
 
 /** Stil tingen på plads. */
@@ -158,9 +160,25 @@ export function bygOmgivelser(v) {
     }
   }
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = ground.userData.udenStreg = true; scene.add(ground);
+  /** Nabohusene: kortets omrids, skønnet højde og tag, og tagfarven målt på luftfotoet. Vægge og tage samles til få tegnekald. */
+  const byggHuse = (N, farveAf) => {
+    const FC = [0xa9654c, 0xb8785c, 0xe6e0d3, 0xd9cdb6, 0x9c5844, 0xf0ede6, 0xc9a67c], G = new Map(), vin = [], doer = [], X = new THREE.Matrix4(), Q = new THREE.Quaternion(), op = new THREE.Vector3(0, 1, 0), en = new THREE.Vector3(1, 1, 1);
+    const laeg = (k, tri, F) => { if (!G.has(k)) G.set(k, []); const P = G.get(k), co = Math.cos(F.a), si = Math.sin(F.a); for (let i = 0; i < tri.length; i += 3) P.push(F.c[0] + tri[i] * co - tri[i + 1] * si, JORD + tri[i + 2], -(F.c[1] + tri[i] * si + tri[i + 1] * co)); };
+    for (const n of N) { let F; try { F = naboForm(n); } catch { continue; } const f = froeAf(n.id), tag = farveAf(n) ?? [0x4b5057, 0x8a4b38, 0x5b5f66][f % 3]; laeg(`v${F.lille ? 0x7d6a55 : FC[f % FC.length]}`, F.vaeg, F); laeg(`t${tag}`, F.tag, F);
+      for (const w of F.vinduer) { const co = Math.cos(F.a), si = Math.sin(F.a); (w.doer ? doer : vin).push({ x: F.c[0] + w.x * co - w.y * si, y: JORD + w.z, z: -(F.c[1] + w.x * si + w.y * co), a: F.a + w.a, w: w.w, h: w.h }); } }
+    const g = new THREE.Group(); g.userData.deco = true; g.userData.naboer = N.length;
+    for (const [k, P] of G) { const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); geo.computeVertexNormals(); const o = new THREE.Mesh(geo, k[0] === "v" ? lav.tegl(+k.slice(1)) : lav.pande(+k.slice(1))); o.castShadow = o.receiveShadow = true; g.add(o); }   // tæller med i soltimer: naboen kaster rigtig skygge
+    const saml = (L, lw, lh, ld, mt) => { if (!L.length) return; const I = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mt, L.length); L.forEach((q, i) => I.setMatrixAt(i, X.compose(new THREE.Vector3(q.x, q.y, q.z), Q.setFromAxisAngle(op, q.a), en.clone().set(q.w + lw, q.h + lh, ld)))); I.frustumCulled = false; I.receiveShadow = true; I.userData.deco = true; g.add(I); };
+    const hvid = new THREE.MeshStandardMaterial({ color: 0xf1efe9, roughness: 0.8 }), rude = new THREE.MeshStandardMaterial({ color: 0x33424d, roughness: 0.08, metalness: 0.5 }), moerk = new THREE.MeshStandardMaterial({ color: 0x2b2f35, roughness: 0.5 }); saml([...vin, ...doer], 160, 160, 40, hvid); saml(vin, 0, 0, 70, rude); saml(doer, 0, 0, 70, moerk);
+    g.traverse((o) => { if (o.material) o.material.fog = false; }); return g;
+  };
+  let naboRinge = [];
   // Luftfotoet på jorden
   const foto = async () => {
     const F = fotosAf(m), n0 = F.at(-1); let antal = 0; const naer = (x, y) => { const q = tegningTilFoto(fotoMatrix(m.site.frame, [n0.x - n0.r, n0.y - n0.r, n0.x + n0.r, n0.y + n0.r], 1), x, y); return q[0] > 0 && q[0] < 1 && q[1] > 0 && q[1] < 1; }; if (!F.length) return v.status?.("mangler"); v.status?.("henter"); let ok = 0;
+    // Nabohusene hentes samtidig med fotoet, så træer ikke bliver sat oven i et hus
+    const vilHuse = O.naboer && !O.grund, huse = vilHuse ? (v.nabo?.("henter"), hentNaboer(n0.x, n0.y, 125).catch(() => null).then((L) => (L ? naboerITegning(m, L) : null))) : null, prover = [];
+    if (huse) { const N = await Promise.race([huse, new Promise((r) => setTimeout(() => r(null), 5000))]); if (v.signal.aborted) return; naboRinge = (N || []).map((n) => n.ring); }
     for (const [i, f] of F.entries()) {
       const a = await hentFoto(f); if (v.signal.aborted) return; if (!a) continue; const img = await hentBillede(a.url).catch(() => null); if (!img || v.signal.aborted) continue;
       const S = img.naturalWidth || a.size, M = fotoMatrix(m.site.frame, a.bbox, S), sidst = i === F.length - 1; if (O.grund && !sidst) continue; ok++;
@@ -172,14 +190,19 @@ export function bygOmgivelser(v) {
       const mt = new THREE.MeshStandardMaterial({ map: tx, color: 0xe6e6e6, roughness: 1, envMapIntensity: 0.3, fog: false, transparent: !O.grund, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 - i, polygonOffsetUnits: -1 });
       if (!O.grund) { mt.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace("#include <alphatest_fragment>", `{ vec2 q = abs(vMapUv - 0.5) * 2.0; diffuseColor.a *= 1.0 - smoothstep(${sidst && F.length > 1 ? "0.90, 1.0, max(q.x, q.y)" : "0.72, 1.0, length(vMapUv - 0.5) * 2.0"}); }\n#include <alphatest_fragment>`); }; mt.customProgramCacheKey = () => "foto" + (sidst && F.length > 1 ? "N" : "B"); }
       const o = new THREE.Mesh(geo, mt); o.position.y = JORD - 5 + i * 2; o.receiveShadow = true; o.renderOrder = 1 + i; o.userData.deco = o.userData.udenStreg = true; o.userData.foto = true; if (O.stil === "model") o.userData.udenStil = true; jord(o);
-      if (O.stil === "model") mt.color.setRGB(1.05, 1.05, 1.05);
+      if (O.stil === "model") { const foer = mt.onBeforeCompile, k = mt.customProgramCacheKey.call(mt); mt.onBeforeCompile = (sh) => { foer?.call(mt, sh); sh.fragmentShader = sh.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n{ float g = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(vec3(0.80, 0.785, 0.755), vec3(g), 0.42); }"); }; mt.customProgramCacheKey = () => k + "|graa"; }   // fotoet som svag grå tegning under den hvide model
+      if (!O.grund) try { const c = document.createElement("canvas"); c.width = c.height = 384; const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(img, 0, 0, 384, 384); prover.unshift({ d: g.getImageData(0, 0, 384, 384).data, M, S }); } catch {}
       if (O.traer) try { // skønnede træer fra fotoet
         const c = document.createElement("canvas"); c.width = c.height = S; const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(img, 0, 0); const mpp = (a.bbox[2] - a.bbox[0]) / S;
-        for (const q of traerIFoto({ data: g.getImageData(0, 0, S, S).data, w: S, h: S }, mpp)) { const [x, y] = fotoTilTegning(M, q.px, q.py); if (iHus(m, [x, y], 1500) || (!sidst && naer(x, y)) || antal >= 70 || (O.grund && !iFlade([x, y], P))) continue; const t = { id: "f" + Math.round(x / 100), t: q.r < 1.9 ? "busk" : "trae", x, y, r: Math.round(x) % 360, s: q.r < 1.9 ? 1.1 : Math.min(1.6, q.r / 2.1) }, e = lav(t); stil1(e, t); e.traverse((x) => { if (x.material) x.material.fog = false; }); ind(e); antal++; }
+        for (const q of traerIFoto({ data: g.getImageData(0, 0, S, S).data, w: S, h: S }, mpp)) { const [x, y] = fotoTilTegning(M, q.px, q.py); if (iHus(m, [x, y], 1500) || naboRinge.some((r) => iFlade([x, y], r)) || (!sidst && naer(x, y)) || antal >= 70 || (O.grund && !iFlade([x, y], P))) continue; const t = { id: "f" + Math.round(x / 100), t: q.r < 1.9 ? "busk" : "trae", x, y, r: Math.round(x) % 360, s: q.r < 1.9 ? 1.1 : Math.min(1.6, q.r / 2.1) }, e = lav(t); stil1(e, t); e.traverse((x) => { if (x.material) x.material.fog = false; }); ind(e); antal++; }
       } catch (e) { console.warn("træer i luftfoto", e); }
       v.render();
     }
     v.status?.(ok ? "klar" : "fejl");
+    if (!vilHuse) return; const N = await huse; if (v.signal.aborted) return; if (!N) return v.nabo?.("fejl"); if (!N.length) return v.nabo?.("tom");
+    // Tagets farve måles på fotoet midt på bygningen og rundes af til få farver
+    const farve = (n) => { for (const { d, M, S } of prover) { let R = 0, G = 0, B = 0, k = 0; for (const p of [n.midt, ...n.ring.map((q) => [(q[0] + n.midt[0] * 2) / 3, (q[1] + n.midt[1] * 2) / 3])]) { if (!iFlade(p, n.ring)) continue; const [u, w] = tegningTilFoto(M, p[0], p[1]), x = Math.round((u / S) * 384), y = Math.round((w / S) * 384); if (x < 1 || y < 1 || x > 382 || y > 382) continue; const i = (y * 384 + x) * 4; R += d[i]; G += d[i + 1]; B += d[i + 2]; k++; } if (!k) continue; R /= k; G /= k; B /= k; if (G > R * 1.04 && G > B * 1.1) return null; const q = (z) => Math.max(40, Math.min(225, Math.round(z / 28) * 28)); return (q(R) << 16) | (q(G) << 8) | q(B); } return null; };
+    const g = byggHuse(N, farve); g.visible = ground.userData.vis !== false; ind(g); v.nabo?.("klar"); v.render();
   };
   if (O.v === "luft") foto().catch((e) => { console.warn("luftfoto i 3D", e); v.status?.("fejl"); });
   /** Ret tingene til, så de passer med tegningen – huset røres ikke. */

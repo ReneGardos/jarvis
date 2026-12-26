@@ -265,6 +265,7 @@ export function renderDrawing(host) {
     <button class="ws-split" id="wsSplit" type="button" title="Vis eller skjul 3D ved siden af planen">3D</button>
     <section class="cad-pane full" data-p="3d"><div class="v3d" id="v3dWrap">
         <div id="view3d" class="v3d-canvas"></div>
+        <a class="v3d-kilde" id="v3dKilde" hidden href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>
         <div class="v3d-pad" aria-label="Gå"><button data-v="fw" type="button" aria-label="Frem">▲</button><button data-v="tl" type="button" aria-label="Drej til venstre">◀</button><button data-v="bw" type="button" aria-label="Tilbage">▼</button><button data-v="tr" type="button" aria-label="Drej til højre">▶</button></div>
         <div class="v3d-views" role="group" aria-label="Se huset fra"><button data-v="iso" type="button">3D</button><button data-v="top" type="button">Top</button><button data-v="front" type="button">Syd</button><button data-v="side" type="button">Øst</button><button data-v="north" type="button">Nord</button><button data-v="west" type="button">Vest</button></div>
         <div class="v3d-bar" role="toolbar" aria-label="3D-værktøjer">
@@ -1860,7 +1861,7 @@ function build3d(THREE, host, m, quick) {
   // Terræn
   let ground;
   if (OBJ.erInde(m)) { ground = new THREE.Mesh(new THREE.CircleGeometry(410000, 72), mat(0xd3d6da, { roughness: 1 })); ground.rotation.x = -Math.PI / 2; ground.position.set(cx, -160, cz); ground.receiveShadow = true; scene.add(ground); }
-  else { omg = bygOmgivelser({ THREE, scene, m, clips, b, render: () => { applySun(); render(); }, signal: off.signal, status: (s) => omgMenu?.status(s) }); ground = omg.ground; }
+  else { { const k = $("#v3dKilde"); if (k) k.hidden = true; } omg = bygOmgivelser({ THREE, scene, m, clips, b, render: () => { applySun(); render(); }, signal: off.signal, status: (s) => omgMenu?.status(s), nabo: (s) => { omgMenu?.nabo(s); const k = $("#v3dKilde"); if (k) k.hidden = s !== "klar"; } }); ground = omg.ground; }
   // Omgivelser på en grund uden rigtige kortdata: et par træer bag huset, så man fornemmer størrelsen
   if (medHave && OMG.grund && !OBJ.erInde(m)) { const P = grundOf(m), X = P.map((p) => p[0]), Y = P.map((p) => p[1]), gx = [Math.min(...X), Math.max(...X)], gy = [Math.min(...Y), Math.max(...Y)]; [[0.12, 0.88], [0.86, 0.9], [0.1, 0.14]].forEach(([u, w], i) => { const x = gx[0] + (gx[1] - gx[0]) * u, y = gy[0] + (gy[1] - gy[0]) * w; if (!iFlade([x, y], P)) return; const t = tree(THREE, 4600 + i * 500, i + 1); t.position.set(x, -160, -y); scene.add(t); gardenObjs.push(t); }); }
   if (medHave && !OMG.grund && !OBJ.erInde(m) && !(m.site?.grundPts?.length > 2)) try {

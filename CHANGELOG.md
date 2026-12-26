@@ -1,5 +1,11 @@
 # Changelog
 
+## App v434 – Tegning: nabohusene rejser sig på luftfotoet
+- **Nabohuse i 3D:** vælg Sted → Luftfoto, så står naboernes huse om dit hus med det rigtige omrids. Tagfarven måles på fotoet; højde og tagform er et skøn, når kortet ikke kender dem.
+- **Skygger fra naboen** tæller med i soltimer og ses i 3D.
+- **Arkitektmodel med luftfoto:** fotoet bliver en svag grå tegning under den hvide model.
+- Omridsene kommer fra OpenStreetMap og gemmes på enheden. Kan slås fra under Sted.
+
 ## App v433 – Tegning: stykliste med opskæringsplan, og 3D åbner hurtigere
 - **Stykliste for komponenter** (Projekt → Skemaer → Stykliste, eller fra komponentens panel): hver del med antal, længde, bredde, tykkelse og materiale. Samlingerne er trukket fra, så målene kan saves efter.
 - **Opskæringsplan** på plader på 2440 × 1220 mm med savsnit, kantbånd og udnyttelse. Træ drejes ikke på tværs af årerne.

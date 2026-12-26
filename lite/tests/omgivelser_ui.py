@@ -79,13 +79,27 @@ async def run(browser, name, w, h, touch):
     await page.locator("[data-omg-v='luft']").scroll_into_view_if_needed(); await press("[data-omg-v='luft']"); await page.wait_for_timeout(900)
     assert await page.locator("[data-omg-adr]").count() == 1, (name, "adresse tilbydes")
     await page.evaluate("""async () => { const L = await import('./tests/luftbillede.js'), F = await import('./luft-foto.js'), s = (await import('./core.js')).state, b = L.luftbillede({ ...L.EKSEMPEL, S: 768 }), c = document.createElement('canvas'); c.width = c.height = 768; const g = c.getContext('2d'), i = g.createImageData(768, 768); i.data.set(b.data); g.putImageData(i, 0, 0);
-      const data = c.toDataURL('image/jpeg', 0.9), X = 500000, Y = 6200000; for (const r of [120, 30]) await F.gemFoto({ x: X, y: Y, r }, { data, bbox: [X - r, Y - r, X + r, Y + r], size: 768 }); s.settings.cadModel.site = { frame: { cx: X, cy: Y, theta: 0.2, sx: -5000, sy: -4000 }, foto: { x: X, y: Y, r: 30 }, grundPts: [[-9000, -9000], [20000, -9000], [21000, 18000], [-9000, 17000]] }; }""")
+      const data = c.toDataURL('image/jpeg', 0.9), X = 500000, Y = 6200000; for (const r of [120, 30]) await F.gemFoto({ x: X, y: Y, r }, { data, bbox: [X - r, Y - r, X + r, Y + r], size: 768 }); s.settings.cadModel.site = { frame: { cx: X, cy: Y, theta: 0.2, sx: -5000, sy: -4000 }, foto: { x: X, y: Y, r: 30 }, grundPts: [[-9000, -9000], [20000, -9000], [21000, 18000], [-9000, 17000]] }; 
+      const N = await import('./nabohuse.js'), hus = (id, cx, cy, w, d, tags) => ({ type: 'way', id, tags, geometry: [[-w, -d], [w, -d], [w, d], [-w, d], [-w, -d]].map(([a, b]) => { const [lat, lon] = N.latLon32(cx + a / 2, cy + b / 2); return { lat, lon }; }) });
+      await N.hentNaboer(X, Y, 125, async () => ({ ok: true, json: async () => ({ elements: [hus(1, X + 45, Y, 12, 8, { building: 'house' }), hus(2, X - 45, Y + 5, 14, 9, { building: 'yes', 'building:levels': '2' }), hus(3, X, Y, 10, 8, { building: 'yes' })] }) })); }""")
     await press("[data-omg-v='have']"); await page.wait_for_timeout(700); await press("[data-omg-v='luft']"); await page.wait_for_timeout(2500)
     for _ in range(40):   # en langsom testmaskine er længe om at tegne: vent, til fotoet er hentet
         status = await page.evaluate("document.querySelector('[data-omg-status]')?.textContent ?? 'intet panel'")
         if not status.startswith("Henter"): break
         await page.wait_for_timeout(500)
     assert await page.locator("[data-omg-traer]").count() == 1 and not status, (name, "luftfoto", status)
+    # Kun grunden viser ingen naboer; hele området gør
+    assert await page.locator("[data-omg-naboer]").count() == 0, (name, "naboer ved kun grunden")
+    await page.locator("[data-omg-grund]").scroll_into_view_if_needed(); await press("[data-omg-grund]"); await page.wait_for_timeout(1500)
+    # Nabohusene står der (to: den tredje er huset selv), kilden vises, og de kan slås fra
+    naboer = "import('./cad-ui.js').then(m => { let n = 0; m.v3d().scene.traverse(o => n = o.userData.naboer || n); return n; })"
+    for _ in range(30):
+        if await page.evaluate(naboer): break
+        await page.wait_for_timeout(500)
+    assert await page.evaluate(naboer) == 2 and await page.locator("#v3dKilde").is_visible(), (name, "nabohuse", await page.evaluate(naboer))
+    await page.locator("[data-omg-naboer]").scroll_into_view_if_needed(); await press("[data-omg-naboer]"); await page.wait_for_timeout(1500)
+    assert not await page.evaluate(naboer) and not await page.locator("#v3dKilde").is_visible(), (name, "nabohuse slået fra")
+    await press("[data-omg-naboer]"); await page.wait_for_timeout(1500)
     if SHOTS: await page.evaluate("document.querySelector('.v3d-lay.omg').open = false"); await page.wait_for_timeout(300); await page.screenshot(path=str(SHOTS / f"{name}-luft.png"))
     assert await page.evaluate("window.__cv === document.querySelector('#view3d canvas')") and c0, (name, "ny WebGL-flade")
     assert not errors, (name, errors); print("OK", name, flush=True); await ctx.close()
