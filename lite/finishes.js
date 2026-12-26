@@ -4,6 +4,7 @@
 import { forskyd } from "./fri-form.js";
 import { CATALOG, addItem, autoFurnish, itemBox } from "./cad-items.js";
 import { detectRooms } from "./cad-plan.js";
+import { LOFTE, friHoejde, loftMaengde, loftOrd } from "./lofte.js";
 
 /** Gulve. b × l = ét bræts/én klinkes mål i mm (typiske handelsmål – ret dem, hvis du har valgt et bestemt produkt). */
 export const GULVE = {
@@ -58,7 +59,19 @@ export const STILE = {
     pal: { trae: 0x6b4f36, stof: 0x3f464d, stof2: 0x555d65, front: 0x2f3338, plade: 0x1d1f22, metal: 0x15171a, tekstil: 0xcfcac0, taeppe: 0x8c8880 } },
   klassisk:{ navn: "Klassisk", tekst: "Sildebensparket, sort-hvide tern i badet, støvede farver og varmt træ.",
     gulv: { bo: "sildeben", vaad: "tern", brygg: "tern", gang: "sildeben", ude: "klinke_sand", tek: "beton" }, vaeg: { bo: "varmhvid", vaad: "flise_hvid", brygg: "varmhvid", gang: "sand", ude: "varmhvid", tek: "hvid" },
-    pal: { trae: 0x9c6f45, stof: 0x6f7d6a, stof2: 0x869482, front: 0xe9e4d8, plade: 0x8a6a48, metal: 0x8d7a52, tekstil: 0xefe7d6, taeppe: 0xb7a58c } },
+    loft: { gang: "gips" }, pal: { trae: 0x9c6f45, stof: 0x6f7d6a, stof2: 0x869482, front: 0xe9e4d8, plade: 0x8a6a48, metal: 0x8d7a52, tekstil: 0xefe7d6, taeppe: 0xb7a58c } },
+  trae:    { navn: "Nordisk træ og Troldtekt", tekst: "Troldtekt i loftet, egeplanker, lamelvæg, uld og grønne planter. Varmt og stille.", tags: ["nordisk"],
+    gulv: { bo: "eg", vaad: "klinke60", brygg: "klinke3060", gang: "eg", ude: "klinke_sand", tek: "beton" }, vaeg: { bo: "varmhvid", vaad: "flise60", brygg: "varmhvid", gang: "varmhvid", ude: "varmhvid", tek: "hvid" }, loft: { bo: "trold_natur", vaad: "gips", brygg: "trold_hvid", gang: "trold_natur" },
+    pal: { trae: 0xc39a68, stof: 0x8d8f86, stof2: 0xa3a59b, front: 0xb98f62, plade: 0xe8e6e1, metal: 0x23262a, tekstil: 0xece6da, taeppe: 0xc9bfa9 } },
+  japandi: { navn: "Japandi", tekst: "Nordisk ro møder Japan: lave møbler, røget eg, rispapir, sand og sort.", tags: ["nordisk"],
+    gulv: { bo: "eg_roeget", vaad: "klinke_sand", brygg: "klinke_sand", gang: "eg_roeget", ude: "klinke_sand", tek: "beton" }, vaeg: { bo: "sand", vaad: "mikrocement", brygg: "varmhvid", gang: "varmhvid", ude: "varmhvid", tek: "hvid" }, loft: { bo: "lameller", gang: "lameller" },
+    pal: { trae: 0x8a6440, stof: 0xcdc1ab, stof2: 0xdbd1be, front: 0x6b4a32, plade: 0x3b3e42, metal: 0x1b1c1e, tekstil: 0xe7dfcf, taeppe: 0xbdb09a } },
+  kyst:    { navn: "Nordisk sommerhus", tekst: "Hvide brædder, douglas, blå og sandfarvet hør. Let, lyst og nemt at holde.", tags: ["nordisk"],
+    gulv: { bo: "douglas", vaad: "klinke_sand", brygg: "klinke_sand", gang: "douglas", ude: "klinke_sand", tek: "beton" }, vaeg: { bo: "hvid", vaad: "flise_hvid", brygg: "hvid", gang: "hvid", ude: "hvid", tek: "hvid" }, loft: { bo: "braedder", brygg: "braedder", gang: "braedder" },
+    pal: { trae: 0xe0c79d, stof: 0x8fa3b3, stof2: 0xa8b8c4, front: 0xf4f2ec, plade: 0xb98f62, metal: 0x8f9499, tekstil: 0xf4f0e6, taeppe: 0xd8d2c2 } },
+  retro:   { navn: "Dansk 60'er", tekst: "Teaktoner, sildeben, okker og mosgrøn med hvide vægge. Som arkitekternes egne huse.", tags: ["nordisk"],
+    gulv: { bo: "sildeben", vaad: "klinke3060", brygg: "klinke3060", gang: "sildeben", ude: "klinke_sand", tek: "beton" }, vaeg: { bo: "hvid", vaad: "flise_groen", brygg: "hvid", gang: "hvid", ude: "hvid", tek: "hvid" }, loft: { bo: "fyr", gang: "fyr" },
+    pal: { trae: 0x9a6236, stof: 0x7c7f4e, stof2: 0x91945f, front: 0x9a6236, plade: 0xf1f1ee, metal: 0x2b2a27, tekstil: 0xe9dfc8, taeppe: 0xb98a3c } },
 };
 export const STD_STIL = "dansk";
 
@@ -80,7 +93,8 @@ export const palOf = (m) => STILE[stilOf(m)].pal;
 export function finishOf(m, name) {
   const st = STILE[stilOf(m)], k = roomKind(name), own = m?.finish?.rum?.[name] || {};
   const gulv = GULVE[own.gulv] ? own.gulv : st.gulv[k], vaeg = VAEGGE[own.vaeg] ? own.vaeg : st.vaeg[k];
-  return { gulv, vaeg, G: GULVE[gulv], V: VAEGGE[vaeg], valgt: !!(own.gulv || own.vaeg), type: k };
+  const loft = LOFTE[own.loft] ? own.loft : LOFTE[st.loft?.[k]] ? st.loft[k] : "gips";
+  return { gulv, vaeg, loft, G: GULVE[gulv], V: VAEGGE[vaeg], L: LOFTE[loft], valgt: !!(own.gulv || own.vaeg), type: k };
 }
 const clone = (m) => JSON.parse(JSON.stringify(m));
 /** Sæt gulv og/eller væg i ét rum (navn) eller i flere. */
@@ -90,6 +104,7 @@ export function setFinish(m, names, patch) {
     const cur = { ...(n.finish.rum[name] || {}) };
     if (patch.gulv !== undefined) { if (GULVE[patch.gulv]) cur.gulv = patch.gulv; else delete cur.gulv; }
     if (patch.vaeg !== undefined) { if (VAEGGE[patch.vaeg]) cur.vaeg = patch.vaeg; else delete cur.vaeg; }
+    if (patch.loft !== undefined) { if (LOFTE[patch.loft]) cur.loft = patch.loft; else delete cur.loft; }
     if (Object.keys(cur).length) n.finish.rum[name] = cur; else delete n.finish.rum[name];
   }
   return n;
@@ -156,13 +171,17 @@ export function materialList(m, rooms = roomsOf(m)) {
   const add = (slags, key, spec, areal, rum) => { const k = slags + ":" + key, e = acc.get(k) || { slags, key, navn: spec.navn, spec, m2: 0, rum: [] }; e.m2 += areal; if (!e.rum.includes(rum)) e.rum.push(rum); acc.set(k, e); };
   for (const r of rooms) {
     const f = finishOf(m, r.name); add("gulv", f.gulv, f.G, m2(r), r.name);
-    add("vaeg", f.vaeg, f.V, skinArea(wallSkins(m, r)), r.name);
+    add("vaeg", f.vaeg, f.V, skinArea(wallSkins(m, r)), r.name); if (f.loft !== "gips") add("loft", f.loft, f.L, m2(r), r.name);
   }
   return [...acc.values()].map((e) => {
+    if (e.slags === "loft") { const q = loftMaengde(e.key, e.m2); return { slags: "loft", key: e.key, navn: e.navn, art: e.spec.art, m2: r1(e.m2), spild: q.koeb > e.m2 + 0.05 ? 10 : 0, koeb: q.koeb, stk: q.stk, laegter: q.laegter, format: e.spec.b && e.spec.l ? `${e.spec.b / 10} × ${e.spec.l / 10} cm` : "", rum: e.rum }; }
     const sp = spildOf(e.spec), koeb = e.m2 * (1 + sp), l = e.spec.l || e.spec.h, enhed = e.spec.b && l ? (e.spec.b * l) / 1e6 : 0;
     return { slags: e.slags, key: e.key, navn: e.navn, art: e.spec.art, m2: r1(e.m2), spild: Math.round(sp * 100), koeb: r1(koeb), stk: enhed && e.spec.art !== "planke" ? Math.ceil(koeb / enhed) : 0,
       format: e.spec.b && l ? `${e.spec.b / 10} × ${l / 10} cm` : "", rum: e.rum };
-  }).sort((a, b) => (a.slags === b.slags ? b.m2 - a.m2 : a.slags === "gulv" ? -1 : 1));
+  }).sort((a, b) => (a.slags === b.slags ? b.m2 - a.m2 : ["gulv", "vaeg", "loft"].indexOf(a.slags) - ["gulv", "vaeg", "loft"].indexOf(b.slags)));
+}
+/** Rum, hvor det valgte loft gør rummet for lavt: [{ rum, mm }]. */
+export function lavtLoft(m, rooms = roomsOf(m)) { const H = m.floorHeight || m.wallHeight || 2600; return rooms.map((r) => ({ rum: r.name, ...friHoejde(H, finishOf(m, r.name).loft) })).filter((x) => !x.ok);
 }
 
 // ---------------- Fri plads: hvor trangt bliver det? ----------------
@@ -310,12 +329,12 @@ export function roomsInText(text, names) {
  */
 export function finishOps(text, m) {
   const t = lc(text), names = roomsOf(m).map((r) => r.name), ops = [];
-  const stil = /dansk design|dansk stil|skandinavisk/.test(t) ? "dansk" : /nordisk|lys stil|lyst og/.test(t) ? "lys" : /mørk (og|stil)|moderne og mørk|mørkt og/.test(t) ? "moerk" : /klassisk/.test(t) ? "klassisk" : null;
+  const stil = /japandi|japansk/.test(t) ? "japandi" : /sommerhusstil|nordisk sommerhus|kyststil|strandhus/.test(t) ? "kyst" : /retro|60.?er|tres(?:ser|er)/.test(t) ? "retro" : /nordisk.{0,14}(?:træ|trold)|(?:trold ?te?[kg]t|træ).{0,24}(?:nordisk|stil|design)|nordisk (?:stil|design)/.test(t) ? "trae" : /dansk design|dansk stil|skandinavisk/.test(t) ? "dansk" : /nordisk|lys stil|lyst og/.test(t) ? "lys" : /mørk (og|stil)|moderne og mørk|mørkt og/.test(t) ? "moerk" : /klassisk/.test(t) ? "klassisk" : null;
   const rum = roomsInText(t, names), where = rum.length ? rum : ["*"];
   const vilIndret = /indret|møbl[eé]r|sæt møbler/.test(t);
   if (stil) ops.push({ op: "stil", stil });
   for (const del of t.split(/\s+og\s+|,|\.\s/)) {
-    const dr = roomsInText(del, names), w = dr.length ? dr : where;
+    const dr = roomsInText(del, names), w = dr.length ? dr : where, lo = loftOrd(del); if (lo) { for (const r of w) ops.push({ op: "loft", rum: r, materiale: lo }); continue; }
     const paaVaeg = /væg|mal(e|et|es)?\b|farve/.test(del) && !/gulv/.test(del);
     const g = paaVaeg ? null : find(GULVE, del), v = paaVaeg || /fliser/.test(del) ? find(VAEGGE, del) : null;
     if (g && !(paaVaeg && v)) for (const r of w) ops.push({ op: "gulv", rum: r, materiale: g });

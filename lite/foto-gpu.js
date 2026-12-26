@@ -24,6 +24,8 @@ export function matTal(navn, d) {
     case "port": sten(60, 0.5, 0.012, 0, { var: 0.02, dyb: 0.006, ru: 0.45, fuge: moerk(0.4) }); break;
     case "thatch": case "green": Object.assign(o, { korn: 0.7, ru: 0.95, dyb: 0.02 }); break;
     case "render": case "beton": case "maling": case "v_maling": case "g_plan": Object.assign(o, { ru: 0.88, korn: d.art === "render" || d.art === "beton" ? 0.12 : 0.02 }); break;
+    case "l_traebeton": sten(d.l || 1.2, d.b || 0.6, 0.005, 0, { var: 0.05, dyb: 0.003, ru: 0.98, korn: 0.55, fuge: hexLin(d.fuge || d.farve) }); break;   // Troldtekt: grov, mat overflade
+    case "l_lamel": sten(8, d.b || 0.04, 0.014, 0, { var: 0.16, dyb: 0.012, korn: 0.2, fuge: moerk(0.07) }); break;
     case "g_beton": Object.assign(o, { ru: 0.35, korn: 0.18 }); break;
     case "grus": Object.assign(o, { type: T.sten, bw: 0.022, rh: 0.018, mo: 0.005, of: -1, var: 0.45, dyb: 0.004, ru: 0.92, fuge: moerk(0.55) }); break;
     case "g_terrazzo": sten(0.03, 0.025, 0.004, -1, { var: 0.5, ru: 0.25, fuge: c }); break;

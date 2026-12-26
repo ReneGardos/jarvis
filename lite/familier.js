@@ -3,6 +3,7 @@
 // Ny familie = én post i FAM. dele() giver kasser i tingens egne mål: x mod højre, y fra bagsiden (−d/2) mod forsiden (d/2), z op.
 const T = (k, navn, min, max, std, x = {}) => ({ k, navn, min, max, std, ...x });
 import { siddemoebler, STOFFER } from "./siddemoebler.js";
+import { nordisk } from "./moebler-nordisk.js";
 export const MATERIALER = { hvid: ["Hvid", 0xf3f3f0], eg: ["Eg", 0xb98f62], valnoed: ["Valnød", 0x6b4a32], sort: ["Sort", 0x2a2d31], graa: ["Grå", 0x9aa1a8], groen: ["Støvet grøn", 0x7d8f80], blaa: ["Mørkeblå", 0x33475b], staal: ["Stål", 0xb9bfc4], sten: ["Sten", 0x5a5e63] };
 const PL = 18, K = (x, y, z, w, d, h, m = "krop", s = "") => ({ x, y, z, w, d, h, m, s });   // s: "laage" | "skuffe" | "plade" – tegnes på forsiden og i planen
 const fordel = (w, n) => Array.from({ length: n }, (_, i) => [-w / 2 + (w * (i + 0.5)) / n, w / n]);
@@ -88,7 +89,7 @@ export const FAM = {
     str: [["Smal 45", { w: 450, d: 400 }], ["Bred 80", { w: 800, d: 500, h: 900 }], ["Høj 150", { h: 1500 }]],
     dele: (t, p) => [...(p.plade ? [K(0, 100, 0, t.w + 300, t.d + 500, 8, "glas", "plade")] : []), K(0, 0, 60, t.w, t.d, t.h - 60), K(0, 0, 0, t.w * 0.7, t.d * 0.7, 60, "sokkel"), K(0, t.d / 2 + 2, t.h * 0.42, t.w * 0.72, 8, t.h * 0.42, "rude", "laage"), ...(p.roer ? [K(0, -t.d / 4, t.h, 150, 150, Math.max(50, p.loft - t.h), "krop", "roer")] : [])] },
 };
-Object.assign(FAM, siddemoebler({ K, T, fordel, TOP }));
+Object.assign(FAM, siddemoebler({ K, T, fordel, TOP }), nordisk({ K, T, fordel }));
 const klem = (v, a, b) => Math.max(a, Math.min(b, v));
 /** Alle valg med standard, klemt til det tilladte. */
 export function valgAf(t) { const F = FAM[t?.fam]; if (!F) return {}; const p = { farve: MATERIALER[t.p?.farve] ? t.p.farve : F.farve || "hvid" }; for (const v of F.valg) { const x = Math.round(+(t.p?.[v.k] ?? (t.id && v.gl !== undefined ? v.gl : v.std)));   /* gl: sådan så tingen ud, før valget kom til */ p[v.k] = klem(Number.isFinite(x) ? x : v.std, v.min, v.max); } return p; }
@@ -105,6 +106,6 @@ export function planDele(t) { const D = dele(t), ud = FAM[t.fam]?.aaben ? D.filt
 /** Forsiden til vægopslag og facader: rektangler { x fra venstre, z, w, h, s }. */
 export const frontDele = (t) => dele(t).filter((q) => q.y + q.d / 2 > t.d / 2 - 60 || q.s || t.fam === "reol" || t.fam === "bord" || t.fam === "baenk").map((q) => ({ x: q.x + t.w / 2 - q.w / 2, z: q.z, w: q.w, h: q.h, s: q.s }));
 const lysere = (h, f = 0.12) => [16, 8, 0].reduce((n, s) => n | (Math.round(((h >> s) & 255) + (255 - ((h >> s) & 255)) * f) << s), 0);
-export const farveAf = (t, m) => { const p = valgAf(t), k = MATERIALER[p.farve][1], S = p.stof !== undefined ? STOFFER[p.stof] : null; if (S && (m === "pude" || m === "stof" || m === "pynt")) return m === "pude" ? S[1] : m === "stof" ? lysere(S[1]) : S[3]; return { hvid: 0xf4f2ec, krop: k, front: k, ben: k, plade: p.top ? TOP[p.top][1] : p.farve === "sten" || p.farve === "sort" ? 0xe8e6e1 : /koekken/.test(t.fam) ? 0x55595e : k, sokkel: 0x33363a, metal: 0x8b9095, glas: 0xc9dbe2, rude: 0x3a2a20, staal: 0xc3c8cc, sort: 0x17191c, spejl: 0xdfe9ee, porcelaen: 0xfafafa, graa: 0xd5dadd, pude: ({ sort: 0x3c4046, blaa: 0x42586e, groen: 0x8c9e8f, hvid: 0xf7f6f2 })[p.farve] ?? (t.fam === "seng" ? 0xe9e6df : 0xa9b0b6), stof: 0xf5f3ee, jord: 0x4a382a }[m] ?? k; };
+export const farveAf = (t, m) => { const p = valgAf(t), k = MATERIALER[p.farve][1], S = p.stof !== undefined ? STOFFER[p.stof] : null; if (S && (m === "pude" || m === "stof" || m === "pynt")) return m === "pude" ? S[1] : m === "stof" ? lysere(S[1]) : S[3]; return { hvid: 0xf4f2ec, krop: k, front: k, ben: k, plade: p.top ? TOP[p.top][1] : p.farve === "sten" || p.farve === "sort" ? 0xe8e6e1 : /koekken/.test(t.fam) ? 0x55595e : k, sokkel: 0x33363a, metal: 0x8b9095, glas: 0xc9dbe2, rude: 0x3a2a20, staal: 0xc3c8cc, sort: 0x17191c, spejl: 0xdfe9ee, porcelaen: 0xfafafa, graa: 0xd5dadd, pude: ({ sort: 0x3c4046, blaa: 0x42586e, groen: 0x8c9e8f, hvid: 0xf7f6f2 })[p.farve] ?? (t.fam === "seng" ? 0xe9e6df : 0xa9b0b6), stof: 0xf5f3ee, jord: 0x4a382a, gront: 0x5f7f56, lys: 0xf8edd2 }[m] ?? k; };
 /** Overfladen på en del: ruhed, metal og om den er gennemsigtig – fælles for 3D og fotobilleder. */
 export function overflade(t, q) { const p = valgAf(t), top = q.m === "plade" && p.top ? TOP[p.top] : null, S = p.stof !== undefined && ["pude", "stof"].includes(q.m) ? STOFFER[p.stof][2] : undefined; return { roughness: top?.[2] ?? S ?? { metal: 0.35, staal: 0.3, rude: 0.15, sort: 0.12, spejl: 0.04, porcelaen: 0.2, pude: 0.95, stof: 0.95, jord: 1 }[q.m] ?? 0.6, metalness: top?.[3] ?? { metal: 0.6, staal: 0.6, spejl: 0.9 }[q.m] ?? 0, glas: q.m === "glas" && q.s === "laage" }; }

@@ -5,6 +5,7 @@
 import { detectRooms } from "./cad-plan.js";
 import { CATALOG, addItem, autoFurnish } from "./cad-items.js";
 import * as F from "./finishes.js";
+import { LOFTE, loftOrd } from "./lofte.js";
 import { levelView } from "./levels.js";
 import { saetTagetage, tagetage } from "./tagetage.js";
 import { skiftEtager } from "./nyetage.js";
@@ -234,6 +235,11 @@ export function applyOp(model, op) {
       F.renameFinish(m, r.navn, "\u0000"); if (m.finish?.rum) delete m.finish.rum["\u0000"];
       return { m, tekst: `${r.navn} (${dk(r.area)} m²) er taget ud af boligen og står nu som ${type.toLowerCase()} på grunden. Væggen ind mod huset er nu ydervæg.` };
     }
+    if (kind === "loft") {
+      const key = LOFTE[op.materiale] ? op.materiale : loftOrd(op.materiale || op.type), alle = !op.rum || op.rum === "*" || /hele huset|alle/i.test(op.rum), hvor = alle ? rooms.filter((r) => key === "gips" || !["vaad", "tek"].includes(F.roomKind(r.navn))) : [need(op.rum)];
+      if (!LOFTE[key]) throw new Error(`Det loft kender jeg ikke. Vælg fx ${Object.values(LOFTE).slice(0, 5).map((x) => x.navn.toLowerCase()).join(", ")}.`); if (!hvor.length) throw new Error("Der er ingen rum at sætte det i.");
+      const n2 = F.setFinish(m, hvor.map((r) => r.navn), { loft: key }), lav = F.lavtLoft(n2).filter((x) => hvor.some((r) => r.navn === x.rum)); return { m: n2, tekst: `${alle ? "Hele huset (undtagen vådrum)" : hvor[0].navn} har fået ${LOFTE[key].navn.toLowerCase()} i loftet.${lav.length ? ` Bemærk: der bliver kun ${(lav[0].mm / 1000).toFixed(2).replace(".", ",")} m til loftet, og et beboelsesrum skal have mindst 2,3 m.` : ""}` };
+    }
     if (kind === "gulv" || kind === "vaeg") {
       // Overflader: gulv (planker, sildeben, klinker …) eller væg (maling, fliser) i ét rum eller i hele huset
       const table = kind === "gulv" ? F.GULVE : F.VAEGGE, raw = String(op.materiale || op.farve || op.type || ""), key = table[raw] ? raw : (F.finishOps(`${kind === "gulv" ? "gulv" : "væg"} ${raw}`, m).find((o) => o.op === kind) || {}).materiale;
@@ -390,6 +396,7 @@ Mulige ændringer (brug rummenes navne præcis som de står i listen):
 {"op":"flyt_moebel","rum":"Stue","type":"sofa","retning":"nord","mm":500}   {"op":"drej_moebel","rum":"Stue","type":"sofa"}
 {"op":"gulv","rum":"Bad","materiale":"klinke60"}   // gulv i et rum; uden "rum" = hele huset. Materialer: ${Object.entries(F.GULVE).map(([k, v]) => `${k} (${v.navn})`).join(", ")}
 {"op":"vaeg","rum":"Bad","materiale":"flise_hvid"}   // maling eller fliser på væggene. Materialer: ${Object.entries(F.VAEGGE).map(([k, v]) => `${k} (${v.navn})`).join(", ")}
+{"op":"loft","rum":"Stue","materiale":"trold_natur"}   // loft i et rum; uden "rum" = hele huset undtagen vådrum. Materialer: ${Object.entries(LOFTE).map(([k, v]) => `${k} (${v.navn})`).join(", ")}
 {"op":"stil","stil":"dansk"}   // hele husets stil: ${Object.entries(F.STILE).map(([k, v]) => `${k} (${v.navn})`).join(", ")}
 {"op":"indret","stil":"dansk","plus":true}   // indret med møbler, tæppe, lamper og planter i en stil; "rum" hvis kun ét rum; "ryd":true fjerner de gamle møbler først
 {"op":"indret","rum":"Værelse 1"}   // møblér rummet efter dets type; uden "rum" = hele huset.   {"op":"ryd_moebler","rum":"Stue"}
