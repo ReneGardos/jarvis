@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { houseFromDossier, insulationByYear, addExtension, removeExtension, annexModel, mainModel, buildGuide } from "../ejendom.js";
+import { houseFromDossier, insulationByYear, addExtension, removeExtension, annexModel, mainModel, buildGuide, requiresAction } from "../ejendom.js";
 import { estimate, bounds } from "../cad.js";
 import { takeoff } from "../cad-build.js";
 
@@ -42,4 +42,13 @@ test("opførelsesplan: faser, timer og pris", () => {
   assert.ok(g.timer > 100 && g.dage > 5, `${g.timer} t`);
   assert.ok(g.total > t.total && g.inklMoms === Math.round(g.total * 1.25));
   assert.ok(g.phases.find((p) => p.key === "fundament").materialer.length >= 1);
+});
+
+test("kræver handling detektering", () => {
+  assert.equal(requiresAction(null), false);
+  assert.equal(requiresAction({ vurdering: [{ type: "info", tekst: "OK" }] }), false);
+  assert.equal(requiresAction({ vurdering: [{ type: "advarsel", tekst: "Bemærk" }] }), true);
+  assert.equal(requiresAction({ fejl: { bbr: "fejl" } }), true);
+  assert.equal(requiresAction({ geo: { stoej_db: 60 } }), true);
+  assert.equal(requiresAction({ geo: { forurening: [{ niveau: "V1" }] } }), true);
 });
