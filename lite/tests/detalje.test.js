@@ -54,3 +54,17 @@ test("parallel, række, spejl og skalér", () => {
   assert.deepEqual(D.spejl(l.m, l.id, "x").detalje[0].pts, [[1000, 0], [0, 0], [0, 1000]]); assert.deepEqual(D.spejl(l.m, l.id, "y").detalje[0].pts, [[0, 1000], [1000, 1000], [1000, 0]]); assert.equal(D.skaler(c.m, c.id, 2).detalje[0].r, 1000);
   assert.ok(Math.abs(D.areal({ k: "skravering", pts: [[0, 0], [2000, 0], [2000, 1000], [0, 1000]] }) - 2) < 1e-9);
 });
+test("trim, forlæng og hjørne på frie streger", () => {
+  let m = { ...hus(), walls: [] }; const a = T(m, { k: "linje", pts: [[0, 0], [4000, 0]] }); m = a.m; m = T(m, { k: "linje", pts: [[1000, -500], [1000, 500]] }).m; m = T(m, { k: "linje", pts: [[3000, -500], [3000, 500]] }).m;
+  let t = D.trim(m, a.id, [2000, 0]); assert.equal(t.detalje.length, 4); assert.deepEqual(t.detalje[0].pts, [[0, 0], [1000, 0]]); assert.deepEqual(t.detalje[1].pts, [[3000, 0], [4000, 0]]); assert.equal(t.detalje[0].id, a.id);
+  t = D.trim(m, a.id, [200, 0]); assert.equal(t.detalje.length, 3); assert.deepEqual(t.detalje[0].pts, [[1000, 0], [4000, 0]]);
+  const fri = T({ ...hus(), walls: [] }, { k: "linje", pts: [[0, 0], [1000, 0]] }); assert.throws(() => D.trim(fri.m, fri.id, [500, 0]), /krydser ikke/);
+  // firkant klippes mellem to kryds og bliver til én åben streg
+  let f = T({ ...hus(), walls: [] }, { k: "rekt", pts: [[0, 0], [2000, 1000]] }); const fm = T(f.m, { k: "linje", pts: [[500, -500], [500, 1500]] }).m, fm2 = T(fm, { k: "linje", pts: [[1500, -500], [1500, 1500]] }).m, kl = D.trim(fm2, f.id, [1000, 0]); assert.equal(kl.detalje[0].k, "linje"); assert.equal(kl.detalje.length, 3); assert.ok(Math.abs(D.linjeMaal(kl.detalje[0]).l - 5000) < 2);
+  // forlæng til en væg og til en anden streg
+  const h = hus(), e = T(h, { k: "linje", pts: [[1000, 2000], [3000, 2000]] }), x = D.forlaengTil(e.m, e.id, [2900, 2000]); assert.deepEqual(x.detalje[0].pts[1], [5800, 2000]); assert.deepEqual(D.forlaengTil(e.m, e.id, [1100, 2000]).detalje[0].pts[0], [200, 2000]);
+  assert.throws(() => D.forlaengTil(fri.m, fri.id, [900, 0]), /ikke noget at forlænge/);
+  // hjørne: to streger, der ikke når hinanden, og to, der krydser
+  let q = T({ ...hus(), walls: [] }, { k: "linje", pts: [[0, 0], [1000, 0]] }), q2 = T(q.m, { k: "linje", pts: [[2000, 500], [2000, 1500]] }), hj = D.hjoerne(q2.m, q.id, q2.id, [900, 0], [2000, 600]); assert.deepEqual(hj.detalje[0].pts, [[0, 0], [2000, 0]]); assert.deepEqual(hj.detalje[1].pts, [[2000, 0], [2000, 1500]]);
+  const p1 = T({ ...hus(), walls: [] }, { k: "linje", pts: [[0, 0], [1000, 0]] }), p2 = T(p1.m, { k: "linje", pts: [[0, 500], [1000, 500]] }); assert.throws(() => D.hjoerne(p2.m, p1.id, p2.id), /parallelle/); assert.throws(() => D.hjoerne(p2.m, p1.id, p1.id));
+});
