@@ -59,7 +59,7 @@ def test_area_scan_endpoint(users, monkeypatch):  # noqa: F811
     from app.services import boligkort as BK
     _, a, _ = users
 
-    async def fake(area, boliger, kategori, maal, max_pris):
+    async def fake(area, boliger, kategori, maal, max_pris, lokalplaner=True):
         BK.clean_area(area)
         return {"boliger": [{"adresse": "Vej 1", "vurdering": {"score": 77}}], "kommune": "Viborg"}
 

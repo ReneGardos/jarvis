@@ -425,6 +425,12 @@ async def tick(budget_s: float = 75.0, max_automations: int = 20) -> dict:
                     out["infra"] = {"ran": len(r["ran"]), "recovered": r["recovered"]}
                 except Exception as e:  # noqa: BLE001
                     out["infra"] = f"fejl: {type(e).__name__}"
+            if budget_s * 0.9 - (time.monotonic() - started) > 25:     # Teknik: gør en afbrudt undersøgelse færdig
+                try:
+                    from app.engineering.service import resume_one
+                    out["engineering"] = await resume_one(SessionLocal, budget_s * 0.9 - (time.monotonic() - started))
+                except Exception as e:  # noqa: BLE001
+                    out["engineering"] = f"fejl: {type(e).__name__}"
             try:                                    # selvkørende udvikling: arbejder i sit eget kald, hjerteslaget venter ikke
                 from app.services.selfdev_auto import poke as selfdev_poke
                 out["selfdev"] = await selfdev_poke()

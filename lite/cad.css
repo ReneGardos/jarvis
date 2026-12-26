@@ -160,6 +160,7 @@ body[data-tab="tegning"] .toast { left: 50%; bottom: calc(150px + var(--safe-b))
 .ws #v3dSunTxt, .ws .v3d-heattxt { padding: 2px 10px 6px; }
 .ws .v3d-pad { right: 16px; bottom: calc(84px + var(--safe-b)); grid-template-columns: repeat(3, 54px); grid-template-rows: repeat(2, 54px); gap: 6px; z-index: 9; }
 .ws .v3d-pad button { background: var(--island); border: 1px solid var(--line-strong); border-radius: 15px; }
+.v3d-varm::after { content: "Bygger 3D …"; position: absolute; inset: 0; display: grid; place-content: center; font-weight: 600; color: var(--muted, #5b6670); background: var(--bg, #eef1f4); pointer-events: none; }
 .v3d-flat { position: absolute; inset: 0; display: grid; place-content: center; gap: 10px; padding: 20px; background: #f7f5f0; color: #333; text-align: center; } .v3d-flat svg { width: min(900px, 90vw); height: auto; }
 
 /* ---- Design: 3D-huset med valgene ved siden af ---- */
@@ -424,3 +425,32 @@ body:not(.cad-max) .ws-top #wsBack { display: none; }
 .an-ret { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; border-radius: 14px; background: var(--panel2); border: 1px solid var(--line-strong); } .an-ret b { flex: 1 1 100%; font-size: 15px; } .an-ret textarea { flex: 1 1 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel3); color: var(--text); font: 500 16px/1.4 var(--ui); resize: vertical; } .an-ret select { min-height: 44px; width: auto; border: 0; border-radius: 11px; background: var(--panel3); color: var(--text); font: 600 16px var(--ui); padding: 0 10px; margin: 0; } .an-ret .btn { min-height: 44px; }
 .an-aktiv svg { cursor: crosshair; }
 @media (max-width: 700px) { .cad-sheet.an-aktiv, .an-aktiv .cad-sheet { overflow-x: auto; -webkit-overflow-scrolling: touch; } .an-aktiv svg { width: 220% !important; max-width: none !important; height: auto; } }   /* større ark, mens man sætter noter med fingeren */
+
+/* Installationer, kloak og byggeansøgning */
+.ws button.kl-stor { display: block; width: 100%; padding: 0; cursor: zoom-in; font: inherit; }
+.ws .kl-note.warn { background: rgba(248,81,73,.12); color: #ffb4ad; }
+.ws .kl-liste { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
+.ws .an-tjek { margin: 10px 0; } .ws .an-tjek h3 { margin: 0 0 8px; font-size: 14px; }
+.ws .as-msg.ok b { color: var(--ok, #56d364); }
+.ws .an-note { font-size: 12px; line-height: 1.5; margin-top: 10px; }
+.ws .pe-alle { display: flex; align-items: center; gap: 10px; min-height: 44px; font: 550 14px var(--ui); color: var(--text); } .ws .pe-alle input { width: 20px; height: 20px; margin: 0; }
+.ws .in-raad { margin: 10px 0; padding: 12px 14px; display: grid; gap: 4px; } .ws .in-raad span { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; } .ws .in-raad b { font-size: 15px; } .ws .in-raad p { margin: 0; font-size: 13px; line-height: 1.5; }
+.ws .in-h { margin: 16px 0 8px; font-size: 14px; }
+/* 3D → Sted: omgivelser og udtryk (omgivelser-ui.js) */
+.ws .omg-menu { width: 330px; max-height: min(640px, calc(100cqh - 90px)); overflow-y: auto; overscroll-behavior: contain; align-content: start; }
+.ws .v3d-lay.omg { position: static; } .ws .v3d-lay.omg > .omg-menu { top: 50%; bottom: auto; transform: translateY(-50%); }
+.omg-menu .omg-h { padding: 10px 10px 4px; font: 650 13px var(--ui); color: var(--text); }
+.omg-menu .omg-note { margin: 0; padding: 4px 10px 6px; font-size: 13px; line-height: 1.4; color: var(--text-dim); } .omg-menu .omg-note:empty { display: none; }
+.omg-menu .omg-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 0 8px; }
+.omg-menu .omg-seg button { display: grid; justify-items: center; align-content: center; gap: 5px; min-height: 66px; padding: 6px 2px; border: 1px solid transparent; border-radius: 12px; background: var(--panel3); color: var(--text); font: 550 12.5px var(--ui); cursor: pointer; }
+.omg-menu .omg-seg svg { width: 24px; height: 24px; }
+.omg-menu .omg-seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
+.omg-menu .omg-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 4px; }
+.omg-menu .omg-chips button { min-height: 44px; padding: 0 13px; border: 1px solid transparent; border-radius: 11px; background: var(--panel3); color: var(--text); font: 550 13.5px var(--ui); cursor: pointer; }
+.omg-menu .omg-chips button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
+.omg-menu .omg-info { padding: 2px 10px 6px; } .omg-menu .omg-info p { margin: 0 0 8px; font-size: 13.5px; line-height: 1.4; }
+.omg-menu .omg-stor { width: 100%; min-height: 46px; border: 0; border-radius: 11px; background: var(--accent); color: #04161d; font: 650 14px var(--ui); cursor: pointer; }
+.omg-menu .omg-ryd { min-height: 44px; border: 0; border-radius: 10px; background: none; color: var(--bad, #ff8f8f); font: 550 13.5px var(--ui); cursor: pointer; }
+.ws .omg-bar { max-width: calc(100% - 16px); }
+@container ws (max-width: 560px) { .v3d:has(.omg[open]) .cd-undo { display: none; } .ws .omg-menu { width: auto; max-height: min(460px, calc(100cqh - 150px)); } .omg-bar { padding-left: 10px; gap: 4px; } .omg-bar button { padding: 0 9px; } }
+@container ws (max-width: 699px) { .ws .v3d-lay.omg > .omg-menu { top: auto; bottom: calc(100% + 8px); transform: none; } }

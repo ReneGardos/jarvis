@@ -93,6 +93,8 @@ def openai_body(model: str, messages: list[dict], *, temperature=0.4, max_tokens
             body["temperature"] = temperature
     else:
         body["temperature"] = temperature
+        if effort and "gemini" in model.lower():       # Gemini: hvor meget modellen tænker sig om (minimal/low/medium/high)
+            body["reasoning_effort"] = effort
     if json_mode:
         body["response_format"] = {"type": "json_object"}
     elif tools:
@@ -230,11 +232,11 @@ class OpenAIProvider(LLMProvider):
             raise RuntimeError(f"Ingen API-nøgle konfigureret for {spec.model}")
         return {"Authorization": f"Bearer {spec.api_key}"}
 
-    async def chat(self, spec, messages, *, temperature=0.4, max_tokens=2048, json_mode=False, tools=None):
-        """tools: værktøjer i OpenAI-format. Kalder modellen et, returneres det som tekstprotokol-JSON, så
+    async def chat(self, spec, messages, *, temperature=0.4, max_tokens=2048, json_mode=False, tools=None, effort=None):
+        """effort: ønsket tænkeniveau (kun Gemini; afviser modellen det, prøves igen uden).
+        tools: værktøjer i OpenAI-format. Kalder modellen et, returneres det som tekstprotokol-JSON, så
         agent-loopet er ens for alle udbydere. Modeller som gpt-oss kalder værktøjer "indbygget", uanset hvad
         prompten siger – uden tools-listen afviste Groq svaret (400: Tool choice is none, but model called a tool)."""
-        effort = None
         nudge = False
         tin = tout = 0
         last = "tomt svar"
@@ -255,6 +257,9 @@ class OpenAIProvider(LLMProvider):
                         return ChatResult(saved, tin, tout, spec.model, self.name)
                     last = str(err.get("message") or "værktøjskald afvist")[:200]
                     nudge = True                       # prøv igen uden indbyggede funktionskald
+                    continue
+                if effort and "reasoning_effort" in body and "gemini" in spec.model.lower():
+                    last, effort = "tænkeniveauet blev afvist", None       # denne model kender ikke niveauet – brug dens eget
                     continue
             _raise(r, spec.model)
             d = r.json()

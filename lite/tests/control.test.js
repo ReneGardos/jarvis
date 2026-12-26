@@ -123,3 +123,16 @@ test("søgning på nettet: svaret vises som rigtig tekst uden kildemærker (Ren�
   assert.match(h, /<small>ikaststenovnpizza\.dk<\/small>/);
   assert.ok(!md("x <script>alert(1)</script> 【1†a】").includes("<script>"));
 });
+
+test("AI'en får at vide, hvad handlingerne gav, så man kan spørge videre", async () => {
+  const { ctlNote, plainHtml } = await import("../chat-actions.js"), { stripActions } = await import("../core.js");
+  const acts = [{ tool: "web_search", q: "pizza Ikast" }, { tool: "findes_ikke" }];
+  const n = ctlNote(acts, { 0: { ok: true, text: "**Ikast Stenovn Pizza**\n- Telefon: 97 12 01 23 【6†L15】" }, 1: { ok: true, text: "x" } });
+  assert.equal(n, '[Resultat af "Søgning på nettet": Ikast Stenovn Pizza · - Telefon: 97 12 01 23]');
+  assert.match(ctlNote(acts, { 0: { ok: false, text: "Ingen forbindelse" } }), /lykkedes ikke: Ingen forbindelse\]$/);
+  assert.ok(ctlNote(acts, { 0: { ok: true, text: "ord ".repeat(500) } }, 160).length < 220);
+  assert.equal(ctlNote(acts, {}), "");
+  assert.equal(stripActions('Her er svaret.\n[Resultat af "Søgning på nettet": noget]\nMere.'), "Her er svaret.\nMere.");
+  const h = plainHtml("Se **her**: https://a.dk/x. <b>nej</b>\nny linje");
+  assert.match(h, /<strong>her<\/strong>: <a href="https:\/\/a\.dk\/x"[^>]*>https:\/\/a\.dk\/x<\/a>\. &lt;b&gt;nej&lt;\/b&gt;<br>ny linje/);
+});

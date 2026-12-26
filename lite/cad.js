@@ -1,5 +1,5 @@
 import { detaljeDXF } from "./detalje.js";
-import { roofPlan, buildRoof, roofHeightAt, REM, roofOH, roofModels, slabRects } from "./roof3d.js";
+import { tagTop, roofPlan, buildRoof, roofHeightAt, REM, roofOH, roofModels, slabRects } from "./roof3d.js";
 import { roofThickness } from "./cad-build.js";
 // CAD-motor: parametrisk bygningsmodel → præcis geometri → DXF (2D + 3D), IFC4 og OBJ.
 // Alle mål i millimeter. Akseparallelle vægge (vandret/lodret), som dækker langt de fleste boligplaner.
@@ -196,6 +196,14 @@ export function facade(m, side) {
     else if (roof.type === "hip") { const i = Math.min(width / 2, perp / 2); outline = [[0, 0], [0, H], [i, ridgeH], [width - i, ridgeH], [width, H], [width, 0]]; } // valm: trapez
     else outline = [[0, 0], [0, ridgeH], [width, ridgeH], [width, 0]];                                 // gavltag tagrende-side: rektangel til ryg
   }
+  // Sammensat hus (vinkel, T, ny tilbygning): silhuetten er det højeste punkt bag hvert sted på facaden – ikke ét tag over hele rammen
+  const TT = tagTop(m);
+  if (TT && TT.dele > 1) {
+    const dyb = [...new Set([...(horiz ? TT.ys : TT.xs), ...Array.from({ length: 41 }, (_, i) => (horiz ? b.minY + (b.d * i) / 40 : b.minX + (b.w * i) / 40))])], u0 = horiz ? b.minX : b.minY;
+    const us = [...new Set([...(horiz ? TT.xs : TT.ys).map((v) => v - u0), ...Array.from({ length: Math.ceil(width / 100) + 1 }, (_, i) => Math.min(width, i * 100))])].filter((u) => u >= 0 && u <= width).sort((p, q) => p - q);
+    const pr = us.map((u) => [u, Math.max(H0, ...dyb.map((v) => (horiz ? TT.z(u0 + u, v) : TT.z(v, u0 + u)) ?? 0))]), simp = pr.filter((p, k) => k === 0 || k === pr.length - 1 || Math.abs(pr[k - 1][1] + ((pr[k + 1][1] - pr[k - 1][1]) * (p[0] - pr[k - 1][0])) / Math.max(1, pr[k + 1][0] - pr[k - 1][0]) - p[1]) > 2);
+    outline = [[0, 0], ...simp, [width, 0]]; top = Math.max(...pr.map((p) => p[1]));
+  }
   const openings = [];
   for (const w of m.walls || []) {
     if (w.type === "int") continue;
@@ -278,14 +286,14 @@ export function section(m, axis, frac = 0.5) {
     let gap = null; const along = t * g.len;
     for (const o of w.openings || []) if (Math.abs(o.pos - along) <= o.width / 2) { gap = { sill: o.sill || 0, h: o.height, type: o.type }; break; }
     // højde = væggens top over terræn; z0 = hvor den begynder (husets facade over en udestue begynder ved første dæk)
-    cuts.push({ u: hx - h0, th, height: (w.z0 || 0) + (w.h || H0), z0: w.z0 || 0, gap: w.z0 ? null : gap });
+    cuts.push({ u: hx - h0, th, ...(w.vt ? { vt: w.vt, type: w.type === "int" ? "int" : "ext", vende: axis === "x" ? !!w.vende === g.ny > 0 : !!w.vende === g.nx > 0 } : {}), height: (w.z0 || 0) + (w.h || H0), z0: w.z0 || 0, gap: w.z0 ? null : gap });
   }
   return { axis, pos, frac: f, h0, width, top, eave: H0, outline, cuts, slopesAcross, ridgeX };
 }
 
 /** Snit som DXF. */
-export function sectionDXF(m, axis) {
-  const s0 = section(m, axis); let s = dxfHeader();
+export function sectionDXF(m, axis, frac = 0.5) {
+  const s0 = section(m, axis, frac); let s = dxfHeader();
   for (let i = 0; i < s0.outline.length - 1; i++) s += dxfLine(s0.outline[i], s0.outline[i + 1], LAYERS.walls[0]);
   s += dxfLine(s0.outline[s0.outline.length - 1], s0.outline[0], LAYERS.walls[0]);
   s += dxfLine([0, 0], [s0.width, 0], LAYERS.walls[0]);

@@ -757,6 +757,24 @@ export async function runControl(a, deps) {
 /** Skal handlingen køre automatisk (kun læsning)? */
 export const isAuto = (a) => !!ACTIONS[a.tool]?.auto || (a.tool === "mac" && MAC_READ.has(a.action));
 
+/** Almindelig resultattekst: alt escapes, derefter bliver **fed** og https-links til rigtig fed skrift og links. Ren funktion. */
+export function plainHtml(text) {
+  return esc(cleanCites(text))
+    .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[\s(])(https?:\/\/[^\s<)]+[^\s<).,!?:;])/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>')
+    .replace(/\n/g, "<br>");
+}
+/** Det, AI'en skal vide om, hvad dens handlinger gav (søgeresultater, fejl …), så man kan spørge videre til det.
+ *  Én linje pr. handling; de nyeste svar får mere plads end de gamle. Ren funktion. */
+export function ctlNote(actions = [], ctl = {}, max = 700) {
+  return actions.map((a, j) => {
+    const r = ctl?.[j]; if (!r || !ACTIONS[a.tool]) return "";
+    const t = cleanCites(String((typeof r.lead === "string" && r.lead) || r.text || "")).replace(/\*\*/g, "").replace(/\s*\n\s*/g, " · ").trim();
+    if (!t) return "";
+    return `[Resultat af "${ACTIONS[a.tool].label}"${r.ok ? "" : " – lykkedes ikke"}: ${t.length > max ? t.slice(0, max).replace(/\s+\S*$/, "") + " …" : t}]`;
+  }).filter(Boolean).join("\n");
+}
+
 /** HTML for et resultat (mails som knapper til svar-assistenten). */
 export function resultHtml(r) {
   if (!r) return "";
@@ -772,7 +790,7 @@ export function resultHtml(r) {
   // Dokumenter vises som kort (appen sætter selve kortet ind, så det følger med, hvis dokumentet rettes)
   const docIds = [r.doc, ...(r.docs || [])].filter(Boolean);
   const docsHtml = docIds.map((id) => `<div data-doc-slot="${esc(id)}"></div>`).join("");
-  return `<div class="ctl-res ${r.ok ? "ok" : "bad"}">${plan}${docsHtml}${r.rich ? `<div class="content rich">${md(r.text || "")}</div>` : esc((r.html && typeof r.lead === "string" ? r.lead : r.text) || "").replace(/\n/g, "<br>")}${r.ok && r.openPage ? ` <button class="btn sub sm" data-gopage="${esc(r.openPage)}" type="button">Åbn</button>` : ""}${r.ok && r.studio && r.pageId ? ` <button class="btn sub sm" data-studio="${esc(r.pageId)}" type="button">Åbn siden</button>` : ""}${r.html ? `<div class="content">${r.html}</div>` : ""}${mails}${r.gal ? `<div class="gen-slot" data-gal="${esc(r.gal)}"></div>` : ""}${r.image ? `<img class="cmp-shot" src="${esc(r.image)}" alt="Skærmbillede"/>` : ""}</div>`;
+  return `<div class="ctl-res ${r.ok ? "ok" : "bad"}">${plan}${docsHtml}${r.rich ? `<div class="content rich">${md(r.text || "")}</div>` : plainHtml((r.html && typeof r.lead === "string" ? r.lead : r.text) || "")}${r.ok && r.openPage ? ` <button class="btn sub sm" data-gopage="${esc(r.openPage)}" type="button">Åbn</button>` : ""}${r.ok && r.studio && r.pageId ? ` <button class="btn sub sm" data-studio="${esc(r.pageId)}" type="button">Åbn siden</button>` : ""}${r.html ? `<div class="content">${r.html}</div>` : ""}${mails}${r.gal ? `<div class="gen-slot" data-gal="${esc(r.gal)}"></div>` : ""}${r.image ? `<img class="cmp-shot" src="${esc(r.image)}" alt="Skærmbillede"/>` : ""}</div>`;
 }
 
 /** Resultat af app_create/app_change som tekst. Ren funktion. */

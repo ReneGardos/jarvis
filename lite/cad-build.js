@@ -5,7 +5,9 @@ import { bounds, estimate, section, wallGeom, stacked, DECK, annexRects } from "
 import { roofPlan, roofHeightAt } from "./roof3d.js";
 import { uValue, BR18_U } from "./calc.js";
 import { INSULATION } from "./design.js";
+import { lagAf as typeLag, lagU, typeAf, typeMaterialer, typeTykkelse } from "./vaegtyper.js";
 import { medNoter } from "./detalje.js";
+import { vaegEnder } from "./cad-plan.js";
 
 // kind styrer signaturen: insulation (zigzag), masonry (skrå skravering), concrete (prikker), wood, board, membrane, tile, air, clad
 const L = (navn, d, lambda, kind, extra = {}) => ({ navn, d, lambda, kind, ...extra });
@@ -85,9 +87,24 @@ export function uOf(build, part) {
   return { U: Math.round(r.U * 1000) / 1000, krav: REQ[part] ?? null, ok: REQ[part] ? r.U <= REQ[part] : null };
 }
 
+/** Lagene i netop denne væg: dens egen vægtype (w.vt), ellers husets fælles opbygning. */
+export function vaegLag(m, w) { const t = typeAf(m, w?.vt); return t ? typeLag(t) : layersOf(m?.build, w?.type === "int" ? "int" : "ext"); }
+export const vaegU = (m, w) => { const t = typeAf(m, w?.vt); return t ? lagU(typeLag(t)) : uOf(m?.build, w?.type === "int" ? "int" : "ext").U; };
+/** Nettoareal (m²) af vægge med egen type: { typer: [{ t, del, areal }], ext, int } hvor ext/int er andelen af alle vægge i den del. */
+export function typedeFlader(m) {
+  const alle = { ext: 0, int: 0 }, egne = { ext: 0, int: 0 }, G = new Map(); if (!(m?.walls || []).some((w) => w.vt) && !Object.values(m?.levels || {}).some((l) => (l?.walls || []).some((w) => w.vt))) return { typer: [], ext: 0, int: 0 };
+  const s = stacked(m), H = s.wallHeight || 2600;
+  for (const w of s.walls || []) { let g; try { g = wallGeom(w); } catch { continue; } const del = w.type === "int" && !w.facade ? "int" : "ext", A = Math.max(0, (g.len * (w.h || H)) / 1e6 - (w.openings || []).reduce((q, o) => q + ((o.width || 0) * (o.height || 0)) / 1e6, 0)), t = typeAf(m, w.vt); alle[del] += A; if (t) { egne[del] += A; const e = G.get(t.id) || { t, del, areal: 0 }; e.areal += A; G.set(t.id, e); } }
+  return { typer: [...G.values()], ext: alle.ext ? egne.ext / alle.ext : 0, int: alle.int ? egne.int / alle.int : 0 };
+}
+
 /** Kort oversigt over alle bygningsdele (til UI og chat). */
-export function buildSummary(build) {
+export function buildSummary(build, m = null) {
+  const F = m ? typedeFlader(m) : null;
   return ["ext", "roof", "floor", "int"].map((part) => {
+    // Har alle vægge i delen deres egen type, er det den mest brugte type, der gælder – ikke en opbygning, ingen væg har
+    const egen = F?.[part] > 0.999 ? F.typer.filter((x) => x.del === part).sort((a, b) => b.areal - a.areal)[0]?.t : null;
+    if (egen) { const ls = typeLag(egen), U = lagU(ls), krav = REQ[part] ?? null; return { part, navn: egen.navn, tykkelse: thicknessOf(ls), isolering: ls.find((l) => l.ins)?.d || 0, U, krav, ok: krav ? U <= krav : null, layers: ls }; }
     const ls = layersOf(build, part), u = uOf(build, part), main = ls.find((l) => l.ins);
     return { part, navn: constructionOf(build, part).navn, tykkelse: thicknessOf(ls), isolering: main?.d || 0, ...u, layers: ls };
   });
@@ -98,9 +115,10 @@ export function buildSummary(build) {
  * Vinduer/døre antages U 0,9/1,2 (nye energiruder), fundament Ψ 0,12 W/mK. Ventilation og solindfald er ikke med.
  */
 export function heatLoss(m, { uWin = 0.9, uDoor = 1.2, psi = 0.12, gd = 2906, krPrKwh = 1.0 } = {}) {
-  const q = estimate(m), s = Object.fromEntries(buildSummary(m.build).map((x) => [x.part, x]));
+  const q = estimate(m), s = Object.fromEntries(buildSummary(m.build, m).map((x) => [x.part, x]));
+  const F = typedeFlader(m), uExt = (F.ext > 0.999 ? 0 : s.ext?.U || 0) * (1 - F.ext) + F.typer.filter((x) => x.del === "ext").reduce((a, x) => a + lagU(typeLag(x.t)) * x.areal, 0) / Math.max(0.01, F.typer.filter((x) => x.del === "ext").reduce((a, x) => a + x.areal, 0)) * F.ext;   // vægge med egen type vægtes efter areal
   const parts = [
-    { key: "ext", navn: "Ydervægge", A: q.extWallArea, U: s.ext?.U || 0 },
+    { key: "ext", navn: "Ydervægge", A: q.extWallArea, U: Math.round(uExt * 1000) / 1000 },
     { key: "roof", navn: "Loft/tag", A: q.footprintArea, U: s.roof?.U || 0 },
     { key: "floor", navn: "Gulv", A: q.footprintArea, U: s.floor?.U || 0 },
     { key: "win", navn: "Vinduer", A: q.windowArea, U: uWin },
@@ -115,7 +133,12 @@ export function heatLoss(m, { uWin = 0.9, uDoor = 1.2, psi = 0.12, gd = 2906, kr
 export function applyBuild(m, build) {
   const b = { ...DEFAULT_BUILD, ...(m.build || {}), ...(build || {}), ins: { ...(m.build?.ins || {}), ...(build?.ins || {}) } };
   const tExt = thicknessOf(layersOf(b, "ext")), tInt = thicknessOf(layersOf(b, "int"));
-  return { ...m, build: b, walls: (m.walls || []).map((w) => ({ ...w, thickness: w.type === "int" ? tInt : tExt })) };
+  // Vægge med egen type beholder den. Vælges en ny fælles opbygning, slipper de vægge, der fulgte med "alle ydervægge/indervægge".
+  const skift = (p) => !!m.build && !!build && (build[p] !== undefined && (build[p] !== (m.build[p] ?? DEFAULT_BUILD[p]) || Object.keys(build).every((k) => k === p || k === "ins")) || b.ins?.[p] !== m.build.ins?.[p] || (build.insMat !== undefined && build.insMat !== m.build.insMat)), std = m.vstd ? { ...m.vstd } : null, slip = {};
+  if (std) for (const p of ["ext", "int"]) if (std[p] && skift(p)) { slip[p] = std[p]; delete std[p]; }
+  const ud = { ...m, build: b, walls: (m.walls || []).map((w) => { const p = w.type === "int" ? "int" : "ext", t = w.vt && w.vt !== slip[p] ? typeAf(m, w.vt) : null; if (t) return { ...w, thickness: typeTykkelse(t) }; const { vt, ...r } = w; return { ...r, thickness: p === "int" ? tInt : tExt }; }) };
+  if (std) { if (std.ext || std.int) ud.vstd = std; else delete ud.vstd; }
+  return ud;
 }
 
 // ---------------- Lag i plantegningen ----------------
@@ -153,12 +176,13 @@ export function planLayers(m) {
   for (const w of m.walls || []) {
     let g; try { g = wallGeom(w); } catch { continue; }
     const part = w.type === "int" ? "int" : "ext";
-    const ls = layersOf(m.build, part), T = w.thickness || thicknessOf(ls), tot = thicknessOf(ls);
-    const sgn = part === "ext" ? outwardSign(w, m) : 1;
+    const ls = vaegLag(m, w), T = w.thickness || thicknessOf(ls), tot = thicknessOf(ls);
+    const sgn = part === "ext" ? outwardSign(w, m) : w.vende ? -1 : 1;
     // Solide stykker af væggen mellem åbningerne
     const ops = [...(w.openings || [])].sort((a, b) => a.pos - b.pos), spans = [];
-    let cur = 0; for (const o of ops) { if (o.pos - o.width / 2 > cur) spans.push([cur, o.pos - o.width / 2]); cur = o.pos + o.width / 2; }
-    if (cur < g.len) spans.push([cur, g.len]);
+    const [fra, til] = part === "int" ? vaegEnder(m, w, g) : [0, g.len];   // indervæggens lag går ikke ind i ydervæggen
+    let cur = Math.max(0, fra); for (const o of ops) { if (o.pos - o.width / 2 > cur) spans.push([cur, o.pos - o.width / 2]); cur = o.pos + o.width / 2; }
+    if (cur < Math.min(g.len, til)) spans.push([cur, Math.min(g.len, til)]);
     const pt = (d, off) => [w.x1 + g.ux * d + g.nx * off, w.y1 + g.uy * d + g.ny * off];
     let edge = T / 2; // start på ydersiden
     ls.forEach((l, i) => {
@@ -167,7 +191,7 @@ export function planLayers(m) {
       for (const [a, b] of spans) {
         if (i < ls.length - 1 && t > 0.5) out.lines.push([pt(a, s1), pt(b, s1)]);
         const mid = (s0 + s1) / 2;
-        if (l.kind === "insulation" && t >= 25 && part === "ext") out.zig.push(zigzag(pt(a + 20, mid), pt(b - 20, mid), Math.abs(t)));
+        if (l.kind === "insulation" && t >= 25 && (part === "ext" || w.vt)) out.zig.push(zigzag(pt(a + 20, mid), pt(b - 20, mid), Math.abs(t)));
         if (l.kind === "masonry" || l.kind === "concrete") {
           const step = l.kind === "masonry" ? 120 : 200;
           for (let d = a + step / 2; d < b - 20; d += step) out.hatch.push([pt(d, s0), pt(Math.min(b, d + Math.abs(t) * 0.8), s1)]);
@@ -191,7 +215,9 @@ const fmt = (l) => (/\d/.test(l.navn) || l.kind === "membrane" ? esc(l.navn) : `
 /** Snittets nøgle til noter: A, B, C – eller d1, d2 for detaljerne. */
 export const snitArk = ({ title = "Snit A-A", detail = 0 } = {}) => "s:" + (detail ? "d" + detail : title.slice(-1));
 export const detailSectionSVG = (m, o = {}) => medNoter(snitRaa(m, o), m, snitArk(o));
-function snitRaa(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0 } = {}) {
+/** mst: målestokken på papiret – teksten bliver ca. 2,7 mm. ark: uden overskrift (den står på arket). rum: [{ u, z, navn }] skrives i rummene. */
+function snitRaa(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0, mst = 50, ark = false, rum = null } = {}) {
+  const tq = Math.max(0.6, mst / 50);
   m = stacked(m);
   const build = { ...DEFAULT_BUILD, ...(m.build || {}) };
   // Med tilbygning: huset snittes for sig (frac regnes om fra hele tegningen), tilbygningen tegnes ved siden af i rødt
@@ -217,10 +243,10 @@ function snitRaa(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0 } 
   }
   const s = section(m, axis, frac); // standard: vinkelret på rygningen gennem midten
   const H = m.wallHeight || 2600, roof = m.roof || { type: "gable", pitch: 30 };
-  const extCuts = s.cuts.filter((c) => c.th >= 200).sort((a, b) => a.u - b.u);
-  const intCuts = s.cuts.filter((c) => c.th < 200);
+  const extCuts = s.cuts.filter((c) => (c.vt ? c.type !== "int" : c.th >= 200)).sort((a, b) => a.u - b.u);
+  const intCuts = s.cuts.filter((c) => (c.vt ? c.type === "int" : c.th < 200));
   const left = extCuts[0] || { u: 0, th: 400 }, right = extCuts[extCuts.length - 1] || { u: s.width, th: 400 };
-  const extL = layersOf(build, "ext"), floorL = layersOf(build, "floor"), roofL = layersOf(build, "roof"), intL = layersOf(build, "int");
+  const lagI = (c, del) => vaegLag(m, { vt: c.vt, type: del }), extL = lagI(left, "ext"), floorL = layersOf(build, "floor"), roofL = layersOf(build, "roof");
   const rc = constructionOf(build, "roof"), tExt = left.th, totExt = thicknessOf(extL);
   const outL = left.u - tExt / 2, outR = right.u + right.th / 2, inL = left.u + tExt / 2, inR = right.u - right.th / 2;
   const P = [], defs = [], labels = [];
@@ -246,7 +272,9 @@ function snitRaa(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0 } 
   const exL = floejU.length ? Math.min(outL, ...floejU) : AX ? Math.min(outL, AX.min - (AX.a.roof?.overhang ?? 300)) : outL, exR = floejU.length ? Math.max(outR, ...floejU) : AX ? Math.max(outR, AX.max + (AX.a.roof?.overhang ?? 300)) : outR;
   const pitch = (roof.pitch ?? 30) * Math.PI / 180, oh = roof.overhang ?? 500;
   const flat = rc.flat || roof.type === "flat" || !roof.type;
-  const along = !flat && !s.slopesAcross; // snittet går på langs af rygningen
+  // Vinkelhus: går snittet kun gennem én fløj, er det den fløjs rygning og bredde, der bestemmer taget – ikke hele rammen
+  const rpl0 = flat ? null : roofPlan(m), solo = rpl0 && rpl0.parts.length > 1 ? ((q) => (q.length === 1 ? q[0] : null))(rpl0.parts.filter((q) => (s.axis === "x" ? q.x0 - 1 <= s.pos && s.pos <= q.x1 + 1 : q.y0 - 1 <= s.pos && s.pos <= q.y1 + 1))) : null;
+  const along = !flat && !(solo ? solo.axis === s.axis : s.slopesAcross); // snittet går på langs af rygningen
   const bb = bounds(m);
   const mono = roof.type === "mono" || roof.type === "shed";
   const id = "h" + Math.random().toString(36).slice(2, 7);
@@ -268,7 +296,7 @@ function snitRaa(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0 } 
   const note = (x, z, tx, tz, lines, anchor = "start") => { labels.push({ x, z, tx, tz, lines, anchor }); };
 
   // Terræn og fundament
-  const floorT = thicknessOf(floorL), gz = -150, WZ0 = -200; // terræn 150 mm under gulv; væggene står på soklen
+  const floorT = thicknessOf(floorL), gz = -150, WZ0 = 0; // terræn 150 mm under gulv; soklen når op i niveau med gulvet, så muren begynder 150 mm over terræn
   P.push(`<rect x="${(exL - 2500).toFixed(0)}" y="${Y(gz)}" width="${(exR - exL + 5000).toFixed(0)}" height="1400" fill="#efe9dc"/>`);
   line(exL - 2500, gz, exR + 2500, gz, "#6b5b3e", 14);
   for (const [o, i] of [[outL, inL], [outR, inR]]) {
@@ -278,7 +306,7 @@ function snitRaa(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0 } 
     const inner = o < i ? x1 : x0, dir = o < i ? 1 : -1;
     rect(inner, WZ0 - 20, inner + dir * 100, fb, { kind: "insulation" }); zig([inner + dir * 50, fb + 20], [inner + dir * 50, WZ0 - 40], 100); // kantisolering
   }
-  note(outL - 60, -1000, outL - 1900, -1250, ["Stribefundament og sokkel", "kantisolering 100 mm"], "start");
+  note(outL - 60, -1000, outL - 1900, -1250, ["Stribefundament og sokkel", "letklinkerblokke, kantisolering 100 mm", "sokkel 150 mm over terræn"], "start");
   // Terrændæk
   let z = 0;
   floorL.forEach((l) => { const z1 = z - l.d; rect(inL, z, inR, z1, l); if (l.kind === "insulation") zig([inL + 30, (z + z1) / 2], [inR - 30, (z + z1) / 2], l.d); z = z1; });
@@ -289,8 +317,8 @@ function snitRaa(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0 } 
   const wallTop = H + 0;
   for (const [c, dir] of [[left, 1], [right, -1]]) {
     let x = dir > 0 ? c.u - c.th / 2 : c.u + c.th / 2;
-    extL.forEach((l) => {
-      const t = (l.d / totExt) * c.th, x1 = x + dir * t;
+    const cL = lagI(c, "ext"), cT = thicknessOf(cL); cL.forEach((l) => {
+      const t = (l.d / cT) * c.th, x1 = x + dir * t;
       if (l.kind !== "air") rect(x, WZ0, x1, wallTop, l);
       if (l.kind === "membrane") line(x, WZ0, x, wallTop, "#2563eb", 8, "40 25");
       if (l.kind === "insulation") zig([(x + x1) / 2, WZ0 + 40], [(x + x1) / 2, wallTop - 40], t);
@@ -308,14 +336,13 @@ function snitRaa(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0 } 
     // Murrem
     rect(c.u - 45, wallTop, c.u + 45, wallTop + 95, { kind: "wood" });
   }
-  const eu = uOf(build, "ext");
+  const eu = { ...uOf(build, "ext"), ...(left.vt ? { U: vaegU(m, { vt: left.vt, type: "ext" }) } : {}) };
   note(outL - 20, H * 0.62, outL - 1900, H * 0.95, [`Ydervæg ${dk(totExt)} mm`, ...extL.filter((l) => l.kind !== "air").map(fmt), `U = ${dk(eu.U, 3)} W/m²K (krav ${dk(eu.krav, 2)})`], "start");
 
   // Indervægge
-  const totInt = thicknessOf(intL);
   for (const c of intCuts) {
     let x = c.u - c.th / 2;
-    intL.forEach((l) => { const t = (l.d / totInt) * c.th, x1 = x + t; rect(x, 0, x1, H, l); x = x1; });
+    let iL = lagI(c, "int"); if (c.vende) iL = [...iL].reverse(); const totInt = thicknessOf(iL); iL.forEach((l) => { const t = (l.d / totInt) * c.th, x1 = x + t; rect(x, 0, x1, H, l); x = x1; });
     if (c.gap) P.push(`<rect x="${(c.u - c.th / 2 - 5).toFixed(1)}" y="${Y(c.gap.sill + c.gap.h).toFixed(1)}" width="${c.th + 10}" height="${c.gap.h}" fill="#fff" stroke="#999" stroke-width="5"/>`);
   }
 
@@ -364,7 +391,7 @@ function snitRaa(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0 } 
     // Snit på langs: spærene skæres over (tværsnit c/c 900), taget ligger vandret i den højde, snittet rammer
     const rafter = roofL.find((l) => l.rafter) || { d: 195 }, raftD = rafter.d, cos = Math.cos(pitch), tan = Math.tan(pitch);
     const coverT = roofL.filter((l) => l.vent && !l.rafter).reduce((t, l) => t + l.d, 0);
-    const z0 = wallTop + 95, perpMin = (s.axis === "x" ? bb.minX : bb.minY) - tExt / 2, perpMax = (s.axis === "x" ? bb.maxX : bb.maxY) + tExt / 2;
+    const z0 = wallTop + 95, B0 = solo ? { minX: solo.x0, maxX: solo.x1, minY: solo.y0, maxY: solo.y1 } : bb, perpMin = (s.axis === "x" ? B0.minX : B0.minY) - tExt / 2, perpMax = (s.axis === "x" ? B0.maxX : B0.maxY) + tExt / 2;
     const dist = mono ? s.pos - perpMin : Math.min(s.pos - perpMin, perpMax - s.pos);
     const zr = z0 + Math.max(0, dist) * tan, hR = raftD / cos, hC = coverT / cos, eL = outL - oh, eR = outR + oh;
     const hip = roof.type === "hip";
@@ -490,28 +517,29 @@ function snitRaa(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0 } 
     AX.top = topA;
   }
 
-  // Koter (højdemærker) og rumhøjde
-  const kx = exR + 1150, kotes = [[gz, "Terræn"], [0, "Gulv"], [H, "Rem"], ...(top > H + 200 ? [[top, flat ? "Tag" : along ? "Tag i snittet" : "Kip"]] : [])];
-  for (const [kz, label] of kotes) {
-    const yy = Y(kz), sz = 70;
-    P.push(`<path d="M${kx - sz} ${yy - sz * 1.5} L${kx + sz} ${yy - sz * 1.5} L${kx} ${yy} Z" fill="${kz === 0 ? "#111" : "#fff"}" stroke="#111" stroke-width="8"/>`,
-      `<line x1="${kx - 160}" y1="${yy}" x2="${kx + 600}" y2="${yy}" stroke="#111" stroke-width="6"/>`,
-      `<text x="${kx + 110}" y="${yy - 40}" font-size="120" fill="#111">${kz >= 0 ? "+" : "−"}${dk(Math.abs(kz) / 1000, 3)} ${label}</text>`);
-  }
-  const roomMid = intCuts.length ? (() => { const xs = [inL, ...intCuts.map((c) => c.u).sort((a, b) => a - b), inR]; let best = [inL, inR]; for (let i = 1; i < xs.length; i++) if (xs[i] - xs[i - 1] > best[1] - best[0]) best = [xs[i - 1], xs[i]]; return (best[0] + best[1]) / 2; })() : (inL + inR) / 2;
+  // Koter (højdemærker) og rumhøjde. Ligger to koter tæt, flyttes teksterne fra hinanden med en lille henvisning
+  const md0 = (FL.length ? exR : outR) + (flat ? 300 : oh) + 330, md1 = md0 + 380 * Math.max(1, tq * 0.8), kx = Math.max(exR + 900, md1 + 330 * Math.max(1, tq * 0.8)), fk = 120 * tq, fhS = m._stacked && m.floorHeight ? m.floorHeight : 0, nS = fhS ? Math.round((H + DECK) / (fhS + DECK)) : 1;
+  const fbZ = Math.min(-900, -floorT - 250) - 250, kotes = [[fbZ, "UK fundament"], [gz, "Terræn"], [0, nS > 1 ? "Gulv, stue" : "Gulv"], ...Array.from({ length: nS - 1 }, (_, k) => [(k + 1) * (fhS + DECK), `Gulv, ${k + 1}. sal`]), [H, "Rem"], ...(top > H + 200 ? [[top, flat ? "Tag" : along ? "Tag i snittet" : "Kip"]] : [])];
+  if (right.gap) kotes.push([right.gap.sill + right.gap.h, "OK åbning"], ...(right.gap.sill > 50 ? [[right.gap.sill, "UK åbning"]] : []));
+  { const S = kotes.map(([kz, label]) => ({ kz, label, y: kz })).sort((a, b) => a.kz - b.kz), afst = fk * 1.35; for (let r = 0; r < 80; r++) { let ok = true; for (let i = 1; i < S.length; i++) { const f = (afst - (S[i].y - S[i - 1].y)) / 2; if (f > 0.5) { S[i].y += f; S[i - 1].y -= f; ok = false; } } if (ok) break; }
+    for (const { kz, label, y } of S) { const yy = Y(kz), sz = 58 * tq, gulv = /^Gulv/.test(label), x1 = kx + 160 * tq, x2 = x1 + (label.length + 8) * fk * 0.55;
+      P.push(`<path d="M${(kx - sz).toFixed(0)} ${(yy - sz * 1.5).toFixed(0)} L${(kx + sz).toFixed(0)} ${(yy - sz * 1.5).toFixed(0)} L${kx.toFixed(0)} ${yy} Z" fill="${gulv ? "#111" : "#fff"}" stroke="#111" stroke-width="8"/>`,
+        `<polyline points="${(kx - 160 * tq).toFixed(0)},${yy} ${(kx + sz).toFixed(0)},${yy} ${x1.toFixed(0)},${Y(y).toFixed(0)} ${x2.toFixed(0)},${Y(y).toFixed(0)}" fill="none" stroke="#111" stroke-width="6"/>`,
+        `<text x="${(x1 + 20).toFixed(0)}" y="${(Y(y) - fk * 0.22).toFixed(0)}" font-size="${fk.toFixed(0)}" fill="#111">${Math.abs(kz) < 0.5 ? "±" : kz > 0 ? "+" : "−"}${dk(Math.abs(kz) / 1000, 3)} ${label}</text>`); } }
+  const roomMid = intCuts.length ? (() => { const xs = [inL, ...intCuts.map((c) => c.u).sort((a, b) => a - b), inR]; let best = [inL, inL]; for (let i = 1; i < xs.length; i++) if (xs[i] - xs[i - 1] > best[1] - best[0]) best = [xs[i - 1], xs[i]]; return (best[0] + best[1]) / 2; })() : (inL + inR) / 2;
   if (m._stacked && m.floorHeight) {
     // Flere etager: etagedæk tegnes mellem planerne, og hver etage får sin egen rumhøjde og kote
     const fh = m.floorHeight, nF = Math.round((H + DECK) / (fh + DECK));
     for (let k = 0; k < nF; k++) {
       const z0 = k * (fh + DECK);
-      P.push(`<text x="${roomMid.toFixed(0)}" y="${Y(z0 + fh / 2).toFixed(0)}" font-size="150" fill="#555" text-anchor="middle">${k ? k + ". sal" : "Stue"} · rumhøjde ${dk(fh / 1000, 2)} m</text>`);
+      P.push(`<text x="${roomMid.toFixed(0)}" y="${Y(z0 + fh / 2).toFixed(0)}" font-size="${(130 * tq).toFixed(0)}" fill="#555" text-anchor="middle">${k ? k + ". sal" : "Stue"} · rumhøjde ${dk(fh / 1000, 2)} m</text>`);
       if (k) P.push(`<rect x="${inL.toFixed(0)}" y="${Y(z0).toFixed(0)}" width="${(inR - inL).toFixed(0)}" height="${DECK}" fill="#d8cfbd" stroke="#111" stroke-width="10"/>`,
-        `<text x="${(inL + 250).toFixed(0)}" y="${(Y(z0) + DECK - 80).toFixed(0)}" font-size="120" fill="#111">Etagedæk ${DECK} mm</text>`,
-        `<line x1="${kx - 160}" y1="${Y(z0)}" x2="${kx + 600}" y2="${Y(z0)}" stroke="#111" stroke-width="6"/>`, `<text x="${kx + 110}" y="${Y(z0) - 40}" font-size="120" fill="#111">+${dk(z0 / 1000, 3)} ${k}. sal</text>`);
+        `<text x="${(inL + 250).toFixed(0)}" y="${(Y(z0) + DECK - 80).toFixed(0)}" font-size="120" fill="#111">Etagedæk ${DECK} mm</text>`);
     }
   } else
-  P.push(`<text x="${roomMid.toFixed(0)}" y="${Y(H / 2).toFixed(0)}" font-size="150" fill="#555" text-anchor="middle">Rumhøjde ${dk(H / 1000, 2)} m</text>`);
+  P.push(`<text x="${roomMid.toFixed(0)}" y="${Y(H / 2).toFixed(0)}" font-size="${(130 * tq).toFixed(0)}" fill="#555" text-anchor="middle">Rumhøjde ${dk(H / 1000, 2)} m</text>`);
 
+  for (const r of rum || []) P.push(`<text x="${r.u.toFixed(0)}" y="${Y(r.z).toFixed(0)}" font-size="${(130 * tq).toFixed(0)}" font-weight="700" fill="#333" text-anchor="middle">${esc(r.navn)}</text>`);
   // Udestuen ved siden af huset: gulv, glasvæg og let fladt tag i ét plan (omrids – ikke lagdelt)
   if (UD) {
     const u0 = UD.a - s.h0, u1 = UD.z - s.h0, mid = (u0 + u1) / 2, right_ = mid > (outL + outR) / 2, ind = right_ ? outR : outL, ud = right_ ? Math.max(u1, outR + 600) + 150 : Math.min(u0, outL - 600) - 150, x0 = Math.min(ind, ud), x1 = Math.max(ind, ud), g = right_ ? x1 - 150 : x0;
@@ -529,22 +557,22 @@ function snitRaa(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0 } 
   }
   // Mål: rumhøjde, isolering, kip
   const dims = [];
-  const vdim = (x, z0, z1, txt) => { dims.push(`<line x1="${x}" y1="${Y(z0)}" x2="${x}" y2="${Y(z1)}" stroke="#555" stroke-width="8"/><line x1="${x - 60}" y1="${Y(z0) + 60}" x2="${x + 60}" y2="${Y(z0) - 60}" stroke="#555" stroke-width="10"/><line x1="${x - 60}" y1="${Y(z1) + 60}" x2="${x + 60}" y2="${Y(z1) - 60}" stroke="#555" stroke-width="10"/><text x="${x - 90}" y="${Y((z0 + z1) / 2)}" font-size="150" fill="#333" text-anchor="middle" transform="rotate(-90 ${x - 90} ${Y((z0 + z1) / 2)})">${txt}</text>`); };
-  const dR = FL.length ? exR : outR; vdim(dR + 450, 0, H, `${dk(H)}`);
-  if (top > H + 200) vdim(dR + 850, 0, top, `${dk(top)}`);
-  const hdim = (x0, x1, zz, txt) => dims.push(`<line x1="${x0}" y1="${Y(zz)}" x2="${x1}" y2="${Y(zz)}" stroke="#555" stroke-width="8"/><line x1="${x0 - 50}" y1="${Y(zz) + 50}" x2="${x0 + 50}" y2="${Y(zz) - 50}" stroke="#555" stroke-width="10"/><line x1="${x1 - 50}" y1="${Y(zz) + 50}" x2="${x1 + 50}" y2="${Y(zz) - 50}" stroke="#555" stroke-width="10"/><text x="${(x0 + x1) / 2}" y="${Y(zz) - 50}" font-size="140" fill="#333" text-anchor="middle">${txt}</text>`);
+  const vdim = (x, z0, z1, txt) => { dims.push(`<line x1="${x}" y1="${Y(z0)}" x2="${x}" y2="${Y(z1)}" stroke="#555" stroke-width="8"/><line x1="${x - 60}" y1="${Y(z0) + 60}" x2="${x + 60}" y2="${Y(z0) - 60}" stroke="#555" stroke-width="10"/><line x1="${x - 60}" y1="${Y(z1) + 60}" x2="${x + 60}" y2="${Y(z1) - 60}" stroke="#555" stroke-width="10"/><text x="${x - 90}" y="${Y((z0 + z1) / 2)}" font-size="${(130 * tq).toFixed(0)}" fill="#333" text-anchor="middle" transform="rotate(-90 ${x - 90} ${Y((z0 + z1) / 2)})">${txt}</text>`); };
+  vdim(md0, 0, H, `${dk(H)}`);
+  if (top > H + 200) { vdim(md0, H, top, `${dk(top - H)}`); } vdim(md1, gz, top, `${dk(top - gz)}`);   // yderst: fra terræn til højeste punkt
+  const hdim = (x0, x1, zz, txt) => dims.push(`<line x1="${x0}" y1="${Y(zz)}" x2="${x1}" y2="${Y(zz)}" stroke="#555" stroke-width="8"/><line x1="${x0 - 50}" y1="${Y(zz) + 50}" x2="${x0 + 50}" y2="${Y(zz) - 50}" stroke="#555" stroke-width="10"/><line x1="${x1 - 50}" y1="${Y(zz) + 50}" x2="${x1 + 50}" y2="${Y(zz) - 50}" stroke="#555" stroke-width="10"/><text x="${(x0 + x1) / 2}" y="${Y(zz) - 50}" font-size="${(130 * tq).toFixed(0)}" fill="#333" text-anchor="middle">${txt}</text>`);
   hdim(outL, outR, -1500, `${dk(outR - outL)}`);
   if (AX) { const p0 = Math.min(AX.fOut, AX.hOut), p1 = Math.max(AX.fOut, AX.hOut); hdim(p0, p1, -1500, `${dk(p1 - p0)}`); }
   const ins = extL.find((l) => l.ins);
   if (ins) { const t = (ins.d / totExt) * tExt, x0 = outL + (extL.slice(0, extL.indexOf(ins)).reduce((s, l) => s + l.d, 0) / totExt) * tExt; hdim(x0, x0 + t, H - 350, `${dk(ins.d)}`); }
 
   // Henvisninger: tekster i en kolonne til venstre (væg, fundament, gulv) og til højre (tag, loft), uden overlap
-  const fs = 135, lh = 175, colL = exL - 3300, colR = exR + 2000, colW = 3000;
+  const fs = 135 * tq, lh = 175 * tq, colW = 3000 * tq, colL = exL - 300 - colW, colR = kx + 160 * tq + 22 * fk * 0.55 + 250;
   const place = (list, x, anchor) => {
     list.sort((a, b) => b.tz - a.tz);
     let nextTop = Infinity;
     return list.map((l) => {
-      const h = l.lines.length * lh + 120;
+      const h = l.lines.length * lh + 120 * tq;
       let topZ = Math.min(l.tz + h / 2, nextTop);
       nextTop = topZ - h;
       return { ...l, tx: x, anchor, topZ };
@@ -558,7 +586,7 @@ function snitRaa(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0 } 
     return `<polyline points="${l.x.toFixed(0)},${Y(l.z).toFixed(0)} ${anchorX.toFixed(0)},${anchorY.toFixed(0)}" fill="none" stroke="#111" stroke-width="6"/><circle cx="${l.x.toFixed(0)}" cy="${Y(l.z).toFixed(0)}" r="24" fill="#111"/>` +
       `<text x="${l.tx.toFixed(0)}" y="${ty.toFixed(0)}" font-size="${fs}" fill="#111">${l.lines.map((t, i) => `<tspan x="${l.tx.toFixed(0)}" dy="${i ? lh : 0}" ${i === 0 ? 'font-weight="700"' : ""}>${t}</tspan>`).join("")}</text>`;
   }).join("");
-  const lowZ = Math.min(-1800, ...placed.map((l) => l.topZ - l.lines.length * lh - 200)), highZ = Math.max(top + 1300, ...placed.map((l) => l.topZ + 300));
+  const lowZ = Math.min(-1800, ...placed.map((l) => l.topZ - l.lines.length * lh - 200)), highZ = Math.max(top + (ark ? 500 : 1300), ...placed.map((l) => l.topZ + 300));
 
   // Detaljehenvisninger: (1) fundament/sokkel og (2) tagfod – på den side uden tilbygning
   const dSide = AX && AX.dirA < 0 ? 1 : -1, fx = dSide < 0 ? outL : outR, eaveX = flat ? fx : fx + dSide * oh;
@@ -586,8 +614,8 @@ function snitRaa(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0 } 
   return `<svg xmlns="http://www.w3.org/2000/svg" class="cad-detail" viewBox="${minX.toFixed(0)} ${(-maxZ).toFixed(0)} ${(maxX - minX).toFixed(0)} ${(maxZ - minZ).toFixed(0)}" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-label="${esc(title)}">
     <defs>${defs.join("")}</defs><rect x="${minX}" y="${-maxZ}" width="${maxX - minX}" height="${maxZ - minZ}" fill="#fff"/>
     ${P.join("")}${dims.join("")}${lab}
-    <text x="${minX + 200}" y="${-maxZ + 300}" font-size="220" font-weight="700" fill="#111">${esc(title)}</text>
-    <text x="${minX + 200}" y="${-maxZ + 500}" font-size="130" fill="#555">Mål i mm · vejledende opbygning – dimensionér konstruktion og fugt efter gældende regler</text></svg>`;
+    ${ark ? "" : `<text x="${minX + 200}" y="${-maxZ + 300}" font-size="220" font-weight="700" fill="#111">${esc(title)}</text>
+    <text x="${minX + 200}" y="${-maxZ + 500}" font-size="130" fill="#555">Mål i mm · vejledende opbygning – dimensionér konstruktion og fugt efter gældende regler</text>`}</svg>`;
 }
 
 // ---------------- Mængder og pris ----------------
@@ -613,12 +641,14 @@ const PNAME = {
 export function takeoff(m, q, prices = {}) {
   const P = { ...PRICES, ...(m.prices || {}), ...prices }, b = { ...DEFAULT_BUILD, ...(m.build || {}) };
   const rows = [], add = (key, qty, waste = 1.07) => { if (!(qty > 0)) return; const mq = PNAME[key][1] === "stk" ? Math.ceil(qty * waste) : Math.ceil(qty * waste * 10) / 10; rows.push({ key, post: PNAME[key][0], mængde: mq, enhed: PNAME[key][1], pris: P[key], beløb: Math.round(mq * P[key]) }); };
-  const ext = q.extWallArea, int = q.intWallArea, foot = q.footprintArea, roofA = q.roofArea;
+  const F = typedeFlader(m), ext = q.extWallArea * (1 - F.ext), int = q.intWallArea * (1 - F.int), foot = q.footprintArea, roofA = q.roofArea;
   const L = (part) => layersOf(b, part), ins = (part) => (L(part).find((l) => l.ins)?.d || 0) / 1000;
   // Ydervæg
   if (b.ext === "hulmur") { add("mursten", ext * 72, 1.05); add("moertel_m2", ext); add("mineraluld_m3", ext * ins("ext")); add("letbeton_m2", ext); }
   else if (b.ext === "traeskelet") { add("traebeklaedning_m2", ext); add("vindspaer_m2", ext); add("traeskelet_lbm", ext / 0.6 * 1.25); add("mineraluld_m3", ext * (ins("ext") + 0.045)); add("dampspaerre_m2", ext); add("gips_m2", ext * 2); }
   else { add("puds_m2", ext); add("eps_m3", ext * ins("ext")); add("letbeton_m2", ext); }
+  // Vægge med egen type: materialerne regnes lag for lag
+  for (const p of ["ext", "int"]) { const L2 = F.typer.filter((x) => x.del === p), sum = L2.reduce((s, x) => s + x.areal, 0), mål = (p === "ext" ? q.extWallArea : q.intWallArea) * F[p]; for (const x of L2) for (const r of typeMaterialer(x.t)) { const key = "vt_" + r.mat, mq = Math.ceil(((r.maengde * x.areal * mål) / Math.max(0.01, sum)) * 1.07 * 10) / 10, pris = Math.round(P[key] ?? r.pris); if (mq > 0) rows.push({ key, post: r.navn, mængde: mq, enhed: r.enhed, pris, beløb: Math.round(mq * pris) }); } }
   add("fundament_lbm", q.perimeter, 1.0);
   // Indervægge
   add("gips_m2", int * 2); add("traeskelet_lbm", int / 0.6 * 1.25); add("mineraluld_m3", int * 0.07);

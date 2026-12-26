@@ -276,6 +276,7 @@ export const CHAT_FUNCTIONS = [
 
   // Byggeri
   { cat: "Byggeri", id: "drawing", kind: "ask", icon: "cube", label: "Plantegning", sub: "Tegnes i chatten", text: "Tegn et hus på ", perm: "tegning" },
+  { cat: "Byggeri", id: "lab", kind: "view", icon: "gear", label: "Engineering Lab", sub: "Gear, stål, spær, løftebuk: 3D, beregning og tegninger", perm: "tegning" },
   { cat: "Byggeri", id: "tegning", kind: "view", icon: "cube", label: "CAD-tegning", sub: "2D, 3D, DXF, IFC", perm: "tegning" },
   { cat: "Byggeri", id: "print3d", kind: "view", icon: "box", label: "3D-print", sub: "Foto → model, STL" },
   { cat: "Byggeri", id: "know", kind: "view", icon: "book", label: "Viden", sub: "BR18 og dine dokumenter", perm: "know" },
@@ -308,6 +309,7 @@ export const CHAT_FUNCTIONS = [
   { cat: "Web, apps og kode", id: "artifact", kind: "ask", icon: "layers", label: "Byg en side live", sub: "Vises ved siden af chatten", text: "Byg en side der " },
   { cat: "Web, apps og kode", id: "images", kind: "view", icon: "image", label: "Billeder", sub: "Redigér, beskær og komprimér" },
   { cat: "Research", id: "intel_research", kind: "ask", icon: "globe", label: "Grundig research", sub: "Mange kilder med kildekontrol", text: "Lav grundig research om " },
+  { cat: "Research", id: "teknik", kind: "view", icon: "gear", label: "Teknik", sub: "Genkend, forstå og reparér en ting" },
   { cat: "Research", id: "intel", kind: "view", icon: "compass", label: "Intelligence Center", sub: "Rapporter og vidensgraf" },
 
   // Agenter og Jarvis

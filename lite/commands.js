@@ -9,11 +9,11 @@
 
 const VIEWS = {
   dag: "dag", "min dag": "dag", "din dag": "dag", dagen: "dag", hjem: "home", forside: "home", overblik: "home", chat: "chat", samtale: "chat", opgaver: "tasks", opgave: "tasks",
-  tegning: "tegning", tegninger: "tegning", cad: "tegning", kode: "code", kodeværksted: "code", webstudie: "code", webstudiet: "code", hjemmeside: "code", hjemmesider: "code", viden: "know",
+  "engineering lab": "lab", ingeniørlab: "lab", tegning: "tegning", tegninger: "tegning", cad: "tegning", kode: "code", kodeværksted: "code", webstudie: "code", webstudiet: "code", hjemmeside: "code", hjemmesider: "code", viden: "know",
   vidensbase: "know", firma: "firma", administration: "firma", agenter: "agents", agent: "agents", konto: "account",
   seo: "seo", "seo-tjek": "seo", billeder: "images", billedredigering: "images", billedstudie: "images", fotos: "images", møde: "meeting", møder: "meeting", genveje: "shortcuts", stemme: "voice", tale: "voice",
   telefon: "telefon", telefonen: "telefon", "call center": "telefon", callcenter: "telefon", ringeliste: "telefon",
-  jobsøgning: "job", job: "job", youtube: "youtube", "youtube-studie": "youtube", youtubestudie: "youtube", ansøgninger: "job", research: "intel", intelligence: "intel", indbakke: "indbakke", forbindelser: "forbindelser", live: "live", kontrolcenter: "command", "command center": "command", kommandocenter: "command", system: "system", systemstatus: "system", "system-status": "system", "live-overblik": "live", dokumenter: "docs", ejendomme: "ejendomme", "mine ejendomme": "ejendomme", bolig: "bolig", animationer: "animationer", regninger: "bills", rutiner: "routines", computer: "computer", indstillinger: "more", brugere: "users", status: "status",
+  jobsøgning: "job", job: "job", youtube: "youtube", "youtube-studie": "youtube", youtubestudie: "youtube", ansøgninger: "job", teknik: "teknik", teknisk: "teknik", reservedele: "teknik", research: "intel", intelligence: "intel", indbakke: "indbakke", forbindelser: "forbindelser", live: "live", kontrolcenter: "command", "command center": "command", kommandocenter: "command", system: "system", systemstatus: "system", "system-status": "system", "live-overblik": "live", dokumenter: "docs", ejendomme: "ejendomme", "mine ejendomme": "ejendomme", bolig: "bolig", animationer: "animationer", regninger: "bills", rutiner: "routines", computer: "computer", indstillinger: "more", brugere: "users", status: "status",
   home: "home", tasks: "tasks", knowledge: "know", agents: "agents", account: "account", meeting: "meeting",
 };
 const DAYS = ["søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"];

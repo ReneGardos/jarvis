@@ -251,7 +251,7 @@ export const dataAccess = () => api("/api/auth/data-access");
 
 /** Gør en brugers dataeksport læsbar: samlinger fra appen (synkroniseret) + serverens egne tabeller. Ren funktion. */
 export const DATA_LABEL = { conversations: "Samtaler", tasks: "Opgaver", memories: "Minder", knowledge: "Viden", projects: "Kodeprojekter",
-  folders: "Mapper", cadProjects: "Tegninger", runs: "Manager-kørsler", meetings: "Møder", bills: "Regninger", profile: "Profil",
+  folders: "Mapper", cadProjects: "Tegninger", lab: "Engineering Lab", runs: "Manager-kørsler", meetings: "Møder", bills: "Regninger", profile: "Profil",
   "business.customers": "Kunder", "business.employees": "Medarbejdere", "business.jobs": "Firma-opgaver", "business.invoices": "Fakturaer",
   "business.companies": "Firmaer", "business.quotes": "Tilbud", "business.expenses": "Udgifter" };
 export function summarizeUserData(exp) {
@@ -294,6 +294,15 @@ export const apps = {
   setup: () => api("/api/apps/setup"),
   files: (repo) => api(`/api/apps/${repoPath(repo)}/files`, { ...SLOW }),
   push: (repo, files, del = [], message = "") => api(`/api/apps/${repoPath(repo)}/push`, { method: "POST", body: { files, delete: del, message }, ...SLOW }),
+};
+
+// Beskeder fra kontaktformularer på dine udgivne hjemmesider
+export const siteforms = {
+  list: () => api("/api/siteforms"),
+  create: (name) => api("/api/siteforms", { method: "POST", body: { name } }),
+  read: (id) => api(`/api/siteforms/${encodeURIComponent(id)}/read`, { method: "POST" }),
+  remove: (id) => api(`/api/siteforms/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  removeMessage: (id, mid) => api(`/api/siteforms/${encodeURIComponent(id)}/messages/${encodeURIComponent(mid)}`, { method: "DELETE" }),
 };
 
 // Selvudvikling: Jarvis ændrer sin egen kode på en gren med en pull request. Kald kan tage et par minutter.

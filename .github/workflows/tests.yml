@@ -43,7 +43,7 @@ jobs:
           pip install playwright==1.49.1
           python -m playwright install --with-deps chromium
       - name: Tegning (CAD) – telefon, iPad, delt skærm og computer med rigtig 3D (øer overlapper ikke, tegn væg, design i 3D, drejning)
-        run: python lite/tests/tegning_ui.py && python lite/tests/cadnav_ui.py
+        run: python lite/tests/tegning_ui.py && python lite/tests/cadnav_ui.py && python lite/tests/vaegtyper_ui.py && python lite/tests/omgivelser_ui.py
       - name: Tegning – fra adresse, luftfoto, markering rettes ind og grunden som ark (telefon, iPad og computer)
         run: python lite/tests/luft_ui.py
   # Filerne kontrolleres af de rigtige programmer: IfcOpenShell (BIM), ezdxf (CAD), openpyxl (Excel) og pypdf
@@ -64,6 +64,24 @@ jobs:
         run: |
           python -m playwright install --with-deps chromium
           python lite/tests/arkitekt_ui.py
+  # Engineering Lab: filerne læst af OpenCascade, ezdxf, openpyxl og pypdf, og hele forløbet i browseren med rigtig 3D
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: STEP, DXF, Excel og PDF læst af uafhængige programmer
+        run: |
+          pip install cadquery-ocp ezdxf openpyxl pypdf playwright==1.49.1
+          python lite/tests/lab_filer.py
+      - name: Engineering Lab i browseren (chat → gearkasse → skil ad → ret → tegninger → filer; computer, iPad og telefon)
+        run: |
+          python -m playwright install --with-deps chromium
+          python lite/tests/lab_ui.py
   # De fotorealistiske billeder regnes af den rigtige Blender (små og hurtige) og kan hentes som artefakt
   foto:
     runs-on: ubuntu-latest
@@ -75,12 +93,17 @@ jobs:
         with: { node-version: 22 }
       - name: Hent Blender
         run: |
-          set -o pipefail   # blender.org afviser en gang imellem: prøv igen med pause
-          curl() { for n in 1 2 3 4 5 6; do command curl "$@" && return 0; sleep $((n * 20)); done; return 1; }
+          set -o pipefail   # blender.org afviser en gang imellem: prøv igen, og skift til spejlet, som blender.org selv henviser til
+          hent() { for n in 1 2 3 4; do for B in https://download.blender.org/release https://mirror.clarkson.edu/blender/release; do curl -fsSL --max-time 600 -o "$2" "$B/$1" && return 0; done; sleep $((n * 20)); done; return 1; }
           sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libxkbcommon0 libsm6 libice6
-          B=https://download.blender.org/release; G=${{ matrix.blender }}
-          [ "$G" = nyeste ] && G=$(curl -fsSL $B/ | grep -oE 'Blender[0-9]+\.[0-9]+/' | tr -d 'Blender/' | sort -V | uniq | while read g; do curl -fsSL "$B/Blender$g/" | grep -q "blender-$g\.[0-9]*-linux-x64.tar.xz" && echo $g; done | tail -1)
-          V=$(curl -fsSL "$B/Blender$G/" | grep -oE "blender-$G\.[0-9]+-linux-x64" | grep -oE "$G\.[0-9]+" | sort -V | tail -1); echo "Blender $V"; curl -fsSL -o /tmp/b.tar.xz "https://download.blender.org/release/Blender${V%.*}/blender-$V-linux-x64.tar.xz" && tar xJf /tmp/b.tar.xz -C /tmp && mv /tmp/blender-$V-linux-x64 /tmp/blender
+          G=${{ matrix.blender }}; V=
+          udgave() { hent "Blender$1/" /tmp/g.html && { grep -oE "blender-$1\.[0-9]+-linux-x64\.tar\.xz" /tmp/g.html || true; } | grep -oE "$1\.[0-9]+" | sort -V | tail -1; }
+          if [ "$G" = nyeste ]; then   # nyeste først; en version uden færdig Linux-udgave springes over
+            hent "" /tmp/alle.html
+            for g in $(grep -oE 'Blender[0-9]+\.[0-9]+/' /tmp/alle.html | tr -d 'Blender/' | sort -Vr | uniq); do V=$(udgave "$g" || true); [ -n "$V" ] && break; done
+          else V=$(udgave "$G"); fi
+          [ -n "$V" ]; echo "Blender $V"
+          hent "Blender${V%.*}/blender-$V-linux-x64.tar.xz" /tmp/b.tar.xz && tar xJf /tmp/b.tar.xz -C /tmp && mv /tmp/blender-$V-linux-x64 /tmp/blender
       - run: pip install pillow && python lite/tests/foto_blender.py /tmp/blender/blender /tmp/foto
       - uses: actions/upload-artifact@v4
         if: always()
@@ -122,6 +145,8 @@ jobs:
         run: python lite/tests/sync_chat_ui.py
       - name: Samtalemenuen (uddrag, filter, søgning, omdøb, vælg flere, fortryd, eksport)
         run: python lite/tests/drawer_ui.py
+      - name: Jarvis leder i tidligere samtaler (chatten og den store søgning)
+        run: python lite/tests/husk_ui.py
       - name: Browsertest – gratis billeder i chat og Billeder
         run: python lite/tests/imagegen_ui.py
       - name: Dokumenter i chatten (Word/Excel læses, analyseres, opfølgning henter de relevante dele)
@@ -188,6 +213,8 @@ jobs:
         run: |
           pip install playwright==1.49.1 pillow pypdf
           python -m playwright install --with-deps chromium
+      - name: Teknik – billede, undersøgelse, dele, 3D, fejl og viden (telefon, iPad og computer)
+        run: python lite/tests/teknik_ui.py
       - name: Konti med et login (Google, GitHub, flere konti)
         run: python lite/tests/accounts_ui.py
       - name: Indstillinger i browseren

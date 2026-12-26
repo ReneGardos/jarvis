@@ -38,6 +38,30 @@ export function applyLayout(defaults, layout = {}) {
   return result.map((c) => ({ cat: c.cat, items: c.items.filter((i) => !hidden.has(i.tool)) })).filter((c) => c.items.length || c.cat === "Mine genveje" && (layout.custom || []).length);
 }
 
+/** Webstudiet hed før "Kode" og kunne ligge skjult eller langt nede i en menu, brugeren selv har indrettet: sæt det øverst ÉN gang.
+ *  Bagefter bestemmer brugeren igen selv. Ren funktion (muterer layout); returnerer true, hvis noget blev ændret. */
+export function pinWebstudio(layout, cat = "Web og apps", tool = "code") {
+  if (layout.webPinned) return false;
+  layout.webPinned = true;
+  layout.hidden = (layout.hidden || []).filter((t) => t !== tool);
+  for (const k of Object.keys(layout.order || {})) layout.order[k] = layout.order[k].filter((t) => t !== tool);
+  if (layout.order?.[cat]) layout.order[cat].unshift(tool);
+  if (layout.catOrder?.length) layout.catOrder = [cat, ...layout.catOrder.filter((c) => c !== cat)];
+  return true;
+}
+
+/** Teknik fik sin egen del i menuen. Har brugeren selv indrettet menuen, ligger den gamle knap gemt et andet sted: saml den ÉN gang i den nye del,
+ *  lige under Web og apps. Bagefter bestemmer brugeren igen selv. Ren funktion (muterer layout). */
+export function pinTeknik(layout, cat = "Teknik og reparation", tools = ["teknik", "teknikfejl", "teknikviden"]) {
+  if (layout.teknikPinned) return false;
+  layout.teknikPinned = true;
+  layout.hidden = (layout.hidden || []).filter((t) => !tools.includes(t));
+  for (const k of Object.keys(layout.order || {})) layout.order[k] = layout.order[k].filter((t) => !tools.includes(t));
+  if (layout.order) delete layout.order[cat];
+  if (layout.catOrder?.length) { const o = layout.catOrder.filter((c) => c !== cat); o.splice(o[0] === "Web og apps" ? 1 : 0, 0, cat); layout.catOrder = o; }
+  return true;
+}
+
 /** Flyt et værktøj til en kategori/position. Gemmer hele rækkefølgen for de berørte kategorier. Ren funktion (muterer layout). */
 export function moveTool(layout, current, tool, toCat, toIndex) {
   layout.order ||= {};
@@ -62,12 +86,13 @@ export function makeShortcut({ label, sub = "", kind, value }) {
 export const DOCK_DEFAULT = ["home", "chat", "agents"];
 export const DOCK_CHOICES = { home: ["home", "Hjem"], chat: ["chat", "Chat"], agents: ["bot", "Agenter"], tasks: ["calendar", "Opgaver"], firma: ["spray", "Firma"],
   tegning: ["cube", "Tegning"], bolig: ["home", "Bolig"], ejendomme: ["building", "Ejendomme"], know: ["book", "Viden"], mail: ["send", "Mail"], routines: ["repeat", "Rutiner"],
-  company: ["briefcase", "HQ"], bills: ["tag", "Regninger"], job: ["send", "Job"], telefon: ["headset", "Telefon"] };
+  company: ["briefcase", "HQ"], code: ["code", "Webstudie"], bills: ["tag", "Regninger"], job: ["send", "Job"], telefon: ["headset", "Telefon"], teknik: ["gear", "Teknik"] };
 
 // ---------------- DOM ----------------
 export function initMenu({ openTool, go, icon }) {
   const sheet = $("#sheet"); if (!sheet) return;
   DEFAULTS ||= readDefaults(sheet);
+  if ([pinWebstudio(L()), pinTeknik(L())].some(Boolean)) save("settings");
   renderSheet({ openTool, go, icon });
   renderDock({ icon });
 }

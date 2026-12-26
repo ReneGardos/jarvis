@@ -18,6 +18,27 @@ export function combineDoc(foerst = {}, anden = {}) {
 /** Fjernede firmaer fra begge enheder lægges sammen, så et firma, du har fjernet ét sted, ikke dukker op igen. */
 export const combineLeadprofil = (a = {}, b = {}) => ({ ...combineDoc(a, b), afvist: [...new Set([...(a.afvist || []), ...(b.afvist || [])])].slice(-1000) });
 
+// Webstudie-projekter: versioner bliver på enheden (20 fulde kopier fylder for meget), og store billeder sendes ikke.
+// "mangler" fortæller de andre enheder, hvilke billeder der findes et andet sted – så de aldrig forsvinder i stilhed.
+const stor = (v) => typeof v === "string" && v.length > 20000 && v.startsWith("data:");
+export function slimProject(p) {
+  if (!p?.files) return p;
+  const { checkpoints, redo, mangler, ...rest } = p, lack = new Set((mangler || []).filter((k) => p.files[k] == null));
+  const uden = (o) => Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => (stor(v) ? (o === p.files && lack.add(k), false) : true)));
+  rest.files = uden(p.files); if (p.published) rest.published = uden(p.published);
+  if (lack.size) rest.mangler = [...lack].sort();
+  return rest;
+}
+export function fullProject(p, local) {
+  if (!p?.files || !local?.files) return p;
+  const out = { ...p, files: { ...p.files } };
+  for (const k of ["checkpoints", "redo"]) if (local[k]) out[k] = local[k];
+  if (p.published) { out.published = { ...p.published }; for (const [k, v] of Object.entries(local.published || {})) if (stor(v)) out.published[k] ??= v; }
+  const rest = []; for (const k of p.mangler || []) { if (out.files[k] != null) continue; if (local.files[k] != null) out.files[k] = local.files[k]; else rest.push(k); }
+  delete out.mangler; if (rest.length) out.mangler = rest;
+  return out;
+}
+
 /** Samlinger der synkroniseres. Lokale indstillinger, lokale brugerprofiler (PIN-koder) og cache følger ikke med. */
 export const COLLECTIONS = {
   tasks: { get: (s) => s.tasks, set: (s, v) => { s.tasks = v; }, key: "tasks" },
@@ -25,7 +46,7 @@ export const COLLECTIONS = {
   memories: { get: (s) => s.memories, set: (s, v) => { s.memories = v; }, key: "memories" },
   knowledge: { get: (s) => (s.knowledge || []).filter((k) => k.kind !== "seed"),
     set: (s, v) => { s.knowledge = [...(s.knowledge || []).filter((k) => k.kind === "seed"), ...v]; }, key: "knowledge" },
-  projects: { get: (s) => s.projects, set: (s, v) => { s.projects = v; }, key: "projects" },
+  projects: { get: (s) => (s.projects || []).map(slimProject), set: (s, v) => { const h = new Map((s.projects || []).map((p) => [p?.id, p])); s.projects = v.map((p) => fullProject(p, h.get(p?.id))); }, key: "projects" },
   folders: { get: (s) => s.folders, set: (s, v) => { s.folders = v; }, key: "folders" },
   cadProjects: { get: (s) => s.cadProjects, set: (s, v) => { s.cadProjects = v; }, key: "cadProjects" },
   runs: { get: (s) => s.runs, set: (s, v) => { s.runs = v; }, key: "runs" },
@@ -33,6 +54,7 @@ export const COLLECTIONS = {
   bills: { get: (s) => s.bills, set: (s, v) => { s.bills = v; }, key: "bills" },
   cases: { get: (s) => s.cases, set: (s, v) => { s.cases = v; }, key: "cases" },
   ansog: { get: (s) => s.ansog, set: (s, v) => { s.ansog = v; }, key: "ansog" },
+  lab: { get: (s) => s.lab || [], set: (s, v) => { s.lab = v; }, key: "lab" },
   estates: { get: (s) => s.estates, set: (s, v) => { s.estates = v; }, key: "estates" },
   "business.customers": { get: (s) => s.business?.customers, set: (s, v) => { s.business.customers = v; }, key: "business" },
   "business.employees": { get: (s) => s.business?.employees, set: (s, v) => { s.business.employees = v; }, key: "business" },
@@ -275,7 +297,7 @@ export async function syncAll(deps) {
 }
 
 // ---------------- Gendan fra sikkerhedskopi (serveren gemmer den forrige udgave, når meget forsvinder på én gang) ----------------
-export const NAVNE = { tasks: "Opgaver", conversations: "Samtaler", cadDrawings: "Tegninger og huse", bord: "Bordet", memories: "Minder", knowledge: "Viden", projects: "Projekter", folders: "Mapper", cadProjects: "Tegninger", runs: "Agentopgaver", meetings: "Møder", bills: "Regninger", cases: "Juridiske sager",
+export const NAVNE = { lab: "Engineering Lab", tasks: "Opgaver", conversations: "Samtaler", cadDrawings: "Tegninger og huse", bord: "Bordet", memories: "Minder", knowledge: "Viden", projects: "Projekter", folders: "Mapper", cadProjects: "Tegninger", runs: "Agentopgaver", meetings: "Møder", bills: "Regninger", cases: "Juridiske sager",
   ansog: "Ansøgninger", estates: "Ejendomme", alerts: "Kursalarmer", invest: "Investering", investhist: "Investering – historik", profile: "Profil", leads: "Leads", leadprofil: "Lead-indstillinger", jobsoeg: "Jobprofil", "business.customers": "Kunder", "business.employees": "Medarbejdere", "business.jobs": "Job",
   "business.invoices": "Fakturaer", "business.companies": "Firmaer", "business.quotes": "Tilbud", "business.expenses": "Udgifter" };
 
