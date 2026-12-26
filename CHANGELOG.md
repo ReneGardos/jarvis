@@ -1,5 +1,18 @@
 # Changelog
 
+## v418 – 3D-værksted: 3D-print bygget om fra bunden
+
+- **Chat, der bygger:** beskriv en ting, så vokser den frem på printpladen, mens Jarvis bygger. Ret bagefter med ord: "gør finnerne blå", "lav to skruehuller på 4 mm", "flyt hjulene 5 mm op". Det meste sker uden AI og med det samme. Du kan også spørge: "hvad koster den?", "skal den have støtte?".
+- **Tryk på en del og ret kun den:** træk den på plads med fingeren, skift farve, størrelse og runde kanter, kopiér, eller brug den som hul. "Den" i chatten betyder den valgte del.
+- **Din egen printer:** vælg model eller egne mål. Pladen vises i rigtig størrelse, og tjekket siger til, hvis modellen er for stor, kan vælte, er i løse stykker eller skal støttes – med en knap, der retter det.
+- **Lag for lag:** se printet blive afspillet, og se med rødt, hvor der skal støtte til. "Find bedste side" vender modellen, så den er nemmest at printe.
+- **Pris, vægt og tid** efter materiale, fyld, lag og din egen kilopris.
+- **Billeder i chatten:** byg tingen på billedet, eller lav relief, lysbillede eller silhuet.
+- **Samling:** gem modeller med billede (følger med til dine andre enheder), otte skabeloner med dine mål og over 30 færdige ting.
+- **Fortryd og gendan,** og "Gå tilbage hertil" ved hvert svar. 3MF med farver og STL.
+- Den gamle model fra "Med ord" er flyttet med. `print3d-words.js` er fjernet.
+- Kode: `lite/print3d-core.js` (regler), `lite/print3d-view.js` (scenen), `lite/print3d.js`, `lite/print3d.css`.
+
 ## Boligcases: tryk ind på hver case, hurtig eller detaljeret søgning, tabscases for sig (app v417)
 
 - **Tryk på en bolig** for at se hele regnestykket: udbudspris, værdi i dag, renovering, handelsomkostninger, salgspris, fortjeneste, margin og maks. bud. Derunder fakta, byggeret, link til annoncen og knapperne Regn casen, Handlingsplan og Ejendomsdata.

@@ -1,0 +1,134 @@
+// Scenen i 3D-værkstedet: printpladen i rigtig størrelse, modellen, tryk på en del, træk den på plads, røde flader, der skal støttes,
+// og afspilning lag for lag. mountStage(box, { pick, moved, tilt }) → styring af scenen. Tegner kun, når noget ændrer sig.
+import { normals } from "./form3d-view.js";
+import { lagStreger } from "./print3d-core.js";
+
+const THREE_URL = "./vendor/three.module.min.js"; // r160, MIT – ligger i appen, så 3D virker uden net
+const lin = (h) => [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+const dk = (v) => (v >= 100 ? (v / 10).toFixed(1).replace(".0", "").replace(".", ",") + " cm" : v.toFixed(v < 10 ? 1 : 0).replace(".0", "").replace(".", ",") + " mm");
+export const VIEWS = { skraa: [-0.62, 0.42], for: [0, 0.04], side: [Math.PI / 2, 0.04], top: [0, 1.5], bag: [Math.PI, 0.3], under: [-0.6, -0.55] };
+
+export async function mountStage(box, on = {}) {
+  const T = await import(/* @vite-ignore */ THREE_URL), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const R = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); R.setPixelRatio(Math.min(2, devicePixelRatio || 1)); R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.08; R.localClippingEnabled = true; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
+  const el = R.domElement; el.className = "p3-gl"; el.tabIndex = 0; el.setAttribute("role", "img"); el.setAttribute("aria-label", "3D-model. Træk for at dreje, tryk på en del for at vælge den. Piletaster drejer, plus og minus zoomer."); box.prepend(el);
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(30, 1, 1, 8000), plate = new T.Group(), body = new T.Group(), maal = new T.Group(), spor = new T.Group(), ghost = new T.Group(); scene.add(plate, body, maal, spor, ghost);
+  { // blødt studielys, som spejler sig i modellen
+    const pm = new T.PMREMGenerator(R), st = new T.Scene(); st.background = new T.Color(0x323a44); const lamp = (x, y, z, w, h, k, c = 0xffffff) => { const l = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(k), side: T.DoubleSide })); l.position.set(x, y, z); l.lookAt(0, 0, 0); st.add(l); };
+    lamp(0, 9, 2, 9, 6, 6); lamp(-9, 3, 4, 3, 8, 5, 0xcfe6ff); lamp(9, 4, -3, 3, 8, 3.4, 0xffe2c2); lamp(0, 1, 10, 10, 2, 1.2); scene.environment = pm.fromScene(st, 0.03).texture; pm.dispose();
+  }
+  const sun = new T.DirectionalLight(0xffffff, 2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.35; sun.shadow.radius = 4; scene.add(sun, sun.target, new T.HemisphereLight(0xdcecff, 0x2a2018, 0.4));
+  const S = { yaw: -0.62, pitch: 0.42, zoom: 1, pan: [0, 0], to: null, spin: false, m: null, valgt: new Set(), mode: "farver", z: null, bed: [256, 256, 256], dead: false, raf: 0, last: 0, grow: 0, ty: 30, base: 400, play: 0 };
+  const clip = new T.Plane(new T.Vector3(0, -1, 0), 1e6), labels = document.createElement("div"); labels.className = "p3-labels"; labels.setAttribute("aria-hidden", "true"); box.appendChild(labels);
+  const wipe = (g) => { g.traverse((x) => { x.geometry?.dispose(); x.material?.map?.dispose(); x.material?.dispose(); }); g.clear(); };
+  const wake = () => { if (!S.raf && !S.dead) { S.last = 0; S.raf = requestAnimationFrame(loop); } };
+  let mesh = null, bag = null, base = null, skade = null, hoved = null, vej = null;
+
+  // ---------- Printpladen ----------
+  function bed(size, navn = "", fits = true) {
+    const key = size.join() + navn + fits; if (S.bedKey === key) return; S.bedKey = key; S.bed = size; wipe(plate); const [w, d, h] = size, px = 1024 / Math.max(w, d), cv = document.createElement("canvas"), c = cv.getContext("2d"); cv.width = Math.round(w * px); cv.height = Math.round(d * px);
+    c.fillStyle = "#4a3c2a"; c.fillRect(0, 0, cv.width, cv.height); let r = 7; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 26000; i++) { c.fillStyle = rnd() > 0.5 ? "rgba(255,214,150,.075)" : "rgba(0,0,0,.12)"; c.fillRect(rnd() * cv.width, rnd() * cv.height, 1.6, 1.6); }
+    for (let v = 0; v <= Math.max(w, d) / 2; v += 10) for (const s of v ? [-1, 1] : [1]) { const big = v % 50 === 0; c.strokeStyle = big ? "rgba(255,226,178,.34)" : "rgba(255,226,178,.11)"; c.lineWidth = big ? 1.8 : 1; c.beginPath(); if (v <= w / 2) { const x = (w / 2 + s * v) * px; c.moveTo(x, 0); c.lineTo(x, cv.height); } if (v <= d / 2) { const y = (d / 2 + s * v) * px; c.moveTo(0, y); c.lineTo(cv.width, y); } c.stroke(); }
+    c.fillStyle = "rgba(255,232,196,.62)"; c.font = `600 ${7.5 * px}px system-ui, sans-serif`; c.textAlign = "left"; c.fillText(navn, 7 * px, cv.height - 6 * px); c.textAlign = "right"; c.font = `500 ${6 * px}px system-ui, sans-serif`; c.fillText(`${w} × ${d} mm`, cv.width - 7 * px, cv.height - 6 * px);
+    const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; const top = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshStandardMaterial({ map: t, roughness: 0.62, metalness: 0.25, envMapIntensity: 0.55 })); top.rotation.x = -Math.PI / 2; top.position.y = -0.05; top.receiveShadow = true; plate.add(top);
+    const kant = new T.Mesh(new T.BoxGeometry(w + 3, 3, d + 3), new T.MeshStandardMaterial({ color: 0x1c1a18, roughness: 0.5, metalness: 0.5 })); kant.position.y = -1.7; plate.add(kant);
+    const g = new T.EdgesGeometry(new T.BoxGeometry(w, h, d)), ram = new T.LineSegments(g, new T.LineBasicMaterial({ color: fits ? 0x8fa3b5 : 0xff6a5c, transparent: true, opacity: fits ? 0.16 : 0.75, toneMapped: false })); ram.position.y = h / 2; plate.add(ram); wake();
+  }
+
+  // ---------- Modellen ----------
+  const mal = () => {
+    if (!mesh) return; const m = S.m, C = mesh.geometry.attributes.color.array, cache = new Map(), any = S.valgt.size > 0, stoette = S.mode === "støtte", N = m.tri.length / 3;
+    for (let i = 0; i < N; i++) {
+      const h = m.col[i]; let c = cache.get(h); if (!c) cache.set(h, (c = lin(h))); let [r, g, b] = c;
+      if (stoette) { const a = skade[i]; if (a > 0) { r = 3.2; g = 0.5 * (1 - a) + 0.06; b = 0.05; } else { const l = (r + g + b) / 3; r = 0.22 + l * 0.3; g = 0.25 + l * 0.3; b = 0.28 + l * 0.3; } }
+      else if (any) { if (S.valgt.has(m.own[i])) { r = r * 0.3 + 0.02; g = g * 0.3 + 0.42; b = b * 0.3 + 0.72; } else { r *= 0.45; g *= 0.45; b *= 0.45; } }
+      for (let k = 0; k < 3; k++) { C[i * 9 + k * 3] = r; C[i * 9 + k * 3 + 1] = g; C[i * 9 + k * 3 + 2] = b; }
+    }
+    mesh.geometry.attributes.color.needsUpdate = true; wake();
+  };
+  function set(m, { grow = false, fit = false } = {}) {
+    wipe(body); wipe(ghost); mesh = bag = null; const før = S.m; S.m = m; if (!m) { wipe(maal); labels.innerHTML = ""; wipe(spor); hoved = null; wake(); return; }
+    const n = m.tri.length, P = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const v = m.tri[i] * 3; P[i * 3] = m.pos[v]; P[i * 3 + 1] = m.pos[v + 2]; P[i * 3 + 2] = -m.pos[v + 1]; } base = P.slice();
+    const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(P, 3)); g.setAttribute("normal", new T.BufferAttribute(normals(m), 3)); g.setAttribute("color", new T.BufferAttribute(new Float32Array(n * 3), 3));
+    skade = new Float32Array(n / 3); for (let i = 0; i < n / 3; i++) { const o = i * 9, u = [P[o + 3] - P[o], P[o + 4] - P[o + 1], P[o + 5] - P[o + 2]], w = [P[o + 6] - P[o], P[o + 7] - P[o + 1], P[o + 8] - P[o + 2]], y = u[2] * w[0] - u[0] * w[2], l = Math.hypot(u[1] * w[2] - u[2] * w[1], y, u[0] * w[1] - u[1] * w[0]) || 1, q = -y / l; if (q > 0.72 && Math.min(P[o + 1], P[o + 4], P[o + 7]) > 0.5) skade[i] = (q - 0.72) / 0.28 + 0.01; }
+    const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0, envMapIntensity: 0.9, clippingPlanes: [clip], side: T.DoubleSide });
+    mat.onBeforeCompile = (s) => { s.uniforms.uLag = mat.userData.lag = { value: S.z === null ? 0 : S.lagH || 0.2 }; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying float vH;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvH = position.y;"); s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vH; uniform float uLag;").replace("#include <color_fragment>", "#include <color_fragment>\nif (uLag > 0.0) { float q = vH / uLag, w = fwidth(q); diffuseColor.rgb *= 1.0 - 0.34 * smoothstep(0.55, 0.1, w) * smoothstep(0.28, 0.5, abs(fract(q) - 0.5)); if (!gl_FrontFacing) diffuseColor.rgb *= 0.55; }"); };
+    mesh = new T.Mesh(g, mat); mesh.castShadow = mesh.receiveShadow = true; body.add(mesh); mal();
+    const [a, b, c] = m.size, big = Math.max(a, b, c); sun.position.set(big * 0.9, c + big * 1.7, big * 1.2); sun.target.position.set(0, c / 2, 0); Object.assign(sun.shadow.camera, { left: -big * 1.3, right: big * 1.3, top: big * 1.3, bottom: -big * 1.3, near: 1, far: big * 6 }); sun.shadow.camera.updateProjectionMatrix();
+    dims(); if (S.z !== null) lag(Math.min(S.z, c)); if (!før || fit || Math.abs(Math.max(...før.size) / big - 1) > 0.35) ramme(!før); if (grow && !calm) S.grow = performance.now(); wake();
+  }
+  function ramme(nu) { const s = S.m?.size || [90, 90, 60]; S.goal = { ty: s[2] / 2, base: (Math.hypot(...s) * 0.5) / Math.sin((30 * Math.PI) / 360) * 1.12 + 26 }; if (nu || calm) { S.ty = S.goal.ty; S.base = S.goal.base; S.goal = null; } S.zoom = 1; S.pan = [0, 0]; wake(); }
+
+  // ---------- Mål omkring modellen ----------
+  let mærker = [];
+  function dims() {
+    wipe(maal); labels.innerHTML = ""; mærker = []; if (!S.m || !S.dims) return; const [a, b, c] = S.m.size, o = Math.max(6, Math.max(a, b, c) * 0.09), V = (...v) => new T.Vector3(...v), mt = new T.LineBasicMaterial({ color: 0xffd98a, toneMapped: false, transparent: true, opacity: 0.85 });
+    const line = (A, B, up, t, k) => { const q = [A, B], tick = up.clone().multiplyScalar(o * 0.22); for (const p of [A, B]) q.push(p.clone().add(tick), p.clone().sub(tick)); maal.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(q), mt)); const d = document.createElement("span"); d.textContent = t; d.dataset.k = k; labels.appendChild(d); mærker.push([A.clone().add(B).multiplyScalar(0.5), d]); };
+    line(V(-a / 2, 0.4, b / 2 + o), V(a / 2, 0.4, b / 2 + o), V(0, 0, 1), dk(a), "b"); line(V(a / 2 + o, 0.4, b / 2), V(a / 2 + o, 0.4, -b / 2), V(1, 0, 0), dk(b), "d"); line(V(-a / 2 - o, 0, b / 2), V(-a / 2 - o, c, b / 2), V(1, 0, 0), dk(c), "h");
+  }
+
+  // ---------- Lag for lag ----------
+  function kaede(L) { // strege-stumper → et sammenhængende spor, som dysen kan følge
+    const key = (x, y) => Math.round(x * 50) + "," + Math.round(y * 50), at = new Map(), n = L.length / 4, brugt = new Uint8Array(n), ud = []; for (let i = 0; i < n; i++) for (const e of [0, 2]) { const k = key(L[i * 4 + e], L[i * 4 + e + 1]); (at.get(k) || at.set(k, []).get(k)).push(i); }
+    for (let s = 0; s < n; s++) { let i = s, e = 0; while (i >= 0 && !brugt[i]) { brugt[i] = 1; const x = L[i * 4 + (e ? 0 : 2)], y = L[i * 4 + (e ? 1 : 3)]; ud.push(x, y); const k = key(x, y), j = (at.get(k) || []).find((q) => !brugt[q]); if (j === undefined) break; e = key(L[j * 4], L[j * 4 + 1]) === k ? 0 : 1; i = j; } } return ud;
+  }
+  function lag(z) {
+    S.z = z; const m = S.m; wipe(spor); hoved = null; if (mesh?.material.userData.lag) mesh.material.userData.lag.value = z === null ? 0 : S.lagH || 0.2; clip.constant = z === null ? 1e6 : z + 0.001; if (z === null || !m) { wake(); return; }
+    const L = lagStreger(m, Math.max(0.05, Math.min(m.size[2] - 0.02, z - 0.02))), P = new Float32Array((L.length / 4) * 6); for (let i = 0; i < L.length / 4; i++) P.set([L[i * 4], z + 0.12, -L[i * 4 + 1], L[i * 4 + 2], z + 0.12, -L[i * 4 + 3]], i * 6);
+    const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(P, 3)); spor.add(new T.LineSegments(g, new T.LineBasicMaterial({ color: 0xffb454, toneMapped: false }))); vej = kaede(L);
+    if (z < m.size[2] - 0.05) { hoved = new T.Group(); const k = Math.max(1, Math.max(...m.size) / 90), met = new T.MeshStandardMaterial({ color: 0xc9a25a, metalness: 0.9, roughness: 0.3 }), d = new T.Mesh(new T.CylinderGeometry(2.6 * k, 0.5 * k, 4 * k, 6), met), h = new T.Mesh(new T.BoxGeometry(9 * k, 6 * k, 9 * k), new T.MeshStandardMaterial({ color: 0x2b3138, roughness: 0.5 })); d.position.y = 2.1 * k; h.position.y = 7 * k; hoved.add(d, h); hoved.position.set(vej[0] || 0, z + 0.1, -(vej[1] || 0)); spor.add(hoved); }
+    wake();
+  }
+  const spil = (paa) => { S.play = paa ? performance.now() : 0; if (paa) { if (S.z === null || S.z >= S.m.size[2] - 0.05) lag(0.2); S.spin = false; } wake(); };
+
+  // ---------- Fingre og mus: drej, zoom, flyt udsnit, vælg og træk en del ----------
+  const pts = new Map(), ray = new T.Raycaster(); let ned = null, knib = 0, midt = null, traek = null, sidst = 0;
+  const rayAt = (x, y) => { const r = el.getBoundingClientRect(); ray.setFromCamera(new T.Vector2(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2), cam); return ray; };
+  const hitAt = (x, y) => { if (!mesh) return null; const h = rayAt(x, y).intersectObject(mesh).find((q) => q.point.y <= clip.constant + 0.01); return h ? { idx: S.m.own[h.faceIndex], p: h.point } : null; };
+  el.addEventListener("pointerdown", (e) => {
+    pts.set(e.pointerId, [e.clientX, e.clientY]); try { el.setPointerCapture(e.pointerId); } catch {} S.spin = false; S.to = null; knib = 0; midt = null; if (pts.size > 1) { slip(false); ned = null; return; }
+    const h = hitAt(e.clientX, e.clientY); ned = { x: e.clientX, y: e.clientY, yaw: S.yaw, pitch: S.pitch, h, flyttet: false };
+    if (h && S.valgt.has(h.idx) && S.mode === "farver" && S.z === null && on.moved) { // en valgt del: træk den i stedet for at dreje
+      const n = Math.abs(S.pitch) > 0.62 ? new T.Vector3(0, 1, 0) : Math.abs(Math.cos(S.yaw)) >= Math.abs(Math.sin(S.yaw)) ? new T.Vector3(0, 0, 1) : new T.Vector3(1, 0, 0); traek = { plan: new T.Plane().setFromNormalAndCoplanarPoint(n, h.p), fra: h.p.clone(), v: [0, 0, 0], side: Math.sign(h.p.x) || 1 }; }
+  });
+  el.addEventListener("pointermove", (e) => {
+    if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (knib) S.zoom = Math.max(0.3, Math.min(9, (S.zoom * d) / knib)); if (midt) skub(c[0] - midt[0], c[1] - midt[1]); knib = d; midt = c; return wake(); }
+    if (!ned) return; const dx = e.clientX - ned.x, dy = e.clientY - ned.y; if (!ned.flyttet && Math.hypot(dx, dy) < 6) return; ned.flyttet = true;
+    if (traek) { const q = rayAt(e.clientX, e.clientY).ray.intersectPlane(traek.plan, new T.Vector3()); if (q) { q.sub(traek.fra); traek.v = [Math.round(q.x), Math.round(-q.z), Math.round(q.y)]; vis(); } return; }
+    if (e.buttons === 2 || e.shiftKey) { skub(dx - (ned.px || 0), dy - (ned.py || 0)); ned.px = dx; ned.py = dy; return wake(); } S.yaw = ned.yaw - dx * 0.009; S.pitch = Math.max(-1.45, Math.min(1.5, ned.pitch + dy * 0.009)); on.tilt?.(); wake();
+  });
+  const skub = (dx, dy) => { const k = (S.base / S.zoom) * 0.0011; S.pan[0] = Math.max(-400, Math.min(400, S.pan[0] - dx * k)); S.pan[1] = Math.max(-400, Math.min(400, S.pan[1] + dy * k)); };
+  function vis() { // delen følger fingeren med det samme; nettet regnes først om, når den slippes
+    const A = mesh.geometry.attributes.position, P = A.array, v = traek.v, m = S.m, sp = on.spejl?.() || ""; for (let i = 0; i < m.own.length; i++) if (S.valgt.has(m.own[i])) { const o = i * 9, over = sp === "x" && (base[o] + base[o + 3] + base[o + 6]) * traek.side < 0 ? -1 : 1; for (let k = 0; k < 3; k++) { P[o + k * 3] = base[o + k * 3] + v[0] * over; P[o + k * 3 + 1] = base[o + k * 3 + 1] + v[2]; P[o + k * 3 + 2] = base[o + k * 3 + 2] - v[1]; } } A.needsUpdate = true; on.moving?.(v); wake(); }
+  function slip(ok) { const t = traek; traek = null; if (!t || !mesh) return; if (ok && t.v.some(Boolean)) on.moved(t.v, t.side); else { mesh.geometry.attributes.position.array.set(base); mesh.geometry.attributes.position.needsUpdate = true; } on.moving?.(null); wake(); }
+  const op = (e) => { if (!pts.delete(e.pointerId)) return; const n = ned; knib = 0; midt = null; if (pts.size) return; ned = null; const vil = n && !n.flyttet && e.type === "pointerup"; if (traek) slip(!vil && e.type === "pointerup"); if (vil) { const nu = performance.now(); if (nu - sidst < 320 && !n.h) { ramme(); } sidst = nu; if (S.mode === "farver" && S.z === null) on.pick?.(n.h ? n.h.idx : -1); } };
+  el.addEventListener("pointerup", op); el.addEventListener("pointercancel", op); el.addEventListener("contextmenu", (e) => e.preventDefault());
+  el.addEventListener("wheel", (e) => { e.preventDefault(); S.spin = false; S.zoom = Math.max(0.3, Math.min(9, S.zoom * Math.exp(-e.deltaY * 0.0014))); wake(); }, { passive: false });
+  el.addEventListener("keydown", (e) => { const k = { ArrowLeft: [0.12, 0], ArrowRight: [-0.12, 0], ArrowUp: [0, 0.1], ArrowDown: [0, -0.1] }[e.key]; if (k) { S.yaw += k[0]; S.pitch = Math.max(-1.45, Math.min(1.5, S.pitch + k[1])); } else if (e.key === "+" || e.key === "-") S.zoom = Math.max(0.3, Math.min(9, S.zoom * (e.key === "+" ? 1.12 : 0.89))); else return; e.preventDefault(); S.spin = false; wake(); });
+
+  function loop(now) {
+    S.raf = 0; if (S.dead) return; if (!box.isConnected) return stop(); const dt = S.last ? Math.min(50, now - S.last) : 16; S.last = now; let mere = false; const e = 1 - Math.exp(-dt / 110);
+    if (S.to) { let d = S.to[0] - S.yaw; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI; S.yaw += d * e; S.pitch += (S.to[1] - S.pitch) * e; if (Math.abs(d) + Math.abs(S.to[1] - S.pitch) < 0.003) S.to = null; else mere = true; }
+    if (S.goal) { S.ty += (S.goal.ty - S.ty) * e; S.base += (S.goal.base - S.base) * e; if (Math.abs(S.goal.base - S.base) < 0.4) S.goal = null; else mere = true; }
+    if (S.spin && !calm) { S.yaw += dt * 0.00022; mere = true; }
+    if (S.grow) { const g = (now - S.grow) / 900; if (g >= 1) { S.grow = 0; if (S.z === null) clip.constant = 1e6; } else { if (S.z === null) clip.constant = (S.m?.size[2] || 0) * (1 - (1 - g) ** 2); mere = true; } }
+    if (S.play && S.m) { const h = S.m.size[2], z = S.z + (h * dt) / 9000; if (z >= h) { S.play = 0; lag(null); S.z = null; on.lag?.(h, true); } else { lag(z); on.lag?.(z, false); mere = true; } }
+    if (hoved && vej?.length > 3) { if (S.play && !calm) { const i = Math.floor((now * 0.24) % (vej.length / 2)) * 2; hoved.position.x = vej[i]; hoved.position.z = -vej[i + 1]; } }
+    const H0 = box.clientHeight || 1, lodret = on.luft?.() || [0, 0], fri = Math.max(0.5, 1 - (lodret[0] + lodret[1]) / H0), W0 = box.clientWidth || 1; S.luft = (S.luft ?? (lodret[1] - lodret[0]) / 2) + ((lodret[1] - lodret[0]) / 2 - (S.luft ?? (lodret[1] - lodret[0]) / 2)) * e; if (Math.abs((lodret[1] - lodret[0]) / 2 - S.luft) > 0.5) mere = true; cam.setViewOffset(W0, H0, 0, S.luft, W0, H0);
+    const dist = (S.base / S.zoom / fri) * Math.max(1, (0.98 * fri) / cam.aspect), c = Math.cos(S.pitch), sx = Math.cos(S.yaw), sz = -Math.sin(S.yaw), tx = S.pan[0] * sx, tz = S.pan[0] * sz, ty = S.ty + S.pan[1]; cam.near = Math.max(0.5, dist / 60); cam.far = dist * 6 + 1500; cam.updateProjectionMatrix(); cam.position.set(tx + Math.sin(S.yaw) * c * dist, ty + Math.sin(S.pitch) * dist, tz + Math.cos(S.yaw) * c * dist); cam.lookAt(tx, ty, tz);
+    plate.visible = S.pitch > -0.03; maal.visible = !S.play; R.render(scene, cam);
+    const W = box.clientWidth, H = box.clientHeight, v = new T.Vector3(); for (const [p, d] of mærker) { v.copy(p).project(cam); d.style.transform = `translate(${((v.x + 1) / 2) * W}px, ${((1 - v.y) / 2) * H}px) translate(-50%, -50%)`; d.style.opacity = v.z < 1 && !S.play ? 1 : 0; }
+    if (mere) wake();
+  }
+  const fit = () => { const w = box.clientWidth, h = box.clientHeight; if (!w || !h) return; R.setSize(w, h, false); cam.aspect = w / h; if (S.raf) cancelAnimationFrame(S.raf); S.raf = 0; loop(performance.now()); };
+  const ro = new ResizeObserver(fit); ro.observe(box); S.dims = true;
+  function stop() { if (S.dead) return; S.dead = true; cancelAnimationFrame(S.raf); ro.disconnect(); try { for (const g of [plate, body, maal, spor, ghost]) wipe(g); scene.environment?.dispose(); R.dispose(); R.forceContextLoss?.(); } catch {} }
+  el.addEventListener("webglcontextlost", (e) => { if (S.dead) return; e.preventDefault(); on.lost?.(); });
+  /** Et hul (en del, der skærer væk) vises som en gennemsigtig form, når det er valgt. */
+  const spøg = (m, v) => { wipe(ghost); if (m) { const n = m.tri.length, P = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const q = m.tri[i] * 3; P[i * 3] = m.pos[q] + v[0]; P[i * 3 + 1] = m.pos[q + 2] + v[2]; P[i * 3 + 2] = -m.pos[q + 1] - v[1]; } const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(P, 3)); g.computeVertexNormals(); const h = new T.Mesh(g, new T.MeshBasicMaterial({ color: 0x37c0ea, transparent: true, opacity: 0.42, depthTest: false })); h.renderOrder = 5; ghost.add(h); } wake(); };
+  /** Et lille billede af modellen (til samlingen og til at gemme). */
+  const billede = (px = 0, type = "image/jpeg") => { const v = [S.yaw, S.pitch, S.zoom, [...S.pan], S.valgt, S.z, S.dims, S.mode]; S.valgt = new Set(); S.mode = "farver"; mal(); maal.visible = false; const W = el.width, H = el.height; if (px) { S.yaw = -0.62; S.pitch = 0.36; S.zoom = 1; S.pan = [0, 0]; const pr = R.getPixelRatio(); R.setPixelRatio(1); R.setSize(px, px, false); cam.clearViewOffset(); cam.aspect = 1; plate.visible = false; const d = S.goal?.base || S.base, ty = S.goal?.ty ?? S.ty, c = Math.cos(S.pitch); cam.updateProjectionMatrix(); cam.position.set(Math.sin(S.yaw) * c * d, ty + Math.sin(S.pitch) * d, Math.cos(S.yaw) * c * d); cam.lookAt(0, ty, 0); scene.background = new T.Color(0x20262d); R.render(scene, cam); const u = el.toDataURL(type, 0.8); scene.background = null; R.setPixelRatio(pr); [S.yaw, S.pitch, S.zoom, S.pan, S.valgt, , , S.mode] = v; mal(); fit(); return u; } scene.background = new T.Color(0x14181d); R.render(scene, cam); const u = el.toDataURL(type, 0.92); scene.background = null; S.valgt = v[4]; S.mode = v[7]; mal(); void W; void H; return u; };
+  fit();
+  return { el, state: S, bed, set, lag, spil, ramme, spøg, stop, billede, vælg: (ids) => { S.valgt = new Set(ids); mal(); }, mode: (m) => { S.mode = m; mal(); }, maal: (paa) => { S.dims = paa; dims(); wake(); }, vend: (v) => { S.spin = false; S.to = VIEWS[v] ? [...VIEWS[v]] : null; if (calm && S.to) { [S.yaw, S.pitch] = S.to; S.to = null; } S.pan = [0, 0]; wake(); }, lagH: (h) => { S.lagH = h; }, spin: (p) => { S.spin = p; wake(); } };
+}

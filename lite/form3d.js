@@ -76,7 +76,7 @@ function local(p, field) {
   if (p.hollow) { const t = Math.min(p.hollow, (hi[2] - lo[2]) * 0.45), top = hi[2] - t * 1.02, o = d; d = (x, y, z) => Math.max(o(x, y, z), -(o(x, y, Math.min(z, top)) + t)); }
   return { d, lo, hi };
 }
-const rotM = (r) => { const [a, b, c] = r.map((x) => (x * Math.PI) / 180), [ca, sa, cb, sb, cc, sc] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b), Math.cos(c), Math.sin(c)]; return [cb * cc, sa * sb * cc - ca * sc, ca * sb * cc + sa * sc, cb * sc, sa * sb * sc + ca * cc, ca * sb * sc - sa * cc, -sb, sa * cb, ca * cb]; };   // x, så y, så z – samme som print3d-geo
+export const rotM = (r) => { const [a, b, c] = r.map((x) => (x * Math.PI) / 180), [ca, sa, cb, sb, cc, sc] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b), Math.cos(c), Math.sin(c)]; return [cb * cc, sa * sb * cc - ca * sc, ca * sb * cc + sa * sc, cb * sc, sa * sb * sc + ca * cc, ca * sb * sc - sa * cc, -sb, sa * cb, ca * cb]; };   // x, så y, så z – samme som print3d-geo
 /** Specifikationen → de enkelte legemer, klar til at måle afstande i. Ren funktion. */
 export function compile(spec, field) {
   const out = [], s = spec.s || [1, 1, 1], ms = Math.min(...s);
@@ -184,15 +184,15 @@ export function meshForm(spec, { res = 96, field, bed = true, color = "#8fb7d6" 
   const Q = quads.length / 4, tri = new Uint32Array(Q * 6), d2 = (a, b) => (pos[a * 3] - pos[b * 3]) ** 2 + (pos[a * 3 + 1] - pos[b * 3 + 1]) ** 2 + (pos[a * 3 + 2] - pos[b * 3 + 2]) ** 2;
   for (let i = 0; i < Q; i++) { const [a, b, c, d] = [ix.get(quads[i * 4]), ix.get(quads[i * 4 + 1]), ix.get(quads[i * 4 + 2]), ix.get(quads[i * 4 + 3])]; tri.set(d2(a, c) <= d2(b, d) ? [a, b, c, a, c, d] : [a, b, d, b, c, d], i * 6); }
   // farven kommer fra den del, der er tættest på
-  const T = tri.length / 3, col = new Array(T);
-  for (let i = 0; i < T; i++) { const [a, b, c] = [tri[i * 3] * 3, tri[i * 3 + 1] * 3, tri[i * 3 + 2] * 3], x = (pos[a] + pos[b] + pos[c]) / 3, y = (pos[a + 1] + pos[b + 1] + pos[c + 1]) / 3, z = (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3, near = (listAt(Math.floor((x - lo[0]) / h), Math.floor((y - lo[1]) / h), Math.floor((z - lo[2]) / h)) || B); let m = Infinity, w = null; for (const q of near) { if (q.cut) continue; const v = Math.abs(q.d(x, y, z)); if (v < m - 1e-4) { m = v; w = q; } } for (const q of near) { if (!q.cut || !q.color) continue; const v = Math.abs(q.d(x, y, z)); if (v < m - h * 0.25) { m = v; w = q; } } col[i] = w?.color || color; }
+  const T = tri.length / 3, col = new Array(T), own = new Int16Array(T).fill(-1);   // own = nummeret på den del, trekanten hører til
+  for (let i = 0; i < T; i++) { const [a, b, c] = [tri[i * 3] * 3, tri[i * 3 + 1] * 3, tri[i * 3 + 2] * 3], x = (pos[a] + pos[b] + pos[c]) / 3, y = (pos[a + 1] + pos[b + 1] + pos[c + 1]) / 3, z = (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3, near = (listAt(Math.floor((x - lo[0]) / h), Math.floor((y - lo[1]) / h), Math.floor((z - lo[2]) / h)) || B); let m = Infinity, w = null; for (const q of near) { if (q.cut) continue; const v = Math.abs(q.d(x, y, z)); if (v < m - 1e-4) { m = v; w = q; } } for (const q of near) { if (!q.cut || !q.color) continue; const v = Math.abs(q.d(x, y, z)); if (v < m - h * 0.25) { m = v; w = q; } } col[i] = w?.color || color; own[i] = w ? w.idx : -1; }
   let L0 = [Infinity, Infinity, Infinity], H0 = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < pos.length; i++) { const k = i % 3; if (pos[i] < L0[k]) L0[k] = pos[i]; if (pos[i] > H0[k]) H0[k] = pos[i]; }
   { // står på pladen: bunden gøres helt plan (beregningen kan ramme nogle hundrededele ved siden af i kanten)
     const low = []; for (let i = 2; i < pos.length; i += 3) if (pos[i] < L0[2] + 0.4 * h) low.push(pos[i]); low.sort((a, b) => a - b); const z0 = low[low.length >> 1]; L0[2] = z0; for (let i = 2; i < pos.length; i += 3) { const z = pos[i] - z0; pos[i] = z < 0.4 * h ? 0 : z; }
     if (tabt) { const H = H0[2] - z0, k = (H + tabt) / H; for (let i = 2; i < pos.length; i += 3) pos[i] *= k; H0[2] = z0 + H * k; }   // højden, der blev sagt, holder
   }
   const mx = (L0[0] + H0[0]) / 2, my = (L0[1] + H0[1]) / 2; for (let i = 0; i < pos.length; i += 3) { pos[i] -= mx; pos[i + 1] -= my; }
-  return { pos, tri, col, size: H0.map((v, i) => v - L0[i]), flat: floor !== null, shift: [mx, my, L0[2]], h };
+  return { pos, tri, col, own, size: H0.map((v, i) => v - L0[i]), flat: floor !== null, shift: [mx, my, L0[2]], h };
 }
 
 // ---------- Kan den printes? ----------

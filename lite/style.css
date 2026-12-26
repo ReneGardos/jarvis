@@ -3489,23 +3489,15 @@ body.doc-open { overflow: hidden; }
 .ej-docs .muted { font-size: 12px; }
 
 /* ---------- Tilbygning / opførelse ---------- */
-.ax-form label, .p3-app label { display: grid; gap: 3px; font-size: 12.5px; }
+.ax-form label { display: grid; gap: 3px; font-size: 12.5px; }
 .ax-phase { border-top: 1px solid rgba(127, 127, 127, .2); padding: 6px 0; }
 .ax-phase summary { cursor: pointer; font-size: 13.5px; }
 .ax-mat { margin: 6px 0; padding-left: 18px; font-size: 12.5px; }
 .ax-chk { display: flex !important; gap: 8px; align-items: flex-start; font-size: 12.5px; margin: 4px 0; grid-template-columns: none; }
 
-/* ---------- 3D-print ---------- */
-.p3-modes { flex-wrap: wrap; }
-.p3-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; }
-.p3-canvas { height: min(60vh, 440px); border-radius: 10px; overflow: hidden; background: #1b1f27; }
-.p3-canvas .empty { color: #8a93a3; display: grid; place-items: center; height: 100%; }
-.p3-view { margin-top: 10px; }
 .ax-eco table { min-width: 0; }
 .ax-chk input { width: auto !important; flex: none; margin-top: 2px; }
 .ax-chk { display: flex !important; }
-.p3-modes button[aria-selected="true"] { background: var(--accent, #52c2e8); color: #071018; font-weight: 600; }
-.p3-modes { display: flex; border-radius: 10px; }
 /* ======================================================= */
 .pe-grund { fill: rgba(92, 184, 92, .05); stroke: #e0574f; }
 .pe-udhus { fill: rgba(168, 161, 150, .25); stroke: #a8a196; }
@@ -3801,19 +3793,6 @@ body[data-tab="bolig"] [data-blmode="kort"] > :not(#blKort):not(.bl-mode) { disp
 .bk-in summary { cursor: pointer; font-weight: 600; padding: 6px 0; } .bk-in textarea { width: 100%; }
 .ej-recent { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-top: 8px; }
 .ej-recent button { flex: 0 0 auto; border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 999px; padding: 6px 11px; font: 500 12.5px Inter, system-ui, sans-serif; cursor: pointer; }
-/* 3D-print overhaling */
-.p3-modes { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; }
-.p3-modes button { flex: 0 0 auto; white-space: nowrap; }
-.p3-app label.p3-chk { display: flex; gap: 8px; align-items: center; grid-column: 1 / -1; font-size: 13px; }
-.p3-chk input { width: 18px; height: 18px; flex: none; }
-.p3-drop { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; padding: 14px; border-radius: 12px; border: 1.5px dashed var(--line-strong); background: var(--panel2); color: var(--text); cursor: pointer; }
-.p3-drop.over, .p3-drop:hover { border-color: var(--accent); }
-.p3-drop.has { border-style: solid; }
-.p3-drop span:last-child { display: grid; gap: 2px; min-width: 0; } .p3-drop small { color: var(--muted); font-size: 12px; } .p3-drop b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.p3-drop-ic { font-size: 26px; }
-.p3-canvas.empty-state { height: 150px; }
-.p3-canvas .empty { padding: 0 20px; text-align: center; font-size: 13.5px; }
-.p3-canvas.empty-state .empty { display: flex; align-items: center; justify-content: center; gap: 4px; flex-wrap: wrap; height: 100%; }
 
 /* ---------- Mobil 2.0 ---------- */
 .dash-quick { display: flex; gap: 8px; margin: 12px 0 4px; overflow-x: auto; scrollbar-width: none; }

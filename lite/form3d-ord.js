@@ -6,7 +6,7 @@ import { clean, parseMaal, tingIn } from "./maal.js";
 import { parseOps, partialList, wantsLetters } from "./sketch.js";
 import { LIB } from "./sketch-lib.js";
 
-const FARVE = { rød: "#d8332f", blå: "#2f7fd0", grøn: "#3f9f56", gul: "#ffd23f", orange: "#f58220", lilla: "#8a4fc0", sort: "#2a2e33", hvid: "#f4f6f8", grå: "#9aa4ad", brun: "#8a5a38", pink: "#ee6fa5", lyserød: "#f4a3bd", lyseblå: "#7cc4ee", mørkeblå: "#1f3f7a", mørkegrøn: "#23683a", lysegrøn: "#8fce7a", turkis: "#2fb8b0", guld: "#d9a934", sølv: "#c3cad0", beige: "#dcc7a1" };
+export const FARVE = { rød: "#d8332f", blå: "#2f7fd0", grøn: "#3f9f56", gul: "#ffd23f", orange: "#f58220", lilla: "#8a4fc0", sort: "#2a2e33", hvid: "#f4f6f8", grå: "#9aa4ad", brun: "#8a5a38", pink: "#ee6fa5", lyserød: "#f4a3bd", lyseblå: "#7cc4ee", mørkeblå: "#1f3f7a", mørkegrøn: "#23683a", lysegrøn: "#8fce7a", turkis: "#2fb8b0", guld: "#d9a934", sølv: "#c3cad0", beige: "#dcc7a1" };
 const stemF = (w) => Object.keys(FARVE).find((k) => w === k || w === k + "t" || w === k + "e" || w === k + "dt" || (k === "sølv" || k === "guld") && w.startsWith(k)) || "";
 /** Farven i sætningen: { navn, farve } eller null. Ren funktion. */
 export const colorIn = (t) => { for (const w of clean(t).split(/[ -]/)) { const k = stemF(w); if (k) return { navn: k, farve: FARVE[k] }; } return null; };
@@ -43,7 +43,7 @@ export function wantsForm(text) {
 const mål = new WeakMap(), kasse = (spec) => { let b = mål.get(spec); if (!b) mål.set(spec, (b = tightBounds(compile({ ...spec, parts: spec.parts.filter((p) => p.type !== "text") })))); return b; };
 /** Bredde, dybde og højde i mm. Ren funktion. */
 export const dimsOf = (spec) => kasse(spec).size;
-const scaleP = (p, k) => { const o = { ...p }, M = (v) => (Array.isArray(v) ? v.map(M) : +(v * k).toFixed(3)); for (const f of ["size", "at", "o", "a", "b", "r", "r2", "R", "h", "edge", "blend", "hollow", "points"]) if (o[f] != null) o[f] = M(o[f]); return o; };
+export const scaleP = (p, k) => { const o = { ...p }, M = (v) => (Array.isArray(v) ? v.map(M) : +(v * k).toFixed(3)); for (const f of ["size", "at", "o", "a", "b", "r", "r2", "R", "h", "edge", "blend", "hollow", "points"]) if (o[f] != null) o[f] = M(o[f]); return o; };
 /** Hele modellen større eller mindre. Ren funktion. */
 export const scaleForm = (spec, k) => ({ ...spec, parts: spec.parts.map((p) => scaleP(p, k)) });
 const LIM = [3, 1000];
