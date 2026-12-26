@@ -1,11 +1,18 @@
 # Changelog
 
-## App v465 – Rådgivere: Jarvis tænker med over 100 store forretningsfolk og tænkere
-- **I chatten:** beder du om et råd, eller står du med et valg, får Jarvis 2-3 tanker med fra folk, der har stået med noget lignende, og fletter dem ind i svaret. Under svaret står, hvem der er tænkt med.
-- **Spørg en bestemt:** "Hvad ville Warren Buffett sige til …" bruger personens tanker og henter udsagn med kilde fra Wikiquote. Udsagn uden kilde bruges ikke.
-- **Spørg dem alle:** "Spørg rådgiverne: …" giver fem vinkler, deres uenighed og Jarvis' egen anbefaling.
-- **Ny side, Mere → Rådgivere:** søg på navn, bog eller emne, læs tankerne, åbn de frie tekster, og vælg favoritter, der bruges oftere.
-- Tankerne er skrevet med egne ord ud fra bøger, breve og taler. Jarvis udgiver sig ikke for at være personerne. Kan slås fra under Indstillinger → Chatten.
+## App v466 – Rådgivere: Jarvis tænker med over 100 store forretningsfolk og tænkere
+- **Tankegange, ikke efterligninger:** hver af de 106 personer har en tankegang i trin og nogle hovedtanker. Jarvis bruger trinnene på din egen sag og svarer som sig selv.
+- **I chatten:** beder du om et råd, vælger Jarvis de tre tankegange, der passer bedst. Spørger du videre, holder han fast i dem.
+- **Store valg:** gælder det job, lån, ansættelse, køb eller "Spørg rådgiverne: …", gennemtænker Jarvis sagen først (fakta, antagelser, for og imod, hvad der kan gå galt) og svarer bagefter. Se det under "Sådan blev det vejet".
+- **Spørg om en bestemt:** "Hvad ville Warren Buffett sige til …" henter også udsagn med kilde fra Wikiquote. Udsagn uden kilde bruges ikke.
+- **Ny side, Mere → Rådgivere:** søg på navn, bog eller emne, og vælg favoritter. Kan slås fra under Indstillinger → Chatten.
+
+## App v465 – Jarvis Labs: en makker, du kan skrive med, og vend og drej alt
+- **Chat, der svæver over arbejdet:** skriv, tal eller vis et billede, og Jarvis retter modellen, mens du ser på. Flyt vinduet, gør det større, fold det sammen til en boble, eller fjern det helt og hent det igen øverst.
+- **Arbejd videre imens:** du kan ændre modellen og skrive flere ting i træk. Jarvis lægger sine rettelser oven på dine.
+- **Hvert svar har Fortryd** og knapper til de dele, der blev ændret. Er noget uklart, spørger Jarvis og giver svar at vælge imellem.
+- **Styr visningen med ord:** "vis den bagfra", "skil den ad", "skjul grillristen", "vis tegningerne".
+- **Vend og drej:** ringe i 3D drejer den valgte del om alle tre akser. Knapper til 90°, på hovedet, spejl, kopi på modsat side, i ring, sæt ned og midt på – også for hele tingen.
 
 ## App v464 – Jarvis Labs: ret direkte, mens du står i 3D
 - **Tryk på en del og ret den:** skydere og felter til alle mål, materiale, navn, antal og placering. Modellen bygges om, mens du trækker.
