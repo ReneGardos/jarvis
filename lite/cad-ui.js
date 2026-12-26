@@ -13,7 +13,7 @@ import { mountPlanEditor } from "./cad-editor-ui.js";
 import { toGLTF, removeOpening } from "./cad-edit.js";
 import { doorCheck, removeGuessedDoors } from "./holo-info.js";
 import { heatLoss, applyBuild, buildSummary, CONSTRUCTIONS, detailSectionSVG, layersOf, outwardSign, PRICES, roofThickness, takeoff, thicknessOf } from "./cad-build.js";
-import { detectRooms, facadeProSVG, sheetSVG, sitePlanSVG, skelDistances } from "./cad-plan.js";
+import { detectRooms, facadeProSVG, sheetSVG, skelDistances } from "./cad-plan.js";
 import { CATALOG as ITEMS } from "./cad-items.js";
 import { mountDrop, attach3d, planHud, planTegnet, goerKlar } from "./cad-drop-ui.js";
 import { dropMenu } from "./cad-drop.js";
@@ -370,8 +370,8 @@ export function renderDrawing(host) {
   $("#projGo").onclick = runProject;
   $("#projReq").addEventListener("keydown", (e) => { if (e.key === "Enter") runProject(); });
   $("#print2dB").onclick = () => { closeDl(); printSheet(planSheet(getModel()), "Plantegning"); };
-  $("#siteSvg").onclick = () => { closeDl(); download("situationsplan-1-200.svg", sitePlanSVG(getModel()), "image/svg+xml"); };
-  $("#siteOpen") && ($("#siteOpen").onclick = () => openViewer(sitePlanSVG(getModel()), "Situationsplan 1:200"));
+  $("#siteSvg").onclick = () => { closeDl(); import("./situationsplan.js").then((S) => download("situationsplan.svg", S.situationsplanSVG(getModel()), "image/svg+xml")); };
+  $("#siteOpen") && ($("#siteOpen").onclick = () => import("./situationsplan.js").then((S) => openViewer(S.situationsplanSVG(getModel()), "Situationsplan")));
   // Noter og mål direkte på snit og facader
   import("./ark-noter.js").then((N) => { const x = { get: getModel, set: (m) => setModel(m) };
     notFac = N.arkNoter({ ...x, bar: $("#facNoter"), flade: $("#cadFacades"), arkAf: (v) => { const k = v.closest("[data-side]")?.dataset.side; return k ? "f:" + k : ""; }, tegn: () => renderFacades(getModel()) });
@@ -413,7 +413,7 @@ export function renderDrawing(host) {
       if (b.dataset.exp === "case") { const d = state.settings.ejendom?.last; import("./case-ui.js").then((C) => C.openCaseSheet(() => ({ d: d && String(m.site?.adresse || "").split(",")[0] === String(d.adresse?.adresse || "").split(",")[0] ? d : null, m: getModel() }))); return; }
       if (b.dataset.exp === "set") { toast("Laver tegningssættet …"); import("./tegningssaet.js").then((T) => T.setPdf(m)).then((r) => { download(name + "-tegningssaet.pdf", r.pdf, "application/pdf"); toast(`${r.ark.length} ark hentet ✓`); }).catch((err) => toast("⚠️ " + err.message)); return; }
       if (b.dataset.exp === "xlsx") { import("./xlsx.js").then((X) => X.projectXlsx(m)).then((d) => { download(name + "-maengder.xlsx", d, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); toast("Fil hentet ✓"); }).catch((err) => toast("⚠️ " + err.message)); return; }
-      if (b.dataset.exp === "site") download(name + "-situationsplan.svg", sitePlanSVG(m), "image/svg+xml");
+      if (b.dataset.exp === "site") import("./situationsplan.js").then((S) => download(name + "-situationsplan.svg", S.situationsplanSVG(m), "image/svg+xml"));
       if (b.dataset.exp === "sheet") download(name + "-plan-1-100.svg", planSheet(m), "image/svg+xml");
       if (b.dataset.exp === "price") { const t = takeoff(m, estimate(m)); download(name + "-materialer-og-pris.csv", [["Post", "Mængde", "Enhed", "Pris pr. enhed", "Beløb"], ...t.rows.map((r) => [r.post, String(r.mængde).replace(".", ","), r.enhed, r.pris, r.beløb]), ["I alt ekskl. moms", "", "", "", t.total]].map((r) => r.join(";")).join("\n"), "text/csv"); }
       if (b.dataset.exp === "json") download(name + ".jarvis.json", JSON.stringify({ app: "Jarvis", version: 1, gemt: new Date().toISOString(), model: m }, null, 1), "application/json");

@@ -420,7 +420,7 @@ function facadeRaa(m, side, { title } = {}) {
   const kx = maxU + oh + 900, kotes = [[-150, "Terræn"], [0, "Gulv"], [H, "Rem"], ...(top > H + 50 ? [[top, flat ? "Tag" : "Kip"]] : [])];
   for (const [kz, label] of kotes) {
     const yy = Y(kz);
-    P.push(`<path d="M${kx - 70} ${yy - 105} L${kx + 70} ${yy - 105} L${kx} ${yy} Z" fill="${kz === 0 ? "#111" : "#fff"}" stroke="#111" stroke-width="8"/><line x1="${kx - 160}" y1="${yy}" x2="${kx + 700}" y2="${yy}" stroke="#111" stroke-width="6"/><text x="${kx + 140}" y="${yy - 40}" font-size="170" fill="#111">${label} ${kz >= 0 ? "+" : ""}${(kz / 1000).toFixed(2).replace(".", ",")}</text>`);
+    P.push(`<path d="M${kx - 70} ${yy - 105} L${kx + 70} ${yy - 105} L${kx} ${yy} Z" fill="${kz === 0 ? "#111" : "#fff"}" stroke="#111" stroke-width="8"/><line x1="${kx - 160}" y1="${yy}" x2="${kx + 700}" y2="${yy}" stroke="#111" stroke-width="6"/><text x="${kx + 140}" y="${kz < 0 ? yy + 190 : yy - 40}" font-size="170" fill="#111">${label} ${kz >= 0 ? "+" : ""}${(kz / 1000).toFixed(2).replace(".", ",")}</text>`);
   }
   // Mål under facaden
   const Wt = maxU - minU;

@@ -8,6 +8,7 @@ import { sewerProposal, sewerQuantities, kloakPlanSVG, faskineMaal, FALD } from 
 import { ansoegningsData, ansoegningsStatus, ansoegningsTjek } from "../ansoegning.js";
 import { drawingSet } from "../tegningssaet.js";
 import { demoHouse } from "../cad.js";
+import { situationsplanSVG } from "../situationsplan.js";
 
 const X = 520000, Y = 6220000;
 const hus = (year) => houseFromDossier({ adresse: { adresse: "Testvej 1", x: X + 5, y: Y - 3 }, bygninger: [{ anvendelse: "Fritliggende enfamiliehus", bebygget_m2: 162, bolig_m2: 150, etager: 1, opfoert: year, tag: "Tegl", varme: "Fjernvarme" }],
@@ -84,4 +85,16 @@ test("byggeansøgning: nøgletal, tjekliste og ansøgningssæt", () => {
   assert.deepEqual(nr.slice(0, 3), ["A-00", "B-01", "A-01"]); assert.ok(nr.includes("A-40") && nr.every((x) => /^[AB]-/.test(x)));
   assert.match(S.ark[1].svg, /Bebyggelsesprocent/); assert.match(S.ark.at(-1).svg, /Brønde/);
   const alle = drawingSet(m, { images: false }).ark.map((a) => a.nr); for (const x of ["A-40", "I-01", "I-02", "I-03", "I-04", "K-10", "S-01"]) assert.ok(alle.includes(x), x);
+});
+
+test("situationsplan: skel med mål, vej, afstande, arealer – og 1:200 på A3 for en almindelig grund", () => {
+  const m = { ...skel(hus(1975)), projekt: { matrikel: "12ab" } }, svg = situationsplanSVG(m);
+  assert.match(svg, /TESTVEJ/); assert.match(svg, /skel 34,00 m/); assert.match(svg, /Bebyggelsesprocent/); assert.match(svg, /12ab/); assert.match(svg, />8,00</);
+  assert.equal(drawingSet(m, { images: false }).ark.find((a) => a.nr === "A-01").skala, 200);
+  assert.match(situationsplanSVG({ ...m, site: { adresse: "Testvej 1" } }), /Skel er ikke hentet/);
+});
+
+test("installationer på øvre etager kommer med i tegningssættet", () => {
+  const m = { ...demoHouse(), floors: 2, labels: [{ x: 2000, y: 2500, text: "Stue" }, { x: 7000, y: 2500, text: "Værelse" }, { x: 7000, y: 6500, text: "Bad" }] }, nr = drawingSet(m, { images: false }).ark.map((a) => a.nr);
+  assert.ok(nr.includes("I-01") && nr.includes("I-11") && nr.includes("I-13"), nr.join(" "));
 });
