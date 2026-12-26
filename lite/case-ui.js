@@ -544,6 +544,12 @@ export async function runCase(card, api, { onStep } = {}) {
   } catch (e) { clearInterval(tick); card.status = "err"; card.err = e.message || String(e); onStep?.(); throw e; }
 }
 
+/** Findes der en tegnet sag, som en rettelse kan ramme? Uden den skal beskeden gå til AI'en i stedet for at ende i en fejl. */
+export function hasOpenCase() {
+  const d = state.settings.ejendom?.last, m = d ? modelFor(d, { create: false }) : state.settings.cadModel;
+  return !!m?.walls?.length;
+}
+
 /** Opfølgning i chatten på en åben sag: tilbygning eller ændring med ord. Returnerer en kort tekst. */
 export async function followUp(text, { aiEdit } = {}) {
   const d = state.settings.ejendom?.last, m = d ? modelFor(d, { create: false }) : state.settings.cadModel;

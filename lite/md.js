@@ -17,7 +17,24 @@ function inline(s) {
     .replace(/~~([^~]+)~~/g, "<del>$1</del>")
     .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
     .replace(/(^|[\s(])(https?:\/\/[^\s<)]+[^\s<).,!?:;])/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+  s = contacts(s);
   return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`);
+}
+/** Telefonnumre (+45 … eller skrevet i par: 97 12 01 23) og mailadresser bliver til tryk-for-at-ringe/skrive.
+ *  Rører ikke tekst inde i links eller tags. */
+function contacts(html) {
+  return html.split(/(<a [^>]*>[\s\S]*?<\/a>|<[^>]+>)/).map((part, i) => i % 2 ? part : part
+    .replace(/(^|[^\w@.+-])([\w.+-]+@[\w-]+(?:\.[\w-]+)+)(?![\w-])/g, (_, a, m) => `${a}<a href="mailto:${m}">${m}</a>`)
+    .replace(/(^|[^\d\w+,.-])(?<!\d[ \u00a0])((?:\+45[ \u00a0]?|0045[ \u00a0]?)(?:\d{8}|\d{2}(?:[ \u00a0]\d{2}){3})|\d{2}(?:[ \u00a0]\d{2}){3})(?![\d\u0000]|[ \u00a0]\d|[.,]\d)/g,
+      (_, a, n) => `${a}<a class="tel" href="tel:+45${n.replace(/\D/g, "").slice(-8)}">${n}</a>`)
+  ).join("");
+}
+/** "Adresse: Østergade 45, 7430 Ikast" → adressen åbner i Kort. Kun korte linjer med et husnummer og uden link i forvejen. */
+function mapLine(line) {
+  const m = /^(\s*(?:[-*•]\s+)?(?:\*\*)?Adresse:?(?:\*\*)?:?\s+)([^\[\]()<>|`]{6,90})$/i.exec(line);
+  if (!m || !/\d/.test(m[2]) || /https?:/i.test(m[2])) return line;
+  const adr = m[2].trim().replace(/[.;]$/, ""), plain = adr.replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\*/g, "");
+  return `${m[1]}[${adr}](https://maps.apple.com/?q=${encodeURIComponent(plain).replace(/[()']/g, (c) => "%" + c.charCodeAt(0).toString(16))})`;
 }
 
 // ---------------- Kodeblokke med farver ----------------
@@ -82,9 +99,21 @@ function table(rows) {
 
 // ---------------- Blokke ----------------
 function blocks(text) {
-  const lines = esc(text).split("\n");
-  let html = "", list = null, quote = [];
-  const close = () => { if (list) { html += `</${list}>`; list = null; } };
+  const lines = esc(text).replace(/\]\s*\n\s*\((https?:\/\/[^\s)]+)\)/g, "]($1)").split("\n").map(mapLine);
+  let html = "", quote = [];
+  // Lister kan ligge inde i hinanden: indrykning bestemmer niveauet. stack = åbne lister, yderst først.
+  const stack = [], tagOf = (k) => (k === "ol" ? "ol" : "ul");
+  const close = (to = 0) => { while (stack.length > to) html += `</li></${tagOf(stack.pop().kind)}>`; };
+  const item = (kind, indent, open, body) => {
+    while (stack.length && stack.at(-1).indent > indent + 1) html += `</li></${tagOf(stack.pop().kind)}>`;
+    const top = stack.at(-1);
+    if (top && Math.abs(top.indent - indent) <= 1) {
+      if (top.kind === kind) html += "</li>";
+      else { html += `</li></${tagOf(stack.pop().kind)}>${open}`; stack.push({ kind, indent }); }
+    } else { html += open; stack.push({ kind, indent }); }
+    html += `<li>${body}`;
+  };
+  const indentOf = (line) => line.match(/^\s*/)[0].replace(/\t/g, "    ").length;
   const flushQuote = () => { if (quote.length) { html += `<blockquote>${quote.map((q) => `<p>${inline(q)}</p>`).join("")}</blockquote>`; quote = []; } };
   for (let k = 0; k < lines.length; k++) {
     const line = lines[k];
@@ -101,19 +130,37 @@ function blocks(text) {
     }
     if ((m = line.match(/^(#{1,4})\s+(.*)/))) { close(); html += `<h${m[1].length + 2}>${inline(m[2])}</h${m[1].length + 2}>`; }
     else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { close(); html += "<hr>"; }
-    else if ((m = line.match(/^\s*[-*•]\s+\[( |x|X)\]\s+(.*)/))) { if (list !== "ul") { close(); html += '<ul class="tasks">'; list = "ul"; } html += `<li><span class="tick${m[1] === " " ? "" : " on"}"></span>${inline(m[2])}</li>`; }
-    else if ((m = line.match(/^\s*[-*•]\s+(.*)/))) { if (list !== "ul") { close(); html += "<ul>"; list = "ul"; } html += `<li>${inline(m[1])}</li>`; }
-    else if ((m = line.match(/^\s*(\d+)[.)]\s+(.*)/))) { if (list !== "ol") { close(); html += `<ol${m[1] !== "1" ? ` start="${+m[1]}"` : ""}>`; list = "ol"; } html += `<li>${inline(m[2])}</li>`; }
+    else if ((m = line.match(/^\s*[-*•]\s+\[( |x|X)\]\s+(.*)/))) item("tasks", indentOf(line), '<ul class="tasks">', `<span class="tick${m[1] === " " ? "" : " on"}"></span>${inline(m[2])}`);
+    else if ((m = line.match(/^\s*[-*•]\s+(.*)/))) item("ul", indentOf(line), "<ul>", inline(m[1]));
+    else if ((m = line.match(/^\s*(\d+)[.)]\s+(.*)/))) item("ol", indentOf(line), `<ol${m[1] !== "1" ? ` start="${+m[1]}"` : ""}>`, inline(m[2]));
     else if (/^\|.*\|$/.test(t)) { close(); if (!/^\|[\s:|-]+\|$/.test(t)) html += "<div class='tr'>" + cells(line).map((c) => `<span>${inline(c)}</span>`).join("") + "</div>"; }
-    else if (t === "") { close(); }
+    else if (t === "") {
+      // En tom linje midt i en liste afslutter den ikke, hvis listen fortsætter lige efter
+      let n = k + 1; while (n < lines.length && lines[n].trim() === "") n++;
+      if (!(stack.length && n < lines.length && /^\s*(?:[-*•]|\d+[.)])\s+/.test(lines[n]) && !/^\s*([-*_])(\s*\1){2,}\s*$/.test(lines[n]))) close();
+    }
+    else if (stack.length && /^\s{2,}\S/.test(line)) html += `<br>${inline(t)}`;   // indrykket fortsættelse hører til punktet
     else { close(); html += `<p>${inline(line)}</p>`; }
   }
   close(); flushQuote();
   return html;
 }
 
+/** Fjerner modellens interne kildemærker (【6†L8-L15】, 【4†kilde】, [2†L1-L4]) og rydder op i mellemrum. Ren funktion. */
+export function cleanCites(src) {
+  return String(src || "")
+    .replace(/[ \t]*【[^【】\n]{0,80}】/g, "")
+    .replace(/[ \t]*\[\d+†[^\]\n]{0,60}\]/g, "")
+    .replace(/[ \t]+([.,;:!?])/g, "$1")
+    .replace(/[ \t]+$/gm, "");
+}
+/** Domænet uden www – til kildekort. Ren funktion. */
+export function hostOf(url) {
+  try { return new URL(String(url)).hostname.replace(/^www\./, ""); } catch { return ""; }
+}
+
 export function md(src) {
-  const s = String(src || "");
+  const s = cleanCites(src);
   const re = /```([\w+#.-]*)[^\n]*\n?([\s\S]*?)(```|$)/g;
   let html = "", last = 0, m;
   while ((m = re.exec(s))) {
@@ -149,4 +196,20 @@ export function nextReveal(shown, full, dtMs = 16.7, carry = { v: 0 }) {
   const sp = full.slice(n).search(/\s/);                   // vis hele ord
   if (sp > 0 && sp < 20) { n += sp; carry.v -= sp; }       // ordet "lånes" af de næste billeder, så tempoet holdes
   return Math.min(full.length, n);
+}
+
+/** Overskrift mellem dage i en samtale: "I dag", "I går", ellers "tirsdag 23. december" (med år, hvis det ikke er i år). Ren funktion. */
+export function dayLabel(ts, now = Date.now()) {
+  const d = new Date(ts), n = new Date(now), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(n) - day(d)) / 864e5);
+  if (diff === 0) return "I dag"; if (diff === 1) return "I går";
+  return d.toLocaleDateString("da-DK", { weekday: "long", day: "numeric", month: "long", ...(d.getFullYear() !== n.getFullYear() ? { year: "numeric" } : {}) });
+}
+/** Hvor skal der stå en dag-overskrift? → Map(indeks → tekst). Kun når samtalen strækker sig over flere dage
+ *  eller ikke er fra i dag – en frisk samtale får ingen. Ren funktion. */
+export function daySeps(messages = [], now = Date.now()) {
+  const out = new Map(), key = (ts) => new Date(ts).toDateString(); let prev = null;
+  messages.forEach((m, i) => { if (!m?.ts) return; const k = key(m.ts); if (k !== prev) out.set(i, dayLabel(m.ts, now)); prev = k; });
+  if (out.size === 1 && [...out.values()][0] === "I dag") out.clear();
+  return out;
 }
