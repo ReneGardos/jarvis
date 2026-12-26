@@ -5,7 +5,7 @@ import { dele, farveAf, overflade } from "./familier.js";
 export function envFor(THREE, renderer) {
   if (renderer.userEnv) return renderer.userEnv;
   const s = new THREE.Scene();
-  const dome = skyDome(THREE, 50); dome.material.uniforms.low.value.set(0xb9b2a6); s.add(dome);   // neutral jord, ellers får hvide lofter et grønt skær
+  const dome = skyDome(THREE, 50); dome.material.uniforms.low.value.set(0xb9b2a6); dome.material.uniforms.top.value.set(0xa9bccb); s.add(dome);   // neutral jord, ellers får hvide lofter et grønt skær
   const lamp = new THREE.Mesh(new THREE.SphereGeometry(5, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff })); lamp.material.color.multiplyScalar(9); lamp.position.set(18, 26, 14); s.add(lamp);
   const p = new THREE.PMREMGenerator(renderer); renderer.userEnv = p.fromScene(s, 0.02).texture; p.dispose();
   return renderer.userEnv;

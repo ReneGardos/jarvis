@@ -65,3 +65,65 @@ export function spejling(THREE, renderer, scene, { x, y, z, skjul }) {
     luk() { rt?.dispose(); pm?.dispose(); rt = pm = null; },
   };
 }
+
+/** (øverste række skæres til ved rygningen: tredje tal i L) Hvor ligger hver tagsten? tri = tagfladens trekanter [x, y, z …] (y = op). Returnerer pr. plan { u, s, n, W, L: [[a, b] …] }: a langs rækken, b op ad taget. Ren funktion. */
+export function stenPladser(tri, { W = 300, C = 340, ud = 45, max = 5200 } = {}) {
+  const pl = new Map(), sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], kr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  for (let i = 0; i + 8 < tri.length; i += 9) { const p = [0, 3, 6].map((k) => tri.slice(i + k, i + k + 3)); let n = kr(sub(p[1], p[0]), sub(p[2], p[0])); const l = Math.hypot(...n); if (l < 1000) continue; n = n.map((v) => v / l); if (n[1] < 0) n = n.map((v) => -v); if (n[1] < 0.25 || n[1] > 0.985) continue; const D = dot(n, p[0]), k = n.map((v) => Math.round(v * 200)).join() + "|" + Math.round(D / 20); if (!pl.has(k)) pl.set(k, { n, D, T: [] }); pl.get(k).T.push(p); }
+  const ud2 = []; let antal = 0;
+  for (const { n, D, T } of pl.values()) {
+    const h = Math.hypot(n[0], n[2]), u = [n[2] / h, 0, -n[0] / h], s = kr(n, u).map((v, _, q) => (q[1] < 0 ? -v : v)), T2 = T.map((t) => t.map((p) => [dot(p, u), dot(p, s)])), A = T2.flat().map((p) => p[0]), B = T2.flat().map((p) => p[1]), a0 = Math.min(...A), a1 = Math.max(...A), b0 = Math.min(...B), b1 = Math.max(...B), nk = Math.max(1, Math.round((a1 - a0) / W)), w = (a1 - a0) / nk, L = [];
+    const inde = (a, b) => T2.some(([p, q, r]) => { const f = (x, y) => (y[0] - x[0]) * (b - x[1]) - (y[1] - x[1]) * (a - x[0]), e = [f(p, q), f(q, r), f(r, p)]; return e.every((v) => v >= -1) || e.every((v) => v <= 1); });
+    for (let j = 0; b0 - ud + j * C < b1 - C * 0.35 && antal < max; j++) for (let i = 0; i < nk && antal < max; i++) { const a = a0 + (i + 0.5) * w, b = b0 - ud + j * C, pr = Math.min(b1 - 5, Math.max(b0 + 5, b + C / 2)); if (!inde(a, pr) || !inde(a - w * 0.3, Math.max(b0 + 5, b + 60)) || !inde(a + w * 0.3, Math.max(b0 + 5, b + 60))) continue; L.push([a, b, Math.min(1, (b1 - b) / (C + 85))]); antal++; }
+    ud2.push({ n, D, u, s, W: w, L });
+  }
+  return ud2;
+}
+/** Rigtige tagsten oven på tagfladen: buede sten, der overlapper, med tykkelse og skygge. slags: vinge (tegl), beton (dobbelt bølge) eller skifer (flad). */
+export function tagsten(THREE, tri, { farve, slags = "beton", clips = [], blank = false, fin = true }) {
+  const PL = stenPladser(tri, { skifer: { W: 300, C: 250 }, boelge: { W: 354, C: 1000 } }[slags] || {}), n = PL.reduce((s, p) => s + p.L.length, 0); if (!n) return null;
+  const S = slags === "skifer" ? 2 : fin ? 10 : 6, bo = slags === "boelge", C = slags === "skifer" ? 250 : bo ? 1000 : 340, L0 = C + 85, t = slags === "skifer" ? 9 : bo ? 7 : 24, loeft = slags === "skifer" || bo ? 14 : 34, f = (x) => (slags === "vinge" ? 25 * Math.sin((x - 0.12) * 6.2832) + 9 * Math.cos(x * 12.566) : bo ? 24 * Math.cos((x + 0.25) * 12.566) : slags === "beton" ? 15 * Math.cos((x + 0.25) * 12.566) : 0) + 30, P = [], q = (a, b, c, d) => P.push(...a, ...c, ...b, ...a, ...d, ...c);
+  for (let i = 0; i < S; i++) { const x0 = i / S - 0.5, x1 = (i + 1) / S - 0.5, X = (x) => x * 1.03, y0 = f(x0), y1 = f(x1); q([X(x0), y0 + loeft, 0], [X(x1), y1 + loeft, 0], [X(x1), y1 + 2, L0], [X(x0), y0 + 2, L0]); q([X(x0), y0 + loeft - t, 0], [X(x1), y1 + loeft - t, 0], [X(x1), y1 + loeft, 0], [X(x0), y0 + loeft, 0]); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+  const mt = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: blank ? 0.28 : 0.88, side: THREE.DoubleSide, clippingPlanes: clips }), I = new THREE.InstancedMesh(g, mt, n), M = new THREE.Matrix4(), c = new THREE.Color(), F = new THREE.Color(farve), F2 = F.lerp(new THREE.Color(1.06, 1, 0.92).multiplyScalar(F.r * 0.3 + F.g * 0.59 + F.b * 0.11), slags === "vinge" ? 0.34 : 0.6), graa = new THREE.Color().setRGB(F2.r * 0.86, F.g * 0.98, F.b * 0.72); let k = 0;
+  for (const { n: N, D, u: u0, s, W, L } of PL) { const hs = u0[0] * (N[1] * s[2] - N[2] * s[1]) + u0[1] * (N[2] * s[0] - N[0] * s[2]) + u0[2] * (N[0] * s[1] - N[1] * s[0]) < 0 ? -1 : 1, u = u0.map((v) => v * hs); for (const [a1, b, sk1] of L) { const a = a1 * hs;   // højrehåndet, ellers vender stenene lyset forkert
+    const r = rnd(k * 0.731 + 0.2), r2 = rnd(k * 1.37 + 0.6), sk = (r2 - 0.5) * 7; M.set(u[0] * W, N[0], s[0] * sk1, u[0] * a + s[0] * (b + sk) + N[0] * D, u[1] * W, N[1], s[1] * sk1, u[1] * a + s[1] * (b + sk) + N[1] * D, u[2] * W, N[2], s[2] * sk1, u[2] * a + s[2] * (b + sk) + N[2] * D, 0, 0, 0, 1); I.setMatrixAt(k, M);
+    const pl = 0.5 + 0.5 * Math.sin(a / 1400 + Math.sin(b / 900) * 2) * Math.cos(b / 1700 + a / 5000); c.copy(F).lerp(graa, 0.55 * pl * r2).multiplyScalar((slags === "vinge" ? 0.46 : 0.82) + (slags === "vinge" ? 0.50 : 0.30) * r); I.setColorAt(k++, c); } }
+  g.computeVertexNormals(); I.castShadow = fin; I.receiveShadow = true; I.frustumCulled = false; I.userData.natur = "tagsten"; I.userData.udenStreg = true;
+  mt.onBeforeCompile = (sh) => { sh.vertexShader = "varying vec3 vL;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vL = vec3(position.x * 300.0, position.z, instanceMatrix[3].x + instanceMatrix[3].z);"); sh.fragmentShader = "varying vec3 vL;\nfloat th(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)), dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + vec2(1, 1), vec2(127.1, 311.7)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }\n" + sh.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n { vec2 q = vL.xy + vL.z; diffuseColor.rgb *= 0.80 + 0.26 * th(q / 34.0) + 0.16 * th(q / 7.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.21, 0.13), smoothstep(0.80, 0.95, th(q / 21.0 + 4.0)) * 0.35 * smoothstep(60.0, 0.0, vL.y)); }"); };
+  mt.customProgramCacheKey = () => "tagsten"; return I;
+}
+
+/** Gardiner og en plante i vinduet, så huset ser beboet ud udefra. V = [{ x, y (underkant), z, a (vinkel), w, h, ind: [x, z] }]. Skjules, når man går rundt inde. */
+export function beboet(THREE, loev, V) {
+  const g = new THREE.Group(); g.userData.deco = true; if (!V.length) return g; const stof = new THREE.MeshStandardMaterial({ color: 0xece7dc, roughness: 1, side: THREE.DoubleSide }), potte = new THREE.MeshStandardMaterial({ color: 0xa9694c, roughness: 0.9 }), P = [], pt = [], K = [];
+  V.forEach((v, k) => { const co = Math.cos(v.a), si = Math.sin(v.a), W = (x, y, d) => [v.x + co * x + v.ind[0] * d, v.y + y, v.z - si * x + v.ind[1] * d];
+    for (const s of [-1, 1]) { const b = v.w * (0.17 + 0.05 * rnd(k + s)), n = 14; for (let i = 0; i < n; i++) { const q = (j) => { const t = j / n; return [s * (v.w / 2 + 30 - b * t), 150 + 26 * Math.sin(t * 21 + k)]; }, [x0, d0] = q(i), [x1, d1] = q(i + 1), A = W(x0, -60, d0), B = W(x1, -60, d1), C = W(x1, v.h + 60, d1), D = W(x0, v.h + 60, d0); P.push(...A, ...B, ...C, ...A, ...C, ...D); } }
+    if (rnd(k * 3.1 + 0.4) > 0.35) { const x = (rnd(k + 7) - 0.5) * v.w * 0.35, p = W(x, 0, 120); pt.push(p); for (let i = 0; i < 3; i++) K.push([p[0] + (rnd(k + i) - 0.5) * 90, p[1] + 210 + i * 70, p[2] + (rnd(k * 2 + i) - 0.5) * 90, 110]); } });
+  const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); geo.computeVertexNormals(); g.add(new THREE.Mesh(geo, stof));
+  for (const p of pt) { const o = new THREE.Mesh(new THREE.CylinderGeometry(75, 55, 130, 20), potte); o.position.set(p[0], p[1] + 65, p[2]); g.add(o); } if (K.length) g.add(loev(THREE, K, { pr: 16, str: 1, farve: 0x4f6b35, seed: 5 }));
+  g.traverse((o) => { o.userData.deco = true; o.receiveShadow = true; }); return g;
+}
+
+/** Små blomster i plænen: bellis og mælkebøtter i klynger. */
+export function plaeneblomster(THREE, { cx, cz, r, optaget, n = 420 }) {
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), op = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), L = []; for (let i = 0; L.length < n && i < n * 4; i++) { const k = Math.floor(rnd(i * 0.21) * 14), a = rnd(k + 0.3) * 6.283, d = r * 0.85 * Math.sqrt(rnd(k * 1.7 + 0.1)), x = Math.cos(a) * d + (rnd(i) + rnd(i + 3) - 1) * 1900, z = Math.sin(a) * d + (rnd(i + 1) + rnd(i + 4) - 1) * 1900; if (!optaget(x, z)) L.push([x, z, k % 3 === 0]); }
+  return [false, true].map((gul) => { const T = L.filter((q) => q[2] === gul), I = new THREE.InstancedMesh(new THREE.CircleGeometry(gul ? 17 : 13, 9).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: gul ? 0xf2c21c : 0xfaf8f2, roughness: 0.8, side: THREE.DoubleSide }), Math.max(1, T.length)); T.forEach(([x, z], i) => I.setMatrixAt(i, M.compose(V.set(cx + x, JORD + 74 + 26 * rnd(i), cz + z), Q.setFromAxisAngle(new THREE.Vector3(rnd(i) - 0.5, 0, rnd(i + 2) - 0.5).normalize(), 0.35), S.set(1, 1, 1)))); void op; I.count = T.length; I.receiveShadow = true; I.frustumCulled = false; I.raycast = () => {}; I.userData.deco = I.userData.udenStreg = true; I.userData.natur = "blomster"; return I; });
+}
+
+/** En liste (bræt) langs A→B: bredde w vandret, højde h vinkelret på taget, forskudt ud (vandret retning) og op. */
+export function braet(THREE, A, B, w, h, mt, { ud = null, ds = 0, op = 0 } = {}) {
+  const d = B.clone().sub(A), L = d.length(); d.normalize(); const sd = new THREE.Vector3(0, 1, 0).cross(d).normalize(); if (ud && sd.dot(ud) < 0) sd.negate(); const n = d.clone().cross(sd).normalize(); if (n.y < 0) n.negate(); const z = sd.clone().cross(n), o = new THREE.Mesh(new THREE.BoxGeometry(w, h, L), mt);
+  o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(sd, n, z)); o.position.copy(A).add(B).multiplyScalar(0.5).addScaledVector(sd, ds).addScaledVector(n, op); o.castShadow = o.receiveShadow = true; return o;
+}
+/** Åben halvrund tagrende langs A→B; ud = retning væk fra huset. */
+export function rende(THREE, A, B, ud, r, mt) {
+  const P = [], q = (i, R) => { const v = Math.PI * i / 12; return [-Math.cos(v) * R, -Math.sin(v) * R]; }, pt = (E, [x, y]) => [E.x + ud.x * x, E.y + y, E.z + ud.z * x], f = (a, b) => { const [a0, a1, b0, b1] = [pt(A, a), pt(B, a), pt(A, b), pt(B, b)]; P.push(...a0, ...a1, ...b1, ...a0, ...b1, ...b0); };
+  for (let i = 0; i < 12; i++) { f(q(i, r), q(i + 1, r)); for (const E of [A, B]) P.push(...pt(E, q(i, r)), ...pt(E, q(i + 1, r)), ...pt(E, [0, 0])); } for (const s of [0, 12]) { const [x] = q(s, r), m = [[x - 9, 4], [x + 9, 4], [x + 9, -12], [x - 9, -12]]; m.forEach((a, i) => f(a, m[(i + 1) % 4])); }   // vulst
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); const o = new THREE.Mesh(g, mt); o.castShadow = o.receiveShadow = true; return o;
+}
+/** Rygningssten lagt i forlængelse af hinanden, hver med et lille overlæg. */
+export function rygning(THREE, A, B, farve, clips) {
+  const d = B.clone().sub(A), L = d.length(), n = Math.max(1, Math.round(L / 380)), l = L / n, I = new THREE.InstancedMesh(new THREE.CylinderGeometry(98, 116, l + 45, 14), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, clippingPlanes: clips }), n), Q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()), M = new THREE.Matrix4(), S = new THREE.Vector3(1, 1, 1), c = new THREE.Color(), F = new THREE.Color(farve);
+  for (let i = 0; i < n; i++) { I.setMatrixAt(i, M.compose(A.clone().addScaledVector(d, (i + 0.5) / n), Q, S)); I.setColorAt(i, c.copy(F).multiplyScalar(0.8 + 0.3 * rnd(i * 0.7))); } I.castShadow = I.receiveShadow = true; I.frustumCulled = false; I.userData.udenStreg = true; return I;
+}

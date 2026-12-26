@@ -6,6 +6,9 @@
 - **Arkitektmodel med luftfoto:** fotoet bliver en svag grå tegning under den hvide model.
 - **Endnu mere virkelighed i 3D:** rigtige græsstrå i plænen, marker og levende hegn ud mod horisonten, blå himmel med skyer, og ruder, der spejler haven.
 - **Murværk og dør:** fuger ses også på gavle set skråt, stenene har mere spil og er mørkere ved jorden, og yderdøren har brædder.
+- **Rigtige tagsten:** hver sten ligger for sig – buede tegl, dobbeltbølgede betonsten, skifer eller bølgeplader – med rygningssten, vindskeder og åben tagrende. Stråtag ligner nu strå og har ingen tagrende.
+- **Huset er beboet:** gardiner og planter i vinduerne (kun udefra), bellis og mælkebøtter i plænen, tættere hække og løvskygge fra to træer mod sydvest.
+- **Farver:** beton, zink og sokkel er ikke længere blålige.
 - **Telefoner** får færre strå, så det bliver ved med at være hurtigt.
 - Omridsene kommer fra OpenStreetMap og gemmes på enheden. Kan slås fra under Sted.
 

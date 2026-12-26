@@ -21,11 +21,11 @@ export function have(THREE, { b, mure, R, y0 = -160, loev, tree }) {
   if (!lille) for (const [ax, ay, bx, by] of [[x0, y1, x1, y1], [x0, ys, x0, y1], [x1, ys, x1, y1]]) {
     const L = Math.hypot(bx - ax, by - ay), n = Math.round(L / 520), g = gruppe("haek"), K = [], mx = (ax + bx) / 2, my = (ay + by) / 2;
     for (let i = 0; i <= n; i++) for (const h of [380, 860, 1280]) K.push([ax + ((bx - ax) * i) / n - mx + (rnd(i + h) - 0.5) * 120, h + (rnd(i * 3 + h) - 0.5) * 110, -(ay + ((by - ay) * i) / n - my) + (rnd(i * 5 + h) - 0.5) * 120, 400]);
-    g.add(loev(THREE, K, { pr: 13, str: 0.95, farve: 0x628044, seed: ax * 0.001 + 3 })); const kerne = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(bx - ax) + 420, 1330, Math.abs(by - ay) + 420), new THREE.MeshStandardMaterial({ color: 0x3a4d2a, roughness: 1 })); kerne.position.y = 660; kerne.castShadow = true; g.add(kerne);
+    g.add(loev(THREE, K, { pr: 34, str: 0.85, farve: 0x5b7a3c, seed: ax * 0.001 + 3 })); const kerne = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(bx - ax) + 260, 1200, Math.abs(by - ay) + 260), new THREE.MeshStandardMaterial({ color: 0x25331a, roughness: 1 })); kerne.position.y = 600; kerne.castShadow = true; g.add(kerne);
     pynt(g).position.set(mx, y0, -my);
   }
   // Træer: enkelte i haven og flere bag hækken
-  const s = lille ? 0.62 : 1, P = [[x0 + 2600, y1 - 3200, 6200], [x1 - 3000, y1 - 2600, 5200], [x0 - 5200, y1 + 5200, 9000], [cx - R * 0.35, y1 + 7800, 10500], [cx + R * 0.4, y1 + 5600, 8200], [x1 + 4600, y1 + 7000, 9800], [x1 + 6400, cy, 8600], [x0 - 7400, cy - 1500, 9400], [cx + R * 1.5, y1 + 13000, 11500], [cx - R * 1.3, y1 + 15000, 12000], [cx, y1 + 17000, 11800]];
+  const s = lille ? 0.62 : 1, P = [[x0 + 2600, y1 - 3200, 6200], [x1 - 3000, y1 - 2600, 5200], [x0 - 5200, y1 + 5200, 9000], [cx - R * 0.35, y1 + 7800, 10500], [cx + R * 0.4, y1 + 5600, 8200], [x1 + 4600, y1 + 7000, 9800], [x1 + 6400, cy, 8600], [x0 - 7400, cy - 1500, 9400], [cx + R * 1.5, y1 + 13000, 11500], [cx - R * 1.3, y1 + 15000, 12000], [cx, y1 + 17000, 11800], [x0 - 1500, ys + 1500, 8200], [x0 - 4500, ys - 5200, 9600]];   // de to sidste står mod sydvest og kaster løvskygge ind over plænen
   P.forEach(([x, y, h], i) => { const t = tree(THREE, h * s, i * 1.7 + 1); t.position.set(x, y0, -y); t.userData.have = "trae"; ud.push(t); });
   // Bede langs murene: muld med stauder og græsser
   const muld = new THREE.MeshStandardMaterial({ color: 0x4a3b2d, roughness: 1 }), FARVER = [0x6f8f4a, 0x8a9a5c, 0x57753f, 0x9aa87c, 0x7c8f63];
