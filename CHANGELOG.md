@@ -1,6 +1,6 @@
 # Changelog
 
-## App v418 – Tegning: vægtyper lag for lag, som i Revit
+## App v420 – Tegning: vægtyper lag for lag, som i Revit
 - **52 færdige vægge** med materialer, isolering, tykkelse, U-værdi, vægt og cirkapris: hulmur, træskelet, beton, kælder, ældre mure, skillevægge, vådrum, lydvægge, lejlighedsskel og bærende vægge.
 - **Hver væg kan have sin egen type.** Tryk på væggen → Vægtype. Ret materialer og mål lag for lag, og brug den på én væg, alle eller i andre tegninger.
 - **Skriv det i stedet:** "108 tegl, 250 isolering, 100 letbeton", "skift alle ydervægge til træskelet med 245 mm isolering", "gør væggen mellem værelse 1 og bad til vådrumsvæg" eller "byg en lydvæg i stuen 3 m fra vest". Det virker uden AI, og AI'en kender også typerne.
@@ -8,6 +8,15 @@
 - **Tegn med en type**, og vælg om målene på et rektangel er udvendige, indvendige eller midt i væggen.
 - **Følger med overalt:** plan med mærker (Y1, I1), snit, 3D, varmetab, materialeliste, tegningssæt (ark D-03), hologram og BIM-fil.
 - **Standardmål** på døre og vinduer. Kommandoen `VT` åbner vægtyperne.
+
+## v418 – Teknik: genkend, forstå og reparér ting
+
+- **Ny side: Teknik.** Tag et billede, optag en video, eller tilføj en manual eller CAD-fil. Jarvis genkender tingen, finder dokumentation, beskriver delene, forklarer hvordan den virker, og husker det hele.
+- **Ærlig genkendelse:** sikkerheden regnes ud fra beviser (læst typeskilt, mærke, dokumentation). Et gæt ud fra udseendet bliver aldrig til "Genkendt". Mangler der noget, siger Jarvis, hvilket billede der hjælper.
+- **Hver oplysning har status og kilde:** efterprøvet, fra fabrikanten, flere kilder, én kilde, oplyst af dig, AI-antagelse eller forældet. Delnumre og specifikationer uden kilde vises ikke.
+- **Fejlfinding:** mulige årsager, hvordan de skelnes, og en reparationsplan. Kun en kontrol, du selv har udført, kan gøre en fejl "Bekræftet". El, gas, kølemiddel, bærende dele og bremser henvises til en fagmand.
+- **3D og CAD:** STL og OBJ kan drejes, skilles ad og måles. STEP, DXF, IFC og FreeCAD læses for dele, samling og mål.
+- **Genbrug:** et kendt produkt søges ikke igen, tidligere reparationer tæller med, og chatten kan slå den tekniske viden op. Virker på alle dine enheder.
 
 ## Boligcases: tryk ind på hver case, hurtig eller detaljeret søgning, tabscases for sig (app v417)
 

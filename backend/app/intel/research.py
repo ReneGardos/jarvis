@@ -103,7 +103,7 @@ def sources_section(results: list[dict]) -> str:
     return "\n".join(rows)
 
 
-async def fetch_best(results: list[dict], n: int, plan: dict, left: Callable[[], float], say) -> int:
+async def fetch_best(results: list[dict], n: int, plan: dict, left: Callable[[], float], say, **fetch_kw) -> int:
     """Læser originalerne for de n bedste kilder. Fejler en (betalingsmur, robot-spærring), prøves den næste på listen."""
     todo = [r for r in results if r.get("url") and r.get("kind") not in ("snapshot", "crawl", "place") and r["category"] != "darkweb"]
     done = 0
@@ -116,7 +116,7 @@ async def fetch_best(results: list[dict], n: int, plan: dict, left: Callable[[],
         if safety.fetchable(url):
             return 0
         try:
-            doc = await asyncio.wait_for(safety.fetch_original(url, max_chars=60000), timeout=min(12, max(3, left())))
+            doc = await asyncio.wait_for(safety.fetch_original(url, max_chars=60000, **fetch_kw), timeout=min(12, max(3, left())))
             if len(doc["text"]) < 200:
                 raise ValueError("siden gav næsten ingen tekst")
             r["content"] = PL.excerpt(doc["text"], plan, 8000)

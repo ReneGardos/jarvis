@@ -50,6 +50,23 @@ async def fetch_image(url: str, *, transport: httpx.AsyncBaseTransport | None = 
     return f"data:{ctype};base64,{base64.b64encode(bytes(buf)).decode()}"
 
 
+async def see(db, messages: list[dict], *, agent: str = "vision", max_tokens: int = 1200, json_mode: bool = False):
+    """Spørg en model, der kan se billeder. Fejler den første, prøves op til to mere. Returnerer (tekst, model)."""
+    from app.llm.registry import registry
+    specs = await registry.specs(db)
+    models = pick_models(specs, await registry.available(specs), db.info.get("mode") == "private")
+    if not models:
+        raise RuntimeError("Ingen tilgængelig model kan se billeder (læg en gratis Gemini-nøgle ind under Konto → Nøgler)")
+    last = None
+    for spec in models[:3]:
+        try:
+            res = await registry.chat(db, spec, messages, agent=agent, temperature=0.2, max_tokens=max_tokens, **({"json_mode": True} if json_mode else {}))
+            return res.text, spec
+        except Exception as e:  # noqa: BLE001 – prøv næste model
+            last = e
+    raise RuntimeError(f"Billedet kunne ikke analyseres: {type(last).__name__}")
+
+
 def register(reg):
     from app.core.injection import wrap_untrusted
     from app.core.policy import Risk
@@ -58,21 +75,9 @@ def register(reg):
          "spørgsmål om det.", {"url": "billedets fulde https-adresse", "question": "hvad du vil vide om billedet"},
          Risk.READ, taints=True)
     async def _image_analyze(ctx, a: dict):
-        from app.llm.registry import registry
         url = str(a.get("url") or "").strip()
         data_url = await fetch_image(url)
-        specs = await registry.specs(ctx.db)
-        models = pick_models(specs, await registry.available(specs), ctx.db.info.get("mode") == "private")
-        if not models:
-            raise RuntimeError("Ingen tilgængelig model kan se billeder (læg en gratis Gemini-nøgle ind under Konto → Nøgler)")
-        last = None
-        for spec in models[:3]:
-            try:
-                res = await registry.chat(ctx.db, spec, vision_messages(str(a.get("question") or ""), data_url),
-                                          agent=ctx.agent or "vision", temperature=0.2, max_tokens=1200)
-                ctx.sources.append({"title": "Billede", "url": url})
-                wrapped, scan = wrap_untrusted(res.text, url)
-                return {"model": spec.model, "answer": wrapped, "injection_warning": scan.suspicious}
-            except Exception as e:  # noqa: BLE001 – prøv næste model
-                last = e
-        raise RuntimeError(f"Billedet kunne ikke analyseres: {type(last).__name__}")
+        text, spec = await see(ctx.db, vision_messages(str(a.get("question") or ""), data_url), agent=ctx.agent or "vision")
+        ctx.sources.append({"title": "Billede", "url": url})
+        wrapped, scan = wrap_untrusted(text, url)
+        return {"model": spec.model, "answer": wrapped, "injection_warning": scan.suspicious}
