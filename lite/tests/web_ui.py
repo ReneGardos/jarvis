@@ -469,7 +469,7 @@ async def run(browser, name, viewport, mobile):
     await page.click("#wsMenu"); await page.click("[data-a=forms]"); await page.click("#fmOn")
     await page.wait_for_function("document.querySelector(\".web-file[data-f='form.js']\")")
     # i forhåndsvisningen sendes der ikke rigtigt
-    await page.click("#wsTry")
+    await page.click("#wsTry"); await settle()
     await fr.locator("[name=navn]").fill("Test"); await fr.locator("[name=svar]").fill("x"); await fr.locator("[name=besked]").fill("y")
     await fr.locator("form .btn").click()
     await fr.locator("[data-jarvis-svar]").wait_for(timeout=8000)

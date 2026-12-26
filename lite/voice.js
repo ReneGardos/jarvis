@@ -74,7 +74,8 @@ function setPhase(p) {
 function drawMini() {
   let el = document.getElementById("vMini");
   const onPage = !!$("#vLog");
-  if (!V.on || onPage || document.querySelector(".bord")) { el?.remove(); return; }   // Bordet har sin egen mikrofon og viser selv, hvad der blev hørt
+  try { document.dispatchEvent(new Event("voice-live")); } catch {}   // forsiden viser selv samtalen ved kernen
+  if (!V.on || onPage || document.querySelector(".bord") || document.querySelector("#rxTalk")?.offsetParent) { el?.remove(); return; }   // kun når samtalen faktisk ses ved kernen   // Bordet har sin egen mikrofon og viser selv, hvad der blev hørt
   if (!el) {
     el = document.createElement("div"); el.id = "vMini"; el.className = "vmini"; el.setAttribute("role", "status");
     el.innerHTML = `<button type="button" class="vmini-main" data-vm="tap"><b id="vMiniLabel"></b><span id="vMiniText"></span></button>
@@ -793,6 +794,12 @@ export async function startVoice() {
   listen();
 }
 export function voiceTap() { return orbTap(); }
+/** Samtalen lige nu, til forsiden: er den i gang, hvilken fase, og det sidste du og Jarvis sagde. */
+export function voiceLive() {
+  const sidste = (ok) => [...V.log].reverse().find(ok)?.text || "";
+  // Jarvis' linje er det seneste, den har sagt ELLER meldt (fx "jeg hørte ikke noget") – beskeder må ikke blive væk
+  return { on: V.on, phase: V.on ? V.phase : "off", du: sidste((m) => m.who === "du"), jarvis: sidste((m) => m.who !== "du") };
+}
 /** Kaldes når man skifter side: vis/skjul den lille samtale-bjælke. */
 export function voicePageChanged() { drawMini(); }
 

@@ -1,9 +1,10 @@
 // Stykliste for komponenterne (familier.js): hvad hver ting består af, med rigtige skæremål, og en opskæringsplan på standardplader.
 // Tegningens kasser går ind over hinanden i hjørnerne; her er samlingerne trukket fra: top og bund ligger mellem siderne, bagpladen ligger mellem alle fire.
-import { FAM, MATERIALER, dele, valgAf } from "./familier.js";
+import { FAM, MATERIALER, STIL, TOP, dele, valgAf } from "./familier.js";
 import { itemsOn } from "./levels.js";
 
 export const PL = 18, RYG = 10, PLADE = [2440, 1220], SNIT = 4;   // mm: korpus, bagplade, standardplade, savsnit
+export const BIRK = "Birkefinér";
 const r = Math.round, E = (navn, antal, l, b, t, mat, x = {}) => ({ navn, antal, l: r(l), b: r(b), t, mat, ...x }), P = (navn, antal, maal = "") => ({ navn, antal, maal });
 const mm = (...v) => v.map(r).join(" × ") + " mm";
 
@@ -16,12 +17,14 @@ function korpus(w, d, h, mat, { ryg = true, fag = 1, hylder = 0, hyldeD = d - 20
   if (hylder) { if (fag === 1) ud.push(E("Hylde", hylder, w - 2 * PL, hyldeD, PL, mat, { kant: 1 })); else { ud.push(E(fag > 2 ? "Hylde, yderste fag" : "Hylde", hylder * 2, f - PL * 1.5, hyldeD, PL, mat, { kant: 1 })); if (fag > 2) ud.push(E("Hylde, midterste fag", hylder * (fag - 2), f - PL, hyldeD, PL, mat, { kant: 1 })); } }
   return ud;
 }
+const saml = (L, n) => { const G = new Map(); for (const q of L) { const k = n(q), g = G.get(k); if (g) g.antal += q.antal; else G.set(k, { ...q }); } return [...G.values()]; };
+const kE = (q) => [q.navn, q.l, q.b, q.t, q.mat].join("|"), kP = (q) => q.navn + "|" + q.maal;
 const BYG = {
   skab: (t, p, M) => { const so = p.sokkel, b = t.d - 60; return { emner: [...korpus(t.w, t.d - (p.laager ? PL : 0), t.h - so, M, { fag: Math.max(1, Math.ceil(t.w / 1000)), hylder: p.hylder, skilleD: t.d - (p.laager ? PL : 0) - 20 }), ...(so ? [E("Sokkel, for og bag", 2, t.w - 20, so, PL, "Mørkegrå"), E("Sokkel, ender", 2, b - 2 * PL, so, PL, "Mørkegrå")] : [])], dele: p.hylder ? [P("Hyldebærer", 4 * p.hylder * Math.max(1, Math.ceil(t.w / 1000)))] : [] }; },
   reol: (t, p, M) => ({ emner: korpus(t.w, t.d, t.h, M, { ryg: !!p.ryg, fag: p.fag, hylder: p.hylder, hyldeD: t.d - (p.ryg ? RYG : 0) }), dele: p.hylder ? [P("Hyldebærer", 4 * p.hylder * p.fag)] : [] }),
-  skuffer: (t, p, M) => ({ emner: korpus(t.w, t.d - PL, t.h - p.ben, M), dele: p.ben ? [P("Ben", 4, mm(40, 40, p.ben))] : [], note: p.kol > 1 ? "Skillevægge mellem skufferækkerne bestemmes af skuffeudtrækket og er ikke med." : "" }),
-  skydeskab: (t, p, M) => ({ emner: korpus(t.w, t.d - 80, t.h, M, { fag: p.fag, skilleD: t.d - 100 }), dele: [P("Skinnesæt til skydelåger, top og bund", 1, mm(t.w)), P("Hjulsæt til skydelåge", p.laager)] }),
-  bord: (t, p, M) => ({ emner: [E("Bordplade", 1, t.w, t.d, p.plade, M, { kant: 4 }), E("Ben", 4, t.h - p.plade, p.ben, p.ben, M)], dele: [], note: "Sarg eller benbeslag er ikke tegnet og er ikke med." }),
+  skuffer: (t, p, M) => ({ emner: korpus(t.w, t.d - PL, t.h - p.ben, M, { fag: p.kol, skilleD: t.d - PL - 20 }), dele: p.ben ? [P("Ben", 4, mm(40, 40, p.ben))] : [], note: "Skuffekasserne passer til udtræk, der fylder 13 mm i hver side. Kontrollér med dit udtræk." }),
+  skydeskab: (t, p, M) => ({ emner: [...korpus(t.w, t.d - 80, t.h, M, { fag: p.fag, skilleD: t.d - 100 }), ...dele(t).filter((q) => q.n).map((q) => E(q.n, 1, q.w, q.d, PL, M, { kant: 1 }))], dele: [...saml(dele(t).filter((q) => q.s === "stang").map((q) => P("Bøjlestang", 1, mm(q.w))), kP), P("Skinnesæt til skydelåger, top og bund", 1, mm(t.w)), P("Hjulsæt til skydelåge", p.laager)] }),
+  bord: (t, p, M) => ({ emner: [E("Bordplade", 1, t.w, t.d, p.plade, M, { kant: 4 }), E("Ben", 4, t.h - p.plade, p.ben, p.ben, M), ...dele(t).filter((q) => q.n).map((q) => E(q.n, 1, Math.max(q.w, q.d), p.sarg, 22, M))], dele: [], note: p.sarg ? "" : "Bordet er uden sarg. Benbeslag er ikke med." }),
   baenk: (t, p, M) => ({ emner: [E("Sæde", 1, t.w, t.d, 40, M, { kant: 4 }), ...(p.rum ? korpus(t.w, t.d, t.h - 40, M, { fag: p.rum }) : [E("Gavl", 2, t.d - 40, t.h - 40, 60, M)]), ...(p.ryg ? [E("Ryglæn", 1, t.w, 420, 40, M)] : [])], dele: [] }),
   hoejbed: (t, p, M) => ({ emner: [E("Bræt, langside", 2 * p.braedder, t.w, t.h / p.braedder - 4, p.tyk, M), E("Bræt, ende", 2 * p.braedder, t.d - 2 * p.tyk, t.h / p.braedder - 4, p.tyk, M)], dele: [P("Jord", 1, `${r(((t.w - 2 * p.tyk) * (t.d - 2 * p.tyk) * (t.h - 70)) / 1e6)} liter`)] }),
   seng: (t, p, M) => ({ emner: [E("Hovedgærde", 1, t.w, t.h, 60, M)], dele: [P("Sengeramme", 1, mm(t.w, t.d - 60)), P("Madras", 1, mm(t.w - 60, t.d - 100, 250)), P("Dyne", 1, mm(t.w - 20, (t.d - 60) * 0.64)), P("Pude", p.puder)] }),
@@ -32,30 +35,31 @@ const BYG = {
 /** Køkkener måles i skabe, bordplade og hvidevarer – korpus købes normalt færdigt. */
 function koekken(t, p, D) {
   const oe = t.fam === "koekkenoe", vk = t.fam === "vinkelkoekken", dy = vk ? Math.min(p.dybde, t.d - 400, t.w - 400) : t.d, L = vk ? t.d - dy : 0, h = t.h - p.plade - (oe ? 100 : 150), modul = (w, n) => Math.max(1, Math.min(n, Math.floor(w / 200)));
-  const ud = [], skabe = (w, n, d) => { const k = modul(w, n); ud.push(P("Underskab", k, mm(w / k, d, h))); }, m = (w) => `${(w / 1000).toFixed(2).replace(".", ",")} m`;
-  if (oe) { skabe(t.w - 40, p.modul, Math.max(300, t.d - p.udhaeng) - PL); ud.push(P("Bordplade", 1, mm(t.w, t.d, p.plade))); }
-  else { skabe(t.w, p.modul, dy - 2 * PL); if (vk) skabe(L, p.modul2, dy - 2 * PL); ud.push(P("Bordplade", 1, mm(t.w, dy + 20, p.plade))); if (vk) ud.push(P("Bordplade", 1, mm(L, dy + 20, p.plade))); }
+  const bp = `Bordplade, ${TOP[p.top][0].toLowerCase()}`, ud = [], skabe = (w, n, d) => { const k = modul(w, n); ud.push(P("Underskab", k, mm(w / k, d, h))); }, m = (w) => `${(w / 1000).toFixed(2).replace(".", ",")} m`;
+  if (oe) { skabe(t.w - 40, p.modul, Math.max(300, t.d - p.udhaeng) - PL); ud.push(P(bp, 1, mm(t.w, t.d, p.plade))); }
+  else { skabe(t.w, p.modul, dy - 2 * PL); if (vk) skabe(L, p.modul2, dy - 2 * PL); ud.push(P(bp, 1, mm(t.w, dy + 20, p.plade))); if (vk) ud.push(P(bp, 1, mm(L, dy + 20, p.plade))); }
   ud.push(P("Sokkel", 1, m(oe ? 2 * (t.w - 80) + 2 * (Math.max(300, t.d - p.udhaeng) - 80) : t.w + L)));
   const over = D.filter((q) => q.m === "krop" && r(q.h) === 700); for (const q of over) ud.push(P("Overskab", 1, mm(Math.max(q.w, q.d), Math.min(q.w, q.d) + PL, q.h)));
   const n = (f) => D.filter(f).length, v = n((q) => q.s === "vask"), k = n((q) => q.s === "kog"), o = n((q) => q.m === "rude" && q.s === "laage"), e = n((q) => q.m === "staal" && r(q.h) === 90);
   if (v) ud.push(P("Vask", v), P("Armatur", v)); if (k) ud.push(P("Kogeplade", k)); if (o) ud.push(P("Ovn til indbygning", o)); if (e) ud.push(P("Emhætte", e));
   return { emner: [], dele: ud };
 }
-const saml = (L, n) => { const G = new Map(); for (const q of L) { const k = n(q), g = G.get(k); if (g) g.antal += q.antal; else G.set(k, { ...q }); } return [...G.values()]; };
-const kE = (q) => [q.navn, q.l, q.b, q.t, q.mat].join("|"), kP = (q) => q.navn + "|" + q.maal;
 const haengsler = (h) => (h <= 900 ? 2 : h <= 1600 ? 3 : h <= 2000 ? 4 : 5);
 
 /** Én komponent → { emner: plader med skæremål, dele: beslag og færdige dele, note }. */
 export function styk(t) {
   const F = FAM[t?.fam]; if (!F) return null; const u = { ...t, w: t.w || F.maal.w[2], d: t.d || F.maal.d[2], h: t.h || F.maal.h[2] }, p = valgAf(u), M = MATERIALER[p.farve][0], D = dele(u);
   const B = BYG[t.fam] ? BYG[t.fam](u, p, M) : koekken(u, p, D), emner = [...B.emner], ting = [...B.dele];
-  let greb = 0, haeng = 0, udtraek = 0;
-  for (const q of D) { const skuffe = q.s === "skuffe" || (t.fam === "seng" && q.m === "front"), laage = q.s === "laage"; if ((!skuffe && !laage) || q.m === "rude") continue; const b = Math.max(q.w, q.d), skyde = t.fam === "skydeskab", tyk = r(Math.min(q.w, q.d));
-    emner.push(E(skyde ? (q.m === "spejl" ? "Skydelåge med spejl" : "Skydelåge") : skuffe ? "Skuffefront" : "Låge", 1, skuffe ? b : q.h, skuffe ? q.h : b, tyk, q.m === "spejl" ? "Spejl" : M, { kant: 4, front: true }));
+  let greb = 0, haeng = 0, udtraek = 0; const kasser = [], skinne = Math.min(550, Math.floor((u.d - 50) / 50) * 50);
+  for (const q of D) { const skuffe = q.s === "skuffe" || (t.fam === "seng" && q.m === "front"), laage = q.s === "laage"; if ((!skuffe && !laage) || q.m === "rude") continue; const b = Math.max(q.w, q.d), skyde = t.fam === "skydeskab", tyk = r(q.t0 || Math.min(q.w, q.d)), glas = q.m === "glas", b1 = r(q.b0 || b), h1 = q.h0 || q.h;
+    if (glas) { const R = r(Math.min(70, b1 * 0.2, h1 * 0.25)); emner.push(E("Ramme til glaslåge, lodret", 2, h1, R, tyk, M, { kant: 4 }), E("Ramme til glaslåge, vandret", 2, b1 - 2 * R, R, tyk, M, { kant: 4 })); ting.push(P("Glas til låge, 4 mm", 1, mm(h1 - 2 * R + 12, b1 - 2 * R + 12))); }
+    else emner.push(E(skyde ? (q.m === "spejl" ? "Skydelåge med spejl" : "Skydelåge") : skuffe ? "Skuffefront" : "Låge", 1, skuffe ? b : h1, skuffe ? q.h : b1, tyk, q.m === "spejl" ? "Spejl" : M, { kant: 4, front: true }));
+    if (skuffe && t.fam === "skuffer" && skinne >= 250) {   // rigtige skuffekasser: 12 mm sider, 6 mm bund
+      const v = Math.abs(q.x - b / 2 + u.w / 2) < 5 ? PL : PL / 2, hj = Math.abs(q.x + b / 2 - u.w / 2) < 5 ? PL : PL / 2, B0 = b + 4 - v - hj - 26, H0 = Math.max(60, Math.min(200, Math.round((q.h - 60) / 10) * 10)); if (B0 > 80) { kasser.push(E("Skuffekasse, side", 2, skinne, H0, 12, BIRK), E("Skuffekasse, for og bag", 2, B0 - 24, H0, 12, BIRK), E("Skuffekasse, bund", 1, skinne, B0, 6, BIRK)); ting.push(P("Skuffeudtræk, sæt", 1, mm(skinne))); if (p.greb) greb++; continue; } }
     if (skuffe) { udtraek++; if (p.greb) greb++; } else if (!skyde) { haeng += haengsler(q.h); if (p.greb) greb++; } }
   if (udtraek) ting.push(P("Skuffe med udtræk", udtraek)); if (haeng) ting.push(P("Hængsel", haeng)); if (greb) ting.push(P("Greb", greb, ["", "bøjle", "knop", "skål"][p.greb] || ""));
-  const ok = emner.filter((q) => q.l > 0 && q.b > 0);   // fx en sokkel, der er lige så høj som skabet
-  return { emner: saml(ok, kE), dele: saml(ting, kP), note: ok.length < emner.length ? "Målene passer ikke sammen – nogle dele har ingen plads. Ret bredde, højde eller sokkel." : B.note || "", farve: M };
+  emner.push(...kasser); const ok = emner.filter((q) => q.l > 0 && q.b > 0);   // fx en sokkel, der er lige så høj som skabet
+  return { emner: saml(ok, kE), dele: saml(ting, kP), note: ok.length < emner.length ? "Målene passer ikke sammen – nogle dele har ingen plads. Ret bredde, højde eller sokkel." : [B.note, p.stil === 4 ? "Glasset er målt med 6 mm fals hele vejen rundt." : p.stil ? "Fronternes mål er ydermål. Ramme, kassette og lameller laves eller købes for sig." : ""].filter(Boolean).join(" "), farve: M, stil: p.stil ? STIL[p.stil] : "" };
 }
 /** Alle komponenter i hele huset, samlet pr. type (samme familie, navn, mål og valg). */
 export function stykliste(m) {
@@ -66,7 +70,7 @@ export function stykliste(m) {
 }
 /** Kantbånd i meter: forkanten på korpusdele, alle fire kanter på fronter. Kun plader på 18 mm. */
 export const kantbaand = (emner) => r(emner.filter((q) => q.t === PL && q.kant).reduce((s, q) => s + q.antal * (q.kant === 4 ? 2 * (q.l + q.b) : q.l), 0) / 100) / 10;
-const TRAE = new Set([MATERIALER.eg[0], MATERIALER.valnoed[0]]);
+const TRAE = new Set([MATERIALER.eg[0], MATERIALER.valnoed[0], BIRK]);
 /** Opskæringsplan: emnerne lagt på standardplader i baner på langs, med savsnit imellem. Træfiner drejes aldrig, ensfarvet må gerne. */
 export function opskaering(emner, [L, B] = PLADE, snit = SNIT) {
   const G = new Map(); for (const q of emner) { if (q.t > 22 || q.mat === "Spejl") continue; const k = `${q.mat}|${q.t}`; (G.get(k) || G.set(k, []).get(k)).push(q); }

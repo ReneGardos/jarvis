@@ -1,6 +1,6 @@
 # Changelog
 
-## App v436 – Webstudiet er let at finde på telefon og iPad
+## App v441 – Webstudiet er let at finde på telefon og iPad
 - **Stort kort øverst i Værktøjer (Mere) og i chattens +-menu** med direkte valg: Hjemmeside, App, Spil og Program. Det kan ikke forsvinde, når man indretter menuen selv.
 - **iPad på tværs og computer:** Webstudie står fast øverst i sidemenuen.
 - **Søgning:** "hjemmeside", "spil", "program" og "github" finder Webstudiet.
@@ -9,6 +9,29 @@
 - **Fire nye spil:** Rumskib, Platformspil (tegn selv banerne), Vendespil og Quiz.
 - **Nye programmer og app:** Timeseddel, Kundekartotek, Materialeberegner og Budget-app.
 - En ny sektion ruller selv frem, når den er sat ind.
+- **Skru på spillet uden kode:** skydere til fart, liv og hop, farver, tegn baner med fingeren (Jarvis prøver, om banen kan gennemføres), og ret quizspørgsmål.
+- **Varelisten** rettes på én skærm med navn, pris, tekst og billede. Tomme billedfelter kan fyldes med egne billeder.
+- **Klare ønsker i chatten klares med det samme uden AI:** "tilføj en webshop", "gør spillet nemmere", "skift udseende til Avis", "fortryd".
+- **Guiden spørger, hvad siden skal kunne**, og foreslår det ud fra branchen. Der kan laves en side om privatliv.
+
+## App v440 – Stærkere hjerne til Jarvis' selvudvikling (NVIDIA)
+- Læg en gratis NVIDIA-nøgle ind under Konto → Nøgler, så skriver Jarvis sin egen kode med NVIDIAs store åbne kodemodeller i stedet for den lille Gemini-model. Jarvis vælger selv de bedste modeller i NVIDIAs katalog og falder tilbage til Gemini, hvis de er optaget.
+- NVIDIA bruges kun til selvudvikling (tjenesten er gratis, men kun til udvikling og afprøvning), ikke til chat og agenter.
+- Selvtesten kan måle én udbyder ad gangen på de samme opgaver, og har fået en sværere logik-opgave.
+
+## App v439 – Tegning: næste skridt, frihånd, bedre fang og mørkt udseende
+- **Næste skridt:** Jarvis ser på tegningen og foreslår det næste – ét tryk udfører det, og forslaget vises stiplet på planen først. Luk rummet midt i en række vægge (Tab på computer), dør til et rum uden dør, vindue der giver nok dagslys, luk et hul, forlæng en løs væg, sæt vinduet midt i væggen eller ét mere magen til. "Spørg Jarvis" henter flere forslag fra AI'en. Virker uden net.
+- **Frihånd** (Væg → Frihånd, eller bare en pen): tegn en streg, og den bliver en lige væg. Runding = rum, kort streg over en væg = dør, streg langs en væg = vindue, kruseduller = slet. Med en pen tegner du; fingeren flytter planen.
+- **Fang:** skæring mellem vægge, vinkelret fra startpunktet, og stiplede hjælpelinjer, når du står i flugt med et hjørne.
+- **Mørk som resten af appen:** Tegning er ikke længere lys, når resten af Jarvis er mørk. Det lyse udseende kan slås til under Lag → Lyst udseende, og valget huskes.
+- Alt tre kan slås fra under Lag. Plan for resten af tegningsdelen: `docs/TEGNING_PLAN.md`.
+## App v437 – Tegning: detaljerede komponenter, komponentark i tegningssættet og rigtige AutoCAD-filer
+- **Frontstile:** glat, ramme (shaker), kassette, lameller eller glas på skabe, skydeskabe, kommoder, køkkener og vaskemøbler. Ses i 3D, vægopslag, arbejdstegning, foto og BIM.
+- **Bordplader:** mørk eller hvid laminat, massiv eg, lys eller mørk sten og rustfrit stål.
+- **Mere indhold:** bøjlestang og hylder i skydeskabe, sarg og runde ben på borde, skillevægge og rigtige skuffekasser i kommoder. Det hele står i skærelisten.
+- **Med ord:** "sæt et køkken på 3 m med rammelåger og bordplade i sten", "giv skabet glaslåger".
+- **Tegningssættet (PDF):** et ark pr. komponent med arbejdstegning og skæreliste (M-01 …), opskæringsplan (M-90) og beslag (M-99).
+- **DXF fra AutoCAD/BricsCAD:** blokke (også i hinanden, drejet, skaleret og spejlet), polylinjer med buer, splines, ellipser og tekst læses nu. Slukkede lag og layout-faner springes over. DWG giver en forklaring i stedet for en fejl.
 
 ## App v435 – Tegning: priser, arbejdstegninger og komponenter i BIM
 - **Pris på komponenterne** (Projekt → Skemaer → Stykliste): hele plader fra opskæringsplanen, massivt træ, kantbånd, beslag og hvidevarer. Priserne er vejledende, inkl. moms og uden arbejdsløn. Ret en pris, så gemmes den.
@@ -276,6 +299,14 @@
 - Får telefonen ny kode, men gammelt udseende fra sit mellemlager, henter Jarvis selv udseendet frisk i stedet for at vise en ødelagt forside.
 - Skrivefeltet på forsiden er stort nok til, at iPhone ikke zoomer ind på siden.
 - Kuglen skifter farve med det samme, når "Reducer bevægelse" er slået til, og den tegnes ikke forfra, hver gang adresselinjen glider væk.
+
+## Forsiden er et cockpit
+
+- **Kernen i 3D:** ringene ligger i hver sin vinkel og drejer om en lysende midte. Træk med fingeren for at dreje den.
+- **Rigtige tal ved kernen:** omsætning, udestående, opgaver, agenter, mail og vagter. Tryk på et tal for at åbne siden bag det. Findes et tal ikke, vises det ikke.
+- **Tal med Jarvis på forsiden:** tryk på kernen og tal. Det, du siger, og Jarvis' svar står lige under kernen. Skriver du i feltet, kommer svaret samme sted.
+- **Jarvis gør mere selv:** mangler en vagt folk, foreslår Jarvis en, der er fri den dag – ét tryk sætter vedkommende på, og du kan fortryde. Forfaldne fakturaer: Jarvis skriver rykkerne som udkast og sender intet.
+- **Kortene** er blevet til instrumentpaneler, og genvejene er én række i stedet for ni fliser. Nøgletal-kortet er væk fra forsiden, fordi tallene nu står ved kernen.
 
 ## Din dag og ny forside
 

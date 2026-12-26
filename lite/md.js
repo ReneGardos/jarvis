@@ -17,7 +17,25 @@ function inline(s) {
     .replace(/~~([^~]+)~~/g, "<del>$1</del>")
     .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
     .replace(/(^|[\s(])(https?:\/\/[^\s<)]+[^\s<).,!?:;])/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+  s = contacts(s);
   return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`);
+}
+/** Telefonnumre (+45 … eller skrevet i par: 97 12 01 23) og mailadresser bliver til tryk-for-at-ringe/skrive.
+ *  Rører ikke tekst inde i links eller tags. */
+function contacts(html) {
+  return html.split(/(<a [^>]*>[\s\S]*?<\/a>|<[^>]+>)/).map((part, i) => i % 2 ? part : part
+    .replace(/(\d[ \u00a0]?(?:mm|cm|dm|km|m)|\/(?:mm|cm|m))([23])(?![\w\u0000])/g, (_, a, n) => a + (n === "2" ? "²" : "³"))   // 25 m2 → 25 m², kr./m2 → kr./m²
+    .replace(/(^|[^\w@.+-])([\w.+-]+@[\w-]+(?:\.[\w-]+)+)(?![\w-])/g, (_, a, m) => `${a}<a href="mailto:${m}">${m}</a>`)
+    .replace(/(^|[^\d\w+,.-])(?<!\d[ \u00a0])((?:\+45[ \u00a0]?|0045[ \u00a0]?)(?:\d{8}|\d{2}(?:[ \u00a0]\d{2}){3})|\d{2}(?:[ \u00a0]\d{2}){3})(?![\d\u0000]|[ \u00a0]\d|[.,]\d)/g,
+      (_, a, n) => `${a}<a class="tel" href="tel:+45${n.replace(/\D/g, "").slice(-8)}">${n}</a>`)
+  ).join("");
+}
+/** "Adresse: Østergade 45, 7430 Ikast" → adressen åbner i Kort. Kun korte linjer med et husnummer og uden link i forvejen. */
+function mapLine(line) {
+  const m = /^(\s*(?:[-*•]\s+)?(?:\*\*)?Adresse:?(?:\*\*)?:?\s+)([^\[\]()<>|`]{6,90})$/i.exec(line);
+  if (!m || !/\d/.test(m[2]) || /https?:/i.test(m[2])) return line;
+  const adr = m[2].trim().replace(/[.;]$/, ""), plain = adr.replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\*/g, "");
+  return `${m[1]}[${adr}](https://maps.apple.com/?q=${encodeURIComponent(plain).replace(/[()']/g, (c) => "%" + c.charCodeAt(0).toString(16))})`;
 }
 
 // ---------------- Kodeblokke med farver ----------------
@@ -82,9 +100,21 @@ function table(rows) {
 
 // ---------------- Blokke ----------------
 function blocks(text) {
-  const lines = esc(text).replace(/\]\s*\n\s*\((https?:\/\/[^\s)]+)\)/g, "]($1)").split("\n");
-  let html = "", list = null, quote = [];
-  const close = () => { if (list) { html += `</${list}>`; list = null; } };
+  const lines = esc(text).replace(/\]\s*\n\s*\((https?:\/\/[^\s)]+)\)/g, "]($1)").split("\n").map(mapLine);
+  let html = "", quote = [];
+  // Lister kan ligge inde i hinanden: indrykning bestemmer niveauet. stack = åbne lister, yderst først.
+  const stack = [], tagOf = (k) => (k === "ol" ? "ol" : "ul");
+  const close = (to = 0) => { while (stack.length > to) html += `</li></${tagOf(stack.pop().kind)}>`; };
+  const item = (kind, indent, open, body) => {
+    while (stack.length && stack.at(-1).indent > indent + 1) html += `</li></${tagOf(stack.pop().kind)}>`;
+    const top = stack.at(-1);
+    if (top && Math.abs(top.indent - indent) <= 1) {
+      if (top.kind === kind) html += "</li>";
+      else { html += `</li></${tagOf(stack.pop().kind)}>${open}`; stack.push({ kind, indent }); }
+    } else { html += open; stack.push({ kind, indent }); }
+    html += `<li>${body}`;
+  };
+  const indentOf = (line) => line.match(/^\s*/)[0].replace(/\t/g, "    ").length;
   const flushQuote = () => { if (quote.length) { html += `<blockquote>${quote.map((q) => `<p>${inline(q)}</p>`).join("")}</blockquote>`; quote = []; } };
   for (let k = 0; k < lines.length; k++) {
     const line = lines[k];
@@ -101,15 +131,83 @@ function blocks(text) {
     }
     if ((m = line.match(/^(#{1,4})\s+(.*)/))) { close(); html += `<h${m[1].length + 2}>${inline(m[2])}</h${m[1].length + 2}>`; }
     else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { close(); html += "<hr>"; }
-    else if ((m = line.match(/^\s*[-*•]\s+\[( |x|X)\]\s+(.*)/))) { if (list !== "ul") { close(); html += '<ul class="tasks">'; list = "ul"; } html += `<li><span class="tick${m[1] === " " ? "" : " on"}"></span>${inline(m[2])}</li>`; }
-    else if ((m = line.match(/^\s*[-*•]\s+(.*)/))) { if (list !== "ul") { close(); html += "<ul>"; list = "ul"; } html += `<li>${inline(m[1])}</li>`; }
-    else if ((m = line.match(/^\s*(\d+)[.)]\s+(.*)/))) { if (list !== "ol") { close(); html += `<ol${m[1] !== "1" ? ` start="${+m[1]}"` : ""}>`; list = "ol"; } html += `<li>${inline(m[2])}</li>`; }
+    else if ((m = line.match(/^\s*[-*•]\s+\[( |x|X)\]\s+(.*)/))) item("tasks", indentOf(line), '<ul class="tasks">', `<span class="tick${m[1] === " " ? "" : " on"}"></span>${inline(m[2])}`);
+    else if ((m = line.match(/^\s*[-*•]\s+(.*)/))) item("ul", indentOf(line), "<ul>", inline(m[1]));
+    else if ((m = line.match(/^\s*(\d+)[.)]\s+(.*)/))) item("ol", indentOf(line), `<ol${m[1] !== "1" ? ` start="${+m[1]}"` : ""}>`, inline(m[2]));
     else if (/^\|.*\|$/.test(t)) { close(); if (!/^\|[\s:|-]+\|$/.test(t)) html += "<div class='tr'>" + cells(line).map((c) => `<span>${inline(c)}</span>`).join("") + "</div>"; }
-    else if (t === "") { close(); }
+    else if (t === "") {
+      // En tom linje midt i en liste afslutter den ikke, hvis listen fortsætter lige efter
+      let n = k + 1; while (n < lines.length && lines[n].trim() === "") n++;
+      if (!(stack.length && n < lines.length && /^\s*(?:[-*•]|\d+[.)])\s+/.test(lines[n]) && !/^\s*([-*_])(\s*\1){2,}\s*$/.test(lines[n]))) close();
+    }
+    else if (stack.length && /^\s{2,}\S/.test(line)) html += `<br>${inline(t)}`;   // indrykket fortsættelse hører til punktet
     else { close(); html += `<p>${inline(line)}</p>`; }
   }
   close(); flushQuote();
   return html;
+}
+
+// ---------------- Formler (LaTeX → læsbar matematik, uden ekstra bibliotek) ----------------
+const SYM = { times: "×", cdot: "·", div: "÷", pm: "±", mp: "∓", approx: "≈", neq: "≠", ne: "≠", leq: "≤", le: "≤", geq: "≥", ge: "≥", to: "→", rightarrow: "→", Rightarrow: "⇒", leftarrow: "←",
+  infty: "∞", degree: "°", circ: "°", sum: "Σ", prod: "Π", int: "∫", partial: "∂", ldots: "…", dots: "…", cdots: "⋯", quad: "  ", qquad: "   ", sim: "~", propto: "∝", ll: "≪", gg: "≫", equiv: "≡", angle: "∠", perp: "⊥", parallel: "∥",
+  alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", varepsilon: "ε", eta: "η", theta: "θ", lambda: "λ", mu: "μ", nu: "ν", pi: "π", rho: "ρ", sigma: "σ", tau: "τ", phi: "φ", varphi: "φ", psi: "ψ", omega: "ω",
+  Delta: "Δ", Sigma: "Σ", Omega: "Ω", Phi: "Φ", Lambda: "Λ", Theta: "Θ", Gamma: "Γ", Pi: "Π" };
+/** Indholdet af {…} fra position i (som peger på "{") → [indhold, positionen efter "}"]. */
+function brace(s, i) {
+  let d = 0;
+  for (let j = i; j < s.length; j++) { if (s[j] === "{") d++; else if (s[j] === "}" && --d === 0) return [s.slice(i + 1, j), j + 1]; }
+  return [s.slice(i + 1), s.length];
+}
+/** En LaTeX-formel som sikker HTML: brøker står over hinanden, potenser hæves, græske bogstaver og tegn oversættes. Ren funktion. */
+export function tex(src) {
+  let s = esc(String(src || "").trim()).replace(/\\(?:left|right|big|Big|bigg|displaystyle|limits|nolimits)\b\.?/g, "").replace(/\\[,;:! ]/g, " ").replace(/\\\\/g, "\n").replace(/&amp;/g, " ");
+  const walk = (t, depth = 0) => {
+    if (depth > 8) return t;
+    let out = "";
+    for (let i = 0; i < t.length;) {
+      const c = t[i];
+      if (c === "\\") {
+        const m = /^\\([A-Za-z]+)/.exec(t.slice(i));
+        if (!m) { out += t[i + 1] ?? ""; i += 2; continue; }                                  // \% \{ \_ …
+        const name = m[1]; i += m[0].length; if (/^\s*\{/.test(t.slice(i))) i += t.slice(i).indexOf("{");
+        if (name === "frac" || name === "dfrac" || name === "tfrac") {
+          if (t[i] !== "{") { out += "/"; continue; }
+          const [a, j] = brace(t, i), [b, k] = t[j] === "{" ? brace(t, j) : ["", j]; i = k;
+          out += `<span class="frac"><span>${walk(a, depth + 1)}</span><span>${walk(b, depth + 1)}</span></span>`;
+        } else if (name === "sqrt") {
+          if (t[i] === "{") { const [a, j] = brace(t, i); i = j; out += `√<span class="rad">${walk(a, depth + 1)}</span>`; } else out += "√";
+        } else if (/^(?:text|mathrm|mathbf|mathit|mathsf|operatorname|textbf|textit|boldsymbol|mathbb|mathcal)$/.test(name)) {
+          if (t[i] === "{") { const [a, j] = brace(t, i); i = j; out += name === "text" ? a.replace(/\\([%_&#$])/g, "$1") : walk(a, depth + 1); }
+        } else if (name === "begin" || name === "end") { if (t[i] === "{") i = brace(t, i)[1]; }
+        else out += SYM[name] ?? (/^(?:sin|cos|tan|log|ln|exp|min|max|lim)$/.test(name) ? name : name);
+      } else if (c === "^" || c === "_") {
+        const tag = c === "^" ? "sup" : "sub"; let a; i++;
+        if (t[i] === "{") { [a, i] = brace(t, i); a = walk(a, depth + 1); }
+        else if (t[i] === "\\") { const m = /^\\[A-Za-z]+/.exec(t.slice(i)); a = walk(m ? m[0] : "", depth + 1); i += m ? m[0].length : 1; }
+        else if (t[i] === "&") { const m = /^&[a-z#0-9]+;/.exec(t.slice(i)); a = m ? m[0] : "&"; i += a.length; }
+        else { a = t[i] ?? ""; i++; }
+        out += a === "°" && tag === "sup" ? "°" : `<${tag}>${a}</${tag}>`;
+      } else if (c === "{" || c === "}") i++;
+      else { out += c; i++; }
+    }
+    return out;
+  };
+  return walk(s).replace(/[ \t]{2,}/g, " ").replace(/\s*\n\s*/g, "<br>").trim();
+}
+/** Finder formler i teksten og erstatter dem med mærker (\u0001n\u0001), så resten af teksten kan formateres som normalt.
+ *  \[…\] og $$…$$ står for sig selv; \(…\) står i linjen; $…$ kun når det ligner en formel (ikke beløb i dollar). */
+function liftMath(s, store) {
+  if (!/[$\\]/.test(s)) return s;
+  const codes = []; s = s.replace(/`[^`\n]+`/g, (c) => { codes.push(c); return `\u0002${codes.length - 1}\u0002`; });   // `kode` røres ikke
+  return liftMath0(s, store).replace(/\u0002(\d+)\u0002/g, (_, i) => codes[+i]);
+}
+function liftMath0(s, store) {
+  const put = (body, block) => { store.push(block ? `<div class="math">${tex(body)}</div>` : `<span class="math">${tex(body)}</span>`); return `${block ? "\n" : ""}\u0001${store.length - 1}\u0001${block ? "\n" : ""}`; };
+  return s
+    .replace(/\\\[([\s\S]{1,1200}?)\\\]/g, (_, b) => put(b, true))
+    .replace(/\$\$([\s\S]{1,1200}?)\$\$/g, (_, b) => put(b, true))
+    .replace(/\\\(([^\n]{1,400}?)\\\)/g, (_, b) => put(b, false))
+    .replace(/(^|[\s(:])\$([^$\n]{1,200}?)\$(?=[\s).,;:!?]|$)/gm, (all, a, b) => (/^\S[\s\S]*\S$|^\S$/.test(b) && /[\\^_=]/.test(b) ? a + put(b, false) : all));
 }
 
 /** Fjerner modellens interne kildemærker (【6†L8-L15】, 【4†kilde】, [2†L1-L4]) og rydder op i mellemrum. Ren funktion. */
@@ -126,16 +224,27 @@ export function hostOf(url) {
 }
 
 export function md(src) {
-  const s = cleanCites(src);
+  const s = cleanCites(src).replace(/\u0001/g, "");
   const re = /```([\w+#.-]*)[^\n]*\n?([\s\S]*?)(```|$)/g;
+  const maths = [], text = (t) => blocks(liftMath(t, maths));          // formler findes kun uden for kodeblokke
   let html = "", last = 0, m;
   while ((m = re.exec(s))) {
     if (m.index === re.lastIndex) { re.lastIndex++; continue; }
-    html += blocks(s.slice(last, m.index));
+    html += text(s.slice(last, m.index));
     html += codeBlock(m[1], m[2], m[3] !== "```");   // åben blok = svaret streamer stadig
     last = re.lastIndex;
   }
-  return html + blocks(s.slice(last));
+  html += text(s.slice(last));
+  return maths.length ? html.replace(/<p>\u0001(\d+)\u0001<\/p>/g, (all, i) => (maths[+i].startsWith("<div") ? maths[+i] : all)).replace(/\u0001(\d+)\u0001/g, (_, i) => maths[+i] ?? "") : html;
+}
+
+/** En tabels rækker (lister af celler) som tekst til Excel/Numbers/Sheets (tabulator mellem celler). Ren funktion. */
+export function rowsToTsv(rows = []) {
+  return rows.map((r) => r.map((c) => String(c ?? "").replace(/[\t\n\r]+/g, " ").trim()).join("\t")).join("\n");
+}
+/** Samme rækker som CSV til dansk Excel (semikolon, anførselstegn hvor det kræves). Ren funktion. */
+export function rowsToCsv(rows = []) {
+  return rows.map((r) => r.map((c) => { const t = String(c ?? "").replace(/[\n\r]+/g, " ").trim(); return /[;"]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; }).join(";")).join("\r\n");
 }
 
 // ---------------- Til live-visning af svar ----------------
@@ -162,4 +271,20 @@ export function nextReveal(shown, full, dtMs = 16.7, carry = { v: 0 }) {
   const sp = full.slice(n).search(/\s/);                   // vis hele ord
   if (sp > 0 && sp < 20) { n += sp; carry.v -= sp; }       // ordet "lånes" af de næste billeder, så tempoet holdes
   return Math.min(full.length, n);
+}
+
+/** Overskrift mellem dage i en samtale: "I dag", "I går", ellers "tirsdag 23. december" (med år, hvis det ikke er i år). Ren funktion. */
+export function dayLabel(ts, now = Date.now()) {
+  const d = new Date(ts), n = new Date(now), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(n) - day(d)) / 864e5);
+  if (diff === 0) return "I dag"; if (diff === 1) return "I går";
+  return d.toLocaleDateString("da-DK", { weekday: "long", day: "numeric", month: "long", ...(d.getFullYear() !== n.getFullYear() ? { year: "numeric" } : {}) });
+}
+/** Hvor skal der stå en dag-overskrift? → Map(indeks → tekst). Kun når samtalen strækker sig over flere dage
+ *  eller ikke er fra i dag – en frisk samtale får ingen. Ren funktion. */
+export function daySeps(messages = [], now = Date.now()) {
+  const out = new Map(), key = (ts) => new Date(ts).toDateString(); let prev = null;
+  messages.forEach((m, i) => { if (!m?.ts) return; const k = key(m.ts); if (k !== prev) out.set(i, dayLabel(m.ts, now)); prev = k; });
+  if (out.size === 1 && [...out.values()][0] === "I dag") out.clear();
+  return out;
 }

@@ -18,3 +18,11 @@ test("vægopslaget viser lågerne", () => {
   const w = (x1, y1, x2, y2) => ({ x1, y1, x2, y2, type: "ext", thickness: 200, openings: [] }), m = { wallHeight: 2500, walls: [w(0, 0, 4000, 0), w(4000, 0, 4000, 3000), w(4000, 3000, 0, 3000), w(0, 3000, 0, 0)], labels: [{ x: 2000, y: 1500, text: "Entré" }], items: [{ ...F.nyFam("skab", { p: { laager: 3 } }), id: "s", x: 2000, y: 2600, rot: 0 }] };
   const r = detectRooms(m)[0], alt = opslagSVG(m, r, "n"), uden = opslagSVG({ ...m, items: [] }, r, "n"); assert.equal(opslag(m, r, "n").ting.length, 1); assert.ok((alt.match(/<rect/g) || []).length >= (uden.match(/<rect/g) || []).length + 6);
 });
+
+test("frontstile: lågen beholder rolle og ydermål, pynten holder sig inden for skabet, også på fronter til siden", () => {
+  for (const fam of ["skab", "skuffer", "koekken", "vinkelkoekken", "koekkenoe", "skydeskab", "vaskemoebel"]) { const glat = F.dele(F.nyFam(fam, { p: { stil: 0 } })), n = glat.filter((q) => q.m === "front" && q.s).length; for (const stil of [1, 2, 3, 4]) { const t = F.nyFam(fam, { p: { stil } }), D = F.dele(t); assert.equal(D.filter((q) => q.s && !q.pynt && (q.m === "front" || (q.m === "glas" && q.s === "laage"))).length, n, `${fam} ${stil}`); assert.ok(D.length > glat.length); const y = (L) => Math.max(...L.filter((q) => q.m === "front").map((q) => q.y + q.d / 2)); assert.ok(Math.abs(y(D) - y(glat)) < 0.01); } }
+});
+test("gamle ting ændrer ikke udseende, når der kommer nye valg", () => {
+  const gl = { type: "egen", fam: "bord", id: "x", w: 2000, d: 950, h: 740, p: { farve: "eg", plade: 28, ben: 60, skuffer: 0 } }; assert.equal(F.valgAf(gl).sarg, 0); assert.equal(F.dele(gl).length, 5); assert.equal(F.valgAf(F.nyFam("bord")).sarg, 80);
+  assert.equal(F.valgAf({ fam: "skydeskab", id: "y", p: { farve: "hvid" } }).stang, 0);
+});
