@@ -168,8 +168,8 @@ def public(i: MkSeoIssue) -> dict:
 
 
 def can_apply(i: MkSeoIssue) -> bool:
-    """Titlen kan rettes gennem WordPress' API. Andre rettelser leveres færdige, men lægges ind af et menneske eller udvikleragenten."""
-    return bool(i.fix) and i.key.startswith("title")
+    """Titlen og beskrivelsen kan rettes gennem WordPress' API. Andre rettelser leveres færdige, men lægges ind af et menneske eller udvikleragenten."""
+    return bool(i.fix) and i.key.startswith(("title", "description"))
 
 
 async def request_apply(db, user_id: int, issue_id: int, by: str) -> dict:
@@ -179,13 +179,13 @@ async def request_apply(db, user_id: int, issue_id: int, by: str) -> dict:
     if not can_apply(i):
         raise ValueError("Den rettelse kan ikke lægges ind automatisk. Kopiér teksten ind på hjemmesiden.")
     b = await POL.ensure_running(db, user_id, i.business_id)
-    a = await AP.ask(db, b, "mk_seo_now", {"issue_id": i.id, "fix": i.fix}, f"ret titlen på {i.url} til \"{i.fix[:120]}\"", "Ændringer på hjemmesiden godkendes af dig", by)
+    a = await AP.ask(db, b, "mk_seo_now", {"issue_id": i.id, "fix": i.fix}, f"ret {'titlen' if i.key.startswith('title') else 'beskrivelsen til Google'} på {i.url} til \"{i.fix[:120]}\"", "Ændringer på hjemmesiden godkendes af dig", by)
     return {"status": "awaiting", "approval_id": a.id}
 
 
 async def apply(db, user_id: int, issue_id: int, fix: str, basis: str) -> dict:
     from app.marketing import accounts as A
-    from app.marketing.website import set_title
+    from app.marketing.website import set_description, set_title
     from app.services.audit import audit
     i = await db.get(MkSeoIssue, issue_id)
     if i is None:
@@ -193,8 +193,8 @@ async def apply(db, user_id: int, issue_id: int, fix: str, basis: str) -> dict:
     b = await POL.ensure_running(db, user_id, i.business_id)
     if fix != i.fix or not can_apply(i):
         raise ValueError("Rettelsen er ændret, siden du blev spurgt")
-    res = await set_title(await A.load(db, "wordpress"), i.url, i.fix)
+    res = await (set_title if i.key.startswith("title") else set_description)(await A.load(db, "wordpress"), i.url, i.fix)
     i.status = "implemented"
     await db.commit()
-    await audit(db, "user", "marketing.seo_apply", f"mk:{b.id} seo:{i.id}", basis, details={"url": i.url, "title": i.fix})
+    await audit(db, "user", "marketing.seo_apply", f"mk:{b.id} seo:{i.id}", basis, details={"url": i.url, "key": i.key, "text": i.fix})
     return res

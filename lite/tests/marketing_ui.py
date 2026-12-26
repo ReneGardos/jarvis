@@ -78,6 +78,8 @@ async def run(p, name, viewport):
             out = {"job": {"id": 900, "goal": "x", "status": "succeeded", "terminal": True, "steps": [], "result": "Planen er færdig."}, "ran": None}
         elif u.path == f"{M}/stop":
             out = {"stopped": True, "text": "Nødstoppet er slået til for alle virksomheder."}
+        elif u.path.endswith("/share"):
+            out = {"id": 3}
         elif u.path.endswith("/campaigns") or u.path.endswith("/ads"):
             out = {"id": 1}
         elif "/login/" in u.path:
@@ -261,6 +263,12 @@ async def run(p, name, viewport):
     await page.click(f"{q} button[value=ai]")
     await page.wait_for_function("() => document.querySelector('.mk-note')")
     assert "facebook om: Vinduer" in [c for c in calls if c[1] == f"{M}/ask"][-1][2]["text"]
+    # en artikel på hjemmesiden bliver til en LinkedIn-kladde, som åbnes til gennemsyn
+    await goto("social")
+    await page.click(".mk-post[data-id='6']")
+    await page.click("[data-do='share'][data-id='6']")
+    await sent("POST", "/b/1/content/6/share")
+    await page.wait_for_selector("form[data-form='content'][data-id='3']")
     # CRM: træk et lead til næste trin
     await goto("crm")
     deal = FIX["/b/1/crm"]["deals"][0]

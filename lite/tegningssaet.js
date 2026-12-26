@@ -8,6 +8,7 @@ import { designOf, facadeOf, coverOf, FRAMES, GLASS } from "./design.js";
 import { levelName, levelView } from "./levels.js";
 import { bebygget, calcAll, foundation, FORBEHOLD, materials, rafters, truss } from "./konstruktion.js";
 import { finishOf, GULVE, VAEGGE } from "./finishes.js";
+import { oversigt, typeArk } from "./vaegtype-ret.js";
 import { kloakPlanSVG, sewerProposal } from "./kloak.js";
 import { situationsplanSVG } from "./situationsplan.js";
 import { elPlan, installSVG, ventPlan } from "./install.js";
@@ -199,9 +200,11 @@ export function drawingSet(m, { date = new Date(), foto = [], images = true, kun
     const t2 = tabel(F.x, y2, [{ t: "Last-input (foreløbigt)", w: 88 }, { t: "Værdi", w: 42, r: 1 }], [["Snelast sk × μ", `${dk(l.sne.sk, 1)} × ${dk(l.sne.mu, 2)} = ${dk(l.sne.s, 2)} kN/m²`], [`Basisvindtryk (${l.vind.vb} m/s)`, `${dk(l.vind.qb, 2)} kN/m²`], ["Egenlast tag", `${dk(l.tag.egenlast, 2)} kN/m²`], ["Linjelast pr. spær", `${dk(l.spaer.linjelast, 2)} kN/m`], ["Linjelast på ydervæg", `${dk(l.vaeg.linjelast, 1)} kN/m`]]);
     add("K-21", "Spær og laster", t1.svg + t2.svg + T(F.x, y2 + t2.h + 6, l.note, { size: 2.6, fill: "#a33" }) + (p?.svg || ""), p?.skala || null); }
   // Detaljer
-  const op = buildSummary(m.build).map((x) => ({ ...x, titel: { ext: "Ydervæg", int: "Indervæg", roof: "Tag og loft", floor: "Terrændæk" }[x.part] + " – " + x.navn })), v1 = placer(op.filter((x) => x.part === "ext" || x.part === "int" || x.part === "floor").map((x) => ({ svg: opbygningSVG(x) })), { skalaer: [10, 20], tekst: 0 }), v2 = placer(op.filter((x) => x.part === "roof").map((x) => ({ svg: opbygningSVG(x) })), { skalaer: [5, 10, 20], tekst: 0 });
+  const op = buildSummary(m.build, m).map((x) => ({ ...x, titel: { ext: "Ydervæg", int: "Indervæg", roof: "Tag og loft", floor: "Terrændæk" }[x.part] + " – " + x.navn })), v1 = placer(op.filter((x) => x.part === "ext" || x.part === "int" || x.part === "floor").map((x) => ({ svg: opbygningSVG(x) })), { skalaer: [10, 20], tekst: 0 }), v2 = placer(op.filter((x) => x.part === "roof").map((x) => ({ svg: opbygningSVG(x) })), { skalaer: [5, 10, 20], tekst: 0 });
   if (v1) add("D-01", "Væg- og gulvopbygning", v1.svg, v1.skala); if (v2) add("D-02", "Tagopbygning", v2.svg, v2.skala);
   for (const d of [1, 2]) { const s = sikker(`Detalje ${d}`, () => detailSectionSVG(m, { title: "Snit A-A", axis: sec[0].axis, frac: sec[0].frac, detail: d })); if (s) { const p = placer([{ svg: s, titel: d === 1 ? "Fundament og sokkel" : "Tagfod" }], { skalaer: [20, 50] }); if (p) add(`D-1${d}`, d === 1 ? "Detalje, fundament" : "Detalje, tagfod", p.svg, p.skala); } }
+  // Vægtyper: ni på hvert ark
+  { const VT = oversigt(m); for (let i = 0; i < VT.length; i += 9) { const s = sikker("Vægtyper", () => typeArk(m, { bredde: F.w - 4, medTitel: false, fra: i, antal: 9 })); if (s) add(`D-03${VT.length > 9 ? String.fromCharCode(97 + i / 9) : ""}`, "Vægtyper", `<g transform="translate(${F.x + 1} ${F.y + 1})">${inner(s)}</g>`); } }
   // Skemaer
   const etager = Array.from({ length: n }, (_, k) => ({ k, mv: k ? levelView(m, k) : m })), OS = etager.map(({ k, mv }) => ({ k, o: openingSchedule(mv) })), D = designOf(m);
   const oRows = OS.flatMap(({ k, o }) => o.schedule.map((r) => [n > 1 ? levelName(k) : "", r.code, r.type, `${r.w} × ${r.h}`, r.type === "Dør" ? "–" : String(r.sill), dk((r.w * r.h) / 1e6, 2), String(r.count)]));

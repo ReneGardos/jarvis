@@ -1,8 +1,8 @@
 """Annoncer hos Meta, Google og LinkedIn. Penge bruges kun efter et ja fra brugeren og aldrig over virksomhedens lofter.
 
-* Meta og Google: er kladden fuldstændig, oprettes hele annoncen PÅ PAUSE med det godkendte dagsbudget (adbuild.py). Mangler der noget
+* Er kladden fuldstændig, oprettes hele annoncen PÅ PAUSE med det godkendte dagsbudget (adbuild.py). Mangler der noget
   hos Meta, oprettes kun kampagnen, og resten færdiggøres i Ads Manager.
-* LinkedIn, og kampagner der findes i forvejen: kobles på med deres id. Derefter kan JARVIS måle, starte og pause dem.
+* Kampagner, der findes i forvejen, kobles på med deres id. Derefter kan JARVIS måle, starte og pause dem.
 * At pause en annonce er altid tilladt (det sparer penge). At starte eller hæve kræver altid godkendelse.
 * Vagten i `guard` pauser annoncer, hvis budgettet hos platformen er højere end det godkendte, eller når månedsloftet er brugt.
 """
@@ -15,13 +15,13 @@ from datetime import date, timedelta
 from sqlalchemy import func, select
 
 from app.infra import runtime as R
-from app.infra.engines.social import GRAPH, _http
+from app.infra.engines.social import GRAPH, LINKEDIN_HEADERS, _http
 from app.marketing import accounts as A
 from app.marketing import adbuild
 from app.marketing import approvals as AP
 from app.marketing import policy as POL
 from app.marketing.core import today
-from app.marketing.models import MkAd, MkMetric
+from app.marketing.models import MkAccount, MkAd, MkMetric
 
 PLATFORMS = {"meta": ("Meta Ads", "meta_ads"), "google": ("Google Ads", "google_ads"), "linkedin": ("LinkedIn Ads", "linkedin_ads")}
 OBJECTIVES = {"leads": ("Leads", "OUTCOME_LEADS"), "traffic": ("Trafik", "OUTCOME_TRAFFIC"), "sales": ("Salg", "OUTCOME_SALES"),
@@ -128,6 +128,8 @@ async def start(db, user_id: int, ad_id: int, daily: float, *, basis: str, appro
     if why := await budget_problem(db, b, a, daily):
         raise ValueError(why)
     acc = await A.load(db, PLATFORMS[a.platform][1])
+    if (row := await db.scalar(select(MkAccount).where(MkAccount.platform == PLATFORMS[a.platform][1]))) and row.status == "error":
+        raise ValueError(f"Annoncekontoen kan ikke bruges: {row.error} Test kontoen igen under Forbind konti.")
     made = await _build(db, b, acc, a, daily) if not a.external_id or half_built(a) else ""
     if made:                                                          # oprettet på pause: bruger ingen penge endnu
         a.approved_budget_dkk, a.status, a.external_status = daily, "paused", "PAUSED"
@@ -151,16 +153,16 @@ async def start(db, user_id: int, ad_id: int, daily: float, *, basis: str, appro
 async def _build(db, b, acc: dict, a: MkAd, daily: float) -> str:
     """Opret annoncen hos platformen på pause. → beskeden til brugeren, eller "" hvis den skal laves hos platformen og kobles på."""
     from app.marketing.media import public_url
-    from app.marketing.models import MkAccount, MkAsset
+    from app.marketing.models import MkAsset
     if a.platform == "google" and not adbuild.missing(a):
         await adbuild.google(db, acc, a, daily, f"{today():%d.%m.%Y} nr. {a.id}")
         return "Hele søgekampagnen er oprettet på pause hos Google. Se den igennem, og tryk Start, når den er klar."
-    if a.platform == "google":
-        raise ValueError(f"Annoncen mangler {', '.join(adbuild.missing(a))}. Udfyld det, eller skriv id'et på en kampagne, du selv har lavet.")
-    if a.platform != "meta":
-        return ""
-    page = await db.scalar(select(MkAccount).where(MkAccount.platform == "facebook"))
+    page = await db.scalar(select(MkAccount).where(MkAccount.platform == ("facebook" if a.platform == "meta" else "linkedin")))
+    if a.platform == "linkedin" and page and ":organization:" not in page.fields.get("author_urn", ""):
+        page = None
     lacks = adbuild.missing(a, page=page is not None)
+    if lacks and a.platform != "meta":
+        raise ValueError(f"Annoncen mangler {', '.join(lacks)}. Udfyld det, eller skriv id'et på en kampagne, du selv har lavet.")
     if lacks and not a.external_id:
         a.external_id = await _meta_create(acc, a, daily)
         return f"Kampagnen er oprettet på pause hos Meta. Annoncen selv mangler {', '.join(lacks)}, så gør den færdig i Ads Manager, og tryk Start her bagefter."
@@ -169,6 +171,11 @@ async def _build(db, b, acc: dict, a: MkAd, daily: float) -> str:
     asset = await db.get(MkAsset, a.setup["asset_id"])
     if asset is None or asset.status != "approved" or asset.kind != "image" or not public_url(asset):
         raise ValueError("Vælg et godkendt billede fra Creative Studio til annoncen")
+    if a.platform == "linkedin":
+        await adbuild.linkedin(db, acc, a, daily, author=page.fields["author_urn"], image=public_url(asset))
+        where = ", ".join(a.setup.get("places") or []) or "hele Danmark"
+        return (f"Hele annoncen er oprettet på pause hos LinkedIn med {page.name} som afsender. Den vises for alle på dansk LinkedIn i {where}. "
+                "Skal den kun ramme bestemte jobtitler eller brancher, så vælg dem i Campaign Manager. Tryk Start, når den er klar.")
     await adbuild.meta(db, acc, a, daily, page_id=page.fields["page_id"], image=public_url(asset), advertiser=b.name)
     return f"Hele annoncen er oprettet på pause hos Meta med {b.name} som annoncør og betaler. Se den igennem, og tryk Start, når den er klar."
 
@@ -203,7 +210,7 @@ async def _meta_create(acc: dict, a: MkAd, daily: float) -> str:
 
 
 def _li_headers() -> dict:
-    return {"LinkedIn-Version": A.LINKEDIN_ADS_VERSION, "X-Restli-Protocol-Version": "2.0.0"}
+    return LINKEDIN_HEADERS
 
 
 async def _gaql(acc: dict, query: str) -> list[dict]:
