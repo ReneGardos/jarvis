@@ -23,6 +23,11 @@ export function kortBygninger(d) {
   return [...(h?.length > 2 ? [{ ring: h, type: "Hus", hus: true, egen: true }] : []), ...ud.filter((u) => u.ring?.length > 2).map((u) => ({ ring: u.ring, type: navn(u), hus: false, egen: egen(u.ring) }))];
 }
 
+/** Bygninger på kortet, der hverken er valgt som husets egne eller ligger på grunden (ringe i UTM). */
+export function andreBygninger(d, valgte = [], grund = null) {
+  return kortBygninger(d).map((b) => b.ring).filter((r) => { const c = ringMid(r); return !(grund?.length > 2 && inRing(c, grund)) && !valgte.some((v) => v.ring?.length > 2 && (inRing(c, v.ring) || inRing(ringMid(v.ring), r))); });
+}
+
 /** "Find selv": huset (kortets omrids uden sammenbyggede skure, når arealet kendes – ellers målingen på fotoet) og bygningerne på grunden. */
 export function autoValg(d) {
   const b = (d.bygninger || []).find((x) => x.bolig_m2 > 0) || d.bygninger?.[0] || {}, bs = d.salg?.adresse || {}, etager = Math.max(1, Math.round(b.etager || 1)), kendt = b.bebygget_m2 || ((b.bolig_m2 || bs.boligareal || 0) / etager) || 0;
