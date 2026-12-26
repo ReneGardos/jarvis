@@ -1,6 +1,6 @@
 // Jarvis Lite – app, navigation, chat, opgaver, viden, hukommelse og indstillinger.
 import { turnAgent } from "./agent-chat.js";
-import { md, hidePartialTable, nextReveal, daySeps, rowsToTsv, rowsToCsv } from "./md.js";
+import { md, hidePartialTable, nextReveal, daySeps, rowsToTsv, rowsToCsv, isLongText, TUNE } from "./md.js";
 import { docBudget, estTokens, isSmallTalk, needsActions, pickMaxTokens } from "./budget.js";
 import { CHECKPOINT_MS, clearInflight, markInflight, readInflight, recoverInterrupted, throttle } from "./chat-recover.js";
 import { applyServerTurns, createTurn } from "./chat-turns.js";
@@ -1617,6 +1617,12 @@ function renderChat() {
   }, 3000);
 }
 let scrollDiagAt = 0;
+// Hent en kodeblok som fil
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-dlcode]"); if (!b) return;
+  const code = b.closest(".codeblock")?.querySelector("code")?.textContent || "";
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([code], { type: "text/plain;charset=utf-8" })); a.download = b.dataset.dlcode || "kode.txt"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+});
 // Kopiér-knap på kodeblokke (alle steder, hvor markdown vises)
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-copycode]"); if (!b) return;
@@ -1776,6 +1782,12 @@ function bubble(m, i, conv) {
       + `<span class="utext"></span>`
       + (canEdit ? `<button class="msg-edit" data-uedit type="button" aria-label="Redigér beskeden">${ic("edit", 13)} Redigér</button>` : "");
     el.querySelector(".utext").textContent = guidedLabel(m.content) || m.content;
+    if (isLongText(guidedLabel(m.content) || m.content)) {             // lang indsat tekst foldes sammen, så samtalen er til at overskue
+      const ut = el.querySelector(".utext"); ut.classList.add("clamp");
+      const more = document.createElement("button"); more.type = "button"; more.className = "umore"; more.textContent = "Vis hele beskeden"; more.setAttribute("aria-expanded", "false");
+      more.addEventListener("click", () => { const open = ut.classList.toggle("clamp") === false; more.textContent = open ? "Vis mindre" : "Vis hele beskeden"; more.setAttribute("aria-expanded", String(open)); });
+      ut.after(more);
+    }
     el.querySelector("[data-uedit]")?.addEventListener("click", () => {
       if (!$("#input")) return;
       const after = conv.messages.length - i - 1;
@@ -1820,6 +1832,7 @@ function bubble(m, i, conv) {
       <button data-fix type="button" title="Ret svaret – Jarvis lærer af det" aria-label="Ret svar">${ic("edit", 15)}</button>
       <button data-doc type="button" title="Åbn som dokument">${ic("book", 15)}<span>Dokument</span></button>
       <button data-pdf type="button" title="Gem som PDF">${ic("file", 15)}<span>PDF</span></button>
+      ${last && !m.instant && !m.error ? `<button data-tune type="button" title="Tilpas svaret: kortere, uddyb, enklere …" aria-label="Tilpas svaret" aria-expanded="false">${ic("spark", 15)}<span>Tilpas</span></button>` : ""}
       ${navigator.share ? `<button data-share type="button" title="Del svaret" aria-label="Del">${ic("send", 15)}<span>Del</span></button>` : ""}
     </div>` : ""}
     ${last && !live && m.forslag?.length && m.done ? `<div class="followups">${m.forslag.map((f) => `<button class="starter" data-follow="${esc(f)}" type="button">${esc(f)}</button>`).join("")}</div>` : ""}`;
@@ -1846,6 +1859,12 @@ function bubble(m, i, conv) {
     if (ap) { ap.disabled = true; ap.textContent = "Arbejder…"; runCtl(m, +ap.dataset.apply, actions, el, conv); }
     const fu = e.target.closest("[data-follow]");
     if (fu) fire(el, "follow", i, { text: fu.dataset.follow });
+    const tn = e.target.closest("[data-tune]");
+    if (tn) {                                                          // "Tilpas": kortere, uddyb, enklere …
+      let row = el.querySelector(".tune");
+      if (row) row.remove(); else { row = document.createElement("div"); row.className = "tune"; row.innerHTML = TUNE.map(([k, t]) => `<button class="tune-chip" data-follow="${esc(t)}" type="button">${esc(k)}</button>`).join(""); el.querySelector(".meta").after(row); if (last) try { chatUI.toBottom(true); } catch {} }
+      tn.setAttribute("aria-expanded", String(!!el.querySelector(".tune")));
+    }
     if (e.target.closest("[data-retry]")) fire(el, "retry", i);
     if (e.target.closest("[data-regen]")) fire(el, "regen", i);
     const vk = e.target.closest("[data-vk]");

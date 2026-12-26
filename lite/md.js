@@ -81,10 +81,15 @@ export function highlight(code, lang = "") {
   return out + esc(code.slice(last));
 }
 
+const EXT = { javascript: "js", js: "js", mjs: "mjs", typescript: "ts", ts: "ts", tsx: "tsx", jsx: "jsx", json: "json", python: "py", py: "py", html: "html", css: "css", scss: "scss", sql: "sql",
+  bash: "sh", sh: "sh", shell: "sh", zsh: "sh", svg: "svg", xml: "xml", yaml: "yml", yml: "yml", md: "md", markdown: "md", csv: "csv", php: "php", java: "java", c: "c", cpp: "cpp", go: "go", rust: "rs", swift: "swift", kotlin: "kt" };
+/** Filnavn til en kodeblok, der hentes: "kode.js", "kode.py" – ukendt sprog bliver en tekstfil. Ren funktion. */
+export function codeFileName(lang = "") { return "kode." + (EXT[String(lang).toLowerCase()] || "txt"); }
 function codeBlock(lang, body, open) {
   const label = LABEL[lang.toLowerCase()] || lang || "Kode";
   return `<div class="codeblock${open ? " streaming" : ""}"><div class="cb-head"><span>${esc(label)}</span>` +
-    `<button type="button" class="cb-copy" data-copycode aria-label="Kopiér kode">Kopiér</button></div>` +
+    `<span class="cb-acts">${open ? "" : `<button type="button" class="cb-copy" data-dlcode="${esc(codeFileName(lang))}" aria-label="Hent koden som fil">Hent</button>`}` +
+    `<button type="button" class="cb-copy" data-copycode aria-label="Kopiér kode">Kopiér</button></span></div>` +
     `<pre><code>${highlight(body.replace(/\n$/, ""), lang)}</code></pre></div>`;
 }
 
@@ -288,3 +293,18 @@ export function daySeps(messages = [], now = Date.now()) {
   if (out.size === 1 && [...out.values()][0] === "I dag") out.clear();
   return out;
 }
+
+/** Er en besked fra brugeren så lang, at den skal foldes sammen i chatten (indsat tekst, lange lister)? Ren funktion. */
+export function isLongText(text, { chars = 700, lines = 12 } = {}) {
+  const t = String(text || "");
+  return t.length > chars || t.split("\n").length > lines;
+}
+/** Hurtige måder at få det seneste svar lavet om på. [knaptekst, det der sendes]. */
+export const TUNE = [
+  ["Kortere", "Skriv dit seneste svar kortere – kun det vigtigste."],
+  ["Uddyb", "Uddyb dit seneste svar med flere detaljer og et konkret eksempel."],
+  ["Enklere", "Forklar dit seneste svar enklere, som til en der er ny i emnet."],
+  ["Punktform", "Skriv dit seneste svar som en kort punktliste."],
+  ["Trin for trin", "Gennemgå dit seneste svar trin for trin, så jeg kan følge det i praksis."],
+  ["Som tabel", "Stil dit seneste svar op i en tabel."],
+];

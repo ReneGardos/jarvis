@@ -67,3 +67,13 @@ test("tabeller kan kopieres til regneark", async () => {
   assert.equal(rowsToTsv(rows), 'Post\tPris\nTag; tegl\t25 "nye"\nBad nyt\t185000');
   assert.equal(rowsToCsv(rows), 'Post;Pris\r\n"Tag; tegl";"25 ""nye"""\r\nBad nyt;185000');
 });
+
+test("kodeblokke kan hentes som fil, lange beskeder foldes, og svar kan tilpasses", async () => {
+  const { codeFileName, isLongText, TUNE } = await import("../md.js");
+  assert.equal(codeFileName("Python"), "kode.py"); assert.equal(codeFileName("tsx"), "kode.tsx"); assert.equal(codeFileName(""), "kode.txt"); assert.equal(codeFileName('"><x'), "kode.txt");
+  const done = md("```js\nlet a = 1;\n```"), open = md("```js\nlet a = 1;");
+  assert.match(done, /<div class="cb-head"><span>JavaScript<\/span>.*data-dlcode="kode\.js".*data-copycode/);
+  assert.doesNotMatch(open, /data-dlcode/, "ingen Hent, mens svaret skrives"); assert.match(open, /data-copycode/);
+  assert.equal(isLongText("kort besked"), false); assert.equal(isLongText("x".repeat(701)), true); assert.equal(isLongText("a\n".repeat(13)), true);
+  assert.ok(TUNE.length >= 5 && TUNE.every(([k, t]) => k.length < 16 && /seneste svar/.test(t)));
+});
