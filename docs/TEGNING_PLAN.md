@@ -70,6 +70,21 @@ Rækkefølgen er valgt, så hvert trin kan gå live for sig, og så det dyreste 
   hjælpelinjer.
 - Tre nye kontakter under Lag → Hjælp til at tegne. Valgene huskes (`cadNaeste`, `cadSpor`, `cadPen`).
 
+### Fase 0b – Lagvisninger og forslag der lærer (v441) ✅
+- **Lagvisninger** (`lite/cad-lag.js`): Alt, Myndighed, Arbejde, Indretning, Rent + op til 8 egne (`cadLagvis`). Sætter også
+  Enkel / Med mål / Teknisk. Det valgte huskes (`cadLagvisNu`); ændrer man et lag i hånden, slippes den faste visning.
+  Udefra: `editor.lagvis("myndighed")`.
+- **Vaner** (`laer`, `ranger` i `cad-naeste.js`, gemt i `cadVaner`): brugte regler først; en regel afvist tre gange uden at
+  være brugt vises ikke. "Luk rummet", huller og løse ender er undtaget.
+- Nye regler: `navn-` (gæt på rumnavn efter areal) og `indret-` (møblér et tomt, navngivet rum; vises først på planen,
+  når man peger på forslaget).
+- Mangler stadig af fase 2: farve, stregtykkelse, lås og frys pr. lag, faser, og at editoren deles i moduler.
+
+### Fase 1b – Skrå vægge i frihånd og forslag (v445) ✅
+- Frihånd: med "Kun vandret og lodret" slået fra beholder en tydeligt skrå streg sin vinkel (15° ad gangen).
+- "Luk rummet" lukker med én væg lige hjem, når skrå vægge er i brug. Skrevne mål (`@4000<37`) bruges præcist.
+- Dagslysforslaget tæller vinduer i skrå ydervægge (`aabningerVed` i `cad-naeste.js`).
+
 ### Fase 1 – Kernen: fri geometri
 > **Status 26. dec. 2026 (app v441):** skrå vægge er lavet (`lite/fri-form.js`): omrids, lige skelet til taget, rum som polygoner, gering, mål langs væggen, 15°-lås, DXF ind og IFC. Mangler: buede vægge, bindinger, skrå vægge på huse i flere etager med tilbygning, og at trække en skrå væg parallelt med naboerne.
 
