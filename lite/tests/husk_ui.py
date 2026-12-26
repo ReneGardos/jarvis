@@ -95,6 +95,8 @@ async def run(b, name, vp, touch):
     # menuens søgning hopper også til beskeden
     await page.evaluate("document.getElementById('histBtn').click()"); await page.fill("#dwSearch", "1.234 kr. pr. m²")
     await page.click("#drawer .dw-item[data-id=tag]"); await seen("1.234 kr. pr. m²")
+    # ... og bliver stående, når synkroniseringen tegner chatten om et øjeblik efter
+    await page.evaluate("import('./app.js').then((m) => m.go('chat'))"); await page.wait_for_timeout(700); await seen("1.234 kr. pr. m²")
     assert not errors, errors
     print(f"{name}: OK"); await ctx.close()
 

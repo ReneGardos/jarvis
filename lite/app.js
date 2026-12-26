@@ -1583,11 +1583,13 @@ function renderChat() {
   if (askQueue) { const t = askQueue; askQueue = null; setTimeout(() => { if ($("#composer")) submit(t); else askQueue ??= t; }, 60); }   // gået videre inden? Så venter spørgsmålet, til chatten åbnes igen
   // Åbn altid ved det seneste svar – også når billeder, kodeblokke og skrifttyper først får deres højde lidt senere.
   // Åbnet ved en bestemt besked (fra søgningen eller "Fra tidligere"): stå dér og markér den kort
+  // Tegnes chatten om lige bagefter (fx fordi synkroniseringen blev færdig), skal den stadig stå dér – ikke hoppe til bunden.
+  if (jumpTo && Date.now() > (jumpTo.til ||= Date.now() + 4000)) jumpTo = null;
   if (jumpTo?.id === conv.id) {
-    const at = jumpTo.at; jumpTo = null; const el = [...chat.querySelectorAll(".msg")].find((x) => x._msg?.ts === at);
+    const at = jumpTo.at, el = [...chat.querySelectorAll(".msg")].find((x) => x._msg?.ts === at);
     if (el) {
       opening = false; stick = false; el.classList.add("found"); setTimeout(() => el.classList.remove("found"), 2600);
-      const show = () => { if (!touched && el.isConnected) { stick = false; const top = el.getBoundingClientRect().top + scrollY - 90; window.scrollTo(0, Math.max(0, top)); } };
+      const show = () => { if (touched && el.isConnected) jumpTo = null; if (!touched && el.isConnected) { stick = false; const top = el.getBoundingClientRect().top + scrollY - 90; window.scrollTo(0, Math.max(0, top)); } };
       show(); [60, 300, 900, 1600].forEach((ms) => setTimeout(show, ms));
     }
   }
