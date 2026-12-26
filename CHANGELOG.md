@@ -1,5 +1,10 @@
 # Changelog
 
+## App v436 – Stærkere hjerne til Jarvis' selvudvikling (NVIDIA)
+- Læg en gratis NVIDIA-nøgle ind under Konto → Nøgler, så skriver Jarvis sin egen kode med NVIDIAs store åbne kodemodeller i stedet for den lille Gemini-model. Jarvis vælger selv de bedste modeller i NVIDIAs katalog og falder tilbage til Gemini, hvis de er optaget.
+- NVIDIA bruges kun til selvudvikling (tjenesten er gratis, men kun til udvikling og afprøvning), ikke til chat og agenter.
+- Selvtesten kan måle én udbyder ad gangen på de samme opgaver, og har fået en sværere logik-opgave.
+
 ## App v435 – Tegning: priser, arbejdstegninger og komponenter i BIM
 - **Pris på komponenterne** (Projekt → Skemaer → Stykliste): hele plader fra opskæringsplanen, massivt træ, kantbånd, beslag og hvidevarer. Priserne er vejledende, inkl. moms og uden arbejdsløn. Ret en pris, så gemmes den.
 - **Arbejdstegning af hver komponent:** set forfra, uden låger med positionsnumre, fra siden og i isometri, med mål. Numrene passer til skærelisten. Kommer med på udskriften.
