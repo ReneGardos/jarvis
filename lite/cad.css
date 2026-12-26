@@ -456,3 +456,4 @@ body:not(.cad-max) .ws-top #wsBack { display: none; }
 .ws .omg-bar { max-width: calc(100% - 16px); }
 @container ws (max-width: 560px) { .v3d:has(.omg[open]) .cd-undo { display: none; } .ws .omg-menu { width: auto; max-height: min(460px, calc(100cqh - 150px)); } .omg-bar { padding-left: 10px; gap: 4px; } .omg-bar button { padding: 0 9px; } }
 @container ws (max-width: 699px) { .ws .v3d-lay.omg > .omg-menu { top: auto; bottom: calc(100% + 8px); transform: none; } }
+.ws .an-grund h4 { margin: 16px 0 8px; font-size: 14px; } .ws .an-grund h3 + h4 { margin-top: 0; } .ws .an-grund p { font-size: 13px; margin: 8px 0 0; } .ws .an-grund p .btn { display: block; margin-top: 8px; min-height: 44px; }
