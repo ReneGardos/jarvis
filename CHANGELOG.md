@@ -1,6 +1,6 @@
 # Changelog
 
-## Webstudie 3: helt nyt udseende, og beskeder fra dine hjemmesider lander i Jarvis (app v413)
+## Webstudie 3: helt nyt udseende, og beskeder fra dine hjemmesider lander i Jarvis (app v416)
 
 - **Siden fylder skærmen:** på telefonen er menuer og rammer væk, værktøjerne ligger nederst, og man retter ved at trykke på siden. "Redigér" og "Prøv" skifter mellem at rette og at bruge den.
 - **Ny hjemmeside på et par minutter:** fortæl, hvad I laver, vælg mellem fem gennemførte udseender med dit eget navn på, og Jarvis skriver teksterne og laver billeder. Egne rettelser overskrives aldrig, og hele udseendet kan skiftes bagefter.
@@ -13,6 +13,31 @@
 - **Fire nye animerede sektioner:** Stor forside, Rulle-historie, Rullebånd og Holdet.
 - **Øverst i Værktøjer, også i en tilpasset menu:** Webstudiet sættes øverst én gang, selv om du har skjult eller flyttet "Kode". Det kan også vælges til bundlinjen.
 - **Rettet:** store billeder i et projekt kunne forsvinde, når projektet blev delt mellem telefon og computer. Versionerne sendes ikke længere med, så projekter ikke bliver for store til at blive delt.
+
+## v415 – Samtalemenu og projekter, tegnet om fra bunden
+
+- **Projekter oprettes i en rigtig formular** inde i menuen: navn, type (byggesag, kunde, ejendom, firma, web og app, andet), det Jarvis skal vide, assistent og farve. Jarvis foreslår selv de samtaler, der hører til. Projekter kan rettes, fastgøres og slettes med Fortryd; samtalerne bevares.
+- **Projektets filer bruges nu i samtalerne:** de afsnit, der passer til spørgsmålet, sendes med. Før lå filerne kun i den fælles viden.
+- **Jarvis finder selv sammenhængen:** ligger flere samtaler om samme adresse spredt, tilbyder menuen at samle dem i et projekt med ét tryk. Nej tak huskes.
+- **Udfyld ud fra samtalerne:** Jarvis læser samtalerne og udfylder kun de tomme felter. Det, du selv har skrevet, ændres aldrig.
+- **Projektsiden** har spørgefelt og opgaver. Opgaver, der oprettes fra en samtale i projektet, lægges der også, og Jarvis kender de åbne.
+- **Søgning med flere ord** finder samtaler, selv om ordene ikke står ved siden af hinanden. Farve og assistent er foldet sammen i formularen.
+- **Faner:** Samtaler, Projekter og Arkiv, med én søgning på tværs. Projektets farve følger samtalerne i listen.
+- **Om samtalen:** resumé, assistent, projekt, datoer, antal beskeder og filer.
+- **Nyt i listen:** kladder, "Jarvis svarer", antal filer, arkivér, filtre for kladder og filer, piletaster og højreklik. Listen springer ikke længere til toppen, når den opdateres.
+- **iPad på tværs og computer:** menuen kan låses fast ved siden af chatten.
+- **Ny projektside.** Fejl ved fil-upload bliver stående (de blev slettet med det samme før).
+- Kode: `lite/samtaler.js` (logik), `lite/samtaler-ui.js`, `lite/samtaler.css`.
+## v414 – Styring virker på flere enheder
+- **iPhone, iPad og Android:** Styring er prøvet i rigtig Safari og Chrome med rigtige tryk. På nogle Android-enheder kunne skærmen blive sort – det er rettet.
+- **Mac:** Dobbeltklik fra telefonen virker nu. Mangler Mac'en en tilladelse, siger appen præcis, hvad du skal slå til.
+- **Bedre besked:** Kan skærmen ikke vises, får du grunden i stedet for at vente. På en liggende tablet fylder skærmen ikke mere end vinduet.
+
+## App v413 – Tegning: trim, forlæng og hjørne på frie streger, og hele DXF-filen kommer med
+- **Trim** (Ret): tryk på det stykke af en streg eller firkant, der skal væk. Det klippes ved de nærmeste kryds med andre streger og vægge.
+- **Forlæng** (Ret, ny): tryk på enden af en streg, så går den lige ud til det første, den rammer.
+- **Hjørne** (Ret): tryk på to streger, så mødes de i ét punkt.
+- **DXF-import:** før kom kun væggene med. Nu kommer inventar, installationer, skrå streger, cirkler og buer med som frie streger på lag med samme navne som i filen. Mål og skravering springes over, og meget store filer skæres ved 1.500 dele.
 
 ## v412 – SUCCESS MARKETING: nyt design fra bunden
 

@@ -145,6 +145,10 @@ async def run(browser, name, viewport, mobile):
         elif t == "code" and await page.evaluate("document.querySelector('.web').dataset.code") != "true":
             await page.click(".web-acts [data-wtab=code]")
 
+    async def settle():     # forhåndsvisningen skiftes ud, når siden opdateres: vent, til den nye er alene
+        await page.wait_for_function("document.querySelectorAll('.web-stage iframe').length === 1", timeout=8000)
+        await page.wait_for_timeout(500)
+
     async def act(a):       # på telefon ligger Animér og Tjek under Mere
         if mobile:
             await page.click("#wsMenu"); await page.click(f"[data-a={a}]")
@@ -159,7 +163,7 @@ async def run(browser, name, viewport, mobile):
         await page.evaluate("document.querySelector('.web-more').open = true")
         await page.click(f".web-tpl[data-tpl={tpl}]")
         await page.wait_for_selector(".web")
-        await page.wait_for_timeout(900)      # forhåndsvisningen er et nyt vindue: et tryk i samme øjeblik rammer det gamle
+        await settle()
 
     turns = {"n": 0}
 
@@ -218,6 +222,7 @@ async def run(browser, name, viewport, mobile):
     await page.click("#wsSend")
     await agent_done()
     await tab("view")
+    await settle()
     await page.frame_locator("#wsFrame").locator("a[href='om.html']").click(timeout=15000)
     await page.wait_for_function("document.querySelector('#wsPage').value === 'om.html'")
     assert await page.frame_locator("#wsFrame").locator("#om").inner_text(timeout=10000) == "Om os"
@@ -425,7 +430,7 @@ async def run(browser, name, viewport, mobile):
         print("DBG", await page.evaluate("import('./core.js').then(m => [m.state.projects[0].files['index.html'].match(/<h1.*h1>/)?.[0], document.querySelector('#wsFrame').srcdoc.match(/<h1.*h1>/)?.[0], document.querySelector('#wsMsgs').innerText])"), await fr.locator("h1").evaluate("e => [e.outerHTML, getComputedStyle(e).visibility, JSON.stringify(e.getBoundingClientRect())]")); raise
     assert "Vi gør rent i Viborg." in await fr.locator(".hero").inner_text() and await fr.locator(".bento li").count() == 4
     assert await page.locator("#wsPick[aria-pressed=true]").count() == 1
-    await page.wait_for_timeout(1700)     # den gamle visning ligger ovenpå, til den nye er tegnet
+    await settle()
     await fr.locator("h1").click(); await page.wait_for_selector("#wpText")
     await page.click("[data-pa=close]")
     await page.click("#wsMenu"); await page.click("[data-a=kit]")
