@@ -31,3 +31,8 @@ test("chatten sender sætningen videre til Tegning, og et navn i et åbent rum f
   const { looksLikeEdit } = await import("../cad-ops.js"), m = hus(); for (const s of ["sæt en reol på 80 cm ind i stuen", "tilføj en brændeovn i stuen", "sæt et skab med 3 låger ind i entréen"]) assert.ok(looksLikeEdit(s, m), s); assert.ok(!looksLikeEdit("hvad koster en brændeovn?", m));
   m.labels.push({ x: 7800, y: 4200, text: "Køkken" }); const r = U("tilføj et vinkelkøkken på 2,4 x 1,8 m i køkkenet", m); assert.ok(r.changed, r.tekst); assert.equal(r.m.items[0].fam, "vinkelkoekken");
 });
+test("frontstil, bordplade og bøjlestang med ord", () => {
+  const p = (s) => K(s, hus())?.x?.p || {}; assert.equal(p("sæt et skab på 120 cm med rammelåger ind i stuen").stil, 1); assert.equal(p("sæt et skab med lameller ind i stuen").stil, 3); assert.equal(p("sæt et skab med glaslåger ind i stuen").stil, 4);
+  const k = p("sæt en køkkenrække på 3 m i støvet grøn med shaker fronter og bordplade i lys sten"); assert.deepEqual([k.stil, k.top, k.farve], [1, 3, "groen"]); const e = p("sæt en hvid køkkenrække på 3 m med bordplade i eg"); assert.deepEqual([e.top, e.farve], [2, "hvid"]);
+  assert.equal(p("sæt et skydeskab på 2,4 m uden bøjlestang i stuen").stang, 0); assert.equal(p("sæt et skrivebord med runde ben i stuen").benform, 1);
+});
