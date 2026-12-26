@@ -7600,3 +7600,4 @@ details.bk-case.bk-tab { opacity: .92; }
 .rg-t { margin: 4px 0 12px; padding-left: 20px; display: grid; gap: 12px; line-height: 1.5; } .rg-v { font-size: 13.5px; color: var(--text-dim); margin-bottom: 6px !important; }
 .rg-l { display: flex; flex-wrap: wrap; gap: 0 18px; } .rg-l a { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; }
 .rg-ask { display: flex; gap: 8px; margin: 4px 0 10px; } .rg-ask input { flex: 1; min-width: 0; } .rg-ask .btn, .rg-p > .btn { min-height: 44px; }
+.rg-h { font-size: 14px; } ol.rg-t { gap: 6px; } .vejet { margin-top: 12px; }

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { KATEGORIER, PERSONER } from "../knowledge/raadgivere.js";
-import { EMNER, bedsteUdsagn, emnerI, hentUdsagn, naevnte, nyligBrugt, raadKilder, raadPrompt, soeg, udsagnFra, vaelg } from "../raadgivere.js";
+import { EMNER, bedsteUdsagn, emnerI, hentUdsagn, naevnte, nyligBrugt, raadKilder, raadPrompt, skalVejes, soeg, trinFor, udsagnFra, vaelg, vaelgVidere, vejPrompt } from "../raadgivere.js";
 
 const ids = (t, o) => vaelg(t, o).valg.map((x) => x.p.id);
 
@@ -49,7 +49,7 @@ test("de rigtige rammes i typiske spørgsmål", () => {
 
 test("teksten til AI'en er kort og siger, at det ikke er citater", () => {
   const p = raadPrompt(vaelg("Hvordan får jeg flere kunder til mit firma?"));
-  assert.ok(p.length < 1700, String(p.length)); assert.match(p, /IKKE citater/); assert.match(p, /Udgiv dig aldrig for at være personen/); assert.equal(raadPrompt({ valg: [] }), "");
+  assert.ok(p.length < 2300, String(p.length)); assert.match(p, /IKKE citater/); assert.match(p, /spil ikke personen/); assert.equal(raadPrompt({ valg: [] }), "");
   assert.match(raadPrompt(vaelg("Hvad ville Henry Ford sige om spild?")), /antisemitiske/);
 });
 
@@ -85,4 +85,28 @@ test("Wikiquote: kun udsagn med kilde og aldrig de tvivlsomme", async () => {
 test("søgning på siden: navn, bog, emne og kategori", () => {
   assert.equal(soeg("buffett")[0].id, "buffett"); assert.ok(soeg("forhandling").some((p) => p.id === "voss")); assert.ok(soeg("walden").some((p) => p.id === "thoreau"));
   assert.ok(soeg("", "dansk").length >= 8); assert.deepEqual(soeg("", "fav", ["munger"]).map((p) => p.id), ["munger"]); assert.equal(soeg("xyzxyz").length, 0);
+});
+
+test("tankegange: alle har 3-4 trin, og de sendes med til AI'en", () => {
+  for (const p of PERSONER) { const s = trinFor(p.id); assert.ok(s.length >= 3 && s.length <= 4, p.id); for (const x of s) assert.ok(x.length < 110 && !/["“”]/.test(x), p.id); }
+  assert.match(raadPrompt(vaelg("Hvad ville Munger sige om min plan?")), /1\) Vend det om/);
+});
+
+test("opfølgning holder fast i de samme tankegange, men ikke ved tak eller en ny opgave", () => {
+  const v = vaelg("Hvordan får jeg flere kunder til mit firma?"), m = [{ role: "user" }, { role: "assistant", raad: raadKilder(v) }];
+  const n = vaelgVidere("Hvad så med timerne om vinteren?", m); assert.equal(n.slags, "videre"); assert.deepEqual(n.valg.map((x) => x.p.id), v.valg.map((x) => x.p.id)); assert.match(raadPrompt(n), /Samtalen fortsætter/);
+  for (const t of ["Tak", "ok tak for det", "Vis mine opgaver", "Hvad er kravet i BR18?", "Hvad hvis jeg ikke vil leve mere?"]) assert.equal(vaelgVidere(t, m).slags, "", t);
+  assert.equal(vaelgVidere("Hvad så?", [{ role: "assistant", content: "x" }]).slags, "");
+});
+
+test("store valg vejes først; små gør ikke", () => {
+  const vejes = (t, o) => skalVejes(vaelg(t), t, o);
+  for (const t of ["Skal jeg sige mit job op og starte eget firma?", "Skal jeg ansætte min første medarbejder nu?", "Bør jeg låne penge til at udvide?", "Spørg rådgiverne: hvad gør jeg?"]) assert.equal(vejes(t), true, t);
+  assert.equal(vejes("Hvordan holder jeg fast i at træne om morgenen?"), false); assert.equal(vejes("Hvordan holder jeg fast i at træne om morgenen?", { grundigt: true }), true); assert.equal(vejes("Tegn et hus"), false);
+  const p = vejPrompt(vaelg("Bør jeg låne penge til at udvide?"), "Bør jeg låne penge til at udvide?", { om: "Success Cleaning" }); assert.match(p[0].content, /Taler imod:/); assert.match(p[1].content, /Success Cleaning/); assert.ok(p[0].content.length + p[1].content.length < 2600);
+});
+
+test("i krise kommer der ingen visdomsord", () => {
+  for (const t of ["Hvordan kommer jeg videre, jeg vil ikke leve mere", "Hvad skal jeg gøre, jeg har ikke lyst til at leve", "Jeg føler at familien er bedre uden mig, hvad gør jeg", "Jeg vil bare dø, hvad skal jeg gøre med mit liv", "Bør jeg gøre en ende på det hele?", "Hvad ville Seneca sige, jeg orker ikke mere"]) assert.equal(vaelg(t).slags, "", t);
+  for (const t of ["Hvordan får jeg flere kunder, jeg kan ikke leve af det endnu", "Bør jeg droppe kunder, der ikke vil leve op til aftalen?"]) assert.equal(vaelg(t).slags, "auto", t);
 });

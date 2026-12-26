@@ -44,6 +44,8 @@ async def run(b, name, vp):
             body = json.loads(route.request.post_data or "{}"); m = body.get("messages") or []
             s = "\n".join(x["content"] for x in m if x.get("role") == "system" and isinstance(x.get("content"), str))
             if body.get("json"): return await route.fulfill(status=200, headers={**h, "content-type": "text/event-stream"}, body=sse([{"text": '{"memories":[]}'}]))
+            if "overvejelse før et svar" in s:
+                seen["sys"].append((s, "")); return await route.fulfill(status=200, headers={**h, "content-type": "text/event-stream"}, body=sse([{"text": "Det egentlige spørgsmål: Er der kunder nok til udvidelsen?\nTaler for: Du siger nej til opgaver i dag.\nTaler imod: Lånet skal betales, også om vinteren."}, {"done": {"finish": "stop"}}]))
             if body.get("tier") != "fast": seen["sys"].append((s, m[-1]["content"]))
             return await route.fulfill(status=200, headers={**h, "content-type": "text/event-stream"}, body=sse([{"text": "Ring til fem kunder i morgen. Det er Paul Grahams pointe om at hente kunderne én for én."}, {"done": {"finish": "stop"}}]))
         await route.fulfill(status=404, headers={**h, "content-type": "application/json"}, body="{}")
@@ -52,15 +54,23 @@ async def run(b, name, vp):
 
     await send(page, "Hvordan får jeg flere kunder til mit rengøringsfirma?")
     assert seen["sys"], "intet kald til AI'en"
-    assert "Tanker fra folk" in seen["sys"][-1][0], "tankerne kom ikke med"
+    assert "Tænk sagen igennem med disse" in seen["sys"][-1][0], "tankerne kom ikke med"
     assert await page.locator("[data-raad]").count() == 3, "der skal stå, hvem der er tænkt med"
     if SHOTS: await page.screenshot(path=str(SHOTS / f"raad-chat-{name}.png"))
+
+    foer = await page.locator("#chat .msg.bot").last.locator("[data-raad]").all_inner_texts()
+    await send(page, "Hvad så med vinteren?")
+    assert "Samtalen fortsætter" in seen["sys"][-1][0] and await page.locator("#chat .msg.bot").last.locator("[data-raad]").all_inner_texts() == foer, "opfølgning mistede tankegangene"
+    n0 = len(seen["sys"]); await send(page, "Skal jeg låne penge til at udvide firmaet?")
+    assert len(seen["sys"]) == n0 + 2 and "overvejelse før et svar" in seen["sys"][-2][0] and "Dine egne noter" in seen["sys"][-1][0], "store valg skal vejes før svaret"
+    await page.locator(".vejet summary").click()
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"raad-vejet-{name}.png"))
 
     await send(page, "Hvad ville Buffett sige om aktier?")
     s = seen["sys"][-1][0]; assert "Warren Buffett" in s and "Letter to shareholders (2008)" in s, "udsagn med kilde mangler"
     assert seen["wiki"] == 1
     await send(page, "Tak")
-    assert "Tanker fra folk" not in seen["sys"][-1][0], "småsnak skal ikke have rådgivere med"
+    assert "Tænk sagen igennem med disse" not in seen["sys"][-1][0], "småsnak skal ikke have rådgivere med"
 
     await page.locator("[data-raad=buffett]").last.click(); await page.wait_for_selector(".rg-p[data-p=buffett][open]")
     if SHOTS: await page.wait_for_timeout(500); await page.screenshot(path=str(SHOTS / f"raad-person-{name}.png"))
@@ -73,9 +83,9 @@ async def run(b, name, vp):
     over = await page.evaluate("document.documentElement.scrollWidth - innerWidth"); assert over <= 1, f"siden er {over}px for bred"
     n = len(seen["sys"]); await page.fill("#rgQ", "Skal jeg ansætte nu eller vente?"); await page.locator("#rgAlle button").click()
     for _ in range(60):
-        if len(seen["sys"]) > n: break
+        if len(seen["sys"]) > n + 1: break
         await page.wait_for_timeout(150)
-    assert len(seen["sys"]) > n and "Lad dem mødes" in seen["sys"][-1][0], "spørgsmålet til dem alle nåede ikke frem"
+    assert len(seen["sys"]) > n and any("Vis kort, hvad hver tankegang" in x[0] for x in seen["sys"][n:]), "spørgsmålet til dem alle nåede ikke frem"
     assert not errs, errs
     await ctx.close(); print("ok", name)
 
