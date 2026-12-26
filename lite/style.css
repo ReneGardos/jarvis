@@ -7577,3 +7577,14 @@ details.bk-case.bk-tab { opacity: .92; }
 .ol-item small { flex: none; color: var(--muted); font-size: 11px; }
 .ol-item.pin svg { flex: none; align-self: center; color: var(--accent-ink, currentColor); }
 .msg .meta button[data-keep].on { color: var(--accent-ink, var(--text)); border-color: var(--accent-line, var(--line-strong)); }
+/* Selvtænkende tjek: tillidsscore, egne fund og næste skridt (tjek-smart.js) */
+.tjek-score { margin: 8px 0 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); }
+.tjek-score b { display: block; margin: 6px 0 4px; }
+.tjek-bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.tjek-bar span { display: block; height: 100%; border-radius: inherit; background: #7CE38B; }
+.tjek-score.mid .tjek-bar span { background: #FFD54F; } .tjek-score.bad .tjek-bar span { background: #FF8A65; }
+.tjek-score ul { margin: 4px 0; padding-left: 0; list-style: none; font-size: 13px; }
+.tjek-score li.plus { color: #9be8a8; } .tjek-score li.minus { color: #ffab91; }
+.tjek-sig { margin: 8px 0; font-size: 13.5px; } .tjek-sig ul { margin: 6px 0; padding-left: 18px; }
+.tjek-next { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.tjek-next .chip { font-size: 13px; white-space: normal; max-width: none; text-align: left; height: auto; line-height: 1.35; padding-top: 7px; padding-bottom: 7px; overflow: visible; text-overflow: clip; }

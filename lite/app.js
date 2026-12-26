@@ -181,7 +181,7 @@ import { renderWeb, startKind } from "./web-ui.js";
 import { webMatches } from "./web-card.js";
 import { renderBusiness } from "./business.js";
 import { gatherSources, sourcesPrompt, cvr, wikipedia, splitSuggestions } from "./research.js";
-import { renderFunctionSheet, inlineCalc, runCalcTools, calcToolInstructions, GUIDED, guidedPrompt, guidedLabel } from "./functions.js";
+import { renderFunctionSheet, inlineCalc, runCalcTools, calcToolInstructions, GUIDED, GUIDED_HELP, guidedPrompt, guidedLabel } from "./functions.js";
 import { ic, AGENT_ICON } from "./icons.js";
 import { ARTIFACT_RULE, addVersion, compactArtifacts, latestArtifactCtx, priorVersions, showVersion, wantsArtifact } from "./artifacts.js";
 import { needsWeb, webQuery, wantsAnalysis, RUN_RULE, findRun, runMarkdown, resultPrompt } from "./smart.js";
@@ -376,9 +376,11 @@ function askGuided(id) {
   // Hver beregner får sin egen samtale med et kort navn – og stopper aldrig et svar, der er i gang
   if (sending) { stopGenerating(); }
   const cur = state.conversations.find((c) => c.id === state.settings.currentConv);
-  if (cur?.messages?.length) newChat(cur.folder);
+  if (cur?.messages?.length || !cur) newChat(cur?.folder);   // ingen åben samtale (fx lige efter opstart) → start en ny, så navn og assistent kan sættes
   const c = state.conversations.find((x) => x.id === state.settings.currentConv);
-  if (c && c.title === "Ny samtale") { c.title = (guidedLabel(guidedPrompt(id)) || "Beregning").replace(/^🧮 /, ""); save("conversations"); }
+  if (c && c.title === "Ny samtale") { c.title = (guidedLabel(guidedPrompt(id)) || "Beregning").replace(/^\S+ /, ""); save("conversations"); }
+  // Jura og tjek er ikke byggeri: svar som den personlige assistent i stedet for bygningskonstruktøren
+  if (c && GUIDED_HELP.has(id) && (state.settings.agent || "konstruktor") === "konstruktor" && AGENTS.personal) { state.settings.agent = "personal"; c.agent = "personal"; save("settings"); save("conversations"); }
   go("chat");
   const run = (tries = 0) => { const i = $("#input"), f = $("#composer"); if (!i || !f || sending) { if (tries < 40) setTimeout(() => run(tries + 1), 100); return; } i.value = guidedPrompt(id); f.requestSubmit(); };
   setTimeout(run, 80);
