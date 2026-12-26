@@ -1,6 +1,21 @@
 # Changelog
 
-## App v436 – Tegning: hele projektet på ark, samlinger i 1:5 og kontrol mod BR18
+## App v437 – Tegning: detaljerede komponenter, komponentark i tegningssættet og rigtige AutoCAD-filer
+- **Frontstile:** glat, ramme (shaker), kassette, lameller eller glas på skabe, skydeskabe, kommoder, køkkener og vaskemøbler. Ses i 3D, vægopslag, arbejdstegning, foto og BIM.
+- **Bordplader:** mørk eller hvid laminat, massiv eg, lys eller mørk sten og rustfrit stål.
+- **Mere indhold:** bøjlestang og hylder i skydeskabe, sarg og runde ben på borde, skillevægge og rigtige skuffekasser i kommoder. Det hele står i skærelisten.
+- **Med ord:** "sæt et køkken på 3 m med rammelåger og bordplade i sten", "giv skabet glaslåger".
+- **Tegningssættet (PDF):** et ark pr. komponent med arbejdstegning og skæreliste (M-01 …), opskæringsplan (M-90) og beslag (M-99).
+- **DXF fra AutoCAD/BricsCAD:** blokke (også i hinanden, drejet, skaleret og spejlet), polylinjer med buer, splines, ellipser og tekst læses nu. Slukkede lag og layout-faner springes over. DWG giver en forklaring i stedet for en fejl.
+
+## App v435 – Tegning: priser, arbejdstegninger og komponenter i BIM
+- **Pris på komponenterne** (Projekt → Skemaer → Stykliste): hele plader fra opskæringsplanen, massivt træ, kantbånd, beslag og hvidevarer. Priserne er vejledende, inkl. moms og uden arbejdsløn. Ret en pris, så gemmes den.
+- **Arbejdstegning af hver komponent:** set forfra, uden låger med positionsnumre, fra siden og i isometri, med mål. Numrene passer til skærelisten. Kommer med på udskriften.
+- **BIM-filen (IFC4):** komponenter har alle dele med form, farve og materiale i stedet for én kasse. Ens ting deler én type, og mål og valg står som egenskaber.
+- Store bagplader deles, så de kan skæres af en standardplade.
+- Hemmeligheds-scanningen er grøn igen: en falsk alarm på ordet "kampagnegruppe" er undtaget.
+
+## App v438 – Tegning: hele projektet på ark, samlinger i 1:5 og kontrol mod BR18
 
 - **Planer til håndværkerne**, en til hver opgave: *Målplan* (rummenes mål, dørenes plads i væggene, højder på åbninger og kontroldiagonaler), *Indretningsplan* (møbler med gangafstand og liste), *Gulvplan* (materiale, læggeretning, fald i vådrum og mængder med spild), *Loftplan* (lamper, røgalarmer, luft, forskalling og antal gipsplader) og *Afsætningsplan* (hjørner med koordinater og diagonaler). For hver etage.
 - **Stue og køkken vender mod syd** i nye huse. Før lå de mod nord. Huse, der allerede er tegnet, bliver ikke vendt.
@@ -13,13 +28,6 @@
 - **Rettet:** soklen havde forskellig højde i facade, snit og 3D. Nu slutter den i gulvhøjde, 150 mm over terræn, overalt. Snittet viser sokkelblokke med isoleringskerne.
 - DXF-filen har detaljerne med på egne lag.
 - Kode: `lite/detaljer.js`, `lite/br18-tjek.js`, `lite/alle-sider.js`, tests `detaljer.test.js`.
-
-## App v435 – Tegning: priser, arbejdstegninger og komponenter i BIM
-- **Pris på komponenterne** (Projekt → Skemaer → Stykliste): hele plader fra opskæringsplanen, massivt træ, kantbånd, beslag og hvidevarer. Priserne er vejledende, inkl. moms og uden arbejdsløn. Ret en pris, så gemmes den.
-- **Arbejdstegning af hver komponent:** set forfra, uden låger med positionsnumre, fra siden og i isometri, med mål. Numrene passer til skærelisten. Kommer med på udskriften.
-- **BIM-filen (IFC4):** komponenter har alle dele med form, farve og materiale i stedet for én kasse. Ens ting deler én type, og mål og valg står som egenskaber.
-- Store bagplader deles, så de kan skæres af en standardplade.
-- Hemmeligheds-scanningen er grøn igen: en falsk alarm på ordet "kampagnegruppe" er undtaget.
 
 ## App v434 – Teknik: vedligehold, lydmåling og guidet fejlfinding
 - **Vedligehold:** ny fane på hver ting. Jarvis foreslår opgaver ud fra manualen, du kan tilføje dine egne, og du får en påmindelse på dagen, hvis notifikationer er slået til. Det forfaldne står øverst i Teknik.

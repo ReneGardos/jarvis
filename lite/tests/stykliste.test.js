@@ -16,7 +16,7 @@ test("reol 160 × 200 med to fag: målene kan samles uden overlap", () => {
 });
 test("låger, skuffer, greb og hængsler tælles fra tegningen", () => {
   const s = S.styk(F.nyFam("skab", { w: 1200, h: 2100, p: { laager: 2, greb: 1 } })); assert.equal(find(s, "Låge").antal, 2); assert.equal(del(s, "Greb"), 2); assert.equal(del(s, "Hængsel"), 8);
-  assert.equal(del(S.styk(F.nyFam("skab", { p: { laager: 2, greb: 0 } })), "Greb"), 0); assert.equal(del(S.styk(F.nyFam("skuffer", { p: { raekker: 3, kol: 2 } })), "Skuffe med udtræk"), 6);
+  assert.equal(del(S.styk(F.nyFam("skab", { p: { laager: 2, greb: 0 } })), "Greb"), 0); assert.equal(del(S.styk(F.nyFam("skuffer", { p: { raekker: 3, kol: 2 } })), "Skuffeudtræk, sæt"), 6);
   const k = S.styk(F.nyFam("koekken", { w: 3000, p: { modul: 5, vask: 1, kog: 1, ovn: 1, overskabe: 1 } })); assert.equal(del(k, "Underskab"), 5); assert.equal(del(k, "Overskab"), 4); for (const n of ["Vask", "Kogeplade", "Ovn til indbygning", "Emhætte"]) assert.equal(del(k, n), 1, n);
 });
 test("hele huset: ens ting lægges sammen, også fra førstesalen", () => {
@@ -43,11 +43,18 @@ test("store bagplader deles, så de kan skæres af en standardplade", () => {
 });
 test("arbejdstegningen: alle familier i alle størrelser uden fejl, og numrene passer til skærelisten", () => {
   for (const [k, f] of Object.entries(F.FAM)) for (const i of [0, 1, 2]) { const t = F.nyFam(k, { w: f.maal.w[i], d: f.maal.d[i], h: f.maal.h[i] }), g = arbejdstegning(t); assert.ok(!/NaN|undefined|Infinity/.test(g), `${k} ${i}`); assert.ok(g.includes(`>${t.w}<`) && g.includes("Isometri"), `${k} ${i} mål`); }
-  for (const k of ["reol", "skab", "skydeskab", "skuffer", "bord", "baenk", "hoejbed"]) { const t = F.nyFam(k), s = S.styk(t), fundet = new Set(F.dele(t).map((q) => navnPaa(t, q, s)).filter(Boolean)); for (const e of s.emner) if (!/ender/.test(e.navn)) assert.ok(fundet.has(e.navn), `${k}: ${e.navn} har intet på tegningen`); }
+  for (const k of ["reol", "skab", "skydeskab", "skuffer", "bord", "baenk", "hoejbed"]) { const t = F.nyFam(k), s = S.styk(t), fundet = new Set(F.dele(t).map((q) => navnPaa(t, q, s)).filter(Boolean)); for (const e of s.emner) if (!/ender|Skuffekasse/.test(e.navn)) assert.ok(fundet.has(e.navn), `${k}: ${e.navn} har intet på tegningen`); }
 });
 test("BIM: komponenter får alle dele, én fælles type, mål og materiale – og filen kan læses igen", () => {
   const w = (x1, y1, x2, y2) => ({ x1, y1, x2, y2, type: "ext", thickness: 300, openings: [] }), t = F.nyFam("reol", { w: 1600, p: { farve: "eg" } }), m = { units: "mm", wallHeight: 2500, walls: [w(0, 0, 8000, 0), w(8000, 0, 8000, 6000), w(8000, 6000, 0, 6000), w(0, 6000, 0, 0)], labels: [], roof: { type: "gable", pitch: 25 }, items: [{ ...t, id: "a", x: 2000, y: 5500 }, { ...t, id: "b", x: 6000, y: 500, rot: 180 }] };
   const f = toBIM(m), D = [...parseSTEP(f).values()], af = (n) => D.filter((e) => e.t === n); assert.equal(af("IFCFURNITURETYPE").length, 1); assert.equal(af("IFCMAPPEDITEM").length, 2); assert.equal(af("IFCRELDEFINESBYTYPE")[0].a[4].length, 2);
   const rep = parseSTEP(f).get(af("IFCREPRESENTATIONMAP")[0].a[1].r); assert.equal(rep.a[3].length, F.dele(t).length); assert.ok(af("IFCPROPERTYSINGLEVALUE").some((p) => p.a[0] === "Materiale" && p.a[2]?.v === "Eg")); assert.equal(fromIFC(f).m.items.length, 2);
   const ids = new Set([...f.matchAll(/^#(\d+)=/gm)].map((x) => x[1])); for (const x of f.replace(/'(?:[^']|'')*'/g, "").matchAll(/#(\d+)/g)) assert.ok(ids.has(x[1]), "ukendt reference #" + x[1]);
+});
+
+test("glaslåger: rammestykker og glas i stedet for en hel plade", () => {
+  const s = S.styk(F.nyFam("skab", { w: 1200, p: { laager: 2, stil: 4 } })), l = find(s, "Ramme til glaslåge, lodret"), v = find(s, "Ramme til glaslåge, vandret"); assert.equal(find(s, "Låge"), undefined); assert.equal(l.antal, 4); assert.equal(l.l, 1996); assert.equal(v.l + 2 * l.b, 596); assert.equal(del(s, "Glas til låge, 4 mm"), 2); assert.equal(del(s, "Hængsel"), 8);
+});
+test("skuffekasser: kassen plus 2 × 13 mm udtræk fylder netop hullet mellem siderne", () => {
+  const s = S.styk(F.nyFam("skuffer", { w: 1000, p: { kol: 1, raekker: 4 } })); assert.equal(find(s, "Skuffekasse, bund").b + 26, 1000 - 36); assert.equal(find(s, "Skuffekasse, for og bag").l + 24, find(s, "Skuffekasse, bund").b); assert.equal(find(s, "Skuffekasse, side").antal, 8);
 });
