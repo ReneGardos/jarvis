@@ -4,6 +4,7 @@
 - Tegn to vægge i træk → "Luk rummet" (Tab på computer) tegner de to sidste.
 - Frihånd: en rystet streg bliver en lige væg; kruseduller hen over den sletter den igen.
 - Forslagene ligger ikke oven på andre knapper, er store nok til en finger og kan slås fra under Lag.
+- Lagvisninger (Myndighed, Arbejde, Indretning, Rent) sætter lagene med ét tryk og huskes.
 
 Kør:  python lite/tests/naeste_ui.py [mappe-til-skærmbilleder]
 """
@@ -75,7 +76,9 @@ async def run(browser, name, w, h, touch):
 
     # Testhuset: 10 × 8 m med et værelse i hjørnet (indervægge ved x = 4000 og y = 5000)
     m = await ev(MODEL); assert len(m["walls"]) == 6, (name, "uventet testhus", len(m["walls"]))
-    assert not await forslag(), (name, "et færdigt hus skal ikke have forslag fra start", await forslag())
+    await page.wait_for_timeout(500); f0 = await forslag()
+    assert all(t.startswith("Indret ") for t in f0), (name, "et færdigt hus uden møbler skal kun have forslag om indretning", f0)
+    assert "pe-ghost" not in await ev("document.querySelector('.pe-svg').innerHTML"), (name, "indretningsforslag må ikke tegne oven på planen, før man peger på dem")
 
     # 1. Del værelset med en indervæg → forslag om dør → ét tryk
     await vaerktoej("int"); await tryk((7500, 0)); await tryk((7500, 5000)); assert await vaegge() == 7, (name, "indervæg")
@@ -107,6 +110,17 @@ async def run(browser, name, w, h, touch):
     # 4. Kan slås fra under Lag, og valget huskes
     await ev("document.querySelector('[data-tg=naeste]').click()"); await page.wait_for_timeout(400)
     assert not await forslag() and await ev("import('./core.js').then(m => m.state.settings.cadNaeste)") is False, (name, "kunne ikke slås fra")
+    # 5. Lagvisninger: ét tryk sætter lagene, det valgte huskes, og et lag ændret i hånden nulstiller valget
+    await ev("document.querySelector('.pe-show').open = true"); await page.wait_for_selector("[data-lv='myndighed']")
+    assert not (sm := await ev("[...document.querySelectorAll('.pe-lv button')].filter(b => b.getBoundingClientRect().height < 39.5).length")), (name, "små knapper i lagvisning", sm)
+    await ev("document.querySelector('[data-lv=myndighed]').click()"); await page.wait_for_timeout(400)
+    tilstand = "[document.querySelector('[data-lv][aria-pressed=true]')?.dataset.lv || null, document.querySelector('[data-tg=items]').classList.contains('on'), document.querySelector('[data-tg=dims]').classList.contains('on'), document.querySelector('.ws').dataset.vis]"
+    assert await ev(tilstand) == ["myndighed", False, True, "maal"], (name, "myndighedsvisning", await ev(tilstand)); await shot("5-myndighed")
+    await ev("import('./app.js').then(m => m.go('chat'))"); await page.wait_for_timeout(300); await ev("import('./app.js').then(m => m.go('tegning'))"); await page.wait_for_selector(".pe-toolbar"); await page.wait_for_timeout(600)
+    assert (await ev(tilstand))[:3] == ["myndighed", False, True], (name, "lagvisningen blev glemt", await ev(tilstand))
+    await ev("document.querySelector('[data-tg=grid]').click()"); await page.wait_for_timeout(200)
+    assert (await ev(tilstand))[0] is None, (name, "et lag ændret i hånden skal slippe den faste visning")
+    await ev("document.querySelector('[data-lv=alt]').click()"); await page.wait_for_timeout(300); assert (await ev(tilstand))[:3] == ["alt", True, True], (name, "alt", await ev(tilstand))
     assert await ev("document.documentElement.scrollWidth - innerWidth") <= 0, (name, "vandret scroll")
     assert not fejl, (name, fejl[:4]); await ctx.close(); print("OK", name)
 

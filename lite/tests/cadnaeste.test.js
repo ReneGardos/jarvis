@@ -114,3 +114,43 @@ test("fang: skæring mellem vægge, vinkelret fra startpunktet og flugt med et h
   assert.equal(fangMere([20000, 20000], m, { tol: 200 }), null);
   assert.equal(fangMere([8950, 6950], m, { tol: 200, spor: false }), null);
 });
+
+test("næste skridt: rum uden navn får et gæt efter størrelsen, og et navngivet tomt rum kan indrettes", () => {
+  let m = E.addOpening(delt(), 4, 4000, "door", { width: 900 });   // to rum på 40 m² med dør imellem
+  const n = naesteSkridt(m, { maks: 8 }).filter((q) => q.id.startsWith("navn-"));
+  assert.equal(n.length, 2); assert.equal(n[0].tekst, "Kald rummet Stue");
+  m = n[0].brug(m); assert.equal(m.labels.length, 1);
+  const n2 = naesteSkridt(m, { maks: 8 }); assert.equal(n2.find((q) => q.id.startsWith("navn-")).tekst, "Kald rummet Alrum", "huset har allerede en stue");
+  const lille = E.addWall(E.addWall(hus(), [2000, 0], [2000, 2200], "int"), [0, 2200], [2000, 2200], "int");
+  assert.ok(naesteSkridt(lille, { maks: 8 }).some((q) => q.tekst === "Kald rummet Bad"), "4,4 m² ligner et bad");
+  const i = n2.find((q) => q.id === "indret-Stue"); assert.ok(i, "indret: " + n2.map((q) => q.id).join(",")); assert.match(i.hvorfor, /møbler/);
+  const m3 = i.brug(m); assert.ok(m3.items.length > 0); assert.ok(!naesteSkridt(m3, { maks: 8 }).some((q) => q.id === "indret-Stue"));
+});
+test("vaner: det, du bruger, kommer først – det, du altid afviser, forsvinder – men huller og 'luk rummet' bliver", async () => {
+  const { laer, ranger, regel } = await import("../cad-naeste.js");
+  assert.equal(regel("doer-Stue"), "doer");
+  let v = {}; for (let i = 0; i < 3; i++) v = laer(v, "navn-1-2", false); v = laer(v, "lys-Stue", true); v = laer(v, "hul-1-2", false); v = laer(v, "hul-1-2", false); v = laer(v, "hul-3-4", false);
+  assert.deepEqual(v, { navn: [0, 3], lys: [1, 0], hul: [0, 3] });
+  const F = [{ id: "navn-5-5" }, { id: "doer-Bad" }, { id: "lys-Bad" }, { id: "hul-0-1" }];
+  assert.deepEqual(ranger(F, v).map((f) => f.id), ["hul-0-1", "lys-Bad", "doer-Bad"]);
+  assert.deepEqual(ranger(F, {}).map((f) => f.id), ["hul-0-1", "navn-5-5", "doer-Bad", "lys-Bad"], "uden vaner: huller først, ellers som de kom");
+  assert.deepEqual(ranger(F, laer(v, "navn-9-9", true)).map((f) => f.id).includes("navn-5-5"), true, "bruger man reglen én gang, kommer den igen");
+});
+test("lagvisninger: faste sæt, genkendelse af det aktive, og egne visninger", async () => {
+  const L = await import("../cad-lag.js"), alt = Object.fromEntries(L.LAG.map((k) => [k, true]));
+  assert.deepEqual(L.VISNINGER.map((v) => v.id), ["alt", "myndighed", "arbejde", "indretning", "rent"]);
+  assert.equal(L.aktiv(alt), "alt");
+  const my = L.brug({ ...alt, ark: true, photo: false }, "myndighed"); assert.equal(my.vis, "maal");
+  assert.deepEqual([my.lag.dims, my.lag.rooms, my.lag.items, my.lag.axes, my.lag.ark], [true, true, false, false, true], "møbler og akser fra; grunden røres ikke");
+  assert.equal(L.aktiv(my.lag), "myndighed"); assert.equal(L.aktiv({ ...my.lag, grid: true }), null, "selv ændret = ingen fast visning");
+  assert.equal(L.brug(alt, "rent").lag.dims, false);
+  let egne = L.gem([], "El-plan", { ...my.lag, tags: true }, "teknisk"); assert.equal(egne[0].id, "egen-el-plan"); assert.match(egne[0].hvad, /Mærker/);
+  assert.equal(L.aktiv({ ...my.lag, tags: true }, egne), "egen-el-plan"); assert.equal(L.brug(alt, "egen-el-plan", egne).vis, "teknisk");
+  egne = L.gem(egne, "el-plan", alt); assert.equal(egne.length, 1, "samme navn overskriver");
+  assert.throws(() => L.gem(egne, "Rent", alt), /fast visning/); assert.throws(() => L.gem(egne, " ", alt), /navn/); assert.throws(() => L.brug(alt, "findes-ikke"), /findes ikke/);
+  assert.deepEqual(L.slet(egne, "egen-el-plan"), []);
+});
+test("fang: skæringerne regnes kun én gang pr. tegning", () => {
+  const m = E.addWall(E.addWall(tom(), [0, 3000], [9000, 3000], "int"), [4000, 0], [4000, 7000], "int");
+  assert.equal(skaeringer(m), skaeringer(m)); assert.notEqual(skaeringer(m), skaeringer(structuredClone(m)));
+});

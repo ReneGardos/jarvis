@@ -99,6 +99,13 @@ export function naesteSkridt(m, k = {}) {
       if (!fundet && rum.length === 1) { const t = applyOp(m, { op: "doer", rum: r.navn, bredde: 1000 }); if (!t.fejl) fundet = { op: { op: "doer", rum: r.navn, bredde: 1000 }, tekst: "Sæt en yderdør" }; }
       if (fundet) { const op = fundet.op; add({ id: `doer-${r.navn}`, tekst: fundet.tekst, hvorfor: `${UNAVNGIVET.test(r.navn) ? "Rummet" : r.navn} har ingen dør`, boks: r.bbox, brug: (mm) => { const t = applyOp(mm, op); if (t.fejl) throw new Error(t.fejl); return t.m; } }); continue; }
     }
+    // Et rum uden navn: gæt ud fra størrelsen og det, huset allerede har
+    if (UNAVNGIVET.test(r.navn) && r.area >= 1.2) {
+      const har = (re) => rum.some((o) => re.test(o.navn)), a = r.area;
+      const navn = a < 2.5 ? "Depot" : a < 5.5 ? (har(/^bad/i) ? "Wc" : "Bad") : a < 8 ? (har(/bryggers/i) ? "Kontor" : "Bryggers") : a < 17 ? "Værelse" : har(/^stue/i) ? "Alrum" : "Stue";
+      const c = r.rects?.length ? [(r.rects[0].x0 + r.rects[0].x1) / 2, (r.rects[0].y0 + r.rects[0].y1) / 2] : [(r.bbox.x0 + r.bbox.x1) / 2, (r.bbox.y0 + r.bbox.y1) / 2];
+      add({ id: `navn-${Math.round(c[0])}-${Math.round(c[1])}`, tekst: `Kald rummet ${navn}`, hvorfor: `${dk(a)} m² uden navn – du kan altid ændre det`, boks: r.bbox, brug: (mm) => E.addLabel(mm, c, navn) });
+    }
     const ude = outerSides(m, r), ophold = OPHOLD.test(r.navn) || (UNAVNGIVET.test(r.navn) && r.area >= 7);
     if (ophold && ude.length) {
       const glas = roomGlass(m, r), krav = r.area * 0.1;
@@ -108,7 +115,32 @@ export function naesteSkridt(m, k = {}) {
       }
     }
   }
+  // Sidst: et navngivet rum helt uden møbler kan indrettes efter sin type
+  for (const r of rum) {
+    if (ud.length >= maks) break;
+    if (UNAVNGIVET.test(r.navn) || UDEN_DOER_OK.test(r.navn) || /gang|entr|trappe|depot/i.test(r.navn) || r.area < 4) continue;
+    const tomt = !(m.items || []).some((t) => t.x > r.bbox.x0 && t.x < r.bbox.x1 && t.y > r.bbox.y0 && t.y < r.bbox.y1);
+    if (!tomt) continue;
+    const op = { op: "indret", rum: r.navn }; let t; try { t = applyOp(m, op); } catch { continue; }
+    if (t.fejl || (t.m.items || []).length <= (m.items || []).length) continue;
+    add({ id: `indret-${r.navn}`, tekst: `Indret ${r.navn}`, hvorfor: `${(t.m.items || []).length - (m.items || []).length} møbler efter rummets type`, boks: r.bbox, rolig: true, brug: (mm) => { const q = applyOp(mm, op); if (q.fejl) throw new Error(q.fejl); return q.m; } });
+  }
   return ud.slice(0, maks);
+}
+
+// ---------------- vaner: forslagene retter sig efter, hvad du bruger og afviser ----------------
+/** Reglen bag et forslag ("doer", "lys", "navn", "hul" …). */
+export const regel = (id) => String(id || "").split("-")[0];
+/** Husk, at et forslag blev brugt eller afvist. vaner: { regel: [brugt, afvist] }. Ren funktion. */
+export function laer(vaner, id, brugt) { const k = regel(id), [b, a] = vaner?.[k] || [0, 0]; return { ...(vaner || {}), [k]: brugt ? [Math.min(999, b + 1), a] : [b, Math.min(999, a + 1)] }; }
+/**
+ * Sortér efter vaner: det, du plejer at bruge, kommer først. En regel, du har afvist mindst tre gange uden nogensinde at bruge den,
+ * vises ikke mere (den kommer igen, hvis forslagene nulstilles under Lag). "Luk rummet" og huller røres ikke – de er altid rigtige.
+ */
+export function ranger(forslag, vaner = {}) {
+  const fast = (f) => f.luk || /^(hul|forl|start)$/.test(regel(f.id)), tal = (f) => { const [b, a] = vaner[regel(f.id)] || [0, 0]; return (b + 1) / (b + a + 2); };
+  return forslag.filter((f) => { const [b, a] = vaner[regel(f.id)] || [0, 0]; return fast(f) || !(a >= 3 && b === 0); })
+    .map((f, i) => ({ f, i })).sort((x, y) => (fast(y.f) - fast(x.f)) || (tal(y.f) - tal(x.f)) || x.i - y.i).map((q) => q.f);
 }
 
 /**
