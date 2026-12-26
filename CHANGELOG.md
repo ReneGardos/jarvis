@@ -9,7 +9,6 @@
 - Alt søges på enheden. Midlertidige samtaler er aldrig med. Kan slås fra under Indstillinger, Chatten.
 - Kode: `lite/husk.js`, tests `husk.test.js` og `husk_ui.py`.
 
-## v410 – Samtalemenu og projekter, tegnet om fra bunden
 ## v415 – Samtalemenu og projekter, tegnet om fra bunden
 
 - **Projekter oprettes i en rigtig formular** inde i menuen: navn, type (byggesag, kunde, ejendom, firma, web og app, andet), det Jarvis skal vide, assistent og farve. Jarvis foreslår selv de samtaler, der hører til. Projekter kan rettes, fastgøres og slettes med Fortryd; samtalerne bevares.
