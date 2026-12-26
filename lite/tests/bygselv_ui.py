@@ -30,7 +30,12 @@ async def run(p, name, viewport, touch):
     await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) and "/api/" not in r.request.url else r.fallback())
     await page.route(BASE + "**", serve)
     await page.route("**/api/**", lambda r: r.fulfill(status=200, headers={"content-type": "application/json", "access-control-allow-origin": "*"}, body="{}"))
-    await page.route("**/api/sync/**", lambda r: r.abort())   # en falsk server, der svarer tomt, får synkroniseringen til at tro, at projektet er slettet et andet sted
+    lager = {}   # serveren husker samlingerne ligesom den rigtige, ellers tror synkroniseringen, at projektet er slettet et andet sted
+    async def sync(route):
+        k = route.request.url.split("/api/sync/")[1].split("?")[0]; q = lager.setdefault(k, {"rev": 0, "data": []})
+        if route.request.method == "PUT": q["data"] = json.loads(route.request.post_data)["data"]; q["rev"] += 1
+        await route.fulfill(status=200, headers={"content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-methods": "*", "access-control-allow-headers": "*"}, body=json.dumps(q))
+    await page.route("**/api/sync/**", sync)
     ai = []
     async def chat(route):
         m = json.loads(route.request.post_data or "{}").get("messages", []); sp = str(m[0].get("content")) if m else ""; out = '{"memories":[]}'
@@ -40,7 +45,9 @@ async def run(p, name, viewport, touch):
     await page.goto(BASE + "index.html"); await page.wait_for_selector("[data-tab]", state="attached", timeout=90000)
     await page.evaluate("import('./app.js').then((a) => { window.__go = a.go; a.go('chat'); })"); await page.wait_for_selector("#input", timeout=30000)
     press = lambda sel: page.locator(sel).first.tap() if touch else page.locator(sel).first.click()
-    sek = lambda k: press(f".lb-nav [data-sek='{k}']")
+    async def sek(k):   # på telefon gennem bundmenuens "Alt", på computer i siden
+        if not touch: return await press(f".lb-nav [data-sek='{k}']")
+        await press("[data-dock='Alt']"); await press(f".lb-afd [data-sek='{k}']")
     klar = lambda: page.wait_for_selector("#lb3d[data-klar='1'] canvas", timeout=90000)
     akt = lambda: page.evaluate("import('./core.js').then(({ state }) => { const p = state.lab.find((x) => x.id === state.settings.labAktiv); return { ...p, nu: p.ver[p.cur].param }; })")
     async def shot(n):

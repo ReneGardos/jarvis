@@ -35,7 +35,7 @@ test("ydermål er hele tal, og vinduer i samme væg går ikke ind over hinanden"
   for (const w of m.walls) { const O = [...(w.openings || [])].sort((p, q) => p.pos - q.pos); for (let i = 1; i < O.length; i++) assert.ok(O[i].pos - O[i].width / 2 >= O[i - 1].pos + O[i - 1].width / 2, "overlap"); }
 });
 test("indervægge stopper ved ydervæggens inderside", () => {
-  const m = hus(); let n = 0; for (const w of m.walls.filter((q) => q.type === "int")) { const g = wallGeom(w), [a, b] = vaegEnder(m, w, g); assert.ok(b > a); if (Math.abs(w.x1) < 1 && Math.abs(w.y1 - w.y2) < 1) { n++; assert.ok(Math.abs(a - m.walls[0].thickness / 2) < 1); } } assert.ok(n > 0);
+  const m = hus(); let n = 0; for (const w of m.walls.filter((q) => q.type === "int")) { const g = wallGeom(w), [a, b] = vaegEnder(m, w, g); assert.ok(b > a); if (Math.min(Math.abs(w.x1), Math.abs(w.x2)) < 1 && Math.abs(w.y1 - w.y2) < 1) { n++; assert.ok(Math.abs((Math.abs(w.x1) < 1 ? a : g.len - b) - m.walls[0].thickness / 2) < 1); } } assert.ok(n > 0);
 });
 test("skråt højdegrænseplan: hvert punkt på taget måles mod nærmeste skel", () => {
   const m = hus(), fri = hoejdeTjek(grund(m)), taet = hoejdeTjek(grund(m, 800)); assert.ok(fri.margin > 0); assert.ok(taet.margin < 0 && taet.punkt.d < 1500, JSON.stringify(taet));

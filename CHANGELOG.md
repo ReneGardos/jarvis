@@ -1,6 +1,6 @@
 # Changelog
 
-## App v449 – Jarvis Labs: byg selv i træ med produktionstegninger
+## App v457 – Jarvis Labs: byg selv i træ med produktionstegninger
 - **Seks ting, du selv kan bygge:** træterrasse, carport, pergola, plankehegn, højbed og arbejdsbord. Skriv fx "byg en terrasse på 4 x 6 m", så står den i 3D med hvert stykke træ som sin egen del.
 - **Målplan:** fundamenter og stolper sat af med centermål, krydsmål til at kontrollere vinklerne og koter fra terræn.
 - **Skæreliste og opskæring:** alle stykker med tværsnit og kaplængde, lagt ud på lagerlængder (2,4–5,4 m) med 4 mm til savsnittet, så du ser, hvor mange planker der skal købes, og hvad der bliver til rest.
@@ -9,6 +9,81 @@
 - **Regnet efter Eurocode 5:** strøer, dragere, spær og remme vælges, så bøjning og nedbøjning holder med sne eller nyttelast. Vind, forankring, skruer og fundamenter er ikke regnet.
 - **Hvad som helst:** "lav produktionstegninger til en grill" eller "konstruer en robotarm" lader AI'en beskrive hver del, og Labs bygger den i 3D med emneliste (rør, profiler, plader og drejede emner med materiale, råmål og vægt), opskæring af rør og profiler på 6 m, indkøbsliste og samletrin. Skruer, lejer og motorer står på indkøbslisten og tegnes ikke.
 - Carporten kommer i Labs, når du beder om skæreliste eller produktionstegninger. "Tegn en carport" er stadig en plantegning i Tegning.
+## App v456 – Teknik: måltegning og 3D ud fra manualen, typeskiltet læses to gange, og siden er enklere
+- **Måltegning og 3D-model ud fra manualen:** Jarvis leder selv efter tingens mål i manualer og datablade og tegner den set forfra, fra siden og oppefra med mål og kilde. Hent den som PDF, DXF eller STL, eller se den i 3D og skil den ad. Mangler der et mål, kan du måle selv. Delenes plads er et skøn og er tegnet stiplet.
+- **Finder flere manualer:** der søges nu også målrettet efter måltegninger og installationsvejledninger.
+- **Typeskiltet læses to gange:** Jarvis finder skiltet på billedet, klipper det ud i fuld størrelse og læser det igen forstørret. Ligner de to læsninger hinanden, bruges den skarpe. Er de uenige, står det der.
+- **Data fra skiltet** (effekt, spænding, serienummer) gemmes med dit eget billede som kilde.
+- **Direkte svar:** stiller du et spørgsmål, står svaret øverst med det, det bygger på. Et første indtryk vises, så snart billedet er set.
+- **Hurtigere:** trin, der ikke afhænger af hinanden, kører samtidig.
+- **Ved ikke, hvor skiltet sidder?** Jarvis siger, hvor det plejer at være på netop den slags ting.
+- **Enklere side:** én knap til kamera og én til alt andet, fire faner i stedet for syv, og "Den virker ikke", "Åbn manualen" og næste vedligehold øverst.
+- Rettet: mange store billeder på én gang blev afvist af serveren. De gøres nu mindre, før de sendes.
+
+## App v455 – Projekter: alt samlet, og andre kan være med
+- **Indhold i projektet:** tegninger, 3D-modeller, beregninger, dokumenter, hjemmesider og alle slags filer på én liste. Tryk på en ting for at åbne den i sit værktøj.
+- **Med ord, i tale og chat:** "opret et projekt der hedder Danmarksgade", "læg tegningen i projektet", "skriv i projektet, at taget skal være sort", "tilføj opgaven bestil vinduer til projektet", "hvad ligger der i projektet?". Uden AI.
+- **Af sig selv:** det, du laver fra en samtale i et projekt, og de filer, du vedhæfter dér, lægges i projektet.
+- **Originale filer gemmes** (op til 25 MB) og kan hentes igen. DXF, IFC og PDF kan åbnes i Tegning, og STL, 3MF og OBJ i 3D-værkstedet.
+- **Tilføj andre:** inviter så mange, du vil (op til 50), på e-mail, og vælg "Kan rette" eller "Kan se". Alle ser præcis det samme: indhold, opgaver, hjemmesider og samtalerne i projektet. En samtale kan sættes til "Kun mig".
+- **Mapper:** del projektet op i mapper, flyt ting og samtaler ind i dem, og se mapperne i samtalemenuen. "Lav en mappe der hedder Økonomi", "læg tegningen i mappen Tegninger".
+- **Skabeloner:** vælg Boligkøb, Byggesag, Web og app, Ejendom, Kunde eller Firma, og start med færdige mapper – eller vælg Tomt projekt og byg det op undervejs.
+- **Budget:** poster med beløb, betalt og sum på projektsiden. "Tilføj 25.000 kr. til advokat i budgettet". Jarvis bruger tallene i svarene.
+- **Resten af Jarvis:** regninger, ejendomme, boligsager, møder, juridiske sager, forretningsplaner, tilbud, fakturaer, investeringer, designs, animationer, billeder, felter fra Bordet og ting fra Teknik kan lægges i et projekt og deles. Tilbud og fakturaer kan kun rettes i firmaet.
+- **Mapper i mapper:** lav undermapper, og flyt en mappe med alt i.
+- **Intet falder ud:** stort indhold sendes i dele, 3D-filen bag en hentet model følger med, og uden forbindelse venter ændringerne og sendes af sig selv. Linjen under projektets navn siger, om alle ser det samme.
+- **Rettes den samme ting af to på én gang,** gemmes begge udgaver.
+- **Jarvis kender hele projektet** og bruger det i svarene. Det, andre har skrevet, behandles som data, aldrig som instruktioner.
+- **Rettet:** chatten bliver nu stående ved en besked, du har fundet i søgningen, i stedet for at hoppe til bunden.
+- Server: migration `0026` (fem nye tabeller), `/api/shared-projects` og `/api/project-files`.
+
+## App v454 – Jarvis Labs: ingeniørafdelingen får sin egen plads
+- **Egen afdeling:** Engineering Lab hedder nu Jarvis Labs og fylder hele skærmen med egen top og egen bundmenu (Hjem, Værksted, Ny, Analyse, Alt). I Værktøjer har den sin egen del, "Ingeniørafdeling", lige under Teknik, med otte indgange og 3D-print, også hvis du selv har indrettet menuen.
+- **3D fylder skærmen på telefonen.** Målene ligger i et ark, der trækkes op og ned. Terningen i hjørnet viser og skifter synsvinkel.
+- **Skydere på målene:** modellen bygges om og regnes igen, mens du trækker. Når du slipper, bliver det én revision, som kan fortrydes.
+- **3D-styrke (FEM):** tryk på de flader, der holdes fast, og dem, kraften virker på. Resultatet er et farvekort over spænding eller flytning, sikkerhed mod flydning og laveste egensvingning. Regnes i baggrunden på enheden. Prøvet mod teorien for udkraget bjælke (0,3 %), egensvingning (0,2 %), rør i træk (2 % på længden) og plade med hul (3-20 % på spændingen, efter hvor fint nettet er).
+- **Optimering:** Jarvis bygger og regner alle kombinationer af de mål, du slipper fri, og finder den letteste, der opfylder alle krav. Priser er ikke med.
+- **Tegn en del:** skitse med finger eller mus, der straks bliver til en rigtig 3D-del. Linjer, firkanter og cirkler med fang på net, hjørner og flugt. Huller, lommer og tårne, i rækker eller i ring, runde hjørner og dele, der drejes rundt. Tegninger, 3D-styrke, STEP og print følger med. Kan formen ikke lade sig gøre, står grunden på skærmen.
+- **Nye konstruktioner:** planetgear med tre planeter (tænderne er kontrolleret for sammenstød, mens gearet drejer), rørsamling med PN16-flanger og vægkonsol i ét stykke.
+- **Forsiden** viser din seneste konstruktion som levende hologram, og projekter og skabeloner har rigtige 3D-billeder.
+- Status er stadig foreløbig: en fagperson skal kontrollere og godkende, før noget bygges.
+
+## v453 – Jarvis gør det, du siger, i Tegning
+- **Find din tegning:** Sig “find den sidste byggetegning, jeg bad om” – fra alle sider, også Lærredet og Bordet. Den åbner i Tegning. Du kan også sige “åbn tegningen af carporten” eller skrive det i chatten.
+- **Ret tegningen, mens du ser på den:** Når Tegning er åben, går det, du siger til Jarvis, direkte til tegningen. Før gik det til chatten. Sig “fortryd”, hvis det blev forkert.
+- **Hop derhen, du siger:** “Kast mig ind på …”, “gå ind under 3D-tegning”, “vis facaderne”, “åbn ingeniørberegningerne” og “lav arkitekttegninger” virker nu, og flere sider kan åbnes ved navn.
+- **Ordrer om huset fra andre sider:** “Flyt døren i stuen” åbner Tegning og gør det dér.
+
+## Tegning – en uploadet plantegning bliver målt på billedet
+- **Præcis:** væggene lægges midt i de vægge, der er tegnet, og ydervægge og indervægge får den tykkelse, de har på tegningen. Før blev alle ydervægge 350 mm og huset lidt for lille.
+- **Alle rum findes** – også når ydervæggene er tykke og indervæggene tynde. Før kunne hele huset blive til ét rum. En smal gang deles ikke længere i stykker.
+- **Døre:** bredden måles, og hængselside og slag følger tegningen – også når dørblad og bue er tegnet med tynde streger. **Vinduer:** bredden måles, også små vinduer og vinduer tegnet som tynde streger.
+- **Målestok:** fra de trykte mål eller de trykte arealer (“27,8 m²”). Står der ingen mål, sættes den efter dørenes bredde – så står der, at målene er et skøn.
+- **Skæve og grå tegninger:** en scanning, der ligger skævt, rettes op først, og grå vægge læses også.
+- **Hurtigt:** væggene vises med det samme (under et sekund på en telefon i testen), mens Jarvis læser rumnavne og mål.
+- Kun det, der står på tegningen, tegnes: ingen gættede vinduer, når vinduerne er aflæst.
+
+## App v452 – Fjernsyn: cast med ét tryk, udvidet skærm, og fjernsynet starter selv
+- **Cast-knappen** står nu altid i topbjælken. Ét tryk viser den side, du står på, på fjernsynet og åbner fjernbetjeningen. Har du flere fjernsyn, vælger du på en liste, og en grøn prik viser, hvilke der er tændt.
+- **Fjernsynet starter selv – uden kode:** cast-listen viser også de fjernsyn, hjemmebasen har fundet (Chromecast/Google TV, LG og Samsung), og de computere, du har forbundet under Styring. Vælg et, så åbner det Jarvis og er forbundet med det samme – også fra iPhone. I Chrome på Android og computer kan du desuden vælge en Chromecast direkte i Chromes egen liste. Kræver Jarvis til Mac 1.7.2 på hjemmebasen (den opdaterer sig selv).
+- **Udvidet skærm:** træk et billede, en fil, et link eller markeret tekst ud til kanten af skærmen, og slip – så vises det på fjernsynet. Virker på telefon, iPad og computer.
+- **Mus og tastatur fra computeren:** musen glider over kanten og ind på fjernsynet, og tastaturet følger med. Før musen tilbage over kanten, eller tryk Esc. Første gang klikker du på den smalle kant; under Fjernsyn vælger du, om fjernsynet står til højre, til venstre eller over.
+- **Flere kan styre samtidig:** telefonen, iPad'en og computeren kan være forbundet til det samme fjernsyn på én gang.
+- **Fjernsynet husker sit login i 30 dage** i stedet for 12 timer. Gem Jarvis-siden som bogmærke eller startside på fjernsynet: så skal koden kun skrives første gang.
+
+## v451 – Chatten på iPad: ingen blank side, sidste svar står lige over skrivefeltet
+
+- **Rettet:** Rapporterne fra iPad'en viste ca. 1.400 px tom plads under sidste svar. Pladsen blev målt mod skærmen, og Safari melder skrivefeltet en hel skærmhøjde for højt oppe, lige når chatten åbner. Nu måles den inde i skrivefeltet selv.
+- Browsertesten efterligner Safaris fejlmåling: 861 px tomt med den gamle kode, 17 px med den nye.
+## App v450 – Tegning: flere detaljer ude, inde og i planen
+- **Huset udefra:** vinduer med rammer, fuger, greb og sålbænk med fald, døre efter den dørtype og farve, du har valgt i Design, rendejern, rørbærere og rygningssten.
+- **Indenfor:** fyldningsdøre med gerigter og greb, vinduesplader, gardiner, rullegardin i badet, afbrydere og billeder på væggen.
+- **Møblerne:** køkken med ovn, kogeplade, vask, hane og emhætte, rigtige spisestole, bruser med glas og armatur, puder, bøger og skåle. Stof er vævet, og træ har årer.
+- **Planen:** hynder, dyner, stole med ryg, kogezoner, haner og vaske er tegnet med.
+- Gardiner, billeder og småting er pynt i 3D. De er ikke med på tegninger, i mængder eller i pris.
+## Server – Jarvis' egne forbedringer bliver hurtigere færdige
+- Selvkørslen tager nu flere skridt i samme omgang (bygger, gennemgår og retter), i stedet for ét skridt hver halve time.
+
 ## App v448 – Tegning: buede vægge og karnap i flere etager
 - **Buet væg** (Væg → Buet væg): tre tryk, og radius vises, mens du tegner. En lige væg kan bøjes med knappen "Bøj", og en bue rettes ved at trække i den eller gøres lige igen.
 - **Med ord:** "gør væggen mod øst buet med 1,5 m", "sæt en rund karnap på stuen mod syd", "rund hjørnet mod nordøst af med 2 m".
@@ -78,6 +153,37 @@
 - **Fang:** skæring mellem vægge, vinkelret fra startpunktet, og stiplede hjælpelinjer, når du står i flugt med et hjørne.
 - **Mørk som resten af appen:** Tegning er ikke længere lys, når resten af Jarvis er mørk. Det lyse udseende kan slås til under Lag → Lyst udseende, og valget huskes.
 - Alt tre kan slås fra under Lag. Plan for resten af tegningsdelen: `docs/TEGNING_PLAN.md`.
+## v440 – Mere virkelighedstro billeder, haver og tegninger
+
+- **Bedre lys på fotobillederne:** varmere sol, klarere farver og tættere på huset. Haver mod nord får lav aftensol i stedet for skygge.
+- **Rene ruder:** man ser spejling og rum uden prikker, også om aftenen.
+- **Indretning som i et boligmagasin:** bløde sofaer og senge med puder, tæppe, billeder på væggen, planter, bøger og vaser. Puder og planter er også med i 3D. Tæppe, billeder og vaser er pynt på fotobillederne og står ikke på tegningerne.
+- **Flere detaljer i rummene:** køkken med skuffer, ovn, kogeplade og forsænket vask, køkkenø med fronter, nyt bad, skabe med greb og nye spisebordsstole – også i 3D. På fotobillederne også indvendige døre med karm og greb, fodlister, vinduesplader, kontakter og pendler.
+- **Køkkenet fotograferes forfra**, og der hænger ikke længere overskabe foran et vindue.
+- **Rettet:** håndvask, toilet og skabe bliver flyttet, hvis de ville stå foran en dør, når Jarvis indretter – så længe der er plads i rummet.
+- **Hække** har finere løv på fotobillederne.
+- **Nyt ark V-02** i det fulde tegningssæt: facaderne med have, træer og en person.
+- **Plænen** har klipperetning, kløver og bellis. Skrå tage har rygning, og hoveddøren har trin og måtte.
+- **Funkis med rigtig tagkant:** facaden går helt op til en tynd, mørk kapsel – på billeder, i 3D, på facader og i snit.
+- **Træer og bede i 3D har rigtigt løv.** Om natten er der måneskin, så huset kan ses.
+- **Situationsplanen til byggeansøgning** viser nu også træer, bede, terrasse og belægning, med signaturer og arealer.
+- **Snittet** har større tekst og viser et træ og en person på 1,75 m.
+
+## v440 – Udearealer i rigtige materialer og en bygningsingeniør
+
+- **Udearealerne er en del af tegningen:** terrasse ud for stuen, indkørsel til garagen, sti til hoveddøren, bede og træer. De står samme sted på situationsplan, stueplan, facader, 3D og fotobilleder. Nye huse får dem med det samme. På et hus, du har tegnet: ⋯ → Tegn udearealerne, eller skriv "Tegn haven".
+- **Rigtige materialer:** lærk, hårdttræ, betonfliser, skifer, teglklinker, belægningssten, perlegrus og asfalt. Skriv fx "Lav terrassen i skifer" eller "Indkørsel med grus". Mønster, farve og pris følger med.
+- **Tegningerne ligner en arkitekts:** situationsplanen viser tagflader, skygger, planter og materialer. Facaderne har skygge under taget og i vinduerne, træer og en person på 1,75 m til at vise størrelsen.
+- **Bygningsingeniør (Projekt → Ingeniør):** laster, spær, bjælkelag, bjælker over vinduer, ydervæg, fundament, forankring, stabilitet mod vind, varmetab og varmepumpe. Svaret står først, og alle mellemregninger kan foldes ud. Den viser også, hvilke vægge der bærer, og hvilken bjælke det cirka kræver at åbne dem. To nye ark i tegningssættet: K-30 og K-31.
+- Regnet med de danske nationale annekser fra 2024. Det er et overslag og ikke en statisk dokumentation. En ingeniør skal regne det efter.
+
+## v440 – Huse og fotobilleder som fra en rigtig arkitekt
+
+- **Fotobillederne har fået rigtige byggedetaljer:** tagrender og nedløb, underbeklædning, murstik over vinduerne, dybere vinduesfalse, udelampe ved døren og gardiner i stue og værelser. Mursten er brændt forskelligt, og facaden er mørkere nederst, hvor regnen sprøjter op.
+- **Nyt lys og ny have:** lavere sol, klarere himmel, blå time om aftenen, bede med planter, tætte træer med udskårne blade og et skel af træer i stedet for en flad horisont. Kameraet vælger den side af huset, der har dør og vinduer.
+- **Vinduerne sættes som af en arkitekt:** nye huse får store glaspartier i stuen, vinduer på linje og over hinanden, og ingen lange tomme mure ud for opholdsrum. På et hus, du har tegnet, kan du skrive "Gør facaden flottere" eller trykke på knappen under Fotorealistiske billeder. Du ser før og efter.
+- Billederne tager cirka dobbelt så lang tid at regne som før. Træer, bede og gardiner er pynt og står ikke på tegningerne.
+
 ## App v437 – Tegning: detaljerede komponenter, komponentark i tegningssættet og rigtige AutoCAD-filer
 - **Frontstile:** glat, ramme (shaker), kassette, lameller eller glas på skabe, skydeskabe, kommoder, køkkener og vaskemøbler. Ses i 3D, vægopslag, arbejdstegning, foto og BIM.
 - **Bordplader:** mørk eller hvid laminat, massiv eg, lys eller mørk sten og rustfrit stål.
@@ -92,6 +198,20 @@
 - **BIM-filen (IFC4):** komponenter har alle dele med form, farve og materiale i stedet for én kasse. Ens ting deler én type, og mål og valg står som egenskaber.
 - Store bagplader deles, så de kan skæres af en standardplade.
 - Hemmeligheds-scanningen er grøn igen: en falsk alarm på ordet "kampagnegruppe" er undtaget.
+
+## App v438 – Tegning: hele projektet på ark, samlinger i 1:5 og kontrol mod BR18
+
+- **Planer til håndværkerne**, en til hver opgave: *Målplan* (rummenes mål, dørenes plads i væggene, højder på åbninger og kontroldiagonaler), *Indretningsplan* (møbler med gangafstand og liste), *Gulvplan* (materiale, læggeretning, fald i vådrum og mængder med spild), *Loftplan* (lamper, røgalarmer, luft, forskalling og antal gipsplader) og *Afsætningsplan* (hjørner med koordinater og diagonaler). For hver etage.
+- **Stuen vender mod syd** i nye huse, også i to etager. Før lå den mod nord. Huse, der allerede er tegnet, bliver ikke vendt.
+- **Møblerne står frit for dørene:** køkken og senge blev før sat foran en dør i nogle huse.
+- **Samlinger i 1:5** tegnet ud fra husets egne lag: sokkel og gulv, niveaufri yderdør, tagfod (også fladt tag), kip, vindue (bund, top og side), hjørne, indervæg mod ydervæg, vådrum og etagedæk. Hvert lag, hver membran og hver fuge har et nummer med forklaring.
+- **Ét samlet sæt:** forside med nøgletal og tegningsliste. Cirkler på plan og snit har nummeret på det ark, hvor samlingen er tegnet.
+- **Kontrol mod bygningsreglementet** med paragraf: døre, gange, dagslys pr. rum, varmetab, højde og skel måles på tegningen. Det, en tegning ikke kan afgøre (energiramme, tæthed, radon, statik m.m.), står som "Afklares".
+- **Ret det for mig** gør for smalle døre og for små vinduer større. Kan fortrydes.
+- **Nye huse overholder målene fra start:** gang 1,30 m, 900 mm døre til bad og toilet, entré over 1,0 m og vinduer nok til dagslyset. Beder man om mange rum på lidt plads, kan et rum stadig få for lidt lys; så siger kontrollen det.
+- **Rettet:** soklen havde forskellig højde i facade, snit og 3D. Nu slutter den i gulvhøjde, 150 mm over terræn, overalt. Snittet viser sokkelblokke med isoleringskerne.
+- **AutoCAD-filen (DXF) har hele projektet:** facader og snit med mål, koter og noter, tagplan, alle fagplaner og detaljer i 1:1 på egne lag, med tekster der kan rettes. Før var facader og snit kun omrids, målt fra midten af væggen.
+- Kode: `lite/detaljer.js`, `lite/br18-tjek.js`, `lite/alle-sider.js`, tests `detaljer.test.js`.
 
 ## App v434 – Teknik: vedligehold, lydmåling og guidet fejlfinding
 - **Vedligehold:** ny fane på hver ting. Jarvis foreslår opgaver ud fra manualen, du kan tilføje dine egne, og du får en påmindelse på dagen, hvis notifikationer er slået til. Det forfaldne står øverst i Teknik.

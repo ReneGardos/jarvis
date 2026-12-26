@@ -1,6 +1,6 @@
-# Engineering Lab
+# Jarvis Labs (Engineering Lab)
 
-Selvstændig ingeniørafdeling i Jarvis (menu → Byggeri og bolig → Engineering Lab, eller skriv/sig fx "design en gearkasse på 3 kW").
+Selvstændig ingeniørafdeling i Jarvis (Værktøjer → Jarvis Labs, eller skriv/sig fx "design en gearkasse på 3 kW").
 Bygget 26. december 2026 ud fra René's masterprompt "JARVIS ENGINEERING LAB". Backup af main før arbejdet: `backup/foer-engineering-lab-2026-12-25`.
 
 ## Beslutninger (fase 1)
@@ -28,7 +28,11 @@ Bygget 26. december 2026 ud fra René's masterprompt "JARVIS ENGINEERING LAB". B
 | `lab-tegn.js` | Projektion med skjulte linjer, snit, mål, pasninger, ark, DXF, rapport |
 | `lab-eksport.js` | STEP, STL, OBJ, GLB, 3MF, CSV, Excel, ZIP |
 | `lab-projekt.js` | Versioner, fortryd, grene, status, projektfil |
-| `lab-view.js`, `lab-ui.js`, `lab.css` | 3D-værksted og side |
+| `lab-fem3d.js` | 3D-styrke: kassenet, der følger delens plane flader, delvist fyldte kasser, von Mises, egensvingning |
+| `lab-opt.js` | Optimering: prøver alle kandidater, finder den letteste gyldige |
+| `lab-arbejder.js` | Kører FEM og optimering i en baggrundstråd (falder tilbage til siden selv) |
+| `lab-styrke.js` | Siderne 3D-styrke og Optimering |
+| `lab-view.js`, `lab-ui.js`, `lab.css` | 3D-værksted, afdelingens skal og side |
 
 Projekterne ligger i `state.lab` og synkroniseres som samlingen `lab`.
 
@@ -54,7 +58,7 @@ Projekterne ligger i `state.lab` og synkroniseres som samlingen `lab`.
 
 Accepttest: gearkasse ✅ · gitterspær ✅ · løftebuk ✅ · produkt (kabinet) ✅ · garage 🟡 (via Tegning) · elektrisk kredsløb ⬜ (kun kabel- og LED-beregning).
 
-## Byg selv i træ (v449)
+## Byg selv i træ (v457)
 
 Skriv fx "byg en terrasse på 4 x 6 m" eller "lav produktionstegninger til en carport på 3,6 x 6 m". Hvert stykke træ er en del med `trae: { b, h, L, snit }`,
 og komponenterne har en `gruppe`, som samletrinene (`s.trin`) peger på. Ud over de almindelige ark får konstruktionen:
@@ -103,3 +107,12 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 ## Test
 
 `cd lite && node --test tests/lab.test.js tests/bygselv.test.js` · `python lite/tests/lab_ui.py [mappe] [computer|ipad|telefon]` · CI: `lab_filer.py`. · `python lite/tests/bygselv_ui.py [mappe] [computer|telefon]` (køres også af `lab_ui.py`).
+
+## Jarvis Labs (v454)
+
+- **Skallen:** `body[data-tab=lab]:has(.lab)` skjuler Jarvis' top og bundlinje. `DOCK` og `NAV` i `lab-ui.js` styrer bundmenu, faner og siden Alt. Under 760 px er 3D-siderne i fuld højde med et ark (`data-ark` = lille, halv, stor).
+- **Menuen:** `LAB_IND` i `app.js` oversætter `labny`, `labstyrke` osv. til en side i afdelingen. `pinLabs` samler dem én gang i menuer, brugeren selv har indrettet.
+- **Skydere** kalder `proev` (bygger uden at gemme). Først `change` laver en revision.
+- **FEM-grænser:** lineært elastisk, ét materiale, én del uden kontakt mellem dele. Træ, gummi og materialer uden E-modul i kilden afvises. For tynde dele afvises i stedet for at give et forkert tal. Skarpe indvendige hjørner giver spændinger, der vokser med finere net.
+- **Skitse til 3D:** `lab-form.js` (rensning, konturer, legeme) og `lab-skitse.js` (tegnefladen). Første form er omridset; resten er huller, lommer eller tårne. Former må ikke krydse hinanden eller kanten, fordi kernen ikke har boolske operationer. Skitsen gemmes kun, når den kan bygges.
+- **Ikke med:** skitse på skrå flader eller sider, geometriske bindinger, runding af vilkårlige 3D-kanter, kontakt- og bolteforspænding, udmattelse, ulineær beregning, CAM. Det er her, Fusion og SolidWorks stadig er foran.
