@@ -9,7 +9,7 @@ const v = (x1, y1, x2, y2) => ({ x1, y1, x2, y2, thickness: 300, type: "ext", op
 const hus = (o = {}) => ({ units: "mm", wallHeight: 2600, items: [], walls: [v(0, 0, 10000, 0), v(10000, 0, 10000, 8000), v(10000, 8000, 0, 8000), v(0, 8000, 0, 0)], ...o });
 
 test("omgivelser: standard, ukendte valg og grund uden skel", () => {
-  assert.deepEqual(omgOf(hus()), { v: "have", grund: false, stil: "virkelig", under: "graes", traer: true, ting: [] });
+  assert.deepEqual(omgOf(hus()), { v: "have", grund: false, stil: "virkelig", under: "graes", traer: true, naboer: true, ting: [] });
   assert.equal(omgOf({ omg: { v: "x", stil: "y", ting: [{ t: "drage", x: 1, y: 1 }, null] } }).ting.length, 0);
   assert.deepEqual(grundOf(hus())[0], [-9150, -9150]);
   const skel = [[-5000, -5000], [20000, -5000], [20000, 15000]]; assert.deepEqual(grundOf(hus({ site: { grundPts: skel } })), skel);
