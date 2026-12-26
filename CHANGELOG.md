@@ -13,6 +13,7 @@
 - **Teknik og investeringer** i et projekt opdaterer sig selv, når du ændrer dem.
 - **CAD-filer** (STEP, STL, OBJ, DXF, IFC, FreeCAD op til 3 MB) får mål og dele læst ud som tekst, så alle og Jarvis kan bruge dem.
 - Stopper du delingen, beholder du også de andres samtaler i projektet.
+
 ## App v457 – Byggeansøgning: skrå grund, tagetage, vejskel og lokalplan
 - **Skrå grund:** skriv terrænets højde ved husets fire hjørner, i cm under gulvet eller som koter i DVR90. Facader, snit, fundament, situationsplan, kloakforslag og højdekontrol følger med.
 - **Vej, nabo eller sti:** vælg, hvad der er på den anden side af hvert skel. Den skrå højdegrænse gælder mod nabo og sti, men ikke mod vej. Gætter Jarvis på vejen, siger tjeklisten det.
