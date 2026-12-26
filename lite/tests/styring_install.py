@@ -51,6 +51,19 @@ def until(fn, what, t=60):
 
 assert got["claim"]["code"] == "KODE1234", got
 until(lambda: got["hb"] and "remote_start" in got["hb"]["capabilities"], "hjælperen startede selv og kan vise skærmen")
+agent = None
+if sys.platform == "darwin":
+    # En ny Mac siger nej, til ejeren har slået python til: appen skal have den rigtige forklaring. Derefter køres hjælperen fra en proces, der HAR tilladelsen.
+    until(lambda: got["results"], "Mac'en svarer")
+    if not got["results"][0][1]["ok"]:
+        assert "Skærmoptagelse" in got["results"][0][1]["error"], got["results"]
+        print("✓ uden tilladelse får appen besked om præcis, hvad der skal slås til")
+        home = pathlib.Path.home()
+        subprocess.run(["launchctl", "unload", str(home / "Library/LaunchAgents/dk.jarvis.mac.plist")]); time.sleep(3)
+        got["results"].clear()
+        todo[:] = [{"id": 3, "action": "remote_start", "args": {"session": 1, "control": True, "who": "Test"}, "risk": 3}, {"id": 4, "action": "battery", "args": {}, "risk": 0}]
+        agent = subprocess.Popen([sys.executable, "-m", "jarvis_mac", "run"])
+        import atexit; atexit.register(agent.kill)
 until(lambda: st.frame, "skærmen kommer live")
 until(lambda: len(got["results"]) >= 2, "handlinger udføres, mens skærmen er live")
 assert all(b["ok"] for _, b in got["results"]), got["results"]
