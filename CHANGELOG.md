@@ -1,11 +1,17 @@
 # Changelog
 
-## App v429 – Tegning: vælg stedet om huset, og tegn som en arkitekt
+## App v430 – Tegning: vælg stedet om huset, og tegn som en arkitekt
 - **Sted (ny knap i 3D):** vælg omgivelserne: Have, Luftfoto eller Frit. Luftfotoet lægges på jorden i rigtig størrelse, og træer sættes ind som et skøn.
 - **Kun grunden:** huset vises på sin egen udskårne grund, skåret efter skellet.
 - **Frit:** færdige steder (have, skov, mark, villavej, by og kyst), eller sæt selv træer, hæk, vej, sø, nabohuse, biler og personer ind. Tryk for at vælge, træk for at flytte.
 - **Tegningens udtryk:** Virkelig, Arkitektmodel i hvidt eller Streg med blyant og let farve.
 - **Dybde i materialerne:** fuger, tagsten, brædder og gulve har relief, og solen skinner ind gennem ruderne.
+
+## App v429 – Tegning: komponenter med valgbare mål, og vælg flere i 3D
+- **Komponenter med valgbare mål** (Indret → Egne komponenter): skab, reol, skuffemøbel, køkkenrække, køkkenø, bord, bænk og brændeovn. Ret bredde, dybde, højde, låger, hylder, skuffer, sokkel, bordplade og farve, eller vælg en færdig størrelse. De tegnes rigtigt i plan, 3D og vægopslag.
+- **Ret alle af samme slags** på én gang, som en type i Revit. Gem din egen udgave under Egne komponenter.
+- **Vælg flere i 3D:** tryk på ＋ ved det valgte (eller Shift + klik). Træk hele flokken, kopiér, drej, slet, eller tryk "Ens" for alle, der ligner.
+- Rettet: en egen ting blev altid vist 90 cm høj i 3D, uanset den højde man havde skrevet.
 
 ## v428 – Teknik har fået sin egen del i menuen
 - **Teknik og reparation** ligger nu for sig selv øverst under Værktøjer på telefon, iPad og computer: "Undersøg ting", "Find en fejl" og "Mine ting". Har du selv indrettet menuen, flyttes den én gang.
