@@ -1,6 +1,6 @@
 # Changelog
 
-## App v436 – Tegning: detaljerede komponenter, komponentark i tegningssættet og rigtige AutoCAD-filer
+## App v437 – Tegning: detaljerede komponenter, komponentark i tegningssættet og rigtige AutoCAD-filer
 - **Frontstile:** glat, ramme (shaker), kassette, lameller eller glas på skabe, skydeskabe, kommoder, køkkener og vaskemøbler. Ses i 3D, vægopslag, arbejdstegning, foto og BIM.
 - **Bordplader:** mørk eller hvid laminat, massiv eg, lys eller mørk sten og rustfrit stål.
 - **Mere indhold:** bøjlestang og hylder i skydeskabe, sarg og runde ben på borde, skillevægge og rigtige skuffekasser i kommoder. Det hele står i skærelisten.
