@@ -1,10 +1,12 @@
 // Tegningssæt: hele projektet på A3-ark i rigtig målestok med titelfelt, tegningsnumre og revisioner.
 // Hvert ark er en SVG i mm (viewBox 0 0 420 297) og kommer fra den samme model – så plan, facader, snit, skemaer og 3D altid passer sammen.
+import { udeplan } from "./udeareal.js";
 import { bounds, estimate, floorsOf, section, stacked, wallGeom } from "./cad.js";
 import { buildSummary, detailSectionSVG } from "./cad-build.js";
-import { detectRooms, outerBox, sheetSVG } from "./cad-plan.js";
+import { detectRooms, facadeProSVG, outerBox, sheetSVG } from "./cad-plan.js";
 import { openingSchedule } from "./cad-annot.js";
 import { designOf, facadeOf, coverOf, FRAMES, GLASS } from "./design.js";
+import { beregn, planBaerende } from "./ingenioer.js";
 import { levelName, levelView } from "./levels.js";
 import { bebygget, calcAll, foundation, FORBEHOLD, materials, rafters, truss } from "./konstruktion.js";
 import { finishOf, GULVE, VAEGGE } from "./finishes.js";
@@ -271,6 +273,11 @@ export function drawingSet(m, { date = new Date(), foto = [], images = true, kun
   if (sl.length) { const p = tr && placer([{ svg: tr, titel: "Gitterspær, princip" }], { box: { x: F.x + 150, y: F.y, w: F.w - 150, h: F.h } }), t1 = tabel(F.x, F.y + 4, [{ t: "Del", w: 24 }, { t: "Type", w: 32 }, { t: "Længde", w: 28, r: 1 }, { t: "Hældning", w: 26, r: 1 }, { t: "Antal", w: 20, r: 1 }], sl.slice(0, 26), { titel: "Spærliste" }), l = K.last, y2 = F.y + t1.h + 14;
     const t2 = tabel(F.x, y2, [{ t: "Last-input (foreløbigt)", w: 88 }, { t: "Værdi", w: 42, r: 1 }], [["Snelast sk × μ", `${dk(l.sne.sk, 1)} × ${dk(l.sne.mu, 2)} = ${dk(l.sne.s, 2)} kN/m²`], [`Basisvindtryk (${l.vind.vb} m/s)`, `${dk(l.vind.qb, 2)} kN/m²`], ["Egenlast tag", `${dk(l.tag.egenlast, 2)} kN/m²`], ["Linjelast pr. spær", `${dk(l.spaer.linjelast, 2)} kN/m`], ["Linjelast på ydervæg", `${dk(l.vaeg.linjelast, 1)} kN/m`]]);
     add("K-21", "Spær og laster", t1.svg + t2.svg + T(F.x, y2 + t2.h + 6, l.note, { size: 2.6, fill: "#a33" }) + (p?.svg || ""), p?.skala || null); }
+  // Ingeniørens overslag: bærende dele med last, dimension og udnyttelse, og hvilke vægge der bærer
+  const I = sikker("Ingeniørens overslag", () => beregn(m)); if (I) {
+    const st = { ok: "I orden", stram: "På grænsen", for: "Skal løses", info: "Til orientering" }, rk = I.dele.map((d) => [d.titel, d.svar, d.util == null ? "–" : d.util > 9 ? "–" : `${Math.round(d.util * 100)} %`, st[d.status]]), t1 = tabel(F.x, F.y + 2, [{ t: "Del", w: 66 }, { t: "Resultat", w: 238 }, { t: "Udnyttelse", w: 30, r: 1 }, { t: "Status", w: 40, r: 1 }], rk, { titel: "Statisk og energimæssigt overslag", rk: 6.4 }), y2 = F.y + t1.h + 10, w2 = I.vaegge.filter((w) => w.baerer).slice(0, 5).flatMap((w) => w.aabninger.map((q) => [w.mellem, `${dk(q.L)} m`, q.bjaelke, `${Math.ceil(q.tryk)} kN`])), t2 = w2.length ? tabel(F.x, y2, [{ t: "Bærende indervæg mellem", w: 90 }, { t: "Åbning", w: 24, r: 1 }, { t: "Bjælke, cirka", w: 104 }, { t: "Tryk i hver ende", w: 40, r: 1 }], w2, { titel: "Hvis en bærende væg skal åbnes" }) : { svg: "", h: 0 };
+    add("K-30", "Ingeniørens overslag", t1.svg + t2.svg + [I.forbehold, `Forudsætninger: vind ${I.valg.vb} m/s, terræn ${I.valg.terraen}, jordbund ${I.valg.jord}. ${I.antagelser[0]}`].map((t, i) => T(F.x, y2 + t2.h + 8 + i * 5, t, { size: 2.7, fill: i ? "#444" : "#a33" })).join(""));
+    const pl = placer(Array.from({ length: n }, (_, k) => ({ svg: planBaerende(m, I, k), titel: n > 1 ? `Bærende vægge, ${levelName(k).toLowerCase()}` : "Bærende vægge" }))); if (pl) add("K-31", "Bærende vægge", pl.svg, pl.skala); }
   // Detaljer
   const op = buildSummary(m.build, m).map((x) => ({ ...x, titel: { ext: "Ydervæg", int: "Indervæg", roof: "Tag og loft", floor: "Terrændæk" }[x.part] + " – " + x.navn })), v1 = placer(op.filter((x) => x.part === "ext" || x.part === "int" || x.part === "floor").map((x) => ({ svg: opbygningSVG(x) })), { skalaer: [10, 20], tekst: 0 }), v2 = placer(op.filter((x) => x.part === "roof").map((x) => ({ svg: opbygningSVG(x) })), { skalaer: [5, 10, 20], tekst: 0 });
   if (v1) add("D-01", "Væg- og gulvopbygning", v1.svg, v1.skala); if (v2) add("D-02", "Tagopbygning", v2.svg, v2.skala);
@@ -301,6 +308,8 @@ export function drawingSet(m, { date = new Date(), foto = [], images = true, kun
     if (S.dele.length) { const L2 = S.dele.map((q) => [q.navn, q.maal || "–", q.antal]), kb = kantbaand(S.emner); if (kb) L2.push(["Kantbånd", "", `${dk(kb)} m`]); const h = 42; add("M-99", "Beslag og færdige dele", [0, 1].map((k) => { const r = L2.slice(k * h, (k + 1) * h); return r.length ? tabel(F.x + k * 194, F.y + 2, [{ t: "Del", w: 84 }, { t: "Mål", w: 72 }, { t: "Antal", w: 30, r: 1 }], r, { titel: k ? "" : "Beslag og færdige dele i hele huset" }).svg : ""; }).join("")); }
   });
   // 3D
+  // Facaderne med have, træer og en person – til at vise huset frem. Målene står på A-2x
+  if (!kun && udeplan(m).have) { const p = placer(["south", "east", "north", "west"].map((s) => ({ svg: facadeProSVG(m, s), titel: { south: "Mod syd", east: "Mod øst", north: "Mod nord", west: "Mod vest" }[s] }))); if (p) add("V-02", "Facader med omgivelser", p.svg, p.skala); }
   if (images && !kun) add("V-01", "3D-visninger", billede("iso", F.x, F.y, F.w / 2 - 4, 112, "Fra syd") + billede("iso2", F.x + F.w / 2 + 4, F.y, F.w / 2 - 4, 112, "Fra nord") + billede("eks", F.x, F.y + 122, F.w / 2 - 4, F.h - 130, "Eksploderet: fundament, gulv, vægge, spær, tag") + `<g>${[`Facade: ${facadeOf(m)?.navn || "–"}`, `Tag: ${coverOf(m)?.navn || "–"}${m.roof?.type === "flat" ? "" : `, ${m.roof?.pitch ?? "–"}°`}`, `Bebygget areal: ${dk(bebygget(m))} m² (ydermål ${dk(ob.w / 1000, 2)} × ${dk(ob.d / 1000, 2)} m)`, "Billederne er tegnet direkte ud fra modellen – samme mål som på arkene."].map((t, i) => T(F.x + F.w / 2 + 6, F.y + 136 + i * 7, t, { size: 3.4 })).join("")}</g>`);
   foto.forEach((f, i) => add(`V-1${i}`, kort(f.titel || "Visualisering", 30), `<image ${f.href ? `href="${f.href}"` : `data-img="${f.navn}"`} x="${F.x}" y="${F.y}" width="${F.w}" height="${F.h}"/>`));
   { const ORD = "BAIKDMSV", o = (a) => ORD.indexOf(a.nr[0]) * 1000 + parseInt(a.nr.slice(2), 10); A.sort((a, b) => o(a) - o(b) || a.nr.localeCompare(b.nr)); }
