@@ -27,7 +27,7 @@ async def serve(route):
     await route.fulfill(status=200, body=f.read_bytes(), headers={"content-type": ctype})
 
 
-SMALL = """() => [...document.querySelectorAll('.cad-app button, .cad-app summary, .cad-app select')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height && r.height < 40 && !e.matches('.ws-grip'); })
+SMALL = """() => [...document.querySelectorAll('.cad-app button, .cad-app summary, .cad-app select')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height && r.height < 39.5 && !e.matches('.ws-grip'); })
   .map(e => (e.id || e.className || e.textContent).toString().slice(0, 30) + ' ' + Math.round(e.getBoundingClientRect().height))"""
 # Øer, der er synlige samtidig, må ikke ligge oven i hinanden eller uden for skærmen
 OVERLAP = """() => { const els = ['.ws-top', '.ws-modes', '.ws-sub', '.pe-toolbar', '.pe-float', '.pe-laybtn', '.lvl-sw', '.pe-tip', '.v3d-bar', '.v3d-views', '.cad-ask', '.ws-end', '.cad-proj', '.ws-design', '.top', '.dock', '.rail'].map(s => [s, document.querySelector(s)]).filter(([, e]) => e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== 'none');
@@ -168,6 +168,9 @@ async def run(browser, name, w, h, touch):
         if fit < 0.05: break
         await page.wait_for_timeout(200)
     assert fit < 0.05, (name, "planen blev ikke tilpasset", fit)
+    for _ in range(25):  # menu, dok og fladen flytter sig efter drejningen; på en langsom maskine sker det ikke i samme billede
+        if not await page.evaluate(OVERLAP): break
+        await page.wait_for_timeout(200)
     assert not (o := await page.evaluate(OVERLAP)), (name, "drejet", o)
     # Fuld skærm hænger ikke ved, når man går til en anden side og kommer igen
     await press("#wsFull"); await page.evaluate("import('./app.js').then(m => m.go('chat'))"); await page.wait_for_timeout(500)

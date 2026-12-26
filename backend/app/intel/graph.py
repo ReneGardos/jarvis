@@ -11,7 +11,8 @@ import re
 
 from app.intel.sources import domain
 
-KINDS = ("person", "company", "technology", "product", "paper", "website", "document", "event", "concept", "project")
+KINDS = ("person", "company", "technology", "product", "paper", "website", "document", "event", "concept", "project",
+         "component", "failure", "procedure", "tool")        # de sidste fire bruges af app/engineering
 
 
 def node(name: str, kind: str) -> tuple[str, str] | None:

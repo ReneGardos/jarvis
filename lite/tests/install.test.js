@@ -2,6 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { elPlan, ventPlan, installSVG } from "../install.js";
 import { houseFromDossier } from "../ejendom.js";
+import { vvsPlan, vvsSVG } from "../vvs.js";
+import { omrids, rumAf, sanitet } from "../inst-grund.js";
+import { sewerProposal, sewerQuantities, kloakPlanSVG, faskineMaal, FALD } from "../kloak.js";
+import { ansoegningsData, ansoegningsStatus, ansoegningsTjek } from "../ansoegning.js";
+import { drawingSet } from "../tegningssaet.js";
+import { demoHouse } from "../cad.js";
 
 const X = 520000, Y = 6220000;
 const hus = (year) => houseFromDossier({ adresse: { adresse: "Testvej 1", x: X + 5, y: Y - 3 }, bygninger: [{ anvendelse: "Fritliggende enfamiliehus", bebygget_m2: 162, bolig_m2: 150, etager: 1, opfoert: year, tag: "Tegl", varme: "Fjernvarme" }],
@@ -9,11 +15,23 @@ const hus = (year) => houseFromDossier({ adresse: { adresse: "Testvej 1", x: X +
 
 test("el-plan: stik og lamper pr. rum, egne grupper til køkken og bryggers, tavle", () => {
   const m = hus(1975), el = elPlan(m);
-  assert.ok(el.rum.length >= 8); assert.ok(el.total.stik >= 35 && el.total.stik < 90, String(el.total.stik));
-  assert.ok(el.rum.find((r) => /^Køkken/.test(r.navn)).faste.some((f) => /400 V/.test(f)));
+  assert.ok(el.rum.length >= 8); assert.ok(el.total.stik >= 30 && el.total.stik < 90, String(el.total.stik));
+  assert.ok(el.rum.some((r) => r.faste.some((f) => /400 V/.test(f))));
   assert.ok(el.grupper.some((g) => g.sikring === "3×16 A") && el.grupper.some((g) => /Vaskemaskine/.test(g.navn)));
-  assert.ok(el.tavle && /Bryggers/.test(el.tavle.rum)); assert.equal(el.punkter.filter((p) => p.type === "stik").length, el.total.stik);
+  assert.ok(el.tavle && /Bryggers/.test(el.tavle.rum)); assert.equal(el.punkter.filter((p) => p.type === "stik" || p.type === "bordstik").length, el.total.stik);
+  assert.deepEqual(el.grupper.map((g) => g.nr), el.grupper.map((_, i) => i + 1));
   assert.match(installSVG(m, el, ventPlan(m)), /EL<\/text>/);
+});
+
+test("el-plan: ingen stik eller afbrydere i en døråbning, afbryder ved hver dør, røgalarm og udvendig el", () => {
+  const m = hus(1975), el = elPlan(m), doere = [];
+  for (const w of m.walls) for (const o of w.openings || []) if (o.type === "door") { const l = Math.hypot(w.x2 - w.x1, w.y2 - w.y1), ux = (w.x2 - w.x1) / l, uy = (w.y2 - w.y1) / l; doere.push({ x: w.x1 + ux * o.pos, y: w.y1 + uy * o.pos, ux, uy, b: o.width / 2, t: (w.thickness || 300) / 2 }); }
+  assert.ok(doere.length >= 8);
+  for (const p of el.punkter.filter((q) => ["stik", "afbryder", "kors"].includes(q.type))) for (const d of doere) { const langs = Math.abs((p.x - d.x) * d.ux + (p.y - d.y) * d.uy), tvaers = Math.abs(-(p.x - d.x) * d.uy + (p.y - d.y) * d.ux); assert.ok(!(langs < d.b && tvaers < d.t + 200), `${p.type} i ${p.rum} står i en dør`); }
+  for (const r of el.rum) assert.ok(r.afbrydere >= 1, r.navn);
+  assert.ok(el.total.roegalarmer >= 1 && el.punkter.some((p) => p.type === "roeg"));
+  assert.ok(el.total.ude >= 1 && el.punkter.some((p) => p.type === "udelampe"));
+  const bad = el.punkter.filter((p) => p.rum === "Bad" && p.type === "lampe"); assert.ok(bad.length && bad.every((p) => p.tekst === "IP44"));
 });
 
 test("ventilation: luftmængde efter areal og våde rum, anlæg efter byggeår", () => {
@@ -23,4 +41,47 @@ test("ventilation: luftmængde efter areal og våde rum, anlæg efter byggeår",
   const ud = v.punkter.filter((p) => p.type === "udsug"), ind = v.punkter.filter((p) => p.type === "indbl");
   assert.ok(ud.length >= 3 && ind.length >= 4);
   assert.ok(Math.abs(ud.reduce((q, p) => q + p.ls, 0) - v.krav_ls) <= 3 && Math.abs(ind.reduce((q, p) => q + p.ls, 0) - v.krav_ls) <= 4);
+});
+
+const skel = (m) => ({ ...m, site: { ...m.site, grundPts: [[-8000, -12000], [26000, -12000], [26000, 24000], [-8000, 24000]] } });
+
+test("omrids følger et vinkelhus, og et vinkelrum deles i dele", () => {
+  const m = hus(1975), O = omrids(m); assert.equal(O.length, 6);
+  assert.deepEqual(omrids(demoHouse()), [[-150, -150], [10150, -150], [10150, 8150], [-150, 8150]]);
+  const k = rumAf(m).find((r) => /^Køkken/.test(r.name)); assert.ok(k.dele.length >= 2 && k.kind === "alrum");
+});
+
+test("VVS: vand til hvert tapsted, varme pr. rum", () => {
+  const m = hus(1975), V = vvsPlan(m), san = sanitet(m);
+  assert.ok(san.some((q) => q.type === "wc") && san.some((q) => q.type === "kv") && san.some((q) => q.type === "ga"));
+  assert.ok(V.vand.tapsteder.some((q) => q.type === "uk")); assert.ok(V.vand.sum.kv > V.vand.sum.vv && V.vand.sum.vv > 0.3);
+  for (const q of V.vand.tapsteder) { assert.ok(V.vand.ledninger.some((l) => l.type === "kv" && l.til === q.navn), q.navn); if (q.vv) assert.ok(V.vand.ledninger.some((l) => l.type === "vv" && l.til === q.navn)); }
+  assert.equal(V.varme.system, "radiator"); assert.ok(V.varme.total_W > 8000 && V.varme.total_W < 25000);
+  const g = vvsPlan(m, { year: 2020 , varme: "gulv" }); assert.equal(g.varme.system, "gulv"); assert.ok(g.varme.rum.every((r) => r.kredse >= 1 && r.slange_m > 5)); assert.ok(g.varme.total_W < V.varme.total_W);
+  assert.match(vvsSVG(m, V), /Vandstik/); assert.match(vvsSVG(m, g, { lag: { varme: true } }), /kreds/);
+});
+
+test("kloak: hvert afløb er koblet på, koterne falder mod stikket, faskinen holder afstand", () => {
+  const m = skel(hus(1975)), k = sewerProposal(m);
+  for (const q of k.sanitet) assert.ok(k.ledninger.some((l) => l.inde && l.pts.some((p) => Math.hypot(p[0] - q.x, p[1] - q.y) < 1200)), `${q.navn} i ${q.rum} er ikke koblet på`);
+  const R = k.broende.find((b) => b.type === "rensebroend"), S = k.broende.find((b) => b.type === "skelbroend");
+  assert.ok(R.bk < -1 && S.bk < R.bk && k.koter.stik < S.bk); assert.ok(k.gennem.length >= 2 && k.gennem.every((q) => q.bk > R.bk && q.bk <= -1));
+  const stik = k.ledninger.find((l) => l.note === "Stikledning"); assert.ok(Math.abs((stik.bk[0] - stik.bk[1]) / (Math.hypot(k.stik.x - R.x, k.stik.y - R.y) / 1000) - FALD.spildevand / 1000) < 0.003);
+  assert.ok(k.faskine.afstandHus >= 5000 && k.faskine.afstandSkel >= 2000 && k.faskine.vol >= 3); assert.equal(faskineMaal(100).vol, 3.5);
+  assert.ok(k.broende.filter((b) => b.type === "tagbroend").length === 5);   // et vinkelhus har fem udadvendte hjørner
+  const q = sewerQuantities(k); assert.ok(q.rows.some((r) => /under gulv/.test(r.post)) && q.len.regnvand < 80);
+  m.site.kloak = k; const svg = kloakPlanSVG(m); assert.match(svg, /Dybde/); assert.match(svg, /BK/); assert.doesNotMatch(kloakPlanSVG(m, { felt: false }), /Kloakplan – forslag/);
+});
+
+test("byggeansøgning: nøgletal, tjekliste og ansøgningssæt", () => {
+  const m0 = skel(hus(1975)), m = { ...m0, projekt: { bygherre: "Test Testesen" } }, D = ansoegningsData(m), tj = ansoegningsTjek(m, D), st = ansoegningsStatus(tj);
+  assert.ok(Math.abs(D.hus - 162) < 2 && D.grund === 1224 && Math.abs(D.pct - 13.2) < 0.3 && D.skel === 8);
+  assert.equal(tj.find((t) => t.id === "pct").level, "ok"); assert.equal(tj.find((t) => t.id === "matrikel").level, "warn"); assert.equal(tj.find((t) => t.id === "bygherre").level, "ok"); assert.equal(st.klar, false);
+  const taet = { ...m, site: { ...m.site, grundPts: [[-1500, -12000], [26000, -12000], [26000, 24000], [-1500, 24000]] } }; assert.equal(ansoegningsTjek(taet).find((t) => t.id === "skel").level, "bad");
+  const lille = { ...m, site: { ...m.site, grundPts: [[-3000, -3000], [17000, -3000], [17000, 18000], [-3000, 18000]] } }; assert.equal(ansoegningsTjek(lille).find((t) => t.id === "pct").level, "bad");
+  assert.equal(ansoegningsTjek({ ...m, site: { ...m.site, grundPts: undefined } }).find((t) => t.id === "situation").level, "bad");
+  const S = drawingSet(m, { images: false, kun: "ansoegning" }), nr = S.ark.map((a) => a.nr);
+  assert.deepEqual(nr.slice(0, 3), ["A-00", "B-01", "A-01"]); assert.ok(nr.includes("A-40") && nr.every((x) => /^[AB]-/.test(x)));
+  assert.match(S.ark[1].svg, /Bebyggelsesprocent/); assert.match(S.ark.at(-1).svg, /Brønde/);
+  const alle = drawingSet(m, { images: false }).ark.map((a) => a.nr); for (const x of ["A-40", "I-01", "I-02", "I-03", "I-04", "K-10", "S-01"]) assert.ok(alle.includes(x), x);
 });

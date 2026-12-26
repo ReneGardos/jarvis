@@ -41,18 +41,19 @@ Al tekst fra modellen og nettet vises som tekst. Indhold, der bygger på materia
 | CRM og leads | Testet | |
 | Facebook og Instagram, login og udgivelse | Testet med efterlignet Meta | En Meta-app (id og hemmelighed). Metas godkendelse, hvis andre end appens egne brugere skal logge ind |
 | Kalender med træk og slip | Testet med mus og touch | |
-| LinkedIn-side og egen profil | Testet med efterlignet LinkedIn | LinkedIn-app. Virksomhedssider kræver LinkedIns godkendelse (Community Management API). Login skal fornyes hver 60. dag |
+| LinkedIn-side og egen profil: tekst, links og ét billede | Testet med efterlignet LinkedIn | LinkedIn-app med Share on LinkedIn og Sign In. Virksomhedssider og annoncer kræver også Advertising API, som LinkedIn godkender. Login skal fornyes hver 60. dag |
 | Artikler på hjemmesiden | Bygget, ikke prøvet mod et rigtigt site | WordPress, hvor Application Passwords er slået til |
 | Search Console og Analytics | Bruger JARVIS' eksisterende Google-forbindelse | Google-login |
 | E-mail | Bruger JARVIS' eksisterende mailkonto | Mailkonto med ret til at sende og `PUBLIC_API_URL` på serveren til afmeldingslinket |
-| Indbakke med kommentarer og svar | Testet med efterlignet Meta. LinkedIn er ikke med | Login fra denne version, så siden må læse og besvare kommentarer |
+| Indbakke med kommentarer og svar | Testet med efterlignet Meta og LinkedIn. LinkedIn oplyser ikke navne og kan ikke skjule kommentarer | Meta: login fra v412 eller nyere. LinkedIn: en app for sig selv med kun Community Management API, som LinkedIn godkender for registrerede virksomheder |
+| Titel og beskrivelse til Google i WordPress | Bygget, testet med efterlignet WordPress | Beskrivelsen kræver SEOPress eller Rank Math på siden. Yoast tillader det normalt ikke, og så siger JARVIS det |
 | Meta Ads | Opretter kampagne, annoncesæt og én annonce pr. variant på pause. Testet med efterlignet Meta | Annoncekonto, Facebook-side, godkendt billede og landingsside. Leads og Salg kræver også jeres Meta-pixel. Målet Engagement færdiggøres i Ads Manager |
 | Google Ads | Opretter en hel søgekampagne på pause. Opbygningen er testet, men intet er sendt til Google | Udviklertoken, søgeord, tre overskrifter og to tekster |
-| LinkedIn Ads | Henter tal og starter eller pauser en kampagne, der allerede findes | API-adgang og kampagnens id |
+| LinkedIn Ads | Opretter kampagnegruppe, kampagne og én annonce pr. variant på pause. Testet med efterlignet LinkedIn | Annoncekonto i DKK, virksomhedsside, godkendt billede og landingsside. Kun Trafik og Kendskab. Jobtitler og brancher vælges i Campaign Manager |
 | Billeder | JARVIS' eksisterende billedmotor | |
 | Video | Manuskript på serveren, film på din egen Mac | Mac-programmet |
 
-**Ikke bygget:** kommentarer fra LinkedIn, LinkedIn-artikler via API (teksten kopieres selv ind), oprettelse af kampagner hos LinkedIn, metabeskrivelser i WordPress (rettelsen skrives, men sættes ind i dit SEO-plugin).
+**Kan ikke lade sig gøre:** LinkedIn lader ikke andre programmer udgive LinkedIn-artikler. I stedet deles artiklen fra hjemmesiden som opslag med knappen "Del på LinkedIn".
 
 ## Eget domæne
 
