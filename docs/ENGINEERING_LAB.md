@@ -125,4 +125,4 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 - Ikke regnet for udstødning: tab i katalysator og potter, lyd, udslip, trykbølger, styrke og vibration. Portafstand og plads under bilen er skøn.
 - `lab-bibliotek.js`: `state.labBib` (synkroniseres). `find` genkender tingen på de bærende ord; `praecis` = brug direkte uden AI. Ellers er den gamle model udgangspunkt, og kilder under 180 dage bruges igen. Resultater under 50 point gemmes ikke.
 - Chat: `vilLab` giver `fri` for "byg/konstruer en …" og for ordene i `TEKNIK`. `IKKE` holder huse, apps, tekster, mad og figurer ude.
-- `seEfter` (v460): `fireSider` i `lab-ui.js` tegner fire sider på ét JPEG-ark, og AI'en svarer med `ser`, `ligner` (0-100) og `fejl`. Point = 40 % kontrol + 60 % øjemål. Færdig ved ligner ≥ 75 og kontrol ≥ 80.
+- `seEfter` (v463): `fireSider` i `lab-ui.js` tegner fire sider på ét JPEG-ark, og AI'en svarer med `ser`, `ligner` (0-100) og `fejl`. Point = 40 % kontrol + 60 % øjemål. Færdig ved ligner ≥ 75 og kontrol ≥ 80.
