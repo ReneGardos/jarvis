@@ -319,6 +319,17 @@ async def run(browser, name, viewport, mobile):
     late = await page.evaluate("[Math.round(scrollY), document.documentElement.scrollHeight - innerHeight]")
     assert late[0] >= late[1] - 40, f"sent indlæst indhold skubbede chatten væk fra bunden: {late}"
 
+    # iPad (Safari, set i rapporterne 26/12): lige når chatten åbner, melder Safari skrivefeltet en hel skærmhøjde for højt oppe.
+    # Før gav det 1.400 px tomt under sidste svar, altså en blank side. Nu skal sidste svar stå lige over skrivefeltet alligevel.
+    await page.evaluate("""() => { const org = Element.prototype.getBoundingClientRect; window.__skaev = true;
+        Element.prototype.getBoundingClientRect = function () { const r = org.call(this); return window.__skaev && this.closest?.('#composer') ? new DOMRect(r.x, r.y - innerHeight, r.width, r.height) : r; }; }""")
+    await page.evaluate("import('./app.js').then((m) => m.go('home'))"); await page.wait_for_timeout(500)
+    await page.evaluate("import('./app.js').then((m) => m.go('chat'))"); await page.wait_for_timeout(1800)
+    await page.evaluate("window.__skaev = false"); await page.wait_for_timeout(300)
+    blank = await page.evaluate("""(() => { const m = [...document.querySelectorAll('#chat .msg')].at(-1).getBoundingClientRect(); return Math.round(document.querySelector('#composer .composer-box').getBoundingClientRect().top - m.bottom); })()""")
+    print(name, "luft mellem sidste svar og skrivefelt:", blank)
+    assert 0 <= blank <= 60, f"sidste svar skal stå lige over skrivefeltet, ikke {blank} px væk"
+
     # intet ligger oven på skrivefeltet eller svarene: docken (med tale-knappen) og "Tal"-knappen på computer
     geo = await page.evaluate("""(() => { const box = document.querySelector('#composer .composer-box').getBoundingClientRect();
         const vis = (e) => e && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';

@@ -113,6 +113,10 @@
 - **Rettet:** soklen havde forskellig højde i facade, snit og 3D. Nu slutter den i gulvhøjde, 150 mm over terræn, overalt. Snittet viser sokkelblokke med isoleringskerne.
 - **AutoCAD-filen (DXF) har hele projektet:** facader og snit med mål, koter og noter, tagplan, alle fagplaner og detaljer i 1:1 på egne lag, med tekster der kan rettes. Før var facader og snit kun omrids, målt fra midten af væggen.
 - Kode: `lite/detaljer.js`, `lite/br18-tjek.js`, `lite/alle-sider.js`, tests `detaljer.test.js`.
+## v449 – Chatten på iPad: ingen blank side, sidste svar står lige over skrivefeltet
+
+- **Rettet:** Rapporterne fra iPad'en viste ca. 1.400 px tom plads under sidste svar. Pladsen blev målt mod skærmen, og Safari melder skrivefeltet en hel skærmhøjde for højt oppe, lige når chatten åbner. Nu måles den inde i skrivefeltet selv.
+- Browsertesten efterligner Safaris fejlmåling: 861 px tomt med den gamle kode, 17 px med den nye.
 
 ## App v448 – Tegning: buede vægge og karnap i flere etager
 - **Buet væg** (Væg → Buet væg): tre tryk, og radius vises, mens du tegner. En lige væg kan bøjes med knappen "Bøj", og en bue rettes ved at trække i den eller gøres lige igen.
