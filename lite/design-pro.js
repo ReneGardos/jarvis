@@ -82,7 +82,7 @@ vec3 facadeC(int pat, vec3 c0, vec3 jnt, float h, float v, float aw, float far){
     float t1 = hsh(vec2(row, col)), t2 = hsh(vec2(col, row) + 17.0), korn = rl(vec2(hh, v) / 7.0), skjold = rl(vec2(h, v) / 1400.0);
     t1 = mix(t1, 0.5, fjx); t2 = mix(t2, 0.35, fjx); c0 = mix(c0, vec3(dot(c0, vec3(0.3, 0.59, 0.11))) * vec3(1.12, 1.0, 0.86), 0.36);
     c = c0 * 0.84 * (0.68 + 0.56 * t1) * (0.90 + 0.2 * korn); c = mix(c, c * vec3(1.14, 0.94, 0.80), t2 * 0.7); c = mix(c, c0 * vec3(0.42, 0.36, 0.38), step(0.93, t2) * 0.7);
-    c = mix(c, jnt * vec3(0.54, 0.52, 0.48) * (0.82 + 0.3 * korn), mort * 0.92); c *= 0.88 + 0.22 * skjold; c *= 1.0 - 0.26 * smoothstep(420.0, 0.0, v + 120.0 * rl(vec2(h / 260.0, 3.0)));   // jordslåede sten nederst
+    c = mix(c, jnt * vec3(0.47, 0.45, 0.41) * (0.82 + 0.3 * korn), mort * 0.92); c *= 0.88 + 0.22 * skjold; c *= 1.0 - 0.26 * smoothstep(420.0, 0.0, v + 120.0 * rl(vec2(h / 260.0, 3.0)));   // jordslåede sten nederst
     gH = -5.0 * mort + (korn * 1.4 + t1 * 2.0) * (1.0 - far); gR = 0.05 * korn;
     c = mix(c, mix(c0 * 0.78, jnt * 0.66, 0.16) * (0.88 + 0.22 * skjold), far);
   } else if (pat == 3 || pat == 4) { float t = pat == 3 ? h : v, f = mod(t, 150.0), ln = 1.0 - smoothstep(8.0 - aw, 8.0 + aw, f); c = c0 * (0.9 + 0.14 * hsh(vec2(floor(t / 150.0), 3.0))) * (1.0 - 0.6 * ln * (1.0 - far));
@@ -96,7 +96,7 @@ vec3 facadeC(int pat, vec3 c0, vec3 jnt, float h, float v, float aw, float far){
   { vec3 n = normalize(vWN); if (dot(n, cameraPosition - vWP) < 0.0) n = -n;
     if (abs(n.y) < 0.6) { bool ew = abs(n.x) > abs(n.z); float h = ew ? vWP.z : vWP.x, v = vWP.y, aw = max(max(fwidth(h), fwidth(v)), 0.3), far = smoothstep(11.0, 34.0, aw);
       int k = ew ? (n.x > 0.0 ? 1 : 3) : (n.z > 0.0 ? 0 : 2); if (v < uZon.y) k = 5; else if (v < uZon.x) k = 4; else if (v > uZon.z) k = 6;
-      diffuseColor.rgb = facadeC(uPat[k], uCol[k], uJnt[k], h, v, aw, far); } }` };
+      diffuseColor.rgb = facadeC(uPat[k], uCol[k], uJnt[k], h, v, aw, far); } else if (uPat[0] == 1 || uPat[0] == 2) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.33))), 0.35) * 0.6; }` };
 /** Udstyret på én ydervæg w (fra stacked): se udstyrDele i design-udstyr.js. */
 export function vaegUdstyr(m0, w, side, len, p = proOf(m0)) { if (!harUdstyr(p.udstyr)) return []; const H = m0.floorHeight || m0.wallHeight || 2600, muret = erMuret(flader(m0).sider[side]);
   return udstyrDele(w.openings || [], { u: p.udstyr, d: designOf(m0), side, len, H, dk: H + DECK, etager: w.annex ? 1 : floorsOf(m0), T: (w.thickness || 300) / 2, tag: coverOf(m0).color, stikH: p.stik !== "ingen" && (muret || p.stik === "bjaelke") ? STIK[p.stik].h : p.indfatning !== "ingen" ? INDFATNING[p.indfatning].b : 0 }); }

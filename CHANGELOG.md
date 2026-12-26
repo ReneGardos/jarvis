@@ -7,6 +7,8 @@
 - **Endnu mere virkelighed i 3D:** rigtige græsstrå i plænen, marker og levende hegn ud mod horisonten, blå himmel med skyer, og ruder, der spejler haven.
 - **Murværk og dør:** fuger ses også på gavle set skråt, stenene har mere spil og er mørkere ved jorden, og yderdøren har brædder.
 - **Rigtige tagsten:** hver sten ligger for sig – buede tegl, dobbeltbølgede betonsten, skifer eller bølgeplader – med rygningssten, vindskeder og åben tagrende. Stråtag ligner nu strå og har ingen tagrende.
+- **Vinduer og hjørner:** rammer med gummiliste om hvert glas, sålbænk helt ind til karmen, rigtige sten i lysningen, og formuren er lukket i hjørnerne.
+- **Ved huset:** kant af rullesten langs soklen, dørmåtte og krukke ved hoveddøren, rørholdere på nedløbene og mindre, tættere blade på træerne.
 - **Huset er beboet:** gardiner og planter i vinduerne (kun udefra), bellis og mælkebøtter i plænen, tættere hække og løvskygge fra to træer mod sydvest.
 - **Farver:** beton, zink og sokkel er ikke længere blålige.
 - **Telefoner** får færre strå, så det bliver ved med at være hurtigt.
