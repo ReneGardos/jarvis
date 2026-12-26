@@ -1,12 +1,21 @@
 # Changelog
 
-## App v445 – Tegning: lagvisninger, forslag der lærer, og skrå vægge i frihånd
+## App v446 – Tegning: lagvisninger, forslag der lærer, og skrå vægge i frihånd
 - **Skrå vægge i frihånd og forslag:** med "Kun vandret og lodret" slået fra beholder en skrå frihåndsstreg sin vinkel, "Luk rummet" lukker med én væg lige hjem, og dagslysforslaget tæller vinduer i skrå vægge. Et skrevet mål som `@4000<37` bruges præcist.
 - **Lagvisninger** (Lag → Visning): Alt, Myndighed, Arbejde, Indretning og Rent sætter lagene med ét tryk. Gem dine egne med "＋ Gem" (fx El-plan). Det valgte huskes.
 - **Forslagene lærer:** det, du plejer at bruge, kommer først. Afviser du samme slags forslag tre gange uden at bruge det, kommer det ikke igen (slå "Forslag til næste skridt" fra og til for at begynde forfra).
 - **Nye forslag:** "Kald rummet Bad/Værelse/Stue …" til rum uden navn (gættet ud fra størrelsen), og "Indret Stue" til navngivne rum uden møbler.
 - Med et tegneværktøj i hånden vises kun de forslag, der hører til det, du er i gang med, så de ikke ligger i vejen for planen på telefonen.
 - Fang på skæringer regnes kun om, når tegningen ændres (hurtigere på store huse).
+## v445 – 3D-værksted: naturtro dyr, mennesker og biler
+
+- **48 naturtro figurer uden ventetid:** skriv "lav en tiger", "en sort hest på 15 cm" eller "en rød sportsvogn". 24 firbenede dyr, 9 fugle, 7 havdyr, 4 mennesker og 4 biler med rigtige kroppe, øjne, poter, hove, fjer og fælge. Også under Samling.
+- **Rigtige mønstre i farven:** striber, pletter, giraf, prikker, leopard, lys mave, overgang og melering. "Giv den hvide striber", eller vælg under Dele. Mønstret er farve, så det kommer med i 3MF, men ikke i STL.
+- **Bygger videre på figuren:** "tiger med hat på" starter med den naturtro tiger. AI'en kan selv bruge figurerne, når du beder om fx en politihund.
+- **Se den som printet:** vælg "Som printet, med lag" under udseendet, så ses lagene i den højde, du har valgt.
+- Pels og skæl følger nu med hen over bløde samlinger, og slanger har ingen synlige ringe tæt på.
+- Kode: `lite/form3d-figur.js` (figurerne), `lite/form3d-flade.js` (mønstre).
+
 ## App v443 – Tegning: skrå vægge i alle vinkler
 - **Skrå væg** (Væg → Skrå væg): låser hver 15° og viser vinklen, mens du tegner. Vinklen kan også skrives på en valgt væg.
 - **Karnap og afskåret hjørne** med ord ("sæt en karnap på stuen mod syd, 3 m bred", "skær hjørnet mod nordøst af med 2 m") eller med knapper på en valgt ydervæg.
