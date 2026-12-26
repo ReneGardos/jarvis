@@ -8,6 +8,9 @@ import * as F from "./finishes.js";
 import { levelView } from "./levels.js";
 import { saetTagetage, tagetage } from "./tagetage.js";
 import { skiftEtager } from "./nyetage.js";
+import { komponer } from "./vinduer.js";
+import { iSkabelon } from "./drej-hus.js";
+import { fjernUdearealer, foelgHuset, lavUdearealer, skiftUdemat } from "./udeareal.js";
 import { lignerVaeg, udfoerVaeg, vaegOps, vaegPrompt } from "./vaegtype-ret.js";
 import { addSiteElement, removeSiteElement } from "./site-elements.js";
 
@@ -20,6 +23,8 @@ const SIDES = { nord: "n", op: "n", top: "n", øverst: "n", oeverst: "n", n: "n"
 export const sideOf = (s) => SIDES[String(s || "").toLowerCase().replace(/væg(gen)?|side(n)?|[^a-zæøå]/g, "")] || null;
 const SIDE_NAME = { n: "nord", s: "syd", e: "øst", w: "vest" };
 
+/** Møblér efter rummenes navne. Et drejet hus møbleres, som skabelonen ville være blevet, og vendes med. */
+const moebler = (m, kun) => iSkabelon(m, (x) => ({ m: autoFurnish(x, namedRooms(x).filter((r) => !kun || r.navn === kun)) })).m;
 /** Rummene med entydige navne ("Værelse 1/2/3" fra vest mod øst, nord mod syd). */
 export function namedRooms(m) {
   let rooms = []; try { rooms = detectRooms(m); } catch {}
@@ -256,9 +261,9 @@ export function applyOp(model, op) {
       const r = op.rum ? need(op.rum) : null, inside = (it) => !r || (it.x >= r.bbox.x0 && it.x <= r.bbox.x1 && it.y >= r.bbox.y0 && it.y <= r.bbox.y1), before = (m.items || []).length;
       m.items = (m.items || []).filter((it) => it.type === "trappe" || !inside(it));
       if (kind === "rydmoebler") { if (before === m.items.length) throw new Error("Der står ingen møbler dér."); return { m, tekst: `${before - m.items.length} møbler fjernet${r ? " fra " + r.navn : ""}.` }; }
-      let out = autoFurnish(m, r ? [r] : rooms), n = (out.items || []).length - m.items.length;
+      let out = moebler(m, r?.navn), n = (out.items || []).length - m.items.length;
       // Hele huset: også de øvre etager, der har deres egen plan
-      if (!r) for (let k = 1; k < (m.floors || 1); k++) if (m.levels?.[k]?.walls) { const lv = autoFurnish({ ...levelView(m, k), items: [] }, namedRooms(levelView(m, k))).items || []; out = { ...out, levels: { ...out.levels, [k]: { ...out.levels[k], items: lv } } }; n += lv.length; }
+      if (!r) for (let k = 1; k < (m.floors || 1); k++) if (m.levels?.[k]?.walls) { const lv = moebler({ ...levelView(m, k), items: [] }).items || []; out = { ...out, levels: { ...out.levels, [k]: { ...out.levels[k], items: lv } } }; n += lv.length; }
       if (n <= 0) throw new Error(`Jeg ved ikke, hvordan ${r ? r.navn : "rummene"} skal indrettes – sig hvilke møbler der skal ind.`);
       return { m: out, tekst: `${r ? r.navn : "Huset"} er indrettet med ${n} møbler.` };
     }
@@ -331,14 +336,18 @@ export function applyOp(model, op) {
     }
     if (kind === "terrasse" || kind === "indkoersel") {
       // Terrasse ud for et rum (eller midt på facaden) og indkørsel fra huset ud til skel
-      const r0 = op.rum ? need(op.rum) : null, res = addSiteElement(m, kind, { side: op.side, bredde: op.bredde, dybde: op.dybde, ved: r0?.bbox });
+      const r0 = op.rum ? need(op.rum) : null, res = addSiteElement(m, kind, { side: op.side, bredde: op.bredde, dybde: op.dybde, ved: r0?.bbox, mat: op.materiale });
       if (res.fejl) throw new Error(res.fejl); return { m: res.m, tekst: res.tekst };
     }
     if (kind === "fjernterrasse" || kind === "fjernindkoersel") { const res = removeSiteElement(m, kind.replace("fjern", ""), op.side); if (res.fejl) throw new Error(res.fejl); return { m: res.m, tekst: res.tekst }; }
+    if (kind === "udearealer") { const r = lavUdearealer(m, op); if (r.fejl) throw new Error(r.fejl); return { m: r.m, tekst: r.tekst }; }
+    if (kind === "fjernudearealer") return { m: fjernUdearealer(m), tekst: "Udearealerne er fjernet." };
+    if (kind === "udemateriale") { const r = skiftUdemat(m, op.hvad, op.materiale); if (r.fejl) throw new Error(r.fejl); return { m: r.m, tekst: r.tekst }; }
+    if (kind === "facadearkitekt") { const r = komponer(m); if (!r.antal) throw new Error("Vinduerne sidder allerede på linje, og der er ikke plads til større."); return { m: r.m, tekst: r.tekst }; }
     if (kind === "etager") {
       const r = skiftEtager(m, op.antal, op); if (r.fejl) throw new Error(r.fejl); let ny = r.m;
       // Er stuen møbleret, møbleres den nye etage også
-      if (r.ny && (ny.items || []).filter((t) => t.type !== "trappe").length > 2) { const v = levelView(ny, 1); ny = { ...ny, levels: { ...ny.levels, 1: { ...ny.levels[1], items: autoFurnish(v, namedRooms(v)).items || [] } } }; }
+      if (r.ny && (ny.items || []).filter((t) => t.type !== "trappe").length > 2) { const v = levelView(ny, 1); ny = { ...ny, levels: { ...ny.levels, 1: { ...ny.levels[1], items: moebler(v).items || [] } } }; }
       return { m: ny, tekst: r.tekst };
     }
     if (["vaegtype", "nyvaeg", "autovaegtyper"].includes(kind)) return udfoerVaeg(m, { ...op, op: kind }, { need, wallsOnSide, sideOf });
@@ -351,6 +360,7 @@ export function applyOp(model, op) {
 export function applyOps(model, ops) {
   let m = model; const gjort = [], fejl = [];
   for (const op of (Array.isArray(ops) ? ops : []).slice(0, 12)) { const r = applyOp(m, op); if (r.fejl) fejl.push(r.fejl); else { m = r.m; gjort.push(r.tekst); } }
+  if (gjort.length) m = foelgHuset(model, m);
   return { m, gjort, fejl, changed: gjort.length > 0 };
 }
 
@@ -394,6 +404,8 @@ Møbeltyper: ${Object.keys(CATALOG).join(", ")}
 {"op":"tag","type":"saddeltag|valmtag|fladt|ensidig","haeldning":30}
 {"op":"tagetage","brug":"ny|findes|nej"}   // loftet bruges til beboelse (1½-plan) – regnes med i arealet
 {"op":"etager","antal":2,"vaer":3,"bad":1}   // ny etage med trappe og egne rum; vaer og bad kan udelades   {"op":"vaeghoejde","mm":2500}
+{"op":"udearealer"}   // tegn haven: terrasse, indkørsel, sti, bede og træer.   {"op":"udemateriale","hvad":"terrasse|indkoersel|sti","materiale":"laerk|haardttrae|fliser|skifer|tegl|sten|grus|asfalt"}
+{"op":"facade_arkitekt"}   // gør facaden flottere: større vinduer i opholdsrum, vinduer på linje og over hinanden
 ${vaegPrompt()}
 Regler: "en halv meter" = 500 mm, "20 cm" = 200. Siger brugeren "større"/"mindre" uden mål, så brug 500 mm. Er det uklart hvilket rum eller hvilken væg, så lav INGEN ændringer og stil ét kort spørgsmål i "svar". Find ikke på andre ændringer end dem, der bliver bedt om.`;
 

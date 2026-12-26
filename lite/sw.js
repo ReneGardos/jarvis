@@ -86,3 +86,6 @@ self.addEventListener("notificationclick", (e) => {
 
 // Tegningens ark (detaljer, BR18-kontrol og fagplaner). Egen liste nederst, så den ikke støder sammen med de andre.
 const SHELL_ARK = ["detaljer.js", "br18-tjek.js", "planer.js", "svg-dxf.js"];
+// Huset i Tegning: billeder, udearealer, ingeniør og analyse. Egen liste, så samtidige ændringer ikke rammer den samme linje.
+const SHELL_HUS = ["foto-detaljer.js", "foto-stil.js", "foto-rum.js", "vinduer.js", "udeareal.js", "ingenioer.js", "ingenioer-ui.js", "naboer.js", "analyse.js", "analyse-ui.js", "drej-hus.js"];
+self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL_HUS))));

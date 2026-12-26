@@ -1,5 +1,6 @@
 // Ny etage på et hus, der allerede er tegnet. Stueplanet bliver stående: Jarvis finder en plads til trappen, hvor døre og gangveje
 // stadig er fri, og lægger 1. sal rundt om den med gang, bad og værelser. Rene funktioner (mm).
+import { iSkabelon } from "./drej-hus.js";
 import { annexRects, annexSeams, isAnnexWall, stacked, validateModel } from "./cad.js";
 import { buildRoof, extLoop, roofPlan } from "./roof3d.js";
 import { CATALOG, itemBox } from "./cad-items.js";
@@ -158,7 +159,8 @@ function byg(m, K, R, H, vend, harSove, lav, onsk) {
  * Læg en ny 1. sal på huset med egen plan og trappe. oensker = { vaer, bad, kontor }; 0 værelser = Jarvis vælger antallet.
  * → { m, note: [...] } eller { fejl: "hvorfor ikke" }. Den gamle model ændres ikke.
  */
-export function nyEtage(m0, oensker = {}) {
+export const nyEtage = (m, oensker = {}) => iSkabelon(m, (x) => nyEtageRaa(x, oensker));
+function nyEtageRaa(m0, oensker = {}) {
   const onsk = { vaer: Math.max(0, Math.min(8, Math.round(+oensker.vaer || 0))), bad: oensker.bad == null ? 1 : Math.max(0, Math.min(2, Math.round(+oensker.bad))), kontor: Math.max(0, Math.min(2, Math.round(+oensker.kontor || 0))) }, note = [];
   if (m0.levels?.[1]?.walls) return { fejl: "Jeg kan kun lave planen til 1. sal, ikke til en etage mere" }; let m = { ...m0, floors: 1 };
   // Garagen er kun i ét plan
@@ -186,7 +188,8 @@ const BAERER = "Om fundament, vægge og dæk kan bære en etage mere, skal en in
  * Skift antal etager. Den gamle plan af 1. sal og dens trappe gemmes, når huset sættes ned til ét plan, og kommer tilbage igen.
  * oensker = { vaer, bad, kontor, nyplan } → { m, tekst }.
  */
-export function skiftEtager(m0, antal, oensker = {}) {
+export const skiftEtager = (m, antal, oensker = {}) => iSkabelon(m, (x) => etagerRaa(x, antal, oensker));
+function etagerRaa(m0, antal, oensker = {}) {
   if (oensker.vaer || oensker.kontor || oensker.bad != null) oensker = { ...oensker, nyplan: true };   // nye ønsker: læg planen igen
   const foer = Math.max(1, m0.floors || 1), n = Math.max(1, Math.min(3, Math.round(+antal || 1))); let m = { ...m0, floors: n }; const lv = m0.levels?.[1];
   if (n === 1) {
