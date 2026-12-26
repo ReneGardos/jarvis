@@ -120,7 +120,7 @@ async def run(browser, name, viewport, mobile):
         await page.click("#tabs [data-tab=menu]")
         await page.wait_for_selector("#sheet:not(.hidden)")
         await page.wait_for_timeout(600)
-        tile = page.locator("#sheet .sheet-grid [data-tool=code]")
+        tile = page.locator("#sheet .wc-main")
         assert "Webstudie" in await tile.inner_text()
         if SHOTS: await page.screenshot(path=str(SHOTS / "web-menu.png"))
         for q in ("web", "hjemmeside", "kode", "app"):

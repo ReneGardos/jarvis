@@ -1,6 +1,6 @@
 # Changelog
 
-## App v426 – Webstudiet er let at finde på telefon og iPad
+## App v430 – Webstudiet er let at finde på telefon og iPad
 - **Stort kort øverst i Værktøjer (Mere) og i chattens +-menu** med direkte valg: Hjemmeside, App, Spil og Program. Det kan ikke forsvinde, når man indretter menuen selv.
 - **iPad på tværs og computer:** Webstudie står fast øverst i sidemenuen.
 - **Søgning:** "hjemmeside", "spil", "program" og "github" finder Webstudiet.
@@ -53,7 +53,7 @@
 - **Følger med overalt:** plan med mærker (Y1, I1), snit, 3D, varmetab, materialeliste, tegningssæt (ark D-03), hologram og BIM-fil.
 - **Standardmål** på døre og vinduer. Kommandoen `VT` åbner vægtyperne.
 
-## Webstudie 3: helt nyt udseende, og beskeder fra dine hjemmesider lander i Jarvis (app v426)
+## Webstudie 3: helt nyt udseende, og beskeder fra dine hjemmesider lander i Jarvis (app v420)
 
 - **Siden fylder skærmen:** på telefonen er menuer og rammer væk, værktøjerne ligger nederst, og man retter ved at trykke på siden. "Redigér" og "Prøv" skifter mellem at rette og at bruge den.
 - **Ny hjemmeside på et par minutter:** fortæl, hvad I laver, vælg mellem fem gennemførte udseender med dit eget navn på, og Jarvis skriver teksterne og laver billeder. Egne rettelser overskrives aldrig, og hele udseendet kan skiftes bagefter.

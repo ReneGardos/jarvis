@@ -103,7 +103,9 @@ function body() { return $("#sheet .sheet-panel"); }
 export function renderSheet(deps) {
   const panel = body(); if (!panel) return;
   panel.querySelectorAll(".web-card, .sheet-cat, .sheet-grid, .menu-edit-bar, .menu-hidden, .menu-new").forEach((el) => el.remove());
-  const lay = L(), cats = applyLayout(DEFAULTS, lay);
+  const lay = L(), all = applyLayout(DEFAULTS, lay);
+  // Webstudiet har det store kort øverst; den lille knap vises kun, mens menuen indrettes
+  const cats = editing ? all : all.map((c) => ({ ...c, items: c.items.filter((i) => i.tool !== "code") })).filter((c) => c.items.length);
   const btn = (i) => i.custom
     ? `<button data-tool="${esc(i.tool)}" data-custom="1" draggable="${editing}"><span data-ic="${i.custom.kind === "url" ? "globe" : i.custom.kind === "ask" ? "chat" : "spark"}"></span>${esc(i.custom.label)}<small>${esc(i.custom.sub || { page: "Side", url: "Link", ask: "Spørg Jarvis", tool: "Værktøj" }[i.custom.kind])}</small>${editing ? `<span class="m-x" data-del="${esc(i.tool)}" role="button" aria-label="Slet ${esc(i.custom.label)}">✕</span>` : ""}</button>`
     : `<button data-tool="${esc(i.tool)}" draggable="${editing}">${i.html}${editing ? `<span class="m-x" data-hide="${esc(i.tool)}" role="button" aria-label="Skjul">✕</span>` : ""}</button>`;
