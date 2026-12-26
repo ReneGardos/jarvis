@@ -432,5 +432,6 @@ body:not(.cad-max) .ws-top #wsBack { display: none; }
 .ws .an-tjek { margin: 10px 0; } .ws .an-tjek h3 { margin: 0 0 8px; font-size: 14px; }
 .ws .as-msg.ok b { color: var(--ok, #56d364); }
 .ws .an-note { font-size: 12px; line-height: 1.5; margin-top: 10px; }
+.ws .pe-alle { display: flex; align-items: center; gap: 10px; min-height: 44px; font: 550 14px var(--ui); color: var(--text); } .ws .pe-alle input { width: 20px; height: 20px; margin: 0; }
 .ws .in-raad { margin: 10px 0; padding: 12px 14px; display: grid; gap: 4px; } .ws .in-raad span { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; } .ws .in-raad b { font-size: 15px; } .ws .in-raad p { margin: 0; font-size: 13px; line-height: 1.5; }
 .ws .in-h { margin: 16px 0 8px; font-size: 14px; }

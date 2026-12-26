@@ -129,6 +129,7 @@ async def run(p, name, size):
     await page.route(API + "/**", api)
 
     async def shot(n):
+        await page.wait_for_function("!document.querySelector('.vt-enter')?.getAnimations().length")      # siden er gledet på plads
         assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), f"{name}/{n}: siden kan rulles sidelæns"
         small = await page.evaluate("[...document.querySelectorAll('.tk button, .tk label.btn')].filter(e => { const r = e.getBoundingClientRect(); return r.width && Math.max(r.height, 0) < 34 }).map(e => e.className + ':' + e.textContent.trim().slice(0, 30))")
         assert not small, f"{name}/{n}: for små knapper {small}"
@@ -139,6 +140,28 @@ async def run(p, name, size):
     await page.wait_for_selector("#view")
     await page.wait_for_timeout(1200)
     await page.evaluate("document.dispatchEvent(new CustomEvent('jarvis-go', { detail: 'teknik' }))")
+    await page.wait_for_selector(".tk-row")
+    # Egen del i menuen: tre indgange, der åbner hver sin visning, også når man lige har stået et andet sted i Teknik
+    await page.evaluate("document.querySelector('#tabs button[data-tab=menu]').click()")
+    await page.wait_for_selector("#sheet:not(.hidden) [data-tool=teknikfejl]")
+    assert await page.evaluate("[...document.querySelectorAll('#sheet [data-cat=\"Teknik og reparation\"] button')].map(b => b.dataset.tool).join()") == "teknik,teknikfejl,teknikviden"
+    await page.wait_for_timeout(400)
+    if SHOTS:
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        await page.screenshot(path=str(SHOTS / f"{name}-0-menu.png"))
+    r = await page.locator("#sheet [data-tool=teknikfejl]").bounding_box()
+    assert r["y"] + r["height"] < size[1], f"{name}: Teknik kan ikke ses uden at rulle"
+    await page.click("#sheet [data-tool=teknikfejl]")
+    await page.wait_for_function("document.querySelector('.tk [data-send]')?.textContent === 'Find fejlen'")
+    await page.wait_for_selector(".tk-row[data-obj]")
+    await shot("0-fejl")
+    await page.click(".tk-row[data-obj]")
+    await page.wait_for_selector(".tk-sym")                                 # direkte til fejlfindingen
+    await page.evaluate("document.querySelector('#sheet [data-tool=teknikviden]').click()")
+    await page.wait_for_selector(".tk-find input")
+    assert await page.locator(".tk-cam").count() == 0
+    await page.evaluate("document.querySelector('#sheet [data-tool=teknik]').click()")
+    await page.wait_for_selector(".tk-cam")
     await page.wait_for_selector(".tk-row")
     srv.down = True                                                        # serveren svarer ikke: det, man har skrevet, må ikke forsvinde
     await page.fill(".tk-new [data-text]", "Kladde")
