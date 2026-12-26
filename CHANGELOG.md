@@ -1,6 +1,6 @@
 # Changelog
 
-## App v462 – Projekter: find folk, træk filer rundt, og skriv sammen
+## App v463 – Projekter: find folk, træk filer rundt, og skriv sammen
 - **Folk:** vælg dem, du vil have med, på en liste, og inviter flere på én gang. Som administrator ser du alle brugere. Andre ser dem, de er forbundet med eller deler projekt med. Bliv forbundet med et link, en QR-kode eller en e-mail.
 - **Træk og slip:** træk filer, tegninger, samtaler og mapper rundt med mus eller finger (hold et øjeblik). Mapperne ligger klar nederst, mens du trækker, og alt kan fortrydes. Vælg flere, og flyt dem samlet. Filer fra computeren kan slippes direkte på en mappe.
 - **Find i alt:** skriv i feltet øverst, så leder Jarvis i navne, indhold, opgaver, budget, noter og samtaler og viser stedet i teksten. Tryk Enter for at spørge i stedet.
