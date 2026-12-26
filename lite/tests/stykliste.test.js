@@ -30,3 +30,24 @@ test("opskæringen: intet overlapper, alt er på pladen, og alle emner er med", 
   assert.equal(n, E.filter((q) => q.t <= 22 && q.mat !== "Spejl").reduce((a, q) => a + q.antal, 0)); assert.ok(S.kantbaand(E) > 0);
   const lang = S.opskaering([{ navn: "Side", antal: 2, l: 2600, b: 300, t: 18, mat: "Eg" }])[0]; assert.equal(lang.plader.length, 0); assert.equal(lang.forStore.length, 1);
 });
+import { pris } from "../komponent-pris.js";
+import { arbejdstegning, navnPaa } from "../komponent-tegning.js";
+import { toBIM, fromIFC, parseSTEP } from "../bim.js";
+test("pris: hele plader, egne priser slår igennem, og det ukendte gættes ikke", () => {
+  const S0 = S.stykliste({ items: [{ ...F.nyFam("reol"), id: "a" }, { ...F.nyFam("ovn"), id: "b" }] }), p = pris(S0), pl = p.rows.find((q) => q.k.startsWith("plade|") && q.k.endsWith("|18")); assert.equal(pl.antal, S.opskaering(S0.emner).find((g) => g.t === 18).plader.length);
+  assert.equal(p.total, p.rows.reduce((s, q) => s + (q.beloeb || 0), 0)); assert.ok(p.mangler.some((n) => /Brændeovn/.test(n))); const ovn = p.rows.find((q) => /Brændeovn/.test(q.post)); assert.equal(ovn.beloeb, null);
+  const e = pris(S0, { [ovn.k]: 9000, [pl.k]: 0 }); assert.equal(e.total, p.total + 9000 - pl.beloeb); assert.ok(!e.mangler.some((n) => /Brændeovn/.test(n))); assert.match(S.csv({ items: [F.nyFam("reol")] }, p), /I alt;;;;\d+/);
+});
+test("store bagplader deles, så de kan skæres af en standardplade", () => {
+  const s = S.styk(F.nyFam("reol", { w: 3200, h: 2400, p: { fag: 4 } })), b = s.emner.find((q) => q.navn.startsWith("Bagplade")); assert.equal(b.antal * b.b, 3164); assert.ok(b.b <= 1220); assert.equal(S.opskaering([b])[0].forStore.length, 0);
+});
+test("arbejdstegningen: alle familier i alle størrelser uden fejl, og numrene passer til skærelisten", () => {
+  for (const [k, f] of Object.entries(F.FAM)) for (const i of [0, 1, 2]) { const t = F.nyFam(k, { w: f.maal.w[i], d: f.maal.d[i], h: f.maal.h[i] }), g = arbejdstegning(t); assert.ok(!/NaN|undefined|Infinity/.test(g), `${k} ${i}`); assert.ok(g.includes(`>${t.w}<`) && g.includes("Isometri"), `${k} ${i} mål`); }
+  for (const k of ["reol", "skab", "skydeskab", "skuffer", "bord", "baenk", "hoejbed"]) { const t = F.nyFam(k), s = S.styk(t), fundet = new Set(F.dele(t).map((q) => navnPaa(t, q, s)).filter(Boolean)); for (const e of s.emner) if (!/ender/.test(e.navn)) assert.ok(fundet.has(e.navn), `${k}: ${e.navn} har intet på tegningen`); }
+});
+test("BIM: komponenter får alle dele, én fælles type, mål og materiale – og filen kan læses igen", () => {
+  const w = (x1, y1, x2, y2) => ({ x1, y1, x2, y2, type: "ext", thickness: 300, openings: [] }), t = F.nyFam("reol", { w: 1600, p: { farve: "eg" } }), m = { units: "mm", wallHeight: 2500, walls: [w(0, 0, 8000, 0), w(8000, 0, 8000, 6000), w(8000, 6000, 0, 6000), w(0, 6000, 0, 0)], labels: [], roof: { type: "gable", pitch: 25 }, items: [{ ...t, id: "a", x: 2000, y: 5500 }, { ...t, id: "b", x: 6000, y: 500, rot: 180 }] };
+  const f = toBIM(m), D = [...parseSTEP(f).values()], af = (n) => D.filter((e) => e.t === n); assert.equal(af("IFCFURNITURETYPE").length, 1); assert.equal(af("IFCMAPPEDITEM").length, 2); assert.equal(af("IFCRELDEFINESBYTYPE")[0].a[4].length, 2);
+  const rep = parseSTEP(f).get(af("IFCREPRESENTATIONMAP")[0].a[1].r); assert.equal(rep.a[3].length, F.dele(t).length); assert.ok(af("IFCPROPERTYSINGLEVALUE").some((p) => p.a[0] === "Materiale" && p.a[2]?.v === "Eg")); assert.equal(fromIFC(f).m.items.length, 2);
+  const ids = new Set([...f.matchAll(/^#(\d+)=/gm)].map((x) => x[1])); for (const x of f.replace(/'(?:[^']|'')*'/g, "").matchAll(/#(\d+)/g)) assert.ok(ids.has(x[1]), "ukendt reference #" + x[1]);
+});

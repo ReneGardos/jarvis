@@ -7464,6 +7464,16 @@ details.bk-case.bk-tab { opacity: .92; }
 .bk-view > span { flex: 1 1 160px; } .bk-view .btn[aria-pressed="true"] { border-color: var(--accent, #3bc4ee); color: var(--accent, #3bc4ee); }
 .bk-minus { margin-top: 8px; } .bk-minus > summary { cursor: pointer; padding: 10px 0; font-size: 13px; color: var(--muted); min-height: 44px; }
 
+/* Søgning på nettet i chatten: svaret som rigtig tekst og kilderne som kort */
+.ctl-res .content.rich { margin-top: 8px; font-size: 14.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.ctl-res .content.rich > :first-child { margin-top: 0; }
+.ctl-res .content.rich ul, .ctl-res .content.rich ol { padding-left: 20px; margin: 6px 0; }
+.ctl-res .content.rich li { margin: 3px 0; }
+.web-srcs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 12px; }
+.web-srcs .src { max-width: none; border-radius: 12px; padding: 8px 10px; align-items: flex-start; min-height: 44px; }
+.web-srcs .src span { display: grid; min-width: 0; line-height: 1.25; }
+.web-srcs .src span, .web-srcs .src small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.web-srcs .src small { color: var(--muted); font-size: 11px; }
 /* Svar, der bygger på tidligere samtaler, og beskeden man hopper til */
 .pastbox { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; color: var(--muted); }
 .pastbox > span { display: inline-flex; align-items: center; gap: 6px; }

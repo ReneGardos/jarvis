@@ -9,7 +9,7 @@ from playwright.async_api import async_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
-BASE, API = "http://jarvis.test/", "https://jarvis-backend-gilt-seven.vercel.app"
+BASE, API = "https://jarvis.test/", "https://jarvis-backend-gilt-seven.vercel.app"
 SIZES = {"telefon": (390, 844), "ipad": (820, 1180), "computer": (1440, 900)}
 
 
@@ -47,6 +47,9 @@ CAD = {"name": "pumpe.stl", "format": "STL", "units": "", "size": [152, 60, 50],
 class Server:
     def __init__(self):
         self.polls, self.calls, self.diag, self.sent, self.down = 0, [], None, None, False
+        self.care = {"owned": {"nickname": "Vaskemaskinen", "place": "Bryggers", "warranty_until": "2027-05-01"}, "cost": 45.5, "log": [{"id": 1, "kind": "service", "day": "2026-10-02", "text": "Rens pumpefilteret. Mønt i filteret.", "cost": 45.5, "data": {}}, {"id": 2, "kind": "sound", "day": "2026-10-02", "text": "", "cost": None, "data": {"normal": True, "situation": "", "peaks": [{"hz": 50, "db": 0}], "bands": [-1, -8, -15, -30, -40, -50], "beat_strength": 0}}],
+                     "items": [{"id": 1, "object_id": 7, "title": "Rens pumpefilteret", "interval_days": 91, "last_done": "2026-10-02", "next_due": "2026-12-20", "how": "Skru filteret ud, og skyl det.", "status": "manufacturer", "evidence": [EV], "professional": False, "due": "late"},
+                               {"id": 2, "object_id": 7, "title": "Afkalk maskinen", "interval_days": 182, "last_done": "", "next_due": "2027-06-20", "how": "", "status": "hypothesis", "evidence": [], "professional": False, "due": "ok"}]}
 
     def inv(self, status="done", n=4):
         steps = [{"key": k, "agent": k, "agent_name": a, "label": l, "status": "done" if i < n else "running" if i == n else "pending", "note": note if i < n else ""} for i, (k, a, l, note) in enumerate(STEPS)]
@@ -58,10 +61,19 @@ class Server:
         obj = {"id": 7, "name": IDENT["name"], "type": "vaskemaskine", "manufacturer": "Nordvask", "model": "NV-7412 X", "domain_label": "Husholdning og forbrugerelektronik", "status": "identified", "status_label": "Genkendt", "confidence": .98, "documented": 12,
                "summary": "En frontbetjent vaskemaskine til hjemmet.", "system": {"explanation": "Vandet løber ind i karret, og motoren drejer tromlen. Til sidst tømmer pumpen maskinen.", "links": [{"from": "Motor", "to": "Tromle", "how": "rem"}, {"from": "Styreprint", "to": "Motor", "how": "signal"}, {"from": "Styreprint", "to": "Afløbspumpe", "how": "el"}, {"from": "Dørlås", "to": "Styreprint", "how": "signal"}]},
                "components": COMPS, "facts": FACTS, "counts": {"manufacturer": 4, "hypothesis": 1}, "safety": SAFE, "related": [{"id": 8, "name": "Nordvask NV-7400", "why": "Samme delnummer: NV-55102"}],
-               "documents": [{"title": "NV-7412 X Service Manual", "url": EV["url"], "doc_label": "Servicemanual", "doc_type": "service", "origin": "manufacturer", "site": "nordvask.example", "doc_version": "Rev. C", "retrieved_at": "2026-12-25", "exact_model": True}], "investigations": [{"id": 3, "title": IDENT["name"], "status": "done", "cover": 11}], "diagnoses": [self.diag] if self.diag else []}
+               "owned": self.care["owned"], "documents": [{"title": "NV-7412 X Service Manual", "url": EV["url"], "doc_label": "Servicemanual", "doc_type": "service", "origin": "manufacturer", "site": "nordvask.example", "doc_version": "Rev. C", "retrieved_at": "2026-12-25", "exact_model": True}], "investigations": [{"id": 3, "title": IDENT["name"], "status": "done", "cover": 11}], "diagnoses": [self.diag] if self.diag else []}
         diag = {"id": 5, "symptom": "Hvorfor brummer den?", "outcome": "open", "causes": CAUSES, "questions": [], "plan": None}
+        if p.endswith("/care") or p.endswith("/owned") or "/service" in p:
+            if p.endswith("/done"):
+                self.care["items"][0].update(due="ok", next_due="2027-03-27")
+                self.care["log"].insert(0, {"id": 9, "kind": "service", "day": body["day"], "text": "Rens pumpefilteret.", "cost": body["cost"], "data": {}})
+            return self.care
+        if p.endswith("/log"):
+            if body["kind"] == "sound":
+                self.sound = body["sound"]
+            return self.care
         if p == "/overview":
-            return {"knowledge": 14, "objects_list": [obj], "kinds": KINDS}
+            return {"knowledge": 14, "objects_list": [obj], "due": [{**self.care["items"][0], "object": "Vaskemaskinen"}], "kinds": KINDS}
         if p == "/research-history":
             return {"investigations": [{k: v for k, v in self.inv().items() if k in ("id", "title", "status", "cover", "created_at")}]}
         if p == "/investigations" and m == "POST":
@@ -84,6 +96,11 @@ class Server:
             self.diag = {**diag, "plan": {"cause": "Blokeret pumpefilter", "cause_level": "probable", "cause_index": 0, "difficulty": "let", "time": "", "professional": False, "solution": "Rens filteret foran pumpen.", "from_manufacturer": True, "before": ["Træk stikket ud", "Luk for vandet"], "steps": ["Stil et fad under filteret", "Skru filteret ud, og rens det"],
                                           "professional_steps": [], "tools": ["Fad", "Klud"], "parts": [{"name": "Filterpakning", "part_number": ""}], "verify": ["Kør et tømmeprogram"], "safety": SAFE, "evidence": [EV]}}
             return self.diag
+        if p == "/diagnoses/5/outcome" and body["outcome"] in ("ruled_out", "confirmed"):
+            c = self.diag["causes"][body["cause"]]
+            c["tested"] = body["outcome"]
+            c["level"] = "confirmed" if body["outcome"] == "confirmed" else "possible"
+            return self.diag
         if p == "/diagnoses/5/outcome":
             return {**(self.diag or diag), "outcome": "solved", "outcome_label": "løst", "cause": "Blokeret pumpefilter", "causes": [{**CAUSES[0], "level": "confirmed"}, CAUSES[1]]}
         if p == "/knowledge/verify":
@@ -92,7 +109,7 @@ class Server:
 
 
 async def run(p, name, size):
-    b = await p.chromium.launch(args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+    b = await p.chromium.launch(args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
     ctx = await b.new_context(viewport={"width": size[0], "height": size[1]}, service_workers="block", has_touch=name != "computer")
     await ctx.add_init_script("""localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x',name:'R'}));localStorage.setItem('jarvis_device_account','1');localStorage.setItem('jarvis_onboarded','1');""")
     page, srv, errors = await ctx.new_page(), Server(), []
@@ -118,7 +135,7 @@ async def run(p, name, size):
         if u.startswith("/api/engineering"):
             if u.endswith("/run"):
                 await asyncio.sleep(6)
-            return await route.fulfill(status=200, headers=h, body=json.dumps(srv.answer(r.method, u[len("/api/engineering"):], json.loads(r.post_data or "{}") if r.method == "POST" else None)))
+            return await route.fulfill(status=200, headers=h, body=json.dumps(srv.answer(r.method, u[len("/api/engineering"):], json.loads(r.post_data or "{}") if r.method in ("POST", "PUT") else None)))
         if u in ("/api/auth/me", "/api/me"):
             return await route.fulfill(status=200, headers=h, body=json.dumps({"id": 1, "email": "r@x", "role": "super_admin"}))
         if u.startswith("/api/sync"):
@@ -149,10 +166,8 @@ async def run(p, name, size):
     if SHOTS:
         SHOTS.mkdir(parents=True, exist_ok=True)
         await page.screenshot(path=str(SHOTS / f"{name}-0-menu.png"))
-    # menuen glider op: mål først, når den står stille (400 ms er for kort på en langsom maskine)
-    await page.wait_for_function("() => { const y = document.querySelector('#sheet [data-tool=teknikfejl]').getBoundingClientRect().bottom, w = window; w.__ens = w.__y === y ? (w.__ens || 0) + 1 : 0; w.__y = y; return w.__ens > 5; }", polling=100, timeout=15000)
-    r = await page.locator("#sheet [data-tool=teknikfejl]").bounding_box()
-    assert r["y"] + r["height"] < size[1], f"{name}: Teknik kan ikke ses uden at rulle"
+    # menuen glider op; vent, til den ligger stille (en langsom maskine er ikke færdig efter 400 ms)
+    await page.wait_for_function("(() => { const r = document.querySelector('#sheet [data-tool=teknikfejl]').getBoundingClientRect(); return r.height && r.bottom < innerHeight; })()", timeout=10000)
     await page.click("#sheet [data-tool=teknikfejl]")
     await page.wait_for_function("document.querySelector('.tk [data-send]')?.textContent === 'Find fejlen'")
     await page.wait_for_selector(".tk-row[data-obj]")
@@ -239,6 +254,49 @@ async def run(p, name, size):
     await shot("7-fejl")
     await page.click("[data-out='solved']")
     await page.wait_for_function("document.querySelector('.tk-diag').textContent.includes('Bekræftet')")
+    # Vedligehold: marker som gjort med pris, og logbogen følger med
+    await page.click("[data-tab='pleje']")
+    await page.locator(".tk-svc summary").first.click()
+    await page.fill("[data-done='1'] [name=cost]", "1.250,50")
+    await shot("9-vedligehold")
+    await page.click("[data-done='1'] [type=submit]")
+    await page.wait_for_function("document.querySelector('.tk-log').textContent.includes('1.250,50 kr.')")
+    # Overblik: rapport og mærkat er rigtige filer
+    await page.click("[data-tab='overblik']")
+    await page.evaluate("Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true })")
+    async with page.expect_download() as dl:
+        await page.click("[data-pdf]")
+    pdf = pathlib.Path(await (await dl.value).path()).read_bytes()
+    assert (await dl.value).suggested_filename == "Vaskemaskinen.pdf" and pdf[:5] == b"%PDF-" and len(pdf) > 1500
+    async with page.expect_download() as dl:
+        await page.click("[data-qr]")
+    label = pathlib.Path(await (await dl.value).path()).read_bytes()
+    assert label[:4] == b"\x89PNG"
+    if SHOTS:
+        (SHOTS / f"{name}-maerkat.png").write_bytes(label)
+        (SHOTS / f"{name}-rapport.pdf").write_bytes(pdf)
+    await shot("10-overblik")
+    # Lyd: den falske mikrofon bipper, så der er noget at måle
+    await page.click("[data-tab='fejl']")
+    await page.click("[data-rec]")
+    await page.wait_for_selector(".tk-bars", timeout=20000)
+    assert srv.sound["peaks"] and "Forskel fra normalt" in await page.inner_text(".tk-snd")
+    await shot("12-lyd")
+    # Guiden: nej → næste årsag → ja → plan
+    srv.diag = {"id": 5, "symptom": "Den brummer", "outcome": "open", "outcome_label": "åben", "cause": "", "note": "", "plan": None, "questions": [], "causes": [dict(CAUSES[0]), dict(CAUSES[1])]}
+    await page.click("[data-tab='viden']")
+    await page.evaluate("location.hash = '#teknik=7'")                      # som når mærkaten scannes
+    await page.wait_for_selector(".tk-own")
+    await page.click("[data-tab='fejl']")
+    await page.click("[data-guide]")
+    await page.wait_for_selector(".tk-yn")
+    await shot("11-guide")
+    await page.click("[data-g=ruled_out]")
+    await page.wait_for_function("document.querySelector('.tk-guide h3').textContent === 'Slidte tromlelejer'")
+    await page.click("[data-g=confirmed]")
+    await page.wait_for_selector("[data-gplan]")
+    await page.click("[data-gplan]")
+    await page.wait_for_selector(".tk-plan")
     await page.click("[data-tab='viden']")
     await page.fill(".tk-know textarea", "Remmen blev skiftet i maj")
     await page.click(".tk-know button")

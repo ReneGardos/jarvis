@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as K from "../teknik.js";
+import * as L from "../teknik-lyd.js";
+import * as Pl from "../teknik-pleje.js";
 import { controlHelpFor, describe, runControl } from "../chat-actions.js";
 import { needsActions } from "../budget.js";
 
@@ -67,6 +69,46 @@ test("teknik: chatten kan slå tidligere viden op og siger ærligt, når den man
 
 test("teknik: siden kan findes i menuen og ligger i appens lager", () => {
   assert.ok(src("index.html").includes('data-tool="teknik"') && src("index.html").includes("teknik.css"));
-  for (const f of ["teknik.css", "teknik.js", "teknik-3d.js", "teknik-ui.js"]) assert.ok(src("sw.js").includes(`"${f}"`), f);
-  assert.equal((src("app.js").match(/"teknik"/g) || []).length, 4);
+  for (const f of ["teknik.css", "teknik.js", "teknik-3d.js", "teknik-ui.js", "teknik-pleje.js", "teknik-lyd.js"]) assert.ok(src("sw.js").includes(`"${f}"`), f);
+  assert.equal((src("app.js").match(/"teknik"/g) || []).length, 6);
+});
+
+const rate = 16000, tone = (f, a = 0.2) => (t) => a * Math.sin(2 * Math.PI * f * t);
+let seed = 7; const noise = () => ((seed = (seed * 48271) % 2147483647) / 1073741823.5 - 1) * 0.01;
+const synth = (...fs) => Float32Array.from({ length: rate * 8 }, (_, i) => noise() + fs.reduce((s, f) => s + f(i / rate), 0));
+const bank = (hz) => (t) => 0.5 * Math.exp(-((t * hz) % 1) * 48 / hz) * Math.sin(2 * Math.PI * 300 * t);
+test("teknik-lyd: finder kendte toner og rytme i en konstrueret lyd", () => {
+  const m = L.measure(synth(tone(50), tone(123.4, 0.1)), rate);
+  assert.deepEqual(m.peaks.slice(0, 2).map((p) => Math.round(p.hz)), [50, 123]); assert.equal(m.beat_hz, null);
+  const b = L.measure(synth(bank(3)), rate); assert.ok(Math.abs(b.beat_hz - 3) < 0.1 && b.beat_strength > 0.35, JSON.stringify(b));
+  assert.equal(L.measure(new Float32Array(rate * 8), rate), null, "stilhed er ikke en måling");
+  assert.equal(L.measure(synth(tone(50)).slice(0, 8000), rate), null, "for kort");
+  assert.deepEqual(L.measure(synth(), rate).peaks, [], "støj alene giver ingen toner");
+});
+test("teknik-lyd: en ny tone og nye slag meldes, og samme lyd giver ingen forskel, heller ikke når den er svagere", () => {
+  const was = L.measure(synth(tone(50)), rate);
+  assert.deepEqual(L.compare(L.measure(synth(tone(50, 0.12)), rate), was), []);
+  assert.ok(L.compare(L.measure(synth(tone(50), tone(1800, 0.15)), rate), was).some((x) => /Ny tone ved 1\.800 Hz/.test(x)));
+  assert.ok(L.compare(L.measure(synth(tone(50, 0.02), bank(4)), rate), was).some((x) => /rytmisk slag/.test(x)));
+});
+
+test("teknik: guiden tager én årsag ad gangen, springer over og stopper, når en er bekræftet", () => {
+  const d = { causes: [{ name: "A", level: "probable", checks: ["Se efter"], confirmed_when: "Der er kalk" }, { name: "B", level: "possible", checks: [] }, { name: "C", level: "possible", checks: ["x"] }] };
+  assert.equal(Pl.nextCause(d), 0); assert.match(Pl.guideHTML(d), /Kontrol 1 af 3[\s\S]*Se efter[\s\S]*Der er kalk/);
+  d.causes[0].tested = "ruled_out"; assert.equal(Pl.nextCause(d), 1); assert.equal(Pl.nextCause(d, [1]), 2);
+  assert.equal(Pl.nextCause(d, [1, 2]), null); assert.match(Pl.guideHTML(d, [1, 2]), /1 af 3 er udelukket, og 2 er sprunget over/);
+  d.causes[2].level = "confirmed"; assert.equal(Pl.nextCause(d), null); assert.match(Pl.guideHTML(d, [1]), /Fundet: C[\s\S]*data-gplan="2"/);
+});
+test("teknik: intervaller, priser, datoer og link på mærkaten", () => {
+  assert.deepEqual([7, 14, 30, 91, 182, 365, 730, 45].map(Pl.every), ["en gang om ugen", "hver 2. uge", "en gang om måneden", "hver 3. måned", "hver 6. måned", "en gang om året", "hvert 2. år", "hver 45. dag"]);
+  assert.deepEqual(["1.250", "1.250,50", "45,5", "99.5", ""].map(Pl.pris), [1250, 1250.5, 45.5, 99.5, null]); assert.throws(() => Pl.pris("gratis"));
+  assert.equal(Pl.da("2026-12-06"), "6.12.2026");
+  assert.equal(Pl.linkTo(12, { origin: "https://x.dk", pathname: "/jarvis/index.html" }), "https://x.dk/jarvis/#teknik=12");
+});
+test("teknik: rapporten udelader AI-antagelser om delene og viser status på resten", () => {
+  const f = (x) => ({ id: 1, kind: "component", name: "", component: "", text: "Tømmer maskinen", status: "hypothesis", evidence: [], ...x });
+  const o = { name: "Nordvask", type: "vaskemaskine", manufacturer: "Nordvask", model: "NV", status_label: "Genkendt", confidence: 0.9, safety: [], facts: [f({ status: "manufacturer", component: "Pumpe" }), f({ text: "Opdigtet" })], diagnoses: [], documents: [] };
+  const t = Pl.reportText(o, { owned: { place: "Kælder", bought: "2024-05-01" }, items: [], log: [{ kind: "note", day: "2026-12-26", text: "Ny rem", cost: 200 }], cost: 200 });
+  assert.ok(t.includes(`Pumpe: Tømmer maskinen [${K.KNOW.manufacturer[0]}]`), t); assert.ok(!t.includes("Opdigtet")); assert.match(t, /Købt: 1\.5\.2024/); assert.match(t, /Logbog, 200 kr\. i alt/);
+  assert.ok(!Pl.ownedHTML({ place: '"><img>' }).includes("<img>"));
 });
