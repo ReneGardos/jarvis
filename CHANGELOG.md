@@ -1,12 +1,20 @@
 # Changelog
 
-## App v448 – Fjernsyn: hele Jarvis på den store skærm, styret fra telefonen
+## App v449 – Fjernsyn: hele Jarvis på den store skærm, styret fra telefonen
 - **Ny side: Fjernsyn** (Mere → Fjernsyn). Åbn `renegardos.github.io/jarvis/tv.html` på fjernsynet eller en computer ved fjernsynet, skriv koden på telefonen (eller scan QR-koden), og sig ja. Fjernsynet viser hele Jarvis; telefonen, tabletten eller computeren er fjernbetjening.
 - **Fjernbetjeningen:** pegeplade (tryk = klik, to fingre = rul, hold = træk), tastatur der skriver direkte på fjernsynet, genveje til siderne og større skrift på fjernsynet.
 - **Kast op:** et billede eller en tekst på hele skærmen, et foto direkte til Jarvis i chatten, og en knap i topbjælken, der viser den side, du står på, på fjernsynet.
 - **Hænder og stemme:** stil telefonen, så kameraet ser dig – peg for at flytte markøren, knib for at klikke. Tal til Jarvis fra telefonen, eller start samtalen på fjernsynet, hvis der sidder webcam og mikrofon dér.
 - **Chromecast og Apple TV:** fra Chrome på en computer kan siden sendes til en Chromecast med ét tryk; til Apple TV bruges Skærmdublering, og vejledningen står på siden.
 - De to taler direkte sammen, når netværket tillader det, ellers gennem serveren. Fjernsynet er logget ind i 12 timer og kan afbrydes fra telefonen med det samme. Vejledning og hvad der er afprøvet: `docs/FJERNSYN.md`.
+
+## App v448 – Tegning: buede vægge og karnap i flere etager
+- **Buet væg** (Væg → Buet væg): tre tryk, og radius vises, mens du tegner. En lige væg kan bøjes med knappen "Bøj", og en bue rettes ved at trække i den eller gøres lige igen.
+- **Med ord:** "gør væggen mod øst buet med 1,5 m", "sæt en rund karnap på stuen mod syd", "rund hjørnet mod nordøst af med 2 m".
+- **Flere etager:** karnap, afskåret hjørne og buede vægge virker nu på huse med flere etager, og vinduerne ovenpå bliver, hvor de er.
+- **Rund tagflade:** taget følger buen uden grater og sprækker, og tagplanen viser den som én flade med ét areal.
+- **DXF:** to buer med samme centrum på væglaget læses som en buet væg.
+- **Rettet:** rum ved en karnap fik gulv uden for muren, dækket på 1. sal blev lidt for lille ved skrå vægge, og små karnapper kunne give en forkert skotrende tværs over huset.
 
 ## App v447 – Design: egne materialer, nye idéer, udstyr, vurdering og designark
 - **Forslag og facade** (Tegning → Design): ni designs tegnet på dit eget hus, flere materialer på samme hus, RAL-farver, sokkel, murstik, skodder, gesims og ønsker skrevet med ord.
