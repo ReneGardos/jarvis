@@ -1,6 +1,6 @@
 # Changelog
 
-## App v413 – Tegning: vægtyper lag for lag, som i Revit
+## App v415 – Tegning: vægtyper lag for lag, som i Revit
 - **52 færdige vægge** med materialer, isolering, tykkelse, U-værdi, vægt og cirkapris: hulmur, træskelet, beton, kælder, ældre mure, skillevægge, vådrum, lydvægge, lejlighedsskel og bærende vægge.
 - **Hver væg kan have sin egen type.** Tryk på væggen → Vægtype. Ret materialer og mål lag for lag, og brug den på én væg, alle eller i andre tegninger.
 - **Skriv det i stedet:** "108 tegl, 250 isolering, 100 letbeton", "skift alle ydervægge til træskelet med 245 mm isolering", "gør væggen mellem værelse 1 og bad til vådrumsvæg" eller "byg en lydvæg i stuen 3 m fra vest". Det virker uden AI, og AI'en kender også typerne.
@@ -8,6 +8,17 @@
 - **Tegn med en type**, og vælg om målene på et rektangel er udvendige, indvendige eller midt i væggen.
 - **Følger med overalt:** plan med mærker (Y1, I1), snit, 3D, varmetab, materialeliste, tegningssæt (ark D-03), hologram og BIM-fil.
 - **Standardmål** på døre og vinduer. Kommandoen `VT` åbner vægtyperne.
+
+## v414 – Styring virker på flere enheder
+- **iPhone, iPad og Android:** Styring er prøvet i rigtig Safari og Chrome med rigtige tryk. På nogle Android-enheder kunne skærmen blive sort – det er rettet.
+- **Mac:** Dobbeltklik fra telefonen virker nu. Mangler Mac'en en tilladelse, siger appen præcis, hvad du skal slå til.
+- **Bedre besked:** Kan skærmen ikke vises, får du grunden i stedet for at vente. På en liggende tablet fylder skærmen ikke mere end vinduet.
+
+## App v413 – Tegning: trim, forlæng og hjørne på frie streger, og hele DXF-filen kommer med
+- **Trim** (Ret): tryk på det stykke af en streg eller firkant, der skal væk. Det klippes ved de nærmeste kryds med andre streger og vægge.
+- **Forlæng** (Ret, ny): tryk på enden af en streg, så går den lige ud til det første, den rammer.
+- **Hjørne** (Ret): tryk på to streger, så mødes de i ét punkt.
+- **DXF-import:** før kom kun væggene med. Nu kommer inventar, installationer, skrå streger, cirkler og buer med som frie streger på lag med samme navne som i filen. Mål og skravering springes over, og meget store filer skæres ved 1.500 dele.
 
 ## v412 – SUCCESS MARKETING: nyt design fra bunden
 

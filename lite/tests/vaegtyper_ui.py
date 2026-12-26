@@ -22,14 +22,15 @@ async def run(browser, navn, w, h, touch):
     press = lambda s: page.locator(s).first.tap() if touch else page.locator(s).first.click()
     model = lambda: page.evaluate(M)
     async def shot(n):
-        if SHOTS: await page.wait_for_timeout(350); await page.screenshot(path=str(SHOTS / f"{navn}-{n}.png"))
+        await page.wait_for_timeout(350)
+        if SHOTS: await page.screenshot(path=str(SHOTS / f"{navn}-{n}.png"))
     async def fit(n):   # vinduet må ikke gå ud over skærmen, og knapperne skal kunne rammes
         r = await page.evaluate("""() => { const b = document.querySelector('.vt-boks').getBoundingClientRect(), k = document.querySelector('.vt-krop'); return { ud: b.left < -1 || b.right > innerWidth + 1 || b.bottom > innerHeight + 1, rul: k.scrollWidth - k.clientWidth, smaa: [...document.querySelectorAll('.vt-boks button, .vt-boks input, .vt-boks select')].filter(e => { const r = e.getBoundingClientRect(); return r.height && r.height < 40; }).length }; }""")
         assert not r["ud"] and r["rul"] <= 1 and not r["smaa"], (navn, n, r)
 
     # 1. Tryk på en ydervæg på planen → Vægtype → vælg → brug
     p = await page.evaluate("""async () => { const m = await """ + M + """, s = document.querySelector('.pe-svg'); for (let i = 0; i < m.walls.length; i++) { const w = m.walls[i]; if (w.type === 'int' || (w.openings || []).length > 3) continue; const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1); for (let f = .1; f < .9; f += .05) { if ((w.openings || []).some(o => Math.abs(o.pos - L * f) < o.width / 2 + 300)) continue; const q = s.createSVGPoint(); q.x = w.x1 + (w.x2 - w.x1) * f; q.y = -(w.y1 + (w.y2 - w.y1) * f); const z = q.matrixTransform(s.getScreenCTM()), e = document.elementFromPoint(z.x, z.y); if (e?.classList.contains('pe-touch')) return { i, x: z.x, y: z.y }; } } }""")
-    await (page.touchscreen.tap(p["x"], p["y"]) if touch else page.mouse.click(p["x"], p["y"])); await page.wait_for_selector("[data-p=vt]:visible"); await shot("1-valgt")
+    await (page.touchscreen.tap(p["x"], p["y"]) if touch else page.mouse.click(p["x"], p["y"])); await page.wait_for_selector("[data-p=vt]:visible"); await page.wait_for_timeout(500); await shot("1-valgt")   # planen glider på plads, og panelet tegnes om undervejs
     await press("[data-p=vt]:visible"); await page.wait_for_selector(".vt-boks"); await fit("liste"); assert await page.locator(".vt-li [data-id]").count() >= 25; await shot("2-liste")
     await press("[data-id=skelet245]"); await page.wait_for_selector(".vt-lag"); await fit("detalje"); assert "0,16" in await page.locator(".vt-tal").inner_text(); await shot("3-lag")
     await press("[data-brug=valgte]"); await page.wait_for_selector(".vt-ov", state="detached"); m = await model(); assert m["walls"][p["i"]]["vt"] == "skelet245" and m["walls"][p["i"]]["thickness"] == 372, m["walls"][p["i"]]

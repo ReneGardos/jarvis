@@ -123,3 +123,21 @@ def test_tasks_permissions_and_emergency_stop(users):  # noqa: F811
             await c.post("/api/control/release", headers=A)
             assert (await c.post(f"/api/devices/{did}/actions", json={"action": "look", "args": {}, "wait": False}, headers=A)).status_code == 200
     run(go())
+
+
+def test_failed_start_is_explained_in_the_app(users):  # noqa: F811
+    _, A, _B = users
+
+    async def go():
+        _, did, D = await setup()
+        me = {"client": "telefon1", "name": "iPhone"}
+        async with client() as c:
+            for ok, res, err in ((False, {}, "Mac'en mangler din tilladelse"), (True, {"note": "Du kan se, men ikke styre"}, "")):
+                sid = (await c.post(f"/api/devices/{did}/remote", json=me, headers=A)).json()["id"]
+                act = (await c.get("/api/device/next?wait=0", headers=D)).json()[-1]
+                assert act["args"]["session"] == sid
+                r = await c.post(f"/api/device/actions/{act['id']}/result", json={"ok": ok, "result": res, "error": err}, headers=D)
+                assert r.status_code == 200, r.text
+                s = (await c.get(f"/api/remote/{sid}", headers=A)).json()
+                assert (s["status"], s["reason"]) == (("open", res["note"]) if ok else ("closed", err)), s
+    run(go())
