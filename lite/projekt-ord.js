@@ -17,6 +17,11 @@ const HVAD = [
   ["tegning", /^(?:mine? |vores |den (?:nye |her )?|de (?:nye |her )?|alle (?:mine )?)?(?:plan|grund|hus|bygge)?(?:tegning(?:en|er|erne)?|blue ?prints?(?:et|ene)?|skitsen)(?: (?:af |over |der hedder )?(.+))?$/iu],
   ["beregning", /^(?:mine? |vores |den (?:nye |her )?|de (?:nye |her )?|alle (?:mine )?)?(?:ingeniør|styrke|statik)?-?(?:beregning(?:en|er|erne)?|konstruktion(?:en|er)?|udregning(?:en|er|erne)?)(?: (?:af |på |for |der hedder )?(.+))?$/iu],
   ["dokument", /^(?:mit |mine |det (?:nye |her )?|alle (?:mine )?)?(?:dokument(?:et|er|erne)?|rapporten|notatet|tilbuddet|brevet|kontrakten)(?: (?:om |til |der hedder )?(.+))?$/iu],
+  ["regning", /^(?:min |mine |den (?:nye |her )?|alle (?:mine )?)?regning(?:en|er|erne)?(?: (?:fra |til |på )?(.+))?$/iu],
+  ["ejendom", /^(?:min |mine |den (?:her )?)?(?:ejendom(?:men|me|mene)?|boligen|huset)(?: (?:på |i )?(.+))?$/iu],
+  ["moede", /^(?:mit |det (?:her )?|vores )?(?:mødet?|referatet|mødereferatet)(?: (?:om |med |fra )?(.+))?$/iu],
+  ["sag", /^(?:min |den (?:her )?)?(?:juridiske sag|sagen|klagen)(?: (?:om |mod )?(.+))?$/iu],
+  ["plan", /^(?:min |den (?:her )?)?forretningsplan(?:en)?(?: (?:for |om )?(.+))?$/iu],
   ["hjemmeside", /^(?:min |den (?:nye |her )?)?(?:hjemmesiden?|webstedet|appen)(?: (?:til |der hedder )?(.+))?$/iu],
 ];
 const slags = (t) => { for (const [k, r] of HVAD) { const m = rens(t).match(r); if (m) return { k, navn: rens(m[1] || "") }; } return null; };
@@ -40,6 +45,15 @@ export function projektOrd(raa, { folders = [], her = null } = {}) {
     const navn = rens(m[1]);
     if (/^(?:til at|hvor|som|der|så|med (?:en|et)|på \d)/iu.test(navn) || navn.length > 60) return null;      // en opgave til Jarvis, ikke et navn
     return { goer: "opret", navn: navn.replace(/^(?:for|til|om|på) /iu, "").replace(/^\p{Ll}/u, (c) => c.toUpperCase()) };
+  }
+  // Mapper: "lav en mappe der hedder Økonomi i projektet X", "læg tegningen i mappen Økonomi"
+  if ((m = kort.match(re(`^(?:opret|lav|tilføj|ny) (?:en )?(?:ny )?(?:under)?mappen?(?:(?: der hedder| som hedder| kaldet| med navnet| til|:)? (.+?))??(?: ${IP} ${DET}(?: (.+))?)?$`))) && m[1]) return { goer: "mappe", navn: rens(m[1]).replace(/^\p{Ll}/u, (c) => c.toUpperCase()), ...P(m[2]) };
+  if ((m = kort.match(re(`^(?:læg|put|gem|tilføj|smid|flyt|sæt) (.+?) (?:ind |over |ned )?(?:i|til|under|på) (?:mappen|undermappen) (.+?)(?: ${IP} ${DET}(?: (.+))?)?$`)))) { const h = slags(m[1]); return { goer: "laeg", hvad: h || { k: "", navn: rens(m[1]) }, mappe: rens(m[2]), ...P(m[3]) }; }
+  // Budget: "tilføj 25.000 kr. til advokat i budgettet", "sæt flytning til 8000 kroner på budgettet i projektet X"
+  if ((m = kort.match(re(`^(?:tilføj|sæt|læg|skriv|notér|noter|afsæt) (.+?) (?:på|i|til|ind i|ind på) budgettet(?: (?:${IP}|for) ${DET}(?: (.+))?)?$`)))) {
+    const b = m[1].match(/(\d{1,3}(?:[. ]\d{3})+|\d+)(?:,(\d{1,2}))?\s*(tusind|t\.?kr|mio\.?|million(?:er)?)?\s*(?:kroner|kr\.?|dkk)?/iu); if (!b) return null;
+    const kr = (+b[1].replace(/[. ]/g, "") + (b[2] ? +`0.${b[2]}` : 0)) * (/^t/i.test(b[3] || "") ? 1000 : /^m/i.test(b[3] || "") ? 1e6 : 1), tekst = rens(m[1].replace(b[0], " ").replace(/(?:^| )(?:til|for|på|med|kr\.?|kroner)(?= |$)/giu, " "));
+    return tekst && kr ? { goer: "budget", tekst: tekst.replace(/^\p{Ll}/u, (c) => c.toUpperCase()), beloeb: kr, ...P(m[2]) } : null;
   }
   // Åbn, og hvad er der
   if ((m = kort.match(re(`^(?:åbn|vis|gå til|find) (?:mig )?${DET}(?: (.+))?$`)))) return { goer: "aabn", ...P(m[1]) };

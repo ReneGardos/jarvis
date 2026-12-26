@@ -129,6 +129,9 @@ async def main():
         await billede(a, "tomt")
         for t in ("Læg tegningen i projektet Danmarksgade", "Læg ingeniørberegningen i projektet Danmarksgade", "Tilføj opgaven bestil vinduer til projektet Danmarksgade", "Skriv i projektet Danmarksgade, at taget skal være sort"): await sig(a, t)
         assert "sort" in await a.inner_text("#chat")
+        # Mapper og budget, også med ord
+        for t in ("Lav en mappe der hedder Økonomi i projektet Danmarksgade", "Læg ingeniørberegningen i mappen Økonomi i projektet Danmarksgade", "Tilføj 25.000 kr. til advokat i budgettet i projektet Danmarksgade"): await sig(a, t)
+        assert "I alt 25.000 kr." in await a.inner_text("#chat")
         f = await hent(a, "s.folders[0]"); assert [x["id"] for x in f["ting"]] == ["p1", "l1"] and "sort" in f["instructions"], f
         # Filer: en, Jarvis kan læse, og en tegning, der bare gemmes
         await a.evaluate("import('./samtaler-ui.js').then((m) => import('./core.js').then((c) => m.openProject(c.state.folders[0].id)))"); await a.wait_for_selector("#pvFile", state="attached")
@@ -154,6 +157,11 @@ async def main():
         await l.evaluate("import('./samtaler-ui.js').then((m) => m.openMenu('projekter'))"); await l.wait_for_selector("[data-invja]"); await billede(l, "invitation")
         await l.click("[data-invja]"); await l.wait_for_selector(".pj h1"); await l.wait_for_function("document.querySelectorAll('#pvFiles li').length === 4"); await billede(l, "hos-lars")
         assert "Bestil vinduer" in await l.inner_text("#pjTodo") and "sort" in await l.input_value("#pvCtx")
+        assert "Bjælke over stuen" in await l.inner_text(".pj-mappe:has-text('Økonomi')") and "25.000" in await l.inner_text("#pjBudget")
+        # Lars lægger en post i budgettet og flytter en fil i mappen: det når René
+        await l.fill("#pjBudT", "Flytning"); await l.fill("#pjBudK", "8.000"); await l.press("#pjBudK", "Enter"); assert "33.000" in await l.inner_text("#pjBudget .pj-sum")
+        await l.click("li:has-text('aftale.txt') [data-tmenu]"); await l.click("#pjDlg [data-til]"); assert "aftale.txt" in await l.inner_text(".pj-mappe"); await billede(l, "mapper")
+        await synk(l); await synk(a); assert "33.000" in await a.inner_text("#pjBudget") and "aftale.txt" in await a.inner_text(".pj-mappe"); await billede(a, "mapper-budget")
         # Originalen kommer ens frem
         await l.click("#pvFiles [data-aabn^=fil]:has-text('beslag.stl')")
         async with l.expect_download() as dl: await l.click("[data-hent]")
@@ -178,12 +186,17 @@ async def main():
         ser = lambda x: x.evaluate("[...document.querySelectorAll('#pvFiles .pj-tt b')].map((b) => b.textContent).sort().join()")
         assert await ser(m) == await ser(a) == await ser(l)
         await m.fill("#pvCtx", await m.input_value("#pvCtx") + "\nVinduer: træ/alu"); await m.locator("#pvCtx").blur(); await synk(m); await synk(l); await synk(a)
-        for x in (a, l): assert "træ/alu" in await hent(x, "s.folders[0].instructions")
+        for x in (a, l): assert "træ/alu" in await hent(x, "s.folders.find((f) => f.delt).instructions")
         # En hjemmeside lagt i bagefter: Mia åbner den i Webstudiet med koden, præcis som den er
         await sig(a, "Læg hjemmesiden i projektet Danmarksgade"); await synk(a); await synk(m); await m.wait_for_selector("#pvFiles [data-aabn='hjemmeside:w1']")
         await m.click("#pvFiles [data-aabn='hjemmeside:w1']"); await m.wait_for_selector("#wsName", timeout=30000); assert await m.inner_text("#wsName") == "Firmaets forside"
         assert "<h1>Velkommen</h1>" in await hent(m, "s.projects[0].files['index.html']")
         for x in (a, m): await x.evaluate("import('./samtaler-ui.js').then((q) => import('./core.js').then((c) => q.openProject(c.state.folders[0].id)))"); await x.wait_for_selector(".pj h1")
+        # Skabelon: et boligkøb starter med færdige mapper, og et tomt projekt har ingen
+        await m.evaluate("import('./samtaler-ui.js').then((x) => x.openMenu('projekter'))"); await m.click("#dwNewFolder"); await m.click("#dwForm [data-type=andet]"); assert "starter tomt" in await m.inner_text("#pfMapper")
+        await m.click("#dwForm [data-type=boligkoeb]"); assert "Bank og lån" in await m.inner_text("#pfMapper"); await billede(m, "skabelon"); await m.fill("#pfName", "Vores hus"); await m.click("#dwForm [type=submit]")
+        await m.wait_for_function("document.querySelector('.pj h1')?.textContent === 'Vores hus'"); assert await m.locator(".pj-mappe").count() == 7; await billede(m, "boligkoeb")
+        await m.evaluate("import('./samtaler-ui.js').then((q) => import('./core.js').then((c) => q.openProject(c.state.folders.find((f) => f.delt).id)))"); await m.wait_for_function("document.querySelector('.pj h1')?.textContent === 'Danmarksgade'")
         # "Kun mig" tager samtalen tilbage hos alle
         await a.click("[data-delsamtale]"); await a.wait_for_timeout(200); await synk(a); await synk(l); await l.wait_for_timeout(300); assert not await l.query_selector("[data-laessamtale]")
         # Uden forbindelse: ændringen venter, siger det tydeligt, og sendes, når forbindelsen er tilbage

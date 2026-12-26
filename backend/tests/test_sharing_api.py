@@ -50,7 +50,7 @@ def test_sharing_from_invitation_to_removal(users):
             got = (await c.get(f"{P}/{pid}/items?since=2", headers=a)).json()["items"]
             assert len(got) == 1 and got[0]["deleted"] and got[0]["data"] is None
             # Kun kendte slags og ufarlige id'er
-            for bad in ({"kind": "andet", "id": "x"}, {"kind": "fil", "id": '"><img src=x>'}, {"kind": "info", "id": "info", "deleted": True}):
+            for bad in ({"kind": "Ikke en slags!", "id": "x"}, {"kind": "fil", "id": '"><img src=x>'}, {"kind": "info", "id": "info", "deleted": True}):
                 assert (await c.put(f"{P}/{pid}/items", json={"items": [bad]}, headers=a)).status_code == 400
             # Fjernet: adgangen er væk med det samme
             await c.delete(f"{P}/{pid}/members/{mid}", headers=a)

@@ -148,7 +148,7 @@ function projectsHTML(folders, cur) {
           <span class="dw-snip">${f.delt ? "Delt, " : ""}${plural(s.chats.length, "samtale", "samtaler")}, ${PU.antal(f)} ting${s.open ? `, ${plural(s.open, "opgave", "opgaver")}` : ""}</span></div>
         <button class="dw-more" data-pmore="${f.id}" type="button" aria-label="Mere for ${esc(f.name)}" aria-haspopup="menu">${ic("dots", 16)}</button>
         <button class="dw-more dw-exp" data-exp="${f.id}" type="button" aria-expanded="${open}" aria-label="${open ? "Skjul" : "Vis"} samtaler i ${esc(f.name)}">${ic("chevdown", 16)}</button></div>
-      ${open ? `<div class="dw-inproj">${s.chats.slice(0, 6).map((c) => row(c, { cur, inProject: true })).join("") || `<p class="dw-none">Ingen samtaler i projektet endnu.</p>`}
+      ${open ? `<div class="dw-inproj">${PU.mapperHTML(f)}${s.chats.slice(0, 6).map((c) => row(c, { cur, inProject: true })).join("") || `<p class="dw-none">Ingen samtaler i projektet endnu.</p>`}
         <button type="button" class="dw-inadd" data-newin="${f.id}">${ic("edit", 14)}<span>Ny samtale i projektet</span></button></div>` : ""}</section>`; }).join("");
 }
 
@@ -295,6 +295,7 @@ function wire(el) {
     if (list.dataset.held) { delete list.dataset.held; return; }
     if (PU.invitationsKlik(e)) return;
     if ((x = t("[data-newin]"))) return D.newChat(x.dataset.newin);
+    if ((x = t("[data-dwmappe]"))) { const [fid, mid] = x.dataset.dwmappe.split("|"); return PU.visMappe(fid, mid); }
     if ((x = t("[data-more]"))) return convMenu(x, x.dataset.more);
     if ((x = t("[data-pmore]"))) return projMenu(x, x.dataset.pmore);
     if ((x = t("[data-exp]"))) { const id = x.dataset.exp; ui.open.has(id) ? ui.open.delete(id) : ui.open.add(id); render(); return; }
@@ -351,7 +352,7 @@ function renderForm(el) {
     <fieldset><legend>Hvad handler det om?</legend><div class="dw-types">${S.TYPES.map((x) => `<button type="button" data-type="${x.id}" class="${x.id === form.type ? "on" : ""}" aria-pressed="${x.id === form.type}" style="--pc:${S.colorOf({ type: x.id })}">${ic(x.icon, 18)}<span>${x.name}</span></button>`).join("")}</div></fieldset>
     <div class="pf-f"><label class="pf-l" for="pfBrief">Det skal Jarvis vide</label><span class="pf-h">Bruges i alle projektets samtaler. Udfyld det, du har, og lad resten stå.</span>
       <span id="pfFill"></span><textarea id="pfBrief" rows="6">${esc(form.brief)}</textarea></div>
-    ${f ? "" : `<fieldset id="pfChats"></fieldset>`}
+    ${f ? "" : `<div id="pfMapper"></div><fieldset id="pfChats"></fieldset>`}
     <details class="pf-more" ${form.more ? "open" : ""}><summary>Farve og assistent${ic("chevdown", 15)}</summary><label class="pf-f"><span class="pf-l">Assistent til nye samtaler</span><select id="pfAgent"><option value="">Den, jeg brugte sidst</option>${Object.entries(AGENTS).filter(([, a]) => !a.hidden).map(([k, a]) => `<option value="${k}" ${form.agent === k ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>
     <fieldset><legend>Farve</legend><div class="pf-colors" role="radiogroup" aria-label="Farve">${S.COLORS.map(([k, n, hex]) => `<button type="button" role="radio" aria-checked="${k === form.color}" data-color="${k}" title="${n}" aria-label="${n}" style="--pc:${hex}"></button>`).join("")}</div></fieldset></details>
     ${f ? `<button type="button" class="pf-del" id="pfDel">${ic("trash", 16)}<span>Slet projektet</span></button>` : ""}</div>
@@ -366,13 +367,13 @@ function renderForm(el) {
     if (!form.ownColor) form.color = n.color;
     if (!form.own) { form.brief = S.briefTemplate(n); $("#pfBrief").value = form.brief; }
     if (!form.ownAgent) { form.agent = n.agent; $("#pfAgent").value = n.agent; }
-    $("#pfName").placeholder = n.hint;
+    $("#pfName").placeholder = n.hint; paintMapper();
     $$("#dwForm [data-type]").forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); });
     $$("#dwForm [data-color]").forEach((x) => x.setAttribute("aria-checked", x.dataset.color === form.color)); repaint();
   }));
   $$("#dwForm [data-color]").forEach((b) => (b.onclick = () => { form.color = b.dataset.color; form.ownColor = true; $$("#dwForm [data-color]").forEach((x) => x.setAttribute("aria-checked", x === b)); repaint(); }));
   $("#dwForm .pf-more").ontoggle = (e) => { if (form) form.more = e.target.open; };
-  paintFill();
+  paintFill(); paintMapper();
   $("#pfDel") && ($("#pfDel").onclick = () => removeProject(f));
   $("#dwForm").onsubmit = (e) => { e.preventDefault(); submitForm(); };
   paintSuggestions();
@@ -388,6 +389,12 @@ function paintSuggestions() {
     ${loose.length > show.length || form.all ? `<button type="button" class="pf-all">${form.all ? "Vis kun forslag" : `Vælg blandt alle ${loose.length}`}</button>` : ""}`;
   box.onchange = (e) => { e.target.checked ? form.picked.add(e.target.value) : form.picked.delete(e.target.value); paintFill(); };
   const all = box.querySelector(".pf-all"); if (all) all.onclick = () => { form.all = !form.all; paintSuggestions(); };
+}
+/** Skabelonen: de mapper, projektet starter med. Kan vælges fra, og et tomt projekt har ingen. */
+function paintMapper() {
+  const box = $("#pfMapper"); if (!box) return; const M = S.TYPES.find((t) => t.id === form.type)?.mapper || [];
+  box.innerHTML = M.length ? `<label class="pf-mapper"><input type="checkbox" id="pfMed" ${form.udenMapper ? "" : "checked"} /><span><b>Start med færdige mapper</b><small>${M.map(esc).join(", ")}</small></span></label>` : `<p class="pf-h">Projektet starter tomt. Du laver selv mapper, efterhånden som du får brug for dem.</p>`;
+  if ($("#pfMed")) $("#pfMed").onchange = (e) => { form.udenMapper = !e.target.checked; };
 }
 /** "Udfyld ud fra samtalerne": Jarvis læser de valgte samtaler og udfylder kun det, der er tomt. */
 const sourceChats = () => (form.id ? stat(folder(form.id)).chats : [...form.picked].map(conv).filter(Boolean)).slice(0, 6);
@@ -414,7 +421,7 @@ function submitForm() {
   const data = { name: name.slice(0, 60), type: form.type, color: form.color, agent: form.agent, instructions: S.cleanBrief(form.brief), updatedAt: Date.now() };
   let f = folder(form.id); const isNew = !f;
   if (f) Object.assign(f, data);
-  else { f = { id: uid(), createdAt: Date.now(), ...data }; state.folders = [f, ...(state.folders || [])]; }
+  else { f = { id: uid(), createdAt: Date.now(), ...data, ...(form.udenMapper ? {} : { mapper: S.startMapper(form.type, uid) }) }; state.folders = [f, ...(state.folders || [])]; }
   save("folders");
   if (form.picked.size) { form.picked.forEach((id) => { const c = conv(id); if (c) touch(c).folder = f.id; }); save("conversations"); }
   ui.pane = null; form = null; ui.sel = null; ui.tab = "projekter"; ui.open.add(f.id);
@@ -469,6 +476,7 @@ export function renderProject(v) {
       <aside><section><h2>Opgaver<span class="dw-n" id="pjN">${aabne.length || ""}</span></h2>
           <ul class="pj-todo" id="pjTodo">${aabne.map(todoRow).join("")}</ul>
           <form id="pjAdd" ${se ? "hidden" : ""}><input id="pjT" maxlength="200" placeholder="Tilføj en opgave" aria-label="Tilføj en opgave" enterkeyhint="done" autocomplete="off" /></form></section>
+        <section id="pjBudget"></section>
         <section><h2>Det skal Jarvis vide</h2>
           <textarea id="pvCtx" rows="6" ${se ? "readonly" : ""} aria-label="Det skal Jarvis vide" placeholder="${esc(S.briefTemplate(S.typeOf(f)))}">${esc(f.instructions || "")}</textarea><p class="pf-h" id="pvSaved">${se ? "Bruges i alle dine samtaler i projektet." : `Gemmes af sig selv og bruges i alle ${f.delt ? "deltagernes" : "projektets"} samtaler.`}</p>
           ${s.chats.length && !se ? `<button type="button" class="dw-soft" id="pjFill">${ic("spark", 15)}<span>Hent nyt fra samtalerne</span></button>` : ""}</section></aside></div></div>`;

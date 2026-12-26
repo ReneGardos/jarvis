@@ -20,6 +20,14 @@ test("tale og chat: opret, åbn, note, opgave og inviter", () => {
   assert.deepEqual([o("tilføj lars@firma.dk til projektet Sommerhus").hvem, o("del projektet sommerhus med Lars").hvem, o("Tilføj Lars til projektet Sommerhus").hvem], ["lars@firma.dk", "Lars", "Lars"]);
   assert.equal(o("inviter min kollega til projektet").mangler, "");
 });
+test("tale og chat: mapper, budget og flere slags ting", () => {
+  assert.deepEqual([o("lav en mappe der hedder økonomi i projektet Sommerhus").navn, o("opret mappen Bank og lån", "a").f.id, o("ny mappe: tegninger", "b").navn], ["Økonomi", "a", "Tegninger"]);
+  const l = o("læg tegningen i mappen Tegninger i projektet Danmarksgade"); assert.deepEqual([l.goer, l.hvad.k, l.mappe, l.f.id], ["laeg", "tegning", "Tegninger", "a"]);
+  assert.equal(o("flyt regningen fra Norlys til mappen Økonomi", "a").hvad.navn, "Norlys");
+  for (const [t, tekst, kr] of [["tilføj 25.000 kr. til advokat i budgettet", "Advokat", 25000], ["sæt flytning til 8000 kroner på budgettet i projektet Sommerhus", "Flytning", 8000], ["afsæt 1,5 mio. til køb i budgettet", "Køb", 1500000], ["læg 40 tusind til nyt køkken i budgettet", "Nyt køkken", 40000]]) { const r = o(t, "a"); assert.deepEqual([r?.goer, r?.tekst, r?.beloeb], ["budget", tekst, kr], t); }
+  for (const [t, k] of [["læg regningen i projektet Sommerhus", "regning"], ["læg mødet i projektet Sommerhus", "moede"], ["læg ejendommen i projektet Sommerhus", "ejendom"], ["læg forretningsplanen i projektet Sommerhus", "plan"]]) assert.equal(o(t).hvad.k, k, t);
+  for (const t of ["lav en mappe", "hvad er budgettet?", "læg et budget for huset", "sæt lyset til 50 procent"]) assert.equal(o(t), null, t);
+});
 test("tale og chat: læg ting i projektet", () => {
   for (const [t, k, navn] of [["Læg tegningen i projektet Danmarksgade", "tegning", ""], ["put mine 3D tegninger ind i projektet danmarksgade", "model3d", ""], ["læg 3D-modellen i projektet Danmarksgade", "model3d", ""],
     ["gem ingeniørberegningerne i projektet Danmarksgade", "beregning", ""], ["læg blueprintet over kælderen ind i projektet Danmarksgade", "tegning", "kælderen"], ["kan du lægge mine tegninger ind i projektet Danmarksgade?", "tegning", ""], ["læg det her i Danmarksgade 31", "det", ""], ["tilføj samtalen til projektet Danmarksgade", "samtale", ""]]) {
@@ -64,6 +72,19 @@ const hold = () => {
   const sv = server(), mig = (id, role, folderId) => { const f = { id: folderId, name: "Hus", instructions: "Budget: 1 mio.", delt: { id: "sp", role } }, s = ny({ folders: [f] }); return { s, f, go: (side) => D.synkProjekt(s, f, { api: sv.api(id), nyId, side }) }; };
   return { sv, a: mig(1, "owner", "f"), b: mig(2, "editor", "delt-sp"), c: mig(3, "viewer", "delt-sp"), d: mig(4, "editor", "delt-sp"), e: mig(5, "editor", "delt-sp") };
 };
+test("mapper, budget og skabeloner i projektet – og de deles", async () => {
+  const s = ny({ bills: [{ id: "b1", kreditor: "Norlys", beloeb: 1250, forfald: "2027-01-05", status: "ubetalt", createdAt: 1 }] }), f = { id: "f", name: "Hus" }; let i = 0; const id = () => "m" + ++i;
+  const { startMapper, TYPES } = await import("../samtaler.js"); f.mapper = startMapper("boligkoeb", id); assert.equal(f.mapper.length, 7); assert.deepEqual(startMapper("andet", id), []); assert.ok(TYPES.every((t) => t.id && t.name));
+  const m = P.findMappe(f, "økonomi"); P.laeg(s, f, "regning", "b1"); P.flyt(f, "regning:b1", m.id); assert.equal(P.mappeAf(f, "regning:b1"), m.id); assert.equal(P.nyMappe(f, "Økonomi og budget", id).id, m.id, "ikke to med samme navn");
+  P.budgetLinje(f, { tekst: "Advokat", beloeb: 25000 }, id); P.budgetLinje(f, { tekst: "Flytning", beloeb: 8000 }, id); f.budget[0].betalt = true; assert.deepEqual([P.budget(f).ialt, P.budget(f).rest], [33000, 8000]);
+  const k = P.projektKontekst(s, f, ""); for (const w of ["Norlys", "1.250 kr.", "mappen Økonomi og budget", "Advokat: 25.000 kr. (betalt)", "mangler 8.000 kr.", "Bank og lån"]) assert.ok(k.includes(w), w);
+  P.sletMappe(f, m.id); assert.equal(P.mappeAf(f, "regning:b1"), ""); assert.equal(P.indhold(s, f).length, 1);
+  // Delt: mapper, placering, budget og regningen når frem, og to, der retter samtidig, mister intet
+  const { a, b } = hold(); a.s.bills = structuredClone(s.bills); P.laeg(a.s, a.f, "regning", "b1"); const am = P.nyMappe(a.f, "Økonomi", id); P.flyt(a.f, "regning:b1", am.id); P.budgetLinje(a.f, { tekst: "Advokat", beloeb: 25000 }, id);
+  await a.go(); await b.go(); assert.equal(P.mappeAf(b.f, "regning:b1"), am.id); assert.equal(P.budget(b.f).ialt, 25000); assert.equal(P.indhold(b.s, b.f, ["regning"])[0].fakta.includes("1.250"), true);
+  P.nyMappe(a.f, "Bank", id); P.budgetLinje(b.f, { tekst: "Flytning", beloeb: 8000 }, id); P.nyMappe(b.f, "Tegninger", id); await b.go(); await a.go(); await b.go();
+  for (const x of [a, b]) { assert.deepEqual(P.mapper(x.f).map((q) => q.navn).sort(), ["Bank", "Tegninger", "Økonomi"]); assert.equal(P.budget(x.f).ialt, 33000); }
+});
 test("en tegning når frem, rettes af den anden og kommer tilbage – uden kopier", async () => {
   const { sv, a, b } = hold(); a.s.settings.cadProjects = [plan("p1"), plan("hemmelig")]; P.laeg(a.s, a.f, "tegning", "p1");
   await a.go(); await b.go();

@@ -10,7 +10,7 @@ from sqlalchemy import or_, select
 
 from app.db.models import ProjectFile, SharedMember, SharedProject, User
 
-KINDS = {"info", "opgave", "fil", "tegning", "model3d", "beregning", "dokument", "samtale"}
+KIND = re.compile(r"^[a-z][a-z0-9]{1,19}$")      # appen kender slagsen (tegning, regning, møde …); serveren gemmer dem alle ens
 ROLES = {"editor", "viewer"}
 ITEM_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")       # id'er ender i HTML-attributter i appen: aldrig andet end disse tegn
 MAX_ITEM = 3_000_000            # Vercel tillader ca. 4,5 MB pr. kald

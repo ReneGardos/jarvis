@@ -10,7 +10,7 @@ import { hash } from "./sync.js";
 import { normalizeDoc } from "./docs.js";
 
 const P = "/api/shared-projects", F = "/api/project-files";
-const DELES = ["tegning", "model3d", "beregning", "dokument", "hjemmeside", "fil", "opgave"];
+const DELES = ["tegning", "model3d", "beregning", "dokument", "hjemmeside", "regning", "ejendom", "moede", "sag", "plan", "fil", "opgave"];
 const FLYGTIG = ["updated", "updatedAt", "dato", "billede", "folder", "embedding", "tokens", "bilag", "mangler"];
 export const aftryk = (d) => { const o = { ...(d || {}) }; for (const k of FLYGTIG) delete o[k]; return hash(o); };
 
@@ -25,7 +25,7 @@ export function rens(v, dybde = 0) {
 }
 const vaelg = (o, ks) => Object.fromEntries(ks.filter((k) => o?.[k] !== undefined && o[k] !== null).map((k) => [k, o[k]]));
 const SMAA = new Set(["info", "opgave", "fil"]);
-const tekst = (v, n) => String(v ?? "").slice(0, n);
+const tekst = (v, n) => String(v ?? "").slice(0, n), OKID = /^[A-Za-z0-9_.:-]{1,80}$/;
 
 /** Det, der sendes, og det, der modtages. Kun kendte felter for de små ting. */
 export function ud(k, x) {
@@ -37,7 +37,10 @@ export function ud(k, x) {
 const filer = (o) => Object.fromEntries(Object.entries(o && typeof o === "object" ? o : {}).filter(([k, v]) => typeof v === "string" && k !== "__proto__").map(([k, v]) => [k.slice(0, 300), v]));
 export function ind(k, id, d) {
   if (!d || typeof d !== "object") return null;
-  if (k === "info") return { ...vaelg(rens(d), ["type", "color"]), name: tekst(d.name, 60), instructions: tekst(d.instructions, 20000) };
+  if (k === "info") { const L = (v) => (Array.isArray(v) ? v : []), mp = L(d.mapper).filter((m) => OKID.test(m?.id) && m.navn).slice(0, 100).map((m) => ({ id: m.id, navn: sikker(tekst(m.navn, 60)) }));
+    return { ...vaelg(rens(d), ["type", "color"]), name: tekst(d.name, 60), instructions: tekst(d.instructions, 20000), mapper: mp,
+      plads: Object.fromEntries(Object.entries(d.plads && typeof d.plads === "object" ? d.plads : {}).filter(([a, b]) => a.length <= 120 && a !== "__proto__" && OKID.test(b)).slice(0, 3000).map(([a, b]) => [sikker(a), b])),
+      budget: L(d.budget).filter((b) => OKID.test(b?.id) && b.tekst).slice(0, 500).map((b) => ({ id: b.id, tekst: sikker(tekst(b.tekst, 120)), beloeb: Number.isFinite(+b.beloeb) ? +b.beloeb : 0, betalt: b.betalt === true })) }; }
   if (k === "opgave") return { ...rens(vaelg(d, ["due", "priority", "createdAt"])), title: tekst(d.title, 200), done: d.done === true };
   if (k === "fil") return { ...rens(vaelg(d, ["fil", "size", "createdAt"])), title: tekst(d.title, 200), text: tekst(d.text, 40000), source: tekst(d.source || d.title, 200) };
   if (k === "samtale") return { title: tekst(d.title, 120), messages: (Array.isArray(d.messages) ? d.messages : []).filter((m) => typeof m?.content === "string" && m.content.trim() && ["user", "assistant"].includes(m.role)).slice(-400).map((m) => ({ role: m.role, content: tekst(m.content, 60000), ts: +m.ts || 0 })) };
@@ -88,7 +91,9 @@ export function modtag(s, f, row, { side = "", nyId, roert = new Set(), nyt = []
   }
   // Rettet begge steder
   gemRk(); c.her[key] = 1; nyt.push(row);
-  if (k === "info") { f.instructions = flet(f.instructions, data.instructions); roert.add("folders"); return; }
+  if (k === "info") {            // mine rettelser bliver, og de andres nye mapper, placeringer og budgetlinjer lægges til
+    const saml = (min = [], deres = []) => [...min, ...deres.filter((x) => !min.some((y) => y.id === x.id))];
+    Object.assign(f, { instructions: flet(f.instructions, data.instructions), mapper: saml(f.mapper, data.mapper), budget: saml(f.budget, data.budget), plads: { ...data.plads, ...(f.plads || {}) } }); roert.add("folders"); return; }
   if (SLAGS[k].mappe) return;                                                            // en opgave eller fil: min udgave sendes bagefter
   const S = SLAGS[k], kopi = S.omdoeb({ ...structuredClone(T), id: nyId() }, `${S.titel(T)} (min udgave)`);
   S.saet(s, [kopi, ...S.liste(s)]); f.ting = [...(f.ting || []), { k, id: kopi.id, at: Date.now() }]; roert.add("folders"); roert.add(S.gem);

@@ -234,7 +234,7 @@ class ItemsIn(BaseModel):
 async def put_items(pid: str, body: ItemsIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     await _need(db, pid, user, edit=True)
     for it in body.items:
-        if it.kind not in S.KINDS or not S.ITEM_ID.match(it.id):
+        if not S.KIND.match(it.kind) or not S.ITEM_ID.match(it.id):
             raise HTTPException(400, "Ugyldigt indhold")
         if it.deleted and it.kind == "info":
             raise HTTPException(400, "Projektets oplysninger kan ikke slettes")
