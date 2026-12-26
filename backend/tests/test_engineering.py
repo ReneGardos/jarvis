@@ -403,3 +403,44 @@ def test_images_are_cleaned_and_checked():
             media.clean_image(junk)
     with pytest.raises(ValueError):
         media.decode("ikke base64!!", 100)
+
+
+# ------------------------------------------------------------------ vedligehold, garanti og lyd
+def test_maintenance_dates_and_reminders_only_once():
+    from datetime import date
+
+    from app.engineering import care
+    t = date(2026, 12, 26)
+    assert care.next_due(None, 90, t) == date(2027, 3, 26) and care.next_due(date(2026, 1, 31), 30, t) == date(2026, 3, 2)
+    assert [care.state(care.day(d), t) for d in ("2026-12-25", "2026-12-26", "2027-01-09", "2027-01-10")] == ["late", "today", "soon", "ok"]
+    items = [{"id": 1, "object_id": 7, "object": "Vaskemaskinen", "title": "Rens filter", "next_due": "2026-12-26"}, {"id": 2, "object_id": 7, "object": "x", "title": "Senere", "next_due": "2027-02-01"}]
+    objs = [{"id": 7, "name": "Vaskemaskinen", "owned": {"warranty_until": "2027-01-10"}}, {"id": 8, "name": "Gammel", "owned": {"warranty_until": "2020-01-01"}}, {"id": 9, "name": "Uden", "owned": {}}]
+    r = care.reminders(items, objs, set(), t)
+    assert [x["title"] for x in r] == ["Rens filter", "Garantien udløber snart"] and "i dag" in r[0]["body"]
+    seen = {x["key"] for x in r}
+    assert care.reminders(items, objs, seen, t) == [] and care.reminders(items, objs, seen, date(2026, 12, 28)) == []
+    assert len(care.reminders(items, [], seen, date(2027, 1, 3))) == 1                       # én gang til efter en uge
+    assert care.clean_owned({"place": " Kælder ", "bought": "2024-05-01", "ukendt": "x"}) == {"place": "Kælder", "bought": "2024-05-01"}
+    with pytest.raises(ValueError):
+        care.clean_owned({"bought": "2024-13-01"})
+
+
+def test_suggested_maintenance_is_sourced_or_marked_as_a_guess():
+    from app.engineering import care
+    ident = identify.combine([PLATE])
+    got = care.parse_suggest(json.dumps({"opgaver": [
+        {"titel": "Rens pumpefilteret", "dage": 90, "saadan": "Skru det ud", "kilder": [{"n": 1, "citat": "pump filter is blocked a loud humming noise"}]},
+        {"titel": "Afkalk", "dage": 180, "kilder": []}, {"titel": "Hver time", "dage": 0}, {"titel": "Kortslut dørlåsens sikkerhedskontakt", "dage": 30}]}), ident, SRC)
+    assert [(x["title"], x["status"]) for x in got] == [("Rens pumpefilteret", "manufacturer"), ("Afkalk", "hypothesis")]
+    vp = care.parse_suggest('{"opgaver":[{"titel":"Efterfyld kølemiddel","dage":365}]}', {**ident, "type": "varmepumpe", "name": "varmepumpe"}, [])
+    assert vp[0]["professional"]
+
+
+def test_sound_measurements_are_checked_and_described_without_a_verdict():
+    from app.engineering import care
+    d = care.clean_sound({"peaks": [{"hz": 25, "db": 0}, {"hz": 100.4, "db": -6}, {"hz": float("nan"), "db": 1}, {"hz": 9e9, "db": 1}], "bands": [-10, "x"], "beat_hz": 2, "beat_strength": 0.6, "rpm": 1500, "seconds": 8, "situation": "centrifugering"})
+    assert len(d["peaks"]) == 2 and d["bands"] == [-10]
+    t = care.sound_text(d, "2026-12-26")
+    assert "25 Hz" in t and "1.0 x omdrejningerne" in t and "120 pr. minut" in t and "centrifugering" in t and "leje" not in t
+    with pytest.raises(ValueError):
+        care.clean_sound({"peaks": [{"hz": "<script>"}]})
