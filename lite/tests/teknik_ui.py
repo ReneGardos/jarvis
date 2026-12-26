@@ -55,7 +55,7 @@ class Server:
 
     def inv(self, status="done", n=4):
         steps = [{"key": k, "agent": k, "agent_name": a, "label": l, "status": "done" if i < n else "running" if i == n else "pending", "note": note if i < n else ""} for i, (k, a, l, note) in enumerate(STEPS)]
-        return {"id": 3, "title": IDENT["name"], "question": "Hvorfor brummer den?", "first": {"text": "En frontbetjent vaskemaskine.", "answer": ""} if n else {}, "answer": None, "status": status, "object_id": 7 if status == "done" else None, "images": [11], "cover": 11, "identity": IDENT if n > 1 else {}, "steps": steps, "safety": SAFE if n > 1 else [], "sources": [], "notes": [], "unknown": ["Omdrejningstal"],
+        return {"id": 3, "title": IDENT["name"], "question": "Hvorfor brummer den?", "first": {"text": "En frontbetjent vaskemaskine.", "answer": ""} if n else {}, "marks": [{"id": 11, "kind": "plate", "label": "Typeskilt", "note": "", "box": [120, 560, 300, 930]}, {"id": 11, "kind": "part", "label": "Låge", "note": "ok", "box": [330, 180, 860, 700]}, {"id": 11, "kind": "damage", "label": "Kalk", "note": "korrosion", "box": [700, 640, 820, 760]}] if n else [], "answer": None, "status": status, "object_id": 7 if status == "done" else None, "images": [11], "cover": 11, "identity": IDENT if n > 1 else {}, "steps": steps, "safety": SAFE if n > 1 else [], "sources": [], "notes": [], "unknown": ["Omdrejningstal"],
                 "created_at": "2026-12-25T10:00:00+00:00", "files": [{"id": 11, "kind": "image", "name": "b.jpg"}, {"id": 12, "kind": "cad", "name": "pumpe.stl", "cad": CAD}], "stored": {"diagnosis_id": 5}, "diagnosis": {"symptom": "Hvorfor brummer den?", "causes": CAUSES, "questions": ["Kommer lyden ved tømning?"]} if status == "done" else None}
 
     def answer(self, m, p, body):
@@ -219,7 +219,10 @@ async def run(p, name, size):
     assert await page.evaluate("document.querySelector('[data-steps]').open"), "trinene klapper sammen, når siden opdateres"
     await page.wait_for_selector("[data-obj='7']", timeout=20000)
     assert "Genkendt" in await page.inner_text(".tk-id") and "Ingen er bekræftet" in await page.inner_text(".tk-diag")
-    await page.wait_for_function("[...document.querySelectorAll('.tk-photos img')].every(i => i.naturalWidth > 0)")
+    await page.wait_for_function("[...document.querySelectorAll('.tk-scanimg img')].every(i => i.naturalWidth > 0)")
+    assert await page.locator(".tk-mark").count() == 3 and "Typeskilt" in await page.inner_text(".tk-marks")
+    m = await page.evaluate("(() => { const a = document.querySelector('.tk-mark.plate').getBoundingClientRect(), b = document.querySelector('.tk-scanimg img').getBoundingClientRect(); return [(a.left - b.left) / b.width, a.width / b.width]; })()")
+    assert abs(m[0] - .56) < .02 and abs(m[1] - .37) < .02, m                 # rammen ligger dér, hvor AI'en pegede
     await shot("3-faerdig")
 
     await page.click("[data-view3d]")
@@ -245,7 +248,9 @@ async def run(p, name, size):
 
     await page.click("[data-obj='7']")
     await page.wait_for_selector(".tk-tabs")
-    await page.wait_for_selector(".tk-dl")
+    await page.wait_for_selector(".tk-ring")
+    await page.wait_for_selector(".tk-scanbox .tk-mark")
+    assert "98" in await page.inner_text(".tk-ring")
     assert await page.get_attribute(".tk-tiles a", "href") == EV["url"]
     await shot("5-overblik")
     await page.click("[data-tabgo=fejl]")
