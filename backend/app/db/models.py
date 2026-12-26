@@ -560,6 +560,37 @@ class RemoteInput(Owned, Base):
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+# ---------- Fjernsyn som skærm: parring med kode + postkasse mellem fjernsyn og telefon ----------
+class TvLink(Base):
+    """Et fjernsyn (eller en computer ved fjernsynet), der viser appen. Uden ejer, indtil telefonen har sagt ja til koden.
+    Kode og hemmelighed gemmes kun som SHA-256. session_id er fjernsynets eget login, som kan trækkes tilbage."""
+    __tablename__ = "tv_links"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=True)
+    status: Mapped[str] = mapped_column(String(10), default="pending", index=True)           # pending / linked / closed
+    code_hash: Mapped[str] = mapped_column(String(64), default="", index=True)
+    secret_hash: Mapped[str] = mapped_column(String(64), default="")
+    name: Mapped[str] = mapped_column(String(60), default="")
+    phone: Mapped[str] = mapped_column(String(60), default="", server_default="")            # enheden, der sagde ja
+    session_id: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    ip: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))                    # kodens udløb
+    linked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class TvMsg(Base):
+    """Post mellem fjernsyn og telefon (slettes, når den er hentet). UNLOGGED: aldrig i Postgres' log eller backup."""
+    __tablename__ = "tv_msgs"
+    __table_args__ = {"prefixes": ["UNLOGGED"]}
+    id: Mapped[int] = mapped_column(primary_key=True)
+    link_id: Mapped[int] = mapped_column(ForeignKey("tv_links.id", ondelete="CASCADE"), index=True)
+    dest: Mapped[str] = mapped_column(String(4))                                              # tv / ctl
+    body: Mapped[dict] = mapped_column(JSON, default=dict)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 # ---------- 3.3: Personlig mail (IMAP/SMTP med app-adgangskode) ----------
 class MailAccount(Owned, Base, TimestampMixin):
     """Brugerens egen mailkonto. Adgangskoden er krypteret (Fernet) og sendes aldrig tilbage til appen eller AI'en."""

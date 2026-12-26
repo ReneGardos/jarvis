@@ -1,5 +1,24 @@
 # Changelog
 
+## Server – Jarvis' egne forbedringer bliver hurtigere færdige
+- Selvkørslen tager nu flere skridt i samme omgang (bygger, gennemgår og retter), i stedet for ét skridt hver halve time.
+
+## App v448 – Tegning: buede vægge og karnap i flere etager
+- **Buet væg** (Væg → Buet væg): tre tryk, og radius vises, mens du tegner. En lige væg kan bøjes med knappen "Bøj", og en bue rettes ved at trække i den eller gøres lige igen.
+- **Med ord:** "gør væggen mod øst buet med 1,5 m", "sæt en rund karnap på stuen mod syd", "rund hjørnet mod nordøst af med 2 m".
+- **Flere etager:** karnap, afskåret hjørne og buede vægge virker nu på huse med flere etager, og vinduerne ovenpå bliver, hvor de er.
+- **Rund tagflade:** taget følger buen uden grater og sprækker, og tagplanen viser den som én flade med ét areal.
+- **DXF:** to buer med samme centrum på væglaget læses som en buet væg.
+- **Rettet:** rum ved en karnap fik gulv uden for muren, dækket på 1. sal blev lidt for lille ved skrå vægge, og små karnapper kunne give en forkert skotrende tværs over huset.
+
+## App v447 – Design: egne materialer, nye idéer, udstyr, vurdering og designark
+- **Forslag og facade** (Tegning → Design): ni designs tegnet på dit eget hus, flere materialer på samme hus, RAL-farver, sokkel, murstik, skodder, gesims og ønsker skrevet med ord.
+- **Nye idéer:** vælg fx Mørkt, Billigst eller Mindst vedligehold, lås det, du vil beholde, og få seks designs ad gangen.
+- **Udstyr på facaden:** felter mellem vinduer, altankasser, markiser, espalier, lamper, baldakin, husnummer, værn og bånd mellem etagerne. Ses på facader, i 3D og på fotobilleder.
+- **Vurdering:** point for ro og balance, rettelser i ét tryk og prisen over 50 år med vedligehold.
+- **Sammenlign:** to designs med en skyder og en tabel. **Designark:** ét A3-ark som PDF med facader, prøver, m² og farvekoder.
+- Facaden kan ses om aftenen, og vinduer på 1. sal kan rettes ved at trykke på dem.
+
 ## v445 – 3D-værksted: naturtro dyr, mennesker og biler
 
 - **48 naturtro figurer uden ventetid:** skriv "lav en tiger", "en sort hest på 15 cm" eller "en rød sportsvogn". 24 firbenede dyr, 9 fugle, 7 havdyr, 4 mennesker og 4 biler med rigtige kroppe, øjne, poter, hove, fjer og fælge. Også under Samling.
@@ -53,6 +72,37 @@
 - **Fang:** skæring mellem vægge, vinkelret fra startpunktet, og stiplede hjælpelinjer, når du står i flugt med et hjørne.
 - **Mørk som resten af appen:** Tegning er ikke længere lys, når resten af Jarvis er mørk. Det lyse udseende kan slås til under Lag → Lyst udseende, og valget huskes.
 - Alt tre kan slås fra under Lag. Plan for resten af tegningsdelen: `docs/TEGNING_PLAN.md`.
+## v440 – Mere virkelighedstro billeder, haver og tegninger
+
+- **Bedre lys på fotobillederne:** varmere sol, klarere farver og tættere på huset. Haver mod nord får lav aftensol i stedet for skygge.
+- **Rene ruder:** man ser spejling og rum uden prikker, også om aftenen.
+- **Indretning som i et boligmagasin:** bløde sofaer og senge med puder, tæppe, billeder på væggen, planter, bøger og vaser. Puder og planter er også med i 3D. Tæppe, billeder og vaser er pynt på fotobillederne og står ikke på tegningerne.
+- **Flere detaljer i rummene:** køkken med skuffer, ovn, kogeplade og forsænket vask, køkkenø med fronter, nyt bad, skabe med greb og nye spisebordsstole – også i 3D. På fotobillederne også indvendige døre med karm og greb, fodlister, vinduesplader, kontakter og pendler.
+- **Køkkenet fotograferes forfra**, og der hænger ikke længere overskabe foran et vindue.
+- **Rettet:** håndvask, toilet og skabe bliver flyttet, hvis de ville stå foran en dør, når Jarvis indretter – så længe der er plads i rummet.
+- **Hække** har finere løv på fotobillederne.
+- **Nyt ark V-02** i det fulde tegningssæt: facaderne med have, træer og en person.
+- **Plænen** har klipperetning, kløver og bellis. Skrå tage har rygning, og hoveddøren har trin og måtte.
+- **Funkis med rigtig tagkant:** facaden går helt op til en tynd, mørk kapsel – på billeder, i 3D, på facader og i snit.
+- **Træer og bede i 3D har rigtigt løv.** Om natten er der måneskin, så huset kan ses.
+- **Situationsplanen til byggeansøgning** viser nu også træer, bede, terrasse og belægning, med signaturer og arealer.
+- **Snittet** har større tekst og viser et træ og en person på 1,75 m.
+
+## v440 – Udearealer i rigtige materialer og en bygningsingeniør
+
+- **Udearealerne er en del af tegningen:** terrasse ud for stuen, indkørsel til garagen, sti til hoveddøren, bede og træer. De står samme sted på situationsplan, stueplan, facader, 3D og fotobilleder. Nye huse får dem med det samme. På et hus, du har tegnet: ⋯ → Tegn udearealerne, eller skriv "Tegn haven".
+- **Rigtige materialer:** lærk, hårdttræ, betonfliser, skifer, teglklinker, belægningssten, perlegrus og asfalt. Skriv fx "Lav terrassen i skifer" eller "Indkørsel med grus". Mønster, farve og pris følger med.
+- **Tegningerne ligner en arkitekts:** situationsplanen viser tagflader, skygger, planter og materialer. Facaderne har skygge under taget og i vinduerne, træer og en person på 1,75 m til at vise størrelsen.
+- **Bygningsingeniør (Projekt → Ingeniør):** laster, spær, bjælkelag, bjælker over vinduer, ydervæg, fundament, forankring, stabilitet mod vind, varmetab og varmepumpe. Svaret står først, og alle mellemregninger kan foldes ud. Den viser også, hvilke vægge der bærer, og hvilken bjælke det cirka kræver at åbne dem. To nye ark i tegningssættet: K-30 og K-31.
+- Regnet med de danske nationale annekser fra 2024. Det er et overslag og ikke en statisk dokumentation. En ingeniør skal regne det efter.
+
+## v440 – Huse og fotobilleder som fra en rigtig arkitekt
+
+- **Fotobillederne har fået rigtige byggedetaljer:** tagrender og nedløb, underbeklædning, murstik over vinduerne, dybere vinduesfalse, udelampe ved døren og gardiner i stue og værelser. Mursten er brændt forskelligt, og facaden er mørkere nederst, hvor regnen sprøjter op.
+- **Nyt lys og ny have:** lavere sol, klarere himmel, blå time om aftenen, bede med planter, tætte træer med udskårne blade og et skel af træer i stedet for en flad horisont. Kameraet vælger den side af huset, der har dør og vinduer.
+- **Vinduerne sættes som af en arkitekt:** nye huse får store glaspartier i stuen, vinduer på linje og over hinanden, og ingen lange tomme mure ud for opholdsrum. På et hus, du har tegnet, kan du skrive "Gør facaden flottere" eller trykke på knappen under Fotorealistiske billeder. Du ser før og efter.
+- Billederne tager cirka dobbelt så lang tid at regne som før. Træer, bede og gardiner er pynt og står ikke på tegningerne.
+
 ## App v437 – Tegning: detaljerede komponenter, komponentark i tegningssættet og rigtige AutoCAD-filer
 - **Frontstile:** glat, ramme (shaker), kassette, lameller eller glas på skabe, skydeskabe, kommoder, køkkener og vaskemøbler. Ses i 3D, vægopslag, arbejdstegning, foto og BIM.
 - **Bordplader:** mørk eller hvid laminat, massiv eg, lys eller mørk sten og rustfrit stål.

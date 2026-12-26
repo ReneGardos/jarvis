@@ -26,6 +26,7 @@ DEFAULT_RULES: tuple[Rule, ...] = (
     Rule("/api/documents", ((60, 60),)),
     Rule("/api/engineering/", ((40, 60), (400, 3600)), frozenset({"POST"})),      # billeder, AI og søgning; GET (fremskridt) følger den almindelige regel
     Rule("/api/remote/", ((1500, 60),)),                 # levende skærm uden WebSocket: ét kald pr. billede og pr. museklik
+    Rule("/api/tv/", ((1500, 60),)),                     # fjernsyn som skærm, når den direkte forbindelse ikke kan bruges: ét kald pr. bevægelse
     Rule("/api/", ((300, 60),)),
 )
 EXEMPT = ("/api/health",)

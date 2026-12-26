@@ -90,8 +90,8 @@ export async function api(path, { method = "GET", body, base = backendUrl(), tok
   return data;
 }
 
-/** Fælles for login og invitation: en anden konto må ikke tage over på en enhed med andres data. */
-async function adopt(r, opts) {
+/** Fælles for login, invitation og fjernsyn (tv.html): en anden konto må ikke tage over på en enhed med andres data. */
+export async function adopt(r, opts) {
   if (!deviceFreeFor(r.user.id)) {
     // Log den nye session ud igen på serveren – intet gemmes på enheden
     try { await api("/api/auth/logout", { method: "POST", tok: r.access_token, ...opts }); } catch {}
