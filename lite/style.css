@@ -7481,3 +7481,9 @@ details.bk-case.bk-tab { opacity: .92; }
 .pastbox button:hover { border-color: var(--accent-line); } .pastbox b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pastbox small { flex: none; color: var(--muted); }
 #chat .msg.found { animation: fundet 2.4s ease-out; border-radius: 14px; }
 @keyframes fundet { 0%, 45% { box-shadow: 0 0 0 8px var(--accent-soft); background: var(--accent-soft); } }
+
+/* Chat: dag-overskrifter, indlejrede lister og tryk-for-at-ringe */
+#chat .day-sep { display: flex; align-items: center; gap: 12px; margin: 14px 4px 6px; font-size: 12px; color: var(--muted); }
+#chat .day-sep::before, #chat .day-sep::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.content li > ul, .content li > ol { margin: 4px 0 2px; }
+.content a.tel { white-space: nowrap; }
