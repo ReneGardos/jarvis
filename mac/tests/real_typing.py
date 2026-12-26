@@ -55,7 +55,7 @@ def go():
     if os.environ.get("CI"):
         import base64
         print("B64 skaerm", base64.b64encode(jpg).decode())
-    out["vinduer"] = d.windows()[:8]
+    out["vinduer"] = [] if MAC else d.windows()[:8]
     root.after(0, root.destroy)
 
 
