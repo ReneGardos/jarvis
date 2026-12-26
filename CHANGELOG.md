@@ -1,5 +1,11 @@
 # Changelog
 
+## App v426 – Tegning: komponenter med valgbare mål, og vælg flere i 3D
+- **Komponenter med valgbare mål** (Indret → Egne komponenter): skab, reol, skuffemøbel, køkkenrække, køkkenø, bord, bænk og brændeovn. Ret bredde, dybde, højde, låger, hylder, skuffer, sokkel, bordplade og farve, eller vælg en færdig størrelse. De tegnes rigtigt i plan, 3D og vægopslag.
+- **Ret alle af samme slags** på én gang, som en type i Revit. Gem din egen udgave under Egne komponenter.
+- **Vælg flere i 3D:** tryk på ＋ ved det valgte (eller Shift + klik). Træk hele flokken, kopiér, drej, slet, eller tryk "Ens" for alle, der ligner.
+- Rettet: en egen ting blev altid vist 90 cm høj i 3D, uanset den højde man havde skrevet.
+
 ## App v424 – Tegning: byggetegninger fra alle sider
 - **Ny side: Tegninger → Byggetegninger.** Plan, alle fire facader, tag og snit samlet ét sted. Skriv "vis huset i 2D fra alle sider" eller "lav byggetegninger" i Tegning.
 - **Facader som i et rigtigt projekt:** modullinjer, målkæder for åbninger, moduler og ydermål, koter for terræn, sokkel, gulv, murkrone, kip og under- og overkant af hver åbning, mærker V1/D1 og nummererede materialenoter.

@@ -1,6 +1,7 @@
 // Panelerne til det frit tegnede: egenskaber for den valgte del, egne lag og egne komponenter. Regnearbejdet ligger i detalje.js.
 import * as D from "./detalje.js";
 import { symbolSVG } from "./cad-items.js";
+import { FAM, MATERIALER, ens, nyFam, valgAf } from "./familier.js";
 
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const opt = (o, v) => o.map(([k, n]) => `<option value="${esc(k)}"${String(k) === String(v) ? " selected" : ""}>${esc(n)}</option>`).join("");
@@ -43,15 +44,32 @@ export function lagMenu(el, m, gør) {
   el.querySelector("[data-ln]").onclick = () => { const n = prompt("Hvad skal laget hedde? (fx El, VVS, Nedrivning)"); if (n) gør((mm) => D.nytLag(mm, n)); };
 }
 
+/** Panel for en ting med valgbare mål. api: { ret(patch, alle), gem(), drej(), kopi(), slet() } */
+const famHusk = { alle: false };
+export function famPanel(box, m, t, api) {
+  const F = FAM[t.fam], p = valgAf(t), n = ens(m, t), tal = (k, navn, v, a, b, trin = 10) => `<label>${navn}<input data-q="${k}" type="number" inputmode="numeric" min="${a}" max="${b}" step="${trin}" value="${v}"></label>`;
+  box.innerHTML = `<div class="pe-panel">${luk}<div class="row"><b class="grow">${esc(t.navn || F.navn)}</b><button class="btn sub sm" data-p="rot" type="button">Drej 90°</button><button class="btn sub sm" data-p="kopi" type="button">Kopiér</button><button class="btn danger sm" data-p="delitem" type="button">Slet</button></div>
+    <div class="pe-sub">Størrelse</div><div class="pe-ebtns tre">${F.str.map(([navn], i) => `<button type="button" class="pe-eb" data-str="${i}">${navn}</button>`).join("")}</div>
+    <div class="pe-fields">${tal("w", "Bredde", t.w, ...F.maal.w)}${tal("d", "Dybde", t.d, ...F.maal.d)}${tal("h", "Højde", t.h, ...F.maal.h)}<label>Farve<select data-q="farve">${opt(Object.entries(MATERIALER).map(([k, q]) => [k, q[0]]), p.farve)}</select></label>
+      ${F.valg.map((v) => (v.ja ? `<label>${v.navn}<select data-q="${v.k}">${opt([[1, "Ja"], [0, "Nej"]], p[v.k])}</select></label>` : tal(v.k, v.navn, p[v.k], v.min, v.max, v.trin || 1))).join("")}<label style="grid-column:1/-1">Navn (type)<input data-q="navn" maxlength="40" value="${esc(t.navn || F.navn)}"></label></div>
+    ${n > 1 ? `<label class="pe-alle"><input type="checkbox" data-alle${famHusk.alle ? " checked" : ""}> Ret alle ${n} med navnet "${esc(t.navn || F.navn)}"</label>` : ""}
+    <button type="button" class="btn ghost sm" data-p="gem">Gem i Egne komponenter</button></div>`;
+  const al = box.querySelector("[data-alle]"); if (al) al.onchange = () => { famHusk.alle = al.checked; }; const ret = (x) => api.ret(x, n > 1 && famHusk.alle);
+  box.querySelectorAll("[data-q]").forEach((f) => (f.onchange = () => { if (f.value === "") return; const k = f.dataset.q; ret(["w", "d", "h", "navn"].includes(k) ? { [k]: f.value } : { p: { [k]: k === "farve" ? f.value : +f.value } }); }));
+  box.querySelectorAll("[data-str]").forEach((b) => (b.onclick = () => ret(F.str[+b.dataset.str][1])));
+  for (const [k, fn] of [["rot", api.drej], ["kopi", api.kopi], ["delitem", api.slet], ["gem", api.gem]]) box.querySelector(`[data-p="${k}"]`).onclick = fn;
+}
 /** Miniature af en komponent. */
 export function komponentSVG(k) { const p = Math.max(k.w, k.d, 200) * 0.08, s = Math.max(k.w, k.d, 200) / 60; return `<svg viewBox="${-k.w / 2 - p} ${-k.d / 2 - p} ${k.w + 2 * p} ${k.d + 2 * p}" aria-hidden="true">${(k.vaegge || []).map((w) => `<line x1="${w.x1}" y1="${-w.y1}" x2="${w.x2}" y2="${-w.y2}" stroke="#cfd8e3" stroke-width="${Math.max(w.thickness || 100, s)}"/>`).join("")}<g class="pal-sym" fill="none" stroke="#cfd8e3" color="#cfd8e3">${(k.ting || []).map((t, i) => symbolSVG({ id: "k" + i, ...t }, { sw: s, cls: "pal-sym" })).join("")}</g>${D.detaljeSVG({ detalje: (k.streger || []).map((e, i) => ({ id: "k" + i, ...e, lag: D.STD_LAG })) }, { s })}</svg>`; }
 /** Panelet "Egne komponenter". api: { liste(), gem(liste), valgt, vaelg(k), toast } */
 export function komponentPanel(box, api) {
   const L = api.liste();
   box.innerHTML = `<div class="pe-panel" data-komp="${L.map((k) => k.id)}|${api.valgt?.id || ""}">${luk}<div class="row"><b class="grow">Egne komponenter</b></div>
-    ${L.length ? `<div class="pe-palette">${L.map((k) => `<div class="pe-komp"><button type="button" class="pe-pal ${api.valgt?.id === k.id ? "on" : ""}" data-kk="${k.id}">${komponentSVG(k)}<span>${esc(k.navn)}</span><small>${Math.round(k.w / 10)} × ${Math.round(k.d / 10)} cm</small></button><button type="button" class="pe-lb" data-ks="${k.id}" aria-label="Slet ${esc(k.navn)}">✕</button></div>`).join("")}</div>` : `<p class="muted pe-hint">Ingen endnu. Lav en ting herunder – eller markér vægge, møbler og streger med "Markér flere", og tryk "Gem som komponent".</p>`}
+    ${L.length ? `<div class="pe-palette">${L.map((k) => `<div class="pe-komp"><button type="button" class="pe-pal ${api.valgt?.id === k.id ? "on" : ""}" data-kk="${k.id}">${komponentSVG(k)}<span>${esc(k.navn)}</span><small>${Math.round(k.w / 10)} × ${Math.round(k.d / 10)} cm</small></button><button type="button" class="pe-lb" data-ks="${k.id}" aria-label="Slet ${esc(k.navn)}">✕</button></div>`).join("")}</div>` : `<p class="muted pe-hint">Ingen endnu. Lav en ting herunder – eller markér vægge, møbler og streger med "Vælg flere", og tryk "Gem som komponent".</p>`}
+    <div class="pe-sub">Med valgbare mål</div><div class="pe-ebtns tre">${Object.entries(FAM).map(([k, f]) => `<button type="button" class="pe-eb" data-fam="${k}">${f.navn}</button>`).join("")}</div>
     <div class="pe-sub">Ny ting med egne mål (cm)</div><div class="pe-fields" style="grid-template-columns:repeat(3,minmax(0,1fr))"><label style="grid-column:1/-1">Navn<input data-ny="navn" maxlength="40" placeholder="fx Brændeovn"></label><label>Bredde<input data-ny="w" type="number" inputmode="decimal" value="60"></label><label>Dybde<input data-ny="d" type="number" inputmode="decimal" value="60"></label><label>Højde<input data-ny="h" type="number" inputmode="decimal" value="90"></label></div>
     <button type="button" class="btn sm" data-ok>Gem og sæt ind</button></div>`;
+  box.querySelectorAll("[data-fam]").forEach((b) => (b.onclick = () => { const t = nyFam(b.dataset.fam); api.vaelg({ id: "fam-" + b.dataset.fam, navn: t.navn, w: t.w, d: t.d, vaegge: [], ting: [t], streger: [] }); }));
   box.querySelectorAll("[data-kk]").forEach((b) => (b.onclick = () => api.vaelg(L.find((k) => k.id === b.dataset.kk)))); box.querySelectorAll("[data-ks]").forEach((b) => (b.onclick = () => { const k = L.find((q) => q.id === b.dataset.ks); if (confirm(`Slet komponenten "${k.navn}"? Dem, der allerede står på tegninger, bliver stående.`)) { api.gem(L.filter((q) => q !== k)); komponentPanel(box, api); } }));
   const v = (k) => box.querySelector(`[data-ny="${k}"]`).value; box.querySelector("[data-ok]").onclick = () => { try { const k = D.egenTing({ navn: v("navn"), w: +v("w") * 10, d: +v("d") * 10, h: +v("h") * 10 }); api.gem([k, ...L].slice(0, 60)); api.vaelg(k); } catch (e) { api.toast("⚠️ " + e.message); } };
 }

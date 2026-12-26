@@ -1,4 +1,5 @@
 // 3D-byggeklodser til Tegning: himmel, spejlinger, græs, gulve, træer og møbler. Alt i mm. THREE gives med, så filen kan testes uden WebGL.
+import { dele, farveAf } from "./familier.js";
 
 /** Bløde spejlinger i glas, zink og tegl (ellers bliver metal sort). Laves én gang pr. renderer. */
 export function envFor(THREE, renderer) {
@@ -135,7 +136,8 @@ export function rundKasse(THREE, w, h, d, r, k = 2, pude = 0) {
 }
 /** Møbler bygget af rigtige dele. Lokale mål: x = bredde, z = dybde (ryggen mod −z), y = op. Ukendte typer bliver en klods. */
 export function furniture(THREE, t, c, mat, pal = {}) {
-  const g = new THREE.Group(), w = t.w, d = t.d, H = c.h, M = {};
+  if (t.fam) { const g = new THREE.Group(), M = {}; for (const q of dele(t)) { const hex = farveAf(t, q.m), mm = (M[hex + q.m] ||= mat(hex, { roughness: q.m === "metal" ? 0.35 : q.m === "rude" ? 0.15 : 0.6, metalness: q.m === "metal" ? 0.6 : 0 })), o = new THREE.Mesh(q.s === "roer" ? new THREE.CylinderGeometry(q.w / 2, q.w / 2, q.h, 24) : new THREE.BoxGeometry(q.w, q.h, q.d), mm); o.position.set(q.x, q.z + q.h / 2, q.y); o.castShadow = o.receiveShadow = true; g.add(o); } return g; }
+  const g = new THREE.Group(), w = t.w, d = t.d, H = t.type === "egen" ? t.h || c.h : c.h, M = {};
   const m = (hex, o = {}) => (M[hex + JSON.stringify(o)] ||= mat(hex, o));
   const b = (ww, hh, dd, x, y, z, mm) => { const bloed = mm === stof || mm === stof2 || mm === linned || mm === senge, mn = Math.min(ww, hh, dd), o = new THREE.Mesh(mn < 16 ? new THREE.BoxGeometry(ww, hh, dd) : bloed ? rundKasse(THREE, ww, hh, dd, Math.min(62, mn * 0.42), 4, mm === stof ? 0 : Math.min(14, mn * 0.08)) : rundKasse(THREE, ww, hh, dd, Math.min(7, mn * 0.2), 1), mm); o.position.set(x, y + hh / 2, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
   const cyl = (r, hh, x, y, z, mm, r2 = r) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r2, r, hh, 24), mm); o.position.set(x, y + hh / 2, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
