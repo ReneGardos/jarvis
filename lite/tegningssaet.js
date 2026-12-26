@@ -8,6 +8,11 @@ import { designOf, facadeOf, coverOf, FRAMES, GLASS } from "./design.js";
 import { levelName, levelView } from "./levels.js";
 import { bebygget, calcAll, foundation, FORBEHOLD, materials, rafters, truss } from "./konstruktion.js";
 import { finishOf, GULVE, VAEGGE } from "./finishes.js";
+import { oversigt, typeArk } from "./vaegtype-ret.js";
+import { kloakPlanSVG, sewerProposal } from "./kloak.js";
+import { elPlan, installSVG, ventPlan } from "./install.js";
+import { vvsPlan, vvsSVG } from "./vvs.js";
+import { ansoegningsData, ansoegningsStatus, ansoegningsTjek, BYGGERET, KAPITLER } from "./ansoegning.js";
 
 export const ARK = { w: 420, h: 297 }, RAMME = { x: 18, y: 8, w: 394, h: 281 }, FELT = 25;
 const FLADE = { x: RAMME.x + 5, y: RAMME.y + 5, w: RAMME.w - 10, h: RAMME.h - FELT - 9 };
@@ -20,7 +25,8 @@ const L = (x1, y1, x2, y2, w = 0.25, c = "#1b1d21", dash) => `<line x1="${x1}" y
 /** Projektets oplysninger. Ligger på modellen, så de følger med, når projektet gemmes, kopieres eller eksporteres. */
 export function projektOf(m) {
   const p = m?.projekt || {};
-  return { nr: p.nr || "", navn: p.navn || "", bygherre: p.bygherre || "", adresse: p.adresse || m?.site?.adresse || "", beskrivelse: p.beskrivelse || "", tegner: p.tegner || "", fase: p.fase || "Skitseprojekt", revisioner: p.revisioner || [], eksport: p.eksport || [] };
+  return { nr: p.nr || "", navn: p.navn || "", bygherre: p.bygherre || "", adresse: p.adresse || m?.site?.adresse || "", beskrivelse: p.beskrivelse || "", tegner: p.tegner || "", fase: p.fase || "Skitseprojekt", revisioner: p.revisioner || [], eksport: p.eksport || [],
+    matrikel: p.matrikel || "", konstruktionsklasse: p.konstruktionsklasse || "", brandklasse: p.brandklasse || "" };
 }
 export const setProjekt = (m, patch) => ({ ...m, projekt: { ...projektOf(m), ...patch } });
 /** Ny revision: A, B, C … med dato og tekst. */
@@ -138,9 +144,23 @@ const billede = (navn, x, y, w, h, t) => `<image data-img="${navn}" x="${x}" y="
  * Alle ark. foto: [{ navn, titel }] er billeder fra 3D-visningen, som sendes med i images.
  * Returnerer { ark: [{ nr, titel, skala, svg, w, h }], mangler: [tekst] }. "iso", "eks", "iso2" er tegnet af render-soft.js.
  */
-export function drawingSet(m, { date = new Date(), foto = [], images = true } = {}) {
+/** Oplysningsarket til byggeansøgningen: ejendom, arealer og byggeret, bygningen, teknisk erklæring og tjekliste. */
+function ansoegningsArk(m) {
+  const D = ansoegningsData(m), tj = ansoegningsTjek(m, D), st = ansoegningsStatus(tj), F = FLADE, IK = { ok: "OK", bad: "RET", warn: "MANGLER", info: "TJEK SELV" }, ja = (b) => (b ? "OK" : "RET");
+  const t1 = tabel(F.x, F.y + 2, [{ t: "Ejendom og projekt", w: 46 }, { t: "", w: 118 }], [["Adresse", D.adresse || "–"], ["Matrikel", D.matrikel || "–"], ["Ejer/bygherre", D.bygherre || "–"], ["Arbejdet", D.arbejde], ["Benyttelse", D.anvendelse], ["Beskrivelse", D.beskrivelse || "–"], ["Konstruktionsklasse", D.klasse.konstruktion || "oplyses af ansøger"], ["Brandklasse", D.klasse.brand || "oplyses af ansøger"]], { titel: "Oplysninger til byggeansøgning" });
+  const t2 = tabel(F.x, F.y + t1.h + 12, [{ t: "Arealer og byggeret", w: 62 }, { t: "Projektet", w: 40, r: 1 }, { t: "Grænse", w: 40, r: 1 }, { t: "", w: 22, r: 1 }], [
+    ["Grundareal", D.grund ? `${dk(D.grund, 0)} m²` : "ikke hentet", "", ""], ["Bebygget areal, hus", `${dk(D.hus)} m²`, "", ""], ["Garage, carport, udhuse", `${dk(D.udhuse)} m²`, "50 m² regnes ikke med", ""], ["Etageareal, der regnes med", `${dk(D.medregnet)} m²`, "", ""],
+    ["Bebyggelsesprocent", D.pct != null ? `${dk(D.pct)} %` : "–", `${D.maksPct} %`, D.pct != null ? ja(D.pct <= D.maksPct) : "–"], ["Etager", String(D.etager), `højst ${BYGGERET.etager}`, ja(D.etager <= BYGGERET.etager)], ["Højde over terræn", D.hoejde != null ? `${dk(D.hoejde)} m` : "–", `højst ${dk(BYGGERET.hoejde)} m`, D.hoejde != null ? ja(D.hoejde <= BYGGERET.hoejde) : "–"],
+    ["Mindste afstand til skel", D.skel != null ? `${dk(D.skel, 2)} m` : "–", `mindst ${dk(BYGGERET.skel)} m`, D.skel != null ? ja(D.skel >= BYGGERET.skel) : "–"], ["Højde i forhold til skel", D.hoejde != null && D.maksVedSkel != null ? `${dk(D.hoejde)} m` : "–", D.maksVedSkel != null ? `1,4 × afstand = ${dk(D.maksVedSkel)} m` : "–", D.hoejde != null && D.maksVedSkel != null ? (D.hoejde <= D.maksVedSkel ? "OK" : "MÅL FRA KIP") : "–"], ["Ydermål", `${dk(D.laengde, 2)} × ${dk(D.bredde, 2)} m`, "", ""]], { titel: "Byggeret (BR18 kapitel 8, når lokalplanen ikke siger andet)" });
+  const x2 = F.x + 176, t3 = tabel(x2, F.y + 2, [{ t: "", w: 26 }, { t: "Punkt", w: 52 }, { t: "Status", w: 130 }], tj.map((t) => [IK[t.level], t.title, t.text.split(/(?<=[.!?]) /).reduce((a, x) => (a && (a + " " + x).length > 112 ? a : a ? a + " " + x : x), "")]), { titel: `Tjekliste – ${st.tekst.toLowerCase()}`, rk: 5.0, size: 2.35 });
+  const t4 = tabel(x2, F.y + t3.h + 12, [{ t: "Kap.", w: 14 }, { t: "Teknisk erklæring: kapitler i BR18, som et enfamiliehus normalt er omfattet af", w: 194 }], KAPITLER.map(([k, n]) => [k, n]), { titel: "Teknisk erklæring (krydses af i Byg og Miljø)", rk: 4.4, size: 2.4 });
+  return t1.svg + t2.svg + t3.svg + t4.svg + T(F.x, F.y + F.h - 3, "Tallene er regnet ud fra tegningen og er vejledende. Kommunen afgør sagen. Lokalplan og servitutter kan stille andre krav.", { size: 2.6, fill: "#a33" });
+}
+
+/** kun: "ansoegning" giver kun de ark, kommunen skal have med en ansøgning om byggetilladelse (oplysninger, situationsplan, planer, facader, snit, afløbsplan). */
+export function drawingSet(m, { date = new Date(), foto = [], images = true, kun = "" } = {}) {
   if (!m?.walls?.length) throw new Error("Der er ingen tegning endnu – tegn eller beskriv et hus først");
-  const P = projektOf(m), K = calcAll(m), q = K.q, A = [], mangler = [], n = floorsOf(m), sec = cuts(m), add = (nr, titel, body, skala = null) => A.push({ nr, titel, body, skala }), F = FLADE;
+  const P = kun === "ansoegning" ? { ...projektOf(m), fase: "Myndighedsprojekt" } : projektOf(m), K = calcAll(m), q = K.q, A = [], mangler = [], n = floorsOf(m), sec = cuts(m), add = (nr, titel, body, skala = null) => A.push({ nr, titel, body, skala }), F = FLADE;
   const sikker = (navn, f) => { try { return f(); } catch (e) { mangler.push(`${navn}: ${e.message}`); return null; } };
   // Situationsplan
   const site = sikker("Situationsplan", () => placer([{ svg: sitePlanSVG(m, { project: P.navn || "Jarvis", date }), titel: "Situationsplan" }], { skalaer: [100, 200, 500, 1000] }));
@@ -152,6 +172,19 @@ export function drawingSet(m, { date = new Date(), foto = [], images = true } = 
   if (f4 && f4.skala <= 100) add("A-20", "Facader", f4.svg, f4.skala); else for (let i = 0; i < 4; i += 2) { const p = placer(fac.slice(i, i + 2)); if (p) add(`A-2${i / 2}`, i ? "Facader nord og vest" : "Facader syd og øst", p.svg, p.skala); }
   const sn = sec.map((s, i) => sikker(`Snit ${i ? "B-B" : "A-A"}`, () => ({ svg: detailSectionSVG(m, { title: i ? "Snit B-B" : "Snit A-A", axis: s.axis, frac: s.frac }), titel: i ? "Snit B-B" : "Snit A-A" }))).filter(Boolean);
   sn.forEach((s, i) => { const p = placer([s]); if (p) add(`A-3${i}`, i ? "Snit B-B" : "Snit A-A", p.svg, p.skala); });
+  // Afløbsplan (kloak) og installationer
+  const mk = m.site?.kloak ? m : sikker("Afløbsplan", () => ({ ...m, site: { ...(m.site || {}), kloak: sewerProposal(m) } }));
+  if (mk?.site?.kloak) { const p = sikker("Afløbsplan", () => placer([{ svg: kloakPlanSVG(mk, { felt: false }), titel: mk.site.kloak.forslag ? "Afløbsplan – forslag" : "Afløbsplan" }], { skalaer: [100, 200, 500] })); if (p) add("A-40", "Afløbsplan", p.svg, p.skala); if (mk.site.kloak.forslag) mangler.push("Afløbsplan: Jarvis' forslag – kloakmesteren står for den endelige plan"); }
+  if (!kun) {
+    const el = sikker("El-plan", () => elPlan(m)), aar = m.meta?.opfoert || 1975, ve = sikker("Ventilation", () => ventPlan(m, { year: aar })), V = sikker("VVS", () => vvsPlan(m, { year: aar }));
+    const bx = { x: F.x, y: F.y, w: F.w - 122, h: F.h }, tx = F.x + F.w - 116, lt = (rows, y) => rows.map((t, i) => T(tx, y + i * 4.2, kort(t, 92), { size: 2.4, fill: "#444" })).join("");
+    const inst = [
+      ["I-01", "El-plan", el && (() => installSVG(m, el, null, { lag: { el: true }, title: "" })), () => { const t = tabel(tx, F.y + 2, [{ t: "Nr.", w: 10 }, { t: "Gruppe", w: 50 }, { t: "Sikring", w: 30 }, { t: "Rum", w: 26 }], [...el.grupper.slice(0, 26).map((g) => [String(g.nr), g.navn, g.sikring, g.art === "fast" ? g.rum[0] : `${new Set(g.rum).size} rum`]), ["", "Fejlstrømsafbryder (HPFI type A, 30 mA)", `${el.total.hpfi} stk.`, ""]], { titel: `Gruppeskema – tavle i ${el.tavle?.rum || "–"}`, rk: 4.8, size: 2.5 }); return t.svg + lt(el.noter, F.y + t.h + 10); }],
+      ["I-02", "Vand", V && (() => vvsSVG(m, V, { lag: { vand: true }, title: "" })), () => { const t = tabel(tx, F.y + 2, [{ t: "Tapsted", w: 40 }, { t: "Rum", w: 34 }, { t: "Koldt l/s", w: 16, r: 1 }, { t: "Varmt l/s", w: 16, r: 1 }, { t: "Afløb", w: 10, r: 1 }], [...V.vand.tapsteder.slice(0, 30).map((q) => [q.navn, q.rum, dk(q.kv), q.vv ? dk(q.vv) : "–", q.afl ? `Ø${q.afl}` : "–"]), { bold: true, c: ["I alt forudsat", "", dk(V.vand.sum.kv), dk(V.vand.sum.vv), ""] }], { titel: "Tapsteder", rk: 4.8, size: 2.5 }); return t.svg + lt(V.noter.slice(0, 2), F.y + t.h + 10); }],
+      ["I-03", "Varme", V && (() => vvsSVG(m, V, { lag: { varme: true }, title: "" })), () => { const g = V.varme.system === "gulv", t = tabel(tx, F.y + 2, [{ t: "Rum", w: 50 }, { t: "Areal m²", w: 22, r: 1 }, { t: "Effekt W", w: 22, r: 1 }, { t: g ? "Kredse" : "Radiatorer", w: 22, r: 1 }], [...V.varme.rum.slice(0, 30).map((r) => [r.navn, dk(r.areal), String(r.W), String(r.kredse ?? r.radiatorer)]), { bold: true, c: ["I alt", "", String(V.varme.total_W), ""] }], { titel: `Varme – ${g ? "gulvvarme" : "radiatorer"}, ${V.varme.kilde}`, rk: 4.8, size: 2.5 }); return t.svg + lt(V.noter.slice(2), F.y + t.h + 10); }],
+      ["I-04", "Ventilation", ve && (() => installSVG(m, null, ve, { lag: { vent: true }, title: "" })), () => { const t = tabel(tx, F.y + 2, [{ t: "Sted", w: 62 }, { t: "Type", w: 32 }, { t: "l/s", w: 22, r: 1 }], [...ve.punkter.slice(0, 30).map((p) => [p.navn, p.type === "udsug" ? "Udsugning" : "Indblæsning", String(p.ls)]), { bold: true, c: ["Krav i alt", `${ve.m3h} m³/h`, dk(ve.krav_ls)] }], { titel: "Luftmængder", rk: 4.8, size: 2.5 }); return t.svg + lt([ve.system, `Grundluftskifte 0,3 l/s pr. m² · ${dk(ve.areal)} m² = ${dk(ve.grund_ls)} l/s`], F.y + t.h + 10); }]];
+    for (const [nr, titel, f, tab] of inst) { const svg = f && sikker(titel, f), p = svg && placer([{ svg, titel }], { box: bx, skalaer: [50, 100, 200] }); if (p) add(nr, titel, p.svg + (sikker(titel, tab) || ""), p.skala); }
+  }
   // Konstruktion
   const fu = placer([{ svg: foundationSVG(m), titel: "Fundamentsplan" }]); if (fu) add("K-10", "Fundamentsplan", fu.svg, fu.skala);
   const sp = sikker("Spærplan", () => rafterSVG(m)); if (sp) { const p = placer([{ svg: sp, titel: "Tag- og spærplan" }]); if (p) { const d = K.spaer.dele.flatMap((x) => x.laengder.map((l) => [`Del ${x.del + 1}`, x.type === "flat" ? "Bjælke" : "Spær", `${dk(l.L / 1000, 2)} m`, l.antal])); add("K-20", "Tag- og spærplan", p.svg, p.skala); A.at(-1).spaer = d; } } else mangler.push("Spærplan: tagets omrids kan ikke læses (skrå eller åbne ydervægge)");
@@ -160,9 +193,11 @@ export function drawingSet(m, { date = new Date(), foto = [], images = true } = 
     const t2 = tabel(F.x, y2, [{ t: "Last-input (foreløbigt)", w: 88 }, { t: "Værdi", w: 42, r: 1 }], [["Snelast sk × μ", `${dk(l.sne.sk, 1)} × ${dk(l.sne.mu, 2)} = ${dk(l.sne.s, 2)} kN/m²`], [`Basisvindtryk (${l.vind.vb} m/s)`, `${dk(l.vind.qb, 2)} kN/m²`], ["Egenlast tag", `${dk(l.tag.egenlast, 2)} kN/m²`], ["Linjelast pr. spær", `${dk(l.spaer.linjelast, 2)} kN/m`], ["Linjelast på ydervæg", `${dk(l.vaeg.linjelast, 1)} kN/m`]]);
     add("K-21", "Spær og laster", t1.svg + t2.svg + T(F.x, y2 + t2.h + 6, l.note, { size: 2.6, fill: "#a33" }) + (p?.svg || ""), p?.skala || null); }
   // Detaljer
-  const op = buildSummary(m.build).map((x) => ({ ...x, titel: { ext: "Ydervæg", int: "Indervæg", roof: "Tag og loft", floor: "Terrændæk" }[x.part] + " – " + x.navn })), v1 = placer(op.filter((x) => x.part === "ext" || x.part === "int" || x.part === "floor").map((x) => ({ svg: opbygningSVG(x) })), { skalaer: [10, 20], tekst: 0 }), v2 = placer(op.filter((x) => x.part === "roof").map((x) => ({ svg: opbygningSVG(x) })), { skalaer: [5, 10, 20], tekst: 0 });
+  const op = buildSummary(m.build, m).map((x) => ({ ...x, titel: { ext: "Ydervæg", int: "Indervæg", roof: "Tag og loft", floor: "Terrændæk" }[x.part] + " – " + x.navn })), v1 = placer(op.filter((x) => x.part === "ext" || x.part === "int" || x.part === "floor").map((x) => ({ svg: opbygningSVG(x) })), { skalaer: [10, 20], tekst: 0 }), v2 = placer(op.filter((x) => x.part === "roof").map((x) => ({ svg: opbygningSVG(x) })), { skalaer: [5, 10, 20], tekst: 0 });
   if (v1) add("D-01", "Væg- og gulvopbygning", v1.svg, v1.skala); if (v2) add("D-02", "Tagopbygning", v2.svg, v2.skala);
   for (const d of [1, 2]) { const s = sikker(`Detalje ${d}`, () => detailSectionSVG(m, { title: "Snit A-A", axis: sec[0].axis, frac: sec[0].frac, detail: d })); if (s) { const p = placer([{ svg: s, titel: d === 1 ? "Fundament og sokkel" : "Tagfod" }], { skalaer: [20, 50] }); if (p) add(`D-1${d}`, d === 1 ? "Detalje, fundament" : "Detalje, tagfod", p.svg, p.skala); } }
+  // Vægtyper: ni på hvert ark
+  { const VT = oversigt(m); for (let i = 0; i < VT.length; i += 9) { const s = sikker("Vægtyper", () => typeArk(m, { bredde: F.w - 4, medTitel: false, fra: i, antal: 9 })); if (s) add(`D-03${VT.length > 9 ? String.fromCharCode(97 + i / 9) : ""}`, "Vægtyper", `<g transform="translate(${F.x + 1} ${F.y + 1})">${inner(s)}</g>`); } }
   // Skemaer
   const etager = Array.from({ length: n }, (_, k) => ({ k, mv: k ? levelView(m, k) : m })), OS = etager.map(({ k, mv }) => ({ k, o: openingSchedule(mv) })), D = designOf(m);
   const oRows = OS.flatMap(({ k, o }) => o.schedule.map((r) => [n > 1 ? levelName(k) : "", r.code, r.type, `${r.w} × ${r.h}`, r.type === "Dør" ? "–" : String(r.sill), dk((r.w * r.h) / 1e6, 2), String(r.count)]));
@@ -176,8 +211,9 @@ export function drawingSet(m, { date = new Date(), foto = [], images = true } = 
   const M = materials(m), pr = 38, rk = M.rows.map((r) => [r.gruppe, r.post, dk(r.mængde, 1), r.enhed, r.pris == null ? "–" : dk(r.pris, 0), r.beløb == null ? "–" : dk(r.beløb, 0), r.kilde + (r.egenPris ? " · egen pris" : "")]);
   for (let i = 0; i < rk.length; i += pr) { const last = i + pr >= rk.length, t = tabel(F.x, F.y + 2, [{ t: "Gruppe", w: 52 }, { t: "Materiale", w: 120 }, { t: "Mængde", w: 28, r: 1 }, { t: "Enhed", w: 18 }, { t: "Kr./enhed", w: 26, r: 1 }, { t: "Beløb kr.", w: 32, r: 1 }, { t: "Grundlag", w: 88 }], [...rk.slice(i, i + pr), ...(last ? [{ bold: true, c: ["", "Materialer i alt ekskl. moms (vejledende)", "", "", "", dk(M.total, 0), ""] }, { bold: true, c: ["", "Materialer i alt inkl. moms (vejledende)", "", "", "", dk(M.moms, 0), ""] }] : [])], { titel: "Materialeoversigt", rk: 5.1 }); add(`S-${String(3 + i / pr).padStart(2, "0")}`, "Materialeoversigt", t.svg); }
   // 3D
-  if (images) add("V-01", "3D-visninger", billede("iso", F.x, F.y, F.w / 2 - 4, 112, "Fra syd") + billede("iso2", F.x + F.w / 2 + 4, F.y, F.w / 2 - 4, 112, "Fra nord") + billede("eks", F.x, F.y + 122, F.w / 2 - 4, F.h - 130, "Eksploderet: fundament, gulv, vægge, spær, tag") + `<g>${[`Facade: ${facadeOf(m)?.navn || "–"}`, `Tag: ${coverOf(m)?.navn || "–"}${m.roof?.type === "flat" ? "" : `, ${m.roof?.pitch ?? "–"}°`}`, `Bebygget areal: ${dk(bebygget(m))} m² (ydermål ${dk(ob.w / 1000, 2)} × ${dk(ob.d / 1000, 2)} m)`, "Billederne er tegnet direkte ud fra modellen – samme mål som på arkene."].map((t, i) => T(F.x + F.w / 2 + 6, F.y + 136 + i * 7, t, { size: 3.4 })).join("")}</g>`);
+  if (images && !kun) add("V-01", "3D-visninger", billede("iso", F.x, F.y, F.w / 2 - 4, 112, "Fra syd") + billede("iso2", F.x + F.w / 2 + 4, F.y, F.w / 2 - 4, 112, "Fra nord") + billede("eks", F.x, F.y + 122, F.w / 2 - 4, F.h - 130, "Eksploderet: fundament, gulv, vægge, spær, tag") + `<g>${[`Facade: ${facadeOf(m)?.navn || "–"}`, `Tag: ${coverOf(m)?.navn || "–"}${m.roof?.type === "flat" ? "" : `, ${m.roof?.pitch ?? "–"}°`}`, `Bebygget areal: ${dk(bebygget(m))} m² (ydermål ${dk(ob.w / 1000, 2)} × ${dk(ob.d / 1000, 2)} m)`, "Billederne er tegnet direkte ud fra modellen – samme mål som på arkene."].map((t, i) => T(F.x + F.w / 2 + 6, F.y + 136 + i * 7, t, { size: 3.4 })).join("")}</g>`);
   foto.forEach((f, i) => add(`V-1${i}`, kort(f.titel || "Visualisering", 30), `<image ${f.href ? `href="${f.href}"` : `data-img="${f.navn}"`} x="${F.x}" y="${F.y}" width="${F.w}" height="${F.h}"/>`));
+  if (kun === "ansoegning") { const med = A.filter((a) => /^A-/.test(a.nr)); A.length = 0; A.push({ nr: "B-01", titel: "Oplysninger og tjekliste", body: sikker("Oplysninger", () => ansoegningsArk(m)) || "", skala: null }, ...med); }
   // Forside sidst – så tegningslisten er komplet
   const liste = A.map((a) => [a.nr, a.titel, a.skala ? `1:${a.skala}` : "–", P.revisioner.at(-1)?.rev || "–"]), hx = F.x + 6;
   const fors = `<rect x="${RAMME.x}" y="${RAMME.y}" width="${RAMME.w}" height="46" fill="#0e2a3b"/><rect x="${RAMME.x}" y="${RAMME.y + 46}" width="${RAMME.w}" height="1.4" fill="#D4AF37"/>${T(hx, RAMME.y + 22, kort(P.navn || P.adresse || "Unavngivet projekt", 46), { size: 12, bold: true, fill: "#fff" })}${T(hx, RAMME.y + 33, [P.navn && P.adresse, P.bygherre && `Bygherre: ${P.bygherre}`, P.nr && `Sag ${P.nr}`, date.toLocaleDateString("da-DK", { day: "numeric", month: "long", year: "numeric" })].filter(Boolean).join("  ·  "), { size: 4.2, fill: "#cfe3ee" })}
@@ -195,8 +231,8 @@ export async function setImages(m, { w = 1500 } = {}) {
   return new Map([["iso", S({ az: -38, el: 24 })], ["iso2", S({ az: 142, el: 24 })], ["eks", S({ az: -38, el: 24, eksploder: true })]]);
 }
 /** Hele sættet som PDF. foto: [{ navn, titel, w, h, rgb }]. → { pdf, ark, mangler } */
-export async function setPdf(m, { date = new Date(), foto = [] } = {}) {
+export async function setPdf(m, { date = new Date(), foto = [], kun = "" } = {}) {
   const [{ sheetsToPdf }, images] = [await import("./svg-pdf.js"), await setImages(m)]; for (const f of foto) if (f.rgb) images.set(f.navn, f);
-  const { ark, mangler } = drawingSet(m, { date, foto }), P = projektOf(m);
-  return { pdf: await sheetsToPdf(ark, { title: `Tegningssæt – ${P.navn || P.adresse || "projekt"}`, author: P.tegner || "Jarvis", images, date }), ark, mangler };
+  const { ark, mangler } = drawingSet(m, { date, foto: kun ? [] : foto, kun }), P = projektOf(m);
+  return { pdf: await sheetsToPdf(ark, { title: `${kun === "ansoegning" ? "Byggeansøgning" : "Tegningssæt"} – ${P.navn || P.adresse || "projekt"}`, author: P.tegner || "Jarvis", images, date }), ark, mangler };
 }

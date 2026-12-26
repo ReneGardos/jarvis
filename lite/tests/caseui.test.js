@@ -71,3 +71,18 @@ test("rum-guide: dit valg styrer rumlisten og huset tegnes om", async () => {
   const lab = (houseFromDossier(d).model.labels || []).map((l) => String(l.text || l.navn || "")).join("|");
   assert.match(lab, /Kontor/); assert.ok(!/Bryggers/.test(lab));
 });
+
+test("rettelser til den åbne sag fanger ikke handlingsplaner, cases eller andre adresser", async () => {
+  const { isCaseFollowUp } = await import("../case-ui.js");
+  const sag = "Danmarksgade 31, 7430 Ikast";
+  assert.equal(isCaseFollowUp("lav en tilbygning på 25 m² mod syd", sag), true);
+  assert.equal(isCaseFollowUp("Gør stuen 1 meter længere", sag), true);
+  assert.equal(isCaseFollowUp("Lav en tilbygning på Danmarksgade 31, 7430 Ikast", sag), true);
+  // knappen "Handlingsplan" på en bolig-case (set 26/12: blev til "Kunne ikke rette sagen")
+  assert.equal(isCaseFollowUp("Lav en komplet handlingsplan for renoveringen af Brorsonsvej 9, 8600 Silkeborg (reno_plan): 250 m², opført 1967, energimærke D.", sag), false);
+  assert.equal(isCaseFollowUp("Lav en tilbygning på Brorsonsvej 9, 8600 Silkeborg", sag), false);       // en anden adresse
+  assert.equal(isCaseFollowUp("Lav en ejendomsmappe", sag), false);
+  assert.equal(isCaseFollowUp("lav en tilbygning mod syd?", sag), false);
+  assert.equal(isCaseFollowUp("lav en tilbygning mod syd", ""), false);                                  // ingen åben sag
+});
+

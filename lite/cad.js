@@ -227,6 +227,8 @@ export function facadeDXF(m, side) {
     const x0 = o.u, x1 = o.u + o.w, z0 = o.sill, z1 = o.sill + o.h, lay = o.type === "door" ? LAYERS.doors[0] : LAYERS.windows[0];
     s += dxfLine([x0, z0], [x1, z0], lay) + dxfLine([x1, z0], [x1, z1], lay) + dxfLine([x1, z1], [x0, z1], lay) + dxfLine([x0, z1], [x0, z0], lay);
   }
+  const N = m.noter?.["f:" + side];   // noter og mål, der er sat på facaden. Arket måler fra ydersiden, facade() fra væggenes midte
+  if (N?.length) { const t = (m.walls?.find((w) => w.type !== "int")?.thickness || 300) / 2, b = bounds(m), W = (side === "south" || side === "north" ? b.w : b.d) + 2 * t, o = (W - f.width) / 2, D = detaljeDXF({ detalje: N, lag: m.lag }), T = ([x, y]) => [x - o, y]; s = s.replace(dxfHeader(), dxfHeader(D.lag.map((l) => [l.navn, l.farve]))); for (const l of D.linjer) s += dxfLine(T(l.a), T(l.b), l.lag); for (const q of D.tekster) s += dxfText(q.x - o, q.y, q.h, q.t, q.lag); }
   return s + "0\nENDSEC\n0\nEOF\n";
 }
 
@@ -276,7 +278,7 @@ export function section(m, axis, frac = 0.5) {
     let gap = null; const along = t * g.len;
     for (const o of w.openings || []) if (Math.abs(o.pos - along) <= o.width / 2) { gap = { sill: o.sill || 0, h: o.height, type: o.type }; break; }
     // højde = væggens top over terræn; z0 = hvor den begynder (husets facade over en udestue begynder ved første dæk)
-    cuts.push({ u: hx - h0, th, height: (w.z0 || 0) + (w.h || H0), z0: w.z0 || 0, gap: w.z0 ? null : gap });
+    cuts.push({ u: hx - h0, th, ...(w.vt ? { vt: w.vt, type: w.type === "int" ? "int" : "ext", vende: axis === "x" ? !!w.vende === g.ny > 0 : !!w.vende === g.nx > 0 } : {}), height: (w.z0 || 0) + (w.h || H0), z0: w.z0 || 0, gap: w.z0 ? null : gap });
   }
   return { axis, pos, frac: f, h0, width, top, eave: H0, outline, cuts, slopesAcross, ridgeX };
 }

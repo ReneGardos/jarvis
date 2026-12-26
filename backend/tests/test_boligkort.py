@@ -99,3 +99,33 @@ def test_scan_never_waits_for_plandata_or_market_figures(monkeypatch):
     assert r["boliger"][0]["vurdering"]["score"] is not None and r["boliger"][0]["byggeret"]["kilde"] == "BR18-standard"
     assert any(f.startswith("lokalplaner: Plandata svarede ikke") for f in r["fejl"]) and any(f.startswith("markedstal") for f in r["fejl"])
 
+
+def test_quick_search_skips_local_plans_and_score_explains_the_discount_needed(monkeypatch):
+    import asyncio
+
+    from app.services import boligkort as BK
+    from app.services import property as P
+    calls = {"plan": 0}
+
+    async def geocode(q):
+        return {"lat": 56.17, "lon": 9.55, "adresse": "8600 Silkeborg", "kommune": "Silkeborg", "postnr": "8600"}
+
+    async def plan(*a, **k):
+        calls["plan"] += 1
+        return {}
+
+    async def market(*a, **k):
+        return {"m2_pris": 18000}
+    monkeypatch.setattr(P, "geocode", geocode)
+    monkeypatch.setattr(P, "plan_at", plan)
+    monkeypatch.setattr(P, "market", market)
+    boliger = [{"adresse": "Dyr 1, 8600 Silkeborg", "pris": 3_200_000, "boligareal": 120, "lat": 56.17, "lon": 9.55},
+               {"adresse": "Billig 2, 8600 Silkeborg", "pris": 1_300_000, "boligareal": 120, "lat": 56.17, "lon": 9.55}]
+    r = asyncio.new_event_loop().run_until_complete(BK.scan({"omraade": "8600 Silkeborg", "radius_m": 12000}, boliger, lokalplaner=False))
+    assert calls["plan"] == 0 and r["detalje"] == "hurtig" and not any(f.startswith("lokalplaner") for f in r["fejl"])
+    by = {b["adresse"][:3]: b["vurdering"] for b in r["boliger"]}
+    assert by["Dyr"]["fortjeneste"] < 0 and by["Dyr"]["afslag_pct"] > 0 and by["Dyr"]["maks_bud"] < 3_200_000
+    assert by["Bil"]["fortjeneste"] > 0 and by["Bil"]["afslag_pct"] == 0 and by["Bil"]["handelsomk"] > 0
+    r2 = asyncio.new_event_loop().run_until_complete(BK.scan({"omraade": "8600 Silkeborg", "radius_m": 12000}, boliger))
+    assert calls["plan"] >= 2 and r2["detalje"] == "detaljeret"
+

@@ -313,6 +313,21 @@ export function detectCaseIntent(text) {
   return { adresse: a[1].replace(/\s+/g, " ").replace(/\s*,\s*/g, ", ").trim(), purpose, annex: /tilbygning|byg(ge)?\s+til/i.test(t) ? { m2: m2 ? +m2[1] : 20, side } : null };
 }
 
+/** Er beskeden en rettelse til den åbne byggesag ("lav en tilbygning på 25 m² mod syd")? Ikke når den handler om noget andet
+ *  (handlingsplan, købscase, ejendomsmappe, cases i et område) eller nævner en anden adresse end sagens. Ren funktion. */
+export function isCaseFollowUp(text, caseAddr = "") {
+  const t = String(text || "").trim();
+  if (!caseAddr || /\?$/.test(t)) return false;
+  if (!/^(gør|flyt|tilføj|fjern|lav|byg|udvid|ændr|forlæng|forkort|skift|sæt|del|hæv|sænk)\b/i.test(t)) return false;
+  if (/handlingsplan|reno_plan|renovering(?:en|s)?\b|købs?\s*cases?|\bcases?\b|ejendomsmappe|forretningsplan|budget|faktura|mail|ansøgning til\b/i.test(t)) return false;
+  const pn = t.match(/\b[1-9]\d{3}\s+[A-ZÆØÅ]/);                         // en adresse med postnummer …
+  if (pn) {
+    const vej = (t.match(/([A-ZÆØÅ][\wæøåÆØÅ.-]+(?:\s[A-ZÆØÅa-zæøå][\wæøå.-]+)?\s+\d+[A-Za-z]?)\s*,/) || [])[1] || "";
+    if (!vej || !String(caseAddr).toLowerCase().includes(vej.toLowerCase())) return false;   // … som ikke er sagens
+  }
+  return true;
+}
+
 /** Vil brugeren have huset tegnet (uden at skrive adressen igen)? Ren funktion. */
 export function wantsHouseDrawing(text) {
   const t = String(text || "");

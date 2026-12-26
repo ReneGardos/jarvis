@@ -27,7 +27,7 @@ export function mergeLevel(m, k, edited) {
   const prev = m.levels?.[k] || {};
   const lv = { ...(prev.trappe ? { trappe: prev.trappe } : {}), ...(prev.floeje ? { floeje: prev.floeje } : {}), ext: same ? alle.map((w, i) => (lav(w) ? prev.ext?.[i] || [] : clone(eExt[ext.indexOf(w)].openings) || [])) : prev.ext, walls: clone((edited.walls || []).filter((w) => w.type === "int" && !w.naht)), labels: clone(edited.labels) || [], items: clone(edited.items) || [] };
   if (edited.detalje?.length) lv.detalje = clone(edited.detalje);
-  return { ...m, ...(edited.lag ? { lag: clone(edited.lag) } : {}), ...(edited.rev ? { rev: clone(edited.rev) } : {}), levels: { ...(m.levels || {}), [k]: lv } };
+  return { ...m, ...(edited.vtyper ? { vtyper: [...(m.vtyper || []).filter((t) => !edited.vtyper.some((q) => q.id === t.id)), ...clone(edited.vtyper)] } : {}), ...(edited.lag ? { lag: clone(edited.lag) } : {}), ...(edited.rev ? { rev: clone(edited.rev) } : {}), levels: { ...(m.levels || {}), [k]: lv } };
 }
 
 // Sæt en trappe i øvre plan samme sted som i stueplanet, så hullet i dækket passer
