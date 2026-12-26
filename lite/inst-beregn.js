@@ -31,7 +31,7 @@ export function varmetab(m, { year = m?.meta?.opfoert || 1975, vgv = year >= 201
 /** Ventetid på varmt vand ved hvert tapsted: rørets indhold divideret med vandstrømmen. Over 10 sekunder bør der være cirkulation. */
 export function ventetid(V) {
   const ud = [];
-  for (const l of V?.vand?.ledninger || []) { if (l.type !== "vv") continue; const q = V.vand.tapsteder.find((t) => t.navn === l.til && Math.hypot(t.x + 45 - l.pts.at(-1)[0], t.y + 45 - l.pts.at(-1)[1]) < 5) || V.vand.tapsteder.find((t) => t.navn === l.til); if (!q?.vv) continue; const L = (laengde(l.pts) / 1000) * 1.15, liter = L * (/18/.test(l.dim) ? 0.133 : 0.079), sek = r1(liter / q.vv); ud.push({ navn: q.navn, rum: q.rum, m: r1(L), liter: r1(liter), sek, ok: sek <= 10 }); }
+  for (const l of V?.vand?.ledninger || []) { if (l.type !== "vv") continue; const q = V.vand.tapsteder.find((t) => t.navn === l.til && Math.hypot(t.x + 45 - l.pts.at(-1)[0], t.y + 45 - l.pts.at(-1)[1]) < 5) || V.vand.tapsteder.find((t) => t.navn === l.til); if (!q?.vv) continue; const L = (laengde(l.pts) / 1000) * 1.15, id = { 15: 10, 18: 13, 22: 16, 28: 20 }[+(/^(\d+)/.exec(l.dim)?.[1] || 15)] || 10, liter = L * Math.PI * (id / 2) ** 2 / 1000, sek = r1(liter / q.vv); ud.push({ navn: q.navn, rum: q.rum, m: r1(L), liter: r1(liter), sek, ok: sek <= 10 }); }
   return ud;
 }
 
@@ -110,3 +110,81 @@ export function anbefalinger(m, { VT, V, vente = [], kloak, belastning } = {}) {
   if (belastning) add("El", `Hovedsikring 3 × ${belastning.hovedsikring} A, ${belastning.hpfi} HPFI type A`, `Forventet samtidig belastning er ${dk(belastning.samtidig_kW)} kW. Grupperne er fordelt jævnt på de tre faser.`, "Læg tomrør til carport eller indkørsel nu, så en ladeboks kan sættes op senere uden at grave. Overvej transientbeskyttelse i tavlen.");
   return ud;
 }
+
+// Overslagspriser inkl. materialer og montage, ekskl. moms (erfaringstal – få altid tilbud)
+const EL_PRIS = { stik: 900, bordstik: 1100, lampe: 900, afbryder: 750, kors: 950, data: 1200, roeg: 1100, udelampe: 1300, udestik: 1500, fast: 1200 };
+const EL_NAVN = { stik: "Stikkontakt med jord", bordstik: "Dobbelt stikkontakt over bordplade", lampe: "Lampeudtag i loft", afbryder: "Afbryder", kors: "Korrespondanceafbryder", data: "Data-/antenneudtag", roeg: "Røgalarm, 230 V med batteri", udelampe: "Udvendigt lampeudtag, IP44", udestik: "Udvendig stikkontakt, IP44", fast: "Fast tilslutning" };
+const sum = (rows) => ({ rows, total: rows.reduce((a, r) => a + r.beløb, 0) });
+/** Stykliste for el med overslag: hvert slags punkt, tavle, grupper, HPFI og kabler. → { rows: [{ post, mængde, enhed, pris, beløb }], total } */
+export function elStykliste(el, B = elBelastning(el)) {
+  const n = {}; for (const p of el.punkter) if (EL_PRIS[p.type]) n[p.type] = (n[p.type] || 0) + 1;
+  const rows = Object.entries(n).map(([t, a]) => ({ post: EL_NAVN[t], mængde: a, enhed: "stk", pris: EL_PRIS[t], beløb: a * EL_PRIS[t] })), tre = B.grupper.filter((g) => /^3×/.test(g.sikring)).length;
+  // kabel: fra tavlen til hvert punkt i lige linjer langs væggene, plus op og ned
+  const kabel = el.tavle ? Math.round(el.punkter.reduce((a, p) => a + (Math.abs(p.x - el.tavle.x) + Math.abs(p.y - el.tavle.y)) / 1000 * 0.45 + 1.5, 0)) : 0;
+  rows.push({ post: `Gruppetavle med ${B.grupper.length} grupper`, mængde: 1, enhed: "stk", pris: 9000 + B.grupper.length * 450, beløb: 9000 + B.grupper.length * 450 }, { post: "Fejlstrømsafbryder HPFI type A", mængde: B.hpfi, enhed: "stk", pris: 1800, beløb: B.hpfi * 1800 });
+  if (tre) rows.push({ post: "Tillæg, 400 V-tilslutning (komfur)", mængde: tre, enhed: "stk", pris: 1300, beløb: tre * 1300 });
+  if (kabel) rows.push({ post: "Installationskabel i rør, 1,5–2,5 mm²", mængde: kabel, enhed: "m", pris: 45, beløb: kabel * 45 });
+  return sum(rows);
+}
+/** Stykliste for vand og varme med overslag. */
+export function vvsStykliste(V) {
+  const t = V.vand.tapsteder.length, m = Math.round(V.vand.m.kv + V.vand.m.vv), g = V.varme.system === "gulv", A = Math.round(V.varme.rum.reduce((a, r) => a + r.areal, 0)), kr = V.varme.rum.reduce((a, r) => a + (r.kredse || 0), 0), rad = V.varme.punkter.filter((p) => p.type === "radiator").length;
+  const rows = [{ post: "Tapsted tilsluttet (ventiler, armaturtilslutning)", mængde: t, enhed: "stk", pris: 1800, beløb: t * 1800 }, { post: "Rør-i-rør PEX 15 mm, koldt og varmt", mængde: m, enhed: "m", pris: 160, beløb: m * 160 }, { post: "Fordelerrør til brugsvand med skab", mængde: 1, enhed: "stk", pris: 7500, beløb: 7500 }, { post: "Stikledning Ø32 PE i jord", mængde: Math.max(1, Math.round(V.vand.m.stik)), enhed: "m", pris: 900, beløb: Math.max(1, Math.round(V.vand.m.stik)) * 900 }];
+  if (g) rows.push({ post: "Gulvvarmeslange 16 mm, udlagt", mængde: Math.round(V.varme.m), enhed: "m", pris: 55, beløb: Math.round(V.varme.m) * 55 }, { post: `Gulvvarmefordeler med ${kr} kredse, styring og rumtermostater`, mængde: 1, enhed: "stk", pris: 8000 + kr * 1400, beløb: 8000 + kr * 1400 });
+  else rows.push({ post: "Radiator med termostatventil, monteret", mængde: rad, enhed: "stk", pris: 4200, beløb: rad * 4200 }, { post: "Varmerør, frem og retur", mængde: Math.round(V.varme.m), enhed: "m", pris: 220, beløb: Math.round(V.varme.m) * 220 });
+  void A; return sum(rows);
+}
+
+const PEX_ID = { 15: 10, 18: 13, 22: 16, 28: 20 };
+/**
+ * Hastighed og trykfald i ledningen til hvert tapsted (det største af koldt og varmt): Darcy-Weisbach med glat rør (Blasius),
+ * vand ved 10 °C, 30 % tillæg for bøjninger og ventiler. → [{ nr, navn, rum, dim, ls, m, v (m/s), kPa }], og det største tryktab.
+ */
+export function vandTryk(V) {
+  const rows = []; for (const q of V?.vand?.tapsteder || []) { const l = V.vand.ledninger.find((x) => x.nr === q.nr && x.type === (q.vv > q.kv ? "vv" : "kv")) || V.vand.ledninger.find((x) => x.nr === q.nr); if (!l) continue;
+    const d = (PEX_ID[+(/^(\d+)/.exec(l.dim)?.[1])] || 10) / 1000, ls = Math.max(q.kv, q.vv), L = (laengde(l.pts) / 1000) * 1.15, v = ls / 1000 / (Math.PI * (d / 2) ** 2), Re = (v * d) / 1.3e-6, lam = Re > 2300 ? 0.316 / Re ** 0.25 : 64 / Math.max(1, Re), dp = ((lam * L) / d) * 500 * v * v * 1.3;
+    rows.push({ nr: q.nr, navn: q.navn, rum: q.rum, dim: l.dim, ls, m: r1(L), v: Math.round(v * 100) / 100, kPa: r1(dp / 1000) }); }
+  return { rows, maks: rows.reduce((a, r) => (r.kPa > (a?.kPa ?? -1) ? r : a), null), note: "Hastigheden holdes på højst 2 m/s. Trykfaldet gælder rørene fra fordelerrøret; forsyningens tryk og måleren kommer oveni og regnes af VVS-installatøren." };
+}
+/**
+ * Tryktab i ventilationskanalerne ad vejen fra aggregatet til hver ventil: friktion i spirorør (λ = 0,02), 25 % tillæg for bøjninger og afgreninger,
+ * 30 Pa i ventilen og 15 Pa i lyddæmperen. → { indbl: { Pa, til }, udsug: { Pa, til }, rows }
+ */
+export function ventTryk(v) {
+  if (!v?.aggregat || !v.kanaler?.length) return null; const R = (k) => { const d = k.dim / 1000, w = k.ls / 1000 / (Math.PI * (d / 2) ** 2), L = Math.hypot(k.pts[1][0] - k.pts[0][0], k.pts[1][1] - k.pts[0][1]) / 1000; return ((0.02 * L) / d) * 0.6 * w * w; }, rows = [];
+  for (const p of v.punkter) { const stik = v.kanaler.find((k) => k.art === p.type && !k.hoved && Math.abs(k.pts[0][0] - p.x) < 5 && k.til === p.navn), hoved = v.kanaler.filter((k) => k.art === p.type && k.hoved && !k.ude && Math.min(k.pts[0][0], k.pts[1][0]) >= Math.min(p.x, v.aggregat.x) - 5 && Math.max(k.pts[0][0], k.pts[1][0]) <= Math.max(p.x, v.aggregat.x) + 5); if (!stik && !hoved.length) continue;
+    rows.push({ art: p.type, til: p.navn, ls: p.ls, Pa: Math.round(((stik ? R(stik) : 0) + hoved.reduce((a, k) => a + R(k), 0)) * 1.25 + 30 + 15) }); }
+  const maks = (art) => rows.filter((r) => r.art === art).reduce((a, r) => (r.Pa > (a?.Pa ?? -1) ? r : a), null);
+  return { rows, indbl: maks("indbl"), udsug: maks("udsug"), note: "Tryktabet i kanalerne ad den længste vej. Aggregatets eget tryktab, indtag og afkast kommer oveni; montøren indregulerer anlægget." };
+}
+
+/**
+ * Normaldetaljer for kloakken i 1:20, tegnet i mm med husets egne koter: ledningsgrav, rensebrønd, faskine og gennemføring i fundamentet.
+ * Lagene følger almindelig udførelse (udjævningslag 100 mm, omkringfyldning til 100 mm over røret). → SVG eller "".
+ */
+export function kloakDetaljerSVG(k, { del = 0 } = {}) {
+  if (!k?.koter) return ""; const R = k.broende.find((b) => b.type === "rensebroend"), F = k.faskine, fb = k.broende.find((b) => b.type === "faskine"), tk = k.koter.terraen, mm = (kote) => Math.round((tk - kote) * 1000), fmm = fb ? Math.round(((fb.dk ?? tk) - fb.bk) * 1000) : 0, s = [], fs = 72;
+  const T = (x, y, t, o = {}) => `<text x="${x}" y="${y}" font-size="${o.size || fs}"${o.bold ? ' font-weight="700"' : ""}${o.anchor ? ` text-anchor="${o.anchor}"` : ""} fill="${o.fill || "#111"}">${esc(t)}</text>`, box = (x, y, w, h, f, st = "#111", sw = 6, ex = "") => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" stroke="${st}" stroke-width="${sw}"${ex}/>`, led = (x1, y1, x2, y2, t) => `<polyline points="${x1},${y1} ${x2},${y2} ${x2 + 60},${y2}" fill="none" stroke="#555" stroke-width="3"/><circle cx="${x1}" cy="${y1}" r="9" fill="#111"/>${T(x2 + 80, y2 + fs * 0.35, t)}`, jord = "#efe6d2";
+  // 1. Ledningsgrav
+  const d1 = R ? mm(R.bk) : 1200, g0 = 0, gw = 700, rc = d1 - 55; s.push(T(g0, -140, "1. Ledningsgrav", { bold: true, size: 70 }), box(g0 - 350, 0, gw + 700, d1 + 250, jord, "none", 0), `<line x1="${g0 - 350}" y1="0" x2="${g0 + gw + 350}" y2="0" stroke="#5b4b33" stroke-width="10"/>`,
+    box(g0, 0, gw, 200, "#b9a37a", "#111", 4), box(g0, 200, gw, rc - 55 - 100 - 200, "#e3d3ae", "#111", 4), box(g0, rc - 155, gw, 310, "#f6edb0", "#111", 4), box(g0, d1, gw, 100, "#d9d9d4", "#111", 4), `<circle cx="${g0 + gw / 2}" cy="${rc}" r="55" fill="#fff" stroke="#8a5a2b" stroke-width="12"/>`,
+    led(g0 + gw - 120, 100, g0 + gw + 120, 100, "Muld 200 mm"), led(g0 + gw - 120, (200 + rc - 155) / 2, g0 + gw + 120, (200 + rc - 155) / 2, "Tilfyldning, opgravet jord uden sten, komprimeret i lag"), led(g0 + gw - 120, rc - 60, g0 + gw + 120, rc - 60, "Omkringfyldning, sand/grus til 100 mm over røret"), led(g0 + gw / 2 + 40, rc, g0 + gw + 120, rc + 70, "Afløbsrør Ø110 PVC/PP, fald 20 ‰"), led(g0 + gw - 120, d1 + 50, g0 + gw + 120, d1 + 190, "Udjævningslag 100 mm sand"),
+    T(g0, d1 + 330, `Bundkote ${kt(R ? R.bk : tk - 1.2)} ved rensebrønden · dybde ${dk(d1 / 1000, 2)} m · gravens bredde ca. 0,7 m`, { fill: "#444" }));
+  // 2. Rensebrønd
+  const x2 = 3300, bw = 315; s.push(T(x2 - 300, -140, `2. Rensebrønd ${R?.nr || ""} Ø315`, { bold: true, size: 70 }), box(x2 - 500, 0, 1300, d1 + 250, jord, "none", 0), `<line x1="${x2 - 500}" y1="0" x2="${x2 + 800}" y2="0" stroke="#5b4b33" stroke-width="10"/>`, box(x2, 0, bw, d1 + 60, "#fff", "#111", 8), box(x2 - 60, -30, bw + 120, 60, "#444", "#111", 4), box(x2 - 500, d1 - 110, 500, 110, "#fff", "#8a5a2b", 8), box(x2 + bw, d1 - 100, 485, 110, "#fff", "#8a5a2b", 8), box(x2 - 150, d1 + 60, bw + 300, 100, "#d9d9d4", "#111", 4),
+    led(x2 + bw / 2, -10, x2 + bw + 200, -90, `Dæksel, kote ${kt(R?.dk ?? tk)} (terræn)`), led(x2 + bw / 2, d1 / 2, x2 + bw + 200, d1 / 2, "Opføringsrør Ø315, glat"), led(x2 + bw + 240, d1 - 45, x2 + bw + 330, d1 - 230, `Udløb Ø110, bundkote ${kt(R?.bk ?? 0)}`), led(x2 + bw / 2, d1 + 110, x2 + bw + 200, d1 + 200, "Brøndbund med gennemløb på 100 mm komprimeret sand"));
+  const skift = s.length;
+  // 3. Faskine
+  if (F && fb) { const x3 = 6500, top = fmm - 110, fw = F.b * 1000, fh = F.h * 1000; s.push(T(x3 - 300, -140, `3. Faskine ${dk(F.vol)} m³ (tværsnit)`, { bold: true, size: 70 }), box(x3 - 500, 0, fw + 1000, top + fh + 300, jord, "none", 0), `<line x1="${x3 - 500}" y1="0" x2="${x3 + fw + 500}" y2="0" stroke="#5b4b33" stroke-width="10"/>`, box(x3, top, fw, fh, "#dbeafe", "#1f6fb2", 8, ' stroke-dasharray="40 24"'));
+    for (let i = 1; i < Math.round(F.h / 0.4); i++) s.push(`<line x1="${x3}" y1="${top + i * 400}" x2="${x3 + fw}" y2="${top + i * 400}" stroke="#1f6fb2" stroke-width="4"/>`); for (let i = 1; i < Math.round(fw / 500); i++) s.push(`<line x1="${x3 + i * 500}" y1="${top}" x2="${x3 + i * 500}" y2="${top + fh}" stroke="#1f6fb2" stroke-width="4"/>`);
+    s.push(box(x3 - 500, top, 500, 110, "#fff", "#1f6fb2", 8), led(x3 + fw - 150, top + fh / 2, x3 + fw + 200, top + fh / 2, `Regnvandskassetter ${dk(F.l)} × ${dk(F.b)} × ${dk(F.h)} m, 95 % hulrum`), led(x3 + fw - 20, top + 40, x3 + fw + 200, top - 110, "Geotekstil hele vejen rundt"), led(x3 - 250, top + 55, x3 + fw + 200, top + fh + 130, `Indløb Ø110, bundkote ${kt(fb.bk)}`), led(x3 + fw / 2, top / 2, x3 + fw + 200, top / 2 - 60, `Jorddækning ${dk(top / 1000, 2)} m`), T(x3 - 300, top + fh + 380, `Mindst 5 m fra huset og 2 m fra skel. Bunden skal ligge over grundvandet.`, { fill: "#444" })); }
+  // 4. Gennemføring
+  const G = k.gennem?.[0]; if (G) { const x4 = F && fb ? 11200 : 6500, gy = mm(G.bk) - 55; s.push(T(x4 - 300, -470, "4. Gennemføring i fundament", { bold: true, size: 70 }), box(x4 - 400, 0, 1500, 1250, jord, "none", 0), box(x4 + 300, -350, 300, 200, "#bdbdb8", "#111", 6), box(x4 + 300, -150, 300, 900, "#bdbdb8", "#111", 6), box(x4 + 180, 750, 540, 250, "#cfcfcb", "#111", 6), box(x4 + 600, -150, 500, 100, "#cfcfcb", "#111", 6), box(x4 + 600, -50, 500, 250, "#f5e9a8", "#111", 4), `<line x1="${x4 - 400}" y1="0" x2="${x4 + 300}" y2="0" stroke="#5b4b33" stroke-width="10"/>`,
+    box(x4 + 280, gy - 85, 340, 170, "#fff", "#555", 6), box(x4 - 400, gy - 55, 1500, 110, "#fff", "#8a5a2b", 8), led(x4 + 450, gy - 80, x4 + 1250, gy - 260, "Føringsrør Ø160 støbt i, fuget elastisk"), led(x4 + 900, gy, x4 + 1250, gy + 20, `Afløb Ø110, bundkote ${kt(G.bk)}`), led(x4 + 450, 300, x4 + 1250, 300, "Sokkel og fundament"), led(x4 + 850, -100, x4 + 1250, -200, "Terrændæk, gulv ±0,00"), led(x4 + 850, 80, x4 + 1250, -60 + 140, "Isolering")); }
+  const W = (G ? (F && fb ? 11200 : 6500) + 3000 : F && fb ? 10800 : 6500), Hh = Math.max(d1, F && fb ? fmm + F.h * 1000 : 0) + 450, x0 = del === 2 ? 5900 : -450, vw = del === 1 ? 6350 : W - x0, vh = (del === 1 ? d1 + 500 : Hh) + 650, krop = del === 1 ? s.slice(0, skift) : del === 2 ? s.slice(skift) : s;
+  if (del === 2 && !krop.length) return "";
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} -650 ${vw} ${vh}" font-family="Helvetica,Arial,sans-serif" role="img" aria-label="Normaldetaljer for kloak"><rect x="${x0}" y="-650" width="${vw}" height="${vh}" fill="#fff"/>${krop.join("")}</svg>`;
+}
+
+/** Normaldetaljerne delt i to tegninger (grav og brønd · faskine og gennemføring), så de kan stå i 1:25 på et A3-ark. */
+export const kloakDetaljeDele = (k) => [kloakDetaljerSVG(k, { del: 1 }), kloakDetaljerSVG(k, { del: 2 })].filter(Boolean);
