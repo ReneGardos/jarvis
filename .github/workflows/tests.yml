@@ -215,6 +215,8 @@ jobs:
         run: |
           pip install playwright==1.49.1 pillow pypdf
           python -m playwright install --with-deps chromium
+      - name: Design i Tegning – forslag på eget hus, flere materialer, farver, detaljer, ét vindue ad gangen (telefon, iPad, computer)
+        run: python lite/tests/design_ui.py
       - name: Teknik – billede, undersøgelse, dele, 3D, fejl og viden (telefon, iPad og computer)
         run: python lite/tests/teknik_ui.py
       - name: Konti med et login (Google, GitHub, flere konti)
