@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 PAIR_TTL = timedelta(minutes=10)
-MAC_LATEST = "1.7.0"            # nyeste Jarvis til Mac (mac/jarvis_mac/__init__.py) – hjælperen opdaterer sig selv hertil
+MAC_LATEST = "1.7.1"            # nyeste Jarvis til Mac (mac/jarvis_mac/__init__.py) – hjælperen opdaterer sig selv hertil
 # Til hjælpere fra før selvopdatering (1.4/1.5): hent koden, installér og genstart – via deres "shell"-handling (brugerens tryk)
 LEGACY_UPDATE_CMD = ('cd "$HOME/jarvis" && git pull --ff-only -q && "$HOME/.jarvis-mac/venv/bin/pip" install --quiet --upgrade ./mac '
                      '&& (sleep 2; launchctl kickstart -k "gui/$(id -u)/dk.jarvis.mac") >/dev/null 2>&1 &')

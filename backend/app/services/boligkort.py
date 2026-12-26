@@ -137,7 +137,10 @@ def score_listing(x: dict, m2pris: float, rest_m2: float | None = None, maal_mar
         why.append("byggeår og energimærke ukendt – renoveringen er et gæt")
     if std > 1.001:
         why.append(f"sælges ca. {(std - 1) * 100:.0f} % over områdets snit som nyrenoveret (antagelse)")
-    return {"score": round(max(0, min(100, pts))), "vaerdi_nu": round(vaerdi_nu), "rabat_pct": round(rabat * 100, 1), "renovering": round(reno),
+    maks = round(max(0, maks_bud) / 5000) * 5000
+    return {"handelsomk": round((pris + salg) * OMK_PCT / 2), "tilbyg_pris": round(tilbyg * TILBYG_M2),
+            "afslag_pct": round(max(0.0, (pris - maks) / pris * 100), 1),          # afslag der skal til for at nå mål-marginen
+            "score": round(max(0, min(100, pts))), "vaerdi_nu": round(vaerdi_nu), "rabat_pct": round(rabat * 100, 1), "renovering": round(reno),
             "tilbyg_m2": round(tilbyg), "standard": round(std, 3), "salgspris": round(salg), "fortjeneste": round(fortjeneste), "margin_pct": round(margin, 1),
             "maks_bud": round(max(0, maks_bud) / 5000) * 5000, "hvorfor": why}
 
@@ -215,7 +218,8 @@ PLAN_WAIT = 8             # sekunder pr. lokalplan-opslag
 PLAN_BUDGET = 60          # sekunder i alt til lokalplaner
 
 
-async def scan(area: dict, listings: list[dict] | None = None, kategori: str = "hus", maal_margin: float = 15, max_pris: float = 0) -> dict:
+async def scan(area: dict, listings: list[dict] | None = None, kategori: str = "hus", maal_margin: float = 15, max_pris: float = 0,
+               lokalplaner: bool = True) -> dict:
     from app.services import property as P
     area = clean_area(area)
     errs: list[str] = []
@@ -260,9 +264,9 @@ async def scan(area: dict, listings: list[dict] | None = None, kategori: str = "
     # Lokalplaner (Plandata) er rart at have, men må aldrig holde gennemgangen hen: ét prøveopslag først – svarer Plandata
     # ikke, regnes alle boliger med BR18's standard-byggeret. Derefter højst PLAN_WAIT sek. pr. opslag og PLAN_BUDGET i alt.
     import time
-    plan_ok = True
+    plan_ok = bool(lokalplaner)            # hurtig søgning: ingen lokalplan-opslag
     first = next((g for g in geos if g), None)
-    if first:
+    if first and plan_ok:
         try:
             await asyncio.wait_for(P.plan_at(first["lat"], first["lon"]), PLAN_WAIT)
         except Exception as e:  # noqa: BLE001 – også timeout
@@ -308,6 +312,7 @@ async def scan(area: dict, listings: list[dict] | None = None, kategori: str = "
         logging.getLogger("jarvis.bolig").info("area-scan færdig %s: %s", area.get("navn") or kom, "; ".join(errs)[:500])
     ranked = rank([r for r in inner if not r.get("fejl")])
     return {"omraade": area, "kommune": kom, "marked": mk, "m2pris": m2pris, "m2pris_kilde": m2kilde, "boliger": ranked,
+            "detalje": "detaljeret" if lokalplaner else "hurtig", "maal_margin": maal_margin,
             "ikke_fundet": [r.get("adresse") for r in inner if r.get("fejl")], "uden_for": sum(1 for r in res if r is None),
             "fejl": errs, "kilde": "Plandata.dk, Finans Danmark/Danmarks Statistik, OpenStreetMap"}
 
