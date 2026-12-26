@@ -296,6 +296,15 @@ export const apps = {
   push: (repo, files, del = [], message = "") => api(`/api/apps/${repoPath(repo)}/push`, { method: "POST", body: { files, delete: del, message }, ...SLOW }),
 };
 
+// Beskeder fra kontaktformularer på dine udgivne hjemmesider
+export const siteforms = {
+  list: () => api("/api/siteforms"),
+  create: (name) => api("/api/siteforms", { method: "POST", body: { name } }),
+  read: (id) => api(`/api/siteforms/${encodeURIComponent(id)}/read`, { method: "POST" }),
+  remove: (id) => api(`/api/siteforms/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  removeMessage: (id, mid) => api(`/api/siteforms/${encodeURIComponent(id)}/messages/${encodeURIComponent(mid)}`, { method: "DELETE" }),
+};
+
 // Selvudvikling: Jarvis ændrer sin egen kode på en gren med en pull request. Kald kan tage et par minutter.
 export const selfdev = {
   list: () => api("/api/selfdev"),
