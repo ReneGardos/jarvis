@@ -1,5 +1,12 @@
 # Changelog
 
+## Server – Jarvis udvikler sig selv bedre
+- **Tænker sig om:** den gratis model, der skriver koden, får nu lov at tænke grundigt, før den svarer. Den stærkere Gemini Flash (ca. 20 gratis kald i døgnet) gemmes til selve koden og gennemgangen, og Jarvis bygger sine egne idéer om formiddagen, når kvoten er frisk. Loggen viser, hvilken model der skrev ændringen.
+- **Finder selv rundt i koden:** søger efter de rigtige steder, før den retter, i stedet for at gætte på filnavne.
+- **Bedre idéer:** finder fem, lader et ekstra par øjne vælge den bedste (eller sige nej til dem alle), ved hvad der allerede findes, og husker, hvad du har udgivet og afvist.
+- **Lærer af sine fejl:** det, gennemgangen finder, følger med til næste forsøg.
+- En model, der svarer for langsomt, prøves ikke igen i samme omgang (før kunne det bruge al tiden).
+
 ## App v423 – Tegning: vægtyper lag for lag, som i Revit
 - **52 færdige vægge** med materialer, isolering, tykkelse, U-værdi, vægt og cirkapris: hulmur, træskelet, beton, kælder, ældre mure, skillevægge, vådrum, lydvægge, lejlighedsskel og bærende vægge.
 - **Hver væg kan have sin egen type.** Tryk på væggen → Vægtype. Ret materialer og mål lag for lag, og brug den på én væg, alle eller i andre tegninger.
