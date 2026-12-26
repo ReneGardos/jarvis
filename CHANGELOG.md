@@ -4,6 +4,9 @@
 - **Nabohuse i 3D:** vælg Sted → Luftfoto, så står naboernes huse om dit hus med det rigtige omrids. Tagfarven måles på fotoet; højde og tagform er et skøn, når kortet ikke kender dem.
 - **Skygger fra naboen** tæller med i soltimer og ses i 3D.
 - **Arkitektmodel med luftfoto:** fotoet bliver en svag grå tegning under den hvide model.
+- **Endnu mere virkelighed i 3D:** rigtige græsstrå i plænen, marker og levende hegn ud mod horisonten, blå himmel med skyer, og ruder, der spejler haven.
+- **Murværk og dør:** fuger ses også på gavle set skråt, stenene har mere spil og er mørkere ved jorden, og yderdøren har brædder.
+- **Telefoner** får færre strå, så det bliver ved med at være hurtigt.
 - Omridsene kommer fra OpenStreetMap og gemmes på enheden. Kan slås fra under Sted.
 
 ## App v435 – Tegning: priser, arbejdstegninger og komponenter i BIM

@@ -10,13 +10,13 @@ const JORD = -150, TYK = 1100, rnd = (n) => { const x = Math.sin(n * 91.7 + 3.1)
 const froeAf = (id) => [...String(id)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7);
 
 /** Jordens materiale. */
-export function jordMat(THREE, slags) {
+export function jordMat(THREE, slags, mark = "") {
   if (slags === "mark") return painted(THREE, "mark", 0xb59a55, `float w = fwidth(p.x) + fwidth(p.y), n = 1.0 - smoothstep(30.0, 160.0, w), a = rl(p / 6000.0), s = rl(vec2(p.x / 26.0, p.y / 90.0)), r = 0.5 + 0.5 * sin(p.x / 125.0 * 3.14159);
   c *= 0.78 + 0.34 * a; c *= 1.0 + ((s - 0.5) * 0.6 + (r - 0.5) * 0.3) * n; c = mix(c, c * vec3(0.78, 1.0, 0.62), smoothstep(0.45, 0.8, rl(p / 9000.0 + 4.0)) * 0.6); gH = (s * 60.0 + r * 40.0) * n;`, { roughness: 1, envMapIntensity: 0.3 });
   if (slags === "sand") return painted(THREE, "sand", 0xd9c49a, `float w = fwidth(p.x) + fwidth(p.y), n = 1.0 - smoothstep(20.0, 120.0, w), b = rl(p / vec2(900.0, 160.0) + rl(p / 1500.0) * 2.0); c *= 0.9 + 0.16 * rl(p / 4200.0) + 0.1 * (rl(p / 9.0) - 0.5) * n; gH = (b * 34.0 + rl(p / 14.0) * 3.0) * n + rl(p / 2600.0) * 160.0;`, { roughness: 1, envMapIntensity: 0.35 });
   if (slags === "sne") return painted(THREE, "sne", 0xeef2f7, `float w = fwidth(p.x) + fwidth(p.y); gH = rl(p / 2200.0) * 220.0 + rl(p / 500.0) * 40.0 + rl(p / 30.0) * 5.0 * (1.0 - smoothstep(20.0, 90.0, w)); c *= 0.97 + 0.04 * rl(p / 1800.0);`, { roughness: 0.75, envMapIntensity: 0.4 });
   if (slags === "fliser") return paving(THREE, 0xa9a6a0);
-  return grass(THREE);
+  return grass(THREE, mark);
 }
 const jordlag = (THREE) => painted(THREE, "jordlag", 0x6b4f38, `float a = rl(vec2((p.x + p.y) / 900.0, vWP.y / 120.0)), s = rl(vec2((p.x + p.y) / 60.0, vWP.y / 50.0)); c *= 0.7 + 0.5 * a; c = mix(c, vec3(0.30, 0.25, 0.17), step(0.78, s) * 0.5); c = mix(c, vec3(0.10, 0.075, 0.045), smoothstep(-330.0, -230.0, vWP.y)); gH = s * 30.0;`, { roughness: 1 });
 
@@ -144,7 +144,7 @@ export function fotosAf(m) { const f = m.site?.frame, s = m.site?.foto; if (!f?.
 export function bygOmgivelser(v) {
   const { THREE, scene, m, clips } = v, O = omgOf(m), P = grundOf(m), lav = bygger(THREE), objs = [], ting = new Map(), flad = O.grund || O.stil !== "virkelig", cx = (v.b.minX + v.b.maxX) / 2, cz = -(v.b.minY + v.b.maxY) / 2;
   const jord = (o) => { o.userData.jord = true; return ind(o); }, ind = (o) => { giStil(THREE, o, O.stil, clips); scene.add(o); objs.push(o); return o; };
-  const under = O.v === "frit" ? O.under : "graes", top = jordMat(THREE, under);
+  const under = O.v === "frit" ? O.under : "graes", top = jordMat(THREE, under, v.mark);
   const form = new THREE.Shape(P.map(([x, y]) => new THREE.Vector2(x, y)));
   // Jorden: den store flade, eller papir med skygge under en udskåret grund
   let ground;

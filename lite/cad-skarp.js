@@ -14,11 +14,11 @@ export function lysproeve(i) {
 let langsomTil = 0;   // huskes på tværs af tegninger, så en langsom enhed ikke prøver igen ved hver ændring; efter et minut prøves der igen
 
 import { varmOp } from "./scene-saml.js";
-export function skarp(THREE, renderer, scene, cam, { sun, hemi, optaget = () => false, inde = () => false, lofter = [], rum = null, efter = () => {}, lag = 72 }) {
+export function skarp(THREE, renderer, scene, cam, { sun, hemi, optaget = () => false, inde = () => false, lofter = [], rum = null, efter = () => {}, lag = 72, kraft = 1 }) {
   const Q = new THREE.PlaneGeometry(2, 2), qs = new THREE.Scene(), qc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const V = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
   const laeg = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, a: { value: 1 } }, vertexShader: V, fragmentShader: "uniform sampler2D t; uniform float a; varying vec2 vUv; void main(){ gl_FragColor = vec4(min(texture2D(t, vUv).rgb, vec3(12.0)), a); }", transparent: true, depthTest: false, depthWrite: false, toneMapped: false });
-  const vis = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, l: { value: null }, k: { value: 1 } }, vertexShader: V, fragmentShader: "uniform sampler2D t, l; uniform float k; varying vec2 vUv; void main(){ gl_FragColor = vec4(mix(texture2D(l, vUv).rgb, texture2D(t, vUv).rgb, k), 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}", depthTest: false, depthWrite: false });
+  const vis = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, l: { value: null }, k: { value: 1 }, kraft: { value: kraft } }, vertexShader: V, fragmentShader: "uniform sampler2D t, l; uniform float k, kraft; varying vec2 vUv; void main(){ gl_FragColor = vec4(mix(texture2D(l, vUv).rgb, texture2D(t, vUv).rgb, k), 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n vec3 c = gl_FragColor.rgb; c = mix(c, c * c * (3.0 - 2.0 * c), 0.30 * kraft); float g = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(g), c, 1.0 + 0.05 * kraft); c *= mix(vec3(0.985, 1.0, 1.02), vec3(1.02, 1.0, 0.975), smoothstep(0.15, 0.8, g)); vec2 q = vUv - 0.5; c *= 1.0 - 0.22 * kraft * dot(q, q); gl_FragColor.rgb = mix(gl_FragColor.rgb, c, k);\n}", depthTest: false, depthWrite: false });
   const quad = new THREE.Mesh(Q, laeg); quad.frustumCulled = false; qs.add(quad);
   let maal = null, uret = 0, raf = 0, n = 0, doed = false, flyttet = false, W = 0, H = 0;
   const stop = () => { clearTimeout(uret); cancelAnimationFrame(raf); uret = raf = 0; n = 0; };
@@ -33,10 +33,10 @@ export function skarp(THREE, renderer, scene, cam, { sun, hemi, optaget = () => 
   const etLag = (i) => {
     const p = lysproeve(i), pos = sun.position.clone(), farve = sun.color.clone(), si = sun.intensity, hi = hemi.intensity, m = sun.target.position, r = pos.distanceTo(m), I = inde(), ri = rum?.intensity || 0; let skjult = [];
     if (p.sol) { const ud = pos.clone().sub(m).normalize(), s1 = new THREE.Vector3(-ud.z, 0, ud.x).normalize(), s2 = ud.clone().cross(s1); sun.position.addScaledVector(s1, p.x * r * 0.022).addScaledVector(s2, p.y * r * 0.022); sun.intensity = si * p.vaegt; }
-    else { const y = I ? 0.28 + 0.72 * p.d[1] : p.d[1], f = Math.sqrt((1 - y * y) / Math.max(1e-6, 1 - p.d[1] ** 2)); sun.position.set(m.x + p.d[0] * f * r, m.y + y * r, m.z + p.d[2] * f * r); sun.color.copy(hemi.color); sun.intensity = hi * (I ? 7 : 1.55) * p.vaegt;
+    else { const y = I ? 0.28 + 0.72 * p.d[1] : p.d[1], f = Math.sqrt((1 - y * y) / Math.max(1e-6, 1 - p.d[1] ** 2)); sun.position.set(m.x + p.d[0] * f * r, m.y + y * r, m.z + p.d[2] * f * r); sun.color.copy(hemi.color); sun.intensity = hi * (I ? 7 : 1.62) * p.vaegt;
       if (I) { skjult = lofter.filter((o) => o.castShadow); skjult.forEach((o) => (o.castShadow = false)); sun.color.set(0xfff6ea); } }   // indenfor falder det bløde lys fra hele loftet, så møbler og hjørner får dybde
     if (I) rum.intensity = ri * 0.3;
-    hemi.intensity = hi * 0.22;
+    hemi.intensity = hi * 0.15;
     cam.setViewOffset(W, H, halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5, W, H);
     renderer.shadowMap.needsUpdate = flyttet = true;   // lyset står et nyt sted i hvert lag, så skyggerne skal regnes om (det levende billede gemmer dem ellers)
     renderer.setRenderTarget(maal[2]); renderer.render(scene, cam); renderer.setRenderTarget(null);
