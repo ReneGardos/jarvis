@@ -1,5 +1,31 @@
 # Changelog
 
+## v418 – Teknik: genkend, forstå og reparér ting
+
+- **Ny side: Teknik.** Tag et billede, optag en video, eller tilføj en manual eller CAD-fil. Jarvis genkender tingen, finder dokumentation, beskriver delene, forklarer hvordan den virker, og husker det hele.
+- **Ærlig genkendelse:** sikkerheden regnes ud fra beviser (læst typeskilt, mærke, dokumentation). Et gæt ud fra udseendet bliver aldrig til "Genkendt". Mangler der noget, siger Jarvis, hvilket billede der hjælper.
+- **Hver oplysning har status og kilde:** efterprøvet, fra fabrikanten, flere kilder, én kilde, oplyst af dig, AI-antagelse eller forældet. Delnumre og specifikationer uden kilde vises ikke.
+- **Fejlfinding:** mulige årsager, hvordan de skelnes, og en reparationsplan. Kun en kontrol, du selv har udført, kan gøre en fejl "Bekræftet". El, gas, kølemiddel, bærende dele og bremser henvises til en fagmand.
+- **3D og CAD:** STL og OBJ kan drejes, skilles ad og måles. STEP, DXF, IFC og FreeCAD læses for dele, samling og mål.
+- **Genbrug:** et kendt produkt søges ikke igen, tidligere reparationer tæller med, og chatten kan slå den tekniske viden op. Virker på alle dine enheder.
+
+## Boligcases: tryk ind på hver case, hurtig eller detaljeret søgning, tabscases for sig (app v417)
+
+- **Tryk på en bolig** for at se hele regnestykket: udbudspris, værdi i dag, renovering, handelsomkostninger, salgspris, fortjeneste, margin og maks. bud. Derunder fakta, byggeret, link til annoncen og knapperne Regn casen, Handlingsplan og Ejendomsdata.
+- **Cases med fortjeneste står øverst.** Boliger uden fortjeneste ved udbudsprisen er samlet for sig og viser, hvor meget afslag de kræver.
+- **Kort eller Detaljeret visning** med ét tryk (huskes).
+- **Hurtig eller detaljeret søgning:** hurtig gennemgår de 30 billigste uden lokalplaner, detaljeret de 60 billigste med lokalplaner. Sig "hurtigt overblik over cases i …", eller vælg det på Bolig → Kort.
+- Rettet: knappen Handlingsplan blev opfanget som en rettelse til en åben byggesag ("Kunne ikke rette sagen"). "Regn casen" virker nu også i chatten.
+
+## App v416 – Tegning: vælg flere, som det skal være – og noter og mål på snit og facader
+- **Vælg flere:** hold fingeren nede på en ting, eller tryk på ＋ ved det valgte. Tryk så på resten, eller træk en ramme. På computer: Shift + klik og Ctrl + A.
+- Panelet er nu en smal bjælke, så planen kan ses, mens man vælger. Før dækkede det halvdelen.
+- **Døre og vinduer** kan vælges, flyttes, slettes og rettes sammen. Et tryk på et møbel vælger møblet og ikke væggen ved siden af.
+- **Træk det valgte** direkte. Vægge, der støder op, strækkes med, så rummene bliver ved med at være lukkede.
+- Under Mere: alle ydervægge, indervægge, døre, vinduer eller møbler, "Alle som disse", stil på linje, fordel jævnt, og ret mål på alle valgte på én gang.
+- **Snit og facader:** Note, Mål, Linje, Firkant og Sky direkte på arket. Punkterne fanger hjørnerne. Kommer med på udskrift og i tegningssættet, og for facader også i DXF.
+- Rettet: et tal, man var ved at skrive i panelet, kunne forsvinde, når planen blev tegnet igen.
+
 ## Server – Selvudvikling: strengere og kommer i mål
 - Jarvis gennemgår nu sine egne forbedringer kritisk, før de sendes til test, og kasserer dem, der ikke bliver gode nok.
 - "Ret fejlene" læser den rigtige del af testloggen, og links i loggen forveksles ikke med kode, der skal hentes.
@@ -40,7 +66,7 @@
 - **Ny hjemmeside** i samme stil.
 - **Rettet:** begyndte man på næste opslag i kalenderen, mens det forrige blev gemt, kunne teksten forsvinde.
 
-## v416 – Tegning: levende 3D, forside og fremvisning
+## v420 – Tegning: levende 3D, forside og fremvisning
 
 - **Lyst udseende:** Tegning er nu hvid og lys hele vejen rundt – også top, menu og dok, mens du er i Tegning.
 - **3D som et arkitektbillede:** når billedet står stille, bliver lyset regnet færdigt med bløde skygger og dybde i hjørner, under tagudhæng og under møbler. En langsom enhed beholder det almindelige billede.

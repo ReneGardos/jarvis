@@ -130,6 +130,7 @@ class ScanIn(BaseModel):
     kategori: str = "hus"
     maal_margin: float = Field(default=15, ge=0, le=60)
     max_pris: float = Field(default=0, ge=0)
+    detalje: str = Field(default="detaljeret", pattern="^(hurtig|detaljeret)$")
 
 
 @router.get("/annoncer")
@@ -143,7 +144,8 @@ async def annoncer(omraade: str, kategori: str = "hus"):
 @router.post("/area-scan")
 async def area_scan(body: ScanIn):
     """Gennemgå boligerne i et område (tegnet på kortet, cirkel eller postnummer/by) og rangér købscases."""
-    return await _safe(BK.scan(body.omraade, body.boliger, body.kategori, body.maal_margin, body.max_pris))
+    return await _safe(BK.scan(body.omraade, body.boliger, body.kategori, body.maal_margin, body.max_pris,
+                               lokalplaner=body.detalje != "hurtig"))
 
 
 class MarketIn(BaseModel):

@@ -150,9 +150,9 @@ function openViewer(svg, title = "Tegning") {
   body.addEventListener("pointermove", (e) => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2 && d0) { const [a, b] = [...pts.values()]; z = Math.max(1, Math.min(6, z0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / d0)); set(); } });
   const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) d0 = 0; }; body.addEventListener("pointerup", up); body.addEventListener("pointercancel", up);
 }
-const PANE_NAME = { docs0: "Oversigt", proj0: "Oversigt", plan: "Plan", "3d": "3D", build: "Udseende", indret: "Indretning", ark: "Plan 1:100", opslag: "Vægopslag", saet: "Tegningssæt", snit: "Snit", facader: "Facader", tag: "Tag", inst: "El og ventilation", kloak: "Kloak", forbedr: "Planløsning", skema: "Skemaer", rum: "Rum", tilbyg: "Tilbygning", eksport: "Eksport" };
+const PANE_NAME = { docs0: "Oversigt", proj0: "Oversigt", plan: "Plan", "3d": "3D", build: "Udseende", indret: "Indretning", ark: "Plan 1:100", opslag: "Vægopslag", saet: "Tegningssæt", ansoeg: "Byggeansøgning", snit: "Snit", facader: "Facader", tag: "Tag", inst: "Installationer", kloak: "Kloak", forbedr: "Planløsning", skema: "Skemaer", rum: "Rum", tilbyg: "Tilbygning", eksport: "Eksport" };
 // Fem arbejdsflader i stedet for elleve faner i træk. "Design" er 3D-huset med valgene ved siden af.
-const MODES = [["plan", "Plan", "plan", ["plan"]], ["3d", "3D", "cube", ["3d"]], ["build", "Design", "swatch", ["build", "indret"]], ["docs", "Tegninger", "sheets", ["docs0", "ark", "opslag", "saet", "snit", "facader", "tag", "inst", "kloak"]], ["proj", "Projekt", "folder", ["proj0", "forbedr", "skema", "rum", "tilbyg", "eksport"]]];
+const MODES = [["plan", "Plan", "plan", ["plan"]], ["3d", "3D", "cube", ["3d"]], ["build", "Design", "swatch", ["build", "indret"]], ["docs", "Tegninger", "sheets", ["docs0", "ark", "opslag", "saet", "ansoeg", "snit", "facader", "tag", "inst", "kloak"]], ["proj", "Projekt", "folder", ["proj0", "forbedr", "skema", "rum", "tilbyg", "eksport"]]];
 const modeOf = (p) => MODES.find((m) => m[3].includes(p)) || MODES[0], lastPane = Object.fromEntries(MODES.map((m) => [m[0], m[3][0]]));
 const ic = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const IC = {
@@ -279,12 +279,12 @@ export function renderDrawing(host) {
         <div class="seg" role="tablist"><button type="button" data-secv="0" aria-selected="true">Snit A-A · på tværs</button><button type="button" data-secv="1" aria-selected="false">Snit B-B · på langs</button><button type="button" data-secv="2" aria-selected="false" hidden>Snit C-C · tilbygning</button><button type="button" data-secv="3" aria-selected="false">① Fundament 1:20</button><button type="button" data-secv="4" aria-selected="false">② Tagfod 1:20</button></div>
         <label class="cad-secpos">Placering <input id="secPos" type="range" min="5" max="95" value="50" aria-label="Snittets placering"></label>
         ${dl([["secSvg", "SVG (tegning)"], ["secDxf", "DXF (AutoCAD)"], ["secPrint", "Print / PDF"]])}</div>
-      <div class="cad-kpi" id="cadSecKpi"></div><div id="cadSection" class="cad-sheet"></div>
+      <div class="cad-kpi" id="cadSecKpi"></div><div class="an-bar" id="secNoter"></div><div id="cadSection" class="cad-sheet"></div>
       <p class="muted cad-note">Snitlinjerne A og B vises i planen. Træk i "Placering" for at flytte snittet – tryk på tegningen for fuld skærm.</p></section>
     <section class="cad-pane" data-p="facader"><div class="cad-bar">
         <div class="seg cad-seg" role="tablist">${[["all", "Alle"], ["south", "Syd"], ["east", "Øst"], ["north", "Nord"], ["west", "Vest"]].map(([k, l]) => `<button type="button" data-facv="${k}" aria-selected="${k === facView}">${l}</button>`).join("")}</div>
         ${dl([["facSvg", "SVG (tegning)"], ["facDxf", "DXF (AutoCAD)"], ["facPrint", "Print / PDF"]])}</div>
-      <div class="cad-kpi" id="cadFacKpi"></div><div id="cadFacades" class="cad-facades"></div><p class="muted cad-note">Tryk på en tegning for at se den i fuld skærm og zoome.</p></section>
+      <div class="cad-kpi" id="cadFacKpi"></div><div class="an-bar" id="facNoter"></div><div id="cadFacades" class="cad-facades"></div><p class="muted cad-note">Tryk på en tegning for at se den i fuld skærm og zoome.</p></section>
     <section class="cad-pane" data-p="skema"><div id="cadSkema"></div></section>
     <section class="cad-pane" data-p="opslag"><div id="cadOpslag"></div></section>
     <section class="cad-pane" data-p="rum"><div id="cadRooms"></div><div id="cadRoomsEmpty" class="muted cad-note"></div></section>
@@ -292,6 +292,7 @@ export function renderDrawing(host) {
     <section class="cad-pane" data-p="indret"><div id="cadIndret"></div></section>
     <section class="cad-pane" data-p="tilbyg"><div id="cadAnnex"></div></section>
     <section class="cad-pane" data-p="tag"><div id="cadTag"></div></section>
+    <section class="cad-pane" data-p="ansoeg"><div id="cadAnsoeg"></div></section>
     <section class="cad-pane" data-p="inst"><div id="cadInst"></div></section>
     <section class="cad-pane" data-p="kloak"><div id="cadKloak"></div></section>
     <section class="cad-pane" data-p="eksport"><div id="cadExpKpi" class="cad-kpi"></div>
@@ -374,9 +375,13 @@ export function renderDrawing(host) {
   $("#print2dB").onclick = () => { closeDl(); printSheet(planSheet(getModel()), "Plantegning"); };
   $("#siteSvg").onclick = () => { closeDl(); download("situationsplan-1-200.svg", sitePlanSVG(getModel()), "image/svg+xml"); };
   $("#siteOpen") && ($("#siteOpen").onclick = () => openViewer(sitePlanSVG(getModel()), "Situationsplan 1:200"));
+  // Noter og mål direkte på snit og facader
+  import("./ark-noter.js").then((N) => { const x = { get: getModel, set: (m) => setModel(m) };
+    notFac = N.arkNoter({ ...x, bar: $("#facNoter"), flade: $("#cadFacades"), arkAf: (v) => { const k = v.closest("[data-side]")?.dataset.side; return k ? "f:" + k : ""; }, tegn: () => renderFacades(getModel()) });
+    notSec = N.arkNoter({ ...x, bar: $("#secNoter"), flade: $("#cadSection"), arkAf: () => secArk(), tegn: () => renderSection(getModel()) }); }).catch((e) => console.warn("noter:", e));
   $("#secDxf").onclick = () => { closeDl(); try { download("snit.dxf", sectionDXF(getModel(), sectionsOf(getModel())[secView].axis), "image/vnd.dxf"); } catch (err) { toast("⚠️ " + err.message); } };
   $("#facDxf").onclick = () => { closeDl(); const sides = facView === "all" ? ["south", "east", "north", "west"] : [facView]; sides.forEach((sd, i) => setTimeout(() => { try { download(`facade-${sd}.dxf`, facadeDXF(getModel(), sd), "image/vnd.dxf"); } catch (err) { toast("⚠️ " + err.message); } }, i * 300)); };
-  host.querySelectorAll("[data-facv]").forEach((b) => (b.onclick = () => { facView = b.dataset.facv; host.querySelectorAll("[data-facv]").forEach((x) => x.setAttribute("aria-selected", String(x === b))); renderFacades(getModel()); }));
+  host.querySelectorAll("[data-facv]").forEach((b) => (b.onclick = () => { facView = b.dataset.facv; notFac?.nulstil(); host.querySelectorAll("[data-facv]").forEach((x) => x.setAttribute("aria-selected", String(x === b))); renderFacades(getModel()); }));
   host.addEventListener("click", (e) => { const sh = e.target.closest(".cad-sheet"); if (sh && !e.target.closest("a,button,input")) { const svg = sh.querySelector("svg"); if (svg) openViewer(svg.outerHTML, sh.dataset.title || "Tegning"); } });
   $("#cadOpenFile").onchange = async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; try { const j = JSON.parse(await f.text()), m = j.model || j; if (!Array.isArray(m.walls)) throw new Error("Det er ikke en Jarvis-projektfil"); setModel(m); refresh(); setPane("plan"); toast("Projekt åbnet ✓"); } catch (err) { toast("⚠️ " + err.message); } };
   $("#secSvg").onclick = () => closeDl() || download(`${["snit-A", "snit-B", "snit-C-tilbygning", "detalje-1-fundament", "detalje-2-tagfod"][secView]}.svg`, currentSectionSVG(getModel()), "image/svg+xml");
@@ -385,7 +390,7 @@ export function renderDrawing(host) {
   $("#facSvg").onclick = () => closeDl() || (facView === "all" ? ["south", "east", "north", "west"] : [facView]).forEach((sd, i) => setTimeout(() => download(`facade-${sd}.svg`, facadeProSVG(getModel(), sd), "image/svg+xml"), i * 300));
   $("#facPrint").onclick = () => closeDl() || printSheet(["south", "east", "north", "west"].map((sd) => facadeProSVG(getModel(), sd)).join('<div style="height:8mm"></div>'), "Facader");
   $("#sheetSvg").onclick = () => closeDl() || download("plantegning-1-100.svg", planSheet(getModel()), "image/svg+xml");
-  host.querySelectorAll("[data-secv]").forEach((b) => (b.onclick = () => { secView = +b.dataset.secv; host.querySelectorAll("[data-secv]").forEach((x) => x.setAttribute("aria-selected", String(x === b))); if (secView < 2) $("#secPos").value = Math.round(sectionsOf(getModel())[secView].frac * 100); $("#secPos").disabled = secView >= 2; renderSection(getModel()); }));
+  host.querySelectorAll("[data-secv]").forEach((b) => (b.onclick = () => { secView = +b.dataset.secv; notSec?.nulstil(); host.querySelectorAll("[data-secv]").forEach((x) => x.setAttribute("aria-selected", String(x === b))); if (secView < 2) $("#secPos").value = Math.round(sectionsOf(getModel())[secView].frac * 100); $("#secPos").disabled = secView >= 2; renderSection(getModel()); }));
   $("#secPos").oninput = (e) => { const m = getModel(), secs = sectionsOf(m).map((x) => ({ ...x })); secs[secView].frac = +e.target.value / 100; clearTimeout(secTimer); secTimer = setTimeout(() => { setModel({ ...getModel(), sections: secs }); renderSection(getModel()); editor?.redraw(); }, 60); };
   host.querySelectorAll("[data-pane]").forEach((b) => (b.onclick = () => setPane(b.dataset.pane)));
   host.querySelectorAll("[data-v]").forEach((b) => (b.onclick = () => view3d?.action(b.dataset.v, b)));
@@ -440,13 +445,14 @@ const MOEBELFARVER = `.in-it *{stroke:#717a86;fill:none}.in-it>:is(rect,circle,e
 const MINI = {
   ark: planSheetAf, facader: (m) => facadeProSVG(m, "south"), snit: (m) => { const s = sectionsOf(m)[0]; return detailSectionSVG(m, { title: "Snit A-A", axis: s.axis, frac: s.frac, detail: 0 }); },
   tag: (m) => { const r = roofReport(m, { north: northOf(m) }); return r && roofReportSVG(r, { title: "Tagplan" }); }, kloak: async (m) => (await import("./kloak.js")).kloakPlanSVG(m, {}),
-  inst: async (m0) => { const I = await import("./install.js"), m = m0.meta?.rum?.length ? m0 : { ...m0, meta: { ...(m0.meta || {}), rum: detectRooms(m0).map((r) => ({ name: r.name, bbox: r.bbox, areal: Math.round(r.area * 10) / 10 })) } }; return I.installSVG(m, I.elPlan(m), I.ventPlan(m, { year: m.meta?.opfoert || 1975 }), { lag: { el: true, vent: true }, title: "Installationer" }); },
+  inst: async (m) => { const I = await import("./install.js"); return I.installSVG(m, I.elPlan(m), null, { lag: { el: true }, title: "El-plan" }); },
+  ansoeg: async (m) => { const S = await (await import("./tegningssaet.js")).drawingSet(m, { images: false, kun: "ansoegning" }); return S.ark.find((a) => a.nr === "A-01")?.svg || S.ark[1]?.svg; },
   opslag: async (m) => { const V = await import("./vaegopslag.js"), R = FIN.roomsOf(m), r = R.find((q) => /bad|toilet/i.test(q.name)) || R.find((q) => /køkken/i.test(q.name)) || R[0]; return r && V.opslagSVG(m, r, "n"); },
   saet: async (m) => { const S = await (await import("./tegningssaet.js")).drawingSet(m, { images: false }), a = S?.ark || S; return a?.[0]?.svg; },
 };
 function planSheetAf(m) { return planSheet(m); }
 const LINJE = {
-  ark: () => "Rum, mål og titelfelt", opslag: () => "Hver væg set indefra", saet: () => "Samlet sæt i A3", snit: () => "Højder og opbygning", facader: () => "Syd, øst, nord og vest", tag: () => "Flader, kanter og spild", inst: () => "Stik, lamper og luft", kloak: (m) => (m.site?.kloak ? (m.site.kloak.forslag ? "Jarvis' forslag" : "Fra kommunen") : "Ikke lavet endnu"),
+  ark: () => "Rum, mål og titelfelt", opslag: () => "Hver væg set indefra", saet: () => "Samlet sæt i A3", snit: () => "Højder og opbygning", facader: () => "Syd, øst, nord og vest", tag: () => "Flader, kanter og spild", inst: () => "El, vand, varme og ventilation", ansoeg: () => "Tjekliste og de ark, kommunen skal have", kloak: (m) => (m.site?.kloak ? (m.site.kloak.forslag ? "Jarvis' forslag" : "Fra kommunen") : "Ikke lavet endnu"),
   forbedr: () => "Nye idéer til rummene, med før og efter", skema: (m) => `${m.walls.length} vægge · ${m.walls.reduce((n, w) => n + (w.openings || []).length, 0)} døre og vinduer · ${(m.items || []).length} møbler`, rum: () => "Arealer, dagslys og tjek af døre", tilbyg: (m) => (m.annex ? `${dk1(m.annex.width / 1000)} × ${dk1(m.annex.depth / 1000)} m er tegnet` : "Byg til, og se pris og regler"), eksport: () => "PDF, CAD, Excel og sagsmappe",
 };
 function noegletal(m) {
@@ -505,6 +511,7 @@ async function foto3d() {
   if (!view3d?.kamera) return; const egen = view3d.kamera(), [V, U] = await Promise.all([import("./foto-vis.js"), import("./arkitekt-ui.js")]), p = getModel().projekt || {};
   V.aabnFoto(getModel(), { billeder: [], egen, vejr: $("#v3dVejr")?.value === "sky" ? "sky" : U.fotoValg.vejr, kvalitet: U.fotoValg.kvalitet, navn: p.navn || p.adresse || "Hus" }, { toast, iSaet: U.laegFoto });
 }
+function renderAnsoegPane(m) { import("./ansoegning-ui.js").then((U) => U.renderAnsoeg($("#cadAnsoeg"), m, { ...saetCtx, setPane })).catch((e) => { const h = $("#cadAnsoeg"); if (h) h.innerHTML = `<div class="empty">Byggeansøgningen kunne ikke åbnes: ${esc(e.message)}</div>`; }); }
 function renderSaetPane(m) { import("./arkitekt-ui.js").then((U) => U.renderSaet($("#cadSaet"), m, saetCtx)).catch((e) => { const h = $("#cadSaet"); if (h) h.innerHTML = `<div class="empty">Tegningssættet kunne ikke åbnes: ${esc(e.message)}</div>`; }); }
 document.addEventListener("click", (e) => { if (e.target.closest?.("[data-foto3d]")) foto3d().catch((err) => toast("⚠️ " + err.message)); });
 function renderPane(m) {
@@ -514,6 +521,7 @@ function renderPane(m) {
   if (pane === "docs0" || pane === "proj0") return nav?.renderOversigt(pane === "docs0" ? "docs" : "proj", $(pane === "docs0" ? "#cadDocs" : "#cadProj0"));
   if (pane === "ark") renderArk(m);
   else if (pane === "saet") renderSaetPane(m);
+  else if (pane === "ansoeg") renderAnsoegPane(m);
   else if (pane === "snit") renderSection(m);
   else if (pane === "build") renderBuild(m);
   else if (pane === "facader") renderFacades(m);
@@ -551,39 +559,62 @@ function renderTag(m) {
   $("#tgCsv").onclick = () => download("tagrapport.csv", [["Post", "Mængde", "Enhed"], ["Tagflade", r.areal, "m2"], ...Object.values(r.kanter).map((k) => [k.navn, k.m, "m"]), ...r.materialer.map((x) => [x.post, x.maengde, x.enhed])].map((row) => row.join(";")).join("\n"), "text/csv");
   $("#tgPrint").onclick = () => { const w = window.open("", "_blank"); if (!w) return toast("Tillad pop op"); w.document.write(`<!doctype html><title>Tagrapport</title><style>@page{size:A4;margin:12mm}body{font:12px system-ui,sans-serif;margin:0}svg{width:100%;max-height:150mm}table{width:100%;border-collapse:collapse;margin:8px 0}th,td{border-bottom:1px solid #ccc;padding:4px 6px;text-align:left}.n{text-align:right}h1{font-size:18px}</style><h1>Tagrapport${m.site?.adresse ? " – " + esc(m.site.adresse) : ""}</h1><p>Tagflade ${dk1(r.areal)} m² · ${r.flader.length} flader · hældning ${r.hovedhaeldning}° · foreslået spild ${r.spild_pct} %</p>${svg}${tables()}`); w.document.close(); setTimeout(() => w.print(), 300); };
 }
-/** El-plan og ventilation – vejledende projektforslag. */
-let instLag = { el: true, vent: true };
-function renderInst(m0) {
+/** Installationer: el, vand, varme og ventilation – ét fag ad gangen. Vejledende projektforslag. */
+let instFag = "el", instVarme = "";
+function renderInst(m) {
   const host = $("#cadInst"); if (!host) return;
-  Promise.all([import("./install.js"), import("./interior.js")]).then(([I]) => {
-    let m = m0; if (!m.meta?.rum?.length) { try { m = { ...m, meta: { ...(m.meta || {}), rum: detectRooms(m).map((r) => ({ name: r.name, bbox: r.bbox, areal: Math.round((r.area > 500 ? r.area / 1e6 : r.area) * 10) / 10 })) } }; } catch {} }
-    if (!m.meta?.rum?.length) { host.innerHTML = `<div class="empty">Tegn rum med navne først – så foreslår Jarvis el og ventilation.</div>`; return; }
-    const year = m.meta?.opfoert || 1975, el = I.elPlan(m), v = I.ventPlan(m, { year }), dk1 = (x) => String(x).replace(".", ",");
-    const svg = I.installSVG(m, el, v, { lag: instLag, title: `Installationer${m.site?.adresse ? " – " + m.site.adresse.split(",")[0] : ""}` });
-    host.innerHTML = `<div class="kl-bar"><div class="seg"><button type="button" data-il="el" aria-selected="${instLag.el}">El</button><button type="button" data-il="vent" aria-selected="${instLag.vent}">Ventilation</button></div><button class="btn sm" type="button" id="inPrint">Udskriv</button><button class="btn sub sm" type="button" id="inSvg">Hent plan (SVG)</button></div>
-      <p class="kl-note">Vejledende <b>forslag</b> ud fra rummenes type og størrelse. El skal udføres af en autoriseret elinstallatør, og ventilationen dimensioneres endeligt af montøren.</p>
-      <div class="cad-kpi"><div><span>Stikkontakter</span><b>${el.total.stik}</b></div><div><span>Lampeudtag</span><b>${el.total.lamper}</b></div><div><span>Grupper i tavlen</span><b>${el.total.grupper}</b></div><div><span>Luftmængde</span><b>${dk1(v.krav_ls)} l/s</b></div></div>
-      <div class="kl-sheet">${svg}</div>
-      <div class="cad-take tg-t"><table><thead><tr><th>Rum</th><th class="n">Stik</th><th class="n">Lamper</th></tr></thead><tbody>${el.rum.map((r) => `<tr><td>${esc(r.navn)} <small class="muted">${dk1(r.areal)} m²${r.faste.length ? " · " + esc(r.faste.join(", ")) : ""}</small></td><td class="n">${r.stik}</td><td class="n">${r.lamper}</td></tr>`).join("")}</tbody></table></div>
-      <div class="cad-take tg-t"><table><thead><tr><th>Gruppe i eltavlen (${esc(el.tavle?.rum || "")})</th><th class="n">Sikring</th></tr></thead><tbody>${el.grupper.map((g) => `<tr><td>${esc(g.navn)}</td><td class="n">${g.sikring}</td></tr>`).join("")}<tr><td>Fejlstrømsafbryder (HPFI)</td><td class="n">${el.total.hpfi} stk.</td></tr></tbody></table></div>
-      <div class="cad-take tg-t"><table><thead><tr><th>Ventilation</th><th class="n">Luft</th></tr></thead><tbody><tr><td><b>${esc(v.system)}</b><br><small class="muted">${esc(v.begrundelse)}</small></td><td class="n">${dk1(v.krav_ls)} l/s<br><small>${v.m3h} m³/h</small></td></tr><tr><td>Grundluftskifte (0,3 l/s pr. m² · ${dk1(v.areal)} m²)</td><td class="n">${dk1(v.grund_ls)} l/s</td></tr>${v.punkter.map((p) => `<tr><td>${p.type === "udsug" ? "Udsugning" : "Indblæsning"} – ${esc(p.navn)}</td><td class="n">${p.ls} l/s</td></tr>`).join("")}<tr><td>Kanaler (skøn)</td><td class="n">${v.kanal_m} m</td></tr></tbody></table></div>`;
-    host.querySelectorAll("[data-il]").forEach((b) => (b.onclick = () => { instLag = { ...instLag, [b.dataset.il]: !instLag[b.dataset.il] }; renderInst(getModel()); }));
-    $("#inSvg").onclick = () => download("installationer.svg", svg, "image/svg+xml");
-    $("#inPrint").onclick = () => { const w = window.open("", "_blank"); if (!w) return toast("Tillad pop op"); w.document.write(`<!doctype html><title>Installationer</title><style>@page{size:A4;margin:12mm}body{font:12px system-ui,sans-serif;margin:0}svg{width:100%;max-height:150mm}table{width:100%;border-collapse:collapse;margin:8px 0}th,td{border-bottom:1px solid #ccc;padding:4px 6px;text-align:left}.n{text-align:right}</style>${svg}${[...host.querySelectorAll(".cad-take")].map((t) => t.outerHTML).join("")}`); w.document.close(); setTimeout(() => w.print(), 300); };
+  Promise.all([import("./install.js"), import("./vvs.js"), import("./inst-grund.js")]).then(([I, VV, G]) => {
+    if (!G.rumAf(m).length) { host.innerHTML = `<div class="empty">Tegn rum med navne først – så foreslår Jarvis el, vand, varme og ventilation.</div>`; return; }
+    const year = m.meta?.opfoert || 1975, d1 = (x) => String(x).replace(".", ","), adr = m.site?.adresse ? " – " + m.site.adresse.split(",")[0] : "", tb = (h, rows) => `<div class="cad-take tg-t"><table><thead><tr>${h.map((c, i) => `<th${i ? ' class="n"' : ""}>${c}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td${i ? ' class="n"' : ""}>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+    let svg = "", kpi = [], note = "", tabeller = "";
+    if (instFag === "el") {
+      const el = I.elPlan(m); svg = I.installSVG(m, el, null, { lag: { el: true }, title: `El-plan${adr}` });
+      kpi = [["Stikkontakter", el.total.stik], ["Lampeudtag", el.total.lamper], ["Grupper i tavlen", el.total.grupper], ["Røgalarmer", el.total.roegalarmer]];
+      note = "Stik står på de frie vægge, afbryderne ved dørene og dobbelte stik over køkkenbordet. El skal udføres af en autoriseret elinstallatør.";
+      tabeller = tb(["Rum", "Stik", "Lamper", "Afbrydere"], el.rum.map((r) => [`${esc(r.navn)} <small class="muted">${d1(r.areal)} m²${r.faste.length ? " · " + esc(r.faste.join(", ")) : ""}</small>`, r.stik, r.lamper, r.afbrydere]))
+        + tb([`Gruppe i eltavlen (${esc(el.tavle?.rum || "")})`, "Sikring"], [...el.grupper.map((g) => [`${g.nr}. ${esc(g.navn)}${g.art !== "fast" && g.rum.length ? ` <small class="muted">${esc([...new Set(g.rum)].join(", "))}</small>` : ""}`, g.sikring]), ["Fejlstrømsafbryder (HPFI type A, 30 mA)", `${el.total.hpfi} stk.`]])
+        + `<ul class="kl-liste">${el.noter.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`;
+    } else if (instFag === "vand" || instFag === "varme") {
+      const V = VV.vvsPlan(m, { year, varme: instVarme || undefined }); if (!V) { host.innerHTML = `<div class="empty">Der er ingen rum at lægge vand og varme i.</div>`; return; }
+      svg = VV.vvsSVG(m, V, { lag: { [instFag]: true }, title: `${instFag === "vand" ? "Vand" : "Varme"}${adr}` });
+      if (instFag === "vand") { kpi = [["Tapsteder", V.vand.tapsteder.length], ["Koldt vand", d1(V.vand.sum.kv) + " l/s"], ["Varmt vand", d1(V.vand.sum.vv) + " l/s"], ["Rør i alt", "ca. " + Math.round(V.vand.m.kv + V.vand.m.vv) + " m"]]; note = `Hvert tapsted får sin egen ledning fra fordelerrøret i ${esc(V.teknik.rum.toLowerCase())}. Vandinstallationer skal udføres af en autoriseret VVS-installatør.`;
+        tabeller = tb(["Tapsted", "Koldt l/s", "Varmt l/s", "Afløb"], V.vand.tapsteder.map((q) => [`${esc(q.navn)} <small class="muted">${esc(q.rum)}${q.forslag ? " · foreslået" : ""}</small>`, d1(q.kv), q.vv ? d1(q.vv) : "–", q.afl ? "Ø" + q.afl : "–"])) + `<ul class="kl-liste">${V.noter.slice(0, 2).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`; }
+      else { kpi = [["Varme", V.varme.system === "gulv" ? "Gulvvarme" : "Radiatorer"], ["Varmekilde", esc(V.varme.kilde)], ["Varmebehov", "ca. " + d1(Math.round(V.varme.total_W / 100) / 10) + " kW"], [V.varme.system === "gulv" ? "Slange" : "Rør", "ca. " + Math.round(V.varme.m) + " m"]]; note = "Varmebehovet er et skøn ud fra byggeåret. Den rigtige beregning (varmetab pr. rum) laver din VVS-installatør eller rådgiver.";
+        tabeller = `<div class="kl-bar"><div class="seg">${[["", "Som huset er"], ["gulv", "Gulvvarme"], ["radiator", "Radiatorer"]].map(([k, n]) => `<button type="button" data-vs="${k}" aria-selected="${instVarme === k}">${n}</button>`).join("")}</div></div>` + tb(["Rum", "Areal", "Effekt", V.varme.system === "gulv" ? "Kredse" : "Radiatorer"], V.varme.rum.map((r) => [esc(r.navn), d1(r.areal) + " m²", r.W + " W", r.kredse ?? r.radiatorer])) + `<ul class="kl-liste">${V.noter.slice(2).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`; }
+    } else {
+      const v = I.ventPlan(m, { year }); svg = I.installSVG(m, null, v, { lag: { vent: true }, title: `Ventilation${adr}` });
+      kpi = [["Luftmængde", d1(v.krav_ls) + " l/s"], ["Pr. time", v.m3h + " m³"], ["Udsugning", v.punkter.filter((p) => p.type === "udsug").length + " steder"], ["Kanaler", "ca. " + v.kanal_m + " m"]]; note = "Ventilationen dimensioneres endeligt af montøren.";
+      tabeller = tb(["Ventilation", "Luft"], [[`<b>${esc(v.system)}</b><br><small class="muted">${esc(v.begrundelse)}</small>`, `${d1(v.krav_ls)} l/s`], [`Grundluftskifte (0,3 l/s pr. m² · ${d1(v.areal)} m²)`, `${d1(v.grund_ls)} l/s`], ...v.punkter.map((p) => [`${p.type === "udsug" ? "Udsugning" : "Indblæsning"} – ${esc(p.navn)}`, `${p.ls} l/s`])]);
+    }
+    host.innerHTML = `<div class="kl-bar"><div class="seg" role="tablist">${[["el", "El"], ["vand", "Vand"], ["varme", "Varme"], ["vent", "Ventilation"]].map(([k, n]) => `<button type="button" data-il="${k}" aria-selected="${instFag === k}">${n}</button>`).join("")}</div><button class="btn sm" type="button" id="inPrint">Udskriv</button><button class="btn sub sm" type="button" id="inSvg">Hent plan (SVG)</button><button class="btn sub sm" type="button" id="inKloak">Afløb og kloak</button></div>
+      <p class="kl-note">Vejledende <b>forslag</b>. ${note}</p>
+      <div class="cad-kpi">${kpi.map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join("")}</div>
+      <button type="button" class="kl-sheet kl-stor" aria-label="Åbn tegningen i fuld skærm">${svg}</button>${tabeller}`;
+    host.querySelectorAll("[data-il]").forEach((b) => (b.onclick = () => { instFag = b.dataset.il; renderInst(getModel()); }));
+    host.querySelectorAll("[data-vs]").forEach((b) => (b.onclick = () => { instVarme = b.dataset.vs; renderInst(getModel()); }));
+    host.querySelector(".kl-stor").onclick = () => openViewer(svg, "Installationer");
+    $("#inKloak").onclick = () => setPane("kloak");
+    $("#inSvg").onclick = () => download(`${instFag}-plan.svg`, svg, "image/svg+xml");
+    $("#inPrint").onclick = () => { const w = window.open("", "_blank"); if (!w) return toast("Tillad pop op"); w.document.write(`<!doctype html><title>Installationer</title><style>@page{size:A4;margin:12mm}body{font:12px system-ui,sans-serif;margin:0}svg{width:100%;max-height:170mm}table{width:100%;border-collapse:collapse;margin:8px 0}th,td{border-bottom:1px solid #ccc;padding:4px 6px;text-align:left}.n{text-align:right}</style>${svg}${[...host.querySelectorAll(".cad-take")].map((t) => t.outerHTML).join("")}`); w.document.close(); setTimeout(() => w.print(), 300); };
   }).catch((e) => { host.innerHTML = `<div class="empty">Installationerne kunne ikke beregnes: ${esc(e.message)}</div>`; });
 }
+
 function renderKloak(m) {
   const host = $("#cadKloak"); if (!host) return;
   import("./kloak.js").then((K) => {
     const kl = m.site?.kloak, q = kl ? K.sewerQuantities(kl) : null;
     host.innerHTML = `<div class="kl-bar"><div class="seg" role="tablist"><button type="button" data-klr="faskine" aria-selected="${kloakRegn === "faskine"}">Regnvand i faskine</button><button type="button" data-klr="vej" aria-selected="${kloakRegn === "vej"}">Regnvand til vejen</button></div>
         <button class="btn sm" type="button" id="klNew">${kl ? "Lav nyt kloakforslag" : "Lav kloakforslag"}</button><button class="btn sub sm" type="button" id="klSvg">Hent kloakplan (SVG)</button>${kl ? `<button class="btn sub sm" type="button" id="klDel">Fjern kloak</button>` : ""}</div>
-      ${kl?.forslag ? `<p class="kl-note">Dette er et <b>forslag</b> ud fra husets våde rum og grunden – ikke kommunens registrerede kloak. Hent kommunens kloaktegning under Ejendomsmappe → Tegninger fra arkivet, så erstattes forslaget.</p>` : kl ? `<p class="kl-note ok">✓ Kloakken er aflæst fra kommunens kloaktegning.</p>` : ""}
-      <div class="kl-sheet">${K.kloakPlanSVG(m, { project: m.site?.adresse || m.program?.navn || "" })}</div>
+      ${kl?.forslag ? `<p class="kl-note">Dette er et <b>forslag</b> ud fra husets afløb (toilet, vaske, bruser, gulvafløb), tagnedløb og grunden – ikke kommunens registrerede kloak. Hent kommunens kloaktegning under Ejendomsmappe → Tegninger fra arkivet, så erstattes forslaget.</p>` : kl ? `<p class="kl-note ok">✓ Kloakken er aflæst fra kommunens kloaktegning.</p>` : ""}
+      ${(kl?.advarsler || []).map((a) => `<p class="kl-note warn">${esc(a)}</p>`).join("")}
+      ${kl?.koter ? `<div class="cad-kpi"><div><span>Afløb i huset</span><b>${kl.sanitet?.length || 0} stk.</b></div><div><span>Skelbrønd, bund</span><b>${String(kl.broende.find((b) => b.type === "skelbroend")?.bk ?? "–").replace(".", ",").replace("-", "−")} m</b></div><div><span>Tagflade</span><b>${kl.tag_m2} m²</b></div><div><span>Faskine</span><b>${kl.faskine ? String(kl.faskine.vol).replace(".", ",") + " m³" : "til vej"}</b></div></div>` : ""}
+      <button type="button" class="kl-sheet kl-stor" id="klStor" aria-label="Åbn kloakplanen i fuld skærm">${K.kloakPlanSVG(m, { project: m.site?.adresse || m.program?.navn || "" })}</button>
+      ${kl?.koter ? `<p class="muted" style="font-size:12px">Koterne er målt fra gulvet i stuen (±0,00). Faskinen er sat til at rumme 30 mm regn fra taget – den endelige størrelse kræver en nedsivningstest. Forsyningen oplyser stikkets kote.</p>` : ""}
       ${q ? `<div class="cad-take"><table><thead><tr><th>Post</th><th class="n">Mængde</th><th class="n">Pris (vejl.)</th></tr></thead><tbody>${q.rows.map((r) => `<tr><td>${esc(r.post)}</td><td class="n">${String(r.mængde).replace(".", ",")} ${r.enhed}</td><td class="n">${kr(r.beløb)}</td></tr>`).join("")}<tr><td><b>I alt ekskl. moms</b></td><td></td><td class="n"><b>${kr(q.total)}</b></td></tr></tbody></table></div><p class="muted" style="font-size:12px">Inkl. gravearbejde og retablering, vejledende. Kloakarbejde skal udføres af autoriseret kloakmester og anmeldes til kommunen.</p>` : ""}`;
     host.querySelectorAll("[data-klr]").forEach((b) => (b.onclick = () => { kloakRegn = b.dataset.klr; const mm = getModel(); setModel({ ...mm, site: { ...(mm.site || {}), kloak: K.sewerProposal(mm, { regn: kloakRegn }) } }); renderKloak(getModel()); }));
     $("#klNew").onclick = () => { const mm = getModel(); setModel({ ...mm, site: { ...(mm.site || {}), kloak: K.sewerProposal(mm, { regn: kloakRegn }) } }); renderKloak(getModel()); toast("Kloakforslag lavet"); };
     $("#klSvg").onclick = () => download("kloakplan.svg", K.kloakPlanSVG(getModel()), "image/svg+xml");
+    $("#klStor").onclick = () => openViewer(K.kloakPlanSVG(getModel()), "Kloakplan");
     const del = $("#klDel"); if (del) del.onclick = () => { const mm = getModel(), site = { ...(mm.site || {}) }; delete site.kloak; setModel({ ...mm, site }); renderKloak(getModel()); };
   });
 }
@@ -736,7 +767,7 @@ function renderFacades(m) {
   const host = $("#cadFacades"); if (!host) return;
   if (!m.walls?.length) { host.innerHTML = `<div class="muted">Ingen vægge endnu.</div>`; return; }
   const NAME = { south: "Facade mod syd", east: "Facade mod øst", north: "Facade mod nord", west: "Facade mod vest" };
-  try { host.classList.toggle("one", facView !== "all"); host.innerHTML = (facView === "all" ? ["south", "east", "north", "west"] : [facView]).map((s) => `<div class="cad-sheet cad-fac" data-title="${NAME[s]}">${facadeProSVG(m, s)}</div>`).join(""); }
+  try { host.classList.toggle("one", facView !== "all"); host.innerHTML = (facView === "all" ? ["south", "east", "north", "west"] : [facView]).map((s) => `<div class="cad-sheet cad-fac" data-side="${s}" data-title="${NAME[s]}">${facadeProSVG(m, s)}</div>`).join(""); }
   catch { host.innerHTML = `<div class="muted">Facader kunne ikke tegnes for denne model.</div>`; }
 }
 
@@ -756,7 +787,7 @@ function sectionSVG(s) {
   return `<svg viewBox="0 0 ${W.toFixed(0)} ${Hh.toFixed(0)}" style="width:100%;background:#fff;border-radius:8px;border:1px solid var(--line)">
     <polygon points="${poly}" fill="#eef3f7" stroke="#123" stroke-width="55"/>${hLine}${walls}${slab}${dim}${dimSVG(X, Y, s.width, s.top)}</svg>`;
 }
-let secView = 0, secTimer = null;
+let secView = 0, secTimer = null, notFac = null, notSec = null;
 /** Snit A-A (på tværs af rygningen) og B-B (på langs). Gemmes på modellen, så snitlinjerne kan vises i planen. */
 function sectionsOf(m) {
   if (Array.isArray(m.sections) && m.sections.length === 2) return m.sections;
@@ -770,6 +801,7 @@ function annexSection(m) {
   return vert ? { axis: "y", frac: ((a.y0 + a.y1) / 2 - b.minY) / Math.max(1, b.d), annex: true } : { axis: "x", frac: ((a.x0 + a.x1) / 2 - b.minX) / Math.max(1, b.w), annex: true };
 }
 const planSections = (m) => { const c = annexSection(m); return c ? [...sectionsOf(m), c] : sectionsOf(m); };
+const secArk = () => (secView >= 3 ? `s:d${secView - 2}` : `s:${secView === 2 && !getModel().annex ? "A" : "ABC"[secView]}`);
 const currentSectionSVG = (m) => {
   const v = secView === 2 && !m.annex ? 0 : secView, c = annexSection(m);
   if (v === 2) return detailSectionSVG(m, { title: "Snit C-C", axis: c.axis, frac: c.frac });
