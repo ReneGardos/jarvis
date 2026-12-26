@@ -75,7 +75,7 @@ function findOne(c, q) {
   for (const m of c.messages || []) {
     if (typeof m.content !== "string") continue;
     const t = plain(m.content), i = t.toLowerCase().indexOf(q);
-    if (i >= 0) return { where: "body", text: (i > 40 ? "…" : "") + t.slice(Math.max(0, i - 40), i + q.length + 60) + (i + q.length + 60 < t.length ? "…" : "") };
+    if (i >= 0) return { where: "body", at: m.ts || 0, text: (i > 40 ? "…" : "") + t.slice(Math.max(0, i - 40), i + q.length + 60) + (i + q.length + 60 < t.length ? "…" : "") };
   }
   return null;
 }
