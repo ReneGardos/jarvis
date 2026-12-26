@@ -1,13 +1,14 @@
 // Engineering Lab – parametriske konstruktioner. Hver skabelon har parametre med grænser og bygger rigtig geometri, styklistedata,
 // beregninger og simulering ud fra de samme tal. Ny skabelon = ny post i SKABELONER.
 // Et samlet emne: { type, navn, param, dele: { id: del }, komp: [{ id, del, navn, M, at }], regn: [kort], sim, advarsler, info }
-import { bygStreng, formLegeme, rensForm, udstoedning } from "./lab-roer.js";
+import { bukkeNote, bygStreng, formLegeme, rensForm, udstoedning } from "./lab-roer.js";
 import { rensSkitse, skitseLegeme } from "./lab-form.js";
 import { add, cirkel, flade, flyt, ID, klip, lagLegeme, poly, rekt, RETNING, ret, rund, gange, drejOm } from "./lab-geo.js";
 import { akselLag, bolt, FLANGER, kileMaal, leje, LEJER, M as GEV, moetrik, naesteLaengde, notKontur, pasfeder, PROFILER, profilKontur, roerKontur, skive, skrue, taetning, TAETNING, tandKontur } from "./lab-dele.js";
 import { aksel, akselKort, bjaelkeKort, iSnit, ind, kileKort, kort, lejeKort, lejeLiv, soejleKort, tal, tandKort, tandpar, traeKort } from "./lab-calc.js";
 import { mat, MATERIALER } from "./lab-mat.js";
 import { ramme } from "./lab-fem.js";
+import { BYG_SELV } from "./lab-byg-selv.js";
 const { PI, max, min, tan, cos, sin, ceil, round, hypot, atan2 } = Math, rad = (g) => (g * PI) / 180;
 
 const P = (k, navn, enhed, std, mi, ma, extra = {}) => ({ k, navn, enhed, std, min: mi, max: ma, ...extra });
@@ -158,22 +159,23 @@ const tl = (v, std, mi, ma) => { const x = Number(v); return Number.isFinite(x) 
 /** Renser en beskrivelse (fx fra AI'en): kun kendte former, tal i rimelige grænser, højst 60 dele. */
 export function rensFri(o) {
   o = o || {};
-  const dele = (Array.isArray(o.dele) ? o.dele : []).slice(0, 60).map((d) => { const av = rensForm(d || {}), f = av || ["kasse", "cylinder", "roer", "profil", "plade"].includes(d?.form) ? d.form : null; if (!f) return null; const at = [0, 1, 2].map((i) => tl(d.at?.[i], 0, -50000, 50000)), g = { navn: tx(d.navn, 40) || "Del", form: f, mat: MATERIALER[d.mat] ? d.mat : "s235", at, akse: ["x", "y", "z"].includes(d.akse) ? d.akse : "z", drej: tl(d.drej, 0, -360, 360), antal: round(tl(d.antal, 1, 1, 30)), trin: [0, 1, 2].map((i) => tl(d.trin?.[i], 0, -50000, 50000)) };
+  const dele = (Array.isArray(o.dele) ? o.dele : []).slice(0, 60).map((d) => { const av = rensForm(d || {}), f = av || ["kasse", "cylinder", "roer", "profil", "plade"].includes(d?.form) ? d.form : null; if (!f) return null; const at = [0, 1, 2].map((i) => tl(d.at?.[i], 0, -50000, 50000)), g = { navn: tx(d.navn, 40) || "Del", form: f, mat: MATERIALER[d.mat] ? d.mat : "s235", at, akse: ["x", "y", "z"].includes(d.akse) ? d.akse : "z", drej: tl(d.drej, 0, -360, 360), gruppe: tx(d.gruppe, 30), antal: round(tl(d.antal, 1, 1, 30)), trin: [0, 1, 2].map((i) => tl(d.trin?.[i], 0, -50000, 50000)) };
     if (av) return Object.assign(g, av); if (f === "kasse") g.maal = [0, 1, 2].map((i) => tl(d.maal?.[i], 100, 0.5, 30000)); else if (f === "plade") { g.punkter = (d.punkter || []).slice(0, 60).map((q) => [tl(q?.[0], 0, -30000, 30000), tl(q?.[1], 0, -30000, 30000), ...(Number(q?.[2]) > 0 ? [tl(q[2], 0, 0, 5000)] : [])]); g.h = tl(d.h, 10, 0.5, 5000); if (g.punkter.length < 3) return null; } else if (f === "profil") { g.profil = PROFILER[d.profil] ? d.profil : "IPE200"; g.h = tl(d.h, 1000, 1, 30000); } else { g.d = tl(d.d, 50, 0.5, 10000); g.h = tl(d.h, 100, 0.5, 30000); if (f === "roer") g.t = tl(d.t, 5, 0.2, g.d / 2 - 0.1); }
     if (f !== "roer" && f !== "profil") g.huller = (d.huller || []).slice(0, 60).map((q) => ({ x: tl(q.x, 0, -30000, 30000), y: tl(q.y, 0, -30000, 30000), d: tl(q.d, 10, 0.5, 5000) })); return g; }).filter(Boolean);
-  return { navn: tx(o.navn) || "Egen konstruktion", svar: tx(o.svar, 300), dele };
+  const beslag = (Array.isArray(o.beslag) ? o.beslag : []).slice(0, 30).map((q) => (Array.isArray(q) ? [tx(q[0], 70), typeof q[1] === "number" ? round(tl(q[1], 1, 1, 99999)) : tx(q[1], 20), tx(q[2], 90)] : [tx(q?.navn, 70), round(tl(q?.antal, 1, 1, 99999)), tx(q?.note, 90)])).filter((q) => q[0]);
+  return { navn: tx(o.navn) || "Egen konstruktion", svar: tx(o.svar, 300), dele, beslag };
 }
 /** En del tegnet i skitsen: ét legeme med de rigtige flader. */
 function skitse(p) { const s = samling("skitse", "Skitse", p), L = skitseLegeme(p.model, p.H, p.maade), d = L.hi.map((v, i) => v - L.lo[i]); s.ny({ id: "del", navn: "Skitsedel", mat: p.mat, legemer: [L] }, [0, 0, 0]); s.info = [["Yderste mål", `${d.map((v) => tal(v)).join(" × ")} mm`], ["Rumfang", `${tal(L.volumen / 1000)} cm³`]]; s.advarsler.push("Styrken er ikke regnet endnu. Brug 3D-styrke på delen."); return s; }
 function fri(p) {
-  const o = rensFri(p.model || {}), s = samling("fri", o.navn, { model: o }); if (!o.dele.length) throw new Error("Der er ingen dele at vise.");
+  const o = rensFri(p.model || {}), s = samling("fri", o.navn, { model: o }); const ens = new Map(); /* samme del skrevet to gange er stadig én position i styklisten */ if (!o.dele.length) throw new Error("Der er ingen dele at vise.");
   o.dele.forEach((d, i) => {
     if (d.form === "streng") return void bygStreng(s, d);
     const hul = (d.huller || []).map((q) => cirkel(q.d / 2, q.x, q.y)); let l;
     if (d.form === "kasse") l = { h: d.maal[2], ydre: rekt(d.maal[0], d.maal[1]), huller: hul }; else if (d.form === "plade") { const K = (Q) => (Q.some((q) => q[2]) ? rund(Q) : poly(Q)), nt = flade(poly(d.punkter)).A < 0; let L = K(nt ? [...d.punkter].reverse() : d.punkter); l = { h: d.h, ydre: L, huller: hul }; } else if (d.form === "profil") l = { h: d.h, ydre: profilKontur(d.profil) }; else l = { h: d.h, ydre: cirkel(d.d / 2), huller: d.form === "roer" ? [cirkel(d.d / 2 - d.t)] : hul };
-    const del = { id: `fri${i + 1}`, navn: d.navn, mat: d.mat, legemer: [formLegeme(d) || lagLegeme([l])] }, R = d.form === "bukketroer" ? ID : RETNING[d.akse], Md = d.drej ? gange(R, drejOm([0, 0, 1], rad(d.drej))) : R; for (let k = 0; k < d.antal; k++) s.ny(del, add(d.at, d.trin, k), Md);
+    const { at: _a, trin: _t, antal: _n, akse: _x, drej: _d, gruppe: _g, ...form } = d, noegle = JSON.stringify(form), F = formLegeme(d), del = ens.get(noegle) || ens.set(noegle, { id: `fri${i + 1}`, navn: d.navn, mat: d.mat, ...(d.form === "bukketroer" ? { roer: { d: d.d, t: d.t, L: F.laengde } } : {}), legemer: [F || lagLegeme([l])], note: d.form === "bukketroer" ? bukkeNote(F) : [...new Set((d.huller || []).map((q) => q.d))].map((D) => `${d.huller.filter((q) => q.d === D).length} × hul Ø${tal(D)}`).join(", ") }).get(noegle), R = d.form === "bukketroer" ? ID : RETNING[d.akse], Md = d.drej ? gange(R, drejOm([0, 0, 1], rad(d.drej))) : R; for (let k = 0; k < d.antal; k++) s.ny(del, add(d.at, d.trin, k), Md, "", d.gruppe || "");
   });
-  s.advarsler.push("Fri model: kun geometri og vægt er regnet. Styrke er ikke eftervist."); return s;
+  s.beslag = o.beslag; s.advarsler.push("Fri model: kun geometri og vægt er regnet. Styrke er ikke eftervist."); return s;
 }
 
 // ================= Planetgear =================
@@ -237,6 +239,7 @@ export const SKABELONER = {
   flange: { navn: "Rørsamling med flanger", studie: "Rør og tryk", tekst: "To rør med PN16-flanger, pakning og bolte, regnet for tryk", byg: flange, param: [V("DN", "Rørstørrelse", 80, Object.fromEntries(Object.keys(FLANGER).map((k) => [k, `DN${k}`]))), P("p", "Tryk", "bar", 10, 0.5, 25, { kraeves: true, trin: 0.5 }), P("L", "Rørlængde til hver side", "mm", 200, 60, 1000, { trin: 10 }), V("mat", "Stål", "s235", { s235: "S235JR", s355: "S355J2", rustfri: "Rustfrit 1.4301" })] },
   konsol: { navn: "Vægkonsol", studie: "Konstruktion", tekst: "Vinkel i ét stykke med runding og huller – prøv den i 3D-styrke", byg: konsol, param: [P("F", "Last yderst", "N", 500, 1, 20000, { kraeves: true, trin: 10 }), P("a", "Udhæng", "mm", 160, 60, 500, { kraeves: true }), P("h", "Højde", "mm", 140, 60, 500), P("b", "Bredde", "mm", 60, 30, 300), P("t", "Godstykkelse", "mm", 15, 4, 40, { trin: 0.5 }), P("r", "Indvendig runding", "mm", 12, 2, 60), V("bolt", "Skruer", 8, { 6: "M6", 8: "M8", 10: "M10", 12: "M12" }), V("mat", "Materiale", "alu", { alu: "Aluminium 6082", s235: "Stål S235", s355: "Stål S355", rustfri: "Rustfrit 1.4301" })] },
   kabinet: { navn: "Kabinet til elektronik", studie: "Produkt", tekst: "Boks med låg, skruetårne og ventilation – til 3D-print eller fræsning", byg: kabinet, param: [P("L", "Længde", "mm", 120, 40, 400, { kraeves: true }), P("B", "Bredde", "mm", 80, 40, 300, { kraeves: true }), P("H", "Højde", "mm", 45, 20, 200, { kraeves: true }), P("t", "Vægtykkelse", "mm", 2.4, 1.2, 8, { trin: 0.1 }), P("r", "Hjørnerunding", "mm", 6, 1, 30), P("vent", "Ventilation (1 = ja)", "", 1, 0, 1, { hel: true }), V("mat", "Materiale", "pla", { pla: "PLA (3D-print)", alu: "Aluminium" })] },
+  ...BYG_SELV,
   skitse: { navn: "Tegn selv", studie: "Produkt", tekst: "Tegn omridset med fingeren, træk det op i 3D, og sæt huller, lommer og tårne på", byg: skitse, param: [P("H", "Højde", "mm", 12, 0.5, 500, { trin: 0.5 }), V("maade", "Skitsen bliver", "traek", { traek: "Trukket op", drej: "Drejet rundt" }), V("mat", "Materiale", "alu", { alu: "Aluminium 6082", s235: "Stål S235", s355: "Stål S355", rustfri: "Rustfrit 1.4301", "42crmo4": "42CrMo4+QT", pla: "PLA (3D-print)" })] },
   fri: { navn: "Fri konstruktion", studie: "Produkt", tekst: "Beskriv delene, så bygger Jarvis dem af rigtige legemer", byg: fri, param: [] },
 };

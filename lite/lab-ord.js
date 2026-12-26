@@ -33,7 +33,7 @@ export function fakta(p, s) { return `Projekt: ${p.navn} (${SKABELONER[p.type].n
 
 // ---------------- Fri konstruktion via AI ----------------
 export const FRI_PROMPT = `Du er erfaren konstruktør. Byg genstanden af rigtige dele i millimeter, så den ligner den virkelige ting og har alle dens hoveddele. x = højre, y = bagud, z = op. Svar KUN med JSON:
-{"navn":"...","svar":"én kort sætning","dele":[ ... ]}
+{"navn":"...","svar":"én kort sætning","dele":[ ... ],"beslag":[{"navn":"Maskinskrue M8 × 40, rustfri","antal":8,"note":"Ben til ramme"}]}
 FORMER (hver del har "navn", "form", "mat" og normalt "at":[x,y,z] = midt i bunden af formen):
 - "streng": rørføring, hvor delene sættes automatisk i forlængelse. BRUG DEN til alt med rør: udstødning, vand, luft, gelændere, stel. {"form":"streng","d":60,"t":1.5,"R":90,"at":[0,0,0],"retning":[1,0,0],"led":[{"slags":"lige","L":200,"navn":"Forrør"},{"slags":"roer","punkter":[[150,0,0],[300,0,120],[450,0,120]],"navn":"Bukket rør"},{"slags":"kegle","d2":80,"L":60},{"slags":"potte","w":200,"h":130,"L":400,"navn":"Lyddæmper"},{"slags":"flex","L":150},{"slags":"flange"},{"slags":"ophaeng"}]} (punkter måles fra leddets start; første punkt skal ligge i rørets retning)
 - "bukketroer": ét bukket rør eller en stang (t = 0) gennem punkter. {"d":25,"t":2,"R":50,"punkter":[[0,0,0],[300,0,0],[300,0,200]]}
@@ -42,8 +42,9 @@ FORMER (hver del har "navn", "form", "mat" og normalt "at":[x,y,z] = midt i bund
 - "baelg": {"d":60,"L":150,"t":0.5} · "roer": {"d":50,"t":3,"h":200} · "cylinder": {"d":50,"h":200}
 - "plade": omrids [[x,y,runding?],…] med tykkelse h. {"punkter":[[0,0,5],[100,0,5],[100,60,5],[0,60,5]],"h":8} · "kasse": {"maal":[x,y,z]} · "profil": {"profil":"IPE200","h":længde}
 "huller":[{"x":0,"y":0,"d":9}] på kasse, plade og cylinder. "akse":"x"|"y"|"z" = retningen, højden peger (standard z). "drej" = grader om z. "antal" og "trin":[dx,dy,dz] gentager en del.
+"gruppe" = det trin i samlingen, delen hører til (fx "Stel", "Rist", "Led 1"). Skriv delene i den rækkefølge, de samles, nedefra og op.
 mat: ${Object.keys(MATERIALER).join(", ")}.
-REGLER: Delene skal røre hinanden og må ikke gå ind i hinanden. Tag skruer, flanger, beslag og ophæng med. Brug rigtige handelsmål og de mål, du får. 8-40 dele. Skriv ingen styrker eller godkendelser.`;
+REGLER: Delene skal røre hinanden og må ikke gå ind i hinanden. Tegn alle dele, der skal fremstilles, hver for sig, også flanger, beslag og ophæng. Skruer, bolte, lejer, motorer, hjul, hængsler og andet, der købes færdigt, skrives i "beslag" med antal og tegnes kun, hvis tingen ellers ikke ligner. Brug rigtige handelsmål og de mål, du får. 8-40 dele. Skriv ingen styrker eller godkendelser.`;
 export function laesFri(raw) { const t = String(raw || ""), a = t.indexOf("{"), b = t.lastIndexOf("}"); if (a < 0 || b <= a) return null; try { const o = rensFri(JSON.parse(t.slice(a, b + 1))); return o.dele.length ? o : null; } catch { return null; } }
 export const retPrompt = (type, p) => `Du retter parametre i en ${SKABELONER[type].navn}. Svar KUN med JSON {"patch":{…},"svar":"kort sætning"}. Brug kun disse nøgler:\n${SKABELONER[type].param.map((q) => `${q.k} = ${q.navn}${q.valg ? ` (${Object.keys(q.valg).join("|")})` : ` i ${q.enhed || "tal"}, ${q.min}–${q.max}`}, nu ${p[q.k]}`).join("\n")}\nForstår du ikke ønsket, så svar {"patch":{},"svar":"spørgsmål"}.`;
 export function laesRet(raw, type) { const m = String(raw || "").match(/\{[\s\S]*\}/); if (!m) return null; try { const o = JSON.parse(m[0]), ok = new Set(SKABELONER[type].param.map((q) => q.k)), patch = Object.fromEntries(Object.entries(o.patch || {}).filter(([k]) => ok.has(k))); return { patch: Object.keys(patch).length ? patch : null, svar: String(o.svar || "").slice(0, 300) }; } catch { return null; } }

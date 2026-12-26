@@ -81,8 +81,8 @@ export function inShadow(hf, x, y, z, d) {
   }
 }
 /** Timer med direkte sol for hvert punkt på dag n (hvert kvarter). pts = [[x,y,z]]. */
-export function sunHours(hf, pts, { n, lat = 56, lon = 9.5, north = [0, 1], step = 0.25 } = {}) {
+export function sunHours(hf, pts, { n, lat = 56, lon = 9.5, north = [0, 1], step = 0.25, mindst = 1 } = {}) {
   const dirs = [];
-  for (let h = 0; h < 24; h += step) { const p = sunPosition({ n, hour: h + step / 2, lat, lon }); if (p.alt > 1) dirs.push(sunDir(p.alt, p.az, north)); }
+  for (let h = 0; h < 24; h += step) { const p = sunPosition({ n, hour: h + step / 2, lat, lon }); if (p.alt > mindst) dirs.push(sunDir(p.alt, p.az, north)); }
   return { hours: pts.map(([x, y, z]) => dirs.reduce((s, d) => s + (inShadow(hf, x, y, z, d) ? 0 : step), 0)), dayLength: dirs.length * step };
 }
