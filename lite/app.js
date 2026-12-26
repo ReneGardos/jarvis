@@ -2597,7 +2597,69 @@ document.addEventListener("click", (e) => {
   if (b) { e.preventDefault(); openStudio(b.dataset.studio, { fresh: true }); }
 });
 
+const TEMPLATES = {
+  Byg: "Standard tjekliste (Byg):\n- 1. Gennemgang af byggeplads og opmåling\n- 2. Kontrol af konstruktion og BR18-krav\n- 3. Materialer: Stolper, plader, skruer, isolering\n- 4. Oprydning og aflevering",
+  Rengøring: "Standard tjekliste (Rengøring):\n- 1. Støvsugning og gulvvask\n- 2. Aftørring af flader og inventar\n- 3. Materialer: Mikrofiberklude, universalrengøring, kalkfjerner\n- 4. Kontrol og kvalitetstjek",
+  Ejendom: "Standard tjekliste (Ejendom):\n- 1. Gennemgang af tekniske installationer\n- 2. Kontrol af døre, vinduer og låse\n- 3. Materialer: Værktøjskasse, smøremiddel, pærer\n- 4. Tilstandsrapport og opfølgning"
+};
+
+function initQuickTaskUI() {
+  const btn = document.getElementById("quickTaskBtn");
+  const modal = document.getElementById("quickTaskModal");
+  const close = document.getElementById("quickTaskClose");
+  const scrim = document.getElementById("quickTaskScrim");
+  const catSel = document.getElementById("qtCategory");
+  const desc = document.getElementById("qtDesc");
+  const saveBtn = document.getElementById("qtSave");
+
+  if (!btn || !modal) return;
+
+  const openModal = () => {
+    modal.classList.remove("hidden");
+    if (catSel && desc && !desc.value) {
+      desc.value = TEMPLATES[catSel.value] || "";
+    }
+  };
+  const closeModal = () => modal.classList.add("hidden");
+
+  btn.onclick = openModal;
+  close.onclick = closeModal;
+  scrim.onclick = closeModal;
+
+  if (catSel && desc) {
+    catSel.onchange = () => {
+      if (!desc.value.trim() || Object.values(TEMPLATES).includes(desc.value)) {
+        desc.value = TEMPLATES[catSel.value] || "";
+      }
+    };
+  }
+
+  if (saveBtn) {
+    saveBtn.onclick = async () => {
+      const title = document.getElementById("qtTitle")?.value.trim() || "Hurtig opgave";
+      const customer = document.getElementById("qtCustomer")?.value.trim() || "";
+      const category = catSel?.value || "Byg";
+      const description = desc?.value || "";
+
+      const jobData = { title, customer, category, description, status: "oprettet", date: new Date().toISOString().split("T")[0] };
+      
+      state.business = state.business || { customers: [], employees: [], jobs: [], invoices: [] };
+      state.business.jobs = state.business.jobs || [];
+      state.business.jobs.unshift({ id: uid(), ...jobData });
+      save("business");
+
+      try {
+        await serverApi("/api/jobs", { method: "POST", body: jobData });
+      } catch {}
+
+      toast("Opgave gemt ✓");
+      closeModal();
+    };
+  }
+}
+
 (async function boot() {
+  initQuickTaskUI();
   import("./docs-ui.js").then((D) => D.initDocs()).catch(() => {});
   import("./gallery.js").then((G) => G.initGallery()).catch(() => {});      // dokument-kort i chatten + preview-lag
   // Kursalarmer tjekkes, når appen åbnes (højst hver halve time) – der er ingen baggrundstjeneste, så det sker kun, mens Jarvis er åben

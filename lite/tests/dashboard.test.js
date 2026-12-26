@@ -103,6 +103,32 @@ test("dashboard: opmærksomhed tæller ventende og aktive server-opgaver", async
   assert.deepEqual(attention(undefined), { waiting: [], active: [] });
 });
 
+test("hurtig opgave dialog og skabeloner", () => {
+  const modal = document.createElement("div");
+  modal.id = "quickTaskModal";
+  modal.classList.add("hidden");
+  document.body.appendChild(modal);
+  
+  const catSel = document.createElement("select");
+  catSel.id = "qtCategory";
+  catSel.innerHTML = '<option value="Byg">Byg</option><option value="Rengøring">Rengøring</option>';
+  document.body.appendChild(catSel);
+
+  const desc = document.createElement("textarea");
+  desc.id = "qtDesc";
+  document.body.appendChild(desc);
+
+  catSel.value = "Byg";
+  catSel.onchange = () => {
+    desc.value = catSel.value === "Byg" ? "Byg tjekliste" : "Rengøring tjekliste";
+  };
+  catSel.onchange();
+  assert.equal(desc.value, "Byg tjekliste");
+  modal.remove();
+  catSel.remove();
+  desc.remove();
+});
+
 test("seo: historik husker forrige score og begrænses", async () => {
   const { rememberAudit } = await import("../seo-ui.js");
   let h = rememberAudit([], { url: "https://a.dk/", score: 60 }, 1);

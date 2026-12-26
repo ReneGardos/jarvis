@@ -32,6 +32,40 @@
     <button id="dashMenuBtn" class="iconbtn" data-ic="grid" aria-label="Tilpas forsiden" aria-haspopup="dialog"></button>
     <button id="modelBtn" class="chip" title="AI-model">Ingen model</button>
   </header>
+  <div id="quickTaskBar" style="padding:8px 16px; background:var(--card,#141721); border-bottom:1px solid var(--line,rgba(255,255,255,0.08)); display:flex; gap:8px; align-items:center;">
+    <button id="quickTaskBtn" class="chip" style="background:var(--accent); color:#000; font-weight:600; cursor:pointer;">+ Hurtig opgave</button>
+    <span class="muted" style="font-size:12px;">Opret hurtig bygge-, rengørings- eller ejendomsopgave med tjekliste</span>
+  </div>
+  <div id="quickTaskModal" class="sheet-wrap hidden">
+    <div class="sheet-bg" id="quickTaskScrim"></div>
+    <div class="sheet-panel" style="max-width:480px; margin:auto;">
+      <div class="sheet-grip"></div>
+      <div class="sheet-head"><h3 style="margin:0">Hurtig opgave</h3><button class="iconbtn" id="quickTaskClose" aria-label="Luk">✕</button></div>
+      <div style="padding:16px; display:flex; flex-direction:column; gap:12px;">
+        <div>
+          <label style="display:block; font-size:12px; margin-bottom:4px;" class="muted">Titel</label>
+          <input id="qtTitle" type="text" placeholder="F.eks. Hovedrengøring eller tilbygning" style="width:100%; padding:8px; background:var(--bg); border:1px solid var(--line); color:var(--text); border-radius:6px;" />
+        </div>
+        <div>
+          <label style="display:block; font-size:12px; margin-bottom:4px;" class="muted">Kunde</label>
+          <input id="qtCustomer" type="text" placeholder="Kundens navn" style="width:100%; padding:8px; background:var(--bg); border:1px solid var(--line); color:var(--text); border-radius:6px;" />
+        </div>
+        <div>
+          <label style="display:block; font-size:12px; margin-bottom:4px;" class="muted">Kategori</label>
+          <select id="qtCategory" style="width:100%; padding:8px; background:var(--bg); border:1px solid var(--line); color:var(--text); border-radius:6px;">
+            <option value="Byg">Byg</option>
+            <option value="Rengøring">Rengøring</option>
+            <option value="Ejendom">Ejendom</option>
+          </select>
+        </div>
+        <div>
+          <label style="display:block; font-size:12px; margin-bottom:4px;" class="muted">Beskrivelse / Tjekliste & Materialer</label>
+          <textarea id="qtDesc" rows="6" style="width:100%; padding:8px; background:var(--bg); border:1px solid var(--line); color:var(--text); border-radius:6px; font-family:inherit;"></textarea>
+        </div>
+        <button id="qtSave" class="chip" style="background:var(--accent); color:#000; font-weight:600; padding:10px; text-align:center; justify-content:center; cursor:pointer;">Gem opgave</button>
+      </div>
+    </div>
+  </div>
   <div id="scrim" class="scrim hidden"></div>
   <aside id="drawer" class="drawer hidden" aria-label="Samtaler"></aside>
   <div id="cmdk" class="cmdk hidden"><div class="cmdk-box"><input id="cmdkInput" placeholder="Søg i chats, viden, projekter – eller en handling…" autocomplete="off" /><div id="cmdkResults" class="cmdk-results"></div></div></div>
