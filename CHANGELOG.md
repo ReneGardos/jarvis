@@ -1,12 +1,21 @@
 # Changelog
 
-## App v445 – Design: egne materialer, nye idéer, udstyr, vurdering og designark
+## App v447 – Design: egne materialer, nye idéer, udstyr, vurdering og designark
 - **Forslag og facade** (Tegning → Design): ni designs tegnet på dit eget hus, flere materialer på samme hus, RAL-farver, sokkel, murstik, skodder, gesims og ønsker skrevet med ord.
 - **Nye idéer:** vælg fx Mørkt, Billigst eller Mindst vedligehold, lås det, du vil beholde, og få seks designs ad gangen.
 - **Udstyr på facaden:** felter mellem vinduer, altankasser, markiser, espalier, lamper, baldakin, husnummer, værn og bånd mellem etagerne. Ses på facader, i 3D og på fotobilleder.
 - **Vurdering:** point for ro og balance, rettelser i ét tryk og prisen over 50 år med vedligehold.
 - **Sammenlign:** to designs med en skyder og en tabel. **Designark:** ét A3-ark som PDF med facader, prøver, m² og farvekoder.
 - Facaden kan ses om aftenen, og vinduer på 1. sal kan rettes ved at trykke på dem.
+
+## v445 – 3D-værksted: naturtro dyr, mennesker og biler
+
+- **48 naturtro figurer uden ventetid:** skriv "lav en tiger", "en sort hest på 15 cm" eller "en rød sportsvogn". 24 firbenede dyr, 9 fugle, 7 havdyr, 4 mennesker og 4 biler med rigtige kroppe, øjne, poter, hove, fjer og fælge. Også under Samling.
+- **Rigtige mønstre i farven:** striber, pletter, giraf, prikker, leopard, lys mave, overgang og melering. "Giv den hvide striber", eller vælg under Dele. Mønstret er farve, så det kommer med i 3MF, men ikke i STL.
+- **Bygger videre på figuren:** "tiger med hat på" starter med den naturtro tiger. AI'en kan selv bruge figurerne, når du beder om fx en politihund.
+- **Se den som printet:** vælg "Som printet, med lag" under udseendet, så ses lagene i den højde, du har valgt.
+- Pels og skæl følger nu med hen over bløde samlinger, og slanger har ingen synlige ringe tæt på.
+- Kode: `lite/form3d-figur.js` (figurerne), `lite/form3d-flade.js` (mønstre).
 
 ## App v443 – Tegning: skrå vægge i alle vinkler
 - **Skrå væg** (Væg → Skrå væg): låser hver 15° og viser vinklen, mens du tegner. Vinklen kan også skrives på en valgt væg.

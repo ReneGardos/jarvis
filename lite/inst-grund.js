@@ -18,14 +18,14 @@ export const rumType = (n) => (/alrum/.test(K(n)) ? "alrum" : /^køkken|^koekken
  */
 export function rumAf(m) {
   let rs = [];
-  try { rs = detectRooms(m).filter((r) => r.area > 0.8).map((r) => ({ name: r.name, bbox: r.bbox, areal: r.area, dele: (r.rects || []).filter((q) => Math.min(q.x1 - q.x0, q.y1 - q.y0) >= 800 && (q.x1 - q.x0) * (q.y1 - q.y0) >= 1.5e6) })); } catch { /* skrå vægge m.m. */ }
+  try { rs = detectRooms(m).filter((r) => r.area > 0.8).map((r) => ({ name: r.name, bbox: r.bbox, areal: r.area, poly: r.poly, dele: (r.rects || []).filter((q) => Math.min(q.x1 - q.x0, q.y1 - q.y0) >= 800 && (q.x1 - q.x0) * (q.y1 - q.y0) >= 1.5e6) })); } catch { /* skrå vægge m.m. */ }
   if (!rs.length || rs.every((r) => r.name === "Rum" || r.name === "Gang")) { const mr = (m.meta?.rum || []).filter((r) => r.bbox); if (mr.length) rs = mr.map((r) => ({ name: r.name, bbox: r.bbox, areal: r.areal })); }
   let ud = rs.map((r) => { const dele = r.dele?.length ? r.dele.map((q) => ({ x0: q.x0, y0: q.y0, x1: q.x1, y1: q.y1 })) : [{ ...r.bbox }], st = dele.reduce((p, q) => ((q.x1 - q.x0) * (q.y1 - q.y0) > (p.x1 - p.x0) * (p.y1 - p.y0) ? q : p)); return { ...r, dele, kind: rumType(r.name), w: st.x1 - st.x0, d: st.y1 - st.y0, cx: (st.x0 + st.x1) / 2, cy: (st.y0 + st.y1) / 2, top: st.y1 }; });
   // Er der et særskilt køkken, er "alrummet" en opholdsstue – og et køkken over 22 m² er et køkken-alrum
   if (ud.some((r) => r.kind === "koekken")) ud = ud.map((r) => (r.kind === "alrum" ? { ...r, kind: "stue" } : r));
   return ud.map((r) => (r.kind === "koekken" && r.areal > 22 ? { ...r, kind: "alrum" } : r));
 }
-export const iRum = (r, x, y, luft = 0) => (r.dele || [r.bbox]).some((B) => x >= B.x0 - luft && x <= B.x1 + luft && y >= B.y0 - luft && y <= B.y1 + luft);
+export const iRum = (r, x, y, luft = 0) => (r.poly && luft <= 60 ? iPoly(r.poly, [x, y]) : (r.dele || [r.bbox]).some((B) => x >= B.x0 - luft && x <= B.x1 + luft && y >= B.y0 - luft && y <= B.y1 + luft));
 
 // ---------------- Husets omrids ----------------
 const areal2 = (P) => P.reduce((s, p, i) => { const q = P[(i + 1) % P.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0);
@@ -101,7 +101,25 @@ const fra = (ints, a, b) => ints.flatMap(([p, q]) => (b <= p || a >= q ? [[p, q]
  * Rummets fire sider med de vægstykker, der er fri for døre.
  * → [{ side: "S"|"N"|"W"|"E", c (linjens koordinat), vand (true = vandret), ind: [nx, ny] (ind i rummet), fri: [[a, b]], doere: [{ a, b, ude, w, o }], vinduer: [{ a, b, sill }] }]
  */
-export const vaegSider = (m, r) => (r.dele || [r.bbox]).flatMap((B) => sideAf(m, B));
+export const vaegSider = (m, r) => [...(r.dele || [r.bbox]).flatMap((B) => sideAf(m, B)), ...skraaSider(m, r)];
+/**
+ * Rummets skrå vægge (kun i planer med skrå vægge, hvor rummet har en polygon): samme felter som de lige sider,
+ * men u måles langs væggen fra dens første hjørne. u(x, y) giver et punkts plads langs væggen.
+ */
+function skraaSider(m, r) {
+  const P = r.poly; if (!P || P.length < 3) return []; const cx = P.reduce((a, p) => a + p[0], 0) / P.length, cy = P.reduce((a, p) => a + p[1], 0) / P.length, ud = [];
+  for (let i = 0; i < P.length; i++) {
+    const A = P[i], B = P[(i + 1) % P.length], dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy); if (L < 400 || Math.abs(dx) < 60 || Math.abs(dy) < 60) continue;
+    const d = [dx / L, dy / L]; let n = [-d[1], d[0]]; if ((cx - A[0]) * n[0] + (cy - A[1]) * n[1] < 0) n = [-n[0], -n[1]];
+    const s = { side: Math.abs(n[0]) > Math.abs(n[1]) ? (n[0] > 0 ? "W" : "E") : n[1] > 0 ? "S" : "N", skraa: true, vand: Math.abs(d[0]) >= Math.abs(d[1]), a: 0, b: L, c: 0, ind: n, doere: [], vinduer: [], ydre: [], u: (x, y) => (x - A[0]) * d[0] + (y - A[1]) * d[1], punkt: (u, ind = 0) => [A[0] + d[0] * u + n[0] * ind, A[1] + d[1] * u + n[1] * ind] }; let daek = [];
+    for (const w of m.walls || []) { let g; try { g = wallGeom(w); } catch { continue; } if (Math.abs(g.ux * d[1] - g.uy * d[0]) > 0.03) continue; const t = tyk(w) / 2, afst = Math.abs((w.x1 - A[0]) * n[0] + (w.y1 - A[1]) * n[1]); if (afst > t + 160) continue;
+      const u1 = s.u(w.x1, w.y1), u2 = s.u(w.x2, w.y2), a = Math.max(0, Math.min(u1, u2) - t), b = Math.min(L, Math.max(u1, u2) + t); if (b - a < 50) continue; daek.push([a, b]); if (w.type !== "int") s.ydre.push([a, b]);
+      for (const o of w.openings || []) { const c = along(w, o.pos, g), u = s.u(c[0], c[1]), oa = u - o.width / 2, ob = u + o.width / 2; if (ob < 0 || oa > L) continue; if (o.type === "door") s.doere.push({ a: oa, b: ob, ude: w.type !== "int", aaben: !!o.open, w, o }); else s.vinduer.push({ a: oa, b: ob, sill: o.sill ?? 900, h: o.height || 1200, ude: w.type !== "int" }); } }
+    if (!daek.length) continue; daek.sort((p, q) => p[0] - q[0]); const saml = []; for (const q of daek) { const l = saml.at(-1); if (l && q[0] <= l[1] + 20) l[1] = Math.max(l[1], q[1]); else saml.push([...q]); }
+    let fri = saml; for (const q of s.doere) fri = fra(fri, q.a - 150, q.b + 150); for (const v of s.vinduer) if (v.sill < 300) fri = fra(fri, v.a - 50, v.b + 50); s.fri = fri.filter(([a, b]) => b - a >= 250); ud.push(s);
+  }
+  return ud;
+}
 function sideAf(m, B) {
   const S = [{ side: "S", c: B.y0, vand: true, a: B.x0, b: B.x1, ind: [0, 1] }, { side: "N", c: B.y1, vand: true, a: B.x0, b: B.x1, ind: [0, -1] }, { side: "W", c: B.x0, vand: false, a: B.y0, b: B.y1, ind: [1, 0] }, { side: "E", c: B.x1, vand: false, a: B.y0, b: B.y1, ind: [-1, 0] }];
   for (const s of S) {
@@ -118,7 +136,7 @@ function sideAf(m, B) {
     }
     daek.sort((p, q) => p[0] - q[0]); const saml = []; for (const d of daek) { const l = saml.at(-1); if (l && d[0] <= l[1] + 20) l[1] = Math.max(l[1], d[1]); else saml.push([...d]); }
     let fri = saml; for (const d of s.doere) fri = fra(fri, d.a - 150, d.b + 150); for (const v of s.vinduer) if (v.sill < 300) fri = fra(fri, v.a - 50, v.b + 50);
-    s.fri = fri.filter(([a, b]) => b - a >= 250); s.punkt = (u, ind = 0) => (s.vand ? [u, s.c + s.ind[1] * ind] : [s.c + s.ind[0] * ind, u]);
+    s.fri = fri.filter(([a, b]) => b - a >= 250); s.punkt = (u, ind = 0) => (s.vand ? [u, s.c + s.ind[1] * ind] : [s.c + s.ind[0] * ind, u]); s.u = (x, y) => (s.vand ? x : y);
   }
   return S;
 }
