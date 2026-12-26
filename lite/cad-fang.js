@@ -16,7 +16,12 @@ export function skaer([a, b], [c, d]) {
 }
 
 /** Alle steder, hvor to vægge krydser eller støder på hinanden (uden gentagelser). */
+const husket = new WeakMap();   // tegningen kopieres ved hver ændring, så samme objekt = samme vægge
 export function skaeringer(m) {
+  if (m && typeof m === "object") { const h = husket.get(m); if (h) return h; const ud = regnSkaeringer(m); husket.set(m, ud); return ud; }
+  return regnSkaeringer(m);
+}
+function regnSkaeringer(m) {
   const W = (m?.walls || []).filter((w) => Math.hypot(w.x2 - w.x1, w.y2 - w.y1) > 1), ud = [], set = new Set();
   for (let i = 0; i < W.length; i++) for (let j = i + 1; j < W.length; j++) {
     const p = skaer(seg(W[i]), seg(W[j])); if (!p) continue;

@@ -114,3 +114,66 @@ test("fang: skæring mellem vægge, vinkelret fra startpunktet og flugt med et h
   assert.equal(fangMere([20000, 20000], m, { tol: 200 }), null);
   assert.equal(fangMere([8950, 6950], m, { tol: 200, spor: false }), null);
 });
+
+test("næste skridt: rum uden navn får et gæt efter størrelsen, og et navngivet tomt rum kan indrettes", () => {
+  let m = E.addOpening(delt(), 4, 4000, "door", { width: 900 });   // to rum på 40 m² med dør imellem
+  const n = naesteSkridt(m, { maks: 8 }).filter((q) => q.id.startsWith("navn-"));
+  assert.equal(n.length, 2); assert.equal(n[0].tekst, "Kald rummet Stue");
+  m = n[0].brug(m); assert.equal(m.labels.length, 1);
+  const n2 = naesteSkridt(m, { maks: 8 }); assert.equal(n2.find((q) => q.id.startsWith("navn-")).tekst, "Kald rummet Alrum", "huset har allerede en stue");
+  const lille = E.addWall(E.addWall(hus(), [2000, 0], [2000, 2200], "int"), [0, 2200], [2000, 2200], "int");
+  assert.ok(naesteSkridt(lille, { maks: 8 }).some((q) => q.tekst === "Kald rummet Bad"), "4,4 m² ligner et bad");
+  const i = n2.find((q) => q.id === "indret-Stue"); assert.ok(i, "indret: " + n2.map((q) => q.id).join(",")); assert.match(i.hvorfor, /møbler/);
+  const m3 = i.brug(m); assert.ok(m3.items.length > 0); assert.ok(!naesteSkridt(m3, { maks: 8 }).some((q) => q.id === "indret-Stue"));
+});
+test("vaner: det, du bruger, kommer først – det, du altid afviser, forsvinder – men huller og 'luk rummet' bliver", async () => {
+  const { laer, ranger, regel } = await import("../cad-naeste.js");
+  assert.equal(regel("doer-Stue"), "doer");
+  let v = {}; for (let i = 0; i < 3; i++) v = laer(v, "navn-1-2", false); v = laer(v, "lys-Stue", true); v = laer(v, "hul-1-2", false); v = laer(v, "hul-1-2", false); v = laer(v, "hul-3-4", false);
+  assert.deepEqual(v, { navn: [0, 3], lys: [1, 0], hul: [0, 3] });
+  const F = [{ id: "navn-5-5" }, { id: "doer-Bad" }, { id: "lys-Bad" }, { id: "hul-0-1" }];
+  assert.deepEqual(ranger(F, v).map((f) => f.id), ["hul-0-1", "lys-Bad", "doer-Bad"]);
+  assert.deepEqual(ranger(F, {}).map((f) => f.id), ["hul-0-1", "navn-5-5", "doer-Bad", "lys-Bad"], "uden vaner: huller først, ellers som de kom");
+  assert.deepEqual(ranger(F, laer(v, "navn-9-9", true)).map((f) => f.id).includes("navn-5-5"), true, "bruger man reglen én gang, kommer den igen");
+});
+test("lagvisninger: faste sæt, genkendelse af det aktive, og egne visninger", async () => {
+  const L = await import("../cad-lag.js"), alt = Object.fromEntries(L.LAG.map((k) => [k, true]));
+  assert.deepEqual(L.VISNINGER.map((v) => v.id), ["alt", "myndighed", "arbejde", "indretning", "rent"]);
+  assert.equal(L.aktiv(alt), "alt");
+  const my = L.brug({ ...alt, ark: true, photo: false }, "myndighed"); assert.equal(my.vis, "maal");
+  assert.deepEqual([my.lag.dims, my.lag.rooms, my.lag.items, my.lag.axes, my.lag.ark], [true, true, false, false, true], "møbler og akser fra; grunden røres ikke");
+  assert.equal(L.aktiv(my.lag), "myndighed"); assert.equal(L.aktiv({ ...my.lag, grid: true }), null, "selv ændret = ingen fast visning");
+  assert.equal(L.brug(alt, "rent").lag.dims, false);
+  let egne = L.gem([], "El-plan", { ...my.lag, tags: true }, "teknisk"); assert.equal(egne[0].id, "egen-el-plan"); assert.match(egne[0].hvad, /Mærker/);
+  assert.equal(L.aktiv({ ...my.lag, tags: true }, egne), "egen-el-plan"); assert.equal(L.brug(alt, "egen-el-plan", egne).vis, "teknisk");
+  egne = L.gem(egne, "el-plan", alt); assert.equal(egne.length, 1, "samme navn overskriver");
+  assert.throws(() => L.gem(egne, "Rent", alt), /fast visning/); assert.throws(() => L.gem(egne, " ", alt), /navn/); assert.throws(() => L.brug(alt, "findes-ikke"), /findes ikke/);
+  assert.deepEqual(L.slet(egne, "egen-el-plan"), []);
+});
+test("fang: skæringerne regnes kun én gang pr. tegning", () => {
+  const m = E.addWall(E.addWall(tom(), [0, 3000], [9000, 3000], "int"), [4000, 0], [4000, 7000], "int");
+  assert.equal(skaeringer(m), skaeringer(m)); assert.notEqual(skaeringer(m), skaeringer(structuredClone(m)));
+});
+
+test("skrå vægge: frihånd og forslag bruger samme væg som værktøjet Skrå væg", () => {
+  const lige = E.addWall(tom(), [0, 0], [3000, 2000]).walls[0]; assert.equal(lige.y2, 0, "som før: vandret");
+  const skraa = E.addWall(tom(), [0, 0], [3000, 2000], "ext", undefined, true).walls[0]; assert.deepEqual([skraa.x2, skraa.y2], [3000, 2000]);
+});
+test("skrå vægge med pen, i 'luk rummet' og i forslag om lys", () => {
+  const skraaStreg = streg([[500, 500], [3500, 3500]], 30);
+  const u = genkend(skraaStreg, tom(), { px: 10 }); assert.ok(u.a[0] === u.b[0] || u.a[1] === u.b[1], "uden skrå vægge rettes stregen til en akse");
+  const g = genkend(skraaStreg, tom(), { px: 10, skraa: true }); assert.equal(g.skraa, true); assert.ok(Math.abs((g.b[1] - g.a[1]) - (g.b[0] - g.a[0])) < 2, "45°");
+  const w = udfoer(tom(), g).m.walls[0]; assert.ok(Math.abs(w.x2 - w.x1) > 2500 && Math.abs(w.y2 - w.y1) > 2500);
+  assert.equal(genkend(streg([[0, 0], [5000, 150]]), tom(), { px: 10, skraa: true }).skraa, undefined, "en næsten vandret streg er stadig vandret");
+  // Luk rummet: med skrå vægge går den sidste væg lige hjem
+  let m = E.addWall(tom(), [0, 0], [6000, 0], "ext"); m = E.addWall(m, [6000, 0], [6000, 4000], "ext");
+  const luk = naesteSkridt(m, { tool: "ext", start: [6000, 4000], chainStart: [0, 0], skraa: true })[0]; assert.equal(luk.linjer.length, 1);
+  const tre = luk.brug(m); assert.equal(tre.walls.length, 3); assert.equal(detectRooms(tre).length, 1, "en trekant er et rum");
+  // Et vindue i en skrå ydervæg tæller som rummets glas
+  const W = (x1, y1, x2, y2, type = "ext") => ({ x1, y1, x2, y2, type, thickness: type === "ext" ? 300 : 108, openings: [] });
+  const hus8 = { ...tom(), walls: [W(0, 0, 3000, 0), W(3000, 0, 5000, 2000), W(5000, 2000, 5000, 4000), W(5000, 4000, 0, 4000), W(0, 4000, 0, 0)], labels: [{ x: 2000, y: 2000, text: "Stue" }] };
+  hus8.walls[0].openings.push({ type: "door", pos: 1500, width: 900, height: 2100, sill: 0 });
+  const foer = naesteSkridt(hus8, { maks: 8 }).find((q) => q.id === "lys-Stue"); assert.ok(foer, "uden vindue mangler stuen lys");
+  hus8.walls[1].openings.push({ type: "window", pos: 1400, width: 1800, height: 1300, sill: 800 });
+  assert.ok(!naesteSkridt(hus8, { maks: 8 }).some((q) => q.id === "lys-Stue"), "2,3 m² glas i den skrå væg er nok til 18 m²");
+});
