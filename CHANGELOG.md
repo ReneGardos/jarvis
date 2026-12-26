@@ -1,11 +1,15 @@
 # Changelog
 
-## v451 – Jarvis gør det, du siger, i Tegning
+## v452 – Jarvis gør det, du siger, i Tegning
 - **Find din tegning:** Sig “find den sidste byggetegning, jeg bad om” – fra alle sider, også Lærredet og Bordet. Den åbner i Tegning. Du kan også sige “åbn tegningen af carporten” eller skrive det i chatten.
 - **Ret tegningen, mens du ser på den:** Når Tegning er åben, går det, du siger til Jarvis, direkte til tegningen. Før gik det til chatten. Sig “fortryd”, hvis det blev forkert.
 - **Hop derhen, du siger:** “Kast mig ind på …”, “gå ind under 3D-tegning”, “vis facaderne”, “åbn ingeniørberegningerne” og “lav arkitekttegninger” virker nu, og flere sider kan åbnes ved navn.
 - **Ordrer om huset fra andre sider:** “Flyt døren i stuen” åbner Tegning og gør det dér.
 
+## v451 – Chatten på iPad: ingen blank side, sidste svar står lige over skrivefeltet
+
+- **Rettet:** Rapporterne fra iPad'en viste ca. 1.400 px tom plads under sidste svar. Pladsen blev målt mod skærmen, og Safari melder skrivefeltet en hel skærmhøjde for højt oppe, lige når chatten åbner. Nu måles den inde i skrivefeltet selv.
+- Browsertesten efterligner Safaris fejlmåling: 861 px tomt med den gamle kode, 17 px med den nye.
 ## App v450 – Tegning: flere detaljer ude, inde og i planen
 - **Huset udefra:** vinduer med rammer, fuger, greb og sålbænk med fald, døre efter den dørtype og farve, du har valgt i Design, rendejern, rørbærere og rygningssten.
 - **Indenfor:** fyldningsdøre med gerigter og greb, vinduesplader, gardiner, rullegardin i badet, afbrydere og billeder på væggen.
