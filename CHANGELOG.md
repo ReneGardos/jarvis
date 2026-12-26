@@ -1,5 +1,12 @@
 # Changelog
 
+## App v413 – Forsiden på telefonen
+
+- Hovedknappen står altid over menulinjen, også på korte skærme: kuglen giver plads.
+- Får telefonen ny kode, men gammelt udseende fra sit mellemlager, henter Jarvis selv udseendet frisk i stedet for at vise en ødelagt forside.
+- Skrivefeltet på forsiden er stort nok til, at iPhone ikke zoomer ind på siden.
+- Kuglen skifter farve med det samme, når "Reducer bevægelse" er slået til, og den tegnes ikke forfra, hver gang adresselinjen glider væk.
+
 ## v412 – SUCCESS MARKETING: nyt design fra bunden
 
 - **Nyt logo:** et S af ét blankt guldrør, tegnet i 3D. Det ligger i appen, på hjemmesiden og som ikon.
