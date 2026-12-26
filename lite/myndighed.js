@@ -8,6 +8,7 @@ import { REM, roofOH, tagTop } from "./roof3d.js";
 import { designOf, DOORS, windowPanes, WINDOWS } from "./design.js";
 import { levelName, levelView } from "./levels.js";
 import { byggeret, facadeTerraen, kantTyper, koteTekst, TERRAEN, terraen } from "./terraen.js";
+import { iBrug, tagetage } from "./tagetage.js";
 import { iPoly, iRum, omrids, polyAreal, rumAf } from "./inst-grund.js";
 
 export { TERRAEN };
@@ -70,6 +71,7 @@ export function hoejdeprofilSVG(m0, side, { mst = 200, titel = "" } = {}) {
 export function arealer(m) {
   const n = floorsOf(m), F = nytOgGammelt(m), A = (q) => { try { return r1(polyAreal(omrids(q)) / 1e6); } catch { return null; } }, foerM = F.blandet ? { ...m, annex: undefined, walls: m.walls.filter((w) => w.phase !== "ny") } : m, R = [];
   for (let k = 0; k < n; k++) { const efter = A(k ? levelView(m, k) : m), foer = !F.eksisterende ? 0 : F.blandet ? A(k ? levelView(foerM, k) : foerM) : efter; R.push({ navn: n > 1 ? (k ? levelName(k) : "Stueplan") : "Bolig", foer, efter, nyt: efter != null && foer != null ? r1(efter - foer) : null }); }
+  if (iBrug(m)) { const a = tagetage(m)?.areal || 0, gl = m.roof.tagetage === "findes" && F.eksisterende ? a : 0; R.push({ navn: "Tagetage (1,5 m-reglen)", foer: gl, efter: a, nyt: r1(a - gl) }); }
   const ud = r1((m.site?.udhuse || []).reduce((s, u) => s + (u.areal || (u.pts ? polyAreal(u.pts) / 1e6 : 0)), 0)), sum = (k) => r1(R.reduce((s, r) => s + (r[k] || 0), 0)); return { raekker: R, udhuse: ud, foer: sum("foer"), nyt: sum("nyt"), efter: sum("efter") };
 }
 
@@ -95,7 +97,7 @@ export function rumTjek(m, k = 0) {
 /** Punkterne til tjeklisten: [{ id, gruppe, level, title, text }] – brand, dagslys, adgang og højde. */
 export function myndighedsTjek(m) {
   const U = [], add = (id, gruppe, level, title, text) => U.push({ id, gruppe, level, title, text }), n = floorsOf(m), H = hoejdeTjek(m), navne = (L) => L.map((r) => r.navn).join(", ");
-  if (H.margin != null) add("skraa", "Byggeret", H.margin < 0 ? "bad" : H.streng < 0 ? "warn" : "ok", "Skråt højdegrænseplan", H.margin >= 0 && H.streng < 0 ? `Overholdt, hvis skellet ved adressen er mod vej. Er det mod en nabo, er taget ${mt(-H.streng)} m for højt. Vælg, hvad der er på den anden side, under Skel, terræn og lokalplan.` : H.margin >= 0 ? `Hele taget er kontrolleret punkt for punkt. Tættest på grænsen er der ${mt(H.margin)} m at give af.` : `Taget er ${mt(-H.margin)} m for højt ${mt(H.punkt.d)} m fra naboskel eller sti, hvor det højst må være ${mt(H.punkt.graense)} m. Flyt huset, sænk taget, eller søg om en helhedsvurdering.`);
+  if (H.margin != null) add("skraa", "Byggeret", H.margin < 0 ? "bad" : H.streng < 0 ? "warn" : "ok", "Skråt højdegrænseplan", H.margin >= 0 && H.streng < 0 ? `Overholdt, hvis skellet ved adressen er mod vej. Er det mod en nabo, er taget ${mt(-H.streng)} m for højt. Vælg, hvad der er på den anden side, under Skel, terræn, tagetage og lokalplan.` : H.margin >= 0 ? `Hele taget er kontrolleret punkt for punkt. Tættest på grænsen er der ${mt(H.margin)} m at give af.` : `Taget er ${mt(-H.margin)} m for højt ${mt(H.punkt.d)} m fra naboskel eller sti, hvor det højst må være ${mt(H.punkt.graense)} m. Flyt huset, sænk taget, eller søg om en helhedsvurdering.`);
   const alle = Array.from({ length: n }, (_, k) => rumTjek(m, k)), R = alle.flatMap((t) => t.rum), uden = R.filter((r) => r.ophold && r.kind !== "koekken" && !r.redning && !r.aabent), mork = R.filter((r) => r.ophold && r.pct < REGLER.dagslys && !r.aabent);
   add("redning", "Brand, lys og adgang", uden.length ? "bad" : "ok", "Redningsåbninger", uden.length ? `${navne(uden)} mangler en redningsåbning til det fri. Den skal være mindst 0,5 m bred og 0,6 m høj, tilsammen 1,5 m, og højst 1,2 m over gulvet.` : "Alle opholds- og soverum har en redningsåbning eller en dør til det fri.");
   add("dagslys", "Brand, lys og adgang", mork.length ? "warn" : "ok", "Dagslys", mork.length ? `${mork.map((r) => `${r.navn} (${String(r.pct).replace(".", ",")} %)`).join(", ")} har mindre glas end 10 % af gulvet. Sæt større vinduer i, eller dokumentér dagslyset med en beregning.` : "Glasarealet er mindst 10 % af gulvet i alle opholdsrum.");

@@ -24,6 +24,7 @@ import { kantbaand, opskaering, pladeSVG, stykliste } from "./komponent-styklist
 import { arbejdstegning } from "./komponent-tegning.js";
 import { ansoegningsData, ansoegningsStatus, ansoegningsTjek, KAPITLER } from "./ansoegning.js";
 import { koteTekst } from "./terraen.js";
+import { iBrug, MAAL as TMAAL, tagetage, tagetageSVG } from "./tagetage.js";
 
 export const ARK = { w: 420, h: 297 }, RAMME = { x: 18, y: 8, w: 394, h: 281 }, FELT = 25;
 const FLADE = { x: RAMME.x + 5, y: RAMME.y + 5, w: RAMME.w - 10, h: RAMME.h - FELT - 9 };
@@ -202,6 +203,14 @@ function byggeretArk(m) {
   const n = [H.terraen.maalt ? `Højder er målt lodret fra terrænet, som ligger mellem ${koteTekst(m, H.terraen.min)} og ${koteTekst(m, H.terraen.maks)} ved husets hjørner${Number.isFinite(m.site?.gulvkote) ? " (DVR90)" : " i forhold til gulvet"}. Mellem hjørnerne er terrænet regnet med jævnt fald. Kommunen kan fastsætte et niveauplan (BR18 § 456).` : "Højder er målt fra terræn ved huset (0,15 m under gulv). Er grunden skrå, skrives terrænets koter ind i fanen Byggeansøgning.", "Afstande på profilerne er vandrette i facadens retning. Kontrollen til højre bruger den korteste afstand til skel for hvert punkt på taget, også udhænget.", "Det skrå højdegrænseplan gælder mod nabo og sti, ikke mod vej (BR18 § 177). Mindste afstand til alle skel er 2,5 m. Lokalplan og servitutter går forud."].flatMap((t) => ombryd(t, 84));
   return { skala: p.skala, body: p.svg + t1.svg + t2.svg + t3.svg + n.map((t, i) => T(x, F.y + t1.h + t2.h + t3.h + 31 + i * 4.2, t, { size: 2.5, fill: "#444" })).join("") };
 }
+/** A-18: tagetagen med det areal, der regnes med, og hvor der kan stås op. */
+function tagetageArk(m) {
+  const TE = tagetage(m); if (!TE) return null; const F = FLADE, bw = 128, p = placer([{ svg: tagetageSVG(m, TE), titel: "Tagetage" }], { box: { x: F.x, y: F.y, w: F.w - bw - 6, h: F.h }, skalaer: [50, 100, 200] }); if (!p) return null; const x = F.x + F.w - bw, m2 = (v) => `${dk(v)} m²`;
+  const t = tabel(x, F.y + 2, [{ t: "Tagetage", w: 86 }, { t: "", w: 42, r: 1 }], [["Gulvets kote over gulv i stuen", `${dk(TE.gulv / 1000, 2)} m`], ["Areal, der regnes med (1,5 m-planet)", m2(TE.areal)], ["Gulv med mindst 2,3 m under skråvæggen", m2(TE.staa)], ["Største højde indvendigt", `${dk(TE.top / 1000, 2)} m`], ["Brug", TE.brug === "findes" ? "Eksisterende" : "Indrettes nu"]], { titel: "Arealer og højder" });
+  const leg = [["#dcebf7", "Regnes med: mindst 1,5 m fra gulv til tagets yderside"], ["#a9d3b4", "Heraf mindst 2,3 m under skråvæggen"], ["#fff", "Under 1,5 m: regnes ikke med"]].map(([c, q], i) => `<rect x="${x}" y="${F.y + t.h + 8 + i * 6}" width="7" height="4" fill="${c}" stroke="#555" stroke-width="0.25"/>` + T(x + 10, F.y + t.h + 11.3 + i * 6, q, { size: 2.7 })).join("");
+  const n = ["Arealet er målt efter BR18 § 455: et vandret plan 1,5 m over færdigt gulv, afgrænset af tagbeklædningens udvendige side.", `Hvert opholdsrum skal have mindst ${dk(TMAAL.staaAreal)} m² gulv med 2,3 m fri højde og en redningsåbning. Rum, trappe og vinduer er ikke tegnet her.`, "Indvendig højde er regnet med tagets tykkelse fra Design. Kviste er ikke regnet med."].flatMap((q) => ombryd(q, 76));
+  return { skala: p.skala, body: p.svg + t.svg + leg + n.map((q, i) => T(x, F.y + t.h + 32 + i * 4.2, q, { size: 2.5, fill: "#444" })).join("") };
+}
 /** A-5x: planen med redningsåbninger, udgange og røgalarmer, og et skema med dagslys for hvert rum. */
 function rumArk(m, k) {
   const R = rumTjek(m, k), F = FLADE, fs = 250, bw = 150, el = (() => { try { return elPlan(R.model); } catch { return null; } })(), G = "#1a7f37"; let s = underlag(R.model, { fs });
@@ -225,6 +234,7 @@ export function drawingSet(m, { date = new Date(), foto = [], images = true, kun
   if (site) { const skel = !!m.site?.grundPts?.length; if (!skel) mangler.push("Situationsplan: skel er ikke hentet – sæt adressen på tegningen"); add("A-01", "Situationsplan", site.svg + (skel ? "" : `<rect x="${F.x}" y="${F.y}" width="150" height="9" fill="#fff4e5" stroke="#b45309" stroke-width="0.3"/>${T(F.x + 3, F.y + 6, "Skel og terræn er ikke hentet. Sæt adressen på tegningen, før arket bruges.", { size: 3, fill: "#7a3b00" })}`), site.skala); }
   // Planer pr. etage
   for (let k = 0; k < n; k++) { const v = sikker(`Plan ${levelName(k)}`, () => [50, 100, 200].reduce((ud, mst) => ud || placer([{ svg: sheetSVG(levelView(m, k), { sections: k ? [] : sec, ark: true, date, mst }), titel: `Plan, ${k ? levelName(k) : "stueplan"}` }], { skalaer: [mst] }), null)); if (v) add(`A-1${k}`, k ? `Plan ${levelName(k)}` : "Stueplan", v.svg, v.skala); else mangler.push(`Plan ${levelName(k)}: for stor til A3`); }
+  if (iBrug(m)) { const c = sikker("Tagetage", () => tagetageArk(m)); if (c) add("A-18", "Tagetage", c.body, c.skala); }
   // Facader, snit
   const FN = { south: "Facade mod syd", east: "Facade mod øst", north: "Facade mod nord", west: "Facade mod vest" }, SD = Object.keys(FN), fac = (mst) => SD.map((x) => ({ svg: facadeProjekt(m, x, { mst }), titel: FN[x] }));
   { const F50 = sikker("Facader", () => fac(50).map((q) => placer([q], { skalaer: [50] }))); if (F50?.every(Boolean)) F50.forEach((p, i) => add(`A-2${i}`, FN[SD[i]], p.svg, 50));

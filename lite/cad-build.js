@@ -2,12 +2,13 @@
 // lag i plantegningen og et detaljeret snit med fundament, gulv, vægge, loft, spær, tagdækning og udhæng.
 // Rene funktioner (ingen DOM) – alt kan testes i node. Mål i mm, y/z opad.
 import { bounds, estimate, section, wallGeom, stacked, DECK, annexRects } from "./cad.js";
-import { roofPlan, roofHeightAt } from "./roof3d.js";
+import { roofPlan, roofHeightAt, tagTop } from "./roof3d.js";
 import { uValue, BR18_U } from "./calc.js";
 import { INSULATION } from "./design.js";
 import { lagAf as typeLag, lagU, typeAf, typeMaterialer, typeTykkelse } from "./vaegtyper.js";
 import { medNoter } from "./detalje.js";
 import { terraen } from "./terraen.js";
+import { iBrug } from "./tagetage.js";
 import { vaegEnder } from "./cad-plan.js";
 
 // kind styrer signaturen: insulation (zigzag), masonry (skrå skravering), concrete (prikker), wood, board, membrane, tile, air, clad
@@ -521,9 +522,12 @@ function snitRaa(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0, m
     AX.top = topA;
   }
 
+  // Tagetage i brug: gulv, og det plan 1,5 m over gulvet, som arealet måles i
+  const tagE = iBrug(mFull) && !flat ? H + DECK : null; if (tagE != null) { const TT = tagTop(mFull), hz1 = (u) => TT?.z(...(s.axis === "x" ? [s.pos, u + s.h0] : [u + s.h0, s.pos])) ?? -1e6, U = []; for (let u = outL; u <= outR; u += 20) if (hz1(u) >= tagE + 1500) U.push(u); rect(inL, tagE, inR, tagE - 22, { kind: "wood" });
+    if (U.length) { const a = U[0], b = U.at(-1), z = tagE + 1500; line(a, z, b, z, "#1f5fa8", 14, "120 60"); for (const u of [a, b]) line(u, z - 90, u, z + 90, "#1f5fa8", 14); P.push(`<text x="${((a + b) / 2).toFixed(0)}" y="${(Y(z) - 50).toFixed(0)}" font-size="${(110 * tq).toFixed(0)}" text-anchor="middle" fill="#1f5fa8">1,5 m over gulv: ${dk((b - a) / 1000, 2)} m</text><text x="${((a + b) / 2).toFixed(0)}" y="${(Y(tagE) - 420).toFixed(0)}" font-size="${(150 * tq).toFixed(0)}" text-anchor="middle" fill="#333">Tagetage</text>`); } }
   // Koter (højdemærker) og rumhøjde. Ligger to koter tæt, flyttes teksterne fra hinanden med en lille henvisning
   const md0 = (FL.length ? exR : outR) + (flat ? 300 : oh) + 330, md1 = md0 + 380 * Math.max(1, tq * 0.8), kx = Math.max(exR + 900, md1 + 330 * Math.max(1, tq * 0.8)), fk = 120 * tq, fhS = m._stacked && m.floorHeight ? m.floorHeight : 0, nS = fhS ? Math.round((H + DECK) / (fhS + DECK)) : 1;
-  const fbZ = frost(exR) - 250, kotes = [[fbZ, "UK fundament"], [gz, "Terræn"], [0, nS > 1 ? "Gulv, stue" : "Gulv"], ...Array.from({ length: nS - 1 }, (_, k) => [(k + 1) * (fhS + DECK), `Gulv, ${k + 1}. sal`]), [H, "Rem"], ...(top > H + 200 ? [[top, flat ? "Tag" : along ? "Tag i snittet" : "Kip"]] : [])];
+  const fbZ = frost(exR) - 250, kotes = [[fbZ, "UK fundament"], [gz, "Terræn"], [0, nS > 1 ? "Gulv, stue" : "Gulv"], ...Array.from({ length: nS - 1 }, (_, k) => [(k + 1) * (fhS + DECK), `Gulv, ${k + 1}. sal`]), [H, "Rem"], ...(tagE != null ? [[tagE, "Gulv, tagetage"]] : []), ...(top > H + 200 ? [[top, flat ? "Tag" : along ? "Tag i snittet" : "Kip"]] : [])];
   if (right.gap) kotes.push([right.gap.sill + right.gap.h, "OK åbning"], ...(right.gap.sill > 50 ? [[right.gap.sill, "UK åbning"]] : []));
   { const S = kotes.map(([kz, label]) => ({ kz, label, y: kz })).sort((a, b) => a.kz - b.kz), afst = fk * 1.35; for (let r = 0; r < 80; r++) { let ok = true; for (let i = 1; i < S.length; i++) { const f = (afst - (S[i].y - S[i - 1].y)) / 2; if (f > 0.5) { S[i].y += f; S[i - 1].y -= f; ok = false; } } if (ok) break; }
     for (const { kz, label, y } of S) { const yy = Y(kz), sz = 58 * tq, gulv = /^Gulv/.test(label), x1 = kx + 160 * tq, x2 = x1 + (label.length + 8) * fk * 0.55;
