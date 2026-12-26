@@ -442,6 +442,22 @@ async def owned_put(oid: int, body: OwnedIn, db: AsyncSession = Depends(get_db))
         raise _bad(e) from e
 
 
+class DimsIn(BaseModel):
+    width: float | None = None
+    height: float | None = None
+    depth: float | None = None
+    diameter: float | None = None
+    length: float | None = None
+
+
+@router.put("/objects/{oid}/dimensions", summary="Dine egne mål i mm, når dokumentationen ikke har dem")
+async def dims_put(oid: int, body: DimsIn, db: AsyncSession = Depends(get_db)):
+    try:
+        return await service.set_dimensions(db, oid, body.model_dump())
+    except (LookupError, ValueError) as e:
+        raise _bad(e) from e
+
+
 @router.post("/objects/{oid}/service")
 async def service_add(oid: int, body: ServiceIn, db: AsyncSession = Depends(get_db)):
     try:

@@ -20,6 +20,7 @@ Regler:
 
 import { CATALOG, addItem, autoFurnish } from "./cad-items.js";
 import { detectRooms } from "./cad-plan.js";
+import { applyBuild, buildForTykkelse } from "./cad-build.js";
 
 // Anden runde: AI'en får listen over de rum, der er fundet, og skal kun svare med dem, der mangler
 export const MISSING_PROMPT = `Du kontrollerer en aflæsning af en plantegning. Du får listen over de rum, der ALLEREDE er fundet. Se på billedet og find de rumnavne, der står på tegningen, men IKKE er på listen (tæl også: står der "Værelse" tre gange, skal der være tre).
@@ -53,11 +54,12 @@ export function parseTrace(raw) {
     x0 = clamp(x0, 0, 1000); x1 = clamp(x1, 0, 1000); y0 = clamp(y0, 0, 1000); y1 = clamp(y1, 0, 1000);
     if (x1 - x0 < 8 || y1 - y0 < 8) continue;
     const maal = (Array.isArray(r.maal) ? r.maal : []).map(parseMeasure).filter((v) => v > 0.4 && v < 40);
-    rum.push({ navn: cap(r.navn || r.name), x0, y0, x1, y1, maal, ...(Array.isArray(r.vaeg) ? { vaeg: r.vaeg.slice(0, 4).map(Boolean) } : {}), ...(r.let ? { let: true } : {}), ...(Number.isFinite(+r.gruppe) && r.gruppe !== null && r.gruppe !== "" ? { gruppe: +r.gruppe } : {}) });
+    const pos = (v) => (Number.isFinite(+v) && +v > 0 ? +v : 0);
+    rum.push({ navn: cap(r.navn || r.name), x0, y0, x1, y1, maal, ...(Array.isArray(r.tyk) && r.tyk.length === 4 ? { tyk: r.tyk.map((v) => pos(v)), iw: pos(r.iw), ih: pos(r.ih) } : {}), ...(pos(r.m2) && pos(r.ia) ? { m2: pos(r.m2), ia: pos(r.ia) } : {}), ...(Array.isArray(r.vaeg) ? { vaeg: r.vaeg.slice(0, 4).map(Boolean) } : {}), ...(r.let ? { let: true } : {}), ...(Number.isFinite(+r.gruppe) && r.gruppe !== null && r.gruppe !== "" ? { gruppe: +r.gruppe } : {}) });
   }
-  const pts = (list) => (Array.isArray(list) ? list : []).map((p) => ({ x: num(p.x), y: num(p.y), b: num(p.b) || 0, yder: !!p.yder, ...(p.blad === false ? { blad: false } : {}) })).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+  const pts = (list) => (Array.isArray(list) ? list : []).map((p) => ({ x: num(p.x), y: num(p.y), b: num(p.b) || 0, yder: !!p.yder, ...(p.blad === false ? { blad: false } : {}), ...(typeof p.lodret === "boolean" ? { lodret: p.lodret } : {}), ...(p.s === 1 || p.s === -1 ? { s: p.s, h: p.h === 1 || p.h === -1 ? p.h : 0 } : {}), ...(p.dobbelt ? { dobbelt: true } : {}) })).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
   const inventar = (Array.isArray(j?.inventar) ? j.inventar : []).map((p) => ({ type: String(p.type || "").toLowerCase().trim(), x: num(p.x), y: num(p.y), lodret: !!p.lodret })).filter((p) => p.type && Number.isFinite(p.x) && Number.isFinite(p.y)).slice(0, 60);
-  return { rum, doere: pts(j?.doere || j?.doors), vinduer: pts(j?.vinduer || j?.windows), inventar, ude: (j?.ude || []).map(String) };
+  return { rum, doere: pts(j?.doere || j?.doors), vinduer: pts(j?.vinduer || j?.windows), inventar, ude: (j?.ude || []).map(String), ...(num(j?.snap) > 0 ? { snap: num(j.snap) } : {}), ...(num(j?.px1) > 0 ? { px1: num(j.px1) } : {}), ...(num(j?.doerB) > 0 ? { doerB: num(j.doerB) } : {}) };
 }
 
 /** "3,46m" / "3.46 m" / "346 cm" / "3460" → meter. */
@@ -110,13 +112,19 @@ function snapAxis(vals, tol) {
 
 /** Målestok (mm pr. enhed) ud fra de trykte mål: det bud flest mål er enige om. null hvis ingen mål. */
 export function scaleFromMeasures(rects) {
-  const cand = [];
-  for (const r of rects) for (const v of r.maal || []) { cand.push((v * 1000) / (r.x1 - r.x0)); cand.push((v * 1000) / (r.y1 - r.y0)); }
+  const cand = [], vgt = [], add = (c, w) => { if (Number.isFinite(c) && c > 0) { cand.push(c); vgt.push(w); } };
+  // Trykte mål er indvendige (væg til væg): er rummets indvendige mål kendt (iw × ih fra billedets vægge), måles der mod dem.
+  // Vægt = hvor langt målet rækker: et stort rum bestemmer målestokken bedre end et lille (afrunding og en pixel i vægkanten fylder mindre).
+  for (const r of rects) { for (const v of r.maal || []) { add((v * 1000) / (r.iw || r.x1 - r.x0), v); add((v * 1000) / (r.ih || r.y1 - r.y0), v); }
+    if (r.m2 && r.ia) add(Math.sqrt((r.m2 * 1e6) / r.ia), Math.sqrt(r.m2) * 2); }   // trykt areal ("27,8 m²") mod gulvets flade på billedet
   if (!cand.length) return null;
   let best = null;
-  for (const c of cand) { const inl = cand.filter((d) => Math.abs(d - c) / c < 0.07); if (!best || inl.length > best.length) best = inl; }
+  for (const c of cand) { const inl = cand.map((d, i) => i).filter((i) => Math.abs(cand[i] - c) / c < 0.07); if (!best || inl.length > best.length) best = inl; }
   if (best.length < 2 && cand.length > 2) return null;
-  return best.reduce((a, b) => a + b, 0) / best.length;
+  if (!rects.some((r) => r.iw || r.ia)) return best.reduce((a, i) => a + cand[i], 0) / best.length;   // AI-skitse uden målte vægge: som hidtil, snittet af dem, der er enige
+  // Finpudsning (målte vægge): de, der er enige inden for 2,5 % af midten, vejet efter størrelse
+  const s = best.map((i) => cand[i]).sort((a, b) => a - b), md = s[s.length >> 1], taet = best.filter((i) => Math.abs(cand[i] - md) / md < 0.025), brug = taet.length >= 2 ? taet : best;
+  const W = brug.reduce((a, i) => a + vgt[i] ** 2, 0); return brug.reduce((a, i) => a + cand[i] * vgt[i] ** 2, 0) / W;
 }
 
 /**
@@ -131,11 +139,12 @@ export function traceToModel(trace, { aspect = 1, area = 0, wallHeight = 2500, f
   if (t.rum.length < 2) return null;
   // 1) Ens enheder i begge led (promille af højden)
   let R = t.rum.map((r) => ({ ...r, x0: r.x0 * aspect, x1: r.x1 * aspect }));
+  const maalt = R.some((r) => r.tyk);   // kanterne er målt på billedets vægge og ligger allerede midt i dem
   const ext = Math.max(Math.max(...R.map((r) => r.x1)) - Math.min(...R.map((r) => r.x0)), Math.max(...R.map((r) => r.y1)) - Math.min(...R.map((r) => r.y0)));
-  const tol = ext * 0.022, sx = snapAxis(R.flatMap((r) => [r.x0, r.x1]), tol), sy = snapAxis(R.flatMap((r) => [r.y0, r.y1]), tol);
+  const tol = maalt && t.snap ? Math.max(t.snap, ext * 0.0025) : ext * 0.022, sx = snapAxis(R.flatMap((r) => [r.x0, r.x1]), tol), sy = snapAxis(R.flatMap((r) => [r.y0, r.y1]), tol);
   // 2) Målestok ud fra de trykte mål (før kanterne flyttes, så de passer til det AI'en så)
   // De trykte mål er indvendige (gulv til gulv), mens væggene her tegnes på midterlinjen og æder lidt af hvert rum – derfor 4,5 % oveni.
-  let mmPer = scaleFromMeasures(R); if (mmPer) mmPer *= 1.045;
+  let mmPer = scaleFromMeasures(R), maalFra = mmPer ? "trykte mål" : ""; if (mmPer && !maalt) mmPer *= 1.045;
   R = R.map((r) => ({ ...r, raw: [r.x0, r.y0, r.x1, r.y1], x0: sx(r.x0), x1: sx(r.x1), y0: sy(r.y0), y1: sy(r.y1) })).filter((r) => r.x1 - r.x0 > tol && r.y1 - r.y0 > tol);
   if (R.length < 2) return null;
   const unitArea = () => { let a = 0; forCells((i, j, k, xs, ys) => { if (k >= 0) a += (xs[i + 1] - xs[i]) * (ys[j + 1] - ys[j]); }); return a; };
@@ -150,7 +159,10 @@ export function traceToModel(trace, { aspect = 1, area = 0, wallHeight = 2500, f
     if (k >= 0) return; const nb = [grid[i - 1]?.[j], grid[i + 1]?.[j], grid[i][j - 1], grid[i][j + 1]];
     if (nb.every((v) => v !== undefined && v >= 0) && (xs[i + 1] - xs[i]) * (ys[j + 1] - ys[j]) < ext * ext * 0.02) grid[i][j] = nb[0];
   });
-  if (!mmPer) mmPer = Math.sqrt(((area > 20 ? area : 140) * 1e6) / unitArea());
+  // Ingen mål på tegningen: kendt boligareal (BBR), ellers dørenes bredde (en almindelig dør sidder i et hul på 0,90 m), ellers et skøn på 140 m²
+  if (!mmPer && area > 20) { mmPer = Math.sqrt((area * 1e6) / unitArea()); maalFra = "boligareal"; }
+  if (!mmPer && t.doerB) { mmPer = 900 / t.doerB; maalFra = "dørenes bredde"; }
+  if (!mmPer) { mmPer = Math.sqrt((140 * 1e6) / unitArea()); maalFra = "skøn"; }
   const X = (v) => Math.round(((v - xs[0]) * mmPer) / 10) * 10, Y = (v) => Math.round(((ys[ys.length - 1] - v) * mmPer) / 10) * 10;   // y vendes: nord (toppen af billedet) er størst y
   // Samme navn + naboer = samme rum (L-formede rum), så der ikke kommer væg midt i stuen
   const group = R.map((_, n) => n), find = (n) => (group[n] === n ? n : (group[n] = find(group[n])));
@@ -176,24 +188,41 @@ export function traceToModel(trace, { aspect = 1, area = 0, wallHeight = 2500, f
     if (last && last.v === s.v && last.k === s.k && last.type === s.type && Math.abs(last.b - s.a) < 1e-6 && (s.type === "int" || (last.rooms[0] < 0) === (s.rooms[0] < 0))) { last.b = s.b; last.parts.push(s); }
     else merged.push({ ...s, parts: [s] });
   }
+  // Vægge af samme slags tegnes lige tykke: afviger en væg højst halvanden pixel fra det mest almindelige for ydervægge/indervægge, får den den tykkelse.
+  const tykAf = (s) => { const v = []; for (const r of R) { if (!r.tyk) continue; const a0 = s.v ? r.y0 : r.x0, a1 = s.v ? r.y1 : r.x1; if (Math.min(a1, s.b) - Math.max(a0, s.a) <= tol) continue;
+      if ((s.v ? r.x0 : r.y0) === s.k && r.tyk[s.v ? 0 : 1]) v.push(r.tyk[s.v ? 0 : 1]); if ((s.v ? r.x1 : r.y1) === s.k && r.tyk[s.v ? 2 : 3]) v.push(r.tyk[s.v ? 2 : 3]); }
+    v.sort((p, q) => p - q); return v.length ? v[v.length >> 1] : 0; };
+  const typisk = {}; if (maalt) for (const ty of ["ext", "int"]) { const v = []; for (const s of merged) if (s.type === ty) { const k = tykAf(s); if (k) for (let n = Math.max(1, Math.round((s.b - s.a) / tol)); n > 0; n--) v.push(k); } v.sort((p, q) => p - q); typisk[ty] = v.length ? v[v.length >> 1] : 0; }
   const walls = merged.map((s) => {
     const w = s.v ? { x1: X(s.k), y1: Y(s.a), x2: X(s.k), y2: Y(s.b) } : { x1: X(s.a), y1: Y(s.k), x2: X(s.b), y2: Y(s.k) };
-    return { ...w, thickness: s.type === "ext" ? 350 : 108, type: s.type, openings: [], _s: s };
+    // Vægtykkelsen, som den er tegnet: målt uden for de firkanter, der har kant på denne væg
+    let thickness = s.type === "ext" ? 350 : 108;
+    if (maalt) { let k = tykAf(s); const ty = typisk[s.type]; if (ty && (!k || Math.abs(k - ty) <= 1.6 * (t.px1 || 0))) k = ty;
+      const mm = Math.round((k * mmPer) / 10) * 10; if (mm >= 50 && mm <= 700) thickness = mm; }
+    return { ...w, thickness, type: s.type, openings: [], _s: s };
   }).filter((w) => Math.hypot(w.x2 - w.x1, w.y2 - w.y1) > 200);
   // 5) Døre og vinduer
   const len = (w) => Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
   const project = (w, px, py) => { const L = len(w), ux = (w.x2 - w.x1) / L, uy = (w.y2 - w.y1) / L, d = (px - w.x1) * ux + (py - w.y1) * uy; return { pos: clamp(d, 0, L), dist: Math.hypot(px - (w.x1 + ux * clamp(d, 0, L)), py - (w.y1 + uy * clamp(d, 0, L))) }; };
   const free = (w, pos, width) => pos - width / 2 > 120 && pos + width / 2 < len(w) - 120 && !w.openings.some((o) => Math.abs(o.pos - pos) < (o.width + width) / 2 + 150);
-  const place = (w, pos, o) => { const L = len(w); let width = Math.min(o.width, L - 300); if (width < 600) return false; pos = clamp(pos, width / 2 + 130, L - width / 2 - 130); if (!free(w, pos, width)) return false; w.openings.push({ ...o, width, pos: Math.round(pos) }); return true; };
-  const nearest = (p, type) => { const px = X(p.x * aspect), py = Y(p.y); let best = null; for (const w of walls) { if (type && w.type !== type) continue; const q = project(w, px, py); if (!best || q.dist < best.dist) best = { w, ...q }; } return best && best.dist < Math.max(700, ext * mmPer * 0.05) ? best : null; };
+  const place = (w, pos, o) => { const L = len(w); let width = Math.min(o.width, L - 300); if (width < (o.type === "window" && maalt ? 300 : 600)) return false; pos = clamp(pos, width / 2 + 130, L - width / 2 - 130); if (!free(w, pos, width)) return false; w.openings.push({ ...o, width, pos: Math.round(pos) }); return true; };
+  // Er åbningen målt på billedet, ved vi, hvilken led den ligger på, og at den sidder I væggen: så skal den ligge inden for væggens tykkelse og på en væg i samme retning.
+  // (ellers kunne en streg inde i et rum blive til et vindue i den nærmeste ydervæg)
+  const nearest = (p, type) => { const px = X(p.x * aspect), py = Y(p.y), kendt = maalt && typeof p.lodret === "boolean"; let best = null;
+    for (const w of walls) { if (type && w.type !== type) continue; if (kendt && w._s.v !== p.lodret) continue; const q = project(w, px, py); if (!best || q.dist < best.dist) best = { w, ...q }; }
+    return best && best.dist < (kendt ? best.w.thickness / 2 + 200 : Math.max(700, ext * mmPer * 0.05)) ? best : null; };
+  // Dørens bredde og slag, som de er tegnet (kun når de er målt på billedet): hængselside og hvilket rum den slår ind i.
+  const slagAf = (d, w) => { if (!d.s) return {}; const L = len(w), ux = (w.x2 - w.x1) / L, uy = (w.y2 - w.y1) / L, lod = Math.abs(uy) > Math.abs(ux);
+    const vend = lod ? d.s * uy < 0 : d.s * ux < 0, hs = d.h ? (lod ? -d.h * uy > 0 : d.h * ux > 0) : false; return { ...(vend ? { vend: true } : {}), ...(hs ? { hs: true } : {}), ...(d.dobbelt ? { slag: "dobbelt" } : {}) }; };
+  const doerMaalt = (d, w, ext) => { const b = maalt && d.b ? Math.round((d.b * mmPer * (w._s.v ? 1 : aspect)) / 10) * 10 : 0; return { type: "door", width: b >= 600 && b <= (d.dobbelt ? 2400 : 1300) ? b : ext ? 1000 : 900, height: 2100, sill: 0, ...slagAf(d, w) }; };
   const door = (ext) => ({ type: "door", width: ext ? 1000 : 900, height: 2100, sill: 0 }), win = (width) => ({ type: "window", width, height: 1200, sill: 900 });
   // Et dørhul UDEN dørblad (kun fra pixel-aflæsning): i en ydervæg er det et vindue, hvor stregerne ikke kunne ses; i en indervæg en åben passage uden dør
   const bredde = (d, w) => Math.round((d.b * mmPer * (w._s.v ? 1 : aspect)) / 50) * 50;
   for (const d of t.doere) { const hit = nearest(d, d.yder ? "ext" : null); if (!hit) continue; const ext_ = hit.w.type === "ext";
     if (d.blad === false && ext_) place(hit.w, hit.pos, win(clamp(bredde(d, hit.w) || 1200, 600, 3000)));
     else if (d.blad === false) place(hit.w, hit.pos, { ...door(false), width: clamp(bredde(d, hit.w) || 900, 800, 2400), open: true });
-    else place(hit.w, hit.pos, door(ext_)); }
-  for (const v of t.vinduer) { const hit = nearest(v, "ext"); if (hit) place(hit.w, hit.pos, win(clamp(Math.round((v.b * mmPer * (hit.w._s.v ? 1 : aspect)) / 100) * 100 || 1200, 600, 3000))); }
+    else place(hit.w, hit.pos, doerMaalt(d, hit.w, ext_)); }
+  for (const v of t.vinduer) { const hit = nearest(v, "ext"); if (hit) { const trin = maalt ? 10 : 100; place(hit.w, hit.pos, win(clamp(Math.round((v.b * mmPer * (hit.w._s.v ? 1 : aspect)) / trin) * trin || 1200, maalt ? 300 : 600, maalt ? 6000 : 3000))); } }
   // Mangler der døre/vinduer (AI'en så dem ikke), sættes fornuftige: en dør ind til hvert rum, et vindue i hvert opholdsrum med ydervæg
   const groups = [...new Set(R.map((_, n) => find(n)))], nameOf = (g) => R[g].navn, isHall = (g) => /gang|entr|forstue|fordeling|hall/i.test(nameOf(g));
   const hasDoor = (g) => walls.some((w) => w.openings.some((o) => o.type === "door" && w._s.parts.some((p) => p.rooms.includes(g) && Math.abs(mid(w, p) - o.pos) <= partLen(p) / 2 + 1)));
@@ -214,7 +243,10 @@ export function traceToModel(trace, { aspect = 1, area = 0, wallHeight = 2500, f
     const n = Math.max(1, Math.round(L / 1500)), bw = Math.floor((L - 300 - (n - 1) * 120) / n / 10) * 10, start = mid(w, p) - L / 2 + 150;
     for (let k = 0; k < n; k++) place(w, start + bw / 2 + k * (bw + 120), { type: "window", width: bw, height: 1900, sill: 200, glasvaeg: true }); w.thickness = 150; }
   const wet = /bad|wc|toilet|bryggers|depot|udhus|gang|entr|skab|teknik|garderobe/i;
+  // Er vinduerne aflæst på billedets vægge, tegnes kun dem, der står på tegningen (som med dørene) – et rum uden vindue har ikke noget.
+  const vinduerTegnet = walls.reduce((n, w) => n + w.openings.filter((o) => o.type === "window" && !o.glasvaeg).length, 0), gaetVinduer = !(trace?.pixel && maalt && vinduerTegnet >= 2);
   for (const g of groups) {
+    if (!gaetVinduer) break;
     const mine = []; for (const w of walls) if (w.type === "ext") for (const p of w._s.parts) if (p.rooms.includes(g)) mine.push({ w, p });
     if (!mine.length || mine.some(({ w, p }) => w.openings.some((o) => o.type !== "door" && Math.abs(mid(w, p) - o.pos) <= partLen(p) / 2))) continue;
     const best = mine.sort((a, b) => partLen(b.p) - partLen(a.p))[0], small = wet.test(nameOf(g));
@@ -251,7 +283,13 @@ export function traceToModel(trace, { aspect = 1, area = 0, wallHeight = 2500, f
   // Tilbygningens rum får eget fladt tag (roof3d.js)
   const tilbygRects = R.filter((r) => r.let).map((r) => ({ x0: X(r.x0), x1: X(r.x1), y0: Y(r.y1), y1: Y(r.y0), type: "flat", tilbyg: true }));
   if (tilbygRects.length) model = { ...model, roofParts: tilbygRects };
-  return { ...model, items: model.items || [], slab: true, roof: { type: "gable", pitch: 25, overhang: 500 }, meta: { kilde: "Plantegning fra billede", doereTegnet: tegnede, doereGaet: gaet, tilbygning: [...new Set(R.filter((r) => r.let).map((r) => r.navn))], rum: labels.length, areal: m2, maalestok: Math.round(mmPer * 100) / 100, inventarAflaest: sat, maalFundet: !!scaleFromMeasures(t.rum.map((r) => ({ ...r, x0: r.x0 * aspect, x1: r.x1 * aspect }))) } };
+  // Målte vægge: vælg en opbygning, hvis tykkelse passer med tegningen, så Tegning ikke lægger sin standardvæg (398 mm) ind i stedet og gør rummene mindre.
+  // En væg, der er tegnet tydeligt tykkere eller tyndere end de andre, beholder sin egen tykkelse.
+  let byg = null;
+  if (maalt) { const mm = (ty) => (typisk[ty] ? Math.round((typisk[ty] * mmPer) / 10) * 10 : 0), bf = buildForTykkelse(mm("ext"), mm("int"));
+    if (bf) { const foer = model.walls.map((w) => w.thickness), sat = applyBuild(model, bf); byg = sat.build;
+      model = { ...sat, walls: sat.walls.map((w, n) => (Math.abs(foer[n] - w.thickness) > 30 || (w.type === "ext" ? !bf.ext : !bf.int) ? { ...w, thickness: foer[n] } : w)) }; } }
+  return { ...model, items: model.items || [], slab: true, roof: { type: "gable", pitch: 25, overhang: 500 }, meta: { kilde: "Plantegning fra billede", doereTegnet: tegnede, doereGaet: gaet, tilbygning: [...new Set(R.filter((r) => r.let).map((r) => r.navn))], rum: labels.length, areal: m2, maalestok: Math.round(mmPer * 100) / 100, inventarAflaest: sat, maalFundet: !!scaleFromMeasures(t.rum.map((r) => ({ ...r, x0: r.x0 * aspect, x1: r.x1 * aspect }))), maalFra, ...(maalt ? { maaltPaaBilledet: true } : {}), ...(byg ? { opbygningEfterTegning: true } : {}) } };
 }
 
 /** Kort tjek af resultatet til brugeren: hvad blev fundet, og hvad bør ses efter. */
@@ -259,5 +297,5 @@ export function traceSummary(m, trace) {
   if (!m) return "";
   const d = m.walls.reduce((n, w) => n + w.openings.filter((o) => o.type === "door").length, 0), v = m.walls.reduce((n, w) => n + w.openings.filter((o) => o.type !== "door").length, 0);
   const inv = (m.items || []).length;
-  return `${m.meta.rum} rum · ca. ${String(m.meta.areal).replace(".", ",")} m² · ${d} døre${m.meta.doereGaet ? ` (heraf ${m.meta.doereGaet} sat af Jarvis – se Projekt → Rum)` : ""} · ${v} vinduer` + (inv ? ` · ${inv} stk. inventar${m.meta.inventarAflaest ? ` (${m.meta.inventarAflaest} aflæst fra tegningen)` : ""}` : "") + (trace?.pixel ? " · rummene er målt direkte på billedets vægge" : "") + (m.meta.tilbygning?.length ? ` · let konstruktion (glas/stolper – tilbygning): ${m.meta.tilbygning.join(", ")}` : "") + (trace?.tabt?.length ? ` · ikke lukkede rum (ikke tegnet): ${trace.tabt.join(", ")}` : "") + (trace?.rettet ? ` · ${trace.rettet} vægkanter målt på billedet` : "") + (trace?.tilfoejet?.length ? ` · fundet i anden gennemgang: ${trace.tilfoejet.join(", ")}` : "") + (m.meta.maalFundet ? " · målestok fra de trykte mål" : " · ingen mål fundet på tegningen, så størrelsen er anslået") + (trace?.ude?.length ? ` · udeladt: ${trace.ude.join(", ")}` : "");
+  return `${m.meta.rum} rum · ca. ${String(m.meta.areal).replace(".", ",")} m² · ${d} døre${m.meta.doereGaet ? ` (heraf ${m.meta.doereGaet} sat af Jarvis – se Projekt → Rum)` : ""} · ${v} vinduer` + (inv ? ` · ${inv} stk. inventar${m.meta.inventarAflaest ? ` (${m.meta.inventarAflaest} aflæst fra tegningen)` : ""}` : "") + (trace?.pixel ? " · rummene er målt direkte på billedets vægge" + (m.meta.maaltPaaBilledet ? " – også vægtykkelser, dørenes bredde og slag og vinduernes bredde" : "") : "") + (m.meta.tilbygning?.length ? ` · let konstruktion (glas/stolper – tilbygning): ${m.meta.tilbygning.join(", ")}` : "") + (trace?.tabt?.length ? ` · ikke lukkede rum (ikke tegnet): ${trace.tabt.join(", ")}` : "") + (trace?.rettet ? ` · ${trace.rettet} vægkanter målt på billedet` : "") + (trace?.tilfoejet?.length ? ` · fundet i anden gennemgang: ${trace.tilfoejet.join(", ")}` : "") + (m.meta.maalFundet ? " · målestok fra de trykte mål" : m.meta.maalFra === "dørenes bredde" ? " · ingen mål fundet på tegningen, så størrelsen er anslået ud fra dørenes bredde (0,90 m)" : " · ingen mål fundet på tegningen, så størrelsen er anslået") + (trace?.ude?.length ? ` · udeladt: ${trace.ude.join(", ")}` : "");
 }

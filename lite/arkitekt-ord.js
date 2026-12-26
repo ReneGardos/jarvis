@@ -12,7 +12,7 @@ import { bebygget } from "./konstruktion.js";
 import { garageLav, garageVaek } from "./etageplan.js";
 import { komponer } from "./vinduer.js";
 import { foelgHuset, lavUdearealer, yderdoere } from "./udeareal.js";
-import { drejHus, iSkabelon } from "./drej-hus.js";
+import { drejHus, iSkabelon, retningAf } from "./drej-hus.js";
 import { siteParts, udematAf } from "./site-elements.js";
 import { clean, husFromWords, husOps, parseMaal, runHus } from "./maal.js";
 
@@ -128,7 +128,7 @@ export function husFraTekst(text) {
   try { const f = komponer(m); if (f.antal && !validateModel(f.m).errors.length) m = f.m; } catch {}   // vinduerne som en arkitekt ville sætte dem
   if (gar) try { const g = addGarage(m); m = g.m; tekst.push(g.tekst); antagelser.push("Garagen er lagt oven i boligarealet"); } catch (e) { antagelser.push(`Garage: ${e.message}`); }
   // Stue og have skal ligge mod syd, så terrassen får sol. Uden adresse er nord opad på tegningen
-  try { const S = yderdoere(m).filter((d) => d.slags === "have").sort((a, b) => b.bredde - a.bredde)[0]?.side; if (S === "n") { const r = drejHus(m, 0, { spejl: true }); if (r.m && !validateModel(r.m).errors.length) { m = r.m; antagelser.push("Stue og have vender mod syd"); } } } catch { /* huset bliver, som det er */ }
+  try { const S = yderdoere(m).filter((d) => d.slags === "have").sort((a, b) => b.bredde - a.bredde)[0]?.side; if (S === "n" && !retningAf(m).s) { const r = drejHus(m, 0, { spejl: true }); if (r.m && !validateModel(r.m).errors.length) { m = r.m; antagelser.push("Stue og have vender mod syd"); } } } catch { /* huset bliver, som det er */ }
   { const u = lavUdearealer(m); if (u.m) { m = u.m; antagelser.push("Haven er et forslag: terrasse, indkørsel, sti, bede og træer. Skellet kendes ikke, før adressen er sat på"); } }
   return { m, tekst: tekst.join(". "), antagelser };
 }

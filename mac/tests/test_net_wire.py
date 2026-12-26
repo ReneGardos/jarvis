@@ -79,6 +79,9 @@ class FakeCast:
             m = net.cast_decode(exact(conn, struct.unpack(">I", exact(conn, 4))[0]))
             p, rid = m["payload"], m["payload"].get("requestId")
             self.log.append((m["destination"], p.get("type")))
+            if m["namespace"] == net.NS_PAGE:
+                self.page = p
+                continue
             if p["type"] == "GET_STATUS" and m["namespace"] == net.NS_RECV:
                 send(net.NS_RECV, self.status(rid))
             elif p["type"] == "LAUNCH":
@@ -116,6 +119,56 @@ def test_cast_play_volume_pause_over_tls(tls):
         assert ("web-1", "CONNECT") in fake.log and ("receiver-0", "PONG") in fake.log
     finally:
         srv.close()
+
+
+def test_cast_shows_a_web_page(tls):
+    """Jarvis på fjernsynet: en hjemmeside startes i sidevisningen (ikke i medieafspilleren) – og en fil afspilles som før."""
+    fake = FakeCast()
+    srv, port = serve(fake, tls)
+    d = {"id": "c1", "name": "Stue TV", "ip": "127.0.0.1", "protocols": ["cast", "dlna"], "ports": {"cast": port}, "can": []}
+    url = "https://renegardos.github.io/jarvis/tv.html#s=7.jtv_hemmelig"
+    try:
+        r = net.control(d, "play_url", {"url": url, "page": True}, {})
+        assert r["via"] == "cast" and fake.app["appId"] == net.CAST_PAGE and ("web-1", "CONNECT") in fake.log
+        import time as _t
+        for _ in range(100):
+            if getattr(fake, "page", None):
+                break
+            _t.sleep(0.02)
+        assert fake.page == {"url": url, "force": True} and fake.media is None
+    finally:
+        srv.close()
+    assert net.is_page(url) and net.is_page("https://x.dk/") and net.is_page("https://x.dk") and not net.is_page("https://x.dk/film.mp4") and not net.is_page("https://live.dk/p3")
+    with pytest.raises(net.NetError, match="ikke vise en hjemmeside"):
+        net._dlna_do({"services": {"AVTransport": {"control": "http://127.0.0.1:9/x", "type": "t"}}}, "play_url", {"url": url, "page": True})
+
+
+def test_samsung_opens_its_browser_on_a_page(tls, monkeypatch):
+    seen = []
+
+    def tv(conn):
+        ws_accept(conn)
+        ws_send(conn, {"event": "ms.channel.connect", "data": {"token": "T-9"}})
+        msg, _ = ws_read(conn)
+        seen.append(json.loads(msg))
+    srv, port = serve(tv, tls)
+    real = net.WS
+    monkeypatch.setattr(net, "WS", lambda url, timeout=8: real(url.replace(":8002", f":{port}"), timeout))
+    d = {"id": "s2", "name": "Samsung", "ip": "127.0.0.1", "protocols": ["samsung"], "can": []}
+    try:
+        r = net.control(d, "play_url", {"url": "https://renegardos.github.io/jarvis/tv.html#s=1.jtv_x", "page": True}, {})
+        assert r["via"] == "samsung" and r["done"] == "play_url"
+        with pytest.raises(net.NetError, match="ikke afspille en fil"):
+            net.control(d, "play_url", {"url": "https://x.dk/film.mp4"}, {})
+    finally:
+        srv.close()
+    import time as _t
+    for _ in range(50):
+        if seen:
+            break
+        _t.sleep(0.02)
+    assert seen[0]["method"] == "ms.channel.emit" and seen[0]["params"]["data"] == {"appId": "org.tizen.browser", "action_type": "NATIVE_LAUNCH", "metaTag": "https://renegardos.github.io/jarvis/tv.html#s=1.jtv_x"}
+    assert "play_url" in net.abilities({"protocols": ["samsung"]})
 
 
 # ---------------------------------------------------------------- falsk TV med WebSocket
