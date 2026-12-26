@@ -17,6 +17,19 @@
 - **Regnet efter Eurocode 5:** strøer, dragere, spær og remme vælges, så bøjning og nedbøjning holder med sne eller nyttelast. Vind, forankring, skruer og fundamenter er ikke regnet.
 - **Hvad som helst:** "lav produktionstegninger til en grill" eller "konstruer en robotarm" lader AI'en beskrive hver del, og Labs bygger den i 3D med emneliste (rør, profiler, plader og drejede emner med materiale, råmål og vægt), opskæring af rør og profiler på 6 m, indkøbsliste og samletrin. Skruer, lejer og motorer står på indkøbslisten og tegnes ikke.
 - Carporten kommer i Labs, når du beder om skæreliste eller produktionstegninger. "Tegn en carport" er stadig en plantegning i Tegning.
+
+## v458 – Vælg et område, og Jarvis fylder det ud
+- **Fyld et område:** tryk ＋ Indsæt → "Vælg et område, og fyld det ud". Træk et felt, tegn rundt om et sted, eller tryk i et rum – med finger, Apple Pencil eller mus, i Plan og i 3D. Feltet griber selv fat i væggene.
+- **Flere sofaer:** lige, chaiselong, hjørnesofa, U-sofa, daybed og sovesofa i frie mål, med valg af armlæn, polstring, ben og pyntepuder. Dertil seks lænestole, spisebords-, bar- og kontorstole, pufer og sofaborde. 16 slags betræk i uld, velour, bouclé og læder.
+- **Skriv det:** "U-sofa i petrol" eller "vinkelkøkken med ø i eg". ✦ Nyt forslag viser det næste, der passer.
+- **60 færdige opstillinger:** 21 til stue og salon, 11 køkkener (med barstole ved øen, når der er plads), 9 med skabe og reoler, 5 til terrassen og resten til spiseplads, soveværelse, bad og kontor. De tilpasser sig feltet, viger for døre, og høje skabe stilles ikke foran et vindue. Seks udseender.
+- **Skift med det samme:** prøv en anden opstilling, en anden væg, spejl den, eller træk i feltets hjørner.
+- **Lav et rum:** træk cirka, hvor stuen eller soveværelset skal være. Jarvis retter feltet ind efter huset, sætter vægge, dør, vindue og navn og møblerer rummet. Han gætter selv, hvilket rum huset mangler.
+
+## v457 – Plantegninger med dobbeltstregede vægge
+- **Byggesagstegninger:** vægge tegnet som to tynde streger, med eller uden skravering, bliver nu læst og målt lige så præcist som fyldte vægge. Før blev huset forkert.
+- **Målkæder og møbler** tæt på en væg bliver ikke længere forvekslet med væggen.
+
 ## App v457 – Byggeansøgning: skrå grund, tagetage, vejskel og lokalplan
 - **Skrå grund:** skriv terrænets højde ved husets fire hjørner, i cm under gulvet eller som koter i DVR90. Facader, snit, fundament, situationsplan, kloakforslag og højdekontrol følger med.
 - **Vej, nabo eller sti:** vælg, hvad der er på den anden side af hvert skel. Den skrå højdegrænse gælder mod nabo og sti, men ikke mod vej. Gætter Jarvis på vejen, siger tjeklisten det.

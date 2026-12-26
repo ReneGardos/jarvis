@@ -7,9 +7,61 @@
 /** Rum fundet i billedet: { regions: [{ id, area, rects: [{x0,y0,x1,y1}] (pixels), cx, cy }], T (vægtykkelse i px), label(x,y) → region-id eller -1 }. */
 export function roomsFromPixels(gray, W, H, { dark = 0 } = {}) {
   if (dark) return laesVaegge(gray, W, H, dark);
+  // Vægge tegnet som to tynde streger (byggesagstegninger) fyldes først ud, så de kan måles som de fyldte vægge.
+  const hul = fyldDobbelt(gray, W, H); if (hul) { const r = laesVaegge(hul.gray, W, H, 115); if (r && r.regions.length >= 3) return { ...r, dobbeltstreg: hul.tyk }; }
   // Sorte vægge er det almindelige. Giver det ikke et hus, er væggene måske grå (mange tegneprogrammer fylder dem lysere): så prøves en lysere grænse.
   const sort = laesVaegge(gray, W, H, 115); if (sort && sort.regions.length >= 4) return sort;
   const graa = laesVaegge(gray, W, H, 185); return graa && graa.regions.length > (sort?.regions.length || 0) ? graa : sort;
+}
+/**
+ * Vægge tegnet som to parallelle tynde streger (evt. med skravering imellem) → fyldte vægge. null, når tegningen har fyldte vægge i forvejen.
+ * Husets vægtykkelser er de afstande mellem to lange streger, der går igen flest løbende meter. En tredje streg midt imellem er et vindue og fyldes ikke.
+ */
+export function fyldDobbelt(gray, W, H) {
+  const N = W * H, big = Math.max(W, H); if (!gray || gray.length < N || W < 60 || H < 60) return null;
+  const Lk = Math.max(9, Math.round(big * 0.009)), Ll = Math.round(big * 0.05), gmax = Math.round(big * 0.035), tyk = Math.max(4, Math.round(big * 0.0035));
+  const D = new Uint8Array(N); for (let i = 0; i < N; i++) D[i] = gray[i] < 180 ? 1 : 0;   // tynde streger bliver grå, når billedet er lille
+  // run[0] = længden af det lodrette mørke løb gennem punktet, run[1] = det vandrette
+  const run = [new Uint16Array(N), new Uint16Array(N)];
+  const maal = (r, n, m, idx) => { for (let j = 0; j < n; j++) { let k = 0; while (k < m) { if (!D[idx(j, k)]) { k++; continue; } let e = k; while (e < m && D[idx(j, e)]) e++; for (let q = k; q < e; q++) r[idx(j, q)] = Math.min(65535, e - k); k = e; } } };
+  maal(run[0], W, H, (x, y) => y * W + x); maal(run[1], H, W, (y, x) => y * W + x);
+  let fyldt = 0; for (let i = 0; i < N; i++) if (D[i]) { const t = Math.min(run[0][i], run[1][i]); if (t >= tyk && t <= gmax && Math.max(run[0][i], run[1][i]) >= Ll) fyldt += 1 / t; }   // løbende meter fyldt væg
+  // Stregerne på tværs af retning r i linje j: [første, sidste] pixel for hver streg, der er mindst "min" lang
+  const streger = (r, j, m, idx, min) => { const ud = []; let k = 0; while (k < m) { if (!D[idx(j, k)] || run[r][idx(j, k)] < min) { k++; continue; } let e = k; while (e < m && D[idx(j, e)] && run[r][idx(j, e)] >= min) e++; if (e - k <= tyk + 1) ud.push([k, e - 1]); k = e; } return ud; };
+  const led = [[0, H, W, (y, x) => y * W + x], [1, W, H, (x, y) => y * W + x]], hist = new Float64Array(gmax + 4);
+  // Kun streger, der er hinandens nærmeste, tæller (en målkæde langs facaden har facaden som nærmeste, men ikke omvendt). Tre streger med samme afstand er et vindue eller en trappe.
+  for (const [r, n, m, idx] of led) for (let j = 0; j < n; j++) { const s = streger(r, j, m, idx, Ll), g = (i) => (i >= 0 && i + 1 < s.length ? s[i + 1][1] - s[i][0] + 1 : Infinity);
+    for (let i = 0; i + 1 < s.length; i++) { const v = g(i), l = g(i - 1), h = g(i + 1); if (v < 4 || v > gmax || v >= l - 2 || v >= h - 2) continue; hist[v]++; } }
+  const sum = hist.reduce((a, b) => a + b, 0); if (sum < big || sum < fyldt * 1.5) return null;
+  const glat = (g) => (hist[g - 1] || 0) + hist[g] + (hist[g + 1] || 0), top = []; for (let g = 4; g <= gmax; g++) if (glat(g) >= sum * 0.1 && hist[g] >= (hist[g - 1] || 0) && hist[g] >= (hist[g + 1] || 0)) top.push(g);
+  if (!top.length) return null;
+  const vaeg = (g) => top.some((t) => Math.abs(g - t) <= 2), stoerst = top[top.length - 1], bro = stoerst + 3, F = new Uint8Array(N), alleStk = [];
+  for (const [r, n, m, idx] of led) {
+    // Følg hvert par streger langs væggen. Et stykke er kun væg, hvis det er LUKKET i begge ender (karm, hjørne, en anden væg eller et vindue) –
+    // to tilfældige streger ved siden af hinanden (seng og væg, dørblad og skab) er åbne i enderne.
+    const lukket = (j, dir, a, b) => { for (let q = -3; q <= bro; q++) { const y = j + dir * q; if (y < 0 || y >= n) return false; let c = 0; for (let k = a; k <= b; k++) if (D[idx(y, k)]) c++; if (c >= (b - a + 1) * 0.85) return true; } return false; };
+    let aktive = [], glas = []; const slut = (v) => { if (v.j1 - v.j0 < 3 || !(v.vs || lukket(v.j0, -1, v.a0, v.b0)) || !(v.ve || lukket(v.j1, 1, v.a, v.b))) return; alleStk.push({ ...v, r0: r, idx, n, m, lang: v.j1 - v.j0 >= stoerst * 2 }); };
+    for (let j = 0; j <= n; j++) { const s = j < n ? streger(r, j, m, idx, Lk) : [], vin = [];
+      const midt = (p, q, w) => p && w && vaeg(w[1] - p[0] + 1) && Math.abs(q[0] + q[1] - p[0] - w[1]) <= 4;   // q ligger midt mellem p og w: et vindue
+      for (let i = 1; i + 1 < s.length; i++) if (midt(s[i - 1], s[i], s[i + 1])) vin.push([s[i - 1][0], s[i + 1][1]]);
+      const nyt = (a, b) => aktive.find((v) => Math.abs(v.a - a) <= 2 && Math.abs(v.b - b) <= 2);
+      for (const [a, b] of vin) { const v = nyt(a, b); if (v) v.ve = true; const g = glas.find((q) => Math.abs(q[0] - a) <= 2 && Math.abs(q[1] - b) <= 2); if (g) g[2] = j; else glas.push([a, b, j]); }
+      for (let i = 0; i + 1 < s.length; i++) { const a = s[i][0], b = s[i + 1][1]; if (!vaeg(b - a + 1) || midt(s[i], s[i + 1], s[i + 2]) || midt(s[i - 1], s[i], s[i + 1])) continue;
+        const v = nyt(a, b); if (v && !v.ve) { for (let y = v.j1 + 1; y < j; y++) v.r.push([y, a, b]); v.r.push([j, a, b]); v.j1 = j; v.a = a; v.b = b; }
+        else { if (v) { slut(v); aktive = aktive.filter((q) => q !== v); } aktive.push({ j0: j, j1: j, a, b, a0: a, b0: b, r: [[j, a, b]], vs: glas.some((q) => Math.abs(q[0] - a) <= 2 && Math.abs(q[1] - b) <= 2 && j - q[2] <= 6), ve: false }); } }
+      aktive = aktive.filter((v) => { if (j < n && j - v.j1 <= bro) return true; slut(v); return false; }); }
+    for (const v of aktive) slut(v); }
+  // Korte stykker (bogstaver i et rumnavn kan ligne) tæller kun ved et vindue, på linje med en rigtig væg eller op ad en.
+  const mal = (v) => { for (const [y, a, b] of v.r) for (let k = a; k <= b; k++) F[v.idx(y, k)] = 1; }, lange = alleStk.filter((v) => v.lang); lange.forEach(mal);
+  const rest = alleStk.filter((v) => !v.lang), roer = (v) => { for (let y = Math.max(0, v.j0 - 4); y <= Math.min(v.n - 1, v.j1 + 4); y++) for (let k = Math.max(0, v.a - 4); k <= Math.min(v.m - 1, v.b + 4); k++) if (F[v.idx(y, k)]) return true; return false; };
+  for (let gang = 0; gang < 2; gang++) for (const v of rest) if (!v.sat && (v.vs || v.ve || lange.some((q) => q.r0 === v.r0 && Math.abs(q.a - v.a) <= 2 && Math.abs(q.b - v.b) <= 2) || roer(v))) { mal(v); v.sat = true; }
+  // Hjørner og samlinger: små lukkede felter op ad en fyldt væg hører til væggen
+  const set = new Uint8Array(N); for (let i0 = 0; i0 < N; i0++) { if (D[i0] || F[i0] || set[i0]) continue; const st = [i0], alle = []; set[i0] = 1; let x0 = W, x1 = 0, y0 = H, y1 = 0, op = false, lille = true;
+    while (st.length) { const i = st.pop(), x = i % W, y = (i / W) | 0; if (lille) alle.push(i); if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (x1 - x0 > stoerst + 4 || y1 - y0 > stoerst + 4) lille = false;
+      for (const q of [x ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) { if (q < 0 || q >= N) continue; if (F[q]) op = true; else if (!D[q] && !set[q]) { set[q] = 1; st.push(q); } } }
+    if (lille && op) for (const i of alle) F[i] = 1; }
+  const ud = new Uint8Array(gray); for (let i = 0; i < N; i++) if (F[i]) ud[i] = 20;
+  return { gray: ud, tyk: top };
 }
 function laesVaegge(gray, W, H, dark) {
   const N = W * H; if (!gray || gray.length < N || W < 40 || H < 40) return null;
