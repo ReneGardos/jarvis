@@ -167,6 +167,17 @@ async def selfdev_step(authorization: str | None = Header(default=None)):
         return await selfdev_auto.step(db)
 
 
+@router.api_route("/selftest-teknik", methods=["GET", "POST"])
+async def selftest_teknik(first: int = 0, n: int = 3, authorization: str | None = Header(default=None)):
+    """Måler, hvor godt den rigtige AI læser typeskilte (tegnede prøvefotos med kendt facit). Ingen brugerdata, intet gemmes ud over forbrugstal."""
+    await _guard(authorization)
+    from app.db.tenant import user_session
+    from app.engineering import selftest as T
+    factory, uid = await _owner_db()
+    async with user_session(factory, uid) as db:
+        return await T.run(db, max(0, first), max(1, min(3, n)))
+
+
 @router.api_route("/selftest-selfdev", methods=["GET", "POST"])
 async def selftest_selfdev(what: Literal["aendring", "import", "udgiv"] = "aendring", authorization: str | None = Header(default=None)):
     """Prøver selvudviklingen mod rigtig GitHub og rigtig AI med faste, harmløse opgaver (se selfdev.SELFTESTS)."""

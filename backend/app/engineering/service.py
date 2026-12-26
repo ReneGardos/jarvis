@@ -13,7 +13,7 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import EngDiagnosis, EngFile, EngInvestigation, EngLog, EngObject, EngService
-from app.engineering import agents, cadread, care, diagnose, identify, knowledge, media, pipeline, safety, sourcing, store
+from app.engineering import agents, cadread, care, diagnose, identify, knowledge, media, pipeline, plate, safety, sourcing, store
 
 log = logging.getLogger("jarvis.engineering")
 DAILY_LIMIT = int(os.environ.get("ENGINEERING_DAILY_LIMIT", "40"))
@@ -44,9 +44,24 @@ async def look(db: AsyncSession, images: list[bytes], question: str = "", transc
     out, err = [], None
     for i in range(0, len(images), IMAGES_PER_CALL):
         content = [{"type": "text", "text": f"Brugerens spørgsmål: {question[:600] or '(intet)'}" + (f"\nTale fra videoen: {transcript[:1200]}" if transcript else "")}]
-        content += [{"type": "image_url", "image_url": {"url": media.data_url(b)}} for b in images[i:i + IMAGES_PER_CALL]]
+        content += [{"type": "image_url", "image_url": {"url": media.data_url(await asyncio.to_thread(media.fit, b))}} for b in images[i:i + IMAGES_PER_CALL]]
         try:
             out.append((await see(db, [{"role": "system", "content": identify.VISION_PROMPT}, {"role": "user", "content": content}], agent="eng:vision", max_tokens=2500, json_mode=True))[0])
+        except RuntimeError as e:
+            err = e
+    if not out and err:
+        raise err
+    return out
+
+
+async def read_plates(db: AsyncSession, crops: list[bytes]) -> list[str]:
+    """Hvert udklippet typeskilt for sig. Ét, der ikke kan læses, stopper ikke de andre."""
+    from app.tools.vision import see
+    out, err = [], None
+    for b in crops:
+        content = [{"type": "text", "text": "Læs skiltet."}, {"type": "image_url", "image_url": {"url": media.data_url(b)}}]
+        try:
+            out.append((await see(db, [{"role": "system", "content": plate.PROMPT}, {"role": "user", "content": content}], agent="eng:plate", max_tokens=1200, json_mode=True))[0])
         except RuntimeError as e:
             err = e
     if not out and err:
@@ -217,21 +232,46 @@ def deps(db: AsyncSession, inv_id: int, state: dict) -> pipeline.Deps:
     async def find(qs, ident, seconds):
         return await research(db, qs, ident, seconds)
 
+    async def zoom(found):
+        rows = {r.id: r.data for r in (await db.scalars(select(EngFile).where(EngFile.id.in_([x["id"] for x in found]), EngFile.kind == "image"))).all()}
+        crops = [await asyncio.to_thread(plate.crop, rows[x["id"]], x["box"]) for x in found if x["id"] in rows]
+        return await read_plates(db, crops)
+
     async def think(messages, agent):
-        return await ask(db, messages, agent)
-    return pipeline.Deps(see=see, ask=think, research=find, recall=recall, documents=documents, store=keep, save=save, cancelled=cancelled)
+        # egen session: to agenter kan tænke samtidig, og en databasesession tåler kun én ad gangen
+        from app.db.session import SessionLocal
+        from app.db.tenant import tenant_of, user_session
+        async with user_session(SessionLocal, tenant_of(db)) as own:
+            if "mode" in db.info:
+                own.info["mode"] = db.info["mode"]
+            return await ask(own, messages, agent)
+    return pipeline.Deps(see=see, ask=think, research=find, recall=recall, documents=documents, store=keep, save=save, cancelled=cancelled, zoom=zoom)
 
 
 async def run(db: AsyncSession, inv: EngInvestigation, budget_s: float = 230.0) -> str:
     state = plain(inv.state)
     try:
-        return await pipeline.run(state, deps(db, inv.id, state), budget_s)
+        status = await pipeline.run(state, deps(db, inv.id, state), budget_s)
+        if status == "done":
+            await slim(db, state["images"])
+        return status
     except Exception:
         log.exception("Undersøgelse %s stoppede", inv.id)
         await db.rollback()
         await db.execute(update(EngInvestigation).where(EngInvestigation.id == inv.id).values(status="failed", locked_until=None).execution_options(synchronize_session=False))
         await db.commit()
         return "failed"
+
+
+async def slim(db: AsyncSession, ids: list[int]) -> None:
+    """Skiltet er læst: gem billederne i almindelig størrelse, så de ikke fylder databasen."""
+    for i in ids:
+        f = await db.get(EngFile, i)
+        if f and f.data:
+            small = await asyncio.to_thread(media.fit, f.data)
+            if len(small) < len(f.data):
+                f.data, f.size = small, len(small)
+    await db.commit()
 
 
 async def resume_one(session_factory, budget_s: float = 55.0) -> int | None:

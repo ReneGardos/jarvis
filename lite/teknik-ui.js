@@ -9,7 +9,7 @@ import * as Pl from "./teknik-pleje.js";
 const FILES = ".pdf,.docx,.txt,.md,.csv,.xlsx,.step,.stp,.stl,.obj,.dxf,.ifc,.fcstd,.dwg";
 const MAX_FILE = 3.2e6, MAX_IMAGES = 8;
 const blank = () => ({ images: [], files: [], codes: [], transcript: "", text: "", maker: "", model: "" });
-let root = null, deps = { go() {}, transcribe: null }, S = { page: "home", mode: "", id: 0, tab: "overblik", draft: blank(), view: null, open: null }, timer = 0, meta = null;
+let root = null, deps = { go() {}, transcribe: null }, S = { page: "home", mode: "", id: 0, tab: "overblik", sec: "dele", draft: blank(), view: null, open: null }, timer = 0, meta = null;
 
 const get = (p) => api("/api/engineering" + p);
 const post = (p, body = {}, ms = 120000) => api("/api/engineering" + p, { method: "POST", body, timeoutMs: ms });
@@ -17,7 +17,7 @@ const put = (p, body) => api("/api/engineering" + p, { method: "PUT", body }), d
 const here = (el) => el?.isConnected;
 
 /** mode på forsiden: "" = undersøg, "fejl" = find en fejl, "viden" = det, Jarvis husker. */
-export function openTeknik(page, id, mode = "") { S = { ...S, page, id, mode, tab: "overblik", open: null }; }
+export function openTeknik(page, id, mode = "") { S = { ...S, page, id, mode, tab: "overblik", sec: "dele", open: null }; }
 export async function renderTeknik(host, d = {}) {
   root = host; deps = { ...deps, ...d }; clearTimeout(timer);
   if (!isConnected()) { root.innerHTML = `<h2>Teknik</h2><div class="card"><p>Undersøgelser kører på Jarvis-serveren. Log ind først.</p><button class="btn" type="button" data-go-page="account">Gå til Konto</button></div>`; return; }
@@ -25,14 +25,21 @@ export async function renderTeknik(host, d = {}) {
   try { await ({ home, inv: investigation, obj: object })[S.page](box); }
   catch (e) { if (here(box)) { box.innerHTML = `<button class="btn ghost sm" type="button" data-home>Tilbage</button><div class="card"><p>${esc(e.status === 404 ? "Den findes ikke længere." : `Kunne ikke hentes: ${e.message || e}`)}</p></div>`; $("[data-home]", box).onclick = () => nav("home"); } }
 }
-const nav = (page, id = 0, extra = {}) => { S = { ...S, page, id, tab: "overblik", open: null, ...extra }; renderTeknik(root, {}); scrollTo?.({ top: 0 }); };
+const nav = (page, id = 0, extra = {}) => { S = { ...S, page, id, tab: "overblik", sec: "dele", open: null, ...extra }; renderTeknik(root, {}); scrollTo?.({ top: 0 }); };
 
 /** Billeder, der kræver login: hentes som blob. */
 async function blobOf(path) { const r = await fetch(`${backendUrl()}/api/engineering${path}`, { headers: { Authorization: "Bearer " + token() } }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob(); }
 function thumbs(el) { $$("img[data-thumb]", el).forEach(async (im) => { try { const u = URL.createObjectURL(await blobOf(`/files/${im.dataset.thumb}?thumb=true`)); im.onload = () => URL.revokeObjectURL(u); im.src = u; } catch { im.remove(); } }); }
 
 // ---------------- billeder, video, filer, koder og tale ind ----------------
-const shrink = async (file) => (await import("./drawing-import.js")).imageToDataURL(file, 1600).then((x) => x.url);
+const shrink = async (file) => (await import("./drawing-import.js")).imageToDataURL(file, 2400).then((x) => x.url);   // stort, så serveren kan klippe typeskiltet ud og læse det forstørret
+const smaller = (u, side) => new Promise((ok, no) => { const im = new Image(); im.onload = () => { const k = Math.min(1, side / Math.max(im.width, im.height)), c = Object.assign(document.createElement("canvas"), { width: Math.round(im.width * k), height: Math.round(im.height * k) }); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL("image/jpeg", 0.82)); }; im.onerror = () => no(new Error("Kunne ikke læse billedet")); im.src = u; });
+/** Serveren tager højst 4,5 MB ad gangen: gør billederne mindre, til de kan være der sammen med filerne. */
+async function fit(images, files) {
+  const room = 4.2e6 - files.reduce((n, f) => n + f.data.length, 0), size = (l) => l.reduce((n, u) => n + u.length, 0); let out = images;
+  for (const side of [2400, 1900, 1500, 1100]) { if (size(out) <= room) return out; out = await Promise.all(images.map((u) => smaller(u, side))); }
+  if (size(out) > room) throw new Error("Billeder og filer fylder for meget. Send færre ad gangen."); return out;
+}
 async function frames(file, n = 6) {
   const { pickTimes } = await import("./media.js"), url = URL.createObjectURL(file), v = Object.assign(document.createElement("video"), { muted: true, playsInline: true, preload: "auto", src: url });
   const wait = (ev) => new Promise((ok, no) => { const t = setTimeout(() => no(new Error("Videoen kan ikke læses i denne browser")), 15000); v.addEventListener(ev, () => { clearTimeout(t); ok(); }, { once: true }); v.addEventListener("error", () => { clearTimeout(t); no(new Error("Videoen kan ikke læses i denne browser")); }, { once: true }); });
@@ -65,12 +72,11 @@ async function take(list, D, say) {
   say("");
 }
 
-function composer(el, { D, button, ask = true, hint = "Hvad er det? Hvordan virker den? Hvorfor larmer den?", onSend }) {
+function composer(el, { D, button, tip = "", ask = true, hint = "Hvad er det? Hvordan virker den? Hvorfor larmer den?", onSend }) {
   const draw = () => {
     el.innerHTML = `<div class="tk-pick"><label class="btn tk-cam">${ic("eye", 20)}<span>Tag billede</span><input type="file" accept="image/*" capture="environment" data-in hidden></label>
-      <label class="btn sub">${ic("image", 18)}<span>Billeder eller video</span><input type="file" accept="image/*,video/*" multiple data-in hidden></label>
-      <label class="btn sub">${ic("clip", 18)}<span>Manual eller CAD</span><input type="file" accept="${FILES}" multiple data-in hidden></label></div>
-      <p class="tk-say muted" role="status"></p>
+      <label class="btn sub">${ic("clip", 18)}<span>Vælg billede, video eller fil</span><input type="file" accept="image/*,video/*,${FILES}" multiple data-in hidden></label></div>
+      <p class="tk-say muted" role="status"></p>${tip && !D.images.length ? `<p class="muted tk-lim">${esc(tip)}</p>` : ""}
       ${D.images.length || D.files.length || D.codes.length ? `<div class="tk-thumbs">${D.images.map((u, i) => `<span><img src="${u}" alt="Billede ${i + 1}"><button type="button" data-rmi="${i}" aria-label="Fjern billede ${i + 1}">×</button></span>`).join("")}${D.files.map((f, i) => `<span class="tk-file">${esc(f.name)}<button type="button" data-rmf="${i}" aria-label="Fjern ${esc(f.name)}">×</button></span>`).join("")}${D.codes.map((c) => `<span class="tk-file">Kode: ${esc(c.slice(0, 40))}</span>`).join("")}</div>` : ""}
       ${ask ? `<div class="tk-ask"><textarea rows="2" data-text aria-label="Spørgsmål" placeholder="${esc(hint)}">${esc(D.text)}</textarea>${deps.transcribe && globalThis.MediaRecorder ? `<button class="btn sub" type="button" data-mic aria-label="Tal i stedet for at skrive">${ic("mic", 20)}</button>` : ""}</div>` : ""}
       <details class="tk-more"${D.maker || D.model ? " open" : ""}><summary>Jeg kender mærke eller model</summary><div class="tk-two"><label>Mærke<input data-maker maxlength="80" value="${esc(D.maker)}" autocomplete="off"></label><label>Model<input data-model maxlength="80" value="${esc(D.model)}" autocomplete="off" autocapitalize="characters"></label></div></details>
@@ -83,7 +89,7 @@ function composer(el, { D, button, ask = true, hint = "Hvad er det? Hvordan virk
     const mic = $("[data-mic]", el); if (mic) mic.onclick = () => talk(mic, say, (t) => { keep(); D.text = [D.text, t].filter(Boolean).join(" "); draw(); });
     $("[data-send]", el).onclick = async (e) => {
       keep(); const b = e.currentTarget; if (!D.images.length && !D.files.length && !D.model.trim() && D.text.trim().length < 3) return toast("Tag et billede, eller skriv, hvad det er");
-      b.disabled = true; say("Sender"); try { await onSend({ question: D.text.trim(), images: D.images, files: D.files, codes: D.codes, transcript: D.transcript, manufacturer: D.maker.trim(), model: D.model.trim() }); } catch (err) { say(""); toast(err.message || "Kunne ikke sendes"); }
+      b.disabled = true; say("Sender"); try { await onSend({ question: D.text.trim(), images: await fit(D.images, D.files), files: D.files, codes: D.codes, transcript: D.transcript, manufacturer: D.maker.trim(), model: D.model.trim() }); } catch (err) { say(""); toast(err.message || "Kunne ikke sendes"); }
     };
   };
   draw();
@@ -105,11 +111,11 @@ async function home(el) {
   el.innerHTML = `<h2>Teknik</h2><nav class="tk-tabs" aria-label="Teknik">${modes.map(([k, l]) => `<button type="button" class="chip ${S.mode === k ? "on" : ""}" aria-pressed="${S.mode === k}" data-mode="${k}">${l}</button>`).join("")}</nav>
     ${viden ? "" : `<div class="card tk-new"></div>`}<div class="tk-lists"><p class="muted">Henter</p></div>`;
   $$("[data-mode]", el).forEach((b) => b.onclick = () => { const g = (k) => $(`.tk-new [data-${k}]`, el)?.value; S.draft.text = g("text") ?? S.draft.text; S.draft.maker = g("maker") ?? S.draft.maker; S.draft.model = g("model") ?? S.draft.model; nav("home", 0, { mode: b.dataset.mode }); });
-  if (!viden) composer($(".tk-new", el), { D: S.draft, button: fejl ? "Find fejlen" : "Undersøg", hint: fejl ? "Hvad er der galt? Skriv, hvad du ser, hører eller lugter" : undefined, onSend: async (body) => { if (fejl) body.question = `Fejl: ${body.question || "find ud af, hvad der er galt"}`; const inv = await post("/investigations", body); S.draft = blank(); start(inv.id); nav("inv", inv.id); } });
+  if (!viden) composer($(".tk-new", el), { D: S.draft, tip: "Tag ét billede af tingen og ét af typeskiltet. Så finder jeg den rigtige manual.", button: fejl ? "Find fejlen" : "Undersøg", hint: fejl ? "Hvad er der galt? Skriv, hvad du ser, hører eller lugter" : undefined, onSend: async (body) => { if (fejl) body.question = `Fejl: ${body.question || "find ud af, hvad der er galt"}`; const inv = await post("/investigations", body); S.draft = blank(); start(inv.id); nav("inv", inv.id); } });
   let o, h; const lists = $(".tk-lists", el);   // svarer serveren ikke, bliver billeder og tekst ovenfor stående
   const load = async () => { try { [o, h] = await Promise.all([get("/overview"), get("/research-history")]); return true; } catch (e) { if (here(el)) { lists.innerHTML = `<p class="tk-warn">${esc(e.message || "Serveren svarer ikke")}</p><button class="btn sub sm" type="button" data-igen>Prøv igen</button>`; $("[data-igen]", lists).onclick = async () => { if (await load()) fill(); }; } return false; } };
   const fill = () => { if (!here(el)) return; meta = o;
-  const objs = o.objects_list || [], invs = h.investigations || [];
+  const invs = h.investigations || [], objs = (o.objects_list || []).map((x) => ({ ...x, cover: invs.find((i) => i.object_id === x.id && i.cover)?.cover }));
   $(".tk-lists", el).innerHTML = objs.length || invs.length ? `${fejl ? "" : Pl.dueHTML(o.due)}<form class="tk-find" role="search"><input type="search" aria-label="Søg i det, Jarvis ved" placeholder="Søg i ${o.knowledge} oplysninger" maxlength="300"><button class="btn sub" type="submit">Søg</button></form><div class="tk-hits"></div>
     ${objs.length ? `<h3>${fejl ? "Eller vælg en ting, jeg kender" : "Det kender jeg"}</h3><div class="tk-grid">${objs.map((x) => K.rowHTML(x, "obj")).join("")}</div>` : ""}
     ${invs.length ? `<h3>Undersøgelser</h3><div class="tk-grid">${invs.slice(0, 20).map((x) => K.rowHTML(x, "inv")).join("")}</div>` : ""}` : `<p class="muted tk-empty">${viden ? "Jeg har ikke undersøgt noget endnu. Tryk på Undersøg, og tag det første billede." : "Alt, du undersøger, bliver gemt her og kan åbnes på dine andre enheder."}</p>`;
@@ -123,7 +129,7 @@ async function home(el) {
   };
   if (await load()) fill();
 }
-function rows(el) { $$("[data-obj]", el).forEach((b) => b.onclick = () => nav("obj", +b.dataset.obj)); $$("[data-inv]", el).forEach((b) => b.onclick = () => nav("inv", +b.dataset.inv)); }
+function rows(el) { $$("[data-obj]", el).forEach((b) => b.onclick = () => nav("obj", +b.dataset.obj, b.dataset.go ? { tab: b.dataset.go } : {})); $$("[data-inv]", el).forEach((b) => b.onclick = () => nav("inv", +b.dataset.inv)); }
 
 // ---------------- en undersøgelse ----------------
 const running = new Set();
@@ -138,13 +144,15 @@ async function investigation(el) {
   const id = S.id; let r = await get(`/investigations/${id}`); if (!here(el)) return; let shown = "";
   const draw = () => {
     const live = r.status === "running" || (r.status === "queued" || r.status === "paused") && running.has(id), known = r.object_id && r.status !== "running";
+    const sure = r.identity?.status === "identified", open = $("[data-steps]", el)?.open, miss = r.identity?.missing || [], more = !live && (miss.length || ["needs_input", "done"].includes(r.status));
     el.innerHTML = `<button class="btn ghost sm" type="button" data-home>Tilbage</button>
-      <div class="card">${r.cover ? `<div class="tk-photos">${r.images.map((f) => `<img alt="Dit billede" data-thumb="${f}">`).join("")}</div>` : ""}${r.question ? `<p class="tk-q">${esc(r.question)}</p>` : ""}
-        ${K.identityHTML(r.identity)}${K.safetyHTML(r.safety)}${known ? `<button class="btn" type="button" data-obj="${r.object_id}">Se dele, dokumenter og viden</button>` : ""}</div>
-      ${r.status === "done" ? "" : `<div class="card"><h3>${esc(K.RUN[r.status] || r.status)}</h3>${K.stepsHTML(r.steps, r.status)}<div class="row tk-act">${live ? `<button class="btn ghost sm" type="button" data-cancel>Stop</button>` : r.status !== "needs_input" ? `<button class="btn sm" type="button" data-run>${r.status === "failed" ? "Prøv igen" : "Fortsæt"}</button>` : ""}</div></div>`}
+      <div class="card">${r.cover ? `<div class="tk-photos">${r.images.map((f) => `<img alt="Dit billede" data-thumb="${f}">`).join("")}</div>` : ""}${r.question && !(r.diagnosis && !live) ? `<p class="tk-q">${esc(r.question)}</p>` : ""}${K.answerHTML(r)}${K.safetyHTML(r.safety)}${r.status === "done" ? "" : K.progressHTML(r.steps, r.status, open)}
+        ${live ? `<div class="row tk-act"><button class="btn ghost sm" type="button" data-cancel>Stop</button></div>` : !["done", "needs_input"].includes(r.status) ? `<div class="row tk-act"><button class="btn sm" type="button" data-run>${r.status === "failed" ? "Prøv igen" : "Fortsæt"}</button></div>` : ""}</div>
+      ${more && !sure ? `<div class="card tk-need"><h3>Hjælp mig med at blive sikker</h3>${miss.length ? `<ul>${miss.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>` : ""}<div class="tk-add"></div></div>` : ""}
       ${r.diagnosis && !live ? `<div class="card">${K.diagnosisHTML({ ...r.diagnosis, id: r.stored?.diagnosis_id })}</div>` : ""}
+      ${r.identity?.name ? `<div class="card">${K.identityHTML(r.identity)}${known ? `<div class="tk-tiles"><button class="btn" type="button" data-obj="${r.object_id}">Åbn tingen</button><button class="btn sub" type="button" data-obj="${r.object_id}" data-go="pleje">Vedligehold</button></div>` : ""}</div>` : ""}
       ${r.files.filter((f) => f.cad).map((f) => K.cadHTML(f.cad, f.id)).join("")}<div class="tk-3d"></div>
-      ${!live && (r.identity?.missing?.length || r.status === "needs_input" || r.status === "done") ? `<div class="card"><h3>${r.identity?.status === "identified" ? "Tilføj mere" : "Hjælp mig med at blive sikker"}</h3>${r.identity?.missing?.length && r.identity.status !== "identified" ? `<ul>${r.identity.missing.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>` : ""}<div class="tk-add"></div></div>` : ""}
+      ${more && sure ? `<details class="card"><summary>Forkert ting, eller vil du tilføje mere?</summary><div class="tk-add"></div></details>` : ""}
       ${r.status === "done" ? `<details class="card"><summary>Sådan blev den undersøgt</summary>${K.stepsHTML(r.steps, r.status)}${(r.notes || []).map((n) => `<p class="muted">${esc(n)}</p>`).join("")}${(r.unknown || []).length ? `<p><b>Det fandt jeg ikke svar på:</b> ${r.unknown.map(esc).join("; ")}</p>` : ""}</details>` : ""}
       ${live ? "" : `<button class="btn ghost sm tk-del" type="button" data-del>Slet undersøgelsen</button>`}`;
     $("[data-home]", el).onclick = () => nav("home"); rows(el); thumbs(el); models(el);
@@ -183,15 +191,27 @@ async function object(el) {
   const component = async (w, cid) => { const c = await get(`/components/${cid}`); if (!here(w)) return; w.innerHTML = K.componentHTML(c, meta.kinds) + askBox(cid); rows(w); bindAsk(w); facts(w, () => component(w, cid)); };
   const VIEWS = {
     overblik(b) {
-      const n = o.counts, specs = o.facts.filter((f) => f.kind === "spec");
-      b.innerHTML = `<div class="card">${o.summary ? `<p>${esc(o.summary)}</p>` : ""}<dl class="tk-dl">${[["Type", o.type], ["Mærke", o.manufacturer], ["Model", o.model], ["Fagområde", o.domain_label], ["Genkendelse", K.pct(o.confidence)]].filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${K.safetyHTML(o.safety)}<div class="row tk-act"><button class="btn sub sm" type="button" data-pdf>Rapport som PDF</button><button class="btn sub sm" type="button" data-qr>QR-mærkat</button></div></div>${Pl.ownedHTML(care.owned)}
-        <div class="card">${K.explainHTML(o) || `<p class="muted">Jeg har ikke en forklaring endnu.</p>`}${askBox()}</div>
-        ${specs.length ? `<div class="card"><h3>Specifikationer</h3>${specs.map((f) => K.factHTML(f)).join("")}</div>` : ""}
+      const specs = o.facts.filter((f) => f.kind === "spec"), man = K.bestManual(o.documents), next = [...care.items].sort((x, y) => (x.next_due < y.next_due ? -1 : 1))[0], cover = o.investigations.find((x) => x.cover)?.cover;
+      const why = K.explainHTML(o), own = Object.values(care.owned).some(Boolean);
+      b.innerHTML = `<div class="card">${cover ? `<div class="tk-photos"><img alt="Dit billede" data-thumb="${cover}"></div>` : ""}${o.summary ? `<p>${esc(o.summary)}</p>` : ""}${askBox()}
+          <div class="tk-tiles"><button class="btn sub" type="button" data-tabgo="fejl">Den virker ikke</button>${man ? `<a class="btn sub" href="${esc(man.url)}" target="_blank" rel="noopener noreferrer">Åbn manualen</a>` : `<button class="btn sub" type="button" data-tabgo="alt" data-secgo="dokumenter">Dokumenter</button>`}<button class="btn sub" type="button" data-tabgo="pleje">${next ? `<span>${esc(next.title)}<small>${next.due === "late" ? "Overskredet" : Pl.da(next.next_due)}</small></span>` : "Vedligehold"}</button></div>${K.safetyHTML(o.safety)}</div>
+        ${why ? `<details class="card tk-how"><summary>Sådan virker den</summary>${why}</details>` : ""}
+        <details class="card" ${specs.length && specs.length < 7 ? "open" : ""}><summary>Mærke, model og data</summary><dl class="tk-dl">${[["Type", o.type], ["Mærke", o.manufacturer], ["Model", o.model], ["Genkendelse", K.pct(o.confidence)]].filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${specs.map((f) => K.factHTML(f)).join("")}</details>
+        ${Pl.ownedHTML(care.owned)}
         ${o.related.length ? `<div class="card"><h3>Ligner noget, jeg kender</h3>${o.related.map((r) => `<p><button class="tk-link" type="button" data-obj="${r.id}">${esc(r.name)}</button> <small class="muted">${esc(r.why)}</small></p>`).join("")}</div>` : ""}
-        <button class="btn sub" type="button" data-again>Undersøg igen</button>`;
+        <div class="row tk-act"><button class="btn sub sm" type="button" data-pdf>Rapport som PDF</button><button class="btn sub sm" type="button" data-qr>QR-mærkat</button><button class="btn sub sm" type="button" data-again>Undersøg igen</button></div>`;
+      $$("[data-tabgo]", b).forEach((k) => k.onclick = () => { S.tab = k.dataset.tabgo; if (k.dataset.secgo) S.sec = k.dataset.secgo; show(); scrollTo?.({ top: 0 }); });
       const busy = (s, f) => { const k = $(s, b); k.onclick = async () => { k.disabled = true; try { await f(); } catch (e) { toast(e.message || "Filen kunne ikke laves"); } k.disabled = false; }; };
       busy("[data-pdf]", () => Pl.saveReport(o, care)); busy("[data-qr]", () => Pl.saveLabel(o)); Pl.bind(b, id, { post, put, del, changed: () => object(el) });
       bindAsk(b); $("[data-again]", b).onclick = async (e) => { e.currentTarget.disabled = true; try { const inv = await post("/research", { object_id: id }); start(inv.id); nav("inv", inv.id); } catch (err) { toast(err.message); e.target.disabled = false; } };
+    },
+    /** Alt det, man sjældent har brug for: ét afsnit ad gangen, hentet først når det åbnes. */
+    async alt(b) {
+      const n = { dele: o.components.length, dokumenter: o.documents.length, viden: o.facts.length };
+      b.innerHTML = K.SECTIONS.map(([k, l]) => `<details class="tk-sec" data-sec="${k}"><summary><b>${l}</b>${n[k] ? `<small>${n[k]}</small>` : ""}</summary><div class="tk-body"></div></details>`).join("");
+      const fill = async (d) => { if (d.dataset.full) return; d.dataset.full = 1; const w = $(".tk-body", d); try { await VIEWS[d.dataset.sec](w); rows(w); thumbs(w); facts(w, () => object(el)); } catch (e) { delete d.dataset.full; w.innerHTML = `<p class="tk-warn">${esc(e.message)}</p>`; } };
+      $$("[data-sec]", b).forEach((d) => { d.ontoggle = () => { if (d.open) { S.sec = d.dataset.sec; fill(d); } }; });
+      const first = $(`[data-sec="${S.sec}"]`, b); if (first) { first.open = true; await fill(first); }
     },
     dele(b) {
       const svg = K.systemSVG(P, links);

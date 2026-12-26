@@ -112,3 +112,19 @@ test("teknik: rapporten udelader AI-antagelser om delene og viser status på res
   assert.ok(t.includes(`Pumpe: Tømmer maskinen [${K.KNOW.manufacturer[0]}]`), t); assert.ok(!t.includes("Opdigtet")); assert.match(t, /Købt: 1\.5\.2024/); assert.match(t, /Logbog, 200 kr\. i alt/);
   assert.ok(!Pl.ownedHTML({ place: '"><img>' }).includes("<img>"));
 });
+
+test("teknik: svaret står øverst, og et første indtryk ligner aldrig et kontrolleret svar", () => {
+  assert.match(K.answerHTML({ status: "running", first: { text: "En pumpe.", answer: "" } }), /En pumpe\.[\s\S]*ikke kontrolleret mod kilder endnu/);
+  const a = K.answerHTML({ status: "done", first: { text: "En pumpe." }, answer: { text: "Den flytter vand.", lines: ["Pumpe: Funktion <b>"], sure: true } });
+  assert.match(a, /Den flytter vand/); assert.ok(!a.includes("En pumpe.") && !a.includes("<b>\"") && a.includes("&lt;b&gt;"));
+  assert.match(K.answerHTML({ answer: { text: "Måske", lines: [], sure: false } }), /ikke et sikkert svar/);
+  assert.equal(K.answerHTML({}), "");
+});
+test("teknik: fremskridt og den rigtige manual", () => {
+  const h = K.progressHTML([{ label: "A", status: "done" }, { label: "B", status: "running", agent_name: "X" }, { label: "C", status: "running", agent_name: "Y" }, { label: "D", status: "pending" }]);
+  assert.match(h, /<b>B · C<\/b>/); assert.match(h, /width:25%/); assert.match(h, /Trin 2 af 4/);
+  const d = (x) => ({ url: "https://a.dk/x.pdf", doc_type: "service", doc_label: "Servicemanual", origin: "independent", exact_model: false, ...x });
+  assert.equal(K.bestManual([d({}), d({ exact_model: true, title: "rigtig" }), d({ origin: "manufacturer" })]).title, "rigtig");
+  assert.equal(K.bestManual([d({ url: "javascript:x" }), d({ doc_type: "video" })]), null);
+  assert.deepEqual(K.TABS.map((t) => t[0]), ["overblik", "fejl", "pleje", "alt"]);
+});

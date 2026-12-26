@@ -53,7 +53,7 @@ class Server:
 
     def inv(self, status="done", n=4):
         steps = [{"key": k, "agent": k, "agent_name": a, "label": l, "status": "done" if i < n else "running" if i == n else "pending", "note": note if i < n else ""} for i, (k, a, l, note) in enumerate(STEPS)]
-        return {"id": 3, "title": IDENT["name"], "question": "Hvorfor brummer den?", "status": status, "object_id": 7 if status == "done" else None, "images": [11], "cover": 11, "identity": IDENT if n > 1 else {}, "steps": steps, "safety": SAFE if n > 1 else [], "sources": [], "notes": [], "unknown": ["Omdrejningstal"],
+        return {"id": 3, "title": IDENT["name"], "question": "Hvorfor brummer den?", "first": {"text": "En frontbetjent vaskemaskine.", "answer": ""} if n else {}, "answer": None, "status": status, "object_id": 7 if status == "done" else None, "images": [11], "cover": 11, "identity": IDENT if n > 1 else {}, "steps": steps, "safety": SAFE if n > 1 else [], "sources": [], "notes": [], "unknown": ["Omdrejningstal"],
                 "created_at": "2026-12-25T10:00:00+00:00", "files": [{"id": 11, "kind": "image", "name": "b.jpg"}, {"id": 12, "kind": "cad", "name": "pumpe.stl", "cad": CAD}], "stored": {"diagnosis_id": 5}, "diagnosis": {"symptom": "Hvorfor brummer den?", "causes": CAUSES, "questions": ["Kommer lyden ved tømning?"]} if status == "done" else None}
 
     def answer(self, m, p, body):
@@ -75,7 +75,7 @@ class Server:
         if p == "/overview":
             return {"knowledge": 14, "objects_list": [obj], "due": [{**self.care["items"][0], "object": "Vaskemaskinen"}], "kinds": KINDS}
         if p == "/research-history":
-            return {"investigations": [{k: v for k, v in self.inv().items() if k in ("id", "title", "status", "cover", "created_at")}]}
+            return {"investigations": [{k: v for k, v in self.inv().items() if k in ("id", "object_id", "title", "status", "cover", "created_at")}]}
         if p == "/investigations" and m == "POST":
             self.sent = body
             return self.inv("queued", 0)
@@ -145,6 +145,15 @@ async def run(p, name, size):
     await page.route(BASE + "**", serve)
     await page.route(API + "/**", api)
 
+    async def sec(k):
+        """Et afsnit under Dele og viden."""
+        if await page.locator(".tk-tabs [data-tab=alt].on").count() == 0:
+            await page.click("[data-tab='alt']")
+            await page.wait_for_selector(f"[data-sec={k}]")
+        if not await page.evaluate(f"document.querySelector('[data-sec={k}]').open"):
+            await page.click(f"[data-sec={k}] > summary")
+        await page.wait_for_function(f"document.querySelector('[data-sec={k}] > .tk-body').childElementCount > 0")
+
     async def shot(n):
         await page.wait_for_function("!document.querySelector('.vt-enter')?.getAnimations().length")      # siden er gledet på plads
         assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), f"{name}/{n}: siden kan rulles sidelæns"
@@ -190,14 +199,18 @@ async def run(p, name, size):
     await page.wait_for_selector(".tk-row")
     await page.locator(".tk-new [data-in]").nth(1).set_input_files([{"name": "maskine.png", "mimeType": "image/png", "buffer": png()}])
     await page.wait_for_selector(".tk-thumbs img")
-    await page.locator(".tk-new [data-in]").nth(2).set_input_files([{"name": "pumpe.stl", "mimeType": "model/stl", "buffer": stl()}])
+    await page.locator(".tk-new [data-in]").nth(1).set_input_files([{"name": "pumpe.stl", "mimeType": "model/stl", "buffer": stl()}])
     await page.wait_for_selector(".tk-file")
     await page.fill(".tk-new [data-text]", "Hvorfor brummer den?")
     await shot("1-start")
     await page.click(".tk-new [data-send]")
+    await page.wait_for_selector(".tk-prog .tk-bar")
+    await page.click("[data-steps] summary")
     await page.wait_for_selector(".tk-steps .running")
     assert srv.sent["images"][0].startswith("data:image/jpeg") and srv.sent["files"][0]["name"] == "pumpe.stl" and srv.sent["question"] == "Hvorfor brummer den?"
     await shot("2-i-gang")
+    await page.wait_for_function("document.querySelector('.tk-svar')?.textContent.includes('Set på billedet')")      # første svar, længe før det hele er færdigt
+    assert await page.evaluate("document.querySelector('[data-steps]').open"), "trinene klapper sammen, når siden opdateres"
     await page.wait_for_selector("[data-obj='7']", timeout=20000)
     assert "Genkendt" in await page.inner_text(".tk-id") and "Ingen er bekræftet" in await page.inner_text(".tk-diag")
     await page.wait_for_function("[...document.querySelectorAll('.tk-photos img')].every(i => i.naturalWidth > 0)")
@@ -227,8 +240,11 @@ async def run(p, name, size):
     await page.click("[data-obj='7']")
     await page.wait_for_selector(".tk-tabs")
     await page.wait_for_selector(".tk-dl")
+    assert await page.get_attribute(".tk-tiles a", "href") == EV["url"]
     await shot("5-overblik")
-    await page.click("[data-tab='dele']")
+    await page.click("[data-tabgo=fejl]")
+    await page.wait_for_selector(".tk-sym")
+    await sec("dele")
     await page.locator("g[data-comp='1']").click()
     await page.wait_for_selector(".tk-comp h4")
     assert "Fra fabrikanten" in await page.inner_text(".tk-one") and "AI-antagelse" in await page.inner_text(".tk-one")
@@ -240,9 +256,9 @@ async def run(p, name, size):
     await page.locator(".tk-one [data-ok]").first.click()
     await page.wait_for_timeout(300)
     assert ("POST", "/knowledge/verify") in srv.calls
-    await page.click("[data-tab='dokumenter']")
+    await sec("dokumenter")
     assert "Servicemanual" in await page.inner_text(".tk-docs")
-    await page.click("[data-tab='model']")
+    await sec("model")
     await page.wait_for_selector("[data-view3d]")
     await page.click("[data-tab='fejl']")
     await page.fill(".tk-sym textarea", "Den brummer")
@@ -284,7 +300,7 @@ async def run(p, name, size):
     await shot("12-lyd")
     # Guiden: nej → næste årsag → ja → plan
     srv.diag = {"id": 5, "symptom": "Den brummer", "outcome": "open", "outcome_label": "åben", "cause": "", "note": "", "plan": None, "questions": [], "causes": [dict(CAUSES[0]), dict(CAUSES[1])]}
-    await page.click("[data-tab='viden']")
+    await sec("viden")
     await page.evaluate("location.hash = '#teknik=7'")                      # som når mærkaten scannes
     await page.wait_for_selector(".tk-own")
     await page.click("[data-tab='fejl']")
@@ -297,7 +313,7 @@ async def run(p, name, size):
     await page.wait_for_selector("[data-gplan]")
     await page.click("[data-gplan]")
     await page.wait_for_selector(".tk-plan")
-    await page.click("[data-tab='viden']")
+    await sec("viden")
     await page.fill(".tk-know textarea", "Remmen blev skiftet i maj")
     await page.click(".tk-know button")
     await page.wait_for_function("document.querySelector('.tk-know textarea')?.value === ''")

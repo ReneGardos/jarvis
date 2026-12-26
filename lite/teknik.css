@@ -63,3 +63,13 @@
 .tk .tk-guide h3 { font-size: 19px; } .tk-guide ol { font-size: 16.5px; } .tk-yn { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; } .tk-yn .btn:last-child { grid-column: 1 / -1; } .tk-gbox:empty { display: none; }
 .tk-sound > input { margin: 0 0 4px; } .tk-snd:not(:empty) { margin-top: 14px; } .tk-bars { display: grid; gap: 6px; } .tk-bars div { display: grid; grid-template-columns: 104px 1fr; gap: 10px; align-items: center; font-size: 13px; } .tk-bars i { height: 10px; border-radius: 5px; background: var(--accent); display: block; }
 .tk .tk-two + input { margin-top: 10px; }
+.tk-pick { grid-template-columns: 1fr; } @media (min-width: 620px) { .tk-pick { grid-template-columns: 1.4fr 1fr; } }
+.tk-svar { font-size: 17px; line-height: 1.5; } .tk-svar > p:first-child { margin-top: 0; } .tk-need { border: 1px solid var(--accent-line); }
+.tk-prog { margin-top: 12px; } .tk-bar { height: 6px; border-radius: 3px; background: var(--panel3); overflow: hidden; margin: 8px 0 2px; } .tk-bar i { display: block; height: 100%; min-width: 6px; border-radius: 3px; background: var(--accent); transition: width .4s; }
+.tk-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 12px 0; } .tk-tiles .btn { min-height: 52px; display: grid; place-items: center; text-align: center; text-decoration: none; } .tk-tiles small { display: block; font-weight: 500; color: var(--muted); }
+.tk details.card > summary { font-weight: 600; justify-content: space-between; margin: -4px 0; } .tk-how h3 { display: none; }
+.tk-sec { background: var(--panel); border-radius: 16px; padding: 4px 16px; } .tk-sec > summary { min-height: 52px; } .tk-sec > summary small { margin-left: auto; color: var(--muted); } .tk-sec > .tk-body { padding-bottom: 14px; } .tk-sec > .tk-body > .card { padding: 0; background: none; border: 0; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .tk-bar i { transition: none; } }
+.tk .tk-find > .btn { margin-top: 0; align-self: stretch; }
+@media (max-width: 560px) { .tk-tiles > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
+.tk .tk-find > input { margin: 0; }

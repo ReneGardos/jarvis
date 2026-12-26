@@ -16,6 +16,11 @@ on:
         type: choice
         options: ["", "aendring", "import", "udgiv", "naeste-skridt"]
         default: ""
+      teknik:
+        description: "Mål, hvor godt den rigtige AI læser typeskilte (tegnede prøvefotos; intet gemmes)"
+        type: choice
+        options: ["", "0", "3"]
+        default: ""
 permissions:
   id-token: write      # kun til at bede GitHub om et kortlivet, signeret token (audience: jarvis-cron)
 jobs:
@@ -27,7 +32,7 @@ jobs:
         env:
           URL: ${{ secrets.JARVIS_API_URL || 'https://jarvis-backend-gilt-seven.vercel.app' }}
           SECRET: ${{ secrets.CRON_SECRET }}
-          WHAT: ${{ inputs.selfdev == 'naeste-skridt' && 'selfdev' || inputs.selfdev && format('selftest-selfdev?what={0}', inputs.selfdev) || inputs.selftest && 'selftest' || 'tick' }}
+          WHAT: ${{ inputs.teknik && format('selftest-teknik?first={0}', inputs.teknik) || inputs.selfdev == 'naeste-skridt' && 'selfdev' || inputs.selfdev && format('selftest-selfdev?what={0}', inputs.selfdev) || inputs.selftest && 'selftest' || 'tick' }}
         run: |
           if [ -z "$SECRET" ]; then
             SECRET=$(curl -sS --max-time 20 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \

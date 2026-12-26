@@ -50,6 +50,13 @@ Migration `0023`: `eng_objects`, `eng_components`, `eng_knowledge`, `eng_investi
 `intel_entities`/`intel_edges`. Søgning på betydning bruger Gemini-embeddings i Postgres som hukommelsen. Migrationen kører selv, når
 serveren starter med `RUN_MIGRATIONS_ON_START=1` (sat i produktion); ellers `python -m alembic upgrade head`.
 
+## Typeskilt og måling
+
+- **To læsninger** (`plate.py`): billedet gemmes i 2400 px, AI'en ser 1600 px og angiver rammen om skiltet. Udsnittet læses igen alene. `merge` retter kun, når de to numre ligner hinanden (0/O, 8/B, 5/S, eller ét tegn i mindst syv); ellers vises uenigheden. Værdier, der ikke står i den læste tekst, droppes. Når undersøgelsen er færdig, gemmes billederne i 1600 px.
+- **Samtidige trin** (`pipeline.TOGETHER`): dele + fejl og virkemåde + efterprøvning. Kun `_together` gemmer, og hver AI-forespørgsel har sin egen databasesession.
+- **Første indtryk** er kun det, der kan ses på billedet. På farlige områder (el, gas, bremser …) vises intet hurtigt råd.
+- **Måling mod den rigtige AI:** GitHub → Actions → cron-tick → Run workflow → `teknik` = 0 (skilt 1-3) eller 3 (skilt 4-6). Seks tegnede fotos med kendt facit (`selftest.py`); svaret viser `rigtige_foer` og `rigtige_efter`. Det måler aflæsning af skilte, ikke genkendelse af rigtige ting.
+
 ## Pleje og lyd
 
 - **Vedligehold** (`care.py`, `eng_service`): et interval er kun "Fra fabrikanten", når det står i en kilde. Ellers er det en AI-antagelse, og det vises. Påmindelser går gennem `services/proactive.py`.
