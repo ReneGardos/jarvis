@@ -1961,7 +1961,7 @@ function bubble(m, i, conv) {
         <button data-keep type="button" aria-pressed="${m.pin ? "true" : "false"}" class="${m.pin ? "on" : ""}">${ic("pushpin", 16)}<b>${m.pin ? "Gemt" : "Gem svaret"}</b></button>
         <button data-good type="button" class="${m.rating === 1 ? "on" : ""}">${ic("thumb", 16)}<b>Godt svar</b></button>
         <button data-fix type="button">${ic("edit", 16)}<b>Ret svaret</b></button>
-        <button data-doc type="button">${ic("book", 16)}<b>Åbn som dokument</b></button>
+        <button data-doc type="button">${ic("book", 16)}<b>Dokument</b></button>
         <button data-pdf type="button">${ic("file", 16)}<b>Gem som PDF</b></button>
         ${navigator.share ? `<button data-share type="button">${ic("send", 16)}<b>Del</b></button>` : ""}
       </div>

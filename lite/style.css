@@ -7610,5 +7610,5 @@ details.bk-case.bk-tab { opacity: .92; }
 #chat .msg .meta .pinned { display: inline-flex; color: var(--accent-ink, var(--text)); }
 #chat .meta-mere { flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px; margin-top: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 14px; }
 #chat .meta-mere.hidden { display: none; }
-#chat .msg .meta .meta-mere button { justify-content: flex-start; gap: 9px; min-height: 44px; padding: 0 10px; font-size: 14px; color: var(--text-dim); }
+#chat .msg .meta .meta-mere button { text-align: left; justify-content: flex-start; gap: 9px; min-height: 44px; padding: 0 10px; font-size: 14px; color: var(--text-dim); }
 #chat .meta-mere b { font-weight: 500; }

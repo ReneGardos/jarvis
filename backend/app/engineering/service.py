@@ -38,15 +38,24 @@ async def ask(db: AsyncSession, messages: list[dict], agent: str, json_mode: boo
     return await llm(messages, None, json_mode)
 
 
+async def _see(db: AsyncSession, messages: list[dict], agent: str, max_tokens: int, wait: float = 7.0) -> str:
+    """Billed-AI'en har et gratis loft pr. minut. Afviser den, ventes der kort, og så prøves der én gang til."""
+    from app.tools.vision import see
+    try:
+        return (await see(db, messages, agent=agent, max_tokens=max_tokens, json_mode=True))[0]
+    except RuntimeError:
+        await asyncio.sleep(wait)
+        return (await see(db, messages, agent=agent, max_tokens=max_tokens, json_mode=True))[0]
+
+
 async def look(db: AsyncSession, images: list[bytes], question: str = "", transcript: str = "") -> list[str]:
     """Billeder → rå aflæsninger. Op til fire billeder pr. kald, så de kan ses i sammenhæng."""
-    from app.tools.vision import see
     out, err = [], None
     for i in range(0, len(images), IMAGES_PER_CALL):
         content = [{"type": "text", "text": f"Brugerens spørgsmål: {question[:600] or '(intet)'}" + (f"\nTale fra videoen: {transcript[:1200]}" if transcript else "")}]
         content += [{"type": "image_url", "image_url": {"url": media.data_url(await asyncio.to_thread(media.fit, b))}} for b in images[i:i + IMAGES_PER_CALL]]
         try:
-            out.append((await see(db, [{"role": "system", "content": identify.VISION_PROMPT}, {"role": "user", "content": content}], agent="eng:vision", max_tokens=2500, json_mode=True))[0])
+            out.append(await _see(db, [{"role": "system", "content": identify.VISION_PROMPT}, {"role": "user", "content": content}], "eng:vision", 3000))
         except RuntimeError as e:
             err = e
     if not out and err:
@@ -56,12 +65,11 @@ async def look(db: AsyncSession, images: list[bytes], question: str = "", transc
 
 async def read_plates(db: AsyncSession, crops: list[bytes]) -> list[str]:
     """Hvert udklippet typeskilt for sig. Ét, der ikke kan læses, stopper ikke de andre."""
-    from app.tools.vision import see
     out, err = [], None
     for b in crops:
         content = [{"type": "text", "text": "Læs skiltet."}, {"type": "image_url", "image_url": {"url": media.data_url(b)}}]
         try:
-            out.append((await see(db, [{"role": "system", "content": plate.PROMPT}, {"role": "user", "content": content}], agent="eng:plate", max_tokens=1200, json_mode=True))[0])
+            out.append(await _see(db, [{"role": "system", "content": plate.PROMPT}, {"role": "user", "content": content}], "eng:plate", 1200))
         except RuntimeError as e:
             err = e
     if not out and err:

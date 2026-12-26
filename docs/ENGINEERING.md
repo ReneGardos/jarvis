@@ -63,6 +63,12 @@ serveren starter med `RUN_MIGRATIONS_ON_START=1` (sat i produktion); ellers `pyt
 - **Tegning og model** (`lite/teknik-model.js`): tre visninger på A3 med Engineering Labs `Ark` (samme streger giver SVG, PDF og DXF), 3D i den eksisterende viser, og STL.
 - **Begrænsning:** manualer har sjældent mål på de enkelte dele. Deres plads og størrelse er AI'ens skøn, tegnes stiplet og hedder "skønnet" i 3D. Billeder og sprængskitser inde i en PDF læses ikke; kun teksten. Det er en principtegning, ikke en fremstillingstegning.
 
+## Udtryk og markeringer
+
+- **HUD** ligger kun under `.tk` i `lite/teknik.css` og bruger temaets accentfarve. Bevægelse (scanning, model der drejer) betyder, at noget arbejder, og slås fra ved `data-motion="calm"` og `prefers-reduced-motion`.
+- **Markeringer** (`plate.marks`, `K.scanHTML`): kun rammer, billed-AI'en selv har angivet. En del uden ramme står i listen over dele, men ikke på fotoet.
+- **Hologram** (`teknik-3d.js`, `holo`): samme geometri som massiv visning. Ravgul = skønnet størrelse.
+
 ## Pleje og lyd
 
 - **Vedligehold** (`care.py`, `eng_service`): et interval er kun "Fra fabrikanten", når det står i en kilde. Ellers er det en AI-antagelse, og det vises. Påmindelser går gennem `services/proactive.py`.

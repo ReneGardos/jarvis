@@ -3,6 +3,7 @@
 // Punkterne sættes på de rigtige vægge: aldrig i en døråbning, afbryderen ved dørens lukkeside, bordstik ved køkkenet.
 // Vejledende projektforslag – el skal udføres af autoriseret elinstallatør, og ventilation dimensioneres endeligt af montøren. Rene funktioner.
 import { itemBox } from "./cad-items.js";
+import { antalRet, instRet, laegRet, maerke } from "./inst-ret.js";
 import { outerBox } from "./cad-plan.js";
 import { streetSide } from "./kloak.js";
 import { ark, esc, iRum, langsVaeg, naermestKant, omrids, rumAf, streg, underlag, vaegSider } from "./inst-grund.js";
@@ -107,19 +108,10 @@ export function elPlan(m) {
 
 /** Typer, man selv kan sætte ind på el-planen. */
 export const EL_NYE = [["stik", "Stik"], ["lampe", "Lampe"], ["afbryder", "Afbryder"], ["data", "Data"], ["roeg", "Røgalarm"], ["udelampe", "Udelampe"]];
-/**
- * Ret el-planen med hånden. h: { type: "flyt", id, x, y } | { type: "slet", id } | { type: "ny", punkt: { type, x, y } } | { type: "nulstil" }.
- * Rettelserne ligger i m.inst.el og lægges oven på Jarvis' forslag, hver gang planen regnes. → ny model
- */
-export function elRet(m, h) {
-  const e = { slet: [...(m.inst?.el?.slet || [])], flyt: { ...(m.inst?.el?.flyt || {}) }, ekstra: [...(m.inst?.el?.ekstra || [])] }, egen = String(h.id || "").startsWith("x-") ? +String(h.id).slice(2) : null;
-  if (h.type === "nulstil") return { ...m, inst: { ...(m.inst || {}), el: undefined } };
-  if (h.type === "ny") e.ekstra.push({ id: e.ekstra.reduce((a, q) => Math.max(a, q.id), 0) + 1, type: h.punkt.type, x: Math.round(h.punkt.x), y: Math.round(h.punkt.y) });
-  else if (egen != null) e.ekstra = h.type === "slet" ? e.ekstra.filter((q) => q.id !== egen) : e.ekstra.map((q) => (q.id === egen ? { ...q, x: Math.round(h.x), y: Math.round(h.y) } : q));
-  else if (h.type === "slet") { if (!e.slet.includes(h.id)) e.slet.push(h.id); delete e.flyt[h.id]; }
-  else if (h.type === "flyt") e.flyt[h.id] = [Math.round(h.x), Math.round(h.y)];
-  return { ...m, inst: { ...(m.inst || {}), el: e } };
-}
+/** Ret el-planen i stueplan med hånden (se inst-ret.js for handlingerne). → ny model */
+export const elRet = (m, h) => instRet(m, "el", h);
+/** Ventiler, man selv kan sætte ind på ventilationsplanen. */
+export const VENT_NYE = [["indbl", "Indblæsning"], ["udsug", "Udsugning"]];
 
 /** Mindste standardkanal (mm), der fører q l/s ved højst v m/s. */
 export const ventDim = (q, v = 3) => { const d = Math.sqrt((4 * q) / 1000 / (Math.PI * v)) * 1000; return [100, 125, 160, 200, 250, 315].find((x) => x >= d) || 315; };
@@ -127,11 +119,11 @@ const UDSUG = { koekken: 20, alrum: 20, bad: 15, toilet: 10, bryggers: 10 };
 /** Ventilation. year = byggeår. Returnerer { areal, grund_ls, udsug_ls, krav_ls, system, begrundelse, punkter, kanal_m, aggregat }. */
 export function ventPlan(m, { year = 1975 } = {}) {
   const rooms = rumAf(m).filter((r) => r.kind !== "ude"), areal = Math.round(rooms.reduce((q, r) => q + r.areal, 0) * 10) / 10, grund = Math.round(areal * 0.3 * 10) / 10;
-  const ud = rooms.filter((r) => UDSUG[r.kind]).map((r) => ({ type: "udsug", navn: r.name, ls: UDSUG[r.kind], x: r.cx, y: r.cy }));
+  const ud = rooms.filter((r) => UDSUG[r.kind]).map((r) => ({ id: `ud-${rooms.indexOf(r)}`, ri: rooms.indexOf(r), type: "udsug", navn: r.name, ls: UDSUG[r.kind], x: r.cx, y: r.cy }));
   const udsug = ud.reduce((q, p) => q + p.ls, 0), op = rooms.filter((r) => ["stue", "sove", "vaer"].includes(r.kind) || (r.kind === "alrum" && r.areal > 25)), opA = op.reduce((q, r) => q + r.areal, 0) || 1;
   // Frisk luft: mindst 10 l/s i soveværelset (to personer) og 6 l/s i hvert værelse; resten fordeles efter areal. Kravet hæves, hvis det skal til.
   const MIN = { sove: 10, vaer: 6 }, mind = op.reduce((q, r) => q + (MIN[r.kind] || 0), 0), krav = Math.max(grund, udsug, mind + (op.some((r) => !MIN[r.kind]) ? 10 : 0)), frie = op.filter((r) => !MIN[r.kind]), frieA = frie.reduce((q, r) => q + r.areal, 0) || 1, rest = Math.max(0, krav - mind);
-  const ind = op.map((r) => ({ type: "indbl", navn: r.name, ls: Math.round(MIN[r.kind] ? MIN[r.kind] + (frie.length ? 0 : (rest * r.areal) / opA) : (rest * r.areal) / frieA), x: r.bbox.x0 + r.w * 0.5, y: r.bbox.y0 + r.d * 0.3 }));
+  const ind = op.map((r) => ({ id: `in-${rooms.indexOf(r)}`, ri: rooms.indexOf(r), type: "indbl", navn: r.name, ls: Math.round(MIN[r.kind] ? MIN[r.kind] + (frie.length ? 0 : (rest * r.areal) / opA) : (rest * r.areal) / frieA), x: r.bbox.x0 + r.w * 0.5, y: r.bbox.y0 + r.d * 0.3 }));
   // udsugningen skaleres op, så den balancerer med kravet
   const f = udsug ? krav / udsug : 1; for (const p of ud) p.ls = Math.round(p.ls * f);
   const system = year >= 2010 ? "Balanceret ventilation med varmegenvinding" : year >= 1980 ? "Mekanisk udsugning med friskluftventiler" : "Naturlig ventilation (aftrækskanaler og friskluftventiler)";
@@ -139,7 +131,22 @@ export function ventPlan(m, { year = 1975 } = {}) {
   const tr = rooms.find((r) => r.kind === "bryggers") || rooms.find((r) => r.kind === "gang") || rooms[0];
   const egetA = m.inst?.vent?.aggregat, rA = egetA && rooms.find((r) => iRum(r, egetA[0], egetA[1], 200));
   const aggregat = rA ? { x: egetA[0], y: egetA[1], rum: rA.name, flyttet: true } : tr ? { x: tr.bbox.x1 - 400, y: tr.bbox.y1 - 400, rum: tr.name } : null;
-  const pts = [...ud, ...ind], kanal = aggregat ? Math.round((pts.reduce((q, p) => q + Math.abs(p.x - aggregat.x) + Math.abs(p.y - aggregat.y), 0) / 1000) * 0.7 + 6) : 0;
+  // Rettelser med hånden (m.inst.vent): ventiler flyttes, fjernes og sættes ind; en luftmængde, der er sat med hånden, står fast,
+  // og resten fordeles, så udsugning og indblæsning stadig giver kravet. To ventiler i samme rum deler rummets luft.
+  const e = m.inst?.vent, rettet = antalRet(e), advarsler = []; let pts = [...ud, ...ind];
+  if (rettet) {
+    const plads = (p) => { const ri = [0, 350].map((l) => rooms.findIndex((r) => iRum(r, p.x, p.y, l))).find((i) => i >= 0) ?? -1; if (ri < 0) return false; p.ri = ri; p.navn = rooms[ri].name; return true; };
+    pts = laegRet(pts, e, { flyttet: plads, ny: (q) => { const p = { type: q.type, x: q.x, y: q.y, ls: null }; return plads(p) ? p : null; } });
+    for (const [art, ord] of [["udsug", "udsugning"], ["indbl", "indblæsning"]]) {
+      const T = pts.filter((p) => p.type === art); for (const ri of new Set(T.map((p) => p.ri))) { const R = T.filter((p) => p.ri === ri), v = R.reduce((a, p) => a + (p.ls || 0), 0) || 10; for (const p of R) p.v = v / R.length; }
+      for (const p of T) if (e.ls?.[p.id] != null) { p.ls = e.ls[p.id]; p.fast = true; }
+      const fri = T.filter((p) => !p.fast), sat = T.filter((p) => p.fast).reduce((a, p) => a + p.ls, 0), sv = fri.reduce((a, p) => a + p.v, 0) || 1; for (const p of fri) p.ls = Math.round((Math.max(0, krav - sat) * p.v) / sv);
+      const sum = T.reduce((a, p) => a + p.ls, 0); if (sum < krav - 4) advarsler.push(`Der er kun ${sum} l/s ${ord}. Huset skal have mindst ${Math.round(krav)} l/s.`); for (const p of T) delete p.v;
+    }
+    const sum = (art) => pts.filter((p) => p.type === art).reduce((a, p) => a + p.ls, 0), U = sum("udsug"), N = sum("indbl"); if (Math.abs(U - N) > Math.max(4, krav * 0.1)) advarsler.push(`Anlægget er ikke i balance: ${N} l/s ind og ${U} l/s ud.`);
+    rooms.forEach((r, ri) => { if (UDSUG[r.kind] && !pts.some((p) => p.type === "udsug" && p.ri === ri)) advarsler.push(`${r.name} har ingen udsugning.`); if ((r.kind === "sove" || r.kind === "vaer") && !pts.some((p) => p.type === "indbl" && p.ri === ri && p.ls > 0)) advarsler.push(`${r.name} får ingen frisk luft.`); });
+  }
+  const kanal = aggregat ? Math.round((pts.reduce((q, p) => q + Math.abs(p.x - aggregat.x) + Math.abs(p.y - aggregat.y), 0) / 1000) * 0.7 + 6) : 0;
   // Kanaler: en hovedkanal for hver luftart langs huset gennem aggregatet, og en stikkanal til hver ventil.
   // Hvert stykke får dimension efter den luft, det fører (højst ca. 3 m/s i hovedkanaler og 2,5 m/s i stikkanaler, så anlægget er stille).
   const type = /Balanceret/.test(system) ? "balanceret" : /udsugning/i.test(system) ? "udsug" : "naturlig", kanaler = [], liste = {};
@@ -151,13 +158,13 @@ export function ventPlan(m, { year = 1975 } = {}) {
         if (fra != null && Math.abs(fra - aggregat.x) > 50) kanaler.push({ art, hoved: true, pts: [[fra, y], [aggregat.x, y]], ls, dim: ventDim(ls, 3) }); }
       for (const q of T) if (Math.abs(q.y - y) > 50) kanaler.push({ art, hoved: false, pts: [[q.x, y], [q.x, q.y]], ls: q.ls, dim: ventDim(q.ls, 2.5), til: q.navn });
     }
-    const O = omrids(m), k = naermestKant(O, [aggregat.x, aggregat.y]), tot = Math.round(krav), d = ventDim(tot, 3), tv = [-k.n[1], k.n[0]];
+    const O = omrids(m), k = naermestKant(O, [aggregat.x, aggregat.y]), tot = Math.max(Math.round(krav), ...(rettet ? ["udsug", "indbl"].map((art) => pts.filter((p) => p.type === art).reduce((a, p) => a + p.ls, 0)) : [])), d = ventDim(tot, 3), tv = [-k.n[1], k.n[0]];
     for (const [i, navn] of (type === "balanceret" ? ["Friskluft ind", "Afkast"] : ["Afkast"]).entries()) { const f = (i ? 1 : -1) * 450, a = [aggregat.x + tv[0] * f, aggregat.y + tv[1] * f], b = [k.p[0] + tv[0] * f + k.n[0] * 250, k.p[1] + tv[1] * f + k.n[1] * 250]; kanaler.push({ art: i || type !== "balanceret" ? "afkast" : "indtag", hoved: true, pts: [a, b], ls: tot, dim: d, til: navn, ude: b, n: k.n }); }
     for (const q of kanaler) liste[q.dim] = (liste[q.dim] || 0) + Math.hypot(q.pts[1][0] - q.pts[0][0], q.pts[1][1] - q.pts[0][1]) / 1000;
     for (const d2 of Object.keys(liste)) liste[d2] = Math.round(liste[d2] * 1.1 * 10) / 10;   // +10 % til bøjninger og op til loft
   }
   const kanalM = Object.values(liste).reduce((a, b) => a + b, 0);
-  return { areal, grund_ls: grund, udsug_ls: udsug, krav_ls: Math.round(krav * 10) / 10, m3h: Math.round(krav * 3.6), system, type, naturlig: year < 1980, begrundelse, punkter: pts, kanaler, kanalliste: liste, kanal_m: kanalM ? Math.round(kanalM) : kanal, aggregat };
+  return { areal, grund_ls: grund, udsug_ls: udsug, krav_ls: Math.round(krav * 10) / 10, m3h: Math.round(krav * 3.6), system, type, naturlig: year < 1980, begrundelse, punkter: pts, kanaler, kanalliste: liste, kanal_m: kanalM ? Math.round(kanalM) : kanal, aggregat, rettet: rettet + (aggregat?.flyttet ? 1 : 0), advarsler };
 }
 
 // ---------------- Symboler (tegnet om 0,0; "op" er ind i rummet) ----------------
@@ -175,7 +182,7 @@ export const SYM = {
   data: () => `<path d="M-95 0L95 0L0 -170Z" fill="#fff" stroke="${sv}" stroke-width="${SW}"/>`,
   tavle: () => `<rect x="-230" y="-130" width="460" height="260" fill="#fff" stroke="${sv}" stroke-width="${SW}"/><path d="M-230 130L230 -130L230 130Z" fill="${sv}"/>`,
 };
-const sym = (p) => `<g data-pid="${p.id || ""}" transform="translate(${p.x} ${-p.y}) rotate(${(p.rot || 0).toFixed(0)})">${(SYM[p.type] || SYM.stik)(p.tekst)}</g>${p.tekst && p.type !== "fast" && p.type !== "roeg" ? `<text x="${p.x + 150}" y="${-p.y - 150}" font-size="120" fill="#555">${esc(p.tekst)}</text>` : ""}${p.gruppe && p.type !== "tavle" ? (() => { const v = ((p.rot || 0) * Math.PI) / 180, paa = ["stik", "bordstik", "afbryder", "kors", "udestik"].includes(p.type), dx = paa ? Math.sin(v) * 400 : 190, dy = paa ? -Math.cos(v) * 400 : 215; return `<text x="${(p.x + dx).toFixed(0)}" y="${(-p.y + dy + 45).toFixed(0)}" font-size="125" text-anchor="middle" fill="#1f5fa8" font-weight="700">${p.gruppe}</text>`; })() : ""}`;
+const sym = (p) => `<g${maerke(p.id || "", p.x, p.y)} transform="translate(${p.x} ${-p.y}) rotate(${(p.rot || 0).toFixed(0)})">${(SYM[p.type] || SYM.stik)(p.tekst)}</g>${p.tekst && p.type !== "fast" && p.type !== "roeg" ? `<text x="${p.x + 150}" y="${-p.y - 150}" font-size="120" fill="#555">${esc(p.tekst)}</text>` : ""}${p.gruppe && p.type !== "tavle" ? (() => { const v = ((p.rot || 0) * Math.PI) / 180, paa = ["stik", "bordstik", "afbryder", "kors", "udestik"].includes(p.type), dx = paa ? Math.sin(v) * 400 : 190, dy = paa ? -Math.cos(v) * 400 : 215; return `<text x="${(p.x + dx).toFixed(0)}" y="${(-p.y + dy + 45).toFixed(0)}" font-size="125" text-anchor="middle" fill="#1f5fa8" font-weight="700">${p.gruppe}</text>`; })() : ""}`;
 const lille = (k, t) => ({ svg: `<g transform="scale(0.72) translate(0 ${k === "lampe" || k === "udelampe" || k === "fast" || k === "roeg" || k === "tavle" ? 0 : 110})">${SYM[k](k === "fast" ? "K" : "")}</g>`, t });
 const EL_SIG = [lille("stik", "Stikkontakt med jord"), lille("bordstik", "Dobbelt stik over bordplade"), lille("fast", "Fast tilslutning (hvidevarer, teknik)"), lille("lampe", "Lampeudtag i loft"), lille("afbryder", "Afbryder"), lille("kors", "Korrespondance (flere døre)"), lille("data", "Data-/antenneudtag"), lille("roeg", "Røgalarm, 230 V med batteri"), lille("udelampe", "Udvendig lampe, IP44"), lille("udestik", "Udvendigt stik, IP44"), lille("tavle", "Eltavle med HPFI"), { svg: `<rect x="-120" y="-85" width="240" height="170" fill="#fff" stroke="#111" stroke-width="20"/><text y="38" font-size="100" text-anchor="middle" font-weight="700">MS</text>`, t: "Målerskab ude, stikledning stiplet" }];
 const VENT_SIG = (v) => [{ svg: `<circle r="120" fill="#fff" stroke="#1d6fd6" stroke-width="30"/><path d="M-70 0H70M0 -70V70" stroke="#1d6fd6" stroke-width="30"/>`, t: v?.naturlig ? "Frisk luft, ventil i væg eller vindue (l/s)" : "Indblæsning (l/s)" }, { svg: `<circle r="120" fill="#fff" stroke="#c0392b" stroke-width="30"/><path d="M-70 0H70" stroke="#c0392b" stroke-width="30"/>`, t: v?.naturlig ? "Aftræk over tag (l/s)" : "Udsugning (l/s)" }, ...(v?.naturlig ? [] : [{ svg: `<rect x="-130" y="-130" width="260" height="260" rx="30" fill="#e8f1fb" stroke="#1d6fd6" stroke-width="26"/>`, t: v?.aggregat ? `Aggregat (${v.aggregat.rum})` : "Aggregat" }, ...(v?.kanaler?.length ? [{ svg: `<line x1="-200" y1="0" x2="200" y2="0" stroke="#1d6fd6" stroke-width="130" opacity=".28"/><line x1="-200" y1="0" x2="200" y2="0" stroke="#1d6fd6" stroke-width="14" stroke-dasharray="110 70"/>`, t: "Kanal i rigtig bredde, med Ø og l/s" }, { svg: `<rect x="-170" y="-95" width="340" height="190" fill="#fff" stroke="#1d6fd6" stroke-width="22"/><path d="M-170 95L170 -95" stroke="#1d6fd6" stroke-width="16"/>`, t: "Lyddæmper ved aggregatet" }] : [])])];
@@ -191,8 +198,8 @@ export function installSVG(m, el, vent, { lag = { el: true, vent: true }, title 
       if (q.ude) s += `<circle cx="${q.ude[0].toFixed(0)}" cy="${(-q.ude[1]).toFixed(0)}" r="150" fill="#fff" stroke="${c}" stroke-width="30"/><text x="${(q.ude[0] + (q.n?.[0] || 0) * 260 + (Math.abs(q.n?.[0] || 0) < 0.5 ? 220 : 0)).toFixed(0)}" y="${(-q.ude[1] - (q.n?.[1] || 0) * 320 + 60).toFixed(0)}"${(q.n?.[0] || 0) < -0.5 ? ' text-anchor="end"' : ""} font-size="${fs * 0.65}" fill="${c}" font-weight="600">${esc(q.til)} Ø${q.dim}</text>`;
       else if (L > (q.hoved ? 1300 : 1700)) s += `<text x="${mx.toFixed(0)}" y="${(-my).toFixed(0)}" dy="${lod ? 0 : q.art === "udsug" ? -q.dim / 2 - 50 : q.dim / 2 + fs * 0.6}" font-size="${fs * 0.58}" text-anchor="middle" fill="${c}"${lod ? ` transform="rotate(-90 ${mx.toFixed(0)} ${(-my).toFixed(0)}) translate(0 ${-q.dim / 2 - 40})"` : ""} paint-order="stroke" stroke="#fff" stroke-width="36">Ø${q.dim}${q.hoved ? ` · ${Math.round(q.ls)} l/s` : ""}</text>`; }
     if (a && !vent.naturlig) for (const art of vent.type === "balanceret" ? ["udsug", "indbl"] : ["udsug"]) { const y = -(a.y + (art === "udsug" ? 110 : -110)); for (const sd of [-1, 1]) if ((vent.kanaler || []).some((q) => q.art === art && q.hoved && !q.ude && (sd < 0 ? Math.min(q.pts[0][0], q.pts[1][0]) < a.x - 60 : Math.max(q.pts[0][0], q.pts[1][0]) > a.x + 60))) s += `<rect x="${a.x + sd * 520 - 200}" y="${y - 115}" width="400" height="230" fill="#fff" stroke="${KF[art]}" stroke-width="22"/><path d="M${a.x + sd * 520 - 200} ${y + 115}L${a.x + sd * 520 + 200} ${y - 115}" stroke="${KF[art]}" stroke-width="16"/>`; }
-    for (const p of vent.punkter) { const c = p.type === "udsug" ? "#c0392b" : "#1d6fd6"; s += `<circle cx="${p.x}" cy="${-p.y}" r="170" fill="#fff" stroke="${c}" stroke-width="34"/><path d="M${p.x - 90} ${-p.y}H${p.x + 90}${p.type === "udsug" ? "" : `M${p.x} ${-p.y - 90}V${-p.y + 90}`}" stroke="${c}" stroke-width="34"/><text x="${p.x}" y="${-p.y + 170 + fs}" font-size="${fs * 0.75}" fill="${c}" text-anchor="middle" font-weight="600">${p.ls} l/s</text>`; }
-    if (a && !vent.naturlig) s += `<rect x="${a.x - 300}" y="${-a.y - 300}" width="600" height="600" rx="60" fill="#e8f1fb" stroke="#1d6fd6" stroke-width="30"/><text x="${a.x}" y="${-a.y + 60}" font-size="170" text-anchor="middle" fill="#1d6fd6" font-weight="700">VENT</text>`;
+    for (const p of vent.punkter) { const c = p.type === "udsug" ? "#c0392b" : "#1d6fd6"; s += `<g${maerke(p.id, p.x, p.y)}><circle cx="${p.x}" cy="${-p.y}" r="170" fill="#fff" stroke="${c}" stroke-width="34"/><path d="M${p.x - 90} ${-p.y}H${p.x + 90}${p.type === "udsug" ? "" : `M${p.x} ${-p.y - 90}V${-p.y + 90}`}" stroke="${c}" stroke-width="34"/><text x="${p.x}" y="${-p.y + 170 + fs}" font-size="${fs * 0.75}" fill="${c}" text-anchor="middle" font-weight="600">${p.ls} l/s</text></g>`; }
+    if (a && !vent.naturlig) s += `<g${maerke("agg", a.x, a.y)}><rect x="${a.x - 300}" y="${-a.y - 300}" width="600" height="600" rx="60" fill="#e8f1fb" stroke="#1d6fd6" stroke-width="30"/><text x="${a.x}" y="${-a.y + 60}" font-size="170" text-anchor="middle" fill="#1d6fd6" font-weight="700">VENT</text></g>`;
   }
   if (lag.el && el) {
     for (const [a, b] of el.traek || []) { const mx = (a[0] + b[0]) / 2 + (b[1] - a[1]) * 0.12, my = (a[1] + b[1]) / 2 - (b[0] - a[0]) * 0.12; s += `<path d="M${a[0]} ${-a[1]}Q${mx.toFixed(0)} ${(-my).toFixed(0)} ${b[0]} ${-b[1]}" fill="none" stroke="#6b7280" stroke-width="12" stroke-dasharray="70 55"/>`; }
