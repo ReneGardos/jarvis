@@ -63,13 +63,18 @@ export function placer(views, { box = FLADE, skalaer = SKALA, gap = 6, tekst = 7
 }
 
 // ---------------- Titelfelt ----------------
+/** Arkformater. Titelfeltet er altid lige stort og ligger nederst til højre. */
+export const FORMAT = { A3: [420, 297], A2: [594, 420], A1: [841, 594] };
+/** Tegnefladen på et format: { x, y, w, h } i mm. */
+export const fladeAf = (f = "A3") => { const [w, h] = FORMAT[f]; return { x: RAMME.x + 5, y: RAMME.y + 5, w: w - 36, h: h - 16 - FELT - 9 }; };
 function titelfelt(P, a, i, n, date) {
+  if (a.format && a.format !== "A3") { const [w, h] = FORMAT[a.format]; return `<rect x="${RAMME.x}" y="${RAMME.y}" width="${w - 26}" height="${h - 16}" fill="none" stroke="#1b1d21" stroke-width="0.7"/>${L(RAMME.x, h - 8 - FELT, w - 8, h - 8 - FELT, 0.5)}<g transform="translate(${w - 420} ${h - 297})">${titelfelt(P, { ...a, format: "", fm: a.format }, i, n, date).replace(/<rect [^>]*height="281"[^>]*\/>/, "")}</g>`; }
   const y = RAMME.y + RAMME.h - FELT, x = RAMME.x, w = RAMME.w, rev = P.revisioner.at(-1), c = [0, 112, 200, 290, 330, 362], X = c.map((v) => x + v), lab = (cx, t) => T(cx + 2, y + 4, t, { size: 2, fill: "#667" });
   return `<rect x="${x}" y="${RAMME.y}" width="${w}" height="${RAMME.h}" fill="none" stroke="#1b1d21" stroke-width="0.5"/>${L(x, y, x + w, y, 0.5)}${X.slice(1).map((cx) => L(cx, y, cx, y + FELT, 0.25)).join("")}<rect x="${x}" y="${y}" width="1.6" height="${FELT}" fill="#D4AF37"/>
     ${T(x + 5, y + 4, "Projekt", { size: 2, fill: "#667" })}${T(x + 5, y + 9.5, kort(P.navn || P.adresse || "Unavngivet projekt", 48), { size: 4.2, bold: true })}${T(x + 5, y + 14.5, kort(P.navn ? P.adresse || "Adresse ikke angivet" : "", 60), { size: 2.8 })}${T(x + 5, y + 21.5, "FORELØBIG TEGNING – ikke til udførelse. Mål kontrolleres på stedet.", { size: 2.3, fill: "#a33" })}
     ${lab(X[1], "Bygherre")}${T(X[1] + 2, y + 9.5, kort(P.bygherre || "–", 34), { size: 3 })}${lab2(X[1], y, "Fase")}${T(X[1] + 2, y + 21.5, P.fase, { size: 3 })}
     ${lab(X[2], "Tegning")}${T(X[2] + 2, y + 9.5, kort(a.titel, 32), { size: 3.6, bold: true })}${lab2(X[2], y, "Sag nr.")}${T(X[2] + 2, y + 21.5, P.nr || "–", { size: 3 })}${T(X[3] - 2, y + 21.5, `Tegnet: ${P.tegner || "Jarvis"}`, { size: 2.4, anchor: "end", fill: "#667" })}
-    ${lab(X[3], "Målestok (A3)")}${T(X[3] + 2, y + 9.5, a.skala ? `1:${a.skala}` : "–", { size: 3.6, bold: true })}${lab2(X[3], y, "Dato")}${T(X[3] + 2, y + 21.5, date.toLocaleDateString("da-DK"), { size: 3 })}
+    ${lab(X[3], `Målestok (${a.fm || "A3"})`)}${T(X[3] + 2, y + 9.5, a.skala ? `1:${a.skala}` : "–", { size: 3.6, bold: true })}${lab2(X[3], y, "Dato")}${T(X[3] + 2, y + 21.5, date.toLocaleDateString("da-DK"), { size: 3 })}
     ${lab(X[4], "Rev.")}${T(X[4] + 2, y + 9.5, rev?.rev || "–", { size: 3.6, bold: true })}${lab2(X[4], y, "Rev. dato")}${T(X[4] + 2, y + 21.5, rev?.dato || "–", { size: 2.8 })}
     ${lab(X[5], "Tegning nr.")}${T(X[5] + 2, y + 10.5, a.nr, { size: 5.2, bold: true })}${lab2(X[5], y, "Ark")}${T(X[5] + 2, y + 21.5, `${i + 1} af ${n}`, { size: 3 })}`;
 }
@@ -140,6 +145,8 @@ export function opbygningSVG(part) {
 function cuts(m) { if (Array.isArray(m.sections) && m.sections.length === 2) return m.sections; let a = "x"; try { a = section(m).axis; } catch {} return [{ axis: a, frac: 0.5 }, { axis: a === "x" ? "y" : "x", frac: 0.4 }]; }
 const billede = (navn, x, y, w, h, t) => `<image data-img="${navn}" x="${x}" y="${y}" width="${w}" height="${h}"/>${t ? T(x + 2, y + h + 4, t, { size: 3.2, bold: true }) : ""}`;
 
+/** Læg ramme og titelfelt om færdige arktegninger: [{ nr, titel, skala, body }] → ark til skærm og PDF. */
+export function arkSaet(m, A, date = new Date()) { const P = projektOf(m); return A.map((a, i) => ({ nr: a.nr, titel: a.titel, skala: a.skala, w: (FORMAT[a.format] || FORMAT.A3)[0], h: (FORMAT[a.format] || FORMAT.A3)[1], format: a.format || "A3", title: `${a.nr} ${a.titel}`, svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${(FORMAT[a.format] || FORMAT.A3)[0]}mm" height="${(FORMAT[a.format] || FORMAT.A3)[1]}mm" viewBox="0 0 ${(FORMAT[a.format] || FORMAT.A3).join(" ")}" font-family="Helvetica,Arial,sans-serif" role="img" aria-label="${esc(a.nr)} ${esc(a.titel)}"><rect width="${(FORMAT[a.format] || FORMAT.A3)[0]}" height="${(FORMAT[a.format] || FORMAT.A3)[1]}" fill="#fff"/>${a.body}${titelfelt(P, a, i, A.length, date)}</svg>` })); }
 /**
  * Alle ark. foto: [{ navn, titel }] er billeder fra 3D-visningen, som sendes med i images.
  * Returnerer { ark: [{ nr, titel, skala, svg, w, h }], mangler: [tekst] }. "iso", "eks", "iso2" er tegnet af render-soft.js.
@@ -221,7 +228,7 @@ export function drawingSet(m, { date = new Date(), foto = [], images = true, kun
   const tl = tabel(F.x + 222, F.y + 48, [{ t: "Nr.", w: 20 }, { t: "Tegning", w: 88 }, { t: "Mål", w: 24, r: 1 }, { t: "Rev.", w: 20, r: 1 }], liste, { titel: "Tegningsliste", rk: Math.min(5.8, 118 / (liste.length + 1)) }), rv = P.revisioner.slice(-6);
   const rt = tabel(F.x + 222, F.y + 48 + tl.h + 8, [{ t: "Rev.", w: 14 }, { t: "Dato", w: 28 }, { t: "Ændring", w: 110 }], rv.length ? rv.map((r) => [r.rev, r.dato, r.tekst]) : [["–", "–", "Ingen revisioner endnu"]], { titel: "Revisioner" });
   A.unshift({ nr: "A-00", titel: "Forside", skala: null, body: fors + tl.svg + rt.svg });
-  const ark = A.map((a, i) => ({ nr: a.nr, titel: a.titel, skala: a.skala, w: ARK.w, h: ARK.h, title: `${a.nr} ${a.titel}`, svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${ARK.w}mm" height="${ARK.h}mm" viewBox="0 0 ${ARK.w} ${ARK.h}" font-family="Helvetica,Arial,sans-serif" role="img" aria-label="${esc(a.nr)} ${esc(a.titel)}"><rect width="${ARK.w}" height="${ARK.h}" fill="#fff"/>${a.body}${titelfelt(P, a, i, A.length, date)}</svg>` }));
+  const ark = arkSaet(m, A, date);
   return { ark, mangler };
 }
 

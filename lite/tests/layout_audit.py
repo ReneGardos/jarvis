@@ -12,7 +12,7 @@ from playwright.async_api import async_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
 BASE = "http://jarvis.test/"
-PAGES = ["home", "chat", "agents", "live", "more", "forbindelser", "tasks", "know", "docs", "firma", "bolig", "tegning", "account", "enheder", "marketing"]
+PAGES = ["home", "chat", "agents", "live", "more", "forbindelser", "tasks", "know", "docs", "firma", "bolig", "tegning", "lab", "account", "enheder", "marketing"]
 SIZES = {"telefon": (390, 844), "ipad": (820, 1180), "computer": (1440, 900)}
 MIN_TAP = 36
 
