@@ -72,7 +72,7 @@ export const MORE_ACTIONS = {
 };
 
 export const MORE_PAGES = { indbakke: "Indbakke", docs: "Dokumenter", dev: "Udvikling", firma: "Firma", build: "Beregnere", code: "Kode", seo: "SEO-tjek", shortcuts: "Genveje", users: "Brugere", more: "Indstillinger",
-  company: "Agent-HQ", bills: "Regninger", job: "Jobsøgning", telefon: "Telefon og call center", intel: "Intelligence Center", teknik: "Teknik", enheder: "Enheder" };
+  company: "Agent-HQ", bills: "Regninger", job: "Jobsøgning", telefon: "Telefon og call center", skaerm: "Fjernsyn", intel: "Intelligence Center", teknik: "Teknik", enheder: "Enheder" };
 
 export const MORE_HELP = `Billeder (gratis, laves direkte i appen – brug den ALTID når brugeren vil have et billede, foto, motiv, plakatbillede, produktbillede, baggrund eller lignende; skriv kun én kort sætning + blokken, aldrig "jeg kan ikke lave billeder"): {"tool":"image_make","prompt":"detaljeret ENGELSK fotobeskrivelse: motiv og handling, sted (danske detaljer når relevant), tid på dagen og lys, kamera og objektiv (fx 35mm, f/2.8), komposition, ægte materialer – tekst der skal stå i billedet i anførselstegn på originalsproget","format":"1:1|4:5|3:2|16:9|9:16","kvalitet":"auto|hurtig|kvalitet"} (auto = hurtig FLUX, ellers fotorealistisk SDXL i kø; "kvalitet" når brugeren vil have det mest fotorealistiske og kan vente et par minutter). Ændring af et vedhæftet/tidligere billede: samme blok + "rediger":true og "styrke":0.3-0.8 (lav = små ændringer). Logoer, ikoner og diagrammer laves stadig som SVG (image_svg_create).
 Opgaver: {"tool":"task_list","filter":"åbne|i dag|over tid|alle"} · {"tool":"task_done","title":"…"} · {"tool":"task_delete","title":"…"} · {"tool":"memory_list","q":"(valgfri)"} · {"tool":"memory_forget","content":"…"}

@@ -277,8 +277,10 @@ async def _drop_closed(db, st: dict) -> None:
         st["waiting"] = [w for w in st["waiting"] if w["branch"] in still]
 
 
-async def step(db, *, force: bool = False) -> dict:
-    """Tag det næste skridt. Kaldes af hjerteslaget og af "Kør nu" i appen. Kaster aldrig – fejl skrives i loggen."""
+async def step(db, *, force: bool = False, chain: bool = False) -> dict:
+    """Tag det næste skridt. Kaldes af hjerteslaget og af "Kør nu" i appen. Kaster aldrig – fejl skrives i loggen.
+    chain: fortsæt med de næste skridt i samme kald, så længe der er tid (byg → gennemgå → hent nyeste), i stedet for
+    at vente en halv time på næste hjerteslag mellem hvert."""
     now = datetime.now(timezone.utc)
     st = await load(db)
     busy = _dt(st["busy_until"])
@@ -292,10 +294,20 @@ async def step(db, *, force: bool = False) -> dict:
     did = "nothing"
     try:
         await _drop_closed(db, st)
-        if st["current"]:
-            did = await _advance(db, st)
-        elif due(st, now) or force:
-            did = await _begin(db, st)
+        done: list[str] = []
+        for _ in range(4 if chain else 1):
+            if st["current"]:
+                did = await _advance(db, st)
+            elif (due(st, now) or force) and not done:
+                did = await _begin(db, st)
+            else:
+                break
+            done.append(did)
+            # videre med det samme kun, når næste skridt er Jarvis' eget arbejde – ikke når der ventes på tests eller på René
+            if did not in ("started", "review") or not st["current"] or sd._left() < 150:
+                break
+            await _save(db, dict(st))                    # gem undervejs: går serveren i stå midt i næste skridt, er dette ikke tabt
+        did = "+".join(done) or did
     except Exception as e:  # noqa: BLE001
         await db.rollback()
         did = "error"

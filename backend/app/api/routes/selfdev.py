@@ -163,5 +163,5 @@ async def auto_set(body: AutoIn, db: AsyncSession = Depends(get_db)):
 
 @router.post("/auto/run")
 async def auto_run(db: AsyncSession = Depends(get_db)):
-    r = await auto.step(db, force=True)
+    r = await auto.step(db, force=True, chain=True)
     return {**r, "auto": auto.public(await auto.load(db))}
