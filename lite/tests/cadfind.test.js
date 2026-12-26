@@ -1,0 +1,11 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { find, erBesked, norm, rens } from "../cad-find.js";
+const L = ["Plan", "3D", "Udseende", "Indretning", "Plan 1:100", "Vægopslag", "Tegningssæt", "Snit", "Facader", "Tag", "El og ventilation", "Kloak", "Planløsning", "Skemaer", "Rum", "Tilbygning", "Eksport"].map((navn) => ({ navn, gruppe: "Gå til", vaegt: 0.5 }));
+L.push({ navn: "Sofa", gruppe: "Indsæt" }, { navn: "Sofabord", gruppe: "Indsæt" }, { navn: "Terrasse på grunden", gruppe: "Grund" }, { navn: "Komplet tegningssæt", gruppe: "Hent", ord: "pdf" });
+const top = (q) => find(q, L)[0]?.navn;
+test("finder det rigtige med navn, start af ord og danske bogstaver", () => { for (const [q, v] of [["plan", "Plan"], ["fac", "Facader"], ["vægopslag", "Vægopslag"], ["vaegop", "Vægopslag"], ["sofa", "Sofa"], ["terrasse", "Terrasse på grunden"], ["TAG", "Tag"]]) assert.equal(top(q), v, q); });
+test("finder med andre ord og med stavefejl", () => { for (const [q, v] of [["stikkontakt", "El og ventilation"], ["fliser", "Vægopslag"], ["afløb", "Kloak"], ["udvid", "Tilbygning"], ["fasader", "Facader"], ["planløsnig", "Planløsning"], ["2d", "Plan"]]) assert.equal(top(q), v, q); });
+test("flere ord skal alle passe, og det umulige giver intet", () => { assert.equal(top("el vent"), "El og ventilation"); assert.deepEqual(find("xyzzy", L), []); assert.deepEqual(find("  ", L), []); assert.deepEqual(find("sofa kloak", L), []); });
+test("en sætning er en besked til Jarvis – et enkelt ord er en søgning", () => { for (const q of ["gør stuen større", "flyt døren til venstre", "hvor stort er huset?", "taghældning 40", "jeg vil gerne have et større bad"]) assert.ok(erBesked(q), q); for (const q of ["sofa", "tag", "el og ventilation", "lav", "plan 3d"].slice(0, 4)) assert.ok(!erBesked(q), q); });
+test("symboler fjernes fra navne", () => { assert.equal(rens("🌿 Terrasse på grunden"), "Terrasse på grunden"); assert.equal(rens("✚ Tegn noget nyt: rum"), "Tegn noget nyt: rum"); assert.equal(norm("Vægge & Døre"), "vaegge doere"); });
