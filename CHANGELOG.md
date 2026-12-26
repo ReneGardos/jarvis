@@ -1,6 +1,6 @@
 # Changelog
 
-## v463 – 3D-værksted: fra billeder, nettet og ingeniøren
+## v464 – 3D-værksted: fra billeder, nettet og ingeniøren
 
 - **Op til 6 billeder af den samme ting:** sig, hvilken side hvert billede viser. Jarvis ser på dem alle, bygger tingen og sammenligner bagefter sin model med billederne. Du får at vide, hvor godt omridset passer.
 - **Nøjagtig form uden AI:** "Skær ud efter omridset" finder tingen på billederne og skærer formen ud fra alle sider på én gang, med farverne fra billedet. Ét billede kan pustes op til en figur, eller dybden kan regnes ud på din enhed. Runding, farver og detaljer justeres under Mål.
@@ -11,6 +11,15 @@
 - **"Kan den holde til 5 kg?"** regner styrken ud med vægge, fyld, materiale og lagenes retning og viser, hvor den er hårdest belastet. Et skøn, ikke en godkendelse.
 - Server: `GET /api/search/page` læser teksten på én offentlig side.
 - Kode: `lite/print3d-foto.js`, `lite/print3d-viden.js`, `lite/print3d-styrke.js`, `lite/print3d-byg.js`.
+
+## App v463 – Teknik: nyt hologram-udtryk, markeringer på dit foto og flere detaljer
+- **Nyt udseende:** Teknik har fået sit eget udtryk med lysende linjer, hjørnemarkeringer og måler-tal. Det gælder i alle temaer. Vælger du rolig bevægelse, står alt stille.
+- **Jarvis peger på dit foto:** typeskilt, dele og skader bliver rammet ind på billedet med numre og en liste under. Mens der undersøges, kører en scanning hen over billedet.
+- **Nøgletal øverst på hver ting:** hvor sikker genkendelsen er, antal dele, oplysninger med kilde, antagelser og dokumenter.
+- **3D som hologram:** gennemsigtig model med lysende kanter og gulvnet, som drejer selv, til du rører den. Skønnede dele er ravgule. Du kan skifte til massiv.
+- **Måltegningen** har fået en isometrisk visning og en tabel med data, og den vises som lysende streger på skærmen. PDF og DXF er stadig sort på hvidt.
+- **Flere detaljer:** op til 16 dele og 36 oplysninger pr. ting (før 12 og 26).
+- **Mere robust:** afviser billed-AI'en et kald, venter Jarvis kort og prøver én gang til.
 
 ## App v461 – Feedback: alle kan melde, og du får én liste over, hvad der skal forbedres
 - **Alle kan give feedback:** Mere → Feedback → Meld noget. Vælg “Noget virker ikke”, “Det kunne være bedre” eller “Det her er godt”, og vedhæft evt. et skærmbillede. Siden, man kom fra, enheden og app-versionen følger selv med.

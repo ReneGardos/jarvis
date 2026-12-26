@@ -3,7 +3,7 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
-  { id: 24, v: "v463", title: "3D ud fra billeder og nettet", text: "Tag billeder af en ting, så bygger Jarvis den i 3D. Eller skriv \"lav en holder til min iPhone 16 Pro\", så finder han selv målene på nettet. Spørg også, om printet kan holde til vægten.", go: "print3d" },
+  { id: 24, v: "v464", title: "3D ud fra billeder og nettet", text: "Tag billeder af en ting, så bygger Jarvis den i 3D. Eller skriv \"lav en holder til min iPhone 16 Pro\", så finder han selv målene på nettet. Spørg også, om printet kan holde til vægten.", go: "print3d" },
   { id: 23, v: "v458", title: "Labs: Jarvis undersøger, før han bygger", text: "Bed om en udstødning, en pumpe eller noget helt andet. Jarvis slår op, hvordan tingen er bygget, bygger den af rigtige dele, viser kilderne, tegner emneliste, opskæring og samletrin og husker den til næste gang.", go: "lab" },
   { id: 22, v: "v456", title: "Webstudie: lav din egen hjemmeside", text: "Fortæl, hvad du laver, og vælg et udseende. Jarvis skriver teksterne, og du retter ved at trykke på siden. Sæt webshop, booking eller prisberegner på, eller lav apps, spil og programmer. Ligger øverst under Mere.", go: "code" },
   { id: 21, v: "v455", title: "Projekter samler alt, også med andre", text: "Læg tegninger, 3D-modeller, beregninger, regninger, dokumenter og filer i et projekt, del det op i mapper, og hold et budget. Start fra en skabelon som Boligkøb, eller fra et tomt projekt. Tilføj dem, du vil have med, så ser og retter I præcis det samme.", go: "chat" },
