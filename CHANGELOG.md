@@ -1,5 +1,17 @@
 # Changelog
 
+## v457 – 3D-værksted: fra billeder, nettet og ingeniøren
+
+- **Op til 6 billeder af den samme ting:** sig, hvilken side hvert billede viser. Jarvis ser på dem alle, bygger tingen og sammenligner bagefter sin model med billederne. Du får at vide, hvor godt omridset passer.
+- **Nøjagtig form uden AI:** "Skær ud efter omridset" finder tingen på billederne og skærer formen ud fra alle sider på én gang, med farverne fra billedet. Ét billede kan pustes op til en figur, eller dybden kan regnes ud på din enhed. Runding, farver og detaljer justeres under Mål.
+- **Sæt mål på billedet:** læg en streg på noget, du kender (et betalingskort, et A4-ark, en mønt eller dit eget mål), så får modellen den rigtige størrelse.
+- **Finder selv målene på nettet:** "lav en holder til min iPhone 16 Pro" slår op, læser siderne og viser målene med kilde. Et tal, der ikke står i kilden, bliver ikke brugt. Ret et mål, og byg igen. Færdige modeller fra Printables, MakerWorld og Thingiverse vises med link.
+- **Pladsen passer:** det sted, tingen skal sidde, får de fundne mål plus 0,4 mm luft, uanset hvad AI'en skrev.
+- **Fra ingeniøren:** hent dele eller hele konstruktioner fra Jarvis Labs i nøjagtige mål, også alle printbare dele på én plade. Ting fra Teknik kan bruges med deres dokumenterede mål. Skruehuller, møtriklommer, gevindindsatser, kuglelejer og batterier har faste mål.
+- **"Kan den holde til 5 kg?"** regner styrken ud med vægge, fyld, materiale og lagenes retning og viser, hvor den er hårdest belastet. Et skøn, ikke en godkendelse.
+- Server: `GET /api/search/page` læser teksten på én offentlig side.
+- Kode: `lite/print3d-foto.js`, `lite/print3d-viden.js`, `lite/print3d-styrke.js`, `lite/print3d-byg.js`.
+
 ## App v456 – Teknik: måltegning og 3D ud fra manualen, typeskiltet læses to gange, og siden er enklere
 - **Måltegning og 3D-model ud fra manualen:** Jarvis leder selv efter tingens mål i manualer og datablade og tegner den set forfra, fra siden og oppefra med mål og kilde. Hent den som PDF, DXF eller STL, eller se den i 3D og skil den ad. Mangler der et mål, kan du måle selv. Delenes plads er et skøn og er tegnet stiplet.
 - **Finder flere manualer:** der søges nu også målrettet efter måltegninger og installationsvejledninger.

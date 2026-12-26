@@ -3,6 +3,7 @@
 //   del  = { type, at:[x,y,z] (midten), rot:[°,°,°], color, name, cut?, blend?, mirror?, ring?, hollow? … }
 // Hver del er en afstandsfunktion (hvor langt er der til overfladen?). Så kan dele smelte blødt sammen, skæres ud af hinanden og blive
 // til ét net uden huller – også når de overlapper. Rene funktioner (tests/form3d.test.js).
+import { farveVed } from "./print3d-foto.js";
 import { TEGNINGER, flade, fladeNavn, tegning } from "./form3d-flade.js";
 
 export const TYPES = ["box", "cyl", "ball", "pill", "ring", "turn", "plate", "tube", "text", "gevind", "net"];
@@ -36,7 +37,7 @@ export function cleanForm(list) {
     }
     if (type === "tube") { const P = (Array.isArray(p.points) ? p.points : []).slice(0, 40).filter((q) => Array.isArray(q) && q.length >= 3).map((q) => v3(q, [0, 0, 0])); if (P.length < 2) continue; o.points = P; o.r = num(p.r, 0.3, 100, 3); o.r2 = num(p.r2, 0.2, 100, o.r); if (p.smooth !== false) o.smooth = true; if (Array.isArray(p.radii) && p.radii.length === P.length) o.radii = p.radii.map((v) => num(v, 0.2, 200, o.r)); }
     if (type === "gevind") { o.r = num(p.r, 1, 150, 4); o.h = num(p.h, 1, 400, 20); o.pitch = num(p.pitch, 0.4, 20, Math.max(0.5, o.r * 0.3)); }
-    if (type === "net") { if (!p.fil) continue; o.fil = String(p.fil); o.size = v3(p.size, [20, 20, 20], 0.4, 2000); }
+    if (type === "net") { if (!p.fil) continue; o.fil = String(p.fil); o.size = v3(p.size, [20, 20, 20], 0.4, 2000); if (p.foto) o.foto = true; }
     if (type === "text") { o.text = String(p.text || "").trim().slice(0, 40); if (!o.text) continue; o.size = num(Array.isArray(p.size) ? p.size[1] : p.size, 2, 200, 12); o.h = num(p.h, 0.4, 100, 2); }
     if (!["pill", "tube"].includes(type) || p.at) o.at = v3(p.at || p.pos, [0, 0, 0]);
     if (Array.isArray(p.rot) && p.rot.some((x) => +x)) o.rot = v3(p.rot, [0, 0, 0], -720, 720);
@@ -108,9 +109,11 @@ export function compile(spec, field) {
     const at0 = p.at || [0, 0, 0]; for (const [a, mir, q] of reps) { const at = q ? at0.map((v, k) => v + p.row[k + 1] * q) : at0;
       const c = Math.cos(a), sn = Math.sin(a), fx = mir === "x" ? -1 : 1, fy = mir === "y" ? -1 : 1;
       const d = (X, Y, Z) => { if (tu) [X, Y, Z] = [tu[0] * X + tu[3] * Y + tu[6] * Z, tu[1] * X + tu[4] * Y + tu[7] * Z, tu[2] * X + tu[5] * Y + tu[8] * Z]; X = X / s[0] - off[0]; Y = Y / s[1] - off[1]; Z = Z / s[2] - off[2]; if (a) { const t = X * c + Y * sn; Y = Y * c - X * sn; X = t; } X = X * fx - at[0]; Y = Y * fy - at[1]; Z -= at[2]; return (M ? g.d(M[0] * X + M[3] * Y + M[6] * Z, M[1] * X + M[4] * Y + M[7] * Z, M[2] * X + M[5] * Y + M[8] * Z) : g.d(X, Y, Z)) * ms; };
+      const fg = p.type === "net" && p.foto && NET.get(p.fil), fm = fg?.farver && ((X, Y, Z) => { // farven fra billederne, i filens egne mål
+        if (tu) [X, Y, Z] = [tu[0] * X + tu[3] * Y + tu[6] * Z, tu[1] * X + tu[4] * Y + tu[7] * Z, tu[2] * X + tu[5] * Y + tu[8] * Z]; X = X / s[0] - off[0]; Y = Y / s[1] - off[1]; Z = Z / s[2] - off[2]; if (a) { const t = X * c + Y * sn; Y = Y * c - X * sn; X = t; } X = X * fx - at[0]; Y = Y * fy - at[1]; Z -= at[2]; if (M) [X, Y, Z] = [M[0] * X + M[3] * Y + M[6] * Z, M[1] * X + M[4] * Y + M[7] * Z, M[2] * X + M[5] * Y + M[8] * Z]; return farveVed(fg.farver, (X * fg.size[0]) / p.size[0], (Y * fg.size[1]) / p.size[1], (Z * fg.size[2]) / p.size[2]); });
       const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
       for (let i = 0; i < 8; i++) { let x = i & 1 ? g.hi[0] : g.lo[0], y = i & 2 ? g.hi[1] : g.lo[1], z = i & 4 ? g.hi[2] : g.lo[2]; if (M) [x, y, z] = [M[0] * x + M[1] * y + M[2] * z, M[3] * x + M[4] * y + M[5] * z, M[6] * x + M[7] * y + M[8] * z]; x = (x + at[0]) * fx; y = (y + at[1]) * fy; z += at[2]; let q = [(x * c - y * sn + off[0]) * s[0], (x * sn + y * c + off[1]) * s[1], (z + off[2]) * s[2]]; if (tu) q = [tu[0] * q[0] + tu[1] * q[1] + tu[2] * q[2], tu[3] * q[0] + tu[4] * q[1] + tu[5] * q[2], tu[6] * q[0] + tu[7] * q[1] + tu[8] * q[2]]; for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], q[k]); hi[k] = Math.max(hi[k], q[k]); } }
-      if (out.length < 1400) out.push({ d, lo, hi, cut: !!p.cut, blend: (p.blend || 0) * ms, color: p.color || "", ...(mal ? { mal } : {}), idx, name: p.name || "", exact: [...(p.rot || []), ...(spec.turn || []), (a * 180) / Math.PI].every((v) => Math.abs(v / 90 - Math.round(v / 90)) < 1e-6) });
+      if (out.length < 1400) out.push({ d, lo, hi, cut: !!p.cut, blend: (p.blend || 0) * ms, color: p.color || "", ...(fm || mal ? { mal: fm || mal } : {}), idx, name: p.name || "", exact: [...(p.rot || []), ...(spec.turn || []), (a * 180) / Math.PI].every((v) => Math.abs(v / 90 - Math.round(v / 90)) < 1e-6) });
     }
   });
   if (spec.efter) out.push(...compile({ parts: spec.efter }, field).map((b) => ({ ...b, idx: -1 })));   // snit og stifthuller, målt på den færdige model
