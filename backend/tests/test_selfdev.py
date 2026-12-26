@@ -884,3 +884,58 @@ async def test_auto_can_turn_down_all_ideas_and_learns_from_rejection(auto):
     assert box["st"]["rejected"] == ["Idé nummer 1"] and box["st"]["waiting"] == []
     assert m.parse_ideas('{"title": "Gammel form", "instruction": "Et enkelt objekt virker stadig fint"}')[0]["title"] == "Gammel form"
     assert m.parse_ideas('{"ideas": [{"title": "x", "instruction": "for kort"}, "vrøvl"]}') == []
+
+
+@pytest.mark.asyncio
+async def test_nvidia_is_an_extra_brain_only_for_self_development(monkeypatch):
+    import sys
+    from types import SimpleNamespace as N
+    cat = ["nvidia/nv-embed-v2", "qwen/qwen3-coder-480b-a35b-instruct", "qwen/qwen3-next-80b-a3b-instruct", "openai/gpt-oss-120b",
+           "moonshotai/kimi-k2-instruct", "meta/llama-3.3-70b-instruct", "nvidia/llama-guard", "qwen/qwen3-vl-plus", None]
+    assert sd.pick_nvidia(cat) == ["qwen/qwen3-coder-480b-a35b-instruct", "moonshotai/kimi-k2-instruct", "qwen/qwen3-next-80b-a3b-instruct"]
+    assert sd.pick_nvidia(["a/embed", "b/ukendt"]) == []
+
+    keys = {"nvidia_api_key": ""}
+
+    async def secret(db, name):
+        return keys.get(name, "")
+
+    async def ids(key):
+        assert key == "nvapi-test"
+        return cat
+    lite = N(provider="openai_compatible", model="gemini-flash-lite-latest", base_url="https://generativelanguage.googleapis.com/x",
+             context_window=1_000_000, capabilities=["chat"], cost_out=3.3)
+
+    class Reg:
+        _cool = {"openai_compatible:moonshotai/kimi-k2-instruct": 9e12}
+
+        async def specs(self, db):
+            return [lite]
+
+        async def available(self, specs):
+            return {"openai_compatible:gemini-flash-lite-latest"}
+
+        def soonest(self):
+            return None
+    monkeypatch.setitem(sys.modules, "app.llm.registry", N(registry=Reg()))
+    monkeypatch.setitem(sys.modules, "app.llm.base", N(ModelSpec=lambda **kw: N(**kw)))
+    monkeypatch.setattr(sd, "secret", secret)
+    monkeypatch.setattr(sd, "_nvidia_ids", ids)
+    sd._nv.update(at=0.0, key="", ids=[])
+    sd._only.set("")
+    assert [m.model for m in await sd._models(None)] == ["gemini-flash-lite-latest"]            # uden nøgle: som før
+    keys["nvidia_api_key"] = "nvapi-test"
+    got = await sd._models(None)
+    assert [m.model for m in got] == ["qwen/qwen3-coder-480b-a35b-instruct", "qwen/qwen3-next-80b-a3b-instruct", "gemini-flash-lite-latest"]
+    assert got[0].free and got[0].base_url == sd.NVIDIA_URL and sd.model_room(got[0]) > 200_000   # kimi hviler og er sprunget over
+    sd._only.set("gemini")                                                                        # selvtesten kan måle én udbyder ad gangen
+    assert [m.model for m in await sd._models(None)] == ["gemini-flash-lite-latest"]
+    sd._only.set("")
+
+    async def down(key):
+        raise RuntimeError("nede")
+    monkeypatch.setattr(sd, "_nvidia_ids", down)
+    sd._nv.update(at=0.0)
+    assert [m.model for m in await sd._models(None)][:2] == sd.NVIDIA_FALLBACK
+    from app.llm import costpolicy
+    assert costpolicy.spec_class("openai_compatible", "x", sd.NVIDIA_URL) == "paid" and "integrate.api.nvidia.com" in costpolicy.DEV_FREE_HOSTS

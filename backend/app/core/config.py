@@ -124,6 +124,7 @@ class Settings(BaseModel):
     # krypteret ind i databasen ved start – præcis som GROQ_API_KEY. Kan også lægges i appen under Konto → Nøgler.
     gemini_api_key: str = Field(default_factory=lambda: _env("GEMINI_API_KEY") or _env("GEMINI_KEY"))
     mistral_api_key: str = Field(default_factory=lambda: _env("MISTRAL_API_KEY") or _env("MISTRAL_KEY"))
+    nvidia_api_key: str = Field(default_factory=lambda: _env("NVIDIA_API_KEY") or _env("NVIDIA_KEY"))   # kun til selvudvikling
     # Egen AI-server (selfhost/): adresse + nøgle fra installationen. Kan også lægges ind i appen (Konto → Nøgler)
     own_ai_url: str = Field(default_factory=lambda: _env("OWN_AI_URL"))
     own_ai_key: str = Field(default_factory=lambda: _env("OWN_AI_KEY"))

@@ -126,7 +126,8 @@ class Registry:
         vault = SecretVault(_settings.master_key)
         for name, val in (("openai_api_key", _settings.openai_api_key), ("anthropic_api_key", _settings.anthropic_api_key),
                           ("groq_api_key", _settings.groq_api_key), ("gemini_api_key", _settings.gemini_api_key),
-                          ("mistral_api_key", _settings.mistral_api_key), ("own_ai_key", _settings.own_ai_key),
+                          ("mistral_api_key", _settings.mistral_api_key), ("nvidia_api_key", _settings.nvidia_api_key),
+                          ("own_ai_key", _settings.own_ai_key),
                           ("own_ai_url", _settings.own_ai_url)):
             if not val:
                 continue
