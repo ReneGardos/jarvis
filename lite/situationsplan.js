@@ -7,6 +7,7 @@ import { sitePartsSVG, siteParts, UDEMAT, udePattern } from "./site-elements.js"
 import { bedSVG, moebelSVG, traeSVG, udeplan } from "./udeareal.js";
 import { dk, esc, omrids, polyAreal } from "./inst-grund.js";
 import { ansoegningsData, BYGGERET } from "./ansoegning.js";
+import { klip } from "./naboer.js";
 import { nytOgGammelt } from "./myndighed.js";
 
 const Y = (y) => -y, P = (p) => `${p[0].toFixed(0)},${Y(p[1]).toFixed(0)}`;
@@ -27,7 +28,10 @@ export function situationsplanSVG(m, { boks = true } = {}) {
   const U = udeplan(m), HV = U.have ? U : { traeer: [], bede: [], dele: [] };   // haven: træer, bede og belægning
   const alle = [...g, ...HV.traeer.flatMap((t) => [[t.x - t.d / 2, t.y - t.d / 2], [t.x + t.d / 2, t.y + t.d / 2]]), ...ud.flatMap((u) => u.pts || []), ...siteParts(m).flatMap((e) => [[e.x0, e.y0], [e.x1, e.y1]]), [ob.minX - 2500, ob.minY - 2500], [ob.maxX + 2500, ob.maxY + 2500], ...(kl?.broende || []).map((b) => [b.x, b.y])];
   let minX = Math.min(...alle.map((p) => p[0])), maxX = Math.max(...alle.map((p) => p[0])), minY = Math.min(...alle.map((p) => p[1])), maxY = Math.max(...alle.map((p) => p[1]));
+  if (har && m.site?.naboer?.length) { minX -= 5000; maxX += 5000; minY -= 5000; maxY += 5000; }   // så meget, at man ser, hvor tæt naboerne ligger
   const span = Math.max(maxX - minX, maxY - minY), fs = Math.max(510, span / 68), lw = fs / 14, S = [];
+  // Nabohuse fra kortet: tynde omrids, klippet til arket
+  const NB = () => (m.site?.naboer || []).map((n) => klip(n.pts || [], { x0: minX, x1: maxX, y0: minY, y1: maxY })).filter((p) => p.length > 2), nabo = () => NB().map((p) => `<polygon points="${p.map(P).join(" ")}" fill="#efefec" stroke="#8d9299" stroke-width="${lw}"/>`).join("");
   // Vej: uden for det skel, adressepunktet ligger ved
   const a = m.site?.addrPt, vejnavn = String(D.adresse || "").split(",")[0].replace(/\s+\d+\s*\w?$/, "").trim();
   if (har) {
@@ -37,6 +41,7 @@ export function situationsplanSVG(m, { boks = true } = {}) {
       const b = 4500, V = [p, q, [q[0] + nx * b, q[1] + ny * b], [p[0] + nx * b, p[1] + ny * b]], mx = (p[0] + q[0]) / 2 + nx * b * 0.55, my = (p[1] + q[1]) / 2 + ny * b * 0.55; let ang = (Math.atan2(-(q[1] - p[1]), q[0] - p[0]) * 180) / Math.PI; if (ang > 90 || ang <= -90) ang += 180;
       S.push(`<polygon points="${V.map(P).join(" ")}" fill="#e6e6e3" stroke="none"/><text x="${mx.toFixed(0)}" y="${Y(my).toFixed(0)}" font-size="${fs}" text-anchor="middle" fill="#555" font-weight="700" letter-spacing="${fs * 0.15}" transform="rotate(${ang.toFixed(1)} ${mx.toFixed(0)} ${Y(my).toFixed(0)})">${esc((vejnavn || "Vej").toUpperCase())}</text>`);
       for (const v of V) { minX = Math.min(minX, v[0]); maxX = Math.max(maxX, v[0]); minY = Math.min(minY, v[1]); maxY = Math.max(maxY, v[1]); } }
+    S.push(nabo());
     // Grund, skel, skelpunkter og skellængder
     S.push(`<polygon points="${g.map(P).join(" ")}" fill="#f3f8ee" stroke="#c0392b" stroke-width="${lw * 1.5}" stroke-dasharray="${lw * 16} ${lw * 5} ${lw * 2} ${lw * 5}"/>`);
     g.forEach((p, i) => { const q = g[(i + 1) % g.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]), mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, gc = [g.reduce((s, v) => s + v[0], 0) / g.length, g.reduce((s, v) => s + v[1], 0) / g.length]; let nx = (q[1] - p[1]) / (l || 1), ny = -(q[0] - p[0]) / (l || 1); if ((gc[0] - mx) * nx + (gc[1] - my) * ny < 0) { nx = -nx; ny = -ny; } let ang = (Math.atan2(-(q[1] - p[1]), q[0] - p[0]) * 180) / Math.PI; if (ang > 90 || ang <= -90) ang += 180;
@@ -75,6 +80,7 @@ export function situationsplanSVG(m, { boks = true } = {}) {
     H("Signaturer"); const sg = (svg, t) => { by += fs * 1.3; R.push(`<g transform="translate(${bx} ${by - fs * 0.25})">${svg}</g><text x="${bx + fs * 3.2}" y="${by}" font-size="${fs * 0.72}" fill="#333">${esc(t)}</text>`); }, ln = (c, w, d = "") => `<line x1="0" y1="0" x2="${fs * 2.6}" y2="0" stroke="${c}" stroke-width="${w}"${d ? ` stroke-dasharray="${d}"` : ""}/>`;
     sg(ln("#c0392b", lw * 1.5, `${lw * 16} ${lw * 5} ${lw * 2} ${lw * 5}`), "Skel med skelpunkt"); sg(`<rect x="0" y="${-fs * 0.4}" width="${fs * 2.6}" height="${fs * 0.8}" fill="#dfe2e5" stroke="#1d2026" stroke-width="${lw * 2}"/>`, NG.eksisterende ? "Eksisterende bygning" : "Ny bygning"); if (ny.length) sg(`<rect x="0" y="${-fs * 0.4}" width="${fs * 2.6}" height="${fs * 0.8}" fill="#f6cdc8" stroke="#d0352b" stroke-width="${lw * 2}"/>`, "Ny tilbygning");
     sg(ln("#1f5fa8", lw), "Afstand til skel (m)"); if (kl) { sg(ln("#8a5a2b", lw * 1.3), "Spildevand"); sg(ln("#1f6fb2", lw * 1.3, `${lw * 10} ${lw * 6}`), "Regnvand"); sg(`<circle cx="${fs * 1.3}" cy="0" r="${fs * 0.32}" fill="#fff" stroke="#222" stroke-width="${lw}"/>`, "Brønd (se afløbsplan)"); }
+    if (har && NB().length) sg(`<rect x="0" y="${-fs * 0.4}" width="${fs * 2.6}" height="${fs * 0.8}" fill="#efefec" stroke="#8d9299" stroke-width="${lw}"/>`, "Nabobygning fra kortet");
     HV.dele.forEach((e, i) => { const M = UDEMAT[e.mat]; sg(`${M ? `<defs>${udePattern("spu" + i, e.mat)}</defs>` : ""}<rect x="0" y="${-fs * 0.4}" width="${fs * 2.6}" height="${fs * 0.8}" fill="${M ? `url(#spu${i})` : "#ddd"}" stroke="#333" stroke-width="${lw * 0.6}"/>`, `${e.navn}${M ? `, ${M.navn.toLowerCase()}` : ""}: ${dk(e.areal)} m²`); });
     if (HV.bede.length) sg(bedSVG({ x0: 0, x1: fs * 2.6, y0: -fs * 0.4, y1: fs * 0.4 }, Y, lw * 0.6), "Bed med stauder"); if (HV.traeer.length) sg(`<circle cx="${fs * 1.3}" cy="0" r="${fs * 0.45}" fill="#9db985" stroke="#5f7a45" stroke-width="${lw}"/><circle cx="${fs * 1.3}" cy="0" r="${fs * 0.09}" fill="#6b4a32"/>`, `${HV.traeer.length} ${HV.traeer.length === 1 ? "træ" : "træer"}: ${[...new Set(HV.traeer.map((t) => t.navn.toLowerCase()))].join(", ")}`);
     by += fs * 1.6; for (const t of [har ? (th != null ? "Skel og nord er hentet fra matrikelkortet." : "Nord er ikke kendt – tjek nordpilen.") : "Skel er ikke hentet. Sæt adressen på tegningen.", "Mål i meter. Koter i forhold til gulv i stuen.", "Skel afsættes af landinspektør, hvis der bygges tæt på."]) { by += fs * 1.0; R.push(`<text x="${bx}" y="${by}" font-size="${fs * 0.62}" fill="${har ? "#555" : "#b3261e"}">${esc(t)}</text>`); }

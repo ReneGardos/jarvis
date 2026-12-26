@@ -87,7 +87,7 @@ async function fraAdresse(adresse = "") {
         const r = E.houseFromDossier(n); m = r.model; noteliste.push(...r.notes); const b = bounds(m), t = m.walls.find((w) => w.type !== "int")?.thickness || 0; tekst = `Huset på ${m.site?.adresse || "adressen"} er tegnet: ${dkm(((b.w + t) / 1000).toFixed(1))} × ${dkm(((b.d + t) / 1000).toFixed(1))} m${m.site?.udhuse?.length ? ` og ${m.site.udhuse.length} bygning${m.site.udhuse.length > 1 ? "er" : ""} på grunden` : ""}.`;
       } else if (slags === "grund") { m = L.grundModel(d, valgte, grund, cur); if (!m) throw new Error("Vælg en bygning, eller tegn grunden først"); tekst = `Grunden er klar at tegne på${m.site.grund ? ` (${m.site.grund} m²)` : ""}. Vælg Væg og begynd.`; }
       else { const { attachSite } = await import("./site-attach.js"), r = attachSite(cur, n); if (r.fejl) throw new Error(r.fejl); m = r.m; tekst = r.tekst; valg = !!r.valg; noteliste.push(...r.noter); }
-      m = { ...m, site: { ...(m.site || {}), foto } }; await F.gemFoto(foto, air);
+      m = { ...m, site: { ...(m.site || {}), foto } }; try { m = (await import("./naboer.js")).medNaboer(m, L.andreBygninger(d, valgte, grund)); } catch (e) { console.warn("naboer", e); } await F.gemFoto(foto, air);
       if (slags !== "om") { autosave(true); state.settings.cadProjectId = newId(); model = null; }   // den tegning, man havde, bliver liggende under Alle projekter
       state.settings.cadVis = vis; const ej = (state.settings.ejendom ||= {}); { const { _air, _dhm, ...let_ } = n; void _air; void _dhm; ej.last = let_; ej.adresse = d.adresse?.adresse || ej.adresse; }
       setModel(m); autosave(true); editor?.vis(vis); refresh(); setPane("plan"); paintProjChip(); toast("✓ " + tekst);
