@@ -2,7 +2,7 @@
 
 * Meta: kampagne → annoncesæt → én annonce pr. variant. Hvert trins id gemmes med det samme, så et nyt forsøg fortsætter i stedet for at lave dubletter.
 * Google: budget, søgekampagne, annoncegruppe, søgeord og responsiv søgeannonce i ét samlet kald. Enten oprettes det hele eller intet.
-* LinkedIn: kampagnegruppe → kampagne → én annonce pr. variant. Genoptages som hos Meta.
+* Hos LinkedIn oprettes en kampagnegruppe → kampagne → én annonce pr. variant. Genoptages som hos Meta.
 """
 from __future__ import annotations
 

@@ -1,0 +1,2 @@
+# Falsk alarm: ordet "kampagnegruppe" efter "LinkedIn:" i en kommentar i adbuild.py. Der er ingen nøgle.
+d6c214c4ea61a6a44f3825630e440b319b87d3ef:backend/app/marketing/adbuild.py:linkedin-client-id:5
