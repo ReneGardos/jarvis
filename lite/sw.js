@@ -49,6 +49,10 @@ async function shellFetch(e) {
     .catch(() => caches.match(e.request));
 }
 
+// Tegningens ark. Står midt i filen, langt fra CACHE og de andre lister, så samtidige ændringer ikke støder sammen.
+const SHELL_ARK = ["detaljer.js", "br18-tjek.js", "planer.js", "svg-dxf.js"];
+self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL_ARK))));
+
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET") return;
