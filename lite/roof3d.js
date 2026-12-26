@@ -258,6 +258,13 @@ export function roofHeightAt(m, plan, x, y, kun = null) {
 
 // ---------------- Tagrapport (som de professionelle tagmålinger: flader, hældning, længder pr. kanttype, spild og materialer) ----------------
 const len3 = (e) => Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1], e.b[2] - e.a[2]) / 1000;
+/** De smalle tagflader over en buet væg er én rund flade i rapporten: ét nummer og ét areal. dele: de enkelte stykker. */
+function samlRunde(F) {
+  const ud = [], naer = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 9, nabo = (f, g) => f.pts.filter((p) => g.pts.some((q) => naer(p, q))).length > 1;
+  const smal = (f) => f.areal < 5 && F.some((g) => g !== f && g.areal < 5 && glatte(f, g) && nabo(f, g)), glatte = (f, g) => { const n = (z) => { let x = 0, y = 0, w = 0; z.pts.forEach((a, k) => { const b = z.pts[(k + 1) % z.pts.length]; x += (a[1] - b[1]) * (a[2] + b[2]); y += (a[2] - b[2]) * (a[0] + b[0]); w += (a[0] - b[0]) * (a[1] + b[1]); }); const l = Math.hypot(x, y, w) || 1; return [x / l, y / l, w / l]; }, a = n(f), b = n(g); return a[0] * b[0] + a[1] * b[1] + a[2] * b[2] > 0.988; };
+  const S = F.filter(smal), set = new Set(); for (const f of F) { if (set.has(f)) continue; if (!S.includes(f)) { ud.push(f); continue; } const G = [f]; set.add(f); for (const g of G) for (const h of S) if (!set.has(h) && glatte(g, h) && nabo(g, h)) { set.add(h); G.push(h); } const m = G[Math.floor(G.length / 2)]; ud.push(G.length < 3 ? f : { ...m, areal: Math.round(G.reduce((s, q) => s + q.areal, 0) * 10) / 10, rund: true, dele: G.map((q) => q.pts) }); if (G.length === 2) ud.push(G[1]); }
+  return ud;
+}
 const KOMPAS = ["N", "NØ", "Ø", "SØ", "S", "SV", "V", "NV"];
 /**
  * Tagrapport for en model. north = nord i modellens plan (enhedsvektor).
@@ -266,13 +273,14 @@ const KOMPAS = ["N", "NØ", "Ø", "SØ", "S", "SV", "V", "NV"];
 export function roofReport(m, { north = [0, 1], stenPrM2 = 10 } = {}) {
   const plan = roofPlan(m); if (!plan) return null;
   const marks = {}; buildRoof(m, plan, (x, y, z) => [x, y, z], () => {}, null, marks);
-  const flader = (marks.facet || []).map((f) => {
+  const raa = (marks.facet || []).map((f) => {
     const p = f.pts.filter((q, k) => f.pts.findIndex((z) => z[0] === q[0] && z[1] === q[1] && z[2] === q[2]) === k); let nx = 0, ny = 0, nz = 0;
     for (let k = 0; k < p.length; k++) { const a = p[k], b = p[(k + 1) % p.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); }
     const A = Math.hypot(nx, ny, nz) / 2 / 1e6, sg = nz < 0 ? -1 : 1, hx = nx * sg, hy = ny * sg, haeld = (Math.atan2(Math.hypot(hx, hy), Math.abs(nz)) * 180) / Math.PI;
     let retning = "–"; if (haeld > 1.5) { const E = [north[1], -north[0]], az = ((Math.atan2(hx * E[0] + hy * E[1], hx * north[0] + hy * north[1]) * 180) / Math.PI + 360) % 360; retning = KOMPAS[Math.round(az / 45) % 8]; }
     return { del: f.del, areal: Math.round(A * 10) / 10, haeldning: Math.round(haeld), retning, pts: p };
-  }).filter((f) => f.areal > 0.05).map((f, i) => ({ nr: i + 1, ...f }));
+  }).filter((f) => f.areal > 0.05);
+  const flader = (plan.fri ? samlRunde(raa) : raa).map((f, i) => ({ nr: i + 1, ...f }));
   // Hvor en fløj skærer ind i hovedtaget, dækker fløjens tag en trekant af hovedtagets flade og et stykke af dets tagfod – trækkes fra
   let eaveCut = 0;
   for (const c of marks.cut || []) {
@@ -311,14 +319,15 @@ export function roofReportSVG(r, { title = "Tagplan" } = {}) {
   const P = r.flader.flatMap((f) => f.pts), x0 = Math.min(...P.map((p) => p[0])), x1 = Math.max(...P.map((p) => p[0])), y0 = Math.min(...P.map((p) => p[1])), y1 = Math.max(...P.map((p) => p[1]));
   const pad = 2600, W = x1 - x0 + 2 * pad, H = y1 - y0 + 2 * pad + 1800, X = (x) => x - x0 + pad, Y = (y) => y1 - y + pad + 900, fs = Math.max(300, Math.round(W / 38));
   const SH = ["#f3ead8", "#e8dcc2", "#f7f0e2", "#e2d6bb", "#efe6d2", "#e9e1cf"], dk = (v) => String(v).replace(".", ",");
+  const lille = (f) => f.areal < 3 && !f.dele, smaa = r.flader.filter(lille), smaaTekst = smaa.length > 1 ? `<text x="${pad * 0.4}" y="${fs * 3.5}" font-size="${fs * 0.72}" fill="#555">Små flader: ${smaa.map((f) => `${f.nr}: ${dk(f.areal)} m²`).join(" · ")}</text>` : "";
   const fac = r.flader.map((f, i) => { const cx = f.pts.reduce((q, p) => q + p[0], 0) / f.pts.length, cy = f.pts.reduce((q, p) => q + p[1], 0) / f.pts.length;
-    return `<polygon points="${f.pts.map((p) => `${X(p[0]).toFixed(0)},${Y(p[1]).toFixed(0)}`).join(" ")}" fill="${SH[i % SH.length]}" stroke="#bbb" stroke-width="12"/><circle cx="${X(cx).toFixed(0)}" cy="${Y(cy).toFixed(0)}" r="${fs * 0.95}" fill="#fff" stroke="#333" stroke-width="14"/><text x="${X(cx).toFixed(0)}" y="${(Y(cy) + fs * 0.35).toFixed(0)}" font-size="${fs}" font-weight="700" text-anchor="middle">${f.nr}</text><text x="${X(cx).toFixed(0)}" y="${(Y(cy) + fs * 2.2).toFixed(0)}" font-size="${fs * 0.78}" text-anchor="middle" fill="#333">${dk(f.areal)} m² · ${f.haeldning}°</text>`; }).join("");
+    return `${(f.dele || [f.pts]).map((D) => `<polygon points="${D.map((p) => `${X(p[0]).toFixed(0)},${Y(p[1]).toFixed(0)}`).join(" ")}" fill="${SH[i % SH.length]}" stroke="${f.dele ? SH[i % SH.length] : "#bbb"}" stroke-width="12"/>`).join("")}${lille(f) ? `<text x="${X(cx).toFixed(0)}" y="${(Y(cy) + fs * 0.2).toFixed(0)}" font-size="${fs * 0.5}" font-weight="700" text-anchor="middle" fill="#333">${f.nr}</text>` : `<circle cx="${X(cx).toFixed(0)}" cy="${Y(cy).toFixed(0)}" r="${fs * 0.95}" fill="#fff" stroke="#333" stroke-width="14"/><text x="${X(cx).toFixed(0)}" y="${(Y(cy) + fs * 0.35).toFixed(0)}" font-size="${fs}" font-weight="700" text-anchor="middle">${f.nr}</text><text x="${X(cx).toFixed(0)}" y="${(Y(cy) + fs * 2.2).toFixed(0)}" font-size="${fs * 0.78}" text-anchor="middle" fill="#333">${dk(f.areal)} m² · ${f.haeldning}°</text>`}`; }).join("");
   const lin = r.linjer.map((l) => { const ax = X(l.a[0]), ay = Y(l.a[1]), bx = X(l.b[0]), by = Y(l.b[1]), mx = (ax + bx) / 2, my = (ay + by) / 2;
-    return `<line x1="${ax.toFixed(0)}" y1="${ay.toFixed(0)}" x2="${bx.toFixed(0)}" y2="${by.toFixed(0)}" stroke="${FARVE[l.type]}" stroke-width="${l.type === "valley" ? 46 : 60}" stroke-linecap="round"${l.type === "valley" ? ' stroke-dasharray="160 110"' : ""}/>${l.m >= 1 ? `<text x="${mx.toFixed(0)}" y="${(my - fs * 0.3).toFixed(0)}" font-size="${fs * 0.72}" text-anchor="middle" fill="${FARVE[l.type]}" stroke="#fff" stroke-width="${fs * 0.22}" paint-order="stroke" font-weight="600">${dk(l.m.toFixed(1))}</text>` : ""}`; }).join("");
+    return `<line x1="${ax.toFixed(0)}" y1="${ay.toFixed(0)}" x2="${bx.toFixed(0)}" y2="${by.toFixed(0)}" stroke="${FARVE[l.type]}" stroke-width="${l.type === "valley" ? 46 : 60}" stroke-linecap="round"${l.type === "valley" ? ' stroke-dasharray="160 110"' : ""}/>${l.m >= (smaa.length > 1 ? 1.8 : 1) ? `<text x="${mx.toFixed(0)}" y="${(my - fs * 0.3).toFixed(0)}" font-size="${fs * 0.72}" text-anchor="middle" fill="${FARVE[l.type]}" stroke="#fff" stroke-width="${fs * 0.22}" paint-order="stroke" font-weight="600">${dk(l.m.toFixed(1))}</text>` : ""}`; }).join("");
   const ks = Object.entries(r.kanter), leg = ks.map(([t, k], i) => `<g transform="translate(${(pad * 0.4 + (i * (W - pad * 0.8)) / Math.max(1, ks.length)).toFixed(0)},${H - 800})"><line x1="0" y1="0" x2="500" y2="0" stroke="${FARVE[t]}" stroke-width="60"/><text x="0" y="${fs * 1.3}" font-size="${fs * 0.66}">${k.navn} ${dk(k.m)} m</text></g>`).join("");
   const [nx, ny] = r.north, ang = (Math.atan2(nx, ny) * 180) / Math.PI;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" class="cad-roofplan" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-label="${title}"><rect width="${W}" height="${H}" fill="#fff"/>
-    <text x="${pad * 0.4}" y="${fs * 2}" font-size="${fs * 1.2}" font-weight="700">${title} – ${dk(r.areal)} m² tagflade</text>${fac}${lin}${leg}
+    <text x="${pad * 0.4}" y="${fs * 2}" font-size="${fs * 1.2}" font-weight="700">${title} – ${dk(r.areal)} m² tagflade</text>${smaaTekst}${fac}${lin}${leg}
     <g transform="translate(${W - pad * 0.6},${pad * 0.8}) rotate(${ang.toFixed(1)})"><path d="M0 -700 L260 300 L0 120 L-260 300 Z" fill="#c0392b"/><text x="0" y="-800" font-size="${fs}" font-weight="700" text-anchor="middle" fill="#c0392b">N</text></g></svg>`;
 }
 
@@ -331,4 +340,17 @@ export function roofModels(m) {
   const main = { ...m, annex: undefined, walls: m.walls.filter((w) => w.phase !== "ny") }, ny = m.walls.filter((w) => w.phase === "ny" && w.type !== "int"), a = m.annex, v = a.side === "E" || a.side === "W", k = { S: a.y1, N: a.y0, W: a.x1, E: a.x0 }[a.side];
   const luk = v ? { x1: k, y1: a.y0, x2: k, y2: a.y1 } : { x1: a.x0, y1: k, x2: a.x1, y2: k };
   return [main, { ...m, annex: undefined, roofParts: undefined, roof: a.roof || { type: "flat" }, walls: [...ny, { ...luk, type: "ext", thickness: ny[0]?.thickness || 300, openings: [] }] }];
+}
+
+/**
+ * Tagets overside på huse med skrå og buede vægge: alle flader mødes helt tæt i rygning, grat, skotrende og runde flader.
+ * op(p, n): punktet p på undersiden løftet til oversiden. delt(a, b): kanten ligger mellem to tagflader og har ingen sternkant.
+ */
+export function tagLoeft(me, tR) {
+  const key = (p) => p.map((v) => Math.round(v / 5)).join(), F = (me.groups.roof || []).map((i) => me.faces[i].v.map((k) => me.vertices[k])), ved = new Map(), kant = new Map(), lav = Math.min(...F.flat().map((p) => p[2])) + 5;
+  for (const f of F) { const p = f.filter((a, i) => f.findIndex((b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2]) === i); if (p.length < 3) continue; const u = p[1].map((v, i) => v - p[0][i]), w = p[2].map((v, i) => v - p[0][i]); let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; const l = Math.hypot(...n); if (l < 1) continue; n = n.map((v) => (v / l) * (n[2] < 0 ? -1 : 1)); p.forEach((a, i) => { const k = key(a), e = [k, key(p[(i + 1) % p.length])].sort().join("|"); if (!ved.has(k)) ved.set(k, []); if (!ved.get(k).some((q) => q[0] * n[0] + q[1] * n[1] + q[2] * n[2] > 0.99999)) ved.get(k).push(n); kant.set(e, (kant.get(e) || 0) + 1); }); }
+  return {
+    op(p, n) { if (p[2] > lav) return [p[0], p[1], p[2] + tR / Math.max(0.2, n[2])]; const N = (ved.get(key(p)) || [n]).filter((q) => q[0] * n[0] + q[1] * n[1] + q[2] * n[2] > 0.988), s = [0, 1, 2].map((i) => N.reduce((a, q) => a + q[i], 0)), d = (s[0] * n[0] + s[1] * n[1] + s[2] * n[2]) || 1; return p.map((v, i) => v + ((N.length ? s[i] : n[i]) / (N.length ? d : 1)) * tR); },
+    delt: (a, b) => (kant.get([key(a), key(b)].sort().join("|")) || 0) > 1,
+  };
 }

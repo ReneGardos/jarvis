@@ -86,11 +86,11 @@ Rækkefølgen er valgt, så hvert trin kan gå live for sig, og så det dyreste 
 - Dagslysforslaget tæller vinduer i skrå ydervægge (`aabningerVed` i `cad-naeste.js`).
 
 ### Fase 1 – Kernen: fri geometri
-> **Status 26. dec. 2026 (app v441):** skrå vægge er lavet (`lite/fri-form.js`): omrids, lige skelet til taget, rum som polygoner, gering, mål langs væggen, 15°-lås, DXF ind og IFC. Mangler: buede vægge, bindinger, skrå vægge på huse i flere etager med tilbygning, og at trække en skrå væg parallelt med naboerne.
+> **Status 26. dec. 2026 (app v445+):** skrå og buede vægge er lavet (`lite/fri-form.js`, `lite/bue-vaeg.js`), også på huse i flere etager: omrids, lige skelet til taget, rum som polygoner, gering, mål langs væggen, 15°-lås, DXF ind og IFC. Mangler: bindinger, skrå vægge på huse i flere etager med tilbygning, og at trække en skrå væg parallelt med naboerne.
 
 - Vægge i alle vinkler: `detectRooms` som polygoner (planar graf i stedet for gitter), `wallsOnSide` → kant-opslag,
   målkæder langs vilkårlig retning, hjørnesamlinger med gering.
-- Buede vægge som segmenter med én fælles radius (tegnes som bue, eksporteres som ARC/IfcWall med kurve).
+- Buede vægge som segmenter med én fælles radius: lavet. Mangler: eksport som ARC i DXF og som kurve i IFC (i dag korte, lige stykker).
 - Polar sporing (15/30/45°), tangent-fang, og bindinger: parallel, vinkelret, lige lange, fast afstand.
 - Test: alle 1.642 enhedstests grønne på de gamle huse, plus et sæt nye huse med 45°-fløj og karnap.
 
