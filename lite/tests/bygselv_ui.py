@@ -5,7 +5,7 @@
   3. Ret et mål → tegningerne følger med. Hele sættet hentes som PDF.
   4. "tegn en carport" bliver i Tegning; med "skæreliste" kommer den i Labs med skråbånd og spær.
   5. "lav produktionstegninger til en grill" → fri konstruktion (falsk AI) med emneliste, opskæring, indkøb og samletrin.
-Kør:  python lite/tests/bygselv_ui.py [mappe-til-skærmbilleder] [computer|telefon]
+Kør:  python lite/tests/bygselv_ui.py [mappe-til-skærmbilleder] [computer|ipad|telefon]
 """
 import asyncio, json, mimetypes, pathlib, sys
 from playwright.async_api import async_playwright
@@ -36,10 +36,11 @@ async def run(p, name, viewport, touch):
         if route.request.method == "PUT": q["data"] = json.loads(route.request.post_data)["data"]; q["rev"] += 1
         await route.fulfill(status=200, headers={"content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-methods": "*", "access-control-allow-headers": "*"}, body=json.dumps(q))
     await page.route("**/api/sync/**", sync)
-    ai = []
+    ai = []; ret = []
     async def chat(route):
         m = json.loads(route.request.post_data or "{}").get("messages", []); sp = str(m[0].get("content")) if m else ""; out = '{"memories":[]}'
-        if "Du er erfaren konstruktør" in sp: ai.append(str(m[-1].get("content"))); out = json.dumps(GRILL, ensure_ascii=False)
+        if "Du retter en eksisterende konstruktion" in sp: ret.append(str(m[-1].get("content"))); await asyncio.sleep(0.6); out = '{"ret":[],"slet":[],"nye":[{"navn":"Sidebord","form":"kasse","maal":[200,300,20],"at":[415,0,680],"mat":"rustfri"}],"svar":"Der er kommet et sidebord på"}'
+        elif "Du er erfaren konstruktør" in sp: ai.append(str(m[-1].get("content"))); out = json.dumps(GRILL, ensure_ascii=False)
         await route.fulfill(status=200, headers={"content-type": "text/event-stream", "access-control-allow-origin": "*"}, body="data: " + json.dumps({"text": out}, ensure_ascii=False) + "\n\ndata: " + json.dumps({"done": {"finish": "stop"}}) + "\n\n")
     await page.route("**/api/chat", chat)
     await page.goto(BASE + "index.html"); await page.wait_for_selector("[data-tab]", state="attached", timeout=90000)
@@ -88,16 +89,35 @@ async def run(p, name, viewport, touch):
     for t in ["skaereliste", "opskaering", "indkoeb", "trin"]: assert t in valg, (t, valg)
     e = await ark("skaereliste"); assert "emneliste" in e and "Rør Ø30×2" in e, e[:300]; await shot("11-emneliste")
     assert "Brændkammer" in await ark("trin"); await shot("12-grilltrin"); assert "Maskinskrue M6" in await ark("indkoeb")
+    # 6 – ret direkte: skyder, træk i 3D, ord, AI uden at forlade 3D, slet og fortryd
+    await sek("model"); await klar(); mod = lambda: page.evaluate("import('./core.js').then(({ state }) => { const p = state.lab.find((x) => x.id === state.settings.labAktiv); return { m: p.ver[p.cur].param.model, n: p.ver.length, cur: p.cur }; })")
+    billede = await page.evaluate("document.querySelector('#lb3d canvas') === (window.__c = document.querySelector('#lb3d canvas'))")
+    await press("[data-g='fane'][data-v='param']"); assert await page.locator("[data-g='fvaelg']").count() >= 10; await shot("13-dele")
+    d = page.locator("[data-g='fvaelg']", has_text="Hylde").first; nr = int(await d.get_attribute("data-v")); await (d.tap() if touch else d.click()); await page.wait_for_selector("[data-fk='maal.0']"); a = await mod()
+    x = page.locator("[data-fs='maal.0']"); await x.evaluate("(e) => { e.value = Number(e.max); e.dispatchEvent(new Event('input', { bubbles: true })); }"); await page.wait_for_function("document.querySelector('#lbInfo').textContent.includes('mm')", timeout=20000); assert (await mod())["n"] == a["n"], "en skyder, der trækkes, gemmer ikke"
+    await x.evaluate("(e) => e.dispatchEvent(new Event('change', { bubbles: true }))"); b = await mod(); assert b["n"] == a["n"] + 1 and b["m"]["dele"][nr]["maal"][0] > a["m"]["dele"][nr]["maal"][0], b["m"]["dele"][nr]; assert await page.input_value("[data-fnavn]") == "Hylde"
+    async def traek(slags):
+        await press(f"[data-g='fgreb'][data-v='{slags}']"); await page.wait_for_function("Number(document.querySelector('#lb3d').dataset.pile) > 0"); await page.wait_for_timeout(500)
+        g = await page.evaluate("import('./lab-ui.js').then((l) => l._lab.view.grebP().sort((p, q) => Math.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1]) - Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]))[0])"); bx = await page.locator("#lb3d canvas").bounding_box(); p0 = [bx["x"] + (g["a"][0] + g["b"][0]) / 2, bx["y"] + (g["a"][1] + g["b"][1]) / 2]; dv = [g["b"][0] - g["a"][0], g["b"][1] - g["a"][1]]
+        await page.mouse.move(*p0); await page.mouse.down()
+        for k in (0.3, 0.6, 1.0): await page.mouse.move(p0[0] + dv[0] * k, p0[1] + dv[1] * k); await page.wait_for_timeout(120)
+        await shot(f"14-{slags}"); f = await mod(); await page.mouse.up(); e = await mod(); assert e["n"] == f["n"] + 1, (slags, f["n"], e["n"], errors); return g["j"], f["m"]["dele"][nr], e["m"]["dele"][nr]
+    j, f, e = await traek("flyt"); assert e["at"][j] > f["at"][j] + 5, (j, f["at"], e["at"]); j, f, e = await traek("maal"); assert e["maal"][j] > f["maal"][j] + 5, (j, f["maal"], e["maal"])
+    f = page.locator("[data-form='ret'] input"); await f.fill("gør hylden 400 mm lang"); await f.press("Enter"); await page.wait_for_selector(".lb-side > .lb-svar"); assert (await mod())["m"]["dele"][nr]["maal"][0] == 400 and not ret
+    n = len((await mod())["m"]["dele"]); await f.fill("sæt et sidebord på til højre"); await f.press("Enter"); await page.wait_for_selector(".lb-svar:has-text('Jarvis retter')"); assert await page.locator("#lb3d canvas").count() == 1; await page.wait_for_selector(".lb-svar:has-text('sidebord')", timeout=20000); q = await mod(); assert len(q["m"]["dele"]) == n + 1 and "KONSTRUKTION" in ret[0]; await shot("15-ai")
+    await press("[data-g='fane'][data-v='param']"); d = page.locator("[data-g='fvaelg']", has_text="Sidebord").first; await d.scroll_into_view_if_needed(); await (d.tap() if touch else d.click()); await page.wait_for_selector("[data-g='fslet']"); await press("[data-g='fslet']"); assert len((await mod())["m"]["dele"]) == n; await press("[data-g='fortryd']"); assert len((await mod())["m"]["dele"]) == n + 1
+    await press("[data-g='fane'][data-v='viden']"); await shot("16-viden"); assert "sammenfatning" not in await page.inner_text(".lb-panel")
+    assert await page.evaluate("document.querySelector('#lb3d canvas') === window.__c"), "3D må ikke bygges forfra under redigering"
+    if 760 <= viewport["width"] < 1000: k = await page.evaluate("(scrollTo(0, 1e6), [document.querySelector('.lb-lay').getBoundingClientRect().bottom, document.querySelector('.lb-dock').getBoundingClientRect().top])"); assert k[0] <= k[1], ("bundmenuen dækker knapperne", k)
     assert not errors, errors
     await browser.close(); print(f"OK {name}")
 
 
 async def main():
     kun = sys.argv[2] if len(sys.argv) > 2 else None
-    if kun == "ipad": return
     if SHOTS: SHOTS.mkdir(parents=True, exist_ok=True)
     async with async_playwright() as p:
-        for name, vp, touch in [("computer", {"width": 1366, "height": 850}, False), ("telefon", {"width": 390, "height": 844}, True)]:
+        for name, vp, touch in [("computer", {"width": 1366, "height": 850}, False), ("ipad", {"width": 834, "height": 1194}, True), ("telefon", {"width": 390, "height": 844}, True)]:
             if not kun or kun == name: await run(p, name, vp, touch)
 
 if __name__ == "__main__": asyncio.run(main())
