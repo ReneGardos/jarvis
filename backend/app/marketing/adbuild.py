@@ -1,15 +1,19 @@
-"""Byg en hel annonce hos Meta eller Google ud fra kladden. ALT oprettes med kampagnen på pause, så intet bruger penge, før brugeren starter den.
+"""Byg en hel annonce hos Meta, Google eller LinkedIn ud fra kladden. ALT oprettes med kampagnen på pause, så intet bruger penge, før brugeren starter den.
 
 * Meta: kampagne → annoncesæt → én annonce pr. variant. Hvert trins id gemmes med det samme, så et nyt forsøg fortsætter i stedet for at lave dubletter.
 * Google: budget, søgekampagne, annoncegruppe, søgeord og responsiv søgeannonce i ét samlet kald. Enten oprettes det hele eller intet.
+* LinkedIn: kampagnegruppe → kampagne → én annonce pr. variant. Genoptages som hos Meta.
 """
 from __future__ import annotations
 
 import json
 import re
 import time
+from datetime import datetime
+from urllib.parse import quote
 
 from app.infra import runtime as R
+from app.infra.engines import social as SO
 from app.infra.engines.social import GRAPH
 from app.marketing import accounts as A
 
@@ -17,6 +21,10 @@ from app.marketing import accounts as A
 META = {"traffic": ("LINK_CLICKS", ""), "awareness": ("REACH", ""), "leads": ("OFFSITE_CONVERSIONS", "LEAD"), "sales": ("OFFSITE_CONVERSIONS", "PURCHASE")}
 CTA = {"kontakt": "CONTACT_US", "tilbud": "GET_QUOTE", "book": "BOOK_NOW", "bestil": "BOOK_NOW", "køb": "SHOP_NOW", "tilmeld": "SIGN_UP"}
 GOOGLE_DK = "geoTargetConstants/2208"
+# mål → (LinkedIns mål, det budgettet optimeres efter). Leads kræver en formular og salg en konvertering, som skal laves hos LinkedIn.
+LINKEDIN = {"traffic": ("WEBSITE_VISIT", "MAX_CLICK"), "awareness": ("BRAND_AWARENESS", "MAX_IMPRESSION")}
+LI = "https://api.linkedin.com/rest"
+ENGLISH = {"københavn": "Copenhagen"}
 
 
 def clean_setup(raw: dict | None) -> dict:
@@ -40,8 +48,6 @@ def cta_of(text: str) -> str:
 def missing(a, *, page: bool = True) -> list[str]:
     """Hvad mangler, før hele annoncen kan oprettes? Tom liste = klar. Ren funktion."""
     s, out = a.setup or {}, []
-    if a.platform == "linkedin":
-        return ["LinkedIn-kampagner oprettes i Campaign Manager"]
     if not a.landing_url:
         out.append("landingsside")
     if a.platform == "meta":
@@ -55,6 +61,15 @@ def missing(a, *, page: bool = True) -> list[str]:
             out.append("mindst én variant med overskrift og tekst")
         if not page:
             out.append("en forbundet Facebook-side")
+    elif a.platform == "linkedin":
+        if a.objective not in LINKEDIN:
+            out.append("et andet mål (trafik eller kendskab)")
+        if not s.get("asset_id"):
+            out.append("et godkendt billede")
+        if not any(v.get("text") and v.get("headline") for v in a.variants or []):
+            out.append("mindst én variant med overskrift og tekst")
+        if not page:
+            out.append("en forbundet virksomhedsside på LinkedIn (ikke en profil)")
     else:
         h, d = google_texts(a)
         if len(h) < 3:
@@ -97,8 +112,8 @@ async def _meta_geo(acc: dict, places: list[str]) -> dict:
     return {"cities": cities}
 
 
-async def meta(db, acc: dict, a, daily: float, *, page_id: str, image: str, advertiser: str) -> None:
-    """Opret det, der mangler. a.external_id og a.setup["made"] opdateres og gemmes undervejs."""
+async def _resumable(db, a, steps) -> None:
+    """Kør trinene, som opretter det, der mangler. a.external_id og a.setup["made"] opdateres og gemmes undervejs."""
     made = dict((a.setup or {}).get("made") or {})
 
     async def keep(**kw):
@@ -109,11 +124,15 @@ async def meta(db, acc: dict, a, daily: float, *, page_id: str, image: str, adve
         raise ValueError("Annoncen er ved at blive oprettet. Vent et øjeblik, og opdatér siden.")
     await keep(busy=int(time.time()) + 120)                    # to tryk må ikke give to kampagner; låsen udløber, hvis serveren dør
     try:
-        await _meta_steps(db, acc, a, daily, made, keep, page_id=page_id, image=image, advertiser=advertiser)
+        await steps(made, keep)
         await keep(complete=True, busy=0)
     except Exception:
         await keep(busy=0)
         raise
+
+
+async def meta(db, acc: dict, a, daily: float, *, page_id: str, image: str, advertiser: str) -> None:
+    await _resumable(db, a, lambda made, keep: _meta_steps(db, acc, a, daily, made, keep, page_id=page_id, image=image, advertiser=advertiser))
 
 
 async def _meta_steps(db, acc: dict, a, daily: float, made: dict, keep, *, page_id: str, image: str, advertiser: str) -> None:
@@ -144,6 +163,89 @@ async def _meta_steps(db, acc: dict, a, daily: float, made: dict, keep, *, page_
         creative = await _meta(f"{act}/adcreatives", acc, {"name": f"{a.name} {i}", "object_story_spec": story}, f"Annonce {i} blev ikke oprettet")
         done.append(await _meta(f"{act}/ads", acc, {"name": f"{a.name} {i}", "adset_id": made["adset"], "creative": {"creative_id": creative}, "status": "ACTIVE"},
                                 f"Annonce {i} blev ikke oprettet"))
+        await keep(ads=list(done))
+
+
+async def _li(method: str, path: str, acc: dict, what: str, **kw):
+    from app.marketing.ads import _bad, _http
+    r = await _http(method, f"{LI}/{path}", token=acc["token"], headers=SO.LINKEDIN_HEADERS, **kw)
+    if r.status_code >= 300:
+        e = _bad(r, "LinkedIn")
+        raise type(e)(f"{what}: {e}") from None
+    return r
+
+
+def _made_id(r, what: str) -> str:
+    """LinkedIn svarer med id'et i en header, enten som tal eller som urn:li:…:tal."""
+    if not (x := str(r.headers.get("x-restli-id") or "").rsplit(":", 1)[-1]):
+        raise R.Uncertain(f"LinkedIn svarede uden id på {what}. Tjek Campaign Manager, før du prøver igen.")
+    return x
+
+
+async def _li_geo(acc: dict, places: list[str]) -> list[str]:
+    """Bynavne → LinkedIns steder. Kun steder i Danmark, og hellere en fejl end et forkert sted."""
+    out = []
+    for p in places or ["Denmark"]:
+        q = quote(ENGLISH.get(p.lower(), p), safe="")
+        r = await _li("GET", f"adTargetingEntities?q=typeahead&query={q}&facet=urn%3Ali%3AadTargetingFacet%3Alocations&queryVersion=QUERY_USES_URNS"
+                      "&locale.language=en&locale.country=US", acc, "Byerne blev ikke slået op")
+        names = [(str(x.get("name") or ""), x.get("urn")) for x in r.json().get("elements") or [] if x.get("urn")]
+        hit = next((u for n, u in names if n == "Denmark" or (places and n.endswith("Denmark"))), None)
+        if not hit:
+            raise R.PermanentError(f"LinkedIn kender ikke byen \"{p}\". Prøv det engelske navn, eller lad feltet stå tomt for hele Danmark.")
+        out.append(hit)
+    return list(dict.fromkeys(out))
+
+
+def linkedin_campaign(a, account: str, group: str, daily: float, geo: list[str], start_ms: int) -> dict:
+    """Kampagnen på pause med det godkendte dagsbudget i kroner. Ren funktion."""
+    goal, optimise = LINKEDIN[a.objective]
+    both = [{"or": {"urn:li:adTargetingFacet:locations": geo}}, {"or": {"urn:li:adTargetingFacet:interfaceLocales": ["urn:li:locale:da_DK"]}}]
+    return {"account": account, "campaignGroup": group, "name": a.name, "status": "PAUSED", "type": "SPONSORED_UPDATES", "objectiveType": goal,
+            "optimizationTargetType": optimise, "costType": "CPM", "unitCost": {"amount": "0", "currencyCode": "DKK"},
+            "dailyBudget": {"amount": f"{daily:.2f}", "currencyCode": "DKK"}, "creativeSelection": "OPTIMIZED", "locale": {"country": "DK", "language": "da"},
+            "offsiteDeliveryEnabled": False, "audienceExpansionEnabled": False, "politicalIntent": "NOT_POLITICAL",
+            "runSchedule": {"start": start_ms, **({"end": _end_ms(a.end_on)} if a.end_on else {})}, "targetingCriteria": {"include": {"and": both}}}
+
+
+def _end_ms(day) -> int:
+    from app.marketing.core import TZ
+    return int(datetime(day.year, day.month, day.day, 23, 59, tzinfo=TZ).timestamp() * 1000)
+
+
+async def linkedin(db, acc: dict, a, daily: float, *, author: str, image: str) -> None:
+    await _resumable(db, a, lambda made, keep: _linkedin_steps(db, acc, a, daily, made, keep, author=author, image=image))
+
+
+async def _linkedin_steps(db, acc: dict, a, daily: float, made: dict, keep, *, author: str, image: str) -> None:
+    root, account = f"adAccounts/{acc['account_id']}", f"urn:li:sponsoredAccount:{acc['account_id']}"
+    start_ms = int(time.time() * 1000) + 60_000
+    if not a.external_id:                                     # alt, der kan sige nej, prøves, før noget oprettes
+        cur = (await _li("GET", root, acc, "Annoncekontoen blev ikke fundet")).json().get("currency")
+        if cur != "DKK":
+            raise R.PermanentError(f"Annoncekontoen afregner i {cur or 'ukendt valuta'}, men budgettet er godkendt i DKK. Brug en konto i DKK.")
+        geo = await _li_geo(acc, (a.setup or {}).get("places") or [])
+    asset = a.setup["asset_id"]
+    if "image" not in made or made.get("image_of") != asset:      # billedet kan være skiftet ud efter et afbrudt forsøg
+        await keep(image=await SO.linkedin_image(acc["token"], author, {"url": image}), image_of=asset)
+    if not a.external_id:
+        if "group" not in made:
+            r = await _li("POST", f"{root}/adCampaignGroups", acc, "Kampagnegruppen blev ikke oprettet",
+                          json={"account": account, "name": a.name, "status": "ACTIVE", "runSchedule": {"start": start_ms}})
+            await keep(group=_made_id(r, "kampagnegruppen"))
+        r = await _li("POST", f"{root}/adCampaigns", acc, "Kampagnen blev ikke oprettet",
+                      json=linkedin_campaign(a, account, f"urn:li:sponsoredCampaignGroup:{made['group']}", daily, geo, start_ms))
+        a.external_id, a.external_status = _made_id(r, "kampagnen"), "PAUSED"
+        await db.commit()
+    done = list(made.get("ads") or [])
+    variants = [v for v in a.variants if v.get("text") and v.get("headline")]
+    for i, v in enumerate(variants[len(done):], len(done) + 1):
+        post = {"adContext": {"dscAdAccount": account, "dscStatus": "ACTIVE"}, "author": author, "commentary": SO.linkedin_text(v["text"]), "visibility": "PUBLIC",
+                "lifecycleState": "PUBLISHED", "isReshareDisabledByAuthor": False,
+                "content": {"article": {"source": a.landing_url, "title": v["headline"], "thumbnail": made["image"]}}}
+        r = await _li("POST", f"{root}/creatives?action=createInline", acc, f"Annonce {i} blev ikke oprettet",
+                      json={"creative": {"inlineContent": {"post": post}, "campaign": f"urn:li:sponsoredCampaign:{a.external_id}", "intendedStatus": "ACTIVE"}})
+        done.append(_made_id(r, f"annonce {i}"))
         await keep(ads=list(done))
 
 

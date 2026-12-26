@@ -35,3 +35,16 @@ export async function checkUpdate({ native = false, canReload = () => true, onSt
   const go = () => (canReload() ? reload() : setTimeout(go, 1500)); go();
   return "refresh";
 }
+
+/** Ny kode med gammelt udseende fra mellemlageret giver en ødelagt side. Mangler elementets egne farver (mark), hentes appens stilark frisk – én gang. */
+let styled = false;
+export async function freshStyles(el, mark = "--rx-cool", fetchFn = fetch) {
+  if (styled || !el?.isConnected || getComputedStyle(el).getPropertyValue(mark).trim()) return false;
+  const links = [...document.querySelectorAll('link[rel="stylesheet"]')].filter((l) => new URL(l.href).origin === location.origin);
+  if (links.some((l) => !l.sheet)) { setTimeout(() => freshStyles(el, mark, fetchFn), 1500); return false; }   // stilarket er stadig på vej
+  styled = true;
+  await Promise.all(links.map(async (l) => { const u = l.href.split("?")[0]; try { await fetchFn(u, { cache: "reload" }); } catch { return; }
+    const n = l.cloneNode(); n.href = `${u}?frisk=${Date.now()}`; await new Promise((ok) => { n.onload = () => { l.remove(); ok(); }; n.onerror = () => { n.remove(); ok(); }; l.after(n); }); }));
+  window.dispatchEvent(new Event("resize")); document.dispatchEvent(new CustomEvent("theme-changed"));   // kuglen måler sig selv og sin farve om
+  return true;
+}

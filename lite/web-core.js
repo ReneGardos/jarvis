@@ -6,6 +6,7 @@
 import { FX_FILES, FX_GUIDE, ensureFx } from "./web-fx.js";
 import { PATCH_MIN, PATCH_RULES } from "./web-edit.js";
 import { MORE_TEMPLATES } from "./web-templates.js";
+import { KIND_GUIDE, PLAY_TEMPLATES } from "./web-play.js";
 
 export const MAX_CHECKPOINTS = 20;
 export const TEXT_EXT = /\.(html?|css|scss|m?js|cjs|jsx|tsx?|json|md|txt|svg|xml|ya?ml|toml|webmanifest|csv|gitignore|nojekyll|env\.example|py|sh)$/i;
@@ -131,9 +132,12 @@ export function systemPrompt(p) {
   return `Du er Jarvis' webudvikler – en erfaren full-stack-udvikler og designer, der bygger færdige, fungerende hjemmesider, webapps og spil.
 Projekt: "${p?.name || "Projekt"}". ${DESIGN}
 ${STACK}
-${FX_GUIDE}`;
+${p?.type && KIND_GUIDE[p.type] ? KIND_GUIDE[p.type] : FX_GUIDE}`;
 }
-const hidden = (k) => FX_FILES.includes(k);      // animationsbiblioteket er færdigt og skal ikke fylde i prompten
+/** Hvad er projektet? (bruges til vejledning, visning og om man retter ved at pege) */
+const KIND_OF = { landing: "side", firma: "side", premium: "side", tred: "side", shop: "side", react: "app", pwa: "app", mobilapp: "app", spil: "spil", dashboard: "program" };
+export const kindOf = (key) => TEMPLATES[key]?.kind || KIND_OF[key] || "";
+const hidden = (k) => FX_FILES.includes(k) || k === "form.js" || k === "sektioner.css" || k === "engine.js";      // animationsbiblioteket er færdigt og skal ikke fylde i prompten
 
 /** Kort overblik over projektets filer til prompten (sti + størrelse + starten af små filer). */
 export function filesOverview(files, { maxChars = 6000, full = [] } = {}) {
@@ -260,6 +264,7 @@ a { color: var(--brand); }
 `;
 
 export const TEMPLATES = {
+  ...PLAY_TEMPLATES,
   ...MORE_TEMPLATES,
   landing: {
     name: "Landingsside", sub: "Hero, fordele, priser, FAQ og kontakt", icon: "home",
@@ -775,6 +780,7 @@ render();
 .item { background: #fff; border-radius: 16px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.07); } .img { aspect-ratio: 4/3; border-radius: 12px; }
 .item h3 { font-size: 16px; margin: 10px 0 0; } .item button, .buy { width: 100%; min-height: 44px; border: 0; border-radius: 12px; background: #1a1d23; color: #fff; font-weight: 700; cursor: pointer; }
 .cart { position: fixed; top: 0; right: 0; bottom: 0; width: min(380px, 100%); background: #fff; padding: 18px; box-shadow: -10px 0 40px rgba(0,0,0,.2); display: flex; flex-direction: column; }
+.cart[hidden] { display: none; }
 .cart-head { display: flex; justify-content: space-between; align-items: center; } .cart-head button { font-size: 28px; background: none; border: 0; cursor: pointer; }
 #lines { list-style: none; padding: 0; flex: 1; overflow: auto; } #lines li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid #eee; }
 #lines button { border: 0; background: #eee; border-radius: 8px; width: 30px; } .total { font-size: 18px; }
@@ -811,5 +817,5 @@ export function newProject(name, template = "tom") {
   const t = TEMPLATES[template] || TEMPLATES.tom, files = t.files();
   ensureFx(files);
   return { id: "w" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: String(name || t.name).slice(0, 80), kind: "web",
-    template, files, versions: [], checkpoints: [], chat: [], createdAt: Date.now(), updatedAt: Date.now() };
+    type: kindOf(template), template, files, versions: [], checkpoints: [], chat: [], createdAt: Date.now(), updatedAt: Date.now() };
 }

@@ -287,11 +287,12 @@ const DO = {
   }),
   // seo
   "seo-run": () => act(() => post(`${B()}/seo/audit`), "Gennemgangen er sat i gang"),
-  "issue-apply": (id) => confirm("Læg den nye titel på hjemmesiden nu?") && act(() => post(`${B()}/seo/issues/${id}/apply`), "Titlen er rettet på hjemmesiden"),
+  "issue-apply": (id) => confirm("Læg rettelsen på hjemmesiden nu?") && act(async () => say((await post(`${B()}/seo/issues/${id}/apply`)).message)),
   "issue-done": (id) => act(() => post(`${B()}/seo/issues/${id}`, { status: "implemented" }, "PATCH"), "Tjekkes ved næste gennemgang"), "issue-skip": (id) => act(() => post(`${B()}/seo/issues/${id}`, { status: "ignored" }, "PATCH")),
   "kw-del": (id) => act(() => post(`${B()}/seo/keywords/${id}`, undefined, "DELETE")), "copy-schema": () => copy(data.seo.schema),
   // annoncer
   ad: (id) => { s.open = { ad: +id }; paint(); }, "ad-pause": (id) => act(() => post(`${B()}/ads/${id}/pause`), "Sat på pause"),
+  share: (id) => act(async () => { const c = await post(`${B()}/content/${id}/share`); s.section = "social"; s.open = { content: c.id }; }, "Kladden er klar. Læs den, og godkend den."),
   "ad-start": (id) => { const a = data.ads.ads.find((x) => x.id === +id); return confirm(`Godkend op til ${a.daily_budget_dkk} kr. om dagen til "${a.name}" hos ${a.platform_name}? ${a.external_id ? "Annoncen begynder at bruge penge." : `Annoncen oprettes på pause med ${s.biz.name} som annoncør og betaler. Du bekræfter også, at den ikke er politisk.`}`) && act(async () => say((await post(`${B()}/ads/${id}/start`, { daily_budget_dkk: a.daily_budget_dkk })).message)); },
   sync: () => act(() => post(`${B()}/sync`), "Henter tal i baggrunden"),
   // salg
@@ -332,7 +333,7 @@ const FORMS = {
     if (how === "ai") return ask(`Skriv et opslag til ${platforms.join(", ")} om: ${f.body.trim()}. Læg det i kalenderen ${day} kl. ${f.time}.`);
     return act(async () => { for (const p of platforms) await post(`${B()}/content`, { kind: "post", platform: p, title: "", body: f.body, hashtags: [], scheduled_at: when.toISOString() }); if (form.elements.body.value === f.body) form.reset(); }, "Lagt i kalenderen som kladde");
   },
-  "app-setup": (f, _, app) => act(async () => { const w = SETUP[app]; await platform.setSecret(w.id, f.id.trim()); await platform.setSecret(w.secret, f.secret.trim()); s.open = {}; if (app === "meta") await login("meta"); else say("LinkedIn er klar. Vælg, om du vil forbinde siden eller din profil."); }),
+  "app-setup": (f, _, app) => act(async () => { const w = SETUP[app]; await platform.setSecret(w.id, f.id.trim()); await platform.setSecret(w.secret, f.secret.trim()); s.open = {}; if (app === "meta") await login("meta"); else say("LinkedIn er klar. Vælg nu, hvad du vil forbinde."); }),
   "wp-login": (f) => login("wordpress", f.site.trim()),
   pick: (_, fd) => { const ids = [...fd.values()].filter(Boolean); return ids.length ? finishLogin(s.pick.id, ids) : toast("Vælg mindst én konto"); },
   repurpose: (f) => act(async () => { const r = await post(`${B()}/repurpose`, f); s.open = { task: r.job_id }; }, "Holdet er i gang"),

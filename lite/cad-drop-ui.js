@@ -61,7 +61,7 @@ function placer(ctx, type, pt) {
   ctx.set(r.m); ctx.toast(`✓ ${r.tekst}${r.id ? " Træk det for at flytte det." : ""}`); ctx.placed?.(r.id); return r.id;
 }
 /** Gør et element klar: næste tryk på tegningen sætter det ind (bruges af søgefeltet). */
-export function goerKlar(type) { S.armed = type; for (const r of S.roots.values()) { if (r.box.getBoundingClientRect().width) r.ctx.before?.(); r.paint(); } }
+export function goerKlar(type) { S.armed = type; for (const r of S.roots.values()) { if (r.box.getBoundingClientRect().width > 320) r.ctx.before?.(); r.paint(); } }
 const disarm = () => { S.armed = null; for (const r of S.roots.values()) r.paint(); };
 
 /**
@@ -90,7 +90,7 @@ export function mountDrop(box, ctx) {
   const pick = (e, type) => { if (e.button > 0) return; e.preventDefault(); const x0 = e.clientX, y0 = e.clientY; let ghost = null;
     let sidst = null; const vis = pr((x, y) => { const h = flade(x, y), navn = D.navnAf(type); if (sidst && sidst !== h?.r) sidst.ctx.vis?.(null); sidst = h?.r || null;
       if (!h) return hud(null, null, { x, y, t: `${navn} – træk ind på tegningen`, nej: true }); const f = D.forhaandsvis(h.r.ctx.get(), type, h.pt); h.r.ctx.vis?.(f.fejl ? null : f, type); hud(f, h.r.ctx.skaerm, { x, y, t: kortTekst(navn, f), nej: !!f.fejl }); });
-    const move = (ev) => { if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 8) return; if (!ghost) { ghost = true; open(false); for (const r of S.roots.values()) if (r.box.getBoundingClientRect().width) r.ctx.before?.(); } ev.preventDefault(); vis(ev.clientX, ev.clientY); };
+    const move = (ev) => { if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 8) return; if (!ghost) { ghost = true; open(false); for (const r of S.roots.values()) if (r.box.getBoundingClientRect().width > 320) r.ctx.before?.(); } ev.preventDefault(); vis(ev.clientX, ev.clientY); };
     const up = (ev) => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
       if (!ghost && ev.type === "pointercancel") return;   // listen blev rullet – intet er valgt
       if (!ghost) { S.armed = type; open(false); ctx.before?.(); for (const r of S.roots.values()) r.paint();
