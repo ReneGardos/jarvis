@@ -1,12 +1,19 @@
 # Changelog
 
-## App v465 – Tegning: færdige rum indvendigt, og taget er tæt på vinkelhuse
+## App v467 – Tegning: færdige rum indvendigt, og taget er tæt på vinkelhuse
 - **Rettet:** på huse med to gavle på samme linje kom der tagrender op ad gavlen og nedløb midt på muren. En tagfod er nu altid vandret.
 - **Rettet:** tagstenene skæres til i skotrender, ved grater og på skæve gavle. Før var der sorte huller.
 - **Væggene passer sammen:** alle rum har færdige vægge, også på ydervæggenes inderside, som før var rå grå. Uden tag ses væggene med én samlet overkant uden synlige lag.
 - **Loft:** hvidt loft med lister, og spots i køkken, bad, bryggers, entré og gang (pynt – står ikke på tegningerne).
 - **Gulve:** trægulve har årer, knaster og forskel fra bræt til bræt. Øvre etager får deres egne gulve og vægge.
 - **Lys:** dagslyset kommer ind ad vinduerne, og der er bløde skygger i hjørner, under møbler og under tagudhæng.
+
+## App v465 – Jarvis Labs: en makker, du kan skrive med, og vend og drej alt
+- **Chat, der svæver over arbejdet:** skriv, tal eller vis et billede, og Jarvis retter modellen, mens du ser på. Flyt vinduet, gør det større, fold det sammen til en boble, eller fjern det helt og hent det igen øverst.
+- **Arbejd videre imens:** du kan ændre modellen og skrive flere ting i træk. Jarvis lægger sine rettelser oven på dine.
+- **Hvert svar har Fortryd** og knapper til de dele, der blev ændret. Er noget uklart, spørger Jarvis og giver svar at vælge imellem.
+- **Styr visningen med ord:** "vis den bagfra", "skil den ad", "skjul grillristen", "vis tegningerne".
+- **Vend og drej:** ringe i 3D drejer den valgte del om alle tre akser. Knapper til 90°, på hovedet, spejl, kopi på modsat side, i ring, sæt ned og midt på – også for hele tingen.
 
 ## App v464 – Jarvis Labs: ret direkte, mens du står i 3D
 - **Tryk på en del og ret den:** skydere og felter til alle mål, materiale, navn, antal og placering. Modellen bygges om, mens du trækker.
