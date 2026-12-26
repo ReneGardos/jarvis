@@ -1,6 +1,6 @@
 # Changelog
 
-## App v445 – Jarvis Labs: byg selv i træ med produktionstegninger
+## App v449 – Jarvis Labs: byg selv i træ med produktionstegninger
 - **Seks ting, du selv kan bygge:** træterrasse, carport, pergola, plankehegn, højbed og arbejdsbord. Skriv fx "byg en terrasse på 4 x 6 m", så står den i 3D med hvert stykke træ som sin egen del.
 - **Målplan:** fundamenter og stolper sat af med centermål, krydsmål til at kontrollere vinklerne og koter fra terræn.
 - **Skæreliste og opskæring:** alle stykker med tværsnit og kaplængde, lagt ud på lagerlængder (2,4–5,4 m) med 4 mm til savsnittet, så du ser, hvor mange planker der skal købes, og hvad der bliver til rest.
@@ -8,6 +8,30 @@
 - **Samletrin** tegnet ét for ét, og **delark** for hvert stykke med snitvinkler, hak og detaljer i stor målestok.
 - **Regnet efter Eurocode 5:** strøer, dragere, spær og remme vælges, så bøjning og nedbøjning holder med sne eller nyttelast. Vind, forankring, skruer og fundamenter er ikke regnet.
 - Carporten kommer i Labs, når du beder om skæreliste eller produktionstegninger. "Tegn en carport" er stadig en plantegning i Tegning.
+## App v448 – Tegning: buede vægge og karnap i flere etager
+- **Buet væg** (Væg → Buet væg): tre tryk, og radius vises, mens du tegner. En lige væg kan bøjes med knappen "Bøj", og en bue rettes ved at trække i den eller gøres lige igen.
+- **Med ord:** "gør væggen mod øst buet med 1,5 m", "sæt en rund karnap på stuen mod syd", "rund hjørnet mod nordøst af med 2 m".
+- **Flere etager:** karnap, afskåret hjørne og buede vægge virker nu på huse med flere etager, og vinduerne ovenpå bliver, hvor de er.
+- **Rund tagflade:** taget følger buen uden grater og sprækker, og tagplanen viser den som én flade med ét areal.
+- **DXF:** to buer med samme centrum på væglaget læses som en buet væg.
+- **Rettet:** rum ved en karnap fik gulv uden for muren, dækket på 1. sal blev lidt for lille ved skrå vægge, og små karnapper kunne give en forkert skotrende tværs over huset.
+
+## App v447 – Design: egne materialer, nye idéer, udstyr, vurdering og designark
+- **Forslag og facade** (Tegning → Design): ni designs tegnet på dit eget hus, flere materialer på samme hus, RAL-farver, sokkel, murstik, skodder, gesims og ønsker skrevet med ord.
+- **Nye idéer:** vælg fx Mørkt, Billigst eller Mindst vedligehold, lås det, du vil beholde, og få seks designs ad gangen.
+- **Udstyr på facaden:** felter mellem vinduer, altankasser, markiser, espalier, lamper, baldakin, husnummer, værn og bånd mellem etagerne. Ses på facader, i 3D og på fotobilleder.
+- **Vurdering:** point for ro og balance, rettelser i ét tryk og prisen over 50 år med vedligehold.
+- **Sammenlign:** to designs med en skyder og en tabel. **Designark:** ét A3-ark som PDF med facader, prøver, m² og farvekoder.
+- Facaden kan ses om aftenen, og vinduer på 1. sal kan rettes ved at trykke på dem.
+
+## v445 – 3D-værksted: naturtro dyr, mennesker og biler
+
+- **48 naturtro figurer uden ventetid:** skriv "lav en tiger", "en sort hest på 15 cm" eller "en rød sportsvogn". 24 firbenede dyr, 9 fugle, 7 havdyr, 4 mennesker og 4 biler med rigtige kroppe, øjne, poter, hove, fjer og fælge. Også under Samling.
+- **Rigtige mønstre i farven:** striber, pletter, giraf, prikker, leopard, lys mave, overgang og melering. "Giv den hvide striber", eller vælg under Dele. Mønstret er farve, så det kommer med i 3MF, men ikke i STL.
+- **Bygger videre på figuren:** "tiger med hat på" starter med den naturtro tiger. AI'en kan selv bruge figurerne, når du beder om fx en politihund.
+- **Se den som printet:** vælg "Som printet, med lag" under udseendet, så ses lagene i den højde, du har valgt.
+- Pels og skæl følger nu med hen over bløde samlinger, og slanger har ingen synlige ringe tæt på.
+- Kode: `lite/form3d-figur.js` (figurerne), `lite/form3d-flade.js` (mønstre).
 
 ## App v443 – Tegning: skrå vægge i alle vinkler
 - **Skrå væg** (Væg → Skrå væg): låser hver 15° og viser vinklen, mens du tegner. Vinklen kan også skrives på en valgt væg.

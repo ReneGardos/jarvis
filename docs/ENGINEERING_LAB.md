@@ -54,7 +54,7 @@ Projekterne ligger i `state.lab` og synkroniseres som samlingen `lab`.
 
 Accepttest: gearkasse ✅ · gitterspær ✅ · løftebuk ✅ · produkt (kabinet) ✅ · garage 🟡 (via Tegning) · elektrisk kredsløb ⬜ (kun kabel- og LED-beregning).
 
-## Byg selv i træ (v445)
+## Byg selv i træ (v449)
 
 Skriv fx "byg en terrasse på 4 x 6 m" eller "lav produktionstegninger til en carport på 3,6 x 6 m". Hvert stykke træ er en del med `trae: { b, h, L, snit }`,
 og komponenterne har en `gruppe`, som samletrinene (`s.trin`) peger på. Ud over de almindelige ark får konstruktionen:

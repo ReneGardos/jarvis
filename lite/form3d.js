@@ -3,7 +3,7 @@
 //   del  = { type, at:[x,y,z] (midten), rot:[°,°,°], color, name, cut?, blend?, mirror?, ring?, hollow? … }
 // Hver del er en afstandsfunktion (hvor langt er der til overfladen?). Så kan dele smelte blødt sammen, skæres ud af hinanden og blive
 // til ét net uden huller – også når de overlapper. Rene funktioner (tests/form3d.test.js).
-import { flade, fladeNavn } from "./form3d-flade.js";
+import { TEGNINGER, flade, fladeNavn, tegning } from "./form3d-flade.js";
 
 export const TYPES = ["box", "cyl", "ball", "pill", "ring", "turn", "plate", "tube", "text", "gevind", "net"];
 /** Hentede filer (STL, 3MF, OBJ) som afstandsfelter: id → { d, n:[x,y,z], lo, h, size }. Se print3d-pro.js. */
@@ -43,6 +43,7 @@ export function cleanForm(list) {
     if (p.cut) o.cut = true; if (+p.blend > 0) o.blend = num(p.blend, 0, 60, 0); if (+p.hollow > 0 && !["pill", "tube", "ring", "ball", "text"].includes(type)) o.hollow = num(p.hollow, 0.8, 40, 2);
     if (["gyroid", "hex"].includes(p.gitter) && type !== "text") { o.gitter = p.gitter; o.celle = num(p.celle, 3, 80, 12); o.vaeg = num(p.vaeg, 0.8, 12, 1.6); }
     { const f = fladeNavn(p.overflade || p.texture); if (f && !["text", "gevind"].includes(type) && !p.cut) { o.overflade = f; o.dybde = num(p.dybde, 0.2, 8, 0.8); o.moenster = num(p.moenster ?? p.mønster, 1, 80, 6); } }
+    if (TEGNINGER.includes(p.tegning) && /^#[0-9a-f]{6}$/i.test(p.farve2 || "")) { o.tegning = p.tegning; o.farve2 = p.farve2.toLowerCase(); o.tegnstr = num(p.tegnstr, 1, 200, 10); if (p.tegnz != null) o.tegnz = num(p.tegnz, -2000, 2000, 0); if (p.tegnakse === "z") o.tegnakse = "z"; }
     if (Array.isArray(p.row) && Math.round(+p.row[0]) > 1 && p.row.slice(1, 4).some((x) => +x)) o.row = [Math.min(60, Math.round(+p.row[0])), ...v3(p.row.slice(1, 4), [0, 0, 0])];
     if (p.mirror === "x" || p.mirror === "y" || p.mirror === true) o.mirror = p.mirror === "y" ? "y" : "x"; const ring = Math.round(num(p.copies ?? (typeof p.ring === "number" ? p.ring : 0), 0, 60, 0)); if (ring > 1) o.copies = ring;
     if (Array.isArray(p.o)) o.o = v3(p.o, [0, 0, 0]); const c = hex(p.color || p.fill); if (c) o.color = c; out.push(o);
@@ -59,7 +60,7 @@ function flat(P, skip = null) {
 }
 const slab = (d2, z, h, r = 0) => { const a = d2 + r, b = Math.abs(z) - h / 2 + r; return Math.min(Math.max(a, b), 0) + L2(Math.max(a, 0), Math.max(b, 0)) - r; };
 /** → { d(x,y,z), lo, hi } i delens egne koordinater. field(text) → { d2(x,y), w } leverer bogstaver (kun i browseren). */
-function local(p, field) {
+function local(p, field, ud = 0) {
   let d, lo, hi;
   if (p.type === "box" && p.taper) { // smallere eller bredere foroven
     const [a, b, c] = p.size.map((v) => v / 2), t = p.taper, r = Math.min(p.r || 0, a, b, c, a * t, b * t), sl = 1 / Math.sqrt(1 + (Math.max(a, b) * (1 - t) / (2 * c)) ** 2); d = (x, y, z) => { const k = 1 + (t - 1) * Math.max(0, Math.min(1, (z / c + 1) / 2)), u = (Math.abs(x) - a * k) * sl + r, v = (Math.abs(y) - b * k) * sl + r, w = Math.abs(z) - c + r; return Math.min(Math.max(u, v, w), 0) + L3(Math.max(u, 0), Math.max(v, 0), Math.max(w, 0)) - r; }; const q = Math.max(1, t); hi = [a * q, b * q, c]; }
@@ -71,7 +72,7 @@ function local(p, field) {
   } else if (p.type === "ball") { const [a, b, c] = p.size.map((v) => v / 2), m = Math.min(a, b, c); d = (x, y, z) => { const k0 = L3(x / a, y / b, z / c), k1 = L3(x / (a * a), y / (b * b), z / (c * c)); return k1 < 1e-6 ? -m : (k0 * (k0 - 1)) / k1; }; hi = [a, b, c]; if (p.egg) { const o = d, g = p.egg, w = 1 + Math.abs(g) * 0.5; d = (x, y, z) => { const k = 1 / (1 - g * Math.max(-1, Math.min(1, z / c)) * 0.5); return (o(x * k, y * k, z) / Math.max(1, k)) * 0.9; }; hi = [a * w, b * w, c]; } }
   else if (p.type === "ring") { d = (x, y, z) => L2(L2(x, y) - p.R, z) - p.r; hi = [p.R + p.r, p.R + p.r, p.r]; }
   else if (p.type === "pill" || p.type === "tube") {
-    const P = p.type === "pill" ? [p.a, p.b] : p.smooth && p.points.length > 2 ? smooth(p.points, false, 5) : p.points, n = P.length - 1, RR = p.radii && Array.from({ length: n + 1 }, (_, i) => { const t = (i / n) * (p.radii.length - 1), k = Math.min(p.radii.length - 2, Math.floor(t)), f = t - k, e = f * f * (3 - 2 * f); return p.radii[k] + (p.radii[k + 1] - p.radii[k]) * e; }), S = P.slice(0, n).map((a, i) => { const b = P[i + 1], u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; return [...a, ...u, u[0] * u[0] + u[1] * u[1] + u[2] * u[2] || 1e-9, ...(RR ? [RR[i], RR[i + 1] - RR[i]] : [p.r + ((p.r2 - p.r) * i) / n, (p.r2 - p.r) / n])]; });
+    const P = p.type === "pill" ? [p.a, p.b] : p.smooth && p.points.length > 2 ? smooth(p.points, false, p.radii ? 12 : 5) : p.points, n = P.length - 1, RR = p.radii && Array.from({ length: n + 1 }, (_, i) => { const t = (i / n) * (p.radii.length - 1), k = Math.min(p.radii.length - 2, Math.floor(t)), f = t - k, e = f * f * (3 - 2 * f); return p.radii[k] + (p.radii[k + 1] - p.radii[k]) * e; }), S = P.slice(0, n).map((a, i) => { const b = P[i + 1], u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; return [...a, ...u, u[0] * u[0] + u[1] * u[1] + u[2] * u[2] || 1e-9, ...(RR ? [RR[i], RR[i + 1] - RR[i]] : [p.r + ((p.r2 - p.r) * i) / n, (p.r2 - p.r) / n])]; });
     d = (x, y, z) => { let m = Infinity; for (const s of S) { const wx = x - s[0], wy = y - s[1], wz = z - s[2], t = Math.max(0, Math.min(1, (wx * s[3] + wy * s[4] + wz * s[5]) / s[6])), q = L3(wx - s[3] * t, wy - s[4] * t, wz - s[5] * t) - s[7] - s[8] * t; if (q < m) m = q; } return m; };
     const rr = (j) => RR ? RR[j] : p.r + ((p.r2 - p.r) * j) / n; lo = [0, 1, 2].map((i) => Math.min(...P.map((q, j) => q[i] - rr(j)))); hi = [0, 1, 2].map((i) => Math.max(...P.map((q, j) => q[i] + rr(j))));
   } else if (p.type === "turn") {
@@ -88,7 +89,7 @@ function local(p, field) {
   } else if (p.type === "text") { const f = field?.(p.text, p.size); if (!f) return null; d = (x, y, z) => slab(f.d2(x, y), z, p.h); hi = [f.w / 2, p.size * 0.75, p.h / 2]; }
   if (p.type === "plate" && p.taper) { const o = d, t = p.taper, q = Math.max(1, t); d = (x, y, z) => { const k = 1 / (1 + (t - 1) * Math.max(0, Math.min(1, z / p.h + 0.5))); return (o(x * k, y * k, z) / Math.max(1, k)) * 0.85; }; lo = [lo[0] * q, lo[1] * q, lo[2]]; hi = [hi[0] * q, hi[1] * q, hi[2]]; }
   lo ||= hi.map((v) => -v);
-  if (p.overflade) { const rund = p.type === "cyl" ? Math.max(p.r, p.r2) : p.type === "ball" ? Math.max(p.size[0], p.size[1]) / 2 : p.type === "turn" ? hi[0] : p.type === "pill" ? Math.max(p.r, p.r2) : 0; d = flade(p, d, { rund, ...(p.type === "pill" ? { akse: [p.a, p.b] } : {}) }); lo = lo.map((v) => v - p.dybde); hi = hi.map((v) => v + p.dybde); }
+  if (p.overflade) { const rund = p.type === "cyl" ? Math.max(p.r, p.r2) : p.type === "ball" ? Math.max(p.size[0], p.size[1]) / 2 : p.type === "turn" ? hi[0] : p.type === "pill" ? Math.max(p.r, p.r2) : 0; d = flade(p, d, { rund, ud, ...(p.type === "pill" ? { akse: [p.a, p.b] } : {}) }); lo = lo.map((v) => v - p.dybde); hi = hi.map((v) => v + p.dybde); }
   if (p.hollow) { const t = Math.min(p.hollow, (hi[2] - lo[2]) * 0.45), top = hi[2] - t * 1.02, o = d; d = (x, y, z) => Math.max(o(x, y, z), -(o(x, y, Math.min(z, top)) + t)); }
   if (p.gitter) { // let gitter: gyroid (alle retninger) eller bikube (op igennem, med hel kant)
     const o = d, t = p.vaeg / 2, c = p.celle; if (p.gitter === "gyroid") { const k = (2 * Math.PI) / c; d = (x, y, z) => { const a = o(x, y, z); if (a > t) return a; const g = (Math.sin(k * x) * Math.cos(k * y) + Math.sin(k * y) * Math.cos(k * z) + Math.sin(k * z) * Math.cos(k * x)) / k; return Math.max(a, (Math.abs(g) - t) * 0.62); }; }
@@ -99,16 +100,17 @@ function local(p, field) {
 export const rotM = (r) => { const [a, b, c] = r.map((x) => (x * Math.PI) / 180), [ca, sa, cb, sb, cc, sc] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b), Math.cos(c), Math.sin(c)]; return [cb * cc, sa * sb * cc - ca * sc, ca * sb * cc + sa * sc, cb * sc, sa * sb * sc + ca * cc, ca * sb * sc - sa * cc, -sb, sa * cb, ca * cb]; };   // x, så y, så z – samme som print3d-geo
 /** Specifikationen → de enkelte legemer, klar til at måle afstande i. Ren funktion. */
 export function compile(spec, field) {
-  const out = [], s = spec.s || [1, 1, 1], ms = Math.min(...s);
+  const out = [], blød = Math.max(0, ...(spec.parts || []).map((p) => p.blend || 0)) * 0.36, s = spec.s || [1, 1, 1], ms = Math.min(...s);
   (spec.parts || []).forEach((p, idx) => {
-    const g = local(p, field); if (!g) return; const off = p.o || [0, 0, 0], tu = spec.turn ? rotM(spec.turn) : null, M = p.rot ? rotM(p.rot) : null, reps = [];
+    const g = local(p, field, blød); if (!g) return; const off = p.o || [0, 0, 0], tu = spec.turn ? rotM(spec.turn) : null, M = p.rot ? rotM(p.rot) : null, reps = [];
     for (let i = 0; i < (p.copies || 1); i++) for (const m of p.mirror ? [0, 1] : [0]) for (let q = 0; q < (p.row?.[0] || 1); q++) reps.push([(i * 2 * Math.PI) / (p.copies || 1), m ? p.mirror : "", q]);
+    const tg = p.tegning && tegning({ ...p, tegnz: p.tegnz ?? 0 }), mal = tg && ((X, Y, Z) => { if (tu) [X, Y, Z] = [tu[0] * X + tu[3] * Y + tu[6] * Z, tu[1] * X + tu[4] * Y + tu[7] * Z, tu[2] * X + tu[5] * Y + tu[8] * Z]; return tg(X / s[0] - off[0], Y / s[1] - off[1], Z / s[2] - off[2]); });
     const at0 = p.at || [0, 0, 0]; for (const [a, mir, q] of reps) { const at = q ? at0.map((v, k) => v + p.row[k + 1] * q) : at0;
       const c = Math.cos(a), sn = Math.sin(a), fx = mir === "x" ? -1 : 1, fy = mir === "y" ? -1 : 1;
       const d = (X, Y, Z) => { if (tu) [X, Y, Z] = [tu[0] * X + tu[3] * Y + tu[6] * Z, tu[1] * X + tu[4] * Y + tu[7] * Z, tu[2] * X + tu[5] * Y + tu[8] * Z]; X = X / s[0] - off[0]; Y = Y / s[1] - off[1]; Z = Z / s[2] - off[2]; if (a) { const t = X * c + Y * sn; Y = Y * c - X * sn; X = t; } X = X * fx - at[0]; Y = Y * fy - at[1]; Z -= at[2]; return (M ? g.d(M[0] * X + M[3] * Y + M[6] * Z, M[1] * X + M[4] * Y + M[7] * Z, M[2] * X + M[5] * Y + M[8] * Z) : g.d(X, Y, Z)) * ms; };
       const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
       for (let i = 0; i < 8; i++) { let x = i & 1 ? g.hi[0] : g.lo[0], y = i & 2 ? g.hi[1] : g.lo[1], z = i & 4 ? g.hi[2] : g.lo[2]; if (M) [x, y, z] = [M[0] * x + M[1] * y + M[2] * z, M[3] * x + M[4] * y + M[5] * z, M[6] * x + M[7] * y + M[8] * z]; x = (x + at[0]) * fx; y = (y + at[1]) * fy; z += at[2]; let q = [(x * c - y * sn + off[0]) * s[0], (x * sn + y * c + off[1]) * s[1], (z + off[2]) * s[2]]; if (tu) q = [tu[0] * q[0] + tu[1] * q[1] + tu[2] * q[2], tu[3] * q[0] + tu[4] * q[1] + tu[5] * q[2], tu[6] * q[0] + tu[7] * q[1] + tu[8] * q[2]]; for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], q[k]); hi[k] = Math.max(hi[k], q[k]); } }
-      if (out.length < 1400) out.push({ d, lo, hi, cut: !!p.cut, blend: (p.blend || 0) * ms, color: p.color || "", idx, name: p.name || "", exact: [...(p.rot || []), ...(spec.turn || []), (a * 180) / Math.PI].every((v) => Math.abs(v / 90 - Math.round(v / 90)) < 1e-6) });
+      if (out.length < 1400) out.push({ d, lo, hi, cut: !!p.cut, blend: (p.blend || 0) * ms, color: p.color || "", ...(mal ? { mal } : {}), idx, name: p.name || "", exact: [...(p.rot || []), ...(spec.turn || []), (a * 180) / Math.PI].every((v) => Math.abs(v / 90 - Math.round(v / 90)) < 1e-6) });
     }
   });
   if (spec.efter) out.push(...compile({ parts: spec.efter }, field).map((b) => ({ ...b, idx: -1 })));   // snit og stifthuller, målt på den færdige model
@@ -206,7 +208,7 @@ export function meshForm(spec, { res = 96, field, bed = !spec.efter, ao = false,
   for (let i = 0; i < Q; i++) { const [a, b, c, d] = [ix.get(quads[i * 4]), ix.get(quads[i * 4 + 1]), ix.get(quads[i * 4 + 2]), ix.get(quads[i * 4 + 3])]; tri.set(d2(a, c) <= d2(b, d) ? [a, b, c, a, c, d] : [a, b, d, b, c, d], i * 6); }
   // farven kommer fra den del, der er tættest på
   const T = tri.length / 3, col = new Array(T), own = new Int16Array(T).fill(-1);   // own = nummeret på den del, trekanten hører til
-  for (let i = 0; i < T; i++) { const [a, b, c] = [tri[i * 3] * 3, tri[i * 3 + 1] * 3, tri[i * 3 + 2] * 3], x = (pos[a] + pos[b] + pos[c]) / 3, y = (pos[a + 1] + pos[b + 1] + pos[c + 1]) / 3, z = (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3, near = (listAt(Math.floor((x - lo[0]) / h), Math.floor((y - lo[1]) / h), Math.floor((z - lo[2]) / h)) || B); let m = Infinity, w = null; for (const q of near) { if (q.cut) continue; const v = Math.abs(q.d(x, y, z)); if (v < m - 1e-4) { m = v; w = q; } } for (const q of near) { if (!q.cut || !q.color) continue; const v = Math.abs(q.d(x, y, z)); if (v < m - h * 0.25) { m = v; w = q; } } col[i] = w?.color || color; own[i] = w ? w.idx : -1; }
+  for (let i = 0; i < T; i++) { const [a, b, c] = [tri[i * 3] * 3, tri[i * 3 + 1] * 3, tri[i * 3 + 2] * 3], x = (pos[a] + pos[b] + pos[c]) / 3, y = (pos[a + 1] + pos[b + 1] + pos[c + 1]) / 3, z = (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3, near = (listAt(Math.floor((x - lo[0]) / h), Math.floor((y - lo[1]) / h), Math.floor((z - lo[2]) / h)) || B); let m = Infinity, w = null; for (const q of near) { if (q.cut) continue; const v = Math.abs(q.d(x, y, z)); if (v < m - 1e-4) { m = v; w = q; } } for (const q of near) { if (!q.cut || !q.color) continue; const v = Math.abs(q.d(x, y, z)); if (v < m - h * 0.25) { m = v; w = q; } } col[i] = w?.mal && !w.cut ? w.mal(x, y, z) : w?.color || color; own[i] = w ? w.idx : -1; }
   let skygge = null; if (ao) { // kroge og fuger bliver mørkere, så detaljerne kan ses: hvor langt er der til noget andet, lige uden for fladen?
     skygge = new Float32Array(n).fill(1); const N0 = new Float32Array(n * 3); for (let i = 0; i < tri.length; i += 3) { const a = tri[i] * 3, b = tri[i + 1] * 3, c = tri[i + 2] * 3, ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2], X = uy * vz - uz * vy, Y = uz * vx - ux * vz, Z = ux * vy - uy * vx; for (const q of [a, b, c]) { N0[q] += X; N0[q + 1] += Y; N0[q + 2] += Z; } }
     const S = [big * 0.007, big * 0.02, big * 0.045]; for (let i = 0; i < n; i++) { const o = i * 3, l = L3(N0[o], N0[o + 1], N0[o + 2]) || 1, L = listAt(Math.floor((pos[o] - lo[0]) / h), Math.floor((pos[o + 1] - lo[1]) / h), Math.floor((pos[o + 2] - lo[2]) / h)) || B; let m = 0; for (let k = 0; k < 3; k++) { const s = S[k], v = dist(L, pos[o] + (N0[o] / l) * s, pos[o + 1] + (N0[o + 1] / l) * s, pos[o + 2] + (N0[o + 2] / l) * s); m += Math.max(0, Math.min(1, 1 - v / (s * 0.62))) * [0.42, 0.33, 0.25][k]; } skygge[i] = 1 - 0.72 * m; }
