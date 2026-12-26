@@ -86,6 +86,9 @@ body[data-tab="print3d"] #view { animation: none; }
 .p3-felt .p3-plus > div { left: 0; right: auto; bottom: 48px; min-width: 210px; }
 .p3-bud { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 9px; width: 100%; margin-top: 4px; } .p3-m:has(.p3-bud) { max-width: 100%; width: 100%; } .p3-bud button { display: grid; gap: 1px; padding: 0 0 4px; border: 0; background: none; text-align: left; min-width: 0; } .p3-bud img { width: 100%; aspect-ratio: 1; border-radius: 13px; margin-bottom: 4px; } .p3-bud button:hover img { outline: 2px solid var(--accent); } .p3-bud span { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .p3-bud small { color: var(--muted); font-size: 12.5px; }
 
+.p3-pen .p3-seg { padding: 0; background: none; } .p3-pen .p3-seg button { padding: 0 11px; } .p3-pen [data-pen="spejl"][aria-pressed="true"] { color: var(--brass); } .p3-pen { padding: 4px 5px; }
+.p3-plus hr { width: 100%; margin: 5px 0; border: 0; border-top: 1px solid var(--line); } .p3-plus > div small { padding: 4px 12px; color: var(--muted); font-size: 12.5px; } .p3-plus [data-niveau][aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+
 /* Dele, mål, print og samling */
 .p3-ant { display: flex; align-items: center; gap: 4px; margin-bottom: 10px; } .p3-ant span { flex: 1; color: var(--text-dim); } .p3-ant .p3-ib { background: var(--panel3); } .p3-app .p3-ant input { width: 62px; min-height: 40px; margin: 0; padding: 0; text-align: center; border: 0; border-radius: 11px; background: var(--panel3); color: var(--text); font-size: 16px; font-variant-numeric: tabular-nums; appearance: textfield; -moz-appearance: textfield; } .p3-ant input::-webkit-inner-spin-button { display: none; }
 .p3-fx { flex: none; display: grid; gap: 6px; max-width: 46%; }

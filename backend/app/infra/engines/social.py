@@ -21,7 +21,7 @@ from app.infra import runtime as R
 from app.infra.registry import TaskContext, handler
 
 GRAPH = "https://graph.facebook.com/v25.0"
-LINKEDIN_VERSION = "202511"
+LINKEDIN_VERSION = "202605"             # LinkedIn stopper en version efter et år
 
 
 @dataclass(frozen=True)
@@ -44,8 +44,8 @@ PLATFORMS: dict[str, Platform] = {
     "instagram": Platform("instagram", "Instagram", False, True, True, True, 2200, "token", ("ig_user_id",),
                           "Professionel konto (business/creator). Billede/video skal ligge på en offentlig adresse. "
                           "Meta begrænser antal API-opslag pr. døgn (se content_publishing_limit). Kun tekst er ikke muligt."),
-    "linkedin": Platform("linkedin", "LinkedIn", True, False, False, False, 3000, "token", ("author_urn",),
-                         "Produktet 'Share on LinkedIn' (w_member_social) på din egen LinkedIn-app. Denne version sender tekst og links."),
+    "linkedin": Platform("linkedin", "LinkedIn", True, True, False, False, 3000, "token", ("author_urn",),
+                         "Produktet 'Share on LinkedIn' (w_member_social) på din egen LinkedIn-app. Denne version sender tekst, links og ét billede (PNG, JPEG eller WebP)."),
     "youtube": Platform("youtube", "YouTube", False, False, True, False, 5000, "google", (),
                         "YouTube Data API. Videoer fra ikke-verificerede API-projekter er låst til 'privat', indtil projektet er godkendt "
                         "(audit). Upload har sin egen daglige kvote."),
@@ -219,12 +219,91 @@ async def _instagram(acc: dict, text: str, media: list[dict]) -> dict:
     return {"external_id": r.json().get("id", ""), "url": ""}
 
 
+LINKEDIN_HEADERS = {"LinkedIn-Version": LINKEDIN_VERSION, "X-Restli-Protocol-Version": "2.0.0"}
+
+
+def linkedin_text(text: str) -> str:
+    """LinkedIn klipper et opslag over ved parenteser og andre tegn, der ikke er skrevet med \\ foran. Hashtags får lov at virke. Ren funktion."""
+    return re.sub(r"[\\|{}@\[\]()<>*_~]|#(?!\w)", lambda m: "\\" + m.group(0), text or "")
+
+
+def linkedin_picture(raw: bytes) -> tuple[bytes, str]:
+    """LinkedIn tager kun JPEG og PNG (og GIF). Andre formater laves om til JPEG. Ren funktion."""
+    import io
+
+    from PIL import Image
+    if raw.startswith(b"\x89PNG"):
+        return raw, "image/png"
+    if raw.startswith(b"\xff\xd8\xff"):
+        return raw, "image/jpeg"
+    try:
+        out = io.BytesIO()
+        Image.open(io.BytesIO(raw)).convert("RGB").save(out, "JPEG", quality=92)
+    except Exception as e:  # noqa: BLE001 – ukendt format, beskadiget eller urimeligt stort
+        raise R.PermanentError("Billedet kunne ikke læses. Brug PNG, JPEG eller WebP.") from e
+    return out.getvalue(), "image/jpeg"
+
+
+async def linkedin_image(token: str, owner: str, m: dict) -> str:
+    """Læg billedet hos LinkedIn. → urn:li:image:… Intet er udgivet endnu, så en fejl her må gerne prøves igen."""
+    from pathlib import Path
+
+    from app.core.netsafe import assert_public_url
+    try:
+        if m.get("path"):
+            raw = Path(m["path"]).read_bytes()
+        else:
+            await assert_public_url(m["url"], schemes=("https",))
+            r = await _http("GET", m["url"])
+            if r.status_code >= 300:
+                raise R.PermanentError(f"Billedet kunne ikke hentes ({r.status_code})")
+            raw = r.content
+        if len(raw) > 20_000_000:
+            raise R.PermanentError("Billedet fylder mere end 20 MB")
+        data, mime = linkedin_picture(raw)
+        r = await _http("POST", "https://api.linkedin.com/rest/images?action=initializeUpload", token=token, headers=LINKEDIN_HEADERS,
+                        json={"initializeUploadRequest": {"owner": owner}})
+        if r.status_code >= 300:
+            raise publish_error(r.status_code, r.text, sent=False)
+        v = r.json()["value"]
+        r = await _http("PUT", v["uploadUrl"], token=token, content=data, headers={"Content-Type": mime})
+        if r.status_code >= 300:
+            raise publish_error(r.status_code, r.text, sent=False)
+        return v["image"]
+    except R.Uncertain as e:
+        raise R.TaskError("LinkedIn svarede ikke, da billedet blev sendt. Intet er udgivet.") from e
+    except (PermissionError, OSError, KeyError) as e:
+        raise R.PermanentError(f"Billedet kunne ikke sendes til LinkedIn: {e}") from e
+
+
+async def _link_card(text: str) -> dict | None:
+    """LinkedIn henter ikke selv titlen på et link. Den læses fra siden, så opslaget får et rigtigt kort. Kan den ikke læses, står linket bare i teksten."""
+    from app.services.seo import analyze_html, fetch_html
+    m = re.search(r"https://[^\s<>\"')\]]+", text)
+    if not m:
+        return None
+    url = m.group(0).rstrip(".,!?:;")
+    try:
+        page, _, info = await fetch_html(url)
+        facts = analyze_html(page, url).facts
+    except Exception:  # noqa: BLE001 – kortet er pynt; opslaget skal ud alligevel
+        return None
+    if info["status"] >= 300 or not facts["title"]:
+        return None
+    return {"source": url, "title": facts["title"][:400], **({"description": facts["description"][:4000]} if facts["description"] else {})}
+
+
 async def _linkedin(acc: dict, text: str, media: list[dict]) -> dict:
-    body = {"author": acc["author_urn"], "commentary": text, "visibility": "PUBLIC",
+    img = next((m for m in media if m.get("kind") == "image"), None)
+    if img:
+        content = {"media": {"id": await linkedin_image(acc["token"], acc["author_urn"], img)}}
+    else:
+        content = {"article": card} if (card := await _link_card(text)) else None
+    body = {"author": acc["author_urn"], "commentary": linkedin_text(text), **({"content": content} if content else {}), "visibility": "PUBLIC",
             "distribution": {"feedDistribution": "MAIN_FEED", "targetEntities": [], "thirdPartyDistributionChannels": []},
             "lifecycleState": "PUBLISHED", "isReshareDisabledByAuthor": False}
     r = await _http("POST", "https://api.linkedin.com/rest/posts", token=acc["token"], json=body,
-                    headers={"LinkedIn-Version": LINKEDIN_VERSION, "X-Restli-Protocol-Version": "2.0.0"})
+                    headers=LINKEDIN_HEADERS)
     if r.status_code >= 300:
         raise publish_error(r.status_code, r.text, sent=True)
     urn = r.headers.get("x-restli-id", "")

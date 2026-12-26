@@ -50,6 +50,8 @@ async def run(p, name, viewport, touch):
         if fejl["n"] and ("3D-modellør" in s): fejl["n"] -= 1; ai.append("fejl"); return await route.fulfill(status=400, headers={"content-type": "application/json", "access-control-allow-origin": "*"}, body='{"error":"Modellen er optaget"}')
         if "dygtig 3D-modellør" in s:
             if "Se den efter" in u: ai.append("finpuds"); assert "din egen model" in u and "data:image/jpeg" in u, u[:200]; out = json.dumps({"add": [{"name": "pande", "type": "ball", "size": [16, 8, 8], "at": [0, -13, 55], "color": "#6b4a2f"}], "svar": "Flere detaljer"})
+            elif "Arbejd KUN" in u: assert "data:image/jpeg" in u; ai.append("område"); out = json.dumps({"add": [{"name": "detalje", "type": "ball", "size": [5, 5, 5], "at": [0, -18, 30], "row": [2, 6, 0, 0], "color": "#ffd23f"}]})
+            elif "Giv de store dele" in u: ai.append("flader"); out = json.dumps({"update": [{"i": 0, "overflade": "fjer", "dybde": 0.8, "moenster": 6}]})
             elif "hat på" in u: ai.append("ret"); out = json.dumps({"add": [{"name": "hat", "type": "cyl", "r": 12, "h": 14, "at": [0, 0, 63], "color": "#22252a"}], "svar": "Uglen har fået hat på"}, ensure_ascii=False)
             else: ai.append("billede" if "data:image/jpeg" in u else "ny"); assert "Printer:" in u, u[:300]; out = json.dumps(UGLE, ensure_ascii=False)
         elif "ekspert i 3D-print" in s: ai.append("svar"); out = "Nej, PLA bliver blød. Brug PETG."
@@ -84,12 +86,19 @@ async def run(p, name, viewport, touch):
     assert "PETG" in await say("kan den tåle opvaskemaskinen?") and ai == ["svar"], ai
     # 3 – AI'en bygger
     t = await say("lav en ugle"); assert ai[-2:] == ["ny", "finpuds"], ai; assert await P("s.doc.navn") == "Ugle" and await P("s.doc.spec.parts.length") == 9; assert "hat" in await say("sæt en hat på den"); await fin(); await shot("2-ugle")
+    n = await P("s.doc.spec.parts.length"); await say("gør den mere detaljeret"); assert ai[-4:] == ["område"] * 3 + ["flader"], ai; assert await P("s.doc.spec.parts.length") == n + 3 and await P("s.doc.spec.parts[0].overflade") == "fjer"; await fin(); await shot("2b-detaljer")
+    # form med fingeren: byg på og grav, og fortryd igen
+    await page.click('[data-pen="aabn"]'); q = await page.evaluate("(() => { const r = document.querySelector('.p3-gl').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()"); await inden_for("#p3PenR")
+    for k in ("paa", "grav"):
+        await page.click(f'[data-pen="{k}"]'); await page.mouse.move(q[0], q[1]); await page.mouse.down(); await page.mouse.move(q[0] + 8, q[1] + 6, steps=4); await page.mouse.up(); await page.wait_for_timeout(300); await fin()
+    assert await P("s.doc.spec.parts.slice(-2).map((p) => p.type + (p.cut ? '-' : '+')).join()") == "tube+,tube-"; await page.click('[data-pen="luk"]'); await page.click('[data-a="fortryd"]'); await page.click('[data-a="fortryd"]'); assert await P("s.doc.spec.parts.length") == n + 3
     # 4 – tryk på en del, ret den, træk den, slet den
-    r = await page.evaluate("(() => { const r = document.querySelector('.p3-gl').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.height]; })()")
+    r = await page.evaluate("(() => { const r = document.querySelector('.p3-gl').getBoundingClientRect(); return [r.x + r.width / 2 + r.height * 0.06, r.y + r.height * 0.535, r.height]; })()")
     await page.mouse.click(r[0], r[1]); await page.wait_for_selector("#p3Valgt:not([hidden])", timeout=8000); navn = await page.inner_text("#p3Valgt b"); await shot("3-valgt"); await inden_for('#p3Valgt [data-gør="slet"]')
     i = await page.evaluate("async () => { const s = (await import('./core.js')).state.settings.print3d; return s.doc.spec.parts.findIndex((p) => p.name === document.querySelector('#p3Valgt b').textContent.toLowerCase()); }"); assert i >= 0, navn
     await say("gør den lilla"); assert await P(f"s.doc.spec.parts[{i}].color") == "#8a4fc0"; at = await P(f"s.doc.spec.parts[{i}].at"); await fin(); await page.wait_for_timeout(500)
     await page.mouse.move(r[0], r[1]); await page.mouse.down(); await page.mouse.move(r[0], r[1] - 20, steps=4); await page.mouse.move(r[0], r[1] - 45, steps=4); await page.mouse.up(); await page.wait_for_timeout(400); ny = await P(f"s.doc.spec.parts[{i}].at"); assert ny[2] > at[2] + 3 and ny[0:2] != None, (at, ny)
+    await fane("dele"); await page.select_option("[data-fl]", "pels"); assert await P(f"s.doc.spec.parts[{i}].overflade") == "pels"; await fane("chat"); await fin()
     n = await P("s.doc.spec.parts.length"); await page.click('#p3Valgt [data-gør="slet"]'); assert await P("s.doc.spec.parts.length") == n - 1 and not await page.is_visible("#p3Valgt"); await page.click('[data-a="fortryd"]'); assert await P("s.doc.spec.parts.length") == n
     # 5 – skabelon, hul, lag, støtte, tjek og filer
     await fane("samling"); await page.click("[data-skab=beslag]"); await page.wait_for_selector('[data-sk="l"]'); await page.fill('[data-sk="l"]', "60"); await page.press('[data-sk="l"]', "Tab"); await page.wait_for_timeout(300); assert await P("s.doc.spec.skab.v.l") == 60; await fin(); await shot("4-beslag")

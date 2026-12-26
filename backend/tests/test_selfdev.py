@@ -178,6 +178,8 @@ class Fake:
             ref = params.get("ref", "main")
             sha = R["refs"].get(ref, ref)
             return self.trees[self.commits[sha]["tree"]][rest.removeprefix("contents/")]
+        if rest.startswith("commits?"):
+            return [{"sha": R["refs"]["main"]}]
         if rest.startswith("compare/"):
             a, b = rest.removeprefix("compare/").split("...")
             sha = lambda x: R["refs"].get(x, x)  # noqa: E731
@@ -744,3 +746,18 @@ async def test_publish_merges_newer_main_in_the_same_tap(fake):
         assert (await sd.merge(None, b))["merged"] and fake.merged == [1] and len(seen) == 1
     finally:
         sd._merge_by_hand = orig
+
+
+@pytest.mark.asyncio
+async def test_auto_does_not_blame_itself_for_a_broken_main(auto):
+    m, box = auto.auto, auto.box
+    box["st"]["wishes"] = ["Et ønske her"]
+    auto.replies += CHANGE
+    await m.step(DB())
+    box["st"]["current"]["reviewed"] = True
+    b = box["st"]["current"]["branch"]
+    green(auto, b, "failure")
+    green(auto, "main", "failure")
+    assert (await m.step(DB()))["did"] == "update" and box["st"]["current"]["fixes"] == 0 and "ikke “" in box["st"]["log"][0]["text"]
+    green(auto, "main")
+    assert await sd.failing_on_main(None, b) == []

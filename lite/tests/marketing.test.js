@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as M from "../marketing.js";
 import * as K from "../marketing-calendar.js";
 import * as C from "../marketing-connect.js";
-import { jumps, preview } from "../marketing-inbox.js";
+import { inboxView, jumps, preview } from "../marketing-inbox.js";
 import { flat, logo } from "../marketing-logo.js";
 import { headline } from "../marketing-views.js";
 import { readFileSync } from "node:fs";
@@ -114,4 +114,25 @@ test("genveje kommer kun af korte ord, og forhåndsvisningen kan ikke køre kode
   const html = preview({ platform: "instagram", body: "<script>x</script>", hashtags: "ren #hus", name: "<i>" });
   assert.ok(!html.includes("<script") && html.includes("#ren") && html.includes("Instagram kræver et billede"));
   assert.equal(preview({ platform: "wordpress", body: "x" }), "");
+});
+
+test("LinkedIn: kommentarer har deres egen app, og et nyt login fjerner ikke retten til dem", () => {
+  const acc = (fields) => ({ id: 1, platform: "linkedin", name: "Siden", status: "ok", error: "", fields });
+  const draw = (fields, login = { meta: true, linkedin: true, linkedin_community: false }, open = {}) => C.connectGrid({ open, biz: {} }, { login: { ...login, can_setup: true, redirect_uri: "https://api.test/cb" }, accounts: [{ platform: "linkedin", account: acc(fields) }] });
+  assert.match(draw({}), /data-do="login" data-id="linkedin_page">Log ind igen/);
+  assert.match(draw({ comments: true }), /data-do="login" data-id="linkedin_community">Log ind igen/);
+  assert.match(draw({}), /data-do="connect" data-id="linkedin_community"/);
+  assert.match(draw({}), /data-do="login" data-id="linkedin_ads"/);
+  assert.match(draw({}, undefined, { connect: "linkedin_community" }), /Community Management API/);
+  for (const s of C.SERVICES) if (s.app) assert.ok(C.SETUP[s.app], s.id);
+});
+
+test("indbakken: LinkedIn-kommentarer kan ikke skjules herfra", () => {
+  const c = (platform) => ({ id: 1, platform, author: "Et medlem på LinkedIn", text: "<b>Hej</b>", at: "2026-05-01T08:00:00Z", status: "new", status_name: "Ny", suggestion: "", reply: "", error: "", url: "", post_text: "" });
+  const draw = (p, fields) => inboxView({}, { inbox: { comments: [c(p)] }, accounts: [{ platform: p, account: { fields } }] });
+  assert.match(draw("facebook", {}), /Skjul kommentaren/);
+  assert.ok(!draw("linkedin", { comments: true }).includes("Skjul kommentaren"));
+  assert.match(draw("linkedin", { comments: true }), /Send svar/);
+  assert.match(draw("linkedin", {}), /Forbind konti/);
+  assert.ok(!draw("linkedin", { comments: true }).includes("<b>Hej</b>"));
 });

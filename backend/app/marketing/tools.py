@@ -198,6 +198,8 @@ async def _seo_fix(ctx, a, b):
         raise ValueError("Skriv den færdige rettelse")
     if i.key == "title" and not 10 <= len(fix) <= 70:
         raise ValueError("En sidetitel skal være på 10-70 tegn")
+    if i.key == "description" and not 70 <= len(fix) <= 160:
+        raise ValueError("En beskrivelse til Google skal være på 70-160 tegn. Skriv kun selve teksten.")
     i.fix = fix[:4000]
     await ctx.db.commit()
     return "Rettelsen er gemt som forslag. Den lægges først på siden, når brugeren har godkendt den."

@@ -144,7 +144,7 @@ export function symbolSVG(t, { sw = 14, cls = "it" } = {}) {
     case "egen": { const n = String(t.navn || "Egen").replace(/[&<>"]/g, ""), f = Math.min(d * 0.4, (w * 1.5) / Math.max(3, n.length)); s.push(R(-hw, -hd, w, d, 20), `<text x="0" y="${f * 0.35}" font-size="${f.toFixed(0)}" text-anchor="middle" stroke="none" fill="currentColor" font-family="Inter, Arial, sans-serif">${n}</text>`); break; }
     default: s.push(R(-hw, -hd, w, d, 30));
   }
-  return `<g class="${cls}" data-item="${t.id}" transform="translate(${t.x} ${-t.y}) rotate(${-(t.rot || 0)})" stroke-width="${sw}">${s.join("")}</g>`;
+  return `<g class="${cls}" data-item="${t.id}" data-t="${t.type}" transform="translate(${t.x} ${-t.y}) rotate(${-(t.rot || 0)})" stroke-width="${sw}">${s.join("")}</g>`;
 }
 
 /** Automatisk møblering ud fra rummenes navne (rum fundet med detectRooms). Eksisterende møbler bevares. */

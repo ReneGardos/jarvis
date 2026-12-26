@@ -20,6 +20,9 @@ async def run(b, name, w, h, touch):
     # Tegninger åbner som oversigt, og alle miniaturer er rigtige billeder
     await tryk(".ws-modes [data-mode='docs']"); assert await pane() == "docs0"; n = await page.locator(".nv-kort").count(); assert n >= 7
     await page.wait_for_function("n => document.querySelectorAll('#cadDocs .nv-ark.klar').length === n", arg=n, timeout=60000); await page.wait_for_timeout(350); await shot("tegninger")
+    for _ in range(25):   # markøren glider; på en langsom maskine tager det længere end de 280 ms
+        if await ev("document.querySelector('.nv-flyt').getAnimations().length") == 0: break
+        await page.wait_for_timeout(200)
     m = await ev("(() => { const a = document.querySelector('.nv-flyt').getBoundingClientRect(), b = document.querySelector('.ws-modes [aria-selected=true]').getBoundingClientRect(); return Math.abs(a.left - b.left) + Math.abs(a.width - b.width) + Math.abs(a.top - b.top); })()"); assert m < 3, (name, "markøren sidder forkert", m)
     await tryk(".nv-kort[data-til='facader']"); assert await pane() == "facader"; await page.wait_for_timeout(300)
     if not bred:
@@ -37,6 +40,19 @@ async def run(b, name, w, h, touch):
     await soeg("versioner"); await page.keyboard.press("Enter"); await page.wait_for_selector(".cad-ov, .cad-ovbox", timeout=5000); await page.keyboard.press("Escape"); await ev("document.querySelectorAll('.cad-ov').forEach(e => e.remove())")
     await ev("window.__sendt = null; document.querySelector('#cadAsk').onsubmit = (e) => { e.preventDefault(); window.__sendt = document.querySelector('#cadPrompt').value; }; 0"); await soeg("gør stuen større"); assert "Bed Jarvis" in await page.locator(".nv-x").first.inner_text(); await shot("besked"); await page.keyboard.press("Enter"); assert await ev("window.__sendt") == "gør stuen større"
     if not touch: await page.keyboard.press("Control+k"); await page.wait_for_selector(".nv-p"); await page.keyboard.press("Escape"); await page.wait_for_timeout(250)
+    # Hvor meget der står på planen, og 3D i hjørnet
+    synlig = lambda s: ev("(s) => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0; }", s)
+    await ev("document.querySelector(\"[data-pv='alt']\").click()"); await page.wait_for_timeout(150); assert await synlig(".pe-axb") and await synlig(".pe-dimtxt"); await ev("document.querySelector(\"[data-pv='enkel']\").click()"); await page.wait_for_timeout(300); assert not await synlig(".pe-dimtxt") and not await synlig(".pe-axb") and await synlig(".pe-label"), (name, "enkel plan")
+    if touch and w < 700: assert not await synlig("#view3d"); await tryk(".pip-paa")
+    await page.wait_for_function("(() => { const c = document.querySelector('#view3d canvas'); return c && c.getBoundingClientRect().width > 100 && c.getBoundingClientRect().width < 300; })()", timeout=30000); await page.wait_for_timeout(600); await shot("hjoerne")
+    # Projektets forside: billedet af huset, næste skridt og rumfordeling. Bagefter er 3D gemt igen
+    await ev("document.querySelector('.ws-sub [data-pane=proj0]').click()"); await page.wait_for_selector(".tvis-bil.klar", timeout=60000); await page.wait_for_timeout(900); await shot("forside"); assert await page.locator(".tvis-sk li").count() >= 5 and await page.locator(".tvis-ring").count() == 2; assert await ev("document.querySelector('[data-p=\"3d\"]').hidden"), (name, "3D blev stående fremme")
+    # Fremvisning: alle sider fylder skærmen, og Escape lukker
+    await tryk(".tvis-kn [data-vis]"); await page.wait_for_selector(".tvis-bj", timeout=90000); n = await page.locator(".tvis-side").count(); assert n == 6, (name, "sider", n)
+    br = await ev("[...document.querySelectorAll('.tvis-side')].map((e, i) => [Math.round(e.getBoundingClientRect().width), Math.round(e.offsetLeft - i * innerWidth), ...[...e.querySelectorAll('.fuld img')].map(q => Math.round(q.getBoundingClientRect().width / innerWidth * 10))])"); assert all(q[0] == w and q[1] == 0 and all(z >= 10 for z in q[2:]) for q in br), (name, "siderne fylder ikke", br)
+    await tryk(".tvis-bj [data-f='1']"); await page.wait_for_function("document.querySelector('.tvis-spor').scrollLeft > innerWidth * .9", timeout=8000); await shot("fremvis"); await page.keyboard.press("Escape"); await page.wait_for_timeout(200); assert await page.locator(".tvis-frem").count() == 0
+    # Stilkort: et billede af huset i hver stil
+    await tryk(".ws-modes [data-mode='build']"); await page.wait_for_function("(() => { const a = document.querySelectorAll('.ds-style'), b = document.querySelectorAll('.ds-style img'); return a.length > 4 && a.length === b.length; })()", timeout=60000); await shot("stil"); await tryk(".ws-modes [data-mode='plan']")
     # Mørkt papir huskes
     await ev("document.querySelector('.nv-papir').click()"); await ev("import('./app.js').then(m => m.go('chat'))"); await page.wait_for_timeout(300); await ev("import('./app.js').then(m => m.go('tegning'))"); await page.wait_for_selector(".pe-toolbar"); assert not await ev("document.querySelector('.cad-app').classList.contains('lys')"), (name, "valget af papir blev glemt")
     assert await smal() <= 0, (name, "vandret scroll"); assert not fejl, (name, fejl[:4]); await ctx.close(); print("OK", name)
