@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyLayout, moveTool, hideTool, showTool, makeShortcut, DOCK_CHOICES } from "../menu-layout.js";
+import { pinTeknik, applyLayout, moveTool, hideTool, showTool, makeShortcut, DOCK_CHOICES } from "../menu-layout.js";
 
 const D = [
   { cat: "Byggeri", items: [{ tool: "tegning", html: "T" }, { tool: "bolig", html: "B" }, { tool: "build", html: "Be" }] },
@@ -36,4 +36,15 @@ test("menu: egne genveje", () => {
   assert.throws(() => makeShortcut({ label: "X", kind: "url", value: "http://ikke-sikker.dk" }), /https/);
   assert.throws(() => makeShortcut({ label: "", kind: "ask", value: "x" }), /navn/);
   assert.ok(Object.keys(DOCK_CHOICES).length >= 6);
+});
+
+test("menu: Teknik får sin egen del én gang, også når man selv har indrettet menuen", () => {
+  const N = "Teknik og reparation", T = [{ cat: "Web og apps", items: [{ tool: "code", html: "" }] }, { cat: N, items: ["teknik", "teknikfejl", "teknikviden"].map((tool) => ({ tool, html: "" })) }, { cat: "Skab og undersøg", items: [{ tool: "intel", html: "" }] }];
+  const lay = { catOrder: ["Web og apps", "Skab og undersøg"], order: { "Skab og undersøg": ["teknik", "intel"] }, hidden: ["teknik"] };
+  assert.equal(pinTeknik(lay), true);
+  assert.deepEqual(applyLayout(T, lay).map((c) => [c.cat, c.items.length]), [["Web og apps", 1], [N, 3], ["Skab og undersøg", 1]]);
+  hideTool(lay, "teknikviden");
+  assert.equal(pinTeknik(lay), false);                       // derefter bestemmer brugeren selv
+  assert.equal(applyLayout(T, lay)[1].items.length, 2);
+  assert.ok(DOCK_CHOICES.teknik);
 });

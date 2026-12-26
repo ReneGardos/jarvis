@@ -1,11 +1,15 @@
 # Changelog
 
-## App v428 – Tegning: vælg stedet om huset, og tegn som en arkitekt
+## App v429 – Tegning: vælg stedet om huset, og tegn som en arkitekt
 - **Sted (ny knap i 3D):** vælg omgivelserne: Have, Luftfoto eller Frit. Luftfotoet lægges på jorden i rigtig størrelse, og træer sættes ind som et skøn.
 - **Kun grunden:** huset vises på sin egen udskårne grund, skåret efter skellet.
 - **Frit:** færdige steder (have, skov, mark, villavej, by og kyst), eller sæt selv træer, hæk, vej, sø, nabohuse, biler og personer ind. Tryk for at vælge, træk for at flytte.
 - **Tegningens udtryk:** Virkelig, Arkitektmodel i hvidt eller Streg med blyant og let farve.
 - **Dybde i materialerne:** fuger, tagsten, brædder og gulve har relief, og solen skinner ind gennem ruderne.
+
+## v428 – Teknik har fået sin egen del i menuen
+- **Teknik og reparation** ligger nu for sig selv øverst under Værktøjer på telefon, iPad og computer: "Undersøg ting", "Find en fejl" og "Mine ting". Har du selv indrettet menuen, flyttes den én gang.
+- "Find en fejl" går direkte til fejlfindingen på en ting, Jarvis kender. Teknik kan også vælges til bundlinjen (Tilpas menu).
 
 ## App v426 – Engineering Lab
 

@@ -8,13 +8,14 @@ import * as K from "./teknik.js";
 const FILES = ".pdf,.docx,.txt,.md,.csv,.xlsx,.step,.stp,.stl,.obj,.dxf,.ifc,.fcstd,.dwg";
 const MAX_FILE = 3.2e6, MAX_IMAGES = 8;
 const blank = () => ({ images: [], files: [], codes: [], transcript: "", text: "", maker: "", model: "" });
-let root = null, deps = { go() {}, transcribe: null }, S = { page: "home", id: 0, tab: "overblik", draft: blank(), view: null, open: null }, timer = 0, meta = null;
+let root = null, deps = { go() {}, transcribe: null }, S = { page: "home", mode: "", id: 0, tab: "overblik", draft: blank(), view: null, open: null }, timer = 0, meta = null;
 
 const get = (p) => api("/api/engineering" + p);
 const post = (p, body = {}, ms = 120000) => api("/api/engineering" + p, { method: "POST", body, timeoutMs: ms });
 const here = (el) => el?.isConnected;
 
-export function openTeknik(page, id) { S = { ...S, page, id, tab: "overblik", open: null }; }
+/** mode på forsiden: "" = undersøg, "fejl" = find en fejl, "viden" = det, Jarvis husker. */
+export function openTeknik(page, id, mode = "") { S = { ...S, page, id, mode, tab: "overblik", open: null }; }
 export async function renderTeknik(host, d = {}) {
   root = host; deps = { ...deps, ...d }; clearTimeout(timer);
   if (!isConnected()) { root.innerHTML = `<h2>Teknik</h2><div class="card"><p>Undersøgelser kører på Jarvis-serveren. Log ind først.</p><button class="btn" type="button" data-go-page="account">Gå til Konto</button></div>`; return; }
@@ -62,14 +63,14 @@ async function take(list, D, say) {
   say("");
 }
 
-function composer(el, { D, button, ask = true, onSend }) {
+function composer(el, { D, button, ask = true, hint = "Hvad er det? Hvordan virker den? Hvorfor larmer den?", onSend }) {
   const draw = () => {
     el.innerHTML = `<div class="tk-pick"><label class="btn tk-cam">${ic("eye", 20)}<span>Tag billede</span><input type="file" accept="image/*" capture="environment" data-in hidden></label>
       <label class="btn sub">${ic("image", 18)}<span>Billeder eller video</span><input type="file" accept="image/*,video/*" multiple data-in hidden></label>
       <label class="btn sub">${ic("clip", 18)}<span>Manual eller CAD</span><input type="file" accept="${FILES}" multiple data-in hidden></label></div>
       <p class="tk-say muted" role="status"></p>
       ${D.images.length || D.files.length || D.codes.length ? `<div class="tk-thumbs">${D.images.map((u, i) => `<span><img src="${u}" alt="Billede ${i + 1}"><button type="button" data-rmi="${i}" aria-label="Fjern billede ${i + 1}">×</button></span>`).join("")}${D.files.map((f, i) => `<span class="tk-file">${esc(f.name)}<button type="button" data-rmf="${i}" aria-label="Fjern ${esc(f.name)}">×</button></span>`).join("")}${D.codes.map((c) => `<span class="tk-file">Kode: ${esc(c.slice(0, 40))}</span>`).join("")}</div>` : ""}
-      ${ask ? `<div class="tk-ask"><textarea rows="2" data-text aria-label="Spørgsmål" placeholder="Hvad er det? Hvordan virker den? Hvorfor larmer den?">${esc(D.text)}</textarea>${deps.transcribe && globalThis.MediaRecorder ? `<button class="btn sub" type="button" data-mic aria-label="Tal i stedet for at skrive">${ic("mic", 20)}</button>` : ""}</div>` : ""}
+      ${ask ? `<div class="tk-ask"><textarea rows="2" data-text aria-label="Spørgsmål" placeholder="${esc(hint)}">${esc(D.text)}</textarea>${deps.transcribe && globalThis.MediaRecorder ? `<button class="btn sub" type="button" data-mic aria-label="Tal i stedet for at skrive">${ic("mic", 20)}</button>` : ""}</div>` : ""}
       <details class="tk-more"${D.maker || D.model ? " open" : ""}><summary>Jeg kender mærke eller model</summary><div class="tk-two"><label>Mærke<input data-maker maxlength="80" value="${esc(D.maker)}" autocomplete="off"></label><label>Model<input data-model maxlength="80" value="${esc(D.model)}" autocomplete="off" autocapitalize="characters"></label></div></details>
       <button class="btn tk-send" type="button" data-send>${button}</button>`;
     const say = (t) => { const s = $(".tk-say", el); if (s) s.textContent = t; $("[data-send]", el).disabled = !!t; };
@@ -97,16 +98,21 @@ async function talk(btn, say, done) {
 
 // ---------------- forsiden ----------------
 async function home(el) {
-  el.innerHTML = `<h2>Teknik</h2><div class="card tk-new"></div><div class="tk-lists"><p class="muted">Henter</p></div>`;
-  composer($(".tk-new", el), { D: S.draft, button: "Undersøg", onSend: async (body) => { const inv = await post("/investigations", body); S.draft = blank(); start(inv.id); nav("inv", inv.id); } });
+  const fejl = S.mode === "fejl", viden = S.mode === "viden";
+  const modes = [["", "Undersøg"], ["fejl", "Find en fejl"], ["viden", "Mine ting"]];
+  el.innerHTML = `<h2>Teknik</h2><nav class="tk-tabs" aria-label="Teknik">${modes.map(([k, l]) => `<button type="button" class="chip ${S.mode === k ? "on" : ""}" aria-pressed="${S.mode === k}" data-mode="${k}">${l}</button>`).join("")}</nav>
+    ${viden ? "" : `<div class="card tk-new"></div>`}<div class="tk-lists"><p class="muted">Henter</p></div>`;
+  $$("[data-mode]", el).forEach((b) => b.onclick = () => { const g = (k) => $(`.tk-new [data-${k}]`, el)?.value; S.draft.text = g("text") ?? S.draft.text; S.draft.maker = g("maker") ?? S.draft.maker; S.draft.model = g("model") ?? S.draft.model; nav("home", 0, { mode: b.dataset.mode }); });
+  if (!viden) composer($(".tk-new", el), { D: S.draft, button: fejl ? "Find fejlen" : "Undersøg", hint: fejl ? "Hvad er der galt? Skriv, hvad du ser, hører eller lugter" : undefined, onSend: async (body) => { if (fejl) body.question = `Fejl: ${body.question || "find ud af, hvad der er galt"}`; const inv = await post("/investigations", body); S.draft = blank(); start(inv.id); nav("inv", inv.id); } });
   let o, h; const lists = $(".tk-lists", el);   // svarer serveren ikke, bliver billeder og tekst ovenfor stående
   const load = async () => { try { [o, h] = await Promise.all([get("/overview"), get("/research-history")]); return true; } catch (e) { if (here(el)) { lists.innerHTML = `<p class="tk-warn">${esc(e.message || "Serveren svarer ikke")}</p><button class="btn sub sm" type="button" data-igen>Prøv igen</button>`; $("[data-igen]", lists).onclick = async () => { if (await load()) fill(); }; } return false; } };
   const fill = () => { if (!here(el)) return; meta = o;
   const objs = o.objects_list || [], invs = h.investigations || [];
   $(".tk-lists", el).innerHTML = objs.length || invs.length ? `<form class="tk-find" role="search"><input type="search" aria-label="Søg i det, Jarvis ved" placeholder="Søg i ${o.knowledge} oplysninger" maxlength="300"><button class="btn sub" type="submit">Søg</button></form><div class="tk-hits"></div>
-    ${objs.length ? `<h3>Det kender jeg</h3><div class="tk-grid">${objs.map((x) => K.rowHTML(x, "obj")).join("")}</div>` : ""}
-    ${invs.length ? `<h3>Undersøgelser</h3><div class="tk-grid">${invs.slice(0, 20).map((x) => K.rowHTML(x, "inv")).join("")}</div>` : ""}` : `<p class="muted tk-empty">Alt, du undersøger, bliver gemt her og kan åbnes på dine andre enheder.</p>`;
+    ${objs.length ? `<h3>${fejl ? "Eller vælg en ting, jeg kender" : "Det kender jeg"}</h3><div class="tk-grid">${objs.map((x) => K.rowHTML(x, "obj")).join("")}</div>` : ""}
+    ${invs.length ? `<h3>Undersøgelser</h3><div class="tk-grid">${invs.slice(0, 20).map((x) => K.rowHTML(x, "inv")).join("")}</div>` : ""}` : `<p class="muted tk-empty">${viden ? "Jeg har ikke undersøgt noget endnu. Tryk på Undersøg, og tag det første billede." : "Alt, du undersøger, bliver gemt her og kan åbnes på dine andre enheder."}</p>`;
   thumbs(el); rows(el);
+  if (fejl) $$("[data-obj]", lists).forEach((b) => b.onclick = () => nav("obj", +b.dataset.obj, { tab: "fejl" }));   // direkte til fejlfindingen
   const f = $(".tk-find", el); if (f) f.onsubmit = async (e) => {
     e.preventDefault(); const q = $("input", f).value.trim(), out = $(".tk-hits", el); if (q.length < 2) return out.replaceChildren(); out.innerHTML = `<p class="muted">Søger</p>`;
     try { const r = await get(`/knowledge?q=${encodeURIComponent(q)}`); out.innerHTML = r.results.length || r.objects.length ? `<div class="tk-grid">${r.objects.map((x) => K.rowHTML(x, "obj")).join("")}</div>${r.results.map((x) => `<div class="tk-hit"><button class="tk-link" type="button" data-obj="${x.object_id}">${esc(x.object)}${x.component ? `, ${esc(x.component)}` : ""}</button>${K.factHTML(x, { actions: false })}</div>`).join("")}` : `<p class="muted">Det ved jeg ikke noget om endnu.</p>`; rows(out); } catch (err) { out.innerHTML = `<p class="tk-warn">${esc(err.message)}</p>`; }
