@@ -82,7 +82,7 @@ async function labelPng(o) {
   return new Promise((r) => c.toBlob(r, "image/png"));
 }
 /** Telefonens Del-menu, når den findes (gem i Filer, print, send) – ellers almindelig download. */
-async function give(blob, name) { const f = new File([blob], name, { type: blob.type }); if (navigator.maxTouchPoints > 0 && navigator.canShare?.({ files: [f] })) { try { return await navigator.share({ files: [f] }); } catch (e) { if (e.name === "AbortError") return; } } download(name, blob); }
+export async function give(blob, name) { const f = new File([blob], name, { type: blob.type }); if (navigator.maxTouchPoints > 0 && navigator.canShare?.({ files: [f] })) { try { return await navigator.share({ files: [f] }); } catch (e) { if (e.name === "AbortError") return; } } download(name, blob); }
 export async function saveReport(o, c) { const { textPdf } = await import("./pdf.js"); await give(new Blob([textPdf({ title: o.owned?.nickname ? `${o.owned.nickname}: ${o.name}` : o.name, sub: `Rapport fra Jarvis, ${da(new Date().toISOString())}`, body: reportText(o, c), footer: "Lavet af Jarvis. Oplysninger om delene uden kilde er udeladt." })], { type: "application/pdf" }), `${fileName(o)}.pdf`); }
 export async function saveLabel(o) { await give(await labelPng(o), `${fileName(o)} mærkat.png`); }
 
