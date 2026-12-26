@@ -1672,7 +1672,7 @@ function build3d(THREE, host, m, quick) {
     else if (ter) { const fl = new THREE.Mesh(new THREE.PlaneGeometry(w0, d0), wood(THREE, { clippingPlanes: clips })); fl.rotation.x = -Math.PI / 2; fl.position.set(o.position.x, top + 3, o.position.z); fl.receiveShadow = true; fl.userData.deco = true; scene.add(fl); }
   }
   // Planlagte træer, bede og havebord (udeareal.js) – samme plads som på situationsplanen
-  const UDE = OBJ.erInde(m) ? { have: false } : udeplan(m);
+  const UDE = OBJ.erInde(m) || !medHave ? { have: false } : udeplan(m);
   if (UDE.have) {
     UDE.traeer.forEach((q, i) => { const t = tree(THREE, q.h, i + 1); t.position.set(q.x, -150, -q.y); scene.add(t); });
     const muld = mat(0x4a3b2c, { roughness: 1 }), FARVER = [0x8f9f78, 0x64823f, 0x8f7fb8, 0x7d9a55], bunker = FARVER.map(() => []);

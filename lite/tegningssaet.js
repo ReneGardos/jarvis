@@ -1,8 +1,9 @@
 // Tegningssæt: hele projektet på A3-ark i rigtig målestok med titelfelt, tegningsnumre og revisioner.
 // Hvert ark er en SVG i mm (viewBox 0 0 420 297) og kommer fra den samme model – så plan, facader, snit, skemaer og 3D altid passer sammen.
+import { udeplan } from "./udeareal.js";
 import { bounds, estimate, floorsOf, section, stacked, wallGeom } from "./cad.js";
 import { buildSummary, detailSectionSVG } from "./cad-build.js";
-import { detectRooms, outerBox, sheetSVG } from "./cad-plan.js";
+import { detectRooms, facadeProSVG, outerBox, sheetSVG } from "./cad-plan.js";
 import { openingSchedule } from "./cad-annot.js";
 import { designOf, facadeOf, coverOf, FRAMES, GLASS } from "./design.js";
 import { beregn, planBaerende } from "./ingenioer.js";
@@ -288,6 +289,8 @@ export function drawingSet(m, { date = new Date(), foto = [], images = true, kun
   const M = materials(m), pr = 38, rk = M.rows.map((r) => [r.gruppe, r.post, dk(r.mængde, 1), r.enhed, r.pris == null ? "–" : dk(r.pris, 0), r.beløb == null ? "–" : dk(r.beløb, 0), r.kilde + (r.egenPris ? " · egen pris" : "")]);
   for (let i = 0; i < rk.length; i += pr) { const last = i + pr >= rk.length, t = tabel(F.x, F.y + 2, [{ t: "Gruppe", w: 52 }, { t: "Materiale", w: 120 }, { t: "Mængde", w: 28, r: 1 }, { t: "Enhed", w: 18 }, { t: "Kr./enhed", w: 26, r: 1 }, { t: "Beløb kr.", w: 32, r: 1 }, { t: "Grundlag", w: 88 }], [...rk.slice(i, i + pr), ...(last ? [{ bold: true, c: ["", "Materialer i alt ekskl. moms (vejledende)", "", "", "", dk(M.total, 0), ""] }, { bold: true, c: ["", "Materialer i alt inkl. moms (vejledende)", "", "", "", dk(M.moms, 0), ""] }] : [])], { titel: "Materialeoversigt", rk: 5.1 }); add(`S-${String(3 + i / pr).padStart(2, "0")}`, "Materialeoversigt", t.svg); }
   // 3D
+  // Facaderne med have, træer og en person – til at vise huset frem. Målene står på A-2x
+  if (!kun && udeplan(m).have) { const p = placer(["south", "east", "north", "west"].map((s) => ({ svg: facadeProSVG(m, s), titel: { south: "Mod syd", east: "Mod øst", north: "Mod nord", west: "Mod vest" }[s] }))); if (p) add("V-02", "Facader med omgivelser", p.svg, p.skala); }
   if (images && !kun) add("V-01", "3D-visninger", billede("iso", F.x, F.y, F.w / 2 - 4, 112, "Fra syd") + billede("iso2", F.x + F.w / 2 + 4, F.y, F.w / 2 - 4, 112, "Fra nord") + billede("eks", F.x, F.y + 122, F.w / 2 - 4, F.h - 130, "Eksploderet: fundament, gulv, vægge, spær, tag") + `<g>${[`Facade: ${facadeOf(m)?.navn || "–"}`, `Tag: ${coverOf(m)?.navn || "–"}${m.roof?.type === "flat" ? "" : `, ${m.roof?.pitch ?? "–"}°`}`, `Bebygget areal: ${dk(bebygget(m))} m² (ydermål ${dk(ob.w / 1000, 2)} × ${dk(ob.d / 1000, 2)} m)`, "Billederne er tegnet direkte ud fra modellen – samme mål som på arkene."].map((t, i) => T(F.x + F.w / 2 + 6, F.y + 136 + i * 7, t, { size: 3.4 })).join("")}</g>`);
   foto.forEach((f, i) => add(`V-1${i}`, kort(f.titel || "Visualisering", 30), `<image ${f.href ? `href="${f.href}"` : `data-img="${f.navn}"`} x="${F.x}" y="${F.y}" width="${F.w}" height="${F.h}"/>`));
   { const ORD = "BAIKDSV", o = (a) => ORD.indexOf(a.nr[0]) * 1000 + parseInt(a.nr.slice(2), 10); A.sort((a, b) => o(a) - o(b) || a.nr.localeCompare(b.nr)); }

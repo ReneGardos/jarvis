@@ -40,7 +40,7 @@ test("huset ændres: haven følger med, og en tilbygning kommer ikke til at stå
 });
 test("tegningerne viser omgivelserne, og et hus uden have ser ud som før", () => {
   for (const m of HUSE) { const s = sitePlanSVG(m), f = facadeProSVG(m, "south"), p = sheetSVG(m); [s, f, p].forEach(nr); assert.match(s, /ude-trae/); assert.match(s, /ude-tag/); assert.match(s, /antaget udsnit/); assert.match(s, /Lærkebrædder/); assert.match(f, /ude-person/); assert.match(p, /ude-plan/); }
-  const D = demoHouse(); assert.doesNotMatch(sitePlanSVG(D) + facadeProSVG(D, "north") + sheetSVG(D), /ude-/); const S = drawingSet(HUSE[0]); assert.ok(S.ark.find((a) => a.nr === "A-01").svg.includes("ude-trae")); assert.ok(S.ark.some((a) => a.nr.startsWith("A-2") && a.svg.includes("ude-person")));
+  const D = demoHouse(); assert.doesNotMatch(sitePlanSVG(D) + facadeProSVG(D, "north") + sheetSVG(D), /ude-/); const S = drawingSet(HUSE[0]); assert.ok(S.ark.find((a) => a.nr === "A-01").svg.includes("ude-trae")); assert.ok(S.ark.some((a) => a.nr === "V-02" && a.svg.includes("ude-person")));
   for (const k of Object.keys(UDEMAT)) { nr(udePattern("x", k, true) + udePattern("x", k, false)); assert.ok(udePattern("x", k).includes("<pattern")); }
 });
 test("priser og møbler: valgt materiale styrer prisen, og havebordet står på terrassen", () => {

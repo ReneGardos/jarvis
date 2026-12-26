@@ -8,6 +8,8 @@
 - **Flere detaljer i rummene:** køkken med skuffer, ovn, kogeplade og forsænket vask, køkkenø med fronter, nyt bad, skabe med greb og nye spisebordsstole – også i 3D. På fotobillederne også indvendige døre med karm og greb, fodlister, vinduesplader, kontakter og pendler.
 - **Køkkenet fotograferes forfra**, og der hænger ikke længere overskabe foran et vindue.
 - **Rettet:** håndvask, toilet og skabe bliver flyttet, hvis de ville stå foran en dør, når Jarvis indretter – så længe der er plads i rummet.
+- **Hække** har finere løv på fotobillederne.
+- **Nyt ark V-02** i det fulde tegningssæt: facaderne med have, træer og en person.
 - **Plænen** har klipperetning, kløver og bellis. Skrå tage har rygning, og hoveddøren har trin og måtte.
 - **Funkis med rigtig tagkant:** facaden går helt op til en tynd, mørk kapsel – på billeder, i 3D, på facader og i snit.
 - **Træer og bede i 3D har rigtigt løv.** Om natten er der måneskin, så huset kan ses.
