@@ -1,6 +1,15 @@
 # Changelog
 
-## v413 – Udearealer i rigtige materialer og en bygningsingeniør
+## v415 – Mere virkelighedstro billeder, haver og tegninger
+
+- **Bedre lys på fotobillederne:** varmere sol, klarere farver og tættere på huset. Haver mod nord får lav aftensol i stedet for skygge.
+- **Rene ruder:** man ser spejling og rum uden prikker, også om aftenen.
+- **Funkis med rigtig tagkant:** facaden går helt op til en tynd, mørk kapsel – på billeder, i 3D, på facader og i snit.
+- **Træer og bede i 3D har rigtigt løv.** Om natten er der måneskin, så huset kan ses.
+- **Situationsplanen** har signaturer med materialer og arealer, målestok som streg og større tekst.
+- **Snittet** har større tekst og viser et træ og en person på 1,75 m.
+
+## v415 – Udearealer i rigtige materialer og en bygningsingeniør
 
 - **Udearealerne er en del af tegningen:** terrasse ud for stuen, indkørsel til garagen, sti til hoveddøren, bede og træer. De står samme sted på situationsplan, stueplan, facader, 3D og fotobilleder. Nye huse får dem med det samme. På et hus, du har tegnet: ⋯ → Tegn udearealerne, eller skriv "Tegn haven".
 - **Rigtige materialer:** lærk, hårdttræ, betonfliser, skifer, teglklinker, belægningssten, perlegrus og asfalt. Skriv fx "Lav terrassen i skifer" eller "Indkørsel med grus". Mønster, farve og pris følger med.
@@ -8,12 +17,23 @@
 - **Bygningsingeniør (Projekt → Ingeniør):** laster, spær, bjælkelag, bjælker over vinduer, ydervæg, fundament, forankring, stabilitet mod vind, varmetab og varmepumpe. Svaret står først, og alle mellemregninger kan foldes ud. Den viser også, hvilke vægge der bærer, og hvilken bjælke det cirka kræver at åbne dem. To nye ark i tegningssættet: K-30 og K-31.
 - Regnet med de danske nationale annekser fra 2024. Det er et overslag og ikke en statisk dokumentation. En ingeniør skal regne det efter.
 
-## v413 – Huse og fotobilleder som fra en rigtig arkitekt
+## v415 – Huse og fotobilleder som fra en rigtig arkitekt
 
 - **Fotobillederne har fået rigtige byggedetaljer:** tagrender og nedløb, underbeklædning, murstik over vinduerne, dybere vinduesfalse, udelampe ved døren og gardiner i stue og værelser. Mursten er brændt forskelligt, og facaden er mørkere nederst, hvor regnen sprøjter op.
 - **Nyt lys og ny have:** lavere sol, klarere himmel, blå time om aftenen, bede med planter, tætte træer med udskårne blade og et skel af træer i stedet for en flad horisont. Kameraet vælger den side af huset, der har dør og vinduer.
 - **Vinduerne sættes som af en arkitekt:** nye huse får store glaspartier i stuen, vinduer på linje og over hinanden, og ingen lange tomme mure ud for opholdsrum. På et hus, du har tegnet, kan du skrive "Gør facaden flottere" eller trykke på knappen under Fotorealistiske billeder. Du ser før og efter.
 - Billederne tager cirka dobbelt så lang tid at regne som før. Træer, bede og gardiner er pynt og står ikke på tegningerne.
+
+## v414 – Styring virker på flere enheder
+- **iPhone, iPad og Android:** Styring er prøvet i rigtig Safari og Chrome med rigtige tryk. På nogle Android-enheder kunne skærmen blive sort – det er rettet.
+- **Mac:** Dobbeltklik fra telefonen virker nu. Mangler Mac'en en tilladelse, siger appen præcis, hvad du skal slå til.
+- **Bedre besked:** Kan skærmen ikke vises, får du grunden i stedet for at vente. På en liggende tablet fylder skærmen ikke mere end vinduet.
+
+## App v413 – Tegning: trim, forlæng og hjørne på frie streger, og hele DXF-filen kommer med
+- **Trim** (Ret): tryk på det stykke af en streg eller firkant, der skal væk. Det klippes ved de nærmeste kryds med andre streger og vægge.
+- **Forlæng** (Ret, ny): tryk på enden af en streg, så går den lige ud til det første, den rammer.
+- **Hjørne** (Ret): tryk på to streger, så mødes de i ét punkt.
+- **DXF-import:** før kom kun væggene med. Nu kommer inventar, installationer, skrå streger, cirkler og buer med som frie streger på lag med samme navne som i filen. Mål og skravering springes over, og meget store filer skæres ved 1.500 dele.
 
 ## v412 – SUCCESS MARKETING: nyt design fra bunden
 
