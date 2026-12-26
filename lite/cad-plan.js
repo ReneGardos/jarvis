@@ -9,7 +9,8 @@ import { symbolSVG } from "./cad-items.js";
 import { sitePartsSVG, siteParts } from "./site-elements.js";
 import { axesOf, openingSchedule } from "./cad-annot.js";
 import { designOf, facadeOf, coverOf, facadePattern, coverPattern, windowPanes, rammeFarve, DOORS, WINDOWS } from "./design.js";
-import { detaljeFarve, detaljer2d, flader, gavlFlade, harPro, kanter2d, proOf, zoner } from "./design-pro.js";
+import { detaljeFarve, detaljer2d, flader, gavlFlade, harPro, kanter2d, proOf, vaegUdstyr, zoner } from "./design-pro.js";
+import { udstyr2d } from "./design-udstyr.js";
 
 export function detectRooms(m, cell = 50) {
   const ws = (m.walls || []).filter((w) => Math.hypot(w.x2 - w.x1, w.y2 - w.y1) > 1);
@@ -358,7 +359,7 @@ const SIDE_NAME = { south: "syd", north: "nord", east: "øst", west: "vest" };
  * døre, tag med tagsten/udhæng, tagrende og nedløb, koter og titel.
  */
 export const facadeProSVG = (m, side, o) => medNoter(facadeRaa(m, side, o), m, "f:" + side);
-function facadeRaa(m, side, { title, projekt = false, ren = false } = {}) {   // projekt: uden koter, mål og titel – dem sætter projekttegning.js selv
+function facadeRaa(m, side, { title, projekt = false, ren = false, nat = false } = {}) {   // nat: aften med lys i ruderne; projekt: uden koter, mål og titel – dem sætter projekttegning.js selv
   const m00 = m, pro = harPro(m) ? proOf(m) : null, fl = pro && flader(m); m = stacked(m); if (ren) projekt = true;   // ren: kun huset, til Design-fanen
   // Opstalt af 3D-modellen: hver ydervæg, gavl og tagflade projiceres ind på facadeplanet og tegnes bagfra og frem,
   // så en fløjs gavl står foran hovedhusets tag, og tage, der ligger bag, skjules. Virker for L-, T- og U-huse.
@@ -382,6 +383,7 @@ function facadeRaa(m, side, { title, projekt = false, ren = false } = {}) {   //
   const loop = extLoop(m), cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
   const inside = (x, y) => { if (!loop) return Math.hypot(x - cx, y - cy) < 1; let c = false; for (let k = 0, l = loop.length - 1; k < loop.length; l = k++) { const [xi, yi] = loop[k], [xj, yj] = loop[l]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
   let minU = Infinity, maxU = -Infinity, top = H;
+  const lysende = [], lamper = [];
   const axr = annexRects(m), extIdx = m00.walls?.map((w, i) => (w.type === "int" ? -1 : i)).filter((i) => i >= 0) || [];   // væggens nummer i den rigtige tegning (også når etagerne er stablet)
   for (const w of m.walls || []) {
     if (w.type === "int" && !w.facade) continue;
@@ -397,6 +399,7 @@ function facadeRaa(m, side, { title, projekt = false, ren = false } = {}) {   //
     const ua = V.u(...A), ub = V.u(...B), u0 = Math.min(ua, ub), u1 = Math.max(ua, ub), dd = V.d(...A);
     minU = Math.min(minU, u0); maxU = Math.max(maxU, u1);
     items.push({ d: dd, draw: () => {
+      for (let i = lysende.length - 1; i >= 0; i--) { const [x, z, a, h] = lysende[i]; if (x + a / 2 > u0 && x + a / 2 < u1 && z + h / 2 > z0w && z + h / 2 < z1w) lysende.splice(i, 1); }   // en fløj foran dækker ruden
       P.push(`<polygon points="${pts([[u0, z0w], [u0, z1w], [u1, z1w], [u1, z0w]])}" fill="${wallFill}" stroke="#1d1d1d" stroke-width="20"${w.phase === "ny" ? ' style="stroke:#c62828"' : ""}/>`);
       if (pro) { const Z = zoner(m00, side, z0w, z1w, fl); for (const z of Z) if (Z.length > 1 || z.F !== FC) P.push(`<polygon points="${pts([[u0, z.z0], [u0, z.z1], [u1, z.z1], [u1, z.z0]])}" fill="${fyld(z.F)}" stroke="#1d1d1d" stroke-width="${z.slags === "hoved" ? 12 : 14}"/>`); P.push(kanter2d(m00, u0, u1, z0w, z1w, pro)); }
       if (!w.facade) P.push(`<rect x="${(u0 - 20).toFixed(0)}" y="${Y(0)}" width="${(u1 - u0 + 40).toFixed(0)}" height="150" fill="${pro?.sokkel.farve || "#8c8e90"}" stroke="#1d1d1d" stroke-width="14"/>`);
@@ -404,10 +407,11 @@ function facadeRaa(m, side, { title, projekt = false, ren = false } = {}) {   //
     const uOf0 = (o) => V.u(w.x1 + g.ux * o.pos, w.y1 + g.uy * o.pos), wi = w.facade ? -1 : m === m00 ? m.walls.indexOf(w) : extIdx[m.walls.indexOf(w)] ?? -1;
     for (const [oi, o] of (w.openings || []).entries()) {
       const c0 = [w.x1 + g.ux * o.pos, w.y1 + g.uy * o.pos], uc = V.u(...c0);
-      const oo = { u: uc - o.width / 2, sill: o.sill || 0, w: o.width, h: o.height, type: o.type, style: o.style, key: wi >= 0 && !o.floor ? `${wi}:${oi}` : null };
+      const oo = { u: uc - o.width / 2, sill: o.sill || 0, w: o.width, h: o.height, type: o.type, style: o.style, key: wi >= 0 ? (o.floor ? `${wi}:${oi - w.openings.findIndex((q) => q.floor === o.floor)}:${o.floor}` : `${wi}:${oi}`) : null };
       if (pro) { const F = fl.sider[side], sam = w.openings.filter((q) => q !== o && (q.floor || 0) === (o.floor || 0)).map((q) => [uOf0(q) - q.width / 2, uOf0(q) + q.width / 2]), v = Math.max(-Infinity, ...sam.filter((q) => q[1] <= oo.u).map((q) => q[1])), h = Math.min(Infinity, ...sam.filter((q) => q[0] >= oo.u + oo.w).map((q) => q[0])), fri = [Number.isFinite(v) ? (oo.u - v) / 2 : oo.u - u0, Number.isFinite(h) ? (h - oo.u - oo.w) / 2 : u1 - oo.u - oo.w]; items.push({ d: dd - 4, draw: () => P.push(detaljer2d(m00, oo, F, fri, pro)) }); }
       items.push({ d: dd - 5, draw: () => drawOpening(oo) });
     }
+    if (pro && !w.facade) { const U = vaegUdstyr(m00, w, side, g.len, pro), toU = (u) => V.u(w.x1 + g.ux * u, w.y1 + g.uy * u); if (U.length) { items.push({ d: dd - 3, draw: () => P.push(udstyr2d(U.filter((k) => k.lag === "bag"), toU, fyld)) }, { d: dd - 6, draw: () => P.push(udstyr2d(U.filter((k) => k.lag !== "bag"), toU, fyld)) }); for (const k of U) if (k.slags === "lampe") lamper.push([toU(k.u), k.z + k.h / 2]); } }
   }
   // Gavle, tagflader og tagrender fra 3D-modellen
   const mesh = mesh3d(m), tv = roofThickness(m).v, tR = tv || 260;   // tagets tykkelse ligger oven på spærenes underside
@@ -451,6 +455,8 @@ function facadeRaa(m, side, { title, projekt = false, ren = false } = {}) {   //
   // Bagfra og frem
   items.sort((x, y) => y.d - x.d).forEach((it) => it.draw());
   if (flat && !mesh.groups.roof?.length) P.push(`<rect x="${minU - 300}" y="${Y(H + 400)}" width="${maxU - minU + 600}" height="400" fill="${roofFill}" stroke="#1d1d1d" stroke-width="18"/>`);
+  // Aften: mørke over det hele, varmt lys i ruderne og kegler fra lamperne
+  if (nat) { const x0 = minU - oh - 400, b2 = maxU - minU + 2 * oh + 800; defs.push(`<radialGradient id="${id}l"><stop offset="0" stop-color="#ffe2a0" stop-opacity=".95"/><stop offset="1" stop-color="#ffc766" stop-opacity="0"/></radialGradient>`); P.push(`<rect x="${x0}" y="${Y(top + 500)}" width="${b2}" height="${top + 900}" fill="#0d1838" opacity=".68" class="nat"/>`, ...lysende.map(([x, z, w, h]) => `<rect x="${x.toFixed(0)}" y="${Y(z + h).toFixed(0)}" width="${Math.max(0, w).toFixed(0)}" height="${Math.max(0, h).toFixed(0)}" fill="#ffd98a" opacity=".85"/>`), ...lamper.map(([u, z]) => `<ellipse cx="${u.toFixed(0)}" cy="${Y(z).toFixed(0)}" rx="520" ry="1050" fill="url(#${id}l)"/>`)); }
   // Koter
   const kx = maxU + oh + 900, kotes = [[-150, "Terræn"], [0, "Gulv"], [H, "Rem"], ...(top > H + 50 ? [[top, flat ? "Tag" : "Kip"]] : [])];
   if (!projekt) for (const [kz, label] of kotes) {
@@ -470,7 +476,7 @@ function facadeRaa(m, side, { title, projekt = false, ren = false } = {}) {   //
 
     const x = X(o.u), z0 = o.sill, w = o.w, h = o.h, fr = 70; if (o.key) P.push(`<g data-op="${o.key}">`);
     P.push(`<rect x="${x.toFixed(0)}" y="${Y(z0 + h).toFixed(0)}" width="${w}" height="${h}" fill="${frameC}" stroke="#1d1d1d" stroke-width="16"/>`);
-    const glass = (gx, gz, gw, gh) => P.push(`<rect x="${gx.toFixed(0)}" y="${Y(gz + gh).toFixed(0)}" width="${Math.max(0, gw).toFixed(0)}" height="${Math.max(0, gh).toFixed(0)}" fill="#bcd7ea" stroke="#1d1d1d" stroke-width="9"/>`,
+    const glass = (gx, gz, gw, gh) => lysende.push([gx, gz, gw, gh]) && P.push(`<rect x="${gx.toFixed(0)}" y="${Y(gz + gh).toFixed(0)}" width="${Math.max(0, gw).toFixed(0)}" height="${Math.max(0, gh).toFixed(0)}" fill="#bcd7ea" stroke="#1d1d1d" stroke-width="9"/>`,
       `<path d="M${(gx + gw * 0.15).toFixed(0)} ${Y(gz + gh - 150).toFixed(0)} L${(gx + gw * 0.45).toFixed(0)} ${Y(gz + gh - 450).toFixed(0)}" stroke="#fff" stroke-width="14" opacity=".7"/>`);
     if (o.type === "door") {
       const ds = DOORS[o.style || D.door] || DOORS.glas, leaves = ds.leaves || 1, lw2 = (w - 2 * fr) / leaves, leafC = ds.glass > 0.6 ? frameC : pro?.farver.doer || "#5a4632";

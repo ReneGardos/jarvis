@@ -28,7 +28,7 @@ import { duplicateProject, importBuilt, newId, openProjectsSheet, projectName, r
 import { addExtension, annexModel, buildGuide, mainModel, removeExtension, roofGroups } from "./ejendom.js";
 import { annexChecks } from "./cad-annot.js";
 import { designOf, facadeOf, coverOf, windowPanes, addonPlacements, applyDesign, rammeFarve, WINDOWS } from "./design.js";
-import { FACADE_GLSL, kasser3d, proOf, shaderData, detaljeFarve } from "./design-pro.js";
+import { FACADE_GLSL, krop, kasser3d, proOf, shaderData, detaljeFarve } from "./design-pro.js";
 import { finishPlan } from "./finish-ui.js";
 import { skarp } from "./cad-skarp.js";
 import { have } from "./cad-have.js";
@@ -1756,8 +1756,12 @@ function build3d(THREE, host, m, quick) {
       if (o.type !== "door" && sg) { const so = sg * (T / 2 + 30); box(o.width + 80, 30, 160, sillM, c[0] + g.nx * so, sill - 15, -(c[1] + g.ny * so), ang); }
     }
   }
+  const nummerskilt = (k) => { const c = document.createElement("canvas"); c.width = 260; c.height = 200; const x = c.getContext("2d"); x.fillStyle = k.farve; x.fillRect(0, 0, 260, 200); x.fillStyle = "#fff"; x.font = `700 ${k.tekst.length > 3 ? 95 : 130}px system-ui, sans-serif`; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(k.tekst, 130, 106); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const o = new THREE.Mesh(new THREE.PlaneGeometry(k.w, k.h), new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 })), ud = -k.sg * (k.d / 2 + 2); o.position.set(k.x + Math.sin(k.ang) * ud, k.y, k.z + Math.cos(k.ang) * ud); o.rotation.y = k.ang + (k.sg > 0 ? Math.PI : 0); scene.add(o); wallObjs.push(o); };
   // Facadedetaljer: indfatninger, skodder, stik, gesims og hjørnebrædder
-  try { const farver = new Map(); for (const k of kasser3d(m, outwardSign)) { if (!farver.has(k.farve)) farver.set(k.farve, mat(hexN(k.farve), { roughness: 0.75 })); const o = box(k.w, k.h, k.d, farver.get(k.farve), k.x, k.y, k.z, k.ang); if (k.slags !== "skodde") wallObjs.push(o); } } catch (e) { console.warn("facadedetaljer:", e); }
+  try { const farver = new Map(); const uds = new Map(); for (const k of kasser3d(m, outwardSign)) { if (k.udstyr) { const n = k.farve + (k.glas ? "g" : ""); if (!uds.has(n)) uds.set(n, []); uds.get(n).push(k); if (k.tekst) nummerskilt(k); continue; } if (!farver.has(k.farve)) farver.set(k.farve, mat(hexN(k.farve), { roughness: 0.75 })); const o = box(k.w, k.h, k.d, farver.get(k.farve), k.x, k.y, k.z, k.ang); if (k.slags !== "skodde") wallObjs.push(o); }
+    // Udstyret samles i ét net pr. farve, så mange små dele ikke gør visningen tung
+    for (const l of uds.values()) { const pos = []; for (const k of l) { const K = krop(k); for (const f of K.faces) for (let q = 2; q < f.length; q++) for (const i of [f[0], f[q - 1], f[q]]) pos.push(K.pts[i][0], K.pts[i][2], -K.pts[i][1]); } const [o] = addMesh(geomFrom(pos), mat(hexN(l[0].farve), l[0].glas ? { roughness: 0.1, transparent: true, opacity: 0.5 } : { roughness: 0.75, side: THREE.DoubleSide }), false); wallObjs.push(o); }
+  } catch (e) { console.warn("facadedetaljer:", e); }
   // Udhuse, garager og carporte fra luftfoto/kort – enkle klodser med fladt tag
   for (const u of m.site?.udhuse || []) {
     try {

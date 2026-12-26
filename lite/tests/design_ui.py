@@ -52,6 +52,24 @@ async def run(browser, name, w, h, touch):
     await page.fill("#dpOrd", "hvid puds, lærk i gavlen, sorte vinduer og sokkel på 30 cm"); await page.press("#dpOrd", "Enter"); await page.wait_for_timeout(1500)
     p = await page.evaluate(PRO); assert p["gavl"] == "trae_natur" and p["sokkel"]["h"] == 300 and "hjoerner" not in p, p
     assert "Gavl i lærk" in await page.locator(".dp-svar").inner_text(); await press("[data-dpside='east']"); await page.wait_for_timeout(500); await shot("ord")
+    # Nye idéer: seks ad gangen, låse og ønsker, og et tryk sætter designet på
+    await afsnit("Nye idéer"); await page.wait_for_selector("[data-dmide] svg"); assert await page.locator("[data-dmide]").count() == 6
+    foer = await page.locator("[data-dmide] > span:not(.dp-mini)").all_inner_texts(); await press("[data-dmny]"); await page.wait_for_timeout(900); efter = await page.locator("[data-dmide] > span:not(.dp-mini)").all_inner_texts(); assert not set(foer) & set(efter), (foer, efter)
+    await press("[data-dmlaas='tag']"); await page.wait_for_timeout(700); await page.select_option("[data-dmsel='oenske']", "nem"); await page.wait_for_timeout(900); assert len(set(t.split(" rammer")[0].split(" og ")[1].split(",")[0] for t in await page.locator("[data-dmide] > span:not(.dp-mini)").all_inner_texts())) == 1; await shot("ideer")
+    d0 = await page.evaluate("import('./core.js').then(m => JSON.stringify(m.state.settings.cadModel.design))"); await press("[data-dmide='0']"); await page.wait_for_timeout(1300); assert d0 != await page.evaluate("import('./core.js').then(m => JSON.stringify(m.state.settings.cadModel.design))"); await shot("ide-sat")
+    # Vurdering: point, rettelse i ét tryk og 50 år
+    await page.evaluate("import('./core.js').then(async (c) => { const D = await import('./design.js'), P = await import('./design-pro.js'); c.state.settings.cadModel = P.medPro(D.applyDesign(c.state.settings.cadModel, { facade: 'trae_sort', window: { color: 'sort' } }), { sokkel: { h: 0 }, delt: null }); })")
+    await afsnit("Vurdering"); s0 = int(await page.locator(".dm-score > b").inner_text()); await shot("vurdering"); await page.locator("[data-dmret]", has_text="sokkel").click(); await page.wait_for_timeout(1000); assert int(await page.locator(".dm-score > b").inner_text()) > s0; assert "I alt over 50 år" in await page.locator(".dp-maal").inner_text()
+    await page.locator(".dp-maal").scroll_into_view_if_needed(); await shot("50-aar")
+    # Udstyr: markiser, lamper, husnummer og aften
+    await afsnit("Udstyr"); await page.select_option("[data-dmsel='sted-markiser']", "alle"); await page.wait_for_timeout(900); await page.select_option("[data-dmsel='sted-espalier']", "alle"); await page.wait_for_timeout(900); await page.select_option("[data-dmsel='lamper']", "opned"); await page.wait_for_timeout(900); await page.select_option("[data-dmsel='baldakin']", "skraa"); await page.wait_for_timeout(900)
+    await page.fill("[data-dmnr]", "14b"); await page.locator("[data-dmnr]").blur(); await page.wait_for_timeout(1200); p = await page.evaluate(PRO); assert p["udstyr"] == {"markiser": "alle", "espalier": "alle", "lamper": "opned", "baldakin": "skraa", "nummer": "14b"}, p
+    await page.evaluate("document.querySelector('.dp-prev').scrollIntoView()"); await press("[data-dpside='south']"); await page.wait_for_timeout(500); await shot("udstyr"); await press("[data-dpnat]"); await page.wait_for_timeout(500); assert await page.locator(".dp-svg .nat").count() == 1; await shot("aften"); await press("[data-dpnat]"); await page.wait_for_timeout(400)
+    # Sammenlign: før og nu, skyderen, tabellen og arket som pdf
+    await afsnit("Sammenlign"); assert await page.locator(".dm-del svg.cad-facade").count() == 2 and await page.locator(".dm-tab tbody tr").count() == 6; await page.evaluate("(r => { r.value = 25; r.dispatchEvent(new Event('input', { bubbles: true })); })(document.querySelector('[data-dmdel]'))"); assert "25%" in await page.get_attribute(".dm-del", "style"); await shot("sammenlign")
+    async with page.expect_download() as dl: await press("[data-dmark]")
+    ark = pathlib.Path(await (await dl.value).path()).read_bytes(); assert ark[:5] == b"%PDF-" and len(ark) > 5000
+    await press(".ws-modes [data-mode='3d']"); await page.wait_for_timeout(3000); await shot("3d-udstyr"); await press(".ws-modes [data-mode='build']"); await page.wait_for_selector("[data-jump]"); await page.wait_for_timeout(700)
     # Facade: nederste del i et andet materiale
     await afsnit("Facade"); await page.select_option("[data-dpsel='under']", "tegl_sort"); await page.wait_for_timeout(1200)
     p = await page.evaluate(PRO); assert p["delt"] == {"under": "tegl_sort", "h": 1000}, p
