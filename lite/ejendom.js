@@ -106,7 +106,7 @@ export function houseFromDossier(d) {
     ins.note,
     ...(etager > 1 ? [`BBR siger ${etager} etager – huset er tegnet i ${Math.min(3, etager)} etager med stueplanets indretning gentaget ovenpå. Ret antallet under ⋯ → Etager.`] : []),
   ];
-  m.meta = { ...(m.meta || {}), kilde: "Ejendomsmappe (BBR, Plandata)", adresse: d.adresse?.adresse, opfoert: year, eksisterende: true };
+  m.meta = { ...(m.meta || {}), kilde: "Ejendomsmappe (BBR, Plandata)", adresse: d.adresse?.adresse, opfoert: year, eksisterende: true, varme: b.varme || "" };
   m.site = { grund: d.matrikel?.grundareal || bs.grundareal || null, byggeret: d.byggeret || null, adresse: d.adresse?.adresse || "" };
   if (fp) {
     m.site.frame = { cx: fp.frame.cx, cy: fp.frame.cy, theta: fp.frame.theta, sx: fp.shift[0], sy: fp.shift[1] };
@@ -136,6 +136,7 @@ export function houseFromDossier(d) {
   if (fp) { const r = applyRoofMeasure(m, d); m = r.model; notes.push(...r.notes); }
   // Gør huset færdigt indeni: vinduer i alle opholdsrum, terrassedør, bagdør, køkken, bad, senge, radiatorer og teknik
   try { const it = completeInterior(m, { varme: b.varme || "", year }); m = it.model; m.meta = { ...(m.meta || {}), rumtjek: it.checks }; notes.push(...it.notes); } catch (e) { console.warn("indretning:", e); }
+  for (const w of m.walls) if (w.type !== "int") adskilAabninger(w);
   // Kloak: kommunens tegning, hvis den er aflæst – ellers et forslag (separatsystem), så kloakplanen altid findes
   if (d.kloak?.ledninger?.length) m.site.kloak = d.kloak;
   else { try { m.site.kloak = sewerProposal(m); if (m.site.kloak) notes.push("Kloakken er et forslag (separatsystem) – hent kommunens kloaktegning for den rigtige."); } catch {} }
@@ -148,12 +149,22 @@ const dk = (n) => (Math.round(n * 10) / 10).toString().replace(".", ",");
 export function footprintPlan(ring, t = 400) {
   const frame = frameOf(ring), outer0 = orthogonalize(ring.map(frame.fwd));
   const minX = Math.min(...outer0.map((p) => p[0])), minY = Math.min(...outer0.map((p) => p[1]));
-  const outer = outer0.map(([x, y]) => [x - minX, y - minY]), center = insetRect(outer, Math.round(t / 2));
+  const outer = outer0.map(([x, y]) => [x - minX, y - minY]), center = insetRect(outer, t / 2);
   const rects = rectangles(center), A = (r) => (r.x1 - r.x0) * (r.y1 - r.y0);
   const polyA = Math.abs(outer.reduce((s, a, i) => { const b = outer[(i + 1) % outer.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
   return { frame, shift: [minX, minY], outer, center, rects, mainArea: A(rects[0]), totalArea: polyA };
 }
 
+/** Åbninger i samme væg må ikke gå ind over hinanden: den sidste rykkes, og er der ikke plads, udelades vinduet (døre bliver). */
+export function adskilAabninger(w, luft = 250) {
+  if ((w.openings || []).length < 2) return w; const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1), ud = [], fri = (o, pos, A) => pos - o.width / 2 >= 100 && pos + o.width / 2 <= L - 100 && A.every((q) => Math.abs(q.pos - pos) >= (q.width + o.width) / 2 + luft);
+  if (w.openings.every((o, i) => w.openings.every((q, j) => j <= i || Math.abs(q.pos - o.pos) >= (q.width + o.width) / 2))) return w;
+  for (const o of [...w.openings].sort((a, b) => (a.type === "door" ? 0 : 1) - (b.type === "door" ? 0 : 1) || a.pos - b.pos)) {
+    if (o.type === "door" || fri(o, o.pos, ud)) { ud.push(o); continue; }
+    for (let d = 50; d <= 1500; d += 50) { const p = [o.pos + d, o.pos - d].find((v) => fri(o, v, ud)); if (p != null) { ud.push({ ...o, pos: p }); break; } }
+  }
+  w.openings = ud.sort((a, b) => a.pos - b.pos); return w;
+}
 const onSeg = (w, x, y, tol = 60) => {
   const g = wallGeom(w), d = (x - w.x1) * g.ux + (y - w.y1) * g.uy, off = Math.abs((x - w.x1) * g.nx + (y - w.y1) * g.ny);
   return off < tol && d > -tol && d < g.len + tol ? d : null;

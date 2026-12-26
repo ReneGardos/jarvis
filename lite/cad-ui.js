@@ -13,7 +13,7 @@ import { mountPlanEditor } from "./cad-editor-ui.js";
 import { toGLTF, removeOpening } from "./cad-edit.js";
 import { doorCheck, removeGuessedDoors } from "./holo-info.js";
 import { heatLoss, applyBuild, buildSummary, CONSTRUCTIONS, detailSectionSVG, layersOf, outwardSign, PRICES, roofThickness, takeoff, thicknessOf, vaegLag } from "./cad-build.js";
-import { detectRooms, facadeProSVG, sheetSVG, sitePlanSVG, skelDistances } from "./cad-plan.js";
+import { detectRooms, facadeProSVG, sheetSVG, skelDistances } from "./cad-plan.js";
 import { CATALOG as ITEMS } from "./cad-items.js";
 import { mountDrop, attach3d, planHud, planTegnet, goerKlar } from "./cad-drop-ui.js";
 import { dropMenu } from "./cad-drop.js";
@@ -378,8 +378,8 @@ export function renderDrawing(host) {
   $("#projGo").onclick = runProject;
   $("#projReq").addEventListener("keydown", (e) => { if (e.key === "Enter") runProject(); });
   $("#print2dB").onclick = () => { closeDl(); printSheet(planSheet(getModel()), "Plantegning"); };
-  $("#siteSvg").onclick = () => { closeDl(); download("situationsplan-1-200.svg", sitePlanSVG(getModel()), "image/svg+xml"); };
-  $("#siteOpen") && ($("#siteOpen").onclick = () => openViewer(sitePlanSVG(getModel()), "Situationsplan 1:200"));
+  $("#siteSvg").onclick = () => { closeDl(); import("./situationsplan.js").then((S) => download("situationsplan.svg", S.situationsplanSVG(getModel()), "image/svg+xml")); };
+  $("#siteOpen") && ($("#siteOpen").onclick = () => import("./situationsplan.js").then((S) => openViewer(S.situationsplanSVG(getModel()), "Situationsplan")));
   // Noter og mål direkte på snit og facader
   import("./ark-noter.js").then((N) => { const x = { get: getModel, set: (m) => setModel(m) };
     notFac = N.arkNoter({ ...x, bar: $("#facNoter"), flade: $("#cadFacades"), arkAf: (v) => { const k = v.closest("[data-side]")?.dataset.side; return k ? "f:" + k : ""; }, tegn: () => renderFacades(getModel()) });
@@ -422,7 +422,7 @@ export function renderDrawing(host) {
       if (b.dataset.exp === "case") { const d = state.settings.ejendom?.last; import("./case-ui.js").then((C) => C.openCaseSheet(() => ({ d: d && String(m.site?.adresse || "").split(",")[0] === String(d.adresse?.adresse || "").split(",")[0] ? d : null, m: getModel() }))); return; }
       if (b.dataset.exp === "set") { toast("Laver tegningssættet …"); import("./tegningssaet.js").then((T) => T.setPdf(m)).then((r) => { download(name + "-tegningssaet.pdf", r.pdf, "application/pdf"); toast(`${r.ark.length} ark hentet ✓`); }).catch((err) => toast("⚠️ " + err.message)); return; }
       if (b.dataset.exp === "xlsx") { import("./xlsx.js").then((X) => X.projectXlsx(m)).then((d) => { download(name + "-maengder.xlsx", d, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); toast("Fil hentet ✓"); }).catch((err) => toast("⚠️ " + err.message)); return; }
-      if (b.dataset.exp === "site") download(name + "-situationsplan.svg", sitePlanSVG(m), "image/svg+xml");
+      if (b.dataset.exp === "site") import("./situationsplan.js").then((S) => download(name + "-situationsplan.svg", S.situationsplanSVG(m), "image/svg+xml"));
       if (b.dataset.exp === "sheet") download(name + "-plan-1-100.svg", planSheet(m), "image/svg+xml");
       if (b.dataset.exp === "price") { const t = takeoff(m, estimate(m)); download(name + "-materialer-og-pris.csv", [["Post", "Mængde", "Enhed", "Pris pr. enhed", "Beløb"], ...t.rows.map((r) => [r.post, String(r.mængde).replace(".", ","), r.enhed, r.pris, r.beløb]), ["I alt ekskl. moms", "", "", "", t.total]].map((r) => r.join(";")).join("\n"), "text/csv"); }
       if (b.dataset.exp === "json") download(name + ".jarvis.json", JSON.stringify({ app: "Jarvis", version: 1, gemt: new Date().toISOString(), model: m }, null, 1), "application/json");
@@ -573,36 +573,39 @@ function renderTag(m) {
 let instFag = "el", instVarme = "";
 function renderInst(m) {
   const host = $("#cadInst"); if (!host) return;
-  Promise.all([import("./install.js"), import("./vvs.js"), import("./inst-grund.js")]).then(([I, VV, G]) => {
+  Promise.all([import("./install.js"), import("./vvs.js"), import("./inst-grund.js"), import("./inst-beregn.js")]).then(([I, VV, G, BR]) => {
     if (!G.rumAf(m).length) { host.innerHTML = `<div class="empty">Tegn rum med navne først – så foreslår Jarvis el, vand, varme og ventilation.</div>`; return; }
     const year = m.meta?.opfoert || 1975, d1 = (x) => String(x).replace(".", ","), adr = m.site?.adresse ? " – " + m.site.adresse.split(",")[0] : "", tb = (h, rows) => `<div class="cad-take tg-t"><table><thead><tr>${h.map((c, i) => `<th${i ? ' class="n"' : ""}>${c}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td${i ? ' class="n"' : ""}>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
-    let svg = "", kpi = [], note = "", tabeller = "";
+    let svg = "", kpi = [], note = "", tabeller = "", ekstra = "", raad = [];
+    const raadKort = (fag) => raad.filter((a) => fag.includes(a.fag)).map((a) => `<div class="card in-raad"><span>Anbefalet · ${esc(a.fag)}</span><b>${esc(a.valg)}</b><p>${esc(a.hvorfor)}</p>${a.alternativ ? `<p class="muted">Alternativ: ${esc(a.alternativ)}</p>` : ""}</div>`).join("");
     if (instFag === "el") {
       const el = I.elPlan(m); svg = I.installSVG(m, el, null, { lag: { el: true }, title: `El-plan${adr}` });
-      kpi = [["Stikkontakter", el.total.stik], ["Lampeudtag", el.total.lamper], ["Grupper i tavlen", el.total.grupper], ["Røgalarmer", el.total.roegalarmer]];
+      const B = BR.elBelastning(el), tavle = BR.tavleSVG(el, B); raad = BR.anbefalinger(m, { belastning: B });
+      kpi = [["Stikkontakter", el.total.stik], ["Lampeudtag", el.total.lamper], ["Grupper i tavlen", el.total.grupper], ["Hovedsikring", `3 × ${B.hovedsikring} A`]];
+      ekstra = raadKort(["El"]) + `<h3 class="in-h">Tavleskema</h3><button type="button" class="kl-sheet kl-stor" data-stor="tavle" aria-label="Åbn tavleskemaet i fuld skærm">${tavle}</button><p class="muted" style="font-size:12px">Tilsluttet ${d1(B.tilsluttet_kW)} kW · forventet samtidig ${d1(B.samtidig_kW)} kW · ca. ${d1(B.ampere)} A pr. fase. ${esc(B.note)}</p>`;
       note = "Stik står på de frie vægge, afbryderne ved dørene og dobbelte stik over køkkenbordet. El skal udføres af en autoriseret elinstallatør.";
       tabeller = tb(["Rum", "Stik", "Lamper", "Afbrydere"], el.rum.map((r) => [`${esc(r.navn)} <small class="muted">${d1(r.areal)} m²${r.faste.length ? " · " + esc(r.faste.join(", ")) : ""}</small>`, r.stik, r.lamper, r.afbrydere]))
-        + tb([`Gruppe i eltavlen (${esc(el.tavle?.rum || "")})`, "Sikring"], [...el.grupper.map((g) => [`${g.nr}. ${esc(g.navn)}${g.art !== "fast" && g.rum.length ? ` <small class="muted">${esc([...new Set(g.rum)].join(", "))}</small>` : ""}`, g.sikring]), ["Fejlstrømsafbryder (HPFI type A, 30 mA)", `${el.total.hpfi} stk.`]])
+        + tb([`Gruppe i eltavlen (${esc(el.tavle?.rum || "")})`, "Automat", "Kabel", "Fase"], [...B.grupper.map((g) => [`${g.nr}. ${esc(g.navn)}${g.art !== "fast" && g.rum.length ? ` <small class="muted">${esc([...new Set(g.rum)].join(", "))}</small>` : ""}`, g.automat, g.kabel, g.fase]), ["Fejlstrømsafbryder (HPFI type A, 30 mA)", `${el.total.hpfi} stk.`, "", ""]])
         + `<ul class="kl-liste">${el.noter.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`;
     } else if (instFag === "vand" || instFag === "varme") {
       const V = VV.vvsPlan(m, { year, varme: instVarme || undefined }); if (!V) { host.innerHTML = `<div class="empty">Der er ingen rum at lægge vand og varme i.</div>`; return; }
-      svg = VV.vvsSVG(m, V, { lag: { [instFag]: true }, title: `${instFag === "vand" ? "Vand" : "Varme"}${adr}` });
+      svg = VV.vvsSVG(m, V, { lag: { [instFag]: true }, title: `${instFag === "vand" ? "Vand" : "Varme"}${adr}` }); const vt = BR.ventetid(V); raad = BR.anbefalinger(m, { VT: V.varme.VT, V, vente: vt });
       if (instFag === "vand") { kpi = [["Tapsteder", V.vand.tapsteder.length], ["Koldt vand", d1(V.vand.sum.kv) + " l/s"], ["Varmt vand", d1(V.vand.sum.vv) + " l/s"], ["Rør i alt", "ca. " + Math.round(V.vand.m.kv + V.vand.m.vv) + " m"]]; note = `Hvert tapsted får sin egen ledning fra fordelerrøret i ${esc(V.teknik.rum.toLowerCase())}. Vandinstallationer skal udføres af en autoriseret VVS-installatør.`;
-        tabeller = tb(["Tapsted", "Koldt l/s", "Varmt l/s", "Afløb"], V.vand.tapsteder.map((q) => [`${esc(q.navn)} <small class="muted">${esc(q.rum)}${q.forslag ? " · foreslået" : ""}</small>`, d1(q.kv), q.vv ? d1(q.vv) : "–", q.afl ? "Ø" + q.afl : "–"])) + `<ul class="kl-liste">${V.noter.slice(0, 2).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`; }
-      else { kpi = [["Varme", V.varme.system === "gulv" ? "Gulvvarme" : "Radiatorer"], ["Varmekilde", esc(V.varme.kilde)], ["Varmebehov", "ca. " + d1(Math.round(V.varme.total_W / 100) / 10) + " kW"], [V.varme.system === "gulv" ? "Slange" : "Rør", "ca. " + Math.round(V.varme.m) + " m"]]; note = "Varmebehovet er et skøn ud fra byggeåret. Den rigtige beregning (varmetab pr. rum) laver din VVS-installatør eller rådgiver.";
-        tabeller = `<div class="kl-bar"><div class="seg">${[["", "Som huset er"], ["gulv", "Gulvvarme"], ["radiator", "Radiatorer"]].map(([k, n]) => `<button type="button" data-vs="${k}" aria-selected="${instVarme === k}">${n}</button>`).join("")}</div></div>` + tb(["Rum", "Areal", "Effekt", V.varme.system === "gulv" ? "Kredse" : "Radiatorer"], V.varme.rum.map((r) => [esc(r.navn), d1(r.areal) + " m²", r.W + " W", r.kredse ?? r.radiatorer])) + `<ul class="kl-liste">${V.noter.slice(2).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`; }
+        ekstra = raadKort(["Vand"]); tabeller = tb(["Tapsted", "Koldt l/s", "Varmt l/s", "Ventetid", "Afløb"], V.vand.tapsteder.map((q) => { const v = vt.find((x) => x.navn === q.navn && x.rum === q.rum); return [`${esc(q.navn)} <small class="muted">${esc(q.rum)}${q.forslag ? " · foreslået" : ""}</small>`, d1(q.kv), q.vv ? d1(q.vv) : "–", v ? `${v.ok ? "" : "⚠️ "}${d1(v.sek)} s` : "–", q.afl ? "Ø" + q.afl : "–"]; })) + `<ul class="kl-liste">${V.noter.slice(0, 2).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`; }
+      else { kpi = [["Varme", V.varme.system === "gulv" ? "Gulvvarme" : "Radiatorer"], ["Varmekilde", esc(V.varme.kilde)], ["Varmebehov", "ca. " + d1(Math.round(V.varme.total_W / 100) / 10) + " kW"], [V.varme.system === "gulv" ? "Slange" : "Rør", "ca. " + Math.round(V.varme.m) + " m"]]; note = V.varme.beregnet ? "Varmetabet er regnet rum for rum ud fra husets vægge, vinduer, gulv, loft og ventilation ved −12 °C ude." : "Varmebehovet er et skøn ud fra byggeåret."; ekstra = raadKort(["Varmekilde", "Varmeafgivelse"]);
+        tabeller = `<div class="kl-bar"><div class="seg">${[["", "Som huset er"], ["gulv", "Gulvvarme"], ["radiator", "Radiatorer"]].map(([k, n]) => `<button type="button" data-vs="${k}" aria-selected="${instVarme === k}">${n}</button>`).join("")}</div></div>` + tb(["Rum", "Areal", "Varmetab", "W/m²", V.varme.system === "gulv" ? "Kredse" : "Radiatorer"], [...V.varme.rum.map((r) => [esc(r.navn), d1(r.areal) + " m²", r.W + " W", r.wm2, r.kredse ?? r.radiatorer]), ["<b>I alt</b>", "", `<b>${V.varme.total_W} W</b>`, V.varme.wm2, ""]]) + `<ul class="kl-liste">${V.noter.slice(2).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`; }
     } else {
       const v = I.ventPlan(m, { year }); svg = I.installSVG(m, null, v, { lag: { vent: true }, title: `Ventilation${adr}` });
-      kpi = [["Luftmængde", d1(v.krav_ls) + " l/s"], ["Pr. time", v.m3h + " m³"], ["Udsugning", v.punkter.filter((p) => p.type === "udsug").length + " steder"], ["Kanaler", "ca. " + v.kanal_m + " m"]]; note = "Ventilationen dimensioneres endeligt af montøren.";
+      kpi = [["Luftmængde", d1(v.krav_ls) + " l/s"], ["Pr. time", v.m3h + " m³"], ["Udsugning", v.punkter.filter((p) => p.type === "udsug").length + " steder"], ["Kanaler", "ca. " + v.kanal_m + " m"]]; note = "Ventilationen dimensioneres endeligt af montøren."; raad = BR.anbefalinger(m, {}); ekstra = raadKort(["Ventilation"]);
       tabeller = tb(["Ventilation", "Luft"], [[`<b>${esc(v.system)}</b><br><small class="muted">${esc(v.begrundelse)}</small>`, `${d1(v.krav_ls)} l/s`], [`Grundluftskifte (0,3 l/s pr. m² · ${d1(v.areal)} m²)`, `${d1(v.grund_ls)} l/s`], ...v.punkter.map((p) => [`${p.type === "udsug" ? "Udsugning" : "Indblæsning"} – ${esc(p.navn)}`, `${p.ls} l/s`])]);
     }
     host.innerHTML = `<div class="kl-bar"><div class="seg" role="tablist">${[["el", "El"], ["vand", "Vand"], ["varme", "Varme"], ["vent", "Ventilation"]].map(([k, n]) => `<button type="button" data-il="${k}" aria-selected="${instFag === k}">${n}</button>`).join("")}</div><button class="btn sm" type="button" id="inPrint">Udskriv</button><button class="btn sub sm" type="button" id="inSvg">Hent plan (SVG)</button><button class="btn sub sm" type="button" id="inKloak">Afløb og kloak</button></div>
       <p class="kl-note">Vejledende <b>forslag</b>. ${note}</p>
       <div class="cad-kpi">${kpi.map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join("")}</div>
-      <button type="button" class="kl-sheet kl-stor" aria-label="Åbn tegningen i fuld skærm">${svg}</button>${tabeller}`;
+      <button type="button" class="kl-sheet kl-stor" data-stor="plan" aria-label="Åbn tegningen i fuld skærm">${svg}</button>${ekstra}${tabeller}`;
     host.querySelectorAll("[data-il]").forEach((b) => (b.onclick = () => { instFag = b.dataset.il; renderInst(getModel()); }));
     host.querySelectorAll("[data-vs]").forEach((b) => (b.onclick = () => { instVarme = b.dataset.vs; renderInst(getModel()); }));
-    host.querySelector(".kl-stor").onclick = () => openViewer(svg, "Installationer");
+    host.querySelectorAll(".kl-stor").forEach((b) => (b.onclick = () => openViewer(b.querySelector("svg").outerHTML, b.dataset.stor === "tavle" ? "Tavleskema" : "Installationer")));
     $("#inKloak").onclick = () => setPane("kloak");
     $("#inSvg").onclick = () => download(`${instFag}-plan.svg`, svg, "image/svg+xml");
     $("#inPrint").onclick = () => { const w = window.open("", "_blank"); if (!w) return toast("Tillad pop op"); w.document.write(`<!doctype html><title>Installationer</title><style>@page{size:A4;margin:12mm}body{font:12px system-ui,sans-serif;margin:0}svg{width:100%;max-height:170mm}table{width:100%;border-collapse:collapse;margin:8px 0}th,td{border-bottom:1px solid #ccc;padding:4px 6px;text-align:left}.n{text-align:right}</style>${svg}${[...host.querySelectorAll(".cad-take")].map((t) => t.outerHTML).join("")}`); w.document.close(); setTimeout(() => w.print(), 300); };
@@ -611,20 +614,21 @@ function renderInst(m) {
 
 function renderKloak(m) {
   const host = $("#cadKloak"); if (!host) return;
-  import("./kloak.js").then((K) => {
-    const kl = m.site?.kloak, q = kl ? K.sewerQuantities(kl) : null;
+  Promise.all([import("./kloak.js"), import("./inst-beregn.js")]).then(([K, BR]) => {
+    const kl = m.site?.kloak, q = kl ? K.sewerQuantities(kl) : null; let profil = ""; try { profil = kl ? BR.profilSVG(kl) : ""; } catch { /* aflæst kloak uden koter */ }
     host.innerHTML = `<div class="kl-bar"><div class="seg" role="tablist"><button type="button" data-klr="faskine" aria-selected="${kloakRegn === "faskine"}">Regnvand i faskine</button><button type="button" data-klr="vej" aria-selected="${kloakRegn === "vej"}">Regnvand til vejen</button></div>
         <button class="btn sm" type="button" id="klNew">${kl ? "Lav nyt kloakforslag" : "Lav kloakforslag"}</button><button class="btn sub sm" type="button" id="klSvg">Hent kloakplan (SVG)</button>${kl ? `<button class="btn sub sm" type="button" id="klDel">Fjern kloak</button>` : ""}</div>
       ${kl?.forslag ? `<p class="kl-note">Dette er et <b>forslag</b> ud fra husets afløb (toilet, vaske, bruser, gulvafløb), tagnedløb og grunden – ikke kommunens registrerede kloak. Hent kommunens kloaktegning under Ejendomsmappe → Tegninger fra arkivet, så erstattes forslaget.</p>` : kl ? `<p class="kl-note ok">✓ Kloakken er aflæst fra kommunens kloaktegning.</p>` : ""}
       ${(kl?.advarsler || []).map((a) => `<p class="kl-note warn">${esc(a)}</p>`).join("")}
       ${kl?.koter ? `<div class="cad-kpi"><div><span>Afløb i huset</span><b>${kl.sanitet?.length || 0} stk.</b></div><div><span>Skelbrønd, bund</span><b>${String(kl.broende.find((b) => b.type === "skelbroend")?.bk ?? "–").replace(".", ",").replace("-", "−")} m</b></div><div><span>Tagflade</span><b>${kl.tag_m2} m²</b></div><div><span>Faskine</span><b>${kl.faskine ? String(kl.faskine.vol).replace(".", ",") + " m³" : "til vej"}</b></div></div>` : ""}
       <button type="button" class="kl-sheet kl-stor" id="klStor" aria-label="Åbn kloakplanen i fuld skærm">${K.kloakPlanSVG(m, { project: m.site?.adresse || m.program?.navn || "" })}</button>
+      ${profil ? `<h3 class="in-h">Længdeprofil af hovedledningen</h3><button type="button" class="kl-sheet kl-stor" id="klProfil" aria-label="Åbn længdeprofilet i fuld skærm">${profil}</button>` : ""}
       ${kl?.koter ? `<p class="muted" style="font-size:12px">Koterne er målt fra gulvet i stuen (±0,00). Faskinen er sat til at rumme 30 mm regn fra taget – den endelige størrelse kræver en nedsivningstest. Forsyningen oplyser stikkets kote.</p>` : ""}
       ${q ? `<div class="cad-take"><table><thead><tr><th>Post</th><th class="n">Mængde</th><th class="n">Pris (vejl.)</th></tr></thead><tbody>${q.rows.map((r) => `<tr><td>${esc(r.post)}</td><td class="n">${String(r.mængde).replace(".", ",")} ${r.enhed}</td><td class="n">${kr(r.beløb)}</td></tr>`).join("")}<tr><td><b>I alt ekskl. moms</b></td><td></td><td class="n"><b>${kr(q.total)}</b></td></tr></tbody></table></div><p class="muted" style="font-size:12px">Inkl. gravearbejde og retablering, vejledende. Kloakarbejde skal udføres af autoriseret kloakmester og anmeldes til kommunen.</p>` : ""}`;
     host.querySelectorAll("[data-klr]").forEach((b) => (b.onclick = () => { kloakRegn = b.dataset.klr; const mm = getModel(); setModel({ ...mm, site: { ...(mm.site || {}), kloak: K.sewerProposal(mm, { regn: kloakRegn }) } }); renderKloak(getModel()); }));
     $("#klNew").onclick = () => { const mm = getModel(); setModel({ ...mm, site: { ...(mm.site || {}), kloak: K.sewerProposal(mm, { regn: kloakRegn }) } }); renderKloak(getModel()); toast("Kloakforslag lavet"); };
     $("#klSvg").onclick = () => download("kloakplan.svg", K.kloakPlanSVG(getModel()), "image/svg+xml");
-    $("#klStor").onclick = () => openViewer(K.kloakPlanSVG(getModel()), "Kloakplan");
+    $("#klStor").onclick = () => openViewer(K.kloakPlanSVG(getModel()), "Kloakplan"); if ($("#klProfil")) $("#klProfil").onclick = () => openViewer(profil, "Længdeprofil");
     const del = $("#klDel"); if (del) del.onclick = () => { const mm = getModel(), site = { ...(mm.site || {}) }; delete site.kloak; setModel({ ...mm, site }); renderKloak(getModel()); };
   });
 }
