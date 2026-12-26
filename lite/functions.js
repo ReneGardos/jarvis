@@ -278,7 +278,7 @@ export const CHAT_FUNCTIONS = [
   { cat: "Byggeri", id: "drawing", kind: "ask", icon: "cube", label: "Plantegning", sub: "Tegnes i chatten", text: "Tegn et hus på ", perm: "tegning" },
   { cat: "Byggeri", id: "lab", kind: "view", icon: "gear", label: "Engineering Lab", sub: "Gear, stål, spær, løftebuk: 3D, beregning og tegninger", perm: "tegning" },
   { cat: "Byggeri", id: "tegning", kind: "view", icon: "cube", label: "CAD-tegning", sub: "2D, 3D, DXF, IFC", perm: "tegning" },
-  { cat: "Byggeri", id: "print3d", kind: "view", icon: "box", label: "3D-print", sub: "Foto → model, STL" },
+  { cat: "Byggeri", id: "print3d", kind: "view", icon: "box", label: "3D-print", sub: "Byg med ord" },
   { cat: "Byggeri", id: "know", kind: "view", icon: "book", label: "Viden", sub: "BR18 og dine dokumenter", perm: "know" },
 
   // Beregnere – regner eksakt; "guided" betyder at Jarvis spørger om det, der mangler
