@@ -81,7 +81,11 @@ async def run(browser, name, w, h, touch):
     await page.evaluate("""async () => { const L = await import('./tests/luftbillede.js'), F = await import('./luft-foto.js'), s = (await import('./core.js')).state, b = L.luftbillede({ ...L.EKSEMPEL, S: 768 }), c = document.createElement('canvas'); c.width = c.height = 768; const g = c.getContext('2d'), i = g.createImageData(768, 768); i.data.set(b.data); g.putImageData(i, 0, 0);
       const data = c.toDataURL('image/jpeg', 0.9), X = 500000, Y = 6200000; for (const r of [120, 30]) await F.gemFoto({ x: X, y: Y, r }, { data, bbox: [X - r, Y - r, X + r, Y + r], size: 768 }); s.settings.cadModel.site = { frame: { cx: X, cy: Y, theta: 0.2, sx: -5000, sy: -4000 }, foto: { x: X, y: Y, r: 30 }, grundPts: [[-9000, -9000], [20000, -9000], [21000, 18000], [-9000, 17000]] }; }""")
     await press("[data-omg-v='have']"); await page.wait_for_timeout(700); await press("[data-omg-v='luft']"); await page.wait_for_timeout(2500)
-    assert await page.locator("[data-omg-traer]").count() == 1 and not (await page.locator("[data-omg-status]").text_content()), (name, "luftfoto")
+    for _ in range(40):   # en langsom testmaskine er længe om at tegne: vent, til fotoet er hentet
+        status = await page.evaluate("document.querySelector('[data-omg-status]')?.textContent ?? 'intet panel'")
+        if not status.startswith("Henter"): break
+        await page.wait_for_timeout(500)
+    assert await page.locator("[data-omg-traer]").count() == 1 and not status, (name, "luftfoto", status)
     if SHOTS: await page.evaluate("document.querySelector('.v3d-lay.omg').open = false"); await page.wait_for_timeout(300); await page.screenshot(path=str(SHOTS / f"{name}-luft.png"))
     assert await page.evaluate("window.__cv === document.querySelector('#view3d canvas')") and c0, (name, "ny WebGL-flade")
     assert not errors, (name, errors); print("OK", name, flush=True); await ctx.close()

@@ -159,6 +159,9 @@ async def run(browser, name, w, h, touch):
             over = await page.evaluate("Math.max(document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll('.cad-pane:not([hidden])')].map(e => e.scrollWidth - e.clientWidth))")
             assert over <= 1, (name, p, "vandret scroll", over)
             assert not (sm := await page.evaluate(SMALL)), (name, p, "små trykflader", sm[:5])
+            for _ in range(20):   # nogle ark laves først, når man åbner dem: vent på indholdet i stedet for at gætte på tiden
+                if len(await page.locator(f"[data-p='{p}']").inner_text()) > 10: break
+                await page.wait_for_timeout(500)
             assert len(await page.locator(f"[data-p='{p}']").inner_text()) > 10, (name, p, "tom")
 
     # Drej skærmen: planen tilpasses, og intet overlapper
