@@ -55,7 +55,7 @@ function bane(THREE, b, h, seed) {
 export function aabninger(THREE, m, ctx) {
   const K = samler(THREE), { mat, design: DZ } = ctx, H = m.wallHeight || 2600;
   const F = mat(ctx.ramme, { roughness: 0.45 }), plast = mat(0xf3f1ec), brick = mat(new THREE.Color(ctx.facade).multiplyScalar(0.6).getHex()), hvid = mat(0xf1efe9, { roughness: 0.5 }), doerM = mat(ctx.doer ?? 0x4a3a2a, { roughness: 0.5 }), doerF = mat(new THREE.Color(ctx.doer ?? 0x4a3a2a).multiplyScalar(0.82).getHex(), { roughness: 0.55 }), greb = mat(0x9a9fa4, { roughness: 0.3, metalness: 0.85 });
-  const zink = mat(0x6d7075, { roughness: 0.45, metalness: 0.5 }), liste = mat(0xf4f2ed, { roughness: 0.55 }), sten = mat(0x77797b, { roughness: 0.8 }), sort = mat(0x24272b, { roughness: 0.6 }), stof = mat(0xe9e4da, { roughness: 1 }), traeM = mat(0xc9a97e, { roughness: 0.55 }), kontakt = mat(0xfafaf8, { roughness: 0.35 });
+  const zink = mat(0x77746e, { roughness: 0.6, metalness: 0.2 }), liste = mat(0xf4f2ed, { roughness: 0.55 }), sten = mat(0x77797b, { roughness: 0.8 }), sort = mat(0x24272b, { roughness: 0.6 }), stof = mat(0xe9e4da, { roughness: 1 }), traeM = mat(0xc9a97e, { roughness: 0.55 }), kontakt = mat(0xfafaf8, { roughness: 0.35 });
   for (const [wi, w] of m.walls.entries()) {
     let g; try { g = wallGeom(w); } catch { continue; }
     const T = w.thickness || 300, sg = w.type === "int" ? 0 : ctx.ude(w), s = sg || 1, ang0 = vaegramme(THREE, w, g, 0, s), OP = (w.openings || []).filter((o) => !ctx.spring?.(o));
@@ -69,8 +69,8 @@ export function aabninger(THREE, m, ctx) {
       const M = vaegramme(THREE, w, g, o.pos, s), W = o.width, h = o.height, y0 = o.sill || 0, top = y0 + h, fw = 60, zf = sg ? T * 0.12 : 0, doer = o.type === "door", b = (ww, hh, dd, mt, x, y, z, q) => K.kasse(M, ww, hh, dd, mt, x, y, z, q), navn = sg ? ctx.rumVed(w.x1 + g.ux * o.pos - g.nx * s * (T / 2 + 400), w.y1 + g.uy * o.pos - g.ny * s * (T / 2 + 400)) : "";
       const naer = (du, luft) => OP.some((q) => q !== o && Math.abs(q.pos - (o.pos - s * du)) < q.width / 2 + luft) || o.pos - s * du < T + 80 || o.pos - s * du > g.len - T - 80;   // står noget i vejen du mm til siden?
       // Lysningen: hullet i muren beklædes, så man ikke ser ind i isoleringen
-      const lin = (z, dyb, mt) => { for (const k of [-1, 1]) b(18, h, dyb, mt, k * (W / 2 - 8), y0 + h / 2, z); b(W, 18, dyb, mt, 0, top - 8, z); if (!doer) b(W, 18, dyb, mt, 0, y0 + 8, z); };
-      if (sg) { lin(-T * 0.25, T / 2 - 2, plast); lin(T * 0.25, T / 2 - 2, brick); } else lin(0, T - 2, plast);
+      const lin = (z, dyb, mt) => { for (const k of [-1, 1]) b(18, h, dyb, mt, k * (W / 2 - 8), y0 + h / 2, z); b(W, 18, dyb, mt, 0, top - 8, z); if (!doer) b(W, 18, dyb, mt, 0, y0 + (sg && z > 0 ? -12 : 8), z); };   // udvendig ligger sålbænken over murens sten
+      if (sg) { lin(-T * 0.25, T / 2 - 2, plast); lin(T * 0.25, T / 2 - 2, ctx.mur || brick); } else lin(0, T - 2, plast);
       // Karm
       const kd = Math.min(116, T - 6); b(W, fw, kd, F, 0, top - fw / 2, zf, { r: 5 }); if (!doer) b(W, fw, kd, F, 0, y0 + fw / 2, zf, { r: 5 }); for (const k of [-1, 1]) b(fw, h, kd, F, k * (W / 2 - fw / 2), y0 + h / 2, zf, { r: 5 });
       // Gerigter indvendigt
