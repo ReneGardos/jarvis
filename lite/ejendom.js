@@ -184,7 +184,9 @@ export function applyFootprint(m0, fp) {
       if (host) host.openings.push({ ...o, pos: Math.round(onSeg(host, x, y)) });
     }
   }
-  const walls = [...ext, ...fitted.walls.filter((w) => w.type === "int")], labels = [...(fitted.labels || [])];
+  // Indervægge må ikke stikke ud over ydervæggens midte (så bliver huset bredere på facaderne, end det er)
+  const kx = (v) => Math.max(main.x0, Math.min(main.x1, v)), ky = (v) => Math.max(main.y0, Math.min(main.y1, v)), klem = (w) => { const g0 = wallGeom(w), q = { ...w, x1: kx(w.x1), x2: kx(w.x2), y1: ky(w.y1), y2: ky(w.y2) }, d = (q.x1 - w.x1) * g0.ux + (q.y1 - w.y1) * g0.uy; return Math.abs(d) > 0.5 && q.openings?.length ? { ...q, openings: q.openings.map((o) => ({ ...o, pos: Math.round(o.pos - d) })) } : q; };
+  const walls = [...ext, ...fitted.walls.filter((w) => w.type === "int").map(klem)], labels = [...(fitted.labels || [])];
   // Fløje: skillevæg med dør mod hovedhuset/de andre dele, vinduer i de nye facader og et rum-navn
   fp.rects.slice(1).forEach((r, k) => {
     for (const q of fp.rects.slice(0, k + 1)) {
@@ -294,17 +296,21 @@ export function addExtension(m0, { side = "S", width = 4000, depth = 3500, offse
   const mk = (p0, p1) => ({ x1: p0[0], y1: p0[1], x2: p1[0], y2: p1[1], thickness: t, type: "ext", phase: "ny", openings: [] });
   const wA = mk(P(start, at), P(start, far)), wB = mk(P(start, far), P(end, far)), wC = mk(P(end, far), P(end, at));
   m = { ...m, walls: [...m.walls, wA, wB, wC] };
-  const notes = [];
+  const notes = []; let fjernet = [];
   // Gennembrydning i den eksisterende facade (dør/åbning)
   const host = m.walls.findIndex((w) => !isNew(w) && w.type !== "int" && (vert ? Math.abs(w.x1 - at) < 1 && Math.abs(w.x2 - at) < 1 : Math.abs(w.y1 - at) < 1 && Math.abs(w.y2 - at) < 1)
     && Math.min(vert ? w.y1 : w.x1, vert ? w.y2 : w.x2) <= (start + end) / 2 && Math.max(vert ? w.y1 : w.x1, vert ? w.y2 : w.x2) >= (start + end) / 2);
   if (host >= 0) {
     const w = m.walls[host], g = wallGeom(w), c = (start + end) / 2, pos = vert ? (c - w.y1) * g.uy : (c - w.x1) * g.ux;
     const ow = Math.min(opening, width - 600);
-    const clash = (w.openings || []).filter((o) => Math.abs(o.pos - pos) < (o.width + ow) / 2 + 50);
-    const walls = m.walls.map((x, i) => (i === host ? { ...x, openings: [...(x.openings || []).filter((o) => !clash.includes(o)), { pos: Math.round(pos), width: ow, height: 2100, sill: 0, type: "door", phase: "ny", open: ow > 1000 }].sort((a, z) => a.pos - z.pos) } : x));
+    const q0 = pos - width / 2 - t / 2, q1 = pos + width / 2 + t / 2;   // tilbygningens ydersider langs facaden
+    let clash = (w.openings || []).filter((o) => Math.abs(o.pos - pos) < (o.width + ow) / 2 + 50);
+    // Et vindue, der kommer til at sidde bag tilbygningens væg eller inde i den, kan ikke blive: det rykkes ud ved siden af, hvis der er plads – ellers mures det til
+    const flyt = new Map(); for (const o of w.openings || []) { if (clash.includes(o) || o.type !== "window" || o.pos + o.width / 2 <= q0 || o.pos - o.width / 2 >= q1) continue; const nyP = o.pos > pos ? q1 + 150 + o.width / 2 : q0 - 150 - o.width / 2, delvis = o.pos + o.width / 2 > q1 - t || o.pos - o.width / 2 < q0 + t; if (delvis && nyP - o.width / 2 > 150 && nyP + o.width / 2 < g.len - 150 && !(w.openings || []).some((z) => z !== o && Math.abs(z.pos - nyP) < (z.width + o.width) / 2 + 150)) flyt.set(o, Math.round(nyP)); else clash = [...clash, o]; }
+    fjernet = [{ i: host, openings: w.openings || [] }];
+    const walls = m.walls.map((x, i) => (i === host ? { ...x, openings: [...(x.openings || []).filter((o) => !clash.includes(o)).map((o) => (flyt.has(o) ? { ...o, pos: flyt.get(o) } : o)), { pos: Math.round(pos), width: ow, height: 2100, sill: 0, type: "door", phase: "ny", open: ow > 1000 }].sort((a, z) => a.pos - z.pos) } : x));
     m = { ...m, walls };
-    if (clash.length) notes.push(`${clash.length} eksisterende vindue/dør i facaden blev fjernet for gennembrydningen.`);
+    if (clash.length) notes.push(`${clash.length} eksisterende vindue/dør i facaden er taget ud: de sad, hvor tilbygningen eller åbningen til den kommer.`); if (flyt.size) notes.push(`${flyt.size} eksisterende vindue${flyt.size > 1 ? "r" : ""} er rykket fri af tilbygningens væg – kontrollér, at det kan lade sig gøre.`);
   } else notes.push("Fandt ikke den eksisterende facadevæg – tilføj selv en dør/åbning.");
   // Vinduer i den nye ydervæg (glas ≥ 10 % af gulvarealet)
   const area = (width * depth) / 1e6, need = (area * 0.1) / 0.75 * 1e6, wl = Math.hypot(wB.x2 - wB.x1, wB.y2 - wB.y1);
@@ -317,7 +323,7 @@ export function addExtension(m0, { side = "S", width = 4000, depth = 3500, offse
     else notes.push("Gavlen er for kort til en terrassedør.");
   }
   const x0 = Math.min(wA.x1, wA.x2, wC.x1, wC.x2), x1 = Math.max(wA.x1, wA.x2, wC.x1, wC.x2), y0 = Math.min(wA.y1, wA.y2, wC.y1, wC.y2), y1 = Math.max(wA.y1, wA.y2, wC.y1, wC.y2);
-  m.annex = { name, side, x0, y0, x1, y1, width, depth, windows, gardenDoor, opening, roof: { type: roof, pitch: roof === "flat" ? 2 : pitch, overhang: roof === "flat" ? 200 : 400, ridgeAxis: roof === "gable" ? (vert ? "x" : "y") : (vert ? "y" : "x") } };
+  m.annex = { name, side, facade: fjernet, x0, y0, x1, y1, width, depth, windows, gardenDoor, opening, roof: { type: roof, pitch: roof === "flat" ? 2 : pitch, overhang: roof === "flat" ? 200 : 400, ridgeAxis: roof === "gable" ? (vert ? "x" : "y") : (vert ? "y" : "x") } };
   m.labels = [...(m.labels || []), { x: (x0 + x1) / 2, y: (y0 + y1) / 2, text: name, phase: "ny" }];
   if (roof === "mono" && side === "N") notes.push("Ensidigt tag hælder mod huset på denne side – overvej fladt tag eller saddeltag.");
   return { model: m, notes };
@@ -325,7 +331,8 @@ export function addExtension(m0, { side = "S", width = 4000, depth = 3500, offse
 
 export function removeExtension(m) {
   if (!m.annex && !(m.walls || []).some(isNew)) return m;
-  return { ...m, annex: undefined, walls: m.walls.filter((w) => !isNew(w)).map((w) => ({ ...w, openings: (w.openings || []).filter((o) => o.phase !== "ny") })), labels: (m.labels || []).filter((l) => l.phase !== "ny") };
+  const foer = new Map((m.annex?.facade || []).map((q) => [q.i, q.openings]));   // facaden får sine vinduer igen
+  return { ...m, annex: undefined, walls: m.walls.map((w, i) => (foer.has(i) && (w.openings || []).some((o) => o.phase === "ny") ? { ...w, openings: foer.get(i) } : w)).filter((w) => !isNew(w)).map((w) => ({ ...w, openings: (w.openings || []).filter((o) => o.phase !== "ny") })), labels: (m.labels || []).filter((l) => l.phase !== "ny") };
 }
 
 /** Tilbygningen som selvstændig model (til tag i 3D, mængder og pris). Den fælles væg er ikke med. */
