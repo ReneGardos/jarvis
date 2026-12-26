@@ -54,7 +54,7 @@ function drawHome() {
   document.querySelector(".wiz")?.remove();
   const pic = (k) => `<img src="webthumbs/${k}.webp" alt="" loading="lazy" width="560" height="420">`;
   const card = (attr, k, n, sub, img) => `<button class="web-tpl" ${attr}="${k}" type="button"><span class="web-pic">${img ? pic(img) : `<i>${ic(TEMPLATES[k]?.icon || "code", 34)}</i>`}</span><b>${esc(n)}</b><small>${esc(sub)}</small></button>`;
-  const HAS = new Set(["premium", "tred", "shop", "loeb3d", "murbryder", "spil", "tilbud", "tavle", "mobilapp", "pwa"]), more = ["landing", "firma", "react", "dashboard", "tom"];
+  const HAS = new Set(["premium", "tred", "shop", "loeb3d", "murbryder", "spil", "tilbud", "tavle", "mobilapp", "pwa", "rumskib", "platform", "vendespil", "quiz", "timer", "kunder", "materialer", "budget"]), more = ["landing", "firma", "react", "dashboard", "tom"];
   const gallery = (kind) => (kind === "side" ? Object.entries(KITS).map(([k, x]) => card("data-kit", k, x.label, x.sub, "kit-" + k)).join("") : "") + Object.entries(TEMPLATES).filter(([k]) => !more.includes(k) && kindOf(k) === kind).map(([k, t]) => card("data-tpl", k, t.name, t.sub, HAS.has(k) ? k : "")).join("");
   host.innerHTML = `<div class="web-home">
     <form class="web-hero" id="wsStart">
@@ -754,7 +754,7 @@ function onFrameMsg(e) {
   if (d.kind === "log") { ui.logs.push({ level: d.level, text: String(d.text).slice(0, 2000) }); if (ui.logs.length > 300) ui.logs.shift(); drawLogs(); }
   else if (d.kind === "store") ui.stores[p.id] = d.data;
   else if (d.kind === "scroll") ui.scroll = Number(d.y) || 0;
-  else if (d.kind === "ready") { if (ui.swap) setTimeout(ui.swap, 60); if (ui.inspect) { tell({ jarvisCmd: "inspect", on: true }); if (ui.sel != null) setTimeout(() => ui.inspect && ui.sel != null && tell({ jarvisCmd: "select", off: ui.sel }), 500); } }
+  else if (d.kind === "ready") { if (ui.swap) setTimeout(ui.swap, 60); if (ui.inspect) { tell({ jarvisCmd: "inspect", on: true }); if (ui.sel != null) setTimeout(() => ui.inspect && ui.sel != null && tell({ jarvisCmd: "select", off: ui.sel, show: ui.show === ui.sel }) || (ui.show = null), 500); } }
   else if (d.kind === "pick") { if (ui.inspect && Number.isInteger(d.off)) { const same = ui.sel === d.off; ui.sel = d.off; ui.css = d.css || {}; if (!same || !$("#wsPanel")?.childElementCount) drawPanel(); } }
   else if (d.kind === "nav") { const t = navTarget(p.files, ui.page, d.href); if (t) goPage(t); else toast(`Siden “${d.href}” findes ikke i projektet`); }
   else if (d.kind === "external") toast("Eksterne links åbnes ikke i forhåndsvisningen");
@@ -852,7 +852,7 @@ function openSections() {
   const p = ui.project; if (notNow()) return;
   if (p.files[ui.page] == null) return toast("Projektet har ingen side endnu");
   const after = ui.inspect && ui.sel != null, w = sheet(`<h3>Tilføj en sektion</h3><p class="muted">${after ? "Den kommer lige efter det, du har valgt." : "Den kommer nederst på siden. Tryk først på noget på siden, hvis den skal ind et andet sted."} Alle tekster er pladsholdere, du retter selv.</p>
-    <div class="web-secs">${Object.entries(SECTIONS).map(([k, x]) => `<button class="web-mi" data-sec="${k}" type="button"><span class="sk">${ic(SEC_ICON[k] || "layers", 19)}</span><span class="grow"><b>${esc(x.label)}</b><br><small class="muted">${esc(x.sub)}</small></span></button>`).join("")}</div>
+    ${[["Funktioner", true], ["Indhold", false]].map(([t, f]) => `<h4 class="web-h">${t}</h4><div class="web-secs">${Object.entries(SECTIONS).filter(([, x]) => !!x.icon === f).map(([k, x]) => `<button class="web-mi" data-sec="${k}" type="button"><span class="sk">${ic(x.icon || SEC_ICON[k] || "layers", 19)}</span><span class="grow"><b>${esc(x.label)}</b><br><small class="muted">${esc(x.sub)}</small></span></button>`).join("")}</div>`).join("")}
     <button class="btn ghost" data-close type="button">Luk</button>`);
   w.addEventListener("click", (e) => {
     const k = e.target.closest("[data-sec]")?.dataset.sec; if (!k) return;
@@ -862,7 +862,7 @@ function openSections() {
     if (!wide()) setTab("view", true);
     redrawAll();
     const el = pos == null ? null : p.files[ui.page].indexOf('<section class="jx', Math.max(0, pos - 5));
-    ui.edit = true; setInspect(true); ui.sel = el >= 0 ? el : null; drawPanel();
+    ui.edit = true; setInspect(true); ui.sel = ui.show = el >= 0 ? el : null; drawPanel();   // rul hen til den nye sektion
     toast("Tilføjet. Tryk på en tekst for at rette den");
   });
 }

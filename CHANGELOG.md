@@ -1,9 +1,46 @@
 # Changelog
 
-## App v430 – Webstudiet er let at finde på telefon og iPad
+## App v434 – Webstudiet er let at finde på telefon og iPad
 - **Stort kort øverst i Værktøjer (Mere) og i chattens +-menu** med direkte valg: Hjemmeside, App, Spil og Program. Det kan ikke forsvinde, når man indretter menuen selv.
 - **iPad på tværs og computer:** Webstudie står fast øverst i sidemenuen.
 - **Søgning:** "hjemmeside", "spil", "program" og "github" finder Webstudiet.
+
+## App v433 – Tegning: stykliste med opskæringsplan, og 3D åbner hurtigere
+- **Stykliste for komponenter** (Projekt → Skemaer → Stykliste, eller fra komponentens panel): hver del med antal, længde, bredde, tykkelse og materiale. Samlingerne er trukket fra, så målene kan saves efter.
+- **Opskæringsplan** på plader på 2440 × 1220 mm med savsnit, kantbånd og udnyttelse. Træ drejes ikke på tværs af årerne.
+- Beslag, hvidevarer og færdige dele tælles for hele huset. Hentes som CSV eller udskrives.
+- **3D åbner hurtigere**: delene samles før første billede, grafikprogrammerne gøres klar i baggrunden, og "rejs dig"-bevægelsen varer højst 2 sekunder.
+- Fotobilleder: valnød og eg i komponenter får årer som træ.
+
+## App v432 – Tegningerne til byggeansøgningen er gået efter, ark for ark
+- **Samme højder overalt:** på vinkelhuse og huse med tilbygning viste snit, facader og ansøgning forskellige højder. Nu er de ens, og snittet lægges aldrig midt i en væg.
+- **Nyt ark A-02:** huset set mod skel med det skrå højdegrænseplan, arealer før og efter og regnestykket for bebyggelsesprocenten. Hele taget kontrolleres punkt for punkt.
+- **Nyt ark A-50:** redningsåbninger, udgange, røgalarmer og dagslys for hvert rum. Mangler noget, siger tjeklisten det.
+- **Læsbare tegninger:** større mål og rumnavne i 1:100, tagplan i ansøgningssættet, koter for fundament og åbninger, og højder målt fra terræn.
+- **Tilbygninger:** nyt og eksisterende er tydeligt markeret på situationsplan og facader. Vinduer, der ville sidde bag tilbygningens væg, rykkes eller mures til, og Jarvis siger det.
+- **Rettet:** vinduer oven i hinanden, ydermål som 15.999 mm, indervægge der gik ind i isoleringen, spær uden for taget på vinkelhuse, og nye huse fik ventilation som i 1975.
+
+## App v431 – Tegning: vælg stedet om huset, og tegn som en arkitekt
+- **Sted (ny knap i 3D):** vælg omgivelserne: Have, Luftfoto eller Frit. Luftfotoet lægges på jorden i rigtig størrelse, og træer sættes ind som et skøn.
+- **Kun grunden:** huset vises på sin egen udskårne grund, skåret efter skellet.
+- **Frit:** færdige steder (have, skov, mark, villavej, by og kyst), eller sæt selv træer, hæk, vej, sø, nabohuse, biler og personer ind. Tryk for at vælge, træk for at flytte.
+- **Tegningens udtryk:** Virkelig, Arkitektmodel i hvidt eller Streg med blyant og let farve.
+- **Dybde i materialerne:** fuger, tagsten, brædder og gulve har relief, og solen skinner ind gennem ruderne.
+- **Rettet:** de bløde skygger i 3D var blevet hårde, efter at 3D blev gjort hurtigere.
+
+## App v430 – Tegning: hurtigere 3D, og bestil komponenter med ord
+- **Hurtigere 3D:** samme billede med cirka en femtedel af tegnekaldene (1.488 → 262 pr. billede på et testhus), og skyggerne regnes kun om, når noget er ændret.
+- **Bestil med ord eller tale, uden AI:** "sæt et skab på 120 cm med 3 låger ind i entréen", "sæt en reol på hele væggen i stuen", "sæt to kommoder ind i værelset". Jarvis finder selv en plads, der ikke spærrer for døre og vinduer – og siger til, hvis der ikke er plads.
+- **Ret med ord:** "gør skabet 80 cm bredt og sort", "giv reolen 6 hylder", "alle skabe skal være i eg", "fjern skabet i entréen".
+- **Seks nye komponenter:** vinkelkøkken, skydeskab, vaskemøbel, modulsofa med chaiselong, seng og højbed.
+- **Flere detaljer:** vask, armatur, kogeplade, ovn og emhætte i køkkenet, valg af greb, spejle, hynder og puder – i plan, 3D og vægopslag.
+
+## Server – Jarvis udvikler sig selv bedre
+- **Tænker sig om:** den gratis model, der skriver koden, får nu lov at tænke grundigt, før den svarer. Den stærkere Gemini Flash (ca. 20 gratis kald i døgnet) gemmes til selve koden og gennemgangen, og Jarvis bygger sine egne idéer om formiddagen, når kvoten er frisk. Loggen viser, hvilken model der skrev ændringen.
+- **Finder selv rundt i koden:** søger efter de rigtige steder, før den retter, i stedet for at gætte på filnavne.
+- **Bedre idéer:** finder fem, lader et ekstra par øjne vælge den bedste (eller sige nej til dem alle), ved hvad der allerede findes, og husker, hvad du har udgivet og afvist.
+- **Lærer af sine fejl:** det, gennemgangen finder, følger med til næste forsøg.
+- En model, der svarer for langsomt, prøves ikke igen i samme omgang (før kunne det bruge al tiden).
 
 ## App v429 – Tegning: komponenter med valgbare mål, og vælg flere i 3D
 - **Komponenter med valgbare mål** (Indret → Egne komponenter): skab, reol, skuffemøbel, køkkenrække, køkkenø, bord, bænk og brændeovn. Ret bredde, dybde, højde, låger, hylder, skuffer, sokkel, bordplade og farve, eller vælg en færdig størrelse. De tegnes rigtigt i plan, 3D og vægopslag.
