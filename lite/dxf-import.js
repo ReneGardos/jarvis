@@ -9,55 +9,63 @@ const SKIP_LAYER = /dim|mål|maal|text|tekst|hatch|skravur|møbel|mobel|furn|inv
 const IKKE_LAG = /opening|åbning|dim|mål|maal|hatch|skravur|akse|axis|grid|defpoints|^0$/i, lagNavn = (n) => String(n || "DXF").trim().slice(0, 40) || "DXF";   // mål og skravering fra andre programmer bliver til tusindvis af løse streger – de springes over
 const DOOR_LAYER = /door|dør|doer|dor\b/i, WINDOW_LAYER = /window|vindue|win\b/i;
 
-/** DXF-tekst → {units, lines:[{layer,a:[x,y],b:[x,y]}], texts:[{layer,x,y,text}]}. Tåler CRLF og R12/R2000+. */
+/** Affin afbildning [a,b,c,d,e,f]: x' = a·x + c·y + e, y' = b·x + d·y + f. */
+const ID = [1, 0, 0, 1, 0, 0], gange = (M, N) => [M[0] * N[0] + M[2] * N[1], M[1] * N[0] + M[3] * N[1], M[0] * N[2] + M[2] * N[3], M[1] * N[2] + M[3] * N[3], M[0] * N[4] + M[2] * N[5] + M[4], M[1] * N[4] + M[3] * N[5] + M[5]], paa = (M, x, y) => [M[0] * x + M[2] * y + M[4], M[1] * x + M[3] * y + M[5]];
+const rens = (t) => t.replace(/\\U\+([0-9a-f]{4})/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/\\P/g, " ").replace(/\\S([^;^#/]*)[\^#/]([^;]*);/g, "$1/$2").replace(/\\[A-Za-z][^;\\{}]*;/g, "").replace(/\\[~]/g, " ").replace(/%%[dD]/g, "°").replace(/%%[cC]/g, "Ø").replace(/%%[pP]/g, "±").replace(/%%[uUoO]/g, "").replace(/[{}]/g, "").replace(/\s+/g, " ").trim();
+/** Punkter på en B-spline (de Boor), også med vægte. */
+export function splinePunkter(grad, knob, P, W, n = 0) {
+  const m = P.length; if (m < 2) return P; const p = Math.min(grad || 3, m - 1), K = knob.length === m + p + 1 ? knob : Array.from({ length: m + p + 1 }, (_, i) => Math.max(0, Math.min(m - p, i - p))), a = K[p], b = K[m], N = n || Math.min(200, Math.max(12, (m - p) * 8)), ud = [];
+  for (let q = 0; q <= N; q++) { const u = q === N ? b - (b - a) * 1e-9 : a + ((b - a) * q) / N; let k = p; while (k < m - 1 && u >= K[k + 1]) k++; const D = Array.from({ length: p + 1 }, (_, i) => { const c = P[i + k - p], w = W?.[i + k - p] || 1; return [c[0] * w, c[1] * w, w]; }); for (let r = 1; r <= p; r++) for (let i = p; i >= r; i--) { const lo = K[i + k - p], hi = K[i + 1 + k - r], t = hi > lo ? (u - lo) / (hi - lo) : 0; D[i] = D[i].map((v, z) => (1 - t) * D[i - 1][z] + t * v); } ud.push([D[p][0] / D[p][2], D[p][1] / D[p][2]]); }
+  return ud;
+}
+/** Bue mellem to punkter fra en polylinje (bulge = tan af en fjerdedel af vinklen). */
+function buepunkter(a, b, g) { const v = 4 * Math.atan(g), l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!l || Math.abs(g) < 1e-4) return [b]; const h = (l / 2) * ((1 - g * g) / (2 * g)), c = [(a[0] + b[0]) / 2 - ((b[1] - a[1]) / l) * h, (a[1] + b[1]) / 2 + ((b[0] - a[0]) / l) * h], a0 = Math.atan2(a[1] - c[1], a[0] - c[0]), r = Math.hypot(a[0] - c[0], a[1] - c[1]), n = Math.max(2, Math.ceil(Math.abs(v) / (Math.PI / 12))); return Array.from({ length: n }, (_, i) => (i === n - 1 ? b : [c[0] + r * Math.cos(a0 + (v * (i + 1)) / n), c[1] + r * Math.sin(a0 + (v * (i + 1)) / n)])); }
+
+/**
+ * DXF-tekst → { units, lines, texts, circles, arcs, inserts, skjulte }. Tåler CRLF og R12/R2000+.
+ * Blokke (også i hinanden, skaleret, drejet, spejlet og i rækker) foldes ud; polylinjer med buer, ellipser og splines bliver til korte streger.
+ * Slukkede og frosne lag og layout-fanerne springes over. Dele fra en blok har { blk: navn, ins: nr }.
+ */
 export function parseDXF(text) {
-  const rows = String(text || "").split(/\r?\n/);
-  const pairs = [];
-  for (let i = 0; i + 1 < rows.length; i += 2) pairs.push([parseInt(rows[i].trim(), 10), rows[i + 1].replace(/\s+$/, "")]);
-  let units = 0, section = "";
-  const lines = [], texts = [], circles = [], arcs = [];
-  let ent = null, poly = null, nr = 0;
-  const flush = () => {
-    if (!ent) return;
-    const g = (c) => ent.v[c]?.[0], n = (c) => parseFloat(g(c));
-    nr++;   // stregerne fra samme polylinje får samme nummer, så de kan samles igen
-    if (ent.t === "LINE") lines.push({ layer: g(8) || "0", a: [n(10), n(20)], b: [n(11), n(21)] });
-    else if (ent.t === "CIRCLE") circles.push({ layer: g(8) || "0", x: n(10), y: n(20), r: n(40) });
-    else if (ent.t === "ARC") arcs.push({ layer: g(8) || "0", x: n(10), y: n(20), r: n(40), a0: n(50), a1: n(51) });
-    else if (ent.t === "LWPOLYLINE") {
-      const xs = ent.v[10] || [], ys = ent.v[20] || [], pts = xs.map((x, i) => [parseFloat(x), parseFloat(ys[i])]);
-      const closed = (parseInt(g(70) || "0", 10) & 1) === 1;
-      for (let i = 0; i + 1 < pts.length; i++) lines.push({ layer: g(8) || "0", a: pts[i], b: pts[i + 1], p: nr });
-      if (closed && pts.length > 2) lines.push({ layer: g(8) || "0", a: pts[pts.length - 1], b: pts[0], p: nr });
-    } else if (ent.t === "POLYLINE") poly = { layer: g(8) || "0", closed: (parseInt(g(70) || "0", 10) & 1) === 1, pts: [] };
-    else if (ent.t === "VERTEX" && poly) poly.pts.push([n(10), n(20)]);
-    else if (ent.t === "SEQEND" && poly) {
-      const p = poly.pts;
-      for (let i = 0; i + 1 < p.length; i++) lines.push({ layer: poly.layer, a: p[i], b: p[i + 1], p: nr });
-      if (poly.closed && p.length > 2) lines.push({ layer: poly.layer, a: p[p.length - 1], b: p[0], p: nr });
-      poly = null;
-    } else if (ent.t === "TEXT" || ent.t === "MTEXT") {
-      const raw = (ent.v[3] || []).join("") + (g(1) || "");
-      const t = raw.replace(/\\U\+([0-9a-f]{4})/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/\\P/g, " ")
-        .replace(/\\[A-Za-z][^;]*;/g, "").replace(/[{}]/g, "").trim();
-      if (t) texts.push({ layer: g(8) || "0", x: n(10), y: n(20), text: t });
-    }
-    ent = null;
-  };
+  const t0 = String(text || ""); if (/^AC10\d\d/.test(t0)) throw new Error("Det er en DWG-fil. Gem den som DXF i AutoCAD eller BricsCAD (Gem som → DXF), så kan jeg læse den."); if (/^AutoCAD Binary DXF/.test(t0)) throw new Error("DXF-filen er gemt binært. Gem den som almindelig DXF (ASCII), så kan jeg læse den.");
+  const rows = t0.split(/\r?\n/), pairs = []; for (let i = 0; i + 1 < rows.length; i += 2) pairs.push([parseInt(rows[i].trim(), 10), rows[i + 1].replace(/\s+$/, "")]);
+  let units = 0, section = "", ent = null, blok = null; const model = [], blokke = new Map(), skjult = new Set();
+  const luk = () => { if (!ent) return; const e = ent; ent = null; if (section === "TABLES") { if (e.t === "LAYER" && (parseFloat(e.v[62]?.[0]) < 0 || parseInt(e.v[70]?.[0] || "0", 10) & 1)) skjult.add(e.v[2]?.[0]); return; }
+    if (section === "BLOCKS") { if (e.t === "BLOCK") { blok = { navn: e.v[2]?.[0] || "", x: parseFloat(e.v[10]?.[0]) || 0, y: parseFloat(e.v[20]?.[0]) || 0, E: [] }; blokke.set(blok.navn, blok); } else if (e.t === "ENDBLK") blok = null; else blok?.E.push(e); return; } model.push(e); };
   for (let i = 0; i < pairs.length; i++) {
     const [c, v] = pairs[i];
-    if (c === 0) {
-      flush();
-      if (v === "SECTION") { section = pairs[i + 1]?.[1] || ""; continue; }
-      if (v === "ENDSEC") { section = ""; continue; }
-      if (section === "ENTITIES" || section === "BLOCKS") ent = section === "ENTITIES" ? { t: v, v: {} } : null;
-      continue;
-    }
+    if (c === 0) { luk(); if (v === "SECTION") { section = pairs[i + 1]?.[1] || ""; continue; } if (v === "ENDSEC") { section = ""; continue; } if (section === "ENTITIES" || section === "BLOCKS" || section === "TABLES") ent = { t: v, v: {}, r: [] }; continue; }
     if (section === "HEADER" && c === 9 && v === "$INSUNITS") { units = parseInt(pairs[i + 1]?.[1] || "0", 10) || 0; continue; }
-    if (ent) (ent.v[c] ||= []).push(v);
+    if (ent) { (ent.v[c] ||= []).push(v); if (ent.t === "LWPOLYLINE") ent.r.push([c, v]); }
   }
-  flush();
-  return { units, lines: lines.filter((l) => [...l.a, ...l.b].every(Number.isFinite)), texts, circles: circles.filter((c) => [c.x, c.y].every(Number.isFinite) && c.r > 0), arcs: arcs.filter((c) => [c.x, c.y, c.a0, c.a1].every(Number.isFinite) && c.r > 0) };
+  luk();
+  const lines = [], texts = [], circles = [], arcs = [], inserts = []; let nr = 0, antal = 0; const LOFT = 150000;
+  const fold = (E, M0, arv, blk, ins, dyb) => {
+    let poly = null;
+    for (const e of E) {
+      if (antal > LOFT) return; const g = (c) => e.v[c]?.[0], n = (c, d = 0) => { const x = parseFloat(g(c)); return Number.isFinite(x) ? x : d; }, L0 = g(8) || "0", layer = L0 === "0" && arv ? arv : L0, x = blk ? { blk, ins } : {};
+      if (g(67) === "1" || skjult.has(L0)) continue; antal++; nr++;   // stregerne fra samme polylinje får samme nummer, så de kan samles igen
+      const M = n(230, 1) < 0 && e.t !== "LINE" && e.t !== "SPLINE" && e.t !== "ELLIPSE" ? gange(M0, [-1, 0, 0, 1, 0, 0]) : M0, ens = Math.abs(M[0] * M[2] + M[1] * M[3]) < 1e-6 * Math.abs(M[0] * M[3] - M[1] * M[2] || 1) && Math.abs(Math.hypot(M[0], M[1]) - Math.hypot(M[2], M[3])) < 1e-6 * Math.hypot(M[0], M[1]), sk = Math.hypot(M[0], M[1]), spejl = M[0] * M[3] - M[1] * M[2] < 0;
+      const kaede = (P, lukket) => { const Q = P.map((p) => paa(M, ...p)); if (lukket && Q.length > 2) Q.push(Q[0]); for (let i = 0; i + 1 < Q.length; i++) lines.push({ layer, a: Q[i], b: Q[i + 1], p: nr, ...x }); };
+      if (e.t === "LINE") lines.push({ layer, a: paa(M, n(10, NaN), n(20, NaN)), b: paa(M, n(11, NaN), n(21, NaN)), ...x });
+      else if (e.t === "CIRCLE") { const c = paa(M, n(10, NaN), n(20, NaN)); if (ens) circles.push({ layer, x: c[0], y: c[1], r: n(40) * sk, ...x }); else kaede(Array.from({ length: 36 }, (_, i) => [n(10) + n(40) * Math.cos((i * Math.PI) / 18), n(20) + n(40) * Math.sin((i * Math.PI) / 18)]), true); }
+      else if (e.t === "ARC") { const c = paa(M, n(10, NaN), n(20, NaN)), rot = (Math.atan2(M[1], M[0]) * 180) / Math.PI; if (ens) arcs.push({ layer, x: c[0], y: c[1], r: n(40) * sk, a0: spejl ? rot - n(51) : rot + n(50), a1: spejl ? rot - n(50) : rot + n(51), ...x }); else { const sw = ((((n(51) - n(50)) % 360) + 360) % 360 || 360) * (Math.PI / 180), a = (n(50) * Math.PI) / 180; kaede(Array.from({ length: 19 }, (_, i) => [n(10) + n(40) * Math.cos(a + (sw * i) / 18), n(20) + n(40) * Math.sin(a + (sw * i) / 18)])); } }
+      else if (e.t === "ELLIPSE") { const ax = [n(11), n(21)], f = n(40, 1), a = n(41, 0), b = n(42, 2 * Math.PI), hel = Math.abs(b - a) > 2 * Math.PI - 0.01, N = 36; kaede(Array.from({ length: hel ? N : N + 1 }, (_, i) => { const v = a + ((b - a) * i) / N; return [n(10) + ax[0] * Math.cos(v) - ax[1] * f * Math.sin(v), n(20) + ax[1] * Math.cos(v) + ax[0] * f * Math.sin(v)]; }), hel); }
+      else if (e.t === "SPLINE") { const F = (c) => (e.v[c] || []).map(Number), X = F(10), Y = F(20), fx = F(11), fy = F(21); if (X.length > 1) kaede(splinePunkter(n(71, 3), F(40), X.map((v, i) => [v, Y[i]]), F(41))); else if (fx.length > 1) kaede(fx.map((v, i) => [v, fy[i]])); }
+      else if (e.t === "LWPOLYLINE") { const P = []; for (const [c, v] of e.r) { if (c === 10) P.push([parseFloat(v), NaN, 0]); else if (P.length && c === 20) P[P.length - 1][1] = parseFloat(v); else if (P.length && c === 42) P[P.length - 1][2] = parseFloat(v) || 0; } polyl(P, (parseInt(g(70) || "0", 10) & 1) === 1, kaede); }
+      else if (e.t === "POLYLINE") poly = { lukket: (parseInt(g(70) || "0", 10) & 1) === 1, P: [], kaede, net: parseInt(g(70) || "0", 10) & 80 };
+      else if (e.t === "VERTEX" && poly) { if (!(parseInt(g(70) || "0", 10) & 16)) poly.P.push([n(10), n(20), n(42)]); }
+      else if (e.t === "SEQEND") { if (poly && !poly.net) polyl(poly.P, poly.lukket, poly.kaede); poly = null; }
+      else if (e.t === "TEXT" || e.t === "MTEXT" || (e.t === "ATTRIB" && !(parseInt(g(70) || "0", 10) & 1))) { const t = rens((e.v[3] || []).join("") + (g(1) || "")), midt = e.t !== "MTEXT" && (n(72) || n(73)) && g(11) != null, p = paa(e.t === "ATTRIB" ? ID : M, midt ? n(11) : n(10), midt ? n(21) : n(20)); if (t) texts.push({ layer, x: p[0], y: p[1], h: n(40) * sk, text: t, ...x }); }
+      else if (e.t === "INSERT") {
+        const navn = g(2) || "", B = blokke.get(navn); if (!B || dyb > 8 || /^\*D/i.test(navn)) continue; const a = (n(50) * Math.PI) / 180, sx = n(41, 1) || 1, sy = n(42, 1) || 1, kol = Math.min(200, Math.max(1, n(70, 1))), rk = Math.min(200, Math.max(1, n(71, 1))), R = [Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), n(10), n(20)];
+        for (let i = 0; i < kol; i++) for (let j = 0; j < rk; j++) { const T = gange(gange(gange(M, R), [1, 0, 0, 1, i * n(44), j * n(45)]), [sx, 0, 0, sy, -B.x * sx, -B.y * sy]), id = ins || inserts.length + 1, p = paa(T, B.x, B.y); if (!ins) inserts.push({ navn, layer, x: p[0], y: p[1], rot: n(50) }); fold(B.E, T, layer === "0" ? (/^\*/.test(navn) ? "" : navn) : layer, blk ? `${blk}/${navn}` : navn, id, dyb + 1); }
+      }
+    }
+  };
+  function polyl(P, lukket, kaede) { P = P.filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])); if (P.length < 2) return; const ud = [[P[0][0], P[0][1]]]; for (let i = 0; i + 1 < P.length; i++) ud.push(...buepunkter(P[i], [P[i + 1][0], P[i + 1][1]], P[i][2] || 0)); const s = P[P.length - 1]; if (lukket && s[2]) { ud.push(...buepunkter(s, [P[0][0], P[0][1]], s[2])); kaede(ud); } else kaede(ud, lukket); }
+  fold(model, ID, "", "", 0, 0);
+  return { units, lines: lines.filter((l) => [...l.a, ...l.b].every(Number.isFinite)), texts, circles: circles.filter((c) => [c.x, c.y].every(Number.isFinite) && c.r > 0), arcs: arcs.filter((c) => [c.x, c.y, c.a0, c.a1].every(Number.isFinite) && c.r > 0), inserts, skjulte: skjult.size, afbrudt: antal > LOFT };
 }
 
 /** Enhed → mm. Ukendt: gæt ud fra størrelsen (et hus er 3–40 m). */
@@ -138,10 +146,13 @@ export function pairWalls(runs) {
 /** Hele vejen: DXF-tekst → Jarvis-model (mm, nederste venstre hjørne i 0,0). Kaster med en forståelig besked. */
 export function dxfToModel(text, { wallHeight = 2600 } = {}) {
   const d = parseDXF(text);
-  if (!d.lines.length) throw new Error("Fandt ingen streger i DXF-filen – er den tom, eller er tegningen lagt i blokke?");
+  if (!d.lines.length) throw new Error("Fandt ingen streger i DXF-filen – er den tom, eller ligger alt på slukkede lag?");
   const k = unitScale(d.units, d.lines);
-  const wallish = d.lines.filter((l) => WALL_LAYER.test(l.layer));
-  const pool = wallish.length >= 3 ? wallish : d.lines.filter((l) => !SKIP_LAYER.test(l.layer) && !DOOR_LAYER.test(l.layer) && !WINDOW_LAYER.test(l.layer));
+  // Små blokke (døre, møbler, sanitet) er ikke vægge. En stor blok er en indsat grundplan og læses som resten
+  const BB = new Map(); for (const l of d.lines) if (l.ins) { const b = BB.get(l.ins) || [1e18, 1e18, -1e18, -1e18]; for (const p of [l.a, l.b]) { b[0] = Math.min(b[0], p[0]); b[1] = Math.min(b[1], p[1]); b[2] = Math.max(b[2], p[0]); b[3] = Math.max(b[3], p[1]); } BB.set(l.ins, b); }
+  const lille = (l) => { const b = l.ins && BB.get(l.ins); return !!b && Math.max(b[2] - b[0], b[3] - b[1]) * k < 3500; }, dv = (l, R) => R.test(l.layer) || (l.blk && lille(l) && R.test(l.blk));
+  const wallish = d.lines.filter((l) => WALL_LAYER.test(l.layer) && !lille(l));
+  const pool = wallish.length >= 3 ? wallish : d.lines.filter((l) => !lille(l) && !SKIP_LAYER.test(l.layer) && !DOOR_LAYER.test(l.layer) && !WINDOW_LAYER.test(l.layer));
   const segs = pool.map((l) => axis(l, k)).filter(Boolean);
   if (segs.length < 3) throw new Error("Fandt ikke nok lige, vandrette/lodrette vægstreger – Jarvis kan kun læse retvinklede planer");
   const walls = pairWalls(mergeRuns(segs));
@@ -149,7 +160,7 @@ export function dxfToModel(text, { wallHeight = 2600 } = {}) {
   const x0 = Math.min(...xs), y0 = Math.min(...ys), x1 = Math.max(...xs), y1 = Math.max(...ys);
   const onEdge = (w) => (w.o === "h" ? Math.min(Math.abs(w.c - y0), Math.abs(w.c - y1)) : Math.min(Math.abs(w.c - x0), Math.abs(w.c - x1))) < 400;
   // Dør/vindue: et hul tæt på en streg i dør- eller vindueslaget; ellers vindue i ydervæg, dør i indervæg
-  const marks = d.lines.map((l) => ({ kind: DOOR_LAYER.test(l.layer) ? "door" : WINDOW_LAYER.test(l.layer) ? "window" : "", x: (l.a[0] + l.b[0]) / 2 * k, y: (l.a[1] + l.b[1]) / 2 * k })).filter((m) => m.kind);
+  const marks = d.lines.map((l) => ({ kind: dv(l, DOOR_LAYER) ? "door" : dv(l, WINDOW_LAYER) ? "window" : "", x: (l.a[0] + l.b[0]) / 2 * k, y: (l.a[1] + l.b[1]) / 2 * k })).filter((m) => m.kind);
   const kindAt = (w, g, ext) => {
     const mid = (g[0] + g[1]) / 2, [px, py] = w.o === "h" ? [mid, w.c] : [w.c, mid], r = Math.max(600, g[1] - g[0]);
     const hit = marks.filter((m) => Math.hypot(m.x - px, m.y - py) <= r).sort((a, b) => Math.hypot(a.x - px, a.y - py) - Math.hypot(b.x - px, b.y - py))[0];
@@ -165,19 +176,21 @@ export function dxfToModel(text, { wallHeight = 2600 } = {}) {
     });
     return { x1: Math.round(ax - x0), y1: Math.round(ay - y0), x2: Math.round(bx - x0), y2: Math.round(by - y0), thickness: t, type: ext ? "ext" : "int", openings };
   });
-  const labels = d.texts.filter((t) => !SKIP_LAYER.test(t.layer) || /text|tekst/i.test(t.layer))
-    .filter((t) => !/^[\d\s.,x×+\-/m²]+$/i.test(t.text) && t.text.length <= 40)
+  const somNavn = (t) => !t.blk && t.text.length <= 40, labels = d.texts.filter(somNavn).filter((t) => !SKIP_LAYER.test(t.layer) || /text|tekst/i.test(t.layer))
+    .filter((t) => !/^[\d\s.,x×+\-/m²]+$/i.test(t.text))
     .map((t) => ({ x: Math.round(t.x * k - x0), y: Math.round(t.y * k - y0), text: t.text }))
     .filter((t) => t.x >= -200 && t.y >= -200 && t.x <= x1 - x0 + 200 && t.y <= y1 - y0 + 200);
   const m = { units: "mm", wallHeight, walls: out, roof: { type: "gable", pitch: 35, overhang: 500 }, slab: true, labels, source: "dxf" };
   // Resten af tegningen (inventar, installationer, skrå streger, cirkler og buer) kommer med som frie streger på lag med DXF-lagenes navne
   const brugt = new Set(pool), T = (x, y) => [Math.round(x * k - x0), Math.round(y * k - y0)], ok = (L) => !IKKE_LAG.test(L) && !DOOR_LAYER.test(L) && !WINDOW_LAYER.test(L) && !WALL_LAYER.test(L);
-  const inde = ([x, y]) => x > -20000 && y > -20000 && x < x1 - x0 + 20000 && y < y1 - y0 + 20000, det = [], MAKS = 1500; let udeladt = 0, sidste = null;
+  const inde = ([x, y]) => x > -20000 && y > -20000 && x < x1 - x0 + 20000 && y < y1 - y0 + 20000, det = [], MAKS = 4000, blkOk = (q) => !(q.blk && lille(q) && (DOOR_LAYER.test(q.blk) || WINDOW_LAYER.test(q.blk))); let udeladt = 0, sidste = null;
   const ny = (e) => { if (det.length >= MAKS) { udeladt++; return null; } const q = { id: "x" + det.length.toString(36) + Math.random().toString(36).slice(2, 6), ...e }; det.push(q); return q; };
-  for (const l of d.lines) { if (!(ok(l.layer) || (brugt.has(l) && !axis(l, k) && !WALL_LAYER.test(l.layer))) || (brugt.has(l) && axis(l, k))) { sidste = null; continue; } const a = T(...l.a), b = T(...l.b); if (!inde(a) || !inde(b) || Math.hypot(a[0] - b[0], a[1] - b[1]) < 5) { sidste = null; continue; }
+  for (const l of d.lines) { if (!blkOk(l) || !(ok(l.layer) || (brugt.has(l) && !axis(l, k) && !WALL_LAYER.test(l.layer))) || (brugt.has(l) && axis(l, k))) { sidste = null; continue; } const a = T(...l.a), b = T(...l.b); if (!inde(a) || !inde(b) || Math.hypot(a[0] - b[0], a[1] - b[1]) < 5) { sidste = null; continue; }
     const s = sidste && sidste.e.pts[sidste.e.pts.length - 1]; if (sidste && l.p && sidste.p === l.p && Math.hypot(s[0] - a[0], s[1] - a[1]) < 2 && sidste.e.pts.length < 400) sidste.e.pts.push(b); else { const e = ny({ k: "linje", pts: [a, b], lag: lagNavn(l.layer) }); sidste = e ? { e, p: l.p } : null; } }
-  for (const c of d.circles) if (ok(c.layer) && inde(T(c.x, c.y))) ny({ k: "cirkel", pts: [T(c.x, c.y)], r: Math.round(c.r * k), lag: lagNavn(c.layer) });
-  for (const c of d.arcs) { if (!ok(c.layer) || !inde(T(c.x, c.y))) continue; const sw = (((c.a1 - c.a0) % 360) + 360) % 360 || 360, P = [0, 0.5, 1].map((f) => { const v = ((c.a0 + sw * f) * Math.PI) / 180; return T(c.x + c.r * Math.cos(v), c.y + c.r * Math.sin(v)); }); ny({ k: "bue", pts: P, lag: lagNavn(c.layer) }); }
+  for (const c of d.circles) if (ok(c.layer) && blkOk(c) && inde(T(c.x, c.y))) ny({ k: "cirkel", pts: [T(c.x, c.y)], r: Math.round(c.r * k), lag: lagNavn(c.layer) });
+  for (const c of d.arcs) { if (!ok(c.layer) || !blkOk(c) || !inde(T(c.x, c.y))) continue; const sw = (((c.a1 - c.a0) % 360) + 360) % 360 || 360, P = [0, 0.5, 1].map((f) => { const v = ((c.a0 + sw * f) * Math.PI) / 180; return T(c.x + c.r * Math.cos(v), c.y + c.r * Math.sin(v)); }); ny({ k: "bue", pts: P, lag: lagNavn(c.layer) }); }
+  // Tekst, der ikke er et rumnavn (beskrivelser, møbelnavne i blokke), bliver til noter. Rene tal er næsten altid mål
+  let tekster = 0; for (const t of d.texts) { if (somNavn(t) || !ok(t.layer) && !/text|tekst|note/i.test(t.layer) || /^[\d\s.,x×+\-/m²±Ø°]+$/i.test(t.text) || !blkOk(t) || !inde(T(t.x, t.y)) || tekster >= 300) continue; if (ny({ k: "note", pts: [T(t.x, t.y)], tekst: t.text.slice(0, 200), lag: lagNavn(t.layer === "0" ? "Tekst" : t.layer) })) tekster++; }
   if (det.length) { m.detalje = det; m.lag = [{ navn: "Detaljer", farve: "auto", vis: true, laas: false }, ...[...new Set(det.map((e) => e.lag))].filter((n) => n !== "Detaljer").map((navn) => ({ navn, farve: "auto", vis: true, laas: false }))]; }
-  return { model: m, check: validateModel(m), stats: { detaljer: det.length, udeladt, lag: (m.lag || []).length ? m.lag.length - 1 : 0, walls: out.length, ext: out.filter((w) => w.type === "ext").length, openings: out.reduce((n, w) => n + w.openings.length, 0), scale: k } };
+  return { model: m, check: validateModel(m), stats: { blokke: d.inserts.length, tekster, skjulte: d.skjulte, afbrudt: d.afbrudt, detaljer: det.length, udeladt, lag: (m.lag || []).length ? m.lag.length - 1 : 0, walls: out.length, ext: out.filter((w) => w.type === "ext").length, openings: out.reduce((n, w) => n + w.openings.length, 0), scale: k } };
 }
