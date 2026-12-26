@@ -79,8 +79,10 @@ async def run(browser, name, w, h, touch):
 
     # 1. Del værelset med en indervæg → forslag om dør → ét tryk
     await vaerktoej("int"); await tryk((7500, 0)); await tryk((7500, 5000)); assert await vaegge() == 7, (name, "indervæg")
-    await vaerktoej("select"); await page.wait_for_timeout(600)
-    f = await forslag(); assert any("Dør mellem" in t for t in f), (name, "dørforslag mangler", f)
+    await vaerktoej("select")
+    try: await page.wait_for_selector(".pe-naeste [data-ns]", timeout=8000)   # forslagene regnes lidt efter, så tegningen ikke hakker
+    except Exception: pass
+    f = await forslag(); assert any("Dør mellem" in t for t in f), (name, "dørforslag mangler", f, await ev("(() => { const n = document.querySelector('.pe-naeste'); return [n.hidden, getComputedStyle(n).display, n.innerHTML.length, document.querySelector('.pe-props').innerHTML.slice(0, 200), !!document.querySelector('.pe-show[open]'), [...document.querySelectorAll('.pe-fly:not([hidden])')].length]; })()"))
     assert not (o := await ev(OVER)), (name, "forslagene ligger forkert", o); await shot("1-forslag")
     assert "pe-ghost" in await ev("document.querySelector('.pe-svg').innerHTML"), (name, "forslaget vises ikke på planen")
     d0 = await doere(); knap = page.locator(".pe-naeste [data-ns^='doer-']").first

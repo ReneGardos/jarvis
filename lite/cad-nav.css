@@ -194,5 +194,5 @@ body .cad-app.ws .nv-r h4 { margin: 14px 6px 8px; font: 600 13px var(--ui) !impo
 @media (max-width: 700px) {
   .pe-naeste { bottom: 84px; left: 72px; right: 76px; max-width: none; }   /* mellem 3D-knappen og ＋ */
   .pe-tip:not([hidden]) ~ .pe-naeste { bottom: 142px; left: 10px; right: 10px; }
-  .pe-ns small { display: none; } .pe-ns { max-width: 78vw; }
+  .pe-ns small, .pe-nsh { display: none; } .pe-ns { max-width: calc(100% - 46px); }   /* krydset skal altid kunne nås */
 }

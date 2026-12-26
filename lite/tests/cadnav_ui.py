@@ -16,7 +16,7 @@ async def run(b, name, w, h, touch):
     tryk = lambda s: page.locator(s).first.tap() if touch else page.locator(s).first.click(); ev = page.evaluate; bred = await ev("document.querySelector('.ws-host').clientWidth >= 1000")
     shot = lambda n: page.screenshot(path=str(SHOTS / f"nav-{name}-{n}.png")) if SHOTS else asyncio.sleep(0)
     pane = lambda: ev("document.querySelector('.cad-app').dataset.pane"); smal = lambda: ev("document.documentElement.scrollWidth - innerWidth")
-    assert await ev("document.querySelector('.cad-app').classList.contains('lys')"), (name, "lyst papir er standard")
+    assert await ev("!document.querySelector('.cad-app').classList.contains('lys') && document.getElementById('cadLys').media === 'not all' && getComputedStyle(document.querySelector('.ws-top, .cad-app')).colorScheme !== 'light'"), (name, "Tegning skal være mørk som resten af appen fra start")
     # Tegninger åbner som oversigt, og alle miniaturer er rigtige billeder
     await tryk(".ws-modes [data-mode='docs']"); assert await pane() == "docs0"; n = await page.locator(".nv-kort").count(); assert n >= 7
     await page.wait_for_function("n => document.querySelectorAll('#cadDocs .nv-ark.klar').length === n", arg=n, timeout=60000); await page.wait_for_timeout(350); await shot("tegninger")
@@ -53,8 +53,8 @@ async def run(b, name, w, h, touch):
     await tryk(".tvis-bj [data-f='1']"); await page.wait_for_function("document.querySelector('.tvis-spor').scrollLeft > innerWidth * .9", timeout=8000); await shot("fremvis"); await page.keyboard.press("Escape"); await page.wait_for_timeout(200); assert await page.locator(".tvis-frem").count() == 0
     # Stilkort: et billede af huset i hver stil
     await tryk(".ws-modes [data-mode='build']"); await page.wait_for_function("(() => { const a = document.querySelectorAll('.ds-style'), b = document.querySelectorAll('.ds-style img'); return a.length > 4 && a.length === b.length; })()", timeout=60000); await shot("stil"); await tryk(".ws-modes [data-mode='plan']")
-    # Mørkt papir huskes
-    await ev("document.querySelector('.nv-papir').click()"); await ev("import('./app.js').then(m => m.go('chat'))"); await page.wait_for_timeout(300); await ev("import('./app.js').then(m => m.go('tegning'))"); await page.wait_for_selector(".pe-toolbar"); assert not await ev("document.querySelector('.cad-app').classList.contains('lys')"), (name, "valget af papir blev glemt")
+    # Tegning er mørk som resten af appen; lyst udseende kan slås til og huskes
+    await ev("document.querySelector('.nv-papir').click()"); await ev("import('./app.js').then(m => m.go('chat'))"); await page.wait_for_timeout(300); await ev("import('./app.js').then(m => m.go('tegning'))"); await page.wait_for_selector(".pe-toolbar"); assert await ev("document.querySelector('.cad-app').classList.contains('lys') && document.getElementById('cadLys').media === 'all'"), (name, "valget af udseende blev glemt")
     assert await smal() <= 0, (name, "vandret scroll"); assert not fejl, (name, fejl[:4]); await ctx.close(); print("OK", name)
 
 async def main():
