@@ -1,5 +1,11 @@
 # Changelog
 
+## App v436 – Tegning: næste skridt, frihånd og bedre fang
+- **Næste skridt:** Jarvis ser på tegningen og foreslår det næste – ét tryk udfører det, og forslaget vises stiplet på planen først. Luk rummet midt i en række vægge (Tab på computer), dør til et rum uden dør, vindue der giver nok dagslys, luk et hul, forlæng en løs væg, sæt vinduet midt i væggen eller ét mere magen til. "Spørg Jarvis" henter flere forslag fra AI'en. Virker uden net.
+- **Frihånd** (Væg → Frihånd, eller bare en pen): tegn en streg, og den bliver en lige væg. Runding = rum, kort streg over en væg = dør, streg langs en væg = vindue, kruseduller = slet. Med en pen tegner du; fingeren flytter planen.
+- **Fang:** skæring mellem vægge, vinkelret fra startpunktet, og stiplede hjælpelinjer, når du står i flugt med et hjørne.
+- Alt tre kan slås fra under Lag. Plan for resten af tegningsdelen: `docs/TEGNING_PLAN.md`.
+
 ## App v435 – Tegning: priser, arbejdstegninger og komponenter i BIM
 - **Pris på komponenterne** (Projekt → Skemaer → Stykliste): hele plader fra opskæringsplanen, massivt træ, kantbånd, beslag og hvidevarer. Priserne er vejledende, inkl. moms og uden arbejdsløn. Ret en pris, så gemmes den.
 - **Arbejdstegning af hver komponent:** set forfra, uden låger med positionsnumre, fra siden og i isometri, med mål. Numrene passer til skærelisten. Kommer med på udskriften.

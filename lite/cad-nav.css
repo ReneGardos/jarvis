@@ -174,3 +174,25 @@ body .cad-app.ws .nv-r h4 { margin: 14px 6px 8px; font: 600 13px var(--ui) !impo
 @media (max-width: 760px) { .tvis-ft { padding-inline: 20px; } .tvis-bj { padding: 0 14px; } .tvis-bj span button { width: 19px; } .tvis-bj > [data-gem] { font-size: 14px; padding: 0 12px; } .tvis-fac { grid-template-columns: 1fr; grid-template-rows: repeat(4, 1fr); } .tvis-tal { grid-template-columns: 1fr; justify-items: center; gap: 20px; align-content: start; } .tvis-tal .tvis-ring { width: 170px; height: 170px; } .tvis-tal ul { width: 100%; } .tvis-tal li { font-size: 16px; } .tvis-tal dl { width: 100%; grid-template-columns: 1fr 1fr; } .tvis-tal dd { font-size: 21px; } .tvis-pap { padding-inline: 10px; } }
 @media (prefers-reduced-motion: reduce) { .tvis-bil img, .tvis-side img, .tvis-ring circle, .tvis-frem { animation: none !important; } }
 @container ws (min-width: 1100px) { .ws:not([data-split])[data-mode="plan"] .cad-pane[data-p="3d"] { display: none; } }   /* iPad drejet til tværs: 3D i hjørnet fylder ikke hele fladen, før cad-ui.js når at reagere */
+
+/* Næste skridt: forslag med ét tryk, flugt-linjer og frihånd (cad-naeste.js, cad-fang.js, cad-pen.js) */
+.pe-naeste { position: absolute; z-index: 8; left: 0; right: 0; margin-inline: auto; width: fit-content; bottom: calc(78px + var(--safe-b, 0px)); max-width: min(calc(100% - 130px), 620px); display: flex; align-items: stretch; gap: 6px; padding: 5px; border-radius: 16px; background: var(--island); border: 1px solid rgba(53,211,154,.55); box-shadow: 0 8px 30px rgba(4,8,14,.22); overflow-x: auto; scrollbar-width: none; }
+.pe-naeste::-webkit-scrollbar { display: none; }
+.pe-naeste[hidden] { display: none; }
+.pe-nsh { flex: none; display: grid; place-items: center; width: 28px; color: #35d39a; }
+.pe-ns { flex: none; min-height: 44px; max-width: 260px; padding: 4px 13px; border: 0; border-radius: 11px; background: rgba(53,211,154,.15); color: var(--text); font: 600 13.5px var(--ui); text-align: left; cursor: pointer; display: grid; align-content: center; gap: 1px; }
+.pe-ns b { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pe-ns small { font: 400 11.5px var(--ui); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pe-ns:first-of-type { background: #35d39a; color: #052318; } .pe-ns:first-of-type small { color: rgba(5,35,24,.78); }
+.pe-ns.mere { background: transparent; box-shadow: inset 0 0 0 1px var(--accent-line); color: var(--accent-ink); } .pe-ns[disabled] { opacity: .6; cursor: default; }
+.pe-nsx { flex: none; position: sticky; right: 0; width: 40px; min-height: 44px; border: 0; border-radius: 11px; background: var(--island); color: var(--muted); cursor: pointer; display: grid; place-items: center; }
+.pe-ghost { fill: rgba(53,211,154,.10); stroke: #35d39a; stroke-linecap: round; pointer-events: none; }
+.pe-spor { stroke: #40e0ff; pointer-events: none; } .pe-pen { fill: none; stroke: #40e0ff; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.ws.lys .pe-ghost { stroke: #0b8a5d; fill: rgba(11,138,93,.09); } .ws.lys :is(.pe-spor, .pe-pen) { stroke: #0a6f90; }
+.ws:has(.pe-props:not(:empty):not(:has(.vt-tegn)), .pe-fly:not([hidden]), .pe-show[open]) .pe-naeste { display: none; }   /* et åbent panel eller en menu har pladsen */
+.ws .pe-svg[data-tool="pen"] ~ .pe-touch { cursor: crosshair; }
+@media (max-width: 700px) {
+  .pe-naeste { bottom: 84px; left: 72px; right: 76px; max-width: none; }   /* mellem 3D-knappen og ＋ */
+  .pe-tip:not([hidden]) ~ .pe-naeste { bottom: 142px; left: 10px; right: 10px; }
+  .pe-ns small { display: none; } .pe-ns { max-width: 78vw; }
+}

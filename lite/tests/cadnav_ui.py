@@ -62,4 +62,7 @@ async def main():
         b = await p.chromium.launch(args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
         for n, w, h, t in (("telefon", 390, 844, True), ("ipad", 834, 1194, True), ("computer", 1366, 900, False)): await run(b, n, w, h, t)
         await b.close()
-if __name__ == "__main__": asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())
+    import naeste_ui   # næste skridt, frihånd og flugt-linjer kører i samme job
+    asyncio.run(naeste_ui.main())
