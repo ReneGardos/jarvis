@@ -11,11 +11,12 @@ from dataclasses import dataclass
 from sqlalchemy import select
 
 from app.infra import runtime as R
+from app.infra.engines.social import LINKEDIN_VERSION
 from app.marketing.core import now
 from app.marketing.models import MkAccount
 from app.marketing.scope import business_session
 
-LINKEDIN_ADS_VERSION = "202605"
+LINKEDIN_ADS_VERSION = LINKEDIN_VERSION
 GOOGLE_ADS = "https://googleads.googleapis.com/v25"
 
 
@@ -36,7 +37,7 @@ SPECS: dict[str, Spec] = {s.key: s for s in [
     Spec("instagram", "Instagram", "social", {"ig_user_id": "Instagram-kontoens id"}, "Adgangstoken fra Meta",
          "Professionel konto, der er knyttet til Facebook-siden. Kræver instagram_content_publish og instagram_manage_comments."),
     Spec("linkedin", "LinkedIn", "social", {"author_urn": "urn:li:organization:… eller urn:li:person:…"}, "Adgangstoken fra LinkedIn",
-         "Fra din LinkedIn-app. Virksomhedssider kræver w_organization_social; din egen profil kræver w_member_social."),
+         "Fra din LinkedIn-app. Virksomhedssider kræver w_organization_social; din egen profil kræver w_member_social. Kommentarer kræver r_organization_social_feed og w_organization_social_feed."),
     Spec("meta_ads", "Meta Ads", "ads", {"ad_account_id": "Annoncekontoens id (kun tal)"}, "Adgangstoken med ads_management",
          "Fra Business Manager. Annoncekroner betales direkte til Meta."),
     Spec("google_ads", "Google Ads", "ads", {"customer_id": "Kunde-id (10 cifre)", "login_customer_id": "Administrator-id (hvis brugt)",

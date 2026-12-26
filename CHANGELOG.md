@@ -70,6 +70,17 @@
 - **Hjørne** (Ret): tryk på to streger, så mødes de i ét punkt.
 - **DXF-import:** før kom kun væggene med. Nu kommer inventar, installationer, skrå streger, cirkler og buer med som frie streger på lag med samme navne som i filen. Mål og skravering springes over, og meget store filer skæres ved 1.500 dele.
 
+## SUCCESS MARKETING: hele LinkedIn med, og beskrivelser til Google
+
+- **Hele LinkedIn-annoncer:** JARVIS opretter kampagnen og én annonce pr. variant på pause, i det dagsbudget du har godkendt. Målene Trafik og Kendskab.
+- **LinkedIn-kommentarer i indbakken:** holdet foreslår svar, og du sender dem selv. Det kræver en ekstra app hos LinkedIn; guiden viser trinene.
+- **Billeder og links på LinkedIn:** opslag kan få et billede, og et link vises med sidens titel og beskrivelse.
+- **Del artiklen:** en artikel på hjemmesiden bliver til et LinkedIn-opslag med ét tryk. LinkedIn lader ikke andre programmer udgive LinkedIn-artikler.
+- **Beskrivelser til Google:** en godkendt rettelse lægges på WordPress gennem SEOPress eller Rank Math. Bagefter tjekkes siden, og du får at vide, om den kan ses.
+- **Rettet:** LinkedIn-opslag med parenteser, stjerner eller understreger kunne blive klippet over.
+- **Rettet:** opslag til LinkedIn brugte en version af LinkedIns API fra november 2025. LinkedIn lukker en version efter cirka et år.
+- **Rettet:** en annoncekonto, der ikke afregner i DKK, kan ikke længere starte annoncer, når testen har vist det.
+
 ## v412 – SUCCESS MARKETING: nyt design fra bunden
 
 - **Nyt logo:** et S af ét blankt guldrør, tegnet i 3D. Det ligger i appen, på hjemmesiden og som ikon.
