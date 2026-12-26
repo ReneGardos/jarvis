@@ -1,5 +1,12 @@
 # Changelog
 
+## App v456 – Projekter: skriv sammen i de samme samtaler
+- **Fælles samtaler:** alle i projektet kan skrive med i de samme samtaler, ikke kun læse dem. Man ser, hvem der har skrevet hvad, og skriver to på én gang, kommer begge beskeder med.
+- **Sikkerhed:** handlinger i beskeder, som en anden har skrevet eller fået, udføres og tilbydes aldrig på din konto.
+- **Teknik og investeringer** i et projekt opdaterer sig selv, når du ændrer dem.
+- **CAD-filer** (STEP, STL, OBJ, DXF, IFC, FreeCAD op til 3 MB) får mål og dele læst ud som tekst, så alle og Jarvis kan bruge dem.
+- Stopper du delingen, beholder du også de andres samtaler i projektet.
+
 ## App v455 – Projekter: alt samlet, og andre kan være med
 - **Indhold i projektet:** tegninger, 3D-modeller, beregninger, dokumenter, hjemmesider og alle slags filer på én liste. Tryk på en ting for at åbne den i sit værktøj.
 - **Med ord, i tale og chat:** "opret et projekt der hedder Danmarksgade", "læg tegningen i projektet", "skriv i projektet, at taget skal være sort", "tilføj opgaven bestil vinduer til projektet", "hvad ligger der i projektet?". Uden AI.

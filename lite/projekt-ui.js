@@ -9,6 +9,7 @@ import * as K from "./projekt-kilder.js";
 import { arrange } from "./bord.js";
 import { projektOrd } from "./projekt-ord.js";
 import { plain, shortTime } from "./samtaler.js";
+import { unmarkConvDeleted } from "./sync.js";
 
 let U = {}, travl = Promise.resolve(), timer = 0, stille = false, side = "", ctx = null, invitationer = [], klar = false;
 const folder = (id) => (state.folders || []).find((f) => f.id === id);
@@ -25,7 +26,7 @@ const dato = (t) => (t ? shortTime(t) : "");
 export function initProjekt(deps) {
   U = deps; P.husk(state); klar = true; side = U.tab();
   document.addEventListener("jarvis-nav", (e) => {
-    const t = e.detail, fra = side; side = t; const a = P.aabenNu.ting; if (a && P.SLAGS[a.k].side !== t) P.aabenNu.ting = null; if (t === fra) return;
+    const t = e.detail, fra = side; side = t; const a = P.aabenNu.ting; if (a && P.SLAGS[a.k].side !== t) P.aabenNu.ting = null; if (t === fra) return; if (fra === "teknik") friskTeknik();
     const vaerktoej = P.KAN_LAEGGES.some((k) => P.SLAGS[k].side === t);
     if (!vaerktoej) ctx = null;
     else if (fra === "chat") { const f = folder(nuSamtale()?.folder); ctx = f ? { id: f.id } : null; }
@@ -34,9 +35,10 @@ export function initProjekt(deps) {
   const nytFra = (key) => { nytLavet(key); if (delte().length) planlaeg(3000); };
   addEventListener("jarvis:design-changed", () => { if (klar && !stille) nytFra("design"); });
   addEventListener("jarvis:bord-changed", () => { if (klar && !stille) fraBord(); });
-  saveHooks.add((key) => { if (stille || !klar) return; if (key === "settings") fraVaerktoej(); nytLavet(key); if (DEL_KEYS.has(key) && delte().length) planlaeg(3000); });
+  saveHooks.add((key) => { if (stille || !klar) return; if (key === "settings") { fraVaerktoej(); friskInvest(); } nytLavet(key); if (DEL_KEYS.has(key) && delte().length) planlaeg(3000); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") planlaeg(800); });
-  let slag = 0; setInterval(() => { if (document.visibilityState !== "visible" || !delte().length) return; slag++; if ((U.tab() === "project" && folder(state.settings.openFolder)?.delt) || tilstand.fejl || slag % 3 === 0) synk(); }, 20000);
+  let slag = 0; setInterval(() => { if (document.visibilityState !== "visible" || !delte().length) return; slag++; if ((U.tab() === "project" && folder(state.settings.openFolder)?.delt) || tilstand.fejl || (U.tab() === "chat" && folder(nuSamtale()?.folder)?.delt && !nuSamtale().privat) || slag % 6 === 0) synk(); }, 10000);
+  setTimeout(friskTeknik, 30000);
   addEventListener("online", () => planlaeg(500));
   planlaeg(5000);
 }
@@ -87,6 +89,13 @@ function paaBord(x, link, fremmed) {
 /** Gør det, der er åbent i Jarvis, til en ting i projektet. → tingen, eller null */
 function lavUdsnit(f, k, u) { if (!u) return null; const x = P.gemUdsnit(state, f, k, u, uid); P.laeg(state, f, k, x.id); save("udsnit"); save("folders"); if (P.SLAGS[k].side === U.tab() && nuKilde[k]) P.aabenNu.ting = { k, id: x.id }; return x; }
 function lavFelt(f, p) { const u = K.bordfelt(p); if (!u) return null; const x = lavUdsnit(f, "bordfelt", u); if (!p.ps) { const b = laesBord(); skrivBord({ ...b, panels: b.panels.map((q) => (q.id === p.id ? { ...q, ps: x.id } : q)) }); } return x; }
+/** Investeringer og ting fra Teknik, man selv har lagt i, holdes friske. (Andres ligger aldrig i state.udsnit.) */
+function friskInvest() { const u = nuKilde.investering(); if (!u) return; const L = P.SLAGS.investering.liste(state).filter((x) => x.ref === "invest"); if (L.filter((x) => ret(x, u)).length) setTimeout(() => save("udsnit"), 0); }
+async function friskTeknik() {
+  if (!isConnected()) return; let n = 0;
+  for (const x of P.SLAGS.teknik.liste(state).filter((q) => /^teknik:\d+$/.test(q.ref || "")).slice(0, 12)) try { const u = K.teknik(await api(`/api/engineering/objects/${x.ref.slice(7)}`)); if (u && ret(x, u)) n++; } catch {}
+  if (n) save("udsnit");
+}
 const teknikTing = async (q = "") => (isConnected() ? (await api(`/api/engineering/objects?q=${encodeURIComponent(q)}`)).objects || [] : []);
 const lavTeknik = async (f, id) => lavUdsnit(f, "teknik", K.teknik(await api(`/api/engineering/objects/${+id}`)));
 
@@ -103,7 +112,7 @@ export function synk() {
 }
 /** Linjen under projektets navn: er alt delt, eller venter noget? */
 function statusTekst(f) {
-  if (!f?.delt) return ""; const c = P.lager(state, f), n = f.delt.role === "viewer" ? 0 : D.aendret(state, f, convSlettet).length, fejlet = Object.keys(c?.fejl || {}).length;
+  if (!f?.delt) return ""; const c = P.lager(state, f), n = f.delt.role === "viewer" ? 0 : D.aendret(state, f, convSlettet, (id) => U.optaget?.() === id).length, fejlet = Object.keys(c?.fejl || {}).length;
   const kl = tilstand.sidst ? new Date(tilstand.sidst).toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" }) : "";
   if (!isConnected()) return `<span class="bad">Du er ikke logget ind, så intet deles lige nu.</span>`;
   if (tilstand.fejl) return `<span class="bad">Kan ikke dele lige nu: ${esc(tilstand.fejl)}. ${n ? `${n} ${n === 1 ? "ændring" : "ændringer"} venter og sendes af sig selv.` : "Prøver igen af sig selv."}</span>`;
@@ -122,9 +131,12 @@ async function synkAlle() {
   for (const f of delte()) await synkEt(f);
 }
 async function synkEt(f) {
-  const foerste = !P.lager(state, f)?.seq, r = await D.synkProjekt(state, f, { api, side: U.tab(), nyId: uid, foerFil, foerTing, slettet: convSlettet });
+  const foerste = !P.lager(state, f)?.seq, r = await D.synkProjekt(state, f, { api, side: U.tab(), nyId: uid, foerFil, foerTing, slettet: convSlettet, optaget: (id) => U.optaget?.() === id });
   gemStille(r.roert);
   if (r.nyt.length && !foerste && U.tab() !== "project") { const x = r.nyt.at(-1), hvem = navnPaa(f, x.updated_by); if (P.SLAGS[x.kind] && Date.now() - Date.parse(x.at) < 6e5) toast(`${hvem} har ændret ${x.title || "noget"} i ${f.name}`); }
+  const ord = r.nyt.filter((x) => x.kind === "samtale" && !x.deleted).at(-1), her = ord && U.tab() === "chat" && state.settings.currentConv === String(ord.id);
+  if (r.roert.has("conversations") && U.tab() === "chat" && r.nyt.some((x) => x.kind === "samtale" && String(x.id) === state.settings.currentConv)) U.chatNyt?.();
+  else if (ord && !foerste && !her && U.tab() !== "project" && Date.now() - Date.parse(ord.at) < 6e5) toast(`${navnPaa(f, ord.updated_by)} har skrevet i "${ord.title}"`);
   if (r.roert.size) opdater(f.id);
 }
 const navnPaa = (f, id) => (id && id === mig() ? "Dig" : P.lager(state, f)?.members?.find((m) => m.user_id === id)?.name || "En anden");
@@ -207,7 +219,7 @@ export async function aabnFolk(id, hvem = "") {
   };
   const nyeM = (r) => { const c = P.lager(state, f); if (c && r?.members) { c.members = r.members; save("delte"); } liste(); opdater(f.id); };
   if (ejer) {
-    q("#pdForm").innerHTML = `<p class="pf-h">Alle, du tilføjer, ser præcis det samme som dig: indholdet, opgaverne, det, Jarvis skal vide, og samtalerne i projektet. De kan åbne tingene og arbejde videre på dem. En samtale kan gøres til "Kun mig" på projektsiden.</p>
+    q("#pdForm").innerHTML = `<p class="pf-h">Alle, du tilføjer, ser præcis det samme som dig: indholdet, opgaverne, det, Jarvis skal vide, og samtalerne i projektet. De kan åbne tingene, arbejde videre på dem og skrive med i samtalerne. En samtale kan gøres til "Kun mig" på projektsiden.</p>
       <form id="pdInv" novalidate><label class="pf-l" for="pdMail">Personens e-mail</label><input id="pdMail" type="email" list="pdKendte" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="navn@firma.dk" value="${esc(/@/.test(hvem) ? hvem : "")}" /><datalist id="pdKendte"></datalist>
       <div class="pd-valg" role="radiogroup" aria-label="Adgang">${[["editor", "Kan rette"], ["viewer", "Kan se"]].map(([k, l]) => `<button type="button" role="radio" data-valg="${k}" aria-checked="${k === rolle}">${l}</button>`).join("")}</div>
       <button type="submit" class="dw-cta" id="pdSend">Inviter</button></form>`;
@@ -278,7 +290,7 @@ export const mapperHTML = (f) => P.traeMapper(f).map((m) => { const n = Object.v
 export function visMappe(fid, mid) { vist = mid; { const f = folder(fid); for (const m of P.mapper(f)) if (P.under(f, m.id).has(mid)) lukket.delete(m.id); } filter = ""; U.openProject(fid); setTimeout(() => { document.querySelector(`.pj-mappe[data-mappe="${CSS.escape(mid)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }); vist = ""; }, 350); }
 const delteSamtaler = (f) => { const c = P.lager(state, f); return [...Object.values(c?.items || {}), ...Object.values(c?.koe || {}).filter((q) => !q.deleted)].filter((r) => r.kind === "samtale" && !c.koe?.[P.noegle("samtale", r.id)]?.deleted).filter((r, i, L) => L.findIndex((x) => x.id === r.id) === i); };
 export const erDelt = (f, c) => !!f.delt && !c.privat;
-export const andresSamtalerHTML = (f) => { const L = f.delt ? delteSamtaler(f).filter((r) => r.af && r.af !== mig()) : []; return L.length ? `<h2>Delt af andre<span class="dw-n">${L.length}</span></h2>` + L.map((r) => `<div class="dw-item" data-laessamtale="${esc(r.id)}" role="button" tabindex="0"><span class="dw-ic has-p">${ic("chat", 16)}</span><div class="dw-main"><div class="dw-line"><span class="dw-title">${esc(r.title)}</span><span class="dw-time">${esc(dato(Date.parse(r.at)))}</span></div><span class="dw-snip">${esc(navnPaa(f, r.af))}: ${esc(plain(r.data?.messages?.at(-1)?.content || "").slice(0, 120))}</span></div></div>`).join("") : ""; };
+export const andresSamtalerHTML = (f) => { const L = f.delt ? delteSamtaler(f).filter((r) => r.af && r.af !== mig() && !state.conversations.some((c) => String(c.id) === r.id && c.folder === f.id)) : []; return L.length ? `<h2>Delt af andre<span class="dw-n">${L.length}</span></h2>` + L.map((r) => `<div class="dw-item" data-laessamtale="${esc(r.id)}" role="button" tabindex="0"><span class="dw-ic has-p">${ic("chat", 16)}</span><div class="dw-main"><div class="dw-line"><span class="dw-title">${esc(r.title)}</span><span class="dw-time">${esc(dato(Date.parse(r.at)))}</span></div><span class="dw-snip">${esc(navnPaa(f, r.af))}: ${esc(plain(r.data?.messages?.at(-1)?.content || "").slice(0, 120))}</span></div></div>`).join("") : ""; };
 export const opgaver = (f) => P.opgaver(state, f);
 export function saetOpgave(f, id, patch) {
   const t = state.tasks.find((x) => x.id === id && x.folder === f.id); if (t) { Object.assign(t, patch, { updatedAt: Date.now() }); save("tasks"); return; }
@@ -309,7 +321,7 @@ export function wireProjekt(side, f, tegn) {
     if ((x = t("[data-pfilter]"))) { filter = x.dataset.pfilter; return maal(); }
     if ((x = t("[data-delfile]"))) return void tagUd(g, x.dataset.delfile);
     if ((x = t("[data-delsamtale]"))) { e.stopPropagation(); return delSamtale(g, x.dataset.delsamtale); }
-    if ((x = t("[data-laessamtale]"))) return laesSamtale(g, x.dataset.laessamtale);
+    if ((x = t("[data-laessamtale]"))) return aabnSamtale(g, x.dataset.laessamtale);
     if ((x = t("[data-aabn]"))) { const [k, ...r] = x.dataset.aabn.split(":"); return void aabn(g, k, r.join(":")); }
   }, true);
   v.addEventListener("change", (e) => { const b = e.target.closest("[data-bbetalt]"), g = folder(f.id); if (!b || !g || P.kunSe(g)) return; const l = (g.budget || []).find((q) => q.id === b.dataset.bbetalt); if (l) { l.betalt = b.checked; g.updatedAt = Date.now(); save("folders"); maal(); } });
@@ -409,10 +421,18 @@ function visTing(f, k, id) {
     U.spoerg(f.id, `Hjælp mig videre med ${S.navn.toLowerCase()} "${t.titel}" i projektet. Hvad er status, og hvad er de næste skridt?`);
   };
 }
+/** Åbn en samtale, en anden har delt, og skriv med i den. Den, der kun må se, læser den. */
+function aabnSamtale(f, id) {
+  const r = delteSamtaler(f).find((x) => x.id === id); if (!r) return; const har = state.conversations.find((c) => String(c.id) === id);
+  if (P.kunSe(f) || (har && !har.faelles)) return laesSamtale(f, id);
+  if (har) { har.folder = f.id; delete har.archived; } else { unmarkConvDeleted(id); state.conversations.unshift({ id, title: r.title, agent: state.settings.agent, folder: f.id, faelles: true, messages: r.data.messages.map(D.fremmed), createdAt: r.data.messages[0]?.ts || Date.now() }); }
+  save("conversations"); U.openChat(id);
+}
+export const navnI = (fid, id) => { const f = folder(fid); return id === mig() ? "" : f?.delt ? navnPaa(f, id) : "En anden"; };
 function laesSamtale(f, id) {
   const r = delteSamtaler(f).find((x) => x.id === id); if (!r) return; const M = r.data.messages;
-  const d = dialog(r.title, `<p class="pf-h">Delt af ${esc(navnPaa(f, r.af))}, ${esc(dato(Date.parse(r.at)))}</p><div class="pd-samtale">${M.map((m) => `<p class="${m.role === "user" ? "du" : ""}"><b>${m.role === "user" ? esc(navnPaa(f, r.af)) : "Jarvis"}</b>${esc(plain(m.content).slice(0, 4000))}</p>`).join("")}</div><div class="pd-knapper"><button type="button" class="dw-cta" id="pdVidere">Fortsæt i din egen samtale</button></div>`);
-  d.querySelector("#pdVidere").onclick = () => { d.close(); const c = { id: uid(), title: r.title, agent: state.settings.agent, folder: f.id, messages: M.map((m) => ({ ...m, done: true })), createdAt: Date.now() }; state.conversations.unshift(c); save("conversations"); U.openChat(c.id); };
+  const d = dialog(r.title, `<p class="pf-h">Delt af ${esc(navnPaa(f, r.af))}, ${esc(dato(Date.parse(r.at)))}</p><div class="pd-samtale">${M.map((m) => `<p class="${m.role === "user" ? "du" : ""}"><b>${m.role === "user" ? esc(navnPaa(f, m.af || r.af)) : "Jarvis"}</b>${esc(plain(m.content).slice(0, 4000))}</p>`).join("")}</div><div class="pd-knapper"><button type="button" class="dw-cta" id="pdVidere">Fortsæt i din egen samtale</button></div>`);
+  d.querySelector("#pdVidere").onclick = () => { d.close(); const c = { id: uid(), title: r.title, agent: state.settings.agent, folder: f.id, messages: M.map(D.fremmed), createdAt: Date.now() }; state.conversations.unshift(c); save("conversations"); U.openChat(c.id); };
 }
 
 // ---------------- Tilføj ----------------
@@ -455,7 +475,7 @@ async function resten(f, d, iMappe) {
   B.push(...bil.filter((g) => /^(?:data:image\/|https:|blob:)/.test(g.image || ""))); for (const o of tek.slice(0, 30)) med("teknik", o.name || "Ting", () => lavTeknik(f, o.id)); vis();
 }
 
-const MAX = 25e6;
+const MAX = 25e6, CADLAES = /\.(?:step|stp|stl|obj|dxf|ifc|fcstd)$/i;
 /** Læg filer i projektet: originalen gemmes, og teksten læses, så Jarvis kan svare ud fra den. Alle filtyper tages imod. */
 let tilMappe = "";
 export async function tilfoejFiler(filer, id, { stil = false } = {}) {
@@ -465,7 +485,9 @@ export async function tilfoejFiler(filer, id, { stil = false } = {}) {
   for (const fil of filer) {
     sig(`Læser ${fil.name} …`); if (fil.size > MAX) { daarlig.push(`${fil.name} er for stor (højst 25 MB).`); continue; }
     const k = { id: uid(), folder: id, kind: "file", title: fil.name, text: "", category: "Projektfil", source: fil.name, size: fil.size, createdAt: Date.now() };
-    if (!CAD.test(fil.name)) try { k.text = String(await U.laes(fil) || "").slice(0, 40000).trim(); } catch (e) { daarlig.push(`${fil.name} er gemt, men Jarvis kan ikke læse indholdet: ${fejl(e)}.`); }
+    if (!CAD.test(fil.name)) try { k.text = String(await U.laes(fil) || "").slice(0, 40000).trim(); }
+    catch (e) { daarlig.push(`${fil.name} er gemt, men Jarvis kan ikke læse indholdet: ${fejl(e)}.`); }
+    else if (CADLAES.test(fil.name) && fil.size <= 3.1e6 && isConnected()) try { k.text = D.cadTekst((await api("/api/engineering/analyze-cad", { method: "POST", body: { file: { name: fil.name.slice(-200), data: D.b64(new Uint8Array(await fil.arrayBuffer())) } } })).cad).slice(0, 40000); } catch {}      // målene er et ekstra gode; filen gemmes altid
     await lagerGem("pf:" + k.id, fil.slice(0, fil.size, fil.type)); state.knowledge.unshift(k); save("knowledge"); ok++; if (mappe && P.mapper(f).some((m) => m.id === mappe)) { P.flyt(f, P.noegle("fil", k.id), mappe); save("folders"); }
     if (!f.delt && kanDele()) D.sendFil(api, fil, fil.name).then((x) => { k.fil = x; save("knowledge"); }).catch((e) => { if (e.status === 413) toast(`${fil.name} ligger kun på denne enhed: ${fejl(e)}`, 6000); });
   }
