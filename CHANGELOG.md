@@ -1,5 +1,12 @@
 # Changelog
 
+## App v434 – Tegning: priser, arbejdstegninger og komponenter i BIM
+- **Pris på komponenterne** (Projekt → Skemaer → Stykliste): hele plader fra opskæringsplanen, massivt træ, kantbånd, beslag og hvidevarer. Priserne er vejledende, inkl. moms og uden arbejdsløn. Ret en pris, så gemmes den.
+- **Arbejdstegning af hver komponent:** set forfra, uden låger med positionsnumre, fra siden og i isometri, med mål. Numrene passer til skærelisten. Kommer med på udskriften.
+- **BIM-filen (IFC4):** komponenter har alle dele med form, farve og materiale i stedet for én kasse. Ens ting deler én type, og mål og valg står som egenskaber.
+- Store bagplader deles, så de kan skæres af en standardplade.
+- Hemmeligheds-scanningen er grøn igen: en falsk alarm på ordet "kampagnegruppe" er undtaget.
+
 ## App v433 – Tegning: stykliste med opskæringsplan, og 3D åbner hurtigere
 - **Stykliste for komponenter** (Projekt → Skemaer → Stykliste, eller fra komponentens panel): hver del med antal, længde, bredde, tykkelse og materiale. Samlingerne er trukket fra, så målene kan saves efter.
 - **Opskæringsplan** på plader på 2440 × 1220 mm med savsnit, kantbånd og udnyttelse. Træ drejes ikke på tværs af årerne.
