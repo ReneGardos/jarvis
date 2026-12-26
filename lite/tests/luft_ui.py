@@ -37,7 +37,7 @@ async def run(browser, name, w, h, touch):
     ctx = await browser.new_context(viewport={"width": w, "height": h}, service_workers="block", has_touch=touch, is_mobile=touch)
     await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));")
     page = await ctx.new_page(); errors, foto, skel = [], {}, {"on": True}
-    page.on("pageerror", lambda e: errors.append(str(e)[:200]))
+    page.on("framenavigated", lambda f: print(name, "siden blev genindlæst:", f.url[:120], flush=True) if f == page.main_frame else None); page.on("pageerror", lambda e: errors.append(str(e)[:200]))
     page.on("console", lambda m: errors.append(m.text[:200]) if m.type == "error" and "ERR_" not in m.text and "404" not in m.text and "Failed to load" not in m.text else None)
 
     async def net(route):

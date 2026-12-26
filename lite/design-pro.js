@@ -91,7 +91,7 @@ vec3 facadeC(int pat, vec3 c0, vec3 jnt, float h, float v, float aw, float far){
   return c; }
 `, farve: `#include <color_fragment>
   { vec3 n = normalize(vWN); if (dot(n, cameraPosition - vWP) < 0.0) n = -n;
-    if (abs(n.y) < 0.6) { bool ew = abs(n.x) > abs(n.z); float h = ew ? vWP.z : vWP.x, v = vWP.y, aw = max(max(fwidth(h), fwidth(v)), 0.3), far = smoothstep(11.0, 34.0, aw);
+    if (abs(n.y) < 0.6) { bool ew = abs(n.x) > abs(n.z); float h = ew ? vWP.z : vWP.x, v = vWP.y, aw = max(max(fwidth(h), fwidth(v)), 0.3), far = smoothstep(16.0, 62.0, aw);
       int k = ew ? (n.x > 0.0 ? 1 : 3) : (n.z > 0.0 ? 0 : 2); if (v < uZon.y) k = 5; else if (v < uZon.x) k = 4; else if (v > uZon.z) k = 6;
       diffuseColor.rgb = facadeC(uPat[k], uCol[k], uJnt[k], h, v, aw, far); } }` };
 /** Udstyret på én ydervæg w (fra stacked): se udstyrDele i design-udstyr.js. */
