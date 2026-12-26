@@ -1,0 +1,68 @@
+# Styring på rigtige telefon- og tabletbrowsere: Safari i Apples simulator, og Chrome på Android. Kører, når Styring ændres.
+name: Styring på enheder
+on:
+  push:
+    branches: ["feat/styring*"]
+    paths: ["lite/styring*", "lite/tests/styring_*", ".github/workflows/enheder.yml"]
+  pull_request:
+    paths: ["lite/styring*", "lite/tests/styring_*", ".github/workflows/enheder.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: "enheder-${{ github.head_ref || github.ref_name }}", cancel-in-progress: true }
+jobs:
+  server-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Den rigtige server tager imod WebSocket (og afviser en falsk nøgle)
+        run: PYTHONPATH=mac python3 lite/tests/styring_prod.py
+  safari:
+    strategy: { fail-fast: false, matrix: { kind: [iPhone, iPad] } }
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Start simulatoren
+        run: |
+          pip install -q pillow "./mac[screen]"
+          U=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for r in sorted(d) if 'iOS-18' in r for x in d[r] if x['name'].startswith('${{ matrix.kind }}')][-1])")
+          echo "IOS_UDID=$U" >> "$GITHUB_ENV"
+          xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b
+          open -a Simulator; sleep 10; sleep 15
+      - run: python lite/tests/styring_device.py ios ${{ matrix.kind }}
+        env: { SHOTS: /tmp/enheder }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "safari-${{ matrix.kind }}", path: /tmp/enheder, retention-days: 5 }
+  android:
+    strategy: { fail-fast: false, matrix: { include: [{ navn: telefon, profil: pixel_7 }, { navn: tablet, profil: pixel_tablet }] } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Hurtig emulator (KVM)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          pip install -q pillow playwright==1.49.1
+      - uses: reactivecircus/android-emulator-runner@v2
+        env: { SHOTS: /tmp/enheder }
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.profil }}
+          disable-animations: true
+          ram-size: 4096M
+          heap-size: 1024M
+          cores: 4
+          script: python lite/tests/styring_device.py android ${{ matrix.navn }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "android-${{ matrix.navn }}", path: /tmp/enheder, retention-days: 5 }

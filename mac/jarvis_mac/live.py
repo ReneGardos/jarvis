@@ -165,6 +165,36 @@ class Live:
             log.info("Fjernsession #%s er slut (%s)", self.sid, self.reason or "lukket")
 
 
+def mac_ready(perms=None, fresh=None, restart=None) -> str:
+    """Mac: må vi se skærmen og bruge musen? "" = ja. Mangler kun musen, vises skærmen, og teksten siger, hvad der skal slås til.
+    Mangler skærmen, åbnes den rigtige side i Systemindstillinger, og ActionError fortæller det i appen."""
+    import os
+    import subprocess
+    import sys
+
+    from jarvis_mac.actions import ActionError
+    from jarvis_mac.update import RESTART_CODE
+    if perms is None:
+        from jarvis_mac import autopilot
+        perms = autopilot.permissions(prompt=True)
+    pane = "x-apple.systempreferences:com.apple.preference.security?"
+    if perms.get("screen") is False:
+        if fresh is None:                      # macOS fortæller først en NY proces, at tilladelsen er givet
+            r = subprocess.run([sys.executable, "-c", "import Quartz; print(bool(Quartz.CGPreflightScreenCaptureAccess()))"], capture_output=True, text=True, timeout=30)
+            fresh = "True" in r.stdout
+        if fresh:
+            (restart or (lambda: threading.Timer(2, lambda: os._exit(RESTART_CODE)).start()))()
+            raise ActionError("Tilladelsen er givet – hjælperen genstarter. Prøv igen om 15 sekunder.")
+        if restart is None:
+            subprocess.run(["open", pane + "Privacy_ScreenCapture"], check=False, capture_output=True)
+        raise ActionError("Mac'en mangler din tilladelse: Systemindstillinger → Anonymitet og sikkerhed → Skærmoptagelse → slå python til. Tryk så Vis skærmen igen.")
+    if perms.get("accessibility") is False:
+        if restart is None:
+            subprocess.run(["open", pane + "Privacy_Accessibility"], check=False, capture_output=True)
+        return "Du kan se, men ikke styre: slå python til på Mac'en under Systemindstillinger → Anonymitet og sikkerhed → Tilgængelighed"
+    return ""
+
+
 def start(a: dict, ctx) -> dict:
     """Handlingen remote_start: kør sessionen i baggrunden, så computeren stadig kan tage imod opgaver."""
     from jarvis_mac.actions import ActionError, _client
@@ -174,6 +204,8 @@ def start(a: dict, ctx) -> dict:
     why = can_control()
     if why:
         raise ActionError(why)
+    from jarvis_mac.config import is_mac
+    note = mac_ready() if is_mac() else ""
     sid = int(float(a["session"]))
     if sid not in _RUNNING:
         lv = Live(sid, _client(ctx), desk(), control=str(a.get("control", "true")).lower() != "false")
@@ -185,7 +217,7 @@ def start(a: dict, ctx) -> dict:
         except Exception:  # noqa: BLE001
             pass
     w, h = desk().size()
-    return {"started": True, "width": w, "height": h}
+    return {"started": True, "width": w, "height": h, **({"note": note} if note else {})}
 
 
 def stop_all(reason: str = "stoppet") -> None:
