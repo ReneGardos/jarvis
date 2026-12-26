@@ -1637,7 +1637,7 @@ function build3d(THREE, host, m, quick) {
   for (const part of m.annex || m.roofParts ? roofGroups(m) : [m]) {
     // soklen følger husets rigtige form: én blok pr. del (ikke en plade i det tomme hjørne af et L-hus)
     const t2 = (ext[0]?.thickness || 300) / 2, pl = roofPlan(part), pb0 = bounds({ walls: part.walls.filter((w) => w.type !== "int") });
-    if (pl?.fri) { const K = forskyd(pl.poly, t2 + 20), sh = new THREE.Shape(K.map((p) => new THREE.Vector2(p[0], p[1]))), sok = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 260, bevelEnabled: false }), mat(0x7b7d80, { roughness: 1 })); sok.rotation.x = -Math.PI / 2; sok.position.y = -270; sok.receiveShadow = true; scene.add(sok); continue; }
+    if (pl?.fri) { const K = forskyd(pl.poly, t2 + 20), sh = new THREE.Shape(K.map((p) => new THREE.Vector2(p[0], p[1]))), sok = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 260, bevelEnabled: false }), mat(0x86827a, { roughness: 1 })); sok.rotation.x = -Math.PI / 2; sok.position.y = -270; sok.receiveShadow = true; scene.add(sok); continue; }
     for (const r of pl ? pl.parts : [{ x0: pb0.minX, y0: pb0.minY, x1: pb0.maxX, y1: pb0.maxY }]) {
       const w0 = r.x1 - r.x0 + 2 * t2 + 40, d0 = r.y1 - r.y0 + 2 * t2 + 40;
       const sok = new THREE.Mesh(new THREE.BoxGeometry(w0, 260, d0), mat(proOf(m).sokkel.h ? hexN(proOf(m).sokkel.farve) : 0x86827a, { roughness: 1 })); sok.position.set((r.x0 + r.x1) / 2, -140, -(r.y0 + r.y1) / 2); sok.receiveShadow = true; scene.add(sok);
