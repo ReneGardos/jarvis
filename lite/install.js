@@ -99,7 +99,7 @@ export function ventPlan(m, { year = 1975 } = {}) {
   const tr = rooms.find((r) => r.kind === "bryggers") || rooms.find((r) => r.kind === "gang") || rooms[0];
   const aggregat = tr ? { x: tr.bbox.x1 - 400, y: tr.bbox.y1 - 400, rum: tr.name } : null;
   const pts = [...ud, ...ind], kanal = aggregat ? Math.round((pts.reduce((q, p) => q + Math.abs(p.x - aggregat.x) + Math.abs(p.y - aggregat.y), 0) / 1000) * 0.7 + 6) : 0;
-  return { areal, grund_ls: grund, udsug_ls: udsug, krav_ls: Math.round(krav * 10) / 10, m3h: Math.round(krav * 3.6), system, begrundelse, punkter: pts, kanal_m: kanal, aggregat };
+  return { areal, grund_ls: grund, udsug_ls: udsug, krav_ls: Math.round(krav * 10) / 10, m3h: Math.round(krav * 3.6), system, naturlig: year < 1980, begrundelse, punkter: pts, kanal_m: kanal, aggregat };
 }
 
 // ---------------- Symboler (tegnet om 0,0; "op" er ind i rummet) ----------------
@@ -120,16 +120,16 @@ export const SYM = {
 const sym = (p) => `<g transform="translate(${p.x} ${-p.y}) rotate(${(p.rot || 0).toFixed(0)})">${(SYM[p.type] || SYM.stik)(p.tekst)}</g>${p.tekst && p.type !== "fast" && p.type !== "roeg" ? `<text x="${p.x + 150}" y="${-p.y - 150}" font-size="120" fill="#555">${esc(p.tekst)}</text>` : ""}`;
 const lille = (k, t) => ({ svg: `<g transform="scale(0.72) translate(0 ${k === "lampe" || k === "udelampe" || k === "fast" || k === "roeg" || k === "tavle" ? 0 : 110})">${SYM[k](k === "fast" ? "K" : "")}</g>`, t });
 const EL_SIG = [lille("stik", "Stikkontakt med jord"), lille("bordstik", "Dobbelt stik over bordplade"), lille("fast", "Fast tilslutning (hvidevarer, teknik)"), lille("lampe", "Lampeudtag i loft"), lille("afbryder", "Afbryder"), lille("kors", "Korrespondance (flere døre)"), lille("data", "Data-/antenneudtag"), lille("roeg", "Røgalarm, 230 V med batteri"), lille("udelampe", "Udvendig lampe, IP44"), lille("udestik", "Udvendigt stik, IP44"), lille("tavle", "Eltavle med HPFI")];
-const VENT_SIG = (v) => [{ svg: `<circle r="120" fill="#fff" stroke="#1d6fd6" stroke-width="30"/><path d="M-70 0H70M0 -70V70" stroke="#1d6fd6" stroke-width="30"/>`, t: "Indblæsning (l/s)" }, { svg: `<circle r="120" fill="#fff" stroke="#c0392b" stroke-width="30"/><path d="M-70 0H70" stroke="#c0392b" stroke-width="30"/>`, t: "Udsugning (l/s)" }, { svg: `<rect x="-130" y="-130" width="260" height="260" rx="30" fill="#e8f1fb" stroke="#1d6fd6" stroke-width="26"/>`, t: v?.aggregat ? `Aggregat (${v.aggregat.rum})` : "Aggregat" }];
+const VENT_SIG = (v) => [{ svg: `<circle r="120" fill="#fff" stroke="#1d6fd6" stroke-width="30"/><path d="M-70 0H70M0 -70V70" stroke="#1d6fd6" stroke-width="30"/>`, t: v?.naturlig ? "Frisk luft, ventil i væg eller vindue (l/s)" : "Indblæsning (l/s)" }, { svg: `<circle r="120" fill="#fff" stroke="#c0392b" stroke-width="30"/><path d="M-70 0H70" stroke="#c0392b" stroke-width="30"/>`, t: v?.naturlig ? "Aftræk over tag (l/s)" : "Udsugning (l/s)" }, ...(v?.naturlig ? [] : [{ svg: `<rect x="-130" y="-130" width="260" height="260" rx="30" fill="#e8f1fb" stroke="#1d6fd6" stroke-width="26"/>`, t: v?.aggregat ? `Aggregat (${v.aggregat.rum})` : "Aggregat" }])];
 
 /** Installationsplan som tegning: planen som gråt underlag, el-symboler og/eller ventilation. lag: { el, vent }. */
 export function installSVG(m, el, vent, { lag = { el: true, vent: true }, title = "Installationer" } = {}) {
-  if (!(m.walls || []).length) return ""; const fs = 230; let s = underlag(m, { fs });
+  if (!(m.walls || []).length) return ""; const fs = 285; let s = underlag(m, { fs });
   if (lag.vent && vent) {
     const a = vent.aggregat;
-    for (const p of vent.punkter) { const c = p.type === "udsug" ? "#c0392b" : "#1d6fd6", o = p.type === "udsug" ? 70 : -70; if (a) s += streg([[a.x, a.y + o], [p.x, a.y + o], [p.x, p.y]], c, 34, "150 90", ' opacity=".5"'); }
+    for (const p of vent.punkter) { const c = p.type === "udsug" ? "#c0392b" : "#1d6fd6", o = p.type === "udsug" ? 70 : -70; if (a && !vent.naturlig) s += streg([[a.x, a.y + o], [p.x, a.y + o], [p.x, p.y]], c, 34, "150 90", ' opacity=".5"'); }
     for (const p of vent.punkter) { const c = p.type === "udsug" ? "#c0392b" : "#1d6fd6"; s += `<circle cx="${p.x}" cy="${-p.y}" r="170" fill="#fff" stroke="${c}" stroke-width="34"/><path d="M${p.x - 90} ${-p.y}H${p.x + 90}${p.type === "udsug" ? "" : `M${p.x} ${-p.y - 90}V${-p.y + 90}`}" stroke="${c}" stroke-width="34"/><text x="${p.x}" y="${-p.y + 170 + fs}" font-size="${fs * 0.75}" fill="${c}" text-anchor="middle" font-weight="600">${p.ls} l/s</text>`; }
-    if (a) s += `<rect x="${a.x - 300}" y="${-a.y - 300}" width="600" height="600" rx="60" fill="#e8f1fb" stroke="#1d6fd6" stroke-width="30"/><text x="${a.x}" y="${-a.y + 60}" font-size="170" text-anchor="middle" fill="#1d6fd6" font-weight="700">VENT</text>`;
+    if (a && !vent.naturlig) s += `<rect x="${a.x - 300}" y="${-a.y - 300}" width="600" height="600" rx="60" fill="#e8f1fb" stroke="#1d6fd6" stroke-width="30"/><text x="${a.x}" y="${-a.y + 60}" font-size="170" text-anchor="middle" fill="#1d6fd6" font-weight="700">VENT</text>`;
   }
   if (lag.el && el) {
     for (const [a, b] of el.traek || []) { const mx = (a[0] + b[0]) / 2 + (b[1] - a[1]) * 0.12, my = (a[1] + b[1]) / 2 - (b[0] - a[0]) * 0.12; s += `<path d="M${a[0]} ${-a[1]}Q${mx.toFixed(0)} ${(-my).toFixed(0)} ${b[0]} ${-b[1]}" fill="none" stroke="#6b7280" stroke-width="12" stroke-dasharray="70 55"/>`; }

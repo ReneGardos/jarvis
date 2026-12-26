@@ -47,7 +47,7 @@ export function vvsPlan(m, { year = m?.meta?.opfoert || 1975, varme, kilde = m?.
 const C = { kv: "#1d6fd6", vv: "#d0352b", stik: "#0b4a8f", gv: "#e07a1f", rad: "#e07a1f" };
 /** VVS-plan som tegning. lag: { vand, varme }. */
 export function vvsSVG(m, V, { lag = { vand: true, varme: true }, title = "VVS – vand og varme" } = {}) {
-  if (!(m.walls || []).length || !V) return ""; const fs = 230; let s = underlag(m, { fs });
+  if (!(m.walls || []).length || !V) return ""; const fs = 250; let s = underlag(m, { fs });
   if (lag.varme) {
     for (const l of V.varme.ledninger) s += streg(l.pts, C[l.type], 22, "90 60", ' opacity=".7"');
     for (const p of V.varme.punkter) {

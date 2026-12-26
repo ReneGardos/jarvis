@@ -1,5 +1,6 @@
 // Konstruktion og mængder, der kan regnes direkte ud af modellen: spærplan, gitterspær, fundament, rumfang, laster og beslag.
 // Alt er geometri og tommelfingerregler – ikke dimensionering. Statik skal regnes af en ingeniør. Rene funktioner, mål i mm.
+import { omrids, polyAreal } from "./inst-grund.js";
 import { bounds, estimate, floorsOf, lavAreal, stacked, wallGeom, DECK } from "./cad.js";
 import { layersOf, takeoff, thicknessOf } from "./cad-build.js";
 import { coverOf } from "./design.js";
@@ -8,7 +9,7 @@ import { deckPlates } from "./levels.js";
 import { partBase, roofHeightAt, roofModels, roofOH, roofPlan } from "./roof3d.js";
 
 const r1 = (v) => Math.round(v * 10) / 10, r2 = (v) => Math.round(v * 100) / 100;
-export const FUND = { bredere: 120, hoejde: 250, frost: 900, sokkelTop: -200, terraen: -150 };   // samme mål som snittene i cad-build.js
+export const FUND = { bredere: 120, hoejde: 250, frost: 900, sokkelTop: 0, terraen: -150 };   // samme mål som snittene i cad-build.js
 export const FORBEHOLD = "Foreløbige tal ud fra modellens geometri. Statik, brand og energi er ikke dokumenteret – skal eftervises af en rådgiver før byggeri.";
 
 const moed = (p, s) => !!(p.joins[s] || p.mur?.[s]);   // støder siden op til en anden del eller til husets mur?
@@ -122,5 +123,5 @@ export function calcAll(m) {
 }
 
 /** Bebygget areal (m², ydermål) i husets rigtige form – også L og T. En ny tilbygning tæller med. */
-export function bebygget(m) { const ext = m.walls.filter((w) => w.type !== "int" && w.phase !== "ny"), o = m.annex ? (m.annex.width * m.annex.depth) / 1e6 : 0; let s = 0; const P = loop(ext); if (P) { for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; s += a[0] * b[1] - b[0] * a[1]; } const t = ext[0].thickness || 300, per = ext.reduce((q, w) => q + wallGeom(w).len, 0); return Math.abs(s) / 2e6 + (per * t) / 2e6 + (t * t) / 1e6 + o; } const b = outerBox(m); return (b.w * b.d) / 1e6; }
+export function bebygget(m) { try { const a = polyAreal(omrids(m)) / 1e6; if (a > 1) return Math.round(a * 10) / 10; } catch { /* åben form: skønnes nedenfor */ } const ext = m.walls.filter((w) => w.type !== "int" && w.phase !== "ny"), o = m.annex ? (m.annex.width * m.annex.depth) / 1e6 : 0; let s = 0; const P = loop(ext); if (P) { for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; s += a[0] * b[1] - b[0] * a[1]; } const t = ext[0].thickness || 300, per = ext.reduce((q, w) => q + wallGeom(w).len, 0); return Math.abs(s) / 2e6 + (per * t) / 2e6 + (t * t) / 1e6 + o; } const b = outerBox(m); return (b.w * b.d) / 1e6; }
 function loop(ext) { if (ext.length < 4) return null; const rest = [...ext], P = [[rest[0].x1, rest[0].y1]]; let p = [rest[0].x2, rest[0].y2]; rest.shift(); while (rest.length) { P.push(p); const i = rest.findIndex((w) => (Math.hypot(w.x1 - p[0], w.y1 - p[1]) < 10) || Math.hypot(w.x2 - p[0], w.y2 - p[1]) < 10); if (i < 0) return null; const w = rest.splice(i, 1)[0]; p = Math.hypot(w.x1 - p[0], w.y1 - p[1]) < 10 ? [w.x2, w.y2] : [w.x1, w.y1]; } return P; }
