@@ -10,7 +10,7 @@ Fjernsynet (eller en computer ved fjernsynet) viser hele appen. Telefonen, table
 | Chromecast | I Chrome på en computer: **Fjernsyn → Chromecast → Cast til fjernsyn**. På Android: Chromes menu ⋮ → Cast, eller Google Home → Cast skærm (så vises hele telefonen). |
 | Apple TV eller AirPlay-fjernsyn | Kontrolcenter → Skærmdublering på iPhone, iPad eller Mac. Apple TV har ingen browser, så her er enheden selv skærmen. |
 
-Koden gælder i 10 minutter og kun én gang. Fjernsynet får sit eget login i 12 timer.
+Koden gælder i 10 minutter og kun én gang. Fjernsynet får sit eget login i 30 dage. Gem siden som bogmærke eller startside på fjernsynet: så er det forbundet, hver gang du åbner den, uden kode.
 
 ## Det kan fjernbetjeningen
 - **Pegeplade:** før fingeren = flyt markøren, tryk = klik, to tryk = dobbeltklik, to fingre = rul, tryk med to fingre = højreklik, hold = træk. Med mus: bevæg, klik og rul.

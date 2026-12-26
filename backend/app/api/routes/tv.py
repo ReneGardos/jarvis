@@ -36,9 +36,8 @@ async def _tidy(db: AsyncSession) -> None:
     await db.execute(delete(TvLink).where(TvLink.status == "pending", TvLink.expires_at < now))
     await db.execute(delete(TvLink).where(TvLink.status == "closed", TvLink.created_at < now - timedelta(days=7)))
     await db.execute(delete(TvMsg).where(TvMsg.at < now - T.MSG_TTL))
-    ttl = timedelta(minutes=get_settings().jwt_ttl_minutes)
     # Ja sagt på telefonen, men fjernsynet hentede aldrig sit login – eller login er udløbet
-    stale = select(TvLink).where(TvLink.status == "linked", ((TvLink.session_id == "") & (TvLink.linked_at < now - timedelta(minutes=5))) | (TvLink.linked_at < now - ttl))
+    stale = select(TvLink).where(TvLink.status == "linked", ((TvLink.session_id == "") & (TvLink.linked_at < now - timedelta(minutes=5))) | ((TvLink.session_id != "") & (TvLink.expires_at < now)))
     for link in (await db.scalars(stale)).all():
         await _close(db, link)
 
@@ -96,10 +95,10 @@ async def wait(lid: int, body: WaitIn, request: Request, db: AsyncSession = Depe
         raise HTTPException(410, "Kontoen er ikke aktiv")
     s = get_settings()
     sid = secrets.token_urlsafe(32)
-    db.add(AuthSession(id=sid, user_id=user.id, user_agent=("Fjernsyn: " + link.name)[:300], ip=client_ip(request), expires_at=now + timedelta(minutes=s.jwt_ttl_minutes)))
-    link.session_id, link.secret_hash, link.seen_at = sid, "", now          # hemmeligheden kan ikke bruges igen
+    db.add(AuthSession(id=sid, user_id=user.id, user_agent=("Fjernsyn: " + link.name)[:300], ip=client_ip(request), expires_at=now + T.TV_LOGIN))
+    link.session_id, link.secret_hash, link.seen_at, link.expires_at = sid, "", now, now + T.TV_LOGIN          # hemmeligheden kan ikke bruges igen
     from app.api.routes.auth import _me
-    out = {"status": "linked", "access_token": create_token(user.id, sid, s.jwt_secret, s.jwt_ttl_minutes), "user": _me(user), "link": link.id, "name": link.name, "phone": link.phone}
+    out = {"status": "linked", "access_token": create_token(user.id, sid, s.jwt_secret, int(T.TV_LOGIN.total_seconds() // 60)), "user": _me(user), "link": link.id, "name": link.name, "phone": link.phone}
     await db.commit()
     return out
 

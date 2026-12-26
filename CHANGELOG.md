@@ -1,5 +1,9 @@
 # Changelog
 
+## App v450 – Fjernsyn: cast med ét tryk, og fjernsynet husker dig
+- **Cast-knappen** står nu altid i topbjælken. Ét tryk viser den side, du står på, på fjernsynet og åbner fjernbetjeningen. Har du flere fjernsyn, vælger du på en liste, og en grøn prik viser, hvilke der er tændt.
+- **Fjernsynet husker sit login i 30 dage** i stedet for 12 timer. Gem Jarvis-siden som bogmærke eller startside på fjernsynet: så skal koden kun skrives første gang.
+
 ## Server – Jarvis' egne forbedringer bliver hurtigere færdige
 - Selvkørslen tager nu flere skridt i samme omgang (bygger, gennemgår og retter), i stedet for ét skridt hver halve time.
 

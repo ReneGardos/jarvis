@@ -2553,9 +2553,9 @@ document.addEventListener("click", (e) => {
   // Fjernsyn: er denne enhed selv skærmen, så tag imod mus, tastatur og billeder fra telefonen. Ellers: knappen, der kaster siden op.
   try {
     if (localStorage.getItem("jarvis_tv")) (await import("./skaerm-tv.js")).startTv({ go, voiceTap, attach: (img) => { draft.img = img; go("chat"); } });
-    else { const tb = $("#tvBtn"), show = () => { try { tb.hidden = localStorage.getItem("jarvis_tv_has") !== "1"; } catch {} };
-      if (tb) { show(); document.addEventListener("jarvis:tv", show);
-        tb.onclick = async () => { if (tab === "skaerm") return; try { const n = await (await import("./skaerm-ui.js")).throwPage(tab); if (n) toast(`Viser denne side på ${n}`); else { show(); go("skaerm"); } } catch (e) { toast(e.message || "Kunne ikke nå fjernsynet"); } }; } }
+    else { const tb = $("#tvBtn"), show = () => { tb.hidden = !isConnected(); };          // cast-knappen: ét tryk, vælg fjernsyn, og siden er deroppe
+      if (tb) { show(); document.addEventListener("jarvis:tv", show); addEventListener("jarvis:loggedout", show);
+        tb.onclick = async () => { try { await (await import("./skaerm-ui.js")).castMenu(tb, tab, go); } catch (e) { toast(e.message || "Kunne ikke nå fjernsynet"); } }; } }
   } catch (e) { console.warn("fjernsyn:", e); }
   afterBoot?.then((q) => { if (q) dispatchEvent(new CustomEvent("jarvis:ask", { detail: q })); }).catch((e) => console.warn("bolig:", e));
   try { dropTempChats(); } catch {}

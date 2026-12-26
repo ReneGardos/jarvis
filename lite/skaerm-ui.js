@@ -53,7 +53,7 @@ function draw() {
       <p class="muted">Google TV og Chromecast med Google TV har deres egen browser: brug koden ovenfor i stedet, så er telefonen fri til at styre.</p>`,
   };
   const pair = `<section class="card skm-pair"><h3>${links.length ? "Forbind et fjernsyn mere" : "Forbind et fjernsyn"}</h3>
-      ${ask ? `<div class="skm-ask"><p><b>Forbind ${esc(ask.name || "fjernsynet")}?</b></p><p>Fjernsynet bliver logget ind på din Jarvis-konto i 12 timer og viser dine samtaler og projekter. Sig kun ja, hvis det er et fjernsyn, du selv sidder foran.</p>
+      ${ask ? `<div class="skm-ask"><p><b>Forbind ${esc(ask.name || "fjernsynet")}?</b></p><p>Fjernsynet bliver logget ind på din Jarvis-konto i 30 dage og viser dine samtaler og projekter. Sig kun ja, hvis det er et fjernsyn, du selv sidder foran.</p>
           <div class="row"><button class="btn" data-skm="yes" type="button">Ja, forbind</button><button class="btn sub" data-skm="no" type="button">Nej</button></div></div>`
       : `<form class="skm-code" id="skmCode"><input id="skmCodeIn" inputmode="text" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="7" placeholder="Kode fra fjernsynet" aria-label="Kode fra fjernsynet"><button class="btn" type="submit">Forbind</button></form>`}
       ${W.map((w, i) => `<details${!links.length && i === 0 ? " open" : ""}><summary>${esc(w.title)}</summary>${how[w.k]}</details>`).join("")}
@@ -161,13 +161,28 @@ async function toggleTalk() {
   setTimeout(() => { if (rec === r && r.state === "recording") r.stop(); }, 60000);
 }
 
-/** Vis den side, man står på, på fjernsynet (knappen i topbjælken). Returnerer fjernsynets navn – eller null, hvis intet er forbundet. */
-export async function throwPage(page) {
-  const list = await api("/api/tv"), want = +LS.get("jarvis_tv_cur"), l = list.find((x) => x.id === want) || list[0];
+/** Cast-knappen i topbjælken, som i en tv-app: ét fjernsyn → siden vises dér med det samme, flere → vælg på en liste, ingen → forbind det første.
+ *  Bagefter står man ved fjernbetjeningen. */
+export async function castMenu(anchor, page, go) {
+  const old = document.querySelector(".skm-menu"); if (old) return old.remove();
+  if (!isConnected()) return go("skaerm");
+  const list = await api("/api/tv");
   LS.set("jarvis_tv_has", list.length ? "1" : "");
-  if (!l) return null;
-  await api(`/api/tv/${l.id}/send`, { method: "POST", body: { to: "tv", msgs: [{ k: "show", kind: "clear" }, { k: "go", page }] } });
-  return l.name;
+  if (!list.length) return go("skaerm");
+  const send = async (l) => {
+    LS.set("jarvis_tv_cur", String(l.id));
+    if (page && page !== "skaerm") await api(`/api/tv/${l.id}/send`, { method: "POST", body: { to: "tv", msgs: [{ k: "show", kind: "clear" }, { k: "go", page }] } });
+    toast(l.online ? (page && page !== "skaerm" ? `Viser ${pageName(page)} på ${l.name}` : `Forbundet til ${l.name}`) : `${l.name} svarer ikke. Åbn Jarvis-bogmærket på fjernsynet.`, l.online ? 3000 : 6000);
+    go("skaerm");
+  };
+  if (list.length === 1) return send(list[0]);
+  const m = document.createElement("div"); m.className = "skm-menu"; m.setAttribute("role", "menu");
+  m.innerHTML = `<b>Vis på</b>${list.map((l) => `<button type="button" role="menuitem" data-id="${l.id}"><i class="${l.online ? "on" : ""}"></i>${esc(l.name)}</button>`).join("")}<button type="button" role="menuitem" data-id="0">Tilføj fjernsyn</button>`;
+  const r = anchor.getBoundingClientRect(); m.style.top = r.bottom + 6 + "px"; m.style.right = Math.max(8, innerWidth - r.right) + "px";
+  document.body.append(m);
+  const away = (e) => { if (!m.contains(e.target) && e.target !== anchor && !anchor.contains(e.target)) close(); }, close = () => { m.remove(); document.removeEventListener("pointerdown", away, true); };
+  document.addEventListener("pointerdown", away, true);
+  m.onclick = async (e) => { const b = e.target.closest("button"); if (!b) return; close(); const l = list.find((x) => x.id === +b.dataset.id); try { if (l) await send(l); else go("skaerm"); } catch (x) { err(x); } };
 }
 
 function status() {

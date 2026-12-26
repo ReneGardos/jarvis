@@ -1,6 +1,6 @@
 """Fjernsyn som skærm: fjernsynet (eller en computer ved fjernsynet) viser hele appen, og telefonen er mus, tastatur og stemme.
 
-Vejen:  fjernsyn ──kode──▶ serveren ◀──kode── telefon (logget ind).  Telefonen siger ja, og fjernsynet får sit eget login (12 timer),
+Vejen:  fjernsyn ──kode──▶ serveren ◀──kode── telefon (logget ind).  Telefonen siger ja, og fjernsynet får sit eget login (30 dage),
 som kan trækkes tilbage. Derefter taler de to direkte sammen (WebRTC). Serveren er kun postkasse: den bærer opkaldet til den direkte
 forbindelse og er reservevej, hvis netværket ikke tillader den. Postkassen er UNLOGGED og tømmes, når beskederne er hentet.
 
@@ -17,6 +17,7 @@ import string
 from datetime import datetime, timedelta, timezone
 
 CODE_TTL = timedelta(minutes=10)
+TV_LOGIN = timedelta(days=30)        # så længe husker et fjernsyn sit login (som en tv-app, man er logget ind i)
 ONLINE = timedelta(seconds=25)
 MSG_TTL = timedelta(seconds=90)
 MAX_LINKS = 6                      # fjernsyn pr. konto
