@@ -1,0 +1,64 @@
+// VVS: brugsvand (koldt og varmt fra teknikrummet til hvert tapsted, rør-i-rør) og varme (gulvvarme i kredse eller radiatorer under vinduerne).
+// Vandstrømme er de normale forudsatte værdier for boliger; varmebehovet er et skøn efter byggeår. Vejledende forslag –
+// vandinstallationer udføres af autoriseret VVS-installatør. Rene funktioner. Mål i mm.
+import { ark, dk, esc, iRum, laengde, naermestKant, omrids, rumAf, sanitet, streg, underlag, vaegSider, vinkel } from "./inst-grund.js";
+
+// Dimensionerende varmetab pr. m² efter byggeår (skøn for et fritliggende hus ved -12 °C ude)
+const WM2 = (aar) => (aar >= 2018 ? 30 : aar >= 2006 ? 45 : aar >= 1979 ? 65 : aar >= 1961 ? 90 : 115);
+const OPVARMET = new Set(["stue", "alrum", "koekken", "sove", "vaer", "bad", "toilet", "bryggers", "gang", "andet"]);
+
+/**
+ * VVS-plan for stueplanet. opts: { year, varme: "gulv" | "radiator", kilde: "Fjernvarme" | "Varmepumpe" | … }
+ * → { teknik: { x, y, rum }, indfoering: [x, y], vand: { tapsteder[], ledninger: [{ type: "kv" | "vv" | "stik", pts, dim, til }], sum: { kv, vv }, m: { kv, vv, stik } },
+ *     varme: { system, kilde, wm2, total_W, rum: [{ navn, areal, W, kredse, slange_m, radiatorer }], punkter: [{ type: "radiator" | "fordeler", x, y, W, rot }], ledninger, m }, noter[] }
+ */
+export function vvsPlan(m, { year = m?.meta?.opfoert || 1975, varme, kilde = m?.meta?.varme || m?.program?.varme || "" } = {}) {
+  const rum = rumAf(m).filter((r) => r.kind !== "ude"), O = omrids(m), ting = m.items || [], san = sanitet(m);
+  const tek = ting.find((t) => t.type === "teknik"), tr = (tek && rum.find((r) => iRum(r, tek.x, tek.y))) || rum.find((r) => r.kind === "bryggers") || rum.find((r) => r.kind === "gang") || rum[0]; if (!tr) return null;
+  const teknik = { x: Math.round(tek ? tek.x : tr.cx), y: Math.round(tek ? tek.y : tr.cy), rum: tr.name }, T = [teknik.x, teknik.y], k = naermestKant(O, T), indfoering = [Math.round(k.p[0] + k.n[0] * 1500), Math.round(k.p[1] + k.n[1] * 1500)];
+  // Brugsvand: en ledning til hvert tapsted fra fordelerrøret i teknikrummet. Udekran på væggen ved teknikrummet.
+  const tap = san.filter((q) => q.kv || q.vv).map((q) => ({ ...q })); tap.push({ id: "uk1", type: "uk", navn: "Udekran", kort: "UK", x: Math.round(k.p[0] + k.n[0] * 150 + k.n[1] * 900), y: Math.round(k.p[1] + k.n[1] * 150 - k.n[0] * 900), rum: "Ude", kv: 0.2, vv: 0, afl: 0 });
+  const ledninger = [{ type: "stik", pts: [indfoering, [Math.round(k.p[0]), Math.round(k.p[1])], T], dim: "Ø32 PE", til: "Vandstik og måler" }];
+  tap.forEach((q, i) => { const xf = i % 2 === 0, dim = q.type === "bk" ? "18 mm" : "15 mm"; if (q.kv) ledninger.push({ type: "kv", pts: vinkel(T, [q.x - 45, q.y - 45], xf), dim, til: q.navn }); if (q.vv) ledninger.push({ type: "vv", pts: vinkel([T[0] + 90, T[1] + 90], [q.x + 45, q.y + 45], xf), dim, til: q.navn }); });
+  const lm = (ty) => Math.round((ledninger.filter((l) => l.type === ty).reduce((a, l) => a + laengde(l.pts), 0) / 1000) * 1.15 * 10) / 10;   // +15 % til op- og nedføringer
+  const vand = { tapsteder: tap, ledninger, sum: { kv: Math.round(tap.reduce((a, q) => a + q.kv, 0) * 10) / 10, vv: Math.round(tap.reduce((a, q) => a + q.vv, 0) * 10) / 10 }, m: { kv: lm("kv"), vv: lm("vv"), stik: lm("stik") } };
+  // Varme
+  const harRad = ting.some((t) => t.type === "radiator"), system = varme || (harRad ? "radiator" : year >= 2000 ? "gulv" : "radiator"), wm2 = WM2(year), vr = [], punkter = [{ type: "fordeler", x: teknik.x + 350, y: teknik.y }], vl = [];
+  for (const r of rum.filter((x) => OPVARMET.has(x.kind) && x.areal >= 1.5)) {
+    const W = Math.round((r.areal * wm2 * (r.kind === "bad" ? 1.25 : 1)) / 10) * 10, post = { navn: r.name, areal: r.areal, W };
+    if (system === "gulv") { post.kredse = Math.max(1, Math.ceil(r.areal / 15)); post.slange_m = Math.round(r.areal / 0.15 + (2 * post.kredse * (Math.abs(r.cx - teknik.x) + Math.abs(r.cy - teknik.y))) / 1000); vl.push({ type: "gv", pts: vinkel([teknik.x + 350, teknik.y], [r.cx, r.cy], vr.length % 2 === 0), til: r.name, kredse: post.kredse }); punkter.push({ type: "kreds", x: r.cx, y: r.cy, tekst: `${post.kredse} kreds${post.kredse > 1 ? "e" : ""} · ${post.W} W`, rum: r.name }); }
+    else {
+      const egne = ting.filter((t) => t.type === "radiator" && iRum(r, t.x, t.y)), n = egne.length || (r.kind === "gang" && r.areal < 6 ? 0 : Math.max(1, Math.round(W / 1400))), S = vaegSider(m, r), vin = S.flatMap((s) => s.vinduer.filter((v) => v.sill >= 500).map((v) => ({ s, v }))).sort((a, b) => b.v.b - b.v.a - (a.v.b - a.v.a));
+      post.radiatorer = n;
+      for (let i = 0; i < n; i++) { const e = egne[i], v = vin[i % Math.max(1, vin.length)], s0 = v?.s || S.find((s) => s.fri.length), [x, y] = e ? [e.x, e.y] : v ? v.s.punkt((v.v.a + v.v.b) / 2, 110) : s0 ? s0.punkt((s0.fri[0][0] + s0.fri[0][1]) / 2, 110) : [r.cx, r.cy]; punkter.push({ type: "radiator", x: Math.round(x), y: Math.round(y), W: Math.round(W / n / 10) * 10, vand: e ? (((e.rot || 0) % 180) === 0) : s0 ? s0.vand : true, rum: r.name }); vl.push({ type: "rad", pts: vinkel([teknik.x + 350, teknik.y], [Math.round(x), Math.round(y)], i % 2 === 0), til: r.name }); }
+    }
+    vr.push(post);
+  }
+  const total_W = vr.reduce((a, r) => a + r.W, 0), vm = Math.round(((system === "gulv" ? vr.reduce((a, r) => a + r.slange_m, 0) : (vl.reduce((a, l) => a + laengde(l.pts), 0) / 1000) * 2 * 1.1)) * 10) / 10;
+  const noter = ["Vandinstallationen udføres som rør-i-rør (PEX) i gulv fra fordelerrør i teknikrummet. Alle samlinger er synlige og kan udskiftes.", "Vandstik, måler, kontraventil og afspærring sidder i teknikrummet. Varmt vand: højst 10 sekunders ventetid ved tapstedet.", system === "gulv" ? "Gulvvarme: 16 mm slange med 150 mm afstand, højst ca. 100 m pr. kreds, rumtermostat i hvert rum." : "Radiatorer står under vinduerne og kobles to-strenget med termostatventil.", `Varmebehovet er skønnet til ${wm2} W/m² ud fra byggeåret (${year}). Det rigtige tal kommer fra en varmetabsberegning.`];
+  return { teknik, indfoering, vand, varme: { system, kilde: kilde || "ikke oplyst", wm2, total_W, rum: vr, punkter, ledninger: vl, m: vm }, noter };
+}
+
+const C = { kv: "#1d6fd6", vv: "#d0352b", stik: "#0b4a8f", gv: "#e07a1f", rad: "#e07a1f" };
+/** VVS-plan som tegning. lag: { vand, varme }. */
+export function vvsSVG(m, V, { lag = { vand: true, varme: true }, title = "VVS – vand og varme" } = {}) {
+  if (!(m.walls || []).length || !V) return ""; const fs = 230; let s = underlag(m, { fs });
+  if (lag.varme) {
+    for (const l of V.varme.ledninger) s += streg(l.pts, C[l.type], 22, "90 60", ' opacity=".7"');
+    for (const p of V.varme.punkter) {
+      if (p.type === "radiator") { const w = p.vand ? 900 : 130, h = p.vand ? 130 : 900; s += `<rect x="${p.x - w / 2}" y="${-p.y - h / 2}" width="${w}" height="${h}" fill="#fdebd8" stroke="${C.rad}" stroke-width="22"/><text x="${p.x}" y="${-p.y + (p.vand ? -150 : 0)}" ${p.vand ? "" : `transform="rotate(-90 ${p.x + 260} ${-p.y})" dx="260"`} font-size="${fs * 0.6}" text-anchor="middle" fill="#a8540b">${p.W} W</text>`; }
+      else if (p.type === "kreds") s += `<path d="M${p.x - 420} ${-p.y - 260}H${p.x + 420}V${-p.y - 90}H${p.x - 300}V${-p.y + 80}H${p.x + 420}V${-p.y + 250}H${p.x - 420}" fill="none" stroke="${C.gv}" stroke-width="26"/><text x="${p.x}" y="${-p.y + 250 + fs}" font-size="${fs * 0.62}" text-anchor="middle" fill="#a8540b" font-weight="600">${esc(p.tekst)}</text>`;
+      else s += `<rect x="${p.x - 190}" y="${-p.y - 260}" width="380" height="520" fill="#fdebd8" stroke="${C.gv}" stroke-width="26"/><text x="${p.x}" y="${-p.y + 55}" font-size="150" text-anchor="middle" font-weight="700" fill="#a8540b">VF</text>`;
+    }
+  }
+  if (lag.vand) {
+    for (const l of V.vand.ledninger) s += streg(l.pts, C[l.type], l.type === "stik" ? 44 : 24, l.type === "vv" ? "140 70" : "");
+    for (const q of V.vand.tapsteder) s += `<circle cx="${q.x}" cy="${-q.y}" r="105" fill="#fff" stroke="${C.kv}" stroke-width="26"/>${q.vv ? `<path d="M${q.x} ${-q.y - 105}A105 105 0 0 1 ${q.x} ${-q.y + 105}Z" fill="${C.vv}"/>` : ""}<text x="${q.x + 160}" y="${-q.y - 130}" font-size="${fs * 0.6}" fill="#123" font-weight="600" paint-order="stroke" stroke="#fff" stroke-width="40">${esc(q.kort)}</text>`;
+    s += `<rect x="${V.teknik.x - 260}" y="${-V.teknik.y - 260}" width="520" height="520" rx="50" fill="#e8f1fb" stroke="${C.stik}" stroke-width="30"/><text x="${V.teknik.x}" y="${-V.teknik.y + 55}" font-size="150" text-anchor="middle" font-weight="700" fill="${C.stik}">VVS</text><path d="M${V.indfoering[0] - 130} ${-V.indfoering[1] - 130}L${V.indfoering[0] + 130} ${-V.indfoering[1] + 130}M${V.indfoering[0] + 130} ${-V.indfoering[1] - 130}L${V.indfoering[0] - 130} ${-V.indfoering[1] + 130}" stroke="${C.stik}" stroke-width="40"/><text x="${V.indfoering[0] - 100}" y="${-V.indfoering[1] - 220}" font-size="${fs * 0.62}" fill="${C.stik}" font-weight="600">Vandstik</text>`;
+  }
+  const L = (c, w, dash = "") => `<line x1="-200" y1="0" x2="200" y2="0" stroke="${c}" stroke-width="${w}"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
+  const sig = [...(lag.vand ? [{ svg: L(C.kv, 28), t: "Koldt brugsvand (PEX 15 mm)" }, { svg: L(C.vv, 28, "140 70"), t: "Varmt brugsvand (PEX 15 mm)" }, { svg: L(C.stik, 48), t: "Stikledning (Ø32 PE) til måler" }, { svg: `<circle r="100" fill="#fff" stroke="${C.kv}" stroke-width="26"/><path d="M0 -100A100 100 0 0 1 0 100Z" fill="${C.vv}"/>`, t: "Tapsted (rød halvdel = også varmt vand)" }, { svg: `<rect x="-130" y="-130" width="260" height="260" rx="30" fill="#e8f1fb" stroke="${C.stik}" stroke-width="26"/>`, t: `Teknik: måler, fordelerrør, varmt vand (${V.teknik.rum})` }] : []),
+    ...(lag.varme ? [...(lag.vand ? [{ h: "Varme" }] : []), V.varme.system === "gulv" ? { svg: `<path d="M-180 -110H180V-30H-120V50H180V130H-180" fill="none" stroke="${C.gv}" stroke-width="26"/>`, t: "Gulvvarme (kredse og effekt pr. rum)" } : { svg: `<rect x="-200" y="-50" width="400" height="100" fill="#fdebd8" stroke="${C.rad}" stroke-width="22"/>`, t: "Radiator med effekt" }, { svg: L(C.gv, 24, "90 60"), t: "Varmerør, frem og retur" }, { svg: `<rect x="-90" y="-130" width="180" height="260" fill="#fdebd8" stroke="${C.gv}" stroke-width="26"/>`, t: "Varmefordeler (VF)" }] : [])];
+  const under = [lag.vand && `Vand: ${V.vand.tapsteder.length} tapsteder · forudsat ${dk(V.vand.sum.kv)} l/s koldt og ${dk(V.vand.sum.vv)} l/s varmt · ca. ${dk(V.vand.m.kv + V.vand.m.vv, 0)} m rør`, lag.varme && `Varme: ${V.varme.system === "gulv" ? "gulvvarme" : "radiatorer"} · ${V.varme.kilde} · ca. ${dk(V.varme.total_W / 1000)} kW (skøn ${V.varme.wm2} W/m²)`, "Forslag. Vand og varme udføres af autoriseret VVS-installatør."].filter(Boolean);
+  return ark(m, s, { titel: title, sig, under, fs, bredSig: 24, ekstra: lag.vand ? [V.indfoering] : [] }).replace("<svg ", '<svg class="cad-install" ');
+}
