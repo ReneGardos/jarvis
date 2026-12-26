@@ -529,7 +529,7 @@ export function parseActions(text) {
   return out;
 }
 export function stripActions(text) {
-  let t = text.replace(/```json\s*\{[\s\S]*?"tool"[\s\S]*?\}\s*```/g, "");
+  let t = String(text).replace(/^\[Resultat af "[^\n]*\]?[ \t]*$\n?/gm, "").replace(/```json\s*\{[\s\S]*?"tool"[\s\S]*?\}\s*```/g, "");
   // rå {"tool": …} uden kodeblok (balancerede klammer)
   for (let k = 0, i; k < 5 && (i = t.search(/\{\s*"tool"\s*:/)) >= 0; k++) {
     let d = 0, s2 = false, e = false, j = i;
