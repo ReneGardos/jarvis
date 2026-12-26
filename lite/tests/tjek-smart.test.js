@@ -63,3 +63,16 @@ test("næste skridt som knapper (escapet)", () => {
   assert.deepEqual(T.nextAsks("ukendt"), []);
   assert.match(T.trustHtml(T.trustScore({ status: "aktiv", startdato: "2000" })), /Tillid \d+\/100/);
 });
+
+test("den rigtige sag findes til et brev: ordmatch, ellers den nyeste ved \"sagen\"", () => {
+  const now = Date.parse("2026-12-26T12:00:00Z");
+  const cases = [
+    { id: "a", title: "Depositum fra udlejer", omraade: "Lejeret", situation: "Udlejer vil ikke betale depositum tilbage efter fraflytning", status: "åben", updatedAt: now - 5 * 864e5 },
+    { id: "b", title: "Mangler ved bil", omraade: "Køberet", situation: "Bilen har rust og forhandleren afviser reklamation", status: "åben", updatedAt: now - 1 * 864e5 },
+    { id: "c", title: "Gammel sag", situation: "Parkeringsafgift", status: "lukket", updatedAt: now },
+  ];
+  assert.equal(T.relevantCase(cases, "Skriv en klage til udlejer om mit depositum", now).id, "a");
+  assert.equal(T.relevantCase(cases, "Skriv klagen i sagen", now).id, "b", "nyeste åbne sag");
+  assert.equal(T.relevantCase(cases, "Skriv et brev til kommunen om vejarbejde", now), null, "intet match → ingen sag");
+  assert.equal(T.relevantCase([], "sagen"), null);
+});

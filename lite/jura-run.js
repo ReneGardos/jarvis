@@ -90,7 +90,10 @@ export async function runLegal(a, deps) {
     case "legal_letter": {
       needAi();
       const type = J.LEGAL_DOC_TYPES.includes(a.type) ? a.type : "juridisk_brev";
-      const brief = String(a.brief || deps.userText || "").trim();
+      let brief = String(a.brief || deps.userText || "").trim();
+      // Tænk selv: hører brevet til en sag i Mine sager, så tag sagens fakta, frister og regler med
+      const T = await import("./tjek-smart.js"), sag = T.relevantCase(state.cases || [], `${brief} ${deps.userText || ""}`);
+      if (sag) brief = `${brief}\n\nSagen (fra Mine sager, ${sag.omraade || "jura"}): ${sag.situation}${sag.kort ? `\nVurdering: ${sag.kort}` : ""}${(sag.frister || []).length ? `\nFrister: ${sag.frister.map((f) => `${f.hvad}${f.dato ? " " + f.dato : ""}`).join("; ")}` : ""}${(sag.regler || []).length ? `\nRegler: ${sag.regler.map((r) => r.ref).join("; ")}` : ""}`.slice(0, 4000);
       if (brief.length < 10) return { ok: false, text: "Hvem skal brevet til, og hvad vil du opnå?" };
       const lk = type === "gdpr_indsigt" ? await lookup(deps, "indsigt persondata databeskyttelse", "databeskyttelsesloven") : await lookup(deps, brief.slice(0, 400), a.love || "");
       const list = J.sourceList(lk);
@@ -98,17 +101,32 @@ export async function runLegal(a, deps) {
       const sources = [...new Map(list.filter((s) => s.url).map((s) => [s.url, { title: s.kind === "lov" ? `${s.law} (Retsinformation)` : s.title, url: s.url }])).values()];
       const doc = await D.createDoc({ type, titel: a.titel || J.LEGAL_DOC_LABEL[type], brief, mappe: a.mappe || "Jura", billeder: false, facts: J.letterFacts(list), sources });
       const missing = JSON.stringify(doc.sections).match(/\[udfyld[^\]]*\]/g) || [];
-      return { ok: true, doc: doc.id, text: `${doc.title} er klar i mappen “Jura”.${missing.length ? ` Udfyld ${missing.length} sted${missing.length > 1 ? "er" : ""} markeret [udfyld …], før du sender.` : ""} Læs brevet igennem – Jarvis er ikke advokat.${note(lk)}` };
+      if (sag) { sag.updatedAt = Date.now(); (sag.breve ||= []).push({ doc: doc.id, title: doc.title, at: Date.now() }); save("cases"); }
+      return { ok: true, doc: doc.id, text: `${doc.title} er klar i mappen “Jura”${sag ? ` (bygget på sagen “${sag.title.slice(0, 50)}”)` : ""}.${missing.length ? ` Udfyld ${missing.length} sted${missing.length > 1 ? "er" : ""} markeret [udfyld …], før du sender.` : ""} Læs brevet igennem – Jarvis er ikke advokat.${note(lk)}` };
     }
     case "case_list": {
-      const q = String(a.q || "").toLowerCase();
-      const list = (state.cases || []).filter((c) => !q || `${c.title} ${c.omraade} ${c.situation}`.toLowerCase().includes(q)).slice(0, 10);
+      const T = await import("./tjek-smart.js");
+      if (a.luk) {   // luk en sag (eller genåbn med "aaben")
+        const c = T.relevantCase(state.cases || [], String(a.luk)) || (state.cases || []).find((x) => x.title.toLowerCase().includes(String(a.luk).toLowerCase()));
+        if (!c) return { ok: false, text: `Fandt ingen åben sag om “${a.luk}”.` };
+        c.status = "lukket"; c.updatedAt = Date.now(); save("cases");
+        return { ok: true, text: `Sagen “${c.title.slice(0, 60)}” er lukket. Den ligger stadig under Mine sager.` };
+      }
+      const q = String(a.q || "").toLowerCase(), t0 = new Date().toISOString().slice(0, 10);
+      const all = (state.cases || []).filter((c) => !q || `${c.title} ${c.omraade} ${c.situation}`.toLowerCase().includes(q));
+      const nextOf = (c) => (c.frister || []).filter((f) => f.dato && f.dato >= t0).sort((x, y) => x.dato.localeCompare(y.dato))[0];
+      // Sager med den nærmeste frist først, lukkede sidst
+      const list = all.sort((x, y) => (x.status === "lukket") - (y.status === "lukket") || String(nextOf(x)?.dato || "9999").localeCompare(String(nextOf(y)?.dato || "9999")) || (y.updatedAt || 0) - (x.updatedAt || 0)).slice(0, 10);
       if (!list.length) return { ok: true, text: "Ingen sager endnu. Fortæl mig om en sag, så vurderer jeg den og holder styr på fristerne." };
-      const t0 = new Date().toISOString().slice(0, 10);
-      return { ok: true, text: `${list.length} sag${list.length > 1 ? "er" : ""}:`, html: `<div class="jura-card">${list.map((c) => {
-        const next = (c.frister || []).filter((f) => f.dato && f.dato >= t0).sort((x, y) => x.dato.localeCompare(y.dato))[0];
-        return `<details><summary><b>${esc(c.title)}</b>${c.omraade ? ` · ${esc(c.omraade)}` : ""} · ${esc(new Date(c.createdAt).toLocaleDateString("da-DK"))}${next ? ` · ⏰ ${esc(next.dato)}` : ""}</summary><p>${esc(c.kort)}</p>${(c.regler || []).length ? `<p class="muted">${c.regler.map((r) => esc(r.ref)).join(" · ")}</p>` : ""}</details>`;
-      }).join("")}</div>` };
+      const days = (d) => Math.round((Date.parse(d + "T12:00") - Date.parse(t0 + "T12:00")) / 864e5);
+      const top = list.find((c) => c.status !== "lukket");
+      const haster = list.filter((c) => c.status !== "lukket" && nextOf(c) && days(nextOf(c).dato) <= 7);
+      const nxt = top ? T.asksHtml([[`Næste skridt i “${top.title.slice(0, 30)}”`, `Hvad er næste skridt i sagen “${top.title}”? Se på frister og det, vi ved, og sig hvad jeg skal gøre nu.`], [`Skriv brevet i sagen`, `Skriv det brev, der skal sendes nu i sagen “${top.title}”, klar til at sende.`], [`Luk “${top.title.slice(0, 24)}”`, `Luk sagen “${top.title}”`]]) : "";
+      const open = list.filter((c) => c.status !== "lukket").length;
+      return { ok: true, text: `${open} åben${open === 1 ? "" : "e"} sag${open === 1 ? "" : "er"}${haster.length ? ` – ${haster.length} med frist inden for en uge` : ""}.`, html: `<div class="jura-card">${list.map((c) => {
+        const nx = nextOf(c), d = nx ? days(nx.dato) : null;
+        return `<details${c === top ? " open" : ""}><summary><b>${esc(c.title)}</b>${c.status === "lukket" ? ' <span class="badge">lukket</span>' : ""}${c.omraade ? ` · ${esc(c.omraade)}` : ""}${nx ? ` · <span class="${d <= 7 ? "haster" : ""}">⏰ ${esc(nx.hvad.slice(0, 40))} ${d === 0 ? "i dag" : `om ${d} dag${d === 1 ? "" : "e"}`}</span>` : ""}</summary><p>${esc(c.kort)}</p>${(c.regler || []).length ? `<p class="muted">${c.regler.map((r) => esc(r.ref)).join(" · ")}</p>` : ""}${(c.breve || []).length ? `<p class="muted">Breve: ${c.breve.map((b) => esc(b.title)).join(", ")}</p>` : ""}</details>`;
+      }).join("")}${nxt}</div>` };
     }
     case "scam_check": {
       needAi();

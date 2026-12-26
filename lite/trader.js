@@ -109,6 +109,28 @@ export function setupOf(closes) {
     udsving_pct: Math.round(s * 1000) / 10, over_ma50: last > ma50, stop: rund(stop), maal: rund(maal) };
 }
 
+/** Næste skridt efter en scanning: tidsmaskinen, alarm ved udbrud/stop og en øvelseshandel på papir. Ren funktion. */
+export function scanNext(sorted = []) {
+  const best = sorted.find((x) => x.setup && x.setup.type !== "ingen"), near = sorted.find((x) => x.setup?.type === "taet_paa");
+  const out = [];
+  if (best) {
+    const n = best.key || best.navn;
+    out.push([`Test ${best.navn} i tidsmaskinen`, `Simulér en handel i ${n} med stop ${da(best.setup.stop)} og mål ${da(best.setup.maal)} (tidsmaskinen)`]);
+    out.push([`Alarm hvis ${best.navn} falder til stop`, `Sæt en kursalarm på ${n} under ${da(best.setup.stop)}`]);
+    out.push([`Øvelseshandel i ${best.navn}`, `Hvor mange ${n} kan jeg købe på papirkontoen med 1 % risiko og stop ${da(best.setup.stop)}? Køb dem så på papir.`]);
+  }
+  if (near && near !== best) out.push([`Alarm ved udbrud i ${near.navn}`, `Sæt en kursalarm på ${near.key || near.navn} over ${da(near.setup.top20)}`]);
+  return out.slice(0, 3);
+}
+/** Foreslåede alarmer til papirer uden alarm: over 20-dages toppen (udbrud) og under stop. Ren funktion. */
+export function suggestAlerts(rows = [], alerts = []) {
+  const har = new Set(alerts.filter((x) => !x.ramt).map((x) => x.key));
+  return rows.filter((r) => r.setup && !har.has(r.key)).slice(0, 3).flatMap((r) => [
+    [`${r.navn} over ${da(r.setup.top20)}`, `Sæt en kursalarm på ${r.key || r.navn} over ${da(r.setup.top20)}`],
+    [`${r.navn} under ${da(r.setup.stop)}`, `Sæt en kursalarm på ${r.key || r.navn} under ${da(r.setup.stop)}`],
+  ]).slice(0, 4);
+}
+
 export const rankSetups = (rows) => [...rows].sort((a, b) => (b.setup?.score || 0) - (a.setup?.score || 0));
 
 // ---------------- Alarmer ----------------
@@ -279,7 +301,8 @@ export async function tradeScan(a, api) {
   if (!rows.length) return { ok: false, text: "Jeg kunne ikke hente kurser lige nu – prøv igen om lidt" };
   const sorted = rankSetups(rows), hits = fireAlerts(prices);
   const gode = sorted.filter((x) => x.setup.type !== "ingen");
-  return { ok: true, lead: "", html: scanHtml(sorted, hits, fejl),
+  const nxt = (await import("./tjek-smart.js")).asksHtml(scanNext(sorted));
+  return { ok: true, lead: "", html: scanHtml(sorted, hits, fejl) + nxt,
     text: `Scannet ${rows.length} papirer. ${gode.length ? gode.slice(0, 3).map((x) => `${x.navn}: ${x.setup.tekst} (forslag stop ${da(x.setup.stop)}, mål ${da(x.setup.maal)})`).join("; ") : "Ingen tydelige opsætninger i dag"}.${hits.length ? ` ALARM: ${hits.map((h) => `${h.navn} ${h.retning} ${da(h.graense)}`).join(", ")}.` : ""} ${FORBEHOLD}` };
 }
 
@@ -357,11 +380,18 @@ export async function tradeAlert(a, api) {
     return { ok: true, text: `Alarm sat: ${q.navn} ${retning} ${da(graense)} (kurs nu ${da(q.kurs)}${nu ? " – den er allerede ramt" : ""}). Jeg tjekker, når du åbner Jarvis. Er du logget ind og har sagt ja til notifikationer, får du også en besked, når dagens lukkekurs rammer – selv om appen er lukket.` };
   }
   const aktive = t.alerts.filter((x) => !x.ramt);
-  if (!t.alerts.length) return { ok: true, text: "Du har ingen kursalarmer. Sig fx \"alarm når novo er over 800\"." };
+  const Ts = await import("./tjek-smart.js");
+  // Tænk selv: foreslå alarmer ved udbrud og stop for papirerne på listen, der ikke har en alarm
+  const forslag = async (n = 4) => { const rows = []; for (const s of (t.watch || []).slice(0, n)) { try { const q = await quote(s, api); rows.push({ navn: q.navn, key: q.key, setup: setupOf(q.closes) }); } catch {} } return suggestAlerts(rows, t.alerts); };
+  if (!t.alerts.length) {
+    const fs = await forslag();
+    return { ok: true, text: fs.length ? "Du har ingen kursalarmer endnu. Her er forslag ud fra din liste: over 20-dages toppen (udbrud) og under et fornuftigt stop – tryk for at sætte dem." : "Du har ingen kursalarmer. Sig fx \"alarm når novo er over 800\".", html: Ts.asksHtml(fs) };
+  }
   const prices = {};
   for (const x of aktive.slice(0, 8)) { try { const q = await quote(x.symbol || x.key, api); prices[x.key] = q.kurs; } catch { /* springes over */ } }
   const hits = fireAlerts(prices);
-  return { ok: true, html: alertsHtml(t.alerts, prices),
+  const fs = aktive.length < 4 ? await forslag(3) : [];
+  return { ok: true, html: alertsHtml(t.alerts, prices) + (fs.length ? `<p class="muted">Forslag til flere alarmer:</p>${Ts.asksHtml(fs)}` : ""),
     text: hits.length ? `ALARM: ${hits.map((h) => `${h.navn} er ${h.retning} ${da(h.graense)} (kurs ${da(h.kurs)})`).join("; ")}.` : `Ingen alarmer udløst. ${aktive.length} aktive.` };
 }
 
@@ -390,6 +420,12 @@ export async function tradePaper(a, api) {
   for (const [key, p] of Object.entries(t.paper.pos)) if (prices[key] == null) { try { prices[key] = (await quote(p.symbol || key, api)).kurs; } catch { /* bruger snitkurs */ } }
   remember(prices);
   const v = paperValue(t.paper, prices);
-  return { ok: true, lead: besked, html: paperHtml(v),
+  const Ts = await import("./tjek-smart.js");
+  const nxt = Ts.asksHtml(v.rows.length || v.lukkede ? [
+    ["Hvad har jeg lært af mine handler?", "Gennemgå mine papirhandler: hvad gik godt, hvad gik skidt, og hvilket mønster ser du? Kort og ærligt."],
+    ["Mod at købe og holde?", "Hvordan har min papirkonto klaret sig mod bare at købe og holde det samme fra start? Brug tallene."],
+    v.rows.length ? ["Hvor skal mine stop ligge?", "Foreslå stop og mål for mine åbne papirpositioner ud fra udsvinget, og sæt alarmer ved stoppene."] : ["Find en ny øvelseshandel", "Scan mine aktier for udbrud"],
+  ] : [["Find en øvelseshandel", "Scan mine aktier for udbrud"], ["Sæt et dagsbudget", "Sæt et dagsbudget på papirkontoen: højst 3 handler om dagen og stop ved 2 % tab."]]);
+  return { ok: true, lead: besked, html: paperHtml(v) + nxt,
     text: `${besked}Papirkonto: ${da(v.total, 0)} (${v.afkast_pct >= 0 ? "+" : ""}${pc(v.afkast_pct)}), kontant ${da(v.kontant, 0)}, ${v.rows.length} åbne positioner${v.lukkede ? `, ${v.vundne} af ${v.lukkede} lukkede handler vundet` : ""}. Legepenge – ingen rigtige ordrer.` };
 }

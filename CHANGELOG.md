@@ -10,9 +10,15 @@
 - **Tillidsscore 0–100 med begrundelser:** alder, status, konkurs, selskabsform, ansatte og klager. Kortet viser også ejere, telefon og mail fra CVR.
 - **Svindeltjek ser selv faresignaler:** links, domæner der efterligner PostNord, banker, MitID osv., forkortede links, usædvanlige domæneendelser, pres, betaling, koder og "hej mor". Det sker før AI'en vurderer. Er AI'en for mild, hæver Jarvis risikoen og forklarer hvorfor. Et CVR-nummer i beskeden slås op af sig selv.
 - **Næste skridt som knapper** under firmatjek, svindeltjek, juridisk vurdering, aftalegennemgang, lovopslag, Jarvis' bud, for/imod og beholdningstjek. Eksempler: "Skriv klagen", "Hvad mangler der i aftalen?", "Simulér det øverste bud".
+- **Klage eller brev bruger sagen:** skriver du "skriv klagen i sagen" eller om noget fra en sag i Mine sager, tager Jarvis selv sagens fakta, frister og regler med i brevet og noterer brevet på sagen.
+- **Mine sager:** sagen med den nærmeste frist står øverst og viser antal dage til fristen og breve, der er skrevet. Under listen er der knapper til "Næste skridt", "Skriv brevet" og "Luk sagen" (`case_list` med `luk`).
+- **Trader-scan:** under resultatet er der knapper til at teste den bedste opsætning i tidsmaskinen, sætte en alarm ved stop eller udbrud og lave en øvelseshandel på papir med 1 % risiko.
+- **Kursalarmer:** har du ingen eller få alarmer, foreslår Jarvis selv alarmer for papirerne på din liste (over 20-dages toppen og under et fornuftigt stop), så du kan sætte dem med ét tryk.
+- **Papirkonto:** knapper til "Hvad har jeg lært af mine handler?", "Mod at købe og holde?" og stop til åbne positioner (eller en øvelseshandel og et dagsbudget, hvis kontoen er tom).
 - **Tidsmaskinen vælger selv** det øverste af Jarvis' seneste bud (eller det første på din liste), hvis du ikke nævner et papir, og siger hvilket den valgte.
 - Juridisk hjælp, Svindeltjek og Firmatjek svarer som den personlige assistent (ikke bygningskonstruktøren), og chatten viser dem med deres eget ikon.
 - **Rettet:** et tryk i menuen lige efter opstart kunne fejle med "U.tab is not a function" (projekter var ikke klar endnu).
+- Tests: `tests/tjek-smart.test.js`, `tests/trader-next.test.js` og browsertesten `tjek_smart_ui.py` (telefon og computer, i CI).
 - Tests: `tests/tjek-smart.test.js` og browsertesten `tjek_smart_ui.py` (telefon og computer, i CI).
 ## App v459 – Tegning: nabohusene rejser sig på luftfotoet
 - **Nabohuse i 3D:** vælg Sted → Luftfoto, så står naboernes huse om dit hus med det rigtige omrids. Tagfarven måles på fotoet; højde og tagform er et skøn, når kortet ikke kender dem.

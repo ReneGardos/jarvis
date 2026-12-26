@@ -144,6 +144,19 @@ export function nextAsks(kind, ctx = {}) {
   return [];
 }
 
+/** Den sag i Mine sager, et brev eller spørgsmål handler om: bedste ordmatch, ellers den nyeste fra de sidste 60 dage. */
+export function relevantCase(cases = [], text = "", now = Date.now()) {
+  const open = cases.filter((c) => c && c.status !== "lukket");
+  if (!open.length) return null;
+  const ord = (s) => new Set(String(s || "").toLowerCase().match(/[\p{L}\d]{4,}/gu) || []);
+  const q = ord(text);
+  let best = null, bestN = 0;
+  for (const c of open) { const w = ord(`${c.title} ${c.omraade} ${c.situation}`); let n = 0; for (const x of q) if (w.has(x)) n++; if (n > bestN) { best = c; bestN = n; } }
+  if (bestN >= 2) return best;
+  const nyeste = [...open].sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0))[0];
+  return now - (nyeste.updatedAt || nyeste.createdAt || 0) < 60 * 864e5 && (bestN >= 1 || /\bsag(en)?\b|klagen|brevet|indsigelsen|anken/i.test(text)) ? nyeste : null;
+}
+
 /** Bestemt form af brevtyperne ("Skriv klagen"). */
 export const LETTER_DEF = { klage: "klagen", indsigelse: "indsigelsen", anke: "anken", juridisk_brev: "brevet til modparten", gdpr_indsigt: "GDPR-indsigten" };
 
