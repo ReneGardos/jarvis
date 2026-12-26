@@ -26,13 +26,18 @@ export function snap([x, y], m, { grid = 100, tol = 250, mid = true, near = fals
   return { x: Math.round(x / grid) * grid, y: Math.round(y / grid) * grid, kind: "grid" };
 }
 
-/** Lås til vandret/lodret ud fra den største komponent (modellen understøtter akseparallelle vægge). */
+/** Lås til hver 15°, når der peges inden for 4° af den. Længden rundes til 10 mm. */
+export function polar([x0, y0], [x1, y1], { trin = 15, tol = 4 } = {}) {
+  const l = Math.hypot(x1 - x0, y1 - y0); if (l < 1) return [x1, y1]; const v = (Math.atan2(y1 - y0, x1 - x0) * 180) / Math.PI, n = Math.round(v / trin) * trin; if (Math.abs(v - n) > tol) return [x1, y1];
+  const a = (n * Math.PI) / 180, L = Math.round((l * Math.cos(((v - n) * Math.PI) / 180)) / 10) * 10; return [r3(x0 + Math.cos(a) * L), r3(y0 + Math.sin(a) * L)];
+}
+/** Lås til vandret/lodret ud fra den største komponent. */
 export function ortho([x0, y0], [x1, y1]) {
   return Math.abs(x1 - x0) >= Math.abs(y1 - y0) ? [x1, y0] : [x0, y1];
 }
 
-export function addWall(m, p0, p1, type = "ext", thickness) {
-  const [x1, y1] = p0, [x2, y2] = ortho(p0, p1);
+export function addWall(m, p0, p1, type = "ext", thickness, fri = false) {   // fri: skrå vægge er tilladt
+  const [x1, y1] = p0, [x2, y2] = fri ? p1 : ortho(p0, p1);
   if (Math.hypot(x2 - x1, y2 - y1) < MIN_WALL) throw new Error(`En væg skal være mindst ${MIN_WALL} mm`);
   const n = clone(m);
   n.walls = n.walls || [];
