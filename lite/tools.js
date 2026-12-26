@@ -6,7 +6,7 @@
 // taints (output stammer fra internettet og behandles som ubetroet), run(args, ctx).
 import { emailProblem, isValidEmail, normalizeEmail } from "./email-kit.js";
 import { RISK } from "./manager.js";
-import { save, state, uid, saveProject } from "./core.js";
+import { inProject, save, state, uid, saveProject } from "./core.js";
 import { uValue, stairs, wallMaterials, roof, daylight, ventilation, BR18_U, CO2_LIMITS } from "./calc.js";
 import { wikipedia, cvr, dawa, weather } from "./research.js";
 import { estimate, validateModel } from "./cad.js";
@@ -128,7 +128,7 @@ export function createTools({ buildProject, backendUrl = () => state.settings.ba
 
   // ---- Fælles: opgaver, hukommelse, viden ----
   add("task_create", ALL, RISK.WRITE_LOCAL, "Opret en opgave/påmindelse.", { title: "titel", due: "valgfri ISO-dato/tid" }, async ({ title, due }) => {
-    const t = { id: uid(), title: S(title) || "Opgave", due: due ? new Date(due).toISOString() : null, priority: 2, done: false, createdAt: Date.now() };
+    const t = { id: uid(), title: S(title) || "Opgave", due: due ? new Date(due).toISOString() : null, priority: 2, done: false, createdAt: Date.now(), ...inProject() };
     if (due && isNaN(new Date(due))) throw new Error("due skal være en gyldig dato");
     state.tasks.unshift(t); save("tasks"); return { oprettet: t.title, forfalder: t.due };
   });
