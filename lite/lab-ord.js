@@ -43,7 +43,7 @@ FORMER (hver del har "navn", "form", "mat" og normalt "at":[x,y,z] = midt i bund
 - "drejet": omdrejningslegeme fra profil [[radius,højde],…] rundt om aksen, fx skål, hjul, dyse, knop. {"profil":[[10,0],[40,0],[40,8],[14,12],[14,60],[10,60]]}
 - "baelg": {"d":60,"L":150,"t":0.5} · "roer": {"d":50,"t":3,"h":200} · "cylinder": {"d":50,"h":200}
 - "plade": omrids [[x,y,runding?],…] med tykkelse h. {"punkter":[[0,0,5],[100,0,5],[100,60,5],[0,60,5]],"h":8} · "kasse": {"maal":[x,y,z]} · "profil": {"profil":"IPE200","h":længde}
-"huller":[{"x":0,"y":0,"d":9}] på kasse, plade og cylinder. "akse":"x"|"y"|"z" = retningen, højden peger (standard z). "drej" = grader om z. "antal" og "trin":[dx,dy,dz] gentager en del.
+"huller":[{"x":0,"y":0,"d":9}] på kasse, plade og cylinder. "akse":"x"|"y"|"z" = retningen, højden peger (standard z). "drej" = grader om z. "vend":[x,y,z] = hældning i grader om verdens x, y og z, drejet om "at" (brug den til skrå ben, stivere og låg på klem). "antal" og "trin":[dx,dy,dz] gentager en del.
 "gruppe" = det trin i samlingen, delen hører til (fx "Stel", "Rist", "Led 1"). Skriv delene i den rækkefølge, de samles, nedefra og op.
 mat: ${Object.keys(MATERIALER).join(", ")}.
 EKSEMPEL (køkkenvask): kar "Vaskekumme" at [0,0,0]; drejet eller cylinder "Bundventil" lige under hullet, top i z=0; streng "Vandlås" fra bundventilens underside med retning [0,0,-1]; cylinder "Armaturfod" stående oven på kanten bagest; bukketroer "Udløbstud" fra armaturfodens top op, frem over kummen og ned.
