@@ -1,6 +1,6 @@
 # Changelog
 
-## v412 – Udearealer i rigtige materialer og en bygningsingeniør
+## v413 – Udearealer i rigtige materialer og en bygningsingeniør
 
 - **Udearealerne er en del af tegningen:** terrasse ud for stuen, indkørsel til garagen, sti til hoveddøren, bede og træer. De står samme sted på situationsplan, stueplan, facader, 3D og fotobilleder. Nye huse får dem med det samme. På et hus, du har tegnet: ⋯ → Tegn udearealerne, eller skriv "Tegn haven".
 - **Rigtige materialer:** lærk, hårdttræ, betonfliser, skifer, teglklinker, belægningssten, perlegrus og asfalt. Skriv fx "Lav terrassen i skifer" eller "Indkørsel med grus". Mønster, farve og pris følger med.
@@ -8,14 +8,14 @@
 - **Bygningsingeniør (Projekt → Ingeniør):** laster, spær, bjælkelag, bjælker over vinduer, ydervæg, fundament, forankring, stabilitet mod vind, varmetab og varmepumpe. Svaret står først, og alle mellemregninger kan foldes ud. Den viser også, hvilke vægge der bærer, og hvilken bjælke det cirka kræver at åbne dem. To nye ark i tegningssættet: K-30 og K-31.
 - Regnet med de danske nationale annekser fra 2024. Det er et overslag og ikke en statisk dokumentation. En ingeniør skal regne det efter.
 
-## v412 – Huse og fotobilleder som fra en rigtig arkitekt
+## v413 – Huse og fotobilleder som fra en rigtig arkitekt
 
 - **Fotobillederne har fået rigtige byggedetaljer:** tagrender og nedløb, underbeklædning, murstik over vinduerne, dybere vinduesfalse, udelampe ved døren og gardiner i stue og værelser. Mursten er brændt forskelligt, og facaden er mørkere nederst, hvor regnen sprøjter op.
 - **Nyt lys og ny have:** lavere sol, klarere himmel, blå time om aftenen, bede med planter, tætte træer med udskårne blade og et skel af træer i stedet for en flad horisont. Kameraet vælger den side af huset, der har dør og vinduer.
 - **Vinduerne sættes som af en arkitekt:** nye huse får store glaspartier i stuen, vinduer på linje og over hinanden, og ingen lange tomme mure ud for opholdsrum. På et hus, du har tegnet, kan du skrive "Gør facaden flottere" eller trykke på knappen under Fotorealistiske billeder. Du ser før og efter.
 - Billederne tager cirka dobbelt så lang tid at regne som før. Træer, bede og gardiner er pynt og står ikke på tegningerne.
 
-## v411 – Jarvis husker, hvad I har talt om
+## v413 – Jarvis husker, hvad I har talt om
 
 - **Spørg til fortiden:** "Hvad sagde du om taget sidst?", "Hvad talte vi om i går?", "Find samtalen om hjemmesiden". Jarvis leder i alle samtaler, svarer ud fra dem og viser "Fra tidligere" under svaret. Et tryk åbner den gamle samtale ved selve beskeden.
 - **Af sig selv:** er det samme projekt eller samme adresse, får Jarvis de uddrag med, der passer. Ellers sendes intet gammelt med.
@@ -24,7 +24,7 @@
 - Alt søges på enheden. Midlertidige samtaler er aldrig med. Kan slås fra under Indstillinger, Chatten.
 - Kode: `lite/husk.js`, tests `husk.test.js` og `husk_ui.py`.
 
-## v410 – Samtalemenu og projekter, tegnet om fra bunden
+## v413 – Samtalemenu og projekter, tegnet om fra bunden
 
 - **Projekter oprettes i en rigtig formular** inde i menuen: navn, type (byggesag, kunde, ejendom, firma, web og app, andet), det Jarvis skal vide, assistent og farve. Jarvis foreslår selv de samtaler, der hører til. Projekter kan rettes, fastgøres og slettes med Fortryd; samtalerne bevares.
 - **Projektets filer bruges nu i samtalerne:** de afsnit, der passer til spørgsmålet, sendes med. Før lå filerne kun i den fælles viden.
