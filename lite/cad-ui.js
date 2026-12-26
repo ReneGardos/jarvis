@@ -1881,11 +1881,7 @@ function build3d(THREE, host, m, quick) {
   const ty0 = (m.wallHeight || 2600) * 0.85; let az = 0.82, el = OBJ.erInde(m) ? 0.9 : 0.3, dist = fitD, tx = cx, ty = ty0, tz = cz;
   const camKey = state.settings.cadProjectId || "aktuel";
   if (camMem.key === camKey) { az = camMem.az; el = camMem.el; dist = camMem.z * fitD; tx = cx + camMem.dx; ty = camMem.ty; tz = cz + camMem.dz; }
-<<<<<<< HEAD
-  let fulgt = null, fin = null; let skyggeNy = true, altidSkygge = false, varmer = false; const render = (kunKamera = false) => { if (varmer) return; renderer.shadowMap.autoUpdate = false; if (kunKamera !== true || skyggeNy || altidSkygge) renderer.shadowMap.needsUpdate = true; skyggeNy = false;   /* skyggerne regnes kun om, når noget i huset, solen eller snittet er ændret – ikke når kameraet drejer */
-=======
-  let fulgt = null, fin = null; let skyggeNy = true, altidSkygge = false; const render = (kunKamera = false) => { renderer.shadowMap.autoUpdate = false; if (fin?.nyeSkygger() || kunKamera !== true || skyggeNy || altidSkygge) renderer.shadowMap.needsUpdate = true; skyggeNy = false;   /* skyggerne regnes kun om, når noget i huset, solen eller snittet er ændret – ikke når kameraet drejer */
->>>>>>> origin/main
+  let fulgt = null, fin = null; let skyggeNy = true, altidSkygge = false, varmer = false; const render = (kunKamera = false) => { if (varmer) return; renderer.shadowMap.autoUpdate = false; if (fin?.nyeSkygger() || kunKamera !== true || skyggeNy || altidSkygge) renderer.shadowMap.needsUpdate = true; skyggeNy = false;   /* skyggerne regnes kun om, når noget i huset, solen eller snittet er ændret – ikke når kameraet drejer */
     renderer.render(scene, cam); fulgt?.(); fin?.ro(); };   // greb og mål følger kameraet
   // Solstudie og dag/nat: solen står rigtigt for husets placering og nordretning; om natten lyser vinduerne
   const fr = m.site?.frame, ll = fr?.cx ? latLonOfUtm(fr.cx, fr.cy) : { lat: 56.1, lon: 9.5 }, north = northOf(m);
@@ -2077,18 +2073,12 @@ function build3d(THREE, host, m, quick) {
   const tilpas = () => { const w2 = host.clientWidth, h2 = host.clientHeight; if (!w2 || !h2) return; renderer.setSize(w2, h2); cam.aspect = w2 / h2; cam.updateProjectionMatrix(); const f2 = fitFor(w2 / h2); dist *= f2 / fitD; fitD = f2; update(); }, ro = new ResizeObserver(tilpas);
   ro.observe(host);
   const top = (m.wallHeight || 2600) + Math.tan(((m.roof?.pitch ?? 30) * Math.PI) / 180) * Math.min(b.w, b.d) / 2 + 600;
-<<<<<<< HEAD
-  try { samlScene(THREE, scene, new Set([...wallObjs, ...roofParts, ...phaseObjs, ...gardenObjs, ...itemObjs])); } catch (e) { console.warn("saml 3D:", e); }   // langt færre tegnekald, samme billede
+  try { samlScene(THREE, scene, new Set([...wallObjs, ...roofParts, ...phaseObjs, ...gardenObjs, ...itemObjs, ...(omg ? [omg.ground, ...omg.objs] : [])])); } catch (e) { console.warn("saml 3D:", e); }   // langt færre tegnekald, samme billede
   // Første gang oversætter grafikkortet sine programmer. Det sker i baggrunden, så skærmen ikke fryser imens; senere er de klar
   const klar = quick || gl3d.varm ? null : (varmer = true, scene.updateMatrixWorld(true), varmOp(renderer, scene, cam, off.signal).then((ok) => { host.classList.remove("v3d-varm"); if (!ok) return; varmer = false; renderer.varm = true; skyggeNy = true; update(); }));
   if (klar) host.classList.add("v3d-varm");
   update();
   function skud1(visn, w, h) { varmer = false;
-=======
-  update();
-  try { samlScene(THREE, scene, new Set([...wallObjs, ...roofParts, ...phaseObjs, ...gardenObjs, ...itemObjs, ...(omg ? [omg.ground, ...omg.objs] : [])])); } catch (e) { console.warn("saml 3D:", e); }   // langt færre tegnekald, samme billede
-  function skud1(visn, w, h) {
->>>>>>> origin/main
       const g = { az, el, dist, tx, ty, tz }, var0 = studieOn, f0 = clip.constant, W0 = host.clientWidth, H0 = host.clientHeight, ud = [], tag0 = roofParts.map((o) => o.visible); stop(); clip.constant = 1e9; if (nord) nord.visible = false;
       renderer.setPixelRatio(1); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); const F = fitFor(w / h);
       for (const v of visn) { roofParts.forEach((o) => (o.visible = v.tag !== false)); studie(!!v.studio); az = v.az; el = v.el; dist = F * (v.zoom || 1); if (!v.studio) { const sx = Math.cos(az), sz = Math.sin(az); alHave().forEach((o) => { if (o.isGroup) o.visible = (o.position.x - cx) * sx + (o.position.z - cz) * sz < R * 0.35; }); }   /* træer mellem kameraet og huset skygger for det */ tx = cx; tz = cz; ty = v.tag === false ? 0 : ty0; update(); if (fin && !fin.langsom) fin.fuld(fin.proev(100)); fin?.stop(); ud.push(renderer.domElement.toDataURL("image/jpeg", 0.92)); }
