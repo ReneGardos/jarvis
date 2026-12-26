@@ -1,0 +1,117 @@
+"""Browsertest: Engineering Lab på computer, iPad og telefon – med rigtig 3D (WebGL i software) og falsk AI.
+
+  1. Chat: "I want to design a mechanical gearbox." → siden åbner og spørger om de manglende tal → gearkassen konstrueres.
+  2. 3D: samlingen vises, en del vælges, skilles ad på tidslinjen og samles igen, snit, mål, hologram/CAD, gearet kører.
+  3. Ret et mål og ret med ord → ny revision; fortryd; umuligt mål afvises, og det gamle bliver stående.
+  4. Tegninger (samling, snit, eksploderet, del), beregninger, simulering, stykliste og samlevejledning.
+  5. Filer: STEP, PDF, Excel og hele projektet som ZIP. Projektfilen åbnes igen.
+  6. Godkendelse kræver et navn. AI-specialisten får de beregnede tal. Fri konstruktion fra AI bliver renset og vist.
+Kør:  python lite/tests/lab_ui.py [mappe-til-skærmbilleder] [computer|ipad|telefon]
+"""
+import asyncio, io, json, mimetypes, pathlib, sys, zipfile
+from playwright.async_api import async_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
+BASE = "http://localhost:5231/"
+BAENK = {"navn": "Havebænk", "svar": "En enkel bænk med to vanger", "dele": [{"navn": "Sæde", "form": "kasse", "maal": [1400, 380, 45], "at": [0, 0, 405], "mat": "c24"}, {"navn": "Vange", "form": "kasse", "maal": [45, 340, 405], "at": [-600, 0, 0], "antal": 2, "trin": [1200, 0, 0], "mat": "c24"}, {"form": "ond", "navn": "<img src=x onerror=alert(1)>"}]}
+
+
+async def serve(route):
+    f = ROOT / (route.request.url[len(BASE):].split("?")[0].split("#")[0] or "index.html")
+    if not f.is_file(): return await route.fulfill(status=404, body="")
+    await route.fulfill(status=200, body=f.read_bytes(), headers={"content-type": "text/javascript" if f.suffix in (".js", ".mjs") else (mimetypes.guess_type(str(f))[0] or "application/octet-stream")})
+
+
+async def run(p, name, viewport, touch):
+    browser = await p.chromium.launch(args=["--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"])
+    ctx = await browser.new_context(viewport=viewport, service_workers="block", has_touch=touch, is_mobile=touch, accept_downloads=True)
+    await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));")
+    page = await ctx.new_page(); errors, ai = [], []; page.on("pageerror", lambda e: errors.append(str(e)))
+
+    async def chat(route):
+        m = json.loads(route.request.post_data or "{}").get("messages", []); s = str(m[0].get("content")) if m else ""; out = '{"memories":[]}'
+        if "Beskriv genstanden som en samling af dele" in s: ai.append("fri"); out = json.dumps(BAENK, ensure_ascii=False)
+        elif "Engineering Lab. Dit område" in s: ai.append(s); out = "Lejerne har stor reserve. Det svageste er fladetrykket på tænderne."
+        elif "Du retter parametre" in s: ai.append("ret"); out = '{"patch":{"KA":1.5},"svar":"Stødfaktoren er sat op"}'
+        await route.fulfill(status=200, headers={"content-type": "text/event-stream", "access-control-allow-origin": "*"}, body="data: " + json.dumps({"text": out}, ensure_ascii=False) + "\n\ndata: " + json.dumps({"done": {"finish": "stop"}}) + "\n\n")
+    await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) and "/api/" not in r.request.url else r.fallback())
+    await page.route(BASE + "**", serve)
+    await page.route("**/api/**", lambda r: r.fulfill(status=200, headers={"content-type": "application/json", "access-control-allow-origin": "*"}, body="{}"))
+    await page.route("**/api/chat", chat)
+    await page.goto(BASE + "index.html"); await page.wait_for_selector("[data-tab]", state="attached", timeout=90000)
+    await page.evaluate("Promise.all([import('./app.js'), import('./lab-ui.js')]).then(([a, l]) => { window.__go = a.go; window.__lab = l._lab; a.go('chat'); })"); await page.wait_for_selector("#input", timeout=30000)
+    press = lambda sel: page.locator(sel).first.tap() if touch else page.locator(sel).first.click()
+    sek = lambda k: press(f".lb-nav [data-sek='{k}']")
+    klar = lambda: page.wait_for_selector("#lb3d[data-klar='1'] canvas", timeout=90000)
+    akt = lambda: page.evaluate("import('./core.js').then(({ state }) => { const p = state.lab.find((x) => x.id === state.settings.labAktiv); return { ...p, nu: p.ver[p.cur].param }; })")
+    async def shot(n):
+        await page.wait_for_timeout(450)   # sideskiftets bevægelse skal være slut
+        w = await page.evaluate("[document.documentElement.scrollWidth, innerWidth]"); assert w[0] <= w[1] + 1, (name, n, w, await page.evaluate("[...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 6).map((e) => e.tagName + '.' + e.className + ' ' + Math.round(e.getBoundingClientRect().right))"))
+        if SHOTS: await page.wait_for_timeout(700); await page.screenshot(path=str(SHOTS / f"{name}-{n}.png"))
+    async def hent(sel, ms=90000):
+        async with page.expect_download(timeout=ms) as d: await press(sel)
+        v = await d.value; return v.suggested_filename, pathlib.Path(await v.path()).read_bytes()
+
+    # 1 – fra chatten: den spørger om det, der mangler
+    await page.fill("#input", "I want to design a mechanical gearbox."); await page.press("#input", "Enter"); await page.wait_for_selector("[data-form='mangler']", timeout=30000); await shot("1-mangler")
+    assert await page.locator("[data-form='mangler'] input").count() == 3 and not ai
+    await page.fill("[data-form='mangler'] [data-p='P']", "2.2"); await press("[data-form='mangler'] .prim"); await klar(); p1 = await akt(); assert p1["nu"]["P"] == 2.2 and p1["type"] == "gearkasse", p1
+    assert int(await page.get_attribute("#lb3d", "data-dele")) > 30; await shot("2-hologram")
+    # 2 – vælg, skil ad, saml, snit, CAD, kør
+    await press("[data-g='fane'][data-v='traeet']"); await press(".lb-trae [data-g='vaelg'] >> nth=7"); await page.wait_for_selector(".lb-panel h4"); await shot("3-del")
+    f0 = await page.evaluate("[...window.__lab.view.V.K[5].m.matrix.elements]")
+    await press("[data-g='spil']"); await page.wait_for_function("document.querySelector('#lbTid').textContent === 'Skilt ad'", timeout=60000); await page.wait_for_timeout(900); await shot("4-skilt")
+    f1 = await page.evaluate("[...window.__lab.view.V.K[5].m.matrix.elements]"); assert f0 != f1
+    ud = await page.evaluate("""() => { const v = window.__lab.view.V, s = v.s, A = v.A; let n = 0; const B = s.komp.map((k, i) => [k.lo.map((x, j) => x + A.offset[i][j]), k.hi.map((x, j) => x + A.offset[i][j])]); return [A.laast.length, A.offset.filter((o) => Math.hypot(...o) > 1).length, s.komp.length]; }"""); assert ud[0] == 0 and ud[1] == ud[2] - 1, ud
+    await page.locator("[data-tid]").evaluate("(e) => { e.value = 0.5; e.dispatchEvent(new Event('input', { bubbles: true })); }"); assert "Trin" in await page.inner_text("#lbInfo")
+    await press("[data-g='spil']"); await page.wait_for_function("['Samlet', 'Skilt ad'].includes(document.querySelector('#lbTid').textContent)", timeout=60000)
+    await page.locator("[data-tid]").evaluate("(e) => { e.value = 0; e.dispatchEvent(new Event('input', { bubbles: true })); }")
+    await press("[data-g='holo']"); await press("[data-g='snit']"); await page.wait_for_timeout(500); await shot("5-cad-snit"); assert await page.evaluate("window.__lab.view.V.holo") is False
+    await press("[data-g='koer']"); await page.wait_for_timeout(400); assert await page.evaluate("window.__lab.view.V.vinkel") > 0; await press("[data-g='koer']")
+    for _ in range(3): await press("[data-g='snit']")
+    await press("[data-g='maal']"); b = await page.locator("#lb3d canvas").bounding_box()
+    for dx in (-0.12, 0.1): await (page.touchscreen.tap if touch else page.mouse.click)(b["x"] + b["width"] * (0.5 + dx), b["y"] + b["height"] * 0.5); await page.wait_for_timeout(150)
+    assert await page.evaluate("window.__lab.view.V.punkter.length") == 2; await press("[data-g='maal']"); await press("[data-g='maal']")
+    # 3 – ret
+    await press("[data-g='fane'][data-v='param']"); i = page.locator(".lb-panel [data-p='i']"); await i.fill("5"); await i.press("Tab"); await page.wait_for_function("document.querySelector('.lb-navn').textContent.includes('rev. B')"); assert (await akt())["nu"]["i"] == 5
+    await page.fill("[data-form='ret'] input", "udveksling 3 og indsatshærdede tandhjul"); await page.press("[data-form='ret'] input", "Enter"); await page.wait_for_function("document.querySelector('.lb-navn').textContent.includes('rev. C')"); q = await akt(); assert q["nu"]["i"] == 3 and q["nu"]["hjul"] == "18crnimo" and not ai, q["nu"]
+    await press("[data-g='fortryd']"); await klar(); assert (await akt())["nu"]["i"] == 5
+    await page.evaluate("document.querySelector('.lb-panel details').open = true"); m = page.locator(".lb-panel [data-p='m']"); await m.fill("0.5"); await m.press("Tab"); await page.wait_for_timeout(500); assert (await akt())["nu"]["m"] == 0
+    await page.fill("[data-form='ret'] input", "der kommer mange slag"); await page.press("[data-form='ret'] input", "Enter"); await page.wait_for_function("document.querySelector('.lb-svar')?.textContent.includes('Stødfaktoren')", timeout=30000); assert (await akt())["nu"]["KA"] == 1.5 and ai == ["ret"]
+    # 4 – tegninger, beregning, simulering, dele
+    await sek("tegninger")
+    for t in ["samling", "snit", "eksploderet", "del-aksel1", "del-hjul2"]:
+        await page.select_option("[data-tegn]", t); await page.wait_for_selector(f"#lbArk[data-klar='{t}'] svg", timeout=60000); assert await page.locator("#lbArk svg path").count() >= 2; await shot(f"6-{t}")
+    await sek("beregning"); assert await page.locator(".lb-calc").count() >= 9; assert await page.locator(".lb-calc.nej").count() == 0; await page.evaluate("document.querySelector('.lb-calc:nth-child(2) details').open = true"); await shot("7-beregning")
+    await sek("simulering"); assert await page.locator(".lb-sim polyline").count() >= 3; await shot("8-simulering")
+    await sek("dele"); assert await page.locator(".lb-tabel tbody tr").count() >= 12; assert "Læg" in await page.inner_text(".lb-saml"); assert "Kan ikke samles" not in await page.inner_text(".lb-saml"); await shot("9-dele")
+    await sek("leder"); await page.wait_for_selector(".lb-trin .ok"); assert await page.locator(".lb-trin .nej").count() == 0, await page.inner_text(".lb-trin")
+    await page.fill("[data-form='spec'] input", "Hvad er det svageste punkt?"); await page.press("[data-form='spec'] input", "Enter"); await page.wait_for_function("document.querySelector('.lb-chat')?.textContent.includes('fladetrykket')", timeout=30000); assert "Tandhjul – fladetryk" in ai[-1] and "Find aldrig selv på" in ai[-1]; await shot("10-leder")
+    # 5 – filer
+    await sek("filer"); n, d = await hent("[data-g='step']"); assert n.endswith(".step") and d.startswith(b"ISO-10303-21") and d.count(b"MANIFOLD_SOLID_BREP") > 20 and d.count(b"NEXT_ASSEMBLY_USAGE") > 30
+    n, d = await hent("[data-g='pdf']"); assert d.startswith(b"%PDF") and len(d) > 20000
+    n, d = await hent("[data-g='zip']"); z = zipfile.ZipFile(io.BytesIO(d)); assert z.testzip() is None; N = z.namelist(); assert all(any(x.endswith(e) for x in N) for e in (".step", ".glb", ".stl", ".obj", ".pdf", ".dxf", ".svg", ".xlsx", ".csv", ".json", ".txt")), N; await shot("11-filer")
+    pf = pathlib.Path("/tmp/lab-projekt.json"); pf.write_bytes(z.read("kilde/projekt.json"))
+    # 6 – status, projektfil, materialer, regnelab, fri konstruktion
+    await sek("projekt"); await page.select_option("[data-form='status'] select", "godkendt"); await press("[data-form='status'] button"); await page.wait_for_timeout(300); assert (await akt())["status"] == "foreloebig"
+    await page.fill("[data-form='status'] input", "Ing. Prøve"); await press("[data-form='status'] button"); await page.wait_for_timeout(300); assert (await akt())["status"] == "godkendt"; await shot("12-projekt")
+    await sek("oversigt"); await page.set_input_files("[data-fil]", str(pf)); await klar(); q = await akt(); assert q["status"] == "foreloebig" and q["nu"]["KA"] == 1.5 and len(q["ver"]) >= 2, q
+    await sek("materialer"); await page.fill("[data-matq]", "træ"); await page.wait_for_timeout(200); assert await page.locator(".lb-mat").count() == 4; await shot("13-materialer")
+    await sek("regnelab"); await page.fill("[data-calc='kabel'] [data-c='L']", "100"); await page.wait_for_timeout(200); assert "Ikke opfyldt" in await page.inner_text("[data-calc='kabel']"); await shot("14-regnelab")
+    await sek("oversigt"); await page.fill("[data-form='nyt'] input", "en havebænk til to personer"); await page.press("[data-form='nyt'] input", "Enter"); await klar(); q = await akt(); assert q["type"] == "fri" and len(q["nu"]["model"]["dele"]) == 2 and await page.get_attribute("#lb3d", "data-dele") == "3", q; await shot("15-fri")
+    for t, k in [("Lav et gitterspær med 9 m spænd og 30 graders hældning", "spaer"), ("Konstruer en løftebuk til 800 kg, 3 m bred og 2,8 m høj", "loeftebuk"), ("Design et kabinet på 140 x 90 x 50 mm", "kabinet"), ("byg en stålbjælke IPE240 på 5 m, egenlast 2 kN/m og nyttelast 5 kN/m", "bjaelke")]:
+        await page.evaluate("window.__go('chat')"); await page.wait_for_selector("#input"); await page.fill("#input", t); await page.press("#input", "Enter"); await klar(); q = await akt(); assert q["type"] == k, (t, q["type"]); await shot(f"16-{k}"); await sek("tegninger"); await page.wait_for_selector("#lbArk svg", timeout=60000)
+    await sek("oversigt"); assert await page.locator(".lb-liste li").count() == 7; await shot("17-oversigt")
+    smaa = await page.evaluate("[...document.querySelectorAll('.lab button')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.height < 38; }).map((e) => e.textContent.slice(0, 30))"); assert not smaa, smaa
+    assert not errors, errors
+    print("ok", name); await browser.close()
+
+
+async def main():
+    if SHOTS: SHOTS.mkdir(parents=True, exist_ok=True)
+    async with async_playwright() as p:
+        for n, w, h, t in [("computer", 1366, 860, False), ("ipad", 834, 1194, True), ("telefon", 390, 844, True)]:
+            if len(sys.argv) < 3 or sys.argv[2] == n: await run(p, n, {"width": w, "height": h}, t)
+
+asyncio.run(main())

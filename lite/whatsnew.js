@@ -3,7 +3,11 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
+<<<<<<< HEAD
   { id: 16, v: "v426", title: "Webstudie: lav din egen hjemmeside", text: "Fortæl, hvad du laver, og vælg et udseende. Jarvis skriver teksterne, og du retter ved at trykke på siden. Også apps, spil og programmer. Ligger øverst under Mere.", go: "code" },
+=======
+  { id: 16, v: "v426", title: "Engineering Lab", text: "Skriv \"design en gearkasse på 3 kW\", så konstruerer Jarvis den: 3D-model, der kan skilles ad, tegninger med mål, beregninger, stykliste og STEP-filer. Også stålbjælker, gitterspær, løftebukke og kabinetter.", go: "lab" },
+>>>>>>> origin/main
   { id: 15, v: "v418", title: "Teknik: tag et billede, og forstå tingen", text: "Jarvis genkender maskiner, apparater og dele, finder manualen, forklarer hvordan det virker, og hjælper med at finde fejlen. Det, den lærer, husker den til næste gang.", go: "teknik" },
   { id: 14, v: "v412", title: "Din dag", text: "Ringen om kuglen viser din dag: ét segment pr. ting, tændt når den er klaret. Det vigtigste står stort med ét svar. Stryg til siden for den næste.", go: "dag" },
   { id: 13, v: "v397", title: "SUCCESS MARKETING", text: "Et AI-marketingbureau med 15 medarbejdere: kampagner, opslag, SEO, leads, mails og annoncer for hver af dine virksomheder. Intet går ud af huset uden dit ja, medmindre du frigiver det.", go: "marketing" },
