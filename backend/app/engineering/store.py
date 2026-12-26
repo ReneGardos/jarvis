@@ -182,6 +182,9 @@ async def save_investigation(db: AsyncSession, inv: EngInvestigation, st: dict) 
         o.summary = st["summary"]
     if st["system"] and st["steps"].get("system", {}).get("status") == "done":
         o.system = st["system"]
+    geo = st.get("geometry") or (o.system or {}).get("geometry")
+    if geo:
+        o.system = {**(o.system or {}), "geometry": geo}
     inv.object_id, inv.title = o.id, o.name
     await db.flush()
 
