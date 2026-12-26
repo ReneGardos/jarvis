@@ -307,7 +307,7 @@ function snitRaa(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0, m
   line(exL - 2500, gz, exR + 2500, gz, "#6b5b3e", 14); }
   // Omgivelser: havens træer ved siden af huset og en person, så man kan se størrelsen (ikke i detaljerne)
   let UG = null; if (!detail) { try { UG = udeplan(m0); if (!UG.have) UG = null; } catch { UG = null; } }
-  if (UG) { const T = UG.traeer.map((t) => ({ t, u: (s.axis === "x" ? t.y : t.x) - s.h0 })); const q = T.filter((k) => k.u < outL).sort((a, b) => b.u - a.u)[0] || T[0]; if (q) P.push(traeOpstalt(Math.round(exL - 1900), { ...q.t, d: Math.min(q.t.d, 2600), h: Math.min(q.t.h, H + 2200) }, gz, Y, { svag: true }));   /* kun til venstre – til højre står koterne */ P.push(personSVG(Math.round(exL - 700), gz, Y)); }
+  if (UG) { const T = UG.traeer.map((t) => ({ t, u: (s.axis === "x" ? t.y : t.x) - s.h0 })); const q = T.filter((k) => k.u < outL).sort((a, b) => b.u - a.u)[0] || T[0]; if (q) P.push(traeOpstalt(Math.round(exL - 1900), { ...q.t, d: Math.min(q.t.d, 2600), h: Math.min(q.t.h, H + 2200) }, Math.round(jz(exL - 1900)), Y, { svag: true }));   /* kun til venstre – til højre står koterne */ P.push(personSVG(Math.round(exL - 700), Math.round(jz(exL - 700)), Y)); }
   for (const [o, i] of [[outL, inL], [outR, inR]]) {
     const x0 = Math.min(o, i), x1 = Math.max(o, i), fb = frost(o);
     rect(x0, WZ0, x1, fb, { kind: "concrete" });                             // sokkel/letklinkerblokke
