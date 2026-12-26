@@ -1,10 +1,20 @@
 # Changelog
 
-## App v445 – Byggeansøgning: skrå grund, vejskel og lokalplan
+## App v447 – Byggeansøgning: skrå grund, tagetage, vejskel og lokalplan
 - **Skrå grund:** skriv terrænets højde ved husets fire hjørner, i cm under gulvet eller som koter i DVR90. Facader, snit, fundament, situationsplan, kloakforslag og højdekontrol følger med.
 - **Vej, nabo eller sti:** vælg, hvad der er på den anden side af hvert skel. Den skrå højdegrænse gælder mod nabo og sti, men ikke mod vej. Gætter Jarvis på vejen, siger tjeklisten det.
 - **Lokalplanen:** skriv dens egne grænser for procent, højde, etager, afstand og byggelinje. Så bruges de i kontrollen og på tegningerne.
-- **Rettet:** en højde på 8,54 m blev rundet ned og godkendt som 8,5 m.
+- **Tagetage (1½ plan):** sig, om loftet bruges til beboelse. Arealet regnes efter 1,5 m-reglen, tæller med i bebyggelsesprocenten og får sit eget ark med ståhøjder.
+- **Rettet:** en højde på 8,54 m blev rundet ned og godkendt som 8,5 m, og valmtage blev regnet som sadeltage i højder, snit og rumfang.
+
+## v445 – 3D-værksted: naturtro dyr, mennesker og biler
+
+- **48 naturtro figurer uden ventetid:** skriv "lav en tiger", "en sort hest på 15 cm" eller "en rød sportsvogn". 24 firbenede dyr, 9 fugle, 7 havdyr, 4 mennesker og 4 biler med rigtige kroppe, øjne, poter, hove, fjer og fælge. Også under Samling.
+- **Rigtige mønstre i farven:** striber, pletter, giraf, prikker, leopard, lys mave, overgang og melering. "Giv den hvide striber", eller vælg under Dele. Mønstret er farve, så det kommer med i 3MF, men ikke i STL.
+- **Bygger videre på figuren:** "tiger med hat på" starter med den naturtro tiger. AI'en kan selv bruge figurerne, når du beder om fx en politihund.
+- **Se den som printet:** vælg "Som printet, med lag" under udseendet, så ses lagene i den højde, du har valgt.
+- Pels og skæl følger nu med hen over bløde samlinger, og slanger har ingen synlige ringe tæt på.
+- Kode: `lite/form3d-figur.js` (figurerne), `lite/form3d-flade.js` (mønstre).
 
 ## App v443 – Tegning: skrå vægge i alle vinkler
 - **Skrå væg** (Væg → Skrå væg): låser hver 15° og viser vinklen, mens du tegner. Vinklen kan også skrives på en valgt væg.
