@@ -149,6 +149,8 @@ async def run(p, name, size):
     if SHOTS:
         SHOTS.mkdir(parents=True, exist_ok=True)
         await page.screenshot(path=str(SHOTS / f"{name}-0-menu.png"))
+    # menuen glider op: mål først, når den står stille (400 ms er for kort på en langsom maskine)
+    await page.wait_for_function("() => { const y = document.querySelector('#sheet [data-tool=teknikfejl]').getBoundingClientRect().bottom, w = window; w.__ens = w.__y === y ? (w.__ens || 0) + 1 : 0; w.__y = y; return w.__ens > 5; }", polling=100, timeout=15000)
     r = await page.locator("#sheet [data-tool=teknikfejl]").bounding_box()
     assert r["y"] + r["height"] < size[1], f"{name}: Teknik kan ikke ses uden at rulle"
     await page.click("#sheet [data-tool=teknikfejl]")
