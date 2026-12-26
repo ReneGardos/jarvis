@@ -324,30 +324,7 @@ canvas#plan { border-radius: 10px; border: 1px solid var(--line); }
 .iconbtn:hover { background: rgba(255, 255, 255, .07); color: var(--text); }
 .scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); z-index: 60; backdrop-filter: blur(3px); }
 .scrim.hidden, .drawer.hidden { display: none; }
-.drawer { position: fixed; top: 0; left: 0; bottom: 0; width: min(86vw, 344px); z-index: 61;
-  background: var(--panel); border-right: 1px solid var(--line-strong); display: flex; flex-direction: column;
-  box-shadow: 8px 0 40px rgba(0, 0, 0, .45); animation: drawerIn .22s ease-out; padding-bottom: calc(10px + var(--safe-b)); }
-@keyframes drawerIn { from { transform: translateX(-100%); } to { transform: translateX(0); } }
-.dw-head { display: flex; align-items: center; justify-content: space-between; padding: calc(14px + var(--safe-t)) 16px 10px; font-size: 17px; font-weight: 600; }
-.dw-list { flex: 1; overflow-y: auto; padding: 4px 10px 12px; }
-.dw-group { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 14px 8px 5px; font-weight: 600; }
-.dw-item { display: flex; align-items: center; gap: 6px; padding: 10px 11px; border-radius: 11px; cursor: pointer; color: var(--text-dim); }
-.dw-item:hover { background: rgba(255, 255, 255, .06); color: var(--text); }
-.dw-item.active { background: var(--accent-soft); color: var(--text); }
-.dw-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-.dw-del { background: none; border: 0; color: var(--muted); font-size: 13px; padding: 2px 6px; border-radius: 7px; opacity: .5; cursor: pointer; }
-.dw-item:hover .dw-del { opacity: 1; }
-.dw-del:hover { color: var(--bad); background: rgba(255, 255, 255, .08); }
-@media (min-width: 768px) { .drawer { width: 304px; } }
 
-.dw-sub { font-size: 11px; color: var(--muted); padding: 8px 11px 2px; opacity: .85; }
-.dw-folder { display: flex; align-items: center; gap: 5px; padding: 9px 11px; border-radius: 11px; font-size: 14px; font-weight: 500; color: var(--text); background: rgba(255, 255, 255, .03); margin-top: 3px; }
-.dw-folderchats { padding-left: 10px; border-left: 2px solid var(--line); margin: 2px 0 2px 16px; }
-.dw-move { background: none; border: 0; color: var(--muted); font-size: 12px; padding: 2px 5px; border-radius: 7px; opacity: .45; cursor: pointer; }
-.dw-item:hover .dw-move { opacity: 1; }
-.dw-move:hover { background: rgba(255, 255, 255, .08); }
-.dw-newin { display: block; width: calc(100% - 22px); margin: 3px 11px 8px; background: none; border: 1px dashed var(--line-strong); color: var(--muted); border-radius: 9px; padding: 7px; font-size: 12.5px; cursor: pointer; transition: .18s; }
-.dw-newin:hover { color: var(--accent-ink); border-color: var(--accent-line); }
 
 /* Kommandopalette */
 .cmdk { position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, .5); backdrop-filter: blur(4px); display: flex; justify-content: center; align-items: flex-start; padding: 12vh 16px 16px; }
@@ -5133,42 +5110,7 @@ details.card > summary::-webkit-details-marker { display: none; }
 @keyframes phPulse { to { background: rgba(62, 232, 255, .14); } }
 @media (prefers-reduced-motion: reduce) { .press-ring { animation: none; --p: 100%; } .dash-v4 .dash-panel.dragging { transform: none !important; } .dash-v4 .dash-ph { animation: none; } }
 
-/* ---- Samtalelisten (som i Claude): rolig liste, ny samtale øverst, søgning, ⋯-menu pr. samtale ---- */
-.drawer { position: fixed; }
-.dw-top { display: flex; gap: 8px; margin: 0 12px 10px; }
-.dw-new { flex: 1; display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 12px; cursor: pointer; font-size: 15px; font-weight: 600;
-  background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--text); }
-.dw-new:hover { background: rgba(82, 194, 232, .2); }
-.dw-temp { width: 44px; flex: none; display: grid; place-items: center; border-radius: 12px; border: 1px solid var(--line); background: none; color: var(--muted); cursor: pointer; }
-.dw-temp:hover { color: var(--text); border-color: var(--line-strong); }
-.dw-search { display: flex; align-items: center; gap: 8px; margin: 0 12px 6px; padding: 0 12px; border-radius: 11px; background: var(--panel2); border: 1px solid var(--line); color: var(--muted); }
-.dw-search input { border: 0 !important; background: none !important; padding: 9px 0; box-shadow: none !important; outline: none; flex: 1; min-width: 0; }
-.dw-group { text-transform: none; letter-spacing: 0; font-size: 12px; padding: 16px 10px 4px; }
 .dw-group-row { display: flex; align-items: center; justify-content: space-between; }
-.dw-plus { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; border: 0; background: none; color: var(--muted); cursor: pointer; }
-.dw-plus:hover { background: var(--panel2); color: var(--text); }
-.dw-item { padding: 8px 6px 8px 11px; gap: 4px; }
-.dw-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.dw-meta { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dw-more { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border: 0; background: none; color: var(--muted); border-radius: 8px; cursor: pointer; opacity: .55; }
-.dw-item:hover .dw-more, .dw-item.active .dw-more, .dw-folder:hover .dw-more { opacity: 1; }
-.dw-more:hover { background: rgba(255, 255, 255, .08); color: var(--text); }
-@media (hover: none) { .dw-more { opacity: .8; } }
-.dw-folder { cursor: pointer; gap: 8px; background: none; font-weight: 500; padding: 7px 6px 7px 11px; }
-.dw-folder:hover { background: rgba(255, 255, 255, .05); }
-.dw-fic { color: var(--accent-ink); display: grid; place-items: center; }
-.dw-count { font-size: 11.5px; color: var(--muted); background: var(--panel2); border-radius: 999px; padding: 1px 7px; }
-.dw-empty { color: var(--muted); font-size: 12.5px; padding: 6px 11px 4px; line-height: 1.45; }
-.dw-foot { border-top: 1px solid var(--line); padding: 10px 14px 0; }
-.dw-foot label { display: flex; align-items: center; gap: 8px; color: var(--muted); }
-.dw-foot select { flex: 1; font-size: 13px; padding: 7px 9px; }
-.dw-menu { position: absolute; z-index: 5; min-width: 200px; background: var(--panel3); border: 1px solid var(--line-strong); border-radius: 12px; padding: 5px;
-  box-shadow: 0 14px 40px rgba(0, 0, 0, .5); display: flex; flex-direction: column; }
-.dw-menu button { display: flex; align-items: center; gap: 10px; text-align: left; padding: 10px 12px; border: 0; background: none; color: var(--text); border-radius: 8px; cursor: pointer; font-size: 14px; }
-.dw-menu button:hover { background: rgba(255, 255, 255, .07); }
-.dw-menu button.bad { color: var(--bad); }
-.drawer { background: var(--bg2, #10131b); backdrop-filter: none; -webkit-backdrop-filter: none; }
-.drawer .dw-head { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
 /* Indstillinger: oversigt med emner (telefon: ét emne ad gangen · computer: liste til venstre) */
 .set { max-width: 1040px; margin: 0 auto; }
 .set-title { margin: 0 0 12px; }
@@ -7359,13 +7301,6 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .bd-dock .bd-heard { grid-column: 1 / -1; justify-self: start; max-width: 100%; border: 0; background: none; padding: 0; text-align: left; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; } .bd-heard u { color: #8fd3ff; margin-left: 4px; text-underline-offset: 3px; } .bd-dock .bd-heard[hidden] { display: none; }
 .bd-dock .bd-next button.alt { background: rgba(255, 209, 102, .14); border-color: rgba(255, 209, 102, .55); color: #ffe3a3; }
 
-/* Delingslinjen i samtalemenuen: deles samtalerne med de andre enheder? */
-.dw-sync { display: flex; align-items: center; gap: 8px; width: 100%; margin: 0; padding: 10px 14px; border: 0; border-top: 1px solid var(--line); background: none;
-  color: var(--muted); font-size: 12.5px; line-height: 1.35; text-align: left; cursor: pointer; }
-.dw-sync svg { flex: none; }
-.dw-sync.warn { color: #f5c26b; }
-.dw-sync.busy svg { animation: dwspin 1s linear infinite; }
-@keyframes dwspin { to { transform: rotate(360deg); } }
 
 /* 3D-modeller på Bordet */
 .bd-vis3d { margin: auto; padding: 14px 20px; border-radius: 12px; border: 1px solid rgba(79,195,247,.4); background: rgba(79,195,247,.12); color: #d8f3ff; font: inherit; cursor: pointer; }
@@ -7537,3 +7472,23 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .dw-undo button { border: 0; background: none; color: var(--accent-ink, var(--accent)); font-weight: 600; cursor: pointer; font-size: 13px; }
 .dw-add .dw-title { color: var(--accent-ink, var(--accent)); }
 @media (prefers-reduced-motion: reduce) { .drawer { animation: none; } }
+
+/* Boligcases: kort linje + regnestykke, der foldes ud */
+.bk-list > li { list-style: none; }
+details.bk-case { display: block; padding: 0; }
+details.bk-case > summary { display: flex; gap: 12px; align-items: flex-start; padding: 12px; cursor: pointer; list-style: none; min-height: 44px; }
+details.bk-case > summary::-webkit-details-marker { display: none; }
+details.bk-case > summary .bk-body > * { display: block; } details.bk-case > summary .bk-nums { display: flex; }
+details.bk-case > summary::after { content: "›"; flex: none; align-self: center; font-size: 20px; color: var(--muted); transition: transform .15s; }
+details.bk-case[open] > summary::after { transform: rotate(90deg); }
+details.bk-case.bk-tab { opacity: .92; }
+.bk-more { display: grid; gap: 8px; padding: 0 12px 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.bk-calc { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.bk-calc th { text-align: left; font-weight: 400; color: var(--muted); padding: 4px 8px 4px 0; }
+.bk-calc td { text-align: right; padding: 4px 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bk-calc td small { color: var(--muted); margin-left: 4px; }
+.bk-calc tr.bk-pos td { color: var(--ok); font-weight: 700; } .bk-calc tr.bk-neg td { color: var(--bad); font-weight: 700; }
+.bk-calc tr.bk-pos th, .bk-calc tr.bk-neg th { color: inherit; font-weight: 600; }
+.bk-view { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 2px; font-size: 12.5px; }
+.bk-view > span { flex: 1 1 160px; } .bk-view .btn[aria-pressed="true"] { border-color: var(--accent, #3bc4ee); color: var(--accent, #3bc4ee); }
+.bk-minus { margin-top: 8px; } .bk-minus > summary { cursor: pointer; padding: 10px 0; font-size: 13px; color: var(--muted); min-height: 44px; }

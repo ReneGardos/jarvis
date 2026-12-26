@@ -6,6 +6,7 @@ import { roofPlan, roofHeightAt } from "./roof3d.js";
 import { uValue, BR18_U } from "./calc.js";
 import { INSULATION } from "./design.js";
 import { personSVG, traeOpstalt, udeplan } from "./udeareal.js";
+import { medNoter } from "./detalje.js";
 
 // kind styrer signaturen: insulation (zigzag), masonry (skrå skravering), concrete (prikker), wood, board, membrane, tile, air, clad
 const L = (navn, d, lambda, kind, extra = {}) => ({ navn, d, lambda, kind, ...extra });
@@ -188,7 +189,10 @@ const fmt = (l) => (/\d/.test(l.navn) || l.kind === "membrane" ? esc(l.navn) : `
  * Detaljesnit på tværs af rygningen: fundament, terrændæk, vægge med lag, loft, spær, tagdækning, udhæng,
  * isoleringstykkelser og U-værdier. Returnerer SVG-tekst.
  */
-export function detailSectionSVG(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0 } = {}) {
+/** Snittets nøgle til noter: A, B, C – eller d1, d2 for detaljerne. */
+export const snitArk = ({ title = "Snit A-A", detail = 0 } = {}) => "s:" + (detail ? "d" + detail : title.slice(-1));
+export const detailSectionSVG = (m, o = {}) => medNoter(snitRaa(m, o), m, snitArk(o));
+function snitRaa(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0 } = {}) {
   const m0 = m; m = stacked(m);
   const build = { ...DEFAULT_BUILD, ...(m.build || {}) };
   // Med tilbygning: huset snittes for sig (frac regnes om fra hele tegningen), tilbygningen tegnes ved siden af i rødt

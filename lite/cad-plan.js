@@ -1,7 +1,7 @@
 // Plantegning som et rigtigt tegningsark: rum med navn og areal (fundet ud fra væggene), målkæder på alle facader
 // (åbninger, indervægge, samlet mål), snitlinjer, nordpil, målestok og titelfelt – til skærm og print i 1:100.
 // Rene funktioner (testes i node). Mål i mm, y opad.
-import { boks as detBoks, detaljeSVG, synlige } from "./detalje.js";
+import { boks as detBoks, detaljeSVG, medNoter, synlige } from "./detalje.js";
 import { bounds, plan2d, wallGeom, stacked, annexRects } from "./cad.js";
 import { planLayers, roofThickness } from "./cad-build.js";
 import { symbolSVG } from "./cad-items.js";
@@ -330,7 +330,8 @@ const SIDE_NAME = { south: "syd", north: "nord", east: "øst", west: "vest" };
  * Facadetegning som på et projekt: murværk med skifter, sokkel, terræn, vinduer med karm/ramme/glas og sålbænk,
  * døre, tag med tagsten/udhæng, tagrende og nedløb, koter og titel.
  */
-export function facadeProSVG(m, side, { title } = {}) {
+export const facadeProSVG = (m, side, o) => medNoter(facadeRaa(m, side, o), m, "f:" + side);
+function facadeRaa(m, side, { title } = {}) {
   m = stacked(m);
   // Opstalt af 3D-modellen: hver ydervæg, gavl og tagflade projiceres ind på facadeplanet og tegnes bagfra og frem,
   // så en fløjs gavl står foran hovedhusets tag, og tage, der ligger bag, skjules. Virker for L-, T- og U-huse.

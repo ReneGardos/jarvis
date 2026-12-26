@@ -10,7 +10,7 @@ export const FARVER = { auto: ["Sort/hvid", null, 7], roed: ["Rød", "#e5484d", 
 export const STILE = { fuld: "Fuld", stiplet: "Stiplet", prik: "Prikket", streg: "Streg-prik" };
 export const TYKKELSER = [0.18, 0.25, 0.35, 0.5, 0.7, 1];
 export const MOENSTRE = { skraa: "Skrå", kryds: "Krydset", vandret: "Vandret", lodret: "Lodret", tern: "Tern/fliser", mursten: "Mursten", prikker: "Prikker (beton)", massiv: "Farvet flade" };
-export const NAVN = { linje: "Linje", rekt: "Rektangel", cirkel: "Cirkel", bue: "Bue", note: "Note", skravering: "Skravering", sky: "Revisionssky", vinkel: "Vinkelmål" };
+export const NAVN = { linje: "Linje", rekt: "Rektangel", cirkel: "Cirkel", bue: "Bue", note: "Note", skravering: "Skravering", sky: "Revisionssky", vinkel: "Vinkelmål", maal: "Mål" };
 const DASH = { stiplet: [6, 4], prik: [1, 3], streg: [10, 3, 1, 3] };
 
 export const lagAf = (m) => { const l = m?.lag || []; return l.some((q) => q.navn === STD_LAG) ? l : [{ navn: STD_LAG, farve: "auto", vis: true, laas: false }, ...l]; };
@@ -30,7 +30,7 @@ export const flytDetalje = (m, id, dx, dy) => med(m, id, (e) => flytE(e, dx, dy)
 export const flytPunkt = (m, id, i, p) => med(m, id, (e) => { if (e.k === "cirkel" && i === 1) e.r = Math.max(10, r0(Math.hypot(p[0] - e.pts[0][0], p[1] - e.pts[0][1]))); else if (e.pts[i]) { e.pts[i] = p.map(r0); if (e.flader?.length === 1) e.flader = [clone(e.pts)]; } });
 export const drejDetalje = (m, id) => med(m, id, (e) => { const b = boks(e); drejE(e, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2); });
 export function kopierDetalje(m, id, d = 300) { const e = (m.detalje || []).find((q) => q.id === id); if (!e) throw new Error("Den del findes ikke længere."); const n = clone(m), k = { ...clone(e), id: uid() }; delete k.grp; flytE(k, d, -d); n.detalje.push(k); return { m: n, id: k.id }; }
-export function boks(e) { const P = e.k === "bue" || e.k === "sky" || e.k === "vinkel" ? kontur(e).flat() : [...(e.pts || []), ...(e.flader || []).flat()]; if (e.k === "cirkel") { const [x, y] = e.pts[0]; return { x0: x - e.r, y0: y - e.r, x1: x + e.r, y1: y + e.r }; } return { x0: Math.min(...P.map((p) => p[0])), y0: Math.min(...P.map((p) => p[1])), x1: Math.max(...P.map((p) => p[0])), y1: Math.max(...P.map((p) => p[1])) }; }
+export function boks(e) { const P = e.k === "bue" || e.k === "sky" || e.k === "vinkel" || e.k === "maal" ? kontur(e).flat() : [...(e.pts || []), ...(e.flader || []).flat()]; if (e.k === "cirkel") { const [x, y] = e.pts[0]; return { x0: x - e.r, y0: y - e.r, x1: x + e.r, y1: y + e.r }; } return { x0: Math.min(...P.map((p) => p[0])), y0: Math.min(...P.map((p) => p[1])), x1: Math.max(...P.map((p) => p[0])), y1: Math.max(...P.map((p) => p[1])) }; }
 /** Linjens samlede længde og sidste vinkel (grader mod uret fra øst). */
 export function linjeMaal(e) { let l = 0; for (let i = 1; i < e.pts.length; i++) l += Math.hypot(e.pts[i][0] - e.pts[i - 1][0], e.pts[i][1] - e.pts[i - 1][1]); const [a, b] = e.pts.slice(-2); return { l: r0(l), v: r0(((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI + 360) % 360) }; }
 /** Ret længde og/eller vinkel på en linje med to punkter. */
@@ -50,6 +50,7 @@ export function sletLag(m, navn) { if (navn === STD_LAG) throw new Error("Laget 
 /** Omrids som punktrækker (cirkler ikke med). */
 export function kontur(e) { if (e.k === "bue") { const q = bueData(e); if (!q) return [[e.pts[0], e.pts[2]]]; const n = Math.max(8, Math.ceil(Math.abs(q.sw) / (Math.PI / 24))); return [Array.from({ length: n + 1 }, (_, i) => [q.c[0] + q.r * Math.cos(q.a0 + (q.sw * i) / n), q.c[1] + q.r * Math.sin(q.a0 + (q.sw * i) / n)])]; }
   if (e.k === "sky") return [skyPts(e)];
+  if (e.k === "maal") return maalData(e).streger;
   if (e.k === "vinkel") { const q = vinkelMaal(e), n = Math.max(6, Math.ceil(Math.abs(q.sw) / (Math.PI / 24))), t = e.pts[0]; return [Array.from({ length: n + 1 }, (_, i) => [t[0] + q.r * Math.cos(q.a0 + (q.sw * i) / n), t[1] + q.r * Math.sin(q.a0 + (q.sw * i) / n)]), [e.pts[1], t, e.pts[2]]]; }
   if (e.k === "rekt") { const [a, b] = e.pts; return [[a, [b[0], a[1]], b, [a[0], b[1]], a]]; } if (e.k === "skravering") return (e.flader || [e.pts]).map((f) => [...f, f[0]]); if (e.k === "cirkel") return []; return [e.pts]; }
 /** Bue gennem tre punkter (start, punkt på buen, slut) → { c, r, a0, sw } eller null, når punkterne ligger på linje. */
@@ -58,6 +59,12 @@ export function bueData(e) {
   const A = a[0] ** 2 + a[1] ** 2, M = m[0] ** 2 + m[1] ** 2, B = b[0] ** 2 + b[1] ** 2, cx = (A * (m[1] - b[1]) + M * (b[1] - a[1]) + B * (a[1] - m[1])) / d, cy = (A * (b[0] - m[0]) + M * (a[0] - b[0]) + B * (m[0] - a[0])) / d, r = Math.hypot(a[0] - cx, a[1] - cy); if (!(r < 5e6)) return null;
   const v = (p) => Math.atan2(p[1] - cy, p[0] - cx), T = 2 * Math.PI, n = (x) => ((x % T) + T) % T, a0 = v(a); let sw = n(v(b) - a0); if (n(v(m) - a0) > sw) sw -= T;   // den vej rundt, der går gennem midtpunktet
   return { c: [cx, cy], r, a0, sw, l: Math.abs(sw) * r };
+}
+/** Mållinje mellem to punkter (som DIMLINEAR): pts[2] er, hvor mållinjen ligger. Ligger den over eller under punkterne, måles vandret – ved siden af måles lodret. */
+export function maalData(e) {
+  const [a, b, p] = e.pts, uden = (v, q, r) => Math.max(Math.min(q, r) - v, v - Math.max(q, r), 0), dx = Math.abs(a[0] - b[0]), dy = Math.abs(a[1] - b[1]), vandret = dx < 5 ? false : dy < 5 ? true : uden(p[1], a[1], b[1]) >= uden(p[0], a[0], b[0]);
+  const A = vandret ? [a[0], p[1]] : [p[0], a[1]], B = vandret ? [b[0], p[1]] : [p[0], b[1]], t = 60, l = Math.round(vandret ? dx : dy), ud = (q, Q) => { const L = Math.hypot(Q[0] - q[0], Q[1] - q[1]) || 1; return [[q[0] + ((Q[0] - q[0]) / L) * Math.min(80, L / 2), q[1] + ((Q[1] - q[1]) / L) * Math.min(80, L / 2)], [Q[0] + ((Q[0] - q[0]) / L) * 60, Q[1] + ((Q[1] - q[1]) / L) * 60]]; };
+  return { l, vandret, midt: [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], streger: [[A, B], ud(a, A), ud(b, B), [[A[0] - t, A[1] - t], [A[0] + t, A[1] + t]], [[B[0] - t, B[1] - t], [B[0] + t, B[1] + t]]] };
 }
 /** Vinkel mellem to ben fra toppunktet pts[0] → { grader, r, a0, sw } (den korte vej rundt). */
 export function vinkelMaal(e) { const [t, p, q] = e.pts, a0 = Math.atan2(p[1] - t[1], p[0] - t[0]), T = 2 * Math.PI; let sw = (((Math.atan2(q[1] - t[1], q[0] - t[0]) - a0) % T) + T) % T; if (sw > Math.PI) sw -= T; return { grader: Math.round((Math.abs(sw) * 1800) / Math.PI) / 10, r: Math.max(150, Math.min(Math.hypot(p[0] - t[0], p[1] - t[1]), Math.hypot(q[0] - t[0], q[1] - t[1]), 3000) * 0.45), a0, sw }; }
@@ -69,9 +76,26 @@ function skyPts(e) {
   ud.push(ud[0]); return ud;
 }
 /** Teksten, der hører til en sky (revisionsbogstav) eller et vinkelmål. */
-function maerke(e) { if (e.k === "vinkel") { const q = vinkelMaal(e), v = q.a0 + q.sw / 2, d = q.r + 260; return { x: e.pts[0][0] + Math.cos(v) * d, y: e.pts[0][1] + Math.sin(v) * d, t: `${String(q.grader).replace(".", ",")}°` }; } if (e.k === "sky" && e.rev) return { x: Math.max(e.pts[0][0], e.pts[1][0]) + 260, y: Math.max(e.pts[0][1], e.pts[1][1]) + 260, t: e.rev }; return null; }
+function maerke(e, fs = 250) { if (e.k === "maal") { const q = maalData(e); return { x: q.midt[0], y: q.midt[1], t: e.tekst || String(q.l), rot: q.vandret ? 0 : -90, dy: fs * 0.62 }; } if (e.k === "vinkel") { const q = vinkelMaal(e), v = q.a0 + q.sw / 2, d = q.r + 260; return { x: e.pts[0][0] + Math.cos(v) * d, y: e.pts[0][1] + Math.sin(v) * d, t: `${String(q.grader).replace(".", ",")}°` }; } if (e.k === "sky" && e.rev) return { x: Math.max(e.pts[0][0], e.pts[1][0]) + 260, y: Math.max(e.pts[0][1], e.pts[1][1]) + 260, t: e.rev }; return null; }
 /** Fladens areal i m² (skravering, firkant, cirkel). */
 export function areal(e) { if (e.k === "cirkel") return (Math.PI * e.r * e.r) / 1e6; if (e.k === "rekt") { const b = boks(e); return ((b.x1 - b.x0) * (b.y1 - b.y0)) / 1e6; } if (e.k !== "skravering") return 0; return (e.flader || [e.pts]).reduce((s, f) => s + Math.abs(f.reduce((a, p, i) => { const q = f[(i + 1) % f.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2, 0) / 1e6; }
+
+// ---------------- Noter og mål på snit og facader ----------------
+/** m.noter = { "f:south": [...], "s:A": [...], "s:d1": [...] } i arkets egne mål (mm, y opad). Lægges på, hver gang arket tegnes – skærm, udskrift og tegningssæt. */
+export function medNoter(svg, m, ark) {
+  const L = m?.noter?.[ark]; if (!L?.length || typeof svg !== "string") return svg; const vb = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+)/.exec(svg), i = svg.lastIndexOf("</svg>"); if (!vb || i < 0) return svg;
+  return svg.slice(0, i) + `<g class="ark-noter">${detaljeSVG({ detalje: L, lag: m.lag }, { papir: true, maalestok: arkSkala(+vb[3]) })}</g>` + svg.slice(i);
+}
+export const arkSkala = (bredde) => Math.max(4, Math.min(150, bredde / 170));
+export function noterPaa(m, ark, fn) { const n = { ...m, noter: { ...(m.noter || {}) } }, r = fn(clone({ detalje: n.noter[ark] || [], lag: m.lag })); if (r.detalje?.length) n.noter[ark] = r.detalje; else delete n.noter[ark]; if (!Object.keys(n.noter).length) delete n.noter; return n; }
+/** Den del, der ligger nærmest punktet (inden for tol mm) – teksten på en note tæller som en kasse. */
+export function naerDel(m, [x, y], tol, fs = 250) {
+  let bedst = null; const seg = (a, b) => { const L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / L2)); return Math.hypot(a[0] + (b[0] - a[0]) * t - x, a[1] + (b[1] - a[1]) * t - y); };
+  for (const e of synlige(m)) { let d = Infinity; if (e.k === "cirkel") d = Math.abs(Math.hypot(x - e.pts[0][0], y - e.pts[0][1]) - e.r); else for (const l of kontur(e)) for (let i = 1; i < l.length; i++) d = Math.min(d, seg(l[i - 1], l[i]));
+    if (e.k === "note") { const b = e.pts[e.pts.length - 1], ve = e.pts.length > 1 && e.pts[0][0] > b[0], L = String(e.tekst || "").split("\n"), w = Math.max(...L.map((t) => t.length)) * fs * 0.58 + fs * 0.5, h = L.length * fs * 0.75, x0 = ve ? b[0] - w : b[0]; if (x > x0 && x < x0 + w && Math.abs(y - b[1]) < h) d = 0; }
+    if (d <= tol && (!bedst || d < bedst.d)) bedst = { d, id: e.id }; }
+  return bedst?.id || "";
+}
 
 // ---------------- Kommandoer som i AutoCAD: parallel, spejl, række, skalér ----------------
 const findE = (m, id) => { const e = (m.detalje || []).find((q) => q.id === id); if (!e) throw new Error("Den del findes ikke længere."); return e; };
@@ -174,7 +198,7 @@ export function detaljeSVG(m, { s = 10, papir = false, maalestok = 100, del = "a
       if (a) { const v = Math.atan2(-(a[1] - b[1]), a[0] - b[0]), q = fs * 0.75, pil = [0.35, -0.35].map((w) => `${r0(a[0] - Math.cos(v + w) * q)},${r0(-a[1] - Math.sin(v + w) * q)}`); G.push(`<polyline points="${Y(b)} ${Y(a)}" fill="none" stroke="${c}" stroke-width="${sw}"/><polygon points="${Y(a)} ${pil.join(" ")}" fill="${c}"/>`); }
       G.push(...L.map((t, i) => `<text x="${r0(x)}" y="${r0(-b[1] + fs * 0.35 + (i - (L.length - 1) / 2) * fs * 1.25)}" font-size="${r0(fs)}" text-anchor="${h}" fill="${c}" font-family="Inter, Arial, sans-serif" paint-order="stroke" stroke="${papir ? "#fff" : "var(--det-bg, #10151d)"}" stroke-width="${(fs * 0.22).toFixed(1)}">${esc(t)}</text>`)); }
     else for (const l of kontur(e)) G.push(`<polyline points="${l.map(Y).join(" ")}" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"${d}/>`);
-    { const T = maerke(e); if (T) { const fs = papir ? 2.5 * maalestok : Math.max(11 * s, 150), bg = papir ? "#fff" : "var(--det-bg, #10151d)"; G.push(`${e.k === "sky" ? `<polygon points="${[[0, 1.15], [-1.05, -0.65], [1.05, -0.65]].map(([dx, dy]) => `${r0(T.x + dx * fs)},${r0(-(T.y + dy * fs))}`).join(" ")}" fill="${bg}" stroke="${c}" stroke-width="${sw}"/>` : ""}<text x="${r0(T.x)}" y="${r0(-T.y + fs * 0.35)}" font-size="${r0(fs)}" text-anchor="middle" fill="${c}" font-family="Inter, Arial, sans-serif" font-weight="600" paint-order="stroke" stroke="${bg}" stroke-width="${(fs * 0.22).toFixed(1)}">${esc(T.t)}</text>`); } }
+    { const fs = papir ? 2.5 * maalestok : Math.max(11 * s, 150), T = maerke(e, fs); if (T) { const bg = papir ? "#fff" : "var(--det-bg, #10151d)"; G.push(`${e.k === "sky" ? `<polygon points="${[[0, 1.15], [-1.05, -0.65], [1.05, -0.65]].map(([dx, dy]) => `${r0(T.x + dx * fs)},${r0(-(T.y + dy * fs))}`).join(" ")}" fill="${bg}" stroke="${c}" stroke-width="${sw}"/>` : ""}<text ${T.dy ? `transform="translate(${r0(T.x)} ${r0(-T.y)}) rotate(${T.rot})" x="0" y="${r0(-T.dy * 0.6)}"` : `x="${r0(T.x)}" y="${r0(-T.y + fs * 0.35)}"`} font-size="${r0(fs)}" text-anchor="middle" fill="${c}" font-family="Inter, Arial, sans-serif" font-weight="600" paint-order="stroke" stroke="${bg}" stroke-width="${(fs * 0.22).toFixed(1)}">${esc(T.t)}</text>`); } }
     if (hit) { const w = 24 * s; if (e.k === "cirkel") G.push(`<circle cx="${e.pts[0][0]}" cy="${-e.pts[0][1]}" r="${e.r}" fill="none" stroke="transparent" stroke-width="${w}"/>`); else if (e.k === "note") { const b = e.pts[e.pts.length - 1], fs = Math.max(11 * s, (e.fs || 2.5) * 60), ve = e.pts.length > 1 && e.pts[0][0] > b[0], bw = Math.max(...String(e.tekst || "Note").split("\n").map((t) => t.length)) * fs * 0.58 + fs; G.push(`<rect x="${ve ? b[0] - bw : b[0]}" y="${-b[1] - Math.max(fs, 20 * s)}" width="${bw}" height="${2 * Math.max(fs, 20 * s)}" fill="transparent"/>`); } if (e.k !== "cirkel") for (const l of kontur(e)) G.push(`<polyline points="${l.map(Y).join(" ")}" fill="none" stroke="transparent" stroke-width="${w}"/>`); }
     if (valgt === e.id) { const b = boks(e), g = 6 * s; G.push(`<rect x="${b.x0 - g}" y="${-b.y1 - g}" width="${b.x1 - b.x0 + 2 * g}" height="${b.y1 - b.y0 + 2 * g}" fill="none" stroke="#40e0ff" stroke-width="${1.2 * s}" stroke-dasharray="${5 * s} ${4 * s}"/>`); }
     P.push(`<g data-det="${e.id}"${laast(m, e.id) ? ' data-laast="1"' : ""}>${G.join("")}</g>`);
