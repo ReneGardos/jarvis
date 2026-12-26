@@ -46,7 +46,7 @@ test("huller i en væglinje bliver til åbninger; ukendt enhed gættes ud fra st
 test("tom eller skæv DXF giver en forståelig fejl", () => {
   assert.throws(() => dxfToModel("0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n"), /ingen streger/);
   const skew = `0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0\n20\n0\n11\n1000\n21\n900\n0\nLINE\n8\n0\n10\n0\n20\n0\n11\n500\n21\n900\n0\nENDSEC\n0\nEOF\n`;
-  assert.throws(() => dxfToModel(skew), /retvinklede/);
+  assert.throws(() => dxfToModel(skew), /vægstreger/);
 });
 
 test("løse streger, cirkler og buer fra DXF kommer med på lag – mål og skravering gør ikke", async () => {

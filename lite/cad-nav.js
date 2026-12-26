@@ -115,10 +115,11 @@ export function mountNav(app, ctx) {
   }
   const tast = (e) => { if (!app.isConnected) return removeEventListener("keydown", tast, true); if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); e.stopPropagation(); aabn(); } }; addEventListener("keydown", tast, true);
 
-  // ---- Lyst eller mørkt papir i Plan ----
-  const papir = (lys) => { app.classList.toggle("lys", lys); ls.set("jarvis_cad_lys", lys); app.querySelector(".nv-papir")?.classList.toggle("on", lys); };
-  const mh = q(".pe-showmenu"); if (mh) { const b = document.createElement("button"); b.type = "button"; b.className = "pe-toggle nv-papir"; b.innerHTML = `<i class="pe-sw" style="--c:#fff"></i>Lyst papir`; b.onclick = () => papir(!app.classList.contains("lys")); mh.insertBefore(b, mh.firstChild); }
-  papir(ls.get("jarvis_cad_lys", true));
+  // ---- Lyst eller mørkt udseende ----
+  // Tegning følger resten af appen (mørk). "Lyst udseende" slår både det lyse papir og de lyse knapper (cad-lys.css) til; valget huskes.
+  const papir = (lys) => { app.classList.toggle("lys", lys); const l = document.getElementById("cadLys"); if (l) l.media = lys ? "all" : "not all"; document.documentElement.dataset.cad = lys ? "lys" : "moerk"; ls.set("jarvis_cad_udseende", lys ? "lys" : "moerk"); app.querySelector(".nv-papir")?.classList.toggle("on", lys); };
+  const mh = q(".pe-showmenu"); if (mh) { const b = document.createElement("button"); b.type = "button"; b.className = "pe-toggle nv-papir"; b.innerHTML = `<i class="pe-sw" style="--c:#fff"></i>Lyst udseende`; b.onclick = () => papir(!app.classList.contains("lys")); mh.insertBefore(b, mh.firstChild); }
+  papir(ls.get("jarvis_cad_udseende", "moerk") === "lys");
 
   // ---- Hvor meget skal der stå på planen? ----
   const planVis = (k, gem = true) => { app.dataset.vis = k; if (gem) ls.set("jarvis_cad_vis", k); app.querySelectorAll("[data-pv]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pv === k))); if (gem) ctx.igen?.(); };

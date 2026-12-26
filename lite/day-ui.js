@@ -1,7 +1,7 @@
 // "Din dag" på skærmen: reaktoren øverst på forsiden og siden #dag. Al logik ligger i day.js.
-import { save, state, toast } from "./core.js";
+import { save, state, stripActions, toast } from "./core.js";
 import { api, approvals, isConnected } from "./account.js";
-import { buildDay, daySpeech, hideTill, homeBodyHtml, moveTask, pageBodyHtml, planPrompt, rate, ringHtml, toneOf } from "./day.js";
+import { buildDay, daySpeech, gauges, gaugesHtml, hideTill, homeBodyHtml, talkHtml, moveTask, pageBodyHtml, planPrompt, rate, ringHtml, toneOf } from "./day.js";
 import { haptic } from "./native.js";
 import { mountOrb } from "./orb.js";
 import * as Pulse from "./pulse.js";
@@ -9,6 +9,33 @@ import { freshStyles } from "./update.js";
 import { snack } from "./widget-ui.js";
 
 const S = { events: null, mails: null, approvals: null, at: 0, busy: null };
+/** Stemmen og chatten, sat af app.js: tap() starter eller fortsætter samtalen, live() er dens tilstand, send(tekst, { onToken }) spørger Jarvis. */
+export const Talk = { tap: null, live: null, stop: null, send: null };
+let typed = null;   // det seneste skrevne spørgsmål og svaret på det – overlever, at forsiden tegnes om
+
+/** Målerne ved kernen og samtalen under den. Tegnes på den forside, der står på skærmen lige nu. */
+function paintCockpit() {
+  const root = document.querySelector("#rxHome"); if (!root) return;
+  const g = gaugesHtml(gauges(state, new Date(), { mails: S.mails, approvals: S.approvals, online: isConnected(), working: Pulse.pulse.agents?.length || 0 }));
+  const l = root.querySelector("[data-ck=l]"), r = root.querySelector("[data-ck=r]");
+  if (l && l.innerHTML !== g.left) l.innerHTML = g.left; if (r && r.innerHTML !== g.right) r.innerHTML = g.right;
+  const t = talkHtml(Talk.live?.() || {}, typed), say = root.querySelector("[data-ck=say]"), box = root.querySelector("#rxTalk");
+  if (say && say.textContent !== t.label) say.textContent = t.label;
+  if (box && box.innerHTML !== t.html) { box.innerHTML = t.html; const ja = box.querySelector(".ja"); if (ja) ja.scrollTop = ja.scrollHeight; }
+  root.dataset.say = Talk.live?.().on ? Talk.live().phase : typed?.busy ? "thinking" : "off";
+}
+if (typeof document !== "undefined") document.addEventListener("voice-live", paintCockpit);
+
+/** Et skrevet spørgsmål besvares lige på forsiden. Samtalen gemmes i chatten som altid, så man kan fortsætte dér. */
+export async function askHere(text, { go } = {}) {
+  if (!Talk.send) { dispatchEvent(new CustomEvent("jarvis:ask", { detail: text })); return; }
+  const mine = (typed = { du: text, jarvis: "", busy: true, pending: false }); paintCockpit();
+  const show = (t) => { if (typed !== mine) return; const s = stripActions(t || "").trim(); mine.jarvis = s.length > 900 ? s.slice(0, 900).trimEnd() + " …" : s; paintCockpit(); };
+  let svar = "";
+  try { svar = await Talk.send(text, { onToken: show }); } catch (e) { svar = `Det lykkedes ikke: ${e?.message || e}`; }
+  if (typed !== mine) return;
+  mine.busy = false; show(svar); mine.pending = stripActions(svar || "").trim().length < String(svar || "").trim().length - 20; if (!mine.jarvis) mine.jarvis = "Jeg fik ikke noget svar. Prøv igen, eller åbn chatten."; paintCockpit();
+}
 const mem = () => (state.settings.dag ||= {});
 export const today = () => buildDay(state, new Date(), { events: S.events || [], mails: S.mails || [], approvals: S.approvals || [] });
 
@@ -62,6 +89,12 @@ function view(root, { go, body }) {
     if (k === "more") { const m = text.querySelector(".rx-more"); m.hidden = !m.hidden; return b.setAttribute("aria-expanded", String(!m.hidden)); }
     if (k === "tasks") return go("tasks");
     if (k === "act") return x.act.ask ? ask(x.act.ask) : go(x.act.go);
+    if (k === "alt") return x.alt.ask ? ask(x.alt.ask) : go(x.alt.go);
+    if (k === "assign") {   // Jarvis' forslag: sæt den ledige medarbejder på vagten. Ændrer kun vagtplanen, og kan fortrydes.
+      const j = (state.business?.jobs || []).find((i) => i.id === x.act.assign.job); if (!j || j.medarbejder) return draw();
+      j.medarbejder = x.act.assign.emp; save("business"); haptic(); draw("from-r");
+      return snack(`${x.act.assign.navn} er sat på vagten`, [["Fortryd", () => { delete j.medarbejder; save("business"); if (root.isConnected) draw("from-l"); }]]);
+    }
     const nx = day.nu[(day.nu.findIndex((i) => i.key === x.key) + 1) % (day.nu.length || 1)]?.key, was = cur;
     const back = () => { cur = was; if (root.isConnected) draw("from-l"); };
     if (k === "done" || k === "move") {
@@ -89,7 +122,15 @@ export function mountDayHome(root, { go }) {
   if (!root) return;
   freshStyles(root);
   const v = view(root, { go, body: homeBodyHtml });
-  loadDay().then((ny) => { if (ny && root.isConnected && !v.busy()) v.draw(); });
+  root.addEventListener("click", (e) => {
+    const g = e.target.closest(".ck-g"); if (g) return go(g.dataset.go);
+    if (e.target.closest("[data-ck=say]")) return Talk.tap ? Talk.tap() : go("voice");
+    const t = e.target.closest("[data-talk]")?.dataset.talk; if (!t) return;
+    if (t === "stop") Talk.stop?.(); else if (t === "clear") typed = null; else return go("chat");
+    paintCockpit();
+  });
+  paintCockpit();
+  loadDay().then((ny) => { if (!root.isConnected) return; paintCockpit(); if (ny && !v.busy()) v.draw(); });
 }
 
 export function renderDay(mount, { go }) {
