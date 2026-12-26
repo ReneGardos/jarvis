@@ -1,13 +1,16 @@
 // Tegneflade som i AutoCAD: værktøjer, kommandolinje (længder, @dx,dy, @L<vinkel), objektsnap (ende, midte, nærmeste),
 // ortho, greb til at flytte og strække vægge, træk døre/vinduer langs væggen, flyt tekster, knib-zoom og panorering
 // med fingrene, fuld skærm og konstruktionslag (isolering, mur). Al geometri ligger i cad-edit.js (testet).
+import { forskyd, gering, skraaMaal } from "./fri-form.js";
+import * as SO from "./skraa-ord.js";
+import * as BV from "./bue-vaeg.js";
 import { $, aiReady, esc, generate, save, state, toast } from "./core.js";
 import { arkRamme, holdPaaArk, fotoMatrix } from "./luft-model.js";
 import { fotoNu, hentFoto } from "./luft-foto.js";
 import { siteParts, sitePartsSVG, moveSiteElement, removeSiteById } from "./site-elements.js";
 import { bounds, plan2d, wallGeom } from "./cad.js";
 import * as E from "./cad-edit.js";
-import { planLayers } from "./cad-build.js";
+import { outwardSign, planLayers } from "./cad-build.js";
 import { detectRooms, dimGeometry, sectionLine } from "./cad-plan.js";
 import * as IT from "./cad-items.js";
 import * as DR from "./cad-drop.js";
@@ -35,6 +38,8 @@ const TOOLS = [
   ["ext", "Ydervæg", I('<path d="M3 17h18M3 13h18" stroke-width="2.6"/>'), "VÆG"],
   ["int", "Indervæg", I('<path d="M3 15h18"/>'), "I"],
   ["rect", "Rektangel (4 vægge)", I('<rect x="4" y="6" width="16" height="12" rx="1"/>'), "R"],
+  ["skraa", "Skrå væg (hver 15°)", I('<path d="M4 19L20 7" stroke-width="2.6"/><path d="M4 19h9" stroke-dasharray="2 2.500"/>'), "SV"],
+  ["buev", "Buet væg", I('<path d="M3 18C6 8 18 8 21 18" stroke-width="2.6"/><circle cx="3" cy="18" r="1.4"/><circle cx="21" cy="18" r="1.4"/>'), "BV"],
   ["pen", "Frihånd – Jarvis retter op", I('<path d="M4 17c3-7 5 4 8-3s4 3 8-4"/><path d="M17 4l3 3-2 2-3-3z"/>'), "PE"],
   ["window", "Vindue", I('<path d="M3 12h18M3 9h18M3 15h18"/>'), "VI"],
   ["door", "Dør", I('<path d="M5 20V8m0 0a12 12 0 0112 12M5 20h14"/>'), "D"],
@@ -65,7 +70,7 @@ const VINDUESMAAL = [[600, 600, 1500], [600, 1200, 900], [900, 900, 1200], [900,
 const G = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const GROUPS = [
   ["Vælg", ["select", "multi", "pan"], G('<path d="M5 3l14 8-6 1.5L10 19z"/>')],
-  ["Væg", ["ext", "int", "rect", "pen"], G('<path d="M4 5h16v14H4zM4 12h9v7M8 5v7"/>')],
+  ["Væg", ["ext", "int", "rect", "skraa", "buev", "pen"], G('<path d="M4 5h16v14H4zM4 12h9v7M8 5v7"/>')],
   ["Åbning", ["window", "door"], G('<path d="M5 20V5h10v15M3 20h18"/><path d="M12 12.5h.01"/>')],
   ["Indret", ["item", "komp", "label"], G('<path d="M4 12V8a2 2 0 012-2h12a2 2 0 012 2v4"/><path d="M3 12h3v3h12v-3h3v6H3zM6 18v2M18 18v2"/>')],
   ["Tegn", ["linje", "frekt", "cirkel", "bue", "note", "skrav", "fyld", "vinkel", "sky"], G('<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/>')],
@@ -79,7 +84,7 @@ const PROMPT = {
   ext: "Ydervæg – angiv første punkt:", int: "Indervæg – angiv første punkt:", rect: "Rektangel – angiv første hjørne:",
   pen: "Tegn frit – stregen bliver til væg, rum, dør eller vindue. Kruseduller sletter.",
   window: "Tryk på en væg for at indsætte et vindue.", door: "Tryk på en væg for at indsætte en dør.",
-  bue: "Bue – startpunkt:", vinkel: "Vinkelmål – tryk på hjørnet:", sky: "Revisionssky – første hjørne:",
+  buev: "Buet væg – hvor begynder den?", bue: "Bue – startpunkt:", vinkel: "Vinkelmål – tryk på hjørnet:", sky: "Revisionssky – første hjørne:",
   linje: "Linje – første punkt:", frekt: "Firkant – første hjørne:", cirkel: "Cirkel – centrum:", note: "Note – tryk på det, noten handler om:", skrav: "Skravering – tryk på hjørnerne, og slut på det første:", fyld: "Tryk i det rum, der skal skraveres.", komp: "Vælg en komponent, og tryk på planen, hvor den skal stå.",
   label: "Tryk hvor rumteksten skal stå.", item: "Vælg et møbel og tryk i planen – eller træk det ind fra listen.", measure: "Mål – angiv første punkt:", trim: "Trim: tryk på den del af en væg eller streg, der skal væk.", forl: "Forlæng: tryk på enden af en streg – den går ud til det første, den rammer.", fillet: "Hjørne: tryk på første væg.",
   dim: "Mållinje – angiv første punkt (gemmes på tegningen):", area: "Areal: tryk på hjørnerne – tryk på første punkt eller skriv C for at lukke.", erase: "Tryk på det, der skal slettes.",
@@ -99,7 +104,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   const kompListe = () => state.settings.cadKomp || [], gemKomp = (l) => { state.settings.cadKomp = l; save("settings"); };
   let roomsCache = { key: "", rooms: [] };
   const roomsOf = (m) => { const key = JSON.stringify(m.walls) + JSON.stringify(m.labels || []); if (roomsCache.key !== key) roomsCache = { key, rooms: detectRooms(m, temp ? 100 : 50) }; return roomsCache.rooms; };
-  let snapOn = true, orthoOn = true;
+  let snapOn = true, orthoOn = true, skraa = false; const lige = () => orthoOn && !skraa;   // skraa: værktøjet "Skrå væg" (låser hver 15°)
   // Næste skridt (forslag med ét tryk), sporing (flugt med hjørner) og frihånd med pen
   Object.assign(layers, { naeste: state.settings.cadNaeste !== false, spor: state.settings.cadSpor !== false, pen: state.settings.cadPen !== false });
   let forslag = [], aiForslag = [], skjulte = new Set(), sidste = null, sporLinjer = [], penPts = null, nsT = 0, aiVenter = false;
@@ -196,7 +201,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     if (!snapKind && tool !== "select" && tool !== "pan" && tool !== "pen" && tool !== "multi") { const f = fangMere(p, model(), { tol: 12 * pxToMm(), fra: start, spor: layers.spor }); if (f) { snapKind = f.kind; sporLinjer = f.spor; return f.p; } }
     return [s.x, s.y];
   };
-  const constrain = (p) => (start && orthoOn && (tool === "ext" || tool === "int" || tool === "linje") ? E.ortho(start, p) : p);
+  const constrain = (p) => (start && (tool === "ext" || tool === "int" || tool === "linje") ? (lige() ? E.ortho(start, p) : snapKind ? p : E.polar(start, p)) : p);
   // Vejledningen står på selve tegningen (før kun i kommandolinjen, som er skjult på telefon og iPad)
   const setPrompt = (t) => {
     const txt = t || (start ? nextPrompt() : PROMPT[tool]); promptEl.textContent = txt;
@@ -243,8 +248,8 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       const t = (w.thickness || (w.type === "int" ? 108 : 300)) / 2;
       const pt = (d, o) => `${(w.x1 + g.ux * d + g.nx * o).toFixed(1)},${(-(w.y1 + g.uy * d + g.ny * o)).toFixed(1)}`;
       const ops = [...(w.openings || [])].sort((a, b) => a.pos - b.pos);
-      let cur = -t;
-      const add = (a, b) => { if (b - a > 1) out.push({ i, ext: w.type !== "int", ny: w.phase === "ny", pts: [pt(a, t), pt(b, t), pt(b, -t), pt(a, -t)].join(" ") }); };
+      let cur = -t; const ge = gering(m, w), A0 = cur, B0 = g.len + t, kS = ge?.[0] != null ? ge[0] * t : null, kE = ge?.[1] != null ? ge[1] * t : null;   // skrå hjørner samles i gering
+      const add = (a, b) => { if (b - a > 1) out.push({ i, ext: w.type !== "int", ny: w.phase === "ny", pts: [pt(a === A0 && kS != null ? -kS : a, t), pt(b === B0 && kE != null ? g.len + kE : b, t), pt(b === B0 && kE != null ? g.len - kE : b, -t), pt(a === A0 && kS != null ? kS : a, -t)].join(" ") }); };
       for (const o of ops) { add(cur, o.pos - o.width / 2); cur = o.pos + o.width / 2; }
       add(cur, g.len + t);
     }
@@ -264,7 +269,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       for (let y = Math.ceil(vb.y / minor) * minor; y < vb.y + vb.h; y += minor) grid += `<line class="pe-grid ${y % major === 0 ? "maj" : ""}" x1="${vb.x}" y1="${y}" x2="${vb.x + vb.w}" y2="${y}"/>`;
     }
     const showBuild = layers.build && m.build;
-    const walls = wallPolys(m).map((p) => `<polygon class="pe-wallfill ${p.ext ? "ext" : "int"}${p.ny ? " ny" : ""} ${showBuild ? "layered" : ""} ${selected?.wall === p.i ? "sel" : ""}" points="${p.pts}"/>`).join("");
+    const walls = wallPolys(m).map((p) => `<polygon class="pe-wallfill ${p.ext ? "ext" : "int"}${p.ny ? " ny" : ""} ${showBuild ? "layered" : ""} ${selected?.wall === p.i || (m.walls[p.i]?.bue && m.walls[p.i].bue.id === m.walls[selected?.wall]?.bue?.id) ? "sel" : ""}${m.walls[p.i]?.bue ? " bue" : ""}" points="${p.pts}"/>`).join("");
     let lay = "";
     if (showBuild) {
       const B = planLayers(m);
@@ -284,7 +289,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     // Gulvet tegnes i det valgte materiale og i rigtigt mål (planker, sildeben, klinker); tonen for rumtype ligger ovenpå
     const nRooms = rooms.length ? FIN.numbered(rooms) : [], gulve = nRooms.length ? FIN.floorsSVG(m, nRooms, { px: s }) : { defs: "", rects: "" };
     const fitSVG = s < 34 && layers.items && nRooms.length && (m.items || []).length && !temp ? FIN.clearanceSVG(FIN.clearances(m, nRooms), { px: s }) : "";
-    const roomFill = gulve.defs + gulve.rects + rooms.map((r) => `<rect class="pe-room ${kindOf(r.name || "")}" x="${r.bbox.x0 - 25}" y="${-(r.bbox.y1 + 25)}" width="${r.bbox.x1 - r.bbox.x0 + 50}" height="${r.bbox.y1 - r.bbox.y0 + 50}"/>`).join("");
+    const roomFill = gulve.defs + gulve.rects + rooms.map((r) => r.poly ? `<polygon class="pe-room ${kindOf(r.name || "")}" points="${forskyd(r.poly, 25).map((p) => `${p[0].toFixed(0)},${(-p[1]).toFixed(0)}`).join(" ")}"/>` : `<rect class="pe-room ${kindOf(r.name || "")}" x="${r.bbox.x0 - 25}" y="${-(r.bbox.y1 + 25)}" width="${r.bbox.x1 - r.bbox.x0 + 50}" height="${r.bbox.y1 - r.bbox.y0 + 50}"/>`).join("");
     const labeled = new Set();
     const labels = layers.text ? (m.labels || []).map((l, k) => {
       const r = rooms.find((q) => q.name === l.text && !labeled.has(q)); if (r) labeled.add(r);
@@ -306,7 +311,9 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
         + D.ticks.map((p) => `<line class="pe-tick" x1="${p[0] - tk}" y1="${-p[1] + tk}" x2="${p[0] + tk}" y2="${-p[1] - tk}"/>`).join("")
         + D.texts.filter((t) => t.len > 28 * s).map((t) => t.vertical
           ? `<text class="pe-dimtxt" x="${t.x - 4 * s}" y="${-t.y}" font-size="${10 * s}" text-anchor="middle" transform="rotate(-90 ${t.x - 4 * s} ${-t.y})">${t.text}</text>`
-          : `<text class="pe-dimtxt" x="${t.x}" y="${-t.y - 4 * s}" font-size="${10 * s}" text-anchor="middle">${t.text}</text>`).join("");
+          : `<text class="pe-dimtxt" x="${t.x}" y="${-t.y - 4 * s}" font-size="${10 * s}" text-anchor="middle">${t.text}</text>`).join("")
+        + skraaMaal(m, 34 * s).map((q) => `<line class="pe-dim" x1="${q.a[0]}" y1="${-q.a[1]}" x2="${q.b[0]}" y2="${-q.b[1]}"/>${[q.a, q.b].map((p) => `<line class="pe-tick" x1="${p[0] - tk}" y1="${-p[1] + tk}" x2="${p[0] + tk}" y2="${-p[1] - tk}"/>`).join("")}<text class="pe-dimtxt" x="${q.x}" y="${-q.y - 4 * s}" font-size="${10 * s}" text-anchor="middle" transform="rotate(${-q.rot} ${q.x} ${-q.y})">${q.l}</text>`).join("")
+        + BV.bueTekster(m, 14 * s).map((q) => `<text class="pe-dimtxt" x="${q.x}" y="${-q.y}" font-size="${10 * s}" text-anchor="middle" transform="rotate(${-q.rot} ${q.x} ${-q.y})">${q.t}</text>`).join("");
     }
     // Modullinjer (akser) med bobler uden for målkæderne
     let axes = "";
@@ -370,7 +377,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       if (tool === "ext" || tool === "int") {
         const len = Math.hypot(c[0] - start[0], c[1] - start[1]);
         preview = `<line class="pe-preview" x1="${start[0]}" y1="${-start[1]}" x2="${c[0]}" y2="${-c[1]}" stroke-width="${tool === "ext" ? (m.walls?.find((w) => w.type !== "int")?.thickness || 300) : 108}"/>`
-          + `<text class="pe-dyn" x="${(start[0] + c[0]) / 2}" y="${-(start[1] + c[1]) / 2 - 18 * s}" font-size="${14 * s}" text-anchor="middle">${Math.round(len)}</text>`;
+          + `<text class="pe-dyn" x="${(start[0] + c[0]) / 2}" y="${-(start[1] + c[1]) / 2 - 18 * s}" font-size="${14 * s}" text-anchor="middle">${Math.round(len)}${lige() ? "" : ` · ${Math.round(((Math.atan2(c[1] - start[1], c[0] - start[0]) * 180) / Math.PI + 360) % 180)}°`}</text>`;
       } else if (tool === "rect") {
         const x = Math.min(start[0], c[0]), y = Math.max(start[1], c[1]);
         preview = `<rect class="pe-rectprev" x="${x}" y="${-y}" width="${Math.abs(c[0] - start[0])}" height="${Math.abs(c[1] - start[1])}"/><text class="pe-dyn" x="${(start[0] + c[0]) / 2}" y="${-(start[1] + c[1]) / 2}" font-size="${14 * s}" text-anchor="middle">${Math.round(Math.abs(c[0] - start[0]))} × ${Math.round(Math.abs(c[1] - start[1]))}</text>`;
@@ -388,6 +395,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       const c = start ? constrain(cursor) : cursor, a = start || skPts[skPts.length - 1], l = Math.hypot(c[0] - a[0], c[1] - a[1]), st = `fill="none" stroke="#40e0ff" stroke-width="${1.6 * s}" stroke-dasharray="${5 * s} ${3 * s}"`, tx = (x, y, t) => `<text class="pe-dyn" x="${x}" y="${-y - 12 * s}" font-size="${14 * s}" text-anchor="middle">${t}</text>`;
       preview += tool === "frekt" || tool === "sky" ? `<rect x="${Math.min(a[0], c[0])}" y="${-Math.max(a[1], c[1])}" width="${Math.abs(c[0] - a[0])}" height="${Math.abs(c[1] - a[1])}" ${st}/>${tx((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, `${Math.round(Math.abs(c[0] - a[0]))} × ${Math.round(Math.abs(c[1] - a[1]))}`)}` : tool === "cirkel" ? `<circle cx="${a[0]}" cy="${-a[1]}" r="${l}" ${st}/>${tx(c[0], c[1], `Ø${Math.round(l * 2)}`)}` : `<line x1="${a[0]}" y1="${-a[1]}" x2="${c[0]}" y2="${-c[1]}" ${st}/>${tool === "note" ? "" : tx((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, Math.round(l))}`;
     }
+    if (tool === "buev" && skPts.length === 2 && cursor) { const [a, b] = skPts, B = BV.bueMaal(a, b, BV.pilGennem(a, b, cursor)); if (B) { const P = Array.from({ length: 33 }, (_, i) => { const v = B.a0 + (B.v * i) / 32; return `${(B.c[0] + B.r * Math.cos(v)).toFixed(0)},${(-(B.c[1] + B.r * Math.sin(v))).toFixed(0)}`; }); preview += `<polyline class="pe-preview" points="${P.join(" ")}" fill="none" stroke-width="${sidstVaeg === "int" ? 108 : m.walls?.find((w) => w.type !== "int")?.thickness || 300}"/><text class="pe-dyn" x="${cursor[0]}" y="${-cursor[1] - 18 * s}" font-size="${14 * s}" text-anchor="middle">R ${(B.r / 1000).toFixed(2).replace(".", ",")} m</text>`; } }
     if (skPts.length) preview += `<polyline points="${skPts.map((q) => `${q[0]},${-q[1]}`).join(" ")}" fill="rgba(64,224,255,.12)" stroke="#40e0ff" stroke-width="${1.6 * s}"/>${skPts.map((q, i) => `<circle cx="${q[0]}" cy="${-q[1]}" r="${(i ? 4 : 8) * s}" fill="${i ? "#40e0ff" : "none"}" stroke="#40e0ff" stroke-width="${2 * s}"/>`).join("")}`;
     // Snapmarkør og trådkors
     let mark = "";
@@ -469,9 +477,28 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   }
 
   // BricsCAD-ændringer på en væg (fra kommandolinjen og egenskabspanelet)
+  /** Panelet for en buet væg: hele buen rettes på én gang. */
+  function buePanel(box, m, id) {
+    const G = BV.bueGruppe(m, id), w = G.W[0].w, ext = w.type !== "int", ud = ext ? outwardSign(G.W[G.antal >> 1].w, m) : 1, f = (v) => (v / 1000).toFixed(2).replace(".", ","), alle = (mm, fn) => { let n = mm; for (const { i } of BV.bueGruppe(mm, id).W) n = fn(n, i); return n; };
+    box.innerHTML = `<div class="pe-panel"><button type="button" class="pe-x" data-close aria-label="Luk">✕</button>
+      <div class="row"><b class="grow">Buet ${ext ? "ydervæg" : "indervæg"}</b><button class="btn ghost sm" data-b="lige" type="button">Gør lige</button><button class="btn danger sm" data-p="del" type="button">Slet</button></div>
+      <p class="muted pe-hint">${G.B ? `Radius ${f(G.B.r)} m · buelængde ${f(G.B.l)} m · ${G.antal} plane stykker` : "Næsten lige"}</p>
+      <div class="pe-fields"><label>${ext ? "Buer ud (mm)" : "Pilhøjde (mm)"}<input data-b="pil" type="number" inputmode="numeric" step="50" value="${Math.round(G.pil * ud)}"></label>
+        <label>Tykkelse<input data-b="t" type="number" inputmode="numeric" min="50" max="1000" value="${Math.round(w.thickness)}"></label>
+        <label>Vindue (mm)<input data-b="vb" type="number" inputmode="numeric" step="100" value="1200"></label></div>
+      <div class="pe-ebtns"><button type="button" class="pe-eb" data-b="vindue">Sæt vindue i midten</button></div>
+      <p class="muted pe-hint">Skriv et minus for at bue den anden vej. Vinduer og døre får hver deres plane stykke i buen.</p></div>`;
+    const q = (k) => box.querySelector(`[data-b="${k}"]`), ret = (pil) => { let tabt = 0; if (commit((mm) => { const z = BV.retBue(mm, id, pil); tabt = z.tabt; return z.m; }) && tabt) toast(`${tabt} ${tabt === 1 ? "åbning" : "åbninger"} var der ikke plads til`); const k = get().walls.findIndex((v) => v.bue?.id === id); selected = k >= 0 ? { wall: k } : null; draw(); };
+    q("pil").onchange = () => ret(+q("pil").value * ud); q("lige").onclick = () => ret(0); q("t").onchange = () => commit((mm) => alle(mm, (n, i) => VR.saetTykkelse(n, i, +q("t").value)));
+    q("vindue").onclick = () => { if (commit((mm) => BV.vindueIBue(mm, id, +q("vb").value || 1200), "Vindue sat i buen")) { const k = get().walls.findIndex((v) => v.bue?.id === id); selected = { wall: k }; draw(); } };
+    box.querySelector("[data-p=del]").onclick = () => { if (commit((mm) => BV.sletBue(mm, id), "Buet væg slettet")) { selected = null; draw(); } }; const luk = box.querySelector("[data-close]"); if (luk) luk.onclick = () => { selected = null; draw(); };
+  }
   function editOp(op, i, o = {}) {
     const m = get(), names = { offset: "Parallel kopi", copy: "Kopieret", rotate: "Drejet", mirror: "Spejlet", break: "Delt i to", join: "Samlet", extend: "Forlænget", array: "Række lavet" };
     const ok = commit((mm) => {
+      if (op === "boej") return BV.goerBuet(mm, i, o.d ?? 1000, mm.walls[i].type === "int" ? 1 : outwardSign(mm.walls[i], mm)).m;
+      if (op === "karnap") return SO.karnap(mm, i, { bredde: o.d > 1400 ? o.d : 3000 }).m;
+      if (op === "hjoerne") { const w = mm.walls[i]; return SO.skaerHjoerne(mm, [w.x2, w.y2], o.d ?? 1500).m; }
       if (op === "offset") return E.offsetWall(mm, i, o.d ?? 1000);
       if (op === "copy") { const g = wallGeom(mm.walls[i]); return E.copyWall(mm, i, g.nx * (o.d ?? 1000), g.ny * (o.d ?? 1000)); }
       if (op === "rotate") return E.rotateWall(mm, i, o.d ?? 90);
@@ -563,6 +590,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     if (tool === "komp") return DUI.komponentPanel(box, { liste: kompListe, gem: gemKomp, valgt: komp, toast, vaelg: (k) => { komp = k; placeRot = 0; setPrompt(`${k.navn}: tryk på planen, hvor den skal stå (R drejer).`); draw(); } });
     if (FRI[tool] && tool !== "note" && host.clientWidth >= 700) return DUI.naestePanel(box, m, naeste, FRI[tool], (p) => { naeste = { ...naeste, ...p }; });
     if (selected?.wall != null && m.walls[selected.wall]) {
+      if (m.walls[selected.wall].bue) return buePanel(box, m, m.walls[selected.wall].bue.id);
       const i = selected.wall, w = m.walls[i];
       let len = 0; try { len = wallGeom(w).len; } catch {}
       box.innerHTML = `<div class="pe-panel"><button type="button" class="pe-x" data-close aria-label="Luk">✕</button>
@@ -573,13 +601,14 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
           <label>Del<select data-f="type"><option value="ext"${w.type !== "int" ? " selected" : ""}>Ydervæg</option><option value="int"${w.type === "int" ? " selected" : ""}>Indervæg</option></select></label>
           <label>Tykkelse<input data-f="thickness" type="number" inputmode="numeric" min="50" max="1000" value="${Math.round(w.thickness)}"></label>
           <label>Længde<input data-f="len" type="number" inputmode="numeric" min="${E.MIN_WALL}" step="10" value="${Math.round(len)}"></label>
+          <label>Vinkel (°)<input data-f="vinkel" type="number" inputmode="decimal" step="5" value="${(() => { const v = (Math.atan2(w.y2 - w.y1, w.x2 - w.x1) * 180) / Math.PI; return Math.round((((v % 180) + 180) % 180) * 10) / 10; })()}"></label>
           <label>Højde<input data-s="h" type="number" inputmode="numeric" step="10" value="${Math.round(w.h || m.wallHeight || 2600)}"></label>
           <label>Bærende<select data-s="baerende">${[["", "Ukendt"], ["ja", "Ja"], ["nej", "Nej"]].map(([k, l]) => `<option value="${k}"${(w.baerende || "") === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
           <label>Flyt (mm)<input data-f="move" type="number" inputmode="numeric" step="10" placeholder="± vinkelret"></label>
         </div>
         <div class="pe-sub">Rediger</div>
         <div class="pe-edit"><label>Afstand<input data-e="d" type="number" inputmode="numeric" step="50" value="1000"></label><label>Antal<input data-e="n" type="number" inputmode="numeric" min="1" max="50" value="3"></label>
-          <div class="pe-ebtns">${[["offset", "Parallel", "O"], ["copy", "Kopiér", "CO"], ["array", "Række", "AR"], ["rotate", "Drej 90°", "RO"], ["mirror", "Spejl", "MI"], ["break", "Del i to", "BR"], ["join", "Saml", "J"], ["extend", "Forlæng", "EX"]].map(([k, l, c]) => `<button type="button" class="pe-eb" data-ed="${k}" title="${l} (${c})">${l}<small>${c}</small></button>`).join("")}</div></div>
+          <div class="pe-ebtns">${[["offset", "Parallel", "O"], ["copy", "Kopiér", "CO"], ["array", "Række", "AR"], ["rotate", "Drej 90°", "RO"], ["mirror", "Spejl", "MI"], ["break", "Del i to", "BR"], ["join", "Saml", "J"], ["extend", "Forlæng", "EX"], ["boej", "Bøj", "BØ"], ...(w.type !== "int" ? [["karnap", "Karnap", "KA"], ["hjoerne", "Skær hjørnet", "SH"]] : [])].map(([k, l, c]) => `<button type="button" class="pe-eb" data-ed="${k}" title="${l} (${c})">${l}<small>${c}</small></button>`).join("")}</div></div>
         ${(w.openings || []).length ? `<div class="pe-sub">Åbninger</div>${w.openings.map((o, j) => `
           <div class="pe-open-row" data-j="${j}"><span>${o.type === "door" ? "Dør" : "Vindue"}</span>
             <label>Midte<input data-o="pos" type="number" step="10" value="${Math.round(o.pos)}"></label>
@@ -591,6 +620,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
         const f = inp.dataset.f;
         commit((mm) => {
           if (f === "move") { const g = wallGeom(mm.walls[i]), d = +inp.value || 0; return E.moveWall(mm, i, g.nx * d, g.ny * d); }
+          if (f === "vinkel") { const w = mm.walls[i], g = wallGeom(w), nu = (Math.atan2(g.uy, g.ux) * 180) / Math.PI, om = ((nu % 360) + 360) % 360 >= 180 ? 180 : 0, a = ((+inp.value + om) * Math.PI) / 180; return E.moveEndpoint(mm, i, 2, [w.x1 + Math.cos(a) * g.len, w.y1 + Math.sin(a) * g.len], { orthoLock: false }); }   // naboerne følger med
           if (f === "len") { const g = wallGeom(mm.walls[i]); return E.moveEndpoint(mm, i, 2, [mm.walls[i].x1 + g.ux * +inp.value, mm.walls[i].y1 + g.uy * +inp.value], { orthoLock: orthoOn }); }
           if (f === "thickness") return VR.saetTykkelse(mm, i, +inp.value);
           return E.updateWall(mm, i, { [f]: f === "type" ? inp.value : +inp.value });
@@ -675,8 +705,8 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     const m = get();
     if (tool === "ext" || tool === "int") {
       if (!start) { start = p; chainStart = p; setPrompt(); draw(); return; }
-      const end = orthoOn ? E.ortho(start, p) : p;
-      if (commit((mm) => typeNu(tool, mm) || tool === "int" ? VR.tegnVaeg(mm, start, end, tool, typeNu(tool, mm)) : E.addWall(mm, start, end, tool, m.walls?.find((w) => w.type !== "int")?.thickness))) {
+      const end = lige() ? E.ortho(start, p) : snapKind ? p : E.polar(start, p);
+      if (commit((mm) => typeNu(tool, mm) || tool === "int" ? VR.tegnVaeg(mm, start, end, tool, typeNu(tool, mm), !lige()) : E.addWall(mm, start, end, tool, m.walls?.find((w) => w.type !== "int")?.thickness, !lige()))) {
         start = end;
         if (chainStart && Math.hypot(end[0] - chainStart[0], end[1] - chainStart[1]) < 1) { start = null; chainStart = null; toast("Lukket"); }
       }
@@ -691,6 +721,10 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       if (!start) { start = p; kaede = null; setPrompt(); draw(); return; }
       const c = constrain(p), fra = start; if (kaede && (get().detalje || []).some((e) => e.id === kaede)) commit((mm) => DET.forlaeng(mm, kaede, c)); else kaede = friTegn({ k: "linje", pts: [fra, c] });
       if (kaede) start = c; setPrompt(); draw(); return;
+    }
+    if (tool === "buev") {
+      if (skPts.length === 1 && Math.hypot(p[0] - skPts[0][0], p[1] - skPts[0][1]) < 600) return toast("Buen skal være mindst 60 cm bred"); skPts.push(p); if (skPts.length < 3) { setPrompt(skPts.length === 1 ? "Buet væg – hvor slutter den?" : "Buet væg – tryk, hvor langt ud den skal bue:"); return draw(); }
+      const [a, b] = skPts, W = (sidstVaeg === "int" ? m.walls?.find((w) => w.type === "int") : m.walls?.find((w) => w.type !== "int")) || {}; skPts = []; let id = null; if (commit((mm) => { const q = BV.tegnBue(mm, a, b, p, { type: sidstVaeg, thickness: W.thickness || E.DEFAULT_T?.[sidstVaeg] || (sidstVaeg === "int" ? 108 : 300), ...(W.vt ? { vt: W.vt } : {}) }); id = q.id; return q.m; })) { const G = BV.bueGruppe(get(), id); flash(`Buet væg: radius ${(G.B.r / 1000).toFixed(2).replace(".", ",")} m`); } setPrompt(); return draw();
     }
     if (tool === "bue" || tool === "vinkel") { skPts.push(p); if (skPts.length < 3) { setPrompt(tool === "bue" ? (skPts.length === 1 ? "Bue – et punkt på buen:" : "Bue – slutpunkt:") : skPts.length === 1 ? "Vinkelmål – et punkt på det ene ben:" : "Vinkelmål – et punkt på det andet ben:"); return draw(); }
       const P = skPts; skPts = []; const id = friTegn({ k: tool, pts: P }); if (id && tool === "vinkel") flash(`${String(DET.vinkelMaal({ pts: P }).grader).replace(".", ",")}°`); setPrompt(); draw(); return; }
@@ -772,10 +806,10 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       if (opEl) { const [i, j] = opEl.dataset.op.split(":").map(Number); return commit((mm) => E.removeOpening(mm, i, j), "Åbning fjernet"); }
       if (labelEl) return commit((mm) => E.removeLabel(mm, +labelEl.dataset.label), "Tekst slettet");
       const hit = E.nearestWall(m, raw, 30 * pxToMm());
-      if (hit) commit((mm) => E.deleteWall(mm, hit.index), "Væg slettet");
+      if (hit) commit((mm) => (mm.walls[hit.index].bue ? BV.sletBue(mm, mm.walls[hit.index].bue.id) : E.deleteWall(mm, hit.index)), "Væg slettet");
       return;
     }
-    if (tool !== "pan") placePoint(start ? (orthoOn && (tool === "ext" || tool === "int" || tool === "linje") ? E.ortho(start, p) : p) : p);
+    if (tool !== "pan") placePoint(start ? constrain(p) : p);
   }
 
   // ---------------- pointer: tryk, træk, panorér, knib ----------------
@@ -857,7 +891,9 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
         else if (drag.kind === "dgrip") { temp = DET.flytPunkt(m, drag.id, drag.i, p); const e = temp.detalje.find((q) => q.id === drag.id); if (e.k === "linje") flash(`Længde ${DET.linjeMaal(e).l} mm`); else if (e.k === "cirkel") flash(`Ø${e.r * 2} mm`); }
         else if (drag.kind === "grip") {
           const w = m.walls[drag.i], g = wallGeom(w);
-          if (drag.which === "m") {
+          if (w.bue) {   // træk i buen: den bliver mere eller mindre buet
+            const G = drag.bue || (drag.bue = BV.bueGruppe(m, w.bue.id)), z = BV.retBue(m, w.bue.id, Math.round(BV.pilGennem(G.a, G.b, raw) / 10) * 10); temp = z.m; const k = z.m.walls.findIndex((v) => v.bue?.id === w.bue.id), N = k >= 0 && BV.bueGruppe(z.m, w.bue.id); if (N?.B) flash(`Radius ${(N.B.r / 1000).toFixed(2).replace(".", ",")} m`);
+          } else if (drag.which === "m") {
             let dx = p[0] - drag.raw0[0], dy = p[1] - drag.raw0[1];
             if (orthoOn) { const d = Math.round((dx * g.nx + dy * g.ny) / 10) * 10; dx = g.nx * d; dy = g.ny * d; }
             const lige = Math.min(Math.abs(w.x1 - w.x2), Math.abs(w.y1 - w.y2)) <= 5;
@@ -937,7 +973,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     ev.preventDefault();
     const text = cmd.value; cmd.value = "";
     const dir = start && cursor ? [cursor[0] - start[0], cursor[1] - start[1]] : [1, 0];
-    const orthoDir = start && orthoOn ? (Math.abs(dir[0]) >= Math.abs(dir[1]) ? [Math.sign(dir[0]) || 1, 0] : [0, Math.sign(dir[1]) || 1]) : dir;
+    const orthoDir = start && lige() ? (Math.abs(dir[0]) >= Math.abs(dir[1]) ? [Math.sign(dir[0]) || 1, 0] : [0, Math.sign(dir[1]) || 1]) : start && cursor ? ((q) => [q[0] - start[0], q[1] - start[1]])(constrain(cursor)) : dir;
     const r = E.parseCommand(text, { start, dir: orthoDir });
     if (r.kind === "tool") return setTool(r.tool);
     if (r.kind === "undo" || r.kind === "redo" || r.kind === "fit") return act(r.kind);
@@ -993,7 +1029,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     if ((ev.key === "Delete" || ev.key === "Backspace") && selected) {
       ev.preventDefault();
       if (selected.det) commit((mm) => DET.sletDetalje(mm, selected.det), "Slettet");
-      else if (selected.wall != null) commit((mm) => E.deleteWall(mm, selected.wall), "Væg slettet");
+      else if (selected.wall != null) commit((mm) => (mm.walls[selected.wall].bue ? BV.sletBue(mm, mm.walls[selected.wall].bue.id) : E.deleteWall(mm, selected.wall)), "Væg slettet");
       else if (selected.open) commit((mm) => E.removeOpening(mm, selected.open.i, selected.open.j), "Åbning fjernet");
       else if (selected.label != null) commit((mm) => E.removeLabel(mm, selected.label));
       selected = null; draw(); return;
@@ -1024,10 +1060,12 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   }
 
   const lastIn = GROUPS.map((g) => g[1][0]);
+  let sidstVaeg = "ext";   // skrå og buede vægge bliver samme slags som den, man sidst tegnede
   function setTool(t) {
-    skriver()?.blur(); if (t === "komp") komp = null;
+    if (t === "ext" || t === "int") sidstVaeg = t;
+    skriver()?.blur(); if (t === "komp") komp = null; const valgt = t; skraa = t === "skraa"; if (skraa) { t = sidstVaeg; toast(`Skrå ${t === "int" ? "indervæg" : "ydervæg"}: tryk start og slut. Den låser hver 15°`); }
     tool = t; start = null; chainStart = null; measureLine = null; firstWall = null; areaPts = []; areaDone = null; kaede = null; skPts = []; foersteDet = null; flash(""); if (tool !== "select") selected = null; if (t !== "multi") { flere = new Set(); ramme = null; } else fuld = false; if (t !== "item") placeType = null;
-    host.querySelectorAll("[data-tool]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.tool === t)));
+    host.querySelectorAll("[data-tool]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.tool === valgt)));
     const gi = GROUPS.findIndex((g) => g[1].includes(t)); lastIn[gi] = t;
     host.querySelectorAll(".pe-gb").forEach((x) => x.setAttribute("aria-pressed", String(+x.dataset.g === gi)));
     { const sp = host.querySelector(`.pe-gb[data-g="${gi}"] span`); if (sp) sp.textContent = t === "select" ? "Vælg" : TOOLS.find((x) => x[0] === t)[1].split(" ")[0]; }

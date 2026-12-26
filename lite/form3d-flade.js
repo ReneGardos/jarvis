@@ -1,0 +1,47 @@
+// Overflader med rigtig dybde: pels, skæl, mursten, strik … som bulk i selve formen, så de også kommer med i printet.
+// flade(p, d, form) giver delens afstand med mønsteret lagt på. Rene funktioner (tests/form3d-flade.test.js).
+const PI2 = Math.PI * 2, kl = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), bl = (a, b, v) => { v = kl((v - a) / (b - a)); return v * v * (3 - 2 * v); };
+const hash = (x, y, z) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 1274126177); h = Math.imul(h ^ (h >>> 13), 1103515245); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+export function stoej(x, y, z) { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); x -= i; y -= j; z -= k; const u = x * x * (3 - 2 * x), v = y * y * (3 - 2 * y), w = z * z * (3 - 2 * z), m = (a, b, t) => a + (b - a) * t; return m(m(m(hash(i, j, k), hash(i + 1, j, k), u), m(hash(i, j + 1, k), hash(i + 1, j + 1, k), u), v), m(m(hash(i, j, k + 1), hash(i + 1, j, k + 1), u), m(hash(i, j + 1, k + 1), hash(i + 1, j + 1, k + 1), u), v), w); }
+const celler = (x, y, z) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); let a = 9, b = 9; for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) for (let w = -1; w < 2; w++) { const X = i + u, Y = j + v, Z = k + w, q = Math.hypot(X + hash(X, Y, Z) - x, Y + hash(Y, Z, X) - y, Z + hash(Z, X, Y) - z); if (q < a) { b = a; a = q; } else if (q < b) b = q; } return b - a; };   // afstand til fugen mellem to celler
+const ryg = (v) => 1 - Math.abs(2 * v - 1), frac = (v) => v - Math.floor(v), skael = (u, v, lang) => { // tagsten på række: spidsen ligger øverst på rækken under
+  const H = 0.5 * lang, r = 0.64; for (let q = Math.ceil((v + r * lang) / H); q * H >= v; q--) { const t = (q * H - v) / lang, a = frac(u + (q % 2 ? 0.5 : 0)) - 0.5; if (t < r && Math.hypot(a, t) < r) return 0.2 + 0.8 * (t / r); } return 0; };
+// plan: u hen ad fladen, v opad – målt i mønstrets egen størrelse. rum: x, y, z i samme mål.
+const PLAN = {
+  skæl: (u, v) => skael(u, v, 1), fjer: (u, v) => { const f = skael(u, v, 1.9); return f * (0.8 + 0.2 * Math.abs(Math.sin((v * 1.4 + Math.abs(frac(u * 2) - 0.5) * 1.4) * 9))); },
+  mursten: (u, v) => { const r = Math.floor(v / 0.42), a = Math.abs(frac(u + (r & 1) * 0.5) - 0.5), b = Math.abs(frac(v / 0.42) - 0.5) * 0.42; return Math.min(bl(0.5, 0.44, a), bl(0.21, 0.155, b)); },
+  tagsten: (u, v) => 0.45 * (0.5 + 0.5 * Math.cos(PI2 * u)) + 0.55 * (1 - frac(v / 1.2)), strik: (u, v) => { const a = Math.abs(frac(u) - 0.5) * 2, s = 0.5 + 0.5 * Math.cos(PI2 * (v * 1.35 + a * 0.62)); return Math.sqrt(s) * Math.min(1, Math.sin(Math.PI * kl(a * 0.92 + 0.04)) * 1.4); },
+  riller: (u) => 0.5 + 0.5 * Math.cos(PI2 * u), ringe: (_, v) => 0.5 + 0.5 * Math.cos(PI2 * v), brædder: (u, v) => bl(0.5, 0.45, Math.abs(frac(u) - 0.5)) * (0.72 + 0.28 * stoej(u * 9, v * 0.9, Math.floor(u) * 7)),
+  prikker: (u, v) => { const r = Math.round(v / 0.866), a = frac(u + (r & 1) * 0.5) - 0.5, q = Math.hypot(a, v - r * 0.866) / 0.34; return q < 1 ? Math.sqrt(1 - q * q) : 0; }, flet: (u, v) => { const i = Math.floor(u * 2), j = Math.floor(v * 2), a = Math.sin(Math.PI * frac(u * 2)), b = Math.sin(Math.PI * frac(v * 2)); return (i + j) & 1 ? 0.35 * b + 0.65 * Math.sqrt(a) * b : 0.35 * a + 0.65 * Math.sqrt(b) * a; },
+  ternet: (u, v) => { const a = Math.abs(frac(u) - 0.5), b = Math.abs(frac(v) - 0.5); return Math.min(bl(0.5, 0.42, a), bl(0.5, 0.42, b)); },
+};
+const RUM = {
+  pels: (x, y, z) => { const w = stoej(x * 0.7, y * 0.7, z * 0.5) * 1.6; return 0.7 * ryg(stoej(x * 2.6 + w, y * 2.6 + w, z * 0.62)) + 0.3 * ryg(stoej(x * 5.2, y * 5.2 + w, z * 1.3)); }, træ: (x, y, z) => 0.75 * ryg(stoej(x * 2.2, y * 2.2, z * 0.22)) + 0.25 * stoej(x * 7, y * 7, z * 0.7), bark: (x, y, z) => { const w = stoej(x, y, z * 0.8) * 1.4; return Math.pow(ryg(stoej(x * 1.7 + w, y * 1.7 - w, z * 0.42)), 0.7); },
+  sten: (x, y, z) => bl(0.03, 0.2, celler(x, y, z)) * (0.8 + 0.2 * stoej(x * 5, y * 5, z * 5)), læder: (x, y, z) => bl(0, 0.3, celler(x * 1.4, y * 1.4, z * 1.4)), ru: (x, y, z) => 0.65 * stoej(x * 2, y * 2, z * 2) + 0.35 * stoej(x * 4.3, y * 4.3, z * 4.3), klippe: (x, y, z) => 0.55 * ryg(stoej(x * 0.8, y * 0.8, z * 0.8)) + 0.3 * ryg(stoej(x * 1.9, y * 1.9, z * 1.9)) + 0.15 * stoej(x * 5, y * 5, z * 5),
+};
+const NAVNE = { fur: "pels", hår: "pels", hair: "pels", uld: "pels", scales: "skæl", skael: "skæl", feathers: "fjer", feather: "fjer", brick: "mursten", bricks: "mursten", tiles: "tagsten", roof: "tagsten", knit: "strik", ribs: "riller", rings: "ringe", planks: "brædder", braedder: "brædder", bræt: "brædder", dots: "prikker", weave: "flet", kurv: "flet", grid: "ternet", tern: "ternet", fliser: "ternet", wood: "træ", trae: "træ", stone: "sten", cobble: "sten", brosten: "sten", leather: "læder", laeder: "læder", rough: "ru", rock: "klippe", bjerg: "klippe" };
+export const FLADER = [...Object.keys(RUM), ...Object.keys(PLAN)];
+/** Navnet på en overflade, som brugeren eller AI'en skrev den → vores navn eller "". Ren funktion. */
+export const fladeNavn = (s) => { const t = String(s || "").toLowerCase().trim(), n = NAVNE[t] || t; return FLADER.includes(n) ? n : ""; };
+// ---------- Farvetegninger: striber, pletter og lys bug, som på rigtige dyr ----------
+export const TEGNINGER = ["striber", "pletter", "giraf", "prikker", "leopard", "mave", "overgang", "melering"];
+const naer = (x, y, z) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); let a = 9; for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) for (let w = -1; w < 2; w++) { const X = i + u, Y = j + v, Z = k + w, q = Math.hypot(X + 0.15 + 0.7 * hash(X, Y, Z) - x, Y + 0.15 + 0.7 * hash(Y, Z, X) - y, Z + 0.15 + 0.7 * hash(Z, X, Y) - z); if (q < a) a = q; } return a; };
+const bland = (a, b, t) => { const n = [1, 3, 5].map((i) => { const p = parseInt(a.slice(i, i + 2), 16), q = parseInt(b.slice(i, i + 2), 16); return Math.round(p + (q - p) * t).toString(16).padStart(2, "0"); }); return "#" + n.join(""); };
+/** Farven i et punkt (mm i modellen) → "#rrggbb". Mønsteret er rumligt, så det løber ubrudt fra krop til hals og ben. Ren funktion. */
+export function tegning(p) {
+  const A = p.color || "#8fb7d6", B = p.farve2, c = p.tegnstr, t = p.tegning, z0 = p.tegnz, trin = [0, 1, 2, 3, 4].map((i) => bland(A, B, i / 4)), g = (v) => trin[Math.max(0, Math.min(4, Math.round(v * 4)))];
+  if (t === "striber") return (x, y, z) => { const u = p.tegnakse === "z" ? z : y, w = (stoej(x / c * 0.8 + 9, y / c * 0.8, z / c * 0.8) - 0.5) * 1.5 + Math.abs(x) / c * 0.12; return Math.sin(PI2 * (u / c + w)) + (stoej(x / c * 2, y / c * 2, z / c) - 0.5) * 0.7 > 0.2 ? B : A; };
+  if (t === "pletter") return (x, y, z) => (0.75 * stoej(x / c + 7, y / c, z / c) + 0.25 * stoej(x / c * 2.6, y / c * 2.6, z / c * 2.6) > 0.53 ? B : A); if (t === "giraf") return (x, y, z) => (celler(x / c, y / c, z / c) > 0.13 ? B : A);
+  if (t === "prikker") return (x, y, z) => (naer(x / c, y / c, z / c) < 0.27 ? B : A); if (t === "leopard") return (x, y, z) => { const q = naer(x / c, y / c, z / c) + (stoej(x / c * 4, y / c * 4, z / c * 4) - 0.5) * 0.16; return q > 0.24 && q < 0.4 ? B : q <= 0.24 ? trin[1] : A; };
+  if (t === "mave") return (x, y, z) => (z < z0 + (stoej(x / 4, y / 4, 3) - 0.5) * c ? B : A); if (t === "overgang") return (x, y, z) => g((z0 - z) / c + 0.5 + (stoej(x / 3, y / 3, z / 3) - 0.5) * 0.4 + (stoej(x * 0.9, y * 0.9, z * 0.28) - 0.5) * 0.7);
+  return (x, y, z) => g(0.62 * stoej(x / c, y / c, z / c) + 0.38 * stoej(x / c * 3.1, y / c * 3.1, z / c * 1.4));
+}
+/** Læg mønsteret på. form = { rund: radius } for noget med en akse op, { akse:[a, b], rund } for en stang, ellers flader. Ren funktion. */
+export function flade(p, d, form = {}) {
+  const D = p.dybde, c = p.moenster, rum = RUM[p.overflade], plan = PLAN[p.overflade], m = D * 0.6, ud = D + m + (form.ud || 0); let f;   // ud: hvor bløde overgange løfter fladen, skal mønsteret følge med op
+  if (rum) f = form.akse ? ((B) => (x, y, z) => { const [u, v, w] = B(x, y, z); return rum(u / c, v / c, w / c); })(ramme(form.akse)) : (x, y, z) => rum(x / c, y / c, z / c);
+  else if (form.rund) { const n = Math.max(3, Math.round((PI2 * form.rund) / c)), B = form.akse ? ramme(form.akse) : null; f = (x, y, z) => { if (B) [x, y, z] = B(x, y, z); const r = Math.hypot(x, y); return plan((Math.atan2(y, x) / PI2) * n + n, z / c + 500) * bl(0.12, 0.45, r / form.rund); }; }   // roligt ved polerne
+  else { const e = Math.max(0.05, D * 0.25); f = (x, y, z) => { const a = Math.abs(d(x + e, y, z) - d(x - e, y, z)), b = Math.abs(d(x, y + e, z) - d(x, y - e, z)), g = Math.abs(d(x, y, z + e) - d(x, y, z - e)); return g > a && g > b ? plan(x / c + 500, y / c + 500) : a > b ? plan(y / c + 500, z / c + 500) : plan(x / c + 500, z / c + 500); }; }
+  return (x, y, z) => { const v = d(x, y, z); if (v > ud) return v - D * 0.5; if (v < -m) return v; return v - f(x, y, z) * D; };
+}
+function ramme([a, b]) { const w = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...w) || 1, k = w.map((v) => v / l), h = Math.abs(k[2]) > 0.9 ? [1, 0, 0] : [0, 0, 1], u = [h[1] * k[2] - h[2] * k[1], h[2] * k[0] - h[0] * k[2], h[0] * k[1] - h[1] * k[0]], q = Math.hypot(...u); u.forEach((v, i) => (u[i] = v / q)); const v = [k[1] * u[2] - k[2] * u[1], k[2] * u[0] - k[0] * u[2], k[0] * u[1] - k[1] * u[0]]; return (x, y, z) => { x -= a[0]; y -= a[1]; z -= a[2]; return [x * u[0] + y * u[1] + z * u[2], x * v[0] + y * v[1] + z * v[2], x * k[0] + y * k[1] + z * k[2]]; }; }

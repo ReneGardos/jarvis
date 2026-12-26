@@ -1,3 +1,4 @@
+import { gering, trekanter } from "./fri-form.js";
 import { detaljeDXF } from "./detalje.js";
 import { tagTop, roofPlan, buildRoof, roofHeightAt, REM, roofOH, roofModels, slabRects } from "./roof3d.js";
 import { roofThickness } from "./cad-build.js";
@@ -29,7 +30,7 @@ export function validateModel(m) {
     try {
       const g = wallGeom(w);
       const axis = Math.abs(g.ux) > 0.999 ? "x" : Math.abs(g.uy) > 0.999 ? "y" : null;
-      if (!axis) warnings.push(`Væg ${i + 1} er ikke vandret/lodret – skråvægge understøttes ikke præcist endnu.`);
+      void axis;   // skrå vægge regnes i fri-form.js
       for (const o of w.openings || []) {
         if (o.pos - o.width / 2 < -1 || o.pos + o.width / 2 > g.len + 1)
           errors.push(`Åbning i væg ${i + 1} ligger uden for væggen (pos ${o.pos}, bredde ${o.width}, væglængde ${Math.round(g.len)}).`);
@@ -144,7 +145,7 @@ export function estimate(m) {
   }
   const b = bounds(m), fw = b.w / 1000, fd = b.d / 1000, plan = roofPlan(m);
   // husets rigtige form (L, T …) – ikke den omskrevne firkant
-  const foot = plan ? plan.parts.reduce((q, r) => q + ((r.x1 - r.x0) * (r.y1 - r.y0)) / 1e6, 0) : fw * fd;
+  const foot = plan?.fri ? plan.areal : plan ? plan.parts.reduce((q, r) => q + ((r.x1 - r.x0) * (r.y1 - r.y0)) / 1e6, 0) : fw * fd;
   const roof = m.roof || { type: "flat" }, oh = (roof.overhang ?? 400) / 1000;
   let roofArea;
   if (plan && !roof.ingen) roofArea = buildRoof(m, plan, () => 0, () => {}).area;
@@ -215,8 +216,9 @@ export function facade(m, side) {
     let g; try { g = wallGeom(w); } catch { continue; }
     for (const o of w.openings || []) {
       const cx = w.x1 + (w.x2 - w.x1) * (o.pos / g.len), cy = w.y1 + (w.y2 - w.y1) * (o.pos / g.len);
-      const u = (horiz ? cx - b.minX : cy - b.minY) - o.width / 2;
-      openings.push({ u, sill: o.sill || 0, w: o.width, h: o.height, type: o.type, style: o.style, ny: o.phase === "ny" || w.phase === "ny" });
+      const wd = o.width * Math.abs(horiz ? g.ux : g.uy) > 0.999 * o.width ? o.width : Math.round(o.width * Math.abs(horiz ? g.ux : g.uy));   // på en skrå væg ses vinduet smallere
+      const u = (horiz ? cx - b.minX : cy - b.minY) - wd / 2;
+      openings.push({ u, sill: o.sill || 0, w: wd, h: o.height, type: o.type, style: o.style, ny: o.phase === "ny" || w.phase === "ny" });
     }
   }
   return { side, width, top, eave: H0, outline, openings };
@@ -410,12 +412,12 @@ export function mesh3d(m) {
   for (const w of m.walls) {
     const gg = wallGeom(w), v0 = V.length, zb = w.z0 || 0;
     const t = w.thickness || (w.type === "ext" ? 300 : 108);
-    const h = t / 2, H = w.h || m.wallHeight;
+    const h = t / 2, H = w.h || m.wallHeight, ge = w.gering || gering(m, w) || [0, 0];   // skrå hjørner samles i gering
     const ops = [...(w.openings || [])].sort((a, b) => a.pos - b.pos);
     for (const side of [1, -1]) {
       const sx = gg.nx * h * side, sy = gg.ny * h * side;
       // Byg facen som lodrette paneler mellem åbninger, og over/under hver åbning
-      let cursor = 0;
+      const fra = -(ge[0] || 0) * h * side, til = gg.len + (ge[1] || 0) * h * side; let cursor = fra;
       const panel = (d0, d1, z0, z1) => {
         const [x0, y0] = along(w, d0, gg), [x1, y1] = along(w, d1, gg);
         const a = addV(x0 + sx, y0 + sy, z0), b = addV(x1 + sx, y1 + sy, z0), c = addV(x1 + sx, y1 + sy, z1), e = addV(x0 + sx, y0 + sy, z1);
@@ -428,14 +430,14 @@ export function mesh3d(m) {
         if (z < H) panel(a, b, z, H);                    // over øverste åbning
         cursor = b;
       }
-      if (cursor < gg.len) panel(cursor, gg.len, 0, H);
+      if (cursor < til) panel(cursor, til, 0, H);
     }
     // top og bund af væggen + endekapper (forenklet: lukkede ender)
     const capEnds = [[0, 1], [gg.len, 1]];
     for (const [d, _] of capEnds) {
-      const [x, y] = along(w, d, gg);
-      const a = addV(x + gg.nx * h, y + gg.ny * h, 0), b = addV(x - gg.nx * h, y - gg.ny * h, 0),
-        c = addV(x - gg.nx * h, y - gg.ny * h, H), e = addV(x + gg.nx * h, y + gg.ny * h, H);
+      const k = d ? (ge[1] || 0) * h : -(ge[0] || 0) * h, [x, y] = along(w, d + k, gg), [x2, y2] = along(w, d - k, gg);
+      const a = addV(x + gg.nx * h, y + gg.ny * h, 0), b = addV(x2 - gg.nx * h, y2 - gg.ny * h, 0),
+        c = addV(x2 - gg.nx * h, y2 - gg.ny * h, H), e = addV(x + gg.nx * h, y + gg.ny * h, H);
       quad(a, b, c, e, "wall");
     }
     if (zb) for (let i = v0; i < V.length; i++) V[i][2] = r3(V[i][2] + zb);   // indervæg på en øvre etage
@@ -444,7 +446,8 @@ export function mesh3d(m) {
   const plan = roofPlan(m);
   if (m.slab !== false) {
     // gulvpladen følger husets form: én plade pr. del (L-, T- og U-huse får ikke et gulv i det tomme hjørne)
-    for (const r of plan ? plan.parts : (m.annex && slabRects(m)) || [{ x0: b.minX, y0: b.minY, x1: b.maxX, y1: b.maxY }]) quad(addV(r.x0, r.y0, 0), addV(r.x1, r.y0, 0), addV(r.x1, r.y1, 0), addV(r.x0, r.y1, 0), "slab");
+    if (plan?.fri) for (const [i, j, k] of trekanter(plan.poly)) { const c = addV(...plan.poly[k], 0); quad(addV(...plan.poly[i], 0), addV(...plan.poly[j], 0), c, c, "slab"); }
+    else for (const r of plan ? plan.parts : (m.annex && slabRects(m)) || [{ x0: b.minX, y0: b.minY, x1: b.maxX, y1: b.maxY }]) quad(addV(r.x0, r.y0, 0), addV(r.x1, r.y0, 0), addV(r.x1, r.y1, 0), addV(r.x0, r.y1, 0), "slab");
   }
   const dele = roofModels(m);
   if (!m.roof?.ingen) for (const d of dele) { const pl = dele.length > 1 ? roofPlan(d) : plan; if (pl) buildRoof(d, pl, addV, quad, lines.roof, marks); else addRoof(d, bounds(d), addV, quad); }
@@ -595,10 +598,11 @@ export function wallBoxes(m) {
     const g = wallGeom(w);
     if (!(g.len > 1)) continue;
     const t = w.thickness || (w.type === "ext" ? 300 : 108), h = t / 2, H = w.h || m.wallHeight || 2600, zb = w.z0 || 0;
+    const ge = gering(m, w), E0 = [0, g.len].map((d, i) => ({ d, k: ge ? (i ? 1 : -1) * (ge[i] || 0) * h : 0 }));   // i skrå hjørner rækker siderne forskelligt
     const box = (d0, d1, z0, z1) => {
       if (d1 - d0 < 1 || z1 - z0 < 1) return; z0 += zb; z1 += zb;
       const [x0, y0] = along(w, d0, g), [x1, y1] = along(w, d1, g);
-      const P = (x, y, s, z) => [r3(x + g.nx * h * s), r3(y + g.ny * h * s), r3(z)];
+      const P = (x, y, s, z) => { const e = E0.find((q) => q.k && (q.d === d0 ? x === x0 && y === y0 : q.d === d1 && x === x1 && y === y1)), k = e ? e.k * s : 0; return [r3(x + g.nx * h * s + g.ux * k), r3(y + g.ny * h * s + g.uy * k), r3(z)]; };
       out.push({ corners: [P(x0, y0, -1, z0), P(x1, y1, -1, z0), P(x1, y1, 1, z0), P(x0, y0, 1, z0),
         P(x0, y0, -1, z1), P(x1, y1, -1, z1), P(x1, y1, 1, z1), P(x0, y0, 1, z1)], volume: (d1 - d0) * t * (z1 - z0) });
     };
