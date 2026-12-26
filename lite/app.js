@@ -441,6 +441,7 @@ const CMD_ACTIONS = [
   { label: "Webstudie: byg hjemmesider og apps (kode)", icon: "💻", run: () => go("code") },
   { label: "Stemme", icon: "🎙️", run: () => go("voice") },
   { label: "Indstillinger", icon: "⚙️", run: () => go("more") },
+  { label: "Selvtest af udvikling", icon: "🧪", run: () => go("dev") },
   { label: "Udvikling: få Jarvis til at ændre sig selv", icon: "🛠️", run: () => go("dev") },
   { label: "Forbindelser (mail, GitHub, Mac)", icon: "🔗", run: () => go("forbindelser") },
   { label: "Kontrolcenter: hele Jarvis på én skærm", icon: "◈", run: () => go("command") },
