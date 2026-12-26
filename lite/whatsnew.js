@@ -3,11 +3,8 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
-<<<<<<< HEAD
-  { id: 17, v: "v442", title: "Jarvis Labs: din egen ingeniørafdeling", text: "Egen skærm med egen bundmenu. Træk i et mål, og modellen bygges om med det samme. Se spændingen i en del som farvekort, find den letteste udgave, der holder, og byg planetgear, rørflanger og konsoller.", go: "lab" },
-=======
+  { id: 18, v: "v442", title: "Jarvis Labs: din egen ingeniørafdeling", text: "Egen skærm med egen bundmenu. Træk i et mål, og modellen bygges om med det samme. Se spændingen i en del som farvekort, find den letteste udgave, der holder, og byg planetgear, rørflanger og konsoller.", go: "lab" },
   { id: 17, v: "v431", title: "Forsiden er et cockpit", text: "Kernen er i 3D og kan drejes med fingeren. Rundt om den står dine rigtige tal. Tryk på kernen for at tale med Jarvis – svaret kommer lige på forsiden. Og Jarvis foreslår selv, hvem der kan tage en vagt.", go: "dag" },
->>>>>>> origin/main
   { id: 16, v: "v426", title: "Engineering Lab", text: "Skriv \"design en gearkasse på 3 kW\", så konstruerer Jarvis den: 3D-model, der kan skilles ad, tegninger med mål, beregninger, stykliste og STEP-filer. Også stålbjælker, gitterspær, løftebukke og kabinetter.", go: "lab" },
   { id: 15, v: "v418", title: "Teknik: tag et billede, og forstå tingen", text: "Jarvis genkender maskiner, apparater og dele, finder manualen, forklarer hvordan det virker, og hjælper med at finde fejlen. Det, den lærer, husker den til næste gang.", go: "teknik" },
   { id: 14, v: "v412", title: "Din dag", text: "Ringen om kuglen viser din dag: ét segment pr. ting, tændt når den er klaret. Det vigtigste står stort med ét svar. Stryg til siden for den næste.", go: "dag" },
