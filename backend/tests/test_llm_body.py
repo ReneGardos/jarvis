@@ -18,6 +18,9 @@ def test_taenkende_model_faar_plads_og_lav_taenkning():
     assert j["reasoning_effort"] == "low" and j["response_format"] == {"type": "json_object"}
     n = openai_body("gpt-4.1-mini", [{"role": "assistant", "content": ""}], max_tokens=3000)
     assert n["max_completion_tokens"] == 3000 and "reasoning_effort" not in n and n["messages"][0]["content"] == "(tomt svar)"
+    g = openai_body("gemini-flash-lite-latest", [{"role": "user", "content": "hej"}], effort="high")
+    assert g["reasoning_effort"] == "high" and "reasoning_effort" not in openai_body("gemini-flash-latest", [{"role": "user", "content": "hej"}])
+    assert "reasoning_effort" not in openai_body("mistral-small-latest", [{"role": "user", "content": "hej"}], effort="high")
 
 
 def test_fejl_forklares_men_429_kastes_uaendret():

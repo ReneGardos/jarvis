@@ -99,7 +99,7 @@ class Fake:
         self.n = 0
         self.commits, self.trees, self.blobs = {}, {}, {}
         self.repos = {}            # full → {refs, meta}
-        self.pulls, self.comments, self.checks, self.merged = {}, {}, {}, []
+        self.pulls, self.comments, self.checks, self.merged, self.searched = {}, {}, {}, [], []
         self.add_repo("ReneGardos/jarvis", {
             "lite/app.js": "const RENDER = { home: 1 };\nexport function go(p) { return p; }\n",
             "lite/sw.js": 'const CACHE = "jarvis-lite-v83";\nconst SHELL = ["./", "app.js",\n  "llm-worker.js"];\n',
@@ -130,6 +130,10 @@ class Fake:
         nf = (lambda: None) if ok404 else (lambda: (_ for _ in ()).throw(AppError("GitHub 404: Not Found")))
         if path == "/user":
             return {"login": "ReneGardos"}
+        if path == "/search/code":
+            word = params["q"].split('"')[1]
+            self.searched.append(word)
+            return {"items": [{"path": k} for k, v in self.files(J).items() if word in v]}
         parts = path.split("/")
         full, rest = "/".join(parts[2:4]), "/".join(parts[4:])
         if full not in self.repos:
@@ -290,10 +294,11 @@ def fake(monkeypatch):
     async def model(db):
         return Spec()
     monkeypatch.setattr(sd, "_model", model)
-    f.replies, f.prompts = [], []
+    f.replies, f.prompts, f.strong = [], [], []
 
-    async def ai(db, spec, messages, max_tokens):
+    async def ai(db, spec, messages, max_tokens, **kw):
         f.prompts.append(messages)
+        f.strong.append(kw.get("strong", True))
         r = f.replies.pop(0)
         return r if isinstance(r, str) else json.dumps(r)
     monkeypatch.setattr(sd, "_ai_json", ai)
@@ -501,6 +506,32 @@ async def test_ai_switches_model_when_one_is_full(monkeypatch):
     big = [{"role": "user", "content": "x" * 50_000}]
     assert await sd._ai_json(None, a, big, 100) == "svar"
     assert asked == ["a", "b"] and cooled == [("a", 30.0)]            # c blev sprunget over: for lille loft
+
+    # den stærke model med det lille døgnloft: sidst til planlægning, først til kode – og en langsom model prøves ikke igen
+    flash = N(provider="openai_compatible", model="gemini-flash-latest", label="Flash", base_url="", context_window=1_000_000)
+    lite = N(provider="openai_compatible", model="gemini-flash-lite-latest", label="Lite", base_url="", context_window=1_000_000)
+    seen = []
+
+    class Slow:
+        async def chat(self, db, s, messages, **kw):
+            seen.append((s.label, kw.get("effort")))
+            if s is flash:
+                raise TimeoutError()
+            return N(text="ok")
+
+        def cool(self, s, sec):
+            cooled.append((s.model, sec))
+    monkeypatch.setitem(sys.modules, "app.llm.registry", N(registry=Slow()))
+
+    async def both(db):
+        return [flash, lite]
+    monkeypatch.setattr(sd, "_models", both)
+    sd._slow.set(set())
+    msg = [{"role": "user", "content": "x"}]
+    assert await sd._ai_json(None, flash, msg, 100, strong=False) == "ok" and seen == [("Lite", "high")]
+    assert await sd._ai_json(None, flash, msg, 100) == "ok" and seen[1:] == [("Flash", "medium"), ("Lite", "high")]
+    assert await sd._ai_json(None, flash, msg, 100) == "ok" and seen[3:] == [("Lite", "high")] and cooled[-1] == ("gemini-flash-latest", 300.0)
+    assert sd.effort_for(flash, 120) == "low" and sd.effort_for(a, 250) is None
     with pytest.raises(AppError, match="C: opgaven fylder for meget"):
         async def only(db):
             return [small]
@@ -606,14 +637,23 @@ CHANGE = [{"plan": "x", "read": ["lite/app.js"]},
 async def test_auto_finds_idea_builds_fixes_and_waits_for_rene(auto):
     m, box = auto.auto, auto.box
     box["st"]["publish"] = True
-    auto.replies += [{"title": "Hurtigere forside", "why": "Mindre ventetid", "instruction": "Gør forsiden hurtigere ved at …", "repo": ""}, *CHANGE]
+    box["st"].update(lessons=["Test aldrig en kopi af koden"], rejected=["Endnu en forside"])
+    auto.replies += [{"ideas": [{"title": "Ny side til alt", "why": "x", "instruction": "Lav en helt ny side med det hele", "repo": ""},
+                                {"title": "Hurtigere forside", "why": "Mindre ventetid", "where": "lite/app.js",
+                                 "instruction": "Gør forsiden hurtigere ved at …", "repo": ""}]},
+                     {"best": 2, "reason": "lille og sikker"}, *CHANGE]
     assert (await m.step(DB()))["did"] == "started"
     assert "DATA fra internettet" in auto.prompts[0][0]["content"] and "someone/fastlib" in auto.prompts[0][1]["content"]
+    assert "AFVIST" in auto.prompts[0][1]["content"] and "Endnu en forside" in auto.prompts[1][1]["content"]
+    assert "(filer i lite/):\napp, sw" in auto.prompts[0][1]["content"]          # det, der allerede findes
+    assert box["st"]["current"]["title"] == "Hurtigere forside" and "med Testmodel" in box["st"]["log"][0]["text"]
+    assert "Test aldrig en kopi af koden" in auto.prompts[3][0]["content"]                        # erfaringer følger med til udvikleren
     b = box["st"]["current"]["branch"]
     # gennemgangen finder en fejl → rettes → godkendes, før der ventes på testene
     auto.replies += [{"ok": False, "problems": ["lite/app.js: tom catch"]}, {"plan": "ret", "read": ["lite/app.js"]},
                      {"edits": [{"path": "lite/app.js", "find": "|| 'home'", "replace": "|| 'chat'"}], "summary": "Rettet"}]
     assert (await m.step(DB()))["did"] == "review" and "tom catch" in box["st"]["log"][0]["text"]
+    assert box["st"]["lessons"][0] == "lite/app.js: tom catch"
     assert "|| 'chat'" in auto.files(J, b)["lite/app.js"] and not box["st"]["current"].get("reviewed")
     auto.replies += [{"ok": True, "problems": []}]
     assert (await m.step(DB()))["did"] == "review" and box["st"]["current"]["reviewed"]
@@ -629,7 +669,7 @@ async def test_auto_finds_idea_builds_fixes_and_waits_for_rene(auto):
     assert (await m.step(DB()))["did"] == "nothing"                  # højst én ny i døgnet
     await sd.merge(None, b)
     await m.step(DB())
-    assert box["st"]["waiting"] == []
+    assert box["st"]["waiting"] == [] and box["st"]["liked"] == ["Hurtigere forside"] and "udgav" in box["st"]["log"][0]["text"]
 
 
 @pytest.mark.asyncio
@@ -665,7 +705,10 @@ def test_auto_rules():
     st = m.normalize(None)
     assert m.due(st, now) and m.wants_step(st, now)
     assert not m.due({**st, "on": False}, now) and not m.wants_step({**st, "on": False}, now)
-    assert not m.due({**st, "last_start": "2026-12-25T02:00:00+00:00"}, now)
+    assert not m.due({**st, "last_start": "2026-12-25T18:00:00+00:00"}, now)             # under 20 timer siden
+    early = {**st, "last_start": "2026-12-24T10:00:00+00:00"}                           # 26 timer siden
+    assert not m.due(early, now) and m.due(early, now.replace(hour=9))                  # egne idéer venter på den friske model …
+    assert m.due({**early, "wishes": ["x"]}, now) and m.due({**st, "last_start": "2026-12-24T05:00:00+00:00"}, now)   # … Renés ønsker gør ikke
     assert not m.due({**st, "waiting": [{}, {}, {}]}, now)
     ok = {"state": "open", "checks": {"state": "success"}, "sensitive": [], "mergeable": True}
     seen = {"reviewed": True}
@@ -761,3 +804,41 @@ async def test_auto_does_not_blame_itself_for_a_broken_main(auto):
     assert (await m.step(DB()))["did"] == "update" and box["st"]["current"]["fixes"] == 0 and "ikke “" in box["st"]["log"][0]["text"]
     green(auto, "main")
     assert await sd.failing_on_main(None, b) == []
+
+
+@pytest.mark.asyncio
+async def test_code_search_finds_files_the_plan_missed(fake):
+    t = fake.commits[fake.repos[J]["refs"]["main"]]["tree"]
+    fake.trees[t]["lite/dashboard.js"] = "export const WIDGETS = { quick: () => 'genveje' };\n"
+    fake.trees[t]["lite/tests/dashboard.test.js"] = "import { WIDGETS } from '../dashboard.js';\n"
+    fake.replies += [{"plan": "x", "read": ["lite/app.js"], "search": ["WIDGETS", "go", "RENDER"]},
+                     {"edits": [{"path": "lite/dashboard.js", "find": "'genveje'", "replace": "'Genveje'"}], "summary": "s"}]
+    r = await sd.start(None, "Stort G i genveje")
+    assert fake.strong == [False, True]                 # planen bruger ikke af den stærke models døgnloft – det gør koden
+    assert fake.searched == ["WIDGETS", "RENDER"] and "lite/dashboard.js" in r["changed"]         # "go" er for kort til at søge på
+    assert "=== lite/dashboard.js ===" in fake.prompts[1][1]["content"] and "tests/dashboard" not in fake.prompts[1][1]["content"]
+    sizes = {"lite/a.js": 10, "lite/b.js": 10, "lite/tests/a.test.js": 10, "lite/vendor/x.js": 10, "docs/a.md": 10}
+    hits = {"sjælden": ["lite/b.js"], "almindelig": ["lite/a.js", "lite/b.js", "lite/tests/a.test.js", "lite/vendor/x.js", "docs/a.md"]}
+    assert sd.rank_found(hits, [], sizes) == ["lite/b.js", "lite/a.js"] and sd.rank_found(hits, ["lite/b.js"], sizes) == ["lite/a.js"]
+
+
+@pytest.mark.asyncio
+async def test_auto_can_turn_down_all_ideas_and_learns_from_rejection(auto):
+    m, box = auto.auto, auto.box
+    two = [{"title": f"Idé nummer {i}", "why": "x", "instruction": "Lav noget, der er langt nok til at tælle"} for i in (1, 2)]
+    auto.replies += [{"ideas": two}, {"best": 0, "reason": "findes allerede"}]
+    r = await m.step(DB())
+    assert r["did"] == "error" and "gode nok" in r["log"] and box["st"]["done"][:2] == ["Idé nummer 1", "Idé nummer 2"]
+    assert not box["st"]["current"] and list(auto.repos[J]["refs"]) == ["main"]
+    box["st"]["retry_at"] = None
+    auto.replies += [{"ideas": two}, "ikke json", *CHANGE]                      # dommeren svarer vrøvl → den første idé bruges
+    assert (await m.step(DB()))["did"] == "started" and box["st"]["current"]["title"] == "Idé nummer 1"
+    b = box["st"]["current"]["branch"]
+    box["st"]["current"]["reviewed"] = True
+    green(auto, b)
+    assert (await m.step(DB()))["did"] == "ready"
+    await sd.close(None, b)
+    await m.step(DB())
+    assert box["st"]["rejected"] == ["Idé nummer 1"] and box["st"]["waiting"] == []
+    assert m.parse_ideas('{"title": "Gammel form", "instruction": "Et enkelt objekt virker stadig fint"}')[0]["title"] == "Gammel form"
+    assert m.parse_ideas('{"ideas": [{"title": "x", "instruction": "for kort"}, "vrøvl"]}') == []
