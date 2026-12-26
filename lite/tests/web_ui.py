@@ -193,6 +193,7 @@ async def run(browser, name, viewport, mobile):
     # 2) Forhåndsvisningen kører: klik tæller op, localStorage virker
     await tab("view")
     fr = page.frame_locator("#wsFrame")
+    await settle()
     await fr.locator("#b").click(timeout=15000)
     await fr.locator("#b").click()
     assert await fr.locator("#t").inner_text() == "Klik: 2"

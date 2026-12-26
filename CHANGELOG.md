@@ -1,6 +1,6 @@
 # Changelog
 
-## App v424 – Webstudiet er let at finde på telefon og iPad
+## App v426 – Webstudiet er let at finde på telefon og iPad
 - **Stort kort øverst i Værktøjer (Mere) og i chattens +-menu** med direkte valg: Hjemmeside, App, Spil og Program. Det kan ikke forsvinde, når man indretter menuen selv.
 - **iPad på tværs og computer:** Webstudie står fast øverst i sidemenuen.
 - **Søgning:** "hjemmeside", "spil", "program" og "github" finder Webstudiet.
