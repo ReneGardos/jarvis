@@ -80,3 +80,10 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 - **FEM-grænser:** lineært elastisk, ét materiale, én del uden kontakt mellem dele. Træ, gummi og materialer uden E-modul i kilden afvises. For tynde dele afvises i stedet for at give et forkert tal. Skarpe indvendige hjørner giver spændinger, der vokser med finere net.
 - **Skitse til 3D:** `lab-form.js` (rensning, konturer, legeme) og `lab-skitse.js` (tegnefladen). Første form er omridset; resten er huller, lommer eller tårne. Former må ikke krydse hinanden eller kanten, fordi kernen ikke har boolske operationer. Skitsen gemmes kun, når den kan bygges.
 - **Ikke med:** skitse på skrå flader eller sider, geometriske bindinger, runding af vilkårlige 3D-kanter, kontakt- og bolteforspænding, udmattelse, ulineær beregning, CAM. Det er her, Fusion og SolidWorks stadig er foran.
+
+## Konstruktøren og rørføring (v456)
+
+- `lab-konstruktoer.js`: `konstruer` (plan → søgning → fakta → byg → `kontrol` → ret, højst 2 runder) og `slaaOp` (tal til en skabelon). Et tal kræver et citat, der står ordret i kilden (`staarI`). Kilder gives til AI'en som ubetroede data. Resultatet ligger i projektets `viden`.
+- `lab-roer.js`: `Streng` sætter led i forlængelse af hinanden, så AI'en ikke skal regne koordinater. `udstoedning` er skabelonen. `rensForm`/`formLegeme` er de avancerede former i en fri konstruktion.
+- `roerLegeme` i `lab-geo.js`: cylinder- og torusflader, eksakt rumfang, eget tætte net, bukkeliste i `L.buk`.
+- Ikke regnet for udstødning: tab i katalysator og potter, lyd, udslip, trykbølger, styrke og vibration. Portafstand og plads under bilen er skøn.

@@ -1,5 +1,12 @@
 # Changelog
 
+## App v456 – Jarvis Labs: Jarvis undersøger selv, hvad tingen er, før han bygger
+- **Konstruktøren:** beder du om noget uden skabelon, finder Jarvis ud af, hvilke dele tingen har, søger på nettet, læser kilderne, bygger, kontrollerer (dele der hænger i luften, mangler eller går ind i hinanden, forkert størrelse) og retter op til to gange. Du ser hvert trin.
+- **Fanen Viden** viser opbygning, tal og links til kilderne. Et tal kommer kun med, hvis det står i kilden; resten er mærket som skøn.
+- **Slår data op:** "udstødning til BMW E46 330i" finder selv slagvolumen og cylindre og viser kilden, før der bygges.
+- **Ny skabelon: Udstødning.** Manifold, samler, lambdamuffe, flex, katalysator, flanger med bolte, forpotte, rør over bagaksel, bagpotte og ophæng til 1-6 cylindre. Rørene vælges efter motoren. Gasmængde, fart, trykfald og varmeudvidelse er regnet, og hvert rør har skærelængde og bukkeliste.
+- **Rigtige bukkede rør** i 3D-kernen og i STEP, plus kegler, potter, bælge og drejede former til alt det, Jarvis selv finder på.
+
 ## App v455 – Projekter: alt samlet, og andre kan være med
 - **Indhold i projektet:** tegninger, 3D-modeller, beregninger, dokumenter, hjemmesider og alle slags filer på én liste. Tryk på en ting for at åbne den i sit værktøj.
 - **Med ord, i tale og chat:** "opret et projekt der hedder Danmarksgade", "læg tegningen i projektet", "skriv i projektet, at taget skal være sort", "tilføj opgaven bestil vinduer til projektet", "hvad ligger der i projektet?". Uden AI.

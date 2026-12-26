@@ -638,6 +638,7 @@ const genOpts = (bot, { onToken, onThink, max_tokens = 4096 }) => ({
 /** "Design en gearkasse på 3 kW" → Engineering Lab. Giver svaret til samtalen, eller null, hvis det ikke er en opgave til laboratoriet. */
 export function tilLab(text) {
   const v = vilLab(text); if (!v || serverAccess("lab") === false) return null; go._lab = { ...v, tekst: text }; if (v.aabn) return { tekst: "Jarvis Labs er åbent." };
+  if (v.fri) return { tekst: "Jeg har åbnet Jarvis Labs. Først finder jeg ud af, hvordan tingen er bygget, og så konstruerer jeg den." };
   const m = manglerNavne(v.type, v.param); return { tekst: m.length ? `Jeg har åbnet Jarvis Labs. Jeg mangler ${m.join(", ").replace(/, ([^,]*)$/, " og $1")} – felterne er udfyldt med et forslag, du kan rette.` : "Jeg har konstrueret den i Jarvis Labs med 3D-model, tegninger, beregninger og stykliste. Tallene er foreløbige og skal kontrolleres af en fagperson, før noget bygges." };
 }
 export async function tegnObjekt(text) {
