@@ -1,5 +1,10 @@
 # Changelog
 
+## v457 – Plantegninger med dobbeltstregede vægge
+- **Byggesagstegninger:** vægge tegnet som to tynde streger, med eller uden skravering, bliver nu læst og målt lige så præcist som fyldte vægge. Før blev huset forkert.
+- **Målkæder og møbler** tæt på en væg bliver ikke længere forvekslet med væggen.
+- Appen giver besked om den nye version. Den manglede ved upload-opdateringen (v455).
+
 ## App v455 – Projekter: alt samlet, og andre kan være med
 - **Indhold i projektet:** tegninger, 3D-modeller, beregninger, dokumenter, hjemmesider og alle slags filer på én liste. Tryk på en ting for at åbne den i sit værktøj.
 - **Med ord, i tale og chat:** "opret et projekt der hedder Danmarksgade", "læg tegningen i projektet", "skriv i projektet, at taget skal være sort", "tilføj opgaven bestil vinduer til projektet", "hvad ligger der i projektet?". Uden AI.
