@@ -1,6 +1,7 @@
 // Indretning og overflader: gulve (planker, sildeben, klinker …), vægge (maling, fliser), stil (dansk design m.fl.),
 // møblering i en stil, fri plads omkring møblerne (hvor trangt bliver det?) og mængder af gulv og fliser.
 // Alt i mm og i rigtige mål. Gemmes i m.finish = { stil, rum: { "<rumnavn>": { gulv, vaeg } } }. Rene funktioner – testes i node.
+import { forskyd } from "./fri-form.js";
 import { CATALOG, addItem, autoFurnish, itemBox } from "./cad-items.js";
 import { detectRooms } from "./cad-plan.js";
 
@@ -118,6 +119,7 @@ const isV = (w) => Math.abs(w.x2 - w.x1) < Math.abs(w.y2 - w.y1);
  * Returnerer [{ side: "n|s|e|w", fast (mm, fladens x eller y), a, b (langs væggen), z0, z1 }].
  */
 export function wallSkins(m, r, H = m.wallHeight || 2600) {
+  if (r.poly) return polySkins(m, r.poly, H);
   const out = [];
   for (const { x0, y0, x1, y1 } of r.rects?.length ? r.rects : [r.bbox]) for (const side of ["n", "s", "e", "w"]) {
     const vert = side === "e" || side === "w", edge = side === "n" ? y1 : side === "s" ? y0 : side === "e" ? x1 : x0, lo = vert ? y0 : x0, hi = vert ? y1 : x1;
@@ -346,6 +348,7 @@ export function floorsSVG(m, rooms, { px = 10, cls = "pe-floor", uid = "gf" } = 
   const used = new Map(), rects = [];
   for (const r of rooms) {
     const f = finishOf(m, r.name); if (!used.has(f.gulv)) used.set(f.gulv, floorPattern(`${uid}-${f.gulv}`, f.G, px));
+    if (r.poly) { rects.push(`<polygon class="${cls}" data-gulv="${f.gulv}" points="${forskyd(r.poly, 40).map((p) => `${p[0].toFixed(0)},${(-p[1]).toFixed(0)}`).join(" ")}" fill="url(#${uid}-${f.gulv})"/>`); continue; }
     for (const q of r.rects?.length ? r.rects : [{ x0: r.bbox.x0 - 25, y0: r.bbox.y0 - 25, x1: r.bbox.x1 + 25, y1: r.bbox.y1 + 25 }])
       rects.push(`<rect class="${cls}" data-gulv="${f.gulv}" x="${q.x0 - 40}" y="${-(q.y1 + 40)}" width="${q.x1 - q.x0 + 80}" height="${q.y1 - q.y0 + 80}" fill="url(#${uid}-${f.gulv})"/>`);
   }
@@ -365,4 +368,15 @@ export function describeFinish(m, rooms = roomsOf(m)) {
   if (!rooms.length) return "";
   const fit = roomFit(m, rooms);
   return `Indretning (stil: ${STILE[stilOf(m)].navn}): ` + rooms.map((r) => { const f = finishOf(m, r.name), q = fit[r.name]; return `${r.name}: gulv ${lc(f.G.navn)}, væg ${lc(f.V.navn)}${q && q.status !== "ok" && q.status !== "tom" ? `, ${lc(q.tekst)}` : ""}`; }).join("; ") + ".";
+}
+/** Vægfladerne i et rum med skrå vægge. Lige vægge gives som altid (side n/s/e/w); skrå gives som { side: "skraa", p, u, n, a, b, z0, z1 } – punkt, retning og normal ind i rummet. */
+function polySkins(m, P, H) {
+  const out = [], n = P.length;
+  for (let i = 0; i < n; i++) {
+    const A = P[i], B = P[(i + 1) % n], l = Math.hypot(B[0] - A[0], B[1] - A[1]); if (l < 150) continue; const u = [(B[0] - A[0]) / l, (B[1] - A[1]) / l], ind = [-u[1], u[0]], huller = [];
+    for (const w of m.walls || []) { const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1); if (L < 1) continue; const v = [(w.x2 - w.x1) / L, (w.y2 - w.y1) / L], t = (w.thickness || (w.type === "int" ? 108 : 300)) / 2; if (Math.abs(u[0] * v[1] - u[1] * v[0]) > 0.02) continue; const d = (w.x1 - A[0]) * ind[0] + (w.y1 - A[1]) * ind[1]; if (d > 20 || d < -t - 40) continue; for (const o of w.openings || []) { const s = (w.x1 + v[0] * o.pos - A[0]) * u[0] + (w.y1 + v[1] * o.pos - A[1]) * u[1], z0 = o.type === "door" ? 0 : (o.sill ?? 900); if (s + o.width / 2 > 0 && s - o.width / 2 < l) huller.push({ a: s - o.width / 2, b: s + o.width / 2, z0, z1: Math.min(H, z0 + (o.height || (o.type === "door" ? 2100 : 1200))) }); } }
+    const lige = Math.abs(u[0]) > 0.9999 || Math.abs(u[1]) > 0.9999, add = (a, b, z0, z1) => { if (b - a < 20 || z1 - z0 < 20) return; if (!lige) return out.push({ side: "skraa", p: [A[0] + ind[0] * 6, A[1] + ind[1] * 6], u, n: ind, a, b, z0, z1 }); const v = Math.abs(u[1]) > 0.5, k = v ? 1 : 0, s = Math.sign(u[k]), e = [A[k] + s * a, A[k] + s * b]; out.push({ side: v ? (ind[0] < 0 ? "e" : "w") : ind[1] < 0 ? "n" : "s", fast: A[1 - k] + ind[1 - k] * 6, a: Math.min(...e), b: Math.max(...e), z0, z1 }); };
+    let cur = 0; for (const h of huller.sort((p, q) => p.a - q.a)) { const a = Math.max(cur, h.a), b = Math.min(l, h.b); if (b <= a) continue; add(cur, a, 0, H); add(a, b, 0, h.z0); add(a, b, h.z1, H); cur = b; } add(cur, l, 0, H);
+  }
+  return out;
 }

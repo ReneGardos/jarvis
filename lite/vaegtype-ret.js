@@ -74,7 +74,7 @@ export function retType(m, id, t) {
 }
 
 // ---------------- Tegn med en type ----------------
-export function tegnVaeg(m, p0, p1, type, t) { const n = E.addWall(m, p0, p1, type, t ? typeTykkelse(t) : undefined); if (t) n.walls[n.walls.length - 1].vt = gemType(n, t); return n; }
+export function tegnVaeg(m, p0, p1, type, t, fri = false) { const n = E.addWall(m, p0, p1, type, t ? typeTykkelse(t) : undefined, fri); if (t) n.walls[n.walls.length - 1].vt = gemType(n, t); return n; }
 /** Fire vægge. linje: hvad målene gælder – "midte", "ude" (udvendige mål) eller "inde" (indvendige mål). */
 export function tegnFirkant(m, a, b, type, t, linje = "midte", tyk) {
   const T = t ? typeTykkelse(t) : tyk || (type === "int" ? 108 : 300), k = linje === "ude" ? -T / 2 : linje === "inde" ? T / 2 : 0; const x0 = Math.min(a[0], b[0]) - k, x1 = Math.max(a[0], b[0]) + k, y0 = Math.min(a[1], b[1]) - k, y1 = Math.max(a[1], b[1]) + k;

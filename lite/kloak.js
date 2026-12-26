@@ -4,7 +4,9 @@
 // Alle ledninger har dimension, fald, længde og bundkoter (gulv = 0,00). Bruges når kommunens kloaktegning ikke er hentet.
 // Rene funktioner. Mål i mm, lokale koordinater som planen.
 import { outerBox } from "./cad-plan.js";
-import { dk, esc, forskyd, iPoly, laengde, naermestKant, omrids, polyAreal, ringSti, rumAf, sanitet, streg, underlag } from "./inst-grund.js";
+import { floorsOf } from "./cad.js";
+import { levelName, levelView } from "./levels.js";
+import { iRum, dk, esc, forskyd, iPoly, laengde, naermestKant, omrids, polyAreal, ringSti, rumAf, sanitet, streg, underlag } from "./inst-grund.js";
 
 const r10 = (v) => Math.round(v / 10) * 10, pt = (x, y) => [r10(x), r10(y)], r2 = (v) => Math.round(v * 100) / 100;
 export const FALD = { spildevand: 20, regnvand: 10 };   // ‰ – mindste fald for Ø110 i jord
@@ -58,7 +60,11 @@ export function sewerProposal(m, { regn = "faskine", draen = false, faskinePos =
   let toSkel = g?.length >= 3 ? rayToPoly(rb, n, g) : null; if (toSkel == null || toSkel > 40000) toSkel = 6000;
   const ud = Math.max(600, toSkel - 1000), sk = pt(rb[0] + n[0] * ud, rb[1] + n[1] * ud), stik = { x: r10(rb[0] + n[0] * toSkel), y: r10(rb[1] + n[1] * toSkel) };
   // Afløb i bygningen: sanitet pr. vådt rum → grenledninger til en stamme, der går vinkelret ud gennem nærmeste ydervæg
-  const san = sanitet(m).filter((q) => q.afl), rum = rumAf(m), grupper = [];
+  const san = sanitet(m).filter((q) => q.afl), rum = rumAf(m), grupper = [], faldst = [];
+  // Etagerne over stuen: afløbene i hvert vådt rum samles i en faldstamme, der går ned gennem stueplanet og føres op over tag som udluftning
+  for (let e = 1; e < floorsOf(m); e++) { let mv; try { mv = levelView(m, e); } catch { continue; } if (!mv?.walls?.length) continue; const S2 = sanitet(mv).filter((q) => q.afl);
+    for (const r of rumAf(mv)) { const her = S2.filter((q) => q.rum === r.name && iRum(r, q.x, q.y, 50)); if (!her.length) continue; const a = her.find((q) => q.type === "wc") || her[0], gr = rum.find((x) => iRum(x, a.x, a.y)); if (!gr) continue;
+      san.push({ type: "fs", kort: "FS", navn: `Faldstamme fra ${levelName(e)} (${r.name})`, x: a.x, y: a.y, rum: gr.name, afl: 110, qs: r2(her.reduce((p, q) => p + q.qs, 0)), antal: her.length, etage: e }); faldst.push({ x: a.x, y: a.y }); } }
   const saet = [];
   for (const r of rum) { const S = san.filter((q) => q.rum === r.name && q.x >= r.bbox.x0 - 50 && q.x <= r.bbox.x1 + 50 && q.y >= r.bbox.y0 - 50 && q.y <= r.bbox.y1 + 50); if (!S.length) continue; const anker = S.find((q) => q.type === "wc") || S[0], k = naermestKant(O, [anker.x, anker.y]); saet.push({ navn: r.name, S, k, wc: anker.type === "wc" }); }
   // våde rum, der går ud samme sted i samme væg, deler stamme
@@ -87,7 +93,7 @@ export function sewerProposal(m, { regn = "faskine", draen = false, faskinePos =
   ledninger.push({ type: "spildevand", pts: [rb, sk, [stik.x, stik.y]], dim: "Ø110", fald: `${FALD.spildevand} ‰`, note: "Stikledning", bk: [r2(bkR), bkStik] });
   let gi = 0; for (const q of san.filter((x) => x.type === "ga")) broende.push({ x: q.x, y: q.y, type: "gulvafloeb", nr: `G${++gi}` });
   // Udluftning over tag: ved den stamme, der ligger længst fra rensebrønden
-  const oeverst = [...grupper].sort((a, b) => b.len + b.inde - (a.len + a.inde))[0]; if (oeverst) udluft.push({ x: oeverst.ende[0], y: oeverst.ende[1] });
+  const oeverst = [...grupper].sort((a, b) => b.len + b.inde - (a.len + a.inde))[0]; if (faldst.length) udluft.push(...faldst); else if (oeverst) udluft.push({ x: oeverst.ende[0], y: oeverst.ende[1] });
   if (KOTE.terraen - bkS > 2.2) advarsler.push(`Skelbrønden bliver ${dk(KOTE.terraen - bkS, 2)} m dyb. Tjek stikkets kote hos forsyningen – måske skal rensebrønden flyttes tættere på de våde rum.`);
 
   // Regnvand: tagnedløb i husets udadvendte hjørner → tagbrønde → faskine i haven eller regnvandsstik ved vejen
@@ -178,7 +184,7 @@ export function kloakPlanSVG(m, { title = "Kloakplan", project = "", felt = true
   const lx = maxX + pad * 0.7, kolB = fs * 17; let ly = Y(maxY) + fs * 0.3; const leg = [], H = (t) => { ly += fs * 1.7; leg.push(`<text x="${lx}" y="${ly}" font-size="${fs * 0.8}" font-weight="700" fill="#111">${esc(t)}</text>`); }, R = (t, o = {}) => { ly += fs * (o.h || 1.0); leg.push(`<text x="${lx + (o.x || 0)}" y="${ly}" font-size="${fs * 0.56}" fill="#222"${o.b ? ' font-weight="700"' : ""}>${esc(t)}</text>`); };
   ly -= fs * 0.9; H("Signaturer");
   for (const t of [...new Set((k?.ledninger || []).map((l) => l.type))]) { ly += fs * 1.15; const st = STYLE[t] || STYLE.spildevand; leg.push(`<line x1="${lx}" y1="${ly - fs * 0.22}" x2="${lx + fs * 2}" y2="${ly - fs * 0.22}" stroke="${st.c}" stroke-width="${lw * 2.6}"${st.dash ? ` stroke-dasharray="${st.dash.split(" ").map((v) => +v * lw).join(" ")}"` : ""}/><text x="${lx + fs * 2.5}" y="${ly}" font-size="${fs * 0.58}" fill="#222">${st.navn}${t === "spildevand" && k?.gennem ? " (tynd = gren under gulv)" : ""}</text>`); }
-  if (k?.gennem?.length) { R("Rude = gennemføring i fundament. U = udluftning over tag", { h: 1.25 }); R("Punkt = afløb: WC, HV håndvask, BK badekar, KV køkkenvask,"); R("OM opvask, VM vaskemaskine. G = gulvafløb"); R("BK = bundkote, DK = dækselkote. Gulv i stuen = ±0,00"); }
+  if (k?.gennem?.length) { R("Rude = gennemføring i fundament. U = udluftning over tag", { h: 1.25 }); R("Punkt = afløb: WC, HV håndvask, BK badekar, KV køkkenvask,"); R("OM opvask, VM vaskemaskine. G = gulvafløb. FS = faldstamme fra etagen over"); R("BK = bundkote, DK = dækselkote. Gulv i stuen = ±0,00"); }
   H("Brønde");
   const kol = [0, fs * 2.2, fs * 9.6, fs * 12.2, fs * 14.8]; ly += fs * 1.0; ["Nr.", "Type", "DK", "BK", "Dybde"].forEach((t, i) => leg.push(`<text x="${lx + kol[i]}" y="${ly}" font-size="${fs * 0.52}" font-weight="700" fill="#444">${t}</text>`));
   for (const b of (k?.broende || []).filter((x) => x.type !== "gulvafloeb").slice(0, 16)) { ly += fs * 0.95; [b.nr || "", b.type === "faskine" && k.faskine ? `Faskine ${dk(k.faskine.vol)} m³` : WELLS[b.type] || b.type, kt(b.dk), kt(b.bk), b.dk != null && b.bk != null ? dk(b.dk - b.bk, 2) : "–"].forEach((t, i) => leg.push(`<text x="${lx + kol[i]}" y="${ly}" font-size="${fs * 0.54}" fill="#222"${i ? "" : ' font-weight="700"'}>${esc(t)}</text>`)); }
