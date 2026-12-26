@@ -228,6 +228,9 @@ async def report(aid: int, body: ResultIn, x_device_token: str | None = Header(d
             from app.services import network as nw          # en søgning fra appen opdaterer også enhedsregistret
             b = await s.get(Device, d.id)
             await nw.sync_registry(s, b, body.result["devices"], full=True, network=body.result.get("network"))
+        if a.action == "remote_start":                       # kunne skærmen ikke vises, skal appen sige hvorfor – ikke vente for evigt
+            from app.api.routes.remote import started
+            await started(s, d.id, a, body.ok, body.error)
         if a.action == "file_put":                           # filen er lagt – indholdet skal ikke ligge i databasen
             a.args = {k: v for k, v in (a.args or {}).items() if k != "data"}
         old = datetime.now(timezone.utc) - timedelta(days=dv.KEEP_DAYS)

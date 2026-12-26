@@ -96,6 +96,49 @@ export function raekke(m, id, antal, dx, dy = 0) { const e = findE(m, id); antal
 /** Skalér om midten. */
 export const skaler = (m, id, f) => { if (!(f > 0.01 && f < 100)) throw new Error("Faktoren skal være et tal over 0."); return med(m, id, (e) => { const b = boks(e), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, g = ([x, y]) => [r0(cx + (x - cx) * f), r0(cy + (y - cy) * f)]; e.pts = e.pts.map(g); if (e.flader) e.flader = e.flader.map((l) => l.map(g)); if (e.r) e.r = Math.max(5, r0(e.r * f)); }); };
 
+// ---------------- Trim, forlæng og hjørne (TRIM, EXTEND og FILLET i AutoCAD) ----------------
+/** Alle kanter, man kan klippe mod eller forlænge hen til: det, der er tegnet, og væggenes sider og ender. */
+function kanter(m, undtagen) {
+  const S = [];
+  for (const e of synlige(m)) { if (e.id === undtagen || e.k === "note" || e.k === "vinkel") continue; const L = e.k === "cirkel" ? [Array.from({ length: 65 }, (_, i) => [e.pts[0][0] + e.r * Math.cos((i * Math.PI) / 32), e.pts[0][1] + e.r * Math.sin((i * Math.PI) / 32)])] : kontur(e); for (const l of L) for (let i = 1; i < l.length; i++) S.push([l[i - 1], l[i]]); }
+  for (const w of m.walls || []) { const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1); if (L < 1) continue; const t = (w.thickness || 100) / 2, nx = (-(w.y2 - w.y1) / L) * t, ny = ((w.x2 - w.x1) / L) * t, H = [[w.x1 + nx, w.y1 + ny], [w.x2 + nx, w.y2 + ny], [w.x2 - nx, w.y2 - ny], [w.x1 - nx, w.y1 - ny]]; for (let i = 0; i < 4; i++) S.push([H[i], H[(i + 1) % 4]]); }
+  return S;
+}
+/** Hvor på a→b (0 = a, 1 = b, også uden for) krydser linjen stykket c–d? null, når de ikke mødes. */
+const kryds = (a, b, c, d, helt = false) => { const rx = b[0] - a[0], ry = b[1] - a[1], sx = d[0] - c[0], sy = d[1] - c[1], k = rx * sy - ry * sx; if (Math.abs(k) < 1e-9) return null; const u = ((c[0] - a[0]) * ry - (c[1] - a[1]) * rx) / k; return helt || (u >= -1e-6 && u <= 1 + 1e-6) ? ((c[0] - a[0]) * sy - (c[1] - a[1]) * sx) / k : null; };
+const laengde = (L) => L.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - L[i][0], p[1] - L[i][1]), 0);
+/** Klip det stykke væk, der blev trykket på (p), mellem de nærmeste kryds med andre streger og vægge. */
+export function trim(m, id, p) {
+  const e = findE(m, id); if (laast(m, id)) throw new Error("Laget er låst."); if (e.k !== "linje" && e.k !== "rekt") throw new Error("Trim virker på linjer og firkanter.");
+  const P = e.k === "rekt" ? kontur(e)[0] : e.pts, n1 = P.length - 1, lukket = P.length > 3 && Math.hypot(P[0][0] - P[n1][0], P[0][1] - P[n1][1]) < 1, K = kanter(m, id), G = [];
+  let g0 = 0, bedst = Infinity; for (let i = 0; i < n1; i++) { const a = P[i], b = P[i + 1], L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / L2)), d = Math.hypot(a[0] + (b[0] - a[0]) * t - p[0], a[1] + (b[1] - a[1]) * t - p[1]); if (d < bedst) { bedst = d; g0 = i + t; }
+    for (const [c, d2] of K) { const t2 = kryds(a, b, c, d2); if (t2 !== null && t2 >= -1e-6 && t2 <= 1 + 1e-6) G.push(i + Math.max(0, Math.min(1, t2))); } }
+  const under = G.filter((g) => g < g0 - 1e-4), over = G.filter((g) => g > g0 + 1e-4); let lo = under.length ? Math.max(...under) : null, hi = over.length ? Math.min(...over) : null;
+  if (lo === null && hi === null) throw new Error("Stregen krydser ikke noget her – brug Slet for at fjerne den helt.");
+  const pkt = (g) => { const i = Math.min(n1 - 1, Math.floor(g)), t = g - i; return [P[i][0] + (P[i + 1][0] - P[i][0]) * t, P[i][1] + (P[i + 1][1] - P[i][1]) * t]; };
+  const del = (g1, g2) => { const ud = [pkt(g1)]; for (let i = Math.floor(g1) + 1; i < g2; i++) ud.push(P[i]); ud.push(pkt(g2)); return ud.filter((q, i) => !i || Math.hypot(q[0] - ud[i - 1][0], q[1] - ud[i - 1][1]) > 0.5); };
+  let dele; if (lukket) { if (G.length < 2 || (lo === null && hi === null)) throw new Error("En lukket figur skal krydses to steder for at kunne klippes."); if (lo === null) lo = Math.max(...G); if (hi === null) hi = Math.min(...G); if (Math.abs(hi - lo) < 1e-4) throw new Error("En lukket figur skal krydses to steder for at kunne klippes."); dele = [hi > lo ? [...del(hi, n1), ...del(0, lo).slice(1)] : del(hi, lo)]; }
+  else dele = [lo !== null ? del(0, lo) : null, hi !== null ? del(hi, n1) : null];
+  dele = dele.filter((L) => L && L.length >= 2 && laengde(L) > 5);
+  const n = clone(m), i = n.detalje.findIndex((q) => q.id === id), { flader, r, ...rest } = n.detalje[i]; void flader; void r;
+  n.detalje.splice(i, 1, ...dele.map((L, j) => ({ ...clone(rest), k: "linje", id: j ? uid() : id, pts: L.map((q) => q.map(r0)) }))); return n;
+}
+/** Forlæng den ende, der er nærmest p, lige ud til det første, den rammer. */
+export function forlaengTil(m, id, p) {
+  const e = findE(m, id); if (e.k !== "linje") throw new Error("Forlæng virker på linjer."); const P = e.pts, sidst = Math.hypot(p[0] - P[0][0], p[1] - P[0][1]) > Math.hypot(p[0] - P[P.length - 1][0], p[1] - P[P.length - 1][1]), a = sidst ? P[P.length - 2] : P[1], b = sidst ? P[P.length - 1] : P[0];
+  let t = Infinity; for (const [c, d] of kanter(m, id)) { const q = kryds(a, b, c, d); if (q !== null && q > 1 + 1e-6 && q < t) t = q; } if (!(t < Infinity)) throw new Error("Der er ikke noget at forlænge hen til i den retning.");
+  return med(m, id, (x) => { x.pts[sidst ? x.pts.length - 1 : 0] = [r0(a[0] + (b[0] - a[0]) * t), r0(a[1] + (b[1] - a[1]) * t)]; });
+}
+/** Hjørne: to linjer forlænges eller klippes, så de mødes i ét punkt. p1 og p2 er, hvor der blev trykket (vælger enden på linjer med flere knæk). */
+export function hjoerne(m, id1, id2, p1, p2) {
+  if (id1 === id2) throw new Error("Tryk på to forskellige streger."); const e1 = findE(m, id1), e2 = findE(m, id2); if (e1.k !== "linje" || e2.k !== "linje") throw new Error("Hjørne virker på to linjer.");
+  const ende = (e, p) => { const P = e.pts, n = P.length - 1; if (n === 1) return null; return Math.hypot(p[0] - P[0][0], p[1] - P[0][1]) > Math.hypot(p[0] - P[n][0], p[1] - P[n][1]); };
+  const seg = (e, s) => (s ? [e.pts[e.pts.length - 2], e.pts[e.pts.length - 1]] : [e.pts[1], e.pts[0]]), s1 = ende(e1, p1 || e1.pts[0]), s2 = ende(e2, p2 || e2.pts[0]), [a, b] = seg(e1, !!s1), [c, d] = seg(e2, !!s2), t = kryds(a, b, c, d, true);
+  if (t === null) throw new Error("De to streger er parallelle og mødes aldrig."); const X = [r0(a[0] + (b[0] - a[0]) * t), r0(a[1] + (b[1] - a[1]) * t)];
+  const saet = (x, s) => { const P = x.pts, n = P.length - 1, sidst = s === null ? Math.hypot(X[0] - P[0][0], X[1] - P[0][1]) > Math.hypot(X[0] - P[n][0], X[1] - P[n][1]) : s; P[sidst ? n : 0] = X; };
+  return med(med(m, id1, (x) => saet(x, s1)), id2, (x) => saet(x, s2));
+}
+
 // ---------------- Revisioner (som i Revit): bogstav, dato og hvad der er ændret ----------------
 export function nyRev(m, tekst = "", dato = new Date()) { const n = clone(m); if ((n.rev || []).length >= 26) throw new Error("Der er ikke flere bogstaver."); const b = String.fromCharCode(65 + (n.rev || []).length); (n.rev ||= []).push({ b, dato: dato.toISOString().slice(0, 10), tekst: String(tekst).slice(0, 120) }); return { m: n, b }; }
 export const retRev = (m, b, tekst) => ({ ...clone(m), rev: (m.rev || []).map((r) => (r.b === b ? { ...r, tekst: String(tekst).slice(0, 120) } : r)) });
