@@ -8,7 +8,7 @@ import hmac
 import logging
 import os
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Query
 
 from app.core.config import get_settings
 
@@ -168,11 +168,12 @@ async def selfdev_step(authorization: str | None = Header(default=None)):
 
 
 @router.api_route("/selftest-selfdev", methods=["GET", "POST"])
-async def selftest_selfdev(what: Literal["aendring", "import", "udgiv"] = "aendring", authorization: str | None = Header(default=None)):
+async def selftest_selfdev(what: Literal["aendring", "import", "logik", "udgiv"] = "aendring",
+                           model: str = Query(default="", pattern=r"^[a-z0-9./-]{0,40}$"), authorization: str | None = Header(default=None)):
     """Prøver selvudviklingen mod rigtig GitHub og rigtig AI med faste, harmløse opgaver (se selfdev.SELFTESTS)."""
     await _guard(authorization)
     from app.db.tenant import user_session
     from app.services import selfdev
     factory, uid = await _owner_db()
     async with user_session(factory, uid) as db:
-        return await selfdev.selftest(db, what)
+        return await selfdev.selftest(db, what, model)

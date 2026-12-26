@@ -40,6 +40,7 @@ log = logging.getLogger("jarvis.selfdev")
 _started: ContextVar[float] = ContextVar("selfdev_started", default=0.0)
 _notes: ContextVar[str] = ContextVar("selfdev_notes", default="")           # erfaringer fra tidligere forsøg (selvkørslen)
 _slow: ContextVar[set | None] = ContextVar("selfdev_slow", default=None)     # modeller, der var for langsomme i denne omgang
+_only: ContextVar[str] = ContextVar("selfdev_only", default="")              # selvtest: brug kun modeller, hvis navn/adresse rummer dette
 _used: ContextVar[list | None] = ContextVar("selfdev_used", default=None)   # hvilke modeller svarede faktisk
 MAX_ATTACH = 8
 MAX_BINARY = 3_000_000
@@ -403,6 +404,51 @@ def merge3(base: str, ours: str, theirs: str) -> str | None:
     return "".join(out + b[pos:])
 
 
+NVIDIA_URL = "https://integrate.api.nvidia.com/v1"
+# Hvilke af NVIDIAs gratis modeller er bedst til kode? Bedste først; kataloget skifter, så der matches på dele af navnet.
+NVIDIA_PREFER = ("qwen3-coder", "kimi-k2", "deepseek-v3", "glm-4", "nemotron-3-ultra", "qwen3", "gpt-oss-120b", "llama-3.3-70b")
+NVIDIA_FALLBACK = ["qwen/qwen3-coder-480b-a35b-instruct", "openai/gpt-oss-120b"]
+_NOT_CHAT = ("embed", "rerank", "guard", "safety", "vision", "-vl", "whisper", "tts", "ocr", "clip", "parakeet")
+_nv: dict = {"at": 0.0, "key": "", "ids": []}
+
+
+def pick_nvidia(ids: list[str], limit: int = 3) -> list[str]:
+    """De bedste kodemodeller i NVIDIAs katalog lige nu (højst én pr. familie, bedste familie først)."""
+    out: list[str] = []
+    chat = sorted(i for i in ids if isinstance(i, str) and not any(x in i.lower() for x in _NOT_CHAT))
+    for fam in NVIDIA_PREFER:
+        hit = next((i for i in reversed(chat) if fam in i.lower() and i not in out), None)     # nyeste/største navn i familien
+        if hit:
+            out.append(hit)
+    return out[:limit]
+
+
+async def _nvidia_ids(key: str) -> list[str]:
+    import httpx
+    async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=6.0)) as c:
+        r = await c.get(f"{NVIDIA_URL}/models", headers={"Authorization": f"Bearer {key}"})
+        r.raise_for_status()
+        return [m.get("id") for m in r.json().get("data", [])]
+
+
+async def _nvidia_specs(db) -> list:
+    """NVIDIAs gratis modeller som ekstra hjerner til selvudviklingen – kun hvis René har lagt en NVIDIA-nøgle ind.
+    Går uden om registret med vilje: tjenesten er gratis, men kun til udvikling, så resten af Jarvis må ikke bruge den."""
+    key = await secret(db, "nvidia_api_key")
+    if not key:
+        return []
+    if _nv["key"] != key or time.time() - _nv["at"] > 6 * 3600:
+        try:
+            ids = pick_nvidia(await _nvidia_ids(key))
+        except Exception as e:  # noqa: BLE001
+            log.warning("selfdev: kunne ikke hente NVIDIAs modelliste: %s", str(e)[:120])
+            ids = []
+        _nv.update(at=time.time(), key=key, ids=ids or NVIDIA_FALLBACK)
+    from app.llm.base import ModelSpec
+    return [ModelSpec(provider="openai_compatible", model=m, tier="cloud", context_window=128_000, cost_out=10.0 - n,
+                      capabilities=["chat", "code"], base_url=NVIDIA_URL, api_key=key, free=True) for n, m in enumerate(_nv["ids"])]
+
+
 def model_room(spec) -> int:
     """Hvor mange tegn kan modellen få på én gang – på det gratis niveau? (Groq: kun ca. 8.000 tokens i minuttet.)"""
     host = (getattr(spec, "base_url", "") or "").lower()
@@ -420,6 +466,8 @@ def model_order(specs: list) -> list:
         name = f"{getattr(s, 'provider', '')} {getattr(s, 'model', '')}".lower()
         if "anthropic" in name:
             r = 0
+        elif "nvidia.com" in (getattr(s, "base_url", "") or ""):
+            r = 0.5                                     # store åbne kodemodeller, gratis og uden lille døgnloft
         elif "gemini" in name and "lite" not in name:
             r = 1
         elif "code" in (getattr(s, "capabilities", None) or []) and model_room(s) >= 60_000:
@@ -590,7 +638,11 @@ async def _models(db) -> list:
     from app.llm.registry import registry
     specs = await registry.specs(db)
     avail = await registry.available(specs)
-    ready = model_order([s for s in specs if f"{s.provider}:{s.model}" in avail])
+    now = time.time()
+    extra = [s for s in await _nvidia_specs(db) if registry._cool.get(f"{s.provider}:{s.model}", 0) <= now]
+    ready = model_order([*extra, *(s for s in specs if f"{s.provider}:{s.model}" in avail)])
+    if _only.get():                                      # selvtest: mål én udbyder ad gangen
+        ready = [s for s in ready if _only.get() in f"{s.model} {s.base_url}".lower()]
     if not ready:
         wait = registry.soonest()
         if wait:
@@ -646,7 +698,7 @@ async def _ai_json(db, spec, messages: list[dict], max_tokens: int, *, strong: b
             break
         kw = {"effort": e} if (e := effort_for(s, left)) else {}
         # Den stærke gratis model svarer ofte meget langsomt: den får et kort forsøg, og resten af tiden går til den næste
-        cap = 60.0 if scarce(s) else 170.0
+        cap = 60.0 if scarce(s) else 110.0 if "nvidia.com" in (s.base_url or "") and n < len(order) - 1 else 170.0
         try:
             for busy in range(6):
                 t0 = time.monotonic()
@@ -1212,19 +1264,25 @@ SELFTESTS = {
                  "'Selvtest af udvikling' og åbner siden dev. Ret kun lite/app.js."),
     "import": ("Hent funktionen clsx fra https://github.com/lukeed/clsx og læg den i en ny fil lite/clsx.js som en eksporteret "
                "funktion. Skriv en lille test i lite/tests/clsx.test.js. Ret ikke andre filer."),
+    "logik": ("Lav en ny fil lite/uge.js med en ren, eksporteret funktion isoUge(dato), der giver ISO 8601-ugenummeret (1-53) for en "
+              "Date, og en eksporteret funktion ugeTekst(dato), der giver fx 'Uge 52 · 21.-27. dec.' (mandag til søndag, danske "
+              "månedsforkortelser, og begge måneder når ugen går over et månedsskifte). Skriv lite/tests/uge.test.js med mindst seks "
+              "tilfælde, også årsskifter (29/12-2025 er uge 1, 1/1-2027 er uge 53). Ret ikke andre filer."),
     "udgiv": ("I kommandopaletten i lite/app.js findes punktet 'Indstillinger'. Tilføj et nyt punkt lige efter det, der hedder "
               "'Udvikling: få Jarvis til at ændre sig selv' og åbner siden dev. Ret kun lite/app.js."),
 }
 
 
-async def selftest(db, what: str = "aendring") -> dict:
+async def selftest(db, what: str = "aendring", model: str = "") -> dict:
     """Hele vejen mod rigtig GitHub og rigtig AI med faste opgaver.
     aendring/import: gren → ændring → pull request → luk (main røres ikke).
     udgiv: første kald laver ændringen, næste kald udgiver den, når testene er grønne."""
     from app.db.models import Setting
     out: dict = {"ok": False, "what": what}
     t0 = time.monotonic()
+    _only.set(model.lower())
     try:
+        out["models"] = [m.model for m in await _models(db)][:6]
         row = await db.get(Setting, "selfdev_selftest") if what == "udgiv" else None
         if row and (row.value or {}).get("branch"):
             b = row.value["branch"]
@@ -1242,11 +1300,11 @@ async def selftest(db, what: str = "aendring") -> dict:
             return out
         r = await start(db, SELFTESTS[what])
         out.update(branch=r.get("branch"), pr=r.get("pr"), changed=r.get("changed"), summary=(r.get("summary") or "")[:300],
-                   sources=r.get("sources"), question=r.get("question"), s=round(time.monotonic() - t0, 1))
+                   sources=r.get("sources"), question=r.get("question"), model=r.get("model"), s=round(time.monotonic() - t0, 1))
         if r.get("branch"):
             s = await session(db, r["branch"])
-            out["diff"] = {f["path"]: f["patch"][:600] for f in s["files"]}
-            want = {"import": {"lite/clsx.js", "THIRD_PARTY_NOTICES.md"}}.get(what, {"lite/app.js"})
+            out["diff"] = {f["path"]: f["patch"][:600 if f["path"] in ("lite/sw.js", "lite/app.js") else 3000] for f in s["files"]}
+            want = {"import": {"lite/clsx.js", "THIRD_PARTY_NOTICES.md"}, "logik": {"lite/uge.js", "lite/tests/uge.test.js"}}.get(what, {"lite/app.js"})
             out["ok"] = want <= set(r.get("changed") or [])
             if what == "udgiv" and out["ok"]:
                 row = row or Setting(key="selfdev_selftest", value={})
