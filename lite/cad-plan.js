@@ -147,6 +147,16 @@ export function dimChains(m) {
   return out;
 }
 
+/** Hvor en væg begynder og slutter i planen, målt fra dens første punkt: ydervægge når ud om hjørnet, indervægge stopper ved ydervæggens inderside. */
+export function vaegEnder(m, w, g = wallGeom(w), ydre = (m.walls || []).filter((q) => q.type !== "int")) {
+  const t = (w.thickness || 300) / 2; if (w.type !== "int") return [-t, g.len + t];
+  const ende = (x, y, ind) => { let bedst = -t; for (const q of m.walls || []) { if (q === w || q.type !== "int") continue; let h; try { h = wallGeom(q); } catch { continue; } if (Math.abs(h.ux * g.ux + h.uy * g.uy) > 0.2) continue; const d = (x - q.x1) * h.ux + (y - q.y1) * h.uy, T = (q.thickness || 100) / 2, s = ((x - q.x1) * h.nx + (y - q.y1) * h.ny) * Math.sign(h.nx * g.ux * ind + h.ny * g.uy * ind || 1); if (d > T + 60 && d < h.len - T - 60 && Math.abs(s) <= T + t + 5) bedst = Math.max(bedst, -s); }   // møder en anden indervæg: stop midt i den
+    for (const q of ydre) { let h; try { h = wallGeom(q); } catch { continue; } if (Math.abs(h.ux * g.ux + h.uy * g.uy) > 0.2) continue;
+    const d = (x - q.x1) * h.ux + (y - q.y1) * h.uy, T = (q.thickness || 300) / 2; if (d < -T || d > h.len + T) continue;
+    const s = ((x - q.x1) * h.nx + (y - q.y1) * h.ny) * Math.sign(h.nx * g.ux * ind + h.ny * g.uy * ind || 1);   // hvor langt inde fra ydervæggens midte enden allerede ligger
+    if (Math.abs(s) <= T + t + 5) bedst = Math.max(bedst, T - s); } return bedst; };
+  return [ende(w.x1, w.y1, 1), g.len - ende(w.x2, w.y2, -1)];
+}
 /** Linjer, flueben og tekster for målkæderne i modelkoordinater (bruges af editor og tegningsark). */
 export function dimGeometry(m, { gap = 450, first = 700 } = {}) {
   const ob = outerBox(m), lines = [], ticks = [], texts = [];
@@ -182,11 +192,12 @@ const roomTint = (n = "") => (/bad|toilet|wc|bryggers|vask/i.test(n) ? "#e7f0f7"
  * Tegningsark (SVG) i målestok 1:100 på papir: vægge med konstruktionslag, døre med slag, vinduer, rum med navn og m²,
  * målkæder, snitlinjer, nordpil, målestok og titelfelt. width/height sættes i mm, så print i 100 % giver ægte 1:100.
  */
-export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt", scale = 100, sections = [], date = new Date(), ark = false } = {}) {   // ark: kun selve planen – titelfelt og lister ligger på tegningssættets ark
+export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt", scale = 100, sections = [], date = new Date(), ark = false, mst = 50 } = {}) {   // mst: arkets målestok, så målene bliver læselige på papiret. ark: kun selve planen – titelfelt og lister ligger på tegningssættets ark
   if (!m.walls?.length) return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><text x="4" y="20" font-size="6">Ingen vægge</text></svg>`;
   if (m.walls.some((w) => w.naht)) m = { ...m, walls: m.walls.map((w) => (w.naht ? { ...w, type: "ext" } : w)) };   // ydervæg over en lav fløj
-  const ob = outerBox(m), k = Math.max(1, Math.max(ob.w, ob.d) / (ark ? 24000 : 12000));
-  const fs = 190 * Math.max(0.9, k), lw = 12 * Math.max(0.9, k);
+  const ob = outerBox(m), k = ark && mst > 50 ? Math.max(mst / 64, Math.max(ob.w, ob.d) / 24000) : Math.max(1, Math.max(ob.w, ob.d) / (ark ? 24000 : 12000));
+  const kg = ark && mst > 50 ? Math.max(0.82 * (mst / 100), k * 0.52) : Math.max(0.9, k);   // afstande: i 1:100 rykkes målkæderne sammen, mens skriften bliver større
+  const fs = 190 * Math.max(0.9, k), lw = 12 * Math.max(0.9, ark && mst > 50 ? k * 0.8 : k);
   const Y = (y) => -y, P = (p) => `${p[0].toFixed(0)},${Y(p[1]).toFixed(0)}`;
   const parts = [];
   // Rum
@@ -197,16 +208,21 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
   if (m.items?.length) parts.push(`<g fill="none" stroke="#7a7f87">${m.items.map((t) => symbolSVG(t, { sw: lw * 0.75, cls: "sh-item" })).join("")}</g>`);
   // Trappen nedefra: hullet i dækket, stiplet
   if (m.nedefra?.length) parts.push(`<g fill="none" stroke="#7a7f87" stroke-dasharray="${lw * 4} ${lw * 2.5}">${m.nedefra.map((t) => symbolSVG(t, { sw: lw * 0.75, cls: "sh-item" })).join("")}</g>`);
-  // Vægge (massive stykker mellem åbninger)
+  // Vægge (massive stykker mellem åbninger). Først alle kanter, så alle flader: hvor to vægge mødes, forsvinder stregen mellem dem, som på en rigtig plan.
+  // En indervæg stopper ved ydervæggens inderside, så den ikke går ind i isoleringen.
+  const VS = [], ydre = m.walls.filter((w) => w.type !== "int");
   for (const w of m.walls) {
     let g; try { g = wallGeom(w); } catch { continue; }
-    const t = (w.thickness || 300) / 2, pt = (d, o) => [w.x1 + g.ux * d + g.nx * o, w.y1 + g.uy * d + g.ny * o];
+    const t = (w.thickness || 300) / 2, pt = (d, o) => [w.x1 + g.ux * d + g.nx * o, w.y1 + g.uy * d + g.ny * o], [fra, til] = vaegEnder(m, w, g, ydre);
     const ops = [...(w.openings || [])].sort((a, b) => a.pos - b.pos);
-    let cur = -t;
-    const seg = (a, b) => { if (b - a > 1) parts.push(`<polygon points="${[pt(a, t), pt(b, t), pt(b, -t), pt(a, -t)].map(P).join(" ")}" fill="${w.phase === "ny" ? "#d9483b" : m.build ? "#fff" : w.type === "int" ? "#6b6f76" : "#1b1d21"}" stroke="${w.phase === "ny" ? "#9b1c12" : "#1b1d21"}" stroke-width="${lw * (w.type === "int" ? 0.9 : 1.4)}"/>`); };
+    let cur = fra;
+    const seg = (a, b) => { if (b - a > 1) VS.push({ w, p: [pt(a, t), pt(b, t), pt(b, -t), pt(a, -t)].map(P).join(" ") }); };
     for (const o of ops) { seg(cur, o.pos - o.width / 2); cur = o.pos + o.width / 2; }
-    seg(cur, g.len + t);
+    seg(cur, til);
   }
+  VS.sort((a, b) => (a.w.type === "int" ? 0 : 1) - (b.w.type === "int" ? 0 : 1) || (a.w.phase === "ny" ? 1 : 0) - (b.w.phase === "ny" ? 1 : 0));
+  for (const { w, p } of VS) parts.push(`<polygon points="${p}" fill="none" stroke="${w.phase === "ny" ? "#9b1c12" : "#1b1d21"}" stroke-width="${lw * (w.type === "int" ? 1.8 : 2.8)}" stroke-linejoin="miter"/>`);
+  for (const { w, p } of VS) parts.push(`<polygon points="${p}" fill="${w.phase === "ny" ? "#d9483b" : m.build ? "#fff" : w.type === "int" ? "#6b6f76" : "#1b1d21"}"/>`);
   if (m.build) {
     const L = planLayers(m);
     for (const [a, b] of L.hatch) parts.push(`<line x1="${a[0].toFixed(0)}" y1="${Y(a[1]).toFixed(0)}" x2="${b[0].toFixed(0)}" y2="${Y(b[1]).toFixed(0)}" stroke="#b07a5a" stroke-width="${lw * 0.6}"/>`);
@@ -222,22 +238,27 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
   for (const g of L2.doors) parts.push(`<polyline points="${g.map(P).join(" ")}" fill="none" stroke="#1b1d21" stroke-width="${lw * 0.8}" ${g.length > 2 ? `stroke-dasharray="${lw * 3} ${lw * 2}"` : ""}/>`);
   // Rumtekster
   // Rumstempler: nummer, navn, areal og rumhøjde i en ramme
-  rooms.forEach((r, k) => {
-    const small = r.area < 4.5, f1 = small ? fs * 0.8 : fs, bw = Math.max(esc(r.name).length * f1 * 0.62, fs * 0.7 * 0.56 * (14 + String(Math.round(r.area * 10) / 10).length)) + fs * 0.6, bh = f1 * 2.75, x0 = r.lx - bw / 2, y0 = Y(r.ly) - f1 * 1.05;
+  const stempler = rooms.map((r, k) => {
+    const lille = r.area < 4.5, tal = `${String(k + 1).padStart(2, "0")} · ${dk(r.area)} m²`, rh = `RH ${dk((m.wallHeight || 2600) / 1000, 2)}`, rb = Math.max(900, r.bbox.x1 - r.bbox.x0 - 80), bred = (L, f1, f2) => Math.max(String(r.name).length * f1 * 0.62, ...L.map((t) => t.length * f2 * 0.56)) + fs * 0.6;
+    let f1 = lille ? fs * 0.8 : fs, f2 = fs * 0.7, L = [`${tal} · ${rh}`]; if (ark && bred(L, f1, f2) > rb) { L = [tal, rh]; while (bred(L, f1, f2) > rb && f1 > fs * 0.62) { f1 *= 0.94; f2 = Math.max(fs * 0.58, f2 * 0.96); if (f1 <= fs * 0.62) break; } }   // smalt rum: teksten på flere linjer
+    const bw = bred(L, f1, f2), bh = f1 * 1.45 + L.length * f2 * 1.3 + fs * 0.12, y0 = Y(r.ly) - f1 * 1.05; return { r, L, f1, f2, bw, bh, x0: r.lx - bw / 2, y0 };
+  });
+  for (const { r, L, f1, f2, bw, bh, x0, y0 } of stempler) {
     parts.push(`<rect x="${x0.toFixed(0)}" y="${y0.toFixed(0)}" width="${bw.toFixed(0)}" height="${bh.toFixed(0)}" fill="#fff" fill-opacity=".82" stroke="#1b1d21" stroke-width="${(lw * 0.45).toFixed(1)}" rx="${(fs * 0.15).toFixed(0)}"/>`,
       `<text x="${r.lx.toFixed(0)}" y="${Y(r.ly).toFixed(0)}" text-anchor="middle" font-size="${f1.toFixed(0)}" font-weight="600" fill="#1b1d21">${esc(r.name)}</text>`,
       `<line x1="${(x0 + fs * 0.3).toFixed(0)}" y1="${(Y(r.ly) + f1 * 0.38).toFixed(0)}" x2="${(x0 + bw - fs * 0.3).toFixed(0)}" y2="${(Y(r.ly) + f1 * 0.38).toFixed(0)}" stroke="#1b1d21" stroke-width="${(lw * 0.3).toFixed(1)}"/>`,
-      `<text x="${r.lx.toFixed(0)}" y="${(Y(r.ly) + f1 * 1.3).toFixed(0)}" text-anchor="middle" font-size="${(fs * 0.7).toFixed(0)}" fill="#333">${String(k + 1).padStart(2, "0")} · ${dk(r.area)} m² · RH ${dk((m.wallHeight || 2600) / 1000, 2)}</text>`);
-  });
+      ...L.map((t, i) => `<text x="${r.lx.toFixed(0)}" y="${(Y(r.ly) + f1 * 0.4 + f2 * (1.05 + i * 1.25)).toFixed(0)}" text-anchor="middle" font-size="${f2.toFixed(0)}" fill="#333">${t}</text>`));
+  }
   // Målkæder
-  const D = dimGeometry(m, { gap: 520 * Math.max(0.9, k), first: 800 * Math.max(0.9, k) });
+  const D = dimGeometry(m, { gap: 520 * kg, first: (kg < k ? 1120 : 800) * kg });
   for (const [a, b] of D.lines) parts.push(`<line x1="${a[0].toFixed(0)}" y1="${Y(a[1]).toFixed(0)}" x2="${b[0].toFixed(0)}" y2="${Y(b[1]).toFixed(0)}" stroke="#444" stroke-width="${lw * 0.6}"/>`);
   const tk = 90 * Math.max(0.9, k);
   for (const p of D.ticks) parts.push(`<line x1="${(p[0] - tk).toFixed(0)}" y1="${(Y(p[1]) + tk).toFixed(0)}" x2="${(p[0] + tk).toFixed(0)}" y2="${(Y(p[1]) - tk).toFixed(0)}" stroke="#222" stroke-width="${lw}"/>`);
   const snitEnder = sections.flatMap((sec) => { try { return sectionLine(m, sec); } catch { return []; } });
   for (const t of D.texts) {
     if (snitEnder.some((p) => Math.abs(p[0] - t.x) < fs * 2 && Math.abs(p[1] - t.y) < fs * 2)) { if (t.vertical) t.y += fs * 2.6; else t.x += fs * 2.6; }   // snittets bogstav må ikke dække målet
-    const f2 = Math.min(fs * 0.62, Math.max(fs * 0.35, t.len / 4.2));
+    const f2 = Math.min(fs * 0.62, Math.max(fs * (ark ? 0.5 : 0.35), t.len / 4.2));
+    if (ark && String(t.text).length * f2 * 0.56 > t.len) { const n = f2 * 1.15; if (t.vertical) t.x += n; else t.y -= n; }   // smalt felt: målet sættes på den anden side af linjen
     parts.push(t.vertical
       ? `<text x="${(t.x - f2 * 0.35).toFixed(0)}" y="${Y(t.y).toFixed(0)}" font-size="${f2.toFixed(0)}" fill="#222" text-anchor="middle" transform="rotate(-90 ${(t.x - f2 * 0.35).toFixed(0)} ${Y(t.y).toFixed(0)})">${t.text}</text>`
       : `<text x="${t.x.toFixed(0)}" y="${(Y(t.y) - f2 * 0.35).toFixed(0)}" font-size="${f2.toFixed(0)}" fill="#222" text-anchor="middle">${t.text}</text>`);
@@ -253,14 +274,14 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
       `<text x="${mid[0].toFixed(0)}" y="${Y(mid[1]).toFixed(0)}" font-size="${(fs * 0.62).toFixed(0)}" fill="#222" text-anchor="middle" transform="rotate(${(-rot).toFixed(1)} ${mid[0].toFixed(0)} ${Y(mid[1]).toFixed(0)})">${Math.round(L0)}</text>`);
   }
   // Modullinjer (akser) med bobler uden for målkæderne
-  const AX = axesOf(m), axFar = (800 + 520 * 3.2) * Math.max(0.9, k), axR = fs * 0.85;
+  const AX = axesOf(m), axFar = ((kg < k ? 1120 : 800) + 520 * 3.2) * kg + (kg < k ? fs * 0.5 : 0), axR = fs * 0.85;
   const bub = (x, y, t) => `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${axR.toFixed(0)}" fill="#fff" stroke="#556" stroke-width="${(lw * 0.7).toFixed(1)}"/><text x="${x.toFixed(0)}" y="${(y + fs * 0.33).toFixed(0)}" text-anchor="middle" font-size="${(fs * 0.85).toFixed(0)}" font-weight="700" fill="#334">${t}</text>`;
   for (const a of AX.xs) { const y0 = Y(ob.maxY + axFar), y1 = Y(ob.minY - axFar); parts.push(`<line x1="${a.v}" y1="${(y0 + axR).toFixed(0)}" x2="${a.v}" y2="${(y1 - axR).toFixed(0)}" stroke="#778" stroke-width="${(lw * 0.45).toFixed(1)}" stroke-dasharray="${lw * 16} ${lw * 4} ${lw * 3} ${lw * 4}" opacity=".7"/>` + bub(a.v, y0, a.label) + bub(a.v, y1, a.label)); }
   for (const a of AX.ys) { const x0 = ob.minX - axFar, x1 = ob.maxX + axFar; parts.push(`<line x1="${(x0 + axR).toFixed(0)}" y1="${Y(a.v)}" x2="${(x1 - axR).toFixed(0)}" y2="${Y(a.v)}" stroke="#778" stroke-width="${(lw * 0.45).toFixed(1)}" stroke-dasharray="${lw * 16} ${lw * 4} ${lw * 3} ${lw * 4}" opacity=".7"/>` + bub(x0, Y(a.v), a.label) + bub(x1, Y(a.v), a.label)); }
   // Dør- og vinduesmærker
   const OS = openingSchedule(m), tf = fs * 0.62;
   // Et dørmærke må ikke ligge oven på et rumstempel: så sættes det på den anden side af væggen eller lidt langs den
-  const staar = rooms.map((r) => { const f1 = r.area < 4.5 ? fs * 0.8 : fs, bw = Math.max(esc(r.name).length * f1 * 0.62, fs * 0.7 * 0.56 * (14 + String(Math.round(r.area * 10) / 10).length)) + fs * 0.6; return [r.lx - bw / 2, r.ly - f1 * 1.7, r.lx + bw / 2, r.ly + f1 * 1.05]; }), dækker = (x, y) => staar.some((q) => x > q[0] - tf * 1.2 && x < q[2] + tf * 1.2 && y > q[1] - tf * 1.2 && y < q[3] + tf * 1.2);
+  const staar = stempler.map((q) => [q.x0, -(q.y0 + q.bh), q.x0 + q.bw, -q.y0]), dækker = (x, y) => staar.some((q) => x > q[0] - tf * 1.2 && x < q[2] + tf * 1.2 && y > q[1] - tf * 1.2 && y < q[3] + tf * 1.2);
   for (const t of OS.tags) {
     if (t.door && m.walls[t.i]?.type === "int" && dækker(t.x, t.y)) { const w = m.walls[t.i], g = wallGeom(w), o = w.openings[t.j], c = [w.x1 + g.ux * o.pos, w.y1 + g.uy * o.pos], d = [t.x - c[0], t.y - c[1]], l = o.width * 0.32; const P2 = [[c[0] - d[0], c[1] - d[1]], [t.x + g.ux * l, t.y + g.uy * l], [t.x - g.ux * l, t.y - g.uy * l], [c[0] - d[0] + g.ux * l, c[1] - d[1] + g.uy * l], [c[0] - d[0] - g.ux * l, c[1] - d[1] - g.uy * l], c].find((p) => !dækker(p[0], p[1])); if (P2) [t.x, t.y] = P2; }
     const col = t.ny ? "#b42318" : t.door ? "#8a5a00" : "#1f5f99";
@@ -281,9 +302,9 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
   const rowH = fs * 0.95, schRows = ark ? 0 : Math.min(OS.schedule.length, 10), hasNy = !ark && (m.walls || []).some((w) => w.phase === "ny");
   const schH = schRows ? (schRows + 2.6) * rowH + (hasNy ? rowH * 1.6 : 0) : hasNy ? rowH * 2 : 0;
   const dB = m.detalje?.length ? synlige(m).map(detBoks) : [], ud = (v) => (dB.length ? Math.max(0, v) + 600 : 0),   /* plads til det, der er tegnet uden for huset */
-    mL = Math.max(3800 * Math.max(0.9, k), ud(ob.minX - Math.min(...dB.map((b) => b.x0)))), mR = Math.max(3600 * Math.max(0.9, k), ud(Math.max(...dB.map((b) => b.x1)) - ob.maxX)), mT = Math.max(3600 * Math.max(0.9, k), ud(Math.max(...dB.map((b) => b.y1)) - ob.maxY)), mB0 = ark ? axFar + fs * 4.6 : Math.max(4300 * Math.max(0.9, k), axFar + fs * 5.5), mB = mB0 + (schH ? schH + 400 : 0);
+    mL = Math.max(kg < k ? axFar + fs * 2 : 3800 * Math.max(0.9, k), ud(ob.minX - Math.min(...dB.map((b) => b.x0)))), mR = Math.max(kg < k ? axFar + fs * 4.5 : 3600 * Math.max(0.9, k), ud(Math.max(...dB.map((b) => b.x1)) - ob.maxX)), mT = Math.max(kg < k ? axFar + fs * 1.4 : 3600 * Math.max(0.9, k), ud(Math.max(...dB.map((b) => b.y1)) - ob.maxY)), mB0 = ark ? axFar + fs * (kg < k ? 4.1 : 4.6) : Math.max(4300 * Math.max(0.9, k), axFar + fs * 5.5), mB = mB0 + (schH ? schH + 400 : 0);
   const vx = ob.minX - mL, vy = -(ob.maxY + mT), vw = ob.w + mL + mR, vh = ob.d + mT + mB;
-  const na = 450 * Math.max(0.9, k), nx = ob.maxX + mR * 0.55, ny = Y(ob.maxY + mT * 0.45);
+  const na = 450 * Math.max(0.9, k), nx = kg < k ? ob.maxX + mR - na * 1.2 : ob.maxX + mR * 0.55, ny = kg < k ? Y(ob.maxY + mT - na * 2.1) : Y(ob.maxY + mT * 0.45);
   const north = `<g transform="translate(${nx.toFixed(0)} ${ny.toFixed(0)})"><circle r="${na.toFixed(0)}" fill="none" stroke="#222" stroke-width="${lw}"/><path d="M0 ${(-na * 0.85).toFixed(0)} L${(na * 0.38).toFixed(0)} ${(na * 0.55).toFixed(0)} L0 ${(na * 0.25).toFixed(0)} L${(-na * 0.38).toFixed(0)} ${(na * 0.55).toFixed(0)} Z" fill="#222"/><text y="${(-na * 1.15).toFixed(0)}" text-anchor="middle" font-size="${fs.toFixed(0)}" font-weight="700">N</text></g>`;
   const sbY = Y(ob.minY - axFar - fs * 2.6), sb = [];
   for (let i = 0; i < 5; i++) sb.push(`<rect x="${(ob.minX + i * 1000).toFixed(0)}" y="${(sbY - 60).toFixed(0)}" width="1000" height="120" fill="${i % 2 ? "#fff" : "#222"}" stroke="#222" stroke-width="${lw * 0.6}"/>`);
@@ -460,7 +481,7 @@ function facadeRaa(m, side, { title, projekt = false } = {}) {   // projekt: ude
       for (const p of panes) glass(p.x, p.z, p.w, p.h);
       if (ws.bars) for (const p of panes) P.push(`<line x1="${(p.x + p.w / 2).toFixed(0)}" y1="${Y(p.z).toFixed(0)}" x2="${(p.x + p.w / 2).toFixed(0)}" y2="${Y(p.z + p.h).toFixed(0)}" stroke="${frameC}" stroke-width="26"/>`);
       if (ws.opening === "top") P.push(`<path d="M${(x + fr).toFixed(0)} ${Y(z0 + fr).toFixed(0)} L${(x + w / 2).toFixed(0)} ${Y(z0 + h - fr).toFixed(0)} L${(x + w - fr).toFixed(0)} ${Y(z0 + fr).toFixed(0)}" fill="none" stroke="#1d1d1d" stroke-width="6" stroke-dasharray="40 30"/>`);
-      else if (ws.opening === "side") for (const p of panes.filter((q, i) => i % Math.max(1, ws.rows) === ws.rows - 1 || ws.rows === 1)) P.push(`<path d="M${p.x.toFixed(0)} ${Y(p.z + p.h).toFixed(0)} L${(p.x + p.w).toFixed(0)} ${Y(p.z + p.h / 2).toFixed(0)} L${p.x.toFixed(0)} ${Y(p.z).toFixed(0)}" fill="none" stroke="#1d1d1d" stroke-width="5" stroke-dasharray="40 30" opacity=".55"/>`);
+      else if (ws.opening === "side") for (const p of panes.filter((q, i) => i % Math.max(1, ws.rows) === ws.rows - 1 || ws.rows === 1)) P.push(((v) => `<path d="M${(v ? p.x + p.w : p.x).toFixed(0)} ${Y(p.z + p.h).toFixed(0)} L${(v ? p.x : p.x + p.w).toFixed(0)} ${Y(p.z + p.h / 2).toFixed(0)} L${(v ? p.x + p.w : p.x).toFixed(0)} ${Y(p.z).toFixed(0)}" fill="none" stroke="#1d1d1d" stroke-width="5" stroke-dasharray="40 30" opacity=".55"/>`)(p.x + p.w / 2 < x + w / 2 - 5));
       P.push(`<rect x="${(x - 40).toFixed(0)}" y="${Y(z0).toFixed(0)}" width="${w + 80}" height="45" fill="#6d7075" stroke="#1d1d1d" stroke-width="8"/>`);
     }
     }

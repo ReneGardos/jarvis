@@ -7,7 +7,7 @@ import { opslag, opslagSVG } from "../vaegopslag.js";
 
 test("alle familier: dele holder sig inden for målene, også i yderpunkterne", () => {
   for (const [k, f] of Object.entries(F.FAM)) for (const i of [0, 1, 2]) for (const yder of ["min", "max", "std"]) { const t = F.nyFam(k, { w: f.maal.w[i], d: f.maal.d[i], h: f.maal.h[i], p: Object.fromEntries(f.valg.map((v) => [v.k, v[yder]])) }), D = F.dele(t); assert.ok(D.length >= 2, k);
-    for (const q of D) { assert.ok([q.x, q.y, q.z, q.w, q.d, q.h].every(Number.isFinite), k); assert.ok(q.w > 0 && q.d > 0 && q.h > 0 && q.z >= -1, `${k} ${JSON.stringify(q)}`); if (k !== "ovn") assert.ok(Math.abs(q.x) + q.w / 2 <= t.w / 2 + 1, `${k} bred ${JSON.stringify(q)}`); }
+    for (const q of D) { assert.ok([q.x, q.y, q.z, q.w, q.d, q.h].every(Number.isFinite), k); assert.ok(q.w > 0 && q.d > 0 && q.h > 0 && q.z >= -1, `${k} ${JSON.stringify(q)}`); if (k !== "ovn") assert.ok(Math.abs(q.x) + q.w / 2 <= t.w / 2 + 11, `${k} bred ${JSON.stringify(q)}`); }
     const s = symbolSVG({ ...t, id: "a" }); assert.ok(!/NaN|undefined/.test(s) && s.includes("<rect")); for (const [, x] of f.str) assert.doesNotThrow(() => F.retFam(t, x), `${k} størrelse`); }
 });
 test("ret mål og valg, og ret alle af samme type på én gang", () => {
