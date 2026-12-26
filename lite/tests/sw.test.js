@@ -15,7 +15,7 @@ test("service worker: gyldig JavaScript med CACHE og SHELL", () => {
 });
 
 test("service worker: alle filer appen importerer, ligger i SHELL og findes", () => {
-  const shell = [...read("sw.js").matchAll(/const SHELL(?:_MERE)? = (\[[^\]]*\])/gs)].flatMap((m) => JSON.parse(m[1]));
+  const shell = [...read("sw.js").matchAll(/const SHELL(?:_[A-Z]+)? = (\[[^\]]*\])/gs)].flatMap((m) => JSON.parse(m[1]));
   for (const f of shell) if (f !== "./") assert.ok(existsSync(new URL(f, dir)), `SHELL peger på en fil der ikke findes: ${f}`);
   const seen = new Set(), q = ["app.js"];
   while (q.length) {

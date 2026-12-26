@@ -196,17 +196,17 @@ export function renderDocs(mount) {
   const q = cur.q.toLowerCase();
   const list = all.filter((d) => (cur.folder === "*" || (d.folder || "") === cur.folder) && (!q || `${d.title} ${d.subtitle} ${DOC_TYPES[d.type]?.label}`.toLowerCase().includes(q)));
   mount.innerHTML = `<div id="docsPage" class="docs-page">
-    <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0">Dokumenter</h2>
-      <div class="row" style="gap:6px"><input id="docQ" type="search" placeholder="Søg" value="${esc(cur.q)}" aria-label="Søg i dokumenter" style="max-width:180px"/><button class="btn sub sm" id="docNewFolder" type="button">＋ Mappe</button></div></div>
-    <p class="muted" style="margin:4px 0 10px;font-size:13.5px">Bed Jarvis i chatten: "lav en guide til …", "en opskrift på …", "skriv en bog om …", "lav en salgsopstilling", "et tilbud til …" eller "find en bedre måde at …".</p>
+    <header class="side-top docs-top"><h2>Dokumenter</h2>
+      <div class="docs-find"><input id="docQ" type="search" placeholder="Søg" value="${esc(cur.q)}" aria-label="Søg i dokumenter"/><button class="btn sub sm" id="docNewFolder" type="button">${ic("folder", 17)} Ny mappe</button></div></header>
     <div class="doc-folders" role="tablist">
       <button type="button" class="${cur.folder === "*" ? "on" : ""}" data-f="*">Alle <span>${all.length}</span></button>
       ${fs.map((f) => `<button type="button" class="${cur.folder === f ? "on" : ""}" data-f="${esc(f)}">${esc(f)} <span>${all.filter((d) => d.folder === f).length}</span></button>`).join("")}
       ${all.some((d) => !d.folder) && fs.length ? `<button type="button" class="${cur.folder === "" ? "on" : ""}" data-f="">Uden mappe <span>${all.filter((d) => !d.folder).length}</span></button>` : ""}
     </div>
-    <div class="doc-grid">${list.map((d) => docCardHtml(d)).join("") || `<div class="card"><p>${all.length ? "Ingen dokumenter her." : "Ingen dokumenter endnu. Skriv i chatten, hvad du vil have lavet – så dukker det op her."}</p></div>`}</div></div>`;
+    <div class="doc-grid">${list.map((d) => docCardHtml(d)).join("") || `<div class="side-tom">${ic("file", 30)}<b>${all.length ? "Ingen dokumenter her" : "Dit første dokument"}</b><p>${all.length ? "Prøv en anden mappe eller et andet ord." : "Tryk på et forslag, eller skriv dit eget ønske i chatten."}</p>${all.length ? "" : `<div class="side-forslag">${["Lav en guide til ", "Lav et tilbud til ", "Lav en salgsopstilling for ", "Lav en opskrift på "].map((x) => `<button type="button" class="chip" data-oensk="${esc(x)}">${esc(x.trim())} …</button>`).join("")}</div>`}</div>`}</div></div>`;
   $$("[data-f]", mount).forEach((b) => (b.onclick = () => { cur.folder = b.dataset.f; renderDocs(mount); }));
   $("#docQ", mount).oninput = (e) => { cur.q = e.target.value; const pos = e.target.selectionStart; renderDocs(mount); const n = $("#docQ", mount); n.focus(); n.setSelectionRange(pos, pos); };
+  $$("[data-oensk]", mount).forEach((b) => (b.onclick = () => document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: b.dataset.oensk.trimEnd() + ": " }))));
   $("#docNewFolder", mount).onclick = () => { const v = (prompt("Navn på mappen:") || "").trim().slice(0, 60); if (!v) return; state.settings.docFolders = [...new Set([...(state.settings.docFolders || []), v])]; save("settings"); cur.folder = v; renderDocs(mount); };
 }
 

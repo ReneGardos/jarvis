@@ -1,9 +1,10 @@
 // Fanen "Byg": beregnere til bygningskonstruktøren. Tallene regnes eksakt i kode – ikke af AI'en.
 import { $, esc, state, save, uid, toast } from "./core.js";
 import { BR18_U, CO2_LIMITS, LAMBDA, RS, daylight, roof, stairs, uValue, ventilation, wallMaterials } from "./calc.js";
+import { ic } from "./icons.js";
 import { calcTools, CALC_FORMS } from "./functions.js";
 
-const TOOLS = [["tegning", "📐 Tegning"], ["u", "U-værdi"], ["trappe", "Trappe"], ["vaeg", "Skillevæg"], ["tag", "Tag"], ["dagslys", "Dagslys"], ["vent", "Ventilation"], ["co2", "CO₂-krav"],
+const TOOLS = [["tegning", "Tegning"], ["u", "U-værdi"], ["trappe", "Trappe"], ["vaeg", "Skillevæg"], ["tag", "Tag"], ["dagslys", "Dagslys"], ["vent", "Ventilation"], ["co2", "CO₂-krav"],
   ...Object.entries(CALC_FORMS).map(([k, v]) => [k, v.title])];
 let current = "u";
 let layers = null;
@@ -41,16 +42,16 @@ function uTool() {
     <div class="grid2"><label>Bygningsdel<select id="uType">${Object.entries(RS).map(([k, r]) => `<option value="${k}">${r.label}</option>`).join("")}</select></label>
     <label>Sammenlign med<select id="uReq">${Object.entries(BR18_U).map(([k, r]) => `<option value="${k}">${r.label}</option>`).join("")}</select></label></div>
     <h3>Lag (indefra og ud – stop ved ventileret hulrum)</h3><div id="layers"></div>
-    <div class="row" style="margin-top:8px"><select id="addSel" class="grow">${opts}</select><button class="btn sub" id="addL">＋ Lag</button></div>
+    <div class="row" style="margin-top:8px"><select id="addSel" class="grow">${opts}</select><button class="btn sub" id="addL">Tilføj lag</button></div>
     <div id="uRes" class="result"></div>`);
   const draw = () => {
-    $("#layers").innerHTML = layers.map((l, i) => `<div class="row" data-i="${i}" style="margin-bottom:6px">
-      <input class="grow" data-f="navn" value="${esc(l.navn)}" />
-      <input data-f="d_mm" type="number" inputmode="decimal" value="${l.d_mm}" style="flex:0 0 78px" title="Tykkelse mm" />
-      <input data-f="lambda" type="number" step="0.001" inputmode="decimal" value="${l.lambda}" style="flex:0 0 78px" title="λ W/mK" />
-      <input data-f="traeandel" type="number" inputmode="decimal" value="${l.traeandel || 0}" style="flex:0 0 64px" title="Træandel %" />
-      <button class="x" data-del>✕</button></div>`).join("") +
-      `<div class="muted" style="font-size:12px">Kolonner: navn · tykkelse (mm) · λ (W/mK) · træandel % (stolper/spær i laget, typisk 8–12 %)</div>`;
+    $("#layers").innerHTML = layers.map((l, i) => `<div class="lag" data-i="${i}">
+      <label class="lag-n">Materiale<input data-f="navn" value="${esc(l.navn)}" /></label>
+      <label>Mål, mm<input data-f="d_mm" type="number" inputmode="decimal" value="${l.d_mm}" /></label>
+      <label>λ, W/mK<input data-f="lambda" type="number" step="0.001" inputmode="decimal" value="${l.lambda}" /></label>
+      <label>Træ, %<input data-f="traeandel" type="number" inputmode="decimal" value="${l.traeandel || 0}" /></label>
+      <button class="iconbtn" type="button" data-del aria-label="Fjern ${esc(l.navn)}">${ic("trash", 18)}</button></div>`).join("") +
+      `<div class="muted" style="font-size:12px">Træ er andelen af stolper eller spær i laget, typisk 8–12 %.</div>`;
     calc();
   };
   const calc = () => {

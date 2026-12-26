@@ -3,6 +3,7 @@
 // · "Diktér": det du siger skrives ordret ("ny overskrift Priser", "punkt gratis fragt", "slet sidste sætning", "stop diktat")
 // · Design: "gør det elegant", "brug blå", "lav en forside" · "Gem som PDF"
 // Dokumentet gemmes under Dokumenter, mens du arbejder. Stemmen lytter videre imens (live-voice.js).
+import { ic } from "./icons.js";
 import { esc, generate, state } from "./core.js";
 import { DESIGNS, docHtml } from "./docs.js";
 import { register, queue } from "./live-voice.js";
@@ -48,13 +49,13 @@ export function renderWrite(view, d = {}) {
       <label class="chip-check"><input type="checkbox" id="wrCover"> Forside</label>
     </header>
     <div class="wr-bar">
-      <button type="button" class="sk-mic" id="wrMic" aria-label="Tal til Jarvis">🎤 <span>Tal</span></button>
-      <button type="button" id="wrDict" title="Skriv ordret det, du siger">✍️ Diktér</button>
+      <button type="button" class="sk-mic" id="wrMic" aria-label="Tal til Jarvis">${ic("mic", 18)} <span>Tal</span></button>
+      <button type="button" id="wrDict" title="Skriv ordret det, du siger">${ic("edit", 18)} Diktér</button>
       <span class="sk-status" id="wrStatus" role="status"></span>
       <span class="sk-spacer"></span>
-      <button type="button" data-wr="undo" title="Fortryd">↶</button>
-      <button type="button" data-wr="new" title="Nyt dokument">＋</button>
-      <button type="button" data-wr="design" title="Åbn dokumentet i Design-studiet og design det frit som i Canva">🎨 Design</button>
+      <button type="button" data-wr="undo" title="Fortryd" aria-label="Fortryd">${ic("undo", 18)}</button>
+      <button type="button" data-wr="new" title="Nyt dokument" aria-label="Nyt dokument">${ic("plus", 18)}</button>
+      <button type="button" data-wr="design" title="Åbn dokumentet i Design-studiet og design det frit som i Canva">${ic("image", 18)} Design</button>
       <button type="button" data-wr="pdf" class="wr-pdf">Gem som PDF</button>
     </div>
     <div class="wr-stage"><iframe id="wrFrame" class="wr-frame" title="Dokumentet" sandbox="allow-same-origin"></iframe><div class="sk-heard" id="wrHeard" aria-live="polite"></div></div>
@@ -83,7 +84,7 @@ export function micState() {
 }
 function dictState() {
   const b = R()?.querySelector("#wrDict"); if (!b) return;
-  b.classList.toggle("on", dictating); b.innerHTML = dictating ? "✍️ Diktat <b>til</b>" : "✍️ Diktér";
+  b.classList.toggle("on", dictating); b.innerHTML = `${ic("edit", 18)} ${dictating ? "Diktat <b>til</b>" : "Diktér"}`;
 }
 function setStatus(t) { statusText = t; const el = R()?.querySelector("#wrStatus"); if (el) el.textContent = t; }
 let heardT = 0;

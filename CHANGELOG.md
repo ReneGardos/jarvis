@@ -1,5 +1,17 @@
 # Changelog
 
+## App v445 – Værktøjerne samlet, og én standard for siderne
+- **"Mere" er bygget om:** ca. 90 små felter er samlet i 26 familier i seks afsnit. Tryk på familien, eller direkte på det, du skal bruge.
+- **Søgning, der forstår:** "canva", "todo" og "phishing" finder det rigtige. Senest brugte ligger øverst.
+- **Faner øverst på sider, der hører sammen:** fx Samlet indbakke, Mail og Svar på besked. Sidemenuen på computer og liggende iPad følger samme inddeling.
+- **Nye oversigter:** Salg, og Jura og tjek. Skriv direkte på kortet.
+- **Opgaver:** frist med ét tryk, delt op i Over tid, I dag, I morgen og Senere.
+- **Viden:** søgning, emner og rettelser direkte på kortet.
+- **Dubletter væk:** forbindelserne stod også på Konto, og Agenter havde to indgange.
+- **Samme udseende på siderne:** titler, nøgletal, knapper på mindst 40 px og rigtige ikoner i stedet for emojis i værktøjslinjerne.
+- Din egen rækkefølge i menuen begynder forfra. Skjulte værktøjer, egne genveje og bundlinjen er bevaret.
+- Kode: `samling.js` (inddelingen), `samling-ui.js` (faner og oversigter), `sider.css`, `opgaver-ui.js`, `viden-ui.js`.
+
 ## App v443 – Tegning: skrå vægge i alle vinkler
 - **Skrå væg** (Væg → Skrå væg): låser hver 15° og viser vinklen, mens du tegner. Vinklen kan også skrives på en valgt væg.
 - **Karnap og afskåret hjørne** med ord ("sæt en karnap på stuen mod syd, 3 m bred", "skær hjørnet mod nordøst af med 2 m") eller med knapper på en valgt ydervæg.

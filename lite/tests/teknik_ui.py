@@ -161,11 +161,12 @@ async def run(p, name, size):
     # Egen del i menuen: tre indgange, der åbner hver sin visning, også når man lige har stået et andet sted i Teknik
     await page.evaluate("document.querySelector('#tabs button[data-tab=menu]').click()")
     await page.wait_for_selector("#sheet:not(.hidden) [data-tool=teknikfejl]")
-    assert await page.evaluate("[...document.querySelectorAll('#sheet [data-cat=\"Teknik og reparation\"] button')].map(b => b.dataset.tool).join()") == "teknik,teknikfejl,teknikviden"
+    assert await page.evaluate("[...document.querySelectorAll('#sheet [data-fam=\"f-teknik\"] button[data-tool]')].map(b => b.dataset.tool).join()") == "teknik,teknikfejl,teknikviden"
     await page.wait_for_timeout(400)
     if SHOTS:
         SHOTS.mkdir(parents=True, exist_ok=True)
         await page.screenshot(path=str(SHOTS / f"{name}-0-menu.png"))
+    await page.evaluate("document.querySelector('#sheet [data-tool=teknikfejl]').scrollIntoView({ block: 'center' })")
     # menuen glider op; vent, til den ligger stille (en langsom maskine er ikke færdig efter 400 ms)
     await page.wait_for_function("(() => { const r = document.querySelector('#sheet [data-tool=teknikfejl]').getBoundingClientRect(); return r.height && r.bottom < innerHeight; })()", timeout=10000)
     await page.click("#sheet [data-tool=teknikfejl]")
