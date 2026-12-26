@@ -67,6 +67,9 @@ export function projektOrd(raa, { folders = [], her = null } = {}) {
     const kr = (+b[1].replace(/[. ]/g, "") + (b[2] ? +`0.${b[2]}` : 0)) * (/^t/i.test(b[3] || "") ? 1000 : /^m/i.test(b[3] || "") ? 1e6 : 1), tekst = rens(m[1].replace(b[0], " ").replace(/(?:^| )(?:til|for|på|med|kr\.?|kroner)(?= |$)/giu, " "));
     return tekst && kr ? { goer: "budget", tekst: tekst.replace(/^\p{Ll}/u, (c) => c.toUpperCase()), beloeb: kr, ...P(m[2]) } : null;
   }
+  // "Find aftalen i projektet Danmarksgade", "ryd op i projektet"
+  if ((m = kort.match(re(`^(?:find|søg efter|led efter) (?:mig )?(.{2,80}?) ${IP} ${DET}(?: (.+))?$`)))) return { goer: "find", tekst: rens(m[1]), ...P(m[2]) };
+  if ((m = kort.match(re(`^(?:ryd op|sortér|sorter|organis[eé]r|læg (?:alt|tingene|det hele) på plads) ?(?:${IP} )?${DET}(?: (.+))?$`)))) return { goer: "ryd", ...P(m[1]) };
   // Åbn, og hvad er der
   if ((m = kort.match(re(`^(?:åbn|vis|gå til|find) (?:mig )?${DET}(?: (.+))?$`)))) return { goer: "aabn", ...P(m[1]) };
   if ((m = kort.match(re(`^(?:hvad (?:er der|ligger der|har (?:jeg|vi))|vis (?:mig )?(?:alt|indholdet)|hvad indeholder) ?(?:${IP} )?${DET}(?: (.+))?$`)))) return { goer: "vis", ...P(m[1]) };

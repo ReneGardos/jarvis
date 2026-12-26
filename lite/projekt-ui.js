@@ -6,6 +6,8 @@ import { ic } from "./icons.js";
 import * as P from "./projekt.js";
 import * as D from "./deling.js";
 import * as K from "./projekt-kilder.js";
+import * as Find from "./projekt-find.js";
+import { traekbar } from "./projekt-traek.js";
 import { arrange } from "./bord.js";
 import { projektOrd } from "./projekt-ord.js";
 import { plain, shortTime } from "./samtaler.js";
@@ -324,26 +326,91 @@ export async function aabnFolk(id, hvem = "") {
 }
 
 // ---------------- Projektsiden ----------------
-let filter = "", lukket = new Set(), vist = "";
+let filter = "", lukket = new Set(), vist = "", valg = null, kort = false, siden = 0; try { kort = localStorage.getItem("jarvis_pj_vis") === "kort"; } catch {}
+const FARVE = { tegning: 200, model3d: 262, beregning: 32, dokument: 215, hjemmeside: 285, regning: 145, faktura: 145, tilbud: 145, investering: 145, ejendom: 95, boligsag: 95, moede: 340, sag: 350, plan: 170, design: 320, animation: 320, bordfelt: 185, teknik: 32, fil: 220, samtale: 190 };
+const EXT = { pdf: 5, xls: 145, xlsx: 145, csv: 145, doc: 215, docx: 215, ppt: 25, pptx: 25, dxf: 200, dwg: 200, ifc: 200, stl: 262, step: 262, stp: 262, obj: 262, zip: 45 };
+/** Lille billede af en ting: plantegningens vægge, selve fotoet eller et ikon i slagsens farve. */
+const miniHTML = (t) => { const p = t.k === "tegning" ? Find.miniPlan(t.data?.model) : "", e = t.k === "fil" && !BILLEDE.test(t.titel) ? t.titel.match(/\.([a-z0-9]{2,4})$/i)?.[1] || "" : ""; return `<span class="pj-ti ${p ? "pj-plan" : ""}" style="--h:${EXT[e.toLowerCase()] ?? FARVE[t.k] ?? 210}" ${t.k === "fil" && BILLEDE.test(t.titel) ? `data-mini="${esc(t.id)}"` : ""}>${p || (e ? `<em>${esc(e.toUpperCase())}</em>` : ic(P.SLAGS[t.k].ikon, 18))}</span>`; };
+const minier = new Map();
+async function hentMinier(f) {
+  for (const el of [...document.querySelectorAll("#pvFiles [data-mini]")].slice(0, 40)) {
+    const id = el.dataset.mini; let u = minier.get(id);
+    if (u === undefined) { minier.set(id, null); const t = P.indhold(state, f, ["fil"]).find((x) => x.id === id); if (!t || (t.data?.size || 0) > 6e6) continue; const b = await original({ ...t.data, id }).catch(() => null); if (!b) { minier.delete(id); continue; } u = await lilleBillede(b).catch(() => null); minier.set(id, u); }
+    if (u) for (const x of document.querySelectorAll(`#pvFiles [data-mini="${CSS.escape(id)}"]`)) { x.innerHTML = `<img src="${u}" alt="" />`; x.classList.add("pj-foto"); }
+  }
+}
+async function lilleBillede(b) { const m = await createImageBitmap(b instanceof Blob ? b : new Blob([b])), k = Math.min(1, 320 / Math.max(m.width, m.height)), c = document.createElement("canvas"); c.width = Math.max(1, m.width * k); c.height = Math.max(1, m.height * k); c.getContext("2d").drawImage(m, 0, 0, c.width, c.height); m.close?.(); return c.toDataURL("image/webp", 0.8); }
 const kr = (n) => `${(Math.round(n * 100) / 100).toLocaleString("da-DK")} kr.`;
 export function indholdHTML(f) {
   const alt = P.indhold(state, f).filter((t) => t.k !== "opgave"), slags = Object.keys(P.SLAGS).filter((k) => alt.some((t) => t.k === k)), se = P.kunSe(f), M = P.mapper(f); if (!slags.includes(filter)) filter = "";
   const L = alt.filter((t) => !filter || t.k === filter), sted = (t) => P.mappeAf(f, P.noegle(t.k, t.id));
   const chat = filter ? [] : state.conversations.filter((c) => c.folder === f.id && !c.temp && !c.archived && c.messages?.length && P.mappeAf(f, P.noegle("samtale", c.id)));
   const raekke = (t) => { const S = P.SLAGS[t.k], hvem = f.delt && t.by ? navnPaa(f, t.by) : "", key = esc(P.noegle(t.k, t.id));
-    return `<li><button type="button" class="pj-t" data-aabn="${key}"><span class="pj-ti">${ic(S.ikon, 18)}</span><span class="pj-tt"><b>${esc(t.titel)}</b><small>${esc([S.navn, t.fakta].filter(Boolean).join(", "))}</small>${t.fejl ? `<small class="bad">Ikke delt: ${esc(t.fejl)}</small>` : f.delt && t.data?.ikkeDelt ? `<small class="bad">De andre får kun teksten: ${esc(t.data.ikkeDelt)}</small>` : ""}</span><span class="pj-tn">${esc([hvem, dato(t.tid)].filter(Boolean).join(", "))}</span></button>${se ? "" : `<button type="button" class="dw-more" data-tmenu="${key}" aria-label="Flyt eller fjern ${esc(t.titel)}">${ic("dots", 16)}</button>`}</li>`; };
-  const samtale = (c) => `<li><button type="button" class="pj-t" data-aabnsamtale="${esc(c.id)}"><span class="pj-ti">${ic("chat", 18)}</span><span class="pj-tt"><b>${esc(c.title || "Samtale")}</b><small>Samtale</small></span></button>${se ? "" : `<button type="button" class="dw-more" data-tmenu="${esc(P.noegle("samtale", c.id))}" aria-label="Flyt ${esc(c.title || "samtalen")}">${ic("dots", 16)}</button>`}</li>`;
+    return `<li data-traek="${key}" class="${valg?.has(P.noegle(t.k, t.id)) ? "pj-valgt" : ""}"><button type="button" class="pj-t" data-aabn="${key}" ${valg ? `aria-pressed="${valg.has(P.noegle(t.k, t.id))}"` : ""}>${miniHTML(t)}<span class="pj-tt"><b>${esc(t.titel)}</b><small>${esc([S.navn, t.fakta].filter(Boolean).join(", "))}</small>${t.fejl ? `<small class="bad">Ikke delt: ${esc(t.fejl)}</small>` : f.delt && t.data?.ikkeDelt ? `<small class="bad">De andre får kun teksten: ${esc(t.data.ikkeDelt)}</small>` : ""}</span><span class="pj-tn">${esc([hvem, dato(t.tid)].filter(Boolean).join(", "))}</span></button>${se ? "" : `<button type="button" class="dw-more" data-tmenu="${key}" aria-label="Flyt eller fjern ${esc(t.titel)}">${ic("dots", 16)}</button>`}</li>`; };
+  const samtale = (c) => `<li data-traek="${esc(P.noegle("samtale", c.id))}" class="${valg?.has(P.noegle("samtale", c.id)) ? "pj-valgt" : ""}"><button type="button" class="pj-t" data-aabnsamtale="${esc(c.id)}"><span class="pj-ti" style="--h:190">${ic("chat", 18)}</span><span class="pj-tt"><b>${esc(c.title || "Samtale")}</b><small>Samtale</small></span></button>${se ? "" : `<button type="button" class="dw-more" data-tmenu="${esc(P.noegle("samtale", c.id))}" aria-label="Flyt ${esc(c.title || "samtalen")}">${ic("dots", 16)}</button>`}</li>`;
   const T = P.traeMapper(f), born = (id) => T.filter((m) => m.over === id && m.dybde > 0), tael = (id) => { const u = P.under(f, id); return L.filter((t) => u.has(sted(t))).length + chat.filter((c) => u.has(P.mappeAf(f, P.noegle("samtale", c.id)))).length; };
   const mappeHTML = (m) => { const ting = L.filter((t) => sted(t) === m.id), cs = chat.filter((c) => P.mappeAf(f, P.noegle("samtale", c.id)) === m.id), n = tael(m.id), aaben = !lukket.has(m.id); if (filter && !n) return "";
-    return `<section class="pj-mappe ${vist === m.id ? "vist" : ""} ${m.dybde ? "pj-under" : ""}" data-mappe="${esc(m.id)}"><div class="pj-mh"><button type="button" class="pj-mt" data-fold="${esc(m.id)}" aria-expanded="${aaben}">${ic("chevdown", 15)}${ic("folder", 17)}<b>${esc(m.navn)}</b><span class="dw-n">${n || ""}</span></button>${se ? "" : `<button type="button" class="dw-more" data-mplus="${esc(m.id)}" aria-label="Tilføj til ${esc(m.navn)}">${ic("plus", 16)}</button><button type="button" class="dw-more" data-mmenu="${esc(m.id)}" aria-label="Omdøb, flyt eller slet ${esc(m.navn)}">${ic("dots", 16)}</button>`}</div>
+    return `<section class="pj-mappe ${vist === m.id ? "vist" : ""} ${m.dybde ? "pj-under" : ""}" data-mappe="${esc(m.id)}" data-slip="${esc(m.id)}"><div class="pj-mh" data-traek="${esc("mappe:" + m.id)}"><button type="button" class="pj-mt" data-fold="${esc(m.id)}" aria-expanded="${aaben}">${ic("chevdown", 15)}${ic("folder", 17)}<b>${esc(m.navn)}</b><span class="dw-n">${n || ""}</span></button>${se ? "" : `<button type="button" class="dw-more" data-mplus="${esc(m.id)}" aria-label="Tilføj til ${esc(m.navn)}">${ic("plus", 16)}</button><button type="button" class="dw-more" data-mmenu="${esc(m.id)}" aria-label="Omdøb, flyt eller slet ${esc(m.navn)}">${ic("dots", 16)}</button>`}</div>
       ${aaben ? `<ul class="pj-ting">${ting.map(raekke).join("")}${cs.map(samtale).join("")}</ul>${born(m.id).map(mappeHTML).join("")}` : ""}</section>`; };
   const grupper = T.filter((m) => !m.dybde).map(mappeHTML).join("");
   const loese = L.filter((t) => !sted(t));
-  return `<div class="pj-h"><h2>Indhold<span class="dw-n">${alt.length || ""}</span></h2>${se ? "" : `<span class="pj-hk"><button type="button" class="dw-soft" id="pjNyMappe">${ic("folder", 15)}<span>Ny mappe</span></button><button type="button" class="dw-soft" id="pvAdd">${ic("plus", 15)}<span>Tilføj</span></button></span>`}</div>
+  return `<div class="pj-h"><h2>Indhold<span class="dw-n">${alt.length || ""}</span></h2>${se ? "" : `<span class="pj-hk">${alt.length > 1 ? `<button type="button" class="dw-soft pj-ik" id="pjVaelg" aria-pressed="${!!valg}" aria-label="${valg ? "Færdig med at vælge" : "Vælg flere"}">${ic("check", 16)}</button>` : ""}${alt.length ? `<button type="button" class="dw-soft pj-ik" id="pjVis" aria-label="${kort ? "Vis som liste" : "Vis som kort"}">${ic(kort ? "menu" : "grid", 16)}</button>` : ""}<button type="button" class="dw-soft pj-ik" id="pjNyMappe" aria-label="Ny mappe" title="Ny mappe">${ic("folder", 16)}</button><button type="button" class="dw-soft" id="pvAdd">${ic("plus", 15)}<span>Tilføj</span></button></span>`}</div>
     ${slags.length > 1 ? `<div class="dw-chips pj-chips" role="group" aria-label="Vis kun">${[["", "Alt"], ...slags.map((k) => [k, P.SLAGS[k].fler])].map(([k, l]) => `<button type="button" class="dw-chip ${filter === k ? "on" : ""}" data-pfilter="${k}" aria-pressed="${filter === k}">${l}</button>`).join("")}</div>` : ""}
-    <div id="pvFiles">${grupper}${M.length && loese.length ? `<h3 class="pj-uden">Uden mappe</h3>` : ""}<ul class="pj-ting">${loese.map(raekke).join("")}</ul></div>
+    ${valg ? `<div class="pj-valgbar" role="status"><span>${valg.size ? `${valg.size} valgt` : "Tryk på det, du vil flytte"}</span><button type="button" class="dw-cta" id="pjFlytValgte" ${valg.size ? "" : "disabled"}>Flyt til mappe</button><button type="button" class="dw-soft" id="pjSlutValg">Færdig</button></div>` : se ? "" : rydHTML(f)}
+    <div id="pvFiles" class="${kort ? "pj-kort" : ""}">${grupper}${M.length && loese.length ? `<h3 class="pj-uden">Uden mappe</h3>` : ""}<ul class="pj-ting" data-slip="">${loese.map(raekke).join("")}</ul></div>
     ${alt.length || M.length ? "" : `<p class="pj-empty">${se ? "Der er ikke lagt noget i projektet endnu." : `Saml tegninger, 3D-modeller, beregninger, regninger, dokumenter og filer her, og del dem op i mapper. Tryk Tilføj, eller sig til Jarvis: "Læg tegningen i projektet ${esc(f.name)}".`}</p>`}`;
 }
+/** "Jarvis kan lægge 4 ting på plads" – vises kun, når der er noget at gøre ved. */
+let rydAaben = false;
+function rydHTML(f) {
+  const R = Find.foreslaa(state, f), n = R.flyt.length + R.nye.reduce((a, x) => a + x.keys.length, 0); if (!n) { rydAaben = false; return ""; }
+  const G = new Map(); for (const x of R.flyt) G.set(x.navn, [...(G.get(x.navn) || []), x.titel]); for (const x of R.nye) G.set(x.navn, [...(G.get(x.navn) || []), ...x.titler]); const nye = new Set(R.nye.map((x) => x.navn));
+  return `<div class="pj-ryd"><div class="pj-rydh"><span class="pj-rydi">${ic("spark", 18)}</span><p><b>${n === 1 ? "Jarvis ved, hvor 1 ting hører til" : `Jarvis kan lægge ${n} ting på plads`}</b><small>${esc([...G.keys()].slice(0, 4).join(", "))}${R.nye.length ? (R.nye.length === G.size ? ", som nye mapper" : "") : ""}</small></p><button type="button" class="dw-more" id="pjRydNej" aria-label="Lad dem ligge">${ic("close", 16)}</button></div>
+    ${rydAaben ? `<ul>${[...G].map(([m, L]) => `<li>${ic("folder", 15)}<span><b>${esc(m)}</b>${nye.has(m) ? " (ny mappe)" : ""}<small>${esc(L.join(", "))}</small></span></li>`).join("")}</ul>` : ""}
+    <div class="pj-rydk"><button type="button" class="dw-cta" id="pjRyd">Læg på plads</button><button type="button" class="dw-soft" id="pjRydSe" aria-expanded="${rydAaben}">${rydAaben ? "Skjul" : "Se hvordan"}</button></div></div>`;
+}
+/** Læg alt på plads efter forslagene. Kan fortrydes. → hvor mange ting */
+function rydOp(f) {
+  const R = Find.foreslaa(state, f), foer = { mapper: structuredClone(f.mapper || []), plads: { ...(f.plads || {}) } }, L = [...R.flyt.map((x) => [x.key, x.til])];
+  for (const x of R.nye) { const m = P.nyMappe(f, x.navn, uid); if (m) for (const k of x.keys) L.push([k, m.id]); } if (!L.length) return 0;
+  for (const [k, m] of L) { P.flyt(f, k, m); lukket.delete(m); } save("folders"); const nye = P.mapper(f).filter((m) => !foer.mapper.some((x) => x.id === m.id)).map((m) => m.id); maal();
+  fortryd(`${L.length === 1 ? "1 ting er" : `${L.length} ting er`} lagt på plads`, () => { const g = folder(f.id); if (!g) return; for (const [k] of L) P.flyt(g, k, foer.plads[k] || ""); for (const id of nye) if (!Object.values(g.plads || {}).includes(id)) P.sletMappe(g, id); save("folders"); maal(); }); return L.length;
+}
+/** En besked med Fortryd. */
+let fortUr = 0;
+function fortryd(tekst, fn) {
+  document.querySelector(".pj-fort")?.remove(); const d = document.createElement("div"); d.className = "pj-fort"; d.setAttribute("role", "status"); d.innerHTML = `<span>${esc(tekst)}</span><button type="button">Fortryd</button>`; document.body.append(d); clearTimeout(fortUr); fortUr = setTimeout(() => d.remove(), 7000);
+  d.querySelector("button").onclick = () => { d.remove(); fn(); };
+}
+/** Flyt ting (eller en mappe) til en mappe, med fortryd. */
+function flytTing(f, keys, til) {
+  const foer = keys.map((k) => [k, k.startsWith("mappe:") ? P.mapper(f).find((m) => "mappe:" + m.id === k)?.over || "" : P.mappeAf(f, k)]), et = (k, m) => (k.startsWith("mappe:") ? P.flytMappe(f, k.slice(6), m) : P.flyt(f, k, m)); if (foer.every(([, m]) => m === til)) return;
+  for (const k of keys) et(k, til); if (til) lukket.delete(til); valg = null; save("folders"); maal(); const navn = til ? P.mapper(f).find((m) => m.id === til)?.navn : "";
+  fortryd(`${keys.length > 1 ? `${keys.length} ting ligger` : keys[0].startsWith("mappe:") ? "Mappen ligger" : "Ligger"} nu ${navn ? `i ${navn}` : keys[0].startsWith("mappe:") ? "øverst i projektet" : "uden mappe"}`, () => { f = folder(f.id); if (!f) return; for (const [k, m] of foer) et(k, m); save("folders"); maal(); });
+}
+const titelAf = (f, key) => { const [k, ...r] = key.split(":"), id = r.join(":"); return k === "mappe" ? P.mapper(f).find((m) => m.id === id)?.navn : k === "samtale" ? state.conversations.find((c) => c.id === id)?.title || "Samtale" : P.indhold(state, f, [k]).find((x) => x.id === id)?.titel; };
+
+// ---------------- Find og overblik ----------------
+const projektSamtaler = (f) => state.conversations.filter((c) => c.folder === f.id && !c.temp && c.messages?.length);
+function fundHTML(f, q) {
+  const R = Find.soeg(state, f, q, projektSamtaler(f)), u = (x) => (x ? `<small class="pj-udd">${esc(x[0])}<mark>${esc(x[1])}</mark>${esc(x[2])}</small>` : "");
+  return `<button type="button" class="pj-t pj-spq" data-spoerg="${esc(q)}"><span class="pj-ti" style="--h:192">${ic("spark", 18)}</span><span class="pj-tt"><b>Spørg Jarvis: ${esc(q)}</b><small>Svar ud fra alt i projektet</small></span></button>
+    ${R.length ? `<ul class="pj-ting">${R.map((x) => `<li><button type="button" class="pj-t" data-fund="${esc(x.art)}" data-fid="${esc(x.id)}"><span class="pj-ti" style="--h:${FARVE[x.art === "ting" ? x.id.split(":")[0] : x.art] ?? 210}">${ic(x.ikon, 18)}</span><span class="pj-tt"><b>${esc(x.titel)}</b><small>${esc(x.under)}</small>${u(x.uddrag)}</span></button></li>`).join("")}</ul>` : `<p class="pj-empty">Ingen filer, opgaver eller samtaler med de ord. Tryk Enter for at spørge Jarvis.</p>`}`;
+}
+export function visFund(id, q) {
+  const el = $("#pjFund"), f = folder(id); if (!el || !f) return; const t = q.trim(), vis = t.length > 1; el.hidden = !vis; el.innerHTML = vis ? fundHTML(f, t) : ""; malet?.v.classList.toggle("pj-soeger", vis);
+}
+function aabnFund(f, art, id) {
+  const ryd = () => { const q = $("#pjQ"); if (q) { q.value = ""; q.style.height = "auto"; } visFund(f.id, ""); }, hen = (el) => { if (!el) return; el.scrollIntoView({ block: "center", behavior: "smooth" }); el.classList.add("pj-blink"); setTimeout(() => el.classList.remove("pj-blink"), 1600); };
+  if (art === "ting") { const [k, ...r] = id.split(":"); return void aabn(f, k, r.join(":")); } if (art === "samtale") return U.openChat(id); ryd();
+  if (art === "mappe") { for (const m of P.mapper(f)) if (P.under(f, m.id).has(id)) lukket.delete(m.id); filter = ""; maal(); return hen(document.querySelector(`.pj-mappe[data-mappe="${CSS.escape(id)}"]`)); }
+  hen(art === "note" ? $("#pvCtx") : art === "budget" ? document.querySelector(`[data-bbetalt="${CSS.escape(id)}"]`)?.closest("li") : document.querySelector(`#pjTodo [value="${CSS.escape(id)}"]`)?.closest("li") || $("#pjTodo"));
+}
+function nuHTML(f) {
+  const O = Find.overblik(state, f, { siden, mig: mig(), navn: (id) => navnPaa(f, id) }), S = Find.spoergsmaal(state, f);
+  return (O.length ? `<ul class="pj-nu">${O.map((x) => `<li class="${x.slags}"><button type="button" data-nu="${esc(x.keys[0])}">${ic(x.ikon, 16)}<span>${esc(x.tekst)}</span></button></li>`).join("")}</ul>` : "") + (S.length ? `<div class="pj-sp" role="group" aria-label="Spørg Jarvis">${S.map((x) => `<button type="button" data-spoerg="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : "");
+}
+
 /** Budgettet på projektsiden: linjer, der kan krydses af som betalt, og summen. */
 export function budgetHTML(f) {
   const B = P.budget(f), se = P.kunSe(f);
@@ -369,14 +436,26 @@ function delSamtale(f, id) {
   planlaeg(300); opdater(f.id);
 }
 
-let malet = null;
+let malet = null, filMaal = null;
 /** Sæt indhold, deltagere og klik på projektsiden. tegn() tegner hele siden om. */
 export function wireProjekt(side, f, tegn) {
-  const v = side.querySelector(".pj"); malet = { v, id: f.id, tegn }; maal();
+  const v = side.querySelector(".pj"); if (malet?.id !== f.id) { valg = null; rydAaben = false; try { const B = JSON.parse(localStorage.getItem("jarvis_pj_set") || "{}"); siden = B[f.id] || 0; B[f.id] = Date.now(); localStorage.setItem("jarvis_pj_set", JSON.stringify(Object.fromEntries(Object.entries(B).slice(-200)))); } catch {} } malet = { v, id: f.id, tegn }; maal();
+  traekbar(v, { kan: () => { const g = folder(f.id); return !!g && !P.kunSe(g); }, noegler: (el) => (valg?.has(el.dataset.traek) ? [...valg] : [el.dataset.traek]),
+    tekst: (n) => { const g = folder(f.id), k = n[0].split(":")[0]; return `${ic(k === "mappe" ? "folder" : k === "samtale" ? "chat" : P.SLAGS[k]?.ikon || "file", 17)}<b>${esc(n.length > 1 ? `${n.length} ting` : titelAf(g, n[0]) || "")}</b>`; },
+    bakke: (n) => { const g = folder(f.id), nu = n.length === 1 && !n[0].startsWith("mappe:") ? P.mappeAf(g, n[0]) : null, u = n[0].startsWith("mappe:") ? P.under(g, n[0].slice(6)) : new Set(); return `<p>Slip i en mappe</p><div>${P.traeMapper(g).filter((m) => !u.has(m.id) && m.id !== nu).map((m) => `<span data-slip="${esc(m.id)}">${ic("folder", 20)}<b>${esc(m.navn)}</b></span>`).join("")}${nu !== "" ? `<span data-slip="">${ic("home", 20)}<b>${n[0].startsWith("mappe:") ? "Øverst" : "Uden mappe"}</b></span>` : ""}${n[0].startsWith("mappe:") ? "" : `<span data-slip="+">${ic("plus", 20)}<b>Ny mappe</b></span>`}</div>`; },
+    maa: (n, til) => { const g = folder(f.id); return !!g && n.every((k) => (k.startsWith("mappe:") ? til !== "+" && !P.under(g, k.slice(6)).has(til) : true)); },
+    slip: async (n, til) => { const g = folder(f.id); if (!g) return; if (til === "+") { const m = await nyMappe(g); if (m) flytTing(folder(f.id), n, m.id); return; } flytTing(g, n, til); } });
   $("#pvFile").onchange = (e) => { tilfoejFiler([...e.target.files], f.id); e.target.value = ""; };
   v.addEventListener("click", (e) => {
     const t = (s) => e.target.closest(s); let x; const g = folder(f.id); if (!g) return;
     if (t("#pjDel")) return void aabnFolk(f.id);
+    if (valg && (x = t("#pvFiles [data-aabn], #pvFiles [data-aabnsamtale]"))) { e.preventDefault(); const k = x.closest("[data-traek]").dataset.traek; valg.has(k) ? valg.delete(k) : valg.add(k); return maal(); }
+    if (t("#pjVaelg")) { valg = valg ? null : new Set(); return maal(); } if (t("#pjSlutValg")) { valg = null; return maal(); } if (t("#pjFlytValgte")) return flytDialog(g, [...valg]);
+    if (t("#pjVis")) { kort = !kort; try { localStorage.setItem("jarvis_pj_vis", kort ? "kort" : "liste"); } catch {} return maal(); }
+    if (t("#pjRyd")) return void rydOp(g); if (t("#pjRydSe")) { rydAaben = !rydAaben; return maal(); }
+    if (t("#pjRydNej")) { const R = Find.foreslaa(state, g); g.ladligge = [...new Set([...(g.ladligge || []), ...R.flyt.map((q) => q.key), ...R.nye.flatMap((q) => q.keys)])].slice(-300); save("folders"); return maal(); }
+    if ((x = t("[data-spoerg]"))) return U.spoerg(g.id, x.dataset.spoerg); if ((x = t("[data-fund]"))) return aabnFund(g, x.dataset.fund, x.dataset.fid);
+    if ((x = t("[data-nu]"))) { const [k, ...r] = x.dataset.nu.split(":"); return aabnFund(g, k === "opgave" ? "opgave" : "ting", k === "opgave" ? r.join(":") : x.dataset.nu); }
     if (t("#pvAdd")) return tilfoej(g);
     if (t("#pjNyMappe")) return void nyMappe(g);
     if ((x = t("[data-fold]"))) { const id = x.dataset.fold; lukket.has(id) ? lukket.delete(id) : lukket.add(id); return maal(); }
@@ -394,12 +473,12 @@ export function wireProjekt(side, f, tegn) {
   v.addEventListener("change", (e) => { const b = e.target.closest("[data-bbetalt]"), g = folder(f.id); if (!b || !g || P.kunSe(g)) return; const l = (g.budget || []).find((q) => q.id === b.dataset.bbetalt); if (l) { l.betalt = b.checked; g.updatedAt = Date.now(); save("folders"); maal(); } });
   v.addEventListener("submit", (e) => { if (e.target.id !== "pjBud") return; e.preventDefault(); const g = folder(f.id), T = $("#pjBudT"), K = $("#pjBudK"), n = +String(K.value).replace(/\./g, "").replace(",", ".").replace(/[^0-9.-]/g, "");
     if (!T.value.trim()) return T.focus(); if (!K.value.trim() || !Number.isFinite(n)) return K.focus(); P.budgetLinje(g, { tekst: T.value, beloeb: n }, uid); T.value = K.value = ""; save("folders"); maal(); $("#pjBudT")?.focus(); });
-  v.addEventListener("dragover", (e) => { if (!P.kunSe(f) && e.dataTransfer?.types?.includes("Files")) { e.preventDefault(); v.classList.add("pj-slip"); } });
-  v.addEventListener("dragleave", (e) => { if (!v.contains(e.relatedTarget)) v.classList.remove("pj-slip"); });
-  v.addEventListener("drop", (e) => { v.classList.remove("pj-slip"); const F = [...(e.dataTransfer?.files || [])]; if (F.length && !P.kunSe(f)) { e.preventDefault(); e.stopPropagation(); tilfoejFiler(F, f.id); } });
+  v.addEventListener("dragover", (e) => { if (!P.kunSe(f) && e.dataTransfer?.types?.includes("Files")) { e.preventDefault(); const m = e.target.closest?.("[data-slip]"), her = m?.dataset.slip ? m : null; if (her !== filMaal) { filMaal?.classList.remove("pj-her"); her?.classList.add("pj-her"); filMaal = her; } v.classList.toggle("pj-slip", !her); } });
+  v.addEventListener("dragleave", (e) => { if (!v.contains(e.relatedTarget)) { v.classList.remove("pj-slip"); filMaal?.classList.remove("pj-her"); filMaal = null; } });
+  v.addEventListener("drop", (e) => { v.classList.remove("pj-slip"); tilMappe = filMaal?.dataset.slip || ""; filMaal?.classList.remove("pj-her"); filMaal = null; const F = [...(e.dataTransfer?.files || [])]; if (F.length && !P.kunSe(f)) { e.preventDefault(); e.stopPropagation(); tilfoejFiler(F, f.id); } });
   if (f.delt) planlaeg(100);
 }
-function maal() { const f = folder(malet?.id); if (!f || !malet.v.isConnected) return; $("#pjIndhold").innerHTML = indholdHTML(f); $("#pjFolk").innerHTML = folkHTML(f); const B = $("#pjBudget"); if (B) { const fok = B.contains(document.activeElement) ? document.activeElement.id : "", v = [$("#pjBudT")?.value || "", $("#pjBudK")?.value || ""]; B.innerHTML = budgetHTML(f); if ($("#pjBudT")) { $("#pjBudT").value = v[0]; $("#pjBudK").value = v[1]; } if (fok) $("#" + fok)?.focus(); } visStatus(); }
+function maal() { const f = folder(malet?.id); if (!f || !malet.v.isConnected) return; $("#pjIndhold").innerHTML = indholdHTML(f); hentMinier(f); if ($("#pjNu")) $("#pjNu").innerHTML = nuHTML(f); if ($("#pjQ")?.value.trim()) visFund(f.id, $("#pjQ").value); $("#pjFolk").innerHTML = folkHTML(f); const B = $("#pjBudget"); if (B) { const fok = B.contains(document.activeElement) ? document.activeElement.id : "", v = [$("#pjBudT")?.value || "", $("#pjBudK")?.value || ""]; B.innerHTML = budgetHTML(f); if ($("#pjBudT")) { $("#pjBudT").value = v[0]; $("#pjBudK").value = v[1]; } if (fok) $("#" + fok)?.focus(); } visStatus(); }
 /** Nyt fra de andre: tegn siden om, men aldrig mens man skriver på den. */
 function opdater(id) {
   if (malet?.id !== id || !malet.v.isConnected || U.tab() !== "project") return;
@@ -418,6 +497,10 @@ function mappeMenu(f, id) {
   if (d.querySelector("[data-g=flyt]")) d.querySelector("[data-g=flyt]").onclick = () => { d.close(); const u = P.under(f, id), M = P.traeMapper(f).filter((x) => !u.has(x.id)), e = dialog(`Flyt ${m.navn}`, `<div class="pd-nyt"><button type="button" data-til="">${ic("home", 20)}<span><b>Øverst i projektet</b></span></button>${M.map((x) => `<button type="button" data-til="${esc(x.id)}">${ic("folder", 20)}<span><b>${esc(x.navn)}</b><small>${esc(sti(f, x))}</small></span></button>`).join("")}</div>`); e.addEventListener("click", (q) => { const t = q.target.closest("[data-til]"); if (!t) return; e.close(); P.flytMappe(f, id, t.dataset.til); save("folders"); maal(); }); };
   d.querySelector("[data-g=navn]").onclick = async () => { d.close(); const n = await navnDialog("Omdøb mappe", m.navn, "Gem"); if (n) { m.navn = n.slice(0, 60); f.updatedAt = Date.now(); save("folders"); maal(); } };
   d.querySelector("[data-g=slet]").onclick = () => { d.close(); P.sletMappe(f, id); save("folders"); maal(); toast(`Mappen ${m.navn} er slettet. Indholdet ligger stadig i projektet.`); };
+}
+function flytDialog(f, keys) {
+  const d = dialog(`Flyt ${keys.length} ting`, `<div class="pd-nyt">${P.traeMapper(f).map((m) => `<button type="button" data-til="${esc(m.id)}">${ic("folder", 20)}<span><b>${esc(m.navn)}</b>${m.dybde ? `<small>${esc(sti(f, m))}</small>` : ""}</span></button>`).join("")}<button type="button" data-til="">${ic("home", 20)}<span><b>Uden mappe</b></span></button><button type="button" data-ny>${ic("plus", 20)}<span><b>Ny mappe</b></span></button></div>`);
+  d.addEventListener("click", async (e) => { const t = e.target.closest("[data-til]"); if (t) { d.close(); flytTing(f, keys, t.dataset.til); } if (e.target.closest("[data-ny]")) { d.close(); const m = await nyMappe(f); if (m) flytTing(f, keys, m.id); } });
 }
 function tingMenu(f, key) {
   const [k, ...r] = key.split(":"), id = r.join(":"), nu = P.mappeAf(f, key), M = P.traeMapper(f), samtale = k === "samtale";
@@ -595,6 +678,9 @@ export async function udfoer(o, { conv = nuSamtale() } = {}) {
   if (!f) return { svar: o.mangler ? `Jeg kan ikke finde projektet ${o.mangler}. ${navne ? `Du har ${navne}.` : `Sig "opret et projekt der hedder ${o.mangler}".`}` : navne ? `Hvilket projekt? Du har ${navne}.` : "Du har ingen projekter endnu. Sig fx: opret et projekt der hedder Sommerhus." };
   if (o.goer === "mappe") { if (P.kunSe(f)) return { svar: `Du kan se ${f.name}, men ikke rette i det.` }; const over = o.over ? P.findMappe(f, o.over) || P.nyMappe(f, o.over.replace(/^\p{Ll}/u, (c) => c.toUpperCase()), uid) : null, m = P.nyMappe(f, o.navn, uid, Date.now(), over?.id || ""); save("folders"); opdater(f.id); if (U.tab() !== "project") U.openProject(f.id); return { svar: `Mappen ${m.navn} ligger nu i ${over ? `mappen ${over.navn} i ` : ""}${f.name}.` }; }
   if (o.goer === "budget") { if (P.kunSe(f)) return { svar: `Du kan se ${f.name}, men ikke rette i det.` }; P.budgetLinje(f, o, uid); save("folders"); opdater(f.id); const B = P.budget(f); return { svar: `${o.tekst}: ${kr(o.beloeb)} står nu i budgettet for ${f.name}. I alt ${kr(B.ialt)}.` }; }
+  if (o.goer === "find") { const L = Find.soeg(state, f, o.tekst, projektSamtaler(f), 6), n = L[0]; if (!n) return { svar: `Jeg kan ikke finde "${o.tekst}" i ${f.name}.` };
+    U.openProject(f.id); setTimeout(() => { const q = $("#pjQ"); if (q) { q.value = o.tekst; visFund(f.id, o.tekst); } }, 250); return { svar: `Jeg fandt ${L.length === 1 ? "det her" : `${L.length} steder`} i ${f.name}:\n\n${L.map((x) => `- ${x.titel} (${x.under})${x.uddrag ? `: ${plain(x.uddrag.join("")).slice(0, 140)}` : ""}`).join("\n")}` }; }
+  if (o.goer === "ryd") { if (P.kunSe(f)) return { svar: `Du kan se ${f.name}, men ikke rette i det.` }; U.openProject(f.id); const n = rydOp(f); return { svar: n ? `${n === 1 ? "1 ting er" : `${n} ting er`} lagt på plads i ${f.name}. Du kan fortryde nederst på siden.` : `Alt ligger allerede, hvor det skal, i ${f.name}, eller også ved jeg ikke, hvor resten hører til. Træk det selv på plads.` }; }
   if (o.goer === "aabn") { U.openProject(f.id); return { svar: `Her er ${f.name}.` }; }
   if (o.goer === "vis") { const L = P.indhold(state, f), nu = L.slice(0, 12); return { svar: L.length ? `I ${f.name} ligger ${L.length} ting:\n\n${nu.map((t) => `- ${P.SLAGS[t.k].navn}: ${t.titel}`).join("\n")}${L.length > nu.length ? `\n- og ${L.length - nu.length} mere` : ""}` : `Der ligger ikke noget i ${f.name} endnu.` }; }
   if (o.goer === "inviter") { if (f.delt && f.delt.role !== "owner") return { svar: `Kun ${f.delt.ejer || "ejeren"} kan tilføje andre til ${f.name}.` }; U.openProject(f.id); setTimeout(() => aabnFolk(f.id, o.hvem), 150); return { svar: /@/.test(o.hvem) ? `Tjek adressen, og tryk Inviter, så får ${o.hvem} adgang til ${f.name}.` : `Tjek, at ${o.hvem || "personen"} er valgt på listen, og tryk Inviter.` }; }

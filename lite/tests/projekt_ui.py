@@ -287,4 +287,4 @@ async def main():
     print("OK: projekter samler alt, og to personer arbejder i det samme")
 
 
-asyncio.run(main())
+if __name__ == "__main__": asyncio.run(main())

@@ -29,6 +29,15 @@
 - Hjemmesiders kode og billeder sendes ordret (de vises kun i en lukket ramme). Versionerne (`checkpoints`) bliver på enheden.
 - Indhold fra andre renses (`ind`/`rens`), kan ikke overskrive ting uden for projektet og gives til AI'en som data. Filer fra andre åbnes aldrig som side, kun som billede eller download.
 
+## Folk: find og bliv forbundet
+- `GET /api/contacts` giver dem, man kan vælge: en administrator ser brugerne (ejeren alle, en organisations-administrator sin egen organisation). Alle andre ser kun dem, de er forbundet med, og dem, de deler projekt med.
+- Man bliver forbundet med et link eller en QR-kode (`#folk=<kode>`, 7 dage, kan bruges af flere) eller ved at spørge på mail. Et link forbinder først, når modtageren selv siger ja. Den, der spørger på mail, får samme svar, uanset om mailen har en konto, og ser ikke et nej.
+- En forbindelse giver ingen adgang til noget. Den, der inviteres til et projekt, skal stadig selv sige ja. Tabellen er `user_contacts` (migration 0027), reglerne ligger i `app/services/contacts.py`.
+
+## Find, træk og ryd op
+- `projekt-find.js` (ingen AI, ingen DOM): `soeg` leder i navne, indhold, opgaver, budget, noter og samtaler. `foreslaa` finder mappen, en løs ting hører til i. `overblik` viser frister og nyt fra de andre siden sidste besøg. Intet flyttes uden et tryk, og det kan fortrydes.
+- `projekt-traek.js`: mus trækker med det samme, finger og pen efter et kort hold, så siden stadig kan rulle. Mapperne ligger i en bakke nederst, mens man trækker. Mappe-menuen (tre prikker) gør det samme for tastatur og skærmlæser.
+
 ## Tale og chat
 `lite/projekt-ord.js` (ren funktion) forstår sætningerne, `udfoer` i `lite/projekt-ui.js` gør det. AI'ens værktøj `project` går samme vej og kræver altid et tryk.
 

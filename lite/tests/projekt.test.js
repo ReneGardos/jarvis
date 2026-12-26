@@ -249,3 +249,24 @@ test("projektnavne, der begynder med som, der eller så, er stadig navne", () =>
   for (const n of ["Sommerhus", "Derby", "Såning 2027"]) assert.deepEqual(projektOrd(`Opret et projekt der hedder ${n}`), { goer: "opret", navn: n });
   assert.equal(projektOrd("Lav et projekt som kan styre mit lys"), null);
 });
+import * as Find from "../projekt-find.js";
+const rum = () => { const f = { id: "f", mapper: [{ id: "o", navn: "Tilbud og økonomi", t: 1 }, { id: "t", navn: "Tegninger", t: 1 }, { id: "a", navn: "Aftaler", t: 1 }], plads: {}, ting: [{ k: "tegning", id: "p1" }], instructions: "Taget skal være sort", budget: [{ id: "b1", tekst: "Advokat", beloeb: 25000 }] };
+  const fil = (id, title, text = "") => ({ id, folder: "f", kind: "file", title, text, createdAt: 5 });
+  return { f, s: { folders: [f], tasks: [{ id: "q", folder: "f", title: "Bestil vinduer", due: "2027-01-02" }], knowledge: [fil("1", "Tilbud fra tømrer.pdf", "Vi tilbyder at lægge taget for 88.000 kr. inkl. stillads."), fil("2", "Entreprisekontrakt.pdf"), fil("3", "noter.txt", "Naboen hedder Bent")], settings: { cadProjects: [{ id: "p1", name: "Stueplan", updated: 5, model: { walls: [{ x1: 0, y1: 0, x2: 8000, y2: 0 }] } }] } } }; };
+test("find: søger i navne, indhold, opgaver, budget, noter og samtaler", () => {
+  const { s, f } = rum(), S = (q, c = []) => Find.soeg(s, f, q, c);
+  assert.equal(S("stillads")[0].titel, "Tilbud fra tømrer.pdf"); assert.equal(S("stillads")[0].uddrag[1], "stillads");
+  assert.equal(S("hvad koster taget")[0].art, "ting"); assert.ok(S("vinduerne").some((x) => x.art === "opgave")); assert.equal(S("advokaten")[0].art, "budget"); assert.ok(S("sort").some((x) => x.art === "note"));
+  assert.equal(S("Bent", [{ id: "c", title: "Møde", messages: [{ role: "user", content: "Bent ringer mandag" }] }]).length, 2); assert.deepEqual(S("zebra"), []); assert.deepEqual(S("(["), []);
+});
+test("oprydning: klare tilfælde foreslås, resten bliver liggende, og et nej huskes", () => {
+  const { s, f } = rum(); const R = Object.fromEntries(Find.foreslaa(s, f).flyt.map((x) => [x.key, x.til]));
+  assert.deepEqual(R, { "tegning:p1": "t", "fil:1": "o", "fil:2": "a" }); assert.deepEqual(f.plads, {});
+  f.ladligge = ["fil:1"]; assert.ok(!Find.foreslaa(s, f).flyt.some((x) => x.key === "fil:1"));
+  const { s: s2, f: f2 } = rum(); f2.mapper = []; assert.deepEqual(Find.foreslaa(s2, f2).nye.map((x) => x.navn).sort(), ["Aftaler", "Dokumenter", "Tegninger", "Økonomi"]);
+});
+test("overblik: frister, nyt fra andre og en plantegning uden fremmed kode", () => {
+  const { s, f } = rum(), nu = Date.parse("2027-01-01T10:00:00Z"); assert.match(Find.overblik(s, f, { nu })[0].tekst, /Bestil vinduer har frist i morgen/);
+  assert.equal(Find.miniPlan({ walls: [{ x1: "<script>", y1: 0, x2: 1, y2: 1 }] }), ""); assert.match(Find.miniPlan({ walls: [{ x1: 0, y1: 0, x2: 9, y2: 9 }] }), /^<svg/);
+  assert.deepEqual(projektOrd("Find kontrakten i projektet", { folders: [f, { id: "x", name: "Andet" }], her: "f" }).goer, "find"); assert.equal(projektOrd("Ryd op i projektet", { folders: [f], her: "f" }).goer, "ryd");
+});
