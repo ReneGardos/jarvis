@@ -106,7 +106,7 @@ export function houseFromDossier(d) {
     ins.note,
     ...(etager > 1 ? [`BBR siger ${etager} etager – huset er tegnet i ${Math.min(3, etager)} etager med stueplanets indretning gentaget ovenpå. Ret antallet under ⋯ → Etager.`] : []),
   ];
-  m.meta = { ...(m.meta || {}), kilde: "Ejendomsmappe (BBR, Plandata)", adresse: d.adresse?.adresse, opfoert: year, eksisterende: true };
+  m.meta = { ...(m.meta || {}), kilde: "Ejendomsmappe (BBR, Plandata)", adresse: d.adresse?.adresse, opfoert: year, eksisterende: true, varme: b.varme || "" };
   m.site = { grund: d.matrikel?.grundareal || bs.grundareal || null, byggeret: d.byggeret || null, adresse: d.adresse?.adresse || "" };
   if (fp) {
     m.site.frame = { cx: fp.frame.cx, cy: fp.frame.cy, theta: fp.frame.theta, sx: fp.shift[0], sy: fp.shift[1] };

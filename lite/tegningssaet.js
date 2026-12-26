@@ -2,7 +2,7 @@
 // Hvert ark er en SVG i mm (viewBox 0 0 420 297) og kommer fra den samme model – så plan, facader, snit, skemaer og 3D altid passer sammen.
 import { bounds, estimate, floorsOf, section, wallGeom } from "./cad.js";
 import { buildSummary, detailSectionSVG } from "./cad-build.js";
-import { detectRooms, facadeProSVG, outerBox, sheetSVG, sitePlanSVG } from "./cad-plan.js";
+import { detectRooms, facadeProSVG, outerBox, sheetSVG } from "./cad-plan.js";
 import { openingSchedule } from "./cad-annot.js";
 import { designOf, facadeOf, coverOf, FRAMES, GLASS } from "./design.js";
 import { beregn, planBaerende } from "./ingenioer.js";
@@ -11,6 +11,8 @@ import { bebygget, calcAll, foundation, FORBEHOLD, materials, rafters, truss } f
 import { finishOf, GULVE, VAEGGE } from "./finishes.js";
 import { oversigt, typeArk } from "./vaegtype-ret.js";
 import { kloakPlanSVG, sewerProposal } from "./kloak.js";
+import { situationsplanSVG } from "./situationsplan.js";
+import { anbefalinger, elBelastning, profilSVG, tavleSVG, ventetid } from "./inst-beregn.js";
 import { elPlan, installSVG, ventPlan } from "./install.js";
 import { vvsPlan, vvsSVG } from "./vvs.js";
 import { ansoegningsData, ansoegningsStatus, ansoegningsTjek, BYGGERET, KAPITLER } from "./ansoegning.js";
@@ -171,8 +173,8 @@ export function drawingSet(m, { date = new Date(), foto = [], images = true, kun
   const P = kun === "ansoegning" ? { ...projektOf(m), fase: "Myndighedsprojekt" } : projektOf(m), K = calcAll(m), q = K.q, A = [], mangler = [], n = floorsOf(m), sec = cuts(m), add = (nr, titel, body, skala = null) => A.push({ nr, titel, body, skala }), F = FLADE;
   const sikker = (navn, f) => { try { return f(); } catch (e) { mangler.push(`${navn}: ${e.message}`); return null; } };
   // Situationsplan
-  const site = sikker("Situationsplan", () => placer([{ svg: sitePlanSVG(m, { project: P.navn || "Jarvis", date }), titel: "Situationsplan" }], { skalaer: [100, 200, 500, 1000] }));
-  if (site) { site.svg = site.svg.replace("Situationsplan · 1:200", `Situationsplan · 1:${site.skala}`); const skel = !!m.site?.grundPts?.length; if (!skel) mangler.push("Situationsplan: skel er ikke hentet – sæt adressen på tegningen"); add("A-01", "Situationsplan", site.svg + (skel ? "" : `<rect x="${F.x}" y="${F.y}" width="150" height="9" fill="#fff4e5" stroke="#b45309" stroke-width="0.3"/>${T(F.x + 3, F.y + 6, "Skel og terræn er ikke hentet. Sæt adressen på tegningen, før arket bruges.", { size: 3, fill: "#7a3b00" })}`), site.skala); }
+  const site = sikker("Situationsplan", () => placer([{ svg: situationsplanSVG(m), titel: "Situationsplan" }], { skalaer: [100, 200, 250, 500, 1000] }));
+  if (site) { const skel = !!m.site?.grundPts?.length; if (!skel) mangler.push("Situationsplan: skel er ikke hentet – sæt adressen på tegningen"); add("A-01", "Situationsplan", site.svg + (skel ? "" : `<rect x="${F.x}" y="${F.y}" width="150" height="9" fill="#fff4e5" stroke="#b45309" stroke-width="0.3"/>${T(F.x + 3, F.y + 6, "Skel og terræn er ikke hentet. Sæt adressen på tegningen, før arket bruges.", { size: 3, fill: "#7a3b00" })}`), site.skala); }
   // Planer pr. etage
   for (let k = 0; k < n; k++) { const v = sikker(`Plan ${levelName(k)}`, () => placer([{ svg: sheetSVG(levelView(m, k), { sections: k ? [] : sec, ark: true, date }), titel: `Plan, ${k ? levelName(k) : "stueplan"}` }])); if (v) add(`A-1${k}`, k ? `Plan ${levelName(k)}` : "Stueplan", v.svg, v.skala); else mangler.push(`Plan ${levelName(k)}: for stor til A3`); }
   // Facader, snit
@@ -182,16 +184,31 @@ export function drawingSet(m, { date = new Date(), foto = [], images = true, kun
   sn.forEach((s, i) => { const p = placer([s]); if (p) add(`A-3${i}`, i ? "Snit B-B" : "Snit A-A", p.svg, p.skala); });
   // Afløbsplan (kloak) og installationer
   const mk = m.site?.kloak ? m : sikker("Afløbsplan", () => ({ ...m, site: { ...(m.site || {}), kloak: sewerProposal(m) } }));
-  if (mk?.site?.kloak) { const p = sikker("Afløbsplan", () => placer([{ svg: kloakPlanSVG(mk, { felt: false }), titel: mk.site.kloak.forslag ? "Afløbsplan – forslag" : "Afløbsplan" }], { skalaer: [100, 200, 500] })); if (p) add("A-40", "Afløbsplan", p.svg, p.skala); if (mk.site.kloak.forslag) mangler.push("Afløbsplan: Jarvis' forslag – kloakmesteren står for den endelige plan"); }
+  if (mk?.site?.kloak) { const p = sikker("Afløbsplan", () => placer([{ svg: kloakPlanSVG(mk, { felt: false }), titel: mk.site.kloak.forslag ? "Afløbsplan – forslag" : "Afløbsplan" }], { skalaer: [100, 200, 500] })); if (p) add("A-40", "Afløbsplan", p.svg, p.skala); if (mk.site.kloak.forslag) mangler.push("Afløbsplan: Jarvis' forslag – kloakmesteren står for den endelige plan");
+    const pr = sikker("Længdeprofil", () => profilSVG(mk.site.kloak)), pp = pr && placer([{ svg: pr }], { skalaer: [1, 1.25, 1.5, 2, 3], tekst: 0 }); if (pp) add("A-41", "Kloak, længdeprofil", pp.svg + T(F.x, F.y + 4, "Længdeprofil af hovedledningen", { size: 3.6, bold: true })); }
   if (!kun) {
     const el = sikker("El-plan", () => elPlan(m)), aar = m.meta?.opfoert || 1975, ve = sikker("Ventilation", () => ventPlan(m, { year: aar })), V = sikker("VVS", () => vvsPlan(m, { year: aar }));
     const bx = { x: F.x, y: F.y, w: F.w - 122, h: F.h }, tx = F.x + F.w - 116, lt = (rows, y) => rows.map((t, i) => T(tx, y + i * 4.2, kort(t, 92), { size: 2.4, fill: "#444" })).join("");
+    const vt = V ? sikker("Ventetid", () => ventetid(V)) || [] : [];
     const inst = [
       ["I-01", "El-plan", el && (() => installSVG(m, el, null, { lag: { el: true }, title: "" })), () => { const t = tabel(tx, F.y + 2, [{ t: "Nr.", w: 10 }, { t: "Gruppe", w: 50 }, { t: "Sikring", w: 30 }, { t: "Rum", w: 26 }], [...el.grupper.slice(0, 26).map((g) => [String(g.nr), g.navn, g.sikring, g.art === "fast" ? g.rum[0] : `${new Set(g.rum).size} rum`]), ["", "Fejlstrømsafbryder (HPFI type A, 30 mA)", `${el.total.hpfi} stk.`, ""]], { titel: `Gruppeskema – tavle i ${el.tavle?.rum || "–"}`, rk: 4.8, size: 2.5 }); return t.svg + lt(el.noter, F.y + t.h + 10); }],
-      ["I-02", "Vand", V && (() => vvsSVG(m, V, { lag: { vand: true }, title: "" })), () => { const t = tabel(tx, F.y + 2, [{ t: "Tapsted", w: 40 }, { t: "Rum", w: 34 }, { t: "Koldt l/s", w: 16, r: 1 }, { t: "Varmt l/s", w: 16, r: 1 }, { t: "Afløb", w: 10, r: 1 }], [...V.vand.tapsteder.slice(0, 30).map((q) => [q.navn, q.rum, dk(q.kv), q.vv ? dk(q.vv) : "–", q.afl ? `Ø${q.afl}` : "–"]), { bold: true, c: ["I alt forudsat", "", dk(V.vand.sum.kv), dk(V.vand.sum.vv), ""] }], { titel: "Tapsteder", rk: 4.8, size: 2.5 }); return t.svg + lt(V.noter.slice(0, 2), F.y + t.h + 10); }],
-      ["I-03", "Varme", V && (() => vvsSVG(m, V, { lag: { varme: true }, title: "" })), () => { const g = V.varme.system === "gulv", t = tabel(tx, F.y + 2, [{ t: "Rum", w: 50 }, { t: "Areal m²", w: 22, r: 1 }, { t: "Effekt W", w: 22, r: 1 }, { t: g ? "Kredse" : "Radiatorer", w: 22, r: 1 }], [...V.varme.rum.slice(0, 30).map((r) => [r.navn, dk(r.areal), String(r.W), String(r.kredse ?? r.radiatorer)]), { bold: true, c: ["I alt", "", String(V.varme.total_W), ""] }], { titel: `Varme – ${g ? "gulvvarme" : "radiatorer"}, ${V.varme.kilde}`, rk: 4.8, size: 2.5 }); return t.svg + lt(V.noter.slice(2), F.y + t.h + 10); }],
+      ["I-02", "Vand", V && (() => vvsSVG(m, V, { lag: { vand: true }, title: "" })), () => { const t = tabel(tx, F.y + 2, [{ t: "Tapsted", w: 34 }, { t: "Rum", w: 28 }, { t: "Koldt l/s", w: 14, r: 1 }, { t: "Varmt l/s", w: 14, r: 1 }, { t: "Vente s", w: 14, r: 1 }, { t: "Afløb", w: 12, r: 1 }], [...V.vand.tapsteder.slice(0, 30).map((q) => { const v = vt.find((x) => x.navn === q.navn && x.rum === q.rum); return [q.navn, q.rum, dk(q.kv), q.vv ? dk(q.vv) : "–", v ? dk(v.sek) : "–", q.afl ? `Ø${q.afl}` : "–"]; }), { bold: true, c: ["I alt forudsat", "", dk(V.vand.sum.kv), dk(V.vand.sum.vv), "", ""] }], { titel: "Tapsteder", rk: 4.8, size: 2.5 }); return t.svg + lt([...V.noter.slice(0, 2), "Vente s = tiden, før det varme vand når frem (rørets indhold ÷ vandstrøm). Over 10 s kræver cirkulation."], F.y + t.h + 10); }],
+      ["I-03", "Varme", V && (() => vvsSVG(m, V, { lag: { varme: true }, title: "" })), () => { const g = V.varme.system === "gulv", t = tabel(tx, F.y + 2, [{ t: "Rum", w: 44 }, { t: "Areal m²", w: 18, r: 1 }, { t: "Varmetab W", w: 20, r: 1 }, { t: "W/m²", w: 14, r: 1 }, { t: g ? "Kredse" : "Radiatorer", w: 20, r: 1 }], [...V.varme.rum.slice(0, 30).map((r) => [r.navn, dk(r.areal), String(r.W), String(r.wm2), String(r.kredse ?? r.radiatorer)]), { bold: true, c: ["I alt", "", String(V.varme.total_W), String(V.varme.wm2), ""] }], { titel: `Varme – ${g ? "gulvvarme" : "radiatorer"}, ${V.varme.kilde}`, rk: 4.8, size: 2.5 }); return t.svg + lt(V.noter.slice(2), F.y + t.h + 10); }],
       ["I-04", "Ventilation", ve && (() => installSVG(m, null, ve, { lag: { vent: true }, title: "" })), () => { const t = tabel(tx, F.y + 2, [{ t: "Sted", w: 62 }, { t: "Type", w: 32 }, { t: "l/s", w: 22, r: 1 }], [...ve.punkter.slice(0, 30).map((p) => [p.navn, p.type === "udsug" ? "Udsugning" : "Indblæsning", String(p.ls)]), { bold: true, c: ["Krav i alt", `${ve.m3h} m³/h`, dk(ve.krav_ls)] }], { titel: "Luftmængder", rk: 4.8, size: 2.5 }); return t.svg + lt([ve.system, `Grundluftskifte 0,3 l/s pr. m² · ${dk(ve.areal)} m² = ${dk(ve.grund_ls)} l/s`], F.y + t.h + 10); }]];
+    // Øvre etager: el, vand og varme tegnes på hver etages egen plan
+    for (let k = 1; k < n; k++) { const mv = sikker(`Installationer ${levelName(k)}`, () => levelView(m, k)); if (!mv?.walls?.length) continue; const e2 = sikker(`El ${levelName(k)}`, () => elPlan(mv)), V2 = sikker(`VVS ${levelName(k)}`, () => vvsPlan(mv, { year: aar }));
+      if (e2?.rum.length) inst.push([`I-${k}1`, `El-plan ${levelName(k)}`, () => installSVG(mv, e2, null, { lag: { el: true }, title: "" }), () => lt([`${e2.total.stik} stik · ${e2.total.lamper} lampeudtag · ${e2.total.afbrydere} afbrydere`, "Grupperne føres til tavlen i stueplan (se I-01)."], F.y + 6)]);
+      if (V2 && V2.vand.tapsteder.length > 1) inst.push([`I-${k}2`, `Vand ${levelName(k)}`, () => vvsSVG(mv, V2, { lag: { vand: true }, title: "" }), () => lt(["Vandet føres op i en skakt fra teknikrummet i stueplan.", "Afløb samles i en faldstamme (Ø110) ned til stueplan."], F.y + 6)]);
+      if (V2) inst.push([`I-${k}3`, `Varme ${levelName(k)}`, () => vvsSVG(mv, V2, { lag: { varme: true }, title: "" }), () => lt([`Ca. ${dk(V2.varme.total_W / 1000)} kW på etagen (skøn ${V2.varme.wm2} W/m²)`], F.y + 6)]); }
+    inst.sort((a, b) => a[0].localeCompare(b[0]));
     for (const [nr, titel, f, tab] of inst) { const svg = f && sikker(titel, f), p = svg && placer([{ svg, titel }], { box: bx, skalaer: [50, 100, 200] }); if (p) add(nr, titel, p.svg + (sikker(titel, tab) || ""), p.skala); }
+    // Tavleskema og de anbefalede løsninger
+    const B = el && sikker("Tavleskema", () => elBelastning(el)), ts = B && sikker("Tavleskema", () => tavleSVG(el, B)), tp = ts && placer([{ svg: ts }], { skalaer: [1, 1.25, 1.5, 2], tekst: 0 }); if (tp) add("I-05", "Tavleskema", tp.svg + T(F.x, F.y + 4, `Tavleskema – tavle i ${el.tavle?.rum || "–"}`, { size: 3.6, bold: true }));
+    const raad = sikker("Løsninger", () => anbefalinger(m, { VT: V?.varme.VT, V, vente: vt, kloak: mk?.site?.kloak, belastning: B }));
+    if (raad?.length) { const ombryd = (t, n = 118) => { const ud = []; let l = ""; for (const o of String(t).split(" ")) { if ((l + " " + o).length > n) { ud.push(l); l = o; } else l = l ? l + " " + o : o; } if (l) ud.push(l); return ud; }; let y = F.y + 6, sv = T(F.x, y, "Valgte løsninger og begrundelse", { size: 4.2, bold: true }); y += 5;
+      for (const a of raad) { y += 7; sv += T(F.x, y, `${a.fag}: ${a.valg}`, { size: 3.4, bold: true }); for (const l of ombryd(a.hvorfor, 150)) { y += 4.6; sv += T(F.x + 2, y, l, { size: 2.8 }); } if (a.alternativ) for (const [i, l] of ombryd("Alternativ: " + a.alternativ, 150).entries()) { y += 4.6; sv += T(F.x + 2, y, l, { size: 2.8, fill: "#555" }); void i; } }
+      if (V?.varme.VT) { y += 9; sv += T(F.x, y, "Forudsætninger for varmetabet", { size: 3.4, bold: true }); for (const l of V.varme.VT.forudsaetninger) { y += 4.6; sv += T(F.x + 2, y, l, { size: 2.8 }); } }
+      sv += T(F.x, F.y + F.h - 3, "Løsningerne er valgt ud fra tegningen og er et forslag. Den endelige projektering og dimensionering laver de autoriserede fagfolk.", { size: 2.6, fill: "#a33" }); add("I-06", "Løsninger og forudsætninger", sv); }
   }
   // Konstruktion
   const fu = placer([{ svg: foundationSVG(m), titel: "Fundamentsplan" }]); if (fu) add("K-10", "Fundamentsplan", fu.svg, fu.skala);

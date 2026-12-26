@@ -15,6 +15,7 @@ import * as DYN from "./cad-dyn.js";
 import * as FIN from "./finishes.js";
 import * as SK from "./skema.js";
 import * as FL from "./flere.js";
+import * as FAM from "./familier.js";
 import * as DET from "./detalje.js";
 import * as DUI from "./detalje-ui.js";
 import { axesOf, openingSchedule } from "./cad-annot.js";
@@ -558,7 +559,9 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       box.querySelector("[data-ostyle]").onchange = (ev) => commit((mm) => { const n = JSON.parse(JSON.stringify(mm)); n.walls[i].openings[j].style = ev.target.value; return n; }, "Type ændret");
     } else if (selected?.item && (m.items || []).some((t) => t.id === selected.item)) {
       const t = m.items.find((x) => x.id === selected.item), c = IT.CATALOG[t.type] || { navn: t.type };
-      box.innerHTML = `<div class="pe-panel"><button type="button" class="pe-x" data-close aria-label="Luk">✕</button><div class="row"><b class="grow">${esc(c.navn)}</b>
+      if (t.fam) return DUI.famPanel(box, m, t, { ret: (p, alle) => { let r; if (commit((mm) => (r = FAM.retIModel(mm, t.id, p, alle)).m) && r.antal > 1) toast(`${r.antal} rettet`); draw(); }, drej: () => commit((mm) => DYN.drej90(mm, t.id).m), kopi: () => kopier(), slet: () => { if (commit((mm) => IT.removeItem(mm, t.id))) { selected = null; draw(); } },
+        gem: () => { try { const k = DET.komponentAf(get(), new Set(["i:" + t.id]), t.navn); k.ting[0].rot = 0; k.w = t.w; k.d = t.d; gemKomp([k, ...kompListe()].slice(0, 60)); toast(`"${k.navn}" er gemt under Indret → Egne komponenter`); } catch (e) { toast(e.message); } } });
+      box.innerHTML = `<div class="pe-panel"><button type="button" class="pe-x" data-close aria-label="Luk">✕</button><div class="row"><b class="grow">${esc(t.navn || c.navn)}</b>
           <button class="btn sub sm" data-p="rot" type="button">Drej 90°</button><button class="btn sub sm" data-p="kopi" type="button">Kopiér</button><button class="btn danger sm" data-p="delitem" type="button">Slet</button></div>
         <div class="pe-fields"><label>Bredde<input data-i="w" type="number" inputmode="numeric" step="10" value="${t.w}"></label><label>Dybde<input data-i="d" type="number" inputmode="numeric" step="10" value="${t.d}"></label></div>
         <p class="muted pe-hint">Træk møblet for at flytte det, i hjørnerne for størrelse og i ⟳ for at dreje. Tryk på et mål for at skrive det.</p></div>`;
