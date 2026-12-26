@@ -1,4 +1,5 @@
 // Tegne-fane: AI-beskrivelse → bygningsmodel → 2D-plan + 3D-visning + eksport (DXF/IFC/OBJ) + BR18-tjek.
+import { vaelgSnit } from "./snitvalg.js";
 import { samlGruppe, samlScene } from "./scene-saml.js";
 import { $, aiReady, download, esc, generate, llm, save, saveProject, state, toast, uid } from "./core.js";
 import { roofPlan, roofReport, roofReportSVG } from "./roof3d.js";
@@ -814,8 +815,7 @@ let secView = 0, secTimer = null, notFac = null, notSec = null;
 /** Snit A-A (på tværs af rygningen) og B-B (på langs). Gemmes på modellen, så snitlinjerne kan vises i planen. */
 function sectionsOf(m) {
   if (Array.isArray(m.sections) && m.sections.length === 2) return m.sections;
-  let across = "x"; try { across = section(m).axis; } catch {}
-  return [{ axis: across, frac: 0.5 }, { axis: across === "x" ? "y" : "x", frac: 0.4 }];
+  return vaelgSnit(m);
 }
 /** Snit C-C gennem tilbygningen (vinkelret på facaden, midt gennem den). */
 function annexSection(m) {

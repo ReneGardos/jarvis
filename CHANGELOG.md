@@ -1,12 +1,20 @@
 # Changelog
 
-## App v432 – Tegning: flere detaljer ude, inde og i planen
+## App v433 – Tegning: flere detaljer ude, inde og i planen
 - **Huset udefra:** vinduer med rammer, fuger, greb og sålbænk med fald, stående sten over åbningerne, døre efter den dørtype du har valgt, udelampe, rendejern, rørbærere og rygningssten. Mursten, tagsten og brædder har fået relief, så lyset fanger fugerne.
 - **Indenfor:** fyldningsdøre med gerigter og greb, vinduesplader, gardiner, rullegardin i badet, afbrydere og billeder på væggen.
 - **Møblerne:** køkken med ovn, kogeplade, vask, hane og emhætte, rigtige spisestole, bruser med glas og armatur, puder, bøger og skåle. Stof er vævet, og træ har årer.
 - **Planen:** hynder, dyner, stole med ryg, kogezoner, haner og vaske er tegnet med.
 - Lamper, gardiner, billeder og småting er pynt i 3D. De er ikke med på tegninger, i mængder eller i pris.
 - **Lettere at vise:** delene samles, så 3D bruger omkring halvt så mange dele som før.
+## App v432 – Tegningerne til byggeansøgningen er gået efter, ark for ark
+- **Samme højder overalt:** på vinkelhuse og huse med tilbygning viste snit, facader og ansøgning forskellige højder. Nu er de ens, og snittet lægges aldrig midt i en væg.
+- **Nyt ark A-02:** huset set mod skel med det skrå højdegrænseplan, arealer før og efter og regnestykket for bebyggelsesprocenten. Hele taget kontrolleres punkt for punkt.
+- **Nyt ark A-50:** redningsåbninger, udgange, røgalarmer og dagslys for hvert rum. Mangler noget, siger tjeklisten det.
+- **Læsbare tegninger:** større mål og rumnavne i 1:100, tagplan i ansøgningssættet, koter for fundament og åbninger, og højder målt fra terræn.
+- **Tilbygninger:** nyt og eksisterende er tydeligt markeret på situationsplan og facader. Vinduer, der ville sidde bag tilbygningens væg, rykkes eller mures til, og Jarvis siger det.
+- **Rettet:** vinduer oven i hinanden, ydermål som 15.999 mm, indervægge der gik ind i isoleringen, spær uden for taget på vinkelhuse, og nye huse fik ventilation som i 1975.
+
 ## App v431 – Tegning: vælg stedet om huset, og tegn som en arkitekt
 - **Sted (ny knap i 3D):** vælg omgivelserne: Have, Luftfoto eller Frit. Luftfotoet lægges på jorden i rigtig størrelse, og træer sættes ind som et skøn.
 - **Kun grunden:** huset vises på sin egen udskårne grund, skåret efter skellet.
