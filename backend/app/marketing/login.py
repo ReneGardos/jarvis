@@ -7,7 +7,7 @@ Forløbet er det samme for alle tre:
    virksomhed, der startede, kan bruge det. Så kan ingen lokke en anden til at koble sin konto på en fremmed virksomhed.
 4. Brugeren vælger siden, og kontoen gemmes og testes som altid (accounts.py). Tokens sendes aldrig til appen.
 
-Meta og LinkedIn kræver én app hos tjenesten, som ejeren registrerer én gang (nøglerne META_ID osv. nedenfor). WordPress kræver ingenting.
+Meta og LinkedIn kræver en app hos tjenesten, som ejeren registrerer én gang (nøglerne META_ID osv. nedenfor). WordPress kræver ingenting.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from datetime import timedelta
 from urllib.parse import quote, urlencode, urlsplit
 
 from app.infra import runtime as R
-from app.infra.engines.social import GRAPH
+from app.infra.engines.social import GRAPH, LINKEDIN_HEADERS
 from app.marketing import accounts as A
 from app.marketing.core import now
 
@@ -24,14 +24,19 @@ DIALOG = GRAPH.replace("graph.", "www.") + "/dialog/oauth"
 LI_AUTH, LI_TOKEN = "https://www.linkedin.com/oauth/v2/authorization", "https://www.linkedin.com/oauth/v2/accessToken"
 META_ID, META_SECRET, META_CONFIG = "meta_app_id", "meta_app_secret", "meta_login_config_id"
 LI_ID, LI_SECRET = "linkedin_client_id", "linkedin_client_secret"
+LIC_ID, LIC_SECRET = "linkedin_community_client_id", "linkedin_community_client_secret"
 
 META_SCOPES = ("business_management", "pages_show_list", "pages_read_engagement", "pages_manage_posts", "pages_read_user_content", "pages_manage_engagement", "instagram_basic", "instagram_content_publish", "instagram_manage_comments")
-# LinkedIn afviser hele login'et, hvis appen ikke har ret til bare ét scope. Derfor er profil og virksomhedsside hver sin mulighed.
+# LinkedIn afviser hele login'et, hvis appen ikke har ret til bare ét scope. Derfor er profil, side og annoncer hver sin mulighed.
+# Kommentarer kræver Community Management API, og LinkedIn kræver, at det er det ENESTE produkt på appen. Derfor er det en app for sig.
 KINDS: dict[str, dict] = {
     "meta": {"name": "Facebook og Instagram", "app": "meta", "scopes": META_SCOPES, "platforms": ("facebook", "instagram")},
     "meta_ads": {"name": "Meta Ads", "app": "meta", "scopes": ("ads_management", "ads_read"), "platforms": ("meta_ads",)},
     "linkedin_page": {"name": "LinkedIn-virksomhedsside", "app": "linkedin", "scopes": ("r_organization_admin", "w_organization_social", "r_organization_social"),
                       "platforms": ("linkedin",)},
+    "linkedin_community": {"name": "LinkedIn-side med kommentarer", "app": "linkedin_community", "platforms": ("linkedin",), "scopes": (
+        "rw_organization_admin", "w_organization_social", "r_organization_social", "w_organization_social_feed", "r_organization_social_feed")},
+    "linkedin_ads": {"name": "LinkedIn Ads", "app": "linkedin", "scopes": ("rw_ads", "r_ads_reporting"), "platforms": ("linkedin_ads",)},
     "linkedin_profile": {"name": "Din LinkedIn-profil", "app": "linkedin", "scopes": ("openid", "profile", "w_member_social"), "platforms": ("linkedin",)},
     "wordpress": {"name": "WordPress", "app": "", "scopes": (), "platforms": ("wordpress",)},
 }
@@ -39,12 +44,12 @@ KINDS: dict[str, dict] = {
 
 async def app_keys(db, app: str) -> tuple[str, str]:
     from app.services.appbuilder import secret
-    names = {"meta": (META_ID, META_SECRET), "linkedin": (LI_ID, LI_SECRET)}.get(app)
+    names = {"meta": (META_ID, META_SECRET), "linkedin": (LI_ID, LI_SECRET), "linkedin_community": (LIC_ID, LIC_SECRET)}.get(app)
     return (await secret(db, names[0]), await secret(db, names[1])) if names else ("", "")
 
 
 async def ready(db) -> dict:
-    return {a: all(await app_keys(db, a)) for a in ("meta", "linkedin")}
+    return {a: all(await app_keys(db, a)) for a in ("meta", "linkedin", "linkedin_community")}
 
 
 def return_url(wanted: str, allowed: list[str], fallback: str) -> str:
@@ -73,7 +78,7 @@ async def start(db, *, user_id: int, business_id: int, kind: str, redirect_base:
     redirect = f"{redirect_base}/callback"
     await C.put_state(db, state, {**st, "redirect": redirect})
     q = {"client_id": cid, "redirect_uri": redirect, "state": state, "response_type": "code"}
-    if k["app"] == "linkedin":
+    if k["app"].startswith("linkedin"):
         return f"{LI_AUTH}?" + urlencode({**q, "scope": " ".join(k["scopes"])}, quote_via=quote)
     from app.services.appbuilder import secret
     config = await secret(db, META_CONFIG) if kind == "meta" else ""
@@ -126,7 +131,14 @@ async def _linkedin(kind: str, code: str, redirect: str, cid: str, sec: str) -> 
     if kind == "linkedin_profile":
         me = await _json("LinkedIn", "GET", "https://api.linkedin.com/v2/userinfo", token=tok)
         return [_choice("linkedin", me["sub"], me.get("name") or "Din profil", {"author_urn": f"urn:li:person:{me['sub']}"}, tok, about="Din egen profil", expires=exp)]
-    h = {"LinkedIn-Version": A.LINKEDIN_ADS_VERSION, "X-Restli-Protocol-Version": "2.0.0"}
+    h = LINKEDIN_HEADERS
+    if kind == "linkedin_ads":
+        j = await _json("LinkedIn", "GET", "https://api.linkedin.com/rest/adAccountUsers?q=authenticatedUser", token=tok, headers=h)
+        ids = [str(e.get("account") or "").rsplit(":", 1)[-1] for e in j.get("elements") or [] if e.get("role") != "VIEWER"]
+        ids = [i for i in dict.fromkeys(ids) if i.isdigit()][:20]
+        got = await asyncio.gather(*(_json("LinkedIn", "GET", f"https://api.linkedin.com/rest/adAccounts/{i}", token=tok, headers=h) for i in ids))
+        return [_choice("linkedin_ads", i, x.get("name") or i, {"account_id": i}, tok, about=f"Afregnes i {x.get('currency', '?')}", expires=exp)
+                for i, x in zip(ids, got, strict=True)]
     acl = await _json("LinkedIn", "GET", "https://api.linkedin.com/rest/organizationAcls", token=tok, headers=h,
                       params={"q": "roleAssignee", "role": "ADMINISTRATOR", "state": "APPROVED", "count": 50})
     urns = list(dict.fromkeys(e.get("organization") or e.get("organizationTarget") or "" for e in acl.get("elements") or []))
@@ -137,13 +149,15 @@ async def _linkedin(kind: str, code: str, redirect: str, cid: str, sec: str) -> 
             return (await _json("LinkedIn", "GET", f"https://api.linkedin.com/rest/organizations/{urn.rsplit(':', 1)[1]}", token=tok, headers=h)).get("localizedName") or urn
         except R.TaskError:
             return urn
-    return [_choice("linkedin", u.rsplit(":", 1)[1], n, {"author_urn": u}, tok, about="Virksomhedsside", expires=exp)
+    return [_choice("linkedin", u.rsplit(":", 1)[1], n, {"author_urn": u}, tok, about="Virksomhedsside", expires=exp) | {"comments": kind == "linkedin_community"}
             for u, n in zip(urns, await asyncio.gather(*(name(u) for u in urns)), strict=True)]
 
 
 NONE_FOUND = {"meta": "Meta fandt ingen Facebook-sider på din konto. Du skal være administrator for siden og sætte flueben ved den under login.",
               "meta_ads": "Meta fandt ingen annoncekonti på din konto.",
-              "linkedin_page": "LinkedIn fandt ingen virksomhedssider, hvor du er administrator."}
+              "linkedin_page": "LinkedIn fandt ingen virksomhedssider, hvor du er administrator.",
+              "linkedin_ads": "LinkedIn fandt ingen annoncekonti, hvor du må oprette kampagner."}
+NONE_FOUND["linkedin_community"] = NONE_FOUND["linkedin_page"]
 
 
 async def finish(db, state: str, *, code: str = "", error: str = "", wp: dict | None = None) -> tuple[dict | None, str, str]:
@@ -202,7 +216,7 @@ async def choose(sys_db, db, user_id: int, business_id: int, pick: str, ids: lis
     for f in chosen:
         row = await A.save(db, f["platform"], f["name"], f["fields"], f["token"])
         if f["expires_at"]:
-            row.fields = {**row.fields, "expires_at": f["expires_at"]}
+            row.fields = {**row.fields, "expires_at": f["expires_at"], **({"comments": True} if f.get("comments") else {})}
             await db.commit()
         out.append(A.public(await A.test(db, f["platform"])))
     await C.take_state(sys_db, pick)
