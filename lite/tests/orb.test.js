@@ -45,3 +45,15 @@ test("stil: Studio har sin egen; i de andre temaer er Skarp standard, Klassisk k
   assert.equal(lookOf({ theme: "holo", look: "klassisk" }).style, "klassisk");
   assert.equal(lookOf({ theme: "holo", look: "noget" }).style, "skarp");
 });
+
+test("kernen i 3D: en ring set forfra er en ellipse, og buer deles i forside og bagside", async () => {
+  const { ringView, splitArc } = await import("../orb.js");
+  assert.deepEqual(ringView([0, 0, 1]), { phi: 0, minor: 1, front: true });                 // ser lige ned på ringen: hel cirkel
+  assert.ok(ringView([1, 0, 0]).minor < 1e-9);                                             // ser ringen fra kanten: en streg
+  const v = ringView([0, Math.SQRT1_2, Math.SQRT1_2]); assert.ok(Math.abs(v.minor - Math.SQRT1_2) < 1e-9);
+  const ned = (n) => { const r = ringView(n); return Math.cos(r.phi) * (r.front ? 1 : -1); };   // peger forsidens halvdel ned (+) eller op (-) på skærmen?
+  assert.ok(ned([0, Math.SQRT1_2, Math.SQRT1_2]) * ned([0, -Math.SQRT1_2, Math.SQRT1_2]) < 0);   // vippes den modsat, bytter forside og bagside
+  assert.ok(ned([0, Math.SQRT1_2, Math.SQRT1_2]) * ned([0, -Math.SQRT1_2, -Math.SQRT1_2]) > 0);  // samme ring, normalen vendt: samme billede
+  const dele = splitArc(1, 7); assert.equal(dele.length, 3); assert.deepEqual(dele.map((d) => d[2]), [true, false, true]);
+  assert.ok(Math.abs(dele.reduce((a, d) => a + d[1] - d[0], 0) - 6) < 1e-9);               // intet af buen går tabt
+});

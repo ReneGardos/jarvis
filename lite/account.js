@@ -329,7 +329,7 @@ export const github = {
 };
 
 export const KEY_PROVIDERS = [
-  ["groq_api_key", "Groq", "gsk_"], ["gemini_api_key", "Google Gemini (gratis – reserve for agenterne)", ""], ["mistral_api_key", "Mistral (gratis – reserve for agenterne)", ""], ["own_ai_url", "Egen AI-server – adresse (https://…, til agenterne)", "https://"], ["own_ai_key", "Egen AI-server – nøgle (fra installationen)", ""], ["openai_api_key", "OpenAI", "sk-"], ["anthropic_api_key", "Anthropic", "sk-ant-"], ["github_token", "GitHub (Apps, selvudvikling og spejderen)", "g"],
+  ["groq_api_key", "Groq", "gsk_"], ["gemini_api_key", "Google Gemini (gratis – reserve for agenterne)", ""], ["mistral_api_key", "Mistral (ikke længere gratis – kræver abonnement)", ""], ["nvidia_api_key", "NVIDIA (gratis – stærkere hjerne til Jarvis' selvudvikling)", "nvapi-"], ["own_ai_url", "Egen AI-server – adresse (https://…, til agenterne)", "https://"], ["own_ai_key", "Egen AI-server – nøgle (fra installationen)", ""], ["openai_api_key", "OpenAI", "sk-"], ["anthropic_api_key", "Anthropic", "sk-ant-"], ["github_token", "GitHub (Apps, selvudvikling og spejderen)", "g"],
   ["vercel_token", "Vercel (valgfri – Apps udgives på Vercel)", ""],
   ["datafordeler_api_key", "Datafordeler API-nøgle (BBR/matrikel – gratis)", ""], ["datafordeler_client_id", "Datafordeler client id (EJF salgspriser)", ""],
   ["datafordeler_client_secret", "Datafordeler client secret (EJF salgspriser)", ""],
