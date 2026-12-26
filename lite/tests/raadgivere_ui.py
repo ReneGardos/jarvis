@@ -24,7 +24,7 @@ async def klar(page):
 async def send(page, text):
     await klar(page)
     await page.evaluate("(t) => { const i = document.querySelector('#input'); i.value = t; i.dispatchEvent(new Event('input')); document.querySelector('#composer').requestSubmit(); }", text)
-    await page.wait_for_timeout(500); await klar(page); await page.wait_for_timeout(300)
+    await page.wait_for_function("(t) => { const m = [...document.querySelectorAll('#chat .msg')]; return m.length > 1 && m.at(-2).textContent.includes(t) && m.at(-1).classList.contains('bot') && !m.at(-1).classList.contains('live') && m.at(-1).querySelector('.meta'); }", arg=text, timeout=20000)
 
 async def run(b, name, vp):
     ctx = await b.new_context(viewport=vp, service_workers="block")
@@ -48,7 +48,7 @@ async def run(b, name, vp):
             return await route.fulfill(status=200, headers={**h, "content-type": "text/event-stream"}, body=sse([{"text": "Ring til fem kunder i morgen. Det er Paul Grahams pointe om at hente kunderne én for én."}, {"done": {"finish": "stop"}}]))
         await route.fulfill(status=404, headers={**h, "content-type": "application/json"}, body="{}")
     await page.route("**/*", alt)
-    await page.goto(BASE + "#chat"); await page.wait_for_selector("#input", timeout=20000)
+    await page.goto(BASE + "#chat"); await page.wait_for_selector("#input", timeout=20000); await page.wait_for_timeout(2500)   # appen tegner chatten om, mens den starter
 
     await send(page, "Hvordan får jeg flere kunder til mit rengøringsfirma?")
     assert seen["sys"], "intet kald til AI'en"
