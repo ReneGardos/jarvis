@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import html
 from datetime import date, datetime
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -13,15 +14,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.definitions import AGENTS
 from app.api.deps import current_user, require_feature
+from app.core.config import get_settings
 from app.db.models import AuditLog, GoogleProperty, Job, User
 from app.db.session import SessionLocal, get_db
 from app.db.tenant import system_session
 from app.infra import runtime as R
 from app.marketing import accounts as A
-from app.marketing import ads, analytics, approvals, campaigns, content, core, crm, director, mailing, media, schedule, seo
+from app.marketing import ads, analytics, approvals, campaigns, content, core, crm, director, inbox, login, mailing, media, schedule, seo
 from app.marketing import policy as POL
 from app.marketing.agents import DEPARTMENTS, TEAM, department
-from app.marketing.models import (MkAccount, MkActivity, MkAd, MkAsset, MkBusiness, MkCampaign, MkCompany, MkCompetitor, MkContact, MkContent, MkDeal,
+from app.marketing.models import (MkAccount, MkActivity, MkAd, MkAsset, MkBusiness, MkCampaign, MkComment, MkCompany, MkCompetitor, MkContact, MkContent, MkDeal,
                                   MkKeyword, MkMailing, MkNote, MkRun, MkSeoIssue, MkSubscriber, MkTask)
 from app.marketing.scope import ALL, set_business
 from app.services.audit import audit
@@ -230,7 +232,7 @@ async def dashboard(days: int = 28, x: Biz = Depends(biz)):
     camps = (await x.db.scalars(select(MkCampaign).where(MkCampaign.status.in_(("working", "approval", "running"))).order_by(MkCampaign.id.desc()).limit(10))).all()
     plans = {j.id: j.steps for j in (await x.db.scalars(select(Job).where(Job.id.in_([c.plan_job_id for c in camps if c.plan_job_id] or [0])))).all()}
     return {"report": rep, "campaigns": [campaigns.public(c, plans.get(c.plan_job_id)) for c in camps], "content": await content.overview(x.db),
-            "pipeline": await crm.pipeline(x.db), "waiting": len(await approvals.pending(x.db, x.b.id))}
+            "pipeline": await crm.pipeline(x.db), "unread": await inbox.unread(x.db), "waiting": len(await approvals.pending(x.db, x.b.id))}
 
 
 @router.get("/b/{bid}/tasks")
@@ -338,6 +340,17 @@ async def unschedule_content(cid: int, x: Biz = Depends(biz)):
     return content.public(await _row(x, MkContent, cid))
 
 
+class MoveIn(BaseModel):
+    when: datetime | None = None
+
+
+@router.post("/b/{bid}/content/{cid}/move")
+async def move_content(cid: int, body: MoveIn, x: Biz = Depends(biz)):
+    """Nyt tidspunkt (træk i kalenderen). Teksten er uændret, så kvalitetskontrol og godkendelse står ved magt."""
+    with ok:
+        return content.public(await content.move(x.db, x.user.id, cid, body.when))
+
+
 class DoneIn(BaseModel):
     url: str = Field(default="", max_length=500)
 
@@ -381,6 +394,54 @@ async def repurpose(body: RepurposeIn, x: Biz = Depends(biz)):
             new_step("reel", "mk_video", f"Lav et manuskript til en Instagram Reel ud fra budskabet, og gem det med mk_content (kind=script, platform=instagram).\nBudskab: {msg}"),
             new_step("qa", "mk_brand", "Gennemgå de fem nye tekster med mk_list (type=content), og bedøm hver med mk_review.", ["posts", "article", "reel"])], kind="repurpose")
         return {"job_id": job.id}
+
+
+# ------------------------------------------------------------------ indbakke
+class ReplyIn(BaseModel):
+    text: str = Field(min_length=1, max_length=8000)
+
+
+class OnIn(BaseModel):
+    on: bool = True
+
+
+@router.get("/b/{bid}/inbox")
+async def list_inbox(x: Biz = Depends(biz)):
+    rows = (await x.db.scalars(select(MkComment).order_by(MkComment.at.desc()).limit(200))).all()
+    return {"comments": [inbox.public(c) for c in rows], "unread": await inbox.unread(x.db)}
+
+
+@router.post("/b/{bid}/inbox/sync")
+async def sync_inbox(x: Biz = Depends(biz)):
+    with ok:
+        return await inbox.sync(x.db)
+
+
+@router.post("/b/{bid}/inbox/suggest")
+async def suggest_inbox(x: Biz = Depends(biz)):
+    """Bed Social Media Manager om svarforslag. Intet sendes."""
+    with ok:
+        if not await inbox.unread(x.db):
+            raise ValueError("Der er ingen nye kommentarer")
+        return {"job_id": (await schedule.suggest_replies(x.db, x.user.id)).id}
+
+
+@router.post("/b/{bid}/inbox/{cid}/reply")
+async def reply_inbox(cid: int, body: ReplyIn, x: Biz = Depends(biz)):
+    with ok:
+        return inbox.public(await inbox.reply(x.db, x.user.id, cid, body.text))
+
+
+@router.post("/b/{bid}/inbox/{cid}/hide")
+async def hide_inbox(cid: int, body: OnIn, x: Biz = Depends(biz)):
+    with ok:
+        return inbox.public(await inbox.hide(x.db, x.user.id, cid, body.on))
+
+
+@router.post("/b/{bid}/inbox/{cid}/done")
+async def done_inbox(cid: int, body: OnIn, x: Biz = Depends(biz)):
+    with ok:
+        return inbox.public(await inbox.done(x.db, cid, body.on))
 
 
 # ------------------------------------------------------------------ mediebibliotek
@@ -706,6 +767,7 @@ class AdIn(BaseModel):
     end_on: date | None = None
     external_id: str = ""
     campaign_id: int | None = None
+    setup: dict | None = None               # søgeord, byer, billede og pixel (adbuild.clean_setup)
 
 
 @router.get("/b/{bid}/ads")
@@ -935,6 +997,72 @@ async def drop_account(platform: str, x: Biz = Depends(biz)):
     await x.db.commit()
     await audit(x.db, "user", "marketing.account", f"mk:{x.b.id} {platform}", "removed")
     return {"ok": True}
+
+
+class LoginIn(BaseModel):
+    kind: str = Field(max_length=30)
+    site: str = Field(default="", max_length=300)
+    app: str = Field(default="", max_length=300)
+
+
+class PickIn(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=10)
+
+
+def _login_base(request: Request) -> str:
+    from app.api.routes.connect import _redirect
+    return _redirect(request).removesuffix("/api/connect/callback") + "/api/marketing/public/login"
+
+
+@router.get("/login")
+async def login_status(request: Request, user: User = Depends(current_user)):
+    """Er app'erne hos Meta og LinkedIn registreret? Adressen er den, der skal stå hos dem."""
+    async with system_session(SessionLocal) as db:
+        return await login.ready(db) | {"redirect_uri": f"{_login_base(request)}/callback", "can_setup": user.role == "super_admin"}
+
+
+@router.post("/b/{bid}/login")
+async def login_start(body: LoginIn, request: Request, x: Biz = Depends(biz)):
+    s = get_settings()
+    with ok:
+        async with system_session(SessionLocal) as db:
+            return {"auth_url": await login.start(db, user_id=x.user.id, business_id=x.b.id, kind=body.kind, redirect_base=_login_base(request),
+                                                  app_url=login.return_url(body.app, s.allowed_origins, s.public_app_url), site=body.site)}
+
+
+@router.get("/b/{bid}/login/{pick}")
+async def login_choices(pick: str, x: Biz = Depends(biz)):
+    with ok:
+        async with system_session(SessionLocal) as db:
+            return await login.choices(db, x.user.id, x.b.id, pick)
+
+
+@router.post("/b/{bid}/login/{pick}")
+async def login_choose(pick: str, body: PickIn, x: Biz = Depends(biz)):
+    with ok:
+        async with system_session(SessionLocal) as db:
+            out = await login.choose(db, x.db, x.user.id, x.b.id, pick, body.ids)
+        await audit(x.db, "user", "marketing.account", f"mk:{x.b.id} {', '.join(a['platform'] for a in out)}", "login")
+        return out
+
+
+async def _login_back(state: str, **kw) -> RedirectResponse:
+    async with system_session(SessionLocal) as db:
+        st, pick, err = await login.finish(db, state, **kw)
+    q = {"mk_virksomhed": st["business_id"]} if st else {}
+    q |= {"mk_fejl": err} if err else {"mk_valg": pick}
+    return RedirectResponse(f"{st['app_url'] if st else get_settings().public_app_url}?{urlencode(q)}#marketing", 302,
+                            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+
+@public.get("/login/callback")
+async def login_callback(state: str = "", code: str = "", error: str = "", error_description: str = ""):
+    return await _login_back(state, code=code, error=error_description or error)
+
+
+@public.get("/login/wordpress/{state}")
+async def login_wordpress(state: str, site_url: str = "", user_login: str = "", password: str = ""):
+    return await _login_back(state, wp={"site_url": site_url, "user_login": user_login, "password": password})
 
 
 # ------------------------------------------------------------------ dagsplan

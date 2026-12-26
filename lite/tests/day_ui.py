@@ -1,0 +1,83 @@
+"""Browsertest: "Din dag" – reaktoren på forsiden og siden: vælg, stryg, færdig + fortryd, skjul, vis mindre, næste skridt, mail/kalender fra serveren.
+Kør:  python lite/tests/day_ui.py [mappe-til-skærmbilleder]
+"""
+import asyncio, datetime, json, mimetypes, pathlib, sys
+from playwright.async_api import async_playwright
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+BASE = "http://jarvis.test/"
+OUT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
+NOW = datetime.datetime.now()
+AFTALE = (NOW + datetime.timedelta(minutes=5)).astimezone()
+SVAR = {"/api/hub/agenda": {"calendars": [{"account": "iCloud"}], "events": [{"id": "e1", "title": "Møde med revisor", "start": AFTALE.isoformat(), "end": (AFTALE + datetime.timedelta(hours=1)).isoformat(), "account": "iCloud"}]},
+        "/api/hub/inbox": {"accounts": [{"account": "x"}], "messages": [{"uid": "9", "from": "info@holm.dk", "from_name": "Holm", "subject": "Kan I komme fredag?", "unread": True}]},
+        "/api/approvals": [{"id": 1, "status": "pending", "summary": "sende et opslag", "agent": "Marketing", "risk": 3}]}
+SEED = """async () => { const C = await import('./core.js'), s = C.state, d = (n) => { const x = new Date(); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`; };
+  s.settings.profile = { ...(s.settings.profile || {}), navn: 'René' }; s.settings.kcHome = false; s.settings.wlStarted = true; s.settings.newsSeen = 9999; s.settings.forbind = { ...(s.settings.forbind || {}), dismissed: true, seen: true };
+  s.tasks = [{ id: 't1', title: 'Ring til Nordic Kontor', due: d(-1) }, { id: 't2', title: 'Send tilbud', due: d(0) }, { id: 't3', title: 'Bestil sæbe', due: d(3) }];
+  s.bills = [{ id: 'r1', kreditor: 'Norlys', beloeb: 1240, forfald: d(0), status: 'ubetalt' }]; s.business = { customers: [{ id: 'k', navn: 'Holm', email: 'info@holm.dk' }] };
+  for (const k of ['settings', 'tasks', 'bills', 'business']) C.save(k); (await import('./app.js')).go('home'); }"""
+
+
+async def serve(route):
+    path = route.request.url[len(BASE):].split("?")[0] or "index.html"; f = ROOT / path
+    if f.is_file(): await route.fulfill(body=f.read_bytes(), content_type=mimetypes.guess_type(str(f))[0] or "application/octet-stream")
+    else: await route.fulfill(status=404, body="")
+
+
+async def ude(route):
+    u = route.request.url
+    for k, v in SVAR.items():
+        if k in u: return await route.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body=json.dumps(v))
+    await route.abort()
+
+
+async def run(p, name, viewport):
+    b = await p.chromium.launch(); ctx = await b.new_context(viewport=viewport, service_workers="block", has_touch=name == "telefon", is_mobile=name == "telefon")
+    await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));")
+    page = await ctx.new_page(); page.set_default_timeout(20000); errors = []; page.on("pageerror", lambda e: errors.append(str(e)))
+    await page.route("**/*", ude); await page.route(BASE + "**", serve)
+    await page.goto(BASE + "index.html"); await page.wait_for_function("document.querySelector('#view')?.children.length > 0", timeout=90000); await page.wait_for_timeout(800)
+    await page.evaluate("document.addEventListener('jarvis-ask', (e) => { (window.__spurgt ||= []).push(e.detail); e.stopImmediatePropagation(); }, true)")
+    await page.evaluate(SEED)
+    H = "#rxHome "
+    await page.wait_for_function("document.querySelector('#rxHome [data-rx=body]')?.innerText.includes('Marketing')")     # serverens svar er med
+    assert await page.locator(H + ".rx-seg").count() == 6 and await page.locator(H + ".rx-row").count() == 3, await page.inner_text(H)
+    await page.wait_for_timeout(1500)
+    bred = await page.evaluate("document.documentElement.scrollWidth > innerWidth"); assert not bred
+    smaa = await page.evaluate("[...document.querySelectorAll('#rxHome button')].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 38).map((b) => b.innerText)"); assert not smaa, smaa
+    if OUT: await page.screenshot(path=str(OUT / f"dag-forside-{name}.png"))
+    # Vælg med listen: den store tekst, segmentet og lyset følger med
+    foer = await page.inner_text(H + ".rx-focus h2"); await page.locator(H + ".rx-row", has_text="Norlys").click()
+    assert "Norlys" in await page.inner_text(H + ".rx-focus h2") != foer; assert await page.get_attribute("#rxHome", "data-tone") == "hot"
+    if name == "telefon":   # stryg til næste
+        nu = await page.inner_text(H + ".rx-focus h2")
+        await page.evaluate("""() => { const f = document.querySelector('#rxHome .rx-focus'), t = (x) => new Touch({ identifier: 1, target: f, clientX: x, clientY: 500 });
+          f.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [t(300)], changedTouches: [t(300)] })); f.dispatchEvent(new TouchEvent('touchend', { bubbles: true, touches: [], changedTouches: [t(120)] })); }""")
+        assert await page.inner_text(H + ".rx-focus h2") != nu
+    await page.locator(H + "[data-do=all]").click(); await page.wait_for_selector(".rx-page")
+    t = await page.inner_text(".rx-page")
+    for x in ("Ring til Nordic Kontor", "Norlys: 1.240 kr.", "Holm har skrevet", "Møde med revisor", "Bestil sæbe", "Længere fremme", "kalender, mail, agenter"): assert x in t, (x, t)
+    if OUT: await page.wait_for_timeout(700); await page.screenshot(path=str(OUT / f"dag-side-{name}.png"), full_page=True)
+    vaelg = lambda k: page.locator(f'.rx-row[data-pick="{k}"]').click()
+    await vaelg("opgave:t1"); await page.click(".rx-dots"); assert "Kommer fra: Din opgaveliste" in await page.inner_text(".rx-more")
+    await page.click(".rx-focus [data-do=done]"); await page.wait_for_function("document.querySelector('.rx-done')?.innerText.includes('Ring til Nordic Kontor')")
+    assert await page.locator(".rx-seg.done").count() == 1 and await page.evaluate("import('./core.js').then(m => m.state.tasks.find(t => t.id === 't1').done)")
+    await page.click("#wlSnack button"); await page.wait_for_function("document.querySelector('.rx-focus').dataset.dk === 'opgave:t1'")
+    assert not await page.evaluate("import('./core.js').then(m => m.state.tasks.find(t => t.id === 't1').done)"), "Fortryd skal åbne opgaven igen"
+    await vaelg("opgave:t2"); await page.click(".rx-focus [data-do=move]")
+    await page.wait_for_function("[...document.querySelectorAll('.rx-sec')][1].innerText.includes('Send tilbud')")
+    await vaelg("regning:r1"); await page.click(".rx-focus [data-do=hide]")
+    await page.wait_for_function("document.querySelector('.rx-foot').innerText.includes('1 skjult til i morgen')"); assert not await page.locator('.rx-row[data-pick="regning:r1"]').count()
+    await page.click("[data-do=unhide]"); await vaelg("regning:r1")
+    await page.click(".rx-dots"); await page.click(".rx-focus [data-do=down]"); await page.wait_for_function("document.querySelector('.rx-foot').innerText.includes('Viser mindre af: Regninger')")
+    await page.click("[data-do=reset]"); await page.click("[data-do=plan]"); assert "Norlys" in (await page.evaluate("window.__spurgt"))[-1]
+    await vaelg("regning:r1"); await page.click(".rx-focus [data-do=act]"); await page.wait_for_function("document.body.dataset.tab === 'bills'")
+    assert not errors, errors
+    await b.close(); print("OK", name)
+
+
+async def main():
+    async with async_playwright() as p:
+        await run(p, "telefon", {"width": 390, "height": 844}); await run(p, "computer", {"width": 1280, "height": 900})
+
+asyncio.run(main())

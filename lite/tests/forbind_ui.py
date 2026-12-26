@@ -60,7 +60,8 @@ async def run(browser, name, viewport, mobile):
             return await route.fulfill(status=200, headers=J, body=json.dumps({"caldav_configured": True}))
         if path == "/api/calendar/events":
             from datetime import datetime, timedelta
-            t = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+            now = datetime.now().replace(second=0, microsecond=0)
+            t = min(now.replace(minute=0) + timedelta(hours=1), now.replace(hour=23, minute=59))  # "i dag", også når testen kører efter kl. 23
             return await route.fulfill(status=200, headers=J, body=json.dumps([{"title": "Kundebesøg", "start": t.isoformat(), "end": (t + timedelta(hours=1)).isoformat(), "location": "Aarhus"}]))
         if path == "/api/connect/catalog":
             return await route.fulfill(status=200, headers=J, body=json.dumps({"redirect_uri": API + "/api/connect/callback", "items": CAT}))
