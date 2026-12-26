@@ -7,6 +7,25 @@ export const SECTIONS_FILE = "sektioner.css";
 const box = (seed, label) => `<div class="jx-img" style="--h:${seed}" role="img" aria-label="${label}"><span>${label}</span></div>`;
 
 export const SECTIONS = {
+  forside: { label: "Stor forside", sub: "Nordlys og ord for ord", html: `<section class="jx jx-full">
+  <div class="jx-hero" data-fx="aurora"><div><h2 data-fx="words">Skriv dit løfte til kunden her</h2><p data-fx="blur">En sætning om, hvem du hjælper, og hvad de får ud af det.</p><p class="jx-acts" data-fx="reveal"><a class="jx-btn" href="#kontakt">Kontakt os</a></p></div></div>
+</section>` },
+  historie: { label: "Rulle-historie", sub: "Kort, der lægger sig oven på hinanden", html: `<section class="jx jx-story">
+  <article><h3>Først</h3><p>Fortæl, hvordan det ser ud, inden kunden ringer til jer.</p></article>
+  <article><h3>Så</h3><p>Fortæl, hvad I gør, og hvorfor det virker.</p></article>
+  <article><h3>Til sidst</h3><p>Fortæl, hvad kunden står med bagefter.</p></article>
+</section>` },
+  rulleband: { label: "Rullebånd", sub: "Store ord, der kører forbi", html: `<section class="jx jx-full jx-band">
+  <div data-fx="marquee"><span>Første ydelse</span><span>Anden ydelse</span><span>Tredje ydelse</span><span>Dit område</span></div>
+</section>` },
+  hold: { label: "Holdet", sub: "Billeder af jer", html: `<section class="jx">
+  <h2 data-fx="reveal">Dem, du møder</h2>
+  <div class="jx-team" data-fx="stagger">
+    <figure>${box(15, "Portræt")}<figcaption><b>Navn</b>Hvad laver personen?</figcaption></figure>
+    <figure>${box(190, "Portræt")}<figcaption><b>Navn</b>Hvad laver personen?</figcaption></figure>
+    <figure>${box(260, "Portræt")}<figcaption><b>Navn</b>Hvad laver personen?</figcaption></figure>
+  </div>
+</section>` },
   ydelser: { label: "Ydelser", sub: "Ét stort og tre små felter", html: `<section class="jx jx-bento">
   <h2 data-fx="reveal">Det kan vi hjælpe med</h2>
   <div class="jx-cells" data-fx="stagger">
@@ -113,7 +132,12 @@ export function sectionsCss(files) {
 .jx-form { display: grid; gap: 16px; } .jx-form label { display: grid; gap: 6px; font-weight: 600; } .jx-form input, .jx-form textarea { width: 100%; min-height: 50px; padding: 12px 14px; border: 1px solid var(--l); border-radius: min(var(--rr), 14px); background: transparent; color: inherit; font: inherit; font-weight: 400; }
 .jx-hours { margin: 0; } .jx-hours div { display: flex; justify-content: space-between; gap: 20px; padding: 16px 0; border-bottom: 1px solid var(--l); } .jx-hours dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
 .jx-video { position: relative; display: block; } .jx-video .jx-img, .jx-video img { aspect-ratio: 16 / 9; } .jx-video b { position: absolute; left: 24px; bottom: 24px; background: #fff; color: #14181f; border-radius: 999px; padding: 14px 24px; }
-@media (max-width: 760px) { .jx-two, .jx-prices { grid-template-columns: 1fr; } .jx-cells { grid-template-columns: 1fr 1fr; } .jx-cells article { padding: 20px; min-height: 150px; } .jx-ba > .jx-img, .jx-ba > img { aspect-ratio: 4 / 5; } }
+.jx-hero { min-height: min(86svh, 820px); display: grid; align-items: center; padding: 60px max(20px, calc((100% - 1120px) / 2)); --fx-a: var(--b); --fx-b: var(--hot); } .jx-hero > div { display: grid; gap: 26px; justify-items: start; } .jx-hero h2 { margin: 0; font-size: clamp(46px, 9.6vw, 124px); line-height: .98; max-width: 11ch; } .jx-hero p { font-size: clamp(18px, 2.2vw, 24px); max-width: 38ch; }
+.jx-story { display: grid; gap: 28px; } .jx-story article { position: sticky; top: calc(90px + var(--n, 0) * 18px); min-height: 52svh; border-radius: var(--rr); padding: clamp(26px, 5vw, 64px); background: var(--s); display: grid; align-content: end; gap: 14px; box-shadow: 0 -12px 40px rgba(0,0,0,.12); } .jx-story article:nth-child(2) { --n: 1; background: var(--b); color: #fff; } .jx-story article:nth-child(3) { --n: 2; background: var(--hot); color: #1f0f08; } .jx-story h3 { font-size: clamp(38px, 7vw, 84px); line-height: 1; letter-spacing: -.03em; } .jx-story p { font-size: clamp(18px, 2.2vw, 24px); max-width: 34ch; }
+@supports (animation-timeline: view()) { @media (prefers-reduced-motion: no-preference) { .jx-story article:not(:last-child) { animation: jx-back linear both; animation-timeline: view(); animation-range: exit-crossing 0% exit-crossing 100%; } } } @keyframes jx-back { to { transform: scale(.92); filter: brightness(.7); } }
+.jx-band { padding-block: 34px; border-block: 1px solid var(--l); font-size: clamp(34px, 6.4vw, 88px); font-weight: 700; letter-spacing: -.03em; white-space: nowrap; } .jx-band span:nth-child(even) { color: transparent; -webkit-text-stroke: 1.5px var(--i); }
+.jx-team { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; } .jx-team figure { margin: 0; } .jx-team .jx-img, .jx-team img { aspect-ratio: 4 / 5; } .jx-team figcaption { display: grid; padding: 12px 2px; color: var(--m); } .jx-team b { color: var(--i); font-size: 19px; }
+@media (max-width: 760px) { .jx-team { grid-template-columns: 1fr 1fr; } .jx-two, .jx-prices { grid-template-columns: 1fr; } .jx-cells { grid-template-columns: 1fr 1fr; } .jx-cells article { padding: 20px; min-height: 150px; } .jx-ba > .jx-img, .jx-ba > img { aspect-ratio: 4 / 5; } }
 `;
 }
 
