@@ -1158,7 +1158,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     /** Kaldes når modellen ændres udefra (AI, demohus, JSON): bliver et fortrydeligt trin. */
     external(m) { if (m !== hist.present) hist.push(m); fit(); selected = null; temp = null; draw(); },
     /** Skift til en anden tegning (fx en anden etage): fortryd-historikken starter forfra, så man ikke kan fortryde sig over i den forrige. */
-    load(m) { hist = new E.History(m); selected = null; temp = null; fit(); draw(); },
+    load(m) { hist = new E.History(m); selected = null; temp = null; forslag = []; aiForslag = []; nsFokus = null; fit(); draw(); planNaeste(); },   // en anden etage: forslagene til den forrige passer ikke her
     redraw: draw,
     fit() { fit(); draw(); },
     /** Til træk og slip udefra (cad-drop-ui.js): tegnefladen, punktet under en skærmposition (mm) og valg af et møbel. */
