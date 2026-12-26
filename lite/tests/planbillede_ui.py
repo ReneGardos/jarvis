@@ -32,12 +32,12 @@ def sse(events):
 async def run(browser, navn, w, h, touch):
     ctx = await browser.new_context(viewport={"width": w, "height": h}, service_workers="block", has_touch=touch, is_mobile=touch)
     await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));")
-    page = await ctx.new_page(); errors = []; page.on("pageerror", lambda e: errors.append(str(e)[:300])); st = {"kald": 0, "billede": False}
+    page = await ctx.new_page(); errors = []; page.on("pageerror", lambda e: errors.append(str(e)[:300])); st = {"kald": 0, "billede": False}; set_udkast = asyncio.Event()
 
-    async def chat(route):   # AI'en: svarer først efter 2,5 sekunder med rumnavne og trykte arealer – så kan man se, at væggene står der før
+    async def chat(route):   # AI'en: svarer først, når prøven har set udkastet – så er det sikkert, at væggene står der før navnene, også på en langsom maskine
         body = route.request.post_data or ""; hd = {"content-type": "text/event-stream", "access-control-allow-origin": "*"}
         if "Find alle rumnavne" not in body: return await route.fulfill(status=200, headers=hd, body=sse([{"text": "{}"}, {"done": {"finish": "stop"}}]))
-        st["kald"] += 1; st["billede"] = "data:image" in body; await asyncio.sleep(2.5)
+        st["kald"] += 1; st["billede"] = "data:image" in body; await asyncio.wait_for(set_udkast.wait(), 60)
         await route.fulfill(status=200, headers=hd, body=sse([{"text": json.dumps(NAVNE, ensure_ascii=False)}, {"done": {"finish": "stop"}}]))
 
     await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) and "/api/chat" not in r.request.url else r.fallback())
@@ -55,6 +55,7 @@ async def run(browser, navn, w, h, touch):
     assert u and len(u["walls"]) >= 9 and any(l["text"].startswith("Rum ") for l in u["labels"]), (navn, "udkast", u and len(u["walls"]))
     assert st["kald"] == 1, (navn, "AI'en er spurgt, mens væggene blev målt", st)
     if SHOTS: await page.screenshot(path=str(SHOTS / f"{navn}-plan-1-udkast.png"))
+    set_udkast.set()
     # 2) Navne og mål kommer på
     await page.wait_for_function("document.querySelector('#cadMsg')?.textContent.includes('Tegnet op efter billedet')", timeout=30000)
     m = await page.evaluate(M); msg = await page.evaluate("document.querySelector('#cadMsg').textContent")
