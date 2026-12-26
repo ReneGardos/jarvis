@@ -1095,7 +1095,7 @@ async function importDrawing(file) {
       const { dxfToModel } = await import("./dxf-import.js");
       const { model, check, stats } = dxfToModel(await file.text());
       setModel(model); refresh();
-      $("#cadMsg").textContent = `✓ ${stats.walls} vægge (${stats.ext} ydervægge) og ${stats.openings} døre/vinduer læst fra ${name}.${stats.detaljer ? ` ${stats.detaljer} andre streger, cirkler og buer er lagt på ${stats.lag} lag (slå dem til og fra under Lag)${stats.udeladt ? `; ${stats.udeladt} blev udeladt, fordi filen er meget stor` : ""}.` : ""}` +
+      $("#cadMsg").textContent = `✓ ${stats.walls} vægge (${stats.ext} ydervægge) og ${stats.openings} døre/vinduer læst fra ${name}.${stats.detaljer ? ` ${stats.detaljer} andre streger, cirkler og buer er lagt på ${stats.lag} lag (slå dem til og fra under Lag)${stats.udeladt ? `; ${stats.udeladt} blev udeladt, fordi filen er meget stor` : ""}.` : ""}${stats.blokke ? ` ${stats.blokke} blokke er foldet ud.` : ""}${stats.tekster ? ` ${stats.tekster} tekster er lagt ind som noter.` : ""}${stats.skjulte ? ` ${stats.skjulte} slukkede lag er sprunget over.` : ""}` +
         (check.ok ? " Tjek dør/vindue-typerne og ret med ord." : " Tjek fejlene nedenfor og ret med ord.");
     } catch (e) { $("#cadMsg").textContent = "⚠️ " + e.message; }
     return;
