@@ -144,8 +144,8 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       // Ligger udhusene langt væk, ville huset blive bittelille på en telefon. Så vises huset stort (med lidt luft), og man zoomer selv ud til resten.
       if (!etHus && (b.w > hb.w * 2.2 || b.d > hb.d * 2.2)) b = { minX: hb.minX - hb.w * 0.18, minY: hb.minY - hb.d * 0.18, w: hb.w * 1.36, d: hb.d * 1.36 }; }
     // Plads til målkæder og akser (faste px) og til øerne med værktøjer, så intet ligger under en knap
-    const r = svg.getBoundingClientRect(), W = r.width || 800, H = r.height || 600, big = W >= 700, dimX = focusBox || ark ? 30 : m.walls?.length ? (big ? 108 : 92) : 30, dimY = focusBox || ark ? 34 : m.walls?.length ? (big ? 122 : 100) : 30;   // i fokus fylder huset skærmen – målkæderne må gerne gå ud over kanten
-    const L = big ? 84 : 0, T = big ? 6 : 62, B = big ? 66 : 76;
+    const r = svg.getBoundingClientRect(), W = r.width || 800, H = r.height || 600, big = W >= 700, enkel = svg.closest(".ws")?.dataset.vis === "enkel", dimX = focusBox || ark || enkel ? (enkel ? (big ? 40 : 16) : 30) : m.walls?.length ? (big ? 108 : 92) : 30, dimY = focusBox || ark || enkel ? (enkel ? 20 : 34) : m.walls?.length ? (big ? 122 : 100) : 30;   // i fokus fylder huset skærmen – målkæderne må gerne gå ud over kanten
+    const L = big ? 84 : 0, T = big ? 50 : 62, B = big ? 66 : 76;
     const k = Math.max(b.w / Math.max(80, W - L - 2 * dimX), b.d / Math.max(80, H - T - B - 2 * dimY));
     const w = W * k, h = H * k;
     vb = { x: b.minX + b.w / 2 - w / 2 - (L / 2) * k, y: -(b.minY + b.d / 2) - h / 2 - ((T - B) / 2) * k, w, h };
@@ -369,7 +369,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
     svg.style.setProperty("--s", s);
     svg.innerHTML = `<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" class="pe-bg"/>${photoLayer(m)}${grid}${udenfor(m)}
-      ${siteSVG(m, s)}${roomFill}${m.detalje?.length ? DET.detaljeSVG(m, { s, del: "flader", valgt: selected?.det }) : ""}${layers.items && m.nedefra?.length ? `<g class="pe-ned" pointer-events="none" opacity=".6" stroke-dasharray="${6 * s} ${4 * s}">${m.nedefra.map((t) => IT.symbolSVG({ ...t, id: "" }, { sw: 1.3 * s, cls: "pe-item" }).replace(/ data-item="[^"]*"/, "")).join("")}</g>` : ""}${layers.items ? (m.items || []).map((t) => IT.symbolSVG(t, { sw: 1.3 * s, cls: "pe-item" + (selected?.item === t.id ? " sel" : "") })).join("") : ""}${selected?.rum ? rumMark(m) : ""}${walls}${lay}${layers.openings ? poly(L.openings, "pe-open") + poly(L.windows, "pe-win") + poly(L.doors, "pe-door") : ""}
+      ${siteSVG(m, s)}${roomFill}<g class="pe-skygge" pointer-events="none" transform="translate(70 80)">${walls.replace(/class="[^"]*"/g, "")}</g>${m.detalje?.length ? DET.detaljeSVG(m, { s, del: "flader", valgt: selected?.det }) : ""}${layers.items && m.nedefra?.length ? `<g class="pe-ned" pointer-events="none" opacity=".6" stroke-dasharray="${6 * s} ${4 * s}">${m.nedefra.map((t) => IT.symbolSVG({ ...t, id: "" }, { sw: 1.3 * s, cls: "pe-item" }).replace(/ data-item="[^"]*"/, "")).join("")}</g>` : ""}${layers.items ? (m.items || []).map((t) => IT.symbolSVG(t, { sw: 1.3 * s, cls: "pe-item" + (selected?.item === t.id ? " sel" : "") })).join("") : ""}${selected?.rum ? rumMark(m) : ""}${walls}${lay}${layers.openings ? poly(L.openings, "pe-open") + poly(L.windows, "pe-win") + poly(L.doors, "pe-door") : ""}
       ${addonSvg}${axes}${dims}${udims}${secs}${tagsSvg}${labels}${fitSVG}${areaSvg}${fw}${m.detalje?.length ? DET.detaljeSVG(m, { s, del: "streger", valgt: selected?.det, hit: true }) : ""}${hits}${opHits}${grips}${preview}${mark}${flereSVG(m, s)}${focusMark ? focusMark(s) : ""}`;
     const xy = $(".pe-xy", host);
     if (xy) xy.textContent = cursor ? `X ${Math.round(cursor[0])}  Y ${Math.round(cursor[1])}` : "";
