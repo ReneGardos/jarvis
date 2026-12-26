@@ -1,6 +1,6 @@
 # Changelog
 
-## App v456 – Tegning: 3D styres rigtigt med fingrene
+## App v458 – Tegning: 3D styres rigtigt med fingrene
 - **Huset følger fingeren:** det sted, du rører ved, bliver under fingeren, når du zoomer, flytter og vrider. Tæt på drejer kameraet om det, du rører ved, i stedet for husets midte.
 - **To fingre:** flyt, zoom og vrid i samme greb. Sætter eller løfter du en finger undervejs, hopper huset ikke.
 - **Et strøg flytter ikke længere møbler ved et uheld.** Hold et øjeblik på et møbel, eller tryk først på det, så kan du trække det. Sætter du en finger mere på, slippes møblet, og du zoomer.
@@ -9,6 +9,60 @@
 - **Mere flydende:** går billedet for langsomt, tegnes det grovere, mens du drejer, og bliver skarpt, når du slipper. Knapperne træder tilbage imens.
 - **iPhone og iPad:** siden selv zoomer og ruller ikke længere med, når du bruger 3D.
 - **Mus:** hjulet zoomer ind mod det, du peger på.
+## App v457 – Byggeansøgning: skrå grund, tagetage, vejskel og lokalplan
+- **Skrå grund:** skriv terrænets højde ved husets fire hjørner, i cm under gulvet eller som koter i DVR90. Facader, snit, fundament, situationsplan, kloakforslag og højdekontrol følger med.
+- **Vej, nabo eller sti:** vælg, hvad der er på den anden side af hvert skel. Den skrå højdegrænse gælder mod nabo og sti, men ikke mod vej. Gætter Jarvis på vejen, siger tjeklisten det.
+- **Lokalplanen:** skriv dens egne grænser for procent, højde, etager, afstand og byggelinje. Så bruges de i kontrollen og på tegningerne.
+- **Tagetage (1½ plan):** sig, om loftet bruges til beboelse. Arealet regnes efter 1,5 m-reglen, tæller med i bebyggelsesprocenten og får sit eget ark med ståhøjder.
+- **Rettet:** en højde på 8,54 m blev rundet ned og godkendt som 8,5 m, og valmtage blev regnet som sadeltage i højder, snit og rumfang.
+
+## App v457 – Tegning: lagvisninger, forslag der lærer, og skrå vægge i frihånd
+- **Skrå vægge i frihånd og forslag:** med "Kun vandret og lodret" slået fra beholder en skrå frihåndsstreg sin vinkel, "Luk rummet" lukker med én væg lige hjem, og dagslysforslaget tæller vinduer i skrå vægge. Et skrevet mål som `@4000<37` bruges præcist.
+- **Lagvisninger** (Lag → Visning): Alt, Myndighed, Arbejde, Indretning og Rent sætter lagene med ét tryk. Gem dine egne med "＋ Gem" (fx El-plan). Det valgte huskes.
+- **Forslagene lærer:** det, du plejer at bruge, kommer først. Afviser du samme slags forslag tre gange uden at bruge det, kommer det ikke igen (slå "Forslag til næste skridt" fra og til for at begynde forfra).
+- **Nye forslag:** "Kald rummet Bad/Værelse/Stue …" til rum uden navn (gættet ud fra størrelsen), og "Indret Stue" til navngivne rum uden møbler.
+- Med et tegneværktøj i hånden vises kun de forslag, der hører til det, du er i gang med, så de ikke ligger i vejen for planen på telefonen.
+- Fang på skæringer regnes kun om, når tegningen ændres (hurtigere på store huse).
+
+## App v457 – Webstudiet er let at finde på telefon og iPad
+- **Stort kort øverst i Værktøjer (Mere) og i chattens +-menu** med direkte valg: Hjemmeside, App, Spil og Program. Det kan ikke forsvinde, når man indretter menuen selv.
+- **iPad på tværs og computer:** Webstudie står fast øverst i sidemenuen.
+- **Søgning:** "hjemmeside", "spil", "program" og "github" finder Webstudiet.
+- **Funktioner på siden** (Tilføj): webshop med kurv, book en tid, prisberegner, nyheder, galleri med filter og nedtælling. Priser, dage og tider rettes ved at trykke på teksten. Bestillinger kommer som beskeder i Jarvis eller som mail.
+- **Tre nye udseender:** Avis, Tegnestue og Plakat.
+- **Fire nye spil:** Rumskib, Platformspil (tegn selv banerne), Vendespil og Quiz.
+- **Nye programmer og app:** Timeseddel, Kundekartotek, Materialeberegner og Budget-app.
+- En ny sektion ruller selv frem, når den er sat ind.
+- **Skru på spillet uden kode:** skydere til fart, liv og hop, farver, tegn baner med fingeren (Jarvis prøver, om banen kan gennemføres), og ret quizspørgsmål.
+- **Varelisten** rettes på én skærm med navn, pris, tekst og billede. Tomme billedfelter kan fyldes med egne billeder.
+- **Klare ønsker i chatten klares med det samme uden AI:** "tilføj en webshop", "gør spillet nemmere", "skift udseende til Avis", "fortryd".
+- **Guiden spørger, hvad siden skal kunne**, og foreslår det ud fra branchen. Der kan laves en side om privatliv.
+
+## App v457 – Analyse: dagslys, sol, klima, modeltjek og varianter
+
+- **Projekt → Analyse** viser fire svar om huset: om rummene har nok dagslys, hvor meget sol der er, hvor stort klimaaftrykket er, og om der er fejl i modellen.
+- **Dagslys** som farvekort over planen, rum for rum, mod kravet i BR18 § 379.
+- **Sol** på terrassen og i haven i marts, juni og december, hvornår solen når ind i hvert rum, og hvilken vej huset helst skal vende.
+- **Drej huset** 90, 180 eller 270 grader med ét tryk, eller skriv "vend stuen mod syd". Møbler, etager og have følger med. Jarvis siger til, hvis huset kommer for tæt på skel.
+- **Nabohuse fra kortet:** tegnes huset fra en adresse, kommer nabohusene med på situationsplanen og kaster skygge i Dagslys og Sol. Vælg selv, hvor høje de er. Nabohuse, du sætter ind under Omgivelser, tæller også med.
+- **Nye huse vender rigtigt:** stue og have ligger mod syd fra start. Garage og 1. sal virker, uanset hvordan huset er drejet.
+- **Omgivelser:** vælg åbent land, villakvarter eller tæt by, så naboer tæller med i lys og sol.
+- **Tre nye ark** i det fulde tegningssæt: E-01 Dagslys, E-02 Soltimer og E-03 Klimaaftryk.
+- **Klimaaftryk** over 50 år med bygningsreglementets egne tal, og forslag der kan sænke det og bruges på huset med ét tryk.
+- **Modeltjek** finder møbler foran døre og vinduer, vægge der rammer et vindue, og rum uden dør. Jarvis retter det, der kan rettes.
+- **Varianter:** gem op til fire løsninger, sammenlign dem og skift imellem dem.
+- Skriv også "er der nok dagslys?" eller "hvad er klimaaftrykket?" i Tegning.
+
+## App v456 – Teknik: måltegning og 3D ud fra manualen, typeskiltet læses to gange, og siden er enklere
+- **Måltegning og 3D-model ud fra manualen:** Jarvis leder selv efter tingens mål i manualer og datablade og tegner den set forfra, fra siden og oppefra med mål og kilde. Hent den som PDF, DXF eller STL, eller se den i 3D og skil den ad. Mangler der et mål, kan du måle selv. Delenes plads er et skøn og er tegnet stiplet.
+- **Finder flere manualer:** der søges nu også målrettet efter måltegninger og installationsvejledninger.
+- **Typeskiltet læses to gange:** Jarvis finder skiltet på billedet, klipper det ud i fuld størrelse og læser det igen forstørret. Ligner de to læsninger hinanden, bruges den skarpe. Er de uenige, står det der.
+- **Data fra skiltet** (effekt, spænding, serienummer) gemmes med dit eget billede som kilde.
+- **Direkte svar:** stiller du et spørgsmål, står svaret øverst med det, det bygger på. Et første indtryk vises, så snart billedet er set.
+- **Hurtigere:** trin, der ikke afhænger af hinanden, kører samtidig.
+- **Ved ikke, hvor skiltet sidder?** Jarvis siger, hvor det plejer at være på netop den slags ting.
+- **Enklere side:** én knap til kamera og én til alt andet, fire faner i stedet for syv, og "Den virker ikke", "Åbn manualen" og næste vedligehold øverst.
+- Rettet: mange store billeder på én gang blev afvist af serveren. De gøres nu mindre, før de sendes.
 
 ## App v455 – Projekter: alt samlet, og andre kan være med
 - **Indhold i projektet:** tegninger, 3D-modeller, beregninger, dokumenter, hjemmesider og alle slags filer på én liste. Tryk på en ting for at åbne den i sit værktøj.
@@ -43,6 +97,15 @@
 - **Ret tegningen, mens du ser på den:** Når Tegning er åben, går det, du siger til Jarvis, direkte til tegningen. Før gik det til chatten. Sig “fortryd”, hvis det blev forkert.
 - **Hop derhen, du siger:** “Kast mig ind på …”, “gå ind under 3D-tegning”, “vis facaderne”, “åbn ingeniørberegningerne” og “lav arkitekttegninger” virker nu, og flere sider kan åbnes ved navn.
 - **Ordrer om huset fra andre sider:** “Flyt døren i stuen” åbner Tegning og gør det dér.
+
+## Tegning – en uploadet plantegning bliver målt på billedet
+- **Præcis:** væggene lægges midt i de vægge, der er tegnet, og ydervægge og indervægge får den tykkelse, de har på tegningen. Før blev alle ydervægge 350 mm og huset lidt for lille.
+- **Alle rum findes** – også når ydervæggene er tykke og indervæggene tynde. Før kunne hele huset blive til ét rum. En smal gang deles ikke længere i stykker.
+- **Døre:** bredden måles, og hængselside og slag følger tegningen – også når dørblad og bue er tegnet med tynde streger. **Vinduer:** bredden måles, også små vinduer og vinduer tegnet som tynde streger.
+- **Målestok:** fra de trykte mål eller de trykte arealer (“27,8 m²”). Står der ingen mål, sættes den efter dørenes bredde – så står der, at målene er et skøn.
+- **Skæve og grå tegninger:** en scanning, der ligger skævt, rettes op først, og grå vægge læses også.
+- **Hurtigt:** væggene vises med det samme (under et sekund på en telefon i testen), mens Jarvis læser rumnavne og mål.
+- Kun det, der står på tegningen, tegnes: ingen gættede vinduer, når vinduerne er aflæst.
 
 ## App v452 – Fjernsyn: cast med ét tryk, udvidet skærm, og fjernsynet starter selv
 - **Cast-knappen** står nu altid i topbjælken. Ét tryk viser den side, du står på, på fjernsynet og åbner fjernbetjeningen. Har du flere fjernsyn, vælger du på en liste, og en grøn prik viser, hvilke der er tændt.
