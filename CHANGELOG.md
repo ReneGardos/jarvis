@@ -1,6 +1,6 @@
 # Changelog
 
-## App v427 – Tegning: vælg stedet om huset, og tegn som en arkitekt
+## App v428 – Tegning: vælg stedet om huset, og tegn som en arkitekt
 - **Sted (ny knap i 3D):** vælg omgivelserne: Have, Luftfoto eller Frit. Luftfotoet lægges på jorden i rigtig størrelse, og træer sættes ind som et skøn.
 - **Kun grunden:** huset vises på sin egen udskårne grund, skåret efter skellet.
 - **Frit:** færdige steder (have, skov, mark, villavej, by og kyst), eller sæt selv træer, hæk, vej, sø, nabohuse, biler og personer ind. Tryk for at vælge, træk for at flytte.
