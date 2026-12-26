@@ -1,7 +1,7 @@
 # Changelog
 
 
-## Bedre gratis billeder: Nano Banana via Puter + FLUX via Cloudflare (app v466) – 27. december 2026
+## Bedre gratis billeder: Nano Banana via Puter + FLUX via Cloudflare (app v467) – 27. december 2026
 
 - Pollinations' gratis adresse er blevet svag (dec. 2026: modellen sana, højst 768 px, logo i billedet, 1 pr. 45 sek.)
   → bruges nu kun som sidste udvej og kaldes "gratis prøve".
