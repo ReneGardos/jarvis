@@ -1,5 +1,13 @@
 # Changelog
 
+## App v430 – Teknik: vedligehold, lydmåling og guidet fejlfinding
+- **Vedligehold:** ny fane på hver ting. Jarvis foreslår opgaver ud fra manualen, du kan tilføje dine egne, og du får en påmindelse på dagen, hvis notifikationer er slået til. Det forfaldne står øverst i Teknik.
+- **Logbog:** hvad der er lavet hvornår, og hvad det har kostet i alt.
+- **Mål lyden:** hold telefonen til maskinen i 8 sekunder. Jarvis finder toner og rytme og sammenligner med, da den kørte normalt. Lyden bliver på enheden; kun målingen gemmes. Den viser en forskel, ikke en diagnose.
+- **Led mig igennem:** fejlfinding én kontrol ad gangen, til fejlen er fundet eller udelukket. Så kan Jarvis lave planen.
+- **Min ting:** kaldenavn, placering, serienummer, købsdato og garanti.
+- **Rapport som PDF** og **QR-mærkat**, der åbner tingen i Jarvis, når du scanner den.
+
 ## App v429 – Tegning: komponenter med valgbare mål, og vælg flere i 3D
 - **Komponenter med valgbare mål** (Indret → Egne komponenter): skab, reol, skuffemøbel, køkkenrække, køkkenø, bord, bænk og brændeovn. Ret bredde, dybde, højde, låger, hylder, skuffer, sokkel, bordplade og farve, eller vælg en færdig størrelse. De tegnes rigtigt i plan, 3D og vægopslag.
 - **Ret alle af samme slags** på én gang, som en type i Revit. Gem din egen udgave under Egne komponenter.

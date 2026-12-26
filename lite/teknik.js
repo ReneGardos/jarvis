@@ -7,7 +7,7 @@ export const STATUS = { identified: ["Genkendt", "ok"], probable: ["Sandsynlig",
 export const KNOW = { verified: ["Efterprøvet", "ok"], manufacturer: ["Fra fabrikanten", "ok"], corroborated: ["Flere kilder", "ok"], user: ["Oplyst af dig", "acc"], single: ["Én kilde", "warn"], hypothesis: ["AI-antagelse", "warn"], outdated: ["Forældet", ""] };
 export const LEVEL = { confirmed: ["Bekræftet", "ok"], probable: ["Sandsynlig", "warn"], possible: ["Mulig", ""] };
 export const RUN = { queued: "Klar til at gå i gang", running: "I gang", paused: "På pause", needs_input: "Mangler oplysninger", done: "Færdig", failed: "Stoppet", cancelled: "Annulleret" };
-export const TABS = [["overblik", "Overblik"], ["dele", "Dele"], ["model", "3D og CAD"], ["dokumenter", "Dokumenter"], ["fejl", "Fejl"], ["viden", "Viden"]];
+export const TABS = [["overblik", "Overblik"], ["dele", "Dele"], ["model", "3D og CAD"], ["dokumenter", "Dokumenter"], ["fejl", "Fejl"], ["pleje", "Vedligehold"], ["viden", "Viden"]];
 const DIFF = { let: "Let", middel: "Middel", svær: "Svær", fagmand: "Kræver fagmand", ukendt: "Ikke vurderet" };
 
 export const pct = (x) => `${Math.round((+x || 0) * 100)} %`;
@@ -111,7 +111,7 @@ export function componentHTML(c, kinds = {}) {
 
 export const docsHTML = (docs = []) => (docs.length ? `<div class="tk-docs">${docs.map((d) => `<article><div>${link(d.url, d.title)}</div><small>${[d.doc_label, d.origin === "manufacturer" ? "fabrikantens egen" : d.site, d.doc_version, d.published && `udgivet ${String(d.published).slice(0, 10)}`, `hentet ${String(d.retrieved_at || "").slice(0, 10)}`].filter(Boolean).map(esc).join(" · ")}</small>${d.exact_model ? "" : `<small class="tk-lim">Nævner ikke netop din model</small>`}</article>`).join("")}</div>` : `<p class="muted">Ingen dokumenter fundet endnu. Har du manualen, så tilføj den som fil.</p>`);
 
-export const rowHTML = (x, kind) => `<button class="tk-row" type="button" data-${kind}="${x.id}">${kind === "inv" && x.cover ? `<img alt="" data-thumb="${x.cover}">` : `<span class="tk-ph" aria-hidden="true"></span>`}<span><b>${esc(x.name || x.title)}</b><small>${kind === "inv" ? `${[RUN[x.status] || x.status, day(x.created_at)].filter(Boolean).map(esc).join(" · ")}` : `${esc(x.domain_label)} · ${x.documented || 0} oplysninger med kilde`}</small></span></button>`;
+export const rowHTML = (x, kind) => `<button class="tk-row" type="button" data-${kind}="${x.id}">${kind === "inv" && x.cover ? `<img alt="" data-thumb="${x.cover}">` : `<span class="tk-ph" aria-hidden="true"></span>`}<span><b>${esc(x.owned?.nickname || x.name || x.title)}</b><small>${kind === "inv" ? `${[RUN[x.status] || x.status, day(x.created_at)].filter(Boolean).map(esc).join(" · ")}` : `${x.owned?.nickname ? esc(x.name) : esc(x.domain_label)}${x.owned?.place ? ` · ${esc(x.owned.place)}` : ""} · ${x.documented || 0} oplysninger med kilde`}</small></span></button>`;
 export const explainHTML = (o) => (o.system?.explanation ? `<section><h3>Sådan virker den</h3>${md(o.system.explanation)}<p class="muted tk-lim">Forklaringen er skrevet af AI ud fra kilderne og dens egen viden.</p></section>` : "");
 
 // ---------------- 3D-filer i browseren ----------------
