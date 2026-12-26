@@ -1,11 +1,61 @@
 # Changelog
 
-## App v457 – Projekter: skriv sammen i de samme samtaler
+## App v458 – Projekter: find folk, træk filer rundt, og skriv sammen
+- **Folk:** vælg dem, du vil have med, på en liste, og inviter flere på én gang. Som administrator ser du alle brugere. Andre ser dem, de er forbundet med eller deler projekt med. Bliv forbundet med et link, en QR-kode eller en e-mail.
+- **Træk og slip:** træk filer, tegninger, samtaler og mapper rundt med mus eller finger (hold et øjeblik). Mapperne ligger klar nederst, mens du trækker, og alt kan fortrydes. Vælg flere, og flyt dem samlet. Filer fra computeren kan slippes direkte på en mappe.
+- **Find i alt:** skriv i feltet øverst, så leder Jarvis i navne, indhold, opgaver, budget, noter og samtaler og viser stedet i teksten. Tryk Enter for at spørge i stedet.
+- **Jarvis tænker med:** foreslår, hvilken mappe løse ting hører til i, viser frister og nyt fra de andre og foreslår spørgsmål til projektet.
+- **Nyt udseende:** plantegninger og billeder vises på listen, hver filtype har sin farve, og du kan skifte mellem liste og kort.
+- **Tale og chat:** "find kontrakten i projektet", "ryd op i projektet", "vis mine folk".
+- **Rettet:** projekter med navne som "Sommerhus" kan nu oprettes med ord.
 - **Fælles samtaler:** alle i projektet kan skrive med i de samme samtaler, ikke kun læse dem. Man ser, hvem der har skrevet hvad, og skriver to på én gang, kommer begge beskeder med.
 - **Sikkerhed:** handlinger i beskeder, som en anden har skrevet eller fået, udføres og tilbydes aldrig på din konto.
 - **Teknik og investeringer** i et projekt opdaterer sig selv, når du ændrer dem.
 - **CAD-filer** (STEP, STL, OBJ, DXF, IFC, FreeCAD op til 3 MB) får mål og dele læst ud som tekst, så alle og Jarvis kan bruge dem.
 - Stopper du delingen, beholder du også de andres samtaler i projektet.
+## App v457 – Byggeansøgning: skrå grund, tagetage, vejskel og lokalplan
+- **Skrå grund:** skriv terrænets højde ved husets fire hjørner, i cm under gulvet eller som koter i DVR90. Facader, snit, fundament, situationsplan, kloakforslag og højdekontrol følger med.
+- **Vej, nabo eller sti:** vælg, hvad der er på den anden side af hvert skel. Den skrå højdegrænse gælder mod nabo og sti, men ikke mod vej. Gætter Jarvis på vejen, siger tjeklisten det.
+- **Lokalplanen:** skriv dens egne grænser for procent, højde, etager, afstand og byggelinje. Så bruges de i kontrollen og på tegningerne.
+- **Tagetage (1½ plan):** sig, om loftet bruges til beboelse. Arealet regnes efter 1,5 m-reglen, tæller med i bebyggelsesprocenten og får sit eget ark med ståhøjder.
+- **Rettet:** en højde på 8,54 m blev rundet ned og godkendt som 8,5 m, og valmtage blev regnet som sadeltage i højder, snit og rumfang.
+
+## App v457 – Tegning: lagvisninger, forslag der lærer, og skrå vægge i frihånd
+- **Skrå vægge i frihånd og forslag:** med "Kun vandret og lodret" slået fra beholder en skrå frihåndsstreg sin vinkel, "Luk rummet" lukker med én væg lige hjem, og dagslysforslaget tæller vinduer i skrå vægge. Et skrevet mål som `@4000<37` bruges præcist.
+- **Lagvisninger** (Lag → Visning): Alt, Myndighed, Arbejde, Indretning og Rent sætter lagene med ét tryk. Gem dine egne med "＋ Gem" (fx El-plan). Det valgte huskes.
+- **Forslagene lærer:** det, du plejer at bruge, kommer først. Afviser du samme slags forslag tre gange uden at bruge det, kommer det ikke igen (slå "Forslag til næste skridt" fra og til for at begynde forfra).
+- **Nye forslag:** "Kald rummet Bad/Værelse/Stue …" til rum uden navn (gættet ud fra størrelsen), og "Indret Stue" til navngivne rum uden møbler.
+- Med et tegneværktøj i hånden vises kun de forslag, der hører til det, du er i gang med, så de ikke ligger i vejen for planen på telefonen.
+- Fang på skæringer regnes kun om, når tegningen ændres (hurtigere på store huse).
+
+## App v457 – Webstudiet er let at finde på telefon og iPad
+- **Stort kort øverst i Værktøjer (Mere) og i chattens +-menu** med direkte valg: Hjemmeside, App, Spil og Program. Det kan ikke forsvinde, når man indretter menuen selv.
+- **iPad på tværs og computer:** Webstudie står fast øverst i sidemenuen.
+- **Søgning:** "hjemmeside", "spil", "program" og "github" finder Webstudiet.
+- **Funktioner på siden** (Tilføj): webshop med kurv, book en tid, prisberegner, nyheder, galleri med filter og nedtælling. Priser, dage og tider rettes ved at trykke på teksten. Bestillinger kommer som beskeder i Jarvis eller som mail.
+- **Tre nye udseender:** Avis, Tegnestue og Plakat.
+- **Fire nye spil:** Rumskib, Platformspil (tegn selv banerne), Vendespil og Quiz.
+- **Nye programmer og app:** Timeseddel, Kundekartotek, Materialeberegner og Budget-app.
+- En ny sektion ruller selv frem, når den er sat ind.
+- **Skru på spillet uden kode:** skydere til fart, liv og hop, farver, tegn baner med fingeren (Jarvis prøver, om banen kan gennemføres), og ret quizspørgsmål.
+- **Varelisten** rettes på én skærm med navn, pris, tekst og billede. Tomme billedfelter kan fyldes med egne billeder.
+- **Klare ønsker i chatten klares med det samme uden AI:** "tilføj en webshop", "gør spillet nemmere", "skift udseende til Avis", "fortryd".
+- **Guiden spørger, hvad siden skal kunne**, og foreslår det ud fra branchen. Der kan laves en side om privatliv.
+
+## App v457 – Analyse: dagslys, sol, klima, modeltjek og varianter
+
+- **Projekt → Analyse** viser fire svar om huset: om rummene har nok dagslys, hvor meget sol der er, hvor stort klimaaftrykket er, og om der er fejl i modellen.
+- **Dagslys** som farvekort over planen, rum for rum, mod kravet i BR18 § 379.
+- **Sol** på terrassen og i haven i marts, juni og december, hvornår solen når ind i hvert rum, og hvilken vej huset helst skal vende.
+- **Drej huset** 90, 180 eller 270 grader med ét tryk, eller skriv "vend stuen mod syd". Møbler, etager og have følger med. Jarvis siger til, hvis huset kommer for tæt på skel.
+- **Nabohuse fra kortet:** tegnes huset fra en adresse, kommer nabohusene med på situationsplanen og kaster skygge i Dagslys og Sol. Vælg selv, hvor høje de er. Nabohuse, du sætter ind under Omgivelser, tæller også med.
+- **Nye huse vender rigtigt:** stue og have ligger mod syd fra start. Garage og 1. sal virker, uanset hvordan huset er drejet.
+- **Omgivelser:** vælg åbent land, villakvarter eller tæt by, så naboer tæller med i lys og sol.
+- **Tre nye ark** i det fulde tegningssæt: E-01 Dagslys, E-02 Soltimer og E-03 Klimaaftryk.
+- **Klimaaftryk** over 50 år med bygningsreglementets egne tal, og forslag der kan sænke det og bruges på huset med ét tryk.
+- **Modeltjek** finder møbler foran døre og vinduer, vægge der rammer et vindue, og rum uden dør. Jarvis retter det, der kan rettes.
+- **Varianter:** gem op til fire løsninger, sammenlign dem og skift imellem dem.
+- Skriv også "er der nok dagslys?" eller "hvad er klimaaftrykket?" i Tegning.
 
 ## App v456 – Teknik: måltegning og 3D ud fra manualen, typeskiltet læses to gange, og siden er enklere
 - **Måltegning og 3D-model ud fra manualen:** Jarvis leder selv efter tingens mål i manualer og datablade og tegner den set forfra, fra siden og oppefra med mål og kilde. Hent den som PDF, DXF eller STL, eller se den i 3D og skil den ad. Mangler der et mål, kan du måle selv. Delenes plads er et skøn og er tegnet stiplet.

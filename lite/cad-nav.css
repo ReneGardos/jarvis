@@ -197,5 +197,13 @@ body .cad-app.ws .nv-r h4 { margin: 14px 6px 8px; font: 600 13px var(--ui) !impo
   .pe-ns small, .pe-nsh { display: none; } .pe-ns { max-width: calc(100% - 46px); }   /* krydset skal altid kunne nås */
 }
 
+/* Lagvisninger: gemte sæt af lag øverst i Lag-menuen (cad-lag.js) */
+.pe-lv { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+.pe-lvb { display: inline-flex; }
+.pe-lv button { min-height: 40px; padding: 0 13px; border: 1px solid var(--line-strong); border-radius: 11px; background: var(--panel3); color: var(--text-dim); font: 600 13px var(--ui); cursor: pointer; }
+.pe-lv button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #06161d; }
+.pe-lv .pe-lvb:has(.pe-lvx) [data-lv] { border-radius: 11px 0 0 11px; border-right: 0; }
+.pe-lv .pe-lvx { width: 40px; padding: 0; display: grid; place-items: center; border-radius: 0 11px 11px 0; color: var(--muted); }
+.pe-lv .pe-lvny { background: none; border-style: dashed; color: var(--accent-ink); }
 /* Buet væg: ingen streger mellem de plane stykker */
 .pe-wallfill.bue:not(.layered) { stroke: none; }
