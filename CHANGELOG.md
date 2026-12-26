@@ -1,5 +1,19 @@
 # Changelog
 
+## v415 – Samtalemenu og projekter, tegnet om fra bunden
+
+- **Projekter oprettes i en rigtig formular** inde i menuen: navn, type (byggesag, kunde, ejendom, firma, web og app, andet), det Jarvis skal vide, assistent og farve. Jarvis foreslår selv de samtaler, der hører til. Projekter kan rettes, fastgøres og slettes med Fortryd; samtalerne bevares.
+- **Projektets filer bruges nu i samtalerne:** de afsnit, der passer til spørgsmålet, sendes med. Før lå filerne kun i den fælles viden.
+- **Jarvis finder selv sammenhængen:** ligger flere samtaler om samme adresse spredt, tilbyder menuen at samle dem i et projekt med ét tryk. Nej tak huskes.
+- **Udfyld ud fra samtalerne:** Jarvis læser samtalerne og udfylder kun de tomme felter. Det, du selv har skrevet, ændres aldrig.
+- **Projektsiden** har spørgefelt og opgaver. Opgaver, der oprettes fra en samtale i projektet, lægges der også, og Jarvis kender de åbne.
+- **Søgning med flere ord** finder samtaler, selv om ordene ikke står ved siden af hinanden. Farve og assistent er foldet sammen i formularen.
+- **Faner:** Samtaler, Projekter og Arkiv, med én søgning på tværs. Projektets farve følger samtalerne i listen.
+- **Om samtalen:** resumé, assistent, projekt, datoer, antal beskeder og filer.
+- **Nyt i listen:** kladder, "Jarvis svarer", antal filer, arkivér, filtre for kladder og filer, piletaster og højreklik. Listen springer ikke længere til toppen, når den opdateres.
+- **iPad på tværs og computer:** menuen kan låses fast ved siden af chatten.
+- **Ny projektside.** Fejl ved fil-upload bliver stående (de blev slettet med det samme før).
+- Kode: `lite/samtaler.js` (logik), `lite/samtaler-ui.js`, `lite/samtaler.css`.
 ## v414 – Styring virker på flere enheder
 - **iPhone, iPad og Android:** Styring er prøvet i rigtig Safari og Chrome med rigtige tryk. På nogle Android-enheder kunne skærmen blive sort – det er rettet.
 - **Mac:** Dobbeltklik fra telefonen virker nu. Mangler Mac'en en tilladelse, siger appen præcis, hvad du skal slå til.
