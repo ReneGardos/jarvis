@@ -1,6 +1,6 @@
 # Changelog
 
-## App v464 – Indretning: hele huset med ét tryk, nordisk stil, Troldtekt og nemmere ruminddeling
+## App v465 – Indretning: hele huset med ét tryk, nordisk stil, Troldtekt og nemmere ruminddeling
 - **Indret hele huset:** Design → Indretning. Vælg stil, og hvem der bor her (voksne, børn, baby, hund, hjemmekontor), og tryk én gang. Jarvis giver hvert rum en opgave, vælger møbler, sørger for at man kan komme frem til døre og senge, og viser flere bud.
 - **Forslag til hvert rum:** tryk på et rum og bladr i forslag med små tegninger. Skift, hvad rummet bruges til, uden at flytte en væg.
 - **Fire nordiske stilarter mere:** lyst træ, japandi, kyst og nordisk retro, i alt otte. Stilen følger med på gulv, vægge, loft og møbler.
@@ -8,6 +8,13 @@
 - **Flere møbler:** 19 nye slags, bl.a. ovalt bord, vægreol, tv-væg, entrémøbel, børneseng, tremmeseng, hævebord, vasketårn, gardiner, lamper, spejle, rumdeler, klaver, udemøbler og motion. Og cirka 20 flere færdige opstillinger.
 - **Nemmere ruminddeling:** del et rum med en væg, skil af med en reol eller lameller uden at bygge, eller læg to rum sammen. Hvert forslag vises som en lille tegning først. Du kan også skrive eller sige det: "del stuen", "læg køkken og stue sammen", "Troldtekt i stuen".
 
+## App v464 – Jarvis Labs: ret direkte, mens du står i 3D
+- **Tryk på en del og ret den:** skydere og felter til alle mål, materiale, navn, antal og placering. Modellen bygges om, mens du trækker.
+- **Træk i 3D:** pile flytter delen, klodser gør den større. Naboerne følger med, så bordpladen løftes, når benene bliver længere.
+- **Hele tingen:** ret længde, bredde og højde samlet, og tilføj, kopiér eller slet dele. Alt kan fortrydes.
+- **Skriv ændringen:** "gør hylden 400 mm lang" og "flyt hanen 50 mm op" sker med det samme uden AI. Andre ønsker retter AI'en oven på modellen, mens den bliver stående, og kun det nævnte ændres.
+- **Bedre frie ting:** ny form til vaske, skuffer og kasser i ét stykke. Dobbelte dele fjernes, og svævende dele rykkes på plads. Ting bygget på den gamle måde bygges forfra i stedet for at blive genbrugt.
+- **Rettet:** rør mistede deres retning, når modellen blev gemt. Kilder har rigtige navne. Bundmenuen dækker ikke længere knapperne på iPad.
 ## App v463 – Teknik: nyt hologram-udtryk, markeringer på dit foto og flere detaljer
 - **Nyt udseende:** Teknik har fået sit eget udtryk med lysende linjer, hjørnemarkeringer og måler-tal. Det gælder i alle temaer. Vælger du rolig bevægelse, står alt stille.
 - **Jarvis peger på dit foto:** typeskilt, dele og skader bliver rammet ind på billedet med numre og en liste under. Mens der undersøges, kører en scanning hen over billedet.
