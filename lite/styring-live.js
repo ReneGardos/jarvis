@@ -4,10 +4,11 @@ import { clampView, keyEvent, toScreen, unpack, zoomAt } from "./styring-core.js
 
 const CLOSED = 4410, LOGIN = 4401;
 
+// willReadFrequently: lærredet tegnes uden grafikkort – på nogle Android-enheder blev det ellers sort
 export class Live {
   /** on(state) kaldes ved hver ændring: { phase: "connecting|live|paused|closed|error", mine, who, why, via, live } */
   constructor(canvas, box, { client, name, on = () => {} }) {
-    Object.assign(this, { canvas, box, client, name, on, ctx: canvas.getContext("2d"), view: { z: 1, x: 0, y: 0 }, drag: false, frames: 0, out: [], sid: null, st: { phase: "idle" }, screen: null });
+    Object.assign(this, { canvas, box, client, name, on, ctx: canvas.getContext("2d", { willReadFrequently: true }), view: { z: 1, x: 0, y: 0 }, drag: false, frames: 0, out: [], sid: null, st: { phase: "idle" }, screen: null });
     this.gestures();
     this.vis = () => (document.hidden ? this.drop() : this.sid && this.connect());
     document.addEventListener("visibilitychange", this.vis);
@@ -16,9 +17,10 @@ export class Live {
 
   set(patch) { this.st = { ...this.st, ...patch }; try { this.on(this.st); } catch (e) { console.warn(e); } }
 
-  open(sid) { this.sid = sid; this.tries = 0; this.noWs = this.noWs || false; this.view = { z: 1, x: 0, y: 0 }; this.set({ phase: "connecting", why: "" }); this.connect(); }
+  open(sid) { this.sid = sid; this.tries = 0; this.noWs = this.noWs || false; this.view = { z: 1, x: 0, y: 0 }; this.set({ phase: "connecting", why: "", note: "" }); this.connect();
+    this.slowT = setTimeout(() => this.st.phase === "connecting" && this.set({ why: "Computeren har ikke svaret endnu. Er den vågen og på nettet?" }), 15000); }
 
-  drop() { this.run = null; clearTimeout(this.timer); try { this.ws?.close(); } catch {} this.ws = null; }
+  drop() { this.run = null; clearTimeout(this.timer); clearTimeout(this.slowT); try { this.ws?.close(); } catch {} this.ws = null; }
 
   close() { this.drop(); this.sid = null; this.screen = null; this.set({ phase: "idle" }); }
 
@@ -83,7 +85,7 @@ export class Live {
 
   state(s, via) {
     if (s.state === "closed") return this.set({ phase: "closed", why: s.why || "" });
-    this.set({ phase: s.state === "paused" ? "paused" : this.screen ? "live" : "connecting", mine: s.mine, who: s.who, via, ...(s.live === undefined ? {} : { live: s.live }) });
+    this.set({ phase: s.state === "paused" ? "paused" : this.screen ? "live" : "connecting", mine: s.mine, who: s.who, note: s.note || "", via, ...(s.live === undefined ? {} : { live: s.live }) });
   }
 
   frame(u8) {

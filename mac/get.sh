@@ -3,7 +3,7 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/ReneGardos/jarvis/main/mac/get.sh | bash -s -- KODE
 #
-# KODE får du i Jarvis-appen: Mere → Computer → Forbind en Mac (appen viser hele linjen – kopiér den).
+# KODE får du i Jarvis-appen: Styring → Forbind en computer (appen viser hele linjen – kopiér den).
 # Kører du den igen, opdateres Jarvis til Mac til nyeste version (dine indstillinger bevares).
 set -euo pipefail
 CODE="${1:-}"
@@ -38,13 +38,13 @@ cd "$DIR/mac"
 
 if [ -n "$CODE" ]; then
   echo "▶ Forbinder Mac'en til din Jarvis…"
-  "$VENV/bin/jarvis-mac" pair "$CODE"
+  "$VENV/bin/jarvis-mac" pair "$CODE" ${JARVIS_SERVER:+--server "$JARVIS_SERVER"}
 fi
 if grep -q '"token": "jdv_' "$HOME/.jarvis-mac/config.json" 2>/dev/null; then
   launchctl unload "$PLIST" 2>/dev/null || true
   launchctl load "$PLIST"
 else
-  echo "Mac'en er ikke forbundet endnu: lav en kode i appen (Mere → Computer) og kør kommandoen igen med koden."
+  echo "Mac'en er ikke forbundet endnu: lav en kode i appen (Styring → Forbind en computer) og kør kommandoen igen med koden."
   exit 1
 fi
 

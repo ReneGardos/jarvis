@@ -15,7 +15,7 @@ body[data-tab="computer"] main { max-width: 1680px; }
 .sty-pick { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-bottom: 8px; }
 .sty-pick button, .sty-sys button, .sty-crumb button { display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto; min-height: 38px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--text-dim); font-size: 13px; cursor: pointer; }
 .sty-pick .on, .sty-sys .on, .sty-crumb .on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--text); }
-.sty-stage { position: relative; background: #05070b; border: 1px solid var(--line); border-radius: 12px; aspect-ratio: 16 / 10; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; outline: none; display: grid; place-items: center; }
+.sty-stage { position: relative; background: #05070b; border: 1px solid var(--line); border-radius: 12px; aspect-ratio: 16 / 10; max-height: max(230px, calc(100dvh - 330px)); width: 100%; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; outline: none; display: grid; place-items: center; }
 .sty-stage:focus-visible { border-color: var(--accent); }
 .sty-stage canvas { transform-origin: 0 0; visibility: hidden; display: block; } .sty-stage.on canvas { visibility: visible; }
 .sty-over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 18px; touch-action: auto; } .sty-over[hidden] { display: none; } .sty-over p { margin: 0; max-width: 40ch; }
@@ -37,7 +37,7 @@ body[data-tab="computer"] main { max-width: 1680px; }
 .sty-new pre { white-space: pre-wrap; word-break: break-all; background: var(--bg); border-radius: 8px; padding: 10px; font-size: 12px; margin: 6px 0; user-select: all; }
 .sty-files { list-style: none; margin: 6px 0; padding: 0; max-height: 420px; overflow: auto; } .sty-files li { display: flex; border-bottom: 1px solid var(--line); } .sty-files button { background: none; border: 0; min-height: 44px; min-width: 40px; cursor: pointer; } .sty-f { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sty-f small { color: var(--muted); margin-left: 8px; } .sty-path { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .sty.full { position: fixed; inset: 0; z-index: 200; background: #05070b; padding: calc(6px + var(--safe-t)) 6px calc(6px + var(--safe-b)); gap: 0; } .sty.full > *:not(.sty-grid), .sty.full .sty-side, .sty.full .sty-left, .sty.full .sty-pick, .sty.full .sty-say, .sty.full .sty-cmd { display: none !important; }
-.sty.full .sty-grid { flex: 1; min-height: 0; display: flex; } .sty.full .sty-main { flex: 1; display: flex !important; flex-direction: column; min-height: 0; } .sty.full .sty-stage { flex: 1; aspect-ratio: auto; border: 0; min-height: 0; }
+.sty.full .sty-grid { flex: 1; min-height: 0; display: flex; } .sty.full .sty-main { flex: 1; display: flex !important; flex-direction: column; min-height: 0; } .sty.full .sty-stage { flex: 1; aspect-ratio: auto; max-height: none; border: 0; min-height: 0; }
 /* telefon: én fane ad gangen */
 @container sty (max-width: 679px) {
   .sty [data-sec] { display: none; }
