@@ -67,7 +67,7 @@ self.addEventListener("fetch", (e) => {
 });
 
 // Flere filer til SHELL. Egen linje langt fra CACHE, så to ændringer på samme tid ikke støder sammen om én lang linje.
-const SHELL_MERE = ["meld.js", "meld-ui.js", "meld.css", "feedback.html", "feedback-side.js", "skaerm.css", "skaerm-core.js", "skaerm-link.js", "skaerm-ui.js", "skaerm-tv.js", "skaerm-udvid.js", "tv.html", "tv-pair.js", "day.js", "day-ui.js", "vaegtyper.js", "vaegtype-ret.js", "vaegtype-ui.js", "alle-sider.js", "projekttegning.js", "omgivelser.js", "omgivelser-3d.js", "omgivelser-ui.js", "nabohuse.js", "natur.js", "komponent-stykliste.js", "stykliste-ui.js", "komponent-pris.js", "komponent-tegning.js", "fri-form.js", "skraa-ord.js", "bue-vaeg.js"];
+const SHELL_MERE = ["tanke.js", "forslag.js", "meld.js", "meld-ui.js", "meld.css", "feedback.html", "feedback-side.js", "skaerm.css", "skaerm-core.js", "skaerm-link.js", "skaerm-ui.js", "skaerm-tv.js", "skaerm-udvid.js", "tv.html", "tv-pair.js", "day.js", "day-ui.js", "vaegtyper.js", "vaegtype-ret.js", "vaegtype-ui.js", "alle-sider.js", "projekttegning.js", "omgivelser.js", "omgivelser-3d.js", "omgivelser-ui.js", "nabohuse.js", "natur.js", "komponent-stykliste.js", "stykliste-ui.js", "komponent-pris.js", "komponent-tegning.js", "fri-form.js", "skraa-ord.js", "bue-vaeg.js"];
 
 // ---------------- Notifikationer (Web Push) ----------------
 self.addEventListener("push", (e) => {

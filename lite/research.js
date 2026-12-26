@@ -1,3 +1,4 @@
+import { fixSuggestions } from "./forslag.js";
 // Research: opslag på kilder, der tillader browseradgang (CORS). Resultaterne gives til AI'en, der sammenfatter.
 // Bemærk: en ren browserapp kan kun hente fra tjenester, der tillader det. Kilder uden CORS (fx BBR/Datafordeler
 // og mange myndigheds-API'er) kræver serverudgaven (Jarvis 1.0) eller en lille proxy – se fanen Mere → Forbind.
@@ -52,9 +53,16 @@ export async function gatherSources(query, webSearch = null) {
 /** "Forslag: a | b | c" sidst i et svar → { text uden linjen, forslag }. Ren funktion. */
 export function splitSuggestions(text) {
   const m = String(text || "").match(/\n\s*(?:\*\*)?Forslag:?(?:\*\*)?\s*(.+?)\s*$/i);
-  if (!m) return { text, forslag: [] };
-  const forslag = m[1].split("|").map((x) => x.replace(/^[-•*\s"“]+|["”\s]+$/g, "").trim()).filter((x) => x.length > 2 && x.length < 120).slice(0, 3);
-  return { text: String(text).slice(0, m.index).trimEnd(), forslag };
+  const split = (x) => x.split("|").map((y) => y.replace(/^[-•*\s"“]+|["”\s]+$/g, "").trim()).filter((y) => y.length > 2 && y.length < 120);
+  if (!m) {                                              // glemte AI'en ordet "Forslag:"? "Hvad mener du? | Lav et dashboard | Skriv et script" (men ikke en tabelrække)
+    const line = String(text || "").trimEnd().split("\n").at(-1), k = line.search(/\?\s*\|/);
+    if (k < 0 || /^\s*\|/.test(line) || line.split("|").length < 3) return { text, forslag: [] };
+    const rest = line.slice(line.indexOf("|", k) + 1), t = String(text).trimEnd(); if (rest.trimEnd().endsWith("|")) return { text, forslag: [] };
+    const head = t.slice(0, t.length - line.length) + line.slice(0, k + 1);
+    return { text: head, forslag: fixSuggestions(split(rest), head) };
+  }
+  const body = String(text).slice(0, m.index).trimEnd();
+  return { text: body, forslag: fixSuggestions(split(m[1]), body) };
 }
 
 export function sourcesPrompt(sources) {
