@@ -1,6 +1,8 @@
 """Planlagt 'hjerteslag' til serverless-drift. Kaldes af Vercel Cron og/eller GitHub Actions – aldrig af brugere."""
 from __future__ import annotations
 
+from typing import Literal
+
 import asyncio
 import hmac
 import logging
@@ -166,11 +168,11 @@ async def selfdev_step(authorization: str | None = Header(default=None)):
 
 
 @router.api_route("/selftest-selfdev", methods=["GET", "POST"])
-async def selftest_selfdev(authorization: str | None = Header(default=None)):
-    """Prøver selvudviklingen mod rigtig GitHub og rigtig AI med en fast, harmløs opgave. Lukker pull requesten igen."""
+async def selftest_selfdev(what: Literal["aendring", "import", "udgiv"] = "aendring", authorization: str | None = Header(default=None)):
+    """Prøver selvudviklingen mod rigtig GitHub og rigtig AI med faste, harmløse opgaver (se selfdev.SELFTESTS)."""
     await _guard(authorization)
     from app.db.tenant import user_session
     from app.services import selfdev
     factory, uid = await _owner_db()
     async with user_session(factory, uid) as db:
-        return await selfdev.selftest(db)
+        return await selfdev.selftest(db, what)
