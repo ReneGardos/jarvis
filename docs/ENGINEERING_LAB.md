@@ -128,3 +128,13 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 - `seEfter` (v463): `fireSider` i `lab-ui.js` tegner fire sider på ét JPEG-ark, og AI'en svarer med `ser`, `ligner` (0-100) og `fejl`. Point = 40 % kontrol + 60 % øjemål. Færdig ved ligner ≥ 75 og kontrol ≥ 80.
 - Moduler: planen giver `moduler` med `boks`. Hvert modul bygges i sit eget AI-kald og får at vide, hvilke færdige dele der ligger omkring. `omModul` vælger højst to moduler at rette pr. runde. `roterer` { akse, om, fart } på en del giver `komp.dreje` med akse `n`.
 - `lab-ingenioer.js` (v464): `REGLER` er formlerne, `ING_PROMPT` beder om lasttilfælde uden resultater, `regnAlle` afviser beregninger, hvis tværsnit ikke findes på delen (3 %). Beregningerne gemmes i `model.regn` og vises som almindelige kort. Højst én forstærkning pr. bygning. Normdele i en fri model: `NORM`/`normDele` i `lab-roer.js`.
+
+## Ret en fri konstruktion direkte (v464)
+
+- `lab-ret.js` er rene funktioner over modellen: `felter`/`saetFelt`, `straek`/`flytDel` (træk i 3D), `folgMed` (naboer, der rører den flyttede flade, følger med), `skaler`, `kopier`/`slet`/`nyDel`, `retMedOrd` (uden AI; `null`, hvis noget ikke forstås), `brugRet` (AI'ens ændringer oven på modellen) og `reparer` (dobbelte og svævende dele).
+- Hver komponent har `src: [delens nummer, kopi]` og i en rørføring `led`. En ny form skal have felter i `FELTER` og akser i `AKSE`.
+- `lab-view.js`: `greb("flyt" | "maal", kan)` viser grebene; `cb.traek(slags, akse, mm, slut)` melder trækket. `friProev` viser foreløbigt, `friGem` gemmer én revision.
+- `data-greb` hører til håndtaget på arket. Brug det ikke på 3D-feltet.
+- `rensFri` køres flere gange på samme model, så en form skal kunne renses igen uden at miste noget (`labret.test.js`).
+- Bibliotekets poster har `v: UDG`. Hæv `UDG`, når gamle frie modeller skal bygges forfra.
+- Ikke prøvet med rigtig AI. Naboer følger flader, ikke skrå samlinger eller bukkede rør, der skal ende et bestemt sted.
