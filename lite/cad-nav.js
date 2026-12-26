@@ -9,6 +9,7 @@ const IK = {
   plan: '<path d="M4 4h16v16H4zM4 11h8M12 4v10M12 18v2"/>', "3d": '<path d="M12 3l8 4.5v9L12 21l-8-4.500v-9z"/><path d="M4 7.500l8 4.500 8-4.500M12 12v9"/>', build: '<path d="M4 4h6v13a3 3 0 01-6 0z"/><path d="M10 8l4-4 4.500 4.500L9 18M13.500 14H20v6H7"/>',
   indret: '<path d="M4 12V8a2 2 0 012-2h12a2 2 0 012 2v4"/><path d="M3 12h3v3h12v-3h3v6H3zM6 18v2M18 18v2"/>', ark: '<path d="M5 3h14v18H5zM8 7h8v7H8zM8 17h8"/>', opslag: '<path d="M3 4h18v16H3zM3 10h18M9 4v6M15 10v10M9 15h6"/>', saet: '<path d="M8 3h11v14H8z"/><path d="M5 7v14h11"/>', ansoeg: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12l2 2 4-4M9 18h6"/>',
   snit: '<path d="M4 20V10l8-6 8 6v10zM4 14h16M12 4v16"/>', facader: '<path d="M3 20V11l5-5h8l5 5v9zM3 11h18M7 14h3v3H7zM14 14h3v6h-3z"/>', tag: '<path d="M2 14L12 5l10 9M5 12v7h14v-7"/>', inst: '<path d="M13 2L5 13h6l-1 9 9-12h-6z"/>', kloak: '<path d="M4 6h7a3 3 0 013 3v6a3 3 0 003 3h3M4 3v6M20 15v6"/>',
+  analyse: '<path d="M4 20V4M4 20h16M8 16l3.5-5 3 3L20 7"/>',
   ing: '<path d="M3 20h18M5 20V9l7-5 7 5v11M5 12h14M9 20v-8M15 20v-8"/>',
   sider: '<path d="M9 3h6v5H9zM9 10h6v5H9zM2 10h5v5H2zM17 10h5v5h-5zM9 17h6v4H9z"/>',
   vtyper: '<path d="M4 4h16v16H4zM8 4v16M15 4v16"/><path d="M8 6l7 4-7 4 7 4"/>',
