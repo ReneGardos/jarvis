@@ -137,7 +137,8 @@ export function ventPlan(m, { year = 1975 } = {}) {
   const system = year >= 2010 ? "Balanceret ventilation med varmegenvinding" : year >= 1980 ? "Mekanisk udsugning med friskluftventiler" : "Naturlig ventilation (aftrækskanaler og friskluftventiler)";
   const begrundelse = year >= 2010 ? "Huse fra 2010 og frem er normalt født med balanceret ventilation med varmegenvinding." : `Huse fra ${year} har typisk ${year >= 1980 ? "udsugning i køkken og bad" : "naturligt aftræk"}. Ved en større renovering anbefales balanceret ventilation med varmegenvinding (genvinder 80-90 % af varmen).`;
   const tr = rooms.find((r) => r.kind === "bryggers") || rooms.find((r) => r.kind === "gang") || rooms[0];
-  const aggregat = tr ? { x: tr.bbox.x1 - 400, y: tr.bbox.y1 - 400, rum: tr.name } : null;
+  const egetA = m.inst?.vent?.aggregat, rA = egetA && rooms.find((r) => iRum(r, egetA[0], egetA[1], 200));
+  const aggregat = rA ? { x: egetA[0], y: egetA[1], rum: rA.name, flyttet: true } : tr ? { x: tr.bbox.x1 - 400, y: tr.bbox.y1 - 400, rum: tr.name } : null;
   const pts = [...ud, ...ind], kanal = aggregat ? Math.round((pts.reduce((q, p) => q + Math.abs(p.x - aggregat.x) + Math.abs(p.y - aggregat.y), 0) / 1000) * 0.7 + 6) : 0;
   // Kanaler: en hovedkanal for hver luftart langs huset gennem aggregatet, og en stikkanal til hver ventil.
   // Hvert stykke får dimension efter den luft, det fører (højst ca. 3 m/s i hovedkanaler og 2,5 m/s i stikkanaler, så anlægget er stille).

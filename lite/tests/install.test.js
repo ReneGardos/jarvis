@@ -2,14 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { elPlan, elRet, ventDim, ventPlan, installSVG } from "../install.js";
 import { houseFromDossier } from "../ejendom.js";
-import { vvsPlan, vvsSVG } from "../vvs.js";
+import { pexDim, vvsPlan, vvsSVG } from "../vvs.js";
 import { omrids, rumAf, sanitet } from "../inst-grund.js";
 import { sewerProposal, sewerQuantities, kloakPlanSVG, faskineMaal, FALD } from "../kloak.js";
 import { ansoegningsData, ansoegningsStatus, ansoegningsTjek } from "../ansoegning.js";
 import { drawingSet } from "../tegningssaet.js";
 import { demoHouse } from "../cad.js";
 import { situationsplanSVG } from "../situationsplan.js";
-import { elStykliste, vvsStykliste, anbefalinger, elBelastning, KLIMA, laengdeprofil, profilSVG, tavleSVG, varmetab, ventetid } from "../inst-beregn.js";
+import { kloakDetaljeDele, kloakDetaljerSVG, vandTryk, ventTryk, elStykliste, vvsStykliste, anbefalinger, elBelastning, KLIMA, laengdeprofil, profilSVG, tavleSVG, varmetab, ventetid } from "../inst-beregn.js";
 
 const X = 520000, Y = 6220000;
 const hus = (year) => houseFromDossier({ adresse: { adresse: "Testvej 1", x: X + 5, y: Y - 3 }, bygninger: [{ anvendelse: "Fritliggende enfamiliehus", bebygget_m2: 162, bolig_m2: 150, etager: 1, opfoert: year, tag: "Tegl", varme: "Fjernvarme" }],
@@ -174,4 +174,17 @@ test("egne placeringer i kloakken, gulvvarmeslanger, målerskab og kun ét køkk
   const g = vvsPlan(m, { varme: "gulv" }), svg = vvsSVG(m, g, { lag: { varme: true } }); assert.ok(g.varme.punkter.filter((p) => p.type === "kreds").every((p) => p.boks.x1 > p.boks.x0)); assert.ok((svg.match(/opacity="\.55"/g) || []).length >= 8);
   const el = elPlan(m); assert.ok(el.stik && el.stik.m > 3 && el.stik.pts.length === 3); assert.match(installSVG(m, el, null, { lag: { el: true } }), />MS</);
   assert.equal(el.rum.filter((r) => r.faste.some((f) => /400 V/.test(f))).length, 1, "komfuret står kun i ét rum");
+});
+
+test("vandrør efter hastighed med trykfald, tryktab i kanaler, flytbart aggregat og teknik, kloakkens normaldetaljer", () => {
+  const m = skel(hus(2020)), V = vvsPlan(m), T = vandTryk(V), ve = ventPlan(m, { year: 2020 }), P = ventTryk(ve), k = sewerProposal(m);
+  assert.equal(pexDim(0.1).navn, "15 mm"); assert.equal(pexDim(0.2).navn, "18 mm"); assert.equal(pexDim(0.3).navn, "22 mm");
+  assert.ok(T.rows.length === V.vand.tapsteder.length && T.rows.every((r) => r.v <= 2.0 && r.kPa > 0 && r.kPa < 150), JSON.stringify(T.rows.map((r) => [r.v, r.kPa])));
+  assert.equal(T.maks.kPa, Math.max(...T.rows.map((r) => r.kPa))); assert.ok(ventetid(V).every((t) => t.sek < 15));
+  assert.ok(P.indbl.Pa > 45 && P.indbl.Pa < 250 && P.udsug.Pa > 45 && P.rows.length === ve.punkter.length); assert.equal(ventTryk(ventPlan(m, { year: 1960 })), null);
+  const flyt = ventPlan({ ...m, inst: { vent: { aggregat: [8000, 6000] } } }, { year: 2020 }); assert.ok(flyt.aggregat.flyttet && flyt.aggregat.x === 8000 && flyt.kanaler.length > 5); assert.equal(ventPlan({ ...m, inst: { vent: { aggregat: [-9000, 0] } } }, { year: 2020 }).aggregat.flyttet, undefined);
+  const tek = vvsPlan({ ...m, inst: { vvs: { teknik: [1000, 6500] } } }); assert.deepEqual([tek.teknik.x, tek.teknik.y], [1000, 6500]); assert.ok(tek.vand.ledninger.filter((l) => l.type === "kv").every((l) => l.pts[0][0] === 1000));
+  const d = kloakDetaljerSVG(k), dele = kloakDetaljeDele(k); for (const t of ["1. Ledningsgrav", "2. Rensebrønd R1", "3. Faskine", "4. Gennemføring", "Udjævningslag 100 mm"]) assert.match(d, new RegExp(t));
+  assert.equal(dele.length, 2); assert.doesNotMatch(dele[0], /3\. Faskine/); assert.doesNotMatch(dele[1], /1\. Ledningsgrav/); assert.equal(kloakDetaljerSVG({ ledninger: [] }), "");
+  assert.equal(drawingSet(m, { images: false }).ark.find((a) => a.nr === "A-42").skala, 25);
 });
