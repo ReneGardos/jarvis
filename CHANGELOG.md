@@ -1,5 +1,13 @@
 # Changelog
 
+## App v434 – Teknik: vedligehold, lydmåling og guidet fejlfinding
+- **Vedligehold:** ny fane på hver ting. Jarvis foreslår opgaver ud fra manualen, du kan tilføje dine egne, og du får en påmindelse på dagen, hvis notifikationer er slået til. Det forfaldne står øverst i Teknik.
+- **Logbog:** hvad der er lavet hvornår, og hvad det har kostet i alt.
+- **Mål lyden:** hold telefonen til maskinen i 8 sekunder. Jarvis finder toner og rytme og sammenligner med, da den kørte normalt. Lyden bliver på enheden; kun målingen gemmes. Den viser en forskel, ikke en diagnose.
+- **Led mig igennem:** fejlfinding én kontrol ad gangen, til fejlen er fundet eller udelukket. Så kan Jarvis lave planen.
+- **Min ting:** kaldenavn, placering, serienummer, købsdato og garanti.
+- **Rapport som PDF** og **QR-mærkat**, der åbner tingen i Jarvis, når du scanner den.
+
 ## App v433 – Tegning: stykliste med opskæringsplan, og 3D åbner hurtigere
 - **Stykliste for komponenter** (Projekt → Skemaer → Stykliste, eller fra komponentens panel): hver del med antal, længde, bredde, tykkelse og materiale. Samlingerne er trukket fra, så målene kan saves efter.
 - **Opskæringsplan** på plader på 2440 × 1220 mm med savsnit, kantbånd og udnyttelse. Træ drejes ikke på tværs af årerne.
