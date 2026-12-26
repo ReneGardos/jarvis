@@ -72,7 +72,7 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 
 `cd lite && node --test tests/lab.test.js` · `python lite/tests/lab_ui.py [mappe] [computer|ipad|telefon]` · CI: `lab_filer.py`.
 
-## Jarvis Labs (v446)
+## Jarvis Labs (v447)
 
 - **Skallen:** `body[data-tab=lab]:has(.lab)` skjuler Jarvis' top og bundlinje. `DOCK` og `NAV` i `lab-ui.js` styrer bundmenu, faner og siden Alt. Under 760 px er 3D-siderne i fuld højde med et ark (`data-ark` = lille, halv, stor).
 - **Menuen:** `LAB_IND` i `app.js` oversætter `labny`, `labstyrke` osv. til en side i afdelingen. `pinLabs` samler dem én gang i menuer, brugeren selv har indrettet.
