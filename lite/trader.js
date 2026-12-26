@@ -284,14 +284,19 @@ export async function tradeScan(a, api) {
 }
 
 export async function tradeSim(a, api) {
-  const sym = String(a.symbol || a.aktie || "").trim();
+  let sym = String(a.symbol || a.aktie || "").trim(), valgt = "";
+  if (!sym) {   // Tænk selv: tag det øverste af Jarvis' seneste bud, ellers det første på listen
+    const bud = (state.settings.invest?.bud || []).at(-1)?.bud?.[0];
+    sym = bud?.sym || T().watch?.[0] || "";
+    valgt = sym ? (bud?.sym ? ` – jeg valgte ${bud.navn || sym}, øverst i mine seneste bud` : ` – jeg valgte ${sym}, først på din liste`) : "";
+  }
   if (!sym) return { ok: false, text: "Hvilket papir skal jeg simulere? Fx novo, AAPL eller btc" };
   const q = await quote(sym, api), su = setupOf(q.closes);
   const entry = pos(a.entry ?? a.indgang) ?? q.kurs, stop = pos(a.stop) ?? su.stop, target = pos(a.maal ?? a.target) ?? (pos(a.stop) ? entry + 2 * (entry - stop) : su.maal);
   const r = simulate({ closes: q.closes, entry, stop, target, dage: a.dage || 10, runs: 10000 });
   if (!r.ok) return { ok: false, text: r.grund };
   return { ok: true, lead: "", html: simHtml(q.navn, r),
-    text: `${q.navn} afspillet ${r.runs} gange over ${r.dage} handelsdage (${r.retning} ${da(r.entry)}, stop ${da(r.stop)}, mål ${da(r.target)}): rammer målet ${pc(r.p_maal)}, stoppet ${pc(r.p_stop)}, ingen af delene ${pc(r.p_ingen)}. Skal ramme over ${pc(r.break_even_pct)} for at gå i nul. Snit pr. handel ${pc(r.forventet_pct)}. ${FORBEHOLD}` };
+    text: `${valgt ? `(${valgt.slice(3)}) ` : ""}${q.navn} afspillet ${r.runs} gange over ${r.dage} handelsdage (${r.retning} ${da(r.entry)}, stop ${da(r.stop)}, mål ${da(r.target)}): rammer målet ${pc(r.p_maal)}, stoppet ${pc(r.p_stop)}, ingen af delene ${pc(r.p_ingen)}. Skal ramme over ${pc(r.break_even_pct)} for at gå i nul. Snit pr. handel ${pc(r.forventet_pct)}. ${FORBEHOLD}` };
 }
 
 /** Nyheder om ét papir: overskrifter, kilde og en samlet stemning (fra serverens markedsanalyse). */
