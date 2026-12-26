@@ -7,11 +7,12 @@ const ic = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" strok
 const seg = (navn, o, valgt, attr) => `<div class="omg-seg" role="group" aria-label="${navn}">${Object.entries(o).map(([k, n]) => `<button type="button" ${attr}="${k}" aria-pressed="${k === valgt}">${ic(k)}<span>${n}</span></button>`).join("")}</div>`;
 const chips = (o, valgt, attr) => `<div class="omg-chips">${Object.entries(o).map(([k, n]) => `<button type="button" ${attr}="${k}"${valgt == null ? "" : ` aria-pressed="${k === valgt}"`}>${n}</button>`).join("")}</div>`;
 
+const NOTE = { henter: "Henter nabohuse …", fejl: "Kortet med nabohuse svarede ikke. Prøv igen om lidt.", tom: "Kortet har ingen nabohuse her.", klar: "Omrids fra kortet. Højde og tag er et skøn. © OpenStreetMap-bidragydere" };
 /** Indholdet i panelet. Ren funktion af tegningen. */
-export function menuHTML(m, status = "") {
+export function menuHTML(m, status = "", nabo = "") {
   const O = omgOf(m), skel = m?.site?.grundPts?.length > 2, kort = !!m?.site?.frame?.cx;
   const luft = O.v !== "luft" ? "" : !kort ? `<div class="omg-info"><p>Tegningen har ingen adresse endnu. Find adressen, så lægges luftfoto og skel om dit hus.</p><button type="button" class="omg-stor" data-omg-adr>Find adresse og luftfoto</button></div>`
-    : `<button type="button" class="tg" data-omg-traer aria-pressed="${O.traer}">Træer ud fra fotoet (skøn)</button><p class="omg-note" data-omg-status>${status === "henter" ? "Henter luftfoto …" : status === "fejl" ? "Luftfotoet kunne ikke hentes. Tjek nettet, og vælg Luftfoto igen." : ""}</p>`;
+    : `<button type="button" class="tg" data-omg-traer aria-pressed="${O.traer}">Træer ud fra fotoet (skøn)</button>${O.grund ? "" : `<button type="button" class="tg" data-omg-naboer aria-pressed="${O.naboer}">Nabohuse i 3D</button><p class="omg-note" data-omg-nabo>${O.naboer ? NOTE[nabo] || "" : ""}</p>`}<p class="omg-note" data-omg-status>${status === "henter" ? "Henter luftfoto …" : status === "fejl" ? "Luftfotoet kunne ikke hentes. Tjek nettet, og vælg Luftfoto igen." : ""}</p>`;
   const frit = O.v !== "frit" ? "" : `<b class="omg-h">Færdigt sted</b>${chips(SKABELONER, null, "data-omg-sted")}<b class="omg-h">Jorden</b>${chips(UNDER, O.under, "data-omg-under")}`;
   return `<b class="omg-h">Omgivelser</b>${seg("Omgivelser", STEDER, O.v, "data-omg-v")}<p class="omg-note">${FORKLAR[O.v]}</p>${luft}${frit}
     <button type="button" class="tg" data-omg-grund aria-pressed="${O.grund}">Kun grunden</button><p class="omg-note">${skel ? "Skåret ud efter skellet." : "Skellet kendes ikke, så grunden er 9 m til hver side af huset."}</p>
@@ -25,8 +26,8 @@ export function menuHTML(m, status = "") {
  * Panelet tegnes om, når tegningen ændres (paint).
  */
 export function mountMenu(host, ctx) {
-  let status = "", tegnet = "";
-  const paint = () => { const h = menuHTML(ctx.get(), status); if (h !== tegnet) { const y = host.scrollTop; host.innerHTML = tegnet = h; tegnet = h; host.scrollTop = y; } };
+  let status = "", nabo = "", tegnet = "";
+  const paint = () => { const h = menuHTML(ctx.get(), status, nabo); if (h !== tegnet) { const y = host.scrollTop; host.innerHTML = tegnet = h; tegnet = h; host.scrollTop = y; } };
   const saet = (p) => { const r = Promise.resolve(ctx.set(saetOmg(ctx.get(), p))); paint(); return r; };
   host.addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return; const d = b.dataset, O = omgOf(ctx.get());
@@ -34,13 +35,14 @@ export function mountMenu(host, ctx) {
     else if (d.omgStil) saet({ stil: d.omgStil });
     else if ("omgGrund" in d) saet({ grund: !O.grund }).then(ctx.visSted);
     else if ("omgTraer" in d) saet({ traer: !O.traer });
+    else if ("omgNaboer" in d) saet({ naboer: !O.naboer });
     else if (d.omgUnder) saet({ under: d.omgUnder });
     else if (d.omgSted) { const r = skabelon(ctx.get(), d.omgSted, 1 + Math.floor(Math.random() * 999)); if (r.fejl) return ctx.toast("⚠️ " + r.fejl); Promise.resolve(ctx.set(r.m)).then(ctx.visSted); paint(); ctx.toast("✓ " + r.tekst + " Fortryd med ↶."); }
     else if ("omgRyd" in d) { saet({ ting: [] }); ctx.toast("Fjernet. Fortryd med ↶."); }
     else if ("omgAdr" in d) ctx.adresse();
     else if (d.omgTing) ctx.vaelgTing(d.omgTing);
   });
-  paint(); return { paint, status: (s) => { status = s; paint(); } };
+  paint(); return { paint, status: (s) => { status = s; paint(); }, nabo: (s) => { nabo = s; paint(); } };
 }
 
 /**
