@@ -2,25 +2,26 @@
 // Data kommer fra /api/marketing (backend/app/api/routes/marketing.py). Mangler et tal, står der "Ingen data" – aldrig 0.
 import { esc } from "./core.js";
 
-/** De 17 sektioner: [id, navn, forklaring, gruppe]. */
+/** De 18 sektioner: [id, navn, forklaring, gruppe]. */
 export const SECTIONS = [
-  ["overview", "Overview", "Overblik over virksomheden", "Ledelse"],
-  ["director", "Marketing Director", "Giv én opgave, og følg planen", "Ledelse"],
-  ["employees", "AI Employees", "De 15 medarbejdere og deres arbejde", "Ledelse"],
-  ["social", "Social Media", "Facebook, Instagram og LinkedIn", "Indhold"],
-  ["calendar", "Content Calendar", "Hvad kommer ud hvornår", "Indhold"],
-  ["creative", "Creative Studio", "Billeder, video og mediebibliotek", "Indhold"],
-  ["seo", "SEO Center", "Gennemgang, søgeord og rettelser", "Synlighed"],
-  ["ads", "Advertising", "Meta, Google og LinkedIn Ads", "Synlighed"],
-  ["leads", "Lead Generation", "Find og kvalificér virksomheder", "Salg"],
-  ["crm", "CRM", "Kunder, tilbud og opfølgning", "Salg"],
-  ["email", "Email Marketing", "Nyhedsbreve og flows med samtykke", "Salg"],
-  ["campaigns", "Campaign Manager", "Kampagner i ti faser", "Ledelse"],
-  ["analytics", "Analytics", "Nøgletal og sammenligning", "Indsigt"],
-  ["competitors", "Competitor Intelligence", "Konkurrenter med kilder", "Indsigt"],
-  ["automation", "Automation Center", "Dagsplanen fra 05 til 21", "Drift"],
-  ["business", "Business Management", "Profil, brand og viden", "Drift"],
-  ["settings", "Settings", "Autonomi, lofter, konti og log", "Drift"],
+  ["overview", "Forside", "Overblik over virksomheden", "Ledelse"],
+  ["director", "Marketingchef", "Giv én opgave, og følg planen", "Ledelse"],
+  ["employees", "Holdet", "De 15 medarbejdere og deres arbejde", "Ledelse"],
+  ["social", "Opslag", "Facebook, Instagram og LinkedIn", "Indhold"],
+  ["inbox", "Indbakke", "Kommentarer på jeres opslag", "Indhold"],
+  ["calendar", "Kalender", "Hvad kommer ud hvornår", "Indhold"],
+  ["creative", "Billeder og video", "Billeder, video og mediebibliotek", "Indhold"],
+  ["seo", "Google og SEO", "Gennemgang, søgeord og rettelser", "Synlighed"],
+  ["ads", "Annoncer", "Meta, Google og LinkedIn Ads", "Synlighed"],
+  ["leads", "Find kunder", "Find og kvalificér virksomheder", "Salg"],
+  ["crm", "Kunder", "Kunder, tilbud og opfølgning", "Salg"],
+  ["email", "Mails", "Nyhedsbreve og flows med samtykke", "Salg"],
+  ["campaigns", "Kampagner", "Kampagner i ti faser", "Ledelse"],
+  ["analytics", "Tal", "Nøgletal og sammenligning", "Indsigt"],
+  ["competitors", "Konkurrenter", "Konkurrenter med kilder", "Indsigt"],
+  ["automation", "Dagsplan", "Dagsplanen fra 05 til 21", "Drift"],
+  ["business", "Virksomheden", "Profil, brand og viden", "Drift"],
+  ["settings", "Indstillinger", "Autonomi, lofter, konti og log", "Drift"],
 ].map(([id, name, about, group]) => ({ id, name, about, group }));
 export const GROUPS = ["Ledelse", "Indhold", "Synlighed", "Salg", "Indsigt", "Drift"];
 
@@ -157,6 +158,7 @@ export function waitingLine(o = {}) {
   const parts = [];
   if (o.waiting) parts.push(`${o.waiting} ting venter på din godkendelse`);
   const c = o.content || {}, n = (k, one, many) => (k === 1 ? `1 ${one}` : `${k} ${many}`);
+  if (o.unread) parts.push(`${n(o.unread, "ny kommentar", "nye kommentarer")} i indbakken`);
   if (c.reviewed) parts.push(`${n(c.reviewed, "kontrolleret tekst", "kontrollerede tekster")} er klar til at blive planlagt`);
   if (c.failed) parts.push(`${n(c.failed, "udgivelse", "udgivelser")} fejlede`);
   if (c.uncertain) parts.push(`${n(c.uncertain, "udgivelse", "udgivelser")} skal du selv tjekke på platformen`);
@@ -168,11 +170,3 @@ export const dt = (s) => (s ? new Date(s).toLocaleString("da-DK", { day: "numeri
 export const day = (s) => (s ? new Date(String(s).length === 10 ? s + "T12:00:00" : s).toLocaleDateString("da-DK", { day: "numeric", month: "short", year: "numeric" }) : "");
 /** Dato → værdien i et datetime-local-felt, i brugerens egen tid. */
 export function localInput(s) { if (!s) return ""; const d = new Date(s); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); }
-
-/** Logo: et stiliseret S af to opadgående buer i en ring – eget mærke, ikke JARVIS' orb. */
-export function logo(size = 40, id = "mk") {
-  return `<svg class="mk-logo" width="${size}" height="${size}" viewBox="0 0 64 64" role="img" aria-label="SUCCESS MARKETING"><defs><linearGradient id="${id}G" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#B8962E"/><stop offset=".55" stop-color="#D4AF37"/><stop offset="1" stop-color="#F2D57E"/></linearGradient></defs>
-    <rect x="2" y="2" width="60" height="60" rx="16" fill="#0A0A0A" stroke="url(#${id}G)" stroke-width="2"/>
-    <path d="M44 21.5C41 17.5 36.7 15.5 32 15.5c-6.3 0-11 3.2-11 8.2 0 11 22.5 5.6 22.5 16.6 0 5-4.9 8.2-11.5 8.2-5.2 0-9.7-2.1-12.7-6.2" fill="none" stroke="url(#${id}G)" stroke-width="5" stroke-linecap="round"/>
-    <path d="M38.5 12.5 47.5 11.5 48.5 20.5" fill="none" stroke="url(#${id}G)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-}
