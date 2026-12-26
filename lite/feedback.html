@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="da">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="theme-color" content="#0b0d12" />
+  <title>Feedback på Jarvis</title>
+  <link rel="icon" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="meld.css" />
+  <style>
+    :root { color-scheme: dark; --bg2: #10131b; --panel2: #1a1f2a; --line: rgba(255,255,255,.09); --line-strong: rgba(255,255,255,.18); --text: #e9ecf2; --text-dim: #c3c9d4; --muted: #98a1b2; --accent: #52c2e8; --accent-soft: rgba(82,194,232,.16); --bad: #ff8f8f; }
+    body { margin: 0; min-height: 100dvh; background: #0b0d12; color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 520px; margin: 0 auto; padding: calc(28px + env(safe-area-inset-top)) 18px 40px; display: grid; gap: 16px; }
+    h1 { margin: 0; font-size: 28px; line-height: 1.15; letter-spacing: -.025em; } p { margin: 0; color: var(--text-dim); }
+    label { display: grid; gap: 6px; font-size: 14px; color: var(--muted); }
+    main input:not([type=file]) { width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--panel2); color: var(--text); font: inherit; }
+    .trap { position: absolute; left: -9999px; } .hidden { display: none !important; } #thumb img { height: 72px; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <main id="form" class="md-page">
+    <h1>Hvad skal være bedre?</h1>
+    <p>Din besked går direkte til ham, der udvikler Jarvis.</p>
+    <div class="md-kinds" role="radiogroup" aria-label="Hvad handler det om?">
+      <button type="button" role="radio" data-kind="fejl" aria-checked="false">Noget virker ikke</button>
+      <button type="button" role="radio" data-kind="ide" aria-checked="false">Det kunne være bedre</button>
+      <button type="button" role="radio" data-kind="ros" aria-checked="false">Det her er godt</button>
+    </div>
+    <label>Din feedback<textarea id="text" rows="6" maxlength="3000" placeholder="Skriv, hvad der skete, eller hvad du savner"></textarea></label>
+    <label>Dit navn (valgfrit)<input id="name" maxlength="80" autocomplete="name" /></label>
+    <label>Mail eller telefon, hvis du vil have svar (valgfrit)<input id="contact" maxlength="120" autocomplete="email" /></label>
+    <input class="trap" id="hjemmeside" tabindex="-1" autocomplete="off" aria-hidden="true" />
+    <div><button type="button" class="md-soft" id="pick">Vedhæft billede</button><input type="file" id="file" accept="image/*" hidden /> <span id="thumb"></span></div>
+    <p class="md-err hidden" id="err" role="alert"></p>
+    <button type="button" class="md-send" id="send">Send feedback</button>
+    <p class="md-hint">Din skærmstørrelse og browser sendes med, så fejl er lettere at finde.</p>
+  </main>
+  <main id="done" class="hidden"><h1>Tak. Din feedback er sendt.</h1><p>Du kan lukke siden nu.</p><button type="button" class="md-soft" id="again">Send mere</button></main>
+  <script type="module" src="feedback-side.js"></script>
+</body>
+</html>
