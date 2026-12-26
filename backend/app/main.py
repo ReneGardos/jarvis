@@ -11,7 +11,7 @@ from sqlalchemy import text
 
 from app.services.devices import Blocked
 from app.api.routes import admin, ansog, hooks, apps, infra, auth, bolig, business, chat, cloudpc, company, connect, cron, devices, documents, github, intel, jobs, leadcheck, legal, mail, marketing, markets, memory, n8n, phone, planning, push, selfdev, sync, system, hub, network, turns, bench
-from app.api.routes import engineering, remote, siteforms
+from app.api.routes import engineering, remote, siteforms, tv
 from app.core.config import get_settings
 from app.db.session import SessionLocal
 
@@ -122,6 +122,7 @@ async def health():
 for r in (auth, admin, apps, selfdev, github, chat, memory, planning, documents, jobs, company, cron, sync, push, devices, mail, system, bolig, n8n, business, markets, cloudpc, legal, connect, hub, ansog, intel, leadcheck, phone, turns, bench, network):
     app.include_router(r.router)
 app.include_router(remote.router)
+app.include_router(tv.router)
 app.include_router(engineering.router)
 app.include_router(network.bridge_router)
 app.include_router(network.public_router)

@@ -187,5 +187,19 @@ export function autoFurnish(m, rooms) {
     else if (/bryggers|vask/.test(nm) && w > 1300) { put("vask", x0 + p + 300, y1 - p - 300); put("vask", x0 + p + 950, y1 - p - 300); }
     else if (/kontor/.test(nm)) put("skrivebord", cx, y1 - p - 350, 0);
   }
-  return n;
+  return friDoere(n, new Set((m.items || []).map((t) => t.id)), rooms);
+}
+
+/** Møbler, der lige er sat ind, må ikke stå i vejen for en dør. De rykkes langs væggen til nærmeste frie plads i samme rum. */
+function friDoere(m, gamle, rum) {
+  const doere = (m.walls || []).filter((w) => !w.floor).flatMap((w) => { const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1) || 1, ux = (w.x2 - w.x1) / L, uy = (w.y2 - w.y1) / L; return (w.openings || []).filter((o) => o.type === "door" && !o.open).map((o) => { const x = w.x1 + ux * o.pos, y = w.y1 + uy * o.pos, h = o.width / 2 + 40, t = (w.thickness || 100) / 2 + 550, bx = Math.abs(ux) * h + Math.abs(uy) * t, by = Math.abs(uy) * h + Math.abs(ux) * t; return { x0: x - bx, x1: x + bx, y0: y - by, y1: y + by }; }); });
+  const boks = (t, dx = 0, dy = 0) => { const q = (t.rot || 0) % 180 === 90, w = (q ? t.d : t.w) / 2, d = (q ? t.w : t.d) / 2; return { x0: t.x + dx - w, x1: t.x + dx + w, y0: t.y + dy - d, y1: t.y + dy + d }; }, over = (a, b) => a.x0 < b.x1 - 5 && a.x1 > b.x0 + 5 && a.y0 < b.y1 - 5 && a.y1 > b.y0 + 5;
+  const mure = (m.walls || []).filter((w) => !w.floor).map((w) => { const t = (w.thickness || 100) / 2; return { x0: Math.min(w.x1, w.x2) - t, x1: Math.max(w.x1, w.x2) + t, y0: Math.min(w.y1, w.y2) - t, y1: Math.max(w.y1, w.y2) + t }; }), maal = (t) => ({ ...t, w: t.w || CATALOG[t.type]?.w || 500, d: t.d || CATALOG[t.type]?.d || 500 });
+  for (const it of m.items || []) { if (gamle.has(it.id) || it.floor || !/^(?:haandvask|vaskeskab|toilet|kommode|skrivebord|garderobe|reol|vask|tumbler)$/.test(it.type)) continue; const t = maal(it); if (!doere.some((d) => over(boks(t), d))) continue; const lod = (t.rot || 0) % 180 === 90, andre = m.items.filter((o) => o !== it && !o.floor && o.type !== "taeppe").map((o) => boks(maal(o)));
+    soeg: for (let k = 100; k <= 2400; k += 100) for (const e of [1, -1]) { const dx = lod ? 0 : e * k, dy = lod ? e * k : 0, b = boks(t, dx, dy), vej = { x0: Math.min(b.x0, t.x), x1: Math.max(b.x1, t.x), y0: Math.min(b.y0, t.y), y1: Math.max(b.y1, t.y) }; if (mure.some((w) => over(vej, w)) || doere.some((d) => over(b, d)) || andre.some((o) => over(b, o))) continue; it.x += dx; it.y += dy; break soeg; }
+    // Ingen plads langs samme væg: prøv de andre vægge i rummet
+    if (!doere.some((d) => over(boks(maal(it)), d)) || !/^(?:haandvask|vaskeskab|toilet)$/.test(it.type)) continue; const r = rum.find(({ bbox: q }) => t.x > q.x0 && t.x < q.x1 && t.y > q.y0 && t.y < q.y1)?.bbox; if (!r) continue;
+    const kand = [[90, r.x0 + 120 + t.d / 2, null], [270, r.x1 - 120 - t.d / 2, null], [180, null, r.y0 + 120 + t.d / 2], [0, null, r.y1 - 120 - t.d / 2]].flatMap(([rot, x, y]) => { const ud = [], [a, b] = x == null ? [r.x0, r.x1] : [r.y0, r.y1]; for (let u = a + 60 + t.w / 2; u <= b - 60 - t.w / 2; u += 50) ud.push({ rot, x: Math.round(x ?? u), y: Math.round(y ?? u) }); return ud; }).filter((q) => { const b = boks({ ...t, ...q }), a = (q.rot * Math.PI) / 180, foran = boks({ ...t, x: q.x + Math.sin(a) * 500, y: q.y - Math.cos(a) * 500, rot: q.rot }); return !doere.some((d) => over(b, d)) && !andre.some((o) => over(b, o)) && !andre.some((o) => over(foran, o)); }).sort((p, q) => Math.hypot(p.x - t.x, p.y - t.y) - Math.hypot(q.x - t.x, q.y - t.y))[0];
+    if (kand) Object.assign(it, kand); }
+  return m;
 }
