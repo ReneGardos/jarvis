@@ -212,6 +212,7 @@ const RENDER = { feedback: () => onPage(import("./meld-ui.js"), (M) => M.renderF
   company: () => onPage(import("./company-ui.js"), (C) => C.renderCompany(view(), { go })), bills: () => onPage(import("./bills.js"), (B) => B.renderBills(view())),
   docs: () => onPage(import("./docs-ui.js"), (D) => D.renderDocs(view())),
   job: () => onPage(import("./ansog-ui.js"), (J) => J.renderJob(view())),
+  raadgivere: () => onPage(import("./raadgivere-ui.js"), (Rg) => Rg.renderRaad(view())),
   skaerm: () => onPage(import("./skaerm-ui.js"), (Sk) => Sk.renderSkaerm(view(), { go })),
   telefon: () => onPage(import("./phone-ui.js"), (P) => P.renderPhone(view(), { go, deps: ctlDeps() })),
   dev: () => onPage(import("./dev-ui.js"), (D) => D.renderDev(view(), { go })), intel: () => onPage(import("./intel.js"), (I) => I.renderIntel(view())),
@@ -367,7 +368,7 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["feedback", "dag", "bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "marketing", "lab", "labny", "labskitse", "labstyrke", "labopt", "labtegn", "labregn", "labmat", "labhold", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "telefon", "skaerm", "intel", "teknik", "images", "enheder"];
+const VIEW_TOOLS = ["raadgivere", "feedback", "dag", "bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "marketing", "lab", "labny", "labskitse", "labstyrke", "labopt", "labtegn", "labregn", "labmat", "labhold", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "telefon", "skaerm", "intel", "teknik", "images", "enheder"];
 const OWNER_ONLY = ["more", "users", "bills", "company"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
@@ -403,7 +404,7 @@ function openTool(id) {
   if (ASK_TOOLS[id]) { if (sa === undefined && !canTool(id)) return toast("Du har ikke adgang til denne funktion"); document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: ASK_TOOLS[id] })); return; }
   if (sa === true) { if (VIEW_TOOLS.includes(id)) return go(id); if (GUIDED[id]) return askGuided(id); pendingCalc = id; return go("chat"); }
   if (OWNER_ONLY.includes(id) && !isOwner()) return toast("Kun ejeren har adgang til dette");
-  if (!["feedback", "dag", "more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills", "dev", "forbindelser", "live", "system", "infrastruktur", "marketing", "command", "forbind", "status", "indbakke", "job", "telefon", "skaerm", "intel", "teknik", "enheder"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
+  if (!["raadgivere", "feedback", "dag", "more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills", "dev", "forbindelser", "live", "system", "infrastruktur", "marketing", "command", "forbind", "status", "indbakke", "job", "telefon", "skaerm", "intel", "teknik", "enheder"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
   if (VIEW_TOOLS.includes(id)) return go(id);
   if (GUIDED[id]) return askGuided(id);      // Jarvis spørger dig – ingen formular at udfylde
   pendingCalc = id; go("chat"); // øvrige beregnere indsættes i chatten
@@ -525,6 +526,7 @@ $("#cmdkInput")?.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); const moved = cmdSel; clearTimeout(cmdT); if (!moved) renderCmd(e.target.value); pickCmd($$("#cmdkResults .cmdk-item")[moved]); }
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCmd(); });
+document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-raad]"); if (b) import("./raadgivere-ui.js").then((Rg) => { Rg.visPerson(b.dataset.raad); go("raadgivere"); }); });
 document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-past]"); if (b) openChat(b.dataset.past, +b.dataset.at || 0); });
 
 // ---------------- Projekt-visning (filer + kontekst + chats) ----------------
@@ -817,7 +819,11 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   // Artefakter (sider/apps/SVG/diagrammer i et live-panel): "gør den grøn" er kort, men er IKKE småsnak, når der lige er bygget noget
   const art = !voice && wantsArtifact(text, history);
   const convFiles = convDocs(conv);
-  const small = !image && !files?.length && !research && !art && isSmallTalk(text, history, { strict: convFiles.length > 0 });
+  // Rådgiverne: beder du om et råd – eller spørger til en bestemt person – får Jarvis de tanker fra store forretningsfolk og tænkere, der passer
+  let raad = { slags: "", emner: [], valg: [] }, Raad = null;
+  if (!image && !files?.length && !research && !art) try { Raad = await import("./raadgivere.js"); raad = Raad.vaelg(text, { favoritter: state.settings.raadFav, brugt: Raad.nyligBrugt(conv.messages), auto: state.settings.raad !== false }); } catch {}
+  const spurgt = raad.slags === "navn" || raad.slags === "raad";
+  const small = !spurgt && !image && !files?.length && !research && !art && isSmallTalk(text, history, { strict: convFiles.length > 0 });
   const docs = small ? [] : convFiles, ask = String(text || "").trim() || (files?.some((f) => f.kind === "video") ? "Analysér videoen: hvad sker der hvornår, og hvad er vigtigt at lægge mærke til?" : files?.length ? "Analysér dokumentet." : "");
   let extra = [small ? "" : chatExtras(conv), summaryExtra(conv, history)].filter(Boolean).join("\n\n"), webSources = [];
   // Tidligere samtaler: spørger du til noget, I har talt om – eller er det samme projekt eller adresse – får Jarvis de uddrag, der passer
@@ -825,12 +831,19 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   if (past.asked) status("Leder i jeres tidligere samtaler…");
   if (past.hits.length) bot.recall = Husk.recallSources(past.hits);
   extra = [extra, Husk.recallPrompt(past)].filter(Boolean).join("\n\n");
+  if (raad.valg.length && !small && !past.asked) {
+    if (raad.slags === "navn") status(`Finder, hvad ${raad.valg[0].p.navn} har sagt…`);
+    const udsagn = await Raad.hentUdsagn(raad);
+    extra = [extra, Raad.raadPrompt(raad, udsagn)].filter(Boolean).join("\n\n");
+    bot.raad = Raad.raadKilder(raad);
+    webSources.push(...udsagn.filter((u, i) => udsagn.findIndex((x) => x.url === u.url) === i).map((u) => ({ title: `Wikiquote: ${u.navn}`, url: u.url, text: "" })));
+  }
   // Som Claude: søg selv på nettet, når spørgsmålet handler om noget, der ændrer sig (priser, nyheder, regler nu, hvem der har en post …)
   const autoWeb = !research && !past.asked && !AGENTS[agent]?.research && !small && !image && !files?.length && !art && state.settings.autoWeb !== false && isConnected() && needsWeb(text);
   if (research || AGENTS[agent]?.research || autoWeb) {
     status("Søger på nettet…");
     if (autoWeb) bot.autoWeb = true;
-    try { webSources = await gatherSources(autoWeb ? webQuery(text) : text, isConnected() ? (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`) : null); status(`Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); } catch {}
+    try { const foer = webSources; webSources = await gatherSources(autoWeb ? webQuery(text) : text, isConnected() ? (q) => srvApi(`/api/search?q=${encodeURIComponent(q)}`) : null); status(`Læser ${webSources.filter((w) => !w.error).length} kilder…`); extra = [extra, sourcesPrompt(webSources)].filter(Boolean).join("\n\n"); webSources = [...webSources, ...foer]; } catch {}
   }
   // Ret den tegning, der ligger i Tegning, direkte fra chatten eller med tale: “flyt badets østvæg 50 cm”, “del stuen”, “gør stuen til en udestue”
   if (!image && state.settings.cadModel?.walls?.length) {
@@ -1878,6 +1891,7 @@ function bubble(m, i, conv) {
     ${m.error ? `<div class="errcard" role="alert"><span>${esc(m.error.msg)}</span>${last ? `<button class="btn sm" data-retry type="button">${ic("refresh", 14)} Prøv igen</button>` : ""}</div>` : ""}
     ${cut && last ? `<div class="contcard"><span>${m.stopped ? "Du stoppede svaret." : m.interrupted ? "Svaret blev afbrudt." : "Svaret blev afkortet."}</span><button class="btn sm sub" data-continue type="button">${ic("play", 13)} Fortsæt</button></div>` : ""}
     ${!live && m.content && m.recall?.length ? `<div class="pastbox"><span>${ic("clock", 13)}Fra tidligere</span>${m.recall.map((r) => state.conversations.some((c) => c.id === r.conv) ? `<button type="button" data-past="${esc(r.conv)}" data-at="${+r.ts || 0}"><b>${esc(r.title)}</b><small>${esc(shortTime(r.ts))}</small></button>` : "").join("")}</div>` : ""}
+    ${!live && m.content && !m.error && m.raad?.length ? `<div class="pastbox"><span>${ic("people", 13)}Tænkt med</span>${m.raad.map((r) => `<button type="button" data-raad="${esc(r.id)}"><b>${esc(r.navn)}</b></button>`).join("")}</div>` : ""}
     ${(() => { const web = !live && m.content ? uniqSources((m.sources || []).filter((x) => x.kind === "web" && isUrl(x.source))) : []; return web.length ? `<details class="srcbox"><summary>${ic("globe", 14)} Kilder · ${web.length}</summary><div class="srcs">${web.slice(0, 8).map((x, k) => `<a class="src" href="${esc(x.source)}" target="_blank" rel="noopener noreferrer"><b>${k + 1}</b>${esc(String(x.title || x.source).split(" – ")[0].slice(0, 60))}</a>`).join("")}</div></details>` : ""; })()}
     ${!live && m.content ? `<div class="meta">
       ${nv ? `<span class="vnav" role="group" aria-label="Svarversioner"><button data-vk="${vi - 1}" type="button" aria-label="Forrige svar" ${vi <= 0 ? "disabled" : ""}>‹</button><span>${vi + 1}/${nv}</span><button data-vk="${vi + 1}" type="button" aria-label="Næste svar" ${vi >= nv - 1 ? "disabled" : ""}>›</button></span>` : ""}
@@ -2288,6 +2302,7 @@ async function renderMore(want = "") {
       <div class="card"><h3 style="margin-top:0">Chatten</h3>
       <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="setAutoWeb" style="width:auto" ${state.settings.autoWeb !== false ? "checked" : ""}/> Søg selv på nettet, når spørgsmålet handler om noget aktuelt</label>
       <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="setRecall" style="width:auto" ${state.settings.recall !== false ? "checked" : ""}/> Led i tidligere samtaler, når det hjælper svaret</label>
+      <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="setRaad" style="width:auto" ${state.settings.raad !== false ? "checked" : ""}/> Brug rådgivernes tanker, når jeg beder om et råd</label>
       <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="setAnalysis" style="width:auto" ${state.settings.analysis !== false ? "checked" : ""}/> Regn og analysér med kode (analyse-værktøjet)</label>
       <label class="row" style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="setDeep" style="width:auto" ${state.settings.deepThink ? "checked" : ""}/> Tænk grundigere (langsommere svar)</label></div>
       <div id="aiCenterSlot"></div>
@@ -2401,6 +2416,7 @@ async function renderMore(want = "") {
   };
   $("#memAdd").onclick = () => { const c = $("#memNew").value.trim(); if (!c) return; state.memories.unshift({ id: uid(), content: c, importance: 0.8, certainty: "bekraeftet", source: "manuel", createdAt: Date.now() }); save("memories"); $("#memNew").value = ""; drawMems(); };
   $("#autoMem").onchange = (e) => { state.settings.autoMemory = e.target.checked; save("settings"); };
+  $("#setRaad") && ($("#setRaad").onchange = (e) => { state.settings.raad = e.target.checked; save("settings"); });
   $("#setRecall") && ($("#setRecall").onchange = (e) => { state.settings.recall = e.target.checked; save("settings"); });
   $("#setAutoWeb").onchange = (e) => { state.settings.autoWeb = e.target.checked; save("settings"); };
   $("#setAnalysis").onchange = (e) => { state.settings.analysis = e.target.checked; save("settings"); };

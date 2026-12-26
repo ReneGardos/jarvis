@@ -1,5 +1,12 @@
 # Changelog
 
+## App v465 – Rådgivere: Jarvis tænker med over 100 store forretningsfolk og tænkere
+- **I chatten:** beder du om et råd, eller står du med et valg, får Jarvis 2-3 tanker med fra folk, der har stået med noget lignende, og fletter dem ind i svaret. Under svaret står, hvem der er tænkt med.
+- **Spørg en bestemt:** "Hvad ville Warren Buffett sige til …" bruger personens tanker og henter udsagn med kilde fra Wikiquote. Udsagn uden kilde bruges ikke.
+- **Spørg dem alle:** "Spørg rådgiverne: …" giver fem vinkler, deres uenighed og Jarvis' egen anbefaling.
+- **Ny side, Mere → Rådgivere:** søg på navn, bog eller emne, læs tankerne, åbn de frie tekster, og vælg favoritter, der bruges oftere.
+- Tankerne er skrevet med egne ord ud fra bøger, breve og taler. Jarvis udgiver sig ikke for at være personerne. Kan slås fra under Indstillinger → Chatten.
+
 ## App v464 – Jarvis Labs: ret direkte, mens du står i 3D
 - **Tryk på en del og ret den:** skydere og felter til alle mål, materiale, navn, antal og placering. Modellen bygges om, mens du trækker.
 - **Træk i 3D:** pile flytter delen, klodser gør den større. Naboerne følger med, så bordpladen løftes, når benene bliver længere.
