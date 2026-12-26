@@ -1,6 +1,7 @@
 // Hologrammets "viden" om huset: hvad er det, man har trykket på (mål, materiale, rum), byggetrinene,
 // inventar på alle etager, udestuens glas og tag, grunden med udhuse – og forskellen på før og efter et forslag.
 // Rene funktioner (ingen DOM, ingen three.js) – testes i node.
+import { typeAf } from "./vaegtyper.js";
 import { wallGeom, along, floorsOf, DECK } from "./cad.js";
 import { CATALOG } from "./cad-items.js";
 import { namedRooms } from "./cad-ops.js";
@@ -53,7 +54,7 @@ export function inspect(m, pick) {
     const g = wallGeom(w), ext = w.type !== "int", t = w.thickness || (ext ? 300 : 108), rs = wallRooms(m, pick.i, null, rooms), let_ = ext && (w.openings || []).some((o) => o.glasvaeg);
     const hul = (w.openings || []).reduce((a, o) => a + o.width * o.height, 0) / 1e6, areal = (g.len * (ext ? H * etager + DECK * (etager - 1) : H)) / 1e6 - hul;
     return { titel: let_ ? "Glasvæg (udestue)" : ext ? "Ydervæg" : "Indervæg", rum: roomText(rs, ext), linjer: [["Længde", mtr(g.len)], ["Højde", mtr(ext ? H * etager + DECK * (etager - 1) : H)], ["Tykkelse", cm(t)], ["Vægflade", `${dk(Math.max(0, areal), 1)} m²`],
-      ["Materiale", let_ ? "Let konstruktion med glas fra gulv til tag" : ext ? `${WALL_MAT[m.build?.ext] || WALL_MAT.hulmur} · ${FACADES[d.facade]?.navn || "facade"}` : m.build?.int === "letbeton" ? "Letbeton, pudset" : "Gips på stål- eller træskelet"],
+      ["Materiale", let_ ? "Let konstruktion med glas fra gulv til tag" : typeAf(m, w.vt) ? typeAf(m, w.vt).navn : ext ? `${WALL_MAT[m.build?.ext] || WALL_MAT.hulmur} · ${FACADES[d.facade]?.navn || "facade"}` : m.build?.int === "letbeton" ? "Letbeton, pudset" : "Gips på stål- eller træskelet"],
       ["Åbninger", String((w.openings || []).length)], ...(w.phase === "ny" ? [["Fase", "Ny (tilbygning)"]] : [])] };
   }
   if (pick.kind === "opening") {

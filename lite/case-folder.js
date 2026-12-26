@@ -84,7 +84,7 @@ export function applicationText(f, m, d) {
     f.grund ? `Grundareal: ${dk(f.grund, 0)} m² – bebyggelsesprocent før ${dk(f.pct_foer)} %, efter ${dk(f.pct_efter)} %${f.maks_pct != null ? ` (maks. ${f.maks_pct} %)` : ""}` : "Grundareal: (indsæt fra BBR)",
     `Højde: ca. ${dk(f.hoejde_m)} m over terræn · Tag: ${{ gable: "saddeltag", hip: "valmtag", mono: "ensidigt tag", flat: "fladt tag" }[(an?.roof || m.roof)?.type] || "–"}`,
     f.skel_m != null ? `Mindste afstand til skel: ${dk(f.skel_m)} m` : "Afstand til skel: (mål på situationsplanen)",
-    `Konstruktion: ${buildSummary(m.build).filter((x) => x.part !== "int").map((x) => `${PARTS[x.part]}: ${x.navn}, ${x.isolering} mm isolering${x.U ? `, U=${dk(x.U, 2)}` : ""}`).join(" · ")}`,
+    `Konstruktion: ${buildSummary(m.build, m).filter((x) => x.part !== "int").map((x) => `${PARTS[x.part]}: ${x.navn}, ${x.isolering} mm isolering${x.U ? `, U=${dk(x.U, 2)}` : ""}`).join(" · ")}`,
     "",
     "Vurdering efter BR18:", ...br.map((c) => `  ${c.ok === true ? "✓" : c.ok === false ? "✕" : "•"} ${c.tekst}`),
     "",
@@ -137,7 +137,7 @@ export function reportHTML({ d, m, f, purpose = "projekt", company = {}, kunde =
       <tr><th>Støj / forurening</th><td>${d?.geo ? `${d.geo.stoej_db ? d.geo.stoej_db + " dB" : "under 55 dB"} · ${d.geo.forurening?.length ? "kortlagt" : "ikke kortlagt"}` : "–"}</td></tr>
     </tbody></table></div>
     ${f.rum.length ? `<h3>Rum</h3><table><thead><tr><th>Rum</th><th class="n">Areal</th></tr></thead><tbody>${f.rum.map((r) => `<tr><td>${esc(r.name)}</td><td class="n">${dk(r.area)} m²</td></tr>`).join("")}</tbody></table>` : ""}
-    ${f.heat ? `<h3>Konstruktion og energi</h3><table><tbody>${buildSummary(m.build).filter((x) => x.part !== "int").map((x) => `<tr><td>${PARTS[x.part]}</td><td>${esc(x.navn)} · ${x.isolering} mm isolering</td><td class="n">${x.U ? "U " + dk(x.U, 2) : ""}</td></tr>`).join("")}
+    ${f.heat ? `<h3>Konstruktion og energi</h3><table><tbody>${buildSummary(m.build, m).filter((x) => x.part !== "int").map((x) => `<tr><td>${PARTS[x.part]}</td><td>${esc(x.navn)} · ${x.isolering} mm isolering</td><td class="n">${x.U ? "U " + dk(x.U, 2) : ""}</td></tr>`).join("")}
       <tr><td>Varmetab (transmission)</td><td></td><td class="n">${f.heat.kwh.toLocaleString("da-DK")} kWh/år</td></tr></tbody></table>` : ""}</section>`;
   const tegn = `<section><h2>Tegninger</h2>${sheets.map(([n, s]) => `<div class="sheet"><h3 style="margin:0 0 2mm">${esc(n)}</h3>${s}</div>`).join("")}</section>`;
   const oko = `<section><h2>${purpose === "tilbud" ? "Tilbud" : "Økonomi"} – ${m.annex ? "tilbygningen" : "projektet"}</h2>

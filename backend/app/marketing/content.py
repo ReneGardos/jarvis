@@ -4,6 +4,7 @@ Dobbeltudgivelse er umulig på to niveauer: ét indhold har ét `SocialPost`, og
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta
 
 from sqlalchemy import func, select
@@ -44,7 +45,7 @@ def problem(kind: str, platform: str, title: str, body: str) -> str:
 def publishable(c: MkContent) -> str:
     """'' hvis API'et kan udgive indholdet, ellers forklaringen."""
     if c.kind == "article" and c.platform == "linkedin":
-        return "LinkedIns API kan ikke udgive artikler. Kopiér teksten ind på LinkedIn, og markér den som udgivet her."
+        return "LinkedIns API kan ikke udgive artikler. Læg den på hjemmesiden, og del den derfra som opslag, eller kopiér teksten ind på LinkedIn."
     if c.kind in ("post", "reel") and c.platform in ("facebook", "instagram", "linkedin"):
         return ""
     if c.platform == "wordpress" and c.kind in ("article", "landing"):
@@ -298,6 +299,18 @@ async def move(db, user_id: int, content_id: int, when: datetime | None) -> MkCo
     else:
         raise ValueError("Udgivet indhold kan ikke flyttes")
     return c
+
+
+async def share(db, content_id: int, platform: str = "linkedin") -> MkContent:
+    """En artikel, der er udgivet på hjemmesiden → en kladde til et opslag, som linker til den."""
+    c = await db.get(MkContent, content_id)
+    if c is None:
+        raise LookupError("Indholdet findes ikke")
+    if c.kind not in ("article", "landing") or c.status != "published" or not c.url.startswith("https://"):
+        raise ValueError("Kun en artikel eller side, der er udgivet på hjemmesiden, kan deles")
+    lead = next((re.sub(r"[*_`]", "", x).strip() for x in c.body.split("\n") if x.strip() and not re.match(r"\s*(#|[-*] )", x)), "")
+    body = "\n\n".join(x for x in (c.title, lead if len(lead) <= 600 else lead[:600].rsplit(" ", 1)[0] + " …", c.url) if x)
+    return await save(db, kind="post", platform=platform, title=c.title, body=body, hashtags=c.hashtags, campaign_id=c.campaign_id, from_web=c.from_web)
 
 
 async def overview(db) -> dict:

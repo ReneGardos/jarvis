@@ -1,6 +1,6 @@
 # Changelog
 
-## App v422 – Engineering Lab
+## App v424 – Engineering Lab
 
 - **Ny afdeling:** "Design en gearkasse på 3 kW, 1450 o/min, udveksling 5:1" i chatten, med tale eller på siden. Mangler der tal, spørger Jarvis. Gearkasse, stålbjælke, gitterspær, løftebuk og kabinet konstrueres uden AI; andre ting kan beskrives frit med AI.
 - **Rigtig 3D:** eksakte flader, ikke billeder. Vælg, skjul, farv, mål afstand og vinkel, skær igennem, se som hologram eller CAD, og lad gearet køre.
@@ -9,6 +9,15 @@
 - **Beregninger med inddata, formel og kilde**, rammesimulering, materialer med kilde og otte frie beregnere.
 - **Filer:** STEP, STL, OBJ, GLB, 3MF, Excel, CSV og hele projektet som ZIP. Versioner, fortryd, grene og noter.
 - Alt er foreløbigt, til en fagperson sætter navn på. Hvad der mangler, står i `docs/ENGINEERING_LAB.md`.
+
+## App v423 – Tegning: vægtyper lag for lag, som i Revit
+- **52 færdige vægge** med materialer, isolering, tykkelse, U-værdi, vægt og cirkapris: hulmur, træskelet, beton, kælder, ældre mure, skillevægge, vådrum, lydvægge, lejlighedsskel og bærende vægge.
+- **Hver væg kan have sin egen type.** Tryk på væggen → Vægtype. Ret materialer og mål lag for lag, og brug den på én væg, alle eller i andre tegninger.
+- **Skriv det i stedet:** "108 tegl, 250 isolering, 100 letbeton", "skift alle ydervægge til træskelet med 245 mm isolering", "gør væggen mellem værelse 1 og bad til vådrumsvæg" eller "byg en lydvæg i stuen 3 m fra vest". Det virker uden AI, og AI'en kender også typerne.
+- **Jarvis vælger selv:** Tegninger → Vægtyper → "Vælg selv" sætter vådrumsvægge, lyddæmpende vægge og vægge mod garage efter rummene.
+- **Tegn med en type**, og vælg om målene på et rektangel er udvendige, indvendige eller midt i væggen.
+- **Følger med overalt:** plan med mærker (Y1, I1), snit, 3D, varmetab, materialeliste, tegningssæt (ark D-03), hologram og BIM-fil.
+- **Standardmål** på døre og vinduer. Kommandoen `VT` åbner vægtyperne.
 
 ## Webstudie 3: helt nyt udseende, og beskeder fra dine hjemmesider lander i Jarvis (app v420)
 
@@ -69,6 +78,7 @@
 - **iPad på tværs og computer:** menuen kan låses fast ved siden af chatten.
 - **Ny projektside.** Fejl ved fil-upload bliver stående (de blev slettet med det samme før).
 - Kode: `lite/samtaler.js` (logik), `lite/samtaler-ui.js`, `lite/samtaler.css`.
+
 ## v414 – Styring virker på flere enheder
 - **iPhone, iPad og Android:** Styring er prøvet i rigtig Safari og Chrome med rigtige tryk. På nogle Android-enheder kunne skærmen blive sort – det er rettet.
 - **Mac:** Dobbeltklik fra telefonen virker nu. Mangler Mac'en en tilladelse, siger appen præcis, hvad du skal slå til.
@@ -80,6 +90,17 @@
 - **Hjørne** (Ret): tryk på to streger, så mødes de i ét punkt.
 - **DXF-import:** før kom kun væggene med. Nu kommer inventar, installationer, skrå streger, cirkler og buer med som frie streger på lag med samme navne som i filen. Mål og skravering springes over, og meget store filer skæres ved 1.500 dele.
 
+## SUCCESS MARKETING: hele LinkedIn med, og beskrivelser til Google
+
+- **Hele LinkedIn-annoncer:** JARVIS opretter kampagnen og én annonce pr. variant på pause, i det dagsbudget du har godkendt. Målene Trafik og Kendskab.
+- **LinkedIn-kommentarer i indbakken:** holdet foreslår svar, og du sender dem selv. Det kræver en ekstra app hos LinkedIn; guiden viser trinene.
+- **Billeder og links på LinkedIn:** opslag kan få et billede, og et link vises med sidens titel og beskrivelse.
+- **Del artiklen:** en artikel på hjemmesiden bliver til et LinkedIn-opslag med ét tryk. LinkedIn lader ikke andre programmer udgive LinkedIn-artikler.
+- **Beskrivelser til Google:** en godkendt rettelse lægges på WordPress gennem SEOPress eller Rank Math. Bagefter tjekkes siden, og du får at vide, om den kan ses.
+- **Rettet:** LinkedIn-opslag med parenteser, stjerner eller understreger kunne blive klippet over.
+- **Rettet:** opslag til LinkedIn brugte en version af LinkedIns API fra november 2025. LinkedIn lukker en version efter cirka et år.
+- **Rettet:** en annoncekonto, der ikke afregner i DKK, kan ikke længere starte annoncer, når testen har vist det.
+
 ## v412 – SUCCESS MARKETING: nyt design fra bunden
 
 - **Nyt logo:** et S af ét blankt guldrør, tegnet i 3D. Det ligger i appen, på hjemmesiden og som ikon.
@@ -89,6 +110,20 @@
 - **Danske navne** på alle sektioner, og formularer fylder først, når du åbner dem.
 - **Ny hjemmeside** i samme stil.
 - **Rettet:** begyndte man på næste opslag i kalenderen, mens det forrige blev gemt, kunne teksten forsvinde.
+
+## v422 – Tegning: levende 3D, forside og fremvisning
+
+- **Lyst udseende:** Tegning er nu hvid og lys hele vejen rundt – også top, menu og dok, mens du er i Tegning.
+- **3D som et arkitektbillede:** når billedet står stille, bliver lyset regnet færdigt med bløde skygger og dybde i hjørner, under tagudhæng og under møbler. En langsom enhed beholder det almindelige billede.
+- **Huset står i en have:** rigtige træer, hæk, bede langs murene, himmel med skyer og horisont. Det er kun pynt og er aldrig med i tegninger eller mængder. Er der hentet en rigtig grund, bruges den i stedet.
+- **Indenfor:** møbler med runde hynder og kanter, fodlister, hvide døre med greb og blødt lys fra loftet.
+- **Huset rejser sig fra planen**, når du går fra Plan til 3D.
+- **3D i hjørnet af Plan:** følger med, mens du tegner. Slået til på iPad; på telefon trykker du på terningen.
+- **Plan: Enkel, Med mål eller Teknisk.** Møbler har farver, og væggene kaster skygge. Telefonen starter i Enkel, hvor huset fylder skærmen.
+- **Projekt har fået en forside:** stort billede af huset, ring med hvor meget der er på plads, næste skridt og m² fordelt på slags rum.
+- **Vis frem:** fremvisning i fuld skærm med billeder ude og inde, plan, facader og tal. Billederne kan gemmes.
+- **Stilarter i Design** vises på dit eget hus.
+- **Studie** i 3D (under Vis): huset på en ren, lys flade uden have.
 
 ## v412 – SUCCESS MARKETING: ét login og levende kalender
 

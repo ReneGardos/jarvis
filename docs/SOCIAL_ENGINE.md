@@ -23,7 +23,7 @@ sending) the publication becomes **uncertain**: never retried automatically, the
 |---|---|---|---|---|
 | Facebook | Graph API `/{page-id}/feed`, `/photos` | Facebook **Page**, page token with `pages_manage_posts`; Meta App Review for anyone but you | not for personal profiles | free |
 | Instagram | Graph API container → `media_publish` | Professional (business/creator) account; media must be at a **public URL** | daily API publishing cap (check `content_publishing_limit`); no text-only posts | free |
-| LinkedIn | Posts API `/rest/posts` | your LinkedIn app with **Share on LinkedIn** (`w_member_social`, self-serve) | this version: text + links | free |
+| LinkedIn | Posts API `/rest/posts` | your LinkedIn app with **Share on LinkedIn** (`w_member_social`, self-serve) | this version: text, links (with a card) and one image | free |
 | YouTube | Data API v3 `videos.insert` (resumable) | Google login with `youtube.upload` | **unverified API projects upload as private** until audited; uploads have their own daily quota | free |
 | TikTok | Content Posting API (Direct Post) | TikTok developer app | **unaudited apps: private (SELF_ONLY) only, max 5 posting users / 24 h** | free |
 | Pinterest | API v5 `POST /v5/pins` | Business account | **Trial access: pins visible only to you**; Standard access needs a demo video | free |

@@ -168,6 +168,9 @@ async def run(browser, name, w, h, touch):
         if fit < 0.05: break
         await page.wait_for_timeout(200)
     assert fit < 0.05, (name, "planen blev ikke tilpasset", fit)
+    for _ in range(25):  # menu, dok og fladen flytter sig efter drejningen; på en langsom maskine sker det ikke i samme billede
+        if not await page.evaluate(OVERLAP): break
+        await page.wait_for_timeout(200)
     assert not (o := await page.evaluate(OVERLAP)), (name, "drejet", o)
     # Fuld skærm hænger ikke ved, når man går til en anden side og kommer igen
     await press("#wsFull"); await page.evaluate("import('./app.js').then(m => m.go('chat'))"); await page.wait_for_timeout(500)
