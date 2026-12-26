@@ -35,7 +35,13 @@ export function buildDay(s, now = new Date(), srv = {}) {
   const jobs = (b.jobs || []).filter((j) => !["aflyst", "faktureret"].includes(j.status));
   for (const j of jobs.filter((x) => x.status !== "udført" && gap(today, D(x.dato)) >= 0 && gap(today, D(x.dato)) <= 7)) {
     const n = gap(today, D(j.dato)), hvem = (b.employees || []).find((e) => e.id === j.medarbejder)?.navn;
-    if (!j.medarbejder && (b.employees || []).length) add("besoeg", j.id, n === 0 ? 92 : n === 1 ? 80 : 42 - n, `Ingen på vagten hos ${navn(j.kunde)}`, `Vagt ${naar(n)}${kl(j.tid) ? ` ${kl(j.tid)}` : ""}`, "Vagtplanen i Firma", { label: "Sæt en på", go: "firma" });
+    if (!j.medarbejder && (b.employees || []).length) {
+      // Jarvis har fundet en, der ikke har andre vagter den dag – ét tryk sætter vedkommende på (kan fortrydes)
+      const fri = (b.employees || []).find((e) => e.id && !jobs.some((o) => o !== j && o.medarbejder === e.id && D(o.dato) === D(j.dato)));
+      const fornavn = String(fri?.navn || "").split(" ")[0];
+      add("besoeg", j.id, n === 0 ? 92 : n === 1 ? 80 : 42 - n, `Ingen på vagten hos ${navn(j.kunde)}`, `Vagt ${naar(n)}${kl(j.tid) ? ` ${kl(j.tid)}` : ""}${fornavn ? ` · ${fornavn} er fri` : ""}`, "Vagtplanen i Firma",
+        fornavn ? { label: `Sæt ${fornavn} på`, assign: { job: j.id, emp: fri.id, navn: fornavn } } : { label: "Sæt en på", go: "firma" }, fornavn ? { alt: { label: "Vælg selv", go: "firma" } } : {});
+    }
     else if (n <= 1) add("besoeg", j.id, n === 0 ? 70 : 38, `Vagt hos ${navn(j.kunde)}`, `${naar(n)[0].toUpperCase()}${naar(n).slice(1)}${kl(j.tid) ? ` ${kl(j.tid)}` : ""}${hvem ? ` · ${hvem}` : ""}`, "Vagtplanen i Firma", { label: "Se vagten", go: "firma" }, { rolig: true });
   }
   const klar = jobs.filter((j) => j.status === "udført");
@@ -50,7 +56,8 @@ export function buildDay(s, now = new Date(), srv = {}) {
   let venter = []; try { venter = waitingItems({ ...snapshot(s), approvals: srv.approvals || [] }, now); } catch { /* uden firma */ }
   // Flere forfaldne fakturaer er ÉN ting at tage sig af
   const forf = venter.filter((i) => i.type === "faktura" && i.vigtig === 3);
-  if (forf.length > 1) { venter = venter.filter((i) => !forf.includes(i)); add("faktura", "forfaldne", 82, `${forf.length} fakturaer er forfaldne`, forf.slice(0, 2).map((i) => i.titel.replace(/^Faktura (.*) er forfalden$/, "$1")).join(" · "), "Fakturaer i Firma", { label: "Se fakturaerne", go: "company" }, { late: true }); }
+  if (forf.length > 1) { venter = venter.filter((i) => !forf.includes(i)); add("faktura", "forfaldne", 82, `${forf.length} fakturaer er forfaldne`, forf.slice(0, 2).map((i) => i.titel.replace(/^Faktura (.*) er forfalden$/, "$1")).join(" · "), "Fakturaer i Firma",
+    { label: "Skriv rykkere", ask: `Skriv en kort, venlig rykker til hver af de her forfaldne fakturaer. Vis mig udkastene – send ikke noget:\n${forf.map((i) => `- ${i.titel} (${i.sub})`).join("\n")}` }, { late: true, alt: { label: "Se fakturaerne", go: "company" } }); }
   for (const i of venter) {
     const sig = /^send mailen til /.test(i.sig || "") ? i.sig.replace(/^send mailen til /, "vis lead ") : i.sig;   // et tryk her må aldrig sende noget
     add(i.type, i.titel, S[i.vigtig] + (i.type === "agent" ? 12 : 0), i.titel, i.sub || "", i.type === "agent" ? "Agenterne venter på dit ja" : `${KINDS[i.type]} i Jarvis`, sig ? { label: i.type === "lead" ? "Vis leadet" : "Vis", ask: sig } : { label: { agent: "Tag stilling", tilbud: "Se tilbuddet", faktura: "Se fakturaen" }[i.type] || "Åbn", go: SIDE[i.type] || "company" }, { late: i.type === "faktura" && i.vigtig === 3, rolig: i.type === "lead" });
@@ -118,10 +125,10 @@ export function ringHtml(day, cur) {
 /** Den ene ting, der står stort: hvad, hvornår, ét tydeligt svar – og resten bag ⋯. */
 export function focusHtml(x, dir = "") {
   return `<article class="rx-focus t-${toneOf(x)} ${dir}" data-dk="${esc(x.key)}" aria-live="polite"><h2>${esc(x.title)}</h2><p>${esc(x.sub)}</p>
-    <div class="rx-acts"><button type="button" class="rx-do" data-do="${x.act.done ? "done" : "act"}">${esc(x.act.label)}</button>
+    <div class="rx-acts"><button type="button" class="rx-do" data-do="${x.act.done ? "done" : x.act.assign ? "assign" : "act"}">${esc(x.act.label)}</button>
       <button type="button" class="rx-alt" data-do="${x.task ? "move" : "hide"}">${x.task ? "I morgen" : "Ikke i dag"}</button>
       <button type="button" class="rx-dots" data-do="more" aria-label="Flere valg" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div>
-    <div class="rx-more" hidden><p>Kommer fra: ${esc(x.why)}</p>${x.task ? `<button type="button" data-do="tasks">Åbn opgaver</button>` : ""}<button type="button" data-do="up">Nyttigt</button><button type="button" data-do="down">Vis mindre af det her</button></div></article>`;
+    <div class="rx-more" hidden><p>Kommer fra: ${esc(x.why)}</p>${x.alt ? `<button type="button" data-do="alt">${esc(x.alt.label)}</button>` : ""}${x.task ? `<button type="button" data-do="tasks">Åbn opgaver</button>` : ""}<button type="button" data-do="up">Nyttigt</button><button type="button" data-do="down">Vis mindre af det her</button></div></article>`;
 }
 const rows = (xs, cur) => `<ul class="rx-list">${xs.map((x) => `<li><button type="button" class="rx-row t-${toneOf(x)}" data-pick="${esc(x.key)}" ${x.key === cur ? 'aria-current="true"' : ""}><i></i><span><b>${esc(x.title)}</b><small>${esc(x.sub)}</small></span></button></li>`).join("")}</ul>`;
 

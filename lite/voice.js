@@ -74,7 +74,8 @@ function setPhase(p) {
 function drawMini() {
   let el = document.getElementById("vMini");
   const onPage = !!$("#vLog");
-  if (!V.on || onPage || document.querySelector(".bord")) { el?.remove(); return; }   // Bordet har sin egen mikrofon og viser selv, hvad der blev hørt
+  try { document.dispatchEvent(new Event("voice-live")); } catch {}   // forsiden viser selv samtalen ved kernen
+  if (!V.on || onPage || document.querySelector(".bord") || document.querySelector("#rxTalk")) { el?.remove(); return; }   // Bordet har sin egen mikrofon og viser selv, hvad der blev hørt
   if (!el) {
     el = document.createElement("div"); el.id = "vMini"; el.className = "vmini"; el.setAttribute("role", "status");
     el.innerHTML = `<button type="button" class="vmini-main" data-vm="tap"><b id="vMiniLabel"></b><span id="vMiniText"></span></button>
@@ -791,6 +792,11 @@ export async function startVoice() {
   listen();
 }
 export function voiceTap() { return orbTap(); }
+/** Samtalen lige nu, til forsiden: er den i gang, hvilken fase, og det sidste du og Jarvis sagde. */
+export function voiceLive() {
+  const last = (who) => [...V.log].reverse().find((m) => m.who === who)?.text || "", info = V.log[V.log.length - 1];
+  return { on: V.on, phase: V.on ? V.phase : "off", du: last("du"), jarvis: last("jarvis") || (info?.who === "info" ? info.text : "") };
+}
 /** Kaldes når man skifter side: vis/skjul den lille samtale-bjælke. */
 export function voicePageChanged() { drawMini(); }
 
