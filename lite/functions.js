@@ -157,12 +157,19 @@ export const GUIDED_HELP = new Set(["jura", "svindel", "firmatjek"]);
 /** Kort visning af en guidet forespørgsel i chatten: "🧮 U-værdi" i stedet for hele instruksen til Jarvis. */
 export function guidedLabel(text) {
   const m = /^Hjælp mig med: (.+?)\. Spørg mig om det du mangler/.exec(String(text || ""));
-  return m ? `🧮 ${m[1]}` : null;
+  const ic = { "Juridisk hjælp": "⚖️", "Svindeltjek": "🛡️", "Firmatjek": "🏢" }[m?.[1]] || "🧮";
+  return m ? `${ic} ${m[1]}` : null;
 }
 
+/** Hjælperne der skal handle selv, så snart de har nok (ingen unødige spørgsmål). */
+export const GUIDED_ACT = {
+  firmatjek: "Et firmanavn er nok, også med stavefejl: brug company_check med det samme og find selv CVR-nummeret. Spørg aldrig efter CVR-nummeret.",
+  svindel: "Så snart du har beskeden, linket, nummeret eller navnet, så brug scam_check med det samme.",
+  jura: "Så snart du kender sagen i grove træk, så brug case_analyze med det samme. Spørg kun om det, der ændrer vurderingen (datoer, beløb, hvad der er skrevet).",
+};
 export function guidedPrompt(id) {
   const g = GUIDED[id];
-  return g ? `Hjælp mig med: ${g[0]}. Spørg mig om det du mangler (${g[1]}) – ét spørgsmål ad gangen.` : "";
+  return g ? `Hjælp mig med: ${g[0]}. Spørg mig om det du mangler (${g[1]}) – ét spørgsmål ad gangen.${GUIDED_ACT[id] ? " " + GUIDED_ACT[id] : ""}` : "";
 }
 
 export function calcToolInstructions() {

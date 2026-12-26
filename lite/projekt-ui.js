@@ -13,7 +13,7 @@ import { projektOrd } from "./projekt-ord.js";
 import { plain, shortTime } from "./samtaler.js";
 import { unmarkConvDeleted } from "./sync.js";
 
-let U = {}, travl = Promise.resolve(), timer = 0, stille = false, side = "", ctx = null, invitationer = [], klar = false;
+let U = { tab: () => "", go: () => {} }, travl = Promise.resolve(), timer = 0, stille = false, side = "", ctx = null, invitationer = [], klar = false;
 const folder = (id) => (state.folders || []).find((f) => f.id === id);
 const srv = D.kald(api), kanDele = () => isConnected() && (U.maaSynke ? U.maaSynke() : true);
 const DEL_KEYS = new Set(["settings", "lab", "docs", "knowledge", "tasks", "folders", "projects", "conversations", "bills", "estates", "meetings", "cases", "udsnit", "business"]);
@@ -50,6 +50,7 @@ const delte = () => (state.folders || []).filter((f) => f.delt);
 export const efterSynk = () => { P.husk(state); tilBord(); if (delte().length) planlaeg(1500); };
 
 function nytLavet(key) {
+  if (!klar) return;   // projekterne er ikke klar endnu (fx et hurtigt tryk lige efter opstart) – så må en gemning ikke fejle
   const nye = P.nye(state, key); if (!nye.length) return;
   const id = ctx?.id || (U.tab() === "chat" ? nuSamtale()?.folder : null), f = folder(id);
   if (!f || P.kunSe(f)) return;
