@@ -26,3 +26,9 @@ export function samlGruppe(THREE, g) {
 }
 /** Hele scenen: grupper uden særlige roller lægges sammen, og løse kasser samles. */
 export function samlScene(THREE, scene, fri = new Set()) { let n = 0; for (const o of [...scene.children]) if (o.isGroup && o.visible) n += samlGruppe(THREE, o); return n + samlKasser(THREE, scene, fri); }
+/** Oversæt scenens grafikprogrammer uden at vente på dem i hovedtråden. → true, når de er klar (eller efter højst 6 s); false, hvis visningen er lukket imens. */
+export function varmOp(renderer, scene, cam, signal, max = 6000) {
+  let M; try { M = [...renderer.compile(scene, cam)]; } catch { return Promise.resolve(!signal?.aborted); }
+  const t0 = performance.now(), faerdig = (x) => { const p = renderer.properties?.get(x)?.currentProgram; return !p?.isReady || p.isReady(); };
+  return new Promise((ud) => { const se = () => { if (signal?.aborted) return ud(false); M = M.filter((x) => !faerdig(x)); if (!M.length || performance.now() - t0 > max) return ud(true); setTimeout(se, 16); }; setTimeout(se, 0); });
+}

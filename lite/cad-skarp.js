@@ -13,6 +13,7 @@ export function lysproeve(i) {
 
 let langsomTil = 0;   // huskes på tværs af tegninger, så en langsom enhed ikke prøver igen ved hver ændring; efter et minut prøves der igen
 
+import { varmOp } from "./scene-saml.js";
 export function skarp(THREE, renderer, scene, cam, { sun, hemi, optaget = () => false, inde = () => false, lofter = [], rum = null, efter = () => {}, lag = 72 }) {
   const Q = new THREE.PlaneGeometry(2, 2), qs = new THREE.Scene(), qc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const V = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
@@ -37,12 +38,15 @@ export function skarp(THREE, renderer, scene, cam, { sun, hemi, optaget = () => 
     if (I) rum.intensity = ri * 0.3;
     hemi.intensity = hi * 0.22;
     cam.setViewOffset(W, H, halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5, W, H);
-    renderer.setRenderTarget(maal[2]); renderer.render(scene, cam); renderer.setRenderTarget(null);
-    cam.clearViewOffset(); sun.position.copy(pos); sun.color.copy(farve); sun.intensity = si; hemi.intensity = hi; if (I) { rum.intensity = ri; skjult.forEach((o) => (o.castShadow = true)); }
+    renderer.shadowMap.needsUpdate = true;   /* solen er flyttet: skyggerne skal regnes om for hvert lag */ renderer.setRenderTarget(maal[2]); renderer.render(scene, cam); renderer.setRenderTarget(null);
+    cam.clearViewOffset(); sun.position.copy(pos); sun.color.copy(farve); sun.intensity = si; hemi.intensity = hi; if (I) { rum.intensity = ri; skjult.forEach((o) => (o.castShadow = true)); } renderer.shadowMap.needsUpdate = true;   /* og tilbage igen til det levende billede */
     laeg.uniforms.t.value = maal[2].texture; laeg.uniforms.a.value = 1 / (i + 1); tegnQuad(laeg, maal[1]);
   };
   const levende = () => { renderer.setRenderTarget(maal[0]); renderer.render(scene, cam); renderer.setRenderTarget(null); };
   const frem = (k) => { vis.uniforms.t.value = maal[1].texture; vis.uniforms.l.value = maal[0].texture; vis.uniforms.k.value = k; tegnQuad(vis, null); };
+  /* Det skarpe billede tegnes i et andet format og skal have sine egne grafikprogrammer: de gøres klar i baggrunden første gang */
+  let varmer = null; const ro2 = () => { uret = setTimeout(() => { uret = 0; raf = requestAnimationFrame(videre); }, 60); };
+  const varm = () => (varmer ||= (() => { klar(); renderer.setRenderTarget(maal[0]); const p = varmOp(renderer, scene, cam); renderer.setRenderTarget(null); return p.then(() => { renderer.varmSkarp = true; varmer = null; }); })());
   let sidst = 0, tid = 0;
   const videre = (nu) => {
     raf = 0; if (doed || optaget() || document.hidden) return stop();
@@ -55,7 +59,7 @@ export function skarp(THREE, renderer, scene, cam, { sun, hemi, optaget = () => 
   return {
     stop,
     /** Kald efter hvert almindeligt billede: begynder forfra, når der har været ro et øjeblik. */
-    ro(ms = 260) { stop(); if (performance.now() > langsomTil && !doed) uret = setTimeout(() => { uret = 0; raf = requestAnimationFrame(videre); }, ms); },
+    ro(ms = 260) { stop(); if (performance.now() > langsomTil && !doed) uret = setTimeout(() => { uret = 0; if (doed || renderer.varmSkarp) { raf = requestAnimationFrame(videre); return; } varm().then(() => { if (!doed && !uret && !raf) ro2(); }); }, ms); },
     /** Færdigt billede med det samme (til gemte billeder og fremvisning). */
     fuld(antal = 48) { stop(); if (!antal) return; klar(); for (let i = 0; i < antal; i++) etLag(i); frem(1); },
     /** Hvor mange lag kan nås på ms millisekunder? 0 lag, hvis maskinen er for langsom. */

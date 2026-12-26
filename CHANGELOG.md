@@ -1,5 +1,13 @@
 # Changelog
 
+## App v431 – Tegning: stykliste med opskæringsplan, og 3D åbner hurtigere
+- **Stykliste for komponenter** (Projekt → Skemaer → Stykliste, eller fra komponentens panel): hver del med antal, længde, bredde, tykkelse og materiale. Samlingerne er trukket fra, så målene kan saves efter.
+- **Opskæringsplan** på plader på 2440 × 1220 mm med savsnit, kantbånd og udnyttelse. Træ drejes ikke på tværs af årerne.
+- Beslag, hvidevarer og færdige dele tælles for hele huset. Hentes som CSV eller udskrives.
+- **3D åbner hurtigere**: delene samles før første billede, grafikprogrammerne gøres klar i baggrunden, og "rejs dig"-bevægelsen varer højst 2 sekunder.
+- Rettet: det skarpe billede i 3D havde for hårde skygger siden v430.
+- Fotobilleder: valnød og eg i komponenter får årer som træ.
+
 ## App v430 – Tegning: hurtigere 3D, og bestil komponenter med ord
 - **Hurtigere 3D:** samme billede med cirka en femtedel af tegnekaldene (1.488 → 262 pr. billede på et testhus), og skyggerne regnes kun om, når noget er ændret.
 - **Bestil med ord eller tale, uden AI:** "sæt et skab på 120 cm med 3 låger ind i entréen", "sæt en reol på hele væggen i stuen", "sæt to kommoder ind i værelset". Jarvis finder selv en plads, der ikke spærrer for døre og vinduer – og siger til, hvis der ikke er plads.

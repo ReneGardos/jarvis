@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as F from "../familier.js";
+import * as S from "../komponent-stykliste.js";
+const find = (s, n) => s.emner.find((q) => q.navn === n), del = (s, n) => s.dele.filter((q) => q.navn === n).reduce((a, q) => a + q.antal, 0);
+
+test("alle familier og alle yderpunkter giver en stykliste med rigtige tal", () => {
+  for (const [k, f] of Object.entries(F.FAM)) for (const i of [0, 1, 2]) for (const y of ["min", "max", "std"]) { const t = F.nyFam(k, { w: f.maal.w[i], d: f.maal.d[i], h: f.maal.h[i], p: Object.fromEntries(f.valg.map((v) => [v.k, v[y]])) }), s = S.styk(t), id = `${k} ${i} ${y}`;
+    assert.ok(s.emner.length + s.dele.length, id); for (const q of s.emner) assert.ok(q.antal > 0 && q.l > 0 && q.b > 0 && q.t > 0, `${id} ${JSON.stringify(q)}`); for (const q of s.dele) assert.ok(q.antal > 0 && !/NaN|undefined|-\d/.test(q.maal), `${id} ${JSON.stringify(q)}`); }
+});
+test("reol 160 × 200 med to fag: målene kan samles uden overlap", () => {
+  const s = S.styk(F.nyFam("reol", { w: 1600, d: 320, h: 2000, p: { fag: 2, hylder: 5, ryg: 1 } })), h = find(s, "Hylde"), v = find(s, "Skillevæg");
+  assert.deepEqual([find(s, "Side").l, find(s, "Side").b], [2000, 320]); assert.equal(find(s, "Top og bund").l, 1564); assert.equal(v.l, 1964); assert.equal(h.antal, 10);
+  assert.equal(2 * 18 + v.antal * 18 + 2 * h.l, 1600);   // side + hylde + skillevæg + hylde + side = hele bredden
+  const s4 = S.styk(F.nyFam("reol", { w: 3200, h: 2400, p: { fag: 4, hylder: 1 } })); assert.equal(2 * 18 + 3 * 18 + 2 * find(s4, "Hylde, yderste fag").l + 2 * find(s4, "Hylde, midterste fag").l, 3200);
+});
+test("låger, skuffer, greb og hængsler tælles fra tegningen", () => {
+  const s = S.styk(F.nyFam("skab", { w: 1200, h: 2100, p: { laager: 2, greb: 1 } })); assert.equal(find(s, "Låge").antal, 2); assert.equal(del(s, "Greb"), 2); assert.equal(del(s, "Hængsel"), 8);
+  assert.equal(del(S.styk(F.nyFam("skab", { p: { laager: 2, greb: 0 } })), "Greb"), 0); assert.equal(del(S.styk(F.nyFam("skuffer", { p: { raekker: 3, kol: 2 } })), "Skuffe med udtræk"), 6);
+  const k = S.styk(F.nyFam("koekken", { w: 3000, p: { modul: 5, vask: 1, kog: 1, ovn: 1, overskabe: 1 } })); assert.equal(del(k, "Underskab"), 5); assert.equal(del(k, "Overskab"), 4); for (const n of ["Vask", "Kogeplade", "Ovn til indbygning", "Emhætte"]) assert.equal(del(k, n), 1, n);
+});
+test("hele huset: ens ting lægges sammen, også fra førstesalen", () => {
+  const t = F.nyFam("reol"), m = { items: [{ ...t, id: "a" }, { ...t, id: "b", x: 500 }, { id: "s", type: "sofa" }], levels: [{}, { items: [{ ...t, id: "c" }] }] }, s = S.stykliste(m);
+  assert.equal(s.typer.length, 1); assert.equal(s.typer[0].antal, 3); assert.equal(s.emner.find((q) => q.navn === "Side").antal, 6); assert.match(S.csv(m), /Reol;Side;6;2000;320;18;Eg|Reol;Side;6;2000;320;18;Hvid/);
+  assert.deepEqual(S.stykliste({ items: [] }).typer, []);
+});
+test("opskæringen: intet overlapper, alt er på pladen, og alle emner er med", () => {
+  const items = ["reol", "skab", "skuffer", "skydeskab", "bord"].flatMap((k, i) => [0, 1].map((j) => ({ ...F.nyFam(k, { p: { farve: i % 2 ? "hvid" : "eg" } }), id: k + j }))), E = S.stykliste({ items }).emner, O = S.opskaering(E); let n = 0;
+  for (const g of O) { n += g.forStore.reduce((a, q) => a + q.antal, 0); assert.ok(g.udnyttet > 0 && g.udnyttet <= 100); for (const p of g.plader) { n += p.length; p.forEach((a, i) => { assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.l <= 2440 && a.y + a.b <= 1220, JSON.stringify(a)); for (const b of p.slice(i + 1)) assert.ok(a.x + a.l + 4 <= b.x || b.x + b.l + 4 <= a.x || a.y + a.b + 4 <= b.y || b.y + b.b + 4 <= a.y, "overlap"); }); assert.ok(!/NaN|undefined/.test(S.pladeSVG(p, "x"))); } }
+  assert.equal(n, E.filter((q) => q.t <= 22 && q.mat !== "Spejl").reduce((a, q) => a + q.antal, 0)); assert.ok(S.kantbaand(E) > 0);
+  const lang = S.opskaering([{ navn: "Side", antal: 2, l: 2600, b: 300, t: 18, mat: "Eg" }])[0]; assert.equal(lang.plader.length, 0); assert.equal(lang.forStore.length, 1);
+});
