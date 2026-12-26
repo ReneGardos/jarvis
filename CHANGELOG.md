@@ -88,6 +88,9 @@
 - Med et tegneværktøj i hånden vises kun de forslag, der hører til det, du er i gang med, så de ikke ligger i vejen for planen på telefonen.
 - Fang på skæringer regnes kun om, når tegningen ændres (hurtigere på store huse).
 
+## Tegning – Døre, garage og 1. sal passer, når huset er vendt
+- Når et hus vendes, så stuen ligger mod syd, slår dørene stadig ind i de samme rum. Garage og 1. sal lægges rigtigt, også på huse, der er vendt fra start.
+
 ## App v457 – Webstudiet er let at finde på telefon og iPad
 - **Stort kort øverst i Værktøjer (Mere) og i chattens +-menu** med direkte valg: Hjemmeside, App, Spil og Program. Det kan ikke forsvinde, når man indretter menuen selv.
 - **iPad på tværs og computer:** Webstudie står fast øverst i sidemenuen.
