@@ -52,9 +52,12 @@ export function projektOrd(raa, { folders = [], her = null } = {}) {
   // Nyt projekt
   if ((m = kort.match(re("^(?:opret|lav|start|begynd|nyt) (?:på )?(?:mig )?(?:et )?(?:nyt )?(?:fælles )?projekt(?:(?: der hedder| som hedder| kaldet| med navnet| ved navn|:)? (.+))?$")))) {
     const navn = rens(m[1]);
-    if (/^(?:til at|hvor|som|der|så|med (?:en|et)|på \d)/iu.test(navn) || navn.length > 60) return null;      // en opgave til Jarvis, ikke et navn
+    if (/^(?:(?:til at|hvor|som|der|så|med (?:en|et))(?=\s|$)|på \d)/iu.test(navn) || navn.length > 60) return null;      // en opgave til Jarvis, ikke et navn
     return { goer: "opret", navn: navn.replace(/^(?:for|til|om|på) /iu, "").replace(/^\p{Ll}/u, (c) => c.toUpperCase()) };
   }
+  // "Forbind mig med lars@firma.dk", "vis mine forbindelser", "hvem er jeg forbundet med?"
+  if ((m = kort.match(/^(?:forbind|connect) (?:mig )?(?:med |til )(?:(\S+@\S+\.\S+)|(.{2,40}) (?:på|i) jarvis)$/iu))) return { goer: "folk", hvem: m[1] || m[2] };
+  if (/^(?:(?:vis|åbn) (?:mig )?(?:mine |alle )?(?:forbindelser|kontakter) (?:i jarvis|på jarvis)|vis (?:mine )?folk|hvem er jeg forbundet med(?: i jarvis| på jarvis)?|vis mit (?:link|forbindelseslink|qr-kode)|(?:tilføj|find) en (?:ny )?forbindelse)$/iu.test(kort)) return { goer: "folk", hvem: "" };
   // Mapper: "lav en mappe der hedder Økonomi i projektet X", "læg tegningen i mappen Økonomi"
   if ((m = kort.match(re(`^(?:opret|lav|tilføj|ny) (?:en )?(?:ny )?(?:under)?mappen?(?:(?: der hedder| som hedder| kaldet| med navnet| til|:)? (.+?))??(?: (?:inde |ind )?(?:i|under) mappen (.+?))?(?: ${IP} ${DET}(?: (.+))?)?$`))) && m[1]) return { goer: "mappe", navn: rens(m[1]).replace(/^\p{Ll}/u, (c) => c.toUpperCase()), ...(m[2] ? { over: rens(m[2]) } : {}), ...P(m[3]) };
   if ((m = kort.match(re(`^(?:læg|put|gem|tilføj|smid|flyt|sæt) (.+?) (?:ind |over |ned )?(?:i|til|under|på) (?:mappen|undermappen) (.+?)(?: ${IP} ${DET}(?: (.+))?)?$`)))) { const h = slags(m[1]); return { goer: "laeg", hvad: h || { k: "", navn: rens(m[1]) }, mappe: rens(m[2]), ...P(m[3]) }; }

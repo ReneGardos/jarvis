@@ -237,3 +237,15 @@ test("CAD-filer bliver til tekst, alle kan læse", () => {
   const t = D.cadTekst({ format: "STEP", size: [120, 40.5, 8], units: "mm", facts: ["Samling med 2 dele"], parts: [{ name: "Beslag", count: 2 }], dimensions: [{ text: "Hul", value: 8.5, unit: "mm" }], texts: [] });
   for (const w of ["120 × 40,5 × 8 mm", "Del: Beslag (2 stk.)", "Mål: Hul 8,5 mm"]) assert.ok(t.includes(w), w); assert.equal(D.cadTekst(null), "");
 });
+
+test("folk: forbind sig med andre – men tjenester som Google hører ikke til her", () => {
+  assert.deepEqual(projektOrd("Forbind mig med lars@firma.dk"), { goer: "folk", hvem: "lars@firma.dk" });
+  assert.deepEqual(projektOrd("Forbind mig med Lars på Jarvis"), { goer: "folk", hvem: "Lars" });
+  assert.equal(projektOrd("Vis mine folk").goer, "folk"); assert.equal(projektOrd("Hvem er jeg forbundet med?").goer, "folk");
+  for (const x of ["Forbind mig med Google", "Vis mine forbindelser", "Forbind min mail"]) assert.equal(projektOrd(x), null, x);
+});
+
+test("projektnavne, der begynder med som, der eller så, er stadig navne", () => {
+  for (const n of ["Sommerhus", "Derby", "Såning 2027"]) assert.deepEqual(projektOrd(`Opret et projekt der hedder ${n}`), { goer: "opret", navn: n });
+  assert.equal(projektOrd("Lav et projekt som kan styre mit lys"), null);
+});

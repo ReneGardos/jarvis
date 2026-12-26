@@ -2533,6 +2533,7 @@ document.addEventListener("click", (e) => {
   try { if (localStorage.getItem("jarvis_tv") && !isConnected()) { localStorage.removeItem("jarvis_tv"); location.replace("tv.html"); return; } } catch {}
   // QR-koden på fjernsynet (#tv=KODE): husk koden, og spørg på siden Fjernsyn, om fjernsynet må forbindes (aldrig automatisk)
   let tvCode = null; try { const Sc = await import("./skaerm-core.js"); tvCode = Sc.codeFromHash(location.hash); if (tvCode) { sessionStorage.setItem(Sc.CODE_KEY, tvCode); history.replaceState(null, "", location.pathname); } } catch {}
+  Projekt.gemLink();      // #folk=…: et link fra en, der vil være forbundet
   // Login før brug: uden konto vises kun login-skærmen (ejeren opretter konti under Konto → Brugere)
   try { const G = await import("./login-gate.js"); if (G.needsLogin() || G.pendingInvite()) await G.showLoginGate(); } catch (e) { console.warn("login:", e); }
   // Siri-genvej / hjemmeskærm-ikon kan åbne direkte i tale-tilstand med #voice eller ?voice

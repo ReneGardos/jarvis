@@ -135,13 +135,13 @@ function wireTip() {
 }
 
 function projectsHTML(folders, cur) {
-  const inv = PU.invitationerHTML();
+  const inv = PU.invitationerHTML(), folk = `<button type="button" class="dw-addproj dw-folkb" data-folk>${ic("people", 17)}<span>Folk</span></button>`;
   if (!folders.length) return inv + `<div class="dw-blank dw-start"><b>Saml alt om én sag ét sted</b>
       <p>I et projekt kender Jarvis sagen på forhånd: adressen, kunden, aftalen og dine filer. Du skal ikke forklare det forfra i hver samtale.</p>
       <span class="dw-starth">Hvad handler det første om?</span>
-      <div class="dw-types">${S.TYPES.map((t) => `<button type="button" data-start="${t.id}" style="--pc:${S.colorOf({ type: t.id })}">${ic(t.icon, 18)}<span>${t.name}</span></button>`).join("")}</div></div>`;
+      <div class="dw-types">${S.TYPES.map((t) => `<button type="button" data-start="${t.id}" style="--pc:${S.colorOf({ type: t.id })}">${ic(t.icon, 18)}<span>${t.name}</span></button>`).join("")}</div></div>` + folk;
   const rows = folders.map((f) => [f, stat(f)]).sort((a, b) => (b[0].pinned ? 1 : 0) - (a[0].pinned ? 1 : 0) || b[1].last - a[1].last);
-  return inv + `<button type="button" class="dw-addproj" id="dwNewFolder">${ic("plus", 17)}<span>Nyt projekt</span></button>` + rows.map(([f, s]) => { const open = ui.open.has(f.id);
+  return inv + `<button type="button" class="dw-addproj" id="dwNewFolder">${ic("plus", 17)}<span>Nyt projekt</span></button>` + folk + rows.map(([f, s]) => { const open = ui.open.has(f.id);
     return `<section class="dw-proj ${open ? "open" : ""}" style="--pc:${S.colorOf(f)}">
       <div class="dw-folder" data-openfolder="${f.id}" role="button" tabindex="0">${tile(f)}
         <div class="dw-main"><div class="dw-line"><span class="dw-title">${esc(f.name)}</span>${f.pinned ? `<span class="dw-pin">${ic("pushpin", 12)}</span>` : ""}<span class="dw-time">${esc(S.shortTime(s.last))}</span></div>

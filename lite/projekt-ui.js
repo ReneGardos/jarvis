@@ -38,7 +38,7 @@ export function initProjekt(deps) {
   saveHooks.add((key) => { if (stille || !klar) return; if (key === "settings") { fraVaerktoej(); friskInvest(); } nytLavet(key); if (DEL_KEYS.has(key) && delte().length) planlaeg(3000); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") planlaeg(800); });
   let slag = 0; setInterval(() => { if (document.visibilityState !== "visible" || !delte().length) return; slag++; if ((U.tab() === "project" && folder(state.settings.openFolder)?.delt) || tilstand.fejl || (U.tab() === "chat" && folder(nuSamtale()?.folder)?.delt && !nuSamtale().privat) || slag % 6 === 0) synk(); }, 10000);
-  setTimeout(friskTeknik, 30000);
+  setTimeout(friskTeknik, 30000); setTimeout(visLink, 1500); addEventListener("hashchange", () => { if (gemLink()) visLink(); });
   addEventListener("online", () => planlaeg(500));
   planlaeg(5000);
 }
@@ -129,6 +129,7 @@ async function synkAlle() {
   if (foer !== invitationer.map((i) => i.id).join() || tabt.length) U.tegnMenu?.();
   if (tabt.some((f) => f.id === state.settings.openFolder) && U.tab() === "project" && !folder(state.settings.openFolder)) U.go("chat");
   for (const f of delte()) await synkEt(f);
+  hentFolk();
 }
 async function synkEt(f) {
   const foerste = !P.lager(state, f)?.seq, r = await D.synkProjekt(state, f, { api, side: U.tab(), nyId: uid, foerFil, foerTing, slettet: convSlettet, optaget: (id) => U.optaget?.() === id });
@@ -167,9 +168,10 @@ async function hentBilag(f, k, id) {
   for (const [lokal, fid] of Object.entries(b)) if (!(await L.hent(lokal))) await L.gem(lokal, D.udpakBin(await (await D.hentFil(api, fid)).arrayBuffer()));
 }
 
-export const invitationerHTML = () => invitationer.map((i) => `<div class="dw-tip dw-inv"><p><b>${esc(i.owner)}</b> vil dele projektet <b>${esc(i.name)}</b> med dig. ${i.role === "viewer" ? "Du kan se det, men ikke rette." : "Du kan se og rette det hele."}</p>
+export const invitationerHTML = () => folk.requests.map((x) => `<div class="dw-tip dw-inv"><p><b>${esc(x.name)}</b> vil være forbundet med dig i Jarvis.</p><div><button type="button" data-folk>Se og svar</button></div></div>`).join("") + invitationer.map((i) => `<div class="dw-tip dw-inv"><p><b>${esc(i.owner)}</b> vil dele projektet <b>${esc(i.name)}</b> med dig. ${i.role === "viewer" ? "Du kan se det, men ikke rette." : "Du kan se og rette det hele."}</p>
   <div><button type="button" data-invja="${esc(i.id)}">Vær med</button><button type="button" class="no" data-invnej="${esc(i.id)}">Nej tak</button></div></div>`).join("");
 export function invitationsKlik(e) {
+  if (e.target.closest("[data-folk]")) { aabnForbindelser(); return true; }
   const b = e.target.closest("[data-invja], [data-invnej]"); if (!b) return false; const id = b.dataset.invja || b.dataset.invnej; b.disabled = true;
   laas(async () => {
     try { if (b.dataset.invja) { await srv.ja(id); invitationer = invitationer.filter((x) => x.id !== id); await synkAlle(); const f = delte().find((x) => x.delt.id === id); if (f) U.openProject(f.id); } else { await srv.forlad(id); invitationer = invitationer.filter((x) => x.id !== id); U.tegnMenu?.(); } }
@@ -184,7 +186,7 @@ function dialog(titel, html, cls = "") {
   d.innerHTML = `<div class="pd-head"><h2>${esc(titel)}</h2><button type="button" class="dw-hb" data-luk aria-label="Luk">${ic("close", 18)}</button></div><div class="pd-body">${html}</div>`;
   document.body.appendChild(d); d.addEventListener("click", (e) => { if (e.target === d || e.target.closest("[data-luk]")) d.close(); }); d.addEventListener("close", () => d.remove()); d.showModal(); return d;
 }
-const spoerg = (titel, tekst, ja) => new Promise((res) => { const d = dialog(titel, `<p>${esc(tekst)}</p><div class="pd-knapper"><button type="button" class="dw-soft bad" id="pdJa">${esc(ja)}</button><button type="button" class="dw-soft" data-luk>Annullér</button></div>`); d.querySelector("#pdJa").onclick = () => { res(true); d.close(); }; d.addEventListener("close", () => res(false)); });
+const spoerg = (titel, tekst, ja, god = false) => new Promise((res) => { const d = dialog(titel, `<p>${esc(tekst)}</p><div class="pd-knapper"><button type="button" class="${god ? "dw-cta" : "dw-soft bad"}" id="pdJa">${esc(ja)}</button><button type="button" class="dw-soft" data-luk>Annullér</button></div>`); d.querySelector("#pdJa").onclick = () => { res(true); d.close(); }; d.addEventListener("close", () => res(false)); });
 
 /** Slettes et fælles projekt, stoppes delingen (ejeren) eller man går ud af det. false = brugeren fortrød. */
 export async function foerSlet(f) {
@@ -206,51 +208,116 @@ function folkHTML(f) {
   const M = P.lager(state, f)?.members || []; const n = M.length;
   return `<button type="button" class="pj-folk" id="pjDel" aria-label="Deltagere: ${esc(M.map((m) => m.name).join(", ") || "vis")}">${M.slice(0, 4).map((m) => avatar(m.name)).join("")}<span>${n > 1 ? `${n} i projektet` : "Delt"}</span></button>`;
 }
+// ---------------- Folk: dem, man er forbundet med ----------------
+const ERMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/, folk = { people: [], requests: [], sent: [], hentet: 0 }, KON = "/api/contacts";
+const saetFolk = (r) => { const foer = folk.requests.map((x) => x.id).join(); Object.assign(folk, { people: r.people || [], requests: r.requests || [], sent: r.sent || [], hentet: Date.now() }); if (foer !== folk.requests.map((x) => x.id).join()) U.tegnMenu?.(); return folk; };
+async function hentFolk(nu = false) {
+  if (!isConnected() || (!nu && Date.now() - folk.hentet < 15000)) return folk;
+  try { return saetFolk(await api(KON)); } catch (e) { if (!folk.hentet) folk.hentet = 1; return folk; }
+}
+/** Personen har ingen konto: administratoren kan oprette den og sende et link. */
+function opretKonto(boks, mail, projekt = "") {
+  boks.innerHTML = `<div class="pd-ny"><p><b>${esc(mail)}</b> har ikke en konto i din Jarvis endnu. Opret en, der kun kan bruge byggeri og tegning.${projekt ? " Invitationen til projektet venter, når personen logger ind." : ""}</p><button type="button" class="dw-soft" id="pdOpret">Opret konto og få et link</button></div>`;
+  boks.querySelector("#pdOpret").onclick = async (e) => {
+    e.currentTarget.disabled = true;
+    try {
+      const u = await admin.create({ email: mail, features: ["byggeri"] }), link = inviteUrl(u.invite_token), tekst = `Hej\n\n${projekt ? `Jeg vil gerne have dig med i projektet ${projekt}.` : "Jeg har lavet en konto til dig i Jarvis."} Åbn linket, og vælg en adgangskode.${projekt ? " Bagefter ligger invitationen under Projekter i samtalemenuen." : ""}\n${link}\n\nLinket virker i 7 dage. Som ejer af denne Jarvis kan jeg se de data, der ligger på kontoen.`;
+      boks.innerHTML = `<div class="pd-ny"><p>Kontoen er klar. Send linket til personen. Det virker i 7 dage.</p>${sendKnapper()}</div>`; sendKlik(boks, "Jarvis", tekst); hentFolk(true);
+    } catch (x) { boks.innerHTML = `<p class="pf-err">Kontoen blev ikke oprettet: ${esc(fejl(x))}.</p>`; }
+  };
+}
+const sendKnapper = () => `<div class="pd-knapper">${navigator.share ? `<button type="button" class="dw-cta" data-send>Send link</button>` : ""}<button type="button" class="dw-soft" data-kopi>Kopiér besked</button></div>`;
+function sendKlik(boks, title, text) { boks.querySelector("[data-kopi]").onclick = () => navigator.clipboard.writeText(text).then(() => toast("Beskeden er kopieret"), () => toast("Kunne ikke kopiere")); const s = boks.querySelector("[data-send]"); if (s) s.onclick = () => navigator.share({ title, text }).catch(() => {}); }
+
+/** Dine forbindelser: hvem du kan vælge, hvem der har spurgt, og hvordan I bliver forbundet. */
+export async function aabnForbindelser(tilbage = null, mail = "") {
+  if (!isConnected()) { toast("Log ind på din konto først"); return U.go("account"); }
+  const d = dialog("Folk", `<div id="foInd"></div><h3>Bliv forbundet</h3><div class="pd-knapper"><button type="button" class="dw-cta" id="foLink">Vis mit link og min QR-kode</button></div><div id="foKode"></div>
+    <form id="foMail" class="pj-budf" novalidate><input type="text" inputmode="email" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Eller skriv en e-mail" aria-label="E-mail" value="${esc(mail)}" /><button type="submit" class="dw-soft">Spørg</button></form><div id="foSvar" role="status"></div><div id="foFolk"></div>`), q = (s) => d.querySelector(s);
+  const vis = () => {
+    if (!d.isConnected) return;
+    q("#foInd").innerHTML = folk.requests.map((x) => `<div class="dw-tip"><p><b>${esc(x.name)}</b> (${esc(x.email)}) vil være forbundet med dig.</p><div><button type="button" data-foja="${+x.id}">Forbind</button><button type="button" class="no" data-fonej="${+x.id}">Nej tak</button></div></div>`).join("");
+    q("#foFolk").innerHTML = (folk.people.length ? `<h3>${isAdmin() ? "Folk i din Jarvis" : "Du er forbundet med"}<span class="dw-n">${folk.people.length}</span></h3><ul class="pd-folk">${folk.people.map((p) => `<li>${avatar(p.name)}<div><b>${esc(p.name)}</b><small>${esc(p.email)}${p.via === "projekt" ? ", fra et fælles projekt" : ""}</small></div>${p.via === "kontakt" ? `<button type="button" class="dw-more" data-fofjern="${+p.user_id}" aria-label="Fjern forbindelsen til ${esc(p.name)}">${ic("close", 15)}</button>` : ""}</li>`).join("")}</ul>` : folk.hentet ? `<p class="pj-empty">Når I er forbundet, kan du vælge personen på listen i alle dine projekter.</p>` : "")
+      + (folk.sent.length ? `<h3>Venter på svar</h3><ul class="pd-folk">${folk.sent.map((x) => `<li>${avatar(x.email)}<div><b>${esc(x.email)}</b></div><button type="button" class="dw-more" data-foslet="${+x.id}" aria-label="Fortryd forespørgslen til ${esc(x.email)}">${ic("close", 15)}</button></li>`).join("")}</ul>` : "") + (tilbage ? `<div class="pd-knapper pd-efter"><button type="button" class="dw-soft" id="foTilbage">Tilbage til projektet</button></div>` : "");
+  };
+  const kald = async (sti, method, body) => { try { saetFolk(await api(KON + sti, { method, body })); vis(); return true; } catch (x) { if (d.isConnected) q("#foSvar").innerHTML = `<p class="pf-err">${esc(fejl(x))}.</p>`; return false; } };
+  d.addEventListener("click", async (e) => {
+    const t = (n) => e.target.closest(`[data-${n}]`)?.dataset[n]; if (e.target.closest("#foTilbage")) return tilbage();
+    if (t("foja")) return void ((await kald(`/${t("foja")}/accept`, "POST")) && toast("I er forbundet")); if (t("fonej")) return void kald(`/${t("fonej")}/decline`, "POST"); if (t("foslet")) return void kald(`/${t("foslet")}`, "DELETE"); if (t("fofjern")) return void kald(`/people/${t("fofjern")}`, "DELETE");
+  });
+  q("#foLink").onclick = async (e) => {
+    const b = e.currentTarget; b.disabled = true;
+    try { const { code } = await api(`${KON}/link`, { method: "POST" }), link = `${location.origin}${location.pathname.replace(/index\.html$/, "")}#folk=${code}`, { qrSvg } = await import("./qr.js"); if (!d.isConnected) return;
+      q("#foKode").innerHTML = `<div class="pd-ny pd-qr">${qrSvg(link, 190)}<p>Lad den anden scanne koden med kameraet, eller send linket. Det virker i 7 dage, og den, der åbner det, bliver forbundet med dig.</p>${sendKnapper()}</div>`; sendKlik(q("#foKode"), "Forbind i Jarvis", `Hej\n\nÅbn linket, så er vi forbundet i Jarvis og kan dele projekter:\n${link}\n\nLinket virker i 7 dage.`); b.parentElement.remove(); }
+    catch (x) { b.disabled = false; q("#foSvar").innerHTML = `<p class="pf-err">Linket kunne ikke laves: ${esc(fejl(x))}.</p>`; }
+  };
+  q("#foMail").onsubmit = async (e) => {
+    e.preventDefault(); const i = q("#foMail input"), m = i.value.trim().toLowerCase(), svar = q("#foSvar"); if (!ERMAIL.test(m)) { svar.innerHTML = `<p class="pf-err">Skriv hele e-mailen, fx navn@firma.dk.</p>`; return i.focus(); }
+    const har = folk.people.find((p) => p.email.toLowerCase() === m); if (har) { svar.innerHTML = `<p class="pd-ok">${esc(har.name)} er allerede på din liste.</p>`; return; }
+    if (cachedUser()?.role === "super_admin" && folk.hentet > 1) return opretKonto(svar, m);
+    if (await kald("", "POST", { email: m })) { i.value = ""; const nu = folk.people.find((p) => p.email.toLowerCase() === m); svar.innerHTML = `<p class="pd-ok">${nu ? `Du og ${esc(nu.name)} er forbundet.` : `Har ${esc(m)} en konto, får personen din forespørgsel i Jarvis.`}</p>`; }
+  };
+  vis(); await hentFolk(true); vis(); if (mail) q("#foMail").requestSubmit();
+}
+// Et link fra en anden (#folk=…): huskes, til man er logget ind, og forbinder først, når man selv siger ja
+const LINK = "jarvis_forbind";
+export function gemLink(hash = location.hash) { const m = String(hash).match(/^#folk=([A-Za-z0-9_-]{20,200})$/); if (!m) return false; try { localStorage.setItem(LINK, m[1]); } catch {} history.replaceState(null, "", location.pathname); return true; }
+async function visLink() {
+  let k = ""; try { k = localStorage.getItem(LINK) || ""; } catch {} if (!k || !isConnected()) return; try { localStorage.removeItem(LINK); } catch {}
+  try { const { name } = await api(`${KON}/link/${encodeURIComponent(k)}`); if (!(await spoerg(`Bliv forbundet med ${name}?`, "Så kan I finde hinanden på navn og invitere hinanden til projekter. Ingen af jer kan se den andens ting, før I deler dem.", "Forbind", true))) return; saetFolk(await api(`${KON}/link/${encodeURIComponent(k)}`, { method: "POST" })); toast(`Du og ${name} er forbundet`, 5000); }
+  catch (e) { toast(fejl(e), 6000); }
+}
+
 export async function aabnFolk(id, hvem = "") {
   const f = folder(id); if (!f) return;
   if (!isConnected()) { dialog("Tilføj andre", `<p>Log ind på din konto først, så kan andre komme med i projektet.</p><div class="pd-knapper"><button type="button" class="dw-cta" id="pdLogin">Gå til Konto</button></div>`).querySelector("#pdLogin").onclick = () => { $("#pjDlg").close(); U.go("account"); }; return; }
   const ejer = !f.delt || f.delt.role === "owner", d = dialog(ejer ? "Tilføj andre" : "I projektet", `<div id="pdForm"></div><div id="pdSvar" role="status"></div><ul class="pd-folk" id="pdFolk"></ul><div id="pdBund"></div>`), q = (s) => d.querySelector(s);
-  let rolle = "editor", kendte = [];
+  let rolle = "editor", roert = false; const valgt = new Map();                    // user_id eller mail → { user_id, name, email }
   const liste = () => {
     const M = f.delt ? P.lager(state, f)?.members || [] : [];
-    q("#pdFolk").innerHTML = M.map((m) => `<li>${avatar(m.name)}<div><b>${esc(m.name)}${m.user_id === mig() ? " (dig)" : ""}</b><small>${esc(m.email)}${m.role === "owner" || !ejer || m.status === "invited" ? `, ${STATUS(m).toLowerCase()}` : ""}</small></div>${ejer && m.role !== "owner" ? `<select data-rolle="${+m.id}" aria-label="Adgang for ${esc(m.name)}"><option value="editor" ${m.role === "editor" ? "selected" : ""}>Kan rette</option><option value="viewer" ${m.role === "viewer" ? "selected" : ""}>Kan se</option></select><button type="button" class="dw-more" data-ud="${+m.id}" aria-label="Fjern ${esc(m.name)}">${ic("close", 15)}</button>` : ""}</li>`).join("");
+    q("#pdFolk").innerHTML = (ejer && M.length > 1 ? `<li class="pd-over">I projektet</li>` : "") + M.map((m) => `<li>${avatar(m.name)}<div><b>${esc(m.name)}${m.user_id === mig() ? " (dig)" : ""}</b><small>${esc(m.email)}${m.role === "owner" || !ejer || m.status === "invited" ? `, ${STATUS(m).toLowerCase()}` : ""}</small></div>${ejer && m.role !== "owner" ? `<select data-rolle="${+m.id}" aria-label="Adgang for ${esc(m.name)}"><option value="editor" ${m.role === "editor" ? "selected" : ""}>Kan rette</option><option value="viewer" ${m.role === "viewer" ? "selected" : ""}>Kan se</option></select><button type="button" class="dw-more" data-ud="${+m.id}" aria-label="Fjern ${esc(m.name)}">${ic("close", 15)}</button>` : ""}</li>`).join("");
     q("#pdBund").innerHTML = f.delt ? `<button type="button" class="pf-del" id="pdStop">${ejer ? "Stop delingen" : "Forlad projektet"}</button>` : "";
     if (q("#pdStop")) q("#pdStop").onclick = async () => { if (await spoerg(ejer ? "Stop delingen?" : "Forlad projektet?", ejer ? "De andre mister adgangen med det samme. Projektet og alt indhold bliver hos dig." : "Du kan ikke længere se projektet. Det, du selv har lavet, bliver hos dig.", ejer ? "Stop delingen" : "Forlad projektet")) { if (await forlad(f, ejer)) folder(f.id) ? opdater(f.id) : U.go("chat"); } };
   };
   const nyeM = (r) => { const c = P.lager(state, f); if (c && r?.members) { c.members = r.members; save("delte"); } liste(); opdater(f.id); };
   if (ejer) {
-    q("#pdForm").innerHTML = `<p class="pf-h">Alle, du tilføjer, ser præcis det samme som dig: indholdet, opgaverne, det, Jarvis skal vide, og samtalerne i projektet. De kan åbne tingene, arbejde videre på dem og skrive med i samtalerne. En samtale kan gøres til "Kun mig" på projektsiden.</p>
-      <form id="pdInv" novalidate><label class="pf-l" for="pdMail">Personens e-mail</label><input id="pdMail" type="email" list="pdKendte" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="navn@firma.dk" value="${esc(/@/.test(hvem) ? hvem : "")}" /><datalist id="pdKendte"></datalist>
+    q("#pdForm").innerHTML = `<form id="pdInv" novalidate><input id="pdMail" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Søg navn, eller skriv en e-mail" aria-label="Find en person" value="${esc(/@/.test(hvem) ? hvem : "")}" />
+      <ul class="pj-ting pd-find" id="pdFind"></ul><button type="button" class="dw-soft" id="pdFlere">${ic("people", 16)}<span>Bliv forbundet med flere</span></button>
       <div class="pd-valg" role="radiogroup" aria-label="Adgang">${[["editor", "Kan rette"], ["viewer", "Kan se"]].map(([k, l]) => `<button type="button" role="radio" data-valg="${k}" aria-checked="${k === rolle}">${l}</button>`).join("")}</div>
-      <button type="submit" class="dw-cta" id="pdSend">Inviter</button></form>`;
-    if (isAdmin()) admin.users("active").then((L) => { kendte = Array.isArray(L) ? L.filter((u) => u.id !== mig()) : []; if (!q("#pdKendte")) return; q("#pdKendte").innerHTML = kendte.map((u) => `<option value="${esc(u.email)}">${esc(u.name || u.display_name || "")}</option>`).join(""); const n = hvem.toLowerCase(), u = n && !n.includes("@") && kendte.find((x) => String(x.name || x.display_name || "").toLowerCase().startsWith(n)); if (u && !q("#pdMail").value) q("#pdMail").value = u.email; }).catch(() => {});
+      <button type="submit" class="dw-cta" id="pdSend">Inviter</button>
+      <p class="pf-h pd-note">Alle i projektet ser det samme som dig, også samtalerne, og kan arbejde videre på det. En samtale kan gøres til "Kun mig" på projektsiden.</p></form>`;
+    const inp = q("#pdMail"), noegl = (p) => (p.user_id ? `u${p.user_id}` : p.email);
+    const find = () => {
+      const M = new Set((f.delt ? P.lager(state, f)?.members || [] : []).map((m) => m.user_id)), n = inp.value.trim().toLowerCase(), alle = [...valgt.values(), ...folk.people.filter((p) => !valgt.has(noegl(p)))].filter((p) => !M.has(p.user_id));
+      const L = alle.filter((p) => valgt.has(noegl(p)) || !n || `${p.name} ${p.email}`.toLowerCase().includes(n)), nyMail = ERMAIL.test(n) && !L.some((p) => p.email.toLowerCase() === n);
+      q("#pdFind").innerHTML = L.slice(0, 60).map((p) => `<li><button type="button" class="pj-t" data-person="${esc(noegl(p))}" aria-pressed="${valgt.has(noegl(p))}">${avatar(p.name)}<span class="pj-tt"><b>${esc(p.name)}</b><small>${esc(p.email)}</small></span><span class="pd-tik">${valgt.has(noegl(p)) ? ic("check", 17) : ""}</span></button></li>`).join("")
+        + (nyMail ? `<li><button type="button" class="pj-t" data-nymail="${esc(n)}"><span class="pj-ti">${ic("mail", 18)}</span><span class="pj-tt"><b>${esc(n)}</b><small>Tryk for at vælge denne e-mail</small></span></button></li>` : "")
+        || `<li class="pj-empty">${!folk.hentet ? "Henter dine folk …" : n ? "Ingen fundet. Skriv hele e-mailen, så kan du invitere personen alligevel." : "Du er ikke forbundet med nogen endnu. Skriv en e-mail, eller send dit link."}</li>`;
+      q("#pdSend").textContent = valgt.size > 1 ? `Inviter ${valgt.size}` : valgt.size ? `Inviter ${[...valgt.values()][0].name}` : "Inviter";
+    };
+    const forvaelg = () => { for (const n of hvem.split(/,| og | & /u).map((x) => x.trim().toLowerCase()).filter((x) => x && !x.includes("@"))) { const T = folk.people.filter((p) => p.name.toLowerCase() === n || p.name.toLowerCase().startsWith(n + " ")); if (T.length === 1) valgt.set(noegl(T[0]), T[0]); else if (!inp.value) inp.value = n; } };
+    forvaelg(); find(); hentFolk(true).then(() => { if (!d.isConnected) return; if (!valgt.size && !roert) { if (hvem && !ERMAIL.test(hvem)) inp.value = ""; forvaelg(); } find(); });
+    inp.oninput = () => { roert = true; q("#pdSvar").innerHTML = ""; find(); }; inp.onkeydown = (e) => { if (e.key === "Enter" && !valgt.size && !ERMAIL.test(inp.value.trim())) { const b = q("#pdFind [data-person]"); if (b && inp.value.trim()) { e.preventDefault(); b.click(); } } };
+    q("#pdFind").onclick = (e) => { const p = e.target.closest("[data-person]"), m = e.target.closest("[data-nymail]"); if (p) { const k = p.dataset.person, x = valgt.get(k) || folk.people.find((y) => noegl(y) === k); valgt.has(k) ? valgt.delete(k) : valgt.set(k, x); } if (m) valgt.set(m.dataset.nymail, { name: m.dataset.nymail, email: m.dataset.nymail }); if (p || m) { roert = true; inp.value = ""; q("#pdSvar").innerHTML = ""; find(); } };
+    q("#pdFlere").onclick = () => aabnForbindelser(() => aabnFolk(id));
     d.querySelectorAll("[data-valg]").forEach((b) => (b.onclick = () => { rolle = b.dataset.valg; d.querySelectorAll("[data-valg]").forEach((x) => x.setAttribute("aria-checked", x === b)); }));
     q("#pdInv").onsubmit = (e) => {
-      e.preventDefault(); const mail = q("#pdMail").value.trim(), svar = q("#pdSvar"), knap = q("#pdSend");
-      if (!/^\S+@\S+\.\S+$/.test(mail)) { svar.innerHTML = `<p class="pf-err">Skriv personens e-mail, fx navn@firma.dk.</p>`; return q("#pdMail").focus(); }
+      e.preventDefault(); const mail = inp.value.trim().toLowerCase(), svar = q("#pdSvar"), knap = q("#pdSend"); if (ERMAIL.test(mail)) { const p = folk.people.find((x) => x.email.toLowerCase() === mail) || { name: mail, email: mail }; valgt.set(noegl(p), p); }
+      if (!valgt.size) { svar.innerHTML = `<p class="pf-err">Vælg en person på listen, eller skriv en e-mail, fx navn@firma.dk.</p>`; return inp.focus(); }
       knap.disabled = true; knap.textContent = "Inviterer …"; svar.innerHTML = "";
       laas(async () => {
+        const ok = [], fejlet = []; let uden = "";
         try {
           if (!f.delt) { const r = await srv.opret(f.name); f.delt = { id: r.id, role: "owner", ejer: "" }; f.updatedAt = Date.now(); save("folders"); }
-          const r = await srv.inviter(f.delt.id, mail, rolle); await synkEt(f); nyeM(r); if (!d.isConnected) return; q("#pdMail").value = "";
-          if (r.account === false) return ingenKonto(mail);
-          svar.innerHTML = `<p class="pd-ok">${esc(mail)} er inviteret. Personen siger selv ja i sin Jarvis under Projekter.${r.account ? "" : " Har personen ikke en konto, skal ejeren af jeres Jarvis oprette den."}</p>`;
-        } catch (x) { if (d.isConnected) svar.innerHTML = `<p class="pf-err">Det lykkedes ikke: ${esc(fejl(x))}.</p>`; } finally { knap.disabled = false; knap.textContent = "Inviter"; }
+          for (const [k, p] of [...valgt]) try { const r = await srv.inviter(f.delt.id, p.user_id ? { user_id: p.user_id } : { email: p.email }, rolle); ok.push(p.name); valgt.delete(k); if (r.account === false) uden = p.email; const c = P.lager(state, f); if (c) c.members = r.members; } catch (x) { fejlet.push(`${p.name}: ${fejl(x)}`); }
+          await synkEt(f);
+        } catch (x) { fejlet.push(fejl(x)); }
+        nyeM(); if (!d.isConnected) return; inp.value = ""; knap.disabled = false; find();
+        svar.innerHTML = (ok.length ? `<p class="pd-ok">${esc(ok.join(", "))} er inviteret og skal selv sige ja under Projekter i sin Jarvis.</p>` : "") + (fejlet.length ? `<p class="pf-err">Det lykkedes ikke for ${esc(fejlet.join(". "))}.</p>` : "");
+        if (uden) { const b = document.createElement("div"); svar.append(b); opretKonto(b, uden, f.name); }
       });
     };
   }
-  const ingenKonto = (mail) => {
-    const svar = q("#pdSvar"); svar.innerHTML = `<div class="pd-ny"><p><b>${esc(mail)}</b> har ikke en konto i din Jarvis endnu. Opret en, der kun kan bruge byggeri og tegning. Invitationen til projektet venter, når personen logger ind.</p><button type="button" class="dw-soft" id="pdOpret">Opret konto og få et link</button></div>`;
-    q("#pdOpret").onclick = async () => {
-      q("#pdOpret").disabled = true;
-      try {
-        const u = await admin.create({ email: mail, features: ["byggeri"] }), link = inviteUrl(u.invite_token), tekst = `Hej\n\nJeg vil gerne have dig med i projektet ${f.name}. Åbn linket, og vælg en adgangskode. Bagefter ligger invitationen under Projekter i samtalemenuen:\n${link}\n\nLinket virker i 7 dage. Som ejer af denne Jarvis kan jeg se de data, der ligger på kontoen.`;
-        svar.innerHTML = `<div class="pd-ny"><p>Kontoen er klar. Send linket til personen. Det virker i 7 dage.</p><div class="pd-knapper">${navigator.share ? `<button type="button" class="dw-cta" id="pdShare">Send link</button>` : ""}<button type="button" class="dw-soft" id="pdKopi">Kopiér besked</button></div></div>`;
-        q("#pdKopi").onclick = () => navigator.clipboard.writeText(tekst).then(() => toast("Beskeden er kopieret"), () => toast("Kunne ikke kopiere"));
-        if (q("#pdShare")) q("#pdShare").onclick = () => navigator.share({ title: f.name, text: tekst }).catch(() => {});
-      } catch (x) { svar.innerHTML = `<p class="pf-err">Kontoen blev ikke oprettet: ${esc(fejl(x))}.</p>`; }
-    };
-  };
   liste();
   q("#pdFolk").onchange = (e) => { const s = e.target.closest("[data-rolle]"); if (s) srv.rolle(f.delt.id, s.dataset.rolle, s.value).then(nyeM, (x) => { toast(fejl(x)); liste(); }); };
   q("#pdFolk").onclick = (e) => { const b = e.target.closest("[data-ud]"); if (b) { b.disabled = true; srv.fjern(f.delt.id, b.dataset.ud).then((r) => { nyeM(r); toast("Personen er fjernet fra projektet"); }, (x) => { b.disabled = false; toast(fejl(x)); }); } };
@@ -524,12 +591,13 @@ export async function udfoer(o, { conv = nuSamtale() } = {}) {
     const n = { id: uid(), name: o.navn.slice(0, 60), type: "andet", createdAt: Date.now(), updatedAt: Date.now() }; state.folders = [n, ...alle]; save("folders"); U.openProject(n.id);
     return { svar: `Projektet ${n.name} er oprettet. Læg tegninger, modeller, beregninger og filer i det, eller tilføj andre.` };
   }
+  if (o.goer === "folk") { aabnForbindelser(null, ERMAIL.test(o.hvem) ? o.hvem : ""); return { svar: o.hvem && !ERMAIL.test(o.hvem) ? `Send dit link til ${o.hvem}, eller skriv personens e-mail.` : "Her er dine folk i Jarvis." }; }
   if (!f) return { svar: o.mangler ? `Jeg kan ikke finde projektet ${o.mangler}. ${navne ? `Du har ${navne}.` : `Sig "opret et projekt der hedder ${o.mangler}".`}` : navne ? `Hvilket projekt? Du har ${navne}.` : "Du har ingen projekter endnu. Sig fx: opret et projekt der hedder Sommerhus." };
   if (o.goer === "mappe") { if (P.kunSe(f)) return { svar: `Du kan se ${f.name}, men ikke rette i det.` }; const over = o.over ? P.findMappe(f, o.over) || P.nyMappe(f, o.over.replace(/^\p{Ll}/u, (c) => c.toUpperCase()), uid) : null, m = P.nyMappe(f, o.navn, uid, Date.now(), over?.id || ""); save("folders"); opdater(f.id); if (U.tab() !== "project") U.openProject(f.id); return { svar: `Mappen ${m.navn} ligger nu i ${over ? `mappen ${over.navn} i ` : ""}${f.name}.` }; }
   if (o.goer === "budget") { if (P.kunSe(f)) return { svar: `Du kan se ${f.name}, men ikke rette i det.` }; P.budgetLinje(f, o, uid); save("folders"); opdater(f.id); const B = P.budget(f); return { svar: `${o.tekst}: ${kr(o.beloeb)} står nu i budgettet for ${f.name}. I alt ${kr(B.ialt)}.` }; }
   if (o.goer === "aabn") { U.openProject(f.id); return { svar: `Her er ${f.name}.` }; }
   if (o.goer === "vis") { const L = P.indhold(state, f), nu = L.slice(0, 12); return { svar: L.length ? `I ${f.name} ligger ${L.length} ting:\n\n${nu.map((t) => `- ${P.SLAGS[t.k].navn}: ${t.titel}`).join("\n")}${L.length > nu.length ? `\n- og ${L.length - nu.length} mere` : ""}` : `Der ligger ikke noget i ${f.name} endnu.` }; }
-  if (o.goer === "inviter") { if (f.delt && f.delt.role !== "owner") return { svar: `Kun ${f.delt.ejer || "ejeren"} kan tilføje andre til ${f.name}.` }; U.openProject(f.id); setTimeout(() => aabnFolk(f.id, o.hvem), 150); return { svar: /@/.test(o.hvem) ? `Tjek adressen, og tryk Inviter, så får ${o.hvem} adgang til ${f.name}.` : `Skriv e-mailen på ${o.hvem || "personen"}, og tryk Inviter.` }; }
+  if (o.goer === "inviter") { if (f.delt && f.delt.role !== "owner") return { svar: `Kun ${f.delt.ejer || "ejeren"} kan tilføje andre til ${f.name}.` }; U.openProject(f.id); setTimeout(() => aabnFolk(f.id, o.hvem), 150); return { svar: /@/.test(o.hvem) ? `Tjek adressen, og tryk Inviter, så får ${o.hvem} adgang til ${f.name}.` : `Tjek, at ${o.hvem || "personen"} er valgt på listen, og tryk Inviter.` }; }
   if (P.kunSe(f)) return { svar: `Du kan se ${f.name}, men ikke rette i det.` };
   const deles = f.delt ? " De andre i projektet kan se det." : "";
   let mp = null; if (o.mappe) { mp = P.findMappe(f, o.mappe) || P.nyMappe(f, o.mappe.replace(/^\p{Ll}/u, (c) => c.toUpperCase()), uid); }

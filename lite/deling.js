@@ -234,7 +234,7 @@ export function iKoe(s, f, kind, id, title, data) { boks(s, f).koe[noegle(kind, 
 
 export const kald = (api) => ({
   liste: () => api(P), opret: (name) => api(P, { method: "POST", body: { name } }), stop: (id) => api(`${P}/${id}`, { method: "DELETE" }),
-  inviter: (id, email, role) => api(`${P}/${id}/members`, { method: "POST", body: { email, role } }),
+  inviter: (id, hvem, role) => api(`${P}/${id}/members`, { method: "POST", body: { ...hvem, role } }),
   rolle: (id, m, role) => api(`${P}/${id}/members/${m}`, { method: "PATCH", body: { role } }), fjern: (id, m) => api(`${P}/${id}/members/${m}`, { method: "DELETE" }),
   ja: (id) => api(`${P}/${id}/accept`, { method: "POST" }), forlad: (id) => api(`${P}/${id}/leave`, { method: "POST" }),
 });
