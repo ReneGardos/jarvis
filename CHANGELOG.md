@@ -1,5 +1,13 @@
 # Changelog
 
+## App v460 – Tegning: færdige rum indvendigt, og taget er tæt på vinkelhuse
+- **Rettet:** på huse med to gavle på samme linje kom der tagrender op ad gavlen og nedløb midt på muren. En tagfod er nu altid vandret.
+- **Rettet:** tagstenene skæres til i skotrender, ved grater og på skæve gavle. Før var der sorte huller.
+- **Væggene passer sammen:** alle rum har færdige vægge, også på ydervæggenes inderside, som før var rå grå. Uden tag ses væggene med én samlet overkant uden synlige lag.
+- **Loft:** hvidt loft med lister, og spots i køkken, bad, bryggers, entré og gang (pynt – står ikke på tegningerne).
+- **Gulve:** trægulve har årer, knaster og forskel fra bræt til bræt. Øvre etager får deres egne gulve og vægge.
+- **Lys:** dagslyset kommer ind ad vinduerne, og der er bløde skygger i hjørner, under møbler og under tagudhæng.
+
 ## App v459 – Tegning: nabohusene rejser sig på luftfotoet
 - **Nabohuse i 3D:** vælg Sted → Luftfoto, så står naboernes huse om dit hus med det rigtige omrids. Tagfarven måles på fotoet; højde og tagform er et skøn, når kortet ikke kender dem.
 - **Skygger fra naboen** tæller med i soltimer og ses i 3D.
