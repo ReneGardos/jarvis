@@ -1,5 +1,9 @@
 # Changelog
 
+## v428 – Teknik har fået sin egen del i menuen
+- **Teknik og reparation** ligger nu for sig selv øverst under Værktøjer på telefon, iPad og computer: "Undersøg ting", "Find en fejl" og "Mine ting". Har du selv indrettet menuen, flyttes den én gang.
+- "Find en fejl" går direkte til fejlfindingen på en ting, Jarvis kender. Teknik kan også vælges til bundlinjen (Tilpas menu).
+
 ## App v426 – Engineering Lab
 
 - **Ny afdeling:** "Design en gearkasse på 3 kW, 1450 o/min, udveksling 5:1" i chatten, med tale eller på siden. Mangler der tal, spørger Jarvis. Gearkasse, stålbjælke, gitterspær, løftebuk og kabinet konstrueres uden AI; andre ting kan beskrives frit med AI.
