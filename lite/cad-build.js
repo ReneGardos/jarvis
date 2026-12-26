@@ -144,6 +144,23 @@ export function applyBuild(m, build) {
   return ud;
 }
 
+/**
+ * Opbygning til et hus, der er tegnet op efter en plantegning: den samlede tykkelse skal passe med de vægge, der står på tegningen (mm).
+ * Hovedisoleringen strækkes eller klemmes, så summen stemmer. Hvilke materialer væggen er lavet af, kan ikke ses på en plan – det er et gæt, tykkelsen er ikke.
+ * Ydervæg: hulmur, hvis tykkelsen kan være en hulmur (langt det almindeligste i danske huse) – ellers den type, der ligger nærmest. null, hvis intet passer.
+ */
+export function buildForTykkelse(ext, int) {
+  const valg = (part, mm, foretruk) => { if (!(mm > 0)) return null; let best = null;
+    for (const [k, c] of Object.entries(CONSTRUCTIONS[part])) { if (k === "vaadrum" || (part === "ext" && k === "skille")) continue;   // vådrumsvæg og lejlighedsskel vælges ikke for et helt hus
+      const fast = c.layers.filter((l) => !l.ins).reduce((a, l) => a + l.d, 0), harIns = c.layers.some((l) => l.ins), std = thicknessOf(c.layers), ins = Math.round(mm - fast);
+      if (harIns ? ins < 45 || ins > 500 : Math.abs(mm - std) > 8) continue; const afstand = k === foretruk ? -1 : harIns ? Math.abs(mm - std) + 8 : Math.abs(mm - std);
+      if (!best || afstand < best.afstand) best = { k, ins: harIns ? ins : 0, afstand }; }
+    return best; };
+  const e = valg("ext", ext, "hulmur"), i = valg("int", int, ""), b = { ins: {} };   // indervæg: en muret eller letbeton-væg, hvis tykkelsen passer på få mm – ellers let væg med isolering, der passer
+  if (e) { b.ext = e.k; if (e.ins) b.ins.ext = e.ins; } if (i) { b.int = i.k; if (i.ins) b.ins.int = i.ins; }
+  return e || i ? b : null;
+}
+
 // ---------------- Lag i plantegningen ----------------
 /** Hvilken side af en ydervæg vender ud? +1 = venstre normal (nx,ny) peger væk fra bygningens midte. */
 export function outwardSign(w, m) {
