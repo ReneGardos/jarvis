@@ -41,6 +41,9 @@ FORMER (hver del har "navn", "form", "mat" og normalt "at":[x,y,z] = midt i bund
 - "drejet": omdrejningslegeme fra profil [[radius,højde],…] rundt om aksen, fx skål, hjul, dyse, knop. {"profil":[[10,0],[40,0],[40,8],[14,12],[14,60],[10,60]]}
 - "baelg": {"d":60,"L":150,"t":0.5} · "roer": {"d":50,"t":3,"h":200} · "cylinder": {"d":50,"h":200}
 - "plade": omrids [[x,y,runding?],…] med tykkelse h. {"punkter":[[0,0,5],[100,0,5],[100,60,5],[0,60,5]],"h":8} · "kasse": {"maal":[x,y,z]} · "profil": {"profil":"IPE200","h":længde}
+NORMDELE (rigtige mål, brug dem overalt, hvor noget samles eller drejer):
+- "boltsamling": bolt, to skiver og møtrik gennem greb mm. {"form":"boltsamling","m":8,"greb":16,"at":[på overfladen, hvor hovedet sidder],"akse":"z"} (aksen peger gennem pladerne). "ringD":100,"ringN":6 giver seks i en cirkel.
+- "skrue"/"bolt": {"m":6,"l":20} · "moetrik"/"skive": {"m":8} · "leje": {"nr":6204} (d 20, D 47, B 14; nr 6003-6310) · "tandhjul": {"m":2,"z":24,"b":20,"bore":20}
 "huller":[{"x":0,"y":0,"d":9}] på kasse, plade og cylinder. "akse":"x"|"y"|"z"|"-x"|"-y"|"-z" = retningen, højden peger (standard z). "drej" = grader om z. "antal" og "trin":[dx,dy,dz] gentager en del.
 "gruppe" = det trin i samlingen, delen hører til (fx "Stel", "Rist", "Led 1"). Skriv delene i den rækkefølge, de samles, nedefra og op.
 mat: ${Object.keys(MATERIALER).join(", ")}.

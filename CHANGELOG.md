@@ -1,6 +1,11 @@
 # Changelog
 
-## App v464 – Jarvis Labs: store ting modul for modul, og ting, der bevæger sig
+## App v464 – Jarvis Labs: en hel ingeniørafdeling bag hver ting
+- **Overingeniøren** gennemgår alt, Jarvis selv finder på: krav, svageste steder, kritik og fremstilling. Han vælger lasttilfældene, og Labs regner bøjning, udknækning, aksler, bolte, tryk, lejer og vælt med kendte formler. Et mål, der ikke findes på delen i modellen, afvises.
+- **Holder den ikke, bliver den forstærket** og regnet igen, før du får den. Du kan se, hvad der blev rettet.
+- **Flere løsninger:** Jarvis overvejer to-tre måder at løse opgaven på og forklarer sit valg.
+- **Rigtige normdele** i frie konstruktioner: boltsamlinger med skiver og møtrik, skruer, kuglelejer og tandhjul.
+- **Næste skridt:** tre forslag, der udføres med ét tryk, og eksempler at begynde med.
 - **Moduler:** har en ting mange dele, deler Jarvis den op og bygger ét modul ad gangen i samme koordinatsystem. Det giver plads til op til 160 dele i stedet for 60. Er noget galt, bygges kun det modul om, som fejlen handler om.
 - **Bevægelse:** hjul, rotorer, aksler og vinger i Jarvis' egne konstruktioner kan dreje. Tryk på Kør i 3D.
 - En del, der hænger i luften, bliver altid rettet eller nævnt; før kunne én enkelt slippe igennem.
