@@ -80,7 +80,7 @@ test("fjernsyn: hænderne styrer markøren – peg flytter, kort knib klikker, l
 
 test("fjernsyn: den rigtige vejledning står øverst på hver enhed", () => {
   const iphone = ways("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"), android = ways("Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile"), mac = ways("Mozilla/5.0 (Macintosh) Chrome/140", { presentation: true });
-  assert.equal(iphone[0].k, "airplay"); assert.equal(android[0].k, "kode"); assert.equal(android.find((w) => w.k === "cast").button, false);
+  assert.equal(iphone[0].k, "airplay"); assert.equal(android[0].k, "kode"); assert.equal(android.find((w) => w.k === "cast").button, true); assert.equal(iphone.find((w) => w.k === "cast").button, false);
   assert.equal(mac.find((w) => w.k === "cast").button, true);
   assert.match(camError("NotAllowedError"), /lov/); assert.match(camError("NotFoundError"), /ikke noget kamera/);
 });

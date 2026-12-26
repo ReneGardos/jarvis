@@ -12,6 +12,20 @@ Fjernsynet (eller en computer ved fjernsynet) viser hele appen. Telefonen, table
 
 Koden gælder i 10 minutter og kun én gang. Fjernsynet får sit eget login i 30 dage. Gem siden som bogmærke eller startside på fjernsynet: så er det forbundet, hver gang du åbner den, uden kode.
 
+## Cast med ét tryk
+Skærm-ikonet øverst i appen er cast-knappen. Den viser en liste som i en tv-app:
+
+- **Vis på:** fjernsyn, der allerede kører Jarvis (grøn prik = tændt). Siden, du står på, vises dér.
+- **Start Jarvis på:** fjernsyn og computere, Jarvis selv kan starte. Enheden åbner Jarvis og er forbundet med det samme – uden kode, også fra iPhone.
+  - *Chromecast / Google TV, LG og Samsung* gennem **hjemmebasen** (en computer derhjemme med Jarvis-hjælperen, version 1.7.2 eller nyere). Hjemmebasen taler med fjernsynet på dit eget netværk; telefonen kan være hvor som helst.
+  - *Computere under Styring* (fx en pc sat til fjernsynet): browseren åbner Jarvis.
+  - *Chromecast i nærheden* i Chrome på Android og computer: Chromes egen liste, uden hjemmebase.
+- **Tilføj med kode:** den almindelige vej (se ovenfor).
+
+Sådan virker det: serveren laver en forbindelse, der er godkendt på forhånd, og beder enheden åbne `tv.html#s=…` med en engangsnøgle. Nøglen kan kun bruges én gang og kun i fem minutter. På Chromecast vises siden med den åbne Cast-app DashCast (samme som Home Assistant og pychromecast bruger); på LG og Samsung åbnes fjernsynets egen browser.
+
+**Ikke afprøvet på rigtige enheder:** Chromecast, LG, Samsung og Chromes cast-liste er kun afprøvet mod falske enheder, der taler de samme protokoller (`mac/tests/test_net_wire.py`). En Chromecast er en svag computer – Jarvis kan være langsom på den. Apple TV kan ikke åbne hjemmesider; brug Skærmdublering (eller "Del Mac-skærm" under Enheder).
+
 ## Det kan fjernbetjeningen
 - **Pegeplade:** før fingeren = flyt markøren, tryk = klik, to tryk = dobbeltklik, to fingre = rul, tryk med to fingre = højreklik, hold = træk. Med mus: bevæg, klik og rul.
 - **Tastatur:** det, du skriver i feltet, står på fjernsynet med det samme – også med diktering og autokorrektur. Enter, slet, Tab, Esc og pile.

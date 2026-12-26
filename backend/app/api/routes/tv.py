@@ -15,8 +15,10 @@ from app.api.deps import client_ip, current_user
 from app.core.config import get_settings
 from app.core.ratelimit import DEFAULT_WINDOW
 from app.core.security import create_token
-from app.db.models import AuthSession, TvLink, TvMsg, User
+from app.db.models import AuthSession, Device, NetworkDevice, TvLink, TvMsg, User
 from app.db.session import SessionLocal, get_db
+from app.services import devices as dv
+from app.services import network as nw
 from app.services import tv as T
 from app.services.audit import audit
 
@@ -49,6 +51,19 @@ async def _mine(db: AsyncSession, lid: int, user: User) -> TvLink:
     if link.status != "linked":
         raise HTTPException(410, "Forbindelsen til fjernsynet er lukket")
     return link
+
+
+async def _room(db: AsyncSession, user: User) -> None:
+    """Gør plads til et fjernsyn mere: de ældste forbindelser lukkes, når loftet er nået."""
+    await _tidy(db)
+    mine = (await db.scalars(select(TvLink).where(TvLink.user_id == user.id, TvLink.status == "linked").order_by(TvLink.id))).all()
+    for old in mine[: max(0, len(mine) - T.MAX_LINKS + 1)]:
+        await _close(db, old)
+
+
+def _may_cast(user: User) -> bool:
+    from app.services.accounts import has_feature
+    return has_feature(user.role or "user", getattr(user, "features", None), "computer")
 
 
 # ------------------------------------------------------------------ fjernsynet, før det er logget ind
@@ -127,10 +142,7 @@ async def look(body: CodeIn, user: User = Depends(current_user), db: AsyncSessio
 @router.post("/claim", summary="Telefonen siger ja: fjernsynet må vise min Jarvis")
 async def claim(body: CodeIn, request: Request, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     link = await _pending(db, user, body.code)
-    await _tidy(db)
-    mine = (await db.scalars(select(TvLink).where(TvLink.user_id == user.id, TvLink.status == "linked").order_by(TvLink.id))).all()
-    for old in mine[: max(0, len(mine) - T.MAX_LINKS + 1)]:
-        await _close(db, old)
+    await _room(db, user)
     link.user_id, link.status, link.code_hash, link.linked_at = user.id, "linked", "", T.now()
     link.phone = " ".join(body.phone.split())[:60]
     out = T.link_dict(link)
@@ -158,6 +170,94 @@ async def unlink(lid: int, request: Request, user: User = Depends(current_user),
     for role in T.ROLES:
         T.hub.ring(lid, role)
     return {"ok": True}
+
+
+# ------------------------------------------------------------------ cast: fjernsynet starter selv (gennem hjemmebasen eller en computer)
+@router.get("/targets", summary="Fjernsyn og computere, Jarvis selv kan starte på – som listen, når man caster fra en tv-app")
+async def targets(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    if not _may_cast(user):
+        return []
+    out = []
+    bridges = {b.id: b for b in (await db.scalars(select(Device).where(Device.status == "active"))).all()}
+    for nd in (await db.scalars(select(NetworkDevice).where(NetworkDevice.hidden.is_(False), NetworkDevice.category == "tv").order_by(NetworkDevice.id))).all():
+        way, b = T.page_way(nd.protocols), bridges.get(nd.bridge_id)
+        if not way or b is None:
+            continue
+        old = way != "LG" and dv.version_tuple(b.version or "0") < dv.version_tuple(T.CAST_HELPER)
+        ready = bool(nd.online) and nw.bridge_online(b) and "net_play" in (b.capabilities or []) and "play_url" in (nd.capabilities or []) and not old
+        why = "" if ready else ("Hjemmebasen er offline" if not nw.bridge_online(b) else "Hjemmebasen opdaterer sig selv – prøv igen om lidt" if old or "play_url" not in (nd.capabilities or [])
+                               else "Fjernsynet er slukket")
+        out.append({"kind": "net", "id": nd.id, "name": nw.display_name(nd), "way": way, "ready": ready, "why": why})
+    for d in bridges.values():
+        if d.platform in (*dv.PHONE_PLATFORMS, "cloud") or "open_url" not in (d.capabilities or []):
+            continue
+        on = dv.is_online(d.last_seen_at)
+        out.append({"kind": "pc", "id": d.id, "name": d.name, "way": "Computer", "ready": on, "why": "" if on else "Computeren er slukket eller offline"})
+    return out
+
+
+class CastIn(BaseModel):
+    kind: str = Field(pattern="^(net|pc)$")
+    id: int
+    base: str = Field(min_length=8, max_length=200)
+    phone: str = Field(default="", max_length=60)
+
+
+@router.post("/cast", summary="Start Jarvis på et fjernsyn eller en computer: enheden åbner siden og er forbundet med det samme, uden kode")
+async def cast(body: CastIn, request: Request, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    if not _may_cast(user):
+        raise HTTPException(403, "Du har ikke adgang til at styre enheder. Spørg ejeren.")
+    if DEFAULT_WINDOW.hit(f"tvcast:{user.id}", ((12, 60.0), (120, 3600.0))) > 0:
+        raise HTTPException(429, "For mange forsøg – vent lidt")
+    if not T.base_ok(body.base, get_settings().allowed_origins):
+        raise HTTPException(400, "Ukendt adresse til appen")
+    nd = b = None
+    if body.kind == "net":
+        nd = await db.get(NetworkDevice, body.id)
+        b = await db.get(Device, nd.bridge_id) if nd else None
+        if not nd or not b or b.status != "active" or not T.page_way(nd.protocols):
+            raise HTTPException(404, "Fjernsynet findes ikke")
+        if not nw.bridge_online(b):
+            raise HTTPException(409, f"Hjemmebasen “{b.name}” er offline – computeren derhjemme skal være tændt og på nettet")
+        name = nw.display_name(nd)
+    else:
+        b = await db.get(Device, body.id)
+        if not b or b.status != "active" or "open_url" not in (b.capabilities or []):
+            raise HTTPException(404, "Computeren findes ikke")
+        if not dv.is_online(b.last_seen_at):
+            raise HTTPException(409, f"{b.name} er slukket eller offline")
+        name = b.name
+    await _room(db, user)
+    now, secret = T.now(), T.new_secret()
+    # Forbindelsen er godkendt på forhånd (det er dig selv, der trykker). Siden henter sit login med engangsnøglen i adressen.
+    link = TvLink(user_id=user.id, status="linked", code_hash="", secret_hash=T.sha(secret), name=name[:60], phone=" ".join(body.phone.split())[:60],
+                  ip=client_ip(request), expires_at=now + T.CODE_TTL, linked_at=now)
+    db.add(link)
+    await db.flush()
+    lid, url = link.id, T.tv_page(body.base, link.id, secret)
+    await audit(db, "user", "tv.cast", name, "allow", ip=client_ip(request), user_id=user.id, commit=False)
+    await db.commit()
+
+    async def fail(msg: str):
+        old = await db.get(TvLink, lid)
+        if old and old.status == "linked" and not old.session_id:
+            await _close(db, old)
+            await db.commit()
+        raise HTTPException(409, msg)
+    try:
+        if nd is not None:
+            a, status = await nw.request_command(db, nd, b, "play_url", url=url, actor="user")
+            if status == "awaiting_approval":
+                await fail(f"{name} kræver godkendelse hver gang. Sæt tilladelsen til “Almindelig styring” under Enheder.")
+        else:
+            a = await dv.enqueue(db, b, "open_url", {"url": url})
+    except (PermissionError, ValueError) as e:
+        await fail(str(e))
+    done = await dv.wait_for(user.id, a.id, 25)
+    if done is not None and done.status in ("failed", "expired", "cancelled"):
+        await fail((done.error or "Enheden kunne ikke åbne siden")[:300])
+    link = await db.get(TvLink, lid)
+    return {**T.link_dict(link), "started": bool(done is not None and done.status == "done")}
 
 
 class SendIn(BaseModel):

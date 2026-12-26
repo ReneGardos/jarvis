@@ -103,7 +103,7 @@ export function ways(ua = "", { presentation = false, touch = 0 } = {}) {
   const chrome = /Chrome\//.test(ua) && !/Edg\//.test(ua);
   const list = [{ k: "kode", title: "Smart-TV, Google TV eller computer ved fjernsynet", best: !ios && !mac }];
   list.push({ k: "airplay", title: "Apple TV eller fjernsyn med AirPlay", best: ios || mac, own: ios ? "Kontrolcenter → Skærmdublering" : mac ? "Kontrolcenter → Skærmdublering" : "" });
-  list.push({ k: "cast", title: "Chromecast", button: presentation && chrome && !android, own: android ? "Chromes menu ⋮ → Cast, eller Google Home → Cast skærm" : "" });
+  list.push({ k: "cast", title: "Chromecast", button: chrome, own: android ? "Chromes menu ⋮ → Cast, eller Google Home → Cast skærm" : "" });
   return list.sort((a, b) => (b.best ? 1 : 0) - (a.best ? 1 : 0));
 }
 

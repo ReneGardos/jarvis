@@ -52,3 +52,5 @@
 .skm-menu button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border: 0; background: none; color: var(--text); font-size: 15px; text-align: left; border-radius: 9px; cursor: pointer; }
 .skm-menu button:hover, .skm-menu button:focus-visible { background: var(--accent-soft); outline: none; }
 .skm-menu i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: 0 0 auto; } .skm-menu i.on { background: var(--ok); }
+.skm-menu span { display: flex; flex-direction: column; line-height: 1.25; } .skm-menu small { font-size: 12px; color: var(--muted); }
+.skm-menu button:disabled { opacity: .5; cursor: default; } .skm-menu b:not(:first-child) { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 10px; }

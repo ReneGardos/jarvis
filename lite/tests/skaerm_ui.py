@@ -162,6 +162,26 @@ async def main():
         await until(lambda: tv.evaluate("document.body.dataset.tab === 'chat'"), "det valgte fjernsyn viser siden")
         await ph.wait_for_selector("#skmPad")
         urllib.request.urlopen(urllib.request.Request(web + "/api/tv/2", method="DELETE", headers={"Authorization": "Bearer tok-a"}), timeout=10)
+        # --- cast uden kode: Jarvis starter selv fjernsynet (gennem hjemmebasen). Fjernsynet åbner adressen og er forbundet med det samme.
+        st.targets = [{"kind": "net", "id": 5, "name": "Stue-TV", "way": "Chromecast", "ready": True, "why": ""}, {"kind": "net", "id": 6, "name": "Køkken-TV", "way": "LG", "ready": False, "why": "Fjernsynet er slukket"}]
+        await ph.click("#tabs [data-tab=chat]"); await ph.click("#tvBtn")
+        await ph.wait_for_selector(".skm-menu")
+        assert "Start Jarvis på" in await ph.inner_text(".skm-menu") and await ph.locator(".skm-menu button:has-text('Køkken-TV')").is_disabled()
+        await ph.screenshot(path=SHOTS / "9-telefon-cast-start.png")
+        await ph.click(".skm-menu button:has-text('Stue-TV')")
+        await until(lambda: st.cast_url, "serveren bad fjernsynet åbne Jarvis")
+        t2c = await b.new_context(viewport={"width": 1280, "height": 720}, service_workers="block")
+        await t2c.add_init_script(base)
+        tv2 = await t2c.new_page(); tv2.errs = []; tv2.on("pageerror", lambda e: tv2.errs.append(str(e)))
+        await tv2.goto(st.cast_url)                                               # det, Chromecasten/fjernsynets browser gør
+        await tv2.wait_for_selector("body.tv .tv-badge", timeout=40000)
+        await until(lambda: tv2.evaluate("document.body.dataset.tab === 'chat'"), "det nystartede fjernsyn viser den side, telefonen stod på", 30)
+        await ph.wait_for_selector("#skmPad")
+        await until(lambda: ph.evaluate("document.getElementById('skmNow').textContent.startsWith('Stue-TV')"), "telefonen styrer det nye fjernsyn")
+        assert not tv2.errs, tv2.errs
+        urllib.request.urlopen(urllib.request.Request(web + "/api/tv/3", method="DELETE", headers={"Authorization": "Bearer tok-a"}), timeout=10)
+        st.targets = []
+        await tv2.close()
         # --- en anden konto kan hverken sende eller læse
         try:
             post("/api/tv/1/send", {"to": "tv", "msgs": [{"k": "go", "page": "chat"}]}, "tok-b"); raise AssertionError("fremmed konto kunne sende")

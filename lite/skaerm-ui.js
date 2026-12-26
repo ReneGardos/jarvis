@@ -3,7 +3,7 @@
 import { $, $$, esc, state, STT_API, toast } from "./core.js";
 import { ApiError, api, isConnected } from "./account.js";
 import { deviceName } from "./styring-core.js";
-import { CODE_KEY, LINK_TEXT, PAGES, handPointer, imageMsgs, normCode, pageName, tvAddress, tvUrl, typed, ways } from "./skaerm-core.js";
+import { CODE_KEY, LINK_TEXT, PAGES, appBase, handPointer, imageMsgs, normCode, pageName, tvAddress, tvUrl, typed, ways } from "./skaerm-core.js";
 import { Link } from "./skaerm-link.js";
 
 const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -48,9 +48,9 @@ function draw() {
     kode: `<p>Åbn browseren på fjernsynet (eller på en computer, Google TV eller spillekonsol, der er sat til det), og gå til</p><p class="skm-url">${esc(tvAddress())}</p><p>Fjernsynet viser en kode. Skriv den ovenfor.</p>`,
     airplay: `<p>iPhone, iPad og Mac kan vise hele skærmen på et Apple TV eller et fjernsyn med AirPlay: åbn <b>Kontrolcenter → Skærmdublering</b>, og vælg fjernsynet. Så ses Jarvis præcis som på enheden – drej telefonen på langs for at fylde skærmen.</p>
       <p class="muted">Apple TV har ingen browser, så her er det enheden selv, der er skærmen, og du styrer direkte på den.</p>`,
-    cast: `${W.find((w) => w.k === "cast").button ? `<p>Send Jarvis til en Chromecast fra denne computer. Fjernsynet forbindes automatisk.</p><button class="btn sm" data-skm="cast" type="button">Cast til fjernsyn</button>`
-      : `<p>På Android: åbn <b>Chromes menu ⋮ → Cast</b>, eller <b>Google Home → Cast skærm</b>. Så vises hele telefonen på fjernsynet.</p><p>På en computer med Chrome kan Jarvis selv sende siden til Chromecasten: åbn denne side dér, og tryk Cast til fjernsyn.</p>`}
-      <p class="muted">Google TV og Chromecast med Google TV har deres egen browser: brug koden ovenfor i stedet, så er telefonen fri til at styre.</p>`,
+    cast: `${W.find((w) => w.k === "cast").button ? `<p>Tryk her, og vælg fjernsynet i Chromes liste. Fjernsynet starter selv og åbner Jarvis – uden kode.</p><button class="btn sm" data-skm="cast" type="button">Cast til fjernsyn</button>`
+      : `<p>iPhone og iPad kan ikke selv caste fra en hjemmeside. Har du en computer derhjemme med Jarvis-hjælperen (hjemmebasen), starter den Chromecasten for dig: tryk på skærm-ikonet øverst, og vælg fjernsynet under “Start Jarvis på”.</p>`}
+      <p class="muted">Det samme ikon starter også LG- og Samsung-fjernsyn, som hjemmebasen har fundet, og computere, du har forbundet under Styring.</p>`,
   };
   const pair = `<section class="card skm-pair"><h3>${links.length ? "Forbind et fjernsyn mere" : "Forbind et fjernsyn"}</h3>
       ${ask ? `<div class="skm-ask"><p><b>Forbind ${esc(ask.name || "fjernsynet")}?</b></p><p>Fjernsynet bliver logget ind på din Jarvis-konto i 30 dage og viser dine samtaler og projekter. Sig kun ja, hvis det er et fjernsyn, du selv sidder foran.</p>
@@ -161,28 +161,73 @@ async function toggleTalk() {
   setTimeout(() => { if (rec === r && r.state === "recording") r.stop(); }, 60000);
 }
 
-/** Cast-knappen i topbjælken, som i en tv-app: ét fjernsyn → siden vises dér med det samme, flere → vælg på en liste, ingen → forbind det første.
- *  Bagefter står man ved fjernbetjeningen. */
+const CAST_APP = "84912283", CAST_NS = "urn:x-cast:com.madmod.dashcast";      // DashCast: åben Cast-app, der viser en hjemmeside (samme som hjemmebasen bruger)
+/** Chromes egen cast-vælger (Android og computer): fjernsynet starter selv og åbner Jarvis – uden kode og uden hjemmebase. */
+async function chromeCast() {
+  if (!window.cast?.framework) {
+    await new Promise((ok, no) => {
+      const t = setTimeout(() => no(new Error("Cast kunne ikke indlæses")), 12000);
+      window.__onGCastApiAvailable = (ready) => { clearTimeout(t); ready ? ok() : no(new Error("Denne browser kan ikke caste. Brug Chrome.")); };
+      const sc = document.createElement("script"); sc.src = "https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"; sc.onerror = () => { clearTimeout(t); no(new Error("Cast kunne ikke indlæses")); };
+      document.head.append(sc);
+    });
+  }
+  const ctx = window.cast.framework.CastContext.getInstance();
+  ctx.setOptions({ receiverApplicationId: CAST_APP, autoJoinPolicy: window.chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED });
+  try { await ctx.requestSession(); } catch (e) { if (e === "cancel" || e?.code === "cancel") return null; throw new Error("Der blev ikke fundet nogen Chromecast, eller forbindelsen blev afvist."); }
+  const ses = ctx.getCurrentSession(), name = ses?.getCastDevice?.()?.friendlyName || "Chromecast";
+  // Først nu, hvor et fjernsyn er valgt, laves forbindelsen – godkendt på forhånd, fordi det er dig selv, der trykker
+  const t = await api("/api/tv/start", { method: "POST", body: { name }, tok: null });
+  const l = await api("/api/tv/claim", { method: "POST", body: { code: t.code, phone: NAME } });
+  try { await ses.sendMessage(CAST_NS, { url: `${tvUrl()}#s=${t.id}.${t.secret}`, force: true }); }
+  catch (e) { await api(`/api/tv/${l.id}`, { method: "DELETE" }).catch(() => {}); throw new Error("Fjernsynet tog ikke imod siden."); }
+  return l;
+}
+const canChromeCast = () => !!window.chrome && /Chrome\//.test(navigator.userAgent) && !/iPhone|iPad|CriOS/.test(navigator.userAgent);
+
+/** Cast-knappen i topbjælken, som i en tv-app: en liste over fjernsyn. Forbundne fjernsyn får siden med det samme. Fjernsyn og computere,
+ *  Jarvis selv kan starte (gennem hjemmebasen, Styring eller Chrome), åbner Jarvis af sig selv – uden kode. Bagefter står man ved fjernbetjeningen. */
 export async function castMenu(anchor, page, go) {
   const old = document.querySelector(".skm-menu"); if (old) return old.remove();
   if (!isConnected()) return go("skaerm");
-  const list = await api("/api/tv");
+  const [list, targets] = await Promise.all([api("/api/tv"), api("/api/tv/targets").catch(() => [])]);
   LS.set("jarvis_tv_has", list.length ? "1" : "");
-  if (!list.length) return go("skaerm");
+  const here = page && page !== "skaerm" ? [{ k: "show", kind: "clear" }, { k: "go", page }] : null;
+  const post = (id) => (here ? api(`/api/tv/${id}/send`, { method: "POST", body: { to: "tv", msgs: here } }) : null);
   const send = async (l) => {
-    LS.set("jarvis_tv_cur", String(l.id));
-    if (page && page !== "skaerm") await api(`/api/tv/${l.id}/send`, { method: "POST", body: { to: "tv", msgs: [{ k: "show", kind: "clear" }, { k: "go", page }] } });
-    toast(l.online ? (page && page !== "skaerm" ? `Viser ${pageName(page)} på ${l.name}` : `Forbundet til ${l.name}`) : `${l.name} svarer ikke. Åbn Jarvis-bogmærket på fjernsynet.`, l.online ? 3000 : 6000);
+    LS.set("jarvis_tv_cur", String(l.id)); await post(l.id);
+    toast(l.online ? (here ? `Viser ${pageName(page)} på ${l.name}` : `Forbundet til ${l.name}`) : `${l.name} svarer ikke. Åbn Jarvis-bogmærket på fjernsynet.`, l.online ? 3000 : 6000);
     go("skaerm");
   };
-  if (list.length === 1) return send(list[0]);
+  const start = async (t) => {
+    toast(`Starter Jarvis på ${t.name} …`, 20000);
+    const l = await api("/api/tv/cast", { method: "POST", body: { kind: t.kind, id: t.id, base: appBase(), phone: NAME }, timeoutMs: 45000 });
+    LS.set("jarvis_tv_cur", String(l.id)); LS.set("jarvis_tv_has", "1"); await post(l.id);       // siden venter i postkassen, til fjernsynet er startet
+    toast(l.started ? `Jarvis starter på ${t.name}` : `${t.name} har fået beskeden – det kan tage et øjeblik`, 4000);
+    go("skaerm");
+  };
+  const chrome = canChromeCast(), names = new Set(list.filter((l) => l.online).map((l) => l.name));
+  const fresh = targets.filter((t) => !names.has(t.name));                          // et fjernsyn, der allerede kører Jarvis, står kun én gang
+  if (list.length === 1 && list[0].online && !fresh.some((t) => t.ready) && !chrome) return send(list[0]);
+  if (!list.length && !fresh.length && !chrome) return go("skaerm");
   const m = document.createElement("div"); m.className = "skm-menu"; m.setAttribute("role", "menu");
-  m.innerHTML = `<b>Vis på</b>${list.map((l) => `<button type="button" role="menuitem" data-id="${l.id}"><i class="${l.online ? "on" : ""}"></i>${esc(l.name)}</button>`).join("")}<button type="button" role="menuitem" data-id="0">Tilføj fjernsyn</button>`;
+  m.innerHTML = `${list.length ? `<b>Vis på</b>${list.map((l) => `<button type="button" role="menuitem" data-l="${l.id}"><i class="${l.online ? "on" : ""}"></i>${esc(l.name)}</button>`).join("")}` : ""}
+    ${fresh.length || chrome ? `<b>Start Jarvis på</b>${fresh.map((t, n) => `<button type="button" role="menuitem" data-t="${n}"${t.ready ? "" : " disabled"}><i class="${t.ready ? "on" : ""}"></i><span>${esc(t.name)}<small>${esc(t.ready ? t.way : t.why)}</small></span></button>`).join("")}
+      ${chrome ? `<button type="button" role="menuitem" data-c="1"><i></i><span>Chromecast i nærheden<small>Vælg i Chromes liste</small></span></button>` : ""}` : ""}
+    <button type="button" role="menuitem" data-add="1">Tilføj med kode</button>`;
   const r = anchor.getBoundingClientRect(); m.style.top = r.bottom + 6 + "px"; m.style.right = Math.max(8, innerWidth - r.right) + "px";
   document.body.append(m);
   const away = (e) => { if (!m.contains(e.target) && e.target !== anchor && !anchor.contains(e.target)) close(); }, close = () => { m.remove(); document.removeEventListener("pointerdown", away, true); };
   document.addEventListener("pointerdown", away, true);
-  m.onclick = async (e) => { const b = e.target.closest("button"); if (!b) return; close(); const l = list.find((x) => x.id === +b.dataset.id); try { if (l) await send(l); else go("skaerm"); } catch (x) { err(x); } };
+  m.onclick = async (e) => {
+    const b = e.target.closest("button"); if (!b || b.disabled) return; close();
+    try {
+      if (b.dataset.l) await send(list.find((x) => x.id === +b.dataset.l));
+      else if (b.dataset.t) await start(fresh[+b.dataset.t]);
+      else if (b.dataset.c) { const l = await chromeCast(); if (l) { LS.set("jarvis_tv_cur", String(l.id)); LS.set("jarvis_tv_has", "1"); await post(l.id); toast(`Jarvis starter på ${l.name}`); go("skaerm"); } }
+      else go("skaerm");
+    } catch (x) { err(x); }
+  };
 }
 
 function status() {
@@ -256,18 +301,8 @@ function pad(el) {
 }
 
 async function cast() {
-  // Koden laves og godkendes her på stedet, så Chromecasten kan gå direkte i gang uden at vise en kode
-  const t = await api("/api/tv/start", { method: "POST", body: { name: "Chromecast" }, tok: null });
-  const l = await api("/api/tv/claim", { method: "POST", body: { code: t.code, phone: NAME } });
-  try {
-    const req = new PresentationRequest([`${tvUrl()}#s=${t.id}.${t.secret}`]);
-    const conn = await req.start();
-    conn.onclose = conn.onterminate = () => { api(`/api/tv/${l.id}`, { method: "DELETE" }).catch(() => {}).finally(() => on() && load()); };
-    LS.set("jarvis_tv_cur", String(l.id)); toast("Sender Jarvis til fjernsynet …"); setTimeout(() => on() && load(), 1500);
-  } catch (e) {
-    await api(`/api/tv/${l.id}`, { method: "DELETE" }).catch(() => {});
-    toast(e.name === "NotFoundError" ? "Der blev ikke fundet nogen Chromecast på netværket." : e.name === "NotAllowedError" ? "Cast blev afbrudt." : "Denne browser kan ikke sende siden til en Chromecast. Brug koden i stedet.", 6000);
-  }
+  const l = await chromeCast();
+  if (l) { LS.set("jarvis_tv_cur", String(l.id)); toast(`Jarvis starter på ${l.name}`); setTimeout(() => on() && load(), 1500); }
 }
 
 async function click(e) {
