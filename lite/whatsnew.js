@@ -3,8 +3,10 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
-  { id: 25, v: "v465", title: "3D-modellerne lever", text: "Skriv \"få den til at løbe\", så løber hunden på pladen. Frys den midt i springet, og print den sådan. Eller sig \"gør den leddelt\", så kan den vrikkes efter printet.", go: "print3d" },
-  { id: 24, v: "v464", title: "3D ud fra billeder og nettet", text: "Tag billeder af en ting, så bygger Jarvis den i 3D. Eller skriv \"lav en holder til min iPhone 16 Pro\", så finder han selv målene på nettet. Spørg også, om printet kan holde til vægten.", go: "print3d" },
+  { id: 27, v: "v466", title: "3D-modellerne lever", text: "Skriv \"få den til at løbe\", så løber hunden på pladen. Frys den midt i springet, og print den sådan. Eller sig \"gør den leddelt\", så kan den vrikkes efter printet.", go: "print3d" },
+  { id: 26, v: "v466", title: "3D ud fra billeder og nettet", text: "Tag billeder af en ting, så bygger Jarvis den i 3D. Eller skriv \"lav en holder til min iPhone 16 Pro\", så finder han selv målene på nettet. Spørg også, om printet kan holde til vægten.", go: "print3d" },
+  { id: 25, v: "v465", title: "Labs: skriv med Jarvis, mens du bygger", text: "En chat svæver over 3D-modellen. Skriv, tal eller vis et billede, og se ændringen med det samme. Flyt den, fold den sammen, eller fjern den. Og drej delene med ringene i 3D.", go: "lab" },
+  { id: 24, v: "v464", title: "Labs: ret direkte i 3D", text: "Tryk på en del, og ret den med skydere, eller træk i pilene i 3D. Naboerne følger med, og du kan skrive ændringen, mens modellen bliver stående.", go: "lab" },
   { id: 23, v: "v458", title: "Labs: Jarvis undersøger, før han bygger", text: "Bed om en udstødning, en pumpe eller noget helt andet. Jarvis slår op, hvordan tingen er bygget, bygger den af rigtige dele, viser kilderne, tegner emneliste, opskæring og samletrin og husker den til næste gang.", go: "lab" },
   { id: 22, v: "v456", title: "Webstudie: lav din egen hjemmeside", text: "Fortæl, hvad du laver, og vælg et udseende. Jarvis skriver teksterne, og du retter ved at trykke på siden. Sæt webshop, booking eller prisberegner på, eller lav apps, spil og programmer. Ligger øverst under Mere.", go: "code" },
   { id: 21, v: "v455", title: "Projekter samler alt, også med andre", text: "Læg tegninger, 3D-modeller, beregninger, regninger, dokumenter og filer i et projekt, del det op i mapper, og hold et budget. Start fra en skabelon som Boligkøb, eller fra et tomt projekt. Tilføj dem, du vil have med, så ser og retter I præcis det samme.", go: "chat" },
