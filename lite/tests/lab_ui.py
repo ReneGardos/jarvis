@@ -1,10 +1,12 @@
-"""Browsertest: Engineering Lab på computer, iPad og telefon – med rigtig 3D (WebGL i software) og falsk AI.
+"""Browsertest: Jarvis Labs (ingeniørafdelingen) på computer, iPad og telefon – med rigtig 3D (WebGL i software) og falsk AI.
 
   1. Chat: "I want to design a mechanical gearbox." → siden åbner og spørger om de manglende tal → gearkassen konstrueres.
   2. 3D: samlingen vises, en del vælges, skilles ad på tidslinjen og samles igen, snit, mål, hologram/CAD, gearet kører.
   3. Ret et mål og ret med ord → ny revision; fortryd; umuligt mål afvises, og det gamle bliver stående.
   4. Tegninger (samling, snit, eksploderet, del), beregninger, simulering, stykliste og samlevejledning.
   5. Filer: STEP, PDF, Excel og hele projektet som ZIP. Projektfilen åbnes igen.
+  7. Egen afdeling: Jarvis' top og bundlinje er væk, egen bundmenu, egen del i værktøjsmenuen, levende model og 3D-billeder på forsiden.
+  8. Skydere bygger modellen om, mens man trækker, og giver én revision. 3D-styrke regnes i baggrunden. Optimering finder en lettere udgave.
   6. Godkendelse kræver et navn. AI-specialisten får de beregnede tal. Fri konstruktion fra AI bliver renset og vist.
 Kør:  python lite/tests/lab_ui.py [mappe-til-skærmbilleder] [computer|ipad|telefon]
 """
@@ -32,7 +34,7 @@ async def run(p, name, viewport, touch):
     async def chat(route):
         m = json.loads(route.request.post_data or "{}").get("messages", []); s = str(m[0].get("content")) if m else ""; out = '{"memories":[]}'
         if "Beskriv genstanden som en samling af dele" in s: ai.append("fri"); out = json.dumps(BAENK, ensure_ascii=False)
-        elif "Engineering Lab. Dit område" in s: ai.append(s); out = "Lejerne har stor reserve. Det svageste er fladetrykket på tænderne."
+        elif "Jarvis Labs. Dit område" in s: ai.append(s); out = "Lejerne har stor reserve. Det svageste er fladetrykket på tænderne."
         elif "Du retter parametre" in s: ai.append("ret"); out = '{"patch":{"KA":1.5},"svar":"Stødfaktoren er sat op"}'
         await route.fulfill(status=200, headers={"content-type": "text/event-stream", "access-control-allow-origin": "*"}, body="data: " + json.dumps({"text": out}, ensure_ascii=False) + "\n\ndata: " + json.dumps({"done": {"finish": "stop"}}) + "\n\n")
     await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) and "/api/" not in r.request.url else r.fallback())
@@ -42,7 +44,11 @@ async def run(p, name, viewport, touch):
     await page.goto(BASE + "index.html"); await page.wait_for_selector("[data-tab]", state="attached", timeout=90000)
     await page.evaluate("Promise.all([import('./app.js'), import('./lab-ui.js')]).then(([a, l]) => { window.__go = a.go; window.__lab = l._lab; a.go('chat'); })"); await page.wait_for_selector("#input", timeout=30000)
     press = lambda sel: page.locator(sel).first.tap() if touch else page.locator(sel).first.click()
-    sek = lambda k: press(f".lb-nav [data-sek='{k}']")
+    async def sek(k):   # på telefon og iPad gennem bundmenuens "Alt" og "Hjem", på computer i siden
+        if not touch: return await press(f".lb-nav [data-sek='{k}']")
+        if k == "oversigt": return await press("[data-dock='Hjem']")
+        if k == "ny": return await press("[data-dock='Ny']")
+        await press("[data-dock='Alt']"); await press(f".lb-afd [data-sek='{k}']")
     klar = lambda: page.wait_for_selector("#lb3d[data-klar='1'] canvas", timeout=90000)
     akt = lambda: page.evaluate("import('./core.js').then(({ state }) => { const p = state.lab.find((x) => x.id === state.settings.labAktiv); return { ...p, nu: p.ver[p.cur].param }; })")
     async def shot(n):
@@ -102,8 +108,30 @@ async def run(p, name, viewport, touch):
     await sek("oversigt"); await page.fill("[data-form='nyt'] input", "en havebænk til to personer"); await page.press("[data-form='nyt'] input", "Enter"); await klar(); q = await akt(); assert q["type"] == "fri" and len(q["nu"]["model"]["dele"]) == 2 and await page.get_attribute("#lb3d", "data-dele") == "3", q; await shot("15-fri")
     for t, k in [("Lav et gitterspær med 9 m spænd og 30 graders hældning", "spaer"), ("Konstruer en løftebuk til 800 kg, 3 m bred og 2,8 m høj", "loeftebuk"), ("Design et kabinet på 140 x 90 x 50 mm", "kabinet"), ("byg en stålbjælke IPE240 på 5 m, egenlast 2 kN/m og nyttelast 5 kN/m", "bjaelke")]:
         await page.evaluate("window.__go('chat')"); await page.wait_for_selector("#input"); await page.fill("#input", t); await page.press("#input", "Enter"); await klar(); q = await akt(); assert q["type"] == k, (t, q["type"]); await shot(f"16-{k}"); await sek("tegninger"); await page.wait_for_selector("#lbArk svg", timeout=60000)
-    await sek("oversigt"); assert await page.locator(".lb-liste li").count() == 7; await shot("17-oversigt")
-    smaa = await page.evaluate("[...document.querySelectorAll('.lab button')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.height < 38; }).map((e) => e.textContent.slice(0, 30))"); assert not smaa, smaa
+    await sek("oversigt"); await page.wait_for_function("document.querySelectorAll('.lb-liste li').length === 7", timeout=60000, polling=250)
+    await page.wait_for_selector("#lbHero[data-klar='1'] canvas", timeout=60000); y0 = await page.evaluate("window.__lab.view.V.yaw"); await page.wait_for_timeout(500); assert await page.evaluate("window.__lab.view.V.yaw") != y0
+    await page.wait_for_function("document.querySelectorAll('.lb-mini img').length >= 12", timeout=90000); await shot("17-oversigt"); await page.evaluate("scrollTo(0, 700)"); await shot("18-oversigt-2"); await page.evaluate("scrollTo(0, 0)")
+    # 7 – egen afdeling: Jarvis' egen top og bundlinje er væk, og Labs har sin egen del i menuen
+    assert not await page.locator(".top").is_visible() and not await page.locator("#tabs").is_visible() and await page.locator(".lb-dock").is_visible() == touch
+    if touch: await press("[data-dock='Alt']"); await shot("19-alt"); await press("[data-dock='Ny']"); await page.wait_for_selector(".lb-skab"); await shot("20-ny")
+    else: await sek("ny")
+    # 8 – skyder: modellen bygges om, mens man trækker; én revision, når den slippes
+    await press("[data-g='skabelon'][data-v='konsol']"); await page.fill("[data-form='mangler'] [data-p='F']", "800"); await press("[data-form='mangler'] .prim"); await klar(); await shot("21-konsol")
+    v0 = await page.evaluate("[window.__lab.view.V.s.masse, document.querySelector('#lbLive').textContent]"); sk = page.locator("[data-pl='t']")
+    await sk.evaluate("(e) => { e.value = 20; e.dispatchEvent(new Event('input', { bubbles: true })); }"); await page.wait_for_function("(m) => window.__lab.view.V.s.masse > m * 1.2", arg=v0[0]); assert (await akt())["nu"]["t"] == 15 and await page.inner_text("#lbLive") != v0[1]
+    await sk.evaluate("(e) => e.dispatchEvent(new Event('change', { bubbles: true }))"); q = await akt(); assert q["nu"]["t"] == 20 and len(q["ver"]) == 2, q
+    await press("[data-g='fortryd']"); await klar(); assert (await akt())["nu"]["t"] == 15
+    # 9 – 3D-styrke i baggrunden, tryk på en flade, farvekort
+    await sek("styrke"); await klar(); assert await page.locator(".lb-chip").count() == 2; await shot("22-styrke")
+    b = await page.locator("#lb3d canvas").bounding_box(); await (page.touchscreen.tap if touch else page.mouse.click)(b["x"] + b["width"] * 0.5, b["y"] + b["height"] * 0.42); await page.wait_for_timeout(300); assert await page.locator(".lb-chip").count() in (1, 2, 3)
+    await sek("beregning"); await page.evaluate("import('./lab-styrke.js').then((s) => s.nulstil())"); await sek("styrke"); await klar(); await press("[data-g='st-koer']"); await page.wait_for_selector(".lb-calc", timeout=240000); r = await page.evaluate("import('./lab-styrke.js').then((s) => { const R = s._styrke.S.res; return [R.maksU, R.maksS, R.elementer]; })"); assert 0.6 < r[0] < 0.95 and 36 < r[1] < 65, r; await shot("23-farvekort")
+    await press("[data-g='st-vis'][data-v='flyt']"); await press("[data-g='st-liv']"); await page.wait_for_timeout(500); assert await page.evaluate("window.__lab.view.V.F.uk.value") != await page.evaluate("new Promise((r) => setTimeout(() => r(window.__lab.view.V.F.uk.value), 300))"); await press("[data-g='st-liv']")
+    # 10 – optimering: en lettere eller lovlig udgave, som bliver en revision
+    await sek("optimer"); await press("[data-g='op-koer']"); await page.wait_for_selector(".lb-punkt", timeout=240000); await shot("24-optimering"); await press("[data-g='op-brug'][data-v='0']"); await klar(); q = await akt(); assert len(q["ver"]) == 2 and await page.locator(".lb-vaerst.ok").count() == 1, q
+    for t in ["planetgear", "flange"]: await sek("ny"); await press(f"[data-g='skabelon'][data-v='{t}']"); await press("[data-form='mangler'] .prim"); await klar(); await shot(f"25-{t}")
+    await press("[data-g='ud']"); await page.wait_for_function("document.body.dataset.tab === 'home'"); assert await page.locator(".top").is_visible(); await page.evaluate("document.querySelector(\"#tabs [data-tab=menu]\").click()"); await page.wait_for_selector("#sheet [data-tool='labstyrke']"); await shot("26-menu"); await press("#sheet [data-tool='labopt']"); await page.wait_for_selector("[data-g='op-koer'], .lb-tom")
+    await sek("ny")
+    smaa = await page.evaluate("[...document.querySelectorAll('.lab button')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.height < 38 && !e.closest('.lb-kube') && !e.matches('.lb-greb'); }).map((e) => e.textContent.slice(0, 30))"); assert not smaa, smaa
     assert not errors, errors
     print("ok", name); await browser.close()
 

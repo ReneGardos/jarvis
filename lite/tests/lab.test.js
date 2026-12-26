@@ -84,3 +84,31 @@ test("AI-svar bliver renset: ukendte former, HTML og vanvittige tal kommer ikke 
   const o = O.laesFri('Her: {"navn":"<b>Bænk</b>","dele":[{"form":"kasse","maal":[1e99,-5,"x"],"mat":"kryptonit"},{"form":"script"},{"form":"roer","d":50,"t":900,"h":100}]} tak'); assert.equal(o.dele.length, 2); assert.equal(o.dele[0].mat, "s235"); assert.deepEqual(o.dele[0].maal, [30000, 0.5, 100]); assert.ok(o.dele[1].t < 25); assert.ok(!/[<>]/.test(o.navn)); assert.ok(byg("fri", { model: o }).komp.length === 2); assert.equal(O.laesFri("nej"), null); assert.throws(() => byg("fri", {}), /ingen dele/);
   assert.deepEqual(O.laesRet('{"patch":{"KA":1.5,"ond":1},"svar":"ok"}', "gearkasse").patch, { KA: 1.5 }); assert.equal(rensParam("gearkasse", { P: 9999 }).P, 30); assert.equal(rensFri(null).dele.length, 0); const p = P.nyt("gearkasse", {}); assert.match(O.specialistPrompt(O.SPECIALISTER[2], O.fakta(p, S.gearkasse)), /Find aldrig selv på mål[\s\S]*Tandhjul – fladetryk/);
 });
+
+test("3D-styrke: udkraget bjælke, plade med hul og egensvingning følger teorien", async () => {
+  const G = await import("../lab-geo.js"), { regnDel } = await import("../lab-fem3d.js"), flade = (L, n, o) => L.brep.F.findIndex((f) => f.surf.t === "pl" && G.dot(f.surf.n, n) > 0.99 && Math.abs(G.dot(G.sub(f.surf.o, o), n)) < 1e-6), E = 210000;
+  const B = G.lagLegeme([{ h: 300, ydre: G.rekt(20, 30) }]), r = regnDel(B, { fast: [flade(B, [0, 0, -1], [0, 0, 0])], last: [{ F: flade(B, [0, 0, 1], [0, 0, 300]), kraft: [0, -1000, 0] }], m: { E, rho: 7850 }, maal: 1000, egen: true }), I = (20 * 30 ** 3) / 12, Is = (30 * 20 ** 3) / 12;
+  assert.ok(Math.abs(r.maksU / ((1000 * 300 ** 3) / (3 * E * I)) - 1) < 0.02, `udbøjning ${r.maksU}`); assert.ok(Math.abs(r.hz / ((3.516 / (2 * Math.PI)) * Math.sqrt((E * Is) / (7.85e-9 * 600 * 300 ** 4))) - 1) < 0.02, `Hz ${r.hz}`);
+  const P = G.lagLegeme([{ h: 8, ydre: G.rekt(200, 80), huller: [G.cirkel(10)] }]), h = regnDel(P, { fast: [flade(P, [-1, 0, 0], [-100, 0, 0])], last: [{ F: flade(P, [1, 0, 0], [100, 0, 0]), kraft: [64000, 0, 0] }], m: { E, rho: 7850 }, maal: 9000 }); assert.ok(h.maksS > 240 && h.maksS < 380, `hul ${h.maksS} mod 324`);   // Kt efter Heywood
+  assert.throws(() => regnDel(B, { fast: [], last: [], m: { E } }), /holdes fast/); assert.throws(() => regnDel(B, { fast: [0], last: [], m: { E: null } }), /elasticitetsmodul/);
+});
+test("3D-styrke: groft og fint net er enige på konsollen", async () => {
+  const { job } = await import("../lab-arbejder.js"), { byg, rensParam } = await import("../lab-modeller.js"), G = await import("../lab-geo.js"), p = rensParam("konsol", { t: 10 }), k = byg("konsol", p).komp[0], L = byg("konsol", p).dele.konsol.legemer[0], F = (n, d) => L.brep.F.findIndex((f) => f.surf.t === "pl" && G.ret(k.M, f.surf.n)[1] * n > 0.99 && Math.abs(G.flyt(k.M, k.at, f.surf.o)[1] - d) < 0.01), Mt = [0, 1, 2].map((i) => [0, 1, 2].map((j) => k.M[j][i]));
+  const [a, b] = [3000, 9000].map((maal) => job({ slags: "fem", type: "konsol", param: p, del: "konsol", krav: { fast: [F(-1, 0)], last: [{ F: F(1, 160), kraft: G.ret(Mt, [0, 0, -500]) }], m: { E: 70000, rho: 2700 }, maal } })); assert.ok(Math.abs(a.maksU / b.maksU - 1) < 0.05, `${a.maksU} / ${b.maksU}`); assert.ok(b.maksU > 1.4 && b.maksU < 1.7 && b.maksS > 55 && b.maksS < 80, `${b.maksU} ${b.maksS}`); assert.equal(a.sv.length * 3, a.pos.length);
+});
+test("Optimering: den letteste opfylder alle krav, og kun de frie mål ændres", async () => {
+  const { optimer } = await import("../lab-opt.js"), { byg, rensParam } = await import("../lab-modeller.js");
+  for (const [t, frie] of [["konsol", ["t", "h"]], ["loeftebuk", ["profil", "rb"]], ["bjaelke", ["profil", "mat"]]]) { const p = rensParam(t, {}), r = optimer(t, p, frie), s = byg(t, r.bedste.param); assert.ok(s.regn.every((k) => k.ok !== false), t); assert.ok(r.punkter.filter((q) => q.ok).every((q) => q.m >= r.top[0].masse - 1e-9 || r.bedste.masse >= q.m)); for (const k of Object.keys(p)) if (!frie.includes(k)) assert.equal(r.bedste.param[k], p[k], `${t}.${k}`); if (r.nu.ok) assert.ok(r.bedste.masse <= r.nu.masse + 1e-9); }
+  assert.throws(() => optimer("flange", {}, ["DN"]), /ingen styrkekrav/);
+});
+test("Planetgear: tandtal går op, momentet passer, og tænderne går fri hele vejen rundt", async () => {
+  const { byg, planetTal } = await import("../lab-modeller.js"), { kollisioner } = await import("../lab-skil.js"), G = await import("../lab-geo.js");
+  for (let i = 3; i <= 8; i += 0.5) { let z; try { z = planetTal(i); } catch { continue; } assert.equal(z.zr, z.zs + 2 * z.zp); assert.equal((z.zs + z.zr) % 3, 0); assert.ok(Math.abs(z.i - i) < 0.35, `${i} → ${z.i}`); }
+  const s = byg("planetgear", {}), vinkler = [0.05, 0.31, 1.7]; assert.equal(s.komp.filter((k) => /planethjul/i.test(k.navn)).length, 3);
+  for (const v of vinkler) { const d = { ...s, komp: s.komp.map((k) => { let M = k.M, at = [...k.at]; for (const w of k.dreje || []) { const R = G.drejOm([0, 1, 0], v * w.v), q = G.ret(R, at.map((x, j) => x - w.o[j])); M = G.gange(R, M); at = q.map((x, j) => x + w.o[j]); } return { ...k, M, at }; }) }; assert.deepEqual(kollisioner(d), [], `vinkel ${v}`); }
+});
+test("Labs: egen del i menuen, også i en menu brugeren selv har indrettet", async () => {
+  const { pinLabs, applyLayout } = await import("../menu-layout.js"), T = ["lab", "labny", "labstyrke", "labopt", "labtegn", "labregn", "labmat", "labhold"], std = [{ cat: "Web og apps", items: [{ tool: "code" }] }, { cat: "Jarvis Labs", items: T.map((tool) => ({ tool })) }, { cat: "Byggeri og bolig", items: [{ tool: "tegning" }] }], lay = { order: { "Byggeri og bolig": ["lab", "tegning"] }, hidden: ["lab"], catOrder: ["Web og apps", "Byggeri og bolig"] };
+  assert.equal(pinLabs(lay), true); assert.equal(pinLabs(lay), false); const ud = applyLayout(std, lay); assert.deepEqual(ud.map((c) => c.cat), ["Web og apps", "Jarvis Labs", "Byggeri og bolig"]); assert.deepEqual(ud[1].items.map((i) => i.tool), T);
+  const { serverAccess } = await import("../core.js"); for (const t of T) assert.equal(serverAccess(t, { role: "bruger", features: [] }), serverAccess("tegning", { role: "bruger", features: [] }), t);
+});

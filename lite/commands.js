@@ -9,7 +9,7 @@
 
 const VIEWS = {
   dag: "dag", "min dag": "dag", "din dag": "dag", dagen: "dag", hjem: "home", forside: "home", overblik: "home", chat: "chat", samtale: "chat", opgaver: "tasks", opgave: "tasks",
-  "engineering lab": "lab", ingeniørlab: "lab", tegning: "tegning", tegninger: "tegning", cad: "tegning", kode: "code", kodeværksted: "code", webstudie: "code", webstudiet: "code", hjemmeside: "code", hjemmesider: "code", viden: "know",
+  "engineering lab": "lab", ingeniørlab: "lab", "jarvis labs": "lab", labs: "lab", ingeniørafdelingen: "lab", ingeniørafdeling: "lab", tegning: "tegning", tegninger: "tegning", cad: "tegning", kode: "code", kodeværksted: "code", webstudie: "code", webstudiet: "code", hjemmeside: "code", hjemmesider: "code", viden: "know",
   vidensbase: "know", firma: "firma", administration: "firma", agenter: "agents", agent: "agents", konto: "account",
   seo: "seo", "seo-tjek": "seo", billeder: "images", billedredigering: "images", billedstudie: "images", fotos: "images", møde: "meeting", møder: "meeting", genveje: "shortcuts", stemme: "voice", tale: "voice",
   telefon: "telefon", telefonen: "telefon", "call center": "telefon", callcenter: "telefon", ringeliste: "telefon",

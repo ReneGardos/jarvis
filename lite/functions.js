@@ -274,9 +274,18 @@ export const CHAT_FUNCTIONS = [
   { cat: "Job og ansøgninger", id: "job_market", kind: "ask", icon: "trend", label: "Jobmarkedet", sub: "Efterspørgsel, løn og hvor", text: "Undersøg jobmarkedet for " },
   { cat: "Job og ansøgninger", id: "ansog_write", kind: "ask", icon: "edit", label: "Skriv ansøgning", sub: "Job, fond, uddannelse, bolig", text: "Skriv en ansøgning til " },
 
+  // Jarvis Labs – ingeniørafdelingen
+  { cat: "Jarvis Labs", id: "lab", kind: "view", icon: "cube", label: "Jarvis Labs", sub: "Din ingeniørafdeling: projekter, 3D og beregning", perm: "tegning" },
+  { cat: "Jarvis Labs", id: "labny", kind: "view", icon: "plus", label: "Ny konstruktion", sub: "Gear, stål, spær, konsol, flange, kabinet", perm: "tegning" },
+  { cat: "Jarvis Labs", id: "labstyrke", kind: "view", icon: "bolt", label: "3D-styrke", sub: "Farvekort over spænding i en del", perm: "tegning" },
+  { cat: "Jarvis Labs", id: "labopt", kind: "view", icon: "spark", label: "Optimering", sub: "Find den letteste, der holder", perm: "tegning" },
+  { cat: "Jarvis Labs", id: "labtegn", kind: "view", icon: "ruler", label: "Tekniske tegninger", sub: "Samling, snit og dele i målestok", perm: "tegning" },
+  { cat: "Jarvis Labs", id: "labregn", kind: "view", icon: "chart", label: "Regnelab", sub: "Bjælke, bolt, svejsning, rør, kabel", perm: "tegning" },
+  { cat: "Jarvis Labs", id: "labmat", kind: "view", icon: "layers", label: "Materialelab", sub: "Styrke, vægt og kilder", perm: "tegning" },
+  { cat: "Jarvis Labs", id: "labhold", kind: "view", icon: "people", label: "Ingeniørholdet", sub: "Spørg en specialist om projektet", perm: "tegning" },
+
   // Byggeri
   { cat: "Byggeri", id: "drawing", kind: "ask", icon: "cube", label: "Plantegning", sub: "Tegnes i chatten", text: "Tegn et hus på ", perm: "tegning" },
-  { cat: "Byggeri", id: "lab", kind: "view", icon: "gear", label: "Engineering Lab", sub: "Gear, stål, spær, løftebuk: 3D, beregning og tegninger", perm: "tegning" },
   { cat: "Byggeri", id: "tegning", kind: "view", icon: "cube", label: "CAD-tegning", sub: "2D, 3D, DXF, IFC", perm: "tegning" },
   { cat: "Byggeri", id: "print3d", kind: "view", icon: "box", label: "3D-print", sub: "Foto → model, STL" },
   { cat: "Byggeri", id: "know", kind: "view", icon: "book", label: "Viden", sub: "BR18 og dine dokumenter", perm: "know" },
