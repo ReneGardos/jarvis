@@ -14,7 +14,8 @@ from dataclasses import dataclass
 
 from app.engineering import agents as A
 from app.engineering import diagnose as D
-from app.engineering import domains, identify, knowledge, safety, sourcing
+from app.engineering import geometry as G
+from app.engineering import domains, identify, knowledge, plate, safety, sourcing
 
 FIX = re.compile(r"virker ikke|fungerer ikke|defekt|ødelagt|gået i stykker|i stykker|knæk|revne|utæt|drypper|lækker|reparer|fejl|larm|støj|brumm|bank|ryst|vibrer|lugter|"
                  r"starter ikke|tænder ikke|lader ikke|blinker|sidder fast|overophed|bliver varm|not working|broken|noise|leak|repair|fault|error", re.I)
@@ -34,15 +35,20 @@ class Step:
 
 STEPS = {s.key: s for s in [
     Step("vision", "vision", "Ser på billederne", 70, 20),
+    Step("plate", "vision", "Læser typeskiltet tæt på", 35, 10),
     Step("identify", "identify", "Genkender tingen", 10, 3),
     Step("recall", "knowledge", "Tjekker, hvad jeg ved i forvejen", 10, 3),
     Step("research", "documentation", "Finder manualer og dokumentation", 80, 25),
     Step("components", "components", "Beskriver delene", 75, 20),
     Step("system", "mechanical", "Forklarer, hvordan den virker", 60, 15),
     Step("verify", "verification", "Efterprøver mod kilderne", 50, 12),
+    Step("geometry", "cad", "Finder mål og tegner model", 60, 12),
     Step("repair", "repair", "Leder efter mulige fejl", 70, 15),
+    Step("answer", "knowledge", "Svarer på dit spørgsmål", 40, 10),
     Step("store", "knowledge", "Gemmer og forbinder viden", 30, 8),
 ]}
+# Trin, der ikke bygger på hinanden, kører samtidig, så svaret kommer hurtigere
+TOGETHER = {"components": ("repair",), "system": ("verify", "geometry")}
 
 
 @dataclass
@@ -55,14 +61,15 @@ class Deps:
     store: Callable[[dict], Awaitable[dict]]                              # hele tilstanden → {"object_id", "new", "reinforced", …}
     save: Callable[[dict, str], Awaitable[None]]                          # tilstand og status gemmes efter hvert trin
     cancelled: Callable[[], Awaitable[bool]]
+    zoom: Callable[[list[dict]], Awaitable[list[str]]] | None = None      # [{"id", "box"}] → rå aflæsninger af de udklippede typeskilte
 
 
 def new_state(*, question: str = "", images: list[int] | None = None, files: list[int] | None = None, codes: list[str] | None = None, user: dict | None = None,
               mode: str = "full", transcript: str = "") -> dict:
     return {"question": question[:2000], "transcript": transcript[:4000], "images": images or [], "files": files or [], "codes": (codes or [])[:5],
             "user": {k: str(v)[:120] for k, v in (user or {}).items() if v}, "mode": mode if mode in MODES else "full",
-            "observations": [], "identity": {}, "known": {}, "sources": [], "providers": [], "parts": [], "facts": [], "system": {}, "summary": "", "unknown": [],
-            "diagnosis": None, "stored": {}, "notes": [], "steps": {}}
+            "observations": [], "plates": [], "first": {}, "answer": None, "identity": {}, "known": {}, "sources": [], "providers": [], "parts": [], "facts": [], "system": {}, "summary": "", "unknown": [],
+            "geometry": None, "diagnosis": None, "stored": {}, "notes": [], "steps": {}}
 
 
 def wants_repair(state: dict) -> bool:
@@ -71,17 +78,19 @@ def wants_repair(state: dict) -> bool:
 
 def plan_steps(state: dict) -> list[str]:
     """Hvilke agenter er der brug for? Kaldes igen efter hvert trin, fordi genkendelsen afgør resten. Ren funktion."""
-    out = (["vision"] if state["images"] else []) + ["identify", "recall"]
+    out = (["vision"] if state["images"] else []) + (["plate"] if plate.boxes(state["observations"], state["images"]) else []) + ["identify", "recall"]
     ident = state["identity"]
     if ident and not identify.can_continue(ident) and not state["files"]:
         return out
     known = state["known"]
     enough = known.get("documented", 0) >= KNOWN_ENOUGH and known.get("age_days", 999) <= FRESH_DAYS
     if state["mode"] == "full":
-        if not enough or state["files"]:
-            out += ["research", "components", "system", "verify"]
+        if not enough or state["files"] or not (known.get("system") or {}).get("geometry"):
+            out += ["research", "components", "system", "verify", "geometry"]
         if wants_repair(state):
             out.append("repair")
+        elif len(state["question"].strip()) >= 5:
+            out.append("answer")
     return [*out, "store"]
 
 
@@ -119,7 +128,8 @@ async def run(state: dict, d: Deps, budget_s: float = 240.0) -> str:
         todo = [k for k in plan_steps(state) if k not in state["steps"]]
         if not todo:
             break
-        k = todo[0]
+        batch = [todo[0], *(x for x in TOGETHER.get(todo[0], ()) if x in todo)]
+        k = batch[0]
         step = STEPS[k]
         if await d.cancelled():
             await d.save(state, "cancelled")
@@ -127,6 +137,9 @@ async def run(state: dict, d: Deps, budget_s: float = 240.0) -> str:
         if left() < step.needs:
             await d.save(state, "paused")
             return "paused"
+        if len(batch) > 1:
+            await _together(state, d, batch, left)
+            continue
         state["steps"][k] = {"status": "running"}
         await d.save(state, "running")
         s0 = time.monotonic()
@@ -147,6 +160,31 @@ async def run(state: dict, d: Deps, budget_s: float = 240.0) -> str:
     return status
 
 
+async def _together(state: dict, d: Deps, keys: list[str], left) -> None:
+    """Kører trin samtidig. Kun denne funktion gemmer, så to trin aldrig skriver oven i hinanden. En fejl i det ene stopper ikke det andet."""
+    t = {k: min(STEPS[k].seconds, max(3.0, left())) for k in keys}
+    for k in keys:
+        state["steps"][k] = {"status": "running"}
+    await d.save(state, "running")
+
+    async def one(k):
+        s0 = time.monotonic()
+        try:
+            r = {"status": "done", "note": await asyncio.wait_for(_RUN[k](state, d, t[k]), timeout=t[k]) or ""}
+        except Exception as e:  # noqa: BLE001
+            r = {"status": "failed", "note": "tog for lang tid" if isinstance(e, asyncio.TimeoutError) else str(e)[:200] or type(e).__name__}
+        return k, {**r, "ms": int(1000 * (time.monotonic() - s0))}
+    tasks = [asyncio.ensure_future(one(k)) for k in keys]
+    try:
+        for x in asyncio.as_completed(tasks):
+            k, r = await x
+            state["steps"][k] = r
+            await d.save(state, "running")
+    finally:
+        for x in tasks:
+            x.cancel()
+
+
 def _has_words(state: dict) -> bool:
     return bool(state["user"].get("model") or state["user"].get("type") or state["files"])
 
@@ -157,13 +195,26 @@ async def _vision(st: dict, d: Deps, t: float) -> str:
     if not obs:
         raise RuntimeError("Billederne kunne ikke aflæses")
     st["observations"] = obs
+    st["plates"] = []
+    risky = [r for r in safety.risks_for(obs[0]["type"], st["question"]) if r in safety.PRO]
+    st["first"] = {"text": obs[0]["short"], "answer": "" if risky else obs[0]["answer"]}      # farligt område: ingen hurtige råd, før kilderne er læst
     n = sum(len(o["read"]) for o in obs)
     k = len(st["images"])
     return f"{k} {'billede' if k == 1 else 'billeder'}, {n} {'tekst' if n == 1 else 'tekster'} læst"
 
 
+async def _plate(st: dict, d: Deps, t: float) -> str:
+    if not d.zoom:
+        return ""
+    st["plates"] = [p for p in map(plate.parse, await d.zoom(plate.boxes(st["observations"], st["images"]))) if p]
+    if not st["plates"]:
+        raise RuntimeError("Skiltet kunne ikke læses tæt på")
+    return f"{sum(len(p['lines']) for p in st['plates'])} linjer læst forstørret"
+
+
 async def _identify(st: dict, d: Deps, t: float) -> str:
-    st["identity"] = identify.combine(st["observations"], {**st["user"], "question": st["question"]}, st["codes"])
+    obs, note = plate.merge(st["observations"], st.get("plates", []))
+    st["identity"] = identify.combine(obs, {**st["user"], "question": st["question"]}, st["codes"], plate=note)
     return f"{st['identity']['name']} – {st['identity']['status_label'].lower()}"
 
 
@@ -278,6 +329,14 @@ async def _verify(st: dict, d: Deps, t: float) -> str:
     return f"{sum(v is True for v in ans.values())} bekræftet, {bad} afvist af {len(ans)}"
 
 
+async def _geometry(st: dict, d: Deps, t: float) -> str:
+    ident, src = st["identity"], st["sources"]
+    got = await _ask_twice(d, "cad", lambda b: G.messages(ident, st["parts"], sources_text(src, ident, b)), lambda x: G.parse(x, src, st["parts"]))
+    st["geometry"] = G.keep_user((st["known"].get("system") or {}).get("geometry"), got)
+    n = sum(v["status"] != "user" for v in st["geometry"]["dims"].values())
+    return f"{n} mål med kilde" + ("" if st["geometry"]["complete"] else ". Der mangler mål til en tegning")
+
+
 async def _repair(st: dict, d: Deps, t: float) -> str:
     ident, src = st["identity"], st["sources"] or st["known"].get("sources", [])
     symptom = " ".join(x for x in (st["question"], st["transcript"]) if x) or "Synlige skader på billederne"
@@ -289,20 +348,37 @@ async def _repair(st: dict, d: Deps, t: float) -> str:
     return f"{len(got['causes'])} mulige årsager"
 
 
+async def _answer(st: dict, d: Deps, t: float) -> str:
+    facts = [*plate.facts(st["identity"]), *(st["facts"] or st["known"].get("facts", []))]
+    order = sorted(facts, key=lambda f: -knowledge.rank(f["status"]))[:40]
+    lines = [knowledge.fact_line(f, f.get("component", "")) for f in order]
+    if st["summary"]:
+        lines.insert(0, f"Om tingen: {st['summary']}")
+    if st["system"].get("explanation"):
+        lines.append(f"Virkemåde (AI-forklaring): {st['system']['explanation'][:1800]}")
+    got = A.parse_answer(await d.ask(A.answer_messages(st["identity"], lines, st["question"]), "knowledge"), lines)
+    if not got:
+        raise RuntimeError("Svaret kunne ikke læses")
+    st["answer"] = got
+    return f"Bygger på {len(got['lines'])} oplysninger"
+
+
 async def _store(st: dict, d: Deps, t: float) -> str:
+    have = {(f["kind"], f["name"].lower()) for f in st["facts"] if not f["component"]}
+    st["facts"] += [f for f in plate.facts(st["identity"]) if (f["kind"], f["name"].lower()) not in have]
     st["stored"] = await d.store(st) or {}
     s = st["stored"]
     bits = [f"{s.get(k, 0)} {w}" for k, w in (("new", "nye"), ("reinforced", "bekræftet igen"), ("superseded", "opdateret"), ("conflicts", "uenige")) if s.get(k)]
     return ", ".join(bits) or "Gemt"
 
 
-_RUN = {"vision": _vision, "identify": _identify, "recall": _recall, "research": _research, "components": _components, "system": _system, "verify": _verify,
+_RUN = {"vision": _vision, "plate": _plate, "answer": _answer, "geometry": _geometry, "identify": _identify, "recall": _recall, "research": _research, "components": _components, "system": _system, "verify": _verify,
         "repair": _repair, "store": _store}
 
 
 def public(state: dict) -> dict:
     """Tilstanden uden kildernes fulde tekst (den er lang og ligger i vidensbasen)."""
-    out = {k: v for k, v in state.items() if k not in ("known", "observations")}
+    out = {k: v for k, v in state.items() if k not in ("known", "observations", "plates")}
     out["sources"] = [{k: v for k, v in s.items() if k not in ("content", "meta", "corroborated_by", "also_found_in")} | {"fetched": bool(s.get("content"))} for s in state["sources"]]
     out["known"] = {k: state["known"].get(k) for k in ("object_id", "documented", "age_days")} | {"history": len(state["known"].get("history", []))}
     out["steps"] = progress(state)
