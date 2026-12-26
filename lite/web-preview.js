@@ -177,6 +177,23 @@ export function buildDoc(files, entry = "index.html", { transform = null, store 
   return { html, entry: page, warnings };
 }
 
+/** Filerne, som de skal ligge på nettet. Forhåndsvisningen finder selv pakker som "three"; en rigtig browser skal have en
+ *  liste over dem (import map), ellers starter spil og apps med pakker aldrig. Projekter med package.json bygges af Vercel og røres ikke. */
+export function publishFiles(files) {
+  if (files["package.json"] != null) return files;
+  const bare = (code) => [...String(code).matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])([@a-z][\w.@/-]*)\1/g)].map((m) => m[2]).filter((s) => !/^(https?|data|blob):/.test(s) && !s.startsWith(APP_PREFIX));
+  const names = new Set(Object.keys(files).filter((k) => /\.m?js$/i.test(k) && !/^(api|node_modules)\//.test(k) && !/(^|\/)sw\.js$/.test(k)).flatMap((k) => bare(files[k]))), out = { ...files };
+  for (const k of Object.keys(files).filter((x) => /\.html?$/i.test(x))) {
+    const h = String(files[k]), inline = [...h.matchAll(/<script\b[^>]*type=["']?module[^>]*>([\s\S]*?)<\/script>/gi)].flatMap((m) => bare(m[1])), all = [...new Set([...names, ...inline])].sort();
+    if (!all.length || !/<script\b[^>]*type=["']?module/i.test(h) || /type=["']?importmap/i.test(h)) continue;
+    const map = `<script type="importmap">${JSON.stringify({ imports: Object.fromEntries(all.map((n) => [n, `https://esm.sh/${n}`])) })}</script>`, at = /<head\b[^>]*>/i.exec(h);
+    out[k] = at ? h.slice(0, at.index + at[0].length) + "\n  " + map + h.slice(at.index + at[0].length) : map + h;
+  }
+  return out;
+}
+/** Filer, en almindelig browser ikke kan læse direkte (React/TypeScript). */
+export const needsBuild = (files) => Object.keys(files).filter((k) => /\.(jsx|tsx|ts)$/i.test(k) && !/\.d\.ts$/.test(k));
+
 /** Hvilken side skal et internt link åbne? (relativt til den viste side) */
 export function navTarget(files, from, href) {
   const clean = String(href).split("#")[0].split("?")[0];

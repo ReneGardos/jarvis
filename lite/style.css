@@ -7588,3 +7588,7 @@ details.bk-case.bk-tab { opacity: .92; }
 .tjek-sig { margin: 8px 0; font-size: 13.5px; } .tjek-sig ul { margin: 6px 0; padding-left: 18px; }
 .tjek-next { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .tjek-next .chip { font-size: 13px; white-space: normal; max-width: none; text-align: left; height: auto; line-height: 1.35; padding-top: 7px; padding-bottom: 7px; overflow: visible; text-overflow: clip; }
+
+/* Webstudie: link med ét tryk */
+.wlink { display: grid; gap: 12px; padding: 16px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); background: color-mix(in srgb, var(--accent) 9%, var(--panel)); } .wlink h4 { margin: 0; font-size: 18px; } .wlink p { margin: 0; } .wlink-url { font-weight: 600; overflow-wrap: anywhere; color: var(--accent-ink, var(--accent)); } .wlink-qr { display: flex; align-items: center; gap: 14px; } .wlink-qr svg { flex: none; width: 116px; height: 116px; background: #fff; border-radius: 10px; padding: 6px; box-sizing: border-box; } .wlink-row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; } .wlink .btn { min-height: 44px; }
+.wlink-more { margin: 16px 0; } .wlink-more > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; } .wlink-more > summary::before { content: "›"; margin-right: 8px; transition: transform .2s; } .wlink-more[open] > summary::before { transform: rotate(90deg); }

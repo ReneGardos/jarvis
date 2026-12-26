@@ -1,5 +1,11 @@
 # Changelog
 
+## App v465 – Del en hjemmeside, app eller et spil med et link
+- **Udgiv → "Lav linket":** siden ligger med det samme på Jarvis-serveren på `/s/navn/`, uden GitHub-nøgle. Kopiér, del eller scan QR-koden. Opdateres eller lukkes med ét tryk.
+- **Lukket boks:** hvert svar har `Content-Security-Policy: sandbox` uden `allow-same-origin`, så koden på siden ikke kan nå Jarvis eller dit login. Derfor husker programmer ikke noget på linket; det gør de, når de udgives på GitHub.
+- **Rettet:** projekter med pakker (fx 3D-spillet med `three`) virkede i Webstudiet, men ville være døde, når de blev udgivet. Nu får siden en import map.
+- API: `/api/weblinks` (kun ejer) og offentlig `GET /s/{navn}/…`. Ingen migration.
+
 ## App v464 – Jarvis Labs: ret direkte, mens du står i 3D
 - **Tryk på en del og ret den:** skydere og felter til alle mål, materiale, navn, antal og placering. Modellen bygges om, mens du trækker.
 - **Træk i 3D:** pile flytter delen, klodser gør den større. Naboerne følger med, så bordpladen løftes, når benene bliver længere.
