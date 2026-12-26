@@ -12,6 +12,9 @@ def pack(meta, jpg=b""):
     return struct.pack(">I", len(h)) + h + jpg
 
 
+HOOKS = {}                    # sti → funktion(h[, body]) – bruges af enhedstesten
+
+
 class State:
     def __init__(self):
         self.lock = threading.RLock()
@@ -53,6 +56,8 @@ def make(st: State):
             u = urlsplit(self.path)
             if self.headers.get("Upgrade", "").lower() == "websocket":
                 return self.ws(u) if st.ws_ok else self.out(403, {"detail": "nej"})
+            if u.path in HOOKS:
+                return HOOKS[u.path](self)
             if not u.path.startswith("/api/"):
                 f = LITE / (u.path.lstrip("/") or "index.html")
                 if not f.is_file():
@@ -66,6 +71,8 @@ def make(st: State):
         def do_POST(self):
             u = urlsplit(self.path)
             b = self.body()
+            if u.path in HOOKS:
+                return HOOKS[u.path](self, json.loads(b))
             if u.path.startswith("/api/remote/device/"):
                 return self.device_http(int(u.path.split("/")[-1]), b)
             self.api("POST", u, json.loads(b or b"{}"))

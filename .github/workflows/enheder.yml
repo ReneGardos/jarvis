@@ -28,12 +28,11 @@ jobs:
         with: { python-version: "3.12" }
       - name: Start simulatoren
         run: |
-          pip install -q pillow
-          sudo safaridriver --enable
+          pip install -q pillow "./mac[screen]"
           U=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for r in sorted(d) if 'iOS-18' in r for x in d[r] if x['name'].startswith('${{ matrix.kind }}')][-1])")
           echo "IOS_UDID=$U" >> "$GITHUB_ENV"
           xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b
-          open -a Simulator; sleep 10; xcrun simctl openurl "$U" https://example.com; sleep 25
+          open -a Simulator; sleep 10; sleep 15
       - run: python lite/tests/styring_device.py ios ${{ matrix.kind }}
         env: { SHOTS: /tmp/enheder }
       - uses: actions/upload-artifact@v4

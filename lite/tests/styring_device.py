@@ -1,6 +1,6 @@
 """Styring på RIGTIGE telefon- og tabletbrowsere mod en testserver med en tegnet skærm.
 
-  python lite/tests/styring_device.py ios "iPhone"      Safari i Apples simulator (macOS, safaridriver)
+  python lite/tests/styring_device.py ios "iPhone"      Safari i Apples simulator (macOS)
   python lite/tests/styring_device.py ios "iPad"
   python lite/tests/styring_device.py android           Chrome på en Android-emulator (adb), rigtige tryk med `adb shell input`
   python lite/tests/styring_device.py chromium          hurtig lokal prøve i iPhone- og iPad-størrelse
@@ -68,7 +68,7 @@ def scenario(d, base, name, want):
     global DEV
     DEV = d
     d.open(base + "/manifest.webmanifest"); d.js(INIT % base); d.open(base + "/index.html#computer")
-    d.js("window.__e=[];for(const t of ['touchstart','touchend','pointerdown','pointerup','pointercancel','click'])addEventListener(t,e=>{const p=e.touches?.[0]||e;__e.push(t+':'+(e.target.dataset?.cc||e.target.id||e.target.className||e.target.tagName)+'@'+Math.round(p.clientX)+','+Math.round(p.clientY));if(__e.length>40)__e.shift()},true);window.__f=[];addEventListener('error',e=>__f.push(e.message));addEventListener('unhandledrejection',e=>__f.push(String(e.reason)))")
+    d.js("window.__e=window.__e||[];if(!__e.length&&!window.__kal)for(const t of ['touchstart','touchend','pointerdown','pointerup','pointercancel','click'])addEventListener(t,e=>{const p=e.touches?.[0]||e;__e.push(t+':'+(e.target.dataset?.cc||e.target.id||e.target.className||e.target.tagName)+'@'+Math.round(p.clientX)+','+Math.round(p.clientY));if(__e.length>40)__e.shift()},true);window.__f=[];addEventListener('error',e=>__f.push(e.message));addEventListener('unhandledrejection',e=>__f.push(String(e.reason)))")
     until(lambda: d.js("return !!document.querySelector('.sty-pick button')"), "siden åbner", 90)
     vis = lambda s: d.js(f"const e=document.querySelector({json.dumps(s)});return !!e&&e.getBoundingClientRect().height>0")  # noqa: E731
     until(lambda: vis("[data-cc=live]"), "knappen Vis skærmen")
@@ -120,66 +120,81 @@ class Base:
         self.swipe(self.js(CANVAS % (x0, y0)), self.js(CANVAS % (x1, y1)))
 
 
+SHIM = """<script>window.__e=[];for(const t of ['pointerdown','pointerup','pointercancel','click'])addEventListener(t,e=>{__e.push([t,e.clientX,e.clientY,e.target.dataset?.cc||e.target.id||e.target.tagName]);if(__e.length>60)__e.shift()},true);
+(function loop(){fetch('/__cmd').then(r=>r.json()).then(async c=>{if(!c.id)return;let v;try{v=Function(c.js)()}catch(e){v={__err:String(e)}}await fetch('/__res',{method:'POST',body:JSON.stringify({id:c.id,v:v===undefined?null:v})})}).catch(()=>new Promise(r=>setTimeout(r,500))).then(loop)})()</script>"""
+
+
 class Ios(Base):
-    """Rigtig Safari i simulatoren gennem Apples safaridriver (W3C WebDriver)."""
+    """Rigtig Safari i Apples simulator, uden automatisering i browseren: rigtige klik på simulatorens vindue (= en finger), og siden svarer selv på spørgsmål."""
 
-    def __init__(self, kind):
-        self.p = subprocess.Popen(["safaridriver", "-p", "4723"])
-        until(lambda: self.call("GET", "/status", None, 5) is not None, "safaridriver", 60)
-        caps = {"browserName": "Safari", "platformName": "iOS", "safari:useSimulator": True, "safari:deviceType": kind}
-        if os.environ.get("IOS_UDID"):
-            caps["safari:deviceUDID"] = os.environ["IOS_UDID"]
-        for n in range(3):
-            try:
-                r = self.call("POST", "/session", {"capabilities": {"alwaysMatch": caps}}, 400); break
-            except RuntimeError as e:
-                print("forsøg", n + 1, e)
-                if n == 2: raise
-                subprocess.run(["xcrun", "simctl", "launch", "booted", "com.apple.mobilesafari"]); time.sleep(20)
-        self.s = "/session/" + r["sessionId"]; print("enhed:", {k: v for k, v in r["capabilities"].items() if "safari" in k or "Version" in k})
-        self.call("POST", self.s + "/timeouts", {"script": 30000, "pageLoad": 120000})
+    def __init__(self, base):
+        import queue
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "mac"))
+        from jarvis_mac.desk import desk
+        self.d, self.base, self.q, self.res, self.n, self.k = desk(), base, queue.Queue(), {}, 0, None
+        self.u = os.environ["IOS_UDID"]
+        me = self
 
-    def call(self, m, path, body=None, t=150):
-        r = urllib.request.Request("http://localhost:4723" + path, method=m, data=json.dumps(body).encode() if body is not None else None, headers={"Content-Type": "application/json"})
-        try:
-            with urllib.request.urlopen(r, timeout=t) as x:
-                return json.loads(x.read())["value"]
-        except urllib.error.HTTPError as e:
-            raise RuntimeError(e.read()[:500]) from None
+        def cmd(h):
+            try: c = me.q.get(timeout=4)
+            except queue.Empty: c = {}
+            h.out(200, c)
+        F.HOOKS["/__cmd"] = cmd
+        F.HOOKS["/__kal"] = lambda h: h.out(200, b"<!doctype html><meta name=viewport content='width=device-width,initial-scale=1,viewport-fit=cover'><body style='margin:0;height:100dvh;background:#264;touch-action:none'>" + SHIM.encode(), "text/html")
+        F.HOOKS["/index.html"] = lambda h: h.out(200, (F.LITE / "index.html").read_bytes().replace(b"<head>", b"<head>" + SHIM.encode(), 1), "text/html")
+        F.HOOKS["/__res"] = lambda h, b: (me.res.__setitem__(b["id"], b), h.out(200, {}))
+        subprocess.run(["osascript", "-e", 'tell application "Simulator" to activate', "-e", "delay 1", "-e", 'tell application "System Events" to keystroke "4" using command down'])
+        time.sleep(3)
+        subprocess.run(["xcrun", "simctl", "openurl", self.u, base + "/__kal"], check=True)
+        until(lambda: self.js("return innerWidth"), "Safari i simulatoren", 120); time.sleep(3)
+        print("enhed:", self.js("return navigator.userAgent+' '+innerWidth+'x'+innerHeight"), "vindue", self.win())
+        x, y, w, h = self.win(); pts = []
+        for fx, fy in ((0.4, 0.4), (0.6, 0.6)):
+            self.js("__e.length=0"); a = (x + w * fx, y + h * fy); self.d.click(*a); 
+            e = until(lambda: self.js("return __e.find(x=>x[0]=='pointerdown')"), "et tryk når frem til Safari", 20); pts.append((a, e[1:3])); time.sleep(1)
+        (a0, b0), (a1, b1) = pts
+        self.k = [((a1[i] - a0[i]) / (b1[i] - b0[i]), a0[i] - b0[i] * (a1[i] - a0[i]) / (b1[i] - b0[i])) for i in (0, 1)]; print("skala", self.k)
 
-    def open(self, u): self.call("POST", self.s + "/url", {"url": u}); time.sleep(1)
-    def js(self, s): return self.call("POST", self.s + "/execute/sync", {"script": s, "args": []})
-    def shot(self, n): (SHOTS / f"{n}.png").write_bytes(base64.b64decode(self.call("GET", self.s + "/screenshot")))
+    def win(self):
+        import Quartz
+        for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, 0):
+            b = w["kCGWindowBounds"]
+            if w.get("kCGWindowOwnerName") == "Simulator" and b["Height"] > 200 and w.get("kCGWindowLayer") == 0:
+                return b["X"], b["Y"], b["Width"], b["Height"]
+        raise RuntimeError("intet simulatorvindue")
 
-    def el(self, sel): return self.call("POST", self.s + "/element", {"using": "css selector", "value": sel})
+    def js(self, s):
+        self.n += 1; me = self.n; self.q.put({"id": me, "js": s}); end = time.time() + 12
+        while time.time() < end:
+            if me in self.res:
+                v = self.res.pop(me)["v"]
+                if isinstance(v, dict) and "__err" in v: raise RuntimeError(v["__err"])
+                return v
+            time.sleep(0.03)
+        raise RuntimeError("siden svarede ikke")
 
-    def tap(self, sel):
-        self.js(CENTER % json.dumps(sel)); time.sleep(0.3)
-        n = self.js("return window.__e?__e.length:0")
-        self.call("POST", f"{self.s}/element/{list(self.el(sel).values())[0]}/click", {})      # et rigtigt tryk fra iOS
-        time.sleep(1.2)
-        print("tryk", sel, self.js(CENTER % json.dumps(sel)) if self.js(f"return !!document.querySelector({json.dumps(sel)})") else "", self.js(f"return (window.__e||[]).slice({n})"))
+    def open(self, u):
+        self.js(f"setTimeout(()=>{{location.href={json.dumps(u.replace('/manifest.webmanifest', '/__kal'))}}},200)"); time.sleep(6)
 
-    def _act(self, pts, ms):
-        o = self.el("#ccStage"); cx, cy = self.js("const r=document.querySelector('#ccStage').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]")
-        mv = lambda p, t: {"type": "pointerMove", "duration": t, "origin": o, "x": round(p[0] - cx), "y": round(p[1] - cy)}  # noqa: E731
-        a = [mv(pts[0], 0), {"type": "pointerDown", "button": 0}]
-        for q in pts[1:]:
-            a.append(mv(q, ms))
-        a += [{"type": "pause", "duration": 60}, {"type": "pointerUp", "button": 0}]
-        self.call("POST", self.s + "/actions", {"actions": [{"type": "pointer", "id": "f", "parameters": {"pointerType": "touch"}, "actions": a}]})
+    def shot(self, n):
+        subprocess.run(["xcrun", "simctl", "io", self.u, "screenshot", str(SHOTS / f"{n}.png")], capture_output=True)
 
-    def at(self, x, y): self._act([(x, y)], 0)
+    def mac(self, x, y): return self.k[0][0] * x + self.k[0][1], self.k[1][0] * y + self.k[1][1]
 
-    def swipe(self, a, b): self._act([(a[0] + (b[0] - a[0]) * i / 8, a[1] + (b[1] - a[1]) * i / 8) for i in range(9)], 40)
+    def at(self, x, y):
+        self.js("__e.length=0"); self.d.click(*self.mac(x, y)); time.sleep(1); print("tryk", round(x), round(y), "→", self.js("return __e"))
+
+    def swipe(self, a, b):
+        self.d.move(*self.mac(*a)); time.sleep(0.05); self.d.button("left", True)
+        for i in range(1, 13):
+            self.d.move(*self.mac(a[0] + (b[0] - a[0]) * i / 12, a[1] + (b[1] - a[1]) * i / 12)); time.sleep(0.03)
+        self.d.button("left", False)
 
     def type(self, sel, text):
-        e = list(self.el(sel).values())[0]
-        self.call("POST", f"{self.s}/element/{e}/value", {"text": text})
+        self.tap(sel); time.sleep(2)
+        subprocess.run(["osascript", "-e", f'tell application "System Events" to keystroke {json.dumps(text)}']); time.sleep(2)
 
-    def quit(self):
-        try: self.call("DELETE", self.s)
-        finally: self.p.kill()
+    def quit(self): pass
 
 
 class Pw(Base):
@@ -232,7 +247,7 @@ if __name__ == "__main__":
     import atexit; atexit.register(small)
     srv, base = F.serve(st, 8944); mode = sys.argv[1]
     if mode == "ios":
-        kind = sys.argv[2]; d = Ios(kind)
+        kind = sys.argv[2]; d = Ios(base)
         try: scenario(d, base, kind.lower(), kind)
         except BaseException:
             d.shot(kind.lower() + "-fejl"); print(d.js("return document.querySelector('.sty')?.innerText"), d.js("return window.__f")); raise
