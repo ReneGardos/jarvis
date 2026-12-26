@@ -163,7 +163,7 @@ export function mountDossier(host) {
     </div>
     <form class="row" id="ejForm" style="gap:6px" autocomplete="off"><input id="ejAdr" class="grow" placeholder="fx Skovvej 4, 8800 Viborg" value="${esc(st.adresse || "")}"/><button class="btn sm" id="ejGo" type="submit">Hent alt</button></form>
     <div id="ejRecentBox"></div>
-    <div id="ejOut" style="margin-top:10px"></div></div>;
+    <div id="ejOut" style="margin-top:10px"></div></div>`;
 
   let filterActive = false;
   const filterBtn = host.querySelector("#ejFilterAction");
