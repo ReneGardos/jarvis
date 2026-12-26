@@ -3,7 +3,7 @@
 // ledninger og brønde på situationsplanen. AI'en aflæser billedet; tilpasningen er rene funktioner (testes i node).
 import { bounds, SCHEMA, validateModel } from "./cad.js";
 import { TRACE_PROMPT, MISSING_PROMPT, parseTrace, traceToModel, traceSummary, refineTrace, mergeTrace, foundList } from "./plan-trace.js";
-import { roomsFromPixels, labelRegions, LABEL_PROMPT } from "./plan-pixels.js";
+import { roomsFromPixels, labelRegions, LABEL_PROMPT, retOp, drejNavne } from "./plan-pixels.js";
 
 const PDFJS = "https://esm.sh/pdfjs-dist@4.0.379/build/pdf.mjs";
 const PDFJS_WORKER = "https://esm.sh/pdfjs-dist@4.0.379/build/pdf.worker.mjs";
@@ -142,29 +142,36 @@ export async function looksLikePlan(url) {
   try { const { planLikeness } = await import("./plan-pixels.js"); const l = planLikeness(px.gray, px.w, px.h); return l.sikker ? "sikker" : l.plan ? "maaske" : false; } catch { return false; }
 }
 let lastTrace = null;
+const nu = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+// Huset tegnet ud fra væggene alene: rummene får numre, og er der ingen mål, sættes målestokken efter dørenes bredde.
+function udenNavne(tr, reg, px0) {
+  const grp = new Map(); for (const r of tr.rum) if (r.navn === "Rum") { if (!grp.has(r.gruppe)) grp.set(r.gruppe, grp.size + 1); r.navn = `Rum ${grp.get(r.gruppe)}`; }
+  const nm = traceToModel(tr, { aspect: px0.aspect, furnish: false }), ok = nm && validateModel(nm);
+  return ok?.ok ? { model: nm, check: ok, summary: traceSummary(nm, tr), udenNavne: true, skoennet: !nm.meta.maalFundet } : null;
+}
 /** Seneste aflæsning af et billede (til fejlsøgning). */
 export function lastTraceReport() { if (lastTrace) return lastTrace; try { return JSON.parse(localStorage.getItem("jarvis-last-trace") || "null"); } catch { return null; } }
 /** Plantegning fra billede: AI'en peger rummene ud, væggene måles på billedet, og modellen regnes ud (plan-trace.js). null hvis der ikke kunne findes rum. */
-export async function traceFromImage(generate, url, hint = "") {
+export async function traceFromImage(generate, url, hint = "", { onUdkast } = {}) {
   // A) Rummene findes direkte på billedets vægge (plan-pixels.js); AI'en sætter kun navne og læser mål. Det er langt mere præcist end AI-tegnede firkanter.
-  const px0 = await grayOf(url);
-  if (px0) { try {
-    const reg = roomsFromPixels(px0.gray, px0.w, px0.h);
+  // Billedet læses i fuld størrelse (op til 1600 px): jo flere pixels pr. væg, jo tættere kommer målene.
+  const t0 = nu(), px0 = await grayOf(url, 1600);
+  if (px0) { let navneP = null; try {
+    // AI'en spørges med det samme, så den arbejder, mens væggene måles (det er den, der tager tiden)
+    navneP = Promise.resolve().then(() => generate([{ role: "system", content: LABEL_PROMPT }, { role: "user", content: [{ type: "text", text: `Find alle rumnavne på denne plantegning og peg på hvert af dem.${hint ? " " + hint : ""}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0, max_tokens: 2500 })).then((r) => ({ r }), (e) => ({ e }));
+    const ret = retOp(px0.gray, px0.w, px0.h), reg = roomsFromPixels(ret.gray, px0.w, px0.h), tPix = nu() - t0;
     if (reg && reg.regions.length >= 3) {
-      let rawL = ""; try { rawL = await generate([{ role: "system", content: LABEL_PROMPT }, { role: "user", content: [{ type: "text", text: `Find alle rumnavne på denne plantegning og peg på hvert af dem.${hint ? " " + hint : ""}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0, max_tokens: 2500 }); } catch (e) { if (e?.code === "stopped") throw e; }   // AI'en er travl: væggene er stadig fundet, så tegningen laves uden navne
+      // Væggene er fundet: vis huset med det samme (rummene har numre), mens navne og mål læses
+      if (onUdkast && reg.regions.length >= 4) { try { const u = udenNavne(labelRegions(reg, {}), reg, px0); if (u) onUdkast({ ...u, ms: Math.round(tPix) }); } catch { /* udkastet er en ekstra */ } }
+      const svar = await navneP; if (svar.e?.code === "stopped") throw svar.e; const rawL = svar.r || "";   // AI'en er travl: væggene er stadig fundet, så tegningen laves uden navne
       let lab = {}; try { lab = JSON.parse(String(rawL).match(/\{[\s\S]*\}/)?.[0] || "{}"); } catch {}
+      lab = drejNavne(lab, ret, px0.w, px0.h);
       const tr = labelRegions(reg, lab), navngivne = tr.rum.filter((r) => r.navn !== "Rum").length, tm = navngivne >= 2 ? traceToModel(tr, { aspect: px0.aspect }) : null, check = tm && validateModel(tm);
-      lastTrace = { tid: new Date().toISOString(), metode: "vægge fra billedet + navne fra AI", billede: `${px0.w}×${px0.h}`, vaegtykkelse_px: reg.T, flader: reg.regions.map((r) => ({ id: r.id, bbox: [r.bbox.x0, r.bbox.y0, r.bbox.x1, r.bbox.y1], firkanter: r.rects.length })), ai_navne: (lab.rum || []).map((r) => ({ navn: r.navn, x: r.x, y: r.y, maal: r.maal })), ai_inventar: (lab.inventar || []).length, uden_for_rum: tr.tabt, rum_efter: tr.rum.map((r) => ({ navn: r.navn, gruppe: r.gruppe, x0: Math.round(r.x0), y0: Math.round(r.y0), x1: Math.round(r.x1), y1: Math.round(r.y1) })), resultat: tm ? tm.meta : null, fejl: tm ? (check.ok ? null : check.errors) : "for få navngivne rum – bruger AI-firkanter i stedet" };
+      lastTrace = { tid: new Date().toISOString(), metode: "vægge fra billedet + navne fra AI", billede: `${px0.w}×${px0.h}`, rettet_op_grader: ret.vinkel, ms_vaegge: Math.round(tPix), ms_i_alt: Math.round(nu() - t0), vaegtykkelse_px: reg.T, tynd_vaeg_px: reg.Tint, flader: reg.regions.map((r) => ({ id: r.id, bbox: [r.bbox.x0, r.bbox.y0, r.bbox.x1, r.bbox.y1], firkanter: r.rects.length })), aabninger: (reg.openings || []).map((o) => ({ slags: o.kind, x: Math.round(o.x), y: Math.round(o.y), laengde: Math.round(o.len), blad: !!o.leaf })), ai_navne: (lab.rum || []).map((r) => ({ navn: r.navn, x: Math.round(r.x), y: Math.round(r.y), maal: r.maal, m2: r.m2 })), ai_inventar: (lab.inventar || []).length, uden_for_rum: tr.tabt, rum_efter: tr.rum.map((r) => ({ navn: r.navn, gruppe: r.gruppe, x0: Math.round(r.x0), y0: Math.round(r.y0), x1: Math.round(r.x1), y1: Math.round(r.y1) })), resultat: tm ? tm.meta : null, fejl: tm ? (check.ok ? null : check.errors) : "for få navngivne rum – bruger AI-firkanter i stedet" };
       try { localStorage.setItem("jarvis-last-trace", JSON.stringify(lastTrace)); } catch {}
-      if (tm && check.ok) return { model: tm, check, summary: traceSummary(tm, tr) };
+      if (tm && check.ok) return { model: tm, check, summary: traceSummary(tm, tr), ms: Math.round(nu() - t0), skoennet: tm.meta.maalFra === "dørenes bredde" || tm.meta.maalFra === "skøn" };
       // Kunne AI'en ikke læse navnene, tegnes huset alligevel ud fra væggene. Rummene får numre, og målestokken sættes efter dørene.
-      if (navngivne < 2 && reg.regions.length >= 4) {
-        const grp = new Map(); for (const r of tr.rum) if (r.navn === "Rum") { if (!grp.has(r.gruppe)) grp.set(r.gruppe, grp.size + 1); r.navn = `Rum ${grp.get(r.gruppe)}`; }
-        const first = traceToModel(tr, { aspect: px0.aspect, furnish: false }), dl = (reg.openings || []).filter((o) => o.kind === "door").map((o) => o.len).sort((a, b) => a - b), dør = dl.length >= 3 ? dl[dl.length >> 1] : 0;
-        const harMaal = tr.rum.some((r) => r.maal?.length), px2 = reg.regions.reduce((a, r) => a + r.area, 0), areal = !harMaal && dør ? Math.max(25, Math.min(400, (px2 * (800 / dør) ** 2) / 1e6)) : 0;
-        const nm = first && (areal ? traceToModel(tr, { aspect: px0.aspect, furnish: false, area: areal }) : first), ok = nm && validateModel(nm);
-        if (ok?.ok) return { model: nm, check: ok, summary: traceSummary(nm, tr), udenNavne: true, skoennet: !harMaal };
-      }
+      if (navngivne < 2 && reg.regions.length >= 4) { const u = udenNavne(tr, reg, px0); if (u) return { ...u, ms: Math.round(nu() - t0) }; }
     }
   } catch (e) { if (e?.code === "stopped") throw e; } }
   // B) Reserve (lys skitse, skråt foto): AI'en tegner firkanter om rummene, og de rettes ind efter væggene
@@ -183,8 +190,8 @@ export async function traceFromImage(generate, url, hint = "") {
   try { localStorage.setItem("jarvis-last-trace", JSON.stringify(lastTrace)); } catch {}
   return tm && check.ok ? { model: tm, check, summary: traceSummary(tm, tr) } : null;
 }
-export async function readPlan(generate, url, hint = "") {
-  try { const out = await traceFromImage(generate, url, hint); if (out) return out; } catch (e) { if (e?.code === "stopped") throw e; }
+export async function readPlan(generate, url, hint = "", opts = {}) {
+  try { const out = await traceFromImage(generate, url, hint, opts); if (out) return out; } catch (e) { if (e?.code === "stopped") throw e; }
   // 2) Reserve: AI'en skriver modellen direkte
   const m = parseJSON(await generate([{ role: "system", content: PLAN_PROMPT }, { role: "user", content: [{ type: "text", text: `Aflæs plantegningen.${hint ? " " + hint : ""}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0.1, max_tokens: 3500 }));
   if (!m.walls?.length) throw new Error("Kunne ikke aflæse vægge på tegningen – prøv en tydeligere side");

@@ -98,6 +98,8 @@ def queries(ident: dict, question: str = "", fix: bool = False) -> list[dict]:
         out.insert(1, ("fault", "Den beskrevne fejl", f"{base} {words}"))
     if exact and ident.get("domain") in ("mechanical", "tools", "construction", "electrical"):
         out.append(("cad", "Tegninger og CAD-filer", f"{base} CAD STEP DXF drawing download"))
+    if exact:
+        out.insert(3, ("dims", "Mål og måltegninger", f"{base} dimensions installation drawing mm"))
     if ident.get("codes") and not exact:
         out.insert(0, ("code", "Stregkoden", ident["codes"][0][:60]))
-    return [{"key": k, "label": lab, "query": q[:200]} for k, lab, q in out[:5]]
+    return [{"key": k, "label": lab, "query": q[:200]} for k, lab, q in out[:6]]

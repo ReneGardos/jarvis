@@ -1,6 +1,6 @@
 // Jarvis Lite – app, navigation, chat, opgaver, viden, hukommelse og indstillinger.
 import { turnAgent } from "./agent-chat.js";
-import { md, hidePartialTable, nextReveal, daySeps, rowsToTsv, rowsToCsv } from "./md.js";
+import { md, hidePartialTable, nextReveal, daySeps, rowsToTsv, rowsToCsv, isLongText, TUNE, outline, wantsOutline } from "./md.js";
 import { docBudget, estTokens, isSmallTalk, needsActions, pickMaxTokens } from "./budget.js";
 import { CHECKPOINT_MS, clearInflight, markInflight, readInflight, recoverInterrupted, throttle } from "./chat-recover.js";
 import { applyServerTurns, createTurn } from "./chat-turns.js";
@@ -33,7 +33,8 @@ import { renderSeo } from "./seo-ui.js";
 import { renderApps, openApp } from "./apps-ui.js";
 import { renderImages, setStudioImage } from "./imgedit-ui.js";
 import * as Samtaler from "./samtaler-ui.js";
-import { lastAt, projectContext, shortTime } from "./samtaler.js";
+import * as Projekt from "./projekt-ui.js";
+import { lastAt, shortTime } from "./samtaler.js";
 import * as Husk from "./husk.js";
 import { COLLECTIONS, scheduleSync, status as syncStatus, syncAll } from "./sync.js";
 import { parse as parseCommand, execute as execCommand } from "./commands.js";
@@ -82,6 +83,7 @@ function syncDiag(st) {
 let chatRefreshPending = false;
 let newChatAt = 0;          // du har selv trykket "Ny samtale" – så hopper vi ikke væk fra den
 function afterSync(st, { opened } = {}) {
+  Projekt.efterSynk();
   if (["home", "tasks", "know", "firma", "agents"].includes(tab)) return go(tab);
   if (tab !== "chat" || !(st.touched || []).includes("conversations")) return;
   if (!$("#drawer")?.classList.contains("hidden")) renderDrawer();
@@ -175,7 +177,8 @@ import { manglerNavne, vilLab } from "./lab-vil.js";
 import { wish } from "./say.js";
 import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceLive, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
 import { Talk } from "./day-ui.js";
-import { renderWeb } from "./web-ui.js";
+import { renderWeb, startKind } from "./web-ui.js";
+import { webMatches } from "./web-card.js";
 import { renderBusiness } from "./business.js";
 import { gatherSources, sourcesPrompt, cvr, wikipedia, splitSuggestions } from "./research.js";
 import { renderFunctionSheet, inlineCalc, runCalcTools, calcToolInstructions, GUIDED, guidedPrompt, guidedLabel } from "./functions.js";
@@ -298,7 +301,7 @@ $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button
 $("#sheet").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-tool]");
   if (b && b.dataset.custom) { toggleSheet(false); import("./menu-layout.js").then((M) => M.runCustom(b.dataset.tool, { go, openTool })); return; }
-  if (b) { toggleSheet(false); return openTool(b.dataset.tool); }
+  if (b) { toggleSheet(false); if (b.dataset.kind) startKind(b.dataset.kind); return openTool(b.dataset.tool); }
   if (e.target.closest("#sheetClose") || !e.target.closest(".sheet-panel")) toggleSheet(false);
 });
 // ---------------- Mobil: tastatur, søgning i "Mere" og stryg-for-at-lukke ----------------
@@ -311,7 +314,8 @@ $("#sheet").addEventListener("click", (e) => {
     head.insertAdjacentHTML("afterend", `<input id="sheetSearch" class="sheet-search" type="search" placeholder="Søg i funktioner…" aria-label="Søg i funktioner" autocomplete="off"/>`);
     $("#sheetSearch").addEventListener("input", (e) => {
       const q = e.target.value.trim().toLowerCase();
-      $$("#sheet button[data-tool]").forEach((b) => { b.hidden = !!q && !b.textContent.toLowerCase().includes(q); });
+      $$("#sheet .sheet-grid button[data-tool]").forEach((b) => { b.hidden = !!q && !b.textContent.toLowerCase().includes(q); });
+      const wc = $("#sheet .web-card"); if (wc) wc.hidden = !webMatches(q);
       $$("#sheet .sheet-cat").forEach((c) => { const g = c.nextElementSibling; c.hidden = !!q && g && ![...g.querySelectorAll("button[data-tool]")].some((b) => !b.hidden); if (g) g.hidden = c.hidden; });
     });
   }
@@ -354,6 +358,7 @@ function applySheetPermissions() {
     const allow = sa !== undefined ? sa : OWNER_ONLY.includes(id) ? owner : (["dag", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "company", "bills"].includes(id) ? true : canTool(id));
     b.classList.toggle("hidden", !allow);
   });
+  $("#sheet .web-card")?.classList.toggle("hidden", !$("#sheet .web-card [data-tool]:not(.hidden)"));
   $$("#sheet .sheet-grid").forEach((g) => {
     const any = [...g.querySelectorAll("[data-tool]")].some((b) => !b.classList.contains("hidden"));
     g.classList.toggle("hidden", !any);
@@ -430,7 +435,7 @@ import("./meld-ui.js").then((M) => M.startMeld({ tab: () => tab })).catch(() => 
 Samtaler.initMenu({
   openChat, newChat, go: (t) => go(t),
   ask: (folder, text) => { askQueue = String(text).slice(0, 8000); newChat(folder); }, tab: () => tab, rerenderChat: () => renderChatAgain(), syncLine: () => syncLineHTML(), generate,
-  busyId: () => (sending ? chatUI.conv?.id : null), addFiles: (files, id) => handleProjectFiles(files, id),
+  busyId: () => (sending ? chatUI.conv?.id : null),
   onOpen: () => { if (isConnected() && !syncStatus.running && Date.now() - (syncStatus.last || 0) > 15000) syncNow().catch(() => {}); },
   usersHTML: () => (state.users.length || activeUser() ? `<div class="dw-foot"><label>${ic("user", 15)}<select id="dwUser" aria-label="Aktiv bruger">
     <option value="">${esc((state.settings.profile?.navn || "Ejer").split(" ")[0])} (ejer)</option>
@@ -558,19 +563,10 @@ async function extractText(file) {
   if (OLD_OFFICE.test(file.name)) throw new Error("det gamle format kan ikke læses – gem som .docx/.xlsx eller PDF");
   return file.text();
 }
-async function handleProjectFiles(files, folderId) {
-  const bad = []; let ok = 0;
-  for (const file of files) {
-    const msg = $("#pvMsg"); if (msg) msg.innerHTML = `<span class="work">Læser ${esc(file.name)}…</span>`;
-    try {
-      const text = await extractText(file);
-      if (!String(text).trim()) throw new Error("der er ingen tekst i den. Er det en scannet PDF, så prøv et foto i stedet");
-      state.knowledge.unshift({ id: uid(), folder: folderId, kind: "file", title: file.name, text: String(text).slice(0, 40000), category: "Projektfil", source: file.name, createdAt: Date.now() });
-      save("knowledge"); ok++;
-    } catch (err) { bad.push(`${file.name} kunne ikke læses: ${err.message || err}`); }
-  }
-  if (tab === "project" && state.settings.openFolder === folderId) { renderProjectView(); const m = $("#pvMsg"); if (m) m.textContent = bad.join(" "); }
-  if (ok) toast(ok === 1 ? "Filen er tilføjet" : `${ok} filer er tilføjet`);
+/** Projekter: indhold, deling og det, der siges om dem (projekt-ui.js). */
+function startProjekter() {
+  Projekt.initProjekt({ go: (t) => go(t), tab: () => tab, openProject: (id) => Samtaler.openProject(id), openChat: (id) => openChat(id), spoerg: (id, t) => { askQueue = String(t).slice(0, 8000); newChat(id); }, laes: extractText, nytProjekt: () => Samtaler.editProject({}),
+    maaSynke: () => !activeUser() && !PREVIEW && !storage.failed, tegnMenu: () => { if (Samtaler.isOpen()) Samtaler.render(); }, adgang: (id) => serverAccess(id), aabnLab: (vis = "model") => { go._lab = { sek: vis }; } });
 }
 function renderProjectView() { Samtaler.renderProject(view()); }
 const openProject = (id) => Samtaler.openProject(id);
@@ -638,7 +634,7 @@ function historyOf(conv, upto = conv.messages.length) {
 function chatExtras(conv) {
   let extra = calcToolInstructions();
   // Projektet: det, Jarvis skal vide, og de afsnit i projektets filer, der passer til det seneste spørgsmål
-  if (conv.folder) { const f = (state.folders || []).find((x) => x.id === conv.folder); const ask = [...conv.messages].reverse().find((m) => m.role === "user")?.content || ""; extra = [projectContext(f, (state.knowledge || []).filter((k) => k.folder === conv.folder), ask, state.tasks || []), extra].filter(Boolean).join("\n\n"); }
+  if (conv.folder) { const f = (state.folders || []).find((x) => x.id === conv.folder); const ask = [...conv.messages].reverse().find((m) => m.role === "user")?.content || ""; extra = [f && Projekt.kontekst(f.id, ask), extra].filter(Boolean).join("\n\n"); }
   return extra;
 }
 const genOpts = (bot, { onToken, onThink, max_tokens = 4096 }) => ({
@@ -650,6 +646,7 @@ const genOpts = (bot, { onToken, onThink, max_tokens = 4096 }) => ({
 /** "Design en gearkasse på 3 kW" → Engineering Lab. Giver svaret til samtalen, eller null, hvis det ikke er en opgave til laboratoriet. */
 export function tilLab(text) {
   const v = vilLab(text); if (!v || serverAccess("lab") === false) return null; go._lab = { ...v, tekst: text }; if (v.aabn) return { tekst: "Jarvis Labs er åbent." };
+  if (v.fri) return { tekst: "Jeg har åbnet Jarvis Labs. Først finder jeg ud af, hvordan tingen er bygget, og så konstruerer jeg den del for del. Under Tegninger ligger bagefter samling, emneliste, opskæring, indkøb, samletrin og et ark pr. del. Styrken er ikke regnet, så få en fagperson til at se det igennem, før du bygger." };
   const m = manglerNavne(v.type, v.param); return { tekst: m.length ? `Jeg har åbnet Jarvis Labs. Jeg mangler ${m.join(", ").replace(/, ([^,]*)$/, " og $1")} – felterne er udfyldt med et forslag, du kan rette.` : "Jeg har konstrueret den i Jarvis Labs med 3D-model, tegninger, beregninger og stykliste. Tallene er foreløbige og skal kontrolleres af en fagperson, før noget bygges." };
 }
 export async function tegnObjekt(text) {
@@ -665,7 +662,7 @@ async function drawPlanFrom(image, bot, hint = "") {
   state.settings.cadModel = model; state.settings.cadProjectId = null; state.settings.cadPane = "plan"; save("settings");
   const rum = (model.labels || []).map((l) => l.text || l.name).filter(Boolean);
   if (udenNavne) { bot.plan = "klar"; bot.content = `✓ Plantegningen er tegnet op efter væggene på billedet: ${summary}.\n\n**Rumnavnene kunne ikke læses lige nu**, så rummene hedder Rum 1, 2, 3 … Sig fx “omdøb rum 1 til stue”, eller skriv “tegn den igen” om lidt.${skoennet ? "\n\n**Målene er et skøn** ud fra dørenes bredde – ret ét rum til det rigtige mål i **Tegning**." : ""}`; return; }
-  if (summary) { bot.plan = "klar"; bot.content = `✓ Plantegningen er tegnet op: ${summary}.\n\nÅbn **Tegning** og sammenlign med dit billede. Tryk på 🎙 øverst for at tale med mig, mens du ser den – sig fx “flyt badets østvæg 50 cm” eller “sæt et vindue i stuen mod syd”.`; return; }
+  if (summary) { bot.plan = "klar"; bot.content = `✓ Plantegningen er tegnet op: ${summary}.${skoennet ? "\n\n**Målene er et skøn**, fordi der ingen mål står på tegningen. Ret ét rum til det rigtige mål i **Tegning**, så følger resten med." : ""}\n\nÅbn **Tegning** og sammenlign med dit billede. Tryk på 🎙 øverst for at tale med mig, mens du ser den – sig fx “flyt badets østvæg 50 cm” eller “sæt et vindue i stuen mod syd”.`; return; }
   bot.plan = "klar";
   bot.content = `✓ Plantegningen er tegnet op${rum.length ? ` med ${rum.length} rum (${rum.slice(0, 8).join(", ")}${rum.length > 8 ? " …" : ""})` : ""}.\n\n**Tjek målene**, før du bruger den: de er aflæst fra billedet og kan være forkerte.${check.ok ? "" : ` Tegningen har også ${check.errors.length} ting, der skal rettes – de står under Projekt → Eksport.`}`;
 }
@@ -1083,6 +1080,8 @@ function renderChat() {
     ${!briefDone ? briefCardHTML() : ""}
     <div class="chat" id="chat" aria-live="polite"></div>
     <button class="to-bottom hidden" id="toBottom" type="button" aria-label="Rul til bunden">${ic("down", 18)}</button>
+    <button class="to-bottom ol-btn hidden" id="olBtn" type="button" aria-label="Oversigt over samtalen" aria-expanded="false">${ic("menu", 17)}</button>
+    <div class="ol-panel hidden" id="olPanel" role="dialog" aria-label="Oversigt over samtalen"></div>
     <form class="composer" id="composer">
       <div class="composer-box" id="composerBox">
         <div id="attach" class="attach-row"></div>
@@ -1128,6 +1127,28 @@ function renderChat() {
 
   chatUI = { draw: () => draw(), toBottom: (f) => toBottom(f), chat, conv };
   let drawnN = -1;
+  // Oversigt: hop mellem spørgsmål og gemte svar i en lang samtale
+  const olClose = () => { $("#olPanel")?.classList.add("hidden"); $("#olBtn")?.setAttribute("aria-expanded", "false"); };
+  const drawOutline = () => {
+    const btn = $("#olBtn"), panel = $("#olPanel"); if (!btn || !panel) return;
+    const items = outline(conv.messages), on = wantsOutline(items);
+    btn.classList.toggle("hidden", !on); if (!on) { olClose(); return; }
+    const pins = items.filter((x) => x.kind === "pin"), qs = items.filter((x) => x.kind === "q");
+    const row = (x) => `<button type="button" class="ol-item ${x.kind}" data-ol="${x.i}">${x.kind === "pin" ? ic("pushpin", 14) : ""}<span>${esc(x.text)}</span><small>${esc(fmtTime(x.ts))}</small></button>`;
+    panel.innerHTML = `<div class="ol-head"><b>Oversigt</b><button type="button" class="ol-x" data-olx aria-label="Luk oversigten">${ic("close", 16)}</button></div>
+      ${pins.length ? `<div class="ol-sec">Gemte svar</div>${pins.map(row).join("")}` : ""}
+      <div class="ol-sec">Dine spørgsmål · ${qs.length}</div>${qs.map(row).join("")}`;
+  };
+  if (renderChat._ol) document.removeEventListener("chat-outline", renderChat._ol);
+  renderChat._ol = () => { if ($("#olBtn")) drawOutline(); }; document.addEventListener("chat-outline", renderChat._ol);
+  $("#olBtn").onclick = () => { const p = $("#olPanel"), open = p.classList.toggle("hidden") === false; $("#olBtn").setAttribute("aria-expanded", String(open)); if (open) p.querySelector(".ol-item:last-child")?.scrollIntoView({ block: "nearest" }); };
+  $("#olPanel").onclick = (e) => {
+    if (e.target.closest("[data-olx]")) return olClose();
+    const b = e.target.closest("[data-ol]"); if (!b) return;
+    const el = chat.querySelector(`[data-mi="${b.dataset.ol}"]`); olClose(); if (!el) return;
+    stick = false; el.classList.add("found"); setTimeout(() => el.classList.remove("found"), 2600);
+    window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + scrollY - 90), behavior: "smooth" });
+  };
   const draw = () => {
     if (conv.messages.length) { chat.innerHTML = ""; }
     else {
@@ -1153,9 +1174,10 @@ function renderChat() {
     const before = drawnN;
     const seps = daySeps(conv.messages);
     conv.messages.forEach((m, i) => { if (seps.has(i)) { const d = chat.appendChild(document.createElement("div")); d.className = "day-sep"; d.setAttribute("role", "separator"); d.textContent = seps.get(i); }
-      const el = chat.appendChild(bubble(m, i, conv)); if (before < 0 || i < before) el.classList?.add("still"); });
+      const el = chat.appendChild(bubble(m, i, conv)); if (el.dataset) el.dataset.mi = i; if (before < 0 || i < before) el.classList?.add("still"); });
     drawnN = conv.messages.length;
     markWideTables(chat);
+    drawOutline();
     $("#heroLoad")?.addEventListener("click", quickLoad);
   };
   draw();
@@ -1215,7 +1237,7 @@ function renderChat() {
         try {
           const d = await readDocument(file, docOpts((p) => { slot.progress = p; drawAttach(); }));
           const k = pendingFiles.indexOf(slot);
-          if (k > -1) pendingFiles[k] = d;               // (fjernet imens? så smides den væk)
+          if (k > -1) pendingFiles[k] = Projekt.huskKilde(d, file);               // (fjernet imens? så smides den væk)
           if (d.note) toast(`${file.name}: ${d.note}`, 6000);
         } catch (e) { const k = pendingFiles.indexOf(slot); if (k > -1) pendingFiles.splice(k, 1); toast(`⚠️ ${file.name}: ${e.message || e}`, 6000); }
       } else if (OLD_OFFICE.test(file.name)) toast(`${file.name}: det gamle format kan ikke læses – gem den som .docx/.xlsx/.pptx eller PDF`, 6000);
@@ -1225,7 +1247,7 @@ function renderChat() {
         const used = pendingFiles.reduce((n, f) => n + f.text.length, 0);
         if (used >= MAX_FILES_CHARS) { toast("Der er ikke plads til flere filer i denne besked"); break; }
         if (text.length > STORE_MAX) { text = text.slice(0, STORE_MAX); toast(`${file.name} er meget lang – Jarvis læser de første ${Math.round(STORE_MAX / 1000)}k tegn`); }
-        pendingFiles.push({ name: file.name, text });
+        pendingFiles.push(Projekt.huskKilde({ name: file.name, text }, file));
       } else toast(`${file.name}: kan ikke læses – vedhæft billeder, video, PDF, Word, Excel, PowerPoint eller tekstfiler`, 5000);
     }
     drawAttach(); input.focus();
@@ -1242,6 +1264,7 @@ function renderChat() {
   const openFunctions = () => renderFunctionSheet((pick) => {
     if (pick.type === "agent") { conv.agent = pick.id; state.settings.agent = pick.id; save("settings"); save("conversations"); updateHeader(); renderChatAgain(); return; }
     const { id, kind, text } = pick;
+    if (pick.web) startKind(pick.web);
     if (kind === "view") return go(id);
     if (kind === "research") { setResearch(true); input.focus(); return; }
     if (kind === "attach") return $("#imgIn").click();
@@ -1424,6 +1447,17 @@ function renderChat() {
     if (!text && !img && !files.length) return;
     if (sending) return toast("Vent til svaret er færdigt – eller tryk stop");
     if (files.some((f) => f.loading)) return toast("Et øjeblik – Jarvis læser stadig dokumentet");
+    // Projekter: "læg tegningen i projektet", "tilføj Lars til projektet" … uden AI. En fil i samme besked lægges i, hvis det er den, der menes.
+    const pOrd = Projekt.forstaa(text);
+    if (pOrd && ((!img && !files.length) || (pOrd.goer === "laeg" && ["fil", "det"].includes(pOrd.hvad.k)))) {
+      input.value = ""; pendingImg = null; pendingFiles = []; drawAttach(); grow();
+      conv.messages.push({ role: "user", content: text, ts: Date.now(), ...(img ? { image: img } : {}), ...(files.length ? { files } : {}) }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
+      if (img || files.length) pOrd.hvad = { k: "fil", navn: "" };
+      let svar; try { svar = (await Projekt.udfoer(pOrd, { conv })).svar; } catch (e) { svar = "Det lykkedes ikke: " + friendlyError(e); }
+      conv.messages.push({ role: "assistant", content: svar, ts: Date.now(), instant: true, done: true }); save("conversations");
+      if (tab === "chat") { draw(); toBottom(true); }
+      return;
+    }
     // Lynkommandoer og genveje: udføres med det samme uden AI (gratis, virker også offline)
     const cmd = !img && !files.length ? parseCommand(text, { shortcuts: state.settings.shortcuts || [] }) : null;
     if (cmd) {
@@ -1512,6 +1546,7 @@ function renderChat() {
     }
     if (!aiReady()) { await quickLoad(); if (!aiReady()) return; }
     if (text.length <= 160) logActivity("ask", text);
+    if (conv.folder && !again.files && !again.image && (img || files.length)) Projekt.vedhaeftet(conv.folder, img, files).catch((e) => console.warn("projektfil:", e));
     input.value = ""; pendingImg = null; pendingFiles = []; drawAttach(); grow();
     // Vis beskeden med det samme – fordeleren kan bruge et øjeblik, før svaret går i gang (næste draw() erstatter boblen)
     try {
@@ -1586,11 +1621,13 @@ function renderChat() {
   if (askQueue) { const t = askQueue; askQueue = null; setTimeout(() => { if ($("#composer")) submit(t); else askQueue ??= t; }, 60); }   // gået videre inden? Så venter spørgsmålet, til chatten åbnes igen
   // Åbn altid ved det seneste svar – også når billeder, kodeblokke og skrifttyper først får deres højde lidt senere.
   // Åbnet ved en bestemt besked (fra søgningen eller "Fra tidligere"): stå dér og markér den kort
+  // Tegnes chatten om lige bagefter (fx fordi synkroniseringen blev færdig), skal den stadig stå dér – ikke hoppe til bunden.
+  if (jumpTo && Date.now() > (jumpTo.til ||= Date.now() + 4000)) jumpTo = null;
   if (jumpTo?.id === conv.id) {
-    const at = jumpTo.at; jumpTo = null; const el = [...chat.querySelectorAll(".msg")].find((x) => x._msg?.ts === at);
+    const at = jumpTo.at, el = [...chat.querySelectorAll(".msg")].find((x) => x._msg?.ts === at);
     if (el) {
       opening = false; stick = false; el.classList.add("found"); setTimeout(() => el.classList.remove("found"), 2600);
-      const show = () => { if (!touched && el.isConnected) { stick = false; const top = el.getBoundingClientRect().top + scrollY - 90; window.scrollTo(0, Math.max(0, top)); } };
+      const show = () => { if (touched && el.isConnected) jumpTo = null; if (!touched && el.isConnected) { stick = false; const top = el.getBoundingClientRect().top + scrollY - 90; window.scrollTo(0, Math.max(0, top)); } };
       show(); [60, 300, 900, 1600].forEach((ms) => setTimeout(show, ms));
     }
   }
@@ -1634,6 +1671,12 @@ function renderChat() {
   }, 3000);
 }
 let scrollDiagAt = 0;
+// Hent en kodeblok som fil
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-dlcode]"); if (!b) return;
+  const code = b.closest(".codeblock")?.querySelector("code")?.textContent || "";
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([code], { type: "text/plain;charset=utf-8" })); a.download = b.dataset.dlcode || "kode.txt"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+});
 // Kopiér-knap på kodeblokke (alle steder, hvor markdown vises)
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-copycode]"); if (!b) return;
@@ -1793,6 +1836,12 @@ function bubble(m, i, conv) {
       + `<span class="utext"></span>`
       + (canEdit ? `<button class="msg-edit" data-uedit type="button" aria-label="Redigér beskeden">${ic("edit", 13)} Redigér</button>` : "");
     el.querySelector(".utext").textContent = guidedLabel(m.content) || m.content;
+    if (isLongText(guidedLabel(m.content) || m.content)) {             // lang indsat tekst foldes sammen, så samtalen er til at overskue
+      const ut = el.querySelector(".utext"); ut.classList.add("clamp");
+      const more = document.createElement("button"); more.type = "button"; more.className = "umore"; more.textContent = "Vis hele beskeden"; more.setAttribute("aria-expanded", "false");
+      more.addEventListener("click", () => { const open = ut.classList.toggle("clamp") === false; more.textContent = open ? "Vis mindre" : "Vis hele beskeden"; more.setAttribute("aria-expanded", String(open)); });
+      ut.after(more);
+    }
     el.querySelector("[data-uedit]")?.addEventListener("click", () => {
       if (!$("#input")) return;
       const after = conv.messages.length - i - 1;
@@ -1833,10 +1882,12 @@ function bubble(m, i, conv) {
       <button data-copy type="button" title="Kopiér" aria-label="Kopiér">${ic("copy", 15)}</button>
       ${last && !m.instant ? `<button data-regen type="button" title="Nyt svar" aria-label="Nyt svar">${ic("refresh", 15)}</button>` : ""}
       <button data-speak type="button" title="Læs op" aria-label="Læs op">${ic("volume", 15)}</button>
+      <button data-keep type="button" title="${m.pin ? "Fjern fra gemte svar" : "Gem svaret – find det igen i oversigten"}" aria-label="Gem svaret" aria-pressed="${m.pin ? "true" : "false"}" class="${m.pin ? "on" : ""}">${ic("pushpin", 15)}</button>
       <button data-good type="button" title="Godt svar – gem som eksempel" aria-label="Godt svar" class="${m.rating === 1 ? "on" : ""}">${ic("thumb", 15)}</button>
       <button data-fix type="button" title="Ret svaret – Jarvis lærer af det" aria-label="Ret svar">${ic("edit", 15)}</button>
       <button data-doc type="button" title="Åbn som dokument">${ic("book", 15)}<span>Dokument</span></button>
       <button data-pdf type="button" title="Gem som PDF">${ic("file", 15)}<span>PDF</span></button>
+      ${last && !m.instant && !m.error ? `<button data-tune type="button" title="Tilpas svaret: kortere, uddyb, enklere …" aria-label="Tilpas svaret" aria-expanded="false">${ic("spark", 15)}<span>Tilpas</span></button>` : ""}
       ${navigator.share ? `<button data-share type="button" title="Del svaret" aria-label="Del">${ic("send", 15)}<span>Del</span></button>` : ""}
     </div>` : ""}
     ${last && !live && m.forslag?.length && m.done ? `<div class="followups">${m.forslag.map((f) => `<button class="starter" data-follow="${esc(f)}" type="button">${esc(f)}</button>`).join("")}</div>` : ""}`;
@@ -1863,6 +1914,14 @@ function bubble(m, i, conv) {
     if (ap) { ap.disabled = true; ap.textContent = "Arbejder…"; runCtl(m, +ap.dataset.apply, actions, el, conv); }
     const fu = e.target.closest("[data-follow]");
     if (fu) fire(el, "follow", i, { text: fu.dataset.follow });
+    const kp = e.target.closest("[data-keep]");
+    if (kp) { m.pin = !m.pin; if (!m.pin) delete m.pin; save("conversations"); kp.classList.toggle("on", !!m.pin); kp.setAttribute("aria-pressed", String(!!m.pin)); toast(m.pin ? "Gemt – find det under oversigten" : "Fjernet fra gemte svar"); document.dispatchEvent(new CustomEvent("chat-outline")); }
+    const tn = e.target.closest("[data-tune]");
+    if (tn) {                                                          // "Tilpas": kortere, uddyb, enklere …
+      let row = el.querySelector(".tune");
+      if (row) row.remove(); else { row = document.createElement("div"); row.className = "tune"; row.innerHTML = TUNE.map(([k, t]) => `<button class="tune-chip" data-follow="${esc(t)}" type="button">${esc(k)}</button>`).join(""); el.querySelector(".meta").after(row); if (last) try { chatUI.toBottom(true); } catch {} }
+      tn.setAttribute("aria-expanded", String(!!el.querySelector(".tune")));
+    }
     if (e.target.closest("[data-retry]")) fire(el, "retry", i);
     if (e.target.closest("[data-regen]")) fire(el, "regen", i);
     const vk = e.target.closest("[data-vk]");
@@ -2575,6 +2634,7 @@ document.addEventListener("click", (e) => {
   try { dropTempChats(); } catch {}
   if (PREVIEW) document.documentElement.dataset.preview = PREVIEW;
   else try { startSync(); } catch (e) { console.warn("sync:", e); }
+  try { startProjekter(); } catch (e) { console.warn("projekter:", e); }
   // iOS-appen: Siri/widget-beskeder ind, opgave-frister ud som lokale påmindelser
   try {
     installNativeInbox({

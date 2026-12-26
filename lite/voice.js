@@ -14,6 +14,7 @@ import { api, devices, isConnected, jobs as serverJobs } from "./account.js";
 import { askMarketing, commandDeps, currentConv, isMarketing, runVoiceActions, sendMessage, sigOmOpkald, speakText, stopSpeaking } from "./app.js";
 import * as Ring from "./ring.js";
 import { voiceFind } from "./voice-nav.js";
+import * as Projekt from "./projekt-ui.js";
 import * as TV from "./tegning-voice.js";
 import { findTegning, omTegning } from "./gor-det.js";
 import * as Sketch from "./sketch-ui.js";
@@ -587,6 +588,7 @@ function pageText(text, alts = []) {
   { const p = Live.active(); if (p?.name !== "skriv" && alts.length) { const c = choose([text, ...alts], (t) => (p?.ok ? p.ok(t) : canShow(wish(t)))); if (c.text !== text) { trace("valg", { anden: true }); bubble("du", c.text); } text = c.text; alt = c.alt; } }
   if (wantsEnd(text)) { bubble("jarvis", "Selv tak."); return stopVoice(); }
   const page = Live.active();
+  if (Projekt.forstaa(wish(text))) return handle(text);   // "læg tegningen i projektet" – også når man står i Tegning eller 3D-værkstedet
   if (page?.name === "tegning" && TV.tager(text)) { trace("page", { name: "tegning", chars: text.length }); return page.hear(text, { alt }); }   // i Tegning rettes tegningen – også "tegn et hus …"
   if (/^(?:(?:gå |hop |kom )?tilbage til |åbn |vis |gå til )(?:jarvis-?)?bordet$/.test(wish(text).toLowerCase().replace(/[.!?]+$/, "")) && page?.name !== "bord") { bubble("jarvis", "Her er bordet."); return commandDeps().go("bord"); }
   if (findObjekt(wish(text)) && /^(?:tegn|lav|design|byg|opret|skits|konstru|start)/i.test(wish(text)) && !["bord", "laerred", "skriv", "grafik", "tegning"].includes(page?.name)) return handle(text);
@@ -677,6 +679,8 @@ async function handle(text, { fixed = false, alts = [] } = {}) {
   if (wantsBriefing(text)) { await briefing(true); return next(); }
   if (await isMarketing(text, undefined, { sureOnly: true })) return marketing(text, turn);
   const order = wish(text);   // "jeg vil gerne have, at du tegner en raket" → "tegn en raket"
+  // "Læg tegningen i projektet Danmarksgade", "tilføj Lars til projektet" → uden AI, og vi lytter videre
+  { const o = Projekt.forstaa(order) || Projekt.forstaa(text); if (o) { let svar; try { svar = (await Projekt.udfoer(o)).svar; } catch (e) { console.warn("projekt:", e); svar = "Det lykkedes ikke. Prøv igen om lidt."; } trace("projekt", { goer: o.goer }); bubble("jarvis", svar); await speak(svar.replace(/\n+- /g, ", ").slice(0, 500)); return next(); } }
   // "Find den sidste byggetegning, jeg bad om" → den åbner i Tegning
   { const ft = findTegning(text, TV.findCtx()); if (ft) { trace("find", { kind: "tegning", ok: !ft.ingen }); if (!ft.ingen) TV.aabnTegning(ft.id, ft.pane); bubble("jarvis", ft.say); await speak(ft.say); return next(); } }
   // "Flyt døren i stuen", "lav byggetegninger", "lav ingeniørberegninger på huset" → Tegning åbner og gør det, mens du ser på

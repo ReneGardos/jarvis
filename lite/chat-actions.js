@@ -31,6 +31,7 @@ export const ACTIONS = {
   memory_save: { label: "Husk", auto: false },
   knowledge_save: { label: "Tilføj til viden", auto: false },
   open_page: { label: "Åbn side", auto: true },
+  project: { label: "Projekt", auto: false },   // altid et tryk: et fælles projekt kan ses af andre
   widget_create: { label: "Nyt kort på forsiden", auto: true },
   page_create: { label: "Ny side", auto: true },   // lokal og kan slettes igen → åbner straks i Studio
   routine_create: { label: "Ny rutine", auto: false, server: true },
@@ -120,6 +121,7 @@ const MAC_READ = new Set(["look", "frontmost", "list_apps", "battery", "ha_state
 export const CONTROL_HELP = `Du kan styre Jarvis direkte. Skriv en JSON-blok pr. handling (brugeren trykker Udfør; læsning sker automatisk):
 \`\`\`json
 {"tool": "open_page", "page": "${Object.keys(PAGES).join("|")}"}
+{"tool":"project","ordre":"opret et projekt der hedder … | læg tegningen/3D-modellen/beregningen/dokumentet/filen/samtalen i projektet … | skriv i projektet …, at … | tilføj opgaven … til projektet … | inviter navn@firma.dk til projektet …"} (ét skridt pr. blok)
 \`\`\`
 Andre: {"tool":"task_create","title":"…","due":"YYYY-MM-DDTHH:MM"} · {"tool":"memory_save","content":"…"} ·
 {"tool":"widget_create","type":"…","title":"…", …felter} – et kort på forsiden til præcis det brugeren beder om. ${WIDGET_SPEC_HELP} ·
@@ -271,6 +273,7 @@ export function describe(a) {
     case "task_create": return `${a.title || "Opgave"}${a.due ? ` (${new Date(a.due).toLocaleString("da-DK", { dateStyle: "short", timeStyle: "short" })})` : ""}`;
     case "memory_save": return a.content || "";
     case "knowledge_save": return a.title || "";
+    case "project": return a.ordre || "";
     case "open_page": return PAGES[a.page] || a.page;
     case "widget_create": return `${a.title || "Kort"} (${LIB[a.type || a.kind]?.title || a.type || a.kind || "note"})`;
     case "page_create": return a.title || "Side";
@@ -404,6 +407,7 @@ export async function runControl(a, deps) {
   switch (a.tool) {
     case "task_create": case "memory_save": case "knowledge_save":
       return { ok: true, text: deps.applyAction(a) };
+    case "project": { const PU = await import("./projekt-ui.js"), o = PU.forstaa(a.ordre); return o ? { ok: true, text: (await PU.udfoer(o)).svar } : { ok: false, text: "Det forstod jeg ikke. Sig fx: læg tegningen i projektet Sommerhus." }; }
     case "open_page":
       if (!PAGES[a.page]) return { ok: false, text: "Ukendt side" };
       deps.go(a.page); return { ok: true, text: `Åbnede ${PAGES[a.page]}` };
