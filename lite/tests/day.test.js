@@ -12,7 +12,7 @@ test("Din dag: det, der haster, først – resten under Længere fremme", () => 
   assert.deepEqual(d.nu.map((x) => x.key), ["regning:r1", "opgave:sen", "opgave:idag"]);
   assert.deepEqual(d.frem.map((x) => x.key), ["opgave:snart", "regning:r2"]);
   assert.match(d.nu[1].sub, /for 2 dage siden/); assert.equal(d.nu[0].title, "Norlys: 1.200 kr.");
-  for (const x of [...d.nu, ...d.frem]) assert.ok(x.why && x.act.label && (x.act.go || x.act.ask || x.act.done), x.key);
+  for (const x of [...d.nu, ...d.frem]) assert.ok(x.why && x.act.label && (x.act.go || x.act.ask || x.act.done || x.act.assign), x.key);
 });
 test("Din dag: vagter uden medarbejder, aftaler og mail fra egne kunder – anden mail nævnes ikke", () => {
   const s = st({ business: { employees: [{ id: "e", navn: "Maria" }], customers: [{ id: "k", navn: "Holm", email: "Info@holm.dk" }], jobs: [{ id: "j1", kunde: "k", dato: "2026-12-22", tid: "08:30", status: "planlagt" }, { id: "j2", kunde: "k", dato: "2026-12-22", medarbejder: "e", status: "aflyst" }] } });
