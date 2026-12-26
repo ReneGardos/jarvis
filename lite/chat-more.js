@@ -62,6 +62,7 @@ export const MORE_ACTIONS = {
   connect_read: { label: "Hent fra forbindelse", auto: true, server: true },
   connect_do: { label: "Gør i forbindelse", auto: false, server: true },
   intel_research: { label: "Intelligence-research", auto: true, server: true },
+  engineering_lookup: { label: "Teknisk viden", auto: true, server: true },
   mac_do: { label: "Mac'en gør det", auto: false, server: true },
   phone_call: { label: "Opkald", auto: true, server: true },
   image_make: { label: "Laver billede", auto: true },
@@ -71,7 +72,7 @@ export const MORE_ACTIONS = {
 };
 
 export const MORE_PAGES = { indbakke: "Indbakke", docs: "Dokumenter", dev: "Udvikling", firma: "Firma", build: "Beregnere", code: "Kode", seo: "SEO-tjek", shortcuts: "Genveje", users: "Brugere", more: "Indstillinger",
-  company: "Agent-HQ", bills: "Regninger", job: "Jobsøgning", telefon: "Telefon og call center", intel: "Intelligence Center", enheder: "Enheder" };
+  company: "Agent-HQ", bills: "Regninger", job: "Jobsøgning", telefon: "Telefon og call center", intel: "Intelligence Center", teknik: "Teknik", enheder: "Enheder" };
 
 export const MORE_HELP = `Billeder (gratis, laves direkte i appen – brug den ALTID når brugeren vil have et billede, foto, motiv, plakatbillede, produktbillede, baggrund eller lignende; skriv kun én kort sætning + blokken, aldrig "jeg kan ikke lave billeder"): {"tool":"image_make","prompt":"detaljeret ENGELSK fotobeskrivelse: motiv og handling, sted (danske detaljer når relevant), tid på dagen og lys, kamera og objektiv (fx 35mm, f/2.8), komposition, ægte materialer – tekst der skal stå i billedet i anførselstegn på originalsproget","format":"1:1|4:5|3:2|16:9|9:16","kvalitet":"auto|hurtig|kvalitet"} (auto = hurtig FLUX, ellers fotorealistisk SDXL i kø; "kvalitet" når brugeren vil have det mest fotorealistiske og kan vente et par minutter). Ændring af et vedhæftet/tidligere billede: samme blok + "rediger":true og "styrke":0.3-0.8 (lav = små ændringer). Logoer, ikoner og diagrammer laves stadig som SVG (image_svg_create).
 Opgaver: {"tool":"task_list","filter":"åbne|i dag|over tid|alle"} · {"tool":"task_done","title":"…"} · {"tool":"task_delete","title":"…"} · {"tool":"memory_list","q":"(valgfri)"} · {"tool":"memory_forget","content":"…"}
@@ -86,6 +87,7 @@ Agenter: {"tool":"company_status"} (alle afdelinger, signaler, ventende) · {"to
 Mail: {"tool":"mail_read","uid":"…"} (læs hele mailen – uid SKAL kopieres præcis fra et mail_check-resultat, fx "gmail-1|18c2…"; har du ingen uid, så brug mail_check først – opfind aldrig en uid)
 Regninger: {"tool":"bill_add","tekst":"regningens tekst (beløb/FI/forfald findes selv)","kreditor":"…","beloeb":123.5,"forfald":"YYYY-MM-DD","kilde":"mail|eboks|sms"} · {"tool":"bill_list"} · {"tool":"bill_paid","kreditor":"…"} · {"tool":"eboks_check","dage":14,"q":"(valgfri)"} (Jarvis betaler aldrig selv – brugeren betaler i bankappen med MitID)
 Research: {"tool":"intel_research","q":"spørgsmålet","dybde":"quick|standard|deep","kategorier":["web","knowledge","archive","academic","osint","github"]} (valgfri; udelad = Jarvis vælger) – grundig research med kildekontrol på tværs af web, Wikipedia/Wikidata, forskning (OpenAlex, PubMed, arXiv …), arkiver (Wayback), OSINT (NVD, CISA, GDELT, CVR) og GitHub. Brug den til research, sammenligninger, "undersøg …", fakta der skal kunne tjekkes. Citér kun kildernes [n], og kald "Ubekræftet" aldrig fakta. "darkweb" kun hvis brugeren udtrykkeligt beder om Tor/onion
+Teknik: {"tool":"engineering_lookup","q":"tingen, delen eller fejlen"} – slå op i det, Jarvis tidligere har undersøgt om maskiner, apparater, køretøjer, dele og fejl. Brug den, når brugeren spørger, hvad du ved eller har lært om en ting, om du har set en fejl før, eller hvilke andre ting der har samme del. Skal noget nyt genkendes, så bed om et billede på siden Teknik.
 Dokumenter: {"tool":"doc_create","type":"guide|opskrift|bog|salgsopstilling|tilbud|oplaeg|analyse|rapport","titel":"…","brief":"ALT brugeren har bedt om og oplyst (fakta, tal, navne, ønsker til længde og tone)","mappe":"(valgfri)","research":false,"billeder":true} – når brugeren beder om en guide, opskrift, bog, salgsopstilling, tilbud, oplæg, analyse eller rapport: skriv KUN én kort sætning + denne blok. Skriv ALDRIG selve indholdet i chatten – værktøjet laver et færdigt dokument med opsætning og billeder, som brugeren kan åbne, printe og lægge i en mappe. research=true når der skal aktuelle fakta eller kilder til. · {"tool":"doc_list","q":"(valgfri)"}
 Læring: {"tool":"improve_method","emne":"hvad der skal gøres bedre","nu":"sådan gøres det i dag (hvis oplyst)","maal":"hvad der skal blive bedre (tid, pris, kvalitet …)"} – når brugeren beder dig finde en ny, smartere eller bedre måde at gøre noget på: du afprøver selv flere løsninger mod hinanden og kommer med en plan. · {"tool":"lesson_save","emne":"…","laering":"hvad virkede/virkede ikke, eller hvordan brugeren vil have det fremover"} – når brugeren fortæller, hvordan noget gik, eller hvordan du skal gøre fremover.
 Jura (retsbog, jurist og advokat-hjælp – BRUG værktøjerne i stedet for at svare om lov og ret fra hukommelsen; skriv kun én kort sætning + blokken): {"tool":"law_lookup","q":"spørgsmålet","love":"(valgfri) lejeloven,koebeloven,…"} (hvad siger loven om …) · {"tool":"case_analyze","situation":"ALT brugeren har fortalt om sagen (datoer, beløb, hvem, hvad der er sagt og skrevet)","maal":"hvad brugeren vil opnå"} (konkret sag: rettigheder, frister, muligheder, hvad modparten gør, næste skridt – frister lægges i Opgaver) · {"tool":"contract_review","fokus":"(valgfri) hvad brugeren er i tvivl om","tekst":"(kun hvis aftalen er indsat i beskeden og ikke vedhæftet)"} (gennemgå en vedhæftet/indsat kontrakt eller aftale før underskrift) · {"tool":"legal_letter","type":"klage|indsigelse|anke|juridisk_brev|gdpr_indsigt","titel":"…","brief":"ALT om sagen: modtager, datoer, beløb, krav og hvad brugeren vil opnå","love":"(valgfri)"} (færdigt brev klar til at sende – brug det i stedet for doc_create ved klager, indsigelser, anker, påkrav og indsigtsanmodninger) · {"tool":"case_list","q":"(valgfri)"} (mine juridiske sager og frister). Hjælp med alle lovlige mål; aldrig med at bryde loven eller skade andre.
@@ -109,7 +111,7 @@ export const MORE_GROUPS = [
   [/company_|agent_task|agent_autonomy|approval|routine_list|routine_toggle|job_list|^\{"tool":"agent_task/, "agenter"],
   [/doc_create|doc_list/, "dok"], [/improve_method|lesson_save/, "laering"],
   [/mail_read/, "mail"], [/bill_|eboks_check/, "regninger"], [/sms_read|sms_send/, "sms"],
-  [/hub_inbox|hub_agenda/, "hub"], [/intel_research/, "intel"],
+  [/hub_inbox|hub_agenda/, "hub"], [/intel_research/, "intel"], [/engineering_lookup/, "teknik"],
   [/connect_read|connect_do/, "forbind"], [/mac_do/, "mac"], [/phone_call/, "telefon"],
 ];
 export const MORE_WORDS = {
@@ -134,6 +136,7 @@ export const MORE_WORDS = {
   job: /(?<![\p{L}\p{N}])(job|stilling|ansøg|ansog|cv(?![\p{L}])|arbejdsmarked|jobmarked|ledige|karriere|uopfordret|praktikplads|elevplads|legat|fondsansøg|arbejdsgiver|rekrutter|headhunt|ansættelse|fuldtid|deltid|studiejob)/iu,
   jura: /\blov\b|loven|lovlig|ulovlig|lovgivning|paragraf|§|\bret til\b|rettighed|\bjura|juridisk|jurist|advokat|klage|\banke|indsigelse|\bfrist|bøde|p-?afgift|parkeringsafgift|udlejer|lejer\b|depositum|husleje|opsig|fyret|afsked|bortvis|kontrakt|aftale|vilkår|underskriv|inkasso|rykker|gæld|retten\b|retssag|\bdom\b|\bsag\b|sagen|politi|anmeld|erstatning|reklamation|fortryd|garanti|gdpr|persondata|indsigt|skattestyrelsen|ankestyrelsen|afgørelse|kommunen|skilsmisse|samvær|arv|testamente|påkrav|nævn/i,
   tjek: /svindel|svindl|scam|snyd|phishing|\bfup|falsk|mistænkelig|ægte\b|troværdig|seriøs|cvr|anmeldelser|trustpilot|håndværker|webshop|ukendt nummer|ringede|link i|mitid|pakke/i,
+  teknik: /teknik|teknisk|maskine|apparat|motor|pumpe|gear|(?<![\p{L}])leje(r|t)?(?![\p{L}])|reservedel|delnummer|komponent|reparer|i stykker|virker ikke|fejlkode|larmer|har du (set|lært|undersøgt)|hvad ved du om|samme del/iu,
   intel: /research|undersøg|efterforsk|investig|kilde|kilder|studie|forskning|videnskab|artikel|paper|arkiv|wayback|historik|osint|cve|sårbarhed|github|framework|open.?source|sammenlign|fakta|tjek om|er det sandt|dark ?web|onion|tor\b/i,
 };
 
@@ -164,6 +167,7 @@ export function describeMore(a) {
     case "approval_decide": return `#${a.id} → ${/^(ja|yes|godkend)/i.test(a.svar) ? "godkend" : "afvis"}`;
     case "routine_toggle": return `${a.navn} → ${a.til === false || a.til === "false" ? "fra" : "til"}`;
     case "mail_read": return a.uid || "";
+    case "engineering_lookup": return String(a.q || "").slice(0, 120);
     case "intel_research": return `${String(a.q || a.query || "").slice(0, 120)}${a.dybde ? ` (${a.dybde})` : ""}`;
     case "bill_add": return [a.kreditor, a.beloeb ? kr(a.beloeb) : "", a.forfald].filter(Boolean).join(" · ") || String(a.tekst || "").slice(0, 60);
     case "bill_paid": return a.kreditor || a.id || "";
@@ -325,6 +329,7 @@ export async function runMore(a, deps) {
       const l = L.lookOf(state.settings);
       return { ok: true, text: `Udseende: ${L.THEMES[l.theme].name}, ${L.MOTIONS[l.motion].toLowerCase()} bevægelse` };
     }
+    case "engineering_lookup": return (await import("./teknik.js")).runTeknik(a, api);
     case "intel_research": {
       const I = await import("./intel.js");
       return I.runIntel(a, api);

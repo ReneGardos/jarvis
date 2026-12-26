@@ -165,7 +165,7 @@ import { initManagerUI, runManagerInChat, renderRunCard, isManagerActive, cancel
 import { renderBuild } from "./build.js";
 import { renderDrawing, aiEditModel } from "./cad-ui.js";
 import { note as trainNote, lessons as trainLessons, startTraining, wireTrainCard } from "./train-run.js";
-import { detectCaseIntent, runCase, mountCaseCard, followUp, wantsHouseDrawing, lastAddress, refusesHouseDrawing } from "./case-ui.js";
+import { detectCaseIntent, isCaseFollowUp, runCase, mountCaseCard, followUp, wantsHouseDrawing, lastAddress, refusesHouseDrawing } from "./case-ui.js";
 import * as SketchUI from "./sketch-ui.js";
 import { wantsBoard } from "./bord.js";
 import { maalKind } from "./maal.js";
@@ -207,6 +207,7 @@ const RENDER = { images: () => renderImages(view()), animationer: () => onPage(i
   job: () => onPage(import("./ansog-ui.js"), (J) => J.renderJob(view())),
   telefon: () => onPage(import("./phone-ui.js"), (P) => P.renderPhone(view(), { go, deps: ctlDeps() })),
   dev: () => onPage(import("./dev-ui.js"), (D) => D.renderDev(view(), { go })), intel: () => onPage(import("./intel.js"), (I) => I.renderIntel(view())),
+  teknik: () => onPage(import("./teknik-ui.js"), (Tk) => Tk.renderTeknik(view(), { go, transcribe: transcribeAudio })),
   dag: () => onPage(import("./day-ui.js"), (Y) => Y.renderDay(view(), { go })),
   live: () => onPage(import("./live-ui.js"), (L) => L.renderLive(view(), { go })),
   system: () => onPage(import("./system-ui.js"), (S) => S.renderSystem(view(), { go })),
@@ -237,7 +238,7 @@ export function go(t) {
   if (!RENDER[t] && t !== "chat" && (GUIDED[t] || /^[a-z0-9]+$/.test(t)) && typeof openTool === "function" && !go._inTool) { go._inTool = true; try { return openTool(t); } finally { go._inTool = false; } }
   tab = t;
   document.body.dataset.tab = t;
-  const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "indbakke", "status", "forbind", "tasks", "more", "tegning", "lab", "bolig", "ejendomme", "invest", "print3d", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev", "marketing", "animationer", "laerred", "skriv", "grafik", "forbindelser", "job", "telefon", "intel", "images", "enheder"].includes(t) ? "menu" : t;
+  const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "indbakke", "status", "forbind", "tasks", "more", "tegning", "lab", "bolig", "ejendomme", "invest", "print3d", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev", "marketing", "animationer", "laerred", "skriv", "grafik", "forbindelser", "job", "telefon", "intel", "teknik", "images", "enheder"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   // Hver side får sit eget, friske #view. Den forrige side mister dermed sin plads på skærmen (isConnected = false),
   // så dens tidsstyrede opdateringer stopper og ikke tegner sig selv oven på den nye side (Live hoppede ellers tilbage).
@@ -353,7 +354,7 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["dag", "bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "marketing", "lab", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "telefon", "intel", "images", "enheder"];
+const VIEW_TOOLS = ["dag", "bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "marketing", "lab", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "telefon", "intel", "teknik", "images", "enheder"];
 const OWNER_ONLY = ["more", "users", "bills", "company"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
@@ -382,7 +383,7 @@ function openTool(id) {
   if (ASK_TOOLS[id]) { if (sa === undefined && !canTool(id)) return toast("Du har ikke adgang til denne funktion"); document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: ASK_TOOLS[id] })); return; }
   if (sa === true) { if (VIEW_TOOLS.includes(id)) return go(id); if (GUIDED[id]) return askGuided(id); pendingCalc = id; return go("chat"); }
   if (OWNER_ONLY.includes(id) && !isOwner()) return toast("Kun ejeren har adgang til dette");
-  if (!["dag", "more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills", "dev", "forbindelser", "live", "system", "infrastruktur", "marketing", "command", "forbind", "status", "indbakke", "job", "telefon", "intel", "enheder"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
+  if (!["dag", "more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills", "dev", "forbindelser", "live", "system", "infrastruktur", "marketing", "command", "forbind", "status", "indbakke", "job", "telefon", "intel", "teknik", "enheder"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
   if (VIEW_TOOLS.includes(id)) return go(id);
   if (GUIDED[id]) return askGuided(id);      // Jarvis spørger dig – ingen formular at udfylde
   pendingCalc = id; go("chat"); // øvrige beregnere indsættes i chatten
@@ -842,6 +843,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
       try { const seenUrl = new Set(); webSources = (await gatherSources(q, (x) => srvApi(`/api/search?q=${encodeURIComponent(x)}`))).filter((w) => !w.error && !(w.url && seenUrl.has(w.url)) && seenUrl.add(w.url || Math.random())).slice(0, 5); } catch {}
     }
     // Mislykkes genkendelsen (id er null), svarer Jarvis bare på billedet som normalt – før gik chatten ned her
+    if (id && isConnected() && !IH.isPlanImage(id)) bot.teknik = 1;      // knappen "Undersøg til bunds" under svaret
     if (id) extra = [extra, IH.helpPrompt(id, helpIntent, { risks: IH.riskOf(id, text), hasSources: webSources.length > 0 }), sourcesPrompt(webSources)].filter(Boolean).join("\n\n");
   }
   // En plantegning sendt sammen med et spørgsmål: svar på spørgsmålet – og tilbyd stadig at tegne den op (knappen under svaret)
@@ -1413,7 +1415,7 @@ function renderChat() {
       return;
     }
     // Opfølgning på en åben byggesag i samtalen: "lav en tilbygning på 25 m² mod syd", "gør stuen 1 m længere"
-    if (conv.caseAddr && !omPlan && !img && !files.length && /^(gør|flyt|tilføj|fjern|lav|byg|udvid|ændr|forlæng|forkort|skift|sæt|del|hæv|sænk)\b/i.test(text) && !/\?$/.test(text)) {
+    if (!omPlan && !img && !files.length && isCaseFollowUp(text, conv.caseAddr)) {
       input.value = ""; grow();
       conv.messages.push({ role: "user", content: text, ts: Date.now() });
       const bot = { role: "assistant", content: "Retter sagen …", ts: Date.now(), instant: true, done: true };
@@ -1742,6 +1744,7 @@ function bubble(m, i, conv) {
       ${m.ctl[j] ? `<span class="badge ${m.ctl[j].ok ? "ok" : "bad"}">${m.ctl[j].ok ? "Udført" : "Ikke udført"}</span>${resultHtml(m.ctl[j])}`
         : isAuto(a) ? `<span class="muted">Henter…</span>` : `<button class="btn sm" data-apply="${j}" type="button">Udfør</button>`}</div>`).join("")}
     ${!live && m.plan && !m.error ? `<div class="action"><b>Plantegning</b> <button class="btn sm" data-plan="${m.plan}" type="button">${m.plan === "klar" ? "Åbn i Tegning" : "Tegn den op"}</button></div>` : ""}
+    ${!live && m.teknik && !m.error ? `<div class="action"><b>Teknik</b> <button class="btn sm" data-teknik type="button">Undersøg til bunds og husk den</button></div>` : ""}
     ${m.error ? `<div class="errcard" role="alert"><span>${esc(m.error.msg)}</span>${last ? `<button class="btn sm" data-retry type="button">${ic("refresh", 14)} Prøv igen</button>` : ""}</div>` : ""}
     ${cut && last ? `<div class="contcard"><span>${m.stopped ? "Du stoppede svaret." : m.interrupted ? "Svaret blev afbrudt." : "Svaret blev afkortet."}</span><button class="btn sm sub" data-continue type="button">${ic("play", 13)} Fortsæt</button></div>` : ""}
     ${(() => { const web = !live && m.content ? uniqSources((m.sources || []).filter((x) => x.kind === "web" && isUrl(x.source))) : []; return web.length ? `<details class="srcbox"><summary>${ic("globe", 14)} Kilder · ${web.length}</summary><div class="srcs">${web.slice(0, 8).map((x, k) => `<a class="src" href="${esc(x.source)}" target="_blank" rel="noopener noreferrer"><b>${k + 1}</b>${esc(String(x.title || x.source).split(" – ")[0].slice(0, 60))}</a>`).join("")}</div></details>` : ""; })()}
@@ -1784,6 +1787,11 @@ function bubble(m, i, conv) {
     const vk = e.target.closest("[data-vk]");
     if (vk && !vk.disabled) fire(el, "version", i, { k: +vk.dataset.vk });
     if (e.target.closest("[data-continue]")) fire(el, "continue", i);
+    if (e.target.closest("[data-teknik]")) {
+      const u = [...conv.messages.slice(0, i)].reverse().find((x) => x.role === "user" && x.image);
+      if (!u) return toast("Billedet er ikke gemt længere – send det igen");
+      return import("./teknik-ui.js").then((Tk) => Tk.fromChat(u.image, u.content));
+    }
     const plb = e.target.closest("[data-plan]");
     if (plb?.dataset.plan === "klar") return go("tegning");
     if (plb) {

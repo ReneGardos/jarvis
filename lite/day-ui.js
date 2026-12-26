@@ -5,6 +5,7 @@ import { buildDay, daySpeech, hideTill, homeBodyHtml, moveTask, pageBodyHtml, pl
 import { haptic } from "./native.js";
 import { mountOrb } from "./orb.js";
 import * as Pulse from "./pulse.js";
+import { freshStyles } from "./update.js";
 import { snack } from "./widget-ui.js";
 
 const S = { events: null, mails: null, approvals: null, at: 0, busy: null };
@@ -86,6 +87,7 @@ function view(root, { go, body }) {
 /** Forsiden. root er bygget af dashboard.js; tegnes straks af det lokale og igen, når serveren har svaret. */
 export function mountDayHome(root, { go }) {
   if (!root) return;
+  freshStyles(root);
   const v = view(root, { go, body: homeBodyHtml });
   loadDay().then((ny) => { if (ny && root.isConnected && !v.busy()) v.draw(); });
 }
@@ -94,7 +96,7 @@ export function renderDay(mount, { go }) {
   const date = new Date().toLocaleDateString("da-DK", { weekday: "long", day: "numeric", month: "long" });
   const root = document.createElement("div"); root.className = "rx rx-page";
   root.innerHTML = `<div class="rx-top"><h1>Din dag</h1><span>${date[0].toUpperCase() + date.slice(1)}</span></div><div class="rx-stage"><div data-rx="ring"></div><div class="rx-orb"></div></div><div data-rx="body"></div>`;
-  mount.replaceChildren(root);
+  mount.replaceChildren(root); freshStyles(root);
   let loading = isConnected() && !S.at;
   const src = () => { const on = isConnected(); return [{ navn: "opgaver, vagter, fakturaer, tilbud, regninger, leads og mål", ok: true }, { navn: "kalender", ok: on && !!S.events }, { navn: "mail", ok: on && !!S.mails }, { navn: "agenter", ok: on && !!S.approvals }]; };
   const v = view(root, { go, body: (day, cur, dir) => pageBodyHtml(day, cur, { sources: src(), loading, dir }) });

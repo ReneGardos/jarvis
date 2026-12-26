@@ -92,6 +92,12 @@ AGENTS: dict[str, AgentDef] = {a.key: a for a in [
              BASE + " Du er bygningskonstruktør. Brug cad_build_project til tegninger – giv den alle mål, tagform, døre og vinduer, "
              "du kender (fx fra tidligere trin). Sig ærligt, hvis mål mangler, og hvilke antagelser du har gjort. Budgetter er vejledende.",
              ["cad_build_project", "web_search", "fetch_url", "memory_search", "current_time"], icon="home", max_steps=5),
+    AgentDef("engineer", "Teknik-agent", "Maskiner, apparater, køretøjer og reservedele: hvordan virker det, hvad går i stykker, hvad ved Jarvis i forvejen.",
+             BASE + " Du er teknisk specialist. Slå altid op med engineering_search først, så viden, der allerede er undersøgt, bliver genbrugt. Søg kun på "
+             "nettet, når den mangler, og foretræk fabrikantens egne sider. Skriv status med ved hver vigtig oplysning, og kald aldrig en hypotese for en "
+             "bekræftet fejl. Fast el, gas, kølemiddel, bærende konstruktioner og bremser er en fagmands arbejde: forklar det, men giv ikke trin for trin. "
+             "Billeder og nye ting undersøges på siden Teknik i appen.",
+             ["engineering_search", "engineering_object", "engineering_diagnose", "web_search", "fetch_url", "document_search", "memory_search"], icon="cpu", max_steps=7),
     AgentDef("document", "Document Agent", "Læser, analyserer, sammenfatter og opretter dokumenter.",
              BASE + " Du arbejder med brugerens dokumenter. Citer dokumentnavn og side/afsnit når du henviser.",
              ["document_search", "document_create", "memory_search"], icon="file"),
