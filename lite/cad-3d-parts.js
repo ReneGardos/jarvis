@@ -1,6 +1,7 @@
 // 3D-byggeklodser til Tegning: himmel, spejlinger, græs, gulve, træer og møbler. Alt i mm. THREE gives med, så filen kan testes uden WebGL.
 
 /** Bløde spejlinger i glas, zink og tegl (ellers bliver metal sort). Laves én gang pr. renderer. */
+import { UDEMAT } from "./site-elements.js";
 export function envFor(THREE, renderer) {
   if (renderer.userEnv) return renderer.userEnv;
   const s = new THREE.Scene();
@@ -46,6 +47,14 @@ export const wood = (THREE, o) => painted(THREE, "traegulv", 0xc9a274, `float w 
   c *= 0.86 + 0.24 * h2(vec2(i, j)) + 0.07 * (n2(vec2(x / 260.0, p.y / 11.0)) - 0.5); c *= 1.0 - 0.45 * g * (1.0 - smoothstep(6.0, 30.0, aw));`, { roughness: 0.55, ...o });
 export const tiles = (THREE, o) => painted(THREE, "fliser", 0xd5dade, `vec2 q = mod(p, 300.0); float aw = max(fwidth(p.x) + fwidth(p.y), 0.5), g = max(1.0 - smoothstep(4.0, 4.0 + aw, q.x), 1.0 - smoothstep(4.0, 4.0 + aw, q.y));
   c *= 0.95 + 0.08 * h2(floor(p / 300.0)); c = mix(c, vec3(0.42, 0.44, 0.46), g * 0.6 * (1.0 - smoothstep(20.0, 90.0, aw)));`, { roughness: 0.35, ...o });
+
+/** Overfladen på en terrasse, sti eller indkørsel med det valgte materiale. e = elementet fra siteParts, w × d i mm. */
+export function udeFlade(THREE, e, w, d) {
+  const q = UDEMAT[e.mat].m, u = w >= d ? "p" : "p.yx", key = `ude-${e.mat}-${w >= d ? 1 : 0}`, aa = "float aw = max(fwidth(p.x) + fwidth(p.y), 0.5);";
+  if (q.t === "prik") return painted(THREE, key, e.color, `${aa} float n = n2(p / 14.0) * 0.6 + n2(p / 37.0) * 0.4; c *= 0.80 + 0.40 * mix(n, 0.5, smoothstep(12.0, 60.0, aw)) + 0.08 * (n2(p / 900.0) - 0.5);`, { roughness: 0.98 });
+  const b = q.t === "braet" ? 2400 : q.b, h = q.t === "braet" ? q.b : q.h, for2 = q.t === "braet" ? "h2(vec2(r, 7.0))" : q.f ? "0.5 * mod(r, 2.0)" : "0.0";
+  return painted(THREE, key, e.color, `vec2 s = ${u}; ${aa} float r = floor(s.y / ${h.toFixed(1)}), x = s.x / ${b.toFixed(1)} + ${for2}; vec2 f = vec2(fract(x) * ${b.toFixed(1)}, mod(s.y, ${h.toFixed(1)})); float g = max(1.0 - smoothstep(5.0, 5.0 + aw, f.x), 1.0 - smoothstep(5.0, 5.0 + aw, f.y)); c *= 0.88 + 0.22 * h2(vec2(floor(x), r))${q.t === "braet" ? " + 0.08 * (n2(vec2(s.x / 260.0, s.y / 9.0)) - 0.5)" : ""}; c *= 1.0 - 0.5 * g * (1.0 - smoothstep(20.0, 110.0, aw));`, { roughness: q.t === "braet" ? 0.75 : 0.9 });
+}
 
 const v3 = (THREE, hex) => { const c = new THREE.Color(hex); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };
 const fl = (n) => Number(n).toFixed(1);
