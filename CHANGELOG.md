@@ -1,5 +1,15 @@
 # Changelog
 
+## App v456 – Tegning: 3D styres rigtigt med fingrene
+- **Huset følger fingeren:** det sted, du rører ved, bliver under fingeren, når du zoomer, flytter og vrider. Tæt på drejer kameraet om det, du rører ved, i stedet for husets midte.
+- **To fingre:** flyt, zoom og vrid i samme greb. Sætter eller løfter du en finger undervejs, hopper huset ikke.
+- **Et strøg flytter ikke længere møbler ved et uheld.** Hold et øjeblik på et møbel, eller tryk først på det, så kan du trække det. Sætter du en finger mere på, slippes møblet, og du zoomer.
+- **Dobbelttryk** går tættere på stedet. Dobbelttryk igen viser hele huset.
+- **Gå ind:** tryk på gulvet, og du går derhen. Træk i billedet for at se dig om, og hold på pilene for at blive ved.
+- **Mere flydende:** går billedet for langsomt, tegnes det grovere, mens du drejer, og bliver skarpt, når du slipper. Knapperne træder tilbage imens.
+- **iPhone og iPad:** siden selv zoomer og ruller ikke længere med, når du bruger 3D.
+- **Mus:** hjulet zoomer ind mod det, du peger på.
+
 ## App v455 – Projekter: alt samlet, og andre kan være med
 - **Indhold i projektet:** tegninger, 3D-modeller, beregninger, dokumenter, hjemmesider og alle slags filer på én liste. Tryk på en ting for at åbne den i sit værktøj.
 - **Med ord, i tale og chat:** "opret et projekt der hedder Danmarksgade", "læg tegningen i projektet", "skriv i projektet, at taget skal være sort", "tilføj opgaven bestil vinduer til projektet", "hvad ligger der i projektet?". Uden AI.

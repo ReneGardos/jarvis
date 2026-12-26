@@ -199,3 +199,6 @@ body .cad-app.ws .nv-r h4 { margin: 14px 6px 8px; font: 600 13px var(--ui) !impo
 
 /* Buet væg: ingen streger mellem de plane stykker */
 .pe-wallfill.bue:not(.layered) { stroke: none; }
+/* Mens man drejer huset, træder knapperne tilbage, så fingrene ikke rammer dem */
+.ws #v3dWrap :is(.v3d-views, .v3d-bar, .cd-btn, .v3d-pad) { transition: opacity .18s; } .ws #v3dWrap:has(.v3d-i-gang) :is(.v3d-views, .v3d-bar, .cd-btn) { opacity: .28; pointer-events: none; }
+.ws #v3dWrap, .ws #v3dWrap canvas, .ws .v3d-pad button { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } .ws .v3d-pad button { touch-action: none; }

@@ -67,8 +67,9 @@ export function mountTing(v, ctx, S) {
     if (a === "slet") { S.id = null; brug(sletTing(ctx.get(), t.id)); ctx.toast("Slettet. Fortryd med ↶."); }
     if (a === "kopi") { const { id, t: type, x, y, ...o } = t; void id; const r = indsaetTing(ctx.get(), type, [x + (TING[type].r + 900) * 1.6, y], o); if (brug(r)) { S.id = r.id; paint(); v.render(); } } });
   cv.addEventListener("pointerdown", (e) => {
-    if (v.busy() || e.button > 0 || !e.isPrimary) return; const x0 = e.clientX, y0 = e.clientY, id = S.type ? null : under(x0, y0), traek = id && id === S.id; let sidst = null;
-    if (id) { e.stopImmediatePropagation(); if (traek) { e.preventDefault(); v.stop(); } }
+    if (v.busy() || v.dobbelt?.(e) || e.button > 0 || !e.isPrimary) return; const x0 = e.clientX, y0 = e.clientY, id = S.type ? null : under(x0, y0), traek = id && id === S.id; let sidst = null;
+    if (id && !traek) e.omgTing = true;   // et strøg hen over et træ drejer stadig kameraet
+    if (traek) { e.stopImmediatePropagation(); e.preventDefault(); v.stop(); }
     const t0 = traek ? ting() : null, p0 = traek ? jord(x0, y0) : null, o = traek ? v.omg.ting.get(id) : null;
     const flyt = (ev) => { if (ev.pointerId !== e.pointerId || !traek || !p0) return; const p = jord(ev.clientX, ev.clientY); if (!p || (!sidst && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6)) return; sidst = [t0.x + p[0] - p0[0], t0.y + p[1] - p0[1]]; o.position.x = ringe.position.x = sidst[0]; o.position.z = ringe.position.z = -sidst[1]; v.render(); };
     const slut = (ev) => { if (ev.pointerId !== e.pointerId) return; removeEventListener("pointermove", flyt); removeEventListener("pointerup", slut); removeEventListener("pointercancel", slut); if (v.signal.aborted) return;
