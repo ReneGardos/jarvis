@@ -1,6 +1,6 @@
 # Changelog
 
-## App v441 – Teknik: måltegning og 3D ud fra manualen, typeskiltet læses to gange, og siden er enklere
+## App v448 – Teknik: måltegning og 3D ud fra manualen, typeskiltet læses to gange, og siden er enklere
 - **Måltegning og 3D-model ud fra manualen:** Jarvis leder selv efter tingens mål i manualer og datablade og tegner den set forfra, fra siden og oppefra med mål og kilde. Hent den som PDF, DXF eller STL, eller se den i 3D og skil den ad. Mangler der et mål, kan du måle selv. Delenes plads er et skøn og er tegnet stiplet.
 - **Finder flere manualer:** der søges nu også målrettet efter måltegninger og installationsvejledninger.
 - **Typeskiltet læses to gange:** Jarvis finder skiltet på billedet, klipper det ud i fuld størrelse og læser det igen forstørret. Ligner de to læsninger hinanden, bruges den skarpe. Er de uenige, står det der.
