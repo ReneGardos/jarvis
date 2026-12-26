@@ -132,6 +132,20 @@ async def run(browser, name, viewport, mobile):
     if SHOTS: await page.screenshot(path=str(SHOTS / f"tilpas-{name}.png"))
     await page.click("#chat .msg.bot:last-of-type [data-tune]")
     assert await page.locator("#chat .tune").count() == 0, "Tilpas kan foldes sammen igen"
+    # Gem et svar med nålen → oversigten dukker op, og et tryk hopper til svaret
+    assert not await page.locator("#olBtn").is_visible(), "ingen oversigt i en kort samtale uden gemte svar"
+    await page.click("#chat .msg.bot:last-of-type [data-keep]")
+    await page.wait_for_selector("#olBtn:not(.hidden)")
+    await page.click("#olBtn")
+    assert await page.locator("#olPanel .ol-item.pin").count() == 1 and await page.locator("#olPanel .ol-item.q").count() == 1
+    pb = await page.locator("#olPanel").bounding_box(); vp = page.viewport_size
+    assert pb["x"] >= 0 and pb["x"] + pb["width"] <= vp["width"] + 1 and pb["y"] >= 0, f"oversigten er inde på skærmen {pb}"
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"oversigt-{name}.png"))
+    await page.click("#olPanel .ol-item.pin")
+    assert not await page.locator("#olPanel").is_visible()
+    assert await page.locator("#chat .msg.bot.found").count() == 1, "det gemte svar markeres"
+    await page.click("#chat .msg.bot:last-of-type [data-keep]")
+    await page.wait_for_selector("#olBtn.hidden", state="attached")
     # En lang besked fra brugeren foldes sammen (tegnes direkte, uden et AI-kald)
     folded = await page.evaluate("""() => { const u = document.querySelector('#chat .msg.user .utext'); return !!u && !u.classList.contains('clamp') && !document.querySelector('#chat .umore'); }""")
     assert folded, "en kort besked foldes ikke"

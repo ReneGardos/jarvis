@@ -308,3 +308,20 @@ export const TUNE = [
   ["Trin for trin", "Gennemgå dit seneste svar trin for trin, så jeg kan følge det i praksis."],
   ["Som tabel", "Stil dit seneste svar op i en tabel."],
 ];
+
+/** Oversigt over en samtale: brugerens spørgsmål og de svar, der er gemt med nålen – til at hoppe rundt i lange samtaler.
+ *  Returnerer [{ i, kind: "q" | "pin", text, ts }]. Ren funktion. */
+export function outline(messages = []) {
+  const short = (t, n) => { const x = String(t || "").replace(/```[\s\S]*?(```|$)/g, " ").replace(/\{\s*"tool"[\s\S]*?\}/g, " ").replace(/[#*_`>|]/g, "").replace(/\s+/g, " ").trim(); return x.length > n ? x.slice(0, n).replace(/\s+\S*$/, "") + " …" : x; };
+  const out = [];
+  messages.forEach((m, i) => {
+    if (m?.role === "user" && String(m.content || "").trim()) out.push({ i, kind: "q", text: short(m.content, 90), ts: m.ts || 0 });
+    else if (m?.role === "assistant" && m.pin && m.content) {
+      const first = String(m.content).replace(/```[\s\S]*?(```|$)/g, "\n").split("\n").map((l) => l.trim()).find((l) => /\p{L}/u.test(l) && !/^\||^\{|^Forslag:/.test(l)) || "";   // første rigtige linje, ikke tabel/kode
+      out.push({ i, kind: "pin", text: short(first, 110).replace(/[:,;]$/, "") || "Gemt svar", ts: m.ts || 0 });
+    }
+  });
+  return out;
+}
+/** Skal oversigten tilbydes? Først når samtalen er lang nok til at fare vild i, eller der er gemt et svar. Ren funktion. */
+export const wantsOutline = (items = []) => items.some((x) => x.kind === "pin") || items.filter((x) => x.kind === "q").length >= 5;

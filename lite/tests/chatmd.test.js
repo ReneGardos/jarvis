@@ -77,3 +77,15 @@ test("kodeblokke kan hentes som fil, lange beskeder foldes, og svar kan tilpasse
   assert.equal(isLongText("kort besked"), false); assert.equal(isLongText("x".repeat(701)), true); assert.equal(isLongText("a\n".repeat(13)), true);
   assert.ok(TUNE.length >= 5 && TUNE.every(([k, t]) => k.length < 16 && /seneste svar/.test(t)));
 });
+
+test("oversigt over samtalen: spørgsmål og gemte svar", async () => {
+  const { outline, wantsOutline } = await import("../md.js");
+  const msgs = [{ role: "user", content: "Hvad koster et nyt tag på 180 m2?", ts: 1 }, { role: "assistant", content: "**Ca. 252.000 kr.**\n```js\nx\n```\n{\"tool\":\"web_search\",\"q\":\"tag\"}", ts: 2, pin: true },
+    { role: "calc", calc: {} }, { role: "user", content: "   ", ts: 3 }, { role: "assistant", content: "Ikke gemt", ts: 4 }, { role: "user", content: "ord ".repeat(60), ts: 5 }];
+  const o = outline(msgs);
+  assert.deepEqual(o.map((x) => [x.i, x.kind]), [[0, "q"], [1, "pin"], [5, "q"]]);
+  assert.equal(o[1].text, "Ca. 252.000 kr."); assert.ok(o[2].text.length <= 92 && o[2].text.endsWith("…"));
+  assert.equal(wantsOutline(o), true, "et gemt svar er nok");
+  assert.equal(wantsOutline(outline(msgs.filter((m) => !m.pin))), false, "en kort samtale får ingen oversigt");
+  assert.equal(wantsOutline(outline(Array.from({ length: 5 }, (_, k) => ({ role: "user", content: "spørgsmål " + k })))), true);
+});
