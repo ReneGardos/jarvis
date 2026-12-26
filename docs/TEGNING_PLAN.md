@@ -71,6 +71,8 @@ Rækkefølgen er valgt, så hvert trin kan gå live for sig, og så det dyreste 
 - Tre nye kontakter under Lag → Hjælp til at tegne. Valgene huskes (`cadNaeste`, `cadSpor`, `cadPen`).
 
 ### Fase 1 – Kernen: fri geometri
+> **Status 26. dec. 2026 (app v441):** skrå vægge er lavet (`lite/fri-form.js`): omrids, lige skelet til taget, rum som polygoner, gering, mål langs væggen, 15°-lås, DXF ind og IFC. Mangler: buede vægge, bindinger, skrå vægge på huse i flere etager med tilbygning, og at trække en skrå væg parallelt med naboerne.
+
 - Vægge i alle vinkler: `detectRooms` som polygoner (planar graf i stedet for gitter), `wallsOnSide` → kant-opslag,
   målkæder langs vilkårlig retning, hjørnesamlinger med gering.
 - Buede vægge som segmenter med én fælles radius (tegnes som bue, eksporteres som ARC/IfcWall med kurve).

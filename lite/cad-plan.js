@@ -1,6 +1,7 @@
 // Plantegning som et rigtigt tegningsark: rum med navn og areal (fundet ud fra væggene), målkæder på alle facader
 // (åbninger, indervægge, samlet mål), snitlinjer, nordpil, målestok og titelfelt – til skærm og print i 1:100.
 // Rene funktioner (testes i node). Mål i mm, y opad.
+import { forskyd, gering, harSkraa, harSkraaVaeg, iPolygon, rumPolygoner, skraaMaal } from "./fri-form.js";
 import { boks as detBoks, detaljeSVG, medNoter, synlige } from "./detalje.js";
 import { bounds, plan2d, wallGeom, stacked, annexRects } from "./cad.js";
 import { planLayers, roofThickness } from "./cad-build.js";
@@ -73,6 +74,8 @@ export function detectRooms(m, cell = 50) {
     if (Object.values(q).some((v) => v === null)) continue;
     r.bbox = q; r.area = Math.round(((q.x1 - q.x0) * (q.y1 - q.y0)) / 1e5) / 10; r.rects = [{ ...q }]; r.praecis = true;
   }
+  // Skrå vægge: rummene som polygoner til væggenes inderside, med areal på komma
+  if (harSkraaVaeg(m)) try { const Pl = rumPolygoner(m); for (const r of rooms) { const q = [...r.rects].sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0))[0]; if (!q) continue; const p = Pl.find((z) => iPolygon(z.poly, (q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2)); if (p && Math.abs(p.areal - r.area) < Math.max(0.6, p.areal * 0.12)) { r.poly = p.poly; r.area = Math.round(p.areal * 10) / 10; } } } catch { /* så bliver gitterets form */ }
   // Navngiv rum ud fra tekster/rum i modellen
   const named = [...(m.labels || []).map((l) => ({ x: l.x, y: l.y, text: l.text })), ...(m.rooms || []).map((r) => ({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2, text: r.name, type: r.type }))];
   for (const r of rooms) {
@@ -203,7 +206,7 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
   const parts = [];
   // Rum
   const rooms = detectRooms(m, 50);
-  for (const r of rooms) parts.push(`<rect x="${(r.bbox.x0 - 25).toFixed(0)}" y="${Y(r.bbox.y1 + 25).toFixed(0)}" width="${(r.bbox.x1 - r.bbox.x0 + 50).toFixed(0)}" height="${(r.bbox.y1 - r.bbox.y0 + 50).toFixed(0)}" fill="${roomTint(r.name)}"/>`);
+  for (const r of rooms) if (r.poly) parts.push(`<polygon points="${forskyd(r.poly, 25).map(P).join(" ")}" fill="${roomTint(r.name)}"/>`); else parts.push(`<rect x="${(r.bbox.x0 - 25).toFixed(0)}" y="${Y(r.bbox.y1 + 25).toFixed(0)}" width="${(r.bbox.x1 - r.bbox.x0 + 50).toFixed(0)}" height="${(r.bbox.y1 - r.bbox.y0 + 50).toFixed(0)}" fill="${roomTint(r.name)}"/>`);
   if (m.detalje?.length) parts.push(detaljeSVG(m, { papir: true, maalestok: scale * Math.max(0.9, k), del: "flader" }));
   // Møbler og inventar
   if (m.items?.length) parts.push(`<g fill="none" stroke="#7a7f87">${m.items.map((t) => symbolSVG(t, { sw: lw * 0.75, cls: "sh-item" })).join("")}</g>`);
@@ -217,7 +220,8 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
     const t = (w.thickness || 300) / 2, pt = (d, o) => [w.x1 + g.ux * d + g.nx * o, w.y1 + g.uy * d + g.ny * o], [fra, til] = vaegEnder(m, w, g, ydre);
     const ops = [...(w.openings || [])].sort((a, b) => a.pos - b.pos);
     let cur = fra;
-    const seg = (a, b) => { if (b - a > 1) VS.push({ w, p: [pt(a, t), pt(b, t), pt(b, -t), pt(a, -t)].map(P).join(" ") }); };
+    const ge = gering(m, w), kS = ge?.[0] != null ? ge[0] * t : null, kE = ge?.[1] != null ? ge[1] * t : null;   // skrå hjørner i gering
+    const seg = (a, b) => { if (b - a > 1) VS.push({ w, p: [pt(a === fra && kS != null ? -kS : a, t), pt(b === til && kE != null ? g.len + kE : b, t), pt(b === til && kE != null ? g.len - kE : b, -t), pt(a === fra && kS != null ? kS : a, -t)].map(P).join(" ") }); };
     for (const o of ops) { seg(cur, o.pos - o.width / 2); cur = o.pos + o.width / 2; }
     seg(cur, til);
   }
@@ -264,6 +268,8 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
       ? `<text x="${(t.x - f2 * 0.35).toFixed(0)}" y="${Y(t.y).toFixed(0)}" font-size="${f2.toFixed(0)}" fill="#222" text-anchor="middle" transform="rotate(-90 ${(t.x - f2 * 0.35).toFixed(0)} ${Y(t.y).toFixed(0)})">${t.text}</text>`
       : `<text x="${t.x.toFixed(0)}" y="${(Y(t.y) - f2 * 0.35).toFixed(0)}" font-size="${f2.toFixed(0)}" fill="#222" text-anchor="middle">${t.text}</text>`);
   }
+  // Skrå vægge måles langs væggen
+  for (const q of skraaMaal(m, 520 * kg)) { const f2 = fs * 0.62; parts.push(`<line x1="${q.a[0].toFixed(0)}" y1="${Y(q.a[1]).toFixed(0)}" x2="${q.b[0].toFixed(0)}" y2="${Y(q.b[1]).toFixed(0)}" stroke="#444" stroke-width="${lw * 0.6}"/>${[q.a, q.b].map((p) => `<line x1="${(p[0] - tk).toFixed(0)}" y1="${(Y(p[1]) + tk).toFixed(0)}" x2="${(p[0] + tk).toFixed(0)}" y2="${(Y(p[1]) - tk).toFixed(0)}" stroke="#222" stroke-width="${lw}"/>`).join("")}<text x="${q.x.toFixed(0)}" y="${(Y(q.y) - f2 * 0.35).toFixed(0)}" font-size="${f2.toFixed(0)}" fill="#222" text-anchor="middle" transform="rotate(${-q.rot} ${q.x.toFixed(0)} ${Y(q.y).toFixed(0)})">${q.l}</text>`); }
   // Brugerens faste mållinjer
   for (const d of m.dims || []) {
     const L0 = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) || 1, nx = -(d.b[1] - d.a[1]) / L0, ny = (d.b[0] - d.a[0]) / L0, off = d.off ?? 600;
@@ -406,9 +412,10 @@ function facadeRaa(m, side, { title, projekt = false } = {}) {   // projekt: ude
   }
   // Gavle, tagflader og tagrender fra 3D-modellen
   const mesh = mesh3d(m), tv = roofThickness(m).v, tR = tv || 260;   // tagets tykkelse ligger oven på spærenes underside
-  for (const [g0, fis] of Object.entries(mesh.groups)) for (const fi of fis) {
+  const friT = harSkraa(m) && mesh.marks?.facet?.length ? mesh.marks.facet : null;   // skrå huse: hele tagflader, ikke trekanterne de er bygget af
+  for (const [g0, fis] of Object.entries(mesh.groups)) for (const fi of g0 === "roof" && friT ? friT.keys() : fis) {
     if (g0 !== "roof" && g0 !== "wall") continue;
-    let q = mesh.faces[fi].v.map((k) => mesh.vertices[k]); q = q.filter((p, k) => q.findIndex((z) => z[0] === p[0] && z[1] === p[1] && z[2] === p[2]) === k);
+    let q = g0 === "roof" && friT ? friT[fi].pts : mesh.faces[fi].v.map((k) => mesh.vertices[k]); q = q.filter((p, k) => q.findIndex((z) => z[0] === p[0] && z[1] === p[1] && z[2] === p[2]) === k);
     if (q.length < 3 || (g0 === "wall" && !q.some((p) => p[2] > H + 1))) continue;
     const pr = q.map(proj), dd = q.reduce((a, p) => a + depth(p), 0) / q.length;
     top = Math.max(top, ...q.map((p) => p[2] + (g0 === "roof" ? tv : 0)));
