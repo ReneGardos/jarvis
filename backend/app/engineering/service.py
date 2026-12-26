@@ -437,6 +437,16 @@ async def set_owned(db: AsyncSession, oid: int, v: dict) -> dict:
     return await care_out(db, oid)
 
 
+async def set_dimensions(db: AsyncSession, oid: int, dims: dict) -> dict:
+    """Dine egne mål, når dokumentationen ikke har dem. → tingens geometri."""
+    from app.engineering import geometry
+    o = await _obj(db, oid)
+    geo = geometry.with_user((o.system or {}).get("geometry"), dims)
+    o.system = {**(o.system or {}), "geometry": geo}
+    await db.commit()
+    return geo
+
+
 async def add_service(db: AsyncSession, oid: int, title: str, interval: int, last: str = "", **extra) -> EngService:
     await _obj(db, oid)
     d = care.day(last)

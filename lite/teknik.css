@@ -73,3 +73,4 @@
 .tk .tk-find > .btn { margin-top: 0; align-self: stretch; }
 @media (max-width: 560px) { .tk-tiles > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
 .tk .tk-find > input { margin: 0; }
+.tk-sheet { overflow: auto; border-radius: 10px; background: #fff; max-height: 70vh; } .tk-sheet svg { display: block; width: 100%; min-width: 760px; height: auto; }

@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 from app.engineering import agents as A
 from app.engineering import diagnose as D
+from app.engineering import geometry as G
 from app.engineering import domains, identify, knowledge, plate, safety, sourcing
 
 FIX = re.compile(r"virker ikke|fungerer ikke|defekt|ødelagt|gået i stykker|i stykker|knæk|revne|utæt|drypper|lækker|reparer|fejl|larm|støj|brumm|bank|ryst|vibrer|lugter|"
@@ -41,12 +42,13 @@ STEPS = {s.key: s for s in [
     Step("components", "components", "Beskriver delene", 75, 20),
     Step("system", "mechanical", "Forklarer, hvordan den virker", 60, 15),
     Step("verify", "verification", "Efterprøver mod kilderne", 50, 12),
+    Step("geometry", "cad", "Finder mål og tegner model", 60, 12),
     Step("repair", "repair", "Leder efter mulige fejl", 70, 15),
     Step("answer", "knowledge", "Svarer på dit spørgsmål", 40, 10),
     Step("store", "knowledge", "Gemmer og forbinder viden", 30, 8),
 ]}
 # Trin, der ikke bygger på hinanden, kører samtidig, så svaret kommer hurtigere
-TOGETHER = {"components": ("repair",), "system": ("verify",)}
+TOGETHER = {"components": ("repair",), "system": ("verify", "geometry")}
 
 
 @dataclass
@@ -67,7 +69,7 @@ def new_state(*, question: str = "", images: list[int] | None = None, files: lis
     return {"question": question[:2000], "transcript": transcript[:4000], "images": images or [], "files": files or [], "codes": (codes or [])[:5],
             "user": {k: str(v)[:120] for k, v in (user or {}).items() if v}, "mode": mode if mode in MODES else "full",
             "observations": [], "plates": [], "first": {}, "answer": None, "identity": {}, "known": {}, "sources": [], "providers": [], "parts": [], "facts": [], "system": {}, "summary": "", "unknown": [],
-            "diagnosis": None, "stored": {}, "notes": [], "steps": {}}
+            "geometry": None, "diagnosis": None, "stored": {}, "notes": [], "steps": {}}
 
 
 def wants_repair(state: dict) -> bool:
@@ -83,8 +85,8 @@ def plan_steps(state: dict) -> list[str]:
     known = state["known"]
     enough = known.get("documented", 0) >= KNOWN_ENOUGH and known.get("age_days", 999) <= FRESH_DAYS
     if state["mode"] == "full":
-        if not enough or state["files"]:
-            out += ["research", "components", "system", "verify"]
+        if not enough or state["files"] or not (known.get("system") or {}).get("geometry"):
+            out += ["research", "components", "system", "verify", "geometry"]
         if wants_repair(state):
             out.append("repair")
         elif len(state["question"].strip()) >= 5:
@@ -327,6 +329,14 @@ async def _verify(st: dict, d: Deps, t: float) -> str:
     return f"{sum(v is True for v in ans.values())} bekræftet, {bad} afvist af {len(ans)}"
 
 
+async def _geometry(st: dict, d: Deps, t: float) -> str:
+    ident, src = st["identity"], st["sources"]
+    got = await _ask_twice(d, "cad", lambda b: G.messages(ident, st["parts"], sources_text(src, ident, b)), lambda x: G.parse(x, src, st["parts"]))
+    st["geometry"] = G.keep_user((st["known"].get("system") or {}).get("geometry"), got)
+    n = sum(v["status"] != "user" for v in st["geometry"]["dims"].values())
+    return f"{n} mål med kilde" + ("" if st["geometry"]["complete"] else ". Der mangler mål til en tegning")
+
+
 async def _repair(st: dict, d: Deps, t: float) -> str:
     ident, src = st["identity"], st["sources"] or st["known"].get("sources", [])
     symptom = " ".join(x for x in (st["question"], st["transcript"]) if x) or "Synlige skader på billederne"
@@ -362,7 +372,7 @@ async def _store(st: dict, d: Deps, t: float) -> str:
     return ", ".join(bits) or "Gemt"
 
 
-_RUN = {"vision": _vision, "plate": _plate, "answer": _answer, "identify": _identify, "recall": _recall, "research": _research, "components": _components, "system": _system, "verify": _verify,
+_RUN = {"vision": _vision, "plate": _plate, "answer": _answer, "geometry": _geometry, "identify": _identify, "recall": _recall, "research": _research, "components": _components, "system": _system, "verify": _verify,
         "repair": _repair, "store": _store}
 
 

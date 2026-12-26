@@ -11,7 +11,7 @@ pytest.importorskip("sqlalchemy")
 if not os.environ.get("TEST_DATABASE_URL"):
     pytest.skip("Kræver TEST_DATABASE_URL (Postgres)", allow_module_level=True)
 
-from test_engineering import ANSWER, COMP, DIAG, SRC, STEP, SYS, stl, tetra  # noqa: E402
+from test_engineering import ANSWER, GEO, COMP, DIAG, SRC, STEP, SYS, stl, tetra  # noqa: E402
 from test_tenant_api import client, run, users  # noqa: E402,F401
 
 from app.engineering import service  # noqa: E402
@@ -47,7 +47,7 @@ def fake(monkeypatch):
             return PLAN
         if agent == "knowledge" and "Svar KUN med JSON" in messages[0]["content"]:
             return ANSWER
-        return {"components": COMP, "electrical": SYS, "verification": '{"svar":{"0":"ja","1":"ja"}}', "repair": DIAG, "knowledge": "Pumpen tømmer maskinen [1]."}[agent]
+        return {"components": COMP, "electrical": SYS, "verification": '{"svar":{"0":"ja","1":"ja"}}', "repair": DIAG, "cad": GEO, "knowledge": "Pumpen tømmer maskinen [1]."}[agent]
 
     async def read_plates(db, crops):
         assert all(x[:2] == b"\xff\xd8" for x in crops)
@@ -91,6 +91,11 @@ def test_photo_to_knowledge_across_devices_and_users(users, fake):  # noqa: F811
 
             o = (await c.get(f"/api/engineering/objects/{oid}", headers=a)).json()
             assert next(f for f in o["facts"] if f["name"] == "Effekt")["status"] == "user"                # fra skiltet
+            assert o["system"]["geometry"]["parts"][0]["name"] == "Afløbspumpe" and not o["system"]["geometry"]["complete"]
+            assert (await c.put(f"/api/engineering/objects/{oid}/dimensions", json={"width": 598}, headers=b)).status_code == 404
+            assert (await c.put(f"/api/engineering/objects/{oid}/dimensions", json={"width": -1}, headers=a)).status_code == 400
+            geo = (await c.put(f"/api/engineering/objects/{oid}/dimensions", json={"width": 598, "height": 848, "depth": 590}, headers=a)).json()
+            assert geo["complete"] and geo["dims"]["depth"]["status"] == "user"
             pump = next(x for x in o["components"] if x["name"] == "Afløbspumpe")
             assert pump["seen"] and o["documents"][0]["origin"] == "manufacturer" and o["system"]["explanation"]
             comp = (await c.get(f"/api/engineering/components/{pump['id']}", headers=a)).json()

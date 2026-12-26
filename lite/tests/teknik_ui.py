@@ -47,6 +47,8 @@ CAD = {"name": "pumpe.stl", "format": "STL", "units": "", "size": [152, 60, 50],
 class Server:
     def __init__(self):
         self.polls, self.calls, self.diag, self.sent, self.down = 0, [], None, None, False
+        mm = lambda v: {"mm": v, "text": f"{v} mm", "status": "manufacturer", "evidence": [{**EV, "quote": "848 x 598 x 590 mm"}]}  # noqa: E731
+        self.geo = {"form": "box", "dims": {"width": mm(598), "height": mm(848)}, "other": [], "complete": False, "parts": [{"name": "Tromle", "shape": "cylinder", "zone": "midt", "share": 0.45}, {"name": "Afløbspumpe", "shape": "box", "zone": "bund", "share": 0.2}, {"name": "Motor", "shape": "box", "zone": "bund", "share": 0.2}]}
         self.care = {"owned": {"nickname": "Vaskemaskinen", "place": "Bryggers", "warranty_until": "2027-05-01"}, "cost": 45.5, "log": [{"id": 1, "kind": "service", "day": "2026-10-02", "text": "Rens pumpefilteret. Mønt i filteret.", "cost": 45.5, "data": {}}, {"id": 2, "kind": "sound", "day": "2026-10-02", "text": "", "cost": None, "data": {"normal": True, "situation": "", "peaks": [{"hz": 50, "db": 0}], "bands": [-1, -8, -15, -30, -40, -50], "beat_strength": 0}}],
                      "items": [{"id": 1, "object_id": 7, "title": "Rens pumpefilteret", "interval_days": 91, "last_done": "2026-10-02", "next_due": "2026-12-20", "how": "Skru filteret ud, og skyl det.", "status": "manufacturer", "evidence": [EV], "professional": False, "due": "late"},
                                {"id": 2, "object_id": 7, "title": "Afkalk maskinen", "interval_days": 182, "last_done": "", "next_due": "2027-06-20", "how": "", "status": "hypothesis", "evidence": [], "professional": False, "due": "ok"}]}
@@ -59,10 +61,14 @@ class Server:
     def answer(self, m, p, body):
         self.calls.append((m, p))
         obj = {"id": 7, "name": IDENT["name"], "type": "vaskemaskine", "manufacturer": "Nordvask", "model": "NV-7412 X", "domain_label": "Husholdning og forbrugerelektronik", "status": "identified", "status_label": "Genkendt", "confidence": .98, "documented": 12,
-               "summary": "En frontbetjent vaskemaskine til hjemmet.", "system": {"explanation": "Vandet løber ind i karret, og motoren drejer tromlen. Til sidst tømmer pumpen maskinen.", "links": [{"from": "Motor", "to": "Tromle", "how": "rem"}, {"from": "Styreprint", "to": "Motor", "how": "signal"}, {"from": "Styreprint", "to": "Afløbspumpe", "how": "el"}, {"from": "Dørlås", "to": "Styreprint", "how": "signal"}]},
+               "summary": "En frontbetjent vaskemaskine til hjemmet.", "system": {"geometry": self.geo, "explanation": "Vandet løber ind i karret, og motoren drejer tromlen. Til sidst tømmer pumpen maskinen.", "links": [{"from": "Motor", "to": "Tromle", "how": "rem"}, {"from": "Styreprint", "to": "Motor", "how": "signal"}, {"from": "Styreprint", "to": "Afløbspumpe", "how": "el"}, {"from": "Dørlås", "to": "Styreprint", "how": "signal"}]},
                "components": COMPS, "facts": FACTS, "counts": {"manufacturer": 4, "hypothesis": 1}, "safety": SAFE, "related": [{"id": 8, "name": "Nordvask NV-7400", "why": "Samme delnummer: NV-55102"}],
                "owned": self.care["owned"], "documents": [{"title": "NV-7412 X Service Manual", "url": EV["url"], "doc_label": "Servicemanual", "doc_type": "service", "origin": "manufacturer", "site": "nordvask.example", "doc_version": "Rev. C", "retrieved_at": "2026-12-25", "exact_model": True}], "investigations": [{"id": 3, "title": IDENT["name"], "status": "done", "cover": 11}], "diagnoses": [self.diag] if self.diag else []}
         diag = {"id": 5, "symptom": "Hvorfor brummer den?", "outcome": "open", "causes": CAUSES, "questions": [], "plan": None}
+        if p.endswith("/dimensions"):
+            self.geo["dims"]["depth"] = {"mm": body["depth"], "text": "", "status": "user", "evidence": []}
+            self.geo["complete"] = True
+            return self.geo
         if p.endswith("/care") or p.endswith("/owned") or "/service" in p:
             if p.endswith("/done"):
                 self.care["items"][0].update(due="ok", next_due="2027-03-27")
@@ -259,7 +265,27 @@ async def run(p, name, size):
     await sec("dokumenter")
     assert "Servicemanual" in await page.inner_text(".tk-docs")
     await sec("model")
-    await page.wait_for_selector("[data-view3d]")
+    assert "Fundet: Bredde 598 mm, Højde 848 mm" in await page.inner_text(".tk-bp")          # manualen havde ikke dybden: mål selv
+    await page.fill(".tk-bp [name=depth]", "590")
+    await page.click(".tk-bp [type=submit]")
+    await page.wait_for_selector(".tk-sheet svg")
+    assert await page.locator(".tk-sheet svg text", has_text="590 *").count() == 2
+    await shot("13-tegning")
+    await page.evaluate("Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true })")
+    for kind, head in (("pdf", b"%PDF-"), ("dxf", b"0\nSECTION"), ("stl", b"\0\0\0\0")):
+        async with page.expect_download() as dl:
+            await page.click(f"[data-bp={kind}]")
+        data = pathlib.Path(await (await dl.value).path()).read_bytes()
+        assert data[:len(head)] == head and len(data) > 800, kind
+        if SHOTS and kind == "pdf":
+            (SHOTS / f"{name}-maaltegning.pdf").write_bytes(data)
+    await page.click("[data-built]")
+    await page.wait_for_selector(".tk-stage canvas")
+    await page.wait_for_function("document.querySelector('.tk-stage').dataset.ready === '4'")
+    await page.locator("[data-ex]").fill("60")
+    await page.click("[data-p='1']")
+    assert "skønnet størrelse" in await page.inner_text(".tk-pi")
+    await shot("14-model")
     await page.click("[data-tab='fejl']")
     await page.fill(".tk-sym textarea", "Den brummer")
     await page.click(".tk-sym button")

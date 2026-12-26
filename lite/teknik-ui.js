@@ -5,6 +5,7 @@ import { api, backendUrl, isConnected, token } from "./account.js";
 import { ic } from "./icons.js";
 import * as K from "./teknik.js";
 import * as Pl from "./teknik-pleje.js";
+import * as Mo from "./teknik-model.js";
 
 const FILES = ".pdf,.docx,.txt,.md,.csv,.xlsx,.step,.stp,.stl,.obj,.dxf,.ifc,.fcstd,.dwg";
 const MAX_FILE = 3.2e6, MAX_IMAGES = 8;
@@ -194,7 +195,7 @@ async function object(el) {
       const specs = o.facts.filter((f) => f.kind === "spec"), man = K.bestManual(o.documents), next = [...care.items].sort((x, y) => (x.next_due < y.next_due ? -1 : 1))[0], cover = o.investigations.find((x) => x.cover)?.cover;
       const why = K.explainHTML(o), own = Object.values(care.owned).some(Boolean);
       b.innerHTML = `<div class="card">${cover ? `<div class="tk-photos"><img alt="Dit billede" data-thumb="${cover}"></div>` : ""}${o.summary ? `<p>${esc(o.summary)}</p>` : ""}${askBox()}
-          <div class="tk-tiles"><button class="btn sub" type="button" data-tabgo="fejl">Den virker ikke</button>${man ? `<a class="btn sub" href="${esc(man.url)}" target="_blank" rel="noopener noreferrer">Åbn manualen</a>` : `<button class="btn sub" type="button" data-tabgo="alt" data-secgo="dokumenter">Dokumenter</button>`}<button class="btn sub" type="button" data-tabgo="pleje">${next ? `<span>${esc(next.title)}<small>${next.due === "late" ? "Overskredet" : Pl.da(next.next_due)}</small></span>` : "Vedligehold"}</button></div>${K.safetyHTML(o.safety)}</div>
+          <div class="tk-tiles"><button class="btn sub" type="button" data-tabgo="fejl">Den virker ikke</button>${man ? `<a class="btn sub" href="${esc(man.url)}" target="_blank" rel="noopener noreferrer">Åbn manualen</a>` : `<button class="btn sub" type="button" data-tabgo="alt" data-secgo="dokumenter">Dokumenter</button>`}${Mo.outer(o.system?.geometry) ? `<button class="btn sub" type="button" data-tabgo="alt" data-secgo="model">Tegning og 3D</button>` : ""}<button class="btn sub" type="button" data-tabgo="pleje">${next ? `<span>${esc(next.title)}<small>${next.due === "late" ? "Overskredet" : Pl.da(next.next_due)}</small></span>` : "Vedligehold"}</button></div>${K.safetyHTML(o.safety)}</div>
         ${why ? `<details class="card tk-how"><summary>Sådan virker den</summary>${why}</details>` : ""}
         <details class="card" ${specs.length && specs.length < 7 ? "open" : ""}><summary>Mærke, model og data</summary><dl class="tk-dl">${[["Type", o.type], ["Mærke", o.manufacturer], ["Model", o.model], ["Genkendelse", K.pct(o.confidence)]].filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${specs.map((f) => K.factHTML(f)).join("")}</details>
         ${Pl.ownedHTML(care.owned)}
@@ -223,8 +224,13 @@ async function object(el) {
     async model(b) {
       b.innerHTML = `<p class="muted">Henter</p>`; const all = await Promise.all(o.investigations.slice(0, 6).map((i) => get(`/investigations/${i.id}`).catch(() => null))); if (!here(b)) return;
       const cad = all.filter(Boolean).flatMap((i) => i.files.filter((f) => f.cad)), found = o.documents.filter((d) => d.doc_type === "cad");
-      b.innerHTML = `${cad.map((f) => K.cadHTML(f.cad, f.id)).join("")}<div class="tk-3d"></div>${found.length ? `<div class="card"><h3>CAD fundet på nettet</h3>${K.docsHTML(found)}<p class="muted tk-lim">Hent filen hos kilden, og tilføj den til en undersøgelse. Så læser jeg den.</p></div>` : ""}${cad.length ? "" : `<div class="card"><p>Der er ingen 3D-model af tingen endnu.</p><p class="muted">Tilføj en STL- eller OBJ-fil for at se den i 3D og skille den ad. STEP, DXF, IFC og FreeCAD læses for dele og mål.</p></div>`}`;
-      models(b, (name) => by[Object.keys(by).find((k) => k.toLowerCase() === name.toLowerCase())], (w, cid) => component(w, cid));
+      const geo = o.system?.geometry || null, file = Pl.fileName(o);
+      b.innerHTML = `${Mo.cardHTML(geo, esc)}${cad.map((f) => K.cadHTML(f.cad, f.id)).join("")}<div class="tk-3d"></div>${found.length ? `<div class="card"><h3>CAD fundet på nettet</h3>${K.docsHTML(found)}<p class="muted tk-lim">Hent filen hos kilden, og tilføj den til en undersøgelse. Så læser jeg den.</p></div>` : ""}${cad.length ? "" : `<p class="muted tk-lim">Har du en rigtig CAD-fil (STL, OBJ, STEP, DXF, IFC eller FreeCAD), så tilføj den til en undersøgelse. Så viser jeg den i stedet.</p>`}`;
+      const dims = $("[data-dims]", b); if (dims) dims.onsubmit = async (e) => { e.preventDefault(); const k = $("button", dims); k.disabled = true; try { const v = Object.fromEntries([...new FormData(dims)].filter(([, x]) => String(x).trim()).map(([n, x]) => [n, Pl.pris(x)])); if (!Object.keys(v).length) throw new Error("Skriv målene i mm"); o.system = { ...(o.system || {}), geometry: await put(`/objects/${id}/dimensions`, v) }; delete b.closest("[data-sec]")?.dataset.full; await VIEWS.model(b); } catch (err) { toast(err.message || "Målene kunne ikke gemmes"); k.disabled = false; } };
+      $$("[data-bp]", b).forEach((k) => k.onclick = async () => { k.disabled = true; try { const S = Mo.sheet(geo, { name: o.owned.nickname || o.name, model: [o.manufacturer, o.model].filter(Boolean).join(" "), date: Pl.da(new Date().toISOString()) }), t = k.dataset.bp;
+        if (t === "dxf") await Pl.give(new Blob([S.ark.dxf()], { type: "application/dxf" }), `${file} måltegning.dxf`); else if (t === "stl") await Pl.give(new Blob([Mo.stl(Mo.build3d(geo))], { type: "model/stl" }), `${file}.stl`);
+        else { const { sheetsToPdf } = await import("./svg-pdf.js"); await Pl.give(new Blob([await sheetsToPdf([{ svg: S.ark.svg(), w: S.ark.w, h: S.ark.h, title: "Måltegning" }], { title: `${o.name} – måltegning` })], { type: "application/pdf" }), `${file} måltegning.pdf`); } } catch (err) { toast(err.message || "Filen kunne ikke laves"); } k.disabled = false; });
+      models(b, (name) => by[Object.keys(by).find((k) => k.toLowerCase() === name.toLowerCase())], (w, cid) => component(w, cid), () => Mo.build3d(o.system?.geometry));
     },
     dokumenter(b) { b.innerHTML = `<div class="card">${K.docsHTML(o.documents)}</div>`; },
     fejl(b) {
@@ -261,13 +267,13 @@ function diagnosis(el, again) {
     $$("[data-out]", w).forEach((b) => b.onclick = async () => { b.disabled = true; try { const d = await post(`/diagnoses/${id}/outcome`, { cause: +b.dataset.i, outcome: b.dataset.out }); toast(b.dataset.out === "solved" ? "Godt. Det husker jeg til næste gang." : "Noteret"); w.outerHTML = K.diagnosisHTML(d); diagnosis(el, again); } catch (e) { toast(e.message); b.disabled = false; } });
   });
 }
-function models(el, compOf = () => 0, showComp = null) {
+function models(el, compOf = () => 0, showComp = null, built = () => []) {
   $$("[data-view3d]", el).forEach((b) => b.onclick = async () => {
     const box = $(".tk-3d", el); b.disabled = true; S.view?.stop?.();
     try {
-      const parts = K.modelParts(await (await blobOf(`/files/${b.dataset.view3d}`)).arrayBuffer(), b.dataset.fmt), M = await import("./teknik-3d.js"); if (!here(box)) return;
+      const parts = b.dataset.built ? built() : K.modelParts(await (await blobOf(`/files/${b.dataset.view3d}`)).arrayBuffer(), b.dataset.fmt), M = await import("./teknik-3d.js"); if (!here(box)) return;
       box.innerHTML = `<div class="card"><div class="tk-stage"></div><label class="tk-ex">Skil ad<input type="range" min="0" max="100" value="0" data-ex ${parts.length < 2 ? "disabled" : ""}></label><label class="tk-check"><input type="checkbox" data-solo> Vis kun den valgte del</label><div class="tk-chips">${parts.map((p, i) => `<button type="button" class="chip" data-p="${i}">${esc(p.name)}</button>`).join("")}</div><div class="tk-pi" role="status"></div></div>`;
-      const info = (i) => { $$("[data-p]", box).forEach((x) => x.classList.toggle("on", +x.dataset.p === i)); const w = $(".tk-pi", box); if (i < 0) return w.replaceChildren(); const p = parts[i], cid = compOf(p.name); w.innerHTML = `<p><b>${esc(p.name)}</b> ${p.size.map((x) => (+x.toFixed(2)).toLocaleString("da-DK")).join(" × ")} <small class="muted">i filens enhed</small></p><div class="tk-pc"></div>`; if (cid && showComp) showComp($(".tk-pc", w), cid).catch(() => {}); };
+      const info = (i) => { $$("[data-p]", box).forEach((x) => x.classList.toggle("on", +x.dataset.p === i)); const w = $(".tk-pi", box); if (i < 0) return w.replaceChildren(); const p = parts[i], cid = compOf(p.name); w.innerHTML = `<p><b>${esc(p.name)}</b> ${p.size.map((x) => (+x.toFixed(2)).toLocaleString("da-DK")).join(" × ")} <small class="muted">${p.sure === false ? "skønnet størrelse, mm" : p.sure ? "mm, fra dokumentationen" : "i filens enhed"}</small></p><div class="tk-pc"></div>`; if (cid && showComp) showComp($(".tk-pc", w), cid).catch(() => {}); };
       S.view = await M.mountModel($(".tk-stage", box), parts, info);
       $("[data-ex]", box).oninput = (e) => S.view.explode(e.target.value / 100); $("[data-solo]", box).onchange = (e) => S.view.hideOthers(e.target.checked);
       $$("[data-p]", box).forEach((x) => x.onclick = () => { const i = x.classList.contains("on") ? -1 : +x.dataset.p; S.view.select(i); info(i); }); box.scrollIntoView({ behavior: "smooth", block: "nearest" });
