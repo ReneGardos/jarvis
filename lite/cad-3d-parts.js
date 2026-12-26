@@ -15,7 +15,7 @@ export function envFor(THREE, renderer) {
 export function skyDome(THREE, r) {
   const m = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color(0x4f8fd0) }, hor: { value: new THREE.Color(0xdbe8f2) }, low: { value: new THREE.Color(0x9fb089) }, sunD: { value: new THREE.Vector3(0.5, 0.6, 0.4) }, sunC: { value: new THREE.Color(0xfff1d0) }, fjern: { value: 1 } },
+    uniforms: { top: { value: new THREE.Color(0x4f8fd0) }, hor: { value: new THREE.Color(0xdbe8f2) }, low: { value: new THREE.Color(0x9fb089) }, sunD: { value: new THREE.Vector3(0.5, 0.6, 0.4) }, sunC: { value: new THREE.Color(0xfff1d0) }, fjern: { value: 1 }, papir: { value: new THREE.Color(1, 1, 1) }, paP: { value: 0 } },
     vertexShader: "varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
     fragmentShader: `uniform vec3 top, hor, low, sunD, sunC; varying vec3 vD;
       float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -27,10 +27,11 @@ export function skyDome(THREE, r) {
         c += sunC * (pow(s, 900.0) * 1.2 + pow(s, 14.0) * 0.16) * step(-0.02, h);
         vec2 az = normalize(d.xz); float bak = 0.006 + 0.016 * n2(az * 3.0 + 9.0) + 0.006 * n2(az * 40.0) + 0.0035 * n2(az * 130.0), nr = 0.001 + 0.013 * n2(az * 7.0 + 2.0) + 0.006 * n2(az * 60.0 + 5.0) + 0.003 * n2(az * 210.0);
         c = mix(c, mix(low * 0.62, hor, 0.62), smoothstep(bak + 0.0012, bak, h) * fjern); c = mix(c, mix(low * (0.42 + 0.16 * n2(az * 160.0)), hor, 0.3), smoothstep(nr + 0.0012, nr, h) * fjern);
-        gl_FragColor = vec4(c * 1.5, 1.0);
+        c = mix(c * 1.5, papir * (0.90 + 0.10 * smoothstep(-0.5, 0.5, h)), paP);   // arkitektens papir i stedet for himmel (Sted → udtryk)
+        gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-      }`.replace("uniform vec3 top", "uniform float fjern; uniform vec3 top"),
+      }`.replace("uniform vec3 top", "uniform float fjern, paP; uniform vec3 papir; uniform vec3 top"),
   });
   const o = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 20), m); o.raycast = () => {}; o.userData.deco = true; o.frustumCulled = false; o.renderOrder = -10;
   return o;
@@ -40,22 +41,32 @@ const NOISE = `varying vec3 vWP;
 float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
 `;
+/** Relief: shaderen sætter gH (højde i mm) og gR (mere eller mindre ru), og lyset falder derefter. Fugerne ligger dybt, og brædderne har kant. */
+export const RELIEF = `float gH = 0.0, gR = 0.0;
+float rl(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)), dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + vec2(1, 1), vec2(127.1, 311.7)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
+vec3 relief(vec3 p, vec3 n){ vec3 sx = dFdx(p), sy = dFdy(p), a = cross(sy, n), b = cross(n, sx); float e = dot(sx, a); vec3 g = sign(e) * (dFdx(gH) * a + dFdy(gH) * b); return normalize(abs(e) * n - clamp(g, -1.6 * abs(e), 1.6 * abs(e))); }
+`;
+export const medRelief = (frag) => RELIEF + frag.replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor + gR, 0.05, 1.0);").replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n normal = relief(-vViewPosition, normal);");
+
 /** Et materiale, hvis farve males i shaderen ud fra verdenskoordinater. */
-function painted(THREE, key, color, code, o = {}, pexpr = "vWP.xz") {
+export function painted(THREE, key, color, code, o = {}, pexpr = "vWP.xz") {
   const m = new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...o });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = "varying vec3 vWP;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-    sh.fragmentShader = NOISE + sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>\n{ vec2 p = ${pexpr}; vec3 c = diffuseColor.rgb; ${code} diffuseColor.rgb = c; }`);
+    sh.fragmentShader = NOISE + medRelief(sh.fragmentShader).replace("#include <color_fragment>", `#include <color_fragment>\n{ vec2 p = ${pexpr}; vec3 c = diffuseColor.rgb; ${code} diffuseColor.rgb = c; }`);
   };
   m.customProgramCacheKey = () => "cad-" + key;
   return m;
 }
 export const grass = (THREE) => painted(THREE, "graes3", 0x758a55, `float w = fwidth(p.x) + fwidth(p.y), far = smoothstep(30.0, 260.0, w), vf = smoothstep(150.0, 900.0, w);
   float a = mix(n2(p / 5200.0) * 0.55 + n2(p / 1300.0) * 0.45, 0.5, vf), t = n2(p / 340.0 + 31.0), b = n2(p / vec2(16.0, 46.0)) * 0.6 + n2(p / vec2(38.0, 13.0) + 9.0) * 0.4;
-  c *= 0.84 + 0.30 * a; c *= 1.0 + (b - 0.5) * 0.95 * (1.0 - far) + (t - 0.5) * 0.22 * (1.0 - vf); c = mix(c, c * vec3(1.22, 1.08, 0.72), smoothstep(0.5, 0.95, t * 0.6 + a * 0.4) * 0.55);`, { roughness: 1 });
+  c *= 0.84 + 0.30 * a; c *= 1.0 + (b - 0.5) * 0.95 * (1.0 - far) + (t - 0.5) * 0.22 * (1.0 - vf); c = mix(c, c * vec3(1.22, 1.08, 0.72), smoothstep(0.5, 0.95, t * 0.6 + a * 0.4) * 0.55); gH = (b * 22.0) * (1.0 - far) + t * 26.0 * (1.0 - vf);`, { roughness: 1 });
+/** Havefliser af beton, 40 × 40 cm. */
+export const paving = (THREE, farve) => painted(THREE, "havefliser", farve, `vec2 q = mod(p, 400.0), e = min(q, 400.0 - q); float aw = max(fwidth(p.x) + fwidth(p.y), 0.5), f = 1.0 - smoothstep(30.0, 130.0, aw), g = 1.0 - smoothstep(4.0, 6.0 + aw, min(e.x, e.y));
+  c *= 0.86 + 0.2 * h2(floor(p / 400.0)) + 0.14 * (rl(p / 34.0) - 0.5) + 0.12 * (rl(p / 260.0) - 0.5); c *= 1.0 - 0.62 * g * f; gH = (-9.0 * g + rl(p / 9.0) * 0.8) * f;`, { roughness: 0.92 });
 export const wood = (THREE, o) => painted(THREE, "traegulv", 0xc9a274, `float w = 140.0, i = floor(p.y / w), x = p.x + h2(vec2(i, 7.0)) * 2100.0, j = floor(x / 2100.0), aw = max(fwidth(p.y), 0.4);
   float g = max(1.0 - smoothstep(2.0, 2.0 + aw, mod(p.y, w)), 1.0 - smoothstep(2.0, 2.0 + aw, mod(x, 2100.0)));
-  c *= 0.86 + 0.24 * h2(vec2(i, j)) + 0.07 * (n2(vec2(x / 260.0, p.y / 11.0)) - 0.5); c *= 1.0 - 0.45 * g * (1.0 - smoothstep(6.0, 30.0, aw));`, { roughness: 0.55, ...o });
+  c *= 0.86 + 0.24 * h2(vec2(i, j)) + 0.07 * (n2(vec2(x / 260.0, p.y / 11.0)) - 0.5); c *= 1.0 - 0.45 * g * (1.0 - smoothstep(6.0, 30.0, aw)); gH = (-3.0 * g + rl(vec2(x / 190.0, p.y / 6.0)) * 0.5) * (1.0 - smoothstep(4.0, 20.0, aw)); gR = rl(vec2(x / 300.0, p.y / 14.0)) * 0.16 - 0.08;`, { roughness: 0.5, ...o });
 export const tiles = (THREE, o) => painted(THREE, "fliser", 0xd5dade, `vec2 q = mod(p, 300.0); float aw = max(fwidth(p.x) + fwidth(p.y), 0.5), g = max(1.0 - smoothstep(4.0, 4.0 + aw, q.x), 1.0 - smoothstep(4.0, 4.0 + aw, q.y));
   c *= 0.95 + 0.08 * h2(floor(p / 300.0)); c = mix(c, vec3(0.42, 0.44, 0.46), g * 0.6 * (1.0 - smoothstep(20.0, 90.0, aw)));`, { roughness: 0.35, ...o });
 
@@ -69,7 +80,7 @@ export function floorMat(THREE, s, o = {}) {
   const key = "gulv-" + [s.art, s.b, s.l, s.farve, s.fuge || 0, s.farve2 || 0, s.forbandt ? 1 : 0].join("-");
   if (s.art === "planke") return painted(THREE, key, s.farve, `float w = ${fl(s.b)}, L = ${fl(s.l)}, i = floor(p.y / w), x = p.x + h2(vec2(i, 7.0)) * L, j = floor(x / L), aw = max(fwidth(p.y), 0.4);
   float g = max(1.0 - smoothstep(1.5, 1.5 + aw, mod(p.y, w)), 1.0 - smoothstep(1.5, 1.5 + aw, mod(x, L)));
-  c *= 0.88 + 0.2 * h2(vec2(i, j)) + 0.07 * (n2(vec2(x / 260.0, p.y / 11.0)) - 0.5); c *= 1.0 - 0.42 * g * (1.0 - smoothstep(6.0, 30.0, aw));`, { roughness: 0.55, ...o });
+  c *= 0.88 + 0.2 * h2(vec2(i, j)) + 0.07 * (n2(vec2(x / 260.0, p.y / 11.0)) - 0.5); c *= 1.0 - 0.42 * g * (1.0 - smoothstep(6.0, 30.0, aw)); c *= 1.0 + 0.10 * (rl(vec2(x / 620.0, p.y / 24.0 + i * 3.0)) - 0.5); gH = (-2.6 * g + rl(vec2(x / 190.0, p.y / 6.0)) * 0.45) * (1.0 - smoothstep(4.0, 20.0, aw)); gR = rl(vec2(x / 300.0, p.y / 14.0)) * 0.16 - 0.08;`, { roughness: 0.55, ...o });
   if (s.art === "sildeben") return painted(THREE, key, s.farve, `float B = ${fl(s.b)}, L = ${fl(Math.round(s.l / s.b))}; vec2 q = vec2(p.x + p.y, p.y - p.x) * 0.70710678 / B, ci = floor(q), f = fract(q);
   float t = mod(ci.x - ci.y, 2.0 * L), aw = max(fwidth(q.x), fwidth(q.y)), e = 1.2 / B, g; vec2 id;
   if (t < L) { id = vec2(ci.x - t, ci.y); g = 1.0 - smoothstep(e, e + aw, min(f.y, 1.0 - f.y)); if (t < 0.5) g = max(g, 1.0 - smoothstep(e, e + aw, f.x)); if (t > L - 1.5) g = max(g, 1.0 - smoothstep(e, e + aw, 1.0 - f.x)); }
@@ -77,7 +88,7 @@ export function floorMat(THREE, s, o = {}) {
   c *= 0.88 + 0.22 * h2(id) + 0.05 * (n2(p / vec2(9.0, 140.0)) - 0.5); c *= 1.0 - 0.45 * g * (1.0 - smoothstep(0.08, 0.5, aw));`, { roughness: 0.5, ...o });
   if (s.art === "klinke") return painted(THREE, key, s.farve, `vec2 sz = vec2(${fl(s.l)}, ${fl(s.b)}); float row = floor(p.y / sz.y); vec2 pp = vec2(p.x + ${s.forbandt ? "mod(row, 2.0) * sz.x * 0.5" : "0.0"}, p.y), q = mod(pp, sz);
   float aw = max(fwidth(p.x) + fwidth(p.y), 0.5), g = max(1.0 - smoothstep(3.0, 3.0 + aw, min(q.x, sz.x - q.x)), 1.0 - smoothstep(3.0, 3.0 + aw, min(q.y, sz.y - q.y)));
-  c *= 0.95 + 0.08 * h2(floor(pp / sz)) + 0.05 * (n2(p / 170.0) - 0.5); c = mix(c, ${v3(THREE, s.fuge || 0x8f9499)}, g * 0.8 * (1.0 - smoothstep(20.0, 120.0, aw)));`, { roughness: 0.32, ...o });
+  c *= 0.95 + 0.08 * h2(floor(pp / sz)) + 0.05 * (n2(p / 170.0) - 0.5); c = mix(c, ${v3(THREE, s.fuge || 0x8f9499)}, g * 0.8 * (1.0 - smoothstep(20.0, 120.0, aw))); gH = -2.2 * g * (1.0 - smoothstep(8.0, 40.0, aw)); gR = g * 0.5;`, { roughness: 0.32, ...o });
   if (s.art === "tern") return painted(THREE, key, s.farve, `vec2 ci = floor(p / ${fl(s.b)}), q = mod(p, ${fl(s.b)}); float aw = max(fwidth(p.x) + fwidth(p.y), 0.5), g = max(1.0 - smoothstep(1.5, 1.5 + aw, q.x), 1.0 - smoothstep(1.5, 1.5 + aw, q.y));
   float far = smoothstep(60.0, 220.0, aw); c = mix(mix(c, ${v3(THREE, s.farve2 || 0x24272b)}, mod(ci.x + ci.y, 2.0)), mix(c, ${v3(THREE, s.farve2 || 0x24272b)}, 0.5), far); c = mix(c, ${v3(THREE, s.fuge || 0x777b7f)}, g * 0.7 * (1.0 - far));`, { roughness: 0.3, ...o });
   if (s.art === "terrazzo") return painted(THREE, key, s.farve, `float a = n2(p / 26.0), b2 = n2(p / 41.0 + 17.0), d2 = n2(p / 15.0 + 51.0), far = smoothstep(8.0, 40.0, fwidth(p.x) + fwidth(p.y));
@@ -92,7 +103,7 @@ export function wallMat(THREE, s, o = {}, langsX = true) {
   const pe = langsX ? "vec2(vWP.x, vWP.y)" : "vec2(vWP.z, vWP.y)", key = "vaeg-" + [s.art, s.b || 0, s.h || 0, s.farve, s.fuge || 0, s.forbandt ? 1 : 0, langsX ? "x" : "z"].join("-");
   if (s.art === "flise") return painted(THREE, key, s.farve, `vec2 sz = vec2(${fl(s.b)}, ${fl(s.h)}); float row = floor(p.y / sz.y); vec2 pp = vec2(p.x + ${s.forbandt ? "mod(row, 2.0) * sz.x * 0.5" : "0.0"}, p.y), q = mod(pp, sz);
   float aw = max(fwidth(p.x) + fwidth(p.y), 0.5), g = max(1.0 - smoothstep(1.5, 1.5 + aw, min(q.x, sz.x - q.x)), 1.0 - smoothstep(1.5, 1.5 + aw, min(q.y, sz.y - q.y)));
-  c *= 0.96 + 0.06 * h2(floor(pp / sz)); c = mix(c, ${v3(THREE, s.fuge || 0xb9bcbe)}, g * 0.75 * (1.0 - smoothstep(12.0, 70.0, aw)));`, { roughness: s.blank ? 0.16 : 0.4, side: THREE.DoubleSide, ...o }, pe);
+  c *= 0.96 + 0.06 * h2(floor(pp / sz)); c = mix(c, ${v3(THREE, s.fuge || 0xb9bcbe)}, g * 0.75 * (1.0 - smoothstep(12.0, 70.0, aw))); gH = -1.6 * g * (1.0 - smoothstep(6.0, 30.0, aw)); gR = g * 0.5;`, { roughness: s.blank ? 0.16 : 0.4, side: THREE.DoubleSide, ...o }, pe);
   if (s.art === "lamel") return painted(THREE, key, s.farve, `float q = mod(p.x, ${fl(s.b)}), aw = max(fwidth(p.x), 0.5), g = 1.0 - smoothstep(${fl(s.b * 0.3)}, ${fl(s.b * 0.3)} + aw, q); c *= 0.9 + 0.16 * h2(vec2(floor(p.x / ${fl(s.b)}), 3.0)); c = mix(c, vec3(0.03), g * (1.0 - smoothstep(8.0, 40.0, aw)) * 0.9);`, { roughness: 0.7, side: THREE.DoubleSide, ...o }, pe);
   return new THREE.MeshStandardMaterial({ color: s.farve, roughness: 0.92, side: THREE.DoubleSide, ...o });
 }
@@ -136,7 +147,7 @@ export function rundKasse(THREE, w, h, d, r, k = 2, pude = 0) {
 }
 /** Møbler bygget af rigtige dele. Lokale mål: x = bredde, z = dybde (ryggen mod −z), y = op. Ukendte typer bliver en klods. */
 export function furniture(THREE, t, c, mat, pal = {}) {
-  if (t.fam) { const g = new THREE.Group(), M = {}; for (const q of dele(t)) { const hex = farveAf(t, q.m), mm = (M[hex + q.m] ||= mat(hex, { roughness: q.m === "metal" ? 0.35 : q.m === "rude" ? 0.15 : 0.6, metalness: q.m === "metal" ? 0.6 : 0 })), o = new THREE.Mesh(q.s === "roer" ? new THREE.CylinderGeometry(q.w / 2, q.w / 2, q.h, 24) : new THREE.BoxGeometry(q.w, q.h, q.d), mm); o.position.set(q.x, q.z + q.h / 2, q.y); o.castShadow = o.receiveShadow = true; g.add(o); } return g; }
+  if (t.fam) { const g = new THREE.Group(), M = {}; for (const q of dele(t)) { const hex = farveAf(t, q.m), mm = (M[hex + q.m] ||= mat(hex, { roughness: { metal: 0.35, staal: 0.3, rude: 0.15, sort: 0.12, spejl: 0.04, porcelaen: 0.2, pude: 0.95, stof: 0.95, jord: 1 }[q.m] ?? 0.6, metalness: { metal: 0.6, staal: 0.6, spejl: 0.9 }[q.m] || 0 })), o = new THREE.Mesh(q.s === "roer" ? new THREE.CylinderGeometry(q.w / 2, q.w / 2, q.h, 24) : ["pude", "stof"].includes(q.m) ? rundKasse(THREE, q.w, q.h, q.d, Math.min(40, Math.min(q.w, q.h, q.d) * 0.4), 3, 0) : new THREE.BoxGeometry(q.w, q.h, q.d), mm); o.position.set(q.x, q.z + q.h / 2, q.y); o.castShadow = o.receiveShadow = true; g.add(o); } return g; }
   const g = new THREE.Group(), w = t.w, d = t.d, H = t.type === "egen" ? t.h || c.h : c.h, M = {};
   const m = (hex, o = {}) => (M[hex + JSON.stringify(o)] ||= mat(hex, o));
   const b = (ww, hh, dd, x, y, z, mm) => { const bloed = mm === stof || mm === stof2 || mm === linned || mm === senge, mn = Math.min(ww, hh, dd), o = new THREE.Mesh(mn < 16 ? new THREE.BoxGeometry(ww, hh, dd) : bloed ? rundKasse(THREE, ww, hh, dd, Math.min(62, mn * 0.42), 4, mm === stof ? 0 : Math.min(14, mn * 0.08)) : rundKasse(THREE, ww, hh, dd, Math.min(7, mn * 0.2), 1), mm); o.position.set(x, y + hh / 2, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };

@@ -84,7 +84,7 @@ test("byggeansøgning: nøgletal, tjekliste og ansøgningssæt", () => {
   assert.equal(ansoegningsTjek({ ...m, site: { ...m.site, grundPts: undefined } }).find((t) => t.id === "situation").level, "bad");
   const S = drawingSet(m, { images: false, kun: "ansoegning" }), nr = S.ark.map((a) => a.nr);
   assert.deepEqual(nr.slice(0, 3), ["A-00", "B-01", "A-01"]); assert.ok(nr.includes("A-40") && nr.every((x) => /^[AB]-/.test(x)));
-  assert.match(S.ark[1].svg, /Bebyggelsesprocent/); assert.match(S.ark.find((a) => a.nr === "A-40").svg, /Brønde/); assert.match(S.ark.at(-1).svg, /Bundkote/);
+  assert.match(S.ark[1].svg, /Bebyggelsesprocent/); assert.match(S.ark.find((a) => a.nr === "A-40").svg, /Brønde/); assert.match(S.ark.find((a) => a.nr === "A-41").svg, /Bundkote/);
   const alle = drawingSet(m, { images: false }).ark.map((a) => a.nr); for (const x of ["A-40", "I-01", "I-02", "I-03", "I-04", "K-10", "S-01"]) assert.ok(alle.includes(x), x);
 });
 

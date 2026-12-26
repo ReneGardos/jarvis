@@ -1,21 +1,20 @@
 // "Alle sider": byggetegninger af hele bygningen i 2D – oppefra, taget, de fire sider og snittene – samlet ét sted og i samme målestok.
 // Hentes som PDF på A3, som én DXF med alle tegninger ved siden af hinanden, eller som SVG. Rene funktioner; siderSide tegner skærmen.
-import { bounds, facadeDXF, floorsOf, section, sectionDXF, toDXF } from "./cad.js";
+import { bounds, facadeDXF, floorsOf, sectionDXF, toDXF } from "./cad.js";
+import { vaelgSnit } from "./snitvalg.js";
 import { detailSectionSVG } from "./cad-build.js";
 import { sheetSVG } from "./cad-plan.js";
 import { levelName, levelView } from "./levels.js";
-import { roofReport, roofReportSVG } from "./roof3d.js";
-import { northOf } from "./sun.js";
 import { erInde } from "./objekt.js";
 import { roomsOf } from "./finishes.js";
 import { opslagSVG } from "./vaegopslag.js";
-import { arkSaet, fladeAf, placer } from "./tegningssaet.js";
+import { arkSaet, tagplan, fladeAf, placer, snitRum } from "./tegningssaet.js";
 import { facadeProjekt, forklaringArk, tegningsTjek, typeListe, typeOpstalt } from "./projekttegning.js";
 import { oversigt, typeArk } from "./vaegtype-ret.js";
 
 export const SIDER = [["south", "Set fra syd"], ["east", "Set fra øst"], ["north", "Set fra nord"], ["west", "Set fra vest"]];
 const VAEG = [["n", "Væg mod nord"], ["e", "Væg mod øst"], ["s", "Væg mod syd"], ["w", "Væg mod vest"]];
-export function snitAf(m) { if (Array.isArray(m.sections) && m.sections.length === 2) return m.sections; let a = "x"; try { a = section(m).axis; } catch {} return [{ axis: a, frac: 0.5 }, { axis: a === "x" ? "y" : "x", frac: 0.4 }]; }
+export const snitAf = vaelgSnit;
 /** Alle 2D-tegninger: [{ id, navn, svg }], hvor svg er i mm i virkeligheden. Et rum inde i en bygning vises med sine fire vægge i stedet for facader. */
 export function alleSider(m, { date = new Date() } = {}) {
   if (!m?.walls?.length) throw new Error("Der er ingen tegning endnu. Tegn noget først."); const ud = [], mangler = [], n = floorsOf(m), inde = erInde(m), sn = snitAf(m);
@@ -23,17 +22,19 @@ export function alleSider(m, { date = new Date() } = {}) {
   for (let k = 0; k < n; k++) til(`plan${k}`, n > 1 ? `Oppefra, ${k ? levelName(k) : "stueplan"}` : "Oppefra (plan)", () => sheetSVG(levelView(m, k), { sections: k || inde ? [] : sn, ark: true, date }));
   if (inde) { const R = roomsOf(m); for (const r of R) for (const [s, navn] of VAEG) til(`v-${r.name}-${s}`, R.length > 1 ? `${r.name}: ${navn.toLowerCase()}` : navn, () => opslagSVG(m, r, s)); return { sider: ud, mangler }; }
   for (const [s, navn] of SIDER) til(s, navn, () => facadeProjekt(m, s));
-  if (!m.roof?.ingen) til("tag", "Taget oppefra", () => { const r = roofReport(m, { north: northOf(m) }); return r && roofReportSVG(r, { title: "Tagplan" }); });
-  sn.forEach((s, i) => til(`snit${i}`, i ? "Snit B-B" : "Snit A-A", () => detailSectionSVG(m, { title: i ? "Snit B-B" : "Snit A-A", axis: s.axis, frac: s.frac })));
+  if (!m.roof?.ingen) til("tag", "Taget oppefra", () => { return tagplan(m); });
+  sn.forEach((s, i) => til(`snit${i}`, i ? "Snit B-B" : "Snit A-A", () => detailSectionSVG(m, { title: i ? "Snit B-B" : "Snit A-A", axis: s.axis, frac: s.frac, ark: true, rum: snitRum(m, s) })));
   return { sider: ud, mangler };
 }
 /** Læg tegningen på det mindste ark (A3, A2 eller A1), hvor den kan være i 1:50. Ellers i 1:100. */
 function laeg(views, titel, { skalaer = [50], formater = ["A3", "A2", "A1"] } = {}) { for (const f of formater) { const p = placer(views, { box: fladeAf(f), skalaer }); if (p) return { titel, skala: p.skala, body: p.svg, format: f }; } for (const f of formater) { const p = placer(views, { box: fladeAf(f), skalaer: [100, 200, 500] }); if (p) return { titel, skala: p.skala, body: p.svg, format: f }; } return null; }
 const PRE = [[/^plan/, "A-1"], [/^(south|east|north|west)$/, "A-2"], [/^tag$/, "A-4"], [/^snit/, "A-3"], [/^v-/, "A-5"]];
+/** Tegningens navn på arket, som en myndighed kender det. */
+const arkNavn = (s) => ({ south: "Facade mod syd", east: "Facade mod øst", north: "Facade mod nord", west: "Facade mod vest", tag: "Tagplan", plan0: "Stueplan" })[s.id] || (/^plan/.test(s.id) ? `Plan, ${s.navn.replace(/^Oppefra, /, "")}` : s.navn);
 /** Projekttegninger: plan, facader, tag og snit i 1:50, og – når det hele hentes – vindues-/dørtyper, vægtyper, signaturer og kontrol. */
 export function siderArk(m, { valgt = null, date = new Date() } = {}) {
   const { sider } = alleSider(m, { date }), V = valgt ? sider.filter((s) => valgt.includes(s.id)) : sider, A = [], nej = [], tael = {}; const nr = (p) => { tael[p] = tael[p] ?? 0; return `${p}${tael[p]++}`; }, put = (p, a, navn) => (a ? A.push({ ...a, nr: nr(p) }) : nej.push(navn));
-  for (const s of V) put(PRE.find(([re]) => re.test(s.id))?.[1] || "A-9", laeg([{ svg: s.svg, titel: s.navn }], s.navn, s.id === "tag" ? { skalaer: [100] } : {}), s.navn);
+  for (const s of V) put(PRE.find(([re]) => re.test(s.id))?.[1] || "A-9", laeg([{ svg: s.svg, titel: arkNavn(s) }], arkNavn(s), s.id === "tag" ? { skalaer: [100] } : {}), s.navn);
   if (!valgt) {
     // Alle typer på så få ark som muligt: 1:20, og 1:50 når der er mange
     const T = typeListe(m), proev = (i, n, mst) => { const p = placer(T.slice(i, i + n).map((q) => ({ svg: typeOpstalt(m, q, { mst }) })), { box: fladeAf("A3"), skalaer: [mst], tekst: 0 }); return p && { titel: "Vindues- og dørtyper", skala: mst, body: p.svg, format: "A3" }; };

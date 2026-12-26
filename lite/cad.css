@@ -160,6 +160,7 @@ body[data-tab="tegning"] .toast { left: 50%; bottom: calc(150px + var(--safe-b))
 .ws #v3dSunTxt, .ws .v3d-heattxt { padding: 2px 10px 6px; }
 .ws .v3d-pad { right: 16px; bottom: calc(84px + var(--safe-b)); grid-template-columns: repeat(3, 54px); grid-template-rows: repeat(2, 54px); gap: 6px; z-index: 9; }
 .ws .v3d-pad button { background: var(--island); border: 1px solid var(--line-strong); border-radius: 15px; }
+.v3d-varm::after { content: "Bygger 3D …"; position: absolute; inset: 0; display: grid; place-content: center; font-weight: 600; color: var(--muted, #5b6670); background: var(--bg, #eef1f4); pointer-events: none; }
 .v3d-flat { position: absolute; inset: 0; display: grid; place-content: center; gap: 10px; padding: 20px; background: #f7f5f0; color: #333; text-align: center; } .v3d-flat svg { width: min(900px, 90vw); height: auto; }
 
 /* ---- Design: 3D-huset med valgene ved siden af ---- */
@@ -437,3 +438,21 @@ body:not(.cad-max) .ws-top #wsBack { display: none; }
 .ws .in-h { margin: 16px 0 8px; font-size: 14px; }
 .ws .in-ret { flex-wrap: wrap; gap: 6px; margin: 8px 0; } .ws .in-ret [aria-pressed="true"] { outline: 2px solid var(--accent, #2f81f7); }
 .ws .in-retter { outline: 2px dashed var(--accent, #2f81f7); outline-offset: 2px; }
+/* 3D → Sted: omgivelser og udtryk (omgivelser-ui.js) */
+.ws .omg-menu { width: 330px; max-height: min(640px, calc(100cqh - 90px)); overflow-y: auto; overscroll-behavior: contain; align-content: start; }
+.ws .v3d-lay.omg { position: static; } .ws .v3d-lay.omg > .omg-menu { top: 50%; bottom: auto; transform: translateY(-50%); }
+.omg-menu .omg-h { padding: 10px 10px 4px; font: 650 13px var(--ui); color: var(--text); }
+.omg-menu .omg-note { margin: 0; padding: 4px 10px 6px; font-size: 13px; line-height: 1.4; color: var(--text-dim); } .omg-menu .omg-note:empty { display: none; }
+.omg-menu .omg-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 0 8px; }
+.omg-menu .omg-seg button { display: grid; justify-items: center; align-content: center; gap: 5px; min-height: 66px; padding: 6px 2px; border: 1px solid transparent; border-radius: 12px; background: var(--panel3); color: var(--text); font: 550 12.5px var(--ui); cursor: pointer; }
+.omg-menu .omg-seg svg { width: 24px; height: 24px; }
+.omg-menu .omg-seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
+.omg-menu .omg-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 4px; }
+.omg-menu .omg-chips button { min-height: 44px; padding: 0 13px; border: 1px solid transparent; border-radius: 11px; background: var(--panel3); color: var(--text); font: 550 13.5px var(--ui); cursor: pointer; }
+.omg-menu .omg-chips button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
+.omg-menu .omg-info { padding: 2px 10px 6px; } .omg-menu .omg-info p { margin: 0 0 8px; font-size: 13.5px; line-height: 1.4; }
+.omg-menu .omg-stor { width: 100%; min-height: 46px; border: 0; border-radius: 11px; background: var(--accent); color: #04161d; font: 650 14px var(--ui); cursor: pointer; }
+.omg-menu .omg-ryd { min-height: 44px; border: 0; border-radius: 10px; background: none; color: var(--bad, #ff8f8f); font: 550 13.5px var(--ui); cursor: pointer; }
+.ws .omg-bar { max-width: calc(100% - 16px); }
+@container ws (max-width: 560px) { .v3d:has(.omg[open]) .cd-undo { display: none; } .ws .omg-menu { width: auto; max-height: min(460px, calc(100cqh - 150px)); } .omg-bar { padding-left: 10px; gap: 4px; } .omg-bar button { padding: 0 9px; } }
+@container ws (max-width: 699px) { .ws .v3d-lay.omg > .omg-menu { top: auto; bottom: calc(100% + 8px); transform: none; } }
