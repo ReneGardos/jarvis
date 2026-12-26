@@ -666,6 +666,8 @@ async function handle(text, { fixed = false, alts = [] } = {}) {
   if (wantsBriefing(text)) { await briefing(true); return next(); }
   if (await isMarketing(text, undefined, { sureOnly: true })) return marketing(text, turn);
   const order = wish(text);   // "jeg vil gerne have, at du tegner en raket" → "tegn en raket"
+  // "Design en gearkasse på tre kilowatt" → Engineering Lab
+  { const lab = (await import("./app.js")).tilLab(order); if (lab) { trace("page", { open: "lab" }); try { commandDeps().go("lab"); } catch {} bubble("jarvis", lab.tekst); await speak(lab.tekst); return next(); } }
   // "Tegn et badeværelse på 2 gange 3 meter" → Tegning, i de rigtige mål, og vi lytter videre
   if (findObjekt(order) && /^(?:tegn|lav|design|byg|opret|skits|konstru|start)/i.test(order)) {
     try { const svar = (await (await import("./app.js")).tegnObjekt(order)).split("\n")[0].replace(/^✓ /, ""); trace("page", { open: "tegning" }); try { commandDeps().go("tegning"); } catch {} bubble("jarvis", svar); await speak(svar); return next(); }

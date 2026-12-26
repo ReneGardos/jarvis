@@ -75,7 +75,7 @@ async function kvSet(key, val) {
   } catch { /* disk utilgængelig – data lever videre i hukommelsen */ }
 }
 
-export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders", "business", "users", "cadProjects", "runs", "meetings", "activity", "bills", "docs", "cases", "estates", "ansog", "ansogFiles"];
+export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders", "business", "users", "cadProjects", "runs", "meetings", "activity", "bills", "docs", "cases", "estates", "ansog", "ansogFiles", "lab"];
 export const state = {
   settings: { model: "", codeModel: "", lang: "da", agent: "konstruktor", autoMemory: true, autoLearn: true, voiceName: "", seedVersion: 0, whisper: "Xenova/whisper-base",
     profile: {
@@ -99,6 +99,7 @@ export const state = {
   ansog: [],      // Jobsøgning: ansøgninger (sendt, klar, kræver dig) – se ansog.js
   ansogFiles: {}, // CV som PDF til ansøgninger (bliver på enheden, synkroniseres ikke)
   cases: [],      // Juridiske sager (situation, regler, frister) – se jura.js
+  lab: [],        // Engineering Lab: konstruktioner med parametre, versioner og noter – se lab-projekt.js
   estates: [],    // Mine ejendomme: værdi, lån, drift, leje, vedligehold – se estates.js
   bills: [],       // Regninger (mail, e-Boks, indtastet) – betales af dig i bankappen; Jarvis minder dig om dem
   meetings: [],    // Møde-assistent: udskrift, noter, opsummering (lyd gemmes aldrig)
@@ -653,7 +654,7 @@ export function activeUser() { const id = state.settings.activeUser; return id ?
 export const FEATURES = {
   agents: { label: "Agenter", tools: ["agents", "company"] },
   firma: { label: "Firma, forretning og regninger", tools: ["firma", "marketing", "bills", "rengtilbud", "rengtjek"] },
-  byggeri: { label: "Byggeri og tegning", tools: ["tegning", "build", "uvaerdi", "trappe", "materialer", "dagslys", "ventilation", "co2", "project"] },
+  byggeri: { label: "Byggeri og tegning", tools: ["tegning", "lab", "build", "uvaerdi", "trappe", "materialer", "dagslys", "ventilation", "co2", "project"] },
   bolig: { label: "Bolig og marked", tools: ["bolig"] },
   web: { label: "Web og kode", tools: ["code", "seo", "pages"] },
   mail: { label: "Mail, svar og jobsøgning", tools: ["mail", "reply", "job"] },

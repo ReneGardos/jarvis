@@ -91,7 +91,7 @@ function row(c, { q = "", hit = null, dr, cur, inProject = false } = {}) {
   const f = folder(c.folder), sel = ui.sel, d = dr?.get(c.id), busy = D.busyId?.() === c.id, nf = S.filesOf(c).length;
   const sub = busy ? `<span class="dw-live">Jarvis svarer</span>` : d && !hit ? `<span class="dw-draft">Kladde:</span> ${esc(S.plain(d).slice(0, 90))}` : hit?.where === "body" ? mark(hit.text, q) : esc(S.snippet(c));
   const title = c.title || "Ny samtale";
-  return `<div class="dw-item ${c.id === cur ? "active" : ""} ${sel?.has(c.id) ? "picked" : ""}" data-id="${c.id}" role="button" tabindex="0" ${c.id === cur ? 'aria-current="true"' : ""} ${sel ? `aria-pressed="${sel.has(c.id)}"` : ""}>
+  return `<div class="dw-item ${c.id === cur ? "active" : ""} ${sel?.has(c.id) ? "picked" : ""}" data-id="${c.id}" ${hit?.where === "body" && hit.at ? `data-at="${hit.at}"` : ""} role="button" tabindex="0" ${c.id === cur ? 'aria-current="true"' : ""} ${sel ? `aria-pressed="${sel.has(c.id)}"` : ""}>
     ${sel ? `<span class="dw-check" aria-hidden="true">${sel.has(c.id) ? "✓" : ""}</span>` : `<span class="dw-ic ${f ? "has-p" : ""}" ${f ? `style="--pc:${S.colorOf(f)}"` : ""} title="${esc(agentOf(c.agent).name)}">${ic(agentIcon(c.agent), 16)}</span>`}
     <div class="dw-main"><div class="dw-line"><span class="dw-title">${mark(title, q)}</span>${c.pinned ? `<span class="dw-pin" title="Fastgjort">${ic("pushpin", 12)}</span>` : ""}<span class="dw-time">${esc(S.shortTime(S.lastAt(c)))}</span></div>
       <span class="dw-snip">${sub}</span>
@@ -152,10 +152,11 @@ function projectsHTML(folders, cur) {
 
 function searchHTML(q, all, folders, dr, cur) {
   const ps = folders.filter((f) => `${f.name} ${f.instructions || ""}`.toLowerCase().includes(q));
+  const askRow = `<button type="button" class="dw-addproj dw-ask" id="dwAsk">${ic("spark", 17)}<span>Spørg Jarvis: ${esc(ui.q.trim())}</span></button>`;
   const hits = S.searchAll(all.sort((a, b) => S.lastAt(b) - S.lastAt(a)), q);
   hits.sort((a, b) => (a[1].where === "title" ? 0 : 1) - (b[1].where === "title" ? 0 : 1));
-  if (!ps.length && !hits.length) return `<div class="dw-blank"><b>Ingen fund på "${esc(ui.q.trim())}"</b><p>Prøv et andet ord. Der søges i titler, beskeder og projekter.</p></div>`;
-  return (ps.length ? group("Projekter") + ps.map((f) => `<div class="dw-folder" data-openfolder="${f.id}" role="button" tabindex="0">${tile(f)}<div class="dw-main"><span class="dw-title">${mark(f.name, q)}</span></div></div>`).join("") : "")
+  if (!ps.length && !hits.length) return askRow + `<div class="dw-blank"><b>Ingen fund på "${esc(ui.q.trim())}"</b><p>Prøv et andet ord. Der søges i titler, beskeder og projekter.</p></div>`;
+  return askRow + (ps.length ? group("Projekter") + ps.map((f) => `<div class="dw-folder" data-openfolder="${f.id}" role="button" tabindex="0">${tile(f)}<div class="dw-main"><span class="dw-title">${mark(f.name, q)}</span></div></div>`).join("") : "")
     + (hits.length ? group(plural(hits.length, "samtale", "samtaler")) + hits.slice(0, 60).map(([c, h]) => row(c, { q: h.word || q, hit: h, dr, cur })).join("") : "");
 }
 function selBar() {
@@ -271,6 +272,7 @@ function wire(el) {
   $$("#drawer [data-filter]").forEach((b) => (b.onclick = () => { ui.filter = b.dataset.filter; render(); }));
   $$("#drawer [data-start]").forEach((b) => (b.onclick = () => editProject({ type: b.dataset.start })));
   wireTip();
+  $("#dwAsk") && ($("#dwAsk").onclick = () => { const t = ui.q.trim(); ui.q = ""; D.ask(null, t); });
   D.wireFoot?.();
   const si = $("#dwSearch"); let st = 0;
   si.oninput = () => { clearTimeout(st); st = setTimeout(() => { if (!si.isConnected) return; const pos = si.selectionStart; ui.q = si.value; ui.sel = null; $("#dwList").scrollTop = 0; render(); const n = $("#dwSearch"); n.focus(); try { n.setSelectionRange(pos, pos); } catch {} }, 140); };
@@ -292,7 +294,7 @@ function wire(el) {
     if ((x = t("[data-more]"))) return convMenu(x, x.dataset.more);
     if ((x = t("[data-pmore]"))) return projMenu(x, x.dataset.pmore);
     if ((x = t("[data-exp]"))) { const id = x.dataset.exp; ui.open.has(id) ? ui.open.delete(id) : ui.open.add(id); render(); return; }
-    if ((x = t("[data-id]"))) { if (ui.sel) { const id = x.dataset.id; ui.sel.has(id) ? ui.sel.delete(id) : ui.sel.add(id); render(); return; } return D.openChat(x.dataset.id); }
+    if ((x = t("[data-id]"))) { if (ui.sel) { const id = x.dataset.id; ui.sel.has(id) ? ui.sel.delete(id) : ui.sel.add(id); render(); return; } return D.openChat(x.dataset.id, +x.dataset.at || 0); }
     if ((x = t("[data-openfolder]"))) openProject(x.dataset.openfolder);
   };
   list.oncontextmenu = (e) => { const it = e.target.closest(".dw-item[data-id]"), b = it?.querySelector("[data-more]"); if (b) { e.preventDefault(); if (!$("#dwMenu")) convMenu(b, it.dataset.id); } };
