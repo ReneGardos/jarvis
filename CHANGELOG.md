@@ -1,6 +1,6 @@
 # Changelog
 
-## v434 – Mere virkelighedstro billeder, haver og tegninger
+## v436 – Mere virkelighedstro billeder, haver og tegninger
 
 - **Bedre lys på fotobillederne:** varmere sol, klarere farver og tættere på huset. Haver mod nord får lav aftensol i stedet for skygge.
 - **Rene ruder:** man ser spejling og rum uden prikker, også om aftenen.
@@ -16,7 +16,7 @@
 - **Situationsplanen til byggeansøgning** viser nu også træer, bede, terrasse og belægning, med signaturer og arealer.
 - **Snittet** har større tekst og viser et træ og en person på 1,75 m.
 
-## v434 – Udearealer i rigtige materialer og en bygningsingeniør
+## v436 – Udearealer i rigtige materialer og en bygningsingeniør
 
 - **Udearealerne er en del af tegningen:** terrasse ud for stuen, indkørsel til garagen, sti til hoveddøren, bede og træer. De står samme sted på situationsplan, stueplan, facader, 3D og fotobilleder. Nye huse får dem med det samme. På et hus, du har tegnet: ⋯ → Tegn udearealerne, eller skriv "Tegn haven".
 - **Rigtige materialer:** lærk, hårdttræ, betonfliser, skifer, teglklinker, belægningssten, perlegrus og asfalt. Skriv fx "Lav terrassen i skifer" eller "Indkørsel med grus". Mønster, farve og pris følger med.
@@ -24,12 +24,27 @@
 - **Bygningsingeniør (Projekt → Ingeniør):** laster, spær, bjælkelag, bjælker over vinduer, ydervæg, fundament, forankring, stabilitet mod vind, varmetab og varmepumpe. Svaret står først, og alle mellemregninger kan foldes ud. Den viser også, hvilke vægge der bærer, og hvilken bjælke det cirka kræver at åbne dem. To nye ark i tegningssættet: K-30 og K-31.
 - Regnet med de danske nationale annekser fra 2024. Det er et overslag og ikke en statisk dokumentation. En ingeniør skal regne det efter.
 
-## v434 – Huse og fotobilleder som fra en rigtig arkitekt
+## v436 – Huse og fotobilleder som fra en rigtig arkitekt
 
 - **Fotobillederne har fået rigtige byggedetaljer:** tagrender og nedløb, underbeklædning, murstik over vinduerne, dybere vinduesfalse, udelampe ved døren og gardiner i stue og værelser. Mursten er brændt forskelligt, og facaden er mørkere nederst, hvor regnen sprøjter op.
 - **Nyt lys og ny have:** lavere sol, klarere himmel, blå time om aftenen, bede med planter, tætte træer med udskårne blade og et skel af træer i stedet for en flad horisont. Kameraet vælger den side af huset, der har dør og vinduer.
 - **Vinduerne sættes som af en arkitekt:** nye huse får store glaspartier i stuen, vinduer på linje og over hinanden, og ingen lange tomme mure ud for opholdsrum. På et hus, du har tegnet, kan du skrive "Gør facaden flottere" eller trykke på knappen under Fotorealistiske billeder. Du ser før og efter.
 - Billederne tager cirka dobbelt så lang tid at regne som før. Træer, bede og gardiner er pynt og står ikke på tegningerne.
+
+## App v435 – Tegning: priser, arbejdstegninger og komponenter i BIM
+- **Pris på komponenterne** (Projekt → Skemaer → Stykliste): hele plader fra opskæringsplanen, massivt træ, kantbånd, beslag og hvidevarer. Priserne er vejledende, inkl. moms og uden arbejdsløn. Ret en pris, så gemmes den.
+- **Arbejdstegning af hver komponent:** set forfra, uden låger med positionsnumre, fra siden og i isometri, med mål. Numrene passer til skærelisten. Kommer med på udskriften.
+- **BIM-filen (IFC4):** komponenter har alle dele med form, farve og materiale i stedet for én kasse. Ens ting deler én type, og mål og valg står som egenskaber.
+- Store bagplader deles, så de kan skæres af en standardplade.
+- Hemmeligheds-scanningen er grøn igen: en falsk alarm på ordet "kampagnegruppe" er undtaget.
+
+## App v434 – Teknik: vedligehold, lydmåling og guidet fejlfinding
+- **Vedligehold:** ny fane på hver ting. Jarvis foreslår opgaver ud fra manualen, du kan tilføje dine egne, og du får en påmindelse på dagen, hvis notifikationer er slået til. Det forfaldne står øverst i Teknik.
+- **Logbog:** hvad der er lavet hvornår, og hvad det har kostet i alt.
+- **Mål lyden:** hold telefonen til maskinen i 8 sekunder. Jarvis finder toner og rytme og sammenligner med, da den kørte normalt. Lyden bliver på enheden; kun målingen gemmes. Den viser en forskel, ikke en diagnose.
+- **Led mig igennem:** fejlfinding én kontrol ad gangen, til fejlen er fundet eller udelukket. Så kan Jarvis lave planen.
+- **Min ting:** kaldenavn, placering, serienummer, købsdato og garanti.
+- **Rapport som PDF** og **QR-mærkat**, der åbner tingen i Jarvis, når du scanner den.
 
 ## App v433 – Tegning: stykliste med opskæringsplan, og 3D åbner hurtigere
 - **Stykliste for komponenter** (Projekt → Skemaer → Stykliste, eller fra komponentens panel): hver del med antal, længde, bredde, tykkelse og materiale. Samlingerne er trukket fra, så målene kan saves efter.

@@ -5,6 +5,7 @@ import { applyBuild, constructionOf, layersOf, outwardSign, thicknessOf, uOf, va
 import { typeAf } from "./vaegtyper.js";
 import { detectRooms } from "./cad-plan.js";
 import { CATALOG } from "./cad-items.js";
+import { dele, FAM, farveAf, MATERIALER, valgAf } from "./familier.js";
 import { coverOf, facadeOf, windowU } from "./design.js";
 import { foundation, FUND } from "./konstruktion.js";
 import { deckPlates, itemsOn, levelName, levelView } from "./levels.js";
@@ -58,6 +59,15 @@ export function toBIM(m, meta = {}) {
   const n = floorsOf(m), H = m.wallHeight || 2600, step = H + DECK, et = Array.from({ length: n }, (_, k) => { const p = pl(bPl, k ? ax3(p3(0, 0, (step * k) / 1000)) : AX); return { k, pl: p, id: E("IFCBUILDINGSTOREY", G(`etage${k}`), OWN, S(k ? levelName(k) : "Stueplan"), "$", "$", ref(p), "$", "$", ".ELEMENT.", R((step * k) / 1000)), el: [], rum: [] }; });
   E("IFCRELAGGREGATES", G("a1"), OWN, "$", "$", ref(proj), refs([site])); E("IFCRELAGGREGATES", G("a2"), OWN, "$", "$", ref(site), refs([bld])); E("IFCRELAGGREGATES", G("a3"), OWN, "$", "$", ref(bld), refs(et.map((e) => e.id)));
   const fac = facadeOf(m)?.color || "#c9c4ba", ax = annexRects(m), harLag = !!m.build, uV = harLag ? uOf(m.build, "ext").U : null, lagX = harLag ? { ext: lagsaet("ext"), int: lagsaet("int") } : null, st = stacked(m), brug = [], egneLag = {};
+  // Komponenter med valgbare mål: alle dele med form, farve og materiale. Ens ting deler én type (Revit: Family/Type) og én geometri
+  const typer = new Map(), komponent = (it, k, i, e) => {
+    const D = dele(it), v = valgAf(it), F = FAM[it.fam], navn = it.navn || F.navn, nk = JSON.stringify([it.fam, navn, it.w, it.d, it.h, v]), M = MATERIALER[v.farve][0]; if (!D.length) return;
+    if (!typer.has(nk)) { const krop = E("IFCSHAPEREPRESENTATION", ref(body), S("Body"), S("SweptSolid"), refs(D.map((q) => farve(extr(q.x / 1000, -q.y / 1000, q.w / 1000, q.d / 1000, q.h / 1000, q.z / 1000), "#" + farveAf(it, q.m).toString(16).padStart(6, "0"), q.m === "glas" ? 0.6 : 0)))), kort = E("IFCREPRESENTATIONMAP", ref(AX), ref(krop));
+      const type = E("IFCFURNITURETYPE", G(`ktype${typer.size}`), OWN, S(`${navn} ${it.w} x ${it.d} x ${it.h}`), S(F.navn), "$", "$", refs([kort]), "$", S(F.navn), ".NOTDEFINED.", ".USERDEFINED."); typer.set(nk, { type, kort, els: [], M, navn }); }
+    const T = typer.get(nk), a = ((it.rot || 0) * Math.PI) / 180, map = E("IFCMAPPEDITEM", ref(T.kort), ref(E("IFCCARTESIANTRANSFORMATIONOPERATOR3D", "$", "$", ref(O), "$", "$"))), f = E("IFCFURNITURE", G(`inv${k}-${i}`), OWN, S(navn), "$", S(`${F.navn} ${it.w} x ${it.d} x ${it.h}`), ref(pl(e.pl, ax3(p3(it.x / 1000, it.y / 1000, 0), d3(Math.cos(a), Math.sin(a), 0)))), ref(shape([map], "MappedRepresentation")), "$", ".USERDEFINED.");
+    T.els.push(f); e.el.push(f); klasse("(7-)", "Inventar", f);
+    pset([f], "Jarvis_Komponent", { Slags: F.navn, Bredde: ["IFCLENGTHMEASURE", it.w / 1000], Dybde: ["IFCLENGTHMEASURE", it.d / 1000], Hoejde: ["IFCLENGTHMEASURE", it.h / 1000], Materiale: M, ...Object.fromEntries(F.valg.map((q) => [q.navn, q.ja ? !!v[q.k] : q.ord ? q.ord[v[q.k]] : v[q.k]])) });
+  };
   for (const e of et) {
     const k = e.k, mv = k ? levelView(m, k) : m; let W = (mv.walls || []).map((w, i) => ({ ...w, _i: i })); if (k) { W = W.filter((w) => !isAnnexWall(m, w, ax)); for (const f of st.walls || []) if (f.facade && k === 1) W.push({ ...f, type: "ext", h: f.h, _f: true }); }
     W.forEach((w, i) => {
@@ -79,8 +89,9 @@ export function toBIM(m, meta = {}) {
     const rum = (() => { try { return detectRooms(mv); } catch { return []; } })();
     rum.forEach((r, i) => { const qs = (r.rects?.length ? r.rects : [r.bbox]).filter((q) => q.x1 - q.x0 > 10 && q.y1 - q.y0 > 10), sp = E("IFCSPACE", G(`rum${k}-${i}`), OWN, S(String(i + 1).padStart(2, "0")), "$", "$", ref(pl(e.pl)), ref(shape(qs.map((q) => extr((q.x0 + q.x1) / 2000, (q.y0 + q.y1) / 2000, (q.x1 - q.x0) / 1000, (q.y1 - q.y0) / 1000, H / 1000)))), S(r.name), ".ELEMENT.", ".INTERNAL.", "$"); e.rum.push(sp); qto(sp, "Qto_SpaceBaseQuantities", { NetFloorArea: ["AREA", r.area], Height: ["LENGTH", H / 1000], NetVolume: ["VOLUME", (r.area * H) / 1000] }); });
     // Inventar og trapper
-    itemsOn(m, k).forEach((it, i) => { const c = { ...CATALOG[it.type], ...it }; if (!(c.w > 0 && c.d > 0)) return; const a = ((it.rot || 0) * Math.PI) / 180, f = E("IFCFURNITURE", G(`inv${k}-${i}`), OWN, S(CATALOG[it.type]?.navn || it.type), "$", S(it.type), ref(pl(e.pl, ax3(p3(it.x / 1000, it.y / 1000, 0), d3(Math.cos(a), Math.sin(a), 0)))), ref(shape([extr(0, 0, c.w / 1000, c.d / 1000, Math.max(20, c.h || 800) / 1000)])), "$", ".USERDEFINED."); e.el.push(f); });
+    itemsOn(m, k).forEach((it, i) => { const c = { ...CATALOG[it.type], ...it }; if (!(c.w > 0 && c.d > 0)) return; if (it.fam && FAM[it.fam]) return komponent(it, k, i, e); const a = ((it.rot || 0) * Math.PI) / 180, f = E("IFCFURNITURE", G(`inv${k}-${i}`), OWN, S(CATALOG[it.type]?.navn || it.type), "$", S(it.type), ref(pl(e.pl, ax3(p3(it.x / 1000, it.y / 1000, 0), d3(Math.cos(a), Math.sin(a), 0)))), ref(shape([extr(0, 0, c.w / 1000, c.d / 1000, Math.max(20, c.h || 800) / 1000)])), "$", ".USERDEFINED."); e.el.push(f); });
   }
+  let tn = 0; for (const T of typer.values()) { E("IFCRELDEFINESBYTYPE", G(`ktr${tn}`), OWN, "$", "$", refs(T.els), ref(T.type)); relMat(T.els, mat(T.M), `komp${tn++}`); }
   for (const [k, b] of Object.entries(brug)) relMat(b.els, E("IFCMATERIALLAYERSETUSAGE", ref(b.ls), ".AXIS2.", b.ud > 0 ? ".NEGATIVE." : ".POSITIVE.", R(((b.ud > 0 ? 1 : -1) * b.t) / 2000), "$"), k);
   // Gulv, etagedæk, fundament, tag
   const bb = bounds(m), gulv = []; if (m.slab !== false) for (const [i, r] of (slabRects(m) || [{ x0: bb.minX, y0: bb.minY, x1: bb.maxX, y1: bb.maxY }]).entries()) { const s = E("IFCSLAB", G(`gulv${i}`), OWN, S("Terrændæk"), "$", "$", ref(pl(et[0].pl)), ref(shape([extr((r.x0 + r.x1) / 2000, (r.y0 + r.y1) / 2000, (r.x1 - r.x0) / 1000, (r.y1 - r.y0) / 1000, 0.1, -0.1)])), "$", ".BASESLAB."); gulv.push(s); et[0].el.push(s); klasse("(13)", "Terrændæk", s); qto(s, "Qto_SlabBaseQuantities", { NetArea: ["AREA", ((r.x1 - r.x0) * (r.y1 - r.y0)) / 1e6] }); }

@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import EngComponent, EngDiagnosis, EngFile, EngInvestigation, EngKnowledge, EngObject, IntelDocument
+from app.db.models import EngComponent, EngDiagnosis, EngFile, EngInvestigation, EngKnowledge, EngLog, EngObject, EngService, IntelDocument
 from app.engineering import domains, identify, knowledge, safety, sourcing
 from app.engineering.identify import code
 from app.intel import store as intel
@@ -40,7 +40,8 @@ def fact_out(k: EngKnowledge, comp: dict[int, str] | None = None) -> dict:
 def object_out(o: EngObject) -> dict:
     return {"id": o.id, "name": o.name, "type": o.object_type, "manufacturer": o.manufacturer, "model": o.model, "domain": o.domain,
             "domain_label": domains.DOMAINS.get(o.domain, domains.DOMAINS["general"]).name, "status": o.id_status, "status_label": identify.STATUS_LABEL.get(o.id_status, ""),
-            "confidence": o.confidence, "summary": o.summary, "updated_at": _iso(o.updated_at), "researched_at": _iso(o.researched_at)}
+            "confidence": o.confidence, "summary": o.summary, "updated_at": _iso(o.updated_at), "researched_at": _iso(o.researched_at),
+            "owned": o.owned or {}}
 
 
 def diagnosis_out(d: EngDiagnosis) -> dict:
@@ -153,7 +154,8 @@ async def _object_for(db: AsyncSession, inv: EngInvestigation, ident: dict) -> E
     hit = await db.scalar(select(EngObject).where(EngObject.key == key)) if key else None
     if hit is not None:
         if cur is not None and cur.id != hit.id and cur.key.startswith("u:"):
-            for M in (EngInvestigation, EngDiagnosis):
+            hit.owned = {**(cur.owned or {}), **(hit.owned or {})}
+            for M in (EngInvestigation, EngDiagnosis, EngService, EngLog):
                 for row in (await db.scalars(select(M).where(M.object_id == cur.id))).all():
                     row.object_id = hit.id
             await db.flush()

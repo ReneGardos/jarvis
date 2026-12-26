@@ -657,6 +657,35 @@ class EngObject(Owned, Base, TimestampMixin):
     system: Mapped[dict] = mapped_column(JSON, default=dict)          # forklaring, forbindelser og virkninger (AI – vises som sådan)
     doc_ids: Mapped[list] = mapped_column(JSON, default=list)         # IntelDocument-id'er
     researched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    owned: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")          # din egen: placering, købsdato, garanti (engineering/care.py)
+
+
+class EngService(Owned, Base, TimestampMixin):
+    """En vedligeholdelsesopgave med interval."""
+    __tablename__ = "eng_service"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    object_id: Mapped[int] = mapped_column(ForeignKey("eng_objects.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(120))
+    interval_days: Mapped[int] = mapped_column(Integer)
+    last_done: Mapped[str] = mapped_column(String(10), default="")
+    next_due: Mapped[str] = mapped_column(String(10), index=True)
+    how: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="user")   # hvor intervallet kommer fra (knowledge.STATUS)
+    evidence: Mapped[list] = mapped_column(JSON, default=list)
+    professional: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class EngLog(Owned, Base):
+    """Logbogen: service, reparationer, lydmålinger, aflæsninger og noter."""
+    __tablename__ = "eng_log"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    object_id: Mapped[int] = mapped_column(ForeignKey("eng_objects.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(10), default="note")
+    day: Mapped[str] = mapped_column(String(10))
+    text: Mapped[str] = mapped_column(Text, default="")
+    cost: Mapped[float | None] = mapped_column(Float, nullable=True)
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class EngComponent(Owned, Base, TimestampMixin):
