@@ -60,7 +60,20 @@ jobs:
           pip install playwright==1.49.1
           python -m playwright install --with-deps chromium
       - name: Tegning – omgivelser og nabohuse i 3D (telefon, iPad og computer)
-        run: python lite/tests/omgivelser_ui.py && python lite/tests/kamera3d_ui.py
+        run: python lite/tests/omgivelser_ui.py
+  kamera3d-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25   # rigtige berøringer på 3D tegnet i software er langsomt
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Playwright + Chromium
+        run: |
+          pip install playwright==1.49.1
+          python -m playwright install --with-deps chromium
+      - name: Tegning – 3D med fingre (drej, knib, vrid, dobbelttryk, træk møbel, gå ind)
+        run: python lite/tests/kamera3d_ui.py
   # Stemmen i Tegning: find sidste byggetegning, ret tegningen live, hop til sider og dele (falsk mikrofon)
   tale-tegning:
     runs-on: ubuntu-latest
