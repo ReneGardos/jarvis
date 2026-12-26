@@ -140,7 +140,7 @@ export function kloakPlanSVG(m, { title = "Kloakplan", project = "", felt = true
   const g = m.site?.grundPts || [], ob = outerBox(m), Y = (y) => -y;
   const allP = [[ob.minX, ob.minY], [ob.maxX, ob.maxY], ...g, ...(k?.ledninger || []).flatMap((l) => l.pts), ...(k?.broende || []).map((b) => [b.x, b.y])];
   const minX = Math.min(...allP.map((p) => p[0])), maxX = Math.max(...allP.map((p) => p[0])), minY = Math.min(...allP.map((p) => p[1])), maxY = Math.max(...allP.map((p) => p[1]));
-  const span = Math.max(maxX - minX, maxY - minY), fs = Math.max(240, span / 60), lw = fs / 9, pad = fs * 3.2, P = [], lab = [];
+  const span = Math.max(maxX - minX, maxY - minY), fs = Math.max(240, span / (felt ? 60 : 54)), lq = felt ? 1 : 1.2 /* på arket er signaturer og brøndliste større, så de kan læses på A3 */, lw = fs / 9, pad = fs * 3.2, P = [], lab = [];
   const hvid = ` paint-order="stroke" stroke="#fff" stroke-width="${lw * 3}"`;
   if (g.length >= 3) P.push(`<polygon points="${g.map(([x, y]) => `${x},${Y(y)}`).join(" ")}" fill="#f6faf2" stroke="#c2410c" stroke-width="${lw * 1.4}" stroke-dasharray="${lw * 14} ${lw * 5} ${lw * 3} ${lw * 5}"/>`);
   P.push(underlag(m, { fs: fs * 0.9, farve: "#7f868e", fyld: "#dfe3e7" }));
@@ -178,12 +178,13 @@ export function kloakPlanSVG(m, { title = "Kloakplan", project = "", felt = true
   const q = sewerQuantities(k); H("Ledninger");
   for (const r of q.rows.filter((x) => x.enhed === "m")) R(`${r.post}: ${dk(r.mængde)} m`);
   if (k?.sum_qs) { H("Forudsætninger"); R(`Spildevand fra ${k.sanitet.length} afløb, i alt ${dk(k.sum_qs)} l/s forudsat`); R(`Tagflade ${k.tag_m2} m²${k.faskine ? ` → faskine ${dk(k.faskine.vol)} m³ (30 mm regn)` : ""}`); R(`Fald: spildevand ${FALD.spildevand} ‰, regnvand ${FALD.regnvand} ‰. Rør: PVC/PP, glatte`); R("Jorddækning mindst 0,75 m uden for huset"); for (const a of k.advarsler || []) for (const d of a.match(/.{1,62}(\s|$)/g) || [a]) leg.push((ly += fs * 0.95, `<text x="${lx}" y="${ly}" font-size="${fs * 0.54}" fill="#b3261e">${esc(d.trim())}</text>`)); }
-  const tbH = felt ? fs * 5.4 : 0, vx = minX - pad, vy = Y(maxY) - pad, vw = lx + kolB - vx, vh = Math.max(maxY - minY + pad * 2, ly - vy + fs * 1.5) + tbH, tbY = vy + vh - tbH + fs * 0.4, tbX = vx + fs;
+  const ly0 = Y(maxY); ly = ly0 + (ly - ly0) * lq;
+  const tbH = felt ? fs * 5.4 : 0, vx = minX - pad, vy = Y(maxY) - pad, vw = lx + kolB * lq - vx, vh = Math.max(maxY - minY + pad * 2, ly - vy + fs * 1.5) + tbH, tbY = vy + vh - tbH + fs * 0.4, tbX = vx + fs;
   const tb = felt ? `<rect x="${tbX}" y="${tbY}" width="${vw - fs * 2}" height="${tbH - fs * 1.0}" fill="#fff" stroke="#111" stroke-width="${lw * 1.2}"/>
     <text x="${tbX + fs * 0.6}" y="${tbY + fs * 1.3}" font-size="${fs * 1.1}" font-weight="800" fill="#111">${esc(title)}${k?.forslag ? " – forslag" : ""}</text>
     <text x="${tbX + fs * 0.6}" y="${tbY + fs * 2.6}" font-size="${fs * 0.62}" fill="#333">${esc(project || m.site?.adresse || "")} · Mål 1:100 (A3) · Separatsystem · Fald spildevand min. ${FALD.spildevand} ‰, regnvand min. ${FALD.regnvand} ‰</text>
     <text x="${tbX + fs * 0.6}" y="${tbY + fs * 3.7}" font-size="${fs * 0.55}" fill="#9a3412">${esc(k?.note || "Kloak fra kommunens kloaktegning")}</text>` : "";
   return `<svg xmlns="http://www.w3.org/2000/svg" class="kloak-sheet" viewBox="${vx} ${vy} ${vw} ${vh}" font-family="Helvetica,Arial,sans-serif" role="img" aria-label="${esc(title)}">
-    <rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="#fff"/>${P.join("")}${lab.join("")}${leg.join("")}${tb}
+    <rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="#fff"/>${P.join("")}${lab.join("")}${lq === 1 ? leg.join("") : `<g transform="translate(${lx} ${ly0}) scale(${lq}) translate(${-lx} ${-ly0})">${leg.join("")}</g>`}${tb}
     ${k ? "" : `<text x="${(minX + maxX) / 2}" y="${Y((minY + maxY) / 2) + fs * 3}" font-size="${fs}" text-anchor="middle" fill="#9a3412">Ingen kloak endnu – tryk "Lav kloakforslag" eller hent kommunens kloaktegning</text>`}</svg>`;
 }

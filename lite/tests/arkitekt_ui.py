@@ -67,7 +67,7 @@ async def run(browser, name, w, h, touch):
     assert "Hus på Ærø" in await page.inner_html(".as-ark"); await page.wait_for_timeout(900); await shot("saet")
     assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (name, "vandret scroll")
     small = await page.evaluate("[...document.querySelectorAll('#cadSaet button, #cadSaet input:not([type=checkbox]), #cadSaet label:has([type=checkbox]), #cadSaet select')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height < 36 }).map(e => e.outerHTML.slice(0,60))"); assert not small, small
-    await page.locator(".as-liste button").nth(2).click(); await page.wait_for_timeout(300); assert "Stueplan" in await page.inner_html(".as-ark"); await shot("stueplan")
+    await page.locator(".as-liste button", has_text="Stueplan").first.click(); await page.wait_for_timeout(300); assert "Stueplan" in await page.inner_html(".as-ark"); await shot("stueplan")
     files = {}
     for k in ("pdf", "xlsx", "ifc"):
         async with page.expect_download(timeout=90000) as d: await page.locator(f"[data-as='{k}']").click()
@@ -76,7 +76,7 @@ async def run(browser, name, w, h, touch):
     assert files["pdf"].read_bytes().startswith(b"%PDF"); assert "xl/workbook.xml" in zipfile.ZipFile(files["xlsx"]).namelist(); assert b"IFC4" in files["ifc"].read_bytes()[:600]
     try:
         from pypdf import PdfReader
-        r = PdfReader(str(files["pdf"])); assert len(r.pages) == n; assert "Facader" in "".join(x.extract_text() for x in r.pages)
+        r = PdfReader(str(files["pdf"])); assert len(r.pages) == n; assert "Facade mod syd" in "".join(x.extract_text() for x in r.pages)
     except ImportError: pass
     await page.locator("[data-foto='bad']").check(); assert await page.locator("[data-foto]:checked").count() == 5
     await page.locator(".as-foto summary").click()

@@ -219,7 +219,14 @@ function stretch(m, dw, dd) {
   return { ...m, walls: m.walls.map((w) => { const f = Math.abs(w.y1 - w.y2) < 1 ? 1 + dw / b.w : 1 + dd / b.d; return { ...w, x1: X(w.x1), x2: X(w.x2), y1: Y(w.y1), y2: Y(w.y2), openings: (w.openings || []).map((o) => ({ ...o, pos: Math.round(o.pos * f) })) }; }), labels: m.labels.map((l) => ({ ...l, x: X(l.x), y: Y(l.y) })), rooms: undefined, plan: undefined };
 }
 const floorsIn = (t) => { const m = /(\d+) (?:etager|etage|plan)(?!\p{L})/u.exec(t.replace(/(\p{L}+)(?= (?:etager|plan))/gu, (w) => ORD[w] ?? w)); return m ? lim(+m[1], 1, 3) : 1; };
-function finish(m, t, navn) { const f = floorsIn(t); if (f > 1) m = { ...m, floors: f }; const r = /fladt tag/.test(t) ? "fladt" : /valmtag/.test(t) ? "valmtag" : /ensidig/.test(t) ? "ensidig" : ""; if (r) m = applyOp(m, { op: "tag", type: r }).m || m; if (!m.walls?.length || validateModel(m).errors?.length) return null; return { m, navn, tekst: husFacts(m, navn) }; }
+/** Husets ydermål i hele cm (14.290 i stedet for 14.289): huset strækkes højst 5 mm, så tegningerne får mål, der kan bygges efter. */
+export function heleYdermaal(m) {
+  const W = (m.walls || []).filter((w) => w.type !== "int"); if (!W.length) return m; const T = W[0].thickness || 300, X = W.flatMap((w) => [w.x1, w.x2]), Y = W.flatMap((w) => [w.y1, w.y2]), x0 = Math.min(...X), y0 = Math.min(...Y), w = Math.max(...X) - x0, d = Math.max(...Y) - y0;
+  const fx = (Math.round((w + T) / 10) * 10 - T) / (w || 1), fy = (Math.round((d + T) / 10) * 10 - T) / (d || 1); if (Math.abs(w * fx - w) < 0.5 && Math.abs(d * fy - d) < 0.5) return m;
+  const r = (v, o, f, hi) => (Math.abs(v - o) < 0.01 ? v : Math.abs(v - hi) < 0.01 ? o + (hi - o) * f : Math.round(o + (v - o) * f)), x = (v) => r(v, x0, fx, x0 + w), y = (v) => r(v, y0, fy, y0 + d);
+  return { ...m, walls: m.walls.map((q) => ({ ...q, x1: x(q.x1), x2: x(q.x2), y1: y(q.y1), y2: y(q.y2) })) };
+}
+function finish(m, t, navn) { m = m.levels?.length || m.annex ? m : heleYdermaal(m); const f = floorsIn(t); if (f > 1) m = { ...m, floors: f }; const r = /fladt tag/.test(t) ? "fladt" : /valmtag/.test(t) ? "valmtag" : /ensidig/.test(t) ? "ensidig" : ""; if (r) m = applyOp(m, { op: "tag", type: r }).m || m; if (!m.walls?.length || validateModel(m).errors?.length) return null; return { m, navn, tekst: husFacts(m, navn) }; }
 export function husFacts(m, navn = "Huset") { const s = husMaal(m), f = floorsOf(m), r = Array.from({ length: m.levels ? f : 1 }, (_, k) => namedRooms(levelView(m, k)).filter((x) => !/gang|trappe|repos/i.test(x.name || "")).length).reduce((a, b) => a + b, 0); return `${navn}: ${dk(s.w / 1000)} × ${dk(s.d / 1000)} m, ${dk(s.m2 * f, 1)} m²${f > 1 ? ` på ${f} etager` : ""}${r > 1 ? `, ${r} rum` : ""}`; }
 
 /** Ret huset uden AI: "gør stuen 5 meter bred", "sæt et vindue i badet mod nord", "fladt tag" → handlinger til cad-ops eller null. Ren funktion. */
