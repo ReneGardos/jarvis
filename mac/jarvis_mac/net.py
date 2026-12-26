@@ -412,7 +412,7 @@ def abilities(d: dict) -> list[str]:
     if "lg" in p:
         can += ["play", "pause", "stop", "volume", "mute", "off", "key", "play_url"]
     if "samsung" in p:
-        can += ["volume_step", "mute", "off", "key", "play", "pause"]
+        can += ["volume_step", "mute", "off", "key", "play", "pause", "play_url"]
     if "cast" in p or "dlna" in p or "lg" in p:
         can.append("status")
     if d.get("mac") and not is_random_mac(d["mac"]) and d.get("kind") in (None, "tv", "computer", "nas", "console", "other"):
@@ -712,6 +712,8 @@ NS_BEAT = "urn:x-cast:com.google.cast.tp.heartbeat"
 NS_RECV = "urn:x-cast:com.google.cast.receiver"
 NS_MEDIA = "urn:x-cast:com.google.cast.media"
 CAST_PLAYER = "CC1AD845"            # Googles standard-medieafspiller
+CAST_PAGE = "84912283"              # DashCast: åben Cast-app, der viser en hjemmeside på fjernsynet (samme som pychromecast bruger)
+NS_PAGE = "urn:x-cast:com.madmod.dashcast"
 
 
 def mime_of(url: str, radio: bool = False) -> str:
@@ -722,6 +724,12 @@ def mime_of(url: str, radio: bool = False) -> str:
         if path.endswith(ext):
             return m
     return "audio/mpeg" if radio else "video/mp4"
+
+
+def is_page(url: str) -> bool:
+    """Er adressen en hjemmeside (der skal vises i en browser på fjernsynet) og ikke en lyd- eller videofil?"""
+    path = urllib.parse.urlsplit(url).path.lower()
+    return path.endswith((".html", ".htm", "/")) or path == ""
 
 
 class Cast:
@@ -777,6 +785,18 @@ class Cast:
             if a is None:
                 raise NetError("Kunne ikke starte afspilleren på enheden")
         return a
+
+    def page(self, url: str) -> None:
+        """Vis en hjemmeside på hele skærmen (Chromecast har ingen browser, man selv kan åbne)."""
+        st = self.ask(NS_RECV, {"type": "LAUNCH", "appId": CAST_PAGE}, want=("RECEIVER_STATUS",)).get("status", {})
+        a = next((x for x in st.get("applications") or [] if x.get("appId") == CAST_PAGE and x.get("transportId")), None)
+        if a is None:
+            raise NetError("Kunne ikke starte sidevisningen på enheden")
+        self._send(NS_CONN, {"type": "CONNECT"}, a["transportId"])
+        self.linked.add(a["transportId"])
+        time.sleep(1.5)                                  # appen skal nå at lytte, før adressen sendes
+        self._send(NS_PAGE, {"url": url, "force": True}, a["transportId"])      # force: gå helt over til siden (den må ikke ligge i en ramme)
+        time.sleep(0.5)
 
     def media_session(self, a: dict) -> int | None:
         st = self.ask(NS_MEDIA, {"type": "GET_STATUS"}, a["transportId"]).get("status") or []
@@ -1171,6 +1191,9 @@ def _cast_do(d: dict, cmd: str, value) -> dict:
             a = next((x for x in st.get("applications") or [] if not x.get("isIdleScreen")), None)
             return {"volume": round(float(st.get("volume", {}).get("level") or 0) * 100), "muted": bool(st.get("volume", {}).get("muted")),
                     "playing": (a or {}).get("displayName", ""), "text": (a or {}).get("statusText", "")}
+        if cmd == "play_url" and value.get("page"):
+            c.page(value["url"])
+            return {"done": "play_url", "note": "Siden vises på fjernsynet"}
         if cmd == "play_url":
             a = c.app(launch=True)
             mime = value.get("mime") or mime_of(value["url"], value.get("radio"))
@@ -1220,6 +1243,8 @@ def _dlna_do(d: dict, cmd: str, value) -> dict:
         return out
     if not av:
         raise NetError("Enheden kan ikke afspille over DLNA")
+    if cmd == "play_url" and value.get("page"):
+        raise NetError("Enheden kan afspille lyd og video, men ikke vise en hjemmeside")
     if cmd == "play_url":
         mime = value.get("mime") or mime_of(value["url"], value.get("radio"))
         uri = sonos_uri(value["url"], mime) if "sonos" in d.get("protocols", []) else value["url"]
@@ -1245,8 +1270,11 @@ SAMSUNG_KEYS = {"volume_up": "KEY_VOLUP", "volume_down": "KEY_VOLDOWN", "mute": 
 
 
 def _samsung_do(d: dict, cmd: str, value, store: dict) -> dict:
-    key = SAMSUNG_KEYS.get(str(value).lower() if cmd == "key" else cmd)
-    if not key:
+    page = cmd == "play_url"
+    if page and not value.get("page"):
+        raise NetError("Samsung-TV'et kan vise en hjemmeside, men ikke afspille en fil direkte")
+    key = "" if page else SAMSUNG_KEYS.get(str(value).lower() if cmd == "key" else cmd)
+    if not key and not page:
         raise NetError("Det kan Samsung-TV'et ikke over netværket" if cmd != "key" else f"Ukendt knap. Brug: {', '.join(KEYS)}")
     keys = store.setdefault("keys", {}).setdefault(d["id"], {})
     name = base64.b64encode(b"Jarvis").decode()
@@ -1265,6 +1293,11 @@ def _samsung_do(d: dict, cmd: str, value, store: dict) -> dict:
         if tok and tok != keys.get("samsung"):
             keys["samsung"] = str(tok)
             save_store(store)
+        if page:                                        # åbn TV'ets egen browser på adressen
+            ws.send(json.dumps({"method": "ms.channel.emit", "params": {"event": "ed.apps.launch", "to": "host", "data": {
+                "appId": "org.tizen.browser", "action_type": "NATIVE_LAUNCH", "metaTag": value["url"]}}}))
+            time.sleep(0.4)
+            return {"done": "play_url", "note": "Åbnet i TV'ets browser"}
         ws.send(json.dumps({"method": "ms.remote.control", "params": {"Cmd": "Click", "DataOfCmd": key, "Option": "false",
                                                                        "TypeOfRemote": "SendRemoteKey"}}))
         time.sleep(0.25)
@@ -1397,7 +1430,7 @@ DRIVERS: dict[str, Driver] = {
     "dlna": Driver("dlna", "DLNA/UPnP", ["dlna"], ["tv", "speaker"], MEDIA, "ingen (åben på netværket)",
                    lambda d, c, v, st: _dlna_do(d, c, v), "De fleste TV, netradioer, forstærkere og Sonos"),
     "samsung": Driver("samsung", "Samsung TV-fjernbetjening", ["samsung"], ["tv"],
-                      ("off", "volume_up", "volume_down", "mute", "unmute", "play", "pause", "stop", "next", "previous", "key"),
+                      ("off", "volume_up", "volume_down", "mute", "unmute", "play", "pause", "stop", "next", "previous", "key", "play_url"),
                       "TV'et spørger én gang – du trykker Tillad", lambda d, c, v, st: _samsung_do(d, c, v, st), "Tizen-TV fra 2016 og nyere"),
     "lg": Driver("lg", "LG webOS", ["lg"], ["tv"], ("off", "volume", "volume_up", "volume_down", "mute", "unmute", "play", "pause",
                                                    "stop", "next", "previous", "key", "play_url", "status"),
@@ -1419,7 +1452,7 @@ def drivers_info() -> list[dict]:
 
 # rækkefølge: hvilken protokol prøves først til hvad
 _ORDER = {"off": ("samsung", "lg", "cast"), "key": ("samsung", "lg"), "volume": ("cast", "dlna", "lg"),
-          "play_url": ("cast", "dlna", "lg")}
+          "play_url": ("cast", "dlna", "lg", "samsung")}
 _DEFAULT = ("cast", "dlna", "lg", "samsung")
 
 
@@ -1588,7 +1621,8 @@ def act_play(a: dict, ctx) -> dict:
         url, title = st["url"], title or st["name"]
     if not url.lower().startswith(("http://", "https://")):
         raise NetError("Angiv en adresse (https://…) eller navnet på en radiokanal")
-    r = control(d, "play_url", {"url": url, "title": title, "radio": bool(radio)}, store)
+    page = is_page(url) and not radio                    # en hjemmeside (fx Jarvis på fjernsynet) vises i en browser, ikke i en afspiller
+    r = control(d, "play_url", {"url": url, "title": title, "radio": bool(radio), "page": page}, store)
     return {**r, "playing": title or url, "url": url}
 
 
