@@ -8,7 +8,8 @@ import { detectRooms, facadeProSVG, outerBox, sheetSVG } from "./cad-plan.js";
 import { openingSchedule } from "./cad-annot.js";
 import { designOf, facadeOf, coverOf, FRAMES, GLASS } from "./design.js";
 import { beregn, planBaerende } from "./ingenioer.js";
-import { levelName, levelView } from "./levels.js";
+import { antalPlaner, levelName, levelView, planNavn } from "./levels.js";
+import { erSkunk, loftRum } from "./loft.js";
 import { bebygget, calcAll, foundation, FORBEHOLD, materials, rafters, truss } from "./konstruktion.js";
 import { finishOf, GULVE, VAEGGE } from "./finishes.js";
 import { oversigt, typeArk } from "./vaegtype-ret.js";
@@ -27,7 +28,7 @@ import { kantbaand, opskaering, pladeSVG, stykliste } from "./komponent-styklist
 import { arbejdstegning } from "./komponent-tegning.js";
 import { ansoegningsData, ansoegningsStatus, ansoegningsTjek, KAPITLER } from "./ansoegning.js";
 import { koteTekst } from "./terraen.js";
-import { iBrug, MAAL as TMAAL, tagetage, tagetageSVG } from "./tagetage.js";
+import { iBrug, MAAL as TMAAL, tagdele, tagetage, tagetageSVG } from "./tagetage.js";
 
 export const ARK = { w: 420, h: 297 }, RAMME = { x: 18, y: 8, w: 394, h: 281 }, FELT = 25;
 const FLADE = { x: RAMME.x + 5, y: RAMME.y + 5, w: RAMME.w - 10, h: RAMME.h - FELT - 9 };
@@ -167,6 +168,7 @@ const cuts = vaelgSnit;
 /** Rummenes navne, hvor snittet går igennem dem: [{ u, z, navn }]. */
 export function snitRum(m, q) {
   const sek = section(stacked(m), q.axis, q.frac), hus = m.annex ? section(stacked({ ...m, annex: undefined, walls: m.walls.filter((w) => w.phase !== "ny") }), q.axis, 0.5) : sek /* med tilbygning måles snittet fra husets egen væg */, fh = m.wallHeight || 2600, ud = []; for (let k = 0; k < floorsOf(m); k++) for (const r of rumAf(k ? levelView(m, k) : m)) for (const B of (r.dele || [r.bbox]).slice(0, 3)) { const [a0, a1, b0, b1] = sek.axis === "x" ? [B.x0, B.x1, B.y0, B.y1] : [B.y0, B.y1, B.x0, B.x1]; if (sek.pos <= a0 || sek.pos >= a1) continue; const navn = r.name || ""; if (b1 - b0 < 500 + navn.length * 85) continue; ud.push({ u: (b0 + b1) / 2 - hus.h0, z: k * (fh + 300) + fh * 0.68, navn }); break; }
+  if (m.levels?.tag?.walls?.length && antalPlaner(m) > floorsOf(m)) for (const r of rumAf(levelView(m, floorsOf(m)))) { const B = r.bbox, [a0, a1, b0, b1] = sek.axis === "x" ? [B.x0, B.x1, B.y0, B.y1] : [B.y0, B.y1, B.x0, B.x1], navn = r.name || ""; if (sek.pos <= a0 || sek.pos >= a1 || b1 - b0 < 500 + navn.length * 85) continue; ud.push({ u: (b0 + b1) / 2 - hus.h0, z: floorsOf(m) * (fh + 300) + 700, navn }); }
   return ud;
 }
 /** Snittet til arket i den største målestok, der kan være på A3. */
@@ -208,11 +210,12 @@ function byggeretArk(m) {
 }
 /** A-18: tagetagen med det areal, der regnes med, og hvor der kan stås op. */
 function tagetageArk(m) {
-  const TE = tagetage(m); if (!TE) return null; const F = FLADE, bw = 128, p = placer([{ svg: tagetageSVG(m, TE), titel: "Tagetage" }], { box: { x: F.x, y: F.y, w: F.w - bw - 6, h: F.h }, skalaer: [50, 100, 200] }); if (!p) return null; const x = F.x + F.w - bw, m2 = (v) => `${dk(v)} m²`;
+  const TE = tagetage(m); if (!TE) return null; const RL = m.levels?.tag?.walls?.length ? loftRum(m) : [], F = FLADE, bw = 128, p = placer([{ svg: RL.length ? sheetSVG(levelView(m, floorsOf(m)), { sections: cuts(m), ark: true, mst: 100 }) : tagetageSVG(m, TE), titel: "Tagetage" }], { box: { x: F.x, y: F.y, w: F.w - bw - 6, h: F.h }, skalaer: [50, 100, 200] }); if (!p) return null; const x = F.x + F.w - bw, m2 = (v) => `${dk(v)} m²`;
   const t = tabel(x, F.y + 2, [{ t: "Tagetage", w: 86 }, { t: "", w: 42, r: 1 }], [["Gulvets kote over gulv i stuen", `${dk(TE.gulv / 1000, 2)} m`], ["Areal, der regnes med (1,5 m-planet)", m2(TE.areal)], ["Gulv med mindst 2,3 m under skråvæggen", m2(TE.staa)], ["Største højde indvendigt", `${dk(TE.top / 1000, 2)} m`], ["Brug", TE.brug === "findes" ? "Eksisterende" : "Indrettes nu"]], { titel: "Arealer og højder" });
-  const leg = [["#dcebf7", "Regnes med: mindst 1,5 m fra gulv til tagets yderside"], ["#a9d3b4", "Heraf mindst 2,3 m under skråvæggen"], ["#fff", "Under 1,5 m: regnes ikke med"]].map(([c, q], i) => `<rect x="${x}" y="${F.y + t.h + 8 + i * 6}" width="7" height="4" fill="${c}" stroke="#555" stroke-width="0.25"/>` + T(x + 10, F.y + t.h + 11.3 + i * 6, q, { size: 2.7 })).join("");
-  const n = ["Arealet er målt efter BR18 § 455: et vandret plan 1,5 m over færdigt gulv, afgrænset af tagbeklædningens udvendige side.", `Hvert opholdsrum skal have mindst ${dk(TMAAL.staaAreal)} m² gulv med 2,3 m fri højde og en redningsåbning. Rum, trappe og vinduer er ikke tegnet her.`, "Indvendig højde er regnet med tagets tykkelse fra Design. Kviste er ikke regnet med."].flatMap((q) => ombryd(q, 76));
-  return { skala: p.skala, body: p.svg + t.svg + leg + n.map((q, i) => T(x, F.y + t.h + 32 + i * 4.2, q, { size: 2.5, fill: "#444" })).join("") };
+  const t9 = RL.length ? tabel(x, F.y + t.h + 12, [{ t: "Rum", w: 58 }, { t: "Gulv m²", w: 34, r: 1 }, { t: "Heraf 2,3 m", w: 36, r: 1 }], RL.map((r) => [r.navn, dk(r.areal), dk(r.staa)]), { titel: "Rum i tagetagen" }) : null; if (t9) t.h += t9.h + 12;
+  const leg = RL.length ? [["#1f5fa8", "1,5 m til tagets yderside: arealet indenfor regnes med"], ["#1a7f37", "2,3 m under skråvæggen"]].map(([c, q], i) => `<line x1="${x}" y1="${F.y + t.h + 10 + i * 6}" x2="${x + 7}" y2="${F.y + t.h + 10 + i * 6}" stroke="${c}" stroke-width="0.4" stroke-dasharray="1.6 0.8"/>` + T(x + 10, F.y + t.h + 11 + i * 6, q, { size: 2.7 })).join("") : [["#dcebf7", "Regnes med: mindst 1,5 m fra gulv til tagets yderside"], ["#a9d3b4", "Heraf mindst 2,3 m under skråvæggen"], ["#fff", "Under 1,5 m: regnes ikke med"]].map(([c, q], i) => `<rect x="${x}" y="${F.y + t.h + 8 + i * 6}" width="7" height="4" fill="${c}" stroke="#555" stroke-width="0.25"/>` + T(x + 10, F.y + t.h + 11.3 + i * 6, q, { size: 2.7 })).join("");
+  const n = ["Arealet er målt efter BR18 § 455: et vandret plan 1,5 m over færdigt gulv, afgrænset af tagbeklædningens udvendige side.", `Hvert opholdsrum skal have mindst ${dk(TMAAL.staaAreal)} m² gulv med 2,3 m fri højde og en redningsåbning. ${RL.length ? "Skunkvægge står, hvor der er 1,0 m under skråvæggen." : "Rum, trappe og vinduer er ikke tegnet her."}`, "Indvendig højde er regnet med tagets tykkelse fra Design. Kviste, der er tegnet, er regnet med."].flatMap((q) => ombryd(q, 76));
+  return { skala: p.skala, body: p.svg + t.svg + (t9?.svg || "") + leg + n.map((q, i) => T(x, F.y + t.h + 32 + i * 4.2, q, { size: 2.5, fill: "#444" })).join("") };
 }
 /** A-5x: planen med redningsåbninger, udgange og røgalarmer, og et skema med dagslys for hvert rum. */
 function rumArk(m, k) {
@@ -222,7 +225,7 @@ function rumArk(m, k) {
   for (const q of (el?.punkter || []).filter((z) => z.t === "roeg" || z.type === "roeg")) s += `<g transform="translate(${q.x} ${-q.y})">${symA}</g>`;
   const ob = outerBox(R.model), svg = instArk(R.model, s, { titel: "", fs, ekstra: [[ob.minX - 700, ob.minY - 700], [ob.maxX + 700, ob.maxY + 700]] });
   const p = placer([{ svg, titel: "Redning og adgang" }], { box: { x: F.x, y: F.y, w: F.w - bw - 6, h: F.h }, skalaer: [50, 100, 200] }); if (!p) return null; const x = F.x + F.w - bw, ja = (r) => (r.redning ? (r.udgang ? "Dør" : "Vindue") : r.aabent ? `Åben mod ${r.aabent}` : "MANGLER");
-  const t = tabel(x, F.y + 2, [{ t: "Rum", w: 38 }, { t: "Areal m²", w: 20, r: 1 }, { t: "Glas m²", w: 20, r: 1 }, { t: "Glas/gulv", w: 22, r: 1 }, { t: "Redning", w: 50 }], R.rum.slice(0, 26).map((r) => [r.navn, dk(r.areal), dk(r.glas, 2), r.ophold ? `${dk(r.pct)} %` : "–", r.ophold ? ja(r) : "–"]), { titel: "Dagslys og redningsåbninger" });
+  const t = tabel(x, F.y + 2, [{ t: "Rum", w: 38 }, { t: "Areal m²", w: 20, r: 1 }, { t: "Glas m²", w: 20, r: 1 }, { t: "Glas/gulv", w: 22, r: 1 }, { t: "Redning", w: 50 }], R.rum.filter((r) => !erSkunk(r.navn)).slice(0, 26).map((r) => [r.navn, dk(r.areal), dk(r.glas, 2), r.ophold ? `${dk(r.pct)} %` : "–", r.ophold ? ja(r) : "–"]), { titel: "Dagslys og redningsåbninger" });
   const D = R.aabninger.filter((a) => a.dor), bred = D.some((a) => a.fri >= REGLER.doer), leg = [[symR, 0.0085, "Redningsåbning"], [symU, 0.0075, "Udgang til det fri"], [symA, 0.0105, "Røgalarm, 230 V med batteri"]].map(([g, f, q], i) => `<g transform="translate(${x + 4 + i * 48} ${F.y + t.h + 9}) scale(${f})">${g}</g>` + T(x + 9 + i * 48, F.y + t.h + 10, q, { size: 2.7 })).join(""), n = ["Redningsåbning: fri bredde mindst 0,5 m, fri højde mindst 0,6 m, tilsammen mindst 1,5 m, og underkant højst 1,2 m over gulv. Rammens fri mål er et skøn, som producenten skal bekræfte.", "Dagslys: glasareal på mindst 10 % af gulvet i opholdsrum. Skygger, dybe rum og mørkt glas kræver mere.", ...(k ? [] : [`Adgang: ${bred ? "en yderdør har mindst 0,77 m fri bredde" : "INGEN yderdør har 0,77 m fri bredde"}. Ved nybyggeri skal der være niveaufri adgang; terrænet hæves ved døren eller føres op ad en rampe.`]), "Brandklasse og brandforhold skal bekræftes af ansøger eller rådgiver. Ydervægge nærmere skel end 2,5 m kræver særlig brandsikring."].flatMap((q) => ombryd(q, 88));
   return { skala: p.skala, body: p.svg + t.svg + leg + n.map((q, i) => T(x, F.y + t.h + 19 + i * 4.2, q, { size: 2.5, fill: "#444" })).join("") };
 }
@@ -245,7 +248,8 @@ export function drawingSet(m, { date = new Date(), foto = [], images = true, kun
   const tag = m.roof?.ingen ? null : sikker("Tagplan", () => tagplan(m)), tp0 = tag && placer([{ svg: tag, titel: "Tagplan" }], { skalaer: [100, 200] }); if (tp0) add("A-19", "Tagplan", tp0.svg, tp0.skala);
   sec.forEach((q, i) => { const t = i ? "Snit B-B" : "Snit A-A", p = sikker(t, () => snitArket(m, q, t)); if (p) add(`A-3${i}`, t, p.svg, p.skala); });
   { const c = sikker("Byggeret", () => byggeretArk(m)); if (c) add("A-02", "Højder, skel og arealer", c.body, c.skala); }
-  for (let k = 0; k < n; k++) { const c = sikker("Brand og dagslys", () => rumArk(m, k)); if (c) add(`A-5${k}`, `Redning og dagslys${n > 1 ? `, ${k ? levelName(k) : "stueplan"}` : ""}`, c.body, c.skala); }
+  const nl = m.levels?.tag?.walls?.length ? antalPlaner(m) : n;   // med tagetagen, når den er tegnet
+  for (let k = 0; k < nl; k++) { const c = sikker("Brand og dagslys", () => rumArk(m, k)); if (c) add(`A-5${k}`, `Redning og dagslys${nl > 1 ? `, ${k ? planNavn(m, k) : "stueplan"}` : ""}`, c.body, c.skala); }
   // Afløbsplan (kloak) og installationer
   const mk = m.site?.kloak ? m : sikker("Afløbsplan", () => ({ ...m, site: { ...(m.site || {}), kloak: sewerProposal(m) } }));
   if (mk?.site?.kloak) { const p = sikker("Afløbsplan", () => placer([{ svg: kloakPlanSVG(mk, { felt: false }), titel: mk.site.kloak.forslag ? "Afløbsplan – forslag" : "Afløbsplan" }], { skalaer: [100, 200, 500] })); if (p) add("A-40", "Afløbsplan", p.svg, p.skala); if (mk.site.kloak.forslag) mangler.push("Afløbsplan: Jarvis' forslag – kloakmesteren står for den endelige plan");
@@ -297,12 +301,13 @@ export function drawingSet(m, { date = new Date(), foto = [], images = true, kun
   // Vægtyper: ni på hvert ark
   { const VT = oversigt(m); for (let i = 0; i < VT.length; i += 9) { const s = sikker("Vægtyper", () => typeArk(m, { bredde: F.w - 4, medTitel: false, fra: i, antal: 9 })); if (s) add(`D-03${VT.length > 9 ? String.fromCharCode(97 + i / 9) : ""}`, "Vægtyper", `<g transform="translate(${F.x + 1} ${F.y + 1})">${inner(s)}</g>`); } }
   // Skemaer
-  const etager = Array.from({ length: n }, (_, k) => ({ k, mv: k ? levelView(m, k) : m })), OS = etager.map(({ k, mv }) => ({ k, o: openingSchedule(mv) })), D = designOf(m);
-  const oRows = OS.flatMap(({ k, o }) => o.schedule.map((r) => [n > 1 ? levelName(k) : "", r.code, r.type, `${r.w} × ${r.h}`, r.type === "Dør" ? "–" : String(r.sill), dk((r.w * r.h) / 1e6, 2), String(r.count)]));
-  const to = tabel(F.x, F.y + 2, [{ t: n > 1 ? "Etage" : "", w: n > 1 ? 24 : 4 }, { t: "Mærke", w: 24 }, { t: "Type", w: 40 }, { t: "B × H (mm)", w: 44 }, { t: "Brystning", w: 32, r: 1 }, { t: "m² pr. stk.", w: 32, r: 1 }, { t: "Antal", w: 24, r: 1 }], oRows.slice(0, 36), { titel: "Vinduer og døre" });
+  const etager = Array.from({ length: nl }, (_, k) => ({ k, mv: k ? levelView(m, k) : m })), OS = etager.map(({ k, mv }) => ({ k, o: openingSchedule(mv) })), D = designOf(m);
+  const oRows = OS.flatMap(({ k, o }) => o.schedule.map((r) => [nl > 1 ? planNavn(m, k) : "", r.code, r.type, `${r.w} × ${r.h}`, r.type === "Dør" ? "–" : String(r.sill), dk((r.w * r.h) / 1e6, 2), String(r.count)]));
+  for (const [navn, L] of [["Tagvindue", "tagvindue"], ["Kvist", "kvist"]]) { const D2 = nl > n ? tagdele(m).filter((d) => d.type === L && !d.fejl) : []; for (const b of new Set(D2.map((d) => `${Math.round(d.br / 10) * 10} × ${Math.round((d.laengde || d.top - d.front) / 10) * 10}`))) { const A2 = D2.filter((d) => `${Math.round(d.br / 10) * 10} × ${Math.round((d.laengde || d.top - d.front) / 10) * 10}` === b); oRows.push(["Tagetage", "", navn, b, L === "kvist" ? "–" : String(Math.round(A2[0].under)), dk(b.split(" × ").reduce((p, q) => p * q, 1) / 1e6, 2), String(A2.length)]); } }
+  const to = tabel(F.x, F.y + 2, [{ t: nl > 1 ? "Etage" : "", w: nl > 1 ? 24 : 4 }, { t: "Mærke", w: 24 }, { t: "Type", w: 40 }, { t: "B × H (mm)", w: 44 }, { t: "Brystning", w: 32, r: 1 }, { t: "m² pr. stk.", w: 32, r: 1 }, { t: "Antal", w: 24, r: 1 }], oRows.slice(0, 36), { titel: "Vinduer og døre" });
   add("S-01", "Vindues- og dørskema", to.svg + [`Ramme: ${FRAMES[D.window.frame]?.navn || "–"}`, `Glas: ${GLASS[D.window.glass]?.navn || "–"}`, `Vinduer i alt: ${q.windows} stk. · ${dk(q.windowArea)} m²`, `Døre i alt: ${q.doors} stk.`, "Mærkerne V1, D1 … står på planen. Mål er murhul og kontrolleres på stedet."].map((t, i) => T(F.x + to.w + 14, F.y + 12 + i * 6, t, { size: 3 })).join(""));
   const rum = etager.flatMap(({ k, mv }) => detectRooms(mv).sort((a, b) => a.name.localeCompare(b.name, "da")).map((r) => ({ k, r }))), net = rum.reduce((a, x) => a + x.r.area, 0), fin = (r, w) => sikker("Overflader", () => (w === "gulv" ? GULVE : VAEGGE)[finishOf(m, r.name)?.[w]]?.navn) || "–";
-  const tr2 = tabel(F.x, F.y + 2, [{ t: "Nr.", w: 14 }, { t: "Rum", w: 50 }, { t: n > 1 ? "Etage" : "", w: n > 1 ? 22 : 4 }, { t: "Areal m²", w: 26, r: 1 }, { t: "Rumhøjde", w: 28, r: 1 }, { t: "Gulv", w: 56 }, { t: "Vægge", w: 56 }], [...rum.slice(0, 34).map((x, i) => [String(i + 1).padStart(2, "0"), x.r.name, n > 1 ? levelName(x.k) : "", dk(x.r.area), dk((m.wallHeight || 2600) / 1000, 2), fin(x.r, "gulv"), fin(x.r, "vaeg")]), { bold: true, c: ["", "Nettoareal i alt", "", dk(net), "", "", ""] }], { titel: "Rum og arealer" });
+  const tr2 = tabel(F.x, F.y + 2, [{ t: "Nr.", w: 14 }, { t: "Rum", w: 50 }, { t: nl > 1 ? "Etage" : "", w: nl > 1 ? 22 : 4 }, { t: "Areal m²", w: 26, r: 1 }, { t: "Rumhøjde", w: 28, r: 1 }, { t: "Gulv", w: 56 }, { t: "Vægge", w: 56 }], [...rum.slice(0, 34).map((x, i) => [String(i + 1).padStart(2, "0"), x.r.name, nl > 1 ? planNavn(m, x.k) : "", dk(x.r.area), x.mv?._loft || x.k >= n ? "skråvæg" : dk((m.wallHeight || 2600) / 1000, 2), fin(x.r, "gulv"), fin(x.r, "vaeg")]), { bold: true, c: ["", "Nettoareal i alt", "", dk(net), "", "", ""] }], { titel: "Rum og arealer" });
   const ob = outerBox(m), nt = [["Bebygget areal", `${dk(bebygget(m))} m²`], ["Ydermål", `${dk(ob.w / 1000, 2)} × ${dk(ob.d / 1000, 2)} m`], ["Etager", String(n)], ["Tagflade", `${dk(q.roofArea)} m²`], ["Ydervæg, netto", `${dk(q.extWallArea)} m²`], ["Rumfang, etager", `${dk(K.rum.etager)} m³`], ["Rumfang, tagrum", `${dk(K.rum.tagrum)} m³`], ["Beton, fundament", `${dk(K.beton.fundament, 1)} m³`], ["Beton, terrændæk", `${dk(K.beton.terraendaek, 1)} m³`]];
   add("S-02", "Rum- og arealskema", tr2.svg + tabel(F.x + tr2.w + 10, F.y + 2, [{ t: "Nøgletal", w: 52 }, { t: "", w: 62, r: 1 }], nt, { titel: "Bygningen" }).svg);
   // Materialer (flere ark, hvis listen er lang)
