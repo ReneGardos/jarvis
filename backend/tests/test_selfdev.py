@@ -257,7 +257,9 @@ class Fake:
         n, c = 0, sha
         while c in self.commits and c != self.repos[full]["refs"]["main"] and self.commits[c]["parents"]:
             n, c = n + 1, self.commits[c]["parents"][0]
-        return {**p, "head": {"ref": b, "sha": sha}, "base": {"ref": "main"}, "mergeable": p.get("mergeable", True), "commits": n}
+        unknown = p.get("unknown", 0)                  # GitHub svarer null de første gange efter, at main har flyttet sig
+        p["unknown"] = max(0, unknown - 1)
+        return {**p, "head": {"ref": b, "sha": sha}, "base": {"ref": "main"}, "mergeable": None if unknown else p.get("mergeable", True), "commits": n}
 
 
 class Spec:
@@ -939,3 +941,34 @@ async def test_nvidia_is_an_extra_brain_only_for_self_development(monkeypatch):
     assert [m.model for m in await sd._models(None)][:2] == sd.NVIDIA_FALLBACK
     from app.llm import costpolicy
     assert costpolicy.spec_class("openai_compatible", "x", sd.NVIDIA_URL) == "paid" and "integrate.api.nvidia.com" in costpolicy.DEV_FREE_HOSTS
+
+
+@pytest.mark.asyncio
+async def test_auto_takes_several_steps_in_one_call_when_there_is_time(auto, monkeypatch):
+    m, box = auto.auto, auto.box
+    box["st"]["wishes"] = ["Et ønske her"]
+    auto.replies += [*CHANGE, {"ok": False, "problems": ["lite/app.js: mangler et tegn"]}, {"plan": "ret", "read": ["lite/app.js"]},
+                     {"edits": [{"path": "lite/app.js", "find": "home: 1", "replace": "home: 3"}], "summary": "Rettet"}, {"ok": True}]
+    r = await m.step(DB(), chain=True)
+    assert r["did"] == "started+review+review+wait" and box["st"]["current"]["reviewed"] and auto.replies == []
+    assert (await m.step(DB(), chain=True))["did"] == "wait"
+
+    box["st"].update(current=None, wishes=["Et andet ønske"], last_start=None)
+    auto.replies += CHANGE
+    monkeypatch.setattr(sd, "_left", lambda: 100.0)                     # for lidt tid tilbage: ét skridt, resten ved næste hjerteslag
+    assert (await m.step(DB(), chain=True))["did"] == "started" and not box["st"]["current"].get("reviewed")
+
+
+@pytest.mark.asyncio
+async def test_unknown_mergeable_is_asked_again_instead_of_waiting_forever(auto):
+    m, box = auto.auto, auto.box
+    box["st"]["wishes"] = ["Et ønske her"]
+    auto.replies += CHANGE
+    await m.step(DB())
+    box["st"]["current"]["reviewed"] = True
+    b = box["st"]["current"]["branch"]
+    commit_on_main(auto, **{"lite/sw.js": auto.files(J)["lite/sw.js"].replace("v83", "v90")})
+    auto.pulls[1].update(mergeable=False, unknown=2)
+    assert (await sd.session(None, b))["mergeable"] is False
+    auto.pulls[1]["unknown"] = 2
+    assert (await m.step(DB()))["did"] == "update"
