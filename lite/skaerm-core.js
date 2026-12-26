@@ -80,15 +80,17 @@ export function cleanMsg(m) {
     case "move": case "scroll": return { k: m.k, dx: num(m.dx, 4000), dy: num(m.dy, 4000) };
     case "at": return { k: "at", x: Math.abs(num(m.x, 1)), y: Math.abs(num(m.y, 1)) };
     case "tap": return { k: "tap", b: m.b === "right" ? "right" : "left", n: m.n === 2 ? 2 : 1 };
+    case "up": return { k: "up", click: !!m.click, n: m.n === 2 ? 2 : 1 };
     case "text": return m.v ? { k: "text", v: str(m.v, 4000) } : null;
     case "key": { const v = str(m.v, 12); return KEYS.has(v) || /^[a-zæøå0-9]$/i.test(v) ? { k: "key", v, shift: !!m.shift, ctrl: !!m.ctrl } : null; }
     case "go": return /^[a-z0-9-]{2,30}$/.test(m.page || "") ? { k: "go", page: m.page } : null;
     case "zoom": return { k: "zoom", v: Math.max(0.8, Math.min(2, +m.v || 1)) };
     case "cam": return { k: "cam", on: !!m.on };
-    case "hello": return { k: "hello", name: str(m.name, 60) };
+    case "hello": return { k: "hello", name: str(m.name, 60), c: str(m.c, 12) };
+    case "ping": return { k: "ping", c: str(m.c, 12) };
     case "show": return { k: "show", kind: ["text", "img", "clear"].includes(m.kind) ? m.kind : "clear", v: str(m.v, 4000), id: str(m.id, 20), to: m.to === "chat" ? "chat" : "board" };
     case "part": return /^[a-z0-9]{4,20}$/.test(m.id || "") ? { k: "part", id: m.id, i: Math.abs(num(m.i, 400)) | 0, n: Math.abs(num(m.n, 400)) | 0, d: str(m.d, PART) } : null;
-    case "rtc": return { k: "rtc", t: m.t === "answer" ? "answer" : "offer", n: num(m.n, 1e6), sdp: str(m.sdp, 20000) };
+    case "rtc": return { k: "rtc", t: m.t === "answer" ? "answer" : "offer", n: num(m.n, 1e6), c: str(m.c, 12), sdp: str(m.sdp, 20000) };
     case "state": return { k: "state", page: str(m.page, 30), w: num(m.w, 20000), h: num(m.h, 20000), edit: !!m.edit, label: str(m.label, 80), cam: !!m.cam, camErr: str(m.camErr, 160), voice: !!m.voice,
       zoom: +m.zoom || 1, note: str(m.note, 200), board: !!m.board };
     default: return { k: m.k };
@@ -103,7 +105,7 @@ export function ways(ua = "", { presentation = false, touch = 0 } = {}) {
   const chrome = /Chrome\//.test(ua) && !/Edg\//.test(ua);
   const list = [{ k: "kode", title: "Smart-TV, Google TV eller computer ved fjernsynet", best: !ios && !mac }];
   list.push({ k: "airplay", title: "Apple TV eller fjernsyn med AirPlay", best: ios || mac, own: ios ? "Kontrolcenter → Skærmdublering" : mac ? "Kontrolcenter → Skærmdublering" : "" });
-  list.push({ k: "cast", title: "Chromecast", button: presentation && chrome && !android, own: android ? "Chromes menu ⋮ → Cast, eller Google Home → Cast skærm" : "" });
+  list.push({ k: "cast", title: "Chromecast", button: chrome, own: android ? "Chromes menu ⋮ → Cast, eller Google Home → Cast skærm" : "" });
   return list.sort((a, b) => (b.best ? 1 : 0) - (a.best ? 1 : 0));
 }
 
@@ -160,4 +162,31 @@ export function handPointer(st = {}, hands = [], t = 0) {
   else { next.ox = st.ox; next.oy = st.oy; }
   if (!pinch && st.pinch) msgs.push(st.drag ? { k: "up" } : { k: "tap" });
   return { st: next, msgs };
+}
+
+// ---------- udvidet skærm: computerens mus glider over kanten og ind på fjernsynet, som en ekstra skærm ved siden af
+export const EDGES = { right: "til højre", left: "til venstre", top: "over" };
+/** Musen rammer kanten mod fjernsynet → hvor på fjernsynet den kommer ind. p = { x, y } i vinduet, win/tv = { w, h }. null = ikke ved kanten. */
+export function edgeEnter(edge, p, win, tv) {
+  if (edge === "right" && p.x >= win.w - 1) return { x: 0, y: (p.y / win.h) * tv.h };
+  if (edge === "left" && p.x <= 0) return { x: tv.w - 1, y: (p.y / win.h) * tv.h };
+  if (edge === "top" && p.y <= 0) return { x: (p.x / win.w) * tv.w, y: tv.h - 1 };
+  return null;
+}
+/** Et museryk på fjernsynet. Returnerer { pos } eller { back: { x, y } }, når musen er trukket tilbage over kanten til computeren. Ren funktion. */
+export function edgeMove(edge, pos, dx, dy, win, tv, speed = 1.5) {
+  const x = pos.x + dx * speed, y = pos.y + dy * speed, slack = 12;
+  if (edge === "right" && x < -slack) return { back: { x: win.w - 3, y: (Math.min(tv.h, Math.max(0, y)) / tv.h) * win.h } };
+  if (edge === "left" && x > tv.w + slack) return { back: { x: 2, y: (Math.min(tv.h, Math.max(0, y)) / tv.h) * win.h } };
+  if (edge === "top" && y > tv.h + slack) return { back: { x: (Math.min(tv.w, Math.max(0, x)) / tv.w) * win.w, y: 2 } };
+  return { pos: { x: Math.min(tv.w - 1, Math.max(0, x)), y: Math.min(tv.h - 1, Math.max(0, y)) } };
+}
+/** Det, der bliver trukket (DataTransfer-lignende: { files, html, uri, text }) → hvad fjernsynet skal vise. Ren funktion. */
+export function dropKind(d) {
+  const img = (d.files || []).find((f) => /^image\//.test(f.type || ""));
+  if (img) return { kind: "file", file: img };
+  const src = (String(d.html || "").match(/<img[^>]+src=["']([^"']+)["']/i) || [])[1] || (/\.(png|jpe?g|webp|gif|avif)(\?|$)/i.test(d.uri || "") ? d.uri : "") || (/^data:image\//.test(d.uri || "") ? d.uri : "");
+  if (src) return { kind: "img", src };
+  const text = String(d.text || d.uri || "").trim();
+  return text ? { kind: "text", text: text.slice(0, 4000) } : null;
 }

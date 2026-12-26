@@ -10,7 +10,30 @@ Fjernsynet (eller en computer ved fjernsynet) viser hele appen. Telefonen, table
 | Chromecast | I Chrome på en computer: **Fjernsyn → Chromecast → Cast til fjernsyn**. På Android: Chromes menu ⋮ → Cast, eller Google Home → Cast skærm (så vises hele telefonen). |
 | Apple TV eller AirPlay-fjernsyn | Kontrolcenter → Skærmdublering på iPhone, iPad eller Mac. Apple TV har ingen browser, så her er enheden selv skærmen. |
 
-Koden gælder i 10 minutter og kun én gang. Fjernsynet får sit eget login i 12 timer.
+Koden gælder i 10 minutter og kun én gang. Fjernsynet får sit eget login i 30 dage. Gem siden som bogmærke eller startside på fjernsynet: så er det forbundet, hver gang du åbner den, uden kode.
+
+## Cast med ét tryk
+Skærm-ikonet øverst i appen er cast-knappen. Den viser en liste som i en tv-app:
+
+- **Vis på:** fjernsyn, der allerede kører Jarvis (grøn prik = tændt). Siden, du står på, vises dér.
+- **Start Jarvis på:** fjernsyn og computere, Jarvis selv kan starte. Enheden åbner Jarvis og er forbundet med det samme – uden kode, også fra iPhone.
+  - *Chromecast / Google TV, LG og Samsung* gennem **hjemmebasen** (en computer derhjemme med Jarvis-hjælperen, version 1.7.2 eller nyere). Hjemmebasen taler med fjernsynet på dit eget netværk; telefonen kan være hvor som helst.
+  - *Computere under Styring* (fx en pc sat til fjernsynet): browseren åbner Jarvis.
+  - *Chromecast i nærheden* i Chrome på Android og computer: Chromes egen liste, uden hjemmebase.
+- **Tilføj med kode:** den almindelige vej (se ovenfor).
+
+Sådan virker det: serveren laver en forbindelse, der er godkendt på forhånd, og beder enheden åbne `tv.html#s=…` med en engangsnøgle. Nøglen kan kun bruges én gang og kun i fem minutter. På Chromecast vises siden med den åbne Cast-app DashCast (samme som Home Assistant og pychromecast bruger); på LG og Samsung åbnes fjernsynets egen browser.
+
+**Ikke afprøvet på rigtige enheder:** Chromecast, LG, Samsung og Chromes cast-liste er kun afprøvet mod falske enheder, der taler de samme protokoller (`mac/tests/test_net_wire.py`). En Chromecast er en svag computer – Jarvis kan være langsom på den. Apple TV kan ikke åbne hjemmesider; brug Skærmdublering (eller "Del Mac-skærm" under Enheder).
+
+## Udvidet skærm
+Fjernsynet ligger "ved siden af" din enhed. Under **Fjernsyn → Udvidet skærm** vælger du, om det står til højre, til venstre eller over.
+
+- **Træk og slip (telefon, iPad, computer):** træk et billede, en billedfil, et link eller markeret tekst ud mod kanten. Et felt dukker op; slip dér, og det vises på hele fjernsynet. Billeder fra andre websteder, som browseren ikke må læse, vises som adresse.
+- **Mus og tastatur (computer):** en smal stribe i kanten fører over på fjernsynet. Klik på den første gang (browseren kræver et klik, før den må låse musen); derefter glider musen selv over. Slip = klik, hjulet ruller, og alt, du taster, skrives på fjernsynet. Tilbage: før musen over kanten igen, eller tryk Esc.
+- **Flere på én gang:** telefon, iPad og computer kan styre samme fjernsyn samtidig. Hver har sin egen direkte forbindelse.
+
+Filer: `lite/skaerm-udvid.js`; regnereglerne (`edgeEnter`, `edgeMove`, `dropKind`) ligger i `skaerm-core.js`. Det er ikke en skærm, styresystemet kender: vinduer fra andre programmer kan ikke trækkes derover – kun det, der er i Jarvis.
 
 ## Det kan fjernbetjeningen
 - **Pegeplade:** før fingeren = flyt markøren, tryk = klik, to tryk = dobbeltklik, to fingre = rul, tryk med to fingre = højreklik, hold = træk. Med mus: bevæg, klik og rul.
