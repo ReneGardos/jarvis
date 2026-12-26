@@ -42,7 +42,7 @@ async def main():
         ctx, page, errs = await open_page(b, {"width": 1440, "height": 900})
         await page.wait_for_selector("nav.rail .rail-core canvas")
         labels = await page.evaluate("[...document.querySelectorAll('nav.rail .rail-main [data-rail]')].map((x) => x.dataset.rail)")
-        assert labels == ["home", "chat", "voice", "company"], labels
+        assert labels == ["home", "chat", "voice", "company", "code"], labels
         await page.evaluate("import('./app.js').then((m) => m.go('firma'))"); await page.wait_for_selector(".firm")
         assert await page.is_visible("#talkFab"), "tale-knappen skal vises på computer"
         if SHOTS: await page.screenshot(path=str(SHOTS / "kerne-computer.png"))

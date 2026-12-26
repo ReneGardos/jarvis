@@ -7542,3 +7542,19 @@ details.bk-case.bk-tab { opacity: .92; }
 .bk-view { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 2px; font-size: 12.5px; }
 .bk-view > span { flex: 1 1 160px; } .bk-view .btn[aria-pressed="true"] { border-color: var(--accent, #3bc4ee); color: var(--accent, #3bc4ee); }
 .bk-minus { margin-top: 8px; } .bk-minus > summary { cursor: pointer; padding: 10px 0; font-size: 13px; color: var(--muted); min-height: 44px; }
+
+/* Webstudie-kortet øverst i Værktøjer og i chattens +-menu */
+.web-card { margin: 4px 0 14px; padding: 6px; border-radius: 18px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); background: color-mix(in srgb, var(--accent) 12%, var(--panel2)); }
+.web-card[hidden], .web-card.hidden { display: none; }
+.web-card button { font: inherit; color: var(--text); cursor: pointer; }
+.wc-main { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 10px; border: 0; background: none; text-align: left; border-radius: 14px; }
+.wc-ic { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 13px; background: var(--accent); color: #04121a; }
+.wc-t { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.wc-t b { font-size: 16px; }
+.wc-t small { font-size: 13px; color: var(--muted); font-weight: 400; }
+.wc-go { font-size: 24px; color: var(--accent-ink); }
+.wc-kinds { display: grid; grid-template-columns: repeat(4, minmax(0, auto)); gap: 6px; }
+.web-card .wc-kinds button { min-height: 44px; padding: 0 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); font-size: 13px; font-weight: 600; }
+.web-card button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) { .wc-main:hover, .web-card .wc-kinds button:hover { background: var(--panel3); } }
+@media (max-width: 420px) { .web-kinds { gap: 2px; } .web-kinds button { padding-left: 11px; padding-right: 11px; } }

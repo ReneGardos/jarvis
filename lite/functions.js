@@ -1,5 +1,6 @@
 // Funktionsmenu i chatten (ChatGPT-stil) + beregnere som AI-værktøjer.
 // Beregnere kan både vælges fra menuen (inline-kort i chatten) OG kaldes af AI'en i naturligt sprog.
+import { webCard, webMatches } from "./web-card.js";
 import { $, AGENTS, esc, save, state, toast, uid, generate, aiReady, canTool, canAgent, isOwner } from "./core.js";
 import { BR18_U, CO2_LIMITS, LAMBDA, RS, daylight, roof, stairs, uValue, ventilation, wallMaterials, cleaningQuote, CLEAN_LISTS, matchKey, uFromNames, concrete, paint, flooring, deck, slope, heatLoss, vat, hourlyRate, loan } from "./calc.js";
 import { dawa, weather, WMO } from "./research.js";
@@ -301,7 +302,7 @@ export const CHAT_FUNCTIONS = [
   { cat: "Rengøring", id: "agreement", kind: "ask", icon: "repeat", label: "Fast aftale", sub: "Fast kunde, fast pris", text: "Opret en fast aftale med ", perm: "firma" },
 
   // Web, apps og kode
-  { cat: "Web, apps og kode", id: "code", kind: "view", icon: "code", label: "Webstudie", sub: "Byg hjemmesider og apps", perm: "code" },
+  { cat: "Web, apps og kode", id: "code", kind: "view", icon: "code", label: "Webstudie", sub: "Hjemmesider, apps, spil og programmer", perm: "code" },
   { cat: "Web, apps og kode", id: "app_new", kind: "ask", icon: "code", label: "Byg en app", sub: "Udgives på GitHub", text: "Byg en app der " },
   { cat: "Web, apps og kode", id: "app_list", kind: "send", icon: "code", label: "Mine apps", sub: "Se og ret", text: "Vis mine apps" },
   { cat: "Web, apps og kode", id: "seo", kind: "ask", icon: "search", label: "SEO-tjek", sub: "Fejl på en hjemmeside", text: "Lav et SEO-tjek af ", perm: "seo" },
@@ -345,6 +346,7 @@ export function renderFunctionSheet(onPick) {
     <div class="sheet-grip"></div>
     <div class="sheet-head"><h3 style="margin:0">Funktioner</h3><button class="iconbtn" data-close aria-label="Luk">✕</button></div>
     <input class="fn-search" type="search" placeholder="Søg – fx faktura, mail, tegning" aria-label="Søg i funktioner" />
+    ${list.some((f) => f.id === "code") ? webCard("data-web") : ""}
     <div class="fn-cats">${cats.map((c) => `<button type="button" data-cat="${esc(c)}">${esc(c)}</button>`).join("")}</div>
     <div class="fn-body">${cats.map((c) => `<section data-sec="${esc(c)}"><div class="sheet-cat">${esc(c)}</div><div class="fn-list">${list.filter((f) => f.cat === c).map(btn).join("")}</div></section>`).join("")}
       <div class="fn-none muted hidden">Ingen funktion passer – skriv det bare til Jarvis.</div>
@@ -360,11 +362,14 @@ export function renderFunctionSheet(onPick) {
     let any = false;
     el.querySelectorAll("[data-fn]").forEach((b) => { const f = list.find((x) => x.id === b.dataset.fn); const hit = !q || `${f.label} ${f.sub} ${f.cat} ${f.text || ""}`.toLowerCase().includes(q); b.classList.toggle("hidden", !hit); any ||= hit; });
     el.querySelectorAll("section[data-sec]").forEach((sec) => { if (sec.dataset.sec !== "agents") sec.classList.toggle("hidden", !sec.querySelector("[data-fn]:not(.hidden)")); else sec.classList.toggle("hidden", !!q); });
-    el.querySelector(".fn-none").classList.toggle("hidden", any);
+    const wc = el.querySelector(".web-card"), web = !!wc && webMatches(q); if (wc) wc.hidden = !web;
+    el.querySelector(".fn-none").classList.toggle("hidden", any || web);
     el.querySelector(".fn-cats").classList.toggle("hidden", !!q);
   });
   el.addEventListener("click", (e) => {
     if (e.target.closest("[data-close]") || !e.target.closest(".sheet-panel")) return close();
+    const web = e.target.closest("[data-web]");
+    if (web) { close(); return onPick({ type: "tool", id: "code", kind: "view", web: web.dataset.kind || "" }); }
     const cat = e.target.closest("[data-cat]");
     if (cat) { el.querySelector(`section[data-sec="${CSS.escape(cat.dataset.cat)}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     const fn = e.target.closest("[data-fn]"); const ag = e.target.closest("[data-agent]");

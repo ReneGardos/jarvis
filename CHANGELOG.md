@@ -1,5 +1,10 @@
 # Changelog
 
+## App v424 – Webstudiet er let at finde på telefon og iPad
+- **Stort kort øverst i Værktøjer (Mere) og i chattens +-menu** med direkte valg: Hjemmeside, App, Spil og Program. Det kan ikke forsvinde, når man indretter menuen selv.
+- **iPad på tværs og computer:** Webstudie står fast øverst i sidemenuen.
+- **Søgning:** "hjemmeside", "spil", "program" og "github" finder Webstudiet.
+
 ## App v423 – Tegning: vægtyper lag for lag, som i Revit
 - **52 færdige vægge** med materialer, isolering, tykkelse, U-værdi, vægt og cirkapris: hulmur, træskelet, beton, kælder, ældre mure, skillevægge, vådrum, lydvægge, lejlighedsskel og bærende vægge.
 - **Hver væg kan have sin egen type.** Tryk på væggen → Vægtype. Ret materialer og mål lag for lag, og brug den på én væg, alle eller i andre tegninger.

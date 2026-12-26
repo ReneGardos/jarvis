@@ -229,6 +229,8 @@ jobs:
         run: python lite/tests/smart_ui.py
       - name: Browsertest – Webstudie (byg, selvtest, forhåndsvisning, React, udgivelse)
         run: python lite/tests/web_ui.py
+      - name: Webstudiet er let at finde (Værktøjer, chattens +-menu, sidemenu – telefon og iPad)
+        run: python lite/tests/webfind_ui.py
       - name: AI-modelcenter (gateway-status, telefon + computer)
         run: python lite/tests/aicenter_ui.py
       - name: Tegning – importér DXF

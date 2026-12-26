@@ -1,6 +1,7 @@
 // Værktøjsmenuen ("Mere") og bundlinjen som du selv indretter: træk og slip, skjul og gendan, flyt mellem kategorier,
 // egne genveje (side, link eller "spørg Jarvis …") og valg af knapper i bundlinjen. Standardmenuen læses fra index.html.
 import { $, $$, esc, save, state, toast } from "./core.js";
+import { webCard } from "./web-card.js";
 
 let DEFAULTS = null;            // [{cat, items:[{tool, html}]}] – læst én gang fra den oprindelige menu
 let editing = false;
@@ -89,12 +90,12 @@ function body() { return $("#sheet .sheet-panel"); }
 
 export function renderSheet(deps) {
   const panel = body(); if (!panel) return;
-  panel.querySelectorAll(".sheet-cat, .sheet-grid, .menu-edit-bar, .menu-hidden, .menu-new").forEach((el) => el.remove());
+  panel.querySelectorAll(".web-card, .sheet-cat, .sheet-grid, .menu-edit-bar, .menu-hidden, .menu-new").forEach((el) => el.remove());
   const lay = L(), cats = applyLayout(DEFAULTS, lay);
   const btn = (i) => i.custom
     ? `<button data-tool="${esc(i.tool)}" data-custom="1" draggable="${editing}"><span data-ic="${i.custom.kind === "url" ? "globe" : i.custom.kind === "ask" ? "chat" : "spark"}"></span>${esc(i.custom.label)}<small>${esc(i.custom.sub || { page: "Side", url: "Link", ask: "Spørg Jarvis", tool: "Værktøj" }[i.custom.kind])}</small>${editing ? `<span class="m-x" data-del="${esc(i.tool)}" role="button" aria-label="Slet ${esc(i.custom.label)}">✕</span>` : ""}</button>`
     : `<button data-tool="${esc(i.tool)}" draggable="${editing}">${i.html}${editing ? `<span class="m-x" data-hide="${esc(i.tool)}" role="button" aria-label="Skjul">✕</span>` : ""}</button>`;
-  const html = `<div class="menu-edit-bar"><button class="btn ${editing ? "" : "ghost"} sm" id="menuEdit" type="button">${editing ? "Færdig" : "Tilpas menu"}</button>
+  const html = `${editing ? "" : webCard()}<div class="menu-edit-bar"><button class="btn ${editing ? "" : "ghost"} sm" id="menuEdit" type="button">${editing ? "Færdig" : "Tilpas menu"}</button>
       ${editing ? `<button class="btn ghost sm" id="menuReset" type="button">Nulstil</button><span class="muted">Træk for at flytte · ✕ skjuler</span>` : ""}</div>
     ${cats.map((c) => `<div class="sheet-cat">${esc(c.cat)}</div><div class="sheet-grid ${editing ? "editing" : ""}" data-cat="${esc(c.cat)}">${c.items.map(btn).join("")}</div>`).join("")}
     ${editing ? hiddenHtml(lay) + newHtml() + dockHtml(lay) : ""}`;

@@ -33,6 +33,9 @@ const wide = () => matchMedia("(min-width: 1100px)").matches;
 /** Chatten (værktøjet code_build) kan sende en opgave hertil. */
 export function prefillCode(text) { pendingAsk = String(text || "").slice(0, 4000); }
 
+/** Fra kortet i Værktøjer: vis forsiden med typen valgt. Arbejder Jarvis på et projekt, bliver det stående. */
+export function startKind(k) { if (!KINDS[k] || ui.busy) return; ui.kind = k; ui.view = "home"; pendingAsk = ""; }
+
 export function renderWeb(mount, { go } = {}) {
   host = mount || $("#view"); nav = go;
   const cur = projects().find((p) => p.id === state.settings.currentProject && p.files);

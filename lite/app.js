@@ -172,7 +172,8 @@ import { maalKind } from "./maal.js";
 import { findObjekt, objektFraTekst } from "./objekt.js";
 import { wish } from "./say.js";
 import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
-import { renderWeb } from "./web-ui.js";
+import { renderWeb, startKind } from "./web-ui.js";
+import { webMatches } from "./web-card.js";
 import { renderBusiness } from "./business.js";
 import { gatherSources, sourcesPrompt, cvr, wikipedia, splitSuggestions } from "./research.js";
 import { renderFunctionSheet, inlineCalc, runCalcTools, calcToolInstructions, GUIDED, guidedPrompt, guidedLabel } from "./functions.js";
@@ -288,7 +289,7 @@ $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button
 $("#sheet").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-tool]");
   if (b && b.dataset.custom) { toggleSheet(false); import("./menu-layout.js").then((M) => M.runCustom(b.dataset.tool, { go, openTool })); return; }
-  if (b) { toggleSheet(false); return openTool(b.dataset.tool); }
+  if (b) { toggleSheet(false); if (b.dataset.kind) startKind(b.dataset.kind); return openTool(b.dataset.tool); }
   if (e.target.closest("#sheetClose") || !e.target.closest(".sheet-panel")) toggleSheet(false);
 });
 // ---------------- Mobil: tastatur, søgning i "Mere" og stryg-for-at-lukke ----------------
@@ -301,7 +302,8 @@ $("#sheet").addEventListener("click", (e) => {
     head.insertAdjacentHTML("afterend", `<input id="sheetSearch" class="sheet-search" type="search" placeholder="Søg i funktioner…" aria-label="Søg i funktioner" autocomplete="off"/>`);
     $("#sheetSearch").addEventListener("input", (e) => {
       const q = e.target.value.trim().toLowerCase();
-      $$("#sheet button[data-tool]").forEach((b) => { b.hidden = !!q && !b.textContent.toLowerCase().includes(q); });
+      $$("#sheet .sheet-grid button[data-tool]").forEach((b) => { b.hidden = !!q && !b.textContent.toLowerCase().includes(q); });
+      const wc = $("#sheet .web-card"); if (wc) wc.hidden = !webMatches(q);
       $$("#sheet .sheet-cat").forEach((c) => { const g = c.nextElementSibling; c.hidden = !!q && g && ![...g.querySelectorAll("button[data-tool]")].some((b) => !b.hidden); if (g) g.hidden = c.hidden; });
     });
   }
@@ -344,6 +346,7 @@ function applySheetPermissions() {
     const allow = sa !== undefined ? sa : OWNER_ONLY.includes(id) ? owner : (["dag", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "company", "bills"].includes(id) ? true : canTool(id));
     b.classList.toggle("hidden", !allow);
   });
+  $("#sheet .web-card")?.classList.toggle("hidden", !$("#sheet .web-card [data-tool]:not(.hidden)"));
   $$("#sheet .sheet-grid").forEach((g) => {
     const any = [...g.querySelectorAll("[data-tool]")].some((b) => !b.classList.contains("hidden"));
     g.classList.toggle("hidden", !any);
@@ -1173,6 +1176,7 @@ function renderChat() {
   const openFunctions = () => renderFunctionSheet((pick) => {
     if (pick.type === "agent") { conv.agent = pick.id; state.settings.agent = pick.id; save("settings"); save("conversations"); updateHeader(); renderChatAgain(); return; }
     const { id, kind, text } = pick;
+    if (pick.web) startKind(pick.web);
     if (kind === "view") return go(id);
     if (kind === "research") { setResearch(true); input.focus(); return; }
     if (kind === "attach") return $("#imgIn").click();
