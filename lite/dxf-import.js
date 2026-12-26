@@ -143,6 +143,20 @@ export function pairWalls(runs) {
   return walls;
 }
 
+/** Vægge i andre vinkler: stregerne samles pr. retning, drejes til vandret, parres som de andre og drejes tilbage. Kun par af streger 60–600 mm fra hinanden – eller streger på et væglag. */
+function skraaVaegge(pool, k, vaeglag) {
+  const S = pool.filter((l) => !axis(l, k)).map((l) => ({ l, v: ((Math.atan2(l.b[1] - l.a[1], l.b[0] - l.a[0]) * 180) / Math.PI + 180) % 180, len: Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1]) * k })).filter((q) => q.len > 300).sort((a, b) => b.len - a.len), G = [], ud = [];
+  for (const q of S) { const g = G.find((z) => { const d = Math.abs(z.v - q.v); return Math.min(d, 180 - d) < 1; }); if (g) g.L.push(q.l); else if (G.length < 40) G.push({ v: q.v, L: [q.l] }); }
+  for (const g of G) { const a = (g.v * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), ned = ([x, y]) => [x * c + y * s, -x * s + y * c], op = (x, y) => [x * c - y * s, x * s + y * c]; for (const w of pairWalls(mergeRuns(g.L.map((l) => axis({ layer: l.layer, a: ned(l.a), b: ned(l.b) }, k)).filter((q) => q?.o === "h")))) { if (!w.t && !vaeglag) continue; const p = op(w.s, w.c), q = op(w.e, w.c); ud.push({ p, q, t: w.t, gaps: w.gaps.map((z) => [z[0] - w.s, z[1] - w.s]), len: w.e - w.s }); } }
+  return ud;
+}
+/** Skrå vægges ender føres til midterlinjen på den ydervæg, de møder – og omvendt – så hjørnerne lukker. */
+function lukSkraa(W) {
+  const erS = (w) => Math.abs(w.x1 - w.x2) > 5 && Math.abs(w.y1 - w.y2) > 5; if (!W.some(erS)) return W;
+  const L = W.map((w) => ({ p: [w.x1, w.y1], u: (() => { const l = Math.hypot(w.x2 - w.x1, w.y2 - w.y1) || 1; return [(w.x2 - w.x1) / l, (w.y2 - w.y1) / l]; })(), l: Math.hypot(w.x2 - w.x1, w.y2 - w.y1) }));
+  return W.map((w, i) => { const n = { ...w }, a = L[i]; let foran = 0; for (const e of [1, 2]) { const d0 = e === 1 ? 0 : a.l; let best = null; W.forEach((q, j) => { if (j === i || (w.type !== "int" && q.type === "int")) return; const b = L[j], c = a.u[0] * b.u[1] - a.u[1] * b.u[0]; if (Math.abs(c) < 0.15) return; const r = [b.p[0] - a.p[0], b.p[1] - a.p[1]], t = (r[0] * b.u[1] - r[1] * b.u[0]) / c, s = (r[0] * a.u[1] - r[1] * a.u[0]) / c, tol = (Math.max(w.thickness, q.thickness) * 1.2) / Math.abs(c) + 60; if (Math.abs(t - d0) < tol && s > -tol && s < b.l + tol && (!best || Math.abs(t - d0) < Math.abs(best.t - d0))) best = { t }; }); if (best) { n["x" + e] = Math.round((a.p[0] + a.u[0] * best.t) * 10) / 10; n["y" + e] = Math.round((a.p[1] + a.u[1] * best.t) * 10) / 10; if (e === 1) foran = best.t; } } if (foran) n.openings = w.openings.map((o) => ({ ...o, pos: Math.round(o.pos - foran) })); return n; });
+}
+
 /** Hele vejen: DXF-tekst → Jarvis-model (mm, nederste venstre hjørne i 0,0). Kaster med en forståelig besked. */
 export function dxfToModel(text, { wallHeight = 2600 } = {}) {
   const d = parseDXF(text);
@@ -154,9 +168,9 @@ export function dxfToModel(text, { wallHeight = 2600 } = {}) {
   const wallish = d.lines.filter((l) => WALL_LAYER.test(l.layer) && !lille(l));
   const pool = wallish.length >= 3 ? wallish : d.lines.filter((l) => !lille(l) && !SKIP_LAYER.test(l.layer) && !DOOR_LAYER.test(l.layer) && !WINDOW_LAYER.test(l.layer));
   const segs = pool.map((l) => axis(l, k)).filter(Boolean);
-  if (segs.length < 3) throw new Error("Fandt ikke nok lige, vandrette/lodrette vægstreger – Jarvis kan kun læse retvinklede planer");
-  const walls = pairWalls(mergeRuns(segs));
-  const xs = walls.flatMap((w) => (w.o === "h" ? [w.s, w.e] : [w.c])), ys = walls.flatMap((w) => (w.o === "v" ? [w.s, w.e] : [w.c]));
+  if (segs.length + pool.filter((l) => !axis(l, k)).length < 3) throw new Error("Fandt ikke nok lige vægstreger i filen");
+  const walls = pairWalls(mergeRuns(segs)), skraa = skraaVaegge(pool, k, wallish.length >= 3);
+  const xs = [...walls.flatMap((w) => (w.o === "h" ? [w.s, w.e] : [w.c])), ...skraa.flatMap((w) => [w.p[0], w.q[0]])], ys = [...walls.flatMap((w) => (w.o === "v" ? [w.s, w.e] : [w.c])), ...skraa.flatMap((w) => [w.p[1], w.q[1]])];
   const x0 = Math.min(...xs), y0 = Math.min(...ys), x1 = Math.max(...xs), y1 = Math.max(...ys);
   const onEdge = (w) => (w.o === "h" ? Math.min(Math.abs(w.c - y0), Math.abs(w.c - y1)) : Math.min(Math.abs(w.c - x0), Math.abs(w.c - x1))) < 400;
   // Dør/vindue: et hul tæt på en streg i dør- eller vindueslaget; ellers vindue i ydervæg, dør i indervæg
@@ -166,7 +180,7 @@ export function dxfToModel(text, { wallHeight = 2600 } = {}) {
     const hit = marks.filter((m) => Math.hypot(m.x - px, m.y - py) <= r).sort((a, b) => Math.hypot(a.x - px, a.y - py) - Math.hypot(b.x - px, b.y - py))[0];
     return hit?.kind || (ext ? "window" : "door");
   };
-  const out = walls.map((w) => {
+  const ret0 = walls.map((w) => {
     const ext = w.t >= 200 || (onEdge(w) && w.t !== 0 ? w.t >= 150 : onEdge(w));
     const t = w.t || (ext ? 300 : 108);
     const [ax, ay, bx, by] = w.o === "h" ? [w.s, w.c, w.e, w.c] : [w.c, w.s, w.c, w.e];
@@ -176,6 +190,9 @@ export function dxfToModel(text, { wallHeight = 2600 } = {}) {
     });
     return { x1: Math.round(ax - x0), y1: Math.round(ay - y0), x2: Math.round(bx - x0), y2: Math.round(by - y0), thickness: t, type: ext ? "ext" : "int", openings };
   });
+  // De skrå: ydervæg efter tykkelsen (som de øvrige ydervægge) eller når der er frit på den ene side
+  const yt = ret0.filter((w) => w.type === "ext").map((w) => w.thickness).sort((a, b) => a - b), graense = yt.length ? yt[yt.length >> 1] * 0.75 : 200, skr = skraa.map((w) => { const u = [(w.q[0] - w.p[0]) / w.len, (w.q[1] - w.p[1]) / w.len], t = w.t || (yt[0] || 300), ext = t >= Math.min(200, graense), punkt = (d) => [w.p[0] + u[0] * d, w.p[1] + u[1] * d], openings = w.gaps.filter((g) => g[1] - g[0] >= 500 && g[1] - g[0] <= 2600).map((g) => { const m0 = punkt((g[0] + g[1]) / 2), hit = marks.filter((q) => Math.hypot(q.x - m0[0], q.y - m0[1]) <= Math.max(600, g[1] - g[0])).sort((a, b) => Math.hypot(a.x - m0[0], a.y - m0[1]) - Math.hypot(b.x - m0[0], b.y - m0[1]))[0], type = hit?.kind || (ext ? "window" : "door"); return { pos: Math.round((g[0] + g[1]) / 2), width: Math.round(g[1] - g[0]), height: type === "door" ? 2100 : 1300, sill: type === "door" ? 0 : 900, type }; }); return { x1: w.p[0] - x0, y1: w.p[1] - y0, x2: w.q[0] - x0, y2: w.q[1] - y0, thickness: t, type: ext ? "ext" : "int", openings }; });
+  const out = lukSkraa([...ret0, ...skr]);
   const somNavn = (t) => !t.blk && t.text.length <= 40, labels = d.texts.filter(somNavn).filter((t) => !SKIP_LAYER.test(t.layer) || /text|tekst/i.test(t.layer))
     .filter((t) => !/^[\d\s.,x×+\-/m²]+$/i.test(t.text))
     .map((t) => ({ x: Math.round(t.x * k - x0), y: Math.round(t.y * k - y0), text: t.text }))
@@ -185,7 +202,8 @@ export function dxfToModel(text, { wallHeight = 2600 } = {}) {
   const brugt = new Set(pool), T = (x, y) => [Math.round(x * k - x0), Math.round(y * k - y0)], ok = (L) => !IKKE_LAG.test(L) && !DOOR_LAYER.test(L) && !WINDOW_LAYER.test(L) && !WALL_LAYER.test(L);
   const inde = ([x, y]) => x > -20000 && y > -20000 && x < x1 - x0 + 20000 && y < y1 - y0 + 20000, det = [], MAKS = 4000, blkOk = (q) => !(q.blk && lille(q) && (DOOR_LAYER.test(q.blk) || WINDOW_LAYER.test(q.blk))); let udeladt = 0, sidste = null;
   const ny = (e) => { if (det.length >= MAKS) { udeladt++; return null; } const q = { id: "x" + det.length.toString(36) + Math.random().toString(36).slice(2, 6), ...e }; det.push(q); return q; };
-  for (const l of d.lines) { if (!blkOk(l) || !(ok(l.layer) || (brugt.has(l) && !axis(l, k) && !WALL_LAYER.test(l.layer))) || (brugt.has(l) && axis(l, k))) { sidste = null; continue; } const a = T(...l.a), b = T(...l.b); if (!inde(a) || !inde(b) || Math.hypot(a[0] - b[0], a[1] - b[1]) < 5) { sidste = null; continue; }
+  const paaSkraa = (l) => skraa.some((w) => { const u = [(w.q[0] - w.p[0]) / w.len, (w.q[1] - w.p[1]) / w.len]; return [l.a, l.b].every((p) => { const x = p[0] * k - w.p[0], y = p[1] * k - w.p[1], s = x * u[0] + y * u[1]; return Math.abs(-x * u[1] + y * u[0]) <= (w.t || 40) / 2 + 12 && s > -20 && s < w.len + 20; }); });   // vægstreger bliver ikke også til løse streger
+  for (const l of d.lines) { if (skraa.length && brugt.has(l) && paaSkraa(l)) { sidste = null; continue; } if (!blkOk(l) || !(ok(l.layer) || (brugt.has(l) && !axis(l, k) && !WALL_LAYER.test(l.layer))) || (brugt.has(l) && axis(l, k))) { sidste = null; continue; } const a = T(...l.a), b = T(...l.b); if (!inde(a) || !inde(b) || Math.hypot(a[0] - b[0], a[1] - b[1]) < 5) { sidste = null; continue; }
     const s = sidste && sidste.e.pts[sidste.e.pts.length - 1]; if (sidste && l.p && sidste.p === l.p && Math.hypot(s[0] - a[0], s[1] - a[1]) < 2 && sidste.e.pts.length < 400) sidste.e.pts.push(b); else { const e = ny({ k: "linje", pts: [a, b], lag: lagNavn(l.layer) }); sidste = e ? { e, p: l.p } : null; } }
   for (const c of d.circles) if (ok(c.layer) && blkOk(c) && inde(T(c.x, c.y))) ny({ k: "cirkel", pts: [T(c.x, c.y)], r: Math.round(c.r * k), lag: lagNavn(c.layer) });
   for (const c of d.arcs) { if (!ok(c.layer) || !blkOk(c) || !inde(T(c.x, c.y))) continue; const sw = (((c.a1 - c.a0) % 360) + 360) % 360 || 360, P = [0, 0.5, 1].map((f) => { const v = ((c.a0 + sw * f) * Math.PI) / 180; return T(c.x + c.r * Math.cos(v), c.y + c.r * Math.sin(v)); }); ny({ k: "bue", pts: P, lag: lagNavn(c.layer) }); }
