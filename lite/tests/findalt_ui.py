@@ -61,7 +61,7 @@ async def run(p, name, viewport):
         await page.evaluate(f"import('./app.js').then((m) => m.go('home'))")
         await open_menu(page)
         await page.evaluate(f"document.querySelector('#sheet button[data-tool=\"{t}\"]').click()")
-        await page.wait_for_function(f"document.body.dataset.tab === '{t}' && document.querySelector('#view').children.length > 0", timeout=30000)
+        await page.wait_for_function(f"document.body.dataset.tab === '{'lab' if t.startswith('lab') else t}' && document.querySelector('#view').children.length > 0", timeout=30000)
         await page.wait_for_timeout(250)
         toast = await page.evaluate("(() => { const t = document.querySelector('#toast'); return t && !t.classList.contains('hidden') ? t.textContent : '' })()")
         assert "adgang" not in toast, f"{t}: {toast}"

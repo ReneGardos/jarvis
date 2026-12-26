@@ -43,9 +43,10 @@ export function akselLag(S) {
     ud.push({ h: l, ydre: s.not ? notKontur(r, s.not, -s.t1) : ring(r, w) }); if (s.fas1) ud.push({ h: s.fas1, ydre: ring(r, w), top: { ydre: ring(r - s.fas1, w) } }); }); return ud;
 }
 
-/** Tandhjulets kontur: evolvente 20°, hovedhøjde m, fodhøjde 1,25 m. fase = vinklen til midten af første tand. */
-export function tandKontur(m, z, { fase = 0, slip = 0.04 } = {}) {
-  const r = (m * z) / 2, rb = r * cos(PI / 9), ra = r + m, rf = r - 1.25 * m, inv = (a) => tan(a) - a, half = PI / (2 * z) + inv(PI / 9) - (slip * m) / (2 * r), P = [], ved = (q) => half - inv(acos(min(1, rb / q))), r0 = max(rb, rf), N = 9;
+/** Tandhjulets kontur: evolvente 20°, hovedhøjde m, fodhøjde 1,25 m. fase = vinklen til midten af første tand.
+ *  Et indvendigt hjul er hullet efter en tandkontur med hoved 1,25, fod 1 og negativt slip. */
+export function tandKontur(m, z, { fase = 0, slip = 0.04, hoved = 1, fod = 1.25 } = {}) {
+  const r = (m * z) / 2, rb = r * cos(PI / 9), ra = r + hoved * m, rf = r - fod * m, inv = (a) => tan(a) - a, half = PI / (2 * z) + inv(PI / 9) - (slip * m) / (2 * r), P = [], ved = (q) => half - inv(acos(min(1, rb / q))), r0 = max(rb, rf), N = 9;
   const flanke = Array.from({ length: N + 1 }, (_, i) => { const q = r0 + (ra - r0) * (i / N) ** 1.4; return [q, ved(q)]; });
   const pt = (q, v) => [q * cos(v), q * sin(v)], step = (2 * PI) / z;
   for (let k = 0; k < z; k++) { const c = fase + k * step, nv = c + step - flanke[0][1], v0 = c + flanke[0][1], T = [...flanke.map(([q, v]) => pt(q, c - v)), ...[...flanke].reverse().map(([q, v]) => pt(q, c + v))];
@@ -54,6 +55,8 @@ export function tandKontur(m, z, { fase = 0, slip = 0.04 } = {}) {
     P.push({ ...bue(0, 0, r0 > rf ? rf : r0, v0, nv), a: T.at(-1), b: null }); }
   P.forEach((s, i) => { if (!s.b) s.b = P[(i + 1) % P.length].a; }); return P;
 }
+/** Rørflanger EN 1092-1 type 01, PN 16: DN → [yderdiameter D, boltcirkel K, huldiameter, antal, tykkelse, bolt M, rør Ø, rør t]. */
+export const FLANGER = { 25: [115, 85, 14, 4, 16, 12, 33.7, 2.6], 40: [150, 110, 18, 4, 18, 16, 48.3, 2.6], 50: [165, 125, 18, 4, 20, 16, 60.3, 2.9], 80: [200, 160, 18, 8, 20, 16, 88.9, 3.2], 100: [220, 180, 18, 8, 22, 16, 114.3, 3.6], 150: [285, 240, 22, 8, 24, 20, 168.3, 4.5], 200: [340, 295, 22, 12, 26, 20, 219.1, 6.3] };
 /** Varmvalsede profiler: [h, b, tw, tf, r] i mm. Kilde: EN 10365. */
 export const PROFILER = { IPE80: [80, 46, 3.8, 5.2, 5], IPE100: [100, 55, 4.1, 5.7, 7], IPE120: [120, 64, 4.4, 6.3, 7], IPE140: [140, 73, 4.7, 6.9, 7], IPE160: [160, 82, 5, 7.4, 9], IPE180: [180, 91, 5.3, 8, 9], IPE200: [200, 100, 5.6, 8.5, 12], IPE220: [220, 110, 5.9, 9.2, 12], IPE240: [240, 120, 6.2, 9.8, 15], IPE270: [270, 135, 6.6, 10.2, 15], IPE300: [300, 150, 7.1, 10.7, 15], IPE330: [330, 160, 7.5, 11.5, 18], IPE360: [360, 170, 8, 12.7, 18], IPE400: [400, 180, 8.6, 13.5, 21], HEB100: [100, 100, 6, 10, 12], HEB120: [120, 120, 6.5, 11, 12], HEB140: [140, 140, 7, 12, 12], HEB160: [160, 160, 8, 13, 15], HEB180: [180, 180, 8.5, 14, 15], HEB200: [200, 200, 9, 15, 18] };
 export function profilKontur(navn) { const [h, b, tw, tf, r] = PROFILER[navn], x = b / 2, y = h / 2, w = tw / 2, i = y - tf; return rund([[-x, -y], [x, -y], [x, -i], [w, -i, r], [w, i, r], [x, i], [x, y], [-x, y], [-x, i], [-w, i, r], [-w, -i, r], [-x, -i]]); }
