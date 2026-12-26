@@ -153,7 +153,7 @@ class Ios(Base):
             self.js("__e.length=0"); a = (x + w * fx, y + h * fy)
 
             def hit():
-                self.finger(*a); time.sleep(1.5); return self.js("return __e.find(x=>x[0]=='pointerdown')")
+                self.quiet(); self.finger(*a); time.sleep(1.5); return self.js("return __e.find(x=>x[0]=='pointerdown')")
             try: e = until(hit, "et tryk når frem til Safari", 25)
             except SystemExit:
                 (SHOTS / "mac.png").write_bytes(self.d.grab(1200, 60)[0]); self.shot("sim"); raise
@@ -164,6 +164,14 @@ class Ios(Base):
     def finger(self, x, y):
         """Som en finger: ned, et øjeblik, op (et lynhurtigt museklik overses af simulatoren)."""
         self.d.move(x, y); time.sleep(0.1); self.d.button("left", True); time.sleep(0.09); self.d.button("left", False)
+
+    def quiet(self):
+        """macOS spørger på en helt ny maskine, om Python må søge på netværket – og dækker simulatoren. Svar nej."""
+        import Quartz
+        for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, 0):
+            b = w["kCGWindowBounds"]
+            if w.get("kCGWindowOwnerName") == "UserNotificationCenter" and b["Height"] > 80:
+                print("lukker systemdialog", dict(b)); self.finger(b["X"] + b["Width"] * 0.28, b["Y"] + b["Height"] * 0.88); time.sleep(1.5)
 
     def win(self):
         import Quartz
@@ -192,7 +200,7 @@ class Ios(Base):
     def mac(self, x, y): return self.k[0][0] * x + self.k[0][1], self.k[1][0] * y + self.k[1][1]
 
     def at(self, x, y):
-        self.js("__e.length=0"); self.finger(*self.mac(x, y)); time.sleep(1); print("tryk", round(x), round(y), "→", self.js("return __e"))
+        self.quiet(); self.js("__e.length=0"); self.finger(*self.mac(x, y)); time.sleep(1); print("tryk", round(x), round(y), "→", self.js("return __e"))
 
     def swipe(self, a, b):
         self.d.move(*self.mac(*a)); time.sleep(0.05); self.d.button("left", True)
