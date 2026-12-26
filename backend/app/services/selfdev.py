@@ -865,6 +865,27 @@ async def message(db, branch: str, instruction: str, attachments: list[dict] | N
         await gh.aclose()
 
 
+async def failing_on_main(db, branch: str) -> list[str]:
+    """De af sessionens fejlende tests, der også fejler på main selv – altså ikke ændringens skyld."""
+    gh = await _client(db)
+    try:
+        repo = await _repo(gh)
+        full, base = repo["full_name"], repo.get("default_branch") or "main"
+        bad = {r.get("name") for r in await gh.check_runs(full, await gh.head(full, branch))
+               if r.get("status") == "completed" and r.get("conclusion") in ("failure", "timed_out")}
+        out, known = [], set()
+        for c in await gh.req("GET", f"/repos/{full}/commits?sha={base}&per_page=8"):       # nyeste først; de nyeste kører måske endnu
+            for r in await gh.check_runs(full, c["sha"]):
+                if r.get("name") in bad - known and r.get("status") == "completed" and r.get("conclusion") in ("success", "failure"):
+                    known.add(r["name"])
+                    out += [r["name"]] if r["conclusion"] == "failure" else []
+            if known == bad:
+                break
+        return out
+    finally:
+        await gh.aclose()
+
+
 async def fix_checks(db, branch: str) -> dict:
     """Læs de fejlede tests/byg fra CI og bed AI'en rette dem på grenen."""
     if not is_dev_branch(branch):

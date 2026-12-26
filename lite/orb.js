@@ -92,6 +92,7 @@ export function mountOrb(el, { rings = [], mode = "idle", onPulse = null, getPul
 
   const size = () => {
     const px = Math.min(el.clientWidth || 260, maxSize), dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (px === S && canvas.width === Math.floor(px * dpr)) return;   // iPhone melder "ny størrelse", hver gang adresselinjen glider væk
     canvas.width = canvas.height = px * dpr; canvas.style.width = canvas.style.height = px + "px";
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); S = px;
   };
@@ -99,7 +100,8 @@ export function mountOrb(el, { rings = [], mode = "idle", onPulse = null, getPul
 
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    const t = (now - t0) / 1000;
+    const t = (now - t0) / 1000, still = reduce();   // uden bevægelse tegnes ét billede, så alt skal stå rigtigt med det samme
+    if (still) glow = st.glow;
     glow += (st.glow - glow) * 0.05; spin += (st.spin - spin) * 0.04;
     // stemmen: rigtig lydstyrke, eller en blød bølge når der tales uden mikrofon-niveau (iPhone-appen)
     let a = (getPulse?.()?.amp) || 0;
@@ -115,9 +117,10 @@ export function mountOrb(el, { rings = [], mode = "idle", onPulse = null, getPul
     ctx.clearRect(0, 0, S, S);
     // farven glider blødt mod dagens eller tilstandens tone
     const want = rgb(state === "idle" && C.rx ? "rx" : st.tone).split(",").map(Number);
-    tc = tc ? tc.map((v, i) => v + (want[i] - v) * Math.min(1, dt * 4)) : want;
+    tc = tc && !still ? tc.map((v, i) => v + (want[i] - v) * Math.min(1, dt * 4)) : want;
     const A = tc.map(Math.round).join(","), ice = rgb("ice"), k = Math.min(1, dt * 3.2);
     iris += ((state === "listening" ? 1 : state === "speaking" ? 0.45 : 0) - iris) * Math.min(1, dt * 5);
+    if (still) iris = state === "listening" ? 1 : state === "speaking" ? 0.45 : 0;
     if (lens > 0.02) drawLens(t, A, ice, cx, cy, RL, lens);
     else { const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * (1.25 + amp * 0.5));
       g.addColorStop(0, `rgba(${A},${(0.32 + amp * 0.35) * glow})`); g.addColorStop(0.5, `rgba(${A},${0.1 * glow})`); g.addColorStop(1, `rgba(${A},0)`); ctx.fillStyle = g; ctx.fillRect(0, 0, S, S); }

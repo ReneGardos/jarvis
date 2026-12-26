@@ -35,7 +35,7 @@ const opt = (attr, key, sel, label, extra = "", icon = "") => `<button type="but
 
 export function designHTML(m) {
   const d = D.designOf(m), roof = m.roof || { type: "flat", pitch: 2 }, b = m.build || {}, q = (() => { try { return estimate(m); } catch { return null; } })();
-  const cost = q ? D.designCost(m, q) : null, sum = buildSummary(m.build), checks = D.designChecks(m), uw = D.windowU(m);
+  const cost = q ? D.designCost(m, q) : null, sum = buildSummary(m.build, m), checks = D.designChecks(m), uw = D.windowU(m);
   const pitch = roof.type === "flat" ? (roof.pitch ?? 2) : roof.pitch ?? 30;
   const groups = (cat, attr, cur, swatch) => { const g = {}; for (const [k, v] of Object.entries(cat)) (g[v.group || ""] ||= []).push([k, v]); return Object.entries(g).map(([gn, items]) => `${gn ? `<div class="ds-gl">${esc(gn)}</div>` : ""}<div class="ds-grid sw">${items.map(([k, v]) => opt(attr, k, cur === k, v.navn, v.kr ? `${v.kr} kr/m²` : "", swatch(v))).join("")}</div>`).join(""); };
   const names = [], sec = (t, body) => names.push(t) && `<section class="ds-sec" data-sec-name="${esc(t)}"${t === SEC ? "" : " hidden"}><div class="ds-body">${body}</div></section>`;

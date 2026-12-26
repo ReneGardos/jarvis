@@ -292,6 +292,11 @@ async def _advance(db, st: dict) -> str:
         else:
             await sd.message(db, cur["branch"], "Gennemgangen fandt disse fejl. Ret dem alle:\n- " + "\n- ".join(v["problems"]), sources=False)
             add_log(st, f"Gennemgangen af “{cur['title']}” fandt {len(v['problems'])} fejl – rettet: {v['problems'][0]}")
+    elif act == "fix" and not cur.get("refreshed") and (theirs := await sd.failing_on_main(db, cur["branch"])):
+        cur["refreshed"] = True             # én gang: hent rettelsen fra main. Fejler den stadig bagefter, retter Jarvis den selv
+        await sd.update_from_main(db, cur["branch"])
+        add_log(st, f"Testen {', '.join(theirs)} fejler også på main, så det er ikke “{cur['title']}”. Hentede det nyeste og prøver igen")
+        act = "update"
     elif act == "fix":
         await sd.fix_checks(db, cur["branch"])
         cur["fixes"] = cur.get("fixes", 0) + 1

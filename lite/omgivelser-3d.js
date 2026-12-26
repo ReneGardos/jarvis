@@ -3,19 +3,19 @@
 import { TING, fotoTilTegning, grundOf, iFlade, iHus, omgOf, tegningTilFoto, traerIFoto } from "./omgivelser.js";
 import { fotoMatrix } from "./luft-model.js";
 import { hentFoto } from "./luft-foto.js";
-import { grass, hedge, medDis, painted, paving, tree } from "./cad-3d-parts.js";
+import { grass, loev, painted, paving, tree } from "./cad-3d-parts.js";
 
 const JORD = -150, TYK = 1100, rnd = (n) => { const x = Math.sin(n * 91.7 + 3.1) * 43758.5453; return x - Math.floor(x); };
 const froeAf = (id) => [...String(id)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7);
 
-/** Jordens materiale. dis = himlens dis (kun til den store flade, der går ud i horisonten). */
-export function jordMat(THREE, slags, dis = null) {
-  if (slags === "mark") return medDis(painted(THREE, "mark" + (dis ? "D" : ""), 0xb59a55, `float w = fwidth(p.x) + fwidth(p.y), n = 1.0 - smoothstep(30.0, 160.0, w), a = rl(p / 6000.0), s = rl(vec2(p.x / 26.0, p.y / 90.0)), r = 0.5 + 0.5 * sin(p.x / 125.0 * 3.14159);
-  c *= 0.78 + 0.34 * a; c *= 1.0 + ((s - 0.5) * 0.6 + (r - 0.5) * 0.3) * n; c = mix(c, c * vec3(0.78, 1.0, 0.62), smoothstep(0.45, 0.8, rl(p / 9000.0 + 4.0)) * 0.6); gH = (s * 60.0 + r * 40.0) * n;`, { roughness: 1, envMapIntensity: 0.3 }), dis);
-  if (slags === "sand") return medDis(painted(THREE, "sand" + (dis ? "D" : ""), 0xd9c49a, `float w = fwidth(p.x) + fwidth(p.y), n = 1.0 - smoothstep(20.0, 120.0, w), b = rl(p / vec2(900.0, 160.0) + rl(p / 1500.0) * 2.0); c *= 0.9 + 0.16 * rl(p / 4200.0) + 0.1 * (rl(p / 9.0) - 0.5) * n; gH = (b * 34.0 + rl(p / 14.0) * 3.0) * n + rl(p / 2600.0) * 160.0;`, { roughness: 1, envMapIntensity: 0.35 }), dis);
-  if (slags === "sne") return medDis(painted(THREE, "sne" + (dis ? "D" : ""), 0xeef2f7, `float w = fwidth(p.x) + fwidth(p.y); gH = rl(p / 2200.0) * 220.0 + rl(p / 500.0) * 40.0 + rl(p / 30.0) * 5.0 * (1.0 - smoothstep(20.0, 90.0, w)); c *= 0.97 + 0.04 * rl(p / 1800.0);`, { roughness: 0.75, envMapIntensity: 0.4 }), dis);
-  if (slags === "fliser") return medDis(paving(THREE, 0xa9a6a0), dis, "fliserD");
-  return grass(THREE, dis);
+/** Jordens materiale. */
+export function jordMat(THREE, slags) {
+  if (slags === "mark") return painted(THREE, "mark", 0xb59a55, `float w = fwidth(p.x) + fwidth(p.y), n = 1.0 - smoothstep(30.0, 160.0, w), a = rl(p / 6000.0), s = rl(vec2(p.x / 26.0, p.y / 90.0)), r = 0.5 + 0.5 * sin(p.x / 125.0 * 3.14159);
+  c *= 0.78 + 0.34 * a; c *= 1.0 + ((s - 0.5) * 0.6 + (r - 0.5) * 0.3) * n; c = mix(c, c * vec3(0.78, 1.0, 0.62), smoothstep(0.45, 0.8, rl(p / 9000.0 + 4.0)) * 0.6); gH = (s * 60.0 + r * 40.0) * n;`, { roughness: 1, envMapIntensity: 0.3 });
+  if (slags === "sand") return painted(THREE, "sand", 0xd9c49a, `float w = fwidth(p.x) + fwidth(p.y), n = 1.0 - smoothstep(20.0, 120.0, w), b = rl(p / vec2(900.0, 160.0) + rl(p / 1500.0) * 2.0); c *= 0.9 + 0.16 * rl(p / 4200.0) + 0.1 * (rl(p / 9.0) - 0.5) * n; gH = (b * 34.0 + rl(p / 14.0) * 3.0) * n + rl(p / 2600.0) * 160.0;`, { roughness: 1, envMapIntensity: 0.35 });
+  if (slags === "sne") return painted(THREE, "sne", 0xeef2f7, `float w = fwidth(p.x) + fwidth(p.y); gH = rl(p / 2200.0) * 220.0 + rl(p / 500.0) * 40.0 + rl(p / 30.0) * 5.0 * (1.0 - smoothstep(20.0, 90.0, w)); c *= 0.97 + 0.04 * rl(p / 1800.0);`, { roughness: 0.75, envMapIntensity: 0.4 });
+  if (slags === "fliser") return paving(THREE, 0xa9a6a0);
+  return grass(THREE);
 }
 const jordlag = (THREE) => painted(THREE, "jordlag", 0x6b4f38, `float a = rl(vec2((p.x + p.y) / 900.0, vWP.y / 120.0)), s = rl(vec2((p.x + p.y) / 60.0, vWP.y / 50.0)); c *= 0.7 + 0.5 * a; c = mix(c, vec3(0.30, 0.25, 0.17), step(0.78, s) * 0.5); c = mix(c, vec3(0.10, 0.075, 0.045), smoothstep(-330.0, -230.0, vWP.y)); gH = s * 30.0;`, { roughness: 1 });
 
@@ -70,14 +70,21 @@ export function giStil(THREE, rod, stil, clips = []) {
   const vaeg = { T: [], P: new Map() }; for (const o of L) if (o.isMesh && o.userData.vaeg) planer(o.geometry.attributes.position.array, o.geometry.index?.array, vaeg);   // væg og gavl er ét
   for (const o of L) {
     if (!o.isMesh || o.userData.udenStil) continue; for (const mt of [].concat(o.material)) medStil(mt, stil);
-    if (o.userData.stregKlar || o.isInstancedMesh || o.userData.udenStreg || !o.geometry?.attributes?.position || o.geometry.attributes.position.count > 6000 || o.material?.isMeshBasicMaterial || o.material?.isShaderMaterial) continue;
+    if (o.userData.stregKlar || o.isInstancedMesh || o.userData.udenStreg || !o.geometry?.attributes?.position || o.geometry.attributes.position.count > 6000 || o.material?.alphaTest > 0 || o.material?.isMeshBasicMaterial || o.material?.isShaderMaterial || o.material?.isShadowMaterial) continue;
     o.userData.stregKlar = true; const s = Math.max(o.scale.x, 1), g = stil === "streg" ? blyant(THREE, o.geometry, ++n * 7, 1 / s, o.userData.vaeg ? vaeg : null) : new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(synligeKanter(o.geometry.attributes.position.array, o.geometry.index?.array, o.userData.vaeg ? vaeg : null), 3));
     const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: stil === "streg" ? 0x20242b : 0x6d6a65, transparent: true, opacity: stil === "streg" ? 0.82 : 0.28, clippingPlanes: clips })); l.raycast = () => {}; l.userData.deco = true; o.add(l);
   }
 }
 
 // ---------------- Ting ----------------
-function bygger(THREE, mange) {
+/** Saml de dele, der har samme materiale, til ét objekt: et træ med ti grene bliver to tegninger i stedet for elleve. */
+function samlet(THREE, g) {
+  const hold = new Map(); for (const o of g.children) { if (!hold.has(o.material)) hold.set(o.material, []); hold.get(o.material).push(o); }
+  for (const [mt, L] of hold) { if (L.length < 2) continue; const P = [], N = [], p = new THREE.Vector3(); for (const o of L) { o.updateMatrix(); const q = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, A = q.attributes.position, B = q.attributes.normal; for (let i = 0; i < A.count; i++) { p.fromBufferAttribute(A, i).applyMatrix4(o.matrix); P.push(p.x, p.y, p.z); p.fromBufferAttribute(B, i).applyQuaternion(o.quaternion); N.push(p.x, p.y, p.z); } g.remove(o); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); const o = new THREE.Mesh(geo, mt); o.userData.udenStreg = true; g.add(o); }
+  return g;
+}
+function bygger(THREE) {
   const M = new Map(), traer = new Map(), mm = (hex, o = {}) => { const k = hex + JSON.stringify(o); if (!M.has(k)) M.set(k, new THREE.MeshStandardMaterial({ color: hex, roughness: 0.8, ...o })); return M.get(k); };
   const faelles = (k, f) => { if (!M.has(k)) M.set(k, f()); return M.get(k); };
   const box = (g, w, h, d, x, y, z, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y + h / 2, z); g.add(o); return o; }, cyl = (g, r1, r2, h, x, y, z, m, n = 16) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r2, r1, h, n), m); o.position.set(x, y + h / 2, z); g.add(o); return o; };
@@ -86,16 +93,16 @@ function bygger(THREE, mange) {
   c *= 0.9 + 0.16 * rl(q / 1300.0); c = mix(c, mix(c * (0.75 + 0.45 * h2(vec2(r, floor(x / 240.0)))), vec3(0.55, 0.53, 0.49), m * 0.8), n); gH = -8.0 * m * n;`, { roughness: 0.95 }));
   const pande = (hex) => faelles("pande" + hex, () => painted(THREE, "nabotag" + hex, hex, `float v = vWP.y / 0.58, w = fwidth(v), n = 1.0 - smoothstep(60.0, 240.0, w), f = fract(v / 340.0); c *= mix(0.9, (0.55 + 0.5 * smoothstep(0.0, 0.14, f)) * (0.86 + 0.26 * rl(vec2(vWP.x + vWP.z, v) / 160.0)), n); gH = 22.0 * (1.0 - f) * n;`, { roughness: 0.88, side: THREE.DoubleSide }));
   /** Træer genbruger formen: fem slags, skaleret og drejet. */
-  const kopi = (k, lav) => { if (!traer.has(k)) traer.set(k, lav()); const a = traer.get(k), g = new THREE.Group(); for (const o of a.children) { const c = o.isInstancedMesh ? Object.assign(new THREE.InstancedMesh(o.geometry, o.material, o.count), { instanceMatrix: o.instanceMatrix, instanceColor: o.instanceColor }) : new THREE.Mesh(o.geometry, o.material); c.position.copy(o.position); c.quaternion.copy(o.quaternion); c.scale.copy(o.scale); g.add(c); } return g; };
+  const kopi = (k, lav) => { if (!traer.has(k)) traer.set(k, lav()); const a = traer.get(k), g = new THREE.Group(); for (const o of a.children) { const c = o.isInstancedMesh ? Object.assign(new THREE.InstancedMesh(o.geometry, o.material, o.count), { instanceMatrix: o.instanceMatrix, instanceColor: o.instanceColor }) : new THREE.Mesh(o.geometry, o.material); c.position.copy(o.position); c.quaternion.copy(o.quaternion); c.scale.copy(o.scale); c.userData.udenStreg = !!o.userData.udenStreg; g.add(c); } return g; };
   const naal = (f) => { const g = new THREE.Group(), h = 9500, m = faelles("naal", () => painted(THREE, "naal", 0x2c4a2c, `vec2 q = vec2(vWP.x + vWP.z, vWP.y); float a = rl(q / 60.0), f = 1.0 - smoothstep(60.0, 260.0, fwidth(q.x) + fwidth(q.y)); c *= 0.6 + 0.8 * mix(0.5, a, f); gH = a * 90.0 * f;`, { roughness: 1, envMapIntensity: 0.3 })); cyl(g, 150, 60, h * 0.5, 0, 0, 0, faelles("bark2", () => mm(0x5b4636, { roughness: 1 })), 8);
     for (let i = 0; i < 9; i++) { const t = i / 8, r = h * (0.21 * (1 - t) + 0.02), geo = new THREE.ConeGeometry(r, h * 0.20, 22, 1, true), P = geo.attributes.position; for (let k = 0; k < P.count; k++) if (P.getY(k) < 0) { const q = 0.78 + 0.34 * rnd(f * 31 + i * 50 + (k % 22)); P.setX(k, P.getX(k) * q); P.setZ(k, P.getZ(k) * q); P.setY(k, P.getY(k) - 220 * rnd(k + i)); } geo.computeVertexNormals(); const o = new THREE.Mesh(geo, m); m.side = THREE.DoubleSide; o.position.y = h * (0.16 + 0.76 * t); o.rotation.y = i * 1.7; g.add(o); } return g; };
   return (t) => {
     const T = TING[t.t], f = froeAf(t.id), g = new THREE.Group(), w = t.w || T.w || 1000, d = t.d || T.d || 1000, hvid = mm(0xf1efe9), moerk = mm(0x2b2f35, { roughness: 0.5 }), rude = mm(0x33424d, { roughness: 0.08, metalness: 0.5 });
     switch (t.t) {
-      case "trae": g.add(kopi("t" + (f % 4), () => tree(THREE, 7200, (f % 4) + 1, mange ? 2600 : 5200, mange ? 1.35 : 1))); break;
+      case "trae": g.add(kopi("t" + (f % 4), () => samlet(THREE, tree(THREE, 7200, (f % 4) * 1.7 + 1)))); break;
       case "naal": g.add(kopi("n" + (f % 3), () => naal(f % 3))); break;
-      case "busk": { const a = kopi("b" + (f % 2), () => { const q = tree(THREE, 3600, (f % 2) + 11, 1500, 1.5); q.children.filter((o) => o.userData.stamme).forEach((o) => q.remove(o)); return q; }); a.position.y = -900; g.add(a); a.scale.setScalar(0.62); break; }
-      case "haek": box(g, w, 1500, d, 0, 0, 0, faelles("haek", () => hedge(THREE))); break;
+      case "busk": g.add(kopi("b" + (f % 3), () => { const q = new THREE.Group(), R = 780; q.add(loev(THREE, [[0, R * 0.75, 0, R], [R * 0.6, R * 0.5, R * 0.3, R * 0.7], [-R * 0.5, R * 0.55, -R * 0.4, R * 0.75]], { pr: 60, str: 0.6, farve: [0x6f8f4a, 0x57753f, 0x8a9a5c][f % 3], seed: (f % 3) + 40 })); return q; })); break;
+      case "haek": { const n = Math.max(1, Math.round(w / 520)), K = []; for (let i = 0; i <= n; i++) for (const h of [380, 860, 1280]) K.push([-w / 2 + (w * i) / n + (rnd(i + h) - 0.5) * 120, h + (rnd(i * 3 + h) - 0.5) * 110, (rnd(i * 5 + h) - 0.5) * 120, 400]); g.add(loev(THREE, K, { pr: 13, str: 0.95, farve: 0x628044, seed: f + 3 })); box(g, w + 200, 1330, 420, 0, 0, 0, mm(0x3a4d2a, { roughness: 1 })).userData.udenStreg = true; break; }
       case "hegn": { const m = faelles("hegn", () => mm(0x8a6b4a, { roughness: 0.85 })); for (const y of [350, 850]) box(g, w, 90, 30, 0, y, 0, m); for (let x = -w / 2 + 50; x <= w / 2; x += 150) box(g, 95, 1150, 22, x, 60, 26, m); for (let x = -w / 2; x <= w / 2 + 1; x += w / 3) box(g, 90, 1250, 90, x, 0, -40, m); break; }
       case "sti": box(g, w, 40, d, 0, -25, 0, faelles("sti", () => paving(THREE, 0xc9c1b0))); break;
       case "vej": { const a = faelles("asfalt", () => painted(THREE, "asfalt", 0x4a4c50, `float w = fwidth(p.x) + fwidth(p.y), n = 1.0 - smoothstep(8.0, 50.0, w); c *= 0.86 + 0.2 * rl(p / 2600.0) + 0.3 * (rl(p / 9.0) - 0.5) * n; gH = rl(p / 9.0) * 3.0 * n;`, { roughness: 0.95 })), k = mm(0xa8a6a1, { roughness: 0.9 }); box(g, w, 30, d, 0, -22, 0, a); for (const s of [-1, 1]) { box(g, w, 110, 160, 0, -22, s * (d / 2 + 80), k); box(g, w, 100, 1500, 0, -22, s * (d / 2 + 910), faelles("fortov", () => paving(THREE, 0xb3b0a9))); } if (d >= 5000) for (let x = -w / 2 + 1500; x < w / 2; x += 6000) { const o = box(g, 3000, 3, 110, x, 9, 0, hvid); o.userData.udenStreg = true; } break; }
@@ -130,24 +137,24 @@ export function fotosAf(m) { const f = m.site?.frame, s = m.site?.foto; if (!f?.
 
 /**
  * Byg omgivelserne ind i scenen.
- * v: { THREE, scene, m, clips, dis (himlens dis), b (husets ramme), render(), signal, status(tekst) } → { ground, ting (id → objekt), sync(m), objs, stil, papir }
+ * v: { THREE, scene, m, clips, b (husets ramme), render(), signal, status(tekst) } → { ground, ting (id → objekt), sync(m), objs, stil, papir }
  */
 export function bygOmgivelser(v) {
-  const { THREE, scene, m, clips } = v, O = omgOf(m), P = grundOf(m), lav = bygger(THREE, O.v === "luft" || O.ting.filter((t) => t.t === "trae").length > 12), objs = [], ting = new Map(), flad = O.grund || O.stil !== "virkelig", cx = (v.b.minX + v.b.maxX) / 2, cz = -(v.b.minY + v.b.maxY) / 2;
-  const ind = (o) => { giStil(THREE, o, O.stil, clips); scene.add(o); objs.push(o); return o; };
-  const under = O.v === "frit" ? O.under : "graes", top = jordMat(THREE, under, flad ? null : v.dis);
+  const { THREE, scene, m, clips } = v, O = omgOf(m), P = grundOf(m), lav = bygger(THREE), objs = [], ting = new Map(), flad = O.grund || O.stil !== "virkelig", cx = (v.b.minX + v.b.maxX) / 2, cz = -(v.b.minY + v.b.maxY) / 2;
+  const jord = (o) => { o.userData.jord = true; return ind(o); }, ind = (o) => { giStil(THREE, o, O.stil, clips); scene.add(o); objs.push(o); return o; };
+  const under = O.v === "frit" ? O.under : "graes", top = jordMat(THREE, under);
   const form = new THREE.Shape(P.map(([x, y]) => new THREE.Vector2(x, y)));
   // Jorden: den store flade, eller papir med skygge under en udskåret grund
   let ground;
   if (O.grund) {
     ground = new THREE.Mesh(new THREE.CircleGeometry(400000, 48), new THREE.ShadowMaterial({ opacity: 0.32, fog: false })); ground.position.set(cx, JORD - 10 - TYK, cz);
-    const geo = new THREE.ExtrudeGeometry(form, { depth: TYK, bevelEnabled: false }); geo.rotateX(-Math.PI / 2); const klods = new THREE.Mesh(geo, O.stil === "virkelig" ? jordlag(THREE) : new THREE.MeshStandardMaterial({ color: 0xb8b2a6, roughness: 1 })); klods.position.y = JORD - 10 - TYK; klods.castShadow = klods.receiveShadow = true; klods.userData.deco = true; ind(klods);
-    const pl = new THREE.Mesh(new THREE.ShapeGeometry(form).rotateX(-Math.PI / 2), top); pl.position.y = JORD - 7; pl.receiveShadow = true; pl.userData.deco = pl.userData.udenStreg = true; ind(pl);
+    const geo = new THREE.ExtrudeGeometry(form, { depth: TYK, bevelEnabled: false }); geo.rotateX(-Math.PI / 2); const klods = new THREE.Mesh(geo, O.stil === "virkelig" ? jordlag(THREE) : new THREE.MeshStandardMaterial({ color: 0xb8b2a6, roughness: 1 })); klods.position.y = JORD - 10 - TYK; klods.castShadow = klods.receiveShadow = true; klods.userData.deco = true; jord(klods);
+    const pl = new THREE.Mesh(new THREE.ShapeGeometry(form).rotateX(-Math.PI / 2), top); pl.position.y = JORD - 7; pl.receiveShadow = true; pl.userData.deco = pl.userData.udenStreg = true; jord(pl);
   } else {
     ground = new THREE.Mesh(new THREE.CircleGeometry(flad ? 90000 : 410000, 72), flad ? new THREE.ShadowMaterial({ opacity: 0.32, fog: false }) : top); ground.position.set(cx, JORD - 10, cz);
     if (flad) {   // arkitektens papir: jorden toner ud i en blød kant
       const mt = top; mt.transparent = true; const foer = mt.onBeforeCompile, k = mt.customProgramCacheKey.call(mt); mt.onBeforeCompile = (sh) => { foer?.call(mt, sh); sh.uniforms.uM = { value: new THREE.Vector2(cx, cz) }; sh.fragmentShader = "uniform vec2 uM;\n" + sh.fragmentShader.replace("#include <alphatest_fragment>", "{ float q = length(vWP.xz - uM) + (rl(vWP.xz / 2600.0) - 0.5) * 9000.0; diffuseColor.a *= 1.0 - smoothstep(24000.0, 52000.0, q); }\n#include <alphatest_fragment>"); }; mt.customProgramCacheKey = () => k + "|blød";
-      const pl = new THREE.Mesh(new THREE.CircleGeometry(62000, 64), mt); pl.rotation.x = -Math.PI / 2; pl.position.set(cx, JORD - 7, cz); pl.receiveShadow = true; pl.userData.deco = pl.userData.udenStreg = true; ind(pl);
+      const pl = new THREE.Mesh(new THREE.CircleGeometry(62000, 64), mt); pl.rotation.x = -Math.PI / 2; pl.position.set(cx, JORD - 7, cz); pl.receiveShadow = true; pl.userData.deco = pl.userData.udenStreg = true; jord(pl);
     }
   }
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = ground.userData.udenStreg = true; scene.add(ground);
@@ -164,7 +171,7 @@ export function bygOmgivelser(v) {
       geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
       const mt = new THREE.MeshStandardMaterial({ map: tx, color: 0xe6e6e6, roughness: 1, envMapIntensity: 0.3, fog: false, transparent: !O.grund, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 - i, polygonOffsetUnits: -1 });
       if (!O.grund) { mt.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace("#include <alphatest_fragment>", `{ vec2 q = abs(vMapUv - 0.5) * 2.0; diffuseColor.a *= 1.0 - smoothstep(${sidst && F.length > 1 ? "0.90, 1.0, max(q.x, q.y)" : "0.72, 1.0, length(vMapUv - 0.5) * 2.0"}); }\n#include <alphatest_fragment>`); }; mt.customProgramCacheKey = () => "foto" + (sidst && F.length > 1 ? "N" : "B"); }
-      const o = new THREE.Mesh(geo, mt); o.position.y = JORD - 5 + i * 2; o.receiveShadow = true; o.renderOrder = 1 + i; o.userData.deco = o.userData.udenStreg = true; o.userData.foto = true; if (O.stil === "model") o.userData.udenStil = true; ind(o);
+      const o = new THREE.Mesh(geo, mt); o.position.y = JORD - 5 + i * 2; o.receiveShadow = true; o.renderOrder = 1 + i; o.userData.deco = o.userData.udenStreg = true; o.userData.foto = true; if (O.stil === "model") o.userData.udenStil = true; jord(o);
       if (O.stil === "model") mt.color.setRGB(1.05, 1.05, 1.05);
       if (O.traer) try { // skønnede træer fra fotoet
         const c = document.createElement("canvas"); c.width = c.height = S; const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(img, 0, 0); const mpp = (a.bbox[2] - a.bbox[0]) / S;
