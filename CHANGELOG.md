@@ -1,6 +1,6 @@
 # Changelog
 
-## v439 – 3D-værksted: naturtro dyr, mennesker og biler
+## v443 – 3D-værksted: naturtro dyr, mennesker og biler
 
 - **48 naturtro figurer uden ventetid:** skriv "lav en tiger", "en sort hest på 15 cm" eller "en rød sportsvogn". 24 firbenede dyr, 9 fugle, 7 havdyr, 4 mennesker og 4 biler med rigtige kroppe, øjne, poter, hove, fjer og fælge. Også under Samling.
 - **Rigtige mønstre i farven:** striber, pletter, giraf, prikker, leopard, lys mave, overgang og melering. "Giv den hvide striber", eller vælg under Dele. Mønstret er farve, så det kommer med i 3MF, men ikke i STL.
@@ -9,7 +9,7 @@
 - Pels og skæl følger nu med hen over bløde samlinger, og slanger har ingen synlige ringe tæt på.
 - Kode: `lite/form3d-figur.js` (figurerne), `lite/form3d-flade.js` (mønstre).
 
-## v438 – 3D-værksted: 3D-print bygget om fra bunden
+## v442 – 3D-værksted: 3D-print bygget om fra bunden
 
 - **Chat, der bygger:** beskriv en ting, så vokser den frem på printpladen, mens Jarvis bygger. Ret bagefter med ord: "gør finnerne blå", "lav to skruehuller på 4 mm", "flyt hjulene 5 mm op". Det meste sker uden AI og med det samme. Du kan også spørge: "hvad koster den?", "skal den have støtte?".
 - **Tryk på en del og ret kun den:** træk den på plads med fingeren, skift farve, størrelse og runde kanter, kopiér, eller brug den som hul. "Den" i chatten betyder den valgte del.
@@ -34,8 +34,17 @@
 - Den gamle model fra "Med ord" er flyttet med. `print3d-words.js` er fjernet.
 - Kode: `lite/print3d-core.js` (regler), `lite/form3d-flade.js` (overflader), `lite/print3d-pro.js` (filer, deling, plade, tjek, AR), `lite/print3d-view.js` (scenen), `lite/print3d.js`, `lite/print3d.css`.
 
-## App v436 – Tegning: detaljerede komponenter, komponentark i tegningssættet og rigtige AutoCAD-filer
+## App v440 – Stærkere hjerne til Jarvis' selvudvikling (NVIDIA)
+- Læg en gratis NVIDIA-nøgle ind under Konto → Nøgler, så skriver Jarvis sin egen kode med NVIDIAs store åbne kodemodeller i stedet for den lille Gemini-model. Jarvis vælger selv de bedste modeller i NVIDIAs katalog og falder tilbage til Gemini, hvis de er optaget.
+- NVIDIA bruges kun til selvudvikling (tjenesten er gratis, men kun til udvikling og afprøvning), ikke til chat og agenter.
+- Selvtesten kan måle én udbyder ad gangen på de samme opgaver, og har fået en sværere logik-opgave.
 
+## App v439 – Tegning: næste skridt, frihånd, bedre fang og mørkt udseende
+- **Næste skridt:** Jarvis ser på tegningen og foreslår det næste – ét tryk udfører det, og forslaget vises stiplet på planen først. Luk rummet midt i en række vægge (Tab på computer), dør til et rum uden dør, vindue der giver nok dagslys, luk et hul, forlæng en løs væg, sæt vinduet midt i væggen eller ét mere magen til. "Spørg Jarvis" henter flere forslag fra AI'en. Virker uden net.
+- **Frihånd** (Væg → Frihånd, eller bare en pen): tegn en streg, og den bliver en lige væg. Runding = rum, kort streg over en væg = dør, streg langs en væg = vindue, kruseduller = slet. Med en pen tegner du; fingeren flytter planen.
+- **Fang:** skæring mellem vægge, vinkelret fra startpunktet, og stiplede hjælpelinjer, når du står i flugt med et hjørne.
+- **Mørk som resten af appen:** Tegning er ikke længere lys, når resten af Jarvis er mørk. Det lyse udseende kan slås til under Lag → Lyst udseende, og valget huskes.
+- Alt tre kan slås fra under Lag. Plan for resten af tegningsdelen: `docs/TEGNING_PLAN.md`.
 ## App v437 – Tegning: detaljerede komponenter, komponentark i tegningssættet og rigtige AutoCAD-filer
 - **Frontstile:** glat, ramme (shaker), kassette, lameller eller glas på skabe, skydeskabe, kommoder, køkkener og vaskemøbler. Ses i 3D, vægopslag, arbejdstegning, foto og BIM.
 - **Bordplader:** mørk eller hvid laminat, massiv eg, lys eller mørk sten og rustfrit stål.
@@ -310,6 +319,14 @@
 - Får telefonen ny kode, men gammelt udseende fra sit mellemlager, henter Jarvis selv udseendet frisk i stedet for at vise en ødelagt forside.
 - Skrivefeltet på forsiden er stort nok til, at iPhone ikke zoomer ind på siden.
 - Kuglen skifter farve med det samme, når "Reducer bevægelse" er slået til, og den tegnes ikke forfra, hver gang adresselinjen glider væk.
+
+## Forsiden er et cockpit
+
+- **Kernen i 3D:** ringene ligger i hver sin vinkel og drejer om en lysende midte. Træk med fingeren for at dreje den.
+- **Rigtige tal ved kernen:** omsætning, udestående, opgaver, agenter, mail og vagter. Tryk på et tal for at åbne siden bag det. Findes et tal ikke, vises det ikke.
+- **Tal med Jarvis på forsiden:** tryk på kernen og tal. Det, du siger, og Jarvis' svar står lige under kernen. Skriver du i feltet, kommer svaret samme sted.
+- **Jarvis gør mere selv:** mangler en vagt folk, foreslår Jarvis en, der er fri den dag – ét tryk sætter vedkommende på, og du kan fortryde. Forfaldne fakturaer: Jarvis skriver rykkerne som udkast og sender intet.
+- **Kortene** er blevet til instrumentpaneler, og genvejene er én række i stedet for ni fliser. Nøgletal-kortet er væk fra forsiden, fordi tallene nu står ved kernen.
 
 ## Din dag og ny forside
 

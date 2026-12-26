@@ -14,7 +14,7 @@ SVAR = {"/api/hub/agenda": {"calendars": [{"account": "iCloud"}], "events": [{"i
 SEED = """async () => { const C = await import('./core.js'), s = C.state, d = (n) => { const x = new Date(); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`; };
   s.settings.profile = { ...(s.settings.profile || {}), navn: 'René' }; s.settings.kcHome = false; s.settings.wlStarted = true; s.settings.newsSeen = 9999; s.settings.forbind = { ...(s.settings.forbind || {}), dismissed: true, seen: true };
   s.tasks = [{ id: 't1', title: 'Ring til Nordic Kontor', due: d(-1) }, { id: 't2', title: 'Send tilbud', due: d(0) }, { id: 't3', title: 'Bestil sæbe', due: d(3) }];
-  s.bills = [{ id: 'r1', kreditor: 'Norlys', beloeb: 1240, forfald: d(0), status: 'ubetalt' }]; s.business = { customers: [{ id: 'k', navn: 'Holm', email: 'info@holm.dk' }] };
+  s.bills = [{ id: 'r1', kreditor: 'Norlys', beloeb: 1240, forfald: d(0), status: 'ubetalt' }]; s.business = { customers: [{ id: 'k', navn: 'Holm', email: 'info@holm.dk' }], employees: [{ id: 'e1', navn: 'Maria Jensen' }], jobs: [{ id: 'j1', kunde: 'k', dato: d(0), status: 'planlagt' }] };
   for (const k of ['settings', 'tasks', 'bills', 'business']) C.save(k); (await import('./app.js')).go('home'); }"""
 
 
@@ -41,11 +41,30 @@ async def run(p, name, viewport):
     await page.evaluate(SEED)
     H = "#rxHome "
     await page.wait_for_function("document.querySelector('#rxHome [data-rx=body]')?.innerText.includes('Marketing')")     # serverens svar er med
-    assert await page.locator(H + ".rx-seg").count() == 6 and await page.locator(H + ".rx-row").count() == 3, await page.inner_text(H)
+    assert await page.locator(H + ".rx-seg").count() == 7 and await page.locator(H + ".rx-row").count() == 3, await page.inner_text(H)
     await page.wait_for_timeout(1500)
     bred = await page.evaluate("document.documentElement.scrollWidth > innerWidth"); assert not bred
     smaa = await page.evaluate("[...document.querySelectorAll('#rxHome button')].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 38).map((b) => b.innerText)"); assert not smaa, smaa
     if OUT: await page.screenshot(path=str(OUT / f"dag-forside-{name}.png"))
+    # Cockpit: målere med rigtige tal ved kernen, Jarvis' forslag med ét tryk, og svar lige på forsiden
+    maal = await page.evaluate("[...document.querySelectorAll('#rxHome .ck-g')].map((g) => g.innerText.replace(/\\s+/g, ' ').trim())")
+    assert maal == ["3 Opgaver 1 over frist", "1 Mail ulæste", "1 Agenter venter på dig", "1 Vagter denne uge"], maal
+    klemt = await page.evaluate("[...document.querySelectorAll('#rxHome .ck-g :is(b, span)')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.innerText)"); assert not klemt, klemt
+    await page.locator(H + '.rx-row[data-pick="besoeg:j1"]').click(); assert "Maria er fri" in await page.inner_text(H + ".rx-focus"); await page.click(H + ".rx-focus [data-do=assign]")
+    assert await page.evaluate("import('./core.js').then(m => m.state.business.jobs[0].medarbejder)") == "e1"; assert "Maria er sat på vagten" in await page.inner_text("#wlSnack")
+    await page.click("#wlSnack button"); assert not await page.evaluate("import('./core.js').then(m => m.state.business.jobs[0].medarbejder)"), "Fortryd skal tage Maria af igen"
+    assert await page.inner_text(H + ".ck-say") == "Tryk på kernen, og tal med Jarvis"
+    await page.evaluate("""import('./day-ui.js').then((D) => { window.__tap = 0; D.Talk.tap = () => window.__tap++; D.Talk.live = () => window.__live || { on: false };
+      D.Talk.send = async (t, o) => { o.onToken('Du har to'); await new Promise((r) => setTimeout(r, 250)); return 'Du har to opgaver i dag.'; }; })""")
+    await page.fill("#cmdIn", "Hvad skal jeg nå i dag?"); await page.press("#cmdIn", "Enter")
+    await page.wait_for_function("document.querySelector('#rxTalk .ja')?.innerText.includes('Du har to opgaver i dag.')"); assert await page.evaluate("document.body.dataset.tab") == "home"
+    assert "Hvad skal jeg nå i dag?" in await page.inner_text("#rxTalk .du")
+    await page.evaluate("import('./app.js').then((A) => A.refreshHome ? A.refreshHome() : import('./dashboard.js').then((D) => D.refreshDashboard()))"); await page.wait_for_timeout(300)
+    assert "Du har to opgaver" in await page.inner_text("#rxTalk"), "svaret skal overleve, at forsiden tegnes om"
+    await page.evaluate("window.__live = { on: true, phase: 'listening', du: '', jarvis: '' }; document.dispatchEvent(new Event('voice-live'))")
+    assert await page.inner_text(H + ".ck-say") == "Jeg lytter – tal bare" and await page.get_attribute("#rxHome", "data-say") == "listening"
+    await page.evaluate("window.__live = { on: false }; document.dispatchEvent(new Event('voice-live'))"); await page.click("#rxTalk [data-talk=clear]"); assert not await page.locator("#rxTalk .ck-talk").count()
+    k = await page.locator(H + ".rx-orb canvas").bounding_box(); await page.mouse.click(k["x"] + k["width"] / 2, k["y"] + k["height"] / 2); assert await page.evaluate("window.__tap") == 1, "et tryk på kernen starter samtalen"
     # Vælg med listen: den store tekst, segmentet og lyset følger med
     foer = await page.inner_text(H + ".rx-focus h2"); await page.locator(H + ".rx-row", has_text="Norlys").click()
     assert "Norlys" in await page.inner_text(H + ".rx-focus h2") != foer; assert await page.get_attribute("#rxHome", "data-tone") == "hot"
