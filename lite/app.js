@@ -797,7 +797,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     return bot.content;
   }
   const base = conv.agent || state.settings.agent, picked = turnAgent(base, text);
-  const agent = picked !== base && canAgent(picked) && AGENTS[picked] ? picked : base;   // mail/kalender i en kodesamtale → assistenten
+  let agent = picked !== base && canAgent(picked) && AGENTS[picked] ? picked : base;   // mail/kalender i en kodesamtale → assistenten
   const history = historyOf(conv);                       // før den nye besked tilføjes
   const tidligerePlan = image || files?.length ? null : IH.planFromEarlier(conv.messages, text);
   const user = { role: "user", content: text, ts: Date.now(), ...(image ? { image } : {}), ...(files?.length ? { files } : {}) };
@@ -822,6 +822,8 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   // Rådgiverne: beder du om et råd – eller spørger til en bestemt person – får Jarvis de tanker fra store forretningsfolk og tænkere, der passer
   let raad = { slags: "", emner: [], valg: [] }, Raad = null;
   if (!image && !files?.length && !research && !art) try { Raad = await import("./raadgivere.js"); raad = Raad.vaelg(text, { favoritter: state.settings.raadFav, brugt: Raad.nyligBrugt(conv.messages), auto: state.settings.raad !== false }); if (!raad.slags && state.settings.raad !== false) raad = Raad.vaelgVidere(text, conv.messages.slice(0, -2)); } catch {}
+  // Et råd om firma, penge eller livet skal ikke komme fra bygningskonstruktøren
+  if (raad.valg.length && agent === "konstruktor" && canAgent("personal") && !raad.emner.includes("byg")) bot.agent = agent = "personal";
   const spurgt = ["navn", "raad", "videre"].includes(raad.slags);
   const small = !spurgt && !image && !files?.length && !research && !art && isSmallTalk(text, history, { strict: convFiles.length > 0 });
   const docs = small ? [] : convFiles, ask = String(text || "").trim() || (files?.some((f) => f.kind === "video") ? "Analysér videoen: hvad sker der hvornår, og hvad er vigtigt at lægge mærke til?" : files?.length ? "Analysér dokumentet." : "");

@@ -56,6 +56,7 @@ async def run(b, name, vp):
     assert seen["sys"], "intet kald til AI'en"
     assert "Tænk sagen igennem med disse" in seen["sys"][-1][0], "tankerne kom ikke med"
     assert await page.locator("[data-raad]").count() == 3, "der skal stå, hvem der er tænkt med"
+    assert "bygningskonstruktør og tømrer" not in seen["sys"][-1][0], "forretningsråd skal ikke komme fra bygningskonstruktøren"
     if SHOTS: await page.screenshot(path=str(SHOTS / f"raad-chat-{name}.png"))
 
     foer = await page.locator("#chat .msg.bot").last.locator("[data-raad]").all_inner_texts()
