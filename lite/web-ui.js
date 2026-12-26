@@ -37,7 +37,8 @@ export function prefillCode(text) { pendingAsk = String(text || "").slice(0, 400
 
 /** Fra kortet i Værktøjer: vis forsiden med typen valgt. Arbejder Jarvis på et projekt, bliver det stående. */
 export function startKind(k) { if (!KINDS[k] || ui.busy) return; ui.kind = k; ui.view = "home"; pendingAsk = ""; }
-
+/** Næste gang Webstudiet åbnes, åbner det direkte i det valgte projekt (bruges af projektsiden). */
+export const aabnValgt = () => { ui.view = "project"; };
 export function renderWeb(mount, { go } = {}) {
   host = mount || $("#view"); nav = go;
   const cur = projects().find((p) => p.id === state.settings.currentProject && p.files);

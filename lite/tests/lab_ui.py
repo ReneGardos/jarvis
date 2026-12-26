@@ -40,6 +40,13 @@ async def run(p, name, viewport, touch):
     await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) and "/api/" not in r.request.url else r.fallback())
     await page.route(BASE + "**", serve)
     await page.route("**/api/**", lambda r: r.fulfill(status=200, headers={"content-type": "application/json", "access-control-allow-origin": "*"}, body="{}"))
+    # Serveren husker samlingerne ligesom den rigtige. Svarede den altid tomt, ville synkroniseringen tro, at projekterne var slettet på en anden enhed.
+    lager = {}
+    async def sync(route):
+        k = route.request.url.split("/api/sync/")[1].split("?")[0]; q = lager.setdefault(k, {"rev": 0, "data": []}); put = route.request.method == "PUT"
+        if put: q["data"] = json.loads(route.request.post_data)["data"]; q["rev"] += 1
+        await route.fulfill(status=200, headers={"content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-methods": "*", "access-control-allow-headers": "*"}, body=json.dumps(q))
+    await page.route("**/api/sync/**", sync)
     await page.route("**/api/chat", chat)
     await page.goto(BASE + "index.html"); await page.wait_for_selector("[data-tab]", state="attached", timeout=90000)
     await page.evaluate("Promise.all([import('./app.js'), import('./lab-ui.js')]).then(([a, l]) => { window.__go = a.go; window.__lab = l._lab; a.go('chat'); })"); await page.wait_for_selector("#input", timeout=30000)
