@@ -10,7 +10,8 @@ const mm = (...v) => v.map(r).join(" × ") + " mm";
 /** Et skab uden forside: sider, top, bund, bagplade, skillevægge og hylder pr. fag. Fagene er lige brede målt til midten af skillevæggen, som på tegningen. */
 function korpus(w, d, h, mat, { ryg = true, fag = 1, hylder = 0, hyldeD = d - 20, skilleD = d - (ryg ? RYG : 0) } = {}) {
   const f = w / fag, ud = [E("Side", 2, h, d, PL, mat, { kant: 1 }), E("Top og bund", 2, w - 2 * PL, d, PL, mat, { kant: 1 })];
-  if (ryg) ud.push(E("Bagplade", 1, h - 2 * PL, w - 2 * PL, RYG, mat, { kant: 0 }));
+  if (ryg) { const b = w - 2 * PL, l = h - 2 * PL; let n = 1;   // for bred til en standardplade: del den, helst bag en skillevæg
+    if (Math.min(b, l) > PLADE[1]) { const min = Math.ceil(b / PLADE[1]); n = min; for (let k = min; k <= fag; k++) if (fag % k === 0) { n = k; break; } } ud.push(E(n > 1 ? `Bagplade i ${n} dele` : "Bagplade", n, l, b / n, RYG, mat, { kant: 0 })); }
   if (fag > 1) ud.push(E("Skillevæg", fag - 1, h - 2 * PL, skilleD, PL, mat, { kant: 1 }));
   if (hylder) { if (fag === 1) ud.push(E("Hylde", hylder, w - 2 * PL, hyldeD, PL, mat, { kant: 1 })); else { ud.push(E(fag > 2 ? "Hylde, yderste fag" : "Hylde", hylder * 2, f - PL * 1.5, hyldeD, PL, mat, { kant: 1 })); if (fag > 2) ud.push(E("Hylde, midterste fag", hylder * (fag - 2), f - PL, hyldeD, PL, mat, { kant: 1 })); } }
   return ud;
@@ -59,7 +60,7 @@ export function styk(t) {
 /** Alle komponenter i hele huset, samlet pr. type (samme familie, navn, mål og valg). */
 export function stykliste(m) {
   const G = new Map(), n = Math.max(1, m?.levels?.length || 1);
-  for (let k = 0; k < n; k++) for (const t of itemsOn(m, k)) { if (!t.fam || !FAM[t.fam]) continue; const id = JSON.stringify([t.fam, t.navn, t.w, t.d, t.h, valgAf(t)]), g = G.get(id); if (g) { g.antal++; continue; } G.set(id, { navn: t.navn || FAM[t.fam].navn, slags: FAM[t.fam].navn, antal: 1, w: t.w, d: t.d, h: t.h, ...styk(t) }); }
+  for (let k = 0; k < n; k++) for (const t of itemsOn(m, k)) { if (!t.fam || !FAM[t.fam]) continue; const id = JSON.stringify([t.fam, t.navn, t.w, t.d, t.h, valgAf(t)]), g = G.get(id); if (g) { g.antal++; continue; } G.set(id, { navn: t.navn || FAM[t.fam].navn, slags: FAM[t.fam].navn, antal: 1, w: t.w, d: t.d, h: t.h, t: { ...t }, ...styk(t) }); }
   const typer = [...G.values()].sort((a, b) => a.navn.localeCompare(b.navn, "da")), gange = (k) => typer.flatMap((t) => t[k].map((q) => ({ ...q, antal: q.antal * t.antal, til: t.navn })));
   return { typer, emner: gange("emner"), dele: saml(gange("dele"), kP) };
 }
@@ -84,5 +85,5 @@ export function pladeSVG(emner, titel = "", [L, B] = PLADE) {
   const m = 40, top = 120; return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-m} ${-top} ${L + 2 * m} ${B + top + m}" font-family="Arial, sans-serif"><rect x="${-m}" y="${-top}" width="${L + 2 * m}" height="${B + top + m}" fill="#fff"/><text x="0" y="-40" font-size="52" font-weight="700" fill="#1c2329">${esc(titel)}</text><rect width="${L}" height="${B}" fill="#eceff1" stroke="#1c2329" stroke-width="5"/>${emner.map((q) => { const f = Math.min(66, q.b * 0.42, q.l / 7.5), navn = f >= 26 && q.b > f * 2.6; return `<rect x="${q.x}" y="${q.y}" width="${q.l}" height="${q.b}" fill="#f6e7c8" stroke="#6b5a35" stroke-width="3"/>${f >= 12 ? `<text x="${q.x + q.l / 2}" y="${q.y + q.b / 2 + (navn ? -f * 0.15 : f * 0.35)}" font-size="${r(f)}" text-anchor="middle" fill="#1c2329">${q.l} × ${q.b}</text>${navn ? `<text x="${q.x + q.l / 2}" y="${q.y + q.b / 2 + f * 0.95}" font-size="${r(f * 0.75)}" text-anchor="middle" fill="#59636b">${esc(q.navn)}</text>` : ""}` : ""}`; }).join("")}</svg>`;
 }
 const linje = (l) => l.map((c) => { let s = String(c ?? ""); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(";");
-/** Regneark: skæreliste og beslag. */
-export function csv(m) { const S = stykliste(m); return [["Komponent", "Del", "Antal", "Længde mm", "Bredde mm", "Tykkelse mm", "Materiale"], ...S.emner.map((q) => [q.til, q.navn, q.antal, q.l, q.b, q.t, q.mat]), [], ["Beslag og færdige dele", "Antal", "Mål"], ...S.dele.map((q) => [q.navn, q.antal, q.maal])].map(linje).join("\n"); }
+/** Regneark: skæreliste, beslag og – med prisudregningen fra komponent-pris.js – priser. */
+export function csv(m, P = null) { const S = stykliste(m); return [["Komponent", "Del", "Antal", "Længde mm", "Bredde mm", "Tykkelse mm", "Materiale"], ...S.emner.map((q) => [q.til, q.navn, q.antal, q.l, q.b, q.t, q.mat]), [], ["Beslag og færdige dele", "Antal", "Mål"], ...S.dele.map((q) => [q.navn, q.antal, q.maal]), ...(P ? [[], ["Pris inkl. moms", "Antal", "Enhed", "Pris pr. enhed", "Beløb"], ...P.rows.map((q) => [q.post, String(q.antal).replace(".", ","), q.enhed, q.pris ?? "", q.beloeb ?? ""]), ["I alt", "", "", "", P.total]] : [])].map(linje).join("\n"); }

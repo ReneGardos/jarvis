@@ -72,6 +72,18 @@ async def run_for_user(uid: int, now: datetime) -> dict:
                 already.add(r["key"])
                 out["reminders"] += 1
             prefs["pushed_bills"] = list(already)[-MAX_PUSHED:]
+        # Teknik: vedligehold, der er tid til, og garanti, der snart udløber
+        if prefs.get("push_teknik", True):
+            try:
+                from app.engineering import care, service as teknik
+                already = set(prefs.get("pushed_teknik", []))
+                for r in care.reminders(*await teknik.care_rows(db), already, now.astimezone(ZoneInfo(get_settings().timezone)).date()):
+                    await webpush.send_to_user(db, r["title"], r["body"], f"/jarvis/#teknik={r['object_id']}", tag=f"teknik-{r['key']}")
+                    already.add(r["key"])
+                    out["reminders"] += 1
+                prefs["pushed_teknik"] = list(already)[-MAX_PUSHED:]
+            except Exception as e:  # noqa: BLE001 – må ikke stoppe de andre påmindelser
+                log.info("Teknik-påmindelser sprunget over for bruger %s: %s", uid, e)
         # Kursalarmer fra Trader – også når appen er lukket (dagskurser: alarmen kommer, når dagens lukkekurs er kendt)
         alerts = [x for x in docs.get("alerts", []) if isinstance(x, dict) and not x.get("ramt")]
         if alerts and prefs.get("push_alerts", True):
