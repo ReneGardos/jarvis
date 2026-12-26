@@ -1096,6 +1096,11 @@ async function aiGenerate() {
   }
 }
 
+/** Åbn en DXF-, IFC-, PDF- eller billedfil fra et projekt som en ny tegning. Den, man havde åben, røres ikke. */
+export function importProjektFil(file) {
+  autosave(true); state.settings.cadProjectId = newId(); model = null; setModel({ units: "mm", wallHeight: 2600, slab: true, roof: { type: "gable", pitch: 30, overhang: 500 }, walls: [], labels: [], build: getModel().build }); refresh(); paintProjChip();
+  return importDrawing(file);
+}
 // ---------------- Importér tegning: DXF (læses præcist), PDF (første side via billed-AI), foto ----------------
 async function importDrawing(file) {
   const name = file.name || "";

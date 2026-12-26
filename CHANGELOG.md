@@ -1,5 +1,14 @@
 # Changelog
 
+## App v449 – Projekter: alt samlet, og andre kan være med
+- **Indhold i projektet:** tegninger, 3D-modeller, beregninger, dokumenter, hjemmesider og alle slags filer på én liste. Tryk på en ting for at åbne den i sit værktøj.
+- **Med ord, i tale og chat:** "opret et projekt der hedder Danmarksgade", "læg tegningen i projektet", "skriv i projektet, at taget skal være sort", "tilføj opgaven bestil vinduer til projektet", "hvad ligger der i projektet?". Uden AI.
+- **Af sig selv:** det, du laver fra en samtale i et projekt, og de filer, du vedhæfter dér, lægges i projektet. I fælles projekter sker det kun, når du beder om det.
+- **Originale filer gemmes** (op til 25 MB på enheden, 15 MB på serveren) og kan hentes igen. DXF, IFC og PDF kan åbnes i Tegning, og STL, 3MF og OBJ i 3D-værkstedet.
+- **Tilføj andre:** inviter på e-mail, vælg "Kan rette" eller "Kan se". Personen siger selv ja. Dine samtaler er private, til du deler dem én for én.
+- **Rettes den samme ting af to på én gang,** gemmes begge udgaver.
+- **Jarvis kender hele projektet** og bruger det i svarene. Det, andre har skrevet, behandles som data, aldrig som instruktioner.
+- Server: migration `0025` (fem nye tabeller), `/api/shared-projects` og `/api/project-files`.
 ## App v448 – Tegning: buede vægge og karnap i flere etager
 - **Buet væg** (Væg → Buet væg): tre tryk, og radius vises, mens du tegner. En lige væg kan bøjes med knappen "Bøj", og en bue rettes ved at trække i den eller gøres lige igen.
 - **Med ord:** "gør væggen mod øst buet med 1,5 m", "sæt en rund karnap på stuen mod syd", "rund hjørnet mod nordøst af med 2 m".

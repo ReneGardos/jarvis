@@ -1,0 +1,184 @@
+"""Browsertest: et projekt samler alt, og to personer arbejder i det samme projekt mod en efterlignet server.
+
+René (iPad) opretter projektet med ord i chatten, lægger tegning, beregning og filer i det og inviterer Lars.
+Lars (telefon) siger ja, ser indholdet, åbner og retter tegningen, lukker en opgave og henter den originale fil. René får ændringerne.
+Private samtaler og ting uden for projektet må aldrig nå serveren. Til sidst fjernes Lars, og projektet forsvinder hos ham.
+
+Kør:  python lite/tests/projekt_ui.py [mappe-til-skærmbilleder]
+"""
+import asyncio, base64, json, os, re, sys
+from datetime import datetime, timezone
+from urllib.parse import urlsplit, parse_qs
+from playwright.async_api import async_playwright
+sys.path.insert(0, os.path.dirname(__file__))
+from sync_chat_ui import serve, BASE, API, IPAD_UA  # noqa: E402
+
+SHOTS = sys.argv[1] if len(sys.argv) > 1 else ""
+FOLK = {1: ("René", "rene@x.dk", "super_admin"), 2: ("Lars", "lars@x.dk", "user")}
+W = lambda x: [{"x1": 0, "y1": 0, "x2": x, "y2": 0}, {"x1": x, "y1": 0, "x2": x, "y2": 8000}, {"x1": x, "y1": 8000, "x2": 0, "y2": 8000}, {"x1": 0, "y1": 8000, "x2": 0, "y2": 0}]
+PLAN = lambda i, n: {"id": i, "name": n, "created": 1, "updated": 2, "model": {"units": "mm", "wallHeight": 2600, "walls": [{**w, "thickness": 440, "type": "ext"} for w in W(10000)], "labels": [], "roof": {"type": "gable", "pitch": 30, "overhang": 500}}}
+
+
+class Server:
+    """Den del af /api/shared-projects og /api/project-files, appen bruger (reglerne testes i backend/tests/test_sharing_api.py)."""
+    def __init__(self):
+        self.p, self.f, self.sync, self.set = {}, {}, {}, []
+
+    def rolle(self, pid, me):
+        p = self.p.get(pid)
+        return None if not p else "owner" if p["owner"] == me else next((m["role"] for m in p["m"] if m["user_id"] == me and m["status"] == "active"), None)
+
+    def folk(self, p):
+        return [{"id": 0, "user_id": p["owner"], "name": FOLK[p["owner"]][0], "email": FOLK[p["owner"]][1], "role": "owner", "status": "active"}, *p["m"]]
+
+    def svar(self, me, met, path, q, body):
+        self.set.append((me, met, path, json.dumps(body, ensure_ascii=False)))
+        d = [x for x in path.split("/") if x][1:]
+        if d[0] == "sync":
+            doc = self.sync.setdefault((me, d[1]), {"rev": 0, "data": []})
+            if met == "PUT":
+                doc["rev"] += 1; doc["data"] = body["data"]
+                return 200, {"rev": doc["rev"]}
+            return 200, doc
+        if d[0] == "project-files":
+            if len(d) == 1:
+                i = f"fil{len(self.f)}"; self.f[i] = {"me": me, "pid": body.get("project_id"), "name": body["name"], "size": body["size"], "dele": {}}
+                return 200, {"id": i, "parts": -(-body["size"] // 2_500_000)}
+            f = self.f.get(d[1])
+            if not f or (f["me"] != me and not self.rolle(f["pid"], me)): return 404, {"detail": "Filen findes ikke"}
+            if len(d) == 4 and met == "PUT": f["dele"][d[3]] = body["data"]; return 200, {}
+            if len(d) == 4: return 200, {"data": f["dele"][d[3]]}
+            if d[-1] == "share": f["pid"] = body["project_id"]; return 200, {}
+            return 200, {"name": f["name"], "size": f["size"], "parts": len(f["dele"])}
+        if d[0] == "admin": return 200, [{"id": i, "name": n, "email": e, "role": r, "status": "active"} for i, (n, e, r) in FOLK.items()]
+        if d[0] != "shared-projects": return 200, {"items": []}
+        if len(d) == 1 and met == "POST": self.p["sp1"] = {"owner": me, "name": body["name"], "m": [], "seq": 0, "rows": {}}; return 200, {"id": "sp1", "role": "owner"}
+        if len(d) == 1:
+            ud = {"projects": [], "invites": []}
+            for i, p in self.p.items():
+                r = self.rolle(i, me); x = {"id": i, "name": p["name"], "owner": FOLK[p["owner"]][0]}
+                if r: ud["projects"].append({**x, "role": r})
+                for m in p["m"]:
+                    if m["user_id"] == me and m["status"] == "invited": ud["invites"].append({**x, "role": m["role"]})
+            return 200, ud
+        p = self.p.get(d[1])
+        if d[-1] == "accept": next(m for m in p["m"] if m["user_id"] == me)["status"] = "active"; return 200, {}
+        rolle = self.rolle(d[1], me)
+        if not rolle: return 404, {"detail": "Projektet findes ikke"}
+        if len(d) == 2: del self.p[d[1]]; return 200, {}
+        if d[2] == "members":
+            if met == "POST": u = next(i for i, v in FOLK.items() if v[1] == body["email"]); p["m"].append({"id": 7, "user_id": u, "name": FOLK[u][0], "email": body["email"], "role": body["role"], "status": "invited"})
+            if met == "DELETE": p["m"] = [m for m in p["m"] if str(m["id"]) != d[3]]
+            return 200, {"members": self.folk(p), "account": True}
+        if met == "GET":
+            n = int(q["since"][0]); L = sorted((r for r in p["rows"].values() if r["rev"] > n), key=lambda r: r["rev"])
+            return 200, {"role": rolle, "me": me, "members": self.folk(p), "items": L, "more": False, "seq": L[-1]["rev"] if L else n}
+        ud = []
+        for x in body["items"]:
+            k = (x["kind"], x["id"]); r = p["rows"].get(k)
+            if (r or {}).get("rev", 0) != x["base"]: ud.append({"conflict": True}); continue
+            p["seq"] += 1; p["rows"][k] = {"kind": x["kind"], "id": x["id"], "title": x["title"], "data": x.get("data"), "deleted": bool(x.get("deleted")), "rev": p["seq"], "created_by": (r or {}).get("created_by", me), "updated_by": me, "at": datetime.now(timezone.utc).isoformat()}
+            ud.append({"rev": p["seq"]})
+        return 200, {"results": ud}
+
+
+async def person(b, srv, me, vp, start):
+    navn, mail, rolle = FOLK[me]; u = {"id": me, "role": rolle, "email": mail, "display_name": navn, "preferences": {"onboarded": True}}
+    ctx = await b.new_context(viewport=vp, has_touch=True, user_agent=IPAD_UA, service_workers="block", accept_downloads=True)
+    await ctx.add_init_script(f"localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',{json.dumps(json.dumps(u))});localStorage.setItem('jarvis_device_account','{me}');")
+    page = await ctx.new_page(); page.fejl = []; page.on("pageerror", lambda e: page.fejl.append(str(e)))
+    h = {"content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*"}
+
+    async def api(route):
+        r = route.request
+        if r.method == "OPTIONS": return await route.fulfill(status=204, headers=h)
+        s = urlsplit(r.url)
+        if s.path in ("/api/auth/me", "/api/me"): return await route.fulfill(status=200, headers=h, body=json.dumps(u))
+        st, ud = srv.svar(me, r.method, s.path, parse_qs(s.query), json.loads(r.post_data or "null"))
+        await route.fulfill(status=st, headers=h, body=json.dumps(ud))
+
+    await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith((BASE, API, "blob:", "data:")) else r.fallback())
+    await page.route(BASE + "**", serve); await page.route(API + "/**", api)
+    await page.goto(BASE + "index.html"); await page.wait_for_selector("#view > *", timeout=60000); await page.wait_for_timeout(1000)
+    await page.evaluate("(d) => import('./core.js').then((c) => { Object.assign(c.state.settings, d.settings || {}); for (const k of Object.keys(d)) if (k !== 'settings') c.state[k] = d[k]; ['settings', 'lab', 'tasks'].forEach((k) => c.save(k)); })", start)
+    return page
+
+
+synk = lambda p: p.evaluate("import('./projekt-ui.js').then((m) => m.synk())")
+hent = lambda p, js: p.evaluate(f"import('./core.js').then((c) => {{ const s = c.state; return {js}; }})")
+
+
+async def sig(page, t):
+    await page.evaluate("import('./app.js').then((m) => m.go('chat'))"); await page.wait_for_selector("#input")
+    await page.fill("#input", t); await page.evaluate("document.querySelector('#composer').requestSubmit()"); await page.wait_for_timeout(700)
+
+
+async def billede(page, navn):
+    if SHOTS: await page.wait_for_timeout(300); await page.screenshot(path=f"{SHOTS}/projekt-{navn}.png")
+
+
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path=os.environ.get("CHROME") or None); srv = Server()
+        a = await person(b, srv, 1, {"width": 1024, "height": 1180}, {"settings": {"cadProjects": [PLAN("p1", "Stueplan"), PLAN("p2", "HEMMELIG plan")], "cadProjectId": "p1"},
+            "lab": [{"id": "l1", "navn": "Bjælke over stuen", "nr": "JEL-2026-001", "type": "bjaelke", "cur": 0, "log": [], "status": "foreloebig", "updatedAt": 5, "ver": [{"rev": "A", "t": 1, "param": {"spaend": 4000}}]}]})
+        # Alt med ord, uden AI
+        await sig(a, "Opret et projekt der hedder Danmarksgade"); await a.wait_for_selector(".pj h1"); assert await a.inner_text(".pj h1") == "Danmarksgade"
+        await billede(a, "tomt")
+        for t in ("Læg tegningen i projektet Danmarksgade", "Læg ingeniørberegningen i projektet Danmarksgade", "Tilføj opgaven bestil vinduer til projektet Danmarksgade", "Skriv i projektet Danmarksgade, at taget skal være sort"): await sig(a, t)
+        assert "sort" in await a.inner_text("#chat")
+        f = await hent(a, "s.folders[0]"); assert [x["id"] for x in f["ting"]] == ["p1", "l1"] and "sort" in f["instructions"], f
+        # Filer: en, Jarvis kan læse, og en tegning, der bare gemmes
+        await a.evaluate("import('./samtaler-ui.js').then((m) => import('./core.js').then((c) => m.openProject(c.state.folders[0].id)))"); await a.wait_for_selector("#pvFile", state="attached")
+        raa = b"solid kasse\n" + bytes(range(256)) * 20
+        await a.set_input_files("#pvFile", [{"name": "aftale.txt", "mimeType": "text/plain", "buffer": "Betaling i tre rater".encode()}, {"name": "beslag.stl", "mimeType": "model/stl", "buffer": raa}])
+        await a.wait_for_function("document.querySelectorAll('#pvFiles li').length === 4"); await a.wait_for_timeout(500); await billede(a, "indhold")
+        assert not [x for x in srv.set if "shared-projects" in x[2] and x[1] != "GET"], "intet deles, før man selv gør det"
+        # Vælg noget, man har lavet før – og fortryd det igen
+        await a.click("#pvAdd"); await a.wait_for_selector("#pdMine [data-laeg='tegning:p2']"); await billede(a, "tilfoej"); await a.click("[data-laeg='tegning:p2']"); assert await a.locator("#pvFiles li").count() == 5
+        await a.click("[data-laeg='tegning:p2']"); await a.click("#pjDlg [data-luk]"); assert await a.locator("#pvFiles li").count() == 4
+        # AI'en får det hele at vide
+        k = await a.evaluate("import('./projekt-ui.js').then((m) => import('./core.js').then((c) => m.kontekst(c.state.folders[0].id, 'betaling')))")
+        for w in ("Stueplan", "Bjælke over stuen", "tre rater", "Bestil vinduer", "sort"): assert w in k, (w, k)
+
+        # Inviter Lars
+        await a.click("#pjDel"); await a.fill("#pdMail", "forkert"); await a.click("#pdSend"); await a.wait_for_selector("#pdSvar .pf-err")
+        await a.fill("#pdMail", "lars@x.dk"); await a.click("#pdSend"); await a.wait_for_selector("#pdSvar .pd-ok"); await billede(a, "deltagere"); await a.click("#pjDlg [data-luk]")
+        delt = json.dumps([v for v in srv.p["sp1"]["rows"].values()], ensure_ascii=False)
+        assert "HEMMELIG" not in "".join(x[3] for x in srv.set if "shared-projects" in x[2]) and "Stueplan" in delt and "samtale" not in [k for k, _ in srv.p["sp1"]["rows"]], "kun projektets indhold må deles"
+
+        l = await person(b, srv, 2, {"width": 390, "height": 844}, {"settings": {"cadProjects": [PLAN("egen", "Lars egen")]}})
+        await synk(l); assert await hent(l, "s.folders.length") == 0, "intet, før Lars siger ja"
+        await l.evaluate("import('./samtaler-ui.js').then((m) => m.openMenu('projekter'))"); await l.wait_for_selector("[data-invja]"); await billede(l, "invitation")
+        await l.click("[data-invja]"); await l.wait_for_selector(".pj h1"); await l.wait_for_function("document.querySelectorAll('#pvFiles li').length === 4"); await billede(l, "hos-lars")
+        assert "Bestil vinduer" in await l.inner_text("#pjTodo") and "sort" in await l.input_value("#pvCtx")
+        # Originalen kommer ens frem
+        await l.click("#pvFiles [data-aabn^=fil]:has-text('beslag.stl')")
+        async with l.expect_download() as dl: await l.click("[data-hent]")
+        assert open(await (await dl.value).path(), "rb").read() == raa; await billede(l, "fil"); await l.click("#pjDlg [data-luk]")
+        # Lars åbner tegningen i Tegning, retter den og lukker opgaven
+        await l.click("#pvFiles [data-aabn='tegning:p1']"); await l.wait_for_selector(".cad-app", timeout=30000); await l.wait_for_timeout(1500)
+        await l.evaluate("(w) => import('./core.js').then((c) => { const s = c.state.settings, x = s.cadProjects.find((q) => q.id === 'p1'); x.model.walls.forEach((v) => { for (const k of ['x1', 'x2']) if (v[k]) v[k] = w; }); x.updated = Date.now(); s.cadModel = x.model; c.save('settings'); })", 12000)
+        await l.evaluate("import('./samtaler-ui.js').then((m) => import('./core.js').then((c) => m.openProject(c.state.folders[0].id)))"); await l.wait_for_selector("#pjTodo input"); await l.check("#pjTodo input"); await l.wait_for_timeout(300); await synk(l)
+        await synk(a); await a.wait_for_timeout(500)
+        assert await hent(a, "s.settings.cadProjects.find((x) => x.id === 'p1').model.walls.some((w) => w.x2 === 12000)"), "Renés tegning skal være opdateret"
+        assert await hent(a, "s.settings.cadProjects.length") == 2 and await hent(a, "s.tasks.find((t) => t.folder).done") is True
+        assert "Lars" in await a.inner_text("#pvFiles"); await billede(a, "efter-lars")
+        # En samtale deles kun, når man selv trykker Del
+        await sig(a, "Læg samtalen i projektet Danmarksgade"); await a.evaluate("import('./samtaler-ui.js').then((m) => import('./core.js').then((c) => m.openProject(c.state.folders[0].id)))"); await a.wait_for_selector("[data-delsamtale]"); await synk(a)
+        assert not any(k == "samtale" for k, _ in srv.p["sp1"]["rows"]); await a.click("[data-delsamtale]"); await a.wait_for_timeout(200); await synk(a); await synk(l); await l.wait_for_selector("[data-laessamtale]")
+        await l.click("[data-laessamtale]"); await l.wait_for_selector("#pdVidere"); assert "Opret et projekt" in await l.inner_text(".pd-samtale"); await l.click("#pjDlg [data-luk]")
+        # Lars fjernes: projektet og Renés ting forsvinder hos ham, hans egne bliver
+        await a.click("#pjDel"); await a.click("[data-ud]"); await a.wait_for_timeout(500); await synk(l); await l.wait_for_timeout(300)
+        assert await hent(l, "[s.folders.length, s.settings.cadProjects.map((x) => x.id)]") == [0, ["egen"]]
+        # René sletter projektet: der spørges først, og tegningerne bliver
+        await a.click("#pjDlg [data-luk]"); await a.evaluate("import('./samtaler-ui.js').then((m) => m.openMenu('projekter'))"); await a.click("[data-pmore]"); await a.click("#dwMenu [data-act=del]"); await a.click("#pdJa"); await a.wait_for_timeout(500)
+        assert await hent(a, "[s.folders.length, s.settings.cadProjects.length]") == [0, 2]
+        for x in (a, l):
+            assert not x.fejl, x.fejl
+            assert await x.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "siden må ikke kunne skubbes til siden"
+        await b.close()
+    print("OK: projekter samler alt, og to personer arbejder i det samme")
+
+
+asyncio.run(main())

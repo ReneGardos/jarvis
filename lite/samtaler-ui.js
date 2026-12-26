@@ -7,8 +7,9 @@ import { AGENTS, $, $$, download, esc, save, saveHooks, state, toast, uid } from
 import { AGENT_ICON, ic } from "./icons.js";
 import { markConvDeleted, unmarkConvDeleted } from "./sync.js";
 import * as S from "./samtaler.js";
+import * as PU from "./projekt-ui.js";
 
-let D = {};                         // det, menuen skal bruge fra app.js: openChat, newChat, go, tab(), busyId(), syncLine(), onSync(), users(), generate(), addFiles()
+let D = {};                         // det, menuen skal bruge fra app.js: openChat, newChat, go, tab(), busyId(), syncLine(), onSync(), users(), generate()
 const ui = { tab: "chats", q: "", filter: "", sel: null, pane: null, open: new Set() };
 let undoT = 0, form = null, info = null;
 
@@ -134,16 +135,17 @@ function wireTip() {
 }
 
 function projectsHTML(folders, cur) {
-  if (!folders.length) return `<div class="dw-blank dw-start"><b>Saml alt om én sag ét sted</b>
+  const inv = PU.invitationerHTML();
+  if (!folders.length) return inv + `<div class="dw-blank dw-start"><b>Saml alt om én sag ét sted</b>
       <p>I et projekt kender Jarvis sagen på forhånd: adressen, kunden, aftalen og dine filer. Du skal ikke forklare det forfra i hver samtale.</p>
       <span class="dw-starth">Hvad handler det første om?</span>
       <div class="dw-types">${S.TYPES.map((t) => `<button type="button" data-start="${t.id}" style="--pc:${S.colorOf({ type: t.id })}">${ic(t.icon, 18)}<span>${t.name}</span></button>`).join("")}</div></div>`;
   const rows = folders.map((f) => [f, stat(f)]).sort((a, b) => (b[0].pinned ? 1 : 0) - (a[0].pinned ? 1 : 0) || b[1].last - a[1].last);
-  return `<button type="button" class="dw-addproj" id="dwNewFolder">${ic("plus", 17)}<span>Nyt projekt</span></button>` + rows.map(([f, s]) => { const open = ui.open.has(f.id);
+  return inv + `<button type="button" class="dw-addproj" id="dwNewFolder">${ic("plus", 17)}<span>Nyt projekt</span></button>` + rows.map(([f, s]) => { const open = ui.open.has(f.id);
     return `<section class="dw-proj ${open ? "open" : ""}" style="--pc:${S.colorOf(f)}">
       <div class="dw-folder" data-openfolder="${f.id}" role="button" tabindex="0">${tile(f)}
         <div class="dw-main"><div class="dw-line"><span class="dw-title">${esc(f.name)}</span>${f.pinned ? `<span class="dw-pin">${ic("pushpin", 12)}</span>` : ""}<span class="dw-time">${esc(S.shortTime(s.last))}</span></div>
-          <span class="dw-snip">${plural(s.chats.length, "samtale", "samtaler")}, ${plural(s.files.length, "fil", "filer")}${s.open ? `, ${plural(s.open, "opgave", "opgaver")}` : ""}</span></div>
+          <span class="dw-snip">${f.delt ? "Delt, " : ""}${plural(s.chats.length, "samtale", "samtaler")}, ${PU.antal(f)} ting${s.open ? `, ${plural(s.open, "opgave", "opgaver")}` : ""}</span></div>
         <button class="dw-more" data-pmore="${f.id}" type="button" aria-label="Mere for ${esc(f.name)}" aria-haspopup="menu">${ic("dots", 16)}</button>
         <button class="dw-more dw-exp" data-exp="${f.id}" type="button" aria-expanded="${open}" aria-label="${open ? "Skjul" : "Vis"} samtaler i ${esc(f.name)}">${ic("chevdown", 16)}</button></div>
       ${open ? `<div class="dw-inproj">${s.chats.slice(0, 6).map((c) => row(c, { cur, inProject: true })).join("") || `<p class="dw-none">Ingen samtaler i projektet endnu.</p>`}
@@ -203,7 +205,8 @@ function rename(id) {
 }
 function setTitle(c, t) { t = String(t || "").trim().slice(0, 80); if (!t || t === c.title) return; touch(c).title = t; c.titled = true; save("conversations"); document.dispatchEvent(new CustomEvent("conv-title", { detail: c.id })); }
 
-function removeProject(f) {
+async function removeProject(f) {
+  if (!(await PU.foerSlet(f))) return;
   const inIt = state.conversations.filter((c) => c.folder === f.id), files = (state.knowledge || []).filter((k) => k.folder === f.id), at = state.folders.indexOf(f), todo = (state.tasks || []).filter((t) => t.folder === f.id);
   todo.forEach((t) => delete t.folder); if (todo.length) save("tasks");
   inIt.forEach((c) => (touch(c).folder = null));
@@ -290,6 +293,7 @@ function wire(el) {
   list.onclick = (e) => {
     const t = (s) => e.target.closest(s); let x;
     if (list.dataset.held) { delete list.dataset.held; return; }
+    if (PU.invitationsKlik(e)) return;
     if ((x = t("[data-newin]"))) return D.newChat(x.dataset.newin);
     if ((x = t("[data-more]"))) return convMenu(x, x.dataset.more);
     if ((x = t("[data-pmore]"))) return projMenu(x, x.dataset.pmore);
@@ -455,31 +459,26 @@ export function openProject(id) { state.settings.openFolder = id; save("settings
 const todoRow = (t) => `<li><label><input type="checkbox" value="${esc(t.id)}" /><span>${esc(t.title)}</span></label>${t.due ? `<small>${esc(S.shortTime(new Date(t.due).getTime()))}</small>` : ""}</li>`;
 export function renderProject(v) {
   const f = folder(state.settings.openFolder); if (!f) { D.go("chat"); return; }
-  const s = stat(f);
+  const s = stat(f), todo = PU.opgaver(f), aabne = todo.filter((t) => !t.done), se = f.delt?.role === "viewer", andres = PU.andresSamtalerHTML(f);
   v.innerHTML = `<div class="pj" style="--pc:${S.colorOf(f)}">
-    <header class="pj-head">${tile(f, 26)}<div><h1>${esc(f.name)}</h1><p>${esc(S.typeOf(f).name)}, sidst brugt ${esc(S.shortTime(s.last))}</p></div><button type="button" class="dw-soft" id="pjEdit">${ic("edit", 16)}<span>Ret</span></button></header>
+    <header class="pj-head">${tile(f, 26)}<div><h1>${esc(f.name)}</h1><p>${esc(S.typeOf(f).name)}, ${f.delt ? `${f.delt.role === "owner" ? "delt af dig" : `delt af ${esc(f.delt.ejer || "en anden")}`}${se ? ", du kan se med" : ""}` : `sidst brugt ${esc(S.shortTime(s.last))}`}</p></div><div class="pj-top"><span id="pjFolk"></span>${se ? "" : `<button type="button" class="dw-soft" id="pjEdit" aria-label="Ret projektet">${ic("edit", 16)}<span>Ret</span></button>`}</div></header>
     <form class="pj-ask" id="pjAsk"><textarea id="pjQ" rows="1" placeholder="Spørg om ${esc(f.name)}" aria-label="Spørg i projektet" enterkeyhint="send"></textarea><button type="submit" id="pvNewChat" aria-label="Start samtalen">${ic("send", 18)}</button></form>
-    <div class="pj-cols"><section class="pj-main"><h2>Samtaler<span class="dw-n">${s.chats.length}</span></h2>
-        ${s.chats.length ? s.chats.map((c) => `<div class="dw-item" data-openchat="${c.id}" role="button" tabindex="0"><span class="dw-ic has-p">${ic(agentIcon(c.agent), 16)}</span><div class="dw-main"><div class="dw-line"><span class="dw-title">${esc(c.title || "Ny samtale")}</span><span class="dw-time">${esc(S.shortTime(S.lastAt(c)))}</span></div><span class="dw-snip">${esc(S.snippet(c, 160))}</span></div></div>`).join("") : `<p class="pj-empty">Start den første samtale. Jarvis kender allerede det, der står under "Det skal Jarvis vide".</p>`}</section>
-      <aside><section><h2>Opgaver<span class="dw-n" id="pjN">${s.open || ""}</span></h2>
-          <ul class="pj-todo" id="pjTodo">${s.todo.filter((t) => !t.done).map(todoRow).join("")}</ul>
-          <form id="pjAdd"><input id="pjT" maxlength="200" placeholder="Tilføj en opgave" aria-label="Tilføj en opgave" enterkeyhint="done" autocomplete="off" /></form></section>
+    <div class="pj-cols"><div class="pj-main"><section><div id="pvMsg" class="pf-h" role="status"></div><input type="file" id="pvFile" multiple hidden /><div id="pjIndhold"></div></section>
+      <section><h2>Samtaler<span class="dw-n">${s.chats.length}</span></h2>
+        ${s.chats.length ? s.chats.map((c) => `<div class="dw-item" data-openchat="${c.id}" role="button" tabindex="0"><span class="dw-ic has-p">${ic(agentIcon(c.agent), 16)}</span><div class="dw-main"><div class="dw-line"><span class="dw-title">${esc(c.title || "Ny samtale")}</span><span class="dw-time">${esc(S.shortTime(S.lastAt(c)))}</span></div><span class="dw-snip">${esc(S.snippet(c, 160))}</span></div>${f.delt && !se ? `<button type="button" class="dw-soft pj-dels" data-delsamtale="${esc(c.id)}" aria-pressed="${PU.erDelt(f, c)}">${PU.erDelt(f, c) ? "Delt" : "Del"}</button>` : ""}</div>`).join("") : `<p class="pj-empty">Start den første samtale. Jarvis kender allerede det, der står under "Det skal Jarvis vide".</p>`}</section>${andres ? `<section>${andres}</section>` : ""}</div>
+      <aside><section><h2>Opgaver<span class="dw-n" id="pjN">${aabne.length || ""}</span></h2>
+          <ul class="pj-todo" id="pjTodo">${aabne.map(todoRow).join("")}</ul>
+          <form id="pjAdd" ${se ? "hidden" : ""}><input id="pjT" maxlength="200" placeholder="Tilføj en opgave" aria-label="Tilføj en opgave" enterkeyhint="done" autocomplete="off" /></form></section>
         <section><h2>Det skal Jarvis vide</h2>
-          <textarea id="pvCtx" rows="6" aria-label="Det skal Jarvis vide" placeholder="${esc(S.briefTemplate(S.typeOf(f)))}">${esc(f.instructions || "")}</textarea><p class="pf-h" id="pvSaved">Gemmes af sig selv og bruges i alle projektets samtaler.</p>
-          ${s.chats.length ? `<button type="button" class="dw-soft" id="pjFill">${ic("spark", 15)}<span>Hent nyt fra samtalerne</span></button>` : ""}</section>
-        <section><div class="pj-h"><h2>Filer<span class="dw-n">${s.files.length}</span></h2><button type="button" class="dw-soft" id="pvAdd">${ic("plus", 15)}<span>Tilføj</span></button></div>
-          <input type="file" id="pvFile" accept=".txt,.md,.csv,.json,.pdf,.docx,.xlsx,.xlsm,.pptx,.odt,.ods,.odp,.rtf,image/*" multiple hidden />
-          <div id="pvMsg" class="pf-h" role="status"></div>
-          <ul class="in-files" id="pvFiles">${s.files.map((k) => `<li>${ic("file", 15)}<span title="${esc((k.text || "").slice(0, 200))}">${esc(k.title || "fil")}</span><button type="button" class="dw-more" data-delfile="${k.id}" aria-label="Fjern ${esc(k.title || "fil")}">${ic("close", 14)}</button></li>`).join("")}</ul>
-          ${s.files.length ? "" : `<p class="pj-empty">Tilføj tilbud, tegninger eller aftaler som PDF, Word, Excel eller billede. Jarvis slår op i dem, når du spørger.</p>`}</section></aside></div></div>`;
-  $("#pjEdit").onclick = () => editProject({ id: f.id });
+          <textarea id="pvCtx" rows="6" ${se ? "readonly" : ""} aria-label="Det skal Jarvis vide" placeholder="${esc(S.briefTemplate(S.typeOf(f)))}">${esc(f.instructions || "")}</textarea><p class="pf-h" id="pvSaved">${se ? "Bruges i alle dine samtaler i projektet." : `Gemmes af sig selv og bruges i alle ${f.delt ? "deltagernes" : "projektets"} samtaler.`}</p>
+          ${s.chats.length && !se ? `<button type="button" class="dw-soft" id="pjFill">${ic("spark", 15)}<span>Hent nyt fra samtalerne</span></button>` : ""}</section></aside></div></div>`;
+  PU.wireProjekt(v, f, () => renderProject($("#view")));
+  $("#pjEdit") && ($("#pjEdit").onclick = () => editProject({ id: f.id }));
   const q = $("#pjQ"); q.oninput = () => { q.style.height = "auto"; q.style.height = Math.min(180, q.scrollHeight) + "px"; };
   q.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#pjAsk").requestSubmit(); } };
   $("#pjAsk").onsubmit = (e) => { e.preventDefault(); const t = q.value.trim(); t ? D.ask(f.id, t) : D.newChat(f.id); };
   $("#pjAdd").onsubmit = (e) => { e.preventDefault(); const t = $("#pjT").value.trim(); if (!t) return; state.tasks.unshift({ id: uid(), title: t, due: null, priority: 2, done: false, createdAt: Date.now(), folder: f.id }); save("tasks"); store(); renderProject($("#view")); $("#pjT").focus(); };
-  $("#pjTodo").onchange = (e) => { const t = state.tasks.find((x) => x.id === e.target.value); if (!t) return; t.done = e.target.checked; t.updatedAt = Date.now(); save("tasks"); e.target.closest("li").classList.toggle("done", t.done); $("#pjN").textContent = stat(f).open || ""; };
-  $("#pvAdd").onclick = () => $("#pvFile").click();
-  $("#pvFile").onchange = (e) => D.addFiles([...e.target.files], f.id);
+  $("#pjTodo").onchange = (e) => { const done = e.target.checked; if (se) { e.target.checked = !done; return; } PU.saetOpgave(f, e.target.value, { done }); e.target.closest("li").classList.toggle("done", done); $("#pjN").textContent = PU.opgaver(f).filter((t) => !t.done).length || ""; };
   let t = 0; const ctx = $("#pvCtx"), store = () => { clearTimeout(t); const val = S.cleanBrief(ctx.value), x = folder(f.id); if (!x || val === (x.instructions || "")) return; touch(x).instructions = val; save("folders"); const m = $("#pvSaved"); if (m) m.textContent = "Gemt."; };
   ctx.oninput = () => { clearTimeout(t); t = setTimeout(store, 700); }; ctx.onblur = store;
   $("#pjFill") && ($("#pjFill").onclick = async (e) => {
@@ -487,7 +486,6 @@ export function renderProject(v) {
     try { const r = await readChats(f.type, stat(f).chats.slice(0, 6), folder(f.id)?.instructions || ""); note = r.note; const x = folder(f.id); if (x && r.added) { touch(x).instructions = S.cleanBrief(r.text); save("folders"); } if (r.added && ctx.isConnected) ctx.value = S.cleanBrief(r.text); } catch (err) { note = failText(err); }
     b.disabled = false; lab.textContent = "Hent nyt fra samtalerne"; m.textContent = note;
   });
-  $("#pvFiles").onclick = (e) => { const d = e.target.closest("[data-delfile]"); if (!d) return; state.knowledge = state.knowledge.filter((k) => k.id !== d.dataset.delfile); save("knowledge"); store(); renderProject(v.isConnected ? v : $("#view")); };
   v.querySelectorAll("[data-openchat]").forEach((x) => { x.onclick = () => D.openChat(x.dataset.openchat); x.onkeydown = (e) => { if (e.key === "Enter") x.click(); }; });
 }
 

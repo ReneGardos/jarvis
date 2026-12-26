@@ -26,6 +26,8 @@ function ryddeGammelt() { // den gamle side gemte klodser i wordParts og alle fe
   const s = W(); if (s.v === 2) return; const parts = C.fraGammel(s.wordParts), doc = parts.length ? { id: uid(), navn: s.wordName || "Model", type: "form", spec: { navn: s.wordName || "Model", parts } } : null;
   const ny = { v: 2, fane: "chat", setup: { ...C.STD, material: C.MATERIALER[s.material] ? s.material : "PLA", infill: Number(s.infill) >= 0 ? Number(s.infill) : C.STD.infill }, doc, hist: doc ? [doc] : [], hi: 0, chat: [], lib: s.lib || [] }; for (const k of Object.keys(s)) delete s[k]; Object.assign(s, ny); gem();
 }
+/** Åbn en STL-, 3MF- eller OBJ-fil fra et projekt. */
+export const aabnProjektFil = (f) => koe(() => aabnFil(f));
 /** Vis en ny udgave af modellen og husk den gamle, så den kan fortrydes. */
 function skift(doc, { husk = true, grow = false, vælg = null, fit = false } = {}) {
   const s = W(); if (doc?.type === "form") { doc = { ...doc, spec: { ...doc.spec, live: undefined } }; } s.doc = doc; if (husk) { s.hist = [...plads().slice(0, (s.hi ?? -1) + 1), doc].slice(-30); s.hi = s.hist.length - 1; } gem();

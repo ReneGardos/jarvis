@@ -1,0 +1,199 @@
+// Fælles projekter: holder et delt projekt ens hos alle deltagere.
+//
+// state.delte[projekt-id] er denne enheds kopi af det, serveren har: { seq, role, me, members, items, koe, her, fejl, vent, grav }.
+//   items  det, serveren har (key → { kind, id, title, data, rev, by, at })
+//   koe    ændringer til ting, der ikke bor i et værktøj her (andres opgaver, delte samtaler, sletninger)
+//   her    ting, der er lagt ind i et værktøj på denne enhed, så en forskel betyder "rettet her"
+// Rettes den samme ting to steder på én gang, går intet tabt: den ene udgave gemmes som en kopi.
+import { SLAGS, egne, iVaerktoej, noegle } from "./projekt.js";
+import { hash } from "./sync.js";
+import { normalizeDoc } from "./docs.js";
+
+const P = "/api/shared-projects", F = "/api/project-files";
+const DELES = ["tegning", "model3d", "beregning", "dokument", "fil", "opgave"];
+const FLYGTIG = ["updated", "updatedAt", "dato", "billede", "folder", "embedding", "tokens"];
+export const aftryk = (d) => { const o = { ...(d || {}) }; for (const k of FLYGTIG) delete o[k]; return hash(o); };
+
+/** Indhold fra andre: tegn, der kan bryde ud af HTML, byttes, for tegne- og 3D-siderne viser navne mange steder. */
+const TEGN = { "<": "‹", ">": "›", '"': "”", "'": "’", "`": "´" };
+const sikker = (t) => t.replace(/[<>"'`]/g, (c) => TEGN[c]);
+export function rens(v, dybde = 0) {
+  if (typeof v === "string") return sikker(v);
+  if (!v || typeof v !== "object" || dybde > 40) return typeof v === "object" ? null : v;
+  if (Array.isArray(v)) return v.map((x) => rens(x, dybde + 1));
+  return Object.fromEntries(Object.entries(v).filter(([k]) => k !== "__proto__").map(([k, x]) => [sikker(k), rens(x, dybde + 1)]));
+}
+const vaelg = (o, ks) => Object.fromEntries(ks.filter((k) => o?.[k] !== undefined && o[k] !== null).map((k) => [k, o[k]]));
+const SMAA = new Set(["info", "opgave", "fil"]);
+const tekst = (v, n) => String(v ?? "").slice(0, n);
+
+/** Det, der sendes, og det, der modtages. Kun kendte felter for de små ting. */
+export const ud = (k, x) => (SMAA.has(k) ? ind(k, "", x || {}) : JSON.parse(JSON.stringify(x ?? {})));
+export function ind(k, id, d) {
+  if (!d || typeof d !== "object") return null;
+  if (k === "info") return { ...vaelg(rens(d), ["type", "color"]), name: tekst(d.name, 60), instructions: tekst(d.instructions, 20000) };
+  if (k === "opgave") return { ...rens(vaelg(d, ["due", "priority", "createdAt"])), title: tekst(d.title, 200), done: d.done === true };
+  if (k === "fil") return { ...rens(vaelg(d, ["fil", "size", "createdAt"])), title: tekst(d.title, 200), text: tekst(d.text, 40000), source: tekst(d.source || d.title, 200) };
+  if (k === "samtale") return { title: tekst(d.title, 120), messages: (Array.isArray(d.messages) ? d.messages : []).slice(-400).map((m) => ({ role: m?.role === "user" ? "user" : "assistant", content: tekst(m?.content, 60000), ts: +m?.ts || 0 })) };
+  if (k === "dokument") return JSON.parse(JSON.stringify({ ...normalizeDoc({ ...d, id }, { now: +d.updatedAt || Date.now() }), id }));   // smider ukendt og HTML væk, men holder teksten ordret
+  return { ...rens(d), id };
+}
+
+const boks = (s, f) => { const c = ((s.delte ||= {})[f.delt.id] ||= { seq: 0, items: {} }); for (const k of ["items", "koe", "her", "fejl", "vent", "grav"]) c[k] ||= {}; return c; };
+/** Tingen i værktøjet her – kun hvis den hører til projektet. Ellers kunne en deltager overskrive ens private ting med et kendt id. */
+const taget = (s, f, k, id) => (k === "info" ? f : egne(s, f).some((t) => t.k === k && t.id === id) ? iVaerktoej(s, k, id) : null);
+/** Er tingen åben på skærmen lige nu? Så må den ikke skiftes ud under hænderne på én. */
+const AKTIV = { tegning: (s) => s.settings.cadProjectId, beregning: (s) => s.settings.labAktiv, model3d: (s) => s.settings.print3d?.doc?.id };
+const aaben = (s, k, id, side) => side && SLAGS[k]?.side === side && AKTIV[k]?.(s) === id;
+
+function skriv(s, f, k, id, data, roert) {
+  if (k === "info") { Object.assign(f, data); roert.add("folders"); return; }
+  const S = SLAGS[k], L = S.liste(s), gl = L.find((x) => x.id === id);
+  const x = S.mappe ? { ...gl, ...data, id, folder: f.id } : { ...data, id };
+  S.saet(s, gl ? L.map((q) => (q === gl ? x : q)) : [x, ...L]); roert.add(S.gem);
+  if (k === "tegning" && s.settings.cadProjectId === id) s.settings.cadModel = data.model;
+  if (k === "model3d" && s.settings.print3d?.doc?.id === id) { const { billede, dato, ...doc } = x; Object.assign(s.settings.print3d, { doc, hist: [doc], hi: 0 }); }
+}
+/** Begge har skrevet i "Det skal Jarvis vide": behold mine linjer, og læg de andres nye linjer til. */
+export function flet(min = "", deres = "") { const har = new Set(min.split("\n").map((l) => l.trim())); return [min, ...deres.split("\n").filter((l) => l.trim() && !har.has(l.trim()))].filter(Boolean).join("\n"); }
+
+/** Én række fra serveren. Ren bortset fra state; roert samler de lagre, der skal gemmes. */
+export function modtag(s, f, row, { side = "", nyId, roert = new Set(), nyt = [] } = {}) {
+  const c = boks(s, f), k = row.kind, id = String(row.id), key = noegle(k, id), gl = c.items[key];
+  if (gl && row.rev <= gl.rev || (c.grav[key] || 0) >= row.rev) return;
+  const T = taget(s, f, k, id), rettet = !!T && (gl && c.her[key] ? aftryk(ud(k, T)) !== aftryk(gl.data) : (SLAGS[k]?.tid(T) || 0) > (Date.parse(row.at) || 0));
+  if (row.deleted) {
+    delete c.items[key]; delete c.koe[key]; delete c.her[key]; delete c.vent[key]; c.grav[key] = row.rev; roert.add("delte");
+    f.ting = (f.ting || []).filter((t) => !(t.k === k && t.id === id)); roert.add("folders");
+    const S = SLAGS[k]; if (!T || !S) return;
+    const min = row.created_by === c.me;
+    if (k === "fil" && (min || rettet)) { T.folder = null; roert.add(S.gem); }
+    else if (S.mappe || (!min && !rettet)) { S.saet(s, S.liste(s).filter((x) => x.id !== id)); roert.add(S.gem); }
+    return;
+  }
+  const data = ind(k, id, row.data); if (!data) return;
+  const gemRk = () => { delete c.vent[key]; c.items[key] = { kind: k, id, title: tekst(row.title, 200), data, rev: row.rev, by: row.updated_by, af: row.created_by, at: row.at }; roert.add("delte"); };
+  if (!T) { gemRk(); return void nyt.push(row); }
+  if (aftryk(ud(k, T)) === aftryk(data)) { gemRk(); c.her[key] = 1; return; }
+  if (!rettet) {
+    if (aaben(s, k, id, side)) { c.vent[key] = row; roert.add("delte"); return; }        // skiftes, når siden forlades
+    gemRk(); skriv(s, f, k, id, data, roert); c.her[key] = 1; return void nyt.push(row);
+  }
+  // Rettet begge steder
+  gemRk(); c.her[key] = 1; nyt.push(row);
+  if (k === "info") { f.instructions = flet(f.instructions, data.instructions); roert.add("folders"); return; }
+  if (SLAGS[k].mappe) return;                                                            // en opgave eller fil: min udgave sendes bagefter
+  const S = SLAGS[k], kopi = S.omdoeb({ ...structuredClone(T), id: nyId() }, `${S.titel(T)} (min udgave)`);
+  S.saet(s, [kopi, ...S.liste(s)]); f.ting = [...(f.ting || []), { k, id: kopi.id, at: Date.now() }]; roert.add("folders"); roert.add(S.gem);
+  if (k === "tegning" && s.settings.cadProjectId === id) s.settings.cadProjectId = kopi.id;
+  if (k === "beregning" && s.settings.labAktiv === id) s.settings.labAktiv = kopi.id;
+  if (k === "model3d" && s.settings.print3d?.doc?.id === id) s.settings.print3d.doc.id = kopi.id;
+  skriv(s, f, k, id, data, roert);
+}
+
+/** Det, der er lavet eller rettet her, og som serveren ikke har endnu. */
+export function aendret(s, f) {
+  const c = boks(s, f); if (c.role === "viewer") return [];
+  const out = new Map(), base = (key) => c.items[key]?.rev ?? c.grav[key] ?? 0;
+  const med = (k, id, x, titel) => {
+    const key = noegle(k, id), r = c.items[key], data = ud(k, x), h = aftryk(data); if (c.vent[key] || c.fejl[key]?.h === h) return;
+    if (r && aftryk(r.data) === h) { c.her[key] = 1; return; }
+    if (r && !c.her[key] && (SLAGS[k]?.tid(x) || 0) <= (Date.parse(r.at) || 0)) return;   // en gammel udgave fra en anden enhed
+    out.set(key, { kind: k, id, title: tekst(titel, 200), data, base: base(key), h });
+  };
+  med("info", "info", f, f.name);
+  for (const { k, id } of egne(s, f)) { const x = DELES.includes(k) && iVaerktoej(s, k, id); if (x) med(k, id, x, SLAGS[k].titel(x) || SLAGS[k].navn); }
+  for (const [key, q] of Object.entries(c.koe)) out.set(key, { kind: q.kind, id: q.id, title: tekst(q.title, 200), base: base(key), ...(q.deleted ? { deleted: true } : { data: q.data, h: aftryk(q.data) }) });
+  return [...out.values()];
+}
+/** Pakker på højst 2,8 MB (Vercel tager 4,5 MB pr. kald). */
+export function pakker(L, max = 2.8e6) { const ud = []; let n = Infinity; for (const x of L) { const z = JSON.stringify(x.data || "").length * 1.1 + 300; if (n + z > max || ud.at(-1)?.length >= 100) { ud.push([]); n = 0; } ud.at(-1).push(x); n += z; } return ud; }
+
+/** Hent og send for ét projekt. → { nyt: rækker fra andre, roert: lagre, der skal gemmes } */
+export async function synkProjekt(s, f, { api, side = "", nyId, foerFil = async () => {} }) {
+  const roert = new Set(), nyt = [], c = boks(s, f), sti = `${P}/${f.delt.id}/items`, valg = { side, nyId, roert, nyt };
+  for (const [key, row] of Object.entries(c.vent)) { const [k] = key.split(":"); if (!aaben(s, k, String(row.id), side) || aftryk(ud(k, iVaerktoej(s, k, String(row.id)))) !== aftryk(c.items[key]?.data)) modtag(s, f, row, { ...valg, side: "" }); }
+  for (let runde = 0; runde < 4; runde++) {
+    for (let r = { more: true }; r.more;) {
+      r = await api(`${sti}?since=${c.seq}`);
+      Object.assign(c, { me: r.me, members: r.members, role: r.role });
+      if (f.delt.role !== r.role) { f.delt = { ...f.delt, role: r.role }; roert.add("folders"); }
+      for (const row of r.items) modtag(s, f, row, valg);
+      if (r.items.length) roert.add("delte");
+      c.seq = r.seq;
+    }
+    const L = aendret(s, f); if (!L.length) break;
+    for (const x of L) if (x.kind === "fil" && !x.deleted) { await foerFil(f, x.id); const k = iVaerktoej(s, "fil", x.id); if (k) { x.data = ud("fil", k); x.h = aftryk(x.data); } }
+    let igen = false;
+    for (const pk of pakker(L)) {
+      const res = (await api(sti, { method: "PUT", body: { items: pk.map(({ h, ...x }) => x) } })).results || [];
+      res.forEach((q, i) => {
+        const x = pk[i], key = noegle(x.kind, x.id); roert.add("delte");
+        if (q.conflict) { igen = true; return; }
+        if (q.error) { c.fejl[key] = { h: x.h, t: q.error }; delete c.koe[key]; return; }
+        delete c.fejl[key]; delete c.koe[key];
+        if (x.deleted) { delete c.items[key]; delete c.her[key]; if (q.rev) c.grav[key] = q.rev; return; }
+        c.items[key] = { kind: x.kind, id: x.id, title: x.title, data: x.data, rev: q.rev, by: c.me, af: c.items[key]?.af ?? c.me, at: new Date().toISOString() };
+        if (x.kind === "info" || taget(s, f, x.kind, x.id)) c.her[key] = 1;
+      });
+    }
+    if (!igen) break;
+  }
+  return { nyt: nyt.filter((r) => r.updated_by !== c.me), roert };
+}
+
+/** Sammenlign mapperne med serverens liste: nye projekter ind, mistede ud. Kaldes kun med et rigtigt svar fra serveren. */
+export function afstem(s, svar) {
+  const roert = new Set(), L = new Map((svar.projects || []).map((p) => [p.id, p])), tabt = [];
+  for (const f of [...(s.folders || [])]) {
+    if (!f.delt) continue; const p = L.get(f.delt.id);
+    if (p) { if (p.role !== f.delt.role || p.owner !== f.delt.ejer) { f.delt = { id: p.id, role: p.role, ejer: p.owner }; roert.add("folders"); } continue; }
+    slip(s, f, roert); tabt.push(f);
+  }
+  for (const p of L.values()) if (p.role !== "owner" && !(s.folders || []).some((f) => f.delt?.id === p.id)) {
+    s.folders = [{ id: `delt-${p.id}`, name: tekst(p.name, 60), createdAt: Date.now(), delt: { id: p.id, role: p.role, ejer: p.owner } }, ...(s.folders || [])]; roert.add("folders");
+  }
+  for (const id of Object.keys(s.delte || {})) if (!L.has(id)) { delete s.delte[id]; roert.add("delte"); }
+  return { roert, tabt };
+}
+/** Adgangen er væk. Ejeren beholder projektet som sit eget; hos de andre forsvinder projektet og det, de andre har lavet. */
+export function slip(s, f, roert = new Set()) {
+  const c = s.delte?.[f.delt.id], ejer = f.delt.role === "owner";
+  if (!ejer) {
+    for (const r of Object.values(c?.items || {})) { const S = SLAGS[r.kind]; if (S && r.af !== c.me && iVaerktoej(s, r.kind, r.id)) { S.saet(s, S.liste(s).filter((x) => x.id !== r.id)); roert.add(S.gem); } }
+    for (const [navn, L] of [["conversations", s.conversations], ["knowledge", s.knowledge], ["tasks", s.tasks]]) for (const x of L || []) if (x.folder === f.id) { x.folder = null; x.updatedAt = Date.now(); roert.add(navn); }
+    s.folders = s.folders.filter((x) => x !== f);
+  } else if (c) for (const r of Object.values(c.items || {})) {       // det, de andre lagde i, bliver hos ejeren
+    const S = SLAGS[r.kind]; if (!S || !r.data || iVaerktoej(s, r.kind, r.id)) continue;
+    S.saet(s, [S.mappe ? { ...r.data, id: r.id, folder: f.id, ...(r.kind === "fil" ? { kind: "file", category: "Projektfil" } : {}) } : r.data, ...S.liste(s)]); roert.add(S.gem);
+    if (!S.mappe) f.ting = [...(f.ting || []).filter((t) => t.id !== r.id), { k: r.kind, id: r.id, at: Date.now() }];
+  }
+  if (s.delte) delete s.delte[f.delt.id]; delete f.delt; roert.add("delte"); roert.add("folders");
+  return roert;
+}
+
+/** Ret eller opret noget, der ikke bor i et værktøj her (en andens opgave, en delt samtale). */
+export function iKoe(s, f, kind, id, title, data) { boks(s, f).koe[noegle(kind, id)] = { kind, id, title, data }; }
+
+export const kald = (api) => ({
+  liste: () => api(P), opret: (name) => api(P, { method: "POST", body: { name } }), stop: (id) => api(`${P}/${id}`, { method: "DELETE" }),
+  inviter: (id, email, role) => api(`${P}/${id}/members`, { method: "POST", body: { email, role } }),
+  rolle: (id, m, role) => api(`${P}/${id}/members/${m}`, { method: "PATCH", body: { role } }), fjern: (id, m) => api(`${P}/${id}/members/${m}`, { method: "DELETE" }),
+  ja: (id) => api(`${P}/${id}/accept`, { method: "POST" }), forlad: (id) => api(`${P}/${id}/leave`, { method: "POST" }),
+});
+
+// ---------------- Originale filer ----------------
+const DEL = 2_500_000;
+const b64 = (bytes) => { let t = ""; for (let i = 0; i < bytes.length; i += 32768) t += String.fromCharCode(...bytes.subarray(i, i + 32768)); return btoa(t); };
+export async function sendFil(api, blob, name, project_id = null) {
+  const r = await api(F, { method: "POST", body: { name, size: blob.size, project_id } });
+  for (let n = 0; n < r.parts; n++) await api(`${F}/${r.id}/parts/${n}`, { method: "PUT", body: { data: b64(new Uint8Array(await blob.slice(n * DEL, (n + 1) * DEL).arrayBuffer())) } });
+  return r.id;
+}
+export async function hentFil(api, id) {
+  const m = await api(`${F}/${encodeURIComponent(id)}`), dele = [];
+  for (let n = 0; n < m.parts; n++) dele.push(Uint8Array.from(atob((await api(`${F}/${encodeURIComponent(id)}/parts/${n}`)).data), (c) => c.charCodeAt(0)));
+  return new Blob(dele);
+}
+export const delFil = (api, id, project_id) => api(`${F}/${encodeURIComponent(id)}/share`, { method: "POST", body: { project_id } });
+export const sletFil = (api, id) => api(`${F}/${encodeURIComponent(id)}`, { method: "DELETE" });
