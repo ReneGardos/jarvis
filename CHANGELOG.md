@@ -1,5 +1,12 @@
 # Changelog
 
+## App v433 – Tegning: stykliste med opskæringsplan, og 3D åbner hurtigere
+- **Stykliste for komponenter** (Projekt → Skemaer → Stykliste, eller fra komponentens panel): hver del med antal, længde, bredde, tykkelse og materiale. Samlingerne er trukket fra, så målene kan saves efter.
+- **Opskæringsplan** på plader på 2440 × 1220 mm med savsnit, kantbånd og udnyttelse. Træ drejes ikke på tværs af årerne.
+- Beslag, hvidevarer og færdige dele tælles for hele huset. Hentes som CSV eller udskrives.
+- **3D åbner hurtigere**: delene samles før første billede, grafikprogrammerne gøres klar i baggrunden, og "rejs dig"-bevægelsen varer højst 2 sekunder.
+- Fotobilleder: valnød og eg i komponenter får årer som træ.
+
 ## App v432 – Tegningerne til byggeansøgningen er gået efter, ark for ark
 - **Samme højder overalt:** på vinkelhuse og huse med tilbygning viste snit, facader og ansøgning forskellige højder. Nu er de ens, og snittet lægges aldrig midt i en væg.
 - **Nyt ark A-02:** huset set mod skel med det skrå højdegrænseplan, arealer før og efter og regnestykket for bebyggelsesprocenten. Hele taget kontrolleres punkt for punkt.
