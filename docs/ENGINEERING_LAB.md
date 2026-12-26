@@ -23,6 +23,8 @@ Bygget 26. december 2026 ud fra René's masterprompt "JARVIS ENGINEERING LAB". B
 | `lab-modeller.js` | Skabeloner. Ny konstruktion = ny post i `SKABELONER` |
 | `lab-calc.js`, `lab-fem.js` | Beregningskort og rammeberegning (FEM, bjælkeelementer) |
 | `lab-skil.js` | Adskillelse, samlevejledning og kollision ud fra geometrien |
+| `lab-byg-selv.js` | Byg selv i træ: terrasse, carport, pergola, hegn, højbed, arbejdsbord. Flettes ind i `SKABELONER` |
+| `lab-produktion.js` | Målplan, skæreliste, opskæring på lagerlængder, indkøb, samletrin og delark for træ |
 | `lab-tegn.js` | Projektion med skjulte linjer, snit, mål, pasninger, ark, DXF, rapport |
 | `lab-eksport.js` | STEP, STL, OBJ, GLB, 3MF, CSV, Excel, ZIP |
 | `lab-projekt.js` | Versioner, fortryd, grene, status, projektfil |
@@ -56,6 +58,40 @@ Projekterne ligger i `state.lab` og synkroniseres som samlingen `lab`.
 
 Accepttest: gearkasse ✅ · gitterspær ✅ · løftebuk ✅ · produkt (kabinet) ✅ · garage 🟡 (via Tegning) · elektrisk kredsløb ⬜ (kun kabel- og LED-beregning).
 
+## Byg selv i træ (v458)
+
+Skriv fx "byg en terrasse på 4 x 6 m" eller "lav produktionstegninger til en carport på 3,6 x 6 m". Hvert stykke træ er en del med `trae: { b, h, L, snit }`,
+og komponenterne har en `gruppe`, som samletrinene (`s.trin`) peger på. Ud over de almindelige ark får konstruktionen:
+
+| Ark | Indhold |
+|---|---|
+| Målplan | Set ovenfra med centermål (`s.afsaet`, `s.kaeder`), krydsmål og opstalt med koter (`s.koter`) |
+| Skæreliste | Pos., antal, tværsnit, kaplængde og tilskæring |
+| Opskæring | Stykkerne lagt på lagerlængder (`LAGER`), længste først, 4 mm pr. savsnit |
+| Indkøb | Træ pr. lagerlængde og `s.beslag` |
+| Samletrin | Seks trin pr. ark; det nye i hvert trin er tegnet med fed streg |
+| Delark | Stykket lagt ned: mål til alle knæk, snitvinkler, tværsnit og detaljer af skrå ender og hak |
+
+Regler:
+- En ny konstruktion = en post i `BYG_SELV` og en linje i `BYG` og `KRAEVES` i `lab-vil.js`. Den skal bestå `bygselv.test.js`.
+- Træ over 5,4 m deles med `stykker()` ved en understøtning. Skrå og udskårne stykker laves med `profil()`, så kaplængden regnes af formen.
+- Beregningerne er bøjning og nedbøjning (DS/EN 1995-1-1). Skruer, beslag, fundamenter, vind og forankring er forslag eller advarsler – ikke beregnet.
+- Gamle skabeloner med træ (gitterspær) og frie modeller i træ får også skæreliste og opskæring; målene tages da fra delens yderste mål.
+- Carport kommer kun i Labs fra chatten, når der står skæreliste, produktionstegning eller lignende. Ellers tegner Tegning den som plan.
+
+### Hvad som helst (fri konstruktion)
+
+"lav produktionstegninger til en grill", "konstruer en robotarm": `vilFri` i `lab-vil.js` sender ønsket til Labs som `{ type: "fri", fri: true }`, og `friMedAI` lader AI'en beskrive delene (`FRI_PROMPT`).
+Der skal stå et ord fra `PRODUKTION` eller verbet konstruer/engineer. "Tegn/byg en grill" går stadig til 3D-værkstedet, og huse, rum og plantegninger til Tegning.
+- Delene kan have `gruppe` (trin i samlingen), og svaret kan have `beslag` (det, der købes færdigt). Begge renses i `rensFri`. Ens dele får én position.
+- `emneliste(s)` deler emnerne i træ, stang (rør, profiler, flad- og rundstål), plade og emne. `opskaering` lægger stang på `STAALLAGER` (6 m) og træ på `LAGER`.
+- `trinAf(s)`: konstruktionens egne trin, ellers grupperne i den rækkefølge, de står, ellers nedefra og op – højst 12 trin.
+- Eksempler til test: `lite/tests/fri_eksempler.json` (grill og robotarm). De er skrevet i hånden; et rigtigt AI-svar er ikke prøvet.
+- Robotarmen er dele, der kan fremstilles – ikke kinematik, motorvalg eller styring.
+
+Ikke bygget: skur og legehus som skelet, trapper, møbler med samlinger (tapper, dyvler), tagplader som dele, CSV af skærelisten.
+Ikke prøvet: rigtig telefon, og ingen tømrer har set tegningerne.
+
 ## Næste skridt: tung CAD-server
 
 3D-FEM (Gmsh + CalculiX), CFD, FCStd og frie boolske operationer kræver en maskine, der altid er tændt. Et arbejdsprogram med FreeCAD i en lukket
@@ -70,7 +106,7 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 
 ## Test
 
-`cd lite && node --test tests/lab.test.js` · `python lite/tests/lab_ui.py [mappe] [computer|ipad|telefon]` · CI: `lab_filer.py`.
+`cd lite && node --test tests/lab.test.js tests/bygselv.test.js` · `python lite/tests/lab_ui.py [mappe] [computer|ipad|telefon]` · CI: `lab_filer.py`. · `python lite/tests/bygselv_ui.py [mappe] [computer|telefon]` (køres også af `lab_ui.py`).
 
 ## Jarvis Labs (v454)
 
@@ -80,3 +116,12 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 - **FEM-grænser:** lineært elastisk, ét materiale, én del uden kontakt mellem dele. Træ, gummi og materialer uden E-modul i kilden afvises. For tynde dele afvises i stedet for at give et forkert tal. Skarpe indvendige hjørner giver spændinger, der vokser med finere net.
 - **Skitse til 3D:** `lab-form.js` (rensning, konturer, legeme) og `lab-skitse.js` (tegnefladen). Første form er omridset; resten er huller, lommer eller tårne. Former må ikke krydse hinanden eller kanten, fordi kernen ikke har boolske operationer. Skitsen gemmes kun, når den kan bygges.
 - **Ikke med:** skitse på skrå flader eller sider, geometriske bindinger, runding af vilkårlige 3D-kanter, kontakt- og bolteforspænding, udmattelse, ulineær beregning, CAM. Det er her, Fusion og SolidWorks stadig er foran.
+
+## Konstruktøren og rørføring (v457)
+
+- `lab-konstruktoer.js`: `konstruer` (plan → søgning → fakta → byg → `kontrol` → ret, højst 2 runder) og `slaaOp` (tal til en skabelon). Et tal kræver et citat, der står ordret i kilden (`staarI`). Kilder gives til AI'en som ubetroede data. Resultatet ligger i projektets `viden`.
+- `lab-roer.js`: `Streng` sætter led i forlængelse af hinanden, så AI'en ikke skal regne koordinater. `udstoedning` er skabelonen. `rensForm`/`formLegeme` er de avancerede former i en fri konstruktion.
+- `roerLegeme` i `lab-geo.js`: cylinder- og torusflader, eksakt rumfang, eget tætte net, bukkeliste i `L.buk`.
+- Ikke regnet for udstødning: tab i katalysator og potter, lyd, udslip, trykbølger, styrke og vibration. Portafstand og plads under bilen er skøn.
+- `lab-bibliotek.js`: `state.labBib` (synkroniseres). `find` genkender tingen på de bærende ord; `praecis` = brug direkte uden AI. Ellers er den gamle model udgangspunkt, og kilder under 180 dage bruges igen. Resultater under 50 point gemmes ikke.
+- Chat: `vilLab` giver `fri` for "byg/konstruer en …" og for ordene i `TEKNIK`. `IKKE` holder huse, apps, tekster, mad og figurer ude.
