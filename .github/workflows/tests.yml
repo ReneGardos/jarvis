@@ -43,9 +43,24 @@ jobs:
           pip install playwright==1.49.1
           python -m playwright install --with-deps chromium
       - name: Tegning (CAD) – telefon, iPad, delt skærm og computer med rigtig 3D (øer overlapper ikke, tegn væg, design i 3D, drejning)
-        run: python lite/tests/tegning_ui.py && python lite/tests/cadnav_ui.py && python lite/tests/vaegtyper_ui.py && python lite/tests/omgivelser_ui.py
+        run: python lite/tests/tegning_ui.py && python lite/tests/cadnav_ui.py && python lite/tests/vaegtyper_ui.py
       - name: Tegning – fra adresse, luftfoto, markering rettes ind og grunden som ark (telefon, iPad og computer)
         run: python lite/tests/luft_ui.py
+      - name: Tegning – upload af en plantegning (væggene vises straks, og vægge, døre og vinduer er målt på billedet)
+        run: python lite/tests/planbillede_ui.py
+  omgivelser-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25   # eget job, så tegning-ui ikke løber ind i sin grænse
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Playwright + Chromium
+        run: |
+          pip install playwright==1.49.1
+          python -m playwright install --with-deps chromium
+      - name: Tegning – omgivelser og nabohuse i 3D (telefon, iPad og computer)
+        run: python lite/tests/omgivelser_ui.py
   # Stemmen i Tegning: find sidste byggetegning, ret tegningen live, hop til sider og dele (falsk mikrofon)
   tale-tegning:
     runs-on: ubuntu-latest
