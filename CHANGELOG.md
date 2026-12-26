@@ -1,6 +1,6 @@
 # Changelog
 
-## App v442 – Design: egne materialer, nye idéer, udstyr, vurdering og designark
+## App v443 – Design: egne materialer, nye idéer, udstyr, vurdering og designark
 - **Forslag og facade** (Tegning → Design): ni designs tegnet på dit eget hus, flere materialer på samme hus, RAL-farver, sokkel, murstik, skodder, gesims og ønsker skrevet med ord.
 - **Nye idéer:** vælg fx Mørkt, Billigst eller Mindst vedligehold, lås det, du vil beholde, og få seks designs ad gangen.
 - **Udstyr på facaden:** felter mellem vinduer, altankasser, markiser, espalier, lamper, baldakin, husnummer, værn og bånd mellem etagerne. Ses på facader, i 3D og på fotobilleder.

@@ -470,6 +470,8 @@ body .cad-app.ws .ds-wrap .dp-felt input[type="text"] { padding: 0 12px; }
 .ws .pe-alle { display: flex; align-items: center; gap: 10px; min-height: 44px; font: 550 14px var(--ui); color: var(--text); } .ws .pe-alle input { width: 20px; height: 20px; margin: 0; }
 .ws .in-raad { margin: 10px 0; padding: 12px 14px; display: grid; gap: 4px; } .ws .in-raad span { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; } .ws .in-raad b { font-size: 15px; } .ws .in-raad p { margin: 0; font-size: 13px; line-height: 1.5; }
 .ws .in-h { margin: 16px 0 8px; font-size: 14px; }
+.ws .in-ret { flex-wrap: wrap; gap: 6px; margin: 8px 0; } .ws .in-ret [aria-pressed="true"] { outline: 2px solid var(--accent, #2f81f7); }
+.ws .in-retter { outline: 2px dashed var(--accent, #2f81f7); outline-offset: 2px; }
 /* 3D → Sted: omgivelser og udtryk (omgivelser-ui.js) */
 .ws .omg-menu { width: 330px; max-height: min(640px, calc(100cqh - 90px)); overflow-y: auto; overscroll-behavior: contain; align-content: start; }
 .ws .v3d-lay.omg { position: static; } .ws .v3d-lay.omg > .omg-menu { top: 50%; bottom: auto; transform: translateY(-50%); }
