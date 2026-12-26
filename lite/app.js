@@ -1,6 +1,6 @@
 // Jarvis Lite – app, navigation, chat, opgaver, viden, hukommelse og indstillinger.
 import { turnAgent } from "./agent-chat.js";
-import { md, hidePartialTable, nextReveal, daySeps, rowsToTsv, rowsToCsv } from "./md.js";
+import { md, hidePartialTable, nextReveal, daySeps, rowsToTsv, rowsToCsv, isLongText, TUNE, outline, wantsOutline } from "./md.js";
 import { docBudget, estTokens, isSmallTalk, needsActions, pickMaxTokens } from "./budget.js";
 import { CHECKPOINT_MS, clearInflight, markInflight, readInflight, recoverInterrupted, throttle } from "./chat-recover.js";
 import { applyServerTurns, createTurn } from "./chat-turns.js";
@@ -1077,6 +1077,8 @@ function renderChat() {
     ${!briefDone ? briefCardHTML() : ""}
     <div class="chat" id="chat" aria-live="polite"></div>
     <button class="to-bottom hidden" id="toBottom" type="button" aria-label="Rul til bunden">${ic("down", 18)}</button>
+    <button class="to-bottom ol-btn hidden" id="olBtn" type="button" aria-label="Oversigt over samtalen" aria-expanded="false">${ic("menu", 17)}</button>
+    <div class="ol-panel hidden" id="olPanel" role="dialog" aria-label="Oversigt over samtalen"></div>
     <form class="composer" id="composer">
       <div class="composer-box" id="composerBox">
         <div id="attach" class="attach-row"></div>
@@ -1122,6 +1124,28 @@ function renderChat() {
 
   chatUI = { draw: () => draw(), toBottom: (f) => toBottom(f), chat, conv };
   let drawnN = -1;
+  // Oversigt: hop mellem spørgsmål og gemte svar i en lang samtale
+  const olClose = () => { $("#olPanel")?.classList.add("hidden"); $("#olBtn")?.setAttribute("aria-expanded", "false"); };
+  const drawOutline = () => {
+    const btn = $("#olBtn"), panel = $("#olPanel"); if (!btn || !panel) return;
+    const items = outline(conv.messages), on = wantsOutline(items);
+    btn.classList.toggle("hidden", !on); if (!on) { olClose(); return; }
+    const pins = items.filter((x) => x.kind === "pin"), qs = items.filter((x) => x.kind === "q");
+    const row = (x) => `<button type="button" class="ol-item ${x.kind}" data-ol="${x.i}">${x.kind === "pin" ? ic("pushpin", 14) : ""}<span>${esc(x.text)}</span><small>${esc(fmtTime(x.ts))}</small></button>`;
+    panel.innerHTML = `<div class="ol-head"><b>Oversigt</b><button type="button" class="ol-x" data-olx aria-label="Luk oversigten">${ic("close", 16)}</button></div>
+      ${pins.length ? `<div class="ol-sec">Gemte svar</div>${pins.map(row).join("")}` : ""}
+      <div class="ol-sec">Dine spørgsmål · ${qs.length}</div>${qs.map(row).join("")}`;
+  };
+  if (renderChat._ol) document.removeEventListener("chat-outline", renderChat._ol);
+  renderChat._ol = () => { if ($("#olBtn")) drawOutline(); }; document.addEventListener("chat-outline", renderChat._ol);
+  $("#olBtn").onclick = () => { const p = $("#olPanel"), open = p.classList.toggle("hidden") === false; $("#olBtn").setAttribute("aria-expanded", String(open)); if (open) p.querySelector(".ol-item:last-child")?.scrollIntoView({ block: "nearest" }); };
+  $("#olPanel").onclick = (e) => {
+    if (e.target.closest("[data-olx]")) return olClose();
+    const b = e.target.closest("[data-ol]"); if (!b) return;
+    const el = chat.querySelector(`[data-mi="${b.dataset.ol}"]`); olClose(); if (!el) return;
+    stick = false; el.classList.add("found"); setTimeout(() => el.classList.remove("found"), 2600);
+    window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + scrollY - 90), behavior: "smooth" });
+  };
   const draw = () => {
     if (conv.messages.length) { chat.innerHTML = ""; }
     else {
@@ -1147,9 +1171,10 @@ function renderChat() {
     const before = drawnN;
     const seps = daySeps(conv.messages);
     conv.messages.forEach((m, i) => { if (seps.has(i)) { const d = chat.appendChild(document.createElement("div")); d.className = "day-sep"; d.setAttribute("role", "separator"); d.textContent = seps.get(i); }
-      const el = chat.appendChild(bubble(m, i, conv)); if (before < 0 || i < before) el.classList?.add("still"); });
+      const el = chat.appendChild(bubble(m, i, conv)); if (el.dataset) el.dataset.mi = i; if (before < 0 || i < before) el.classList?.add("still"); });
     drawnN = conv.messages.length;
     markWideTables(chat);
+    drawOutline();
     $("#heroLoad")?.addEventListener("click", quickLoad);
   };
   draw();
@@ -1624,6 +1649,12 @@ function renderChat() {
   }, 3000);
 }
 let scrollDiagAt = 0;
+// Hent en kodeblok som fil
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-dlcode]"); if (!b) return;
+  const code = b.closest(".codeblock")?.querySelector("code")?.textContent || "";
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([code], { type: "text/plain;charset=utf-8" })); a.download = b.dataset.dlcode || "kode.txt"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+});
 // Kopiér-knap på kodeblokke (alle steder, hvor markdown vises)
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-copycode]"); if (!b) return;
@@ -1783,6 +1814,12 @@ function bubble(m, i, conv) {
       + `<span class="utext"></span>`
       + (canEdit ? `<button class="msg-edit" data-uedit type="button" aria-label="Redigér beskeden">${ic("edit", 13)} Redigér</button>` : "");
     el.querySelector(".utext").textContent = guidedLabel(m.content) || m.content;
+    if (isLongText(guidedLabel(m.content) || m.content)) {             // lang indsat tekst foldes sammen, så samtalen er til at overskue
+      const ut = el.querySelector(".utext"); ut.classList.add("clamp");
+      const more = document.createElement("button"); more.type = "button"; more.className = "umore"; more.textContent = "Vis hele beskeden"; more.setAttribute("aria-expanded", "false");
+      more.addEventListener("click", () => { const open = ut.classList.toggle("clamp") === false; more.textContent = open ? "Vis mindre" : "Vis hele beskeden"; more.setAttribute("aria-expanded", String(open)); });
+      ut.after(more);
+    }
     el.querySelector("[data-uedit]")?.addEventListener("click", () => {
       if (!$("#input")) return;
       const after = conv.messages.length - i - 1;
@@ -1823,10 +1860,12 @@ function bubble(m, i, conv) {
       <button data-copy type="button" title="Kopiér" aria-label="Kopiér">${ic("copy", 15)}</button>
       ${last && !m.instant ? `<button data-regen type="button" title="Nyt svar" aria-label="Nyt svar">${ic("refresh", 15)}</button>` : ""}
       <button data-speak type="button" title="Læs op" aria-label="Læs op">${ic("volume", 15)}</button>
+      <button data-keep type="button" title="${m.pin ? "Fjern fra gemte svar" : "Gem svaret – find det igen i oversigten"}" aria-label="Gem svaret" aria-pressed="${m.pin ? "true" : "false"}" class="${m.pin ? "on" : ""}">${ic("pushpin", 15)}</button>
       <button data-good type="button" title="Godt svar – gem som eksempel" aria-label="Godt svar" class="${m.rating === 1 ? "on" : ""}">${ic("thumb", 15)}</button>
       <button data-fix type="button" title="Ret svaret – Jarvis lærer af det" aria-label="Ret svar">${ic("edit", 15)}</button>
       <button data-doc type="button" title="Åbn som dokument">${ic("book", 15)}<span>Dokument</span></button>
       <button data-pdf type="button" title="Gem som PDF">${ic("file", 15)}<span>PDF</span></button>
+      ${last && !m.instant && !m.error ? `<button data-tune type="button" title="Tilpas svaret: kortere, uddyb, enklere …" aria-label="Tilpas svaret" aria-expanded="false">${ic("spark", 15)}<span>Tilpas</span></button>` : ""}
       ${navigator.share ? `<button data-share type="button" title="Del svaret" aria-label="Del">${ic("send", 15)}<span>Del</span></button>` : ""}
     </div>` : ""}
     ${last && !live && m.forslag?.length && m.done ? `<div class="followups">${m.forslag.map((f) => `<button class="starter" data-follow="${esc(f)}" type="button">${esc(f)}</button>`).join("")}</div>` : ""}`;
@@ -1853,6 +1892,14 @@ function bubble(m, i, conv) {
     if (ap) { ap.disabled = true; ap.textContent = "Arbejder…"; runCtl(m, +ap.dataset.apply, actions, el, conv); }
     const fu = e.target.closest("[data-follow]");
     if (fu) fire(el, "follow", i, { text: fu.dataset.follow });
+    const kp = e.target.closest("[data-keep]");
+    if (kp) { m.pin = !m.pin; if (!m.pin) delete m.pin; save("conversations"); kp.classList.toggle("on", !!m.pin); kp.setAttribute("aria-pressed", String(!!m.pin)); toast(m.pin ? "Gemt – find det under oversigten" : "Fjernet fra gemte svar"); document.dispatchEvent(new CustomEvent("chat-outline")); }
+    const tn = e.target.closest("[data-tune]");
+    if (tn) {                                                          // "Tilpas": kortere, uddyb, enklere …
+      let row = el.querySelector(".tune");
+      if (row) row.remove(); else { row = document.createElement("div"); row.className = "tune"; row.innerHTML = TUNE.map(([k, t]) => `<button class="tune-chip" data-follow="${esc(t)}" type="button">${esc(k)}</button>`).join(""); el.querySelector(".meta").after(row); if (last) try { chatUI.toBottom(true); } catch {} }
+      tn.setAttribute("aria-expanded", String(!!el.querySelector(".tune")));
+    }
     if (e.target.closest("[data-retry]")) fire(el, "retry", i);
     if (e.target.closest("[data-regen]")) fire(el, "regen", i);
     const vk = e.target.closest("[data-vk]");
