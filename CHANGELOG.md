@@ -1,5 +1,10 @@
 # Changelog
 
+## App v464 – Jarvis Labs: store ting modul for modul, og ting, der bevæger sig
+- **Moduler:** har en ting mange dele, deler Jarvis den op og bygger ét modul ad gangen i samme koordinatsystem. Det giver plads til op til 160 dele i stedet for 60. Er noget galt, bygges kun det modul om, som fejlen handler om.
+- **Bevægelse:** hjul, rotorer, aksler og vinger i Jarvis' egne konstruktioner kan dreje. Tryk på Kør i 3D.
+- En del, der hænger i luften, bliver altid rettet eller nævnt; før kunne én enkelt slippe igennem.
+
 ## App v463 – Jarvis Labs: Jarvis ser på det, han har bygget
 - **Ser efter:** når Jarvis har bygget en ting, tegner han den fra fire sider, ser på billedet og vurderer, om den ligner. Gør den ikke, retter han og ser igen, højst tre gange. Vurderingen står i fanen Viden.
 - **Gør den bedre:** en knap i Viden, der lader Jarvis arbejde videre på modellen med det, han selv fandt forkert. Det bliver en ny revision, som kan fortrydes.
