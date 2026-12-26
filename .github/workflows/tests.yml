@@ -258,7 +258,7 @@ jobs:
         run: python lite/tests/layout_audit.py
   backend:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:16
@@ -281,7 +281,7 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/jarvis_test
         run: python -m pytest -q -rs -o faulthandler_timeout=240
-        timeout-minutes: 12
+        timeout-minutes: 20      # suiten tager 11-13 minutter på en travl maskine
       - name: Jarvis til Mac (autopilot, tilladelser, handlinger – uden Mac)
         working-directory: mac
         run: python -m pytest -q tests && bash -n get.sh && bash -n get-linux.sh && bash -n install.sh && bash -n hub.sh && for f in server/*.sh; do bash -n "$f"; done
