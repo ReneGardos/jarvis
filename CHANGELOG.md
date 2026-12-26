@@ -19,7 +19,6 @@
 - Juridisk hjælp, Svindeltjek og Firmatjek svarer som den personlige assistent (ikke bygningskonstruktøren), og chatten viser dem med deres eget ikon.
 - **Rettet:** et tryk i menuen lige efter opstart kunne fejle med "U.tab is not a function" (projekter var ikke klar endnu).
 - Tests: `tests/tjek-smart.test.js`, `tests/trader-next.test.js` og browsertesten `tjek_smart_ui.py` (telefon og computer, i CI).
-- Tests: `tests/tjek-smart.test.js` og browsertesten `tjek_smart_ui.py` (telefon og computer, i CI).
 ## App v459 – Tegning: nabohusene rejser sig på luftfotoet
 - **Nabohuse i 3D:** vælg Sted → Luftfoto, så står naboernes huse om dit hus med det rigtige omrids. Tagfarven måles på fotoet; højde og tagform er et skøn, når kortet ikke kender dem.
 - **Skygger fra naboen** tæller med i soltimer og ses i 3D.
