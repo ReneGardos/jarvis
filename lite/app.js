@@ -171,6 +171,7 @@ import * as SketchUI from "./sketch-ui.js";
 import { wantsBoard } from "./bord.js";
 import { maalKind } from "./maal.js";
 import { findObjekt, objektFraTekst } from "./objekt.js";
+import { manglerNavne, vilLab } from "./lab-vil.js";
 import { wish } from "./say.js";
 import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
 import { renderWeb } from "./web-ui.js";
@@ -213,6 +214,7 @@ const RENDER = { images: () => renderImages(view()), animationer: () => onPage(i
   system: () => onPage(import("./system-ui.js"), (S) => S.renderSystem(view(), { go })),
   infrastruktur: () => onPage(import("./infra-home.js"), (I) => I.renderInfra(view(), { go })),
   command: () => onPage(import("./command-ui.js"), (C) => C.renderCommand(view(), { go })),
+  lab: () => { const ind = go._lab; go._lab = null; return onPage(import("./lab-ui.js"), (Lb) => Lb.renderLab(view(), { go, ind })); },
   marketing: () => { const where = go._mk; go._mk = null; return onPage(import("./marketing-ui.js"), (Mk) => Mk.renderMarketing(view(), { go, where })); },
   forbindelser: () => onPage(Promise.all([import("./connections-ui.js"), import("./forbind-ui.js")]), ([C, FB]) => { view().innerHTML = `<h2>Forbindelser</h2>${FB.guideCardHTML()}<div id="connSlot"></div>
     <div class="card conn-more"><h3 style="margin-top:0">Flere forbindelser</h3>
@@ -237,7 +239,7 @@ export function go(t) {
   if (!RENDER[t] && t !== "chat" && (GUIDED[t] || /^[a-z0-9]+$/.test(t)) && typeof openTool === "function" && !go._inTool) { go._inTool = true; try { return openTool(t); } finally { go._inTool = false; } }
   tab = t;
   document.body.dataset.tab = t;
-  const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "indbakke", "status", "forbind", "tasks", "more", "tegning", "bolig", "ejendomme", "invest", "print3d", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev", "marketing", "animationer", "laerred", "skriv", "grafik", "forbindelser", "job", "telefon", "intel", "teknik", "images", "enheder"].includes(t) ? "menu" : t;
+  const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "indbakke", "status", "forbind", "tasks", "more", "tegning", "lab", "bolig", "ejendomme", "invest", "print3d", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev", "marketing", "animationer", "laerred", "skriv", "grafik", "forbindelser", "job", "telefon", "intel", "teknik", "images", "enheder"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   // Hver side får sit eget, friske #view. Den forrige side mister dermed sin plads på skærmen (isConnected = false),
   // så dens tidsstyrede opdateringer stopper og ikke tegner sig selv oven på den nye side (Live hoppede ellers tilbage).
@@ -353,7 +355,7 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["dag", "bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "marketing", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "telefon", "intel", "teknik", "images", "enheder"];
+const VIEW_TOOLS = ["dag", "bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "marketing", "lab", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "telefon", "intel", "teknik", "images", "enheder"];
 const OWNER_ONLY = ["more", "users", "bills", "company"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
@@ -377,6 +379,8 @@ export const ASK_TOOLS = { venter: "Hvad venter på mig", leads: "Find kunder: "
   lovopslag: "Hvad siger loven om: ", aftaletjek: "Gennemgå aftalen (vedhæft den med +): ", klagebrev: "Skriv en klage til: ", minesager: "Vis mine juridiske sager",
   skycomputer: "Brug skycomputeren til at: ", hjemmet: "Vis hjemmet: kameraer, døre og alarm" };
 function openTool(id) {
+  // Teknik har sin egen del i menuen: tre indgange til samme side
+  if (/^teknik(fejl|viden)?$/.test(id)) return import("./teknik-ui.js").then((Tk) => { Tk.openTeknik("home", 0, id.slice(6)); go("teknik"); });
   const sa = serverAccess(id);   // logget ind: ejerens valg for brugeren afgør
   if (sa === false) return toast("Du har ikke adgang til denne del. Spørg ejeren.");
   if (ASK_TOOLS[id]) { if (sa === undefined && !canTool(id)) return toast("Du har ikke adgang til denne funktion"); document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: ASK_TOOLS[id] })); return; }
@@ -627,6 +631,11 @@ const genOpts = (bot, { onToken, onThink, max_tokens = 4096 }) => ({
   onMeta: (meta) => { if (meta.switched === "local") { toast("Gratis-AI'en er optaget – skifter til din egen server"); return; } bot.finish = meta.finish; if (meta.model) bot.model = meta.model; },
 });
 /** Et rum, en lejlighed eller en lille bygning ud fra en sætning → et nyt projekt i Tegning. Den tegning, man havde åben, ligger stadig under Projekter. */
+/** "Design en gearkasse på 3 kW" → Engineering Lab. Giver svaret til samtalen, eller null, hvis det ikke er en opgave til laboratoriet. */
+export function tilLab(text) {
+  const v = vilLab(text); if (!v || serverAccess("lab") === false) return null; go._lab = { ...v, tekst: text }; if (v.aabn) return { tekst: "Engineering Lab er åbent." };
+  const m = manglerNavne(v.type, v.param); return { tekst: m.length ? `Jeg har åbnet Engineering Lab. Jeg mangler ${m.join(", ").replace(/, ([^,]*)$/, " og $1")} – felterne er udfyldt med et forslag, du kan rette.` : "Jeg har konstrueret den i Engineering Lab med 3D-model, tegninger, beregninger og stykliste. Tallene er foreløbige og skal kontrolleres af en fagperson, før noget bygges." };
+}
 export async function tegnObjekt(text) {
   const r = await objektFraTekst(text); if (!r) throw new Error("Det forstod jeg ikke som noget, der skal tegnes.");
   state.settings.cadModel = r.m; state.settings.cadProjectId = null; state.settings.cadPane = "plan"; save("settings");
@@ -1398,6 +1407,9 @@ function renderChat() {
     // Handler beskeden om en plantegning, der er sendt som billede i samtalen, gælder billedet – ikke adressen fra tidligere og ikke lærredet
     const omPlan = !img && !files.length && !!IH.planFromEarlier(conv.messages, text);
     let caseAsk = !img && !files.length && !omPlan ? detectCaseIntent(text) : null;
+    // "Design en gearkasse på 3 kW", "konstruer en løftebuk til 1 ton" → Engineering Lab, uden AI
+    const lab = !caseAsk && !omPlan && !img && !files.length ? tilLab(wish(text)) : null;
+    if (lab) { input.value = ""; grow(); conv.messages.push({ role: "user", content: text, ts: Date.now() }, { role: "assistant", content: lab.tekst, ts: Date.now(), instant: true, done: true }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50); save("conversations"); return go("lab"); }
     // "Tegn et badeværelse på 2,4 x 2,5 m", "tegn en lejlighed på 75 m²", "lav et skur på 3 x 4 m" → Tegning, i de rigtige mål og uden AI
     if (!caseAsk && !omPlan && !img && !files.length && findObjekt(wish(text)) && /^\s*(?:kan|vil|må|jeg|prøv|hey|jarvis|så|nu|tegn|lav|design|byg|opret|skits|konstru|start)/i.test(text)) {
       input.value = ""; grow();
@@ -2473,7 +2485,7 @@ document.addEventListener("click", (e) => {
   const qs = new URLSearchParams(location.search);
   const shared = [qs.get("share_text"), qs.get("share_url")].filter(Boolean).join("\n").trim();
   const wantsVoice = !/[#?&]bolig=/.test(location.hash + location.search) && /voice/i.test(location.hash + location.search);
-  const hashView = (location.hash.match(/^#(marketing|reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|telefon|chat|agents|apps|company|forbind|status|indbakke|invest|infrastruktur)$/) || [])[1]
+  const hashView = (location.hash.match(/^#(marketing|lab|reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|telefon|chat|agents|apps|company|forbind|status|indbakke|invest|infrastruktur)$/) || [])[1]
     || (PREVIEW && RENDER[location.hash.slice(1)] ? location.hash.slice(1) : undefined);
   // Bolig: ?bolig=… (bogmærket/iPhone-genvejen på Boligsiden, Boliga m.fl.) eller delt tekst der ligner en boligannonce → boliganalyse i chatten
   // Bogmærket sender siden i #bolig=… (kommer ikke med til serveren, så lange søgesider ikke afvises som "414 URI Too Long"); ?bolig= virker stadig for gamle bogmærker

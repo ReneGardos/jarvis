@@ -1,0 +1,69 @@
+# Engineering Lab
+
+Selvstændig ingeniørafdeling i Jarvis (menu → Byggeri og bolig → Engineering Lab, eller skriv/sig fx "design en gearkasse på 3 kW").
+Bygget 26. december 2026 ud fra René's masterprompt "JARVIS ENGINEERING LAB". Backup af main før arbejdet: `backup/foer-engineering-lab-2026-12-25`.
+
+## Beslutninger (fase 1)
+
+- **Geometrien regnes på enheden** af en egen kerne (`lab-geo.js`). Appen er uden byggetrin, skal virke på telefon og koste nul kroner i drift,
+  og serveren (Vercel) kan ikke rumme FreeCAD/OpenCascade. Kernen laver rigtige B-rep-legemer med eksakte flader, ikke net.
+- **OpenCascade er kontrollanten:** `lab_filer.py` læser alle STEP-filer i CI og kontrollerer gyldighed, rumfang og placering.
+- **Huse, garager og værksteder** bliver i Tegning, som allerede har planer, facader, snit, BIM og BR18. Lab sender dem derhen.
+- **Tal kommer aldrig fra sprogmodellen.** AI må foreslå former og parametre; de renses til kendte værdier, og koden regner.
+
+## Filer
+
+| Fil | Ansvar |
+|---|---|
+| `lab-vil.js` | Genkender opgaven i chat og tale (lille, hentes ved opstart) |
+| `lab-ord.js` | Ret med ord, specialister, prompts, rensning af AI-svar |
+| `lab-geo.js` | Kernen: lag- og drejelegemer, tværhuller, net, kanter, punkt-i-materiale |
+| `lab-dele.js` | Normdele: lejer, skruer, bolte, kiler, tætninger, IPE/HEB, tandhjul |
+| `lab-mat.js` | Materialer med kilde. Mangler et tal, står der "ikke oplyst" |
+| `lab-modeller.js` | Skabeloner. Ny konstruktion = ny post i `SKABELONER` |
+| `lab-calc.js`, `lab-fem.js` | Beregningskort og rammeberegning (FEM, bjælkeelementer) |
+| `lab-skil.js` | Adskillelse, samlevejledning og kollision ud fra geometrien |
+| `lab-tegn.js` | Projektion med skjulte linjer, snit, mål, pasninger, ark, DXF, rapport |
+| `lab-eksport.js` | STEP, STL, OBJ, GLB, 3MF, CSV, Excel, ZIP |
+| `lab-projekt.js` | Versioner, fortryd, grene, status, projektfil |
+| `lab-view.js`, `lab-ui.js`, `lab.css` | 3D-værksted og side |
+
+Projekterne ligger i `state.lab` og synkroniseres som samlingen `lab`.
+
+## Status mod masterprompten
+
+✅ virker og er testet · 🟡 delvist · ⬜ ikke bygget
+
+| Fase | Status | Indhold og mangler |
+|---|---|---|
+| 1 Gennemgang og plan | ✅ | Dette dokument |
+| 2 Navigation, oversigt, projekter | ✅ | 14 sektioner i ét fælles layout |
+| 3 CAD-kerne, parametrisk | 🟡 | Lag, drejning, tværhuller, faser, samlinger, regenerering. ⬜ frie skitser med bindinger, vilkårlige boolske operationer, runding af vilkårlige kanter, FreeCAD-fil (FCStd) |
+| 4 3D-værksted | ✅ | Drej, zoom, flyt, vælg, skjul, farve, snit, afstand, vinkel, hologram/CAD, tre opstillinger. ⬜ WebGPU, frit flytbare paneler, materialeskift pr. del |
+| 5 Eksploderet | ✅ | Automatisk rækkefølge og retning, tidslinje, manuel flyt/drej/lås, gemte opstillinger, numre, stykliste, vejledning |
+| 6 Tegninger | 🟡 | A0–A4, fire visninger, snit, isometri, eksploderet, delark, mål, pasninger, revisioner, PDF/DXF/SVG. ⬜ form- og positionstolerancer (GD&T), detaljeudsnit, egne mål tegnet i hånden, el-diagrammer |
+| 7 Beregninger | ✅ | Gear, aksler, lejer, kiler, stålbjælker, søjler, træ, 8 frie beregnere |
+| 8 Specialister | 🟡 | 8 roller med projektets tal som fakta. ⬜ de arbejder ikke selvstændigt sammen om en opgave |
+| 9 Simulering | 🟡 | 2D-ramme (lineær), gearing i bevægelse, kollision. ⬜ 3D-FEM, CFD, termisk, vibration |
+| 10 Bygninger | 🟡 | Tegning (findes) + gitterspær med sne. ⬜ vindlast, fundament og stabilitet |
+| 11 Research og hukommelse | 🟡 | Research går til chatten; noter, versioner og grene. ⬜ CAD-import, Qdrant |
+| 12 Enheder | 🟡 | Testet i browser på telefon-, iPad- og computerstørrelse. ⬜ rigtige enheder |
+| 13 Integrationstest | 🟡 | Se nedenfor |
+
+Accepttest: gearkasse ✅ · gitterspær ✅ · løftebuk ✅ · produkt (kabinet) ✅ · garage 🟡 (via Tegning) · elektrisk kredsløb ⬜ (kun kabel- og LED-beregning).
+
+## Næste skridt: tung CAD-server
+
+3D-FEM (Gmsh + CalculiX), CFD, FCStd og frie boolske operationer kræver en maskine, der altid er tændt. Et arbejdsprogram med FreeCAD i en lukket
+container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resultatet. Det er ikke påbegyndt, fordi der ikke er en server til det.
+
+## Regler for videre arbejde
+
+- Nye normdele og materialer skal have kilde. Er et tal usikkert, så skriv `null`.
+- En ny skabelon skal bestå `lab.test.js`: lukkede dele, ingen kollision, kan samles, tilfældige mål.
+- Statusserne "verificeret" og "godkendt" må kun sættes af et menneske med navn.
+- Gevind er vist som glatte cylindre i nominel diameter.
+
+## Test
+
+`cd lite && node --test tests/lab.test.js` · `python lite/tests/lab_ui.py [mappe] [computer|ipad|telefon]` · CI: `lab_filer.py`.

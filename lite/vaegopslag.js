@@ -1,5 +1,6 @@
 // Vægopslag (interior elevations): hver væg i et rum set lige på indefra, i mål – med fliser, døre, vinduer, inventar og målkæder.
 // Rene funktioner. u løber mod højre på tegningen, som man ser væggen, når man står inde i rummet.
+import { frontDele } from "./familier.js";
 import { CATALOG } from "./cad-items.js";
 import { finishOf } from "./finishes.js";
 
@@ -20,7 +21,7 @@ export function opslag(m, r, side) {
   for (const t of m.items || []) {
     if (t.x < B.x0 || t.x > B.x1 || t.y < B.y0 || t.y > B.y1 || /taeppe|pendel|loftslem/.test(t.type)) continue; const c = CATALOG[t.type]; if (!c) continue;
     const q = (t.rot || 0) % 180 === 90, w = q ? t.d : t.w, d = q ? t.w : t.d, x0 = t.x - w / 2, x1 = t.x + w / 2, y0 = t.y - d / 2, y1 = t.y + d / 2, afs = side === "n" ? B.y1 - y1 : side === "s" ? y0 - B.y0 : side === "e" ? B.x1 - x1 : x0 - B.x0; if (afs > 200) continue;
-    const u = [U(x0, y0), U(x1, y1)].sort((a, b) => a - b), z0 = t.z || 0; ting.push({ id: t.id, u0: u[0], u1: u[1], z0, z1: z0 + (t.h || c.h), type: t.type, navn: t.navn || c.navn, front: RYG[(((t.rot || 0) % 360) + 360) % 360] === side });
+    const u = [U(x0, y0), U(x1, y1)].sort((a, b) => a - b), z0 = t.z || 0; ting.push({ fam: t.fam ? t : null, id: t.id, u0: u[0], u1: u[1], z0, z1: z0 + (t.h || c.h), type: t.type, navn: t.navn || c.navn, front: RYG[(((t.rot || 0) % 360) + 360) % 360] === side });
   }
   return { side, bredde: Math.round(W), hoejde: hoejde || H, aabninger: aabninger.sort((a, b) => a.u0 - b.u0), ting: ting.sort((a, b) => a.u0 - b.u0), mod: VEND[side] };
 }
@@ -48,7 +49,7 @@ export function opslagSVG(m, r, side, { titel = "" } = {}) {
   P.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="${hex(V.farve)}"/>`);
   if (fp) { const l = []; for (let k = 0; k < fp.raekker; k++) l.push(`M0 ${H - k * V.h}H${W}`); for (let k = 0; k < fp.raekker; k++) { const f = V.forbandt && k % 2 ? V.b / 2 : 0, y1 = H - k * V.h, y0 = Math.max(0, y1 - V.h); for (let u = fp.start + f; u < W; u += V.b) if (u > 1) l.push(`M${u.toFixed(0)} ${y0}V${y1}`); } P.push(`<path d="${l.join("")}" stroke="${hex(V.fuge)}" stroke-width="5" fill="none"/>`); }
   for (const a of o.aabninger) { const y = H - a.z1, w = a.u1 - a.u0, h = a.z1 - a.z0; P.push(a.open ? `<rect x="${a.u0}" y="${y}" width="${w}" height="${h}" fill="#fff" stroke="#1b1d21" stroke-width="10" stroke-dasharray="60 40"/>` : a.type === "door" ? `<rect x="${a.u0}" y="${y}" width="${w}" height="${h}" fill="#ece8df" stroke="#1b1d21" stroke-width="14"/><circle cx="${a.u1 - 90}" cy="${H - 1000}" r="22" fill="#1b1d21"/>` : `<rect x="${a.u0}" y="${y}" width="${w}" height="${h}" fill="#d5e8f5" stroke="#1b1d21" stroke-width="14"/><path d="M${a.u0 + 45} ${y + 45}h${w - 90}v${h - 90}h${90 - w}z" fill="none" stroke="#1b1d21" stroke-width="7"/>`); }
-  for (const t of o.ting) { const x = t.u0, w = t.u1 - t.u0, y = H - t.z1, h = t.z1 - t.z0, f = t.front && FRONT[t.type]; P.push(`<g fill="#fff" fill-opacity=".92" stroke="#1b1d21" stroke-width="9">${f ? f(x, y, w, h, H - t.z0) : `<rect x="${x}" y="${y}" width="${w}" height="${h}"${t.front ? "" : ' stroke-dasharray="40 25"'}/>`}</g>`); }
+  for (const t of o.ting) { const x = t.u0, w = t.u1 - t.u0, y = H - t.z1, h = t.z1 - t.z0, f = t.front && FRONT[t.type]; P.push(`<g fill="#fff" fill-opacity=".92" stroke="#1b1d21" stroke-width="9">${t.front && t.fam ? frontDele(t.fam).map((q) => `<rect x="${x + q.x}" y="${H - t.z0 - q.z - q.h}" width="${q.w}" height="${q.h}"/>`).join("") : f ? f(x, y, w, h, H - t.z0) : `<rect x="${x}" y="${y}" width="${w}" height="${h}"${t.front ? "" : ' stroke-dasharray="40 25"'}/>`}</g>`); }
   P.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="none" stroke="#111" stroke-width="22"/><line x1="-120" y1="${H}" x2="${W + 120}" y2="${H}" stroke="#111" stroke-width="34"/>`);
   // målkæder: nederst åbninger + inventar, derunder hele væggen; til venstre højder
   const fs = 105, dim = (a, b, y) => (b - a < 15 ? "" : `<path d="M${a} ${y}H${b}M${a} ${y - 45}v90M${b} ${y - 45}v90" stroke="#333" stroke-width="7"/><text x="${(a + b) / 2}" y="${y - 32}" font-size="${b - a < 260 ? fs * 0.72 : fs}" text-anchor="middle" fill="#111">${Math.round(b - a)}</text>`);
