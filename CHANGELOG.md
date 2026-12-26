@@ -1,5 +1,13 @@
 # Changelog
 
+## App v431 – Tegning: vælg stedet om huset, og tegn som en arkitekt
+- **Sted (ny knap i 3D):** vælg omgivelserne: Have, Luftfoto eller Frit. Luftfotoet lægges på jorden i rigtig størrelse, og træer sættes ind som et skøn.
+- **Kun grunden:** huset vises på sin egen udskårne grund, skåret efter skellet.
+- **Frit:** færdige steder (have, skov, mark, villavej, by og kyst), eller sæt selv træer, hæk, vej, sø, nabohuse, biler og personer ind. Tryk for at vælge, træk for at flytte.
+- **Tegningens udtryk:** Virkelig, Arkitektmodel i hvidt eller Streg med blyant og let farve.
+- **Dybde i materialerne:** fuger, tagsten, brædder og gulve har relief, og solen skinner ind gennem ruderne.
+- **Rettet:** de bløde skygger i 3D var blevet hårde, efter at 3D blev gjort hurtigere.
+
 ## App v430 – Tegning: hurtigere 3D, og bestil komponenter med ord
 - **Hurtigere 3D:** samme billede med cirka en femtedel af tegnekaldene (1.488 → 262 pr. billede på et testhus), og skyggerne regnes kun om, når noget er ændret.
 - **Bestil med ord eller tale, uden AI:** "sæt et skab på 120 cm med 3 låger ind i entréen", "sæt en reol på hele væggen i stuen", "sæt to kommoder ind i værelset". Jarvis finder selv en plads, der ikke spærrer for døre og vinduer – og siger til, hvis der ikke er plads.
