@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="da">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="robots" content="noindex" />
+  <title>Jarvis på fjernsynet</title>
+  <link rel="icon" href="icons/icon-192.png" />
+  <style>
+    :root { color-scheme: dark; --bg: #0b0d12; --panel: #161a23; --line: rgba(255, 255, 255, .12); --text: #e9ecf2; --muted: #98a1b2; --accent: #52c2e8; --bad: #f06b7e; }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body { background: radial-gradient(1200px 700px at 70% -10%, #16233a 0, var(--bg) 60%); color: var(--text); font: 400 clamp(16px, 1.5vw, 26px)/1.45 Geist, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      display: grid; place-items: center; padding: 4vmin; }
+    main { width: min(1500px, 100%); display: grid; grid-template-columns: 1.25fr .75fr; gap: 5vmin; align-items: center; }
+    h1 { font-size: clamp(26px, 3.1vw, 58px); line-height: 1.1; margin: 0 0 .5em; font-weight: 650; letter-spacing: -.01em; }
+    ol { margin: 0; padding: 0; list-style: none; counter-reset: n; display: grid; gap: .9em; }
+    li { counter-increment: n; display: grid; grid-template-columns: 2.2em 1fr; align-items: start; color: #c3c9d4; }
+    li::before { content: counter(n); width: 1.7em; height: 1.7em; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; color: var(--accent); font-weight: 600; font-size: .9em; }
+    b { color: var(--text); font-weight: 600; }
+    .code { margin: 1.1em 0 .25em; font: 650 clamp(52px, 8.6vw, 168px)/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .08em; color: #fff; white-space: nowrap; min-height: 1em; }
+    .code small { font-size: .2em; letter-spacing: 0; color: var(--muted); font-weight: 400; font-family: inherit; }
+    .muted { color: var(--muted); font-size: .8em; }
+    .side { background: var(--panel); border: 1px solid var(--line); border-radius: 1.2em; padding: 1.4em; display: grid; gap: .9em; justify-items: center; text-align: center; }
+    .qr { background: #fff; border-radius: .7em; padding: .5em; line-height: 0; width: min(100%, 17em); }
+    .qr svg { width: 100%; height: auto; }
+    .state { min-height: 1.5em; color: var(--accent); }
+    .state.bad { color: var(--bad); }
+    button { font: inherit; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: .7em; padding: .5em 1em; cursor: pointer; }
+    button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+    @media (max-width: 800px), (orientation: portrait) { main { grid-template-columns: 1fr; } .side { order: 2; } }
+    @media (prefers-reduced-motion: no-preference) { .wait::after { content: ""; display: inline-block; width: .5em; height: .5em; margin-left: .5em; border-radius: 50%; background: currentColor; animation: p 1.2s ease-in-out infinite; } @keyframes p { 50% { opacity: .2; } } }
+  </style>
+</head>
+<body>
+  <main>
+    <section>
+      <h1>Jarvis på fjernsynet</h1>
+      <ol>
+        <li><span>Åbn <b>Jarvis</b> på din telefon, og vælg <b>Mere → Fjernsyn</b>.</span></li>
+        <li><span>Skriv koden herunder – eller ret telefonens kamera mod QR-koden.</span></li>
+        <li><span>Sig ja på telefonen. Så viser fjernsynet hele Jarvis, og telefonen er mus, tastatur og stemme.</span></li>
+      </ol>
+      <div class="code" id="code" aria-live="polite"><small>Henter en kode …</small></div>
+      <p class="state wait" id="state" role="status">Venter på din telefon</p>
+      <p class="muted" id="foot">Koden gælder i 10 minutter og kun én gang. Fjernsynet bliver logget ind på din konto i 12 timer og kan altid afbrydes fra telefonen.</p>
+    </section>
+    <aside class="side">
+      <div class="qr" id="qr" aria-hidden="true"></div>
+      <div class="muted">Scan med telefonens kamera</div>
+      <button type="button" id="again">Ny kode</button>
+    </aside>
+  </main>
+  <script nomodule>document.getElementById("state").textContent = "Fjernsynets browser er for gammel til Jarvis. Sæt en computer, Chromecast eller Apple TV til fjernsynet i stedet.";</script>
+  <script type="module" src="tv-pair.js"></script>
+</body>
+</html>

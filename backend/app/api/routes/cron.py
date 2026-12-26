@@ -164,7 +164,7 @@ async def selfdev_step(authorization: str | None = Header(default=None)):
     from app.services import selfdev_auto
     factory, uid = await _owner_db()
     async with user_session(factory, uid) as db:
-        return await selfdev_auto.step(db)
+        return await selfdev_auto.step(db, chain=True)
 
 
 @router.api_route("/selftest-teknik", methods=["GET", "POST"])
