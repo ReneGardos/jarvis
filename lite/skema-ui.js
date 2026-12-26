@@ -27,15 +27,24 @@ const CSS = `
 let cssIn = false; const css = () => { if (cssIn) return; cssIn = true; const s = document.createElement("style"); s.textContent = CSS; document.head.appendChild(s); };
 let skema = "aabninger", valgte = new Set(), rumValg = "", masse = { felt: "", v: "" };
 
-/** api: { get, apply(model, besked) → bool, toast, download, vis(id, skema) } */
+const faner = (m) => `<div class="sk-tabs" role="tablist">${Object.entries(S.SKEMAER).map(([k, s]) => `<button type="button" role="tab" data-s="${k}" aria-selected="${k === skema}">${s.navn} (${m?.walls?.length ? S.raekker(m, k).length : 0})</button>`).join("")}<button type="button" role="tab" data-s="styk" aria-selected="${skema === "styk"}">Stykliste</button></div>`;
+/** Åbn Skemaer på en bestemt fane næste gang (fx "styk" fra en komponent). */
+export const vaelgSkema = (k) => { skema = k; };
+function visStyk(host, m, api) {
+  host.innerHTML = `<h3 class="sk-h">Skemaer</h3><p class="sk-sub">Alt på tegningen i tabeller.</p>${faner(m)}<div data-styk></div>`;
+  host.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => { skema = b.dataset.s; valgte.clear(); masse = { felt: "", v: "" }; renderSkema(host, api.get(), api); }));
+  const f = host.querySelector('[data-s="styk"]'), rk = f.parentElement; rk.scrollLeft = f.offsetLeft - rk.offsetLeft - 20;
+  import("./stykliste-ui.js").then((U) => { const h = host.querySelector("[data-styk]"); if (h) U.visStykliste(h, api.hele?.() || api.get(), api); });
+}
+/** api: { get, hele, apply(model, besked) → bool, toast, download, print(html), openViewer(svg, titel), vis(id, skema) } */
 export function renderSkema(host, m, api) {
-  if (!host) return; css(); if (!m?.walls?.length) { host.innerHTML = `<div class="empty">Tegn noget først – så står det her i skemaer.</div>`; return; }
+  if (!host) return; css(); if (skema === "styk") return visStyk(host, m, api); if (!m?.walls?.length) { host.innerHTML = `<div class="empty">Tegn noget først – så står det her i skemaer.</div>`; return; }
   const K = S.SKEMAER[skema].kol, R = S.raekker(m, skema); valgte = new Set([...valgte].filter((id) => R.some((r) => r.id === id)));
   const rul = host.querySelector(".sk-wrap")?.scrollLeft || 0, retbar = K.filter((k) => k.art !== "vis" && !(skema === "rum" && k.k === "navn")), F = retbar.find((k) => k.k === masse.felt) || retbar[0], opts = (o, v) => o.map(([k, n]) => `<option value="${esc(k)}"${k === v ? " selected" : ""}>${esc(n)}</option>`).join("");
   const alleArt = [...new Set(R.filter((r) => valgte.has(r.id)).map((r) => r.art))], vl = F?.k === "style" ? R.find((r) => valgte.has(r.id))?.stilvalg || [] : F?.valg;
   const felt = (r, k) => { const v = r[k.k], d = `data-id="${esc(r.id)}" data-k="${k.k}" aria-label="${esc(k.navn)}, ${esc(r.nr || r.navn)}"`; if (k.art === "vis") return `<td class="${k.k === "nr" ? "nr" : ""}">${esc(v)}</td>`; if (["slag", "hs", "vend"].includes(k.k) && r.art === "window") return "<td></td>"; if (k.art === "valg") return `<td><select ${d}>${opts(k.k === "style" ? r.stilvalg : k.valg, v)}</select></td>`; return `<td><input ${d} data-a="${k.art}" ${k.art === "tal" ? 'type="number" inputmode="numeric" step="10"' : 'type="text" maxlength="60"'} value="${esc(v)}"></td>`; };
   host.innerHTML = `<h3 class="sk-h">Skemaer</h3><p class="sk-sub">Alt på tegningen i tabeller. Ret et felt, så ændres tegningen. Sæt flueben ved flere, og ret dem på én gang.</p>
-    <div class="sk-tabs" role="tablist">${Object.entries(S.SKEMAER).map(([k, s]) => `<button type="button" role="tab" data-s="${k}" aria-selected="${k === skema}">${s.navn} (${S.raekker(m, k).length})</button>`).join("")}</div>
+    ${faner(m)}
     ${valgte.size ? `<div class="sk-bar"><b>${valgte.size} valgt</b><select data-m="felt" aria-label="Felt">${retbar.map((k) => `<option value="${k.k}"${k === F ? " selected" : ""}>${k.navn}</option>`).join("")}</select>${F.art === "valg" ? `<select data-m="v" aria-label="Ny værdi">${opts(vl, masse.v)}</select>` : `<input data-m="v" aria-label="Ny værdi" ${F.art === "tal" ? 'type="number" inputmode="numeric" placeholder="mm"' : 'type="text"'} value="${esc(masse.v)}">`}<button type="button" class="btn sm" data-m="ok">Ret alle valgte</button>${skema !== "rum" ? `<button type="button" class="btn danger sm" data-m="slet">Slet</button>` : ""}</div>` : ""}
     ${R.length ? `<div class="sk-wrap"><table class="sk-t"><thead><tr><th><input type="checkbox" data-alle aria-label="Vælg alle"${valgte.size === R.length ? " checked" : ""}></th>${K.map((k) => `<th>${k.navn}</th>`).join("")}<th></th></tr></thead><tbody>${R.map((r) => `<tr class="${valgte.has(r.id) ? "paa" : ""}"><td><input type="checkbox" data-v="${esc(r.id)}" aria-label="Vælg ${esc(r.nr || r.navn)}"${valgte.has(r.id) ? " checked" : ""}></td>${K.map((k) => felt(r, k)).join("")}<td><button type="button" class="sk-vis" data-vis="${esc(r.id)}" aria-label="Vis ${esc(r.nr || r.navn)} på planen">⌖</button></td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">Ingen endnu.</div>`}
     <p class="sk-note">Mål i mm. ⌖ viser delen på planen. <button type="button" class="btn sub sm" data-csv>Hent som CSV (Excel)</button></p>`;

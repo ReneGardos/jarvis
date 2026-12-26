@@ -299,7 +299,8 @@ async def step(db, *, force: bool = False) -> dict:
     except Exception as e:  # noqa: BLE001
         await db.rollback()
         did = "error"
-        st["retry_at"] = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+        waiting = str(e).startswith(("Ingen AI-model", "Alle AI-modeller"))      # udbyderen er optaget: prøv igen ved næste hjerteslag
+        st["retry_at"] = (datetime.now(timezone.utc) + (timedelta(minutes=25) if waiting else timedelta(hours=2))).isoformat()
         add_log(st, f"Gik i stå: {e if isinstance(e, AppError) else f'{type(e).__name__}: {e}'}")
         log.warning("selfdev_auto fejlede: %s", e)
         cur = st["current"]

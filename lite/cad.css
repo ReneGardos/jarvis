@@ -160,6 +160,7 @@ body[data-tab="tegning"] .toast { left: 50%; bottom: calc(150px + var(--safe-b))
 .ws #v3dSunTxt, .ws .v3d-heattxt { padding: 2px 10px 6px; }
 .ws .v3d-pad { right: 16px; bottom: calc(84px + var(--safe-b)); grid-template-columns: repeat(3, 54px); grid-template-rows: repeat(2, 54px); gap: 6px; z-index: 9; }
 .ws .v3d-pad button { background: var(--island); border: 1px solid var(--line-strong); border-radius: 15px; }
+.v3d-varm::after { content: "Bygger 3D …"; position: absolute; inset: 0; display: grid; place-content: center; font-weight: 600; color: var(--muted, #5b6670); background: var(--bg, #eef1f4); pointer-events: none; }
 .v3d-flat { position: absolute; inset: 0; display: grid; place-content: center; gap: 10px; padding: 20px; background: #f7f5f0; color: #333; text-align: center; } .v3d-flat svg { width: min(900px, 90vw); height: auto; }
 
 /* ---- Design: 3D-huset med valgene ved siden af ---- */
