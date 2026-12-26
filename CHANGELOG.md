@@ -17,6 +17,7 @@
 - **Dagslys** som farvekort over planen, rum for rum, mod kravet i BR18 § 379.
 - **Sol** på terrassen og i haven i marts, juni og december, hvornår solen når ind i hvert rum, og hvilken vej huset helst skal vende.
 - **Drej huset** 90, 180 eller 270 grader med ét tryk, eller skriv "vend stuen mod syd". Møbler, etager og have følger med. Jarvis siger til, hvis huset kommer for tæt på skel.
+- **Nye huse vender rigtigt:** stue og have ligger mod syd fra start. Garage og 1. sal virker, uanset hvordan huset er drejet.
 - **Omgivelser:** vælg åbent land, villakvarter eller tæt by, så naboer tæller med i lys og sol.
 - **Tre nye ark** i det fulde tegningssæt: E-01 Dagslys, E-02 Soltimer og E-03 Klimaaftryk.
 - **Klimaaftryk** over 50 år med bygningsreglementets egne tal, og forslag der kan sænke det og bruges på huset med ét tryk.

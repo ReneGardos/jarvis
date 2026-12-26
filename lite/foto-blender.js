@@ -1,6 +1,7 @@
 // Fotorealistiske billeder: huset pakkes med materialer, møbler, lys og kameraer i ét Python-script, som Blender (gratis) kører på en Mac eller pc.
 // Alt kommer fra den samme model som tegningerne, så billedet har husets rigtige mål. Selve billedet regnes af Blenders strålemotor, Cycles.
 import { MATERIALER } from "./familier.js";
+import { yderdoere } from "./udeareal.js";
 import { floorsOf, plateSolids, stacked, wallBoxes, wallGeom, DECK } from "./cad.js";
 import { outwardSign } from "./cad-build.js";
 import { detectRooms } from "./cad-plan.js";
@@ -87,6 +88,7 @@ export async function fotoScene(m0, { billeder = ["gade", "have", "aften", "stue
   // Husets kasse, indgang og kameraer
   const A = [...(G.facade?.v || []), ...(G.tag?.v || [])], ax = (i) => A.filter((_, k) => k % 3 === i), hus = { x0: Math.min(...ax(0)), x1: Math.max(...ax(0)), y0: Math.min(...ax(1)), y1: Math.max(...ax(1)), z1: Math.max(...ax(2)) }, sider = { S: 0, N: 0, E: 0, W: 0 }, glasS = { S: 0, N: 0, E: 0, W: 0 }; let garS = "";
   for (const w of m0.walls) if (w.type !== "int") { const g = wallGeom(w), s = outwardSign(w, m0), nx = g.nx * s, ny = g.ny * s, sd = Math.abs(nx) > Math.abs(ny) ? (nx > 0 ? "E" : "W") : ny > 0 ? "N" : "S"; for (const o of w.openings || []) { const ds = DOORS[o.style || D.door] || {}; if (o.style === "garage") { sider[sd] += 2; garS = w.x1 + w.x2 > (hus.x0 + hus.x1) * 1000 ? "E" : "W"; } else if (o.type === "door" && (ds.glass || 0) < 0.5) sider[sd] += 3; if (o.type !== "door" || (ds.glass || 0) >= 0.5) glasS[sd] += (o.width * o.height) / 1e6; } }
+  const HD = yderdoere(m0).find((d) => d.slags === "hoved")?.side; if (HD) sider[HD.toUpperCase()] += 3;   // også en hoveddør med meget glas viser, hvor gaden er
   const R0 = grund.naer.reduce((r, b) => ({ x0: Math.min(r.x0, b.x0 / 1000), y0: Math.min(r.y0, b.y0 / 1000), x1: Math.max(r.x1, b.x1 / 1000), y1: Math.max(r.y1, b.y1 / 1000), z1: r.z1 }), hus);   // det, der skal være med i billedet
   const best = (o) => Object.keys(o).sort((a, b) => o[b] - o[a])[0], hb = hus.x1 - hus.x0, hd = hus.y1 - hus.y0, lang = Math.max(hb, hd) < 1.35 * Math.min(hb, hd) ? ["S", "N", "E", "W"] : hb >= hd ? ["S", "N"] : ["E", "W"], front = lang.includes(best(sider)) ? best(sider) : sider[lang[0]] >= sider[lang[1]] ? lang[0] : lang[1], hv = { n: "N", s: "S", e: "E", w: "W" }[m0.meta?.haveside], bag = hv && hv !== front ? hv : { S: "N", N: "S", E: "W", W: "E" }[front], RET = { S: -90, N: 90, E: 0, W: 180 };
   const ude1 = (navn, side, dvinkel, el, linse, pz) => { const a = ((RET[side] + dvinkel) * Math.PI) / 180, e = (el * Math.PI) / 180, c = [(R0.x0 + R0.x1) / 2, (R0.y0 + R0.y1) / 2, R0.z1 * 0.42], dir = [Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)], hoej = [-Math.sin(a), Math.cos(a), 0], op = [-Math.cos(a) * Math.sin(e), -Math.sin(a) * Math.sin(e), Math.cos(e)], tx = SENSOR / 2 / linse, ty = tx / ASPEKT; let d = 6;

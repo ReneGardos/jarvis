@@ -11,7 +11,8 @@ import { finishOps } from "./finishes.js";
 import { bebygget } from "./konstruktion.js";
 import { garageLav, garageVaek } from "./etageplan.js";
 import { komponer } from "./vinduer.js";
-import { foelgHuset, lavUdearealer } from "./udeareal.js";
+import { foelgHuset, lavUdearealer, yderdoere } from "./udeareal.js";
+import { drejHus, iSkabelon } from "./drej-hus.js";
 import { siteParts, udematAf } from "./site-elements.js";
 import { clean, husFromWords, husOps, parseMaal, runHus } from "./maal.js";
 
@@ -38,14 +39,16 @@ export function tilDansk(text) {
 
 // ---------------- Nye handlinger ----------------
 /** Fjern en garage, Jarvis har bygget på huset (væggene er mærket gar). Den fælles væg bliver ydervæg igen med sine vinduer. */
-export function removeGarage(m) {
+export const removeGarage = (m) => iSkabelon(m, (x) => ({ m: fjernGarage(x) })).m;
+function fjernGarage(m) {
   const F = m.walls.find((w) => w.gar === "faelles"); if (!F) return null; const O = m.walls.find((w) => w.gar === "rest"), y0 = Math.min(F.y1, F.y2), top = O ? Math.max(O.y1, O.y2) : Math.max(F.y1, F.y2), orig = F.orig, ok = orig && Math.abs(orig.x1 - F.x1) < 5 && Math.abs(Math.min(orig.y1, orig.y2) - y0) < 5 && Math.abs(Math.max(orig.y1, orig.y2) - top) < 5;
   const w = ok ? { ...orig, thickness: m.walls.find((q) => q.type !== "int").thickness } : { x1: F.x1, y1: y0, x2: F.x1, y2: top, type: "ext", thickness: m.walls.find((q) => q.type !== "int").thickness, openings: (O?.openings || []).map((o) => ({ ...o, pos: o.pos + (Math.min(O.y1, O.y2) - y0) })) };
   const i = m.walls.indexOf(F); return garageVaek(m, { ...m, walls: m.walls.flatMap((q, k) => (k === i ? [w] : q.gar ? [] : [q])), labels: (m.labels || []).filter((l) => l.text !== "Garage") });
 }
 const lod = (w) => Math.abs(w.x1 - w.x2) < 5;
 /** Garage bygget sammen med huset: fælles væg med dør, egen port, samme tag. side: "E" eller "W". */
-export function addGarage(m, valg) { const g = garageNy(m, valg); return { ...g, m: garageLav(m, g.m) }; }
+export const addGarage = (m, valg) => iSkabelon(m, (x, vend) => nyGarage(x, valg?.side ? { ...valg, side: vend(valg.side) } : valg));
+function nyGarage(m, valg) { const g = garageNy(m, valg); return { ...g, m: garageLav(m, g.m) }; }
 function garageNy(m, { bredde = 4000, dybde = 0, side = "" } = {}) {   // udvendige mål
   if (namedRooms(m).some((r) => /garage/i.test(r.navn))) throw new Error("Huset har allerede en garage – sig hvor stor den skal være.");
   const ext = m.walls.filter((w) => w.type !== "int"), b = bounds({ walls: ext }), t = ext[0]?.thickness || 398, y0 = b.minY, frit = !dybde, B = Math.max(2600, Math.min(12000, bredde)), DY = Math.max(4500, Math.min(14000, dybde || 6500)); bredde = B - t / 2; dybde = DY - t;
@@ -95,7 +98,7 @@ export function udfoer(m, ops) {
     if (op.op === "tilbyg") { let w = op.bredde, d = op.dybde; if (!w || !d) { const A = (op.m2 || 20) * 1e6, s = Math.sqrt(A * 1.25); w = w || Math.round(s / 100) * 100; d = d || Math.round(A / w / 100) * 100; } const e = addExtension(m, { side: op.side || "S", width: w, depth: d }); r = { m: e.model, tekst: `Tilbygning på ${dk(e.model.annex.width / 1000)} × ${dk(e.model.annex.depth / 1000)} m (${dk((e.model.annex.width * e.model.annex.depth) / 1e6)} m²) mod ${{ S: "syd", N: "nord", E: "øst", W: "vest" }[op.side || "S"]}. ${e.notes.join(" ")}`.trim() }; }
     else if (op.op === "nyt_rum") { const q = runHus(m, [op]); if (q.fejl.length) throw new Error(q.fejl[0]); r = { m: { ...m, ...q.m }, tekst: q.gjort[0] }; }
     else if (op.op === "garage") r = addGarage(m, op);
-    else if (op.op === "stoerrelse" && op.udvendig && m.walls.some((w) => w.gar === "faelles")) { const g = m.walls.filter((w) => w.gar === "ny"), xs = g.flatMap((w) => [w.x1, w.x2]), ys = g.flatMap((w) => [w.y1, w.y2]), F = m.walls.find((w) => w.gar === "faelles"); r = addGarage(removeGarage(m), { bredde: op.bredde || Math.max(...xs) - Math.min(...xs) + F.thickness / 2, dybde: op.dybde || Math.max(...ys) - Math.min(...ys) + F.thickness, side: Math.max(...xs) > F.x1 + 50 ? "E" : "W" }); }
+    else if (op.op === "stoerrelse" && op.udvendig && m.walls.some((w) => w.gar === "faelles")) r = iSkabelon(m, (m) => { const g = m.walls.filter((w) => w.gar === "ny"), xs = g.flatMap((w) => [w.x1, w.x2]), ys = g.flatMap((w) => [w.y1, w.y2]), F = m.walls.find((w) => w.gar === "faelles"); return nyGarage(fjernGarage(m), { bredde: op.bredde || Math.max(...xs) - Math.min(...xs) + F.thickness / 2, dybde: op.dybde || Math.max(...ys) - Math.min(...ys) + F.thickness, side: Math.max(...xs) > F.x1 + 50 ? "E" : "W" }); });
     else if (op.op === "facade") { const f = FACADES[op.facade]; if (!f) throw new Error("Den facade kender jeg ikke."); const vil = f.group === "Tegl" ? "hulmur" : f.group === "Træ" ? "traeskelet" : null, nu = m.build?.ext || "hulmur", skift = vil && ((vil === "hulmur" && /traeskelet|clt/.test(nu)) || (vil === "traeskelet" && nu === "hulmur")); let n = applyDesign(m, { facade: op.facade }); if (skift) n = applyBuild(n, { ext: vil }); r = { m: n, tekst: `Facaden er nu ${f.navn.toLowerCase()}.${skift ? ` Ydervæggen er skiftet til ${vil === "hulmur" ? "hulmur" : "træskelet"} (${n.walls.find((w) => w.type !== "int").thickness} mm), så opbygningen passer.` : ""}` }; }
     else if (op.op === "tagdaekning") r = { m: applyDesign(m, { cover: op.cover }), tekst: `Taget har fået ${COVERS[op.cover].navn.toLowerCase()}.` };
     else if (op.op === "flyt_moebel" && op.mangler) throw new Error("Der står ingen køkkenø på tegningen. Sig “sæt en køkkenø i køkkenet” først.");
@@ -124,6 +127,8 @@ export function husFraTekst(text) {
   if (!/tag/i.test(uden)) antagelser.push(m.roof.type === "flat" ? "Fladt tag" : `${{ gable: "Sadeltag", hip: "Valmtag", mono: "Ensidigt tag" }[m.roof.type]} på ${m.roof.pitch}°`);
   try { const f = komponer(m); if (f.antal && !validateModel(f.m).errors.length) m = f.m; } catch {}   // vinduerne som en arkitekt ville sætte dem
   if (gar) try { const g = addGarage(m); m = g.m; tekst.push(g.tekst); antagelser.push("Garagen er lagt oven i boligarealet"); } catch (e) { antagelser.push(`Garage: ${e.message}`); }
+  // Stue og have skal ligge mod syd, så terrassen får sol. Uden adresse er nord opad på tegningen
+  try { const S = yderdoere(m).filter((d) => d.slags === "have").sort((a, b) => b.bredde - a.bredde)[0]?.side; if (S === "n") { const r = drejHus(m, 0, { spejl: true }); if (r.m && !validateModel(r.m).errors.length) { m = r.m; antagelser.push("Stue og have vender mod syd"); } } } catch { /* huset bliver, som det er */ }
   { const u = lavUdearealer(m); if (u.m) { m = u.m; antagelser.push("Haven er et forslag: terrasse, indkørsel, sti, bede og træer. Skellet kendes ikke, før adressen er sat på"); } }
   return { m, tekst: tekst.join(". "), antagelser };
 }
