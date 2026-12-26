@@ -6,6 +6,10 @@
 - **Skift med det samme:** prøv en anden opstilling, en anden væg, spejl den, eller træk i feltets hjørner.
 - **Lav et rum:** træk cirka, hvor stuen eller soveværelset skal være. Jarvis retter feltet ind efter huset, sætter vægge, dør, vindue og navn og møblerer rummet. Han gætter selv, hvilket rum huset mangler.
 
+## v457 – Plantegninger med dobbeltstregede vægge
+- **Byggesagstegninger:** vægge tegnet som to tynde streger, med eller uden skravering, bliver nu læst og målt lige så præcist som fyldte vægge. Før blev huset forkert.
+- **Målkæder og møbler** tæt på en væg bliver ikke længere forvekslet med væggen.
+
 ## App v456 – Teknik: måltegning og 3D ud fra manualen, typeskiltet læses to gange, og siden er enklere
 - **Måltegning og 3D-model ud fra manualen:** Jarvis leder selv efter tingens mål i manualer og datablade og tegner den set forfra, fra siden og oppefra med mål og kilde. Hent den som PDF, DXF eller STL, eller se den i 3D og skil den ad. Mangler der et mål, kan du måle selv. Delenes plads er et skøn og er tegnet stiplet.
 - **Finder flere manualer:** der søges nu også målrettet efter måltegninger og installationsvejledninger.
