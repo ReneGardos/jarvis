@@ -1,5 +1,12 @@
 # Changelog
 
+## App v430 – Tegning: hurtigere 3D, og bestil komponenter med ord
+- **Hurtigere 3D:** samme billede med cirka en femtedel af tegnekaldene (1.488 → 262 pr. billede på et testhus), og skyggerne regnes kun om, når noget er ændret.
+- **Bestil med ord eller tale, uden AI:** "sæt et skab på 120 cm med 3 låger ind i entréen", "sæt en reol på hele væggen i stuen", "sæt to kommoder ind i værelset". Jarvis finder selv en plads, der ikke spærrer for døre og vinduer – og siger til, hvis der ikke er plads.
+- **Ret med ord:** "gør skabet 80 cm bredt og sort", "giv reolen 6 hylder", "alle skabe skal være i eg", "fjern skabet i entréen".
+- **Seks nye komponenter:** vinkelkøkken, skydeskab, vaskemøbel, modulsofa med chaiselong, seng og højbed.
+- **Flere detaljer:** vask, armatur, kogeplade, ovn og emhætte i køkkenet, valg af greb, spejle, hynder og puder – i plan, 3D og vægopslag.
+
 ## App v429 – Tegning: komponenter med valgbare mål, og vælg flere i 3D
 - **Komponenter med valgbare mål** (Indret → Egne komponenter): skab, reol, skuffemøbel, køkkenrække, køkkenø, bord, bænk og brændeovn. Ret bredde, dybde, højde, låger, hylder, skuffer, sokkel, bordplade og farve, eller vælg en færdig størrelse. De tegnes rigtigt i plan, 3D og vægopslag.
 - **Ret alle af samme slags** på én gang, som en type i Revit. Gem din egen udgave under Egne komponenter.
