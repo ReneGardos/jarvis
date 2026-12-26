@@ -1,5 +1,16 @@
 # Changelog
 
+## App v420 – Tegning: 3D-huset ligner virkeligheden
+- **Fint lys:** hold huset stille et øjeblik, så regnes bløde skygger, mørke kroge under udhæng og glatte kanter. Mens du drejer, er det hurtigt som før. Langsomme enheder springer det over.
+- **Materialer med dybde:** mursten med fuger og farvespil, tagsten i rækker, brædder, plankegulve, klinker, havefliser og hæk.
+- **Omgivelser:** træer med blade, skyer på himlen, trærække i horisonten og græs med strå.
+- **Vinduer og døre:** solen skinner ind gennem ruderne, og dørene har fået greb.
+- **Gå ind:** rummene får blødt lys med skygge i hjørner og under møbler.
+- **Sted (ny knap i 3D):** vælg omgivelserne: Have, Luftfoto eller Frit. Luftfotoet lægges på jorden i rigtig størrelse, og træer sættes ind som et skøn.
+- **Kun grunden:** huset vises på sin egen udskårne grund, skåret efter skellet.
+- **Frit:** færdige steder (have, skov, mark, villavej, by og kyst), eller sæt selv træer, hæk, vej, sø, nabohuse, biler og personer ind. Tryk for at vælge, træk for at flytte.
+- **Tegningens udtryk:** Virkelig, Arkitektmodel i hvidt eller Streg med blyant og let farve.
+
 ## v418 – Teknik: genkend, forstå og reparér ting
 
 - **Ny side: Teknik.** Tag et billede, optag en video, eller tilføj en manual eller CAD-fil. Jarvis genkender tingen, finder dokumentation, beskriver delene, forklarer hvordan den virker, og husker det hele.

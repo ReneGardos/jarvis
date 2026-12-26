@@ -10,19 +10,32 @@ export function envFor(THREE, renderer) {
   return renderer.userEnv;
 }
 
-/** Himmel med overgang fra horisont til zenit, jord under horisonten og en blød solskive. */
+/** Himmel med overgang fra horisont til zenit, drivende skyer, dis og trærække i horisonten, jord under horisonten og sol med skær. */
 export function skyDome(THREE, r) {
   const m = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color(0x4f8fd0) }, hor: { value: new THREE.Color(0xdbe8f2) }, low: { value: new THREE.Color(0x9fb089) }, sunD: { value: new THREE.Vector3(0.5, 0.6, 0.4) }, sunC: { value: new THREE.Color(0xfff1d0) } },
+    uniforms: { top: { value: new THREE.Color(0x3f7fc8) }, hor: { value: new THREE.Color(0xd3e3f0) }, low: { value: new THREE.Color(0x9fb089) }, sunD: { value: new THREE.Vector3(0.5, 0.6, 0.4) }, sunC: { value: new THREE.Color(0xfff1d0) }, sky: { value: 0.5 }, papir: { value: new THREE.Color(1, 1, 1) }, paP: { value: 0 } },
     vertexShader: "varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-    fragmentShader: `uniform vec3 top, hor, low, sunD, sunC; varying vec3 vD;
-      void main(){ vec3 d = normalize(vD); float h = d.y; vec3 c = h > 0.0 ? mix(hor, top, pow(smoothstep(0.0, 0.75, h), 0.65)) : mix(hor, low, smoothstep(0.0, -0.06, h));
-        float s = max(dot(d, normalize(sunD)), 0.0); c += sunC * (pow(s, 900.0) * 1.2 + pow(s, 14.0) * 0.16) * step(-0.02, h);
-        gl_FragColor = vec4(c, 1.0); #include <colorspace_fragment>
-      }`.replace("; #include", ";\n#include"),
+    fragmentShader: `uniform vec3 top, hor, low, sunD, sunC; uniform float sky, paP; uniform vec3 papir; varying vec3 vD;
+      float sh(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+      float sn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(sh(i), sh(i + vec2(1, 0)), f.x), mix(sh(i + vec2(0, 1)), sh(i + vec2(1, 1)), f.x), f.y); }
+      float fb(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * sn(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; } return s; }
+      void main(){ vec3 d = normalize(vD), S = normalize(sunD); float h = d.y, s = max(dot(d, S), 0.0);
+        vec3 c = h > 0.0 ? mix(hor, top, pow(smoothstep(0.0, 0.75, h), 0.55)) : mix(hor, low, smoothstep(0.0, -0.06, h));
+        if (h > 0.015) {
+          vec2 q = d.xz / (h + 0.12) * 1.15 + vec2(3.7, 1.9); float w = fb(q + 0.6 * fb(q * 0.7)), k = smoothstep(0.62 - 0.26 * sky, 0.92 - 0.26 * sky, w) * smoothstep(0.015, 0.16, h);
+          float t = clamp((w - fb(q + S.xz * 0.16)) * 3.2 + 0.62, 0.0, 1.0);   // den side, der vender mod solen, er lysest
+          c = mix(c, mix(hor * 0.74, hor * 1.12 + sunC * 0.30, t), k * 0.86); }
+        c += sunC * (pow(s, 1800.0) * 7.0 + pow(s, 90.0) * 0.22 + pow(s, 8.0) * 0.13) * step(-0.02, h);
+        float bak = 0.010 + 0.020 * fb(d.xz * 7.0) + 0.006 * sn(d.xz * 120.0);   // fjern trærække i dis
+        c = mix(c, hor * vec3(0.40, 0.50, 0.38), 0.93 * smoothstep(bak + 0.0015, bak - 0.0015, h) * smoothstep(-0.05, -0.02, h));
+        c = mix(c, papir * (0.90 + 0.10 * smoothstep(-0.5, 0.5, h)), paP);   // arkitektens papir i stedet for himmel
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
   });
-  const o = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 20), m); o.raycast = () => {}; o.userData.deco = true; o.frustumCulled = false; o.renderOrder = -10;
+  const o = new THREE.Mesh(new THREE.SphereGeometry(r, 48, 32), m); o.raycast = () => {}; o.userData.deco = true; o.frustumCulled = false; o.renderOrder = -10;
   return o;
 }
 
@@ -30,20 +43,46 @@ const NOISE = `varying vec3 vWP;
 float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
 `;
+/** Relief: shaderen sætter gH (højde i mm) og gR (mere eller mindre ru), og lyset falder derefter. Fugerne ligger dybt, og brædderne har kant. */
+export const RELIEF = `float gH = 0.0, gR = 0.0;
+float rl(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)), dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + vec2(1, 1), vec2(127.1, 311.7)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
+vec3 relief(vec3 p, vec3 n){ vec3 sx = dFdx(p), sy = dFdy(p), a = cross(sy, n), b = cross(n, sx); float e = dot(sx, a); vec3 g = sign(e) * (dFdx(gH) * a + dFdy(gH) * b); return normalize(abs(e) * n - clamp(g, -1.6 * abs(e), 1.6 * abs(e))); }
+`;
+export const medRelief = (frag) => RELIEF + frag.replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor + gR, 0.05, 1.0);").replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n normal = relief(-vViewPosition, normal);");
+
 /** Et materiale, hvis farve males i shaderen ud fra verdenskoordinater. */
-function painted(THREE, key, color, code, o = {}, pexpr = "vWP.xz") {
+export function painted(THREE, key, color, code, o = {}, pexpr = "vWP.xz") {
   const m = new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...o });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = "varying vec3 vWP;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-    sh.fragmentShader = NOISE + sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>\n{ vec2 p = ${pexpr}; vec3 c = diffuseColor.rgb; ${code} diffuseColor.rgb = c; }`);
+    sh.fragmentShader = NOISE + medRelief(sh.fragmentShader).replace("#include <color_fragment>", `#include <color_fragment>\n{ vec2 p = ${pexpr}; vec3 c = diffuseColor.rgb; ${code} diffuseColor.rgb = c; }`);
   };
   m.customProgramCacheKey = () => "cad-" + key;
   return m;
 }
-export const grass = (THREE) => painted(THREE, "graes", 0x9db873, `float w = fwidth(p.x) + fwidth(p.y), a = mix(n2(p / 5200.0) * 0.6 + n2(p / 1300.0) * 0.4, 0.5, smoothstep(150.0, 900.0, w)), b = n2(p / 90.0), far = smoothstep(20.0, 120.0, w); c *= 0.90 + 0.18 * a + (b - 0.5) * 0.26 * (1.0 - far); c.r *= 0.94 + 0.12 * a;`, { roughness: 1 });
+/** Græs: strå, tuer og slidte pletter. disC = farven på disen (deles med himlen), så plænen går i ét med horisonten. */
+export function grass(THREE, disC = null, farve = 0x71903f) {
+  const m = painted(THREE, "graes" + (disC ? "D" : ""), farve, `float w = fwidth(p.x) + fwidth(p.y), n = 1.0 - smoothstep(14.0, 70.0, w), f = 1.0 - smoothstep(260.0, 1500.0, w);
+  float a = rl(p / 5200.0) * 0.6 + rl(p / 1300.0) * 0.4, t = rl(p / 240.0), u = rl(p / 75.0 + 9.0), s1 = rl(vec2(p.x + p.y * 0.35, p.y * 0.22 - p.x * 0.1) / 11.0), s2 = rl(vec2(p.x * 0.2, p.y) / 13.0 + 40.0);
+  c *= 0.82 + 0.34 * mix(0.5, a, f); c *= 1.0 + (t - 0.5) * 0.30 * f + (u - 0.5) * 0.34 * (1.0 - smoothstep(60.0, 260.0, w)) + (max(s1, s2) - 0.6) * 0.75 * n;
+  c = mix(c, c * vec3(1.32, 1.08, 0.72), smoothstep(0.52, 0.86, a) * 0.45 * f); gH = ((max(s1, s2) * 16.0 + u * 18.0) * n + t * 26.0 * (1.0 - smoothstep(50.0, 200.0, w)));`, { roughness: 1, envMapIntensity: 0.3 });
+  return medDis(m, disC);
+}
+/** Lad en stor flade gå i ét med horisonten. Disen lægges på før farvekurven, så hurtig og fin tegning er ens. */
+export function medDis(m, disC, noegle = "") {
+  if (!disC) return m; const foer = m.onBeforeCompile, k = m.customProgramCacheKey.call(m);
+  m.onBeforeCompile = (sh) => { foer(sh); sh.uniforms.disC = { value: disC }; sh.fragmentShader = "uniform vec3 disC;\n" + sh.fragmentShader.replace("#include <fog_fragment>", "").replace("#include <tonemapping_fragment>", "#ifdef USE_FOG\n gl_FragColor.rgb = mix(gl_FragColor.rgb, disC * vec3(0.44, 0.54, 0.42), smoothstep(fogNear * 1.4, fogFar * 1.5, vFogDepth));\n#endif\n#include <tonemapping_fragment>"); };
+  m.customProgramCacheKey = () => k + "|dis" + noegle; return m;
+}
+/** Hæk: tætte små blade med dybde. */
+export const hedge = (THREE) => painted(THREE, "haek", 0x46662f, `vec2 q = vec2(vWP.x + vWP.z, vWP.y * 1.1 + (vWP.x - vWP.z) * 0.12); float w = fwidth(q.x) + fwidth(q.y), f = 1.0 - smoothstep(40.0, 180.0, w), a = rl(q / 52.0), b = rl(q / 23.0 + 7.0), k = rl(q / 420.0);
+  c *= 0.62 + 0.5 * k + ((a - 0.5) * 0.9 + (b - 0.5) * 0.6) * f; gH = (a * 46.0 + b * 16.0) * f + k * 60.0;`, { roughness: 0.95, envMapIntensity: 0.3 });
+/** Havefliser af beton, 40 × 40 cm. */
+export const paving = (THREE, farve) => painted(THREE, "havefliser", farve, `vec2 q = mod(p, 400.0), e = min(q, 400.0 - q); float aw = max(fwidth(p.x) + fwidth(p.y), 0.5), f = 1.0 - smoothstep(30.0, 130.0, aw), g = 1.0 - smoothstep(4.0, 6.0 + aw, min(e.x, e.y));
+  c *= 0.86 + 0.2 * h2(floor(p / 400.0)) + 0.14 * (rl(p / 34.0) - 0.5) + 0.12 * (rl(p / 260.0) - 0.5); c *= 1.0 - 0.62 * g * f; gH = (-9.0 * g + rl(p / 9.0) * 0.8) * f;`, { roughness: 0.92 });
 export const wood = (THREE, o) => painted(THREE, "traegulv", 0xc9a274, `float w = 140.0, i = floor(p.y / w), x = p.x + h2(vec2(i, 7.0)) * 2100.0, j = floor(x / 2100.0), aw = max(fwidth(p.y), 0.4);
   float g = max(1.0 - smoothstep(2.0, 2.0 + aw, mod(p.y, w)), 1.0 - smoothstep(2.0, 2.0 + aw, mod(x, 2100.0)));
-  c *= 0.86 + 0.24 * h2(vec2(i, j)) + 0.07 * (n2(vec2(x / 260.0, p.y / 11.0)) - 0.5); c *= 1.0 - 0.45 * g * (1.0 - smoothstep(6.0, 30.0, aw));`, { roughness: 0.55, ...o });
+  c *= 0.86 + 0.24 * h2(vec2(i, j)) + 0.07 * (n2(vec2(x / 260.0, p.y / 11.0)) - 0.5); c *= 1.0 - 0.45 * g * (1.0 - smoothstep(6.0, 30.0, aw)); gH = (-3.0 * g + rl(vec2(x / 190.0, p.y / 6.0)) * 0.5) * (1.0 - smoothstep(4.0, 20.0, aw)); gR = rl(vec2(x / 300.0, p.y / 14.0)) * 0.16 - 0.08;`, { roughness: 0.5, ...o });
 export const tiles = (THREE, o) => painted(THREE, "fliser", 0xd5dade, `vec2 q = mod(p, 300.0); float aw = max(fwidth(p.x) + fwidth(p.y), 0.5), g = max(1.0 - smoothstep(4.0, 4.0 + aw, q.x), 1.0 - smoothstep(4.0, 4.0 + aw, q.y));
   c *= 0.95 + 0.08 * h2(floor(p / 300.0)); c = mix(c, vec3(0.42, 0.44, 0.46), g * 0.6 * (1.0 - smoothstep(20.0, 90.0, aw)));`, { roughness: 0.35, ...o });
 
@@ -57,7 +96,7 @@ export function floorMat(THREE, s, o = {}) {
   const key = "gulv-" + [s.art, s.b, s.l, s.farve, s.fuge || 0, s.farve2 || 0, s.forbandt ? 1 : 0].join("-");
   if (s.art === "planke") return painted(THREE, key, s.farve, `float w = ${fl(s.b)}, L = ${fl(s.l)}, i = floor(p.y / w), x = p.x + h2(vec2(i, 7.0)) * L, j = floor(x / L), aw = max(fwidth(p.y), 0.4);
   float g = max(1.0 - smoothstep(1.5, 1.5 + aw, mod(p.y, w)), 1.0 - smoothstep(1.5, 1.5 + aw, mod(x, L)));
-  c *= 0.88 + 0.2 * h2(vec2(i, j)) + 0.07 * (n2(vec2(x / 260.0, p.y / 11.0)) - 0.5); c *= 1.0 - 0.42 * g * (1.0 - smoothstep(6.0, 30.0, aw));`, { roughness: 0.55, ...o });
+  c *= 0.88 + 0.2 * h2(vec2(i, j)) + 0.07 * (n2(vec2(x / 260.0, p.y / 11.0)) - 0.5); c *= 1.0 - 0.42 * g * (1.0 - smoothstep(6.0, 30.0, aw)); c *= 1.0 + 0.10 * (rl(vec2(x / 620.0, p.y / 24.0 + i * 3.0)) - 0.5); gH = (-2.6 * g + rl(vec2(x / 190.0, p.y / 6.0)) * 0.45) * (1.0 - smoothstep(4.0, 20.0, aw)); gR = rl(vec2(x / 300.0, p.y / 14.0)) * 0.16 - 0.08;`, { roughness: 0.55, ...o });
   if (s.art === "sildeben") return painted(THREE, key, s.farve, `float B = ${fl(s.b)}, L = ${fl(Math.round(s.l / s.b))}; vec2 q = vec2(p.x + p.y, p.y - p.x) * 0.70710678 / B, ci = floor(q), f = fract(q);
   float t = mod(ci.x - ci.y, 2.0 * L), aw = max(fwidth(q.x), fwidth(q.y)), e = 1.2 / B, g; vec2 id;
   if (t < L) { id = vec2(ci.x - t, ci.y); g = 1.0 - smoothstep(e, e + aw, min(f.y, 1.0 - f.y)); if (t < 0.5) g = max(g, 1.0 - smoothstep(e, e + aw, f.x)); if (t > L - 1.5) g = max(g, 1.0 - smoothstep(e, e + aw, 1.0 - f.x)); }
@@ -65,7 +104,7 @@ export function floorMat(THREE, s, o = {}) {
   c *= 0.88 + 0.22 * h2(id) + 0.05 * (n2(p / vec2(9.0, 140.0)) - 0.5); c *= 1.0 - 0.45 * g * (1.0 - smoothstep(0.08, 0.5, aw));`, { roughness: 0.5, ...o });
   if (s.art === "klinke") return painted(THREE, key, s.farve, `vec2 sz = vec2(${fl(s.l)}, ${fl(s.b)}); float row = floor(p.y / sz.y); vec2 pp = vec2(p.x + ${s.forbandt ? "mod(row, 2.0) * sz.x * 0.5" : "0.0"}, p.y), q = mod(pp, sz);
   float aw = max(fwidth(p.x) + fwidth(p.y), 0.5), g = max(1.0 - smoothstep(3.0, 3.0 + aw, min(q.x, sz.x - q.x)), 1.0 - smoothstep(3.0, 3.0 + aw, min(q.y, sz.y - q.y)));
-  c *= 0.95 + 0.08 * h2(floor(pp / sz)) + 0.05 * (n2(p / 170.0) - 0.5); c = mix(c, ${v3(THREE, s.fuge || 0x8f9499)}, g * 0.8 * (1.0 - smoothstep(20.0, 120.0, aw)));`, { roughness: 0.32, ...o });
+  c *= 0.95 + 0.08 * h2(floor(pp / sz)) + 0.05 * (n2(p / 170.0) - 0.5); c = mix(c, ${v3(THREE, s.fuge || 0x8f9499)}, g * 0.8 * (1.0 - smoothstep(20.0, 120.0, aw))); gH = -2.2 * g * (1.0 - smoothstep(8.0, 40.0, aw)); gR = g * 0.5;`, { roughness: 0.32, ...o });
   if (s.art === "tern") return painted(THREE, key, s.farve, `vec2 ci = floor(p / ${fl(s.b)}), q = mod(p, ${fl(s.b)}); float aw = max(fwidth(p.x) + fwidth(p.y), 0.5), g = max(1.0 - smoothstep(1.5, 1.5 + aw, q.x), 1.0 - smoothstep(1.5, 1.5 + aw, q.y));
   float far = smoothstep(60.0, 220.0, aw); c = mix(mix(c, ${v3(THREE, s.farve2 || 0x24272b)}, mod(ci.x + ci.y, 2.0)), mix(c, ${v3(THREE, s.farve2 || 0x24272b)}, 0.5), far); c = mix(c, ${v3(THREE, s.fuge || 0x777b7f)}, g * 0.7 * (1.0 - far));`, { roughness: 0.3, ...o });
   if (s.art === "terrazzo") return painted(THREE, key, s.farve, `float a = n2(p / 26.0), b2 = n2(p / 41.0 + 17.0), d2 = n2(p / 15.0 + 51.0), far = smoothstep(8.0, 40.0, fwidth(p.x) + fwidth(p.y));
@@ -80,17 +119,33 @@ export function wallMat(THREE, s, o = {}, langsX = true) {
   const pe = langsX ? "vec2(vWP.x, vWP.y)" : "vec2(vWP.z, vWP.y)", key = "vaeg-" + [s.art, s.b || 0, s.h || 0, s.farve, s.fuge || 0, s.forbandt ? 1 : 0, langsX ? "x" : "z"].join("-");
   if (s.art === "flise") return painted(THREE, key, s.farve, `vec2 sz = vec2(${fl(s.b)}, ${fl(s.h)}); float row = floor(p.y / sz.y); vec2 pp = vec2(p.x + ${s.forbandt ? "mod(row, 2.0) * sz.x * 0.5" : "0.0"}, p.y), q = mod(pp, sz);
   float aw = max(fwidth(p.x) + fwidth(p.y), 0.5), g = max(1.0 - smoothstep(1.5, 1.5 + aw, min(q.x, sz.x - q.x)), 1.0 - smoothstep(1.5, 1.5 + aw, min(q.y, sz.y - q.y)));
-  c *= 0.96 + 0.06 * h2(floor(pp / sz)); c = mix(c, ${v3(THREE, s.fuge || 0xb9bcbe)}, g * 0.75 * (1.0 - smoothstep(12.0, 70.0, aw)));`, { roughness: s.blank ? 0.16 : 0.4, side: THREE.DoubleSide, ...o }, pe);
+  c *= 0.96 + 0.06 * h2(floor(pp / sz)); c = mix(c, ${v3(THREE, s.fuge || 0xb9bcbe)}, g * 0.75 * (1.0 - smoothstep(12.0, 70.0, aw))); gH = -1.6 * g * (1.0 - smoothstep(6.0, 30.0, aw)); gR = g * 0.5;`, { roughness: s.blank ? 0.16 : 0.4, side: THREE.DoubleSide, ...o }, pe);
   if (s.art === "lamel") return painted(THREE, key, s.farve, `float q = mod(p.x, ${fl(s.b)}), aw = max(fwidth(p.x), 0.5), g = 1.0 - smoothstep(${fl(s.b * 0.3)}, ${fl(s.b * 0.3)} + aw, q); c *= 0.9 + 0.16 * h2(vec2(floor(p.x / ${fl(s.b)}), 3.0)); c = mix(c, vec3(0.03), g * (1.0 - smoothstep(8.0, 40.0, aw)) * 0.9);`, { roughness: 0.7, side: THREE.DoubleSide, ...o }, pe);
   return new THREE.MeshStandardMaterial({ color: s.farve, roughness: 0.92, side: THREE.DoubleSide, ...o });
 }
 
 const rnd = (n) => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
-/** Et enkelt løvtræ. Pynt: tæller aldrig med i solstudiet (userData.deco). */
-export function tree(THREE, h, seed) {
-  const g = new THREE.Group(), leaf = new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(0.25 + rnd(seed) * 0.05, 0.36, 0.34 + rnd(seed + 1) * 0.08), roughness: 1, flatShading: true });
-  const tr = new THREE.Mesh(new THREE.CylinderGeometry(h * 0.018, h * 0.03, h * 0.45, 7), new THREE.MeshStandardMaterial({ color: 0x6b5644, roughness: 1 })); tr.position.y = h * 0.22; g.add(tr);
-  for (let i = 0; i < 6; i++) { const r = h * (0.17 + rnd(seed + i * 3) * 0.09), a = i * 2.4 + seed, o = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), leaf); o.position.set(Math.cos(a) * h * 0.13, h * (0.5 + rnd(seed + i * 5) * 0.32), Math.sin(a) * h * 0.13); o.rotation.set(seed + i, i, 0); g.add(o); }
+/** Et løvtræ med stamme, grene og blade. Bladene er ét samlet objekt, så det er hurtigt. Pynt: tæller aldrig med i solstudiet (userData.deco). */
+export function tree(THREE, h, seed, blade = 5200, storBlad = 1) {
+  const g = new THREE.Group(), V = (x, y, z) => new THREE.Vector3(x, y, z), up = V(0, 1, 0), bark = painted(THREE, "bark", 0x6a5a4a, `vec2 q = vec2(atan(vWP.x, vWP.z) * 60.0 + vWP.x + vWP.z, vWP.y * 0.25); float a = rl(q / 26.0); c *= 0.6 + 0.7 * a; gH = a * 16.0 * (1.0 - smoothstep(20.0, 80.0, fwidth(vWP.y)));`, { roughness: 1 });
+  const gren = (a, b, r0, r1) => { const d = b.clone().sub(a), L = d.length(), o = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, L, 9), bark); o.position.copy(a).addScaledVector(d, 0.5); o.quaternion.setFromUnitVectors(up, d.normalize()); g.add(o); };
+  const midt = V(h * 0.02 * (rnd(seed) - 0.5), h * 0.36, h * 0.02 * (rnd(seed + 2) - 0.5)); gren(V(0, -40, 0), midt, h * 0.032, h * 0.021);
+  const klumper = []; for (let i = 0; i < 9; i++) { const a = i * 2.4 + seed, ud = i ? h * (0.13 + rnd(seed + i * 5) * 0.09) : 0, c = V(Math.cos(a) * ud, h * (i ? 0.5 + rnd(seed + i * 7) * 0.26 : 0.82), Math.sin(a) * ud); klumper.push([c, h * (0.13 + rnd(seed + i * 3) * 0.06)]); gren(midt, c, h * 0.012, h * 0.003); }
+  // Blade på klumpernes overflade. Normalen peger ud fra kronen, så træet får blød lys- og skyggeside
+  const N = blade, bl = new THREE.BufferGeometry(), hue = 0.235 + rnd(seed) * 0.045;
+  bl.setAttribute("position", new THREE.Float32BufferAttribute([0, -1, 0, 0.55, 0, 0.12, 0, 1, 0, 0, -1, 0, 0, 1, 0, -0.55, 0, 0.12], 3)); bl.setAttribute("normal", new THREE.Float32BufferAttribute(Array(6).fill([0, 0, 1]).flat(), 3));
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, side: THREE.DoubleSide, envMapIntensity: 0.3 }), I = new THREE.InstancedMesh(bl, mat, N), aN = new Float32Array(N * 3), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), col = new THREE.Color(), kron = V(0, h * 0.6, 0);
+  for (let i = 0; i < N; i++) { const s = seed * 91 + i, [c, r] = klumper[i % klumper.length], z = 2 * rnd(s) - 1, a = rnd(s + 0.31) * 6.2832, q = Math.sqrt(1 - z * z), d = V(q * Math.cos(a), z, q * Math.sin(a)), dyb = 0.62 + 0.46 * Math.sqrt(rnd(s + 0.57)), p = c.clone().addScaledVector(d, r * dyb);
+    const n = p.clone().sub(kron).normalize().multiplyScalar(0.55).addScaledVector(d, 0.6); n.y += 0.18; n.normalize(); aN.set([n.x, n.y, n.z], i * 3);
+    const k = storBlad * h * (0.013 + rnd(s + 0.77) * 0.011); E.set(rnd(s + 0.11) * 6.28, rnd(s + 0.22) * 6.28, rnd(s + 0.33) * 6.28); M.compose(p, Q.setFromEuler(E), V(k * 1.3, k, k)); I.setMatrixAt(i, M);
+    I.setColorAt(i, col.setHSL(hue + (rnd(s + 0.44) - 0.5) * 0.05, 0.46 + rnd(s + 0.55) * 0.18, (0.115 + rnd(s + 0.66) * 0.10) * (0.5 + 0.6 * (dyb - 0.62) / 0.46 + 0.25 * Math.max(0, d.y)))); }
+  bl.setAttribute("aN", new THREE.InstancedBufferAttribute(aN, 3)); g.add(I);
+  mat.onBeforeCompile = (sh) => { sh.vertexShader = "attribute vec3 aN;\n" + sh.vertexShader.replace("#include <defaultnormal_vertex>", "vec3 transformedNormal = normalMatrix * aN;"); sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_maps>", "normal = normalize(vNormal);"); };
+  mat.customProgramCacheKey = () => "cad-blade";
+  const kerne = new THREE.MeshStandardMaterial({ color: 0x2c3f1a, roughness: 1, envMapIntensity: 0.2 }); for (const [c, r] of klumper) { const o = new THREE.Mesh(new THREE.IcosahedronGeometry(r * 0.6, 1), kerne); o.position.copy(c); g.add(o); }
+  // Stamme og grene samles til ét objekt og de mørke kerner til ét: tre tegninger pr. træ i stedet for tyve
+  for (const [mt, stamme] of [[bark, true], [kerne, false]]) { const pos = [], nor = [], v = new THREE.Vector3(), L = g.children.filter((o) => o.material === mt); for (const o of L) { o.updateMatrix(); const q = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, A = q.attributes.position, B = q.attributes.normal; for (let i = 0; i < A.count; i++) { v.fromBufferAttribute(A, i).applyMatrix4(o.matrix); pos.push(v.x, v.y, v.z); v.fromBufferAttribute(B, i).applyQuaternion(o.quaternion); nor.push(v.x, v.y, v.z); } g.remove(o); o.geometry.dispose(); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); const o = new THREE.Mesh(geo, mt); o.userData.stamme = stamme; o.userData.udenStreg = true; g.add(o); }
   g.traverse((o) => { o.castShadow = true; o.receiveShadow = true; o.userData.deco = true; });
   return g;
 }
