@@ -36,6 +36,8 @@ function load() {
   return all;
 }
 let saveT = 0;
+// Nyt fra et fælles projekt (projekt.js har skrevet i lageret): læs igen, men behold det, der er rettet her og ikke gemt endnu
+if (typeof window !== "undefined") addEventListener("jarvis:designs-synced", () => { if (!all) return; const c = saveT ? cur : null; all = null; load(); if (c) { cur = c; persist(); } else if (R()) { try { cur && mode === "edit" ? (fetchImages(), paint()) : gallery(); } catch {} } });
 function persist() {
   if (!cur) return;
   load();
@@ -44,7 +46,8 @@ function persist() {
   all.sort((a, b) => b.updatedAt - a.updatedAt); all.length = Math.min(all.length, 30);
   clearTimeout(saveT);
   saveT = setTimeout(() => {
-    try { localStorage.setItem(KEY, JSON.stringify(all)); localStorage.setItem(CUR, cur.id); }
+    saveT = 0;
+    try { localStorage.setItem(KEY, JSON.stringify(all)); localStorage.setItem(CUR, cur.id); dispatchEvent(new Event("jarvis:design-changed")); }
     catch { setStatus("⚠️ Der er ikke mere plads på enheden – slet et gammelt design"); }
   }, 250);
 }

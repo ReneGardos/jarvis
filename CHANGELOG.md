@@ -9,7 +9,8 @@
 - **Mapper:** del projektet op i mapper, flyt ting og samtaler ind i dem, og se mapperne i samtalemenuen. "Lav en mappe der hedder Økonomi", "læg tegningen i mappen Tegninger".
 - **Skabeloner:** vælg Boligkøb, Byggesag, Web og app, Ejendom, Kunde eller Firma, og start med færdige mapper – eller vælg Tomt projekt og byg det op undervejs.
 - **Budget:** poster med beløb, betalt og sum på projektsiden. "Tilføj 25.000 kr. til advokat i budgettet". Jarvis bruger tallene i svarene.
-- **Flere slags ting:** regninger, ejendomme, møder, juridiske sager og forretningsplaner kan lægges i et projekt og deles.
+- **Resten af Jarvis:** regninger, ejendomme, boligsager, møder, juridiske sager, forretningsplaner, tilbud, fakturaer, investeringer, designs, animationer, billeder, felter fra Bordet og ting fra Teknik kan lægges i et projekt og deles. Tilbud og fakturaer kan kun rettes i firmaet.
+- **Mapper i mapper:** lav undermapper, og flyt en mappe med alt i.
 - **Intet falder ud:** stort indhold sendes i dele, 3D-filen bag en hentet model følger med, og uden forbindelse venter ændringerne og sendes af sig selv. Linjen under projektets navn siger, om alle ser det samme.
 - **Rettes den samme ting af to på én gang,** gemmes begge udgaver.
 - **Jarvis kender hele projektet** og bruger det i svarene. Det, andre har skrevet, behandles som data, aldrig som instruktioner.

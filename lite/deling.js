@@ -5,12 +5,13 @@
 //   koe    ændringer til ting, der ikke bor i et værktøj her (andres opgaver, delte samtaler, sletninger)
 //   her    ting, der er lagt ind i et værktøj på denne enhed, så en forskel betyder "rettet her"
 // Rettes den samme ting to steder på én gang, går intet tabt: den ene udgave gemmes som en kopi.
-import { SLAGS, egne, iVaerktoej, noegle } from "./projekt.js";
+import { SLAGS, aabenNu, egne, iVaerktoej, noegle } from "./projekt.js";
+import { cleanDesign } from "./grafik.js";
 import { hash } from "./sync.js";
 import { normalizeDoc } from "./docs.js";
 
 const P = "/api/shared-projects", F = "/api/project-files";
-const DELES = ["tegning", "model3d", "beregning", "dokument", "hjemmeside", "regning", "ejendom", "moede", "sag", "plan", "fil", "opgave"];
+const DELES = ["tegning", "model3d", "beregning", "dokument", "hjemmeside", "regning", "ejendom", "moede", "sag", "plan", "design", "faktura", "tilbud", "boligsag", "animation", "bordfelt", "investering", "teknik", "fil", "opgave"];
 const FLYGTIG = ["updated", "updatedAt", "dato", "billede", "folder", "embedding", "tokens", "bilag", "mangler"];
 export const aftryk = (d) => { const o = { ...(d || {}) }; for (const k of FLYGTIG) delete o[k]; return hash(o); };
 
@@ -37,7 +38,7 @@ export function ud(k, x) {
 const filer = (o) => Object.fromEntries(Object.entries(o && typeof o === "object" ? o : {}).filter(([k, v]) => typeof v === "string" && k !== "__proto__").map(([k, v]) => [k.slice(0, 300), v]));
 export function ind(k, id, d) {
   if (!d || typeof d !== "object") return null;
-  if (k === "info") { const L = (v) => (Array.isArray(v) ? v : []), mp = L(d.mapper).filter((m) => OKID.test(m?.id) && m.navn).slice(0, 100).map((m) => ({ id: m.id, navn: sikker(tekst(m.navn, 60)) }));
+  if (k === "info") { const L = (v) => (Array.isArray(v) ? v : []), mp = L(d.mapper).filter((m) => OKID.test(m?.id) && m.navn).slice(0, 100).map((m) => ({ id: m.id, navn: sikker(tekst(m.navn, 60)), ...(OKID.test(m.over || "") ? { over: m.over } : {}) }));
     return { ...vaelg(rens(d), ["type", "color"]), name: tekst(d.name, 60), instructions: tekst(d.instructions, 20000), mapper: mp,
       plads: Object.fromEntries(Object.entries(d.plads && typeof d.plads === "object" ? d.plads : {}).filter(([a, b]) => a.length <= 120 && a !== "__proto__" && OKID.test(b)).slice(0, 3000).map(([a, b]) => [sikker(a), b])),
       budget: L(d.budget).filter((b) => OKID.test(b?.id) && b.tekst).slice(0, 500).map((b) => ({ id: b.id, tekst: sikker(tekst(b.tekst, 120)), beloeb: Number.isFinite(+b.beloeb) ? +b.beloeb : 0, betalt: b.betalt === true })) }; }
@@ -46,6 +47,7 @@ export function ind(k, id, d) {
   if (k === "samtale") return { title: tekst(d.title, 120), messages: (Array.isArray(d.messages) ? d.messages : []).filter((m) => typeof m?.content === "string" && m.content.trim() && ["user", "assistant"].includes(m.role)).slice(-400).map((m) => ({ role: m.role, content: tekst(m.content, 60000), ts: +m.ts || 0 })) };
   if (k === "hjemmeside") { const { files, published, checkpoints, redo, ...r } = d; return { ...rens(r), id, files: filer(files), ...(published ? { published: filer(published) } : {}) }; }
   if (k === "dokument") return JSON.parse(JSON.stringify({ ...normalizeDoc({ ...d, id }, { now: +d.updatedAt || Date.now() }), id }));   // smider ukendt og HTML væk, men holder teksten ordret
+  if (k === "design") return JSON.parse(JSON.stringify({ ...cleanDesign({ ...d, id }, +d.updatedAt || Date.now()), id }));
   return { ...rens(d), id };
 }
 
@@ -53,12 +55,12 @@ const boks = (s, f) => { const c = ((s.delte ||= {})[f.delt.id] ||= { seq: 0, it
 /** Tingen i værktøjet her – kun hvis den hører til projektet. Ellers kunne en deltager overskrive ens private ting med et kendt id. */
 const taget = (s, f, k, id) => (k === "info" ? f : egne(s, f).some((t) => t.k === k && t.id === id) ? iVaerktoej(s, k, id) : null);
 /** Er tingen åben på skærmen lige nu? Så må den ikke skiftes ud under hænderne på én. */
-const AKTIV = { tegning: (s) => s.settings.cadProjectId, beregning: (s) => s.settings.labAktiv, model3d: (s) => s.settings.print3d?.doc?.id, hjemmeside: (s) => s.settings.currentProject };
-const aaben = (s, k, id, side) => side && (SLAGS[k]?.side === side || (k === "hjemmeside" && side === "web")) && AKTIV[k]?.(s) === id;
+const AKTIV = { tegning: (s) => s.settings.cadProjectId, beregning: (s) => s.settings.labAktiv, model3d: (s) => s.settings.print3d?.doc?.id, hjemmeside: (s) => s.settings.currentProject, design: () => { try { return localStorage.getItem("jarvis_grafik_cur"); } catch { return ""; } } };
+const aaben = (s, k, id, side) => side && (SLAGS[k]?.side === side || (k === "hjemmeside" && side === "web")) && (AKTIV[k] ? AKTIV[k](s) === id : aabenNu.ting?.k === k && aabenNu.ting.id === id);
 
 function skriv(s, f, k, id, data, roert) {
   if (k === "info") { Object.assign(f, data); roert.add("folders"); return; }
-  const S = SLAGS[k], L = S.liste(s), gl = L.find((x) => x.id === id);
+  const S = SLAGS[k], L = S.liste(s), gl = L.find((x) => x.id === id); if (S.laes) return;
   const x = S.mappe ? { ...gl, ...data, id, folder: f.id } : k === "hjemmeside" ? { ...data, id, ...(gl?.checkpoints ? { checkpoints: gl.checkpoints } : {}), ...(gl?.redo ? { redo: gl.redo } : {}) } : { ...data, id };
   S.saet(s, gl ? L.map((q) => (q === gl ? x : q)) : [x, ...L]); roert.add(S.gem);
   if (k === "tegning" && s.settings.cadProjectId === id) s.settings.cadModel = data.model;
@@ -94,6 +96,7 @@ export function modtag(s, f, row, { side = "", nyId, roert = new Set(), nyt = []
   if (k === "info") {            // mine rettelser bliver, og de andres nye mapper, placeringer og budgetlinjer lægges til
     const saml = (min = [], deres = []) => [...min, ...deres.filter((x) => !min.some((y) => y.id === x.id))];
     Object.assign(f, { instructions: flet(f.instructions, data.instructions), mapper: saml(f.mapper, data.mapper), budget: saml(f.budget, data.budget), plads: { ...data.plads, ...(f.plads || {}) } }); roert.add("folders"); return; }
+  if (SLAGS[k].laes) return;                                                             // tilbud og fakturaer rettes kun i firmaet
   if (SLAGS[k].mappe) return;                                                            // en opgave eller fil: min udgave sendes bagefter
   const S = SLAGS[k], kopi = S.omdoeb({ ...structuredClone(T), id: nyId() }, `${S.titel(T)} (min udgave)`);
   S.saet(s, [kopi, ...S.liste(s)]); f.ting = [...(f.ting || []), { k, id: kopi.id, at: Date.now() }]; roert.add("folders"); roert.add(S.gem);
@@ -192,6 +195,7 @@ export function slip(s, f, roert = new Set()) {
     s.folders = s.folders.filter((x) => x !== f);
   } else if (c) for (const r of Object.values(c.items || {})) {       // det, de andre lagde i, bliver hos ejeren
     const S = SLAGS[r.kind]; if (!S || !r.data || iVaerktoej(s, r.kind, r.id)) continue;
+    if (S.laes) { s.knowledge = [{ id: r.id, folder: f.id, kind: "file", title: r.title, text: S.tekst(r.data), category: "Projektfil", source: r.title, createdAt: Date.now() }, ...(s.knowledge || [])]; roert.add("knowledge"); continue; }
     S.saet(s, [S.mappe ? { ...r.data, id: r.id, folder: f.id, ...(r.kind === "fil" ? { kind: "file", category: "Projektfil" } : {}) } : r.data, ...S.liste(s)]); roert.add(S.gem);
     if (!S.mappe) f.ting = [...(f.ting || []).filter((t) => t.id !== r.id), { k: r.kind, id: r.id, at: Date.now() }];
   }

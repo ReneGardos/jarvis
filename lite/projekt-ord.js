@@ -16,7 +16,16 @@ const HVAD = [
   ["fil", /^(?:min |mine |den (?:her )?|det (?:her )?|de )?(?:fil(?:en|er|erne)?|pdf(?:[’']?en)?|billede(?:t|r|rne)?|vedhæftning(?:en|er|erne)?)$/iu],
   ["tegning", /^(?:mine? |vores |den (?:nye |her )?|de (?:nye |her )?|alle (?:mine )?)?(?:plan|grund|hus|bygge)?(?:tegning(?:en|er|erne)?|blue ?prints?(?:et|ene)?|skitsen)(?: (?:af |over |der hedder )?(.+))?$/iu],
   ["beregning", /^(?:mine? |vores |den (?:nye |her )?|de (?:nye |her )?|alle (?:mine )?)?(?:ingeniør|styrke|statik)?-?(?:beregning(?:en|er|erne)?|konstruktion(?:en|er)?|udregning(?:en|er|erne)?)(?: (?:af |på |for |der hedder )?(.+))?$/iu],
-  ["dokument", /^(?:mit |mine |det (?:nye |her )?|alle (?:mine )?)?(?:dokument(?:et|er|erne)?|rapporten|notatet|tilbuddet|brevet|kontrakten)(?: (?:om |til |der hedder )?(.+))?$/iu],
+  ["dokument", /^(?:mit |mine |det (?:nye |her )?|alle (?:mine )?)?(?:dokument(?:et|er|erne)?|rapporten|notatet|brevet|kontrakten)(?: (?:om |til |der hedder )?(.+))?$/iu],
+  ["faktura", /^(?:min |den (?:nye |her )?)?faktura(?:en|er|erne)?(?: (?:til |nr\.? |nummer )?(.+))?$/iu],
+  ["tilbud", /^(?:mit |det (?:nye |her )?)?tilbud(?:det|dene)?(?: (?:til |nr\.? |nummer |på )?(.+))?$/iu],
+  ["design", /^(?:mit |den |det (?:nye |her )?)?(?:design(?:et|s|ene)?|flyeren|plakaten|opslaget|invitationen|visitkortet)(?: (?:til |om |der hedder )?(.+))?$/iu],
+  ["animation", /^(?:min |den (?:nye |her )?)?animation(?:en|er)?$/iu],
+  ["boligsag", /^(?:min |den (?:her )?)?(?:bolig|købs)(?:sag|case|analyse)(?:n|en)?$/iu],
+  ["investering", /^(?:mine |min |vores )?(?:investering(?:en|er|erne)?|beholdning(?:en)?|portefølje(?:n)?|aktier(?:ne)?)$/iu],
+  ["bord", /^(?:(?:alt |det )?på bordet|bordet|(?:alt )?det,? der ligger på bordet)$/iu],
+  ["bordfelt", /^(?:feltet|det (?:valgte|åbne) felt)$/iu],
+  ["teknik", /^(?:min |den )?(?:maskinen|apparatet|tingen fra teknik)(?: (.+))?$/iu],
   ["regning", /^(?:min |mine |den (?:nye |her )?|alle (?:mine )?)?regning(?:en|er|erne)?(?: (?:fra |til |på )?(.+))?$/iu],
   ["ejendom", /^(?:min |mine |den (?:her )?)?(?:ejendom(?:men|me|mene)?|boligen|huset)(?: (?:på |i )?(.+))?$/iu],
   ["moede", /^(?:mit |det (?:her )?|vores )?(?:mødet?|referatet|mødereferatet)(?: (?:om |med |fra )?(.+))?$/iu],
@@ -47,7 +56,7 @@ export function projektOrd(raa, { folders = [], her = null } = {}) {
     return { goer: "opret", navn: navn.replace(/^(?:for|til|om|på) /iu, "").replace(/^\p{Ll}/u, (c) => c.toUpperCase()) };
   }
   // Mapper: "lav en mappe der hedder Økonomi i projektet X", "læg tegningen i mappen Økonomi"
-  if ((m = kort.match(re(`^(?:opret|lav|tilføj|ny) (?:en )?(?:ny )?(?:under)?mappen?(?:(?: der hedder| som hedder| kaldet| med navnet| til|:)? (.+?))??(?: ${IP} ${DET}(?: (.+))?)?$`))) && m[1]) return { goer: "mappe", navn: rens(m[1]).replace(/^\p{Ll}/u, (c) => c.toUpperCase()), ...P(m[2]) };
+  if ((m = kort.match(re(`^(?:opret|lav|tilføj|ny) (?:en )?(?:ny )?(?:under)?mappen?(?:(?: der hedder| som hedder| kaldet| med navnet| til|:)? (.+?))??(?: (?:inde |ind )?(?:i|under) mappen (.+?))?(?: ${IP} ${DET}(?: (.+))?)?$`))) && m[1]) return { goer: "mappe", navn: rens(m[1]).replace(/^\p{Ll}/u, (c) => c.toUpperCase()), ...(m[2] ? { over: rens(m[2]) } : {}), ...P(m[3]) };
   if ((m = kort.match(re(`^(?:læg|put|gem|tilføj|smid|flyt|sæt) (.+?) (?:ind |over |ned )?(?:i|til|under|på) (?:mappen|undermappen) (.+?)(?: ${IP} ${DET}(?: (.+))?)?$`)))) { const h = slags(m[1]); return { goer: "laeg", hvad: h || { k: "", navn: rens(m[1]) }, mappe: rens(m[2]), ...P(m[3]) }; }
   // Budget: "tilføj 25.000 kr. til advokat i budgettet", "sæt flytning til 8000 kroner på budgettet i projektet X"
   if ((m = kort.match(re(`^(?:tilføj|sæt|læg|skriv|notér|noter|afsæt) (.+?) (?:på|i|til|ind i|ind på) budgettet(?: (?:${IP}|for) ${DET}(?: (.+))?)?$`)))) {

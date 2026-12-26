@@ -50,6 +50,9 @@ class Server:
             if len(d) == 4: return 200, {"data": f["dele"][d[3]]}
             if d[-1] == "share": f["pid"] = body["project_id"]; return 200, {}
             return 200, {"name": f["name"], "size": f["size"], "parts": len(f["dele"])}
+        if d[0] == "engineering" and d[1:2] == ["objects"]:
+            o = {"id": 4, "name": "Vaskemaskine", "manufacturer": "Bosch", "model": "WAU"}
+            return 200, {"objects": [o] if me == 1 else []} if len(d) == 2 else {**o, "components": [{"name": "Pumpe"}], "facts": [], "documents": []}
         if d[0] == "admin": return 200, [{"id": i, "name": n, "email": e, "role": r, "status": "active"} for i, (n, e, r) in FOLK.items()]
         if d[0] != "shared-projects": return 200, {"items": []}
         if len(d) == 1 and met == "POST": self.p["sp1"] = {"owner": me, "name": body["name"], "m": [], "seq": 0, "rows": {}}; return 200, {"id": "sp1", "role": "owner"}
@@ -197,6 +200,38 @@ async def main():
         await m.click("#dwForm [data-type=boligkoeb]"); assert "Bank og lån" in await m.inner_text("#pfMapper"); await billede(m, "skabelon"); await m.fill("#pfName", "Vores hus"); await m.click("#dwForm [type=submit]")
         await m.wait_for_function("document.querySelector('.pj h1')?.textContent === 'Vores hus'"); assert await m.locator(".pj-mappe").count() == 7; await billede(m, "boligkoeb")
         await m.evaluate("import('./samtaler-ui.js').then((q) => import('./core.js').then((c) => q.openProject(c.state.folders.find((f) => f.delt).id)))"); await m.wait_for_function("document.querySelector('.pj h1')?.textContent === 'Danmarksgade'")
+        # Resten af Jarvis: boligsagen, et felt fra Bordet, et design, en faktura og en ting fra Teknik – læg i, åbn hos en anden, ret, og få det tilbage
+        await a.evaluate("""() => { localStorage.setItem('jarvis_bord', JSON.stringify({ n: 1, active: 'p1', panels: [{ id: 'p1', kind: 'svar', title: 'Noter fra fremvisning', md: 'Taget er fra 1998', x: 0, y: 0, w: .4, h: .5, mode: '2d' }] })); dispatchEvent(new Event('jarvis:bord-synced'));
+          localStorage.setItem('jarvis_grafik', JSON.stringify([{ id: 'd1', title: 'Plakat til salget', format: 'a4', pages: [{ bg: '#ffffff', els: [] }], createdAt: 5, updatedAt: 5 }]));
+          return import('./core.js').then((c) => { const s = c.state; s.settings.bolig = { case: { adresse: 'Skovvej 2', koebspris: 2500000, boligareal: 140 }, adresse: 'Skovvej 2', last: 'Byd 2,3 mio.' };
+            Object.assign(s.business, { customers: [{ id: 'k1', navn: 'Familien Hansen' }], invoices: [{ id: 'i1', nr: 1001, kunde: 'k1', dato: '2026-12-01', linjer: [{ tekst: 'Rengøring', antal: 2, pris: 500 }], status: 'sendt' }] }); c.save('settings'); c.save('business'); }); }""")
+        for t in ("Lav en mappe der hedder Lån i mappen Økonomi i projektet Danmarksgade", "Læg boligsagen i mappen Lån i projektet Danmarksgade", "Læg fakturaen i projektet Danmarksgade", "Læg designet i projektet Danmarksgade"): await sig(a, t)
+        await a.evaluate("import('./samtaler-ui.js').then((q) => import('./core.js').then((c) => q.openProject(c.state.folders[0].id)))"); await a.wait_for_selector("#pvAdd"); await a.click("#pvAdd")
+        await a.click("#pjDlg [data-kilde]:has-text('Noter fra fremvisning')"); await a.click("#pjDlg [data-kilde]:has-text('Vaskemaskine')"); await a.wait_for_function("document.querySelectorAll('#pjDlg [data-kilde][aria-pressed=true]').length === 2"); await billede(a, "resten"); await a.click("#pjDlg [data-luk]")
+        assert "Skovvej 2" in await a.inner_text(".pj-under"); await billede(a, "undermappe")
+        await synk(a); await synk(m); await m.wait_for_selector("#pvFiles [data-aabn^=bordfelt]"); assert "Skovvej 2" in await m.inner_text(".pj-mappe .pj-under")
+        for w in ("Faktura 1001", "Familien Hansen", "Plakat til salget", "Vaskemaskine", "Noter fra fremvisning"): assert w in await m.inner_text("#pvFiles"), w
+        hjem = "import('./samtaler-ui.js').then((q) => import('./core.js').then((c) => q.openProject(c.state.folders.find((f) => f.delt).id)))"
+        await m.click("#pvFiles [data-aabn^=faktura]"); assert "Rengøring" in await m.inner_text("#pjDlg"); await m.click("#pjDlg [data-luk]")
+        await m.click("#pvFiles [data-aabn^=teknik]"); assert "Pumpe" in await m.inner_text("#pjDlg"); await m.click("#pjDlg [data-luk]")
+        await m.click("#pvFiles [data-aabn^=design]"); await m.wait_for_selector("#gfxTitle", timeout=30000); assert await m.input_value("#gfxTitle") == "Plakat til salget"; await m.evaluate(hjem)
+        await m.wait_for_selector("#pvFiles [data-aabn^=bordfelt]"); await m.click("#pvFiles [data-aabn^=bordfelt]"); await m.wait_for_function("document.querySelector('#view')?.innerText.includes('Taget er fra 1998')", timeout=30000); await billede(m, "bord")
+        await m.evaluate("() => { const b = JSON.parse(localStorage.getItem('jarvis_bord')); b.panels[0].md = 'Taget er skiftet i 2020'; localStorage.setItem('jarvis_bord', JSON.stringify(b)); dispatchEvent(new Event('jarvis:bord-synced')); dispatchEvent(new Event('jarvis:bord-changed')); }"); await m.evaluate(hjem)
+        await m.wait_for_selector("#pvFiles [data-aabn^=boligsag]"); await m.click("#pvFiles [data-aabn^=boligsag]"); await m.wait_for_function("document.querySelector('#view')?.innerText.includes('Skovvej 2')", timeout=30000)
+        await m.evaluate("import('./core.js').then((c) => { c.state.settings.bolig.case.koebspris = 2400000; c.save('settings'); })"); await m.wait_for_timeout(200); await m.evaluate(hjem); await m.wait_for_selector(".pj h1"); await synk(m); await synk(a)
+        assert "2.400.000" in await a.inner_text("#pvFiles") and "2020" in await a.evaluate("localStorage.getItem('jarvis_bord')")
+        # En 3D-model bygget på en hentet STL-fil: Mia har aldrig haft filen, men kan åbne modellen
+        await a.evaluate("""async () => { const P = await import('./print3d.js'), Pro = await import('./print3d-pro.js'), c = await import('./core.js');
+          const V = [[0,0,0],[20,0,0],[20,20,0],[0,20,0],[0,0,20],[20,0,20],[20,20,20],[0,20,20]], F = [[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[1,2,6],[1,6,5],[2,3,7],[2,7,6],[3,0,4],[3,4,7]];
+          const stl = 'solid k\\n' + F.map((f) => 'facet normal 0 0 0\\nouter loop\\n' + f.map((i) => 'vertex ' + V[i].join(' ')).join('\\n') + '\\nendloop\\nendfacet').join('\\n') + '\\nendsolid', m = await Pro.laesFil('k.stl', new TextEncoder().encode(stl).buffer);
+          await P.netLager.gem('net1', m); (c.state.settings.print3d ||= {}).lib = [{ id: 'mo1', type: 'form', navn: 'Beslag fra fil', dato: Date.now(), spec: { navn: 'Beslag fra fil', parts: [{ type: 'net', name: 'model', fil: 'net1', size: [20, 20, 20], pos: [0, 0, 10] }] } }]; c.save('settings'); }""")
+        await sig(a, "Læg 3D-modellen med Beslag i projektet Danmarksgade"); await a.evaluate(hjem); await a.wait_for_selector("[data-delsamtale]"); await synk(a); await synk(m)
+        await m.wait_for_selector("#pvFiles [data-aabn='model3d:mo1']"); assert not await m.evaluate("import('./print3d.js').then((P) => P.netLager.hent('net1')).then((x) => !!x)")
+        await m.click("#pvFiles [data-aabn='model3d:mo1']"); await m.wait_for_selector(".p3-app", timeout=30000); await m.wait_for_function("document.querySelector('#p3Stats')?.textContent.length > 3", timeout=60000)
+        assert await m.evaluate("import('./print3d.js').then((P) => P.netLager.hent('net1')).then((x) => x.tri.length)") == 36 and "Beslag" in await m.inner_text("#p3Navn"); await billede(m, "3d"); await m.evaluate(hjem); await m.wait_for_selector("#pvFiles [data-aabn^=boligsag]")
+        # En anden bolig i Bolig og marked skriver aldrig oven i den fælles sag
+        await m.click("#pvFiles [data-aabn^=boligsag]"); await m.wait_for_timeout(500); await m.evaluate("import('./core.js').then((c) => { c.state.settings.bolig = { case: { adresse: 'Privatvej 9', koebspris: 1 } }; c.save('settings'); })"); await m.evaluate(hjem); await m.wait_for_selector(".pj h1"); await synk(m)
+        assert "Privatvej" not in json.dumps([v for v in srv.p["sp1"]["rows"].values()], ensure_ascii=False)
         # "Kun mig" tager samtalen tilbage hos alle
         await a.click("[data-delsamtale]"); await a.wait_for_timeout(200); await synk(a); await synk(l); await l.wait_for_timeout(300); assert not await l.query_selector("[data-laessamtale]")
         # Uden forbindelse: ændringen venter, siger det tydeligt, og sendes, når forbindelsen er tilbage

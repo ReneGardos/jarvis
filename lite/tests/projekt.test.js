@@ -166,3 +166,46 @@ test("filer sendes i dele og kommer ens tilbage", async () => {
   const raa = new Uint8Array(3_000_000).map((_, i) => i % 251); await D.sendFil(api, new Blob([raa]), "a.pdf"); assert.equal(Object.keys(gemt).length, 2);
   assert.deepEqual(new Uint8Array(await (await D.hentFil(api, "x")).arrayBuffer()), raa);
 });
+
+// ---------------- Resten af Jarvis: boligsag, animation, Bordet, investering, Teknik, design, tilbud og fakturaer ----------------
+import * as K from "../projekt-kilder.js";
+test("mapper i mapper: træ, flyt uden ring, slet rykker op, og det deles", async () => {
+  let i = 0; const id = () => "m" + ++i, { a, b } = hold(), f = a.f;
+  const o1 = P.nyMappe(f, "Økonomi", id), o2 = P.nyMappe(f, "Lån", id, 1, o1.id), o3 = P.nyMappe(f, "Tilbud", id, 1, o2.id), t = P.nyMappe(f, "Tegninger", id);
+  assert.deepEqual(P.traeMapper(f).map((m) => [m.navn, m.dybde]), [["Økonomi", 0], ["Lån", 1], ["Tilbud", 2], ["Tegninger", 0]]);
+  assert.equal(P.flytMappe(f, o1.id, o3.id), false, "en mappe kan ikke ligge i sig selv"); assert.ok(P.flytMappe(f, o2.id, t.id)); assert.ok(P.flytMappe(f, o2.id, o1.id));
+  P.flyt(f, "fil:x", o2.id); await a.go(); await b.go(); assert.deepEqual(P.traeMapper(b.f).map((m) => m.dybde), [0, 1, 2, 0]);
+  P.sletMappe(f, o2.id); assert.equal(P.mappeAf(f, "fil:x"), o1.id); assert.equal(P.mapper(f).find((m) => m.id === o3.id).over, o1.id);
+  assert.equal(P.traeMapper({ mapper: [{ id: "a", navn: "A", over: "b" }, { id: "b", navn: "B", over: "a" }, { id: "c", navn: "C", over: "væk" }] }).length, 3, "ødelagte data skjuler intet");
+});
+test("alt det andet i Jarvis kan ligge i et projekt, læses af de andre og rettes videre", async () => {
+  const { a, b, d } = hold(); let i = 0; const id = () => "u" + ++i;
+  const bolig = K.boligsag({ case: { adresse: "Skovvej 2", koebspris: 2500000, boligareal: 140 }, last: "Byd 2,3 mio." }), anim = K.animation({ id: "overskrift", data: { titel: "Sommer", punkter: ["Sol"] } });
+  const felt = K.bordfelt({ id: "p1", kind: "svar", title: "Noter", md: "Husk <b> tag", x: 1, y: 2, w: 3, h: 4, projId: "z" }), inv = K.investering({ holdings: [{ id: "h", sym: "NOVO-B.CO", antal: 10, kurs: 600 }] });
+  const tek = K.teknik({ id: 4, name: "Vaskemaskine", manufacturer: "Bosch", model: "WAU", summary: "Kort", components: [{ name: "Pumpe" }], facts: [{ name: "Tryk", text: "2 bar", status_label: "Fra fabrikanten" }], documents: [{ title: "Manual", url: "javascript:alert(1)" }] });
+  assert.equal(K.bordfelt({ kind: "liste", src: "regninger" }), null, "private lister kan ikke deles"); assert.ok(!("projId" in felt.data) && !("x" in felt.data)); assert.equal(tek.data.dokumenter[0].url, ""); assert.equal(K.boligsag({}), null);
+  for (const [k, u] of [["boligsag", bolig], ["animation", anim], ["bordfelt", felt], ["investering", inv], ["teknik", tek]]) P.laeg(a.s, a.f, k, P.gemUdsnit(a.s, a.f, k, u, id).id);
+  assert.equal(P.gemUdsnit(a.s, a.f, "boligsag", bolig, id).id, a.s.udsnit.find((x) => x.art === "boligsag").id, "samme sag to gange er én ting");
+  a.s.business = { customers: [{ id: "k1", navn: "Familien Hansen" }], companies: [{ id: "main", navn: "Success Cleaning" }], invoices: [{ id: "i1", nr: 1001, kunde: "k1", dato: "2026-12-01", linjer: [{ tekst: "Rengøring", antal: 2, pris: 500 }], status: "sendt" }], quotes: [{ id: "q1", nr: 101, kunde: "k1", titel: "Fast aftale", dato: "2026-12-02", linjer: [], status: "kladde" }, { id: "q2", nr: 102, titel: "PRIVAT", linjer: [] }] };
+  P.laeg(a.s, a.f, "faktura", "i1"); P.laeg(a.s, a.f, "tilbud", "q1"); for (let n = 0; n < 2; n++) for (const x of [a, b, d]) await x.go();
+  const ser = (x) => P.indhold(x.s, x.f).map((t) => `${t.k}|${t.titel}|${t.fakta}`).sort(); assert.equal(ser(a).length, 7); assert.deepEqual(ser(b), ser(a)); assert.deepEqual(ser(d), ser(a));
+  const k = P.projektKontekst(b.s, b.f, "Hansen Skovvej NOVO tryk", 4000); for (const w of ["Familien Hansen", "1.250 kr. inkl. moms", "Skovvej 2", "NOVO-B.CO", "Vaskemaskine"]) assert.ok(k.includes(w), w); assert.ok(!k.includes("PRIVAT"));
+  // B retter boligsagen; det når de andre. Fakturaen kan ikke lægges ind i B's eget regnskab
+  const bs = b.s.delte.sp.items; const nr = Object.values(bs).find((r) => r.kind === "boligsag").id; P.hentInd(b.s, b.f, "boligsag", nr, id); const x = P.iVaerktoej(b.s, "boligsag", nr); x.data.case.koebspris = 2400000; x.updatedAt = Date.now();
+  await b.go(); await a.go(); await d.go(); assert.equal(P.iVaerktoej(a.s, "boligsag", nr).data.case.koebspris, 2400000); assert.ok(P.indhold(d.s, d.f, ["boligsag"])[0].fakta.includes("2.400.000"));
+  a.s.business.invoices[0].status = "betalt"; await a.go(); await b.go(); assert.ok(P.indhold(b.s, b.f, ["faktura"])[0].fakta.includes("betalt")); assert.ok(!b.s.business);
+  D.afstem(b.s, { projects: [] }); assert.equal(b.s.udsnit.length, 0, "andres ting forsvinder, når adgangen er væk"); assert.equal(a.s.udsnit.length, 5);
+});
+test("design fra Design-studiet deles og rettes", async () => {
+  const gem = {}; globalThis.localStorage = { getItem: (k) => gem[k] ?? null, setItem: (k, v) => { gem[k] = String(v); }, removeItem: (k) => { delete gem[k]; } };
+  try {
+    const { a, b } = hold(); gem.jarvis_grafik = JSON.stringify([{ id: "d1", title: "Plakat", format: "a4", pages: [{ bg: "#ffffff", els: [] }], createdAt: 1, updatedAt: 2 }]);
+    P.laeg(a.s, a.f, "design", "d1"); await a.go(); const min = gem.jarvis_grafik; gem.jarvis_grafik = "[]"; await b.go(); assert.equal(P.indhold(b.s, b.f, ["design"])[0].titel, "Plakat");
+    P.hentInd(b.s, b.f, "design", "d1", nyId); const L = JSON.parse(gem.jarvis_grafik); L[0].title = "Ny plakat"; L[0].updatedAt = Date.now(); gem.jarvis_grafik = JSON.stringify(L); await b.go();
+    gem.jarvis_grafik = min; await a.go(); assert.equal(JSON.parse(gem.jarvis_grafik)[0].title, "Ny plakat");
+  } finally { delete globalThis.localStorage; }
+});
+test("tale: undermapper og de nye slags ting", () => {
+  const m = o("lav en mappe der hedder Lån i mappen Økonomi i projektet Sommerhus"); assert.deepEqual([m.goer, m.navn, m.over, m.f.id], ["mappe", "Lån", "Økonomi", "b"]);
+  for (const [t, k] of [["læg fakturaen i projektet Sommerhus", "faktura"], ["læg tilbuddet til Hansen i projektet Sommerhus", "tilbud"], ["læg designet i projektet Sommerhus", "design"], ["læg boligsagen i projektet Sommerhus", "boligsag"], ["læg animationen i projektet Sommerhus", "animation"], ["læg mine investeringer i projektet Sommerhus", "investering"], ["læg bordet i projektet Sommerhus", "bord"], ["læg maskinen i projektet Sommerhus", "teknik"], ["læg billedet i projektet Sommerhus", "fil"]]) assert.equal(o(t)?.hvad?.k, k, t);
+});

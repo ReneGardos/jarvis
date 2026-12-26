@@ -2,6 +2,7 @@
 // Tingene bliver liggende i deres egne værktøjer; projektet peger på dem (folder.ting). Er projektet delt, ligger de andres
 // ting i state.delte (se deling.js) og hentes først ind i værktøjet, når de åbnes. Ingen DOM – testes i node (projekt.test.js).
 import { projectContext } from "./samtaler.js";
+import * as K from "./projekt-kilder.js";
 
 const liste = (v) => (Array.isArray(v) ? v : []);
 const tal = (mm) => (Math.round(mm / 100) / 10).toLocaleString("da-DK");
@@ -10,6 +11,18 @@ function husFakta(m) {
   const X = w.flatMap((q) => [q.x1, q.x2]), Y = w.flatMap((q) => [q.y1, q.y2]), rum = liste(m.labels).map((l) => l?.text || l?.name).filter((x) => typeof x === "string").slice(0, 14);
   return `${tal(Math.max(...X) - Math.min(...X))} × ${tal(Math.max(...Y) - Math.min(...Y))} m${rum.length ? `, ${rum.join(", ")}` : ""}`;
 }
+// Designs fra Design-studiet bor i enhedens localStorage (grafik-ui.js). Læses kun igen, når de er ændret.
+const DKEY = "jarvis_grafik"; let dRaa = null, dListe = [];
+function designs() { let r = null; try { r = globalThis.localStorage?.getItem(DKEY) || "[]"; } catch {} if (r !== dRaa) { dRaa = r; try { dListe = liste(JSON.parse(r)); } catch { dListe = []; } } return dListe; }
+function saetDesigns(v) { try { globalThis.localStorage?.setItem(DKEY, JSON.stringify(v)); } catch { throw new Error("Der er ikke plads til flere designs på enheden"); } try { globalThis.dispatchEvent?.(new Event("jarvis:designs-synced")); } catch {} }
+/** Ting uden egen liste i appen (projekt-kilder.js) – de ligger samlet i state.udsnit. */
+const udsnit = (art, navn, fler, ikon, side) => ({ navn, fler, ikon, ...(side ? { side } : {}), gem: "udsnit", udsnit: true, liste: (s) => liste(s.udsnit).filter((x) => x?.art === art), saet: (s, v) => { s.udsnit = [...v.map((x) => ({ ...x, art })), ...liste(s.udsnit).filter((x) => x?.art !== art)]; },
+  titel: (x) => x.titel, omdoeb: (x, t) => ({ ...x, titel: t }), tid: (x) => x.updatedAt || x.createdAt, foedt: () => 0, fakta: (x) => K.fakta(art, x.data), tekst: (x) => K.tekst(art, x.data) });
+/** Tilbud og fakturaer hører til firmaet: kun ejeren kan rette dem, de andre læser dem. */
+const bilag = (slags, navn, fler) => ({ navn, fler, ikon: "tag", side: "firma", gem: "business", laes: true, liste: (s) => K.bilag(s, slags), saet: () => {}, titel: (x) => `${navn} ${x.nr || ""}${x.titel ? `: ${x.titel}` : ""}`.trim(), omdoeb: (x) => x, tid: (x) => Date.parse(x.dato) || 0, foedt: (x) => parseInt(String(x.id || "").slice(0, 8), 36) || 0, fakta: K.bilagFakta, tekst: K.bilagTekst });
+/** Den ting fra projektet, der er åben i et værktøj lige nu: { k, id }. */
+export const aabenNu = { ting: null };
+
 /** De slags ting, et projekt kan rumme. liste/saet = hvor de bor, tid = sidst ændret, fakta = kort tekst til listen og AI'en. */
 export const SLAGS = {
   tegning: { navn: "Tegning", fler: "Tegninger", ikon: "ruler", side: "tegning", gem: "settings", liste: (s) => liste(s.settings.cadProjects), saet: (s, v) => { s.settings.cadProjects = v; }, titel: (x) => x.name, omdoeb: (x, t) => ({ ...x, name: t }), tid: (x) => x.updated || x.created, foedt: (x) => x.created, fakta: (x) => husFakta(x.model) },
@@ -27,10 +40,14 @@ export const SLAGS = {
     tekst: (x) => [x.kort, x.situation, liste(x.frister).length && `Frister: ${liste(x.frister).map((q) => (typeof q === "string" ? q : [q.tekst || q.title, q.dato || q.due].filter(Boolean).join(" ")).trim()).join("; ")}`].filter(Boolean).join("\n\n") },
   plan: { navn: "Forretningsplan", fler: "Forretningsplaner", ikon: "trend", gem: "settings", liste: (s) => liste(s.settings.bizPlans), saet: (s, v) => { s.settings.bizPlans = v; }, titel: (x) => x.navn, omdoeb: (x, t) => ({ ...x, navn: t }), tid: (x) => x.created, foedt: (x) => x.created,
     fakta: (x) => (x.idetest?.total != null ? `idé-score ${x.idetest.total}/100` : ""), tekst: (x) => { const a = x.antagelser || {}; return [x.plan?.resume || x.plan?.beskrivelse, Object.keys(a).length && `Antagelser: ${Object.entries(a).filter(([, v]) => ["string", "number"].includes(typeof v)).map(([k, v]) => `${k} ${v}`).join(", ")}`].filter(Boolean).join("\n\n"); } },
+  design: { navn: "Design", fler: "Designs", ikon: "image", side: "grafik", gem: "design", liste: designs, saet: (s, v) => saetDesigns(v), titel: (x) => x.title, omdoeb: (x, t) => ({ ...x, title: t }), tid: (x) => x.updatedAt, foedt: (x) => x.createdAt, fakta: (x) => (liste(x.pages).length > 1 ? `${x.pages.length} sider` : "") },
+  faktura: bilag("invoices", "Faktura", "Fakturaer"), tilbud: bilag("quotes", "Tilbud", "Tilbud"),
+  boligsag: udsnit("boligsag", "Boligsag", "Boligsager", "home", "bolig"), animation: udsnit("animation", "Animation", "Animationer", "play", "animationer"), bordfelt: udsnit("bordfelt", "Felt fra Bordet", "Fra Bordet", "grid", "bord"),
+  investering: udsnit("investering", "Investeringer", "Investeringer", "chart"), teknik: udsnit("teknik", "Teknik", "Teknik", "gear"),
   fil: { navn: "Fil", fler: "Filer", ikon: "file", gem: "knowledge", mappe: true, liste: (s) => liste(s.knowledge), saet: (s, v) => { s.knowledge = v; }, titel: (x) => x.title, tid: (x) => x.updatedAt || x.createdAt, fakta: () => "" },
   opgave: { navn: "Opgave", fler: "Opgaver", ikon: "check", gem: "tasks", mappe: true, liste: (s) => liste(s.tasks), saet: (s, v) => { s.tasks = v; }, titel: (x) => x.title, tid: (x) => x.updatedAt || x.createdAt, fakta: () => "" },
 };
-export const KAN_LAEGGES = ["tegning", "model3d", "beregning", "dokument", "hjemmeside", "regning", "ejendom", "moede", "sag", "plan"];
+export const KAN_LAEGGES = ["tegning", "model3d", "beregning", "dokument", "hjemmeside", "regning", "ejendom", "moede", "sag", "plan", "design", "faktura", "tilbud", "boligsag", "animation", "bordfelt", "investering", "teknik"];
 export const noegle = (k, id) => `${k}:${id}`;
 export const iVaerktoej = (s, k, id) => SLAGS[k]?.liste(s).find((x) => x?.id === id) || null;
 export const lager = (s, f) => (f?.delt ? s.delte?.[f.delt.id] : null) || null;
@@ -46,9 +63,22 @@ export function egne(s, f) {
 export const mapper = (f) => liste(f?.mapper).filter((m) => m?.id && m.navn);
 export const mappeAf = (f, key) => { const id = f?.plads?.[key]; return id && mapper(f).some((m) => m.id === id) ? id : ""; };
 export const findMappe = (f, navn) => { const n = String(navn || "").toLowerCase().trim(), L = mapper(f); return (n && (L.find((m) => m.navn.toLowerCase() === n) || L.find((m) => m.navn.toLowerCase().startsWith(n)) || L.find((m) => m.navn.toLowerCase().includes(n)))) || null; };
-export function nyMappe(f, navn, nyId, nu = Date.now()) { const n = String(navn || "").replace(/\s+/g, " ").trim().slice(0, 60); if (!n) return null; const har = mapper(f).find((m) => m.navn.toLowerCase() === n.toLowerCase()); if (har) return har; const m = { id: nyId(), navn: n }; f.mapper = [...mapper(f), m].slice(0, 100); f.updatedAt = nu; return m; }
+/** Mapperne som et træ: [{ id, navn, over, dybde }] i visningsrækkefølge. En mappe med ukendt eller cirkulær "over" vises øverst. */
+export function traeMapper(f) {
+  const L = mapper(f), kendt = new Map(L.map((m) => [m.id, m])), ud = [];
+  const rod = (m) => { const set = new Set([m.id]); for (let p = kendt.get(m.over); p; p = kendt.get(p.over)) { if (set.has(p.id)) return true; set.add(p.id); } return !kendt.has(m.over); };
+  const gaa = (m, dybde) => { if (ud.some((x) => x.id === m.id)) return; ud.push({ ...m, dybde }); for (const b of L) if (b.over === m.id) gaa(b, dybde + 1); };
+  for (const m of L) if (rod(m)) gaa(m, 0); for (const m of L) gaa(m, 0); return ud;
+}
+/** Mappen og alt under den. */
+export const under = (f, id) => { const ud = new Set([id]); for (let n = 0; n !== ud.size;) { n = ud.size; for (const m of mapper(f)) if (ud.has(m.over)) ud.add(m.id); } return ud; };
+export function flytMappe(f, id, over, nu = Date.now()) { if (over && under(f, id).has(over)) return false; f.mapper = mapper(f).map((m) => { if (m.id !== id) return m; const { over: _o, ...r } = m; return over ? { ...r, over } : r; }); f.updatedAt = nu; return true; }
+export function nyMappe(f, navn, nyId, nu = Date.now(), over = "") { const n = String(navn || "").replace(/\s+/g, " ").trim().slice(0, 60); if (!n) return null; const har = mapper(f).find((m) => m.navn.toLowerCase() === n.toLowerCase() && (m.over || "") === (over || "")); if (har) return har; const m = { id: nyId(), navn: n, ...(over && mapper(f).some((x) => x.id === over) ? { over } : {}) }; f.mapper = [...mapper(f), m].slice(0, 100); f.updatedAt = nu; return m; }
 export function flyt(f, key, mappeId, nu = Date.now()) { const p = { ...(f.plads || {}) }; if (mappeId) p[key] = mappeId; else delete p[key]; f.plads = p; f.updatedAt = nu; }
-export function sletMappe(f, id, nu = Date.now()) { f.mapper = mapper(f).filter((m) => m.id !== id); f.plads = Object.fromEntries(Object.entries(f.plads || {}).filter(([, v]) => v !== id)); f.updatedAt = nu; }
+/** Indholdet og undermapperne rykker et trin op. */
+export function sletMappe(f, id, nu = Date.now()) {
+  const op = mapper(f).find((m) => m.id === id)?.over || ""; f.mapper = mapper(f).filter((m) => m.id !== id).map((m) => { if (m.over !== id) return m; const { over, ...r } = m; return op ? { ...r, over: op } : r; });
+  f.plads = Object.fromEntries(Object.entries(f.plads || {}).map(([k, v]) => [k, v === id ? op : v]).filter(([, v]) => v)); f.updatedAt = nu; }
 /** Budgettet: [{ id, tekst, beloeb, betalt }] → { linjer, ialt, betalt, rest } */
 export function budget(f) { const L = liste(f?.budget).filter((b) => b?.id && b.tekst), sum = (q) => q.reduce((n, b) => n + (+b.beloeb || 0), 0); const ialt = sum(L), betalt = sum(L.filter((b) => b.betalt)); return { linjer: L, ialt, betalt, rest: ialt - betalt }; }
 export function budgetLinje(f, { tekst, beloeb }, nyId, nu = Date.now()) { const t = String(tekst || "").replace(/\s+/g, " ").trim().slice(0, 120), kr = Math.round((+beloeb || 0) * 100) / 100; if (!t || !Number.isFinite(kr)) return null; const b = { id: nyId(), tekst: t, beloeb: kr, betalt: false }; f.budget = [...liste(f.budget), b].slice(0, 500); f.updatedAt = nu; return b; }
@@ -95,11 +125,17 @@ export function hentInd(s, f, k, id, nyId) {
   return id;
 }
 
+/** Læg et udsnit (boligsag, animation …) i state.udsnit. Findes det i projektet i forvejen (samme ref), opdateres det. → tingen */
+export function gemUdsnit(s, f, art, { titel, ref = "", data }, nyId, nu = Date.now()) {
+  const L = liste(s.udsnit), mine = new Set(egne(s, f).filter((t) => t.k === art).map((t) => t.id)), gl = L.find((x) => x.art === art && mine.has(x.id) && ((ref && x.ref === ref) || ref === `felt:${x.id}`));
+  if (gl) { Object.assign(gl, { titel: String(titel).slice(0, 160), data, updatedAt: nu }); return gl; }
+  const x = { id: nyId(), art, titel: String(titel).slice(0, 160), ...(ref ? { ref } : {}), data, createdAt: nu, updatedAt: nu }; s.udsnit = [x, ...L]; return x;
+}
 /** Find en ting på dens navn, ellers den, man har åben i værktøjet, ellers den nyeste. */
 export function findTing(s, k, navn = "") {
   const L = SLAGS[k].liste(s), n = navn.toLowerCase().trim();
   if (n) return L.find((x) => (SLAGS[k].titel(x) || "").toLowerCase() === n) || L.find((x) => (SLAGS[k].titel(x) || "").toLowerCase().includes(n)) || null;
-  const aaben = { tegning: s.settings.cadProjectId, beregning: s.settings.labAktiv, model3d: s.settings.print3d?.doc?.id, hjemmeside: s.settings.currentProject }[k];
+  const aaben = { tegning: s.settings.cadProjectId, beregning: s.settings.labAktiv, model3d: s.settings.print3d?.doc?.id, hjemmeside: s.settings.currentProject, design: (() => { try { return globalThis.localStorage?.getItem("jarvis_grafik_cur"); } catch { return ""; } })() }[k];
   return L.find((x) => x.id === aaben) || [...L].sort((a, b) => (SLAGS[k].tid(b) || 0) - (SLAGS[k].tid(a) || 0))[0] || null;
 }
 

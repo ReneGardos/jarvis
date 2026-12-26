@@ -554,7 +554,7 @@ async function extractText(file) {
 }
 /** Projekter: indhold, deling og det, der siges om dem (projekt-ui.js). */
 function startProjekter() {
-  Projekt.initProjekt({ go: (t) => go(t), tab: () => tab, openProject: (id) => Samtaler.openProject(id), openChat: (id) => openChat(id), laes: extractText, nytProjekt: () => Samtaler.editProject({}),
+  Projekt.initProjekt({ go: (t) => go(t), tab: () => tab, openProject: (id) => Samtaler.openProject(id), openChat: (id) => openChat(id), spoerg: (id, t) => { askQueue = String(t).slice(0, 8000); newChat(id); }, laes: extractText, nytProjekt: () => Samtaler.editProject({}),
     maaSynke: () => !activeUser() && !PREVIEW && !storage.failed, tegnMenu: () => { if (Samtaler.isOpen()) Samtaler.render(); }, adgang: (id) => serverAccess(id), aabnLab: (vis = "model") => { go._lab = { aabn: true, vis }; } });
 }
 function renderProjectView() { Samtaler.renderProject(view()); }
