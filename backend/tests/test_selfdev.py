@@ -251,7 +251,7 @@ class Fake:
         n, c = 0, sha
         while c in self.commits and c != self.repos[full]["refs"]["main"] and self.commits[c]["parents"]:
             n, c = n + 1, self.commits[c]["parents"][0]
-        return {**p, "head": {"ref": b, "sha": sha}, "mergeable": True, "commits": n}
+        return {**p, "head": {"ref": b, "sha": sha}, "base": {"ref": "main"}, "mergeable": p.get("mergeable", True), "commits": n}
 
 
 class Spec:
@@ -608,6 +608,13 @@ async def test_auto_finds_idea_builds_fixes_and_waits_for_rene(auto):
     assert (await m.step(DB()))["did"] == "started"
     assert "DATA fra internettet" in auto.prompts[0][0]["content"] and "someone/fastlib" in auto.prompts[0][1]["content"]
     b = box["st"]["current"]["branch"]
+    # gennemgangen finder en fejl → rettes → godkendes, før der ventes på testene
+    auto.replies += [{"ok": False, "problems": ["lite/app.js: tom catch"]}, {"plan": "ret", "read": ["lite/app.js"]},
+                     {"edits": [{"path": "lite/app.js", "find": "|| 'home'", "replace": "|| 'chat'"}], "summary": "Rettet"}]
+    assert (await m.step(DB()))["did"] == "review" and "tom catch" in box["st"]["log"][0]["text"]
+    assert "|| 'chat'" in auto.files(J, b)["lite/app.js"] and not box["st"]["current"].get("reviewed")
+    auto.replies += [{"ok": True, "problems": []}]
+    assert (await m.step(DB()))["did"] == "review" and box["st"]["current"]["reviewed"]
     assert (await m.step(DB()))["did"] == "wait"
     green(auto, b, "failure")
     auto.replies += [{"plan": "ret", "read": ["lite/app.js"]},
@@ -629,6 +636,7 @@ async def test_auto_wish_is_published_only_when_allowed(auto):
     box["st"].update(m.update_settings(m.normalize(None), {"wish": "Gå til forsiden uden side", "publish": True}))
     auto.replies += CHANGE
     assert (await m.step(DB()))["did"] == "started" and box["st"]["wishes"] == []
+    box["st"]["current"]["reviewed"] = True
     green(auto, box["st"]["current"]["branch"])
     assert (await m.step(DB()))["did"] == "publish" and auto.merged == [1] and box["st"]["current"] is None
 
@@ -644,7 +652,7 @@ async def test_auto_gives_up_and_survives_errors(auto):
     box["st"]["retry_at"] = None
     auto.replies += CHANGE
     await m.step(DB())
-    box["st"]["current"]["fixes"] = m.MAX_FIXES
+    box["st"]["current"].update(fixes=m.MAX_FIXES, reviewed=True)
     green(auto, box["st"]["current"]["branch"], "failure")
     assert (await m.step(DB()))["did"] == "give_up" and list(auto.repos[J]["refs"]) == ["main"]
 
@@ -658,8 +666,81 @@ def test_auto_rules():
     assert not m.due({**st, "last_start": "2026-12-25T02:00:00+00:00"}, now)
     assert not m.due({**st, "waiting": [{}, {}, {}]}, now)
     ok = {"state": "open", "checks": {"state": "success"}, "sensitive": [], "mergeable": True}
-    assert m.next_action({}, ok, True) == "publish" and m.next_action({}, ok, False) == "ready"
-    assert m.next_action({}, {**ok, "sensitive": ["x"]}, True) == "ready" and m.next_action({"external": True}, ok, True) == "ready"
-    assert m.next_action({}, {**ok, "mergeable": False}, True) == "update"
-    assert m.next_action({"fixes": 3}, {**ok, "checks": {"state": "failure"}}, True) == "give_up"
+    seen = {"reviewed": True}
+    assert m.next_action({}, ok, True) == "review"
+    assert m.next_action(seen, ok, True) == "publish" and m.next_action(seen, ok, False) == "ready"
+    assert m.next_action(seen, {**ok, "sensitive": ["x"]}, True) == "ready" and m.next_action({**seen, "external": True}, ok, True) == "ready"
+    assert m.next_action(seen, {**ok, "mergeable": False, "checks": {"state": "none"}}, False) == "update"
+    assert m.next_action(seen, {**ok, "mergeable": False, "checks": {"state": "pending"}}, True) == "wait"
+    assert m.next_action({**seen, "fixes": 3}, {**ok, "checks": {"state": "failure"}}, True) == "give_up"
     assert sd.is_sensitive("backend/app/services/selfdev_auto.py")
+
+
+@pytest.mark.asyncio
+async def test_auto_drops_bad_work_and_stuck_work(auto):
+    m, box = auto.auto, auto.box
+    box["st"]["wishes"] = ["Et ønske her"]
+    auto.replies += CHANGE
+    await m.step(DB())
+    box["st"]["current"]["reviews"] = m.MAX_REVIEWS
+    auto.replies += [{"ok": False, "problems": ["virker stadig ikke"]}]
+    await m.step(DB())
+    assert box["st"]["current"] is None and "Kasserede" in box["st"]["log"][0]["text"] and list(auto.repos[J]["refs"]) == ["main"]
+
+    box["st"].update(wishes=["Et andet ønske"], last_start=None)
+    auto.replies += CHANGE
+    await m.step(DB())
+    for _ in range(m.MAX_ERRORS):
+        assert box["st"]["current"]
+        auto.replies.append("ikke json")
+        r = await m.step(DB())
+    assert r["did"] == "give_up" and box["st"]["current"] is None and list(auto.repos[J]["refs"]) == ["main"]
+
+
+def test_failure_log_finds_the_error_not_the_cleanup():
+    t = "2026-12-26T00:41:12.1234567Z "
+    raw = "\n".join(t + x for x in [*(f"ok {i} - fint" for i in range(3000)), "not ok 389 - hurtig opgave", "  error: 'document is not defined'",
+                                    *(f"ok {i} - fint" for i in range(3000)), "##[error]Process completed with exit code 1.",
+                                    *(f"[command]/usr/bin/git config {'x' * 80}" for _ in range(200))])
+    out = sd.failure_log(raw)
+    assert "document is not defined" in out and "git config" not in out and "2026-12" not in out and len(out) < 7100
+    assert sd.failure_log("") == ""
+
+
+@pytest.mark.asyncio
+async def test_fixing_tests_ignores_links_in_the_log(fake, monkeypatch):
+    fake.replies += CHANGE
+    b = (await sd.start(None, "Ændr noget"))["branch"]
+    green(fake, b, "failure")
+
+    async def job_log(self, full, job_id):
+        return f"not ok 1 - x\nhttps://github.com/{J} https://github.com/nogen/hemmeligt"
+    monkeypatch.setattr(sd.DevGitHub, "job_log", job_log)
+    fake.replies += [{"plan": "ret", "read": ["lite/app.js"]},
+                     {"edits": [{"path": "lite/app.js", "find": "home: 1", "replace": "home: 2"}], "summary": "Rettet"}]
+    r = await sd.fix_checks(None, b)
+    assert r["changed"] and r["sources"] == [] and "not ok 1 - x" in fake.prompts[-1][1]["content"]
+    # eget repo som link er heller ikke en kilde
+    fake.replies += CHANGE
+    assert (await sd.start(None, f"Se https://github.com/{J}"))["sources"] == []
+
+
+@pytest.mark.asyncio
+async def test_publish_merges_newer_main_in_the_same_tap(fake):
+    fake.replies += CHANGE
+    b = (await sd.start(None, "Ændr noget"))["branch"]
+    green(fake, b)
+    commit_on_main(fake, **{"lite/sw.js": fake.files(J)["lite/sw.js"].replace("v83", "v90")})
+    fake.pulls[1]["mergeable"] = False
+    seen = []
+    orig = sd._merge_by_hand
+
+    async def spy(*a):
+        seen.append(await orig(*a))
+        assert '"jarvis-lite-v91"' in fake.files(J, b)["lite/sw.js"]
+        return seen[-1]
+    sd._merge_by_hand = spy
+    try:
+        assert (await sd.merge(None, b))["merged"] and fake.merged == [1] and len(seen) == 1
+    finally:
+        sd._merge_by_hand = orig

@@ -1,6 +1,7 @@
 """Selvkørende udvikling: Jarvis finder selv forbedringer (Renés ønsker, GitHub, nettet) og bygger dem ind.
 
 Ét lille skridt pr. kald, drevet af hjerteslaget (tick → /api/cron/selfdev), så det passer til serverens 5-minutters loft:
+  ny ændring   → en streng gennemgang (AI) og ret det, den finder, før testtid bruges på den
   ingen gren   → er det tid? vælg en idé (ønskelisten først, ellers GitHub + nettet) og start en udviklingssession
   tests kører  → vent
   tests fejler → læs fejlen og ret (højst 3 gange, derefter lukkes forsøget)
@@ -25,6 +26,8 @@ DEFAULT = {"on": True, "publish": False, "goal": "", "wishes": [], "current": No
 EVERY = timedelta(hours=20)          # højst én ny forbedring i døgnet
 MAX_WAITING = 3                      # flere uafgjorte forslag end det hjælper ingen
 MAX_FIXES = 3
+MAX_REVIEWS = 2
+MAX_ERRORS = 5                       # så mange gange må en ændring gå i stå, før den opgives
 log = logging.getLogger("jarvis.selfdev")
 
 IDEA_RULES = """Du er produktchef for Jarvis – Renés personlige AI-assistent (dansk PWA + FastAPI-server). Vælg ÉN forbedring, som en
@@ -72,17 +75,19 @@ def wants_step(st: dict, now: datetime) -> bool:
 
 
 def next_action(cur: dict, s: dict, publish: bool) -> str:
-    """Hvad skal der ske med den igangværende ændring? wait | fix | give_up | update | publish | ready | gone"""
+    """Hvad skal der ske med den igangværende ændring? review | wait | fix | give_up | update | publish | ready | gone"""
     if s["state"] != "open":
         return "gone"
+    if not cur.get("reviewed"):
+        return "review"
     checks = s["checks"]["state"]
     if checks == "failure":
         return "fix" if cur.get("fixes", 0) < MAX_FIXES else "give_up"
+    if checks == "none" and s.get("mergeable") is False:
+        return "update"                 # GitHub starter ikke testene, så længe grenen er i konflikt med main
     if checks != "success":
         return "wait"
-    if not publish or s.get("sensitive") or cur.get("external"):
-        return "ready"
-    return "update" if s.get("mergeable") is False else "publish"
+    return "ready" if not publish or s.get("sensitive") or cur.get("external") else "publish"
 
 
 def add_log(st: dict, text: str, now: datetime | None = None) -> None:
@@ -233,6 +238,17 @@ async def step(db, *, force: bool = False) -> dict:
         st["retry_at"] = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
         add_log(st, f"Gik i stå: {e if isinstance(e, AppError) else f'{type(e).__name__}: {e}'}")
         log.warning("selfdev_auto fejlede: %s", e)
+        cur = st["current"]
+        if cur and not str(e).startswith(("Ingen AI-model", "Alle AI-modeller")):      # et nået døgnloft er ikke ændringens skyld
+            cur["errors"] = cur.get("errors", 0) + 1
+            if cur["errors"] >= MAX_ERRORS:
+                did = "give_up"
+                try:
+                    await sd.close(db, cur["branch"])
+                except Exception as x:  # noqa: BLE001
+                    log.warning("selfdev_auto: kunne ikke lukke %s: %s", cur["branch"], x)
+                add_log(st, f"Opgav “{cur['title']}”: den gik i stå {MAX_ERRORS} gange. Intet er ændret i Jarvis")
+                st["current"] = None
     st["busy_until"] = None
     await _save(db, st)
     return {"did": did, "log": st["log"][0]["text"] if st["log"] else ""}
@@ -263,9 +279,22 @@ async def _advance(db, st: dict) -> str:
     if act == "gone":
         add_log(st, f"“{cur['title']}” er {'udgivet' if s['state'] == 'merged' else 'lukket'}")
         st["current"] = None
+    elif act == "review":
+        v = await sd.review(db, cur["branch"])
+        cur["reviews"] = cur.get("reviews", 0) + 1
+        if v["ok"]:
+            cur["reviewed"] = True
+            add_log(st, f"Gennemgik “{cur['title']}” – ser god ud, testene afgør resten")
+        elif cur["reviews"] > MAX_REVIEWS:
+            await sd.close(db, cur["branch"])
+            add_log(st, f"Kasserede “{cur['title']}”: den blev ikke god nok. {v['problems'][0]}")
+            st["current"] = None
+        else:
+            await sd.message(db, cur["branch"], "Gennemgangen fandt disse fejl. Ret dem alle:\n- " + "\n- ".join(v["problems"]), sources=False)
+            add_log(st, f"Gennemgangen af “{cur['title']}” fandt {len(v['problems'])} fejl – rettet: {v['problems'][0]}")
     elif act == "fix":
-        cur["fixes"] = cur.get("fixes", 0) + 1
         await sd.fix_checks(db, cur["branch"])
+        cur["fixes"] = cur.get("fixes", 0) + 1
         add_log(st, f"Testene fejlede for “{cur['title']}” – rettet (forsøg {cur['fixes']} af {MAX_FIXES})")
     elif act == "give_up":
         await sd.close(db, cur["branch"])
