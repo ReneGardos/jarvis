@@ -1,5 +1,12 @@
 # Changelog
 
+## App v441 – Tegning: lagvisninger, forslag der lærer, og flere næste skridt
+- **Lagvisninger** (Lag → Visning): Alt, Myndighed, Arbejde, Indretning og Rent sætter lagene med ét tryk. Gem dine egne med "＋ Gem" (fx El-plan). Det valgte huskes.
+- **Forslagene lærer:** det, du plejer at bruge, kommer først. Afviser du samme slags forslag tre gange uden at bruge det, kommer det ikke igen (slå "Forslag til næste skridt" fra og til for at begynde forfra).
+- **Nye forslag:** "Kald rummet Bad/Værelse/Stue …" til rum uden navn (gættet ud fra størrelsen), og "Indret Stue" til navngivne rum uden møbler.
+- Med et tegneværktøj i hånden vises kun de forslag, der hører til det, du er i gang med, så de ikke ligger i vejen for planen på telefonen.
+- Fang på skæringer regnes kun om, når tegningen ændres (hurtigere på store huse).
+
 ## App v440 – Stærkere hjerne til Jarvis' selvudvikling (NVIDIA)
 - Læg en gratis NVIDIA-nøgle ind under Konto → Nøgler, så skriver Jarvis sin egen kode med NVIDIAs store åbne kodemodeller i stedet for den lille Gemini-model. Jarvis vælger selv de bedste modeller i NVIDIAs katalog og falder tilbage til Gemini, hvis de er optaget.
 - NVIDIA bruges kun til selvudvikling (tjenesten er gratis, men kun til udvikling og afprøvning), ikke til chat og agenter.

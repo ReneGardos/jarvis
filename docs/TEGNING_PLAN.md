@@ -70,6 +70,16 @@ Rækkefølgen er valgt, så hvert trin kan gå live for sig, og så det dyreste 
   hjælpelinjer.
 - Tre nye kontakter under Lag → Hjælp til at tegne. Valgene huskes (`cadNaeste`, `cadSpor`, `cadPen`).
 
+### Fase 0b – Lagvisninger og forslag der lærer (v441) ✅
+- **Lagvisninger** (`lite/cad-lag.js`): Alt, Myndighed, Arbejde, Indretning, Rent + op til 8 egne (`cadLagvis`). Sætter også
+  Enkel / Med mål / Teknisk. Det valgte huskes (`cadLagvisNu`); ændrer man et lag i hånden, slippes den faste visning.
+  Udefra: `editor.lagvis("myndighed")`.
+- **Vaner** (`laer`, `ranger` i `cad-naeste.js`, gemt i `cadVaner`): brugte regler først; en regel afvist tre gange uden at
+  være brugt vises ikke. "Luk rummet", huller og løse ender er undtaget.
+- Nye regler: `navn-` (gæt på rumnavn efter areal) og `indret-` (møblér et tomt, navngivet rum; vises først på planen,
+  når man peger på forslaget).
+- Mangler stadig af fase 2: farve, stregtykkelse, lås og frys pr. lag, faser, og at editoren deles i moduler.
+
 ### Fase 1 – Kernen: fri geometri
 - Vægge i alle vinkler: `detectRooms` som polygoner (planar graf i stedet for gitter), `wallsOnSide` → kant-opslag,
   målkæder langs vilkårlig retning, hjørnesamlinger med gering.
