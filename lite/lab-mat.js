@@ -20,6 +20,7 @@ export const MATERIALER = {
   beton: { navn: "Beton C25/30", kat: "Beton", rho: 2400, fy: null, fu: null, fck: 25, fctm: 2.6, E: 31000, lam: 2, farve: "#a7a9a8", temp: null, korr: "Eksponeringsklasse vælges efter miljø", egnet: "Støbning", kilde: ["EN 1992-1-1 tabel 3.1", EC1, ISO10456] },
   pla: { navn: "PLA (3D-print)", kat: "Plast", rho: 1240, fy: null, fu: null, E: null, lam: null, farve: "#3f8ed0", temp: null, korr: "Kun indendørs", egnet: "3D-print", kilde: ["Typisk densitet; styrke afhænger af printet – brug producentens datablad"] },
   nbr: { navn: "NBR-gummi", kat: "Plast", rho: null, fy: null, fu: null, E: null, lam: 0.24, farve: "#2b2f33", temp: null, korr: "Tåler olie og fedt", egnet: "Købes færdigt", kilde: [ISO10456] },
+  keramik: { navn: "Keramik (katalysatorkerne)", kat: "Keramik", rho: null, fy: null, fu: null, E: null, lam: null, farve: "#d9cdb8", temp: "Følg producentens grænse", korr: "Tåler ikke slag", egnet: "Købes færdigt", kilde: ["Producentens datablad"] },
   forzinket: { navn: "Forzinket stålplade", kat: "Konstruktionsstål", rho: 7850, fy: null, fu: null, E: 210000, lam: 50, farve: "#aeb8c0", temp: null, korr: "Forzinket", egnet: "Købes færdigt med ETA/CE", kilde: ["Bæreevne: leverandørens ETA", EC1, ISO10456] },
 };
 export const mat = (k) => MATERIALER[k] || null;

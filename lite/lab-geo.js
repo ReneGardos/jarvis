@@ -180,6 +180,30 @@ export function drejLegeme(L) {
   return legeme(B, vol, [0, 0, mz / m], { slags: "drej", kontur: L });
 }
 
+/**
+ * Bukket rør (eller massiv stang, t = 0) langs en brudt linje i rummet. P = [[x,y,z,R?]…]; R er bukkeradius til rørets midte (ellers R0).
+ * Rigtige flader: cylinder på det lige, torus i bukket. buk = det, der skal bruges i bukkemaskinen.
+ */
+export function roerLegeme(P, d, t = 0, R0 = d * 1.5) {
+  P = P.filter((p, i) => !i || hypot(...sub(p, P[i - 1])) > 1e-6); if (P.length < 2) throw new Error("Et rør skal have mindst to punkter."); const ro = d / 2, ri = t > 0 ? ro - t : 0; if (!(ro > 0) || ri < 0 || (t > 0 && ri < 0.05)) throw new Error("Rørets godstykkelse passer ikke til diameteren.");
+  const u = P.slice(1).map((p, i) => norm(sub(p, P[i]))), len = P.slice(1).map((p, i) => hypot(...sub(p, P[i]))), v = [0], T = [0], R = [0]; for (let i = 1; i < P.length - 1; i++) { const c = max(-1, min(1, dot(u[i - 1], u[i]))), a = Math.acos(c); if (a > PI * 0.97) throw new Error("Røret vender tilbage i sig selv."); v.push(a < 1e-6 ? 0 : a); R.push(P[i][3] || R0); if (v[i] && R[i] < ro * 1.02) throw new Error("Bukkeradius er mindre end rørets egen radius."); T.push(v[i] ? R[i] * Math.tan(v[i] / 2) : 0); } T.push(0); v.push(0);
+  len.forEach((l, i) => { if (T[i] + T[i + 1] > l + 1e-6) throw new Error(`Der er ikke plads til bukket: stykket er ${l.toFixed(0)} mm, og bukkene skal bruge ${(T[i] + T[i + 1]).toFixed(0)} mm.`); });
+  const seg = [], buk = []; let rest = 0; u.forEach((q, i) => { const a = add(P[i], q, T[i]), l = len[i] - T[i] - T[i + 1]; rest += l; if (l > 1e-4) seg.push({ a, u: q, l }); if (v[i + 1]) { const n = norm(cross(q, u[i + 1])), b = add(P[i + 1], q, -T[i + 1]), o = add(b, cross(n, q), R[i + 1]); seg.push({ a: b, u: q, n, o, R: R[i + 1], v: v[i + 1], l: R[i + 1] * v[i + 1] }); buk.push({ efter: rest, vinkel: (v[i + 1] * 180) / PI, R: R[i + 1] }); rest = 0; } });
+  const B = new Brep(), St = [{ c: seg[0].a, u: seg[0].u, e: akserAf(seg[0].u)[0] }]; for (const g of seg) { const q = St.at(-1); if (g.n) { const M = drejOm(g.n, g.v); St.push({ c: add(g.o, ret(M, sub(g.a, g.o))), u: norm(ret(M, q.u)), e: norm(ret(M, q.e)) }); } else St.push({ c: add(g.a, g.u, g.l), u: q.u, e: q.e }); }
+  const rad = ri ? [ro, ri] : [ro], pkt = (q, r, k) => add(q.c, q.e, k ? -r : r), ring = (q, r) => { const b = { o: q.c, n: q.u, r }; return [B.kant(pkt(q, r, 0), pkt(q, r, 1), b), B.kant(pkt(q, r, 1), pkt(q, r, 0), b)]; }, id = [];
+  const E = rad.map((r) => St.map((q) => ring(q, r)));
+  rad.forEach((r, j) => seg.forEach((g, i) => { const lg = [0, 1].map((k) => { const p = pkt(St[i], r, k), q = pkt(St[i + 1], r, k); if (!g.n) return B.kant(p, q); const o = add(g.o, g.n, dot(sub(p, g.o), g.n)); return B.kant(p, q, { o, n: g.n, r: hypot(...sub(p, o)) }); }), surf = g.n ? { t: "torus", o: g.o, n: g.n, R: g.R, r } : { t: "cyl", o: g.a, n: g.u, r }; for (const k of [0, 1]) { const a = E[j][i][k], b = E[j][i + 1][k], l0 = lg[k], l1 = lg[1 - k]; (id[j] ||= [])[i * 2 + k] = B.F.length; B.flade(surf, !j, [j ? [vendK(a), l0, b, vendK(l1)] : [a, l1, vendK(b), vendK(l0)]]); } }));
+  const kap = B.F.length, q1 = St.at(-1), vd = (r) => [vendK(r[1]), vendK(r[0])]; B.flade({ t: "pl", o: St[0].c, n: St[0].u.map((x) => -x) }, true, [vd(E[0][0]), ...(ri ? [E[1][0]] : [])]); B.flade({ t: "pl", o: q1.c, n: q1.u }, true, [E[0].at(-1), ...(ri ? [vd(E[1].at(-1))] : [])]);
+  // net: fælles inddeling hele vejen rundt, så modellen er tæt
+  const m = 2 * max(8, min(20, ceil(ro / 3) + 6)), rk = []; seg.forEach((g, i) => { const n = g.n ? max(2, ceil(g.v / (PI / 22))) : 1; for (let k = i ? 1 : 0; k <= n; k++) { const q = St[i], f = k / n, s = !g.n ? { c: add(g.a, g.u, g.l * f), e: q.e, u: q.u } : (() => { const M = drejOm(g.n, g.v * f); return { c: add(g.o, ret(M, sub(g.a, g.o))), e: ret(M, q.e), u: ret(M, q.u) }; })(); rk.push({ ...s, w: cross(s.u, s.e), i, ny: k === n }); } });
+  const pos = [], nor = [], fid = [], n3 = (q, k) => { const a = (TAU * (k % m)) / m; return add(q.e.map((x) => x * cos(a)), q.w, sin(a)); }, tri = (P3, N3, f) => { P3.forEach((p) => pos.push(...p)); N3.forEach((n) => nor.push(...n)); fid.push(f); };
+  rad.forEach((r, j) => { for (let i = 0; i + 1 < rk.length; i++) for (let k = 0; k < m; k++) { const a = rk[i], b = rk[i + 1], na = n3(a, k), nb = n3(a, k + 1), nc = n3(b, k + 1), nd = n3(b, k), pp = [add(a.c, na, r), add(a.c, nb, r), add(b.c, nc, r), add(b.c, nd, r)], g = j ? -1 : 1, N = [na, nb, nc, nd].map((x) => x.map((y) => y * g)), f = id[j][b.i * 2 + (k < m / 2 ? 0 : 1)]; if (!j) { tri([pp[0], pp[1], pp[2]], [N[0], N[1], N[2]], f); tri([pp[0], pp[2], pp[3]], [N[0], N[2], N[3]], f); } else { tri([pp[0], pp[2], pp[1]], [N[0], N[2], N[1]], f); tri([pp[0], pp[3], pp[2]], [N[0], N[3], N[2]], f); } } });
+  for (const [q, g, f] of [[rk[0], -1, kap], [rk.at(-1), 1, kap + 1]]) { const n = q.u.map((x) => x * g), N = [n, n, n]; for (let k = 0; k < m; k++) { const a = n3(q, k), b = n3(q, k + 1), A = add(q.c, a, ro), C = add(q.c, b, ro), D = ri ? add(q.c, a, ri) : q.c, G = ri ? add(q.c, b, ri) : q.c, t2 = (x, y, z) => tri(g > 0 ? [x, y, z] : [x, z, y], N, f); t2(D, A, C); if (ri) t2(D, C, G); } }
+  const L0 = seg.reduce((s, g) => s + g.l, 0), tg = [0, 0, 0]; for (const g of seg) { if (!g.n) { for (const j of [0, 1, 2]) tg[j] += (g.a[j] + (g.u[j] * g.l) / 2) * g.l; continue; } const w = norm(sub(g.a, g.o)), h = ret(drejOm(g.n, g.v / 2), w), dist = ((g.R + (ro * ro + ri * ri) / (4 * g.R)) * sin(g.v / 2)) / (g.v / 2); for (const j of [0, 1, 2]) tg[j] += (g.o[j] + h[j] * dist) * g.l; }
+  const L = legeme(B, PI * (ro * ro - ri * ri) * L0, tg.map((x) => x / L0), { slags: "roer", seg, ro, ri, laengde: L0, buk, rest, slut: { p: q1.c, u: q1.u } }, { pos: new Float32Array(pos), nor: new Float32Array(nor), fid }); for (let i = 0; i < pos.length; i++) { const j = i % 3; if (pos[i] < L.lo[j]) L.lo[j] = pos[i]; if (pos[i] > L.hi[j]) L.hi[j] = pos[i]; } return L;
+}
+const iRoer = (L, p) => { for (const g of L.seg) { const d = sub(p, g.n ? g.o : g.a); let a; if (!g.n) { const x = dot(d, g.u); if (x < 0 || x > g.l) continue; a = hypot(...add(d, g.u, -x)); } else { const h = dot(d, g.n), q = add(d, g.n, -h), r = hypot(...q), w = norm(sub(g.a, g.o)); let v = atan2(dot(q, cross(g.n, w)), dot(q, w)); if (v < -1e-9) v += TAU; if (v > g.v) continue; a = hypot(r - g.R, h); } if (a < L.ro && a > L.ri) return true; } return false; };
+
 // ---------------- Net og kanter til visning, snit og STL ----------------
 function legeme(B, volumen, tyngde, extra, faerdigt = null) {
   const P = B.E.flatMap((e) => e.pts), lo = [0, 1, 2].map((i) => min(...P.map((p) => p[i]))), hi = [0, 1, 2].map((i) => max(...P.map((p) => p[i])));
@@ -235,9 +259,9 @@ export function klip(P, n, d) { const ud = [], f = (p) => p[0] * n[0] + p[1] * n
 /** Er punktet (i delens egne akser) inde i materialet? */
 export function iMaterialet(L, p) {
   if (L.basis) { const d = sub(p, L.basis.at), M = L.basis.M; return iMaterialet(L.basis.L, [dot(d, M[0]), dot(d, M[1]), dot(d, M[2])]); }
-  if (p.some((v, i) => v < L.lo[i] || v > L.hi[i])) return false; if (L.slags === "drej") return inde([hypot(p[0], p[1]), p[2]], L.kontur);
+  if (p.some((v, i) => v < L.lo[i] || v > L.hi[i])) return false; if (L.slags === "drej") return inde([hypot(p[0], p[1]), p[2]], L.kontur); if (L.slags === "roer") return iRoer(L, p);
   const i = L.z.findIndex((z, k) => k < L.lag.length && p[2] >= z && p[2] < L.z[k + 1]); if (i < 0) return false; const q = L.lag[i];
-  if (q.top) { const f = (p[2] - L.z[i]) / q.h, a = q.ydre[0], b = q.top.ydre[0]; if (a.c) return hypot(p[0] - a.c[0], p[1] - a.c[1]) < a.r + (b.r - a.r) * f && !(q.huller || []).some((h) => inde(p, h)); }
+  if (q.top) { const f = (p[2] - L.z[i]) / q.h, a = q.ydre[0], b = q.top.ydre[0]; if (a.c) return hypot(p[0] - a.c[0], p[1] - a.c[1]) < a.r + (b.r - a.r) * f && !(q.huller || []).some((h, k) => { const g = q.top.huller?.[k]?.[0]; return h[0].c && g?.c ? hypot(p[0] - h[0].c[0], p[1] - h[0].c[1]) < h[0].r + (g.r - h[0].r) * f : inde(p, h); }); }
   let n = inde(p, q.ydre) ? 1 : 0; for (const h of q.huller || []) if (inde(p, h)) n--; for (const o of q.oeer || []) if (inde(p, o)) n++; if (n < 1) return false;
   return !L.tvaer.some((t) => { const l = hypot(...t.dir), u = [t.dir[0] / l, t.dir[1] / l], w = [p[0] - t.p[0], p[1] - t.p[1]]; return hypot(-w[0] * u[1] + w[1] * u[0], p[2] - t.z) < t.d / 2; });
 }
