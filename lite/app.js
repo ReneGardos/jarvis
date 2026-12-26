@@ -379,6 +379,8 @@ export const ASK_TOOLS = { venter: "Hvad venter på mig", leads: "Find kunder: "
   lovopslag: "Hvad siger loven om: ", aftaletjek: "Gennemgå aftalen (vedhæft den med +): ", klagebrev: "Skriv en klage til: ", minesager: "Vis mine juridiske sager",
   skycomputer: "Brug skycomputeren til at: ", hjemmet: "Vis hjemmet: kameraer, døre og alarm" };
 function openTool(id) {
+  // Teknik har sin egen del i menuen: tre indgange til samme side
+  if (/^teknik(fejl|viden)?$/.test(id)) return import("./teknik-ui.js").then((Tk) => { Tk.openTeknik("home", 0, id.slice(6)); go("teknik"); });
   const sa = serverAccess(id);   // logget ind: ejerens valg for brugeren afgør
   if (sa === false) return toast("Du har ikke adgang til denne del. Spørg ejeren.");
   if (ASK_TOOLS[id]) { if (sa === undefined && !canTool(id)) return toast("Du har ikke adgang til denne funktion"); document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: ASK_TOOLS[id] })); return; }
