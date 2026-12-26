@@ -120,7 +120,7 @@ async def run(browser, name, viewport, mobile):
         await page.click("#tabs [data-tab=menu]")
         await page.wait_for_selector("#sheet:not(.hidden)")
         await page.wait_for_timeout(600)
-        tile = page.locator("#sheet [data-tool=code]")
+        tile = page.locator("#sheet .wc-main")
         assert "Webstudie" in await tile.inner_text()
         if SHOTS: await page.screenshot(path=str(SHOTS / "web-menu.png"))
         for q in ("web", "hjemmeside", "kode", "app"):
@@ -193,6 +193,7 @@ async def run(browser, name, viewport, mobile):
     # 2) Forhåndsvisningen kører: klik tæller op, localStorage virker
     await tab("view")
     fr = page.frame_locator("#wsFrame")
+    await settle()
     await fr.locator("#b").click(timeout=15000)
     await fr.locator("#b").click()
     assert await fr.locator("#t").inner_text() == "Klik: 2"
@@ -468,7 +469,7 @@ async def run(browser, name, viewport, mobile):
     await page.click("#wsMenu"); await page.click("[data-a=forms]"); await page.click("#fmOn")
     await page.wait_for_function("document.querySelector(\".web-file[data-f='form.js']\")")
     # i forhåndsvisningen sendes der ikke rigtigt
-    await page.click("#wsTry")
+    await page.click("#wsTry"); await settle()
     await fr.locator("[name=navn]").fill("Test"); await fr.locator("[name=svar]").fill("x"); await fr.locator("[name=besked]").fill("y")
     await fr.locator("form .btn").click()
     await fr.locator("[data-jarvis-svar]").wait_for(timeout=8000)

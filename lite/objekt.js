@@ -48,7 +48,7 @@ export const VALG = [["Rum", ["badevaerelse", "toilet", "koekken", "alrum", "sov
 export const navnOf = (k) => ({ lejlighed: "Lejlighed", hus: "Hus" })[k] || ALLE[k]?.navn || k;
 export const erInde = (m) => m?.meta?.objekt?.slags === "inde";
 /** Faner, der ikke giver mening for et rum inde i en bygning (tag, facader, kloak …). */
-export const skjulteFaner = (m) => (!erInde(m) ? [] : ["build", "snit", "facader", "tag", "kloak", "tilbyg", "saet", ...(m.meta.objekt.type === "lejlighed" ? [] : ["forbedr"])]);
+export const skjulteFaner = (m) => (!erInde(m) ? [] : ["build", "snit", "facader", "tag", "kloak", "tilbyg", "saet", "ing", "analyse", ...(m.meta.objekt.type === "lejlighed" ? [] : ["forbedr"])]);
 
 // ---------------- Ord ----------------
 const norm = (t) => String(t || "").toLowerCase().replace(/[“”"!?]/g, " ").replace(/(\d),(\d)/g, "$1.$2").replace(/(\d)\s*[x×*]\s*(?=\d)/g, "$1 x ").replace(/\s+/g, " ").trim();

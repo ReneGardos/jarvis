@@ -80,7 +80,8 @@ export function toEtager(rum, { t = 400, areal = 0, bredde = 0, dybde = 0, tag =
   if (!best.foerst) note.push("Et lille rum over entréen er tegnet som depot"); for (const e of [nede, oppe]) e.labels.push({ x: L * 0.72, y: (Y1 + Y2) / 2, text: "Gang" });
   const trappe = { id: "trappe1", type: "trappe", x: ENT + SKAKT / 2, y: DA - T / 2 - LOEB / 2, w: 900, d: LOEB, rot: 0 };
   const m = { units: "mm", wallHeight: H, floors: 2, walls: [...nede.E, ...nede.I], roof: { type: tag, pitch: haeldning, overhang: 400, ridgeAxis: L >= D ? "x" : "y" }, slab: true, labels: nede.labels, items: [trappe], levels: { 1: { ext: oppe.E.map((w) => w.openings), walls: oppe.I, labels: oppe.labels, items: [] } } };
-  const n = stairSteps(H + 300); note.push(`Lige trappe med ${n} trin på ${String(Math.round((H + 300) / n / 10) / 1).replace(".", ",")} cm`); return { m, note };
+  const n = stairSteps(H + 300); note.push(`Lige trappe med ${n} trin på ${String(Math.round((H + 300) / n / 10) / 1).replace(".", ",")} cm`);
+  return { m, note };   // stuen vendes mod syd i husFraTekst, som husker retningen, så garage og nye etager stadig passer
 }
 
 /** Garagen er kun én etage høj, og ovenpå skal vinduerne blive på de rigtige vægge, når ydervæggene har fået nye numre. */

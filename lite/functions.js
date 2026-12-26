@@ -1,5 +1,6 @@
 // Funktionsmenu i chatten (ChatGPT-stil) + beregnere som AI-værktøjer.
 // Beregnere kan både vælges fra menuen (inline-kort i chatten) OG kaldes af AI'en i naturligt sprog.
+import { webCard, webMatches } from "./web-card.js";
 import { $, AGENTS, esc, save, state, toast, uid, generate, aiReady, canTool, canAgent, isOwner } from "./core.js";
 import { BR18_U, CO2_LIMITS, LAMBDA, RS, daylight, roof, stairs, uValue, ventilation, wallMaterials, cleaningQuote, CLEAN_LISTS, matchKey, uFromNames, concrete, paint, flooring, deck, slope, heatLoss, vat, hourlyRate, loan } from "./calc.js";
 import { dawa, weather, WMO } from "./research.js";
@@ -274,11 +275,21 @@ export const CHAT_FUNCTIONS = [
   { cat: "Job og ansøgninger", id: "job_market", kind: "ask", icon: "trend", label: "Jobmarkedet", sub: "Efterspørgsel, løn og hvor", text: "Undersøg jobmarkedet for " },
   { cat: "Job og ansøgninger", id: "ansog_write", kind: "ask", icon: "edit", label: "Skriv ansøgning", sub: "Job, fond, uddannelse, bolig", text: "Skriv en ansøgning til " },
 
+  // Jarvis Labs – ingeniørafdelingen
+  { cat: "Ingeniørafdeling", id: "lab", kind: "view", icon: "cube", label: "Jarvis Labs", sub: "Din ingeniørafdeling: projekter, 3D og beregning", perm: "tegning" },
+  { cat: "Ingeniørafdeling", id: "labny", kind: "view", icon: "plus", label: "Ny konstruktion", sub: "Gear, stål, spær, konsol, flange, kabinet", perm: "tegning" },
+  { cat: "Ingeniørafdeling", id: "labskitse", kind: "view", icon: "edit", label: "Tegn en del", sub: "Skitse med fingeren, der bliver til 3D", perm: "tegning" },
+  { cat: "Ingeniørafdeling", id: "labstyrke", kind: "view", icon: "bolt", label: "3D-styrke", sub: "Farvekort over spænding i en del", perm: "tegning" },
+  { cat: "Ingeniørafdeling", id: "labopt", kind: "view", icon: "spark", label: "Optimering", sub: "Find den letteste, der holder", perm: "tegning" },
+  { cat: "Ingeniørafdeling", id: "labtegn", kind: "view", icon: "ruler", label: "Tekniske tegninger", sub: "Samling, snit og dele i målestok", perm: "tegning" },
+  { cat: "Ingeniørafdeling", id: "labregn", kind: "view", icon: "chart", label: "Regnelab", sub: "Bjælke, bolt, svejsning, rør, kabel", perm: "tegning" },
+  { cat: "Ingeniørafdeling", id: "labmat", kind: "view", icon: "layers", label: "Materialelab", sub: "Styrke, vægt og kilder", perm: "tegning" },
+  { cat: "Ingeniørafdeling", id: "labhold", kind: "view", icon: "people", label: "Ingeniørholdet", sub: "Spørg en specialist om projektet", perm: "tegning" },
+
   // Byggeri
   { cat: "Byggeri", id: "drawing", kind: "ask", icon: "cube", label: "Plantegning", sub: "Tegnes i chatten", text: "Tegn et hus på ", perm: "tegning" },
-  { cat: "Byggeri", id: "lab", kind: "view", icon: "gear", label: "Engineering Lab", sub: "Gear, stål, spær, løftebuk: 3D, beregning og tegninger", perm: "tegning" },
   { cat: "Byggeri", id: "tegning", kind: "view", icon: "cube", label: "CAD-tegning", sub: "2D, 3D, DXF, IFC", perm: "tegning" },
-  { cat: "Byggeri", id: "print3d", kind: "view", icon: "box", label: "3D-print", sub: "Byg med ord" },
+  { cat: "Ingeniørafdeling", id: "print3d", kind: "view", icon: "box", label: "3D-print", sub: "Byg med ord" },
   { cat: "Byggeri", id: "know", kind: "view", icon: "book", label: "Viden", sub: "BR18 og dine dokumenter", perm: "know" },
 
   // Beregnere – regner eksakt; "guided" betyder at Jarvis spørger om det, der mangler
@@ -302,7 +313,7 @@ export const CHAT_FUNCTIONS = [
   { cat: "Rengøring", id: "agreement", kind: "ask", icon: "repeat", label: "Fast aftale", sub: "Fast kunde, fast pris", text: "Opret en fast aftale med ", perm: "firma" },
 
   // Web, apps og kode
-  { cat: "Web, apps og kode", id: "code", kind: "view", icon: "code", label: "Webstudie", sub: "Byg hjemmesider og apps", perm: "code" },
+  { cat: "Web, apps og kode", id: "code", kind: "view", icon: "code", label: "Webstudie", sub: "Hjemmesider, apps, spil og programmer", perm: "code" },
   { cat: "Web, apps og kode", id: "app_new", kind: "ask", icon: "code", label: "Byg en app", sub: "Udgives på GitHub", text: "Byg en app der " },
   { cat: "Web, apps og kode", id: "app_list", kind: "send", icon: "code", label: "Mine apps", sub: "Se og ret", text: "Vis mine apps" },
   { cat: "Web, apps og kode", id: "seo", kind: "ask", icon: "search", label: "SEO-tjek", sub: "Fejl på en hjemmeside", text: "Lav et SEO-tjek af ", perm: "seo" },
@@ -346,6 +357,7 @@ export function renderFunctionSheet(onPick) {
     <div class="sheet-grip"></div>
     <div class="sheet-head"><h3 style="margin:0">Funktioner</h3><button class="iconbtn" data-close aria-label="Luk">✕</button></div>
     <input class="fn-search" type="search" placeholder="Søg – fx faktura, mail, tegning" aria-label="Søg i funktioner" />
+    ${list.some((f) => f.id === "code") ? webCard("data-web") : ""}
     <div class="fn-cats">${cats.map((c) => `<button type="button" data-cat="${esc(c)}">${esc(c)}</button>`).join("")}</div>
     <div class="fn-body">${cats.map((c) => `<section data-sec="${esc(c)}"><div class="sheet-cat">${esc(c)}</div><div class="fn-list">${list.filter((f) => f.cat === c).map(btn).join("")}</div></section>`).join("")}
       <div class="fn-none muted hidden">Ingen funktion passer – skriv det bare til Jarvis.</div>
@@ -361,11 +373,14 @@ export function renderFunctionSheet(onPick) {
     let any = false;
     el.querySelectorAll("[data-fn]").forEach((b) => { const f = list.find((x) => x.id === b.dataset.fn); const hit = !q || `${f.label} ${f.sub} ${f.cat} ${f.text || ""}`.toLowerCase().includes(q); b.classList.toggle("hidden", !hit); any ||= hit; });
     el.querySelectorAll("section[data-sec]").forEach((sec) => { if (sec.dataset.sec !== "agents") sec.classList.toggle("hidden", !sec.querySelector("[data-fn]:not(.hidden)")); else sec.classList.toggle("hidden", !!q); });
-    el.querySelector(".fn-none").classList.toggle("hidden", any);
+    const wc = el.querySelector(".web-card"), web = !!wc && webMatches(q); if (wc) wc.hidden = !web;
+    el.querySelector(".fn-none").classList.toggle("hidden", any || web);
     el.querySelector(".fn-cats").classList.toggle("hidden", !!q);
   });
   el.addEventListener("click", (e) => {
     if (e.target.closest("[data-close]") || !e.target.closest(".sheet-panel")) return close();
+    const web = e.target.closest("[data-web]");
+    if (web) { close(); return onPick({ type: "tool", id: "code", kind: "view", web: web.dataset.kind || "" }); }
     const cat = e.target.closest("[data-cat]");
     if (cat) { el.querySelector(`section[data-sec="${CSS.escape(cat.dataset.cat)}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     const fn = e.target.closest("[data-fn]"); const ag = e.target.closest("[data-agent]");

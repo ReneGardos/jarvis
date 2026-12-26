@@ -49,7 +49,7 @@ async def run(p, name, viewport):
     cats = await page.eval_on_selector_all("#sheet .sheet-cat:not(.hidden)", "els => els.map(e => e.textContent.trim())")
     assert [c for c in cats if c in CATS] == CATS, cats
     for t in TOOLS:
-        b = page.locator(f'#sheet button[data-tool="{t}"]')
+        b = page.locator("#sheet .wc-main" if t == "code" else f'#sheet button[data-tool="{t}"]')   # Webstudiet har det store kort øverst
         assert await b.count() == 1, f"{t}: {await b.count()} knapper"
         assert not await b.evaluate("b => b.classList.contains('hidden') || b.hidden"), f"{t} er skjult for ejeren"
     if SHOTS:
@@ -61,7 +61,7 @@ async def run(p, name, viewport):
         await page.evaluate(f"import('./app.js').then((m) => m.go('home'))")
         await open_menu(page)
         await page.evaluate(f"document.querySelector('#sheet button[data-tool=\"{t}\"]').click()")
-        await page.wait_for_function(f"document.body.dataset.tab === '{t}' && document.querySelector('#view').children.length > 0", timeout=30000)
+        await page.wait_for_function(f"document.body.dataset.tab === '{'lab' if t.startswith('lab') else t}' && document.querySelector('#view').children.length > 0", timeout=30000)
         await page.wait_for_timeout(250)
         toast = await page.evaluate("(() => { const t = document.querySelector('#toast'); return t && !t.classList.contains('hidden') ? t.textContent : '' })()")
         assert "adgang" not in toast, f"{t}: {toast}"

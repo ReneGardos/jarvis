@@ -120,6 +120,35 @@ async def run(browser, name, viewport, mobile):
     html = await page.inner_html("#chat")
     for need in ["<table>", "codeblock", "hl-k", "blockquote", "Tankegang", "Beregn U-værdi for min væg"]:
         assert need in html, f"mangler {need}"
+    # Tabelværktøjer, hent kode og "Tilpas" på det seneste svar
+    for need in ["data-tblcopy", "data-tblcsv", 'data-dlcode="kode.js"', "data-tune"]:
+        assert need in html, f"mangler {need}"
+    await page.click("#chat .msg.bot:last-of-type [data-tune]")
+    assert await page.locator("#chat .tune .tune-chip").count() == 6, "Tilpas viser seks valg"
+    await page.wait_for_timeout(400)
+    box = await page.locator("#chat .tune .tune-chip").last.bounding_box(); comp = await page.locator("#composer").bounding_box()
+    assert box["y"] + box["height"] <= comp["y"] + 2, f"Tilpas-valgene ligger ikke bag skrivefeltet ({box['y'] + box['height']:.0f} > {comp['y']:.0f})"
+    assert (await page.locator("#chat .msg.bot:last-of-type [data-tune]").bounding_box())["width"] >= 24, "Tilpas-knappen kan ses og rammes"
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"tilpas-{name}.png"))
+    await page.click("#chat .msg.bot:last-of-type [data-tune]")
+    assert await page.locator("#chat .tune").count() == 0, "Tilpas kan foldes sammen igen"
+    # Gem et svar med nålen → oversigten dukker op, og et tryk hopper til svaret
+    assert not await page.locator("#olBtn").is_visible(), "ingen oversigt i en kort samtale uden gemte svar"
+    await page.click("#chat .msg.bot:last-of-type [data-keep]")
+    await page.wait_for_selector("#olBtn:not(.hidden)")
+    await page.click("#olBtn")
+    assert await page.locator("#olPanel .ol-item.pin").count() == 1 and await page.locator("#olPanel .ol-item.q").count() == 1
+    pb = await page.locator("#olPanel").bounding_box(); vp = page.viewport_size
+    assert pb["x"] >= 0 and pb["x"] + pb["width"] <= vp["width"] + 1 and pb["y"] >= 0, f"oversigten er inde på skærmen {pb}"
+    if SHOTS: await page.screenshot(path=str(SHOTS / f"oversigt-{name}.png"))
+    await page.click("#olPanel .ol-item.pin")
+    assert not await page.locator("#olPanel").is_visible()
+    assert await page.locator("#chat .msg.bot.found").count() == 1, "det gemte svar markeres"
+    await page.click("#chat .msg.bot:last-of-type [data-keep]")
+    await page.wait_for_selector("#olBtn.hidden", state="attached")
+    # En lang besked fra brugeren foldes sammen (tegnes direkte, uden et AI-kald)
+    folded = await page.evaluate("""() => { const u = document.querySelector('#chat .msg.user .utext'); return !!u && !u.classList.contains('clamp') && !document.querySelector('#chat .umore'); }""")
+    assert folded, "en kort besked foldes ikke"
     assert "class=\"srcs\"" not in html or "srcbox" in html, "vidensbase-kilder må ikke vises som chips under svaret"
     assert "BR18 § 257" not in await page.inner_text("#chat"), "BR18-noter vises stadig under svaret"
     assert not await page.query_selector("#chat .srcbox"), "vidensbase-kilder vises stadig (kun web-kilder skal vises)"
@@ -289,6 +318,17 @@ async def run(browser, name, viewport, mobile):
     await page.wait_for_timeout(500)
     late = await page.evaluate("[Math.round(scrollY), document.documentElement.scrollHeight - innerHeight]")
     assert late[0] >= late[1] - 40, f"sent indlæst indhold skubbede chatten væk fra bunden: {late}"
+
+    # iPad (Safari, set i rapporterne 26/12): lige når chatten åbner, melder Safari skrivefeltet en hel skærmhøjde for højt oppe.
+    # Før gav det 1.400 px tomt under sidste svar, altså en blank side. Nu skal sidste svar stå lige over skrivefeltet alligevel.
+    await page.evaluate("""() => { const org = Element.prototype.getBoundingClientRect; window.__skaev = true;
+        Element.prototype.getBoundingClientRect = function () { const r = org.call(this); return window.__skaev && this.closest?.('#composer') ? new DOMRect(r.x, r.y - innerHeight, r.width, r.height) : r; }; }""")
+    await page.evaluate("import('./app.js').then((m) => m.go('home'))"); await page.wait_for_timeout(500)
+    await page.evaluate("import('./app.js').then((m) => m.go('chat'))"); await page.wait_for_timeout(1800)
+    await page.evaluate("window.__skaev = false"); await page.wait_for_timeout(300)
+    blank = await page.evaluate("""(() => { const m = [...document.querySelectorAll('#chat .msg')].at(-1).getBoundingClientRect(); return Math.round(document.querySelector('#composer .composer-box').getBoundingClientRect().top - m.bottom); })()""")
+    print(name, "luft mellem sidste svar og skrivefelt:", blank)
+    assert 0 <= blank <= 60, f"sidste svar skal stå lige over skrivefeltet, ikke {blank} px væk"
 
     # intet ligger oven på skrivefeltet eller svarene: docken (med tale-knappen) og "Tal"-knappen på computer
     geo = await page.evaluate("""(() => { const box = document.querySelector('#composer .composer-box').getBoundingClientRect();

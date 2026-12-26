@@ -6,7 +6,7 @@ const PAGES = [
   ["tasks", "opgaverne|opgaver|opgavelisten|to do|todo"], ["firma", "firmaet|firma|fakturaerne|fakturaer|faktura|kunderne|kunder|kundelisten|medarbejderne|medarbejdere|tilbud|udgifter|administration"],
   ["telefon", "call center|callcenter|call centeret|callcenteret|telefonen|telefon|telefonsiden|ringelisten"],
   ["bills", "regningerne|regninger|regning"], ["job", "jobsøgningen|jobsøgning|mine ansøgninger"], ["company", "agent hq|agent-hq|agenterne|agenter|agentfirmaet"],
-  ["lab", "engineering lab|ingeniørlaboratoriet|ingeniørlab"], ["tegning", "tegningerne|tegninger|tegning|plantegning|cad"], ["ejendomme", "mine ejendomme|ejendommene|ejendomme|portefølje"], ["bolig", "boligmarkedet|bolig|boliger|boligsager"],
+  ["lab", "engineering lab|jarvis labs|labs|ingeniørafdelingen|ingeniørafdeling|ingeniørlaboratoriet|ingeniørlab"], ["tegning", "tegningerne|tegninger|tegning|plantegning|cad"], ["ejendomme", "mine ejendomme|ejendommene|ejendomme|portefølje"], ["bolig", "boligmarkedet|bolig|boliger|boligsager"],
   ["mail", "mailen|mails|mail|indbakken|indbakke"], ["know", "vidensbasen|vidensbase|viden|dokumenterne|dokumenter"],
   ["routines", "rutinerne|rutiner"], ["meeting", "mødet|møder|møde|referat"], ["pages", "mine sider|siderne"], ["apps", "mine apps|apps"],
   ["code", "kodeværkstedet|kodeværksted|koden|kode"], ["account", "kontoen|konto|indstillingerne|indstillinger"], ["shortcuts", "genvejene|genveje"],

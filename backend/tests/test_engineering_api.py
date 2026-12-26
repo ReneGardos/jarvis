@@ -11,7 +11,7 @@ pytest.importorskip("sqlalchemy")
 if not os.environ.get("TEST_DATABASE_URL"):
     pytest.skip("Kræver TEST_DATABASE_URL (Postgres)", allow_module_level=True)
 
-from test_engineering import COMP, DIAG, SRC, STEP, SYS, stl, tetra  # noqa: E402
+from test_engineering import ANSWER, GEO, COMP, DIAG, SRC, STEP, SYS, stl, tetra  # noqa: E402
 from test_tenant_api import client, run, users  # noqa: E402,F401
 
 from app.engineering import service  # noqa: E402
@@ -19,7 +19,7 @@ from app.engineering import service  # noqa: E402
 PLAN = json.dumps({"loesning": "Rens filteret", "foer": ["Træk stikket ud"], "trin": ["Skru filteret af"], "vaerktoej": ["Fad"], "dele": [{"navn": "Pumpe", "delnummer": "NV-55102", "n": 1}],
                    "svaerhed": "let", "tid": "", "tjek_efter": ["Kør tømning"], "kilder": [{"n": 1, "citat": "pump filter is blocked a loud humming noise"}]})
 SEEN = json.dumps({"ting": "vaskemaskine", "type_sikker": 0.9, "fag": "consumer", "laest": [{"tekst": "NORDVASK NV-7412 X", "billede": 1}], "maerke": "Nordvask", "maerke_set_som": "tekst",
-                   "model": "NV-7412 X", "dele": [{"navn": "Afløbspumpe", "billede": 1, "tilstand": "slidt"}]})
+                   "model": "NV-7412 X", "kort": "En vaskemaskine.", "skilt": [{"billede": 1, "boks": [100, 100, 500, 800]}], "dele": [{"navn": "Afløbspumpe", "billede": 1, "tilstand": "slidt"}]})
 
 
 def photo(color="red"):
@@ -45,13 +45,20 @@ def fake(monkeypatch):
         calls["ask"].append(agent)
         if agent == "repair" and "reparationsplan" in messages[0]["content"]:
             return PLAN
-        return {"components": COMP, "electrical": SYS, "verification": '{"svar":{"0":"ja","1":"ja"}}', "repair": DIAG, "knowledge": "Pumpen tømmer maskinen [1]."}[agent]
+        if agent == "knowledge" and "Svar KUN med JSON" in messages[0]["content"]:
+            return ANSWER
+        return {"components": COMP, "electrical": SYS, "verification": '{"svar":{"0":"ja","1":"ja"}}', "repair": DIAG, "cad": GEO, "knowledge": "Pumpen tømmer maskinen [1]."}[agent]
+
+    async def read_plates(db, crops):
+        assert all(x[:2] == b"\xff\xd8" for x in crops)
+        return [json.dumps({"laest": ["NORDVASK", "NV-7412 X", "2300 W"], "maerke": "Nordvask", "model": "NV-7412 X", "data": [{"navn": "Effekt", "vaerdi": "2300 W"}]}) for _ in crops]
 
     async def research(db, qs, ident, seconds):
         calls["search"] += 1
         return {"sources": [{**s, "category": "web", "snippet": s["content"][:80], "retrieved_at": "2026-12-25T00:00:00+00:00", "confidence": 0.7} for s in SRC], "providers": [{"id": "web", "ok": True}], "notes": []}
     monkeypatch.setattr(service, "look", look)
     monkeypatch.setattr(service, "ask", ask)
+    monkeypatch.setattr(service, "read_plates", read_plates)
     monkeypatch.setattr(service, "research", research)
     return calls
 
@@ -71,6 +78,7 @@ def test_photo_to_knowledge_across_devices_and_users(users, fake):  # noqa: F811
             assert done["status"] == "done", done["steps"]
             assert done["identity"]["status"] == "identified" and all(s["status"] == "done" for s in done["steps"])
             oid = done["object_id"]
+            assert [e["kind"] for e in done["identity"]["evidence"]].count("plate") == 1 and done["first"]["text"] == "En vaskemaskine."
 
             # iPad: samme bruger åbner undersøgelsen igen. En anden bruger ser intet.
             again = (await c.get(f"/api/engineering/investigations/{iid}", headers=a)).json()
@@ -82,6 +90,12 @@ def test_photo_to_knowledge_across_devices_and_users(users, fake):  # noqa: F811
             assert (await c.get("/api/engineering/research-history", headers=b)).json()["investigations"] == []
 
             o = (await c.get(f"/api/engineering/objects/{oid}", headers=a)).json()
+            assert next(f for f in o["facts"] if f["name"] == "Effekt")["status"] == "user"                # fra skiltet
+            assert o["system"]["geometry"]["parts"][0]["name"] == "Afløbspumpe" and not o["system"]["geometry"]["complete"]
+            assert (await c.put(f"/api/engineering/objects/{oid}/dimensions", json={"width": 598}, headers=b)).status_code == 404
+            assert (await c.put(f"/api/engineering/objects/{oid}/dimensions", json={"width": -1}, headers=a)).status_code == 400
+            geo = (await c.put(f"/api/engineering/objects/{oid}/dimensions", json={"width": 598, "height": 848, "depth": 590}, headers=a)).json()
+            assert geo["complete"] and geo["dims"]["depth"]["status"] == "user"
             pump = next(x for x in o["components"] if x["name"] == "Afløbspumpe")
             assert pump["seen"] and o["documents"][0]["origin"] == "manufacturer" and o["system"]["explanation"]
             comp = (await c.get(f"/api/engineering/components/{pump['id']}", headers=a)).json()
@@ -100,6 +114,7 @@ def test_photo_to_knowledge_across_devices_and_users(users, fake):  # noqa: F811
                 d2 = (await c.post(f"/api/engineering/investigations/{r2['id']}/run", headers=a)).json()
             finally:
                 service.pipeline.KNOWN_ENOUGH = service_known
+            assert d2["answer"]["text"].startswith("Pumpen") and next(s for s in d2["steps"] if s["key"] == "answer")["status"] == "done"
             assert d2["object_id"] == oid and fake["search"] == 1 and d2["known"]["documented"] >= 2
 
             k = (await c.get("/api/engineering/knowledge", params={"q": "afløbspumpe"}, headers=a)).json()
@@ -271,3 +286,22 @@ def test_care_log_sound_and_ownership(users, fake):  # noqa: F811
         run(scenario())
     finally:
         service.ask = inner
+
+
+def test_live_measurement_needs_the_cron_key_and_scores_against_the_truth(monkeypatch):
+    from app.engineering import selftest
+
+    async def look(db, images, question="", transcript=""):
+        return [json.dumps({"ting": "vaskemaskine", "type_sikker": 0.9, "laest": [{"tekst": "NORDVASK WM88OS-52Z1"}], "maerke": "NORDVASK", "maerke_set_som": "tekst", "model": "WM88OS-52Z1", "skilt": [{"billede": 1, "boks": [200, 400, 700, 950]}]})]
+
+    async def read_plates(db, crops):
+        return [json.dumps({"laest": ["NORDVASK", "WM8B0S-52Z1"], "maerke": "NORDVASK", "model": "WM8B0S-52Z1"})]
+    monkeypatch.setattr(service, "look", look)
+    monkeypatch.setattr(service, "read_plates", read_plates)
+
+    async def scenario():
+        async with client() as c:
+            assert (await c.get("/api/cron/selftest-teknik")).status_code == 401
+        r = await selftest.run(None, 0, 1)
+        assert r["ok"] and (r["rigtige_foer"], r["rigtige_efter"]) == (0, 1), r
+    run(scenario())

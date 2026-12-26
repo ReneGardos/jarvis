@@ -1,5 +1,7 @@
 // Webstudie – spil og programmer som rigtige udgangspunkter: AI'en retter i noget, der allerede virker og føles godt.
 // (Enkelt-anførselstegn i skabelonernes imports: sw.test.js læser linjer, der starter med import … from "./…".)
+import { moreGames } from "./web-spil.js";
+import { morePrograms } from "./web-prog.js";
 const HEAD = (t, d, c = "#0d1020") => `<!doctype html>
 <html lang="da">
 <head>
@@ -349,15 +351,17 @@ dialog { border: 0; border-radius: 24px; padding: 24px; width: min(480px, 100% -
       "icon.svg": ICON('<rect x="11" y="14" width="12" height="36" rx="4" fill="#fff"/><rect x="26" y="14" width="12" height="24" rx="4" fill="#ffb545"/><rect x="41" y="14" width="12" height="16" rx="4" fill="#b8ecc9"/>', "#1f4e8c"),
     }),
   },
+  ...moreGames({ HTML: GAME_HTML, CSS: GAME_CSS, ENGINE, ICON }),
+  ...morePrograms({ HEAD, ICON }),
 };
 
 export const KINDS = { side: { label: "Hjemmeside", ex: "Fx: Vi gør rent i Viborg og omegn, både hos private og firmaer" }, app: { label: "App", ex: "Fx: En app, hvor jeg kan holde styr på mine kørsler" }, spil: { label: "Spil", ex: "Fx: Et spil, hvor en gravemaskine samler sten" }, program: { label: "Program", ex: "Fx: Et program, der regner ud, hvor meget maling jeg skal bruge" } };
 /** Bedste udgangspunkt for en idé – det er lettere at lave noget godt om end at starte fra en tom side. */
 export function startFor(kind, idea = "") {
   const t = idea.toLowerCase();
-  if (kind === "spil") return /bold|sten|mur|plade|bryd/.test(t) ? "murbryder" : /3d|l[øo]b|bil|k[øo]r|flyv|ræs|race|hop/.test(t) ? "loeb3d" : "spil";
-  if (kind === "program") return /tilbud|faktura|pris|regning|beregn/.test(t) ? "tilbud" : /opgave|tavle|plan|projekt|todo|huskeliste/.test(t) ? "tavle" : /graf|n[øo]gletal|overblik|statistik/.test(t) ? "dashboard" : "tom";
-  if (kind === "app") return /timer|tid/.test(t) ? "pwa" : /shop|k[øo]b|kurv/.test(t) ? "shop" : "mobilapp";
+  if (kind === "spil") return /quiz|sp[øo]rgsm|gæt|paratviden/.test(t) ? "quiz" : /vendespil|huske|memory|to ens|par\b/.test(t) ? "vendespil" : /rum(skib|v[æa]sen|met)|space|skyd|stjerne|fjende/.test(t) ? "rumskib" : /platform|bane|grav|hoppe/.test(t) ? "platform" : /bold|sten|mur|plade|bryd/.test(t) ? "murbryder" : /3d|l[øo]b|bil|k[øo]r|flyv|ræs|race|hop/.test(t) ? "loeb3d" : "spil";
+  if (kind === "program") return /timese|timer|arbejdstid|stopur|m[øo]detid/.test(t) ? "timer" : /kunde|kontakt|kartotek|crm|medlem/.test(t) && !/tilbud|faktura/.test(t) ? "kunder" : /maling|flise|beton|gips|br[æa]d|materiale|terrasse/.test(t) ? "materialer" : /tilbud|faktura|pris|regning|beregn/.test(t) ? "tilbud" : /opgave|tavle|plan|projekt|todo|huskeliste/.test(t) ? "tavle" : /graf|n[øo]gletal|overblik|statistik/.test(t) ? "dashboard" : "tom";
+  if (kind === "app") return /budget|penge|udgift|forbrug|[øo]konomi/.test(t) ? "budget" : /timer|tid/.test(t) ? "pwa" : /shop|k[øo]b|kurv/.test(t) ? "shop" : "mobilapp";
   return "tom";
 }
 /** Ekstra vejledning til AI-udvikleren efter type (kort – koster tokens). */

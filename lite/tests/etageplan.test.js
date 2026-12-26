@@ -1,4 +1,5 @@
 // Huse i to etager: egne planer, trappe der passer sammen, og lav garage
+import { iSkabelon } from "../drej-hus.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { addGarage, erEngelsk, husFraTekst, removeGarage } from "../arkitekt-ord.js";
@@ -22,9 +23,11 @@ test("alle rum har en dør, og hvert opholdsrum har et vindue", () => {
   for (const t of SAET) for (const k of [0, 1]) { const v = levelView(hus(t).m, k), ved = (r, o, w) => { const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1), x = w.x1 + ((w.x2 - w.x1) * o.pos) / L, y = w.y1 + ((w.y2 - w.y1) * o.pos) / L; return x > r.bbox.x0 - 450 && x < r.bbox.x1 + 450 && y > r.bbox.y0 - 450 && y < r.bbox.y1 + 450; };
     for (const r of rum({ ...v, floors: 1 }, 0)) { const O = v.walls.flatMap((w) => (w.openings || []).filter((o) => ved(r, o, w)).map((o) => ({ ...o, ude: w.type === "ext" }))); assert.ok(O.some((o) => o.type === "door"), `${t}: ingen dør til ${r.navn}`); if (/værelse|stue|køkken|kontor/i.test(r.navn)) assert.ok(O.some((o) => o.ude && o.type === "window"), `${t}: intet vindue i ${r.navn}`); } }
 });
+/** Huset, som det vender i skabelonen – reglerne for trappen er målt i den retning. */
+const skabelon = (m) => { let u; iSkabelon(m, (x) => ((u = x), { m: x })); return u; };
 test("trappen står i entréen, når næste gulv, har hul i dækket og ender ved gangen", () => {
-  for (const t of SAET) { const { m } = hus(t), s = itemsOn(m, 0).find((i) => i.type === "trappe"), n = stairSteps(stairRise(m, 0)), E = rum(m, 0).find((r) => r.navn === "Entré"), T = rum(m, 1).find((r) => r.navn === "Trappe"); assert.ok(stairRise(m, 0) / n <= 200); const skridt = 2 * (stairRise(m, 0) / n) + s.d / n; assert.ok(skridt > 590 && skridt < 640, String(skridt)); for (const [r, y] of [[E, 0], [T, 0]]) assert.ok(s.x - 450 >= r.bbox.x0 - 80 && s.x + 450 <= r.bbox.x1 + 80 && s.y - s.d / 2 > r.bbox.y0 + 750 + y, r.navn); assert.equal(stairHoles(m, 1).length, 1); assert.equal(deckPlates(m)[0].holes.length, 1);
-    const w = m.levels[1].walls[0]; assert.ok(w.openings.some((o) => o.open && Math.abs(o.pos - s.x) < 5), "åbning fra trappen til gangen"); }
+  for (const t of SAET) { const m = skabelon(hus(t).m), s = itemsOn(m, 0).find((i) => i.type === "trappe"), n = stairSteps(stairRise(m, 0)), E = rum(m, 0).find((r) => r.navn === "Entré"), T = rum(m, 1).find((r) => r.navn === "Trappe"); assert.ok(stairRise(m, 0) / n <= 200); const skridt = 2 * (stairRise(m, 0) / n) + s.d / n; assert.ok(skridt > 590 && skridt < 640, String(skridt)); for (const [r, y] of [[E, 0], [T, 0]]) assert.ok(s.x - 450 >= r.bbox.x0 - 80 && s.x + 450 <= r.bbox.x1 + 80 && Math.max(s.y - s.d / 2 - r.bbox.y0, r.bbox.y1 - s.y - s.d / 2) > 750 + y, r.navn); assert.equal(stairHoles(m, 1).length, 1); assert.equal(deckPlates(m)[0].holes.length, 1);
+    const w = m.levels[1].walls[0]; assert.ok(w.openings.some((o) => o.open && Math.abs(w.x1 + Math.sign(w.x2 - w.x1) * o.pos - s.x) < 5), "åbning fra trappen til gangen"); }
 });
 test("garage: kun i stueplan, rummene ovenpå flyder ikke ud over den, og den kan fjernes igen", () => {
   const a = hus(SAET[0]).m, m = hus("Tegn et hus på 180 m² i to etager med fire værelser og garage").m; assert.match(navne(m, 0), /Garage/); assert.doesNotMatch(navne(m, 1), /Garage/); assert.ok(rum(m, 1).every((r) => r.area < 20), navne(m, 1)); assert.equal(rum(m, 1).length, rum(a, 1).length); assert.ok(stacked(m).walls.some((w) => w.facade));

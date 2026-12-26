@@ -102,7 +102,7 @@ const K = 0.5522847498;
 const ellipse = (cx, cy, rx, ry) => `${n(cx + rx)} ${n(cy)} m ${n(cx + rx)} ${n(cy + K * ry)} ${n(cx + K * rx)} ${n(cy + ry)} ${n(cx)} ${n(cy + ry)} c ${n(cx - K * rx)} ${n(cy + ry)} ${n(cx - rx)} ${n(cy + K * ry)} ${n(cx - rx)} ${n(cy)} c ${n(cx - rx)} ${n(cy - K * ry)} ${n(cx - K * rx)} ${n(cy - ry)} ${n(cx)} ${n(cy - ry)} c ${n(cx + K * rx)} ${n(cy - ry)} ${n(cx + rx)} ${n(cy - K * ry)} ${n(cx + rx)} ${n(cy)} c h`;
 
 /** Geometrien for én figur som PDF-stioperatorer – eller null. */
-function shape(e) {
+export function shape(e) {
   const a = e.a, v = (k, d = 0) => { const x = parseFloat(a[k]); return Number.isFinite(x) ? x : d; };
   if (e.tag === "rect") {
     const x = v("x"), y = v("y"), w = v("width"), h = v("height"), r = Math.min(v("rx", v("ry")), w / 2, h / 2); if (!(w > 0 && h > 0)) return null;

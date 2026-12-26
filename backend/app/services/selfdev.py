@@ -1069,6 +1069,17 @@ async def review(db, branch: str) -> dict:
     return {"ok": bool(d.get("ok")) or not problems, "problems": problems}
 
 
+async def _full_pull(gh: DevGitHub, full: str, number: int) -> dict:
+    """Hele pull requesten med "mergeable". GitHub regner først ud, om den kan flettes, når nogen spørger – så spørg igen om lidt."""
+    pr = await gh.req("GET", f"/repos/{full}/pulls/{number}")
+    for _ in range(4):
+        if pr.get("mergeable") is not None or pr.get("state") != "open":
+            break
+        await asyncio.sleep(2.5)
+        pr = await gh.req("GET", f"/repos/{full}/pulls/{number}")
+    return pr
+
+
 async def list_sessions(db) -> dict:
     gh = await _client(db)
     try:
@@ -1090,7 +1101,7 @@ async def session(db, branch: str) -> dict:
         pr = await gh.pull_for(full, branch)
         if not pr:
             raise AppError("Sessionen findes ikke")
-        pr = await gh.req("GET", f"/repos/{full}/pulls/{pr['number']}")     # fuld PR med mergeable
+        pr = await _full_pull(gh, full, pr["number"])
         sha = pr["head"]["sha"]
         files, comments, runs = await asyncio.gather(gh.pull_files(full, pr["number"]), gh.comments(full, pr["number"]),
                                                      gh.check_runs(full, sha))
@@ -1136,7 +1147,7 @@ async def merge(db, branch: str, confirm_sensitive: bool = False) -> dict:
         pr = await gh.pull_for(full, branch, "open")
         if not pr:
             raise AppError("Sessionen er allerede lukket eller udgivet")
-        pr = await gh.req("GET", f"/repos/{full}/pulls/{pr['number']}")
+        pr = await _full_pull(gh, full, pr["number"])
         checks = checks_summary(await gh.check_runs(full, pr["head"]["sha"]))
         if checks["state"] == "pending":
             raise AppError("Testene kører stadig – vent til de er færdige")

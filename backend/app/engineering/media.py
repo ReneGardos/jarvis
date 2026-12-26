@@ -7,7 +7,8 @@ import io
 import re
 
 MAX_IMAGE = 5 * 1024 * 1024
-MAX_SIDE = 1600
+MAX_SIDE = 2400              # gemmes stort, så typeskiltet kan klippes ud og læses igen
+LOOK_SIDE = 1600             # det, AI'en ser i første omgang
 MAX_IMAGES = 8
 
 
@@ -24,7 +25,7 @@ def decode(data_url: str, limit: int) -> bytes:
 
 
 def clean_image(data: bytes) -> bytes:
-    """→ JPEG uden metadata, vendt rigtigt og højst 1600 px. Kaster ValueError, hvis det ikke er et billede."""
+    """→ JPEG uden metadata, vendt rigtigt og højst 2400 px. Kaster ValueError, hvis det ikke er et billede."""
     from PIL import Image, ImageOps
     if len(data) > MAX_IMAGE:
         raise ValueError("Billedet er større end 5 MB")
@@ -43,6 +44,18 @@ def clean_image(data: bytes) -> bytes:
         raise
     except Exception as e:  # noqa: BLE001 – Pillow kaster mange slags fejl på ødelagte filer
         raise ValueError("Filen er ikke et gyldigt billede") from e
+
+
+def fit(jpeg: bytes, side: int = LOOK_SIDE, quality: int = 84) -> bytes:
+    """Mindre udgave; billedet røres ikke, hvis det er lille nok."""
+    from PIL import Image
+    with Image.open(io.BytesIO(jpeg)) as im:
+        if max(im.size) <= side:
+            return jpeg
+        im.thumbnail((side, side))
+        out = io.BytesIO()
+        im.save(out, "JPEG", quality=quality)
+        return out.getvalue()
 
 
 def thumb(jpeg: bytes, side: int = 320) -> bytes:

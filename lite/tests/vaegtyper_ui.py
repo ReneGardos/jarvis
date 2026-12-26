@@ -29,7 +29,8 @@ async def run(browser, navn, w, h, touch):
         assert not r["ud"] and r["rul"] <= 1 and not r["smaa"], (navn, n, r)
 
     # 1. Tryk på en ydervæg på planen → Vægtype → vælg → brug
-    p = await page.evaluate("""async () => { const m = await """ + M + """, s = document.querySelector('.pe-svg'); for (let i = 0; i < m.walls.length; i++) { const w = m.walls[i]; if (w.type === 'int' || (w.openings || []).length > 3) continue; const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1); for (let f = .1; f < .9; f += .05) { if ((w.openings || []).some(o => Math.abs(o.pos - L * f) < o.width / 2 + 300)) continue; const q = s.createSVGPoint(); q.x = w.x1 + (w.x2 - w.x1) * f; q.y = -(w.y1 + (w.y2 - w.y1) * f); const z = q.matrixTransform(s.getScreenCTM()), e = document.elementFromPoint(z.x, z.y); if (e?.classList.contains('pe-touch')) return { i, x: z.x, y: z.y }; } } }""")
+    await page.wait_for_function("() => { const c = document.querySelector('.pe-svg')?.getScreenCTM(); if (!c) return false; const n = [c.a, c.e, c.f].map((v) => v.toFixed(2)).join(), t = performance.now(); if (window.__ro?.n !== n) window.__ro = { n, t }; return t - window.__ro.t > 700; }")   # vent, til planen står stille
+    p = await page.evaluate("""async () => { const m = await """ + M + """, s = document.querySelector('.pe-svg'); for (let i = 0; i < m.walls.length; i++) { const w = m.walls[i]; if (w.type === 'int' || (w.openings || []).length > 3) continue; const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1); for (let f = .1; f < .9; f += .05) { if ((w.openings || []).some(o => Math.abs(o.pos - L * f) < o.width / 2 + 300)) continue; const q = s.createSVGPoint(); q.x = w.x1 + (w.x2 - w.x1) * f; q.y = -(w.y1 + (w.y2 - w.y1) * f); if (m.walls.some(v => v.type === 'int' && [[v.x1, v.y1], [v.x2, v.y2]].some(([x, y]) => Math.hypot(x - q.x, y + q.y) < 900))) continue; const z = q.matrixTransform(s.getScreenCTM()), e = document.elementFromPoint(z.x, z.y); if (e?.classList.contains('pe-touch')) return { i, x: z.x, y: z.y }; } } }""")
     await (page.touchscreen.tap(p["x"], p["y"]) if touch else page.mouse.click(p["x"], p["y"])); await page.wait_for_selector("[data-p=vt]:visible"); await page.wait_for_timeout(500); await shot("1-valgt")   # planen glider på plads, og panelet tegnes om undervejs
     await press("[data-p=vt]:visible"); await page.wait_for_selector(".vt-boks"); await fit("liste"); assert await page.locator(".vt-li [data-id]").count() >= 25; await shot("2-liste")
     await press("[data-id=skelet245]"); await page.wait_for_selector(".vt-lag"); await fit("detalje"); assert "0,16" in await page.locator(".vt-tal").inner_text(); await shot("3-lag")
@@ -66,13 +67,22 @@ async def run(browser, navn, w, h, touch):
     await page.evaluate("document.querySelector(\".ws-modes [data-mode='3d']\").click()"); await page.wait_for_selector("#view3d canvas", timeout=30000); await page.wait_for_timeout(1500); await shot("10-3d")
     await page.evaluate("document.querySelector(\".ws-modes [data-mode='plan']\").click()"); await page.wait_for_timeout(600); await shot("11-plan")
     # 7. Byggetegninger: skriv det, se alle sider, hent PDF og DXF
-    await page.evaluate("""async () => { document.querySelector('#cadPrompt').value = 'vis huset i 2D fra alle sider'; document.querySelector('#cadAsk').requestSubmit(); }"""); await page.wait_for_selector(".as-g figure"); assert await page.locator(".as-g figure").count() == 8; await shot("12-sider")
-    assert await page.evaluate("(() => { const p = document.querySelector(\".cad-pane[data-p='sider']\"); return p.scrollWidth - p.clientWidth; })()") <= 1; t = await page.locator(".as-g").inner_html(); assert "NaN" not in t and "Murkrone" in t; assert await page.locator(".as-t li").count() > 6
+    await page.evaluate("""async () => { document.querySelector('#cadPrompt').value = 'vis huset i 2D fra alle sider'; document.querySelector('#cadAsk').requestSubmit(); }"""); await page.wait_for_selector(".as-g figure"); assert await page.locator(".as-g:not(.as-d):not(.as-f) figure").count() == 8; await shot("12-sider")
+    assert await page.evaluate("(() => { const p = document.querySelector(\".cad-pane[data-p='sider']\"); return p.scrollWidth - p.clientWidth; })()") <= 1; t = await page.locator(".as-g").first.inner_html(); assert "NaN" not in t and "Murkrone" in t; assert await page.locator(".as-t li").count() > 6
     for sel, ende in (("[data-alle]", ".pdf"), ("[data-dxf]", ".dxf"), ("[data-pdf='1']", ".pdf")):
         async with page.expect_download(timeout=60000) as dl: await press(".cad-pane[data-p=sider] " + sel)
         f = await dl.value; assert f.suggested_filename.endswith(ende) and pathlib.Path(await f.path()).stat().st_size > 5000, f.suggested_filename
         await page.wait_for_timeout(300)
     await press("[data-vis='1']"); await page.wait_for_timeout(500); await shot("13-stor")
+    # 8. Samlinger i 1:5 og kontrol mod BR18: smalle døre findes og rettes med ét tryk
+    await page.keyboard.press("Escape"); await page.evaluate("document.querySelector('.cad-viewer, .viewer-ov, .ov')?.querySelector('button[aria-label*=\"Luk\"]')?.click()"); await page.wait_for_timeout(300)
+    assert await page.locator(".as-f figure").count() == 5; assert "NaN" not in await page.locator(".as-f").inner_html()
+    assert await page.locator(".as-d figure").count() >= 9; assert "NaN" not in await page.locator(".as-d").inner_html()
+    await page.evaluate("""async () => { const c = await import('./core.js'), a = await import('./app.js'); for (const w of c.state.settings.cadModel.walls) for (const o of w.openings || []) if (o.type === 'door' && w.type === 'int' && !o.open) o.width = 750; a.go('chat'); await new Promise(r => setTimeout(r, 200)); a.go('tegning'); }"""); await page.wait_for_selector(".pe-toolbar, .as-g", state="attached"); await page.wait_for_timeout(800)
+    await page.evaluate("document.querySelector(\".ws-sub [data-pane='sider']\").click()"); await page.wait_for_selector("[data-ret]"); foer = await page.locator("#asBr18 > ul li").count(); await press("[data-ret]"); await page.wait_for_timeout(1500); assert await page.locator("#asBr18 > ul li").count() < foer
+    assert not [o for x in (await model())["walls"] for o in x.get("openings", []) if o["type"] == "door" and o["width"] == 750 and o.get("room") != "Bryggers"]
+    await page.locator("#asBr18").scroll_into_view_if_needed(); await page.wait_for_timeout(300); await shot("14-br18"); await page.locator(".as-d").scroll_into_view_if_needed(); await page.wait_for_timeout(300); await shot("15-detaljer")
+    assert await page.evaluate("(() => { const p = document.querySelector(\".cad-pane[data-p='sider']\"); return p.scrollWidth - p.clientWidth; })()") <= 1
     assert not errors, (navn, errors); await ctx.close(); print("ok", navn)
 
 

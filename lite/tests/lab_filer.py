@@ -25,7 +25,7 @@ import { writeFileSync } from "node:fs"; import { byg } from "./lab-modeller.js"
 const [,, type, param, ud] = process.argv, p = P.nyt(type, JSON.parse(param)), s = byg(p.type, P.param(p)), A = s.komp.length > 1 ? adskil(s) : null, z = await X.pakke(s, A, p, P.metaAf(p)); writeFileSync(ud, z.zip);
 console.log(JSON.stringify({ legemer: s.komp.reduce((a, k) => a + s.dele[k.del].legemer.length, 0), volumen: s.komp.reduce((a, k) => a + s.dele[k.del].volumen, 0), tyngde: [0, 1, 2].map((j) => { let m = 0, t = 0; for (const k of s.komp) for (const l of s.dele[k.del].legemer) { const q = [0, 1, 2].reduce((a, i) => a + k.M[i][j] * l.tyngde[i], k.at[j]); m += l.volumen; t += q * l.volumen; } return t / m; }), navn: s.navn }));
 """
-SAGER = [("gearkasse", {}), ("gearkasse", {"P": 10, "i": 5}), ("bjaelke", {"huller": 4}), ("spaer", {}), ("loeftebuk", {}), ("kabinet", {}),
+SAGER = [("gearkasse", {}), ("gearkasse", {"P": 10, "i": 5}), ("bjaelke", {"huller": 4}), ("spaer", {}), ("loeftebuk", {}), ("kabinet", {}), ("planetgear", {}), ("planetgear", {"P": 4, "i": 3.5}), ("flange", {}), ("flange", {"DN": 200}), ("konsol", {}), ("skitse", {}), ("skitse", {"maade": "drej", "model": {"former": [{"t": "poly", "P": [[8, 0, 0], [30, 0, 0], [30, 10, 4], [15, 10, 0], [15, 40, 0], [8, 40, 0]]}]}}),
          ("fri", {"model": {"navn": "Bænk", "dele": [{"form": "kasse", "maal": [1200, 300, 40], "at": [0, 0, 400], "mat": "c24", "huller": [{"x": 100, "y": 0, "d": 30}]}, {"form": "roer", "d": 48, "t": 3, "h": 400, "at": [-500, 0, 0], "antal": 2, "trin": [1000, 0, 0]}]}})]
 
 js = LITE / "_lab_filer.mjs"; js.write_text(JS)

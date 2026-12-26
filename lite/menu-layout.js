@@ -1,6 +1,7 @@
 // Værktøjsmenuen ("Mere") og bundlinjen som du selv indretter: træk og slip, skjul og gendan, flyt mellem kategorier,
 // egne genveje (side, link eller "spørg Jarvis …") og valg af knapper i bundlinjen. Standardmenuen læses fra index.html.
 import { $, $$, esc, save, state, toast } from "./core.js";
+import { webCard } from "./web-card.js";
 
 let DEFAULTS = null;            // [{cat, items:[{tool, html}]}] – læst én gang fra den oprindelige menu
 let editing = false;
@@ -62,6 +63,17 @@ export function pinTeknik(layout, cat = "Teknik og reparation", tools = ["teknik
   return true;
 }
 
+/** Ingeniørafdelingen fik sin egen del i menuen. Samles ÉN gang lige under Web og Teknik, også i en menu, brugeren selv har indrettet.
+ *  Bagefter bestemmer brugeren igen selv. Ren funktion (muterer layout). */
+export function pinLabs(layout, cat = "Ingeniørafdeling", tools = ["lab", "labny", "labskitse", "labstyrke", "labopt", "labtegn", "labregn", "labmat", "labhold", "print3d"]) {
+  if (layout.labsPinned) return false;
+  layout.labsPinned = true;
+  layout.hidden = (layout.hidden || []).filter((t) => !tools.includes(t));
+  for (const k of Object.keys(layout.order || {})) layout.order[k] = layout.order[k].filter((t) => !tools.includes(t));
+  if (layout.catOrder?.length) { const o = layout.catOrder.filter((c) => c !== cat); const efter = Math.max(o.indexOf("Web og apps"), o.indexOf("Teknik og reparation")); o.splice(efter + 1, 0, cat); layout.catOrder = o; }
+  return true;
+}
+
 /** Flyt et værktøj til en kategori/position. Gemmer hele rækkefølgen for de berørte kategorier. Ren funktion (muterer layout). */
 export function moveTool(layout, current, tool, toCat, toIndex) {
   layout.order ||= {};
@@ -86,13 +98,13 @@ export function makeShortcut({ label, sub = "", kind, value }) {
 export const DOCK_DEFAULT = ["home", "chat", "agents"];
 export const DOCK_CHOICES = { home: ["home", "Hjem"], chat: ["chat", "Chat"], agents: ["bot", "Agenter"], tasks: ["calendar", "Opgaver"], firma: ["spray", "Firma"],
   tegning: ["cube", "Tegning"], bolig: ["home", "Bolig"], ejendomme: ["building", "Ejendomme"], know: ["book", "Viden"], mail: ["send", "Mail"], routines: ["repeat", "Rutiner"],
-  company: ["briefcase", "HQ"], code: ["code", "Webstudie"], bills: ["tag", "Regninger"], job: ["send", "Job"], telefon: ["headset", "Telefon"], teknik: ["gear", "Teknik"] };
+  company: ["briefcase", "HQ"], code: ["code", "Webstudie"], bills: ["tag", "Regninger"], job: ["send", "Job"], telefon: ["headset", "Telefon"], teknik: ["gear", "Teknik"], lab: ["cube", "Labs"] };
 
 // ---------------- DOM ----------------
 export function initMenu({ openTool, go, icon }) {
   const sheet = $("#sheet"); if (!sheet) return;
   DEFAULTS ||= readDefaults(sheet);
-  if ([pinWebstudio(L()), pinTeknik(L())].some(Boolean)) save("settings");
+  if ([pinWebstudio(L()), pinTeknik(L()), pinLabs(L())].some(Boolean)) save("settings");
   renderSheet({ openTool, go, icon });
   renderDock({ icon });
 }
@@ -101,12 +113,14 @@ function body() { return $("#sheet .sheet-panel"); }
 
 export function renderSheet(deps) {
   const panel = body(); if (!panel) return;
-  panel.querySelectorAll(".sheet-cat, .sheet-grid, .menu-edit-bar, .menu-hidden, .menu-new").forEach((el) => el.remove());
-  const lay = L(), cats = applyLayout(DEFAULTS, lay);
+  panel.querySelectorAll(".web-card, .sheet-cat, .sheet-grid, .menu-edit-bar, .menu-hidden, .menu-new").forEach((el) => el.remove());
+  const lay = L(), all = applyLayout(DEFAULTS, lay);
+  // Webstudiet har det store kort øverst; den lille knap vises kun, mens menuen indrettes
+  const cats = editing ? all : all.map((c) => ({ ...c, items: c.items.filter((i) => i.tool !== "code") })).filter((c) => c.items.length);
   const btn = (i) => i.custom
     ? `<button data-tool="${esc(i.tool)}" data-custom="1" draggable="${editing}"><span data-ic="${i.custom.kind === "url" ? "globe" : i.custom.kind === "ask" ? "chat" : "spark"}"></span>${esc(i.custom.label)}<small>${esc(i.custom.sub || { page: "Side", url: "Link", ask: "Spørg Jarvis", tool: "Værktøj" }[i.custom.kind])}</small>${editing ? `<span class="m-x" data-del="${esc(i.tool)}" role="button" aria-label="Slet ${esc(i.custom.label)}">✕</span>` : ""}</button>`
     : `<button data-tool="${esc(i.tool)}" draggable="${editing}">${i.html}${editing ? `<span class="m-x" data-hide="${esc(i.tool)}" role="button" aria-label="Skjul">✕</span>` : ""}</button>`;
-  const html = `<div class="menu-edit-bar"><button class="btn ${editing ? "" : "ghost"} sm" id="menuEdit" type="button">${editing ? "Færdig" : "Tilpas menu"}</button>
+  const html = `${editing ? "" : webCard()}<div class="menu-edit-bar"><button class="btn ${editing ? "" : "ghost"} sm" id="menuEdit" type="button">${editing ? "Færdig" : "Tilpas menu"}</button>
       ${editing ? `<button class="btn ghost sm" id="menuReset" type="button">Nulstil</button><span class="muted">Træk for at flytte · ✕ skjuler</span>` : ""}</div>
     ${cats.map((c) => `<div class="sheet-cat">${esc(c.cat)}</div><div class="sheet-grid ${editing ? "editing" : ""}" data-cat="${esc(c.cat)}">${c.items.map(btn).join("")}</div>`).join("")}
     ${editing ? hiddenHtml(lay) + newHtml() + dockHtml(lay) : ""}`;
