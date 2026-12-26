@@ -1,5 +1,13 @@
 # Changelog
 
+## App v424 – Tegning: flere detaljer ude, inde og i planen
+- **Huset udefra:** vinduer med rammer, fuger, greb og sålbænk med fald, stående sten over åbningerne, døre efter den dørtype du har valgt, udelampe, rendejern, rørbærere og rygningssten. Mursten, tagsten og brædder har fået relief, så lyset fanger fugerne.
+- **Indenfor:** fyldningsdøre med gerigter og greb, vinduesplader, gardiner, rullegardin i badet, afbrydere og billeder på væggen.
+- **Møblerne:** køkken med ovn, kogeplade, vask, hane og emhætte, rigtige spisestole, bruser med glas og armatur, puder, bøger og skåle. Stof er vævet, og træ har årer.
+- **Planen:** hynder, dyner, stole med ryg, kogezoner, haner og vaske er tegnet med.
+- Lamper, gardiner, billeder og småting er pynt i 3D. De er ikke med på tegninger, i mængder eller i pris.
+- **Lettere at vise:** delene samles, så 3D bruger omkring halvt så mange dele som før.
+
 ## App v423 – Tegning: vægtyper lag for lag, som i Revit
 - **52 færdige vægge** med materialer, isolering, tykkelse, U-værdi, vægt og cirkapris: hulmur, træskelet, beton, kælder, ældre mure, skillevægge, vådrum, lydvægge, lejlighedsskel og bærende vægge.
 - **Hver væg kan have sin egen type.** Tryk på væggen → Vægtype. Ret materialer og mål lag for lag, og brug den på én væg, alle eller i andre tegninger.

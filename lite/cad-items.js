@@ -89,51 +89,57 @@ export function symbolSVG(t, { sw = 14, cls = "it" } = {}) {
   const C = (x, y, r, k = "") => `<circle class="${k}" cx="${x}" cy="${y}" r="${r}"/>`;
   const Lp = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
   const s = [];
+  // Dynens kant og den ombukkede flig, hynder i en sofa, og en stol med ryg (vender mod bordet, v = drejning)
+  const dyne = () => `<path d="M${-hw} ${-hd + 560}H${hw}M${-hw} ${-hd + 760}H${hw}M${hw} ${-hd + 760}L${hw - Math.min(420, w * 0.4)} ${-hd + 760 + Math.min(420, w * 0.4)}L${hw} ${-hd + 760 + Math.min(420, w * 0.4)}" fill="none"/>`;
+  const hynder = (n) => { const a = 150, ww = (w - 2 * a) / n; for (let i = 0; i < n; i++) s.push(R(-hw + a + ww * i, -hd + 330, ww, d - 330, 50, "soft"), R(-hw + a + ww * i + 25, -hd + 170, ww - 50, 190, 60, "soft")); s.push(Lp(-hw + a, -hd + 200, -hw + a, hd), Lp(hw - a, -hd + 200, hw - a, hd)); };
+  const stol = (x, y, v) => s.push(`<g transform="translate(${Math.round(x)} ${Math.round(y)}) rotate(${Math.round(v)})">${R(-215, -210, 430, 420, 60, "soft")}${R(-215, -235, 430, 60, 25, "soft")}</g>`);
+  const hane = (x, y) => s.push(C(x, y, 22), Lp(x, y, x, y + 110));
   switch (t.type) {
     case "seng2": case "seng1": {
       s.push(R(-hw, -hd, w, d, 40));
       const pw = t.type === "seng2" ? hw - 150 : w - 200;
       if (t.type === "seng2") s.push(R(-hw + 100, -hd + 80, pw, 380, 60, "soft"), R(50, -hd + 80, pw, 380, 60, "soft")); else s.push(R(-hw + 100, -hd + 80, pw, 380, 60, "soft"));
-      s.push(Lp(-hw, -hd + 650, hw, -hd + 650), `<path d="M${-hw} ${-hd + 650} L${-hw + w * 0.35} ${hd} L${hw} ${hd}" fill="none"/>`);
+      s.push(dyne());
       break;
     }
-    case "sofa2": s.push(R(-hw, -hd, w, d, 80), R(-hw + 150, -hd + 220, w - 300, d - 220, 60, "soft"), Lp(0, -hd + 220, 0, hd)); break;
+    case "sofa2": s.push(R(-hw, -hd, w, d, 80)); hynder(2); break;
     case "hjoernesofa": s.push(`<path d="M${-hw} ${-hd}H${hw}V${hd}H${hw - 950}V${-hd + 950}H${-hw}Z"/>`, `<path class="soft" d="M${-hw + 150} ${-hd + 220}H${hw - 220}V${hd - 60}H${hw - 890}V${-hd + 890}H${-hw + 150}Z"/>`); break;
-    case "rundbord": s.push(C(0, 0, hw)); for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2 + Math.PI / 4; s.push(R(Math.cos(a) * (hw + 150) - 210, Math.sin(a) * (hw + 150) - 210, 420, 420, 60, "soft")); } break;
-    case "spisebord4": case "spisebord8": { s.push(R(-hw, -hd, w, d, 30)); const n = t.type === "spisebord8" ? 4 : 2; for (let i = 0; i < n; i++) for (const sg of [-1, 1]) s.push(R(-hw + (w * (i + 0.5)) / n - 210, sg * (hd + 170) - 210, 420, 420, 60, "soft")); break; }
+    case "rundbord": s.push(C(0, 0, hw)); for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2 + Math.PI / 4; stol(Math.cos(a) * (hw + 150), Math.sin(a) * (hw + 150), (a * 180) / Math.PI + 90); } break;
+    case "spisebord4": case "spisebord8": { s.push(R(-hw, -hd, w, d, 30)); const n = t.type === "spisebord8" ? 4 : 2; for (let i = 0; i < n; i++) for (const sg of [-1, 1]) stol(-hw + (w * (i + 0.5)) / n, sg * (hd + 170), sg > 0 ? 180 : 0); break; }
     case "taeppe": s.push(`<rect class="soft" x="${-hw}" y="${-hd}" width="${w}" height="${d}" rx="20" stroke-dasharray="${sw * 4} ${sw * 3}"/>`); break;
     case "pendel": s.push(`<circle cx="0" cy="0" r="${hw}" fill="none" stroke-dasharray="${sw * 3} ${sw * 2}"/>`, Lp(-90, 0, 90, 0), Lp(0, -90, 0, 90)); break;
     case "gulvlampe": s.push(C(0, 0, hw), C(0, 0, 60, "soft")); break;
     case "plante": s.push(C(0, 0, hw, "soft"), `<path d="M0 ${-hw}V${hw}M${-hw} 0H${hw}M${-hw * 0.7} ${-hw * 0.7}L${hw * 0.7} ${hw * 0.7}M${-hw * 0.7} ${hw * 0.7}L${hw * 0.7} ${-hw * 0.7}" fill="none"/>`); break;
     case "skaenk": case "kommode": s.push(R(-hw, -hd, w, d, 20), Lp(-hw / 3, -hd, -hw / 3, hd), Lp(hw / 3, -hd, hw / 3, hd)); break;
     case "hoejskab": s.push(R(-hw, -hd, w, d, 10), Lp(-hw, -hd, hw, hd), Lp(-hw, hd, hw, -hd)); break;
-    case "seng160": case "seng140": { s.push(R(-hw, -hd, w, d, 40), R(-hw + 100, -hd + 80, hw - 150, 380, 60, "soft"), R(50, -hd + 80, hw - 150, 380, 60, "soft"), Lp(-hw, -hd + 650, hw, -hd + 650)); break; }
+    case "seng160": case "seng140": { s.push(R(-hw, -hd, w, d, 40), R(-hw + 100, -hd + 80, hw - 150, 380, 60, "soft"), R(50, -hd + 80, hw - 150, 380, 60, "soft"), dyne()); break; }
     case "vaskeskab": s.push(R(-hw, -hd, w, d, 20), `<ellipse class="soft" cx="${-hw / 2}" cy="20" rx="${hw / 2 - 90}" ry="${hd - 90}"/>`, `<ellipse class="soft" cx="${hw / 2}" cy="20" rx="${hw / 2 - 90}" ry="${hd - 90}"/>`); break;
     case "badekarfrit": s.push(R(-hw, -hd, w, d, hd), R(-hw + 90, -hd + 90, w - 180, d - 180, hd - 90, "soft")); break;
     case "haandklaede": s.push(R(-hw, -hd, w, d, 20), Lp(-hw + 80, 0, hw - 80, 0)); break;
-    case "sofa": s.push(R(-hw, -hd, w, d, 80), R(-hw + 150, -hd + 220, w - 300, d - 220, 60, "soft"), Lp(0, -hd + 220, 0, hd)); break;
-    case "lænestol": s.push(R(-hw, -hd, w, d, 80), R(-hw + 130, -hd + 200, w - 260, d - 200, 60, "soft")); break;
+    case "sofa": s.push(R(-hw, -hd, w, d, 80)); hynder(3); break;
+    case "lænestol": s.push(R(-hw, -hd, w, d, 80)); hynder(1); break;
     case "spisebord": {
       s.push(R(-hw, -hd, w, d, 30));
-      for (let i = 0; i < 3; i++) { const x = -hw + w * (i + 0.5) / 3; s.push(C(x, -hd - 260, 200, "soft"), C(x, hd + 260, 200, "soft")); }
+      for (let i = 0; i < 3; i++) { const x = -hw + w * (i + 0.5) / 3; stol(x, -hd - 170, 0); stol(x, hd + 170, 180); }
       break;
     }
     case "koekken": {
       s.push(R(-hw, -hd, w, d));
-      s.push(R(-hw + w * 0.18, -hd + 80, 520, 400, 40, "soft"));
-      for (const [dx, dy] of [[0, 0], [280, 0], [0, 260], [280, 260]]) s.push(C(hw - w * 0.25 + dx - 140, -hd + 170 + dy, 90));
+      { const n = Math.max(2, Math.round(w / 600)); for (let i = 1; i < n; i++) s.push(Lp(-hw + (w * i) / n, hd - 60, -hw + (w * i) / n, hd)); s.push(Lp(-hw, hd - 60, hw, hd - 60)); }
+      s.push(R(-hw + w * 0.18, -hd + 80, 520, 400, 40, "soft"), C(-hw + w * 0.18 + 260, -hd + 290, 26)); hane(-hw + w * 0.18 + 260, -hd + 110);
+      for (const [dx, dy] of [[0, 0], [280, 0], [0, 260], [280, 260]]) s.push(C(hw - w * 0.25 + dx - 140, -hd + 170 + dy, dx === dy ? 95 : 75), C(hw - w * 0.25 + dx - 140, -hd + 170 + dy, 34));
       break;
     }
     case "koekkenoe": s.push(R(-hw, -hd, w, d, 20), Lp(-hw, 0, hw, 0)); break;
     case "koeleskab": s.push(R(-hw, -hd, w, d), Lp(-hw, -hd, hw, hd), Lp(hw, -hd, -hw, hd)); break;
     case "toilet": s.push(R(-hw + 20, -hd, w - 40, 180, 30), `<ellipse cx="0" cy="${-hd + 180 + (d - 180) / 2}" rx="${hw - 10}" ry="${(d - 180) / 2}"/>`); break;
-    case "haandvask": s.push(R(-hw, -hd, w, d, 40), `<ellipse class="soft" cx="0" cy="${hd * 0.15}" rx="${hw * 0.65}" ry="${hd * 0.55}"/>`); break;
+    case "haandvask": s.push(R(-hw, -hd, w, d, 40), `<ellipse class="soft" cx="0" cy="${hd * 0.15}" rx="${hw * 0.65}" ry="${hd * 0.55}"/>`, C(0, hd * 0.15, 22)); hane(0, -hd + 60); break;
     case "bruser": s.push(R(-hw, -hd, w, d), Lp(-hw, -hd, hw, hd), Lp(hw, -hd, -hw, hd), C(0, 0, 45)); break;
-    case "badekar": s.push(R(-hw, -hd, w, d, 60), R(-hw + 80, -hd + 80, w - 160, d - 160, 200, "soft")); break;
-    case "vask": s.push(R(-hw, -hd, w, d), C(0, 30, Math.min(w, d) * 0.33)); break;
+    case "badekar": s.push(R(-hw, -hd, w, d, 60), R(-hw + 80, -hd + 80, w - 160, d - 160, 200, "soft"), C(hw - 260, 0, 30), C(hw - 45, 0, 22)); break;
+    case "vask": s.push(R(-hw, -hd, w, d), Lp(-hw, -hd + 90, hw, -hd + 90), C(0, 40, Math.min(w, d) * 0.33), C(0, 40, Math.min(w, d) * 0.23)); break;
     case "garderobe": { s.push(R(-hw, -hd, w, d)); for (let x = -hw + 300; x < hw; x += 300) s.push(Lp(x, -hd + 40, x, hd - 40)); s.push(Lp(-hw, 0, hw, 0)); break; }
     case "reol": { s.push(R(-hw, -hd, w, d)); s.push(Lp(-hw, 0, hw, 0)); break; }
-    case "skrivebord": s.push(R(-hw, -hd, w, d), C(0, hd + 300, 230, "soft")); break;
+    case "skrivebord": s.push(R(-hw, -hd, w, d), R(-300, -hd + 140, 600, 40, 10), R(-215, -20, 430, 130, 15, "soft")); stol(0, hd + 190, 180); break;
     case "trappe": {
       s.push(R(-hw, -hd, w, d));
       const n = Math.max(3, Math.round(d / 250));
