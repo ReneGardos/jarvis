@@ -1,12 +1,18 @@
 # Changelog
 
-## App v438 – Tegning: flere detaljer ude, inde og i planen
+## App v440 – Tegning: flere detaljer ude, inde og i planen
 - **Huset udefra:** vinduer med rammer, fuger, greb og sålbænk med fald, stående sten over åbningerne, døre efter den dørtype du har valgt, udelampe, rendejern, rørbærere og rygningssten. Mursten, tagsten og brædder har fået relief, så lyset fanger fugerne.
 - **Indenfor:** fyldningsdøre med gerigter og greb, vinduesplader, gardiner, rullegardin i badet, afbrydere og billeder på væggen.
 - **Møblerne:** køkken med ovn, kogeplade, vask, hane og emhætte, rigtige spisestole, bruser med glas og armatur, puder, bøger og skåle. Stof er vævet, og træ har årer.
 - **Planen:** hynder, dyner, stole med ryg, kogezoner, haner og vaske er tegnet med.
 - Lamper, gardiner, billeder og småting er pynt i 3D. De er ikke med på tegninger, i mængder eller i pris.
 - **Lettere at vise:** delene samles, så 3D bruger omkring halvt så mange dele som før.
+## App v439 – Tegning: næste skridt, frihånd, bedre fang og mørkt udseende
+- **Næste skridt:** Jarvis ser på tegningen og foreslår det næste – ét tryk udfører det, og forslaget vises stiplet på planen først. Luk rummet midt i en række vægge (Tab på computer), dør til et rum uden dør, vindue der giver nok dagslys, luk et hul, forlæng en løs væg, sæt vinduet midt i væggen eller ét mere magen til. "Spørg Jarvis" henter flere forslag fra AI'en. Virker uden net.
+- **Frihånd** (Væg → Frihånd, eller bare en pen): tegn en streg, og den bliver en lige væg. Runding = rum, kort streg over en væg = dør, streg langs en væg = vindue, kruseduller = slet. Med en pen tegner du; fingeren flytter planen.
+- **Fang:** skæring mellem vægge, vinkelret fra startpunktet, og stiplede hjælpelinjer, når du står i flugt med et hjørne.
+- **Mørk som resten af appen:** Tegning er ikke længere lys, når resten af Jarvis er mørk. Det lyse udseende kan slås til under Lag → Lyst udseende, og valget huskes.
+- Alt tre kan slås fra under Lag. Plan for resten af tegningsdelen: `docs/TEGNING_PLAN.md`.
 ## App v437 – Tegning: detaljerede komponenter, komponentark i tegningssættet og rigtige AutoCAD-filer
 - **Frontstile:** glat, ramme (shaker), kassette, lameller eller glas på skabe, skydeskabe, kommoder, køkkener og vaskemøbler. Ses i 3D, vægopslag, arbejdstegning, foto og BIM.
 - **Bordplader:** mørk eller hvid laminat, massiv eg, lys eller mørk sten og rustfrit stål.
