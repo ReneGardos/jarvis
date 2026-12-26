@@ -8,7 +8,7 @@ import { deckPlates } from "./levels.js";
 import { partBase, roofHeightAt, roofModels, roofOH, roofPlan } from "./roof3d.js";
 
 const r1 = (v) => Math.round(v * 10) / 10, r2 = (v) => Math.round(v * 100) / 100;
-export const FUND = { bredere: 120, hoejde: 250, frost: 900, sokkelTop: -200, terraen: -150 };   // samme mål som snittene i cad-build.js
+export const FUND = { bredere: 120, hoejde: 250, frost: 900, sokkelTop: 0, terraen: -150 };   // samme mål som snittene i cad-build.js
 export const FORBEHOLD = "Foreløbige tal ud fra modellens geometri. Statik, brand og energi er ikke dokumenteret – skal eftervises af en rådgiver før byggeri.";
 
 const moed = (p, s) => !!(p.joins[s] || p.mur?.[s]);   // støder siden op til en anden del eller til husets mur?

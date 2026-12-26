@@ -374,7 +374,7 @@ function facadeRaa(m, side, { title, projekt = false } = {}) {   // projekt: ude
     minU = Math.min(minU, u0); maxU = Math.max(maxU, u1);
     items.push({ d: dd, draw: () => {
       P.push(`<polygon points="${pts([[u0, z0w], [u0, z1w], [u1, z1w], [u1, z0w]])}" fill="${wallFill}" stroke="#1d1d1d" stroke-width="20"${w.phase === "ny" ? ' style="stroke:#c62828"' : ""}/>`);
-      if (!w.facade) P.push(`<rect x="${(u0 - 20).toFixed(0)}" y="${Y(150)}" width="${(u1 - u0 + 40).toFixed(0)}" height="300" fill="#8c8e90" stroke="#1d1d1d" stroke-width="14"/>`);
+      if (!w.facade) P.push(`<rect x="${(u0 - 20).toFixed(0)}" y="${Y(0)}" width="${(u1 - u0 + 40).toFixed(0)}" height="150" fill="#8c8e90" stroke="#1d1d1d" stroke-width="14"/>`);
     } });
     for (const o of w.openings || []) {
       const c0 = [w.x1 + g.ux * o.pos, w.y1 + g.uy * o.pos], uc = V.u(...c0);
