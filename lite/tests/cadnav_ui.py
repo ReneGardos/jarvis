@@ -34,7 +34,7 @@ async def run(b, name, w, h, touch):
     await tryk(".ws-modes [data-mode='docs']"); assert await pane() == "tag"; await tryk(".ws-modes [data-mode='docs']"); assert await pane() == "docs0"
     # Søgefeltet: gå til, stavefejl, indsæt, menulinje og besked til Jarvis
     async def soeg(t): await tryk(".nv-find"); await page.wait_for_selector(".nv-p"); await page.wait_for_timeout(220); await page.locator(".nv-s input").fill(t)
-    await tryk(".nv-find"); await page.wait_for_timeout(350); await shot("find"); assert await page.locator(".nv-fl").count() > 25; await page.keyboard.press("Escape"); await page.wait_for_timeout(250); assert await page.locator(".nv-p").count() == 0
+    await tryk(".nv-find"); await page.wait_for_timeout(350); await shot("find"); assert await page.locator(".nv-fl").count() > 25; await page.keyboard.press("Escape"); await page.wait_for_function("!document.querySelector('.nv-p')", timeout=15000)
     await soeg("planløsnig"); assert "Planløsning" in await page.locator(".nv-x").first.inner_text(); await page.keyboard.press("Enter"); await page.wait_for_timeout(300); assert await pane() == "forbedr"
     await soeg("sofabord"); await tryk(".nv-x"); await page.wait_for_timeout(500); assert await pane() == "plan" and "sofabord" in await page.locator(".cd-hint").first.inner_text(); await shot("indsaet"); await tryk(".cd-hint button")
     await soeg("versioner"); await page.keyboard.press("Enter"); await page.wait_for_selector(".cad-ov, .cad-ovbox", timeout=5000); await page.keyboard.press("Escape"); await ev("document.querySelectorAll('.cad-ov').forEach(e => e.remove())")

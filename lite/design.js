@@ -82,7 +82,7 @@ export const DEFAULT_DESIGN = { facade: "tegl_roed", cover: "beton", window: { s
 export const STYLES = {
   murermester: { navn: "Klassisk murermestervilla", tekst: "Rød tegl, valmtag med tegl, hvide dannebrogsvinduer", roof: { type: "hip", pitch: 35, overhang: 450 },
     build: { ext: "hulmur", roof: "koldtloft", floor: "terraen" }, design: { facade: "tegl_roed", cover: "tegl_roed", window: { style: "dannebrog", frame: "trae", color: "hvid", glass: "lag3" }, door: "massiv", insMat: "mineraluld" } },
-  funkis: { navn: "Moderne funkis", tekst: "Hvid puds, fladt tag, store sorte alu-vinduer", roof: { type: "flat", pitch: 2, overhang: 200 },
+  funkis: { navn: "Moderne funkis", tekst: "Hvid puds, fladt tag, store sorte alu-vinduer", roof: { type: "flat", pitch: 2, overhang: 20 },
     build: { ext: "letbeton", roof: "fladt", floor: "terraen" }, design: { facade: "puds_hvid", cover: "tagpap", window: { style: "panorama", frame: "alu", color: "sort", glass: "lag3" }, door: "skyde", insMat: "eps" } },
   nordisk: { navn: "Nordisk træhus", tekst: "Sort lodret træ, saddeltag med stål, træ/alu-vinduer", roof: { type: "gable", pitch: 40, overhang: 300 },
     build: { ext: "traeskelet", roof: "varmtag", floor: "terraen" }, design: { facade: "trae_sort", cover: "staal", window: { style: "fag1", frame: "traealu", color: "sort", glass: "lag3" }, door: "terrasse", insMat: "mineraluld" } },

@@ -170,7 +170,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     const ark = !focusBox && layers.ark && arkRamme(m);
     let b = focusBox || (m.walls?.length ? bounds(m) : arkRamme(m) || { minX: 0, minY: 0, w: 10000, d: 8000 });
     const etHus = (m.site?.udhuse || []).some((u) => u.hus);   // en carport ved et rigtigt hus: vis altid begge dele
-    const extra = focusBox ? [] : [...(etHus ? m.site.udhuse.filter((u) => u.hus) : m.site?.udhuse || []).flatMap((u) => u.pts), ...siteParts(m).flatMap((e) => [[e.x0, e.y0], [e.x1, e.y1]])];
+    const extra = focusBox ? [] : [...(etHus ? m.site.udhuse.filter((u) => u.hus) : m.site?.udhuse || []).flatMap((u) => u.pts), ...siteParts(m).filter((e) => !e.auto).flatMap((e) => [[e.x0, e.y0], [e.x1, e.y1]])];
     if (ark) { const x0 = Math.min(b.minX, ark.minX), y0 = Math.min(b.minY, ark.minY); b = { minX: x0, minY: y0, w: Math.max(b.minX + b.w, ark.minX + ark.w) - x0, d: Math.max(b.minY + b.d, ark.minY + ark.d) - y0 }; }   // arket er grunden
     else if (extra.length && m.walls?.length) { const xs = [b.minX, b.minX + b.w, ...extra.map((p) => p[0])], ys = [b.minY, b.minY + b.d, ...extra.map((p) => p[1])]; const hb = b; b = { minX: Math.min(...xs), minY: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), d: Math.max(...ys) - Math.min(...ys) };
       // Ligger udhusene langt væk, ville huset blive bittelille på en telefon. Så vises huset stort (med lidt luft), og man zoomer selv ud til resten.
@@ -238,7 +238,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       const cx = u.pts.reduce((a, p) => a + p[0], 0) / u.pts.length, cy = u.pts.reduce((a, p) => a + p[1], 0) / u.pts.length;
       out += `<polygon class="pe-udhus" points="${pts(u.pts)}" stroke-width="${1.6 * s}"/><text class="pe-udhus-t" x="${cx}" y="${-cy}" font-size="${11 * s}" text-anchor="middle">${String(u.type).replace(/[<&>]/g, "")}</text>`;
     }
-    out += `<g class="pe-site-el">${sitePartsSVG(m, { fs: 11 * s, stroke: 1.4 * s, sel: selected?.site })}</g>`;   // terrasse og indkørsel
+    out += `<g class="pe-site-el">${sitePartsSVG(m, { fs: 11 * s, stroke: 1.4 * s, sel: selected?.site, halo: false })}</g>`;   // terrasse og indkørsel
     return out;
   }
   function wallPolys(m) {

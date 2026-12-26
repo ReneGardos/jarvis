@@ -69,12 +69,12 @@ async function loadLandmarker() {
 }
 
 /** Start kamera + håndgenkendelse. on: { rotate, zoom, release, flick, select, status }. Returnerer { stop }. */
-export async function startHands(host, on = {}) {
+export async function startHands(host, on = {}, facing = "user") {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("Denne enhed giver ikke adgang til kameraet");
   on.status?.("Henter håndgenkendelse (første gang ca. 8 MB) …");
   const [landmarker, stream] = await Promise.all([
     loadLandmarker().catch(() => { throw new Error("Håndgenkendelsen kunne ikke hentes – kræver internet første gang"); }),
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: 640, height: 480 }, audio: false }).catch(() => { throw new Error("Giv adgang til kameraet for at styre med hænderne"); }),
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: 640, height: 480 }, audio: false }).catch(() => { throw new Error("Giv adgang til kameraet for at styre med hænderne"); }),
   ]);
   const box = document.createElement("div");
   box.className = "hr-cam"; box.setAttribute("aria-hidden", "true");
@@ -94,6 +94,7 @@ export async function startHands(host, on = {}) {
     ctx.clearRect(0, 0, cv.width, cv.height);
     ctx.fillStyle = "#3ee8ff";
     for (const h of hands) for (const p of h) { ctx.beginPath(); ctx.arc((1 - p.x) * cv.width, p.y * cv.height, 2.2, 0, 6.3); ctx.fill(); }
+    if (on.hands) { box.classList.toggle("grab", !!on.hands(hands, now)); return; }   // egen fortolkning af hænderne (fjernsynets markør)
     const out = gestureStep(st, hands, now); st = out.st;
     box.classList.toggle("grab", st.mode === "pinch" || st.mode === "zoom");
     for (const e of out.events) {
