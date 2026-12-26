@@ -5,6 +5,7 @@ import { add, cross, dot, flade, flyt, ID, norm, punkter, ret, sub } from "./lab
 import { mat } from "./lab-mat.js";
 import { tal } from "./lab-calc.js";
 import { textWidth } from "./svg-pdf.js";
+import { produktionsark, traedelark } from "./lab-produktion.js";
 const { min, max, abs, floor, ceil, hypot, round, PI, cos, sin, atan2 } = Math;
 export const ARK = { A4: [210, 297], A3: [420, 297], A2: [594, 420], A1: [841, 594], A0: [1189, 841] };
 export const SKALAER = [10, 5, 2, 1, 1 / 2, 1 / 5, 1 / 10, 1 / 20, 1 / 50, 1 / 100, 1 / 200];
@@ -111,7 +112,7 @@ function ramme(A, m) {
   celle(0, 22, 45, 12, "Tegnet af", m.forfatter || "Jarvis"); celle(45, 22, 45, 12, "Dato", m.dato); celle(90, 22, 62, 12, "Status", m.status || "Foreløbigt skøn"); celle(152, 22, 14, 12, "Ark", m.ark || "1/1"); celle(166, 22, 14, 12, "Enhed", "mm");
   if (w < 250) return;   // tekstark har ingen projektion
   // symbol for europæisk projektion (første vinkel)
-  const px = X - 20, py = h - 18; A.linje([[px - 7, py - 2], [px - 7, py + 2], [px, py + 3.4], [px, py - 3.4], [px - 7, py - 2]], "maal").cirkel(px + 7, py, 3.4).cirkel(px + 7, py, 2); A.tekst("Generelle tolerancer ISO 2768-mK, hvor intet andet er angivet.", 13, h - 13, 2.4);
+  const px = X - 20, py = h - 18; A.linje([[px - 7, py - 2], [px - 7, py + 2], [px, py + 3.4], [px, py - 3.4], [px - 7, py - 2]], "maal").cirkel(px + 7, py, 3.4).cirkel(px + 7, py, 2); A.tekst(m.tolerance || "Generelle tolerancer ISO 2768-mK, hvor intet andet er angivet.", 13, h - 13, 2.4);
 }
 /** Revisionshistorik i øverste højre hjørne. */
 const revisioner = (A, R = []) => { if (!R.length) return; const x = A.w - 10 - 90; A.boks(x, 10, 90, 4 + R.length * 4, "tynd").tekst("Rev.  Dato            Ændring", x + 1.5, 13, 2); R.slice(-4).forEach((r, i) => A.tekst(`${r.rev}      ${r.dato}   ${r.tekst}`.slice(0, 62), x + 1.5, 17 + i * 4, 2.1)); };
@@ -192,7 +193,9 @@ function styklisteark(s, m) { const A = new Ark("A3", `${s.navn} – stykliste`)
 
 /** Hele tegningssættet: [{ id, navn, ark }]. off = forskydninger fra adskillelsen. kun = ét id (hurtigt til skærmen). */
 export function tegningssaet(s, off, meta = {}, { format = "A3", kun = null } = {}) {
-  const L = [["samling", "Samling", (m) => samlingsark(s, m, format)], ...(s.snit ? [["snit", "Snit A-A", (m) => snitark(s, m, format)]] : []), ...(off && s.komp.length > 1 ? [["eksploderet", "Eksploderet", (m) => eksploderetArk(s, off, m, format)]] : []), ["stykliste", "Stykliste", (m) => styklisteark(s, m)], ...s.stykliste.filter((r) => r.slags === "Fremstilles").map((r) => [`del-${r.del}`, `${r.pos} ${r.navn}`, (m) => delark(s, r.del, m, format === "A4" ? "A4" : "A3")])];
-  return L.map(([id, navn, f], i) => ({ id, navn, ...(kun && kun !== id ? {} : { ark: f({ ...meta, nr: `${meta.nr || "JEL"}-${String(i + 1).padStart(3, "0")}`, ark: `${i + 1}/${L.length}` }) }) })).filter((q) => !kun || q.id === kun || kun === "liste");
+  const L = [["samling", "Samling", (m) => samlingsark(s, m, format)], ...(s.snit ? [["snit", "Snit A-A", (m) => snitark(s, m, format)]] : []), ...(off && s.komp.length > 1 ? [["eksploderet", "Eksploderet", (m) => eksploderetArk(s, off, m, format)]] : []), ["stykliste", "Stykliste", (m) => styklisteark(s, m)], ...produktionsark(s, format), ...s.stykliste.filter((r) => r.slags === "Fremstilles").map((r) => [`del-${r.del}`, `${r.pos} ${r.navn}`, (m) => (s.dele[r.del].trae ? traedelark(s, r.del, m, "A3") : delark(s, r.del, m, format === "A4" ? "A4" : "A3"))])];
+  return L.map(([id, navn, f], i) => ({ id, navn, ...(kun && kun !== id ? {} : { ark: f({ ...meta, ...(s.bygSelv ? { tolerance: "Tolerancer, hvor intet andet er angivet: kaplængder ± 2 mm, afsætning ± 5 mm." } : {}), nr: `${meta.nr || "JEL"}-${String(i + 1).padStart(3, "0")}`, ark: `${i + 1}/${L.length}` }) }) })).filter((q) => !kun || q.id === kun || kun === "liste");
 }
+/** Byggestenene til ark i andre filer (lab-produktion.js). */
+export const intern = { ramme, tabel, kaede, placer, ting, skalaTil, str, pil };
 export { flade, punkter, ret };

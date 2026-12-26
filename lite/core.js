@@ -77,7 +77,7 @@ async function kvSet(key, val) {
 
 /** Store ting pr. enhed (originale projektfiler) – uden for state, så de ikke læses ved start. */
 export const lagerHent = (k) => kvGet(k), lagerGem = (k, v) => kvSet(k, v);
-export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders", "business", "users", "cadProjects", "runs", "meetings", "activity", "bills", "docs", "cases", "estates", "ansog", "ansogFiles", "lab", "delte", "udsnit"];
+export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders", "business", "users", "cadProjects", "runs", "meetings", "activity", "bills", "docs", "cases", "estates", "ansog", "ansogFiles", "lab", "labBib", "delte", "udsnit"];
 export const state = {
   settings: { model: "", codeModel: "", lang: "da", agent: "konstruktor", autoMemory: true, autoLearn: true, voiceName: "", seedVersion: 0, whisper: "Xenova/whisper-base",
     profile: {
@@ -101,6 +101,7 @@ export const state = {
   ansog: [],      // Jobsøgning: ansøgninger (sendt, klar, kræver dig) – se ansog.js
   ansogFiles: {}, // CV som PDF til ansøgninger (bliver på enheden, synkroniseres ikke)
   cases: [],      // Juridiske sager (situation, regler, frister) – se jura.js
+  labBib: [],     // Jarvis Labs: ting, Jarvis har undersøgt og kan bygge igen – se lab-bibliotek.js
   lab: [],        // Jarvis Labs: konstruktioner med parametre, versioner og noter – se lab-projekt.js
   estates: [],    // Mine ejendomme: værdi, lån, drift, leje, vedligehold – se estates.js
   bills: [],       // Regninger (mail, e-Boks, indtastet) – betales af dig i bankappen; Jarvis minder dig om dem
