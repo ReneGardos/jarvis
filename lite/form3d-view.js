@@ -1,6 +1,6 @@
 // Viser en rigtig 3D-model (form3d.js) med lys, skygge og blanke flader – på en printplade med mål. mountForm(box, () => panel) har samme
 // grænseflade som mount3d og mountMaal, så Bordet kan bruge dem ens. Modellen vokser op fra pladen, som når den bliver printet.
-import { meshForm } from "./form3d.js";
+import { NET, meshForm } from "./form3d.js";
 
 const THREE_URL = "./vendor/three.module.min.js";
 /** Skarpe kanter forbliver skarpe, runde flader bliver glatte: normaler pr. hjørne efter vinklen mellem naboflader. Ren funktion. */
@@ -19,14 +19,18 @@ const cache = new WeakMap();
 export function meshOf(spec, res, field) { let c = cache.get(spec); if (!c) cache.set(spec, (c = {})); return (c[res] ||= meshForm(spec, { res, field })); }
 
 /** Det fine net regnes ud ved siden af (worker), så skærmen ikke hakker imens. Kan det ikke lade sig gøre, regnes det her. */
-let W = null, nr = 0; const wait = new Map();
+let W = null, nr = 0; const sendt = new Set(); const wait = new Map();
 export function fineMesh(spec, res = 150) {
   const c = cache.get(spec)?.[res]; if (c) return Promise.resolve(c); const here = () => new Promise((r) => setTimeout(() => r(meshOf(spec, res, letterField)), 30));
-  try { if (W === null) { W = new Worker(new URL("./form3d-worker.js", import.meta.url), { type: "module" }); W.onmessage = (e) => { wait.get(e.data.id)?.(e.data.m); wait.delete(e.data.id); }; W.onerror = () => { W = false; for (const f of wait.values()) f(undefined); wait.clear(); }; } } catch { W = false; }
+  try { if (W === null) { W = new Worker(new URL("./form3d-worker.js", import.meta.url), { type: "module" }); W.onmessage = (e) => { wait.get(e.data.id)?.(e.data.m); wait.delete(e.data.id); }; W.onerror = () => { W = false; sendt.clear(); for (const f of wait.values()) f(undefined); wait.clear(); }; } } catch { W = false; }
   if (!W) return here();
   const id = ++nr, texts = {}; for (const p of spec.parts) if (p.type === "text") texts[p.text] = letterData(p.text);
-  return new Promise((r) => { wait.set(id, r); W.postMessage({ id, spec: JSON.parse(JSON.stringify(spec)), res, texts }); }).then((m) => { if (m === undefined) return here(); let k = cache.get(spec); if (!k) cache.set(spec, (k = {})); return (k[res] = m); });
+  const nets = {}; for (const p of spec.parts) if (p.type === "net" && NET.has(p.fil) && !sendt.has(p.fil)) { nets[p.fil] = NET.get(p.fil); sendt.add(p.fil); }
+  return new Promise((r) => { wait.set(id, r); W.postMessage({ id, spec: JSON.parse(JSON.stringify(spec)), res, texts, nets }); }).then((m) => { if (m === undefined) return here(); let k = cache.get(spec); if (!k) cache.set(spec, (k = {})); return (k[res] = m); });
 }
+
+/** Et net fra en fil → afstandsfelt, regnet ud i workeren. */
+export function feltAf(m, n) { return new Promise((ok, no) => { let w; try { w = new Worker(new URL("./form3d-worker.js", import.meta.url), { type: "module" }); } catch (e) { return no(e); } w.onmessage = (e) => { w.terminate(); e.data.felt ? ok(e.data.felt) : no(new Error("Filen kunne ikke gøres redigerbar")); }; w.onerror = () => { w.terminate(); no(new Error("Filen kunne ikke gøres redigerbar")); }; w.postMessage({ felt: m, n }); }); }
 
 /** Bogstaver som flade figurer, tegnet på et canvas og målt op (afstand til kanten). Kun i browseren. */
 const letters = new Map();

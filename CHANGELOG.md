@@ -8,10 +8,17 @@
 - **Lag for lag:** se printet blive afspillet, og se med rødt, hvor der skal støtte til. "Find bedste side" vender modellen, så den er nemmest at printe.
 - **Pris, vægt og tid** efter materiale, fyld, lag og din egen kilopris.
 - **Billeder i chatten:** byg tingen på billedet, eller lav relief, lysbillede eller silhuet.
-- **Samling:** gem modeller med billede (følger med til dine andre enheder), otte skabeloner med dine mål og over 30 færdige ting.
+- **Samling:** gem modeller med billede (følger med til dine andre enheder), 14 skabeloner med dine mål og over 30 færdige ting.
+- **Åbn STL, 3MF og OBJ** og arbejd videre: bor huller, skriv på dem, læg dele til og del dem. Er filen urørt, bruges de originale trekanter.
+- **Jarvis ser sin egen model efter:** nye modeller vises for AI'en fra fire sider, så den kan se og rette det, der er skævt.
+- **"Vis tre bud på en lampe"** giver flere forslag med billede at vælge imellem.
+- **Plade:** flere eksemplarer stilles op på pladen, og en for stor model deles i to med huller og løse stifter.
+- **Tjek for tynde vægge** (lilla) sammen med støtte (rød). Vægt og tid regnes nu lag for lag efter printerens fart, og fyldet vises i laget.
+- **Let gitter** (gyroid og bikube), **gevind** og nye skabeloner: tandhjul med evolvent-tænder, bolt, møtrik, lampeskærm, rist og pasprøve.
+- **Se den på bordet** i rigtig størrelse gennem kameraet på iPhone og iPad.
 - **Fortryd og gendan,** og "Gå tilbage hertil" ved hvert svar. 3MF med farver og STL.
 - Den gamle model fra "Med ord" er flyttet med. `print3d-words.js` er fjernet.
-- Kode: `lite/print3d-core.js` (regler), `lite/print3d-view.js` (scenen), `lite/print3d.js`, `lite/print3d.css`.
+- Kode: `lite/print3d-core.js` (regler), `lite/print3d-pro.js` (filer, deling, plade, tjek, AR), `lite/print3d-view.js` (scenen), `lite/print3d.js`, `lite/print3d.css`.
 
 ## Boligcases: tryk ind på hver case, hurtig eller detaljeret søgning, tabscases for sig (app v417)
 

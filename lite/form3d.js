@@ -4,11 +4,13 @@
 // Hver del er en afstandsfunktion (hvor langt er der til overfladen?). Så kan dele smelte blødt sammen, skæres ud af hinanden og blive
 // til ét net uden huller – også når de overlapper. Rene funktioner (tests/form3d.test.js).
 
-export const TYPES = ["box", "cyl", "ball", "pill", "ring", "turn", "plate", "tube", "text"];
+export const TYPES = ["box", "cyl", "ball", "pill", "ring", "turn", "plate", "tube", "text", "gevind", "net"];
+/** Hentede filer (STL, 3MF, OBJ) som afstandsfelter: id → { d, n:[x,y,z], lo, h, size }. Se print3d-pro.js. */
+export const NET = new Map();
 const num = (v, lo, hi, d) => { const n = Number(v); return v !== null && v !== "" && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const v3 = (a, d, lo = -600, hi = 600) => (Array.isArray(a) ? [0, 1, 2].map((i) => num(a[i], lo, hi, d[i])) : typeof a === "number" && d[0] > 0 ? [a, a, a].map((x) => num(x, lo, hi, 10)) : [...d]);
 const hex = (c, d = "") => (/^#[0-9a-f]{6}$/i.test(c || "") ? c.toLowerCase() : /^#[0-9a-f]{3}$/i.test(c || "") ? "#" + [...c.slice(1)].map((x) => x + x).join("").toLowerCase() : d);
-const ALIAS = { cylinder: "cyl", cone: "cyl", kegle: "cyl", sphere: "ball", ellipsoid: "ball", kugle: "ball", capsule: "pill", torus: "ring", lathe: "turn", revolve: "turn", extrude: "plate", polygon: "plate", path: "tube", kasse: "box", cube: "box", tekst: "text" };
+const ALIAS = { cylinder: "cyl", cone: "cyl", kegle: "cyl", sphere: "ball", ellipsoid: "ball", kugle: "ball", capsule: "pill", torus: "ring", lathe: "turn", revolve: "turn", extrude: "plate", polygon: "plate", path: "tube", kasse: "box", cube: "box", tekst: "text", thread: "gevind", mesh: "net" };
 
 /** Bløde kurver gennem punkterne (Catmull-Rom). Ren funktion. */
 export function smooth(pts, closed = false, k = 6) {
@@ -28,14 +30,17 @@ export function cleanForm(list) {
     if (type === "pill") { o.a = v3(p.a, [0, 0, 0]); o.b = v3(p.b, [0, 0, 20]); o.r = num(p.r, 0.3, 200, 4); o.r2 = num(p.r2, 0.2, 200, o.r); }
     if (type === "ring") { o.R = num(p.R ?? p.radius, 0.6, 300, 10); o.r = num(p.r, 0.3, Math.max(0.3, o.R * 0.98), 2); }
     if (type === "turn" || type === "plate") {
-      const P = (Array.isArray(p.points) ? p.points : []).slice(0, 120).filter((q) => Array.isArray(q) && q.length >= 2 && q.every((x) => Number.isFinite(+x))).map((q) => [num(q[0], type === "turn" ? 0 : -400, 400, 0), num(q[1], -600, 600, 0)]); if (P.length < 3 && !(type === "turn" && P.length === 2)) continue; o.points = P; if (p.smooth) o.smooth = true;
+      const P = (Array.isArray(p.points) ? p.points : []).slice(0, 400).filter((q) => Array.isArray(q) && q.length >= 2 && q.every((x) => Number.isFinite(+x))).map((q) => [num(q[0], type === "turn" ? 0 : -400, 400, 0), num(q[1], -600, 600, 0)]); if (P.length < 3 && !(type === "turn" && P.length === 2)) continue; o.points = P; if (p.smooth) o.smooth = true;
       if (type === "plate") { o.h = num(p.h, 0.4, 600, 4); o.r = num(p.r, 0, o.h / 2, 0); if (p.twist) o.twist = num(p.twist, -360, 360, 0); }
     }
     if (type === "tube") { const P = (Array.isArray(p.points) ? p.points : []).slice(0, 40).filter((q) => Array.isArray(q) && q.length >= 3).map((q) => v3(q, [0, 0, 0])); if (P.length < 2) continue; o.points = P; o.r = num(p.r, 0.3, 100, 3); o.r2 = num(p.r2, 0.2, 100, o.r); if (p.smooth !== false) o.smooth = true; }
+    if (type === "gevind") { o.r = num(p.r, 1, 150, 4); o.h = num(p.h, 1, 400, 20); o.pitch = num(p.pitch, 0.4, 20, Math.max(0.5, o.r * 0.3)); }
+    if (type === "net") { if (!p.fil) continue; o.fil = String(p.fil); o.size = v3(p.size, [20, 20, 20], 0.4, 2000); }
     if (type === "text") { o.text = String(p.text || "").trim().slice(0, 40); if (!o.text) continue; o.size = num(Array.isArray(p.size) ? p.size[1] : p.size, 2, 200, 12); o.h = num(p.h, 0.4, 100, 2); }
     if (!["pill", "tube"].includes(type) || p.at) o.at = v3(p.at || p.pos, [0, 0, 0]);
     if (Array.isArray(p.rot) && p.rot.some((x) => +x)) o.rot = v3(p.rot, [0, 0, 0], -720, 720);
     if (p.cut) o.cut = true; if (+p.blend > 0) o.blend = num(p.blend, 0, 60, 0); if (+p.hollow > 0 && !["pill", "tube", "ring", "ball", "text"].includes(type)) o.hollow = num(p.hollow, 0.8, 40, 2);
+    if (["gyroid", "hex"].includes(p.gitter) && type !== "text") { o.gitter = p.gitter; o.celle = num(p.celle, 3, 80, 12); o.vaeg = num(p.vaeg, 0.8, 12, 1.6); }
     if (p.mirror === "x" || p.mirror === "y" || p.mirror === true) o.mirror = p.mirror === "y" ? "y" : "x"; const ring = Math.round(num(p.copies ?? (typeof p.ring === "number" ? p.ring : 0), 0, 60, 0)); if (ring > 1) o.copies = ring;
     if (Array.isArray(p.o)) o.o = v3(p.o, [0, 0, 0]); const c = hex(p.color || p.fill); if (c) o.color = c; out.push(o);
   }
@@ -71,9 +76,17 @@ function local(p, field) {
     const P = p.smooth ? smooth(p.points, true, 6) : p.points, f = flat(P), xs = P.map((q) => q[0]), ys = P.map((q) => q[1]), R = Math.max(...P.map((q) => L2(...q)));
     if (p.twist) { const k = (p.twist * Math.PI) / 180 / p.h, sl = 1 / Math.sqrt(1 + (k * R) ** 2 * 0.6); d = (x, y, z) => { const a = -k * Math.max(-p.h / 2, Math.min(p.h / 2, z)), c = Math.cos(a), s = Math.sin(a); return slab(f(x * c - y * s, x * s + y * c) * sl, z, p.h, p.r); }; lo = [-R, -R, -p.h / 2]; hi = [R, R, p.h / 2]; }
     else { d = (x, y, z) => slab(f(x, y), z, p.h, p.r); lo = [Math.min(...xs), Math.min(...ys), -p.h / 2]; hi = [Math.max(...xs), Math.max(...ys), p.h / 2]; }
+  } else if (p.type === "gevind") { // spiral med 60° flanker: radius svinger mellem top og bund, mens man går op
+    const dyb = Math.min(p.pitch * 0.54, p.r * 0.45); d = (x, y, z) => { const u = z / p.pitch - Math.atan2(y, x) / (2 * Math.PI), f = Math.abs(u - Math.floor(u) - 0.5) * 2, a = (L2(x, y) - p.r + dyb * Math.min(1, Math.max(0, f * 1.25 - 0.125))) * 0.68; return Math.max(a, Math.abs(z) - p.h / 2, L2(x, y) + Math.abs(z) - p.r - p.h / 2 + dyb * 0.8); }; hi = [p.r, p.r, p.h / 2];
+  } else if (p.type === "net") { const g = NET.get(p.fil); if (!g) return null; const k = p.size.map((v, i) => v / g.size[i]), mk = Math.min(...k), [nx, ny, nz] = g.n, D = g.d, sz = nx * ny;
+    d = (x, y, z) => { const u = (x / k[0] - g.lo[0]) / g.h, v = (y / k[1] - g.lo[1]) / g.h, w = (z / k[2] - g.lo[2]) / g.h, a = Math.max(0, Math.min(nx - 1.001, u)), b = Math.max(0, Math.min(ny - 1.001, v)), c = Math.max(0, Math.min(nz - 1.001, w)), i = Math.floor(a), j = Math.floor(b), l = Math.floor(c), fa = a - i, fb = b - j, fc = c - l, q = i + nx * j + sz * l; const e = (o) => (D[o] * (1 - fa) + D[o + 1] * fa) * (1 - fb) + (D[o + nx] * (1 - fa) + D[o + nx + 1] * fa) * fb; return (e(q) * (1 - fc) + e(q + sz) * fc + L3(u - a, v - b, w - c) * g.h) * mk; }; hi = p.size.map((v) => v / 2);
   } else if (p.type === "text") { const f = field?.(p.text, p.size); if (!f) return null; d = (x, y, z) => slab(f.d2(x, y), z, p.h); hi = [f.w / 2, p.size * 0.75, p.h / 2]; }
   lo ||= hi.map((v) => -v);
   if (p.hollow) { const t = Math.min(p.hollow, (hi[2] - lo[2]) * 0.45), top = hi[2] - t * 1.02, o = d; d = (x, y, z) => Math.max(o(x, y, z), -(o(x, y, Math.min(z, top)) + t)); }
+  if (p.gitter) { // let gitter: gyroid (alle retninger) eller bikube (op igennem, med hel kant)
+    const o = d, t = p.vaeg / 2, c = p.celle; if (p.gitter === "gyroid") { const k = (2 * Math.PI) / c; d = (x, y, z) => { const a = o(x, y, z); if (a > t) return a; const g = (Math.sin(k * x) * Math.cos(k * y) + Math.sin(k * y) * Math.cos(k * z) + Math.sin(k * z) * Math.cos(k * x)) / k; return Math.max(a, (Math.abs(g) - t) * 0.62); }; }
+    else { const s3 = Math.sqrt(3), rim = Math.max(2, p.vaeg * 1.4), zm = (lo[2] + hi[2]) / 2, om = Array.from({ length: 8 }, (_, i) => [rim * Math.cos((i * Math.PI) / 4), rim * Math.sin((i * Math.PI) / 4)]), kant = (x, y) => { let m = -1e9; for (const [u, v] of om) m = Math.max(m, o(x + u, y + v, zm)); return -m; }; d = (x, y, z) => { const a = o(x, y, z); if (a > t) return a; const m = (v, q) => v - q * Math.round(v / q), w = (u, v) => { u = Math.abs(u); v = Math.abs(v); return Math.max(u, u * 0.5 + (v * s3) / 2); }, h1 = w(m(x, c), m(y, c * s3)), h2 = w(m(x + c / 2, c), m(y + (c * s3) / 2, c * s3)), hx = c / 2 - Math.min(h1, h2) - t; return Math.max(a, hx < 0 ? hx : Math.min(hx, kant(x, y))); }; }
+  }
   return { d, lo, hi };
 }
 export const rotM = (r) => { const [a, b, c] = r.map((x) => (x * Math.PI) / 180), [ca, sa, cb, sb, cc, sc] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b), Math.cos(c), Math.sin(c)]; return [cb * cc, sa * sb * cc - ca * sc, ca * sb * cc + sa * sc, cb * sc, sa * sb * sc + ca * cc, ca * sb * sc - sa * cc, -sb, sa * cb, ca * cb]; };   // x, så y, så z – samme som print3d-geo
@@ -91,10 +104,11 @@ export function compile(spec, field) {
       if (out.length < 500) out.push({ d, lo, hi, cut: !!p.cut, blend: (p.blend || 0) * ms, color: p.color || "", idx, name: p.name || "", exact: [...(p.rot || []), ...(spec.turn || []), (a * 180) / Math.PI].every((v) => Math.abs(v / 90 - Math.round(v / 90)) < 1e-6) });
     }
   });
+  if (spec.efter) out.push(...compile({ parts: spec.efter }, field).map((b) => ({ ...b, idx: -1 })));   // snit og stifthuller, målt på den færdige model
   return out;
 }
 /** Samlet afstand: dele lægges til (evt. blødt smeltet sammen) eller skæres fra i den rækkefølge, de står. */
-function dist(B, x, y, z) {
+export function dist(B, x, y, z) {
   let D = 1e9;
   for (const b of B) { const v = b.d(x, y, z); if (b.cut) { if (b.blend) { const h = Math.max(b.blend - Math.abs(D + v), 0) / b.blend; D = Math.max(D, -v) + h * h * b.blend * 0.25; } else if (-v > D) D = -v; } else if (b.blend && D < 1e8) { const h = Math.max(b.blend - Math.abs(D - v), 0) / b.blend; D = Math.min(D, v) - h * h * b.blend * 0.25; } else if (v < D) D = v; }
   return D;
@@ -141,7 +155,7 @@ function grad(B, x, y, z, e = 0.02) { const a = dist(B, x + e, y, z) - dist(B, x
  * Hele modellen som ét lukket net. res = felter på den længste led. → { pos:Float32Array, tri:Uint32Array, col:[farve pr. trekant], size, lo, hi, flat }
  * Metode: "dual contouring" – ét punkt pr. felt, lagt hvor fladerne mødes, så kanter er skarpe og nettet altid er lukket. Ren funktion.
  */
-export function meshForm(spec, { res = 96, field, bed = true, color = "#8fb7d6" } = {}) {
+export function meshForm(spec, { res = 96, field, bed = !spec.efter, color = "#8fb7d6" } = {}) {
   const B = compile(spec, field); if (!B.some((b) => !b.cut)) return null;
   const bb = boundsOf(B), big = Math.max(...bb.size, 1), bl = Math.max(0, ...B.map((b) => b.blend)) * 0.3; let h = big / res; const vol = ((bb.size[0] + 4 * h) * (bb.size[1] + 4 * h) * (bb.size[2] + 4 * h)) / h ** 3; if (vol > 9e6) h *= Math.cbrt(vol / 9e6);
   const lo = bb.lo.map((v) => v - bl - 2.37 * h), N = bb.size.map((v) => Math.ceil((v + 2 * bl) / h) + 6), [nx, ny, nz] = N, sx = 1, sy = nx, sz = nx * ny, V = new Float32Array(nx * ny * nz), K = 8, bx = Math.ceil(nx / K), by = Math.ceil(ny / K), bz = Math.ceil(nz / K), lists = new Array(bx * by * bz), R = ((K + 2) / 2) * h * Math.sqrt(3) * 1.15;

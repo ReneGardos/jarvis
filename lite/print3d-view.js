@@ -1,7 +1,7 @@
 // Scenen i 3D-værkstedet: printpladen i rigtig størrelse, modellen, tryk på en del, træk den på plads, røde flader, der skal støttes,
 // og afspilning lag for lag. mountStage(box, { pick, moved, tilt }) → styring af scenen. Tegner kun, når noget ændrer sig.
 import { normals } from "./form3d-view.js";
-import { lagStreger } from "./print3d-core.js";
+import { fyldStreger, lagStreger } from "./print3d-core.js";
 
 const THREE_URL = "./vendor/three.module.min.js"; // r160, MIT – ligger i appen, så 3D virker uden net
 const lin = (h) => [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
@@ -40,7 +40,7 @@ export async function mountStage(box, on = {}) {
     if (!mesh) return; const m = S.m, C = mesh.geometry.attributes.color.array, cache = new Map(), any = S.valgt.size > 0, stoette = S.mode === "støtte", N = m.tri.length / 3;
     for (let i = 0; i < N; i++) {
       const h = m.col[i]; let c = cache.get(h); if (!c) cache.set(h, (c = lin(h))); let [r, g, b] = c;
-      if (stoette) { const a = skade[i]; if (a > 0) { r = 3.2; g = 0.5 * (1 - a) + 0.06; b = 0.05; } else { const l = (r + g + b) / 3; r = 0.22 + l * 0.3; g = 0.25 + l * 0.3; b = 0.28 + l * 0.3; } }
+      if (stoette) { const a = S.uden?.has(m.own[i]) ? 0 : skade[i]; if (S.tynd?.[i]) { r = 1.5; g = 0.12; b = 2.6; } else if (a > 0) { r = 3.2; g = 0.5 * (1 - a) + 0.06; b = 0.05; } else { const l = (r + g + b) / 3; r = 0.22 + l * 0.3; g = 0.25 + l * 0.3; b = 0.28 + l * 0.3; } }
       else if (any) { if (S.valgt.has(m.own[i])) { r = r * 0.3 + 0.02; g = g * 0.3 + 0.42; b = b * 0.3 + 0.72; } else { r *= 0.45; g *= 0.45; b *= 0.45; } }
       for (let k = 0; k < 3; k++) { C[i * 9 + k * 3] = r; C[i * 9 + k * 3 + 1] = g; C[i * 9 + k * 3 + 2] = b; }
     }
@@ -56,6 +56,12 @@ export async function mountStage(box, on = {}) {
     mesh = new T.Mesh(g, mat); mesh.castShadow = mesh.receiveShadow = true; body.add(mesh); mal();
     const [a, b, c] = m.size, big = Math.max(a, b, c); sun.position.set(big * 0.9, c + big * 1.7, big * 1.2); sun.target.position.set(0, c / 2, 0); Object.assign(sun.shadow.camera, { left: -big * 1.3, right: big * 1.3, top: big * 1.3, bottom: -big * 1.3, near: 1, far: big * 6 }); sun.shadow.camera.updateProjectionMatrix();
     dims(); if (S.z !== null) lag(Math.min(S.z, c)); if (!før || fit || Math.abs(Math.max(...før.size) / big - 1) > 0.35) ramme(!før); if (grow && !calm) S.grow = performance.now(); wake();
+  }
+  const geoAf = (m) => { const n = m.tri.length, P = new Float32Array(n * 3), C = new Float32Array(n * 3), q = new Map(); for (let i = 0; i < n; i++) { const v = m.tri[i] * 3; P[i * 3] = m.pos[v]; P[i * 3 + 1] = m.pos[v + 2]; P[i * 3 + 2] = -m.pos[v + 1]; const h = m.col[Math.floor(i / 3)]; let c = q.get(h); if (!c) q.set(h, (c = lin(h))); C.set(c, i * 3); } const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(P, 3)); g.setAttribute("normal", new T.BufferAttribute(normals(m), 3)); g.setAttribute("color", new T.BufferAttribute(C, 3)); return g; };
+  /** Billede af et net fra flere sider på én gang (til AI'ens egen gennemgang) eller ét lille billede. Rører ikke scenen på skærmen. */
+  function ark(m, syn = ["skraa", "for", "side", "bag"], px = 320) {
+    const sc = new T.Scene(), ms = new T.Mesh(geoAf(m), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, side: T.DoubleSide })), lys = new T.DirectionalLight(0xffffff, 1.8), c2 = new T.PerspectiveCamera(30, 1, 1, 9000), k = Math.ceil(Math.sqrt(syn.length)), ud = document.createElement("canvas"), c = ud.getContext("2d"), pr = R.getPixelRatio(); sc.background = new T.Color(0x2a323b); sc.environment = scene.environment; lys.position.set(200, 400, 300); sc.add(ms, lys); ud.width = px * k; ud.height = px * Math.ceil(syn.length / k); const d = (Math.hypot(...m.size) * 0.5) / Math.sin(Math.PI / 12) * 1.04, y = m.size[2] / 2; R.setPixelRatio(1); R.setSize(px, px, false);
+    syn.forEach((v, i) => { const [ya, pi] = VIEWS[v]; c2.position.set(Math.sin(ya) * Math.cos(pi) * d, y + Math.sin(pi) * d, Math.cos(ya) * Math.cos(pi) * d); c2.far = d * 4; c2.updateProjectionMatrix(); c2.lookAt(0, y, 0); R.render(sc, c2); c.drawImage(el, (i % k) * px, Math.floor(i / k) * px); }); ms.geometry.dispose(); ms.material.dispose(); R.setPixelRatio(pr); fit(); return ud.toDataURL("image/jpeg", 0.8);
   }
   function ramme(nu) { const s = S.m?.size || [90, 90, 60]; S.goal = { ty: s[2] / 2, base: (Math.hypot(...s) * 0.5) / Math.sin((30 * Math.PI) / 360) * 1.12 + 26 }; if (nu || calm) { S.ty = S.goal.ty; S.base = S.goal.base; S.goal = null; } S.zoom = 1; S.pan = [0, 0]; wake(); }
 
@@ -76,6 +82,7 @@ export async function mountStage(box, on = {}) {
     S.z = z; const m = S.m; wipe(spor); hoved = null; if (mesh?.material.userData.lag) mesh.material.userData.lag.value = z === null ? 0 : S.lagH || 0.2; clip.constant = z === null ? 1e6 : z + 0.001; if (z === null || !m) { wake(); return; }
     const L = lagStreger(m, Math.max(0.05, Math.min(m.size[2] - 0.02, z - 0.02))), P = new Float32Array((L.length / 4) * 6); for (let i = 0; i < L.length / 4; i++) P.set([L[i * 4], z + 0.12, -L[i * 4 + 1], L[i * 4 + 2], z + 0.12, -L[i * 4 + 3]], i * 6);
     const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(P, 3)); spor.add(new T.LineSegments(g, new T.LineBasicMaterial({ color: 0xffb454, toneMapped: false }))); vej = kaede(L);
+    { const F = fyldStreger(L, S.infill ?? 15, Math.round(z / (S.lagH || 0.2))), Q = new Float32Array((F.length / 4) * 6); for (let i = 0; i < F.length / 4; i++) Q.set([F[i * 4], z + 0.05, -F[i * 4 + 1], F[i * 4 + 2], z + 0.05, -F[i * 4 + 3]], i * 6); const fg = new T.BufferGeometry(); fg.setAttribute("position", new T.BufferAttribute(Q, 3)); spor.add(new T.LineSegments(fg, new T.LineBasicMaterial({ color: 0xd98a3a, toneMapped: false, transparent: true, opacity: 0.8 }))); }
     if (z < m.size[2] - 0.05) { hoved = new T.Group(); const k = Math.max(1, Math.max(...m.size) / 90), met = new T.MeshStandardMaterial({ color: 0xc9a25a, metalness: 0.9, roughness: 0.3 }), d = new T.Mesh(new T.CylinderGeometry(2.6 * k, 0.5 * k, 4 * k, 6), met), h = new T.Mesh(new T.BoxGeometry(9 * k, 6 * k, 9 * k), new T.MeshStandardMaterial({ color: 0x2b3138, roughness: 0.5 })); d.position.y = 2.1 * k; h.position.y = 7 * k; hoved.add(d, h); hoved.position.set(vej[0] || 0, z + 0.1, -(vej[1] || 0)); spor.add(hoved); }
     wake();
   }
@@ -130,5 +137,5 @@ export async function mountStage(box, on = {}) {
   /** Et lille billede af modellen (til samlingen og til at gemme). */
   const billede = (px = 0, type = "image/jpeg") => { const v = [S.yaw, S.pitch, S.zoom, [...S.pan], S.valgt, S.z, S.dims, S.mode]; S.valgt = new Set(); S.mode = "farver"; mal(); maal.visible = false; const W = el.width, H = el.height; if (px) { S.yaw = -0.62; S.pitch = 0.36; S.zoom = 1; S.pan = [0, 0]; const pr = R.getPixelRatio(); R.setPixelRatio(1); R.setSize(px, px, false); cam.clearViewOffset(); cam.aspect = 1; plate.visible = false; const d = S.goal?.base || S.base, ty = S.goal?.ty ?? S.ty, c = Math.cos(S.pitch); cam.updateProjectionMatrix(); cam.position.set(Math.sin(S.yaw) * c * d, ty + Math.sin(S.pitch) * d, Math.cos(S.yaw) * c * d); cam.lookAt(0, ty, 0); scene.background = new T.Color(0x20262d); R.render(scene, cam); const u = el.toDataURL(type, 0.8); scene.background = null; R.setPixelRatio(pr); [S.yaw, S.pitch, S.zoom, S.pan, S.valgt, , , S.mode] = v; mal(); fit(); return u; } scene.background = new T.Color(0x14181d); R.render(scene, cam); const u = el.toDataURL(type, 0.92); scene.background = null; S.valgt = v[4]; S.mode = v[7]; mal(); void W; void H; return u; };
   fit();
-  return { el, state: S, bed, set, lag, spil, ramme, spøg, stop, billede, vælg: (ids) => { S.valgt = new Set(ids); mal(); }, mode: (m) => { S.mode = m; mal(); }, maal: (paa) => { S.dims = paa; dims(); wake(); }, vend: (v) => { S.spin = false; S.to = VIEWS[v] ? [...VIEWS[v]] : null; if (calm && S.to) { [S.yaw, S.pitch] = S.to; S.to = null; } S.pan = [0, 0]; wake(); }, lagH: (h) => { S.lagH = h; }, spin: (p) => { S.spin = p; wake(); } };
+  return { el, state: S, bed, set, lag, spil, ramme, spøg, stop, billede, vælg: (ids) => { S.valgt = new Set(ids); mal(); }, mode: (m) => { S.mode = m; mal(); }, maal: (paa) => { S.dims = paa; dims(); wake(); }, vend: (v) => { S.spin = false; S.to = VIEWS[v] ? [...VIEWS[v]] : null; if (calm && S.to) { [S.yaw, S.pitch] = S.to; S.to = null; } S.pan = [0, 0]; wake(); }, lagH: (h, f) => { S.lagH = h; S.infill = f; }, ark, tynd: (t, uden) => { S.tynd = t; S.uden = uden; if (S.mode === "støtte") mal(); }, spin: (p) => { S.spin = p; wake(); } };
 }

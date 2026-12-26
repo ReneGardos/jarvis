@@ -5,6 +5,7 @@
   4. Tryk på en del i modellen, ret "den", træk den, og slet den.
   5. Skabelon med mål, hul, lag for lag, støtte, printtjek med løsning, STL og 3MF.
   6. Et billede: AI får billedet; relief og lysbillede laves uden AI.
+  8. En STL åbnes, bores i, deles med stifter og lægges i flere eksemplarer på pladen. Gitter. Tre bud at vælge imellem.
   7. Fejl fra AI'en siges ærligt og kan prøves igen. Gem i samlingen og åbn igen efter genindlæsning.
 Kør:  python lite/tests/print3d_ui.py [mappe-til-skærmbilleder]
 """
@@ -20,6 +21,11 @@ UGLE = {"navn": "Ugle", "svar": "Her er uglen", "parts": [
     {"name": "øje", "type": "ball", "size": [14, 6, 14], "at": [8, -15, 46], "color": "#ffffff", "mirror": "x"}, {"name": "pupil", "type": "ball", "size": [6, 4, 7], "at": [8, -18, 46], "color": "#15181c", "mirror": "x"},
     {"name": "næb", "type": "cyl", "r": 3, "r2": 0.4, "h": 9, "at": [0, -20, 40], "rot": [90, 0, 0], "color": "#f5a623"}, {"name": "vinge", "type": "ball", "size": [8, 28, 38], "at": [21, 2, 30], "color": "#6b4a2f", "mirror": "x", "blend": 1},
     {"name": "fod", "type": "box", "size": [12, 18, 5], "at": [9, -10, 2.5], "r": 2, "color": "#f5a623", "mirror": "x"}, {"name": "øre", "type": "cyl", "r": 5, "r2": 0.5, "h": 14, "at": [13, 0, 60], "color": "#8a5a38", "mirror": "x"}]}
+
+
+def klods(w, d, h):   # en binær STL af en kasse
+    v = [(x * w, y * d, z * h) for z in (0, 1) for y in (0, 1) for x in (0, 1)]; f = [(0, 2, 3), (0, 3, 1), (4, 5, 7), (4, 7, 6), (0, 1, 5), (0, 5, 4), (2, 6, 7), (2, 7, 3), (0, 4, 6), (0, 6, 2), (1, 3, 7), (1, 7, 5)]
+    return b"\0" * 80 + struct.pack("<I", len(f)) + b"".join(struct.pack("<12fH", 0, 0, 0, *v[a], *v[b], *v[c], 0) for a, b, c in f)
 
 
 async def serve(route):
@@ -43,7 +49,7 @@ async def run(p, name, viewport, touch):
         m = json.loads(route.request.post_data or "{}").get("messages", []); s, u = str(m[0].get("content")), json.dumps(m[-1].get("content"), ensure_ascii=False); out = "{}"
         if fejl["n"] and ("3D-modellør" in s): fejl["n"] -= 1; ai.append("fejl"); return await route.fulfill(status=400, headers={"content-type": "application/json", "access-control-allow-origin": "*"}, body='{"error":"Modellen er optaget"}')
         if "dygtig 3D-modellør" in s:
-            if "Se den efter" in u: ai.append("finpuds"); out = json.dumps({"add": [{"name": "pande", "type": "ball", "size": [16, 8, 8], "at": [0, -13, 55], "color": "#6b4a2f"}], "svar": "Flere detaljer"})
+            if "Se den efter" in u: ai.append("finpuds"); assert "din egen model" in u and "data:image/jpeg" in u, u[:200]; out = json.dumps({"add": [{"name": "pande", "type": "ball", "size": [16, 8, 8], "at": [0, -13, 55], "color": "#6b4a2f"}], "svar": "Flere detaljer"})
             elif "hat på" in u: ai.append("ret"); out = json.dumps({"add": [{"name": "hat", "type": "cyl", "r": 12, "h": 14, "at": [0, 0, 63], "color": "#22252a"}], "svar": "Uglen har fået hat på"}, ensure_ascii=False)
             else: ai.append("billede" if "data:image/jpeg" in u else "ny"); assert "Printer:" in u, u[:300]; out = json.dumps(UGLE, ensure_ascii=False)
         elif "ekspert i 3D-print" in s: ai.append("svar"); out = "Nej, PLA bliver blød. Brug PETG."
@@ -101,6 +107,15 @@ async def run(p, name, viewport, touch):
     # 7 – ærlige fejl, samling og genindlæsning
     fejl["n"] = 1; await say("lav en giraf"); assert await page.is_visible('.p3-m.fejl [data-a="igen"]'); assert await P("s.doc.navn") == "Ugle"; await page.click('[data-a="igen"]'); await page.wait_for_function("!document.querySelector('.p3-m.vent') && window.__c.state.settings.print3d.chat.at(-1).t.includes('finpudset')", timeout=60000)
     await fin(); await page.click('[data-a="gem"]'); assert (await P("s.lib[0].billede")).startswith("data:image/jpeg"); await say("start forfra"); await page.wait_for_timeout(600); await aabn(); await fane("samling"); await shot("8-samling"); await page.click("[data-aabn]"); await fin(); assert await P("s.doc.navn") == "Ugle"
+    # 8 – hent en STL, bor i den, del den, læg flere på pladen, gitter og tre bud
+    await fane("chat"); await page.set_input_files("#p3Fil", {"name": "min_klods.stl", "mimeType": "model/stl", "buffer": klods(90, 40, 30)}); await page.wait_for_function("window.__c.state.settings.print3d.chat.at(-1).t.includes('er åbnet')", timeout=60000); assert await P("s.doc.navn") == "min klods" and "9 × 4 × 3 cm" in await P("s.chat.at(-1).t")
+    assert "Hul" in await say("lav et hul på 12 mm forfra"); await fin(); await shot("9-fil")
+    await say("del den i to"); await page.wait_for_function("document.querySelector('#p3Msg')?.textContent.includes('4 emner')", timeout=60000); await shot("10-delt"); await say("print 2 stk"); await page.wait_for_function("document.querySelector('#p3Msg')?.textContent.includes('8 emner')", timeout=60000); await fane("print"); await inden_for('[data-vis="plade"]')
+    async with page.expect_download(timeout=60000) as dl: await page.click('[data-fil="3mf"]')
+    x = zipfile.ZipFile(io.BytesIO(pathlib.Path(await (await dl.value).path()).read_bytes())).read("3D/3dmodel.model").decode(); assert x.count("<triangle ") > 5000
+    await page.click('[data-vis="farver"]'); await fane("samling"); await page.click("[data-skab=rist]"); await fin(); await shot("11-rist"); await fane("chat")
+    n = ai.count("ny"); await say("vis tre bud på en ugle"); assert ai.count("ny") == n + 3 and await page.locator(".p3-bud button").count() == 3; await shot("12-bud"); await page.click('[data-bud="1"]'); await page.wait_for_function("window.__c.state.settings.print3d.doc.navn === 'Ugle'"); await fin()
+    await page.evaluate("window.__c.flushSaves()"); await page.wait_for_timeout(400)
     over = await page.evaluate("document.documentElement.scrollWidth - innerWidth"); assert over <= 0, over
     await page.evaluate("import('./app.js').then((a) => a.go('home'))"); await page.wait_for_timeout(500); assert not errors, errors
     print(name, "ok", ai); await browser.close()

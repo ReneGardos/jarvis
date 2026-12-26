@@ -7,9 +7,9 @@ import { clean } from "./maal.js";
 
 /** Printere: navn og byggeplads i mm (bredde, dybde, højde). */
 export const PRINTERS = {
-  bambu: { navn: "Bambu Lab A1 / P1S / X1C", bed: [256, 256, 256] }, a1mini: { navn: "Bambu Lab A1 mini", bed: [180, 180, 180] },
-  prusa: { navn: "Prusa MK4", bed: [250, 210, 220] }, prusamini: { navn: "Prusa MINI", bed: [180, 180, 180] },
-  ender: { navn: "Creality Ender 3", bed: [220, 220, 250] }, k1: { navn: "Creality K1", bed: [220, 220, 250] }, egen: { navn: "Min egen printer", bed: [220, 220, 250] },
+  bambu: { navn: "Bambu Lab A1 / P1S / X1C", bed: [256, 256, 256], flow: 10 }, a1mini: { navn: "Bambu Lab A1 mini", bed: [180, 180, 180], flow: 9 },
+  prusa: { navn: "Prusa MK4", bed: [250, 210, 220], flow: 8 }, prusamini: { navn: "Prusa MINI", bed: [180, 180, 180], flow: 5 },
+  ender: { navn: "Creality Ender 3", bed: [220, 220, 250] }, k1: { navn: "Creality K1", bed: [220, 220, 250], flow: 10 }, egen: { navn: "Min egen printer", bed: [220, 220, 250] },
 };
 /** Materialer: det, man skal vide for at vælge. */
 export const MATERIALER = {
@@ -22,7 +22,7 @@ const n0 = (v, lo, hi, d) => { const x = Number(v); return v !== "" && v != null
 /** Indstillinger, der altid er gyldige. Ren funktion. */
 export function setupOf(s = {}) {
   const printer = PRINTERS[s.printer] ? s.printer : STD.printer, bed = printer === "egen" ? [0, 1, 2].map((i) => n0(s.bed?.[i], 50, 1000, STD.bed[i])) : PRINTERS[printer].bed;
-  return { printer, navn: PRINTERS[printer].navn, bed, material: MATERIALER[s.material] ? s.material : STD.material, infill: n0(s.infill, 0, 100, STD.infill), lag: LAG[s.lag] ? s.lag : STD.lag, mm: LAG[LAG[s.lag] ? s.lag : STD.lag][0], pris: n0(s.pris, 1, 5000, STD.pris) };
+  return { printer, navn: PRINTERS[printer].navn, flow: PRINTERS[printer].flow || 3.2, bed, material: MATERIALER[s.material] ? s.material : STD.material, infill: n0(s.infill, 0, 100, STD.infill), lag: LAG[s.lag] ? s.lag : STD.lag, mm: LAG[LAG[s.lag] ? s.lag : STD.lag][0], pris: n0(s.pris, 1, 5000, STD.pris) };
 }
 
 const dk = (v, d = 1) => String(+Number(v).toFixed(d)).replace(".", ",");
@@ -30,17 +30,36 @@ export const mm = (v) => (v >= 100 ? `${dk(v / 10)} cm` : `${dk(v, v < 10 ? 1 : 
 export const tidT = (min) => (min < 60 ? `${Math.max(5, Math.round(min / 5) * 5)} min` : `${Math.floor(Math.round(min / 10) * 10 / 60)} t${Math.round(min / 10) * 10 % 60 ? ` ${Math.round(min / 10) * 10 % 60} min` : ""}`);
 /** Passer den på pladen (evt. drejet en kvart omgang)? Ren funktion. */
 export const passer = (size, bed) => size[2] <= bed[2] && (size[0] <= bed[0] && size[1] <= bed[1] || size[1] <= bed[0] && size[0] <= bed[1]);
+const VAEG = 0.84, TAET = { PLA: 1.24, PETG: 1.27, TPU: 1.21, ABS: 1.04 };
+/** Regn lagene igennem: to vægge hele vejen rundt, tæt bund og top, og fyld resten → { gram, minutes, vaeg, fyld, tæt } i cm³. Ren funktion. */
+export function skiv(m, S) {
+  const { pos, tri, size } = m, n = Math.max(1, Math.min(160, Math.round(size[2] / S.mm))), dz = size[2] / n, O = new Float64Array(n), A = new Float64Array(n); let flad = 0;
+  for (let i = 0; i < tri.length; i += 3) {
+    const p = [tri[i] * 3, tri[i + 1] * 3, tri[i + 2] * 3], z = p.map((q) => pos[q + 2]), lo = Math.min(...z), hi = Math.max(...z), ux = pos[p[1]] - pos[p[0]], uy = pos[p[1] + 1] - pos[p[0] + 1], uz = z[1] - z[0], wx = pos[p[2]] - pos[p[0]], wy = pos[p[2] + 1] - pos[p[0] + 1], wz = z[2] - z[0], nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, l = Math.hypot(nx, ny, nz); if (!l) continue; if (Math.abs(nz) / l > 0.6) flad += Math.abs(nz) / 2; const q = Math.hypot(nx, ny); if (!q) continue;
+    for (let k = Math.max(0, Math.ceil(lo / dz - 0.5)); k < n && (k + 0.5) * dz < hi; k++) { const h = (k + 0.5) * dz, e = []; for (let j = 0; j < 3; j++) { const a = p[j], b = p[(j + 1) % 3], za = z[j] - h, zb = z[(j + 1) % 3] - h; if (za < 0 === zb < 0) continue; const t = za / (za - zb); e.push(pos[a] + (pos[b] - pos[a]) * t, pos[a + 1] + (pos[b + 1] - pos[a + 1]) * t); } if (e.length < 4) continue; const L = Math.hypot(e[2] - e[0], e[3] - e[1]); O[k] += L; A[k] += (((e[0] + e[2]) * nx + (e[1] + e[3]) * ny) / (4 * q)) * L; }
+  }
+  let v = 0, r = 0; for (let k = 0; k < n; k++) { const a = Math.max(0, A[k]), w = Math.min(a, O[k] * VAEG); v += w * dz; r += (a - w) * dz; } const t = Math.min(r, flad * Math.min(1, S.mm * 5)), f = (r - t) * (S.infill / 100), mm3 = v + t + f, lag = Math.max(1, size[2] / S.mm);
+  return { gram: (mm3 / 1000) * TAET[S.material], minutes: (mm3 / (S.flow * (S.mm / 0.2) ** 0.35) + lag * (S.flow > 6 ? 1.6 : 3)) / 60 + 6, vaeg: v / 1000, tæt: t / 1000, fyld: f / 1000 };
+}
+/** Fyldet i ét lag som streger, skiftevis hver sin vej. L = lagStreger. Ren funktion. */
+export function fyldStreger(L, infill, nr = 0, max = 160) {
+  if (!L.length || infill <= 0) return []; const c = Math.SQRT1_2, s = nr % 2 ? -c : c, P = new Float64Array(L.length); let lo = Infinity, hi = -Infinity; for (let i = 0; i < L.length; i += 2) { P[i] = L[i] * c + L[i + 1] * s; P[i + 1] = -L[i] * s + L[i + 1] * c; if (P[i + 1] < lo) lo = P[i + 1]; if (P[i + 1] > hi) hi = P[i + 1]; } const d = Math.max(0.42 / (infill / 100), (hi - lo) / max), y0 = Math.ceil(lo / d) * d + 1e-4, R = Array.from({ length: Math.max(0, Math.floor((hi - y0) / d) + 1) }, () => []);
+  for (let i = 0; i < P.length; i += 4) { const [ax, ay, bx, by] = [P[i], P[i + 1], P[i + 2], P[i + 3]], a = Math.max(0, Math.ceil((Math.min(ay, by) - y0) / d)), b = Math.min(R.length - 1, Math.floor((Math.max(ay, by) - y0) / d)); for (let k = a; k <= b; k++) { const y = y0 + k * d; if (ay < y !== by < y) R[k].push(ax + ((bx - ax) * (y - ay)) / (by - ay)); } }
+  const ud = []; R.forEach((X, k) => { X.sort((a, b) => a - b); const y = y0 + k * d; for (let i = 0; i + 1 < X.length; i += 2) { const a = X[i] + 0.6, b = X[i + 1] - 0.6; if (b > a) ud.push(a * c - y * s, a * s + y * c, b * c - y * s, b * s + y * c); } }); return ud;
+}
 /** Alt om printet: mål, vægt, tid, pris og problemer med en løsning, der kan trykkes på. Ren funktion. */
 export function printInfo(m, setup, spec = {}) {
-  const S = setupOf(setup), c = checkForm(m, { material: S.material, infill: S.infill / 100, bed: Infinity }), minutes = Math.round(c.minutes * (0.2 / S.mm) ** 0.85), kr = (c.gram / 1000) * S.pris, fits = passer(c.size, S.bed), P = [];
-  const add = (slem, titel, hvad, fix = null) => P.push({ slem, titel, hvad, fix });
-  if (!fits) add(2, "For stor til printeren", `${c.size.map(mm).join(" × ")}. Der er plads til ${S.bed.map((v) => dk(v / 10)).join(" × ")} cm.`, ["passer", "Gør den mindre"]);
+  const S = setupOf(setup), c = checkForm(m, { material: S.material, infill: S.infill / 100, bed: Infinity }), sk = skiv(m, S), gram = Math.max(1, Math.round(sk.gram)), minutes = Math.max(5, Math.round(sk.minutes)), kr = (gram / 1000) * S.pris, fits = passer(c.size, S.bed), P = [];
+  const add = (slem, titel, hvad, fix = null, fix2 = null) => P.push({ slem, titel, hvad, fix, fix2 });
+  if (!fits) add(2, "For stor til printeren", `${c.size.map(mm).join(" × ")}. Der er plads til ${S.bed.map((v) => dk(v / 10)).join(" × ")} cm.`, ["passer", "Gør den mindre"], ["del", "Del den i to"]);
   if (c.pieces > Math.max(1, spec.pieces || 1)) add(2, `${c.pieces} løse stykker`, "De hænger ikke sammen og falder fra hinanden.", spec.parts ? ["saml", "Saml dem"] : null);
   if (c.open) add(1, "Nettet har små huller", "De fleste programmer retter det selv, når filen åbnes.");
   if (!c.stands) add(2, "Kan vælte", "Den rører pladen for lidt eller er for tung i den ene side.", spec.parts ? ["fod", "Sæt en fod på"] : null);
   else if (c.brim) add(1, "Høj og smal", "Slå kant (brim) til i printprogrammet, så den bliver siddende.");
+  if (c.support && (spec.parts || []).some((p) => p.type === "gevind" || p.gitter === "gyroid")) c.support = false;   // gevind og gyroid bærer sig selv
   if (c.support) add(1, "Skal bruge støtte", "Noget hænger frit i luften. Se det med rødt.", spec.parts ? ["vend", "Prøv at vende den"] : null);
-  return { ...c, fits, minutes, kr, S, lag: Math.max(1, Math.round(c.size[2] / S.mm)), problemer: P, klar: !P.some((p) => p.slem > 1) };
+  if (spec.tynd?.areal > 15 && spec.tynd.del > 0.015) add(1, "Tynde vægge", "Nogle steder er væggen under 0,8 mm og kan forsvinde i printet. Se det med lilla.", spec.parts ? ["tykkere", "Gør den større"] : null);
+  return { ...c, gram, sk, fits, minutes, kr, S, lag: Math.max(1, Math.round(c.size[2] / S.mm)), problemer: P, klar: !P.some((p) => p.slem > 1) };
 }
 export const krT = (kr) => `${dk(kr, kr < 10 ? 1 : 0)} kr.`;
 
@@ -74,6 +93,7 @@ export function delMaal(p) {
   if (p.type === "box" || p.type === "ball") out.push(F("size.0", "Bredde", p.size[0]), F("size.1", "Dybde", p.size[1]), F("size.2", "Højde", p.size[2])); if (p.type === "box") out.push(F("r", "Runde kanter", p.r || 0, 0, +(Math.min(...p.size) / 2).toFixed(1)));
   if (p.type === "cyl") out.push(F("d", "Diameter i bunden", p.r * 2, 0), F("d2", "Diameter i toppen", p.r2 * 2, 0), F("h", "Længde", p.h));
   if (p.type === "ring") out.push(F("D", "Diameter", p.R * 2, 1.2), F("d", "Tykkelse", p.r * 2, 0.6, 100)); if (p.type === "pill" || p.type === "tube") out.push(F("d", "Tykkelse, start", p.r * 2, 0.6, 200), F("d2", "Tykkelse, slut", p.r2 * 2, 0.4, 200));
+  if (p.type === "net") out.push(F("size.0", "Bredde", p.size[0], 0.4, 2000), F("size.1", "Dybde", p.size[1], 0.4, 2000), F("size.2", "Højde", p.size[2], 0.4, 2000)); if (p.type === "gevind") out.push(F("d", "Diameter", p.r * 2, 2), F("h", "Længde", p.h), { ...F("pitch", "Stigning", p.pitch, 0.4, 20), v: p.pitch }); if (p.gitter) out.push(F("celle", "Mønster", p.celle, 3, 80), F("vaeg", "Gittertykkelse", p.vaeg, 0.8, 12));
   if (p.type === "plate") out.push(F("h", "Tykkelse", p.h)); if (p.type === "text") out.push(F("s", "Højde på bogstaver", p.size, 2, 200), F("h", "Tykkelse", p.h, 0.4, 100));
   return out;
 }
@@ -113,6 +133,15 @@ export function retDel(spec, text, valgt = []) {
   if (/^(?:gør|lav|hul) (?:den|det|delen)?.*(?:hul indeni|hul indvendig|hult)|^hul (?:den|det) ud/.test(t)) return done(paa(spec, ids, (p) => ren(p, { hollow: talMm(t) ?? 2 })), `${N}: hul indeni`);
   return null;
 }
+/** "gør den til gitter", "lav bikube i pladen", "fjern gitteret" → { spec, tekst, valgt } eller null. Ren funktion. */
+export function lavGitter(spec, text, valgt = []) {
+  const t = clean(text); if (!spec?.parts?.length || !/gitter|bikube|honeycomb|gyroid|svampestruktur/.test(t) || /^(?:hvad|hvorfor|er )/.test(t)) return null; const væk = /^(?:fjern|slet|uden|ikke)|massiv/.test(t), kan = (p) => !p.cut && p.type !== "text", nævnt = delene(spec, t.replace(/gitter\p{L}*/gu, ""), valgt); let ids = nævnt.filter((i) => kan(spec.parts[i])); if (!ids.length) { const v = spec.parts.map((p, i) => [kan(p) ? delKasse(p).size.reduce((a, b) => a * b, 1) : -1, i]).sort((a, b) => b[0] - a[0]); ids = væk ? v.map(([, i]) => i) : [v[0][1]]; }
+  if (væk) return { spec: paa(spec, ids, (p) => { const { gitter, celle, vaeg, ...r } = p; return r; }), tekst: "Gitteret er væk", valgt }; const slags = /bikube|honeycomb/.test(t) || !/gyroid/.test(t) && Math.min(...delKasse(spec.parts[ids[0]]).size) < 7 ? "hex" : "gyroid", M = talMm(t), stor = Math.max(...delKasse(spec.parts[ids[0]]).size); return { spec: paa(spec, ids, (p) => ren(p, { gitter: slags, celle: M || Math.max(6, Math.min(24, Math.round(stor / 7))), vaeg: Math.max(1.6, stor / 70), hollow: undefined })), tekst: `${navnPaa(spec, ids)}: ${slags === "hex" ? "bikube" : "let gitter"}`, valgt };
+}
+/** "print 4 stk", "læg 6 kopier på pladen" → antal eller 0. Ren funktion. */
+export const antalI = (text) => { const m = /^(?:print|lav|læg|giv mig|jeg skal (?:bruge|have))? ?(\d{1,3}|to|tre|fire|fem|seks|otte|ti) (?:stk|styk|stykker|ens|kopier|eksemplarer)(?: |$)/.exec(clean(text)); return m ? Math.min(200, +m[1] || { to: 2, tre: 3, fire: 4, fem: 5, seks: 6, otte: 8, ti: 10 }[m[1]]) : 0; };
+/** "vis tre bud på en lampe" → { n, ting } eller null. Ren funktion. */
+export const budI = (text) => { const m = /^(?:kan du )?(?:giv|vis|lav|kom med|find)(?: mig)? (\d|et par|to|tre|fire|nogle|flere)(?: forskellige| nye)? (?:bud|forslag|varianter|udgaver|versioner|idéer|ideer)(?: (?:på|til|af|over) (.+))?$/i.exec(String(text || "").trim().replace(/[.!?]+$/, "")); return m ? { n: Math.min(4, Math.max(2, +m[1] || { to: 2, "et par": 2, fire: 4 }[m[1].toLowerCase()] || 3)), ting: m[2] || "" } : null; };
 /** Læg en kopi ved siden af. Ren funktion. */
 export function kopier(spec, ids) { const nye = ids.map((i) => { const p = spec.parts[i], b = delKasse(p); return { ...flyt(p, [+(b.size[0] * 0.8 + 2).toFixed(1), 0, 0]), auto: undefined }; }); return { spec: { ...spec, live: undefined, parts: [...spec.parts, ...nye].slice(0, 90) }, tekst: `${navnPaa(spec, ids)}: kopieret – træk den på plads`, valgt: nye.map((_, i) => spec.parts.length + i) }; }
 
@@ -161,7 +190,18 @@ export function samlNet(m, color = "#8fb7d6") {
 
 // ---------- Skabeloner med rigtige mål ----------
 const G = "#30363d", B0 = (name, size, at, color, o = {}) => ({ type: "box", name, size, at, color, ...o }), hul = (d, h, at, rot) => ({ type: "cyl", name: "skruehul", r: d / 2, r2: d / 2, h, at, cut: true, ...(rot ? { rot } : {}) });
+const STIG = [[3, 0.5], [4, 0.7], [5, 0.8], [6, 1], [8, 1.25], [10, 1.5], [12, 1.75], [16, 2], [20, 2.5], [24, 3], [30, 3.5], [36, 4]], stig = (M) => STIG.reduce((a, b) => (Math.abs(b[0] - M) < Math.abs(a[0] - M) ? b : a))[1], nøgle = (M) => Math.round(M * 1.55 + 0.6), sekskant = (n) => Array.from({ length: 6 }, (_, i) => { const a = (Math.PI / 3) * i, r = n / Math.sqrt(3); return [+(r * Math.cos(a)).toFixed(3), +(r * Math.sin(a)).toFixed(3)]; });
+/** Tandhjul med rigtige evolvent-tænder (20° indgreb), så to med samme modul passer sammen. Ren funktion. */
+export function tandhjul(z, m, luft = 0.12) {
+  z = Math.round(z); const rp = (z * m) / 2, rb = rp * Math.cos(Math.PI / 9), ra = rp + m, rf = Math.max(rp - 1.25 * m, m), inv = (a) => Math.tan(a) - a, half = Math.PI / (2 * z) - luft / 2 / rp + inv(Math.PI / 9), side = []; for (let i = 0; i <= 2; i++) { const r = Math.max(rb, rf) + ((ra - Math.max(rb, rf)) * i) / 2, a = Math.acos(Math.min(1, rb / r)); side.push([r, half - inv(a)]); } const P = []; for (let t = 0; t < z; t++) { const c = (2 * Math.PI * t) / z, L = [[rf, side[0][1] + 0.02], ...side]; for (const [r, a] of L) P.push([r * Math.cos(c - a), r * Math.sin(c - a)]); for (const [r, a] of [...L].reverse()) P.push([r * Math.cos(c + a), r * Math.sin(c + a)]); } return P.map((p) => p.map((v) => +v.toFixed(3)));
+}
 export const SKABELONER = {
+  tandhjul: { navn: "Tandhjul", felter: [["z", "Tænder", 18, 8, 48], ["m", "Modul", 2, 1, 6], ["h", "Tykkelse", 8, 2, 60], ["d", "Aksel", 5, 0, 60]], byg: (v) => ({ note: "To tandhjul med samme modul passer sammen. Afstand mellem akslerne: (tænder + tænder) × modul / 2.", parts: [{ type: "plate", name: "tandhjul", points: tandhjul(v.z, v.m), h: v.h, at: [0, 0, v.h / 2], color: "#8b97a1" }, ...(v.d > 0.5 ? [{ ...hul(Math.min(v.d + 0.3, v.z * v.m * 0.7), v.h + 20, [0, 0, v.h / 2]), name: "aksel" }] : [])] }) },
+  bolt: { navn: "Bolt med gevind", felter: [["M", "Størrelse M", 10, 5, 36], ["l", "Længde", 30, 8, 150], ["lu", "Luft", 0.2, 0, 0.8]], byg: (v) => { const n = nøgle(v.M), hh = v.M * 0.64; return { note: "Print den stående med fine lag. Under M6 bliver gevindet utydeligt.", parts: [{ type: "plate", name: "hoved", points: sekskant(n), h: hh, r: 0.5, at: [0, 0, hh / 2], color: "#59636c" }, { type: "gevind", name: "gevind", r: v.M / 2 - v.lu / 2, h: v.l + 1, pitch: stig(v.M), at: [0, 0, hh + v.l / 2 - 0.5], color: "#8b97a1" }] }; } },
+  moetrik: { navn: "Møtrik", felter: [["M", "Størrelse M", 10, 5, 36], ["lu", "Luft", 0.3, 0, 0.8]], byg: (v) => { const h = v.M * 0.84; return { parts: [{ type: "plate", name: "møtrik", points: sekskant(nøgle(v.M)), h, r: 0.5, at: [0, 0, h / 2], color: "#59636c" }, { type: "gevind", name: "gevind", r: v.M / 2 + v.lu / 2, h: h + 8, pitch: stig(v.M), at: [0, 0, h / 2], cut: true }] }; } },
+  lampe: { navn: "Lampeskærm i gitter", felter: [["D", "Bredde", 90, 40, 220], ["h", "Højde", 90, 30, 220], ["c", "Mønster", 18, 8, 50], ["v", "Tykkelse", 2, 1.2, 6]], byg: (v) => ({ note: "Kun til LED-pærer. Hold afstand til pæren.", parts: [{ type: "cyl", name: "gitter", r: v.D / 2, r2: v.D * 0.4, h: v.h, at: [0, 0, v.h / 2], gitter: "gyroid", celle: v.c, vaeg: v.v, color: "#ffd9a0" }, { type: "cyl", name: "hulrum", r: v.D / 2 - 12, r2: v.D * 0.4 - 12, h: v.h + 2, at: [0, 0, v.h / 2], cut: true }, { type: "ring", name: "kant", R: v.D / 2 - 6, r: 2.5, at: [0, 0, 2.2], color: "#ffd9a0" }, { type: "ring", name: "kant", R: v.D * 0.4 - 6, r: 2.5, at: [0, 0, v.h - 2.2], color: "#ffd9a0" }] }) },
+  rist: { navn: "Rist i bikube", felter: [["b", "Bredde", 90, 25, 240], ["d", "Dybde", 60, 25, 240], ["h", "Tykkelse", 4, 1.6, 30], ["c", "Hul", 10, 4, 40]], byg: (v) => ({ parts: [{ type: "box", name: "rist", size: [v.b, v.d, v.h], at: [0, 0, v.h / 2], gitter: "hex", celle: v.c + 1.8, vaeg: 1.8, color: "#3f9f8f" }] }) },
+  pasprøve: { navn: "Pasprøve", felter: [["d", "Tap", 10, 5, 20], ["h", "Højde", 8, 4, 20]], byg: (v) => { const L = [0.1, 0.2, 0.3, 0.4, 0.5], p = v.d + 6; return { pieces: 2, note: "Fem huller med 0,1 til 0,5 mm luft, mindst til venstre. Prøv tappen, og se, hvilken luft din printer skal have.", parts: [B0("plade", [p * 5 + 4, v.d + 8, v.h], [0, 0, v.h / 2], "#4b8fd1", { r: 1 }), ...L.map((q, i) => ({ ...hul(v.d + q * 2, v.h + 20, [(i - 2) * p, 0, 0]), name: "hul" })), { type: "cyl", name: "tap", r: v.d / 2, r2: v.d / 2, h: v.h + 6, at: [0, v.d * 1.4 + 6, v.h / 2 + 3], edge: 0.5, color: "#ffc877" }] }; } },
   aeske: { navn: "Æske med låg", felter: [["b", "Bredde", 70, 20, 240], ["d", "Dybde", 50, 20, 240], ["h", "Højde", 34, 12, 200]], byg: (v) => ({ ...sizeForm(formOf("æske"), { list: [v.b, v.d, v.h] }) }) },
   skilt: { navn: "Navneskilt", tekst: ["t", "Tekst", "Jarvis"], felter: [["b", "Bredde", 100, 30, 240], ["h", "Højde", 32, 12, 150], ["k", "Bogstaver", 14, 5, 60], ["d", "Tykkelse", 3, 1.6, 12]], byg: (v) => ({ parts: [B0("plade", [v.b, v.h, v.d], [0, 0, v.d / 2], G, { r: Math.min(1, v.d / 2.2) }), { type: "text", name: "tekst", text: v.t, size: Math.min(v.k, (v.b * 0.9) / (Math.max(2, v.t.length) * 0.72)), h: 2, at: [0, 0, v.d + 0.6], color: "#ffd23f" }] }) },
   beslag: { navn: "Vinkelbeslag", felter: [["l", "Længde", 45, 15, 200], ["b", "Bredde", 25, 12, 120], ["t", "Tykkelse", 4, 2, 15], ["s", "Skruehul", 4.5, 2, 12]], byg: (v) => ({ parts: [B0("plade", [v.b, v.l, v.t], [0, v.l / 2, v.t / 2], "#59636c", { r: 0.8 }), B0("plade", [v.b, v.t, v.l], [0, v.t / 2, v.l / 2], "#59636c", { r: 0.8 }), { type: "plate", name: "ribbe", points: [[v.t * 0.6, v.t * 0.6], [v.l * 0.5, v.t * 0.6], [v.t * 0.6, v.l * 0.5]], h: 3, at: [0, 0, 0], rot: [90, 0, 90], color: "#59636c" }, ...[-1, 1].flatMap((k) => (v.b > v.s * 2 + 12 ? [hul(v.s, 60, [k * v.b * 0.29, v.l * 0.72, 0]), hul(v.s, 60, [k * v.b * 0.29, 0, v.l * 0.72], [90, 0, 0])] : k > 0 ? [hul(v.s, 60, [0, v.l * 0.75, 0]), hul(v.s, 60, [0, 0, v.l * 0.75], [90, 0, 0])] : []))] }) },
