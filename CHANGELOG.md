@@ -1,12 +1,20 @@
 # Changelog
 
-## App v463 – Jarvis Labs: ret direkte, mens du står i 3D
+## App v464 – Jarvis Labs: ret direkte, mens du står i 3D
 - **Tryk på en del og ret den:** skydere og felter til alle mål, materiale, navn, antal og placering. Modellen bygges om, mens du trækker.
 - **Træk i 3D:** pile flytter delen, klodser gør den større. Naboerne følger med, så bordpladen løftes, når benene bliver længere.
 - **Hele tingen:** ret længde, bredde og højde samlet, og tilføj, kopiér eller slet dele. Alt kan fortrydes.
 - **Skriv ændringen:** "gør hylden 400 mm lang" og "flyt hanen 50 mm op" sker med det samme uden AI. Andre ønsker retter AI'en oven på modellen, mens den bliver stående, og kun det nævnte ændres.
 - **Bedre frie ting:** ny form til vaske, skuffer og kasser i ét stykke. Dobbelte dele fjernes, og svævende dele rykkes på plads. Ting bygget på den gamle måde bygges forfra i stedet for at blive genbrugt.
 - **Rettet:** rør mistede deres retning, når modellen blev gemt. Kilder har rigtige navne. Bundmenuen dækker ikke længere knapperne på iPad.
+## App v463 – Teknik: nyt hologram-udtryk, markeringer på dit foto og flere detaljer
+- **Nyt udseende:** Teknik har fået sit eget udtryk med lysende linjer, hjørnemarkeringer og måler-tal. Det gælder i alle temaer. Vælger du rolig bevægelse, står alt stille.
+- **Jarvis peger på dit foto:** typeskilt, dele og skader bliver rammet ind på billedet med numre og en liste under. Mens der undersøges, kører en scanning hen over billedet.
+- **Nøgletal øverst på hver ting:** hvor sikker genkendelsen er, antal dele, oplysninger med kilde, antagelser og dokumenter.
+- **3D som hologram:** gennemsigtig model med lysende kanter og gulvnet, som drejer selv, til du rører den. Skønnede dele er ravgule. Du kan skifte til massiv.
+- **Måltegningen** har fået en isometrisk visning og en tabel med data, og den vises som lysende streger på skærmen. PDF og DXF er stadig sort på hvidt.
+- **Flere detaljer:** op til 16 dele og 36 oplysninger pr. ting (før 12 og 26).
+- **Mere robust:** afviser billed-AI'en et kald, venter Jarvis kort og prøver én gang til.
 
 ## App v461 – Feedback: alle kan melde, og du får én liste over, hvad der skal forbedres
 - **Alle kan give feedback:** Mere → Feedback → Meld noget. Vælg “Noget virker ikke”, “Det kunne være bedre” eller “Det her er godt”, og vedhæft evt. et skærmbillede. Siden, man kom fra, enheden og app-versionen følger selv med.

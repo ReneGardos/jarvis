@@ -83,22 +83,30 @@ export function sheet(geo, meta = {}) {
   A.boks(10, 10, A.w - 20, A.h - 20);
   const [fw, fh] = view(x0, y0, 0, 2, "Set forfra", false), [sw] = view(sx, y0, 1, 2, "Set fra siden", O.cyl === "x"), [, th] = view(x0, ty, 0, 1, "Set oppefra", O.cyl === "z");
   dimH(x0, x0 + fw, y0 - 9, val(O.keys[0])); dimV(x0 - 9, y0, y0 + fh, val(O.keys[2])); dimH(sx, sx + sw, y0 - 9, val(O.keys[1])); if (!O.cyl) dimV(x0 - 9, ty, ty + th, val(O.keys[1]));
+  // isometrisk visning: giver et indtryk af formen, men er ikke i skala
+  { const c30 = Math.cos(Math.PI / 6), ki = Math.min(104 / ((W + D) * c30), 84 / ((W + D) / 2 + H)), ox = sx + D * c30 * ki + 4, oy = ty + H * ki + 6, P = ([x, y, z]) => [ox + (x - y) * c30 * ki, oy + (x + y) * 0.5 * ki - z * ki];
+    const box = (lo, hi, lag) => { const q = (i) => P([i & 1 ? hi[0] : lo[0], i & 2 ? hi[1] : lo[1], i & 4 ? hi[2] : lo[2]]); for (const [a, b, hid] of [[4, 5], [5, 7], [7, 6], [6, 4], [1, 5], [3, 7], [2, 6], [1, 3], [3, 2], [0, 1, 1], [0, 2, 1], [0, 4, 1]]) A.linje([q(a), q(b)], hid ? "skjult" : lag); };
+    box([0, 0, 0], O.size, "synlig"); parts.forEach((p) => box(p.lo, p.hi, "skjult")); A.tekst("Isometrisk (ikke i skala)", ox, oy + (W + D) * 0.5 * ki + 7, 2.6, { anker: "middle" }); }
   // højre spalte: mål med kilde, dele og forbehold
   let y = 20; const X = 300, row = (t, st = 2.7, o = {}) => { A.tekst(String(t).slice(0, 62), X, y, st, o); y += st * 1.75; };
   row("Mål og kilder", 3.6, { fed: true }); y += 1;
   for (const [key, d] of Object.entries(geo.dims)) { row(`${DIM[key] || key}: ${mm(d.mm)} mm  (${d.status === "user" ? "målt af dig" : (KNOW[d.status]?.[0] || d.status).toLowerCase()})`, 2.9); const e = d.evidence?.[0]; if (e) { row(e.title || e.site || "", 2.3); if (e.quote) row(`"${e.quote}"`, 2.3); } y += 1; }
   for (const d of geo.other || []) row(`${d.name}: ${mm(d.mm)} mm`, 2.7);
+  if (meta.specs?.length) { y += 3; row("Data", 3.2, { fed: true }); meta.specs.slice(0, 10).forEach(([n, v, s]) => row(`${n}: ${v}${s ? `  (${s.toLowerCase()})` : ""}`)); }
   if (parts.length) { y += 3; row("Dele (plads og størrelse er skønnet)", 3.2, { fed: true }); parts.slice(0, 12).forEach((p, i) => row(`${i + 1}  ${p.name}`)); }
   y = Math.max(y + 4, 196); for (const t of ["Ydre mål er fra dokumentationen" + (user ? " eller målt af dig (*)." : "."), "Stiplede dele viser kun, hvor de omtrent sidder.", "Tegningen kan ikke bruges til fremstilling", "eller til at bestille reservedele efter."]) row(t, 2.4);
   A.boks(X - 4, 245, A.w - 10 - (X - 4), 42, "ramme"); y = 252; row(meta.name || "Ting", 4, { fed: true }); row(meta.model || "", 3); row(`Måltegning · skala ${scaleName(k)} · mål i mm`, 2.8); row(`Tegnet af Jarvis ud fra dokumentationen · ${meta.date || ""}`, 2.6); row("Status: principtegning", 2.6);
   return { ark: A, scale: k };
 }
 
+/** Samme tegning som lysende streger på mørk bund til skærmen. Filerne (PDF, DXF) er stadig sort på hvidt. */
+export const holo = (svg) => svg.replace(/<rect x="0" y="0"[^>]*fill="#ffffff"\/>/, "").replace(/fill="#ffffff"/g, 'fill="none"').replace(/#111111/g, "currentColor");
+
 /** Kortet på tingens side. */
-export function cardHTML(geo, esc) {
-  const S = sheet(geo), miss = missing(geo), have = Object.entries(geo?.dims || {});
+export function cardHTML(geo, esc, meta = {}) {
+  const S = sheet(geo, meta), miss = missing(geo), have = Object.entries(geo?.dims || {});
   const form = `<form class="tk-in" data-dims><div class="tk-two">${(S ? Object.keys(geo.dims).filter((k) => geo.dims[k].status === "user") : miss).map((k) => `<label>${DIM[k]} i mm<input name="${k}" inputmode="decimal" autocomplete="off" value="${S ? geo.dims[k].mm : ""}"></label>`).join("")}</div><button class="btn sub" type="submit">${S ? "Gem mål" : "Tegn den"}</button></form>`;
-  if (S) return `<div class="card tk-bp"><h3>Måltegning og 3D-model</h3><div class="tk-sheet">${S.ark.svg()}</div><div class="row tk-act"><button class="btn sm" type="button" data-view3d="0" data-built="1">Vis i 3D</button><button class="btn sub sm" type="button" data-bp="pdf">PDF</button><button class="btn sub sm" type="button" data-bp="dxf">DXF</button><button class="btn sub sm" type="button" data-bp="stl">STL</button></div>
+  if (S) return `<div class="card tk-bp"><h3>Måltegning og 3D-model</h3><div class="tk-sheet">${holo(S.ark.svg())}</div><div class="row tk-act"><button class="btn sm" type="button" data-view3d="0" data-built="1">Vis i 3D</button><button class="btn sub sm" type="button" data-bp="pdf">PDF</button><button class="btn sub sm" type="button" data-bp="dxf">DXF</button><button class="btn sub sm" type="button" data-bp="stl">STL</button></div>
     <p class="muted tk-lim">Ydre mål er fra dokumentationen${have.some(([, d]) => d.status === "user") ? " eller målt af dig" : ""}. Delenes plads og størrelse er et skøn og er tegnet stiplet.</p>${have.some(([, d]) => d.status === "user") ? `<details><summary>Ret mine egne mål</summary>${form}</details>` : ""}</div>`;
   return `<div class="card tk-bp"><h3>Måltegning og 3D-model</h3><p>${geo ? "Jeg fandt ikke alle ydre mål i dokumentationen." : "Jeg har ikke ledt efter mål til den her endnu. Tryk på Undersøg igen under Overblik, eller mål selv."} Mål den selv, så tegner jeg den.</p>${have.length ? `<p class="muted">Fundet: ${have.map(([k, d]) => `${DIM[k]} ${mm(d.mm)} mm`).map(esc).join(", ")}</p>` : ""}${form}</div>`;
 }

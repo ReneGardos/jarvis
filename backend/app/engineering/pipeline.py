@@ -382,5 +382,6 @@ def public(state: dict) -> dict:
     out["sources"] = [{k: v for k, v in s.items() if k not in ("content", "meta", "corroborated_by", "also_found_in")} | {"fetched": bool(s.get("content"))} for s in state["sources"]]
     out["known"] = {k: state["known"].get(k) for k in ("object_id", "documented", "age_days")} | {"history": len(state["known"].get("history", []))}
     out["steps"] = progress(state)
+    out["marks"] = plate.marks(state["observations"], state["images"])
     out["safety"] = safety.describe(safety.risks_for(state["identity"].get("type", ""), state["identity"].get("name", ""), state["question"]))
     return out
