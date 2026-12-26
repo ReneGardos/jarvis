@@ -11,13 +11,15 @@ export function lysproeve(i) {
   return { sol, vaegt: 1.5, d: [w * Math.cos(a), h, w * Math.sin(a)] };
 }
 
+let langsomTil = 0;   // huskes på tværs af tegninger, så en langsom enhed ikke prøver igen ved hver ændring; efter et minut prøves der igen
+
 export function skarp(THREE, renderer, scene, cam, { sun, hemi, optaget = () => false, inde = () => false, lofter = [], rum = null, efter = () => {}, lag = 72 }) {
   const Q = new THREE.PlaneGeometry(2, 2), qs = new THREE.Scene(), qc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const V = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
   const laeg = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, a: { value: 1 } }, vertexShader: V, fragmentShader: "uniform sampler2D t; uniform float a; varying vec2 vUv; void main(){ gl_FragColor = vec4(min(texture2D(t, vUv).rgb, vec3(12.0)), a); }", transparent: true, depthTest: false, depthWrite: false, toneMapped: false });
   const vis = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, l: { value: null }, k: { value: 1 } }, vertexShader: V, fragmentShader: "uniform sampler2D t, l; uniform float k; varying vec2 vUv; void main(){ gl_FragColor = vec4(mix(texture2D(l, vUv).rgb, texture2D(t, vUv).rgb, k), 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}", depthTest: false, depthWrite: false });
   const quad = new THREE.Mesh(Q, laeg); quad.frustumCulled = false; qs.add(quad);
-  let maal = null, uret = 0, raf = 0, n = 0, langsom = false, doed = false, W = 0, H = 0;
+  let maal = null, uret = 0, raf = 0, n = 0, doed = false, W = 0, H = 0;
   const stop = () => { clearTimeout(uret); cancelAnimationFrame(raf); uret = raf = 0; n = 0; };
   const tegnQuad = (m, til) => { const ac = renderer.autoClear; renderer.autoClear = false; quad.material = m; renderer.setRenderTarget(til); renderer.render(qs, qc); renderer.setRenderTarget(null); renderer.autoClear = ac; };
   const klar = () => {
@@ -46,19 +48,19 @@ export function skarp(THREE, renderer, scene, cam, { sun, hemi, optaget = () => 
     raf = 0; if (doed || optaget() || document.hidden) return stop();
     if (n === 0) { klar(); levende(); tid = 0; } else tid += nu - sidst;
     sidst = nu;
-    if (n > 0 && n <= 6 && tid > 700) { langsom = true; return stop(); }   // en langsom maskine beholder det almindelige billede
+    if (n > 0 && n <= 6 && tid > 700) { langsomTil = performance.now() + 60000; return stop(); }   // en langsom maskine beholder det almindelige billede
     etLag(n++); if (n >= 8) frem(Math.min(1, (n - 7) / 22));
     if (n < (inde() ? lag * 2 : lag)) raf = requestAnimationFrame(videre); else efter();
   };
   return {
     stop,
     /** Kald efter hvert almindeligt billede: begynder forfra, når der har været ro et øjeblik. */
-    ro(ms = 260) { stop(); if (!langsom && !doed) uret = setTimeout(() => { uret = 0; raf = requestAnimationFrame(videre); }, ms); },
+    ro(ms = 260) { stop(); if (performance.now() > langsomTil && !doed) uret = setTimeout(() => { uret = 0; raf = requestAnimationFrame(videre); }, ms); },
     /** Færdigt billede med det samme (til gemte billeder og fremvisning). */
     fuld(antal = 48) { stop(); if (!antal) return; klar(); for (let i = 0; i < antal; i++) etLag(i); frem(1); },
     /** Hvor mange lag kan nås på ms millisekunder? 0 lag, hvis maskinen er for langsom. */
     proev(ms) { klar(); const t0 = performance.now(); etLag(0); renderer.readRenderTargetPixels(maal[2], 0, 0, 1, 1, new Uint16Array(4)); const t = performance.now() - t0; return t > ms ? 0 : Math.max(12, Math.min(48, Math.round((ms * 9) / Math.max(1, t)))); },
-    get langsom() { return langsom; }, get lag() { return n; },
+    get langsom() { return performance.now() < langsomTil; }, get lag() { return n; },
     luk() { stop(); doed = true; maal?.forEach((t) => t.dispose()); maal = null; Q.dispose(); laeg.dispose(); vis.dispose(); },
   };
 }
