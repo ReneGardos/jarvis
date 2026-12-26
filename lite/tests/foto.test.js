@@ -69,3 +69,9 @@ test("trappen når næste gulv og holder sig inden for sine mål; regn og sne re
   for (const rot of [0, 90]) { const M = { ...m, floors: 2, items: [{ id: "t", type: "trappe", x: 5000, y: 4000, w: 900, d: 3000, rot }] }, T = trapper(M, 0, 0), P = T.flatMap((t) => t.pts), n = stairSteps(2900), H = Math.max(...T.slice(0, n).flatMap((t) => t.pts.map((p) => p[2]))); assert.equal(n, 15); near(H, (m.wallHeight || 2600) + 300, 1); const i = rot ? 1 : 0; near(Math.max(...P.map((p) => p[i])) - Math.min(...P.map((p) => p[i])), 900, 1); }
   const S = await fotoScene(m, { billeder: ["gade"], vejr: "sne" }); assert.equal(S.vejr, "sne"); assert.ok(lysTil(S, S.kameraer[0]).sky); const g = have(S, S.kameraer[0]); assert.ok(g.every((d) => d.v.every(Number.isFinite))); assert.equal(g.find((d) => d.mat === "krone").f.length, 0);
 });
+test("komponenter med valgbare mål er med på fotobilledet med alle dele, og valnød er træ", async () => {
+  const { nyFam, dele } = await import("../familier.js"), { fotoScene } = await import("../foto-blender.js"), w = (x1, y1, x2, y2) => ({ x1, y1, x2, y2, type: "ext", thickness: 300, openings: [] });
+  const t = { ...nyFam("reol", { w: 1600, d: 320, h: 2000, p: { farve: "valnoed" } }), id: "r", x: 4000, y: 5500 }, m = { wallHeight: 2500, walls: [w(0, 0, 8000, 0), w(8000, 0, 8000, 6000), w(8000, 6000, 0, 6000), w(0, 6000, 0, 0)], labels: [{ x: 4000, y: 3000, text: "Stue" }], roof: { type: "sadel", pitch: 25 }, items: [t] };
+  const S = await fotoScene(m, { billeder: ["stue"] }), navn = Object.keys(S.mat).find((n) => n.startsWith("m_#6b4a32")); assert.equal(S.mat[navn].art, "moebeltrae");
+  const d = S.dele.find((x) => JSON.stringify(x).includes(navn)), ax = (i) => d.v.filter((_, q) => q % 3 === i); assert.equal(d.f.length, dele(t).length * 12); assert.ok(Math.abs(Math.max(...ax(0)) - Math.min(...ax(0)) - 1.6) < 0.01); assert.ok(Math.abs(Math.max(...ax(2)) - 2) < 0.02);
+});

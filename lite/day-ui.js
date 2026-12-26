@@ -1,8 +1,7 @@
 // "Din dag" på skærmen: reaktoren øverst på forsiden og siden #dag. Al logik ligger i day.js.
 import { save, state, stripActions, toast } from "./core.js";
-import { gauges, gaugesHtml, talkHtml } from "./cockpit.js";
 import { api, approvals, isConnected } from "./account.js";
-import { buildDay, daySpeech, hideTill, homeBodyHtml, moveTask, pageBodyHtml, planPrompt, rate, ringHtml, toneOf } from "./day.js";
+import { buildDay, daySpeech, gauges, gaugesHtml, hideTill, homeBodyHtml, talkHtml, moveTask, pageBodyHtml, planPrompt, rate, ringHtml, toneOf } from "./day.js";
 import { haptic } from "./native.js";
 import { mountOrb } from "./orb.js";
 import * as Pulse from "./pulse.js";

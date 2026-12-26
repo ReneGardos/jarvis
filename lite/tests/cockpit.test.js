@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gauges, gaugesHtml, talkHtml, TALK_LABEL } from "../cockpit.js";
-import { buildDay, focusHtml } from "../day.js";
+import { buildDay, focusHtml, gauges, gaugesHtml, talkHtml, TALK_LABEL } from "../day.js";
 
 const now = new Date(2026, 11, 22, 10);
 const inv = (nr, dato, status, pris) => ({ id: "i" + nr, nr, kunde: "k", dato, status, linjer: [{ antal: 1, pris }] });
