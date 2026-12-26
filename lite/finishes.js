@@ -194,6 +194,10 @@ export const PLADS = {
   garderobe: { foran: 800, tekst: "plads til at åbne skabet" }, kommode: { foran: 700 }, skaenk: { foran: 700 }, skrivebord: { foran: 800, tekst: "plads til stolen" },
   toilet: { foran: 600, tekst: "fri plads foran toilettet" }, haandvask: { foran: 700 }, vaskeskab: { foran: 700 }, bruser: { foran: 600 }, badekar: { foran: 600 }, vask: { foran: 800 }, tumbler: { foran: 800 },
 };
+/** De samme regler for komponenter med frie mål. */
+const PLADS_FAM = { koekken: PLADS.koekken, vinkelkoekken: { foran: 1000, tekst: "arbejdsplads foran køkkenet" }, koekkenoe: PLADS.koekkenoe, seng: PLADS.seng2, skab: PLADS.garderobe, skydeskab: { foran: 700 }, loungesofa: PLADS.sofa, vaskemoebel: { foran: 700 }, entremoebel: { foran: 800 }, vasketaarn: { foran: 800 }, puslebord: { foran: 700 } };
+const SMAAT_FAM = /^(stol|puf|lampe|loungebord|laenestol|dyr|vaegreol|spejl|boernehjoerne|klaver|vinkelkoekken|hjoernebaenk|baenk|bord|ovalbord|skuffer|tvvaeg|rumdeler|reol|haevebord|tremmeseng|udemoebel|motion|ovn)$/;
+const navnAf = (t) => t.navn || CATALOG[t.type].navn, smaat = (t) => SMAAT.test(t.type) || SMAAT_FAM.test(t.fam || "");
 const GANG = 700;   // en almindelig gennemgang; under 600 mm skal man gå sidelæns
 const rot = (t) => (((Math.round((t.rot || 0) / 90) * 90) % 360) + 360) % 360;
 /** Hvilken side af møblet er "foran" (i modellen: nord = +y). rot 0 → ryggen mod nord (større y), forsiden mod syd. */
@@ -207,11 +211,11 @@ const SMAAT = /^(sofabord|natbord|gulvlampe|plante|radiator|haandklaede|toilet|h
  * Returnerer [{ rum, ting, type, side, mm, krav, status: "ok|smal|trang", a:[x,y], b:[x,y], mod }] – kun sider, der betyder noget.
  */
 export function clearances(m, rooms = roomsOf(m)) {
-  const out = [], items = (m.items || []).filter((t) => CATALOG[t.type] && !LOEST.test(t.type)).map((t) => ({ t, b: itemBox(t) }));
+  const out = [], items = (m.items || []).filter((t) => CATALOG[t.type] && !LOEST.test(t.type) && t.fam !== "gardin").map((t) => ({ t, b: itemBox(t) }));
   for (const r of rooms) {
     const B = r.bbox, mine = items.filter(({ t }) => t.x > B.x0 && t.x < B.x1 && t.y > B.y0 && t.y < B.y1);
     for (const { t, b } of mine) {
-      const rule = PLADS[t.type] || {}, front = frontSide(t), navn = CATALOG[t.type].navn;
+      const rule = (t.fam ? PLADS_FAM[t.fam] : PLADS[t.type]) || {}, front = frontSide(t), navn = navnAf(t);
       for (const side of ["n", "s", "e", "w"]) {
         const [dx, dy] = SIDER[side], vert = dy !== 0;
         const isFront = side === front, isBack = SIDER[front][0] === -dx && SIDER[front][1] === -dy;
@@ -223,11 +227,11 @@ export function clearances(m, rooms = roomsOf(m)) {
           if (o.t === t) continue; const q = o.b;
           const overlap = vert ? Math.min(b.x1, q.x1) - Math.max(b.x0, q.x0) : Math.min(b.y1, q.y1) - Math.max(b.y0, q.y0); if (overlap < 150) continue;
           const d = vert ? (dy > 0 ? q.y0 - edge : edge - q.y1) : dx > 0 ? q.x0 - edge : edge - q.x1;
-          if (d > -50 && d < best) { best = Math.max(0, d); mod = lc(CATALOG[o.t.type].navn); }
+          if (d > -50 && d < best) { best = Math.max(0, d); mod = lc(navnAf(o.t)); }
         }
         if (best < 150) continue;                         // står op ad væggen eller et andet møbel – det er meningen
         // uden særligt krav: en sprække på 30-70 cm ved et større møbel er en smal gang – mindre er bare en sprække, mere er fint
-        if (!krav && (SMAAT.test(t.type) || best < 300 || best >= GANG)) continue;
+        if (!krav && (smaat(t) || best < 300 || best >= GANG)) continue;
         const need = krav || GANG;
         const status = best >= need ? "ok" : !krav || best >= Math.max(need - 200, need * 0.72) ? "smal" : "trang";
         const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, a = vert ? [cx, edge] : [edge, cy], e2 = vert ? [cx, edge + dy * best] : [edge + dx * best, cy];
@@ -329,7 +333,7 @@ export function roomsInText(text, names) {
  */
 export function finishOps(text, m) {
   const t = lc(text), names = roomsOf(m).map((r) => r.name), ops = [];
-  const stil = /japandi|japansk/.test(t) ? "japandi" : /sommerhusstil|nordisk sommerhus|kyststil|strandhus/.test(t) ? "kyst" : /retro|60.?er|tres(?:ser|er)/.test(t) ? "retro" : /nordisk.{0,14}(?:træ|trold)|(?:trold ?te?[kg]t|træ).{0,24}(?:nordisk|stil|design)|nordisk (?:stil|design)/.test(t) ? "trae" : /dansk design|dansk stil|skandinavisk/.test(t) ? "dansk" : /nordisk|lys stil|lyst og/.test(t) ? "lys" : /mørk (og|stil)|moderne og mørk|mørkt og/.test(t) ? "moerk" : /klassisk/.test(t) ? "klassisk" : null;
+  const stil = /japandi|japansk/.test(t) ? "japandi" : /sommerhusstil|nordisk sommerhus|kyststil|strandhus/.test(t) ? "kyst" : /retro|60.?er|tres(?:ser|er)/.test(t) ? "retro" : /nordisk.{0,14}(?:træ|trold)|(?:trold ?t[eæ]?[kg]t?|træ).{0,24}(?:nordisk|stil|design)|nordisk (?:stil|design)/.test(t) ? "trae" : /dansk design|dansk stil|skandinavisk/.test(t) ? "dansk" : /nordisk|lys stil|lyst og/.test(t) ? "lys" : /mørk (og|stil)|moderne og mørk|mørkt og/.test(t) ? "moerk" : /klassisk/.test(t) ? "klassisk" : null;
   const rum = roomsInText(t, names), where = rum.length ? rum : ["*"];
   const vilIndret = /indret|møbl[eé]r|sæt møbler/.test(t);
   if (stil) ops.push({ op: "stil", stil });

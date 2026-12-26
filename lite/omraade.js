@@ -3,6 +3,7 @@
 import { CATALOG } from "./cad-items.js";
 import { FAM, MATERIALER, nyFam, valgAf } from "./familier.js";
 import { STOFFER, sofaGulv } from "./siddemoebler.js";
+import { nordiskeOpstillinger } from "./opstillinger-nordisk.js";
 import { detectRooms } from "./cad-plan.js";
 
 export const klem = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -118,6 +119,7 @@ export const OPSTILLINGER = [
   { id: "u-koek", kat: "Terrasse", navn: "Udekøkken", min: [1800, 700], byg: (W, D, U) => langs("koekken", 0, Math.min(W, 4000), 650, 910, (w) => ({ modul: moduler(w), skuffer: 1, vask: 1, kog: 1, ovn: 0, overskabe: 0, top: 4 }), { ...U, stil: 3 }) },
   { id: "u-bed", kat: "Terrasse", navn: "Højbede på række", min: [900, 700], fri: true, byg: (W, D, U) => { void U; const n = klem(Math.round(W / 1500), 1, 4), b = (W - (n - 1) * 300) / n; return Array.from({ length: n }, (_, i) => fam("hoejbed", (b + 300) * i + b / 2, D / 2, { w: Math.round(Math.min(b, 2400)), d: Math.round(klem(D - 100, 500, 1200)), h: 450 }, {}, { farve: "eg" })); } },
 ];
+OPSTILLINGER.push(...nordiskeOpstillinger({ fam, kat, sofa, stolA, bordL, stole, taeppe, seng, skabe, puf, klem }));
 export const KATS = [...new Set(OPSTILLINGER.map((o) => o.kat))];
 const opst = (id) => OPSTILLINGER.find((o) => o.id === id);
 
@@ -151,7 +153,7 @@ const ind = (f, rot, x, y) => (rot === 0 ? [x - f.x0, f.y1 - y] : rot === 90 ? [
 const udad = (f, rot, u, v) => (rot === 0 ? [f.x0 + u, f.y1 - v] : rot === 90 ? [f.x0 + v, f.y0 + u] : rot === 180 ? [f.x1 - u, f.y0 + v] : [f.x1 - v, f.y1 - u]);
 const kasse = (t) => { const q = (((Math.round((t.rot || 0) / 90) * 90) % 180) + 180) % 180 === 90, w = (q ? t.d : t.w) / 2, d = (q ? t.w : t.d) / 2; return { x0: t.x - w, x1: t.x + w, y0: t.y - d, y1: t.y + d }; };
 /** Det gulv, tingen fylder: en eller to kasser (vinkelkøkken, hjørnesofa og chaiselong er L-formede og må gerne have noget stående i vinklen). */
-export function kasser(t) { const L = t.fam === "vinkelkoekken" ? [600, 600, -1] : t.type === "hjoernesofa" ? [900, 900, 1] : t.fam === "sofa" && t.p?.chaise ? [950, t.w / 3, 1] : null, so = t.fam === "loungesofa"; if (!L && !so) return [kasse(t)];
+export function kasser(t) { const L = t.fam === "vinkelkoekken" ? [600, 600, -1] : t.fam === "hjoernebaenk" ? [480, 480, t.p?.side ? -1 : 1] : t.type === "hjoernesofa" ? [900, 900, 1] : t.fam === "sofa" && t.p?.chaise ? [950, t.w / 3, 1] : null, so = t.fam === "loungesofa"; if (!L && !so) return [kasse(t)];
   const a = ((t.rot || 0) * Math.PI) / 180, del = (u, v, w, h) => kasse({ x: t.x + u * Math.cos(a) + v * Math.sin(a), y: t.y + u * Math.sin(a) - v * Math.cos(a), w, d: h, rot: t.rot }); if (so) return sofaGulv(t, valgAf(t)).map((q) => del(q.x, q.y, q.w, q.d)); const [d, b, s] = L; return [del(0, -t.d / 2 + d / 2, t.w, d), del(s * (t.w / 2 - b / 2), 0, b, t.d)]; }
 /** Det frie gulv foran døre (så bredt som døren, 85 cm ud på begge sider) og vinduernes plads i væggen. */
 function spaerret(m) { const doere = [], vinduer = [];

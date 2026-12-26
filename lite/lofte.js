@@ -3,11 +3,11 @@
 /** b × l i mm, fald = hvor meget loftet kommer ned (forskalling + plade), akustik 0-3 (dæmper genklang: ingen, lidt, godt, meget). */
 export const LOFTE = {
   gips:       { navn: "Glat loft, hvidt", art: "plan", farve: 0xf7f6f2, fald: 0, akustik: 0, ord: /glat loft|gips(?:loft)?|hvidt loft/ },
-  trold_natur:{ navn: "Troldtekt, lys natur", art: "traebeton", b: 600, l: 1200, farve: 0xd9cfb8, fuge: 0xa99f88, fald: 50, akustik: 3, ord: /trold ?te?[kg]t|træbeton|akustikloft/ },
-  trold_hvid: { navn: "Troldtekt, hvid", art: "traebeton", b: 600, l: 1200, farve: 0xf1efe9, fuge: 0xc9c6bd, fald: 50, akustik: 3, ord: /hvid(?:t|e)? trold ?te?[kg]t|trold ?te?[kg]t.{0,8}hvid/ },
-  trold_graa: { navn: "Troldtekt, grå", art: "traebeton", b: 600, l: 1200, farve: 0x9b9d9c, fuge: 0x757776, fald: 50, akustik: 3, ord: /grå(?:t)? trold ?te?[kg]t|trold ?te?[kg]t.{0,8}grå/ },
-  trold_sort: { navn: "Troldtekt, sort", art: "traebeton", b: 600, l: 1200, farve: 0x2c2d2e, fuge: 0x171818, fald: 50, akustik: 3, ord: /sort(?:e)? trold ?te?[kg]t|trold ?te?[kg]t.{0,8}sort/ },
-  trold_lang: { navn: "Troldtekt, lange plader 60 × 240", art: "traebeton", b: 600, l: 2400, farve: 0xd9cfb8, fuge: 0xa99f88, fald: 50, akustik: 3, ord: /lang(?:e|t)? trold ?te?[kg]t|60 ?[x×] ?240/ },
+  trold_natur:{ navn: "Troldtekt, lys natur", art: "traebeton", b: 600, l: 1200, farve: 0xd9cfb8, fuge: 0xa99f88, fald: 50, akustik: 3, ord: /trold ?t[eæ]?[kg]t?|træbeton|akustikloft/ },
+  trold_hvid: { navn: "Troldtekt, hvid", art: "traebeton", b: 600, l: 1200, farve: 0xf1efe9, fuge: 0xc9c6bd, fald: 50, akustik: 3, ord: /hvid(?:t|e)? trold ?t[eæ]?[kg]t?|trold ?t[eæ]?[kg]t?.{0,8}hvid/ },
+  trold_graa: { navn: "Troldtekt, grå", art: "traebeton", b: 600, l: 1200, farve: 0x9b9d9c, fuge: 0x757776, fald: 50, akustik: 3, ord: /grå(?:t)? trold ?t[eæ]?[kg]t?|trold ?t[eæ]?[kg]t?.{0,8}grå/ },
+  trold_sort: { navn: "Troldtekt, sort", art: "traebeton", b: 600, l: 1200, farve: 0x2c2d2e, fuge: 0x171818, fald: 50, akustik: 3, ord: /sort(?:e)? trold ?t[eæ]?[kg]t?|trold ?t[eæ]?[kg]t?.{0,8}sort/ },
+  trold_lang: { navn: "Troldtekt, lange plader 60 × 240", art: "traebeton", b: 600, l: 2400, farve: 0xd9cfb8, fuge: 0xa99f88, fald: 50, akustik: 3, ord: /lang(?:e|t)? trold ?t[eæ]?[kg]t?|60 ?[x×] ?240/ },
   lameller:   { navn: "Egelameller på filt", art: "lamel", b: 40, l: 2400, farve: 0xb98f62, fald: 45, akustik: 2, ord: /lamel(?:loft|ler i loftet)|lameller på loftet|listeloft/ },
   braedder:   { navn: "Hvide brædder", art: "planke", b: 120, l: 3600, farve: 0xf0ede4, fald: 45, akustik: 0, ord: /hvide brædder|bræddeloft|panelloft/ },
   fyr:        { navn: "Fyrrebrædder, lyse", art: "planke", b: 120, l: 3600, farve: 0xe3c795, fald: 45, akustik: 0, ord: /fyr(?:re)?(?:loft|brædder)|træloft/ },

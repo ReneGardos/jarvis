@@ -6,6 +6,7 @@ import { detectRooms } from "./cad-plan.js";
 import { CATALOG, addItem, autoFurnish } from "./cad-items.js";
 import * as F from "./finishes.js";
 import { LOFTE, loftOrd } from "./lofte.js";
+import { brugBud, egneI, indretHus, rumForslag } from "./indret-auto.js";
 import { levelView } from "./levels.js";
 import { saetTagetage, tagetage } from "./tagetage.js";
 import { skiftEtager } from "./nyetage.js";
@@ -257,8 +258,10 @@ export function applyOp(model, op) {
     }
     if (kind === "indret" && (op.stil || op.plus)) {
       // Indret med det hele (tæppe, lamper, skænk, planter) og evt. i en bestemt stil
-      const r = op.rum ? need(op.rum) : null, list = (r ? [r] : rooms).map((x) => ({ name: x.navn, bbox: x.bbox, area: x.area }));
-      const out = F.furnish(m, { rooms: list, stil: F.STILE[op.stil] ? op.stil : undefined, ryd: !!op.ryd });
+      // Hele huset eller ét rum indrettes af motoren (indret-auto.js). Rum, nogen selv har møbleret, røres ikke, medmindre de er ryddet eller nævnt
+      const r = op.rum ? need(op.rum) : null, alle = F.roomsOf(m), foer = (m.items || []).length, stil = F.STILE[op.stil] ? op.stil : F.stilOf(m); let n = m; if (F.STILE[op.stil]) n = F.setStil(n, op.stil);
+      if (r) { const x = alle.find((q) => q.name === r.navn), b = x && (op.ryd || !egneI(n, x) ? rumForslag(n, r.navn, { stil, antal: 1 })[0] : null); if (b) n = brugBud(n, r.navn, b, { stil }); } else n = indretHus(n, { stil, behold: op.ryd ? [] : alle.filter((x) => egneI(n, x)).map((x) => x.name) }).m;
+      const out = { m: n, antal: r ? (n.items || []).filter((t) => t.auto && t.x > r.bbox.x0 && t.x < r.bbox.x1 && t.y > r.bbox.y0 && t.y < r.bbox.y1).length : (n.items || []).length - foer };
       if (out.antal <= 0 && !op.stil) throw new Error(`${r ? r.navn : "Huset"} er allerede møbleret – sig "ryd møblerne" først, eller sig hvilke møbler der skal ind.`);
       const fit = F.roomFit(out.m), trang = Object.entries(fit).filter(([n, q]) => (q.status === "trang" || q.status === "smal") && (!r || n === r.navn));
       return { m: out.m, tekst: `${r ? r.navn : "Huset"} er indrettet${op.stil && F.STILE[op.stil] ? " i " + F.STILE[op.stil].navn.toLowerCase() : ""} med ${out.antal} nye ting.${trang.length ? " " + trang.slice(0, 2).map(([n, q]) => `${n}: ${q.tekst.toLowerCase()}`).join(". ") + "." : " Der er god plads omkring møblerne."}` };
@@ -449,7 +452,7 @@ export function looksLikeEdit(text, m) {
   const names = [...new Set((m.labels || []).map((l) => String(l.text || "").toLowerCase()).filter((n) => n.length > 2))];
   if (SKUR_RE.test(t) && names.some((n) => t.includes(n))) return true;   // "depotet er et skur", "stue/alrum er ikke en del af huset"
   if (lignerVaeg(t, names)) return true;
-  const thing = /tagetage|1½|karnap|hjørnet mod|buet|del af huset|del af boligen|gulv|klinker|fliser|parket|sildeben|planker|vægfarve|dansk design|nordisk stil|indret|grunden|skel|udhus|skur|garage|carport|anneks|spejlvend|væg|vindue|dør|taget|tagtype|sadeltag|valmtag|fladt tag|etage|udestue|tilbygning|terrasse|indkørsel|trappe|møbl|sofa|seng|skab|reol|kommode|skuffem|køkkenrække|køkkenø|vinkelkøkken|vaskem|brændeovn|pejseovn|højbed|plantekasse|natbord|tv-møbel|tv-bord|bænk|skænk|spisebord|skrivebord|badekar|bruser|bredere|smallere|større|mindre|rummet|på tegningen|i tegningen/i.test(t) || names.some((n) => t.includes(n) || t.includes(n.replace(/e$/, "")));
+  const thing = /tagetage|1½|karnap|hjørnet mod|buet|del af huset|del af boligen|gulv|klinker|fliser|parket|sildeben|planker|vægfarve|dansk design|nordisk|japandi|trold ?t[eæ]?[kg]t?|lameller|loftet|sommerhusstil|rumdeler|indret|grunden|skel|udhus|skur|garage|carport|anneks|spejlvend|væg|vindue|dør|taget|tagtype|sadeltag|valmtag|fladt tag|etage|udestue|tilbygning|terrasse|indkørsel|trappe|møbl|sofa|seng|skab|reol|kommode|skuffem|køkkenrække|køkkenø|vinkelkøkken|vaskem|brændeovn|pejseovn|højbed|plantekasse|natbord|tv-møbel|tv-bord|bænk|skænk|spisebord|skrivebord|badekar|bruser|bredere|smallere|større|mindre|rummet|på tegningen|i tegningen/i.test(t) || names.some((n) => t.includes(n) || t.includes(n.replace(/e$/, "")));
   return verb && thing;
 }
 /** Ret tegningen ud fra en sætning: AI'en oversætter til små ændringer, som udføres her. Returnerer { m, changed, tekst }. */
@@ -465,6 +468,8 @@ export async function editWithAI(generate, m, text) {
   // "sæt et skab på 120 cm med 3 låger ind i entréen" – komponenter med valgbare mål
   try { const S = await import("./skraa-ord.js"), r = S.skraaFraTekst(text, m); if (r) return r; } catch (e) { console.warn("skrå:", e); }
   try { const K = await import("./komponent-ord.js"), r = K.udfoerKomponent(text, m); if (r) return r; } catch (e) { console.warn("komponent:", e); }
+  // "lav et kontor i stuen", "del stuen i to", "læg køkken og stue sammen"
+  try { const D = await import("./del-rum.js"), r = D.rumOrd(text, m); if (r) return r; } catch (e) { console.warn("ruminddeling:", e); }
   const lokale = STRUKTUR.test(text) ? [] : F.finishOps(text, m);
   if (lokale.length) { const o = applyOps(m, lokale); if (o.changed) return { m: o.m, changed: true, tekst: [...o.gjort.map((t) => "✓ " + t), ...o.fejl.map((t) => "⚠️ " + t)].join("\n") }; }
   // Tilbygning, garage, facade og engelske sætninger forstås også uden AI
