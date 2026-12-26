@@ -1,5 +1,5 @@
 // Omgivelser i 3D: hvad står der om huset, og hvordan ser det ud? Gemmes i tegningen som
-// m.omg = { v: have|luft|frit, grund: true = kun grunden, stil: virkelig|model|streg, under, traer, ting: [{ id, t, x, y, r, s, w?, d? }] } (mm, grader, y op = nord).
+// m.omg = { v: have|luft|frit, grund: true = kun grunden, stil: virkelig|model|streg, under, traer, naboer, ting: [{ id, t, x, y, r, s, w?, d? }] } (mm, grader, y op = nord).
 // Rene funktioner (ingen DOM) – testes i node.
 import { houseBox } from "./site-elements.js";
 
@@ -14,13 +14,13 @@ export const TING = {
 };
 export const SKABELONER = { have: "Have", skov: "Skov", mark: "Mark", villavej: "Villavej", by: "By", kyst: "Kyst" };
 export const MAX_TING = 160;
-const STD = { v: "have", grund: false, stil: "virkelig", under: "graes", traer: true };
+const STD = { v: "have", grund: false, stil: "virkelig", under: "graes", traer: true, naboer: true };
 const uid = () => Math.random().toString(36).slice(2, 8);
 
 /** Valgene med standard, hvor intet er valgt. Ukendte værdier falder tilbage. */
 export function omgOf(m) {
   const o = m?.omg || {};
-  return { v: STEDER[o.v] ? o.v : STD.v, grund: !!o.grund, stil: STILE[o.stil] ? o.stil : STD.stil, under: UNDER[o.under] ? o.under : STD.under, traer: o.traer !== false, ting: (Array.isArray(o.ting) ? o.ting : []).filter((t) => TING[t?.t] && Number.isFinite(t.x) && Number.isFinite(t.y)).slice(0, MAX_TING) };
+  return { v: STEDER[o.v] ? o.v : STD.v, grund: !!o.grund, stil: STILE[o.stil] ? o.stil : STD.stil, under: UNDER[o.under] ? o.under : STD.under, traer: o.traer !== false, naboer: o.naboer !== false, ting: (Array.isArray(o.ting) ? o.ting : []).filter((t) => TING[t?.t] && Number.isFinite(t.x) && Number.isFinite(t.y)).slice(0, MAX_TING) };
 }
 export const saetOmg = (m, patch) => ({ ...m, omg: { ...omgOf(m), ...patch } });
 /** Nøglen til "skal 3D bygges om?": ting i omgivelserne flyttes uden at bygge huset igen. */
