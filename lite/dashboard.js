@@ -40,7 +40,7 @@ import { cardTarget, openCardPage } from "./card-page.js";
 import { DETAIL, mountDetail } from "./widget-detail.js";
 import { haptic } from "./native.js";
 import { panelLayout } from "./command.js";
-import { mountDayHome } from "./day-ui.js";
+import { askHere, mountDayHome, Talk } from "./day-ui.js";
 import { runningVersion } from "./update.js";
 import { LIB } from "./widget-lib.js";
 import { HEIGHTS, defaultSize } from "./dash-layout.js";
@@ -115,6 +115,7 @@ export function headline(d, name, hour) {
 /** Faste kort uden indhold skjules, indtil der er noget i dem (vises stadig i redigering). Ren funktion. */
 /** På forsiden viser kontrolcenteret allerede agenterne – så står kortet "Agenter" ikke to gange. */
 function shownInControl(key) {
+  if (key === "kpis" && host?.id === "dashHome" && !editing && state.settings.kcHome === false) return true;   // tallene står ved kernen
   if (key !== "agents" || host?.id !== "dashHome" || state.settings.kcHome === false) return false;
   return panelLayout(state.settings.kcLayout?.[dashOwner()]).shown.includes("agents");
 }
@@ -275,7 +276,8 @@ export function renderDashboard(mount, { go }) {
           </div>
         </section>` : `<section class="rx" id="rxHome" aria-label="Din dag">
       <div class="rx-top"><h1>${esc(h.lead.replace(/\.$/, ""))}</h1><span>${esc(date)}</span><button type="button" class="rx-edit" data-editdash>Tilpas</button></div>
-      <div class="rx-stage"><div data-rx="ring"></div><div class="rx-orb" id="dashHud"></div></div>
+      <div class="ck-left"><div class="ck-hud"><div class="ck-side" data-ck="l"></div><div class="rx-stage"><div data-rx="ring"></div><div class="rx-orb" id="dashHud"></div></div><div class="ck-side" data-ck="r"></div></div>
+        <button type="button" class="ck-say" data-ck="say"></button><div id="rxTalk"></div></div>
       <div data-rx="body"></div>
       <form class="cmdbar" id="cmdbar" role="search">
         ${icon("search", "ic cmd-ic")}
@@ -517,6 +519,7 @@ function wire(l) {
     if (/hologram|i 3d|vis (huset|tegningen|bygningen)/i.test(text)) { inp.value = ""; return import("./holo-cad.js").then((Hc) => Hc.openHologram()); }
     const ask = widgetAsk(text);
     if (ask) { inp.value = ""; await runWidgetAsk(ask, { go: nav }); return redraw(); }
+    if ($("#rxHome") && Talk.send) { inp.value = ""; inp.blur(); return askHere(text, { go: nav }); }   // svaret kommer lige her ved kernen
     nav("chat");
     setTimeout(() => { const i = $("#input"); if (!i) return; i.value = text; i.dispatchEvent(new Event("input")); document.getElementById("composer")?.requestSubmit(); }, 150);
   });
@@ -1007,7 +1010,7 @@ function startHud() {
   const plain = el.classList.contains("rx-orb");
   let rings = plain ? [] : hudRings(state);
   const mount = mountOrb;
-  hud = mount(el, { rings, mode: Pulse.pulse.state, onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, onHold: () => nav?.("voice") });
+  hud = mount(el, { rings, mode: Pulse.pulse.state, onPulse: Pulse.onPulse, getPulse: () => Pulse.pulse, onHold: () => nav?.("voice"), onTap: plain ? () => (Talk.tap ? Talk.tap() : nav?.("voice")) : null });
   legend(rings);
   _sbOff?.(); _sbOff = Pulse.onPulse(() => { if (!$("#sysbar")) { _sbOff?.(); _sbOff = null; return; } sysbar(); });
   sysbar();
