@@ -4,7 +4,7 @@ import { floorsOf, plateSolids, stacked, wallBoxes, wallGeom, DECK } from "./cad
 import { outwardSign } from "./cad-build.js";
 import { detectRooms } from "./cad-plan.js";
 import { CATALOG } from "./cad-items.js";
-import { coverOf, designOf, DOORS, facadeOf, FRAME_COLORS } from "./design.js";
+import { coverOf, designOf, DOORS, facadeOf, rammeFarve } from "./design.js";
 import { finishOf, GULVE, numbered, palOf, wallSkins } from "./finishes.js";
 import { grundTing, skjult, trapper } from "./foto-grund.js";
 import { cut, deckPlates, itemsOn, levelView, stairHoles } from "./levels.js";
@@ -24,7 +24,7 @@ const bar = (a, b, t, z0, z1, off = 0) => { const L = Math.hypot(b[0] - a[0], b[
 /** Scenen i meter: { dele: [{ mat, v, f }], mat: { navn: {...} }, lamper, kameraer, hus, baelte }. */
 export async function fotoScene(m0, { billeder = ["gade", "have", "aften", "stue"], vejr = "klart", egen = null } = {}) {
   if (!m0?.walls?.length) throw new Error("Der er ingen tegning endnu – tegn eller beskriv et hus først");
-  const m = stacked(m0), H = m0.wallHeight || 2600, D = designOf(m0), F = facadeOf(m0), C = coverOf(m0), ramme = FRAME_COLORS[D.window.color]?.color || "#f4f4f2", G = {}, mat = {}, lamper = [], portaler = [];
+  const m = stacked(m0), H = m0.wallHeight || 2600, D = designOf(m0), F = facadeOf(m0), C = coverOf(m0), ramme = rammeFarve(m0), G = {}, mat = {}, lamper = [], portaler = [];
   const M = (navn, o) => { mat[navn] ??= o; return navn; }, add = (navn, s) => { const g = (G[navn] ||= { mat: navn, v: [], f: [] }), n = g.v.length / 3; for (const p of s.pts) g.v.push(r4(p[0] / 1000), r4(p[1] / 1000), r4(p[2] / 1000)); for (const f of s.faces) g.f.push(f.map((i) => i + n)); };
   const fac = M("facade", { art: F.pattern, farve: F.color, fuge: F.joint || F.line }), tag = M("tag", { art: C.pattern, farve: C.color }), hvid = M("maling_hvid", { art: "maling", farve: "#f4f2ed" }), kar = M("karm", { art: "lak", farve: ramme }), stern = M("stern", { art: "lak", farve: /Træ/.test(F.group) ? F.color : "#ece9e2" }), glas = M("glas", { art: "glas" }), sok = M("sokkel", { art: "beton", farve: "#8f8f8b" }), doer = M("doer", { art: "lak", farve: "#3a3f42" }), port = M("port", { art: "port", farve: "#4a4d50" });
   const ext = (m.walls || []).filter((w) => w.type !== "int" || w.facade), int = (m.walls || []).filter((w) => w.type === "int" && !w.facade);

@@ -7,6 +7,7 @@ import { buildSummary, outwardSign } from "./cad-build.js";
 import { facadeProSVG, detectRooms } from "./cad-plan.js";
 import { axesOf, openingSchedule } from "./cad-annot.js";
 import { levelName, levelView } from "./levels.js";
+import { beskriv, harPro } from "./design-pro.js";
 import { coverOf, designOf, DOORS, facadeOf, FRAME_COLORS, FRAMES, GLASS, windowPanes, WINDOWS, windowU } from "./design.js";
 import { erInde } from "./objekt.js";
 
@@ -45,7 +46,7 @@ export function facadeProjekt(m, side, { mst = 50 } = {}) {
   for (const o of O) if (o.kode) P.push(`<rect x="${n0(o.u - fs * 1.5)}" y="${n0(-(o.z0 + o.h * 0.5) - fs * 0.85)}" width="${n0(fs * 3)}" height="${n0(fs * 1.7)}" rx="${n0(fs * 0.25)}" fill="#fff" stroke="${o.dor ? "#8a5a00" : BLAA}" stroke-width="${sw}"/>`, TX(o.u, -(o.z0 + o.h * 0.5) + fs * 0.38, o.kode, fs * 1.05, { a: "middle", b: 1, f: o.dor ? "#8a5a00" : BLAA }));
   const D = designOf(m), noter = [], punkt = [], not = (tekst, x, z) => { noter.push(tekst); if (x != null) punkt.push([noter.length, x, z]); };
   const fri = (z) => { const B = O.filter((o) => o.z0 - 100 < z && o.z1 + 100 > z).flatMap((o) => [[o.u - o.w / 2, o.u + o.w / 2]]).sort((p, q) => p[0] - q[0]); let c = 200, best = [200, 200]; for (const [x, y] of [...B, [W - 200, W]]) { if (x - c > best[1] - best[0]) best = [c, x]; c = Math.max(c, y); } return (best[0] + best[1]) / 2; }, zf = Math.min(H * 0.35, 900);
-  const flad = !m.roof?.type || m.roof.type === "flat"; not(`Facade: ${facadeOf(m)?.navn || "–"}`, fri(zf), zf); if (!m.roof?.ingen) not(`Tag: ${coverOf(m)?.navn || "–"}${flad ? ", fladt" : `, hældning ${cm(m.roof.pitch ?? 30)}°`}, udhæng ${oh} mm`, W * 0.32, top - H > 600 && meta?.[0] ? H + (top - H) * 0.62 : top - 60);
+  const flad = !m.roof?.type || m.roof.type === "flat"; not(`Facade: ${harPro(m) ? beskriv(m) : facadeOf(m)?.navn || "–"}`, fri(zf), zf); if (!m.roof?.ingen) not(`Tag: ${coverOf(m)?.navn || "–"}${flad ? ", fladt" : `, hældning ${cm(m.roof.pitch ?? 30)}°`}, udhæng ${oh} mm`, W * 0.32, top - H > 600 && meta?.[0] ? H + (top - H) * 0.62 : top - 60);
   const v = O.find((o) => !o.dor); if (v) not(`Vinduer: ${FRAMES[D.window.frame]?.navn || ""}, ${(FRAME_COLORS[D.window.color]?.navn || "").toLowerCase()}, ${GLASS[D.window.glass]?.navn || ""}. U ${cm(windowU(m))} W/m²K. Mål er murhul`); if (O.some((o) => o.dor)) not(`Døre: se vindues- og dørtyper`); not("Sokkel: overkant 0,300 m over terræn ved facaden", W * 0.12, 0); if (!flad) not("Tagrende og nedløb ført til brønd");
   for (const [i, x, z] of punkt) P.push(`<circle cx="${n0(x)}" cy="${n0(-z)}" r="${n0(fs * 1.05)}" fill="${K}"/>`, TX(x, -z + fs * 0.4, i, fs * 1.1, { a: "middle", b: 1, f: "#fff" }));
   // Målkæder under facaden: åbninger, moduler, i alt
