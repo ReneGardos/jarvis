@@ -3,7 +3,7 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
-  { id: 14, v: "v411", title: "Teknik: tag et billede, og forstå tingen", text: "Jarvis genkender maskiner, apparater og dele, finder manualen, forklarer hvordan det virker, og hjælper med at finde fejlen. Det, den lærer, husker den til næste gang.", go: "teknik" },
+  { id: 14, v: "v412", title: "Teknik: tag et billede, og forstå tingen", text: "Jarvis genkender maskiner, apparater og dele, finder manualen, forklarer hvordan det virker, og hjælper med at finde fejlen. Det, den lærer, husker den til næste gang.", go: "teknik" },
   { id: 13, v: "v397", title: "SUCCESS MARKETING", text: "Et AI-marketingbureau med 15 medarbejdere: kampagner, opslag, SEO, leads, mails og annoncer for hver af dine virksomheder. Intet går ud af huset uden dit ja, medmindre du frigiver det.", go: "marketing" },
   { id: 12, v: "v311", title: "Nyt udseende: Studio", text: "Hele appen er blevet roligere og tydeligere. Vil du have det gamle udseende, så vælg Holo under Indstillinger → Udseende.", go: "more" },
   { id: 11, v: "v310", title: "Ny Tegning", text: "Bedre plads til tegningen (tryk ⤢ for fuld skærm), værktøjerne er samlet i seks grupper, og Design foregår direkte på huset i 3D.", go: "tegning" },
