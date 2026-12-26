@@ -100,6 +100,14 @@ function surfaceZ(p, x, y, base, tanP, oh) {
   const ridge = base + tanP * (half + oh), dist = Math.abs((p.axis === "x" ? y : x) - c);
   return ridge - tanP * dist;
 }
+/** Hvor langt inde rygningen slutter på et valmtag, målt fra tagfoden i gavlenden (samme mål som i buildRoof). */
+const valmInd = (p, oh) => { const X = p.axis === "x", l = (X ? p.w : p.d) + 2 * oh; return Math.max(1, Math.min((X ? p.d : p.w) / 2 + oh, l / 2 - 1)); };
+/** Valmens flade i de ender, der ikke støder op til en anden del – ellers Infinity. */
+function valmZ(p, x, y, base, tanP, oh) {
+  if (p.kind !== "hip") return Infinity; const X = p.axis === "x", ind = valmInd(p, oh), stig = (tanP * ((X ? p.d : p.w) / 2 + oh)) / ind; let z = Infinity;
+  for (const [sd, s] of X ? [["x0", x - p.x0 + oh], ["x1", p.x1 + oh - x]] : [["y0", y - p.y0 + oh], ["y1", p.y1 + oh - y]]) if (!p.joins?.[sd] && !p.mur?.[sd]) z = Math.min(z, base + stig * s);
+  return z;
+}
 const MONO_TAN = Math.tan((12 * Math.PI) / 180);
 function monoZ(p, x, y, base, tanP, oh) {
   // høj side mod den side, delen hænger fast på (lowSide er modsat); for hovedtag: høj mod +akse
@@ -226,8 +234,9 @@ export function slabRects(m) { const pl = roofPlan(m); if (pl?.fri) return strim
 export function tagTop(m) {
   const M = roofModels(m).map((x) => ({ x, p: roofPlan(x), tv: roofThickness(x).v })).filter((q) => q.p); if (!M.length) return null;
   const D = M.flatMap((q) => q.p.parts), linjer = (a, b) => [...new Set(D.flatMap((p) => [p[a], p[b], (p[a] + p[b]) / 2]))];
+  const valm = (k) => M.flatMap((q) => { const oh = roofOH(q.x); return q.p.parts.filter((p) => p.kind === "hip" && p.axis === k).flatMap((p) => { const i = valmInd(p, oh) - oh; return k === "x" ? [p.x0 + i, p.x1 - i] : [p.y0 + i, p.y1 - i]; }); });   // rygningens ender på valmtage
   const fp = (i) => M.flatMap((q) => (q.p.fri ? q.p.fri.flader.flatMap((f) => f.pts.map((p) => p[i])) : []));   // rygningens ender, når væggene er skrå
-  return { dele: M.some((q) => q.p.fri) ? Math.max(2, D.length) : D.length, xs: [...new Set([...linjer("x0", "x1"), ...fp(0)])], ys: [...new Set([...linjer("y0", "y1"), ...fp(1)])], z: (x, y) => { let best = null; for (const q of M) { const z = roofHeightAt(q.x, q.p, x, y); if (z != null && (best == null || z + q.tv > best)) best = z + q.tv; } return best; } };
+  return { dele: M.some((q) => q.p.fri) ? Math.max(2, D.length) : D.length, xs: [...new Set([...linjer("x0", "x1"), ...valm("x"), ...fp(0)])], ys: [...new Set([...linjer("y0", "y1"), ...valm("y"), ...fp(1)])], z: (x, y) => { let best = null; for (const q of M) { const z = roofHeightAt(q.x, q.p, x, y); if (z != null && (best == null || z + q.tv > best)) best = z + q.tv; } return best; } };
 }
 /** Tagets højde i et punkt (mm) – højeste tagflade over punktet, eller null hvis intet tag dækker. Bruges af snit. */
 export function roofHeightAt(m, plan, x, y, kun = null) {
@@ -241,7 +250,7 @@ export function roofHeightAt(m, plan, x, y, kun = null) {
     for (const [sd, j] of Object.entries(p.joins)) if (j.to < p.i) { if (sd === "x0") ext.x0 = p.x0 - half; if (sd === "x1") ext.x1 = p.x1 + half; if (sd === "y0") ext.y0 = p.y0 - half; if (sd === "y1") ext.y1 = p.y1 + half; }
     for (const sd of Object.keys(p.mur || {})) ext[sd] = p[sd];
     if (x < ext.x0 || x > ext.x1 || y < ext.y0 || y > ext.y1) continue;
-    const pb = partBase(m, p), z = p.kind === "flat" ? pb : surfaceZ(p, x, y, pb, tanP, OH);
+    const pb = partBase(m, p), z = p.kind === "flat" ? pb : Math.min(surfaceZ(p, x, y, pb, tanP, OH), valmZ(p, x, y, pb, tanP, OH));
     if (z >= pb - 1 && (best == null || z > best)) best = z;
   }
   return best;
