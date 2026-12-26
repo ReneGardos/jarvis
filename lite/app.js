@@ -359,7 +359,7 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["dag", "bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "marketing", "lab", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "telefon", "intel", "teknik", "images", "enheder"];
+const VIEW_TOOLS = ["dag", "bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "marketing", "lab", "labny", "labskitse", "labstyrke", "labopt", "labtegn", "labregn", "labmat", "labhold", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "telefon", "intel", "teknik", "images", "enheder"];
 const OWNER_ONLY = ["more", "users", "bills", "company"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
@@ -382,9 +382,12 @@ export const ASK_TOOLS = { venter: "Hvad venter på mig", leads: "Find kunder: "
   dokument: "Lav et dokument: ", forretningsplan: "Lav en forretningsplan for: ", byggesag: "Lav en byggesag for adressen: ",
   lovopslag: "Hvad siger loven om: ", aftaletjek: "Gennemgå aftalen (vedhæft den med +): ", klagebrev: "Skriv en klage til: ", minesager: "Vis mine juridiske sager",
   skycomputer: "Brug skycomputeren til at: ", hjemmet: "Vis hjemmet: kameraer, døre og alarm" };
+const LAB_IND = { labny: "ny", labskitse: "skitse", labstyrke: "styrke", labopt: "optimer", labtegn: "tegninger", labregn: "regnelab", labmat: "materialer", labhold: "leder" };
 function openTool(id) {
   // Teknik har sin egen del i menuen: tre indgange til samme side
   if (/^teknik(fejl|viden)?$/.test(id)) return import("./teknik-ui.js").then((Tk) => { Tk.openTeknik("home", 0, id.slice(6)); go("teknik"); });
+  // Jarvis Labs har sin egen del i menuen: flere indgange til samme afdeling
+  if (LAB_IND[id]) { go._lab = { sek: LAB_IND[id] }; return go("lab"); }
   const sa = serverAccess(id);   // logget ind: ejerens valg for brugeren afgør
   if (sa === false) return toast("Du har ikke adgang til denne del. Spørg ejeren.");
   if (ASK_TOOLS[id]) { if (sa === undefined && !canTool(id)) return toast("Du har ikke adgang til denne funktion"); document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: ASK_TOOLS[id] })); return; }
@@ -640,8 +643,8 @@ const genOpts = (bot, { onToken, onThink, max_tokens = 4096 }) => ({
 /** Et rum, en lejlighed eller en lille bygning ud fra en sætning → et nyt projekt i Tegning. Den tegning, man havde åben, ligger stadig under Projekter. */
 /** "Design en gearkasse på 3 kW" → Engineering Lab. Giver svaret til samtalen, eller null, hvis det ikke er en opgave til laboratoriet. */
 export function tilLab(text) {
-  const v = vilLab(text); if (!v || serverAccess("lab") === false) return null; go._lab = { ...v, tekst: text }; if (v.aabn) return { tekst: "Engineering Lab er åbent." };
-  const m = manglerNavne(v.type, v.param); return { tekst: m.length ? `Jeg har åbnet Engineering Lab. Jeg mangler ${m.join(", ").replace(/, ([^,]*)$/, " og $1")} – felterne er udfyldt med et forslag, du kan rette.` : "Jeg har konstrueret den i Engineering Lab med 3D-model, tegninger, beregninger og stykliste. Tallene er foreløbige og skal kontrolleres af en fagperson, før noget bygges." };
+  const v = vilLab(text); if (!v || serverAccess("lab") === false) return null; go._lab = { ...v, tekst: text }; if (v.aabn) return { tekst: "Jarvis Labs er åbent." };
+  const m = manglerNavne(v.type, v.param); return { tekst: m.length ? `Jeg har åbnet Jarvis Labs. Jeg mangler ${m.join(", ").replace(/, ([^,]*)$/, " og $1")} – felterne er udfyldt med et forslag, du kan rette.` : "Jeg har konstrueret den i Jarvis Labs med 3D-model, tegninger, beregninger og stykliste. Tallene er foreløbige og skal kontrolleres af en fagperson, før noget bygges." };
 }
 export async function tegnObjekt(text) {
   const r = await objektFraTekst(text); if (!r) throw new Error("Det forstod jeg ikke som noget, der skal tegnes.");
