@@ -237,6 +237,22 @@ export function programToModel(prog) {
   };
 }
 
+/**
+ * Rumprogram → hus til Tegning. programToModel regner med y nedad (nord øverst på papiret); i Tegning går y opad. Uden at vende den lå stue og terrasse mod nord.
+ * plan.vendt fortæller planSVG, at den skal vende tilbage.
+ */
+export const husModel = (prog) => vendNS(programToModel(prog));
+/** Byt nord og syd om. Vægge, tekster, møbler og rum følger med; dørene slår stadig ind i samme rum. */
+export function vendNS(m) {
+  const D = m.plan?.D ?? Math.max(...m.walls.flatMap((w) => [w.y1, w.y2])), Y = (y) => D - y;
+  return { ...m, walls: m.walls.map((w) => { const l = Math.hypot(w.x2 - w.x1, w.y2 - w.y1); return { ...w, x1: w.x2, y1: Y(w.y2), x2: w.x1, y2: Y(w.y1), openings: (w.openings || []).map((o) => ({ ...o, pos: Math.round(l - o.pos), ...(o.into ? { into: [o.into[0], -o.into[1] || 0] } : {}) })).sort((a, b) => a.pos - b.pos) }; })   /* væggen løber den anden vej, så dørene stadig slår ind i rummet */, labels: (m.labels || []).map((l) => ({ ...l, y: Y(l.y) })), items: m.items?.map((t) => ({ ...t, y: Y(t.y), rot: (540 - (t.rot || 0)) % 360 })) ?? m.items, rooms: (m.rooms || []).map((r) => (r.d != null ? { ...r, y: D - r.y - r.d } : r)), plan: m.plan ? { ...m.plan, vendt: !m.plan.vendt } : m.plan };
+}
+
+/** Tegn et ændret rumprogram, så huset vender samme vej som før (også huse, der er tegnet, før stuen kom mod syd). */
+export function husSomFoer(prog, foer) {
+  const L = foer?.labels || [], op = L.filter((l) => /stue|alrum|køkken/i.test(l.text || "")), mid = (q) => q.reduce((s, l) => s + l.y, 0) / q.length, raa = op.length && op.length < L.length && mid(op) > mid(L) + 300; return raa ? programToModel(prog) : husModel(prog);
+}
+
 /** Programmet uden interne felter – gemmes i modellen så rummene kan rettes bagefter. */
 export function leanProgram(prog) {
   const p = prog._norm ? prog : normalizeProgram(prog);
@@ -322,6 +338,7 @@ function furniture(r, doorSide) {
 
 /** Hele plantegningen som SVG (mål i mm; skaleres frit). opts.compact = til chatten. */
 export function planSVG(m, opts = {}) {
+  if (m.plan?.vendt) m = vendNS(m);   // her tegnes med y nedad
   const L = m.plan?.L || Math.max(...m.walls.map((w) => Math.max(w.x1, w.x2))), D = m.plan?.D || Math.max(...m.walls.map((w) => Math.max(w.y1, w.y2)));
   const M = 2200, vbW = L + 2 * M, vbH = D + 2 * M + 1000;
   const out = [];

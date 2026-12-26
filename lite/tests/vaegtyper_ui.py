@@ -66,7 +66,7 @@ async def run(browser, navn, w, h, touch):
     await page.evaluate("document.querySelector(\".ws-modes [data-mode='3d']\").click()"); await page.wait_for_selector("#view3d canvas", timeout=30000); await page.wait_for_timeout(1500); await shot("10-3d")
     await page.evaluate("document.querySelector(\".ws-modes [data-mode='plan']\").click()"); await page.wait_for_timeout(600); await shot("11-plan")
     # 7. Byggetegninger: skriv det, se alle sider, hent PDF og DXF
-    await page.evaluate("""async () => { document.querySelector('#cadPrompt').value = 'vis huset i 2D fra alle sider'; document.querySelector('#cadAsk').requestSubmit(); }"""); await page.wait_for_selector(".as-g figure"); assert await page.locator(".as-g:not(.as-d) figure").count() == 8; await shot("12-sider")
+    await page.evaluate("""async () => { document.querySelector('#cadPrompt').value = 'vis huset i 2D fra alle sider'; document.querySelector('#cadAsk').requestSubmit(); }"""); await page.wait_for_selector(".as-g figure"); assert await page.locator(".as-g:not(.as-d):not(.as-f) figure").count() == 8; await shot("12-sider")
     assert await page.evaluate("(() => { const p = document.querySelector(\".cad-pane[data-p='sider']\"); return p.scrollWidth - p.clientWidth; })()") <= 1; t = await page.locator(".as-g").first.inner_html(); assert "NaN" not in t and "Murkrone" in t; assert await page.locator(".as-t li").count() > 6
     for sel, ende in (("[data-alle]", ".pdf"), ("[data-dxf]", ".dxf"), ("[data-pdf='1']", ".pdf")):
         async with page.expect_download(timeout=60000) as dl: await press(".cad-pane[data-p=sider] " + sel)
@@ -75,6 +75,7 @@ async def run(browser, navn, w, h, touch):
     await press("[data-vis='1']"); await page.wait_for_timeout(500); await shot("13-stor")
     # 8. Samlinger i 1:5 og kontrol mod BR18: smalle døre findes og rettes med ét tryk
     await page.keyboard.press("Escape"); await page.evaluate("document.querySelector('.cad-viewer, .viewer-ov, .ov')?.querySelector('button[aria-label*=\"Luk\"]')?.click()"); await page.wait_for_timeout(300)
+    assert await page.locator(".as-f figure").count() == 5; assert "NaN" not in await page.locator(".as-f").inner_html()
     assert await page.locator(".as-d figure").count() >= 9; assert "NaN" not in await page.locator(".as-d").inner_html()
     await page.evaluate("""async () => { const c = await import('./core.js'), a = await import('./app.js'); for (const w of c.state.settings.cadModel.walls) for (const o of w.openings || []) if (o.type === 'door' && w.type === 'int' && !o.open) o.width = 750; a.go('chat'); await new Promise(r => setTimeout(r, 200)); a.go('tegning'); }"""); await page.wait_for_selector(".pe-toolbar, .as-g", state="attached"); await page.wait_for_timeout(800)
     await page.evaluate("document.querySelector(\".ws-sub [data-pane='sider']\").click()"); await page.wait_for_selector("[data-ret]"); foer = await page.locator("#asBr18 > ul li").count(); await press("[data-ret]"); await page.wait_for_timeout(1500); assert await page.locator("#asBr18 > ul li").count() < foer

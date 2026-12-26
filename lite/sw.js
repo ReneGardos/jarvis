@@ -63,7 +63,7 @@ self.addEventListener("fetch", (e) => {
 });
 
 // Flere filer til SHELL. Egen linje langt fra CACHE, så to ændringer på samme tid ikke støder sammen om én lang linje.
-const SHELL_MERE = ["day.js", "day-ui.js", "vaegtyper.js", "vaegtype-ret.js", "vaegtype-ui.js", "alle-sider.js", "projekttegning.js", "omgivelser.js", "omgivelser-3d.js", "omgivelser-ui.js", "komponent-stykliste.js", "stykliste-ui.js", "detaljer.js", "br18-tjek.js"];
+const SHELL_MERE = ["day.js", "day-ui.js", "vaegtyper.js", "vaegtype-ret.js", "vaegtype-ui.js", "alle-sider.js", "projekttegning.js", "omgivelser.js", "omgivelser-3d.js", "omgivelser-ui.js", "komponent-stykliste.js", "stykliste-ui.js", "detaljer.js", "br18-tjek.js", "planer.js"];
 
 // ---------------- Notifikationer (Web Push) ----------------
 self.addEventListener("push", (e) => {
