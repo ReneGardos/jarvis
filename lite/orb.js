@@ -1,5 +1,6 @@
-// Jarvis' kerne: en rund sky af mange små partikler, der drejer roligt i et naturligt flow og pulserer,
-// når der tales. Lever med Jarvis' puls (stemmens lydstyrke, tænker, svarer). Partiklerne kan glide over
+// Jarvis' kerne: en linse. En glaskugle med blænderinge i flere dybder, en lysende kerne og fint støv på overfladen.
+// Hver del har en grund: ringene åbner sig, når Jarvis lytter, løber hurtigere, når den tænker, og kernen sender
+// bølger ud, når den taler. Farven følger dagen (--rx) eller tilstanden. Lever med Jarvis' puls (stemmens lydstyrke, tænker, svarer). Partiklerne kan glide over
 // i andre former (setShape), så kernen kan forme sig efter den side, man er på.
 // Samme API som de tidligere kerner: { setMode, setRings, setShape, wave, destroy }.
 
@@ -75,8 +76,8 @@ export function mountOrb(el, { rings = [], mode = "idle", onPulse = null, getPul
   canvas.setAttribute("aria-label", "Jarvis' kerne");
   el.appendChild(canvas);
   const ctx = canvas.getContext("2d");
-  const css = () => { const g = getComputedStyle(document.documentElement); const v = (k, d) => g.getPropertyValue(k).trim() || d;
-    return { accent: v("--accent", "#4fc3ff"), accent2: v("--accent2", "#9678ff"), warn: v("--warn", "#e7b85c"), ok: v("--ok", "#4fd1a1"), bad: v("--bad", "#f06b7e"), ice: v("--core-ice", "#dcf5ff") }; };
+  const css = () => { const g = getComputedStyle(el.isConnected ? el : document.documentElement); const v = (k, d) => g.getPropertyValue(k).trim() || d;
+    return { accent: v("--accent", "#4fc3ff"), accent2: v("--accent2", "#9678ff"), rx: v("--rx", ""), warn: v("--warn", "#e7b85c"), ok: v("--ok", "#4fd1a1"), bad: v("--bad", "#f06b7e"), ice: v("--core-ice", "#dcf5ff") }; };
   let C = css(), RGB = {};
   const rgb = (k) => RGB[k] || (RGB[k] = toRgb(C[k] || C.accent));
   const reduce = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -86,6 +87,7 @@ export function mountOrb(el, { rings = [], mode = "idle", onPulse = null, getPul
   const seed = Array.from({ length: N }, (_, i) => ({ ph: (i * 2.399963) % TAU, sz: 0.6 + ((i * 0.7548777) % 1) * 1.1, tw: (i * 0.618034) % 1 }));
   let cur = spherePoints(N).map((p) => p.slice()), target = shapePoints(shape, N), curShape = shape;
   let state = mode, st = orbStyle(state), glow = st.glow, spin = st.spin, amp = 0, rot = 0, waves = [];
+  let iris = 0, tc = null;
   let raf = 0, visible = true, last = performance.now(), t0 = last, S = 0, flat = shape === "sphere" || shape === "ring" ? 0 : 1;
 
   const size = () => {
@@ -108,33 +110,40 @@ export function mountOrb(el, { rings = [], mode = "idle", onPulse = null, getPul
     flat += ((curShape === "sphere" || curShape === "ring" ? 0 : 1) - flat) * Math.min(1, dt * 2);
     const ry = rot * (1 - flat) + Math.sin(t * 0.5) * 0.35 * flat, rx = (0.35 + Math.sin(t * 0.23) * 0.18) * (1 - flat) + Math.sin(t * 0.37) * 0.12 * flat, rz = Math.sin(t * 0.17) * 0.08;
     const cy_ = Math.cos(ry), sy_ = Math.sin(ry), cx_ = Math.cos(rx), sx_ = Math.sin(rx), cz_ = Math.cos(rz), sz_ = Math.sin(rz);
-    const cx = S / 2, cy = S / 2, R = S * 0.33;
+    const cx = S / 2, cy = S / 2, lens = 1 - flat, RL = S * 0.37, R = S * 0.33 + (RL * 0.97 - S * 0.33) * lens;
     const breathe = 1 + Math.sin(t * 1.4) * 0.015;
     ctx.clearRect(0, 0, S, S);
-    // blød glød i midten, større når der tales
-    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * (1.25 + amp * 0.5));
-    const A = rgb(st.tone);
-    g.addColorStop(0, `rgba(${A},${(0.32 + amp * 0.35) * glow})`); g.addColorStop(0.5, `rgba(${A},${0.1 * glow})`); g.addColorStop(1, `rgba(${A},0)`);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
+    // farven glider blødt mod dagens eller tilstandens tone
+    const want = rgb(state === "idle" && C.rx ? "rx" : st.tone).split(",").map(Number);
+    tc = tc ? tc.map((v, i) => v + (want[i] - v) * Math.min(1, dt * 4)) : want;
+    const A = tc.map(Math.round).join(","), ice = rgb("ice"), k = Math.min(1, dt * 3.2);
+    iris += ((state === "listening" ? 1 : state === "speaking" ? 0.45 : 0) - iris) * Math.min(1, dt * 5);
+    if (lens > 0.02) drawLens(t, A, ice, cx, cy, RL, lens);
+    else { const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * (1.25 + amp * 0.5));
+      g.addColorStop(0, `rgba(${A},${(0.32 + amp * 0.35) * glow})`); g.addColorStop(0.5, `rgba(${A},${0.1 * glow})`); g.addColorStop(1, `rgba(${A},0)`); ctx.fillStyle = g; ctx.fillRect(0, 0, S, S); }
     ctx.save(); ctx.globalCompositeOperation = "lighter";
-    const ice = rgb("ice"), k = Math.min(1, dt * 3.2);
+    // på kuglen er partiklerne fint støv på forsiden (viser, at den drejer); som ikon er de hele formen
+    const stride = lens > 0.9 ? (S < 200 ? 6 : 3) : 1, dust = 1 - 0.55 * lens;
     for (let i = 0; i < N; i++) {
       const c = cur[i], tg = target[i], sd = seed[i];
       c[0] += (tg[0] - c[0]) * k; c[1] += (tg[1] - c[1]) * k; c[2] += (tg[2] - c[2]) * k;
-      // pulsering: hver partikel skubbes udad med stemmen + en lille bølge hen over kuglen
-      const wob = 1 + amp * (0.18 + 0.14 * Math.sin(sd.ph + t * 9)) + Math.sin(c[1] * 5 - t * 4 + sd.ph * 0.3) * (0.012 + amp * 0.05);
+      if (i % stride) continue;
+      const wob = 1 + amp * (0.18 + 0.14 * Math.sin(sd.ph + t * 9)) * flat + Math.sin(c[1] * 5 - t * 4 + sd.ph * 0.3) * (0.012 + amp * 0.05) * (0.3 + 0.7 * flat);
       const f = breathe * wob;
       let x = c[0] * f, y = c[1] * f, z = c[2] * f;
       let x1 = x * cy_ + z * sy_, z1 = -x * sy_ + z * cy_;
       let y2 = y * cx_ - z1 * sx_, z2 = y * sx_ + z1 * cx_;
+      if (lens > 0.5 && z2 < 0.12) continue;                 // bagsiden er skjult af glasset
+      const edge = lens > 0.5 ? Math.min(1, (z2 - 0.12) / 0.5) : 1;   // støvet toner ud mod kanten
       const x3 = x1 * cz_ - y2 * sz_, y3 = x1 * sz_ + y2 * cz_;
-      const p = 3 / (3 - z2), px = cx + x3 * R * p, py = cy + y3 * R * p, depth = (z2 + 1) / 2;
-      const al = Math.min(1, (0.25 + depth * 0.85) * (0.75 + 0.25 * Math.sin(t * 2 + sd.tw * TAU)) * (0.75 + 0.45 * glow));
-      const s = sd.sz * (0.7 + depth * 1.1) * (1 + amp * 0.4);
+      const p = 1 + (3 / (3 - z2) - 1) * flat, px = cx + x3 * R * p, py = cy + y3 * R * p, depth = (z2 + 1) / 2;
+      const al = Math.min(1, (0.25 + depth * 0.85) * (0.75 + 0.25 * Math.sin(t * 2 + sd.tw * TAU)) * (0.75 + 0.45 * glow)) * dust * edge;
+      const sz = sd.sz * (0.7 + depth * 1.1) * (1 + amp * 0.4 * flat) * (S < 64 ? 0.7 : 1);
       ctx.fillStyle = `rgba(${depth > 0.62 ? ice : A},${al.toFixed(3)})`;
-      ctx.fillRect(px - s / 2, py - s / 2, s, s);
+      if (sz < 1.5) ctx.fillRect(px - sz / 2, py - sz / 2, sz, sz); else { ctx.beginPath(); ctx.arc(px, py, sz / 2, 0, TAU); ctx.fill(); }
     }
     ctx.restore();
+    if (lens > 0.02) drawGlass(t, A, ice, cx, cy, RL, lens);
     // statusringe (diskret, uden tal)
     rings.forEach((r, i) => {
       const rad = S * (0.47 - i * 0.018);
@@ -146,6 +155,44 @@ export function mountOrb(el, { rings = [], mode = "idle", onPulse = null, getPul
     waves = waves.filter((w) => (w.r += dt * S * 0.5) < S * 0.55);
     for (const w of waves) { const al = 1 - w.r / (S * 0.55); ctx.strokeStyle = `rgba(${rgb(w.tone)},${(0.6 * al).toFixed(3)})`; ctx.lineWidth = 2 * al + 0.5; ctx.beginPath(); ctx.arc(cx, cy, w.r, 0, TAU); ctx.stroke(); }
     if (!reduce() && visible) raf = requestAnimationFrame(frame);
+  }
+
+  // Linsens indre: glød, glaskrop, blænderinge i fire dybder, måleskala og kerne. w = hvor meget kugle (0..1).
+  const LAYERS = [   // radius, bredde (‰ af R), styrke, fart, antal stykker, fyldt andel, dybde (-1 bag … 1 foran), hvid
+    [0.86, 14, 0.5, 0.5, 3, 0.8, -1, 0], [0.7, 62, 0.2, -0.32, 5, 0.86, -0.4, 0], [0.7, 10, 0.75, -0.32, 5, 0.16, -0.4, 1],
+    [0.52, 12, 0.8, 0.9, 2, 0.7, 0.3, 0], [0.37, 40, 0.34, -0.7, 7, 0.7, 1, 0]];
+  function drawLens(t, A, ice, cx, cy, R, w) {
+    const small = S < 64, gx = Math.sin(t * 0.31) * R * 0.035, gy = Math.cos(t * 0.23) * R * 0.03, lit = 0.65 + 0.45 * glow;
+    let g = ctx.createRadialGradient(cx, cy, R * 0.7, cx, cy, Math.min(S / 2, R * (1.3 + amp * 0.2)));
+    g.addColorStop(0, `rgba(${A},${0.34 * glow * w})`); g.addColorStop(1, `rgba(${A},0)`); ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.fillStyle = `rgba(6,10,14,${0.92 * w})`; ctx.fill();
+    g = ctx.createRadialGradient(cx - R * 0.25, cy - R * 0.3, R * 0.05, cx, cy, R);
+    g.addColorStop(0, `rgba(${A},${0.3 * w})`); g.addColorStop(0.62, `rgba(${A},${0.07 * w})`); g.addColorStop(0.9, `rgba(${A},${0.16 * w})`); g.addColorStop(1, `rgba(${A},${0.42 * w})`);
+    ctx.fillStyle = g; ctx.fill(); ctx.clip(); ctx.lineCap = "butt";
+    for (const [r0, lw, al, sp, n, fill, z, white] of small ? [LAYERS[3]] : LAYERS) {
+      const rr = R * r0 * (1 + iris * 0.13 * (z + 1.4) / 2.4), ox = cx + gx * z * 2.2, oy = cy + gy * z * 2.2, a0 = rot * sp * 5 + r0 * 9;
+      ctx.lineWidth = Math.max(1, (lw * R) / 1000); ctx.strokeStyle = `rgba(${white ? ice : A},${Math.min(1, (al * lit + amp * 0.25) * w).toFixed(3)})`;
+      for (let j = 0; j < n; j++) { ctx.beginPath(); ctx.arc(ox, oy, rr, a0 + (j * TAU) / n, a0 + ((j + fill) * TAU) / n); ctx.stroke(); }
+    }
+    if (!small) { ctx.lineWidth = 1; ctx.strokeStyle = `rgba(${A},${0.42 * w})`; ctx.beginPath();   // måleskala: 60 streger, hver femte længere
+      for (let j = 0; j < 60; j++) { const a = (j / 60) * TAU + t * 0.015, r1 = R * (j % 5 ? 0.955 : 0.93); ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); ctx.lineTo(cx + Math.cos(a) * R * 0.985, cy + Math.sin(a) * R * 0.985); }
+      ctx.stroke(); }
+    ctx.globalCompositeOperation = "lighter";
+    const nx = cx + gx * 3, ny = cy + gy * 3, nr = R * (0.24 + amp * 0.22 + 0.02 * Math.sin(t * 1.4));
+    g = ctx.createRadialGradient(nx, ny, 0, nx, ny, nr * 1.9);
+    g.addColorStop(0, `rgba(${ice},${0.98 * w})`); g.addColorStop(0.16, `rgba(${ice},${0.7 * w * lit})`); g.addColorStop(0.36, `rgba(${A},${0.62 * w * lit})`); g.addColorStop(1, `rgba(${A},0)`);
+    ctx.fillStyle = g; ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+    ctx.restore();
+  }
+  // Glasset yderst: lys kant, genskin og de bølger, der sendes ud, når Jarvis taler.
+  function drawGlass(t, A, ice, cx, cy, R, w) {
+    let g = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
+    g.addColorStop(0, `rgba(${ice},${0.95 * w})`); g.addColorStop(0.45, `rgba(${A},${0.6 * w})`); g.addColorStop(1, `rgba(${A},${0.16 * w})`);
+    ctx.lineWidth = Math.max(1, R * 0.016); ctx.strokeStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R - ctx.lineWidth / 2, 0, TAU); ctx.stroke();
+    if (S >= 64) { ctx.save(); ctx.translate(cx - R * 0.4, cy - R * 0.52); ctx.rotate(-0.66); ctx.scale(1, 0.42);
+      g = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 0.36); g.addColorStop(0, `rgba(255,255,255,${0.2 * w})`); g.addColorStop(1, "rgba(255,255,255,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R * 0.36, 0, TAU); ctx.fill(); ctx.restore(); }
+    if (amp > 0.03) for (let j = 0; j < 2; j++) { const ph = (t * 0.8 + j * 0.5) % 1;
+      ctx.lineWidth = 1.5; ctx.strokeStyle = `rgba(${A},${(Math.min(1, amp * 1.6) * (1 - ph) * 0.7 * w).toFixed(3)})`; ctx.beginPath(); ctx.arc(cx, cy, Math.min(S / 2 - 1, R * (1.04 + ph * 0.3)), 0, TAU); ctx.stroke(); }
   }
 
   // langt tryk = onHold (fx start stemme)
@@ -164,6 +211,7 @@ export function mountOrb(el, { rings = [], mode = "idle", onPulse = null, getPul
   window.addEventListener("resize", onResize);
   const onTheme = () => { C = css(); RGB = {}; if (reduce()) frame(performance.now()); };
   document.addEventListener("theme-changed", onTheme);
+  el.addEventListener("orb-tint", onTheme);   // dagens tone er skiftet (--rx på en forælder)
 
   function setMode(m) { state = m; st = orbStyle(state); if (reduce()) frame(performance.now()); }
   const off = onPulse ? onPulse((p, ev) => {
