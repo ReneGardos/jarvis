@@ -3,7 +3,7 @@ import { elementAt, escHtml, tags, unescHtml } from "./web-edit.js";
 import { slug } from "./web-core.js";
 
 const isPage = (p) => /\.html?$/i.test(p);
-const LIB = new Set(["fx.css", "fx.js"]);
+const LIB = new Set(["fx.css", "fx.js", "form.js"]);
 const first = (html, name) => { const t = tags(html).find((x) => x.name === name && !x.close); return t ? elementAt(html, t.start) : null; };
 
 export function pageInfo(html) {

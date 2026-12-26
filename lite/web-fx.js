@@ -25,7 +25,7 @@ export const FX_CSS = `/* Animationer (lavet af Jarvis). Brug: <h1 data-fx="word
 .fx-on [data-fx~="right"]:not(.fx-in) { opacity: 0; transform: translateX(48px); }
 .fx-on [data-fx~="zoom"]:not(.fx-in) { opacity: 0; transform: scale(.88); }
 .fx-on [data-fx~="blur"]:not(.fx-in) { opacity: 0; filter: blur(14px); }
-.fx-on [data-fx~="wipe"]:not(.fx-in) { clip-path: inset(0 100% 0 0); }
+.fx-on [data-fx~="wipe"]:not(.fx-in) { clip-path: inset(0 97% 0 0); }
 .fx-on [data-fx~="stagger"] > .fx-item:not(.fx-in) { opacity: 0; transform: translateY(28px); }
 .fx-move { transition: opacity calc(.8s * var(--fx-t, 1)) cubic-bezier(.16,1,.3,1), transform calc(.9s * var(--fx-t, 1)) cubic-bezier(.16,1,.3,1), filter calc(.8s * var(--fx-t, 1)) ease, clip-path calc(1s * var(--fx-t, 1)) cubic-bezier(.7,0,.2,1); transition-delay: calc(var(--fx-d, 0ms) + var(--fx-wait, 0ms)); }
 .fx-w { display: inline-block; overflow: hidden; vertical-align: bottom; padding-bottom: .12em; margin-bottom: -.12em; }
@@ -168,7 +168,7 @@ export const FX_JS = `/* Animationer (lavet af Jarvis). Sæt data-fx på et elem
   function start() {
     if (!("IntersectionObserver" in window)) return;
     if (!calm) root.classList.add("fx-on");
-    io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); show(e.target); } }); }, { threshold: .12, rootMargin: "0px 0px -6% 0px" });
+    io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); show(e.target); } }); }, { threshold: 0, rootMargin: "0px 0px -9% 0px" });
     if (document.body.hasAttribute("data-fx-progress")) { bar = document.createElement("div"); bar.className = "fx-progress"; bar.setAttribute("aria-hidden", "true"); document.body.appendChild(bar); }
     scan(document.body);
     new MutationObserver(function (ms) { ms.forEach(function (m) { Array.prototype.forEach.call(m.addedNodes, scan); }); }).observe(document.body, { childList: true, subtree: true });

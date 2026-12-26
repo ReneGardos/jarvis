@@ -27,7 +27,6 @@ async def serve(route):
     await route.fulfill(status=200, body=f.read_bytes(), headers={"content-type": ctype})
 
 
-# 39,5: knapper på 40 px kan måle 39,99 midt i en overgang
 SMALL = """() => [...document.querySelectorAll('.cad-app button, .cad-app summary, .cad-app select')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height && r.height < 39.5 && !e.matches('.ws-grip'); })
   .map(e => (e.id || e.className || e.textContent).toString().slice(0, 30) + ' ' + Math.round(e.getBoundingClientRect().height))"""
 # Øer, der er synlige samtidig, må ikke ligge oven i hinanden eller uden for skærmen
