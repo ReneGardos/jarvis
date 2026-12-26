@@ -9,6 +9,7 @@ import { ansoegningsData, ansoegningsStatus, ansoegningsTjek } from "../ansoegni
 import { drawingSet } from "../tegningssaet.js";
 import { demoHouse } from "../cad.js";
 import { situationsplanSVG } from "../situationsplan.js";
+import { anbefalinger, elBelastning, KLIMA, laengdeprofil, profilSVG, tavleSVG, varmetab, ventetid } from "../inst-beregn.js";
 
 const X = 520000, Y = 6220000;
 const hus = (year) => houseFromDossier({ adresse: { adresse: "Testvej 1", x: X + 5, y: Y - 3 }, bygninger: [{ anvendelse: "Fritliggende enfamiliehus", bebygget_m2: 162, bolig_m2: 150, etager: 1, opfoert: year, tag: "Tegl", varme: "Fjernvarme" }],
@@ -57,7 +58,7 @@ test("VVS: vand til hvert tapsted, varme pr. rum", () => {
   assert.ok(san.some((q) => q.type === "wc") && san.some((q) => q.type === "kv") && san.some((q) => q.type === "ga"));
   assert.ok(V.vand.tapsteder.some((q) => q.type === "uk")); assert.ok(V.vand.sum.kv > V.vand.sum.vv && V.vand.sum.vv > 0.3);
   for (const q of V.vand.tapsteder) { assert.ok(V.vand.ledninger.some((l) => l.type === "kv" && l.til === q.navn), q.navn); if (q.vv) assert.ok(V.vand.ledninger.some((l) => l.type === "vv" && l.til === q.navn)); }
-  assert.equal(V.varme.system, "radiator"); assert.ok(V.varme.total_W > 8000 && V.varme.total_W < 25000);
+  assert.equal(V.varme.system, "radiator"); assert.ok(V.varme.beregnet && V.varme.total_W > 4000 && V.varme.total_W < 25000);
   const g = vvsPlan(m, { year: 2020 , varme: "gulv" }); assert.equal(g.varme.system, "gulv"); assert.ok(g.varme.rum.every((r) => r.kredse >= 1 && r.slange_m > 5)); assert.ok(g.varme.total_W < V.varme.total_W);
   assert.match(vvsSVG(m, V), /Vandstik/); assert.match(vvsSVG(m, g, { lag: { varme: true } }), /kreds/);
 });
@@ -83,7 +84,7 @@ test("byggeansøgning: nøgletal, tjekliste og ansøgningssæt", () => {
   assert.equal(ansoegningsTjek({ ...m, site: { ...m.site, grundPts: undefined } }).find((t) => t.id === "situation").level, "bad");
   const S = drawingSet(m, { images: false, kun: "ansoegning" }), nr = S.ark.map((a) => a.nr);
   assert.deepEqual(nr.slice(0, 3), ["A-00", "B-01", "A-01"]); assert.ok(nr.includes("A-40") && nr.every((x) => /^[AB]-/.test(x)));
-  assert.match(S.ark[1].svg, /Bebyggelsesprocent/); assert.match(S.ark.at(-1).svg, /Brønde/);
+  assert.match(S.ark[1].svg, /Bebyggelsesprocent/); assert.match(S.ark.find((a) => a.nr === "A-40").svg, /Brønde/); assert.match(S.ark.at(-1).svg, /Bundkote/);
   const alle = drawingSet(m, { images: false }).ark.map((a) => a.nr); for (const x of ["A-40", "I-01", "I-02", "I-03", "I-04", "K-10", "S-01"]) assert.ok(alle.includes(x), x);
 });
 
@@ -97,4 +98,28 @@ test("situationsplan: skel med mål, vej, afstande, arealer – og 1:200 på A3 
 test("installationer på øvre etager kommer med i tegningssættet", () => {
   const m = { ...demoHouse(), floors: 2, labels: [{ x: 2000, y: 2500, text: "Stue" }, { x: 7000, y: 2500, text: "Værelse" }, { x: 7000, y: 6500, text: "Bad" }] }, nr = drawingSet(m, { images: false }).ark.map((a) => a.nr);
   assert.ok(nr.includes("I-01") && nr.includes("I-11") && nr.includes("I-13"), nr.join(" "));
+});
+
+test("varmetab pr. rum: følger U-værdier og vinduer, varmegenvinding sænker det, summen passer", () => {
+  const m = hus(1975), VT = varmetab(m), stue = VT.rum.find((r) => r.navn === "Stue"), gang = VT.rum.find((r) => r.navn === "Gang");
+  assert.equal(VT.total_W, VT.rum.reduce((a, r) => a + r.W, 0)); assert.ok(VT.wm2 > 25 && VT.wm2 < 120, String(VT.wm2));
+  assert.ok(stue.dele.vindue > 0 && stue.dele.vaeg > 0 && stue.dele.gulv > 0 && stue.dele.loft > 0);
+  assert.ok(Math.abs(stue.dele.gulv - stue.areal * VT.U.floor * (KLIMA.inde - KLIMA.jord)) < 2);
+  assert.ok(gang.dele.vindue === 0 && gang.wm2 < stue.wm2);   // gangen har næsten ingen ydervæg
+  assert.ok(varmetab(m, { year: 2020 }).total_W < VT.total_W * 0.85);
+  assert.equal(varmetab({ ...m, floors: 2 }).rum[0].dele.loft, 0);
+});
+
+test("ventetid på varmt vand, el-belastning med faser, tavleskema, længdeprofil og anbefalinger", () => {
+  const m = skel(hus(1975)), V = vvsPlan(m), vt = ventetid(V), el = elPlan(m), B = elBelastning(el), k = sewerProposal(m);
+  assert.ok(vt.length >= 3 && vt.every((t) => t.sek > 0 && t.sek < 60)); const lang = { ...V, vand: { ...V.vand, ledninger: V.vand.ledninger.map((l) => (l.type === "vv" ? { ...l, pts: [l.pts[0], [l.pts[0][0] + 40000, l.pts[0][1]], ...l.pts.slice(1)] } : l)) } }; assert.ok(ventetid(lang).some((t) => !t.ok));
+  assert.ok([25, 35, 50].includes(B.hovedsikring) && B.samtidig_kW < B.tilsluttet_kW); assert.ok(Math.max(...B.faser) - Math.min(...B.faser) < 3, B.faser.join("/"));
+  assert.equal(B.grupper.find((g) => /400 V/.test(g.navn)).fase, "L1-L2-L3"); assert.ok(B.grupper.every((g) => g.kabel && g.automat));
+  assert.ok(elBelastning(el, { varmepumpe: 3, ladeboks: 11 }).hovedsikring > B.hovedsikring);
+  const svg = tavleSVG(el, B); assert.match(svg, /HPFI/); assert.match(svg, /kWh/); assert.equal((svg.match(/rotate\(90/g) || []).length, el.grupper.length);
+  const P = laengdeprofil(k); assert.equal(P.punkter.at(-1).navn, "Stik"); assert.ok(P.straek.every((q) => q.fald >= 19 && q.fald <= 21)); for (let i = 1; i < P.punkter.length; i++) assert.ok(P.punkter[i].bk < P.punkter[i - 1].bk && P.punkter[i].s > P.punkter[i - 1].s);
+  assert.match(profilSVG(k), /Bundkote/); assert.equal(laengdeprofil({ ledninger: [], broende: [] }), null);
+  const A = anbefalinger(m, { VT: V.varme.VT, V, vente: vt, kloak: k, belastning: B }); assert.match(A.find((a) => a.fag === "Varmekilde").valg, /fjernvarme/i); assert.match(A.find((a) => a.fag === "Vand").valg, /uden cirkulation/); assert.ok(A.some((a) => a.fag === "Regnvand") && A.some((a) => a.fag === "El"));
+  assert.match(anbefalinger({ ...m, meta: { ...m.meta, varme: "" } }, { VT: V.varme.VT, V: { varme: { kilde: "" } } }).find((a) => a.fag === "Varmekilde").valg, /varmepumpe/);
+  const nr = drawingSet(m, { images: false }).ark.map((a) => a.nr); for (const x of ["A-41", "I-05", "I-06"]) assert.ok(nr.includes(x), x);
 });
