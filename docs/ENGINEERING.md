@@ -46,7 +46,7 @@ Skemaer: `/api/docs`. Lofter: 40 kald pr. minut, 40 kørsler pr. dag (`ENGINEERI
 
 ## Data
 
-Migration `0022`: `eng_objects`, `eng_components`, `eng_knowledge`, `eng_investigations`, `eng_files`, `eng_diagnoses`. Kilder ligger i `intel_documents`, relationer i
+Migration `0023`: `eng_objects`, `eng_components`, `eng_knowledge`, `eng_investigations`, `eng_files`, `eng_diagnoses`. Kilder ligger i `intel_documents`, relationer i
 `intel_entities`/`intel_edges`. Søgning på betydning bruger Gemini-embeddings i Postgres som hukommelsen. Migrationen kører selv, når
 serveren starter med `RUN_MIGRATIONS_ON_START=1` (sat i produktion); ellers `python -m alembic upgrade head`.
 

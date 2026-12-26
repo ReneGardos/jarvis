@@ -1,13 +1,13 @@
 """Universal Engineering Intelligence: produkter, komponenter, viden med versioner, undersøgelser, filer og diagnoser.
 
-Revision ID: 0022
+Revision ID: 0023
 Idempotent: tabeller oprettes kun, hvis de mangler. Rører ingen eksisterende tabeller.
 """
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0022"
-down_revision = "0021"
+revision = "0023"
+down_revision = "0022"
 branch_labels = None
 depends_on = None
 

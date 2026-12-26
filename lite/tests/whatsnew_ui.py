@@ -51,7 +51,7 @@ async def run(p, name, viewport):
     await page.click("#wnClose")
     await page.wait_for_function("!document.querySelector('#wnCard')", timeout=10000)
     seen = await page.evaluate("import('./core.js').then(m => m.state.settings.newsSeen)")
-    assert seen == 14, seen                                                        # gemt i indstillingerne (følger med til andre enheder)
+    assert seen == 15, seen                                                        # gemt i indstillingerne (følger med til andre enheder)
     await page.evaluate("import('./app.js').then(m => m.go('chat'))")
     await page.evaluate("import('./app.js').then(m => m.go('home'))")
     await page.wait_for_selector(".dash-quick", timeout=20000)

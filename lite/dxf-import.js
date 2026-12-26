@@ -6,6 +6,7 @@ import { validateModel } from "./cad.js";
 const UNIT_MM = { 0: 1, 1: 25.4, 2: 304.8, 4: 1, 5: 10, 6: 1000 };       // $INSUNITS → mm (0 = ukendt → gæt)
 const WALL_LAYER = /(^|[^a-z])(wall|walls|væg|vaeg|vægge|vaegge|mur|a-wall|ydervæg|indervæg)/i;
 const SKIP_LAYER = /dim|mål|maal|text|tekst|hatch|skravur|møbel|mobel|furn|inventar|akse|axis|grid/i;
+const IKKE_LAG = /opening|åbning|dim|mål|maal|hatch|skravur|akse|axis|grid|defpoints|^0$/i, lagNavn = (n) => String(n || "DXF").trim().slice(0, 40) || "DXF";   // mål og skravering fra andre programmer bliver til tusindvis af løse streger – de springes over
 const DOOR_LAYER = /door|dør|doer|dor\b/i, WINDOW_LAYER = /window|vindue|win\b/i;
 
 /** DXF-tekst → {units, lines:[{layer,a:[x,y],b:[x,y]}], texts:[{layer,x,y,text}]}. Tåler CRLF og R12/R2000+. */
@@ -14,23 +15,26 @@ export function parseDXF(text) {
   const pairs = [];
   for (let i = 0; i + 1 < rows.length; i += 2) pairs.push([parseInt(rows[i].trim(), 10), rows[i + 1].replace(/\s+$/, "")]);
   let units = 0, section = "";
-  const lines = [], texts = [];
-  let ent = null, poly = null;
+  const lines = [], texts = [], circles = [], arcs = [];
+  let ent = null, poly = null, nr = 0;
   const flush = () => {
     if (!ent) return;
     const g = (c) => ent.v[c]?.[0], n = (c) => parseFloat(g(c));
+    nr++;   // stregerne fra samme polylinje får samme nummer, så de kan samles igen
     if (ent.t === "LINE") lines.push({ layer: g(8) || "0", a: [n(10), n(20)], b: [n(11), n(21)] });
+    else if (ent.t === "CIRCLE") circles.push({ layer: g(8) || "0", x: n(10), y: n(20), r: n(40) });
+    else if (ent.t === "ARC") arcs.push({ layer: g(8) || "0", x: n(10), y: n(20), r: n(40), a0: n(50), a1: n(51) });
     else if (ent.t === "LWPOLYLINE") {
       const xs = ent.v[10] || [], ys = ent.v[20] || [], pts = xs.map((x, i) => [parseFloat(x), parseFloat(ys[i])]);
       const closed = (parseInt(g(70) || "0", 10) & 1) === 1;
-      for (let i = 0; i + 1 < pts.length; i++) lines.push({ layer: g(8) || "0", a: pts[i], b: pts[i + 1] });
-      if (closed && pts.length > 2) lines.push({ layer: g(8) || "0", a: pts[pts.length - 1], b: pts[0] });
+      for (let i = 0; i + 1 < pts.length; i++) lines.push({ layer: g(8) || "0", a: pts[i], b: pts[i + 1], p: nr });
+      if (closed && pts.length > 2) lines.push({ layer: g(8) || "0", a: pts[pts.length - 1], b: pts[0], p: nr });
     } else if (ent.t === "POLYLINE") poly = { layer: g(8) || "0", closed: (parseInt(g(70) || "0", 10) & 1) === 1, pts: [] };
     else if (ent.t === "VERTEX" && poly) poly.pts.push([n(10), n(20)]);
     else if (ent.t === "SEQEND" && poly) {
       const p = poly.pts;
-      for (let i = 0; i + 1 < p.length; i++) lines.push({ layer: poly.layer, a: p[i], b: p[i + 1] });
-      if (poly.closed && p.length > 2) lines.push({ layer: poly.layer, a: p[p.length - 1], b: p[0] });
+      for (let i = 0; i + 1 < p.length; i++) lines.push({ layer: poly.layer, a: p[i], b: p[i + 1], p: nr });
+      if (poly.closed && p.length > 2) lines.push({ layer: poly.layer, a: p[p.length - 1], b: p[0], p: nr });
       poly = null;
     } else if (ent.t === "TEXT" || ent.t === "MTEXT") {
       const raw = (ent.v[3] || []).join("") + (g(1) || "");
@@ -53,7 +57,7 @@ export function parseDXF(text) {
     if (ent) (ent.v[c] ||= []).push(v);
   }
   flush();
-  return { units, lines: lines.filter((l) => [...l.a, ...l.b].every(Number.isFinite)), texts };
+  return { units, lines: lines.filter((l) => [...l.a, ...l.b].every(Number.isFinite)), texts, circles: circles.filter((c) => [c.x, c.y].every(Number.isFinite) && c.r > 0), arcs: arcs.filter((c) => [c.x, c.y, c.a0, c.a1].every(Number.isFinite) && c.r > 0) };
 }
 
 /** Enhed → mm. Ukendt: gæt ud fra størrelsen (et hus er 3–40 m). */
@@ -166,5 +170,14 @@ export function dxfToModel(text, { wallHeight = 2600 } = {}) {
     .map((t) => ({ x: Math.round(t.x * k - x0), y: Math.round(t.y * k - y0), text: t.text }))
     .filter((t) => t.x >= -200 && t.y >= -200 && t.x <= x1 - x0 + 200 && t.y <= y1 - y0 + 200);
   const m = { units: "mm", wallHeight, walls: out, roof: { type: "gable", pitch: 35, overhang: 500 }, slab: true, labels, source: "dxf" };
-  return { model: m, check: validateModel(m), stats: { walls: out.length, ext: out.filter((w) => w.type === "ext").length, openings: out.reduce((n, w) => n + w.openings.length, 0), scale: k } };
+  // Resten af tegningen (inventar, installationer, skrå streger, cirkler og buer) kommer med som frie streger på lag med DXF-lagenes navne
+  const brugt = new Set(pool), T = (x, y) => [Math.round(x * k - x0), Math.round(y * k - y0)], ok = (L) => !IKKE_LAG.test(L) && !DOOR_LAYER.test(L) && !WINDOW_LAYER.test(L) && !WALL_LAYER.test(L);
+  const inde = ([x, y]) => x > -20000 && y > -20000 && x < x1 - x0 + 20000 && y < y1 - y0 + 20000, det = [], MAKS = 1500; let udeladt = 0, sidste = null;
+  const ny = (e) => { if (det.length >= MAKS) { udeladt++; return null; } const q = { id: "x" + det.length.toString(36) + Math.random().toString(36).slice(2, 6), ...e }; det.push(q); return q; };
+  for (const l of d.lines) { if (!(ok(l.layer) || (brugt.has(l) && !axis(l, k) && !WALL_LAYER.test(l.layer))) || (brugt.has(l) && axis(l, k))) { sidste = null; continue; } const a = T(...l.a), b = T(...l.b); if (!inde(a) || !inde(b) || Math.hypot(a[0] - b[0], a[1] - b[1]) < 5) { sidste = null; continue; }
+    const s = sidste && sidste.e.pts[sidste.e.pts.length - 1]; if (sidste && l.p && sidste.p === l.p && Math.hypot(s[0] - a[0], s[1] - a[1]) < 2 && sidste.e.pts.length < 400) sidste.e.pts.push(b); else { const e = ny({ k: "linje", pts: [a, b], lag: lagNavn(l.layer) }); sidste = e ? { e, p: l.p } : null; } }
+  for (const c of d.circles) if (ok(c.layer) && inde(T(c.x, c.y))) ny({ k: "cirkel", pts: [T(c.x, c.y)], r: Math.round(c.r * k), lag: lagNavn(c.layer) });
+  for (const c of d.arcs) { if (!ok(c.layer) || !inde(T(c.x, c.y))) continue; const sw = (((c.a1 - c.a0) % 360) + 360) % 360 || 360, P = [0, 0.5, 1].map((f) => { const v = ((c.a0 + sw * f) * Math.PI) / 180; return T(c.x + c.r * Math.cos(v), c.y + c.r * Math.sin(v)); }); ny({ k: "bue", pts: P, lag: lagNavn(c.layer) }); }
+  if (det.length) { m.detalje = det; m.lag = [{ navn: "Detaljer", farve: "auto", vis: true, laas: false }, ...[...new Set(det.map((e) => e.lag))].filter((n) => n !== "Detaljer").map((navn) => ({ navn, farve: "auto", vis: true, laas: false }))]; }
+  return { model: m, check: validateModel(m), stats: { detaljer: det.length, udeladt, lag: (m.lag || []).length ? m.lag.length - 1 : 0, walls: out.length, ext: out.filter((w) => w.type === "ext").length, openings: out.reduce((n, w) => n + w.openings.length, 0), scale: k } };
 }

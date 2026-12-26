@@ -48,3 +48,15 @@ test("tom eller skæv DXF giver en forståelig fejl", () => {
   const skew = `0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0\n20\n0\n11\n1000\n21\n900\n0\nLINE\n8\n0\n10\n0\n20\n0\n11\n500\n21\n900\n0\nENDSEC\n0\nEOF\n`;
   assert.throws(() => dxfToModel(skew), /retvinklede/);
 });
+
+test("løse streger, cirkler og buer fra DXF kommer med på lag – mål og skravering gør ikke", async () => {
+  const D = await import("../detalje.js"), L = (lag, x1, y1, x2, y2) => `0\nLINE\n8\n${lag}\n10\n${x1}\n20\n${y1}\n11\n${x2}\n21\n${y2}\n`, kasse = (lag, x0, y0, x1, y1) => L(lag, x0, y0, x1, y0) + L(lag, x1, y0, x1, y1) + L(lag, x1, y1, x0, y1) + L(lag, x0, y1, x0, y0);
+  const dxf = "0\nSECTION\n2\nENTITIES\n" + kasse("A-WALL", 0, 0, 8000, 6000) + kasse("A-WALL", 300, 300, 7700, 5700)
+    + L("EL", 1000, 1000, 2500, 2200) + `0\nCIRCLE\n8\nVVS\n10\n4000\n20\n3000\n40\n250\n` + `0\nARC\n8\nVVS\n10\n5000\n20\n3000\n40\n500\n50\n0\n51\n90\n`
+    + `0\nLWPOLYLINE\n8\nINVENTAR\n90\n3\n70\n0\n10\n1000\n20\n4000\n10\n2000\n20\n4000\n10\n2000\n20\n5000\n` + L("A-DIM", 0, -500, 8000, -500) + L("HATCH", 10, 10, 50, 50) + "0\nENDSEC\n0\nEOF\n";
+  const { model: m, stats } = dxfToModel(dxf); assert.equal(stats.walls, 4); assert.equal(stats.detaljer, 4); assert.equal(stats.lag, 3); assert.deepEqual(m.lag.map((l) => l.navn), ["Detaljer", "EL", "INVENTAR", "VVS"]);
+  const [el, pl, ci, bu] = m.detalje; assert.equal(el.k, "linje"); assert.equal(ci.r, 250); assert.equal(pl.pts.length, 3, "polylinjen er samlet til én streg"); const b = D.bueData(bu); assert.ok(Math.abs(b.r - 500) < 2 && Math.abs(Math.abs(b.sw) - Math.PI / 2) < 0.01);
+  const dx = ci.pts[0][0] - el.pts[0][0], dy = ci.pts[0][1] - el.pts[0][1]; assert.deepEqual([dx, dy], [3000, 2000]); assert.ok(D.detaljeSVG(m, { s: 10 }).includes("circle"));
+  // Jarvis' egen DXF ind igen: det tegnede kommer tilbage, og vægge/åbninger bliver ikke til løse streger
+  const src = dxfToModel(dxf).model, igen = dxfToModel(toDXF(src)); assert.equal(igen.stats.walls, 4); assert.ok(igen.stats.detaljer >= 4 && igen.stats.detaljer < 20, `detaljer ${igen.stats.detaljer}`);
+});
