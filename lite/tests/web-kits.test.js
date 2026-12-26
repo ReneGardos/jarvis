@@ -21,12 +21,12 @@ test("hvert udseende giver en gyldig, tilgængelig side med brugerens oplysninge
     for (const [a, b] of [["ink", "bg"], ["ink", "card"], ["ink", "soft"], ["muted", "bg"]]) assert.ok(contrast(v[a], v[b]) >= 4.5, `${k} ${a}/${b}`); assert.ok(contrast("#ffffff", v.brand) >= 4.5, k);
   }
   const p = buildSite(c, "farver", { forside: "data:image/webp;base64,AAAA" }); assert.ok(p["img/forside.webp"] && !p["img/forside.svg"]); assert.match(p["index.html"], /img\/forside\.webp/);
-  for (const a of ["lys", "buer", "fliser", "blade", "bjerge"]) { assert.equal(art(a, 3, ["#111", "#222", "#333", "#444"]), art(a, 3, ["#111", "#222", "#333", "#444"])); assert.doesNotMatch(art(a, 3, ["#111", "#222", "#333", "#444"]), /NaN|undefined/); }
+  for (const a of ["lys", "buer", "fliser", "blade", "bjerge", "raster", "plan", "former"]) { assert.equal(art(a, 3, ["#111", "#222", "#333", "#444"]), art(a, 3, ["#111", "#222", "#333", "#444"])); assert.doesNotMatch(art(a, 3, ["#111", "#222", "#333", "#444"]), /NaN|undefined/); }
 });
 
 test("branchen genkendes, og forslagene opfinder ikke noget om kunden", () => {
   for (const [t, id] of [["Success Cleaning", "rengoering"], ["Tømrer i Viborg", "haandvaerk"], ["pizza og burger", "mad"], ["frisør", "velvaere"], ["webshop med smykker", "butik"], ["fotograf", "kreativ"], ["noget helt andet", "andet"]]) assert.equal(branchOf(t).id, id, t);
-  assert.equal(kitOrder("rengøring")[0], "farver"); assert.equal(kitOrder("x").length, Object.keys(KITS).length); assert.equal(new Set(kitOrder("tømrer")).size, 5);
+  assert.equal(kitOrder("rengøring")[0], "farver"); assert.equal(kitOrder("x").length, Object.keys(KITS).length); assert.equal(new Set(kitOrder("tømrer")).size, Object.keys(KITS).length);
   for (const b of BRANCHES) { assert.equal(b.ydelser.length, 4); assert.equal(b.trin.length, 3); assert.equal(b.faq.length, 3); for (const x of [...b.ydelser, ...b.trin, ...b.faq]) assert.ok(x.t && x.b, b.id); assert.doesNotMatch(JSON.stringify([b.loefte, b.under, b.ydelser, b.trin, b.faq]), /\d+ års|garanti for|certificer|\d+ kr/); }
 });
 
