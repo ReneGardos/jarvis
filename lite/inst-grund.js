@@ -105,15 +105,15 @@ export const vaegSider = (m, r) => (r.dele || [r.bbox]).flatMap((B) => sideAf(m,
 function sideAf(m, B) {
   const S = [{ side: "S", c: B.y0, vand: true, a: B.x0, b: B.x1, ind: [0, 1] }, { side: "N", c: B.y1, vand: true, a: B.x0, b: B.x1, ind: [0, -1] }, { side: "W", c: B.x0, vand: false, a: B.y0, b: B.y1, ind: [1, 0] }, { side: "E", c: B.x1, vand: false, a: B.y0, b: B.y1, ind: [-1, 0] }];
   for (const s of S) {
-    let daek = []; s.doere = []; s.vinduer = [];
+    let daek = []; s.doere = []; s.vinduer = []; s.ydre = [];
     for (const w of m.walls || []) {
       const vand = Math.abs(w.y1 - w.y2) < 1, lod = Math.abs(w.x1 - w.x2) < 1; if (s.vand ? !vand : !lod) continue;
       const pos = s.vand ? w.y1 : w.x1, t = tyk(w) / 2; if (Math.abs(pos - s.c) > t + 130) continue;
       const lo = Math.min(s.vand ? w.x1 : w.y1, s.vand ? w.x2 : w.y2), hi = Math.max(s.vand ? w.x1 : w.y1, s.vand ? w.x2 : w.y2), a = Math.max(s.a, lo - t), b = Math.min(s.b, hi + t); if (b - a < 50) continue;
-      daek.push([a, b]);
+      daek.push([a, b]); if (w.type !== "int") s.ydre.push([a, b]);
       for (const o of w.openings || []) {
         const c = along(w, o.pos), u = s.vand ? c[0] : c[1], oa = u - o.width / 2, ob = u + o.width / 2; if (ob < s.a || oa > s.b) continue;
-        if (o.type === "door") s.doere.push({ a: oa, b: ob, ude: w.type !== "int", aaben: !!o.open, w, o }); else s.vinduer.push({ a: oa, b: ob, sill: o.sill ?? 900 });
+        if (o.type === "door") s.doere.push({ a: oa, b: ob, ude: w.type !== "int", aaben: !!o.open, w, o }); else s.vinduer.push({ a: oa, b: ob, sill: o.sill ?? 900, h: o.height || 1200, ude: w.type !== "int" });
       }
     }
     daek.sort((p, q) => p[0] - q[0]); const saml = []; for (const d of daek) { const l = saml.at(-1); if (l && d[0] <= l[1] + 20) l[1] = Math.max(l[1], d[1]); else saml.push([...d]); }
