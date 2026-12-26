@@ -939,3 +939,19 @@ async def test_nvidia_is_an_extra_brain_only_for_self_development(monkeypatch):
     assert [m.model for m in await sd._models(None)][:2] == sd.NVIDIA_FALLBACK
     from app.llm import costpolicy
     assert costpolicy.spec_class("openai_compatible", "x", sd.NVIDIA_URL) == "paid" and "integrate.api.nvidia.com" in costpolicy.DEV_FREE_HOSTS
+
+
+@pytest.mark.asyncio
+async def test_auto_takes_several_steps_in_one_call_when_there_is_time(auto, monkeypatch):
+    m, box = auto.auto, auto.box
+    box["st"]["wishes"] = ["Et ønske her"]
+    auto.replies += [*CHANGE, {"ok": False, "problems": ["lite/app.js: mangler et tegn"]}, {"plan": "ret", "read": ["lite/app.js"]},
+                     {"edits": [{"path": "lite/app.js", "find": "home: 1", "replace": "home: 3"}], "summary": "Rettet"}, {"ok": True}]
+    r = await m.step(DB(), chain=True)
+    assert r["did"] == "started+review+review+wait" and box["st"]["current"]["reviewed"] and auto.replies == []
+    assert (await m.step(DB(), chain=True))["did"] == "wait"
+
+    box["st"].update(current=None, wishes=["Et andet ønske"], last_start=None)
+    auto.replies += CHANGE
+    monkeypatch.setattr(sd, "_left", lambda: 100.0)                     # for lidt tid tilbage: ét skridt, resten ved næste hjerteslag
+    assert (await m.step(DB(), chain=True))["did"] == "started" and not box["st"]["current"].get("reviewed")
