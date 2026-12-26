@@ -102,7 +102,7 @@ async def run(p, name, viewport, touch):
     await sek("oversigt"); await page.fill("[data-form='nyt'] input", "en havebænk til to personer"); await page.press("[data-form='nyt'] input", "Enter"); await klar(); q = await akt(); assert q["type"] == "fri" and len(q["nu"]["model"]["dele"]) == 2 and await page.get_attribute("#lb3d", "data-dele") == "3", q; await shot("15-fri")
     for t, k in [("Lav et gitterspær med 9 m spænd og 30 graders hældning", "spaer"), ("Konstruer en løftebuk til 800 kg, 3 m bred og 2,8 m høj", "loeftebuk"), ("Design et kabinet på 140 x 90 x 50 mm", "kabinet"), ("byg en stålbjælke IPE240 på 5 m, egenlast 2 kN/m og nyttelast 5 kN/m", "bjaelke")]:
         await page.evaluate("window.__go('chat')"); await page.wait_for_selector("#input"); await page.fill("#input", t); await page.press("#input", "Enter"); await klar(); q = await akt(); assert q["type"] == k, (t, q["type"]); await shot(f"16-{k}"); await sek("tegninger"); await page.wait_for_selector("#lbArk svg", timeout=60000)
-    await sek("oversigt"); assert await page.locator(".lb-liste li").count() == 7; await shot("17-oversigt")
+    await sek("oversigt"); await page.wait_for_function("document.querySelectorAll('.lb-liste li').length === 7", timeout=15000); await shot("17-oversigt")   # vent på siden: en travl maskine når ellers at tælle for tidligt
     smaa = await page.evaluate("[...document.querySelectorAll('.lab button')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.height < 38; }).map((e) => e.textContent.slice(0, 30))"); assert not smaa, smaa
     assert not errors, errors
     print("ok", name); await browser.close()
