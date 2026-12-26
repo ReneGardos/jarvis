@@ -14,6 +14,8 @@ const JS_EXT = /\.(m?js|cjs|jsx|tsx?)$/i;
 export const needsTransform = (files) => Object.keys(files).some((p) => /\.(jsx|tsx?)$/i.test(p) && !/\.d\.ts$/.test(p));
 
 const isData = (v) => typeof v === "string" && v.startsWith("data:");
+/** Filen som data-URL: billeder er det allerede; en tegning (.svg) ligger som tekst og pakkes ind. */
+const asData = (files, p) => (!p ? null : isData(files[p]) ? files[p] : /\.svg$/i.test(p) && files[p] != null ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(files[p]).replace(/'/g, "%27")}` : null);
 const escScript = (s) => String(s).replace(/<\/script/gi, "<\\/script").replace(/<!--/g, "<\\!--");
 const dataUrl = (code, type = "text/javascript") => `data:${type};charset=utf-8,${encodeURIComponent(code)}`;
 
@@ -51,7 +53,7 @@ export function inlineCss(css, from, files, seen = new Set()) {
     })
     .replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/g, (all, q, href) => {
       const p = resolvePath(from, href);
-      return p && isData(files[p]) ? `url("${files[p]}")` : all;
+      const d = asData(files, p); return d ? `url("${d}")` : all;
     });
 }
 
@@ -116,7 +118,7 @@ export function buildDoc(files, entry = "index.html", { transform = null, store 
   html = html.replace(/<link\b[^>]*>/gi, (tag) => {
     if (!/rel=["']?stylesheet/i.test(tag)) {
       const m = tag.match(/href=["']([^"']+)["']/i), p = m && resolvePath(page, m[1]);
-      return p && isData(files[p]) ? tag.replace(m[0], `href="${files[p]}"`) : tag;   // ikoner o.l.
+      const d = asData(files, p); return d ? tag.replace(m[0], () => `href="${d}"`) : tag;   // ikoner o.l.
     }
     const m = tag.match(/href=["']([^"']+)["']/i);
     const p = m && resolvePath(page, m[1]);
@@ -128,7 +130,7 @@ export function buildDoc(files, entry = "index.html", { transform = null, store 
   html = html.replace(/\b(src|poster|href)=(["'])([^"']+)\2/gi, (all, attr, q, v) => {
     if (attr.toLowerCase() === "href" && !/\.(png|jpe?g|gif|webp|svg|ico|mp4|webm|mp3|pdf)$/i.test(v)) return all;
     const p = resolvePath(page, v);
-    return p && isData(files[p]) ? `${attr}=${q}${files[p]}${q}` : all;
+    const d = asData(files, p); return d ? `${attr}=${q}${d}${q}` : all;
   });
   html = html.replace(/style=(["'])([^"']*url\([^"']*)\1/gi, (all, q, css) => `style=${q}${inlineCss(css, page, files)}${q}`);
   html = html.replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi, (all, a, css, b) => a + inlineCss(css, page, files) + b);
