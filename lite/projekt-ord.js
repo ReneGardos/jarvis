@@ -1,0 +1,60 @@
+// Projekter styret med tale og chat, uden AI: "opret et projekt der hedder Danmarksgade", "læg tegningen i projektet",
+// "skriv i projektet, at taget skal være sort", "tilføj lars@firma.dk til projektet", "hvad er der i projektet Danmarksgade?"
+// Ren funktion: projektOrd(tekst, { folders, her }) → { gør, … } eller null (= ikke om projekter). her = det projekt, man står i.
+const re = (s, f = "iu") => new RegExp(s, f);
+const rens = (t) => String(t || "").replace(/\s+/g, " ").trim().replace(/^["“”'«»]+|["“”'«».!?,;:]+$/gu, "").trim();
+const HOEFLIG = re("^(?:hey |hej )?(?:jarvis[, ]+)?(?:(?:kan|vil|gider|må) du (?:ikke |lige |godt |gerne )*|vær sød at |jeg vil (?:gerne )?(?:have (?:at )?du |have dig til at )?|prøv (?:lige )?at |så |nu |ok(?:ay)? )?(?:lige )?");
+// "kan du lægge …" → "læg …"
+const BYD = { lave: "lav", oprette: "opret", starte: "start", lægge: "læg", putte: "put", gemme: "gem", tilføje: "tilføj", smide: "smid", flytte: "flyt", sætte: "sæt", skrive: "skriv", notere: "notér", huske: "husk", åbne: "åbn", vise: "vis", invitere: "inviter", dele: "del" };
+const NAVNEFORM = new RegExp(`^(?:${Object.keys(BYD).join("|")})(?![\\p{L}])`, "iu");
+const IP = "(?:ind i|over i|ned i|op i|i|til|på|under)", DET = "(?:mit |vores |det (?:her )?|dette )?(?:nye |delte |fælles )?(?:projektet|projekt|projektmappen|sagen)";
+const HVAD = [
+  ["samtale", /^(?:den her |denne |hele )?(?:samtalen?|chatten)$/iu],
+  ["alt", /^(?:det hele|alt|alting|alt det her)$/iu],
+  ["det", /^(?:det|den|det her|den her|dette|denne)$/iu],
+  ["model3d", /^(?:mine? |vores |den (?:nye |her )?|de (?:nye |her )?|alle (?:mine )?)?(?:3[- ]?d[- ]?(?:tegning|modell?|figur|print|fil)(?:en|et|er|erne)?|modellen)(?: (?:af |med |der hedder )?(.+))?$/iu],
+  ["fil", /^(?:min |mine |den (?:her )?|det (?:her )?|de )?(?:fil(?:en|er|erne)?|pdf(?:[’']?en)?|billede(?:t|r|rne)?|vedhæftning(?:en|er|erne)?)$/iu],
+  ["tegning", /^(?:mine? |vores |den (?:nye |her )?|de (?:nye |her )?|alle (?:mine )?)?(?:plan|grund|hus|bygge)?(?:tegning(?:en|er|erne)?|blue ?prints?(?:et|ene)?|skitsen)(?: (?:af |over |der hedder )?(.+))?$/iu],
+  ["beregning", /^(?:mine? |vores |den (?:nye |her )?|de (?:nye |her )?|alle (?:mine )?)?(?:ingeniør|styrke|statik)?-?(?:beregning(?:en|er|erne)?|konstruktion(?:en|er)?|udregning(?:en|er|erne)?)(?: (?:af |på |for |der hedder )?(.+))?$/iu],
+  ["dokument", /^(?:mit |mine |det (?:nye |her )?|alle (?:mine )?)?(?:dokument(?:et|er|erne)?|rapporten|notatet|tilbuddet|brevet|kontrakten)(?: (?:om |til |der hedder )?(.+))?$/iu],
+  ["hjemmeside", /^(?:min |den (?:nye |her )?)?(?:hjemmesiden?|webstedet|appen)(?: (?:til |der hedder )?(.+))?$/iu],
+];
+const slags = (t) => { for (const [k, r] of HVAD) { const m = rens(t).match(r); if (m) return { k, navn: rens(m[1] || "") }; } return null; };
+
+/** Projektet, der nævnes. Uden navn: det, man står i, ellers det eneste, der findes. → { f } | { mangler: navn } */
+export function findProjekt(navn, folders = [], her = null) {
+  const n = rens(navn).toLowerCase().replace(/^(?:der hedder|kaldet|som hedder|med navnet|om|til|for|på) /u, "");
+  if (!n) { const f = folders.find((x) => x.id === her) || (folders.length === 1 ? folders[0] : null); return f ? { f } : { mangler: "" }; }
+  const L = folders.map((f) => [f, String(f.name || "").toLowerCase()]);
+  const f = (L.find(([, x]) => x === n) || L.find(([, x]) => x.startsWith(n)) || L.find(([, x]) => x.includes(n)) || L.find(([, x]) => x.length > 3 && n.includes(x)))?.[0];
+  return f ? { f } : { mangler: rens(navn) };
+}
+
+export function projektOrd(raa, { folders = [], her = null } = {}) {
+  let t = String(raa || "").replace(/\s+/g, " ").trim(); if (!t || t.length > 600) return null;
+  t = t.replace(HOEFLIG, "").trim().replace(NAVNEFORM, (w) => BYD[w.toLowerCase()]).replace(/(projekt(?:et)?), (der hedder|som hedder|kaldet|med navnet)/iu, "$1 $2");
+  const kort = rens(t); let m;
+  const P = (navn) => findProjekt(navn, folders, her);
+  // Nyt projekt
+  if ((m = kort.match(re("^(?:opret|lav|start|begynd|nyt) (?:på )?(?:mig )?(?:et )?(?:nyt )?(?:fælles )?projekt(?:(?: der hedder| som hedder| kaldet| med navnet| ved navn|:)? (.+))?$")))) {
+    const navn = rens(m[1]);
+    if (/^(?:til at|hvor|som|der|så|med (?:en|et)|på \d)/iu.test(navn) || navn.length > 60) return null;      // en opgave til Jarvis, ikke et navn
+    return { goer: "opret", navn: navn.replace(/^(?:for|til|om|på) /iu, "").replace(/^\p{Ll}/u, (c) => c.toUpperCase()) };
+  }
+  // Åbn, og hvad er der
+  if ((m = kort.match(re(`^(?:åbn|vis|gå til|find) (?:mig )?${DET}(?: (.+))?$`)))) return { goer: "aabn", ...P(m[1]) };
+  if ((m = kort.match(re(`^(?:hvad (?:er der|ligger der|har (?:jeg|vi))|vis (?:mig )?(?:alt|indholdet)|hvad indeholder) ?(?:${IP} )?${DET}(?: (.+))?$`)))) return { goer: "vis", ...P(m[1]) };
+  // En note: "skriv i projektet, at …" / "husk i projektet Danmarksgade: …"
+  if ((m = t.match(re(`^(?:skriv|notér|noter|husk|gem) (?:ned )?${IP} ${DET}(?: ([^:,]{2,60}?))?(?:,? at |: ?)(.{3,})$`)))) { const p = P(m[1]); return { goer: "note", tekst: rens(m[2]).replace(/^\p{Ll}/u, (c) => c.toUpperCase()), ...p }; }
+  // En opgave: "tilføj opgaven bestil vinduer til projektet"
+  if ((m = kort.match(re(`^(?:tilføj|opret|lav|læg|sæt) (?:en )?(?:ny )?opgaven?:? (?:om at |at )?(.+?) ${IP} ${DET}(?: (.+))?$`)))) return { goer: "opgave", tekst: rens(m[1]).replace(/^\p{Ll}/u, (c) => c.toUpperCase()), ...P(m[2]) };
+  if ((m = t.match(re(`^(?:ny |en ny )?opgave ${IP} ${DET}(?: ([^:]{2,60}?))?: ?(.{3,})$`)))) return { goer: "opgave", tekst: rens(m[2]), ...P(m[1]) };
+  // Andre med: "inviter Lars til projektet", "tilføj lars@firma.dk til projektet X", "del projektet med Lars"
+  if ((m = kort.match(re(`^del ${DET}(?: (.+?))?(?: med (.+))?$`)))) return { goer: "inviter", hvem: rens(m[2]), ...P(m[1]) };
+  if ((m = kort.match(re(`^(?:inviter|invitér|tilføj|tilknyt|giv) (.+?) (?:adgang )?${IP} ${DET}(?: (.+))?$`))) && (/^(?:inviter|invitér|tilknyt|giv)/iu.test(kort) || /\S+@\S+\.\S+/.test(m[1]) || !slags(m[1]) && /^\p{Lu}[\p{L}-]+(?: \p{Lu}[\p{L}-]+){0,2}$/u.test(m[1]) || /^(?:en person|andre|nogen|flere|en kollega)$/iu.test(m[1]))) return { goer: "inviter", hvem: /^(?:en person|andre|nogen|flere|en kollega)$/iu.test(m[1]) ? "" : rens(m[1]), ...P(m[2]) };
+  // Læg noget i projektet
+  if ((m = kort.match(re(`^(?:læg|put|gem|tilføj|smid|flyt|sæt|tag) (.+?) (?:med )?${IP} ${DET}(?: (.+))?$`)))) { const h = slags(m[1]); return { goer: "laeg", hvad: h || { k: "", navn: rens(m[1]) }, ...P(m[2]) }; }
+  // "læg tegningen i Danmarksgade" – uden ordet projekt, når der findes et projekt med det navn
+  if ((m = kort.match(re(`^(?:læg|put|gem|smid|flyt) (.+?) ${IP} (.{3,60})$`)))) { const h = slags(m[1]), p = h && folders.find((f) => String(f.name).toLowerCase() === rens(m[2]).toLowerCase()); if (p) return { goer: "laeg", hvad: h, f: p }; }
+  return null;
+}

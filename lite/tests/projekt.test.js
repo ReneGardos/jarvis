@@ -1,0 +1,112 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { projektOrd } from "../projekt-ord.js";
+import * as P from "../projekt.js";
+import * as D from "../deling.js";
+
+const F = [{ id: "a", name: "Danmarksgade 31" }, { id: "b", name: "Sommerhus" }];
+const o = (t, her = null) => projektOrd(t, { folders: F, her });
+
+test("tale og chat: opret, åbn, note, opgave og inviter", () => {
+  assert.equal(o("Opret et projekt, der hedder Garage").navn, "Garage");
+  assert.deepEqual(o("Opret et projekt der hedder Garage."), { goer: "opret", navn: "Garage" });
+  assert.equal(o("Jarvis, kan du lave et nyt projekt til tilbygningen").navn, "Tilbygningen");
+  assert.equal(o("lav et nyt projekt: tilbygning i Viborg").navn, "Tilbygning i Viborg");
+  assert.equal(o("Lav et projekt til at bygge en hjemmeside"), null);
+  assert.equal(o("åbn projektet sommerhus").f.id, "b");
+  assert.equal(o("hvad ligger der i projektet Danmarksgade?").f.id, "a");
+  const n = o("Skriv i projektet Danmarksgade, at taget skal være sort"); assert.equal(n.goer, "note"); assert.equal(n.f.id, "a"); assert.equal(n.tekst, "Taget skal være sort");
+  const g = o("tilføj opgaven bestil vinduer til projektet", "b"); assert.equal(g.goer, "opgave"); assert.equal(g.tekst, "Bestil vinduer"); assert.equal(g.f.id, "b");
+  assert.deepEqual([o("tilføj lars@firma.dk til projektet Sommerhus").hvem, o("del projektet sommerhus med Lars").hvem, o("Tilføj Lars til projektet Sommerhus").hvem], ["lars@firma.dk", "Lars", "Lars"]);
+  assert.equal(o("inviter min kollega til projektet").mangler, "");
+});
+test("tale og chat: læg ting i projektet", () => {
+  for (const [t, k, navn] of [["Læg tegningen i projektet Danmarksgade", "tegning", ""], ["put mine 3D tegninger ind i projektet danmarksgade", "model3d", ""], ["læg 3D-modellen i projektet Danmarksgade", "model3d", ""],
+    ["gem ingeniørberegningerne i projektet Danmarksgade", "beregning", ""], ["læg blueprintet over kælderen ind i projektet Danmarksgade", "tegning", "kælderen"], ["kan du lægge mine tegninger ind i projektet Danmarksgade?", "tegning", ""], ["læg det her i Danmarksgade 31", "det", ""], ["tilføj samtalen til projektet Danmarksgade", "samtale", ""]]) {
+    const r = o(t); assert.equal(r?.goer, "laeg", t); assert.equal(r.hvad.k, k, t); assert.equal(r.hvad.navn, navn, t); assert.equal(r.f.id, "a", t);
+  }
+  assert.equal(o("læg tegningen i projektet Kolding").mangler, "Kolding");
+  for (const t of ["tegn et hus på 140 m²", "læg vinduet i stuen", "hvad koster et projekt som det her?", "projektet er forsinket", "flyt døren til køkkenet", "tilføj et vindue til stuen", "lav en gearkasse"]) assert.equal(o(t), null, t);
+});
+
+// ---------------- Indhold ----------------
+const plan = (id, x = 10000, navn = "Plan") => ({ id, name: navn, created: 1, updated: 5, model: { walls: [{ x1: 0, y1: 0, x2: x, y2: 0 }, { x1: x, y1: 0, x2: x, y2: 8000 }], labels: [{ text: "Stue" }] } });
+const ny = (mer = {}) => ({ settings: { cadProjects: [], print3d: { lib: [] } }, lab: [], docs: [], projects: [], knowledge: [], tasks: [], conversations: [], folders: [], delte: {}, ...mer });
+test("projektet samler ting fra alle værktøjer, og AI'en får dem at vide", () => {
+  const s = ny({ lab: [{ id: "l1", navn: "Bjælke", nr: "JEL-1", cur: 0, ver: [{ rev: "A", t: 1, param: { spaend: 4 } }], updatedAt: 9 }], tasks: [{ id: "t", title: "Mål op", folder: "f", createdAt: 1 }],
+    docs: [{ id: "d1", title: "Aftale", sections: [{ title: "Betaling", md: "Tre rater" }], updatedAt: 3 }] });
+  s.settings.cadProjects = [plan("p1")]; const f = { id: "f", name: "Hus" };
+  assert.ok(P.laeg(s, f, "tegning", "p1")); assert.ok(!P.laeg(s, f, "tegning", "p1"), "ikke to gange"); P.laeg(s, f, "beregning", "l1"); P.laeg(s, f, "dokument", "d1");
+  assert.equal(P.indhold(s, f).length, 4);
+  const k = P.projektKontekst(s, f, "hvordan betales der?"); for (const w of ["10 × 8 m, Stue", "Bjælke", "spaend 4", "Tre rater", "Mål op"]) assert.ok(k.includes(w), w);
+  P.fjern(s, f, "tegning", "p1"); assert.equal(s.settings.cadProjects.length, 1, "tegningen bliver i Tegning"); assert.equal(P.indhold(s, f, ["tegning"]).length, 0);
+});
+test("kun ting, man selv lige har lavet, lægges automatisk i projektet", () => {
+  const s = ny(), nu = Date.now(); P.husk(s);
+  s.settings.cadProjects = [{ ...plan("n1"), created: nu }, plan("gammel")];
+  assert.deepEqual(P.nye(s, "settings", nu), [{ k: "tegning", id: "n1" }]); assert.deepEqual(P.nye(s, "settings", nu), []);
+});
+
+// ---------------- Deling: to personer mod en efterlignet server ----------------
+function server() {
+  const S = { seq: 0, rows: new Map() }, roller = { 1: "owner", 2: "editor", 3: "viewer" };
+  const api = (me) => async (sti, { method = "GET", body } = {}) => {
+    body = body && JSON.parse(JSON.stringify(body));
+    if (method === "GET") { const n = +sti.split("since=")[1]; const L = [...S.rows.values()].filter((r) => r.rev > n).sort((a, b) => a.rev - b.rev); return JSON.parse(JSON.stringify({ role: roller[me], me, members: [], seq: L.at(-1)?.rev ?? n, more: false, items: L })); }
+    return { results: body.items.map((x) => { const key = `${x.kind}:${x.id}`, r = S.rows.get(key); if ((r?.rev || 0) !== x.base) return { conflict: true }; S.rows.set(key, { ...x, data: x.deleted ? null : x.data, deleted: !!x.deleted, rev: ++S.seq, created_by: r?.created_by || me, updated_by: me, at: new Date().toISOString() }); return { rev: S.seq }; }) };
+  };
+  return { S, api };
+}
+let n = 0; const nyId = () => "kopi" + ++n;
+const hold = () => {
+  const sv = server(), mig = (id, role, folderId) => { const f = { id: folderId, name: "Hus", instructions: "Budget: 1 mio.", delt: { id: "sp", role } }, s = ny({ folders: [f] }); return { s, f, go: (side) => D.synkProjekt(s, f, { api: sv.api(id), nyId, side }) }; };
+  return { sv, a: mig(1, "owner", "f"), b: mig(2, "editor", "delt-sp"), c: mig(3, "viewer", "delt-sp") };
+};
+test("en tegning når frem, rettes af den anden og kommer tilbage – uden kopier", async () => {
+  const { sv, a, b } = hold(); a.s.settings.cadProjects = [plan("p1"), plan("hemmelig")]; P.laeg(a.s, a.f, "tegning", "p1");
+  await a.go(); await b.go();
+  assert.ok(![...sv.S.rows.keys()].some((k) => k.includes("hemmelig")), "kun projektets ting sendes");
+  assert.equal(P.indhold(b.s, b.f)[0].titel, "Plan"); assert.equal(b.s.settings.cadProjects.length, 0, "hentes først ind, når den åbnes");
+  P.hentInd(b.s, b.f, "tegning", "p1", nyId); b.s.settings.cadProjects[0] = { ...plan("p1", 12000), updated: Date.now() };
+  await b.go(); await a.go(); assert.equal(a.s.settings.cadProjects.find((x) => x.id === "p1").model.walls[0].x2, 12000);
+  const seq = sv.S.seq; await a.go(); await b.go(); await a.go(); assert.equal(sv.S.seq, seq, "ro: intet sendes, når intet er ændret");
+});
+test("rettet af begge: ingen af udgaverne går tabt", async () => {
+  const { a, b } = hold(); a.s.settings.cadProjects = [plan("p1")]; P.laeg(a.s, a.f, "tegning", "p1"); await a.go(); await b.go();
+  P.hentInd(b.s, b.f, "tegning", "p1", nyId); b.s.settings.cadProjects[0] = plan("p1", 12000); a.s.settings.cadProjects[0] = plan("p1", 9000); a.s.settings.cadProjectId = "p1";
+  a.f.instructions += "\nTag: sort"; b.f.instructions += "\nFrist: maj";
+  await b.go(); await a.go(); await b.go();
+  const L = a.s.settings.cadProjects; assert.equal(L.find((x) => x.id === "p1").model.walls[0].x2, 12000);
+  const kopi = L.find((x) => x.name.includes("min udgave")); assert.equal(kopi.model.walls[0].x2, 9000); assert.equal(a.s.settings.cadProjectId, kopi.id, "man fortsætter i sin egen udgave");
+  for (const x of [a, b]) for (const w of ["Budget: 1 mio.", "Tag: sort", "Frist: maj"]) assert.ok(x.f.instructions.includes(w), w);
+  assert.equal(P.indhold(b.s, b.f, ["tegning"]).length, 2);
+});
+test("en åben tegning skiftes ikke ud, før siden forlades", async () => {
+  const { a, b } = hold(); a.s.settings.cadProjects = [plan("p1")]; P.laeg(a.s, a.f, "tegning", "p1"); await a.go(); await b.go(); a.s.settings.cadProjectId = "p1";
+  P.hentInd(b.s, b.f, "tegning", "p1", nyId); b.s.settings.cadProjects[0] = plan("p1", 12000); await b.go();
+  await a.go("tegning"); assert.equal(a.s.settings.cadProjects[0].model.walls[0].x2, 10000); await a.go("project"); assert.equal(a.s.settings.cadProjects[0].model.walls[0].x2, 12000);
+});
+test("opgaver, sletning og en, der kun må se", async () => {
+  const { sv, a, b, c } = hold(); a.s.tasks = [{ id: "t1", title: "Mål op", done: false, folder: "f", createdAt: 1 }, { id: "t2", title: "Privat", done: false }]; await a.go(); await b.go(); await c.go();
+  assert.equal(b.s.tasks.length, 0, "andres opgaver fylder ikke i ens egen liste"); const t = P.opgaver(b.s, b.f)[0]; D.iKoe(b.s, b.f, "opgave", t.id, t.title, { ...t, done: true });
+  assert.equal(P.opgaver(b.s, b.f)[0].done, true); await b.go(); await a.go(); assert.equal(a.s.tasks[0].done, true); assert.equal(a.s.tasks[0].folder, "f");
+  c.f.instructions = "ændret"; const seq = sv.S.seq; await c.go(); assert.equal(sv.S.seq, seq, "en læser sender intet");
+  P.fjern(b.s, b.f, "opgave", "t1"); await b.go(); await a.go(); assert.deepEqual(a.s.tasks.map((x) => x.id), ["t2"]); await a.go(); await b.go(); assert.equal(P.opgaver(b.s, b.f).length, 0, "kommer ikke igen");
+});
+test("indhold fra andre kan hverken skrive HTML eller overskrive private ting", async () => {
+  const { a, b } = hold(); a.s.settings.cadProjects = [{ ...plan("p1"), name: '"><img src=x onerror=alert(1)>' }]; P.laeg(a.s, a.f, "tegning", "p1"); await a.go();
+  b.s.settings.cadProjects = [plan("p1", 7000, "Min egen")]; await b.go();
+  assert.equal(b.s.settings.cadProjects[0].name, "Min egen"); assert.ok(!/[<>"]/.test(b.s.delte.sp.items["tegning:p1"].data.name));
+});
+test("mistet adgang: de andres ting forsvinder, ens egne bliver – og ejeren beholder alt", async () => {
+  const { a, b } = hold(); a.s.settings.cadProjects = [plan("p1")]; P.laeg(a.s, a.f, "tegning", "p1"); b.s.settings.cadProjects = [plan("b1")]; P.laeg(b.s, b.f, "tegning", "b1");
+  await a.go(); await b.go(); await a.go(); P.hentInd(b.s, b.f, "tegning", "p1", nyId); b.s.conversations = [{ id: "c", folder: "delt-sp" }];
+  D.afstem(b.s, { projects: [] }); assert.equal(b.s.folders.length, 0); assert.deepEqual(b.s.settings.cadProjects.map((x) => x.id), ["b1"]); assert.equal(b.s.conversations[0].folder, null);
+  D.afstem(a.s, { projects: [] }); assert.ok(!a.f.delt); assert.deepEqual(P.indhold(a.s, a.f).map((x) => x.id).sort(), ["b1", "p1"]);
+  const r = D.afstem(b.s, { projects: [{ id: "sp", role: "editor", name: "Hus", owner: "René" }] }); assert.equal(b.s.folders[0].id, "delt-sp"); assert.ok(r.roert.has("folders"));
+});
+test("filer sendes i dele og kommer ens tilbage", async () => {
+  const gemt = {}, api = async (sti, { method = "GET", body } = {}) => { const n = sti.split("/parts/")[1]; if (method === "POST") return { id: "x", parts: Math.ceil(body.size / 2_500_000) }; if (method === "PUT") return void (gemt[n] = body.data); return n === undefined ? { parts: Object.keys(gemt).length } : { data: gemt[n] }; };
+  const raa = new Uint8Array(3_000_000).map((_, i) => i % 251); await D.sendFil(api, new Blob([raa]), "a.pdf"); assert.equal(Object.keys(gemt).length, 2);
+  assert.deepEqual(new Uint8Array(await (await D.hentFil(api, "x")).arrayBuffer()), raa);
+});

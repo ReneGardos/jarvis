@@ -14,6 +14,7 @@ import { api, devices, isConnected, jobs as serverJobs } from "./account.js";
 import { askMarketing, commandDeps, currentConv, isMarketing, runVoiceActions, sendMessage, sigOmOpkald, speakText, stopSpeaking } from "./app.js";
 import * as Ring from "./ring.js";
 import { voiceFind } from "./voice-nav.js";
+import * as Projekt from "./projekt-ui.js";
 import * as Sketch from "./sketch-ui.js";
 import * as Live from "./live-voice.js";
 import { wantsWrite } from "./write.js";
@@ -582,6 +583,7 @@ function pageText(text, alts = []) {
   { const p = Live.active(); if (p?.name !== "skriv" && alts.length) { const c = choose([text, ...alts], (t) => (p?.ok ? p.ok(t) : canShow(wish(t)))); if (c.text !== text) { trace("valg", { anden: true }); bubble("du", c.text); } text = c.text; alt = c.alt; } }
   if (wantsEnd(text)) { bubble("jarvis", "Selv tak."); return stopVoice(); }
   const page = Live.active();
+  if (Projekt.forstaa(wish(text))) return handle(text);   // "læg tegningen i projektet" – også når man står i Tegning eller 3D-værkstedet
   if (/^(?:(?:gå |hop |kom )?tilbage til |åbn |vis |gå til )(?:jarvis-?)?bordet$/.test(wish(text).toLowerCase().replace(/[.!?]+$/, "")) && page?.name !== "bord") { bubble("jarvis", "Her er bordet."); return commandDeps().go("bord"); }
   if (findObjekt(wish(text)) && /^(?:tegn|lav|design|byg|opret|skits|konstru|start)/i.test(wish(text)) && !["bord", "laerred", "skriv", "grafik", "tegning"].includes(page?.name)) return handle(text);
   if ((wantsBoard(wish(text), { voice: true }) || Sketch.wantsSketch(wish(text)) && !Sketch.bareOpen(wish(text))) && !["bord", "laerred", "skriv", "grafik"].includes(page?.name)) return handle(text);   // "lav en graf …" fra en hvilken som helst side
@@ -666,6 +668,8 @@ async function handle(text, { fixed = false, alts = [] } = {}) {
   if (wantsBriefing(text)) { await briefing(true); return next(); }
   if (await isMarketing(text, undefined, { sureOnly: true })) return marketing(text, turn);
   const order = wish(text);   // "jeg vil gerne have, at du tegner en raket" → "tegn en raket"
+  // "Læg tegningen i projektet Danmarksgade", "tilføj Lars til projektet" → uden AI, og vi lytter videre
+  { const o = Projekt.forstaa(order) || Projekt.forstaa(text); if (o) { let svar; try { svar = (await Projekt.udfoer(o)).svar; } catch (e) { console.warn("projekt:", e); svar = "Det lykkedes ikke. Prøv igen om lidt."; } trace("projekt", { goer: o.goer }); bubble("jarvis", svar); await speak(svar.replace(/\n+- /g, ", ").slice(0, 500)); return next(); } }
   // "Design en gearkasse på tre kilowatt" → Engineering Lab
   { const lab = (await import("./app.js")).tilLab(order); if (lab) { trace("page", { open: "lab" }); try { commandDeps().go("lab"); } catch {} bubble("jarvis", lab.tekst); await speak(lab.tekst); return next(); } }
   // "Tegn et badeværelse på 2 gange 3 meter" → Tegning, i de rigtige mål, og vi lytter videre

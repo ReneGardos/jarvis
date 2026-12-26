@@ -1,0 +1,24 @@
+# Projekter: alt samlet, og fælles med andre
+
+## Hvor tingene ligger
+- Et projekt er en post i `state.folders`. `ting: [{ k, id }]` peger på tegninger, 3D-modeller, beregninger, dokumenter og hjemmesider, som bliver i deres egne værktøjer. Filer (`state.knowledge`) og opgaver (`state.tasks`) peger selv på projektet med `folder`.
+- Ny slags ting: en post i `SLAGS` i `lite/projekt.js` (og i `KINDS` i `backend/app/services/sharing.py`, `DELES` i `lite/deling.js`, hvis den skal kunne deles).
+- Originale filer: IndexedDB under `pf:<id>` og på serveren i `project_files` / `project_file_parts` (dele på 2,5 MB, højst 15 MB pr. fil og 100 MB pr. bruger).
+
+## Fælles projekter
+- `folder.delt = { id, role, ejer }`. `state.delte[id]` er enhedens kopi af serverens indhold og synkroniseres ikke mellem egne enheder.
+- Hver ting er én række med `rev`. En skrivning med forældet `base` afvises, og appen henter, fletter og prøver igen (`lite/deling.js`). Er en tegning, model eller beregning rettet to steder, gemmes den ene som "(min udgave)".
+- En ting, der er åben på skærmen, skiftes først ud, når siden forlades.
+- Sletning sker kun, når man tager tingen ud af projektet. At den mangler på en enhed, tæller aldrig som sletning.
+
+## Sikkerhed
+- Adgang afgøres kun i `role_in` og `file_for` i `sharing.py`. Tabellerne er med vilje ikke `Owned`.
+- Inviterede ser navnet på projektet, men intet indhold, før de selv siger ja. Kun en administrator får at vide, om en mail har en konto.
+- Samtaler deles kun én for én med Del. Fra en samtale i et fælles projekt lægges intet i projektet af sig selv.
+- Indhold fra andre renses (`ind`/`rens`), kan ikke overskrive ting uden for projektet og gives til AI'en som data. Filer fra andre åbnes aldrig som side, kun som billede eller download.
+
+## Tale og chat
+`lite/projekt-ord.js` (ren funktion) forstår sætningerne, `udfoer` i `lite/projekt-ui.js` gør det. AI'ens værktøj `project` går samme vej og kræver altid et tryk.
+
+## Test
+`lite/tests/projekt.test.js`, `lite/tests/projekt_ui.py` (to personer), `backend/tests/test_sharing_api.py`.

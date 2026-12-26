@@ -3,6 +3,7 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
+  { id: 19, v: "v445", title: "Projekter samler alt, også med andre", text: "Læg tegninger, 3D-modeller, beregninger, dokumenter og filer i et projekt: tryk Tilføj, eller sig \"læg tegningen i projektet\". Tilføj andre, så ser og retter I det samme.", go: "chat" },
   { id: 18, v: "v442", title: "3D-værksted", text: "3D-print er bygget om: chat med Jarvis, se tingen blive bygget på din egen printplade, tryk på en del og ret den, giv den skæl eller pels, og hent filen til printeren.", go: "print3d" },
   { id: 17, v: "v431", title: "Forsiden er et cockpit", text: "Kernen er i 3D og kan drejes med fingeren. Rundt om den står dine rigtige tal. Tryk på kernen for at tale med Jarvis – svaret kommer lige på forsiden. Og Jarvis foreslår selv, hvem der kan tage en vagt.", go: "dag" },
   { id: 16, v: "v426", title: "Engineering Lab", text: "Skriv \"design en gearkasse på 3 kW\", så konstruerer Jarvis den: 3D-model, der kan skilles ad, tegninger med mål, beregninger, stykliste og STEP-filer. Også stålbjælker, gitterspær, løftebukke og kabinetter.", go: "lab" },

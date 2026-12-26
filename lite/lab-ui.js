@@ -26,7 +26,7 @@ const offs = (b, p) => { const A = skilt(b); if (!A) return null; return b.s.kom
 
 /** Åbn siden. ind: { type, param, tekst } – fx fra chatten. */
 export function renderLab(el, { go, ind } = {}) {
-  host = el; gaa = go || gaa; view = null; if (ind?.aabn) sek = "oversigt"; if (KRAEVER.has(sek) && !akt()) sek = "oversigt";
+  host = el; gaa = go || gaa; view = null; if (ind?.aabn) sek = ind.vis || "oversigt"; if (KRAEVER.has(sek) && !akt()) sek = "oversigt";
   host.innerHTML = `<div class="lab" id="labRod"></div>`; const rod = host.firstElementChild; rod.addEventListener("click", klik); rod.addEventListener("change", aendret); rod.addEventListener("input", skriver); rod.addEventListener("submit", send); if (!ind?.type || start(ind.type, ind.param || {}, ind.tekst || "").length || spoerg) vis();
 }
 export function start(type, param, tekst) {

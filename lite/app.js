@@ -33,7 +33,8 @@ import { renderSeo } from "./seo-ui.js";
 import { renderApps, openApp } from "./apps-ui.js";
 import { renderImages, setStudioImage } from "./imgedit-ui.js";
 import * as Samtaler from "./samtaler-ui.js";
-import { lastAt, projectContext, shortTime } from "./samtaler.js";
+import * as Projekt from "./projekt-ui.js";
+import { lastAt, shortTime } from "./samtaler.js";
 import * as Husk from "./husk.js";
 import { COLLECTIONS, scheduleSync, status as syncStatus, syncAll } from "./sync.js";
 import { parse as parseCommand, execute as execCommand } from "./commands.js";
@@ -82,6 +83,7 @@ function syncDiag(st) {
 let chatRefreshPending = false;
 let newChatAt = 0;          // du har selv trykket "Ny samtale" – så hopper vi ikke væk fra den
 function afterSync(st, { opened } = {}) {
+  Projekt.efterSynk();
   if (["home", "tasks", "know", "firma", "agents"].includes(tab)) return go(tab);
   if (tab !== "chat" || !(st.touched || []).includes("conversations")) return;
   if (!$("#drawer")?.classList.contains("hidden")) renderDrawer();
@@ -423,7 +425,7 @@ function newChat(folder, temp = false) { newChatAt = Date.now(); dropTempChats()
 Samtaler.initMenu({
   openChat, newChat, go: (t) => go(t),
   ask: (folder, text) => { askQueue = String(text).slice(0, 8000); newChat(folder); }, tab: () => tab, rerenderChat: () => renderChatAgain(), syncLine: () => syncLineHTML(), generate,
-  busyId: () => (sending ? chatUI.conv?.id : null), addFiles: (files, id) => handleProjectFiles(files, id),
+  busyId: () => (sending ? chatUI.conv?.id : null),
   onOpen: () => { if (isConnected() && !syncStatus.running && Date.now() - (syncStatus.last || 0) > 15000) syncNow().catch(() => {}); },
   usersHTML: () => (state.users.length || activeUser() ? `<div class="dw-foot"><label>${ic("user", 15)}<select id="dwUser" aria-label="Aktiv bruger">
     <option value="">${esc((state.settings.profile?.navn || "Ejer").split(" ")[0])} (ejer)</option>
@@ -549,19 +551,10 @@ async function extractText(file) {
   if (OLD_OFFICE.test(file.name)) throw new Error("det gamle format kan ikke læses – gem som .docx/.xlsx eller PDF");
   return file.text();
 }
-async function handleProjectFiles(files, folderId) {
-  const bad = []; let ok = 0;
-  for (const file of files) {
-    const msg = $("#pvMsg"); if (msg) msg.innerHTML = `<span class="work">Læser ${esc(file.name)}…</span>`;
-    try {
-      const text = await extractText(file);
-      if (!String(text).trim()) throw new Error("der er ingen tekst i den. Er det en scannet PDF, så prøv et foto i stedet");
-      state.knowledge.unshift({ id: uid(), folder: folderId, kind: "file", title: file.name, text: String(text).slice(0, 40000), category: "Projektfil", source: file.name, createdAt: Date.now() });
-      save("knowledge"); ok++;
-    } catch (err) { bad.push(`${file.name} kunne ikke læses: ${err.message || err}`); }
-  }
-  if (tab === "project" && state.settings.openFolder === folderId) { renderProjectView(); const m = $("#pvMsg"); if (m) m.textContent = bad.join(" "); }
-  if (ok) toast(ok === 1 ? "Filen er tilføjet" : `${ok} filer er tilføjet`);
+/** Projekter: indhold, deling og det, der siges om dem (projekt-ui.js). */
+function startProjekter() {
+  Projekt.initProjekt({ go: (t) => go(t), tab: () => tab, openProject: (id) => Samtaler.openProject(id), openChat: (id) => openChat(id), laes: extractText, nytProjekt: () => Samtaler.editProject({}),
+    maaSynke: () => !activeUser() && !PREVIEW && !storage.failed, tegnMenu: () => { if (Samtaler.isOpen()) Samtaler.render(); }, adgang: (id) => serverAccess(id), aabnLab: (vis = "model") => { go._lab = { aabn: true, vis }; } });
 }
 function renderProjectView() { Samtaler.renderProject(view()); }
 const openProject = (id) => Samtaler.openProject(id);
@@ -629,7 +622,7 @@ function historyOf(conv, upto = conv.messages.length) {
 function chatExtras(conv) {
   let extra = calcToolInstructions();
   // Projektet: det, Jarvis skal vide, og de afsnit i projektets filer, der passer til det seneste spørgsmål
-  if (conv.folder) { const f = (state.folders || []).find((x) => x.id === conv.folder); const ask = [...conv.messages].reverse().find((m) => m.role === "user")?.content || ""; extra = [projectContext(f, (state.knowledge || []).filter((k) => k.folder === conv.folder), ask, state.tasks || []), extra].filter(Boolean).join("\n\n"); }
+  if (conv.folder) { const f = (state.folders || []).find((x) => x.id === conv.folder); const ask = [...conv.messages].reverse().find((m) => m.role === "user")?.content || ""; extra = [f && Projekt.kontekst(f.id, ask), extra].filter(Boolean).join("\n\n"); }
   return extra;
 }
 const genOpts = (bot, { onToken, onThink, max_tokens = 4096 }) => ({
@@ -1206,7 +1199,7 @@ function renderChat() {
         try {
           const d = await readDocument(file, docOpts((p) => { slot.progress = p; drawAttach(); }));
           const k = pendingFiles.indexOf(slot);
-          if (k > -1) pendingFiles[k] = d;               // (fjernet imens? så smides den væk)
+          if (k > -1) pendingFiles[k] = Projekt.huskKilde(d, file);               // (fjernet imens? så smides den væk)
           if (d.note) toast(`${file.name}: ${d.note}`, 6000);
         } catch (e) { const k = pendingFiles.indexOf(slot); if (k > -1) pendingFiles.splice(k, 1); toast(`⚠️ ${file.name}: ${e.message || e}`, 6000); }
       } else if (OLD_OFFICE.test(file.name)) toast(`${file.name}: det gamle format kan ikke læses – gem den som .docx/.xlsx/.pptx eller PDF`, 6000);
@@ -1216,7 +1209,7 @@ function renderChat() {
         const used = pendingFiles.reduce((n, f) => n + f.text.length, 0);
         if (used >= MAX_FILES_CHARS) { toast("Der er ikke plads til flere filer i denne besked"); break; }
         if (text.length > STORE_MAX) { text = text.slice(0, STORE_MAX); toast(`${file.name} er meget lang – Jarvis læser de første ${Math.round(STORE_MAX / 1000)}k tegn`); }
-        pendingFiles.push({ name: file.name, text });
+        pendingFiles.push(Projekt.huskKilde({ name: file.name, text }, file));
       } else toast(`${file.name}: kan ikke læses – vedhæft billeder, video, PDF, Word, Excel, PowerPoint eller tekstfiler`, 5000);
     }
     drawAttach(); input.focus();
@@ -1415,6 +1408,17 @@ function renderChat() {
     if (!text && !img && !files.length) return;
     if (sending) return toast("Vent til svaret er færdigt – eller tryk stop");
     if (files.some((f) => f.loading)) return toast("Et øjeblik – Jarvis læser stadig dokumentet");
+    // Projekter: "læg tegningen i projektet", "tilføj Lars til projektet" … uden AI. En fil i samme besked lægges i, hvis det er den, der menes.
+    const pOrd = Projekt.forstaa(text);
+    if (pOrd && ((!img && !files.length) || (pOrd.goer === "laeg" && ["fil", "det"].includes(pOrd.hvad.k)))) {
+      input.value = ""; pendingImg = null; pendingFiles = []; drawAttach(); grow();
+      conv.messages.push({ role: "user", content: text, ts: Date.now(), ...(img ? { image: img } : {}), ...(files.length ? { files } : {}) }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
+      if (img || files.length) pOrd.hvad = { k: "fil", navn: "" };
+      let svar; try { svar = (await Projekt.udfoer(pOrd, { conv })).svar; } catch (e) { svar = "Det lykkedes ikke: " + friendlyError(e); }
+      conv.messages.push({ role: "assistant", content: svar, ts: Date.now(), instant: true, done: true }); save("conversations");
+      if (tab === "chat") { draw(); toBottom(true); }
+      return;
+    }
     // Lynkommandoer og genveje: udføres med det samme uden AI (gratis, virker også offline)
     const cmd = !img && !files.length ? parseCommand(text, { shortcuts: state.settings.shortcuts || [] }) : null;
     if (cmd) {
@@ -1500,6 +1504,7 @@ function renderChat() {
     }
     if (!aiReady()) { await quickLoad(); if (!aiReady()) return; }
     if (text.length <= 160) logActivity("ask", text);
+    if (conv.folder && !again.files && !again.image && (img || files.length)) Projekt.vedhaeftet(conv.folder, img, files).catch((e) => console.warn("projektfil:", e));
     input.value = ""; pendingImg = null; pendingFiles = []; drawAttach(); grow();
     // Vis beskeden med det samme – fordeleren kan bruge et øjeblik, før svaret går i gang (næste draw() erstatter boblen)
     try {
@@ -2549,6 +2554,7 @@ document.addEventListener("click", (e) => {
   try { dropTempChats(); } catch {}
   if (PREVIEW) document.documentElement.dataset.preview = PREVIEW;
   else try { startSync(); } catch (e) { console.warn("sync:", e); }
+  try { startProjekter(); } catch (e) { console.warn("projekter:", e); }
   // iOS-appen: Siri/widget-beskeder ind, opgave-frister ud som lokale påmindelser
   try {
     installNativeInbox({

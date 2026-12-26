@@ -75,7 +75,9 @@ async function kvSet(key, val) {
   } catch { /* disk utilgængelig – data lever videre i hukommelsen */ }
 }
 
-export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders", "business", "users", "cadProjects", "runs", "meetings", "activity", "bills", "docs", "cases", "estates", "ansog", "ansogFiles", "lab"];
+/** Store ting pr. enhed (originale projektfiler) – uden for state, så de ikke læses ved start. */
+export const lagerHent = (k) => kvGet(k), lagerGem = (k, v) => kvSet(k, v);
+export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders", "business", "users", "cadProjects", "runs", "meetings", "activity", "bills", "docs", "cases", "estates", "ansog", "ansogFiles", "lab", "delte"];
 export const state = {
   settings: { model: "", codeModel: "", lang: "da", agent: "konstruktor", autoMemory: true, autoLearn: true, voiceName: "", seedVersion: 0, whisper: "Xenova/whisper-base",
     profile: {
@@ -89,7 +91,7 @@ export const state = {
         "Træner (ca. 175 cm, senest ~65 kg; mål: muskelopbygning, lav fedtprocent). Spiser ikke fisk, laks, hytteost eller søde kartofler.",
     },
   },
-  conversations: [], memories: [], tasks: [], knowledge: [], feedback: [], projects: [], patches: [], folders: [],
+  conversations: [], memories: [], tasks: [], knowledge: [], feedback: [], projects: [], patches: [], folders: [], delte: {},
   business: { customers: [], employees: [], jobs: [], invoices: [] },
   users: [],
   cadProjects: [], // CAD "Byg projekt"-resultater (adskilt fra kodeværkstedets hjemmeside-projekter)
