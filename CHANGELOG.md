@@ -42,7 +42,7 @@
 - Mangler skellet, siges den rigtige årsag (fx at Datafordeler-nøglen ikke er sat ind).
 - Rettet: værktøjsmenuen på telefon lå bag panelet, så "Rumtekst" ikke kunne trykkes.
 
-## Din dag og ny forside
+## App v412 – Din dag og ny forside
 
 - **Reaktoren:** kuglen på forsiden har fået en ring med ét segment for hver ting i din dag. Det, du har klaret, er tændt. Tryk på et segment for at se tingen.
 - **Ny kerne:** kuglen er nu en linse af glas med ringe i flere dybder og en lysende midte. Ringene åbner sig, når Jarvis lytter, løber hurtigere, når den tænker, og sender bølger ud, når den taler. Den er også det nye logo i toppen.
