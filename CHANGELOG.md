@@ -1,6 +1,6 @@
 # Changelog
 
-## App v436 – Jarvis Labs: ingeniørafdelingen får sin egen plads
+## App v438 – Jarvis Labs: ingeniørafdelingen får sin egen plads
 - **Egen afdeling:** Engineering Lab hedder nu Jarvis Labs og fylder hele skærmen med egen top og egen bundmenu (Hjem, Værksted, Ny, Analyse, Alt). I Værktøjer har den sin egen del med otte indgange, også hvis du selv har indrettet menuen.
 - **3D fylder skærmen på telefonen.** Målene ligger i et ark, der trækkes op og ned. Terningen i hjørnet viser og skifter synsvinkel.
 - **Skydere på målene:** modellen bygges om og regnes igen, mens du trækker. Når du slipper, bliver det én revision, som kan fortrydes.
@@ -9,6 +9,14 @@
 - **Nye konstruktioner:** planetgear med tre planeter (tænderne er kontrolleret for sammenstød, mens gearet drejer), rørsamling med PN16-flanger og vægkonsol i ét stykke.
 - **Forsiden** viser din seneste konstruktion som levende hologram, og projekter og skabeloner har rigtige 3D-billeder.
 - Status er stadig foreløbig: en fagperson skal kontrollere og godkende, før noget bygges.
+
+## App v437 – Tegning: detaljerede komponenter, komponentark i tegningssættet og rigtige AutoCAD-filer
+- **Frontstile:** glat, ramme (shaker), kassette, lameller eller glas på skabe, skydeskabe, kommoder, køkkener og vaskemøbler. Ses i 3D, vægopslag, arbejdstegning, foto og BIM.
+- **Bordplader:** mørk eller hvid laminat, massiv eg, lys eller mørk sten og rustfrit stål.
+- **Mere indhold:** bøjlestang og hylder i skydeskabe, sarg og runde ben på borde, skillevægge og rigtige skuffekasser i kommoder. Det hele står i skærelisten.
+- **Med ord:** "sæt et køkken på 3 m med rammelåger og bordplade i sten", "giv skabet glaslåger".
+- **Tegningssættet (PDF):** et ark pr. komponent med arbejdstegning og skæreliste (M-01 …), opskæringsplan (M-90) og beslag (M-99).
+- **DXF fra AutoCAD/BricsCAD:** blokke (også i hinanden, drejet, skaleret og spejlet), polylinjer med buer, splines, ellipser og tekst læses nu. Slukkede lag og layout-faner springes over. DWG giver en forklaring i stedet for en fejl.
 
 ## App v435 – Tegning: priser, arbejdstegninger og komponenter i BIM
 - **Pris på komponenterne** (Projekt → Skemaer → Stykliste): hele plader fra opskæringsplanen, massivt træ, kantbånd, beslag og hvidevarer. Priserne er vejledende, inkl. moms og uden arbejdsløn. Ret en pris, så gemmes den.

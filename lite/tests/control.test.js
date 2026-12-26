@@ -108,3 +108,32 @@ test("hjemmet: kamerabillede beskrives af billed-AI'en, oversigt pr. type, sikke
   assert.match(CONTROL_HELP, /ALDRIG alarmen fra/);
   assert.ok(!isAuto({ tool: "mac", action: "ha_service" }), "styring kræver Udfør");
 });
+
+test("søgning på nettet: svaret vises som rigtig tekst uden kildemærker (Renés skærmbillede 26/12)", async () => {
+  const { md, cleanCites } = await import("../md.js");
+  const answer = "**Ikast Stenovn Pizza (Østergade 45, 7430 Ikast)**\n- **Adresse:** Østergade 45, 7430, Danmark 【6†L8-L15】\n- **Telefon:** +45 97 12 01 23 【6†L15-L16】\n\nWebsitet: [ikaststenovnpizza.dk]\n(https://ikaststenovnpizza.dk/)";
+  assert.doesNotMatch(cleanCites(answer), /【|†/);
+  const deps = { go() {}, applyAction: () => "", isConnected: () => true, confirm: () => true,
+    api: { search: async () => ({ answer, sources: [{ title: "Bestil Nu - Ikast stenovn Pizza", url: "https://ikaststenovnpizza.dk/" }, { title: "Dublet", url: "https://ikaststenovnpizza.dk/" }, { title: "Ond", url: "javascript:alert(1)" }] }) } };
+  const r = await runControl({ tool: "web_search", q: "pizza Ikast" }, deps), h = resultHtml(r);
+  assert.doesNotMatch(h, /\*\*|【|†|\]\s*\(/, "ingen rå markdown eller kildemærker");
+  assert.match(h, /<strong>Adresse:<\/strong> <a href="https:\/\/maps\.apple\.com\/[^"]+"[^>]*>Østergade 45, 7430, Danmark<\/a>/);
+  assert.match(h, /href="tel:\+4597120123"/);
+  assert.match(h, /<a href="https:\/\/ikaststenovnpizza\.dk\/"[^>]*>ikaststenovnpizza\.dk<\/a>/);
+  assert.equal((h.match(/class="src"/g) || []).length, 1, "dubletter og farlige links er væk");
+  assert.match(h, /<small>ikaststenovnpizza\.dk<\/small>/);
+  assert.ok(!md("x <script>alert(1)</script> 【1†a】").includes("<script>"));
+});
+
+test("AI'en får at vide, hvad handlingerne gav, så man kan spørge videre", async () => {
+  const { ctlNote, plainHtml } = await import("../chat-actions.js"), { stripActions } = await import("../core.js");
+  const acts = [{ tool: "web_search", q: "pizza Ikast" }, { tool: "findes_ikke" }];
+  const n = ctlNote(acts, { 0: { ok: true, text: "**Ikast Stenovn Pizza**\n- Telefon: 97 12 01 23 【6†L15】" }, 1: { ok: true, text: "x" } });
+  assert.equal(n, '[Resultat af "Søgning på nettet": Ikast Stenovn Pizza · - Telefon: 97 12 01 23]');
+  assert.match(ctlNote(acts, { 0: { ok: false, text: "Ingen forbindelse" } }), /lykkedes ikke: Ingen forbindelse\]$/);
+  assert.ok(ctlNote(acts, { 0: { ok: true, text: "ord ".repeat(500) } }, 160).length < 220);
+  assert.equal(ctlNote(acts, {}), "");
+  assert.equal(stripActions('Her er svaret.\n[Resultat af "Søgning på nettet": noget]\nMere.'), "Her er svaret.\nMere.");
+  const h = plainHtml("Se **her**: https://a.dk/x. <b>nej</b>\nny linje");
+  assert.match(h, /<strong>her<\/strong>: <a href="https:\/\/a\.dk\/x"[^>]*>https:\/\/a\.dk\/x<\/a>\. &lt;b&gt;nej&lt;\/b&gt;<br>ny linje/);
+});

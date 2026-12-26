@@ -1,18 +1,18 @@
 // Pris på komponenterne: plader (hele plader fra opskæringsplanen), massivt træ, kantbånd og beslag. DKK inkl. moms.
 // Priserne er vejledende og kan rettes; de rettede gemmes som { nøgle: kr } og bruges i alle tegninger.
-import { kantbaand, opskaering } from "./komponent-stykliste.js";
+import { BIRK, kantbaand, opskaering } from "./komponent-stykliste.js";
 import { MATERIALER } from "./familier.js";
 
 const TRAE = [MATERIALER.eg[0], MATERIALER.valnoed[0]];
 /** Standardpris: plade pr. stk. på 2440 × 1220 efter materiale og tykkelse. */
-function pladePris(mat, t) { const tynd = t <= 12; if (mat === MATERIALER.eg[0]) return tynd ? 650 : 1100; if (mat === MATERIALER.valnoed[0]) return tynd ? 850 : 1500; if (mat === "Hvid") return tynd ? 300 : 500; return tynd ? 400 : 750; }
+function pladePris(mat, t) { const tynd = t <= 12; if (mat === MATERIALER.eg[0]) return tynd ? 650 : 1100; if (mat === MATERIALER.valnoed[0]) return tynd ? 850 : 1500; if (mat === BIRK) return tynd ? 450 : 650; if (mat === "Hvid") return tynd ? 300 : 500; return tynd ? 400 : 750; }
 const massivPris = (mat) => (mat === MATERIALER.eg[0] ? 32000 : mat === MATERIALER.valnoed[0] ? 60000 : 14000);   // kr/m³
-const DEL = { "Hængsel": 45, "Greb": 60, "Hyldebærer": 3, "Skuffe med udtræk": 350, "Ben": 60, "Hjulsæt til skydelåge": 180, "Skinnesæt til skydelåger, top og bund": 700, "Vask": 1200, "Armatur": 1000, "Kogeplade": 3500, "Ovn til indbygning": 4000, "Emhætte": 2500, "Vaskeplade": 1800, "Pude": 200, "Dyne": 600, "Madras": 4000 };
+const DEL = { "Hængsel": 45, "Greb": 60, "Hyldebærer": 3, "Skuffe med udtræk": 350, "Skuffeudtræk, sæt": 180, "Bøjlestang": 90, "Ben": 60, "Hjulsæt til skydelåge": 180, "Skinnesæt til skydelåger, top og bund": 700, "Vask": 1200, "Armatur": 1000, "Kogeplade": 3500, "Ovn til indbygning": 4000, "Emhætte": 2500, "Vaskeplade": 1800, "Pude": 200, "Dyne": 600, "Madras": 4000 };
 /** Bredden af en del i mm ud fra dens måltekst ("600 × 582 × 720 mm"). */
 const foerste = (maal) => +(/^\d+/.exec(maal || "")?.[0] || 0);
 function delPris(q) {
   const b = foerste(q.maal); if (q.navn === "Underskab") return Math.round((900 + b * 1.6) / 50) * 50; if (q.navn === "Overskab") return Math.round((600 + b * 1.2) / 50) * 50;
-  if (q.navn === "Bordplade") return Math.round((b / 1000) * 900 / 50) * 50; if (q.navn === "Sokkel") return Math.round(parseFloat(q.maal.replace(",", ".")) * 90); if (q.navn === "Spejl") return Math.round((b / 1000) * 900 / 50) * 50;
+  if (q.navn.startsWith("Bordplade, ")) return Math.round((b / 1000) * ({ "laminat, mørk": 900, "laminat, hvid": 900, "eg, massiv": 1300, "lys sten": 3500, "mørk sten": 3500, "rustfrit stål": 3000 }[q.navn.slice(11)] ?? 900) / 50) * 50; if (q.navn === "Sokkel") return Math.round(parseFloat(q.maal.replace(",", ".")) * 90); if (q.navn.startsWith("Glas til")) return Math.round((b * +(/× (\d+)/.exec(q.maal)?.[1] || 0) * 900) / 1e6 / 10) * 10; if (q.navn === "Spejl") return Math.round((b / 1000) * 900 / 50) * 50;
   return DEL[q.navn] ?? null;   // sofa, brændeovn, røgrør, sengeramme … har ikke en fornuftig standardpris
 }
 /** S = stykliste(m) → { rows: [{ k, post, antal, enhed, pris, beloeb, egen }], total, mangler: [navn] }. pris null = skriv den selv. */
