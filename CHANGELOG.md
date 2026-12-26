@@ -1,8 +1,13 @@
 # Changelog
 
-## v457 – Plantegninger med dobbeltstregede vægge
-- **Byggesagstegninger:** vægge tegnet som to tynde streger, med eller uden skravering, bliver nu læst og målt lige så præcist som fyldte vægge. Før blev huset forkert.
-- **Målkæder og møbler** tæt på en væg bliver ikke længere forvekslet med væggen.
+## App v463 – Teknik: nyt hologram-udtryk, markeringer på dit foto og flere detaljer
+- **Nyt udseende:** Teknik har fået sit eget udtryk med lysende linjer, hjørnemarkeringer og måler-tal. Det gælder i alle temaer. Vælger du rolig bevægelse, står alt stille.
+- **Jarvis peger på dit foto:** typeskilt, dele og skader bliver rammet ind på billedet med numre og en liste under. Mens der undersøges, kører en scanning hen over billedet.
+- **Nøgletal øverst på hver ting:** hvor sikker genkendelsen er, antal dele, oplysninger med kilde, antagelser og dokumenter.
+- **3D som hologram:** gennemsigtig model med lysende kanter og gulvnet, som drejer selv, til du rører den. Skønnede dele er ravgule. Du kan skifte til massiv.
+- **Måltegningen** har fået en isometrisk visning og en tabel med data, og den vises som lysende streger på skærmen. PDF og DXF er stadig sort på hvidt.
+- **Flere detaljer:** op til 16 dele og 36 oplysninger pr. ting (før 12 og 26).
+- **Mere robust:** afviser billed-AI'en et kald, venter Jarvis kort og prøver én gang til.
 
 ## App v461 – Feedback: alle kan melde, og du får én liste over, hvad der skal forbedres
 - **Alle kan give feedback:** Mere → Feedback → Meld noget. Vælg “Noget virker ikke”, “Det kunne være bedre” eller “Det her er godt”, og vedhæft evt. et skærmbillede. Siden, man kom fra, enheden og app-versionen følger selv med.
@@ -10,14 +15,6 @@
 - **Din arbejdsliste:** Alt står samlet efter side. Fejl og det, flest har meldt, står øverst, og ens meldinger er lagt sammen. Du kan skrive en note, svare, markere som i gang eller løst, kopiere hele listen eller lade Jarvis bygge et forslag.
 - **Folk uden login:** Lav et link under Feedback og del det. De kan kun sende, ikke se noget. Du kan slukke linket igen.
 - **Besked:** Du får besked, når andre melder noget. De får besked, når du svarer eller har løst det, og kan se deres egne meldinger.
-
-## Tegning – Vælg et område, og Jarvis fylder det ud
-- **Fyld et område:** tryk ＋ Indsæt → "Vælg et område, og fyld det ud". Træk et felt, tegn rundt om et sted, eller tryk i et rum – med finger, Apple Pencil eller mus, i Plan og i 3D. Feltet griber selv fat i væggene.
-- **Flere sofaer:** lige, chaiselong, hjørnesofa, U-sofa, daybed og sovesofa i frie mål, med valg af armlæn, polstring, ben og pyntepuder. Dertil seks lænestole, spisebords-, bar- og kontorstole, pufer og sofaborde. 16 slags betræk i uld, velour, bouclé og læder.
-- **Skriv det:** "U-sofa i petrol" eller "vinkelkøkken med ø i eg". ✦ Nyt forslag viser det næste, der passer.
-- **60 færdige opstillinger:** 21 til stue og salon, 11 køkkener (med barstole ved øen, når der er plads), 9 med skabe og reoler, 5 til terrassen og resten til spiseplads, soveværelse, bad og kontor. De tilpasser sig feltet, viger for døre, og høje skabe stilles ikke foran et vindue. Seks udseender.
-- **Skift med det samme:** prøv en anden opstilling, en anden væg, spejl den, eller træk i feltets hjørner.
-- **Lav et rum:** træk cirka, hvor stuen eller soveværelset skal være. Jarvis retter feltet ind efter huset, sætter vægge, dør, vindue og navn og møblerer rummet. Han gætter selv, hvilket rum huset mangler.
 
 ## App v460 – Juridisk hjælp, tjek og investering tænker selv
 
@@ -75,6 +72,18 @@
 - **Lokalplanen:** skriv dens egne grænser for procent, højde, etager, afstand og byggelinje. Så bruges de i kontrollen og på tegningerne.
 - **Tagetage (1½ plan):** sig, om loftet bruges til beboelse. Arealet regnes efter 1,5 m-reglen, tæller med i bebyggelsesprocenten og får sit eget ark med ståhøjder.
 - **Rettet:** en højde på 8,54 m blev rundet ned og godkendt som 8,5 m, og valmtage blev regnet som sadeltage i højder, snit og rumfang.
+
+## Tegning – Vælg et område, og Jarvis fylder det ud
+- **Fyld et område:** tryk ＋ Indsæt → "Vælg et område, og fyld det ud". Træk et felt, tegn rundt om et sted, eller tryk i et rum – med finger, Apple Pencil eller mus, i Plan og i 3D. Feltet griber selv fat i væggene.
+- **Flere sofaer:** lige, chaiselong, hjørnesofa, U-sofa, daybed og sovesofa i frie mål, med valg af armlæn, polstring, ben og pyntepuder. Dertil seks lænestole, spisebords-, bar- og kontorstole, pufer og sofaborde. 16 slags betræk i uld, velour, bouclé og læder.
+- **Skriv det:** "U-sofa i petrol" eller "vinkelkøkken med ø i eg". ✦ Nyt forslag viser det næste, der passer.
+- **60 færdige opstillinger:** 21 til stue og salon, 11 køkkener (med barstole ved øen, når der er plads), 9 med skabe og reoler, 5 til terrassen og resten til spiseplads, soveværelse, bad og kontor. De tilpasser sig feltet, viger for døre, og høje skabe stilles ikke foran et vindue. Seks udseender.
+- **Skift med det samme:** prøv en anden opstilling, en anden væg, spejl den, eller træk i feltets hjørner.
+- **Lav et rum:** træk cirka, hvor stuen eller soveværelset skal være. Jarvis retter feltet ind efter huset, sætter vægge, dør, vindue og navn og møblerer rummet. Han gætter selv, hvilket rum huset mangler.
+
+## Tegning – Plantegninger med dobbeltstregede vægge
+- **Byggesagstegninger:** vægge tegnet som to tynde streger, med eller uden skravering, bliver nu læst og målt lige så præcist som fyldte vægge. Før blev huset forkert.
+- **Målkæder og møbler** tæt på en væg bliver ikke længere forvekslet med væggen.
 
 ## App v457 – Tegning: lagvisninger, forslag der lærer, og skrå vægge i frihånd
 - **Skrå vægge i frihånd og forslag:** med "Kun vandret og lodret" slået fra beholder en skrå frihåndsstreg sin vinkel, "Luk rummet" lukker med én væg lige hjem, og dagslysforslaget tæller vinduer i skrå vægge. Et skrevet mål som `@4000<37` bruges præcist.

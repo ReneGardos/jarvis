@@ -74,3 +74,47 @@
 @media (max-width: 560px) { .tk-tiles > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
 .tk .tk-find > input { margin: 0; }
 .tk-sheet { overflow: auto; border-radius: 10px; background: #fff; max-height: 70vh; } .tk-sheet svg { display: block; width: 100%; min-width: 760px; height: auto; }
+
+/* ---------- HUD: Teknik har sit eget udtryk i alle temaer. Lys og linjer viser data; bevægelse betyder, at noget arbejder. ---------- */
+.tk { --hud: var(--accent); --hud-line: color-mix(in srgb, var(--hud) 34%, transparent); --hud-soft: color-mix(in srgb, var(--hud) 9%, transparent); --hud-ink: var(--accent-ink); }
+.tk .card, .tk-sec, .tk-row, .tk-hit { position: relative; border: 1px solid var(--hud-line); border-radius: 6px; background: linear-gradient(180deg, var(--hud-soft), transparent 46%), color-mix(in srgb, var(--panel) 86%, #000); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .02), 0 10px 30px rgba(0, 0, 0, .28); }
+.tk .card::before, .tk .card::after, .tk-sec::before, .tk-sec::after { content: ""; position: absolute; width: 14px; height: 14px; border: 2px solid var(--hud); pointer-events: none; }
+.tk .card::before, .tk-sec::before { top: -1px; left: -1px; border-right: 0; border-bottom: 0; } .tk .card::after, .tk-sec::after { bottom: -1px; right: -1px; border-left: 0; border-top: 0; }
+.tk-sec > .tk-body > .card::before, .tk-sec > .tk-body > .card::after { display: none; }
+.tk h3, .tk details.card > summary, .tk-sec > summary b { font-family: var(--mono); font-size: 12.5px; font-weight: 600; letter-spacing: .13em; text-transform: uppercase; color: var(--hud-ink); }
+.tk h3::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 9px; background: var(--hud); box-shadow: 0 0 10px var(--hud); vertical-align: 1px; }
+.tk-idh h3, .tk-guide h3, .tk-plan h3 { font-family: inherit; font-size: 18px; letter-spacing: 0; text-transform: none; color: var(--text); } .tk-idh h3::before, .tk-guide h3::before { display: none; }
+.tk-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--hud-line); padding-bottom: 8px; } .tk-head h2, .tk-top h2 { margin: 0; letter-spacing: .01em; text-shadow: 0 0 22px color-mix(in srgb, var(--hud) 45%, transparent); }
+.tk-read { margin: 0; font: 500 11.5px/1.3 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--hud-ink); text-align: right; }
+.tk .chip { border-radius: 4px; font-family: var(--mono); font-size: 12px; letter-spacing: .07em; text-transform: uppercase; border: 1px solid var(--hud-line); background: transparent; } .tk .chip.on { box-shadow: inset 0 -2px 0 var(--hud), 0 0 18px var(--hud-soft); }
+.tk .btn { border-radius: 5px; } .tk .btn.sub, .tk .btn.ghost { border: 1px solid var(--hud-line); background: var(--hud-soft); }
+.tk .btn:not(.sub):not(.ghost) { background: linear-gradient(180deg, color-mix(in srgb, var(--hud) 92%, #fff), var(--hud)); box-shadow: 0 0 22px color-mix(in srgb, var(--hud) 35%, transparent); }
+.tk .badge { border-radius: 3px; font-family: var(--mono); letter-spacing: .02em; font-size: 11px; }
+.tk-dl dt, .tk h4, .tk-stats dt { font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); } .tk-dl dd { font-variant-numeric: tabular-nums; }
+.tk textarea, .tk input:not([type=checkbox]):not([type=range]), .tk select { border-radius: 5px; border: 1px solid var(--hud-line); background: rgba(0, 0, 0, .28); }
+.tk-safe { border-radius: 5px; border-left: 3px solid var(--warn); } .tk-plan { border-radius: 6px; border: 1px solid var(--hud-line); }
+/* dit foto med markeringer */
+.tk-scan { margin: 0 0 14px; } .tk-scanimg { position: relative; overflow: hidden; border: 1px solid var(--hud-line); border-radius: 4px; background: #05080d; min-height: 120px; }
+.tk-scanimg img { display: block; width: 100%; max-height: 62vh; object-fit: contain; } .tk-scanimg::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(transparent 50%, rgba(0, 0, 0, .16) 50%) 0 0 / 100% 4px; opacity: .5; }
+.tk-mark { position: absolute; box-sizing: border-box; border: 1.5px solid var(--hud); box-shadow: 0 0 12px color-mix(in srgb, var(--hud) 55%, transparent), inset 0 0 18px var(--hud-soft); z-index: 1; }
+.tk-mark b { position: absolute; top: -1px; left: -1px; min-width: 18px; padding: 1px 4px; background: var(--hud); color: var(--on-accent); font: 700 11px/1.35 var(--mono); text-align: center; }
+.tk-mark.plate { border-color: var(--ok); box-shadow: 0 0 14px color-mix(in srgb, var(--ok) 60%, transparent); } .tk-mark.plate b { background: var(--ok); } .tk-mark.damage { border-color: var(--bad); border-style: dashed; box-shadow: none; } .tk-mark.damage b { background: var(--bad); }
+.tk-sweep { display: none; position: absolute; left: 0; right: 0; top: 0; height: 28%; z-index: 2; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--hud) 30%, transparent) 92%, var(--hud)); } .tk-scan.live .tk-sweep { display: block; animation: tksweep 2.4s cubic-bezier(.5, 0, .5, 1) infinite alternate; }
+@keyframes tksweep { from { transform: translateY(-100%); } to { transform: translateY(360%); } }
+.tk-marks { list-style: none; counter-reset: m; display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0 !important; margin: 10px 0 0 !important; font-size: 13.5px; } .tk-marks li { counter-increment: m; margin: 0; }
+.tk-marks li::before { content: counter(m); display: inline-block; min-width: 18px; margin-right: 6px; padding: 0 3px; background: var(--hud); color: var(--on-accent); font: 700 11px/1.5 var(--mono); text-align: center; } .tk-marks .plate::before { background: var(--ok); } .tk-marks .damage::before { background: var(--bad); } .tk-marks small { color: var(--muted); }
+/* nøgletal */
+.tk-hud { display: grid; grid-template-columns: 96px 1fr; gap: 14px; align-items: center; margin: 4px 0 14px; } .tk-ring { position: relative; width: 96px; height: 96px; display: grid; place-content: center; text-align: center; }
+.tk-ring svg { position: absolute; inset: 0; } .tk-ring circle { fill: none; stroke: var(--hud-line); stroke-width: 3; } .tk-ring .v { stroke: var(--hud); stroke-linecap: round; filter: drop-shadow(0 0 5px var(--hud)); }
+.tk-ring b { font: 600 25px/1 var(--mono); } .tk-ring b::after { content: "%"; font-size: 12px; color: var(--muted); }
+.tk-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin: 0; } .tk-stats div { border-left: 2px solid var(--hud); padding: 3px 0 3px 9px; background: var(--hud-soft); min-width: 0; }
+.tk-stats dd { margin: 0; font: 600 18px/1.25 var(--mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+/* fremskridt, tegning og 3D */
+.tk-bar { height: 4px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--hud-line) 0 6px, transparent 6px 9px); } .tk-bar i { border-radius: 0; box-shadow: 0 0 12px var(--hud); } .tk-prog > b { font-family: var(--mono); font-size: 12.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--hud-ink); }
+.tk-steps i { border-radius: 3px; } .tk-svar { border-left: 2px solid var(--hud); padding-left: 12px; }
+.tk-sheet { background: radial-gradient(ellipse at 30% 20%, #0c2236, #060d16 70%); color: #8fe0ff; border: 1px solid var(--hud-line); border-radius: 4px; } .tk-sheet svg { filter: drop-shadow(0 0 1.2px rgba(120, 220, 255, .55)); }
+.tk-stage { border-radius: 4px; border: 1px solid var(--hud-line); background: radial-gradient(ellipse at 50% 38%, #0d2740, #05090f 72%); }
+.tk-svg rect { rx: 3px; fill: rgba(0, 0, 0, .35); stroke: var(--hud-line); } .tk-svg path { stroke: var(--hud); opacity: .55; } .tk-row img, .tk-ph { border-radius: 3px; } .tk-bars i { border-radius: 0; box-shadow: 0 0 8px var(--hud); } .tk-tiles .btn { border-radius: 5px; }
+@media (max-width: 420px) { .tk-hud { grid-template-columns: 84px 1fr; } .tk-ring { width: 84px; height: 84px; } }
+[data-motion="calm"] .tk-scan.live .tk-sweep { animation: none; display: none; }
+@media (prefers-reduced-motion: reduce) { .tk-scan.live .tk-sweep { animation: none; display: none; } }
