@@ -134,3 +134,14 @@ def test_dangerous_commands_need_a_yes(monkeypatch):
         with pytest.raises(ActionError):
             pc.run_shell(Ctx({"allow_shell": True, "autonomy": "full"}), c)
     assert not pc.dangerous("Get-ChildItem") and not pc.dangerous("ls -la")
+
+
+def test_mac_says_which_permission_is_missing():
+    done = []
+    assert live.mac_ready({"screen": True, "accessibility": True}) == "" and live.mac_ready({"screen": None, "accessibility": None}) == ""
+    assert "Tilgængelighed" in live.mac_ready({"screen": True, "accessibility": False}, restart=lambda: None)
+    with pytest.raises(ActionError, match="Skærmoptagelse"):
+        live.mac_ready({"screen": False}, fresh=False, restart=lambda: done.append(1))
+    with pytest.raises(ActionError, match="genstarter"):
+        live.mac_ready({"screen": False}, fresh=True, restart=lambda: done.append(1))
+    assert done == [1]
