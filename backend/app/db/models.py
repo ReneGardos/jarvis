@@ -639,6 +639,96 @@ class IntelEdge(Owned, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+# ---------- Universal Engineering Intelligence (docs/ENGINEERING.md) ----------
+class EngObject(Owned, Base, TimestampMixin):
+    """Et produkt, en maskine eller en bygningsdel, som Jarvis kender. Samme mærke + model samles i én række (key)."""
+    __tablename__ = "eng_objects"
+    __table_args__ = (UniqueConstraint("user_id", "key", name="uq_eng_object_key"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(200))                     # "BOSCH|WAU28S90" eller "u:<tilfældig>", når modellen ikke er kendt
+    name: Mapped[str] = mapped_column(String(250))
+    object_type: Mapped[str] = mapped_column(String(120), default="")
+    manufacturer: Mapped[str] = mapped_column(String(80), default="", index=True)
+    model: Mapped[str] = mapped_column(String(80), default="")
+    domain: Mapped[str] = mapped_column(String(20), default="general", index=True)
+    id_status: Mapped[str] = mapped_column(String(20), default="uncertain")
+    confidence: Mapped[float] = mapped_column(Float, default=0.0)
+    summary: Mapped[str] = mapped_column(Text, default="")
+    system: Mapped[dict] = mapped_column(JSON, default=dict)          # forklaring, forbindelser og virkninger (AI – vises som sådan)
+    doc_ids: Mapped[list] = mapped_column(JSON, default=list)         # IntelDocument-id'er
+    researched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class EngComponent(Owned, Base, TimestampMixin):
+    __tablename__ = "eng_components"
+    __table_args__ = (UniqueConstraint("object_id", "key", name="uq_eng_component_key"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    object_id: Mapped[int] = mapped_column(ForeignKey("eng_objects.id", ondelete="CASCADE"), index=True)
+    key: Mapped[str] = mapped_column(String(100), index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    category: Mapped[str] = mapped_column(String(40), default="")
+    seen: Mapped[bool] = mapped_column(Boolean, default=False)        # set på et af brugerens billeder
+
+
+class EngKnowledge(Owned, Base, TimestampMixin):
+    """Én oplysning med beviser, status og version. En erstattet oplysning slettes ikke: status bliver "outdated", og superseded_by peger på den nye."""
+    __tablename__ = "eng_knowledge"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    object_id: Mapped[int] = mapped_column(ForeignKey("eng_objects.id", ondelete="CASCADE"), index=True)
+    component_id: Mapped[int | None] = mapped_column(ForeignKey("eng_components.id", ondelete="CASCADE"), nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(20), index=True)
+    name: Mapped[str] = mapped_column(String(100), default="")
+    text: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="hypothesis", index=True)
+    confidence: Mapped[float] = mapped_column(Float, default=0.25)
+    evidence: Mapped[list] = mapped_column(JSON, default=list)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    superseded_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    conflicts_with: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    embedding: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    embed_model: Mapped[str] = mapped_column(String(60), default="")
+
+
+class EngInvestigation(Owned, Base, TimestampMixin):
+    """En undersøgelse. state holder hele forløbet, så den kan genoptages og åbnes på alle enheder."""
+    __tablename__ = "eng_investigations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    object_id: Mapped[int | None] = mapped_column(ForeignKey("eng_objects.id", ondelete="SET NULL"), nullable=True, index=True)
+    title: Mapped[str] = mapped_column(String(250), default="Ny undersøgelse")
+    question: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
+    state: Mapped[dict] = mapped_column(JSON, default=dict)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    runs: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class EngFile(Owned, Base):
+    """Billeder og tekniske filer. Ligger i databasen, fordi serveren ikke har et vedvarende filsystem. Loft pr. bruger i store.py."""
+    __tablename__ = "eng_files"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    investigation_id: Mapped[int] = mapped_column(ForeignKey("eng_investigations.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(10))                     # image | cad | document
+    name: Mapped[str] = mapped_column(String(160), default="")
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    thumb: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    info: Mapped[dict] = mapped_column(JSON, default=dict)            # CAD-analyse eller udtrukket tekst
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class EngDiagnosis(Owned, Base, TimestampMixin):
+    __tablename__ = "eng_diagnoses"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    object_id: Mapped[int] = mapped_column(ForeignKey("eng_objects.id", ondelete="CASCADE"), index=True)
+    investigation_id: Mapped[int | None] = mapped_column(ForeignKey("eng_investigations.id", ondelete="SET NULL"), nullable=True, index=True)
+    symptom: Mapped[str] = mapped_column(Text)
+    result: Mapped[dict] = mapped_column(JSON, default=dict)
+    plan: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    outcome: Mapped[str] = mapped_column(String(20), default="open")   # open | confirmed | solved | not_solved
+    cause: Mapped[str] = mapped_column(String(160), default="")
+    note: Mapped[str] = mapped_column(Text, default="")
+
+
 # ---------- Zero-cost infrastructure (docs/ZERO_COST_INFRASTRUCTURE_IMPLEMENTATION.md) ----------
 class InfraTask(Owned, Base, TimestampMixin):
     """En opgave i den fælles infrastruktur-kørsel (computer, telefon, Google, sociale medier, medier, cloud).
