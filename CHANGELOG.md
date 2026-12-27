@@ -3,6 +3,7 @@
 ## App v476 – Fra adresse: skarpt luftfoto
 - **Uskarpt foto forklares:** uden nøgle til statens luftfoto bruges et satellitfoto. Nu siger vinduet det og viser, hvordan man får det skarpt. Nøglen (gratis) sættes ind på stedet, og fotoet hentes igen med det samme.
 - **Ekstra vej:** svarer Datafordelerens korttjeneste ikke, hentes de samme skarpe fotos som fliser.
+- **3D:** et strøg hen over et møbel flytter det heller ikke, når billedet hakker flere gange i træk.
 - **Rettet:** en nøgle indsat med mellemrum virkede ikke, når den erstattede en gammel. Nøglen kunne stå i en fejltekst i kildetjekket.
 
 ## App v475 – 3D: et strøg flytter ikke møblet, når telefonen hakker
