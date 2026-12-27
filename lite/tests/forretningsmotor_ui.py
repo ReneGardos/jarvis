@@ -85,6 +85,11 @@ async def run(b, name, vp):
     await send("Krigsrum: Skal vi gå videre med Tagrenderens på abonnement?"); k = await kort(6); t = await k.inner_text(); assert "uenige" in t and "Ja, hvis" in t and "Risikoansvarlig" in t, t; await foto(k, "7-krigsrum"); await bredde("krigsrum")
     await page.wait_for_timeout(700); await page.reload(); await page.wait_for_selector("[data-tab=chat]", state="attached", timeout=90000); await page.wait_for_timeout(1500); await page.evaluate("import('./app.js').then((m) => m.go('chat'))"); await page.wait_for_selector("#composer")
     n = await page.locator("#chat .ec.bz").count(); await send("Fortsæt projektet"); k = await kort(n + 1); assert "7 af 9 trin" in await k.inner_text(), await k.inner_text()
+    # Tale: samme opgave sagt højt lægger kortet i samtalen én gang og giver tekst til oplæsning
+    await page.wait_for_timeout(800); foer = kald["ai"]; t = await page.evaluate("import('./app.js').then((m) => m.stemmeForretning('Regn med moms i kassen'))"); assert "Moms i kassen: 25 %" in t and "Gemt" in t, t
+    n = await page.evaluate("import('./core.js').then(({ state }) => state.biz.find((x) => x.slags === 'projekt').ver.length)"); await page.evaluate("import('./app.js').then((m) => { m.go('home'); m.go('chat'); })"); await page.wait_for_timeout(1500)
+    assert "Moms i kassen" in await page.locator("#chat .ec.bz").last.locator("..").inner_text() or "moms" in (await page.locator("#chat").inner_text()).lower(); assert n == await page.evaluate("import('./core.js').then(({ state }) => state.biz.find((x) => x.slags === 'projekt').ver.length)"), "chatten kørte den igen"; assert kald["ai"] == foer
+    assert "tryk Udfør" in await page.evaluate("import('./app.js').then((m) => m.stemmeForretning('Slet forretningsprojektet Tagrenderens på abonnement'))"); assert await page.evaluate("import('./core.js').then(({ state }) => state.biz.some((x) => x.slags === 'projekt'))"), "sletning må ikke ske med stemmen alene"
     assert not errs, errs; print(f"{name}: OK ({kald['ai']} AI-kald, {kald['soeg']} søgninger)"); await ctx.close()
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## App v477 – Forretningsmotoren 2: moms, kostpris fra Labs og tale
+- **Moms i kassen:** "regn med moms i kassen" viser, hvornår momsen skal betales. Resultatet ændres ikke, kun likviditeten.
+- **Annuitetslån:** "skift til annuitetslån" giver fast ydelse.
+- **Kostpris fra Jarvis Labs:** "kostpris med stål 25 kr/kg, indkøbte dele 300 kr, 90 minutter og salgspris 2.400 kr". Vægt og antal hentes fra styklisten. Priser, der mangler, bliver nævnt og ikke gættet.
+- **Tale:** forretningsopgaver virker nu også, når du taler. Sletning og afsendelse kræver stadig et tryk.
+- **Slettefrist:** "slet forretningsdata automatisk efter 12 måneder". Aktive projekter bliver.
+
 ## App v476 – Forretningsmotoren: Jarvis som forretningsrådgiver i chatten
 - **Skriv det bare:** "find en forretning, jeg kan starte for 10.000 kr", "undersøg markedet for tagrenderens", "skal vi købe et rengøringsfirma?". Jarvis vælger selv værktøjet, og alt vises i samtalen.
 - **Idéer med point:** 12 kriterier, du kan vægte om. Startpris og beviser regnes af koden. Sammenlign, ændr beløbet, og udvikl den, du vælger.

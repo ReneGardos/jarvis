@@ -32,12 +32,13 @@ besked i chatten ─ tilForretning (app.js) ─ biz-vil.js vælger værktøjet u
 | `biz_research` | Marked, konkurrenter eller leverandører | nej |
 | `biz_start` | Startup-byggeren: ni trin, gemmes ét ad gangen, kan fortsættes | nej |
 | `biz_calc`, `biz_whatif` | Budget over 12, 36 eller 60 måneder; `firma:true` = tallene i Firma | nej |
+| `biz_unit` | Kostpris på en konstruktion fra Jarvis Labs: vægt og antal fra styklisten, priser fra brugeren | nej |
 | `biz_warroom` | Krigsrummet: tre til fem specialister hver for sig, derefter en samlet anbefaling | nej |
 | `biz_lab` | Innovation, vækst, omsætning, produkt, opkøb, automatisering, strategi, risiko, indkøb, eksport | nej |
 | `biz_experiment` | Planlægger et forsøg og dømmer resultatet statistisk | nej |
 | `biz_project`, `biz_search`, `biz_portfolio` | Projekter, det vi har undersøgt, firmaer samlet (kun ejeren) | nej |
 | `biz_send` | Labs, Webstudiet, SUCCESS MARKETING, salgslisten, Dokumenter, Opgaver | **ja** |
-| `biz_decide` | Bekræft, afvis eller slet | **ja** |
+| `biz_decide` | Bekræft, afvis, slet, eller sæt en slettefrist | **ja** |
 
 `business_plan`, `idea_test` og `business_update` er uændrede. En forretningsplan bliver til et projekt, første gang der regnes videre på den.
 Agent-manageren har fået `business_budget` og `business_projects`.
@@ -62,7 +63,8 @@ Agent-manageren har fået `business_budget` og `business_projects`.
 
 Månedsmodel ekskl. moms, samme som `backend/app/services/businessplan.py` (`biz-regn` testes mod tal fra Python i `tests/fixtures/biz_python.json`).
 Motoren kan mere: afskrivning, renter i skattegrundlaget, arbejdskapital, årlige stigninger og flere produkter. Derfor kan tallene afvige fra
-Excel-arket fra `business_plan`, når der er lån. Skat er 22 % som antagelse og kan ændres. Lånet afdrages med lige store beløb.
+Excel-arket fra `business_plan`, når der er lån. Skat er 22 % som antagelse og kan ændres. Lånet afdrages med lige store beløb eller som annuitet (`laantype`).
+Moms (`moms_pct`, 0 som standard) flytter kun penge i kassen: den lægges på salg, direkte omkostninger, markedsføring, faste omkostninger og investeringer, ikke på løn, og betales to måneder efter perioden. Det er en forenkling; momsfri poster skal trækkes ud af brugeren.
 Udfaldene (400) bruger faste tilfældige tal, så samme antagelser giver samme svar; spredningen er valgt af os og er ikke målt.
 Værdi: multipel af EBITDA og tilbagediskonteret pengestrøm over fem år. Forsøg: 95 %-interval (Wilson) og z-test.
 
@@ -88,19 +90,19 @@ Gratis-AI'en eller egen server. Et krigsrum er fire til seks AI-kald, fire start
 | 8 Krigsrum | ✅ | |
 | 9 Idéer | ✅ | Kilder er websøgning og Intelligence Engine. ⬜ egne adaptere til udbud, Google Trends og markedspladser |
 | 10 Startup-bygger | ✅ | |
-| 11 Økonomi | 🟡 | ⬜ moms i likviditeten, annuitetslån, flere valutaer |
+| 11 Økonomi | 🟡 | ⬜ flere valutaer, momsfri udgifter |
 | 12–14 Modeller, marked, forsøg | ✅ | Forsøg planlægges og måles; Jarvis kører dem ikke selv |
 | 15 Vidensgraf | 🟡 | Regnes ud fra gemte projekter ved opslag. Ikke Qdrant, ikke Intelligence Engines graf |
-| 16 Integration | 🟡 | Labs, Webstudiet, SUCCESS MARKETING, leads, Dokumenter og Opgaver. ⬜ retur fra Labs (materialepris) til kalkulen, ⬜ n8n-forløb oprettes ikke |
+| 16 Integration | 🟡 | Labs, Webstudiet, SUCCESS MARKETING, leads, Dokumenter og Opgaver. Kostprisen hentes fra Labs' stykliste. ⬜ n8n-forløb oprettes ikke |
 | 17 Portefølje | ✅ | |
 | 19 Arbejdsgange | ✅ | Kørsler stopper, hvis appen lukkes; færdige trin er gemt |
 | 20 Kvalitetskontrol | ✅ | `kontrol` i `biz-projekt.js` |
 | 21–22 Chat og hukommelse | ✅ | |
-| 23–24 Godkendelse og GDPR | 🟡 | Udsendelse går gennem de eksisterende spærringer. ⬜ automatisk slettefrist |
+| 23–24 Godkendelse og GDPR | 🟡 | Udsendelse går gennem de eksisterende spærringer. Slettefrist (`settings.bizSlet`), når brugeren vælger den; den virker, når motoren bruges |
 | 25 Kilder | 🟡 | Genbruger Intelligence Engine (33 kilder) |
 | 30 Drift | ✅ | "Sådan gik det" på kortet og `bizKoer` |
 
-Ikke prøvet: rigtig AI, rigtige søgninger, rigtig iPhone. Tale: AI'en kan vælge værktøjerne, men genkenderen er kun koblet på chatten.
+Ikke prøvet: rigtig AI, rigtige søgninger, rigtig iPhone. Tale bruger samme genkender (`stemmeForretning` i `app.js`): kortet ligger i samtalen, og svaret læses op. Ikke prøvet med rigtig mikrofon.
 
 ## Udvid
 

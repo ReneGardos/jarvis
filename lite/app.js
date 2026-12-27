@@ -673,6 +673,15 @@ export function tilForretning(text, conv) {
   if (!a) return null; if (a.mangler) { conv.bizSpoerg = { saa: a.saa, felt: a.felt }; return a.mangler; }
   return `${BIZ_SIG[a.tool] || "Jeg går i gang."}\n\`\`\`json\n${JSON.stringify(a)}\n\`\`\``;
 }
+/** Samme opgave sagt højt: kortet lægges i samtalen med sit resultat, så chatten ikke kører det igen, og teksten læses op. null = ikke en forretningsopgave. */
+export async function stemmeForretning(text) {
+  const conv = currentConv(); if ((conv.agent || state.settings.agent) === "manager") return null; const svar = tilForretning(text, conv); if (!svar) return null;
+  const m = { role: "assistant", content: svar, ts: Date.now(), instant: true, done: true, ctl: {} }; if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
+  const a = parseControl(svar)[0]; if (!a) { conv.messages.push({ role: "user", content: text, ts: Date.now() }, m); save("conversations"); return svar; }
+  let r = null; if (isAuto(a)) { try { r = await runControl(a, { ...ctlDeps(), userText: text }); } catch (e) { r = { ok: false, text: e.message || String(e) }; } m.ctl[0] = r; }
+  conv.messages.push({ role: "user", content: text, ts: Date.now() }, m); save("conversations");
+  return r ? String(r.text || "").replace(/\s+/g, " ").slice(0, 420).replace(/\s\S*$/, (x) => (String(r.text).length > 420 ? " … Resten står i chatten." : x)) : `${CTL[a.tool].label}: ${describeCtl(a)}. Åbn chatten, og tryk Udfør.`;
+}
 export async function tegnObjekt(text) {
   const r = await objektFraTekst(text); if (!r) throw new Error("Det forstod jeg ikke som noget, der skal tegnes.");
   state.settings.cadModel = r.m; state.settings.cadProjectId = null; state.settings.cadPane = "plan"; save("settings");
