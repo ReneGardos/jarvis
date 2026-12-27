@@ -7612,3 +7612,5 @@ details.bk-case.bk-tab { opacity: .92; }
 #chat .meta-mere.hidden { display: none; }
 #chat .msg .meta .meta-mere button { text-align: left; justify-content: flex-start; gap: 9px; min-height: 44px; padding: 0 10px; font-size: 14px; color: var(--text-dim); }
 #chat .meta-mere b { font-weight: 500; }
+.ie-puter { font-size: 12.5px; margin: 8px 0 2px; line-height: 1.45; }
+.ie-puter .btn { margin-left: 4px; }

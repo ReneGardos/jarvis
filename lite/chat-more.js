@@ -550,7 +550,8 @@ export async function runMore(a, deps) {
         const r = await G.makeImage(prompt, { aspect: fmt, mode: ["hurtig", "kvalitet"].includes(a.kvalitet) ? a.kvalitet : "auto", image: src, strength: Number(a.styrke) || 0.55, onStatus: deps.progress });
         const { saveImage } = await import("./gallery.js");
         const gal = await saveImage(r.image, { prompt, source: r.source });
-        return { ok: true, text: `${edit ? "Ændret" : "Færdigt"} på ${Math.round((Date.now() - t0) / 1000)} sek. · ${r.source}`, gal };
+        const tip = /Nano Banana/.test(r.source) || G.puterWanted() ? "" : " · Tip: forbind en gratis Puter-konto under Billeder for Nano Banana-kvalitet.";
+        return { ok: true, text: `${edit ? "Ændret" : "Færdigt"} på ${Math.round((Date.now() - t0) / 1000)} sek. · ${r.source}${tip}`, gal, openPage: tip ? "images" : undefined };
       } catch (e) {
         if (e.tried) console.warn(e.message);
         return { ok: false, text: e.tried ? "De gratis billedtjenester har travlt lige nu. Prøv igen om lidt – eller sig “tegn …”, så tegner jeg det selv på Lærredet." : `${e.message || e}. Prøv igen om et øjeblik.` };
