@@ -69,6 +69,11 @@ export const MORE_ACTIONS = {
   devices_find: { label: "Find enheder derhjemme", auto: true, server: true },
   devices_list: { label: "Vis enheder", auto: true, server: true },
   device_do: { label: "Styr enhed", auto: false, server: true },
+  // Forretningsmotoren (biz-run.js). Læser, regner og gemmer lokalt af sig selv; biz_send og biz_decide kræver et tryk.
+  biz_ideas: { label: "Forretningsidéer", auto: true }, biz_compare: { label: "Sammenligning", auto: true }, biz_research: { label: "Markedsundersøgelse", auto: true }, biz_start: { label: "Startup", auto: true },
+  biz_calc: { label: "Budget", auto: true }, biz_whatif: { label: "Hvad hvis", auto: true }, biz_warroom: { label: "Krigsrum", auto: true }, biz_lab: { label: "Forretningsanalyse", auto: true },
+  biz_experiment: { label: "Forsøg", auto: true }, biz_project: { label: "Forretningsprojekt", auto: true }, biz_portfolio: { label: "Mine forretninger samlet", auto: true }, biz_search: { label: "Det har vi undersøgt", auto: true },
+  biz_send: { label: "Send projektet videre", auto: false }, biz_decide: { label: "Beslutning", auto: false },
 };
 
 export const MORE_PAGES = { indbakke: "Indbakke", docs: "Dokumenter", dev: "Udvikling", firma: "Firma", build: "Beregnere", code: "Kode", seo: "SEO-tjek", shortcuts: "Genveje", users: "Brugere", more: "Indstillinger",
@@ -90,6 +95,7 @@ Research: {"tool":"intel_research","q":"spørgsmålet","dybde":"quick|standard|d
 Teknik: {"tool":"engineering_lookup","q":"tingen, delen eller fejlen"} – slå op i det, Jarvis tidligere har undersøgt om maskiner, apparater, køretøjer, dele og fejl. Brug den, når brugeren spørger, hvad du ved eller har lært om en ting, om du har set en fejl før, eller hvilke andre ting der har samme del. Skal noget nyt genkendes, så bed om et billede på siden Teknik.
 Dokumenter: {"tool":"doc_create","type":"guide|opskrift|bog|salgsopstilling|tilbud|oplaeg|analyse|rapport","titel":"…","brief":"ALT brugeren har bedt om og oplyst (fakta, tal, navne, ønsker til længde og tone)","mappe":"(valgfri)","research":false,"billeder":true} – når brugeren beder om en guide, opskrift, bog, salgsopstilling, tilbud, oplæg, analyse eller rapport: skriv KUN én kort sætning + denne blok. Skriv ALDRIG selve indholdet i chatten – værktøjet laver et færdigt dokument med opsætning og billeder, som brugeren kan åbne, printe og lægge i en mappe. research=true når der skal aktuelle fakta eller kilder til. · {"tool":"doc_list","q":"(valgfri)"}
 Læring: {"tool":"improve_method","emne":"hvad der skal gøres bedre","nu":"sådan gøres det i dag (hvis oplyst)","maal":"hvad der skal blive bedre (tid, pris, kvalitet …)"} – når brugeren beder dig finde en ny, smartere eller bedre måde at gøre noget på: du afprøver selv flere løsninger mod hinanden og kommer med en plan. · {"tool":"lesson_save","emne":"…","laering":"hvad virkede/virkede ikke, eller hvordan brugeren vil have det fremover"} – når brugeren fortæller, hvordan noget gik, eller hvordan du skal gøre fremover.
+Forretning, trin for trin (skriv kun én kort sætning + blokken; regn ALDRIG selv, og opfind ikke firmaer eller tal): {"tool":"biz_ideas","emne":"branche","kapital":10000,"krav":"brugerens ønsker"} (find og rangér idéer) · {"tool":"biz_compare","numre":[1,2,3]} eller {"tool":"biz_compare","modeller":true,"tekst":"det vigtige"} · {"tool":"biz_research","emne":"…","type":"marked|konkurrenter|leverandoerer"} · {"tool":"biz_start","nr":2} eller {"tool":"biz_start","ide":"…","kapital":0} eller {"tool":"biz_start","fortsaet":true} (udvikl en idé i ni trin) · {"tool":"biz_calc","antagelser":{"pris":499,"nye_kunder_md":20,"faste_md":6000,"loen_md":0},"maaneder":36} eller {"tool":"biz_calc","firma":true} (tjener firmaet penge?) · {"tool":"biz_whatif","tekst":"brugerens ændring","gem":false} · {"tool":"biz_warroom","beslutning":"…"} (vigtige valg: flere rådgivere hver for sig) · {"tool":"biz_lab","lab":"innovation|vaekst|omsaetning|produkt|opkoeb|automatisering|strategi|risiko|indkoeb|eksport","opgave":"alt brugeren har sagt"} · {"tool":"biz_experiment","tekst":"hvad der skal testes, eller resultatet"} · {"tool":"biz_project","handling":"liste|vis|note|milepael|status|fortryd","projekt":"navn","tekst":"…"} · {"tool":"biz_portfolio"} · {"tool":"biz_search","q":"hvad har vi undersøgt/besluttet"} · {"tool":"biz_send","til":"labs|software|marketing|crm|dokument|opgaver","opgave":"…"} · {"tool":"biz_decide","handling":"bekraeft|afvis|afvis_projekt|slet","tekst":"…"}
 Jura (retsbog, jurist og advokat-hjælp – BRUG værktøjerne i stedet for at svare om lov og ret fra hukommelsen; skriv kun én kort sætning + blokken): {"tool":"law_lookup","q":"spørgsmålet","love":"(valgfri) lejeloven,koebeloven,…"} (hvad siger loven om …) · {"tool":"case_analyze","situation":"ALT brugeren har fortalt om sagen (datoer, beløb, hvem, hvad der er sagt og skrevet)","maal":"hvad brugeren vil opnå"} (konkret sag: rettigheder, frister, muligheder, hvad modparten gør, næste skridt – frister lægges i Opgaver) · {"tool":"contract_review","fokus":"(valgfri) hvad brugeren er i tvivl om","tekst":"(kun hvis aftalen er indsat i beskeden og ikke vedhæftet)"} (gennemgå en vedhæftet/indsat kontrakt eller aftale før underskrift) · {"tool":"legal_letter","type":"klage|indsigelse|anke|juridisk_brev|gdpr_indsigt","titel":"…","brief":"ALT om sagen: modtager, datoer, beløb, krav og hvad brugeren vil opnå","love":"(valgfri)"} (færdigt brev klar til at sende – brug det i stedet for doc_create ved klager, indsigelser, anker, påkrav og indsigtsanmodninger) · {"tool":"case_list","q":"(valgfri)","luk":"(valgfri) sagen der skal lukkes"} (mine juridiske sager og frister; skriver brugeren om "sagen", så hører brevet/spørgsmålet til den seneste sag – legal_letter tager selv sagens fakta med). Tænk selv: har du nok til at begynde, så brug værktøjet med det samme i stedet for at stille flere spørgsmål – værktøjet siger selv, hvad der mangler. Hjælp med alle lovlige mål; aldrig med at bryde loven eller skade andre.
 Tjek: {"tool":"scam_check","tekst":"beskeden/annoncen (kopiér den)","nummer":"(valgfri)","url":"(valgfri)","firma":"(valgfri)"} (er det svindel? SMS, mail, annonce, webshop, opkald) · {"tool":"company_check","navn":"firmanavn eller CVR-nummer"} (er firmaet seriøst: CVR, alder, status, omtale og klager – fx før man handler med en håndværker). Et navn er nok – også med stavefejl eller uden "ApS": værktøjet finder selv CVR-nummeret, så spørg ALDRIG brugeren efter det. Svarer brugeren med et navn på dit spørgsmål, så kør værktøjet straks. Personopslag på privatpersoner og ansigtsgenkendelse laves ikke.
 Job (Jarvis søger job for brugeren og sender selv personlige ansøgninger inden for brugerens indstillinger på siden Jobsøgning – skriv kun én kort sætning + blokken, aldrig selve ansøgningen i chatten): {"tool":"jobagent_run","antal":5,"q":"(valgfri) stilling"} (find stillinger og virksomheder, skriv en personlig ansøgning til hver og send dem – brug den når brugeren vil have søgt job/sendt ansøgninger) · {"tool":"job_apply","url":"https://…","type":"job|uopfordret"} (søg ét bestemt opslag eller én virksomhed fra et link) · {"tool":"job_find","q":"stilling (valgfri)","uopfordret":false} (vis fund uden at søge) · {"tool":"job_market","q":"fag/stilling"} (undersøg jobmarkedet: efterspørgsel, løn, hvor jobbene er) · {"tool":"job_log","status":"sendt|klar|kraever|sprunget (valgfri)"} · {"tool":"job_settings"} (åbn indstillingerne: stillinger, områder, antal pr. dag, CV, send selv) ·
@@ -103,6 +109,7 @@ Enheder på brugerens netværk – alle broer (hjem, kontor, sommerhus …), vir
 
 export const MORE_GROUPS = [
   [/jobagent_run|job_apply|job_find|job_market|job_log|job_settings|ansog_write/, "job"],   // først: linjerne nævner også mail og dokumenter
+  [/"tool":"biz_/, "forretning"],
   [/image_make/, "billede"],
   [/devices_find|device_do|devices_list/, "enheder"],
   [/law_lookup|case_analyze|contract_review|legal_letter|case_list/, "jura"], [/scam_check|company_check/, "tjek"],   // først: linjerne nævner også doc_create/company_
@@ -195,6 +202,18 @@ export function describeMore(a) {
     case "job_market": return a.q || "dit fag";
     case "job_log": return a.status || "alle";
     case "job_settings": return "indstillinger";
+    case "biz_ideas": return a.vaegte_tekst || [a.emne, a.kapital && kr(a.kapital)].filter(Boolean).join(" · ") || "efter dine ønsker";
+    case "biz_compare": return a.modeller ? "forretningsmodeller" : `nr. ${[].concat(a.numre || []).join(", ")}`;
+    case "biz_research": return `${{ konkurrenter: "konkurrenter", leverandoerer: "leverandører" }[a.type] || "marked"}: ${String(a.emne || "projektet").slice(0, 90)}`;
+    case "biz_start": return a.nr ? `idé nummer ${a.nr}` : String(a.ide || a.projekt || "fortsætter").slice(0, 100);
+    case "biz_calc": return a.firma ? "firmaets egne tal" : `${a.maaneder || 36} måneder`;
+    case "biz_whatif": case "biz_experiment": return String(a.tekst || "").slice(0, 100);
+    case "biz_warroom": return String(a.beslutning || "").slice(0, 120);
+    case "biz_lab": return String(a.opgave || "").slice(0, 100);
+    case "biz_project": return a.projekt || (a.handling === "liste" ? "alle" : "det aktive");
+    case "biz_portfolio": return "firmaer og projekter"; case "biz_search": return String(a.q || "").slice(0, 100);
+    case "biz_send": return `til ${{ labs: "Jarvis Labs", software: "Webstudiet", marketing: "SUCCESS MARKETING (kladder)", crm: "salgslisten", dokument: "Dokumenter", opgaver: "Opgaver" }[a.til] || a.til || "?"}`;
+    case "biz_decide": return `${{ bekraeft: "bekræft", afvis: "afvis", afvis_projekt: "afvis projektet", slet: "slet projektet for altid" }[a.handling] || ""} ${a.projekt || a.tekst || ""}`.trim();
     case "ansog_write": return `${a.type || "ansøgning"}${a.modtager ? " til " + a.modtager : ""}`;
     default: return "";
   }
@@ -249,6 +268,7 @@ async function customByName(deps, q) {
 /** Udfør en af de nye handlinger. Returnerer { ok, text, html?, openPage? } eller null hvis ukendt. */
 export async function runMore(a, deps) {
   const api = deps.api;
+  if (a.tool.startsWith("biz_")) return (await import("./biz-run.js")).runBiz(a, deps);
   switch (a.tool) {
     case "task_list": {
       const list = filterTasks(state.tasks, a.filter).slice(0, 15);
