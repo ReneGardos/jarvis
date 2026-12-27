@@ -51,7 +51,7 @@ async def luftfoto(x: float, y: float, r: float = 40, size: int = 768, db: Async
     from app.services import dossier as D
     if not (400000 < x < 900000 and 6000000 < y < 6450000):
         raise HTTPException(400, "Koordinaten ligger ikke i Danmark")
-    return await _safe(D.aerial(x, y, max(15.0, min(r, 120.0)), size=max(256, min(size, 1280)), db=db))
+    return await _safe(D.aerial(x, y, max(15.0, min(r, 120.0)), size=max(256, min(size, 1600)), db=db))
 
 
 @router.get("/hoejder")
@@ -76,7 +76,7 @@ async def kilder(adresse: str, db: AsyncSession = Depends(get_db)):
             r = await coro
             out["kilder"][navn] = {"ok": True, "ms": round((time.time() - t0) * 1000), "svar": vis(r)}
         except Exception as e:  # noqa: BLE001
-            out["kilder"][navn] = {"ok": False, "ms": round((time.time() - t0) * 1000), "fejl": str(e)[:200]}
+            out["kilder"][navn] = {"ok": False, "ms": round((time.time() - t0) * 1000), "fejl": geodk.skjul(e)[:200]}
     import httpx
     await tjek("GeoDanmark bygninger", geodk.buildings(db, x, y), lambda r: f"{len(r)} bygninger, største {max((b['areal'] for b in r), default=0)} m²")
     await tjek("Højdemodel (DHM)", geodk.heights(db, x, y, 24, 64), lambda r: f"{r['n']}×{r['m']} celler")
