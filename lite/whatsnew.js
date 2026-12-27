@@ -3,6 +3,7 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
+  { id: 40, v: "v490", title: "Jarvis har fået en stabschef", text: "Han siger, hvad der er det bedste at gøre lige nu, og hvorfor. Han samler det, der handler om samme kunde, lægger dagen, advarer, når ugen ikke går op, og regner ud, om der er penge til det. Skriv \"hvad skal jeg gøre nu\", \"jeg har 20 minutter\" eller \"har jeg råd til 5.000 kr\".", go: "stab" },
   { id: 38, v: "v489", title: "Labs: fra 3D-model til fræseprogram", text: "Åbn Fremstilling i et projekt. Jarvis siger, hvordan hver del laves, skriver programmet til fræseren og prøvekører det i 3D. Du kan også belaste modellen og se, hvad der giver efter først.", go: "lab" },
   { id: 37, v: "v487", title: "Forretning: sammenlign dine projekter", text: "Se dine forretningsprojekter side om side – point, hvornår de giver overskud, hvad der mangler og kassen efter 3 år – og skift mellem forsigtigt, forventet og optimistisk budget.", go: "univ:biz" },
   { id: 36, v: "v486", title: "Find rundt med tilbage, frem og Gå til", text: "Jarvis Labs og alle universer har fået pile øverst, der går den vej, du kom. Tryk på navnet øverst for at hoppe direkte til en side, en del, et projekt eller et andet univers.", go: "lab" },
