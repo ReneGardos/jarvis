@@ -1,6 +1,6 @@
 # Changelog
 
-## App v465 – Jarvis Labs: en hel ingeniørafdeling bag hver ting
+## App v466 – Jarvis Labs: en hel ingeniørafdeling bag hver ting
 - **Overingeniøren** gennemgår alt, Jarvis selv finder på: krav, svageste steder, kritik og fremstilling. Han vælger lasttilfældene, og Labs regner bøjning, udknækning, aksler, bolte, tryk, lejer og vælt med kendte formler. Et mål, der ikke findes på delen i modellen, afvises.
 - **Holder den ikke, bliver den forstærket** og regnet igen, før du får den. Du kan se, hvad der blev rettet.
 - **Flere løsninger:** Jarvis overvejer to-tre måder at løse opgaven på og forklarer sit valg.
@@ -16,6 +16,13 @@
 - **Ser efter:** når Jarvis har bygget en ting, tegner han den fra fire sider, ser på billedet og vurderer, om den ligner. Gør den ikke, retter han og ser igen, højst tre gange. Vurderingen står i fanen Viden.
 - **Gør den bedre:** en knap i Viden, der lader Jarvis arbejde videre på modellen med det, han selv fandt forkert. Det bliver en ny revision, som kan fortrydes.
 - Kan AI'en ikke se billeder, bruges den gamle kontrol alene.
+
+## App v465 – Jarvis Labs: en makker, du kan skrive med, og vend og drej alt
+- **Chat, der svæver over arbejdet:** skriv, tal eller vis et billede, og Jarvis retter modellen, mens du ser på. Flyt vinduet, gør det større, fold det sammen til en boble, eller fjern det helt og hent det igen øverst.
+- **Arbejd videre imens:** du kan ændre modellen og skrive flere ting i træk. Jarvis lægger sine rettelser oven på dine.
+- **Hvert svar har Fortryd** og knapper til de dele, der blev ændret. Er noget uklart, spørger Jarvis og giver svar at vælge imellem.
+- **Styr visningen med ord:** "vis den bagfra", "skil den ad", "skjul grillristen", "vis tegningerne".
+- **Vend og drej:** ringe i 3D drejer den valgte del om alle tre akser. Knapper til 90°, på hovedet, spejl, kopi på modsat side, i ring, sæt ned og midt på – også for hele tingen.
 
 ## App v464 – Jarvis Labs: ret direkte, mens du står i 3D
 - **Tryk på en del og ret den:** skydere og felter til alle mål, materiale, navn, antal og placering. Modellen bygges om, mens du trækker.

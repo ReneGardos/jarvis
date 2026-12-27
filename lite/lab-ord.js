@@ -46,7 +46,7 @@ FORMER (hver del har "navn", "form", "mat" og normalt "at":[x,y,z] = midt i bund
 NORMDELE (rigtige mål, brug dem overalt, hvor noget samles eller drejer):
 - "boltsamling": bolt, to skiver og møtrik gennem greb mm. {"form":"boltsamling","m":8,"greb":16,"at":[på overfladen, hvor hovedet sidder],"akse":"z"} (aksen peger gennem pladerne). "ringD":100,"ringN":6 giver seks i en cirkel.
 - "skrue"/"bolt": {"m":6,"l":20} · "moetrik"/"skive": {"m":8} · "leje": {"nr":6204} (d 20, D 47, B 14; nr 6003-6310) · "tandhjul": {"m":2,"z":24,"b":20,"bore":20}
-"huller":[{"x":0,"y":0,"d":9}] på kasse, plade og cylinder. "akse":"x"|"y"|"z"|"-x"|"-y"|"-z" = retningen, højden peger (standard z). "drej" = grader om z. "antal" og "trin":[dx,dy,dz] gentager en del.
+"huller":[{"x":0,"y":0,"d":9}] på kasse, plade og cylinder. "akse":"x"|"y"|"z"|"-x"|"-y"|"-z" = retningen, højden peger (standard z). "drej" = grader om z. "vend":[x,y,z] = hældning i grader om verdens x, y og z, drejet om "at" (brug den til skrå ben, stivere og låg på klem). "antal" og "trin":[dx,dy,dz] gentager en del.
 "gruppe" = det trin i samlingen, delen hører til (fx "Stel", "Rist", "Led 1"). Skriv delene i den rækkefølge, de samles, nedefra og op.
 mat: ${Object.keys(MATERIALER).join(", ")}.
 "gruppe" = navnet på den del af tingen, stykket hører til. Dele, der drejer i virkeligheden (hjul, rotor, aksel, vinge), får "roterer":{"akse":[0,0,1],"om":[x,y,z på aksen],"fart":1}; dele på samme aksel får samme akse, punkt og fart, modsat drejende får negativ fart.

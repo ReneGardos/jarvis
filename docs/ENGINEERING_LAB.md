@@ -138,3 +138,12 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 - `rensFri` køres flere gange på samme model, så en form skal kunne renses igen uden at miste noget (`labret.test.js`).
 - Bibliotekets poster har `v: UDG`. Hæv `UDG`, når gamle frie modeller skal bygges forfra.
 - Ikke prøvet med rigtig AI. Naboer følger flader, ikke skrå samlinger eller bukkede rør, der skal ende et bestemt sted.
+
+## Makkeren og vend og drej (v465)
+
+- `lab-makker.js`: øverst rene funktioner (`visning`, `svarPaa`, `ideer`, `aendrede`, `indenfor`), nederst vinduet. Det ligger ved siden af `#labRod`, så det bliver stående, når siden tegnes om. Sted og størrelse gemmes i browseren (`jarvis_lab_chat`), samtalen i projektet (`p.chat`, højst 40 beskeder, uden billeder).
+- `chatKoer` i `lab-ui.js` prøver i rækkefølge: visning, regnede svar, `retMedOrd` og til sidst AI (`MAKKER_PROMPT`). Skabeloner går gennem `retOrd` og `laesRet`.
+- Beskeder står i kø og laves på den nyeste model. AI'ens rettelser lægges oven på det, brugeren har ændret imens. Er delene skiftet, spørges der én gang til.
+- Feltet "Ret" bruger samme samtale.
+- Stilling: `vend: [x, y, z]` i grader om verdens akser, oven på `akse` og `drej`. Rør (`streng`, `bukketroer`) drejes i deres punkter. `drejDel`, `drejAlt`, `spejlDel`, `modsat`, `ring`, `saetNed`, `centrer` i `lab-ret.js`.
+- Ikke prøvet: rigtig AI, rigtig mikrofon og et rigtigt billede.
