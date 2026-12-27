@@ -64,6 +64,7 @@ _RULES = [
     ("company", r"\b(firma|virksomhed|selskab|company|corporation|cvr|ejer|owner|aps|a/s|inc\.?|ltd|gmbh)\b"),
     ("place", r"\b(hvor ligger|adresse|address|koordinat|coordinates|location|kort over|map of|near)\b"),
     ("data", r"\b(datasæt|dataset|statistik|statistics|open data|åbne data|offentlige data|register)\w*"),
+    ("tender", r"\b(udbud(?!\s+og\s+efterspørgsel)|licitation(?:er)?|tenders?|public procurement)\b"),
     ("github", r"\b(github|repo|repository|open[- ]source|framework|library|bibliotek|sdk|npm|pypi|kode|code|api)\b"),
     ("darkweb", r"\b(onion|tor[- ]?net|tor\b|dark ?web|darknet|mørke ?net)\w*"),
 ]
@@ -79,6 +80,7 @@ _SIGNAL_PROVIDERS = {
     "company": ["cvr", "wikidata"],
     "place": ["osm"],
     "data": ["datagov", "eudata"],
+    "tender": ["ted"],
     "github": ["github", "github_code"],
     "darkweb": ["ahmia"],
 }
@@ -87,12 +89,12 @@ _CATEGORY_PROVIDERS = {
     "knowledge": ["wikipedia", "wikidata"],
     "archive": ["wayback", "internet_archive", "commoncrawl"],
     "academic": ["openalex", "semanticscholar", "crossref", "arxiv", "pubmed", "europepmc", "doaj", "core", "zenodo"],
-    "osint": ["gdelt", "nvd", "cisa_kev", "cisa_advisories", "mitre_attack", "cvr", "osm", "datagov", "eudata", "rss"],
+    "osint": ["gdelt", "nvd", "cisa_kev", "cisa_advisories", "mitre_attack", "cvr", "osm", "datagov", "eudata", "rss", "ted"],
     "github": ["github", "github_code"],
     "darkweb": ["ahmia"],
 }
 _SIGNAL_CATEGORY = {"academic": "academic", "medical": "academic", "archive": "archive", "security": "osint", "news": "osint",
-                    "company": "osint", "place": "osint", "data": "osint", "github": "github", "darkweb": "darkweb"}
+                    "company": "osint", "place": "osint", "data": "osint", "tender": "osint", "github": "github", "darkweb": "darkweb"}
 
 
 def signals(query: str) -> list[str]:
