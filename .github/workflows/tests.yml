@@ -33,7 +33,7 @@ jobs:
   # Eget spor: rigtig 3D tegnes i software og tager flere minutter på GitHub
   tegning-ui:
     runs-on: ubuntu-latest
-    timeout-minutes: 35   # prøverne tager 20-25 minutter; ved 22 blev de afbrudt, selv om alt var i orden
+    timeout-minutes: 55   # tager 28-36 min. på en travl maskine
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -61,6 +61,19 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Tegning – omgivelser og nabohuse i 3D (telefon, iPad og computer)
         run: python lite/tests/omgivelser_ui.py
+  kamera3d-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25   # rigtige berøringer på 3D tegnet i software er langsomt
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Playwright + Chromium
+        run: |
+          pip install playwright==1.49.1
+          python -m playwright install --with-deps chromium
+      - name: Tegning – 3D med fingre (drej, knib, vrid, dobbelttryk, træk møbel, gå ind)
+        run: python lite/tests/kamera3d_ui.py
   # Stemmen i Tegning: find sidste byggetegning, ret tegningen live, hop til sider og dele (falsk mikrofon)
   tale-tegning:
     runs-on: ubuntu-latest
@@ -173,16 +186,22 @@ jobs:
         run: python lite/tests/chat_ui.py
       - name: Firmatjek og svindeltjek tænker selv (svar på Jarvis' spørgsmål, CVR uden nummer, egne faresignaler)
         run: python lite/tests/tjek_smart_ui.py
+      - name: Rådgiverne (tanker med i svaret, udsagn med kilde, siden Rådgivere)
+        run: python lite/tests/raadgivere_ui.py
       - name: Samtaler fra telefonen dukker op på iPad'en med det samme (synkronisering i chatten)
         run: python lite/tests/sync_chat_ui.py
       - name: Samtalemenuen (uddrag, filter, søgning, omdøb, vælg flere, fortryd, eksport)
         run: python lite/tests/drawer_ui.py
       - name: Projekter – alt samlet, tale og chat, og tre personer i samme projekt (iPad, telefon og computer)
         run: python lite/tests/projekt_ui.py
+      - name: Projekter – træk og slip, find i alt og oprydning (telefon og iPad)
+        run: python lite/tests/projekt_rum_ui.py
       - name: Jarvis leder i tidligere samtaler (chatten og den store søgning)
         run: python lite/tests/husk_ui.py
       - name: Feedback (meld fra alle sider, ejerens samlede liste, åbent link)
         run: python lite/tests/meld_ui.py
+      - name: Chatten læser det, den finder, og svarer (flere opslag, ærlighed om evner, besked i kø)
+        run: python lite/tests/tanke_ui.py
       - name: Browsertest – gratis billeder i chat og Billeder
         run: python lite/tests/imagegen_ui.py
       - name: Dokumenter i chatten (Word/Excel læses, analyseres, opfølgning henter de relevante dele)
@@ -207,6 +226,24 @@ jobs:
         run: python lite/tests/anim_ui.py
       - name: YouTube-studie (manus → video → godkendelse)
         run: python lite/tests/ytstudio_ui.py
+  print3d-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Playwright + Chromium
+        run: |
+          pip install playwright==1.49.1 pillow pypdf
+          python -m playwright install --with-deps chromium
+      - name: 3D-værkstedet – chat, tryk på en del, lag, printtjek, billeder og filer (telefon + computer)
+        run: python lite/tests/print3d_ui.py
+      - name: "3D-værksted: billeder, opslag, ingeniør og styrke"
+        run: python lite/tests/print3d_foto_ui.py
+      - name: "3D-værksted: liv, frosne stillinger og leddelte modeller"
+        run: python lite/tests/print3d_liv_ui.py
+
   lite-ui-2:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -228,8 +265,6 @@ jobs:
         run: python lite/tests/bord_ui.py
       - name: Browsertest – 3D-modeller med ord og fil til 3D-printeren (telefon + computer)
         run: python lite/tests/form3d_ui.py
-      - name: 3D-værkstedet – chat, tryk på en del, lag, printtjek, billeder og filer (telefon + computer)
-        run: python lite/tests/print3d_ui.py
       - name: Lyt hele tiden + sider der lytter med (Animationer, 3D-print, Studio)
         run: python lite/tests/live_pages_ui.py
       - name: Skriv – Jarvis skriver, designer og gemmer som PDF mens du taler (telefon + computer)
@@ -242,7 +277,7 @@ jobs:
         run: python lite/tests/grafik3_ui.py
   lite-ui-3:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 55   # tager 28-36 min. på en travl maskine
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

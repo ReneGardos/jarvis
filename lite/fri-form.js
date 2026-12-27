@@ -104,7 +104,8 @@ export function tagKanter(T) {
   const refl = K.map((p, i) => kryds(enhed(K[(i + n - 1) % n], p), enhed(p, K[(i + 1) % n])) < 0), set = new Set();
   S.forEach((s, i) => { if (set.has(i)) return; const j = S.findIndex((q, z) => z !== i && !set.has(z) && q.fi !== s.fi && ((taet(q.a, s.b) && taet(q.b, s.a)) || (taet(q.a, s.a) && taet(q.b, s.b)))); set.add(i);
     if (j >= 0) { set.add(j); if (glat(s.f, S[j].f)) return; const dz = Math.abs(s.a[2] - s.b[2]) / afst(s.a, s.b), hj = K.findIndex((p) => taet(p, s.a) || taet(p, s.b)); add(hj >= 0 && refl[hj] ? "valley" : dz < 0.02 ? "ridge" : "hip", { a: s.a, b: s.b }); return; }
-    const u = enhed(s.a, s.b), k = K.findIndex((p, z) => { const v = enhed(p, K[(z + 1) % n]); return Math.abs(kryds(v, u)) < 0.01 && Math.abs(kryds(v, minus(s.a, p))) < 12; }), o = k >= 0 ? venstre(enhed(K[k], K[(k + 1) % n])).map((v) => -v) : [0, 0]; add(T.type === "flat" ? "kant" : T.gavle.has(k) || (/mono|shed|pult/.test(T.type) && Math.abs(s.a[2] - s.b[2]) > 5) ? "rake" : "eave", { a: s.a, b: s.b, out: o }); });
+    const u = enhed(s.a, s.b), k = K.findIndex((p, z) => { const v = enhed(p, K[(z + 1) % n]); return Math.abs(kryds(v, u)) < 0.01 && Math.abs(kryds(v, minus(s.a, p))) < 12 && pk(minus([(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2], p), v) > -12 && pk(minus([(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2], K[(z + 1) % n]), v) < 12; }), o = k >= 0 ? venstre(enhed(K[k], K[(k + 1) % n])).map((v) => -v) : [0, 0]; add(T.type === "flat" ? "kant" : T.gavle.has(k) || Math.abs(s.a[2] - s.b[2]) > Math.max(5, afst(s.a, s.b) * 0.02) ? "rake" : "eave",   // en tagfod er altid vandret; to gavle kan stå på samme linje
+      { a: s.a, b: s.b, out: o }); });
   return ud;
 }
 /** Væggen op under taget langs hver kant, i facadens plan: [[x, y, z] × 3–5]. Kun hvor taget er højere end væggen. */

@@ -191,7 +191,7 @@ export const ARTIFACT_RULE = `ARTEFAKTER: Når du laver en hel webside, app, spi
 Skriv titlen lige efter sproget på samme linje. Ved rettelser: skriv HELE filen igen med PRÆCIS samme titel (så bliver det en ny version). Skriv højst 2-3 korte sætninger uden for kodeblokken – ikke koden forklaret linje for linje.`;
 
 // ---------------- Svarversioner ("Nyt svar" gemmer det gamle, ‹ 1/2 ›) ----------------
-const VFIELDS = ["content", "think", "model", "ts", "sources", "forslag", "finish", "stopped", "error", "ctl", "done"];
+const VFIELDS = ["after", "afterPriv", "afterErr", "kan", "content", "think", "model", "ts", "sources", "forslag", "finish", "stopped", "error", "ctl", "done"];
 const copy = (v) => (v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v);
 export const MAX_VERSIONS = 8;
 
