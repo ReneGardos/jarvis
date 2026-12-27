@@ -1,6 +1,6 @@
 # Changelog
 
-## App v492 – Tegning: én møbelvælger, og plads på alle skærme
+## App v493 – Tegning: én møbelvælger, og plads på alle skærme
 - **＋ og Møbler er nu det samme:** "Møbler" i værktøjerne åbnede en gammel, kort liste. Nu åbner den samme vælger som ＋: søgning, alle kategorier, "Indret hele huset", "Fyld et område", "Lav et rum" og dine egne komponenter.
 - **Plads til listen:** på telefon er vælgeren et ark i næsten hele skærmens højde, og på tværs ligger den i siden. Før kunne man på en lille telefon slet ikke se møblerne.
 - **Hurtigere:** kategorierne er knapper, man skubber til side, og det, du sidst brugte, ligger først.
