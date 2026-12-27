@@ -1,5 +1,6 @@
 // Automatisk indretning: Jarvis ser på hvert rum (størrelse, døre, vinduer, hvem der bor der), prøver opstillinger, vægge og spejlinger, kontrollerer at man kan komme
 // igennem rummet, og vælger den bedste med en begrundelse. Store rum deles i zoner (køkken, spiseplads, stue). Rene funktioner – testes i node.
+import { laast } from "./moebel-lag.js";
 import { MERE_UDTRYK } from "./stilarter.js";
 import { CATALOG } from "./cad-items.js";
 import { FAM, nyFam, traeAf } from "./familier.js";
@@ -20,9 +21,10 @@ export const medHjem = (m, x) => ({ ...m, meta: { ...(m.meta || {}), hjem: { ...
 export function slagsAf(navn) { const n = String(navn).toLowerCase(); return /alrum|køkken.?stue|stue.?køkken/.test(n) ? "alrum" : /køkken/.test(n) ? "koekken" : /spise/.test(n) ? "spise" : /stue|ophold|salon/.test(n) ? "stue" : /sove|master/.test(n) ? "sove" : /værelse|vaerelse|kammer|børn/.test(n) ? "vaer" : /kontor|arbejd/.test(n) ? "kontor" : /gæst/.test(n) ? "gaest" : /motion|træning|fitness/.test(n) ? "motion" : /bad/.test(n) ? "bad" : /wc|toilet/.test(n) ? "wc" : /bryggers|vask/.test(n) ? "bryg" : /entr|forstue|vindfang/.test(n) ? "entre" : /walk|garderobe/.test(n) ? "walk" : /terrasse|udestue|orangeri|vinterhave/.test(n) ? "ude" : /gang|hall|fordeling|repos/.test(n) ? "gang" : ""; }
 /** Opstillinger pr. slags, bedste først. Jarvis måler dem alle og kan vælge en senere, hvis den passer bedre. */
 const VALG = {
-  stue: ["s-familie", "s-lamel", "s-hjtv", "s-stor", "s-sofa", "s-32", "s-21", "s-hjoerne", "s-chaise", "s-laesenord", "s-day", "s-galleri", "s-kamin", "s-lavt", "s-u", "s-bio", "s-musik", "h-poker", "h-spil", "h-billard"], koekken: ["k-vinkel-oe", "k-amerikansk", "k-to-oe", "k-hoej-oe", "k-oe", "k-spis", "k-u", "k-vinkel", "k-par", "k-hoej", "k-land", "k-lige", "k-retro", "k-te"],
-  spise: ["b-oval", "b-lys", "b-vitrine", "b-rattan", "b-stole", "b-bord", "b-krog", "b-rundt", "b-baenk", "b-bistro"], sove: ["r-nord", "r-master", "r-seng", "r-hotel", "r-himmel", "r-platform", "r-smink"], kontor: ["o-nord", "o-reol", "o-bord", "o-hjoerne", "o-moede", "o-kreativ"], gaest: ["o-gaest", "r-seng", "s-day"], motion: ["o-motion", "o-nord"],
-  baby: ["r-baby", "r-seng"], barn: ["r-koeje", "r-hoej", "r-barn", "r-seng"], teen: ["r-teen", "r-hoej", "r-barn", "r-seng"], bad: ["w-kar", "w-spa", "w-aaben", "w-sauna", "w-lille", "w-smal", "w-wc", "w-vask"], wc: ["w-wc", "w-smal", "w-lille", "w-vask"], bryg: ["c-taarn", "c-bryg", "c-vaeg", "c-kom"], entre: ["c-nordentre", "c-entre", "c-kom", "c-konsol", "c-sko"], walk: ["c-walk", "c-oe", "c-skyde", "c-vaeg"], ude: ["u-lounge", "u-spis", "u-pergola", "u-solseng", "u-sol", "u-spa", "u-haenge", "b-bistro"],
+  stue: ["s-familie", "s-lamel", "s-hjtv", "s-stor", "s-sofa", "s-32", "s-21", "s-hjoerne", "s-chaise", "s-laesenord", "s-day", "s-galleri", "s-kamin", "s-lavt", "s-retro", "s-bibl", "s-u", "s-bio", "s-musik", "h-poker", "h-spil", "h-billard"], koekken: ["k-vinkel-oe", "k-amerikansk", "k-to-oe", "k-hoej-oe", "k-oe", "k-spis", "k-u", "k-vinkel", "k-par", "k-hoej", "k-land", "k-lige", "k-retro", "k-te", "k-hoejvaeg"],
+  spise: ["b-oval", "b-lys", "b-vitrine", "b-rattan", "b-stole", "b-bord", "b-krog", "b-rundt", "b-baenk", "b-bistro", "b-lampe"], sove: ["r-nord", "r-master", "r-seng", "r-hotel", "r-himmel", "r-platform", "r-smink", "r-arbejd"], kontor: ["o-nord", "o-reol", "o-bord", "o-hjoerne", "o-moede", "o-kreativ"], gaest: ["o-gaest", "r-seng", "s-day"], motion: ["o-motion", "o-nord", "f-fitness"],
+  spil: ["h-billard", "h-spil", "h-poker", "h-tennis"], bio: ["f-bio"], musik: ["f-musik", "s-flygel", "s-musik"], garage: ["g-bil2", "g-bil", "g-vaerk", "g-cykler"],
+  baby: ["r-baby", "r-seng"], barn: ["r-koeje", "r-hoej", "r-barn", "r-seng", "r-leg"], teen: ["r-teen", "r-hoej", "r-barn", "r-seng"], bad: ["w-kar", "w-spa", "w-aaben", "w-sauna", "w-lille", "w-smal", "w-wc", "w-vask", "w-walkin"], wc: ["w-wc", "w-smal", "w-lille", "w-vask"], bryg: ["c-taarn", "c-bryg", "c-vaeg", "c-kom", "e-vask"], entre: ["c-nordentre", "c-entre", "c-kom", "c-konsol", "c-sko", "e-fuld"], walk: ["c-walk", "c-oe", "c-skyde", "c-vaeg"], ude: ["u-lounge", "u-spis", "u-pergola", "u-solseng", "u-sol", "u-spa", "u-haenge", "b-bistro", "u-hjoerne"],
 };
 /** Det, rummet skal kunne. Mangler det, falder buddet langt ned. */
 const SKAL = { stue: [/sofa/, "sofa"], sove: [/seng/, "seng"], baby: [/tremmeseng/, "tremmeseng"], barn: [/seng/, "seng"], teen: [/seng/, "seng"], gaest: [/seng|sofa/, "sovepladsen"], bad: [/toilet/, "toilet"], wc: [/toilet/, "toilet"], spise: [/bord/, "spisebord"], kontor: [/bord/, "skrivebord"] };
@@ -65,7 +67,7 @@ function maal(m, r, f, ting, nr, udeladt, vin) {
 export const vurder = (m, r) => maal(m, r, flader(r), (m.items || []).filter((t) => !t.floor && t.type !== "trappe" && iR(r, t.x, t.y)), 0, 0, vinduerI(m, r));
 
 let nr0 = 0; const nytGid = () => `a${(nr0++).toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-const uden = (m, f) => ({ ...m, items: (m.items || []).filter((t) => t.type === "trappe" || t.floor || !(t.x > f.x0 - 30 && t.x < f.x1 + 30 && t.y > f.y0 - 30 && t.y < f.y1 + 30)) });
+const uden = (m, f) => ({ ...m, items: (m.items || []).filter((t) => t.type === "trappe" || t.floor || laast(m, t) || !(t.x > f.x0 - 30 && t.x < f.x1 + 30 && t.y > f.y0 - 30 && t.y < f.y1 + 30)) });
 /** Alle gode bud på ét felt, bedste først – højst ét pr. opstilling. m må ikke have noget i feltet. */
 function bud(m, r, f, ids, U, { antal = 4, vin = vinduerI(m, r), sl = "" } = {}) {
   const ud = []; ids.forEach((id, nr) => { const o = opst(id); if (!o) return; let b = null; const set = new Set();
@@ -105,7 +107,7 @@ export function pynt(m, r, slags, U, gid, { dyr = false } = {}) {
 
 /** Hvem får hvilket værelse? Største værelse til teenageren, så børn, så baby; resten bliver kontor, motion og gæst. → Map(rumnavn → slags) */
 export function fordelRum(rum, hjem, brug = {}) { const ud = new Map(Object.entries(brug).filter(([, s]) => VALG[s])), V = rum.filter((r) => slagsAf(r.name) === "vaer" && !ud.has(r.name)).sort((a, b) => b.area - a.area), koe = [...Array(hjem.teen).fill("teen"), ...Array(hjem.barn).fill("barn"), ...Array(hjem.baby).fill("baby")]; for (const s of ud.values()) { const i = koe.indexOf(s); if (i >= 0) koe.splice(i, 1); } if (hjem.kontor && !rum.some((r) => slagsAf(r.name) === "kontor")) koe.push("kontor"); if (hjem.motion) koe.push("motion"); for (const [i, r] of V.entries()) ud.set(r.name, koe[i] || (hjem.teen + hjem.barn + hjem.baby ? "gaest" : i ? "gaest" : "barn")); ud.mangler = koe.slice(V.length); return ud; }
-export const SLAGSNAVN = { sove: "soveværelse", baby: "babyværelse", barn: "børneværelse", teen: "teenageværelse", gaest: "gæsteværelse", kontor: "kontor", motion: "motionsrum", walk: "walk-in", stue: "stue", spise: "spisestue", koekken: "køkken" };
+export const SLAGSNAVN = { sove: "soveværelse", baby: "babyværelse", barn: "børneværelse", teen: "teenageværelse", gaest: "gæsteværelse", kontor: "kontor", motion: "motionsrum", spil: "spillerum", bio: "hjemmebiograf", musik: "musikrum", garage: "garage", walk: "walk-in", stue: "stue", spise: "spisestue", koekken: "køkken" };
 /** Vælg selv, hvad et rum bruges til (tom = Jarvis afgør det). */
 export const medBrug = (m, navn, slags) => { const b = { ...(m.meta?.rumbrug || {}) }; if (VALG[slags]) b[navn] = slags; else delete b[navn]; return { ...m, meta: { ...(m.meta || {}), rumbrug: b } }; };
 

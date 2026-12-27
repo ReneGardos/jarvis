@@ -30,6 +30,8 @@ import * as VU from "./vaegtype-ui.js";
 import * as NS from "./cad-naeste.js";
 import * as PEN from "./cad-pen.js";
 import * as LAGV from "./cad-lag.js";
+import * as ML from "./moebel-lag.js";
+import * as MLU from "./moebel-lag-ui.js";
 import { fangMere } from "./cad-fang.js";
 
 const I = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -150,7 +152,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
           <button class="pe-toggle on" data-tg="dims" data-c="#c9ced6" title="Vis målkæder"><i class="pe-sw" style="--c:#c9ced6"></i>Målkæder</button>
           <button class="pe-toggle on" data-tg="rooms" data-c="#6fd3a8" title="Vis rum og areal"><i class="pe-sw" style="--c:#6fd3a8"></i>Rum og areal</button>
           <button class="pe-toggle on" data-tg="items" data-c="#9aa1ab" title="Vis møbler"><i class="pe-sw" style="--c:#9aa1ab"></i>Møbler</button>
-          <button class="pe-toggle on" data-tg="grid" data-c="#3a4654" title="Vis gitter"><i class="pe-sw" style="--c:#3a4654"></i>Gitter</button><div data-egnelag></div></div></details>
+          <button class="pe-toggle on" data-tg="grid" data-c="#3a4654" title="Vis gitter"><i class="pe-sw" style="--c:#3a4654"></i>Gitter</button><div data-moebellag></div><div data-egnelag></div></div></details>
         <button class="pe-toggle pe-kbd" type="button" data-cmdtg title="Vis kommandolinjen">Kommando</button>
         <span class="pe-xy"></span>
       </div>
@@ -297,7 +299,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     const kindOf = (n) => (/bad|wc|toilet|bryggers|vask/i.test(n) ? "wet" : /stue|alrum|køkken|koekken|spise/i.test(n) ? "live" : /værelse|vaerelse|sove|kontor|kammer/i.test(n) ? "bed" : /gang|entr|forstue|hall|fordeling/i.test(n) ? "hall" : /udhus|udestue|garage|carport|depot|skur|vinterhave/i.test(n) ? "out" : "");
     // Gulvet tegnes i det valgte materiale og i rigtigt mål (planker, sildeben, klinker); tonen for rumtype ligger ovenpå
     const nRooms = rooms.length ? FIN.numbered(rooms) : [], gulve = nRooms.length ? FIN.floorsSVG(m, nRooms, { px: s }) : { defs: "", rects: "" };
-    const fitSVG = s < 34 && layers.items && nRooms.length && (m.items || []).length && !temp ? FIN.clearanceSVG(FIN.clearances(m, nRooms), { px: s }) : "";
+    const fitSVG = s < 34 && layers.items && nRooms.length && (m.items || []).length && !temp ? FIN.clearanceSVG(FIN.clearances(ML.kunSynlige(m), nRooms), { px: s }) : "";
     const roomFill = gulve.defs + gulve.rects + rooms.map((r) => r.poly ? `<polygon class="pe-room ${kindOf(r.name || "")}" points="${forskyd(r.poly, 25).map((p) => `${p[0].toFixed(0)},${(-p[1]).toFixed(0)}`).join(" ")}"/>` : `<rect class="pe-room ${kindOf(r.name || "")}" x="${r.bbox.x0 - 25}" y="${-(r.bbox.y1 + 25)}" width="${r.bbox.x1 - r.bbox.x0 + 50}" height="${r.bbox.y1 - r.bbox.y0 + 50}"/>`).join("");
     const labeled = new Set();
     const labels = layers.text ? (m.labels || []).map((l, k) => {
@@ -423,7 +425,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
     svg.style.setProperty("--s", s);
     svg.innerHTML = `<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" class="pe-bg"/>${photoLayer(m)}${grid}${udenfor(m)}
-      ${siteSVG(m, s)}${roomFill}<g class="pe-skygge" pointer-events="none" transform="translate(70 80)">${walls.replace(/class="[^"]*"/g, "")}</g>${m.detalje?.length ? DET.detaljeSVG(m, { s, del: "flader", valgt: selected?.det }) : ""}${layers.items && m.nedefra?.length ? `<g class="pe-ned" pointer-events="none" opacity=".6" stroke-dasharray="${6 * s} ${4 * s}">${m.nedefra.map((t) => IT.symbolSVG({ ...t, id: "" }, { sw: 1.3 * s, cls: "pe-item" }).replace(/ data-item="[^"]*"/, "")).join("")}</g>` : ""}${layers.items ? (m.items || []).map((t) => IT.symbolSVG(t, { sw: 1.3 * s, cls: "pe-item" + (selected?.item === t.id ? " sel" : "") })).join("") : ""}${selected?.rum ? rumMark(m) : ""}${walls}${lay}${layers.openings ? poly(L.openings, "pe-open") + poly(L.windows, "pe-win") + poly(L.doors, "pe-door") : ""}
+      ${siteSVG(m, s)}${roomFill}<g class="pe-skygge" pointer-events="none" transform="translate(70 80)">${walls.replace(/class="[^"]*"/g, "")}</g>${m.detalje?.length ? DET.detaljeSVG(m, { s, del: "flader", valgt: selected?.det }) : ""}${layers.items && m.nedefra?.length ? `<g class="pe-ned" pointer-events="none" opacity=".6" stroke-dasharray="${6 * s} ${4 * s}">${m.nedefra.map((t) => IT.symbolSVG({ ...t, id: "" }, { sw: 1.3 * s, cls: "pe-item" }).replace(/ data-item="[^"]*"/, "")).join("")}</g>` : ""}${layers.items ? ML.synlige(m).map((t) => moebelSVG(m, t, s)).join("") : ""}${selected?.rum ? rumMark(m) : ""}${walls}${lay}${layers.openings ? poly(L.openings, "pe-open") + poly(L.windows, "pe-win") + poly(L.doors, "pe-door") : ""}
       ${loftLinjer(m, s)}${addonSvg}${axes}${dims}${udims}${secs}${vtMrk}${tagsSvg}${labels}${fitSVG}${areaSvg}${fw}${m.detalje?.length ? DET.detaljeSVG(m, { s, del: "streger", valgt: selected?.det, hit: true }) : ""}${hits}${opHits}${grips}${preview}${mark}${naesteSVG(s)}${flereSVG(m, s)}${focusMark ? focusMark(s) : ""}`;
     const xy = $(".pe-xy", host);
     if (xy) xy.textContent = cursor ? `X ${Math.round(cursor[0])}  Y ${Math.round(cursor[1])}` : "";
@@ -434,6 +436,8 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     host.querySelectorAll("[data-act=redo]").forEach((b) => (b.disabled = !hist.canRedo));
   }
   // Det valgte rum lyser op i sin rigtige form
+  /** Et møbel på planen med sit lags farve, dæmpning og lås. */
+  const moebelSVG = (m, t, s) => { const f = ML.farveFor(m, t), g = IT.symbolSVG(t, { sw: 1.3 * s, cls: "pe-item" + (selected?.item === t.id ? " sel" : "") + (f ? " mlf" : "") + (ML.laast(m, t) ? " laast" : "") + (ML.daempet(m, t) ? " daemp" : "") }); return f ? g.replace("<g ", `<g style="--mlf:${esc(f)}" `) : g; };
   const rumMark = (m) => { const [x, y] = selected.rum, r = roomsOf(m).find((q) => (q.rects?.length ? q.rects : [q.bbox]).some((z) => x >= z.x0 - 60 && x <= z.x1 + 60 && y >= z.y0 - 60 && y <= z.y1 + 60)); return r ? (r.rects?.length ? r.rects : [r.bbox]).map((z) => `<rect class="pe-rumsel" x="${z.x0}" y="${-z.y1}" width="${z.x1 - z.x0}" height="${z.y1 - z.y0}"/>`).join("") : ""; };
   const flash = (t) => { hud.textContent = t; hud.classList.toggle("on", !!t); };
 
@@ -602,7 +606,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   /** Tegn en fri del. Stilen fra den sidst rettede del følger med. */
   const friTegn = (e, msg) => { const st = { farve: naeste.farve, stil: naeste.stil, tyk: naeste.tyk, lag: naeste.lag, ...(e.k === "skravering" ? { moenster: naeste.moenster || "skraa", afst: naeste.afst || 200 } : {}) }; for (const k of Object.keys(st)) if (!st[k]) delete st[k]; if (st.lag && !DET.lagAf(get()).some((l) => l.navn === st.lag)) delete st.lag; let id = null; const ok = commit((mm) => { const r = DET.tilfoej(mm, { ...st, ...e }); id = r.id; return r.m; }, msg); return ok ? id : null; };
   const lukSkrav = () => { if (skPts.length < 3) { toast("Skraveringen skal have mindst tre hjørner"); return; } const p = skPts; skPts = []; const id = friTegn({ k: "skravering", pts: p, flader: [p] }, "Skraveret"); if (id) { setTool("select"); selected = { det: id }; draw(); } };
-  function lagMenu() { const el = host.querySelector("[data-egnelag]"); if (el) DUI.lagMenu(el, get(), (fn, msg) => { commit(fn, msg); lagMenu(); }); }
+  function lagMenu() { const el = host.querySelector("[data-egnelag]"); if (el) DUI.lagMenu(el, get(), (fn, msg) => { commit(fn, msg); lagMenu(); }); const ml = host.querySelector("[data-moebellag]"); if (ml) MLU.lagPanel(ml, get(), (fn, msg) => { if (commit(fn, msg)) draw(); lagMenu(); }, { toast }); }
   const skriver = () => { const a = document.activeElement; return a?.matches?.(".pe-props textarea, .pe-props input[data-id]") && host.contains(a) ? a : null; };   // noteteksten må ikke forsvinde under fingrene, og den gemmes, når man trykker et andet sted
   host.addEventListener("pointerdown", (e) => { const a = skriver(); if (a && !e.target.closest(".pe-props")) a.blur(); }, true);
   host.addEventListener("click", (e) => { const a = skriver(); if (a && e.target.closest(".pe-props button")) a.blur(); }, true);
@@ -695,8 +699,9 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     } else if (selected?.item && (m.items || []).some((t) => t.id === selected.item)) {
       const t = m.items.find((x) => x.id === selected.item), c = IT.CATALOG[t.type] || { navn: t.type };
       if (!get()._loft) import("./indret-smart-ui.js").then((Q) => { const p = box.querySelector(".pe-panel"); if (selected?.item !== t.id || !p || p.querySelector(".sm-r")) return; const el = Q.raekke({ get, set: (n) => commit(() => n), toast }, t.id, { efter: () => draw() }); if (el) p.querySelector(".row").after(el); }).catch((e) => console.warn("forslag", e));
-      if (t.fam) return DUI.famPanel(box, m, t, { styk: () => import("./skema-ui.js").then((U) => { U.vaelgSkema("styk"); host.closest(".cad-app")?.querySelector('[data-pane="skema"]')?.click(); }), ret: (p, alle) => { let r; if (commit((mm) => (r = FAM.retIModel(mm, t.id, p, alle)).m) && r.antal > 1) toast(`${r.antal} rettet`); draw(); }, drej: () => commit((mm) => DYN.drej90(mm, t.id).m), kopi: () => kopier(), slet: () => { if (commit((mm) => IT.removeItem(mm, t.id))) { selected = null; draw(); } },
-        gem: () => { try { const k = DET.komponentAf(get(), new Set(["i:" + t.id]), t.navn); k.ting[0].rot = 0; k.w = t.w; k.d = t.d; gemKomp([k, ...kompListe()].slice(0, 60)); toast(`"${k.navn}" er gemt under Indret → Egne komponenter`); } catch (e) { toast(e.message); } } });
+      const mere = () => MLU.tingValg(box, m, t, (fn, msg) => { if (commit(fn, msg)) { if (ML.laast(get(), get().items.find((q) => q.id === t.id) || {})) selected = null; draw(); } }, toast);
+      if (t.fam) { DUI.famPanel(box, m, t, { styk: () => import("./skema-ui.js").then((U) => { U.vaelgSkema("styk"); host.closest(".cad-app")?.querySelector('[data-pane="skema"]')?.click(); }), ret: (p, alle) => { let r; if (commit((mm) => (r = FAM.retIModel(mm, t.id, p, alle)).m) && r.antal > 1) toast(`${r.antal} rettet`); draw(); }, drej: () => commit((mm) => DYN.drej90(mm, t.id).m), kopi: () => kopier(), slet: () => { if (commit((mm) => IT.removeItem(mm, t.id))) { selected = null; draw(); } },
+        gem: () => { try { const k = DET.komponentAf(get(), new Set(["i:" + t.id]), t.navn); k.ting[0].rot = 0; k.w = t.w; k.d = t.d; gemKomp([k, ...kompListe()].slice(0, 60)); toast(`"${k.navn}" er gemt under Indret → Egne komponenter`); } catch (e) { toast(e.message); } } }); return mere(); }
       box.innerHTML = `<div class="pe-panel"><button type="button" class="pe-x" data-close aria-label="Luk">✕</button><div class="row"><b class="grow">${esc(t.navn || c.navn)}</b>
           <button class="btn sub sm" data-p="rot" type="button">Drej 90°</button><button class="btn sub sm" data-p="kopi" type="button">Kopiér</button><button class="btn danger sm" data-p="delitem" type="button">Slet</button></div>
         <div class="pe-fields"><label>Bredde<input data-i="w" type="number" inputmode="numeric" step="10" value="${t.w}"></label><label>Dybde<input data-i="d" type="number" inputmode="numeric" step="10" value="${t.d}"></label></div>
@@ -704,7 +709,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       box.querySelector("[data-p=rot]").onclick = () => commit((mm) => DYN.drej90(mm, t.id).m);
       box.querySelector("[data-p=kopi]").onclick = () => kopier();
       box.querySelector("[data-p=delitem]").onclick = () => { if (commit((mm) => IT.removeItem(mm, t.id))) { selected = null; draw(); } };
-      box.querySelectorAll("[data-i]").forEach((inp) => (inp.onchange = () => commit((mm) => IT.updateItem(mm, t.id, { [inp.dataset.i]: +inp.value }))));
+      box.querySelectorAll("[data-i]").forEach((inp) => (inp.onchange = () => commit((mm) => IT.updateItem(mm, t.id, { [inp.dataset.i]: +inp.value })))); mere();
     } else if (tool === "ext" || tool === "int" || tool === "rect") {
       const del = tool === "rect" ? firDel : tool, seg = (navn, v, L, a) => `<div class="pe-sub">${navn}</div><div class="vt-chips">${L.map(([k, n]) => `<button type="button" data-${a}="${k}" aria-pressed="${k === v}">${n}</button>`).join("")}</div>`;
       box.innerHTML = `<div class="pe-panel vt-tegn">${VU.knap(brugT(del, m), 'data-tv')}${tool === "rect" ? seg("Vægge", firDel, [["ext", "Ydervægge"], ["int", "Indervægge"]], "fd") + seg("Målene gælder", firLinje, [["midte", "Midten"], ["ude", "Udvendigt"], ["inde", "Indvendigt"]], "fl") : ""}</div>`;
@@ -958,7 +963,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   function ramt(t, raw) {
     if (tool !== "select" || !t.closest?.("[data-wall],[data-op],[data-label]") || !layers.items) return t; const m = get(), wi = t.closest("[data-wall]")?.dataset.wall ?? t.closest("[data-op]")?.dataset.op.split(":")[0], w = wi != null ? m.walls[+wi] : null;
     if (w && (selected?.wall === +wi || selected?.open?.i === +wi)) return t; if (w) { const g = wallGeom(w); if (Math.abs((raw[0] - w.x1) * g.nx + (raw[1] - w.y1) * g.ny) <= (w.thickness || 300) / 2 + 20) return t; }
-    const id = [...(m.items || [])].reverse().find((q) => { if (DR.LAG.test(q.type)) return false; const b = DR.boks(q); return raw[0] > b[0] && raw[0] < b[2] && raw[1] > b[1] && raw[1] < b[3]; })?.id; return (id && svg.querySelector(`[data-item="${CSS.escape(id)}"]`)) || t;
+    const id = [...ML.synlige(m)].reverse().find((q) => { if (DR.LAG.test(q.type) || ML.laast(m, q)) return false; const b = DR.boks(q); return raw[0] > b[0] && raw[0] < b[2] && raw[1] > b[1] && raw[1] < b[3]; })?.id; return (id && svg.querySelector(`[data-item="${CSS.escape(id)}"]`)) || t;
   }
   // Dobbelttryk: zoom ind på rummet – og ud igen med det næste
   let flyvId = 0, sidsteTap = null, inde = false;

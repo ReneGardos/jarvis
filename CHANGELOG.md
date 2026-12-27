@@ -266,14 +266,16 @@
 - **♥ Til dig:** Jarvis husker, hvilke stilarter du vælger, og viser dem, der ligner. Det kan glemmes igen.
 - **Med ord:** "hvad mangler der i stuen?", "gør soveværelset bedre", "indret et hyggeligt hjem til en familie med to børn".
 
-## Tegning – 22 stilarter, 94 nye ting og bland din egen stil
-- **14 nye stilarter:** rå industri, New Yorker, landkøkken, middelhav, boheme, minimalistisk, art deco, engelsk herregård, wabi-sabi, alpehytte, farveglad, roligt hotel, skovhus og blød pastel. Find dem hurtigt under Lyst, Mørkt, Roligt, Farver og flere, eller tryk "✦ Overrask mig".
-- **Bland din egen stil:** vælg selv blandt 22 køkkenfarver, 8 slags træ og 30 betræk. Møbler, Jarvis har sat, skifter med det samme.
-- **94 nye ting:** pejse, hjemmebar, billard, sauna, spabad, himmelseng, amerikansk køleskab, loftlamper, billedvæg, planter, pergola, drivhus, trampolin og meget mere.
-- **＋ Indsæt viser nu alle møbler med mål,** og du kan søge. Lamper og billeder må hænge over andre ting.
-- **Nye gulve, vægge, lofter og bordplader,** bl.a. valnøddeplanker, teglklinker, marmor, røde mursten og kalkpuds.
-- **Flere hele opstillinger** til bl.a. billardrum, vinrum, hotelseng, landkøkken og pergola med lounge.
-- **Skriv eller sig det:** "sæt en pejs i stuen", "sæt et drivhus i haven", "indret huset i art deco".
+## Tegning – Møbellag, flere forslag, 22 stilarter og 384 ting at sætte ind
+- **Møbellag:** Lag → Møbellag, eller Design → Indretning. Hvert møbel ligger på et lag (fast inventar, møbler, opbevaring, lamper, tekstiler, pynt, fritid, have og garage). Skjul, lås, vis kun ét, eller farv planen efter lag. Lav dine egne, fx "Skal købes". Skjulte lag er heller ikke med i 3D, på ark og på fotobilleder.
+- **Låste møbler** kan ikke flyttes ved en fejl og bliver stående, når Jarvis indretter om.
+- **Forslag A, B, C:** gem op til seks indretninger af samme hus og skift imellem dem med ét tryk, også på 1. sal.
+- **＋ Indsæt med søgning:** 384 ting i kategorier. Nyt er bl.a. pejse, hjemmebar, billard, sauna, spabad, himmelseng, lamper, billeder, planter, højskabsvæg, walk-in brus, mødebord, hjemmebiograf, flygel, udekøkken, pergola, drivhus, legeplads, værksted, biler og cykler.
+- **Byt ud:** tryk på et møbel, og vælg noget andet af samme slags. Plads, retning og farve følger med.
+- **14 nye stilarter:** rå industri, New Yorker, landkøkken, middelhav, boheme, minimalistisk, art deco, engelsk herregård, wabi-sabi, alpehytte, farveglad, roligt hotel, skovhus og blød pastel. Find dem under Lyst, Mørkt, Roligt og flere, eller tryk "✦ Overrask mig".
+- **Bland din egen stil:** vælg selv blandt 22 køkkenfarver, 8 slags træ og 30 betræk.
+- **Nye gulve, vægge, lofter og bordplader** og 65 flere hele opstillinger, bl.a. bibliotek, billardrum, vinrum, walk-in brus, pergola og garage.
+- **Skriv eller sig:** "skjul lamperne", "vis forslag B", "sæt en pejs i stuen", "sæt et drivhus i haven", "indret huset i art deco".
 
 ## Tegning – Indretning: hele huset med ét tryk, nordisk stil, Troldtekt og nemmere ruminddeling
 - **Indret hele huset:** Design → Indretning. Vælg stil, og hvem der bor her (voksne, børn, baby, hund, hjemmekontor), og tryk én gang. Jarvis giver hvert rum en opgave, vælger møbler, sørger for at man kan komme frem til døre og senge, og viser flere bud.

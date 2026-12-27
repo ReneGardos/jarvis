@@ -42,6 +42,10 @@ async function previewFetch(p) {
   }
   return new Response(await r.arrayBuffer(), { headers: { "content-type": type, "cache-control": "no-store" } });
 }
+// Møbellag og møbelkatalog. Egen liste, så samtidige ændringer ikke støder sammen.
+const SHELL_MOEBEL = ["moebler-flere.js", "moebel-katalog.js", "moebel-lag.js", "moebel-lag-ui.js", "opstillinger-flere.js"];
+self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL_MOEBEL))));
+
 async function shellFetch(e) {
   // Netværk først (nye versioner), cache som fallback offline
   // cache: "no-cache" = spørg altid serveren (billigt 304), så browserens HTTP-cache aldrig giver en gammel version

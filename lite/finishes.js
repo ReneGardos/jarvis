@@ -25,6 +25,9 @@ export const GULVE = {
   terrazzo:  { navn: "Terrazzo", art: "terrazzo", b: 0, l: 0, farve: 0xd8d4cb, ord: /terrazzo/ },
   beton:     { navn: "Poleret beton", art: "beton", b: 0, l: 0, farve: 0xa9abac, ord: /beton/ },
   linoleum:  { navn: "Linoleum, grågrøn", art: "plan", b: 0, l: 0, farve: 0x9aa79b, ord: /linoleum|vinyl/ },
+  chevron:   { navn: "Franske sildeben, lys eg", art: "sildeben", b: 90, l: 600, farve: 0xdcc39d, ord: /franske? sildeben|chevron/ },
+  hvidmalet: { navn: "Hvidmalede brædder", art: "planke", b: 120, l: 3600, farve: 0xf1efe9, ord: /hvidmalede? (?:gulv|brædder|planker)/ },
+  tegl:      { navn: "Gule tegl i forbandt", art: "klinke", b: 108, l: 228, farve: 0xc9a56b, fuge: 0xb7a58c, forbandt: true, ord: /tegl(?:gulv|sten)|murstensgulv/ },
   taeppe:    { navn: "Tæppe, uld", art: "plan", b: 0, l: 0, farve: 0xb9b2a6, ru: 1, ord: /væg.til.væg|gulvtæppe|tæppe på gulv/ },
   ...MERE_GULVE,
 };

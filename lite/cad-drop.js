@@ -1,10 +1,10 @@
 // Træk og slip: sæt et element ind dér, hvor man slipper det – møbler, inventar, døre og vinduer.
 // Møbler, der hører til ved en væg, stiller sig op ad den nærmeste væg med ryggen til. Døre og vinduer sætter sig i den nærmeste væg.
 // Rene funktioner (ingen DOM) – bruges både af Plan (2D) og 3D. Koordinater i mm; nord = større y.
+import { KATALOG, KATEGORIER as MKAT, erFam } from "./moebel-katalog.js";
 import { CATALOG, KATEGORIER, addItem, moveItem, rotateItem, removeItem } from "./cad-items.js";
 import { validateModel } from "./cad.js";
-import { FAM, nyFam } from "./familier.js";
-import { GRUPPE, GRUPPER } from "./moebler-mere.js";
+import { FAM } from "./familier.js";
 import { detectRooms } from "./cad-plan.js";
 
 const clone = (m) => JSON.parse(JSON.stringify(m));
@@ -19,22 +19,23 @@ export const AABNINGER = {
 };
 // Møbler, der står frit i rummet (alt andet stiller sig op ad en væg, hvis det slippes tæt på en)
 const FRIT = /^(spisebord|rundbord|koekkenoe|sofabord|lænestol|taeppe|plante|gulvlampe|pendel|badekarfrit|trappe|loftslem)/;
-/** Møbler med frie mål i menuen: typen er "fam:<familie>:<nr. i str>", fx "fam:pejs:0". De lægges ind som type "egen" med fam. */
-const FAMFRI = new Set(["ovalbord", "bord", "loungebord", "puf", "loftlampe", "udeliv", "haveting", "koekkenoe", "rumdeler", "skaerm"]), famCache = new Map();
-export function opslagT(type) { if (CATALOG[type]) return CATALOG[type]; if (!String(type).startsWith("fam:")) return undefined; if (famCache.has(type)) return famCache.get(type); const [, k, i] = type.split(":"), F = FAM[k], v = F?.str[+i]; if (!v) return undefined;
-  const navn = F.gruppe ? v[0] : `${F.navn.split(",")[0]}, ${v[0][0].toLowerCase()}${v[0].slice(1)}`, t = nyFam(k, { ...v[1], navn: navn.slice(0, 40) }), o = { ...CATALOG.egen, navn, w: t.w, d: t.d, h: t.h, ting: t, frit: FAMFRI.has(k) || (k === "smykke" && +i === 1) || (k === "spil" && +i < 4) }; famCache.set(type, o); return o; }
+/** Møblerne fra kataloget slås op i CATALOG som alle andre (moebel-katalog.js). */
+const opslagT = (type) => CATALOG[type];
 /** Hænger på væggen eller i loftet: må gerne være over andre ting. */
 const haenger = (fam) => !!fam && FAM[fam]?.gulv?.({ w: 1, d: 1, h: 1 }, { type: 0 })?.length === 0;
-const erLag = (type, t) => LAG.test(type) || haenger(t?.fam || opslagT(type)?.ting?.fam);
+const erLag = (type, t) => LAG.test(type) || haenger(t?.fam || opslagT(type)?.fam);
 const MAGNET = 400;   // så tæt på væggen (mm fra møblets kant) griber den fat
 const ROT = { n: 0, w: 90, s: 180, e: 270 };
 
+const RAEKKE = ["Siddemøbler", "Borde", "Sove", "Opbevaring", "Køkken", "Bad", "Lamper", "Tekstiler", "Pynt og planter", "Pejs, bar og spil", "Fritid", "Sauna og spa", "Kontor", "Børn", "Bryggers", "Have og terrasse", "Garage", "Rumdelere", "Stue", "Tilgængelighed"], RAEK = (n) => { const i = RAEKKE.indexOf(n); return i < 0 ? 50 : i; };
 /** Menuen: [{ navn, ting: [{ type, navn, w, d, slags: "moebel" | "aabning" }] }] – møbler efter kategori, derefter døre og vinduer. */
 export function dropMenu() {
   const kats = [...new Set([...KATEGORIER, ...Object.values(CATALOG).map((c) => c.kat)])];
   const out = kats.map((k) => ({ navn: k, ting: Object.entries(CATALOG).filter(([, c]) => c.kat === k).map(([type, c]) => ({ type, navn: c.navn, w: c.w, d: c.d, slags: "moebel" })) })).filter((g) => g.ting.length);
-  // Alle familier i deres færdige størrelser, i de grupper man leder i. Findes gruppen allerede, lægges de bagest i den
-  for (const [g, navn] of Object.entries(GRUPPER)) { const ting = Object.entries(FAM).filter(([k, F]) => (F.gruppe || GRUPPE[k] || "skab") === g).sort((a, b) => !!b[1].gruppe - !!a[1].gruppe).flatMap(([k, F]) => F.str.map((_, i) => { const type = `fam:${k}:${i}`, o = opslagT(type); return { type, navn: o.navn, w: o.w, d: o.d, slags: "moebel", ting: o.ting }; })), har = out.find((x) => x.navn === navn); if (har) har.ting.push(...ting); else out.push({ navn, ting }); }
+  // Møblerne med valgbare mål: samme kategori, hvis den findes i forvejen, ellers en ny
+  const SAMME = { Senge: "Sove", "Køkken": "Køkken", Bad: "Bad", Kontor: "Kontor", Bryggers: "Bryggers" };
+  for (const k of MKAT) { const L = KATALOG.filter((x) => x.kat === k); if (!L.length) continue; const g = out.find((q) => q.navn === SAMME[k]); if (g) g.ting = [...L, ...g.ting]; else out.push({ navn: k, ting: L }); }
+  out.sort((a, b) => RAEK(a.navn) - RAEK(b.navn));
   out.push({ navn: "Vægge", ting: [{ type: "skillevaeg", navn: "Skillevæg (deler rummet)", w: 3000, d: 110, slags: "vaeg" }, { type: "kortvaeg", navn: "Kort væg (1,5 m ud fra væggen)", w: 1500, d: 110, slags: "vaeg" }] });
   out.push({ navn: "Døre og vinduer", ting: Object.entries(AABNINGER).map(([type, a]) => ({ type, navn: a.navn, w: a.o.width, d: 200, slags: "aabning" })) });
   return out;
@@ -87,7 +88,7 @@ export function slip(m, type, pt, { rot = 0, snap = true } = {}) {
   return { m: n2, id: n2.items[n2.items.length - 1].id, tekst: `${c.navn} sat ind${s.vedVaeg ? " op ad væggen" : ""}${s.rykket ? " – rykket lidt, så det ikke står oven i noget" : s.ovenI ? " – det står oven i noget andet, træk det fri" : ""}.` };
 }
 /** Et møbel fra kataloget eller en familie i færdig størrelse. */
-const laegInd = (m, type, s) => { const o = opslagT(type); return o.ting ? addItem(m, "egen", [s.x, s.y], { ...JSON.parse(JSON.stringify(o.ting)), type: "egen", rot: s.rot, x: s.x, y: s.y }) : addItem(m, type, [s.x, s.y], { rot: s.rot }); };
+const laegInd = (m, type, s) => addItem(m, type, [s.x, s.y], { rot: s.rot });
 /** Flyt et møbel hen, hvor det slippes (stiller sig op ad en væg, hvis den er tæt på). { m, tekst } eller { fejl }. */
 export function flyt(m, id, pt, { snap = true } = {}) {
   const t = (m.items || []).find((x) => x.id === id); if (!t) return { fejl: "Møblet findes ikke længere." };
@@ -294,4 +295,4 @@ export function flytVaeg(m, i, pt, { rum = true, trin = 50 } = {}) {
   return ud; }
 export function sletVaeg(m, i) { const w = m.walls?.[i]; if (!w) return { fejl: "Væggen findes ikke længere." }; if (w.type !== "int") return { fejl: "En ydervæg slettes i Plan." }; const n = clone(m); n.walls.splice(i, 1); return { m: n, tekst: "Væggen er fjernet. Husk: den kan være bærende – spørg en ingeniør, før den rives ned." }; }
 /** Er forskellen på to tegninger kun møbler (ikke trapper)? Så behøver 3D ikke bygge huset om. */
-export function noegleUdenMoebler(m, ekstra = "") { return JSON.stringify({ ...m, items: (m.items || []).filter((t) => t.type === "trappe") }) + ekstra; }
+export function noegleUdenMoebler(m, ekstra = "") { return JSON.stringify({ ...m, forslag: 0, forslagNu: 0, mlag: 0, items: (m.items || []).filter((t) => t.type === "trappe") }) + ekstra; }

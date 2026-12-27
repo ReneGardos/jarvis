@@ -2,9 +2,6 @@
 // Egne mål: x mod højre, y fra ryggen (−) mod forsiden (+), z op. gulv(t, p) = det gulv, tingen fylder ([] = hænger på væg eller i loft, så man kan stille noget under).
 import { STOFFER } from "./siddemoebler.js";
 
-export const GRUPPER = { sidde: "Sofaer og stole", bord: "Borde", skab: "Skabe og reoler", koek: "Køkken", sove: "Soveværelse", bad: "Bad og wellness", hygge: "Pejs, bar og spil", pynt: "Lamper, billeder og planter", arbejde: "Kontor og rumdelere", boern: "Børn og dyr", ude: "Have og terrasse" };
-/** Hvilken gruppe hører de ældre familier til? De nye har gruppen med sig. */
-export const GRUPPE = { loungesofa: "sidde", sofa: "sidde", laenestol: "sidde", stol: "sidde", puf: "sidde", baenk: "sidde", hjoernebaenk: "sidde", bord: "bord", ovalbord: "bord", loungebord: "bord", skab: "skab", reol: "skab", skydeskab: "skab", skuffer: "skab", vaegreol: "skab", tvvaeg: "skab", entremoebel: "skab", koekken: "koek", vinkelkoekken: "koek", koekkenoe: "koek", seng: "sove", spejl: "sove", gardin: "pynt", lampe: "pynt", vaskemoebel: "bad", vasketaarn: "bad", ovn: "hygge", klaver: "hygge", motion: "bad", haevebord: "arbejde", rumdeler: "arbejde", boerneseng: "boern", tremmeseng: "boern", puslebord: "boern", boernehjoerne: "boern", dyr: "boern", hoejbed: "ude", udemoebel: "ude" };
 
 export function mere({ K, T, fordel }) {
   const ja = { ja: true }, par = [-1, 1], kryds = par.flatMap((a) => par.map((b) => [a, b])), R = (x, y, z, d, h, m, s = "") => ({ ...K(x, y, z, d, d, h, m, s), rund: 1 }), bund = (q) => ({ ...q, bund: 1 }), kugle = (x, y, z, d, m) => ({ ...K(x, y, z, d, d, d, m), kugle: 1 });

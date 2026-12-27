@@ -25,9 +25,9 @@ async def run(b, navn, w, h, touch):
         if SHOTS: SHOTS.mkdir(parents=True, exist_ok=True); await p.screenshot(path=str(SHOTS / f"stil-{navn}-{n}.png"))
     vent = lambda js: p.wait_for_function(js, timeout=60000)
     # ＋ Indsæt: søg, og sæt en pejs ind
-    await tryk(".cd-btn"); await p.wait_for_selector(".cd-soeg input"); await p.fill(".cd-soeg input", "kamin"); await vent("[...document.querySelectorAll('.cd-it span')].some(e => e.textContent === 'Klassisk kamin')"); await shot("soeg")
-    assert await p.evaluate("document.activeElement === document.querySelector('.cd-soeg input')"), "man skal kunne skrive videre"
-    ud = await p.evaluate("(() => { const m = document.querySelector('.cd-menu').getBoundingClientRect(); return m.right > innerWidth + 1 || m.bottom > innerHeight + 1 || [...document.querySelectorAll('.cd-soeg > *')].some(e => e.getBoundingClientRect().right > m.right || e.getBoundingClientRect().height < 43); })()"); assert not ud, (navn, "menuen går ud over kanten")
+    await tryk(".cd-btn"); await p.wait_for_selector(".cd-soeg"); await p.fill(".cd-soeg", "kamin"); await vent("[...document.querySelectorAll('.cd-it span')].some(e => e.textContent === 'Klassisk kamin')"); await shot("soeg")
+    assert await p.evaluate("document.activeElement === document.querySelector('.cd-soeg')"), "man skal kunne skrive videre"
+    ud = await p.evaluate("(() => { const m = document.querySelector('.cd-menu').getBoundingClientRect(); return m.right > innerWidth + 1 || m.bottom > innerHeight + 1 || [...document.querySelectorAll('.cd-soeg')].some(e => e.getBoundingClientRect().right > m.right || e.getBoundingClientRect().height < 43); })()"); assert not ud, (navn, "menuen går ud over kanten")
     await tryk(".cd-it[data-t='fam:pejs:0']"); await p.wait_for_selector(".cd-hint:not([hidden])"); r = await p.evaluate("(() => { const s = document.querySelector('.pe-svg').getBoundingClientRect(); return [s.x + s.width * .5, s.y + s.height * .45]; })()"); await (p.touchscreen.tap(*r) if touch else p.mouse.click(*r)); await p.wait_for_timeout(700)
     m = await model(); assert [t.get("fam") for t in m["items"]] == ["pejs"], (navn, m["items"]); await shot("pejs")
     await p.evaluate("import('./core.js').then(c => { c.state.settings.cadModel = { ...c.state.settings.cadModel, items: [] }; })"); await p.evaluate(HUS); await p.wait_for_timeout(1500)
