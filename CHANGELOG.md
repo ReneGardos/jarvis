@@ -1,5 +1,47 @@
 # Changelog
 
+## App v480 – Universer: holografiske arbejdsflader til alt – Jura, tjek og penge, Beregnere, alle områder og dine egne
+- **Universer øverst i Mere:** Hjælp og tjek og Investering er samlet i *Jura, tjek og penge*, og alle beregnere i *Beregnere*. Hvert område i Mere har også **◎ Univers**, så det kan åbnes som en arbejdsflade.
+- **Beregnerne regner inde i universet:** tryk på en beregner med ⚡, så åbner den som et vindue på fladen. På computer og iPad kan vinduet trækkes rundt. 📌 Fastgør lægger beregneren fast på fladen, hvor den regner live. Resultaterne samles i feltet *Mine beregninger*, hvor du kan spørge Jarvis om dem.
+- **Chatten står ved siden af** på computer og iPad på langs: svar og kort fra Jarvis kommer i chatten til højre, mens universet bliver stående. På telefonen fører "◂ Universet" tilbage.
+- **Indret frit:**
+  - Hold fingeren på et felt, eller tryk ✎ Indret.
+  - Træk felterne rundt.
+  - Træk i hjørnet ◢ for at gøre et felt 1-4 felter bredt og højt.
+  - Fjern eller tilføj alt fra Mere, live-felter, spørg-felter og beregnere, der regner direkte på fladen.
+- **Kommandolinjen:** skriv "tilføj beton", "gør firmatjek større", "flyt kursalarmer først" eller "fjern trader". Alt andet går til Jarvis. Jarvis kan også selv åbne, lave og ændre universer fra chatten.
+- **Nyt univers:** start fra en skabelon (Byggeprojekt, Boligkøb, Tvist eller klage, Start firma, Investering, Renovering), eller beskriv projektet og tryk **✨ Lad Jarvis designe det**.
+- **Jarvis' overblik:** et live-felt i hvert univers med det vigtigste lige nu. Det viser frister de næste tre uger med farve efter hvor tæt de er, dagens opgaver og næste skridt (fx "Sæt en kursalarm", "Tjek og overvåg de firmaer, du handler med" eller "Saml mine beregninger til et overslag"). Ét tryk udfører det.
+- **Sig det:** 🎙 i kommandolinjen. Fx "gør firmatjek større", "skift til beregnere" eller et spørgsmål til Jarvis.
+- **Skift hurtigt:**
+  - Swipe til siden på telefon og iPad.
+  - "skift til …" i kommandolinjen.
+  - På computer: Alt+1…9, / for kommandolinjen og Esc for at lukke vindue, indret eller univers.
+- **Jarvis kender universet:** når du spørger fra et univers, får Jarvis universets formål, dine noter og beregninger med. I chatten står kun dit spørgsmål og "◉ Navn".
+- **📄 Rapport:** skriv "lav en rapport", eller tryk forslaget i overblikket. Så laver Jarvis et dokument med status, beregninger, frister, risici og næste skridt.
+- **Live kurser:** feltet *Kurser* viser de aktier, du følger, med kurs, ændring og en lille graf. Det opdateres hvert minut.
+- **🔗 Links:** træk en adresse ind på fladen, eller tilføj et link, så ligger siden ét tryk væk.
+- **Historik:** feltet husker, hvad du har lavet i universet: åbnede værktøjer, beregninger, ændringer og spørgsmål.
+- **📌 Dock:** læg et univers i bundlinjen, så det er ét tryk væk.
+- **Live-felter:** næste frister med dage tilbage, mine sager, overvågede firmaer, kursalarmer, papirkonto, mine beregninger, opgaver, senest brugt og note.
+
+## App v479 – Rådgiverne er en del af chatten
+- **Ingen side og intet at vælge:** Mere → Rådgivere, indstillingen og navneknapperne under svarene er væk. Tankegangene ligger bare i chatten.
+- **Også uden at spørge om råd:** fortæller du, hvad du står med ("jeg har lige mistet en stor kunde"), tænker Jarvis med. Almindelige opgaver og opslag er uændrede.
+- **Over dobbelt så mange:** nu 234 i alt. 62 flere forretningsfolk (service og rengøring, byggeri, software og AI, handel, investering, flere danske) og 66 tænkere, hærførere og opdagere, fra Hannibal, Napoleon og Tordenskjold til Platon, Kant, Newton og H.C. Andersen.
+- Fra hærførerne bruges måden at tænke på: overblik, forberedelse, forsyning, mod og ro.
+- **Husker jeres store valg:** vender du tilbage til en sag, I har vejet før (ansættelse, lån, køb, job), bygger Jarvis videre på den, spørger hvad du valgte, og siger ærligt, hvis han tog fejl. Aldrig i fælles eller midlertidige samtaler.
+- **Bruger det, han ved om dig,** når et stort valg vejes for og imod.
+- "Sådan blev det vejet" kan stadig foldes ud under store valg.
+
+## App v478 – Fra adresse: skarpt luftfoto
+- **Uskarpt foto forklares:** uden nøgle til statens luftfoto bruges et satellitfoto. Nu siger vinduet det og viser, hvordan man får det skarpt. Nøglen (gratis) sættes ind på stedet, og fotoet hentes igen med det samme.
+- **Jarvis leder selv:** kan statens foto ikke hentes, prøver han årgangene i det åbne luftfotoarkiv og bruger en skarpere, hvis den findes. Årgangen står ved fotoet.
+- **Uden nøgle:** tag et skærmbillede af et skarpt kort, læg det oven på satellitfotoet med fingrene, og tegn efter det. Fotoet ligger kun på den enhed, man bruger.
+- **Ekstra vej:** svarer Datafordelerens korttjeneste ikke, hentes de samme skarpe fotos som fliser.
+- **3D:** et strøg hen over et møbel flytter det heller ikke, når billedet hakker flere gange i træk.
+- **Rettet:** en nøgle indsat med mellemrum virkede ikke, når den erstattede en gammel. Nøglen kunne stå i en fejltekst i kildetjekket.
+
 ## App v477 – Jarvis Labs: en hel ingeniørafdeling bag hver ting
 - **Overingeniøren** gennemgår alt, Jarvis selv finder på: krav, svageste steder, kritik og fremstilling. Han vælger lasttilfældene, og Labs regner bøjning, udknækning, aksler, bolte, tryk, lejer og vælt med kendte formler. Et mål, der ikke findes på delen i modellen, afvises.
 - **Holder den ikke, bliver den forstærket** og regnet igen, før du får den. Du kan se, hvad der blev rettet.
