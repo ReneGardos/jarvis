@@ -199,6 +199,9 @@ async def run(p, name, viewport):
     await page.click("#chat [data-stab=done]"); await page.wait_for_function("document.querySelector('#chat').innerText.includes('Der er ikke mere lige nu')"); assert S.vaek == {2: "done"}
     await page.fill("#input", "Hvad er ændret i lejekontrakten?"); await page.press("#input", "Enter"); await page.wait_for_selector("#chat .st-diff"); assert "9.500" in await page.inner_text("#chat .st-diff ins"); await page.wait_for_timeout(500)
     if OUT: await page.screenshot(path=str(OUT / f"stab-aendret-{name}.png"))
+    # Med stemmen: samme svar, læst op af samtalen selv og derfor ikke to gange
+    n = await page.evaluate("window.SAGT.length"); svar = await page.evaluate("import('./app.js').then((A) => A.stemmeForretning('Læs min plan op'))"); assert "Skriv tilbud til Holm" in svar and await page.evaluate("window.SAGT.length") == n, svar
+    assert "bedste" in (await page.evaluate("import('./app.js').then((A) => A.stemmeForretning('Giv mig en briefing'))")) and await page.evaluate("import('./app.js').then((A) => A.stemmeForretning('Hvad er hovedstaden i Peru'))") is None
     assert not errors, errors; await b.close(); print("ok", name)
 
 

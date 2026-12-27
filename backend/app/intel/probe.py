@@ -10,7 +10,7 @@ QUERIES = {
     "wayback": "dr.dk", "commoncrawl": "example.com", "nvd": "CVE-2024-3094", "cisa_kev": "CVE-2024-3400", "cisa_advisories": "vulnerability",
     "mitre_attack": "T1059", "osm": "Rådhuspladsen København", "cvr": "Novo Nordisk", "pubmed": "vitamin D depression",
     "europepmc": "vitamin D depression", "github": "ai agent framework", "ahmia": "privacy library", "wikidata": "Novo Nordisk",
-    "wikipedia": "varmepumpe", "gdelt": "heat pump", "datagov": "energy", "eudata": "energy", "rss": "",
+    "wikipedia": "varmepumpe", "gdelt": "heat pump", "datagov": "energy", "eudata": "energy", "ted": "rengøring", "rss": "",
 }
 
 

@@ -690,6 +690,8 @@ async function handle(text, { fixed = false, alts = [] } = {}) {
   }
   // "Design en gearkasse på tre kilowatt" → Engineering Lab
   { const lab = (await import("./app.js")).tilLab(order); if (lab) { trace("page", { open: "lab" }); try { commandDeps().go("lab"); } catch {} bubble("jarvis", lab.tekst); await speak(lab.tekst); return next(); } }
+  // "Hvad hvis prisen stiger ti procent" → forretningsmotoren; kortet ligger i chatten, og svaret læses op
+  { const A = await import("./app.js"), B = await import("./biz-vil.js"), ST = await import("./stab.js"); if (ST.vilStab(order) || B.vilForretning(order, B.tilstand(state, A.currentConv().messages)) || A.currentConv().bizSpoerg) { bubble("jarvis", "Et øjeblik …"); const svar = await A.stemmeForretning(order); if (turn !== V.turn || !V.on) return; if (svar) { trace("biz", {}); bubble("jarvis", svar); await speak(svar); return next(); } } }
   // "Tegn et badeværelse på 2 gange 3 meter" → Tegning, i de rigtige mål, og vi lytter videre
   if (findObjekt(order) && /^(?:tegn|lav|design|byg|opret|skits|konstru|start)/i.test(order)) {
     try { const svar = (await (await import("./app.js")).tegnObjekt(order)).split("\n")[0].replace(/^✓ /, ""); trace("page", { open: "tegning" }); try { commandDeps().go("tegning"); } catch {} bubble("jarvis", svar); await speak(svar); return next(); }

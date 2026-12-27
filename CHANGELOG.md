@@ -4,6 +4,7 @@
 - **Lige nu:** ét bedste næste skridt med grunden, der passer til tiden før næste aftale. Skriv "jeg har 20 minutter". Start måler tiden, og næste gang ved Jarvis, hvor lang tid sådan en opgave tager. Om aftenen siger han, at det kan vente, når det kan det.
 - **Går ugen ikke op, kommer løsningen med:** Jarvis finder det mindste, der skal flyttes, for at den gør, og du flytter det med ét tryk. Det mindst vigtige først, og kun til en dag med plads.
 - **Familiens uge:** faste ting som fodbold og svømning. Skriv "Emma har fodbold hver tirsdag kl. 17-18, og jeg kører". Kører du, holder planen tiden fri og siger til, hvis en aftale rammer.
+- **Med stemmen:** alt det, Stabschefen forstår i chatten, forstår han også, når du taler til ham.
 - **Læs op:** få dagen eller planen læst højt. Skriv "læs min plan op" eller "giv mig en briefing".
 - **Nye udgaver af dokumenter:** lægger du en ny udgave ind, viser Jarvis, hvad der er ændret, med beløb og datoer først. Skriv "hvad er ændret i lejekontrakten".
 - **Luk dagen:** se, hvad du klarede, og giv resten en dag, hvor der er plads. Skriv "luk dagen".
@@ -230,6 +231,21 @@
 - **Find mål, der holder / Gør den lettere:** koden finder selv de mindste standardmål, der klarer prøverne. Ingen AI og ingen gæt.
 - **Det valgte Jarvis for dig:** han bygger med det samme og viser bagefter de vigtigste valg. Tryk på et andet svar, så retter han modellen.
 - **Jarvis lærer:** skriv "husk, at …" i chatten, så følger han det altid. Han lægger mærke til materialer og dele, du retter to gange, og husker de fejl, han selv har rettet. Se og slet det hele i biblioteket. Det følger med til dine andre enheder.
+
+## Forretningsmotoren 3: udbud, valuta, interesse over tid og n8n-forløb
+- **Offentlige udbud:** "find offentlige udbud om rengøring" søger i TED, EU's officielle database, med køber og frist. Mindre danske udbud står kun på udbud.dk.
+- **Fremmed valuta:** "sæt prisen til 50 euro" regnes om med kursen fra Jarvis' kurstjeneste. Kan den ikke hentes, spørger Jarvis.
+- **Interesse over tid:** en markedsundersøgelse viser, om flere læser om emnet på Wikipedia end sidste år.
+- **n8n-forløb:** "lav et n8n-forløb, der sender en velkomstmail" giver en fil til n8n. Den er slået fra, og intet startes.
+- **Momsfri udgifter:** "40 % af de faste omkostninger er momsfri".
+- Ny kilde i Intelligence Engine: `ted` (gratis, uden nøgle).
+
+## Forretningsmotoren 2: moms, kostpris fra Labs og tale
+- **Moms i kassen:** "regn med moms i kassen" viser, hvornår momsen skal betales. Resultatet ændres ikke, kun likviditeten.
+- **Annuitetslån:** "skift til annuitetslån" giver fast ydelse.
+- **Kostpris fra Jarvis Labs:** "kostpris med stål 25 kr/kg, indkøbte dele 300 kr, 90 minutter og salgspris 2.400 kr". Vægt og antal hentes fra styklisten. Priser, der mangler, bliver nævnt og ikke gættet.
+- **Tale:** forretningsopgaver virker nu også, når du taler. Sletning og afsendelse kræver stadig et tryk.
+- **Slettefrist:** "slet forretningsdata automatisk efter 12 måneder". Aktive projekter bliver.
 
 ## App v476 – Forretningsmotoren: Jarvis som forretningsrådgiver i chatten
 - **Skriv det bare:** "find en forretning, jeg kan starte for 10.000 kr", "undersøg markedet for tagrenderens", "skal vi købe et rengøringsfirma?". Jarvis vælger selv værktøjet, og alt vises i samtalen.

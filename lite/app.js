@@ -688,6 +688,16 @@ export function tilForretning(text, conv) {
 }
 /** Indkøbslisten ligger i appen og virker altid. Resten af Stabschefen kræver login og adgang til agenterne. */
 const stabMaa = (a) => (a && (a.tool === "stab_indkoeb" || a.tool === "stab_venter" || a.tool === "stab_familie" || (isConnected() && serverAccess("agents") !== false)) ? a : null);
+const stabSvar = (st) => `${STAB_SIG[st.tool]}\n\`\`\`json\n${JSON.stringify(st)}\n\`\`\``;
+/** Samme opgave sagt højt (Stabschefen eller forretningsmotoren): kortet lægges i samtalen med sit resultat, så chatten ikke kører det igen, og teksten læses op. null = ingen af dem. */
+export async function stemmeForretning(text) {
+  const conv = currentConv(); const st = stabMaa(vilStab(text)); if (!st && (conv.agent || state.settings.agent) === "manager") return null; const svar = st ? stabSvar(st) : tilForretning(text, conv); if (!svar) return null;
+  const m = { role: "assistant", content: svar, ts: Date.now(), instant: true, done: true, ctl: {} }; if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
+  const a = parseControl(svar)[0]; if (!a) { conv.messages.push({ role: "user", content: text, ts: Date.now() }, m); save("conversations"); return svar; }
+  let r = null; if (isAuto(a)) { try { r = await runControl(a, { ...ctlDeps(), userText: text, stemme: true }); } catch (e) { r = { ok: false, text: e.message || String(e) }; } m.ctl[0] = r; }
+  conv.messages.push({ role: "user", content: text, ts: Date.now() }, m); save("conversations");
+  return r ? String(r.text || "").replace(/\s+/g, " ").slice(0, 420).replace(/\s\S*$/, (x) => (String(r.text).length > 420 ? " … Resten står i chatten." : x)) : `${CTL[a.tool].label}: ${describeCtl(a)}. Åbn chatten, og tryk Udfør.`;
+}
 export async function tegnObjekt(text) {
   const r = await objektFraTekst(text); if (!r) throw new Error("Det forstod jeg ikke som noget, der skal tegnes.");
   state.settings.cadModel = r.m; state.settings.cadProjectId = null; state.settings.cadPane = "plan"; save("settings");
@@ -1614,7 +1624,7 @@ function renderChat() {
     // "Find en forretning, jeg kan starte for 10.000 kr", "hvad hvis prisen stiger 10 %" → forretningsmotoren (biz-vil.js) vælger værktøjet, og kortet kører i samtalen
     // "Organisér min dag", "hvem mangler jeg at svare", "hver gang der kommer en regning fra …" → Stabschefen, uden at AI'en skal vælge værktøj
     const st = !caseAsk && !omPlan && !img && !files.length ? stabMaa(vilStab(text)) : null;
-    const biz = st ? `${STAB_SIG[st.tool]}\n\`\`\`json\n${JSON.stringify(st)}\n\`\`\`` : agent !== "manager" && !caseAsk && !omPlan && !img && !files.length ? tilForretning(text, conv) : null;
+    const biz = st ? stabSvar(st) : agent !== "manager" && !caseAsk && !omPlan && !img && !files.length ? tilForretning(text, conv) : null;
     if (biz) {
       input.value = ""; grow();
       conv.messages.push({ role: "user", content: text, ts: Date.now() }, { role: "assistant", content: biz, ts: Date.now(), instant: true, done: true }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
