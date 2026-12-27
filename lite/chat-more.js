@@ -4,6 +4,7 @@
 import { download, esc, exportAll, save, state, toast } from "./core.js";
 import { chatCommand, commandOutcome, devicesCtx, friendlyError, idemKey, pickHub, registryText, resolveDevice, resultText, toServerCommand } from "./enheder.js";
 import { md } from "./md.js";
+import { approvalText } from "./opgaver.js";
 import { addBill, billSummary, kr, makeBill, payText } from "./bills.js";
 import { AUTONOMY, BY_KEY, DEPARTMENTS, localSignals } from "./company.js";
 import { importantMails, validMailUid } from "./mail-ai.js";
@@ -436,7 +437,7 @@ export async function runMore(a, deps) {
     }
     case "approvals_list": {
       const list = (await api.get("/api/approvals")).slice(0, 10);
-      return { ok: true, text: list.length ? list.map((x) => `#${x.id} ${x.summary || x.tool} (${x.agent})`).join("\n") : "Intet venter på dig." };
+      return { ok: true, text: list.length ? list.map((x) => `#${x.id} ${approvalText(x)} (${x.agent})`).join("\n") : "Intet venter på dig." };
     }
     case "approval_decide": {
       const yes = /^(ja|yes|godkend|ok)/i.test(String(a.svar || ""));

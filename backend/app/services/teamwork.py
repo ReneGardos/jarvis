@@ -32,7 +32,10 @@ METHOD = (
     "bare skal sige ja.\n"
     "4. Ved en kollega mere? Brug team_ask (flere ad gangen er fint). Skal en anden afdeling tage over, så brug team_delegate.\n"
     "5. Tjek dit resultat mod målet, før du svarer.\n"
-    "6. Skriv det vigtigste på tavlen med board_post (resultat, beslutning eller spørgsmål til René). Kort og konkret."
+    "6. Dit svar kommer selv på tavlen, når du er færdig. Brug kun board_post til en beslutning eller et spørgsmål undervejs, "
+    "aldrig til at gentage dit resultat.\n"
+    "7. Svar kort på almindeligt dansk. Begynd med det vigtigste. Ingen hilsen, ingen indledning om hvad du har gjort, og ingen "
+    "værktøjsnavne eller koder."
 )
 
 

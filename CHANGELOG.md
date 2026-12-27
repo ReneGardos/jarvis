@@ -1,5 +1,12 @@
 # Changelog
 
+## App v495 – Beskeder man kan læse, og en ny side til opgaver
+- **Notifikationer på dansk:** ingen koder, værktøjsnavne eller stjerner. Beskeden begynder med det vigtigste og siger, hvilken agent der venter på dig.
+- **Én besked i stedet for to:** når en agent venter på dit ja, får du kun beskeden om det.
+- **Tryk på beskeden** åbner den rigtige side, også når appen allerede er åben.
+- **Opgaver:** det, der venter på dit ja, står øverst med Godkend og Afvis. Ny opgave har hurtige valg til frist og prioritet, og felterne overlapper ikke længere på telefonen.
+- **Færre godkendelser:** agenterne gentager ikke længere deres svar på tavlen, hvor det i forvejen bliver lagt.
+
 ## App v494 – Health & Performance
 - **Eget modul** øverst under Mere og i sidemenuen: overblik, mad, træning, krop og viden.
 - **Mad:** kaloriebehov efter dagens træning og arbejde, ugeplan med opskrifter i gram, dagbog, stregkode, foto (skøn, du retter), egne opskrifter, budget og indkøbsliste.

@@ -245,6 +245,8 @@ export function logActivity(kind, key) {
   try { state.activity = recordActivity(state.activity || [], kind, key); save("activity"); } catch {}
 }
 
+// En notifikation, mens appen allerede er åben, skifter kun #: gå til siden, og ryd #, så næste besked til samme side også virker.
+addEventListener("hashchange", () => { const m = location.hash.match(/^#(tasks|routines|marketing|telefon|enheder|infrastruktur|dev|stab|bills|invest|status)$/); if (m) { history.replaceState(null, "", location.pathname + location.search); go(m[1]); } });
 addEventListener("hashchange", () => { if (/^#teknik=\d+$/.test(location.hash)) import("./teknik-ui.js").then((Tk) => { if (Tk.fromHash(location.hash)) go("teknik"); }); });   // QR-mærkat eller notifikation, mens appen er åben
 addEventListener("hashchange", () => { if (/^#sundhed(=|$)/.test(location.hash)) import("./sundhed-ui.js").then((Sh) => { if (Sh.fraHash(location.hash)) go("sundhed"); }); });
 addEventListener("jarvis:go", (e) => { if (typeof e.detail === "string") go(e.detail); });
@@ -2252,42 +2254,7 @@ async function quickLoad() {
 }
 
 // ---------------- Opgaver ----------------
-function renderTasks() {
-  const draw = () => {
-    const open = state.tasks.filter((t) => !t.done).sort((a, b) => (a.priority - b.priority) || ((a.due || "9") > (b.due || "9") ? 1 : -1));
-    const done = state.tasks.filter((t) => t.done).slice(0, 20);
-    view().innerHTML = `<h2>Opgaver</h2>
-      <div class="card"><div class="row">
-        <input class="grow" id="tTitle" placeholder="Ny opgave…" />
-        <select id="tPri" style="flex:0 0 80px"><option value="1">P1</option><option value="2" selected>P2</option><option value="3">P3</option></select>
-      </div><div class="row" style="margin-top:8px">
-        <label class="grow">Frist / påmindelse<input type="datetime-local" id="tDue" /></label>
-        <button class="btn" id="tAdd" style="align-self:flex-end">Tilføj</button></div></div>
-      <div class="card">${open.length ? open.map(item).join("") : `<div class="empty">Ingen åbne opgaver 🎉</div>`}</div>
-      ${done.length ? `<h3>Udført</h3><div class="card">${done.map(item).join("")}</div>` : ""}
-      <p class="muted">Påmindelser vises, mens appen er åben. Vil du have påmindelser når appen er lukket, så tryk 📅 og læg opgaven i telefonens kalender.</p>`;
-    $("#tAdd").onclick = () => {
-      const title = $("#tTitle").value.trim(); if (!title) return;
-      state.tasks.unshift({ id: uid(), title, priority: +$("#tPri").value, due: $("#tDue").value ? new Date($("#tDue").value).toISOString() : null, done: false, createdAt: Date.now() });
-      save("tasks"); draw();
-      if (Notification?.permission === "default") Notification.requestPermission();
-    };
-    view().onclick = (e) => {
-      const id = e.target.closest("[data-id]")?.dataset.id; const t = state.tasks.find((x) => x.id === id); if (!t) return;
-      if (e.target.matches("input[type=checkbox]")) { t.done = e.target.checked; t.doneAt = Date.now(); save("tasks"); draw(); }
-      if (e.target.closest("[data-del]")) { state.tasks = state.tasks.filter((x) => x.id !== id); save("tasks"); draw(); }
-      if (e.target.closest("[data-ics]")) download(`${t.title.slice(0, 30)}.ics`, ics(t), "text/calendar");
-      if (e.target.closest("[data-mailto]")) openComposer({ to: emailsInText(t.title), subject: t.title.replace(/\S+@\S+/g, "").replace(/\s+/g, " ").trim().slice(0, 120) });
-    };
-  };
-  const item = (t) => `<div class="item" data-id="${t.id}"><input type="checkbox" ${t.done ? "checked" : ""} style="width:auto;margin-top:4px" />
-    <div class="body"><div style="${t.done ? "text-decoration:line-through;color:var(--muted)" : ""}">${esc(t.title)}</div>
-    <div class="sub"><span class="badge ${t.priority === 1 ? "bad" : t.priority === 2 ? "warn" : ""}">P${t.priority}</span>
-    ${t.due ? `<span style="color:${!t.done && new Date(t.due) < new Date() ? "var(--bad)" : "inherit"}">${new Date(t.due).toLocaleString("da-DK", { dateStyle: "medium", timeStyle: "short" })}</span>` : ""}</div></div>
-    ${!t.done && emailsInText(t.title).length ? `<button class="x" data-mailto title="Skriv mail til ${esc(emailsInText(t.title).join(", "))}" aria-label="Skriv mail">${ic("mail", 16)}</button>` : ""}
-    ${t.due ? `<button class="x" data-ics title="Læg i kalender">${ic("calendar", 16)}</button>` : ""}<button class="x" data-del title="Slet">✕</button></div>`;
-  draw();
-}
+function renderTasks() { return onPage(import("./opgaver-ui.js"), (O) => O.renderOpgaver(view(), { state, save, uid, esc, ic, toast, emailsInText, openComposer, download, ics, isActive: () => tab === "tasks" })); }
 
 function ics(t) {
   const d = new Date(t.due);
@@ -2774,7 +2741,7 @@ document.addEventListener("click", (e) => {
   const qs = new URLSearchParams(location.search);
   const shared = [qs.get("share_text"), qs.get("share_url")].filter(Boolean).join("\n").trim();
   const wantsVoice = !/[#?&]bolig=/.test(location.hash + location.search) && /voice/i.test(location.hash + location.search);
-  const hashView = (location.hash.match(/^#(feedback|marketing|lab|reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|telefon|skaerm|chat|agents|apps|company|forbind|status|indbakke|invest|infrastruktur)$/) || [])[1]
+  const hashView = (location.hash.match(/^#(feedback|marketing|lab|reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|telefon|skaerm|chat|agents|apps|company|forbind|status|indbakke|stab|bills|invest|infrastruktur)$/) || [])[1]
     || (/^#sundhed(=|$)/.test(location.hash) && (await import("./sundhed-ui.js")).fraHash(location.hash) ? "sundhed" : undefined)
     || (/^#teknik=\d+$/.test(location.hash) && (await import("./teknik-ui.js")).fromHash(location.hash) ? "teknik" : undefined)
     || (PREVIEW && RENDER[location.hash.slice(1)] ? location.hash.slice(1) : undefined);
