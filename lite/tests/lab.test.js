@@ -220,3 +220,19 @@ test("Opslag: står der V8 i kilden, bygges der til to rækker", async () => {
   const K = await import("../lab-konstruktoer.js"), J = JSON.stringify, kig = async (citat, v) => (await K.slaaOp("udstoedning", "udstødning til Audi S5", { search: async () => ({ sources: [{ title: "Audi", url: "https://c.dk", snippet: `Engine: ${citat}. Power 354 hp` }] }), generate: async (m) => (/søgninger/.test(m[0].content) ? '{"soeg":["audi s5"]}' : J({ tal: [{ k: "cyl", vaerdi: v, kilde: 1, citat }] })) })).param;
   assert.deepEqual(await kig("4.2 litre V8 petrol", 8), { cyl: 8, raekker: 2 }); assert.deepEqual(await kig("6 cylinders inline", 6), { cyl: 6 });
 });
+test("Huller svækker delen i beregningen: på langs af lasten, på tværs, i række og ude i kanten", async () => {
+  const I = await import("../lab-ingenioer.js"), { rensFri } = await import("../lab-modeller.js"), S = await import("../lab-stress.js");
+  const u = (maal, b, h, huller, x = {}) => { const m = rensFri({ dele: [{ navn: "Bom", form: "kasse", maal, at: [0, 0, 0], mat: "s235", huller }] }), q = I.bind(m.dele, I.rensRegn({ type: "bjaelke", for: "Bom", tal: { L: 500, F: 100, type: "ud", b, h, grense: 50, ...x } })); return I.regnAlle(m.dele, [q]); };
+  const sig = (r) => Number(r.regn[0].trin[1].match(/σ = ([\d.,]+)/)[1].replace(".", "").replace(",", ".")), hel = sig(u([500, 40, 20], 40, 20, []));
+  assert.ok(Math.abs(sig(u([500, 40, 20], 40, 20, [{ x: 0, y: 0, d: 30 }])) / hel - 4) < 0.02);                                     // 10 af 40 mm bredde tilbage = 4 gange spændingen
+  assert.ok(Math.abs(sig(u([500, 40, 20], 40, 20, [{ x: 0, y: -10, d: 10 }, { x: 0, y: 10, d: 10 }])) / hel - 2) < 0.02);            // to i samme snit
+  assert.ok(Math.abs(sig(u([500, 40, 20], 40, 20, [{ x: -100, y: 0, d: 10 }, { x: 100, y: 0, d: 10 }])) / hel - 4 / 3) < 0.02);      // to langt fra hinanden
+  const h2 = sig(u([500, 40, 10], 10, 40, [])), midt = sig(u([500, 40, 10], 10, 40, [{ x: 0, y: 0, d: 20 }])), kant = sig(u([500, 40, 10], 10, 40, [{ x: 0, y: 10, d: 20 }]));
+  assert.ok(Math.abs(midt / h2 - 1 / (1 - 0.5 ** 3)) < 0.02, `${midt / h2}`); assert.ok(Math.abs(kant / h2 - 4) < 0.05, `${kant / h2}`);   // midt i højden betyder lidt; helt ude i kanten er kun den halve højde tilbage
+  assert.match(u([500, 40, 20], 40, 20, [{ x: 0, y: 0, d: 45 }]).fejl[0] || "", /lige så stort/); assert.ok(u([500, 40, 20], 40, 20, [{ x: 0, y: 0, d: 30 }]).regn[0].antag.some((a) => /Huller er regnet med/.test(a)));
+  const m = rensFri({ dele: [{ navn: "Bom", form: "kasse", maal: [500, 40, 20], at: [0, 0, 0], mat: "s235", huller: [{ x: 0, y: 0, d: 30 }] }] }); m.regn = [I.bind(m.dele, I.rensRegn({ type: "bjaelke", for: "Bom", tal: { L: 500, F: 200, type: "ud", b: 40, h: 20, grense: 50 } }))]; assert.ok(S.stresstest(m).svagest.taaler < 1); const f = S.dimensioner(m); assert.ok(f.noter.length && S.stresstest(f.model).robust);
+});
+test("Kvadratisk stang med hul: den værste retning gælder, uanset hvordan målene står", async () => {
+  const I = await import("../lab-ingenioer.js"), { rensFri } = await import("../lab-modeller.js"), m = rensFri({ dele: [{ navn: "Stang", form: "kasse", maal: [500, 40, 40], at: [0, 0, 0], mat: "s235", huller: [{ x: 0, y: 0, d: 20 }] }] }), r = (bind) => I.regnAlle(m.dele, [{ ...I.rensRegn({ type: "bjaelke", for: "Stang", tal: { L: 500, F: 500, type: "ud", b: 40, h: 40, grense: 50 } }), ...(bind ? { bind } : {}) }]).regn[0].trin[1];
+  assert.equal(r({ b: "maal.1", h: "maal.2", L: "maal.0" }), r({ b: "maal.2", h: "maal.1", L: "maal.0" })); assert.equal(r(), r({ b: "maal.1", h: "maal.2", L: "maal.0" })); assert.match(r(), /σ = 46,8/);   // 250.000 Nmm / (20·40²/6) = 46,9 MPa
+});
