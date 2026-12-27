@@ -35,6 +35,7 @@ async def run(b, navn, w, h, ud):
     await ev("document.querySelector(\".ws-modes [data-mode='plan']\").click()"); await page.wait_for_timeout(400); await page.click("#wsChat"); assert await page.locator("#tegnChat").is_visible()
     await ev("document.querySelector(\".ws-modes [data-mode='docs']\").click()"); await page.wait_for_timeout(400); assert await page.locator("#tegnChat").is_visible(), (navn, "chatten lukkede ved skift")
     await ev("document.querySelector(\".ws-modes [data-mode='plan']\").click()"); await page.wait_for_timeout(400)
+    await ev("Promise.all(document.querySelector('#tegnChat').getAnimations().map(a => a.finished.catch(() => 0)))")   # panelet glider ind
     b0 = await page.locator("#tegnChat").bounding_box(); assert b0["x"] >= -1 and b0["x"] + b0["width"] <= w + 1 and b0["y"] + b0["height"] <= h + 1, (navn, b0)
     assert await ev("[...document.querySelectorAll('#tegnChat button')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 34).length") == 0, (navn, "for små knapper")
     if ud: await page.screenshot(path=f"{ud}/{navn}_tom.png")
