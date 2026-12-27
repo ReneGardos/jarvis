@@ -6,6 +6,8 @@
 - **Venter på dig** viser også milepæle over tiden, forsøg uden resultat, beslutninger uden svar og nye udbud. Skriv "milepælen første kunde er nået", når den er klaret.
 - **Luk hullerne i analysen:** Jarvis finder selv de svage steder, søger kun efter dem og viser pointene før og efter. Tal fra nettet vises med citat og sættes først ind i budgettet, når du trykker.
 - **Lærer af de rigtige tal:** rammer budgettet langt ved siden af, trækker det ned i kvalitetskontrollen og står under "hvilke antagelser var forkerte".
+- **Næste skridt:** "hvad er det vigtigste i mine forretningsprojekter?" giver ét klart skridt pr. projekt og hvorfor. Uden AI.
+- **Gamle tal:** tal i budgettet, der er over et år gamle, bliver nævnt i kvalitetskontrollen.
 - **Dine data:** "hent alle mine forretningsdata" giver en fil, og "slet alle mine forretningsdata" sletter det hele efter et tryk på Udfør. Firma røres ikke.
 - Rettet: udbud viser ikke længere afgjorte udbud, og den sidste måned i "Interesse over tid" tæller hele måneden.
 

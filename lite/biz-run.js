@@ -298,6 +298,8 @@ export async function lukHuller(a, deps) {
   P.notér(p, `Lukkede huller: ${nyK} nye kilder, ${bel.length} nye fund`); const efter = P.vurder(p).score; aktiver(p); gem();
   return { ok: true, lead: "", text: `${p.navn}: fra ${foer} til ${efter} af 100 point. ${nyK} nye kilder og ${bel.length} fund med citat.${x.forslag.length ? ` Tal, du kan bruge: ${x.forslag.map((f) => `${R.FELT[f.k].navn} ${R.talTekst(f.tal)} ${R.FELT[f.k].enhed}`).join("; ")}. De er ikke sat ind endnu.` : ""}${h.selv.length ? " Resten kan kun du svare på." : ""}`, html: H.hullerHtml(p, { foer, efter, forslag: x.forslag, nye, mangler: x.mangler, selv: h.selv, koersel: d.k }) };
 }
+/** Det vigtigste næste skridt i hvert projekt. Regler i koden, ingen AI. */
+const naesteSkridt = async () => { const l = P.naeste(alle()); return l.length ? { ok: true, lead: "", text: l.slice(0, 5).map((x) => `${x.navn}: ${x.tekst} (${x.hvorfor})`).join(". ") + ".", html: H.naesteHtml(l) } : { ok: false, text: "Der er ingen aktive forretningsprojekter. Bed mig finde idéer, eller skriv, hvad du vil starte." }; };
 /** Hvad ligger der gemt? Filen hentes med knappen i kortet. */
 const mineForretningsdata = async () => { const { antal } = (await import("./biz-huller.js")).mineData(state); return { ok: true, lead: "", text: antal.length ? `Gemt: ${antal.map(([k, n]) => `${k.toLowerCase()}: ${n}`).join(", ")}.` : "Der er ikke gemt noget i forretningsmotoren.", html: H.dataHtml(antal) }; };
 /** Besøg på Wikipedia-artiklen om emnet, måned for måned. Et svagt tegn på interesse – ikke søgninger og ikke salg. null, hvis der ingen passende artikel er. */
@@ -318,7 +320,7 @@ export async function n8nForloeb(a, deps) {
   if (r.trin.plan.status !== "klar") return { ok: false, text: `Forløbet blev ikke færdigt: ${foersteFejl(r)}.` }; const f = r.trin.plan.res, x = { id: uid(), slags: "forloeb", emne: f.navn, forloeb: f, createdAt: Date.now() }; alle().unshift(x); gem();
   return { ok: true, lead: "", text: `${f.navn}: ${N.START[f.start]}, derefter ${f.trin.map((t) => t.navn.toLowerCase()).join(", ")}. Filen er klar til n8n, og intet er startet.`, html: H.forloebHtml(x, N) };
 }
-const RUN = { biz_ideas: ideer, biz_compare: sammenlign, biz_research: undersoeg, biz_start: startup, biz_calc: beregn, biz_whatif: hvadHvis, biz_warroom: krigsrum, biz_lab: lab, biz_experiment: forsoeg, biz_unit: kostpris, biz_tenders: udbud, biz_watch: udbudsvagt, biz_actual: modBudget, biz_improve: lukHuller, biz_data: mineForretningsdata, biz_flow: n8nForloeb, biz_project: projektTool, biz_decide: besluttet, biz_send: send, biz_portfolio: portefoelje, biz_search: soegViden };
+const RUN = { biz_ideas: ideer, biz_compare: sammenlign, biz_research: undersoeg, biz_start: startup, biz_calc: beregn, biz_whatif: hvadHvis, biz_warroom: krigsrum, biz_lab: lab, biz_experiment: forsoeg, biz_unit: kostpris, biz_tenders: udbud, biz_watch: udbudsvagt, biz_actual: modBudget, biz_improve: lukHuller, biz_next: naesteSkridt, biz_data: mineForretningsdata, biz_flow: n8nForloeb, biz_project: projektTool, biz_decide: besluttet, biz_send: send, biz_portfolio: portefoelje, biz_search: soegViden };
 export async function runBiz(a, deps) { if (serverAccess("firma") === false) return { ok: false, text: "Du har ikke adgang til forretningsdelen. Spørg ejeren." }; ryd(); return RUN[a.tool](a, deps); }
 
 // ---------------- Knapper, skydere og graf i kortene ----------------

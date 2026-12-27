@@ -54,6 +54,7 @@ export function kontrol(p, nu = Date.now()) {
   if (!p.antagelser) ad("advarsel", "Der er ikke regnet på økonomien.", 15);
   else {
     const vigtig = ["pris", "nye_kunder_md", "vareforbrug_pct", "cac", "faste_md"].filter((k) => !["bruger", "kilde", "forsoeg"].includes(g[k]?.slags)); if (vigtig.length) ad(vigtig.length > 3 ? "fejl" : "advarsel", `Gæt, ikke viden: ${vigtig.map((k) => FELT[k].navn.toLowerCase()).join(", ")}.`, vigtig.length * 4);
+    const gl = Object.keys(g).filter((k) => FELT[k] && ["kilde", "bruger", "forsoeg"].includes(g[k].slags) && g[k].t && nu - g[k].t > 365 * DAG && p.antagelser[k]); if (gl.length) ad("advarsel", `Over et år gamle tal: ${gl.slice(0, 4).map((k) => FELT[k].navn.toLowerCase()).join(", ")}. Passer de stadig?`, 5);
     const R = regn(p.antagelser).resume, a = p.antagelser; if (R.ltv_cac != null && R.ltv_cac < 1) ad("fejl", "En kunde koster mere at få, end den tjener ind.", 15); if (R.kapitalbehov > 0) ad("advarsel", `Pengene slipper op i måned ${R.laveste_likviditet_maaned}. Der mangler ${R.kapitalbehov.toLocaleString("da-DK")} kr.`, 8);
     if (a.vaekst_pct_md > 15) ad("advarsel", `${String(a.vaekst_pct_md).replace(".", ",")} % vækst hver måned er meget optimistisk.`, 8); if (a.model === "abonnement" && !a.churn_pct_md) ad("advarsel", "Budgettet regner med, at ingen kunder stopper.", 10); if (!a.loen_md && !a.loen_efter_md?.length) ad("advarsel", "Der er ingen løn i budgettet – heller ikke til dig.", 6);
     const modstrid = p.model && ((/engang|produktsalg|webshop/i.test(p.model) && a.model === "abonnement") || (/abonnement|saas|serviceaftale/i.test(p.model) && a.model === "engangs")); if (modstrid) ad("fejl", `Forretningsmodellen er “${p.model}”, men budgettet regner med ${a.model === "abonnement" ? "abonnement" : "engangssalg"}.`, 15);
@@ -66,6 +67,20 @@ export function kontrol(p, nu = Date.now()) {
 
 /** Kør kontrollen, og husk pointene, når de ændrer sig, så man kan se, om analysen bliver bedre. */
 export function vurder(p, nu = Date.now()) { const k = kontrol(p, nu), v = L(p.vurderinger); if (v.at(-1)?.score !== k.score) p.vurderinger = [...v, { t: nu, score: k.score }].slice(-30); p.kvalitet = k; return k; }
+
+/** Hvad er vigtigst at gøre nu i hvert projekt? Koden prioriterer efter faste regler. → [{ id, navn, tekst, hvorfor, spoerg, vaegt }], vigtigste først */
+export function naeste(biz, nu = Date.now()) {
+  const i = new Date(nu).toISOString().slice(0, 10), ud = [];
+  for (const p of L(biz).filter((x) => x?.slags === "projekt" && !["afvist", "pause"].includes(x.status))) {
+    const l = [], ad = (vaegt, tekst, hvorfor, spoerg) => l.push({ vaegt, tekst, hvorfor, spoerg }), R = p.antagelser ? regn(p.antagelser).resume : null, m = L(p.milepaele).filter((x) => !x.klar && x.dato).sort((a, b) => a.dato.localeCompare(b.dato))[0], t = naesteTrin(p), f = L(p.forsoeg);
+    const slut = f.find((x) => !x.resultat && x.t && x.t + (x.dage || 14) * DAG < nu); if (slut) ad(95, "Skriv resultatet af forsøget", slut.hypotese, `Vis forretningsprojektet ${p.navn}`);
+    if (m && m.dato < i) ad(90, `Nå milepælen: ${m.tekst}`, `Skulle være nået ${m.dato}`, `Vis forretningsprojektet ${p.navn}`); if (R && R.ltv_cac != null && R.ltv_cac < 1) ad(85, "Ret prisen eller få kunderne billigere", "En kunde koster mere at få, end den tjener ind", "Beregn budgettet over 36 måneder");
+    if (p.maalt?.n >= 2 && p.maalt.omsPct <= -25) ad(80, "Ret budgettet til virkeligheden", `Omsætningen i Firma er ${-p.maalt.omsPct} % under budgettet`, "Hvordan går det i forhold til budgettet i projektet?"); if (R?.kapitalbehov > 0) ad(70, `Skaf ${R.kapitalbehov.toLocaleString("da-DK")} kr, eller start mindre`, `Pengene slipper op i måned ${R.laveste_likviditet_maaned}`, "Beregn budgettet over 36 måneder");
+    if (t) ad(60, `Lav trin ${TRIN.indexOf(t) + 1} af ${TRIN.length}: ${t.navn.toLowerCase()}`, `${fremdrift(p)} trin er færdige`, `Fortsæt projektet ${p.navn}`); if (!f.length && fremdrift(p) > 2) ad(65, "Bevis efterspørgslen hos rigtige kunder", "Der er ikke planlagt et forsøg", "Lav et forretningseksperiment for projektet"); if (m && m.dato >= i) ad(40, `Næste milepæl: ${m.tekst}`, m.dato, `Vis forretningsprojektet ${p.navn}`);
+    if (!l.length) ad(10, "Intet haster", "Alle trin er færdige", `Vis forretningsprojektet ${p.navn}`); l.sort((a, b) => b.vaegt - a.vaegt); ud.push({ id: p.id, navn: p.navn, ...l[0], flere: l.slice(1, 3).map((x) => x.tekst) });
+  }
+  return ud.sort((a, b) => b.vaegt - a.vaegt);
+}
 
 // ---------------- Sammenhænge (vidensgraf over egne data) ----------------
 const ord = (t) => new Set(norm(t).split(" ").filter((w) => w.length > 4 && !/^(eller|deres|virksomhed|kunde|kunder|firma|firmaer|private|mindre|danske|danmark|service|løsning|hjælper|system)$/.test(w)));

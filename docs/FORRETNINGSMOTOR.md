@@ -36,6 +36,7 @@ besked i chatten ─ tilForretning (app.js) ─ biz-vil.js vælger værktøjet u
 | `biz_tenders` | Åbne offentlige udbud fra TED, uden AI | nej |
 | `biz_watch` | Holder øje med udbud (`biz-vagt.js`), når brugeren beder om det; højst én søgning pr. emne om dagen, højst fem emner | nej |
 | `biz_actual` | Budget mod fakturaer og udgifter i Firma (`biz-opfoelg.js`: `faktisk`), uden AI | nej |
+| `biz_next` | Det vigtigste næste skridt i hvert projekt (`naeste` i `biz-projekt.js`), faste regler uden AI | nej |
 | `biz_improve` | Lukker huller i projektets analyse (`biz-huller.js`): kontrollen vælger søgningerne, ét AI-kald læser kilderne | nej |
 | `biz_data` | Viser og henter alt, motoren har gemt. Sletning: `biz_decide` med `slet_alt` | nej |
 | `biz_flow` | Et nyt n8n-forløb som fil (`biz-n8n.js`), slået fra og uden adgangskoder | nej |
@@ -87,7 +88,7 @@ Sletning: "slet forretningsprojektet …".
 - `faktisk()` sammenligner kun hele måneder. Måned 1 er den, brugeren siger (`projekt.startet`), ellers måneden med det første bilag, og kortet siger, at den er antaget. Hele firmaets tal tæller med, for bilag er ikke mærket med et forretningsprojekt.
 - Udbudsvagten ligger i `settings.bizVagt` (`emne`, `kendt`, `nye`, `sidst`). Efter en fejl ventes en time, og intet kendt udbud mistes.
 
-- **Huller:** et tal til budgettet foreslås kun, når citatet står ordret i kilden, og tallet står i citatet (`rensForslag`). Det sættes først ind ved et tryk. Brugerens egne tal søges der ikke efter.
+- **Huller:** et tal til budgettet foreslås kun, når citatet står ordret i kilden, tallet står i citatet, og citatet handler om feltet med den rigtige enhed og periode (`rensForslag`). Det sættes først ind ved et tryk. Brugerens egne tal søges der ikke efter.
 - **Vurderinger:** `vurder()` gemmer pointene, når de ændrer sig (`projekt.vurderinger`, højst 30). Mindst to målte måneder med 25 % afvigelse i omsætningen (`projekt.maalt`) trækker 10 point.
 
 ## Pris

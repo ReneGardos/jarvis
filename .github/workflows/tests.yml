@@ -7,9 +7,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-# Et nyt push til samme PR stopper den gamle kørsel. Main stoppes aldrig midt i.
+# Et nyt push til samme PR stopper den gamle kørsel. Main stoppes aldrig midt i, men der venter kun én kørsel ad gangen:
+# flettes der flere ting hurtigt efter hinanden, testes den nyeste main, og de overhalede i køen falder væk.
 concurrency:
-  group: tests-${{ github.event.pull_request.number || github.sha }}
+  group: tests-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   js:
