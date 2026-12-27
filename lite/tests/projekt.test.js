@@ -270,3 +270,37 @@ test("overblik: frister, nyt fra andre og en plantegning uden fremmed kode", () 
   assert.equal(Find.miniPlan({ walls: [{ x1: "<script>", y1: 0, x2: 1, y2: 1 }] }), ""); assert.match(Find.miniPlan({ walls: [{ x1: 0, y1: 0, x2: 9, y2: 9 }] }), /^<svg/);
   assert.deepEqual(projektOrd("Find kontrakten i projektet", { folders: [f, { id: "x", name: "Andet" }], her: "f" }).goer, "find"); assert.equal(projektOrd("Ryd op i projektet", { folders: [f], her: "f" }).goer, "ryd");
 });
+import * as V from "../projekt-viden.js";
+test("viden: beløb, frister og kontakter findes – men ikke tilfældige tal", () => {
+  const nu = Date.parse("2026-12-27T10:00:00");
+  assert.equal(V.beloebI("Materialer 12.000 kr.\nI alt ekskl. moms 70.400 kr.\nI alt inkl. moms: 88.000,00 kr.").kr, 88000); assert.equal(V.beloebI("Total 1 234 567 kr.").kr, 1234567); assert.equal(V.beloebI("At betale kr. 4.375,50").kr, 4375.5);
+  for (const x of ["CVR 12345678", "Huset er 140 m2 i alt 3 etager", "Pris 500 kr.", "total 12"]) assert.equal(V.beloebI(x), null, x);
+  assert.deepEqual(V.fristerI("Overtagelse den 1. marts 2027. Udskrevet 27-12-2026.\nTilbuddet er gyldigt til 15/1-2027.\nBetales senest 2027-02-01", nu), [{ dato: "2027-03-01", hvad: "Overtagelse" }, { dato: "2027-01-15", hvad: "Svar på" }, { dato: "2027-02-01", hvad: "Betal" }]);
+  assert.deepEqual(V.fristerI("Frist 31.02.2027. Frist 1.1.2020. Født 1. maj 2027", nu), []);
+  assert.deepEqual(V.kontakterI("Ring til Bo, tlf. 20 30 40 50, bo@toemrer.dk. CVR 10203040"), { mails: ["bo@toemrer.dk"], tlf: ["20304050"] });
+});
+test("viden: forslag gentages ikke, når de er lagt i eller afvist", () => {
+  const { s, f } = rum(), nu = Date.parse("2026-12-27T10:00:00"); s.knowledge[0].text = "Samlet pris 88.000 kr. inkl. moms. Tilbuddet gælder til 15. januar 2027.";
+  const L = V.fund(s, f, nu); assert.deepEqual(L.map((x) => [x.slags, x.beloeb || x.dato]), [["opgave", "2027-01-15"], ["budget", 88000]]);
+  f.budget.push({ id: "x", tekst: "Tømrer", beloeb: 88000 }); f.nejfund = [L[0].id]; assert.deepEqual(V.fund(s, f, nu), []);
+});
+test("rækkefølge: gemmes, deles og overlever fremmed data; overblikket tåler et skævt svar", () => {
+  const f = {}; assert.ok(V.saetRaekke(f, ["a", "b", "c"], ["c"], "a", false)); assert.deepEqual(V.ordnet(f, ["ny", "a", "b", "c"], (x) => x), ["ny", "c", "a", "b"]); assert.equal(V.saetRaekke(f, ["a"], ["b"], "findes-ikke", true), false);
+  const d = D.ind("info", "info", { name: "x", raekke: { "fil:1": 2, "fil:2": "<b>", __proto__: 1 } }); assert.deepEqual(d.raekke, { "fil:1": 2 }); assert.ok(!("raekke" in D.ind("info", "info", { name: "x" })));
+  assert.equal(V.laesOverblik("nej"), null); assert.deepEqual(V.laesOverblik('```json\n{"status":"Godt","mangler":["a",3],"naeste":"x"}\n```'), { status: "Godt", mangler: ["a"], naeste: [] });
+  assert.equal(projektOrd("Giv mig et overblik over projektet", { folders: [{ id: "f", name: "Hus" }], her: "f" }).goer, "overblik"); assert.equal(projektOrd("Giv mig et overblik over markedet", { folders: [{ id: "f", name: "Hus" }], her: "f" }), null);
+});
+test("sammenlign: prisen læses med regler, og et skævt AI-svar bliver aldrig til falske celler", () => {
+  const { s, f } = rum(); s.knowledge[0].text = "Samlet pris 88.000 kr. inkl. moms og stillads"; assert.deepEqual(V.tilbudene(s, f), []);
+  s.knowledge.push({ id: "9", folder: "f", kind: "file", title: "Tilbud Hansen.pdf", text: "I alt inkl. moms 95.500 kr. Garanti 5 år.", createdAt: 5 }); assert.equal(V.tilbudene(s, f).length, 2);
+  const r = V.laesSammenligning('{"raekker":[{"emne":"Garanti","v":["5 år"]},{"emne":"","v":[]},{"emne":"Tid","v":"x"}],"forskel":"Prisen","spoerg":["Moms?",{}]}', 2); assert.deepEqual(r, { raekker: [{ emne: "Garanti", v: ["5 år", "Står der ikke"] }], forskel: "Prisen", spoerg: ["Moms?"] }); assert.equal(V.laesSammenligning("{}", 2), null);
+  assert.match(V.sammenlignTekst(P.indhold(s, f).filter((t) => /Tilbud/.test(t.titel)), r), /95\.500 kr\./);
+});
+test("tidslinje, opgaver til personer og kommentarer, også når de kommer fra andre", () => {
+  const { s, f } = rum(), nu = Date.parse("2026-12-27T10:00:00"); assert.deepEqual(V.tidslinje(s, f, nu).map((x) => [x.titel, x.dage]), [["Bestil vinduer", 6]]); assert.equal(V.omDage(-3), "3 dage over"); assert.equal(V.omDage(0), "i dag");
+  const k = V.kommenter(f, "fil:1", " Hej ", 2, () => "k1", nu); assert.equal(k.tekst, "Hej"); assert.equal(V.kommenter(f, "fil:1", "  ", 2, () => "k2"), null);
+  const d = D.ind("info", "info", { name: "x", kommentarer: [k, { id: "<b>", key: "fil:1", tekst: "x" }, { id: "k3", key: "fil:1", tekst: "a".repeat(5000), af: "1", t: "x" }] }); assert.deepEqual(d.kommentarer.map((x) => [x.id, x.tekst.length, x.af]), [["k1", 3, 2], ["k3", 1000, 0]]);
+  assert.equal(D.ind("opgave", "", { title: "x", til: 2 }).til, 2); assert.ok(!("til" in D.ind("opgave", "", { title: "x", til: "<b>" })));
+  s.tasks[0].til = 1; const O = Find.overblik(s, { ...f, kommentarer: [k] }, { siden: nu - 5, mig: 1, nu, navn: () => "Lars" }); assert.ok(O.some((x) => x.tekst === "Lars har skrevet om Tilbud fra tømrer.pdf"));
+  const F2 = { folders: [{ id: "f", name: "Hus" }], her: "f" }; assert.deepEqual([projektOrd("Giv opgaven ring til kommunen til Lars", F2).hvem, projektOrd("Giv opgaven ring til kommunen til Lars", F2).tekst], ["Lars", "Ring til kommunen"]); assert.equal(projektOrd("Sammenlign tilbuddene i projektet", F2).goer, "sammenlign"); assert.equal(projektOrd("Sammenlign tilbud på elbiler", F2), null);
+});
