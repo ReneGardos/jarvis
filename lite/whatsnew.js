@@ -3,6 +3,7 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
+  { id: 33, v: "v481", title: "Projekter: Jarvis læser filerne for dig", text: "Læg tilbud og aftaler i projektet, så finder Jarvis prisen og fristerne og kan sammenligne dem. Se alt på en tidslinje, giv opgaver til hinanden, skriv kommentarer på filerne, og se PDF og billeder uden at forlade projektet.", go: "chat" },
   { id: 32, v: "v479", title: "Chatten tænker bedre med", text: "Skriv bare, hvad du står med. Jarvis tænker selv sagen igennem med metoder fra over 230 store forretningsfolk, tænkere og hærførere. Du skal ikke åbne eller vælge noget.", go: "chat" },
   { id: 31, v: "v477", title: "Labs: en overingeniør ser på alt", text: "Jarvis overvejer flere løsninger, bygger store ting modul for modul, ser på resultatet og regner, om det holder. Er noget for svagt, bliver det forstærket. Se, hvor meget den kan tåle, og skriv \"husk, at …\", så lærer han det.", go: "lab" },
   { id: 30, v: "v476", title: "Jarvis har fået en forretningshjerne", text: "Skriv \"find en forretning, jeg kan starte for 10.000 kr\" i chatten. Jarvis søger, giver idéerne point, udvikler den, du vælger, regner budget og scenarier, lader flere rådgivere udfordre den og husker det hele til næste gang.", go: "chat" },

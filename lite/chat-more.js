@@ -47,6 +47,9 @@ export const MORE_ACTIONS = {
   legal_letter: { label: "Juridisk brev", auto: true },
   case_list: { label: "Mine sager", auto: true },
   scam_check: { label: "Svindeltjek", auto: true },
+  univers_open: { label: "Åbn univers", auto: true },
+  univers_create: { label: "Nyt univers", auto: true },
+  univers_edit: { label: "Indret univers", auto: true },
   company_check: { label: "Tjek firma", auto: true },
   job_settings: { label: "Jobsøgning", auto: true },
   job_market: { label: "Jobmarkedet", auto: true, server: true },
@@ -105,12 +108,14 @@ Forbindelser (Gmail, kalender, Drive, bank, egne MCP-servere – brug dem i sted
 Opkald: {"tool":"phone_call","sted":"navnet på stedet","by":"…","slags":"pizzeria|frisør|… (kun når brugeren ikke har nævnt et bestemt sted)","nummer":"kun hvis brugeren selv har givet det","opgave":"alt det, der skal siges i opkaldet"} – når brugeren vil have bestilt mad, bord eller tid, flyttet eller afbestilt noget, eller have ringet og spurgt. Jarvis finder selv sted og nummer og ringer af sig selv. Bed ALDRIG brugeren om et telefonnummer eller en adresse på stedet, og spørg ikke om lov. Kender du ikke byen, så udelad "by". Skriv højst én kort linje før handlingen, og sig aldrig, at du har ringet. Opgaven skal have rigtig dato (regn "fredag" om), klokkeslæt, antal, navn og ønsker. Mad: hvad og hvor mange, afhentes eller leveres (adresse), hvornår, og at der betales ved afhentning eller levering. Mangler noget af det, så spørg om det hele i ÉT kort spørgsmål først. Gæt aldrig et nummer eller en by. ALDRIG salgsopkald: dem ringer brugeren selv på siden Telefon → Call center.
 SMS: {"tool":"sms_read","antal":15,"kontakt":"(valgfri)","ulaest":true} · {"tool":"sms_send","to":"+45…","text":"…"} (via Beskeder på Mac'en)
 Mac (fuld styring): {"tool":"mac_do","opgave":"præcis hvad der skal gøres – med alle oplysninger brugeren har givet","start":"https://… (valgfri)"} – når brugeren beder Jarvis gøre noget på computeren: bruge browseren/en hjemmeside, logge ind et sted, udfylde en formular, finde noget på en side, åbne og bruge et program, skrive noget, eller køre noget i Terminal. Jarvis ser skærmen og klikker/skriver selv på brugerens Mac (med brugerens logins). MitID godkender brugeren selv på telefonen; betalinger og overførsler gør Jarvis aldrig.
+Universer (samlinger af værktøjer i fuld skærm: "Jura, tjek og penge" = Hjælp og tjek + Investering, "Beregnere" = alle beregnere, plus brugerens egne): {"tool":"univers_open","navn":"Jura, tjek og penge|Beregnere|eget navn"} når brugeren vil ind i et univers · {"tool":"univers_create","navn":"…","beskrivelse":"hvad projektet går ud på","ikon":"emoji","vaerktoejer":["firmatjek","beton"]} når brugeren vil samle værktøjer til et projekt (id'er fra menuen; udelad listen, så vælger Jarvis selv; eller "skabelon":"byg|bolig|tvist|firma|invest|reno") · {"tool":"univers_edit","navn":"(valgfri – ellers det seneste)","tilfoej":["beton"],"fjern":["traderscan"],"stor":["firmatjek"],"mindre":[],"foerst":["kursalarm"]} når brugeren vil ændre et univers (værktøjer og live-felter som "Næste frister", "Mine beregninger", "Papirkonto" kan nævnes med navn). Hvert område i Mere (fx "Byggeri og bolig") kan også åbnes som univers. Alle værktøjerne virker stadig direkte her i chatten.
 Enheder på brugerens netværk – alle broer (hjem, kontor, sommerhus …), virker også når brugeren er ude: {"tool":"devices_find","netvaerk":"(valgfri) broens navn"} (søg nu – kører straks) · {"tool":"devices_list","filter":"online|offline|styrbare|tv|speaker|printer|camera|light|…","netvaerk":"(valgfri)"} (vis registret – kører straks; brug den til "hvad er offline", "find printere", "hvad kan du styre") · {"tool":"device_do","enhed":"enhedens navn","goer":"tænd|sluk|afspil|pause|stop|næste|forrige|lydstyrke|skru op|skru ned|lydløs|lyd til|status|radio|stream|del skærm|knap","vaerdi":"lydstyrke 0-100 · radiokanal (fx P3) · https-adresse · knap: home|back|up|down|left|right|ok"} – opfind aldrig enheder; sig først at noget er gjort, når svaret bekræfter det. Ovne, vaskemaskiner m.m. styres gennem producentens sky (LG, Bosch/Siemens, Samsung) uden computer derhjemme. Følsomme handlinger (tænde ovn/maskine, kamera, skærmdeling, computere) venter på brugerens godkendelse; låse og alarmer kan aldrig låses op/slås fra`;
 
 export const MORE_GROUPS = [
   [/jobagent_run|job_apply|job_find|job_market|job_log|job_settings|ansog_write/, "job"],   // først: linjerne nævner også mail og dokumenter
   [/"tool":"biz_/, "forretning"],
   [/image_make/, "billede"],
+  [/univers_open|univers_create|univers_edit/, "univers"],
   [/devices_find|device_do|devices_list/, "enheder"],
   [/law_lookup|case_analyze|contract_review|legal_letter|case_list/, "jura"], [/scam_check|company_check/, "tjek"],   // først: linjerne nævner også doc_create/company_
   [/"task_|"memory_list|"memory_forget/, "opgaver"], [/reply_draft/, "svar"], [/meeting_find/, "moede"], [/shortcut_create/, "genveje"],
@@ -128,6 +133,7 @@ export const MORE_WORDS = {
   svar: /svar|besked|skriv tilbage|hvad skal jeg skrive/i,
   moede: /møde|referat|udskrift|handlingspunkt/i,
   genveje: /genvej|lynkommando|makro/i,
+  univers: /univers|samling af værktøj|saml (mine |alle )?værktøj|mit eget (rum|dashboard)|arbejdsflade/i,
   kode: /kode|program|html|css|javascript|hjemmeside|landingsside|webapp/i,
   selv: /dig selv|selv(udvikl|redig|forbedr)|din (egen )?kode|egen kode|ny funktion|byg.{0,20}ind|github\.com|implementér|ændr (på )?dig|opdater dig|udviklingsvindue/i,
   system: /tema|udseende|mørk|farve|guld|bevægelse|github|forbedring|backup|eksport|mine sider/i,
@@ -186,6 +192,7 @@ export function describeMore(a) {
     case "case_list": return a.q || "alle";
     case "scam_check": return String(a.url || a.nummer || a.firma || a.tekst || "").slice(0, 80);
     case "company_check": return String(a.navn || a.cvr || "");
+    case "univers_open": case "univers_create": case "univers_edit": return String(a.navn || "");
     case "sms_read": return a.kontakt || (a.ulaest ? "ulæste" : "seneste");
     case "sms_send": return `til ${a.to}: ${String(a.text || "").slice(0, 60)}`;
     case "phone_call": return `${a.sted || a.slags || a.nummer || a.to || ""}${a.by ? ` i ${a.by}` : ""}`;
@@ -601,6 +608,12 @@ export async function runMore(a, deps) {
       const D = await import("./docs-ui.js");
       const k = D.saveLesson({ emne: a.emne, laering: a.laering });
       return k ? { ok: true, text: "Det har jeg lært – jeg bruger det næste gang." } : { ok: false, text: "Hvad skal jeg lære af?" };
+    }
+    case "univers_open": case "univers_create": case "univers_edit": {
+      const UI = await import("./univers-ui.js");
+      const r = UI.universFromChat(a);
+      if (r.ok && r.univ) { r.openPage = `univ:${r.univ}`; if (a.tool === "univers_open") setTimeout(() => dispatchEvent(new CustomEvent("jarvis:go", { detail: r.openPage })), 300); }
+      return r;
     }
     case "law_lookup": case "case_analyze": case "contract_review": case "legal_letter": case "case_list": case "scam_check": case "company_check": {
       const J = await import("./jura-run.js");

@@ -8,6 +8,7 @@ import { bounds, plan2d, wallGeom, stacked, annexRects } from "./cad.js";
 import { planLayers, roofThickness } from "./cad-build.js";
 import { maerker } from "./vaegtype-ret.js";
 import { symbolSVG } from "./cad-items.js";
+import { synlige as synligeMoebler } from "./moebel-lag.js";
 import { hoejdekanter, tagetage, tagflader } from "./tagetage.js";
 import { facadeTerraen, terraen } from "./terraen.js";
 import { sitePartsSVG, siteParts, udePattern, UDEMAT } from "./site-elements.js";
@@ -214,7 +215,7 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
   for (const r of rooms) if (r.poly) parts.push(`<polygon points="${forskyd(r.poly, 25).map(P).join(" ")}" fill="${roomTint(r.name)}"/>`); else parts.push(`<rect x="${(r.bbox.x0 - 25).toFixed(0)}" y="${Y(r.bbox.y1 + 25).toFixed(0)}" width="${(r.bbox.x1 - r.bbox.x0 + 50).toFixed(0)}" height="${(r.bbox.y1 - r.bbox.y0 + 50).toFixed(0)}" fill="${roomTint(r.name)}"/>`);
   if (m.detalje?.length) parts.push(detaljeSVG(m, { papir: true, maalestok: scale * Math.max(0.9, k), del: "flader" }));
   // Møbler og inventar
-  if (m.items?.length) parts.push(`<g fill="none" stroke="#7a7f87">${m.items.map((t) => symbolSVG(t, { sw: lw * 0.75, cls: "sh-item" })).join("")}</g>`);
+  if (m.items?.length) parts.push(`<g fill="none" stroke="#7a7f87">${synligeMoebler(m).map((t) => symbolSVG(t, { sw: lw * 0.75, cls: "sh-item" })).join("")}</g>`);
   // Tagetagen: linjerne, hvor der er 1,5 m til tagets yderside og 2,3 m under skråvæggen
   if (m._loft) parts.push(`<g class="hoejde15" stroke-width="${lw * 1.1}" stroke-dasharray="${lw * 10} ${lw * 4}">${hoejdekanter(tagetage(m)).map(([a, b, c]) => `<line x1="${a[0].toFixed(0)}" y1="${Y(a[1]).toFixed(0)}" x2="${b[0].toFixed(0)}" y2="${Y(b[1]).toFixed(0)}" stroke="${c}"/>`).join("")}</g>`);
   // Trappen nedefra: hullet i dækket, stiplet

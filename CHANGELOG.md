@@ -1,16 +1,41 @@
 # Changelog
 
-## Mail-assistenten: Jarvis finder selv de vigtige mails (app v480) – 27. december 2026
+## App v481 – Projekter: Jarvis læser filerne og finder det vigtige
+- **Beløb og frister fra filerne:** læg et tilbud, en regning eller en aftale i projektet, så foreslår Jarvis prisen til budgettet og fristen som opgave. Du trykker for at tilføje, og det kan fortrydes.
+- **Kontakter:** telefonnumre og mails fra filerne samles ét sted, klar til at ringe op eller skrive til.
+- **Overblik:** ét tryk, eller "hvad er status på projektet", viser hvor projektet står, hvad der mangler, og de næste skridt. Hvert skridt kan blive til en opgave.
+- **Se filen med det samme:** PDF og billeder vises inde i projektet. Bladr mellem filerne, og zoom ved at trykke. Fra en søgning er ordet markeret.
+- **Egen rækkefølge:** træk en ting op eller ned mellem de andre. Alle i projektet ser den samme rækkefølge.
+- **Sammenlign tilbud:** vælg to til fire filer, og få pris, indhold, tid og forbehold side om side. Kan gemmes i projektet. Også med ord: "sammenlign tilbuddene i projektet".
+- **Tidslinje:** alle frister og ubetalte regninger på én linje.
+- **Opgaver til hinanden:** giv en opgave en frist og en person, også med ord: "giv opgaven ring til kommunen til Lars". Han får besked på projektsiden.
+- **Kommentarer** på filer, tegninger og opgaver, så alle i projektet kan skrive om den samme ting.
+- **Telefon:** en linje øverst hopper direkte til indhold, opgaver, budget, samtaler og noter.
 
-- **Én gennemgang af alle konti** (Gmail, Outlook, IMAP): hver mail får en kategori – kræver svar, regning, møde, sikkerhed, personlig, ordre, nyhedsbrev, automatisk – en grund ("Fra Byg ApS", "Stiller et spørgsmål", "Rykker", "1.250 kr.", "Frist om 3 dage", "Har ventet 3 dage") og ét næste skridt. Kunder, leads og kontakter fra appen rykker op.
-- **Forsiden:** kortet "Mail-assistent" viser Jarvis' overblik i en sætning, tællere (svar, regninger, møder, sikkerhed, sorteret fra) og de vigtigste mails med AI-linje og knap. Før viste forsiden to forskellige mailtal fra to forskellige kilder – nu kommer kortet, "Ulæst mail", "Din dag" og målerne fra samme gennemgang.
-- **Svar med Jarvis:** ét tryk åbner mailen med AI'ens svarudkast i svarfeltet. Du læser, retter og trykker Send – intet sendes af sig selv.
-- **Læg i regninger:** ét tryk lægger regningen i Regninger med beløb og forfaldsdato.
-- **Mailsiden:** nyt filter "Vigtige" med Jarvis' overblik og grunden ved hver mail.
-- **Din dag:** vigtige mails (venter på svar, regninger, sikkerhed) står mellem dagens øvrige punkter.
-- **Chatten og agenterne:** "Nogle vigtige mails?" bruger den samme gennemgang med kategori, beløb og frist.
-- **Også når appen er lukket:** nye, virkelig vigtige mails giver en notifikation (højst tre ad gangen, aldrig den samme to gange), og morgenbriefen nævner mails, der venter på svar, og regninger. Følger "Påmindelser" i indstillingerne.
-- Rettet: kom man tilbage til mailsiden efter at have læst en mail, viste telefonen en tom læserude i stedet for indbakken.
+## App v480 – Universer: holografiske arbejdsflader til alt – Jura, tjek og penge, Beregnere, alle områder og dine egne
+- **Universer øverst i Mere:** Hjælp og tjek og Investering er samlet i *Jura, tjek og penge*, og alle beregnere i *Beregnere*. Hvert område i Mere har også **◎ Univers**, så det kan åbnes som en arbejdsflade.
+- **Beregnerne regner inde i universet:** tryk på en beregner med ⚡, så åbner den som et vindue på fladen. På computer og iPad kan vinduet trækkes rundt. 📌 Fastgør lægger beregneren fast på fladen, hvor den regner live. Resultaterne samles i feltet *Mine beregninger*, hvor du kan spørge Jarvis om dem.
+- **Chatten står ved siden af** på computer og iPad på langs: svar og kort fra Jarvis kommer i chatten til højre, mens universet bliver stående. På telefonen fører "◂ Universet" tilbage.
+- **Indret frit:**
+  - Hold fingeren på et felt, eller tryk ✎ Indret.
+  - Træk felterne rundt.
+  - Træk i hjørnet ◢ for at gøre et felt 1-4 felter bredt og højt.
+  - Fjern eller tilføj alt fra Mere, live-felter, spørg-felter og beregnere, der regner direkte på fladen.
+- **Kommandolinjen:** skriv "tilføj beton", "gør firmatjek større", "flyt kursalarmer først" eller "fjern trader". Alt andet går til Jarvis. Jarvis kan også selv åbne, lave og ændre universer fra chatten.
+- **Nyt univers:** start fra en skabelon (Byggeprojekt, Boligkøb, Tvist eller klage, Start firma, Investering, Renovering), eller beskriv projektet og tryk **✨ Lad Jarvis designe det**.
+- **Jarvis' overblik:** et live-felt i hvert univers med det vigtigste lige nu. Det viser frister de næste tre uger med farve efter hvor tæt de er, dagens opgaver og næste skridt (fx "Sæt en kursalarm", "Tjek og overvåg de firmaer, du handler med" eller "Saml mine beregninger til et overslag"). Ét tryk udfører det.
+- **Sig det:** 🎙 i kommandolinjen. Fx "gør firmatjek større", "skift til beregnere" eller et spørgsmål til Jarvis.
+- **Skift hurtigt:**
+  - Swipe til siden på telefon og iPad.
+  - "skift til …" i kommandolinjen.
+  - På computer: Alt+1…9, / for kommandolinjen og Esc for at lukke vindue, indret eller univers.
+- **Jarvis kender universet:** når du spørger fra et univers, får Jarvis universets formål, dine noter og beregninger med. I chatten står kun dit spørgsmål og "◉ Navn".
+- **📄 Rapport:** skriv "lav en rapport", eller tryk forslaget i overblikket. Så laver Jarvis et dokument med status, beregninger, frister, risici og næste skridt.
+- **Live kurser:** feltet *Kurser* viser de aktier, du følger, med kurs, ændring og en lille graf. Det opdateres hvert minut.
+- **🔗 Links:** træk en adresse ind på fladen, eller tilføj et link, så ligger siden ét tryk væk.
+- **Historik:** feltet husker, hvad du har lavet i universet: åbnede værktøjer, beregninger, ændringer og spørgsmål.
+- **📌 Dock:** læg et univers i bundlinjen, så det er ét tryk væk.
+- **Live-felter:** næste frister med dage tilbage, mine sager, overvågede firmaer, kursalarmer, papirkonto, mine beregninger, opgaver, senest brugt og note.
 
 ## App v479 – Rådgiverne er en del af chatten
 - **Ingen side og intet at vælge:** Mere → Rådgivere, indstillingen og navneknapperne under svarene er væk. Tankegangene ligger bare i chatten.
@@ -236,6 +261,17 @@
 - **Lokalplanen:** skriv dens egne grænser for procent, højde, etager, afstand og byggelinje. Så bruges de i kontrollen og på tegningerne.
 - **Tagetage (1½ plan):** sig, om loftet bruges til beboelse. Arealet regnes efter 1,5 m-reglen, tæller med i bebyggelsesprocenten og får sit eget ark med ståhøjder.
 - **Rettet:** en højde på 8,54 m blev rundet ned og godkendt som 8,5 m, og valmtage blev regnet som sadeltage i højder, snit og rumfang.
+
+## Tegning – Møbellag, flere forslag, 22 stilarter og 384 ting at sætte ind
+- **Møbellag:** Lag → Møbellag, eller Design → Indretning. Hvert møbel ligger på et lag (fast inventar, møbler, opbevaring, lamper, tekstiler, pynt, fritid, have og garage). Skjul, lås, vis kun ét, eller farv planen efter lag. Lav dine egne, fx "Skal købes". Skjulte lag er heller ikke med i 3D, på ark og på fotobilleder.
+- **Låste møbler** kan ikke flyttes ved en fejl og bliver stående, når Jarvis indretter om.
+- **Forslag A, B, C:** gem op til seks indretninger af samme hus og skift imellem dem med ét tryk, også på 1. sal.
+- **＋ Indsæt med søgning:** 384 ting i kategorier. Nyt er bl.a. pejse, hjemmebar, billard, sauna, spabad, himmelseng, lamper, billeder, planter, højskabsvæg, walk-in brus, mødebord, hjemmebiograf, flygel, udekøkken, pergola, drivhus, legeplads, værksted, biler og cykler.
+- **Byt ud:** tryk på et møbel, og vælg noget andet af samme slags. Plads, retning og farve følger med.
+- **14 nye stilarter:** rå industri, New Yorker, landkøkken, middelhav, boheme, minimalistisk, art deco, engelsk herregård, wabi-sabi, alpehytte, farveglad, roligt hotel, skovhus og blød pastel. Find dem under Lyst, Mørkt, Roligt og flere, eller tryk "✦ Overrask mig".
+- **Bland din egen stil:** vælg selv blandt 22 køkkenfarver, 8 slags træ og 30 betræk.
+- **Nye gulve, vægge, lofter og bordplader** og 65 flere hele opstillinger, bl.a. bibliotek, billardrum, vinrum, walk-in brus, pergola og garage.
+- **Skriv eller sig:** "skjul lamperne", "vis forslag B", "sæt en pejs i stuen", "sæt et drivhus i haven", "indret huset i art deco".
 
 ## Tegning – Indretning: hele huset med ét tryk, nordisk stil, Troldtekt og nemmere ruminddeling
 - **Indret hele huset:** Design → Indretning. Vælg stil, og hvem der bor her (voksne, børn, baby, hund, hjemmekontor), og tryk én gang. Jarvis giver hvert rum en opgave, vælger møbler, sørger for at man kan komme frem til døre og senge, og viser flere bud.
