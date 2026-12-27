@@ -21,4 +21,4 @@ jobs:
         env:
           PYTHONPATH: backend
           GITHUB_TOKEN: ${{ github.token }}
-        run: python backend/scripts/intel_probe.py
+        run: python backend/scripts/dst_find.py
