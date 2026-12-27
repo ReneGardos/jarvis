@@ -645,29 +645,95 @@ ESRI_HOSTS = ["https://services.arcgisonline.com", "https://server.arcgisonline.
 ESRI_PATH = "/arcgis/rest/services/World_Imagery/MapServer"
 
 
-async def _stitch_tiles(c, bb3857: list[float], size: int) -> bytes:
-    """Reserve: hent Esri-fliser (z 19) og sæt dem sammen til ét billede over bbox (Web Mercator)."""
+async def _stitch_tiles(c, bb3857: list[float], size: int, hent=None, z: int = 19) -> bytes:
+    """Hent kortfliser og sæt dem sammen til ét billede over bbox (Web Mercator). Uden `hent`: Esri (reserve).
+    `hent(z, row, col)` giver (adresse, parametre). Er udsnittet for stort til zoomtrinnet, bruges et grovere."""
+    import asyncio
     import io
     import math
     from PIL import Image
-    z, R = 19, 6378137.0
-    world = 2 * math.pi * R; tile_m = world / 2 ** z
-    tx = lambda x: (x + world / 2) / tile_m  # noqa: E731
-    ty = lambda y: (world / 2 - y) / tile_m  # noqa: E731
-    x0, y0, x1, y1 = bb3857
-    c0, c1, r0, r1 = int(tx(x0)), int(tx(x1)), int(ty(y1)), int(ty(y0))
-    if (c1 - c0 + 1) * (r1 - r0 + 1) > 36:
-        raise RuntimeError("for mange fliser")
+    hent = hent or (lambda z, row, col: (f"{ESRI_HOSTS[1]}{ESRI_PATH}/tile/{z}/{row}/{col}", None))
+    world = 2 * math.pi * 6378137.0; x0, y0, x1, y1 = bb3857
+    while True:
+        tile_m = world / 2 ** z
+        tx = lambda x: (x + world / 2) / tile_m  # noqa: E731, B023
+        ty = lambda y: (world / 2 - y) / tile_m  # noqa: E731, B023
+        c0, c1, r0, r1 = int(tx(x0)), int(tx(x1)), int(ty(y1)), int(ty(y0))
+        if (c1 - c0 + 1) * (r1 - r0 + 1) <= 36:
+            break
+        z -= 1
     mosaic = Image.new("RGB", ((c1 - c0 + 1) * 256, (r1 - r0 + 1) * 256))
-    for col in range(c0, c1 + 1):
-        for row in range(r0, r1 + 1):
-            res = await c.get(f"{ESRI_HOSTS[1]}{ESRI_PATH}/tile/{z}/{row}/{col}", headers={"User-Agent": UA})
-            res.raise_for_status()
-            mosaic.paste(Image.open(io.BytesIO(res.content)).convert("RGB"), ((col - c0) * 256, (row - r0) * 256))
+
+    async def en(col, row):
+        url, params = hent(z, row, col)
+        res = await c.get(url, params=params, headers={"User-Agent": UA})
+        res.raise_for_status()
+        mosaic.paste(Image.open(io.BytesIO(res.content)).convert("RGB"), ((col - c0) * 256, (row - r0) * 256))
+    await asyncio.gather(*(en(col, row) for col in range(c0, c1 + 1) for row in range(r0, r1 + 1)))
     px = lambda v: round(v * 256)  # noqa: E731
     box = (px(tx(x0) - c0), px(ty(y1) - r0), px(tx(x1) - c0), px(ty(y0) - r0))
-    out = io.BytesIO(); mosaic.crop(box).resize((size, size), Image.LANCZOS).save(out, "JPEG", quality=86)
+    out = io.BytesIO(); mosaic.crop(box).resize((size, size), Image.LANCZOS).save(out, "JPEG", quality=88)
     return out.getvalue()
+
+
+ARKIV = "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery"
+ARKIV_LISTE = "https://s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json"
+ARKIV_TID = 9.0   # sekunder i alt; ellers beholdes det foto, vi har
+_arkiv: dict[str, Any] = {"liste": [], "valg": {}}
+
+
+def skarphed(im) -> float:
+    """Hvor meget af billedets kontrast der ligger i de fineste detaljer. Et forstørret, uskarpt foto ligger tæt på 0. Ren funktion."""
+    from PIL import ImageChops, ImageFilter, ImageStat
+    g = im.convert("L")
+    v = ImageStat.Stat(g).var[0]
+    return 0.0 if v < 1 else ImageStat.Stat(ImageChops.difference(g, g.filter(ImageFilter.GaussianBlur(1.5)))).sum2[0] / (g.width * g.height) / v
+
+
+async def arkiv_udgaver(c, col: int, row: int, z: int = 19) -> list[tuple[str, str]]:
+    """De udgaver i Esris åbne arkiv, hvor fotoet på netop dette sted er forskelligt: [(nummer, dato)], nyeste først."""
+    if not _arkiv["liste"]:
+        r = await c.get(ARKIV_LISTE); r.raise_for_status()
+        d = [(k, (re.search(r"\d{4}-\d{2}-\d{2}", str(v.get("itemTitle"))) or [""])[0]) for k, v in r.json().items()]
+        _arkiv["liste"] = sorted((q for q in d if q[1]), key=lambda q: q[1], reverse=True)
+    liste, ud, i = _arkiv["liste"], [], 0
+    while i < len(liste) and len(ud) < 8:
+        r = await c.get(f"{ARKIV}/MapServer/tilemap/{liste[i][0]}/{z}/{row}/{col}"); r.raise_for_status(); d = r.json()
+        if not (d.get("data") or [0])[0]:
+            break
+        nr = str((d.get("select") or [liste[i][0]])[0])   # flisen stammer fra denne (ældre) udgave
+        j = next((n for n, q in enumerate(liste) if q[0] == nr), i)
+        if j < i:
+            break
+        ud.append(liste[j]); i = j + 1
+    return ud
+
+
+async def _arkiv_foto(c, bbm: list[float], size: int) -> tuple[bytes, str] | None:
+    """Er en anden årgang i arkivet tydeligt skarpere her end den nyeste, så hent den: (jpeg, dato). Ellers None."""
+    import asyncio
+    import io
+    import math
+    from PIL import Image
+    world = 2 * math.pi * 6378137.0; t = world / 2 ** 19
+    col, row = int(((bbm[0] + bbm[2]) / 2 + world / 2) / t), int((world / 2 - (bbm[1] + bbm[3]) / 2) / t)
+    flise = lambda nr: lambda z, r, k: (f"{ARKIV}/WMTS/1.0.0/default028mm/MapServer/tile/{nr}/{z}/{r}/{k}", None)  # noqa: E731
+    if (col, row) not in _arkiv["valg"]:
+        ud = await arkiv_udgaver(c, col, row)
+
+        async def maal(q):
+            try:
+                r = await c.get(flise(q[0])(19, row, col)[0]); r.raise_for_status()
+                return skarphed(Image.open(io.BytesIO(r.content)).convert("RGB"))
+            except Exception:  # noqa: BLE001 – en udgave uden foto her tæller ikke
+                return 0.0
+        tal = await asyncio.gather(*(maal(q) for q in ud))
+        b = max(range(len(ud)), key=tal.__getitem__) if ud else 0
+        if len(_arkiv["valg"]) > 500:
+            _arkiv["valg"].clear()
+        _arkiv["valg"][(col, row)] = ud[b] if ud and b and tal[b] > 1.5 * max(tal[0], 1e-6) else None
+    v = _arkiv["valg"][(col, row)]
+    return (await _stitch_tiles(c, bbm, size, flise(v[0])), v[1]) if v else None
 
 
 async def aerial(x: float, y: float, r: float = 40, size: int = 768, db=None) -> dict:
@@ -684,27 +750,35 @@ async def aerial(x: float, y: float, r: float = 40, size: int = 768, db=None) ->
     tries = [(h, {"bbox": ",".join(f"{v:.2f}" for v in bbm), "bboxSR": "3857", "imageSR": "3857"}) for h in ESRI_HOSTS] + \
             [(h, {"bbox": ",".join(map(str, bb)), "bboxSR": "25832", "imageSR": "25832"}) for h in ESRI_HOSTS[:1]]
     errs = []
+    grund = ""   # hvorfor statens skarpe foto ikke kom: mangler | afvist | fejl
     if db is not None:  # officielt forårs-ortofoto (10-12,5 cm, lodret) når Datafordeler-nøglen findes
         try:
             from app.services import geodk
-            img = await geodk.ortho(db, bb, size)
-            return {"bbox": bb, "size": size, "m_pr_px": round(2 * r / size, 4), "data": "data:image/jpeg;base64," + base64.b64encode(img).decode(), "kilde": "Luftfoto: GeoDanmark forårs-ortofoto (Klimadatastyrelsen)"}
+            img = await geodk.ortho(db, bb, size, bbm)
+            return {"skarp": True, "bbox": bb, "size": size, "m_pr_px": round(2 * r / size, 4), "data": "data:image/jpeg;base64," + base64.b64encode(img).decode(), "kilde": "Luftfoto: GeoDanmark forårs-ortofoto (Klimadatastyrelsen)"}
         except Exception as e:  # noqa: BLE001
-            errs.append(f"GeoDanmark: {str(e)[:60]}")
+            grund = getattr(e, "grund", "fejl"); errs.append(f"GeoDanmark: {geodk.skjul(e)[:60]}")
     async with httpx.AsyncClient(timeout=20, follow_redirects=True) as c:
+        try:   # statens foto kom ikke: en ældre årgang i det åbne arkiv kan være skarpere end den nyeste
+            fundet = await asyncio.wait_for(_arkiv_foto(c, bbm, size), ARKIV_TID)
+            if fundet:
+                return {"skarp": False, "grund": grund, "arkiv": fundet[1], "bbox": bb, "size": size, "m_pr_px": round(2 * r / size, 4),
+                        "data": "data:image/jpeg;base64," + base64.b64encode(fundet[0]).decode(), "kilde": f"Luftfoto: Esri World Imagery, udgave {fundet[1]} (Maxar, Earthstar Geographics, SDFI)"}
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"arkiv: {type(e).__name__}")
         for host, p in tries:
             try:
                 res = await c.get(host + ESRI_PATH + "/export", params={**p, "size": f"{size},{size}", "format": "jpg", "f": "image"}, headers={"User-Agent": UA})
                 res.raise_for_status()
                 if not res.headers.get("content-type", "").startswith("image") or len(res.content) < 2000:
                     raise RuntimeError("intet billede")
-                return {"bbox": bb, "size": size, "m_pr_px": round(2 * r / size, 4), "data": "data:image/jpeg;base64," + base64.b64encode(res.content).decode(),
+                return {"skarp": False, "grund": grund, "bbox": bb, "size": size, "m_pr_px": round(2 * r / size, 4), "data": "data:image/jpeg;base64," + base64.b64encode(res.content).decode(),
                         "kilde": "Luftfoto: Esri World Imagery (Maxar, Earthstar Geographics, SDFI)"}
             except Exception as e:  # noqa: BLE001
                 errs.append(f"{host.split('//')[1].split('.')[0]}/{p['bboxSR']}: {str(e)[:50]}")
         try:
             img = await _stitch_tiles(c, bbm, size)
-            return {"bbox": bb, "size": size, "m_pr_px": round(2 * r / size, 4), "data": "data:image/jpeg;base64," + base64.b64encode(img).decode(),
+            return {"skarp": False, "grund": grund, "bbox": bb, "size": size, "m_pr_px": round(2 * r / size, 4), "data": "data:image/jpeg;base64," + base64.b64encode(img).decode(),
                     "kilde": "Luftfoto: Esri World Imagery-fliser (Maxar, Earthstar Geographics, SDFI)"}
         except Exception as e:  # noqa: BLE001
             errs.append(f"fliser: {str(e)[:50]}")
