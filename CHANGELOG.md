@@ -176,6 +176,14 @@
 - **Tagetage (1½ plan):** sig, om loftet bruges til beboelse. Arealet regnes efter 1,5 m-reglen, tæller med i bebyggelsesprocenten og får sit eget ark med ståhøjder.
 - **Rettet:** en højde på 8,54 m blev rundet ned og godkendt som 8,5 m, og valmtage blev regnet som sadeltage i højder, snit og rumfang.
 
+## Tegning – Jarvis tænker med i indretningen
+- **Skriv, hvordan I vil bo:** "Et roligt hjem til to børn og en hund, mørkegrønt køkken, og vi elsker film". Tryk "✦ Byg mit hjem", så vælger Jarvis stil, farver og møbler til hele huset og fortæller, hvad han forstod.
+- **Karakter til hvert rum (0-100):** ud fra lys, plads, opbevaring og om man kan komme frem. Tryk på et rum for at se, hvad der mangler.
+- **✦ Gør rummet bedre / Gør hele huset bedre:** Jarvis prøver andre opstillinger og sætter det ind, der mangler. Dine egne møbler bliver stående.
+- **⟲ Byt og forslag, mens du arbejder:** tryk på en ting i Plan eller 3D. Byt den til en anden udgave, eller sæt det ind, der passer til, med ét tryk.
+- **♥ Til dig:** Jarvis husker, hvilke stilarter du vælger, og viser dem, der ligner. Det kan glemmes igen.
+- **Med ord:** "hvad mangler der i stuen?", "gør soveværelset bedre", "indret et hyggeligt hjem til en familie med to børn".
+
 ## Tegning – 22 stilarter, 94 nye ting og bland din egen stil
 - **14 nye stilarter:** rå industri, New Yorker, landkøkken, middelhav, boheme, minimalistisk, art deco, engelsk herregård, wabi-sabi, alpehytte, farveglad, roligt hotel, skovhus og blød pastel. Find dem hurtigt under Lyst, Mørkt, Roligt, Farver og flere, eller tryk "✦ Overrask mig".
 - **Bland din egen stil:** vælg selv blandt 22 køkkenfarver, 8 slags træ og 30 betræk. Møbler, Jarvis har sat, skifter med det samme.

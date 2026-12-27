@@ -14,6 +14,11 @@ export const CSS = `
 .in-stil button[aria-selected="true"] { border-color: var(--accent); background: rgba(64, 224, 255, .12); box-shadow: 0 0 0 1px rgba(64, 224, 255, .25); }
 .in-sw { display: flex; height: 22px; border-radius: 6px; overflow: hidden; } .in-sw i { flex: 1; }
 .in-chips.in-filter { margin: 0 0 12px; }
+.in-oenske textarea { width: 100%; box-sizing: border-box; padding: 11px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: 400 16px/1.4 Inter, system-ui, sans-serif; resize: vertical; } .in-acts button { min-height: 44px; }
+.in-chips button.pri { background: var(--accent); color: #04121a; border-color: transparent; }
+.in-tjek header { display: flex; gap: 12px; align-items: center; } .in-tjek h4 { margin: 0 0 2px; } .in-ring { flex: 0 0 auto; color: var(--text); } .in-ring circle:nth-child(2) { transition: stroke-dasharray .5s; }
+.in-kar { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; margin-top: 10px; } .in-kar button { display: grid; justify-items: center; gap: 3px; min-width: 0; padding: 7px 4px; border: 0; border-radius: 12px; background: var(--panel); color: var(--text); font: 500 12px/1.2 Inter, system-ui, sans-serif; cursor: pointer; } .in-kar span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.in-rumtjek { display: flex; gap: 12px; align-items: center; margin-top: 10px; } .in-rumtjek p { margin: 2px 0; font-size: 13px; line-height: 1.4; } .in-rumtjek .ok { color: #3ecf8e; }
 .in-bland summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font: 650 15px Inter, system-ui, sans-serif; } .in-bland summary::after { content: "▾"; margin-left: auto; color: var(--muted); } .in-bland[open] summary::after { content: "▴"; }
 .in-prik { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; } .in-prik button { width: 44px; height: 44px; padding: 5px; border-radius: 50%; border: 2px solid transparent; background: none; cursor: pointer; } .in-prik i { display: block; width: 100%; height: 100%; border-radius: 50%; border: 1px solid rgba(128, 128, 128, .45); } .in-prik button[aria-pressed="true"] { border-color: var(--accent); }
 .in-acts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }

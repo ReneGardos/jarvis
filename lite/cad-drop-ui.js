@@ -67,6 +67,7 @@ function placer(ctx, type, pt) {
 }
 /** Gør et element klar: næste tryk på tegningen sætter det ind (bruges af søgefeltet). */
 export function goerKlar(type) { S.armed = type; for (const r of S.roots.values()) { if (r.box.getBoundingClientRect().width > 320) r.ctx.before?.(); r.paint(); } }
+let SMART = null;   // forslag og byt hentes først, når man har fat i en ting
 const disarm = () => { S.armed = null; for (const r of S.roots.values()) r.paint(); };
 
 /**
@@ -119,7 +120,7 @@ export function mountDrop(box, ctx) {
   const paint = () => { if (ctx.kind === "3d" && S.flere && box.isConnected) { if (fortryd) fortryd.hidden = !ctx.canUndo(); hint.hidden = true; S.sel3d = S.selOp = S.selV = S.selRum = null; ctx.mark?.(); ctx.flere?.bar(bar); ctx.flere?.mark(); return; } paint1();
     if (ctx.kind === "3d" && ctx.flere && !bar.hidden && !S.selRum && box.isConnected) { const b = document.createElement("button"); b.type = "button"; b.textContent = "＋"; b.setAttribute("aria-label", "Vælg flere"); b.dataset.a = "flere"; b.onclick = () => ctx.flere.start(ctx.valgtNoegle()); bar.insertBefore(b, bar.querySelector(".slet") || bar.lastElementChild); } };
   const paint1 = () => { if (!box.isConnected) return; if (fortryd) fortryd.hidden = !ctx.canUndo();
-    hint.hidden = !S.armed; if (S.armed) { hint.innerHTML = `<span>Tryk dér, hvor ${esc(D.navnAf(S.armed).toLowerCase())} skal ${D.erAabning(S.armed) ? "sidde" : "stå"}</span><button type="button" aria-label="Annullér">✕</button>`; hint.querySelector("button").onclick = disarm; }
+    box.querySelectorAll(".sm-fri").forEach((e) => e.remove()); hint.hidden = !S.armed; if (S.armed) { hint.innerHTML = `<span>Tryk dér, hvor ${esc(D.navnAf(S.armed).toLowerCase())} skal ${D.erAabning(S.armed) ? "sidde" : "stå"}</span><button type="button" aria-label="Annullér">✕</button>`; hint.querySelector("button").onclick = disarm; }
     const vg = ctx.kind === "3d" && S.selV != null ? ctx.get().walls?.[S.selV] : null;
     if (vg) { ctx.mark?.(); bar.hidden = false; bar.innerHTML = `<span>Væg ${cm(Math.hypot(vg.x2 - vg.x1, vg.y2 - vg.y1))} · træk den</span><button type="button" class="slet" data-a="slet">Slet</button><button type="button" class="ok" data-a="ok" aria-label="Færdig">✓</button>`;
       bar.querySelector('[data-a="slet"]').onclick = () => { const r = D.sletVaeg(ctx.get(), S.selV); S.selV = null; if (r.m) { ctx.set(r.m); ctx.toast(r.tekst); } paint(); };
@@ -131,6 +132,7 @@ export function mountDrop(box, ctx) {
       bar.querySelector('[data-a="slet"]').onclick = () => { const r = D.sletAabning(ctx.get(), S.selOp.i, S.selOp.j); S.selOp = null; if (r.m) { ctx.set(r.m); ctx.toast(r.tekst); } paint(); };
       bar.querySelector('[data-a="ok"]').onclick = () => { S.selOp = null; paint(); }; return; }
     const t = ctx.kind === "3d" && S.sel3d ? (ctx.get().items || []).find((x) => x.id === S.sel3d) : null; bar.hidden = !t;
+    if (t) { const id = t.id; SMART ||= import("./indret-smart-ui.js"); SMART.then((Q) => { if (S.sel3d !== id || !box.isConnected) return; box.querySelectorAll(".sm-fri").forEach((e) => e.remove()); const el = Q.raekke(ctx, id, { fri: true, efter: () => paint() }); if (el) box.appendChild(el); }).catch((e) => console.warn("forslag", e)); }
     if (t) { bar.innerHTML = `<span>${esc(t.navn || CATALOG[t.type]?.navn || t.type)}</span><button type="button" data-a="drej">Drej</button><button type="button" data-a="kopi">Kopi</button><button type="button" class="slet" data-a="slet">Slet</button><button type="button" class="ok" data-a="ok" aria-label="Færdig">✓</button>`;
       bar.querySelector('[data-a="drej"]').onclick = () => { const r = Y.drej90(ctx.get(), t.id); if (r.m) ctx.set(r.m); };
       bar.querySelector('[data-a="kopi"]').onclick = () => { const r = Y.kopier(ctx.get(), t.id); if (r.fejl) return ctx.toast("⚠️ " + r.fejl); S.sel3d = r.id; ctx.set(r.m); ctx.toast("✓ " + r.tekst); paint(); };
@@ -138,7 +140,7 @@ export function mountDrop(box, ctx) {
       bar.querySelector('[data-a="ok"]').onclick = () => { S.sel3d = null; paint(); }; } };
   // Greb og skrivbare mål på det valgte
   const greb = ctx.proev && ctx.surface ? mountGreb(box, { surface: ctx.surface, get: ctx.get, skaerm: ctx.skaerm, pointAt: ctx.pointAt, proev: ctx.proev, laeg: ctx.laeg, toast: ctx.toast, hud: (f, t) => hud(f, ctx.skaerm, t) }) : null;
-  const root = { paint, box, ctx, greb, off: () => { ac.abort(); greb?.off(); for (const e of [btn, menu, hint, bar, fortryd]) e?.remove(); if (S.roots.get(ctx.kind) === root) S.roots.delete(ctx.kind); } }; S.roots.set(ctx.kind, root); paint();
+  const root = { paint, box, ctx, greb, off: () => { ac.abort(); greb?.off(); for (const e of [btn, menu, hint, bar, fortryd]) e?.remove(); box.querySelectorAll(".sm-fri").forEach((e) => e.remove()); if (S.roots.get(ctx.kind) === root) S.roots.delete(ctx.kind); } }; S.roots.set(ctx.kind, root); paint();
   return root;
 }
 

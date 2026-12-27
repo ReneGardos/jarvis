@@ -473,6 +473,8 @@ export async function editWithAI(generate, m, text) {
   // "sæt et skab på 120 cm med 3 låger ind i entréen" – komponenter med valgbare mål
   try { const S = await import("./skraa-ord.js"), r = S.skraaFraTekst(text, m); if (r) return r; } catch (e) { console.warn("skrå:", e); }
   // "Indret hele huset i eg", "lav stuen om til U-sofa i petrol", "lav et soveværelse på 12 m² mod nordvest"
+  // Et helt ønske ("indret et hyggeligt hjem til to børn og en hund"), "hvad mangler der i stuen", "gør stuen bedre"
+  try { const Q = await import("./indret-smart.js"), r = Q.udfoerSmart(text, m); if (r) return { m, ...r }; } catch (e) { console.warn("smart:", e); }
   try { const O = await import("./omraade-ord.js"), r = O.udfoerOmraade(text, m); if (r) return { m, ...r }; } catch (e) { console.warn("område:", e); }
   try { const K = await import("./komponent-ord.js"), r = K.udfoerKomponent(text, m); if (r) return r; } catch (e) { console.warn("komponent:", e); }
   // "lav et kontor i stuen", "del stuen i to", "læg køkken og stue sammen"
