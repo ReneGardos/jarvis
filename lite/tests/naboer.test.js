@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hoejdeAf, klip, medNaboer, nabohuse, NABOHOEJDE } from "../naboer.js";
+import { decodeHeights } from "../dsm.js";
+import { hoejdeAf, klip, maalHoejde, medNaboer, nabohuse, NABOHOEJDE } from "../naboer.js";
 import { andreBygninger, autoValg, dossierMed } from "../luft-model.js";
 import { houseFromDossier } from "../ejendom.js";
 import { attachSite } from "../site-attach.js";
@@ -32,4 +33,10 @@ test("et højt hus mod syd tager sol og lys, et hus mod nord gør ikke solen min
 test("nabohuse, man selv sætter ind, tæller med, og kortene viser dem", () => {
   const { x } = tegn(), m = { ...x, omg: { ting: [{ id: "a", t: "nabo", x: 5000, y: -14000, r: 90, s: 1 }, { id: "b", t: "blok", x: 30000, y: 0, h: 5 }, { id: "c", t: "bil", x: 0, y: 0 }] } }, N = nabohuse(m); assert.equal(N.length, 4); const a = N[2]; assert.ok(Math.abs(Math.max(...a.pts.map((p) => p[0])) - Math.min(...a.pts.map((p) => p[0])) - 8200) < 3, "drejet 90 grader"); assert.equal(N[3].h, 16000);
   assert.equal(hoejdeAf(m), "et"); assert.equal(N[0].h, NABOHOEJDE.et.h); assert.equal(A.omgOf(m), A.OMGIVELSER.villa); const s = situationsplanSVG(x); assert.match(s, /Nabobygning fra kortet/); assert.ok(!/NaN|undefined/.test(s + A.solSVG(A.solplan(m, 80)))); assert.equal(klip([[0, 0], [10, 0], [10, 10], [0, 10]], { x0: 5, x1: 20, y0: 5, y1: 20 }).length, 4); assert.equal(klip([[0, 0], [1, 0], [1, 1]], { x0: 5, x1: 20, y0: 5, y1: 20 }).length, 0);
+});
+test("nabohusenes højde måles i højdemodellen, og kun huse uden måling får et skøn", () => {
+  const d = opslag(0.3), valgte = autoValg(d), { d: n } = dossierMed(d, valgte, d.matrikel.omrids), m = houseFromDossier(n).model, R = andreBygninger(d, valgte, d.matrikel.omrids), N = 128, cell = 120 / N, bbox = [500007 - 60, 6200004 - 60, 500007 + 60, 6200004 + 60], inde = (r, x, y) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > y !== r[j][1] > y && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; }, syd = d.fodaftryk.udhuse[1].ring;
+  const raa = Buffer.alloc(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (inde(syd, bbox[0] + (i + 0.5) * cell, bbox[3] - (j + 0.5) * cell)) raa[j * N + i] = 81; const g = decodeHeights({ dm: raa.toString("base64"), bbox, n: N });
+  assert.equal(maalHoejde(g, syd), 8100); const x = medNaboer(m, R, g), a = x.site.naboer.find((q) => q.areal === 160), b = x.site.naboer.find((q) => q.areal === 126); assert.equal(a.h, 8100); assert.equal(b.h, undefined, "ingen bygning, da der blev målt"); assert.ok(!("ring" in a), "kortets punkter gemmes ikke to gange");
+  const H = nabohuse({ ...x, analyse: { nabohoejde: "etage" } }); assert.deepEqual(H.map((q) => [q.h, q.maalt]).sort((p, q) => p[0] - q[0]), [[8100, true], [13000, false]]); assert.equal(maalHoejde(g, syd.map(([p, q]) => [p + 70, q])), null, "uden for målingen"); assert.equal(maalHoejde(null, syd), null);
 });

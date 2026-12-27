@@ -9,12 +9,12 @@ export function spotPladser(b, { mellem = 1500, max = 12 } = {}) {
 /** Skal rummet have spots? Vådrum, bryggers, entré, gang og køkken. */
 export const harSpots = (type, navn = "") => ["vaad", "brygg", "gang"].includes(type) || /køkken|kitchen/i.test(navn);
 
-/** Lister og spots under loftet. rum = [{ navn, type, b, skins }] (skins fra wallSkins), H = loftets højde i mm. */
-export function loftDele(THREE, rum, H, mat) {
+/** Lister og spots under loftet. rum = [{ navn, type, b, skins }] (skins fra wallSkins), H0 = loftets højde i mm. faldAf(r) = hvor meget rummets eget loft hænger ned (Troldtekt, lameller), så lister og spots følger med. */
+export function loftDele(THREE, rum, H0, mat, faldAf = () => 0) {
   const K = samler(THREE), hvid = mat(0xf6f4ef, { roughness: 0.6 }), ring = mat(0xe9e9e6, { roughness: 0.35 }), lys = mat(0xfff6e4, { roughness: 1, emissive: 0xffe9c4, emissiveIntensity: 2.2 }), M = new THREE.Matrix4(), R = new THREE.Matrix4(), g = new THREE.Group();
-  for (const r of rum) {
+  for (const r of rum) { const H = H0 - faldAf(r);
     for (const k of r.skins) {
-      if (k.z1 < H - 30) continue; const L = k.b - k.a, c = (k.a + k.b) / 2; let x, y, n;
+      if (k.z1 < H0 - 30) continue; const L = k.b - k.a, c = (k.a + k.b) / 2; let x, y, n;
       if (k.side === "skraa") { x = k.p[0] + k.u[0] * c; y = k.p[1] + k.u[1] * c; n = k.n; } else { n = { n: [0, -1], s: [0, 1], e: [-1, 0], w: [1, 0] }[k.side]; x = k.side === "e" || k.side === "w" ? k.fast : c; y = k.side === "e" || k.side === "w" ? c : k.fast; }
       // lokalt: x langs væggen, y op, z ind i rummet
       R.makeBasis(new THREE.Vector3(-n[1], 0, -n[0]), new THREE.Vector3(0, 1, 0), new THREE.Vector3(n[0], 0, -n[1])); M.copy(R).setPosition(x, H, -y);

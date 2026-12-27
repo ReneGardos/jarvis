@@ -164,3 +164,23 @@ test("et skævt billede rettes op, før væggene måles", async () => {
   const skaevNavne = { rum: navne.rum.map((r) => { const dx = (r.x / 1000) * W - W / 2, dy = (r.y / 1000) * H - H / 2; return { ...r, x: ((dx * Math.cos(-a) - dy * Math.sin(-a) + W / 2) / W) * 1000, y: ((dx * Math.sin(-a) + dy * Math.cos(-a) + H / 2) / H) * 1000 }; }) };
   const tr = labelRegions(px, drejNavne(skaevNavne, ret, W, H)); assert.deepEqual([...new Set(tr.rum.map((r) => r.navn))].sort(), ["Gang", "Kontor", "Køkken", "Soveværelse", "Stue", "Værelse"]); assert.equal(tr.tabt.length, 0);
 });
+
+// Byggesagstegninger: væggene er to tynde streger (evt. skraveret), ikke fyldte. Her laves hus() om: kun væggens omrids på 2 px bliver stående.
+function dobbelt({ skraver = false } = {}) {
+  const h = hus(), { g, W, H } = h, vaeg = (x, y) => x >= 0 && y >= 0 && x < W && y < H && g[y * W + x] === 20, ud = new Uint8Array(g);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (vaeg(x, y) && vaeg(x - 2, y) && vaeg(x + 2, y) && vaeg(x, y - 2) && vaeg(x, y + 2) && vaeg(x - 2, y - 2) && vaeg(x + 2, y + 2) && vaeg(x - 2, y + 2) && vaeg(x + 2, y - 2)) ud[y * W + x] = skraver && (x + y) % 8 === 0 ? 110 : 255;
+  return { ...h, g: ud };
+}
+test("vægge tegnet som to tynde streger (også skraverede) læses som vægge: samme hus, samme døre og vinduer", async () => {
+  const { fyldDobbelt } = await import("../plan-pixels.js");
+  for (const skraver of [false, true]) {
+    const { g, W, H, navne } = dobbelt({ skraver }), px = roomsFromPixels(g, W, H); assert.ok(px.dobbeltstreg, "genkendt som dobbeltstreg");
+    assert.equal(px.regions.length, 6, `seks rum (skravering: ${skraver}): ` + JSON.stringify(px.regions.map((r) => r.bbox)));
+    assert.equal(px.openings.filter((o) => o.kind === "door" && o.leaf).length, 5); assert.equal(px.openings.filter((o) => o.kind === "window").length, 4);
+    const m = traceToModel(labelRegions(px, navne), { aspect: W / H, furnish: false }), xs = m.walls.flatMap((w) => [w.x1, w.x2]), bred = Math.max(...xs) - Math.min(...xs);
+    assert.ok(Math.abs(bred - 11680) <= 60, "bredden midt i ydervæggene: " + bred); assert.ok(m.walls.filter((w) => w.type === "ext").every((w) => Math.abs(w.thickness - 320) <= 30), "ydervæggens tykkelse er afstanden mellem stregerne");
+  }
+  const f = hus(); assert.equal(fyldDobbelt(f.g, f.W, f.H), null, "fyldte vægge røres ikke");
+  const tomt = new Uint8Array(400 * 300).fill(255); for (let y = 40; y < 260; y += 12) for (let x = 40; x < 360; x++) tomt[y * 400 + x] = 60;   // en linjeret side
+  assert.ok(!(roomsFromPixels(tomt, 400, 300)?.regions.length >= 3), "linjeret papir er ikke et hus");
+});

@@ -706,7 +706,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     } else if (tool === "item") {
       box.innerHTML = `<div class="pe-panel"><button type="button" class="pe-x" data-close aria-label="Luk">✕</button><div class="row"><b class="grow">Møbler og inventar</b><button class="btn sub sm" data-p="auto" type="button">Møblér automatisk</button></div>
         ${(get()._loft ? ["Tagetage", ...IT.KATEGORIER.filter((k) => k !== "Tagetage")] : IT.KATEGORIER.filter((k) => k !== "Tagetage")).map((k) => `<div class="pe-sub">${k}</div><div class="pe-palette">${Object.entries(IT.CATALOG).filter(([, c]) => c.kat === k).map(([key, c]) => `<button type="button" class="pe-pal ${placeType === key ? "on" : ""}" data-pal="${key}"><svg viewBox="${-c.w / 2 - 80} ${-c.d / 2 - 80} ${c.w + 160} ${c.d + 160}" aria-hidden="true">${IT.symbolSVG({ id: "p", type: key, x: 0, y: 0, w: c.w, d: c.d, rot: 0 }, { sw: Math.max(c.w, c.d) / 40, cls: "pal-sym" })}</svg><span>${esc(c.navn)}</span></button>`).join("")}</div>`).join("")}</div>`;
-      box.querySelector("[data-p=auto]").onclick = () => commit((mm) => IT.autoFurnish(mm, detectRooms(mm)), "Møbleret – træk møblerne på plads");
+      box.querySelector("[data-p=auto]").onclick = () => get()._loft ? commit((mm) => IT.autoFurnish(mm, detectRooms(mm)), "Møbleret – træk møblerne på plads") : import("./indret-auto.js").then((A) => commit((mm) => { const R = FIN.roomsOf(mm); return A.indretHus(mm, { behold: R.filter((r) => A.egneI(mm, r)).map((r) => r.name) }).m; }, "Møbleret. Træk møblerne på plads, eller skift dem under Design → Indretning"));
       box.querySelectorAll("[data-pal]").forEach((b) => {
         b.onclick = () => { placeType = b.dataset.pal; setPrompt(`${IT.CATALOG[placeType].navn}: tryk i planen for at placere (R drejer, Esc stopper)`); draw(); };
         b.addEventListener("pointerdown", (ev) => palDrag(ev, b.dataset.pal));
@@ -1150,7 +1150,8 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     draw(); clearTimeout(settle);
     settle = setTimeout(() => {
       const r = svg.getBoundingClientRect(); if (!r.width || !host.isConnected) return;
-      if (fitted && (Math.abs(r.width - fitted[0]) > 8 || Math.abs(r.height - fitted[1]) > 8)) { fit(); draw(); }
+      const v = svg.viewBox.baseVal, skaev = !fitted && v?.height && Math.abs(r.width / r.height - v.width / v.height) > 0.05;   // drejet, før den første måling nåede at falde til ro
+      if (skaev || (fitted && (Math.abs(r.width - fitted[0]) > 8 || Math.abs(r.height - fitted[1]) > 8))) { fit(); draw(); }
       fitted = [r.width, r.height];
     }, 140);
   }).observe(svg);
