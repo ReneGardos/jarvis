@@ -347,8 +347,11 @@ async def _mail_inbox(ctx: ToolContext, a: dict):
     items = [{**m, "uid": f"{m['source']}|{m['uid']}"} for m in res["messages"]]
     skipped = 0
     if str(a.get("important", "")).lower() in ("true", "1", "ja"):
-        keep = [m for m in items if not is_automated(m)]
-        skipped, items = len(items) - len(keep), sorted(keep, key=lambda m: not m.get("unread"))
+        from app.services import mail_triage as T
+        b = T.triage(res["messages"])     # samme mail-assistent som appens dashboard: kategori, grunde og næste skridt
+        skipped = len(b["items"]) - len(b["important"])
+        items = [{k: i[k] for k in ("uid", "from", "from_name", "subject", "snippet", "date", "unread", "cat_label", "reasons", "action", "amount", "due")}
+                 for i in b["important"]]
     wrapped, scan = wrap_untrusted(json.dumps(items, ensure_ascii=False, default=str), "indbakke")
     return {"mails": wrapped, "injection_warning": scan.suspicious, **({"automatiske_sorteret_fra": skipped} if skipped else {})}
 

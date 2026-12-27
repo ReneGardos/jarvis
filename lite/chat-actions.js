@@ -445,6 +445,17 @@ export async function runControl(a, deps) {
     case "mail_check": {
       const list = await api.mail.inbox(String(a.query || ""), !!a.unread);
       if (a.important === true || a.important === "true") {
+        // Mail-assistenten på serveren: kategori, grunde, beløb og frist for hver vigtig mail (samme som forsiden)
+        try {
+          const { loadBrief } = await import("./mail-brief.js");
+          const b = await loadBrief({ force: true });
+          if (b?.items) {
+            const imp = b.important || [];
+            return { ok: true, mails: imp.slice(0, 8).map((i) => ({ ...i, snippet: [i.ai || (i.reasons || []).join(" · "), i.snippet].filter(Boolean).join(" — ") })),
+              text: b.headline,
+              lead: `${b.headline}\n` + imp.slice(0, 8).map((i) => `${i.from_name}: ${i.subject} [${i.cat_label}; ${(i.reasons || []).join(", ")}${i.amount ? `; ${Math.round(i.amount)} kr.` : ""}${i.due ? `; frist ${i.due}` : ""}] uid=${i.uid}`).join("\n") };
+          }
+        } catch {}
         const imp = importantMails(list), auto = list.length - imp.length;
         return { ok: true, mails: imp.slice(0, 8),
           text: imp.length ? `${imp.length} vigtige${auto ? ` (${auto} automatiske sorteret fra: notifikationer, nyhedsbreve)` : ""}`
@@ -787,7 +798,7 @@ export function ctlNote(actions = [], ctl = {}, max = 700) {
 /** HTML for et resultat (mails som knapper til svar-assistenten). */
 export function resultHtml(r) {
   if (!r) return "";
-  const mails = (r.mails || []).map((m) => `<button class="mail-mini" data-mail="${esc(m.uid)}" type="button"><b>${esc(m.from_name || m.from)}</b> · ${esc(m.subject)}</button>`).join("");
+  const mails = (r.mails || []).map((m) => `<button class="mail-mini ${m.cat ? `c-${esc(m.cat)}` : ""}" data-mail="${esc(m.uid)}" type="button"><b>${esc(m.from_name || m.from)}</b> · ${esc(m.subject)}${m.cat_label ? `<small class="mail-mini-why">${esc(m.ai ? "✦ " + m.ai : [m.cat_label, ...(m.reasons || [])].slice(0, 3).join(" · "))}</small>` : ""}</button>`).join("");
   let plan = "";
   if (r.plan) {
     try {

@@ -21,7 +21,8 @@ const kl = (t) => { const m = /^(\d{1,2})[:.](\d{2})/.exec(String(t || "")); ret
 export const KINDS = { opgave: "Opgaver", kalender: "Kalender", mail: "Mail", besoeg: "Vagter", faktura: "Fakturaer", regning: "Regninger", tilbud: "Tilbud", lead: "Leads", agent: "Agenter", alarm: "Kursalarmer", maal: "Mål" };
 
 /**
- * Hele dagen. s = appens tilstand, srv = { events, mails, approvals } fra serveren (valgfri).
+ * Hele dagen. s = appens tilstand, srv = { events, mails, mailItems, approvals } fra serveren (valgfri).
+ * mailItems = mail-assistentens vigtige mails (mail-brief.js dayItems) – erstatter den simple "kendt afsender"-regel.
  * → { nu: [...], frem: [...], klaret: [titler], skjult: antal, mindre: [typer] }. Ren funktion.
  */
 export function buildDay(s, now = new Date(), srv = {}) {
@@ -69,7 +70,11 @@ export function buildDay(s, now = new Date(), srv = {}) {
       add("kalender", `${e.id || e.title}:${g.key}`, n === 0 ? (e.now ? 95 : e.allDay ? 58 : 84) : snart ? 84 : 41 - n, e.title || "Aftale", [e.now ? "Lige nu" : n === 0 ? (e.allDay ? "Hele dagen" : `I dag kl. ${e.time}`) : `${g.label}${e.allDay ? "" : ` kl. ${e.time}`}`, e.location].filter(Boolean).join(" · "), e.account ? `Kalender: ${e.account}` : "Din kalender", { label: "Se kalenderen", go: "indbakke" }, { rolig: !e.now }); } }
 
   const kendt = new Map([...(b.customers || []).map((c) => [c.email || c.mail, c.navn]), ...(s.settings?.leads?.list || []).map((l) => [l.email || l.mail, l.navn])].filter(([m]) => m).map(([m, v]) => [String(m).toLowerCase(), v]));
-  for (const m of (srv.mails || []).filter((x) => x.unread)) { const k = kendt.get(String(m.from || "").toLowerCase()); if (k) add("mail", m.uid || m.subject, 83, `${k} har skrevet`, m.subject || "Uden emne", `Ulæst mail fra ${m.from}`, { label: "Læs mailen", go: "indbakke" }, { rolig: true }); }
+  if (Array.isArray(srv.mailItems)) {
+    // Mail-assistenten har allerede gået alle konti igennem (svar, regninger, frister, sikkerhed, kunder)
+    for (const x of srv.mailItems) add("mail", x.key, x.score, x.title, x.sub, x.why,
+      { label: x.act === "reply" ? "Svar" : x.act === "bill" ? "Se regningen" : "Læs mailen", go: "mail", mail: x.key, do: x.act }, { rolig: x.score < 75 });
+  } else for (const m of (srv.mails || []).filter((x) => x.unread)) { const k = kendt.get(String(m.from || "").toLowerCase()); if (k) add("mail", m.uid || m.subject, 83, `${k} har skrevet`, m.subject || "Uden emne", `Ulæst mail fra ${m.from}`, { label: "Læs mailen", go: "indbakke" }, { rolig: true }); }
 
   for (const c of (s.settings?.customWidgets || []).filter((x) => x.kind === "lib" && x.type === "goal")) {
     const g = goalProgress(s, c.cfg || {}, now); if (g.value >= g.target || g.onTrack) continue;

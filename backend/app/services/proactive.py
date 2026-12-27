@@ -53,7 +53,7 @@ async def run_for_user(uid: int, now: datetime) -> dict:
             return out
         u = await db.get(User, uid)
         prefs = dict(u.preferences or {})
-        docs = await _docs(db, "tasks", "business.jobs", "business.invoices", "bills", "alerts", "invest")
+        docs = await _docs(db, "tasks", "business.jobs", "business.invoices", "bills", "alerts", "invest", "business.customers", "contacts")
         tasks = docs.get("tasks", [])
         # Påmindelser
         if prefs.get("push_reminders", True):
@@ -125,6 +125,24 @@ async def run_for_user(uid: int, now: datetime) -> dict:
                 already.add(r["key"])
                 out["reminders"] += 1
             prefs["pushed_events"] = list(already)[-MAX_PUSHED:]
+        # Mail-assistenten: nye, vigtige mails fra alle konti (kræver svar, regninger, sikkerhed …)
+        mail_brief = None
+        if prefs.get("push_mail", prefs.get("push_reminders", True)):   # følger "Påmindelser" i appen
+            try:
+                from app.services import hub, mail_triage
+                res = await hub.inbox(db, uid, limit=25, unread=True)
+                if res["accounts"]:
+                    me = {str(a.get("account") or "").lower() for a in res["accounts"]}
+                    mail_brief = mail_triage.triage(res["messages"], now, me=me,
+                                                    known=mail_triage.known_contacts(docs.get("business.customers", []), docs.get("contacts", [])))
+                    already = set(prefs.get("pushed_mails", []))
+                    for r in mail_triage.mail_alerts(mail_brief, already, now):
+                        await webpush.send_to_user(db, r["title"], r["body"], r["url"], tag=f"mail-{r['key']}"[:60])
+                        already.add(r["key"])
+                        out["reminders"] += 1
+                    prefs["pushed_mails"] = list(already)[-MAX_PUSHED:]
+            except Exception as e:  # noqa: BLE001 – en mailkonto, der ikke svarer, må ikke stoppe de andre påmindelser
+                log.info("Mail kunne ikke gennemgås for bruger %s: %s", uid, e)
         # Morgenbrief én gang om dagen
         local = now.astimezone(ZoneInfo(get_settings().timezone))
         if prefs.get("push_brief", True) and local.hour >= BRIEF_HOUR and prefs.get("last_brief") != local.date().isoformat():
@@ -136,6 +154,9 @@ async def run_for_user(uid: int, now: datetime) -> dict:
                     pass
             text = brief_text(tasks, docs.get("business.jobs", []), docs.get("business.invoices", []), now,
                               events=events, bills=docs.get("bills", []))
+            if mail_brief and (mail_brief["needs_reply"] or mail_brief["bills"]):
+                mail_line = mail_brief["headline"].split(" – ")[0]
+                text = f"{text.rstrip('.')}. Mail: {mail_line}." if text else f"Mail: {mail_line}."
             prefs["last_brief"] = local.date().isoformat()
             if text:
                 await webpush.send_to_user(db, "Godmorgen", text, "/jarvis/", tag="brief")
