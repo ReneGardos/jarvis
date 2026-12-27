@@ -150,7 +150,7 @@ test("opdigtede citater bliver til almindelig tekst, ægte med kilde bliver stå
 test("lån regnes i appen, ikke af AI'en", () => {
   assert.deepEqual(beloeb("en varevogn til 250.000 kr. eller 1,5 mio kr"), [250000, 1500000]); assert.deepEqual(beloeb("vi er 2 mand i 2026"), []);
   assert.equal(Math.round(ydelse(250000, 5, 5)), 4718); assert.equal(ydelse(60000, 0, 5), 1000);
-  const r = regnestykke("Skal jeg låne penge til en ny varevogn til 250.000 kr.?"); assert.match(r, /4\.718 kr\. om måneden/); assert.match(r, /4\.167 kr\. om måneden/);
+  const r = regnestykke("Skal jeg låne penge til en ny varevogn til 250.000 kr.?"); assert.match(r, /4\.718 kr\. om måneden/); assert.match(r, /mindst ca\. 4\.718-5\.069 kr\. ekstra om måneden/);
   assert.equal(regnestykke("En varevogn koster 250.000 kr."), "");
 });
 

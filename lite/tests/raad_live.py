@@ -18,6 +18,9 @@ SAMTALER = [
     ["Hvordan kan jeg lære min søn at tro på sig selv?"],
 ]
 
+KUN = os.environ.get("KUN", "")                 # prøv kun samtaler, hvor første spørgsmål rummer dette
+if KUN: SAMTALER = [s for s in SAMTALER if any(k in s[0] for k in KUN.split("|"))]
+
 class Stille(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 

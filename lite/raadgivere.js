@@ -162,8 +162,8 @@ export const ydelse = (laan, rente, aar) => { const r = rente / 100 / 12, n = aa
 /** Et lån på et beløb → færdige regnestykker, som svaret må bruge. */
 export function regnestykke(text) {
   const b = beloeb(text)[0]; if (!b || !/(?<!\p{L})(?:lån\p{L}*|finansier\p{L}*|kredit|afbetaling)/iu.test(String(text))) return "";
-  const x = [5, 8].map((r) => { const y = ydelse(b, r, 5); return `${r} % i rente over 5 år: ca. ${kr(y)} kr. om måneden, i alt ca. ${kr(y * 60 - b)} kr. i renter`; });
-  return `Regnet ud af appen (eksempler, før gebyrer og skat; den rigtige rente kender du ikke): Lån på ${kr(b)} kr. ${x.join(". ")}. Mister tingen hele sin værdi på 5 år, er det ca. ${kr(b / 60)} kr. om måneden.`;
+  const y = (r) => ydelse(b, r, 5), x = [5, 8].map((r) => `ved ${r} % i rente ca. ${kr(y(r))} kr. om måneden og ca. ${kr(y(r) * 60 - b)} kr. i renter i alt`);
+  return `Regnet ud af appen: Lån på ${kr(b)} kr. over 5 år koster ${x.join(", og ")} (før gebyrer og skat; den rigtige rente er ukendt). Købet skal altså give mindst ca. ${kr(y(5))}-${kr(y(8))} kr. ekstra om måneden, efter at brændstof, forsikring og løn er betalt, før det går i nul. Brug netop de tal, og læg ikke værditab oveni: ydelsen betaler allerede for tingen.`;
 }
 
 const LAENGDE = { navn: 170, raad: 230, videre: 110, med: 70, auto: 140 };
