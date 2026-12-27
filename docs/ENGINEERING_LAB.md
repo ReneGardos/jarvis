@@ -167,3 +167,18 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 - `Nav.uden(f)` skifter side bagved uden at lave et trin (chatten ved siden af et univers).
 - Et nyt rum: kald `Nav.saetRum(k, { giver, op })`, meld steder med `her`, og lav `visSted(s)`, der åbner et sted igen.
 - Test: `nav.test.js` og `navigator_ui.py` (telefon, iPad, computer). Ikke prøvet på rigtig iPhone.
+
+## Overblik, belastning og levende byggeri (v489)
+- `lab-indsigt.js`: `balance(s)` (tyngdepunkt mod omridset af det, der rører gulvet), `maalere`, `indsigter` (sorteret efter alvor) og `lastFarve`. Alt er regnet; ingen AI.
+- `udnytVed` i `lab-stress.js` giver udnyttelsen ved f gange lasten. `view.belast` farver delene, `view.ind` lader dem falde på plads.
+- `konstruer` kalder `deps.delvis(model)` undervejs. En fejl dér stopper ikke byggeriet.
+
+## Fremstilling (v489)
+- `lab-cam.js` er rene funktioner: `metode(del)`, `raad(del)`, `program(del, valg)`, `proevekoer(P)`, `lavProgram` (program + prøvekørsel, siger nej ved mere end 0,05 mm for dybt eller et hurtigt træk nede i emnet) og `gkode(P)`. `lab-cam-ui.js` er siden og 3D-prøvekørslen. Regnes i `lab-arbejder.js` (`slags: "cam"`).
+- **Banen** er kurver, hvor afstanden til materialet er præcis fræserens radius + 0,006 mm. Afstanden regnes på de rigtige linjer og buer (`naer`); gitteret bruges kun til at finde kurverne. En kurve, der løber ud af gitteret, er åben og må ikke lukkes med en streg.
+- **Rækkefølge:** lommer oppefra og ned, bor, store huller, og til sidst skæres delen fri. Der dykkes skråt langs banen, aldrig lige ned med en pindfræser.
+- **Nulpunkt:** delens nederste venstre hjørne, Z0 på toppen.
+- `SKAER` er forsigtige startværdier uden kilde. Det står på siden. Skriv ikke, at de er fra en norm.
+- **Afvises med en grund:** begge sider, skrå flader over 3 mm, over 60 mm høj, over 1.200 mm, tandhjul.
+- **Mangler:** 3-akset overfladebane, to opspændinger, tværhuller, drejebænk, fræsning med G2/G3, spændejern i prøvekørslen. Koden er ikke prøvet på en rigtig maskine.
+- Test: `labcam.test.js` (læser G-koden igen) og `fremstil_ui.py`.

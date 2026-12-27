@@ -11,6 +11,8 @@ const et = (dele, q) => { const r = regnAlle(dele, [q]).regn[0]; return r && Num
 const loft = 20;
 /** Hvor mange gange kan lasten vokse, før kravet ikke er opfyldt? (0,5 = den holder kun til det halve) */
 export function taaler(dele, q) { const u = (f) => et(dele, gang(q, f))?.udnyt ?? null; if (u(1) == null) return null; if (u(loft) <= 1) return loft; let a = 0, b = loft; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (u(m) <= 1) a = m; else b = m; } return a; }
+/** Udnyttelsen (1 = grænsen), når lasten er f gange så stor. */
+export const udnytVed = (dele, q, f) => et(dele, gang(q, f))?.udnyt ?? null;
 /** Prøver, tingen ikke er tegnet efter: mere last, last fra siden og dobbelt så lang levetid. */
 function proever(dele, q) {
   const P = [["25 % mere last", gang(q, 1.25), 1]];
