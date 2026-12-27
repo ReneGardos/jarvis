@@ -1,5 +1,12 @@
 # Changelog
 
+## App v483 – Jarvis Labs: levende, med belastningsprøve og nyt design
+- **Belast den i 3D:** træk i skyderen, eller tryk afspil. Lasten vokser, delene går fra grøn til rød, og Labs viser, hvilken del der giver efter først. Farverne følger de samme beregninger som prøvestanden.
+- **Se den blive bygget:** modellen samler sig i 3D, mens Jarvis arbejder, modul for modul.
+- **Jarvis ser:** hver konstruktion har et overblik med tal og det vigtigste først: for svage dele, dele der ikke passer, om den vælter, om den er for tung at løfte, og om den er stærkere end nødvendigt. De fleste kan løses med ét tryk.
+- **Vælter den?** Labs regner ud, hvor langt den kan vippes, og hvor stort et skub øverst den tåler, når den står frit på et gulv.
+- **Nyt design:** forsiden begynder med "Hvad skal vi bygge?", dine projekter ligger højere oppe, 3D fylder mere på telefonen, og den lange Viden-side er delt op i grupper.
+
 ## App v482 – Rettelser, der ikke forsvinder, huller i styrken og V-motorer
 - **Synkronisering:** rettede du noget, lige mens appen hentede eller sendte ændringer til en anden enhed, kunne rettelsen forsvinde. Nu lægges den oven på det hentede og sendes med det samme bagefter. Gælder alle lister i Jarvis.
 - **Labs, V-motor og boxer:** udstødningen kan bygges til to rækker med 2, 4, 6 eller 8 cylindre: en manifold på hver side og et Y-stykke, der samler dem. Skriv "udstødning til en V8 på 5,0 l", eller nævn bilen, så aflæser Jarvis motorformen i kilderne.

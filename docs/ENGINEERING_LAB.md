@@ -158,3 +158,8 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 
 ## Huller i beregningerne (v482)
 `hulSvaek` i `lab-ingenioer.js` finder det snit, hvor der er boret mest væk, og regner modstanden der, som om hullet sad, hvor delen er hårdest belastet. Gælder `kasse` og `plade` uden godstykkelse. Nedbøjningen regnes med hele tværsnittet. Spidsspændingen ved hulkanten er ikke med; den ses i 3D-styrke.
+
+## Overblik, belastning og levende byggeri (v483)
+- `lab-indsigt.js`: `balance(s)` (tyngdepunkt mod omridset af det, der rører gulvet), `maalere`, `indsigter` (sorteret efter alvor) og `lastFarve`. Alt er regnet; ingen AI.
+- `udnytVed` i `lab-stress.js` giver udnyttelsen ved f gange lasten. `view.belast` farver delene, `view.ind` lader dem falde på plads.
+- `konstruer` kalder `deps.delvis(model)` undervejs. En fejl dér stopper ikke byggeriet.
