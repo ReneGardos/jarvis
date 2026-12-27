@@ -95,7 +95,7 @@ def test_decide():
 def test_replies_and_followup():
     assert J.classify_reply("Invitation til samtale", "") == "samtale"
     assert J.classify_reply("Din ansøgning", "Vi har desværre valgt en anden kandidat") == "afslag"
-    assert J.classify_reply("Tak for din ansøgning", "Vi vender tilbage") == "svar"
+    assert J.classify_reply("Tak for din ansøgning", "Vi vender tilbage") == "kvittering"
     e = {"status": "sendt", "email": "job@coop.dk", "dato": "2027-01-04", "frist": ""}
     assert not J.followup_due(e, S, date(2027, 1, 8))
     assert J.followup_due(e, S, date(2027, 1, 14))
@@ -129,6 +129,8 @@ def fake_tools(calls, letter=LETTER, cv="# Profil\nLagermedarbejder med truckcer
         calls.append(sys[:40])
         if "analyserer" in sys:
             return json.dumps(ANALYSE)
+        if "faktatjekker" in sys:
+            return json.dumps({"ansoegning": [], "cv": []})
         if "retter din egen" in sys:
             return json.dumps({"emne": "Ansøgning: Lagermedarbejder", "ansoegning": LETTER})
         return json.dumps({"emne": "Ansøgning: Lagermedarbejder – Mette Jensen", "ansoegning": letter, "cv": cv})
@@ -152,7 +154,7 @@ def test_write_application_chain():
     assert r["email"] == "job@coop.dk" and r["kontaktperson"] == "Lone Holm" and r["match"] == 88
     assert r["cvTekst"].startswith("# Profil") and r["noter"]["hjemmeside"] == "https://coop.dk/om"
     assert not r["opdigtet"] and r["noter"]["kvalitet"] >= 80
-    assert len(calls) == 2, calls          # god nok første gang → ingen omskrivning
+    assert len(calls) == 3, calls          # analyse, skriv, faktakontrol – god nok første gang → ingen omskrivning
 
 
 def test_write_application_revises_and_drops_invented_cv():
@@ -160,7 +162,7 @@ def test_write_application_revises_and_drops_invented_cv():
     bad = "Hej\n\nJeg er en stresstærk teamplayer. " * 4
     page, r = asyncio.run(J.write_application(fake_tools(calls, letter=bad, cv="# Profil\n15 års erfaring"), S,
                                               {"url": "https://www.jobindex.dk/jobannonce/1/lager"}, "job", datetime(2027, 1, 12, 8, tzinfo=timezone.utc)))
-    assert len(calls) == 3 and r["noter"]["rettet"] is True and r["tekst"] == LETTER
+    assert len(calls) == 5 and r["noter"]["rettet"] is True and r["tekst"] == LETTER
     assert r["cvTekst"] == ""                # det tilpassede CV fandt på "15 års" → originalen bruges
 
 
@@ -295,6 +297,8 @@ def test_asked_facts_reach_letter_and_unblock_decide():
         sys = messages[0]["content"]
         if "analyserer" in sys:
             return json.dumps(analyse)
+        if "faktatjekker" in sys:
+            return json.dumps({"ansoegning": [], "cv": []})
         if "skriver for" in sys:
             seen["user"] = messages[1]["content"]
         return json.dumps({"emne": "Ansøgning", "ansoegning": letter, "cv": ""})
@@ -348,3 +352,171 @@ def test_cv_from_files():
     assert n["email"] == "mette@mail.dk" and n["tlf"] == "12345678" and n["linkedin"] == "" and "010190-1234" not in n["cv"]
     assert n["stillinger"] == ["Lagermedarbejder", "Truckfører"] and n["koerekort"] == "B"
     assert J.normalize_cv({"email": "fake@x.dk", "tlf": "99999999"}, text)["email"] == ""
+
+
+# ---------------------------------------------------------------- runde 5: aldrig to gange, aldrig uden belæg
+def test_receipts_are_not_interviews():
+    c = J.classify_reply
+    assert c("Tak for din ansøgning", "Vi har modtaget din ansøgning. Vi indkalder løbende til samtaler.") == "kvittering"
+    assert c("Autosvar", "Tak for din ansøgning. Hvis vi inviterer dig til samtale, hører du fra os. Vi kan desværre ikke svare alle.") == "kvittering"
+    assert c("Tak for din ansøgning", "Vi vil gerne invitere dig til samtale torsdag kl. 10.") == "samtale"
+    assert c("Spørgsmål", "Vi er meget imødekommende. Har du kørekort?") == "svar"
+    assert c("Re: ansøgning", "Vi er desværre gået videre med andre kandidater") == "afslag"
+    assert c("Your application", "We have received your application.") == "kvittering"
+
+
+def test_match_replies_one_mail_one_application():
+    now = datetime(2027, 1, 20, 12, tzinfo=timezone.utc)
+    a = {"id": "a", "titel": "Lagermedarbejder", "email": "job@coop.dk", "sentAt": "2027-01-10T08:00:00+00:00", "status": "sendt"}
+    b = {"id": "b", "titel": "Chauffør", "email": "job@coop.dk", "sentAt": "2027-01-12T08:00:00+00:00", "status": "sendt"}
+    m = lambda subj, d, sn="": {"from": "hr@coop.dk", "subject": subj, "snippet": sn, "date": d, "source": "main", "uid": "1"}  # noqa: E731
+    out = J.match_replies([a, b], [m("Lagermedarbejder: invitation til samtale", "2027-01-15T08:00:00+00:00")], now)
+    assert [(x["id"], x["status"]) for x in out] == [("a", "samtale")]
+    out = J.match_replies([a], [m("Kvittering", "2027-01-10T09:00:00+00:00", "Vi har modtaget din ansøgning")], now)
+    assert out[0]["status"] == "sendt" and out[0]["kvittering"]
+    assert "hvor langt" in J.followup_body(S, {**a, **out[0], "dato": "2027-01-10"})
+    assert J.match_replies([a], [m("Gammel mail", "2027-01-01T09:00:00+00:00"), m("Uden dato", "")], now) == []
+
+
+def test_unsupported_years_ignores_the_postings_own_demand():
+    assert J.unsupported_years("Jeg har 8 års erfaring med lager.", CV) == ["8 år"]
+    assert J.unsupported_years("Jeg har otte års erfaring.", CV) == ["8 år"]
+    assert J.unsupported_years("Jeg har fem års erfaring. Virksomheden har 50 års erfaring.", CV) == []
+    assert J.unsupported_years("Jeg har 5 års erfaring.", "2019-2024 Lagermedarbejder, PostNord") == []
+
+
+def chain(checks, letter=LETTER):
+    base, seq = fake_tools([], letter=letter), list(checks)
+
+    async def llm(messages, tier, json_mode):
+        if "faktatjekker" in messages[0]["content"]:
+            c = seq.pop(0)
+            if c is None:
+                raise RuntimeError("AI nede")
+            return json.dumps(c)
+        return await base.llm(messages, tier, json_mode)
+    return asyncio.run(J.write_application(J.Tools(llm, base.search, base.page), S, {"url": "https://www.jobindex.dk/jobannonce/1/lager"},
+                                           "job", datetime(2027, 1, 12, 8, tzinfo=timezone.utc)))[1]
+
+
+def test_fact_check_gates_automatic_sending():
+    go = lambda r: J.decide(S, r, mail_ok=True, left=1, today="2027-01-12")[0]  # noqa: E731
+    ok, bad = {"ansoegning": [], "cv": []}, {"ansoegning": ["har været teamleder"], "cv": []}
+    assert go(chain([ok])) == "send"
+    r = chain([bad, ok])                                         # rettet og kontrolleret igen
+    assert r["noter"]["rettet"] and go(r) == "send"
+    r = chain([bad, bad])                                        # stadig uden belæg → brugeren
+    assert go(r) == "kraever" and "teamleder" in J.decide(S, r, mail_ok=True, left=1, today="2027-01-12")[1]
+    r = chain([None])                                            # kontrollen svarede ikke → aldrig automatisk, og originalt CV
+    assert r["uverificeret"] and r["cvTekst"] == "" and go(r) == "klar"
+    assert chain([{"ansoegning": [], "cv": ["Truckmekaniker"]}])["cvTekst"] == ""
+
+
+def test_bad_match_costs_one_call_and_is_not_retried_daily():
+    calls = []
+    s = {**S, "minMatch": 95, "uopfordret": False}
+    out = asyncio.run(J.find_and_write(None, 1, s, [], antal=1, tools=fake_tools(calls), now=dk(2027, 1, 12, 9), mail_ok=True, auto_ok=True))
+    assert len(calls) == 1 and out[0]["status"] == "sprunget" and "88/100" in out[0]["grund"]
+    src = [{"url": out[0]["url"], "title": "Lager"}]
+    assert J.candidates(src, S, out) == [] and len(J.candidates(src, S, [{**out[0], "at": J.now_ms() - 40 * 86400000}])) == 1
+    fail = {"id": "f", "status": "kraever", "url": out[0]["url"], "tekst": ""}
+    assert len(J.candidates(src, S, [fail])) == 1                # AI'en svarede ikke → må prøves igen
+    data, _ = J.merge_log([fail], [{"id": "n", "url": out[0]["url"], "status": "planlagt", "tekst": "x"}], 1)
+    assert [x["id"] for x in data] == ["n"]
+
+
+def test_portal_address_and_bad_deadline():
+    r = {"tekst": "x" * 400, "email": "support@jobindex.dk", "via": "email", "match": 80, "skalBruge": []}
+    assert J.decide(S, r, mail_ok=True, left=1, today="2027-01-12")[0] == "kraever"
+    assert J.normalize_facts({"frist": "2027-02-31"}, {"text": ""})["frist"] == ""
+
+
+def test_user_wins_when_they_changed_it_meanwhile():
+    stopped = {"id": "a", "status": "klar", "updatedAt": 200, "grund": "Stoppet af dig"}
+    assert J.merge_entry(stopped, {"id": "a", "status": "planlagt", "updatedAt": 100, "forberedelse": "x"}) == {**stopped, "forberedelse": "x"}
+
+
+def test_too_late_today():
+    e = {"frist": ""}
+    assert not J.too_late_today(S, e, dk(2027, 1, 12, 9)) and J.too_late_today(S, e, dk(2027, 1, 12, 21)) and J.too_late_today(S, e, dk(2027, 1, 10, 9))
+    assert not J.too_late_today(S, {"frist": "2027-01-12"}, dk(2027, 1, 12, 21))
+
+
+class FakeDb:
+    async def rollback(self):
+        pass
+
+
+def beat(monkeypatch, log, s, now, *, send=None, state=None, tools=None, times=1):
+    """Kør hele hjerteslaget mod en log i hukommelsen."""
+    box, st, sent = {"log": [dict(x) for x in log]}, {"svar_tjek": now.isoformat(), **(state or {})}, []
+
+    class D:
+        rev = 1
+
+        @property
+        def data(self):
+            return box["log"]
+
+    async def locked(db):
+        return D()
+
+    async def store(db, d, data):
+        box["log"] = json.loads(json.dumps(data))
+
+    async def agent_state(db, uid, change=None):
+        if change:
+            change(st)
+        return dict(st)
+
+    async def load(db, *n):
+        return {"jobsoeg": [{"id": "jobsoeg", **s}], "ansog": box["log"]}
+
+    async def yes(db, uid):
+        return True
+
+    async def nothing(*a, **k):
+        return None
+
+    async def fake_send(db, uid, s_, e, files, basis="standing:jobs"):
+        assert next(x for x in box["log"] if x["id"] == e["id"])["status"] == "sender", "skal være gemt som reserveret, før mailen går"
+        sent.append(e["id"])
+        if send:
+            raise send
+        return {**e, "status": "sendt", "dato": J.dk_date(now), "sentAt": now.isoformat(), "sendAt": ""}
+    for k, v in {"_locked_log": locked, "_store": store, "agent_state": agent_state, "load": load, "_auto_ok": yes, "_mail_ok": yes,
+                 "_push": nothing, "send_one": fake_send}.items():
+        monkeypatch.setattr(J, k, v)
+    for i in range(times):
+        asyncio.run(J._beat(FakeDb(), 1, now + timedelta(minutes=30 * i), 60, tools))
+    return box["log"], sent, st
+
+
+PLAN = {"id": "p", "status": "planlagt", "email": "job@coop.dk", "titel": "Lager", "tekst": "x" * 300, "sendAt": "2027-01-12T07:00:00+00:00"}
+
+
+def test_beat_sends_once_and_never_after_an_unsure_failure(monkeypatch):
+    now = dk(2027, 1, 12, 9)
+    log, sent, _ = beat(monkeypatch, [PLAN], S, now, times=2)
+    assert sent == ["p"] and log[0]["status"] == "sendt"
+    log, sent, _ = beat(monkeypatch, [PLAN], S, now, send=TimeoutError("net"), times=2)
+    assert sent == ["p"] and log[0]["status"] == "kraever" and "Sendt-mappen" in log[0]["grund"]
+    old = (now - timedelta(minutes=20)).isoformat()                # serveren stoppede midt i afsendelsen
+    log, sent, _ = beat(monkeypatch, [{**PLAN, "status": "sender", "claimedAt": old}], S, now)
+    assert sent == [] and log[0]["status"] == "kraever"
+    log, sent, _ = beat(monkeypatch, [PLAN], {**S, "auto": False}, now)
+    assert sent == [] and log[0]["status"] == "klar"
+    log, sent, _ = beat(monkeypatch, [PLAN], S, dk(2027, 1, 12, 22))    # morgenen blev misset → næste morgen
+    assert sent == [] and log[0]["status"] == "planlagt" and log[0]["sendAt"] > "2027-01-13"
+
+
+def test_beat_works_through_the_queue(monkeypatch):
+    s = {**S, "selvKoer": True, "uopfordret": False}
+    log, sent, st = beat(monkeypatch, [], s, dk(2027, 1, 12, 7), tools=fake_tools([]), times=3)
+    assert st["dag"]["lavet"] == 1 and st["dag"]["koe"] == [] and len(log) == 1 and log[0]["status"] in ("planlagt", "sendt")
+
+    async def dead(q):
+        return []
+    t = fake_tools([])
+    _, _, st = beat(monkeypatch, [], s, dk(2027, 1, 12, 7), tools=J.Tools(t.llm, dead, t.page), times=5)
+    assert st["dag"]["forsoeg"] == 3 and st["dag"]["koe"] is None

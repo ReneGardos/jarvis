@@ -15,6 +15,10 @@
 - **Dine fakta til opslagskrav:** lønforventning, kørekort, startdato og referencer. Beder et opslag om dem, skrives de med, og ansøgningen kan sendes i stedet for at vente på dig.
 - **Samtalen i kalenderen:** står dato og klokkeslæt i invitationen, lægger Jarvis samtalen i din kalender med forberedelsen.
 - **Frist-påmindelser** på telefonen for ansøgninger, der venter på dig, dagen før og på dagen.
+- **Aldrig to gange:** en ansøgning reserveres og gemmes, før mailen går. Ryger forbindelsen midt i, sendes den ikke igen – du får besked om at se i Sendt-mappen. Stop og Send nu afgøres af serveren.
+- **Faktakontrol af alle påstande, ikke kun tal:** et særskilt AI-kald holder ansøgning og CV op mod dine egne oplysninger. Står noget ikke i dit CV, rettes det – ellers venter ansøgningen på dig. Kan kontrollen ikke gennemføres, sendes der ikke automatisk.
+- **Kør selv arbejder hele dagen:** søger om morgenen og skriver derefter én ansøgning ad gangen op til dit antal. Dårlige match koster kun ét AI-kald og læses ikke igen de næste 30 dage.
+- **Autosvar tælles ikke som svar:** "tak for din ansøgning, vi indkalder løbende til samtaler" vises som kvittering, ikke som en samtale.
 
 ## App v483 – Universer: Forretning (business developer), Jarvis løser selv, nyt design uden emojis
 - **Nyt design:** alle emojis er skiftet ud med Jarvis' egne streg-ikoner i universets farve, så det ser ens ud på alle enheder.

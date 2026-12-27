@@ -5,7 +5,7 @@ from app.services import jobagent as J
 from test_tenant_api import client, run, users  # noqa: F401
 
 PROFILE = {"id": "jobsoeg", "stillinger": ["lager"], "cv": "Fem års erfaring fra PostNords lager med truckcertifikat B. " * 3,
-           "navn": "Mette Jensen", "email": "mette@mail.dk", "aktiv": True, "auto": True}
+           "navn": "Mette Jensen", "email": "mette@mail.dk", "aktiv": True, "auto": True, "tidspunkt": "straks"}
 
 
 def test_jobagent_tick_sends_due_and_send_now(users, monkeypatch):  # noqa: F811
@@ -41,12 +41,16 @@ def test_jobagent_tick_sends_due_and_send_now(users, monkeypatch):  # noqa: F811
             assert [x[0] for x in sent] == ["a1"] and sent[0][1] == "standing:jobs"
             data = (await c.get("/api/sync/ansog", headers=a)).json()
             by = {x["id"]: x for x in data["data"]}
-            assert by["a1"]["status"] == "sendt" and by["a2"]["status"] == "planlagt" and data["rev"] == 2
+            assert by["a1"]["status"] == "sendt" and by["a2"]["status"] == "planlagt" and data["rev"] == 3     # reserveret, sendt
             st = (await c.get("/api/jobagent/status", headers=a)).json()
             assert st["naeste"][0]["id"] == "a2" and st["auto_ok"] is True
             assert (await c.post("/api/jobagent/send", json={"id": "a3"}, headers=a)).status_code == 400
             r = await c.post("/api/jobagent/send", json={"id": "a3", "confirm": True}, headers=a)
             assert r.status_code == 200 and sent[-1] == ("a3", "user")
             assert (await c.post("/api/jobagent/send", json={"id": "a3", "confirm": True}, headers=a)).status_code == 409
+            r = (await c.post("/api/jobagent/stop", json={"id": "a2"}, headers=a)).json()
+            assert r["stoppet"] is True and r["entry"]["status"] == "klar"
+            assert (await c.post("/api/jobagent/stop", json={"id": "a1"}, headers=a)).json()["stoppet"] is False
+            assert (await c.get("/api/sync/ansog", headers=a)).json()["data"][1]["grund"].startswith("Stoppet")
             assert (await c.post("/api/jobagent/run", json={"settings": {"stillinger": []}}, headers=a)).status_code == 400
     run(scenario())

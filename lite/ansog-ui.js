@@ -2,7 +2,7 @@
 // CV og om Jarvis må sende selv – og ser alle ansøgninger (sendt, klar, kræver dig). Selve arbejdet sker i ansog-run.js.
 import { $, $$, esc, save, state, toast } from "./core.js";
 import * as A from "./ansog.js";
-import { cancelPlanned, entryMail, insight, interview, jobLog, jobSettings, jobTick, logHtml, mergeCv, readCv, recordSent, runAgent } from "./ansog-run.js";
+import { entryMail, insight, interview, jobLog, jobSettings, jobTick, logHtml, mergeCv, readCv, recordSent, runAgent, stopPlanned } from "./ansog-run.js";
 import { mail as srvMail, isConnected } from "./account.js";
 import { openComposer } from "./email-ui.js";
 
@@ -22,7 +22,7 @@ export function renderJob(mount) {
   const need = log.filter((x) => x.status === "kraever" || x.status === "klar");
   const plan = A.planned(log);
   const answers = log.filter((x) => ["samtale", "svar", "afslag"].includes(x.status)).slice(0, 20);
-  const rest = log.filter((x) => x.status === "sendt" || x.status === "sprunget").slice(0, 40);
+  const rest = log.filter((x) => x.status === "sendt" || x.status === "sender" || x.status === "sprunget").slice(0, 40);
   mount.innerHTML = `<h2>Jobsøgning</h2>
     <p class="muted">Jarvis finder stillinger og virksomheder, skriver en personlig ansøgning til hver og sender den med din mail – kun inden for det, du vælger her. Du kan også bare skrive i chatten, fx “find job som lagermedarbejder i Aarhus og søg dem”.</p>
     <div class="hq-kpis">
@@ -41,7 +41,7 @@ export function renderJob(mount) {
       ${toggle("jobAktiv", s.aktiv, "Jobagenten er aktiv", "Slå fra for at sætte al søgning på pause.")}
       ${toggle("jobAuto", s.auto, "Send uden at spørge", "Ansøgninger, der matcher, sendes med det samme. Slået fra: de lægges klar her, og du trykker Send.")}
       ${toggle("jobUopf", s.uopfordret, "Uopfordrede ansøgninger", "Må også skrive til virksomheder uden et opslået job.")}
-      ${toggle("jobSelv", s.selvKoer, "Kør selv hver hverdagsmorgen", "Jarvis søger, skriver og planlægger nye ansøgninger hver hverdag mellem 6 og 11 – også når appen er lukket.")}
+      ${toggle("jobSelv", s.selvKoer, "Kør selv hver hverdagsmorgen", "Jarvis søger om morgenen og skriver derefter én ansøgning ad gangen i løbet af dagen, højst dit antal pr. dag – også når appen er lukket.")}
       ${toggle("jobCvTilpas", s.tilpasCv, "Tilpas CV'et til hvert job", "Samme fakta – men profil, rækkefølge og nøgleord tilpasset opslaget. Finder den på noget, bruges dit originale CV.")}
       ${toggle("jobOpf", s.opfoelgning, "Følg op, hvis der ikke kommer svar", "Én venlig opfølgning efter det antal hverdage, du vælger (efter fristen). Svar i indbakken registreres selv.")}
       <label class="job-field">Hvornår skal ansøgningerne sendes? <small class="muted">Bedste = hverdagsmorgen, før fristen, straks ved løbende samtaler</small><select id="jobTid"><option value="bedst" ${s.tidspunkt === "bedst" ? "selected" : ""}>Bedste tidspunkt (anbefalet)</option><option value="straks" ${s.tidspunkt === "straks" ? "selected" : ""}>Med det samme</option></select></label>
@@ -177,7 +177,12 @@ function wire(mount) {
   $("#jobMarket", mount)?.addEventListener("click", () => document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: `Undersøg jobmarkedet for ${jobSettings().stillinger.join(", ") || "mit fag"} i Danmark.` })));
   // "Send nu": ansøgningen åbnes i den fælles mail-skriver med bilag – du ser den og trykker selv "Ja, send"
   $$("[data-send]", mount).forEach((b) => b.addEventListener("click", async () => {
-    const e = jobLog().find((x) => x.id === b.dataset.send); if (!e) return;
+    let e = jobLog().find((x) => x.id === b.dataset.send); if (!e) return;
+    if (e.status === "planlagt") {          // stop den først på serveren, så den ikke også sendes derfra
+      b.disabled = true;
+      try { const st = await stopPlanned(e.id); if (!st.stoppet) { toast("Den er allerede sendt eller ved at blive sendt"); return redraw(); } e = st.entry; }
+      catch (err) { toast(err.message || String(err), 6000); return redraw(); }
+    }
     const r = await openComposer({ ...entryMail(e), title: `Ansøgning til ${e.virksomhed || e.email}` });
     if (r) recordSent(e, r);
     redraw();
@@ -222,7 +227,12 @@ function wire(mount) {
     ev.target.dataset.done = "1";
     const r = await insight(); const el = $("#jobInsightBody", mount); if (el) el.innerHTML = `<p>${esc(r.text)}</p>${r.html}`;
   });
-  $$("[data-stop]", mount).forEach((b) => b.addEventListener("click", () => { cancelPlanned(b.dataset.stop); toast("Stoppet – den ligger under Venter på dig"); redraw(); }));
+  $$("[data-stop]", mount).forEach((b) => b.addEventListener("click", async () => {
+    b.disabled = true;
+    try { const st = await stopPlanned(b.dataset.stop); toast(st.stoppet ? "Stoppet – den ligger under Venter på dig" : "For sent – den er allerede sendt eller ved at blive sendt", 6000); }
+    catch (err) { toast(err.message || String(err), 6000); }
+    redraw();
+  }));
   status("");
   // Siden er åben: bed serveren sende det, der skal sendes nu, og tjekke svar (højst hvert 2. minut)
   if (Date.now() - tickedAt > 120000 && isConnected() && jobLog().some((x) => x.status === "planlagt" || x.status === "sendt")) {

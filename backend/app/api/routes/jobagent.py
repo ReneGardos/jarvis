@@ -39,6 +39,9 @@ async def _ctx(db: AsyncSession, raw: dict | None):
     return s, logl, J.files_from_docs(docs)
 
 
+BUSY = "Jobagenten arbejder allerede – vent et par minutter, så dukker resultatet op"
+
+
 @router.post("/run")
 async def run(body: RunIn, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     """Én tur: find, læs, analysér, skriv (+ tilpasset CV), tjek, planlæg/send. Højst ca. 4 minutter."""
@@ -50,8 +53,16 @@ async def run(body: RunIn, db: AsyncSession = Depends(get_db), user: User = Depe
         raise HTTPException(400, "Jobagenten er sat på pause under Jobsøgning")
     antal = max(1, min(body.antal or s["max"], s["max"]))
     meta: dict = {}
-    out = await J.find_and_write(db, user.id, s, logl, antal=antal, q=body.q, budget_s=230, files=files, meta=meta)
-    await J.save_entries(db, out)
+    token = await J.take_lease(db, user.id)
+    if not token:
+        raise HTTPException(409, BUSY)
+
+    async def keep(e):                      # gemmes løbende: stopper serveren undervejs, er det færdige der stadig
+        return (await J.save_entries(db, [e]))[0]
+    try:
+        out = await J.find_and_write(db, user.id, s, logl, antal=antal, q=body.q, budget_s=190, files=files, meta=meta, on_entry=keep)
+    finally:
+        await J.drop_lease(db, user.id, token)
     return {"entries": out, "forslag": meta.get("forslag", []), "hvorfor": meta.get("hvorfor", ""), "fundet": meta.get("fundet", 0),
             "laering": meta.get("laering", False)}
 
@@ -65,9 +76,15 @@ async def apply(body: ApplyIn, db: AsyncSession = Depends(get_db), user: User = 
     miss = [m for m in J.missing(s) if m != "stillinger"]
     if miss:
         raise HTTPException(400, f"Udfyld først {', '.join(miss)} under Jobsøgning")
-    e = await J.apply_url(db, user.id, s, logl, url, "uopfordret" if body.type == "uopfordret" else "job", files=files)
-    if e:
-        await J.save_entries(db, [e])
+    token = await J.take_lease(db, user.id)
+    if not token:
+        raise HTTPException(409, BUSY)
+    try:
+        e = await J.apply_url(db, user.id, s, logl, url, "uopfordret" if body.type == "uopfordret" else "job", files=files)
+        if e:
+            e = (await J.save_entries(db, [e]))[0]
+    finally:
+        await J.drop_lease(db, user.id, token)
     return {"entry": e}
 
 
@@ -87,15 +104,21 @@ async def send_now(body: IdIn, db: AsyncSession = Depends(get_db), user: User = 
     e = next((x for x in logl if str(x.get("id")) == body.id), None)
     if not e or not e.get("email"):
         raise HTTPException(404, "Ansøgningen findes ikke eller har ingen mailadresse")
-    if e.get("status") in J.SENT_LIKE:
-        raise HTTPException(409, "Den er allerede sendt")
-    from app.services.email_service import EmailError, EmailPermissionError
-    try:
-        done = await J.send_one(db, user.id, s, e, files, basis="user")
-    except (EmailError, EmailPermissionError) as ex:
-        raise HTTPException(400, str(ex)) from None
-    await J.save_entries(db, [done])
-    return {"entry": done}
+    mine = await J.claim(db, body.id, {"planlagt", "klar", "kraever"})
+    if not mine:
+        raise HTTPException(409, "Den er allerede sendt eller ved at blive sendt")
+    return {"entry": await J.deliver_claimed(db, user.id, s, mine, files, basis="user")}
+
+
+@router.post("/stop")
+async def stop(body: IdIn, db: AsyncSession = Depends(get_db)):
+    """Stop en planlagt ansøgning. Sker under lås: svaret siger, om den nåede at blive stoppet."""
+    e = await J.mutate(db, body.id, lambda x: {**x, "status": "klar", "sendAt": "", "grund": "Stoppet af dig – tryk Send, når du vil"}
+                       if x.get("status") == "planlagt" else None)
+    if e:
+        return {"stoppet": True, "entry": e}
+    _, logl, _ = await _ctx(db, None)
+    return {"stoppet": False, "entry": next((x for x in logl if str(x.get("id")) == body.id), None)}
 
 
 @router.post("/prep")
@@ -109,9 +132,7 @@ async def prep(body: IdIn, db: AsyncSession = Depends(get_db), user: User = Depe
         text = await J.prepare_interview(J._tools_for(db), s, e)
     except Exception as ex:  # noqa: BLE001
         raise HTTPException(502, f"AI'en svarede ikke: {str(ex)[:160]}") from None
-    e = {**e, "forberedelse": text}
-    await J.save_entries(db, [e])
-    return {"entry": e}
+    return {"entry": (await J.save_entries(db, [{**e, "forberedelse": text}]))[0]}
 
 
 @router.get("/indsigt")

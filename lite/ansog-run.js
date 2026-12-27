@@ -108,8 +108,9 @@ export function entryMail(entry) {
 
 /** Skriv resultatet af en afsendelse i loggen. */
 export function recordSent(entry, sent) {
-  if (sent?.draft) return addLog({ ...entry, status: "kraever", grund: "Ligger som kladde i din mail – tryk Send dér", kladde: sent.url || "", at: Date.now() });
-  return addLog({ ...entry, status: "sendt", grund: "", dato: A.today(), at: Date.now() });
+  if (sent?.draft) return addLog({ ...entry, status: "kraever", grund: "Ligger som kladde i din mail – tryk Send dér", kladde: sent.url || "", at: Date.now(), updatedAt: Date.now() });
+  // sentAt: så serveren kan genkende virksomhedens svar. updatedAt: så serveren ved, at du har ændret den
+  return addLog({ ...entry, status: "sendt", grund: "", dato: A.today(), at: Date.now(), sentAt: new Date().toISOString(), sendAt: "", updatedAt: Date.now() });
 }
 
 /** Send en færdig ansøgning (fra loggen eller lige skrevet). auto = jobagentens stående tilladelse (tjekkes af serveren). */
@@ -269,7 +270,7 @@ function thoughtsHtml(n = {}) {
   const li = (a) => a.map((x) => `<li>${esc(x)}</li>`).join("");
   return `<div class="job-think"><b>Sådan tænkte jeg</b>${n.vinkel ? `<p>${esc(n.vinkel)}</p>` : ""}
     ${n.styrker?.length ? `<p class="muted">Det, der matcher:</p><ul>${li(n.styrker)}</ul>` : ""}${n.mangler?.length ? `<p class="muted">Det, du ikke dækker:</p><ul>${li(n.mangler)}</ul>` : ""}
-    ${n.kvalitet != null ? `<p class="muted">Selvkontrol: ${esc(n.kvalitet)}/100${n.rettet ? " · rettet én gang" : ""}${n.hjemmeside ? ` · <a href="${esc(n.hjemmeside)}" target="_blank" rel="noopener">virksomhedens side</a> læst` : ""}</p>` : ""}
+    ${n.kvalitet != null ? `<p class="muted">Selvkontrol: ${esc(n.kvalitet)}/100${n.rettet ? " · rettet én gang" : ""}${n.fakta ? ` · påstande mod CV: ${esc({ ok: "alle har belæg", tjek: "se efter" }[n.fakta] || n.fakta)}` : ""}${n.hjemmeside ? ` · <a href="${esc(n.hjemmeside)}" target="_blank" rel="noopener">virksomhedens side</a> læst` : ""}</p>` : ""}
     ${n.tjek?.length ? `<p class="muted">Kunne stadig blive bedre: ${esc(n.tjek.join(" · "))}</p>` : ""}</div>`;
 }
 export function logHtml(list, { open = false, link = true } = {}) {
@@ -279,6 +280,7 @@ export function logHtml(list, { open = false, link = true } = {}) {
     ${e.svar?.emne ? `<p><b>Svar:</b> ${esc(e.svar.emne)}${e.svar.fra ? ` <span class="muted">fra ${esc(e.svar.fra)}</span>` : ""}</p>` : ""}
     ${e.grund ? `<p class="muted">${esc(e.grund)}</p>` : ""}${e.email ? `<p>Til: ${esc(e.email)}${e.kontaktperson ? ` (${esc(e.kontaktperson)})` : ""}${e.frist ? ` · frist ${esc(e.frist)}` : ""}</p>` : ""}${e.opfoelgning ? `<p class="muted">Opfølgning sendt ${esc(A.whenText(e.opfoelgning))}</p>` : ""}
     ${e.url ? `<p><a href="${esc(e.url)}" target="_blank" rel="noopener">Åbn ${e.type === "uopfordret" ? "virksomheden" : "opslaget"}</a></p>` : ""}
+    ${e.kvittering && e.status === "sendt" ? `<p class="muted">Virksomheden har kvitteret for, at den er modtaget.</p>` : ""}
     ${thoughtsHtml(e.noter)}
     ${e.tekst ? `<div class="job-text">${nl(e.tekst)}</div>` : ""}
     ${e.svarudkast ? `<p class="muted">✉ Jeg har lagt et svarudkast i din mail – læs det igennem og tryk Send dér.</p>` : ""}
@@ -297,14 +299,6 @@ export async function jobTick(deps = {}) {
     (r?.changed || []).forEach(addLog);
     return r;
   } catch { return null; }
-}
-
-/** Send en planlagt eller klar ansøgning nu (brugeren har trykket og bekræftet). */
-export async function sendNow(id, deps = {}) {
-  const E = env(deps);
-  const r = await E.server("/api/jobagent/send", { id, confirm: true }, 60000);
-  if (r?.entry) addLog(r.entry);
-  return r?.entry;
 }
 
 /** Forbered en samtale: brug den gemte forberedelse eller bed serveren lave én. */
@@ -354,11 +348,16 @@ export function mergeCv(raw = {}, r = {}, { replace = false } = {}) {
   return out;
 }
 
-/** Stop en planlagt ansøgning (den bliver liggende som klar). */
-export function cancelPlanned(id) {
+/** Stop en planlagt ansøgning. Serveren afgør det under lås, for den kan være ved at sende i samme øjeblik.
+ *  → { stoppet, entry }. Kaster, hvis serveren ikke kan nås – så er den IKKE stoppet. */
+export async function stopPlanned(id, deps = {}) {
   const e = jobLog().find((x) => x.id === id);
-  if (!e || e.status !== "planlagt") return null;
-  return addLog({ ...e, status: "klar", sendAt: "", grund: "Stoppet af dig – tryk Send, når du vil", updatedAt: Date.now() });
+  if (!e || e.status !== "planlagt") return { stoppet: false, entry: e };
+  const E = env(deps);
+  if (!E.connected()) throw new Error("Jeg kan ikke nå serveren, så ansøgningen er ikke stoppet. Prøv igen, når du har net.");
+  const r = await E.server("/api/jobagent/stop", { id }, 30000);
+  if (r?.entry) addLog(r.entry);
+  return r;
 }
 
 /** Chat-værktøjerne. */

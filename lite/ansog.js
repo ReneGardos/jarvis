@@ -20,7 +20,7 @@ export const APP_TYPES = {
   job: "Jobansøgning", uopfordret: "Uopfordret ansøgning", praktik: "Praktik/elevplads", uddannelse: "Uddannelse",
   fond: "Fond/legat", bolig: "Bolig", kommune: "Kommune/myndighed", andet: "Anden ansøgning",
 };
-export const STATUS = { planlagt: "Planlagt", sendt: "Sendt", samtale: "Samtale!", svar: "Svar", afslag: "Afslag", klar: "Klar til at sende", kraever: "Kræver dig", sprunget: "Sprunget over" };
+export const STATUS = { planlagt: "Planlagt", sender: "Sender …", sendt: "Sendt", samtale: "Samtale!", svar: "Svar", afslag: "Afslag", klar: "Klar til at sende", kraever: "Kræver dig", sprunget: "Sprunget over" };
 export const SENT_LIKE = ["sendt", "svar", "samtale", "afslag"];
 
 export const DEFAULTS = {
@@ -88,7 +88,7 @@ const urlKey = (u) => String(u || "").toLowerCase().replace(/^https?:\/\/(www\.)
 export function alreadyApplied(log = [], { url = "", virksomhed = "", titel = "", type = "job" } = {}, now = Date.now()) {
   const u = urlKey(url), v = norm(virksomhed), t = norm(titel);
   return log.some((x) => {
-    if (x.status === "sprunget") return false;
+    if (x.status === "sprunget" || (x.status === "kraever" && !x.tekst)) return false;   // uden tekst = AI'en svarede ikke, må prøves igen
     if (u && urlKey(x.url) === u) return true;
     if (!v || norm(x.virksomhed) !== v) return false;
     if (type === "uopfordret") return now - (x.at || 0) < 90 * 86400000;

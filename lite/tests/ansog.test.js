@@ -196,7 +196,13 @@ test("chatten bruger jobagenten på serveren, når den findes (planlagt + tilpas
   assert.match(R.logHtml(state.ansog), /Invitation til samtale/);
   // Stop en planlagt
   state.ansog = [planned];
-  R.cancelPlanned("s1");
+  const srv = (out) => ({ isConnected: () => true, api: { jobagent: async (p, b) => { assert.equal(p, "/api/jobagent/stop"); assert.equal(b.id, "s1"); if (out instanceof Error) throw out; return out; } } });
+  await assert.rejects(R.stopPlanned("s1", srv(new Error("net"))));
+  assert.equal(state.ansog[0].status, "planlagt", "uden svar fra serveren må den ikke se stoppet ud");
+  assert.equal((await R.stopPlanned("s1", srv({ stoppet: false, entry: { ...planned, status: "sendt" } }))).stoppet, false);
+  assert.equal(state.ansog[0].status, "sendt");
+  state.ansog = [planned];
+  await R.stopPlanned("s1", srv({ stoppet: true, entry: { ...planned, status: "klar" } }));
   assert.equal(state.ansog[0].status, "klar");
   // Ældre server (404) → appens egen kæde
   const old = { ...deps, api: { ...deps.api, jobagent: async () => { const e = new Error("x"); e.status = 404; throw e; },

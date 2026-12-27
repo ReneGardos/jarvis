@@ -31,7 +31,7 @@ from zoneinfo import ZoneInfo
 log = logging.getLogger(__name__)
 DK = ZoneInfo("Europe/Copenhagen")
 
-STATUSES = {"planlagt", "sendt", "klar", "kraever", "sprunget", "svar", "samtale", "afslag"}
+STATUSES = {"planlagt", "sendt", "sender", "klar", "kraever", "sprunget", "svar", "samtale", "afslag"}
 SENT_LIKE = {"sendt", "svar", "samtale", "afslag"}
 REGIONS = ["Hovedstaden", "Sjælland", "Syddanmark", "Midtjylland", "Nordjylland", "Hele landet", "Remote"]
 
@@ -309,12 +309,24 @@ def is_blocked(hay: str, fravalg: list[str]) -> bool:
     return any(len(norm(f)) > 1 and norm(f) in h for f in fravalg or [])
 
 
+def is_ai_failure(x: dict) -> bool:
+    """En linje uden ansøgning, fordi AI'en ikke svarede – den må gerne prøves igen."""
+    return x.get("status") == "kraever" and not x.get("tekst")
+
+
+def recently_skipped(logl: list[dict], url: str, now: int | None = None, days: int = 30) -> bool:
+    """Vurderet og sprunget over for nylig? Så bruges der ikke AI på samme opslag igen hver morgen. Ren funktion."""
+    now, u = now or now_ms(), url_key(url)
+    return any(x.get("status") == "sprunget" and url_key(x.get("url", "")) == u and now - int(x.get("at") or 0) < days * 86400000
+               for x in logl or [])
+
+
 def already_applied(logl: list[dict], *, url: str = "", virksomhed: str = "", titel: str = "", kind: str = "job",
                     now: int | None = None) -> bool:
     now = now or now_ms()
     u, v, t = url_key(url), norm(virksomhed), norm(titel)
     for x in logl or []:
-        if x.get("status") == "sprunget":
+        if x.get("status") == "sprunget" or is_ai_failure(x):
             continue
         if u and url_key(x.get("url", "")) == u:
             return True
@@ -339,7 +351,7 @@ def candidates(sources: list[dict], s: dict, logl: list[dict], kind: str = "job"
             continue
         seen.add(k)
         title, snip = _s(r.get("title"), 200), _s(r.get("snippet") or r.get("content"), 600)
-        if is_blocked(f"{title} {snip} {url}", s["fravalg"]) or already_applied(logl, url=url):
+        if is_blocked(f"{title} {snip} {url}", s["fravalg"]) or already_applied(logl, url=url) or recently_skipped(logl, url):
             continue
         out.append({"url": url, "title": title, "snippet": snip})
     return out
@@ -543,6 +555,16 @@ GENERIC_DOMAINS = {"gmail.com", "hotmail.com", "outlook.com", "live.dk", "yahoo.
                    "hotmail.dk", "me.com", "protonmail.com", "jobindex.dk", "jobnet.dk", "linkedin.com"}
 
 
+PORTAL_DOMAINS = ("jobindex.dk", "jobnet.dk", "linkedin.com", "ofir.dk", "stepstone.dk", "jobzonen.dk", "jobdanmark.dk", "thehub.io",
+                  "indeed.com", "graduateland.com", "careerjet.dk", "jooble.org", "star.dk", "it-jobbank.dk", "akademikernesjobbank.dk")
+
+
+def is_portal_mail(email: str) -> bool:
+    """Jobportalens egen adresse (support, annoncesalg) er ikke arbejdsgiveren. Ren funktion."""
+    d = domain_of(email)
+    return any(d == p or d.endswith("." + p) for p in PORTAL_DOMAINS)
+
+
 def best_email(emails: list[str]) -> str:
     def score(e: str) -> int:
         if re.match(r"^(job|jobs|hr|rekrut|recruit|career|karriere|ansog|ansoeg|application)", e):
@@ -646,6 +668,10 @@ def normalize_facts(raw: dict | None, page: dict) -> dict:
     via = r.get("ansoeg_via") if r.get("ansoeg_via") in ("email", "formular", "ukendt") else ("email" if email else "ukendt")
     frist = str(r.get("frist") or "")
     try:
+        date.fromisoformat(frist)
+    except ValueError:                      # "2027-02-31" eller fri tekst
+        frist = ""
+    try:
         int(r.get("match") or 0)
     except (TypeError, ValueError):
         r["match"] = 0
@@ -677,6 +703,57 @@ def new_facts(text: str, *sources: str) -> list[str]:
     for s in sources:
         known |= numbers_in(s)
     return sorted(n for n in numbers_in(text) - known if len(n) >= 2)[:6]
+
+
+_NUM = {w: i for i, w in enumerate("nul et to tre fire fem seks syv otte ni ti elleve tolv tretten fjorten femten seksten sytten atten nitten tyve".split())}
+_YEARS = re.compile(r"\b(\d{1,2}|" + "|".join(list(_NUM)[1:]) + r")\s*\+?\s*(?:aars?|years?)\b")
+
+
+def _year_counts(text: str) -> set[int]:
+    return {int(m) if m.isdigit() else _NUM[m] for m in _YEARS.findall(norm(text))}
+
+
+def unsupported_years(letter: str, *own: str) -> list[str]:
+    """'Jeg har fem års erfaring', når ansøgerens egne oplysninger hverken siger det eller har årstal, der spænder så langt.
+    Opslagets eget krav ('mindst 5 års erfaring') tæller IKKE som belæg. Kun sætninger om ansøgeren selv. Ren funktion."""
+    mine = " ".join(own)
+    known = _year_counts(mine)
+    ys = [int(y) for y in re.findall(r"\b(?:19|20)\d{2}\b", mine)]
+    if ys and re.search(r"\b(nu|nuvaerende|present|dags dato)\b", norm(mine)):
+        ys.append(datetime.now(DK).year)
+    span = max(ys) - min(ys) if ys else 0
+    out: list[str] = []
+    for sent in re.split(r"(?<=[.!?])\s+|\n+", letter or ""):
+        if not re.search(r"\b(jeg|min|mit|mine|mig|i|my)\b", norm(sent)):
+            continue
+        for n in sorted(_year_counts(sent)):
+            if n >= 2 and n not in known and n > span and f"{n} år" not in out:
+                out.append(f"{n} år")
+    return out[:4]
+
+
+def check_messages(letter: str, cv: str, s: dict, asked: dict) -> list[dict]:
+    """Faktakontrol: et særskilt AI-kald, der kun skal finde påstande om ansøgeren uden belæg."""
+    return [{"role": "system", "content": """Du er en streng faktatjekker og kontrollerer en jobansøgning, før den sendes i ansøgerens navn.
+Find HVER påstand om ansøgeren (erfaring, arbejdsgivere, titler, uddannelse, certifikater, systemer, sprog, opgaver, resultater, tal, løfter om løn eller startdato), som IKKE har belæg i ansøgerens egne oplysninger.
+En omformulering af noget, der står der, er i orden. Motivation, ønsker og personlig tone skal ikke have belæg. Oplysninger om virksomheden og stillingen skal du ignorere.
+At opslaget kræver noget, er IKKE belæg for, at ansøgeren har det.
+Svar KUN med JSON: {"ansoegning":["ordret citat fra ansøgningen uden belæg"],"cv":["ordret citat fra det tilpassede CV uden belæg"]} – tomme lister, hvis alt har belæg."""},
+            {"role": "user", "content": f"--- Ansøgerens egne oplysninger (det eneste belæg) ---\n{profile_text(s)}\n"
+                                        + "\n".join(f"{k}: {v}" for k, v in asked.items())
+                                        + f"\nLøn: {s['loen']}\nKørekort: {s['koerekort']}\nKan starte: {s['start']}\nReferencer: {s['referencer']}"
+                                        + f"\n\n--- Ansøgningen ---\n{letter}\n\n--- Tilpasset CV ---\n{cv or '(intet)'}"}]
+
+
+async def fact_check(tools, letter: str, cv: str, s: dict, asked: dict) -> tuple[list[str], list[str]]:
+    """→ (påstande uden belæg i ansøgningen, i CV'et). Kaster, hvis kontrollen ikke kunne gennemføres."""
+    j = await ask(tools, check_messages(letter, cv, s, asked))
+    if not isinstance(j.get("ansoegning"), list) or not isinstance(j.get("cv"), list):
+        raise ValueError("Faktakontrollen gav intet brugbart svar")
+
+    def clean(v):
+        return [_s(x.get("citat") if isinstance(x, dict) else x, 200) for x in v if x][:6]
+    return [x for x in clean(j["ansoegning"]) if x], [x for x in clean(j["cv"]) if x]
 
 
 def quality_check(letter: str, facts: dict, s: dict, page_text: str, kind: str = "job") -> list[str]:
@@ -716,22 +793,28 @@ def quality_check(letter: str, facts: dict, s: dict, page_text: str, kind: str =
 # ------------------------------------------------------------------ afgørelsen
 def decide(s: dict, r: dict, *, mail_ok: bool, left: int, today: str) -> tuple[str, str]:
     """→ (status, grund). status 'send' = må sendes. Alle sikkerhedsregler bor her. Ren funktion."""
-    if len(r.get("tekst") or "") < 200:
-        return "sprunget", "Ansøgningen blev ikke skrevet færdig"
     if r.get("udloebet") or (r.get("frist") and r["frist"] < today):
         return "sprunget", "Ansøgningsfristen er overskredet"
     if r.get("match", 0) < s["minMatch"]:
         return "sprunget", f"Matcher for dårligt ({r.get('match', 0)}/100){': ' + r['grund'] if r.get('grund') else ''}"
     if is_blocked(f"{r.get('titel', '')} {r.get('virksomhed', '')}", s["fravalg"]):
         return "sprunget", "Står på dine fravalg"
+    if len(r.get("tekst") or "") < 200:
+        return "sprunget", "Ansøgningen blev ikke skrevet færdig"
     if r.get("opdigtet"):
         return "kraever", "Tjek tallene " + ", ".join(r["opdigtet"]) + " – de står ikke i dit CV"
+    if r.get("udokumenteret"):
+        return "kraever", "Tjek dette – jeg kan ikke finde det i dit CV: " + " · ".join(f"“{x[:90]}”" for x in r["udokumenteret"][:3])
     if re.search(r"\[(udfyld|indsæt|navn|dato)[^\]]*\]", r.get("tekst") or "", re.I):
         return "kraever", "Ansøgningen mangler oplysninger fra dig"
     if r.get("skalBruge"):
         return "kraever", "Opslaget kræver: " + ", ".join(r["skalBruge"])
     if r.get("via") == "formular" or not r.get("email"):
         return "kraever", "Søges via virksomhedens formular – åbn opslaget og indsæt ansøgningen"
+    if is_portal_mail(r["email"]):
+        return "kraever", "Mailadressen tilhører jobportalen, ikke arbejdsgiveren – åbn opslaget og søg dér"
+    if r.get("uverificeret"):
+        return "klar", "Faktakontrollen kunne ikke gennemføres – læs ansøgningen igennem og tryk Send"
     if not mail_ok:
         return "klar", "Forbind din mail under Indstillinger → Forbindelser, så sender jeg selv"
     if not s["auto"]:
@@ -769,7 +852,7 @@ def followup_body(s: dict, e: dict) -> str:
         bye = "Kind regards"
     else:
         body = (f"Jeg sendte min ansøgning{' til stillingen som ' + e['titel'] if e.get('titel') else ''} den {sent} og ville blot høre, "
-                "om den er kommet frem. Jeg er stadig meget interesseret og uddyber gerne til en samtale.")
+                + ("hvor langt I er i processen. " if e.get("kvittering") else "om den er kommet frem. ") + "Jeg er stadig meget interesseret og uddyber gerne til en samtale.")
         bye = "Med venlig hilsen"
     sig = "\n".join(x for x in (s["navn"], s["tlf"], s["email"]) if x)
     return f"{hi}\n\n{body}\n\n{bye}\n{sig}"
@@ -793,14 +876,21 @@ def followup_due(e: dict, s: dict, today: date) -> bool:
 
 
 def classify_reply(subject: str, snippet: str) -> str:
-    """'samtale' | 'afslag' | 'svar'. Ren funktion (danske og engelske formuleringer)."""
-    t = norm(f"{subject} {snippet}")
-    if re.search(r"(desvaerre|ikke gaaet videre|ikke kommet i betragtning|andre kandidater|valgt en anden|"
-                 r"unfortunately|not (been )?selected|other candidates|decided to move forward with|afslag)", t):
+    """'samtale' | 'afslag' | 'kvittering' | 'svar'. Ren funktion. Et automatisk "tak for din ansøgning, vi indkalder løbende
+    til samtaler" er en kvittering – ikke en invitation."""
+    t = norm(f"{subject}. {snippet}")
+    if re.search(r"(desvaerre(?! (ikke )?(ikke )?(svare|besvare|kontakte|give))|ikke gaaet videre|ikke kommet i betragtning|andre kandidater|valgt en anden|"
+                 r"unfortunately|not (been )?selected|other candidates|decided to move forward with|\bafslag\b)", t):
         return "afslag"
-    if re.search(r"(samtale|interview|invitation|invitere|moede|mode med|teams-moede|kom ind til|book en tid|"
-                 r"next step|meet you|video ?call)", t):
+    # sætninger med forbehold ("hvis vi inviterer …", "samtaler holdes løbende") er ikke en invitation
+    firm = " ".join(x for x in re.split(r"(?<=[.!?])\s+", t)
+                    if not re.search(r"\b(hvis|saafremt|naar vi|loebende|forventer|eventuel\w*|if|once|should you)\b", x))
+    if re.search(r"(\binviter\w*|\binvitation|\bindkald\w*|\b(til|en) (job|ansaettelses)?samtale\b|\binterview\b|\b(moede|tale med|se|traeffe) dig\b|"
+                 r"\bbook en tid|\bteams-?moede|\bmeet you|\bvideo ?call|\bnext step)", firm):
         return "samtale"
+    if re.search(r"(har modtaget din|tak for din (ansoegning|henvendelse|interesse)|bekraeft\w* (at vi har )?modtag|\bkvittering|autosvar|automatisk svar|"
+                 r"automatic reply|auto-?reply|(we have|we've) received|thank you for (your|applying))", t):
+        return "kvittering"
     return "svar"
 
 
@@ -969,27 +1059,46 @@ async def write_application(tools: Tools, s: dict, cand: dict, kind: str, now: d
             pass
     if not facts["email"] and kind == "uopfordret":
         facts["email"] = best_email(page.get("emails") or [])
+    if facts["match"] < s["minMatch"] or facts["udloebet"] or (facts["frist"] and facts["frist"] < dk_date(now)):
+        return page, {**facts, "tekst": ""}          # afgjort allerede her – brug ikke AI på at skrive noget, der ikke sendes
     facts["skalBruge"], asked = resolve_needs(facts["skalBruge"], s)
     w = await ask(tools, write_messages(s, page, facts, about, kind, lessons, asked))
     letter, emne, cv = _t(w.get("ansoegning"), 6000), _s(w.get("emne"), 200), _t(w.get("cv"), 8000) if s["tilpasCv"] else ""
+    own = (s["cv"], s["noter"], s["loen"], s["start"], s["referencer"], s["koerekort"], " ".join(asked.values()))
+    claims, cv_claims, unchecked = [], [], False
+
+    async def verify(text: str, cv_text: str) -> tuple[list[str], list[str], bool]:
+        try:
+            a, b = await fact_check(tools, text, cv_text, s, asked)
+            return a, b, False
+        except Exception as ex:  # noqa: BLE001 – uden kontrol sendes der aldrig automatisk
+            log.info("Faktakontrol fejlede: %s", ex)
+            return [], [], True
+
+    claims, cv_claims, unchecked = await verify(letter, cv)
     issues = quality_check(letter, facts, s, page.get("text", ""), kind) if s["kvalitet"] else []
+    issues += [f"Fjern eller ret denne påstand – den står ikke i CV'et: “{c}”" for c in claims]
+    issues += [f"Ansøgeren har ikke belæg for {y}s erfaring – skriv kun det, CV'et viser" for y in unsupported_years(letter, *own)]
     revised = False
     if issues:
         try:
             v = await ask(tools, revise_messages(letter, issues, facts, s))
             if len(_t(v.get("ansoegning"))) > 200:
                 letter, emne, revised = _t(v.get("ansoegning"), 6000), _s(v.get("emne"), 200) or emne, True
-        except Exception:  # noqa: BLE001 – første udkast er stadig brugbart
+        except Exception:  # noqa: BLE001 – første udkast bruges, men det beholder sine anmærkninger
             pass
+    if revised:
+        claims, _, unchecked = await verify(letter, "")     # den rettede udgave kontrolleres forfra
     left = quality_check(letter, facts, s, page.get("text", ""), kind) if s["kvalitet"] else []
-    src = (s["cv"], s["noter"], s["tlf"], s["adresse"], page.get("text", ""), about, facts["frist"], " ".join(asked.values()))
-    opdigtet = new_facts(letter, *src)
-    if cv and new_facts(cv, s["cv"], s["noter"], s["tlf"], s["adresse"]):
-        cv = ""                              # det tilpassede CV fandt på noget → brug det originale
-    score = max(0, 100 - 12 * len(left))
-    r = {**facts, "tekst": letter, "emne": emne, "cvTekst": cv, "opdigtet": opdigtet,
+    opdigtet = new_facts(letter, *own, s["tlf"], s["adresse"], page.get("text", ""), about, facts["frist"]) + unsupported_years(letter, *own)
+    cv_ok = not cv_claims and not unchecked and not new_facts(cv, s["cv"], s["noter"], s["tlf"], s["adresse"]) and not unsupported_years(cv, *own)
+    if cv and not cv_ok:
+        cv = ""                              # det tilpassede CV er ikke dokumenteret → brug det originale
+    score = max(0, 100 - 12 * len(left) - 20 * len(claims))
+    r = {**facts, "tekst": letter, "emne": emne, "cvTekst": cv, "opdigtet": opdigtet, "udokumenteret": claims, "uverificeret": unchecked,
          "noter": {"vinkel": facts["vinkel"], "styrker": facts["styrker"], "mangler": facts["kravMangler"], "krav": facts["krav"],
-                   "hjemmeside": about_url, "kvalitet": score, "rettet": revised, "tjek": left[:5], "oplyst": list(asked)}}
+                   "hjemmeside": about_url, "kvalitet": score, "rettet": revised, "tjek": left[:5], "oplyst": list(asked),
+                   "fakta": "ikke tjekket" if unchecked else "tjek" if claims or opdigtet else "ok"}}
     return page, r
 
 
@@ -1011,30 +1120,120 @@ def files_from_docs(docs: dict) -> dict:
     return next((x for x in docs.get("ansogfiler", []) if isinstance(x, dict) and x.get("id") == "cv"), {})
 
 
-async def save_entries(db, changed: list[dict]) -> int:
-    """Flet ændrede/nye linjer ind i samlingen `ansog` (nyeste først) og tæl rev op, så appen henter dem."""
-    if not changed:
-        return 0
+SERVER_FIELDS = ("svar", "kvittering", "forberedelse", "svarudkast", "kalender", "fulgt", "paamindet", "opfoelgning")
+
+
+async def _locked_log(db):
+    """Loggen, låst og frisk fra databasen (populate_existing: sessionen husker ellers en gammel udgave, og så ville
+    det, brugeren har rettet imens, blive overskrevet)."""
     from sqlalchemy import select
 
     from app.db.models import SyncDoc
-    d = await db.scalar(select(SyncDoc).where(SyncDoc.collection == "ansog").with_for_update())
+    d = await db.scalar(select(SyncDoc).where(SyncDoc.collection == "ansog").with_for_update().execution_options(populate_existing=True))
     if d is None:
         d = SyncDoc(collection="ansog", rev=0, data=[])
         db.add(d)
-    data = list(d.data or [])
-    idx = {str(x.get("id")): i for i, x in enumerate(data) if isinstance(x, dict)}
+    return d
+
+
+def merge_entry(stored: dict, e: dict) -> dict:
+    """Har brugeren ændret linjen, efter jobagenten læste den (Stop, Drop, Send nu), vinder brugeren – kun jobagentens
+    egne felter og et svar fra virksomheden lægges til. Ren funktion."""
+    if int(stored.get("updatedAt") or 0) <= int(e.get("updatedAt") or 0):
+        return dict(e)
+    out = {**stored, **{k: e[k] for k in SERVER_FIELDS if e.get(k)}}
+    if e.get("status") in ("svar", "samtale", "afslag") and stored.get("status") == "sendt":
+        out["status"] = e["status"]
+    return out
+
+
+def merge_log(data: list[dict], changed: list[dict], stamp: int) -> tuple[list[dict], list[dict]]:
+    """→ (hele loggen, de gemte linjer). Et nyt forsøg erstatter en linje, hvor AI'en ikke svarede. Ren funktion."""
+    data, saved = [x for x in data if isinstance(x, dict)], []
     for e in changed:
-        e["updatedAt"] = now_ms()
-        i = idx.get(str(e["id"]))
+        i = next((i for i, x in enumerate(data) if str(x.get("id")) == str(e["id"])), None)
+        new = {**(merge_entry(data[i], e) if i is not None else e), "updatedAt": stamp}
         if i is None:
-            data.insert(0, e)
+            u = url_key(new.get("url", ""))
+            data = [new] + [x for x in data if not (u and is_ai_failure(x) and url_key(x.get("url", "")) == u)]
         else:
-            data[i] = e
-    data = data[:500]
+            data[i] = new
+        saved.append(new)
+    return data[:500], saved
+
+
+async def _store(db, d, data: list[dict]) -> None:
     d.data, d.rev, d.bytes = data, (d.rev or 0) + 1, len(json.dumps(data, ensure_ascii=False, default=str).encode())
     await db.commit()
-    return len(changed)
+
+
+async def save_entries(db, changed: list[dict]) -> list[dict]:
+    """Flet linjer ind i samlingen `ansog` og tæl rev op, så appen henter dem. Returnerer linjerne, som de blev gemt."""
+    if not changed:
+        return []
+    d = await _locked_log(db)
+    data, saved = merge_log(d.data or [], changed, now_ms())
+    await _store(db, d, data)
+    return saved
+
+
+async def mutate(db, eid: str, change) -> dict | None:
+    """Ret én linje under lås. change(linje) → ny linje, eller None for at lade den være (fx fordi en anden nåede det først)."""
+    d = await _locked_log(db)
+    data = list(d.data or [])
+    i = next((i for i, x in enumerate(data) if isinstance(x, dict) and str(x.get("id")) == str(eid)), None)
+    new = change(dict(data[i])) if i is not None else None
+    if new is None:
+        await db.rollback()                 # slip låsen
+        return None
+    data[i] = {**new, "updatedAt": now_ms()}
+    await _store(db, d, data)
+    return data[i]
+
+
+async def agent_state(db, uid: int, change=None) -> dict:
+    """Jobagentens egne noter (User.preferences.jobagent), læst og skrevet under lås, så andre indstillinger ikke overskrives."""
+    from sqlalchemy import select
+    from sqlalchemy.orm.attributes import flag_modified
+
+    from app.db.models import User
+    u = await db.scalar(select(User).where(User.id == uid).with_for_update().execution_options(populate_existing=True))
+    prefs = dict(u.preferences or {})
+    ja = dict(prefs.get("jobagent") or {})
+    if change:
+        change(ja)
+        prefs["jobagent"] = ja
+        u.preferences = prefs
+        flag_modified(u, "preferences")
+    await db.commit()
+    return ja
+
+
+LEASE = timedelta(minutes=6)       # længere end Vercels loft på 5 minutter, så en stoppet kørsel aldrig overlapper
+
+
+async def take_lease(db, uid: int) -> str:
+    """Kun én kørsel ad gangen pr. bruger (appen, chatten og hjerteslaget). Tom streng = der arbejdes allerede."""
+    token, got = uuid.uuid4().hex, []
+
+    def change(ja):
+        try:
+            busy = datetime.fromisoformat((ja.get("laas") or {}).get("til") or "") > datetime.now(timezone.utc)
+        except ValueError:
+            busy = False
+        if not busy:
+            ja["laas"] = {"id": token, "til": (datetime.now(timezone.utc) + LEASE).isoformat()}
+            got.append(1)
+    await agent_state(db, uid, change)
+    return token if got else ""
+
+
+async def drop_lease(db, uid: int, token: str) -> None:
+    def change(ja):
+        if (ja.get("laas") or {}).get("id") == token:
+            ja.pop("laas", None)
+    await db.rollback()                     # en fejlet kørsel kan have efterladt en åben transaktion
+    await agent_state(db, uid, change)
 
 
 def sent_today(logl: list[dict], today: str) -> int:
@@ -1077,6 +1276,77 @@ async def send_one(db, uid: int, s: dict, e: dict, files: dict, *, basis: str = 
     return {**e, "status": "sendt", "grund": "", "dato": dk_date(now), "sentAt": now.isoformat(), "sendAt": ""}
 
 
+def surely_not_sent(ex: Exception) -> bool:
+    """Ved vi med sikkerhed, at mailen IKKE gik af sted? Netværksfejl undervejs er usikre – så prøves der aldrig igen automatisk."""
+    from app.services.email_service import EmailError
+    from app.services.mail import MailError
+    return isinstance(ex, EmailError) or (isinstance(ex, MailError) and not str(ex).startswith("Kunne ikke sende"))
+
+
+UNSURE = "Forbindelsen røg under afsendelsen – tjek Sendt-mappen i din mail, før du sender igen"
+
+
+async def deliver_claimed(db, uid: int, s: dict, e: dict, files: dict, *, basis: str = "standing:jobs") -> dict:
+    """Send en ansøgning, der allerede er reserveret (status "sender"), og gem resultatet med det samme."""
+    try:
+        done = await send_one(db, uid, s, e, files, basis=basis)
+    except Exception as ex:  # noqa: BLE001
+        msg = str(ex)
+        if db is not None:
+            await db.rollback()
+        if not surely_not_sent(ex):
+            done = {**e, "status": "kraever", "grund": UNSURE}
+        elif "maksimum" in msg:
+            nxt = best_send_time(datetime.now(timezone.utc) + timedelta(days=1), frist=e.get("frist", ""))
+            done = {**e, "sendAt": nxt.isoformat() if nxt else "", "status": "planlagt" if nxt else "kraever",
+                    "grund": "Dagens maksimum blev nået – flyttet til næste hverdag" if nxt else "Dagens maksimum blev nået, og fristen udløber – send den selv"}
+        else:
+            done = {**e, "status": "klar", "grund": f"Mailen kunne ikke sendes: {msg[:120]}"}
+    done.pop("claimedAt", None)
+    return (await save_entries(db, [done]))[0] if db is not None else done
+
+
+async def claim(db, eid: str, allowed: set[str]) -> dict | None:
+    """Reservér en ansøgning til afsendelse. None = en anden kørsel har den, eller brugeren har stoppet den."""
+    def change(e):
+        if e.get("status") not in allowed or not e.get("email"):
+            return None
+        return {**e, "status": "sender", "claimedAt": datetime.now(timezone.utc).isoformat()}
+    return await mutate(db, eid, change)
+
+
+async def send_new(db, uid: int, s: dict, e: dict, files: dict) -> dict:
+    """En ny ansøgning, der skal af sted straks: gemmes som "sender", FØR mailen går."""
+    e = {**e, "status": "sender", "claimedAt": datetime.now(timezone.utc).isoformat()}
+    if db is not None:
+        e = (await save_entries(db, [e]))[0]
+    return await deliver_claimed(db, uid, s, e, files)
+
+
+def stale_claim(e: dict, now: datetime) -> bool:
+    if e.get("status") != "sender":
+        return False
+    try:
+        return now - datetime.fromisoformat(e.get("claimedAt") or "") > timedelta(minutes=10)
+    except ValueError:
+        return True
+
+
+def too_late_today(s: dict, e: dict, now: datetime) -> bool:
+    """Blev morgenen misset (serveren sov)? Så ventes til næste gode tidspunkt i stedet for at sende en søndag aften –
+    medmindre fristen eller løbende samtaler gør, at det haster. Ren funktion."""
+    local = now.astimezone(DK)
+    if s["tidspunkt"] == "straks" or e.get("loebende"):
+        return False
+    if e.get("frist"):
+        try:
+            if workdays_between(local.date(), date.fromisoformat(e["frist"])) <= 1:
+                return False
+        except ValueError:
+            pass
+    return not is_workday(local.date()) or not 7 <= local.hour < 17
+
+
 async def send_followup(db, uid: int, s: dict, e: dict) -> dict:
     from app.services import email_service as E
     subj = "Opfølgning: " + subject_of(s, e, e.get("type", "job"))
@@ -1103,8 +1373,9 @@ def _tools_for(db) -> Tools:
 async def find_and_write(db, uid: int, s: dict, logl: list[dict], *, antal: int, q: str = "", budget_s: float = 200,
                          tools: Tools | None = None, now: datetime | None = None, status=lambda t: None,
                          mail_ok: bool | None = None, auto_ok: bool | None = None, files: dict | None = None,
-                         meta: dict | None = None) -> list[dict]:
-    """Find, læs, analysér, skriv, tjek og planlæg/send op til `antal` ansøgninger. Returnerer de nye/ændrede linjer."""
+                         meta: dict | None = None, queue: list[dict] | None = None, on_entry=None) -> list[dict]:
+    """Find, læs, analysér, skriv, tjek og planlæg/send op til `antal` ansøgninger. Returnerer de nye/ændrede linjer.
+    queue: færdigfundne kandidater (så søges der ikke). on_entry: kaldes med hver linje, så intet går tabt ved et stop."""
     started = time.monotonic()
     now = now or datetime.now(timezone.utc)
     tools = tools or _tools_for(db)
@@ -1127,13 +1398,16 @@ async def find_and_write(db, uid: int, s: dict, logl: list[dict], *, antal: int,
 
     status("Søger efter stillinger …")
     lessons = lessons_text(work)
-    queue = await gather(job_queries(s), "job")
-    if s["uopfordret"]:
-        queue += await gather(company_queries(s), "uopfordret")
+    if queue is not None:
+        found = [(c, c.get("kind", "job")) for c in queue]
+    else:
+        found = await gather(job_queries(s), "job")
+        if s["uopfordret"]:
+            found += await gather(company_queries(s), "uopfordret")
     if meta is not None:
-        meta["fundet"] = len(queue)
+        meta["fundet"] = len(found)
         meta["laering"] = bool(lessons)
-    if not queue and meta is not None and time.monotonic() - started < budget_s * 0.8:
+    if not found and meta is not None and time.monotonic() - started < budget_s * 0.8:
         try:                                    # søgningen løb tør → foreslå lignende stillinger ud fra CV'et
             j = await ask(tools, related_messages(s))
             have = {norm(x) for x in s["stillinger"] + s["fravalg"]}
@@ -1141,7 +1415,13 @@ async def find_and_write(db, uid: int, s: dict, logl: list[dict], *, antal: int,
             meta["hvorfor"] = _s(j.get("hvorfor"), 200)
         except Exception:  # noqa: BLE001
             pass
-    for cand, kind in queue:
+    async def keep(e):
+        if on_entry:
+            e = await on_entry(e)
+        out.append(e)
+        work.insert(0, e)
+
+    for cand, kind in found:
         if len([x for x in out if x["status"] != "sprunget"]) >= antal or time.monotonic() - started > budget_s:
             break
         status(f"Læser {cand['title'] or cand['url']} …")
@@ -1149,13 +1429,12 @@ async def find_and_write(db, uid: int, s: dict, logl: list[dict], *, antal: int,
             page, r = await write_application(tools, s, cand, kind, now, lessons)
         except LookupError as ex:
             e = entry(kind=kind, page={"url": cand["url"], "title": cand["title"]}, r={}, status="sprunget", grund=str(ex), now=now)
-            out.append(e)
-            work.insert(0, e)
+            await keep(e)
             continue
         except Exception as ex:  # noqa: BLE001
             e = entry(kind=kind, page={"url": cand["url"], "title": cand["title"]}, r={}, status="kraever",
                       grund=f"AI'en svarede ikke ({str(ex)[:80]}) – prøv igen om lidt", now=now)
-            out.append(e)
+            await keep(e)
             continue
         if already_applied(work, url=page.get("url", ""), virksomhed=r["virksomhed"], titel=r["titel"], kind=kind):
             continue
@@ -1175,16 +1454,12 @@ async def find_and_write(db, uid: int, s: dict, logl: list[dict], *, antal: int,
             st, grund = "planlagt", "Dagens maksimum er nået – planlagt til næste hverdag"
         e = entry(kind=kind, page=page, r=r, status="planlagt" if st == "send" else st, grund=grund, now=now, send_at=send_at)
         if st == "send" and send_at and send_at <= now + timedelta(minutes=1):
-            try:
-                e = await send_one(db, uid, s, e, files or {})
-                left -= 1
-            except Exception as ex:  # noqa: BLE001
-                e = {**e, "status": "klar", "grund": f"Mailen kunne ikke sendes: {str(ex)[:120]}"}
+            e = await send_new(db, uid, s, e, files or {})
+            left -= 1
         elif st == "send":
             left -= 1
             e["grund"] = f"Sendes {human_time(e['sendAt'])} – det bedste tidspunkt" + (" (løbende samtaler)" if r["loebende"] else "")
-        out.append(e)
-        work.insert(0, e)
+        await keep(e)
     status("")
     return out
 
@@ -1218,10 +1493,7 @@ async def apply_url(db, uid: int, s: dict, logl: list[dict], url: str, kind: str
             st, grund = "sprunget", "Ansøgningsfristen er overskredet"
     e = entry(kind=kind, page=page, r=r, status="planlagt" if st in ("send", "planlagt_senere") else st, grund=grund, now=now, send_at=send_at)
     if st == "send" and send_at and send_at <= now + timedelta(minutes=1):
-        try:
-            e = await send_one(db, uid, s, e, files or {})
-        except Exception as ex:  # noqa: BLE001
-            e = {**e, "status": "klar", "grund": f"Mailen kunne ikke sendes: {str(ex)[:120]}"}
+        e = await send_new(db, uid, s, e, files or {})
     elif e["status"] == "planlagt":
         e["grund"] = grund or f"Sendes {human_time(e['sendAt'])} – det bedste tidspunkt"
     return e
@@ -1232,7 +1504,8 @@ async def _empty():
 
 
 # ------------------------------------------------------------------ baggrunden (hjerteslaget)
-FIND_WINDOW = (6, 11)     # selvkørende søgning om morgenen dansk tid, så ansøgningerne kan sendes samme formiddag
+FIND_WINDOW = (6, 14)     # én søgning om morgenen dansk tid (til kl. 14, hvis serveren sov)
+WORK_WINDOW = (6, 20)     # derefter skrives én ansøgning ad gangen pr. hjerteslag – så rækker gratis-AI'ens minutloft
 REPLY_EVERY = timedelta(hours=4)
 
 
@@ -1247,33 +1520,45 @@ async def check_replies(db, uid: int, logl: list[dict], now: datetime) -> list[d
     except Exception as ex:  # noqa: BLE001
         log.info("Indbakken kunne ikke læses for jobagenten (bruger %s): %s", uid, ex)
         return []
-    changed = []
-    for e in open_:
-        dom = domain_of(e["email"])
+    return match_replies(open_, box, now)
+
+
+def match_replies(open_: list[dict], box: list[dict], now: datetime) -> list[dict]:
+    """Par mails med ansøgninger. En mail hører til én ansøgning: nævner den stillingen, vinder den – ellers den senest sendte.
+    En kvittering noteres, men ansøgningen er stadig "sendt". Ren funktion."""
+    hits: dict[str, list[tuple[datetime, str, dict]]] = {}
+    for m in box:
+        frm = str(m.get("from") or "").lower()
         try:
-            sent = datetime.fromisoformat(e["sentAt"])
+            when = datetime.fromisoformat(str(m.get("date") or "").replace("Z", "+00:00"))
         except ValueError:
-            continue
-        if now - sent > timedelta(days=60):
-            continue
-        for m in box:
-            frm = str(m.get("from") or "").lower()
-            if not frm.endswith("@" + dom) and not frm.endswith("." + dom):
-                continue
+            continue                                    # uden dato ved vi ikke, om den kom efter ansøgningen
+        when = when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+        fit = []
+        for e in open_:
+            dom = domain_of(e.get("email", ""))
             try:
-                when = datetime.fromisoformat(str(m.get("date") or "").replace("Z", "+00:00"))
-            except ValueError:
-                when = now
-            if when.tzinfo is None:
-                when = when.replace(tzinfo=timezone.utc)
-            if when < sent:
+                sent = datetime.fromisoformat(e["sentAt"])
+            except (KeyError, ValueError):
                 continue
-            kind = classify_reply(str(m.get("subject") or ""), str(m.get("snippet") or ""))
-            changed.append({**e, "status": kind, "svar": {"emne": _s(m.get("subject"), 200), "fra": frm, "at": when.isoformat(),
-                                                          "uddrag": _s(m.get("snippet"), 600),
-                                                          "uid": f"{m.get('source', '')}|{m.get('uid') or m.get('id') or ''}"}})
-            break
-    return changed
+            if (frm.endswith("@" + dom) or frm.endswith("." + dom)) and sent <= when and now - sent <= timedelta(days=60):
+                named = bool(e.get("titel")) and norm(e["titel"]) in norm(f"{m.get('subject') or ''} {m.get('snippet') or ''}")
+                fit.append((named, sent, e))
+        if fit:
+            e = max(fit, key=lambda x: (x[0], x[1]))[2]
+            hits.setdefault(str(e["id"]), []).append((when, classify_reply(str(m.get("subject") or ""), str(m.get("snippet") or "")), m))
+    out = []
+    for e in open_:
+        ms = sorted(hits.get(str(e["id"]), []), key=lambda x: x[0], reverse=True)
+        real = next((x for x in ms if x[1] != "kvittering"), None)
+        if real:
+            when, kind, m = real
+            out.append({**e, "status": kind, "svar": {"emne": _s(m.get("subject"), 200), "fra": str(m.get("from") or "").lower(), "at": when.isoformat(),
+                                                      "uddrag": _s(m.get("snippet"), 600),
+                                                      "uid": f"{m.get('source', '')}|{m.get('uid') or m.get('id') or ''}"}})
+        elif ms and not e.get("kvittering"):
+            out.append({**e, "kvittering": ms[-1][0].isoformat()})
+    return out
 
 
 async def prepare_interview(tools: Tools, s: dict, e: dict) -> str:
@@ -1326,152 +1611,220 @@ async def follow_through(db, uid: int, s: dict, e: dict, tools: Tools) -> dict:
 
 
 async def run_for_user(uid: int, now: datetime | None = None, budget_s: float = 40.0, *, tools: Tools | None = None) -> dict:
-    """Ét hjerteslag for én bruger: send det, der skal sendes nu, registrér svar, følg op og (hvis slået til) find nye."""
-    from app.db.models import User
+    """Ét hjerteslag for én bruger: send det, der skal sendes nu, registrér svar, følg op og (hvis slået til) find og skriv nye.
+    Hvert skridt gemmes med det samme, og kun én kørsel arbejder ad gangen."""
     from app.db.session import SessionLocal
     from app.db.tenant import user_session
-    from app.services import webpush
-    started = time.monotonic()
     now = now or datetime.now(timezone.utc)
-    res = {"sendt": 0, "svar": 0, "opf": 0, "nye": 0}
     async with user_session(SessionLocal, uid) as db:
         docs = await load(db, "jobsoeg", "ansog", "ansogfiler")
-        if not docs.get("jobsoeg"):
-            return res
-        s = settings_from_docs(docs)
-        logl = [x for x in docs.get("ansog", []) if isinstance(x, dict) and x.get("id")]
-        files = files_from_docs(docs)
-        if not s["aktiv"]:
-            return res
-        changed: list[dict] = []
-        auto_ok = await _auto_ok(db, uid)
-        # 1) Planlagte, der skal sendes nu
-        due = sorted((e for e in logl if e.get("status") == "planlagt" and e.get("sendAt") and e.get("email")),
-                     key=lambda e: e["sendAt"])
-        for e in due[:3]:
-            try:
-                if datetime.fromisoformat(e["sendAt"]) > now:
-                    continue
-            except ValueError:
-                continue
-            if not auto_ok:
-                changed.append({**e, "status": "klar", "grund": "Klar – giv Jarvis lov til at sende selv under Jobsøgning, eller tryk Send"})
-                continue
-            if e.get("frist") and e["frist"] < dk_date(now):
-                changed.append({**e, "status": "sprunget", "grund": "Fristen nåede at udløbe"})
-                continue
-            try:
-                changed.append(await send_one(db, uid, s, e, files))
-                res["sendt"] += 1
-            except Exception as ex:  # noqa: BLE001
-                msg = str(ex)
-                if "maksimum" in msg:
-                    nxt = best_send_time(now + timedelta(days=1), frist=e.get("frist", ""), taken=taken_slots(logl))
-                    changed.append({**e, "sendAt": nxt.isoformat() if nxt else "", "status": "planlagt" if nxt else "sprunget",
-                                    "grund": "Dagens maksimum blev nået – flyttet til næste hverdag" if nxt else "Fristen nåede at udløbe"})
-                else:
-                    changed.append({**e, "status": "klar", "grund": f"Mailen kunne ikke sendes: {msg[:120]}"})
-        u = await db.get(User, uid)
-        prefs = dict(u.preferences or {}) if u else {}
-        ja = dict(prefs.get("jobagent") or {})
-        # 2) Svar i indbakken
+        if not docs.get("jobsoeg") or not settings_from_docs(docs)["aktiv"]:
+            return {"sendt": 0, "svar": 0, "opf": 0, "nye": 0, "changed": []}
+        token = await take_lease(db, uid)
+        if not token:
+            return {"sendt": 0, "svar": 0, "opf": 0, "nye": 0, "changed": [], "optaget": True}
         try:
-            last = datetime.fromisoformat(ja.get("svar_tjek")) if ja.get("svar_tjek") else None
-        except ValueError:
-            last = None
-        if not last or now - last > REPLY_EVERY:
-            ja["svar_tjek"] = now.isoformat()
-            for e in await check_replies(db, uid, logl, now):
-                changed.append(e)
+            return await _beat(db, uid, now, budget_s, tools)
+        finally:
+            await drop_lease(db, uid, token)
+
+
+async def _push(db, title: str, body: str, tag: str) -> None:
+    from app.services import webpush
+    try:
+        await webpush.send_to_user(db, title, body[:200], "/jarvis/#job", tag=tag)
+    except Exception as ex:  # noqa: BLE001 – en telefon, der ikke svarer, stopper ikke jobagenten
+        log.info("Push fra jobagenten fejlede: %s", ex)
+
+
+async def _beat(db, uid: int, now: datetime, budget_s: float, tools: Tools | None) -> dict:
+    started = time.monotonic()
+    docs = await load(db, "jobsoeg", "ansog", "ansogfiler")
+    s, files = settings_from_docs(docs), files_from_docs(docs)
+    entries = {str(x["id"]): x for x in docs.get("ansog", []) if isinstance(x, dict) and x.get("id")}
+    changed: dict[str, dict] = {}
+    res = {"sendt": 0, "svar": 0, "opf": 0, "nye": 0}
+    local, today = now.astimezone(DK), dk_date(now)
+    auto_ok = s["auto"] and await _auto_ok(db, uid)
+
+    def left_s() -> float:
+        return budget_s - (time.monotonic() - started)
+
+    def note(e: dict | None) -> dict | None:
+        if e:
+            entries[str(e["id"])] = changed[str(e["id"])] = e
+        return e
+
+    async def put(e: dict) -> dict:
+        return note((await save_entries(db, [e]))[0])
+
+    # 0) En afsendelse, der blev afbrudt midt i: send ALDRIG igen af sig selv – brugeren skal se efter
+    for e in [x for x in entries.values() if stale_claim(x, now)]:
+        await put({**e, "status": "kraever", "grund": UNSURE})
+        await _push(db, "Tjek en ansøgning", f"{e.get('titel') or 'Ansøgning'} hos {e.get('virksomhed') or ''}: {UNSURE}", f"job-{e['id']}")
+
+    # 1) Planlagte, der skal sendes nu
+    for e in planned_due(list(entries.values()), now)[:3]:
+        if e.get("frist") and e["frist"] < today:
+            await put({**e, "status": "sprunget", "grund": "Fristen nåede at udløbe"})
+        elif not auto_ok:
+            await put({**e, "status": "klar", "grund": "Klar – giv Jarvis lov til at sende selv under Jobsøgning, eller tryk Send"})
+        elif too_late_today(s, e, now):
+            nxt = best_send_time(now, frist=e.get("frist", ""), taken=taken_slots([x for x in entries.values() if x["id"] != e["id"]]))
+            if nxt:
+                await put({**e, "sendAt": nxt.isoformat(), "grund": f"Sendes {human_time(nxt.isoformat())} – det bedste tidspunkt"})
+        else:
+            mine = await claim(db, e["id"], {"planlagt"})
+            if mine:
+                done = note(await deliver_claimed(db, uid, s, mine, files))
+                res["sendt"] += done["status"] == "sendt"
+
+    # 2) Svar i indbakken
+    ja = await agent_state(db, uid)
+    try:
+        last = datetime.fromisoformat(ja.get("svar_tjek") or "")
+    except ValueError:
+        last = None
+    if not last or now - last > REPLY_EVERY:
+        await agent_state(db, uid, lambda j: j.update(svar_tjek=now.isoformat()))
+        for e in await check_replies(db, uid, list(entries.values()), now):
+            e = await put(e)
+            if e["status"] in ("samtale", "afslag", "svar"):
                 res["svar"] += 1
                 word = {"samtale": "vil gerne se dig til samtale", "afslag": "har svaret (afslag)", "svar": "har svaret"}[e["status"]]
-                try:
-                    await webpush.send_to_user(db, f"{e.get('virksomhed') or 'En virksomhed'} {word}", e.get("titel") or "",
-                                               "/jarvis/#job", tag=f"job-{e['id']}")
-                except Exception:  # noqa: BLE001
-                    pass
-        # 2b) Følg svar til dørs: samtaleforberedelse + svarudkast i mailen (højst ét pr. hjerteslag – AI-kald koster tid)
-        merged_now = {c["id"]: c for c in changed}
-        answered = [merged_now.get(x.get("id"), x) for x in logl] + [c for c in changed if c["id"] not in {x.get("id") for x in logl}]
-        todo = [x for x in answered if x.get("status") in ("samtale", "svar", "afslag") and not x.get("fulgt")]
-        if todo and budget_s - (time.monotonic() - started) > 15:
+                await _push(db, f"{e.get('virksomhed') or 'En virksomhed'} {word}", e.get("titel") or "", f"job-{e['id']}")
+
+    # 2b) Følg svar til dørs: samtaleforberedelse + svarudkast i mailen (højst ét pr. hjerteslag – AI-kald koster tid)
+    todo = [x for x in entries.values() if x.get("status") in ("samtale", "svar", "afslag") and not x.get("fulgt") and x.get("svar")]
+    worked = False
+    if todo and left_s() > 15:
+        worked = True
+        try:
+            done = await put(await follow_through(db, uid, s, todo[0], tools or _tools_for(db)))
+            if done.get("forberedelse"):
+                await _push(db, f"Klar til samtalen hos {done.get('virksomhed') or 'virksomheden'}",
+                            "Jeg har forberedt spørgsmål og svar" + (" og lagt et svarudkast i din mail" if done.get("svarudkast") else ""), f"prep-{done['id']}")
+        except Exception as ex:  # noqa: BLE001
+            await db.rollback()
+            log.info("Opfølgning på svar fejlede (bruger %s): %s", uid, ex)
+
+    # 3) Opfølgning på ansøgninger uden svar – stemplet sættes FØR mailen går, så den aldrig sendes to gange
+    if s["opfoelgning"] and auto_ok and is_workday(local.date()) and WINDOW[0][0] <= local.hour < 11:
+        for e in [x for x in entries.values() if followup_due(x, s, local.date())][:2]:
+            mine = await mutate(db, e["id"], lambda x: {**x, "opfoelgning": now.isoformat()} if followup_due(x, s, local.date()) else None)
+            if not mine:
+                continue
             try:
-                done = await follow_through(db, uid, s, todo[0], tools or _tools_for(db))
-                changed = [c for c in changed if c["id"] != done["id"]] + [done]
-                if done.get("forberedelse"):
-                    await webpush.send_to_user(db, f"Klar til samtalen hos {done.get('virksomhed') or 'virksomheden'}",
-                                               "Jeg har forberedt spørgsmål, svar og et svarudkast i din mail", "/jarvis/#job", tag=f"prep-{done['id']}")
+                await send_followup(db, uid, s, mine)
+                note(mine)
+                res["opf"] += 1
             except Exception as ex:  # noqa: BLE001
-                log.info("Opfølgning på svar fejlede (bruger %s): %s", uid, ex)
-        # 3) Opfølgning
-        if s["opfoelgning"] and auto_ok:
-            today = now.astimezone(DK).date()
-            if is_workday(today) and WINDOW[0][0] <= now.astimezone(DK).hour < 11:
-                ids = {c["id"] for c in changed}
-                for e in [x for x in logl if x.get("id") not in ids and followup_due(x, s, today)][:2]:
-                    try:
-                        changed.append(await send_followup(db, uid, s, e))
-                        res["opf"] += 1
-                    except Exception as ex:  # noqa: BLE001
-                        log.info("Opfølgning fejlede (bruger %s): %s", uid, ex)
-                        break
-        # 3b) Påmind om frister for ansøgninger, der venter på brugeren
-        if 8 <= now.astimezone(DK).hour < 20:
-            ids = {c["id"] for c in changed}
-            for e in deadline_reminders([x for x in logl if x.get("id") not in ids], now.astimezone(DK).date())[:3]:
-                try:
-                    await webpush.send_to_user(db, f"Frist {'i dag' if e['frist'] == dk_date(now) else 'i morgen'}: {e.get('titel') or 'ansøgning'}",
-                                               f"{e.get('virksomhed') or ''} – {e.get('grund') or 'den venter på dig'}"[:200], "/jarvis/#job", tag=f"frist-{e['id']}")
-                except Exception:  # noqa: BLE001
-                    pass
-                changed.append({**e, "paamindet": now.isoformat()})
-        # 4) Selvkørende søgning – én gang pr. hverdag om morgenen
-        local = now.astimezone(DK)
-        if (s["selvKoer"] and not missing(s) and is_workday(local.date()) and FIND_WINDOW[0] <= local.hour < FIND_WINDOW[1]
-                and ja.get("fundet") != local.date().isoformat() and budget_s - (time.monotonic() - started) > 25):
-            ja["fundet"] = local.date().isoformat()
-            if u:
-                prefs["jobagent"] = ja
-                u.preferences = prefs
-                from sqlalchemy.orm.attributes import flag_modified
-                flag_modified(u, "preferences")
-                await db.commit()
-            merged = {c["id"]: c for c in changed}
-            work = [merged.get(x.get("id"), x) for x in logl]
-            try:
-                new = await find_and_write(db, uid, s, work, antal=min(2, s["max"]), budget_s=budget_s - (time.monotonic() - started) - 5,
-                                           tools=tools, now=now, auto_ok=auto_ok, files=files)
-            except Exception as ex:  # noqa: BLE001
-                log.warning("Selvkørende jobsøgning fejlede (bruger %s): %s", uid, ex)
-                new = []
-            changed += new
-            res["nye"] = len([x for x in new if x["status"] != "sprunget"])
-            good = [x for x in new if x["status"] in ("planlagt", "sendt")]
-            if good:
-                try:
-                    await webpush.send_to_user(db, "Jobagenten har skrevet ansøgninger",
-                                               ", ".join(f"{x['titel']} hos {x['virksomhed']}" for x in good)[:200], "/jarvis/#job", tag="jobagent")
-                except Exception:  # noqa: BLE001
-                    pass
-        # 5) Mandagens status (én gang om ugen, om formiddagen)
-        wk = f"{local.isocalendar()[0]}-{local.isocalendar()[1]}"
-        if local.weekday() == 0 and 8 <= local.hour < 12 and ja.get("uge") != wk:
-            ja["uge"] = wk
-            txt = week_summary(logl, now)
-            if txt:
-                try:
-                    await webpush.send_to_user(db, "Jobsøgningen", txt, "/jarvis/#job", tag="job-uge")
-                except Exception:  # noqa: BLE001
-                    pass
-        if u and prefs.get("jobagent") != ja:
-            prefs["jobagent"] = ja
-            u.preferences = prefs
-            from sqlalchemy.orm.attributes import flag_modified
-            flag_modified(u, "preferences")
-            await db.commit()
-        res["gemt"] = await save_entries(db, changed)
-        res["changed"] = changed
+                await db.rollback()
+                log.info("Opfølgning fejlede (bruger %s): %s", uid, ex)
+                if surely_not_sent(ex):
+                    note(await mutate(db, e["id"], lambda x: {**x, "opfoelgning": ""}))
+                break
+
+    # 3b) Påmind om frister for ansøgninger, der venter på brugeren
+    if 8 <= local.hour < 20:
+        for e in deadline_reminders(list(entries.values()), local.date())[:3]:
+            await put({**e, "paamindet": now.isoformat()})
+            await _push(db, f"Frist {'i dag' if e['frist'] == today else 'i morgen'}: {e.get('titel') or 'ansøgning'}",
+                        f"{e.get('virksomhed') or ''} – {e.get('grund') or 'den venter på dig'}", f"frist-{e['id']}")
+
+    # 4) Selvkørende: søg én gang om morgenen, og skriv derefter én ansøgning ad gangen fra køen
+    if s["selvKoer"] and not missing(s) and is_workday(local.date()) and not worked and left_s() > 15:
+        res["nye"] = await _work_queue(db, uid, s, entries, note, now, files, auto_ok, tools, left_s())
+
+    # 5) Mandagens status (én gang om ugen, om formiddagen)
+    wk = f"{local.isocalendar()[0]}-{local.isocalendar()[1]}"
+    if local.weekday() == 0 and 8 <= local.hour < 12 and ja.get("uge") != wk:
+        await agent_state(db, uid, lambda j: j.update(uge=wk))
+        txt = week_summary(list(entries.values()), now)
+        if txt:
+            await _push(db, "Jobsøgningen", txt, "job-uge")
+    res["changed"] = list(changed.values())
     return res
+
+
+def planned_due(logl: list[dict], now: datetime) -> list[dict]:
+    """Planlagte ansøgninger, hvis tid er kommet (ældste først). Ren funktion."""
+    out = []
+    for e in logl:
+        if e.get("status") != "planlagt" or not e.get("email"):
+            continue
+        try:
+            if datetime.fromisoformat(e.get("sendAt") or "") <= now:
+                out.append(e)
+        except (ValueError, TypeError):
+            continue
+    return sorted(out, key=lambda e: e["sendAt"])
+
+
+async def _work_queue(db, uid: int, s: dict, entries: dict, note, now: datetime, files: dict, auto_ok: bool, tools: Tools | None, budget: float) -> int:
+    import asyncio
+    local = now.astimezone(DK)
+    today = local.date().isoformat()
+    tools = tools or _tools_for(db)
+    ja = await agent_state(db, uid)
+    day = ja.get("dag") if isinstance(ja.get("dag"), dict) and ja["dag"].get("dato") == today else {"dato": today, "forsoeg": 0, "lavet": 0, "koe": None}
+    if day["koe"] is None:
+        if not FIND_WINDOW[0] <= local.hour < FIND_WINDOW[1] or day["forsoeg"] >= 3:
+            return 0
+        day["koe"], n = await search_queue(tools, s, list(entries.values()), min(25.0, budget))
+        day["forsoeg"] += 1
+        if not n:
+            day["koe"] = None                # søgetjenesten svarede ikke – prøv igen ved næste hjerteslag (højst 3 gange)
+        await agent_state(db, uid, lambda j: j.update(dag=day))
+        return 0                             # næste hjerteslag begynder at skrive
+    if not day["koe"] or day["lavet"] >= s["max"] or not WORK_WINDOW[0] <= local.hour < WORK_WINDOW[1]:
+        return 0
+    cand, day["koe"] = day["koe"][0], day["koe"][1:]
+    await agent_state(db, uid, lambda j: j.update(dag=day))        # taget af køen, før der arbejdes – et stop kan ikke gentage den i det uendelige
+    logl = list(entries.values())
+    if already_applied(logl, url=cand.get("url", "")):
+        return 0
+    try:
+        new = await asyncio.wait_for(find_and_write(db, uid, s, logl, antal=1, budget_s=120, tools=tools, now=now, auto_ok=auto_ok,
+                                                    files=files, queue=[cand]), 150)
+    except Exception as ex:  # noqa: BLE001
+        await db.rollback()
+        log.warning("Selvkørende jobsøgning fejlede (bruger %s): %s", uid, ex or type(ex).__name__)
+        new = []
+    if (not new or is_ai_failure(new[0])) and cand.get("proevet", 0) < 1:
+        day["koe"] = day["koe"] + [{**cand, "proevet": 1}]        # AI'en svarede ikke: ét forsøg mere sidst i køen
+        await agent_state(db, uid, lambda j: j.update(dag=day))
+        return 0
+    good = 0
+    for e in new:
+        e = (await save_entries(db, [e]))[0]
+        note(e)
+        good += e["status"] != "sprunget"
+        if e["status"] in ("planlagt", "sendt"):
+            await _push(db, f"Ansøgning klar: {e['titel']}", f"{e['virksomhed']} – {e.get('grund') or 'sendt'}", f"job-{e['id']}")
+    if good:
+        day["lavet"] += good
+        await agent_state(db, uid, lambda j: j.update(dag=day))
+    return good
+
+
+async def search_queue(tools: Tools, s: dict, logl: list[dict], budget: float) -> tuple[list[dict], int]:
+    """→ (kandidater til dagens kø, bedste først; antal rå søgeresultater)."""
+    started, raw, out = time.monotonic(), 0, []
+    for kind, queries in (("job", job_queries(s)), ("uopfordret", company_queries(s) if s["uopfordret"] else [])):
+        src: list[dict] = []
+        for q in queries:
+            if time.monotonic() - started > budget:
+                break
+            src += await tools.search(q)
+        raw += len(src)
+        out += [{"url": c["url"], "title": c["title"][:160], "kind": kind} for c in rank_candidates(candidates(src, s, logl, kind), s)]
+    seen, uniq = set(), []
+    for c in out:
+        if url_key(c["url"]) not in seen:
+            seen.add(url_key(c["url"]))
+            uniq.append(c)
+    return uniq[:25], raw
 
 
 async def run_all(now: datetime | None = None, budget_s: float = 40.0) -> dict:

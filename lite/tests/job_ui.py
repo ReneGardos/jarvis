@@ -72,6 +72,9 @@ async def setup(browser, viewport, server=False):
                 st["cv"] = body.get("filename")
                 out = {"navn": "Mette Jensen", "email": "mette@mail.dk", "tlf": "12345678", "cv": "# Erfaring\n- 2019-2024 Lagermedarbejder, PostNord, Aarhus\n- Truckcertifikat B og plukning med håndscanner",
                        "stillinger": ["Lagermedarbejder", "Lagerassistent"], "niveau": "Erfaren", "koerekort": "B"}
+            elif path == "/api/jobagent/stop":
+                st["stop"] = body.get("id")
+                out = {"stoppet": True, "entry": {**SERVER_ENTRY, "status": "klar", "sendAt": ""}}
             elif path == "/api/jobagent/tick":
                 st["ticks"] += 1
                 out = {"changed": [], "sendt": 0, "svar": 0, "opf": 0, "nye": 0}
@@ -182,7 +185,7 @@ async def server_flow(browser):
     await page.click("[data-stop=s1]")
     await page.wait_for_function("!document.querySelector('[data-stop]')", timeout=10000)
     state = await page.evaluate("import('./core.js').then((m) => m.state.ansog[0].status)")
-    assert state == "klar", state
+    assert state == "klar" and st.get("stop") == "s1", (state, st.get("stop"))
     assert not st["errors"], st["errors"]
     await ctx.close()
     print("OK: jobagenten på serveren (planlagt, overvejelser, Stop)")
