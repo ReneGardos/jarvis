@@ -8,7 +8,7 @@ test("kun de rigtige filer udgives – aldrig den betalte billedfunktion eller t
   assert.ok(EXCLUDE.has("image.js"));
   // det, der ligger i api/ i dag, er præcis det, der kører live nu
   assert.deepEqual(selectFiles(readdirSync(new URL("../api", import.meta.url))),
-    ["_guard.js", "_providers.js", "chat.js", "models.js", "news.js", "stt.js", "tts.js"]);
+    ["_guard.js", "_providers.js", "chat.js", "image-free.js", "models.js", "news.js", "stt.js", "tts.js"]);   // image-free.js er gratis (Cloudflares gratis kvote)
 });
 
 test("udgivelsen går til produktion i jarvis-ai med filerne under api/", () => {

@@ -7588,3 +7588,42 @@ details.bk-case.bk-tab { opacity: .92; }
 .tjek-sig { margin: 8px 0; font-size: 13.5px; } .tjek-sig ul { margin: 6px 0; padding-left: 18px; }
 .tjek-next { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .tjek-next .chip { font-size: 13px; white-space: normal; max-width: none; text-align: left; height: auto; line-height: 1.35; padding-top: 7px; padding-bottom: 7px; overflow: visible; text-overflow: clip; }
+/* Chatten: svaret efter et opslag, det fundne foldet sammen, og beskeden der venter */
+#chat .found { margin-top: 10px; font-size: 13.5px; color: var(--muted); }
+#chat .found summary { display: flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; list-style: none; }
+#chat .found summary::-webkit-details-marker { display: none; }
+#chat .found summary > svg { flex: none; }
+#chat .found summary span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#chat .found summary::after { content: ""; flex: none; width: 7px; height: 7px; margin: -3px 4px 0 2px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform .18s; }
+#chat .found[open] summary::after { transform: rotate(-135deg); margin-top: 3px; }
+#chat .found[open] { padding: 0 0 10px 14px; border-left: 2px solid var(--line-strong); }
+#chat .content.after { margin-top: 8px; }
+#chat .kan { margin-top: 12px; }
+#chat .kan .btn { min-height: 42px; }
+.queued { display: flex; align-items: center; gap: 8px; padding: 4px 4px 8px; font-size: 13.5px; color: var(--muted); }
+.queued.hidden { display: none; }
+.queued span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queued button { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: none; color: inherit; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { #chat .found summary::after { transition: none; } }
+/* Knapperne under svaret: få ikoner, resten med tekst bag "…" */
+#chat .msg .meta > button { min-width: 38px; min-height: 38px; justify-content: center; }
+#chat .msg .meta .pinned { display: inline-flex; color: var(--accent-ink, var(--text)); }
+#chat .meta-mere { flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px; margin-top: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 14px; }
+#chat .meta-mere.hidden { display: none; }
+#chat .msg .meta .meta-mere button { text-align: left; justify-content: flex-start; gap: 9px; min-height: 44px; padding: 0 10px; font-size: 14px; color: var(--text-dim); }
+#chat .meta-mere b { font-weight: 500; }
+
+/* Rådgivere */
+.rg { max-width: 760px; margin: 0 auto; display: grid; gap: 12px; } .rg h1, .rg p { margin: 0; } .rg .segment { margin: 0; }
+.rg-alle { display: grid; gap: 10px; } .rg-alle textarea, .rg #rgS { width: 100%; box-sizing: border-box; } .rg-alle .btn { justify-self: start; min-height: 44px; }
+.rg-auto { display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--text); font-size: 14.5px; } .rg-auto input { width: 20px; height: 20px; flex: none; margin: 0; }
+#rgL { display: grid; gap: 8px; } .rg .card { margin: 0; } .rg-p { padding: 0 16px; scroll-margin-top: 80px; } .rg-p[open] { padding-bottom: 16px; }
+.rg-p summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; cursor: pointer; list-style: none; } .rg-p summary::-webkit-details-marker { display: none; }
+.rg-p summary::after { content: "›"; font-size: 20px; color: var(--muted); } .rg-p[open] summary::after { transform: rotate(90deg); }
+.rg-p summary b { display: block; font-weight: 600; } .rg-p small { display: block; color: var(--muted); font-size: 13px; }
+.rg-t { margin: 4px 0 12px; padding-left: 20px; display: grid; gap: 12px; line-height: 1.5; } .rg-v { font-size: 13.5px; color: var(--text-dim); margin-bottom: 6px !important; }
+.rg-l { display: flex; flex-wrap: wrap; gap: 0 18px; } .rg-l a { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; }
+.rg-ask { display: flex; gap: 8px; margin: 4px 0 10px; } .rg-ask input { flex: 1; min-width: 0; } .rg-ask .btn, .rg-p > .btn { min-height: 44px; }
+.rg-h { font-size: 14px; } ol.rg-t { gap: 6px; } .vejet { margin-top: 12px; }
+.ie-puter { font-size: 12.5px; margin: 8px 0 2px; line-height: 1.45; }
+.ie-puter .btn { margin-left: 4px; }
