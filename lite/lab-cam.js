@@ -144,7 +144,7 @@ export function proevekoer(P, antal = 220) {
 export function lavProgram(del, valg = {}) { const P = program(del, valg); if (!P.ok) return P; const p = proevekoer(P); if (p.hurtigNede) return { ok: false, grund: "Prøvekørslen fandt en hurtig bevægelse nede i emnet. Programmet udleveres ikke." }; if (p.for > 0.05) return { ok: false, grund: `Prøvekørslen skar ${da(p.for, 2)} mm for meget. Programmet udleveres ikke. Prøv en mindre fræser.` }; const vis = { ...P }; delete vis.S; return { ...vis, proeve: p }; }
 
 // ---------------- G-kode ----------------
-const ascii = (t) => String(t).replace(/æ/g, "ae").replace(/ø/g, "oe").replace(/å/g, "aa").replace(/Æ/g, "AE").replace(/Ø/g, "D").replace(/Å/g, "AA").normalize("NFD").replace(/[^\x20-\x7e]/g, "").replace(/[()]/g, " ").replace(/\s+/g, " ").trim();
+const ascii = (t) => String(t).replace(/×/g, "x").replace(/æ/g, "ae").replace(/ø/g, "oe").replace(/å/g, "aa").replace(/Æ/g, "AE").replace(/Ø/g, "D").replace(/Å/g, "AA").normalize("NFD").replace(/[^\x20-\x7e]/g, "").replace(/[()]/g, " ").replace(/\s+/g, " ").trim();
 const tl = (v) => { const s = (round(v * 1000) / 1000).toFixed(3).replace(/0+$/, ""); return s === "-0." ? "0." : s; };
 /** → [{ navn, tekst }]. ISO: ét program med værktøjsskift. GRBL: ét pr. værktøj i den rækkefølge, de skal køres. */
 export function gkode(P, projekt = "") {

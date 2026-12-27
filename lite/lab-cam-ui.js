@@ -21,7 +21,7 @@ function regn(d) { return new Promise((ok, nej) => { const selv = () => setTimeo
 export async function aabn(c) {
   const x = valgt(c.b.s), nr = ++tur; S.P = null; S.fejl = ""; S.regner = false; if (!x) return; S.del = x.id; if (spaerret(x)) { spiller?.stop(); const boks = c.boks(); if (boks) boks.innerHTML = `<div class="lb-vent lb-ikkefraes"><i>${ic(x.m.ikon, 34)}</i><p>${esc(x.m.navn)}. ${esc(x.m.hvorfor)}</p></div>`; return c.side(); } const valg = { ...V() }, n = JSON.stringify([c.p.type, c.x, x.id, valg]); let P = GEMT.get(n);
   if (!P) { S.regner = true; c.side(); try { P = await regn({ slags: "cam", type: c.p.type, param: c.x, del: x.id, valg }); } catch (e) { P = { ok: false, grund: `Banen kunne ikke regnes: ${e.message}` }; } if (nr !== tur) return; GEMT.set(n, P); if (GEMT.size > 12) GEMT.delete(GEMT.keys().next().value); }
-  S.regner = false; S.P = P.ok ? P : null; S.fejl = P.ok ? "" : P.grund; c.side(); const boks = c.boks(); if (!boks || nr !== tur) return; if (!P.ok) { spiller?.stop(); boks.innerHTML = `<p class="lb-vent">${esc(P.grund)}</p>`; return; }
+  S.regner = false; S.P = P.ok ? P : null; S.fejl = P.ok ? "" : P.grund; c.side(); const boks = c.boks(); if (!boks || nr !== tur) return; if (!P.ok) { spiller?.stop(); boks.innerHTML = `<div class="lb-vent lb-ikkefraes"><i>${ic("info", 34)}</i><p>${esc(P.grund)}</p></div>`; return; }
   try { const v = await scene(boks, P, mat(x.d.mat)?.farve || "#9aa7b3"); if (nr !== tur || !boks.isConnected) return v.stop(); spiller?.stop?.(); spiller = v; c.klar(v); v.til(1); boks.dataset.klar = "1"; } catch (e) { boks.innerHTML = `<p class="lb-vent">3D kan ikke vises på denne enhed (${esc(e.message)}). Programmet kan stadig hentes.</p>`; }
 }
 

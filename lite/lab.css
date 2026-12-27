@@ -131,3 +131,5 @@ body[data-tab=lab]:has(.lab) :is(.top, .dock) { display: none !important; } body
 .lb-camtrin b, .lb-camtrin small { display: block; } .lb-camtrin b { font-size: 14.5px; font-weight: 600; } .lb-camtrin small { font-size: 13px; line-height: 1.4; color: var(--muted); font-variant-numeric: tabular-nums; } .lb-camtrin em { position: absolute; right: 13px; top: 12px; font-style: normal; font-size: 13px; color: var(--text-dim); }
 .lab .lb-punkter { padding: 0 0 6px 18px; list-style: disc; } .lb-punkter li { padding: 4px 0; font-size: 14px; line-height: 1.45; color: var(--text-dim); } .lb-ikkefraes { display: grid; justify-items: center; gap: 12px; max-width: 34ch; } .lb-ikkefraes i { color: var(--accent-ink); } .lab[data-side=fremstil] .lb-vaerk { right: 8px; } .lab[data-side=fremstil] .lb-info { color: #dff3fd; }
 .lab .lb-panel > .lb-maalere.lb-tre { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Uden program er der intet at afspille */
+.lb-scene:has(.lb-ikkefraes) :is(.lb-vaerk, .lb-tid, .lb-info) { display: none; }
