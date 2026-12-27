@@ -1,15 +1,25 @@
 # Changelog
 
-## App v470 – Forretningsmotoren: Jarvis som forretningsrådgiver i chatten
+## App v472 – Forretningsmotoren: Jarvis som forretningsrådgiver i chatten
 - **Skriv det bare:** "find en forretning, jeg kan starte for 10.000 kr", "undersøg markedet for tagrenderens", "skal vi købe et rengøringsfirma?". Jarvis vælger selv værktøjet, og alt vises i samtalen.
 - **Idéer med point:** 12 kriterier, du kan vægte om. Startpris og beviser regnes af koden. Sammenlign, ændr beløbet, og udvikl den, du vælger.
 - **Fra idé til virksomhed i ni trin:** hvert trin gemmes, så "fortsæt projektet" virker dagen efter.
 - **Budget, der regner rigtigt:** 12, 36 eller 60 måneder, tre scenarier, det der betyder mest, og 400 udfald. Skriv "hvad hvis churn når 8 %", eller træk i skyderne. Hent som Excel.
-- **Krigsrum:** økonomi, marked, risiko og de relevante roller svarer hver for sig. Uenighed vises, og svage beviser giver aldrig et klart ja.
+- **Krigsrum** (skriv "krigsrum: …", eller spørg om at købe et firma): økonomi, marked, risiko og de relevante roller svarer hver for sig. Uenighed vises, og svage beviser giver aldrig et klart ja.
 - **Intet opdigtet:** påstande uden ordret citat bliver til skøn, og firmaer, der ikke står i kilderne, fjernes.
 - **Videre herfra:** til Jarvis Labs, Webstudiet, SUCCESS MARKETING, salgslisten, Dokumenter og Opgaver. Det kræver et tryk på Udfør.
 - Også: opkøbsværdi, automatisering, produktkalkule, forsøg med statistik, egne firmaers rentabilitet og et samlet overblik.
 - Beskrivelse: `docs/FORRETNINGSMOTOR.md`. Tests: `forretningsmotor.test.js` og `forretningsmotor_ui.py`.
+
+## App v471 – Chatten tænker sig om: den læser det, den finder, og svarer dig
+- **Rigtige svar efter en søgning:** før viste Jarvis bare det, den fandt. Nu læser den det, svarer på dit spørgsmål og siger, hvad den selv ville vælge. Det fundne ligger foldet sammen, så du kan tjekke det.
+- **Slår selv mere op,** når det første ikke er nok (højst tre opslag). Mail, SMS og andet privat kan aldrig få Jarvis til at søge videre.
+- **Siger ikke nej til det, den kan:** spørger du fx om Chromecast, enheder derhjemme eller en PDF, viser den vejen med en knap.
+- **Skriv videre, mens Jarvis svarer:** beskeden venter i skrivefeltet og sendes, når svaret er færdigt.
+- **Bedre forslag under svaret:** de er nu altid noget, du kan sige. Før kunne de være spørgsmål til dig, som forvirrede Jarvis, når du trykkede.
+- **“I nærheden af mig”** bruger din by, hvis du giver lov. Ellers spørger Jarvis, hvilken by det gælder.
+- **Ingen opdigtede billeder og filer:** lover AI'en et billede, bliver det lavet rigtigt.
+- **Færre ikoner under svaret:** Kopiér, Læs op, Nyt svar og Tilpas. Resten ligger med tekst bag “…”.
 
 
 ## Bedre gratis billeder: Nano Banana via Puter + FLUX via Cloudflare (app v469) – 27. december 2026
@@ -22,6 +32,13 @@
   10.000 gratis neurons pr. døgn. Kræver `CF_ACCOUNT_ID` + `CF_AI_TOKEN` på `jarvis-ai` (vejledning `docs/BILLEDER.md`).
 - Rækkefølge: Nano Banana → Cloudflare → AI Horde → Pollinations. Redigering: Nano Banana → AI Horde (img2img).
 - Chatten foreslår at forbinde Puter, når billedet ikke kom fra Nano Banana.
+## App v470 – Rådgivere: Jarvis tænker med over 100 store forretningsfolk og tænkere
+- **Tankegange, ikke efterligninger:** hver af de 106 personer har en tankegang i trin og nogle hovedtanker. Jarvis bruger trinnene på din egen sag og svarer som sig selv.
+- **I chatten:** beder du om et råd, vælger Jarvis de tre tankegange, der passer bedst. Spørger du videre, holder han fast i dem.
+- **Store valg:** gælder det job, lån, ansættelse, køb eller "Spørg rådgiverne: …", gennemtænker Jarvis sagen først (fakta, antagelser, for og imod, hvad der kan gå galt) og svarer bagefter. Se det under "Sådan blev det vejet".
+- **Spørg om en bestemt:** "Hvad ville Warren Buffett sige til …" henter også udsagn med kilde fra Wikiquote. Udsagn uden kilde bruges ikke.
+- **Ny side, Mere → Rådgivere:** søg på navn, bog eller emne, og vælg favoritter. Kan slås fra under Indstillinger → Chatten.
+
 ## App v468 – Projekter: find folk, træk filer rundt, og skriv sammen
 - **Folk:** vælg dem, du vil have med, på en liste, og inviter flere på én gang. Som administrator ser du alle brugere. Andre ser dem, de er forbundet med eller deler projekt med. Bliv forbundet med et link, en QR-kode eller en e-mail.
 - **Træk og slip:** træk filer, tegninger, samtaler og mapper rundt med mus eller finger (hold et øjeblik). Mapperne ligger klar nederst, mens du trækker, og alt kan fortrydes. Vælg flere, og flyt dem samlet. Filer fra computeren kan slippes direkte på en mappe.

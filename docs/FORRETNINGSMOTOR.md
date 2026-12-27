@@ -1,6 +1,6 @@
 # Forretningsmotoren (Business Intelligence Engine)
 
-Jarvis' forretningsdel i den almindelige chat. Ingen egen side, intet menupunkt og ingen ny backend. Bygget 27. december 2026 (v470) ud fra Renés
+Jarvis' forretningsdel i den almindelige chat. Ingen egen side, intet menupunkt og ingen ny backend. Bygget 27. december 2026 (v472) ud fra Renés
 masterprompt "JARVIS – Ultimate Business Intelligence & Autonomous Venture Development Engine". Backup af main før arbejdet: `backup/foer-forretningsmotor-2026-12-27`.
 
 ## Sådan hænger den sammen
@@ -41,6 +41,11 @@ besked i chatten ─ tilForretning (app.js) ─ biz-vil.js vælger værktøjet u
 
 `business_plan`, `idea_test` og `business_update` er uændrede. En forretningsplan bliver til et projekt, første gang der regnes videre på den.
 Agent-manageren har fået `business_budget` og `business_projects`.
+
+## Grænser til andre dele af chatten
+
+- Opgaver i flere trin ("undersøg …, og skriv derefter …") går til planlæggeren.
+- Råd og store valg vejes af Rådgivere (`raadgivere.js`). Krigsrummet starter ved køb og salg af virksomheder, eller når man skriver "krigsrum".
 
 ## Regler, koden håndhæver
 

@@ -144,6 +144,11 @@ test("opgaver i flere trin går stadig til planlæggeren", () => {
   for (const s of ["Undersøg hvad mine konkurrenter i Viborg tager for vinduespolering, og skriv derefter et prisnotat til min kunde Viborg Tandklinik", "Undersøg markedet for tagrenderens og lav en præsentation", "Research competitors for window cleaning and write a report", "Find en forretningsidé, og send den til Peter"]) { assert.equal(v(s), null, s); assert.equal(v(s, VARM), null, `varm: ${s}`); }
   assert.equal(v("Hvad hvis prisen stiger 10 % og lønnen falder?", VARM).tool, "biz_whatif"); assert.equal(v("Undersøg markedet for design og byggeri").tool, "biz_research");
 });
+test("rådgiverne og navngivne personer hører til Rådgivere", () => {
+  for (const s of ["Spørg rådgiverne om jeg skal starte en virksomhed", "Hvad ville Warren Buffett sige til at købe et rengøringsfirma?", "Skal vi udvide firmaet? Spørg rådet"]) assert.equal(v(s), null, s);
+  for (const s of ["Skal jeg låne penge til at udvide firmaet?", "Skal vi udvide firmaet til Aarhus?"]) assert.equal(v(s), null, s);
+  assert.equal(v("Krigsrum: Skal vi udvide firmaet til Aarhus?").tool, "biz_warroom");
+});
 test("AI'en får værktøjerne og projektet, og kun afsendelse og beslutninger kræver et tryk", () => {
   nulstil(); const p = P.nytProjekt({ navn: "Tagrenderens", ide: "Abonnement" }); state.biz = [p]; const h = controlHelpFor("Hvordan går det med min startup?"); assert.match(h, /"tool":"biz_ideas"/); assert.match(h, /Aktivt forretningsprojekt: Tagrenderens/); assert.equal(groupOfTool("biz_warroom"), "forretning"); assert.ok(!/biz_ideas/.test(controlHelpFor("Tænd lyset")));
   for (const k of Object.keys(ACTIONS).filter((x) => x.startsWith("biz_"))) { assert.equal(isAuto({ tool: k }), !["biz_send", "biz_decide"].includes(k), k); assert.ok(typeof describe({ tool: k }) === "string"); } assert.ok(needsActions("udvid virksomheden")); assert.match(kontekst(state), /0 af 9/);

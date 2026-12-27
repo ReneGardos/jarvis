@@ -330,7 +330,7 @@ hver i sin egen PR med test, merget efter grøn CI. Audit: projektdokumentet `ja
 derfor i timevis. Gratis løsning: en ekstern cron-tjeneste (fx cron-job.org) der kalder `/api/cron/tick` hvert 5.–15. minut med headeren `Authorization: Bearer <CRON_SECRET>` –
 kræver at René opretter kontoen og sætter `CRON_SECRET` (mindst 24 tegn) på Vercel.
 
-## Forretningsmotoren (v470)
+## Forretningsmotoren (v472)
 
 Idéer, startup-bygger, budget, krigsrum og portefølje i chatten. Status punkt for punkt: `docs/FORRETNINGSMOTOR.md`.
 
