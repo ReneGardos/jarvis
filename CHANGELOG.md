@@ -1,6 +1,6 @@
 # Changelog
 
-## App v479 – Forretningsmotoren 3: udbud, valuta, interesse over tid og n8n-forløb
+## App v481 – Forretningsmotoren 3: udbud, valuta, interesse over tid og n8n-forløb
 - **Offentlige udbud:** "find offentlige udbud om rengøring" søger i TED, EU's officielle database, med køber og frist. Mindre danske udbud står kun på udbud.dk.
 - **Fremmed valuta:** "sæt prisen til 50 euro" regnes om med kursen fra Jarvis' kurstjeneste. Kan den ikke hentes, spørger Jarvis.
 - **Interesse over tid:** en markedsundersøgelse viser, om flere læser om emnet på Wikipedia end sidste år.
@@ -8,12 +8,29 @@
 - **Momsfri udgifter:** "40 % af de faste omkostninger er momsfri".
 - Ny kilde i Intelligence Engine: `ted` (gratis, uden nøgle).
 
-## App v478 – Forretningsmotoren 2: moms, kostpris fra Labs og tale
+## App v480 – Forretningsmotoren 2: moms, kostpris fra Labs og tale
 - **Moms i kassen:** "regn med moms i kassen" viser, hvornår momsen skal betales. Resultatet ændres ikke, kun likviditeten.
 - **Annuitetslån:** "skift til annuitetslån" giver fast ydelse.
 - **Kostpris fra Jarvis Labs:** "kostpris med stål 25 kr/kg, indkøbte dele 300 kr, 90 minutter og salgspris 2.400 kr". Vægt og antal hentes fra styklisten. Priser, der mangler, bliver nævnt og ikke gættet.
 - **Tale:** forretningsopgaver virker nu også, når du taler. Sletning og afsendelse kræver stadig et tryk.
 - **Slettefrist:** "slet forretningsdata automatisk efter 12 måneder". Aktive projekter bliver.
+
+## App v479 – Rådgiverne er en del af chatten
+- **Ingen side og intet at vælge:** Mere → Rådgivere, indstillingen og navneknapperne under svarene er væk. Tankegangene ligger bare i chatten.
+- **Også uden at spørge om råd:** fortæller du, hvad du står med ("jeg har lige mistet en stor kunde"), tænker Jarvis med. Almindelige opgaver og opslag er uændrede.
+- **Over dobbelt så mange:** nu 234 i alt. 62 flere forretningsfolk (service og rengøring, byggeri, software og AI, handel, investering, flere danske) og 66 tænkere, hærførere og opdagere, fra Hannibal, Napoleon og Tordenskjold til Platon, Kant, Newton og H.C. Andersen.
+- Fra hærførerne bruges måden at tænke på: overblik, forberedelse, forsyning, mod og ro.
+- **Husker jeres store valg:** vender du tilbage til en sag, I har vejet før (ansættelse, lån, køb, job), bygger Jarvis videre på den, spørger hvad du valgte, og siger ærligt, hvis han tog fejl. Aldrig i fælles eller midlertidige samtaler.
+- **Bruger det, han ved om dig,** når et stort valg vejes for og imod.
+- "Sådan blev det vejet" kan stadig foldes ud under store valg.
+
+## App v478 – Fra adresse: skarpt luftfoto
+- **Uskarpt foto forklares:** uden nøgle til statens luftfoto bruges et satellitfoto. Nu siger vinduet det og viser, hvordan man får det skarpt. Nøglen (gratis) sættes ind på stedet, og fotoet hentes igen med det samme.
+- **Jarvis leder selv:** kan statens foto ikke hentes, prøver han årgangene i det åbne luftfotoarkiv og bruger en skarpere, hvis den findes. Årgangen står ved fotoet.
+- **Uden nøgle:** tag et skærmbillede af et skarpt kort, læg det oven på satellitfotoet med fingrene, og tegn efter det. Fotoet ligger kun på den enhed, man bruger.
+- **Ekstra vej:** svarer Datafordelerens korttjeneste ikke, hentes de samme skarpe fotos som fliser.
+- **3D:** et strøg hen over et møbel flytter det heller ikke, når billedet hakker flere gange i træk.
+- **Rettet:** en nøgle indsat med mellemrum virkede ikke, når den erstattede en gammel. Nøglen kunne stå i en fejltekst i kildetjekket.
 
 ## App v477 – Jarvis Labs: en hel ingeniørafdeling bag hver ting
 - **Overingeniøren** gennemgår alt, Jarvis selv finder på: krav, svageste steder, kritik og fremstilling. Han vælger lasttilfældene, og Labs regner bøjning, udknækning, aksler, bolte, tryk, lejer og vælt med kendte formler. Et mål, der ikke findes på delen i modellen, afvises.
