@@ -3,6 +3,7 @@
 .bz p { margin: 0; } .bz .ec-sec > p { line-height: 1.5; }
 .bz .ec-h b { min-width: 0; overflow-wrap: anywhere; } .bz .ec-h span { flex: 0 1 auto; text-align: right; }
 #chat .bz ul, #chat .bz ol { margin: 0; } #chat .bz .bz-ul { padding-left: 18px; list-style: disc; }
+#chat .bz .bz-ol { padding-left: 20px; list-style: decimal; } .bz .bz-ol li { margin: 3px 0; line-height: 1.45; } #chat .bz .bz-ol > li::before { content: none; }
 .bz .chip.on { background: color-mix(in srgb, var(--s1) 32%, transparent); color: var(--text); } .bz .bz-ul li { margin: 3px 0; line-height: 1.45; }
 #chat .bz .bz-ideer, #chat .bz .bz-fund, #chat .bz .bz-soejl, #chat .bz .ec-list { list-style: none; padding: 0; } #chat .bz .bz-fund li, #chat .bz .bz-ideer > li, #chat .bz .ec-list li { padding-left: 0; }
 #chat .bz :is(.bz-fund, .bz-soejl, .ec-list, .bz-ideer) > li::before { content: none; }
@@ -31,3 +32,9 @@
 .bz-blok { display: block; } #chat .bz .ec-list b.bz-lang { white-space: normal; text-align: right; font-weight: 500; max-width: 62%; }
 .bz .ec-kpis em { font-style: normal; font-weight: 600; } .bz .ec-kpis em.pos { color: var(--ok, #2fb67c); } .bz .ec-kpis em.neg { color: var(--err, #ff6b70); }
 @media (min-width: 620px) { .bz .ec-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Chatten slår listetegn fra på li, så de sættes på selve punktet her */
+#chat .bz .bz-ul > li { display: list-item; list-style: disc outside; padding-left: 0; }
+#chat .bz .bz-ol > li { display: list-item; list-style: decimal outside; padding-left: 0; }
+#chat .bz .bz-ul > li::before { content: none; }
+#chat .bz .bz-ul > li::marker { content: "•  "; } #chat .bz .bz-ol > li::marker { content: counter(list-item) ". "; }
