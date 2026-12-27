@@ -4,6 +4,7 @@
 import { wallGeom } from "./cad.js";
 import { CATALOG } from "./cad-items.js";
 import { detectRooms } from "./cad-plan.js";
+import { laast, synlige } from "./moebel-lag.js";
 import { LAG, boks, flytVaeg, lodret, tykkelse, vandret } from "./cad-drop.js";
 
 const clone = (x) => JSON.parse(JSON.stringify(x)), I = { x: 0, y: 1 };
@@ -21,7 +22,7 @@ export function del(m, k) {
     const o = w.openings?.[j]; if (!o) return null; const pts = [P(o.pos - o.width / 2, t), P(o.pos + o.width / 2, t), P(o.pos + o.width / 2, -t), P(o.pos - o.width / 2, -t)];
     return { k, art: o.type === "door" ? "doer" : "vindue", w, o, g, t, i, j, pts, b: kasse(pts), langs: v ? "y" : h ? "x" : null, skraa: !v && !h, ydre: w.type !== "int" };
   }
-  if (a === "i") { const t0 = (m.items || []).find((q) => "i:" + q.id === k), c = CATALOG[t0?.type]; if (!t0) return null; const t = { ...t0, w: t0.w || c?.w || 600, d: t0.d || c?.d || 600 }, b = boks(t); return { k, art: "moebel", t, b, pts: firkant(b) }; }
+  if (a === "i") { const t0 = (m.items || []).find((q) => "i:" + q.id === k), c = CATALOG[t0?.type]; if (!t0) return null; const t = { ...t0, w: t0.w || c?.w || 600, d: t0.d || c?.d || 600 }, b = boks(t); return { k, art: "moebel", t, b, pts: firkant(b), fast: laast(m, t0) }; }
   if (a === "s") { const G = m.site?.grundPts, i = nr(k)[0], p = G?.[i], q = G?.[(i + 1) % G.length]; if (!(G?.length > 2) || !p) return null; const v = Math.abs(p[0] - q[0]) < 5, h = Math.abs(p[1] - q[1]) < 5; return { k, art: "skel", pts: [p, q], b: kasse([p, q]), led: v ? "x" : h ? "y" : null, skraa: !v && !h, fast: true }; }
   if (a === "u") { const u = m.site?.udhuse?.[nr(k)[0]]; return u?.pts?.length > 2 ? { k, art: "udhus", navn: u.type || "Udhus", pts: u.pts, b: kasse(u.pts), fast: true } : null; }
   return null;
@@ -74,7 +75,7 @@ export const afstand = (m, ka, kb, { led = null, maal = "flade" } = {}) => { con
 // ---------------- Flyt en ting præcis så langt ----------------
 /** Flyt a langs led med d mm. → { m, k (nøglen bagefter) } eller { fejl }. Vægge tager deres naboer med; døre og vinduer flytter langs væggen. */
 export function flytDel(m, k, led, d) {
-  const D = del(m, k); if (!D) return { fejl: "Det findes ikke længere på tegningen." }; if (Math.abs(d) < 0.05) return { m, k }; if (D.fast) return { fejl: D.art === "vaeg" ? "Ydervæggene flyttes i stueplanen." : `${D.art === "skel" ? "Skellet" : D.navn} kan ikke flyttes her.` };
+  const D = del(m, k); if (!D) return { fejl: "Det findes ikke længere på tegningen." }; if (Math.abs(d) < 0.05) return { m, k }; if (D.fast) return { fejl: D.art === "vaeg" ? "Ydervæggene flyttes i stueplanen." : D.art === "moebel" ? "Møblet er låst i møbellagene." : `${D.art === "skel" ? "Skellet" : D.navn} kan ikke flyttes her.` };
   if (D.skraa) return { fejl: "En skrå væg flyttes med grebene i Plan." };
   if (D.art === "moebel") { const n = clone(m), t = n.items.find((q) => "i:" + q.id === k); t[led] = Math.round((t[led] + d) * 10) / 10; const b = boks({ ...D.t, [led]: t[led] }); if ((m.walls || []).some((w) => gennem(w, b) && !gennem(w, D.b))) return { fejl: "Dér står der en væg." }; return { m: n, k }; }
   if (D.o) { if (led !== D.langs) return { fejl: `${D.art === "doer" ? "Døren" : "Vinduet"} sidder i væggen – flyt væggen i stedet.` }; return flytAabninger(m, [[k, d]]); }
@@ -120,7 +121,7 @@ const RETN = { x: { 1: "øst", [-1]: "vest" }, y: { 1: "nord", [-1]: "syd" } };
  * Et møbel: nærmeste væg og nærmeste møbel til hver side. En åbning: væggen eller åbningen til hver side og det, den ser på. En væg: de parallelle vægge og skellet.
  */
 export function naboer(m, k) {
-  const D = del(m, k); if (!D || D.skraa) return []; const ud = [], alle = [...(m.walls || []).map((_, i) => "w" + i), ...(m.items || []).filter((t) => CATALOG[t.type] && !LAG.test(t.type)).map((t) => "i:" + t.id)].filter((q) => q !== k);
+  const D = del(m, k); if (!D || D.skraa) return []; const ud = [], alle = [...(m.walls || []).map((_, i) => "w" + i), ...synlige(m).filter((t) => CATALOG[t.type] && !LAG.test(t.type)).map((t) => "i:" + t.id)].filter((q) => q !== k);
   const add = (kb, led) => { const q = afstand(m, k, kb, { led }); if (!q || q.mm < -5) return null; const x = { k: kb, navn: navnAf(m, kb), retning: RETN[q.led]?.[q.sg] || "", ...q, mm: Math.max(0, q.mm), kan: q.led !== "fri" }; ud.push(x); return x; };
   const naermest = (K, led, sg, art, tol = 30) => { let best = null; const kk = I[led], e = 1 - kk; for (const kb of K) { const B = del(m, kb); if (!B || B.skraa || B.art !== art || (B.led && B.led !== led)) continue; if (Math.min(D.b[e + 2], B.b[e + 2]) - Math.max(D.b[e], B.b[e]) < tol) continue; const d = sg > 0 ? B.b[kk] - D.b[kk + 2] : D.b[kk] - B.b[kk + 2]; if (d < -20 || (best && d >= best.d)) continue; best = { k: kb, d }; } return best; };
   if (D.art === "moebel") for (const led of ["y", "x"]) for (const sg of [1, -1]) { const v = naermest(alle, led, sg, "vaeg"), i = naermest(alle, led, sg, "moebel"); if (i && i.d < (v?.d ?? Infinity)) add(i.k, led); if (v) add(v.k, led); }

@@ -1,5 +1,6 @@
 // Lofter pr. rum: glat gips, Troldtekt (træbeton), lameller, brædder og synlige bjælker – i rigtige formater, med mængder og hvad det koster i loftshøjde.
 // Troldtekt: 600 × 600, 600 × 1200 og 600 × 2400 mm i 25 og 35 mm (producentens tekniske data 2024). Mindste rumhøjde i enfamiliehuse: 2,3 m (Bolius om BR18).
+import { MERE_LOFTE } from "./stilarter.js";
 /** b × l i mm, fald = hvor meget loftet kommer ned (forskalling + plade), akustik 0-3 (dæmper genklang: ingen, lidt, godt, meget). */
 export const LOFTE = {
   gips:       { navn: "Glat loft, hvidt", art: "plan", farve: 0xf7f6f2, fald: 0, akustik: 0, ord: /glat loft|gips(?:loft)?|hvidt loft/ },
@@ -12,6 +13,7 @@ export const LOFTE = {
   braedder:   { navn: "Hvide brædder", art: "planke", b: 120, l: 3600, farve: 0xf0ede4, fald: 45, akustik: 0, ord: /hvide brædder|bræddeloft|panelloft/ },
   fyr:        { navn: "Fyrrebrædder, lyse", art: "planke", b: 120, l: 3600, farve: 0xe3c795, fald: 45, akustik: 0, ord: /fyr(?:re)?(?:loft|brædder)|træloft/ },
   bjaelker:   { navn: "Synlige bjælker, hvidt loft", art: "bjaelker", b: 950, l: 0, farve: 0xf4f2ec, farve2: 0xc7a675, fald: 0, akustik: 0, ord: /synlige bjælker|bjælkeloft/ },
+  ...MERE_LOFTE,
 };
 export const MIN_HOEJDE = 2300, SPILD = 0.1;
 export const AKUSTIK = ["dæmper ikke lyden", "dæmper lidt", "dæmper godt", "dæmper genklang meget"];

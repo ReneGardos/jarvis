@@ -53,6 +53,10 @@ test("lige langt, ens bredde og på linje", () => {
   const f = B.laasFlugt(hus(), "o0:0", "o5:0").m, g = B.hold(null, f).m; assert.equal(del(g, "o0:0").b[0] + del(g, "o0:0").b[2], del(g, "o5:0").b[0] + del(g, "o5:0").b[2]);
   assert.match(B.laasLige(hus(), ["w3", "w6", "w1"]).fejl, /væg midt i/);
 });
+test("møbellag og forslag: et låst møbel flyttes ikke, et skjult tæller ikke, og låsen hviler i det andet forslag", () => {
+  const m = { ...hus(), mlag: { laas: ["moebler"] } }; assert.match(flytDel(m, "i:s", "y", -100).fejl, /møbellagene/); assert.ok(!naboer({ ...hus(), mlag: { skjul: ["moebler"] } }, "i:s").some((n) => n.k === "i:b"));
+  const l = B.laasAfstand(hus(), "i:s", "i:b").m, B2 = { ...l, items: [], forslag: [{ id: "f1", items: l.items }, { id: "f2", items: [] }], forslagNu: "f2" }; assert.equal(B.liste(B.hold(l, B2).m).length, 1);
+});
 test("låse på noget slettet forsvinder, og en kopi af en låst væg er ikke låst", () => {
   const l = B.laasAfstand(hus(), "i:s", "i:b").m, n = structuredClone(l); n.items.pop(); assert.equal(B.liste(B.hold(l, n).m).length, 0);
   const w = B.laasPos(hus(), "w6").m; w.walls.push(structuredClone(w.walls[6])); w.walls[7].x1 = w.walls[7].x2 = 8000; const o = B.laasPos(w, "w7").m; assert.notEqual(o.walls[6].bid, o.walls[7].bid);

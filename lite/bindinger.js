@@ -90,11 +90,12 @@ const vaegt = (m, k) => { const D = del(m, k); return { moebel: 0, vindue: 1, do
  */
 export function hold(foer, efter) {
   if (!liste(efter).length) return { m: efter, fulgte: [], tilbage: [], tekst: "" };
-  let m = efter; const levende = liste(m).filter((b) => !tilstand(m, b).mangler); if (levende.length < liste(m).length) m = { ...m, bindinger: levende }; const vaek = liste(efter).length - levende.length;
+  let m = efter; const iForslag = m.forslag?.length ? JSON.stringify(m.forslag) : "", levende = liste(m).filter((b) => !tilstand(m, b).mangler || alleRef(b).every((r) => noegle(m, r) || (r.t === "i" && iForslag.includes(`"${r.id}"`))));   // møblet kan stå i et andet forslag (A/B/C): så hviler låsen
+  if (levende.length < liste(m).length) m = { ...m, bindinger: levende }; const vaek = liste(efter).length - levende.length;
   const spor = new Map(), roert = (k, led) => { const r = maerkeAf(m, k), n = r.t + r.id + led; if (spor.has(n)) return spor.get(n); let v = 0; const a = foer && r.id != null && noegle(foer, r), A = a && del(foer, a), e = noegle(efter, r), B = e && del(efter, e); if (A && B) v = led === "bredde" ? +(Math.abs(bredde(A) - bredde(B)) > 0.5) : +(Math.abs(midt(A, led) - midt(B, led)) > 0.5); spor.set(n, v); return v; };
   const gange = new Map(), fulgte = new Set(), tilbage = new Set();
   let laast = ""; for (let i = 0; i < 60; i++) {
-    const L = liste(m), b = L.find((q) => !tilstand(m, q).ok); if (!b) return { m, fulgte: [...fulgte], tilbage: [...tilbage], vaek, tekst: fulgte.size ? `🔒 ${[...fulgte].slice(0, 2).join(" og ")} fulgte med` : tilbage.size ? `🔒 ${[...tilbage][0]} er låst: ${laast}` : "" };
+    const L = liste(m), b = L.find((q) => { const z = tilstand(m, q); return !z.ok && !z.mangler; }); if (!b) return { m, fulgte: [...fulgte], tilbage: [...tilbage], vaek, tekst: fulgte.size ? `🔒 ${[...fulgte].slice(0, 2).join(" og ")} fulgte med` : tilbage.size ? `🔒 ${[...tilbage][0]} er låst: ${laast}` : "" };
     const t = tilstand(m, b), n = (gange.get(b.id) || 0) + 1; gange.set(b.id, n); if (n > 6) return { fejl: `Låsene modsiger hinanden: ${lille(t.tekst)}. Løsn en af dem.`, brudt: [b.id] };
     const laaste = new Set(b.art === "laas" ? [] : L.filter((q) => q.art === "laas").map((q) => noegle(m, q.a))), r = ret(m, b, t, roert, laaste); if (r.fejl) return { fejl: `${t.tekst} er låst. ${r.fejl}`, brudt: [b.id] };
     if (r.k) (roert(r.k, b.led || (r.k[0] === "o" ? del(m, r.k).langs : "x")) ? tilbage : fulgte).add(navnAf(m, r.k)); laast = lille(t.tekst); m = r.m;

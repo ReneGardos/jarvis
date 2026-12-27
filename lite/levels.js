@@ -35,7 +35,7 @@ export function mergeLevel(m, k, edited) {
   if (edited.detalje?.length) lv.detalje = clone(edited.detalje); if (edited.bindinger?.length) lv.bindinger = clone(edited.bindinger);
   // En lås til en ydervæg har brug for væggens mærke, og ydervæggene ligger i stueplanet
   const maerker = same && eExt.some((w, i) => w.bid && !ext[i].bid) ? { walls: m.walls.map((w) => { const i = ext.indexOf(w); return i >= 0 && eExt[i].bid && !w.bid ? { ...w, bid: eExt[i].bid } : w; }) } : {};
-  return { ...m, ...maerker, ...(edited.vtyper ? { vtyper: [...(m.vtyper || []).filter((t) => !edited.vtyper.some((q) => q.id === t.id)), ...clone(edited.vtyper)] } : {}), ...(edited.lag ? { lag: clone(edited.lag) } : {}), ...(edited.rev ? { rev: clone(edited.rev) } : {}), levels: { ...(m.levels || {}), [k]: lv } };
+  return { ...m, ...maerker, ...(edited.vtyper ? { vtyper: [...(m.vtyper || []).filter((t) => !edited.vtyper.some((q) => q.id === t.id)), ...clone(edited.vtyper)] } : {}), ...(edited.lag ? { lag: clone(edited.lag) } : {}), ...(edited.rev ? { rev: clone(edited.rev) } : {}), ...(edited.mlag ? { mlag: clone(edited.mlag) } : {}), levels: { ...(m.levels || {}), [k]: lv } };
 }
 
 // Sæt en trappe i øvre plan samme sted som i stueplanet, så hullet i dækket passer

@@ -13,6 +13,9 @@ export const CSS = `
 .in-stil button b { display: block; font-size: 14px; margin-top: 6px; } .in-stil button small { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.3; white-space: normal; }
 .in-stil button[aria-selected="true"] { border-color: var(--accent); background: rgba(64, 224, 255, .12); box-shadow: 0 0 0 1px rgba(64, 224, 255, .25); }
 .in-sw { display: flex; height: 22px; border-radius: 6px; overflow: hidden; } .in-sw i { flex: 1; }
+.in-chips.in-filter { margin: 0 0 12px; }
+.in-bland summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font: 650 15px Inter, system-ui, sans-serif; } .in-bland summary::after { content: "▾"; margin-left: auto; color: var(--muted); } .in-bland[open] summary::after { content: "▴"; }
+.in-prik { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; } .in-prik button { width: 44px; height: 44px; padding: 5px; border-radius: 50%; border: 2px solid transparent; background: none; cursor: pointer; } .in-prik i { display: block; width: 100%; height: 100%; border-radius: 50%; border: 1px solid rgba(128, 128, 128, .45); } .in-prik button[aria-pressed="true"] { border-color: var(--accent); }
 .in-acts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
 .in-acts button { padding: 11px 8px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font: 650 14px Inter, system-ui, sans-serif; cursor: pointer; }
 .in-acts button.pri { background: var(--accent); color: #04121a; border-color: transparent; }

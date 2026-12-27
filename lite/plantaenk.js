@@ -4,6 +4,7 @@
 import { doorSwing, validateModel } from "./cad.js";
 import { CATALOG } from "./cad-items.js";
 import { LAG, boks } from "./cad-drop.js";
+import { synlige } from "./moebel-lag.js";
 import { rumVed, saetRumMaal } from "./cad-dyn.js";
 import { afstand, bestemt, cmT, del, flytDel, naboer, rumI, rumVedPkt, siderAf } from "./afstand.js";
 import * as B from "./bindinger.js";
@@ -26,7 +27,7 @@ function rumVedSving(m, D, o) { const s = o.vend ? -1 : 1, g = D.g, x = D.w.x1 +
 function svingFejl(m, k, o) {
   const D = del(m, k), S = sving(D, o); if (!S) return []; const ud = [];
   for (const q of aabninger(m)) { if (q === k) continue; const E = del(m, q), z = sving(E); if (z && rammer(S, z, 120)) ud.push("en anden dør"); }
-  for (const t of m.items || []) if (CATALOG[t.type] && !LAG.test(t.type) && rammer(S, boks({ ...t, w: t.w || CATALOG[t.type].w, d: t.d || CATALOG[t.type].d }))) ud.push(lille(t.navn || CATALOG[t.type].navn));
+  for (const t of synlige(m)) if (CATALOG[t.type] && !LAG.test(t.type) && rammer(S, boks({ ...t, w: t.w || CATALOG[t.type].w, d: t.d || CATALOG[t.type].d }))) ud.push(lille(t.navn || CATALOG[t.type].navn));
   (m.walls || []).forEach((w, i) => { if (i === D.i) return; const V = del(m, "w" + i); if (V && !V.skraa && rammer(S, V.b, 40)) ud.push("en væg"); });
   return ud;
 }
