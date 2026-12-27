@@ -66,6 +66,8 @@ async def run(b, name, vp):
     await page.locator(".vejet summary").click()
     if SHOTS: await page.screenshot(path=str(SHOTS / f"raad-vejet-{name}.png"))
 
+    await send(page, "Bør jeg låne penge til en varevogn til 250.000 kr.?")
+    assert "4.718" in await page.locator("#chat .msg.bot").last.inner_text(), "appens eget regnestykke skal stå under svaret"
     await send(page, "Hvad ville Buffett sige om aktier?")
     s = seen["sys"][-1][0]; assert "Warren Buffett" in s and "Letter to shareholders (2008)" in s, "udsagn med kilde mangler"
     assert seen["wiki"] == 1

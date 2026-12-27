@@ -845,7 +845,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   const art = !voice && wantsArtifact(text, history);
   const convFiles = convDocs(conv);
   // Rådgiverne: beder du om et råd – eller spørger til en bestemt person – får Jarvis de tanker fra store forretningsfolk og tænkere, der passer
-  let raad = { slags: "", emner: [], valg: [] }, Raad = null, raadTekst = "", raadUdsagn = [];
+  let raad = { slags: "", emner: [], valg: [] }, Raad = null, raadTekst = "", raadUdsagn = [], raadRegnet = "";
   if (!image && !files?.length && !research && !art) try { Raad = await import("./raadgivere.js"); raad = Raad.vaelg(text, { brugt: Raad.nyligBrugt(conv.messages) }); if (!raad.slags || raad.slags === "med") { const v = Raad.vaelgVidere(text, conv.messages.slice(0, -2)); if (v.slags) raad = v; } } catch {}
   // Et råd om firma, penge eller livet skal ikke komme fra bygningskonstruktøren
   if (raad.valg.length && agent === "konstruktor" && canAgent("personal") && !raad.emner.includes("byg")) bot.agent = agent = "personal";
@@ -862,7 +862,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     if (raad.slags === "navn") status(`Finder, hvad ${raad.valg[0].p.navn} har sagt…`);
     const udsagn = await Raad.hentUdsagn(raad);
     // Har I vejet det samme før, bygger Jarvis videre på det. Aldrig i en fælles eller midlertidig samtale: der skal private valg ikke ind
-    const regnet = Raad.regnestykke(text);
+    const regnet = raadRegnet = Raad.regnestykke(text);
     const privat = !conv.temp && !state.folders?.find((f) => f.id === conv.folder)?.delt;
     const tidligere = privat && state.settings.recall !== false ? Raad.tidligereValg(state.conversations, text, { cur: conv.id }) : [];
     // Store valg: tænk sagen igennem i en omgang for sig, og skriv så svaret ud fra noterne. Går den omgang galt, svares der bare uden
@@ -1008,7 +1008,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     err = e;
     if (image && e.code !== "stopped") e.message = e.code === "busy" ? e.message : "Jeg kunne ikke se på billedet lige nu. Prøv igen om et minut.";
   }
-  if (raadTekst && bot.content) bot.content = Raad.udenFalskeCitater(bot.content, raad, raadUdsagn);   // aldrig et opdigtet citat fra en rigtig person
+  if (raadTekst && bot.content) { bot.content = Raad.udenFalskeCitater(bot.content, raad, raadUdsagn); if (raadRegnet && !err) bot.content = Raad.medRegnestykke(bot.content, raadRegnet); }   // aldrig et opdigtet citat fra en rigtig person
   finishBot(bot, err);
   if (!bot.stopped) trainNote({ g: "chat", f: voice ? "tale" : image ? "billede" : files?.length ? "dokument" : "svar", ok: !bot.error, err: bot.error?.msg, ms: Date.now() - bot.ts, q: bot.error ? text : "" });
   // Sikkerhedsnet: AI'en må aldrig bede om mål fra Google Earth – Jarvis finder selv huset. Start sagskortet i stedet.
