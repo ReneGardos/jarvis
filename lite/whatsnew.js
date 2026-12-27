@@ -3,7 +3,7 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
-  { id: 27, v: "v469", title: "Jarvis har fået en forretningshjerne", text: "Skriv \"find en forretning, jeg kan starte for 10.000 kr\" i chatten. Jarvis søger, giver idéerne point, udvikler den, du vælger, regner budget og scenarier, lader flere rådgivere udfordre den og husker det hele til næste gang.", go: "chat" },
+  { id: 27, v: "v470", title: "Jarvis har fået en forretningshjerne", text: "Skriv \"find en forretning, jeg kan starte for 10.000 kr\" i chatten. Jarvis søger, giver idéerne point, udvikler den, du vælger, regner budget og scenarier, lader flere rådgivere udfordre den og husker det hele til næste gang.", go: "chat" },
   { id: 26, v: "v468", title: "Projekter: træk, find og del", text: "Træk filer mellem mapper, søg i alt indhold fra ét felt, og lad Jarvis lægge løse ting på plads. Vælg folk på en liste, eller bliv forbundet med et link eller en QR-kode, og skriv sammen i de samme samtaler.", go: "chat" },
   { id: 25, v: "v465", title: "Labs: skriv med Jarvis, mens du bygger", text: "En chat svæver over 3D-modellen. Skriv, tal eller vis et billede, og se ændringen med det samme. Flyt den, fold den sammen, eller fjern den. Og drej delene med ringene i 3D.", go: "lab" },
   { id: 24, v: "v464", title: "Labs: ret direkte i 3D", text: "Tryk på en del, og ret den med skydere, eller træk i pilene i 3D. Naboerne følger med, og du kan skrive ændringen, mens modellen bliver stående.", go: "lab" },

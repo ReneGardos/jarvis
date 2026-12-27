@@ -7588,3 +7588,5 @@ details.bk-case.bk-tab { opacity: .92; }
 .tjek-sig { margin: 8px 0; font-size: 13.5px; } .tjek-sig ul { margin: 6px 0; padding-left: 18px; }
 .tjek-next { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .tjek-next .chip { font-size: 13px; white-space: normal; max-width: none; text-align: left; height: auto; line-height: 1.35; padding-top: 7px; padding-bottom: 7px; overflow: visible; text-overflow: clip; }
+.ie-puter { font-size: 12.5px; margin: 8px 0 2px; line-height: 1.45; }
+.ie-puter .btn { margin-left: 4px; }
