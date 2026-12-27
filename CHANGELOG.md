@@ -1,9 +1,12 @@
 # Changelog
 
-## App v482 – Forretningsmotoren 4: Jarvis følger op
+## App v482 – Forretningsmotoren 4: Jarvis følger op og retter sine egne analyser
 - **Budget mod virkelighed:** "hvordan går det i forhold til budgettet?" holder projektets budget op mod fakturaer og udgifter i Firma, måned for måned. Den måned, I er midt i, tæller ikke med i summen.
 - **Hold øje med udbud:** "hold øje med udbud om rengøring" kigger én gang om dagen, når appen er åben, og viser kun de nye. Stop det med "stop med at holde øje med udbud om rengøring".
 - **Venter på dig** viser også milepæle over tiden, forsøg uden resultat, beslutninger uden svar og nye udbud. Skriv "milepælen første kunde er nået", når den er klaret.
+- **Luk hullerne i analysen:** Jarvis finder selv de svage steder, søger kun efter dem og viser pointene før og efter. Tal fra nettet vises med citat og sættes først ind i budgettet, når du trykker.
+- **Lærer af de rigtige tal:** rammer budgettet langt ved siden af, trækker det ned i kvalitetskontrollen og står under "hvilke antagelser var forkerte".
+- **Dine data:** "hent alle mine forretningsdata" giver en fil, og "slet alle mine forretningsdata" sletter det hele efter et tryk på Udfør. Firma røres ikke.
 - Rettet: udbud viser ikke længere afgjorte udbud, og den sidste måned i "Interesse over tid" tæller hele måneden.
 
 ## App v481 – Forretningsmotoren 3: udbud, valuta, interesse over tid og n8n-forløb

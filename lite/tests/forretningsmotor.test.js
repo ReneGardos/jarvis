@@ -17,6 +17,7 @@ import { createTools } from "../tools.js";
 import { talFra, resultatFra } from "../biz-run.js";
 import { faktisk, opfoelgning, startMaaned } from "../biz-opfoelg.js";
 import { tjek } from "../biz-vagt.js";
+import { huller, mineData, rensForslag } from "../biz-huller.js";
 import { snapshot, waitingItems } from "../waiting.js";
 
 const NAER = (a, b, t, m) => assert.ok(Math.abs(a - b) <= t, `${m}: ${a} mod ${b}`);
@@ -311,4 +312,28 @@ test("nye sætninger: opfølgning", () => {
   for (const [s, k, h, c] of [["Hold øje med udbud om rengøring", "biz_watch", "start"], ["Giv mig besked når der kommer nye udbud på vinduespolering", "biz_watch", "start"], ["Stop med at holde øje med udbud om rengøring", "biz_watch", "stop"], ["Hvilke udbud holder du øje med?", "biz_watch", "liste"], ["Find offentlige udbud om rengøring", "biz_tenders"], ["Hvordan går det i forhold til budgettet?", "biz_actual", undefined, P1], ["Følger vi budgettet i firmaet?", "biz_actual", undefined, { projekt: true }], ["Sammenlign budgettet med virkeligheden, vi startede i maj", "biz_actual", undefined, P1]]) { const r = v(s, c); assert.equal(r?.tool, k, s); if (h) assert.equal(r.handling, h, s); }
   for (const [s, c] of [["Hold øje med prisen på Novo", {}], ["Hold øje med udbud af boliger i Viborg", {}], ["Hvordan går det i forhold til budgettet?", { projekt: true }], ["Hvordan går det med renoveringen i forhold til budgettet?", P1], ["Holder vi vores private budget?", P1], ["Hold øje med udbud om rengøring, og skriv en mail til chefen", {}]]) assert.ok(!["biz_watch", "biz_actual"].includes(v(s, c)?.tool), s);
   for (const t of ["biz_watch", "biz_actual"]) { assert.equal(isAuto({ tool: t }), true, t); assert.ok(controlHelpFor("Hvordan går det med min startup?").includes(t), t); }
+});
+test("luk hullerne: tal kræver ordret citat, sættes ikke ind af sig selv, og pointene huskes", async () => {
+  const K0 = [{ title: "Priser", url: "https://a.dk", text: "En fast aftale koster 249 kr om måneden. Vi har 1.200 kunder.", kilde: "a.dk" }], F = ["pris", "cac"];
+  assert.equal(rensForslag([{ felt: "pris", tal: 249, kilde: 1, citat: "koster 249 kr om måneden" }], K0, F)[0].tal, 249);
+  for (const x of [{ felt: "pris", tal: 249, kilde: 1, citat: "koster 249 kr i alt" }, { felt: "pris", tal: 299, kilde: 1, citat: "koster 249 kr om måneden" }, { felt: "loen_md", tal: 249, kilde: 1, citat: "koster 249 kr om måneden" }, { felt: "pris", tal: 249, kilde: 9, citat: "koster 249 kr om måneden" }]) assert.equal(rensForslag([x], K0, F).length, 0, JSON.stringify(x));
+  nulstil(); const p = P.nytProjekt({ navn: "Tagrens huller1", ide: "Fast rens" }); P.saetAntagelser(p, { pris: 100, nye_kunder_md: 5 }, { slags: "skoen" }); P.saetAntagelser(p, { cac: 150 }, { slags: "bruger" }); state.biz = [p];
+  const h = huller(p); assert.ok(h.felter.includes("pris") && !h.felter.includes("cac"), "brugerens egne tal søges der ikke efter"); assert.ok(h.soeg.length <= 4); assert.deepEqual(h.risici, ["oekonomi", "marked", "drift"]);
+  const { deps } = falsk({ ai: (s, b) => (/Du lukker huller/.test(s) ? { paastande: [{ tekst: "Lokal Polering tager 299 kr", kilde: [1, 2, 3, 4, 5], citat: "Lokal Polering tager 299 kr" }], tal: K.map((_, i) => ({ felt: "pris", tal: 299, kilde: i + 1, citat: "Lokal Polering tager 299 kr" })), risici: [{ tekst: "For få kunder", type: "marked", alvor: 3, sands: 3 }, { tekst: "Uden for opgaven", type: "teknik" }], mangler: ["Frafald"] } : undefined) });
+  const r = await runControl({ tool: "biz_improve" }, deps); assert.ok(r.ok, r.text); assert.equal(p.antagelser.pris, 100, "tallet sættes ikke ind af sig selv"); assert.match(r.html, /data-bz="tal:/); assert.match(r.html, /299/); assert.ok(!p.risici.some((x) => /Uden for/.test(x.tekst))); assert.ok(p.vurderinger.length >= 2 && p.vurderinger.at(-1).score > p.vurderinger[0].score); assert.match(r.text, /fra \d+ til \d+ af 100/);
+  const { klik } = await import("../biz-run.js"), knap = { dataset: { bz: `tal:${p.id}`, tal: JSON.stringify({ k: "pris", tal: 299, url: "https://a.dk" }) }, closest: () => null }; await klik(knap); assert.equal(p.antagelser.pris, 299); assert.equal(p.grundlag.pris.slags, "bruger"); assert.equal(knap.disabled, true);
+  const tom = falsk({ ai: () => new Error("nede") }); assert.equal((await runControl({ tool: "biz_improve" }, tom.deps)).ok, false); state.biz = []; assert.equal((await runControl({ tool: "biz_improve" }, deps)).ok, false);
+});
+test("budgettets træfsikkerhed tæller med i kontrollen og i det, der viste sig forkert", () => {
+  const p = P.nytProjekt({ navn: "Glas" }); P.saetAntagelser(p, { pris: 100, nye_kunder_md: 5 }); const foer = P.kontrol(p).score; p.maalt = { t: 1, n: 3, oms: 12000, bOms: 24000, omsPct: -50 }; assert.equal(P.kontrol(p).score, foer - 10); assert.match(P.forkerte({ biz: [p] })[0].tekst, /24\.000 kr, rigtigt 12\.000/); p.maalt.n = 1; assert.equal(P.kontrol(p).score, foer, "én måned er for lidt til en dom");
+});
+test("forretningsdata kan hentes og slettes, og sletning kræver et tryk", async () => {
+  nulstil(); state.settings.bizVagt = [{ emne: "x" }]; state.settings.bizPlans = [{ id: "pl", navn: "Plan" }]; state.business = { companies: [{ id: "a", navn: "Firma" }], invoices: [{ id: "1" }] }; state.biz = [P.nytProjekt({ navn: "Hemmeligt" }), { slags: "research", emne: "y", createdAt: 1 }]; const { deps } = falsk();
+  const m = mineData(state); assert.equal(m.data.biz.length, 2); assert.ok(!JSON.stringify(m.data).includes("invoices")); assert.match((await runControl({ tool: "biz_data" }, deps)).html, /data-bz="data"/);
+  const s = { tool: "biz_decide", handling: "slet_alt" }; assert.deepEqual(v("Slet alle mine forretningsdata"), s); assert.equal(isAuto(s), false); assert.match(describe(s), /ALLE/); const r = await runControl(s, deps); assert.ok(r.ok); assert.deepEqual([state.biz, state.settings.bizPlans, state.settings.bizVagt], [[], [], []]); assert.equal(state.business.invoices.length, 1, "Firma røres ikke");
+});
+test("nye sætninger: huller og data", () => {
+  const c = { projekt: true, nylig: true };
+  for (const [s, k] of [["Luk hullerne i analysen", "biz_improve"], ["Undersøg hullerne i projektet", "biz_improve"], ["Gør analysen bedre", "biz_improve"], ["Hent alle mine forretningsdata", "biz_data"], ["Hvilke forretningsdata har du gemt?", "biz_data"], ["Slet forretningsdata automatisk efter 12 måneder", "biz_decide"]]) assert.equal(v(s, c)?.tool, k, s);
+  assert.equal(v("Slet forretningsdata automatisk efter 12 måneder", c).handling, "slettefrist"); for (const s of ["Luk hullerne i væggen", "Slet projektet", "Slet forretningsdata om vinduespolering"]) assert.ok(!["biz_improve", "biz_data"].includes(v(s, c)?.tool) && v(s, c)?.handling !== "slet_alt", s); assert.equal(v("Luk hullerne i analysen", {}), null);
 });

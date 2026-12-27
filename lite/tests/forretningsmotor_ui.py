@@ -20,6 +20,7 @@ def ai(body):
         def ide(navn, pris, n, tekst): return {"navn": navn, "beskrivelse": tekst, "kunde": "Husejere i Midtjylland", "problem": "De glemmer det", "model": "abonnement", "indtaegt": "249 kr pr. måned", "startpris": pris, "foerste_skridt": "Ring til ti husejere", "risiko": "Vejret", "point": {k: n for k in KRIT}, "fund": [{"tekst": "Rens af tagrender koster 1.200 kr", "kilde": [1, 2], "citat": "Rens af tagrender koster"}]}
         return {"ideer": [ide("Tagrenderens på abonnement", 7000, 8, "Fast rens to gange om året, så ejeren ikke skal huske det."), ide("Vinterklar have", 9000, 6, "Haven gøres klar til vinter for en fast pris."), ide("Mobil bilpleje til firmaer", 45000, 7, "Biler gøres rene på firmaets egen parkeringsplads.")]}
     if '"svar":"Ja|' in b: return {"svar": "Ja", "begrundelse": "Prisen passer med markedet, men efterspørgslen er ikke bevist.", "betingelser": ["Ti husejere skal betale forud"], "alternativer": ["Sælg det gennem ejendomsmæglere"], "skridt": ["Ring til ti husejere"]}
+    if "Du lukker huller" in s: return {"paastande": [{"tekst": "Tagrens Midt tager 995 kr", "kilde": [1, 2, 3], "citat": "Tagrens Midt tager 995 kr"}], "tal": [{"felt": f, "tal": 995, "kilde": n, "citat": "Tagrens Midt tager 995 kr"} for n in (1, 2, 3) for f in ("cac", "vareforbrug_pct", "faste_md")], "risici": [{"tekst": "For lille marked", "type": "marked", "alvor": 3, "sands": 3}], "mangler": ["Hvor mange der stopper"]}
     if '"holdning"' in b: return {"holdning": "imod" if "Risikoansvarlig" in s else "for", "vurdering": "Det kan lade sig gøre med en lille start.", "paastande": [{"tekst": "Tagrens Midt tager 995 kr", "kilde": [1], "citat": "Tagrens Midt tager 995 kr"}], "antagelser": ["Folk vil have en fast aftale"], "risici": [{"tekst": "Fald fra stige", "type": "drift", "alvor": 5, "sands": 3, "modtraek": "Brug udstyr fra jorden"}], "mangler": ["Hvor mange der siger ja"], "alternativ": "Start med erhverv"}
     if "Trin: " in b:
         form = json.loads(re.sub(r":0-9|1-5", ":1", b[b.index("Form: ") + 6:]))
@@ -105,6 +106,12 @@ async def run(b, name, vp):
     await page.evaluate("import('./core.js').then(({ state, save }) => { const v = state.settings.bizVagt[0]; v.nye = [{ titel: 'Rengøring af skoler', url: 'https://ted.europa.eu/1', koeber: 'Viborg Kommune', frist: '2999-01-01' }]; save('settings'); })")
     t = await page.evaluate("import('./waiting.js').then(async (W) => (await W.waitingTool({}, {})).html)"); assert "nyt udbud om rengøring" in t and "Første ti kunder" in t, t
     await send("Vis nye udbud om rengøring"); k = await kort(n + 3); assert "Rengøring af skoler" in await k.inner_text(); await send("Milepælen første ti kunder er nået"); k = await kort(n + 4); assert "✓ Første ti kunder" in await k.inner_text(), await k.inner_text(); assert kald["ai"] == foer, "opfølgning bruger ikke AI"
+    # Luk hullerne: målrettet søgning, tal med citat, som først sættes ind ved et tryk. Og alle data kan hentes som fil
+    await send("Luk hullerne i analysen"); k = await kort(n + 5); t = await k.inner_text(); assert "Huller i analysen" in t and "Tagrens Midt tager 995 kr" in t and "Mangler stadig" in t.replace("MANGLER STADIG", "Mangler stadig"), t; await foto(k, "12-huller"); await bredde("huller")
+    tal = k.locator("[data-bz^='tal:']").first; await tal.click(); await page.wait_for_function("[...document.querySelectorAll('#chat [data-bz^=\"tal:\"]')].some((b) => b.disabled && b.textContent === 'Sat ind')", timeout=8000)
+    await send("Hent alle mine forretningsdata"); k = await kort(n + 6); await foto(k, "13-data")
+    async with page.expect_download() as d: await k.locator("[data-bz=data]").click()
+    f = json.loads(pathlib.Path(await (await d.value).path()).read_text()); assert any(x["slags"] == "projekt" for x in f["biz"]), list(f)
     assert not errs, errs; print(f"{name}: OK ({kald['ai']} AI-kald, {kald['soeg']} søgninger)"); await ctx.close()
 
 
