@@ -3,7 +3,10 @@
 
 /** Betræk: navn, farve, ruhed, farve på pyntepuder. */
 export const STOFFER = [["Sand bouclé", 0xddd3c2, 0.98, 0xa9744f], ["Lysegrå uld", 0xb9bdc0, 0.95, 0x44525e], ["Mørkegrå uld", 0x555b61, 0.95, 0xc9a35b], ["Sort uld", 0x2b2d30, 0.95, 0xb9bdc0], ["Hvid bomuld", 0xf0ede6, 0.95, 0x8c9e8f], ["Mosgrøn velour", 0x5d6b4c, 0.7, 0xd9c9a8], ["Petrol velour", 0x2c5560, 0.7, 0xc98b5e],
-  ["Mørkeblå velour", 0x2c3a55, 0.7, 0xd3b98a], ["Rust velour", 0xa65a3a, 0.7, 0xe3d5bf], ["Okker", 0xc09445, 0.92, 0x4d5a5f], ["Gammelrosa velour", 0xb98a86, 0.7, 0x6b4a4a], ["Vinrød velour", 0x6b2b35, 0.7, 0xd1b48a], ["Cognac læder", 0x9a5b32, 0.42, 0xe6dccb], ["Mørkebrunt læder", 0x4a3024, 0.42, 0xc9b48f], ["Sort læder", 0x1f2022, 0.38, 0x9b9fa3], ["Udestof, grå", 0x9da39f, 0.95, 0xe4e2da]];
+  ["Mørkeblå velour", 0x2c3a55, 0.7, 0xd3b98a], ["Rust velour", 0xa65a3a, 0.7, 0xe3d5bf], ["Okker", 0xc09445, 0.92, 0x4d5a5f], ["Gammelrosa velour", 0xb98a86, 0.7, 0x6b4a4a], ["Vinrød velour", 0x6b2b35, 0.7, 0xd1b48a], ["Cognac læder", 0x9a5b32, 0.42, 0xe6dccb], ["Mørkebrunt læder", 0x4a3024, 0.42, 0xc9b48f], ["Sort læder", 0x1f2022, 0.38, 0x9b9fa3], ["Udestof, grå", 0x9da39f, 0.95, 0xe4e2da],
+  // 16 og frem: kom til 27.12.2026. Numrene gemmes i tegningerne, så nye lægges altid til sidst
+  ["Natur hør", 0xcdbfa5, 0.97, 0x6f7a66], ["Råhvid bouclé", 0xefe9dd, 0.98, 0xb98f62], ["Salviegrøn hør", 0xa3b096, 0.96, 0xefe6d2], ["Flaskegrøn velour", 0x1f4a3d, 0.68, 0xb8934a], ["Lyseblå hør", 0xafc3cf, 0.96, 0xf0ede6], ["Terrakotta bouclé", 0xb8694a, 0.98, 0xefe2cf], ["Sennepsgul velour", 0xcf9a35, 0.7, 0x33475b], ["Aubergine velour", 0x4c2b3d, 0.68, 0xcfa6a1],
+  ["Koral uld", 0xd66b52, 0.95, 0x2f6f9a], ["Kamel uld", 0xbf9468, 0.95, 0xefe9dd], ["Koksgrå bouclé", 0x4a4b4d, 0.98, 0xc9955c], ["Naturlæder, lyst", 0xc79a6b, 0.45, 0x5d6b4c], ["Mokka ruskind", 0x84664f, 0.85, 0xe6dccb], ["Kongeblå velour", 0x23479a, 0.68, 0xe5b44c]];
 export const FORMER = ["Lige", "Med chaiselong", "Hjørnesofa", "U-sofa", "Daybed", "Sovesofa, slået ud"], STOLE = ["Loungestol", "Øreklapstol", "Rund drejestol", "Træstol med hynder", "Hvilestol", "Skalstol"], SMAA = ["Spisebordsstol", "Barstol", "Kontorstol", "Skammel"], BORDE = ["Rundt", "To runde i sæt", "Aflangt med hylde", "Blok", "Ovalt på søjle"];
 
 export function siddemoebler({ K, T, fordel, TOP }) {
