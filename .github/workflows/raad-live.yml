@@ -1,0 +1,21 @@
+name: Råd live
+# Prøver chattens råd mod den rigtige, gratis AI. Kun i hånden, eller når selve prøven ændres på sin egen gren.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["feat/raadgivere-maaling"]
+permissions:
+  contents: read
+concurrency:
+  group: raad-live
+  cancel-in-progress: true
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install playwright && python -m playwright install --with-deps chromium
+      - run: python -u lite/tests/raad_live.py
