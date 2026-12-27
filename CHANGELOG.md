@@ -1,5 +1,8 @@
 # Changelog
 
+## App v475 – 3D: et strøg flytter ikke møblet, når telefonen hakker
+- **Rettet:** hakkede billedet, mens man drejede huset med fingeren på et møbel, kunne møblet rykke med. Nu ventes der på næste billede, før der gribes fat.
+
 ## App v474 – Tegning: færdige rum indvendigt, og taget er tæt på vinkelhuse
 - **Rettet:** på huse med to gavle på samme linje kom der tagrender op ad gavlen og nedløb midt på muren. En tagfod er nu altid vandret.
 - **Rettet:** tagstenene skæres til i skotrender, ved grater og på skæve gavle. Før var der sorte huller.

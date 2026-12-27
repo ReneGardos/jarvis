@@ -29,8 +29,8 @@ async def run(b, navn, w, h):
     pos = lambda x, y, z=0: ev("([x, y, z]) => document.querySelector('#v3dWrap').__cd.skaerm(x, y, z)", [x, y, z])
     async def ryk(n, *veje, trin=8, hvil=0, foerst=0):   # veje: [(x0, y0, x1, y1), …] = en finger pr. vej
         pt = lambda k: [{"x": a + (c - a) * k, "y": b_ + (d - b_) * k, "id": i} for i, (a, b_, c, d) in enumerate(veje)]
-        await cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": pt(0)})
-        if foerst: await page.wait_for_timeout(foerst)
+        start = asyncio.ensure_future(cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": pt(0)})); await asyncio.sleep(0.01)
+        if foerst: await start; await page.wait_for_timeout(foerst)   # ellers ikke: på en langsom maskine blev strøget til et langt hold, mens testen ventede på svar
         for k in range(1, trin + 1): await cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": pt(k / trin)}); await page.wait_for_timeout(25)
         await page.wait_for_timeout(hvil)
         for i in range(len(veje) - 1, -1, -1): await cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": pt(1)[:i]}); await page.wait_for_timeout(15)
@@ -62,9 +62,13 @@ async def run(b, navn, w, h):
     # Et strøg, der starter på sofaen, drejer kameraet. Sofaen bliver stående
     g = await pos(4700, -2300); await page.touchscreen.tap(*g); await page.wait_for_timeout(500)   # et tryk på græsset: intet er valgt
     s0 = await sted(); p = await pos(7000, 2500, 400); a = await kam(); c = await ryk("over sofa", (p[0], p[1], p[0] - 90, p[1]), hvil=150); assert await sted() == s0 and abs(c["az"] - a["az"]) > 0.2, (navn, "sofaen blev flyttet", s0, await sted(), a["az"], c["az"])
+    # Også når billederne hakker: strøget når først frem, efter at tiden for et hold er gået, men før det næste billede
+    await ev("import('./cad-ui.js').then(m => m.v3d().action('top'))"); await page.wait_for_timeout(900); await ro(); p = await pos(7000, 2500, 400)
+    await ev("(() => { const raf = window.requestAnimationFrame, ko = []; addEventListener('pointerdown', () => { window.requestAnimationFrame = (f) => ko.push(f); setTimeout(() => { window.requestAnimationFrame = raf; ko.forEach((f) => raf(f)); }, 1200); }, { once: true, capture: true }); })()")
+    await ryk("hak", (p[0], p[1], p[0] - 90, p[1]), foerst=400, hvil=1000); assert await sted() == s0, (navn, "sofaen blev flyttet, da billedet hakkede", s0, await sted())
     # Hold på sofaen, så følger den fingeren
     await ev("import('./cad-ui.js').then(m => m.v3d().action('top'))"); await page.wait_for_timeout(900); await ro(); p = await pos(7000, 2500, 400); a = await kam()
-    t = await pos(8000, 2500, 400); c = await ryk("hold", (p[0], p[1], t[0], t[1]), foerst=420, hvil=150); await page.wait_for_timeout(600); s1 = await sted(); assert s1[0] - s0[0] > 400 and abs(c["az"] - a["az"]) < 0.02, (navn, "sofaen kunne ikke trækkes", s0, s1)
+    t = await pos(8000, 2500, 400); c = await ryk("hold", (p[0], p[1], t[0], t[1]), foerst=1400, hvil=150); await page.wait_for_timeout(600); s1 = await sted(); assert s1[0] - s0[0] > 400 and abs(c["az"] - a["az"]) < 0.02, (navn, "sofaen kunne ikke trækkes", s0, s1)
     # Gå ind: tryk på gulvet, og man går derhen
     await ev("document.querySelector('[data-v=walk]').click()"); await page.wait_for_timeout(600); a = await ro(); assert a["walk"]; await ryk("se ned", (mx, my + 60, mx, my - 40), hvil=150); a = await kam(); await page.touchscreen.tap(mx, r[1] + r[3] * 0.62); await page.wait_for_timeout(1400); c = await ro(); assert math.dist((a["wx"], a["wz"]), (c["wx"], c["wz"])) > 200, (navn, "gik ikke", a, c)
     a = c; c = await ryk("se dig om", (mx - 50, my, mx + 50, my), hvil=150); assert c["yaw"] < a["yaw"] - 0.05, (navn, "se dig om")
