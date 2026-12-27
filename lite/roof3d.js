@@ -1,6 +1,7 @@
 // Tag pr. del af huset: hovedhuset får sit eget tag, fløje og tilbygninger får egne tage, der møder hovedtaget i en skotrende.
 // Små fremspring (karnap, bryggers) får et ensidigt tag. Gavlene lukkes. Rene funktioner – bruges af 3D, hologram og tagareal.
 import { rectangles } from "./footprint.js";
+import { bygninger } from "./omrids.js";
 import { roofThickness } from "./cad-build.js";
 import { friLoop, friTag, gavlflader, harSkraa, polyAreal, strimler, tagKanter, trekanter } from "./fri-form.js";
 
@@ -47,9 +48,9 @@ function touch(r, q) {
  * Hver del ved, hvilke sider der støder op til en anden del (ingen udhæng, skotrende i stedet for gavl).
  */
 /** Tagplan for et hus med skrå vægge: én del med sine egne flader (fri-form.js). Delens firkant er kun rammen om huset. */
-function friPlan(m) {
-  const L = friLoop(m); if (!L) return null; const X = L.pts.map((p) => p[0]), Y = L.pts.map((p) => p[1]), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y), type = m.roof?.type || "flat", kind = type === "flat" ? "flat" : type === "hip" ? "hip" : /mono|shed|pult/.test(type) ? "mono" : "gable";
-  const p = { x0, x1, y0, y1, i: 0, w: x1 - x0, d: y1 - y0, joins: {}, kind, axis: m.roof?.ridgeAxis || (x1 - x0 >= y1 - y0 ? "x" : "y") }, tag = friTag(m, partBase(m, p), roofOH(m)); return tag ? { fri: tag, poly: L.pts, areal: polyAreal(L.pts) / 1e6, parts: [p] } : null;
+function friPlan(m, tving = false) {
+  const L = friLoop(m, tving); if (!L) return null; const X = L.pts.map((p) => p[0]), Y = L.pts.map((p) => p[1]), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y), type = m.roof?.type || "flat", kind = type === "flat" ? "flat" : type === "hip" ? "hip" : /mono|shed|pult/.test(type) ? "mono" : "gable";
+  const p = { x0, x1, y0, y1, i: 0, w: x1 - x0, d: y1 - y0, joins: {}, kind, axis: m.roof?.ridgeAxis || (x1 - x0 >= y1 - y0 ? "x" : "y") }, tag = friTag(m, partBase(m, p), roofOH(m), tving); return tag ? { fri: tag, poly: L.pts, areal: polyAreal(L.pts) / 1e6, parts: [p] } : null;
 }
 export function roofPlan(m) {
   if (harSkraa(m)) return friPlan(m);
@@ -73,6 +74,8 @@ export function roofPlan(m) {
     if (monoHouse || run < 2400 || width < 2600 || width > 1.4 * (parts[att?.[1].to ?? 0][runAxis === "x" ? "d" : "w"] || Infinity) && run < width * 0.6) { p.kind = "mono"; p.axis = runAxis === "x" ? "y" : "x"; p.lowSide = side.replace("0", "#").replace("1", "0").replace("#", "1"); }
     else { p.kind = type === "hip" ? "hip" : "gable"; p.axis = runAxis; }
   }
+  // En fløj på en fløj (Z-, S- og trappeform): to tagflader i hver sin højde ville stikke forbi hinanden. Så lægges taget som én samlet form, hvor alle flader mødes
+  if (/gable|hip/.test(type) && !m.roofParts?.length && !m.roof?.ridgeAxis && parts.some((p) => p.i > 0 && Object.values(p.joins).filter((j) => j.to !== p.i).length > 1)) { const F = friPlan(m, true); if (F) return F; }
   // Målte rygninger (luftfoto/brugerens valg) vinder over reglen
   const ov = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
   for (const r of m.roofParts || []) {
@@ -225,7 +228,7 @@ export function buildRoof(m, plan, addV, quad, lines = null, marks = null) {
 }
 
 /** Gulvpladen i husets rigtige form (ét rektangel pr. del) – ikke et rektangel over hele huset. */
-export function slabRects(m) { const pl = roofPlan(m); if (pl?.fri) return strimler(pl.poly); if (!pl && m?.annex) { const R = roofModels(m).map(slabRects); return R.every(Boolean) ? R.flat() : null; } return pl ? pl.parts.map(({ x0, y0, x1, y1 }) => ({ x0, y0, x1, y1 })) : null; }
+export function slabRects(m) { const pl = roofPlan(m); if (pl?.fri) return strimler(pl.poly); if (!pl) { const D = roofModels(m); if (D.length === 1 && D[0] === m) return null; const R = D.map(slabRects); return R.every(Boolean) ? R.flat() : null; } return pl ? pl.parts.map(({ x0, y0, x1, y1 }) => ({ x0, y0, x1, y1 })) : null; }
 
 /**
  * Tagets overside over hele huset – også vinkelhuse og huse med ny tilbygning. → { dele, z(x, y) → mm over gulv | null, xs, ys } eller null.
@@ -336,7 +339,8 @@ export function roofReportSVG(r, { title = "Tagplan" } = {}) {
  * (lukket mod huset med en hjælpevæg), så hver del får sit eget tag i stedet for ét tag over det hele.
  */
 export function roofModels(m) {
-  if (!m?.annex || roofPlan(m)) return [m];
+  if (!m?.walls?.length || roofPlan(m)) return [m];
+  if (!m.annex) { const B = bygninger(m); return B?.length && B.some((b) => roofPlan(b)) ? B : [m]; }   // flere bygninger eller et omrids med huller: ét tag pr. bygning, aldrig hen over det tomme
   const main = { ...m, annex: undefined, walls: m.walls.filter((w) => w.phase !== "ny") }, ny = m.walls.filter((w) => w.phase === "ny" && w.type !== "int"), a = m.annex, v = a.side === "E" || a.side === "W", k = { S: a.y1, N: a.y0, W: a.x1, E: a.x0 }[a.side];
   const luk = v ? { x1: k, y1: a.y0, x2: k, y2: a.y1 } : { x1: a.x0, y1: k, x2: a.x1, y2: k };
   return [main, { ...m, annex: undefined, roofParts: undefined, roof: a.roof || { type: "flat" }, walls: [...ny, { ...luk, type: "ext", thickness: ny[0]?.thickness || 300, openings: [] }] }];

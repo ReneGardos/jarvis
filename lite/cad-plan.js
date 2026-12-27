@@ -433,7 +433,7 @@ function facadeRaa(m, side, { title, projekt = false, ren = false, nat = false }
   }
   // Gavle, tagflader og tagrender fra 3D-modellen
   const mesh = mesh3d(m), tv = roofThickness(m).v, tR = tv || 260;   // tagets tykkelse ligger oven på spærenes underside
-  const friT = harSkraa(m) && mesh.marks?.facet?.length ? mesh.marks.facet : null;   // skrå huse: hele tagflader, ikke trekanterne de er bygget af
+  const friT = (harSkraa(m) || mesh.roofFri) && mesh.marks?.facet?.length ? mesh.marks.facet : null;   // skrå huse: hele tagflader, ikke trekanterne de er bygget af
   for (const [g0, fis] of Object.entries(mesh.groups)) for (const fi of g0 === "roof" && friT ? friT.keys() : fis) {
     if (g0 !== "roof" && g0 !== "wall") continue;
     let q = g0 === "roof" && friT ? friT[fi].pts : mesh.faces[fi].v.map((k) => mesh.vertices[k]); q = q.filter((p, k) => q.findIndex((z) => z[0] === p[0] && z[1] === p[1] && z[2] === p[2]) === k);

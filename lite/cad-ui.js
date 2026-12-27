@@ -4,7 +4,7 @@ import { loftDele, vaegkrone } from "./rum-3d.js";
 import { vaelgSnit } from "./snitvalg.js";
 import { samlGruppe, samlScene, varmOp } from "./scene-saml.js";
 import { $, aiReady, download, esc, generate, llm, save, saveProject, state, toast, uid } from "./core.js";
-import { roofPlan, roofReport, roofReportSVG, tagLoeft } from "./roof3d.js";
+import { roofPlan, roofReport, roofReportSVG, tagLoeft, roofModels as tagModeller } from "./roof3d.js";
 import { auditModel, pushVersion } from "./cad-audit.js";
 import { sunPosition, sunDir, northOf, latLonOfUtm, compass, dateOfDay, dayOfYear, rasterHeights, sunHours } from "./sun.js";
 import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA, section, sectionDXF, toDXF, toDXF3D, toOBJ, toSTEP, toSTL, validateModel, wallGeom, stacked, floorsOf, DECK } from "./cad.js";
@@ -1781,7 +1781,7 @@ function build3d(THREE, host, m, quick) {
   // Tag med tykkelse – ét tag for huset og ét for en evt. tilbygning
   const roofParts = [], gpos = [];
   const tri = (a, c, d) => { for (const q of [a, c, d]) gpos.push(q[0], q[2], -q[1]); };
-  const roofModels = m.roof?.ingen ? [] : m.annex || m.roofParts ? roofGroups(m).filter((x) => x?.walls?.length) : [m];
+  const roofModels = m.roof?.ingen ? [] : m.annex || m.roofParts ? roofGroups(m).filter((x) => x?.walls?.length) : tagModeller(m);
   for (const rmod of roofModels) {
     const rext = rmod.walls.filter((w) => w.type !== "int"), me = rmod === m ? meshExt : mesh3d({ ...rmod, walls: rext });
     const rflat = !rmod.roof || rmod.roof.type === "flat", bR = bounds({ walls: rext });
