@@ -3,7 +3,8 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
-  { id: 31, v: "v477", title: "Chatten tænker bedre med", text: "Skriv bare, hvad du står med. Jarvis tænker selv sagen igennem med metoder fra over 230 store forretningsfolk, tænkere og hærførere. Du skal ikke åbne eller vælge noget.", go: "chat" },
+  { id: 32, v: "v478", title: "Chatten tænker bedre med", text: "Skriv bare, hvad du står med. Jarvis tænker selv sagen igennem med metoder fra over 230 store forretningsfolk, tænkere og hærførere. Du skal ikke åbne eller vælge noget.", go: "chat" },
+  { id: 31, v: "v477", title: "Labs: en overingeniør ser på alt", text: "Jarvis overvejer flere løsninger, bygger store ting modul for modul, ser på resultatet og regner, om det holder. Er noget for svagt, bliver det forstærket. Se, hvor meget den kan tåle, og skriv \"husk, at …\", så lærer han det.", go: "lab" },
   { id: 30, v: "v476", title: "Jarvis har fået en forretningshjerne", text: "Skriv \"find en forretning, jeg kan starte for 10.000 kr\" i chatten. Jarvis søger, giver idéerne point, udvikler den, du vælger, regner budget og scenarier, lader flere rådgivere udfordre den og husker det hele til næste gang.", go: "chat" },
   { id: 29, v: "v473", title: "3D-modellerne lever", text: "Skriv \"få den til at løbe\", så løber hunden på pladen. Frys den midt i springet, og print den sådan. Eller sig \"gør den leddelt\", så kan den vrikkes efter printet.", go: "print3d" },
   { id: 28, v: "v473", title: "3D ud fra billeder og nettet", text: "Tag billeder af en ting, så bygger Jarvis den i 3D. Eller skriv \"lav en holder til min iPhone 16 Pro\", så finder han selv målene på nettet. Spørg også, om printet kan holde til vægten.", go: "print3d" },

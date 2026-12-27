@@ -1,6 +1,6 @@
 // Jarvis Labs – rørføring: byggeklodser, der sættes i forlængelse af hinanden (bukkede rør, kegler, potter, flex, flanger), og en hel udstødning.
 // Stederne regnes ud af rækkefølgen, så delene altid sidder sammen. Bruges også, når Jarvis konstruerer frit.
-import { bolt, moetrik, naesteLaengde, skive, M as GEV } from "./lab-dele.js";
+import { bolt, leje, LEJER, moetrik, naesteLaengde, skive, skrue, tandKontur, M as GEV } from "./lab-dele.js";
 import { add, cirkel, cross, drejLegeme, lagLegeme, norm, poly, rekt, RETNING, ret, roerLegeme } from "./lab-geo.js";
 import { ind, kort, tal } from "./lab-calc.js";
 import { mat } from "./lab-mat.js";
@@ -77,7 +77,10 @@ export function udstoedning(p, samling) {
 const T = (v, std, a, b) => { const x = Number(v); return Number.isFinite(x) ? min(b, max(a, x)) : std; }, P3 = (q) => [0, 1, 2].map((i) => T(q?.[i], 0, -30000, 30000));
 /** Renser de avancerede former. Returnerer null for ukendte. */
 export function rensForm(d) {
-  const f = d.form; if (f === "bukketroer") { const g = { d: T(d.d, 40, 1, 3000), punkter: (Array.isArray(d.punkter) ? d.punkter : []).slice(0, 40).map((q) => [...P3(q), ...(Number(q?.[3]) > 0 ? [T(q[3], 0, 1, 10000)] : [])]) }; g.t = T(d.t, 0, 0, g.d / 2 - 0.1); g.R = T(d.R, g.d * 1.5, g.d * 0.55, 10000); return g.punkter.length > 1 ? g : null; }
+  const f = d.form, NM = [4, 5, 6, 8, 10, 12, 16, 20], HX = NM.slice(2), naer = (v, L) => L.reduce((a, b) => (abs(b - v) < abs(a - v) ? b : a)); if (["skrue", "bolt", "moetrik", "skive", "boltsamling"].includes(f)) { const g = { m: naer(T(d.m, 8, 1, 40), f === "skrue" ? NM : HX) }; if (f === "skrue" || f === "bolt") g.l = naesteLaengde(T(d.l, 30, 6, 400)); if (f === "boltsamling") g.greb = T(d.greb, 16, 1, 300); if (Number(d.ringD) > 0) { g.ringD = T(d.ringD, 100, 5, 10000); g.ringN = round(T(d.ringN, 4, 2, 48)); } return g; }
+  if (f === "leje") return { nr: LEJER[d.nr] ? Number(d.nr) : Number(Object.keys(LEJER).sort((a, b) => abs(LEJER[a][0] - (Number(d.d) || 20)) - abs(LEJER[b][0] - (Number(d.d) || 20)))[0]) };
+  if (f === "tandhjul") { const g = { m: T(d.m, 2, 0.5, 20), z: round(T(d.z, 24, 12, 160)), b: T(d.b, 20, 1, 500) }; g.bore = T(d.bore, 0, 0, g.m * (g.z - 2.5) - 4); return g; }
+  if (f === "bukketroer") { const g = { d: T(d.d, 40, 1, 3000), punkter: (Array.isArray(d.punkter) ? d.punkter : []).slice(0, 40).map((q) => [...P3(q), ...(Number(q?.[3]) > 0 ? [T(q[3], 0, 1, 10000)] : [])]) }; g.t = T(d.t, 0, 0, g.d / 2 - 0.1); g.R = T(d.R, g.d * 1.5, g.d * 0.55, 10000); return g.punkter.length > 1 ? g : null; }
   if (f === "kegle") { const g = { d: T(d.d, 60, 0.5, 5000), d2: T(d.d2, 30, 0.5, 5000), h: T(d.h, 50, 0.5, 10000) }; g.t = T(d.t, 0, 0, min(g.d, g.d2) / 2 - 0.1); return g; }
   if (f === "drejet") { const P = (Array.isArray(d.profil) ? d.profil : []).slice(0, 80).map((q) => [T(q?.[0], 0, 0, 5000), T(q?.[1], 0, -10000, 10000)]); return P.length > 2 ? { profil: P } : null; }
   if (f === "beholder") { const g = { w: T(d.w, 200, 5, 5000), h2: T(d.h2 ?? d.w, 120, 5, 5000), L: T(d.L, 400, 5, 10000), t: T(d.t, 1.5, 0.3, 50), hul: T(d.hul, 0, 0, 5000) }; g.hul = min(g.hul, min(g.w, g.h2) - 2 * g.t - 1); return g; }
@@ -95,4 +98,13 @@ export function formLegeme(d) {
 export function bygStreng(s, d) {
   const S = new Streng(s, d.at, d.dir, { d: d.d, t: d.t, mat: d.mat, R: d.R, gruppe: d.navn });
   d.led.forEach((q, i) => { const fra = s.komp.length, n = q.navn || undefined; if (S.R < S.d * 0.55) S.R = S.d * 1.5; if (q.slags === "lige") S.lige(q.L, n); else if (q.slags === "roer") S.roer(q.punkter, n); else if (q.slags === "kegle") S.kegle(q.d2, q.L, n); else if (q.slags === "potte") S.potte(max(q.w, S.d + 12), max(q.h, S.d + 12), q.L, n || "Potte", 1.5); else if (q.slags === "flex") S.flex(q.L); else if (q.slags === "flange") S.flange(S.d > 35 ? 8 : 6); else if (abs(S.u[2]) < 0.3) { if (!["lige", "roer"].includes(d.led[i - 1]?.slags)) S.lige(80); S.ophaeng(30); } for (const k of s.komp.slice(fra)) k.led = i; }); return S;
+}
+export const NORM = new Set(["skrue", "bolt", "moetrik", "skive", "boltsamling", "leje", "tandhjul"]);
+/** Rigtige normdele i en fri konstruktion. ny(del, lokalt sted langs aksen, rundt om aksen) */
+export function normDele(d) {
+  const P = d.ringD ? Array.from({ length: d.ringN }, (_, i) => { const v = (2 * PI * (i + 0.5)) / d.ringN; return [(d.ringD / 2) * cos(v), (d.ringD / 2) * sin(v)]; }) : [[0, 0]], alle = (L) => P.flatMap(([x, y]) => L.map(([del, z]) => ({ del, p: [x, y, z] })));
+  if (d.form === "skrue") return alle([[skrue(d.m, d.l), 0]]); if (d.form === "bolt") return alle([[bolt(d.m, d.l), 0]]); if (d.form === "moetrik") return alle([[moetrik(d.m), 0]]); if (d.form === "skive") return alle([[skive(d.m), 0]]);
+  if (d.form === "boltsamling") { const g = GEV[d.m], t = g.skive[2]; return alle([[skive(d.m), -t], [bolt(d.m, naesteLaengde(d.greb + 2 * t + g.moet + 2)), -t], [skive(d.m), d.greb], [moetrik(d.m), d.greb + t]]); }
+  if (d.form === "leje") return alle([[leje(d.nr), 0]]);
+  return [{ del: { id: `tandhjul-m${tal(d.m)}-z${d.z}-${tal(d.b)}-${tal(d.bore)}`, navn: d.navn, mat: d.mat, tand: { m: d.m, z: d.z, b: d.b, d: d.m * d.z }, note: `Modul ${tal(d.m)}, z = ${d.z}, 20°, evolvente`, legemer: [lagLegeme([{ h: d.b, ydre: tandKontur(d.m, d.z), huller: d.bore > 0 ? [cirkel(d.bore / 2)] : [] }])] }, p: [0, 0, 0] }];
 }
