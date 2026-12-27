@@ -3,7 +3,7 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
-  { id: 26, v: "v467", title: "Labs: en overingeniør ser på alt", text: "Jarvis overvejer flere løsninger, bygger store ting modul for modul, ser på resultatet og regner, om det holder. Er noget for svagt, bliver det forstærket. Se, hvor meget den kan tåle, og skriv \"husk, at …\", så lærer han det.", go: "lab" },
+  { id: 26, v: "v469", title: "Labs: en overingeniør ser på alt", text: "Jarvis overvejer flere løsninger, bygger store ting modul for modul, ser på resultatet og regner, om det holder. Er noget for svagt, bliver det forstærket. Se, hvor meget den kan tåle, og skriv \"husk, at …\", så lærer han det.", go: "lab" },
   { id: 25, v: "v465", title: "Labs: skriv med Jarvis, mens du bygger", text: "En chat svæver over 3D-modellen. Skriv, tal eller vis et billede, og se ændringen med det samme. Flyt den, fold den sammen, eller fjern den. Og drej delene med ringene i 3D.", go: "lab" },
   { id: 24, v: "v464", title: "Labs: ret direkte i 3D", text: "Tryk på en del, og ret den med skydere, eller træk i pilene i 3D. Naboerne følger med, og du kan skrive ændringen, mens modellen bliver stående.", go: "lab" },
   { id: 23, v: "v458", title: "Labs: Jarvis undersøger, før han bygger", text: "Bed om en udstødning, en pumpe eller noget helt andet. Jarvis slår op, hvordan tingen er bygget, bygger den af rigtige dele, viser kilderne, tegner emneliste, opskæring og samletrin og husker den til næste gang.", go: "lab" },

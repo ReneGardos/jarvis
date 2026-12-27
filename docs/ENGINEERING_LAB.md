@@ -148,7 +148,7 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 - Stilling: `vend: [x, y, z]` i grader om verdens akser, oven på `akse` og `drej`. Rør (`streng`, `bukketroer`) drejes i deres punkter. `drejDel`, `drejAlt`, `spejlDel`, `modsat`, `ring`, `saetNed`, `centrer` i `lab-ret.js`.
 - Ikke prøvet: rigtig AI, rigtig mikrofon og et rigtigt billede.
 
-## Prøvestand og læring (v467)
+## Prøvestand og læring (v469)
 - `lab-stress.js`: `stresstest(model)` regner hver beregning igen med skjulte prøver og finder, hvor mange gange lasten kan vokse. `dimensioner(model, { let, kontrol })` finder de mindste standardmål, der består; en ændring, som giver løse dele eller nye sammenstød, bruges ikke.
 - `lab-laering.js`: `state.labLaert` (synkroniseres). Regler kommer kun fra brugerens egne ord, vaner bruges først efter to ens rettelser, og erfaringer gælder kun den samme slags ting. `huskTekst` lægges i plan, byg og ret.
 - `viden.spoerg`: valg, Jarvis traf for brugeren. Han venter ikke på svar.

@@ -6,7 +6,7 @@ import { bounds, facade, floorsOf, stacked, wallGeom, DECK, estimate } from "./c
 import { buildSummary, outwardSign } from "./cad-build.js";
 import { facadeProSVG, detectRooms } from "./cad-plan.js";
 import { axesOf, openingSchedule } from "./cad-annot.js";
-import { levelName, levelView } from "./levels.js";
+import { harLoft, levelName, levelView } from "./levels.js";
 import { beskriv, harPro, proOf } from "./design-pro.js";
 import { coverOf, designOf, DOORS, facadeOf, FRAME_COLORS, FRAMES, GLASS, windowPanes, WINDOWS, windowU } from "./design.js";
 import { erInde } from "./objekt.js";
@@ -35,6 +35,7 @@ export function facadeAabninger(m, side) {
   const kode = Array.from({ length: n }, (_, k) => new Map(openingSchedule(k ? levelView(m, k) : m).schedule.map((r) => [`${r.type === "Dør"}:${r.w}x${r.h}:${r.sill}`, r.code]))), ud = [];
   for (const w of s.walls || []) { if (w.type === "int") continue; let g; try { g = wallGeom(w); } catch { continue; } const sg = outwardSign(w, m); if (g.nx * sg * D[0] + g.ny * sg * D[1] > -0.5) continue;
     for (const o of w.openings || []) { const k = o.floor || 0, x = w.x1 + g.ux * o.pos, y = w.y1 + g.uy * o.pos, sill = o.sill || 0, c = kode[k].get(`${o.type === "door"}:${o.width}x${o.height}:${sill - k * step}`) || ""; ud.push({ u: U(x, y), w: o.width, h: o.height, z0: sill, z1: sill + o.height, dor: o.type === "door", kode: (k ? `${k}.` : "") + c, k, d: x * D[0] + y * D[1] }); } }
+  if (harLoft(m) && m.levels?.tag?.ext) { const v = levelView(m, n), K = new Map(openingSchedule(v).schedule.map((r) => [`${r.type === "Dør"}:${r.w}x${r.h}:${r.sill}`, r.code])); for (const w of v.walls) { if (w.type === "int" || !w.openings?.length) continue; const g = wallGeom(w), sg = outwardSign(w, m); if (g.nx * sg * D[0] + g.ny * sg * D[1] > -0.5) continue; for (const o of w.openings) { const x = w.x1 + g.ux * o.pos, y = w.y1 + g.uy * o.pos, z0 = n * step + (o.sill || 0); ud.push({ u: U(x, y), w: o.width, h: o.height, z0, z1: z0 + o.height, dor: o.type === "door", kode: "T." + (K.get(`${o.type === "door"}:${o.width}x${o.height}:${o.sill || 0}`) || ""), k: n, d: x * D[0] + y * D[1] }); } } }   // gavlvinduer i tagetagen
   // En åbning bag en tilbygning eller fløj, der står foran, kan ikke ses herfra
   const foran = (s.walls || []).filter((w) => w.type !== "int").flatMap((w) => { try { const g = wallGeom(w), sg = outwardSign(w, m); if (g.nx * sg * D[0] + g.ny * sg * D[1] > -0.5) return []; const a = U(w.x1, w.y1), c = U(w.x2, w.y2), T = (w.thickness || 300) / 2; return [{ d: w.x1 * D[0] + w.y1 * D[1], u0: Math.min(a, c) - T, u1: Math.max(a, c) + T, z: (w.z0 || 0) + (w.h || s.wallHeight || 2600) }]; } catch { return []; } });
   return ud.filter((o) => !foran.some((f) => f.d < o.d - 300 && f.z > o.z0 + 100 && Math.min(f.u1, o.u + o.w / 2) - Math.max(f.u0, o.u - o.w / 2) > o.w * 0.5)).sort((a, b2) => a.u - b2.u || a.z0 - b2.z0);
