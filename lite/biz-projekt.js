@@ -3,7 +3,7 @@
 import { FELT, FELTER, regn, rens } from "./biz-regn.js";
 import { bevisScore, norm, samlKilder, vurderFund } from "./biz-score.js";
 import { TRIN } from "./biz-labs.js";
-import { allFirmsSummary, scope } from "./firms.js";
+import { allFirmsSummary, firmStats, scope } from "./firms.js";
 const L = (v) => (Array.isArray(v) ? v : []), tx = (v, n = 300) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n), DAG = 864e5;
 export const STATUS = { ide: "Idé", undersoeges: "Undersøges", udvikles: "Udvikles", drift: "I drift", pause: "På pause", afvist: "Afvist" };
 export const BESLUT = { foreslaaet: "Foreslået", bekraeftet: "Bekræftet", afvist: "Afvist" };
@@ -54,13 +54,32 @@ export function kontrol(p, nu = Date.now()) {
   if (!p.antagelser) ad("advarsel", "Der er ikke regnet på økonomien.", 15);
   else {
     const vigtig = ["pris", "nye_kunder_md", "vareforbrug_pct", "cac", "faste_md"].filter((k) => !["bruger", "kilde", "forsoeg"].includes(g[k]?.slags)); if (vigtig.length) ad(vigtig.length > 3 ? "fejl" : "advarsel", `Gæt, ikke viden: ${vigtig.map((k) => FELT[k].navn.toLowerCase()).join(", ")}.`, vigtig.length * 4);
+    const gl = Object.keys(g).filter((k) => FELT[k] && ["kilde", "bruger", "forsoeg"].includes(g[k].slags) && g[k].t && nu - g[k].t > 365 * DAG && p.antagelser[k]); if (gl.length) ad("advarsel", `Over et år gamle tal: ${gl.slice(0, 4).map((k) => FELT[k].navn.toLowerCase()).join(", ")}. Passer de stadig?`, 5);
     const R = regn(p.antagelser).resume, a = p.antagelser; if (R.ltv_cac != null && R.ltv_cac < 1) ad("fejl", "En kunde koster mere at få, end den tjener ind.", 15); if (R.kapitalbehov > 0) ad("advarsel", `Pengene slipper op i måned ${R.laveste_likviditet_maaned}. Der mangler ${R.kapitalbehov.toLocaleString("da-DK")} kr.`, 8);
     if (a.vaekst_pct_md > 15) ad("advarsel", `${String(a.vaekst_pct_md).replace(".", ",")} % vækst hver måned er meget optimistisk.`, 8); if (a.model === "abonnement" && !a.churn_pct_md) ad("advarsel", "Budgettet regner med, at ingen kunder stopper.", 10); if (!a.loen_md && !a.loen_efter_md?.length) ad("advarsel", "Der er ingen løn i budgettet – heller ikke til dig.", 6);
     const modstrid = p.model && ((/engang|produktsalg|webshop/i.test(p.model) && a.model === "abonnement") || (/abonnement|saas|serviceaftale/i.test(p.model) && a.model === "engangs")); if (modstrid) ad("fejl", `Forretningsmodellen er “${p.model}”, men budgettet regner med ${a.model === "abonnement" ? "abonnement" : "engangssalg"}.`, 15);
   }
   const typer = new Set(L(p.risici).map((r) => r.type)); if (!typer.size) ad("advarsel", "Ingen risici er vurderet.", 10); else { const m = ["oekonomi", "marked", "drift"].filter((t) => !typer.has(t)); if (m.length) ad("advarsel", `Risici inden for ${m.map((x) => ({ oekonomi: "økonomi", marked: "marked", drift: "drift" })[x]).join(" og ")} er ikke vurderet.`, 5); }
+  if (p.maalt?.n >= 2 && Math.abs(p.maalt.omsPct ?? 0) >= 25) ad("advarsel", `Budgettet passer ikke med virkeligheden: omsætningen i Firma er ${Math.abs(p.maalt.omsPct)} % ${p.maalt.omsPct < 0 ? "lavere" : "højere"} end budgettet.`, 10);
   if (!L(p.forsoeg).some((f) => f.resultat?.dom === "bestået")) ad("advarsel", "Efterspørgslen er ikke bevist hos rigtige kunder.", 8);
   if (!ud.length) ad("ok", "Ingen huller fundet."); return { score: Math.max(0, 100 - ud.reduce((s, x) => s + x.minus, 0)), bevis: bevisScore(F), punkter: ud.map(({ minus, ...x }) => x), t: nu };
+}
+
+/** Kør kontrollen, og husk pointene, når de ændrer sig, så man kan se, om analysen bliver bedre. */
+export function vurder(p, nu = Date.now()) { const k = kontrol(p, nu), v = L(p.vurderinger); if (v.at(-1)?.score !== k.score) p.vurderinger = [...v, { t: nu, score: k.score }].slice(-30); p.kvalitet = k; return k; }
+
+/** Hvad er vigtigst at gøre nu i hvert projekt? Koden prioriterer efter faste regler. → [{ id, navn, tekst, hvorfor, spoerg, vaegt }], vigtigste først */
+export function naeste(biz, nu = Date.now()) {
+  const i = new Date(nu).toISOString().slice(0, 10), ud = [];
+  for (const p of L(biz).filter((x) => x?.slags === "projekt" && !["afvist", "pause"].includes(x.status))) {
+    const l = [], ad = (vaegt, tekst, hvorfor, spoerg) => l.push({ vaegt, tekst, hvorfor, spoerg }), R = p.antagelser ? regn(p.antagelser).resume : null, m = L(p.milepaele).filter((x) => !x.klar && x.dato).sort((a, b) => a.dato.localeCompare(b.dato))[0], t = naesteTrin(p), f = L(p.forsoeg);
+    const slut = f.find((x) => !x.resultat && x.t && x.t + (x.dage || 14) * DAG < nu); if (slut) ad(95, "Skriv resultatet af forsøget", slut.hypotese, `Vis forretningsprojektet ${p.navn}`);
+    if (m && m.dato < i) ad(90, `Nå milepælen: ${m.tekst}`, `Skulle være nået ${m.dato}`, `Vis forretningsprojektet ${p.navn}`); if (R && R.ltv_cac != null && R.ltv_cac < 1) ad(85, "Ret prisen eller få kunderne billigere", "En kunde koster mere at få, end den tjener ind", "Beregn budgettet over 36 måneder");
+    if (p.maalt?.n >= 2 && p.maalt.omsPct <= -25) ad(80, "Ret budgettet til virkeligheden", `Omsætningen i Firma er ${-p.maalt.omsPct} % under budgettet`, "Hvordan går det i forhold til budgettet i projektet?"); if (R?.kapitalbehov > 0) ad(70, `Skaf ${R.kapitalbehov.toLocaleString("da-DK")} kr, eller start mindre`, `Pengene slipper op i måned ${R.laveste_likviditet_maaned}`, "Beregn budgettet over 36 måneder");
+    if (t) ad(60, `Lav trin ${TRIN.indexOf(t) + 1} af ${TRIN.length}: ${t.navn.toLowerCase()}`, `${fremdrift(p)} trin er færdige`, `Fortsæt projektet ${p.navn}`); if (!f.length && fremdrift(p) > 2) ad(65, "Bevis efterspørgslen hos rigtige kunder", "Der er ikke planlagt et forsøg", "Lav et forretningseksperiment for projektet"); if (m && m.dato >= i) ad(40, `Næste milepæl: ${m.tekst}`, m.dato, `Vis forretningsprojektet ${p.navn}`);
+    if (!l.length) ad(10, "Intet haster", "Alle trin er færdige", `Vis forretningsprojektet ${p.navn}`); l.sort((a, b) => b.vaegt - a.vaegt); ud.push({ id: p.id, navn: p.navn, ...l[0], flere: l.slice(1, 3).map((x) => x.tekst) });
+  }
+  return ud.sort((a, b) => b.vaegt - a.vaegt);
 }
 
 // ---------------- Sammenhænge (vidensgraf over egne data) ----------------
@@ -82,7 +101,7 @@ export function graf(s) {
 }
 export function lignende(s, p, max = 5) { return L(s.biz).filter((x) => x?.slags === "projekt" && x.id !== p.id).map((x) => { const g = []; if (p.model && norm(x.model) === norm(p.model)) g.push(`samme model (${p.model})`); const m = lig([p.kunde, L(p.trin?.ide?.data?.maalgruppe).join(" ")].join(" "), [x.kunde, L(x.trin?.ide?.data?.maalgruppe).join(" ")].join(" ")); if (m) g.push("samme slags kunder"); const k = L(p.konkurrenter).filter((c) => L(x.konkurrenter).some((d) => norm(d.navn) === norm(c.navn))); if (k.length) g.push(`samme konkurrent (${k[0].navn})`); const o = lig(`${p.navn} ${p.ide}`, `${x.navn} ${x.ide}`); if (o > 1) g.push("samme emne"); return { p: x, grunde: g, n: g.length * 3 + m + o }; }).filter((x) => x.grunde.length).sort((a, b) => b.n - a.n).slice(0, max); }
 /** Antagelser, der viste sig forkerte: dumpede forsøg, og tal, hvor en måling afløste et skøn. */
-export function forkerte(s) { const ud = []; for (const p of L(s.biz).filter((x) => x?.slags === "projekt")) { for (const f of L(p.forsoeg)) if (f.resultat?.dom === "dumpet") ud.push({ projekt: p.navn, tekst: f.hypotese, hvorfor: `Forsøget gav ${String(f.resultat.pct).replace(".", ",")} % mod målet ${f.maal_pct} %.`, t: f.resultat.t || f.t }); const v = L(p.ver); for (const [k, g] of Object.entries(p.grundlag || {})) if (g.slags === "forsoeg" && v.length > 1) { const gl = v.find((x) => x.t < g.t)?.a?.[k]; if (gl != null && gl !== p.antagelser[k]) ud.push({ projekt: p.navn, tekst: `${FELT[k].navn}: gættet ${gl}, målt ${p.antagelser[k]}`, hvorfor: g.note || "Målt i forsøg", t: g.t }); } } return ud.sort((a, b) => b.t - a.t).slice(0, 20); }
+export function forkerte(s) { const ud = []; for (const p of L(s.biz).filter((x) => x?.slags === "projekt")) { for (const f of L(p.forsoeg)) if (f.resultat?.dom === "dumpet") ud.push({ projekt: p.navn, tekst: f.hypotese, hvorfor: `Forsøget gav ${String(f.resultat.pct).replace(".", ",")} % mod målet ${f.maal_pct} %.`, t: f.resultat.t || f.t }); if (p.maalt?.n >= 2 && Math.abs(p.maalt.omsPct ?? 0) >= 25) ud.push({ projekt: p.navn, tekst: `Omsætning: budget ${p.maalt.bOms.toLocaleString("da-DK")} kr, rigtigt ${p.maalt.oms.toLocaleString("da-DK")} kr`, hvorfor: `${p.maalt.n} hele måneder målt mod Firma`, t: p.maalt.t }); const v = L(p.ver); for (const [k, g] of Object.entries(p.grundlag || {})) if (g.slags === "forsoeg" && v.length > 1) { const gl = v.find((x) => x.t < g.t)?.a?.[k]; if (gl != null && gl !== p.antagelser[k]) ud.push({ projekt: p.navn, tekst: `${FELT[k].navn}: gættet ${gl}, målt ${p.antagelser[k]}`, hvorfor: g.note || "Målt i forsøg", t: g.t }); } } return ud.sort((a, b) => b.t - a.t).slice(0, 20); }
 /** Svar på spørgsmål om det, der allerede er undersøgt. → { overskrift, punkter: [{ tekst, note, projekt }] } */
 export function spoerg(s, q) {
   const t = String(q), P = L(s.biz).filter((x) => x?.slags === "projekt"), G = graf(s), fra = (p) => ({ projekt: p.id });
@@ -115,6 +134,12 @@ export function portefoelje(s, nu = new Date()) {
 }
 /** Er tallene i firmaet nok til at sige, om det tjener penge? Seneste seks måneder, ekskl. moms, fra fakturaer og udgifter i Firma. */
 export function firmaTal(s, firmaId, nu = new Date()) { const b = s.business || {}, f = L(b.companies).length ? allFirmsSummary(b, nu).find((x) => x.id === (firmaId || s.settings?.activeFirm)) || allFirmsSummary(b, nu)[0] : null; if (!f) return null; const oms = f.revenue.reduce((x, y) => x + y.value, 0), udg = f.costs.reduce((x, y) => x + y, 0); return { navn: f.navn, id: f.id, oms, udg, resultat: oms - udg, margin_pct: oms ? Math.round((oms - udg) / oms * 1000) / 10 : null, maaneder: f.revenue.map((r, i) => ({ navn: r.label, oms: r.value, udg: f.costs[i] })), kunder: f.kunder, udestaaende: f.udestaaende, overForfald: f.overForfaldBeloeb, tilbud: f.tilbudVaerdi, top: f.top, udgifterMangler: oms > 0 && !udg }; }
+/** Firmaets omsætning og udgifter pr. måned (ekskl. moms) op til to år tilbage, regnet af firms.js. foerste = måneden med det første bilag. */
+export function firmaMaaneder(s, firmaId, nu = new Date()) {
+  const b = s.business || {}, C = L(b.companies), c = C.find((x) => x.id === firmaId) || C.find((x) => x.id === s.settings?.activeFirm) || C[0]; if (!c) return null; const v = scope(b, c.id), m = {};
+  for (let k = 3; k >= 0; k--) { const d = new Date(Date.UTC(nu.getUTCFullYear(), nu.getUTCMonth() - k * 6, 15)), f = firmStats(v, d, c.frist || 8); f.revenue.forEach((r, i) => { m[new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 5 + i, 1)).toISOString().slice(0, 7)] = { oms: r.value, udg: f.costs[i] }; }); }
+  return { id: c.id, navn: c.navn, antal: C.length, maaneder: m, foerste: Object.keys(m).sort().find((k) => m[k].oms || m[k].udg) || "" };
+}
 /** En forretningsplan fra business_plan bliver til et projekt, så man kan regne og bygge videre på den. */
 export function fraPlan(plan, nu = Date.now()) { const pl = plan.plan || {}, p = nytProjekt({ navn: pl.navn || plan.navn, ide: pl.idé || pl.resume || plan.navn, nu }); p.planId = plan.id; p.score = plan.idetest?.total ?? null; p.status = "undersoeges"; p.kilder = L(pl._kilder).map((k) => ({ title: tx(k.title, 180), url: k.url, text: tx(k.snippet, 600), kilde: (() => { try { return new URL(k.url).hostname.replace(/^www\./, ""); } catch { return ""; } })(), udgivet: "", hentet: new Date(nu).toISOString().slice(0, 10), tillid: "enkelt kilde", gammel: false })); p.risici = L(pl.risici).map((r) => ({ tekst: tx(r, 260), type: "marked", alvor: 3, sands: 3, score: 9, modtraek: "" })).slice(0, 10); if (plan.antagelser) saetAntagelser(p, plan.antagelser, { slags: "skoen", tekst: "Budget fra forretningsplanen", nu }); return p; }
 export { vurderFund };

@@ -1,8 +1,9 @@
 // "Venter på dig": ét overblik over alt det, Jarvis har gjort klar, men som ikke går videre uden dit ja –
 // plus ugens tal. Samler fra leads, tilbud, fakturaer og kursalarmer. Rene funktioner + ét chat-værktøj.
-import { esc, state } from "./core.js";
+import { esc, serverAccess, state } from "./core.js";
 import { followUps } from "./leads.js";
 import * as F from "./firms.js";
+import { opfoelgning } from "./biz-opfoelg.js";
 
 const iso = (d) => d.toISOString().slice(0, 10);
 const daysAgo = (now, n) => iso(new Date(now.getTime() - n * 864e5));
@@ -32,6 +33,7 @@ export function waitingItems(s, now = new Date()) {
     out.push({ type: "tilbud", vigtig: 1, titel: `Tilbud ${q.nr} til ${navn(q.kunde)} er en kladde`, sub: "Send det eller slet det", side: "company" });
   for (const i of (s.invoices || []).filter((x) => x.status === "kladde"))
     out.push({ type: "faktura", vigtig: 1, titel: `Faktura ${i.nr} til ${navn(i.kunde)} er en kladde`, sub: "Send den", side: "company" });
+  out.push(...opfoelgning(s.biz, s.bizVagt, now, s.bizUge));
   return out.sort((a, b) => b.vigtig - a.vigtig);
 }
 
@@ -45,7 +47,7 @@ export function weekStats(s, now = new Date()) {
     fakturaer: (s.invoices || []).filter((i) => i.status !== "kladde" && (i.dato || "") >= fra).length };
 }
 
-const IKON = { alarm: "📈", tilbud: "📄", faktura: "🧾", lead: "✉️", agent: "🤖" };
+const IKON = { alarm: "📈", tilbud: "📄", faktura: "🧾", lead: "✉️", agent: "🤖", forretning: "📌" };
 export function waitingHtml(items, w) {
   return `<div class="bl-kpis">
       <div><b>${items.length}</b><small>Venter på dig</small></div>
@@ -60,7 +62,7 @@ export function waitingHtml(items, w) {
 /** Saml data fra appens tilstand (aktivt firma). */
 export function snapshot(st = state) {
   const all = F.ensureFirms(st.business ||= {}, st.settings), fm = F.activeFirm(all, st.settings), v = F.scope(all, fm.id);
-  return { leads: st.settings.leads, trader: st.settings.trader, quotes: v.quotes || [], invoices: v.invoices || [], customers: v.customers || [], frist: fm.frist || 8 };
+  return { leads: st.settings.leads, trader: st.settings.trader, quotes: v.quotes || [], invoices: v.invoices || [], customers: v.customers || [], frist: fm.frist || 8, ...(serverAccess("firma") === false ? {} : { biz: st.biz, bizVagt: st.settings.bizVagt, bizUge: st.settings.bizUge }) };
 }
 
 export async function waitingTool(a = {}, deps = {}) {

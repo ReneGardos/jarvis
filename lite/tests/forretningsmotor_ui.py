@@ -8,7 +8,7 @@ SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
 BASE = "http://jarvis.test/"
 H = {"content-type": "text/event-stream", "access-control-allow-origin": "*"}
 KRIT = ["efterspoergsel", "problem", "konkurrence", "indtjening", "enkelhed", "hurtig", "teknik", "skalering", "automatisering", "regler"]
-KILDER = [{"title": "Tagrenderens: priser i Danmark", "url": "https://priser.dk/tagrender", "snippet": "Rens af tagrender koster typisk 1.200 kr pr. gang. Tagrens Midt tager 995 kr for et parcelhus.", "verification": "single"},
+KILDER = [{"title": "Tagrenderens: priser i Danmark", "url": "https://priser.dk/tagrender", "snippet": "Rens af tagrender koster typisk 1.200 kr pr. gang. Tagrens Midt tager 995 kr for et parcelhus. En annonce koster 180 kr pr. ny kunde.", "verification": "single"},
           {"title": "Husejernes vaner", "url": "https://hus.dk/vaner", "snippet": "Rens af tagrender koster i snit 1.200 kr, og hver tredje husejer glemmer det.", "verification": "single", "published": "2026-05-01"}]
 
 
@@ -20,6 +20,8 @@ def ai(body):
         def ide(navn, pris, n, tekst): return {"navn": navn, "beskrivelse": tekst, "kunde": "Husejere i Midtjylland", "problem": "De glemmer det", "model": "abonnement", "indtaegt": "249 kr pr. måned", "startpris": pris, "foerste_skridt": "Ring til ti husejere", "risiko": "Vejret", "point": {k: n for k in KRIT}, "fund": [{"tekst": "Rens af tagrender koster 1.200 kr", "kilde": [1, 2], "citat": "Rens af tagrender koster"}]}
         return {"ideer": [ide("Tagrenderens på abonnement", 7000, 8, "Fast rens to gange om året, så ejeren ikke skal huske det."), ide("Vinterklar have", 9000, 6, "Haven gøres klar til vinter for en fast pris."), ide("Mobil bilpleje til firmaer", 45000, 7, "Biler gøres rene på firmaets egen parkeringsplads.")]}
     if '"svar":"Ja|' in b: return {"svar": "Ja", "begrundelse": "Prisen passer med markedet, men efterspørgslen er ikke bevist.", "betingelser": ["Ti husejere skal betale forud"], "alternativer": ["Sælg det gennem ejendomsmæglere"], "skridt": ["Ring til ti husejere"]}
+    if "som kunder køber mere af" in s: return {"emner": [{"navn": "Tagrenderens", "opslag": "tagrende", "hvorfor": "Flere glemmer det, og skaderne er dyre.", "kunde": "Husejere", "tekst": "Tagrens Midt tager 995 kr", "kilde": [1, 2, 3], "citat": "Tagrens Midt tager 995 kr"}, {"navn": "Havearbejde på abonnement", "opslag": "have", "hvorfor": "Travle familier køber sig til tid.", "kunde": "Børnefamilier"}]}
+    if "Du lukker huller" in s: return {"paastande": [{"tekst": "Tagrens Midt tager 995 kr", "kilde": [1, 2, 3], "citat": "Tagrens Midt tager 995 kr"}], "tal": [{"felt": f, "tal": 180 if f == "cac" else 995, "kilde": n, "citat": "En annonce koster 180 kr pr. ny kunde" if f == "cac" else "Tagrens Midt tager 995 kr"} for n in (1, 2, 3) for f in ("cac", "vareforbrug_pct", "faste_md")], "risici": [{"tekst": "For lille marked", "type": "marked", "alvor": 3, "sands": 3}], "mangler": ["Hvor mange der stopper"]}
     if '"holdning"' in b: return {"holdning": "imod" if "Risikoansvarlig" in s else "for", "vurdering": "Det kan lade sig gøre med en lille start.", "paastande": [{"tekst": "Tagrens Midt tager 995 kr", "kilde": [1], "citat": "Tagrens Midt tager 995 kr"}], "antagelser": ["Folk vil have en fast aftale"], "risici": [{"tekst": "Fald fra stige", "type": "drift", "alvor": 5, "sands": 3, "modtraek": "Brug udstyr fra jorden"}], "mangler": ["Hvor mange der siger ja"], "alternativ": "Start med erhverv"}
     if "Trin: " in b:
         form = json.loads(re.sub(r":0-9|1-5", ":1", b[b.index("Form: ") + 6:]))
@@ -96,6 +98,29 @@ async def run(b, name, vp):
     await send("Lav et n8n-forløb, der sender en velkomstmail til nye kunder"); k = await kort(n + 2); assert "Hent filen til n8n" in await k.inner_text(); await foto(k, "9-n8n")
     async with page.expect_download() as d: await k.locator("[data-bz^='n8n:']").click()
     f = json.loads(pathlib.Path(await (await d.value).path()).read_text()); assert f["active"] is False and len(f["nodes"]) == 3, f
+    # Opfølgning: budgettet mod Firma, hold øje med udbud, og en milepæl over tiden i "Venter på dig" – alt uden AI
+    foer = kald["ai"]; await page.evaluate("""import('./core.js').then(({ state, save }) => { const d = new Date(), m = (k) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - k, 5)).toISOString().slice(0, 10), b = (state.business ||= {}), f = b.companies?.[0]?.id || 'main';
+      b.companies ||= [{ id: f, navn: 'Rent Glas' }]; b.invoices = [3, 2, 1, 0].map((k) => ({ id: 'i' + k, nr: 10 + k, firma: f, dato: m(k), status: 'betalt', linjer: [{ tekst: 'x', antal: 1, pris: 3000 + k * 500 }] })); b.expenses = [{ id: 'e1', firma: f, dato: m(1), tekst: 'Sæbe', beloeb: 1250, moms: 250 }]; save('business');
+      const p = state.biz.find((x) => x.slags === 'projekt'); p.milepaele = [{ id: 'm1', tekst: 'Første ti kunder', dato: '2026-01-10', klar: false }]; save('biz'); })""")
+    n = await page.locator("#chat .ec.bz").count(); await send("Hvordan går det i forhold til budgettet?"); k = await kort(n + 1); t = await k.inner_text(); assert "Budget mod virkelighed" in t and "3 hele måneder" in t and "12.000 kr" in t and "ikke slut" in t, t; await foto(k, "10-mod-budget"); await bredde("mod budget")
+    await send("Hold øje med udbud om rengøring"); k = await kort(n + 2); assert "Viborg Kommune" in await k.inner_text()
+    await page.evaluate("import('./core.js').then(({ state, save }) => { const v = state.settings.bizVagt[0]; v.nye = [{ titel: 'Rengøring af skoler', url: 'https://ted.europa.eu/1', koeber: 'Viborg Kommune', frist: '2999-01-01' }]; save('settings'); })")
+    t = await page.evaluate("import('./waiting.js').then(async (W) => (await W.waitingTool({}, {})).html)"); assert "nyt udbud om rengøring" in t and "Første ti kunder" in t, t
+    await send("Vis nye udbud om rengøring"); k = await kort(n + 3); assert "Rengøring af skoler" in await k.inner_text(); await send("Milepælen første ti kunder er nået"); k = await kort(n + 4); assert "✓ Første ti kunder" in await k.inner_text(), await k.inner_text(); assert kald["ai"] == foer, "opfølgning bruger ikke AI"
+    # Luk hullerne: målrettet søgning, tal med citat, som først sættes ind ved et tryk. Og alle data kan hentes som fil
+    await send("Luk hullerne i analysen"); k = await kort(n + 5); t = await k.inner_text(); assert "Huller i analysen" in t and "Tagrens Midt tager 995 kr" in t and "Mangler stadig" in t.replace("MANGLER STADIG", "Mangler stadig"), t; await foto(k, "12-huller"); await bredde("huller")
+    assert await k.locator("[data-bz^='tal:']").count() == 1, "kun tallet, der hører til feltet, må foreslås"
+    tal = k.locator("[data-bz^='tal:']").first; await tal.click(); await page.wait_for_function("[...document.querySelectorAll('#chat [data-bz^=\"tal:\"]')].some((b) => b.disabled && b.textContent === 'Sat ind')", timeout=8000)
+    await send("Hvad er det vigtigste i mine forretningsprojekter?"); k = await kort(n + 6); assert "Det vigtigste nu" in await k.inner_text(); await foto(k, "14-naeste"); await bredde("næste")
+    await send("Hent alle mine forretningsdata"); k = await kort(n + 7); await foto(k, "13-data")
+    async with page.expect_download() as d: await k.locator("[data-bz=data]").click()
+    f = json.loads(pathlib.Path(await (await d.value).path()).read_text()); assert any(x["slags"] == "projekt" for x in f["biz"]), list(f)
+    # Trin 5: kom i gang, test hos kunder med felter, markedsradar
+    await send("Hjælp mig i gang med en forretning"); k = await kort(n + 8); assert await k.locator(".bz-vk").count() >= 5; await foto(k, "15-start"); await bredde("start"); foer = kald["ai"]
+    await k.locator(".bz-vk", has_text="Test min egen idé").click(); await page.wait_for_function("/Skriv idéen i én sætning/.test(document.querySelector('#chat').textContent)", timeout=15000)
+    await send("Test idéen hos kunder: vask af skraldespande på abonnement"); k = await kort(n + 9); assert "Tal med kunder" in await k.inner_text(); await foto(k, "16-test"); await bredde("test")
+    f = k.locator("[data-trin=samtaler] input"); await f.nth(0).fill("8"); await f.nth(1).fill("6"); await k.locator("[data-trin=samtaler] [data-bz^='test:']").click(); await page.wait_for_function("[...document.querySelectorAll('#chat .ec.bz')].at(-1).textContent.includes('Næste: vis en side')", timeout=8000); k = page.locator("#chat .ec.bz").last; assert await k.locator("[data-trin=side][open]").count() == 1; await foto(k, "17-test-efter"); assert kald["ai"] == foer, "testen bruger ikke AI"
+    await page.evaluate("import('./app.js').then((m) => { m.go('home'); m.go('chat'); })"); await page.wait_for_timeout(1200); await send("Hvad boomer i markedet lige nu?"); k = await kort(n + 10); t = await k.inner_text(); assert "Tagrenderens" in t and "Ikke målt" in t, t; await foto(k, "18-radar"); await bredde("radar")
     assert not errs, errs; print(f"{name}: OK ({kald['ai']} AI-kald, {kald['soeg']} søgninger)"); await ctx.close()
 
 

@@ -38,3 +38,12 @@
 #chat .bz .bz-ol > li { display: list-item; list-style: decimal outside; padding-left: 0; }
 #chat .bz .bz-ul > li::before { content: none; }
 #chat .bz .bz-ul > li::marker { content: "•  "; } #chat .bz .bz-ol > li::marker { content: counter(list-item) ". "; }
+
+/* Testpakken, "Hvorfor nu" og startkortet */
+.bz-nu { font-size: 13.5px; line-height: 1.45; } .bz-brev { padding: 11px 13px; border-radius: 12px; background: color-mix(in srgb, var(--text) 6%, transparent); line-height: 1.5; font-size: 13.5px; }
+.bz-test { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); } .bz-test[open] > :not(summary) { margin-bottom: 10px; } .bz-test > summary { font-size: 14.5px; min-height: 44px; }
+.bz-felter { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; } .bz-felter label { display: grid; gap: 5px; font-size: 12.5px; color: var(--muted); align-content: end; } .bz-felter input { width: 100%; min-height: 44px; box-sizing: border-box; font-size: 16px; } .bz-felter .btn { grid-column: 1 / -1; min-height: 44px; }
+.bz-valg { display: grid; gap: 8px; } .bz-vk { display: grid; gap: 3px; text-align: left; padding: 13px 14px; min-height: 60px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); background: color-mix(in srgb, var(--text) 4%, transparent); color: var(--text); font: inherit; cursor: pointer; } .bz-vk span { color: var(--muted); font-size: 13px; } .bz-vk:hover, .bz-vk:focus-visible { border-color: var(--s1); }
+@media (min-width: 620px) { .bz-valg { grid-template-columns: 1fr 1fr; } .bz-felter { grid-template-columns: 1fr 1fr auto; } .bz-felter .btn { grid-column: auto; } }
+#chat .bz .bz-radar { list-style: none; padding: 0; } #chat .bz .bz-radar > li { padding: 13px 0; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); display: grid; gap: 6px; } #chat .bz .bz-radar > li:first-child { border-top: 0; padding-top: 0; } #chat .bz .bz-radar > li::before { content: none; }
+.bz-radar .bz-ih { align-items: center; font-size: 15px; } .bz-mini { width: 90px; height: 30px; flex: none; } .bz-mini polyline { fill: none; stroke: var(--s1); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
