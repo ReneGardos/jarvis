@@ -166,12 +166,12 @@ async def run(browser, name, w, h, touch):
 
     # Drej skærmen: planen tilpasses, og intet overlapper
     await mode("plan"); await page.set_viewport_size({"width": h, "height": w}); await page.wait_for_timeout(800)
-    for _ in range(200):  # vent på omtegningen (langsom maskine)
+    for _ in range(150):  # vent på omtegningen: 3D-billedet ved siden af planen tegnes også om, og uden grafikkort tager det mange sekunder
         fit = await page.evaluate("(() => { const s = document.querySelector('.pe-svg'), r = s.getBoundingClientRect(), v = s.viewBox.baseVal; return Math.abs(r.width / r.height - v.width / v.height); })()")
         if fit < 0.05: break
         await page.wait_for_timeout(200)
     assert fit < 0.05, (name, "planen blev ikke tilpasset", fit)
-    for _ in range(200):  # menu, dok og fladen flytter sig efter drejningen; på en langsom maskine sker det ikke i samme billede
+    for _ in range(150):  # menu, dok og fladen flytter sig efter drejningen; på en travl maskine kan det tage mere end 5 sekunder
         if not await page.evaluate(OVERLAP): break
         await page.wait_for_timeout(200)
     assert not (o := await page.evaluate(OVERLAP)), (name, "drejet", o)

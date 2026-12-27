@@ -211,6 +211,10 @@
 - Med et tegneværktøj i hånden vises kun de forslag, der hører til det, du er i gang med, så de ikke ligger i vejen for planen på telefonen.
 - Fang på skæringer regnes kun om, når tegningen ændres (hurtigere på store huse).
 
+## Tegning – Find den bedste løsning, og nabohusenes rigtige højde
+- **Find den bedste løsning** (Projekt → Analyse → Varianter, eller skriv "find den bedste løsning"): Jarvis prøver husets retning, vinduernes bredde og materialerne mod hinanden og viser den bedste samlet, den med mest lys og sol, den med mindst klimaaftryk og den billigste. Du bestemmer, hvad der må ændres. Brug en med ét tryk, eller gem den som variant.
+- **Nabohusenes højde** måles nu i Danmarks Højdemodel (laser fra fly) 60 m ud. Kun huse uden måling får et skøn.
+
 ## Tegning – Døre, garage og 1. sal passer, når huset er vendt
 - Når et hus vendes, så stuen ligger mod syd, slår dørene stadig ind i de samme rum. Garage og 1. sal lægges rigtigt, også på huse, der er vendt fra start.
 
