@@ -1,5 +1,131 @@
 # Changelog
 
+## App v489 – Jarvis Labs: Fremstilling, belastningsprøve og nyt design
+- **Ny side, Fremstilling:** Jarvis siger for hver del, hvordan den bedst laves: laserskæres, fræses, drejes, saves, bukkes eller printes, og hvorfor.
+- **Fræseprogram:** for plader og blokke vælger Jarvis fræser og bor, lægger banen og skriver G-kode til en bordfræser (GRBL) eller et CNC-center (ISO). Små broer holder delen fast til sidst.
+- **Prøvekørsel i 3D:** se fræseren skære delen ud af emnet, spol frem og tilbage, og tryk på et trin. Programmet køres først i computeren og sammenlignes med delen. Skærer det for dybt, udleveres det ikke.
+- **Det skal du vide:** huller tæt på kanten, tynde vægge, dybe huller, runde hjørner og opspænding fra flere sider nævnes, før du går i gang.
+- Ikke med endnu: skrå flader, dele der skal fræses fra to sider, huller fra siden og program til drejebænk. Omdrejninger og tilspænding er startværdier; kør altid i luften først.
+- **Belast den i 3D:** træk i skyderen, eller tryk afspil. Lasten vokser, delene går fra grøn til rød, og Labs viser, hvilken del der giver efter først. Farverne følger de samme beregninger som prøvestanden.
+- **Se den blive bygget:** modellen samler sig i 3D, mens Jarvis arbejder, modul for modul.
+- **Jarvis ser:** hver konstruktion har et overblik med tal og det vigtigste først: for svage dele, dele der ikke passer, om den vælter, om den er for tung at løfte, og om den er stærkere end nødvendigt. De fleste kan løses med ét tryk.
+- **Vælter den?** Labs regner ud, hvor langt den kan vippes, og hvor stort et skub øverst den tåler, når den står frit på et gulv.
+- **Nyt design:** forsiden begynder med "Hvad skal vi bygge?", dine projekter ligger højere oppe, 3D fylder mere på telefonen, og den lange Viden-side er delt op i grupper.
+
+## App v488 – Ejendomscenter: Jarvis finder den bedste plan, og alle ejendomme er samlet
+- **Skriv en adresse, så udfylder Jarvis resten:** areal, byggeår, grund, byggeret, naboernes priser og udbudspris, hvis den er til salg. Hvert tal viser sin kilde. Vælg så køb, "jeg ejer den" eller "jeg vil bygge". Feltet forstår også annoncer og spørgsmål.
+- **Hvad hvis du køber?** Skriv, hvor mange penge du har, og slå casene til og fra. Så ser du, om pengene rækker, og hvilken måned der er strammest.
+- **Sammenlign casene** side om side med risiko, egne penge og gevinst pr. måned.
+- **Mappe til banken:** casen eller byggesagen som et færdigt dokument, der kan rettes, printes og gemmes som PDF.
+- **Budget fra handlingsplanen** direkte ind i byggesagen, post for post.
+- **Din dag** på forsiden viser nu også det vigtigste fra ejendommene.
+- **Rettet:** skyderen for tilbygning stod midt på, når tallet var 0.
+- **Ejendomscenter:** friværdi, det vigtigste nu på tværs, hver ejendom fra køb til drift, pengene måned for måned det næste år og alle datoer. Findes under Mere → Byggeri og bolig, eller sig "åbn ejendomscenter".
+- **Jarvis' plan i købscasen:** finder selv den bedste vej og det højeste bud. Læg den ind med ét tryk, og fortryd, hvis du ikke er enig.
+- **Det flytter mest:** hvad hvert greb er værd i kroner.
+- **Hvor sikker er casen?** 2.000 regnede forløb viser risikoen for tab og det mest typiske udfald.
+- **Eller lej den ud:** hvad der er tilbage om måneden, og hvilken leje det går op ved.
+- **Huset er tegnet ud fra tallene:** det vokser med arealet, og tilbygningen følger skyderen.
+- **Mine ejendomme:** behold, byg til eller sælg, regnet på dine egne tal.
+- **Byggesag:** tilbud fra håndværkere side om side. Det valgte bliver budgettet.
+- **Én linje øverst på alle tre sider:** dine ejendomme side om side, og for den valgte fire stop: Køb, Tegning, Byggesag, Drift. Skift ejendom ét sted, så følger siderne med. Under linjen står næste skridt.
+- **Byggesag er blevet en rigtig side:** før var den kun et spørgsmål til chatten og gemte intet. Nu har hver sag faser fra grundlag til ibrugtagning, krav, datoer, tidsplan, frister, budget mod forbrug og logbog.
+- **Kræver det byggetilladelse?** Svaret kommer, mens du udfylder, med begrundelse. Garage og carport regnes sammen med det, der står i forvejen (50 m²-reglen).
+- **Tegningens regeltjek er med i sagen.** En fejl i tegningen kan ikke krydses væk, den skal rettes.
+- **Købscase:** gem flere på én gang, sammenlign dem, og træk i pris, m²-pris, renovering, tilbygning, tid og rente. Gevinst og højeste bud regnes med det samme.
+- **Ingen dobbelt indtastning:** *Købt* lægger casen i Mine ejendomme. En afsluttet byggesag kan opdatere areal, værdi og udgifter, når du har sagt ja.
+- **Chatten kan det samme:** "hvordan går det med byggesagen", "kommunen har godkendt i dag", "læg 12.500 på ingeniør", "giv mig overblik over mine ejendomme".
+- **Rettet:** en ny købscase slettede den forrige.
+
+## App v482 – Rettelser, der ikke forsvinder, huller i styrken og V-motorer
+- **Synkronisering:** rettede du noget, lige mens appen hentede eller sendte ændringer til en anden enhed, kunne rettelsen forsvinde. Nu lægges den oven på det hentede og sendes med det samme bagefter. Gælder alle lister i Jarvis.
+- **Labs, V-motor og boxer:** udstødningen kan bygges til to rækker med 2, 4, 6 eller 8 cylindre: en manifold på hver side og et Y-stykke, der samler dem. Skriv "udstødning til en V8 på 5,0 l", eller nævn bilen, så aflæser Jarvis motorformen i kilderne.
+- Er der ikke plads til bukkene, siger Labs, hvor stort målet mindst skal være.
+- **Huller svækker nu delen i beregningen.** Før blev de kun nævnt som en antagelse, så en del med store huller kunne se stærkere ud, end den er. Det gælder bøjning, tryk og gentaget last på plader og firkantede dele.
+- **Se den svageste i 3D-styrke:** en genvej fra prøvestanden.
+
+## App v481 – Projekter: Jarvis læser filerne og finder det vigtige
+- **Beløb og frister fra filerne:** læg et tilbud, en regning eller en aftale i projektet, så foreslår Jarvis prisen til budgettet og fristen som opgave. Du trykker for at tilføje, og det kan fortrydes.
+- **Kontakter:** telefonnumre og mails fra filerne samles ét sted, klar til at ringe op eller skrive til.
+- **Overblik:** ét tryk, eller "hvad er status på projektet", viser hvor projektet står, hvad der mangler, og de næste skridt. Hvert skridt kan blive til en opgave.
+- **Se filen med det samme:** PDF og billeder vises inde i projektet. Bladr mellem filerne, og zoom ved at trykke. Fra en søgning er ordet markeret.
+- **Egen rækkefølge:** træk en ting op eller ned mellem de andre. Alle i projektet ser den samme rækkefølge.
+- **Sammenlign tilbud:** vælg to til fire filer, og få pris, indhold, tid og forbehold side om side. Kan gemmes i projektet. Også med ord: "sammenlign tilbuddene i projektet".
+- **Tidslinje:** alle frister og ubetalte regninger på én linje.
+- **Opgaver til hinanden:** giv en opgave en frist og en person, også med ord: "giv opgaven ring til kommunen til Lars". Han får besked på projektsiden.
+- **Kommentarer** på filer, tegninger og opgaver, så alle i projektet kan skrive om den samme ting.
+- **Telefon:** en linje øverst hopper direkte til indhold, opgaver, budget, samtaler og noter.
+
+## Universer, fortsat – Forretning (business developer), Jarvis løser selv, nyt design uden emojis
+
+## App v487 – Forretning: scenarier, projektvalg og sammenligning
+- **Økonomi live:** vælg projekt øverst (det bliver også det aktive projekt i chatten), og skift mellem Forsigtig, Forventet og Optimistisk med forretningsmotorens egne scenarier.
+- **Sammenlign projekter:** projekterne med budget står side om side med point fra kvalitetskontrollen, hvornår de giver overskud, hvor mange penge der mangler, og kassen efter 3 år. Det bedste tal i hver kolonne er markeret, og Jarvis siger, hvilket projekt der står stærkest. Tryk på et navn for at åbne projektets cockpit, eller spørg krigsrummet, hvilket I skal satse på.
+
+## App v486 – Navigatoren: tilbage, frem og "Gå til" i Jarvis Labs og alle universer
+- **Tilbage og frem:** pile øverst går den vej, du selv kom: projekt, side, del, beregner og univers. Telefonens egen tilbage-knap og strøg fra kanten gør det samme.
+- **Du lander, hvor du slap:** den valgte del, kameraet i 3D og hvor langt du havde rullet, huskes.
+- **Gå til:** tryk på projektets navn eller søgeknappen (Ctrl + K), og hop til en side, en del, et projekt eller et andet univers.
+- **Toppen bliver stående,** når du ruller, med vejen hertil på computeren: Jarvis › Jarvis Labs › Gearkasse › 3D-model › Bagdæksel.
+- **Når du laver en del:** Forrige og Næste del og "Alle dele" i delens panel. Nederst på projektets sider står det forrige og næste skridt, fra 3D-model til filer.
+- **Universer:** tilbage lukker et beregnervindue, før det forlader universet. Jarvis Labs ligger i rækken af universer.
+- Går du fra Labs til fx Tegning, er der en knap tilbage til projektet.
+- **Tastatur:** Alt + pil er tilbage og frem. Shift + pil skifter univers (før Alt + pil).
+- **Rettet:** kommandolinjen i universerne rullede med op og var for smal på computeren. En løs firkant nederst i Labs er væk.
+
+## App v485 – Forretning: Økonomi live og projektets cockpit
+- **Økonomi live** i universet Forretning viser budgettet for det aktive projekt: break-even, kapitalbehov, kassen efter 3 år, LTV/CAC og en kurve over kassen måned for måned.
+- Træk i skyderne for pris, nye kunder, kunder der stopper, pris for at få en kunde og løn, så regnes det hele om med det samme med forretningsmotorens egen regnekerne.
+- **Gem i projektet** sender ændringen som "Hvad hvis …" til forretningsmotoren, så den kommer med i projektets budget. **Krigsrum om økonomien** er ét tryk væk.
+- **Projektets cockpit:** tryk på et projekt, så åbner et vindue med de ni trin (klar, næste og resten), point fra kvalitetskontrollen, hullerne Jarvis har fundet med en "Luk hullet"-knap ved hvert, og beslutninger der venter. Derudover genveje til chatten, budget og krigsrum.
+
+## App v484 – Fra adresse: Jarvis finder det hele, og din tegning lægges på det rigtige hus
+- **Din plan passer på huset:** Jarvis prøver alle fire retninger og sammenligner med husets form og kanterne på fotoet. Du ser planen oven på taget, kan flytte og dreje den og trykker "Det passer".
+- **Finder selv:** garage og udhuse, træer, buske, hæk i skel, terrasse, indkørsel og tagets farve. Slå det fra, der er forkert, eller tryk på en ting og ret den.
+- **Sæt selv ind:** under "Jeg vælger" kan du sætte træ, busk, hæk, terrasse, indkørsel og sti ind med et tryk eller et træk.
+- **Grunden:** uden skel foreslår Jarvis en grund. Den er mærket som skøn, også på situationsplan og i byggeansøgningen. Træk i sider og hjørner, og tryk for at sætte et hjørne til eller fjerne et. En lup viser det, fingeren dækker.
+- **Rettet:** fejltryk gav spidser og kryds i grunden, og en grund tegnet i hånden blev kaldt matriklens skel.
+- **I Plan og 3D:** bygninger, træer, hæk og belægning kan vælges, flyttes, rettes og slettes i Plan. Garage og anneks har rigtigt tag i 3D, og luftfotoet ligger på jorden.
+
+## App v483 – Universer: Forretning (business developer), Jarvis løser selv, nyt design uden emojis
+- **Nyt design:** alle emojis er skiftet ud med Jarvis' egne streg-ikoner i universets farve, så det ser ens ud på alle enheder.
+  - Rolige glasfelter med tynde kanter og ikonet i en lille farvet firkant.
+  - Store felter har stort ikon og titel nederst, brede felter har ikonet til venstre.
+  - Jarvis' overblik viser farvede markører: rød for frister om under tre dage, gul for snart, grøn for færdigt.
+  - Nye ikonknapper til Chat, Dock, Indret, mikrofon og send.
+  - Når du laver et nyt univers, vælger du ikon fra en ikonvælger i stedet for at skrive en emoji.
+- **Forretning i Mere:** på telefon og iPad har Forretning sin egen del under Mere → Værktøjer: Business developer (hele universet), Byg en startup, Find idéer, Fortsæt projektet, Markedsanalyse, Konkurrenter, Budget og prognose, Hvad hvis, Krigsrum, Planlæg et forsøg, Strategi, Tjen mere og Mine projekter. Hver knap åbner universet med handlingen klar.
+- **Forretning – din business developer:** et nyt univers øverst, bygget på forretningsmotoren fra masterprompten "Ultimate Business Intelligence & Autonomous Venture Development Engine". Alt kører stadig i den almindelige chat.
+  - **Felter:** Byg en startup (ni trin), Find idéer med point, Fortsæt projektet, Markedsanalyse, Konkurrenter, Test en idé, Budget og prognose, Hvad hvis, Er firmaet rentabelt?, Planlæg et forsøg.
+  - **Laboratorier:** Krigsrum, Strategi, Tjen mere, Automatisering, Nyt produkt, Opkøb, Leverandører og Offentlige udbud.
+  - **Videre:** Forretningsplan, Mine projekter, Portefølje, Firma, SUCCESS MARKETING, Find kunder og Venter på dig.
+  - Hver handling åbner et lille felt med eksempler, og sætningen sendes, så forretningsmotoren genkender den.
+  - **Live-felter:** Forretningsprojekter (status, trin x/9 og kvalitetskontrol), Seneste idéer med point og Beslutninger, der venter.
+  - **Jarvis' overblik tænker selv over projekterne:** huller fra kvalitetskontrollen (fx ingen kilder eller ikke regnet på økonomien) står øverst med den handling, der lukker dem. Derefter næste trin og beslutninger, der venter.
+  - **Løs** sender problemet til den rette del af motoren: en beslutning går til krigsrummet, markedet til markedsanalysen, økonomi til budgettet og idéer til idélisten.
+- **Jarvis løser det selv:** tryk **Løs** eller skriv "løs: …" og beskriv opgaven, fx "Jeg skal bygge et anneks på 6 x 4 m med 35 graders tag og 12 cm betonplade".
+  - Jarvis forstår opgaven, vælger selv beregnerne og regner dem ét trin ad gangen med dine tal.
+  - Mangler der et tal, vælger han et fornuftigt standardvalg og skriver, hvad han har antaget.
+  - Han finder problemer i resultaterne og foreslår næste skridt og andre værktøjer.
+  - Bagefter kan du fastgøre alle beregnerne, samle dem til et overslag eller spørge Jarvis om resten.
+  - Uden AI bruger han tallene fra din tekst.
+  - Du kan også bede om det i chatten.
+- **Beregnerne arbejder sammen (fælles mål):** længde, bredde, højde, areal, hældning, lån og rente deles mellem beregnerne i et univers. Ret længden i Beton, så følger Tag og Gulv med og regner igen. U-værdien fra U-værdi-beregneren bliver brugt som "U efter" i Varmetab.
+- **Jarvis opdager problemer:** når et resultat ikke holder, fx en U-værdi over BR18-kravet eller for lidt dagslys, står det øverst i Jarvis' overblik med "lad Jarvis løse det".
+- **Find mens du skriver:** skriv i kommandolinjen, så lyser de felter op, der passer, og resten dæmpes. Står der præcis navnet på et værktøj, fx "Trappe", åbner Enter det.
+- **Tæt eller luftig:** under Indret kan du vælge en tæt visning med flere og mindre felter, fx 4 kolonner på telefonen og 8-10 på computeren.
+- **Universer på forsiden:** et nyt kort på Hjem viser dine universer med det vigtigste lige nu fra Jarvis' overblik. Ét tryk åbner universet.
+- **▦ Fri placering** (computer og iPad): under ✎ Indret kan felterne placeres præcis, hvor du vil på fladen, også med huller imellem, ligesom ikonerne på et skrivebord. Lægger du et felt oven på andre, rykker de ned. Pladserne huskes for hver skærmbredde.
+- **Egne farver:** vælg en farve til hvert univers, også de indbyggede.
+- **⇪ Del og ⇩ importér:** send et univers som fil til en anden, eller hent et ind under *Nyt univers*. Felter, noter og links kommer med, men ikke dine beregninger og din historik.
+
+## App v482 – Rettelser, der ikke forsvinder, huller i styrken og V-motorer
+- **Synkronisering:** rettede du noget, lige mens appen hentede eller sendte ændringer til en anden enhed, kunne rettelsen forsvinde. Nu lægges den oven på det hentede og sendes med det samme bagefter. Gælder alle lister i Jarvis.
+- **Labs, V-motor og boxer:** udstødningen kan bygges til to rækker med 2, 4, 6 eller 8 cylindre: en manifold på hver side og et Y-stykke, der samler dem. Skriv "udstødning til en V8 på 5,0 l", eller nævn bilen, så aflæser Jarvis motorformen i kilderne.
+- Er der ikke plads til bukkene, siger Labs, hvor stort målet mindst skal være.
+- **Huller svækker nu delen i beregningen.** Før blev de kun nævnt som en antagelse, så en del med store huller kunne se stærkere ud, end den er. Det gælder bøjning, tryk og gentaget last på plader og firkantede dele.
+- **Se den svageste i 3D-styrke:** en genvej fra prøvestanden.
+
 ## App v481 – Projekter: Jarvis læser filerne og finder det vigtige
 - **Beløb og frister fra filerne:** læg et tilbud, en regning eller en aftale i projektet, så foreslår Jarvis prisen til budgettet og fristen som opgave. Du trykker for at tilføje, og det kan fortrydes.
 - **Kontakter:** telefonnumre og mails fra filerne samles ét sted, klar til at ringe op eller skrive til.

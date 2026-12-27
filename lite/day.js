@@ -18,7 +18,8 @@ const pæn = (t) => String(t || "").replace(/\b\d{4}-\d\d-\d\d\b/g, dato);
 const naar = (n) => (n === 0 ? "i dag" : n === 1 ? "i morgen" : n > 1 ? `om ${n} dage` : n === -1 ? "i går" : `for ${-n} dage siden`);
 const kl = (t) => { const m = /^(\d{1,2})[:.](\d{2})/.exec(String(t || "")); return m ? `kl. ${+m[1]}.${m[2]}` : ""; };
 
-export const KINDS = { opgave: "Opgaver", kalender: "Kalender", mail: "Mail", besoeg: "Vagter", faktura: "Fakturaer", regning: "Regninger", tilbud: "Tilbud", lead: "Leads", agent: "Agenter", alarm: "Kursalarmer", maal: "Mål", forretning: "Forretning" };
+export const KINDS = { opgave: "Opgaver", kalender: "Kalender", mail: "Mail", besoeg: "Vagter", ejendom: "Ejendomme", faktura: "Fakturaer", regning: "Regninger", tilbud: "Tilbud", lead: "Leads", agent: "Agenter", alarm: "Kursalarmer", maal: "Mål" };
+KINDS.forretning = "Forretning";   // egen linje, så den ikke støder sammen med andres nye typer
 
 /**
  * Hele dagen. s = appens tilstand, srv = { events, mails, approvals } fra serveren (valgfri).
@@ -76,6 +77,8 @@ export function buildDay(s, now = new Date(), srv = {}) {
     const f = (v) => (g.money ? kr(v) : Math.round(v).toLocaleString("da-DK"));
     add("maal", c.id, 34, `${f(g.target - g.value)} fra målet`, `${f(g.value)} af ${f(g.target)} · ${g.label}`, "Dit Mål-kort på forsiden", { label: "Hjælp mig", ask: `Jeg er bagud med mit mål: ${f(g.value)} af ${f(g.target)} (${g.label}). Giv mig de tre bedste ting, jeg kan gøre denne uge.` });
   }
+
+  for (const x of srv.ejendom || []) add("ejendom", x.id, x.score, `${x.navn}: ${x.tekst}`, x.detalje, "Ejendomscenter", { label: "Åbn", go: "ejendomscenter", ejd: x }, { late: x.sent });
 
   const skjul = mem.skjul || {}, synlig = out.filter((x) => !(skjul[x.key] > today)).sort((x, y) => y.score - x.score);
   const base = (x) => x.score - 12 * Math.max(-2, Math.min(2, w[x.kind] || 0));   // tommelfingeren flytter rækkefølgen, ikke hvad der haster
