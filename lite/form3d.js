@@ -3,6 +3,8 @@
 //   del  = { type, at:[x,y,z] (midten), rot:[°,°,°], color, name, cut?, blend?, mirror?, ring?, hollow? … }
 // Hver del er en afstandsfunktion (hvor langt er der til overfladen?). Så kan dele smelte blødt sammen, skæres ud af hinanden og blive
 // til ét net uden huller – også når de overlapper. Rene funktioner (tests/form3d.test.js).
+import { farveVed } from "./print3d-foto.js";
+import { leddel, ledSnit } from "./print3d-liv.js";
 import { TEGNINGER, flade, fladeNavn, tegning } from "./form3d-flade.js";
 
 export const TYPES = ["box", "cyl", "ball", "pill", "ring", "turn", "plate", "tube", "text", "gevind", "net"];
@@ -36,7 +38,7 @@ export function cleanForm(list) {
     }
     if (type === "tube") { const P = (Array.isArray(p.points) ? p.points : []).slice(0, 40).filter((q) => Array.isArray(q) && q.length >= 3).map((q) => v3(q, [0, 0, 0])); if (P.length < 2) continue; o.points = P; o.r = num(p.r, 0.3, 100, 3); o.r2 = num(p.r2, 0.2, 100, o.r); if (p.smooth !== false) o.smooth = true; if (Array.isArray(p.radii) && p.radii.length === P.length) o.radii = p.radii.map((v) => num(v, 0.2, 200, o.r)); }
     if (type === "gevind") { o.r = num(p.r, 1, 150, 4); o.h = num(p.h, 1, 400, 20); o.pitch = num(p.pitch, 0.4, 20, Math.max(0.5, o.r * 0.3)); }
-    if (type === "net") { if (!p.fil) continue; o.fil = String(p.fil); o.size = v3(p.size, [20, 20, 20], 0.4, 2000); }
+    if (type === "net") { if (!p.fil) continue; o.fil = String(p.fil); o.size = v3(p.size, [20, 20, 20], 0.4, 2000); if (p.foto) o.foto = true; }
     if (type === "text") { o.text = String(p.text || "").trim().slice(0, 40); if (!o.text) continue; o.size = num(Array.isArray(p.size) ? p.size[1] : p.size, 2, 200, 12); o.h = num(p.h, 0.4, 100, 2); }
     if (!["pill", "tube"].includes(type) || p.at) o.at = v3(p.at || p.pos, [0, 0, 0]);
     if (Array.isArray(p.rot) && p.rot.some((x) => +x)) o.rot = v3(p.rot, [0, 0, 0], -720, 720);
@@ -108,9 +110,11 @@ export function compile(spec, field) {
     const at0 = p.at || [0, 0, 0]; for (const [a, mir, q] of reps) { const at = q ? at0.map((v, k) => v + p.row[k + 1] * q) : at0;
       const c = Math.cos(a), sn = Math.sin(a), fx = mir === "x" ? -1 : 1, fy = mir === "y" ? -1 : 1;
       const d = (X, Y, Z) => { if (tu) [X, Y, Z] = [tu[0] * X + tu[3] * Y + tu[6] * Z, tu[1] * X + tu[4] * Y + tu[7] * Z, tu[2] * X + tu[5] * Y + tu[8] * Z]; X = X / s[0] - off[0]; Y = Y / s[1] - off[1]; Z = Z / s[2] - off[2]; if (a) { const t = X * c + Y * sn; Y = Y * c - X * sn; X = t; } X = X * fx - at[0]; Y = Y * fy - at[1]; Z -= at[2]; return (M ? g.d(M[0] * X + M[3] * Y + M[6] * Z, M[1] * X + M[4] * Y + M[7] * Z, M[2] * X + M[5] * Y + M[8] * Z) : g.d(X, Y, Z)) * ms; };
+      const fg = p.type === "net" && p.foto && NET.get(p.fil), fm = fg?.farver && ((X, Y, Z) => { // farven fra billederne, i filens egne mål
+        if (tu) [X, Y, Z] = [tu[0] * X + tu[3] * Y + tu[6] * Z, tu[1] * X + tu[4] * Y + tu[7] * Z, tu[2] * X + tu[5] * Y + tu[8] * Z]; X = X / s[0] - off[0]; Y = Y / s[1] - off[1]; Z = Z / s[2] - off[2]; if (a) { const t = X * c + Y * sn; Y = Y * c - X * sn; X = t; } X = X * fx - at[0]; Y = Y * fy - at[1]; Z -= at[2]; if (M) [X, Y, Z] = [M[0] * X + M[3] * Y + M[6] * Z, M[1] * X + M[4] * Y + M[7] * Z, M[2] * X + M[5] * Y + M[8] * Z]; return farveVed(fg.farver, (X * fg.size[0]) / p.size[0], (Y * fg.size[1]) / p.size[1], (Z * fg.size[2]) / p.size[2]); });
       const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
       for (let i = 0; i < 8; i++) { let x = i & 1 ? g.hi[0] : g.lo[0], y = i & 2 ? g.hi[1] : g.lo[1], z = i & 4 ? g.hi[2] : g.lo[2]; if (M) [x, y, z] = [M[0] * x + M[1] * y + M[2] * z, M[3] * x + M[4] * y + M[5] * z, M[6] * x + M[7] * y + M[8] * z]; x = (x + at[0]) * fx; y = (y + at[1]) * fy; z += at[2]; let q = [(x * c - y * sn + off[0]) * s[0], (x * sn + y * c + off[1]) * s[1], (z + off[2]) * s[2]]; if (tu) q = [tu[0] * q[0] + tu[1] * q[1] + tu[2] * q[2], tu[3] * q[0] + tu[4] * q[1] + tu[5] * q[2], tu[6] * q[0] + tu[7] * q[1] + tu[8] * q[2]]; for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], q[k]); hi[k] = Math.max(hi[k], q[k]); } }
-      if (out.length < 1400) out.push({ d, lo, hi, cut: !!p.cut, blend: (p.blend || 0) * ms, color: p.color || "", ...(mal ? { mal } : {}), idx, name: p.name || "", exact: [...(p.rot || []), ...(spec.turn || []), (a * 180) / Math.PI].every((v) => Math.abs(v / 90 - Math.round(v / 90)) < 1e-6) });
+      if (out.length < 1400) out.push({ d, lo, hi, cut: !!p.cut, blend: (p.blend || 0) * ms, color: p.color || "", ...(fm || mal ? { mal: fm || mal } : {}), idx, name: p.name || "", exact: [...(p.rot || []), ...(spec.turn || []), (a * 180) / Math.PI].every((v) => Math.abs(v / 90 - Math.round(v / 90)) < 1e-6) });
     }
   });
   if (spec.efter) out.push(...compile({ parts: spec.efter }, field).map((b) => ({ ...b, idx: -1 })));   // snit og stifthuller, målt på den færdige model
@@ -165,6 +169,7 @@ function grad(B, x, y, z, e = 0.02) { const a = dist(B, x + e, y, z) - dist(B, x
  * Metode: "dual contouring" – ét punkt pr. felt, lagt hvor fladerne mødes, så kanter er skarpe og nettet altid er lukket. Ren funktion.
  */
 export function meshForm(spec, { res = 96, field, bed = !spec.efter, ao = false, loft = 9e6, color = "#8fb7d6" } = {}) {
+  if (spec.led) return ledForm(spec, { res, field, ao, loft, color });
   const B = compile(spec, field); if (!B.some((b) => !b.cut)) return null;
   const bb = boundsOf(B), big = Math.max(...bb.size, 1), bl = Math.max(0, ...B.map((b) => b.blend)) * 0.3; let h = big / res; const vol = ((bb.size[0] + 4 * h) * (bb.size[1] + 4 * h) * (bb.size[2] + 4 * h)) / h ** 3; if (vol > loft) h *= Math.cbrt(vol / loft);
   const lo = bb.lo.map((v) => v - bl - 2.37 * h), N = bb.size.map((v) => Math.ceil((v + 2 * bl) / h) + 6), [nx, ny, nz] = N, sx = 1, sy = nx, sz = nx * ny, V = new Float32Array(nx * ny * nz), K = 8, bx = Math.ceil(nx / K), by = Math.ceil(ny / K), bz = Math.ceil(nz / K), lists = new Array(bx * by * bz), R = ((K + 2) / 2) * h * Math.sqrt(3) * 1.15;
@@ -220,6 +225,24 @@ export function meshForm(spec, { res = 96, field, bed = !spec.efter, ao = false,
   }
   const mx = (L0[0] + H0[0]) / 2, my = (L0[1] + H0[1]) / 2; for (let i = 0; i < pos.length; i += 3) { pos[i] -= mx; pos[i + 1] -= my; }
   return { pos, tri, col, own, ...(skygge ? { skygge } : {}), size: H0.map((v, i) => v - L0[i]), flat: floor !== null, shift: [mx, my, L0[2]], h };
+}
+
+/** Små afskårne stumper væk (en finnespids, der blev skåret af): kun det største stykke og andre store stykker bliver. */
+function udenKrummer(m) {
+  const n = m.pos.length / 3, top = new Int32Array(n).map((_, i) => i), find = (i) => { while (top[i] !== i) i = top[i] = top[top[i]]; return i; }; for (let i = 0; i < m.tri.length; i += 3) { const a = find(m.tri[i]); top[find(m.tri[i + 1])] = a; top[find(m.tri[i + 2])] = a; } const S = new Map(); for (let v = 0; v < n; v++) { const r = find(v); S.set(r, (S.get(r) || 0) + 1); } const stor = Math.max(...S.values()); if (S.size === 1) return m;
+  const ok = (r) => S.get(r) > stor * 0.25, ny = new Int32Array(n).fill(-1), pos = [], sk = [], tri = [], own = [], col = []; for (let v = 0; v < n; v++) if (ok(find(v))) { ny[v] = pos.length / 3; pos.push(m.pos[v * 3], m.pos[v * 3 + 1], m.pos[v * 3 + 2]); if (m.skygge) sk.push(m.skygge[v]); } for (let t = 0; t < m.tri.length; t += 3) if (ny[m.tri[t]] >= 0) { tri.push(ny[m.tri[t]], ny[m.tri[t + 1]], ny[m.tri[t + 2]]); own.push(m.own[t / 3]); col.push(m.col[t / 3]); } return { ...m, pos, tri, own, col, ...(m.skygge ? { skygge: sk } : {}) };
+}
+/** Hvor sidder leddene i en leddelt model (spec.led)? Regnes om, når modellen bliver rettet. */
+const LED = new WeakMap(); function ledAf(spec, field) {
+  const key = JSON.stringify([spec.s, spec.turn, spec.led]), g = LED.get(spec.parts); if (g?.key === key) return g.D; const hel = { ...spec, led: undefined }, m = meshForm(hel, { res: 56, field }); if (!m) return null; const B = compile(hel, field), W = new Map(); for (let i = 0; i < m.col.length; i++) W.set(m.col[i], (W.get(m.col[i]) || 0) + 1);
+  const D = leddel((x, y, z) => dist(B, x, y, z), [m.shift[0] - m.size[0] / 2, m.shift[1] - m.size[1] / 2, m.shift[2]], m.size, { ax: spec.led.ax ?? null, led: spec.led.n || 0, farve: [...W].sort((a, b) => b[1] - a[1])[0][0] }); LED.set(spec.parts, { key, D }); return D;
+}
+/** Leddelt: hvert led formes for sig, så mellemrummene er præcise, og stykkerne er helt adskilt i filen. m.led = leddene, eller null når modellen er for tynd. */
+function ledForm(spec, o) {
+  const D = ledAf(spec, o.field), hel = { ...spec, led: undefined }; if (!D) { const m = meshForm(hel, o); return m && Object.assign(m, { led: null }); }
+  const L = []; for (let i = 0; i < D.n; i++) { const m = meshForm({ ...hel, efter: [...(spec.efter || []), ...ledSnit(D, i)] }, { ...o, bed: false }); if (m) L.push(udenKrummer(m)); } if (!L.length) return null; const np = L.reduce((a, m) => a + m.pos.length, 0), nt = L.reduce((a, m) => a + m.tri.length, 0), pos = new Float32Array(np), tri = new Uint32Array(nt), own = new Int16Array(nt / 3), skygge = o.ao ? new Float32Array(np / 3) : null, col = []; let a = 0, b = 0, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const m of L) { for (let i = 0; i < m.pos.length; i++) { const v = m.pos[i] + m.shift[i % 3]; pos[a + i] = v; if (v < lo[i % 3]) lo[i % 3] = v; if (v > hi[i % 3]) hi[i % 3] = v; } for (let i = 0; i < m.tri.length; i++) tri[b + i] = m.tri[i] + a / 3; own.set(m.own, b / 3); if (skygge) skygge.set(m.skygge, a / 3); for (const c of m.col) col.push(c); a += m.pos.length; b += m.tri.length; }
+  const shift = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]]; for (let i = 0; i < np; i++) pos[i] -= shift[i % 3]; return { pos, tri, col, own, ...(skygge ? { skygge } : {}), size: hi.map((v, i) => v - lo[i]), flat: false, shift, h: L[0].h, led: { ax: D.ax, n: D.n, punkter: D.punkter, luft: D.luft, vinkel: D.vinkel } };
 }
 
 // ---------- Kan den printes? ----------
