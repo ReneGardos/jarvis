@@ -8016,6 +8016,9 @@ body.univ-open .toast { z-index: 95; bottom: calc(92px + env(safe-area-inset-bot
 .ut.w1.h1 .ut-btn small { -webkit-line-clamp: 1; }
 .ut:has(.ut-sek) .ut-btn { padding-top: 26px; }
 .ut.w1.h1:has(.ut-sek) .ut-btn small { display: none; }
+/* Overskriften over et lille felt må ikke ligge oven i ikonet */
+.ut.w1.h1:has(.ut-sek) .ut-btn { padding-top: 27px; justify-content: flex-start; } .ut.w1.h1:has(.ut-sek) .ut-icon { width: 30px; height: 30px; border-radius: 9px; } .ut.w1.h1:has(.ut-sek) .ut-icon svg { width: 18px; height: 18px; }
+@media (max-width: 599px) { .ut-insb { padding: 7px 9px; gap: 8px; } .ut-instx { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 12.5px; line-height: 1.3; } }
 @media (max-width: 1199px) { .ut.w2 .ut-spark, .ut.w1 .ut-spark { display: none; } }
 /* find mens du skriver */
 .univ-tiles.filtering > .ut:not(.match) { opacity: .22; filter: saturate(.4); }

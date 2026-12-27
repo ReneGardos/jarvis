@@ -141,7 +141,7 @@ function render() {
   ${editing ? editBar(u) : ""}
   <div class="univ-tiles ${editing ? "editing" : ""} ${fri ? "free" : ""}" id="univTiles">${u.tiles.map((t) => tileHtml(t, byId, boxes)).join("") || `<p class="muted univ-empty">Tomt univers. Tryk Indret og tilføj værktøjer – eller skriv "tilføj beton" nederst.</p>`}</div>
   ${editing ? paletteHtml(u) : `<p class="univ-hint muted">Hold fingeren på et felt for at indrette · beregnere regner direkte her · skriv fx "tilføj beton" eller "gør firmatjek større"</p>`}
-  <form class="univ-chat" id="univChat"><label class="univ-ask"><span class="univ-chat-ic" aria-hidden="true">${I("spark", 16)}</span><input id="univAsk" placeholder="${isPhone() ? "Spørg Jarvis eller giv en kommando" : "Spørg Jarvis, eller skriv en kommando – fx “tilføj beton”"}" autocomplete="off" aria-label="Spørg Jarvis eller skriv en kommando"/></label><button class="univ-mic" type="button" data-u="mic" aria-label="Sig det" title="Sig det – fx “gør firmatjek større” eller “skift til beregnere”">${I("mic", 18)}</button><button class="univ-send" type="submit" aria-label="Send">${I("send", 18)}</button></form>`;
+  <form class="univ-chat" id="univChat"><label class="univ-ask"><span class="univ-chat-ic" aria-hidden="true">${I("spark", 16)}</span><input id="univAsk" placeholder="${isPhone() ? "Spørg Jarvis" : "Spørg Jarvis, eller skriv en kommando – fx “tilføj beton”"}" autocomplete="off" aria-label="Spørg Jarvis eller skriv en kommando"/></label><button class="univ-mic" type="button" data-u="mic" aria-label="Sig det" title="Sig det – fx “gør firmatjek større” eller “skift til beregnere”">${I("mic", 18)}</button><button class="univ-send" type="submit" aria-label="Send">${I("send", 18)}</button></form>`;
   deps.icon?.(r);
   if (editing) {
     if (!fri) sortable($("#univTiles"), { item: ".ut", handle: ".ut-grip", onDrop: (from, to) => setTiles(M.moveTile(tiles(), from, to)) });
@@ -236,7 +236,7 @@ function widgetBody(t) {
     case "bizideer": {
       const b = (state.biz || []).filter((x) => x?.slags === "ideer").sort((a, b2) => b2.createdAt - a.createdAt)[0];
       if (!b?.ideer?.length) return `<p class="muted">Ingen idéer endnu.</p><button class="chip" data-biz="ideer">${I("bulb", 13)}Find idéer med point</button>`;
-      return `<ul class="ut-biz">${b.ideer.slice(0, big ? 5 : 3).map((i) => `<li><button class="ut-bizrow" data-asktxt="${esc(`Byg en startup: ${i.navn}`)}"><b>${esc(i.navn)}</b><small>Start ca. ${esc(Math.round(i.startpris || 0).toLocaleString("da-DK"))} kr</small><span class="ut-score">${esc(i.score?.total ?? "–")}</span></button></li>`).join("")}</ul>`;
+      return `<ul class="ut-biz">${b.ideer.slice(0, big ? 5 : 3).map((i) => `<li><button class="ut-bizrow" data-asktxt="${esc(`Byg en startup: ${i.navn}`)}"><b>${esc(i.navn)}</b><small>${i.startpris > 0 ? `Start ca. ${esc(Math.round(i.startpris).toLocaleString("da-DK"))} kr` : "Startpris ikke oplyst"}</small><span class="ut-score">${esc(i.score?.total ?? "–")}</span></button></li>`).join("")}</ul>`;
     }
     case "bizokonomi": return okonomiBody(t);
     case "bizsammenlign": {
@@ -263,7 +263,7 @@ function widgetBody(t) {
         cases: state.cases, alerts: tr.alerts, paper: paperValue(tr.paper || newPaper()), tasks: state.tasks, results: (U().results || {})[cur] || {},
         watch: state.settings.firmaWatch, today, noter: u.tiles.filter((x) => x.ref === "note").map((x) => x.tekst), labels: Object.fromEntries(cat().list.map((c) => [c.id, c.label])) });
       if (isBiz(u)) { const BM = bizMods(); ins.unshift(...M.bizInsights(state.biz, { TRIN: BM?.TRIN || [], kontrol: BM?.kontrol })); ins.sort((a, b) => b.prio - a.prio); }
-      ins.splice(big ? 5 : 2);
+      ins.splice(big && !(isPhone() && M.dims(t).h < 3) ? 5 : 2);   // på telefonen er der plads til to hele
       return `<ul class="ut-ins">${ins.map((x, i) => `<li><button class="ut-insb" ${x.solve ? `data-solve="${esc(x.solve)}"` : x.biz ? `data-biz="${esc(x.biz)}"` : x.open ? `data-open="${esc(x.open)}"` : x.report ? `data-u="report"` : `data-askidx="${i}"`} ${x.ask ? `data-asktxt="${esc(x.ask)}"` : ""} data-tone="${x.tone || ""}"><span class="ut-insic">${I(x.ikon, 15)}</span><span class="ut-instx">${esc(x.tekst)}</span><span class="ut-inschev">${I("chevright", 14)}</span></button></li>`).join("")}</ul>`;
     }
     case "note": return editing ? `<p class="muted">${esc(t.tekst || "Note")}</p>` : `<textarea data-note="${esc(t.id)}" placeholder="Skriv en note …">${esc(t.tekst || "")}</textarea>`;

@@ -1,5 +1,10 @@
 # Changelog
 
+## App v490 – Universer: felterne på telefonen
+- Overskriften over et lille felt ligger ikke længere oven i ikonet.
+- Jarvis' overblik viser hele punkter på telefonen i stedet for at skære det sidste over.
+- En idé uden startpris viser "Startpris ikke oplyst" i stedet for "Start ca. 0 kr".
+
 ## App v489 – Jarvis Labs: Fremstilling, belastningsprøve og nyt design
 - **Ny side, Fremstilling:** Jarvis siger for hver del, hvordan den bedst laves: laserskæres, fræses, drejes, saves, bukkes eller printes, og hvorfor.
 - **Fræseprogram:** for plader og blokke vælger Jarvis fræser og bor, lægger banen og skriver G-kode til en bordfræser (GRBL) eller et CNC-center (ISO). Små broer holder delen fast til sidst.
