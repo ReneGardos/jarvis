@@ -1,9 +1,12 @@
 # Changelog
 
-## App v475 – Jarvis Labs: Jarvis ser på det, han har bygget
+## App v476 – Jarvis Labs: Jarvis ser på det, han har bygget
 - **Ser efter:** når Jarvis har bygget en ting, tegner han den fra fire sider, ser på billedet og vurderer, om den ligner. Gør den ikke, retter han og ser igen, højst tre gange. Vurderingen står i fanen Viden.
 - **Gør den bedre:** en knap i Viden, der lader Jarvis arbejde videre på modellen med det, han selv fandt forkert. Det bliver en ny revision, som kan fortrydes.
 - Kan AI'en ikke se billeder, bruges den gamle kontrol alene.
+
+## App v475 – 3D: et strøg flytter ikke møblet, når telefonen hakker
+- **Rettet:** hakkede billedet, mens man drejede huset med fingeren på et møbel, kunne møblet rykke med. Nu ventes der på næste billede, før der gribes fat.
 
 ## App v474 – Tegning: færdige rum indvendigt, og taget er tæt på vinkelhuse
 - **Rettet:** på huse med to gavle på samme linje kom der tagrender op ad gavlen og nedløb midt på muren. En tagfod er nu altid vandret.
