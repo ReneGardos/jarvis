@@ -342,3 +342,32 @@ def test_research_dark_web_kun_metadata():
     s = res["sources"][0]
     assert s["verification"] == "unverified" and not s.get("fetched") and "content" not in s
     assert not any(".onion" in u for u in c.calls)                          # onion-adresser kontaktes aldrig
+
+
+# ------------------------------------------------------------------ TED: offentlige udbud
+def test_ted_query_kan_ikke_faa_operatorer_fra_teksten():
+    assert P.ted_query("offentlige udbud rengøring") == "FT~(rengøring) AND buyer-country IN (DNK) SORT BY publication-date DESC"
+    assert "buyer-country IN (DEU)" in P.ted_query("udbud vinduespolering Tyskland")
+    q = P.ted_query('rengøring) OR FT~(* AND "x" SORT BY')
+    assert q.count("(") == 2 and '"' not in q and "*" not in q and " OR " not in q
+
+
+def test_ted_svar_laeses_paa_dansk_og_uden_ugyldige_numre():
+    j = {"notices": [{"publication-number": "123456-2026", "publication-date": "2026-12-01+01:00", "notice-title": {"eng": "Cleaning", "dan": "Danmark – Rengøring"},
+                      "buyer-name": {"dan": ["Viborg Kommune"]}, "deadline-receipt-request": ["2027-01-20T12:00:00+01:00"]},
+                     {"publication-number": "../ond", "notice-title": "x"}, {"publication-number": "7-2026"}]}
+    r = P.parse_ted(j)
+    assert [x["meta"]["number"] for x in r] == ["123456-2026", "7-2026"]
+    assert r[0]["title"] == "Danmark – Rengøring" and r[0]["meta"] == {"buyer": "Viborg Kommune", "deadline": "2027-01-20", "number": "123456-2026"}
+    assert r[0]["url"] == "https://ted.europa.eu/da/notice/-/detail/123456-2026" and r[0]["published"] == "2026-12-01"
+
+
+def test_ted_kaldes_med_aabne_udbud_og_vaelges_kun_til_udbud():
+    class C(FakeClient):
+        async def post(self, url, json=None, headers=None):
+            self.body = json
+            return Resp({"notices": [{"publication-number": "1-2026", "notice-title": "Rengøring"}]})
+    c = C({})
+    r = asyncio.run(P.ted(P.Ctx(c), "udbud rengøring", 5))
+    assert r[0]["provider"] == "ted" and c.body["scope"] == "ACTIVE" and c.body["limit"] == 5
+    assert "tender" in O.signals("find offentlige udbud om rengøring") and "tender" not in O.signals("udbud og efterspørgsel på smør") and "tender" not in O.signals("udbudspris på huset")

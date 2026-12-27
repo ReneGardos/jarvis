@@ -1,6 +1,6 @@
 # Forretningsmotoren (Business Intelligence Engine)
 
-Jarvis' forretningsdel i den almindelige chat. Ingen egen side, intet menupunkt og ingen ny backend. Bygget 27. december 2026 (v476) ud fra Renés
+Jarvis' forretningsdel i den almindelige chat. Ingen egen side og intet menupunkt. Serveren er kun udvidet med kilden `ted`. Bygget 27. december 2026 (v476) ud fra Renés
 masterprompt "JARVIS – Ultimate Business Intelligence & Autonomous Venture Development Engine". Backup af main før arbejdet: `backup/foer-forretningsmotor-2026-12-27`.
 
 ## Sådan hænger den sammen
@@ -33,6 +33,8 @@ besked i chatten ─ tilForretning (app.js) ─ biz-vil.js vælger værktøjet u
 | `biz_start` | Startup-byggeren: ni trin, gemmes ét ad gangen, kan fortsættes | nej |
 | `biz_calc`, `biz_whatif` | Budget over 12, 36 eller 60 måneder; `firma:true` = tallene i Firma | nej |
 | `biz_unit` | Kostpris på en konstruktion fra Jarvis Labs: vægt og antal fra styklisten, priser fra brugeren | nej |
+| `biz_tenders` | Åbne offentlige udbud fra TED, uden AI | nej |
+| `biz_flow` | Et nyt n8n-forløb som fil (`biz-n8n.js`), slået fra og uden adgangskoder | nej |
 | `biz_warroom` | Krigsrummet: tre til fem specialister hver for sig, derefter en samlet anbefaling | nej |
 | `biz_lab` | Innovation, vækst, omsætning, produkt, opkøb, automatisering, strategi, risiko, indkøb, eksport | nej |
 | `biz_experiment` | Planlægger et forsøg og dømmer resultatet statistisk | nej |
@@ -64,7 +66,7 @@ Agent-manageren har fået `business_budget` og `business_projects`.
 Månedsmodel ekskl. moms, samme som `backend/app/services/businessplan.py` (`biz-regn` testes mod tal fra Python i `tests/fixtures/biz_python.json`).
 Motoren kan mere: afskrivning, renter i skattegrundlaget, arbejdskapital, årlige stigninger og flere produkter. Derfor kan tallene afvige fra
 Excel-arket fra `business_plan`, når der er lån. Skat er 22 % som antagelse og kan ændres. Lånet afdrages med lige store beløb eller som annuitet (`laantype`).
-Moms (`moms_pct`, 0 som standard) flytter kun penge i kassen: den lægges på salg, direkte omkostninger, markedsføring, faste omkostninger og investeringer, ikke på løn, og betales to måneder efter perioden. Det er en forenkling; momsfri poster skal trækkes ud af brugeren.
+Moms (`moms_pct`, 0 som standard) flytter kun penge i kassen: den lægges på salg, direkte omkostninger, markedsføring, faste omkostninger og investeringer, ikke på løn, og betales to måneder efter perioden. Det er en forenkling; andelen af faste omkostninger uden moms sættes med `momsfri_pct`.
 Udfaldene (400) bruger faste tilfældige tal, så samme antagelser giver samme svar; spredningen er valgt af os og er ikke målt.
 Værdi: multipel af EBITDA og tilbagediskonteret pengestrøm over fem år. Forsøg: 95 %-interval (Wilson) og z-test.
 
@@ -88,18 +90,18 @@ Gratis-AI'en eller egen server. Et krigsrum er fire til seks AI-kald, fire start
 | 4–6 Motorer, integration, genkendelse | ✅ | `biz-vil.js`; test "naturlige sætninger" |
 | 7 Specialister | ✅ | 17 roller. De er roller i samme AI med hver sine data, ikke selvstændige programmer |
 | 8 Krigsrum | ✅ | |
-| 9 Idéer | ✅ | Kilder er websøgning og Intelligence Engine. ⬜ egne adaptere til udbud, Google Trends og markedspladser |
+| 9 Idéer | ✅ | Kilder er websøgning og Intelligence Engine. Udbud: `ted` i Intelligence Engine. Interesse: Wikipedia-besøg. ⬜ Google Trends (ingen åben API) og markedspladser |
 | 10 Startup-bygger | ✅ | |
-| 11 Økonomi | 🟡 | ⬜ flere valutaer, momsfri udgifter |
+| 11 Økonomi | 🟡 | Beløb kan skrives i EUR, USD, GBP, SEK og NOK; budgettet føres i kroner |
 | 12–14 Modeller, marked, forsøg | ✅ | Forsøg planlægges og måles; Jarvis kører dem ikke selv |
 | 15 Vidensgraf | 🟡 | Regnes ud fra gemte projekter ved opslag. Ikke Qdrant, ikke Intelligence Engines graf |
-| 16 Integration | 🟡 | Labs, Webstudiet, SUCCESS MARKETING, leads, Dokumenter og Opgaver. Kostprisen hentes fra Labs' stykliste. ⬜ n8n-forløb oprettes ikke |
+| 16 Integration | 🟡 | Labs, Webstudiet, SUCCESS MARKETING, leads, Dokumenter og Opgaver. Kostprisen hentes fra Labs' stykliste. n8n-forløb laves som fil, som brugeren selv lægger ind |
 | 17 Portefølje | ✅ | |
 | 19 Arbejdsgange | ✅ | Kørsler stopper, hvis appen lukkes; færdige trin er gemt |
 | 20 Kvalitetskontrol | ✅ | `kontrol` i `biz-projekt.js` |
 | 21–22 Chat og hukommelse | ✅ | |
 | 23–24 Godkendelse og GDPR | 🟡 | Udsendelse går gennem de eksisterende spærringer. Slettefrist (`settings.bizSlet`), når brugeren vælger den; den virker, når motoren bruges |
-| 25 Kilder | 🟡 | Genbruger Intelligence Engine (33 kilder) |
+| 25 Kilder | 🟡 | Genbruger Intelligence Engine (34 kilder) |
 | 30 Drift | ✅ | "Sådan gik det" på kortet og `bizKoer` |
 
 Ikke prøvet: rigtig AI, rigtige søgninger, rigtig iPhone. Tale bruger samme genkender (`stemmeForretning` i `app.js`): kortet ligger i samtalen, og svaret læses op. Ikke prøvet med rigtig mikrofon.

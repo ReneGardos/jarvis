@@ -721,6 +721,61 @@ async def eudata(ctx: Ctx, q: str, limit: int) -> list[dict]:
     return parse_eudata(j, ctx.lang)[:limit]
 
 
+# Lande i offentlige udbud (ISO 3166 alfa-3). Uden et land i spørgsmålet søges der i Danmark.
+_TED_LANDE = {"DEU": r"tyskland|germany", "SWE": r"sverige|sweden", "NOR": r"norge|norway", "FIN": r"finland", "NLD": r"holland|nederland|netherlands",
+              "FRA": r"frankrig|france", "ESP": r"spanien|spain", "ITA": r"italien|italy", "POL": r"polen|poland"}
+_TED_STOP = re.compile(r"\b(offentlige?|udbud|licitation(?:er)?|tenders?|procurement|public|indkøb|åbne|aktuelle|danmark|danske?|denmark|inden|indenfor|i)\b", re.I)
+
+
+def ted_query(q: str) -> str:
+    """Emneord → TED's ekspertsøgning. Kun bogstaver og tal slipper igennem, så ord ikke kan blive til operatorer. Ren funktion."""
+    lande = [k for k, rx in _TED_LANDE.items() if re.search(rf"\b({rx})\b", q, re.I)]
+    rest = _TED_STOP.sub(" ", q)
+    for rx in _TED_LANDE.values():
+        rest = re.sub(rf"\b({rx})\b", " ", rest, flags=re.I)
+    ord_ = [w for w in re.findall(r"[^\W_]+", rest) if len(w) > 2 and w.upper() not in ("AND", "OR", "NOT", "IN", "SORT", "BY")][:4]
+    alt = re.search(r"\b(eu|europa|europe)\b", q, re.I)
+    dele = ([f"FT~({' '.join(ord_)})"] if ord_ else []) + ([] if alt and not lande else [f"buyer-country IN ({' '.join(lande or ['DNK'])})"])
+    return " AND ".join(dele or ["buyer-country IN (DNK)"]) + " SORT BY publication-date DESC"
+
+
+def _ted_tekst(v, lang: str) -> str:
+    """TED svarer med tekst pr. sprog (dan, eng …), lister eller ren tekst."""
+    if isinstance(v, dict):
+        v = v.get({"da": "dan", "en": "eng"}.get(lang, "dan")) or v.get("dan") or v.get("eng") or next(iter(v.values()), "")
+    if isinstance(v, list):
+        v = next((x for x in v if x), "")
+    return _ted_tekst(v, lang) if isinstance(v, (dict, list)) else str(v or "")
+
+
+def parse_ted(j: dict, lang: str = "da") -> list[dict]:
+    out = []
+    for n in j.get("notices") or []:
+        nr = _ted_tekst(n.get("publication-number"), lang)
+        if not re.fullmatch(r"\d{1,8}-\d{4}", nr):
+            continue
+        frist, koeber = _ted_tekst(n.get("deadline-receipt-request"), lang)[:10], _ted_tekst(n.get("buyer-name"), lang)
+        out.append(make("ted", "osint", title=_ted_tekst(n.get("notice-title"), lang) or f"Udbud {nr}", url=f"https://ted.europa.eu/{'da' if lang == 'da' else 'en'}/notice/-/detail/{nr}",
+                        snippet=". ".join(x for x in (f"Køber: {koeber}" if koeber else "", f"Frist for tilbud: {frist}" if frist else "Fristen står i udbuddet", f"TED-nummer {nr}") if x),
+                        published=_ted_tekst(n.get("publication-date"), lang)[:10], source_name="TED (EU's udbudsdatabase)", kind="tender",
+                        meta={"buyer": koeber, "deadline": frist, "number": nr}))
+    return out
+
+
+async def ted(ctx: Ctx, q: str, limit: int) -> list[dict]:
+    """Åbne offentlige udbud over EU's tærskelværdier (api.ted.europa.eu, gratis og uden nøgle). Mindre udbud står kun på udbud.dk."""
+    body = {"query": ted_query(q), "fields": ["publication-number", "publication-date", "notice-title", "buyer-name", "deadline-receipt-request"],
+            "limit": min(limit, 25), "page": 1, "scope": "ACTIVE", "paginationMode": "PAGE_NUMBER"}
+    r = await ctx.client.post("https://api.ted.europa.eu/v3/notices/search", json=body, headers={"User-Agent": UA, "Accept": "application/json"})
+    note_headers("ted", r.headers)
+    if r.status_code == 429:
+        raise RuntimeError("rate limit (429) – prøv igen senere")
+    r.raise_for_status()
+    if len(r.content) > MAX_BODY:
+        raise ValueError("svaret er for stort")
+    return parse_ted(r.json(), ctx.lang)[:limit]
+
+
 # ================================================================ F. GitHub
 def _gh_headers(ctx: Ctx) -> dict:
     h = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
@@ -789,6 +844,7 @@ PROVIDERS: list[Provider] = [
     Provider("cvr", "CVR – danske virksomheder", "osint", cvr),
     Provider("datagov", "data.gov (USA)", "osint", datagov),
     Provider("eudata", "data.europa.eu", "osint", eudata),
+    Provider("ted", "TED – offentlige udbud i EU", "osint", ted, note="Kun udbud over EU's tærskelværdier. Mindre danske udbud står på udbud.dk"),
     Provider("rss", "Dine RSS-feeds", "osint", rss, note="Tilføj feeds under Intelligence → Kilder"),
     Provider("github", "GitHub repositories", "github", github, key="github_token", note="Virker uden nøgle (lavt loft)"),
     Provider("github_code", "GitHub kodesøgning", "github", github_code, key="github_token", key_required=True, note="GitHub kræver login til kodesøgning"),

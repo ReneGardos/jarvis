@@ -15,6 +15,7 @@ KILDER = [{"title": "Tagrenderens: priser i Danmark", "url": "https://priser.dk/
 def ai(body):
     m = body.get("messages") or []
     s, b = m[0].get("content", "") if m else "", m[-1].get("content", "") if m else ""
+    if "Arbejdsgang: " in b: return {"navn": "Velkomst", "formaal": "Nye kunder får en mail.", "start": "webhook", "trin": [{"type": "mail", "navn": "Send velkomst", "til": "{email}", "emne": "Velkommen", "tekst": "Hej {navn}"}]}
     if '"ideer":[' in b:
         def ide(navn, pris, n, tekst): return {"navn": navn, "beskrivelse": tekst, "kunde": "Husejere i Midtjylland", "problem": "De glemmer det", "model": "abonnement", "indtaegt": "249 kr pr. måned", "startpris": pris, "foerste_skridt": "Ring til ti husejere", "risiko": "Vejret", "point": {k: n for k in KRIT}, "fund": [{"tekst": "Rens af tagrender koster 1.200 kr", "kilde": [1, 2], "citat": "Rens af tagrender koster"}]}
         return {"ideer": [ide("Tagrenderens på abonnement", 7000, 8, "Fast rens to gange om året, så ejeren ikke skal huske det."), ide("Vinterklar have", 9000, 6, "Haven gøres klar til vinter for en fast pris."), ide("Mobil bilpleje til firmaer", 45000, 7, "Biler gøres rene på firmaets egen parkeringsplads.")]}
@@ -49,7 +50,7 @@ async def run(b, name, vp):
 
     async def server(route):
         u = route.request.url; ud = {}
-        if "/api/intel/search" in u: kald["soeg"] += 1; ud = {"results": KILDER}
+        if "/api/intel/search" in u: kald["soeg"] += 1; ud = {"results": [{"provider": "ted", "title": "Danmark – Rengøring af skoler", "url": "https://ted.europa.eu/da/notice/-/detail/2-2026", "meta": {"buyer": "Viborg Kommune", "deadline": "2999-02-01"}}] if '"ted"' in (route.request.post_data or "") else KILDER}
         elif "/api/sync" in u: return await route.abort()
         await route.fulfill(status=200, headers={"content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-headers": "*"}, body=json.dumps(ud))
 
@@ -90,6 +91,11 @@ async def run(b, name, vp):
     n = await page.evaluate("import('./core.js').then(({ state }) => state.biz.find((x) => x.slags === 'projekt').ver.length)"); await page.evaluate("import('./app.js').then((m) => { m.go('home'); m.go('chat'); })"); await page.wait_for_timeout(1500)
     assert "Moms i kassen" in await page.locator("#chat .ec.bz").last.locator("..").inner_text() or "moms" in (await page.locator("#chat").inner_text()).lower(); assert n == await page.evaluate("import('./core.js').then(({ state }) => state.biz.find((x) => x.slags === 'projekt').ver.length)"), "chatten kørte den igen"; assert kald["ai"] == foer
     assert "tryk Udfør" in await page.evaluate("import('./app.js').then((m) => m.stemmeForretning('Slet forretningsprojektet Tagrenderens på abonnement'))"); assert await page.evaluate("import('./core.js').then(({ state }) => state.biz.some((x) => x.slags === 'projekt'))"), "sletning må ikke ske med stemmen alene"
+    # Udbud og n8n-forløb: kortene vises, og filen kan hentes
+    await page.evaluate("import('./app.js').then((m) => m.go('chat'))"); await page.wait_for_selector("#composer"); n = await page.locator("#chat .ec.bz").count(); await send("Find offentlige udbud om rengøring"); k = await kort(n + 1); assert "Viborg Kommune" in await k.inner_text(), await k.inner_text(); await foto(k, "8-udbud"); await bredde("udbud")
+    await send("Lav et n8n-forløb, der sender en velkomstmail til nye kunder"); k = await kort(n + 2); assert "Hent filen til n8n" in await k.inner_text(); await foto(k, "9-n8n")
+    async with page.expect_download() as d: await k.locator("[data-bz^='n8n:']").click()
+    f = json.loads(pathlib.Path(await (await d.value).path()).read_text()); assert f["active"] is False and len(f["nodes"]) == 3, f
     assert not errs, errs; print(f"{name}: OK ({kald['ai']} AI-kald, {kald['soeg']} søgninger)"); await ctx.close()
 
 

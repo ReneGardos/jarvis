@@ -20,6 +20,7 @@ export const FELT = {
   marketing_fast_md: { navn: "Fast markedsføring", enhed: "kr/md.", std: 5000, max: 1e9 },
   loen_md: { navn: "Løn", enhed: "kr/md.", std: 0, max: 1e10 },
   faste_md: { navn: "Faste omkostninger", enhed: "kr/md.", std: 6000, max: 1e10 },
+  momsfri_pct: { navn: "Faste omkostninger uden moms", enhed: "% af de faste", std: 0, max: 100, pct: true },
   startinvestering: { navn: "Startinvestering", enhed: "kr", std: 50000, max: 1e11 },
   egenkapital: { navn: "Egne penge", enhed: "kr", std: 100000, max: 1e11 },
   laan: { navn: "Lån", enhed: "kr", std: 0, max: 1e11 },
@@ -85,7 +86,7 @@ export function regn(antagelser, { maaneder = 36 } = {}) {
     rest -= afdrag; akk += ebitda - afskr - rente;
     const skat = Math.max(0, akk - Math.max(top, 0)) * a.skat_pct / 100; top = Math.max(top, akk);        // underskud trækkes fra, før der betales skat; samme krone beskattes kun én gang
     const nwc = (oms * a.debitor_dage + vare * a.lager_dage - vare * a.kreditor_dage) / 30, dN = nwc - nwcFoer; nwcFoer = nwc;
-    const momsNu = (oms - vare - marketing - faste - inv) * mp; skyldig += momsNu; if (m % per === 0) { forfald.set(m + 2, skyldig); skyldig = 0; } const momsKasse = momsNu - (forfald.get(m) || 0);
+    const momsNu = (oms - vare - marketing - faste * (1 - a.momsfri_pct / 100) - inv) * mp; skyldig += momsNu; if (m % per === 0) { forfald.set(m + 2, skyldig); skyldig = 0; } const momsKasse = momsNu - (forfald.get(m) || 0);
     kasse += ebitda - skat - rente - afdrag - dN - inv + momsKasse; fri += ebitda - skat - dN - inv + momsKasse;
     if (tilbage === null && fri >= 0) tilbage = m; if (tilbage !== null && fri < 0) tilbage = null;
     if (kasse < lav) { lav = kasse; lavMd = m; }
@@ -143,6 +144,7 @@ export function risiko(antagelser, { maaneder = 36, antal = 400, fro = 7 } = {})
 
 // ---------------- "Hvad hvis" med almindelige ord ----------------
 const ORD = [
+  ["momsfri_pct", /momsfri\w*/i],
   ["prisstigning_pct_aar", /prisstigning(?:en)? (?:om året|pr\.? år|årligt)|inflation/i],
   ["loenstigning_pct_aar", /lønstigning(?:en)?/i],
   ["cac", /\bcac\b|anskaffelsespris|pris(?:en)? (?:for at få|pr\.? ny) (?:en )?(?:ny )?kunde|(?:koster|kost) (?:\S+ ){0,4}at få en (?:ny )?kunde|acquisition cost/i],
@@ -169,6 +171,14 @@ const ORD = [
 const TAL = "(-?\\d[\\d.,]*(?:\\s\\d{3})*\\s*(?:mio\\.?|mia\\.?|k(?![\\p{L}])|tusind)?)", OP = /stig|hæv|øg|op(?![\p{L}])|mere|højere|flere|vokse|increas|rais|higher/iu, NED = /fald|sænk|ned(?![\p{L}])|mindre|lavere|færre|reducer|billigere|decreas|lower|drop/iu;
 /** Perioden i måneder ("over 36 måneder", "3 år", "60 months"), ellers null. */
 export function periode(t) { const m = String(t).match(/(?:over|for|i|næste|på)?\s*(\d{1,3})\s*(måned\w*|md\.?|months?|år(?![\p{L}])|years?)/iu); if (!m) return null; const n = /^(å|y)/i.test(m[2]) ? +m[1] * 12 : +m[1]; return n >= 6 && n <= 120 ? n : null; }
+const VAL = { EUR: "€|euro(?:s)?|eur", USD: "\\$|dollars?|usd", GBP: "£|pund|gbp", SEK: "svenske? kr(?:oner)?\\.?|sek", NOK: "norske? kr(?:oner)?\\.?|nok" };
+/** Beløb i fremmed valuta: hvilke valutaer nævnes, og teksten regnet om til kroner. kurs(v) = kroner pr. enhed. Ukendt kurs → null. */
+export const valutaer = (t) => Object.keys(VAL).filter((v) => new RegExp(`(?:\\d\\s*(?:${VAL[v]})(?![\\p{L}])|(?:${VAL[v]})\\s*\\d)`, "iu").test(t));
+export function tilKroner(tekst, kurs) {
+  let t = String(tekst), linjer = [];
+  for (const v of valutaer(t)) { const k = kurs(v); if (!(k > 0)) return null; const om = (hel, n) => { const x = laesTal(n); if (x == null) return hel; const kr = Math.round(x * k * 100) / 100; linjer.push(`${talTekst(x)} ${v} = ${talTekst(kr)} kr (kurs ${talTekst(k)})`); return `${String(kr).replace(".", ",")} kr`; }; t = t.replace(new RegExp(`(\\d[\\d.,]*)\\s*(?:${VAL[v]})(?![\\p{L}])`, "giu"), om).replace(new RegExp(`(?:${VAL[v]})\\s*(\\d[\\d.,]*\\d|\\d)`, "giu"), om); }
+  return { tekst: t, linjer };
+}
 /** Læs ændringer i en sætning. → { patch, linjer: [tekst], maaneder, antaget: [tekst] }. Forstår den intet, er patch tom. */
 export function aendringer(tekst, nu = {}) {
   const a = rens(nu), patch = {}, linjer = [], antaget = [], t = String(tekst || "");
