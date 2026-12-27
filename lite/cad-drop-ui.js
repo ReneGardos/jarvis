@@ -129,7 +129,8 @@ export function mountDrop(box, ctx) {
       if (!ghost && ev.type === "pointercancel") return;   // listen blev rullet – intet er valgt
       if (!ghost) { S.armed = type; S.rot = 0; open(false); ctx.before?.(); for (const r of S.roots.values()) r.paint();
         // Menuen lukker under fingeren: det klik, der følger efter et tryk, må ikke ramme knappen nedenunder
-        const sluk = (c) => { c.stopPropagation(); c.preventDefault(); }; document.addEventListener("click", sluk, { capture: true, once: true }); setTimeout(() => document.removeEventListener("click", sluk, { capture: true }), 450); return; }
+        // Kun klikket på samme sted: et hurtigt tryk på ⟳ lige bagefter skal virke, og en langsom telefon sender klikket sent
+        const sluk = (c) => { if (Math.hypot(c.clientX - x0, c.clientY - y0) > 12) return; c.stopPropagation(); c.preventDefault(); vaek(); }, vaek = () => document.removeEventListener("click", sluk, true); document.addEventListener("click", sluk, true); setTimeout(vaek, 1500); return; }
       vis.stop(); hud(null); sidst?.ctx.vis?.(null); if (ev.type === "pointercancel") return; const h = flade(ev.clientX, ev.clientY); if (!h) return ctx.toast("Slip det inde på tegningen."); placer(h.r.ctx, type, h.pt); };
     addEventListener("pointermove", move, { passive: false }); addEventListener("pointerup", up); addEventListener("pointercancel", up); };
   btn.onclick = () => { if (S.armed) disarm(); open(!menu.classList.contains("on")); };
