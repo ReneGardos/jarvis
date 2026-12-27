@@ -7634,7 +7634,7 @@ body.univ-open { overflow: hidden; }
 .univ { position: fixed; inset: 0; z-index: 70; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; color: var(--text);
   background: radial-gradient(120% 70% at 50% -10%, color-mix(in srgb, var(--u) 13%, #080b12), #06080d 60%);
   padding: calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 96px); --u: #38D4FF; --cols: 3; --row: 104px; --gap: 10px;
-  animation: univIn .28s cubic-bezier(.2,.8,.2,1) both; }
+  animation: univIn .28s cubic-bezier(.2,.8,.2,1) backwards; }   /* ikke both: så klistrede kommandolinjen til indholdet og rullede med */
 @media (min-width: 600px) { .univ { --cols: 6; --row: 116px; --gap: 12px; padding-left: 24px; padding-right: 24px; } }
 @media (min-width: 1200px) { .univ { --cols: 8; --row: 120px; } }
 @keyframes univIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -7976,3 +7976,21 @@ body.univ-open .toast { z-index: 95; bottom: calc(92px + env(safe-area-inset-bot
 .ck-huller li { display: flex; gap: 8px; align-items: center; justify-content: space-between; font-size: 13px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.06); }
 .ck-huller li span { display: flex; gap: 8px; align-items: flex-start; } .ck-huller li.fejl svg { color: #f87171; } .ck-huller li.advarsel svg { color: #fbbf24; }
 .ck-huller .chip { flex: none; font-size: 11.5px; }
+/* Økonomi live: projektvalg og scenarier · Sammenlign projekter */
+.ok-proj { background: rgba(0,0,0,.25); border: 1px solid rgba(255,255,255,.12); border-radius: 10px; color: var(--text); padding: 7px 9px; font: inherit; font-weight: 600; }
+.ok-scen { display: flex; gap: 4px; padding: 3px; border-radius: 11px; background: rgba(255,255,255,.04); }
+.ok-scen button { flex: 1; border: 0; background: transparent; color: var(--text-dim); padding: 6px 4px; border-radius: 8px; font-size: 12px; }
+.ok-scen button.on { background: color-mix(in srgb, var(--u) 20%, transparent); color: var(--text); font-weight: 600; }
+table.cmp { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+table.cmp th, table.cmp td { padding: 6px 5px; text-align: right; border-bottom: 1px solid rgba(255,255,255,.06); white-space: nowrap; }
+table.cmp thead th { font-size: 10.5px; color: var(--muted); font-weight: 600; letter-spacing: .03em; }
+table.cmp tbody th { text-align: left; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+table.cmp .linkbtn { color: var(--text); font-weight: 600; }
+table.cmp td.best { color: #4ade80; font-weight: 700; }
+.cmp-lead { display: flex; gap: 6px; align-items: center; margin: 8px 0 !important; color: var(--text) !important; font-size: 12.5px; }
+.cmp-lead svg { color: var(--u); }
+table.cmp .linkbtn { padding: 0; font-size: 12.5px; }
+.ut-w .chip { display: inline-flex; align-items: center; gap: 6px; }
+table.cmp { table-layout: fixed; } table.cmp th:first-child { width: 30%; }
+table.cmp thead th { white-space: normal; line-height: 1.2; vertical-align: bottom; }
+@media (max-width: 599px) { table.cmp th, table.cmp td { padding: 5px 3px; font-size: 11.5px; } table.cmp thead th { font-size: 9.5px; } }

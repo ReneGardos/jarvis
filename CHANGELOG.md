@@ -1,6 +1,21 @@
 # Changelog
 
-## App v484 – Tegning: én møbelvælger, og plads på alle skærme
+## App v487 – Forretning: scenarier, projektvalg og sammenligning
+- **Økonomi live:** vælg projekt øverst (det bliver også det aktive projekt i chatten), og skift mellem Forsigtig, Forventet og Optimistisk med forretningsmotorens egne scenarier.
+- **Sammenlign projekter:** projekterne med budget står side om side med point fra kvalitetskontrollen, hvornår de giver overskud, hvor mange penge der mangler, og kassen efter 3 år. Det bedste tal i hver kolonne er markeret, og Jarvis siger, hvilket projekt der står stærkest. Tryk på et navn for at åbne projektets cockpit, eller spørg krigsrummet, hvilket I skal satse på.
+
+## App v486 – Navigatoren: tilbage, frem og "Gå til" i Jarvis Labs og alle universer
+- **Tilbage og frem:** pile øverst går den vej, du selv kom: projekt, side, del, beregner og univers. Telefonens egen tilbage-knap og strøg fra kanten gør det samme.
+- **Du lander, hvor du slap:** den valgte del, kameraet i 3D og hvor langt du havde rullet, huskes.
+- **Gå til:** tryk på projektets navn eller søgeknappen (Ctrl + K), og hop til en side, en del, et projekt eller et andet univers.
+- **Toppen bliver stående,** når du ruller, med vejen hertil på computeren: Jarvis › Jarvis Labs › Gearkasse › 3D-model › Bagdæksel.
+- **Når du laver en del:** Forrige og Næste del og "Alle dele" i delens panel. Nederst på projektets sider står det forrige og næste skridt, fra 3D-model til filer.
+- **Universer:** tilbage lukker et beregnervindue, før det forlader universet. Jarvis Labs ligger i rækken af universer.
+- Går du fra Labs til fx Tegning, er der en knap tilbage til projektet.
+- **Tastatur:** Alt + pil er tilbage og frem. Shift + pil skifter univers (før Alt + pil).
+- **Rettet:** kommandolinjen i universerne rullede med op og var for smal på computeren. En løs firkant nederst i Labs er væk.
+
+## Tegning – én møbelvælger, og plads på alle skærme
 - **＋ og Møbler er nu det samme:** "Møbler" i værktøjerne åbnede en gammel, kort liste. Nu åbner den samme vælger som ＋: søgning, alle kategorier, "Indret hele huset", "Fyld et område", "Lav et rum" og dine egne komponenter.
 - **Plads til listen:** på telefon er vælgeren et ark i næsten hele skærmens højde, og på tværs ligger den i siden. Før kunne man på en lille telefon slet ikke se møblerne.
 - **Hurtigere:** kategorierne er knapper, man skubber til side, og det, du sidst brugte, ligger først.
@@ -8,7 +23,7 @@
 - **Telefon på tværs:** ＋ lå oven på værktøjerne. Nu ligger den i hjørnet, og huset vises omtrent dobbelt så stort.
 - **iPad:** 3D-billedet i hjørnet dækkede krydset på forslagene. Det gør det ikke mere.
 
-## App v483 – Tegning: afstande til alting, låse der holder, og Jarvis går planen igennem
+## Tegning – afstande til alting, låse der holder, og Jarvis går planen igennem
 - **Afstand og lås** (Plan → Mål): tryk på to ting – væg, dør, vindue, møbel, skel eller udhus – og se afstanden. Skriv et nyt mål, så flytter Jarvis den, der er lettest at flytte. Vælg selv kant eller midte, og hvem der flytter sig.
 - **Låse:** hold et mål fast, hold mindst så meget plads, hold to ting på linje, lige langt mellem flere, samme bredde – eller lad en ting blive stående. Flytter du den ene, følger den anden med. Kan det ikke lade sig gøre, sker der ikke noget, og Jarvis siger hvorfor.
 - **Afstande ved alt, du vælger:** et felt og en lås ud for hver nabo. For døre og vinduer måles der til den rigtige vægflade i rummet, ikke til enden af ydervæggen.
