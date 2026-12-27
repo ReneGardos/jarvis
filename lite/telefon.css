@@ -14,7 +14,10 @@
 @media (max-width: 760px) {
   .bd-empty { position: relative; inset: auto; padding: 22px 12px 12px; gap: 12px; } .bd-core { width: 56px; height: 56px; } .bd-empty h2 { font-size: 20px; }
   .bd-dock input { min-height: 44px; }
+  .bd-dock { bottom: calc(110px + env(safe-area-inset-bottom)); }
 }
+
+@media (min-width: 761px) { .bd-dock { margin-bottom: 104px; } }
 
 /* Lærred */
 .sk-top h2 { font-size: 20px; flex: 1 1 100%; } .sk-modes { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; max-width: 420px; border-radius: 12px; } .sk-modes button { min-height: 40px; border-radius: 9px; font-size: 15px; }
