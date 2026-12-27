@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 EMAIL_RX = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}\.[A-Za-z]{2,}$")
-TOKEN_TTL = {"verify_email": timedelta(days=2), "reset_password": timedelta(hours=1), "invite": timedelta(days=7)}
+TOKEN_TTL = {"verify_email": timedelta(days=2), "reset_password": timedelta(hours=1), "invite": timedelta(days=7), "contact": timedelta(days=7)}
 
 # Funktioner ejeren kan give eller tage fra en bruger. Chat, tale, opgaver, viden og indstillinger har alle altid.
 FEATURES = {
