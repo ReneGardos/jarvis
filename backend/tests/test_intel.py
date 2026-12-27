@@ -346,16 +346,16 @@ def test_research_dark_web_kun_metadata():
 
 # ------------------------------------------------------------------ TED: offentlige udbud
 def test_ted_query_kan_ikke_faa_operatorer_fra_teksten():
-    assert P.ted_query("offentlige udbud rengøring") == "FT~(rengøring) AND buyer-country IN (DNK) SORT BY publication-date DESC"
+    assert P.ted_query("offentlige udbud rengøring") == "FT~(rengøring) AND buyer-country IN (DNK) AND notice-type IN (cn-standard cn-social cn-desg) SORT BY publication-date DESC"
     assert "buyer-country IN (DEU)" in P.ted_query("udbud vinduespolering Tyskland")
     q = P.ted_query('rengøring) OR FT~(* AND "x" SORT BY')
-    assert q.count("(") == 2 and '"' not in q and "*" not in q and " OR " not in q
+    assert q.count("(") == 3 and '"' not in q and "*" not in q and " OR " not in q
 
 
 def test_ted_svar_laeses_paa_dansk_og_uden_ugyldige_numre():
     j = {"notices": [{"publication-number": "123456-2026", "publication-date": "2026-12-01+01:00", "notice-title": {"eng": "Cleaning", "dan": "Danmark – Rengøring"},
                       "buyer-name": {"dan": ["Viborg Kommune"]}, "deadline-receipt-request": ["2027-01-20T12:00:00+01:00"]},
-                     {"publication-number": "../ond", "notice-title": "x"}, {"publication-number": "7-2026"}]}
+                     {"publication-number": "../ond", "notice-title": "x"}, {"publication-number": "8-2026", "notice-type": "can-standard", "notice-title": "Afgjort"}, {"publication-number": "7-2026"}]}
     r = P.parse_ted(j)
     assert [x["meta"]["number"] for x in r] == ["123456-2026", "7-2026"]
     assert r[0]["title"] == "Danmark – Rengøring" and r[0]["meta"] == {"buyer": "Viborg Kommune", "deadline": "2027-01-20", "number": "123456-2026"}

@@ -278,8 +278,9 @@ export async function udbud(a, deps) {
 export async function interesse(emne, nu = new Date()) {
   try {
     const ord = S.norm(emne).split(" ").filter((w) => w.length > 4), G = await import("./research.js"), w = (await G.wikipedia(emne)).find((x) => ord.some((o) => S.norm(x.title).includes(o.slice(0, Math.max(5, o.length - 2))))); if (!w) return null;
-    const sprog = w.url.match(/\/\/(\w+)\.wikipedia/)?.[1] || "da", d = (n) => { const x = new Date(Date.UTC(nu.getUTCFullYear(), nu.getUTCMonth() - n, 1)); return `${x.getUTCFullYear()}${String(x.getUTCMonth() + 1).padStart(2, "0")}0100`; };
-    const r = await fetch(`https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/${sprog}.wikipedia.org/all-access/user/${encodeURIComponent(w.title.replace(/ /g, "_"))}/monthly/${d(24)}/${d(1)}`); if (!r.ok) return null;
+    // Slutdatoen skal være månedens sidste dag: med den første tæller den sidste måned kun ét døgn (set mod det rigtige API)
+    const sprog = w.url.match(/\/\/(\w+)\.wikipedia/)?.[1] || "da", d = (n, dag = 1) => { const x = new Date(Date.UTC(nu.getUTCFullYear(), nu.getUTCMonth() - n, dag)); return `${x.getUTCFullYear()}${String(x.getUTCMonth() + 1).padStart(2, "0")}${String(x.getUTCDate()).padStart(2, "0")}00`; };
+    const r = await fetch(`https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/${sprog}.wikipedia.org/all-access/user/${encodeURIComponent(w.title.replace(/ /g, "_"))}/monthly/${d(24)}/${d(0, 0)}`); if (!r.ok) return null;
     const m = L((await r.json()).items).map((x) => ({ md: String(x.timestamp).slice(0, 6), n: Number(x.views) || 0 })); if (m.length < 24) return null; const s = (q) => q.reduce((x, y) => x + y.n, 0), foer = s(m.slice(-24, -12)), nyt = s(m.slice(-12)); if (foer < 600) return null;      // for få besøg til at sige noget
     return { titel: w.title, url: w.url, sprog, m, aendring_pct: Math.round((nyt / foer - 1) * 100), pr_md: Math.round(nyt / 12) };
   } catch { return null; }

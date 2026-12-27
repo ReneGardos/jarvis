@@ -736,7 +736,8 @@ def ted_query(q: str) -> str:
     ord_ = [w for w in re.findall(r"[^\W_]+", rest) if len(w) > 2 and w.upper() not in ("AND", "OR", "NOT", "IN", "SORT", "BY")][:4]
     alt = re.search(r"\b(eu|europa|europe)\b", q, re.I)
     dele = ([f"FT~({' '.join(ord_)})"] if ord_ else []) + ([] if alt and not lande else [f"buyer-country IN ({' '.join(lande or ['DNK'])})"])
-    return " AND ".join(dele or ["buyer-country IN (DNK)"]) + " SORT BY publication-date DESC"
+    # Kun udbud, man kan byde på. scope=ACTIVE rummer også afgørelser (can-*) og kontraktændringer
+    return " AND ".join([*dele, "notice-type IN (cn-standard cn-social cn-desg)"]) + " SORT BY publication-date DESC"
 
 
 def _ted_tekst(v, lang: str) -> str:
@@ -752,7 +753,7 @@ def parse_ted(j: dict, lang: str = "da") -> list[dict]:
     out = []
     for n in j.get("notices") or []:
         nr = _ted_tekst(n.get("publication-number"), lang)
-        if not re.fullmatch(r"\d{1,8}-\d{4}", nr):
+        if not re.fullmatch(r"\d{1,8}-\d{4}", nr) or not (_ted_tekst(n.get("notice-type"), lang) or "cn-").startswith("cn-"):
             continue
         frist, koeber = _ted_tekst(n.get("deadline-receipt-request"), lang)[:10], _ted_tekst(n.get("buyer-name"), lang)
         out.append(make("ted", "osint", title=_ted_tekst(n.get("notice-title"), lang) or f"Udbud {nr}", url=f"https://ted.europa.eu/{'da' if lang == 'da' else 'en'}/notice/-/detail/{nr}",
@@ -764,7 +765,7 @@ def parse_ted(j: dict, lang: str = "da") -> list[dict]:
 
 async def ted(ctx: Ctx, q: str, limit: int) -> list[dict]:
     """Åbne offentlige udbud over EU's tærskelværdier (api.ted.europa.eu, gratis og uden nøgle). Mindre udbud står kun på udbud.dk."""
-    body = {"query": ted_query(q), "fields": ["publication-number", "publication-date", "notice-title", "buyer-name", "deadline-receipt-request"],
+    body = {"query": ted_query(q), "fields": ["publication-number", "publication-date", "notice-title", "buyer-name", "deadline-receipt-request", "notice-type"],
             "limit": min(limit, 25), "page": 1, "scope": "ACTIVE", "paginationMode": "PAGE_NUMBER"}
     r = await ctx.client.post("https://api.ted.europa.eu/v3/notices/search", json=body, headers={"User-Agent": UA, "Accept": "application/json"})
     note_headers("ted", r.headers)
