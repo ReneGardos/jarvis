@@ -1,6 +1,6 @@
 # Changelog
 
-## App v483 – Ejendomscenter: Jarvis finder den bedste plan, og alle ejendomme er samlet
+## App v484 – Ejendomscenter: Jarvis finder den bedste plan, og alle ejendomme er samlet
 - **Ejendomscenter:** friværdi, det vigtigste nu på tværs, hver ejendom fra køb til drift, pengene måned for måned det næste år og alle datoer. Findes under Mere → Byggeri og bolig, eller sig "åbn ejendomscenter".
 - **Jarvis' plan i købscasen:** finder selv den bedste vej og det højeste bud. Læg den ind med ét tryk, og fortryd, hvis du ikke er enig.
 - **Det flytter mest:** hvad hvert greb er værd i kroner.
@@ -38,6 +38,8 @@
 - **Telefon:** en linje øverst hopper direkte til indhold, opgaver, budget, samtaler og noter.
 
 ## Universer, fortsat – Forretning (business developer), Jarvis løser selv, nyt design uden emojis
+
+## App v483 – Universer: Forretning (business developer), Jarvis løser selv, nyt design uden emojis
 - **Nyt design:** alle emojis er skiftet ud med Jarvis' egne streg-ikoner i universets farve, så det ser ens ud på alle enheder.
   - Rolige glasfelter med tynde kanter og ikonet i en lille farvet firkant.
   - Store felter har stort ikon og titel nederst, brede felter har ikonet til venstre.
@@ -68,6 +70,25 @@
 - **▦ Fri placering** (computer og iPad): under ✎ Indret kan felterne placeres præcis, hvor du vil på fladen, også med huller imellem, ligesom ikonerne på et skrivebord. Lægger du et felt oven på andre, rykker de ned. Pladserne huskes for hver skærmbredde.
 - **Egne farver:** vælg en farve til hvert univers, også de indbyggede.
 - **⇪ Del og ⇩ importér:** send et univers som fil til en anden, eller hent et ind under *Nyt univers*. Felter, noter og links kommer med, men ikke dine beregninger og din historik.
+
+## App v482 – Rettelser, der ikke forsvinder, huller i styrken og V-motorer
+- **Synkronisering:** rettede du noget, lige mens appen hentede eller sendte ændringer til en anden enhed, kunne rettelsen forsvinde. Nu lægges den oven på det hentede og sendes med det samme bagefter. Gælder alle lister i Jarvis.
+- **Labs, V-motor og boxer:** udstødningen kan bygges til to rækker med 2, 4, 6 eller 8 cylindre: en manifold på hver side og et Y-stykke, der samler dem. Skriv "udstødning til en V8 på 5,0 l", eller nævn bilen, så aflæser Jarvis motorformen i kilderne.
+- Er der ikke plads til bukkene, siger Labs, hvor stort målet mindst skal være.
+- **Huller svækker nu delen i beregningen.** Før blev de kun nævnt som en antagelse, så en del med store huller kunne se stærkere ud, end den er. Det gælder bøjning, tryk og gentaget last på plader og firkantede dele.
+- **Se den svageste i 3D-styrke:** en genvej fra prøvestanden.
+
+## App v481 – Projekter: Jarvis læser filerne og finder det vigtige
+- **Beløb og frister fra filerne:** læg et tilbud, en regning eller en aftale i projektet, så foreslår Jarvis prisen til budgettet og fristen som opgave. Du trykker for at tilføje, og det kan fortrydes.
+- **Kontakter:** telefonnumre og mails fra filerne samles ét sted, klar til at ringe op eller skrive til.
+- **Overblik:** ét tryk, eller "hvad er status på projektet", viser hvor projektet står, hvad der mangler, og de næste skridt. Hvert skridt kan blive til en opgave.
+- **Se filen med det samme:** PDF og billeder vises inde i projektet. Bladr mellem filerne, og zoom ved at trykke. Fra en søgning er ordet markeret.
+- **Egen rækkefølge:** træk en ting op eller ned mellem de andre. Alle i projektet ser den samme rækkefølge.
+- **Sammenlign tilbud:** vælg to til fire filer, og få pris, indhold, tid og forbehold side om side. Kan gemmes i projektet. Også med ord: "sammenlign tilbuddene i projektet".
+- **Tidslinje:** alle frister og ubetalte regninger på én linje.
+- **Opgaver til hinanden:** giv en opgave en frist og en person, også med ord: "giv opgaven ring til kommunen til Lars". Han får besked på projektsiden.
+- **Kommentarer** på filer, tegninger og opgaver, så alle i projektet kan skrive om den samme ting.
+- **Telefon:** en linje øverst hopper direkte til indhold, opgaver, budget, samtaler og noter.
 
 ## App v480 – Universer: holografiske arbejdsflader til alt – Jura, tjek og penge, Beregnere, alle områder og dine egne
 - **Universer øverst i Mere:** Hjælp og tjek og Investering er samlet i *Jura, tjek og penge*, og alle beregnere i *Beregnere*. Hvert område i Mere har også **◎ Univers**, så det kan åbnes som en arbejdsflade.
