@@ -5,6 +5,9 @@ import { wallGeom } from "./cad.js";
 import { addOpening } from "./cad-edit.js";
 import { itemBox } from "./cad-items.js";
 import { boks, laast, synlige } from "./detalje.js";
+import { laast as moebelLaast, synlige as synligeMoebler } from "./moebel-lag.js";
+/** Møbler, der kan vælges: ikke skjulte og ikke låste. */
+const frie = (m) => synligeMoebler(m).filter((t) => !moebelLaast(m, t));
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const geo = (w) => { try { return wallGeom(w); } catch { return null; } };
@@ -18,13 +21,13 @@ export function ved(m, [x, y], tol = 100) {
   (m.walls || []).forEach((w, i) => { const g = geo(w); if (!g) return; const s = (x - w.x1) * g.ux + (y - w.y1) * g.uy, d = Math.abs((x - w.x1) * g.nx + (y - w.y1) * g.ny), t = (w.thickness || 300) / 2; if (s < -t - tol || s > g.len + t + tol || d > t + tol) return;
     const j = (w.openings || []).findIndex((o) => Math.abs(s - o.pos) <= o.width / 2), e = Math.max(0, d - t) + Math.max(0, -s - t, s - g.len - t); if (!bedst || e < bedst.e) bedst = { k: j >= 0 ? `o${i}:${j}` : "w" + i, e }; });
   if (bedst && bedst.e <= 20) return bedst.k;
-  const I = (pad) => (m.items || []).map((t) => ({ t, b: itemBox(t) })).filter(({ b }) => x >= b.x0 - pad && x <= b.x1 + pad && y >= b.y0 - pad && y <= b.y1 + pad).sort((p, q) => p.t.w * p.t.d - q.t.w * q.t.d)[0];   // det mindste øverst: stolen før tæppet
+  const I = (pad) => frie(m).map((t) => ({ t, b: itemBox(t) })).filter(({ b }) => x >= b.x0 - pad && x <= b.x1 + pad && y >= b.y0 - pad && y <= b.y1 + pad).sort((p, q) => p.t.w * p.t.d - q.t.w * q.t.d)[0];   // det mindste øverst: stolen før tæppet
   const inde = I(0) || (bedst ? null : I(tol)); return inde ? "i:" + inde.t.id : bedst?.k || "";
 }
 /** Vælg alle af en slags. */
 export function alle(m, slags) {
   const ud = new Set(); (m.walls || []).forEach((w, i) => { if (slags === "alt" || slags === "vaegge" || (slags === "yder" && w.type !== "int") || (slags === "inder" && w.type === "int")) ud.add("w" + i); (w.openings || []).forEach((o, j) => { if ((slags === "doere" && o.type === "door") || (slags === "vinduer" && o.type !== "door")) ud.add(`o${i}:${j}`); }); });
-  if (slags === "alt" || slags === "moebler") for (const t of m.items || []) ud.add("i:" + t.id); if (slags === "alt" || slags === "streger") for (const e of synlige(m)) if (!laast(m, e.id)) ud.add("d:" + e.id); return ud;
+  if (slags === "alt" || slags === "moebler") for (const t of frie(m)) ud.add("i:" + t.id); if (slags === "alt" || slags === "streger") for (const e of synlige(m)) if (!laast(m, e.id)) ud.add("d:" + e.id); return ud;
 }
 /** Alle, der ligner det valgte: samme møbeltype, samme slags dør/vindue, samme vægtype og tykkelse, samme slags streg på samme lag. */
 export function ligner(m, valgt) {
@@ -32,7 +35,7 @@ export function ligner(m, valgt) {
   for (const k of valgt) if (findes(m, k)) S.add(n(k)); const A = new Set([...alle(m, "alt"), ...alle(m, "doere"), ...alle(m, "vinduer")]); return new Set([...A].filter((k) => S.has(n(k))));
 }
 /** Møbler (og streger), der står inde i de samme rum som det valgte – eller i det givne rum. */
-export function iRum(m, r) { const inde = (x, y) => (r.rects?.length ? r.rects : [r.bbox]).some((q) => x > q.x0 && x < q.x1 && y > q.y0 && y < q.y1), s = new Set(); for (const t of m.items || []) if (inde(t.x, t.y)) s.add("i:" + t.id); for (const e of synlige(m)) { const b = boks(e); if (inde((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2)) s.add("d:" + e.id); } return s; }
+export function iRum(m, r) { const inde = (x, y) => (r.rects?.length ? r.rects : [r.bbox]).some((q) => x > q.x0 && x < q.x1 && y > q.y0 && y < q.y1), s = new Set(); for (const t of frie(m)) if (inde(t.x, t.y)) s.add("i:" + t.id); for (const e of synlige(m)) { const b = boks(e); if (inde((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2)) s.add("d:" + e.id); } return s; }
 
 const tjekLaas = (m, valgt) => { for (const k of valgt) if (k[0] === "d" && laast(m, k.slice(2))) throw new Error("En af stregerne ligger på et låst lag."); };
 /** Flyt eller kopiér det valgte. Vægge, der støder op til en valgt væg, strækkes med, så hjørner og rum bliver ved med at være lukkede. Døre og vinduer glider langs deres væg. */

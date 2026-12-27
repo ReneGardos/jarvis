@@ -1,11 +1,23 @@
 # Changelog
 
-## App v481 – Rettelser, der ikke forsvinder, huller i styrken og V-motorer
+## App v482 – Rettelser, der ikke forsvinder, huller i styrken og V-motorer
 - **Synkronisering:** rettede du noget, lige mens appen hentede eller sendte ændringer til en anden enhed, kunne rettelsen forsvinde. Nu lægges den oven på det hentede og sendes med det samme bagefter. Gælder alle lister i Jarvis.
 - **Labs, V-motor og boxer:** udstødningen kan bygges til to rækker med 2, 4, 6 eller 8 cylindre: en manifold på hver side og et Y-stykke, der samler dem. Skriv "udstødning til en V8 på 5,0 l", eller nævn bilen, så aflæser Jarvis motorformen i kilderne.
 - Er der ikke plads til bukkene, siger Labs, hvor stort målet mindst skal være.
 - **Huller svækker nu delen i beregningen.** Før blev de kun nævnt som en antagelse, så en del med store huller kunne se stærkere ud, end den er. Det gælder bøjning, tryk og gentaget last på plader og firkantede dele.
 - **Se den svageste i 3D-styrke:** en genvej fra prøvestanden.
+
+## App v481 – Projekter: Jarvis læser filerne og finder det vigtige
+- **Beløb og frister fra filerne:** læg et tilbud, en regning eller en aftale i projektet, så foreslår Jarvis prisen til budgettet og fristen som opgave. Du trykker for at tilføje, og det kan fortrydes.
+- **Kontakter:** telefonnumre og mails fra filerne samles ét sted, klar til at ringe op eller skrive til.
+- **Overblik:** ét tryk, eller "hvad er status på projektet", viser hvor projektet står, hvad der mangler, og de næste skridt. Hvert skridt kan blive til en opgave.
+- **Se filen med det samme:** PDF og billeder vises inde i projektet. Bladr mellem filerne, og zoom ved at trykke. Fra en søgning er ordet markeret.
+- **Egen rækkefølge:** træk en ting op eller ned mellem de andre. Alle i projektet ser den samme rækkefølge.
+- **Sammenlign tilbud:** vælg to til fire filer, og få pris, indhold, tid og forbehold side om side. Kan gemmes i projektet. Også med ord: "sammenlign tilbuddene i projektet".
+- **Tidslinje:** alle frister og ubetalte regninger på én linje.
+- **Opgaver til hinanden:** giv en opgave en frist og en person, også med ord: "giv opgaven ring til kommunen til Lars". Han får besked på projektsiden.
+- **Kommentarer** på filer, tegninger og opgaver, så alle i projektet kan skrive om den samme ting.
+- **Telefon:** en linje øverst hopper direkte til indhold, opgaver, budget, samtaler og noter.
 
 ## App v480 – Universer: holografiske arbejdsflader til alt – Jura, tjek og penge, Beregnere, alle områder og dine egne
 - **Universer øverst i Mere:** Hjælp og tjek og Investering er samlet i *Jura, tjek og penge*, og alle beregnere i *Beregnere*. Hvert område i Mere har også **◎ Univers**, så det kan åbnes som en arbejdsflade.
@@ -256,6 +268,17 @@
 - **Lokalplanen:** skriv dens egne grænser for procent, højde, etager, afstand og byggelinje. Så bruges de i kontrollen og på tegningerne.
 - **Tagetage (1½ plan):** sig, om loftet bruges til beboelse. Arealet regnes efter 1,5 m-reglen, tæller med i bebyggelsesprocenten og får sit eget ark med ståhøjder.
 - **Rettet:** en højde på 8,54 m blev rundet ned og godkendt som 8,5 m, og valmtage blev regnet som sadeltage i højder, snit og rumfang.
+
+## Tegning – Møbellag, flere forslag, 22 stilarter og 384 ting at sætte ind
+- **Møbellag:** Lag → Møbellag, eller Design → Indretning. Hvert møbel ligger på et lag (fast inventar, møbler, opbevaring, lamper, tekstiler, pynt, fritid, have og garage). Skjul, lås, vis kun ét, eller farv planen efter lag. Lav dine egne, fx "Skal købes". Skjulte lag er heller ikke med i 3D, på ark og på fotobilleder.
+- **Låste møbler** kan ikke flyttes ved en fejl og bliver stående, når Jarvis indretter om.
+- **Forslag A, B, C:** gem op til seks indretninger af samme hus og skift imellem dem med ét tryk, også på 1. sal.
+- **＋ Indsæt med søgning:** 384 ting i kategorier. Nyt er bl.a. pejse, hjemmebar, billard, sauna, spabad, himmelseng, lamper, billeder, planter, højskabsvæg, walk-in brus, mødebord, hjemmebiograf, flygel, udekøkken, pergola, drivhus, legeplads, værksted, biler og cykler.
+- **Byt ud:** tryk på et møbel, og vælg noget andet af samme slags. Plads, retning og farve følger med.
+- **14 nye stilarter:** rå industri, New Yorker, landkøkken, middelhav, boheme, minimalistisk, art deco, engelsk herregård, wabi-sabi, alpehytte, farveglad, roligt hotel, skovhus og blød pastel. Find dem under Lyst, Mørkt, Roligt og flere, eller tryk "✦ Overrask mig".
+- **Bland din egen stil:** vælg selv blandt 22 køkkenfarver, 8 slags træ og 30 betræk.
+- **Nye gulve, vægge, lofter og bordplader** og 65 flere hele opstillinger, bl.a. bibliotek, billardrum, vinrum, walk-in brus, pergola og garage.
+- **Skriv eller sig:** "skjul lamperne", "vis forslag B", "sæt en pejs i stuen", "sæt et drivhus i haven", "indret huset i art deco".
 
 ## Tegning – Indretning: hele huset med ét tryk, nordisk stil, Troldtekt og nemmere ruminddeling
 - **Indret hele huset:** Design → Indretning. Vælg stil, og hvem der bor her (voksne, børn, baby, hund, hjemmekontor), og tryk én gang. Jarvis giver hvert rum en opgave, vælger møbler, sørger for at man kan komme frem til døre og senge, og viser flere bud.
