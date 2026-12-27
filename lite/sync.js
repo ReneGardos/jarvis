@@ -56,6 +56,7 @@ export const COLLECTIONS = {
   ansog: { get: (s) => s.ansog, set: (s, v) => { s.ansog = v; }, key: "ansog" },
   labBib: { get: (s) => s.labBib || [], set: (s, v) => { s.labBib = v; }, key: "labBib" },
   lab: { get: (s) => s.lab || [], set: (s, v) => { s.lab = v; }, key: "lab" },
+  biz: { get: (s) => s.biz || [], set: (s, v) => { s.biz = v; }, key: "biz" },
   udsnit: { get: (s) => s.udsnit || [], set: (s, v) => { s.udsnit = v; }, key: "udsnit" },
   estates: { get: (s) => s.estates, set: (s, v) => { s.estates = v; }, key: "estates" },
   "business.customers": { get: (s) => s.business?.customers, set: (s, v) => { s.business.customers = v; }, key: "business" },
@@ -301,7 +302,7 @@ export async function syncAll(deps) {
 }
 
 // ---------------- Gendan fra sikkerhedskopi (serveren gemmer den forrige udgave, når meget forsvinder på én gang) ----------------
-export const NAVNE = { udsnit: "Ting i projekter", lab: "Jarvis Labs", labBib: "Labs-bibliotek", tasks: "Opgaver", conversations: "Samtaler", cadDrawings: "Tegninger og huse", print3d: "3D-modeller", bord: "Bordet", memories: "Minder", knowledge: "Viden", projects: "Projekter", folders: "Mapper", cadProjects: "Tegninger", runs: "Agentopgaver", meetings: "Møder", bills: "Regninger", cases: "Juridiske sager",
+export const NAVNE = { udsnit: "Ting i projekter", lab: "Jarvis Labs", biz: "Forretningsprojekter", labBib: "Labs-bibliotek", tasks: "Opgaver", conversations: "Samtaler", cadDrawings: "Tegninger og huse", print3d: "3D-modeller", bord: "Bordet", memories: "Minder", knowledge: "Viden", projects: "Projekter", folders: "Mapper", cadProjects: "Tegninger", runs: "Agentopgaver", meetings: "Møder", bills: "Regninger", cases: "Juridiske sager",
   ansog: "Ansøgninger", estates: "Ejendomme", alerts: "Kursalarmer", invest: "Investering", investhist: "Investering – historik", profile: "Profil", leads: "Leads", leadprofil: "Lead-indstillinger", jobsoeg: "Jobprofil", "business.customers": "Kunder", "business.employees": "Medarbejdere", "business.jobs": "Job",
   "business.invoices": "Fakturaer", "business.companies": "Firmaer", "business.quotes": "Tilbud", "business.expenses": "Udgifter" };
 
