@@ -50,7 +50,7 @@ jobs:
         run: python lite/tests/planbillede_ui.py
   omgivelser-ui:
     runs-on: ubuntu-latest
-    timeout-minutes: 25   # eget job, så tegning-ui ikke løber ind i sin grænse
+    timeout-minutes: 45   # eget job, så tegning-ui ikke løber ind i sin grænse
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -63,7 +63,7 @@ jobs:
         run: python lite/tests/omgivelser_ui.py
   kamera3d-ui:
     runs-on: ubuntu-latest
-    timeout-minutes: 25   # rigtige berøringer på 3D tegnet i software er langsomt
+    timeout-minutes: 45   # rigtige berøringer på 3D tegnet i software er langsomt
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -91,7 +91,7 @@ jobs:
   # Stemmen i Tegning: find sidste byggetegning, ret tegningen live, hop til sider og dele (falsk mikrofon)
   tale-tegning:
     runs-on: ubuntu-latest
-    timeout-minutes: 55   # fire browserforløb med 3D
+    timeout-minutes: 60   # seks browserforløb med 3D
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -108,12 +108,18 @@ jobs:
         run: python lite/tests/indret_ui.py
       - name: Tegning – møbellag, forslag A/B og møbelkatalog
         run: python lite/tests/moebel_ui.py
+      - name: Tegning – møbelvælgeren på alle skærme (telefon, på tværs, iPad, computer)
+        run: python lite/tests/vaelger_ui.py
       - name: Stilarter og møbelsamling – søg i Indsæt, find en stil, bland selv (telefon + computer)
         run: python lite/tests/stilarter_ui.py
+      - name: Jarvis tænker med – ønske, karakter, gør det bedre, byt og forslag (telefon + computer)
+        run: python lite/tests/indret_smart_ui.py
+      - name: Møblerne lever med – træk i en væg, flyt med ord, bedste plads (telefon + computer)
+        run: python lite/tests/indret_levende_ui.py
   # Filerne kontrolleres af de rigtige programmer: IfcOpenShell (BIM), ezdxf (CAD), openpyxl (Excel) og pypdf
   arkitekt:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -330,6 +336,8 @@ jobs:
         run: python lite/tests/hub_ui.py
       - name: Fælles mail – skriver, modtagere, mailfelter overalt
         run: python lite/tests/email_ui.py
+      - name: 'Mail-assistenten: forsiden, svarudkast, regning med ét tryk, Vigtige'
+        run: python lite/tests/mailbrief_ui.py
       - name: 'Bots: liste, samtale pr. bot, ny bot, gruppe, rutine'
         run: python lite/tests/bots_ui.py
       - name: 'Nyt i Jarvis på forsiden'

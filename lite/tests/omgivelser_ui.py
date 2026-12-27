@@ -18,7 +18,7 @@ SIZES = {"telefon": (390, 844, True), "lille-telefon": (360, 640, True), "ipad":
 async def run(browser, name, w, h, touch):
     ctx = await browser.new_context(viewport={"width": w, "height": h}, service_workers="block", has_touch=touch, is_mobile=touch)
     await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));")
-    page = await ctx.new_page(); errors = []
+    page = await ctx.new_page(); page.set_default_timeout(120000); errors = []
     page.on("pageerror", lambda e: errors.append(str(e)[:200]))
     page.on("console", lambda m: errors.append(m.text[:200]) if m.type == "error" and "ERR_" not in m.text and "404" not in m.text else None)
     page.set_default_timeout(120000)   # 3D tegnet i software på en travl maskine: det første billede kan tage over 30 sekunder

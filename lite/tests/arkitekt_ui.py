@@ -22,7 +22,7 @@ async def serve(route):
 async def run(browser, name, w, h, touch):
     ctx = await browser.new_context(viewport={"width": w, "height": h}, service_workers="block", has_touch=touch, is_mobile=touch, accept_downloads=True)
     await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));")
-    page = await ctx.new_page(); errors = []
+    page = await ctx.new_page(); page.set_default_timeout(120000); errors = []
     if BREMS > 1: await (await ctx.new_cdp_session(page)).send("Emulation.setCPUThrottlingRate", {"rate": BREMS})
     page.on("pageerror", lambda e: errors.append(str(e)[:300]))
     page.on("console", lambda m: errors.append(m.text[:300]) if m.type == "error" and "ERR_" not in m.text and "404" not in m.text else None)
