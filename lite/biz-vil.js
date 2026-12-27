@@ -1,0 +1,93 @@
+// Forretningsmotoren – genkender en forretningsopgave i chat og tale og vælger værktøjet uden AI. Lille og uden afhængigheder, fordi appen henter
+// den ved opstart. Er den i tvivl, svarer den null, og så vælger AI'en selv blandt de samme værktøjer (chat-more.js).
+const HEJ = "(?:(?:hey |hej |ok )?jarvis[,:]?\\s*)?(?:(?:kan|vil|kunne|can|could|would) (?:du|you) (?:please |lige )?|jeg (?:vil|skal|ønsker)(?: gerne)?(?: have)?(?: du skal| dig til at)?\\s*|please |prøv at )?";
+const start = (r) => new RegExp(`^\\s*${HEJ}(?:${r})`, "iu"), har = (r, t) => r.test(t);
+/** Ord, der hører til andre steder i Jarvis: aktier, boliger, tegning, hjemmesider, job, jura og hjemmet. */
+const ANDET = /aktie|krypto|bitcoin|portefølje(?:n)? (?:på|i) aktier|\bbtc\b|lejlighed|ejendom|villa|sommerhus|boligmarked|\bhuset?\b|plantegning|widget|på forsiden|forsidekort|animation|billede af|jobansøg|ansøgning|opskrift|faktura|vagtplan|wikipedia|vejret/i;
+const FORR = "[\\p{L}]*firma(?:et|er|erne)?|forretning\\w*|virksomhed\\w*|firma(?:et|er|erne)?|business(?:es)?|compan(?:y|ies)|startups?|selskab\\w*|butik\\w*|bureau\\w*|webshop\\w*|saas|markedsplads\\w*|marketplace";
+const F = new RegExp(`(?<![\\p{L}])(?:${FORR})(?![\\p{L}])`, "iu");
+/** "Undersøg priserne, og skriv derefter et notat til kunden" er flere opgaver: den hører til planlæggeren (route.js), som laver dem alle. */
+const FLERE = /(?<![\p{L}])(?:derefter|bagefter|dernæst|and then)(?![\p{L}])|(?:,|(?<![\p{L}])(?:og|and|samt))\s+(?:så\s+|then\s+)?(?:skriv|lav|send|opret|ring|book|udarbejd|mail|tilføj|byg|write|create|make|send|build|call|draft|prepare)(?![\p{L}])/iu;
+/** Spørges der til rådgiverne eller en bestemt person, svarer Rådgivere (raadgivere.js), ikke krigsrummet. */
+const RAAD = /(?<![\p{L}])(?:rådgiver(?:e|ne)|mine rådgivere|rådet)(?![\p{L}])|(?:[Hh]vad|[Hh]vordan|[Ww]hat|[Hh]ow) (?:ville|vil|siger|mener|would|tænker)\s+(?!(?:Jarvis|Jeg|Vi)(?![\p{L}]))\p{Lu}\p{L}+/u;
+export const talOrd = { første: 1, first: 1, en: 1, et: 1, one: 1, to: 2, anden: 2, andet: 2, two: 2, second: 2, tre: 3, tredje: 3, three: 3, third: 3, fire: 4, fjerde: 4, four: 4, fem: 5, femte: 5, five: 5, seks: 6, sjette: 6, six: 6 };
+const N = (x) => (/^\d+$/.test(x || "") ? +x : talOrd[String(x || "").toLowerCase()] || null);
+const NR = "(\\d{1,2}|første|første|anden|andet|tredje|fjerde|femte|sjette|to|tre|fire|fem|seks|en|et|one|two|three|four|five|six|first|second|third)";
+/** "med 10,000 DKK", "budget på 25.000 kr" → 10000, 25000 */
+export function belob(t) { const m = String(t).match(/(\d[\d.,]*(?:\s\d{3})*)\s*(mio\.?|k\b|tusind)?\s*(?:kr\.?|kroner|dkk)(?![\p{L}])/iu); if (!m) return 0; const s = m[1].replace(/\s/g, "").replace(/[.,]$/, ""), n = Number(/^\d{1,3}([.,]\d{3})+$/.test(s) ? s.replace(/[.,]/g, "") : s.replace(",", ".")); return Math.round(n * (/mio/i.test(m[2] || "") ? 1e6 : m[2] ? 1e3 : 1)) || 0; }
+const emne = (t) => { const m = String(t).match(/(?:inden ?for|i|in|til|for|om|omkring|around|af|på)\s+(?!en? (?:virksomhed|forretning)|can |could |kan |jeg |we |måneden|start|dette|denne|this)((?:the )?[\p{L}\d][\p{L}\d \-/&]{2,70}?)(?=\s+(?:med|for|som|der|with|i danmark)\b|[?.!,]|$)/iu); return m ? m[1].replace(/^the /i, "").trim() : ""; };
+/** Det, der står efter ordet, uden "for", "om" osv. */
+const rest = (t, r) => { const m = String(t).match(r); return m ? t.slice(m.index + m[0].length).replace(/^\s*(?:omkring|around|about|for|om|af|til|på|of|on)\b|^[\s:–“"-]+/i, "").replace(/[?.!\s"”]+$/, "").trim() : ""; };
+const DENNE = /^(?:(?:denne|dette|den|det|this|min|mit|our|vores)(?:\s+(?:her|idé|ide|idea|forretning\w*|virksomhed|firma|business|produkt|product|projekt|marked|market))*|)$/i;
+
+/** Mangler emnet, og er samtalen tom, spørger Jarvis selv – svaret bruges direkte (biz-run.js: svarPaa). Er der talt om det før, vælger AI'en. */
+const mangler = (tom, spoerg, saa, felt) => (tom ? { mangler: spoerg, saa, felt } : null);
+/** ctx: tom = samtalen er lige begyndt, sidst = "ideer" eller "projekt" (det seneste, der blev vist), nylig = der er lige arbejdet med forretning i samtalen, ideer = der er en idéliste, projekt = der er et aktivt projekt. */
+export function vilForretning(tekst, { nylig = false, ideer = false, projekt = false, sidst = "", tom = false } = {}) {
+  const t = String(tekst || "").replace(/\s+/g, " ").trim(); if (t.length < 6 || t.length > 1500 || /^\//.test(t)) return null;
+  if (/^(?:hvad|what) (?:er|betyder|is|are|does)\s+(?:en|et|a|an|the)?\s*[\p{L} ]{2,40}\?*$/iu.test(t) && !/rentab|profitab|status/i.test(t)) return null;      // "Hvad er en forretningsmodel?" er et almindeligt spørgsmål
+  const kap = belob(t), f = har(F, t);
+  // ---- Fortsæt på det, I lige har lavet ----
+  if (nylig) {
+    let m;
+    if (ideer && (m = t.match(new RegExp(`(?:sammenlign|compare)\\b.*?(?:de |the )?(?:første|first|bedste|top)\\s*${NR}`, "iu")))) return { tool: "biz_compare", numre: Array.from({ length: Math.min(5, Math.max(2, N(m[1]) || 3)) }, (_, i) => i + 1) };
+    if (ideer && start("sammenlign|compare").test(t)) { const l = [...t.matchAll(/(?:nr\.?|nummer|number|idé|ide|idea|og|and|,)\s*(\d)/gi)].map((x) => +x[1]); if (l.length > 1) return { tool: "biz_compare", numre: [...new Set(l)] }; }
+    if (ideer && (m = t.match(new RegExp(`(?:udvikl|arbejd videre med|gå videre med|byg|tag|vælg|start|develop|build|continue with|go with)\\b.{0,30}?(?:idé|ide|idea|nummer|nr\\.?|number|den|the)\\s*(?:nummer|nr\\.?|number)?\\s*${NR}`, "iu"))) && N(m[1])) return { tool: "biz_start", nr: N(m[1]) };
+    if (ideer && start("vægt|prioritér|prioriter|weight").test(t)) return { tool: "biz_ideas", vaegte_tekst: t };
+    if (/(?:start ?budget|budget|kapital)\w*.{0,20}\d|\d.{0,12}(?:start ?budget|budget)/i.test(t) && start("skift|ret|sæt|ændr|change|set|brug|lad").test(t)) return projekt && (!ideer || sidst === "projekt") ? { tool: "biz_whatif", tekst: t } : { tool: "biz_ideas", kapital: kap || belob(t + " kr") || Number((t.match(/\d[\d.,]*/) || ["0"])[0].replace(/[.,](?=\d{3})/g, "")) };
+    if (start("gem|save").test(t) && /projekt|project|startup/i.test(t) && !/projektet\s+\p{Lu}/u.test(t)) return ideer && !projekt ? { tool: "biz_start", nr: 1, kun_gem: true } : { tool: "biz_project", handling: "vis" };
+  }
+  if (projekt && (nylig || /projekt|startup|forretning|virksomhed/i.test(t)) && start("fortsæt|forsæt|gå videre|næste trin|kør videre|continue|resume|genoptag").test(t) && t.length < 90) return { tool: "biz_start", fortsaet: true, ...(rest(t, /projektet?|startup(?:pen)?|med/i) && !DENNE.test(rest(t, /projektet?|startup(?:pen)?|med/i)) ? { projekt: rest(t, /projektet?|startup(?:pen)?|med/i).slice(0, 80) } : {}) };
+  if (projekt && nylig) {
+    if (/teknisk(?:e)? design|technical design|konstruér det|tegn produktet|i labs/i.test(t)) return { tool: "biz_send", til: "labs" };
+    if (start("(?:lav|byg|start|create|build)\\b.*(?:software|appen|app\\b|hjemmesiden|platformen|landingsside)").test(t)) return { tool: "biz_send", til: "software", opgave: t };
+    if (/(?:lancering|marketing launch)/i.test(t) && start("forbered|lav|planlæg|prepare|create|send").test(t)) return { tool: "biz_send", til: "marketing", opgave: t };
+  }
+  if (/hvad hvis|what if|hvad sker der,? hvis/i.test(t) && (nylig || projekt) && /pris|kunde|løn|churn|frafald|vækst|omkostning|marketing|markedsføring|budget|lån|rente|skat|wage|price|customer|acquisition|cost|growth|international|udland|nyt produkt|new product|lager|husleje|investering|salg/i.test(t) && !har(ANDET, t.replace(/huslejen?/gi, ""))) return { tool: "biz_whatif", tekst: t };
+  if ((nylig || projekt) && /(?:beregn|regn|vis|lav|calculate|show).{0,40}(?:forecast|prognose|budget\w*|over|for)\s.{0,20}\d+\s*(?:måned|md|month|år|year)/i.test(t) && !/lån|bolig|rente på/i.test(t)) return { tool: "biz_whatif", tekst: t };
+  if (har(ANDET, t) || FLERE.test(t) || RAAD.test(t)) return null;
+  // ---- Nye opgaver ----
+  { let m; if ((m = t.match(/^(?:vis|åbn|open|show)\s+(?:forretningsprojektet|business project)\s+(.{2,90}?)[.?!]*$/i))) return { tool: "biz_project", handling: "vis", projekt: m[1] };
+    if ((m = t.match(/^(?:slet|delete)\s+(?:forretningsprojektet|business project)\s+(.{2,90}?)[.?!]*$/i))) return { tool: "biz_decide", handling: "slet", projekt: m[1] };
+    if (projekt && /^(?:vis )?projektets kvalitetskontrol/i.test(t.replace(/^vis /i, "vis "))) return { tool: "biz_project", handling: "vis" };
+    if (projekt && nylig && (m = t.match(/^(bekræft|godkend|afvis|confirm|reject)\s+(?:beslutningen|the decision)\b\s*(.*)$/i))) return { tool: "biz_decide", handling: /afvis|reject/i.test(m[1]) ? "afvis" : "bekraeft", tekst: m[2] };
+    if (projekt && /forsøg\w*|eksperiment\w*|testen|experiment/i.test(t) && /\d+\s*(?:\p{L}+\s*){0,3}(?:af|ud af|of)\s*\d+/iu.test(t)) return { tool: "biz_experiment", tekst: t }; }
+  if (/^(?:vis|show|åbn|open|hvad er status på|list)\b.*\b(?:mine |my |alle )?(?:forretningsprojekter|business projects|startups?|forretningsprojekt)/i.test(t)) return { tool: "biz_project", handling: "liste" };
+  if (/(?:samlede?|alle|hele)\b.{0,20}(?:virksomheder|firmaer|forretninger)|(?:virksomheds|forretnings|business) ?(?:portefølje|portfolio)|portfolio as a whole/i.test(t) && /portefølje|portfolio|overblik|samlet|analys|hænger/i.test(t)) return { tool: "biz_portfolio" };
+  if (/(?:hvilke|hvilken|which|har vi).{0,60}(?:undersøgt|researched|forkert|incorrect|samme (?:kunder|målgruppe|marked|model)|same target|lignende|similar business|leverandører er relevante|suppliers are relevant|existing technology|egen teknologi|besluttet)/i.test(t) && (f || nylig || projekt || /muligheder|opportunit|antagelse|assumption|marked|leverandør|supplier|product/i.test(t))) return { tool: "biz_search", q: t };
+  if (start("(?:lav|skriv|byg|udarbejd|create|build|write|make|prepare)\\s+(?:mig\\s+)?(?:en |et |a |an )?(?:komplet |færdig |complete |full )?(?:forretningsplan|business ?plan)").test(t)) { const i = rest(t, /forretningsplan(?:en)?|business ?plan/i); return i.length > 8 && !DENNE.test(i) ? { tool: "business_plan", ide: i, ...(kap ? { budget: `${kap} kr` } : {}) } : projekt ? { tool: "biz_send", til: "dokument", type: "forretningsplan" } : mangler(tom, "Hvad skal virksomheden lave, og hvem er kunderne?", { tool: "business_plan" }, "ide"); }
+  if (/krigsrum|war ?room|spørg (?:hele )?(?:ledelsen|direktionen)/i.test(t)) { const o = rest(t, /krigsrum(?:met)?|war ?room|ledelsen|direktionen/i); return o.length > 8 || projekt ? { tool: "biz_warroom", beslutning: o || "Skal vi gå videre med projektet?" } : null; }
+  // Køb og salg af virksomheder går i krigsrummet. Andre store valg vejes af Rådgivere, medmindre brugeren selv nævner krigsrummet
+  if (/^(?:skal|bør|should)\s+(?:jeg|vi|i|we)\b/i.test(t) && f && /(?<![\p{L}])(?:køb|købe|opkøb\w*|overtag\w*|sælge?|buy|acquire|sell)(?![\p{L}])/iu.test(t)) return { tool: "biz_warroom", beslutning: t };
+  if (/(?:find|giv|foreslå|vis|identificér|discover|suggest|come up with|hvilken|hvilke|what|which|jeg mangler)\b/i.test(t) && (/(?:forretnings|business|startup|firma)[ -]?(?:idé|ide|idea|mulighed|opportun|koncept)/i.test(t) || (/muligheder|opportunit|niche|rentabelt? marked|profitable market|hul(?:ler)? i markedet|market gap/i.test(t) && !/job|bolig|kunder til|for at få/i.test(t)) || (f && /(?:jeg|man|vi|i|we|you)\s+(?:kan|could|can|kunne)\s+(?:starte|start)|start with|starte (?:med|for)|recurring|tilbagevendende|fast indtægt|passiv/i.test(t)) || /product (?:that|which) could sell|produkt,? (?:der|som|jeg) kan sælge/i.test(t))) return { tool: "biz_ideas", emne: emne(t), ...(kap ? { kapital: kap } : {}), krav: t.slice(0, 500) };
+  if (start("(?:test|vurdér|vurder|analysér|analyser|bedøm|evaluate|analy[sz]e|assess)\\b.{0,20}(?:forretnings|business)?[ -]?(?:idé|ide|idea)").test(t)) { const i = rest(t, /(?:idé|ide|idea)(?:en)?(?![\p{L}])/iu); return i.length > 8 && !DENNE.test(i) ? { tool: "idea_test", ide: i } : mangler(tom, "Hvad går idéen ud på?", { tool: "idea_test" }, "ide"); }
+  if (start("(?:undersøg|find|analysér|analyser|kortlæg|sammenlign|research|analy[sz]e|compare|identify)\\b").test(t)) {
+    if (/konkurrent|competitor/i.test(t) && !/annonce|facebook|reklame|\bads?\b/i.test(t)) { const m = t.match(/konkurrent(?:er|erne)?|competitors?/i), e = rest(t.slice(m.index), /konkurrent(?:er|erne)?|competitors?/i); return e.length > 2 && !DENNE.test(e) ? { tool: "biz_research", emne: e, type: "konkurrenter" } : projekt ? { tool: "biz_research", type: "konkurrenter" } : mangler(tom, "Konkurrenter til hvad? Skriv ydelsen eller produktet og gerne området.", { tool: "biz_research", type: "konkurrenter" }, "emne"); }
+    if (/marked(?:et|sanalyse)?(?![\p{L}])|market(?![\p{L}i])|branchen?(?![\p{L}])|industry/iu.test(t) && !/markedsfør|marketing|^\s*find markedet/i.test(t)) { const e = rest(t, /markedet|markedsanalyse|marked|branchen?|this market|the market|market|industry/i); return e.length > 2 && !DENNE.test(e) ? { tool: "biz_research", emne: e, type: "marked" } : projekt ? { tool: "biz_research", type: "marked" } : mangler(tom, "Hvilket marked skal jeg undersøge?", { tool: "biz_research", type: "marked" }, "emne"); }
+    if (/leverandør|supplier/i.test(t)) { const e = rest(t, /leverandør(?:er|erne)?|suppliers?/i); if (e.length > 2 && !DENNE.test(e)) return { tool: "biz_research", emne: e, type: "leverandoerer" }; }
+  }
+  if (/(?:rentab\w*|profitab\w*|tjener (?:firmaet|virksomheden|vi) penge|giver (?:firmaet|virksomheden) overskud)/i.test(t) && f && !/hvordan|how|mere|more|start/i.test(t)) return { tool: "biz_calc", firma: true };
+  if (start("(?:beregn|regn|simulér|simuler|lav|kør|calculate|simulate|run|create)\\b.{0,30}(?:budget|økonomi(?:en)?|rentabilitet|break-?even|forretningssimulering|business simulation|simulering af (?:firma|forretning|virksomhed)|likviditet|profitability|financial model|forecast)").test(t) && !/bolig|renover|projektets budget|byggeri|husholdning|lån(?![\p{L}])/iu.test(t)) return { tool: "biz_calc", tekst: t };
+  if (/(?:sammenlign|hvilken|vælg|compare|which|best)\b.{0,40}(?:forretnings|business|indtægts|revenue )[ -]?model/i.test(t)) return { tool: "biz_compare", modeller: true, tekst: t };
+  if (start("(?:byg|udvikl|start|opret|create|build|develop|start)\\b.{0,25}(?:startup|virksomhed|forretning|company|business|firma)").test(t) && !/^\s*opret\s+(?:et |mit |et nyt )?(?:nyt )?firma|hjemmeside|website|app til|i appen|kunde|agent/i.test(t)) { const i = rest(t, /startup|virksomhed(?:en)?|forretning(?:en|sstrategi)?|company|business(?: strategy)?|firma(?:et)?/i); if (/strateg/i.test(t)) return { tool: "biz_lab", lab: "strategi", opgave: t }; return i.length > 8 && !DENNE.test(i) ? { tool: "biz_start", ide: i, ...(kap ? { kapital: kap } : {}) } : projekt ? { tool: "biz_start", fortsaet: true } : /software|saas|ai/i.test(t) ? { tool: "biz_ideas", emne: /software|saas/i.test(t) ? "software" : "AI", krav: t } : mangler(tom, "Hvad skal virksomheden sælge, og til hvem?", { tool: "biz_start" }, "ide"); }
+  if (/(?:fysisk|physical|nyt|new)\s+(?:produkt|product)/i.test(t) && start("udvikl|design|opfind|lav|develop|create|find").test(t)) return { tool: "biz_lab", lab: /udvikl|develop|lav|create/i.test(t) && rest(t, /produkt|product/i).length > 4 ? "produkt" : "innovation", opgave: t };
+  if (/(?:forretnings|business|virksomheds)[ -]?strateg/i.test(t)) return { tool: "biz_lab", lab: "strategi", opgave: t };
+  if (f && /automat/i.test(t)) return { tool: "biz_lab", lab: "automatisering", opgave: t };
+  if (f && /(?:tjene|tjener) (?:flere|mere)|more profitable|mere rentab|øge? omsætning|increase revenue|bedre fortjeneste/i.test(t)) return { tool: "biz_lab", lab: "omsaetning", opgave: t };
+  if (/due diligence|(?:opkøb|overtag)\w*|værdiansæt|hvad er (?:firmaet|virksomheden) værd|acqui(?:re|sition)/i.test(t) && (f || /opkøb|værdiansæt/i.test(t))) return { tool: "biz_lab", lab: "opkoeb", opgave: t };
+  if (/(?:design|lav|planlæg|create)\b.{0,30}(?:forretningseksperiment|eksperiment|validering|pristest|a\/b.?test|kundeinterview|markedstest)/i.test(t) && (f || projekt || nylig)) return { tool: "biz_experiment", tekst: t };
+  return null;
+}
+/** Det, AI'en skal vide om det aktive projekt og den seneste idéliste. */
+export function kontekst(s) {
+  const l = Array.isArray(s?.biz) ? s.biz : [], P = l.filter((x) => x?.slags === "projekt"), p = P.find((x) => x.id === s.settings?.bizAktiv) || [...P].sort((a, b) => b.updatedAt - a.updatedAt)[0], b = l.filter((x) => x?.slags === "ideer").sort((x, y) => y.createdAt - x.createdAt)[0], a = p?.antagelser;
+  return [p && `Aktivt forretningsprojekt: ${p.navn}. ${String(p.ide || "").slice(0, 260)} ${Object.values(p.trin || {}).filter((t) => t.status === "klar").length} af 9 trin færdige.${a ? ` Budget: pris ${a.pris} kr, ${a.nye_kunder_md} nye kunder/md., frafald ${a.churn_pct_md} %, løn ${a.loen_md} kr, faste ${a.faste_md} kr.` : ""} Regn aldrig selv: brug biz_whatif eller biz_calc.`,
+    b && Date.now() - b.createdAt < 864e5 && `Seneste idéliste: ${b.ideer.map((i, n) => `${n + 1}. ${i.navn}`).join("; ")}`].filter(Boolean).join("\n");
+}
+/** Samtalens tilstand til vilForretning(). */
+export function tilstand(s, messages = []) {
+  const t = messages.slice(-12).filter((m) => m?.role === "assistant").flatMap((m) => [...String(m.content || "").matchAll(/"tool":\s*"(biz_\w+|business_\w+|idea_test)"/g)].map((x) => x[1])), l = Array.isArray(s?.biz) ? s.biz : [];
+  return { nylig: t.length > 0, ideer: t.some((x) => ["biz_ideas", "biz_compare"].includes(x)) && l.some((x) => x?.slags === "ideer"), projekt: l.some((x) => x?.slags === "projekt") || !!s?.settings?.bizPlans?.length, sidst: ["biz_ideas", "biz_compare"].includes(t.at(-1)) ? "ideer" : t.length ? "projekt" : "", tom: !messages.some((m) => m?.role === "user") };
+}
+/** Kort sætning før kortet i chatten. */
+export const SIG = { biz_ideas: "Jeg leder efter muligheder og giver dem point.", biz_compare: "Her er de ved siden af hinanden.", biz_research: "Jeg undersøger det og holder fast i kilderne.", biz_start: "Jeg arbejder på projektet trin for trin.", biz_calc: "Jeg regner på det.", biz_whatif: "Jeg regner det igennem igen.", biz_warroom: "Jeg spørger flere rådgivere hver for sig og samler svarene.", biz_lab: "Jeg går i gang.", biz_experiment: "Her er et forsøg, der kan afgøre det.", biz_project: "Her er projektet.", biz_portfolio: "Her er dine forretninger samlet.", biz_search: "Jeg slår op i det, vi allerede har undersøgt.", biz_send: "Tryk Udfør, så sender jeg det videre.", business_plan: "Jeg laver forretningsplanen.", idea_test: "Jeg tester idéen.", biz_decide: "Tryk Udfør for at gemme beslutningen." };
