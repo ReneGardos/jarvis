@@ -3,6 +3,8 @@
 // Valgt dør eller vindue: træk i kanterne. Alle mål er knapper: tryk, skriv et nyt mål, og tegningen retter sig. Regnearbejdet ligger i cad-dyn.js.
 import * as Y from "./cad-dyn.js";
 import { afstande, boks } from "./cad-drop.js";
+import { naboer } from "./afstand.js";
+import { skriv, skrivSide } from "./bindinger.js";
 
 const CSS = `
 .cg { position: absolute; inset: 0; z-index: 12; overflow: hidden; pointer-events: none; } .cg[hidden] { display: none; } .cg.ny > button { pointer-events: none !important; } .cg svg.cg-l { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -28,11 +30,13 @@ export function mountGreb(box, ctx) {
     if (valg.item) { const t = (m.items || []).find((x) => x.id === valg.item); if (!t) return null; const a = ((t.rot || 0) * Math.PI) / 180, u = [Math.cos(a), Math.sin(a)], f = [Math.sin(a), -Math.cos(a)], P = (hj, front) => [t.x + (u[0] * hj * t.w) / 2 + (f[0] * front * t.d) / 2, t.y + (u[1] * hj * t.w) / 2 + (f[1] * front * t.d) / 2];
       for (const hj of [-1, 1]) if (t.type !== "trappe") ud.greb.push({ k: `h${hj}`, pt: P(hj, 1), ud: [t.x, t.y], cls: "", navn: "Træk for at ændre størrelse", regn: (pt) => Y.straekMoebel(ctx.get(), t.id, hj, pt), vis: (n) => Y.moebelVisning(n, t.id) });
       ud.greb.push({ k: "rot", pt: P(1, -1), ud: [t.x, t.y], cls: "rot", navn: "Drej (tryk: 90°)", ikon: "⟳", tryk: () => Y.drej90(ctx.get(), t.id), regn: (pt, fra) => { const g = ctx.get().items.find((x) => x.id === t.id), v = (q) => (Math.atan2(q[1] - g.y, q[0] - g.x) * 180) / Math.PI; return Y.drejTil(ctx.get(), t.id, (g.rot || 0) + v(pt) - v(fra)); }, vis: (n) => Y.moebelVisning(n, t.id) });
-      for (const q of afstande(m, boks(t), t.id)) ud.maal.push({ k: q.side, a: q.a, b: q.b, f: 0.5, mm: q.mm, saet: (mm) => Y.saetAfstand(ctx.get(), t.id, q.side, mm) }); return ud; }
+      for (const q of afstande(m, boks(t), t.id)) ud.maal.push({ k: q.side, a: q.a, b: q.b, f: 0.5, mm: q.mm, saet: (mm) => skrivSide(ctx.get(), "i:" + t.id, q.side, q.mm, mm) || Y.saetAfstand(ctx.get(), t.id, q.side, mm) }); return ud; }
     if (valg.open) { const { i, j } = valg.open, v = Y.aabningVisning(m, i, j); if (v.fejl) return null; const w = v.w, L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1) || 1, ux = (w.x2 - w.x1) / L, uy = (w.y2 - w.y1) / L;
       for (const e of [-1, 1]) ud.greb.push({ k: `k${e}`, pt: [w.x1 + ux * (v.o.pos + (e * v.o.width) / 2), w.y1 + uy * (v.o.pos + (e * v.o.width) / 2)], cls: "kant", navn: "Træk for at ændre bredden", regn: (pt) => Y.straekAabning(ctx.get(), i, j, e, pt), vis: (n) => Y.aabningVisning(n, i, j) });
-      for (const q of v.maal) { const e = (q.b[0] - q.a[0]) * ux + (q.b[1] - q.a[1]) * uy < 0 ? -1 : 1; ud.maal.push({ k: `a${e}`, a: q.a, b: q.b, f: 0.5, mm: q.mm, saet: (mm) => Y.saetAabningAfstand(ctx.get(), i, j, e, mm) }); } return ud; }
-    if (valg.wall != null) { const v = Y.vaegVisning(m, valg.wall); if (v.fejl || Math.min(Math.abs(v.w.x1 - v.w.x2), Math.abs(v.w.y1 - v.w.y2)) > 5) return null; const i = valg.wall; for (const q of v.maal) ud.maal.push({ k: q.side, a: q.a, b: q.b, f: 0.5, mm: q.mm, saet: (mm) => Y.saetVaegAfstand(ctx.get(), i, q.side, mm) }); return ud; }
+      const k = `o${i}:${j}`, N = naboer(m, k).filter((n) => n.kan && Math.abs(n.led === "x" ? ux : uy) > 0.9);   // til den rigtige vægflade i rummet, ikke til enden af ydervæggen
+      for (const n of N) ud.maal.push({ k: `n${n.led}${n.sg}`, a: n.a, b: n.b, f: 0.5, mm: n.mm, saet: (mm) => skriv(ctx.get(), k, n.k, mm, { led: n.led, flyt: "a" }) });
+      if (!N.length) for (const q of v.maal) { const e = (q.b[0] - q.a[0]) * ux + (q.b[1] - q.a[1]) * uy < 0 ? -1 : 1; ud.maal.push({ k: `a${e}`, a: q.a, b: q.b, f: 0.5, mm: q.mm, saet: (mm) => Y.saetAabningAfstand(ctx.get(), i, j, e, mm) }); } return ud; }
+    if (valg.wall != null) { const v = Y.vaegVisning(m, valg.wall); if (v.fejl || Math.min(Math.abs(v.w.x1 - v.w.x2), Math.abs(v.w.y1 - v.w.y2)) > 5) return null; const i = valg.wall; for (const q of v.maal) ud.maal.push({ k: q.side, a: q.a, b: q.b, f: 0.5, mm: q.mm, saet: (mm) => skrivSide(ctx.get(), "w" + i, q.side, q.mm, mm) || Y.saetVaegAfstand(ctx.get(), i, q.side, mm) }); return ud; }
     if (valg.rum) { const p = valg.rum, r = Y.rumVed(m, p); if (!r) return null; ud.maal.push({ k: "x", a: [r.x.lo, p[1]], b: [r.x.hi, p[1]], f: 0.27, mm: r.x.hi - r.x.lo, saet: (mm) => Y.saetRumMaal(ctx.get(), p, "x", mm) }, { k: "y", a: [p[0], r.y.lo], b: [p[0], r.y.hi], f: 0.27, mm: r.y.hi - r.y.lo, saet: (mm) => Y.saetRumMaal(ctx.get(), p, "y", mm) }); return ud; }
     return null;
   }
