@@ -77,6 +77,17 @@ async def main():
             # Fremviser: bladr mellem filerne i mappen, og gå til det fundne ord
             await p.click("[data-mappe=a] [data-aabn^=fil]"); await p.wait_for_selector(".pd-blad"); t0 = await p.inner_text("#pjDlg h2"); await p.click("[data-blad='1']"); await p.wait_for_timeout(200); assert await p.inner_text("#pjDlg h2") != t0; await p.click("#pjDlg [data-luk]")
             await p.fill("#pjQ", "stillads"); await p.click("#pjFund [data-fund=ting]"); assert await p.inner_text(".pd-tekst mark") == "stillads"; await T.billede(p, f"fremviser-{navn}"); await p.click("#pjDlg [data-luk]")
+            # Tidslinjen viser opgaverne; et tryk åbner opgaven, og fristen kan flyttes
+            await p.fill("#pjQ", ""); await p.wait_for_selector("#pjTid [data-tid]"); assert await p.locator("#pjTid [data-tid]").count() == 2 and "over" in await p.inner_text("#pjTid .sent")
+            await p.evaluate(MIDT, "#pjTid"); await T.billede(p, f"tid-{navn}"); await p.click("#pjTid [data-tid='opgave:t1']"); await p.fill("#opD", "2031-02-01"); await p.fill(".pd-kf textarea", "Husk mål <b>x</b>"); await p.press(".pd-kf textarea", "Enter"); await p.wait_for_selector(".pd-kl li"); assert await p.locator(".pd-kl b").count() == 0
+            await T.billede(p, f"opgave-{navn}"); await p.click("#opF [type=submit]"); await p.wait_for_function("!document.querySelector('#pjTid .sent')"); assert (await T.hent(p, "s.tasks.find((t) => t.id === 't1').due"))[:10] == "2031-02-01"
+            # Fjern en opgave, og fortryd
+            await p.click("[data-opgmenu=t1]"); await p.click("#opX"); assert not await T.hent(p, "s.tasks.some((t) => t.id === 't1')"); await p.click(".pj-fort button"); assert await T.hent(p, "s.tasks.some((t) => t.id === 't1')")
+            # Sammenlign to tilbud, og gem svaret i projektet
+            await p.evaluate("import('./projekt-ui.js').then((m) => m.proevGenerate(async (x) => { globalThis.sendt = x[1].content; return JSON.stringify({ raekker: [{ emne: 'Stillads', v: ['Er med', 'Står der ikke'] }], forskel: 'Kun det ene har stillads med.', spoerg: ['Er moms med?'] }); }))")
+            await p.evaluate("import('./core.js').then((c) => { c.state.knowledge.find((k) => k.id === 'k1').text = 'Samlet pris 88.000 kr. inkl. moms og stillads'; c.save('knowledge'); })"); await p.evaluate(aabn); await p.click("[data-sammentilbud]"); await p.wait_for_selector(".pd-sam td"); x = await p.inner_text(".pd-sam"); assert "88.000 kr." in x and "46.500 kr." in x and "Er med" in x; await T.billede(p, f"sammenlign-{navn}")
+            n = await p.locator("#pvFiles li").count(); await p.click("#pdGemS"); await p.wait_for_function(f"document.querySelectorAll('#pvFiles li').length === {n + 1}")
+            if navn == "telefon": await p.evaluate("scrollTo(0,0)"); await p.click("[data-hop=pjBudget]"); await p.wait_for_timeout(900); y = (await p.locator("#pjBudget").bounding_box())["y"]; assert 60 < y < 500, y; await T.billede(p, "hop")
             assert not p.fejl, p.fejl; assert await p.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"); await p.context.close()
         await b.close()
     print("OK: træk, slip, fortryd, find og oprydning i projekter")

@@ -41,6 +41,8 @@
 ## Det, Jarvis selv finder
 - `projekt-viden.js`: `fund` læser filernes tekst med faste regler (ingen AI) og foreslår et samlet beløb til budgettet og frister som opgaver. Kun beløb og datoer med et ord foran, der forklarer dem ("i alt", "gyldig til"). Intet lægges i, før man trykker, det kan fortrydes, og et nej huskes i `f.nejfund`. `kontakter` samler telefonnumre og mails.
 - Overblikket skrives af AI'en, når man beder om det, og ligger i `f.overblik`. Det og `f.nejfund` deles ikke med de andre. Svaret vises altid som ren tekst.
+- `tidslinje` viser åbne opgaver med frist og ubetalte regninger. `sammenlign` holder 2-4 dokumenter op mod hinanden: prisen læses med faste regler, resten af AI'en, og en celle uden svar står som "Står der ikke".
+- Kommentarer ligger i `f.kommentarer` (nøgle = tingen, `af` = bruger-id) og en opgaves person i `opgave.til`. Begge deles. Navnet er det, afsenderens app oplyser, så brug det ikke som bevis for, hvem der skrev. "Kan se" kan læse, men ikke skrive.
 - Rækkefølgen, man trækker tingene i, ligger i `f.raekke` og deles med projektet.
 - Filer vises i projektet: billeder og PDF side for side (`pdfSider` i `docread.js`).
 

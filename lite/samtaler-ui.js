@@ -463,7 +463,7 @@ function renderInfo(el) {
 
 // ---------------- Projektsiden ----------------
 export function openProject(id) { state.settings.openFolder = id; save("settings"); closeMenu(); D.go("project"); }
-const todoRow = (t) => `<li><label><input type="checkbox" value="${esc(t.id)}" /><span>${esc(t.title)}</span></label>${t.due ? `<small>${esc(S.shortTime(new Date(t.due).getTime()))}</small>` : ""}</li>`;
+const todoRow = (t, f) => { const h = PU.hvemHar(f, t); return `<li><label><input type="checkbox" value="${esc(t.id)}" /><span>${esc(t.title)}</span></label>${h || t.due ? `<small>${esc([h, t.due && S.shortTime(new Date(t.due).getTime())].filter(Boolean).join(", "))}</small>` : ""}<button type="button" class="dw-more" data-opgmenu="${esc(t.id)}" aria-label="Frist, person og kommentarer til ${esc(t.title)}">${ic("dots", 16)}</button></li>`; };
 export function renderProject(v) {
   const f = folder(state.settings.openFolder); if (!f) { D.go("chat"); return; }
   const s = stat(f), todo = PU.opgaver(f), aabne = todo.filter((t) => !t.done), se = f.delt?.role === "viewer", andres = PU.andresSamtalerHTML(f);
@@ -471,16 +471,18 @@ export function renderProject(v) {
     <header class="pj-head">${tile(f, 26)}<div><h1>${esc(f.name)}</h1><p>${esc(S.typeOf(f).name)}, ${f.delt ? `${f.delt.role === "owner" ? "delt af dig" : `delt af ${esc(f.delt.ejer || "en anden")}`}${se ? ", du kan se med" : ""}` : `sidst brugt ${esc(S.shortTime(s.last))}`}</p></div><div class="pj-top"><span id="pjFolk"></span>${se ? "" : `<button type="button" class="dw-soft" id="pjEdit" aria-label="Ret projektet">${ic("edit", 16)}<span>Ret</span></button>`}</div></header>
     <p class="pf-h pj-status" id="pjStatus" role="status"></p><form class="pj-ask" id="pjAsk"><textarea id="pjQ" rows="1" placeholder="Find eller spørg i ${esc(f.name)}" aria-label="Find eller spørg i projektet" enterkeyhint="send"></textarea><button type="submit" id="pvNewChat" aria-label="Start samtalen">${ic("send", 18)}</button></form>
     <div id="pjFund" class="pj-fund" hidden></div><div id="pjNu"></div><div id="pjOverblik"></div>
+    <nav class="pj-hop" aria-label="Hop til">${[["pjIndhold", "Indhold"], ["pjSekO", "Opgaver"], ["pjBudget", "Budget"], ["pjSekS", "Samtaler"], ["pjSekV", "Noter"]].map(([k, l]) => `<button type="button" data-hop="${k}">${l}</button>`).join("")}</nav><section id="pjTid"></section>
     <div class="pj-cols"><div class="pj-main"><section><div id="pvMsg" class="pf-h" role="status"></div><input type="file" id="pvFile" multiple hidden /><div id="pjIndhold"></div></section>
-      <section><h2>Samtaler<span class="dw-n">${s.chats.length}</span></h2>
+      <section id="pjSekS"><h2>Samtaler<span class="dw-n">${s.chats.length}</span></h2>
         ${s.chats.length ? s.chats.map((c) => `<div class="dw-item" data-openchat="${c.id}" role="button" tabindex="0"><span class="dw-ic has-p">${ic(agentIcon(c.agent), 16)}</span><div class="dw-main"><div class="dw-line"><span class="dw-title">${esc(c.title || "Ny samtale")}</span><span class="dw-time">${esc(S.shortTime(S.lastAt(c)))}</span></div><span class="dw-snip">${esc(S.snippet(c, 160))}</span></div>${c.faelles ? `<span class="pj-tn">Fælles</span>` : f.delt && !se ? `<button type="button" class="dw-soft pj-dels" data-delsamtale="${esc(c.id)}" aria-pressed="${PU.erDelt(f, c)}" aria-label="${PU.erDelt(f, c) ? "Delt med projektet. Tryk for kun mig" : "Kun mig. Tryk for at dele"}">${PU.erDelt(f, c) ? "Delt" : "Kun mig"}</button>` : ""}</div>`).join("") : `<p class="pj-empty">Start den første samtale. Jarvis kender allerede det, der står under "Det skal Jarvis vide".</p>`}</section>${andres ? `<section>${andres}</section>` : ""}</div>
-      <aside><section><h2>Opgaver<span class="dw-n" id="pjN">${aabne.length || ""}</span></h2>
-          <ul class="pj-todo" id="pjTodo">${aabne.map(todoRow).join("")}</ul>
+      <aside><section id="pjSekO"><h2>Opgaver<span class="dw-n" id="pjN">${aabne.length || ""}</span></h2>
+          <ul class="pj-todo" id="pjTodo">${aabne.map((t) => todoRow(t, f)).join("")}</ul>
           <form id="pjAdd" ${se ? "hidden" : ""}><input id="pjT" maxlength="200" placeholder="Tilføj en opgave" aria-label="Tilføj en opgave" enterkeyhint="done" autocomplete="off" /></form></section>
         <section id="pjBudget"></section><section id="pjKon"></section>
-        <section><h2>Det skal Jarvis vide</h2>
+        <section id="pjSekV"><h2>Det skal Jarvis vide</h2>
           <textarea id="pvCtx" rows="6" ${se ? "readonly" : ""} aria-label="Det skal Jarvis vide" placeholder="${esc(S.briefTemplate(S.typeOf(f)))}">${esc(f.instructions || "")}</textarea><p class="pf-h" id="pvSaved">${se ? "Bruges i alle dine samtaler i projektet." : `Gemmes af sig selv og bruges i alle ${f.delt ? "deltagernes" : "projektets"} samtaler.`}</p>
           ${s.chats.length && !se ? `<button type="button" class="dw-soft" id="pjFill">${ic("spark", 15)}<span>Hent nyt fra samtalerne</span></button>` : ""}</section></aside></div></div>`;
+  v.querySelector(".pj-hop").onclick = (e) => { const b = e.target.closest("[data-hop]"); if (b) document.getElementById(b.dataset.hop)?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); };
   PU.wireProjekt(v, f, () => renderProject($("#view")));
   $("#pjEdit") && ($("#pjEdit").onclick = () => editProject({ id: f.id }));
   const q = $("#pjQ"); q.oninput = () => { q.style.height = "auto"; q.style.height = Math.min(180, q.scrollHeight) + "px"; PU.visFund(f.id, q.value); };
