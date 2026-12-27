@@ -3505,6 +3505,7 @@ body.doc-open { overflow: hidden; }
 /* ======================================================= */
 .pe-grund { fill: rgba(92, 184, 92, .05); stroke: #e0574f; }
 .pe-udhus { fill: rgba(168, 161, 150, .25); stroke: #a8a196; }
+.pe-udhus, [data-ting] { cursor: pointer; } .pe-udhus.sel { stroke: #38c6f4; fill: rgba(56,198,244,.22); } .pe-ting-haek { fill: #55763f; fill-opacity: .75; stroke: #37502a; } .pe-ting-busk { fill: #8fae5f; fill-opacity: .7; stroke: #55703a; } .pe-ting-hegn { fill: #8a6d4c; stroke: #5d4830; } .pe-ting-sten, .pe-ting-bil, .pe-ting-baenk { fill: #9aa3ad; fill-opacity: .6; stroke: #5d6670; } .pe-ude-valgt { fill: none; stroke: #38c6f4; }
 .pe-udhus-t { fill: #a8a196; pointer-events: none; }
 
 /* ---------- Luftfoto ---------- */
