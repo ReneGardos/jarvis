@@ -104,6 +104,9 @@ async def run(browser, name, w, h, touch):
     # … et tryk på garagens tag vælger den også, og typen kan ændres
     c = await paa([sum(p[k] for p in foto["f"][1]) / 4 for k in (0, 1)])
     await (page.touchscreen.tap(*c) if touch else page.mouse.click(*c)); await page.wait_for_timeout(200); await page.wait_for_function("document.querySelector('#lfVent').hidden")
+    for _ in range(40):   # en langsom maskine er ikke begyndt at regne efter 200 ms: vent, til garagen er med
+        if await page.locator(".lf-byg:not(.lf-ude)").count() == 2 and await traef(1) > 0.88: break
+        await page.wait_for_timeout(250)
     t = await traef(1); assert t > 0.88 and await page.locator(".lf-byg:not(.lf-ude)").count() == 2, f"{name}: tryk på garagen ({t:.2f})"
     await page.select_option("[data-type]", "Carport"); assert "Carport" in await page.inner_text(".lf-chip.on[data-i]")
     # … træk et hjørne skævt, fortryd bringer det tilbage

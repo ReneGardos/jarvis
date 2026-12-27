@@ -20,7 +20,7 @@ export const AABNINGER = {
 // Møbler, der står frit i rummet (alt andet stiller sig op ad en væg, hvis det slippes tæt på en)
 const FRIT = /^(spisebord|rundbord|koekkenoe|sofabord|lænestol|taeppe|plante|gulvlampe|pendel|badekarfrit|trappe|loftslem)/;
 /** Møblerne fra kataloget slås op i CATALOG som alle andre (moebel-katalog.js). */
-const opslagT = (type) => CATALOG[type];
+export const opslagT = (type) => CATALOG[type];
 /** Hænger på væggen eller i loftet: må gerne være over andre ting. */
 const haenger = (fam) => !!fam && FAM[fam]?.gulv?.({ w: 1, d: 1, h: 1 }, { type: 0 })?.length === 0;
 const erLag = (type, t) => LAG.test(type) || haenger(t?.fam || opslagT(type)?.fam);
