@@ -403,6 +403,8 @@ export const ASK_TOOLS = { venter: "Hvad venter på mig", leads: "Find kunder: "
 const LAB_IND = { labny: "ny", labskitse: "skitse", labstyrke: "styrke", labopt: "optimer", labtegn: "tegninger", labregn: "regnelab", labmat: "materialer", labhold: "leder" };
 function openTool(id) {
   // Universer: små verdener med de værktøjer, der hører sammen (univers.js / univers-ui.js)
+  // Forretning i menuen: åbn business developer-universet med handlingen klar (kun spørgsmålet mangler)
+  if (String(id).startsWith("biz:")) return import("./univers-ui.js").then((U) => U.openBiz(id.slice(4), { openTool, go, icon: paintIcons }));
   if (String(id).startsWith("univ:")) return import("./univers-ui.js").then((U) => U.openUnivers(id.slice(5), { openTool, go, icon: paintIcons }));
   // Teknik har sin egen del i menuen: tre indgange til samme side
   if (/^teknik(fejl|viden)?$/.test(id)) return import("./teknik-ui.js").then((Tk) => { Tk.openTeknik("home", 0, id.slice(6)); go("teknik"); });
