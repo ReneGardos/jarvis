@@ -167,3 +167,8 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 - `Nav.uden(f)` skifter side bagved uden at lave et trin (chatten ved siden af et univers).
 - Et nyt rum: kald `Nav.saetRum(k, { giver, op })`, meld steder med `her`, og lav `visSted(s)`, der åbner et sted igen.
 - Test: `nav.test.js` og `navigator_ui.py` (telefon, iPad, computer). Ikke prøvet på rigtig iPhone.
+
+## Overblik, belastning og levende byggeri (v487)
+- `lab-indsigt.js`: `balance(s)` (tyngdepunkt mod omridset af det, der rører gulvet), `maalere`, `indsigter` (sorteret efter alvor) og `lastFarve`. Alt er regnet; ingen AI.
+- `udnytVed` i `lab-stress.js` giver udnyttelsen ved f gange lasten. `view.belast` farver delene, `view.ind` lader dem falde på plads.
+- `konstruer` kalder `deps.delvis(model)` undervejs. En fejl dér stopper ikke byggeriet.

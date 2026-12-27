@@ -236,3 +236,19 @@ test("Kvadratisk stang med hul: den værste retning gælder, uanset hvordan mål
   const I = await import("../lab-ingenioer.js"), { rensFri } = await import("../lab-modeller.js"), m = rensFri({ dele: [{ navn: "Stang", form: "kasse", maal: [500, 40, 40], at: [0, 0, 0], mat: "s235", huller: [{ x: 0, y: 0, d: 20 }] }] }), r = (bind) => I.regnAlle(m.dele, [{ ...I.rensRegn({ type: "bjaelke", for: "Stang", tal: { L: 500, F: 500, type: "ud", b: 40, h: 40, grense: 50 } }), ...(bind ? { bind } : {}) }]).regn[0].trin[1];
   assert.equal(r({ b: "maal.1", h: "maal.2", L: "maal.0" }), r({ b: "maal.2", h: "maal.1", L: "maal.0" })); assert.equal(r(), r({ b: "maal.1", h: "maal.2", L: "maal.0" })); assert.match(r(), /σ = 46,8/);   // 250.000 Nmm / (20·40²/6) = 46,9 MPa
 });
+test("Indsigt: hvornår den vælter, det vigtigste først, og farverne på belastningen", async () => {
+  const N = await import("../lab-indsigt.js"), { byg, rensFri } = await import("../lab-modeller.js"), { stresstest, udnytVed } = await import("../lab-stress.js"), I = await import("../lab-ingenioer.js");
+  const lav = (dele, regn) => { const m = rensFri({ dele }); if (regn) m.regn = [I.bind(m.dele, I.rensRegn(regn))]; return { m, s: byg("fri", { model: m }) }; }, k = (navn, maal, at, x = {}) => ({ navn, form: "kasse", maal, at, mat: "s235", ...x });
+  const a = N.balance(lav([k("Klods", [100, 200, 300], [0, 0, 0])]).s); assert.ok(Math.abs(a.margin - 50) < 1e-6); assert.ok(Math.abs(a.vinkel - (Math.atan(50 / 150) * 180) / Math.PI) < 1e-6); assert.ok(Math.abs(a.kraft - (0.1 * 0.2 * 0.3 * 7850 * 9.81 * 50) / 300) < 0.5, `${a.kraft}`);
+  const skaev = lav([k("Fod", [100, 100, 10], [0, 0, 0]), k("Arm", [800, 100, 50], [350, 0, 10])]), b = N.balance(skaev.s); assert.equal(b.inde, false); assert.equal(b.vinkel, 0);
+  const i = N.indsigter({ type: "fri" }, skaev.s, { bal: b }); assert.match(i[0].titel, /kan ikke stå selv/); assert.ok(i.some((x) => /ikke regnet/.test(x.titel)));
+  const sv = lav([k("Fod", [300, 300, 10], [0, 0, 0]), k("Bom", [500, 20, 20], [100, 0, 10])], { type: "bjaelke", for: "Bom", tal: { L: 500, F: 2000, type: "ud", b: 20, h: 20 } }), S = stresstest(sv.m), j = N.indsigter({ type: "fri" }, sv.s, { stress: S, bal: N.balance(sv.s), fejl: ["\"X\" hænger i luften"] }); assert.match(j[0].titel, /Bom er for svag/); assert.equal(j[0].knap[0], "maalret"); assert.match(j[1].titel, /passer ikke/);
+  assert.ok(Math.abs(udnytVed(sv.m.dele, sv.m.regn[0], S.svagest.taaler) - 1) < 1e-6);   // skyderen og "tåler" er enige
+  const M = N.maalere({ type: "fri", viden: { ligner: 62 } }, sv.s, { stress: S, bal: N.balance(sv.s) }); assert.deepEqual(M.map((q) => q.k), ["ligner", "taaler", "vipper", "masse"]); assert.equal(M[0].ton, "pas"); assert.equal(M[1].ton, "nej");
+  const F = [0, 0.5, 0.8, 1, 2].map(N.lastFarve); assert.ok(F.every((f) => /^#[0-9a-f]{6}$/.test(f)) && new Set(F).size === 5); assert.equal(N.balance(byg("gearkasse", {}))?.inde, true);
+  assert.equal(N.omrids([[0, 0], [10, 0], [10, 10], [0, 10], [5, 5], [5, 0]]).length, 4);
+});
+test("Mens Jarvis bygger, sendes modellen videre undervejs, og en fejl i billedet stopper ikke arbejdet", async () => {
+  const K = await import("../lab-konstruktoer.js"), J = JSON.stringify, set = [], gen = async (m) => { const s = m[0].content; if (/hvilke dele den altid har/.test(s)) return J({ ting: "Stol", dele: ["Sæde", "Stoleben"] }); if (/overingeniør og/.test(s)) return "{}"; return J({ navn: "Stol", dele: [{ navn: "Sæde", form: "kasse", maal: [400, 400, 30], at: [0, 0, 400] }, { navn: "Stoleben", form: "kasse", maal: [40, 40, 400], at: [0, 0, 0] }] }); };
+  const r = await K.konstruer("en stol", { search: async () => ({ sources: [] }), generate: gen, delvis: (m) => { set.push(m.dele.length); throw new Error("ingen skærm"); } }); assert.ok(set.length >= 1 && set[0] === 2); assert.equal(r.model.dele.length, 2);
+});
