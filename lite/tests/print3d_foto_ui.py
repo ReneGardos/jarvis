@@ -66,7 +66,7 @@ async def run(p, name, viewport, touch):
         if nede["n"]: return await route.fulfill(status=502, headers=CORS, body='{"detail":"nede"}')
         await route.fulfill(status=200, headers=CORS, body=json.dumps({"answer": "", "sources": [{"title": "iPhone 16 Pro - Tech Specs", "url": "https://support.example.com/iphone", "snippet": "Teknik"}, {"title": "Stand til iPhone 16", "url": "https://www.printables.com/model/123-stand", "snippet": ""}]}))
     await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) and "/api/" not in r.request.url else r.fallback()); await page.route(BASE + "**", serve)
-    await page.route("**/api/**", lambda r: r.fulfill(status=200, headers=CORS, body="{}")); await page.route("**/api/search**", soeg); await page.route("**/api/chat", chat)
+    await page.route("**/api/**", lambda r: r.fulfill(status=200, headers=CORS, body="{}")); await page.route(re.compile(r"/api/search"), soeg); await page.route("**/api/chat", chat)
     P = lambda js: page.evaluate("async (js) => { const s = (await import('./core.js')).state.settings.print3d; return new Function('s', 'return ' + js)(s); }", js)
 
     async def aabn():
