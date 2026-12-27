@@ -1,8 +1,9 @@
-// Over 150 store forretningsfolk og tænkere: hvad de har skrevet, og hvordan de tænkte.
+// Over 200 store forretningsfolk og tænkere: hvad de har skrevet, og hvordan de tænkte.
 // Hver tanke er gengivet kort med VORES egne ord ud fra deres udgivne bøger, breve og taler – det er ikke citater og må aldrig vises som citater.
 // Felter: [id, navn, år, hvem, kategori, [værker], [[emner, tanke], …], { wq, wp, læs, obs }]
 //   wq = side på Wikiquote (udsagn med kilde) · wp = side på Wikipedia, hvis den ikke hedder som navnet · laes = frit tilgængelig tekst · obs = forbehold
 import { FLERE } from "./raadgivere-flere.js";
+import { TAENKERE } from "./raadgivere-taenkere.js";
 const G = (id) => `https://www.gutenberg.org/ebooks/${id}`, S = (q) => `https://www.gutenberg.org/ebooks/search/?query=${encodeURIComponent(q)}`;
 
 const RAW = [
@@ -373,8 +374,8 @@ const RAW = [
     ["familie", "Ros barnets indsats og måde at gribe det an på, ikke at det er klogt. Så tør det prøve noget svært."]], { wq: "" }],
 ];
 
-export const KATEGORIER = [["bygger", "Virksomhedsbyggere"], ["dansk", "Danske"], ["investor", "Investorer"], ["raadgiver", "Ledelse, salg og drift"], ["taenker", "Tænkere"]];
-export const PERSONER = [...RAW, ...FLERE.map(([a, b, c, d, e, f, g, , x]) => [a, b, c, d, e, f, g, x])].map(([id, navn, aar, hvem, kat, vaerker, tanker, x = {}]) => ({
+export const KATEGORIER = [["bygger", "Virksomhedsbyggere"], ["dansk", "Danske"], ["investor", "Investorer"], ["raadgiver", "Ledelse, salg og drift"], ["taenker", "Tænkere"], ["kriger", "Hærførere og opdagere"]];
+export const PERSONER = [...RAW, ...[...FLERE, ...TAENKERE].map(([a, b, c, d, e, f, g, , x]) => [a, b, c, d, e, f, g, x])].map(([id, navn, aar, hvem, kat, vaerker, tanker, x = {}]) => ({
   id, navn, aar, hvem, kat, vaerker, tanker: tanker.map(([e, t]) => ({ emner: e.split(" "), t })),
-  wq: x.wq === "" ? "" : (x.wq || navn), wiki: "https://en.wikipedia.org/wiki/Special:Search?go=Go&search=" + encodeURIComponent((x.wp || navn).replaceAll("_", " ")), laes: x.laes || "", obs: x.obs || "",
+  wq: x.wq === "" ? "" : (x.wq || navn), wiki: "https://en.wikipedia.org/wiki/Special:Search?go=Go&search=" + encodeURIComponent((x.wp || navn).replaceAll("_", " ")), laes: x.laes || "", obs: x.obs || "", al: x.al || null,
 }));

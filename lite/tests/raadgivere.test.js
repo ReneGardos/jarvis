@@ -6,7 +6,7 @@ import { EMNER, domFra, tidligerePrompt, tidligereValg, bedsteUdsagn, emnerI, he
 const ids = (t, o) => vaelg(t, o).valg.map((x) => x.p.id);
 
 test("samlingen: mindst 100 unikke, alle med værk, tanker, gyldige emner og https-links", () => {
-  assert.ok(PERSONER.length >= 160); assert.equal(new Set(PERSONER.map((p) => p.id)).size, PERSONER.length); assert.equal(new Set(PERSONER.map((p) => p.navn)).size, PERSONER.length);
+  assert.ok(PERSONER.length >= 220); assert.equal(new Set(PERSONER.map((p) => p.id)).size, PERSONER.length); assert.equal(new Set(PERSONER.map((p) => p.navn)).size, PERSONER.length);
   const E = new Set(EMNER.map((e) => e[0])), K = new Set(KATEGORIER.map((k) => k[0])), brugt = new Set();
   for (const p of PERSONER) {
     assert.ok(p.vaerker.length && p.tanker.length && K.has(p.kat), p.id);
@@ -128,4 +128,12 @@ test("flere forretningsfolk: rammer service, opkøb og software, og almindelige 
   assert.equal(skalVejes(vaelg("Skal jeg købe et mindre rengøringsfirma op?"), "Skal jeg købe et mindre rengøringsfirma op?"), true);
   for (const t of ["Hvad siger Salling om returvarer", "Hvad siger Dennis om vagten i morgen", "Hvad ville Tim sige", "Hvad siger min søn", "Skriv til Mads Clausen", "Ring til Poul Andreassen"]) assert.deepEqual(naevnte(t), [], t);
   for (const p of PERSONER) assert.ok(naevnte(`Hvad ville ${p.navn} sige om det?`).some((x) => x.id === p.id), p.navn);
+});
+
+test("tænkere og hærførere kommer, når de passer, og ikke ellers", () => {
+  for (const [t, id] of [["Hvordan slår jeg en større konkurrent?", "hannibal"], ["Hvad er meningen med livet?", "frankl"], ["Hvordan undgår jeg at sprede mig over for mange ting?", "frederik2"], ["Hvordan håndterer jeg en svær samtale med en medarbejder?", "dcarnegie"], ["Planen holder ikke, hvad gør vi?", "shackleton"]]) assert.ok(ids(t).includes(id), `${t} → ${ids(t)}`);
+  for (const t of ["Hvordan får jeg flere kunder til mit rengøringsfirma?", "Bør jeg sætte prisen op på vinduespolering?", "Hvordan kan jeg lære min søn at tro på sig selv?"]) assert.ok(vaelg(t).valg.every((x) => x.p.kat !== "kriger"), t);
+  for (const t of ["Hvad siger den store kunde", "Hvad siger Andersen om tilbuddet", "Hvad siger du om en kant på bordet", "Hvad siger Ørsted om elprisen", "Ring til Hannibal", "Tilbud til Niels Juel", "Bestil bord på Hotel Wellington"]) assert.deepEqual(naevnte(t), [], t);
+  for (const t of ["Hvordan opretter jeg en kunde?", "Hvordan bager jeg et brød?"]) assert.equal(vaelg(t).slags, "", t);
+  for (const id of ["alexander", "caesar", "djengis", "napoleon"]) assert.ok(PERSONER.find((p) => p.id === id).obs, "forbehold mangler: " + id);
 });

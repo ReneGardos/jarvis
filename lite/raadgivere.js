@@ -18,9 +18,9 @@ export const EMNER = [
   ["penge", "Penge", rx("penge|økonomi|gæld|spare" + R + "|opspar|formue|rig" + R + "|økonomisk frihed|likviditet|cashflow|passiv indkomst"), /money|wealth|rich|debt|saving|fortune/i],
   ["invest", "Investering", rx("invester|aktie|fond" + R + "|indeksfond|krypto|bitcoin|portefølje|afkast"), /invest|stock|market|risk/i],
   ["beslut", "Beslutninger", rx("beslut|vælge|valget|i tvivl|overveje|skal jeg|bør jeg|burde jeg|turde|satse|risiko|risikere|det rigtige at gøre|enten eller"), /deci|choice|choose|judg|risk/i],
-  ["fokus", "Tid og fokus", rx("fokus|nå det hele|nå alt|tid" + R + "|tiden|priorit|produktiv|travl|overblik|for meget at lave|udskyde|overspring"), /time|focus|priorit|busy/i],
+  ["fokus", "Tid og fokus", rx("fokus|sprede? (?:mig|os)|for mange (?:ting|projekter|idéer)|nå det hele|nå alt|tid" + R + "|tiden|priorit|produktiv|travl|overblik|for meget at lave|udskyde|overspring"), /time|focus|priorit|busy/i],
   ["vaner", "Vaner", rx("vane|rutine|disciplin|træne|holder jeg fast|selvdisciplin|holde fast|komme op om morgenen|viljestyrke"), /habit|disciplin|practice|routine/i],
-  ["fejl", "Modgang", rx("fejl" + R + "|fejler|fiasko|mislyk|modgang|give op|giver op|afvist|afslag|konkurs|bange for|begynde forfra|mister modet"), /fail|mistake|persist|courage|adversity/i],
+  ["fejl", "Modgang", rx("fejl" + R + "|fejler|fiasko|mislyk|modgang|give op|giver op|afvist|afslag|konkurs|bange for|begynde forfra|mister modet|planen (?:holder ikke|gik|røg)|gik ikke som planlagt|målet er (?:tabt|væk)"), /fail|mistake|persist|courage|adversity/i],
   ["strategi", "Strategi", rx("strategi|konkurren|markedet|niche|skille mig ud|positioner|fordel over"), /strateg|compet|enemy|advantage/i],
   ["produkt", "Produkt", rx("produkt|design af|funktioner|mvp|prototype|app-idé|saas|abonnement"), /product|design|simpl/i],
   ["kvalitet", "Kvalitet", rx("kvalitet|håndværk|reklamation|omhyggelig|finish"), /quality|excellen|craft/i],
@@ -51,12 +51,12 @@ export function emnerI(text) {
 
 // Navne, der også er noget helt andet (bilmærker, fornavne, almindelige danske navne), tæller kun, når der spørges til personens mening
 const ASK = /(?:hvad|hvordan|hvorfor)[^.?!\n]{0,24}(?:ville|vil|siger|sagde|mener|mente|tænker|tænkte|gjorde)|(?<!\p{L})(?:spørg|ifølge|råd fra|rådene fra|tænk som|svar som|lær(?:e|t)? af|citat|udtalt|bog af|bøger af|tanker om)(?!\p{L})/iu;
-const FAELLES = new Set(["larslarsen", "mclausen", "andreassen"]);
+const FAELLES = new Set(["larslarsen", "mclausen", "andreassen", "hannibal", "caesar", "napoleon", "wellington", "margrete1", "nielsjuel"]);
 const norm = (s) => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\./g, "").replace(/\s+/g, " ");
 const ALIAS = { fsmith: ["fred smith"], isharp: [], salling: [], timcook: [], lpage: [], mdell: [], mson: ["masa son"], dmeyer: [], watson: ["thomas watson"], fdennis: [], handler: [], mclausen: [], levitt: ["bill levitt"], leonard: [], jpmorgan: ["jp morgan", "j p morgan"], jcjacobsen: ["jc jacobsen", "j c jacobsen"], tietgen: ["tietgen"], bjacobs: [], schwab: ["charles schwab"],
   andreassen: [], vkr: ["villum kann rasmussen", "kann rasmussen"], lutke: ["tobi lutke", "tobias lutke"], murthy: ["narayana murthy"], albrecht: [], chung: [], collison: [], packard: ["david packard"], hershey: [], gillette: [], ferrari: [], hilton: [], penney: ["jc penney"], suntzu: ["sunzi", "sun zi"], laozi: ["lao tzu", "lao tse", "laotse"], konfucius: ["confucius"], epiktet: ["epictetus"], aristoteles: ["aristotle"], sokrates: ["socrates"], aurelius: ["marcus aurelius", "marcus aurel", "aurelius"], davinci: ["da vinci", "leonardo da vinci"], apmoller: ["ap møller", "a p møller", "mærsk"], jackma: ["jack ma"], blixen: ["blixen"], olekirk: ["ole kirk", "ole kirk christiansen"], naval: ["naval"], grundtvig: ["grundtvig"], piethein: ["piet hein"], marykay: ["mary kay"], fisher: [], larslarsen: ["lars larsen"] };
 const W = (n) => new RegExp("(?<![\\p{L}\\p{N}])" + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?:s|')?(?![\\p{L}\\p{N}])", "iu");
-const NAVNE = PERSONER.map((p) => { const full = norm(p.navn), al = (ALIAS[p.id] || []).map(norm); return { p, full: [full, ...al].map(W), efter: ALIAS[p.id] ? null : W(full.split(" ").at(-1)) }; });
+const NAVNE = PERSONER.map((p) => { const full = norm(p.navn), al = (ALIAS[p.id] || p.al || []).map(norm); return { p, full: [full, ...al].map(W), efter: ALIAS[p.id] || p.al ? null : W(full.split(" ").at(-1)) }; });
 /** Personer, der nævnes ved navn. "Hvad ville Buffett gøre?" → [Buffett]. "min Ford er i stykker" → []. Ren funktion. */
 export function naevnte(text) {
   const t = norm(text), ask = ASK.test(String(text || ""));
@@ -70,13 +70,17 @@ export function naevnte(text) {
 const RAADET = /(?<!\p{L})(?:spørg (?:rådet|rådgiverne|mine rådgivere|de store|de kloge(?:ste)?)|rådgiverne|mine rådgivere|de store tænkere|kloge hoveder|de klogeste (?:mennesker|hoveder|forretningsfolk)|store forretningsfolk|succesfulde (?:mennesker|forretningsfolk|iværksættere)|hvad ville de (?:store|kloge))/iu;
 export const spoergerRaadet = (text) => RAADET.test(String(text || ""));
 /** Beder brugeren om et råd, eller står han med et valg – og ikke bare en praktisk opgave? */
-const RAADSOEG = /(?<!\p{L})(?:hvordan (?:får|kan|skal|bliver|kommer|undgår|håndterer|finder|vinder|skaffer|starter|lærer|holder|tackler|motiverer|gør) (?:jeg|vi|man)|bør jeg|skal jeg|burde jeg|skal vi|bør vi|hvad (?:synes|mener|tænker) du|hvad (?:skal|kan|bør|ville|gør) (?:jeg|vi|du)|jeg (?:overvejer|er i tvivl|er bange|er stresset|føler|har en idé|har en ide|har fået en idé|kæmper|vil gerne (?:starte|have flere|vokse|tjene|blive))|et godt råd|gode råd|giv mig (?:et )?råd|dit råd|strategi|forretningsplan|er det (?:klogt|en god idé|en god ide|smart|værd)|kan det betale sig)/iu;
+const RAADSOEG = /(?<!\p{L})(?:meningen? med (?:livet|det hele)|hvordan (?!opretter|sletter|åbner|installerer|henter|gemmer|logger|skriver|laver|ser|bruger|staver|ændrer|tilføjer|sender)\p{L}+ (?:jeg|vi|man)(?!\p{L})|hvordan (?:får|kan|skal|bliver|kommer|undgår|håndterer|finder|vinder|skaffer|starter|lærer|holder|tackler|motiverer|gør) (?:jeg|vi|man)|bør jeg|skal jeg|burde jeg|skal vi|bør vi|hvad (?:synes|mener|tænker) du|hvad (?:skal|kan|bør|ville|gør) (?:jeg|vi|du)|jeg (?:overvejer|er i tvivl|er bange|er stresset|føler|har en idé|har en ide|har fået en idé|kæmper|vil gerne (?:starte|have flere|vokse|tjene|blive))|et godt råd|gode råd|giv mig (?:et )?råd|dit råd|strategi|forretningsplan|er det (?:klogt|en god idé|en god ide|smart|værd)|kan det betale sig)/iu;
 const PRAKTISK = /(?<!\p{L})(?:br18|u-værdi|plantegning|tegn(?:ing|e)?(?!\p{L})|væg(?:gen|ge)?(?!\p{L})|spær|kloak|kode(?:n)?(?!\p{L})|javascript|css|html|fejlbesked|github|server|installer|oversæt|opskrift|vejret|adresse|bbr|lokalplan|paragraf|§)/iu;
 // Er nogen i krise, skal der ikke komme visdomsord fra berømtheder
 const KRISE = /selvmord|tage mit (?:eget )?liv|(?:ikke|aldrig)[^.?!\n]{0,20}(?<!\p{L})leve(?! af| med| op| uden| for)(?!\p{L})|(?:gider|orker|magter) ikke (?:livet|mere(?!\p{L}))|gøre en ende på|ende det hele|bedre (?:uden mig|stillet uden mig)|forsvinde for altid|selvskade|skære(?:r)? i mig|gøre skade på mig|(?:vil|ønsker)[^.?!\n]{0,12}(?<!\p{L})(?:dø|være død)(?!\p{L})|overgreb|voldelig|slår mig|kaster (?:alt )?op efter|sulter mig/iu;
 
 // Vendinger, hvor én bestemt tanke rammer særlig godt: [spørgsmål, person, nummer på tanken]
 const TRAEF = [
+  [/svær samtale|sige det til (?:min|en) medarbejder|konflikt med/iu, "dcarnegie", 1], [/svær samtale|konflikt med/iu, "covey", 1], [/svær samtale|konflikt med/iu, "voss", 0], [/svær samtale[^.?!\n]*medarbejder|fyre(?!\p{L})/iu, "bhorowitz", 1],
+  [/(?:større|stor|stærk\p{L}*|kæmpe) konkurrent|konkurrent[^.?!\n]{0,30}(?:større|stærkere)/iu, "hannibal", 0], [/(?:større|stor|stærk\p{L}*|kæmpe) konkurrent|konkurrent[^.?!\n]{0,30}(?:større|stærkere)/iu, "tordenskjold", 0], [/(?:større|stor|stærk\p{L}*|kæmpe) konkurrent|konkurrent[^.?!\n]{0,30}(?:større|stærkere)/iu, "suntzu", 1],
+  [/sprede? (?:mig|os)|for mange (?:ting|projekter|idéer)/iu, "frederik2", 0], [/sprede? (?:mig|os)|for mange (?:ting|projekter|idéer)/iu, "jobs", 0], [/meningen? med (?:livet|det hele)/iu, "frankl", 0], [/meningen? med (?:livet|det hele)/iu, "camus", 0], [/meningen? med (?:livet|det hele)/iu, "kierkegaard", 0],
+  [/planen (?:holder ikke|gik|røg)|gik ikke som planlagt|målet er (?:tabt|væk)/iu, "shackleton", 0], [/planen (?:holder ikke|gik|røg)|gik ikke som planlagt/iu, "moltke", 0],
   [/opkøb|købe? [^.?!\n]{0,30}(?:firma|virksomhed|konkurrent)/iu, "andreassen", 1], [/opkøb|købe? [^.?!\n]{0,30}(?:firma|virksomhed|konkurrent)/iu, "bjacobs", 0], [/klage(?:r|t|n)?(?!\p{L})|utilfreds kunde/iu, "schulze", 1], [/klage(?:r|t|n)?(?!\p{L})|utilfreds kunde/iu, "dmeyer", 1],
   [/saas|software til|abonnement/iu, "leonard", 0], [/saas|abonnement/iu, "benioff", 0], [/rengøring/iu, "andreassen", 0], [/mersalg|sælge mere til/iu, "andreassen", 2], [/uden (?:at låne|gæld|lån)|egne penge/iu, "packard", 1],
   [/uden mig|køre(?:r)? (?:af )?sig selv|arbejde(?:r)? for meget i firmaet|alt hænger på mig/iu, "gerber", 0], [/uden mig|alt hænger på mig|hver gang ens/iu, "kroc", 0],
@@ -89,7 +93,7 @@ const TRAEF = [
 ];
 // Han fortæller om sin egen situation … men beder ikke om en opgave, der bare skal udføres
 const FORTAELLER = /(?<!\p{L})(?:jeg|vi|min|mit|mine|vores|kunden|kunderne|medarbejderen|konkurrenten|firmaet|forretningen)(?!\p{L})/iu;
-const OPGAVE = /^(?:hej |ok |okay )?(?:jarvis[, ]+)?(?:kan du |vil du |prøv at |jeg vil (?:gerne )?have |jeg skal bruge )?(?:lav|skriv|find|vis|åbn|opret|send|ring|slet|gem|mind|læg|hent|tegn|ret|søg|udregn|beregn|regn|oversæt|book|tilføj|husk|start|stop|tænd|sluk|print|byg|giv mig (?:en|et|alle) (?:liste|oversigt|tabel))\p{L}{0,2}(?!\p{L})|^(?:hvor|hvornår|hvem|hvad (?:er|hedder|koster)|hvilken?|hvilke|hvor mange|har jeg|er der)(?!\p{L})/iu;
+const OPGAVE = /^(?:hej |ok |okay )?(?:jarvis[, ]+)?(?:kan du |vil du |prøv at |jeg vil (?:gerne )?have |jeg skal bruge )?(?:lav|skriv|find|vis|åbn|opret|send|ring|slet|gem|mind|læg|hent|tegn|ret|søg|udregn|beregn|regn|oversæt|book|tilføj|husk|start|stop|tænd|sluk|print|byg|giv mig (?:en|et|alle) (?:liste|oversigt|tabel))\p{L}{0,2}(?!\p{L})|^hvordan (?:opretter|sletter|åbner|installerer|henter|gemmer|logger|skriver|laver|ser|bruger|staver|ændrer|tilføjer|sender)(?!\p{L})|^(?:hvor|hvornår|hvem|hvad (?:er|hedder|koster)|hvilken?|hvilke|hvor mange|har jeg|er der)(?!\p{L})/iu;
 const hash = (s) => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 /** Hvor godt en tanke passer: emnerne vejer mest, og ord, der går igen, tæller lidt med. */
 function point(tanke, vaegt, ord) {
