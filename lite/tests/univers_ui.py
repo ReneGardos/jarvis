@@ -68,10 +68,23 @@ async def run(b, name, vp):
       return { cats, raad: !!document.querySelector('#sheet [data-tool="univ:raad"]'), beregn: !!document.querySelector('#sheet [data-tool="univ:beregn"]'), areas: document.querySelectorAll('#sheet [data-univcat]').length }; }""")
     assert info["raad"] and info["beregn"] and info["areas"] >= 5, info
     assert "Universer" in info["cats"] and not any(c in info["cats"] for c in ["Hjælp og tjek", "Investering", "Beregnere"]), info["cats"]
+    assert "Forretning" in info["cats"] and info["cats"].index("Forretning") < info["cats"].index("Universer"), info["cats"]
+    assert await page.locator("#sheet .biz-cat button[data-tool^='biz:']").count() >= 10
+    assert await page.locator("#sheet .biz-cat button[data-tool='univ:biz']").count() == 1
+    assert await page.locator("#sheet .univ-cat:not(.biz-cat) [data-tool='univ:biz']").count() == 0
     await shot(page, f"{name}-1-mere")
     await page.fill("#sheetSearch", "beton"); await page.wait_for_timeout(200)
     assert await page.evaluate("!!document.querySelector('#sheet [data-tool=beton]')?.offsetParent"), "søgning finder ikke beregneren"
     await page.fill("#sheetSearch", "")
+
+    # 1b) Mere → Forretning → Krigsrum åbner business developer-universet med handlingen klar
+    await page.evaluate("document.querySelector(`#sheet [data-tool='biz:krigsrum']`).click()")
+    await page.wait_for_selector("#univ .uw-bizw input[name=q]", timeout=10000)
+    assert await page.locator("#univ .univ-title b").inner_text() == "Forretning"
+    assert "Krigsrum" in await page.inner_text("#univ .uw-bizw .uw-t")
+    await shot(page, f"{name}-1b-mere-forretning")
+    await page.click("#univ [data-u=close]")
+    await page.evaluate("document.querySelector('#sheet').classList.remove('hidden')"); await page.wait_for_timeout(300)
 
     # 2) Universet Jura, tjek og penge
     await page.evaluate("document.querySelector(`#sheet [data-tool='univ:raad']`).click()")
