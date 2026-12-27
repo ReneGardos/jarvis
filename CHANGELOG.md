@@ -1,5 +1,17 @@
 # Changelog
 
+## App v481 – Projekter: Jarvis læser filerne og finder det vigtige
+- **Beløb og frister fra filerne:** læg et tilbud, en regning eller en aftale i projektet, så foreslår Jarvis prisen til budgettet og fristen som opgave. Du trykker for at tilføje, og det kan fortrydes.
+- **Kontakter:** telefonnumre og mails fra filerne samles ét sted, klar til at ringe op eller skrive til.
+- **Overblik:** ét tryk, eller "hvad er status på projektet", viser hvor projektet står, hvad der mangler, og de næste skridt. Hvert skridt kan blive til en opgave.
+- **Se filen med det samme:** PDF og billeder vises inde i projektet. Bladr mellem filerne, og zoom ved at trykke. Fra en søgning er ordet markeret.
+- **Egen rækkefølge:** træk en ting op eller ned mellem de andre. Alle i projektet ser den samme rækkefølge.
+- **Sammenlign tilbud:** vælg to til fire filer, og få pris, indhold, tid og forbehold side om side. Kan gemmes i projektet. Også med ord: "sammenlign tilbuddene i projektet".
+- **Tidslinje:** alle frister og ubetalte regninger på én linje.
+- **Opgaver til hinanden:** giv en opgave en frist og en person, også med ord: "giv opgaven ring til kommunen til Lars". Han får besked på projektsiden.
+- **Kommentarer** på filer, tegninger og opgaver, så alle i projektet kan skrive om den samme ting.
+- **Telefon:** en linje øverst hopper direkte til indhold, opgaver, budget, samtaler og noter.
+
 ## App v480 – Universer: holografiske arbejdsflader til alt – Jura, tjek og penge, Beregnere, alle områder og dine egne
 - **Universer øverst i Mere:** Hjælp og tjek og Investering er samlet i *Jura, tjek og penge*, og alle beregnere i *Beregnere*. Hvert område i Mere har også **◎ Univers**, så det kan åbnes som en arbejdsflade.
 - **Beregnerne regner inde i universet:** tryk på en beregner med ⚡, så åbner den som et vindue på fladen. På computer og iPad kan vinduet trækkes rundt. 📌 Fastgør lægger beregneren fast på fladen, hvor den regner live. Resultaterne samles i feltet *Mine beregninger*, hvor du kan spørge Jarvis om dem.

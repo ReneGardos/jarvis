@@ -67,6 +67,11 @@ export function projektOrd(raa, { folders = [], her = null } = {}) {
     const kr = (+b[1].replace(/[. ]/g, "") + (b[2] ? +`0.${b[2]}` : 0)) * (/^t/i.test(b[3] || "") ? 1000 : /^m/i.test(b[3] || "") ? 1e6 : 1), tekst = rens(m[1].replace(b[0], " ").replace(/(?:^| )(?:til|for|på|med|kr\.?|kroner)(?= |$)/giu, " "));
     return tekst && kr ? { goer: "budget", tekst: tekst.replace(/^\p{Ll}/u, (c) => c.toUpperCase()), beloeb: kr, ...P(m[2]) } : null;
   }
+  // "Sammenlign tilbuddene i projektet", "giv opgaven ring til kommunen til Lars i projektet Danmarksgade"
+  if ((m = kort.match(re(`^sammenlign (?:de |mine |alle )?(?:tilbud|tilbuddene|priserne|tilbudene)(?: ${IP} ${DET}(?: (.+))?)?$`)))) return { goer: "sammenlign", ...P(m[1]) };
+  if ((m = kort.match(re(`^giv opgaven (.{3,150}) til (mig|\\p{L}[\\p{L} -]{0,40}?)(?: ${IP} ${DET}(?: (.+))?)?$`)))) return { goer: "giv", tekst: rens(m[1]).replace(/^\p{Ll}/u, (c) => c.toUpperCase()), hvem: rens(m[2]), ...P(m[3]) };
+  // "Giv mig et overblik over projektet", "hvad er status på projektet Danmarksgade"
+  if ((m = kort.match(re(`^(?:(?:giv|lav|vis) (?:mig )?(?:et )?(?:kort )?(?:overblik|status) (?:over|på|for)|(?:hvad er )?status på|hvordan går det med) ${DET}(?: (.+))?$`)))) return { goer: "overblik", ...P(m[1]) };
   // "Find aftalen i projektet Danmarksgade", "ryd op i projektet"
   if ((m = kort.match(re(`^(?:find|søg efter|led efter) (?:mig )?(.{2,80}?) ${IP} ${DET}(?: (.+))?$`)))) return { goer: "find", tekst: rens(m[1]), ...P(m[2]) };
   if ((m = kort.match(re(`^(?:ryd op|sortér|sorter|organis[eé]r|læg (?:alt|tingene|det hele) på plads) ?(?:${IP} )?${DET}(?: (.+))?$`)))) return { goer: "ryd", ...P(m[1]) };
