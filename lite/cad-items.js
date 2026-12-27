@@ -162,7 +162,7 @@ export function symbolSVG(t, { sw = 14, cls = "it" } = {}) {
 export function autoFurnish(m, rooms) {
   let n = clone(m); n.items ||= [];
   // Opstillingerne herunder lægger det tunge (køkken, seng, bad) mod nord. Er døren i nordvæggen, spejles rummets opstilling, så det ikke står foran døren
-  let spejl = null; const put = (type, x, y, rot = 0) => { n = addItem(n, type, [x, spejl == null ? y : spejl - y], { rot: spejl == null ? rot : (540 - rot) % 360 }); };
+  let spejl = null; const put = (type, x, y, rot = 0) => { n = addItem(n, type, [x, spejl == null ? y : spejl - y], { rot: spejl == null ? rot : (540 - rot) % 360, auto: 1 }); };
   const doer = (r, k) => (m.walls || []).some((w) => Math.abs(w.y1 - w.y2) < 5 && Math.abs(w.y1 - k) < 320 && (w.openings || []).some((o) => { const x = w.x1 + Math.sign(w.x2 - w.x1) * o.pos; return o.type === "door" && x > r.bbox.x0 && x < r.bbox.x1; }));
   for (const r of rooms) {
     spejl = doer(r, r.bbox.y1) && !doer(r, r.bbox.y0) ? r.bbox.y0 + r.bbox.y1 : null;

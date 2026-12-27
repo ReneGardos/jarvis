@@ -5,6 +5,7 @@ import * as Y from "./cad-dyn.js";
 import { mountGreb } from "./cad-greb-ui.js";
 import { flere3d } from "./flere3d.js";
 import { CATALOG, symbolSVG } from "./cad-items.js";
+import * as OM from "./omraade-ui.js";
 
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const CSS = `
@@ -13,6 +14,8 @@ const CSS = `
 .cd-menu { position: absolute; left: 10px; top: 62px; z-index: 14; width: min(350px, calc(100% - 20px)); max-height: min(62vh, calc(100% - 150px)); display: none; flex-direction: column; border-radius: 16px; border: 1px solid rgba(255, 255, 255, .16); background: rgba(16, 21, 29, .97); box-shadow: 0 16px 44px rgba(0, 0, 0, .5); color: #e9eef5; font: 400 13.5px Inter, system-ui, sans-serif; overflow: hidden; }
 .cd-menu.on { display: flex; } .cd-menu header { padding: 10px 10px 8px; display: grid; gap: 6px; border-bottom: 1px solid rgba(255, 255, 255, .1); } .cd-menu header small { color: #9aa7b8; font-size: 12px; line-height: 1.35; }
 .cd-menu select { width: 100%; min-height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .2); background: #10151d; color: #e9eef5; font: 650 15px Inter, system-ui, sans-serif; }
+.cd-omr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .cd-omr .hel { grid-column: 1 / -1; min-height: 44px !important; }
+.cd-omr button { min-height: 52px; padding: 6px 8px; border-radius: 12px; border: 1px solid rgba(64, 224, 255, .6); background: rgba(64, 224, 255, .12); color: #e9eef5; font: 650 13px/1.25 Inter, system-ui, sans-serif; cursor: pointer; }
 .cd-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 8px; overflow-y: auto; overscroll-behavior: contain; }
 .cd-it { display: grid; justify-items: center; align-content: start; gap: 4px; min-height: 84px; padding: 6px 4px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .04); color: inherit; font: inherit; font-size: 11.5px; line-height: 1.2; text-align: center; cursor: grab; touch-action: pan-y !important; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .cd-it svg { width: 100%; height: 44px; pointer-events: none; } .cd-it .pal-sym { stroke: #cfd8e3; fill: none; } .cd-it small { color: #9aa7b8; font-size: 10.5px; } .cd-it.on { border-color: #40e0ff; background: rgba(64, 224, 255, .14); }
@@ -79,8 +82,9 @@ export function mountDrop(box, ctx) {
   if (fortryd) { fortryd.type = "button"; fortryd.textContent = "↶"; fortryd.setAttribute("aria-label", "Fortryd"); fortryd.onclick = () => { S.sel3d = S.selOp = S.selV = S.selRum = null; ctx.undo(); paint(); }; }
   const open = (on) => { menu.classList.toggle("on", on); btn.setAttribute("aria-expanded", String(on)); if (on) { fill(); ctx.aabnet?.(); } };
   const fill = () => { const g = M[S.kat] || M[0];
-    menu.innerHTML = `<header><select aria-label="Vælg slags">${M.map((x, i) => `<option value="${i}"${i === S.kat ? " selected" : ""}>${esc(x.navn)} (${x.ting.length})</option>`).join("")}</select><small>Træk et element ud på tegningen og slip det (med finger: hold et øjeblik, og træk så) – eller tryk på det, og tryk dér, hvor det skal stå.</small></header>
+    menu.innerHTML = `<header><div class="cd-omr"><button type="button" data-om="indret">Vælg et område, og fyld det ud</button><button type="button" data-om="rum">Lav et rum: træk cirka</button><button type="button" class="hel" data-om="hus">✦ Indret hele huset</button></div><select aria-label="Vælg slags">${M.map((x, i) => `<option value="${i}"${i === S.kat ? " selected" : ""}>${esc(x.navn)} (${x.ting.length})</option>`).join("")}</select><small>Træk et element ud på tegningen og slip det (med finger: hold et øjeblik, og træk så) – eller tryk på det, og tryk dér, hvor det skal stå.</small></header>
       <div class="cd-grid">${g.ting.map((t) => `<button type="button" class="cd-it${S.armed === t.type ? " on" : ""}" data-t="${t.type}">${thumb(t)}<span>${esc(t.navn)}</span><small>${maal(t)}</small></button>`).join("")}</div>`;
+    menu.querySelectorAll("[data-om]").forEach((b) => (b.onclick = () => { open(false); if (S.armed) disarm(); OM.start(() => S.roots.get(ctx.kind), b.dataset.om); }));
     menu.querySelector("select").onchange = (e) => { S.kat = +e.target.value; fill(); };
     menu.querySelectorAll(".cd-it").forEach((b) => { b.addEventListener("pointerdown", (e) => pick(e, b.dataset.t), sig);
       // Finger: lodret strøg ruller listen. Holder man et øjeblik først – eller trækker til siden – trækkes elementet ud i stedet.
@@ -192,10 +196,10 @@ export function attach3d(v, ctx) {
       (x, y, afbrudt) => { laast = false; if (afbrudt || !sidst) { v.proev(ctx.get()); return root.paint(); } const r = D.flytVaeg(ctx.get(), i, sidst); if (r.fejl) { ctx.toast("⚠️ " + r.fejl); return root.paint(); } if (!r.d) return root.paint(); S.selV = r.i; ctx.set(r.m); ctx.toast(`✓ ${r.tekst}${r.rum.length ? " " + r.rum.slice(0, 2).map((q) => `${q.navn}: ${m2(q.foer)} → ${m2(q.efter)}`).join(" · ") : ""}`); }); };
   const fingre = new Set(); for (const [n, f] of [["pointerdown", (e) => fingre.add(e.pointerId)], ["pointerup", (e) => fingre.delete(e.pointerId)], ["pointercancel", (e) => fingre.delete(e.pointerId)]]) addEventListener(n, f, { ...sig, capture: true }); const alleFingre = () => fingre.size;
   /** Hold 260 ms: start(e). Kort tryk: tryk(). Et strøg gør ingen af delene. */
-  const holdFoerst = (e, start, tryk) => { const x0 = e.clientX, y0 = e.clientY; let xy = e, ur = 0, bil = 0; const mv = (ev) => { if (ev.pointerId !== e.pointerId) return; xy = ev; if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) slip(); }, op = (ev) => { if (ev.pointerId !== e.pointerId) return; slip(); if (ev.type === "pointerup") tryk(); }, slip = () => { clearTimeout(ur); cancelAnimationFrame(bil); removeEventListener("pointermove", mv); removeEventListener("pointerup", op); removeEventListener("pointercancel", op); };
+  const holdFoerst = (e, start, tryk) => { const x0 = e.clientX, y0 = e.clientY; let xy = e, bil = 0; const mv = (ev) => { if (ev.pointerId !== e.pointerId) return; xy = ev; if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) slip(); }, op = (ev) => { if (ev.pointerId !== e.pointerId) return; slip(); if (ev.type === "pointerup") tryk(); }, slip = () => { cancelAnimationFrame(bil); removeEventListener("pointermove", mv); removeEventListener("pointerup", op); removeEventListener("pointercancel", op); };
       addEventListener("pointermove", mv); addEventListener("pointerup", op); addEventListener("pointercancel", op);
-      // Når tiden er gået, ventes der på næste billede: hakker telefonen, ligger et strøg i kø og når frem lige før det
-      ur = setTimeout(() => { bil = requestAnimationFrame(() => { slip(); if (alleFingre() > 1) return; v.stop?.(); try { navigator.vibrate?.(12); } catch {} start(xy); }); }, 260); };
+      // Tiden tælles i tegnede billeder, højst 65 ms for hvert. Hakker telefonen, ligger et strøg i kø imens, og så må uret ikke løbe fra det
+      let holdt = 0, sidst = performance.now(); const tik = () => { const nu = performance.now(); holdt += Math.min(65, nu - sidst); sidst = nu; if (holdt < 260) { bil = requestAnimationFrame(tik); return; } slip(); if (alleFingre() > 1) return; v.stop?.(); try { navigator.vibrate?.(12); } catch {} start(xy); }; bil = requestAnimationFrame(tik); };
   // Træk i et møbel, en dør, et vindue eller en indervæg. Et tryk vælger (Drej / Slet).
   cv.addEventListener("pointerdown", (e) => {
     if (e.omgTing || v.dobbelt?.(e) || S.armed || S.flere || v.busy() || laast || e.button > 0 || !e.isPrimary || !aim(e.clientX, e.clientY)) return; const o = itemAt(e.clientX, e.clientY);
@@ -219,3 +223,5 @@ export function attach3d(v, ctx) {
   v.signal.addEventListener("abort", () => { hud(null); root?.off(); });
   return { pointAt, itemAt, laast: () => laast, optaget: () => !!(S.armed || S.flere), paint: () => root?.paint(), fulgt: () => { if (!laast) root?.greb?.tegn(); } };
 }
+/** Til afprøvning: hvor på skærmen ligger et punkt i tegningen? */
+export const tilSkaerm = (kind, x, y) => S.roots.get(kind)?.ctx.skaerm(x, y);

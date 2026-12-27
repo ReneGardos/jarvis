@@ -42,7 +42,8 @@ import { indgang, braet, rende, rygning, plaeneblomster, tagsten, antalTuer, gra
 import { omgOf, udenTing, grundOf, iFlade } from "./omgivelser.js";
 import { bygOmgivelser, giStil, papir } from "./omgivelser-3d.js";
 import { mountMenu, mountTing } from "./omgivelser-ui.js";
-import { envFor, floorMat, furniture, grass, loev, medRelief, paving, rullesten, skyDome, tree, udeFlade, vinduerBag, wallMat, wood } from "./cad-3d-parts.js";
+import { BJAELKE_H, bjaelker, loftMat } from "./lofte.js";
+import { envFor, floorMat, furniture, grass, loev, medRelief, painted, paving, rullesten, skyDome, tree, udeFlade, vinduerBag, wallMat, wood } from "./cad-3d-parts.js";
 import * as FIN from "./finishes.js";
 import * as OBJ from "./objekt.js";
 import * as VR from "./vaegtype-ret.js";
@@ -1362,6 +1363,8 @@ async function aiEdit() {
   // "indret tagetagen", "sæt to tagvinduer i badet", "lav en kvist på værelse 1"
   if (cur.walls?.length) try { const L = await import("./loft.js"), op = L.loftFraTekst(instruction); if (op) { const r = op.op === "paa_tag" ? L.saetPaaTag(cur, op) : L.foreslaaLoft(cur); $("#cadPrompt").value = ""; if (r.m) { setModel(r.m); refresh(); if (op.op !== "paa_tag") { level = floorsOf(r.m); paintLevels(); editor?.load(levelView(r.m, curLevel())); } } return ($("#cadMsg").textContent = r.fejl || `✓ ${r.tekst}`); } } catch (e) { console.warn("loft", e); }
   if (cur.walls?.length) try { const Q = await import("./skraa-ord.js"), K = curLevel(), r = Q.skraaFraTekst(instruction, levelView(cur, K)); if (r) { $("#cadPrompt").value = ""; if (r.changed) { if (editor) { editor.apply(r.m, true); refresh(true); } else { setModel(K ? mergeLevel(cur, K, r.m) : r.m); refresh(); } } return ($("#cadMsg").textContent = r.tekst); } } catch (e) { console.warn("komponent-ord", e); }
+  // Hele opstillinger og rum: "indret hele huset i eg", "lav stuen om til U-sofa i petrol", "lav et bad på 2 x 3 m mod nordøst"
+  if (cur.walls?.length) try { const Q = await import("./omraade-ord.js"), K = curLevel(), r = Q.udfoerOmraade(instruction, levelView(cur, K)); if (r) { $("#cadPrompt").value = ""; if (r.changed) { if (editor) { editor.apply(r.m, true); refresh(true); } else { setModel(K ? mergeLevel(cur, K, r.m) : r.m); refresh(); } } return ($("#cadMsg").textContent = r.tekst); } } catch (e) { console.warn("omraade-ord", e); }
   // Komponenter med valgbare mål: "sæt et skab på 120 cm med 3 låger ind i entréen", "gør reolen 80 cm bred", "alle skabe skal være i eg"
   if (cur.walls?.length) try { const Q = await import("./komponent-ord.js"), K = curLevel(), r = Q.udfoerKomponent(instruction, levelView(cur, K)); if (r) { $("#cadPrompt").value = ""; if (r.changed) { if (editor) { editor.apply(r.m, true); refresh(true); } else { setModel(K ? mergeLevel(cur, K, r.m) : r.m); refresh(); } } return ($("#cadMsg").textContent = r.tekst); } } catch (e) { console.warn("komponent-ord", e); }
   try {   // tydelige ændringer (dansk eller engelsk) udføres uden AI
@@ -2064,8 +2067,12 @@ function build3d(THREE, host, m, quick) {
   // Loft (kun synligt når du går rundt indenfor)
   const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.d), mat(0xf7f6f2, { roughness: 1, emissive: 0xf7f3ea, emissiveIntensity: 0.12 }));
   ceiling.rotation.x = Math.PI / 2; ceiling.position.set(cx, Hf - 5, cz); if (floorsOf(m) > 1) ceiling.material.visible = false;   // dækket er loftet, og der skal være hul ved trappen
-   ceiling.visible = false; scene.add(ceiling);
-  try { const L = loftDele(THREE, RUM, Hf - 5, mat); ceiling.updateMatrix(); L.applyMatrix4(ceiling.matrix.clone().invert()); ceiling.add(L); } catch (e) { console.warn("loft:", e); }   // følger loftet: ses kun indefra
+  ceiling.visible = false; scene.add(ceiling);
+  try { const L = loftDele(THREE, RUM, Hf - 5, mat, (r) => { const q = FIN.finishOf(m, r.navn).L; return q?.fald ? q.fald + 4 : 0; }); ceiling.updateMatrix(); L.applyMatrix4(ceiling.matrix.clone().invert()); ceiling.add(L); } catch (e) { console.warn("loft:", e); }   // følger loftet: ses kun indefra
+  // Rummenes egne lofter: Troldtekt, lameller, brædder og bjælker (lofte.js). De hænger under det hvide loft og vises sammen med det
+  try { for (const r of FIN.numbered(detectRooms(m, 100))) { const L = FIN.finishOf(m, r.name).L; if (L.art === "plan") continue; const lm = loftMat(THREE, L, { painted, floorMat }), y = Hf - 8 - (L.fald || 0), saet = (o) => { o.receiveShadow = true; o.userData.rum = r.name; scene.add(o); ceiling.attach(o); };
+    if (r.poly) { const o = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(forskyd(r.poly, 10).map((p) => new THREE.Vector2(p[0], p[1])))), lm); o.rotation.x = -Math.PI / 2; o.position.y = y; saet(o); continue; }
+    for (const q of r.rects?.length ? r.rects : [r.bbox]) { const o = new THREE.Mesh(new THREE.PlaneGeometry(q.x1 - q.x0 + 20, q.y1 - q.y0 + 20), lm); o.rotation.x = Math.PI / 2; o.position.set((q.x0 + q.x1) / 2, y, -(q.y0 + q.y1) / 2); saet(o); if (L.art === "bjaelker") for (const j of bjaelker(q)) { const k = new THREE.Mesh(new THREE.BoxGeometry(j.x1 - j.x0, BJAELKE_H, j.y1 - j.y0), mat(L.farve2, { roughness: 0.75 })); k.position.set((j.x0 + j.x1) / 2, y - BJAELKE_H / 2, -(j.y0 + j.y1) / 2); saet(k); } } } } catch (e) { console.warn("lofter", e); }
   const inner = inner0 = new THREE.AmbientLight(0xfff4e6, 0); scene.add(inner);   // lys indenfor, når man går rundt
   let tagVar = null; const lens = (inside) => { if (inside !== !!tagVar) { if (inside) { tagVar = roofParts.map((o) => o.visible); roofParts.forEach((o) => (o.visible = false)); } else { roofParts.forEach((o, i) => (o.visible = tagVar[i])); tagVar = null; } ceiling.castShadow = inside; }   // indenfor skærmer loftet for solen, og udhænget over en vinkel stikker ikke ind i rummet
     glassM.opacity = inside ? 0.12 : glassM.userData.o ?? glassM.opacity; inner.intensity = inside ? 1.9 : 0; cam.fov = inside ? 66 : FOV; cam.updateProjectionMatrix(); };
@@ -2130,7 +2137,7 @@ function build3d(THREE, host, m, quick) {
   // Træk og slip i 3D: sæt møbler, døre og vinduer ind fra menuen, og flyt møbler ved at trække i dem (cad-drop-ui.js)
   let traek = null;
   try { if (!curLevel()) traek = attach3d({ THREE, cv, cam, scene, box: $("#v3dWrap"), itemObjs, wallObjs, lavMoebel, render, proev: (n) => view3d?.moebler(n), busy: () => measuring || walk || !!omgS.type, dobbelt: (e) => kamera.dobbelt(e), stop: () => { stop(); kamera.stop(); }, sePaaGulvet: () => { if (!walk && el < 1.1) flyTo({ el: 1.2 }); }, signal: off.signal, overtag: () => kamera.overtag() },
-    { get: getModel, set: (n) => { if (editor?.apply(n)) { clearTimeout(slowTimer); draw3d(getModel()); } }, toast, undo: () => { editor.undo(); clearTimeout(slowTimer); draw3d(getModel()); }, canUndo: () => !!editor?.canUndo() }); } catch (e) { console.warn("træk og slip i 3D", e); }
+    { get: getModel, set: (n) => { if (editor?.apply(n)) { clearTimeout(slowTimer); draw3d(getModel()); } }, toast, undo: (stille) => { editor.undo(); if (stille) return; clearTimeout(slowTimer); draw3d(getModel()); }, canUndo: () => !!editor?.canUndo() }); } catch (e) { console.warn("træk og slip i 3D", e); }
   fulgt = traek?.fulgt || null;
   cv.addEventListener("click", (e) => {
     if (!measuring || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
