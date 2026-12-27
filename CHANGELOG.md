@@ -1,11 +1,20 @@
 # Changelog
 
-## App v494 – Beskeder man kan læse, og en ny side til opgaver
+## App v495 – Beskeder man kan læse, og en ny side til opgaver
 - **Notifikationer på dansk:** ingen koder, værktøjsnavne eller stjerner. Beskeden begynder med det vigtigste og siger, hvilken agent der venter på dig.
 - **Én besked i stedet for to:** når en agent venter på dit ja, får du kun beskeden om det.
 - **Tryk på beskeden** åbner den rigtige side, også når appen allerede er åben.
 - **Opgaver:** det, der venter på dit ja, står øverst med Godkend og Afvis. Ny opgave har hurtige valg til frist og prioritet, og felterne overlapper ikke længere på telefonen.
 - **Færre godkendelser:** agenterne gentager ikke længere deres svar på tavlen, hvor det i forvejen bliver lagt.
+
+## App v494 – Health & Performance
+- **Eget modul** øverst under Mere og i sidemenuen: overblik, mad, træning, krop og viden.
+- **Mad:** kaloriebehov efter dagens træning og arbejde, ugeplan med opskrifter i gram, dagbog, stregkode, foto (skøn, du retter), egne opskrifter, budget og indkøbsliste.
+- **Træning:** program efter mål, dage, tid, udstyr og skader, 59 øvelser med figur, live pas med pauseur, rekorder og forslag til næste vægt.
+- **Krop:** vægt, mål, billeder (kun på enheden), søvn, restitution som skøn og dine egne sammenhænge.
+- **Viden:** kosttilskud med evidens og kilder, tjek af overlap og doser, og forskning fra PubMed med vurdering af hvert studie. Kan holde øje hver dag og lave rapport hver uge.
+- **I chatten:** "lav en kostplan", "jeg vejer 70 kg", "analyser min træning", "jeg har kun 30 minutter" virker uden AI.
+- **Sikkerhed:** data krypteres på serveren, nye planer kræver dit ja, og modulet viser ingen tal ved spiseforstyrrelse, graviditet eller alder under 18.
 
 ## App v493 – Tegning: én møbelvælger, og plads på alle skærme
 - **＋ og Møbler er nu det samme:** "Møbler" i værktøjerne åbnede en gammel, kort liste. Nu åbner den samme vælger som ＋: søgning, alle kategorier, "Indret hele huset", "Fyld et område", "Lav et rum" og dine egne komponenter.

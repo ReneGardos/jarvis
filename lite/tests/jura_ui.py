@@ -88,14 +88,14 @@ async def run(browser, name, viewport, mobile):
                 raise
 
     async def send(text):
-        for attempt in range(4):                 # skrivefeltet kan blive udskiftet under opstarten: send igen, hvis beskeden ikke kom med
+        for attempt in range(5):                 # skrivefeltet kan blive udskiftet, mens vi skriver – send kun igen, hvis beskeden ikke er i samtalen
             try:
                 await page.fill("#input", text, timeout=5000)
                 await page.evaluate("document.querySelector('#composer').requestSubmit()")
-                await page.wait_for_function("(t) => document.querySelector('#chat')?.innerText.includes(t)", arg=text, timeout=5000)
+                await page.wait_for_function("(t) => document.querySelector('#chat')?.innerText.includes(t)", arg=text, timeout=4000)
                 return
             except Exception:
-                if attempt == 3:
+                if attempt == 4:
                     raise
                 await page.wait_for_timeout(500)
 

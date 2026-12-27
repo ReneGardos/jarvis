@@ -87,6 +87,17 @@ async def run_for_user(uid: int, now: datetime) -> dict:
                 prefs["pushed_teknik"] = list(already)[-MAX_PUSHED:]
             except Exception as e:  # noqa: BLE001 – må ikke stoppe de andre påmindelser
                 log.info("Teknik-påmindelser sprunget over for bruger %s: %s", uid, e)
+        # Health & Performance: højst én påmindelse ad gangen, samme emne højst hver uge, og uden detaljer på låseskærmen (sundhed/coach.py)
+        try:
+            from app.sundhed import service as sundhed
+            r = await sundhed.reminder(db, now, prefs)
+            if r:
+                await webpush.send_to_user(db, r["title"], r["body"], "/jarvis/#sundhed", tag=f"sundhed-{r['key']}")
+                sp = dict(prefs.get("sundhed") or {})
+                prefs["sundhed"] = {**sp, "sendt": {**(sp.get("sendt") or {}), r["key"]: now.astimezone(ZoneInfo(get_settings().timezone)).date().isoformat()}}
+                out["reminders"] += 1
+        except Exception as e:  # noqa: BLE001 – må ikke stoppe de andre påmindelser
+            log.info("Sundhed sprunget over for bruger %s: %s", uid, type(e).__name__)
         # Kursalarmer fra Trader – også når appen er lukket (dagskurser: alarmen kommer, når dagens lukkekurs er kendt)
         alerts = [x for x in docs.get("alerts", []) if isinstance(x, dict) and not x.get("ramt")]
         if alerts and prefs.get("push_alerts", True) and not quiet:
