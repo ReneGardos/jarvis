@@ -94,3 +94,6 @@ self.addEventListener("notificationclick", (e) => {
 // Huset i Tegning: billeder, udearealer, ingeniør og analyse. Egen liste, så samtidige ændringer ikke rammer den samme linje.
 const SHELL_HUS = ["foto-detaljer.js", "foto-stil.js", "foto-rum.js", "vinduer.js", "udeareal.js", "ingenioer.js", "ingenioer-ui.js", "find-bedste.js"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL_HUS))));
+// Health & Performance. Egen liste, så samtidige ændringer ikke rammer den samme linje.
+const SHELL_SUNDHED = ["sundhed-regn.js", "sundhed-mad.js", "sundhed-opskrifter.js", "sundhed-kostplan.js", "sundhed-oevelser.js", "sundhed-program.js", "sundhed-tilskud.js", "sundhed-data.js", "sundhed-vil.js", "sundhed-chat.js", "sundhed-dele.js", "sundhed-ui.js", "sundhed-ui2.js", "sundhed.css"];
+self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL_SUNDHED))));

@@ -373,6 +373,11 @@ async def tick(budget_s: float = 75.0, max_automations: int = 20) -> dict:
                 out["company"] = await company_wake()       # agenterne vågner selv af signaler (proaktivt)
             except Exception as e:  # noqa: BLE001
                 out["company"] = f"fejl: {type(e).__name__}"
+            try:   # Health & Performance: nye studier om brugerens emner én gang om dagen, rapport hver uge og hver måned
+                from app.sundhed.service import run_all as sundhed_run
+                out["sundhed"] = await sundhed_run()
+            except Exception as e:  # noqa: BLE001
+                out["sundhed"] = f"fejl: {type(e).__name__}"
             try:   # Intelligence Engine: slet rapporter/kilder, hvis opbevaringstid er udløbet (alle brugere)
                 from sqlalchemy import delete as _del
 

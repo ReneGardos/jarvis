@@ -4,6 +4,15 @@
 - **Økonomi live:** vælg projekt øverst (det bliver også det aktive projekt i chatten), og skift mellem Forsigtig, Forventet og Optimistisk med forretningsmotorens egne scenarier.
 - **Sammenlign projekter:** projekterne med budget står side om side med point fra kvalitetskontrollen, hvornår de giver overskud, hvor mange penge der mangler, og kassen efter 3 år. Det bedste tal i hver kolonne er markeret, og Jarvis siger, hvilket projekt der står stærkest. Tryk på et navn for at åbne projektets cockpit, eller spørg krigsrummet, hvilket I skal satse på.
 
+## Health & Performance – nyt modul under Mere (kommer med næste version)
+- **Eget modul** øverst under Mere og i sidemenuen: overblik, mad, træning, krop og viden.
+- **Mad:** kaloriebehov efter dagens træning og arbejde, ugeplan med opskrifter i gram, dagbog, stregkode, foto (skøn, du retter), egne opskrifter, budget og indkøbsliste.
+- **Træning:** program efter mål, dage, tid, udstyr og skader, 59 øvelser med figur, live pas med pauseur, rekorder og forslag til næste vægt.
+- **Krop:** vægt, mål, billeder (kun på enheden), søvn, restitution som skøn og dine egne sammenhænge.
+- **Viden:** kosttilskud med evidens og kilder, tjek af overlap og doser, og forskning fra PubMed med vurdering af hvert studie. Kan holde øje hver dag og lave rapport hver uge.
+- **I chatten:** "lav en kostplan", "jeg vejer 70 kg", "analyser min træning", "jeg har kun 30 minutter" virker uden AI.
+- **Sikkerhed:** data krypteres på serveren, nye planer kræver dit ja, og modulet viser ingen tal ved spiseforstyrrelse, graviditet eller alder under 18.
+
 ## App v486 – Navigatoren: tilbage, frem og "Gå til" i Jarvis Labs og alle universer
 - **Tilbage og frem:** pile øverst går den vej, du selv kom: projekt, side, del, beregner og univers. Telefonens egen tilbage-knap og strøg fra kanten gør det samme.
 - **Du lander, hvor du slap:** den valgte del, kameraet i 3D og hvor langt du havde rullet, huskes.
