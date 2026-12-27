@@ -270,3 +270,23 @@ test("overblik: frister, nyt fra andre og en plantegning uden fremmed kode", () 
   assert.equal(Find.miniPlan({ walls: [{ x1: "<script>", y1: 0, x2: 1, y2: 1 }] }), ""); assert.match(Find.miniPlan({ walls: [{ x1: 0, y1: 0, x2: 9, y2: 9 }] }), /^<svg/);
   assert.deepEqual(projektOrd("Find kontrakten i projektet", { folders: [f, { id: "x", name: "Andet" }], her: "f" }).goer, "find"); assert.equal(projektOrd("Ryd op i projektet", { folders: [f], her: "f" }).goer, "ryd");
 });
+import * as V from "../projekt-viden.js";
+test("viden: beløb, frister og kontakter findes – men ikke tilfældige tal", () => {
+  const nu = Date.parse("2026-12-27T10:00:00");
+  assert.equal(V.beloebI("Materialer 12.000 kr.\nI alt ekskl. moms 70.400 kr.\nI alt inkl. moms: 88.000,00 kr.").kr, 88000); assert.equal(V.beloebI("Total 1 234 567 kr.").kr, 1234567); assert.equal(V.beloebI("At betale kr. 4.375,50").kr, 4375.5);
+  for (const x of ["CVR 12345678", "Huset er 140 m2 i alt 3 etager", "Pris 500 kr.", "total 12"]) assert.equal(V.beloebI(x), null, x);
+  assert.deepEqual(V.fristerI("Overtagelse den 1. marts 2027. Udskrevet 27-12-2026.\nTilbuddet er gyldigt til 15/1-2027.\nBetales senest 2027-02-01", nu), [{ dato: "2027-03-01", hvad: "Overtagelse" }, { dato: "2027-01-15", hvad: "Svar på" }, { dato: "2027-02-01", hvad: "Betal" }]);
+  assert.deepEqual(V.fristerI("Frist 31.02.2027. Frist 1.1.2020. Født 1. maj 2027", nu), []);
+  assert.deepEqual(V.kontakterI("Ring til Bo, tlf. 20 30 40 50, bo@toemrer.dk. CVR 10203040"), { mails: ["bo@toemrer.dk"], tlf: ["20304050"] });
+});
+test("viden: forslag gentages ikke, når de er lagt i eller afvist", () => {
+  const { s, f } = rum(), nu = Date.parse("2026-12-27T10:00:00"); s.knowledge[0].text = "Samlet pris 88.000 kr. inkl. moms. Tilbuddet gælder til 15. januar 2027.";
+  const L = V.fund(s, f, nu); assert.deepEqual(L.map((x) => [x.slags, x.beloeb || x.dato]), [["opgave", "2027-01-15"], ["budget", 88000]]);
+  f.budget.push({ id: "x", tekst: "Tømrer", beloeb: 88000 }); f.nejfund = [L[0].id]; assert.deepEqual(V.fund(s, f, nu), []);
+});
+test("rækkefølge: gemmes, deles og overlever fremmed data; overblikket tåler et skævt svar", () => {
+  const f = {}; assert.ok(V.saetRaekke(f, ["a", "b", "c"], ["c"], "a", false)); assert.deepEqual(V.ordnet(f, ["ny", "a", "b", "c"], (x) => x), ["ny", "c", "a", "b"]); assert.equal(V.saetRaekke(f, ["a"], ["b"], "findes-ikke", true), false);
+  const d = D.ind("info", "info", { name: "x", raekke: { "fil:1": 2, "fil:2": "<b>", __proto__: 1 } }); assert.deepEqual(d.raekke, { "fil:1": 2 }); assert.ok(!("raekke" in D.ind("info", "info", { name: "x" })));
+  assert.equal(V.laesOverblik("nej"), null); assert.deepEqual(V.laesOverblik('```json\n{"status":"Godt","mangler":["a",3],"naeste":"x"}\n```'), { status: "Godt", mangler: ["a"], naeste: [] });
+  assert.equal(projektOrd("Giv mig et overblik over projektet", { folders: [{ id: "f", name: "Hus" }], her: "f" }).goer, "overblik"); assert.equal(projektOrd("Giv mig et overblik over markedet", { folders: [{ id: "f", name: "Hus" }], her: "f" }), null);
+});

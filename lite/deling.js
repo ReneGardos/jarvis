@@ -41,6 +41,7 @@ export function ind(k, id, d) {
   if (k === "info") { const L = (v) => (Array.isArray(v) ? v : []), mp = L(d.mapper).filter((m) => OKID.test(m?.id) && m.navn).slice(0, 100).map((m) => ({ id: m.id, navn: sikker(tekst(m.navn, 60)), ...(OKID.test(m.over || "") ? { over: m.over } : {}) }));
     return { ...vaelg(rens(d), ["type", "color"]), name: tekst(d.name, 60), instructions: tekst(d.instructions, 20000), mapper: mp,
       plads: Object.fromEntries(Object.entries(d.plads && typeof d.plads === "object" ? d.plads : {}).filter(([a, b]) => a.length <= 120 && a !== "__proto__" && OKID.test(b)).slice(0, 3000).map(([a, b]) => [sikker(a), b])),
+      ...(d.raekke && typeof d.raekke === "object" && Object.keys(d.raekke).length ? { raekke: Object.fromEntries(Object.entries(d.raekke).filter(([a, b]) => a.length <= 120 && a !== "__proto__" && Number.isInteger(b)).slice(0, 3000).map(([a, b]) => [sikker(a), b])) } : {}),
       budget: L(d.budget).filter((b) => OKID.test(b?.id) && b.tekst).slice(0, 500).map((b) => ({ id: b.id, tekst: sikker(tekst(b.tekst, 120)), beloeb: Number.isFinite(+b.beloeb) ? +b.beloeb : 0, betalt: b.betalt === true })) }; }
   if (k === "opgave") return { ...rens(vaelg(d, ["due", "priority", "createdAt"])), title: tekst(d.title, 200), done: d.done === true };
   if (k === "fil") return { ...rens(vaelg(d, ["fil", "size", "createdAt"])), title: tekst(d.title, 200), text: tekst(d.text, 40000), source: tekst(d.source || d.title, 200) };
@@ -119,7 +120,7 @@ export function modtag(s, f, row, { side = "", nyId, roert = new Set(), nyt = []
   gemRk(); c.her[key] = 1; nyt.push(row);
   if (k === "info") {            // mine rettelser bliver, og de andres nye mapper, placeringer og budgetlinjer lægges til
     const saml = (min = [], deres = []) => [...min, ...deres.filter((x) => !min.some((y) => y.id === x.id))];
-    Object.assign(f, { instructions: flet(f.instructions, data.instructions), mapper: saml(f.mapper, data.mapper), budget: saml(f.budget, data.budget), plads: { ...data.plads, ...(f.plads || {}) } }); roert.add("folders"); return; }
+    Object.assign(f, { instructions: flet(f.instructions, data.instructions), mapper: saml(f.mapper, data.mapper), budget: saml(f.budget, data.budget), plads: { ...data.plads, ...(f.plads || {}) }, ...(data.raekke || f.raekke ? { raekke: { ...data.raekke, ...(f.raekke || {}) } } : {}) }); roert.add("folders"); return; }
   if (SLAGS[k].laes) return;                                                             // tilbud og fakturaer rettes kun i firmaet
   if (SLAGS[k].mappe) return;                                                            // en opgave eller fil: min udgave sendes bagefter
   const S = SLAGS[k], kopi = S.omdoeb({ ...structuredClone(T), id: nyId() }, `${S.titel(T)} (min udgave)`);

@@ -38,6 +38,12 @@
 - `projekt-find.js` (ingen AI, ingen DOM): `soeg` leder i navne, indhold, opgaver, budget, noter og samtaler. `foreslaa` finder mappen, en løs ting hører til i. `overblik` viser frister og nyt fra de andre siden sidste besøg. Intet flyttes uden et tryk, og det kan fortrydes.
 - `projekt-traek.js`: mus trækker med det samme, finger og pen efter et kort hold, så siden stadig kan rulle. Mapperne ligger i en bakke nederst, mens man trækker. Mappe-menuen (tre prikker) gør det samme for tastatur og skærmlæser.
 
+## Det, Jarvis selv finder
+- `projekt-viden.js`: `fund` læser filernes tekst med faste regler (ingen AI) og foreslår et samlet beløb til budgettet og frister som opgaver. Kun beløb og datoer med et ord foran, der forklarer dem ("i alt", "gyldig til"). Intet lægges i, før man trykker, det kan fortrydes, og et nej huskes i `f.nejfund`. `kontakter` samler telefonnumre og mails.
+- Overblikket skrives af AI'en, når man beder om det, og ligger i `f.overblik`. Det og `f.nejfund` deles ikke med de andre. Svaret vises altid som ren tekst.
+- Rækkefølgen, man trækker tingene i, ligger i `f.raekke` og deles med projektet.
+- Filer vises i projektet: billeder og PDF side for side (`pdfSider` i `docread.js`).
+
 ## Tale og chat
 `lite/projekt-ord.js` (ren funktion) forstår sætningerne, `udfoer` i `lite/projekt-ui.js` gør det. AI'ens værktøj `project` går samme vej og kræver altid et tryk.
 

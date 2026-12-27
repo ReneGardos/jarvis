@@ -82,7 +82,7 @@ export function overblik(s, f, { siden = 0, mig = 0, nu = Date.now(), navn = () 
 export function spoergsmaal(s, f) {
   const T = P.indhold(s, f), aabne = T.filter((t) => t.k === "opgave" && !t.data?.done).length, laes = T.find((t) => t.k !== "opgave" && tekstAf(t).length > 200), ud = [];
   if (!T.length && !f.instructions && !P.budget(f).linjer.length) return [];
-  ud.push(aabne ? "Hvad er det næste, vi skal gøre?" : "Hvad mangler vi?"); if (P.budget(f).linjer.length) ud.push("Hvordan ser økonomien ud?"); if (laes) ud.push(`Hvad er det vigtigste i ${laes.titel}?`); if (T.length > 5) ud.push("Giv mig et kort overblik"); return ud.slice(0, 4);
+  ud.push(aabne ? "Hvad er det næste, vi skal gøre?" : "Hvad mangler vi?"); if (P.budget(f).linjer.length) ud.push("Hvordan ser økonomien ud?"); if (laes) ud.push(`Hvad er det vigtigste i ${laes.titel}?`); return ud.slice(0, 4);
 }
 /** En lille plantegning som SVG, så en tegning kan kendes på listen. Kun tal kommer ind i billedet. */
 export function miniPlan(m) {
