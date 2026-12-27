@@ -43,7 +43,7 @@ async function previewFetch(p) {
   return new Response(await r.arrayBuffer(), { headers: { "content-type": type, "cache-control": "no-store" } });
 }
 // Indretning: egen liste langt fra CACHE, så samtidige ændringer ikke støder sammen.
-const SHELL_INDRET = ["forslag.js", "tanke.js", "indret-ui.js", "siddemoebler.js", "moebler-nordisk.js", "lofte.js", "omraade.js", "opstillinger-nordisk.js", "indret-auto.js", "del-rum.js", "omraade-rum.js", "omraade-ui.js"];
+const SHELL_INDRET = ["indret-ui.js", "siddemoebler.js", "moebler-nordisk.js", "lofte.js", "omraade.js", "opstillinger-nordisk.js", "indret-auto.js", "del-rum.js", "omraade-rum.js", "omraade-ui.js"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL_INDRET))));
 
 async function shellFetch(e) {
