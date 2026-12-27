@@ -7601,3 +7601,5 @@ details.bk-case.bk-tab { opacity: .92; }
 .rg-l { display: flex; flex-wrap: wrap; gap: 0 18px; } .rg-l a { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; }
 .rg-ask { display: flex; gap: 8px; margin: 4px 0 10px; } .rg-ask input { flex: 1; min-width: 0; } .rg-ask .btn, .rg-p > .btn { min-height: 44px; }
 .rg-h { font-size: 14px; } ol.rg-t { gap: 6px; } .vejet { margin-top: 12px; }
+.ie-puter { font-size: 12.5px; margin: 8px 0 2px; line-height: 1.45; }
+.ie-puter .btn { margin-left: 4px; }
