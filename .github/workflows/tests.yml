@@ -94,6 +94,8 @@ jobs:
         run: python lite/tests/indret_ui.py
       - name: Tegning – møbellag, forslag A/B og møbelkatalog
         run: python lite/tests/moebel_ui.py
+      - name: Tegning – møbelvælgeren på alle skærme (telefon, på tværs, iPad, computer)
+        run: python lite/tests/vaelger_ui.py
       - name: Stilarter og møbelsamling – søg i Indsæt, find en stil, bland selv (telefon + computer)
         run: python lite/tests/stilarter_ui.py
       - name: Jarvis tænker med – ønske, karakter, gør det bedre, byt og forslag (telefon + computer)

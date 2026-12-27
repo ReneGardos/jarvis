@@ -21,7 +21,7 @@ import { heatLoss, applyBuild, buildSummary, CONSTRUCTIONS, detailSectionSVG, la
 import { detectRooms, facadeProSVG, sheetSVG, skelDistances } from "./cad-plan.js";
 import { CATALOG as ITEMS } from "./cad-items.js";
 import * as MLAGF from "./moebel-lag.js";
-import { mountDrop, attach3d, planHud, planTegnet, goerKlar } from "./cad-drop-ui.js";
+import { mountDrop, attach3d, planHud, planTegnet, goerKlar, aabnMenu } from "./cad-drop-ui.js";
 import { dropMenu } from "./cad-drop.js";
 import { modernScore } from "./plan-improve.js";
 import { mountNav } from "./cad-nav.js";
@@ -458,10 +458,10 @@ export function renderDrawing(host) {
     } catch (err) { toast("⚠️ " + err.message); }
   });
   // Planen viser én etage ad gangen; rettelser på en øvre etage gemmes i dens egen plan
-  editor = mountPlanEditor($("#planEditor"), { get: () => levelView(getModel(), curLevel()), set: (m) => { const k = curLevel(); setModel(k ? mergeLevel(getModel(), k, m) : m); refresh(true); }, onDrag: planHud, onDraw: planTegnet, sections: () => planSections(getModel()), onAdresse: () => fraAdresse() });
+  editor = mountPlanEditor($("#planEditor"), { get: () => levelView(getModel(), curLevel()), set: (m) => { const k = curLevel(); setModel(k ? mergeLevel(getModel(), k, m) : m); refresh(true); }, onDrag: planHud, onDraw: planTegnet, sections: () => planSections(getModel()), onAdresse: () => fraAdresse(), onMoebler: () => aabnMenu("plan") });
   // Træk og slip i Plan: samme menu som i 3D
   try { const lvlSet = (n) => editor.apply(n);
-    mountDrop($("#planEditor"), { kind: "plan", get: () => levelView(getModel(), curLevel()), set: lvlSet, toast, pointAt: (x, y) => editor.pointAt(x, y), surface: editor.surface, skaerm: (x, y) => editor.screenAt(x, y), vis: (f) => editor.preview(f?.m || null), undo: () => editor.undo(), proev: (m) => editor.preview(m), laeg: (m, tekst, r) => { if (editor.apply(m, true)) { if (r?.i != null && r.d) editor.select({ wall: r.i }); if (r?.sat) { const k = r.sat.ka; editor.select(k[0] === "w" ? { wall: +k.slice(1) } : k[0] === "o" ? { open: { i: +k.slice(1).split(":")[0], j: +k.split(":")[1] } } : { item: k.slice(2) }); editor.sat(r.sat); } if (tekst) toast(tekst); } }, placed: (id) => setTimeout(() => editor?.selectItem?.(id), 60) }); } catch (e) { console.warn("træk og slip i Plan", e); }
+    mountDrop($("#planEditor"), { kind: "plan", egne: () => editor.vaerktoej("komp"), loft: () => editor.moeblerLoft(), get: () => levelView(getModel(), curLevel()), set: lvlSet, toast, pointAt: (x, y) => editor.pointAt(x, y), surface: editor.surface, skaerm: (x, y) => editor.screenAt(x, y), vis: (f) => editor.preview(f?.m || null), undo: () => editor.undo(), proev: (m) => editor.preview(m), laeg: (m, tekst, r) => { if (editor.apply(m, true)) { if (r?.i != null && r.d) editor.select({ wall: r.i }); if (r?.sat) { const k = r.sat.ka; editor.select(k[0] === "w" ? { wall: +k.slice(1) } : k[0] === "o" ? { open: { i: +k.slice(1).split(":")[0], j: +k.split(":")[1] } } : { item: k.slice(2) }); editor.sat(r.sat); } if (tekst) toast(tekst); } }, placed: (id) => setTimeout(() => editor?.selectItem?.(id), 60) }); } catch (e) { console.warn("træk og slip i Plan", e); }
   paintLevels();
   setPane(pane, true);
   // Navigation: søgefelt, oversigter og bjælke (cad-nav.js)

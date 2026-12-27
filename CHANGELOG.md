@@ -19,6 +19,14 @@
 - **Kommentarer** på filer, tegninger og opgaver, så alle i projektet kan skrive om den samme ting.
 - **Telefon:** en linje øverst hopper direkte til indhold, opgaver, budget, samtaler og noter.
 
+## Tegning – én møbelvælger, og plads på alle skærme
+- **＋ og Møbler er nu det samme:** "Møbler" i værktøjerne åbnede en gammel, kort liste. Nu åbner den samme vælger som ＋: søgning, alle kategorier, "Indret hele huset", "Fyld et område", "Lav et rum" og dine egne komponenter.
+- **Plads til listen:** på telefon er vælgeren et ark i næsten hele skærmens højde, og på tværs ligger den i siden. Før kunne man på en lille telefon slet ikke se møblerne.
+- **Hurtigere:** kategorierne er knapper, man skubber til side, og det, du sidst brugte, ligger først.
+- **Drej og Sæt flere:** drej møblet, før det sættes, og sæt flere af samme slags uden at åbne menuen igen.
+- **Telefon på tværs:** ＋ lå oven på værktøjerne. Nu ligger den i hjørnet, og huset vises omtrent dobbelt så stort.
+- **iPad:** 3D-billedet i hjørnet dækkede krydset på forslagene. Det gør det ikke mere.
+
 ## App v480 – Universer: holografiske arbejdsflader til alt – Jura, tjek og penge, Beregnere, alle områder og dine egne
 - **Universer øverst i Mere:** Hjælp og tjek og Investering er samlet i *Jura, tjek og penge*, og alle beregnere i *Beregnere*. Hvert område i Mere har også **◎ Univers**, så det kan åbnes som en arbejdsflade.
 - **Beregnerne regner inde i universet:** tryk på en beregner med ⚡, så åbner den som et vindue på fladen. På computer og iPad kan vinduet trækkes rundt. 📌 Fastgør lægger beregneren fast på fladen, hvor den regner live. Resultaterne samles i feltet *Mine beregninger*, hvor du kan spørge Jarvis om dem.

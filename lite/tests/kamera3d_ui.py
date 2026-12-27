@@ -60,7 +60,7 @@ async def run(b, navn, w, h):
     c = await dobbelt(mx, my); assert c["dist"] < hele * 0.6, (navn, "tættere på", c["dist"])
     await dobbelt(mx, my); await ev("document.querySelector('.v3d-laymenu [data-v=roof][aria-pressed=true]')?.click()"); await ev("import('./cad-ui.js').then(m => m.v3d().action('top'))"); await page.wait_for_timeout(900); await ro()
     # Et strøg, der starter på sofaen, drejer kameraet. Sofaen bliver stående
-    g = await pos(4700, -2300); await page.touchscreen.tap(*g); await page.wait_for_timeout(500)   # et tryk på græsset: intet er valgt
+    frit = [g for g in [await pos(4700, y) for y in (-2300, -1200, 9700, 10800)] if await ev("([x, y]) => document.elementFromPoint(x, y)?.tagName === 'CANVAS'", list(g))]; assert frit, (navn, "intet frit græs"); await page.touchscreen.tap(*frit[0]); await page.wait_for_timeout(500)   # et tryk på græsset: intet er valgt
     s0 = await sted(); p = await pos(7000, 2500, 400); a = await kam(); c = await ryk("over sofa", (p[0], p[1], p[0] - 90, p[1]), hvil=150); assert await sted() == s0 and abs(c["az"] - a["az"]) > 0.2, (navn, "sofaen blev flyttet", s0, await sted(), a["az"], c["az"])
     # Også når billederne hakker: strøget når først frem, efter at tiden for et hold er gået på uret
     await ev("import('./cad-ui.js').then(m => m.v3d().action('top'))"); await page.wait_for_timeout(900); await ro(); p = await pos(7000, 2500, 400)
