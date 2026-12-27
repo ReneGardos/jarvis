@@ -1,6 +1,6 @@
 # Changelog
 
-## App v492 – Health & Performance
+## App v493 – Health & Performance
 - **Eget modul** øverst under Mere og i sidemenuen: overblik, mad, træning, krop og viden.
 - **Mad:** kaloriebehov efter dagens træning og arbejde, ugeplan med opskrifter i gram, dagbog, stregkode, foto (skøn, du retter), egne opskrifter, budget og indkøbsliste.
 - **Træning:** program efter mål, dage, tid, udstyr og skader, 59 øvelser med figur, live pas med pauseur, rekorder og forslag til næste vægt.
