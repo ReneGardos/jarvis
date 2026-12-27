@@ -6,7 +6,7 @@ import { EMNER, domFra, tidligerePrompt, tidligereValg, bedsteUdsagn, emnerI, he
 const ids = (t, o) => vaelg(t, o).valg.map((x) => x.p.id);
 
 test("samlingen: mindst 100 unikke, alle med værk, tanker, gyldige emner og https-links", () => {
-  assert.ok(PERSONER.length >= 100); assert.equal(new Set(PERSONER.map((p) => p.id)).size, PERSONER.length); assert.equal(new Set(PERSONER.map((p) => p.navn)).size, PERSONER.length);
+  assert.ok(PERSONER.length >= 160); assert.equal(new Set(PERSONER.map((p) => p.id)).size, PERSONER.length); assert.equal(new Set(PERSONER.map((p) => p.navn)).size, PERSONER.length);
   const E = new Set(EMNER.map((e) => e[0])), K = new Set(KATEGORIER.map((k) => k[0])), brugt = new Set();
   for (const p of PERSONER) {
     assert.ok(p.vaerker.length && p.tanker.length && K.has(p.kat), p.id);
@@ -121,4 +121,11 @@ test("beslutningsdagbog: samme slags valg findes igen, andre gør ikke, og priva
   assert.equal(tidligereValg([samtale("b", "Skal jeg ansætte?", { fremmed: true })], "Skal jeg ansætte?").length, 0);
   const p = tidligerePrompt(tidligereValg(c, "Jeg har ansat en mand")); assert.match(p, /1\. december 2026.*Vent til marts.*vinteren bliver stille/s); assert.ok(p.length < 1300); assert.equal(tidligerePrompt([]), "");
   assert.match(raadPrompt(vaelg("Jeg har ansat en mand"), [], "", tidligereValg(c, "Jeg har ansat en mand")), /sig ærligt, hvis du tog fejl/);
+});
+
+test("flere forretningsfolk: rammer service, opkøb og software, og almindelige navne forveksles ikke", () => {
+  for (const [t, id] of [["Skal jeg købe et mindre rengøringsfirma op?", "andreassen"], ["En kunde klager over rengøringen, hvad gør jeg?", "schulze"], ["Jeg har en idé til et SaaS produkt, hvad gør jeg", "leonard"], ["Hvordan kan jeg vokse uden at låne penge?", "packard"]]) assert.ok(ids(t).includes(id), `${t} → ${ids(t)}`);
+  assert.equal(skalVejes(vaelg("Skal jeg købe et mindre rengøringsfirma op?"), "Skal jeg købe et mindre rengøringsfirma op?"), true);
+  for (const t of ["Hvad siger Salling om returvarer", "Hvad siger Dennis om vagten i morgen", "Hvad ville Tim sige", "Hvad siger min søn", "Skriv til Mads Clausen", "Ring til Poul Andreassen"]) assert.deepEqual(naevnte(t), [], t);
+  for (const p of PERSONER) assert.ok(naevnte(`Hvad ville ${p.navn} sige om det?`).some((x) => x.id === p.id), p.navn);
 });

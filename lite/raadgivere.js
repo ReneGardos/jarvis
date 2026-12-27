@@ -25,7 +25,7 @@ export const EMNER = [
   ["produkt", "Produkt", rx("produkt|design af|funktioner|mvp|prototype|app-idé|saas|abonnement"), /product|design|simpl/i],
   ["kvalitet", "Kvalitet", rx("kvalitet|håndværk|reklamation|omhyggelig|finish"), /quality|excellen|craft/i],
   ["innovation", "Nytænkning", rx("innovat|opfind|nytænk|ny teknologi|automatiser|kunstig intelligens|" + "ai" + R), /invent|innovat|technolog|experiment/i],
-  ["vaekst", "Vækst", rx("vækst|vokse|skaler|udvide|ekspander|større firma|flere afdelinger|franchise"), /grow|scale|expan/i],
+  ["vaekst", "Vækst", rx("opkøb|købe? [^.?!\\n]{0,30}(?:firma|virksomhed|konkurrent)\\p{L}*(?: op)?|vækst|vokse|skaler|udvide|ekspander|større firma|flere afdelinger|franchise"), /grow|scale|expan/i],
   ["drift", "Drift", rx("drift" + R + "|køre uden|kører uden|effektiv|system(?:er|et)? (?:i|til) (?:firma|virksomhed)|arbejdsgang|proces|spild|flaskehals|automatiser|vagtplan|firmaet kører|uden mig"), /process|efficien|waste|system|work/i],
   ["laering", "Læring", rx("lære" + R + "|lærer jeg|læring|blive bedre|dygtigere|læse bøger|uddanne|viden om|blive klogere"), /learn|knowledge|read|study|educat/i],
   ["kommunikation", "Kommunikation", rx("kommunik|svær samtale|sige det til|tale foran|præsent|overbevis|konflikt|uenig med|misforstå"), /speak|listen|communicat|speech|understand/i],
@@ -51,9 +51,10 @@ export function emnerI(text) {
 
 // Navne, der også er noget helt andet (bilmærker, fornavne, almindelige danske navne), tæller kun, når der spørges til personens mening
 const ASK = /(?:hvad|hvordan|hvorfor)[^.?!\n]{0,24}(?:ville|vil|siger|sagde|mener|mente|tænker|tænkte|gjorde)|(?<!\p{L})(?:spørg|ifølge|råd fra|rådene fra|tænk som|svar som|lær(?:e|t)? af|citat|udtalt|bog af|bøger af|tanker om)(?!\p{L})/iu;
-const FAELLES = new Set(["larslarsen"]);
+const FAELLES = new Set(["larslarsen", "mclausen", "andreassen"]);
 const norm = (s) => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\./g, "").replace(/\s+/g, " ");
-const ALIAS = { suntzu: ["sunzi", "sun zi"], laozi: ["lao tzu", "lao tse", "laotse"], konfucius: ["confucius"], epiktet: ["epictetus"], aristoteles: ["aristotle"], sokrates: ["socrates"], aurelius: ["marcus aurelius", "marcus aurel", "aurelius"], davinci: ["da vinci", "leonardo da vinci"], apmoller: ["ap møller", "a p møller", "mærsk"], jackma: ["jack ma"], blixen: ["blixen"], olekirk: ["ole kirk", "ole kirk christiansen"], naval: ["naval"], grundtvig: ["grundtvig"], piethein: ["piet hein"], marykay: ["mary kay"], fisher: [], larslarsen: ["lars larsen"] };
+const ALIAS = { fsmith: ["fred smith"], isharp: [], salling: [], timcook: [], lpage: [], mdell: [], mson: ["masa son"], dmeyer: [], watson: ["thomas watson"], fdennis: [], handler: [], mclausen: [], levitt: ["bill levitt"], leonard: [], jpmorgan: ["jp morgan", "j p morgan"], jcjacobsen: ["jc jacobsen", "j c jacobsen"], tietgen: ["tietgen"], bjacobs: [], schwab: ["charles schwab"],
+  andreassen: [], vkr: ["villum kann rasmussen", "kann rasmussen"], lutke: ["tobi lutke", "tobias lutke"], murthy: ["narayana murthy"], albrecht: [], chung: [], collison: [], packard: ["david packard"], hershey: [], gillette: [], ferrari: [], hilton: [], penney: ["jc penney"], suntzu: ["sunzi", "sun zi"], laozi: ["lao tzu", "lao tse", "laotse"], konfucius: ["confucius"], epiktet: ["epictetus"], aristoteles: ["aristotle"], sokrates: ["socrates"], aurelius: ["marcus aurelius", "marcus aurel", "aurelius"], davinci: ["da vinci", "leonardo da vinci"], apmoller: ["ap møller", "a p møller", "mærsk"], jackma: ["jack ma"], blixen: ["blixen"], olekirk: ["ole kirk", "ole kirk christiansen"], naval: ["naval"], grundtvig: ["grundtvig"], piethein: ["piet hein"], marykay: ["mary kay"], fisher: [], larslarsen: ["lars larsen"] };
 const W = (n) => new RegExp("(?<![\\p{L}\\p{N}])" + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?:s|')?(?![\\p{L}\\p{N}])", "iu");
 const NAVNE = PERSONER.map((p) => { const full = norm(p.navn), al = (ALIAS[p.id] || []).map(norm); return { p, full: [full, ...al].map(W), efter: ALIAS[p.id] ? null : W(full.split(" ").at(-1)) }; });
 /** Personer, der nævnes ved navn. "Hvad ville Buffett gøre?" → [Buffett]. "min Ford er i stykker" → []. Ren funktion. */
@@ -76,6 +77,8 @@ const KRISE = /selvmord|tage mit (?:eget )?liv|(?:ikke|aldrig)[^.?!\n]{0,20}(?<!
 
 // Vendinger, hvor én bestemt tanke rammer særlig godt: [spørgsmål, person, nummer på tanken]
 const TRAEF = [
+  [/opkøb|købe? [^.?!\n]{0,30}(?:firma|virksomhed|konkurrent)/iu, "andreassen", 1], [/opkøb|købe? [^.?!\n]{0,30}(?:firma|virksomhed|konkurrent)/iu, "bjacobs", 0], [/klage(?:r|t|n)?(?!\p{L})|utilfreds kunde/iu, "schulze", 1], [/klage(?:r|t|n)?(?!\p{L})|utilfreds kunde/iu, "dmeyer", 1],
+  [/saas|software til|abonnement/iu, "leonard", 0], [/saas|abonnement/iu, "benioff", 0], [/rengøring/iu, "andreassen", 0], [/mersalg|sælge mere til/iu, "andreassen", 2], [/uden (?:at låne|gæld|lån)|egne penge/iu, "packard", 1],
   [/uden mig|køre(?:r)? (?:af )?sig selv|arbejde(?:r)? for meget i firmaet|alt hænger på mig/iu, "gerber", 0], [/uden mig|alt hænger på mig|hver gang ens/iu, "kroc", 0],
   [/(?:min |mine |vores )?(?:søn|datter|børn|barn)\p{L}*/iu, "dweck", 1], [/familie|tid (?:med|til) (?:min|mine|børn)/iu, "christensen", 2], [/opdrag|(?:min )?søn|datter/iu, "konfucius", 2],
   [/(?:hæve|sætte|sæt) pris\p{L}*(?: op)?|for billig|prisstigning/iu, "buffett", 4], [/(?:hæve|sætte|sæt) pris\p{L}*(?: op)?|for billig|timepris/iu, "hormozi", 1],
@@ -159,7 +162,7 @@ export function raadPrompt(v, udsagn = [], vejet = "", tidligere = []) {
 }
 
 /** Store valg er værd at tænke igennem i en omgang for sig, før svaret skrives. */
-const STORT = /(?<!\p{L})(?:sige (?:mit )?job op|opsige mit job|låne?(?!\p{L})|lånte|gæld|ansætte|fyre(?!\p{L})|købe (?:et |en )?(?:hus|ejendom|firma|virksomhed|grund|lejlighed|varevogn)|sælge (?:mit |min |huset|firmaet)|starte (?:et |en |mit |min |eget )?(?:\p{L}+ )?(?:firma|virksomhed)|invester\p{L}*|kompagnon|partner(?:skab)?(?!\p{L})|skilsmisse|flytte til|udvide|lukke firmaet|satse|alle mine penge|opsparing\p{L}*)/iu;
+const STORT = /(?<!\p{L})(?:sige (?:mit )?job op|opsige mit job|låne?(?!\p{L})|lånte|gæld|ansætte|fyre(?!\p{L})|opkøb\p{L}*|købe [^.?!\n]{0,25}(?:firma|virksomhed|konkurrent)\p{L}*|købe (?:et |en )?(?:hus|ejendom|grund|lejlighed|varevogn)|sælge (?:mit |min |huset|firmaet)|starte (?:et |en |mit |min |eget )?(?:\p{L}+ )?(?:firma|virksomhed)|invester\p{L}*|kompagnon|partner(?:skab)?(?!\p{L})|skilsmisse|flytte til|udvide|lukke firmaet|satse|alle mine penge|opsparing\p{L}*)/iu;
 export const skalVejes = (v, text, { grundigt = false } = {}) => v?.slags === "raad" || (["auto", "navn"].includes(v?.slags) && (grundigt || STORT.test(String(text || ""))));
 /** Første omgang: noter til Jarvis selv. Svaret skrives bagefter ud fra dem. */
 export function vejPrompt(v, text, { om = "", foer = [], tidligere = [] } = {}) {
@@ -175,6 +178,7 @@ const SAGER = [
   ["job", /(?<!\p{L})(?:sagt|sige|sagde|siger)[^.?!\n]{0,20} job(?:bet)? op|opsig\p{L}*|opsagt|nyt job|(?:mit|drop\p{L}*) job/iu],
   ["ansaet", /(?<!\p{L})(?:ansæt\p{L}*|ansat(?!te kan)\p{L}*|(?:en|to|første|ny|flere) (?:mand|medarbejder)\p{L}*|hyre(?:t|de)?(?!\p{L}))/iu],
   ["laan", /(?<!\p{L})(?:lån\p{L}*|gæld\p{L}*|kassekredit|banken)/iu],
+  ["opkoeb", /(?<!\p{L})(?:opkøb\p{L}*|køb\p{L}*[^.?!\n]{0,25}(?:firma|virksomhed|konkurrent)\p{L}*)/iu],
   ["bolig", /(?<!\p{L})(?:køb|sælg|solgt|bud)\p{L}*[^.?!\n]{0,30}(?:hus|ejendom|lejlighed|grund)\p{L}*/iu],
   ["bil", /(?<!\p{L})(?:varevogn|firmabil|leasing|lease)\p{L}*/iu],
   ["invest", /(?<!\p{L})(?:investe\p{L}*|aktie\p{L}*|krypto|bitcoin|indeksfond\p{L}*)/iu],

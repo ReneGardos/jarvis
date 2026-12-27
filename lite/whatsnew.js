@@ -3,7 +3,7 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
-  { id: 30, v: "v476", title: "Chatten tænker bedre med", text: "Skriv bare, hvad du står med. Jarvis tænker selv sagen igennem med metoder fra over 100 store forretningsfolk og tænkere. Du skal ikke åbne eller vælge noget.", go: "chat" },
+  { id: 30, v: "v476", title: "Chatten tænker bedre med", text: "Skriv bare, hvad du står med. Jarvis tænker selv sagen igennem med metoder fra over 160 store forretningsfolk og tænkere. Du skal ikke åbne eller vælge noget.", go: "chat" },
   { id: 29, v: "v473", title: "3D-modellerne lever", text: "Skriv \"få den til at løbe\", så løber hunden på pladen. Frys den midt i springet, og print den sådan. Eller sig \"gør den leddelt\", så kan den vrikkes efter printet.", go: "print3d" },
   { id: 28, v: "v473", title: "3D ud fra billeder og nettet", text: "Tag billeder af en ting, så bygger Jarvis den i 3D. Eller skriv \"lav en holder til min iPhone 16 Pro\", så finder han selv målene på nettet. Spørg også, om printet kan holde til vægten.", go: "print3d" },
   { id: 26, v: "v468", title: "Projekter: træk, find og del", text: "Træk filer mellem mapper, søg i alt indhold fra ét felt, og lad Jarvis lægge løse ting på plads. Vælg folk på en liste, eller bliv forbundet med et link eller en QR-kode, og skriv sammen i de samme samtaler.", go: "chat" },

@@ -3,6 +3,7 @@
 ## App v476 – Rådgiverne er en del af chatten
 - **Ingen side og intet at vælge:** Mere → Rådgivere, indstillingen og navneknapperne under svarene er væk. Tankegangene ligger bare i chatten.
 - **Også uden at spørge om råd:** fortæller du, hvad du står med ("jeg har lige mistet en stor kunde"), tænker Jarvis med. Almindelige opgaver og opslag er uændrede.
+- **62 flere store forretningsfolk,** nu 168 i alt: service og rengøring (ISS, Ritz-Carlton), byggeri og ejendom, software og AI, handel, investering og flere danske.
 - **Husker jeres store valg:** vender du tilbage til en sag, I har vejet før (ansættelse, lån, køb, job), bygger Jarvis videre på den, spørger hvad du valgte, og siger ærligt, hvis han tog fejl. Aldrig i fælles eller midlertidige samtaler.
 - **Bruger det, han ved om dig,** når et stort valg vejes for og imod.
 - "Sådan blev det vejet" kan stadig foldes ud under store valg.
