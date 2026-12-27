@@ -209,3 +209,64 @@ test("tale: undermapper og de nye slags ting", () => {
   const m = o("lav en mappe der hedder Lån i mappen Økonomi i projektet Sommerhus"); assert.deepEqual([m.goer, m.navn, m.over, m.f.id], ["mappe", "Lån", "Økonomi", "b"]);
   for (const [t, k] of [["læg fakturaen i projektet Sommerhus", "faktura"], ["læg tilbuddet til Hansen i projektet Sommerhus", "tilbud"], ["læg designet i projektet Sommerhus", "design"], ["læg boligsagen i projektet Sommerhus", "boligsag"], ["læg animationen i projektet Sommerhus", "animation"], ["læg mine investeringer i projektet Sommerhus", "investering"], ["læg bordet i projektet Sommerhus", "bord"], ["læg maskinen i projektet Sommerhus", "teknik"], ["læg billedet i projektet Sommerhus", "fil"]]) assert.equal(o(t)?.hvad?.k, k, t);
 });
+
+test("fælles samtale: flere skriver i den samme, ingen beskeder går tabt, og sletning når frem", async () => {
+  const { sv, a, b, d, c } = hold(), m = (role, content, ts) => ({ role, content, ts });
+  a.s.conversations = [{ id: "c1", title: "Tag", folder: "f", messages: [{ ...m("user", "Hvilket tag?", 1), image: "data:x" }, { ...m("assistant", "Sort tegl.", 2), ctl: { 0: { ok: true } } }] }];
+  const aabn = (x) => { const r = x.s.delte.sp.items["samtale:c1"]; x.s.conversations = [{ id: "c1", title: r.title, folder: x.f.id, faelles: true, messages: r.data.messages.map(D.fremmed) }]; };
+  await a.go(); await b.go(); await d.go(); await c.go(); aabn(b); aabn(d); const T = (x) => x.s.conversations[0].messages.map((q) => q.content);
+  b.s.conversations[0].messages.push(m("user", "Lars: og tagrender?", 5), m("assistant", "Zink.", 6)); d.s.conversations[0].messages.push(m("user", "Mia: hvad koster det?", 4)); a.s.conversations[0].messages.push(m("user", "René: gerne skifer", 7));
+  for (let i = 0; i < 3; i++) for (const x of [b, d, a]) await x.go();
+  const facit = ["Hvilket tag?", "Sort tegl.", "Mia: hvad koster det?", "Lars: og tagrender?", "Zink.", "René: gerne skifer"]; for (const x of [a, b, d]) assert.deepEqual(T(x), facit);
+  const am = a.s.conversations[0].messages; assert.equal(am[0].image, "data:x", "egne billeder bliver"); assert.deepEqual(am[1].ctl, { 0: { ok: true } }); assert.ok(am[2].fremmed && am[2].af === 4 && am[3].af === 2 && !am[5].fremmed);
+  const seq = sv.S.seq; for (const x of [a, b, d]) await x.go(); assert.equal(sv.S.seq, seq, "ro bagefter");
+  b.s.conversations[0].messages = b.s.conversations[0].messages.filter((q) => q.ts !== 6); await b.go(); await a.go(); assert.ok(!T(a).includes("Zink.")); await a.go(); await b.go(); assert.ok(!T(b).includes("Zink."), "kommer ikke igen");
+  // Midt i et svar sendes intet halvt
+  a.s.conversations[0].messages.push(m("assistant", "Hal", 9)); assert.ok(!D.aendret(a.s, a.f, null, (id) => id === "c1").length); a.s.conversations[0].messages.pop();
+  // "Kun mig": den, der har skrevet med, beholder sin kopi. En anden, der kun læste, mister den
+  d.s.conversations[0].messages = d.s.conversations[0].messages.map(D.fremmed); a.s.conversations[0].privat = true; await a.go(); await b.go(); await d.go();
+  assert.equal(b.s.conversations[0].folder, null); assert.equal(d.s.conversations.length, 0); const n = sv.S.seq; await b.go(); assert.equal(sv.S.seq, n, "kopien deles ikke igen af sig selv");
+});
+test("fælles samtale: lange samtaler, og ejeren beholder de andres, når delingen stoppes", async () => {
+  const L = Array.from({ length: 450 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: "b" + i, ts: i + 1 })), basis = L.slice(-400), ny = [...L.slice(-399), { role: "user", content: "ny", ts: 999 }];
+  assert.equal(D.fletSamtale([...L], ny, basis).length, 451, "ældre beskeder uden for vinduet slettes ikke");
+  const { a, b } = hold(); b.s.conversations = [{ id: "b1", title: "Lars", folder: "delt-sp", messages: [{ role: "user", content: "Hej", ts: 1 }] }]; await b.go(); await a.go(); D.afstem(a.s, { projects: [] });
+  assert.deepEqual(a.s.conversations.map((v) => [v.id, v.folder, v.messages[0].fremmed]), [["b1", "f", true]]);
+});
+test("CAD-filer bliver til tekst, alle kan læse", () => {
+  const t = D.cadTekst({ format: "STEP", size: [120, 40.5, 8], units: "mm", facts: ["Samling med 2 dele"], parts: [{ name: "Beslag", count: 2 }], dimensions: [{ text: "Hul", value: 8.5, unit: "mm" }], texts: [] });
+  for (const w of ["120 × 40,5 × 8 mm", "Del: Beslag (2 stk.)", "Mål: Hul 8,5 mm"]) assert.ok(t.includes(w), w); assert.equal(D.cadTekst(null), "");
+});
+
+test("folk: forbind sig med andre – men tjenester som Google hører ikke til her", () => {
+  assert.deepEqual(projektOrd("Forbind mig med lars@firma.dk"), { goer: "folk", hvem: "lars@firma.dk" });
+  assert.deepEqual(projektOrd("Forbind mig med Lars på Jarvis"), { goer: "folk", hvem: "Lars" });
+  assert.equal(projektOrd("Vis mine folk").goer, "folk"); assert.equal(projektOrd("Hvem er jeg forbundet med?").goer, "folk");
+  for (const x of ["Forbind mig med Google", "Vis mine forbindelser", "Forbind min mail"]) assert.equal(projektOrd(x), null, x);
+});
+
+test("projektnavne, der begynder med som, der eller så, er stadig navne", () => {
+  for (const n of ["Sommerhus", "Derby", "Såning 2027"]) assert.deepEqual(projektOrd(`Opret et projekt der hedder ${n}`), { goer: "opret", navn: n });
+  assert.equal(projektOrd("Lav et projekt som kan styre mit lys"), null);
+});
+import * as Find from "../projekt-find.js";
+const rum = () => { const f = { id: "f", mapper: [{ id: "o", navn: "Tilbud og økonomi", t: 1 }, { id: "t", navn: "Tegninger", t: 1 }, { id: "a", navn: "Aftaler", t: 1 }], plads: {}, ting: [{ k: "tegning", id: "p1" }], instructions: "Taget skal være sort", budget: [{ id: "b1", tekst: "Advokat", beloeb: 25000 }] };
+  const fil = (id, title, text = "") => ({ id, folder: "f", kind: "file", title, text, createdAt: 5 });
+  return { f, s: { folders: [f], tasks: [{ id: "q", folder: "f", title: "Bestil vinduer", due: "2027-01-02" }], knowledge: [fil("1", "Tilbud fra tømrer.pdf", "Vi tilbyder at lægge taget for 88.000 kr. inkl. stillads."), fil("2", "Entreprisekontrakt.pdf"), fil("3", "noter.txt", "Naboen hedder Bent")], settings: { cadProjects: [{ id: "p1", name: "Stueplan", updated: 5, model: { walls: [{ x1: 0, y1: 0, x2: 8000, y2: 0 }] } }] } } }; };
+test("find: søger i navne, indhold, opgaver, budget, noter og samtaler", () => {
+  const { s, f } = rum(), S = (q, c = []) => Find.soeg(s, f, q, c);
+  assert.equal(S("stillads")[0].titel, "Tilbud fra tømrer.pdf"); assert.equal(S("stillads")[0].uddrag[1], "stillads");
+  assert.equal(S("hvad koster taget")[0].art, "ting"); assert.ok(S("vinduerne").some((x) => x.art === "opgave")); assert.equal(S("advokaten")[0].art, "budget"); assert.ok(S("sort").some((x) => x.art === "note"));
+  assert.equal(S("Bent", [{ id: "c", title: "Møde", messages: [{ role: "user", content: "Bent ringer mandag" }] }]).length, 2); assert.deepEqual(S("zebra"), []); assert.deepEqual(S("(["), []);
+});
+test("oprydning: klare tilfælde foreslås, resten bliver liggende, og et nej huskes", () => {
+  const { s, f } = rum(); const R = Object.fromEntries(Find.foreslaa(s, f).flyt.map((x) => [x.key, x.til]));
+  assert.deepEqual(R, { "tegning:p1": "t", "fil:1": "o", "fil:2": "a" }); assert.deepEqual(f.plads, {});
+  f.ladligge = ["fil:1"]; assert.ok(!Find.foreslaa(s, f).flyt.some((x) => x.key === "fil:1"));
+  const { s: s2, f: f2 } = rum(); f2.mapper = []; assert.deepEqual(Find.foreslaa(s2, f2).nye.map((x) => x.navn).sort(), ["Aftaler", "Dokumenter", "Tegninger", "Økonomi"]);
+});
+test("overblik: frister, nyt fra andre og en plantegning uden fremmed kode", () => {
+  const { s, f } = rum(), nu = Date.parse("2027-01-01T10:00:00Z"); assert.match(Find.overblik(s, f, { nu })[0].tekst, /Bestil vinduer har frist i morgen/);
+  assert.equal(Find.miniPlan({ walls: [{ x1: "<script>", y1: 0, x2: 1, y2: 1 }] }), ""); assert.match(Find.miniPlan({ walls: [{ x1: 0, y1: 0, x2: 9, y2: 9 }] }), /^<svg/);
+  assert.deepEqual(projektOrd("Find kontrakten i projektet", { folders: [f, { id: "x", name: "Andet" }], her: "f" }).goer, "find"); assert.equal(projektOrd("Ryd op i projektet", { folders: [f], her: "f" }).goer, "ryd");
+});
