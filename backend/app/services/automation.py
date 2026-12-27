@@ -104,6 +104,7 @@ async def run_automation(automation_id: int, payload=None) -> None:
         await db.commit()
         try:
             cfg = a.config or {}
+            push_text = ""
             from app.services.webhooks import payload_text
             incoming = payload_text(payload)
             extra = ""
@@ -158,7 +159,13 @@ async def run_automation(automation_id: int, payload=None) -> None:
                 db.add(job)
                 await db.commit()
                 done = await jobs.run_job(owner, job.id)
-                out = done.result if done.status == "succeeded" else f"Opgave #{done.id}: {done.status}. {done.error or done.result}"
+                from app.services.beskeder import job_text
+                if done.status == "waiting_approval":      # godkendelsen har selv sendt en besked; to om det samme er støj
+                    _skip(run, a, "Venter på dit ja")
+                    await db.commit()
+                    return
+                push_text = job_text(done.status, done.result, done.error)
+                out = done.result if done.status == "succeeded" else push_text
             elif a.kind == "marketing":
                 from app.marketing.schedule import run_slot
                 res = await run_slot(owner, int(cfg.get("mk_business") or 0), str(cfg.get("slot") or ""))
@@ -198,7 +205,7 @@ async def run_automation(automation_id: int, payload=None) -> None:
                 out = "".join(parts)
             else:
                 raise ValueError(f"Ukendt type {a.kind}")
-            await notify(db, a.name, out[:3500], link="/automations",
+            await notify(db, a.name, (push_text or out)[:3500], link="/automations",
                          channels=tuple(cfg.get("channels", ["dashboard", "push"])))
             run.status, run.output = "ok", out
         except Exception as e:

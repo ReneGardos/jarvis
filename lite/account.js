@@ -1,3 +1,4 @@
+import { approvalText } from "./opgaver.js";
 // Forbindelse til Jarvis-serveren (konti, agent-opgaver). Bearer-token i stedet for cookies, fordi Safari
 // blokerer tredjepartscookies mellem github.io og vercel.app. Tokenet gemmes kun på denne enhed.
 const TOKEN_KEY = "jarvis_backend_token";
@@ -225,7 +226,7 @@ export const mail = {
 export const scout = (topics = "") => api("/api/scout" + (topics ? `?topics=${encodeURIComponent(topics)}` : ""));
 
 export const approvals = {
-  list: () => api("/api/approvals"),
+  list: () => api("/api/approvals").then((r) => (Array.isArray(r) ? r.map((a) => ({ ...a, summary: approvalText(a) })) : r)),   // aldrig rå kode på skærmen
   approve: (id) => api(`/api/approvals/${id}/approve`, { method: "POST" }),
   reject: (id) => api(`/api/approvals/${id}/reject`, { method: "POST" }),
 };
