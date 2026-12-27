@@ -1,6 +1,7 @@
 // Træk og slip: sæt et element ind dér, hvor man slipper det – møbler, inventar, døre og vinduer.
 // Møbler, der hører til ved en væg, stiller sig op ad den nærmeste væg med ryggen til. Døre og vinduer sætter sig i den nærmeste væg.
 // Rene funktioner (ingen DOM) – bruges både af Plan (2D) og 3D. Koordinater i mm; nord = større y.
+import { KATALOG, KATEGORIER as MKAT, erFam } from "./moebel-katalog.js";
 import { CATALOG, KATEGORIER, addItem, moveItem, rotateItem, removeItem } from "./cad-items.js";
 import { validateModel } from "./cad.js";
 import { detectRooms } from "./cad-plan.js";
@@ -17,13 +18,19 @@ export const AABNINGER = {
 };
 // Møbler, der står frit i rummet (alt andet stiller sig op ad en væg, hvis det slippes tæt på en)
 const FRIT = /^(spisebord|rundbord|koekkenoe|sofabord|lænestol|taeppe|plante|gulvlampe|pendel|badekarfrit|trappe|loftslem)/;
+const FRIFAM = /fam:(?:ovalbord|koekkenoe|moedebord|spil|koeretoej|udebord|udesofa|leg|drivhus|sauna|spa|haengekoeje|groenplante|gyngestol|loungebord|laenestol|puf|bord|dyr|motion|traening|musik|friplads|gulvtaeppe|loftslampe|pergola|kar|stol|babyting):/, fritstaaende = (type) => FRIT.test(type) || FRIFAM.test(type);
 const MAGNET = 400;   // så tæt på væggen (mm fra møblets kant) griber den fat
 const ROT = { n: 0, w: 90, s: 180, e: 270 };
 
+const RAEKKE = ["Siddemøbler", "Borde", "Sove", "Opbevaring", "Køkken", "Bad", "Lamper", "Tekstiler", "Pynt og planter", "Kontor", "Børn", "Fritid", "Bryggers", "Have og terrasse", "Garage", "Rumdelere", "Stue", "Tilgængelighed"], RAEK = (n) => { const i = RAEKKE.indexOf(n); return i < 0 ? 50 : i; };
 /** Menuen: [{ navn, ting: [{ type, navn, w, d, slags: "moebel" | "aabning" }] }] – møbler efter kategori, derefter døre og vinduer. */
 export function dropMenu() {
   const kats = [...new Set([...KATEGORIER, ...Object.values(CATALOG).map((c) => c.kat)])];
   const out = kats.map((k) => ({ navn: k, ting: Object.entries(CATALOG).filter(([, c]) => c.kat === k).map(([type, c]) => ({ type, navn: c.navn, w: c.w, d: c.d, slags: "moebel" })) })).filter((g) => g.ting.length);
+  // Møblerne med valgbare mål: samme kategori, hvis den findes i forvejen, ellers en ny
+  const SAMME = { Senge: "Sove", "Køkken": "Køkken", Bad: "Bad", Kontor: "Kontor", Bryggers: "Bryggers" };
+  for (const k of MKAT) { const L = KATALOG.filter((x) => x.kat === k); if (!L.length) continue; const g = out.find((q) => q.navn === SAMME[k]); if (g) g.ting = [...L, ...g.ting]; else out.push({ navn: k, ting: L }); }
+  out.sort((a, b) => RAEK(a.navn) - RAEK(b.navn));
   out.push({ navn: "Vægge", ting: [{ type: "skillevaeg", navn: "Skillevæg (deler rummet)", w: 3000, d: 110, slags: "vaeg" }, { type: "kortvaeg", navn: "Kort væg (1,5 m ud fra væggen)", w: 1500, d: 110, slags: "vaeg" }] });
   out.push({ navn: "Døre og vinduer", ting: Object.entries(AABNINGER).map(([type, a]) => ({ type, navn: a.navn, w: a.o.width, d: 200, slags: "aabning" })) });
   return out;
@@ -45,7 +52,7 @@ export function naermesteVaeg(m, [x, y], { kun = null, max = Infinity } = {}) {
  * { x, y, rot, vedVaeg }
  */
 export function snapMoebel(m, type, [x, y], rot = 0, maal = null) {
-  const c = CATALOG[type] && { ...CATALOG[type], ...(maal || {}) }; if (!c || FRIT.test(type)) return { x: Math.round(x / 50) * 50, y: Math.round(y / 50) * 50, rot, vedVaeg: false };
+  const c = CATALOG[type] && { ...CATALOG[type], ...(maal || {}) }; if (!c || fritstaaende(type)) return { x: Math.round(x / 50) * 50, y: Math.round(y / 50) * 50, rot, vedVaeg: false };
   const n = naermesteVaeg(m, [x, y], { max: c.d / 2 + MAGNET }); if (!n || n.t !== (n.v ? y : x)) return { x: Math.round(x / 50) * 50, y: Math.round(y / 50) * 50, rot, vedVaeg: false };
   const half = (n.w.thickness || (n.w.type === "int" ? 108 : 300)) / 2 + 20, side = n.v ? (x >= n.k ? "w" : "e") : y >= n.k ? "s" : "n";   // hvilken side af rummet væggen er
   const off = half + c.d / 2, lim = (t) => Math.max(n.a + c.w / 2 + 60, Math.min(n.b - c.w / 2 - 60, t));
@@ -281,4 +288,4 @@ export function flytVaeg(m, i, pt, { rum = true, trin = 50 } = {}) {
   return ud; }
 export function sletVaeg(m, i) { const w = m.walls?.[i]; if (!w) return { fejl: "Væggen findes ikke længere." }; if (w.type !== "int") return { fejl: "En ydervæg slettes i Plan." }; const n = clone(m); n.walls.splice(i, 1); return { m: n, tekst: "Væggen er fjernet. Husk: den kan være bærende – spørg en ingeniør, før den rives ned." }; }
 /** Er forskellen på to tegninger kun møbler (ikke trapper)? Så behøver 3D ikke bygge huset om. */
-export function noegleUdenMoebler(m, ekstra = "") { return JSON.stringify({ ...m, items: (m.items || []).filter((t) => t.type === "trappe") }) + ekstra; }
+export function noegleUdenMoebler(m, ekstra = "") { return JSON.stringify({ ...m, forslag: 0, forslagNu: 0, mlag: 0, items: (m.items || []).filter((t) => t.type === "trappe") }) + ekstra; }

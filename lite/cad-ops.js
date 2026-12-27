@@ -6,6 +6,7 @@ import { detectRooms } from "./cad-plan.js";
 import { CATALOG, addItem, autoFurnish } from "./cad-items.js";
 import * as F from "./finishes.js";
 import { LOFTE, loftOrd } from "./lofte.js";
+import { lagOrd } from "./moebel-lag.js";
 import { brugBud, egneI, indretHus, rumForslag } from "./indret-auto.js";
 import { levelView } from "./levels.js";
 import { saetTagetage, tagetage } from "./tagetage.js";
@@ -458,7 +459,7 @@ export function looksLikeEdit(text, m) {
   if (SKUR_RE.test(t) && names.some((n) => t.includes(n))) return true;   // "depotet er et skur", "stue/alrum er ikke en del af huset"
   if (lignerVaeg(t, names)) return true;
   const thing = /tagetage|tagvindue|ovenlys|kvist|1½|karnap|hjørnet mod|buet|del af huset|del af boligen|gulv|klinker|fliser|parket|sildeben|planker|vægfarve|dansk design|nordisk|japandi|trold ?t[eæ]?[kg]t?|lameller|loftet|sommerhusstil|rumdeler|indret|grunden|skel|udhus|skur|garage|carport|anneks|spejlvend|væg|vindue|dør|taget|tagtype|sadeltag|valmtag|fladt tag|etage|udestue|tilbygning|terrasse|indkørsel|trappe|møbl|sofa|seng|skab|reol|kommode|skuffem|køkkenrække|køkkenø|vinkelkøkken|vaskem|brændeovn|pejseovn|højbed|plantekasse|natbord|tv-møbel|tv-bord|bænk|skænk|spisebord|skrivebord|badekar|bruser|bredere|smallere|større|mindre|rummet|på tegningen|i tegningen/i.test(t) || names.some((n) => t.includes(n) || t.includes(n.replace(/e$/, "")));
-  return verb && thing;
+  return (verb && thing) || !!lagOrd(t, m);
 }
 /** Ret tegningen ud fra en sætning: AI'en oversætter til små ændringer, som udføres her. Returnerer { m, changed, tekst }. */
 const SKUR_RE = /(?:(?:^|\s)er|(?:^|\s)til)\s+(?:bare\s+|kun\s+)?(?:et|en)\s+(skur|udhus|garage|carport|anneks)|ikke\s+(?:en\s+)?del\s+af\s+(?:huset|boligen)/i;
@@ -471,6 +472,8 @@ export async function editWithAI(generate, m, text) {
   // Vægtyper og isolering i vægge ("skift ydervæggene til træskelet med 245 mm isolering") forstås uden AI
   try { const v = vaegOps(text, { rum: namedRooms(m).map((r) => r.navn) }); if (v.length) { const o = applyOps(m, v); return { m: o.m, changed: o.changed, tekst: [...o.gjort.map((t) => "✓ " + t), ...o.fejl.map((t) => "⚠️ " + t)].join("\n") }; } } catch (e) { console.warn("vægtype", e); }
   // "sæt et skab på 120 cm med 3 låger ind i entréen" – komponenter med valgbare mål
+  // "skjul lamperne", "lås møblerne", "nyt forslag", "vis forslag B"
+  try { const r = lagOrd(text, m); if (r) return r; } catch (e) { console.warn("møbellag:", e); }
   try { const S = await import("./skraa-ord.js"), r = S.skraaFraTekst(text, m); if (r) return r; } catch (e) { console.warn("skrå:", e); }
   // "Indret hele huset i eg", "lav stuen om til U-sofa i petrol", "lav et soveværelse på 12 m² mod nordvest"
   try { const O = await import("./omraade-ord.js"), r = O.udfoerOmraade(text, m); if (r) return { m, ...r }; } catch (e) { console.warn("område:", e); }

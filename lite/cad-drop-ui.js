@@ -6,6 +6,7 @@ import { mountGreb } from "./cad-greb-ui.js";
 import { flere3d } from "./flere3d.js";
 import { CATALOG, symbolSVG } from "./cad-items.js";
 import * as OM from "./omraade-ui.js";
+import { erFam, soeg, tingAf } from "./moebel-katalog.js";
 
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const CSS = `
@@ -14,6 +15,7 @@ const CSS = `
 .cd-menu { position: absolute; left: 10px; top: 62px; z-index: 14; width: min(350px, calc(100% - 20px)); max-height: min(62vh, calc(100% - 150px)); display: none; flex-direction: column; border-radius: 16px; border: 1px solid rgba(255, 255, 255, .16); background: rgba(16, 21, 29, .97); box-shadow: 0 16px 44px rgba(0, 0, 0, .5); color: #e9eef5; font: 400 13.5px Inter, system-ui, sans-serif; overflow: hidden; }
 .cd-menu.on { display: flex; } .cd-menu header { padding: 10px 10px 8px; display: grid; gap: 6px; border-bottom: 1px solid rgba(255, 255, 255, .1); } .cd-menu header small { color: #9aa7b8; font-size: 12px; line-height: 1.35; }
 .cd-menu select { width: 100%; min-height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .2); background: #10151d; color: #e9eef5; font: 650 15px Inter, system-ui, sans-serif; }
+.cd-soeg { width: 100%; min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .2); background: #10151d; color: #e9eef5; font: 500 16px Inter, system-ui, sans-serif; } .cd-menu select[hidden] { display: none; } .cd-tom { grid-column: 1 / -1; margin: 0; padding: 14px 8px; color: #c3ccd8; }
 .cd-omr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .cd-omr .hel { grid-column: 1 / -1; min-height: 44px !important; }
 .cd-omr button { min-height: 52px; padding: 6px 8px; border-radius: 12px; border: 1px solid rgba(64, 224, 255, .6); background: rgba(64, 224, 255, .12); color: #e9eef5; font: 650 13px/1.25 Inter, system-ui, sans-serif; cursor: pointer; }
 .cd-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 8px; overflow-y: auto; overscroll-behavior: contain; }
@@ -29,10 +31,10 @@ const CSS = `
 @media (max-width: 700px) { body:has(#plProeve) .cd-btn { top: 64px; } body:has(#plProeve) .cd-btn.k3d, body:has(#plProeve) .cd-undo { top: 120px; } body:has(#plProeve) .cd-menu, body:has(#plProeve) .cd-hint { top: 116px; } .cd-btn span { display: none; } .cd-btn { padding: 0 10px; } }`;
 
 // Fælles tilstand for Plan og 3D: hvad der er valgt i menuen, og hvilket møbel der sidst blev sat ind i 3D
-const S = { kat: 0, armed: null, sel3d: null, selOp: null, selV: null, selRum: null, flere: null, roots: new Map() };
+const S = { kat: 0, q: "", armed: null, sel3d: null, selOp: null, selV: null, selRum: null, flere: null, roots: new Map() };
 const thumb = (t) => (t.slags === "vaeg" ? `<svg viewBox="0 0 100 44" aria-hidden="true"><rect x="8" y="6" width="84" height="32" fill="none" stroke="#9aa7b8" stroke-width="3"/><line x1="50" y1="6" x2="50" y2="${t.type === "kortvaeg" ? 24 : 38}" stroke="#4ade80" stroke-width="5"/></svg>` : t.slags === "aabning"
   ? `<svg viewBox="0 0 100 44" aria-hidden="true"><line x1="6" y1="30" x2="94" y2="30" stroke="#9aa7b8" stroke-width="7"/><line x1="${50 - Math.min(38, t.w / 60)}" y1="30" x2="${50 + Math.min(38, t.w / 60)}" y2="30" stroke="${D.AABNINGER[t.type].o.type === "door" ? "#fbbf24" : "#40c8ff"}" stroke-width="7"/>${D.AABNINGER[t.type].o.type === "door" ? `<path d="M${50 - Math.min(38, t.w / 60)} 30 A 22 22 0 0 1 ${50 - Math.min(38, t.w / 60) + 22} 8" fill="none" stroke="#cfd8e3" stroke-width="1.5"/>` : ""}</svg>`
-  : `<svg viewBox="${-t.w / 2 - 80} ${-t.d / 2 - 80} ${t.w + 160} ${t.d + 160}" aria-hidden="true">${symbolSVG({ id: "p", type: t.type, x: 0, y: 0, w: t.w, d: t.d, rot: 0 }, { sw: Math.max(t.w, t.d) / 40, cls: "pal-sym" })}</svg>`);
+  : `<svg viewBox="${-t.w / 2 - 80} ${-t.d / 2 - 80} ${t.w + 160} ${t.d + 160}" aria-hidden="true">${symbolSVG({ id: "p", type: t.type, w: t.w, d: t.d, ...(erFam(t.type) ? tingAf(t.type) : {}), x: 0, y: 0, rot: 0 }, { sw: Math.max(t.w, t.d) / 40, cls: "pal-sym" })}</svg>`);
 const maal = (t) => (t.type === "kortvaeg" ? "150 cm" : t.slags === "vaeg" ? "væg til væg" : t.slags === "aabning" ? `${t.w / 10} cm` : `${t.w / 10} × ${t.d / 10}`);
 
 // ---------------- Det, der følger med fingeren: aftryk på gulvet, mål til vægge og møbler, og en kort tekst ----------------
@@ -81,12 +83,16 @@ export function mountDrop(box, ctx) {
   const menu = mk("cd-menu"), hint = mk("cd-hint"), bar = mk("cd-bar"), fortryd = ctx.kind === "3d" && ctx.undo ? mk("cd-undo", "button") : null; hint.hidden = bar.hidden = true;
   if (fortryd) { fortryd.type = "button"; fortryd.textContent = "↶"; fortryd.setAttribute("aria-label", "Fortryd"); fortryd.onclick = () => { S.sel3d = S.selOp = S.selV = S.selRum = null; ctx.undo(); paint(); }; }
   const open = (on) => { menu.classList.toggle("on", on); btn.setAttribute("aria-expanded", String(on)); if (on) { fill(); ctx.aabnet?.(); } };
+  const alt = M.flatMap((x) => x.ting), find = () => { const F = soeg(S.q), set = new Set(F.map((x) => x.type)), q = S.q.toLowerCase().trim(); return [...F, ...alt.filter((t) => !set.has(t.type) && !erFam(t.type) && t.navn.toLowerCase().includes(q))]; };
+  const kort = (t) => `<button type="button" class="cd-it${S.armed === t.type ? " on" : ""}" data-t="${esc(t.type)}">${thumb(t)}<span>${esc(t.navn)}</span><small>${esc(t.str || maal(t))}</small></button>`;
   const fill = () => { const g = M[S.kat] || M[0];
-    menu.innerHTML = `<header><div class="cd-omr"><button type="button" data-om="indret">Vælg et område, og fyld det ud</button><button type="button" data-om="rum">Lav et rum: træk cirka</button><button type="button" class="hel" data-om="hus">✦ Indret hele huset</button></div><select aria-label="Vælg slags">${M.map((x, i) => `<option value="${i}"${i === S.kat ? " selected" : ""}>${esc(x.navn)} (${x.ting.length})</option>`).join("")}</select><small>Træk et element ud på tegningen og slip det (med finger: hold et øjeblik, og træk så) – eller tryk på det, og tryk dér, hvor det skal stå.</small></header>
-      <div class="cd-grid">${g.ting.map((t) => `<button type="button" class="cd-it${S.armed === t.type ? " on" : ""}" data-t="${t.type}">${thumb(t)}<span>${esc(t.navn)}</span><small>${maal(t)}</small></button>`).join("")}</div>`;
+    menu.innerHTML = `<header><div class="cd-omr"><button type="button" data-om="indret">Vælg et område, og fyld det ud</button><button type="button" data-om="rum">Lav et rum: træk cirka</button><button type="button" class="hel" data-om="hus">✦ Indret hele huset</button></div><input type="search" class="cd-soeg" placeholder="Søg i ${alt.length} ting, fx grill eller skænk" aria-label="Søg efter møbler" value="${esc(S.q)}"><select aria-label="Vælg slags"${S.q.trim() ? " hidden" : ""}>${M.map((x, i) => `<option value="${i}"${i === S.kat ? " selected" : ""}>${esc(x.navn)} (${x.ting.length})</option>`).join("")}</select><small>Træk et element ud på tegningen og slip det (med finger: hold et øjeblik, og træk så) – eller tryk på det, og tryk dér, hvor det skal stå.</small></header>
+      <div class="cd-grid"></div>`; liste(S.q.trim() ? find() : g.ting);
     menu.querySelectorAll("[data-om]").forEach((b) => (b.onclick = () => { open(false); if (S.armed) disarm(); OM.start(() => S.roots.get(ctx.kind), b.dataset.om); }));
     menu.querySelector("select").onchange = (e) => { S.kat = +e.target.value; fill(); };
-    menu.querySelectorAll(".cd-it").forEach((b) => { b.addEventListener("pointerdown", (e) => pick(e, b.dataset.t), sig);
+    menu.querySelector(".cd-soeg").oninput = (e) => { S.q = e.target.value; const s = menu.querySelector("select"); s.hidden = !!S.q.trim(); liste(S.q.trim() ? find() : (M[S.kat] || M[0]).ting); }; };
+  const liste = (L) => { const gitter = menu.querySelector(".cd-grid"); gitter.scrollTop = 0; gitter.innerHTML = L.length ? L.map(kort).join("") : `<p class="cd-tom">Ingen ting hedder "${esc(S.q.trim())}". Prøv et andet ord, eller lav din egen under Egne komponenter.</p>`;
+    gitter.querySelectorAll(".cd-it").forEach((b) => { b.addEventListener("pointerdown", (e) => pick(e, b.dataset.t), sig);
       // Finger: lodret strøg ruller listen. Holder man et øjeblik først – eller trækker til siden – trækkes elementet ud i stedet.
       let t0 = 0, p0 = null, ud = null; b.addEventListener("touchstart", (e) => { t0 = Date.now(); p0 = [e.touches[0].clientX, e.touches[0].clientY]; ud = null; }, { ...sig, passive: true });
       b.addEventListener("touchmove", (e) => { if (!p0) return; if (ud == null) { const dx = Math.abs(e.touches[0].clientX - p0[0]), dy = Math.abs(e.touches[0].clientY - p0[1]); ud = Date.now() - t0 >= 180 || dx > dy; } if (ud && e.cancelable) e.preventDefault(); }, { ...sig, passive: false });
@@ -149,7 +155,7 @@ export function attach3d(v, ctx) {
   const aim = (cx, cy) => { const r = cv.getBoundingClientRect(); if (cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) return false; ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), cam); return true; };
   /** Punktet på gulvet under fingeren, i tegningens mål [x, y] (mm) – eller null uden for huset og grunden. */
   const pointAt = (cx, cy) => { if (!aim(cx, cy) || !ray.ray.intersectPlane(plane, hit)) return null; const W = ctx.get().walls || [], xs = W.flatMap((w) => [w.x1, w.x2]), ys = W.flatMap((w) => [w.y1, w.y2]), far = 15000; if (!W.length || hit.x < Math.min(...xs) - far || hit.x > Math.max(...xs) + far || -hit.z < Math.min(...ys) - far || -hit.z > Math.max(...ys) + far) return null; return [Math.round(hit.x), Math.round(-hit.z)]; };
-  const itemAt = (cx, cy) => { if (!aim(cx, cy)) return null; const h = ray.intersectObjects(v.itemObjs.filter((o) => o.visible && o.userData.itemId), true)[0]; if (!h) return null;
+  const itemAt = (cx, cy) => { if (!aim(cx, cy)) return null; const h = ray.intersectObjects(v.itemObjs.filter((o) => o.visible && o.userData.itemId && !o.userData.laast), true)[0]; if (!h) return null;
     const foran = ray.intersectObjects((v.wallObjs || []).filter((o) => o.isMesh && o.visible && (o.material?.opacity ?? 1) > 0.5), false)[0]; if (foran && foran.distance < h.distance - 60) return null;   // en væg står foran
     let o = h.object; while (o && !o.userData.itemId) o = o.parent; return o || null; };
   // Uden tag ser man, hvor tingene lander

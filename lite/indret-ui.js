@@ -8,10 +8,12 @@ import { AKUSTIK, LOFTE, loftProeve } from "./lofte.js";
 import { RUMDELERE } from "./moebler-nordisk.js";
 import { RUM } from "./omraade-rum.js";
 import { CSS, finishPlan, rumTegning } from "./finish-ui.js";
+import * as ML from "./moebel-lag.js";
+import { forslagKort, lagPanel } from "./moebel-lag-ui.js";
 
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]), dk = (v, n = 1) => v.toFixed(n).replace(".", ","), hex = (n) => "#" + n.toString(16).padStart(6, "0");
 const st = { rum: null, svar: null, del: null, delSlags: null, budM: null, bud: null }; let cssIn = false;
-const BRUG = ["", "vaer|barn", "teen", "baby", "gaest", "kontor", "motion", "sove", "walk"].map((x) => x.split("|").pop());
+const BRUG = ["", "vaer|barn", "teen", "baby", "gaest", "kontor", "motion", "spil", "bio", "musik", "sove", "walk"].map((x) => x.split("|").pop());
 
 function budFor(m, navn) { const k = m; if (st.budM === k && st.budN === navn) return st.bud; st.budM = k; st.budN = navn; try { st.bud = A.rumForslag(m, navn, { antal: 6 }); } catch (e) { console.warn("rumforslag", e); st.bud = []; } return st.bud; }
 
@@ -33,6 +35,7 @@ export function renderIndret(host, m, api) {
     <button type="button" class="in-stort" data-a="indret">${moebler ? "Indret hele huset om" : "Indret hele huset for mig"}</button>
     <div class="in-acts"><button type="button" data-a="3d">Se det i 3D</button><button type="button" data-a="walk">Gå rundt i huset</button><button type="button" data-a="talk">Sig det med tale</button><button type="button" data-a="ryd"${moebler ? "" : " disabled"}>Ryd møblerne</button></div>
     ${st.svar ? `<div class="in-svar" role="status"><b>${esc(st.svar.tekst)}</b>${st.svar.mangler?.length ? `<br>Der er ikke værelser nok til: ${esc(st.svar.mangler.map((k) => A.SLAGSNAVN[k]).join(", "))}. Vælg et stort rum herunder, og tryk på det under "Del".` : ""}<ul>${st.svar.rum.map((x) => `<li><b>${esc(x.navn)}</b>: ${esc(x.opst.toLowerCase())}${x.hvorfor?.length ? `<br><small>${esc(x.hvorfor.join(", "))}</small>` : ""}${x.fejl?.length ? `<br><small style="color:var(--warn, #b25c00)">Obs: ${esc(x.fejl.join(", "))}</small>` : ""}</li>`).join("")}</ul></div>` : ""}
+    <div class="in-card" data-forslag></div>
     <figure class="in-plan">${plan.replace(/<g font-family/g, `<g pointer-events="none" font-family`)}</figure>
     <div class="in-leg"><span><i style="background:#ff5d5d"></i>Trangt</span><span><i style="background:#ffb020"></i>Smalt</span><span>Tryk på et rum for at ændre det.</span></div>
     ${r ? `<nav class="in-rumnav" role="tablist" aria-label="Rum">${rooms.map((x) => `<button type="button" role="tab" data-rv="${esc(x.name)}" aria-selected="${x.name === r.name}">${esc(x.name)}</button>`).join("")}</nav>
@@ -50,11 +53,14 @@ export function renderIndret(host, m, api) {
       ${nabo.length ? `<div class="in-lab">Læg sammen med</div><div class="in-chips">${nabo.slice(0, 6).map((x) => chip("data-sam", x.navn, false, x.navn)).join("")}</div>` : ""}</div>` : ""}
     <div class="in-card"><h4>Plads omkring møblerne</h4>${!moebler ? `<p class="in-note" style="margin:0">Der står ingen møbler endnu.</p>` : bad.length ? `<ul class="in-list">${bad.slice(0, 8).map((c) => `<li><div><b>${esc(c.rum)}</b>: ${esc(c.ting.toLowerCase())} mod ${esc(c.mod)}<small>${c.hvorfor && c.hvorfor !== "gennemgang" ? esc(c.hvorfor) + ", " : ""}sigt efter mindst ${F.cm(c.krav)}</small></div><span style="color:${c.status === "trang" ? "#d64545" : "var(--warn, #b25c00)"}"><b>${F.cm(c.mm)}</b></span></li>`).join("")}</ul>` : `<p class="in-fit ok" style="margin:0">Der er god plads omkring alle møbler.</p>`}
       <p class="in-note">Målene er almindelige tommelfingerregler for indretning, ikke lovkrav.</p></div>
+    <div class="in-card"><h4>Møbellag</h4><p class="in-note" style="margin:0 0 6px">Skjul, lås eller farv møblerne lag for lag. Det gælder i plan, 3D, ark og fotobilleder.</p><div data-mlagliste></div></div>
     <div class="in-card"><h4>Materialer</h4><ul class="in-list">${list.map((x) => `<li><div><b>${x.art === "maling" ? "Maling: " : ""}${esc(x.art === "maling" ? x.navn.toLowerCase() : x.navn)}</b><small>${{ gulv: "Gulv", vaeg: "Vægge", loft: "Loft" }[x.slags]} i ${esc(x.rum.slice(0, 6).join(", "))}${x.rum.length > 6 ? " m.fl." : ""}</small></div><span>${dk(x.m2)} m²${x.spild ? `<small>køb ca. ${dk(x.koeb)} m²${x.stk ? `, ${x.stk} stk.` : ""}</small>` : ""}${x.laegter ? `<small>ca. ${x.laegter} m lægter</small>` : ""}</span></li>`).join("")}</ul>
       <p class="in-note">Målt på tegningen. "Køb ca." har spild lagt til. Formaterne er typiske handelsmål. Troldtekt-plader er regnet som 60 × 120 cm eller 60 × 240 cm, skruet på lægter for hver 60 cm.</p></div>`;
   // ---------------- Tryk ----------------
   const set = (n, msg) => { st.budM = null; api.setModel(n); api.refresh?.(); const p = host.closest(".cad-pane"), y = p?.scrollTop; renderIndret(host, n, api); if (p) p.scrollTop = y; if (msg) api.toast?.(msg); }, igen = () => { const p = host.closest(".cad-pane"), y = p?.scrollTop; renderIndret(host, m, api); if (p) p.scrollTop = y; };
   const vaelg = (navn, rul) => { st.rum = navn; st.del = null; igen(); if (rul) host.querySelector(".in-rumnav")?.scrollIntoView({ block: "start", behavior: "smooth" }); host.querySelector('.in-rumnav [aria-selected="true"]')?.scrollIntoView({ inline: "center", block: "nearest" }); };
+  const gør = (fn, msg) => { const n = fn(m); st.budM = null; set(n, msg); };
+  forslagKort(host.querySelector("[data-forslag]"), m, gør, { toast: api.toast, mini: (x) => finishPlan(x, rooms, []) }); lagPanel(host.querySelector("[data-mlagliste]"), m, gør, { toast: api.toast, titel: false });
   // Gulvfladerne på planen er knapper til rummene
   const flader = [...host.querySelectorAll(".in-plan .in-fl")]; let n = 0; for (const x of rooms) { const antal = x.poly ? 1 : x.rects?.length || 1; for (let i = 0; i < antal; i++) { const e = flader[n++]; if (!e) continue; e.dataset.rumtryk = x.name; e.classList.toggle("valgt", x.name === r?.name && antal === 1); } }
   host.querySelector(".in-plan").onclick = (e) => { const svg = host.querySelector(".in-plan svg"), p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()), x = rooms.find((q) => (q.rects?.length ? q.rects : [q.bbox]).some((b) => p.x > b.x0 - 40 && p.x < b.x1 + 40 && -p.y > b.y0 - 40 && -p.y < b.y1 + 40)); if (x) vaelg(x.name, true); };
@@ -70,7 +76,7 @@ export function renderIndret(host, m, api) {
     if (d.sam) { const x = D.laegSammen(m, r.name, d.sam); if (x.fejl) return api.toast?.("⚠️ " + x.fejl); st.rum = x.navn; set(x.m, x.tekst); st.svar = { tekst: `${x.tekst} ${x.advarsel}`, rum: [] }; return renderIndret(host, x.m, api); }
     if (d.a === "indret") { const { m: mn } = navngiv(m), egne = F.roomsOf(mn).filter((x) => A.egneI(mn, x)).map((x) => x.name), u = A.indretHus(mn, { stil, behold: egne }), sat = u.rum.filter((x) => x.opst); if (!sat.length && egne.length) return api.toast?.("Du har selv møbleret rummene. Fjern møblerne først, hvis Jarvis skal gøre det.");
       st.svar = { tekst: `${sat.length} rum er indrettet i stilen ${F.STILE[stil].navn}.${egne.length ? ` ${egne.join(", ")} har du selv møbleret, så ${egne.length === 1 ? "det" : "dem"} er ikke rørt.` : ""}`, rum: sat, mangler: u.mangler }; return set(u.m, `Huset er indrettet. Fortryd under Plan.`); }
-    if (d.a === "ryd") { st.svar = null; return set({ ...m, items: (m.items || []).filter((t) => t.type === "trappe") }, "Møblerne er fjernet. Fortryd under Plan."); }
+    if (d.a === "ryd") { st.svar = null; return set({ ...m, items: (m.items || []).filter((t) => t.type === "trappe" || ML.laast(m, t)) }, "Møblerne er fjernet. Låste møbler blev stående. Fortryd under Plan."); }
     if (d.a === "3d") return api.setPane?.("3d"); if (d.a === "walk") return api.walk?.(); if (d.a === "talk") return api.talk?.(); };
   host.onchange = (e) => { const s = e.target; if (s.dataset.brug != null) return set(A.medBrug(m, r.name, s.value)); if (s.dataset.k) return set(F.setFinish(m, [r.name], { [s.dataset.k]: s.value })); };
 }

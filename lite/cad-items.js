@@ -1,4 +1,5 @@
 import { planDele } from "./familier.js";
+import { KATALOG, tingAf } from "./moebel-katalog.js";
 // Inventar og møbler: katalog, plansymboler (som på en arkitekttegning), automatisk møblering pr. rum og redigering
 // (flyt, drej, ret mål, slet). Elementerne ligger i m.items = [{ id, type, x, y, w, d, rot }] (x,y = midtpunkt i mm,
 // rot i grader mod uret: 0/90/180/270). Rene funktioner – testes i node.
@@ -52,6 +53,8 @@ export const CATALOG = {
   kvist:      { navn: "Kvist", w: 1600, d: 1600, h: 2300, kat: "Tagetage", color: 0xe8e2d6 },
   trappe:     { navn: "Trappe (lige)", w: 900, d: 3000, h: 2600, kat: "Bygning", color: 0xc9a77a },
 };
+// Møblerne fra kataloget kan slås op som alle andre (navn og mål), men tælles ikke med i de gamle lister
+for (const k of KATALOG) Object.defineProperty(CATALOG, k.type, { value: { navn: k.navn, w: k.w, d: k.d, h: k.h, kat: k.kat, color: 0xcfc6b8, fam: k.fam }, enumerable: false });
 export const KATEGORIER = ["Sove", "Stue", "Køkken", "Bad", "Kontor", "Bygning", "Tagetage"];
 
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -59,10 +62,12 @@ const r1 = (v) => Math.round(v);
 const clone = (m) => JSON.parse(JSON.stringify(m));
 const norm = (rot) => ((Math.round((rot || 0) / 90) * 90) % 360 + 360) % 360;
 
+/** Loftslamper hænger fra husets eget loft. */
+const katalogTing = (type, m) => { const t = tingAf(type); if (t?.fam === "loftslampe" && m.wallHeight) t.p.loft = Math.round(m.wallHeight); return t; };
 export function addItem(m, type, [x, y], over = {}) {
   const c = CATALOG[type]; if (!c) throw new Error("Ukendt møbel");
   const n = clone(m);
-  (n.items ||= []).push({ id: uid(), type, x: r1(x), y: r1(y), w: c.w, d: c.d, rot: 0, ...over });
+  (n.items ||= []).push({ id: uid(), ...(katalogTing(type, m) || { type, w: c.w, d: c.d }), x: r1(x), y: r1(y), rot: 0, ...over });
   return n;
 }
 const find = (m, id) => { const i = (m.items || []).findIndex((t) => t.id === id); if (i < 0) throw new Error("Møblet findes ikke"); return i; };
@@ -97,7 +102,7 @@ export function symbolSVG(t, { sw = 14, cls = "it" } = {}) {
   const hynder = (n) => { const a = 150, ww = (w - 2 * a) / n; for (let i = 0; i < n; i++) s.push(R(-hw + a + ww * i, -hd + 330, ww, d - 330, 50, "soft"), R(-hw + a + ww * i + 25, -hd + 170, ww - 50, 190, 60, "soft")); s.push(Lp(-hw + a, -hd + 200, -hw + a, hd), Lp(hw - a, -hd + 200, hw - a, hd)); };
   const stol = (x, y, v) => s.push(`<g transform="translate(${Math.round(x)} ${Math.round(y)}) rotate(${Math.round(v)})">${R(-215, -210, 430, 420, 60, "soft")}${R(-215, -235, 430, 60, 25, "soft")}</g>`);
   const hane = (x, y) => s.push(C(x, y, 22), Lp(x, y, x, y + 110));
-  switch (t.type) {
+  switch (t.fam ? "egen" : t.type) {
     case "seng2": case "seng1": {
       s.push(R(-hw, -hd, w, d, 40));
       const pw = t.type === "seng2" ? hw - 150 : w - 200;

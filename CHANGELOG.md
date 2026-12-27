@@ -176,6 +176,15 @@
 - **Tagetage (1½ plan):** sig, om loftet bruges til beboelse. Arealet regnes efter 1,5 m-reglen, tæller med i bebyggelsesprocenten og får sit eget ark med ståhøjder.
 - **Rettet:** en højde på 8,54 m blev rundet ned og godkendt som 8,5 m, og valmtage blev regnet som sadeltage i højder, snit og rumfang.
 
+## Tegning – Møbellag, flere forslag og et stort møbelkatalog
+- **Møbellag:** Lag → Møbellag, eller Design → Indretning. Hvert møbel ligger på et lag (fast inventar, møbler, opbevaring, lamper, tekstiler, pynt, fritid, have og garage). Skjul, lås, vis kun ét, eller farv planen efter lag. Lav dine egne, fx "Skal købes". Skjulte lag er heller ikke med i 3D, på ark og på fotobilleder.
+- **Låste møbler** kan ikke flyttes ved en fejl og bliver stående, når Jarvis indretter om.
+- **Forslag A, B, C:** gem op til seks indretninger af samme hus og skift imellem dem med ét tryk, også på 1. sal.
+- **Møbelkatalog med søgning:** ＋ Indsæt → søg blandt over 330 ting. 43 nye slags møbler, bl.a. loftslamper, billedvægge, planter, pejs, gyngestol, højskabsvæg, køleskabe, walk-in brus, badekar, mødebord, poolbord, hjemmebiograf, flygel, udekøkken, spa, sauna, drivhus, legeplads, værksted, biler og cykler. Alle har valgbare mål.
+- **Byt ud:** tryk på et møbel, og vælg noget andet af samme slags. Plads, retning og farve følger med.
+- **Flere stilarter og opstillinger:** industriel, landlig, hotel og farverig, 17 nye gulve og vægge, og 34 nye opstillinger til bl.a. bibliotek, spa-bad, spillerum, have og garage.
+- **Skriv eller sig:** "skjul lamperne", "lås møblerne", "nyt forslag", "vis forslag B", "sæt et poolbord i stuen", "indret huset industrielt".
+
 ## Tegning – Indretning: hele huset med ét tryk, nordisk stil, Troldtekt og nemmere ruminddeling
 - **Indret hele huset:** Design → Indretning. Vælg stil, og hvem der bor her (voksne, børn, baby, hund, hjemmekontor), og tryk én gang. Jarvis giver hvert rum en opgave, vælger møbler, sørger for at man kan komme frem til døre og senge, og viser flere bud.
 - **Forslag til hvert rum:** tryk på et rum og bladr i forslag med små tegninger. Skift, hvad rummet bruges til, uden at flytte en væg.

@@ -48,7 +48,7 @@ export function indretHus(ind, { stil = stilOf(ind), udseende = null, stof = nul
 
 // ---------------- Med ord ----------------
 // En navngiven stil ("dansk design", "japandi") hører til finishOps, som også skifter gulve og vægge
-const STILORD = /dansk|nordisk|skandinavisk|klassisk|japandi|retro|kyst|sommerhus|lyst træ|stilen|(?:lys|mørk) stil/;
+const STILORD = /dansk|nordisk|skandinavisk|klassisk|japandi|retro|industri|landlig|landstil|hotel|farverig|kyst|sommerhus|lyst træ|stilen|(?:lys|mørk) stil/;
 const BESTEMT = [["stuen", /stue/i], ["køkkenet", /køkken/i], ["køkken-?alrummet|alrummet", /alrum/i], ["soveværelset", /sove/i], ["badet|badeværelset", /bad/i], ["kontoret", /kontor/i], ["bryggerset", /bryggers/i], ["entr[ée]en", /entr/i], ["spisestuen", /spise/i], ["værelset", /^værelse/i], ["toilettet|wc'et", /wc|toilet/i], ["walk-?in(?:'et|-rummet)?", /walk/i]];
 /** Hvilket rum er nævnt? Det fulde navn ("værelse 2") først, derefter bestemt form ("stuen"). */
 function rumI2(t, Z) { const navne = [...new Set(Z.map((z) => z.navn))].sort((a, b) => b.length - a.length); for (const n of navne) { const s = n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); if (new RegExp(`(?:i|til|på|for|af|indret|møbl[eé]r)\\s+(?:mit |min |vores )?${s}(?:et|en|t|n)?(?!\\p{L})`, "u").test(t)) return n; }
