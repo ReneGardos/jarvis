@@ -8,6 +8,12 @@
 - **Rettet:** fejltryk gav spidser og kryds i grunden, og en grund tegnet i hånden blev kaldt matriklens skel.
 - **I Plan og 3D:** bygninger, træer, hæk og belægning kan vælges, flyttes, rettes og slettes i Plan. Garage og anneks har rigtigt tag i 3D, og luftfotoet ligger på jorden.
 
+## Forretning: Økonomi live og projektets cockpit
+- **Økonomi live** i universet Forretning viser budgettet for det aktive projekt: break-even, kapitalbehov, kassen efter 3 år, LTV/CAC og en kurve over kassen måned for måned.
+- Træk i skyderne for pris, nye kunder, kunder der stopper, pris for at få en kunde og løn, så regnes det hele om med det samme med forretningsmotorens egen regnekerne.
+- **Gem i projektet** sender ændringen som "Hvad hvis …" til forretningsmotoren, så den kommer med i projektets budget. **Krigsrum om økonomien** er ét tryk væk.
+- **Projektets cockpit:** tryk på et projekt, så åbner et vindue med de ni trin (klar, næste og resten), point fra kvalitetskontrollen, hullerne Jarvis har fundet med en "Luk hullet"-knap ved hvert, og beslutninger der venter. Derudover genveje til chatten, budget og krigsrum.
+
 ## App v483 – Universer: Forretning (business developer), Jarvis løser selv, nyt design uden emojis
 - **Nyt design:** alle emojis er skiftet ud med Jarvis' egne streg-ikoner i universets farve, så det ser ens ud på alle enheder.
   - Rolige glasfelter med tynde kanter og ikonet i en lille farvet firkant.

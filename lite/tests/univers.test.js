@@ -297,3 +297,28 @@ test("Forretning: overblik over projekterne og Løs vælger den rette del", () =
   assert.ok(["omsaetning", "krigsrum", "marked"].includes(r.tool), r.tool);
   assert.match(M.bizRoute("noget helt andet").tekst, /^Krigsrum: /);
 });
+
+test("Forretning: Økonomi live – hvad-hvis-sætningen forstås af motoren, og likviditetslinjen", async () => {
+  const { aendringer, FELT } = await import("../biz-regn.js");
+  const base = { pris: 499, nye_kunder_md: 10, churn_pct_md: 3, cac: 400, loen_md: 30000 };
+  const txt = M.whatIfText(base, { pris: 599, nye_kunder_md: 14, churn_pct_md: 2.5, cac: 350, loen_md: 35000 });
+  assert.match(txt, /^Hvad hvis prisen er 599 kr og vi får 14 nye kunder/);
+  const { patch } = aendringer(txt.replace(/^Hvad hvis /, ""), base);
+  assert.equal(patch.pris, 599); assert.equal(patch.nye_kunder_md, 14); assert.equal(patch.churn_pct_md, 2.5); assert.equal(patch.cac, 350); assert.equal(patch.loen_md, 35000);
+  assert.equal(vilForretning(txt, { projekt: true })?.tool, "biz_whatif");
+  assert.equal(M.whatIfText(base, { pris: 499 }), "", "uændret = ingen sætning");
+  for (const [k] of M.BIZ_SLIDERS) assert.ok(FELT[k], k);
+  const c = M.cashPath([100, -50, 200], 240, 64); assert.match(c.d, /^M0\.0,/); assert.ok(c.zero > 0 && c.zero < 64);
+  assert.equal(M.activeProject([{ slags: "projekt", id: "a", updatedAt: 1 }, { slags: "projekt", id: "b", updatedAt: 5 }]).id, "b");
+  assert.equal(M.activeProject([{ slags: "projekt", id: "a", updatedAt: 1 }, { slags: "projekt", id: "b", updatedAt: 5 }], "a").id, "a");
+});
+
+test("Forretning: projektets cockpit – trin, huller med handling og beslutninger", () => {
+  const TRIN = [{ id: "ide", navn: "Idé" }, { id: "research", navn: "Undersøgelse" }];
+  const c = M.projectCockpit({ navn: "Vinduer", ide: "vinduespudsning", status: "undersoeges", trin: { ide: { status: "klar" } }, beslutninger: [{ status: "foreslaaet", tekst: "Pris 499" }, { status: "bekraeftet", tekst: "x" }] },
+    { TRIN, kontrol: () => ({ score: 30, punkter: [{ niveau: "fejl", tekst: "Der er ingen kilder endnu." }, { niveau: "ok", tekst: "fint" }] }) });
+  assert.equal(c.klar, 1); assert.equal(c.naeste, "Undersøgelse"); assert.equal(c.trin[1].naeste, true);
+  assert.deepEqual(c.huller, [{ niveau: "fejl", tekst: "Der er ingen kilder endnu.", ask: "Undersøg markedet for vinduespudsning" }]);
+  assert.deepEqual(c.beslut, [{ tekst: "Pris 499" }]); assert.equal(c.score, 30);
+  assert.equal(M.projectCockpit(null), null);
+});
