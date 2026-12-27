@@ -42,6 +42,10 @@ async function previewFetch(p) {
   }
   return new Response(await r.arrayBuffer(), { headers: { "content-type": type, "cache-control": "no-store" } });
 }
+// Møbellag og møbelkatalog. Egen liste, så samtidige ændringer ikke støder sammen.
+const SHELL_MOEBEL = ["moebler-flere.js", "moebel-katalog.js", "moebel-lag.js", "moebel-lag-ui.js", "opstillinger-flere.js"];
+self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL_MOEBEL))));
+
 async function shellFetch(e) {
   // Netværk først (nye versioner), cache som fallback offline
   // cache: "no-cache" = spørg altid serveren (billigt 304), så browserens HTTP-cache aldrig giver en gammel version
@@ -50,7 +54,7 @@ async function shellFetch(e) {
 }
 
 // Tegningens ark. Står midt i filen, langt fra CACHE og de andre lister, så samtidige ændringer ikke støder sammen.
-const SHELL_ARK = ["siddemoebler.js", "omraade.js", "omraade-rum.js", "omraade-ui.js", "indret-auto.js", "indret-ui.js", "del-rum.js", "lofte.js", "moebler-nordisk.js", "opstillinger-nordisk.js", "omraade-ord.js", "detaljer.js", "br18-tjek.js", "planer.js", "svg-dxf.js"];
+const SHELL_ARK = ["siddemoebler.js", "stilarter.js", "moebler-mere.js", "opstillinger-mere.js", "omraade.js", "omraade-rum.js", "omraade-ui.js", "indret-auto.js", "indret-ui.js", "del-rum.js", "lofte.js", "moebler-nordisk.js", "opstillinger-nordisk.js", "omraade-ord.js", "detaljer.js", "br18-tjek.js", "planer.js", "svg-dxf.js"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL_ARK))));
 
 self.addEventListener("fetch", (e) => {

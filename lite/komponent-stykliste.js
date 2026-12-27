@@ -1,6 +1,6 @@
 // Stykliste for komponenterne (familier.js): hvad hver ting består af, med rigtige skæremål, og en opskæringsplan på standardplader.
 // Tegningens kasser går ind over hinanden i hjørnerne; her er samlingerne trukket fra: top og bund ligger mellem siderne, bagpladen ligger mellem alle fire.
-import { FAM, MATERIALER, STIL, TOP, dele, valgAf } from "./familier.js";
+import { FAM, MATERIALER, STIL, TOP, TRAESORTER, dele, valgAf } from "./familier.js";
 import { itemsOn } from "./levels.js";
 import { BORDE, FORMER, SMAA, STOFFER, STOLE } from "./siddemoebler.js";
 
@@ -75,7 +75,7 @@ export function stykliste(m) {
 }
 /** Kantbånd i meter: forkanten på korpusdele, alle fire kanter på fronter. Kun plader på 18 mm. */
 export const kantbaand = (emner) => r(emner.filter((q) => q.t === PL && q.kant).reduce((s, q) => s + q.antal * (q.kant === 4 ? 2 * (q.l + q.b) : q.l), 0) / 100) / 10;
-const TRAE = new Set([MATERIALER.eg[0], MATERIALER.valnoed[0], BIRK]);
+const TRAE = new Set([...TRAESORTER.map((k) => MATERIALER[k][0]), BIRK]);
 /** Opskæringsplan: emnerne lagt på standardplader i baner på langs, med savsnit imellem. Træfiner drejes aldrig, ensfarvet må gerne. */
 export function opskaering(emner, [L, B] = PLADE, snit = SNIT) {
   const G = new Map(); for (const q of emner) { if (q.t > 22 || q.mat === "Spejl") continue; const k = `${q.mat}|${q.t}`; (G.get(k) || G.set(k, []).get(k)).push(q); }

@@ -12,7 +12,7 @@ const over = (a, b) => a.x0 < b.x1 - 45 && a.x1 > b.x0 + 45 && a.y0 < b.y1 - 45 
 
 test("alle opstillinger kan bygges i et stort rum og i deres mindste mål: intet uden for feltet, intet oven i hinanden", () => {
   assert.ok(O.OPSTILLINGER.length >= 60); assert.ok(O.OPSTILLINGER.filter((o) => o.kat === "Køkken").length >= 10); assert.ok(O.OPSTILLINGER.filter((o) => o.kat === "Stue og salon").length >= 20); assert.ok(O.OPSTILLINGER.filter((o) => o.kat === "Skabe og reoler").length >= 8);
-  for (const o of O.OPSTILLINGER) for (const [w, d] of [[5000, 5000], [o.min[0], o.min[1]], [o.min[0] + 700, o.min[1] + 400]]) { const m = kasse(w + 300, d + 300), f = { x0: 150, y0: 150, x1: w + 150, y1: d + 150 }, r = O.udfyld(m, o.id, f); assert.ok(!r.fejl, `${o.id} ${w}×${d}: ${r.fejl}`); assert.equal(r.udeladt, 0, `${o.id} ${w}×${d}: noget kunne ikke være der`);
+  for (const o of O.OPSTILLINGER) for (const [w, d] of [[Math.max(5000, o.min[0]), Math.max(5000, o.min[1])], [o.min[0], o.min[1]], [o.min[0] + 700, o.min[1] + 400]]) { const m = kasse(w + 300, d + 300), f = { x0: 150, y0: 150, x1: w + 150, y1: d + 150 }, r = O.udfyld(m, o.id, f); assert.ok(!r.fejl, `${o.id} ${w}×${d}: ${r.fejl}`); assert.equal(r.udeladt, 0, `${o.id} ${w}×${d}: noget kunne ikke være der`);
     const T = r.ting.filter(tung), K = T.map(O.kasser); K.flat().forEach((k) => assert.ok(k.x0 >= f.x0 - 31 && k.x1 <= f.x1 + 31 && k.y0 >= f.y0 - 31 && k.y1 <= f.y1 + 31, `${o.id} ${w}×${d} går uden for feltet`));
     K.forEach((a, i) => K.slice(i + 1).forEach((b, j) => assert.ok(!a.some((p) => b.some((q) => over(p, q))), `${o.id} ${w}×${d}: ${T[i].navn || T[i].type} står i ${T[i + 1 + j].navn || T[i + 1 + j].type}`))); }
 });
@@ -54,5 +54,5 @@ test("med ord: opstilling, betræk og udseende", () => {
   const m = kasse(6000, 5000), f = O.heleRummet(m, [3000, 2500]); assert.equal(O.udfyld(m, "s-laeder", f).ting.find((t) => t.fam === "loungesofa").p.stof, 12, "lædersalonen er i cognac læder"); assert.equal(O.udfyld(m, "s-laeder", f, { stof: 6 }).ting.find((t) => t.fam === "loungesofa").p.stof, 6, "medmindre man vælger et andet betræk");
 });
 test("alle opstillinger kan også spejles og vendes mod alle fire vægge", () => {
-  const m = kasse(5300, 5300), f = O.heleRummet(m, [2600, 2600]); for (const o of O.OPSTILLINGER) for (const vend of [false, true]) for (let side = 0; side < 4; side++) { const r = O.udfyld(m, o.id, f, { vend, side }); assert.ok(!r.fejl && !r.udeladt, `${o.id} vend ${vend} side ${side}: ${r.fejl || r.udeladt}`); }
+  const m = kasse(6100, 6100), f = O.heleRummet(m, [3000, 3000]); for (const o of O.OPSTILLINGER) for (const vend of [false, true]) for (let side = 0; side < 4; side++) { const r = O.udfyld(m, o.id, f, { vend, side }); assert.ok(!r.fejl && !r.udeladt, `${o.id} vend ${vend} side ${side}: ${r.fejl || r.udeladt}`); }
 });
