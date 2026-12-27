@@ -18,6 +18,8 @@ import { validateDXF } from "./dxfcheck.js";
 import { parseSTEP } from "../bim.js";
 import { openEdges } from "../print3d-geo.js";
 import { zipNames } from "../zip.js";
+// Prøverne må ikke hente rigtige kilder: på GitHub er der internet, og så kommer der ekstra AI-kald med.
+globalThis.fetch = async () => { throw new Error("intet net i prøverne"); };
 const naer = (a, b, t = 1e-3) => assert.ok(Math.abs(a - b) <= Math.abs(b) * t + 1e-9, `${a} ≠ ${b}`), netVol = (l) => { let v = 0; const p = l.net.pos; for (let i = 0; i < p.length; i += 9) v += (p[i] * (p[i + 4] * p[i + 8] - p[i + 5] * p[i + 7]) - p[i + 1] * (p[i + 3] * p[i + 8] - p[i + 5] * p[i + 6]) + p[i + 2] * (p[i + 3] * p[i + 7] - p[i + 4] * p[i + 6])) / 6; return v; };
 const TYPER = ["gearkasse", "bjaelke", "spaer", "loeftebuk", "kabinet"], S = Object.fromEntries(TYPER.map((t) => [t, byg(t, t === "bjaelke" ? { huller: 3 } : {})]));
 
