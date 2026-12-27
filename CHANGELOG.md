@@ -1,5 +1,8 @@
 # Changelog
 
+## App v472 – Rettet: udgivelsen af den nye chat
+- To af chattens nye filer manglede i appens filliste, så v471 ikke kunne udgives. De er med nu, og chatten virker også uden net.
+
 ## App v471 – Chatten tænker sig om: den læser det, den finder, og svarer dig
 - **Rigtige svar efter en søgning:** før viste Jarvis bare det, den fandt. Nu læser den det, svarer på dit spørgsmål og siger, hvad den selv ville vælge. Det fundne ligger foldet sammen, så du kan tjekke det.
 - **Slår selv mere op,** når det første ikke er nok (højst tre opslag). Mail, SMS og andet privat kan aldrig få Jarvis til at søge videre.
