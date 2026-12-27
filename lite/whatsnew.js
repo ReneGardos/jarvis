@@ -3,6 +3,8 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
+  { id: 35, v: "v485", title: "Forretning: skru på budgettet", text: "I Forretning kan du nu trække i pris, kunder og løn og se break-even og kassen ændre sig med det samme. Tryk på et projekt for at se trinene og de huller, Jarvis har fundet – med en knap til at lukke hvert hul.", go: "univ:biz" },
+  { id: 34, v: "v483", title: "Forretning: din business developer", text: "Under Mere har Forretning fået sin egen del: byg en startup, find idéer, markedsanalyse, budget, krigsrum og mere – med overblik over dine projekter. Universerne har fået nyt design, Løs-knap og beregnere der arbejder sammen.", go: "univ:biz" },
   { id: 33, v: "v481", title: "Projekter: Jarvis læser filerne for dig", text: "Læg tilbud og aftaler i projektet, så finder Jarvis prisen og fristerne og kan sammenligne dem. Se alt på en tidslinje, giv opgaver til hinanden, skriv kommentarer på filerne, og se PDF og billeder uden at forlade projektet.", go: "chat" },
   { id: 32, v: "v479", title: "Chatten tænker bedre med", text: "Skriv bare, hvad du står med. Jarvis tænker selv sagen igennem med metoder fra over 230 store forretningsfolk, tænkere og hærførere. Du skal ikke åbne eller vælge noget.", go: "chat" },
   { id: 31, v: "v477", title: "Labs: en overingeniør ser på alt", text: "Jarvis overvejer flere løsninger, bygger store ting modul for modul, ser på resultatet og regner, om det holder. Er noget for svagt, bliver det forstærket. Se, hvor meget den kan tåle, og skriv \"husk, at …\", så lærer han det.", go: "lab" },
