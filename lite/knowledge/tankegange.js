@@ -1,5 +1,7 @@
 // Tankegangene: hvordan hver person angreb et problem, skrevet som trin, Jarvis selv kan følge på brugerens sag.
 // Med vores egne ord ud fra deres bøger, breve og taler. Trinnene er en opsummering af metoden, ikke citater. id → [trin]
+import { FLERE } from "./raadgivere-flere.js";
+import { TAENKERE } from "./raadgivere-taenkere.js";
 export const TANKEGANG = {
   rockefeller: ["Find den nøjagtige omkostning pr. enhed", "Se, hvilken lille besparelse der gentages mest", "Hold reserver, så du kan handle, når andre ikke kan"],
   acarnegie: ["Vælg den ene ting, kræfterne skal samles om", "Sænk omkostningen dér", "Find en dygtigere end dig selv til resten"],
@@ -107,4 +109,5 @@ export const TANKEGANG = {
   frankl: ["Hvad kræver situationen af mig?", "Hvem eller hvad er det for?", "Hvilken holdning kan jeg selv vælge?"],
   kahneman: ["Hvordan gik det for lignende sager?", "Begynd med det tal, og ret kun lidt", "Forestil dig, at det gik galt: hvorfor?"],
   dweck: ["Hvad kan jeg ikke endnu?", "Hvilken anden metode kan jeg prøve?", "Hvad lærte forsøget mig?"],
+  ...Object.fromEntries([...FLERE, ...TAENKERE].map((p) => [p[0], p[7]])),
 };

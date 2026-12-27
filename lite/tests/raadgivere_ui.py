@@ -1,5 +1,5 @@
-"""Browsertest: rådgiverne. Et råd-spørgsmål sendes MED tankerne og viser, hvem der er tænkt med; en nævnt person henter udsagn fra Wikiquote;
-siden Rådgivere kan søge, vælge favorit og sende et spørgsmål til chatten. Falsk AI og falsk Wikiquote – ingen netværk.
+"""Browsertest: rådgiverne. Et råd-spørgsmål sendes MED tankerne; en nævnt person henter udsagn fra Wikiquote;
+fortæller man bare noget, tænker Jarvis stille med. Der er ingen side eller knapper. Falsk AI og falsk Wikiquote – ingen netværk.
 Kør:  python lite/tests/raadgivere_ui.py [mappe-til-skærmbilleder]"""
 import asyncio, json, mimetypes, os, pathlib, sys
 from playwright.async_api import async_playwright
@@ -45,7 +45,7 @@ async def run(b, name, vp):
             s = "\n".join(x["content"] for x in m if x.get("role") == "system" and isinstance(x.get("content"), str))
             if body.get("json"): return await route.fulfill(status=200, headers={**h, "content-type": "text/event-stream"}, body=sse([{"text": '{"memories":[]}'}]))
             if "overvejelse før et svar" in s:
-                seen["sys"].append((s, "")); return await route.fulfill(status=200, headers={**h, "content-type": "text/event-stream"}, body=sse([{"text": "Det egentlige spørgsmål: Er der kunder nok til udvidelsen?\nTaler for: Du siger nej til opgaver i dag.\nTaler imod: Lånet skal betales, også om vinteren."}, {"done": {"finish": "stop"}}]))
+                seen["sys"].append((s, m[-1]["content"])); return await route.fulfill(status=200, headers={**h, "content-type": "text/event-stream"}, body=sse([{"text": "Det egentlige spørgsmål: Er der kunder nok til udvidelsen?\nTaler for: Du siger nej til opgaver i dag.\nTaler imod: Lånet skal betales, også om vinteren."}, {"done": {"finish": "stop"}}]))
             if body.get("tier") != "fast": seen["sys"].append((s, m[-1]["content"]))
             return await route.fulfill(status=200, headers={**h, "content-type": "text/event-stream"}, body=sse([{"text": "Ring til fem kunder i morgen. Det er Paul Grahams pointe om at hente kunderne én for én."}, {"done": {"finish": "stop"}}]))
         await route.fulfill(status=404, headers={**h, "content-type": "application/json"}, body="{}")
@@ -55,13 +55,12 @@ async def run(b, name, vp):
     await send(page, "Hvordan får jeg flere kunder til mit rengøringsfirma?")
     assert seen["sys"], "intet kald til AI'en"
     assert "Tænk sagen igennem med disse" in seen["sys"][-1][0], "tankerne kom ikke med"
-    assert await page.locator("[data-raad]").count() == 3, "der skal stå, hvem der er tænkt med"
+    assert await page.locator("[data-raad], [data-tool=raadgivere]").count() == 0, "rådgiverne skal ikke være noget, man går ind i"
     assert "bygningskonstruktør og tømrer" not in seen["sys"][-1][0], "forretningsråd skal ikke komme fra bygningskonstruktøren"
     if SHOTS: await page.screenshot(path=str(SHOTS / f"raad-chat-{name}.png"))
 
-    foer = await page.locator("#chat .msg.bot").last.locator("[data-raad]").all_inner_texts()
     await send(page, "Hvad så med vinteren?")
-    assert "Samtalen fortsætter" in seen["sys"][-1][0] and await page.locator("#chat .msg.bot").last.locator("[data-raad]").all_inner_texts() == foer, "opfølgning mistede tankegangene"
+    assert "Samtalen fortsætter" in seen["sys"][-1][0], "opfølgning mistede tankegangene"
     n0 = len(seen["sys"]); await send(page, "Skal jeg låne penge til at udvide firmaet?")
     assert len(seen["sys"]) == n0 + 2 and "overvejelse før et svar" in seen["sys"][-2][0] and "Dine egne noter" in seen["sys"][-1][0], "store valg skal vejes før svaret"
     await page.locator(".vejet summary").click()
@@ -73,20 +72,27 @@ async def run(b, name, vp):
     await send(page, "Tak")
     assert "Tænk sagen igennem med disse" not in seen["sys"][-1][0], "småsnak skal ikke have rådgivere med"
 
-    await page.locator("[data-raad=buffett]").last.click(); await page.wait_for_selector(".rg-p[data-p=buffett][open]")
-    if SHOTS: await page.wait_for_timeout(500); await page.screenshot(path=str(SHOTS / f"raad-person-{name}.png"))
-    await page.locator("[data-p=buffett] [data-fav]").click()
-    await page.locator("#rgK [data-k=fav]").click(); assert await page.locator(".rg-p").count() == 1
-    await page.locator("#rgK [data-k='']").click(); await page.fill("#rgS", "forhandling"); assert await page.locator("[data-p=voss]").count() == 1
-    await page.fill("#rgS", ""); assert await page.locator(".rg-p").count() >= 100
-    await page.evaluate("scrollTo(0,0)")
-    if SHOTS: await page.screenshot(path=str(SHOTS / f"raad-side-{name}.png"))
+    await send(page, "Jeg har lige mistet en stor kunde")
+    assert "Brugeren fortæller, hvad han står med" in seen["sys"][-1][0], "Jarvis skal tænke med, også når der ikke bedes om råd"
+    n = len(seen["sys"]); await send(page, "Spørg rådgiverne: skal jeg ansætte nu eller vente?")
+    assert any("Vis kort, hvad hver tankegang" in x[0] for x in seen["sys"][n:]), "spørgsmålet til dem alle nåede ikke frem"
     over = await page.evaluate("document.documentElement.scrollWidth - innerWidth"); assert over <= 1, f"siden er {over}px for bred"
-    n = len(seen["sys"]); await page.fill("#rgQ", "Skal jeg ansætte nu eller vente?"); await page.locator("#rgAlle button").click()
-    for _ in range(60):
-        if len(seen["sys"]) > n + 1: break
-        await page.wait_for_timeout(150)
-    assert len(seen["sys"]) > n and any("Vis kort, hvad hver tankegang" in x[0] for x in seen["sys"][n:]), "spørgsmålet til dem alle nåede ikke frem"
+    # Ny samtale: det tidligere valg huskes, men kun når det er samme slags sag
+    await page.evaluate("document.getElementById('histBtn')?.click()"); await page.wait_for_selector("#drawer:not(.hidden)", timeout=5000)
+    await page.click("#drawer >> text=Ny samtale"); await page.wait_for_timeout(900)
+    assert await page.locator("#chat .msg").count() == 0, "der skulle være startet en ny samtale"
+    await page.evaluate("import('./core.js').then(({ state }) => { state.memories.unshift({ id: 'mx', content: 'Vil altid udvide forsigtigt og uden gæld', createdAt: Date.now() }); })")
+    await send(page, "Jeg har lånt penge til at udvide")
+    assert "I har vejet noget lignende før" in seen["sys"][-1][0] and "Skal jeg låne penge til at udvide firmaet?" in seen["sys"][-1][0], "det tidligere valg blev ikke husket"
+    await send(page, "Min medarbejder kommer for sent hver dag")
+    assert "I har vejet noget lignende før" not in seen["sys"][-1][0], "en anden sag må ikke blandes ind"
+    # Store valg vejes med det, Jarvis ved – men aldrig i et projekt, der deles med andre
+    await send(page, "Skal jeg låne penge til at udvide mere?")
+    assert any("uden gæld" in x[1] for x in seen["sys"] if "overvejelse før et svar" in x[0]), "minderne kom ikke med i vejningen"
+    await page.evaluate("import('./core.js').then(({ state }) => { state.folders.push({ id: 'fx', name: 'Delt', delt: { id: 9 } }); [...state.conversations].filter((c) => c.messages?.length).forEach((c) => { if (c.messages.some((m) => m.content?.includes('udvide mere'))) c.folder = 'fx'; }); })")
+    n = len(seen["sys"]); await send(page, "Skal jeg låne penge til at udvide igen?")
+    assert len(seen["sys"]) > n and not any("I har vejet noget lignende før" in x[0] + x[1] for x in seen["sys"][n:]), "private valg kom med i et delt projekt"
+    assert not any("uden gæld" in x[1] for x in seen["sys"][n:] if "overvejelse før et svar" in x[0]), "private minder kom med i et delt projekt"
     assert not errs, errs
     await ctx.close(); print("ok", name)
 
