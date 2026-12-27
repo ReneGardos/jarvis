@@ -36,6 +36,7 @@ test("chat: det valgte vindue rettes direkte, og kun det", () => {
   assert.match(C.retValgt("gør den 40 meter bred", m, v).fejl, /lang/);
   assert.equal(C.retValgt("flyt sofaen 50 cm", m, v), null);
   assert.equal(C.retValgt("gør stuen større", m, null), null);
+  for (const t of ["flyt den til 90 cm fra væggen mod øst", "hold den 80 cm fra hjørnet", "sæt den midt i væggen"]) assert.equal(C.retValgt(t, m, v), null, t);
 });
 test("chat: nævnes et andet rum, gælder sætningen ikke det valgte", () => {
   const m = hus(), v = { aabning: aabning(m) }, rum = namedRooms(m)[0].navn;

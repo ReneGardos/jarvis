@@ -62,12 +62,12 @@ export function skarp(THREE, renderer, scene, cam, { sun, hemi, optaget = () => 
   /* Det skarpe billede tegnes i et andet format og skal have sine egne grafikprogrammer: de gøres klar i baggrunden første gang */
   let varmer = null; const ro2 = () => { uret = setTimeout(() => { uret = 0; raf = requestAnimationFrame(videre); }, 60); };
   const varm = () => (varmer ||= (() => { klar(); renderer.setRenderTarget(maal[0]); const p = varmOp(renderer, scene, cam); renderer.setRenderTarget(null); return p.then(() => { renderer.varmSkarp = true; varmer = null; }); })());
-  let sidst = 0, tid = 0;
+  let sidst = 0, tid = 0, tunge = 0;
   const videre = (nu) => {
     raf = 0; if (doed || optaget() || document.hidden) return stop();
-    if (n === 0) { klar(); levende(); tid = 0; } else tid += nu - sidst;
+    if (n === 0) { klar(); levende(); tid = tunge = 0; } else { tid += nu - sidst; tunge = nu - sidst > 400 ? tunge + 1 : 0; }
     sidst = nu;
-    if (n > 0 && n <= 6 && tid > 700) { langsomTil = performance.now() + 60000; return stop(); }   // en langsom maskine beholder det almindelige billede
+    if (n > 0 && ((n <= 6 && tid > 700) || tunge > 1)) { langsomTil = performance.now() + 60000; return stop(); }   // en langsom maskine beholder det billede, den har. Grafikken kan først sætte sig i kø efter de første lag, så farten måles hele vejen
     etLag(n++); if (n >= 8) frem(Math.min(1, (n - 7) / 22));
     if (n < (inde() ? lag * 2 : lag)) raf = requestAnimationFrame(videre); else efter();
   };

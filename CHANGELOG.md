@@ -1,6 +1,6 @@
 # Changelog
 
-## App v490 – Tegning: chat med Jarvis overalt, tag kun over bygninger og et 3D, der er til at læse
+## App v492 – Tegning: chat med Jarvis overalt, tag kun over bygninger og et 3D, der er til at læse
 - **Chat med Jarvis på alle flader:** tryk på **Jarvis** øverst i Tegning (eller på chat-ikonet i linjen "Ret"). På iPad og computer står chatten ved siden af tegningen, på telefon under den, så du ser ændringen ske.
 - **Skriv, som du taler:** flere ændringer i samme besked, spørgsmål om huset og opfølgninger som "gør det lidt større". Hver ændring kan fortrydes med ét tryk, og samtalen gemmes i projektet.
 - **"Gør den bredere":** tryk på et vindue, en dør, en væg, et møbel eller taget, og skriv, hvad der skal ske med det. Chatten viser, hvad du har valgt.
@@ -8,6 +8,44 @@
 - **Tag kun, hvor der er bygning:** hus, carport og tilbygning får hver sit tag og gulv, også når en væg mangler eller står forskudt. Z- og vinkelhuse med brede fløje får ét samlet tag, hvor fladerne mødes rigtigt.
 - **Nemmere at læse:** tages taget af, viser hvert rum navn og areal, og gavlene spærrer ikke længere for udsigten ind.
 - **Mere som et fotografi:** nyt lys, hvor farverne holder i stærk sol, og skygger ikke bliver sorte.
+
+## App v491 – Tegning: afstande til alting, låse der holder, og Jarvis går planen igennem
+- **Afstand og lås** (Plan → Mål): tryk på to ting – væg, dør, vindue, møbel, skel eller udhus – og se afstanden. Skriv et nyt mål, så flytter Jarvis den, der er lettest at flytte. Vælg selv kant eller midte, og hvem der flytter sig.
+- **Låse:** hold et mål fast, hold mindst så meget plads, hold to ting på linje, lige langt mellem flere, samme bredde – eller lad en ting blive stående. Flytter du den ene, følger den anden med. Kan det ikke lade sig gøre, sker der ikke noget, og Jarvis siger hvorfor.
+- **Afstande ved alt, du vælger:** et felt og en lås ud for hver nabo. For døre og vinduer måles der til den rigtige vægflade i rummet, ikke til enden af ydervæggen.
+- **Jarvis går planen igennem:** skæve vægge, smalle gange, døre der slår ind i noget, døre uden plads til karm, vinduer i forskellig højde eller næsten midt i. Se før og efter, fjern fluebenet ved det, du ikke vil have, og ret resten på én gang.
+- **Med ord:** "hvor langt er der fra sofaen til væggen mod syd", "sæt vinduet i stuen 90 cm fra væggen mod øst", "hold mindst 80 cm mellem spisebordet og væggen mod nord", "fordel vinduerne i stuen jævnt", "gå planen igennem".
+
+## App v490 – Stabschefen (JARVIS 4.0)
+- **Lige nu:** ét bedste næste skridt med grunden, der passer til tiden før næste aftale. Skriv "jeg har 20 minutter". Start måler tiden, og næste gang ved Jarvis, hvor lang tid sådan en opgave tager. Om aftenen siger han, at det kan vente, når det kan det.
+- **Går ugen ikke op, kommer løsningen med:** Jarvis finder det mindste, der skal flyttes, for at den gør, og du flytter det med ét tryk. Det mindst vigtige først, og kun til en dag med plads.
+- **Familiens uge:** faste ting som fodbold og svømning. Skriv "Emma har fodbold hver tirsdag kl. 17-18, og jeg kører". Kører du, holder planen tiden fri og siger til, hvis en aftale rammer.
+- **Med stemmen:** alt det, Stabschefen forstår i chatten, forstår han også, når du taler til ham.
+- **Læs op:** få dagen eller planen læst højt. Skriv "læs min plan op" eller "giv mig en briefing".
+- **Nye udgaver af dokumenter:** lægger du en ny udgave ind, viser Jarvis, hvad der er ændret, med beløb og datoer først. Skriv "hvad er ændret i lejekontrakten".
+- **Luk dagen:** se, hvad du klarede, og giv resten en dag, hvor der er plads. Skriv "luk dagen".
+- **Overblikket følger selv med:** uret på den opgave, du er i gang med, agenternes trin og det næste skridt opdateres, mens siden er åben. Agenternes svar kan læses direkte.
+- **Køretid:** skriv under Regler, hvor du kører fra, så regner planen med den rigtige tid til dine aftaler.
+- **Din bedste tid:** når nok opgaver er målt, lægges de lange dér, hvor du plejer at få dem lavet.
+- **Samlede sager:** en ubetalt faktura, en ubesvaret mail og et møde med samme kunde står sammen, og "Løs det samlet" giver ét udkast.
+- **Går ugen op?** Jarvis holder arbejdet med frist op mod den ledige tid i to uger og siger til, før det brænder på.
+- **Pengene fremad:** saldoen dag for dag i 60 dage og det laveste punkt. "Har jeg råd til 5.000 kr den 15/1?" Fra banken eller en saldo, du selv skriver.
+- **Du venter på:** skriv "jeg venter på svar fra Anna om prisen inden fredag". Jarvis holder øje med mailen og foreslår en opfølgning.
+- **Én ad gangen:** tag anbefalingerne ét kort ad gangen og slut med at lægge dagen.
+- **Plan:** Jarvis lægger dine opgaver i kalenderens huller, med tid til transport, frokost og pauser. Se dagen eller ugen, vælg hvad der skal med, og læg det i kalenderen med ét tryk. Aftaler, der står der, bliver aldrig flyttet. Ret tiden på en opgave, eller lav planen om uden det, der må vente. Det, der allerede står i kalenderen, foreslås ikke igen, og en frist, der ikke kan nås, bliver sagt.
+- **Gør det hele klar:** ét ja til alle de udkast og undersøgelser, Jarvis foreslår. Intet bliver sendt.
+- **Et større mål:** skriv, hvad du vil opnå. Jarvis deler det op, fordeler det til agenterne og viser, hvor langt han er.
+- **Lærer af dine svar:** det, du bliver ved med at sige nej tak til, kommer længere ned og forsvinder til sidst. Det, der haster, bliver ikke skjult.
+- **Frister fra dokumenter:** udløb, opsigelse, fornyelse og betaling, med citatet fra dokumentet.
+- **Budget:** forbrug efter kategori og en grænse for hver.
+- **Hjem:** indkøbsliste, faste pligter og rejser med pakkeliste. Skriv "sæt mælk og brød på indkøbslisten".
+- **På forsiden:** det vigtigste fra Stabschefen er med i Din dag.
+- **Anbefalinger med begrundelse:** Jarvis gennemgår mail, kalender, regninger, firma, ansøgninger og agenternes arbejde og finder det, du bør se på: ubesvarede mails, aftaler på samme tid, regninger, der er kommet to gange, faste betalinger, der er steget, kunder, der er blevet stille. Hver ting siger hvorfor, hvor han ved det fra, og om det er et faktum, noget han har sluttet sig til, eller en forudsigelse. Du svarer med gør det, senere, klaret eller nej tak.
+- **Slå op:** se alt, der hænger sammen med en person, et firma eller en sag, med kilde på hver ting. Hører to ting ikke sammen, så sig det én gang.
+- **Økonomi og rapporter:** forfaldne, kommende og faste betalinger, og dags-, uge- og månedsrapport.
+- **Færdigheder:** beskriv noget, du gør igen og igen. Jarvis laver trinene, du prøver den, og først derefter kan den slås til. Den må kun bruge de værktøjer, der står på dens liste.
+- **Regler:** vælg, hvor meget Jarvis må selv, og hvornår han skal vente med beskeder. Sletning kræver altid dit ja, og Jarvis kan hverken betale eller røre sikkerheden.
+- **I chatten uden ventetid på AI:** "organisér min dag", "hvad har jeg glemt", "hvem mangler jeg at svare", "gennemgå min økonomi", "hvad skal jeg nå denne uge".
 
 ## App v489 – Jarvis Labs: Fremstilling, belastningsprøve og nyt design
 - **Ny side, Fremstilling:** Jarvis siger for hver del, hvordan den bedst laves: laserskæres, fræses, drejes, saves, bukkes eller printes, og hvorfor.

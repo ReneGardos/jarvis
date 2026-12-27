@@ -83,6 +83,7 @@ export function gaelderValget(text, m, valg) {
  */
 export function retValgt(text, m, valg) {
   const t = ordre(text).toLowerCase(); if (!gaelderValget(t, m, valg)) return null;
+  if (/(?<!\p{L})(?:fra (?!nord|syd|øst|vest)\p{L}+|afstand\p{L}*|mellem|midt|hold|lås\p{L}*|centr\p{L}*)/u.test(t)) return null;   // afstande og låse har deres egne ord (afstand-ord.js)
   const mm = maalI(t), slet = /^(?:slet|fjern|tag .* væk|væk med)/.test(t), retning = Object.keys(RET).find((k) => new RegExp(`(?:mod |til |mod det )?${k}(?!\\p{L})`, "u").test(t)), min = /smallere|mindre|lavere|kortere/.test(t), mer = /bredere|større|højere|længere/.test(t), til = /(?<!\p{L})(?:til|på|skal være|gør .* \d)/u.test(t) && !min && !mer;
   if (valg.moebel) {
     const id = valg.moebel, it = m.items.find((x) => x.id === id), navn = beskrivValg(m, valg).navn;
