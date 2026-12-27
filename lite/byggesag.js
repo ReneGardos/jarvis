@@ -28,7 +28,7 @@ export function normSag(s = {}, nu = Date.now()) {
   const datoer = Object.fromEntries(DATOER.map((k) => [k, erDato(s.datoer?.[k]) ? s.datoer[k] : ""]));
   return { id: s.id || "bs_" + rid(), adresse: String(s.adresse || "").slice(0, 120), navn: String(s.navn || "").slice(0, 80) || `${ARBEJDER[arbejde]}`, arbejde,
     m2: num(s.m2), sekundaer_m2: s.sekundaer_m2 == null || s.sekundaer_m2 === "" ? null : num(s.sekundaer_m2), baerende: !!s.baerende, beskrivelse: String(s.beskrivelse || "").slice(0, 2000), journalnr: String(s.journalnr || "").slice(0, 60),
-    krav: s.krav && typeof s.krav === "object" ? s.krav : {}, datoer, byg_uger: num(s.byg_uger) || null, budget: liste("budget"), folk: liste("folk"), log: liste("log").slice(-200),
+    krav: s.krav && typeof s.krav === "object" ? s.krav : {}, datoer, byg_uger: num(s.byg_uger) || null, budget: liste("budget"), folk: liste("folk"), tilbud: liste("tilbud"), log: liste("log").slice(-200),
     snap: s.snap || null, afsluttet: !!s.afsluttet, created: s.created || nu, updatedAt: s.updatedAt || nu };
 }
 
@@ -153,6 +153,18 @@ export function budgetStatus(sag) {
 export function vaerdiAf(sag, m2pris) {
   const s = normSag(sag), b = budgetStatus(s); if (!(s.arbejde === "tilbyg" || s.arbejde === "nybyg") || !s.m2 || !(m2pris > 0)) return null;
   const vaerdi = Math.round(s.m2 * m2pris); return { vaerdi, pris: b.ventet, forskel: vaerdi - b.ventet, m2pris: Math.round(m2pris) };
+}
+
+// ---------------- Tilbud fra håndværkere ----------------
+/** Tilbud samlet pr. budgetpost, billigst først: [{ post, navn, tilbud, spar, mod_budget }]. */
+export function tilbudStatus(sag) {
+  const s = normSag(sag), G = new Map(); for (const t of s.tilbud) { const b = s.budget.find((x) => x.id === t.post), k = b ? b.id : "andet"; if (!G.has(k)) G.set(k, { post: b?.id || null, navn: b?.tekst || "Andet", budget: num(b?.budget), tilbud: [] }); G.get(k).tilbud.push({ ...t, pris: num(t.pris) }); }
+  return [...G.values()].map((g) => { g.tilbud.sort((a, b) => a.pris - b.pris); const P = g.tilbud.map((x) => x.pris); return { ...g, spar: P.at(-1) - P[0], mod_budget: g.budget ? P[0] - g.budget : null }; });
+}
+/** Vælg et tilbud: prisen bliver budgettet på posten, og de andre på samme post slippes. */
+export function vaelgTilbud(sag, id, nu = Date.now()) {
+  const s = normSag(sag, nu), t = s.tilbud.find((x) => x.id === id); if (!t) return sag; const post = s.budget.find((x) => x.id === t.post);
+  return logfoer({ ...s, tilbud: s.tilbud.map((x) => (x.post === t.post ? { ...x, valgt: x.id === id } : x)), budget: post ? s.budget.map((x) => (x.id === post.id ? { ...x, budget: num(t.pris) } : x)) : s.budget }, `Tilbud valgt: ${t.firma}, ${Math.round(num(t.pris)).toLocaleString("da-DK")} kr${post ? ` (${post.tekst})` : ""}`, nu);
 }
 
 // ---------------- Ændringer (returnerer altid en ny sag) ----------------

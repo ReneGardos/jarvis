@@ -47,6 +47,26 @@ async def run(p, navn, vp):
         if SHOTS:
             await page.screenshot(path=str(SHOTS / f"ejd-{navn}-{hvor}.png"), full_page=True)
 
+    # 0) Ejendomscenteret: overblik, det vigtigste nu og penge; et tryk åbner den rigtige side
+    await page.evaluate("import('./app.js').then((m) => m.go('ejendomscenter'))")
+    await page.wait_for_selector(".ce-kort", timeout=30000)
+    assert await page.locator(".ce-kort").count() == 3 and "1,00 mio" in await page.inner_text(".ce-stor strong")
+    assert "Drop tilbygningen" in await page.inner_text(".ce-vigtig")
+    await page.click('[data-ce-md] >> nth=3'); assert await page.get_attribute('[data-ce-md] >> nth=3', "aria-pressed") == "true"
+    await bred("center")
+    await page.click('.ce-kort:has-text("Ringvejen 88")')
+    await page.wait_for_function("document.body.dataset.tab === 'bolig' && document.querySelector('.bc-hoved h2')?.textContent === 'Ringvejen 88'")
+    await page.click('.bc-k:has-text("Søndermarken 31")'); await page.wait_for_function("document.querySelector('.bc-hoved h2')?.textContent === 'Søndermarken 31'")
+
+    # 0b) Jarvis' plan: lægges ind med ét tryk, når målet på 15 % og kan fortrydes
+    foer = await page.inner_text(".bc-stor"); await page.click(".ejp > .btn")
+    await page.wait_for_function("(t) => document.querySelector('.bc-stor').textContent !== t", arg=foer)
+    assert await st("[s.settings.bolig.case.tilbyg_m2, s.settings.bolig.case.koebspris < 1450000]") == [0, True] and "God case" in await page.inner_text(".bc-hero")
+    assert await page.locator(".ejd-hus .til").count() == 0      # tilbygningen forsvinder også fra tegningen
+    await page.click("[data-bc-nulstil]"); await page.wait_for_function("(t) => document.querySelector('.bc-stor').textContent === t", arg=foer)
+    assert await st("[s.settings.bolig.case.tilbyg_m2, s.settings.bolig.case.koebspris]") == [30, 1450000]
+    await page.fill("[data-pl-leje]", "12.000"); assert "Af egne penge" in await page.inner_text("[data-pl-lejsvar]")
+
     # 1) Købscase: to cases, skyderne regner med det samme
     await page.evaluate("import('./app.js').then((m) => m.go('bolig'))")
     await page.wait_for_selector(".bc-stor", timeout=30000)
@@ -91,6 +111,10 @@ async def run(p, navn, vp):
     await page.wait_for_selector("[data-bs-opg]"); await page.click('.bs-faner [data-bs-fane="okonomi"]')
     assert await st("s.byggesager[0].budget.slice(0, 2).map((x) => x.brugt)") == [650000, 38500]
     await page.wait_for_function("document.querySelector('.bs-pen').innerText.includes('688.500')")
+    for firma, pris in (("Holm", "640.000"), ("Lund", "610.000")):
+        await page.fill("[data-bs-tilbud] [name=firma]", firma); await page.fill("[data-bs-tilbud] [name=pris]", pris); await page.click("[data-bs-tilbud] .btn"); await page.wait_for_selector(f'.bs-tilbud li:has-text("{firma}")')
+    await page.click('.bs-tilbud li:has-text("Lund") [data-bs-tvaelg]'); await page.wait_for_selector('.bs-tilbud li.valgt:has-text("Lund")')
+    assert await st("s.byggesager[0].budget[0].budget") == 610000
     await bred("okonomi")
     await page.click('.bs-faner [data-bs-fane="tid"]'); await page.click("[data-bs-opg]")
     assert await st("s.tasks.some((t) => t.title.includes('Kommunens servicemål'))")

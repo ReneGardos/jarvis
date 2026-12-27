@@ -34,6 +34,8 @@ export function aabnCase(x) {
   husk(); const b = (state.settings.bolig ||= {}); Object.assign(b, { case: JSON.parse(JSON.stringify(x.case || {})), kilder: { ...(x.kilder || {}) }, last: x.last || "", adresse: x.adresse }); if (!sammeEjd(b.lastLookup?.adresse?.adresse || b.lastLookup?.adresse, x.adresse)) b.lastLookup = null;
   state.settings.boligMode = "case"; save("settings");
 }
+/** Tom købscase. Den gamle ligger i listen. */
+export function nyCase() { husk(); Object.assign((state.settings.bolig ||= {}), { case: {}, kilder: {}, last: "", adresse: "", lastLookup: null, vist: "" }); state.settings.boligMode = "case"; save("settings"); saetAktiv(""); }
 export function gemSag(sag) { const s = { ...normSag(sag), updatedAt: Date.now() }, L = state.byggesager || []; state.byggesager = L.some((x) => x.id === s.id) ? L.map((x) => (x.id === s.id ? s : x)) : [s, ...L]; save("byggesager"); return s; }
 export function saetCaseStatus(id, status) { state.boligcases = (state.boligcases || []).map((x) => (x.id === id ? { ...x, status, updatedAt: Date.now() } : x)); save("boligcases"); }
 
@@ -70,7 +72,7 @@ export async function koebt(x) {
   if (!findes) { state.estates = [...(state.estates || []), e]; save("estates"); }
   saetCaseStatus(x.id, "koebt"); U.openEstate(e.id); gaa("ejendomme"); toast(findes ? "Den stod allerede i Mine ejendomme" : `${e.navn} er lagt i Mine ejendomme. Ret lån og dato, når du kender dem.`, 5000);
 }
-export function gaaTil(n, p) { if (p) saetAktiv(p.key); if (n.side === "ejendomme") return import("./estates-ui.js").then((U) => { U.openEstate(n.id, n.fane || "overblik"); gaa("ejendomme"); }); if (n.side === "byggesag") return import("./byggesag-ui.js").then((B) => { B.aabnSag(n.id); gaa("byggesag"); }); return aabnStation(n.side, p); }
+export function gaaTil(n, p) { if (p) saetAktiv(p.key); if (n.side === "ejendomme") return import("./estates-ui.js").then((U) => { U.openEstate(n.id, n.fane || "overblik"); gaa("ejendomme"); }); if (n.side === "byggesag") return import("./byggesag-ui.js").then((B) => { B.aabnSag(n.id, n.fane || "overblik"); saetAktiv(p?.key || ""); gaa("byggesag"); }); return aabnStation(n.side, p); }
 
 const STATIONER = [["bolig", "Køb", "search"], ["tegning", "Tegning", "cube"], ["byggesag", "Byggesag", "layers"], ["ejendomme", "Drift", "building"]];
 /** Hvad står der på hver station for ejendommen? */
@@ -85,12 +87,12 @@ export function ejdLinje(el, side, { onVaelg } = {}) {
   if (!el) return; const L = alle();
   if (!L.length) { el.innerHTML = ""; el.hidden = true; return; } el.hidden = false;
   const a = aktiv(L), n = a ? naesteSkridt(a, ctxFor) : null, S = a ? stationer(a) : null;
-  el.innerHTML = `<div class="ejd-chips" role="listbox" aria-label="Vælg ejendom"><button type="button" class="ejd-chip alle" role="option" aria-selected="${!a}" data-ejd="">Alle <small>${L.length}</small></button>${L.slice(0, 30).map((p) => `<button type="button" class="ejd-chip f-${p.fase}" role="option" aria-selected="${p === a}" data-ejd="${esc(p.key)}"><i aria-hidden="true"></i>${esc(p.navn)}<small>${FASE_TXT[p.fase]}</small></button>`).join("")}</div>
+  el.innerHTML = `<div class="ejd-chips" role="listbox" aria-label="Vælg ejendom"><button type="button" class="ejd-chip alle" role="option" aria-selected="${!a && side === "ejendomscenter"}" data-ejd="">${ic("grid", 15)} Overblik</button>${L.slice(0, 30).map((p) => `<button type="button" class="ejd-chip f-${p.fase}" role="option" aria-selected="${p === a}" data-ejd="${esc(p.key)}"><i aria-hidden="true"></i>${esc(p.navn)}<small>${FASE_TXT[p.fase]}</small></button>`).join("")}</div>
     ${a ? `<div class="ejd-spor" role="group" aria-label="${esc(a.navn)} fra køb til drift">${STATIONER.map(([k, navn, ikon]) => `<button type="button" class="ejd-st${S[k].har ? " har" : ""}" data-ejd-st="${k}" ${k === side ? 'aria-current="page"' : ""}><span class="ejd-ic">${ic(ikon, 18)}</span><b>${navn}</b><small>${esc(S[k].tekst)}</small></button>`).join("")}</div>
       <button type="button" class="ejd-naeste t-${n.tone}" data-ejd-naeste><span><small>Næste skridt for ${esc(a.navn)}</small><b>${esc(n.tekst)}</b>${n.detalje ? `<em>${esc(n.detalje)}</em>` : ""}</span>${ic("chevright", 18)}</button>` : ""}`;
   el.onclick = (ev) => {
     const c = ev.target.closest("[data-ejd]"), s = ev.target.closest("[data-ejd-st]");
-    if (c) { const p = findPost(L, c.dataset.ejd); saetAktiv(p?.key || ""); return onVaelg ? onVaelg(p) : ejdLinje(el, side); }
+    if (c) { const p = findPost(L, c.dataset.ejd); saetAktiv(p?.key || ""); if (!p) return gaa("ejendomscenter"); return onVaelg ? onVaelg(p) : ejdLinje(el, side); }
     if (s) return void aabnStation(s.dataset.ejdSt, a);
     if (ev.target.closest("[data-ejd-naeste]")) gaaTil(n, a);
   };

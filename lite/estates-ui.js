@@ -9,6 +9,7 @@ import { CATS, FREQ_TXT, LOAN_TYPES, STATUS, TAX, TYPES, addItem, taxPortfolio, 
 import { ic } from "./icons.js";
 import { budgetStatus, sagStatus } from "./byggesag.js";
 import { laaneluft, m2prisFor, sammeEjd } from "./ejd.js";
+import { ejerplanHTML } from "./ejd-plan-ui.js";
 import { aabnStation, aktiv, aktivNoegle, alle, ctxFor, ejdLinje, gaa, saetAktiv } from "./ejd-ui.js";
 
 const kr = (n) => (Math.round(Number(n) || 0)).toLocaleString("da-DK") + " kr";
@@ -343,7 +344,7 @@ function detailHTML(e) {
         ${Object.entries(r.drift).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="es-bar"><span>${esc(CATS[k].split(" (")[0])}</span><i style="width:${(v / max * 100).toFixed(0)}%"></i><b>${kr(v)}</b></div>`).join("") || `<p class="muted">Ingen driftsudgifter endnu.</p>`}
         ${r.renterAar ? `<div class="es-bar"><span>Renter og bidrag</span><i class="renter" style="width:${Math.min(100, r.renterAar / max * 100).toFixed(0)}%"></i><b>${kr(r.renterAar)}</b></div>` : ""}
         <p class="es-total">Drift ${kr(r.driftAar)} + lån ${kr(r.ydelseAar)} (heraf afdrag ${kr(r.afdragAar)}) = <b>${kr(r.driftAar + r.ydelseAar)} om året</b>${r.engang ? ` · engangsudgifter i alt ${kr(r.engang)}` : ""}</p></div>
-      ${byggeriHTML(e)}${dueHTML(r.frister, false, e.navn)}
+      ${ejerplanHTML(alle().find((x) => x.ejendom?.id === e.id))}${byggeriHTML(e)}${dueHTML(r.frister, false, e.navn)}
       <div class="es-two"><div class="card"><h3>Værdi</h3>${sparkSVG(e.vaerdier)}
           <div class="es-add"><input id="esVal" inputmode="numeric" placeholder="Ny værdi, fx 2.450.000" value=""><button class="btn sm" id="esValSave" type="button">Gem værdi</button>
           ${e.adresse && e.boligareal ? `<button class="btn sub sm" id="esValMarket" type="button">Hent markedsværdi</button>` : ""}</div>
@@ -431,7 +432,7 @@ export function renderEstates(host) {
     host.innerHTML = `<div class="ejd-linje"></div><div class="es-wrap">${e ? detailHTML(e) : overviewHTML()}</div>`;
     ejdLinje(host.querySelector(".ejd-linje"), "ejendomme", { onVaelg: (p) => { if (p && !p.ejendom) return aabnStation(p.sager.length ? "byggesag" : "bolig", p); openId = p?.ejendom.id || null; tab = "overblik"; draw(); } });
     $$("[data-es-sag]", host).forEach((b) => (b.onclick = () => import("./byggesag-ui.js").then((B) => { B.aabnSag(b.dataset.esSag); gaa("byggesag"); })));
-    const ns = $("[data-es-nysag]", host); if (ns) ns.onclick = () => aabnStation("byggesag", alle().find((x) => x.ejendom?.id === openId));
+    for (const ns of $$("[data-es-nysag]", host)) ns.onclick = () => aabnStation("byggesag", alle().find((x) => x.ejendom?.id === openId));
     wire(e);
     if (!e && list().length && !bg.running && Date.now() - (state.settings?.esAuto?.at || 0) > WEEK) setTimeout(runBg, 400);
   };
