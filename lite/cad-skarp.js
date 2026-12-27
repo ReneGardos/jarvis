@@ -85,3 +85,18 @@ export function skarp(THREE, renderer, scene, cam, { sun, hemi, optaget = () => 
     luk() { stop(); doed = true; maal?.forEach((t) => t.dispose()); maal = null; Q.dispose(); laeg.dispose(); vis.dispose(); },
   };
 }
+
+/**
+ * Lys og farver som i et fotografi: AgX (samme slags som i Blender) holder farven i stærk sol, og bagefter lægges kontrast og mætning på, så billedet ikke bliver mælket.
+ * Kun det virkelige udtryk bruger det – papir og streg skal være helt hvidt.
+ */
+export function fotoLys(THREE, renderer, on = true) {
+  const K = THREE.ShaderChunk, tom = "vec3 CustomToneMapping( vec3 color ) { return color; }";
+  if (K.tonemapping_pars_fragment.includes(tom)) K.tonemapping_pars_fragment = K.tonemapping_pars_fragment.replace(tom, `vec3 CustomToneMapping( vec3 color ) {
+    vec3 c = pow( clamp( AgXToneMapping( color ), 0.0, 1.0 ), vec3( 1.0 / 2.2 ) );
+    c = clamp( ( c - 0.045 ) * 1.13, 0.0, 1.0 ); c = mix( c, c * c * ( 3.0 - 2.0 * c ), 0.42 );
+    c = max( mix( vec3( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) ), c, 1.34 ), 0.0 );
+    return pow( min( c, 1.0 ), vec3( 2.2 ) ); }`);
+  const kan = on && !K.tonemapping_pars_fragment.includes(tom) && K.tonemapping_pars_fragment.includes("AgXToneMapping");
+  renderer.toneMapping = kan ? THREE.CustomToneMapping : THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = kan ? 1.5 : 0.92;
+}

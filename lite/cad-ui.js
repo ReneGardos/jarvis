@@ -37,7 +37,7 @@ import { annexChecks } from "./cad-annot.js";
 import { designOf, facadeOf, coverOf, windowPanes, addonPlacements, applyDesign, rammeFarve, WINDOWS } from "./design.js";
 import { FACADE_GLSL, krop, kasser3d, proOf, shaderData, detaljeFarve } from "./design-pro.js";
 import { finishPlan } from "./finish-ui.js";
-import { skarp } from "./cad-skarp.js";
+import { skarp, fotoLys } from "./cad-skarp.js";
 import { have } from "./cad-have.js";
 import { mountKamera } from "./cad-kamera.js";
 import { aabninger, haengBilleder, samler } from "./cad-detaljer.js";
@@ -286,7 +286,7 @@ export function renderDrawing(host) {
         <div class="v3d-pad" aria-label="Gå"><button data-v="fw" type="button" aria-label="Frem">▲</button><button data-v="tl" type="button" aria-label="Drej til venstre">◀</button><button data-v="bw" type="button" aria-label="Tilbage">▼</button><button data-v="tr" type="button" aria-label="Drej til højre">▶</button></div>
         <div class="v3d-views" role="group" aria-label="Se huset fra"><button data-v="iso" type="button">3D</button><button data-v="top" type="button">Top</button><button data-v="front" type="button">Syd</button><button data-v="side" type="button">Øst</button><button data-v="north" type="button">Nord</button><button data-v="west" type="button">Vest</button></div>
         <div class="v3d-bar" role="toolbar" aria-label="3D-værktøjer">
-          <details class="v3d-lay"><summary>${IC.layers}<span>Vis</span></summary><div class="v3d-laymenu"><button data-v="roof" class="tg" type="button" aria-pressed="true">Tag</button><button data-v="items" class="tg" type="button" aria-pressed="true">Møbler</button><button data-v="garden" class="tg" type="button" aria-pressed="true">Have og omgivelser</button><button data-v="studio" class="tg" type="button" aria-pressed="false">Studie (uden have)</button><button data-v="xray" class="tg" type="button" aria-pressed="false">Gennemsigtige vægge</button><button data-v="explode" class="tg" type="button" aria-pressed="false">Skil huset ad</button><button data-v="phase" class="tg" type="button" aria-pressed="true" hidden>Marker det nye</button></div></details>
+          <details class="v3d-lay"><summary>${IC.layers}<span>Vis</span></summary><div class="v3d-laymenu"><button data-v="roof" class="tg" type="button" aria-pressed="true">Tag</button><button data-v="items" class="tg" type="button" aria-pressed="true">Møbler</button><button data-v="navne" class="tg" type="button" aria-pressed="true" title="Vises, når taget er taget af">Rumnavne</button><button data-v="garden" class="tg" type="button" aria-pressed="true">Have og omgivelser</button><button data-v="studio" class="tg" type="button" aria-pressed="false">Studie (uden have)</button><button data-v="xray" class="tg" type="button" aria-pressed="false">Gennemsigtige vægge</button><button data-v="explode" class="tg" type="button" aria-pressed="false">Skil huset ad</button><button data-v="phase" class="tg" type="button" aria-pressed="true" hidden>Marker det nye</button></div></details>
           <details class="v3d-lay omg"><summary aria-label="Sted: omgivelser og udtryk">${IC.sted}<span>Sted</span></summary><div class="v3d-laymenu omg-menu" id="omgMenu"></div></details>
           <details class="v3d-lay"><summary>${IC.sun}<span>Sol</span></summary><div class="v3d-laymenu v3d-sunmenu"><label>Dato <input id="v3dDay" type="range" min="1" max="365" aria-label="Dato"></label><label>Tid <input id="v3dHour" type="range" min="0" max="24" step="0.25" aria-label="Klokkeslæt"></label>
             <div class="v3d-sunbtns"><button id="v3dPlay" type="button">▶ Afspil dagen</button><button data-sun="nu" type="button">Nu</button><button data-sun="sommer" type="button">21. juni</button><button data-sun="vinter" type="button">21. dec.</button></div>
@@ -1618,7 +1618,7 @@ function build3d(THREE, host, m, quick) {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.localClippingEnabled = true;
   if (THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
+  fotoLys(THREE, renderer, omgOf(m).stil === "virkelig");
   const scene = new THREE.Scene();
   scene.environment = envFor(THREE, renderer); const off = new AbortController(), on = { signal: off.signal };
   const b = bounds(m), cx = (b.minX + b.maxX) / 2, cz = -(b.minY + b.maxY) / 2, R = Math.max(b.w, b.d, 4000);
@@ -1793,7 +1793,7 @@ function build3d(THREE, host, m, quick) {
     for (const e of UDE.dele) { const h = havebord(e); if (!h) continue; const tr = mat(0x9b7650, { roughness: 0.8 }), k = (x, y, z, w, d, hh) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), tr); o.position.set(x, z + hh / 2, -y); o.castShadow = o.receiveShadow = true; o.userData.deco = true; scene.add(o); }; for (const [x0, y0, z0, x1, y1, z1] of havemoebler(h)) k((x0 + x1) / 2, (y0 + y1) / 2, z0, x1 - x0, y1 - y0, z1 - z0); }
   }
   // Tag med tykkelse – ét tag for huset og ét for en evt. tilbygning
-  const roofParts = [], gpos = [];
+  const roofParts = [], gpos = [], lpos = [];   // gpos: gavltrekanter (følger taget), lpos: mure på lave fløje (bliver stående)
   const tri = (a, c, d) => { for (const q of [a, c, d]) gpos.push(q[0], q[2], -q[1]); };
   const roofModels = m.roof?.ingen ? [] : m.annex || m.roofParts ? roofGroups(m).filter((x) => x?.walls?.length) : tagModeller(m);
   for (const rmod of roofModels) {
@@ -1867,7 +1867,7 @@ function build3d(THREE, host, m, quick) {
     const rf = rmod.roof || {}, t2 = (ext[0]?.thickness || 300) / 2, tanP = Math.tan(((rf.pitch ?? 30) * Math.PI) / 180);
     const b = bR, ridgeX = rf.ridgeAxis === "x" || (!rf.ridgeAxis && b.w >= b.d);
     if (me.roofPlanned) { // gavle og sidevægge kommer fra tagplanen (én pr. tagdel, i facadens plan)
-      for (const fi of me.groups.wall || []) { const p = me.faces[fi].v.map((i) => me.vertices[i]); if (!me.faces[fi].lav && !p.some((q) => q[2] > H0 + 1)) continue; tri(p[0], p[1], p[2]); if (p[2] !== p[3]) tri(p[0], p[2], p[3]); }
+      for (const fi of me.groups.wall || []) { const p = me.faces[fi].v.map((i) => me.vertices[i]); if (!me.faces[fi].lav && !p.some((q) => q[2] > H0 + 1)) continue; const T3 = me.faces[fi].lav ? (...T) => { for (const q of T) lpos.push(q[0], q[2], -q[1]); } : tri; T3(p[0], p[1], p[2]); if (p[2] !== p[3]) T3(p[0], p[2], p[3]); }
     } else if (rf.type === "gable" || !rf.type) {
       const oh = rf.overhang ?? 400, e = Math.max(0, tanP * (oh - t2));
       const gable = (P0, P1, apex) => { const [a, c] = [P0, P1], a2 = [a[0], a[1], H0 + e], c2 = [c[0], c[1], H0 + e]; tri(a, c, c2); tri(a, c2, a2); tri(a2, c2, apex); };
@@ -1880,7 +1880,8 @@ function build3d(THREE, host, m, quick) {
       else { for (const y of [b.minY - t2, b.maxY + t2]) tri([b.minX - t2, y, H0], [b.maxX + t2, y, H0], [b.maxX + t2, y, H0 + tanP * (b.w + (rf.overhang ?? 400) + t2)]); }
     }
   }
-  if (gpos.length) wallObjs.push(...addMesh(geomFrom(gpos), facadeMat(facade, { roughness: 0.95 })));
+  if (lpos.length) wallObjs.push(...addMesh(geomFrom(lpos), facadeMat(facade, { roughness: 0.95 })));
+  if (gpos.length) { const G = addMesh(geomFrom(gpos), facadeMat(facade, { roughness: 0.95 })); wallObjs.push(...G); roofParts.push(...G); }   // tages taget af, går gavlene med – ellers står de som skærme foran rummene
   // Vinduer med karm, glas og sålbænk; døre med karm og dørblad
   const murM = Object.keys(proOf(m).sider || {}).length || OMG.stil !== "virkelig" ? null : facadeMat(facade, { roughness: 0.95 });   // lysningen har samme sten som muren
   const glass = glassM = new THREE.MeshPhysicalMaterial({ color: OMG.stil === "virkelig" ? 0x10161a : 0x9cc7e6, transparent: true, opacity: OMG.stil === "virkelig" ? 0.62 : 0.36, roughness: 0.02, metalness: 0, ior: 1.7, specularIntensity: 1, side: THREE.DoubleSide, clippingPlanes: clips });
@@ -2098,7 +2099,9 @@ function build3d(THREE, host, m, quick) {
   if (!quick) fin = skarp(THREE, renderer, scene, cam, { kraft: papirBag ? 0.25 : 1, sun, hemi, rum: inner, inde: () => walk, lofter: (() => { const ud = []; for (const o of [...roofParts, ceiling]) o.traverse((x) => ud.push(x)); return ud; })(), optaget: () => !host.clientWidth || measuring || !!heat || sunSt.playing || off.signal.aborted });   // står billedet stille, bliver det til et arkitektbillede
   // Gå-rundt: kamera i øjenhøjde (1,65 m), træk for at se dig om, pile/hjul/knib for at gå
   let walk = false, wx = cx, wz = cz, yaw = 0, pitch = 0;
-  const update = () => {
+  const rumG = new THREE.Group(); rumG.userData.deco = true;
+  const rumNavne = () => { rumG.visible = !walk && roofParts.length > 0 && !roofParts.some((o) => o.visible) && document.querySelector('.v3d-laymenu [data-v="navne"]')?.getAttribute("aria-pressed") !== "false"; };
+  const update = () => { rumNavne();
     if (walk) {
       pitch = Math.max(-1.2, Math.min(1.2, pitch));
       cam.position.set(wx, 1650, wz); cam.lookAt(wx + Math.cos(yaw) * Math.cos(pitch), 1650 + Math.sin(pitch), wz + Math.sin(yaw) * Math.cos(pitch));
@@ -2201,6 +2204,16 @@ function build3d(THREE, host, m, quick) {
     spejl = spejling(THREE, renderer, scene, { x: cx + Math.cos(0.9) * R * 0.75, y: 1500, z: cz + Math.sin(0.9) * R * 0.75, skjul: () => scene.children.filter((o) => (o.isMesh || o.isGroup || o.isLineSegments || o.isSprite || o.isInstancedMesh) && o !== sky && o !== ground && !gardenObjs.includes(o) && !omg?.objs.includes(o)) });
     spejl.ny(glassM); skyggeNy = true; render();
   } catch (e) { console.warn("natur i 3D:", e); }
+  // Uden tag er huset en rumlig plan: hvert rum får navn og areal, i husets egen målestok, så teksten aldrig er bredere end rummet
+  try {
+    const R = FIN.numbered(detectRooms(m, 100)).filter((q) => q.name && q.bbox), k = 6;
+    for (const q of R) { const bb = q.bbox, bw = bb.x1 - bb.x0, bd = bb.y1 - bb.y0, areal = q.area ?? (bw * bd) / 1e6, t1 = q.name, t2 = `${areal.toFixed(1).replace(".", ",")} m²`; if (areal < 1.2) continue;
+      const c = document.createElement("canvas"), x = c.getContext("2d"), f1 = "650 44px Inter, system-ui, sans-serif", f2 = "500 34px Inter, system-ui, sans-serif"; x.font = f1; const b1 = x.measureText(t1).width; x.font = f2; const w = Math.ceil(Math.max(b1, x.measureText(t2).width)) + 48, h = 118; c.width = w; c.height = h;
+      x.fillStyle = "rgba(255,255,255,.96)"; x.beginPath(); if (x.roundRect) x.roundRect(0, 0, w, h, 26); else x.rect(0, 0, w, h); x.fill(); x.textAlign = "center"; x.textBaseline = "middle"; x.fillStyle = "#12171e"; x.font = f1; x.fillText(t1, w / 2, 41); x.fillStyle = "#2b3440"; x.font = f2; x.fillText(t2, w / 2, 86);
+      const tx3 = new THREE.CanvasTexture(c); tx3.colorSpace = THREE.SRGBColorSpace; tx3.minFilter = THREE.LinearFilter; tx3.generateMipmaps = false; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx3, depthTest: false, transparent: true, toneMapped: false, fog: false })), br = Math.min(w * k, bw * 0.84, bd * 1.5); sp.scale.set(br, (br * h) / w, 1); sp.position.set(q.lx ?? (bb.x0 + bb.x1) / 2, 60, -(q.ly ?? (bb.y0 + bb.y1) / 2)); sp.position.y = m.wallHeight || 2600; sp.renderOrder = 18;   /* i højde med murkronen: så står navnet midt i rummets åbning, også skråt fra siden */
+      rumG.add(sp); }
+    scene.add(rumG);
+  } catch (e) { console.warn("rumnavne i 3D", e); }
   try { samlScene(THREE, scene, new Set([...wallObjs, ...roofParts, ...phaseObjs, ...gardenObjs, ...itemObjs, ...(omg ? [omg.ground, ...omg.objs] : [])])); } catch (e) { console.warn("saml 3D:", e); }   // langt færre tegnekald, samme billede
   // Første gang oversætter grafikkortet sine programmer. Det sker i baggrunden, så skærmen ikke fryser imens; senere er de klar
   const klar = quick || gl3d.varm ? null : (varmer = true, scene.updateMatrixWorld(true), varmOp(renderer, scene, cam, off.signal).then((ok) => { host.classList.remove("v3d-varm"); if (!ok) return; varmer = false; renderer.varm = true; skyggeNy = true; update(); }));
@@ -2241,10 +2254,11 @@ function build3d(THREE, host, m, quick) {
       const home = { dist: fitD, tx: cx, ty: ty0, tz: cz };
       const VIEW = { iso: { az: 0.82, el: OBJ.erInde(m) ? 0.9 : 0.3 }, top: { az: Math.PI / 2, el: Math.PI / 2 - 0.002 }, front: { az: Math.PI / 2, el: 0.08 }, side: { az: 0, el: 0.08 }, north: { az: -Math.PI / 2, el: 0.08 }, west: { az: Math.PI, el: 0.08 } }[v];
       if (VIEW) return flyTo({ ...home, ...VIEW });
-      if (v === "roof") { const on = btn.getAttribute("aria-pressed") !== "true"; btn.setAttribute("aria-pressed", String(on)); roofParts.forEach((o) => (o.visible = on)); }
+      if (v === "roof") { const on = btn.getAttribute("aria-pressed") !== "true"; btn.setAttribute("aria-pressed", String(on)); roofParts.forEach((o) => (o.visible = on)); rumNavne(); }
       const tgl = () => { const on = btn.getAttribute("aria-pressed") !== "true"; btn.setAttribute("aria-pressed", String(on)); return on; };
       if (v === "xray") { const on = tgl(); wallObjs.forEach((o) => { if (!o.material) return; o.material.transparent = on || !!o.isLineSegments; o.material.opacity = on ? (o.isLineSegments ? 0.3 : 0.22) : o.isLineSegments ? STREG : 1; o.material.depthWrite = !on; o.material.needsUpdate = true; }); }
       if (v === "phase") { const on = tgl(); phaseObjs.forEach((o) => (o.visible = on)); }
+      if (v === "navne") { tgl(); rumNavne(); }
       if (v === "items") { const on = tgl(); billedObjs.forEach((o) => (o.visible = on)); itemObjs.forEach((o) => (o.visible = on)); }
       if (v === "studio") studie(tgl());
       if (v === "garden") { const on = tgl(); alHave().forEach((o) => (o.visible = on)); if (omg) omg.ground.userData.vis = on; }

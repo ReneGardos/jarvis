@@ -1,9 +1,9 @@
 """Jarvis-chatten i Tegning på telefon, iPad og computer: åbnes fra alle flader, retter tegningen, forstår det valgte, fortryder, svarer og husker."""
-import asyncio, mimetypes, pathlib, sys
+import asyncio, json, mimetypes, pathlib, sys
 from playwright.async_api import async_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]; BASE = "http://jarvis.test/"
-SIZES = [("telefon", 390, 844), ("computer", 1440, 900)]
+SIZES = [("telefon", 390, 844), ("ipad", 1180, 820), ("computer", 1440, 900)]
 async def serve(route):
     path = route.request.url[len(BASE):].split("?")[0].split("#")[0] or "index.html"; f = ROOT / path
     if not f.is_file(): return await route.fulfill(status=404, body="")
@@ -14,6 +14,13 @@ async def run(b, navn, w, h, ud):
     await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));")
     page = await ctx.new_page(); fejl = []; page.on("pageerror", lambda e: fejl.append(str(e)[:300])); ev = page.evaluate
     await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) else r.fallback()); await page.route(BASE + "**", serve)
+    ai = {"svar": "", "kald": [], "nede": False}
+    async def chat(route):   # en efterlignet AI: svarer det, testen beder om
+        if route.request.method == "OPTIONS": return await route.fulfill(status=204, headers={"access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*"})
+        ai["kald"].append(route.request.post_data or "")
+        if ai["nede"]: return await route.fulfill(status=400, headers={"content-type": "application/json", "access-control-allow-origin": "*"}, body='{"error":"nede"}')
+        await route.fulfill(status=200, headers={"content-type": "text/event-stream", "access-control-allow-origin": "*"}, body="".join("data: " + json.dumps(d) + "\n\n" for d in [{"text": ai["svar"]}, {"done": {"finish": "stop"}}]))
+    await page.route("**/api/chat", chat)
     await page.goto(BASE + "index.html"); await page.wait_for_function("document.querySelector('#view')?.children.length > 0", timeout=90000)
     await ev("Promise.all([import('./core.js'), import('./cad.js')]).then(([m, c]) => { window.__c = m; const h = c.demoHouse(); h.items = []; m.state.settings.cadModel = h; m.state.settings.cadPane = 'plan'; })")
     await ev("import('./app.js').then(m => m.go('tegning'))"); await page.wait_for_selector(".pe-toolbar", timeout=60000); await page.wait_for_timeout(900)
@@ -46,6 +53,13 @@ async def run(b, navn, w, h, ud):
     s = await skriv("gør den 20 cm bredere"); assert await model("m.walls[window.__o[0]].openings[window.__o[1]].width - window.__o[2]") == 200, (navn, s)
     if ud: await page.screenshot(path=f"{ud}/{navn}_valgt.png")
 
+
+    # AI: et svar med forslag, der kan trykkes på – og en opfølgning, hvor AI'en får samtalen med
+    ai["svar"] = "Stuen får lys fra syd.\nFORSLAG: skift til fladt tag"; v = await model("JSON.stringify(m.walls)"); s = await skriv("Hvad synes du om lyset i huset?")
+    assert "lys fra syd" in s and "FORSLAG" not in s and await model("JSON.stringify(m.walls)") == v, (navn, s); await page.locator("#tegnChat .tc-forslag button").last.click(); await page.wait_for_timeout(200); await klar(); assert await model("m.roof.type") == "flat", (navn, "forslag")
+    await page.click("#tegnChat .tc-un"); await page.wait_for_timeout(400); assert await model("m.roof.type") != "flat", (navn, "fortryd forslag")
+    n0 = len(ai["kald"]); ai["svar"] = json.dumps({"aendringer": [{"op": "tag", "type": "saddeltag", "haeldning": 45}], "svar": ""}); s = await skriv("lidt mere af det samme, som før"); assert round(await model("m.roof.pitch")) == 45 and "SAMTALEN INDTIL NU" in ai["kald"][n0], (navn, s, len(ai["kald"]) - n0)
+    ai["nede"] = True; v = await model("JSON.stringify(m.walls)"); s = await skriv("Hvad kan gøres hyggeligere?"); assert "ikke ændret" in s and await model("JSON.stringify(m.walls)") == v, (navn, "AI nede", s); ai["nede"] = False
 
     # Samtalen huskes, når man går ud og ind
     n = await page.locator("#tegnChat .tc-u").count(); await ev("import('./app.js').then(m => m.go('chat'))"); await page.wait_for_timeout(500); await ev("import('./app.js').then(m => m.go('tegning'))"); await page.wait_for_selector("#tegnChat", state="attached", timeout=30000); await page.wait_for_timeout(700)
