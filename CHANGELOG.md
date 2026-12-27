@@ -1,5 +1,14 @@
 # Changelog
 
+## App v494 – Tegning: vælg som i AutoCAD, og vægge der mødes rigtigt
+- **Vælg, hvordan du vælger:** ramme, lasso, en streg hen over tingene eller et helt rum. Vælg også, hvad der må komme med: ydervægge, indervægge, døre, vinduer, møbler eller streger. Mens du trækker, kan du se, hvad der bliver valgt. Mod højre tager kun det, der er helt inde, mod venstre alt det, du rører.
+- **Vælg så funktionen:** flyt, kopiér (også i række), drej, spejl, stræk, parallel, gør ens, eller saml vægge. Resultatet vises på planen, før du trykker Udfør. Målet kan trækkes, trykkes eller skrives.
+- **Stræk:** træk en ramme om enden af huset, og gør det en meter længere. Vinduer og møbler uden for rammen bliver stående.
+- **Vægge (Ret):** Saml to vægge finder selv ud af, om det er et hjørne, en T-samling eller én lang væg. Trim fjerner netop det stykke, du trykker på, også midt i en væg. Forlæng virker nu på vægge. Hjørner kan være skarpe, runde eller skårne. Del en væg, hvor du trykker.
+- **Ret alle samlinger:** Jarvis finder huller, vægge der stikker forbi, åbne hjørner og vægge oven i hinanden, og retter dem på én gang.
+- **Nye vægge samler sig selv:** en væg, der næsten når en anden, går selv det sidste stykke. Slås fra under Lag.
+- **Computer:** træk på et tomt sted for at vælge, midterste museknap eller mellemrum flytter planen. Kommandoer: M, CO, RO, MI, ST, O, MATCH, J, BR, LA og F.
+
 ## App v493 – Tegning: én møbelvælger, og plads på alle skærme
 - **＋ og Møbler er nu det samme:** "Møbler" i værktøjerne åbnede en gammel, kort liste. Nu åbner den samme vælger som ＋: søgning, alle kategorier, "Indret hele huset", "Fyld et område", "Lav et rum" og dine egne komponenter.
 - **Plads til listen:** på telefon er vælgeren et ark i næsten hele skærmens højde, og på tværs ligger den i siden. Før kunne man på en lille telefon slet ikke se møblerne.
@@ -199,15 +208,6 @@
 - **Opgaver til hinanden:** giv en opgave en frist og en person, også med ord: "giv opgaven ring til kommunen til Lars". Han får besked på projektsiden.
 - **Kommentarer** på filer, tegninger og opgaver, så alle i projektet kan skrive om den samme ting.
 - **Telefon:** en linje øverst hopper direkte til indhold, opgaver, budget, samtaler og noter.
-
-## Tegning – vælg som i AutoCAD, og vægge der mødes rigtigt
-- **Vælg, hvordan du vælger:** ramme, lasso, en streg hen over tingene eller et helt rum. Vælg også, hvad der må komme med: ydervægge, indervægge, døre, vinduer, møbler eller streger. Mens du trækker, kan du se, hvad der bliver valgt. Mod højre tager kun det, der er helt inde, mod venstre alt det, du rører.
-- **Vælg så funktionen:** flyt, kopiér (også i række), drej, spejl, stræk, parallel, gør ens, eller saml vægge. Resultatet vises på planen, før du trykker Udfør. Målet kan trækkes, trykkes eller skrives.
-- **Stræk:** træk en ramme om enden af huset, og gør det en meter længere. Vinduer og møbler uden for rammen bliver stående.
-- **Vægge (Ret):** Saml to vægge finder selv ud af, om det er et hjørne, en T-samling eller én lang væg. Trim fjerner netop det stykke, du trykker på, også midt i en væg. Forlæng virker nu på vægge. Hjørner kan være skarpe, runde eller skårne. Del en væg, hvor du trykker.
-- **Ret alle samlinger:** Jarvis finder huller, vægge der stikker forbi, åbne hjørner og vægge oven i hinanden, og retter dem på én gang.
-- **Nye vægge samler sig selv:** en væg, der næsten når en anden, går selv det sidste stykke. Slås fra under Lag.
-- **Computer:** træk på et tomt sted for at vælge, midterste museknap eller mellemrum flytter planen. Kommandoer: M, CO, RO, MI, ST, O, MATCH, J, BR, LA og F.
 
 ## App v480 – Universer: holografiske arbejdsflader til alt – Jura, tjek og penge, Beregnere, alle områder og dine egne
 - **Universer øverst i Mere:** Hjælp og tjek og Investering er samlet i *Jura, tjek og penge*, og alle beregnere i *Beregnere*. Hvert område i Mere har også **◎ Univers**, så det kan åbnes som en arbejdsflade.
