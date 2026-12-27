@@ -42,7 +42,7 @@ import { indgang, braet, rende, rygning, plaeneblomster, tagsten, antalTuer, gra
 import { omgOf, udenTing, grundOf, iFlade } from "./omgivelser.js";
 import { bygOmgivelser, giStil, papir } from "./omgivelser-3d.js";
 import { mountMenu, mountTing } from "./omgivelser-ui.js";
-import { BJAELKE_H, bjaelker, loftMat } from "./lofte.js";
+import { BJAELKE_H, LOFTE, bjaelker, loftMat } from "./lofte.js";
 import { envFor, floorMat, furniture, grass, loev, medRelief, painted, paving, rullesten, skyDome, tree, udeFlade, vinduerBag, wallMat, wood } from "./cad-3d-parts.js";
 import * as FIN from "./finishes.js";
 import * as OBJ from "./objekt.js";
@@ -2070,7 +2070,7 @@ function build3d(THREE, host, m, quick) {
   ceiling.visible = false; scene.add(ceiling);
   try { const L = loftDele(THREE, RUM, Hf - 5, mat, (r) => { const q = FIN.finishOf(m, r.navn).L; return q?.fald ? q.fald + 4 : 0; }); ceiling.updateMatrix(); L.applyMatrix4(ceiling.matrix.clone().invert()); ceiling.add(L); } catch (e) { console.warn("loft:", e); }   // følger loftet: ses kun indefra
   // Rummenes egne lofter: Troldtekt, lameller, brædder og bjælker (lofte.js). De hænger under det hvide loft og vises sammen med det
-  try { for (const r of FIN.numbered(detectRooms(m, 100))) { const L = FIN.finishOf(m, r.name).L; if (L.art === "plan") continue; const lm = loftMat(THREE, L, { painted, floorMat }), y = Hf - 8 - (L.fald || 0), saet = (o) => { o.receiveShadow = true; o.userData.rum = r.name; scene.add(o); ceiling.attach(o); };
+  try { for (const r of FIN.numbered(detectRooms(m, 100))) { const L = FIN.finishOf(m, r.name).L; if (L.art === "plan" && L.farve === LOFTE.gips.farve) continue; const lm = loftMat(THREE, L, { painted, floorMat }), y = Hf - 8 - (L.fald || 0), saet = (o) => { o.receiveShadow = true; o.userData.rum = r.name; scene.add(o); ceiling.attach(o); };
     if (r.poly) { const o = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(forskyd(r.poly, 10).map((p) => new THREE.Vector2(p[0], p[1])))), lm); o.rotation.x = -Math.PI / 2; o.position.y = y; saet(o); continue; }
     for (const q of r.rects?.length ? r.rects : [r.bbox]) { const o = new THREE.Mesh(new THREE.PlaneGeometry(q.x1 - q.x0 + 20, q.y1 - q.y0 + 20), lm); o.rotation.x = Math.PI / 2; o.position.set((q.x0 + q.x1) / 2, y, -(q.y0 + q.y1) / 2); saet(o); if (L.art === "bjaelker") for (const j of bjaelker(q)) { const k = new THREE.Mesh(new THREE.BoxGeometry(j.x1 - j.x0, BJAELKE_H, j.y1 - j.y0), mat(L.farve2, { roughness: 0.75 })); k.position.set((j.x0 + j.x1) / 2, y - BJAELKE_H / 2, -(j.y0 + j.y1) / 2); saet(k); } } } } catch (e) { console.warn("lofter", e); }
   const inner = inner0 = new THREE.AmbientLight(0xfff4e6, 0); scene.add(inner);   // lys indenfor, når man går rundt

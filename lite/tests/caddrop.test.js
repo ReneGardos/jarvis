@@ -12,7 +12,7 @@ const hus = () => ({ units: "mm", wallHeight: 2600, slab: true, roof: { type: "g
 
 test("menuen har alle møbler efter kategori – og døre og vinduer til sidst", () => {
   const M = dropMenu(), alle = M.flatMap((g) => g.ting); assert.ok(M.length >= 6 && M[M.length - 1].navn === "Døre og vinduer");
-  assert.equal(alle.filter((t) => t.slags === "moebel").length, Object.keys(CATALOG).length, "hvert møbel i kataloget kan trækkes ind"); assert.equal(alle.filter((t) => t.slags === "aabning").length, Object.keys(AABNINGER).length); assert.ok(alle.some((t) => t.type === "skillevaeg" && t.slags === "vaeg")); assert.equal(navnAf("skillevaeg"), "Skillevæg");
+  assert.equal(alle.filter((t) => t.slags === "moebel" && !t.ting).length, Object.keys(CATALOG).length, "hvert møbel i kataloget kan trækkes ind"); assert.equal(alle.filter((t) => t.slags === "aabning").length, Object.keys(AABNINGER).length); assert.ok(alle.some((t) => t.type === "skillevaeg" && t.slags === "vaeg")); assert.equal(navnAf("skillevaeg"), "Skillevæg");
   assert.ok(alle.every((t) => t.navn && t.w > 0 && t.d > 0)); assert.equal(new Set(alle.map((t) => t.type)).size, alle.length);
   assert.ok(erAabning("vindue") && !erAabning("sofa")); assert.equal(navnAf("sofa"), "Sofa"); assert.equal(navnAf("terrassedoer"), "Terrassedør");
 });

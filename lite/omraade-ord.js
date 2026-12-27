@@ -1,7 +1,8 @@
 // Indret hele huset på én gang – og styr opstillinger og rum med ord eller tale: "indret hele huset i eg", "lav stuen om til U-sofa i petrol",
 // "vis et andet forslag til køkkenet", "gør sofaen rustrød", "lav et soveværelse på 12 m² mod nordvest". Rene funktioner – testes i node.
 import { roomsOf, setStil, stilOf } from "./finishes.js";
-import { UDTRYK, brugBud, egneI, hjemOf, nuI, rumForslag } from "./indret-auto.js";
+import { brugBud, egneI, hjemOf, nuI, rumForslag, udtrykAf } from "./indret-auto.js";
+import { stilOrd } from "./stilarter.js";
 import { OPSTILLINGER, UDSEENDER, forstaa, gulvI, klem, rumI, udfyld } from "./omraade.js";
 import { RUM, gaetRum, lavRum } from "./omraade-rum.js";
 import { STOFFER } from "./siddemoebler.js";
@@ -37,7 +38,7 @@ export function navngiv(m0) { let m = m0; const gaettet = []; const R = rumI(m0)
  * stil = stilart (gulv, vægge og møbler); udseende og stof går forud for stilens egne farver. → { m, rum: [{ navn, opst }], sprunget: [navne], tekst } eller { fejl }
  */
 export function indretHus(ind, { stil = stilOf(ind), udseende = null, stof = null, variant = 0, om = false, kun = null } = {}) {
-  const { m: m0, gaettet } = kun ? { m: ind, gaettet: [] } : navngiv(ind), U0 = UDTRYK[stil] || UDTRYK.dansk, U = { koek: udseende || U0.koek, rest: udseende || U0.rest, stof: stof ?? U0.stof };
+  const { m: m0, gaettet } = kun ? { m: ind, gaettet: [] } : navngiv(ind), U0 = stil === stilOf(m0) ? udtrykAf(m0, stil) : udtrykAf({}, stil), U = { ...U0, koek: udseende || U0.koek, rest: udseende || U0.rest, stof: stof ?? U0.stof };
   let m = stil === stilOf(m0) ? m0 : setStil(m0, stil); const alle = roomsOf(m), hjem = hjemOf(m), rum = [], egne = [], tomme = [];
   for (const r of alle) { if (kun && r.name !== kun) continue; if (!kun && !om && egneI(m, r)) { egne.push(r.name); continue; }
     const F = rumForslag(m, r.name, { stil, hjem, rum: alle, antal: 6, U }).filter((b, k) => !k || !b.advarsel), nr = variant === "naeste" ? F.findIndex((b) => b.id === nuI(m, r)) + 1 : variant, b = F[nr % (F.length || 1)]; if (!b) { tomme.push(r.name); continue; }
@@ -73,7 +74,7 @@ export function udfoerOmraade(text, m) { const t = ` ${String(text || "").toLowe
   if (!/\p{L}/u.test(t) || /(?:^|\s)(?:hvad|hvor|hvorfor|hvordan|hvilke[nt]?|er der|kan man)\s/.test(t) && !/kan du/.test(t)) return null;
   const nyt = rumAfOrd(t, m); if (nyt) return svar(nyt); if (!(m.walls || []).length) return null; const Z = zoner(m), rum = rumI2(t, Z);
   // Hele huset – men en navngiven stil ("dansk design", "nordisk") hører til Indretning, som også skifter gulve og vægge
-  if (/indret|møbl[eé]r/.test(t) && /hele huset|huset|alle rum|det hele|boligen/.test(t) && !STILORD.test(t)) return svar(indretHus(m, { ...farver, ...(farver.stof === undefined && UD_STOF(t) !== null ? { stof: UD_STOF(t) } : {}), om: /forfra|igen|(?<!\p{L})om(?!\p{L})|nyt?(?!\p{L})|andet|anderledes/u.test(t) }));
+  if (/indret|møbl[eé]r/.test(t) && /hele huset|huset|alle rum|det hele|boligen/.test(t) && !STILORD.test(t) && !stilOrd(t)) return svar(indretHus(m, { ...farver, ...(farver.stof === undefined && UD_STOF(t) !== null ? { stof: UD_STOF(t) } : {}), om: /forfra|igen|(?<!\p{L})om(?!\p{L})|nyt?(?!\p{L})|andet|anderledes/u.test(t) }));
   const Zr = Z.filter((z) => z.navn === rum);
   if (rum && /(?:andet|nyt|nye|flere|anderledes) (?:forslag|opstilling|indretning|møblering)|anderledes/.test(t)) return svar(indretHus(m, { ...farver, kun: rum, variant: "naeste" }));
   if (HEL.test(t)) { const id = x.id; if (!id || /\d\s*(?:cm|mm|m|meter)(?!\p{L}|²)/u.test(t)) return null; const o = OPSTILLINGER.find((q) => q.id === id), P = Zr.length ? Zr : Z.filter((z) => z.type.kat === o.kat), S = P.sort((a, b) => areal(b.felt) - areal(a.felt)); if (o.kat === "Terrasse") return null;
@@ -84,6 +85,6 @@ export function udfoerOmraade(text, m) { const t = ` ${String(text || "").toLowe
   // Nyt betræk på det, der står der: "gør sofaen petrol", "stolene i stuen skal være i cognac læder"
   if (x.stof !== undefined && /sofa|stol|møbler|betræk|puf/.test(t) && /gør|skift|ret|skal være|lav|giv|betræk/.test(t)) { const slags = /sofa(?!\p{L}*bord)/u.test(t) ? /sofa/ : /stol/.test(t) ? /stol/ : /puf/.test(t) ? /puf/ : /./, L = (m.items || []).filter((q) => q.p?.stof !== undefined && slags.test(q.fam) && (!Zr.length || Zr.some((z) => inde(z.felt, q.x, q.y)))); if (!L.length) return null; const v = new Set(L.map((q) => q.id)); return { m: { ...m, items: m.items.map((q) => (v.has(q.id) ? { ...q, p: { ...q.p, stof: x.stof } } : q)) }, changed: true, tekst: `✓ ${L.length === 1 ? "Møblet har" : `${L.length} møbler har`} nu betræk i ${STOFFER[x.stof][0].toLowerCase()}.` }; }
   // Et bestemt rum: "indret soveværelset i valnød"
-  if (rum && /indret|møbl[eé]r/.test(t) && !STILORD.test(t)) return svar(indretHus(m, { ...farver, kun: rum }));
+  if (rum && /indret|møbl[eé]r/.test(t) && !STILORD.test(t) && !stilOrd(t)) return svar(indretHus(m, { ...farver, kun: rum }));
   return null; }
 function UD_STOF(t) { const q = /sofa\p{L}* i ([^,]+?)(?= og|,|$)/u.exec(t); const s = q && forstaa(q[1])?.stof; return s === undefined || s === null ? null : s; }

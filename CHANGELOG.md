@@ -176,6 +176,15 @@
 - **Tagetage (1½ plan):** sig, om loftet bruges til beboelse. Arealet regnes efter 1,5 m-reglen, tæller med i bebyggelsesprocenten og får sit eget ark med ståhøjder.
 - **Rettet:** en højde på 8,54 m blev rundet ned og godkendt som 8,5 m, og valmtage blev regnet som sadeltage i højder, snit og rumfang.
 
+## Tegning – 22 stilarter, 94 nye ting og bland din egen stil
+- **14 nye stilarter:** rå industri, New Yorker, landkøkken, middelhav, boheme, minimalistisk, art deco, engelsk herregård, wabi-sabi, alpehytte, farveglad, roligt hotel, skovhus og blød pastel. Find dem hurtigt under Lyst, Mørkt, Roligt, Farver og flere, eller tryk "✦ Overrask mig".
+- **Bland din egen stil:** vælg selv blandt 22 køkkenfarver, 8 slags træ og 30 betræk. Møbler, Jarvis har sat, skifter med det samme.
+- **94 nye ting:** pejse, hjemmebar, billard, sauna, spabad, himmelseng, amerikansk køleskab, loftlamper, billedvæg, planter, pergola, drivhus, trampolin og meget mere.
+- **＋ Indsæt viser nu alle møbler med mål,** og du kan søge. Lamper og billeder må hænge over andre ting.
+- **Nye gulve, vægge, lofter og bordplader,** bl.a. valnøddeplanker, teglklinker, marmor, røde mursten og kalkpuds.
+- **Flere hele opstillinger** til bl.a. billardrum, vinrum, hotelseng, landkøkken og pergola med lounge.
+- **Skriv eller sig det:** "sæt en pejs i stuen", "sæt et drivhus i haven", "indret huset i art deco".
+
 ## Tegning – Indretning: hele huset med ét tryk, nordisk stil, Troldtekt og nemmere ruminddeling
 - **Indret hele huset:** Design → Indretning. Vælg stil, og hvem der bor her (voksne, børn, baby, hund, hjemmekontor), og tryk én gang. Jarvis giver hvert rum en opgave, vælger møbler, sørger for at man kan komme frem til døre og senge, og viser flere bud.
 - **Forslag til hvert rum:** tryk på et rum og bladr i forslag med små tegninger. Skift, hvad rummet bruges til, uden at flytte en væg.

@@ -1,6 +1,10 @@
 // Design → Indretning: stil, hvem der bor her, "Indret hele huset for mig", og ét rum ad gangen med forslag tegnet i rummet, gulv, vægge og loft, deling og sammenlægning.
 // Regnearbejdet ligger i finishes.js, lofte.js, indret-auto.js og del-rum.js.
 import { navngiv } from "./omraade-ord.js";
+import { MATERIALER, TRAESORTER, traeAf } from "./familier.js";
+import { STOFFER } from "./siddemoebler.js";
+import { UDSEENDER } from "./omraade.js";
+import { STILGRUPPER } from "./stilarter.js";
 import * as F from "./finishes.js";
 import * as A from "./indret-auto.js";
 import * as D from "./del-rum.js";
@@ -10,7 +14,7 @@ import { RUM } from "./omraade-rum.js";
 import { CSS, finishPlan, rumTegning } from "./finish-ui.js";
 
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]), dk = (v, n = 1) => v.toFixed(n).replace(".", ","), hex = (n) => "#" + n.toString(16).padStart(6, "0");
-const st = { rum: null, svar: null, del: null, delSlags: null, budM: null, bud: null }; let cssIn = false;
+const st = { gruppe: "", rum: null, svar: null, del: null, delSlags: null, budM: null, bud: null }; let cssIn = false;
 const BRUG = ["", "vaer|barn", "teen", "baby", "gaest", "kontor", "motion", "sove", "walk"].map((x) => x.split("|").pop());
 
 function budFor(m, navn) { const k = m; if (st.budM === k && st.budN === navn) return st.bud; st.budM = k; st.budN = navn; try { st.bud = A.rumForslag(m, navn, { antal: 6 }); } catch (e) { console.warn("rumforslag", e); st.bud = []; } return st.bud; }
@@ -22,13 +26,19 @@ export function renderIndret(host, m, api) {
   if (!m?.walls?.length) { host.innerHTML = `<div class="empty">Tegn eller hent et hus først – så kan det indrettes.</div>`; return; }
   const rooms = F.roomsOf(m), cl = F.clearances(m, rooms), fit = F.roomFit(m, rooms, cl), stil = F.stilOf(m), list = F.materialList(m, rooms), bad = cl.filter((c) => c.status !== "ok"), hjem = A.hjemOf(m), moebler = (m.items || []).filter((t) => t.type !== "trappe").length, lavt = F.lavtLoft(m, rooms);
   if (!rooms.some((r) => r.name === st.rum)) { st.rum = (rooms.find((r) => /stue|alrum/i.test(r.name)) || rooms[0])?.name || null; st.del = null; }
-  const r = rooms.find((x) => x.name === st.rum), f = r && F.finishOf(m, r.name), opt = (table, cur) => Object.entries(table).map(([k, v]) => `<option value="${k}"${k === cur ? " selected" : ""}>${esc(v.navn)}</option>`).join(""), S = Object.entries(F.STILE).sort((a, b) => !!b[1].tags - !!a[1].tags);
+  const r = rooms.find((x) => x.name === st.rum), f = r && F.finishOf(m, r.name), opt = (table, cur) => Object.entries(table).map(([k, v]) => `<option value="${k}"${k === cur ? " selected" : ""}>${esc(v.navn)}</option>`).join(""), S = Object.entries(F.STILE).filter(([k]) => !st.gruppe || k === stil || STILGRUPPER[st.gruppe][1].includes(k)).sort((a, b) => (b[0] === stil) - (a[0] === stil)), bl = m.finish?.bland || {}, U = A.udtrykAf(m), prik = (attr, v, on, navn, farve) => `<button type="button" ${attr}="${v}" aria-pressed="${!!on}" aria-label="${esc(navn)}" title="${esc(navn)}"><i style="background:${hex(farve)}"></i></button>`;
   const tal = (k, navn) => `<div>${navn}<span><button type="button" data-hj="${k}|-1" aria-label="Færre: ${navn}">−</button><b>${hjem[k]}</b><button type="button" data-hj="${k}|1" aria-label="Flere: ${navn}">+</button></span></div>`, chip = (attr, v, on, t) => `<button type="button" ${attr}="${esc(v)}" aria-pressed="${!!on}">${esc(t)}</button>`;
   const plan = finishPlan(m, rooms, cl), nu = r && A.nuI(m, r), slags = r && (A.fordelRum(rooms, hjem, m.meta?.rumbrug).get(r.name) || A.slagsAf(r.name)), erVaer = r && A.slagsAf(r.name) === "vaer", bud = r ? budFor(m, r.name) : [], nabo = r ? D.naboer(m, r.name) : [];
   host.innerHTML = `
     <h3 class="in-h">Indretning</h3>
     <p class="in-sub">Vælg en stil, fortæl hvem der bor her, og lad Jarvis indrette. Bagefter kan du skifte ét rum ad gangen. Alt er i rigtige mål og ses også i 3D.</p>
+    <div class="in-chips in-filter" role="group" aria-label="Find en stil">${[["", "Alle"], ...Object.entries(STILGRUPPER).map(([k, g]) => [k, g[0]])].map(([k, n]) => chip("data-gr", k, st.gruppe === k, n)).join("")}<button type="button" data-a="overrask">✦ Overrask mig</button></div>
     <div class="in-stil" role="tablist" aria-label="Stil">${S.map(([k, s]) => `<button type="button" role="tab" data-stil="${k}" aria-selected="${k === stil}"><span class="in-sw">${[LOFTE[s.loft?.bo || "gips"].farve, F.VAEGGE[s.vaeg.bo].farve, F.GULVE[s.gulv.bo].farve, s.pal.trae, s.pal.stof].map((c) => `<i style="background:${hex(c)}"></i>`).join("")}</span><b>${esc(s.navn)}</b><small>${esc(s.tekst)}</small></button>`).join("")}</div>
+    <details class="in-card in-bland"${st.bland ? " open" : ""}><summary>Bland din egen stil${Object.keys(bl).length ? " (ændret)" : ""}</summary><p class="in-note">Behold gulv og vægge fra ${esc(F.STILE[stil].navn)}, og vælg selv farverne. Møbler, Jarvis har sat, skifter med det samme.</p>
+      <div class="in-lab">Køkken og skabe: ${esc(UDSEENDER.find((u) => u.id === U.koek)?.navn || "")}</div><div class="in-prik">${UDSEENDER.map((u) => prik("data-bk", u.id, U.koek === u.id, u.navn, MATERIALER[u.farve][1])).join("")}</div>
+      <div class="in-lab">Træ på møbler: ${esc(MATERIALER[traeAf(U.rest)][0])}</div><div class="in-prik">${[...TRAESORTER, "sort"].map((k) => prik("data-bt", k, traeAf(U.rest) === k, MATERIALER[k][0], MATERIALER[k][1])).join("")}</div>
+      <div class="in-lab">Betræk: ${esc(STOFFER[U.stof]?.[0] || "")}</div><div class="in-prik">${STOFFER.map((q, i) => prik("data-bs", i, U.stof === i, q[0], q[1])).join("")}</div>
+      ${Object.keys(bl).length ? `<div class="in-chips"><button type="button" data-a="blandvaek">Tilbage til stilens egne farver</button></div>` : ""}</details>
     <div class="in-card"><h4>Hvem bor her?</h4><div class="in-hjem">${tal("baby", "Baby")}${tal("barn", "Børn")}${tal("teen", "Teenagere")}</div><div class="in-chips">${chip("data-hjt", "kontor", hjem.kontor, "Hjemmekontor")}${chip("data-hjt", "motion", hjem.motion, "Motion")}${chip("data-hjt", "dyr", hjem.dyr, "Hund eller kat")}</div></div>
     <button type="button" class="in-stort" data-a="indret">${moebler ? "Indret hele huset om" : "Indret hele huset for mig"}</button>
     <div class="in-acts"><button type="button" data-a="3d">Se det i 3D</button><button type="button" data-a="walk">Gå rundt i huset</button><button type="button" data-a="talk">Sig det med tale</button><button type="button" data-a="ryd"${moebler ? "" : " disabled"}>Ryd møblerne</button></div>
@@ -58,8 +68,12 @@ export function renderIndret(host, m, api) {
   // Gulvfladerne på planen er knapper til rummene
   const flader = [...host.querySelectorAll(".in-plan .in-fl")]; let n = 0; for (const x of rooms) { const antal = x.poly ? 1 : x.rects?.length || 1; for (let i = 0; i < antal; i++) { const e = flader[n++]; if (!e) continue; e.dataset.rumtryk = x.name; e.classList.toggle("valgt", x.name === r?.name && antal === 1); } }
   host.querySelector(".in-plan").onclick = (e) => { const svg = host.querySelector(".in-plan svg"), p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()), x = rooms.find((q) => (q.rects?.length ? q.rects : [q.bbox]).some((b) => p.x > b.x0 - 40 && p.x < b.x1 + 40 && -p.y > b.y0 - 40 && -p.y < b.y1 + 40)); if (x) vaelg(x.name, true); };
-  host.onclick = (e) => { const b = e.target.closest("button"); if (!b || !host.contains(b)) return; const d = b.dataset;
-    if (d.stil) { st.svar = null; const har = (m.items || []).some((t) => t.auto); let n2 = F.setStil(m, d.stil); if (har) { const egne = rooms.filter((x) => A.egneI(m, x)).map((x) => x.name); n2 = A.indretHus(n2, { stil: d.stil, behold: egne }).m; } return set(n2, `Stil: ${F.STILE[d.stil].navn}`); }
+  host.onclick = (e) => { const b = e.target.closest("button"); if (!b || !host.contains(b)) return; let d = b.dataset, stilValg = d.stil;
+    if (d.gr != null) { st.gruppe = d.gr; return igen(); }
+    const blandet = (n, msg) => { st.bland = true; if ((m.items || []).some((t) => t.auto)) n = A.indretHus(n, { behold: rooms.filter((x) => A.egneI(m, x)).map((x) => x.name) }).m; return set(n, msg); };
+    if (d.bk) return blandet(A.medBland(m, { koek: d.bk }), `Køkken: ${b.title}`); if (d.bt) return blandet(A.medBland(m, { rest: d.bt }), `Træ: ${b.title}`); if (d.bs) return blandet(A.medBland(m, { stof: +d.bs }), `Betræk: ${b.title}`); if (d.a === "blandvaek") return blandet(A.medBland(m, null), "Stilens egne farver er tilbage");
+    if (d.a === "overrask") { const L = Object.keys(F.STILE).filter((k) => k !== stil && (!st.gruppe || STILGRUPPER[st.gruppe][1].includes(k))), k = L[Math.floor(Math.random() * L.length)]; if (!k) return; stilValg = k; }
+    if (stilValg) { d = { stil: stilValg }; st.svar = null; const har = (m.items || []).some((t) => t.auto); let n2 = F.setStil(m, d.stil); if (har) { const egne = rooms.filter((x) => A.egneI(m, x)).map((x) => x.name); n2 = A.indretHus(n2, { stil: d.stil, behold: egne }).m; } return set(n2, `Stil: ${F.STILE[d.stil].navn}`); }
     if (d.hj) { const [k, v] = d.hj.split("|"); return set(A.medHjem(m, { [k]: hjem[k] + +v })); } if (d.hjt) return set(A.medHjem(m, { [d.hjt]: !hjem[d.hjt] }));
     if (d.rv) return vaelg(d.rv);
     if (d.bud) { const x = bud[+d.bud]; if (x) set(A.brugBud(m, r.name, x), `${x.navn} er sat ind i ${r.name.toLowerCase()}`); return; }
