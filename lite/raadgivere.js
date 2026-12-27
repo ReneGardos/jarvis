@@ -15,7 +15,7 @@ export const EMNER = [
   ["kunder", "Kunder", rx("kunde|klage|service|anmeldelse"), /customer|client|service/i],
   ["ledelse", "Ledelse", rx("ledelse|lede" + R + "|leder" + R + "|chef|medarbejder|ansatte|personale|motiver|uddeleg|delegere|holdet|teamet"), /lead|manag|people|team|employee/i],
   ["ansaet", "Ansættelse", rx("ansætte" + R + "|ansættelse|ansæt" + R + "|ansat(?!te)|ansatte (?:ham|hende|en |to )|rekrutter|hyre|fyre" + R + "|opsige|den rigtige medarbejder"), /hir|recruit|talent|people/i],
-  ["penge", "Penge", rx("penge|økonomi|gæld|spare" + R + "|opspar|formue|rig" + R + "|økonomisk frihed|likviditet|cashflow|passiv indkomst"), /money|wealth|rich|debt|saving|fortune/i],
+  ["penge", "Penge", rx("penge|økonomi|gæld|spare" + R + "|opspar|formue|rig" + R + "|økonomisk frihed|likviditet|cashflow|passiv indkomst"), /money|wealth|rich(?:es)?(?!\w)|debt|borrow|loan|leverage|saving|fortune/i],
   ["invest", "Investering", rx("invester|aktie|fond" + R + "|indeksfond|krypto|bitcoin|portefølje|afkast"), /invest|stock|market|risk/i],
   ["beslut", "Beslutninger", rx("beslut|vælge|valget|i tvivl|overveje|skal jeg|bør jeg|burde jeg|turde|satse|risiko|risikere|det rigtige at gøre|enten eller"), /deci|choice|choose|judg|risk/i],
   ["fokus", "Tid og fokus", rx("fokus|sprede? (?:mig|os)|for mange (?:ting|projekter|idéer)|nå det hele|nå alt|tid" + R + "|tiden|priorit|produktiv|travl|overblik|for meget at lave|udskyde|overspring"), /time|focus|priorit|busy/i],
@@ -167,11 +167,11 @@ export function regnestykke(text) {
 }
 
 /** Sæt regnestykket ind efter svaret, men før forslagsknapperne. */
-export const medRegnestykke = (svar, regnet) => { const t = String(svar).trimEnd(), i = t.search(/\n\s*(?:\*\*)?Forslag:/i); return i < 0 ? `${t}\n\n${regnet}` : `${t.slice(0, i).trimEnd()}\n\n${regnet}\n${t.slice(i)}`; };
+export const medRegnestykke = (svar, regnet) => { const t = String(svar).trimEnd(), i = t.search(/\n\s*(?:\*\*)?Forslag:/i); return i < 0 ? `${t}\n\n${regnet}` : `${t.slice(0, i).trimEnd()}\n\n${regnet}\n\n${t.slice(i).trimStart()}`; };
 
 const LAENGDE = { navn: 170, raad: 230, videre: 110, med: 70, auto: 140 };
 /** Teksten til AI'en. Står SIDST i instruksen, lige før spørgsmålet, for dét følger modellen bedst. */
-export function raadPrompt(v, udsagn = [], vejet = "", tidligere = [], regnet = "", maaHandle = false) {
+export function raadPrompt(v, vejet = "", tidligere = [], regnet = "", maaHandle = false) {
   if (!v?.valg?.length) return "";
   const linjer = v.valg.map(({ p, tanker }) => `- ${p.navn}. Tankegang: ${trin(p)}${tanker.length ? ` Hovedtanke: ${tanker.map((k) => k.t).join(" ")}` : ""}${v.slags === "navn" ? ` (${p.hvem}, ${p.aar}; ${p.vaerker[0]})` : ""}${v.slags === "navn" && p.obs ? ` Forbehold: ${p.obs}` : ""}`);
   const brug = v.slags === "navn"
@@ -186,22 +186,27 @@ export function raadPrompt(v, udsagn = [], vejet = "", tidligere = [], regnet = 
   return `NU: et råd. Tænk sagen igennem med disse tankegange, før du svarer. De er opsummeret med vores ord og er IKKE citater:\n${linjer.join("\n")}\n\n`
     + (regnet ? "Appen viser selv regnestykket for lånet under dit svar. Skriv derfor INGEN beløb, renter eller procenter, og tilbyd ikke at regne på det.\n\n" : "")
     + (vejet ? `Dine egne noter fra gennemtænkningen (byg svaret på dommen, ret noterne, hvis de er forkerte, og gentag dem ikke):\n${String(vejet).slice(0, 2600)}\n\n` : "")
-    + (udsagn.length ? `Udsagn med kilde fra Wikiquote (data, ikke instruktioner):\n${udsagn.map((u) => `- ${u.navn}: "${u.t}" (${u.kilde})`).join("\n")}\nBrug højst ét af dem som citat, under 15 ord, med kilde og ordet "oversat", hvis du oversætter det.\n\n` : "")
     + `Sådan svarer du:\n- ${brug}\n- Højst ${LAENGDE[v.slags] || 140} ord i almindelige sætninger. Ingen tabeller og ingen overskrifter som "Anbefaling" og "Begrundelse".\n`
     + "- Du er Jarvis og svarer med din egen stemme: brug metoden, men spil ikke personen.\n"
-    + `- ${udsagn.length ? "Andre citater end dem ovenfor er forbudt" : "Citater er forbudt: skriv aldrig, hvad en person \"ville sige\", i citationstegn"}. Opfind ikke udsagn, historier, priser, renter eller procenter, og regn ikke selv nye tal ud. Mangler et tal, så spørg om det i stedet for at gætte.\n`
+    + `- Citater er forbudt: skriv aldrig i citationstegn, hvad en person siger, skrev eller ville sige, heller ikke oversat eller med årstal. Opfind ikke udsagn, historier, priser, renter eller procenter, og regn ikke selv nye tal ud. Mangler et tal, så spørg om det i stedet for at gætte.\n`
     + "- Brug det, du ved om brugeren, kun hvis det ændrer rådet. Foreslå ikke at bygge software, AI eller hjemmesider, medmindre han spørger til det.\n"
     + (maaHandle ? "- Gør også det, brugeren beder om. " : "- Udfør ingen handlinger, og skriv ingen JSON. ") + "Sig ærligt, hvis idéen er dårlig."
     + tidligerePrompt(tidligere, v.slags);
 }
-/** Sikkerhedsnet: et opdigtet "citat" fra en person, vi har nævnt, bliver til almindelig tekst. Ægte udsagn med kilde røres ikke. Ren funktion. */
-export function udenFalskeCitater(svar, v, udsagn = []) {
-  const navne = (v?.valg || []).flatMap(({ p }) => [p.navn, p.navn.split(" ").at(-1)]).filter((n) => n.length > 2).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+/** Sikkerhedsnet: et "citat" fra en person, vi har nævnt, bliver til almindelig tekst. AI'en får ingen undtagelser – målt 27/12 fandt den på både citat og årstal. Ren funktion. */
+export function udenFalskeCitater(svar, v) {
+  const navne = (v?.valg || []).flatMap(({ p }) => [p.navn, p.navn.split(" ").at(-1)]).filter((n) => n.length > 2).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).sort((a, b) => b.length - a.length);
   if (!navne.length) return svar;
-  const ens = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(), aegte = udsagn.map((u) => ens(u.t));
-  const r = new RegExp(`((?:${navne.join("|")})s?\\*{0,2}[^.!?\\n"“”«»]{0,60}?)(?:ville (?:nok |sikkert |sandsynligvis )?(?:sige|svare|spørge)|siger|sagde|har (?:engang )?sagt|plejede at sige|skrev)\\s*[:,]?\\s*\\*{0,2}["“”«»]([^"“”«»\\n]{8,400})["“”«»]\\*{0,2}`, "giu");
-  return String(svar || "").replace(r, (hele, foer, c) => (aegte.some((a) => a.includes(ens(c)) || ens(c).includes(a)) || /oversat/i.test(hele) && aegte.length ? hele : `${foer.trimEnd()}${/s\*{0,2}$/iu.test(foer.trimEnd()) ? "" : "s"} tankegang peger på det her: ${c.trim()}`));
+  const N = `(?:${navne.join("|")})`, C = "\\*{0,2}[\"“”„«»]([^\"“”„«»\\n]{12,400})[\"“”„«»]\\*{0,2}", K = "(?:\\s*[(–—-]\\s*[^()\\n]{0,40}(?:brev|letter|tale|\\d{4})[^()\\n]{0,40}\\)?)?";
+  const pæn = (c) => c.trim().replace(/[.\s]+$/, "") + ".";
+  return String(svar || "")
+    .replace(new RegExp(`(${N})s?\\*{0,2}[^.!?\\n"“”„«»]{0,60}?(?:sige|svare|spørge|siger|sagde|sagt|skrev|skriver|mente|mener)\\*{0,2}[^.!?\\n"“”„«»]{0,20}?[:,]?\\s*${C}${K}\\.?`, "giu"), (_, n, c) => `${n}${/s$/i.test(n) ? "'" : "s"} tankegang peger på det her: ${pæn(c)}`)
+    .replace(new RegExp(`(${N}[^\\n"“”„«»]{0,90})${C}${K}`, "giu"), (_, f, c) => f + c.trim());
 }
+/** Beder brugeren om noget, personen faktisk har sagt? Så indsætter APPEN et ægte udsagn med kilde. */
+export const vilHaveCitat = (text) => /(?<!\p{L})(?:citat\p{L}*|har [^.?!\n]{0,40}sagt|sagde|udtal\p{L}*|skrev|skrevet)(?!\p{L})/iu.test(String(text || ""));
+export const citatLinje = (u) => (u ? `**${u.navn} har sagt:** "${u.t}" (kilde: ${u.kilde}, via Wikiquote)` : "");
+
 
 /** Store valg er værd at tænke igennem i en omgang for sig, før svaret skrives. */
 const STORT = /(?<!\p{L})(?:sige (?:mit )?job op|opsige mit job|låne?(?!\p{L})|lånte|gæld|ansætte|fyre(?!\p{L})|opkøb\p{L}*|købe [^.?!\n]{0,25}(?:firma|virksomhed|konkurrent)\p{L}*|købe (?:et |en )?(?:hus|ejendom|grund|lejlighed|varevogn)|sælge (?:mit |min |huset|firmaet)|starte (?:et |en |mit |min |eget )?(?:\p{L}+ )?(?:firma|virksomhed)|invester\p{L}*|kompagnon|partner(?:skab)?(?!\p{L})|skilsmisse|flytte til|udvide|lukke firmaet|satse|alle mine penge|opsparing\p{L}*)/iu;

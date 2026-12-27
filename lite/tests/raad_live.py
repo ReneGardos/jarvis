@@ -12,6 +12,7 @@ SAMTALER = [
     ["Jeg har lige mistet en stor kunde"],
     ["Hvordan slår jeg en større konkurrent på erhvervsrengøring?"],
     ["Hvad ville Warren Buffett sige til at låne penge til en ny varevogn til 250.000 kr.?"],
+    ["Hvad har Warren Buffett sagt om at låne penge?"],
     ["Hvad er meningen med livet?"],
     ["Bør jeg sætte prisen op på vinduespolering?"],
     ["En kunde klager over rengøringen, hvad gør jeg?"],

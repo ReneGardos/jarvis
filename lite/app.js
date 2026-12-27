@@ -873,7 +873,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
       catch (e) { if (e?.code === "stopped") { finishBot(bot, e); liveBot = null; save("conversations"); return bot.content; } }
       if (!bot.vejet) delete bot.vejet;
     }
-    raadTekst = Raad.raadPrompt(raad, udsagn, bot.vejet, tidligere, regnet, Raad.vilHaveGjort(text)); raadUdsagn = udsagn;
+    raadTekst = Raad.raadPrompt(raad, bot.vejet, tidligere, regnet, Raad.vilHaveGjort(text)); raadUdsagn = udsagn;
     bot.raad = Raad.raadKilder(raad);
     webSources.push(...udsagn.filter((u, i) => udsagn.findIndex((x) => x.url === u.url) === i).map((u) => ({ title: `Wikiquote: ${u.navn}`, url: u.url, text: "" })));
   }
@@ -1008,7 +1008,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     err = e;
     if (image && e.code !== "stopped") e.message = e.code === "busy" ? e.message : "Jeg kunne ikke se på billedet lige nu. Prøv igen om et minut.";
   }
-  if (raadTekst && bot.content) { bot.content = Raad.udenFalskeCitater(bot.content, raad, raadUdsagn); if (raadRegnet && !err) bot.content = Raad.medRegnestykke(bot.content, raadRegnet); }   // aldrig et opdigtet citat fra en rigtig person
+  if (raadTekst && bot.content) { bot.content = Raad.udenFalskeCitater(bot.content, raad); if (!err && raad.slags === "navn" && Raad.vilHaveCitat(text)) bot.content = Raad.medRegnestykke(bot.content, Raad.citatLinje(raadUdsagn[0]) || "Jeg fandt ikke et udsagn om det med en sikker kilde, så det her er tankegangen og ikke et citat."); if (raadRegnet && !err) bot.content = Raad.medRegnestykke(bot.content, raadRegnet); }   // aldrig et opdigtet citat fra en rigtig person
   finishBot(bot, err);
   if (!bot.stopped) trainNote({ g: "chat", f: voice ? "tale" : image ? "billede" : files?.length ? "dokument" : "svar", ok: !bot.error, err: bot.error?.msg, ms: Date.now() - bot.ts, q: bot.error ? text : "" });
   // Sikkerhedsnet: AI'en må aldrig bede om mål fra Google Earth – Jarvis finder selv huset. Start sagskortet i stedet.

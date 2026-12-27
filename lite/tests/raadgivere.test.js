@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { KATEGORIER, PERSONER } from "../knowledge/raadgivere.js";
-import { medRegnestykke, udenTeknik, udenFalskeCitater, vilHaveGjort, beloeb, ydelse, regnestykke, EMNER, domFra, tidligerePrompt, tidligereValg, bedsteUdsagn, emnerI, hentUdsagn, naevnte, nyligBrugt, raadKilder, raadPrompt, skalVejes, trinFor, udsagnFra, vaelg, vaelgVidere, vejPrompt } from "../raadgivere.js";
+import { citatLinje, vilHaveCitat, medRegnestykke, udenTeknik, udenFalskeCitater, vilHaveGjort, beloeb, ydelse, regnestykke, EMNER, domFra, tidligerePrompt, tidligereValg, bedsteUdsagn, emnerI, hentUdsagn, naevnte, nyligBrugt, raadKilder, raadPrompt, skalVejes, trinFor, udsagnFra, vaelg, vaelgVidere, vejPrompt } from "../raadgivere.js";
 
 const ids = (t, o) => vaelg(t, o).valg.map((x) => x.p.id);
 
@@ -77,7 +77,7 @@ test("Wikiquote: kun udsagn med kilde og aldrig de tvivlsomme", async () => {
   assert.equal(bedsteUdsagn(u, ["invest"]).length, 2); assert.equal(bedsteUdsagn(u, ["familie"]).length, 0);
   const v = vaelg("Hvad ville Warren Buffett sige om aktier?"); let url = "";
   const h = await hentUdsagn(v, { fetchFn: async (x) => { url = String(x); return { ok: true, json: async () => ({ parse: { wikitext: WIKI } }) }; } });
-  assert.match(url, /page=Warren\+Buffett.*origin=/); assert.equal(h[0].navn, "Warren Buffett"); assert.match(raadPrompt(v, h), /Letter to shareholders/);
+  assert.match(url, /page=Warren\+Buffett.*origin=/); assert.equal(h[0].navn, "Warren Buffett"); assert.match(citatLinje(h[0]), /Letter to shareholders/); assert.equal(citatLinje(undefined), "");
   assert.deepEqual(await hentUdsagn(vaelg("Hvad ville Munger sige om aktier?"), { fetchFn: async () => { throw new Error("offline"); } }), []);
 });
 
@@ -120,7 +120,7 @@ test("beslutningsdagbog: samme slags valg findes igen, andre gør ikke, og priva
   assert.equal(tidligereValg([{ ...c[0], temp: true }], "Skal jeg ansætte?").length, 0); assert.equal(tidligereValg(c, "Skal jeg ansætte?", { cur: "a" }).length, 0);
   assert.equal(tidligereValg([samtale("b", "Skal jeg ansætte?", { fremmed: true })], "Skal jeg ansætte?").length, 0);
   const p = tidligerePrompt(tidligereValg(c, "Jeg har ansat en mand")); assert.match(p, /1\. december 2026.*Vent til marts.*vinteren bliver stille/s); assert.ok(p.length < 1300); assert.equal(tidligerePrompt([]), "");
-  assert.match(raadPrompt(vaelg("Jeg har ansat en mand"), [], "", tidligereValg(c, "Jeg har ansat en mand")), /BEGYND svaret med det: nævn, at I talte om det 1\. december 2026/);
+  assert.match(raadPrompt(vaelg("Jeg har ansat en mand"), "", tidligereValg(c, "Jeg har ansat en mand")), /BEGYND svaret med det: nævn, at I talte om det 1\. december 2026/);
 });
 
 test("flere forretningsfolk: rammer service, opkøb og software, og almindelige navne forveksles ikke", () => {
@@ -142,8 +142,10 @@ test("opdigtede citater bliver til almindelig tekst, ægte med kilde bliver stå
   const v = vaelg("Hvad ville Warren Buffett sige om gæld?"), falsk = 'Buffett ville sige: "Jeg vil aldrig låne penge til at købe et aktiv, der mister værdi."';
   const r = udenFalskeCitater(falsk, v); assert.ok(!/["“”]/.test(r), r); assert.match(r, /^Buffetts tankegang peger på det her: Jeg vil/);
   assert.ok(!/["“”]/.test(udenFalskeCitater("**Warren Buffett** siger: **“Køb aldrig noget, du ikke forstår.”**", v)));
-  const u = [{ navn: "Warren Buffett", t: "Price is what you pay; value is what you get", kilde: "Letter (2008)" }];
-  const aegte = 'Buffett skrev: "Price is what you pay; value is what you get" (Letter, 2008).'; assert.equal(udenFalskeCitater(aegte, v, u), aegte);
+  const m = udenFalskeCitater("Nej. Warren Buffett (oversat) siger: “Køb kun noget du forstår, og til en pris du kan tåle.” (1996‑brev).\n\nNæste", v); assert.equal(m, "Nej. Buffetts tankegang peger på det her: Køb kun noget du forstår, og til en pris du kan tåle.\n\nNæste".replace("Buffetts", "Warren Buffetts"));
+  assert.ok(!/["“”]/.test(udenFalskeCitater('Som Buffett formulerer det i sine breve, "vær bange når andre er grådige".', v)));
+  assert.equal(udenFalskeCitater('Buffett kalder det en "voldgrav".', v), 'Buffett kalder det en "voldgrav".');
+  assert.equal(vilHaveCitat("Hvad har Warren Buffett sagt om gæld?"), true); assert.equal(vilHaveCitat("Hvad ville Warren Buffett sige om gæld?"), false);
   const andet = 'Kunden sagde: "Det er for dyrt til os."'; assert.equal(udenFalskeCitater(andet, v), andet);
 });
 
@@ -152,7 +154,7 @@ test("lån regnes i appen, ikke af AI'en", () => {
   assert.equal(Math.round(ydelse(250000, 5, 5)), 4718); assert.equal(ydelse(60000, 0, 5), 1000);
   const r = regnestykke("Skal jeg låne penge til en ny varevogn til 250.000 kr.?"); assert.match(r, /4\.718 kr\. om måneden/); assert.match(r, /4\.718-5\.069 kr\. ekstra om måneden/);
   assert.equal(medRegnestykke("Nej.\n\nForslag: A | B", "X"), "Nej.\n\nX\n\nForslag: A | B"); assert.equal(medRegnestykke("Nej.", "X"), "Nej.\n\nX");
-  const p = raadPrompt(vaelg("Skal jeg låne penge til at udvide?"), [], "", [], r); assert.match(p, /INGEN beløb/); assert.ok(!/4\.718/.test(p));
+  const p = raadPrompt(vaelg("Skal jeg låne penge til at udvide?"), "", [], r); assert.match(p, /INGEN beløb/); assert.ok(!/4\.718/.test(p));
   assert.equal(regnestykke("En varevogn koster 250.000 kr."), "");
 });
 

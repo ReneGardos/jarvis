@@ -21,4 +21,4 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install playwright && python -m playwright install --with-deps chromium
       - run: python -u lite/tests/raad_live.py
-        env: { KUN: "${{ inputs.kun || 'Buffett|større konkurrent|sætte prisen' }}" }
+        env: { KUN: "${{ inputs.kun || 'Buffett|mistet en stor|ansætte|ansat' }}" }
