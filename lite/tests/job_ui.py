@@ -16,6 +16,13 @@ APPLICATION = {"titel": "Lagermedarbejder", "virksomhed": "Coop Aarhus", "email"
                "ansoegning": "Kære Coop Aarhus\n\n" + "Jeg har fem års erfaring fra PostNords lager og truckcertifikat B. " * 8 + "\n\nMed venlig hilsen\nMette Jensen"}
 
 
+SERVER_ENTRY = {"id": "s1", "status": "planlagt", "sendAt": "2099-01-13T07:52:00+00:00", "titel": "Lagermedarbejder", "virksomhed": "Coop Aarhus",
+                "email": "job@coop.dk", "kontaktperson": "Lone Holm", "match": 88, "type": "job", "url": POST, "dato": "2099-01-12",
+                "tekst": APPLICATION["ansoegning"], "cvTekst": "# Profil\nLagermedarbejder med truckcertifikat B\n# Erfaring\nPostNord, Aarhus",
+                "grund": "Sendes tirsdag kl. 8.52 – det bedste tidspunkt",
+                "noter": {"vinkel": "Erfaren og sikkerhedsbevidst", "styrker": ["truckcertifikat B", "plukning"], "mangler": [], "kvalitet": 92, "rettet": True}}
+
+
 def sse(events):
     return "".join(f"data: {json.dumps(e)}\n\n" for e in events)
 
@@ -29,11 +36,11 @@ async def serve(route):
     await route.fulfill(status=200, body=f.read_bytes(), headers={"content-type": ctype})
 
 
-async def setup(browser, viewport):
+async def setup(browser, viewport, server=False):
     ctx = await browser.new_context(viewport=viewport, service_workers="block")
     await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));")
     page = await ctx.new_page()
-    st = {"errors": [], "sent": [], "tool": False}
+    st = {"errors": [], "sent": [], "tool": False, "runs": [], "ticks": 0}
     page.on("pageerror", lambda e: st["errors"].append(str(e)))
 
     async def chat(route):
@@ -55,6 +62,16 @@ async def setup(browser, viewport):
         body = json.loads(route.request.post_data or "{}") if route.request.method == "POST" else {}
         h = {"content-type": "application/json", "access-control-allow-origin": "*"}
         out = {}
+        if path.startswith("/api/jobagent/"):
+            if not server:                      # ældre server uden jobagenten → appens egen kæde
+                return await route.fulfill(status=404, headers=h, body='{"detail":"Not Found"}')
+            if path == "/api/jobagent/run":
+                st["runs"].append(body)
+                out = {"entries": [SERVER_ENTRY]}
+            elif path == "/api/jobagent/tick":
+                st["ticks"] += 1
+                out = {"changed": [], "sendt": 0, "svar": 0, "opf": 0, "nye": 0}
+            return await route.fulfill(status=200, headers=h, body=json.dumps(out))
         if path == "/api/search":
             out = {"answer": "", "sources": [{"url": POST, "title": "Lagermedarbejder – Coop Aarhus", "snippet": "Aarhus, fuldtid"}]}
         elif path == "/api/ansog/side":
@@ -121,6 +138,41 @@ async def page_flow(browser):
     print("OK: siden Jobsøgning (telefon)")
 
 
+async def server_flow(browser):
+    """Jobagenten på serveren: planlagt til det bedste tidspunkt, overvejelser, tilpasset CV, Stop, nye indstillinger."""
+    ctx, page, st = await setup(browser, {"width": 390, "height": 844}, server=True)
+    await page.evaluate("""import('./core.js').then((m) => { m.state.settings.jobsoeg = { stillinger: ['lagermedarbejder'], byer: ['Aarhus'], navn: 'Mette Jensen', email: 'mette@mail.dk',
+      cv: 'Uddannet logistikassistent. Fem års erfaring fra PostNords lager i Aarhus med truckcertifikat B, plukning og oplæring af nye kolleger.' }; m.state.ansog = []; })""")
+    await page.evaluate("import('./app.js').then((m) => m.go('job'))")
+    await page.wait_for_selector("#jobSelv", state="attached", timeout=60000)
+    await page.click("label.job-sw:has(#jobSelv)")
+    await page.select_option("#jobTid", "straks")
+    await page.wait_for_timeout(300)
+    s = await page.evaluate("import('./core.js').then((m) => m.state.settings.jobsoeg)")
+    assert s["selvKoer"] is True and s["tidspunkt"] == "straks", s
+    await page.select_option("#jobTid", "bedst")
+    await page.click("#jobRun")
+    await page.wait_for_function("document.querySelector('.job-st.job-planlagt')", timeout=60000)
+    assert st["runs"] and st["runs"][0]["settings"]["selvKoer"] is True, st["runs"]
+    assert not st["sent"], "planlagt må ikke sendes fra appen"
+    txt = await page.inner_text("#view")
+    assert "Planlagt (1)" in txt, txt[:600]
+    await page.evaluate("document.querySelectorAll('.job-wait details').forEach((d) => d.open = true)")
+    txt = await page.inner_text("#view")
+    assert "Sådan tænkte jeg" in txt and "CV tilpasset til dette job" in txt and "92/100" in txt, txt[:1500]
+    wide = await page.evaluate("document.documentElement.scrollWidth > innerWidth + 1")
+    assert not wide, "siden må ikke kunne scrolles vandret på en telefon"
+    if SHOTS:
+        await page.screenshot(path=str(SHOTS / "job_server.png"), full_page=True)
+    await page.click("[data-stop=s1]")
+    await page.wait_for_function("!document.querySelector('[data-stop]')", timeout=10000)
+    state = await page.evaluate("import('./core.js').then((m) => m.state.ansog[0].status)")
+    assert state == "klar", state
+    assert not st["errors"], st["errors"]
+    await ctx.close()
+    print("OK: jobagenten på serveren (planlagt, overvejelser, Stop)")
+
+
 async def chat_flow(browser):
     ctx, page, st = await setup(browser, {"width": 1280, "height": 900})
     await page.evaluate("""import('./core.js').then((m) => { m.state.settings.jobsoeg = { stillinger: ['lagermedarbejder'], byer: ['Aarhus'], navn: 'Mette Jensen', email: 'mette@mail.dk',
@@ -144,7 +196,7 @@ async def main():
     if SHOTS:
         SHOTS.mkdir(parents=True, exist_ok=True)
     async with async_playwright() as p:
-        for flow in (page_flow, chat_flow):
+        for flow in (page_flow, server_flow, chat_flow):
             browser = await p.chromium.launch()
             await flow(browser)
             await browser.close()

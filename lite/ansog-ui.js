@@ -2,11 +2,11 @@
 // CV og om Jarvis må sende selv – og ser alle ansøgninger (sendt, klar, kræver dig). Selve arbejdet sker i ansog-run.js.
 import { $, $$, esc, save, state, toast } from "./core.js";
 import * as A from "./ansog.js";
-import { entryMail, jobLog, jobSettings, logHtml, recordSent, runAgent } from "./ansog-run.js";
+import { cancelPlanned, entryMail, jobLog, jobSettings, jobTick, logHtml, recordSent, runAgent } from "./ansog-run.js";
 import { mail as srvMail, isConnected } from "./account.js";
 import { openComposer } from "./email-ui.js";
 
-let busy = false;
+let busy = false, tickedAt = 0;
 
 function store(s) { state.settings.jobsoeg = s; save("settings"); }
 
@@ -20,12 +20,15 @@ export function renderJob(mount) {
   const s = jobSettings(), log = jobLog(), sum = A.logSummary(log), miss = A.missing(s);
   const files = state.ansogFiles || {};
   const need = log.filter((x) => x.status === "kraever" || x.status === "klar");
+  const plan = A.planned(log);
+  const answers = log.filter((x) => ["samtale", "svar", "afslag"].includes(x.status)).slice(0, 20);
   const rest = log.filter((x) => x.status === "sendt" || x.status === "sprunget").slice(0, 40);
   mount.innerHTML = `<h2>Jobsøgning</h2>
     <p class="muted">Jarvis finder stillinger og virksomheder, skriver en personlig ansøgning til hver og sender den med din mail – kun inden for det, du vælger her. Du kan også bare skrive i chatten, fx “find job som lagermedarbejder i Aarhus og søg dem”.</p>
     <div class="hq-kpis">
       <div class="hq-kpi"><span>Sendt i dag</span><b>${sum.idag}</b><small>af højst ${s.max}</small></div>
-      <div class="hq-kpi"><span>Sendt i alt</span><b>${sum.sendt}</b><small>&nbsp;</small></div>
+      <div class="hq-kpi"><span>Planlagt</span><b>${sum.planlagt}</b><small>${plan[0] ? esc(A.whenText(plan[0].sendAt)) : "&nbsp;"}</small></div>
+      <div class="hq-kpi ${sum.samtale ? "good" : ""}"><span>Samtaler</span><b>${sum.samtale}</b><small>${sum.sendt} sendt i alt</small></div>
       <div class="hq-kpi ${sum.kraever + sum.klar ? "warn" : ""}"><span>Venter på dig</span><b>${sum.kraever + sum.klar}</b><small>klar eller kræver dig</small></div>
     </div>
     <div class="card">
@@ -38,6 +41,11 @@ export function renderJob(mount) {
       ${toggle("jobAktiv", s.aktiv, "Jobagenten er aktiv", "Slå fra for at sætte al søgning på pause.")}
       ${toggle("jobAuto", s.auto, "Send uden at spørge", "Ansøgninger, der matcher, sendes med det samme. Slået fra: de lægges klar her, og du trykker Send.")}
       ${toggle("jobUopf", s.uopfordret, "Uopfordrede ansøgninger", "Må også skrive til virksomheder uden et opslået job.")}
+      ${toggle("jobSelv", s.selvKoer, "Kør selv hver hverdagsmorgen", "Jarvis søger, skriver og planlægger nye ansøgninger hver hverdag mellem 6 og 11 – også når appen er lukket.")}
+      ${toggle("jobCvTilpas", s.tilpasCv, "Tilpas CV'et til hvert job", "Samme fakta – men profil, rækkefølge og nøgleord tilpasset opslaget. Finder den på noget, bruges dit originale CV.")}
+      ${toggle("jobOpf", s.opfoelgning, "Følg op, hvis der ikke kommer svar", "Én venlig opfølgning efter det antal hverdage, du vælger (efter fristen). Svar i indbakken registreres selv.")}
+      <label class="job-field">Hvornår skal ansøgningerne sendes? <small class="muted">Bedste = hverdagsmorgen, før fristen, straks ved løbende samtaler</small><select id="jobTid"><option value="bedst" ${s.tidspunkt === "bedst" ? "selected" : ""}>Bedste tidspunkt (anbefalet)</option><option value="straks" ${s.tidspunkt === "straks" ? "selected" : ""}>Med det samme</option></select></label>
+      <label class="job-field">Opfølgning efter <b id="jobOpfOut">${s.opfDage}</b> hverdage<input type="range" id="jobOpfDage" min="3" max="20" value="${s.opfDage}"></label>
       <label class="job-field">Højst antal ansøgninger om dagen: <b id="jobMaxOut">${s.max}</b><input type="range" id="jobMax" min="1" max="30" value="${s.max}"></label>
       <label class="job-field">Mindste match (0-100) før der søges: <b id="jobMatchOut">${s.minMatch}</b><input type="range" id="jobMatch" min="0" max="100" step="5" value="${s.minMatch}"></label>
     </div>
@@ -70,6 +78,11 @@ export function renderJob(mount) {
       <label class="job-field">Andet Jarvis skal vide (valgfrit)<textarea id="jobNoter" rows="3" placeholder="fx har kørekort B, kan starte med det samme">${esc(s.noter)}</textarea></label>
       <p class="muted" id="jobSaved"></p>
     </div>
+    ${answers.length ? `<h3>Svar fra virksomheder (${answers.length})</h3>${logHtml(answers, { link: false })}` : ""}
+    <h3>Planlagt (${plan.length})</h3>
+    ${plan.length ? plan.map((e) => `<div class="job-wait" data-id="${esc(e.id)}">${logHtml([e], { link: false })}<div class="row" style="margin:-6px 0 12px">
+      <button class="btn sm" data-send="${esc(e.id)}" type="button">Send nu</button>
+      <button class="btn ghost sm" data-stop="${esc(e.id)}" type="button">Stop</button></div></div>`).join("") : `<p class="muted">Intet planlagt. Jarvis sender på det bedste tidspunkt, når der er noget.</p>`}
     <h3>Venter på dig (${need.length})</h3>
     ${need.length ? need.map((e) => `<div class="job-wait" data-id="${esc(e.id)}">${logHtml([e], { link: false })}<div class="row" style="margin:-6px 0 12px">
       ${e.email ? `<button class="btn sm" data-send="${esc(e.id)}" type="button">Send nu til ${esc(e.email)}</button>` : ""}
@@ -93,10 +106,12 @@ function wire(mount) {
     clearTimeout(t); t = setTimeout(() => upd({}), 500);
   }); };
   mount.addEventListener("focusout", () => { if (Object.keys(pending).length) upd({}); });
+  bind("jobSelv", "selvKoer", "change", (el) => el.checked); bind("jobCvTilpas", "tilpasCv", "change", (el) => el.checked);
+  bind("jobOpf", "opfoelgning", "change", (el) => el.checked); bind("jobTid", "tidspunkt");
   bind("jobAktiv", "aktiv", "change", (el) => el.checked); bind("jobAuto", "auto", "change", (el) => el.checked); bind("jobUopf", "uopfordret", "change", (el) => el.checked);
   for (const [id, key] of [["jobNiveau", "niveau"], ["jobSprog", "sprog"]]) bind(id, key);
   for (const [id, key] of [["jobLoen", "minLoen"], ["jobNavn", "navn"], ["jobEmail", "email"], ["jobTlf", "tlf"], ["jobAdr", "adresse"], ["jobLi", "linkedin"], ["jobCv", "cv"], ["jobNoter", "noter"]]) bind(id, key, "input");
-  for (const [id, key, out] of [["jobMax", "max", "jobMaxOut"], ["jobMatch", "minMatch", "jobMatchOut"]]) {
+  for (const [id, key, out] of [["jobMax", "max", "jobMaxOut"], ["jobMatch", "minMatch", "jobMatchOut"], ["jobOpfDage", "opfDage", "jobOpfOut"]]) {
     const el = $("#" + id, mount); if (!el) continue;
     el.addEventListener("input", () => { $("#" + out, mount).textContent = el.value; });
     el.addEventListener("change", () => upd({ [key]: +el.value }));
@@ -158,7 +173,13 @@ function wire(mount) {
   }));
   $$("[data-skip]", mount).forEach((b) => b.addEventListener("click", () => {
     const e = jobLog().find((x) => x.id === b.dataset.skip); if (!e) return;
-    e.status = "sprunget"; e.grund = "Droppet af dig"; save("ansog"); redraw();
+    e.status = "sprunget"; e.grund = "Droppet af dig"; e.updatedAt = Date.now(); save("ansog"); redraw();
   }));
+  $$("[data-stop]", mount).forEach((b) => b.addEventListener("click", () => { cancelPlanned(b.dataset.stop); toast("Stoppet – den ligger under Venter på dig"); redraw(); }));
   status("");
+  // Siden er åben: bed serveren sende det, der skal sendes nu, og tjekke svar (højst hvert 2. minut)
+  if (Date.now() - tickedAt > 120000 && isConnected() && jobLog().some((x) => x.status === "planlagt" || x.status === "sendt")) {
+    tickedAt = Date.now();
+    jobTick().then((r) => { if (r?.changed?.length && document.body.contains(mount) && document.body.dataset.tab === "job") redraw(); });
+  }
 }

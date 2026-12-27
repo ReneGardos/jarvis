@@ -20,18 +20,23 @@ export const APP_TYPES = {
   job: "Jobansøgning", uopfordret: "Uopfordret ansøgning", praktik: "Praktik/elevplads", uddannelse: "Uddannelse",
   fond: "Fond/legat", bolig: "Bolig", kommune: "Kommune/myndighed", andet: "Anden ansøgning",
 };
-export const STATUS = { sendt: "Sendt", klar: "Klar til at sende", kraever: "Kræver dig", sprunget: "Sprunget over" };
+export const STATUS = { planlagt: "Planlagt", sendt: "Sendt", samtale: "Samtale!", svar: "Svar", afslag: "Afslag", klar: "Klar til at sende", kraever: "Kræver dig", sprunget: "Sprunget over" };
+export const SENT_LIKE = ["sendt", "svar", "samtale", "afslag"];
 
 export const DEFAULTS = {
   aktiv: true, auto: true, uopfordret: true, stillinger: [], omraader: [], byer: [], max: 5, typer: ["Fuldtid"], niveau: "",
   sprog: "opslag", minLoen: "", fravalg: [], navn: "", tlf: "", email: "", linkedin: "", adresse: "", cv: "", noter: "", minMatch: 60,
+  // Selvkørende (serveren: backend/app/services/jobagent.py)
+  selvKoer: false, tidspunkt: "bedst", opfoelgning: true, opfDage: 7, tilpasCv: true, kvalitet: true,
 };
 
 /** Indstillinger med standardværdier; navn/e-mail hentes fra profilen, hvis de ikke er udfyldt. Ren funktion. */
 export function settingsOf(raw = {}, profile = {}) {
   const r = raw && typeof raw === "object" ? raw : {};
   const s = { ...DEFAULTS };
-  for (const k of ["aktiv", "auto", "uopfordret"]) if (typeof r[k] === "boolean") s[k] = r[k];
+  for (const k of ["aktiv", "auto", "uopfordret", "selvKoer", "opfoelgning", "tilpasCv", "kvalitet"]) if (typeof r[k] === "boolean") s[k] = r[k];
+  s.tidspunkt = r.tidspunkt === "straks" ? "straks" : "bedst";
+  s.opfDage = Math.max(3, Math.min(20, Math.round(+r.opfDage || DEFAULTS.opfDage)));
   for (const k of ["stillinger", "byer", "fravalg"]) s[k] = uniq(arr(r[k])).slice(0, 30);
   s.omraader = uniq(arr(r.omraader)).filter((x) => REGIONS.includes(x));
   s.typer = r.typer === undefined ? DEFAULTS.typer : uniq(arr(r.typer)).filter((x) => JOB_TYPES.includes(x));
@@ -65,7 +70,7 @@ export function today(now = new Date()) {
   const d = new Date(now);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
-export const sentToday = (log = [], now = new Date()) => log.filter((x) => x.status === "sendt" && x.dato === today(now)).length;
+export const sentToday = (log = [], now = new Date()) => log.filter((x) => SENT_LIKE.includes(x.status) && x.dato === today(now)).length;
 export const remaining = (s, log = [], now = new Date()) => Math.max(0, s.max - sentToday(log, now));
 
 /** Rammer teksten et af brugerens fravalg? Ren funktion. */
@@ -265,5 +270,22 @@ Svar KUN med JSON: {"titel":"kort titel til dokumentet","emne":"emnefelt hvis de
 /** Hvad står der i loggen – til chatten og siden. Ren funktion. */
 export function logSummary(log = [], now = new Date()) {
   const by = (st) => log.filter((x) => x.status === st);
-  return { sendt: by("sendt").length, idag: sentToday(log, now), klar: by("klar").length, kraever: by("kraever").length, sprunget: by("sprunget").length };
+  return { sendt: log.filter((x) => SENT_LIKE.includes(x.status)).length, idag: sentToday(log, now), klar: by("klar").length, kraever: by("kraever").length,
+    sprunget: by("sprunget").length, planlagt: by("planlagt").length, samtale: by("samtale").length, svar: by("svar").length + by("samtale").length + by("afslag").length };
 }
+
+/** "i dag kl. 8.12" / "i morgen kl. 7.55" / "tirsdag kl. 8.04" / "3. jan. kl. 8.04". Ren funktion. */
+export function whenText(iso, now = new Date()) {
+  const t = new Date(iso);
+  if (!iso || isNaN(t)) return "";
+  const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const diff = Math.round((day(t) - day(now)) / 86400000);
+  const hm = `kl. ${t.getHours()}.${String(t.getMinutes()).padStart(2, "0")}`;
+  if (diff === 0) return `i dag ${hm}`;
+  if (diff === 1) return `i morgen ${hm}`;
+  if (diff > 1 && diff < 7) return `${["søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"][t.getDay()]} ${hm}`;
+  return `${t.getDate()}. ${["jan.", "feb.", "mar.", "apr.", "maj", "jun.", "jul.", "aug.", "sep.", "okt.", "nov.", "dec."][t.getMonth()]} ${hm}`;
+}
+
+/** Næste planlagte ansøgninger (tidligst først). Ren funktion. */
+export const planned = (log = []) => log.filter((x) => x.status === "planlagt" && x.sendAt).sort((a, b) => String(a.sendAt).localeCompare(String(b.sendAt)));
