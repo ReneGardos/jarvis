@@ -301,6 +301,7 @@
 - **Ingen opdigtede billeder og filer:** lover AI'en et billede, bliver det lavet rigtigt.
 - **Færre ikoner under svaret:** Kopiér, Læs op, Nyt svar og Tilpas. Resten ligger med tekst bag “…”.
 
+
 ## Bedre gratis billeder: Nano Banana via Puter + FLUX via Cloudflare (app v469) – 27. december 2026
 
 - Pollinations' gratis adresse er blevet svag (dec. 2026: modellen sana, højst 768 px, logo i billedet, 1 pr. 45 sek.)
