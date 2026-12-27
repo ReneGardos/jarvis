@@ -94,3 +94,6 @@ self.addEventListener("notificationclick", (e) => {
 // Huset i Tegning: billeder, udearealer, ingeniør og analyse. Egen liste, så samtidige ændringer ikke rammer den samme linje.
 const SHELL_HUS = ["foto-detaljer.js", "foto-stil.js", "foto-rum.js", "vinduer.js", "udeareal.js", "ingenioer.js", "ingenioer-ui.js", "find-bedste.js"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL_HUS))));
+// Forretningsmotorens nyere filer. Egen liste til sidst, så den ikke støder sammen med andres ændringer.
+const SHELL_BIZ = ["biz-n8n.js"];
+self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL_BIZ))));
