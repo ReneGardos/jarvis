@@ -128,6 +128,14 @@
 - **Det valgte Jarvis for dig:** han bygger med det samme og viser bagefter de vigtigste valg. Tryk på et andet svar, så retter han modellen.
 - **Jarvis lærer:** skriv "husk, at …" i chatten, så følger han det altid. Han lægger mærke til materialer og dele, du retter to gange, og husker de fejl, han selv har rettet. Se og slet det hele i biblioteket. Det følger med til dine andre enheder.
 
+## Forretningsmotoren 5: hvad vokser, test hos kunder og en ny idé hver uge
+- **Markedsradar:** "hvad boomer i markedet lige nu?" finder emner i friske kilder og måler bagefter, om flere læser om dem end for et år siden. Radaren gives med, når du beder om idéer.
+- **Test hos kunder:** "test idé nummer 1" giver tre trin: samtaler, en side og forsalg. Spørgsmål og tekst er klar til at kopiere, og du skriver to tal pr. trin. Betaling vejer tungere end pæne ord.
+- **En ny idé hver uge:** "giv mig en ny forretningsidé hver uge". Den ligger under "Venter på dig" og kan stoppes igen.
+- **Kom i gang:** "hjælp mig i gang med en forretning" viser, hvor man kan begynde.
+- **Hvorfor nu:** hver idé fortæller, hvad der har ændret sig.
+- De nye ting ligger også som knapper på skærmen Forretning under Mere.
+
 ## Forretningsmotoren 4: Jarvis følger op og retter sine egne analyser
 - **Budget mod virkelighed:** "hvordan går det i forhold til budgettet?" holder projektets budget op mod fakturaer og udgifter i Firma, måned for måned. Den måned, I er midt i, tæller ikke med i summen.
 - **Hold øje med udbud:** "hold øje med udbud om rengøring" kigger én gang om dagen, når appen er åben, og viser kun de nye. Stop det med "stop med at holde øje med udbud om rengøring".

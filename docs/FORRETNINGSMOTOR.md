@@ -36,6 +36,10 @@ besked i chatten ─ tilForretning (app.js) ─ biz-vil.js vælger værktøjet u
 | `biz_tenders` | Åbne offentlige udbud fra TED, uden AI | nej |
 | `biz_watch` | Holder øje med udbud (`biz-vagt.js`), når brugeren beder om det; højst én søgning pr. emne om dagen, højst fem emner | nej |
 | `biz_actual` | Budget mod fakturaer og udgifter i Firma (`biz-opfoelg.js`: `faktisk`), uden AI | nej |
+| `biz_radar` | Hvad vokser? Emner fra kilder, vækst målt på Wikipedia-besøg (`biz-radar.js`) | nej |
+| `biz_test` | Test hos kunder i tre trin (`biz-test.js`), uden AI | nej |
+| `biz_weekly` | En ny idé om ugen (`biz-uge.js`, `settings.bizUge`), kun når brugeren beder om det | nej |
+| `biz_guide` | Kom i gang | nej |
 | `biz_next` | Det vigtigste næste skridt i hvert projekt (`naeste` i `biz-projekt.js`), faste regler uden AI | nej |
 | `biz_improve` | Lukker huller i projektets analyse (`biz-huller.js`): kontrollen vælger søgningerne, ét AI-kald læser kilderne | nej |
 | `biz_data` | Viser og henter alt, motoren har gemt. Sletning: `biz_decide` med `slet_alt` | nej |
@@ -91,9 +95,15 @@ Sletning: "slet forretningsprojektet …".
 - **Huller:** et tal til budgettet foreslås kun, når citatet står ordret i kilden, tallet står i citatet, og citatet handler om feltet med den rigtige enhed og periode (`rensForslag`). Det sættes først ind ved et tryk. Brugerens egne tal søges der ikke efter.
 - **Vurderinger:** `vurder()` gemmer pointene, når de ændrer sig (`projekt.vurderinger`, højst 30). Mindst to målte måneder med 25 % afvigelse i omsætningen (`projekt.maalt`) trækker 10 point.
 
+## Radar og test
+
+- **Radaren** sammenligner 12 måneder med de 12 før og de seneste tre med de samme tre året før. "Vokser hurtigt" kræver 25 % og 15 %. Trækker én måned det hele, er det en nyhed og tæller ikke som vækst. Wikipedia viser interesse, ikke salg.
+- **Testen:** samtaler består ved mindst fem, der selv har prøvet at løse problemet; siden ved 5 % (95 % sikkerhed, mindst 100 besøgende); forsalg ved tre betalinger. Det er tommelfingerregler. Forsalg slår de andre to, også når de siger noget andet (`samlet`).
+- **Fravalgt:** Google Trends' danske liste er mest kendte personer, vejr og ulykker, og deres API kræver ansøgning. Danmarks Statistiks API svarede ikke 27/12, så brancher i vækst er ikke bygget.
+
 ## Pris
 
-Gratis-AI'en eller egen server. Et krigsrum er fire til seks AI-kald, fire startup-trin er tre. Søgninger huskes i seks timer. Kun udbudsvagten søger af sig selv: når brugeren har bedt om den, højst én gang om dagen pr. emne, mens appen er åben, og uden AI.
+Gratis-AI'en eller egen server. Et krigsrum er fire til seks AI-kald, fire startup-trin er tre. Søgninger huskes i seks timer. Kun udbudsvagten og ugens idé (ét AI-kald om ugen, når brugeren har slået den til) kører af sig selv. Udbudsvagten: når brugeren har bedt om den, højst én gang om dagen pr. emne, mens appen er åben, og uden AI.
 
 ## Status mod masterprompten
 

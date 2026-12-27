@@ -18,6 +18,7 @@ import { talFra, resultatFra } from "../biz-run.js";
 import { faktisk, opfoelgning, startMaaned } from "../biz-opfoelg.js";
 import { tjek } from "../biz-vagt.js";
 import * as T from "../biz-test.js";
+import * as Ra from "../biz-radar.js";
 import { huller, mineData, rensForslag } from "../biz-huller.js";
 import { snapshot, waitingItems } from "../waiting.js";
 
@@ -376,6 +377,20 @@ test("en ny idé hver uge: kun når der er bedt om det, højst én gang om ugen,
 });
 test("nye sætninger: test, ugens idé og start", () => {
   const I = { ideer: true, nylig: true }, P1 = { projekt: true, nylig: true };
-  for (const [s, k, c] of [["Test idé nummer 2", "biz_test", I], ["Test idéen hos kunder", "biz_test", P1], ["Test idéen: vask af skraldespande på abonnement", "biz_test", {}], ["Test en ny forretningsidé", "biz_test", {}], ["Jeg har talt med 8, og 6 havde problemet", "biz_test", P1], ["3 af 12 betalte", "biz_test", P1], ["Giv mig en ny forretningsidé hver uge", "biz_weekly", {}], ["Stop de ugentlige idéer", "biz_weekly", {}], ["Hjælp mig i gang med en forretning", "biz_guide", {}], ["Hvor begynder jeg med eget firma?", "biz_guide", {}], ["Lav en landingsside til at teste idéen", "biz_send", P1], ["Undersøg markedet for tagrenderens", "biz_research", {}]]) assert.equal(v(s, c)?.tool, k, s);
+  for (const [s, k, c] of [["Test idé nummer 2", "biz_test", I], ["Test idéen hos kunder", "biz_test", P1], ["Test idéen hos kunder: vask af skraldespande på abonnement", "biz_test", {}], ["Test idéen: vask af skraldespande på abonnement", "idea_test", {}], ["Test en ny forretningsidé", "biz_test", {}], ["Jeg har talt med 8, og 6 havde problemet", "biz_test", P1], ["3 af 12 betalte", "biz_test", P1], ["Giv mig en ny forretningsidé hver uge", "biz_weekly", {}], ["Stop de ugentlige idéer", "biz_weekly", {}], ["Hjælp mig i gang med en forretning", "biz_guide", {}], ["Hvor begynder jeg med eget firma?", "biz_guide", {}], ["Lav en landingsside til at teste idéen", "biz_send", P1], ["Undersøg markedet for tagrenderens", "biz_research", {}]]) assert.equal(v(s, c)?.tool, k, s);
   for (const s of ["Giv mig idéer til aftensmad hver uge", "Jeg har talt med 2 kunder i dag", "Test min mikrofon", "Test idéen om en ny farve i stuen", "3 af 12 fakturaer er betalt"]) for (const c of [{}, P1]) assert.ok(!["biz_test", "biz_weekly", "biz_guide"].includes(v(s, c)?.tool), `${s} → ${v(s, c)?.tool}`);
+});
+test("radaren: vækst måles mod samme måneder året før, og en enkelt nyhed er ikke en tendens", () => {
+  const r = (f) => Ra.vaekst({ m: Array.from({ length: 24 }, (_, i) => ({ md: String(i), n: f(i) })) });
+  assert.deepEqual([r((i) => (i < 12 ? 100 : 150)).s, r((i) => (i < 12 ? 100 : 112)).s, r(() => 100).s, r((i) => (i < 12 ? 100 : 60)).s], ["hurtig", "vokser", "stabil", "falder"]); assert.equal(r((i) => (i < 12 ? 100 : 150)).pct, 50); assert.equal(r((i) => (i < 12 ? 100 : i < 20 ? 200 : 60)).s, "top");
+  const n = r((i) => (i === 16 ? 5000 : 100)); assert.equal(n.s, "stabil"); assert.equal(n.enkelt, true); assert.equal(r((i) => (i % 12 === 6 ? 300 : 100)).saeson, true); assert.equal(Ra.vaekst(null).s, "ukendt"); assert.equal(Ra.vaekst({ m: [{ n: 1 }] }).s, "ukendt");
+  const e = (navn, s, slags, pct) => ({ navn, maal: { s, pct }, fund: { slags } }); assert.deepEqual(Ra.rangér([e("a", "falder", "fakta"), e("b", "ukendt", "fakta"), e("c", "vokser", "skoen", 10), e("d", "hurtig", "skoen", 40), e("e", "vokser", "fakta", 9)]).map((x) => x.navn), ["d", "e", "c", "b", "a"]);
+});
+test("radaren i chatten: emner med belæg, målt vækst, og idéerne bygger videre på den", async () => {
+  nulstil(); const f0 = globalThis.fetch, svar = (o) => ({ ok: true, json: async () => o }); globalThis.fetch = async (u) => { u = String(u); if (u.includes("list=search")) return svar({ query: { search: [{ title: "Vinduespudser" }] } }); if (u.includes("extracts")) return svar({ query: { pages: { 1: { title: "Vinduespudser", extract: "x", fullurl: "https://da.wikipedia.org/wiki/Vinduespudser" } } } }); return svar({ items: Array.from({ length: 24 }, (_, i) => ({ timestamp: "2025010100", views: i < 12 ? 100 : 160 })) }); };
+  try { const { deps, log } = falsk({ ai: (s, b) => (/som kunder køber mere af/.test(s) ? { emner: [{ navn: "Vinduespolering", opslag: "vinduespudser", hvorfor: "Flere vil have det gjort", tekst: "Lokal Polering tager 299 kr", kilde: [1], citat: "Lokal Polering tager 299 kr" }, { navn: "<b>Drager</b>", opslag: "drage", tekst: "Opfundet 900 %", kilde: [1], citat: "står der ikke" }] } : undefined) });
+    const r = await runControl({ tool: "biz_radar", emne: "rengøring test8" }, deps); assert.ok(r.ok, r.text); assert.match(r.text, /Vinduespolering: vokser hurtigt \(\+60 %/); assert.match(r.html, /Ikke målt/); assert.ok(!/<b>Drager/.test(r.html)); assert.equal(state.biz[0].type, "radar"); assert.equal(state.biz[0].emner[1].fund.slags, "skoen", "opfundne tal er kun et skøn");
+    await runControl({ tool: "biz_ideas", krav: "noget med hus", emne: "tagrender test8" }, deps); assert.match(log.ai.at(-1), /Målt vækst i interesse lige nu: Vinduespolering \(\+60 %\)/); } finally { globalThis.fetch = f0; }
+  for (const [s, e] of [["Hvad boomer i markedet lige nu?"], ["Hvilke brancher vokser i Danmark?"], ["Hvad vokser i markedet lige nu inden for sundhed?", "sundhed"], ["Vis markedsradar"]]) { const x = v(s); assert.equal(x?.tool, "biz_radar", s); assert.equal(x.emne, e, s); }
+  for (const s of ["Hvilke aktier boomer lige nu?", "Hvad vokser i min have?", "Hvad er hot på TikTok lige nu?", "Hvor hurtigt vokser børn?"]) assert.notEqual(v(s)?.tool, "biz_radar", s);
 });

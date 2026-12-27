@@ -40,6 +40,10 @@ export const WIDGETS = {
  *  Hver sender en sætning, som forretningsmotoren genkender (biz-vil.js) – så kører den i den almindelige chat med kort og beregninger. */
 export const BIZ_ACTIONS = {
   ideer: { navn: "Find idéer", ikon: "bulb", hint: "Muligheder med point", input: "Inden for hvad? Fx rengøring, software, B2B-service", eks: ["rengøring", "software til håndværkere", "B2B-service med fast indtægt"], prompt: (x, kap) => `Find forretningsidéer inden for ${x}${kap ? ` med ${kap} kr` : ""}` },
+  radar: { navn: "Hvad vokser?", ikon: "trend", hint: "Emner med målt fremgang", input: "Inden for hvad? (tom = alt)", eks: ["sundhed", "bolig og have"], valgfri: true, prompt: (x) => `Hvad vokser i markedet lige nu${x ? ` inden for ${x}` : ""}?` },
+  kundetest: { navn: "Test hos kunder", ikon: "people", hint: "Tre trin, fra samtale til betaling", input: "Hvilken idé?", eks: ["vask af skraldespande på abonnement"], prompt: (x) => `Test idéen hos kunder: ${x}` },
+  naeste: { navn: "Det vigtigste nu", ikon: "compass", hint: "Ét næste skridt pr. projekt", prompt: () => "Hvad er det vigtigste i mine forretningsprojekter?" },
+  ugens: { navn: "En ny idé hver uge", ikon: "bulb", hint: "Kommer selv under Venter på dig", prompt: () => "Giv mig en ny forretningsidé hver uge" },
   startup: { navn: "Byg en startup", ikon: "rocket", hint: "Ni trin, gemmes undervejs", input: "Hvad skal virksomheden sælge, og til hvem?", eks: ["vinduespudsning til erhverv med abonnement", "app til booking af rengøring"], prompt: (x) => `Byg en startup: ${x}` },
   fortsaet: { navn: "Fortsæt projektet", ikon: "repeat", hint: "Næste trin i det aktive projekt", prompt: () => "Fortsæt projektet" },
   marked: { navn: "Markedsanalyse", ikon: "chart", hint: "Efterspørgsel og priser med kilder", input: "Hvilket marked?", eks: ["erhvervsrengøring i Aarhus", "solceller til private"], prompt: (x) => `Undersøg markedet for ${x}` },
@@ -67,7 +71,7 @@ export const BUILTIN = {
   biz: {
     navn: "Forretning", ikon: "rocket", farve: "#34D399", tekst: "Din business developer: idéer, marked, startup, budget, krigsrum og laboratorier",
     sektioner: [
-      ["Udvikling", ["biz:startup", "biz:ideer", "biz:fortsaet", "biz:marked", "biz:konkurrenter", "biz:idetest"]],
+      ["Udvikling", ["biz:startup", "biz:ideer", "biz:radar", "biz:kundetest", "biz:naeste", "biz:ugens", "biz:fortsaet", "biz:marked", "biz:konkurrenter", "biz:idetest"]],
       ["Økonomi", ["biz:budget", "biz:hvadhvis", "biz:rentabel", "biz:forsoeg"]],
       ["Laboratorier", ["biz:krigsrum", "biz:strategi", "biz:omsaetning", "biz:automatisering", "biz:produkt", "biz:opkoeb", "biz:leverandoerer", "biz:udbud"]],
       ["Videre", ["biz:plan", "biz:projekter", "biz:portefolje", "firma", "marketing", "leads", "venter"]],
