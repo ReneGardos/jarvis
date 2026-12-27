@@ -1,5 +1,14 @@
 # Changelog
 
+## App v482 – Projekter: Jarvis tænker med hele vejen
+- **Det vigtigste lige nu** står øverst med en grund og én knap. Tryk "Ikke nu", så kommer det igen i morgen.
+- **Forløb:** Boligkøb, Byggesag, Web og app, Ejendom og Kunde har faser. Jarvis krydser selv af, når den finder fx tilstandsrapporten eller lånebeviset, og viser, hvad der mangler. Trin, der ikke passer til jer, kan slås fra.
+- **Svar på siden:** spørg i projektets felt, og få svaret med det samme med link til den fil, det kommer fra. Ønsker som "tilføj 9.000 kr. til maling i budgettet" udføres uden at forlade siden.
+- **Jarvis ordner nye filer selv** (slås til nederst under Indhold): rigtig mappe, pris i budgettet og frist som opgave. Alt skrives ned og kan fortrydes.
+- **Prisen har ændret sig:** ligger der to udgaver af samme tilbud, siger Jarvis forskellen og kan rette budgettet.
+- **Budgetramme:** skriv "Budget: 2,5 mio." i noterne, så holder Jarvis posterne op imod rammen.
+- **Med ord:** "hvad er det vigtigste i projektet", "hvor langt er vi i projektet", "ordn selv nye filer i projektet".
+
 ## App v481 – Projekter: Jarvis læser filerne og finder det vigtige
 - **Beløb og frister fra filerne:** læg et tilbud, en regning eller en aftale i projektet, så foreslår Jarvis prisen til budgettet og fristen som opgave. Du trykker for at tilføje, og det kan fortrydes.
 - **Kontakter:** telefonnumre og mails fra filerne samles ét sted, klar til at ringe op eller skrive til.

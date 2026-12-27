@@ -181,8 +181,8 @@ async def run(b, name, vp, touch):
 
     # projektets viden og filer når frem til AI'en i en ny samtale
     await page.fill("#pjQ", "Hvordan er aftalen om betaling?"); await page.click("#pvNewChat")
-    await page.wait_for_function("document.querySelector('#chat')?.innerText.includes('kort sagt')", timeout=20000)
-    await page.wait_for_selector("#sendBtn:not(.stop)", timeout=20000)
+    await page.wait_for_function("document.querySelector('.pj-sva')?.innerText.includes('kort sagt')", timeout=20000)      # svaret står på projektsiden …
+    await page.click("#pjSvarChat"); await page.wait_for_function("document.querySelector('#chat')?.innerText.includes('kort sagt')", timeout=20000)      # … og følger med over i chatten
     big = next(b for b in reversed(bodies) if "Hvordan er aftalen" in json.dumps(b, ensure_ascii=False) and "Skovvej 2" in json.dumps(b, ensure_ascii=False))
     big = json.dumps(big, ensure_ascii=False); assert "tre rater" in big and "Bestil vinduer" in big and "Ring til Hansen" not in big
 

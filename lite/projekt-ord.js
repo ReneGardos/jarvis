@@ -70,6 +70,9 @@ export function projektOrd(raa, { folders = [], her = null } = {}) {
   // "Sammenlign tilbuddene i projektet", "giv opgaven ring til kommunen til Lars i projektet Danmarksgade"
   if ((m = kort.match(re(`^sammenlign (?:de |mine |alle )?(?:tilbud|tilbuddene|priserne|tilbudene)(?: ${IP} ${DET}(?: (.+))?)?$`)))) return { goer: "sammenlign", ...P(m[1]) };
   if ((m = kort.match(re(`^giv opgaven (.{3,150}) til (mig|\\p{L}[\\p{L} -]{0,40}?)(?: ${IP} ${DET}(?: (.+))?)?$`)))) return { goer: "giv", tekst: rens(m[1]).replace(/^\p{Ll}/u, (c) => c.toUpperCase()), hvem: rens(m[2]), ...P(m[3]) };
+  // "Hvad er det vigtigste i projektet?", "hvor langt er vi i projektet", "ordn selv nye filer i projektet"
+  if ((m = kort.match(re(`^(?:hvad er (?:det )?(?:vigtigste|næste skridt|næste)|hvad skal (?:jeg|vi) (?:gøre )?(?:nu|først)|hvor langt er (?:jeg|vi)) (?:${IP}|med) ${DET}(?: (.+))?$`)))) return { goer: "naeste", ...P(m[1]) };
+  if ((m = kort.match(re(`^(ordn selv|stop med at ordne) (?:nye |mine )?(?:filer|filerne) ?(?:${IP} )?${DET}?(?: (.+))?$`)))) return { goer: "auto", til: /^ordn/i.test(m[1]), ...P(m[2]) };
   // "Giv mig et overblik over projektet", "hvad er status på projektet Danmarksgade"
   if ((m = kort.match(re(`^(?:(?:giv|lav|vis) (?:mig )?(?:et )?(?:kort )?(?:overblik|status) (?:over|på|for)|(?:hvad er )?status på|hvordan går det med) ${DET}(?: (.+))?$`)))) return { goer: "overblik", ...P(m[1]) };
   // "Find aftalen i projektet Danmarksgade", "ryd op i projektet"

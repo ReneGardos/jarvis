@@ -487,7 +487,7 @@ export function renderProject(v) {
   $("#pjEdit") && ($("#pjEdit").onclick = () => editProject({ id: f.id }));
   const q = $("#pjQ"); q.oninput = () => { q.style.height = "auto"; q.style.height = Math.min(180, q.scrollHeight) + "px"; PU.visFund(f.id, q.value); };
   q.onkeydown = (e) => { if (e.key === "Escape" && q.value) { q.value = ""; q.oninput(); return; } if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#pjAsk").requestSubmit(); } };
-  $("#pjAsk").onsubmit = (e) => { e.preventDefault(); const t = q.value.trim(); t ? D.ask(f.id, t) : D.newChat(f.id); };
+  $("#pjAsk").onsubmit = (e) => { e.preventDefault(); const t = q.value.trim(); t ? PU.spoergHer(f.id, t) : D.newChat(f.id); };
   $("#pjAdd").onsubmit = (e) => { e.preventDefault(); const t = $("#pjT").value.trim(); if (!t) return; state.tasks.unshift({ id: uid(), title: t, due: null, priority: 2, done: false, createdAt: Date.now(), folder: f.id }); save("tasks"); store(); renderProject($("#view")); $("#pjT").focus(); };
   $("#pjTodo").onchange = (e) => { const done = e.target.checked; if (se) { e.target.checked = !done; return; } PU.saetOpgave(f, e.target.value, { done }); e.target.closest("li").classList.toggle("done", done); $("#pjN").textContent = PU.opgaver(f).filter((t) => !t.done).length || ""; };
   let t = 0; const ctx = $("#pvCtx"), store = () => { clearTimeout(t); const val = S.cleanBrief(ctx.value), x = folder(f.id); if (!x || val === (x.instructions || "")) return; touch(x).instructions = val; save("folders"); const m = $("#pvSaved"); if (m) m.textContent = "Gemt."; };

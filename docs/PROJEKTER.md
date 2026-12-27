@@ -46,6 +46,11 @@
 - Rækkefølgen, man trækker tingene i, ligger i `f.raekke` og deles med projektet.
 - Filer vises i projektet: billeder og PDF side for side (`pdfSider` i `docread.js`).
 
+## Projektets hjerne
+- `projekt-hjerne.js` (faste regler, ingen AI): `naeste` sorterer det, der kræver noget, og siger hvorfor. `forloeb` kender faserne for hver projekttype (`FORLOEB`) og krydser af ud fra filnavn, en kort overskrift, slags eller en klaret opgave. Det, man selv siger, ligger i `f.trin` og deles. `ramme` læser "Budget: …" i noterne. `prisskift` finder to udgaver af samme tilbud.
+- `spoergHer`: skrevet på projektsiden udføres kendte ønsker med det samme, spørgsmål besvares på siden (kun filer, svaret nævner, vises som kilder), og resten går til chatten. Svaret bliver på enheden, til man fortsætter i chatten.
+- `f.auto`: Jarvis ordner de filer, man selv lægger i (mappe, pris, frist). Slået fra fra start, gælder kun på ens egen konto, skrives i `f.jlog`, og alt kan fortrydes samlet. `f.senere` = udsat til i morgen. Ingen af dem deles.
+
 ## Tale og chat
 `lite/projekt-ord.js` (ren funktion) forstår sætningerne, `udfoer` i `lite/projekt-ui.js` gør det. AI'ens værktøj `project` går samme vej og kræver altid et tryk.
 
