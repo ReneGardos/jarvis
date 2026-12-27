@@ -1,6 +1,6 @@
 # Changelog
 
-## App v464 – Chatten tænker sig om: den læser det, den finder, og svarer dig
+## App v469 – Chatten tænker sig om: den læser det, den finder, og svarer dig
 - **Rigtige svar efter en søgning:** før viste Jarvis bare det, den fandt. Nu læser den det, svarer på dit spørgsmål og siger, hvad den selv ville vælge. Det fundne ligger foldet sammen, så du kan tjekke det.
 - **Slår selv mere op,** når det første ikke er nok (højst tre opslag). Mail, SMS og andet privat kan aldrig få Jarvis til at søge videre.
 - **Siger ikke nej til det, den kan:** spørger du fx om Chromecast, enheder derhjemme eller en PDF, viser den vejen med en knap.
@@ -10,6 +10,40 @@
 - **Ingen opdigtede billeder og filer:** lover AI'en et billede, bliver det lavet rigtigt.
 - **Færre ikoner under svaret:** Kopiér, Læs op, Nyt svar og Tilpas. Resten ligger med tekst bag “…”.
 
+## App v468 – Projekter: find folk, træk filer rundt, og skriv sammen
+- **Folk:** vælg dem, du vil have med, på en liste, og inviter flere på én gang. Som administrator ser du alle brugere. Andre ser dem, de er forbundet med eller deler projekt med. Bliv forbundet med et link, en QR-kode eller en e-mail.
+- **Træk og slip:** træk filer, tegninger, samtaler og mapper rundt med mus eller finger (hold et øjeblik). Mapperne ligger klar nederst, mens du trækker, og alt kan fortrydes. Vælg flere, og flyt dem samlet. Filer fra computeren kan slippes direkte på en mappe.
+- **Find i alt:** skriv i feltet øverst, så leder Jarvis i navne, indhold, opgaver, budget, noter og samtaler og viser stedet i teksten. Tryk Enter for at spørge i stedet.
+- **Jarvis tænker med:** foreslår, hvilken mappe løse ting hører til i, viser frister og nyt fra de andre og foreslår spørgsmål til projektet.
+- **Nyt udseende:** plantegninger og billeder vises på listen, hver filtype har sin farve, og du kan skifte mellem liste og kort.
+- **Tale og chat:** "find kontrakten i projektet", "ryd op i projektet", "vis mine folk".
+- **Rettet:** projekter med navne som "Sommerhus" kan nu oprettes med ord.
+- **Fælles samtaler:** alle i projektet kan skrive med i de samme samtaler, ikke kun læse dem. Man ser, hvem der har skrevet hvad, og skriver to på én gang, kommer begge beskeder med.
+- **Sikkerhed:** handlinger i beskeder, som en anden har skrevet eller fået, udføres og tilbydes aldrig på din konto.
+- **Teknik og investeringer** i et projekt opdaterer sig selv, når du ændrer dem.
+- **CAD-filer** (STEP, STL, OBJ, DXF, IFC, FreeCAD op til 3 MB) får mål og dele læst ud som tekst, så alle og Jarvis kan bruge dem.
+- Stopper du delingen, beholder du også de andres samtaler i projektet.
+
+## App v467 – Tegning: tagetagen med rum, trappe, tagvinduer og kviste
+- **Tagetagen har sin egen plan.** Er loftet i brug, står "Tagetage" ved siden af etagerne. Tegn vægge og rum som på de andre etager. En blå linje viser, hvor der er 1,5 m til taget, og en grøn, hvor der er 2,3 m under skråvæggen.
+- **Lav forslag til rum:** Jarvis sætter skunkvægge, trappe, gang, bad og værelser, og vinduer nok til dagslys og redning. Skriv "indret tagetagen", eller brug knappen i Byggeansøgning.
+- **Tagvinduer og kviste:** "sæt to tagvinduer i badet mod syd" eller "lav en kvist på værelse 1". De ses på facader, i 3D og i vinduesskemaet, og kvisten regnes med i areal og højde.
+- **Kontrol:** ståhøjde i hvert rum, redningsåbninger, dagslys og plads over trappen.
+
+## App v465 – Jarvis Labs: en makker, du kan skrive med, og vend og drej alt
+- **Chat, der svæver over arbejdet:** skriv, tal eller vis et billede, og Jarvis retter modellen, mens du ser på. Flyt vinduet, gør det større, fold det sammen til en boble, eller fjern det helt og hent det igen øverst.
+- **Arbejd videre imens:** du kan ændre modellen og skrive flere ting i træk. Jarvis lægger sine rettelser oven på dine.
+- **Hvert svar har Fortryd** og knapper til de dele, der blev ændret. Er noget uklart, spørger Jarvis og giver svar at vælge imellem.
+- **Styr visningen med ord:** "vis den bagfra", "skil den ad", "skjul grillristen", "vis tegningerne".
+- **Vend og drej:** ringe i 3D drejer den valgte del om alle tre akser. Knapper til 90°, på hovedet, spejl, kopi på modsat side, i ring, sæt ned og midt på – også for hele tingen.
+
+## App v464 – Jarvis Labs: ret direkte, mens du står i 3D
+- **Tryk på en del og ret den:** skydere og felter til alle mål, materiale, navn, antal og placering. Modellen bygges om, mens du trækker.
+- **Træk i 3D:** pile flytter delen, klodser gør den større. Naboerne følger med, så bordpladen løftes, når benene bliver længere.
+- **Hele tingen:** ret længde, bredde og højde samlet, og tilføj, kopiér eller slet dele. Alt kan fortrydes.
+- **Skriv ændringen:** "gør hylden 400 mm lang" og "flyt hanen 50 mm op" sker med det samme uden AI. Andre ønsker retter AI'en oven på modellen, mens den bliver stående, og kun det nævnte ændres.
+- **Bedre frie ting:** ny form til vaske, skuffer og kasser i ét stykke. Dobbelte dele fjernes, og svævende dele rykkes på plads. Ting bygget på den gamle måde bygges forfra i stedet for at blive genbrugt.
+- **Rettet:** rør mistede deres retning, når modellen blev gemt. Kilder har rigtige navne. Bundmenuen dækker ikke længere knapperne på iPad.
 ## App v463 – Teknik: nyt hologram-udtryk, markeringer på dit foto og flere detaljer
 - **Nyt udseende:** Teknik har fået sit eget udtryk med lysende linjer, hjørnemarkeringer og måler-tal. Det gælder i alle temaer. Vælger du rolig bevægelse, står alt stille.
 - **Jarvis peger på dit foto:** typeskilt, dele og skader bliver rammet ind på billedet med numre og en liste under. Mens der undersøges, kører en scanning hen over billedet.
@@ -90,6 +124,9 @@
 - **Nye forslag:** "Kald rummet Bad/Værelse/Stue …" til rum uden navn (gættet ud fra størrelsen), og "Indret Stue" til navngivne rum uden møbler.
 - Med et tegneværktøj i hånden vises kun de forslag, der hører til det, du er i gang med, så de ikke ligger i vejen for planen på telefonen.
 - Fang på skæringer regnes kun om, når tegningen ændres (hurtigere på store huse).
+
+## Tegning – Døre, garage og 1. sal passer, når huset er vendt
+- Når et hus vendes, så stuen ligger mod syd, slår dørene stadig ind i de samme rum. Garage og 1. sal lægges rigtigt, også på huse, der er vendt fra start.
 
 ## App v457 – Webstudiet er let at finde på telefon og iPad
 - **Stort kort øverst i Værktøjer (Mere) og i chattens +-menu** med direkte valg: Hjemmeside, App, Spil og Program. Det kan ikke forsvinde, når man indretter menuen selv.

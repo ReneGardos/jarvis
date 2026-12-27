@@ -249,6 +249,7 @@ export function vendNS(m) {
   const vaeg = (w) => ({ ...w, x1: w.x2, y1: Y(w.y2), x2: w.x1, y2: Y(w.y1), openings: hul(w.openings, len(w)) });   // væggen løber den anden vej, så dørene stadig slår ind i rummet
   const tekst = (l) => ({ ...l, y: Y(l.y) }), ting = (t) => ({ ...t, y: Y(t.y), rot: (540 - (t.rot || 0)) % 360 }), ext = m.walls.filter((w) => w.type !== "int");
   const n = { ...m, walls: m.walls.map(vaeg), labels: (m.labels || []).map(tekst), items: m.items?.map(ting) ?? m.items, rooms: (m.rooms || []).map((r) => (r.d != null ? { ...r, y: D - r.y - r.d } : r)), plan: m.plan ? { ...m.plan, vendt: !m.plan.vendt } : m.plan };
+  { const g = m.meta?.retning || { k: 0, s: m.plan?.vendt ? 1 : 0 }; n.meta = { ...(m.meta || {}), retning: { k: (4 - g.k) % 4, s: 1 - g.s } }; }   // så garage og 1. sal ved, hvordan huset vender
   if (m.levels) n.levels = Object.fromEntries(Object.entries(m.levels).map(([k, v]) => [k, { ...v, ...(v.ext ? { ext: v.ext.map((O, i) => hul(O, len(ext[i]))) } : {}), ...(v.walls ? { walls: v.walls.map(vaeg) } : {}), ...(v.labels ? { labels: v.labels.map(tekst) } : {}), ...(v.items ? { items: v.items.map(ting) } : {}) }]));
   return n;
 }

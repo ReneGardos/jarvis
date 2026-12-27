@@ -16,7 +16,7 @@ export const MAX_STEPS = 3;
 const plain = (r) => String((typeof r?.lead === "string" && r.lead) || r?.text || "").trim();
 /** Er alle opslag i svaret færdige, og er der noget at svare ud fra? */
 export function readyToAnswer(m) {
-  if (!m || m.role !== "assistant" || m.after || m.error || m.stopped || m.card || m.from) return false;
+  if (!m || m.role !== "assistant" || m.after || m.fremmed || m.error || m.stopped || m.card || m.from) return false;
   const acts = parseControl(m.content), auto = acts.map((a, j) => [a, j]).filter(([a]) => isAuto(a));
   if (!auto.length || !auto.every(([, j]) => m.ctl?.[j]) || Object.keys(m._running || {}).length) return false;
   return auto.every(([a]) => READ.has(a.tool)) && auto.some(([, j]) => plain(m.ctl[j]).length > 20);
@@ -37,6 +37,8 @@ ${SUGGEST}` },
   ...recent.slice(-4).map((h) => ({ role: h.role, content: String(h.content || "").slice(0, 700) })),
   { role: "user", content: `${question}\n\n<resultat>\n${found}\n</resultat>` }];
 }
+/** Bygger svaret på private kilder (mail, SMS, kalender …)? */
+export const isPrivate = (m) => parseControl(m?.content).some((a) => PRIVATE.has(a.tool));
 const canGoOn = (m) => { const acts = parseControl(m?.content); return acts.length < MAX_STEPS && !acts.some((a) => PRIVATE.has(a.tool)); };
 /** Vil AI'en slå mere op? Kun de tilladte opslag, aldrig det samme igen. → handlingen eller null. */
 export function nextLookup(m, text) {

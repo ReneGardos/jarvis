@@ -6,6 +6,7 @@ import { floorsOf } from "./cad.js";
 import { byggeret, BYGGERET, kantTyper, terraen } from "./terraen.js";
 import { hoejdeTjek, myndighedsTjek } from "./myndighed.js";
 import { iBrug, tagetage, tagetageTjek } from "./tagetage.js";
+import { loftTjek } from "./loft.js";
 import { constructionOf } from "./cad-build.js";
 import { outerBox, skelDistances } from "./cad-plan.js";
 import { omrids, polyAreal } from "./inst-grund.js";
@@ -60,7 +61,7 @@ export function ansoegningsTjek(m, D = ansoegningsData(m)) {
   } else add("Byggeret", "skel", "warn", "Afstand til skel", "Skellet mangler, så afstanden kan ikke måles.");
   // 4. Punkt for punkt: skråt højdegrænseplan, redningsåbninger, dagslys og adgang
   try { for (const q of myndighedsTjek(m)) ud.push(q); } catch (e) { console.warn("myndighedstjek:", e); }
-  try { for (const q of tagetageTjek(m, { koldt: !!constructionOf(m.build, "roof").cold, pct: D.grund && D.loft ? r1(((D.medregnet + D.loft) / D.grund) * 100) : null, maksPct: D.maksPct })) ud.push({ gruppe: "Byggeret", ...q }); } catch (e) { console.warn("tagetage:", e); }
+  try { for (const q of tagetageTjek(m, { koldt: !!constructionOf(m.build, "roof").cold, pct: D.grund && D.loft ? r1(((D.medregnet + D.loft) / D.grund) * 100) : null, maksPct: D.maksPct })) ud.push({ gruppe: "Byggeret", ...q }); for (const q of loftTjek(m)) ud.push({ gruppe: "Brand, lys og adgang", ...q }); } catch (e) { console.warn("tagetage:", e); }
   // 5. Det, du selv skal tage stilling til
   add("Teknik", "klasser", D.klasse.konstruktion && D.klasse.brand ? "ok" : "info", "Konstruktions- og brandklasse", D.klasse.konstruktion && D.klasse.brand ? `${D.klasse.konstruktion} og ${D.klasse.brand}.` : "Skal oplyses i ansøgningen. Et almindeligt enfamiliehus er typisk konstruktionsklasse 1 (KK1) og brandklasse 1 (BK1) – få det bekræftet af din rådgiver.");
   add("Teknik", "erklaering", "info", "Teknisk erklæring", `I Byg og Miljø krydser du af, hvilke kapitler i BR18 byggeriet er omfattet af. For et enfamiliehus er det normalt kapitel ${KAPITLER.map((k) => k[0]).join(", ")}.`);

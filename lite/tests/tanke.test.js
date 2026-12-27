@@ -54,3 +54,8 @@ test("opdigtede billeder laves rigtigt, og opdigtede filer vises ikke som links"
   const ok = "![Hus](https://x.dk/a.jpg)"; assert.equal(T.noFakes(ok), ok);
   assert.ok(T.nearMe("Find 2 pizzasteder i nærheden af mig")); assert.ok(!T.nearMe("Huse i nærheden af Ikast"));
 });
+test("fælles samtaler: andres beskeder besvares ikke her, og svar ud fra privat indhold deles ikke", async () => {
+  assert.ok(!T.readyToAnswer({ ...pizza, fremmed: true })); assert.ok(!T.isPrivate(pizza)); assert.ok(T.isPrivate(msg([{ tool: "mail_read", uid: "1" }], {})));
+  const { ud } = await import("../deling.js"); const ts = 5, del = (m) => ud("samtale", { title: "x", messages: [{ role: "assistant", ts, ...m }] }).messages[0].content;
+  assert.equal(del({ content: "opslag", after: "Svaret" }), "opslag\n\nSvaret"); assert.equal(del({ content: "opslag", after: "Hemmeligt", afterPriv: true }), "opslag");
+});
