@@ -66,3 +66,5 @@ if __name__ == "__main__":
     asyncio.run(main())
     import naeste_ui   # næste skridt, frihånd og flugt-linjer kører i samme job
     asyncio.run(naeste_ui.main())
+    import afstand_ui   # afstand og låse, og Jarvis går planen igennem
+    asyncio.run(afstand_ui.main())

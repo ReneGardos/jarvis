@@ -75,6 +75,9 @@ export const MORE_ACTIONS = {
   devices_find: { label: "Find enheder derhjemme", auto: true, server: true },
   devices_list: { label: "Vis enheder", auto: true, server: true },
   device_do: { label: "Styr enhed", auto: false, server: true },
+  // Stabschefen (stab-ui.js). Læser og viser. Knapperne på kortet er brugerens eget svar.
+  stab_overblik: { label: "Stabschefen", auto: true, server: true }, stab_slaaop: { label: "Hvad hænger sammen", auto: true, server: true }, stab_oekonomi: { label: "Økonomi", auto: true, server: true },
+  stab_rapport: { label: "Rapport", auto: true, server: true }, stab_laer: { label: "Ny færdighed", auto: true, server: true }, stab_plan: { label: "Plan", auto: true, server: true }, stab_indkoeb: { label: "Indkøbsliste", auto: true }, stab_nu: { label: "Lige nu", auto: true, server: true }, stab_brief: { label: "Din dag", auto: true, server: true }, stab_familie: { label: "Familiens uge", auto: true }, stab_aendret: { label: "Hvad er ændret", auto: true, server: true }, stab_luk: { label: "Luk dagen", auto: true, server: true }, stab_raad: { label: "Har jeg råd", auto: true, server: true }, stab_venter: { label: "Du venter på", auto: true },
   // Forretningsmotoren (biz-run.js). Læser, regner og gemmer lokalt af sig selv; biz_send og biz_decide kræver et tryk.
   biz_ideas: { label: "Forretningsidéer", auto: true }, biz_compare: { label: "Sammenligning", auto: true }, biz_research: { label: "Markedsundersøgelse", auto: true }, biz_start: { label: "Startup", auto: true },
   biz_calc: { label: "Budget", auto: true }, biz_whatif: { label: "Hvad hvis", auto: true }, biz_warroom: { label: "Krigsrum", auto: true }, biz_lab: { label: "Forretningsanalyse", auto: true },
@@ -82,7 +85,7 @@ export const MORE_ACTIONS = {
   biz_send: { label: "Send projektet videre", auto: false }, biz_decide: { label: "Beslutning", auto: false },
 };
 
-export const MORE_PAGES = { indbakke: "Indbakke", docs: "Dokumenter", dev: "Udvikling", firma: "Firma", build: "Beregnere", code: "Kode", seo: "SEO-tjek", shortcuts: "Genveje", users: "Brugere", more: "Indstillinger",
+export const MORE_PAGES = { stab: "Stabschef", indbakke: "Indbakke", docs: "Dokumenter", dev: "Udvikling", firma: "Firma", build: "Beregnere", code: "Kode", seo: "SEO-tjek", shortcuts: "Genveje", users: "Brugere", more: "Indstillinger",
   company: "Agent-HQ", bills: "Regninger", job: "Jobsøgning", telefon: "Telefon og call center", skaerm: "Fjernsyn", intel: "Intelligence Center", teknik: "Teknik", enheder: "Enheder" };
 
 export const MORE_HELP = `Billeder (gratis, laves direkte i appen – brug den ALTID når brugeren vil have et billede, foto, motiv, plakatbillede, produktbillede, baggrund eller lignende; skriv kun én kort sætning + blokken, aldrig "jeg kan ikke lave billeder"): {"tool":"image_make","prompt":"detaljeret ENGELSK fotobeskrivelse: motiv og handling, sted (danske detaljer når relevant), tid på dagen og lys, kamera og objektiv (fx 35mm, f/2.8), komposition, ægte materialer – tekst der skal stå i billedet i anførselstegn på originalsproget","format":"1:1|4:5|3:2|16:9|9:16","kvalitet":"auto|hurtig|kvalitet"} (auto = hurtig FLUX, ellers fotorealistisk SDXL i kø; "kvalitet" når brugeren vil have det mest fotorealistiske og kan vente et par minutter). Ændring af et vedhæftet/tidligere billede: samme blok + "rediger":true og "styrke":0.3-0.8 (lav = små ændringer). Logoer, ikoner og diagrammer laves stadig som SVG (image_svg_create).
@@ -107,6 +110,7 @@ Tjek: {"tool":"scam_check","tekst":"beskeden/annoncen (kopiér den)","nummer":"(
 Job (Jarvis søger job for brugeren og sender selv personlige ansøgninger inden for brugerens indstillinger på siden Jobsøgning – skriv kun én kort sætning + blokken, aldrig selve ansøgningen i chatten): {"tool":"jobagent_run","antal":5,"q":"(valgfri) stilling"} (find stillinger og virksomheder, undersøg dem, skriv en personlig ansøgning + tilpasset CV til hver, tjek dem selv og send på det bedste tidspunkt – brug den når brugeren vil have søgt job/sendt ansøgninger) · {"tool":"job_apply","url":"https://…","type":"job|uopfordret"} (søg ét bestemt opslag eller én virksomhed fra et link) · {"tool":"job_find","q":"stilling (valgfri)","uopfordret":false} (vis fund uden at søge) · {"tool":"job_market","q":"fag/stilling"} (undersøg jobmarkedet: efterspørgsel, løn, hvor jobbene er) · {"tool":"job_log","status":"planlagt|sendt|samtale|klar|kraever (valgfri)"} · {"tool":"job_interview","virksomhed":"…"} (forbered en jobsamtale: spørgsmål, svar ud fra CV'et, om virksomheden) · {"tool":"job_insight"} (hvad virker: svarprocent og læring) · {"tool":"job_settings"} (åbn indstillingerne: stillinger, områder, antal pr. dag, CV, send selv, kør selv hver morgen, opfølgning) ·
 Ansøgninger af alle andre slags, som brugeren selv sender: {"tool":"ansog_write","type":"job|uopfordret|praktik|uddannelse|fond|bolig|kommune|andet","modtager":"…","brief":"ALT brugeren har fortalt: hvad der søges, hvorfor, fakta og ønsker","url":"(valgfri) modtagerens side"}
 Indbakke og kalender på tværs af ALLE konti (brug disse først til mail og aftaler): {"tool":"hub_inbox","ulaeste":false,"soeg":"(valgfri)"} · {"tool":"hub_agenda","dage":2} – kører straks.
+Stabschefen (overblik på tværs af mail, kalender, regninger, firma og agenter, med kilder; skriv kun én kort sætning + blokken): {"tool":"stab_overblik"} (hvad kræver brugeren, hvad er glemt, hvem mangler svar) · {"tool":"stab_slaaop","q":"navn, firma eller sag"} (alt, der hænger sammen med det) · {"tool":"stab_oekonomi"} (forfaldne, kommende og faste betalinger) · {"tool":"stab_rapport","periode":"dag|uge|maaned"} · {"tool":"stab_plan","dage":1} (læg opgaverne i kalenderens huller, 1-7 dage) · {"tool":"stab_indkoeb","tilfoej":"mælk, brød (valgfri)"} (indkøbslisten) · {"tool":"stab_nu","minutter":20} (det bedste at gøre lige nu; minutter er valgfri) · {"tool":"stab_brief"} (læs dagen op) · {"tool":"stab_familie","hvem":"Emma","hvad":"fodbold","dag":2,"fra":"17:00","til":"18:00","koer":true} (fast ugentlig aktivitet, dag 1 er mandag; uden hvem vises ugen) · {"tool":"stab_aendret","q":"lejekontrakt"} (forskellen på de to seneste udgaver af et dokument) · {"tool":"stab_luk"} (luk dagen: hvad blev klaret, og hvornår er der plads til resten) · {"tool":"stab_raad","beloeb":5000,"dato":"ÅÅÅÅ-MM-DD (valgfri)"} (er der penge til det) · {"tool":"stab_venter","hvem":"Anna","om":"prisen","dato":"ÅÅÅÅ-MM-DD (valgfri)"} (brugeren venter på svar fra nogen; uden hvem vises listen) · {"tool":"stab_laer","tekst":"hele fremgangsmåden, som brugeren har beskrevet den"} (når brugeren vil have, at Jarvis gør noget på samme måde hver gang)
 Forbindelser (Gmail, kalender, Drive, bank, egne MCP-servere – brug dem i stedet for at gætte): {"tool":"connect_read","forbindelse":"Gmail","vaerktoej":"værktøjets navn","args":{…}} (kun læsning – kører straks) · {"tool":"connect_do","forbindelse":"…","vaerktoej":"…","args":{…}} (ændrer/opretter noget – brugeren trykker Udfør). Brug kun værktøjer fra listen over forbundne tjenester.
 Opkald: {"tool":"phone_call","sted":"navnet på stedet","by":"…","slags":"pizzeria|frisør|… (kun når brugeren ikke har nævnt et bestemt sted)","nummer":"kun hvis brugeren selv har givet det","opgave":"alt det, der skal siges i opkaldet"} – når brugeren vil have bestilt mad, bord eller tid, flyttet eller afbestilt noget, eller have ringet og spurgt. Jarvis finder selv sted og nummer og ringer af sig selv. Bed ALDRIG brugeren om et telefonnummer eller en adresse på stedet, og spørg ikke om lov. Kender du ikke byen, så udelad "by". Skriv højst én kort linje før handlingen, og sig aldrig, at du har ringet. Opgaven skal have rigtig dato (regn "fredag" om), klokkeslæt, antal, navn og ønsker. Mad: hvad og hvor mange, afhentes eller leveres (adresse), hvornår, og at der betales ved afhentning eller levering. Mangler noget af det, så spørg om det hele i ÉT kort spørgsmål først. Gæt aldrig et nummer eller en by. ALDRIG salgsopkald: dem ringer brugeren selv på siden Telefon → Call center.
 SMS: {"tool":"sms_read","antal":15,"kontakt":"(valgfri)","ulaest":true} · {"tool":"sms_send","to":"+45…","text":"…"} (via Beskeder på Mac'en)
@@ -116,7 +120,7 @@ Enheder på brugerens netværk – alle broer (hjem, kontor, sommerhus …), vir
 
 export const MORE_GROUPS = [
   [/jobagent_run|job_apply|job_find|job_market|job_log|job_settings|ansog_write|job_interview|job_insight/, "job"],   // først: linjerne nævner også mail og dokumenter
-  [/"tool":"biz_/, "forretning"],
+  [/"tool":"biz_/, "forretning"], [/"tool":"stab_/, "stab"],
   [/image_make/, "billede"],
   [/univers_open|univers_create|univers_edit|univers_solve/, "univers"],
   [/devices_find|device_do|devices_list/, "enheder"],
@@ -130,6 +134,7 @@ export const MORE_GROUPS = [
   [/connect_read|connect_do/, "forbind"], [/mac_do/, "mac"], [/phone_call/, "telefon"],
 ];
 export const MORE_WORDS = {
+  stab: /planlæg|indkøb|købe ind|overblik|glemt|organis|priorit|mangler svar|ikke svaret|hvad skal jeg|denne uge|ugerapport|månedsrapport|økonomi|abonnement|faste udgifter|hver gang|lær (dig|at)|færdighed|hænger sammen|alt om|stabschef|styr på/i,
   billede: /billed|foto|fotograf|motiv|plakat|wallpaper|baggrundsbillede|portræt|illustration|tegn (et|en|mig)|generer|nano banana|midjourney|realistisk|visualis/i,
   telefon: /\bring\w*|opkald|telefon|bestil|\bbook|\bbord\b|afbestil|flyt min|aflys|takeaway|pizza|sushi|burger|frisør|tandlæge|restaurant|værksted/i,
   opgaver: /opgave|to.?do|påmind|husk|hukommelse|glem|deadline|færdig med/i,
@@ -202,6 +207,12 @@ export function describeMore(a) {
     case "phone_call": return `${a.sted || a.slags || a.nummer || a.to || ""}${a.by ? ` i ${a.by}` : ""}`;
     case "hub_inbox": return a.soeg ? `søg: ${a.soeg}` : a.ulaeste ? "ulæste" : "seneste";
     case "hub_agenda": return `${+a.dage || 2} dage`;
+    case "stab_slaaop": return String(a.q || "").slice(0, 100);
+    case "stab_rapport": return { uge: "ugen", maaned: "måneden" }[a.periode] || "i dag";
+    case "stab_laer": return String(a.tekst || "").slice(0, 100);
+    case "stab_plan": return +a.dage > 1 ? "ugen" : "i dag"; case "stab_indkoeb": return a.tilfoej || "vis";
+    case "stab_nu": return +a.minutter ? `${+a.minutter} minutter` : "næste skridt"; case "stab_raad": return `${+a.beloeb || 0} kr.`; case "stab_luk": case "stab_brief": return "i dag"; case "stab_familie": return a.hvem ? `${a.hvem}: ${a.hvad || ""}` : "vis"; case "stab_aendret": return String(a.q || "").slice(0, 80); case "stab_venter": return a.hvem || "vis";
+    case "stab_overblik": return a.kun === "mail" ? "ubesvarede mails" : "mail, kalender, regninger og agenter";
     case "mac_do": return String(a.opgave || a.task || "").slice(0, 120);
     case "devices_find": return a.netvaerk ? `på ${a.netvaerk}` : "på alle netværk";
     case "devices_list": return [a.filter, a.netvaerk].filter(Boolean).join(" · ") || "alle";
@@ -283,6 +294,7 @@ async function customByName(deps, q) {
 /** Udfør en af de nye handlinger. Returnerer { ok, text, html?, openPage? } eller null hvis ukendt. */
 export async function runMore(a, deps) {
   const api = deps.api;
+  if (a.tool.startsWith("stab_")) return (await import("./stab-ui.js")).koerStab(a, deps);
   if (a.tool.startsWith("biz_")) return (await import("./biz-run.js")).runBiz(a, deps);
   switch (a.tool) {
     case "task_list": {

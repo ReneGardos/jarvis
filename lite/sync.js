@@ -75,6 +75,8 @@ export const COLLECTIONS = {
   "business.expenses": { get: (s) => s.business?.expenses, set: (s, v) => { s.business.expenses = v; }, key: "business" },
   jobsoeg: { get: (s) => (s.settings.jobsoeg ? [{ id: "jobsoeg", ...s.settings.jobsoeg }] : []),
     set: (s, v) => { const p = v.find((x) => x.id === "jobsoeg"); if (p) { const { id, ...rest } = p; s.settings.jobsoeg = rest; } }, key: "settings", combine: combineDoc },
+  // Hjem: indkøb, faste pligter og rejser (Stabschef → Hjem). Serveren minder om pligter og rejser
+  hjem: { get: (s) => s.settings.hjem || [], set: (s, v) => { s.settings.hjem = Array.isArray(v) ? v : []; }, key: "settings" },
   // Kursalarmer (Trader) – så serveren kan sende en besked, også når appen er lukket
   alerts: { get: (s) => s.settings.trader?.alerts || [], set: (s, v) => { (s.settings.trader ||= {}).alerts = Array.isArray(v) ? v : []; }, key: "settings" },
   // Investering: listen og beholdningen – så serveren kan give besked om store bevægelser, når appen er lukket
@@ -313,7 +315,7 @@ export async function syncAll(deps) {
 }
 
 // ---------------- Gendan fra sikkerhedskopi (serveren gemmer den forrige udgave, når meget forsvinder på én gang) ----------------
-export const NAVNE = { udsnit: "Ting i projekter", lab: "Jarvis Labs", biz: "Forretningsprojekter", labBib: "Labs-bibliotek", labLaert: "Det, Labs har lært", tasks: "Opgaver", conversations: "Samtaler", cadDrawings: "Tegninger og huse", print3d: "3D-modeller", bord: "Bordet", memories: "Minder", knowledge: "Viden", projects: "Projekter", folders: "Mapper", cadProjects: "Tegninger", runs: "Agentopgaver", meetings: "Møder", bills: "Regninger", cases: "Juridiske sager",
+export const NAVNE = { hjem: "Hjem og indkøb", udsnit: "Ting i projekter", lab: "Jarvis Labs", biz: "Forretningsprojekter", labBib: "Labs-bibliotek", labLaert: "Det, Labs har lært", tasks: "Opgaver", conversations: "Samtaler", cadDrawings: "Tegninger og huse", print3d: "3D-modeller", bord: "Bordet", memories: "Minder", knowledge: "Viden", projects: "Projekter", folders: "Mapper", cadProjects: "Tegninger", runs: "Agentopgaver", meetings: "Møder", bills: "Regninger", cases: "Juridiske sager",
   ansog: "Ansøgninger", ansogfiler: "CV til ansøgninger", estates: "Ejendomme", byggesager: "Byggesager", boligcases: "Købscases", alerts: "Kursalarmer", invest: "Investering", investhist: "Investering – historik", profile: "Profil", leads: "Leads", leadprofil: "Lead-indstillinger", jobsoeg: "Jobprofil", "business.customers": "Kunder", "business.employees": "Medarbejdere", "business.jobs": "Job",
   "business.invoices": "Fakturaer", "business.companies": "Firmaer", "business.quotes": "Tilbud", "business.expenses": "Udgifter" };
 
