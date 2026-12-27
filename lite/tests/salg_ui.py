@@ -53,7 +53,9 @@ async def run(p, name, viewport):
     for t in TOOLS:
         b = page.locator(f'#sheet button[data-tool="{t}"]')
         assert await b.count() == 1, t
-        assert await b.is_visible(), f"{t} er skjult"
+        if not await b.evaluate("(e) => !!e.closest('.sheet-samlet')"): assert await b.is_visible(), f"{t} er skjult"; continue
+        # Investering bor i universet "Jura, tjek og penge", men skal stadig kunne findes ved søgning
+        await page.evaluate("document.querySelector('#sheet').classList.add('searching')"); assert await b.is_visible(), f"{t} kan ikke findes"; await page.evaluate("document.querySelector('#sheet').classList.remove('searching')")
     assert await page.locator("#sheet .sheet-cat", has_text="Salg og marked").is_visible()
     if SHOTS:
         await page.locator('#sheet button[data-tool="venter"]').scroll_into_view_if_needed()

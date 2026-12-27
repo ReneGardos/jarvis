@@ -304,3 +304,24 @@ test("tidslinje, opgaver til personer og kommentarer, også når de kommer fra a
   s.tasks[0].til = 1; const O = Find.overblik(s, { ...f, kommentarer: [k] }, { siden: nu - 5, mig: 1, nu, navn: () => "Lars" }); assert.ok(O.some((x) => x.tekst === "Lars har skrevet om Tilbud fra tømrer.pdf"));
   const F2 = { folders: [{ id: "f", name: "Hus" }], her: "f" }; assert.deepEqual([projektOrd("Giv opgaven ring til kommunen til Lars", F2).hvem, projektOrd("Giv opgaven ring til kommunen til Lars", F2).tekst], ["Lars", "Ring til kommunen"]); assert.equal(projektOrd("Sammenlign tilbuddene i projektet", F2).goer, "sammenlign"); assert.equal(projektOrd("Sammenlign tilbud på elbiler", F2), null);
 });
+import * as H from "../projekt-hjerne.js";
+const bolig = () => { const f = { id: "f", type: "boligkoeb", name: "Hus", mapper: [], plads: {}, budget: [{ id: "b1", tekst: "Bud", beloeb: 2400000 }], instructions: "Område: Aarhus\nBudget: 2,5 mio.\nØnsker: " }, fil = (id, title, text = "", createdAt = 5) => ({ id, folder: "f", kind: "file", title, text, createdAt }); return { f, fil, s: { folders: [f], tasks: [], knowledge: [fil("1", "Lånebevis Nordea.pdf"), fil("2", "scan0012.pdf", "[Side 1]\nTILSTANDSRAPPORT for Skovvej 2")], settings: {} } }; };
+test("forløb: krydser af ud fra det, der ligger i projektet, og det, man selv siger", () => {
+  const { s, f, fil } = bolig(); let L = H.forloeb(s, f); assert.equal(L.faser[0].klar, true); assert.equal(L.nu, 1); assert.equal(L.faser[2].trin[0].fundet, "scan0012.pdf");
+  s.knowledge.push(fil("3", "Noter.txt", "Vi mangler stadig en salgsopstilling og et energimærke fra mægleren, så ring til ham om det hele på mandag, når kontoret åbner igen")); assert.equal(H.forloeb(s, f).faser[1].trin[0].klar, false, "en omtale langt nede i en note er ikke papiret");
+  f.trin = { opstilling: "ja", besigt: "nej" }; L = H.forloeb(s, f); assert.equal(L.nu, 2); assert.equal(L.ialt, 11); s.tasks.push({ id: "t", folder: "f", title: "Bestil eltjek", done: true }); assert.equal(H.forloeb(s, f).faser[2].trin[1].klar, true);
+  assert.equal(H.forloeb(s, { ...f, type: "andet" }), null); assert.deepEqual(D.ind("info", "i", { name: "x", trin: { el: "ja", "<b>": "ja", bil: "måske" } }).trin, { el: "ja" });
+});
+test("det vigtigste: ramme, prisstigning og frister – og det, man har udsat, er væk", () => {
+  const { s, f, fil } = bolig(), nu = Date.parse("2027-01-10T10:00:00"); assert.equal(H.ramme(f), 2500000); assert.equal(H.ramme({ instructions: "Budget: 250.000 kr." }), 250000); assert.equal(H.ramme({ instructions: "Budget: \nx 5" }), 0);
+  s.knowledge.push(fil("4", "Tilbud tag.pdf", "Samlet pris 88.000 kr. inkl. moms", 10), fil("5", "Tilbud tag revideret.pdf", "Samlet pris 95.500 kr. inkl. moms", 20)); f.budget.push({ id: "b2", tekst: "Tag", beloeb: 88000 });
+  const p = H.prisskift(s, f)[0]; assert.equal(p.forskel, 7500); assert.equal(p.linje, "b2"); f.budget.push({ id: "b3", tekst: "Køkken", beloeb: 100000 });
+  s.tasks.push({ id: "o", folder: "f", title: "Svar mægler", due: "2027-01-08" }, { id: "a", folder: "f", title: "Lars' opgave", due: "2027-01-01", til: 2 }); const N = H.naeste(s, f, { nu, mig: 1, navn: () => "Lars" });
+  assert.match(N[0].titel, /Svar mægler er over fristen/); assert.match(N[1].titel, /88\.000 kr\. over rammen/); assert.ok(N.findIndex((x) => x.hvorfor === "Lars har opgaven") > 1);
+  f.senere = { [N[0].id]: nu + 1000 }; assert.notEqual(H.naeste(s, f, { nu, mig: 1 })[0].id, N[0].id); assert.equal(H.naeste(s, f, { nu: nu + 2000, mig: 1 })[0].id, N[0].id);
+});
+test("svar på siden: kun spørgsmål, og kun filer, svaret nævner, bliver kilder", () => {
+  for (const x of ["Hvad koster taget?", "Mangler vi noget", "Er moms med?"]) assert.ok(H.erSpoergsmaal(x), x); for (const x of ["Tegn et hus", "Skriv en mail til Lars", "Hvad koster en vinduespudser på nettet?", "Lav en hjemmeside?"]) assert.ok(!H.erSpoergsmaal(x), x);
+  const { s, f } = bolig(); assert.deepEqual(H.kilder(s, f, "Det står i Lånebevis Nordea.pdf.").map((x) => x.key), ["fil:1"]); assert.deepEqual(H.kilder(s, f, "Det ved jeg ikke"), []);
+  const F2 = { folders: [f], her: "f" }; assert.equal(projektOrd("Hvad er det vigtigste i projektet", F2).goer, "naeste"); assert.deepEqual([projektOrd("Ordn selv nye filer i projektet", F2).til, projektOrd("Stop med at ordne filer i projektet", F2).til], [true, false]);
+});
