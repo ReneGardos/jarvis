@@ -657,7 +657,7 @@ export function activeUser() { const id = state.settings.activeUser; return id ?
 // Logget ind på serveren: rollen og de funktioner ejeren har givet bestemmer (samme nøgler som serverens FEATURES).
 // Ikke logget ind (gammel lokal tilstand): de lokale profiler med PIN bestemmer som før.
 export const FEATURES = {
-  agents: { label: "Agenter", tools: ["agents", "company"] },
+  agents: { label: "Agenter", tools: ["agents", "company", "stab"] },
   firma: { label: "Firma, forretning og regninger", tools: ["firma", "marketing", "bills", "rengtilbud", "rengtjek"] },
   byggeri: { label: "Byggeri og tegning", tools: ["tegning", "lab", "labny", "labskitse", "labstyrke", "labopt", "labtegn", "labregn", "labmat", "labhold", "build", "uvaerdi", "trappe", "materialer", "dagslys", "ventilation", "co2", "project"] },
   bolig: { label: "Bolig og marked", tools: ["bolig"] },

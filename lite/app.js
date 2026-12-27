@@ -174,6 +174,7 @@ import { wantsBoard } from "./bord.js";
 import { maalKind } from "./maal.js";
 import { findObjekt, objektFraTekst } from "./objekt.js";
 import { manglerNavne, vilLab } from "./lab-vil.js";
+import { SIG as STAB_SIG, vilStab } from "./stab.js";
 import { SIG as BIZ_SIG, tilstand as bizTilstand, vilForretning } from "./biz-vil.js";
 import { wish } from "./say.js";
 import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceLive, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
@@ -220,6 +221,7 @@ const RENDER = { feedback: () => onPage(import("./meld-ui.js"), (M) => M.renderF
   telefon: () => onPage(import("./phone-ui.js"), (P) => P.renderPhone(view(), { go, deps: ctlDeps() })),
   dev: () => onPage(import("./dev-ui.js"), (D) => D.renderDev(view(), { go })), intel: () => onPage(import("./intel.js"), (I) => I.renderIntel(view())),
   teknik: () => onPage(import("./teknik-ui.js"), (Tk) => Tk.renderTeknik(view(), { go, transcribe: transcribeAudio })),
+  stab: () => onPage(import("./stab-ui.js"), (St) => St.renderStab(view(), { go })),
   dag: () => onPage(import("./day-ui.js"), (Y) => Y.renderDay(view(), { go })),
   live: () => onPage(import("./live-ui.js"), (L) => L.renderLive(view(), { go })),
   system: () => onPage(import("./system-ui.js"), (S) => S.renderSystem(view(), { go })),
@@ -359,7 +361,7 @@ function applySheetPermissions() {
     if (b.dataset.custom) return b.classList.remove("hidden");           // egne genveje
     const id = b.dataset.tool;
     const sa = serverAccess(id);
-    const allow = sa !== undefined ? sa : OWNER_ONLY.includes(id) ? owner : (["dag", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "company", "bills"].includes(id) ? true : canTool(id));
+    const allow = sa !== undefined ? sa : OWNER_ONLY.includes(id) ? owner : (["dag", "stab", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "company", "bills"].includes(id) ? true : canTool(id));
     b.classList.toggle("hidden", !allow);
   });
   $("#sheet .web-card")?.classList.toggle("hidden", !$("#sheet .web-card [data-tool]:not(.hidden)"));
@@ -371,7 +373,7 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["raadgivere", "feedback", "dag", "bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "marketing", "lab", "labny", "labskitse", "labstyrke", "labopt", "labtegn", "labregn", "labmat", "labhold", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "telefon", "skaerm", "intel", "teknik", "images", "enheder"];
+const VIEW_TOOLS = ["stab", "raadgivere", "feedback", "dag", "bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "marketing", "lab", "labny", "labskitse", "labstyrke", "labopt", "labtegn", "labregn", "labmat", "labhold", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "telefon", "skaerm", "intel", "teknik", "images", "enheder"];
 const OWNER_ONLY = ["more", "users", "bills", "company"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
@@ -407,7 +409,7 @@ function openTool(id) {
   if (ASK_TOOLS[id]) { if (sa === undefined && !canTool(id)) return toast("Du har ikke adgang til denne funktion"); document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: ASK_TOOLS[id] })); return; }
   if (sa === true) { if (VIEW_TOOLS.includes(id)) return go(id); if (GUIDED[id]) return askGuided(id); pendingCalc = id; return go("chat"); }
   if (OWNER_ONLY.includes(id) && !isOwner()) return toast("Kun ejeren har adgang til dette");
-  if (!["raadgivere", "feedback", "dag", "more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills", "dev", "forbindelser", "live", "system", "infrastruktur", "marketing", "command", "forbind", "status", "indbakke", "job", "telefon", "skaerm", "intel", "teknik", "enheder"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
+  if (!["stab", "raadgivere", "feedback", "dag", "more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills", "dev", "forbindelser", "live", "system", "infrastruktur", "marketing", "command", "forbind", "status", "indbakke", "job", "telefon", "skaerm", "intel", "teknik", "enheder"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
   if (VIEW_TOOLS.includes(id)) return go(id);
   if (GUIDED[id]) return askGuided(id);      // Jarvis spørger dig – ingen formular at udfylde
   pendingCalc = id; go("chat"); // øvrige beregnere indsættes i chatten
@@ -530,6 +532,7 @@ $("#cmdkInput")?.addEventListener("keydown", (e) => {
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCmd(); });
 document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-raad]"); if (b) import("./raadgivere-ui.js").then((Rg) => { Rg.visPerson(b.dataset.raad); go("raadgivere"); }); });
+document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-stab]"); if (b) import("./stab-ui.js").then((St) => St.klik(b, go)); });   // Stabschefens kort, også i gamle samtaler
 document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-past]"); if (b) openChat(b.dataset.past, +b.dataset.at || 0); });
 
 // ---------------- Projekt-visning (filer + kontekst + chats) ----------------
@@ -1593,7 +1596,9 @@ function renderChat() {
     const lab = !caseAsk && !omPlan && !img && !files.length ? tilLab(wish(text)) : null;
     if (lab) { input.value = ""; grow(); conv.messages.push({ role: "user", content: text, ts: Date.now() }, { role: "assistant", content: lab.tekst, ts: Date.now(), instant: true, done: true }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50); save("conversations"); return go("lab"); }
     // "Find en forretning, jeg kan starte for 10.000 kr", "hvad hvis prisen stiger 10 %" → forretningsmotoren (biz-vil.js) vælger værktøjet, og kortet kører i samtalen
-    const biz = agent !== "manager" && !caseAsk && !omPlan && !img && !files.length ? tilForretning(text, conv) : null;
+    // "Organisér min dag", "hvem mangler jeg at svare", "hver gang der kommer en regning fra …" → Stabschefen, uden at AI'en skal vælge værktøj
+    const st = !caseAsk && !omPlan && !img && !files.length && isConnected() && serverAccess("agents") !== false ? vilStab(text) : null;
+    const biz = st ? `${STAB_SIG[st.tool]}\n\`\`\`json\n${JSON.stringify(st)}\n\`\`\`` : agent !== "manager" && !caseAsk && !omPlan && !img && !files.length ? tilForretning(text, conv) : null;
     if (biz) {
       input.value = ""; grow();
       conv.messages.push({ role: "user", content: text, ts: Date.now() }, { role: "assistant", content: biz, ts: Date.now(), instant: true, done: true }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);

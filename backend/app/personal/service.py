@@ -416,8 +416,11 @@ async def _run_events(db, s: dict, level: int, now: datetime) -> dict:
                 seen.add(key)
                 started += 1
                 ex = SkillExecution(skill_id=sk.id, version=sk.version, event_key=key, event={"type": e["type"], "data": e["data"]}, test=False, status="offered", reasons=[])
-                db.add(ex)
-                await db.flush()
+                try:                                       # en samtidig gennemgang kan have taget den samme hændelse
+                    async with db.begin_nested():
+                        db.add(ex)
+                except IntegrityError:
+                    continue
                 if sk.auto and K.may_auto(d, risks, level)[0]:
                     try:
                         await _launch(db, sk, d, ex, ex.event, level)
@@ -484,9 +487,31 @@ async def unlink(db, uid: int, link: str, undo: bool = False) -> dict:
     return await patch_settings(db, uid, unlinked=new[-500:])
 
 
-async def finances(db) -> dict:
+async def _bank(uid: int, today) -> tuple[dict | None, str]:
+    """Saldo og 90 dages posteringer fra brugerens egen bankforbindelse (kun læsning). → (data, fejl).
+    Hentes kun, når brugeren beder om sin økonomi: bankerne tillader få opslag i døgnet uden brugeren."""
+    import json
+
+    from app.services import connect
+    async with system_session(SessionLocal) as sdb:
+        conn = next((c for c in await connect.load(sdb, uid) if c.get("kind") == "bank" and c.get("status") in (None, "ok")), None)
+        if not conn:
+            return None, ""
+        try:
+            async def ask(tool: str, args: dict) -> list[dict]:
+                return json.loads((await asyncio.wait_for(connect.call(sdb, uid, conn, tool, args), 25))["text"])
+            acc, tx = await ask("bank_balances", {}), await ask("bank_transactions", {"dage": 90, "max": 3000})
+            return F.from_bank(acc, tx, today), ""
+        except Exception as e:  # noqa: BLE001 – banken må ikke stoppe resten af overblikket
+            log.info("Bank er ikke med for bruger %s: %s", uid, type(e).__name__)
+            return None, "banken svarede ikke lige nu."
+
+
+async def finances(db, uid: int) -> dict:
     rows = (await db.scalars(select(SyncDoc).where(SyncDoc.collection.in_(("bills", "business.invoices", "business.expenses"))))).all()
-    return F.overview({r.collection: r.data or [] for r in rows}, _now().astimezone(tz()).date())
+    today = _now().astimezone(tz()).date()
+    bank, err = await _bank(uid, today)
+    return F.overview({r.collection: r.data or [] for r in rows}, today, bank, err)
 
 
 async def report(db, uid: int, kind: str, net: bool = True) -> dict:

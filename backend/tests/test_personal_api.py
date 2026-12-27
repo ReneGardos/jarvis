@@ -151,7 +151,8 @@ def test_heartbeat_starts_a_forgotten_job_and_reviews_users(users, monkeypatch):
 
 
 # ------------------------------------------------------------------ kontekst, økonomi, rapporter, indstillinger
-def test_context_finance_report_and_settings(users):
+def test_context_finance_report_and_settings(users, monkeypatch):
+    from app.services import connect
     _, a, b = users
 
     async def scenario():
@@ -167,6 +168,23 @@ def test_context_finance_report_and_settings(users):
             assert (await c.get(f"{U}/context?q=nordic kontor", headers=a)).json()["items"] == []
             assert (await c.get(f"{U}/context?q=nordic kontor", headers=b)).json()["node"] is None
             assert (await c.get(f"{U}/finance", headers=a)).json()["privat"]["forfaldne"][0]["kreditor"] == "SKAT"
+            # Banken er forbundet: saldoen er med. Svarer den ikke, siges det, og resten vises stadig
+            async def bank(db, uid, conn, tool, args, confirmed=False):
+                if BOX["down"]:
+                    raise ValueError("banken er nede")
+                return {"ok": True, "text": '[{"konto": "Løn", "saldo": "500", "valuta": "DKK"}]' if tool == "bank_balances" else "[]"}
+            monkeypatch.setattr(connect, "call", bank)
+            async with system_session(SessionLocal) as db:
+                me = (await c.get("/api/auth/me", headers=a)).json()["id"]
+                await connect.upsert(db, me, {"id": "bank-1", "kind": "bank", "name": "Bank", "status": "ok"})
+                await db.commit()
+            f = (await c.get(f"{U}/finance", headers=a)).json()
+            assert f["bank"]["saldo"] == 500 and f["bank"]["efter_regninger"] == 400 and f["mangler"] == []
+            BOX["down"] = True
+            f = (await c.get(f"{U}/finance", headers=a)).json()
+            assert "bank" not in f and "svarede ikke" in f["mangler"][0] and f["privat"]["forfaldne"]
+            BOX["down"] = False
+            assert "bank" not in (await c.get(f"{U}/finance", headers=b)).json()
             assert "SKAT" in (await c.get(f"{U}/report?kind=uge", headers=a)).json()["text"]
             assert (await c.get(f"{U}/report?kind=evigt", headers=a)).status_code == 422
             r = await c.put(f"{U}/settings", json={"quiet": {"on": True, "from": "21:30", "to": "07:00"}, "level": 1}, headers=a)
@@ -244,7 +262,7 @@ def test_skill_cannot_use_other_tools_and_auto_needs_level_two(users, monkeypatc
             assert (await c.patch(sid, json={"auto": True}, headers=a)).json()["auto"] is True
             BOX["mails"] = [{**mail("ny", "faktura@norlys.dk", "Faktura"), "date": (datetime.now(timezone.utc) + timedelta(seconds=5)).isoformat()}]
             o = (await c.post(f"{U}/refresh?force=true", headers=a)).json()
-            assert o["refreshed"]["skills"] == 1 and len(o["working"]) == 1 and not [r for r in o["recommendations"] if r["kind"] == "faerdighed_klar"]
+            assert o["refreshed"]["skills"] == 1 and [w["status"] for w in o["working"]].count("queued") == 1 and not [r for r in o["recommendations"] if r["kind"] == "faerdighed_klar"]
             async with system_session(SessionLocal) as db:
                 from sqlalchemy import select
                 assert len((await db.scalars(select(SkillExecution).where(SkillExecution.test.is_(False)))).all()) == 1

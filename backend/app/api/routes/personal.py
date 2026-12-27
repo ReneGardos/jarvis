@@ -83,8 +83,8 @@ async def unlink(body: LinkIn, user: User = Depends(current_user), db: AsyncSess
 
 
 @router.get("/finance")
-async def finance(db: AsyncSession = Depends(get_db)):
-    return await P.finances(db)
+async def finance(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    return await P.finances(db, user.id)
 
 
 @router.get("/report")

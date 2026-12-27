@@ -34,11 +34,11 @@ def register(reg) -> None:
         ctx.tainted = ctx.tainted or c["external"]
         return {"sammenhaeng": wrap_untrusted(c["text"], "mail og kalender")[0] if c["external"] else c["text"], "andre_mulige": [o["label"] for o in c["others"]], "ikke_med": c["missing"]}
 
-    @reg("finance_overview", "Privatøkonomi og firma: forfaldne og kommende regninger, faste betalinger og prognose. Kun det, der er registreret.", {}, Risk.READ)
+    @reg("finance_overview", "Privatøkonomi og firma: saldo (hvis banken er forbundet), forfaldne og kommende regninger, faste betalinger og prognose. Kun det, der er registreret.", {}, Risk.READ)
     async def _finance(ctx: ToolContext, a: dict):
         from app.personal import finance as F
         from app.personal import service as P
-        return {"oekonomi": F.as_text(await P.finances(ctx.db))}
+        return {"oekonomi": F.as_text(await P.finances(ctx.db, _uid(ctx)))}
 
     @reg("personal_report", "Dags-, uge- eller månedsrapport ud fra opgaver, kalender, regninger, firma og agenternes arbejde.", {"periode": "dag|uge|maaned"}, Risk.READ)
     async def _report(ctx: ToolContext, a: dict):

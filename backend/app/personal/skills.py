@@ -24,8 +24,8 @@ FORBIDDEN = {"team_ask", "team_delegate", "board_post", "n8n_run", "infra_run", 
 LEVELS = {0: ("Se og fortælle", "Jarvis læser og fortæller. Han sætter ikke noget i gang."),
           1: ("Forberede", "Jarvis laver udkast og planer, når du siger til. Alt, der gemmes eller ændres, kræver dit ja."),
           2: ("Klare det ufarlige selv", "Jarvis gør små ting, der kan laves om, af sig selv. Alt andet kræver dit ja.")}
-FIXED = [("Dit ja hver gang", "Mails, beskeder, aftaler med andre og ændringer i det, du har gemt."),
-         ("Altid dig selv", "Betaling, aftaler, der binder dig, sletning, adgangskoder og sikkerhed. Det kan ikke slås til.")]
+FIXED = [("Dit ja hver gang", "Mails, beskeder, aftaler med andre, sletning og ændringer i det, du har gemt."),
+         ("Altid dig selv", "Jarvis kan ikke betale noget og ikke røre adgangskoder, rettigheder eller sikkerhed. Det kan ikke slås til.")]
 
 
 def cap_for(level: int) -> str:

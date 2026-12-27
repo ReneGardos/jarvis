@@ -1,0 +1,141 @@
+// Stabschefen på skærmen: siden #stab, kortene i chatten og knapperne på dem. Teksterne og HTML'en ligger i stab.js.
+import { esc, toast } from "./core.js";
+import { api, isConnected } from "./account.js";
+import { anbefalingerHtml, FANER, faerdighedHtml, oekonomiHtml, oekonomiTekst, opslagHtml, overblikHtml, overblikTekst, rapportHtml, reglerHtml, tid, udkastHtml } from "./stab.js";
+import { snack } from "./widget-ui.js";
+
+const P = "/api/personal";
+const S = { fane: "overblik", root: null, go: null, o: null, q: "", node: "", periode: "dag", ret: null };
+const post = (p, body = {}, timeoutMs = 90000) => api(P + p, { method: "POST", body, timeoutMs });
+const fejl = (e) => (e?.status === 404 && /not found/i.test(e.message || "") ? "Serveren er ikke opdateret til Stabschefen endnu." : e?.message || "Det lykkedes ikke. Prøv igen.");
+/** Åbn siden på en bestemt fane. */
+export const visFane = (f) => { if (FANER.some(([id]) => id === f)) S.fane = f; };
+
+// ---------------- Chatten ----------------
+/** Værktøjerne stab_*. deps.api har get og post (samme som de andre værktøjer). */
+export async function koerStab(a, deps) {
+  const get = (p) => deps.api.get(P + p), send = (p, b) => deps.api.post(P + p, b);
+  switch (a.tool) {
+    case "stab_overblik": { const o = await send("/refresh", {}); return { ok: true, lead: overblikTekst(o, a.kun), text: overblikTekst(o, a.kun), html: `<div class="st">${anbefalingerHtml(o.recommendations, { kun: a.kun || "", max: 6 })}${o.missing?.length ? `<p class="st-n">Ikke med lige nu: ${esc(o.missing.join(" og "))}.</p>` : ""}</div>`, openPage: "stab" }; }
+    case "stab_oekonomi": { const o = await get("/finance"); return { ok: true, lead: oekonomiTekst(o), text: oekonomiTekst(o), html: oekonomiHtml(o) }; }
+    case "stab_rapport": { const r = await get(`/report?kind=${{ uge: "uge", maaned: "maaned", måned: "maaned" }[a.periode] || "dag"}`); return { ok: true, lead: "", text: r.text, html: rapportHtml(r) }; }
+    case "stab_slaaop": { const c = await get(`/context?q=${encodeURIComponent(String(a.q || "").slice(0, 120))}`); return { ok: true, lead: "", text: c.text, html: opslagHtml(c) }; }
+    case "stab_laer": { const u = await send("/skills/draft", { text: String(a.tekst || "").slice(0, 3000) }); return { ok: true, lead: "Er det rigtigt forstået?", text: `Udkast til færdigheden ${u.navn}: ${u.definition.trin.join(", ")}`, html: udkastHtml(u) }; }
+    default: return null;
+  }
+}
+
+// ---------------- Knapperne (virker både på siden og på kort i gamle samtaler) ----------------
+const SVAR = { snooze: "Lagt til i morgen", done: "Klaret", reject: "Så hører du ikke mere om det, medmindre det ændrer sig" };
+/** Start opgaven uden at vente på den. Lukkes appen, tager hjerteslaget den. */
+const start = (jid) => { if (jid) api(`/api/jobs/${jid}/run`, { method: "POST", body: {}, timeoutMs: 280000 }).then((j) => { toast(j.status === "waiting_approval" ? "Jarvis er klar og venter på dit ja" : j.status === "succeeded" ? "Jarvis er færdig" : "Jarvis blev ikke færdig. Se hvorfor under Live."); if (S.root?.isConnected) tegn(); }).catch(() => {}); };
+async function svar(kort, what) {
+  const id = +kort.dataset.rid, note = kort.querySelector("[data-note]")?.value || "", agent = kort.querySelector("[data-agent]")?.value || "";
+  const r = await post(`/recommendations/${id}`, { what, note, agent });
+  const liste = kort.parentElement, plads = kort.nextSibling;
+  const vaek = () => { kort.remove(); if (liste && !liste.querySelector(".st-r")) liste.innerHTML = `<p class="st-tom">Der er ikke mere lige nu.</p>`; else { const n = liste?.querySelector(".st-r"); if (n && !liste.querySelector(".st-r[open]")) n.open = true; } };
+  if (what === "accept") {
+    kort.querySelector(".st-b").innerHTML = `<p>Sat i gang. Du får besked, når der er noget at se på.</p><div class="st-a"><button class="btn sub sm" type="button" data-stab="aabn" data-go="live">Følg med</button></div>`;
+    kort.classList.add("er-i-gang"); return start(r.job_id);
+  }
+  vaek();
+  snack(SVAR[what], [["Fortryd", async () => { try { await post(`/recommendations/${id}`, { what: "open" }); if (S.root?.isConnected) return tegn(); if (liste) { liste.querySelector(".st-tom")?.remove(); liste.insertBefore(kort, plads?.parentNode === liste ? plads : null); } } catch (e) { toast(fejl(e)); } }]]);
+}
+/** Ét sted for alle klik. app.js kalder den, så knapperne også virker i samtaler fra i går. */
+export async function klik(b, go) {
+  const k = b.dataset.stab, kort = b.closest("[data-rid]"), f = b.closest("[data-sid]"), sid = f && +f.dataset.sid;
+  if (b.disabled) return; if (k === "aabn") return go(b.dataset.go);
+  b.disabled = true;
+  try {
+    if (["accept", "snooze", "done", "reject"].includes(k)) return await svar(kort, k);
+    if (k === "node") { S.node = b.dataset.node; S.fane = "opslag"; return S.root?.isConnected ? await tegn() : go("stab"); }
+    if (k === "skil") { await post("/context/unlink", { link: b.dataset.link }); const li = b.closest("li"); li.hidden = true; return snack("De to hører ikke længere sammen", [["Fortryd", async () => { await post("/context/unlink", { link: b.dataset.link, undo: true }); li.hidden = false; }]]); }
+    if (k === "gem") {
+      const u = JSON.parse(b.closest("[data-udkast]").dataset.udkast); await post("/skills", { navn: u.navn, beskrivelse: u.beskrivelse || "", definition: u.definition });
+      visFane("laert"); toast("Gemt som kladde. Prøv den nu."); return S.root?.isConnected ? await tegn() : go("stab");
+    }
+    if (k === "proev" || k === "koer") {
+      let data = null; const d = (S.skills || []).find((x) => x.id === sid)?.definition, ev = d?.naar?.haendelse;
+      if (ev && ev !== "manuel") { const t = prompt(`Skriv et eksempel, der skal prøves på (${d.ind.join(", ")})`); if (t == null) return; data = { eksempel: t.slice(0, 2000) }; }
+      const r = await post(`/skills/${sid}/run`, { test: k === "proev", data }); toast(k === "proev" ? "Prøver den. Det tager op til et par minutter." : "Sat i gang"); start(r.job_id); return void (await tegn());
+    }
+    if (k === "til" || k === "pause") { await api(`${P}/skills/${sid}`, { method: "PATCH", body: { status: k === "til" ? "active" : "paused" } }); toast(k === "til" ? "Slået til" : "Sat på pause"); return await tegn(); }
+    if (k === "slet") { if (!confirm("Slet færdigheden og dens historik? Det kan ikke fortrydes.")) return; await api(`${P}/skills/${sid}`, { method: "DELETE" }); return await tegn(); }
+    if (k === "ret") { S.ret = (S.skills || []).find((x) => x.id === sid); return await tegn(); }
+  } catch (e) { toast(fejl(e)); } finally { b.disabled = false; }
+}
+
+// ---------------- Siden ----------------
+const vent = `<p class="st-tom" role="status">Henter …</p>`;
+async function tegn({ ny = false } = {}) {
+  const r = S.root, ud = r?.querySelector("#stUd"); if (!ud) return;
+  const fane = S.fane, her = () => r.isConnected && S.fane === fane;
+  r.querySelectorAll("#stF button").forEach((b) => { const on = b.dataset.f === fane; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+  if (ud.dataset.f !== fane) { ud.innerHTML = vent; ud.dataset.f = fane; }
+  try {
+    if (fane === "overblik" || fane === "regler") {
+      if (fane === "overblik") {   // vis straks det, der allerede er fundet, og gennemgå så igen
+        S.o = await api(`${P}/overview`, { timeoutMs: 20000 }); if (!her()) return;
+        ud.innerHTML = overblikHtml(S.o); naar(true);
+        const o = await post(`/refresh${ny ? "?force=true" : ""}`); if (!her()) return;
+        const i_gang = ud.querySelector("textarea[data-note]:focus") || [...ud.querySelectorAll("textarea[data-note]")].some((t) => t.value);   // skriv ikke hen over en besked, der er ved at blive skrevet
+        S.o = o; if (!i_gang) ud.innerHTML = overblikHtml(o); return naar(false);
+      }
+      S.o = await api(`${P}/overview`, { timeoutMs: 20000 }); if (her()) ud.innerHTML = reglerHtml(S.o);
+    } else if (fane === "opslag") {
+      if (!ud.querySelector("#stSoeg")) ud.innerHTML = `<form id="stSoeg" class="st-soeg"><input type="search" name="q" aria-label="Hvem eller hvad" placeholder="Et navn, et firma eller en sag" value="${esc(S.q)}"/><button class="btn sm" type="submit">Slå op</button></form><div id="stSvar"><p class="st-tom">Se alt, der hænger sammen: mails, aftaler, tilbud, fakturaer og opgaver, med kilde på hver ting.</p></div>`;
+      if (S.q || S.node) { const u = ud.querySelector("#stSvar"); u.innerHTML = vent; const c = await api(`${P}/context?q=${encodeURIComponent(S.q)}&node=${encodeURIComponent(S.node)}`); S.node = ""; if (her()) u.innerHTML = opslagHtml(c); }
+    } else if (fane === "oekonomi") { const o = await api(`${P}/finance`); if (her()) ud.innerHTML = oekonomiHtml(o); }
+    else if (fane === "rapport") {
+      ud.innerHTML = `<div class="segment sm" id="stP" role="group" aria-label="Periode">${[["dag", "I dag"], ["uge", "Ugen"], ["maaned", "Måneden"]].map(([k, n]) => `<button type="button" data-p="${k}" class="${S.periode === k ? "on" : ""}" aria-pressed="${S.periode === k}">${n}</button>`).join("")}</div><div>${vent}</div>`;
+      const p = S.periode, x = await api(`${P}/report?kind=${p}`); if (her() && p === S.periode) ud.lastElementChild.innerHTML = rapportHtml(x);
+    } else {
+      const x = await api(`${P}/skills`); if (!her()) return; S.skills = x.skills;
+      ud.innerHTML = S.ret ? retHtml(S.ret, x) : `<form id="stLaer" class="st-laer"><label for="stW"><b>Lær Jarvis noget</b></label><textarea id="stW" rows="3" maxlength="3000" placeholder="Fx: Hver gang jeg får en regning fra Norlys på mail, så find beløb og frist, og læg den i Regninger"></textarea><button class="btn sm" type="submit">Lav et udkast</button></form><div id="stUdkast"></div>
+        ${x.skills.length ? `<div class="st-l">${x.skills.map(faerdighedHtml).join("")}</div>` : `<p class="st-tom">Du har ikke lært Jarvis noget endnu. Beskriv en ting, du gør igen og igen.</p>`}`;
+    }
+  } catch (e) { if (her()) { ud.innerHTML = `<p class="st-tom">${esc(fejl(e))}</p><button class="btn sub sm" type="button" data-igen>Prøv igen</button>`; naar(false); } }
+}
+const naar = (nu) => { const t = S.root?.querySelector("#stNaar"); if (t) t.textContent = nu ? "Gennemgår mail, kalender og resten …" : S.o?.at ? `Sidst gennemgået ${tid(S.o.at)}` : ""; };
+/** Ret en færdighed som almindelig tekst: et trin pr. linje. Værktøjerne vælges på en liste, så intet andet kan bruges. */
+function retHtml(s, x) {
+  const d = s.definition;
+  return `<form id="stRet" class="st-laer"><label>Navn<input name="navn" maxlength="80" value="${esc(s.navn)}" required/></label><label>Hvad gør den<input name="beskrivelse" maxlength="300" value="${esc(s.beskrivelse)}"/></label>
+    <label>Trin, ét pr. linje<textarea name="trin" rows="6">${esc(d.trin.join("\n"))}</textarea></label>
+    <details><summary>Værktøjer, den må bruge (${d.vaerktoejer.length})</summary><div class="st-vt">${Object.entries(x.tools).map(([k, v]) => `<label class="st-check"><input type="checkbox" name="vt" value="${esc(k)}"${d.vaerktoejer.includes(k) ? " checked" : ""}/> ${esc(k)}<small>${esc(v.text)}${v.risk > 1 ? " Kræver dit ja hver gang." : ""}</small></label>`).join("")}</div></details>
+    <div class="st-a"><button class="btn sm" type="submit">Gem som ny version</button><button class="btn sub sm" type="button" data-fortryd>Fortryd</button></div><p class="st-n">En ny version skal prøves, før den kan slås til. Den gamle bliver gemt.</p></form>`;
+}
+
+export function renderStab(mount, { go }) {
+  S.root = mount; S.go = go;
+  if (!isConnected()) { mount.innerHTML = `<div class="st-side"><h2>Stabschef</h2><p class="st-tom">Log ind, så Jarvis kan gennemgå din mail, kalender og økonomi.</p><button class="btn" type="button" data-stab="aabn" data-go="account">Log ind</button></div>`; return; }
+  mount.innerHTML = `<div class="st-side"><div class="st-hoved"><div><h2>Stabschef</h2><p id="stNaar" class="muted" aria-live="polite"></p></div><button class="btn sub sm" type="button" id="stNy">Gennemgå nu</button></div>
+    <div class="segment" id="stF" role="group" aria-label="Vis">${FANER.map(([id, n]) => `<button type="button" data-f="${id}">${n}</button>`).join("")}</div><div id="stUd"></div></div>`;
+  const side = mount.querySelector(".st-side");
+  mount.querySelector("#stNy").onclick = () => { S.fane = "overblik"; tegn({ ny: true }); };
+  side.addEventListener("click", (e) => {
+    const f = e.target.closest("[data-f]"); if (f && f.closest("#stF")) { S.fane = f.dataset.f; S.ret = null; f.scrollIntoView({ inline: "center", block: "nearest" }); return tegn(); }
+    const p = e.target.closest("[data-p]"); if (p) { S.periode = p.dataset.p; return tegn(); }
+    if (e.target.closest("[data-igen]")) return tegn(); if (e.target.closest("[data-fortryd]")) { S.ret = null; tegn(); }
+  });
+  side.addEventListener("submit", async (e) => {
+    e.preventDefault(); const F = e.target, b = F.querySelector("[type=submit]");
+    if (F.id === "stSoeg") { S.q = F.q.value.trim(); if (S.q) tegn(); return; }
+    b.disabled = true;
+    try {
+      if (F.id === "stLaer") { const t = F.querySelector("textarea").value.trim(); if (t.length < 8) return toast("Beskriv det med en hel sætning"); const u = side.querySelector("#stUdkast"); u.innerHTML = `<p class="st-tom" role="status">Laver et udkast …</p>`; try { u.innerHTML = udkastHtml(await post("/skills/draft", { text: t })); } catch (x) { u.innerHTML = `<p class="st-tom">${esc(fejl(x))}</p>`; } }
+      if (F.id === "stRet") { const d = S.ret.definition, vt = [...F.querySelectorAll("[name=vt]:checked")].map((x) => x.value);
+        await api(`${P}/skills/${S.ret.id}`, { method: "PUT", body: { navn: F.navn.value, beskrivelse: F.beskrivelse.value, definition: { ...d, trin: F.trin.value.split("\n").map((x) => x.trim()).filter(Boolean), vaerktoejer: vt, kontrol: d.kontrol.filter((k) => k.type !== "vaerktoej" || vt.includes(k.vaerdi)) } } });
+        S.ret = null; toast("Gemt"); await tegn(); }
+    } catch (x) { toast(fejl(x)); } finally { b.disabled = false; }
+  });
+  side.addEventListener("change", async (e) => {
+    const t = e.target;
+    try {
+      if (t.name === "stLv") { await api(`${P}/settings`, { method: "PUT", body: { level: +t.value } }); return toast("Gemt"); }
+      if (["stQ", "stFra", "stTil"].includes(t.id)) { const v = (i) => side.querySelector(i); if (!v("#stFra").value || !v("#stTil").value) return; await api(`${P}/settings`, { method: "PUT", body: { quiet: { on: v("#stQ").checked, from: v("#stFra").value, to: v("#stTil").value } } }); return toast("Gemt"); }
+      if (t.matches("[data-stab-auto]")) { await api(`${P}/skills/${+t.closest("[data-sid]").dataset.sid}`, { method: "PATCH", body: { auto: t.checked } }); toast(t.checked ? "Den kører nu selv" : "Den spørger først"); }
+    } catch (x) { toast(fejl(x)); tegn(); }
+  });
+  tegn();
+}

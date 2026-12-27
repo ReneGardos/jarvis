@@ -1,0 +1,32 @@
+# Personlig intelligens
+
+Laget ligger i `backend/app/personal/`. Det samler data, der allerede findes, og opretter ikke nye kopier af dem.
+
+```
+opgaver, regninger, firma, ansøgninger (sync_docs)   mail og kalender (hub.py)   minder   agent-opgaver   bank
+                                   └──────────── service.load ────────────┘
+                                                      │
+                context.py (hvad hænger sammen)  →  insights.py (hvad betyder det)  →  attention.py (er det nyt)
+                                                      │
+                             recommendations (tabel)  →  siden Stabschef, chatten, morgenbriefen, notifikationer
+```
+
+Kun `service.py` bruger database og net. Resten er rene funktioner, som kan prøves alene. **AI bruges kun to steder:** når en agent udfører noget, brugeren har sagt ja til, og når en beskrivelse skal gøres til en færdighed. En gennemgang koster derfor ingen tokens.
+
+## API (`/api/personal`, kræver login og adgang til Agenter)
+
+| Kald | Hvad |
+|---|---|
+| `GET /overview` | Åbne anbefalinger, igangværende og færdige opgaver, niveau, stilletid |
+| `POST /refresh?force=` | Gennemgå nu. Højst hvert 3. minut uden `force` |
+| `GET /recommendations?status=` | `open`, `snoozed`, `accepted`, `rejected`, `done`, `resolved`, `all` |
+| `POST /recommendations/{id}` | `{what: accept, reject, snooze, done, open, days, note, agent}` |
+| `GET /context?q=&node=` | Alt, der hænger sammen med en ting |
+| `POST /context/unlink` | `{link, undo}`: de to hører ikke sammen |
+| `GET /finance`, `GET /report?kind=dag\|uge\|maaned` | Økonomi og rapporter |
+| `PUT /settings` | `{level: 0, 1 eller 2, quiet: {on, from, to}}` |
+| `GET, POST /skills`, `POST /skills/draft`, `GET, PUT, PATCH, DELETE /skills/{id}`, `POST /skills/{id}/run` | Færdigheder |
+
+## Tabeller (migration 0028)
+
+`recommendations`, `assistant_skills`, `assistant_skill_versions`, `skill_executions`. Kun tilføjelser. Specifikationen foreslog flere tabeller. De er udeladt, fordi grafen, tidslinjen og rapporterne beregnes af de data, der findes.

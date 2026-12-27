@@ -138,6 +138,17 @@ def test_finance_overview_separates_private_and_business_and_says_what_is_missin
     assert "forudsigelse" in F.as_text(o)
 
 
+def test_bank_gives_balance_fixed_payments_and_unusual_spending():
+    tx = [{"dato": f"2026-{m:02}-01", "beloeb": -89, "valuta": "DKK", "modpart": "Netflix"} for m in (9, 10, 11, 12)] + [{"dato": f"2026-11-{d:02}", "beloeb": -120, "valuta": "DKK", "modpart": f"Butik {d}"} for d in range(1, 25)]
+    tx += [{"dato": "2026-12-01", "beloeb": 25000, "valuta": "DKK", "modpart": "Løn"}, {"dato": "2026-12-12", "beloeb": -7000, "valuta": "DKK", "modpart": "Ukendt Shop"}, {"dato": "2026-12-12", "beloeb": -9999, "valuta": "EUR", "modpart": "Rejse"}]
+    b = F.from_bank([{"konto": "Løn", "saldo": "18000.50", "valuta": "DKK"}, {"konto": "Euro", "saldo": "10", "valuta": "EUR"}], tx, TODAY)
+    assert b["saldo"] == 18000.5 and b["ind"] == 25000 and b["ud"] == 7089 and [s["kreditor"] for s in b["faste"]] == ["Netflix"]
+    assert [x["hvem"] for x in b["usaedvanlige"]] == ["Ukendt Shop"]
+    o = F.overview({"bills": [{"id": "x", "kreditor": "SKAT", "beloeb": 1000.5, "forfald": "2026-12-20", "status": "ubetalt"}]}, TODAY, b)
+    assert o["bank"]["efter_regninger"] == 17000 and o["mangler"] == [] and "Saldo: 18.000 kr." in F.as_text(o)
+    assert "svarede ikke" in F.overview({}, TODAY, None, "banken svarede ikke lige nu.")["mangler"][0]
+
+
 def test_business_and_career():
     d = docs(ansog=[{"id": "a", "titel": "Driftsleder", "virksomhed": "ISS", "status": "kraever", "frist": "2026-12-16", "grund": "Formular"}, {"id": "b", "titel": "Gammel", "status": "kraever", "frist": "2026-12-01"}])
     d["business.jobs"] += [{"id": f"h{m}", "kunde": "k2", "dato": f"2026-0{m}-01", "status": "udført"} for m in (6, 7, 8)]

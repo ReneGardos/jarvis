@@ -1,6 +1,6 @@
 """Privatøkonomi og firma hver for sig, regnet på det, der er registreret. Rene funktioner, intet gættes.
 
-Privat = Regninger i appen. Firma = fakturaer og udgifter i Firma. Uden en bankforbindelse kendes saldo og løn ikke, og det
+Privat = Regninger i appen og bankkontoen, hvis den er forbundet. Firma = fakturaer og udgifter i Firma. Det, der ikke kendes,
 siges i `mangler` i stedet for at blive udeladt i stilhed."""
 from __future__ import annotations
 
@@ -82,7 +82,23 @@ def duplicates(bills: list[dict]) -> list[tuple[dict, dict]]:
     return out
 
 
-def overview(docs: dict, today: date) -> dict:
+def from_bank(accounts: list[dict], rows: list[dict], today: date) -> dict:
+    """Saldo, ind og ud denne måned, faste betalinger og usædvanlige udgifter fra bankens posteringer (kun kroner)."""
+    dkk = [r for r in rows if str(r.get("valuta") or "DKK") == "DKK" and day(r.get("dato"))]
+    out = [r for r in dkk if num(r.get("beloeb")) < 0]
+    who = lambda r: str(r.get("modpart") or r.get("tekst") or "").strip()  # noqa: E731
+    month = [r for r in dkk if day(r["dato"]).isoformat()[:7] == today.isoformat()[:7]]
+    fixed = recurring([{"id": n, "kreditor": who(r), "beloeb": -num(r["beloeb"]), "forfald": r["dato"]} for n, r in enumerate(out)])
+    known, normal = {s["key"] for s in fixed}, median([-num(r["beloeb"]) for r in out]) if out else 0
+    seen = {name_key(who(r)) for r in out if (today - day(r["dato"])).days > 14}
+    odd = [{"hvem": who(r) or "Ukendt", "beloeb": -num(r["beloeb"]), "dato": r["dato"]} for r in out
+           if (today - day(r["dato"])).days <= 14 and -num(r["beloeb"]) >= max(1000, 4 * normal) and name_key(who(r)) not in known | seen] if len(out) >= 20 else []
+    konti = [{"konto": a.get("konto"), "saldo": num(a.get("saldo")), "valuta": a.get("valuta") or "DKK", "dato": a.get("dato")} for a in accounts]
+    return {"konti": konti, "saldo": round(sum(k["saldo"] for k in konti if k["valuta"] == "DKK"), 2), "ind": round(sum(num(r["beloeb"]) for r in month if num(r["beloeb"]) > 0), 2),
+            "ud": round(-sum(num(r["beloeb"]) for r in month if num(r["beloeb"]) < 0), 2), "faste": fixed, "usaedvanlige": odd[:5]}
+
+
+def overview(docs: dict, today: date, bank: dict | None = None, bank_error: str = "") -> dict:
     bills = [b for b in docs.get("bills") or [] if isinstance(b, dict)]
     open_ = sorted((b for b in bills if b.get("status") != "betalt" and day(b.get("forfald"))), key=lambda b: b["forfald"])
     row = lambda b: {"id": b.get("id"), "kreditor": b.get("kreditor"), "beloeb": num(b.get("beloeb")), "forfald": b.get("forfald")}  # noqa: E731
@@ -104,7 +120,12 @@ def overview(docs: dict, today: date) -> dict:
                       "maaneden": {"i_alt": round(sum(num(b.get("beloeb")) for b in bills if (d := day(b.get("forfald"))) and d.isoformat()[:7] == today.isoformat()[:7]), 2),
                                    "betalt": round(sum(num(b.get("beloeb")) for b in bills if b.get("status") == "betalt" and (d := day(b.get("forfald"))) and d.isoformat()[:7] == today.isoformat()[:7]), 2)}},
            "prognose": forecast,
-           "mangler": ["Saldo, løn og kortkøb: der er ingen bank forbundet, så Jarvis kender dem ikke."]}
+           "mangler": []}
+    if bank:
+        due = sum(b["beloeb"] for b in out["privat"]["forfaldne"] + out["privat"]["naeste_30_dage"])
+        out["bank"] = {**bank, "efter_regninger": round(bank["saldo"] - due, 2)}
+    else:
+        out["mangler"].append(f"Saldo, løn og kortkøb: {bank_error}" if bank_error else "Saldo, løn og kortkøb: der er ingen bank forbundet, så Jarvis kender dem ikke.")
     if inv or exp:
         out["firma"] = {"faktureret": round(sum(invoice_total(i) for i in inv if i.get("status") != "kladde" and this(i)), 2),
                         "tilgode": round(sum(invoice_total(i) for i in inv if i.get("status") == "sendt"), 2),
@@ -128,6 +149,10 @@ def as_text(o: dict) -> str:
              f"Faste betalinger: {len(p['faste'])}, cirka {kr(p['faste_pr_maaned'])} om måneden"]
     lines += [f"- {s['kreditor']}: {kr(s['beloeb'])} hver {s['hver']}, næste cirka {s['naeste']} (forudsigelse)" for s in p["faste"][:12]]
     lines += [f"{f['maaned']}: {kr(f['registreret'])} registreret, {kr(f['forventet'])} forventet (forudsigelse)" for f in o["prognose"]]
+    if o.get("bank"):
+        b = o["bank"]
+        lines += [f"Saldo: {kr(b['saldo'])}. Efter kendte regninger de næste 30 dage: {kr(b['efter_regninger'])}", f"Denne måned: ind {kr(b['ind'])}, ud {kr(b['ud'])}"]
+        lines += [f"- Fast i banken: {s['kreditor']}, {kr(s['beloeb'])} hver {s['hver']}" for s in b["faste"][:12]] + [f"- Usædvanlig udgift: {x['hvem']}, {kr(x['beloeb'])} den {x['dato']}" for x in b["usaedvanlige"]]
     if o.get("firma"):
         f = o["firma"]
         lines.append(f"Firma denne måned: faktureret {kr(f['faktureret'])} inkl. moms, tilgode {kr(f['tilgode'])}, udgifter {kr(f['udgifter'])}")
