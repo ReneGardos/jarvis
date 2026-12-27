@@ -1,6 +1,6 @@
 # Changelog
 
-## App v475 – Jarvis Labs: en hel ingeniørafdeling bag hver ting
+## App v476 – Jarvis Labs: en hel ingeniørafdeling bag hver ting
 - **Overingeniøren** gennemgår alt, Jarvis selv finder på: krav, svageste steder, kritik og fremstilling. Han vælger lasttilfældene, og Labs regner bøjning, udknækning, aksler, bolte, tryk, lejer og vælt med kendte formler. Et mål, der ikke findes på delen i modellen, afvises.
 - **Holder den ikke, bliver den forstærket** og regnet igen, før du får den. Du kan se, hvad der blev rettet.
 - **Flere løsninger:** Jarvis overvejer to-tre måder at løse opgaven på og forklarer sit valg.
@@ -20,6 +20,14 @@
 - **Find mål, der holder / Gør den lettere:** koden finder selv de mindste standardmål, der klarer prøverne. Ingen AI og ingen gæt.
 - **Det valgte Jarvis for dig:** han bygger med det samme og viser bagefter de vigtigste valg. Tryk på et andet svar, så retter han modellen.
 - **Jarvis lærer:** skriv "husk, at …" i chatten, så følger han det altid. Han lægger mærke til materialer og dele, du retter to gange, og husker de fejl, han selv har rettet. Se og slet det hele i biblioteket. Det følger med til dine andre enheder.
+
+## App v474 – Tegning: færdige rum indvendigt, og taget er tæt på vinkelhuse
+- **Rettet:** på huse med to gavle på samme linje kom der tagrender op ad gavlen og nedløb midt på muren. En tagfod er nu altid vandret.
+- **Rettet:** tagstenene skæres til i skotrender, ved grater og på skæve gavle. Før var der sorte huller.
+- **Væggene passer sammen:** alle rum har færdige vægge, også på ydervæggenes inderside, som før var rå grå. Uden tag ses væggene med én samlet overkant uden synlige lag.
+- **Loft:** hvidt loft med lister, og spots i køkken, bad, bryggers, entré og gang (pynt – står ikke på tegningerne).
+- **Gulve:** trægulve har årer, knaster og forskel fra bræt til bræt. Øvre etager får deres egne gulve og vægge.
+- **Lys:** dagslyset kommer ind ad vinduerne, og der er bløde skygger i hjørner, under møbler og under tagudhæng.
 
 ## v473 – 3D-værksted: modellerne lever
 
