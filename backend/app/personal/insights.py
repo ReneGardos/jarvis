@@ -279,10 +279,41 @@ def own_work(docs: dict, jobs: list[dict], approvals: list[dict], now: datetime,
     return out
 
 
-def all_insights(docs: dict, *, mails=(), events=(), me=(), jobs=(), approvals=(), graph: C.Graph, now: datetime, timezone_name: str = "Europe/Copenhagen", frist: int = 8) -> list[dict]:
+# ------------------------------------------------------------------ dokumenter og hjem
+def documents(found: list[dict]) -> list[dict]:
+    """found = deadlines.upcoming(...)"""
+    out = []
+    for x in found:
+        d = date.fromisoformat(x["date"])
+        out.append(rec("dokument_frist", f"{x['doc_id']}:{x['kind']}:{x['date']}", f"{x['label']} {dk(d)}: {x['doc']}", area=DUTY, nature=INFERRED if x["inferred"] else FACT, source="dokumenter", untrusted=True,
+                       priority=URGENT if x["days"] <= 3 else IMPORTANT if x["days"] <= 14 else LOW, found=("Jeg har regnet datoen ud af varslet og udløbsdatoen i dokumentet." if x["inferred"] else f"Datoen står i dokumentet {x['doc']}."),
+                       why={"opsigelse": "Efter den dag er du bundet videre.", "udloeb": "Aftalen eller dokumentet gælder ikke længere bagefter.", "fornyelse": "Den fortsætter af sig selv, hvis du ikke gør noget."}.get(x["kind"], "En frist, der bliver overskredet, kan koste penge."),
+                       advice="Læs stedet i dokumentet, før du handler. Jeg er ikke advokat.", benefit="Du bestemmer selv, om det skal fortsætte.", evidence=[ev(f"“{x['quote']}”", x["doc"], f"dokument:{x['doc_id']}", C.EXTERNAL)],
+                       action=go("docs", "Åbn dokumenter"), stamp=f"{x['date']}|{x['days'] <= 3}|{x['days'] <= 14}"))
+    return out
+
+
+def home(docs: dict, today: date) -> list[dict]:
+    """Faste pligter i hjemmet og rejser, der nærmer sig, med noget, der mangler på listen."""
+    out, rows = [], [x for x in docs.get("hjem") or [] if isinstance(x, dict)]
+    for x in rows:
+        if x.get("type") == "fast" and F.day(x.get("sidst")) and int(F.num(x.get("dage"))) > 0:
+            nxt = F.day(x["sidst"]) + timedelta(days=int(F.num(x["dage"])))
+            if nxt <= today:
+                out.append(rec("hjem_fast", str(x.get("id")), f"Tid til: {x.get('navn')}", area=DUTY, priority=LOW, source="app", found=f"Sidst gjort {dk(F.day(x['sidst']))}. Det skal gøres hver {int(F.num(x['dage']))}. dag.",
+                               why="Du har selv sat det op.", advice="Gør det, og sæt hak ved det under Hjem.", benefit="Det bliver ikke glemt.", evidence=[ev(str(x.get("navn")), "Hjem", f"hjem:{x.get('id')}", C.USER)], action=go("stab", "Åbn Hjem"), stamp=str(x["sidst"])))
+        if x.get("type") == "rejse" and (d := F.day(x.get("fra"))) and 0 <= (d - today).days <= 7:
+            left = [str(p.get("navn")) for p in x.get("liste") or [] if isinstance(p, dict) and not p.get("done")]
+            if left:
+                out.append(rec("rejse_mangler", str(x.get("id")), f"{x.get('navn')}: {plural(len(left), 'ting', 'ting')} mangler", area=DUTY, priority=URGENT if (d - today).days <= 1 else IMPORTANT, source="app", found=f"Du rejser {dk(d)}. Mangler: {', '.join(left[:6])}.",
+                               why="Noget, der er glemt, er svært at ordne undervejs.", advice="Gå listen igennem.", benefit="En rolig afrejse.", evidence=[ev(n, "Hjem", f"hjem:{x.get('id')}", C.USER) for n in left[:6]], action=go("stab", "Åbn listen"), stamp=f"{x['fra']}|{len(left)}|{(d - today).days <= 1}"))
+    return out
+
+
+def all_insights(docs: dict, *, mails=(), events=(), me=(), jobs=(), approvals=(), deadlines=(), graph: C.Graph, now: datetime, timezone_name: str = "Europe/Copenhagen", frist: int = 8) -> list[dict]:
     tz = ZoneInfo(timezone_name)
     today = now.astimezone(tz).date()
-    found = [*unanswered(mails, {C.addr(x) for x in me}, graph, now, tz), *calendar(events, graph, now, tz), *money(docs, today), *business(docs, today, frist),
+    found = [*unanswered(mails, {C.addr(x) for x in me}, graph, now, tz), *calendar(events, graph, now, tz), *money(docs, today), *business(docs, today, frist), *documents(list(deadlines)), *home(docs, today),
              *own_work(docs, list(jobs), list(approvals), now, tz)]
     uniq = {r["key"]: r for r in found}
     return sorted(uniq.values(), key=lambda r: (RANK[r["priority"]], r["kind"]))

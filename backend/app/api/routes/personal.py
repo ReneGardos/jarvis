@@ -50,6 +50,35 @@ async def recommendations(status: Literal["open", "snoozed", "accepted", "reject
     return {"items": await P.listing(db, status)}
 
 
+class BatchIn(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=8)
+
+
+@router.post("/prepare", summary="Gør flere anbefalinger klar med ét ja. Laver kun udkast og undersøgelser")
+async def prepare(body: BatchIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    return await _safe(P.decide_many(db, user.id, body.ids))
+
+
+@router.get("/plan", summary="Forslag til dagen eller ugen: opgaverne lagt i kalenderens huller. Gemmer ikke noget")
+async def plan(days: int = 1, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    return await P.day_plan(db, user.id, max(1, min(days, 7)))
+
+
+class BlockIn(BaseModel):
+    title: str = Field(min_length=1, max_length=160)
+    start: str = Field(max_length=40)
+    end: str = Field(max_length=40)
+
+
+class CommitIn(BaseModel):
+    blocks: list[BlockIn] = Field(min_length=1, max_length=20)
+
+
+@router.post("/plan/commit", summary="Læg de valgte blokke i kalenderen. Flytter aldrig noget, der står der")
+async def commit_plan(body: CommitIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    return await _safe(P.commit_plan(db, user.id, [b.model_dump() for b in body.blocks]))
+
+
 class DecideIn(BaseModel):
     what: Literal["accept", "reject", "snooze", "done", "open"]
     days: int = Field(1, ge=1, le=60)
@@ -98,7 +127,19 @@ class QuietIn(BaseModel):
     to: str = Field("06:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
+CLOCK = r"^([01]\d|2[0-3]):[0-5]\d$"
+
+
+class HoursIn(BaseModel):
+    from_: str = Field("08:00", alias="from", pattern=CLOCK)
+    to: str = Field("17:00", pattern=CLOCK)
+    weekend: bool = False
+
+
 class SettingsIn(BaseModel):
+    hours: HoursIn | None = None
+    budget: dict[str, float] | None = Field(None, max_length=30)
+    learn_reset: bool = False
     level: Literal[0, 1, 2] | None = None
     quiet: QuietIn | None = None
 
@@ -110,11 +151,19 @@ async def put_settings(body: SettingsIn, user: User = Depends(current_user), db:
         kv["level"] = body.level
     if body.quiet is not None:
         kv["quiet"] = {"on": body.quiet.on, "from": body.quiet.from_, "to": body.quiet.to}
+    if body.hours is not None:
+        if body.hours.from_ >= body.hours.to:
+            raise HTTPException(400, "Dagen skal slutte, efter den begynder")
+        kv["hours"] = {"from": body.hours.from_, "to": body.hours.to, "weekend": body.hours.weekend}
+    if body.budget is not None:
+        kv["budget"] = P.B.clean_limits(body.budget)
+    if body.learn_reset:
+        kv.update(learn_from=P._now().isoformat(), hidden=[])
     if not kv:
         raise HTTPException(400, "Intet at gemme")
     st = await P.patch_settings(db, user.id, **kv)
     await audit(db, "user", "personal.settings", details=kv)
-    return {"level": st["level"], "quiet": st["quiet"]}
+    return {"level": st["level"], "quiet": st["quiet"], "hours": st["hours"], "budget": st["budget"]}
 
 
 # ---------------- Færdigheder ----------------

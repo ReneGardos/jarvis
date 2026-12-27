@@ -22,6 +22,9 @@ Niveauet gælder det, Stabschefen sætter i gang. Agenterne i firmaet har stadig
 - **Andre brugeres data:** de fire tabeller arver `Owned`. Prøvet over HTTP.
 - **To tryk eller to samtidige gennemgange:** rækken låses, og databasen har unikke nøgler.
 
+- **Ét ja til flere ting:** gælder kun forberedelser. Hver opgave får sine egne grænser, og alt, der skal sendes, kræver stadig sit eget ja.
+- **Planen i kalenderen:** skrives kun efter et tryk, aldrig oven i en aftale, og to tryk giver ikke dubletter.
+
 ## Kendte svagheder
 
 - Beskeder på telefonen kan vise et mailemne eller en aftales titel på låseskærmen.

@@ -98,7 +98,7 @@ def from_bank(accounts: list[dict], rows: list[dict], today: date) -> dict:
             "ud": round(-sum(num(r["beloeb"]) for r in month if num(r["beloeb"]) < 0), 2), "faste": fixed, "usaedvanlige": odd[:5]}
 
 
-def overview(docs: dict, today: date, bank: dict | None = None, bank_error: str = "") -> dict:
+def overview(docs: dict, today: date, bank: dict | None = None, bank_error: str = "", spend: list[dict] | None = None) -> dict:
     bills = [b for b in docs.get("bills") or [] if isinstance(b, dict)]
     open_ = sorted((b for b in bills if b.get("status") != "betalt" and day(b.get("forfald"))), key=lambda b: b["forfald"])
     row = lambda b: {"id": b.get("id"), "kreditor": b.get("kreditor"), "beloeb": num(b.get("beloeb")), "forfald": b.get("forfald")}  # noqa: E731
@@ -126,6 +126,8 @@ def overview(docs: dict, today: date, bank: dict | None = None, bank_error: str 
         out["bank"] = {**bank, "efter_regninger": round(bank["saldo"] - due, 2)}
     else:
         out["mangler"].append(f"Saldo, løn og kortkøb: {bank_error}" if bank_error else "Saldo, løn og kortkøb: der er ingen bank forbundet, så Jarvis kender dem ikke.")
+    if spend is not None:
+        out["kategorier"] = spend
     if inv or exp:
         out["firma"] = {"faktureret": round(sum(invoice_total(i) for i in inv if i.get("status") != "kladde" and this(i)), 2),
                         "tilgode": round(sum(invoice_total(i) for i in inv if i.get("status") == "sendt"), 2),
@@ -156,4 +158,5 @@ def as_text(o: dict) -> str:
     if o.get("firma"):
         f = o["firma"]
         lines.append(f"Firma denne måned: faktureret {kr(f['faktureret'])} inkl. moms, tilgode {kr(f['tilgode'])}, udgifter {kr(f['udgifter'])}")
+    lines += [f"{c['navn']}: {kr(c['brugt'])} brugt" + (f" af {kr(c['graense'])}" if c["graense"] else "") for c in o.get("kategorier") or []]
     return "\n".join([*lines, *[f"Mangler: {m}" for m in o["mangler"]]])

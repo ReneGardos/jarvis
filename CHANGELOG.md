@@ -1,12 +1,32 @@
 # Changelog
 
-## App v481 – Stabschefen (JARVIS 4.0, første del)
+## App v482 – Stabschefen (JARVIS 4.0)
+- **Plan:** Jarvis lægger dine opgaver i kalenderens huller, med tid til transport, frokost og pauser. Se dagen eller ugen, vælg hvad der skal med, og læg det i kalenderen med ét tryk. Aftaler, der står der, bliver aldrig flyttet.
+- **Gør det hele klar:** ét ja til alle de udkast og undersøgelser, Jarvis foreslår. Intet bliver sendt.
+- **Et større mål:** skriv, hvad du vil opnå. Jarvis deler det op, fordeler det til agenterne og viser, hvor langt han er.
+- **Lærer af dine svar:** det, du bliver ved med at sige nej tak til, kommer længere ned og forsvinder til sidst. Det, der haster, bliver ikke skjult.
+- **Frister fra dokumenter:** udløb, opsigelse, fornyelse og betaling, med citatet fra dokumentet.
+- **Budget:** forbrug efter kategori og en grænse for hver.
+- **Hjem:** indkøbsliste, faste pligter og rejser med pakkeliste. Skriv "sæt mælk og brød på indkøbslisten".
+- **På forsiden:** det vigtigste fra Stabschefen er med i Din dag.
 - **Anbefalinger med begrundelse:** Jarvis gennemgår mail, kalender, regninger, firma, ansøgninger og agenternes arbejde og finder det, du bør se på: ubesvarede mails, aftaler på samme tid, regninger, der er kommet to gange, faste betalinger, der er steget, kunder, der er blevet stille. Hver ting siger hvorfor, hvor han ved det fra, og om det er et faktum, noget han har sluttet sig til, eller en forudsigelse. Du svarer med gør det, senere, klaret eller nej tak.
 - **Slå op:** se alt, der hænger sammen med en person, et firma eller en sag, med kilde på hver ting. Hører to ting ikke sammen, så sig det én gang.
 - **Økonomi og rapporter:** forfaldne, kommende og faste betalinger, og dags-, uge- og månedsrapport.
 - **Færdigheder:** beskriv noget, du gør igen og igen. Jarvis laver trinene, du prøver den, og først derefter kan den slås til. Den må kun bruge de værktøjer, der står på dens liste.
 - **Regler:** vælg, hvor meget Jarvis må selv, og hvornår han skal vente med beskeder. Sletning kræver altid dit ja, og Jarvis kan hverken betale eller røre sikkerheden.
 - **I chatten uden ventetid på AI:** "organisér min dag", "hvad har jeg glemt", "hvem mangler jeg at svare", "gennemgå min økonomi", "hvad skal jeg nå denne uge".
+
+## App v481 – Projekter: Jarvis læser filerne og finder det vigtige
+- **Beløb og frister fra filerne:** læg et tilbud, en regning eller en aftale i projektet, så foreslår Jarvis prisen til budgettet og fristen som opgave. Du trykker for at tilføje, og det kan fortrydes.
+- **Kontakter:** telefonnumre og mails fra filerne samles ét sted, klar til at ringe op eller skrive til.
+- **Overblik:** ét tryk, eller "hvad er status på projektet", viser hvor projektet står, hvad der mangler, og de næste skridt. Hvert skridt kan blive til en opgave.
+- **Se filen med det samme:** PDF og billeder vises inde i projektet. Bladr mellem filerne, og zoom ved at trykke. Fra en søgning er ordet markeret.
+- **Egen rækkefølge:** træk en ting op eller ned mellem de andre. Alle i projektet ser den samme rækkefølge.
+- **Sammenlign tilbud:** vælg to til fire filer, og få pris, indhold, tid og forbehold side om side. Kan gemmes i projektet. Også med ord: "sammenlign tilbuddene i projektet".
+- **Tidslinje:** alle frister og ubetalte regninger på én linje.
+- **Opgaver til hinanden:** giv en opgave en frist og en person, også med ord: "giv opgaven ring til kommunen til Lars". Han får besked på projektsiden.
+- **Kommentarer** på filer, tegninger og opgaver, så alle i projektet kan skrive om den samme ting.
+- **Telefon:** en linje øverst hopper direkte til indhold, opgaver, budget, samtaler og noter.
 
 ## App v480 – Universer: holografiske arbejdsflader til alt – Jura, tjek og penge, Beregnere, alle områder og dine egne
 - **Universer øverst i Mere:** Hjælp og tjek og Investering er samlet i *Jura, tjek og penge*, og alle beregnere i *Beregnere*. Hvert område i Mere har også **◎ Univers**, så det kan åbnes som en arbejdsflade.

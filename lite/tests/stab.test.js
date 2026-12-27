@@ -7,18 +7,23 @@ import { ACTIONS, controlHelpFor, describe, groupOfTool, isAuto, parseControl } 
 import { vilForretning } from "../biz-vil.js";
 import { parse } from "../commands.js";
 import { koerStab } from "../stab-ui.js";
+import { planHtml, planTekst } from "../stab.js";
+import { HJEM_NYT, hjemHtml, laegPaa, naeste } from "../hjem.js";
+import { buildDay } from "../day.js";
+import { state } from "../core.js";
 
 const rec = (x = {}) => ({ id: 7, title: "Anna venter på svar", found: "Mailen kom for 4 dage siden.", why: "Hun er kunde.", advice: "Jeg skriver et udkast.", benefit: "Ingen venter.", priority: "important", nature: "fact", source: "mail", area: "pligt", approval: true,
   evidence: [{ label: "Mail fra anna@x.dk", source: "Mail", certainty: "external" }], action: { type: "job", label: "Skriv et udkast" }, ...x });
 
 test("tydelige sætninger går til Stabschefen, resten går som før", () => {
-  for (const [t, tool] of [["Jarvis, organisér min dag.", "stab_overblik"], ["organiser mit liv", "stab_overblik"], ["Hvad har jeg glemt?", "stab_overblik"], ["Tjek om jeg har glemt at svare nogen", "stab_overblik"], ["Hvem mangler jeg at svare?", "stab_overblik"],
+  for (const [t, tool] of [["Jarvis, organisér min dag.", "stab_plan"], ["planlæg min uge", "stab_plan"], ["Sæt mælk og 2 brød på indkøbslisten", "stab_indkoeb"], ["vis indkøbslisten", "stab_indkoeb"], ["organiser mit liv", "stab_overblik"], ["Hvad har jeg glemt?", "stab_overblik"], ["Tjek om jeg har glemt at svare nogen", "stab_overblik"], ["Hvem mangler jeg at svare?", "stab_overblik"],
     ["Gennemgå min økonomi", "stab_oekonomi"], ["Find alle regninger, der forfalder denne måned", "stab_oekonomi"], ["Hvad skal jeg nå denne uge?", "stab_rapport"], ["lav en månedsrapport", "stab_rapport"], ["Vis alt om Nordic Kontor", "stab_slaaop"],
     ["Lær at læg alle regninger fra Norlys i Regninger", "stab_laer"], ["Hver gang jeg får en regning fra Norlys, så læg den i Regninger", "stab_laer"]]) assert.equal(v(t)?.tool, tool, t);
   for (const t of ["Hvad ved du om fotosyntese?", "Hvad skal jeg lave til aftensmad", "organiser mine billeder i mapper", "Skriv en mail til Anna", "Hvad er klokken", "lær mig fransk", "Gennemgå min forretningsplan", "", "hver gang", "Find en forretning, jeg kan starte for 10.000 kr"]) assert.equal(v(t), null, t);
   assert.equal(v("Hvem mangler jeg at svare?").kun, "mail");
   assert.equal(v("Vis alt om Nordic Kontor").q, "nordic kontor");
-  for (const t of ["Gennemgå min økonomi", "Hvad har jeg glemt?", "organisér min dag"]) { assert.equal(vilForretning(t), null, t); assert.equal(parse(t), null, t); }   // ingen anden genkender tager dem
+  assert.equal(v("Planlæg min uge").dage, 7); assert.equal(v("Skriv mælk og brød på indkøbslisten").tilfoej, "mælk og brød");
+  for (const t of ["Gennemgå min økonomi", "Hvad har jeg glemt?", "organisér min dag", "sæt mælk på indkøbslisten"]) { assert.equal(vilForretning(t), null, t); assert.equal(parse(t), null, t); }   // ingen anden genkender tager dem
   assert.deepEqual(parse("åbn stabschefen"), { type: "open", view: "stab" });
 });
 
@@ -78,4 +83,26 @@ test("chatværktøjerne kalder serveren og giver et kort med tekst til oplæsnin
 test("siden ligger i menuen og i offline-listen, og knapperne virker i gamle samtaler", () => {
   const f = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
   assert.match(f("index.html"), /data-tool="stab"/); assert.match(f("index.html"), /stab\.css/); assert.match(f("sw.js"), /"stab\.js", "stab-ui\.js", "stab\.css"/); assert.match(f("app.js"), /closest\?\.\("\[data-stab\]"\)/);
+});
+
+test("planen viser opgaver, der kan vælges fra, mellem aftaler, der står fast", () => {
+  const x = "<b onclick=x>", p = { blocks: [{ id: "t", title: x, start: "2026-12-28T09:00:00+01:00", end: "2026-12-28T09:45:00+01:00", why: "Frist i dag", guess: true, part: 1, parts: 2 }], events: [{ id: "e", title: "Tandlæge", start: "2026-12-28T08:00:00+01:00", end: "2026-12-28T08:30:00+01:00", location: "Odense" }],
+    unplaced: [{ title: "Regnskab", minutes: 60, why: "Frist i dag", late: true }], timeline: [{ kind: "Regning", title: "SKAT", date: "2026-12-30", time: "", go: "bills", sub: "" }], missing: [] };
+  const h = planHtml(p); assert.ok(h.indexOf("Tandlæge") < h.indexOf("data-blok") && h.includes("(1 af 2)") && h.includes("et skøn") && h.includes("Fristen ryger") && h.includes("SKAT") && !h.includes(x));
+  assert.equal((h.match(/data-blok/g) || []).length, 1); assert.ok(!planHtml(p, { kort: true }).includes("SKAT")); assert.match(planTekst(p), /ikke plads til 1 ting/); assert.match(planHtml({ blocks: [], events: [], unplaced: [] }), /ingen opgaver/);
+});
+
+test("hjem: indkøb uden gentagelser, faste pligter og rejser", async () => {
+  const l = []; assert.deepEqual(laegPaa(l, "mælk, 2 brød og smør"), ["Mælk", "2 brød", "Smør"]); assert.deepEqual(laegPaa(l, "MÆLK og ost"), ["Ost"]); l[0].done = true; assert.deepEqual(laegPaa(l, "mælk"), ["Mælk"]); assert.equal(l.length, 4);
+  const f = (o) => new Map(Object.entries(o)), now = new Date("2026-12-27T10:00");
+  assert.equal(HJEM_NYT.fast(l, f({ navn: "Filter", antal: "0", enhed: "30" })), false); assert.equal(HJEM_NYT.fast(l, f({ navn: "Filter", antal: "3", enhed: "30", sidst: "2026-09-01" })), true);
+  assert.equal(HJEM_NYT.rejse(l, f({ navn: "Rom", fra: "snart" })), false); assert.equal(HJEM_NYT.rejse(l, f({ navn: "<i>Rom", fra: "2027-01-02" })), true);
+  const p = l.find((x) => x.type === "fast"); assert.equal(p.dage, 90); assert.equal(naeste(p, now).dage, -27);
+  const h = hjemHtml(l, now); assert.ok(h.includes("Skulle være gjort") && h.includes("5 ting mangler") && !h.includes("<i>Rom"));
+  state.settings.hjem = []; const r = await koerStab({ tool: "stab_indkoeb", tilfoej: "kaffe" }, { api: null }); assert.ok(r.ok && r.html.includes("Kaffe") && /Skrevet på: Kaffe/.test(r.text)); assert.match((await koerStab({ tool: "stab_indkoeb" }, {})).text, /1 ting/);
+});
+
+test("forsiden får det vigtigste fra Stabschefen, men ikke det, den viser i forvejen", () => {
+  const r = (id, kind, priority) => ({ id, kind, priority, title: `T${id}`, advice: "Gør noget" }), d = buildDay({ settings: {}, business: {} }, new Date("2026-12-27T10:00"), { raad: [r(1, "aftale_konflikt", "urgent"), r(2, "regning_forfalden", "urgent"), r(3, "dokument_frist", "important"), r(4, "mail_ubesvaret", "low")] });
+  assert.deepEqual(d.nu.map((x) => x.title), ["T1", "T3"]); assert.equal(d.nu[0].act.go, "stab");
 });

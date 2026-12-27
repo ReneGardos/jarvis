@@ -8,7 +8,7 @@ import * as Pulse from "./pulse.js";
 import { freshStyles } from "./update.js";
 import { snack } from "./widget-ui.js";
 
-const S = { events: null, mails: null, approvals: null, at: 0, busy: null };
+const S = { events: null, mails: null, approvals: null, raad: null, at: 0, busy: null };
 /** Stemmen og chatten, sat af app.js: tap() starter eller fortsætter samtalen, live() er dens tilstand, send(tekst, { onToken }) spørger Jarvis. */
 export const Talk = { tap: null, live: null, stop: null, send: null };
 let typed = null;   // det seneste skrevne spørgsmål og svaret på det – overlever, at forsiden tegnes om
@@ -37,17 +37,18 @@ export async function askHere(text, { go } = {}) {
   mine.busy = false; show(svar); mine.pending = stripActions(svar || "").trim().length < String(svar || "").trim().length - 20; if (!mine.jarvis) mine.jarvis = "Jeg fik ikke noget svar. Prøv igen, eller åbn chatten."; paintCockpit();
 }
 const mem = () => (state.settings.dag ||= {});
-export const today = () => buildDay(state, new Date(), { events: S.events || [], mails: S.mails || [], approvals: S.approvals || [] });
+export const today = () => buildDay(state, new Date(), { events: S.events || [], mails: S.mails || [], approvals: S.approvals || [], raad: S.raad || [] });
 
 /** Kalender, mail og agenternes spørgsmål. Hentes højst hvert 3. minut; en kilde, der fejler, siges som "ikke med". */
 export function loadDay(force = false) {
-  if (!isConnected()) { S.events = S.mails = S.approvals = null; return Promise.resolve(false); }
+  if (!isConnected()) { S.events = S.mails = S.approvals = S.raad = null; return Promise.resolve(false); }
   if (S.busy) return S.busy;
   if (!force && Date.now() - S.at < 180e3) return Promise.resolve(false);
   const ask = (k, p) => p.then((v) => { S[k] = v; }, () => { S[k] = null; });
   return (S.busy = Promise.all([
     ask("events", api("/api/hub/agenda?days=4", { timeoutMs: 15000 }).then((r) => { if (!(r?.calendars || []).some((c) => !c.error) && !(r?.events || []).length) throw 0; return r.events || []; })),
     ask("mails", api("/api/hub/inbox", { timeoutMs: 15000 }).then((r) => { if (!(r?.accounts || []).some((a) => !a.error)) throw 0; return r.messages || []; })),
+    ask("raad", api("/api/personal/overview", { timeoutMs: 15000 }).then((r) => r?.recommendations || [])),
     ask("approvals", approvals.list().then((r) => (Array.isArray(r) ? r : r?.approvals || r?.items || []).filter((x) => !x.status || x.status === "pending"))),
   ]).then(() => { S.at = Date.now(); return true; }).finally(() => { S.busy = null; }));
 }

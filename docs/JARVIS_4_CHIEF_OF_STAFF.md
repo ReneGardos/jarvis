@@ -9,4 +9,4 @@ Stabschefen er den agent, der hedder `assistant` i koden. Den har fået et overb
 
 ## Sætninger, der ikke venter på AI (`lite/stab.js: vilStab`)
 
-"Organisér min dag", "hvad har jeg glemt", "hvem mangler jeg at svare", "gennemgå min økonomi", "find alle regninger, der forfalder denne måned", "hvad skal jeg nå denne uge", "vis alt om Nordic Kontor", "hver gang jeg får en regning fra Norlys, så …". Alt andet går til chatten som før, og AI'en kan selv vælge værktøjerne `stab_*`.
+"Planlæg min dag" eller "min uge", "sæt mælk på indkøbslisten", "organisér mit liv", "hvad har jeg glemt", "hvem mangler jeg at svare", "gennemgå min økonomi", "find alle regninger, der forfalder denne måned", "hvad skal jeg nå denne uge", "vis alt om Nordic Kontor", "hver gang jeg får en regning fra Norlys, så …". Alt andet går til chatten som før, og AI'en kan selv vælge værktøjerne `stab_*`.

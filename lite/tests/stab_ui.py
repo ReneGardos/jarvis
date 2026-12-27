@@ -22,7 +22,7 @@ class Server:
         self.vaek, self.level, self.skills = {}, 2, []
 
     def overview(self):
-        return {"recommendations": [r for r in self.recs if r["id"] not in self.vaek], "working": [{"id": 9, "goal": "Undersøg priser på vinduer", "status": "waiting_approval"}], "done": [{"id": 8, "goal": "Mødebrief til Holm", "status": "succeeded", "finished_at": "2026-12-27T08:00:00Z"}],
+        return {"recommendations": [r for r in self.recs if r["id"] not in self.vaek], "hours": {"from": "08:00", "to": "17:00", "weekend": False}, "hidden": ["kunde_stille"], "working": [{"id": 10, "goal": "Find et nyt lokale", "status": "waiting_steps", "steps": 4, "steps_done": 1}, {"id": 9, "goal": "Undersøg priser på vinduer", "status": "waiting_approval"}], "done": [{"id": 8, "goal": "Mødebrief til Holm", "status": "succeeded", "finished_at": "2026-12-27T08:00:00Z"}],
                 "level": self.level, "levels": [{"id": 0, "navn": "Se og fortælle", "tekst": "Han sætter ikke noget i gang."}, {"id": 1, "navn": "Forberede", "tekst": "Udkast og planer."}, {"id": 2, "navn": "Klare det ufarlige selv", "tekst": "Små ting, der kan laves om."}],
                 "fixed": [{"navn": "Altid dig selv", "tekst": "Betaling og sletning."}], "quiet": {"on": True, "from": "22:00", "to": "06:00"}, "at": "2026-12-27T10:14:00Z", "missing": ["kalender"], "snoozed": 1}
 
@@ -42,9 +42,20 @@ class Server:
             return {"node": {"id": "kunde:k", "type": "kunde", "label": "Nordic Kontor"}, "items": [{"id": "tilbud:q", "type": "tilbud", "label": "Tilbud 7", "at": "2026-12-01", "source": "Firma", "certainty": "user", "distance": 1, "path": [w]},
                     {"id": "opgave:t", "type": "opgave", "label": "Ring til Nordic Kontor om vinduer", "at": "2026-12-28", "source": "Opgaver", "certainty": "user", "distance": 1, "path": [{**w, "why": "“Nordic Kontor” står i opgaven", "certainty": "inferred", "link": "kunde:k|opgave:t"}]}],
                     "others": [{"id": "lead:n", "label": "Nordic Lys", "type": "lead"}], "missing": [], "types": {"kunde": "Kunde", "tilbud": "Tilbud", "opgave": "Opgave"}, "certainty": {"inferred": "Sluttet af Jarvis"}, "text": "Kunde: Nordic Kontor"}
+        if p == "/api/personal/prepare":
+            for i in b["ids"]: self.vaek[i] = "accept"
+            return {"jobs": [{"id": i, "job_id": 77} for i in b["ids"]], "skipped": []}
+        if p.startswith("/api/personal/plan/commit"): return {"added": len(b["blocks"]), "calendar": "Google Kalender"}
+        if p.startswith("/api/personal/plan"):
+            t = lambda h: f"2026-12-28T{h}:00+01:00"
+            return {"blocks": [{"id": "a", "title": "Skriv tilbud til Holm", "start": t("08:15"), "end": t("09:45"), "why": "Fristen er overskredet", "guess": False, "part": 1, "parts": 1}, {"id": "b", "title": "Ring til banken", "start": t("12:30"), "end": t("13:15"), "why": "Frist i dag", "guess": True, "part": 1, "parts": 1}],
+                    "events": [{"id": "e", "title": "Tandlæge", "start": t("10:30"), "end": t("11:15"), "location": "Odense C"}], "unplaced": [{"id": "c", "title": "Årsregnskab", "minutes": 240, "why": "Frist i dag", "late": True}], "missing": [], "days": 1,
+                    "timeline": [{"kind": "Dokument", "title": "Opsig senest: Lejekontrakt.pdf", "date": "2026-12-31", "time": "", "go": "docs", "sub": ""}]}
+        if p == "/api/plans": return {"id": 78, "status": "queued"}
+        if p == "/api/jobs/78/advance": return {"job": {"id": 78}}
         if p == "/api/personal/finance":
             return {"privat": {"forfaldne": [{"id": "s", "kreditor": "SKAT", "beloeb": 1240, "forfald": "2026-12-20"}], "naeste_30_dage": [{"id": "n", "kreditor": "Husforsikring", "beloeb": 3890, "forfald": "2027-01-02"}], "faste": [{"key": "n", "kreditor": "Norlys", "beloeb": 480, "hver": "måned", "naeste": "2027-01-20"}], "faste_pr_maaned": 480, "maaneden": {}},
-                    "prognose": [{"maaned": "2026-12", "registreret": 1240, "forventet": 0}, {"maaned": "2027-01", "registreret": 3890, "forventet": 480}, {"maaned": "2027-02", "registreret": 0, "forventet": 480}], "firma": {"faktureret": 25000, "tilgode": 12500, "udgifter": 900}, "mangler": ["Saldo, løn og kortkøb: der er ingen bank forbundet, så Jarvis kender dem ikke."]}
+                    "prognose": [{"maaned": "2026-12", "registreret": 1240, "forventet": 0}, {"maaned": "2027-01", "registreret": 3890, "forventet": 480}, {"maaned": "2027-02", "registreret": 0, "forventet": 480}], "firma": {"faktureret": 25000, "tilgode": 12500, "udgifter": 900}, "budget_navne": ["Mad", "Bolig", "Andet"], "budget": {"Mad": 2000}, "budget_kilde": "regninger", "kategorier": [{"navn": "Mad", "brugt": 1900, "graense": 2000, "tone": "taet", "takt": 2400}], "mangler": ["Saldo, løn og kortkøb: der er ingen bank forbundet, så Jarvis kender dem ikke."]}
         if p.startswith("/api/personal/report"):
             return {"kind": "dag", "title": "Uge 52" if "uge" in p else "Dagsoverblik 27/12", "top": [{"title": "To aftaler på samme tid", "advice": "Find en anden tid"}], "sections": [{"title": "Aftaler", "items": ["kl. 13.00 Tandlæge"], "more": 0}], "missing": [], "text": "Dagsoverblik"}
         if p == "/api/personal/skills/draft":
@@ -104,11 +115,24 @@ async def run(p, name, viewport):
     await k.locator("[data-stab=accept]").click(); await page.wait_for_function("document.querySelector('.st-r[data-rid=\"2\"]')?.innerText.includes('Sat i gang') || !document.querySelector('.st-r[data-rid=\"2\"]')")
     ja = [b for m, p, b in S.kald if p.endswith("/recommendations/2")]; assert ja == [{"what": "accept", "note": "Skriv, at vi kommer torsdag", "agent": "secretary"}], ja
     await page.wait_for_timeout(300); assert ("POST", "/api/jobs/77/run", {}) in S.kald
+    # Et større mål, og flere ting klar på én gang
+    await page.fill("#stMaal input", "Find et nyt lokale til firmaet"); await page.click("#stMaal button"); await page.wait_for_timeout(500); assert ("POST", "/api/plans", {"goal": "Find et nyt lokale til firmaet"}) in S.kald and "1 af 4 trin" in await page.inner_text("#stUd")
+    S.vaek.clear(); S.recs[3]["action"] = {"type": "job", "label": "Undersøg"}; await page.click("#stNy"); await page.wait_for_selector("[data-stab=alt]"); await page.click("[data-stab=alt]"); await page.wait_for_timeout(500)
+    assert [b for m, p, b in S.kald if p.endswith("/prepare")] == [{"ids": [1, 2, 4]}]
+    # Plan: vælg en ting fra, og læg resten i kalenderen
+    await fane("Plan"); await page.wait_for_selector("[data-blok]"); await billede("plan"); await page.locator("[data-blok]").nth(1).uncheck(); await page.click("[data-stab=kalender]"); await page.wait_for_timeout(300)
+    assert [[x["title"] for x in b["blocks"]] for m, p, b in S.kald if p.endswith("/plan/commit")] == [["Skriv tilbud til Holm"]]
+    # Hjem: indkøb, fast pligt og rejse
+    await fane("Hjem"); await page.fill('[data-nyt=indkoeb] [name=navn]', "mælk og brød"); await page.press('[data-nyt=indkoeb] [name=navn]', "Enter"); await page.wait_for_function("document.querySelectorAll('[data-hj=hak]').length === 2")
+    await page.locator("[data-hj=hak]").first.click(); assert await page.locator("[data-hj=hak].on").count() == 1
+    await page.locator(".st-ret summary", has_text="fast pligt").click(); await page.fill('[data-nyt=fast] [name=navn]', "Skift filter"); await page.fill('[data-nyt=fast] [name=sidst]', "2026-01-01"); await page.click('[data-nyt=fast] [type=submit]'); await page.wait_for_selector("[data-hj=gjort]"); assert "Skulle være gjort" in await page.inner_text("#stUd")
+    await page.locator(".st-ret summary", has_text="rejse").click(); await page.fill('[data-nyt=rejse] [name=navn]', "Rom"); await page.fill('[data-nyt=rejse] [name=fra]', "2030-01-02"); await page.click('[data-nyt=rejse] [type=submit]'); await page.wait_for_selector("[data-hj=pak]"); await billede("hjem")
+    await page.click("[data-hj=gjort]"); assert "Næste gang" in await page.inner_text("#stUd")
     # Slå op: gæt kan skilles ad og fortrydes
     await fane("Slå op"); await page.fill("#stSoeg input", "nordic"); await page.press("#stSoeg input", "Enter"); await page.wait_for_selector(".st-c li"); await billede("opslag")
     assert await page.locator("[data-stab=skil]").count() == 1; await page.click("[data-stab=skil]"); await page.wait_for_function("[...document.querySelectorAll('.st-c li')].filter((l) => l.offsetParent).length === 1")
     await page.click("#wlSnack button"); await page.wait_for_function("[...document.querySelectorAll('.st-c li')].filter((l) => l.offsetParent).length === 2")
-    await fane("Økonomi"); await page.wait_for_selector(".st-tal"); assert "ingen bank forbundet" in await page.inner_text("#stUd"); await billede("oekonomi")
+    await fane("Økonomi"); await page.wait_for_selector(".st-tal"); assert "ingen bank forbundet" in await page.inner_text("#stUd"); await page.locator(".st-ret summary", has_text="budgettet").click(); await page.fill("#stBud [name=Bolig]", "8000"); await billede("oekonomi"); await page.click("#stBud button"); await page.wait_for_timeout(200); assert any((b or {}).get("budget") == {"Mad": 2000, "Bolig": 8000} for m, p, b in S.kald if p.endswith("/settings"))
     await fane("Rapport"); await page.wait_for_selector(".st-top"); await page.click("[data-p=uge]"); await page.wait_for_function("document.querySelector('#stUd').innerText.includes('Uge 52')"); await billede("rapport")
     # Færdigheder: beskriv → udkast → gem → prøv → slå til → kør selv → ret giver ny version
     await fane("Færdigheder"); await page.fill("#stW", "Hver gang jeg får en regning fra Norlys, så læg den i Regninger"); await page.click("#stLaer [type=submit]"); await page.wait_for_selector("[data-stab=gem]"); await billede("udkast")

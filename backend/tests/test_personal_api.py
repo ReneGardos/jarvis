@@ -188,7 +188,7 @@ def test_context_finance_report_and_settings(users, monkeypatch):
             assert "SKAT" in (await c.get(f"{U}/report?kind=uge", headers=a)).json()["text"]
             assert (await c.get(f"{U}/report?kind=evigt", headers=a)).status_code == 422
             r = await c.put(f"{U}/settings", json={"quiet": {"on": True, "from": "21:30", "to": "07:00"}, "level": 1}, headers=a)
-            assert r.json() == {"level": 1, "quiet": {"on": True, "from": "21:30", "to": "07:00"}}
+            assert r.json()["level"] == 1 and r.json()["quiet"] == {"on": True, "from": "21:30", "to": "07:00"}
             assert (await c.put(f"{U}/settings", json={"level": 3}, headers=a)).status_code == 422               # niveau 3 og 4 kan ikke vælges
             assert (await c.put(f"{U}/settings", json={"quiet": {"from": "25:00", "to": "07:00"}}, headers=a)).status_code == 422
             await c.put("/api/push/prefs", json={"brief": False}, headers=a)
@@ -288,4 +288,70 @@ def test_draft_from_words_is_checked_by_code(users, monkeypatch):
             d = (await c.post(f"{U}/skills/draft", json={"text": "Når der kommer en regning fra Norlys, så læg den i regninger"}, headers=a)).json()
             assert d["navn"] == "Norlys" and d["definition"]["vaerktoejer"] == ["bill_add"] and answers == []     # det opfundne værktøj blev afvist, og AI'en prøvede igen
             assert (await c.get(f"{U}/skills", headers=a)).json()["skills"] == []                               # et udkast er ikke gemt
+    run(scenario())
+
+
+# ------------------------------------------------------------------ plan, flere på én gang, læring, dokumenter og budget
+def test_plan_is_committed_once_and_never_on_top_of_an_appointment(users, monkeypatch):
+    _, a, b = users
+    from app.services import hub
+    made = []
+
+    async def create(db, uid, **kw):
+        made.append(kw["title"])
+        BOX["events"].append({"id": str(len(made)), "source": "g1", "title": kw["title"], "start": kw["start"].isoformat(), "end": kw["end"].isoformat()})
+        return {"id": "1", "calendar": "Google", "url": ""}
+    monkeypatch.setattr(hub, "create_calendar_event", create)
+
+    async def scenario():
+        async with client() as c:
+            await put(c, a, "tasks", [{"id": "t", "title": "Skriv tilbud 30 min", "due": (datetime.now(timezone.utc) + timedelta(days=5)).date().isoformat()}])
+            p = (await c.get(f"{U}/plan?days=7", headers=a)).json()
+            assert len(p["blocks"]) == 1 and made == []                                                         # et forslag skriver ikke noget
+            body = {"blocks": [{k: p["blocks"][0][k] for k in ("title", "start", "end")}]}
+            assert (await c.post(f"{U}/plan/commit", json=body, headers=a)).json() == {"added": 1, "calendar": "Google"}
+            assert (await c.post(f"{U}/plan/commit", json=body, headers=a)).json()["added"] == 0 and len(made) == 1
+            BOX["events"][:] = [{"id": "m", "source": "g1", "title": "Nyt møde", "start": p["blocks"][0]["start"], "end": p["blocks"][0]["end"]}]
+            r = await c.post(f"{U}/plan/commit", json=body, headers=a)
+            assert r.status_code == 409 and len(made) == 1
+            assert (await c.get(f"{U}/plan", headers=b)).json()["blocks"] == []
+            assert (await c.put(f"{U}/settings", json={"hours": {"from": "18:00", "to": "09:00"}}, headers=a)).status_code == 400
+    run(scenario())
+
+
+def test_prepare_many_learns_from_no_and_reads_documents(users):
+    _, a, b = users
+
+    async def scenario():
+        from app.db.models import Document, DocumentChunk
+        from app.db.tenant import user_session
+        async with client() as c:
+            await customers(c, a)
+            me = (await c.get("/api/auth/me", headers=a)).json()["id"]
+            async with user_session(SessionLocal, me) as db:
+                d = Document(filename="Leje.pdf", path="x", mime="application/pdf", size=1, sha256="0" * 64, tags=[], status="ready")
+                db.add(d)
+                await db.flush()
+                db.add(DocumentChunk(document_id=d.id, idx=0, content=f"Aftalen udløber {(datetime.now(timezone.utc) + timedelta(days=10)).date().isoformat()}"))
+                await db.commit()
+            BOX["mails"] = [mail(str(n)) for n in range(4)]
+            recs = (await c.post(f"{U}/refresh?force=true", headers=a)).json()["recommendations"]
+            doc = next(r for r in recs if r["kind"] == "dokument_frist")
+            ids = [r["id"] for r in recs if r["kind"] == "mail_ubesvaret"]
+            assert "Leje.pdf" in doc["title"] and len(ids) == 4
+            assert (await c.post(f"{U}/prepare", json={"ids": ids[:1]}, headers=b)).json() == {"jobs": [], "skipped": ids[:1]}
+            r = (await c.post(f"{U}/prepare", json={"ids": [ids[0], doc["id"]]}, headers=a)).json()
+            assert [j["id"] for j in r["jobs"]] == ids[:1] and r["skipped"] == [doc["id"]]                     # en side, der skal åbnes, kan ikke gøres klar
+            for i in ids[1:]:
+                await c.post(f"{U}/recommendations/{i}", json={"what": "reject"}, headers=a)
+            BOX["mails"].append(mail("ny"))
+            new = lambda o: next(r for r in o["recommendations"] if r["kind"] == "mail_ubesvaret")  # noqa: E731
+            o = (await c.post(f"{U}/refresh?force=true", headers=a)).json()
+            assert new(o)["priority"] == "low" and "3 af 4" in new(o)["learned"]
+            await c.put(f"{U}/settings", json={"learn_reset": True}, headers=a)
+            assert new((await c.post(f"{U}/refresh?force=true", headers=a)).json())["priority"] == "important"
+            await put(c, a, "bills", [{"id": "n", "kreditor": "Netto", "beloeb": 100, "forfald": datetime.now(timezone.utc).date().isoformat(), "status": "betalt"}])
+            await c.put(f"{U}/settings", json={"budget": {"Mad": 50, "Ukendt": 9}}, headers=a)
+            f = (await c.get(f"{U}/finance", headers=a)).json()
+            assert f["budget"] == {"Mad": 50} and f["kategorier"][0]["tone"] == "over" and f["budget_kilde"] == "regninger"
     run(scenario())

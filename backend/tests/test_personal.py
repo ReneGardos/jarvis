@@ -302,3 +302,96 @@ def test_tools_outside_the_skill_are_denied_by_policy():
         return await reg.execute(ctx, "read", {}), await reg.execute(ctx, "other", {})
     a, b = asyncio.run(go())
     assert a["ok"] and not b["ok"] and "deaktiveret" in b["error"] and ran == [1]
+
+
+# ------------------------------------------------------------------ dagsplan
+from zoneinfo import ZoneInfo  # noqa: E402
+
+from app.personal import budget as B  # noqa: E402
+from app.personal import deadlines as DL  # noqa: E402
+from app.personal import learning as L  # noqa: E402
+from app.personal import planner as PL  # noqa: E402
+
+CPH = ZoneInfo("Europe/Copenhagen")
+EV = [event("a", "Tandlæge", "2026-12-14T13:00:00+01:00", "2026-12-14T14:00:00+01:00", location="Odense C"), event("b", "Status", "2026-12-14T15:00:00+01:00", "2026-12-14T15:30:00+01:00", location="https://teams.x")]
+
+
+def span(b):
+    return b["start"][11:16], b["end"][11:16]
+
+
+def test_plan_fills_the_gaps_and_never_overlaps_or_moves_an_appointment():
+    tasks = [{"id": "s", "title": "Senere", "due": "2026-12-20"}, {"id": "l", "title": "Skriv tilbud (90 min)", "due": "2026-12-10"}, {"id": "i", "title": "Ring til bank 15 min", "due": "2026-12-14"}, {"id": "d", "title": "Gjort", "done": True, "due": "2026-12-14"}]
+    p = PL.plan(tasks, EV, NOW, CPH)
+    by = {b["id"]: b for b in p["blocks"]}
+    assert span(by["l"]) == ("10:15", "11:45") and by["l"]["why"] == "Fristen er overskredet"        # kl. er 10, mest presserende først
+    assert span(by["i"]) == ("12:00", "12:15") or span(by["i"])[0] >= "12:30"                       # pause efter 90 minutter, frokost holdes fri
+    assert "d" not in by and by["s"]["guess"] and not by["l"]["guess"]
+    busy = [("12:30", "14:30"), ("15:00", "15:30")]                                                  # tandlægen med en halv times transport på hver side
+    for b in p["blocks"]:
+        s, e = span(b)
+        assert all(e <= x or s >= y for x, y in busy), b
+    xs = sorted(map(span, p["blocks"]))
+    assert all(a[1] <= b[0] for a, b in zip(xs, xs[1:])) and [e["title"] for e in p["events"]] == ["Tandlæge", "Status"]
+
+
+def test_plan_splits_big_tasks_says_what_does_not_fit_and_skips_the_weekend():
+    p = PL.plan([{"id": "x", "title": "Regnskab (10 timer)", "due": "2026-12-14"}], EV, NOW, CPH)
+    assert len(p["blocks"]) >= 2 and p["blocks"][0]["parts"] == len(p["blocks"]) and p["unplaced"][0]["late"]
+    assert sum((datetime.fromisoformat(b["end"]) - datetime.fromisoformat(b["start"])).seconds // 60 for b in p["blocks"]) + p["unplaced"][0]["minutes"] == 600
+    fri = datetime(2026, 12, 18, 15, 30, tzinfo=timezone.utc)
+    w = PL.plan([{"id": "x", "title": "A (2 timer)", "due": "2026-12-21"}], [], fri, CPH, days=5)
+    assert w["blocks"][0]["start"].startswith("2026-12-21")
+    assert PL.plan([{"id": "x", "title": "A (2 timer)", "due": "2026-12-21"}], [], fri, CPH, days=5, hours={"weekend": True})["blocks"][0]["start"].startswith("2026-12-19")
+    assert PL.plan([], [], NOW, CPH)["blocks"] == []
+    b = [{"title": "A", "start": "2026-12-14T13:30:00+01:00", "end": "2026-12-14T14:00:00+01:00"}]
+    assert PL.clashes(b, EV, CPH) == ["A"] and PL.clashes(b, [], CPH) == []
+
+
+def test_timeline_is_sorted_and_without_repeats():
+    d = docs(bills=[{"id": "b", "kreditor": "SKAT", "beloeb": 100, "forfald": "2026-12-20", "status": "ubetalt"}], hjem=[{"id": "r", "type": "rejse", "navn": "Rom", "fra": "2026-12-22"}])
+    t = PL.timeline(d, [*EV, {**EV[0], "source": "g2"}], NOW, CPH, deadlines=[{"title": "Opsig senest: Leje.pdf", "date": "2026-12-21", "doc": "Leje.pdf"}])
+    assert [x["kind"] for x in t] == ["Aftale", "Aftale", "Frist", "Vagt", "Regning", "Dokument", "Rejse"] and t[0]["time"] == "13.00"
+
+
+# ------------------------------------------------------------------ dokumenter
+def test_deadlines_are_read_with_a_quote_and_notice_is_calculated():
+    x = DL.find("Lejekontrakt indgået den 1. januar 2025.\nAftalen udløber den 31. marts 2027. Opsigelse skal ske skriftligt med et varsel på 3 måneder.\nBeløbet på 1.250,00 kr. betales senest 05.01.2027")
+    by = {(i["kind"], i["date"]): i for i in x}
+    assert ("udloeb", "2027-03-31") in by and ("betaling", "2027-01-05") in by and not any(i["date"] == "2025-01-01" for i in x)
+    n = by[("opsigelse", "2026-12-31")]
+    assert n["inferred"] and "3 måneder" in n["quote"] and "udløber" in by[("udloeb", "2027-03-31")]["quote"]
+    assert DL.find("Mødet er den 4/5-2027. Vi ses") == [] and DL.find("gyldig til 45.13.2027") == []
+    up = DL.upcoming([{"id": 1, "name": "Leje.pdf", "text": "Aftalen udløber den 31. marts 2027 med 3 måneders varsel"}], TODAY)
+    assert [(u["kind"], u["days"]) for u in up] == [("opsigelse", 17)]
+    r = kinds(insights(deadlines=up))["dokument_frist"]
+    assert r["nature"] == "inferred" and r["priority"] == "low" and r["untrusted"] and "ikke advokat" in r["advice"]
+
+
+# ------------------------------------------------------------------ læring
+def test_learning_moves_down_then_hides_but_never_what_is_urgent():
+    no = [("reject", f"kunde_stille:{n}") for n in range(6)]
+    assert L.tally([*no, ("accept", "kunde_stille:0")])["kunde_stille"] == {"ja": 1, "nej": 5} and L.tally([("reject", "a:1"), ("open", "a:1")])["a"] == {"ja": 0, "nej": 0}
+    r = lambda kind, p: {"kind": kind, "priority": p, "fingerprint": "f"}  # noqa: E731
+    found = [r("kunde_stille", "low"), r("tilbud_opfoelgning", "important"), r("dokument_frist", "important"), r("rejse_mangler", "urgent")]
+    tal = {"kunde_stille": {"ja": 0, "nej": 6}, "tilbud_opfoelgning": {"ja": 1, "nej": 3}, "dokument_frist": {"ja": 0, "nej": 9}, "rejse_mangler": {"ja": 0, "nej": 9}}
+    out, hidden = L.adjust(found, tal)
+    assert hidden == ["kunde_stille"] and [(x["kind"], x["priority"]) for x in out] == [("tilbud_opfoelgning", "low"), ("dokument_frist", "low"), ("rejse_mangler", "urgent")]
+    assert "3 af 4" in out[0]["learned"] and out[0]["fingerprint"] == "f" and L.adjust(found, {}) == (found, [])
+
+
+# ------------------------------------------------------------------ budget og hjem
+def test_budget_categories_limits_and_pace():
+    assert [B.category(t) for t in ("NETTO 4412", "Dankort REMA 1000", "Bilforsikring Tryg", "Norlys", "Netflix.com", "Vandretur ApS", "Ukendt")] == ["Mad", "Mad", "Forsikring", "Forsyning", "Abonnementer", "Andet", "Andet"]
+    assert B.category("Ukendt Shop", {"ukendt shop": "Mad"}) == "Mad"
+    rows = [{"tekst": "Netto", "beloeb": 1400, "dato": "2026-12-10"}, {"tekst": "Netto", "beloeb": 999, "dato": "2026-11-10"}, {"tekst": "Husleje", "beloeb": 9000, "dato": "2026-12-01"}]
+    m = {c["navn"]: c for c in B.month(rows, TODAY, {"Mad": 2000, "Bolig": 8000, "Transport": 500})}
+    assert m["Mad"]["brugt"] == 1400 and m["Mad"]["takt"] == 3100 and m["Mad"]["tone"] == "taet" and m["Bolig"]["tone"] == "over" and m["Bolig"]["takt"] is None and m["Transport"]["tone"] == "ok"
+    assert B.clean_limits({"Mad": 100, "Hack": 5, "Bolig": -1}) == {"Mad": 100}
+
+
+def test_home_chores_and_trips():
+    d = {"hjem": [{"id": "f", "type": "fast", "navn": "Skift filter", "dage": 90, "sidst": "2026-09-01"}, {"id": "g", "type": "fast", "navn": "Tagrender", "dage": 90, "sidst": "2026-12-01"},
+                  {"id": "r", "type": "rejse", "navn": "Rom", "fra": "2026-12-15", "liste": [{"navn": "Pas"}, {"navn": "Oplader", "done": True}]}, {"id": "x", "type": "fast", "navn": "Itu", "dage": "?", "sidst": "nej"}]}
+    k = insights(d)
+    assert set(k) == {"hjem_fast:f", "rejse_mangler:r"} and k["rejse_mangler:r"]["priority"] == "urgent" and "Pas" in k["rejse_mangler:r"]["found"]

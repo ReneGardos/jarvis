@@ -13,18 +13,22 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import get_settings
-from app.db.models import (Approval, AssistantSkill, AssistantSkillVersion, Job, Memory, Recommendation, SkillExecution, SyncDoc, User)
+from app.db.models import (Approval, AssistantSkill, AssistantSkillVersion, AuditLog, Document, DocumentChunk, Job, Memory, Recommendation, SkillExecution, SyncDoc, User)
 from app.db.session import SessionLocal
 from app.db.tenant import system_session, user_session
 from app.personal import attention as A
+from app.personal import budget as B
 from app.personal import context as C
+from app.personal import deadlines as D
 from app.personal import finance as F
 from app.personal import insights as I
+from app.personal import learning as L
+from app.personal import planner as PL
 from app.personal import reports as R
 from app.personal import skills as K
 
 log = logging.getLogger("jarvis.personal")
-COLLECTIONS = ("tasks", "bills", "projects", "leads", "ansog", "business.customers", "business.employees", "business.jobs", "business.invoices", "business.quotes", "business.expenses")
+COLLECTIONS = ("tasks", "bills", "projects", "leads", "ansog", "business.customers", "business.employees", "business.jobs", "business.invoices", "business.quotes", "business.expenses", "hjem")
 REFRESH_EVERY = timedelta(minutes=55)      # i baggrunden
 REFRESH_MIN = timedelta(minutes=3)         # når appen beder om det
 MAX_EVENT_RUNS = 5                         # højst så mange færdigheder startes pr. gennemgang
@@ -47,7 +51,8 @@ def tz() -> ZoneInfo:
 def settings_of(prefs: dict | None) -> dict:
     p = (prefs or {}).get("personal") or {}
     level = p.get("level")
-    return {"level": level if level in K.LEVELS else 2, "quiet": A.quiet_of(prefs), "unlinked": list(p.get("unlinked") or []), "at": p.get("at"), "missing": list(p.get("missing") or [])}
+    return {"level": level if level in K.LEVELS else 2, "quiet": A.quiet_of(prefs), "unlinked": list(p.get("unlinked") or []), "at": p.get("at"), "missing": list(p.get("missing") or []),
+            "hours": {**PL.DEFAULT, **(p.get("hours") or {})}, "budget": B.clean_limits(p.get("budget")), "categories": dict(p.get("categories") or {}), "learn_from": p.get("learn_from"), "hidden": list(p.get("hidden") or [])}
 
 
 async def patch_settings(db, uid: int, **kv) -> dict:
@@ -68,7 +73,7 @@ async def prefs_of(db, uid: int) -> dict:
 async def load(db, uid: int, now: datetime, *, net: bool = True) -> dict:
     """→ {docs, mails, events, me, memories, jobs, approvals, ok, missing}. ok = de kilder, der svarede helt."""
     rows = (await db.scalars(select(SyncDoc).where(SyncDoc.collection.in_(COLLECTIONS)))).all()
-    s: dict = {"docs": {r.collection: [x for x in (r.data or []) if isinstance(x, dict)] for r in rows}, "mails": [], "events": [], "me": [], "ok": {"app", "agenter", "faerdigheder"}, "missing": []}
+    s: dict = {"docs": {r.collection: [x for x in (r.data or []) if isinstance(x, dict)] for r in rows}, "mails": [], "events": [], "me": [], "ok": {"app", "agenter", "faerdigheder", "dokumenter"}, "missing": []}
     from app.memory.scoring import is_assumption
     mem = (await db.scalars(select(Memory).where(Memory.status == "active", Memory.superseded_by.is_(None)).order_by(Memory.id.desc()).limit(200))).all()
     s["memories"] = [{"id": m.id, "content": m.content, "assumption": is_assumption(m.tags), "at": m.created_at.isoformat() if m.created_at else None}
@@ -77,6 +82,7 @@ async def load(db, uid: int, now: datetime, *, net: bool = True) -> dict:
     s["jobs"] = [{"id": j.id, "goal": j.goal, "status": j.status, "error": j.error, "finished_at": j.finished_at.isoformat() if j.finished_at else None} for j in jobs]
     s["approvals"] = [{"id": a.id, "summary": a.summary, "tool": a.tool, "agent": a.agent, "created_at": a.created_at.isoformat()}
                       for a in (await db.scalars(select(Approval).where(Approval.status == "pending").limit(50))).all()]
+    s["deadlines"] = D.upcoming(await _documents(db), now.astimezone(tz()).date())
     if net:
         from app.services import hub
         try:
@@ -98,6 +104,23 @@ async def load(db, uid: int, now: datetime, *, net: bool = True) -> dict:
             log.info("Kalender er ikke med for bruger %s: %s", uid, e)
             s["missing"].append(SOURCES["kalender"])
     return s
+
+
+async def _documents(db) -> list[dict]:
+    """De 80 nyeste dokumenter med tekst. Er teksten delt i stykker, bruges de første 40 af hvert."""
+    docs = (await db.execute(select(Document.id, Document.filename, Document.text_preview).order_by(Document.id.desc()).limit(80))).all()
+    parts: dict[int, list[str]] = {}
+    if docs:
+        for did, text in (await db.execute(select(DocumentChunk.document_id, DocumentChunk.content).where(DocumentChunk.document_id.in_([d.id for d in docs]), DocumentChunk.idx < 40).order_by(DocumentChunk.document_id, DocumentChunk.idx))).all():
+            parts.setdefault(did, []).append(text)
+    return [{"id": d.id, "name": d.filename, "text": "\n".join(parts.get(d.id) or [d.text_preview or ""])} for d in docs]
+
+
+async def _answers(db, uid: int, now: datetime, since: str | None) -> dict[str, dict]:
+    """Brugerens svar de seneste 90 dage, talt op pr. slags (fra revisionssporet)."""
+    start = max(now - timedelta(days=90), I.when(since, timezone.utc) or datetime.min.replace(tzinfo=timezone.utc))
+    rows = (await db.execute(select(AuditLog.action, AuditLog.target).where(AuditLog.user_id == uid, AuditLog.actor == "user", AuditLog.action.like("recommendation.%"), AuditLog.ts >= start).order_by(AuditLog.id).limit(2000))).all()
+    return L.tally([(a.split(".", 1)[1], t) for a, t in rows])
 
 
 def graph_of(s: dict, unlinked=()) -> C.Graph:
@@ -122,11 +145,12 @@ async def refresh(db, uid: int, now: datetime | None = None) -> dict:
     st = settings_of(prefs)
     s = await load(db, uid, now)
     await settle_runs(db, now)
-    found = I.all_insights(s["docs"], mails=s["mails"], events=s["events"], me=s["me"], jobs=s["jobs"], approvals=s["approvals"], graph=graph_of(s, st["unlinked"]), now=now,
+    found = I.all_insights(s["docs"], mails=s["mails"], events=s["events"], me=s["me"], jobs=s["jobs"], approvals=s["approvals"], deadlines=s["deadlines"], graph=graph_of(s, st["unlinked"]), now=now,
                            timezone_name=get_settings().timezone, frist=int(prefs.get("invoice_frist") or 8))
     found += await _skill_insights(db)
     started = await _run_events(db, s, st["level"], now)
     found += started["offers"]
+    found, hidden = L.adjust(found, await _answers(db, uid, now, st["learn_from"]))
     rows = {r.key: r for r in (await db.scalars(select(Recommendation))).all()}
     res = A.reconcile({k: {"status": r.status, "fingerprint": r.fingerprint, "source": r.source, "snooze_until": r.snooze_until, "last_seen": r.last_seen} for k, r in rows.items()},
                       found, s["ok"], now)
@@ -156,7 +180,7 @@ async def refresh(db, uid: int, now: datetime | None = None) -> dict:
     except IntegrityError:                                 # to gennemgange på samme tid: den anden nåede det først
         await db.rollback()
         return {"found": len(found), "new": 0, "resolved": 0, "missing": s["missing"], "skills": started["ran"], "raced": True}
-    await patch_settings(db, uid, at=now.isoformat(), missing=s["missing"])
+    await patch_settings(db, uid, at=now.isoformat(), missing=s["missing"], hidden=hidden)
     return {"found": len(found), "new": len(res["new"]), "resolved": len(res["resolved"]), "missing": s["missing"], "skills": started["ran"]}
 
 
@@ -228,6 +252,63 @@ async def decide(db, uid: int, rid: int, what: str, *, days: int = 1, note: str 
     await audit(db, "user", f"recommendation.{what}", target=row.key, decision=row.status, details={"job_id": row.job_id}, commit=False)
     await db.commit()
     return rec_dict(row)
+
+
+async def decide_many(db, uid: int, ids: list[int]) -> dict:
+    """"Gør det hele klar": ét ja til flere forberedelser. Kun det, der laver et udkast eller en undersøgelse. Færdigheder og sider kræver deres eget tryk."""
+    jobs, skipped = [], []
+    for rid in list(dict.fromkeys(ids))[:8]:
+        row = await db.get(Recommendation, rid)
+        if not row or row.status != "open" or ((row.data or {}).get("action") or {}).get("type") != "job":
+            skipped.append(rid)
+            continue
+        try:
+            r = await decide(db, uid, rid, "accept")
+            jobs.append({"id": rid, "job_id": r["job_id"]})
+        except NotAllowed:
+            if not jobs:                                   # niveauet tillader det ikke: sig det i stedet for at gøre ingenting
+                raise
+            skipped.append(rid)
+    return {"jobs": jobs, "skipped": skipped}
+
+
+# ------------------------------------------------------------------ plan
+async def day_plan(db, uid: int, days: int = 1) -> dict:
+    now, st = _now(), settings_of(await prefs_of(db, uid))
+    s = await load(db, uid, now)
+    p = PL.plan(s["docs"].get("tasks") or [], s["events"], now, tz(), days=days, hours=st["hours"])
+    return {**p, "timeline": PL.timeline(s["docs"], s["events"], now, tz(), deadlines=s["deadlines"]), "missing": [m for m in s["missing"] if m == "kalender"]}
+
+
+async def commit_plan(db, uid: int, blocks: list[dict]) -> dict:
+    """Læg de valgte blokke i kalenderen. Kalenderen læses igen først: rammer noget en aftale, der er kommet til, skrives der ikke noget."""
+    from app.services import calendar as cal
+    from app.services import hub
+    now = _now()
+    ag = await hub.agenda(db, uid, days=8)
+    if ag.get("caldav_error") or any(c.get("error") for c in ag["calendars"]):
+        raise NotAllowed("Kalenderen svarer ikke lige nu, så jeg kan ikke se, om der er plads. Prøv igen om lidt.")
+    want, seen = [], {(C.norm(e.get("title")), I.when(e.get("start"), tz())) for e in ag["events"]}
+    for b in blocks[:20]:
+        a, z = I.when(b["start"], tz()), I.when(b["end"], tz())
+        if not a or not z or not timedelta(minutes=5) <= z - a <= timedelta(hours=16) or a < now - timedelta(minutes=30) or a > now + timedelta(days=8):
+            raise ValueError("Tidspunktet passer ikke")
+        if (C.norm(b["title"]), a) not in seen:            # allerede lagt ind: to tryk giver ikke to aftaler
+            want.append({"title": b["title"], "start": a.isoformat(), "end": z.isoformat()})
+    hit = PL.clashes(want, ag["events"], tz())
+    if hit:
+        raise NotAllowed(f"Kalenderen er ændret, og “{hit[0]}” passer ikke længere. Lav planen igen.")
+    where = ""
+    for b in want:
+        a, z = I.when(b["start"], tz()), I.when(b["end"], tz())
+        r = await hub.create_calendar_event(db, uid, title=b["title"], start=a, end=z, description="Lagt ind fra Jarvis' plan")
+        if r is None:
+            ev = await cal.create_event(db, b["title"], a, z, "Lagt ind fra Jarvis' plan", remind_minutes=None)
+            r = {"calendar": ev.calendar if ev.calendar != "local" else "Jarvis' egen kalender"}
+        where = r["calendar"]
+    from app.services.audit import audit
+    await audit(db, "user", "plan.commit", details={"blocks": len(want)})
+    return {"added": len(want), "calendar": where}
 
 
 # ------------------------------------------------------------------ færdigheder
@@ -454,9 +535,11 @@ async def overview(db, uid: int) -> dict:
     recs = await listing(db)
     from app.orchestration import states as S
     jobs = (await db.scalars(select(Job).where((Job.status.not_in(tuple(S.TERMINAL))) | (Job.finished_at > now - timedelta(hours=24))).order_by(Job.id.desc()).limit(30))).all()
-    row = lambda j: {"id": j.id, "goal": _title(j.goal), "agent": j.agent, "status": j.status, "finished_at": j.finished_at}  # noqa: E731
+    def row(j: Job) -> dict:
+        steps = [x for x in j.steps or [] if isinstance(x, dict) and x.get("task")] if j.agent == "plan" else []
+        return {"id": j.id, "goal": _title(j.goal), "agent": j.agent, "status": j.status, "finished_at": j.finished_at, "steps": len(steps), "steps_done": sum(1 for x in steps if x.get("status") in ("done", "succeeded", "skipped", "replaced"))}
     return {"recommendations": recs, "working": [row(j) for j in jobs if j.status not in S.TERMINAL], "done": [row(j) for j in jobs if j.status == S.SUCCEEDED], "level": st["level"],
-            "levels": [{"id": k, "navn": v[0], "tekst": v[1]} for k, v in K.LEVELS.items()], "fixed": [{"navn": a, "tekst": b} for a, b in K.FIXED], "quiet": st["quiet"], "at": st["at"], "missing": st["missing"],
+            "levels": [{"id": k, "navn": v[0], "tekst": v[1]} for k, v in K.LEVELS.items()], "fixed": [{"navn": a, "tekst": b} for a, b in K.FIXED], "quiet": st["quiet"], "hours": st["hours"], "hidden": st["hidden"], "at": st["at"], "missing": st["missing"],
             "snoozed": int(await db.scalar(select(func.count(Recommendation.id)).where(Recommendation.status == "snoozed")) or 0)}
 
 
@@ -501,7 +584,7 @@ async def _bank(uid: int, today) -> tuple[dict | None, str]:
             async def ask(tool: str, args: dict) -> list[dict]:
                 return json.loads((await asyncio.wait_for(connect.call(sdb, uid, conn, tool, args), 25))["text"])
             acc, tx = await ask("bank_balances", {}), await ask("bank_transactions", {"dage": 90, "max": 3000})
-            return F.from_bank(acc, tx, today), ""
+            return {**F.from_bank(acc, tx, today), "rows": tx}, ""
         except Exception as e:  # noqa: BLE001 – banken må ikke stoppe resten af overblikket
             log.info("Bank er ikke med for bruger %s: %s", uid, type(e).__name__)
             return None, "banken svarede ikke lige nu."
@@ -511,7 +594,13 @@ async def finances(db, uid: int) -> dict:
     rows = (await db.scalars(select(SyncDoc).where(SyncDoc.collection.in_(("bills", "business.invoices", "business.expenses"))))).all()
     today = _now().astimezone(tz()).date()
     bank, err = await _bank(uid, today)
-    return F.overview({r.collection: r.data or [] for r in rows}, today, bank, err)
+    docs, st = {r.collection: r.data or [] for r in rows}, settings_of(await prefs_of(db, uid))
+    if bank:                                               # banken har alt forbrug; ellers kun de regninger, der er betalt
+        spent = [{"tekst": f"{r.get('modpart') or ''} {r.get('tekst') or ''}", "beloeb": -F.num(r.get("beloeb")), "dato": r.get("dato")} for r in bank.pop("rows") if F.num(r.get("beloeb")) < 0 and r.get("valuta") in (None, "", "DKK")]
+    else:
+        spent = [{"tekst": b.get("kreditor"), "beloeb": b.get("beloeb"), "dato": b.get("forfald")} for b in docs.get("bills") or [] if isinstance(b, dict) and b.get("status") == "betalt"]
+    o = F.overview(docs, today, bank, err, B.month(spent, today, st["budget"], st["categories"]))
+    return {**o, "budget": st["budget"], "budget_navne": B.NAMES, "budget_kilde": "bank" if bank else "regninger"}
 
 
 async def report(db, uid: int, kind: str, net: bool = True) -> dict:

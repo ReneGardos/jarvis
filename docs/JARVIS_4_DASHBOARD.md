@@ -4,9 +4,11 @@
 
 | Fane | Indhold |
 |---|---|
-| Overblik | Anbefalinger, vigtigst først og den første foldet ud. Hvad Jarvis arbejder på, og hvad der er klaret |
+| Overblik | Et felt til større mål, "gør det klar på én gang", anbefalinger, vigtigst først og den første foldet ud. Hvad Jarvis arbejder på, og hvad der er klaret |
+| Plan | Dagen eller ugen, vælg fra, læg i kalenderen, og en tidslinje for to uger |
 | Slå op | Alt, der hænger sammen med et navn |
-| Økonomi | Saldo, forfaldne, kommende og faste betalinger, prognose, firma |
+| Økonomi | Saldo, forfaldne, kommende og faste betalinger, prognose, forbrug og budget, firma |
+| Hjem | Indkøb, faste pligter, rejser. Virker også uden login |
 | Rapport | I dag, ugen, måneden |
 | Færdigheder | Lær, prøv, slå til, ret |
 | Regler | Autonomi og stilletid |
@@ -15,4 +17,4 @@
 - "Arbejder på" viser rigtige opgaver fra opgavemotoren. Der er ingen pynt, der ligner aktivitet.
 - Kortene i chatten bruger de samme knapper, og de virker også i gamle samtaler.
 - Alt, der kommer fra mails og kalendere, bliver vist som tekst og aldrig som HTML (prøvet i `stab.test.js`).
-- Forsiden er uændret. Se status for hvorfor.
+- Forsiden: op til fire af de vigtigste anbefalinger er med i Din dag. Det, den viser i forvejen (regninger, fakturaer, opgaver), gentages ikke.

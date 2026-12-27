@@ -40,6 +40,15 @@ def register(reg) -> None:
         from app.personal import service as P
         return {"oekonomi": F.as_text(await P.finances(ctx.db, _uid(ctx)))}
 
+    @reg("plan_day", "Forslag til, hvornår brugerens opgaver kan nås: lagt i kalenderens huller med transport, frokost og pauser. Gemmer ikke noget.", {"dage": "1-7 (standard 1)"}, Risk.READ)
+    async def _plan(ctx: ToolContext, a: dict):
+        from app.personal import service as P
+        p = await P.day_plan(ctx.db, _uid(ctx), max(1, min(int(a.get("dage") or 1), 7)))
+        lines = sorted([f"{b['start'][:16]} til {b['end'][11:16]}: {b['title']} ({b['why']})" for b in p["blocks"]] + [f"{e['start'][:16]} til {e['end'][11:16]}: AFTALE {e['title']}" for e in p["events"]])
+        ctx.tainted = ctx.tainted or bool(p["events"])
+        text = "\n".join([*lines, *[f"Ikke plads til: {u['title']}" for u in p["unplaced"]]]) or "Ingen opgaver at lægge ind."
+        return {"plan": wrap_untrusted(text, "kalender")[0] if p["events"] else text, "ikke_med": p["missing"]}
+
     @reg("personal_report", "Dags-, uge- eller månedsrapport ud fra opgaver, kalender, regninger, firma og agenternes arbejde.", {"periode": "dag|uge|maaned"}, Risk.READ)
     async def _report(ctx: ToolContext, a: dict):
         from app.personal import service as P

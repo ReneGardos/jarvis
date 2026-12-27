@@ -586,7 +586,7 @@ function chatNyt() {
 }
 /** Projekter: indhold, deling og det, der siges om dem (projekt-ui.js). */
 function startProjekter() {
-  Projekt.initProjekt({ go: (t) => go(t), tab: () => tab, openProject: (id) => Samtaler.openProject(id), openChat: (id) => openChat(id), optaget: () => (sending || liveBot ? chatUI.conv?.id : ""), chatNyt, spoerg: (id, t) => { askQueue = String(t).slice(0, 8000); newChat(id); }, laes: extractText, nytProjekt: () => Samtaler.editProject({}),
+  Projekt.initProjekt({ go: (t) => go(t), tab: () => tab, openProject: (id) => Samtaler.openProject(id), openChat: (id) => openChat(id), optaget: () => (sending || liveBot ? chatUI.conv?.id : ""), chatNyt, spoerg: (id, t) => { askQueue = String(t).slice(0, 8000); newChat(id); }, generate, laes: extractText, nytProjekt: () => Samtaler.editProject({}),
     maaSynke: () => !activeUser() && !PREVIEW && !storage.failed, tegnMenu: () => { if (Samtaler.isOpen()) Samtaler.render(); }, adgang: (id) => serverAccess(id), aabnLab: (vis = "model") => { go._lab = { sek: vis }; } });
 }
 function renderProjectView() { Samtaler.renderProject(view()); }
@@ -681,6 +681,8 @@ export function tilForretning(text, conv) {
   if (!a) return null; if (a.mangler) { conv.bizSpoerg = { saa: a.saa, felt: a.felt }; return a.mangler; }
   return `${BIZ_SIG[a.tool] || "Jeg går i gang."}\n\`\`\`json\n${JSON.stringify(a)}\n\`\`\``;
 }
+/** Indkøbslisten ligger i appen og virker altid. Resten af Stabschefen kræver login og adgang til agenterne. */
+const stabMaa = (a) => (a && (a.tool === "stab_indkoeb" || (isConnected() && serverAccess("agents") !== false)) ? a : null);
 export async function tegnObjekt(text) {
   const r = await objektFraTekst(text); if (!r) throw new Error("Det forstod jeg ikke som noget, der skal tegnes.");
   state.settings.cadModel = r.m; state.settings.cadProjectId = null; state.settings.cadPane = "plan"; save("settings");
@@ -1605,7 +1607,7 @@ function renderChat() {
     if (lab) { input.value = ""; grow(); conv.messages.push({ role: "user", content: text, ts: Date.now() }, { role: "assistant", content: lab.tekst, ts: Date.now(), instant: true, done: true }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50); save("conversations"); return go("lab"); }
     // "Find en forretning, jeg kan starte for 10.000 kr", "hvad hvis prisen stiger 10 %" → forretningsmotoren (biz-vil.js) vælger værktøjet, og kortet kører i samtalen
     // "Organisér min dag", "hvem mangler jeg at svare", "hver gang der kommer en regning fra …" → Stabschefen, uden at AI'en skal vælge værktøj
-    const st = !caseAsk && !omPlan && !img && !files.length && isConnected() && serverAccess("agents") !== false ? vilStab(text) : null;
+    const st = !caseAsk && !omPlan && !img && !files.length ? stabMaa(vilStab(text)) : null;
     const biz = st ? `${STAB_SIG[st.tool]}\n\`\`\`json\n${JSON.stringify(st)}\n\`\`\`` : agent !== "manager" && !caseAsk && !omPlan && !img && !files.length ? tilForretning(text, conv) : null;
     if (biz) {
       input.value = ""; grow();
