@@ -60,6 +60,8 @@ export const COLLECTIONS = {
   biz: { get: (s) => s.biz || [], set: (s, v) => { s.biz = v; }, key: "biz" },
   health: { get: (s) => s.health || [], set: (s, v) => { s.health = Array.isArray(v) ? v : []; }, key: "health" },
   udsnit: { get: (s) => s.udsnit || [], set: (s, v) => { s.udsnit = v; }, key: "udsnit" },
+  byggesager: { get: (s) => s.byggesager || [], set: (s, v) => { s.byggesager = v; }, key: "byggesager" },
+  boligcases: { get: (s) => s.boligcases || [], set: (s, v) => { s.boligcases = v; }, key: "boligcases" },
   estates: { get: (s) => s.estates, set: (s, v) => { s.estates = v; }, key: "estates" },
   "business.customers": { get: (s) => s.business?.customers, set: (s, v) => { s.business.customers = v; }, key: "business" },
   "business.employees": { get: (s) => s.business?.employees, set: (s, v) => { s.business.employees = v; }, key: "business" },
@@ -310,7 +312,7 @@ export async function syncAll(deps) {
 
 // ---------------- Gendan fra sikkerhedskopi (serveren gemmer den forrige udgave, når meget forsvinder på én gang) ----------------
 export const NAVNE = { health: "Health & Performance", udsnit: "Ting i projekter", lab: "Jarvis Labs", biz: "Forretningsprojekter", labBib: "Labs-bibliotek", labLaert: "Det, Labs har lært", tasks: "Opgaver", conversations: "Samtaler", cadDrawings: "Tegninger og huse", print3d: "3D-modeller", bord: "Bordet", memories: "Minder", knowledge: "Viden", projects: "Projekter", folders: "Mapper", cadProjects: "Tegninger", runs: "Agentopgaver", meetings: "Møder", bills: "Regninger", cases: "Juridiske sager",
-  ansog: "Ansøgninger", estates: "Ejendomme", alerts: "Kursalarmer", invest: "Investering", investhist: "Investering – historik", profile: "Profil", leads: "Leads", leadprofil: "Lead-indstillinger", jobsoeg: "Jobprofil", "business.customers": "Kunder", "business.employees": "Medarbejdere", "business.jobs": "Job",
+  ansog: "Ansøgninger", estates: "Ejendomme", byggesager: "Byggesager", boligcases: "Købscases", alerts: "Kursalarmer", invest: "Investering", investhist: "Investering – historik", profile: "Profil", leads: "Leads", leadprofil: "Lead-indstillinger", jobsoeg: "Jobprofil", "business.customers": "Kunder", "business.employees": "Medarbejdere", "business.jobs": "Job",
   "business.invoices": "Fakturaer", "business.companies": "Firmaer", "business.quotes": "Tilbud", "business.expenses": "Udgifter" };
 
 /** Læg det manglende fra en kopi tilbage. Det, du har nu, ændres ikke. → { items, antal } (antal = det, der kommer tilbage). Ren funktion. */

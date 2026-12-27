@@ -1,5 +1,63 @@
 # Changelog
 
+## App v489 – Jarvis Labs: Fremstilling, belastningsprøve og nyt design
+- **Ny side, Fremstilling:** Jarvis siger for hver del, hvordan den bedst laves: laserskæres, fræses, drejes, saves, bukkes eller printes, og hvorfor.
+- **Fræseprogram:** for plader og blokke vælger Jarvis fræser og bor, lægger banen og skriver G-kode til en bordfræser (GRBL) eller et CNC-center (ISO). Små broer holder delen fast til sidst.
+- **Prøvekørsel i 3D:** se fræseren skære delen ud af emnet, spol frem og tilbage, og tryk på et trin. Programmet køres først i computeren og sammenlignes med delen. Skærer det for dybt, udleveres det ikke.
+- **Det skal du vide:** huller tæt på kanten, tynde vægge, dybe huller, runde hjørner og opspænding fra flere sider nævnes, før du går i gang.
+- Ikke med endnu: skrå flader, dele der skal fræses fra to sider, huller fra siden og program til drejebænk. Omdrejninger og tilspænding er startværdier; kør altid i luften først.
+- **Belast den i 3D:** træk i skyderen, eller tryk afspil. Lasten vokser, delene går fra grøn til rød, og Labs viser, hvilken del der giver efter først. Farverne følger de samme beregninger som prøvestanden.
+- **Se den blive bygget:** modellen samler sig i 3D, mens Jarvis arbejder, modul for modul.
+- **Jarvis ser:** hver konstruktion har et overblik med tal og det vigtigste først: for svage dele, dele der ikke passer, om den vælter, om den er for tung at løfte, og om den er stærkere end nødvendigt. De fleste kan løses med ét tryk.
+- **Vælter den?** Labs regner ud, hvor langt den kan vippes, og hvor stort et skub øverst den tåler, når den står frit på et gulv.
+- **Nyt design:** forsiden begynder med "Hvad skal vi bygge?", dine projekter ligger højere oppe, 3D fylder mere på telefonen, og den lange Viden-side er delt op i grupper.
+
+## App v488 – Ejendomscenter: Jarvis finder den bedste plan, og alle ejendomme er samlet
+- **Skriv en adresse, så udfylder Jarvis resten:** areal, byggeår, grund, byggeret, naboernes priser og udbudspris, hvis den er til salg. Hvert tal viser sin kilde. Vælg så køb, "jeg ejer den" eller "jeg vil bygge". Feltet forstår også annoncer og spørgsmål.
+- **Hvad hvis du køber?** Skriv, hvor mange penge du har, og slå casene til og fra. Så ser du, om pengene rækker, og hvilken måned der er strammest.
+- **Sammenlign casene** side om side med risiko, egne penge og gevinst pr. måned.
+- **Mappe til banken:** casen eller byggesagen som et færdigt dokument, der kan rettes, printes og gemmes som PDF.
+- **Budget fra handlingsplanen** direkte ind i byggesagen, post for post.
+- **Din dag** på forsiden viser nu også det vigtigste fra ejendommene.
+- **Rettet:** skyderen for tilbygning stod midt på, når tallet var 0.
+- **Ejendomscenter:** friværdi, det vigtigste nu på tværs, hver ejendom fra køb til drift, pengene måned for måned det næste år og alle datoer. Findes under Mere → Byggeri og bolig, eller sig "åbn ejendomscenter".
+- **Jarvis' plan i købscasen:** finder selv den bedste vej og det højeste bud. Læg den ind med ét tryk, og fortryd, hvis du ikke er enig.
+- **Det flytter mest:** hvad hvert greb er værd i kroner.
+- **Hvor sikker er casen?** 2.000 regnede forløb viser risikoen for tab og det mest typiske udfald.
+- **Eller lej den ud:** hvad der er tilbage om måneden, og hvilken leje det går op ved.
+- **Huset er tegnet ud fra tallene:** det vokser med arealet, og tilbygningen følger skyderen.
+- **Mine ejendomme:** behold, byg til eller sælg, regnet på dine egne tal.
+- **Byggesag:** tilbud fra håndværkere side om side. Det valgte bliver budgettet.
+- **Én linje øverst på alle tre sider:** dine ejendomme side om side, og for den valgte fire stop: Køb, Tegning, Byggesag, Drift. Skift ejendom ét sted, så følger siderne med. Under linjen står næste skridt.
+- **Byggesag er blevet en rigtig side:** før var den kun et spørgsmål til chatten og gemte intet. Nu har hver sag faser fra grundlag til ibrugtagning, krav, datoer, tidsplan, frister, budget mod forbrug og logbog.
+- **Kræver det byggetilladelse?** Svaret kommer, mens du udfylder, med begrundelse. Garage og carport regnes sammen med det, der står i forvejen (50 m²-reglen).
+- **Tegningens regeltjek er med i sagen.** En fejl i tegningen kan ikke krydses væk, den skal rettes.
+- **Købscase:** gem flere på én gang, sammenlign dem, og træk i pris, m²-pris, renovering, tilbygning, tid og rente. Gevinst og højeste bud regnes med det samme.
+- **Ingen dobbelt indtastning:** *Købt* lægger casen i Mine ejendomme. En afsluttet byggesag kan opdatere areal, værdi og udgifter, når du har sagt ja.
+- **Chatten kan det samme:** "hvordan går det med byggesagen", "kommunen har godkendt i dag", "læg 12.500 på ingeniør", "giv mig overblik over mine ejendomme".
+- **Rettet:** en ny købscase slettede den forrige.
+
+## App v482 – Rettelser, der ikke forsvinder, huller i styrken og V-motorer
+- **Synkronisering:** rettede du noget, lige mens appen hentede eller sendte ændringer til en anden enhed, kunne rettelsen forsvinde. Nu lægges den oven på det hentede og sendes med det samme bagefter. Gælder alle lister i Jarvis.
+- **Labs, V-motor og boxer:** udstødningen kan bygges til to rækker med 2, 4, 6 eller 8 cylindre: en manifold på hver side og et Y-stykke, der samler dem. Skriv "udstødning til en V8 på 5,0 l", eller nævn bilen, så aflæser Jarvis motorformen i kilderne.
+- Er der ikke plads til bukkene, siger Labs, hvor stort målet mindst skal være.
+- **Huller svækker nu delen i beregningen.** Før blev de kun nævnt som en antagelse, så en del med store huller kunne se stærkere ud, end den er. Det gælder bøjning, tryk og gentaget last på plader og firkantede dele.
+- **Se den svageste i 3D-styrke:** en genvej fra prøvestanden.
+
+## App v481 – Projekter: Jarvis læser filerne og finder det vigtige
+- **Beløb og frister fra filerne:** læg et tilbud, en regning eller en aftale i projektet, så foreslår Jarvis prisen til budgettet og fristen som opgave. Du trykker for at tilføje, og det kan fortrydes.
+- **Kontakter:** telefonnumre og mails fra filerne samles ét sted, klar til at ringe op eller skrive til.
+- **Overblik:** ét tryk, eller "hvad er status på projektet", viser hvor projektet står, hvad der mangler, og de næste skridt. Hvert skridt kan blive til en opgave.
+- **Se filen med det samme:** PDF og billeder vises inde i projektet. Bladr mellem filerne, og zoom ved at trykke. Fra en søgning er ordet markeret.
+- **Egen rækkefølge:** træk en ting op eller ned mellem de andre. Alle i projektet ser den samme rækkefølge.
+- **Sammenlign tilbud:** vælg to til fire filer, og få pris, indhold, tid og forbehold side om side. Kan gemmes i projektet. Også med ord: "sammenlign tilbuddene i projektet".
+- **Tidslinje:** alle frister og ubetalte regninger på én linje.
+- **Opgaver til hinanden:** giv en opgave en frist og en person, også med ord: "giv opgaven ring til kommunen til Lars". Han får besked på projektsiden.
+- **Kommentarer** på filer, tegninger og opgaver, så alle i projektet kan skrive om den samme ting.
+- **Telefon:** en linje øverst hopper direkte til indhold, opgaver, budget, samtaler og noter.
+
+## Universer, fortsat – Forretning (business developer), Jarvis løser selv, nyt design uden emojis
+
 ## App v487 – Forretning: scenarier, projektvalg og sammenligning
 - **Økonomi live:** vælg projekt øverst (det bliver også det aktive projekt i chatten), og skift mellem Forsigtig, Forventet og Optimistisk med forretningsmotorens egne scenarier.
 - **Sammenlign projekter:** projekterne med budget står side om side med point fra kvalitetskontrollen, hvornår de giver overskud, hvor mange penge der mangler, og kassen efter 3 år. Det bedste tal i hver kolonne er markeret, og Jarvis siger, hvilket projekt der står stærkest. Tryk på et navn for at åbne projektets cockpit, eller spørg krigsrummet, hvilket I skal satse på.
@@ -151,6 +209,21 @@
 - **Find mål, der holder / Gør den lettere:** koden finder selv de mindste standardmål, der klarer prøverne. Ingen AI og ingen gæt.
 - **Det valgte Jarvis for dig:** han bygger med det samme og viser bagefter de vigtigste valg. Tryk på et andet svar, så retter han modellen.
 - **Jarvis lærer:** skriv "husk, at …" i chatten, så følger han det altid. Han lægger mærke til materialer og dele, du retter to gange, og husker de fejl, han selv har rettet. Se og slet det hele i biblioteket. Det følger med til dine andre enheder.
+
+## Forretningsmotoren 3: udbud, valuta, interesse over tid og n8n-forløb
+- **Offentlige udbud:** "find offentlige udbud om rengøring" søger i TED, EU's officielle database, med køber og frist. Mindre danske udbud står kun på udbud.dk.
+- **Fremmed valuta:** "sæt prisen til 50 euro" regnes om med kursen fra Jarvis' kurstjeneste. Kan den ikke hentes, spørger Jarvis.
+- **Interesse over tid:** en markedsundersøgelse viser, om flere læser om emnet på Wikipedia end sidste år.
+- **n8n-forløb:** "lav et n8n-forløb, der sender en velkomstmail" giver en fil til n8n. Den er slået fra, og intet startes.
+- **Momsfri udgifter:** "40 % af de faste omkostninger er momsfri".
+- Ny kilde i Intelligence Engine: `ted` (gratis, uden nøgle).
+
+## Forretningsmotoren 2: moms, kostpris fra Labs og tale
+- **Moms i kassen:** "regn med moms i kassen" viser, hvornår momsen skal betales. Resultatet ændres ikke, kun likviditeten.
+- **Annuitetslån:** "skift til annuitetslån" giver fast ydelse.
+- **Kostpris fra Jarvis Labs:** "kostpris med stål 25 kr/kg, indkøbte dele 300 kr, 90 minutter og salgspris 2.400 kr". Vægt og antal hentes fra styklisten. Priser, der mangler, bliver nævnt og ikke gættet.
+- **Tale:** forretningsopgaver virker nu også, når du taler. Sletning og afsendelse kræver stadig et tryk.
+- **Slettefrist:** "slet forretningsdata automatisk efter 12 måneder". Aktive projekter bliver.
 
 ## App v476 – Forretningsmotoren: Jarvis som forretningsrådgiver i chatten
 - **Skriv det bare:** "find en forretning, jeg kan starte for 10.000 kr", "undersøg markedet for tagrenderens", "skal vi købe et rengøringsfirma?". Jarvis vælger selv værktøjet, og alt vises i samtalen.
