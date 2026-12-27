@@ -13,7 +13,7 @@ backend/app/api/routes/intel.py ── /api/intel/*  (SSE for live fremskridt, d
 backend/app/intel/
   research.py      JARVIS DEEP RESEARCH AGENT: delspørgsmål → søg → følg referencer → læs originaler → verificér → rapport → påstandskontrol
   orchestrator.py  forstår forespørgslen, vælger kilder (ikke alle hver gang), søger parallelt, fjerner dubletter
-  providers.py     33 kilder (30 aktive + Bing/Google Scholar som "ikke tilgængelig")
+  providers.py     34 kilder (31 aktive + Bing/Google Scholar som "ikke tilgængelig")
   plan.py          søgeplan (dansk + engelsk + navn), rette søgeord til hver kilde, relevans, uddrag af de rigtige afsnit
   verify.py        kildestatus + hver påstand holdt op mod kildens tekst (tal, ord, særskilt AI-kontrol)
   probe.py         live-test af alle kilder (knap i appen + ugentlig GitHub Actions)

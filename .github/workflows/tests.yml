@@ -178,6 +178,8 @@ jobs:
         run: python lite/tests/aktie_chat_ui.py
       - name: Synkronisering – tomt lager sletter intet, gendan fra sikkerhedskopi
         run: python lite/tests/sync_ui.py
+      - name: Købscase, byggesag og Mine ejendomme arbejder sammen (telefon + computer)
+        run: python lite/tests/ejd_ui.py
   # Browsertestene er delt i tre job, der kører samtidig: samlet ramte de grænsen på 30 minutter
   lite-ui:
     runs-on: ubuntu-latest
@@ -196,6 +198,10 @@ jobs:
         run: python lite/tests/tjek_smart_ui.py
       - name: Universer (samlet Jura/tjek/penge og beregnere, beregnere i universet, indret, områder, eget univers, chatten)
         run: python lite/tests/univers_ui.py
+      - name: Navigatoren (tilbage, frem og Gå til i Labs og universer; telefon, iPad og computer)
+        run: python lite/tests/navigator_ui.py
+      - name: Labs, Fremstilling (metode, fræseprogram, prøvekørsel i 3D og G-kode; telefon, iPad og computer)
+        run: python lite/tests/fremstil_ui.py
       - name: Forretningsmotoren i chatten (idéer, startup, budget, hvad hvis, krigsrum, fortsæt)
         run: python lite/tests/forretningsmotor_ui.py
       - name: Rådgiverne (tanker med i svaret, udsagn med kilde)

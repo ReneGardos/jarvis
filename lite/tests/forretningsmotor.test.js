@@ -70,6 +70,22 @@ test("ethvert resultat har valuta, periode, metode, tid, scenarie og usikkerhed,
   const X = R.regneark("Test", R.rens({}), {}); assert.equal(X[2].rows.length, 37); assert.equal(X[2].rows[0].length, X[2].rows[1].length);
 });
 
+test("moms flytter penge i kassen, men ikke resultatet", () => {
+  const a = { ...R.rens({}, { nul: true }), model: "engangs", pris: 1000, nye_kunder_md: 10, vareforbrug_pct: 40, loen_md: 1000, skat_pct: 0 }, u = R.regn(a, { maaneder: 12 }), m = R.regn({ ...a, moms_pct: 25 }, { maaneder: 12 });
+  assert.equal(m.resume.resultat, u.resume.resultat); assert.equal(m.maaneder[0].moms, 1500, "25 % af 10.000 minus 4.000; løn er uden moms"); assert.equal(m.maaneder[3].moms, 1500); assert.equal(m.maaneder[4].moms, 1500 - 4500, "første kvartal betales i måned 5"); assert.equal(u.maaneder[4].moms, 0);
+  NAER(m.maaneder.reduce((x, y) => x + y.moms, 0), 1500 * 12 - 4500 * 3, 1, "det sidste kvartal er ikke betalt endnu");
+  const s = R.regn({ ...R.rens({}, { nul: true }), startinvestering: 10000, moms_pct: 25 }, { maaneder: 12 }); assert.equal(s.resume.laveste_likviditet, -12500); assert.equal(s.maaneder[4].likviditet, -10000, "købsmomsen kommer retur"); assert.match(R.stempel({ antagelser: { moms_pct: 25, moms_periode_md: 3 } }).metode, /Moms på 25 %/); assert.match(R.stempel({}).metode, /ikke med/);
+});
+test("annuitetslån: fast ydelse, og lånet er betalt til tiden", () => {
+  const r = R.regn({ ...R.rens({}, { nul: true }), laan: 100000, rente_pct: 12, loebetid_md: 24, laantype: "annuitet" }, { maaneder: 36 }).maaneder, y = r.slice(0, 24).map((m) => m.renter + m.afdrag); assert.ok(y.every((x) => Math.abs(x - 4707) <= 1), y.join()); assert.equal(r[24].afdrag, 0); assert.equal(R.regn({ laan: 100000, laantype: "annuitet", loebetid_md: 24 }).resume.laanerest, 0);
+  const p = (t) => R.aendringer(t, {}).patch; assert.deepEqual(p("Regn med moms i kassen"), { moms_pct: 25 }); assert.deepEqual(p("Hvad hvis lånet er et annuitetslån?"), { laantype: "annuitet" }); assert.equal(p("pris 499 kr ekskl. moms og 20 nye kunder om måneden").moms_pct, undefined); assert.equal(p("prisen er 500 inkl. moms").moms_pct, undefined);
+});
+test("kostpris fra stykliste: vægt fra Labs, priser fra brugeren, og intet gættes", () => {
+  const s = [{ slags: "Fremstilles", mat: "Stål S355", antal: 2, samlet: 10, navn: "Plade" }, { slags: "Fremstilles", mat: "Aluminium 6082", antal: 1, samlet: 2, navn: "Dæksel" }, { slags: "Indkøb", mat: "Stål", antal: 2, samlet: 1, navn: "Leje 6204" }];
+  const k = R.kiloPriser("stål 25 kr/kg og aluminium 60 kr pr. kg"); assert.deepEqual(k, [{ ord: "stål", pris: 25 }, { ord: "aluminium", pris: 60 }]); const r = R.fraStykliste(s, k, { koeb: 100, spild_pct: 10 }); assert.equal(Math.round(r.materialer), 507); assert.deepEqual(r.mangler, []);
+  const t = R.fraStykliste(s, R.kiloPriser("stål 25 kr/kg")); assert.deepEqual(t.mangler, ["kiloprisen på Aluminium 6082", "prisen på 2 indkøbte dele"]); assert.equal(R.fraStykliste(s, R.kiloPriser("30 kr/kg"), { koeb: 0 }).mangler.length, 0);
+});
+
 // ---------------- Beviser og point ----------------
 const K = S.rensKilder([{ title: "Vinduespolering i Danmark", url: "https://a.dk/x", snippet: "Markedet er på 1.200 mio. kr. Lokal Polering tager 299 kr pr. gang." }, { title: "Brancherapport", url: "https://b.dk/y", snippet: "Omsætningen var 1.200 mio kr i 2025." }, { title: "Samme side", url: "https://a.dk/x#top" }]);
 test("en påstand uden belæg bliver aldrig til et faktum", () => {
@@ -192,6 +208,49 @@ test("et trin, der fejler, ødelægger ikke de andre, og det kan prøves igen", 
 test("krigsrum: uenighed skjules ikke, og et klart ja kræver beviser", async () => {
   nulstil(); const { deps } = falsk(), r = await runControl({ tool: "biz_warroom", beslutning: "Skal vi starte tagrenderens i Viborg?" }, deps); assert.ok(r.ok, r.text); assert.match(r.html, /Rådgiverne er uenige/); assert.match(r.text, /^Ja, hvis/); assert.match(r.html, /ændret til et ja med betingelser/); const p = state.biz[0]; assert.equal(p.beslutninger[0].status, "foreslaaet"); assert.ok(p.rapporter[0].folk.length >= 3); assert.ok(p.risici.length);
   const h = falsk({ ai: (s) => (/Økonomichef/.test(s) ? new Error("nede") : undefined) }), q = await runControl({ tool: "biz_warroom", beslutning: "Skal vi åbne en ny afdeling?" }, h.deps); assert.ok(q.ok, "de andre svarer stadig"); assert.match(q.html, /noget fejlede/);
+});
+test("produkt → Labs → kostpris hænger sammen, og priserne huskes", async () => {
+  nulstil(); const { nyt } = await import("../lab-projekt.js"), { SKABELONER } = await import("../lab-modeller.js"), { deps } = falsk(), p = P.nytProjekt({ navn: "Beslag til tagrender", ide: "Et beslag" }); state.biz = [p]; const lab0 = state.lab; state.lab = [];
+  assert.equal((await runControl({ tool: "biz_unit", tekst: "hvad koster det at lave" }, deps)).ok, false); const type = Object.keys(SKABELONER).find((k) => k !== "fri"); state.lab = [nyt(type, {}, { navn: "Beslag til tagrender" })];
+  let r = await runControl({ tool: "biz_unit", tekst: "Hvad koster det at lave?" }, deps); assert.ok(r.ok, r.text); assert.match(r.text, /foreløbig kostpris.*Mangler: .*kiloprisen/); assert.equal(p.labId, state.lab[0].id);
+  r = await runControl({ tool: "biz_unit", tekst: "kostpris med 30 kr/kg, indkøbte dele 200 kr, 60 minutter og salgspris 90.000 kr" }, deps); assert.ok(!/Mangler/.test(r.text), r.text); const foer = p.kalkule.kostpris; assert.ok(foer > 450); r = await runControl({ tool: "biz_unit", tekst: "kostpris hvis arbejdet tager 120 minutter" }, deps); assert.equal(p.kalkule.kostpris - foer, 250, "de andre priser huskes"); state.lab = lab0;
+});
+test("slettefrist: gamle undersøgelser ryger, aktive projekter bliver", async () => {
+  nulstil(); const g = Date.now() - 400 * 864e5, p = { ...P.nytProjekt({ navn: "Aktiv" }), updatedAt: g }, q = { ...P.nytProjekt({ navn: "Nej tak" }), status: "afvist", updatedAt: g }; state.biz = [p, q, { id: "gl", slags: "research", createdAt: g }, { id: "ny", slags: "research", createdAt: Date.now() }]; const { deps } = falsk();
+  assert.equal(isAuto({ tool: "biz_decide", handling: "slettefrist" }), false); const a = v("Slet forretningsdata automatisk efter 12 måneder"); assert.deepEqual(a, { tool: "biz_decide", handling: "slettefrist", maaneder: 12 }); const r = await runControl(a, deps); assert.match(r.text, /2 gamle er slettet/); assert.deepEqual(state.biz.map((x) => x.navn || x.id), ["Aktiv", "ny"]); await runControl({ ...a, maaneder: 0 }, deps); assert.equal(state.settings.bizSlet, 0);
+});
+test("nye sætninger: moms, annuitet og kostpris", () => {
+  const w = { nylig: true, projekt: true, sidst: "projekt" }; for (const [s, k] of [["Regn med moms i kassen", "biz_whatif"], ["Hvad hvis vi tager moms med?", "biz_whatif"], ["Skift til annuitetslån", "biz_whatif"], ["Hvad koster den at lave?", "biz_unit"], ["Kostpris med stål 25 kr/kg", "biz_unit"]]) assert.equal(v(s, w)?.tool, k, s);
+  for (const s of ["Hvad koster det?", "Hvad koster en liter mælk?", "Regn moms på 500 kr", "Hvad koster det at lave en hjemmeside?"]) assert.equal(v(s), null, s);
+});
+test("fremmed valuta regnes om med rigtig kurs, og uden kurs spørges der", async () => {
+  assert.deepEqual(R.tilKroner("Sæt prisen til 50 euro", () => 7.46), { tekst: "Sæt prisen til 373 kr", linjer: ["50 EUR = 373 kr (kurs 7,46)"] }); assert.equal(R.tilKroner("løn på $1,000", () => 7).tekst, "løn på 7000 kr"); assert.equal(R.tilKroner("100 dollars", () => null), null); assert.deepEqual(R.valutaer("pris 499 kr og 20 nye kunder"), []); assert.deepEqual(R.valutaer("vi sælger i europa og har 5 europæiske kunder"), []);
+  nulstil(); const p = P.nytProjekt({ navn: "Eksport" }); P.saetAntagelser(p, { pris: 300, nye_kunder_md: 5 }, { nul: true }); state.biz = [p]; const { deps } = falsk(); deps.api.get = async (u) => { assert.match(u, /EURDKK/); return { kurser: [{ symbol: "EURDKK=X", kurs: 7.5 }] }; };
+  let r = await runControl({ tool: "biz_whatif", tekst: "Sæt prisen til 50 euro" }, deps); assert.ok(r.ok, r.text); assert.equal(p.antagelser.pris, 375); assert.match(r.text, /50 EUR = 375 kr/); deps.api.get = async () => { throw new Error("nede"); };
+  r = await runControl({ tool: "biz_whatif", tekst: "Sæt prisen til 60 euro" }, deps); assert.equal(r.ok, false); assert.match(r.text, /kurs/); assert.equal(p.antagelser.pris, 375, "intet gættes"); r = await runControl({ tool: "biz_whatif", tekst: "Sæt prisen til 60 euro, kurs 7,40" }, deps); assert.equal(p.antagelser.pris, 444, r.text);
+});
+test("momsfri andel trækkes ud af købsmomsen", () => {
+  const a = { ...R.rens({}, { nul: true }), faste_md: 1000, moms_pct: 25 }; assert.equal(R.regn(a, { maaneder: 12 }).maaneder[0].moms, -250); assert.equal(R.regn({ ...a, momsfri_pct: 40 }, { maaneder: 12 }).maaneder[0].moms, -150); assert.deepEqual(R.aendringer("40 % af de faste omkostninger er momsfri", {}).patch, { momsfri_pct: 40 });
+});
+test("offentlige udbud: kun åbne, tidligste frist først, og fejl siges højt", async () => {
+  nulstil(); const { deps } = falsk(); let sendt; deps.api.post = async (u, b) => { sendt = b; return { providers: [], results: [{ provider: "ted", title: "Rengøring af skoler", url: "https://ted.europa.eu/da/notice/-/detail/2-2026", meta: { buyer: "Viborg Kommune", deadline: "2999-02-01" } }, { provider: "ted", title: "<img src=x>", url: "javascript:alert(1)", snippet: "Køber: Silkeborg. Frist for tilbud: 2999-01-01" }, { provider: "ted", title: "For sent", url: "https://x.dk", meta: { deadline: "2020-01-01" } }, { provider: "web", title: "Andet" }] }; };
+  const r = await runControl({ tool: "biz_tenders", emne: "rengøring" }, deps); assert.deepEqual(sendt.providers, ["ted"]); assert.ok(r.text.indexOf("Silkeborg") < r.text.indexOf("Viborg")); assert.ok(!/For sent|Andet/.test(r.html)); assert.ok(!/<img|javascript:/.test(r.html)); assert.match(r.html, /udbud\.dk/); assert.equal(state.biz[0].type, "udbud");
+  deps.api.post = async () => { throw new Error("502"); }; assert.match((await runControl({ tool: "biz_tenders", emne: "rengøring" }, deps)).text, /svarede ikke/); assert.equal((await runControl({ tool: "biz_tenders", emne: "rengøring" }, { ...deps, isConnected: () => false })).ok, false);
+});
+test("interesse: passende artikel, 24 måneder, ellers ingenting", async () => {
+  const { interesse } = await import("../biz-run.js"), f0 = globalThis.fetch, svar = (o) => ({ ok: true, json: async () => o }); let titel = "Vinduespudser", n = 100, url = "";
+  globalThis.fetch = async (u) => { u = String(u); if (u.includes("list=search")) return svar({ query: { search: [{ title: titel }] } }); if (u.includes("extracts")) return svar({ query: { pages: { 1: { title: titel, extract: "x", fullurl: `https://da.wikipedia.org/wiki/${titel}` } } } }); url = u; return svar({ items: Array.from({ length: 24 }, (_, i) => ({ timestamp: `2025${String(i % 12 + 1).padStart(2, "0")}0100`, views: i < 12 ? n : n * 1.5 })) }); };
+  try { const r = await interesse("vinduespudser til private", new Date(Date.UTC(2026, 11, 27))); assert.equal(r.aendring_pct, 50); assert.match(url, /da\.wikipedia\.org\/all-access\/user\/Vinduespudser\/monthly\/2024120100\/2026113000/); n = 10; assert.equal(await interesse("vinduespudser"), null, "for få besøg"); n = 100; titel = "Danmark"; assert.equal(await interesse("vinduespudser"), null, "forkert artikel"); } finally { globalThis.fetch = f0; }
+});
+test("n8n: filen hænger sammen, er slået fra og kan ikke indeholde AI'ens egne udtryk", async () => {
+  const N = await import("../biz-n8n.js"), f = N.rensForloeb({ navn: "Ny kunde", start: "webhook", trin: [{ type: "hvis", navn: "Er det erhverv?", felt: "type kunde", vaerdi: "erhverv" }, { type: "mail", navn: "Velkomst", til: "{email}", emne: "Hej {navn}", tekst: "{{ $env.HEMMELIG }} Velkommen {navn}" }, { type: "send", navn: "Velkomst", url: "http://ond.dk" }, { type: "kode", navn: "rm -rf" }] }), j = N.tilN8n(f);
+  assert.equal(j.active, false); assert.equal(f.trin.length, 3); const navne = j.nodes.map((n) => n.name); assert.equal(new Set(navne).size, navne.length); for (const [k, c] of Object.entries(j.connections)) { assert.ok(navne.includes(k)); assert.ok(navne.includes(c.main[0][0].node)); } assert.equal(Object.keys(j.connections).length, 3);
+  const mail = j.nodes.find((n) => /emailSend/.test(n.type)).parameters; assert.equal(mail.toEmail, "={{ $json.email }}"); assert.equal(mail.subject, "=Hej {{ $json.navn }}"); assert.ok(!/\{\{\s*\$env/.test(mail.text)); assert.match(j.nodes.find((n) => /httpRequest/.test(n.type)).parameters.url, /example\.com/); assert.equal(N.mangler(f).length, 2);
+  nulstil(); const { deps } = falsk({ ai: (s, b) => (/Arbejdsgang:/.test(b) ? { navn: "Rykker", start: "dagligt", kl: 8, trin: [{ type: "hent", navn: "Hent fakturaer" }, { type: "mail", navn: "Send rykker" }] } : undefined) }), r = await runControl({ tool: "biz_flow", opgave: "send en rykker, når en faktura er forfalden" }, deps); assert.ok(r.ok, r.text); assert.match(r.html, /data-bz="n8n:/); assert.match(r.text, /intet er startet/); assert.equal(state.biz[0].slags, "forloeb");
+});
+test("nye sætninger: udbud og n8n", () => {
+  for (const [s, k, f] of [["Find offentlige udbud om rengøring i Tyskland", "biz_tenders", "rengøring i Tyskland"], ["Er der udbud på vinduespolering?", "biz_tenders", "vinduespolering"], ["Lav et n8n-forløb, der sender en velkomstmail til nye kunder", "biz_flow"]]) { const r = v(s); assert.equal(r?.tool, k, s); if (f) assert.equal(r.emne, f); }
+  for (const s of ["Start n8n-workflowet Ny kunde", "Hvad er udbud og efterspørgsel?", "Find udbud af boliger i Viborg", "Hvad koster 50 euro?"]) assert.equal(v(s), null, s);
 });
 test("undersøgelse, laboratorier, forsøg, budget og portefølje", async () => {
   nulstil(); state.business = { companies: [], customers: [], employees: [], jobs: [], invoices: [] }; const { deps } = falsk();
