@@ -53,7 +53,7 @@ async def run(browser, name, viewport, mobile):
         last = str((msgs[-1] if msgs else {}).get("content", ""))
         if "juridisk rådgiver" in sys_txt and "omraade" in sys_txt:
             return await route.fulfill(status=200, headers=h, body=sse([{"text": json.dumps(ANALYSE)}]))
-        if "vurdere, om en besked" in sys_txt:      # kun selve svindeltjekket; chattens egen prompt nævner også svindel og risiko
+        if "vurdere, om en besked" in sys_txt:     # selve svindeltjekket (jura.js) – ikke chattens systemtekst, der også nævner svindel og risiko
             return await route.fulfill(status=200, headers=h, body=sse([{"text": json.dumps(SCAM)}]))
         if body.get("json"):
             return await route.fulfill(status=200, headers=h, body=sse([{"text": '{"memories":[]}'}]))
