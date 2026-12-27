@@ -1,5 +1,28 @@
 # Changelog
 
+## Mail-assistenten: Jarvis finder selv de vigtige mails (app v477) – 27. december 2026
+
+- **Én gennemgang af alle konti** (Gmail, Outlook, IMAP): hver mail får en kategori – kræver svar, regning, møde, sikkerhed, personlig, ordre, nyhedsbrev, automatisk – en grund ("Fra Byg ApS", "Stiller et spørgsmål", "Rykker", "1.250 kr.", "Frist om 3 dage", "Har ventet 3 dage") og ét næste skridt. Kunder, leads og kontakter fra appen rykker op.
+- **Forsiden:** kortet "Mail-assistent" viser Jarvis' overblik i en sætning, tællere (svar, regninger, møder, sikkerhed, sorteret fra) og de vigtigste mails med AI-linje og knap. Før viste forsiden to forskellige mailtal fra to forskellige kilder – nu kommer kortet, "Ulæst mail", "Din dag" og målerne fra samme gennemgang.
+- **Svar med Jarvis:** ét tryk åbner mailen med AI'ens svarudkast i svarfeltet. Du læser, retter og trykker Send – intet sendes af sig selv.
+- **Læg i regninger:** ét tryk lægger regningen i Regninger med beløb og forfaldsdato.
+- **Mailsiden:** nyt filter "Vigtige" med Jarvis' overblik og grunden ved hver mail.
+- **Din dag:** vigtige mails (venter på svar, regninger, sikkerhed) står mellem dagens øvrige punkter.
+- **Chatten og agenterne:** "Nogle vigtige mails?" bruger den samme gennemgang med kategori, beløb og frist.
+- **Også når appen er lukket:** nye, virkelig vigtige mails giver en notifikation (højst tre ad gangen, aldrig den samme to gange), og morgenbriefen nævner mails, der venter på svar, og regninger. Følger "Påmindelser" i indstillingerne.
+- Rettet: kom man tilbage til mailsiden efter at have læst en mail, viste telefonen en tom læserude i stedet for indbakken.
+
+## App v476 – Forretningsmotoren: Jarvis som forretningsrådgiver i chatten
+- **Skriv det bare:** "find en forretning, jeg kan starte for 10.000 kr", "undersøg markedet for tagrenderens", "skal vi købe et rengøringsfirma?". Jarvis vælger selv værktøjet, og alt vises i samtalen.
+- **Idéer med point:** 12 kriterier, du kan vægte om. Startpris og beviser regnes af koden. Sammenlign, ændr beløbet, og udvikl den, du vælger.
+- **Fra idé til virksomhed i ni trin:** hvert trin gemmes, så "fortsæt projektet" virker dagen efter.
+- **Budget, der regner rigtigt:** 12, 36 eller 60 måneder, tre scenarier, det der betyder mest, og 400 udfald. Skriv "hvad hvis churn når 8 %", eller træk i skyderne. Hent som Excel.
+- **Krigsrum** (skriv "krigsrum: …", eller spørg om at købe et firma): økonomi, marked, risiko og de relevante roller svarer hver for sig. Uenighed vises, og svage beviser giver aldrig et klart ja.
+- **Intet opdigtet:** påstande uden ordret citat bliver til skøn, og firmaer, der ikke står i kilderne, fjernes.
+- **Videre herfra:** til Jarvis Labs, Webstudiet, SUCCESS MARKETING, salgslisten, Dokumenter og Opgaver. Det kræver et tryk på Udfør.
+- Også: opkøbsværdi, automatisering, produktkalkule, forsøg med statistik, egne firmaers rentabilitet og et samlet overblik.
+- Beskrivelse: `docs/FORRETNINGSMOTOR.md`. Tests: `forretningsmotor.test.js` og `forretningsmotor_ui.py`.
+
 ## App v475 – 3D: et strøg flytter ikke møblet, når telefonen hakker
 - **Rettet:** hakkede billedet, mens man drejede huset med fingeren på et møbel, kunne møblet rykke med. Nu ventes der på næste billede, før der gribes fat.
 

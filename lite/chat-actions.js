@@ -13,6 +13,7 @@ import { invoicePdf, toBase64 } from "./pdf.js";
 import { LIB, WIDGET_SPEC_HELP, cleanCfg } from "./widget-lib.js";
 import { dashOwner } from "./who.js";
 import { normalizeProgram, planSVG, planText, programToModel, PROGRAM_PROMPT } from "./plan.js";
+import { kontekst as bizKontekst } from "./biz-vil.js";
 import { connectCtx, homeDevicesCtx, describeMore, MORE_ACTIONS, MORE_GROUPS, MORE_HELP, MORE_PAGES, MORE_WORDS, runMore } from "./chat-more.js";
 
 export const PAGES = { bolig: "Bolig & marked", ejendomme: "Mine ejendomme", tegning: "Tegning", home: "Overblik", chat: "Chat", tasks: "Opgaver", agents: "Agenter", routines: "Rutiner", mail: "Mail",
@@ -180,7 +181,7 @@ const GROUP_OF_LINE = [
 const GROUP_WORDS = {
   bolig: /bolig|hus\b|huse|lejlighed|område|kort\b|cases?\b|til salg|postnummer|købscase|annonce|kontantpris|udbudspris|byd\b|bud\b|kvadratmeter|kvm|m²|lokalplan|grund|tilbyg|boligmarked|renover|istandsæt|handlingsplan|materiale|byggemateriale|marketplace|dba\b|genbrug|brugt|maskine|stillads|håndværker|gør.det.selv|badeværelse|vinduer|isoler|tagsten|marked|investering|købe|sælge|ejendom|bebyggelse/i,
   ejendom: /ejendom|udlejning|udlejer|lejer|husleje|huset|(?<![\p{L}])lån|afdrag|find alt|restance|depositum|regnskab|rente|renter|bidrag|terminsydelse|omlæg|udgift|udgifter|regning|police|aconto|fjernvarme|sælge|salg af|ejendomsskat|grundskyld|realkredit|restgæld|forsikring|renovation|vedligehold|friværdi|cashflow|sommerhus|min bolig|mit hus|mine huse/iu,
-  forretning: /forretningsplan|business ?plan|forretnings|idé|\bide\b|startup|virksomhed|iværksæt|pitch|investor|markedsanalyse|konkurrent|budget|hvad hvis|abonnement|kunder/i,
+  forretning: /rentabl|profitab|startup|marked(?:et)? for|niche|opkøb|due diligence|prognose|break.?even|automatiser|strategi|business|compan|market|\bfirma|beslut|leverandør|eksport|forretningsplan|business ?plan|forretnings|idé|\bide\b|startup|virksomhed|iværksæt|pitch|investor|markedsanalyse|konkurrent|budget|hvad hvis|abonnement|kunder/i,
   skypc: /skycomputer|virtuel|cloud ?pc|desktop|computer|browser|hjemmeside|på nettet|klik|udfyld|formular|book|bestil|find .* (på|hos)|sammenlign priser|log ind|fortsæt|godkend|\bja\b|sluk/i,
   anim: /animation|animér|animer\b|klaptavle|hologram|reel|shorts?\b|video til|neonskilt/i,
   leads: /undersøg\w*.{0,40}(firma|virksomhed|kunde|lead|klinik|butik|dem\b)|(firma|virksomhed|kunde|lead)\w*.{0,60}undersøg|(find|skaf|søg)\w*.{0,40}(virksomhed|firma|kunde|lead)|\bleads?\b|venter på mig|venter der|hvad mangler jeg|skal jeg godkende|ugens tal|konvertering|tilbud blev|min annonce|annoncetekst|annoncer(ne)? fra|(facebook|meta|instagram).?annonce|konkurrent|annoncebibliotek|ad library|leads?\b|kundeemne|nye kunder|find kunder|finde kunder|potentielle kunder|salgsmail|opsøgende|møde med|book.*møde|har (de|nogen) svaret|svar fra|nye svar|kold ?(mail|kanvas)|outreach|prospekt|følge? op|opfølgning/i,
@@ -238,7 +239,7 @@ export function controlHelpFor(text = "", recent = []) {
     const act = firms.find((c) => c.id === state.settings?.activeFirm) || firms.find((c) => c.id === "main") || firms[0];
     lines.push(`Brugerens firmaer: ${firms.map((c) => c.navn + (c === act ? " (aktivt)" : "")).join(", ")}. Firma-handlinger lægges i det aktive firma – nævner brugeren et andet firma, så brug firma_skift først.`);
   }
-  const sag = [want.has("bolig") ? boligCtx() : "", want.has("forretning") ? bizCtx() : "", want.has("ejendom") ? estatesCtx() : "", want.has("forbind") ? connectCtx(conns) : "", want.has("enheder") ? homeDevicesCtx(home) : ""].filter(Boolean).join("\n");
+  const sag = [want.has("bolig") ? boligCtx() : "", want.has("forretning") ? [bizKontekst(state), bizCtx()].filter(Boolean).join("\n") : "", want.has("ejendom") ? estatesCtx() : "", want.has("forbind") ? connectCtx(conns) : "", want.has("enheder") ? homeDevicesCtx(home) : ""].filter(Boolean).join("\n");
   return lines.join("\n") + (sag ? "\n" + sag : "") + (skipped.length ? `\n(Flere værktøjer findes til: ${skipped.join(", ")} – de vises når brugeren taler om dem.)` : "");
 }
 
