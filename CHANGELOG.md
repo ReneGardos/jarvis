@@ -1,6 +1,6 @@
 # Changelog
 
-## App v466 – Rådgivere: Jarvis tænker med over 100 store forretningsfolk og tænkere
+## App v467 – Rådgivere: Jarvis tænker med over 100 store forretningsfolk og tænkere
 - **Tankegange, ikke efterligninger:** hver af de 106 personer har en tankegang i trin og nogle hovedtanker. Jarvis bruger trinnene på din egen sag og svarer som sig selv.
 - **I chatten:** beder du om et råd, vælger Jarvis de tre tankegange, der passer bedst. Spørger du videre, holder han fast i dem.
 - **Store valg:** gælder det job, lån, ansættelse, køb eller "Spørg rådgiverne: …", gennemtænker Jarvis sagen først (fakta, antagelser, for og imod, hvad der kan gå galt) og svarer bagefter. Se det under "Sådan blev det vejet".
