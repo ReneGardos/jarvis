@@ -60,6 +60,7 @@ async def run(b, navn, w, h):
     c = await dobbelt(mx, my); assert c["dist"] < hele * 0.6, (navn, "tættere på", c["dist"])
     await dobbelt(mx, my); await ev("document.querySelector('.v3d-laymenu [data-v=roof][aria-pressed=true]')?.click()"); await ev("import('./cad-ui.js').then(m => m.v3d().action('top'))"); await page.wait_for_timeout(900); await ro()
     # Et strøg, der starter på sofaen, drejer kameraet. Sofaen bliver stående
+    await ev("document.querySelector('.cd-bar.k3d [data-a=ok]')?.click()"); await page.wait_for_timeout(300); assert await page.locator('.sm-fri').count() == 0, (navn, 'forslagene forsvinder med valget')   # dobbelttrykket kan have valgt sofaen, og så ligger knapperne over græsset
     g = await pos(4700, -2300); await page.touchscreen.tap(*g); await page.wait_for_timeout(500)   # et tryk på græsset: intet er valgt
     s0 = await sted(); p = await pos(7000, 2500, 400); a = await kam(); c = await ryk("over sofa", (p[0], p[1], p[0] - 90, p[1]), hvil=150); assert await sted() == s0 and abs(c["az"] - a["az"]) > 0.2, (navn, "sofaen blev flyttet", s0, await sted(), a["az"], c["az"])
     # Også når billederne hakker: strøget når først frem, efter at tiden for et hold er gået på uret

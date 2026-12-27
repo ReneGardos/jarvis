@@ -53,7 +53,9 @@ async def run(p, name, viewport):
     for t in TOOLS:
         b = page.locator(f'#sheet button[data-tool="{t}"]')
         assert await b.count() == 1, t
-        assert await b.is_visible(), f"{t} er skjult"
+        # Investering er samlet i universet "Jura, tjek og penge" øverst i Mere, så de knapper skal findes dér i stedet
+        samlet = await page.evaluate("(t) => import('./univers.js').then((m) => Object.values(m.BUILTIN).some((u) => u.sektioner.some(([, v]) => v.includes(t))))", t)
+        assert await b.is_visible() or samlet, f"{t} er skjult"
     assert await page.locator("#sheet .sheet-cat", has_text="Salg og marked").is_visible()
     if SHOTS:
         await page.locator('#sheet button[data-tool="venter"]').scroll_into_view_if_needed()
