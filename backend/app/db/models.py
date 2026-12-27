@@ -948,3 +948,16 @@ class ProjectFilePart(Base):
     file_id: Mapped[str] = mapped_column(ForeignKey("project_files.id", ondelete="CASCADE"), primary_key=True)
     n: Mapped[int] = mapped_column(Integer, primary_key=True)
     data: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class UserContact(Base):
+    """To brugere, der er forbundet med hinanden. user_id spurgte; other_id er tom, til mailen har en konto.
+    status: invited / active / declined (et nej vises aldrig for den, der spurgte)."""
+    __tablename__ = "user_contacts"
+    __table_args__ = (UniqueConstraint("user_id", "email", name="uq_user_contact"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    other_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    email: Mapped[str] = mapped_column(String(255), index=True)
+    status: Mapped[str] = mapped_column(String(10), default="invited")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

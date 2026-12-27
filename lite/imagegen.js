@@ -1,9 +1,12 @@
-// Gratis AI-billeder direkte fra appen – ingen nøgle, ingen Jarvis-server, ingen betaling.
+// Gratis AI-billeder – den bedste vej, der er sat op, prøves først; fejler den, tager den næste over:
 //
-//  1. Pollinations (image.pollinations.ai, FLUX): hurtigt (5–20 sek.), ca. 1 billede pr. 15 sek. pr. telefon.
-//  2. AI Horde (aihorde.net): frivilliges grafikkort, fotorealistiske SDXL-modeller (Juggernaut XL m.fl.). Langsommere
-//     (typisk 1–5 min. i kø), men også gratis og anonymt – og kan REDIGERE et billede (img2img).
-// Begge kaldes fra telefonen selv, så kvoten er brugerens egen og deles ikke med andre. Fejler den ene, prøves den næste.
+//  1. Puter (js.puter.com) → Googles Nano Banana 2, på René's EGEN gratis Puter-konto (månedlig gratis kvote). Kun når
+//     kontoen er forbundet på enheden (login kræver et tryk – kan ikke ske midt i et chatsvar). Kan også redigere.
+//  2. Cloudflare Workers AI via Jarvis-serveren (/api/image-free): FLUX.1 schnell / Leonardo Lucid Origin, 10.000 gratis
+//     neurons pr. døgn. Kun når CF_ACCOUNT_ID + CF_AI_TOKEN er sat på Vercel – ellers springes den over.
+//  3. AI Horde (aihorde.net): frivilliges grafikkort, Juggernaut XL m.fl. Anonymt, men 1–5 min. i kø. Kan redigere (img2img).
+//  4. Pollinations' gamle gratis adresse: hurtig men svag (dec. 2026: modellen sana, højst 768 px, logo i billedet,
+//     1 billede pr. 45 sek.). Kun som sidste udvej eller "hurtig prøve".
 //
 // Rene funktioner (URL'er, størrelser, payloads, svar-tolkning) er eksporteret og testet uden netværk.
 
@@ -75,10 +78,82 @@ export async function toDataUrl(url, { fetchImpl = fetch, signal, timeout = 90_0
 }
 
 export async function viaPollinations(prompt, { aspect, fetchImpl = fetch, signal, onStatus } = {}) {
-  onStatus?.("Laver billedet (FLUX) …");
+  onStatus?.("Laver en hurtig prøve (Pollinations) …");
   const url = pollinationsUrl(prompt, { aspect });
   const image = await toDataUrl(url, { fetchImpl, signal, timeout: 75_000 });
-  return { image, source: "Pollinations · FLUX" };
+  return { image, source: "Pollinations (gratis prøve, 768 px)" };
+}
+
+// ---------------------------------------------------------------- Puter → Nano Banana (brugerens egen gratis konto)
+export const PUTER_JS = "https://js.puter.com/v2/";
+export const PUTER_MODELS = { auto: "gemini-3.1-flash-image", hurtig: "gemini-3.1-flash-lite-image", kvalitet: "gemini-3.1-flash-image" };
+const PUTER_FLAG = "jarvis_puter";
+const ls = () => { try { return globalThis.localStorage || null; } catch { return null; } };
+/** Har brugeren forbundet Puter på denne enhed? (Så indlæses Puters script kun for dem, der har valgt det.) */
+export const puterWanted = () => ls()?.getItem(PUTER_FLAG) === "1";
+let puterP = null;
+export function loadPuter(doc = globalThis.document) {
+  if (globalThis.puter) return Promise.resolve(globalThis.puter);
+  if (!doc) return Promise.reject(new Error("Puter kan kun bruges i appen"));
+  if (!puterP) puterP = new Promise((res, rej) => {
+    const s = doc.createElement("script"); s.src = PUTER_JS; s.async = true;
+    s.onload = () => (globalThis.puter ? res(globalThis.puter) : rej(new Error("Puter indlæste ikke")));
+    s.onerror = () => { puterP = null; rej(new Error("Puter kunne ikke hentes")); };
+    doc.head.appendChild(s);
+  });
+  return puterP;
+}
+/** Kaldes fra et tryk (login åbner et vindue hos Puter). */
+export async function connectPuter() {
+  const P = await loadPuter();
+  if (!(await P.auth.isSignedIn())) await P.auth.signIn();
+  const ok = await P.auth.isSignedIn();
+  if (ok) ls()?.setItem(PUTER_FLAG, "1");
+  return ok;
+}
+export async function disconnectPuter() {
+  ls()?.removeItem(PUTER_FLAG);
+  try { if (globalThis.puter) await globalThis.puter.auth.signOut(); } catch {}
+}
+export async function puterReady() {
+  if (!puterWanted()) return false;
+  try { const P = await loadPuter(); return !!(await P.auth.isSignedIn()); } catch { return false; }
+}
+/** Puters svar er et <img>; hent dets indhold som data-URL. */
+export async function imgToDataUrl(el, { fetchImpl = fetch, signal } = {}) {
+  const src = typeof el === "string" ? el : el?.src;
+  if (!src) throw new Error("Nano Banana returnerede intet billede");
+  if (src.startsWith("data:image/")) return src;
+  return toDataUrl(src, { fetchImpl, signal });
+}
+export async function viaPuter(prompt, { mode = "auto", source = null, sourceMime = "image/jpeg", onStatus, puter: P0, fetchImpl = fetch, signal } = {}) {
+  const P = P0 || (await loadPuter());
+  if (!P0 && !(await P.auth.isSignedIn())) throw new Error("Puter er ikke forbundet");
+  onStatus?.(source ? "Nano Banana redigerer billedet …" : "Nano Banana laver billedet …");
+  const opts = { model: PUTER_MODELS[mode] || PUTER_MODELS.auto, ...(source ? { input_image: source, input_image_mime_type: sourceMime } : {}) };
+  let el;
+  try { el = await P.ai.txt2img(prompt, opts); }
+  catch (e) {
+    const m = String(e?.message || e?.error?.message || e || "");
+    throw new Error(/insufficient|funds|credit|limit|quota|upgrade/i.test(m) ? "din gratis Puter-kvote er brugt for denne måned" : m.slice(0, 160) || "Puter fejlede");
+  }
+  return { image: await imgToDataUrl(el, { fetchImpl, signal }), source: "Nano Banana 2 (din Puter-konto)" };
+}
+
+// ---------------------------------------------------------------- Cloudflare Workers AI via Jarvis-serveren
+export const FREE_API = "https://jarvis-ai-steel-delta.vercel.app/api/image-free";
+const CF_OFF = "jarvis_cf_off";
+/** Serveren har sagt "ikke sat op" for nylig → spring over i 6 timer (spar et kald pr. billede). */
+const cfOff = () => { const t = Number(ls()?.getItem(CF_OFF) || 0); return t && Date.now() - t < 6 * 3600_000; };
+export async function viaCloudflare(prompt, { aspect = "1:1", mode = "auto", fetchImpl = fetch, signal, onStatus } = {}) {
+  if (cfOff()) { const e = new Error("ikke sat op"); e.skip = true; throw e; }
+  onStatus?.(mode === "kvalitet" ? "Laver billedet (Leonardo via Cloudflare, gratis) …" : "Laver billedet (FLUX via Cloudflare, gratis) …");
+  const r = await fetchImpl(FREE_API, { method: "POST", headers: { "Content-Type": "application/json" }, signal,
+    body: JSON.stringify({ prompt, aspect, tier: mode === "kvalitet" ? "kvalitet" : "hurtig" }) });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 501 || r.status === 404) { ls()?.setItem(CF_OFF, String(Date.now())); const e = new Error("ikke sat op"); e.skip = true; throw e; }
+  if (!r.ok || !j.images?.[0]) throw new Error(j.error || `svarede ${r.status}`);
+  return { image: j.images[0], source: `${j.model === "lucid-origin" ? "Leonardo Lucid Origin" : "FLUX.1 schnell"} (Cloudflare, gratis)` };
 }
 
 export async function viaHorde(prompt, { aspect, source = null, strength, fetchImpl = fetch, signal, onStatus, maxWait = 600_000, poll = 4000 } = {}) {
@@ -112,18 +187,36 @@ export async function viaHorde(prompt, { aspect, source = null, strength, fetchI
  * image: data-URL → redigering (kun AI Horde kan det gratis).
  * → { image (data-URL eller adresse), source, tried: [fejl] }
  */
-export async function makeImage(prompt, { aspect = "1:1", mode = "auto", image = null, strength = 0.55, fetchImpl = fetch, signal, onStatus } = {}) {
+const NAMES = { puter: "Nano Banana (Puter)", cloudflare: "Cloudflare", horde: "AI Horde", pollinations: "Pollinations" };
+
+/** Rækkefølgen af tjenester. Ren funktion (testes). */
+export function plan({ mode = "auto", edit = false, puter = false } = {}) {
+  if (edit) return [...(puter ? ["puter"] : []), "horde"];
+  if (mode === "hurtig") return [...(puter ? ["puter"] : []), "cloudflare", "pollinations", "horde"];
+  return [...(puter ? ["puter"] : []), "cloudflare", "horde", "pollinations"];
+}
+
+/**
+ * Lav (eller redigér) et billede gratis.
+ * mode: "auto" | "hurtig" | "kvalitet". image: data-URL → redigering (Nano Banana hvis forbundet, ellers AI Horde).
+ * → { image (data-URL eller adresse), source, tried: [fejl] }
+ */
+export async function makeImage(prompt, { aspect = "1:1", mode = "auto", image = null, strength = 0.55, fetchImpl = fetch, signal, onStatus, puter, usePuter } = {}) {
   const p = String(prompt || "").trim();
   if (p.length < 3) throw new Error("Beskriv billedet");
-  const steps = image ? [["horde", viaHorde]] : mode === "hurtig" ? [["pollinations", viaPollinations]] : mode === "kvalitet" ? [["horde", viaHorde]] : [["pollinations", viaPollinations], ["horde", viaHorde]];
+  const withPuter = usePuter ?? (puter ? true : await puterReady());
+  const order = plan({ mode, edit: !!image, puter: withPuter });
   const source = image ? String(image).replace(/^data:image\/[a-z]+;base64,/, "") : null;
+  const sourceMime = image ? (String(image).match(/^data:(image\/[a-z]+);/)?.[1] || "image/jpeg") : null;
+  const run = { puter: viaPuter, cloudflare: viaCloudflare, horde: viaHorde, pollinations: viaPollinations };
   const tried = [];
-  for (const [name, fn] of steps) {
-    try { return { ...(await fn(p, { aspect, source, strength, fetchImpl, signal, onStatus })), tried }; }
+  for (const name of order) {
+    try { return { ...(await run[name](p, { aspect, mode, source, sourceMime, strength, fetchImpl, signal, onStatus, puter })), tried }; }
     catch (e) {
       if (e.name === "AbortError") throw e;
-      tried.push(`${name === "pollinations" ? "Pollinations" : "AI Horde"}: ${e.message || e}`);
-      if (steps.length > 1) onStatus?.("Første tjeneste svarede ikke – prøver AI Horde (kan tage et par minutter) …");
+      if (!e.skip) tried.push(`${NAMES[name]}: ${e.message || e}`);
+      const next = order[order.indexOf(name) + 1];
+      if (next && !e.skip) onStatus?.(`${NAMES[name]} svarede ikke – prøver ${NAMES[next]}${next === "horde" ? " (kan tage et par minutter)" : ""} …`);
     }
   }
   const err = new Error(`Ingen gratis billedtjeneste kunne lave billedet lige nu (${tried.join("; ")})`); err.tried = tried; throw err;

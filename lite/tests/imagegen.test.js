@@ -36,17 +36,28 @@ test("Horde-status tolkes", () => {
   assert.match(G.hordeState({ generations: [{ censored: true }] }).error, /filtreret/);
 });
 
-test("makeImage: Pollinations først", async () => {
-  const urls = [];
-  const r = await G.makeImage("a red barn", { fetchImpl: async (u) => { urls.push(u); return imgRes(); } });
-  assert.match(r.image, /^data:image\/jpeg;base64,/); assert.match(r.source, /Pollinations/); assert.equal(urls.length, 1);
+test("rækkefølge: Nano Banana (hvis forbundet) → Cloudflare → AI Horde → Pollinations", () => {
+  assert.deepEqual(G.plan({}), ["cloudflare", "horde", "pollinations"]);
+  assert.deepEqual(G.plan({ puter: true }), ["puter", "cloudflare", "horde", "pollinations"]);
+  assert.deepEqual(G.plan({ mode: "hurtig" }), ["cloudflare", "pollinations", "horde"]);
+  assert.deepEqual(G.plan({ edit: true }), ["horde"]);
+  assert.deepEqual(G.plan({ edit: true, puter: true }), ["puter", "horde"]);
 });
 
-test("makeImage: Pollinations kræver nøgle → AI Horde overtager", async () => {
+test("makeImage: Cloudflare via Jarvis-serveren først", async () => {
+  const urls = [];
+  const r = await G.makeImage("a red barn", { usePuter: false, aspect: "16:9", fetchImpl: async (u, init = {}) => {
+    urls.push(u); const b = JSON.parse(init.body); assert.equal(b.aspect, "16:9"); assert.equal(b.tier, "hurtig");
+    return json({ images: ["data:image/jpeg;base64,/9j/AA"], model: "flux-1-schnell" });
+  } });
+  assert.equal(urls[0], G.FREE_API); assert.match(r.source, /FLUX.*Cloudflare/); assert.equal(r.image, "data:image/jpeg;base64,/9j/AA");
+});
+
+test("makeImage: Cloudflare ikke sat op → AI Horde, og Pollinations som sidste udvej", async () => {
   const calls = [];
   const f = async (u, init = {}) => {
-    calls.push([u, init.method || "GET"]);
-    if (u.startsWith(G.POLLINATIONS)) return new Response("", { status: 402 });
+    calls.push(u);
+    if (u === G.FREE_API) return json({ error: "not_configured" }, 501);
     if (u.endsWith("/generate/async")) { const b = JSON.parse(init.body); assert.equal(init.headers.apikey, G.HORDE_ANON); assert.ok(b.models.length); return json({ id: "abc" }); }
     if (u.includes("/generate/check/")) return json({ done: true });
     if (u.includes("/generate/status/")) return json({ done: true, generations: [{ img: "https://r2.example/abc.webp", model: "Juggernaut XL" }] });
@@ -54,18 +65,33 @@ test("makeImage: Pollinations kræver nøgle → AI Horde overtager", async () =
     throw new Error("uventet " + u);
   };
   const st = [];
-  const r = await G.makeImage("a dog", { fetchImpl: f, onStatus: (t) => st.push(t) }).catch((e) => e);
-  assert.ok(!(r instanceof Error), String(r)); assert.match(r.source, /Juggernaut XL/); assert.match(r.tried[0], /nøgle/);
-  assert.ok(st.some((t) => /AI Horde/.test(t)));
+  const r = await G.makeImage("a dog", { usePuter: false, fetchImpl: f, onStatus: (t) => st.push(t) });
+  assert.match(r.source, /Juggernaut XL/); assert.deepEqual(r.tried, []);       // "ikke sat op" er ikke en fejl
+  // Horde fejler → Pollinations
+  const g = async (u, init = {}) => (u === G.FREE_API ? json({ error: "not_configured" }, 501) : u.startsWith(G.POLLINATIONS) ? imgRes() : json({ message: "busy" }, 503));
+  const r2 = await G.makeImage("a cat", { usePuter: false, fetchImpl: g });
+  assert.match(r2.source, /Pollinations/); assert.match(r2.tried[0], /AI Horde/);
 });
 
-test("makeImage: redigering går altid til Horde med billedet; tydelig fejl når alt fejler", async () => {
+test("makeImage: Nano Banana via Puter – laver og redigerer, kvote brugt → næste", async () => {
+  let opts;
+  const puter = { ai: { txt2img: async (p, o) => { opts = o; return { src: "data:image/png;base64,iVBORw0KGgo" }; } } };
+  const r = await G.makeImage("a house", { puter, fetchImpl: async () => { throw new Error("må ikke kaldes"); } });
+  assert.match(r.source, /Nano Banana/); assert.equal(opts.model, G.PUTER_MODELS.auto); assert.equal(r.image, "data:image/png;base64,iVBORw0KGgo");
+  await G.makeImage("make the sky orange", { puter, image: "data:image/webp;base64,UklGR", fetchImpl: async () => { throw new Error("nej"); } });
+  assert.equal(opts.input_image, "UklGR"); assert.equal(opts.input_image_mime_type, "image/webp");
+  const tom = { ai: { txt2img: async () => { throw { error: { message: "Insufficient funds" } }; } } };
+  const r3 = await G.makeImage("a house", { puter: tom, fetchImpl: async (u) => (u === G.FREE_API ? json({ images: ["data:image/jpeg;base64,/9j/"], model: "lucid-origin" }) : imgRes()) });
+  assert.match(r3.tried[0], /kvote er brugt/); assert.match(r3.source, /Leonardo/);
+});
+
+test("makeImage: redigering uden Puter går til Horde med billedet; tydelig fejl når alt fejler", async () => {
   let body;
   const f = async (u, init = {}) => {
     if (u.endsWith("/generate/async")) { body = JSON.parse(init.body); return json({ message: "Too many requests" }, 429); }
     return new Response("", { status: 500 });
   };
-  await assert.rejects(G.makeImage("orange sky", { image: "data:image/jpeg;base64,QUJD", fetchImpl: f }), /Ingen gratis billedtjeneste.*Too many/);
+  await assert.rejects(G.makeImage("orange sky", { usePuter: false, image: "data:image/jpeg;base64,QUJD", fetchImpl: f }), /Ingen gratis billedtjeneste.*Too many/);
   assert.equal(body.source_image, "QUJD");
   await assert.rejects(G.makeImage("x"), /Beskriv/);
 });
@@ -77,7 +103,7 @@ test("photoPrompt bruger chat-AI'en og falder tilbage til teksten", async () => 
 });
 
 test("Billeder-siden: gratis niveauer, nærmeste format og requestImage", async () => {
-  assert.deepEqual(AI_TIERS.map((t) => t[0]), ["auto", "kvalitet"]);
+  assert.deepEqual(AI_TIERS.map((t) => t[0]), ["auto", "hurtig", "kvalitet"]);
   assert.equal(nearestAspect(1920, 1080), "16:9"); assert.equal(nearestAspect(1080, 1350), "4:5");
   let got;
   const j = await requestImage({ prompt: "hus", tier: "kvalitet", aspect: "3:2" }, { generate: async () => "A photo of a house", makeImage: async (p, o) => { got = { p, o }; return { image: "data:image/jpeg;base64,AA", source: "AI Horde · Juggernaut XL" }; } });
