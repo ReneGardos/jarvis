@@ -3,7 +3,7 @@
 import { FELT, FELTER, regn, rens } from "./biz-regn.js";
 import { bevisScore, norm, samlKilder, vurderFund } from "./biz-score.js";
 import { TRIN } from "./biz-labs.js";
-import { allFirmsSummary, scope } from "./firms.js";
+import { allFirmsSummary, firmStats, scope } from "./firms.js";
 const L = (v) => (Array.isArray(v) ? v : []), tx = (v, n = 300) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n), DAG = 864e5;
 export const STATUS = { ide: "Idé", undersoeges: "Undersøges", udvikles: "Udvikles", drift: "I drift", pause: "På pause", afvist: "Afvist" };
 export const BESLUT = { foreslaaet: "Foreslået", bekraeftet: "Bekræftet", afvist: "Afvist" };
@@ -115,6 +115,12 @@ export function portefoelje(s, nu = new Date()) {
 }
 /** Er tallene i firmaet nok til at sige, om det tjener penge? Seneste seks måneder, ekskl. moms, fra fakturaer og udgifter i Firma. */
 export function firmaTal(s, firmaId, nu = new Date()) { const b = s.business || {}, f = L(b.companies).length ? allFirmsSummary(b, nu).find((x) => x.id === (firmaId || s.settings?.activeFirm)) || allFirmsSummary(b, nu)[0] : null; if (!f) return null; const oms = f.revenue.reduce((x, y) => x + y.value, 0), udg = f.costs.reduce((x, y) => x + y, 0); return { navn: f.navn, id: f.id, oms, udg, resultat: oms - udg, margin_pct: oms ? Math.round((oms - udg) / oms * 1000) / 10 : null, maaneder: f.revenue.map((r, i) => ({ navn: r.label, oms: r.value, udg: f.costs[i] })), kunder: f.kunder, udestaaende: f.udestaaende, overForfald: f.overForfaldBeloeb, tilbud: f.tilbudVaerdi, top: f.top, udgifterMangler: oms > 0 && !udg }; }
+/** Firmaets omsætning og udgifter pr. måned (ekskl. moms) op til to år tilbage, regnet af firms.js. foerste = måneden med det første bilag. */
+export function firmaMaaneder(s, firmaId, nu = new Date()) {
+  const b = s.business || {}, C = L(b.companies), c = C.find((x) => x.id === firmaId) || C.find((x) => x.id === s.settings?.activeFirm) || C[0]; if (!c) return null; const v = scope(b, c.id), m = {};
+  for (let k = 3; k >= 0; k--) { const d = new Date(Date.UTC(nu.getUTCFullYear(), nu.getUTCMonth() - k * 6, 15)), f = firmStats(v, d, c.frist || 8); f.revenue.forEach((r, i) => { m[new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 5 + i, 1)).toISOString().slice(0, 7)] = { oms: r.value, udg: f.costs[i] }; }); }
+  return { id: c.id, navn: c.navn, antal: C.length, maaneder: m, foerste: Object.keys(m).sort().find((k) => m[k].oms || m[k].udg) || "" };
+}
 /** En forretningsplan fra business_plan bliver til et projekt, så man kan regne og bygge videre på den. */
 export function fraPlan(plan, nu = Date.now()) { const pl = plan.plan || {}, p = nytProjekt({ navn: pl.navn || plan.navn, ide: pl.idé || pl.resume || plan.navn, nu }); p.planId = plan.id; p.score = plan.idetest?.total ?? null; p.status = "undersoeges"; p.kilder = L(pl._kilder).map((k) => ({ title: tx(k.title, 180), url: k.url, text: tx(k.snippet, 600), kilde: (() => { try { return new URL(k.url).hostname.replace(/^www\./, ""); } catch { return ""; } })(), udgivet: "", hentet: new Date(nu).toISOString().slice(0, 10), tillid: "enkelt kilde", gammel: false })); p.risici = L(pl.risici).map((r) => ({ tekst: tx(r, 260), type: "marked", alvor: 3, sands: 3, score: 9, modtraek: "" })).slice(0, 10); if (plan.antagelser) saetAntagelser(p, plan.antagelser, { slags: "skoen", tekst: "Budget fra forretningsplanen", nu }); return p; }
 export { vurderFund };

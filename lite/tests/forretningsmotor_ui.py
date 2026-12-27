@@ -96,6 +96,15 @@ async def run(b, name, vp):
     await send("Lav et n8n-forløb, der sender en velkomstmail til nye kunder"); k = await kort(n + 2); assert "Hent filen til n8n" in await k.inner_text(); await foto(k, "9-n8n")
     async with page.expect_download() as d: await k.locator("[data-bz^='n8n:']").click()
     f = json.loads(pathlib.Path(await (await d.value).path()).read_text()); assert f["active"] is False and len(f["nodes"]) == 3, f
+    # Opfølgning: budgettet mod Firma, hold øje med udbud, og en milepæl over tiden i "Venter på dig" – alt uden AI
+    foer = kald["ai"]; await page.evaluate("""import('./core.js').then(({ state, save }) => { const d = new Date(), m = (k) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - k, 5)).toISOString().slice(0, 10), b = (state.business ||= {}), f = b.companies?.[0]?.id || 'main';
+      b.companies ||= [{ id: f, navn: 'Rent Glas' }]; b.invoices = [3, 2, 1, 0].map((k) => ({ id: 'i' + k, nr: 10 + k, firma: f, dato: m(k), status: 'betalt', linjer: [{ tekst: 'x', antal: 1, pris: 3000 + k * 500 }] })); b.expenses = [{ id: 'e1', firma: f, dato: m(1), tekst: 'Sæbe', beloeb: 1250, moms: 250 }]; save('business');
+      const p = state.biz.find((x) => x.slags === 'projekt'); p.milepaele = [{ id: 'm1', tekst: 'Første ti kunder', dato: '2026-01-10', klar: false }]; save('biz'); })""")
+    n = await page.locator("#chat .ec.bz").count(); await send("Hvordan går det i forhold til budgettet?"); k = await kort(n + 1); t = await k.inner_text(); assert "Budget mod virkelighed" in t and "3 hele måneder" in t and "12.000 kr" in t and "ikke slut" in t, t; await foto(k, "10-mod-budget"); await bredde("mod budget")
+    await send("Hold øje med udbud om rengøring"); k = await kort(n + 2); assert "Viborg Kommune" in await k.inner_text()
+    await page.evaluate("import('./core.js').then(({ state, save }) => { const v = state.settings.bizVagt[0]; v.nye = [{ titel: 'Rengøring af skoler', url: 'https://ted.europa.eu/1', koeber: 'Viborg Kommune', frist: '2999-01-01' }]; save('settings'); })")
+    t = await page.evaluate("import('./waiting.js').then(async (W) => (await W.waitingTool({}, {})).html)"); assert "nyt udbud om rengøring" in t and "Første ti kunder" in t, t
+    await send("Vis nye udbud om rengøring"); k = await kort(n + 3); assert "Rengøring af skoler" in await k.inner_text(); await send("Milepælen første ti kunder er nået"); k = await kort(n + 4); assert "✓ Første ti kunder" in await k.inner_text(), await k.inner_text(); assert kald["ai"] == foer, "opfølgning bruger ikke AI"
     assert not errs, errs; print(f"{name}: OK ({kald['ai']} AI-kald, {kald['soeg']} søgninger)"); await ctx.close()
 
 

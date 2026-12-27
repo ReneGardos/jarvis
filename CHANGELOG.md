@@ -1,5 +1,11 @@
 # Changelog
 
+## App v480 – Forretningsmotoren 4: Jarvis følger op
+- **Budget mod virkelighed:** "hvordan går det i forhold til budgettet?" holder projektets budget op mod fakturaer og udgifter i Firma, måned for måned. Den måned, I er midt i, tæller ikke med i summen.
+- **Hold øje med udbud:** "hold øje med udbud om rengøring" kigger én gang om dagen, når appen er åben, og viser kun de nye. Stop det med "stop med at holde øje med udbud om rengøring".
+- **Venter på dig** viser også milepæle over tiden, forsøg uden resultat, beslutninger uden svar og nye udbud. Skriv "milepælen første kunde er nået", når den er klaret.
+- Rettet: udbud viser ikke længere afgjorte udbud, og den sidste måned i "Interesse over tid" tæller hele måneden.
+
 ## App v479 – Forretningsmotoren 3: udbud, valuta, interesse over tid og n8n-forløb
 - **Offentlige udbud:** "find offentlige udbud om rengøring" søger i TED, EU's officielle database, med køber og frist. Mindre danske udbud står kun på udbud.dk.
 - **Fremmed valuta:** "sæt prisen til 50 euro" regnes om med kursen fra Jarvis' kurstjeneste. Kan den ikke hentes, spørger Jarvis.

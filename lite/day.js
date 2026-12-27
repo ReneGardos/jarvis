@@ -18,7 +18,7 @@ const pæn = (t) => String(t || "").replace(/\b\d{4}-\d\d-\d\d\b/g, dato);
 const naar = (n) => (n === 0 ? "i dag" : n === 1 ? "i morgen" : n > 1 ? `om ${n} dage` : n === -1 ? "i går" : `for ${-n} dage siden`);
 const kl = (t) => { const m = /^(\d{1,2})[:.](\d{2})/.exec(String(t || "")); return m ? `kl. ${+m[1]}.${m[2]}` : ""; };
 
-export const KINDS = { opgave: "Opgaver", kalender: "Kalender", mail: "Mail", besoeg: "Vagter", faktura: "Fakturaer", regning: "Regninger", tilbud: "Tilbud", lead: "Leads", agent: "Agenter", alarm: "Kursalarmer", maal: "Mål" };
+export const KINDS = { opgave: "Opgaver", kalender: "Kalender", mail: "Mail", besoeg: "Vagter", faktura: "Fakturaer", regning: "Regninger", tilbud: "Tilbud", lead: "Leads", agent: "Agenter", alarm: "Kursalarmer", maal: "Mål", forretning: "Forretning" };
 
 /**
  * Hele dagen. s = appens tilstand, srv = { events, mails, approvals } fra serveren (valgfri).

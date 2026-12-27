@@ -34,6 +34,8 @@ besked i chatten ─ tilForretning (app.js) ─ biz-vil.js vælger værktøjet u
 | `biz_calc`, `biz_whatif` | Budget over 12, 36 eller 60 måneder; `firma:true` = tallene i Firma | nej |
 | `biz_unit` | Kostpris på en konstruktion fra Jarvis Labs: vægt og antal fra styklisten, priser fra brugeren | nej |
 | `biz_tenders` | Åbne offentlige udbud fra TED, uden AI | nej |
+| `biz_watch` | Holder øje med udbud (`biz-vagt.js`), når brugeren beder om det; højst én søgning pr. emne om dagen, højst fem emner | nej |
+| `biz_actual` | Budget mod fakturaer og udgifter i Firma (`biz-opfoelg.js`: `faktisk`), uden AI | nej |
 | `biz_flow` | Et nyt n8n-forløb som fil (`biz-n8n.js`), slået fra og uden adgangskoder | nej |
 | `biz_warroom` | Krigsrummet: tre til fem specialister hver for sig, derefter en samlet anbefaling | nej |
 | `biz_lab` | Innovation, vækst, omsætning, produkt, opkøb, automatisering, strategi, risiko, indkøb, eksport | nej |
@@ -77,9 +79,15 @@ Posterne har `slags`: `projekt`, `ideer`, `research` eller `analyse`. Højst 200
 Et projekt kan lægges i et fælles projekt (`forretning` i `projekt.js`). De seneste 30 kørsler ligger i `settings.bizKoer`: trin, tid, fejl, AI-kald og tokens.
 Sletning: "slet forretningsprojektet …".
 
+## Opfølgning
+
+- `biz-opfoelg.js` er ren kode uden net. `opfoelgning()` giver punkter til "Venter på dig" (`waiting.js`), så forsiden, "Din dag" og chatten viser det samme.
+- `faktisk()` sammenligner kun hele måneder. Måned 1 er den, brugeren siger (`projekt.startet`), ellers måneden med det første bilag, og kortet siger, at den er antaget. Hele firmaets tal tæller med, for bilag er ikke mærket med et forretningsprojekt.
+- Udbudsvagten ligger i `settings.bizVagt` (`emne`, `kendt`, `nye`, `sidst`). Efter en fejl ventes en time, og intet kendt udbud mistes.
+
 ## Pris
 
-Gratis-AI'en eller egen server. Et krigsrum er fire til seks AI-kald, fire startup-trin er tre. Søgninger huskes i seks timer. Intet kører i baggrunden.
+Gratis-AI'en eller egen server. Et krigsrum er fire til seks AI-kald, fire startup-trin er tre. Søgninger huskes i seks timer. Kun udbudsvagten søger af sig selv: når brugeren har bedt om den, højst én gang om dagen pr. emne, mens appen er åben, og uden AI.
 
 ## Status mod masterprompten
 

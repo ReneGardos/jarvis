@@ -15,6 +15,9 @@ import { COLLECTIONS } from "../sync.js";
 import { indhold, laeg, SLAGS } from "../projekt.js";
 import { createTools } from "../tools.js";
 import { talFra, resultatFra } from "../biz-run.js";
+import { faktisk, opfoelgning, startMaaned } from "../biz-opfoelg.js";
+import { tjek } from "../biz-vagt.js";
+import { snapshot, waitingItems } from "../waiting.js";
 
 const NAER = (a, b, t, m) => assert.ok(Math.abs(a - b) <= t, `${m}: ${a} mod ${b}`);
 const nulstil = () => { state.biz = []; state.settings.bizAktiv = null; state.settings.bizPlans = []; state.settings.bizKoer = []; };
@@ -272,4 +275,40 @@ test("tekst fra AI og kilder kan ikke køre kode i kortet", async () => {
 });
 test("manageren har budget og projekter som værktøjer til virksomhedsagenten", async () => {
   const T = createTools({ backendUrl: () => "" }), b = T.find((t) => t.name === "business_budget"); assert.deepEqual(b.agents, ["business"]); const r = await b.run({ antagelser: '{"pris":100,"nye_kunder_md":10}', maaneder: 12 }); assert.equal(r.valuta, "DKK"); assert.equal(r.resultat.aar.length, 1); await assert.rejects(b.run({ antagelser: {} }), /pris/); assert.ok(T.some((t) => t.name === "business_projects"));
+});
+// ---------------- Opfølgning (v480) ----------------
+const NU = new Date(Date.UTC(2026, 11, 27));
+test("budget mod virkelighed: hele måneder tæller, den igangværende står for sig", () => {
+  const rk = R.regn({ ...R.rens({}, { nul: true }), model: "engangs", pris: 1000, nye_kunder_md: 10, faste_md: 2000 }, { maaneder: 60 }).maaneder;
+  const r = faktisk(rk, { "2026-10": { oms: 5000, udg: 1000 }, "2026-11": { oms: 9000, udg: 3000 }, "2026-12": { oms: 100000, udg: 0 } }, "2026-10", NU);
+  assert.equal(r.n, 2); assert.equal(r.oms, 14000); assert.equal(r.bOms, 20000); assert.equal(r.omsPct, -30); assert.equal(r.udg, 4000); assert.equal(r.bUdg, 4000); assert.equal(r.res, 10000); assert.equal(r.bRes, 16000);
+  assert.equal(r.maaneder[2].igang, true); assert.deepEqual(r.aar, { budget: 120000, tempo: 84000 }); assert.equal(faktisk(rk, {}, "2027-02", NU).maaneder.length, 0); const ny = faktisk(rk, {}, "2026-12", NU); assert.equal(ny.n, 0); assert.equal(ny.omsPct, null); assert.equal(ny.aar, null);
+  assert.equal(startMaaned("vi startede i maj", NU), "2026-05"); assert.equal(startMaaned("Vi begyndte den 1. september 2025", NU), "2025-09"); assert.equal(startMaaned("startede i maj", new Date(Date.UTC(2027, 1, 1))), "2026-05"); assert.equal(startMaaned("budgettet for maj"), "");
+});
+test("budget mod virkelighed i chatten henter tallene fra det rigtige firma og siger, hvad der mangler", async () => {
+  nulstil(); const nu = new Date(), dag = (k) => new Date(Date.UTC(nu.getUTCFullYear(), nu.getUTCMonth() - k, 10)).toISOString().slice(0, 10), { deps } = falsk();
+  state.business = { companies: [{ id: "a", navn: "Rent Glas" }, { id: "b", navn: "Andet Firma" }], customers: [], employees: [], jobs: [], expenses: [], invoices: [{ id: "1", nr: 1, firma: "a", dato: dag(8), status: "betalt", linjer: [{ tekst: "x", antal: 1, pris: 4000 }] }, { id: "2", nr: 2, firma: "a", dato: dag(1), status: "sendt", linjer: [{ tekst: "x", antal: 1, pris: 6000 }] }, { id: "3", nr: 3, firma: "a", dato: dag(1), status: "kladde", linjer: [{ tekst: "x", antal: 1, pris: 50000 }] }, { id: "4", nr: 4, firma: "b", dato: dag(1), status: "sendt", linjer: [{ tekst: "x", antal: 1, pris: 90000 }] }] };
+  const p = P.nytProjekt({ navn: "Glas", firma: "a" }); state.biz = [p]; assert.match((await runControl({ tool: "biz_actual" }, deps)).text, /ikke et budget/); P.saetAntagelser(p, { model: "engangs", pris: 1000, nye_kunder_md: 10 }, { nul: true });
+  const m = P.firmaMaaneder(state, "a"); assert.equal(m.foerste, dag(8).slice(0, 7)); assert.equal(m.maaneder[dag(1).slice(0, 7)].oms, 6000, "kladder og andre firmaer tæller ikke");
+  let r = await runControl({ tool: "biz_actual" }, deps); assert.ok(r.ok, r.text); assert.match(r.text, /10\.000 kr mod budget 80\.000 kr/); assert.match(r.text, /antaget/); assert.match(r.text, /ingen udgifter/); assert.match(r.html, /Regn videre med 1 nye/); assert.ok(!/90\.000/.test(r.html));
+  r = await runControl({ tool: "biz_actual", start: dag(1).slice(0, 7) }, deps); assert.match(r.text, /6\.000 kr mod budget 10\.000 kr/); assert.ok(!/antaget/.test(r.text)); assert.equal(p.startet, dag(1).slice(0, 7)); state.business = { companies: [{ id: "a", navn: "Rent Glas" }], invoices: [] }; assert.equal((await runControl({ tool: "biz_actual" }, deps)).ok, false);
+});
+test("hold øje med udbud: kun nye meldes, højst en gang om dagen, fejl mister intet, og stop virker", async () => {
+  nulstil(); state.settings.bizVagt = []; const { deps } = falsk(); let l = [1], kald = 0; const res = () => ({ providers: [], results: l.map((n) => ({ provider: "ted", title: `Opgave ${n}`, url: `https://ted.europa.eu/${n}`, meta: { deadline: "2999-01-01" } })) }); deps.api.post = async () => { kald++; if (!l) throw new Error("502"); return res(); };
+  let r = await runControl({ tool: "biz_watch", handling: "start", emne: "rengøring" }, deps); assert.ok(r.ok, r.text); assert.match(r.text, /én gang om dagen/); assert.equal(await tjek(deps), 0); assert.equal(kald, 1, "samme dag spørges der ikke igen");
+  const T = Date.now(), D = 864e5; l = [1, 2]; assert.equal(await tjek(deps, T + D), 1); l = null; assert.equal(await tjek(deps, T + 2 * D), 0); assert.equal(state.settings.bizVagt[0].nye.length, 1); assert.equal(await tjek(deps, T + 2 * D + 6e4), 0); assert.equal(kald, 3, "efter en fejl ventes en time"); l = [1, 2, 3]; assert.equal(await tjek(deps, T + 2 * D + 2 * 36e5), 1);
+  const w = waitingItems(snapshot(state)).find((x) => /udbud/.test(x.titel)); assert.equal(w.titel, "2 nye udbud om rengøring"); assert.deepEqual(v(w.sig), { tool: "biz_watch", handling: "nye", emne: "rengøring" });
+  r = await runControl(v(w.sig), deps); assert.match(r.html, /Opgave 3/); assert.ok(!/Opgave 1/.test(r.html)); assert.ok(!waitingItems(snapshot(state)).some((x) => /udbud/.test(x.titel))); assert.match((await runControl({ tool: "biz_watch", handling: "liste" }, deps)).html, /rengøring/);
+  assert.equal((await runControl({ tool: "biz_watch", handling: "stop", emne: "maling" }, deps)).ok, false); assert.ok((await runControl({ tool: "biz_watch", handling: "stop", emne: "rengøring" }, deps)).ok); assert.equal(state.settings.bizVagt.length, 0); assert.equal(await tjek(deps, T + 9 * D), 0); assert.equal((await runControl({ tool: "biz_watch", handling: "start", emne: "maling" }, { ...deps, isConnected: () => false })).ok, false); state.settings.bizVagt = [];
+});
+test("venter på dig: overskredne milepæle, slutte forsøg og ubesvarede beslutninger", async () => {
+  const t = +NU - 30 * 864e5, p = { slags: "projekt", navn: "Glas", status: "udvikles", milepaele: [{ tekst: "Første kunde", dato: "2026-12-01" }, { tekst: "Klar", dato: "2026-11-01", klar: true }, { tekst: "Senere", dato: "2027-05-01" }], forsoeg: [{ t, dage: 7, resultat: null }], beslutninger: [{ tekst: "Start i Viborg", status: "foreslaaet", t }, { tekst: "Ny", status: "foreslaaet", t: +NU }] };
+  const l = opfoelgning([p, { ...p, status: "afvist" }, { ...p, status: "pause" }, { slags: "ideer" }], null, NU); assert.equal(l.length, 3); assert.match(l[0].titel, /Første kunde/); assert.match(l[1].titel, /Forsøget i Glas/); assert.match(l[2].titel, /Start i Viborg/); assert.equal(v(l[0].sig).tool, "biz_project"); assert.deepEqual(opfoelgning(undefined, undefined, NU), []);
+  nulstil(); const { deps } = falsk(), q = P.nytProjekt({ navn: "Glas" }); q.milepaele = [{ id: "1", tekst: "Den første kunde har betalt", dato: "2026-01-01", klar: false }]; state.biz = [q]; const a = v("Milepælen første kunde er nået", { projekt: true }); assert.equal(a.klar, true); assert.equal((await runControl({ ...a, tekst: "noget helt andet" }, deps)).ok, false); assert.equal(q.milepaele.length, 1); await runControl(a, deps); assert.equal(q.milepaele[0].klar, true);
+});
+test("nye sætninger: opfølgning", () => {
+  const P1 = { projekt: true, nylig: true };
+  for (const [s, k, h, c] of [["Hold øje med udbud om rengøring", "biz_watch", "start"], ["Giv mig besked når der kommer nye udbud på vinduespolering", "biz_watch", "start"], ["Stop med at holde øje med udbud om rengøring", "biz_watch", "stop"], ["Hvilke udbud holder du øje med?", "biz_watch", "liste"], ["Find offentlige udbud om rengøring", "biz_tenders"], ["Hvordan går det i forhold til budgettet?", "biz_actual", undefined, P1], ["Følger vi budgettet i firmaet?", "biz_actual", undefined, { projekt: true }], ["Sammenlign budgettet med virkeligheden, vi startede i maj", "biz_actual", undefined, P1]]) { const r = v(s, c); assert.equal(r?.tool, k, s); if (h) assert.equal(r.handling, h, s); }
+  for (const [s, c] of [["Hold øje med prisen på Novo", {}], ["Hold øje med udbud af boliger i Viborg", {}], ["Hvordan går det i forhold til budgettet?", { projekt: true }], ["Hvordan går det med renoveringen i forhold til budgettet?", P1], ["Holder vi vores private budget?", P1], ["Hold øje med udbud om rengøring, og skriv en mail til chefen", {}]]) assert.ok(!["biz_watch", "biz_actual"].includes(v(s, c)?.tool), s);
+  for (const t of ["biz_watch", "biz_actual"]) { assert.equal(isAuto({ tool: t }), true, t); assert.ok(controlHelpFor("Hvordan går det med min startup?").includes(t), t); }
 });

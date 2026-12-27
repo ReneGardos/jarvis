@@ -8,6 +8,7 @@ import { AGENTER, LABS, labAf, raad, TRIN } from "./biz-labs.js";
 import * as P from "./biz-projekt.js";
 import * as M from "./biz-motor.js";
 import * as H from "./biz-kort.js";
+import { faktisk, startMaaned } from "./biz-opfoelg.js";
 const L = (v) => (Array.isArray(v) ? v : []), tx = (v, n = 300) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 const alle = () => (state.biz ||= []), projekter = () => alle().filter((x) => x?.slags === "projekt");
 export const MAKS = 200;
@@ -223,7 +224,7 @@ const vis = (p) => { p.kvalitet = P.kontrol(p); aktiver(p); gem(); return { ok: 
 export async function projektTool(a) {
   if (a.handling === "liste") { const l = projekter().sort((x, y) => y.updatedAt - x.updatedAt); return l.length ? { ok: true, lead: "", text: l.map((p) => `${p.navn} (${P.STATUS[p.status]}, ${P.fremdrift(p)}/9)`).join("; "), html: H.listeHtml(l, state.settings.bizAktiv) } : { ok: true, text: "Der er ingen forretningsprojekter endnu. Bed mig finde idéer, eller skriv, hvad du vil starte." }; }
   const p = projekt(a.projekt || ""); if (!p) return { ok: false, text: a.projekt ? `Jeg kender ikke projektet “${a.projekt}”.` : "Der er ikke noget projekt endnu." };
-  if (a.handling === "note" && a.tekst) P.notér(p, a.tekst); if (a.handling === "milepael" && a.tekst) { const m = p.milepaele.find((x) => S.norm(x.tekst) === S.norm(a.tekst)); if (m) m.klar = a.klar !== false; else p.milepaele.push({ id: uid(), tekst: tx(a.tekst, 160), dato: /^\d{4}-\d{2}-\d{2}$/.test(a.dato || "") ? a.dato : "", klar: false }); P.notér(p, `Milepæl: ${a.tekst}`); }
+  if (a.handling === "note" && a.tekst) P.notér(p, a.tekst); if (a.handling === "milepael" && a.tekst) { const n = S.norm(a.tekst), m = p.milepaele.find((x) => S.norm(x.tekst) === n) || (a.klar === true ? p.milepaele.find((x) => !x.klar && S.norm(x.tekst).includes(n)) : null); if (!m && a.klar === true) return { ok: false, text: `Jeg kan ikke finde milepælen “${tx(a.tekst, 100)}” i ${p.navn}.` }; if (m) m.klar = a.klar !== false; else p.milepaele.push({ id: uid(), tekst: tx(a.tekst, 160), dato: /^\d{4}-\d{2}-\d{2}$/.test(a.dato || "") ? a.dato : "", klar: false }); P.notér(p, `Milepæl: ${a.tekst}`); }
   if (a.handling === "status" && P.STATUS[a.status] && a.status !== "afvist") { p.status = a.status; P.notér(p, `Status: ${P.STATUS[a.status]}`); } if (a.handling === "fortryd" && !P.fortryd(p)) return { ok: false, text: "Der er ikke en tidligere udgave af budgettet." };
   if (a.navn) p.navn = tx(a.navn, 90); return vis(p);
 }
@@ -268,11 +269,20 @@ async function kroner(t, deps) {
 /** Åbne offentlige udbud fra TED. Ingen AI: titel, køber og frist vises, som de står. */
 export async function udbud(a, deps) {
   const emne = tx(a.emne, 120); if (emne.length < 3) return { ok: false, text: "Hvad skal udbuddene handle om? Fx “find offentlige udbud om rengøring”." }; if (!deps.isConnected?.()) return { ok: false, text: "Log ind under Konto, så søger jeg i EU's udbudsdatabase." };
-  let r; try { r = await deps.api.post("/api/intel/search", { query: `offentlige udbud ${emne}`, depth: "quick", providers: ["ted"], categories: ["osint"] }, { timeoutMs: 45000 }); } catch (e) { return { ok: false, text: `Udbudsdatabasen svarede ikke: ${tx(e.message, 160)}` }; }
-  const nu = new Date().toISOString().slice(0, 10), l = L(r?.results).filter((x) => x.provider === "ted").map((x) => ({ titel: tx(x.title, 200), url: x.url, koeber: tx(x.meta?.buyer || (x.snippet || "").match(/Køber: ([^.]+)/)?.[1], 120), frist: x.meta?.deadline || (x.snippet || "").match(/tilbud: (\d{4}-\d\d-\d\d)/)?.[1] || "", udgivet: x.published || "" })).filter((x) => !x.frist || x.frist >= nu).sort((x, y) => (x.frist || "9").localeCompare(y.frist || "9"));
-  const nede = L(r?.providers).find((p) => p.id === "ted" && (p.error || p.state === "error")); if (!l.length && nede) return { ok: false, text: `Udbudsdatabasen svarede ikke: ${tx(nede.error || nede.info, 160)}` };
+  const { l, fejl } = await (await import("./biz-vagt.js")).hentUdbud(emne, deps); if (fejl) return { ok: false, text: `Udbudsdatabasen svarede ikke: ${fejl}` };
   if (l.length) { alle().unshift({ id: uid(), slags: "research", type: "udbud", emne: `Udbud: ${emne}`, kort: `${l.length} åbne udbud`, fund: [], konkurrenter: [], kilder: S.rensKilder(l.map((x) => ({ title: x.titel, url: x.url, snippet: `${x.koeber} ${x.frist}`, published: x.udgivet, verification: "primary" }))), createdAt: Date.now() }); gem(); }
   return { ok: true, lead: "", text: l.length ? `${l.length} åbne udbud: ${l.slice(0, 5).map((x) => `${x.titel} (${x.koeber || "ukendt køber"}${x.frist ? `, frist ${x.frist}` : ""})`).join("; ")}.` : `Der er ingen åbne udbud om ${emne} i TED lige nu.`, html: H.udbudHtml(emne, l) };
+}
+/** Hold øje med udbud: start, stop, liste og de nye (biz-vagt.js). */
+const udbudsvagt = async (a, deps) => (await import("./biz-vagt.js")).vagt(a, deps);
+/** Projektets budget mod firmaets fakturaer og udgifter i Firma, måned for måned. Koden regner; intet gættes. */
+export async function modBudget(a, deps = {}) {
+  const p = projekt(a.projekt || ""); if (!p) return { ok: false, text: a.projekt ? `Jeg kender ikke projektet “${a.projekt}”.` : "Der er ikke noget forretningsprojekt med et budget endnu." }; if (!p.antagelser) return { ok: false, text: `${p.navn} har ikke et budget endnu. Skriv prisen, antal kunder om måneden og de faste udgifter, så laver jeg det.` };
+  const sagt = /^20\d\d-(0[1-9]|1[0-2])$/.test(a.start || "") ? a.start : startMaaned(a.tekst || deps.userText); if (sagt) { p.startet = sagt; P.notér(p, `Startet ${sagt}`); gem(); }
+  const f = P.firmaMaaneder(state, a.firma || p.firma); if (!f || !f.foerste) return { ok: false, text: `Der er ingen fakturaer eller udgifter i Firma${f ? ` for ${f.navn}` : ""}, så der er ikke noget at sammenligne med endnu.` };
+  const start = p.startet || f.foerste, r = faktisk(R.regn(p.antagelser, { maaneder: 60 }).maaneder, f.maaneder, start); if (!r.maaneder.length) return { ok: false, text: `Budgettet begynder først ${start}.` };
+  const x = { ...r, navn: p.navn, firma: f.navn, flere: f.antal > 1, start, antaget: !p.startet, udgMangler: r.oms > 0 && !r.udg, nyeKunder: r.omsPct != null && Math.abs(r.omsPct) >= 10 && r.oms > 0 ? Math.max(1, Math.round(p.antagelser.nye_kunder_md * r.oms / r.bOms)) : null };
+  return { ok: true, lead: "", text: r.n ? `${p.navn} mod ${f.navn}s tal, ${r.n} hele måneder fra ${start}: omsætning ${H.kr(r.oms)} mod budget ${H.kr(r.bOms)}${r.omsPct == null ? "" : ` (${r.omsPct > 0 ? "+" : ""}${r.omsPct} %)`}, udgifter ${H.kr(r.udg)} mod ${H.kr(r.bUdg)}, tilbage ${H.kr(r.res)} mod ${H.kr(r.bRes)}.${x.antaget ? ` Startmåneden er antaget ud fra det første bilag i Firma.` : ""}${x.udgMangler ? " Der er ingen udgifter i Firma, så resultatet er for højt." : ""}` : `Der er ikke gået en hel måned siden ${start} endnu.`, html: H.modBudgetHtml(x) };
 }
 /** Besøg på Wikipedia-artiklen om emnet, måned for måned. Et svagt tegn på interesse – ikke søgninger og ikke salg. null, hvis der ingen passende artikel er. */
 export async function interesse(emne, nu = new Date()) {
@@ -292,7 +302,7 @@ export async function n8nForloeb(a, deps) {
   if (r.trin.plan.status !== "klar") return { ok: false, text: `Forløbet blev ikke færdigt: ${foersteFejl(r)}.` }; const f = r.trin.plan.res, x = { id: uid(), slags: "forloeb", emne: f.navn, forloeb: f, createdAt: Date.now() }; alle().unshift(x); gem();
   return { ok: true, lead: "", text: `${f.navn}: ${N.START[f.start]}, derefter ${f.trin.map((t) => t.navn.toLowerCase()).join(", ")}. Filen er klar til n8n, og intet er startet.`, html: H.forloebHtml(x, N) };
 }
-const RUN = { biz_ideas: ideer, biz_compare: sammenlign, biz_research: undersoeg, biz_start: startup, biz_calc: beregn, biz_whatif: hvadHvis, biz_warroom: krigsrum, biz_lab: lab, biz_experiment: forsoeg, biz_unit: kostpris, biz_tenders: udbud, biz_flow: n8nForloeb, biz_project: projektTool, biz_decide: besluttet, biz_send: send, biz_portfolio: portefoelje, biz_search: soegViden };
+const RUN = { biz_ideas: ideer, biz_compare: sammenlign, biz_research: undersoeg, biz_start: startup, biz_calc: beregn, biz_whatif: hvadHvis, biz_warroom: krigsrum, biz_lab: lab, biz_experiment: forsoeg, biz_unit: kostpris, biz_tenders: udbud, biz_watch: udbudsvagt, biz_actual: modBudget, biz_flow: n8nForloeb, biz_project: projektTool, biz_decide: besluttet, biz_send: send, biz_portfolio: portefoelje, biz_search: soegViden };
 export async function runBiz(a, deps) { if (serverAccess("firma") === false) return { ok: false, text: "Du har ikke adgang til forretningsdelen. Spørg ejeren." }; ryd(); return RUN[a.tool](a, deps); }
 
 // ---------------- Knapper, skydere og graf i kortene ----------------
