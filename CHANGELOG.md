@@ -1,5 +1,34 @@
 # Changelog
 
+## App v474 – Tegning: færdige rum indvendigt, og taget er tæt på vinkelhuse
+- **Rettet:** på huse med to gavle på samme linje kom der tagrender op ad gavlen og nedløb midt på muren. En tagfod er nu altid vandret.
+- **Rettet:** tagstenene skæres til i skotrender, ved grater og på skæve gavle. Før var der sorte huller.
+- **Væggene passer sammen:** alle rum har færdige vægge, også på ydervæggenes inderside, som før var rå grå. Uden tag ses væggene med én samlet overkant uden synlige lag.
+- **Loft:** hvidt loft med lister, og spots i køkken, bad, bryggers, entré og gang (pynt – står ikke på tegningerne).
+- **Gulve:** trægulve har årer, knaster og forskel fra bræt til bræt. Øvre etager får deres egne gulve og vægge.
+- **Lys:** dagslyset kommer ind ad vinduerne, og der er bløde skygger i hjørner, under møbler og under tagudhæng.
+
+## v473 – 3D-værksted: modellerne lever
+
+- **Få liv i modellen:** "få den til at løbe", "lad den flyve", "gør den levende", eller tryk på løberen under modellen. Dyr går, løber og logrer, fugle slår vingerne ud og flyver, fisk svømmer, mennesker vinker og danser, biler kører. Alt andet kan danse og hoppe. Skelettet findes ud fra delene, så det virker også på det, Jarvis selv bygger.
+- **Frys og print:** stop midt i et spring, og print den sådan, med farver. "Lav en hund, der løber" virker også.
+- **Leddelte modeller:** "gør den leddelt" giver kugleled, der printes i ét hug og kan vrikkes bagefter. Leddene lægges mellem benene, følger med, når størrelsen ændres, og ligger som adskilte dele i filen.
+- **Gem en video** af modellen, der drejer en omgang.
+- Et tryk på modellen stopper bevægelsen. Bevæger telefonen sig roligere efter dine indstillinger, hilser figurerne ikke af sig selv.
+- Kode: `lite/print3d-liv.js`, og leddene i `lite/form3d.js`.
+
+## v473 – 3D-værksted: fra billeder, nettet og ingeniøren
+
+- **Op til 6 billeder af den samme ting:** sig, hvilken side hvert billede viser. Jarvis ser på dem alle, bygger tingen og sammenligner bagefter sin model med billederne. Du får at vide, hvor godt omridset passer.
+- **Nøjagtig form uden AI:** "Skær ud efter omridset" finder tingen på billederne og skærer formen ud fra alle sider på én gang, med farverne fra billedet. Ét billede kan pustes op til en figur, eller dybden kan regnes ud på din enhed. Runding, farver og detaljer justeres under Mål.
+- **Sæt mål på billedet:** læg en streg på noget, du kender (et betalingskort, et A4-ark, en mønt eller dit eget mål), så får modellen den rigtige størrelse.
+- **Finder selv målene på nettet:** "lav en holder til min iPhone 16 Pro" slår op, læser siderne og viser målene med kilde. Et tal, der ikke står i kilden, bliver ikke brugt. Ret et mål, og byg igen. Færdige modeller fra Printables, MakerWorld og Thingiverse vises med link.
+- **Pladsen passer:** det sted, tingen skal sidde, får de fundne mål plus 0,4 mm luft, uanset hvad AI'en skrev.
+- **Fra ingeniøren:** hent dele eller hele konstruktioner fra Jarvis Labs i nøjagtige mål, også alle printbare dele på én plade. Ting fra Teknik kan bruges med deres dokumenterede mål. Skruehuller, møtriklommer, gevindindsatser, kuglelejer og batterier har faste mål.
+- **"Kan den holde til 5 kg?"** regner styrken ud med vægge, fyld, materiale og lagenes retning og viser, hvor den er hårdest belastet. Et skøn, ikke en godkendelse.
+- Server: `GET /api/search/page` læser teksten på én offentlig side.
+- Kode: `lite/print3d-foto.js`, `lite/print3d-viden.js`, `lite/print3d-styrke.js`, `lite/print3d-byg.js`.
+
 ## App v472 – Tegning: 3D styres rigtigt med fingrene
 - **Huset følger fingeren:** det sted, du rører ved, bliver under fingeren, når du zoomer, flytter og vrider. Tæt på drejer kameraet om det, du rører ved, i stedet for husets midte.
 - **To fingre:** flyt, zoom og vrid i samme greb. Sætter eller løfter du en finger undervejs, hopper huset ikke.

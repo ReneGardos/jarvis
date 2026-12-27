@@ -230,6 +230,24 @@ jobs:
         run: python lite/tests/anim_ui.py
       - name: YouTube-studie (manus → video → godkendelse)
         run: python lite/tests/ytstudio_ui.py
+  print3d-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Playwright + Chromium
+        run: |
+          pip install playwright==1.49.1 pillow pypdf
+          python -m playwright install --with-deps chromium
+      - name: 3D-værkstedet – chat, tryk på en del, lag, printtjek, billeder og filer (telefon + computer)
+        run: python lite/tests/print3d_ui.py
+      - name: "3D-værksted: billeder, opslag, ingeniør og styrke"
+        run: python lite/tests/print3d_foto_ui.py
+      - name: "3D-værksted: liv, frosne stillinger og leddelte modeller"
+        run: python lite/tests/print3d_liv_ui.py
+
   lite-ui-2:
     runs-on: ubuntu-latest
     timeout-minutes: 45   # tager op til 28-30 minutter, når GitHubs maskiner er langsomme
@@ -251,8 +269,6 @@ jobs:
         run: python lite/tests/bord_ui.py
       - name: Browsertest – 3D-modeller med ord og fil til 3D-printeren (telefon + computer)
         run: python lite/tests/form3d_ui.py
-      - name: 3D-værkstedet – chat, tryk på en del, lag, printtjek, billeder og filer (telefon + computer)
-        run: python lite/tests/print3d_ui.py
       - name: Lyt hele tiden + sider der lytter med (Animationer, 3D-print, Studio)
         run: python lite/tests/live_pages_ui.py
       - name: Skriv – Jarvis skriver, designer og gemmer som PDF mens du taler (telefon + computer)
