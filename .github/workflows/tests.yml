@@ -50,7 +50,7 @@ jobs:
         run: python lite/tests/planbillede_ui.py
   omgivelser-ui:
     runs-on: ubuntu-latest
-    timeout-minutes: 25   # eget job, så tegning-ui ikke løber ind i sin grænse
+    timeout-minutes: 45   # eget job, så tegning-ui ikke løber ind i sin grænse
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -63,7 +63,7 @@ jobs:
         run: python lite/tests/omgivelser_ui.py
   kamera3d-ui:
     runs-on: ubuntu-latest
-    timeout-minutes: 25   # rigtige berøringer på 3D tegnet i software er langsomt
+    timeout-minutes: 45   # rigtige berøringer på 3D tegnet i software er langsomt
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -103,7 +103,7 @@ jobs:
   # Filerne kontrolleres af de rigtige programmer: IfcOpenShell (BIM), ezdxf (CAD), openpyxl (Excel) og pypdf
   arkitekt:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

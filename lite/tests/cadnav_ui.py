@@ -9,7 +9,7 @@ SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
 async def run(b, name, w, h, touch):
     ctx = await b.new_context(viewport={"width": w, "height": h}, service_workers="block", has_touch=touch, is_mobile=touch)
     await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));")
-    page = await ctx.new_page(); fejl = []; page.on("pageerror", lambda e: fejl.append(str(e)[:200])); page.on("console", lambda m: fejl.append(m.text[:200]) if m.type == "warning" and ("navigation" in m.text or "miniature" in m.text) else None)
+    page = await ctx.new_page(); page.set_default_timeout(120000); fejl = []; page.on("pageerror", lambda e: fejl.append(str(e)[:200])); page.on("console", lambda m: fejl.append(m.text[:200]) if m.type == "warning" and ("navigation" in m.text or "miniature" in m.text) else None)
     await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) else r.fallback()); await page.route(BASE + "**", serve)
     await page.goto(BASE + "index.html"); await page.wait_for_function("document.querySelector('#view')?.children.length > 0", timeout=90000)
     await page.evaluate("Promise.all([import('./core.js'), import('./cad.js')]).then(([m, c]) => { m.state.settings.cadModel = c.demoHouse(); m.save('settings'); })"); await page.evaluate("import('./app.js').then(m => m.go('tegning'))"); await page.wait_for_selector(".pe-toolbar", timeout=60000); await page.wait_for_timeout(1200)

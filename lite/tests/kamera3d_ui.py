@@ -11,7 +11,7 @@ async def serve(route):
 async def run(b, navn, w, h):
     ctx = await b.new_context(viewport={"width": w, "height": h}, service_workers="block", has_touch=True, is_mobile=True)
     await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));")
-    page = await ctx.new_page(); fejl = []; page.on("pageerror", lambda e: fejl.append(str(e)[:200]))
+    page = await ctx.new_page(); page.set_default_timeout(120000); fejl = []; page.on("pageerror", lambda e: fejl.append(str(e)[:200]))
     await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) else r.fallback()); await page.route(BASE + "**", serve)
     await page.goto(BASE + "index.html"); await page.wait_for_function("document.querySelector('#view')?.children.length > 0", timeout=90000); ev = page.evaluate
     await ev("Promise.all([import('./core.js'), import('./cad.js'), import('./cad-items.js')]).then(([m, c, i]) => { let h = c.demoHouse(); h.items = [{ id: 'sofa1', type: 'sofa', x: 7000, y: 2500, w: 2400, d: 900, rot: 0 }]; m.state.settings.cadModel = h; m.save('settings'); })")
