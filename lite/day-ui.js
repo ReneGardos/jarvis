@@ -37,7 +37,16 @@ export async function askHere(text, { go } = {}) {
   mine.busy = false; show(svar); mine.pending = stripActions(svar || "").trim().length < String(svar || "").trim().length - 20; if (!mine.jarvis) mine.jarvis = "Jeg fik ikke noget svar. Prøv igen, eller åbn chatten."; paintCockpit();
 }
 const mem = () => (state.settings.dag ||= {});
-export const today = () => buildDay(state, new Date(), { events: S.events || [], mails: S.mails || [], approvals: S.approvals || [] });
+export const today = () => buildDay(state, new Date(), { events: S.events || [], mails: S.mails || [], approvals: S.approvals || [], ejendom: ejd() });
+/** Ejendommene regnes først, når der er nogen, og højst hvert minut (eller når de er ændret). */
+const EJD = { navn: "", at: 0, L: [], mod: null };
+function ejd() {
+  const n = (state.estates || []).length + (state.byggesager || []).length + (state.boligcases || []).length; if (!n) return [];
+  if (!EJD.mod) { EJD.mod = "henter"; Promise.all([import("./ejd-plan.js"), import("./ejd.js"), import("./ejd-ui.js")]).then(([P, J, U]) => { EJD.mod = { P, J, U }; document.dispatchEvent(new CustomEvent("jarvis-dag-ny")); }).catch((e) => console.warn("ejendomme i dagen:", e)); return []; }
+  if (EJD.mod === "henter") return []; const stand = [state.estates, state.byggesager, state.boligcases].map((L) => `${(L || []).length}:${Math.max(0, ...(L || []).map((x) => x.updatedAt || x.updated || 0))}`).join("|") + (state.tasks || []).length;
+  if (stand !== EJD.navn || Date.now() - EJD.at > 6e4) { try { EJD.L = EJD.mod.P.tilDagen(EJD.mod.J.samlede(state), EJD.mod.U.ctxFor, state.tasks || []); } catch (e) { console.warn("ejendomme i dagen:", e); EJD.L = []; } EJD.navn = stand; EJD.at = Date.now(); }
+  return EJD.L;
+}
 
 /** Kalender, mail og agenternes spørgsmål. Hentes højst hvert 3. minut; en kilde, der fejler, siges som "ikke med". */
 export function loadDay(force = false) {
@@ -88,6 +97,7 @@ function view(root, { go, body }) {
     if (!x) return draw();
     if (k === "more") { const m = text.querySelector(".rx-more"); m.hidden = !m.hidden; return b.setAttribute("aria-expanded", String(!m.hidden)); }
     if (k === "tasks") return go("tasks");
+    if (k === "act" && x.act.ejd && EJD.mod?.U) { const q = x.act.ejd, p = EJD.mod.J.samlede(state).find((i) => i.key === q.key); if (p) return void EJD.mod.U.gaaTil({ side: q.side, id: q.maal, fane: q.fane }, p); }
     if (k === "act") return x.act.ask ? ask(x.act.ask) : go(x.act.go);
     if (k === "alt") return x.alt.ask ? ask(x.alt.ask) : go(x.alt.go);
     if (k === "assign") {   // Jarvis' forslag: sæt den ledige medarbejder på vagten. Ændrer kun vagtplanen, og kan fortrydes.
@@ -113,7 +123,7 @@ function view(root, { go, body }) {
   text.addEventListener("touchstart", (e) => { x0 = e.target.closest(".rx-focus") ? e.touches[0].clientX : null; y0 = e.touches[0].clientY; }, { passive: true });
   text.addEventListener("touchend", (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null; if (Math.abs(dx) > 48 && Math.abs(dx) > 1.6 * Math.abs(dy)) step(dx < 0 ? 1 : -1); }, { passive: true });
   const busy = () => text.querySelector(".rx-more:not([hidden])");
-  draw();
+  draw(); document.addEventListener("jarvis-dag-ny", () => { if (root.isConnected) draw(); }, { once: true });
   return { draw, busy };
 }
 

@@ -19,7 +19,7 @@ bedste nyeste seneste aktuelle lige nu i på til for med af fra og eller en et m
 please tell explain compare analyze analyse newest latest current best what which who how why when where is are was the a an of in on
 for to and or with about me""".split())
 ENTITY_PROVIDERS = {"wikidata", "cvr", "osm"}
-LOCAL_PROVIDERS = {"web", "brave", "wikipedia", "rss"}            # søges på brugerens eget sprog
+LOCAL_PROVIDERS = {"web", "brave", "wikipedia", "rss", "ted"}            # søges på brugerens eget sprog
 LITERAL_PROVIDERS = {"wayback", "commoncrawl"}                    # skal have adressen fra originalen
 _ID = re.compile(r"\b(CVE-\d{4}-\d{4,7}|T\d{4}(?:\.\d{3})?|10\.\d{4,9}/\S+)\b", re.I)
 
