@@ -1,7 +1,7 @@
 // Universer på skærmen: en holografisk arbejdsflade i fuld skærm (Iron Man-agtig).
 // · Felterne er værktøjer, live-felter, "spørg Jarvis"-felter og fastgjorte beregnere, der regner direkte på fladen.
-// · Beregnere åbner som vinduer INDE i universet (træk dem rundt på computer/iPad), og 📌 fastgør dem som felt.
-// · Langt tryk eller ✎ Indret: træk felter rundt, træk i hjørnet for bredde/højde, fjern, tilføj alt fra Mere.
+// · Beregnere åbner som vinduer INDE i universet (træk dem rundt på computer/iPad), og Fastgør lægger dem på fladen.
+// · Langt tryk eller Indret: træk felter rundt, træk i hjørnet for bredde/højde, fjern, tilføj alt fra Mere.
 // · Kommandolinjen: "tilføj beton", "gør firmatjek større", "flyt kursalarmer først" – alt andet går til Jarvis.
 // · Computer/iPad på langs: chatten står ved siden af universet, så svar og kort fra Jarvis kommer uden at forlade det.
 import { $, aiReady, esc, generate, save, state, toast, STT_API } from "./core.js";
@@ -11,6 +11,10 @@ import { paperValue, newPaper, DEFAULT_WATCH } from "./trader.js";
 import { sparkPath } from "./invest.js";
 import { inlineCalc, calcTools, CALC_FORMS, GUIDED } from "./functions.js";
 import * as M from "./univers.js";
+import { ic, hasIcon } from "./icons.js";
+
+/** Streg-ikon (ingen emojis). Ukendte navne – fx gamle emoji-ikoner – bliver til "spark". */
+const I = (name, size = 18) => ic(hasIcon(name) ? name : "spark", size);
 
 let cur = null, editing = false, deps = {}, palette = "", wins = [], zTop = 10, CAT = null, suppressClick = false;
 const U = () => (state.settings.universer ||= { custom: [], layout: {}, recent: {} });
@@ -37,6 +41,8 @@ export function openUnivers(id, d = {}) {
   U().last = id; persist(true);
   applySplit();
   render();
+  if (isBiz(u) && !bizMods()) loadBiz().then(() => { refreshWidget("overblik"); refreshWidget("bizprojekter"); });
+  if (pendingSolve) { const q = pendingSolve; pendingSolve = null; setTimeout(() => solve(q), 250); }
 }
 
 export function closeUnivers() {
@@ -59,7 +65,7 @@ function root() {
     document.body.append(r);
     r.addEventListener("click", click);
     r.addEventListener("submit", submit);
-    r.addEventListener("input", (e) => { if (e.target.id === "univFind") filterPalette(e.target.value); if (e.target.dataset.note) noteChange(e.target); });
+    r.addEventListener("input", (e) => { if (e.target.id === "univFind") filterPalette(e.target.value); if (e.target.dataset.note) noteChange(e.target); if (e.target.id === "univAsk") liveFilter(e.target.value); });
     r.addEventListener("pointerdown", pressStart);
     r.addEventListener("dragover", (e) => { if (cur && [...(e.dataTransfer?.types || [])].some((t) => /uri-list|text\/plain/.test(t))) { e.preventDefault(); r.classList.add("dropping"); } });
     r.addEventListener("dragleave", (e) => { if (e.target === r || !r.contains(e.relatedTarget)) r.classList.remove("dropping"); });
@@ -69,7 +75,7 @@ function root() {
       if (!url || !cur) return;
       e.preventDefault();
       const lt = M.linkTile(url.trim()); if (!lt) return;
-      setTiles([...tiles(), lt]); log("🔗", `Link: ${lt.titel}`); toast("Linket er lagt i universet"); flash(lt.ref);
+      setTiles([...tiles(), lt]); log("link", `Link: ${lt.titel}`); toast("Linket er lagt i universet"); flash(lt.ref);
     });
     r.addEventListener("pointermove", tilt);
     if (!root._rs) { root._rs = true; addEventListener("resize", () => { if ($("#univ") && cur) { const was = split(); applySplit(); if (was !== split()) render(); } }); }
@@ -90,25 +96,28 @@ function root() {
 function render() {
   const r = root(), u = getU(cur), { byId, list } = cat();
   const all = M.listUniverses(U()), areas = M.listAreas(list);
-  const nTools = u.tiles.filter((t) => t.kind === "tool" || t.kind === "calc").length, nLive = u.tiles.filter((t) => t.kind === "widget" || t.kind === "calc").length;
+  const nTools = u.tiles.filter((t) => t.kind === "tool" || t.kind === "calc" || t.kind === "biz").length, nLive = u.tiles.filter((t) => t.kind === "widget" || t.kind === "calc").length;
   r.style.setProperty("--u", u.farve || "#38D4FF");
+  r.classList.toggle("dense", !!(U().taet || {})[cur]);
+  const fri = freeOn(u), boxes = fri ? new Map(M.placeAll(u.tiles, cols()).map((b) => [b.id, b])) : null;
   $("#univMain").innerHTML = `
   <header class="univ-top">
-    <button class="univ-x" data-u="close" aria-label="Luk universet">✕</button>
-    <div class="univ-core" aria-hidden="true"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19" class="c1"/><circle cx="22" cy="22" r="14" class="c2"/><circle cx="22" cy="22" r="8" class="c3"/></svg><span>${esc(u.ikon || "✦")}</span></div>
+    <button class="univ-x" data-u="close" aria-label="Luk universet">${I("close", 18)}</button>
+    <div class="univ-core" aria-hidden="true">${I(u.ikon, 22)}</div>
     <div class="univ-title"><b>${esc(u.navn)}</b><small>${esc(u.tekst || "")}</small><em>${nTools} værktøjer · ${nLive} live${u.indbygget ? "" : " · dit eget"}</em></div>
-    ${wide() ? `<button class="btn ghost sm univ-chatbtn ${split() ? "on" : ""}" data-u="chat" aria-pressed="${split()}" title="Vis chatten ved siden af">💬 Chat</button>` : ""}
-    <button class="btn ghost sm univ-dockbtn ${inDock(cur) ? "on" : ""}" data-u="dock" title="${inDock(cur) ? "Fjern fra docken" : "Læg universet i docken"}" aria-pressed="${inDock(cur)}">📌<span> Dock</span></button>
-    <button class="btn ${editing ? "" : "ghost"} sm" data-u="edit">${editing ? "✓ Færdig" : "✎ Indret"}</button>
+    ${wide() ? `<button class="btn ghost sm univ-chatbtn ${split() ? "on" : ""}" data-u="chat" aria-pressed="${split()}" title="Vis chatten ved siden af">${I("chat", 16)}<span>Chat</span></button>` : ""}
+    <button class="btn sm univ-solvebtn" data-u="solve" title="Beskriv et problem – Jarvis finder selv løsningen med universets værktøjer">${I("spark", 16)}<span>Løs</span></button>
+    <button class="btn ghost sm univ-dockbtn ${inDock(cur) ? "on" : ""}" data-u="dock" title="${inDock(cur) ? "Fjern fra docken" : "Læg universet i docken"}" aria-pressed="${inDock(cur)}">${I("pushpin", 16)}<span>Dock</span></button>
+    <button class="btn ${editing ? "" : "ghost"} sm univ-editbtn" data-u="edit">${editing ? `${I("check", 16)}<span>Færdig</span>` : `${I("edit", 16)}<span>Indret</span>`}</button>
   </header>
-  <nav class="univ-switch" aria-label="Universer">${all.map((x) => `<button class="${x.id === cur ? "on" : ""}" data-univ="${esc(x.id)}" style="--c:${esc(x.farve)}">${esc(x.ikon)} ${esc(x.navn)}</button>`).join("")}<button data-univ="ny" class="nyt">＋ Nyt univers</button><span class="univ-sep">Områder</span>${areas.map((a) => `<button class="area ${"cat:" + a === cur ? "on" : ""}" data-univ="cat:${esc(a)}">${esc(M.areaIkon(a))} ${esc(a)}</button>`).join("")}</nav>
+  <nav class="univ-switch" aria-label="Universer">${all.map((x) => `<button class="${x.id === cur ? "on" : ""}" data-univ="${esc(x.id)}" style="--c:${esc(x.farve)}">${I(x.ikon, 15)}<span>${esc(x.navn)}</span></button>`).join("")}<button data-univ="ny" class="nyt">${I("plus", 15)}<span>Nyt univers</span></button><span class="univ-sep">Områder</span>${areas.map((a) => `<button class="area ${"cat:" + a === cur ? "on" : ""}" data-univ="cat:${esc(a)}">${I(M.areaIkon(a), 14)}<span>${esc(a)}</span></button>`).join("")}</nav>
   ${editing ? editBar(u) : ""}
-  <div class="univ-tiles ${editing ? "editing" : ""}" id="univTiles">${u.tiles.map((t) => tileHtml(t, byId)).join("") || `<p class="muted univ-empty">Tomt univers. Tryk ✎ Indret og tilføj værktøjer – eller skriv "tilføj beton" nederst.</p>`}</div>
+  <div class="univ-tiles ${editing ? "editing" : ""} ${fri ? "free" : ""}" id="univTiles">${u.tiles.map((t) => tileHtml(t, byId, boxes)).join("") || `<p class="muted univ-empty">Tomt univers. Tryk Indret og tilføj værktøjer – eller skriv "tilføj beton" nederst.</p>`}</div>
   ${editing ? paletteHtml(u) : `<p class="univ-hint muted">Hold fingeren på et felt for at indrette · beregnere regner direkte her · skriv fx "tilføj beton" eller "gør firmatjek større"</p>`}
-  <form class="univ-chat" id="univChat"><span class="univ-chat-ic" aria-hidden="true">◉</span><input id="univAsk" placeholder="${isPhone() ? "Spørg Jarvis eller giv en kommando" : "Spørg Jarvis, eller skriv en kommando – fx “tilføj beton”"}" autocomplete="off" aria-label="Spørg Jarvis eller skriv en kommando"/><button class="univ-mic" type="button" data-u="mic" aria-label="Sig det" title="Sig det – fx “gør firmatjek større” eller “skift til beregnere”">🎙</button><button class="btn sm" type="submit">Send</button></form>`;
+  <form class="univ-chat" id="univChat"><label class="univ-ask"><span class="univ-chat-ic" aria-hidden="true">${I("spark", 16)}</span><input id="univAsk" placeholder="${isPhone() ? "Spørg Jarvis eller giv en kommando" : "Spørg Jarvis, eller skriv en kommando – fx “tilføj beton”"}" autocomplete="off" aria-label="Spørg Jarvis eller skriv en kommando"/></label><button class="univ-mic" type="button" data-u="mic" aria-label="Sig det" title="Sig det – fx “gør firmatjek større” eller “skift til beregnere”">${I("mic", 18)}</button><button class="univ-send" type="submit" aria-label="Send">${I("send", 18)}</button></form>`;
   deps.icon?.(r);
   if (editing) {
-    sortable($("#univTiles"), { item: ".ut", handle: ".ut-grip", onDrop: (from, to) => setTiles(M.moveTile(tiles(), from, to)) });
+    if (!fri) sortable($("#univTiles"), { item: ".ut", handle: ".ut-grip", onDrop: (from, to) => setTiles(M.moveTile(tiles(), from, to)) });
   } else mountCalcs($("#univTiles"));
   if (palette) { const f = $("#univFind"); if (f) { f.value = palette; filterPalette(palette); } }
   renderWins();
@@ -118,27 +127,36 @@ const tiles = () => getU(cur).tiles;
 function setTiles(t, keepScroll = true) { const y = $("#univ")?.scrollTop; M.setTiles(U(), cur, t); persist(); render(); if (keepScroll && $("#univ")) $("#univ").scrollTop = y; }
 
 function editBar(u) {
-  return `<div class="univ-editbar"><span class="muted">⠿ træk for at flytte · træk i hjørnet ◢ for størrelse · ✕ fjerner</span>
+  return `<div class="univ-editbar"><span class="muted">Træk i ${I("move", 13)} for at flytte${freeOn(u) ? " – hvorhen du vil" : ""} · træk i hjørnet for størrelse</span>
+    ${!isPhone() ? `<button class="btn ${freeOn(u) ? "" : "ghost"} sm" data-u="fri" aria-pressed="${freeOn(u)}" title="Placér felterne præcis hvor du vil – med huller">${I("grid", 15)}<span>Fri placering</span></button>` : ""}
+    <button class="btn ${(U().taet || {})[cur] ? "" : "ghost"} sm" data-u="taet" aria-pressed="${!!(U().taet || {})[cur]}" title="Flere og mindre felter">${I("layers", 15)}<span>${(U().taet || {})[cur] ? "Tæt" : "Luftig"}</span></button>
+    <span class="univ-swatches" role="group" aria-label="Farve">${M.FARVER.map((f) => `<button class="sw ${f === u.farve ? "on" : ""}" data-farve="${f}" style="--c:${f}" aria-label="Farve ${f}"></button>`).join("")}</span>
+    <button class="btn ghost sm" data-u="share">${I("share", 15)}<span>Del</span></button>
     ${u.indbygget ? `<button class="btn ghost sm" data-u="reset">Nulstil</button>` : `<button class="btn ghost sm" data-u="rename">Omdøb</button><button class="btn ghost sm" data-u="delete">Slet universet</button>`}</div>`;
 }
 
-function tileHtml(t, byId) {
+function tileHtml(t, byId, boxes = null) {
   const { w, h } = M.dims(t);
+  const b = boxes?.get(t.id), pos = b ? ` style="grid-column:${b.x + 1} / span ${b.w};grid-row:${b.y + 1} / span ${b.h}"` : "";
   const sek = t.sek ? `<div class="ut-sek">${esc(t.sek)}</div>` : "";
-  const ctl = editing ? `<span class="ut-grip" aria-label="Flyt">⠿</span><span class="ut-ctl"><button data-size="${esc(t.id)}" aria-label="Skift størrelse">⤢</button><button data-rm="${esc(t.id)}" aria-label="Fjern">✕</button></span><span class="ut-rs" data-rs="${esc(t.id)}" aria-label="Træk for størrelse"></span>` : "";
+  const ctl = editing ? `<span class="ut-grip" aria-label="Flyt">${I("move", 15)}</span><span class="ut-ctl"><button data-size="${esc(t.id)}" aria-label="Skift størrelse">${I("expand", 14)}</button><button data-rm="${esc(t.id)}" aria-label="Fjern">${I("close", 14)}</button></span><span class="ut-rs" data-rs="${esc(t.id)}" aria-label="Træk for størrelse"></span>` : "";
   const cls = `ut w${w} h${h} ut-${t.kind}`;
-  const attrs = `data-id="${esc(t.id)}" data-ref="${esc(t.ref)}"`;
+  const attrs = `data-id="${esc(t.id)}" data-ref="${esc(t.ref)}"${pos}`;
   if (t.kind === "tool") {
     const it = byId.get(t.ref);
     if (!it) return "";
-    const live = M.isCalc(t.ref) ? `<span class="ut-live" title="Regner her i universet">⚡</span>` : "";
-    return `<div class="${cls}" ${attrs}>${sek}${ctl}${live}<button class="ut-btn" data-open="${esc(t.ref)}">${it.html}</button></div>`;
+    const live = M.isCalc(t.ref) ? `<span class="ut-live" title="Regner her i universet">${I("bolt", 11)}</span>` : "";
+    return `<div class="${cls}" ${attrs}>${sek}${ctl}${live}<button class="ut-btn" data-open="${esc(t.ref)}"><span class="ut-icon">${I(iconOf(it), 22)}</span><span class="ut-label">${esc(it.label)}</span>${it.hint ? `<small>${esc(it.hint)}</small>` : ""}</button></div>`;
   }
-  if (t.kind === "calc") return `<div class="${cls}" ${attrs}>${ctl}<div class="ut-calc-h">⚡ ${esc(label(t.ref))}<button class="ut-mini" data-win="${esc(t.ref)}" title="Åbn som vindue" aria-label="Åbn som vindue">⧉</button></div><div class="ut-calc-b" data-calc="${esc(t.ref)}">${editing ? `<p class="muted">Beregneren regner, når du er færdig med at indrette.</p>` : ""}</div></div>`;
-  if (t.kind === "link") { let host = ""; try { host = new URL(t.ref).hostname.replace(/^www\./, ""); } catch {} return `<div class="${cls}" ${attrs}>${ctl}<a class="ut-btn ut-link" href="${esc(t.ref)}" target="_blank" rel="noopener noreferrer" data-link="1"><span class="univ-ic">🔗</span>${esc(t.titel || host)}<small>${esc(host)}</small></a></div>`; }
-  if (t.kind === "ask") return `<div class="${cls}" ${attrs}>${ctl}<button class="ut-btn ut-askbtn" data-ask="${esc(t.ref)}"><span class="univ-ic">💬</span>${esc(t.ref)}<small>Spørg Jarvis</small></button></div>`;
+  if (t.kind === "biz") {
+    const a = M.BIZ_ACTIONS[t.ref]; if (!a) return "";
+    return `<div class="${cls}" ${attrs}>${sek}${ctl}<button class="ut-btn" data-biz="${esc(t.ref)}"><span class="ut-icon">${I(a.ikon, 22)}</span><span class="ut-label">${esc(a.navn)}</span><small>${esc(a.hint)}</small></button></div>`;
+  }
+  if (t.kind === "calc") return `<div class="${cls}" ${attrs}>${ctl}<div class="ut-calc-h"><span class="ut-hic">${I("calc", 14)}</span>${esc(label(t.ref))}<button class="ut-mini" data-win="${esc(t.ref)}" title="Åbn som vindue" aria-label="Åbn som vindue">${I("expand", 14)}</button></div><div class="ut-calc-b" data-calc="${esc(t.ref)}">${editing ? `<p class="muted">Beregneren regner, når du er færdig med at indrette.</p>` : ""}</div></div>`;
+  if (t.kind === "link") { let host = ""; try { host = new URL(t.ref).hostname.replace(/^www\./, ""); } catch {} return `<div class="${cls}" ${attrs}>${ctl}<a class="ut-btn ut-link" href="${esc(t.ref)}" target="_blank" rel="noopener noreferrer" data-link="1"><span class="ut-icon">${I("link", 22)}</span><span class="ut-label">${esc(t.titel || host)}</span><small>${esc(host)}</small></a></div>`; }
+  if (t.kind === "ask") return `<div class="${cls}" ${attrs}>${ctl}<button class="ut-btn ut-askbtn" data-ask="${esc(t.ref)}"><span class="ut-icon">${I("chat", 22)}</span><span class="ut-label">${esc(t.ref)}</span><small>Spørg Jarvis</small></button></div>`;
   const [navn] = M.WIDGETS[t.ref] || [t.ref];
-  return `<div class="${cls}" ${attrs}>${sek}${ctl}<div class="ut-w"><div class="ut-wh">${esc(navn)}</div><div class="ut-wb">${widgetBody(t)}</div></div></div>`;
+  return `<div class="${cls}" ${attrs}>${sek}${ctl}<div class="ut-w"><div class="ut-wh"><span class="ut-hic">${I(W_ICON[t.ref] || "grid", 14)}</span>${esc(navn)}</div><div class="ut-wb">${widgetBody(t)}</div></div></div>`;
 }
 
 const fmtKr = (n) => Math.round(n).toLocaleString("da-DK") + " kr";
@@ -153,15 +171,15 @@ function widgetBody(t) {
     }
     case "sager": {
       const c = (state.cases || []).filter((x) => x.status !== "lukket");
-      return c.length ? `<div class="ut-big">${c.length}</div><ul>${c.slice(0, n - 1).map((x) => `<li>📁 ${esc(x.titel || x.omraade || "Sag")}</li>`).join("")}</ul>` : `<p class="muted">Ingen åbne sager.</p><button class="chip" data-open="jura">Start en sag</button>`;
+      return c.length ? `<div class="ut-big">${c.length}</div><ul>${c.slice(0, n - 1).map((x) => `<li>${I("folder", 14)}<span>${esc(x.titel || x.omraade || "Sag")}</span></li>`).join("")}</ul>` : `<p class="muted">Ingen åbne sager.</p><button class="chip" data-open="jura">Start en sag</button>`;
     }
     case "firmaer": {
       const w = state.settings.firmaWatch || [];
-      return w.length ? `<ul>${w.slice(0, n + 1).map((x) => `<li>🏢 ${esc(x.navn || x.cvr)} <small>${esc(x.cvr || "")}</small></li>`).join("")}</ul>` : `<p class="muted">Ingen firmaer overvåges.</p><button class="chip" data-open="firmatjek">Tjek et firma</button>`;
+      return w.length ? `<ul>${w.slice(0, n + 1).map((x) => `<li>${I("building", 14)}<span>${esc(x.navn || x.cvr)} <small>${esc(x.cvr || "")}</small></span></li>`).join("")}</ul>` : `<p class="muted">Ingen firmaer overvåges.</p><button class="chip" data-open="firmatjek">Tjek et firma</button>`;
     }
     case "alarmer": {
       const a = (state.settings.trader?.alerts || []).filter((x) => !x.ramt);
-      return a.length ? `<ul>${a.slice(0, n + 1).map((x) => `<li>🔔 ${esc(x.navn)} ${x.retning === "over" ? "over" : "under"} <b>${esc(x.graense)}</b></li>`).join("")}</ul>` : `<p class="muted">Ingen aktive kursalarmer.</p><button class="chip" data-open="kursalarm">Sæt en alarm</button>`;
+      return a.length ? `<ul>${a.slice(0, n + 1).map((x) => `<li>${I("bell", 14)}<span>${esc(x.navn)} ${x.retning === "over" ? "over" : "under"} <b>${esc(x.graense)}</b></span></li>`).join("")}</ul>` : `<p class="muted">Ingen aktive kursalarmer.</p><button class="chip" data-open="kursalarm">Sæt en alarm</button>`;
     }
     case "papir": {
       const v = paperValue(state.settings.trader?.paper || newPaper());
@@ -169,11 +187,11 @@ function widgetBody(t) {
     }
     case "opgaver": {
       const o = (state.tasks || []).filter((x) => !x.done).sort((a, b) => String(a.due || "9").localeCompare(String(b.due || "9"))).slice(0, n);
-      return o.length ? `<ul>${o.map((x) => `<li>○ ${esc(x.title)}${x.due ? ` <small>${esc(dato(x.due))}</small>` : ""}</li>`).join("")}</ul>` : `<p class="muted">Ingen åbne opgaver.</p>`;
+      return o.length ? `<ul>${o.map((x) => `<li>${I("check", 14)}<span>${esc(x.title)}${x.due ? ` <small>${esc(dato(x.due))}</small>` : ""}</span></li>`).join("")}</ul>` : `<p class="muted">Ingen åbne opgaver.</p>`;
     }
     case "resultater": {
       const r = Object.entries((U().results || {})[cur] || {}).sort((a, b) => b[1].ts - a[1].ts).slice(0, big ? 5 : 2);
-      return r.length ? `<ul class="ut-res">${r.map(([id, x]) => `<li><b>${esc(label(id))}</b><span>${esc(x.text.slice(0, 140))}</span><button class="chip" data-send="${esc(id)}">Spørg Jarvis</button></li>`).join("")}</ul>` : `<p class="muted">Åbn en beregner med ⚡ – den regner her, og resultatet lander her.</p>`;
+      return r.length ? `<ul class="ut-res">${r.map(([id, x]) => `<li><b>${esc(label(id))}</b><span>${esc(x.text.slice(0, 140))}</span><button class="chip" data-send="${esc(id)}">Spørg Jarvis</button></li>`).join("")}</ul>` : `<p class="muted">Åbn en beregner – den regner her, og resultatet lander her.</p>`;
     }
     case "seneste": {
       const r = (U().recent || {})[cur] || [], { byId } = cat();
@@ -181,16 +199,34 @@ function widgetBody(t) {
       return it.length ? `<div class="ut-chips">${it.map((i) => `<button class="chip" data-open="${esc(i.id)}">${esc(i.label)}</button>`).join("")}</div>` : `<p class="muted">Det du bruger her, dukker op her.</p>`;
     }
     case "kurser": return kurserBody(t);
+    case "bizprojekter": {
+      const P = (state.biz || []).filter((x) => x?.slags === "projekt").sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, big ? 5 : 2);
+      if (!P.length) return `<p class="muted">Ingen forretningsprojekter endnu.</p><div class="ut-chips"><button class="chip" data-biz="startup">${I("rocket", 13)}Byg en startup</button><button class="chip" data-biz="ideer">${I("bulb", 13)}Find idéer</button></div>`;
+      const BM = bizMods(), nT = BM?.TRIN?.length || 9;
+      return `<ul class="ut-biz">${P.map((p) => { const klar = BM ? BM.TRIN.filter((x) => p.trin?.[x.id]?.status === "klar").length : Object.values(p.trin || {}).filter((x) => x.status === "klar").length; let sc = null; try { sc = BM?.kontrol ? BM.kontrol(p).score : null; } catch {}
+        return `<li><button class="ut-bizrow" data-asktxt="${esc(`Vis forretningsprojektet ${p.navn}`)}"><b>${esc(p.navn)}</b><small>${esc((BM?.STATUS || {})[p.status] || p.status || "")}${sc != null ? ` · kontrol ${sc}/100` : ""}</small><span class="ut-bar"><i style="width:${Math.round(klar / nT * 100)}%"></i></span><em>${klar}/${nT} trin</em></button></li>`; }).join("")}</ul>`;
+    }
+    case "bizideer": {
+      const b = (state.biz || []).filter((x) => x?.slags === "ideer").sort((a, b2) => b2.createdAt - a.createdAt)[0];
+      if (!b?.ideer?.length) return `<p class="muted">Ingen idéer endnu.</p><button class="chip" data-biz="ideer">${I("bulb", 13)}Find idéer med point</button>`;
+      return `<ul class="ut-biz">${b.ideer.slice(0, big ? 5 : 3).map((i) => `<li><button class="ut-bizrow" data-asktxt="${esc(`Byg en startup: ${i.navn}`)}"><b>${esc(i.navn)}</b><small>Start ca. ${esc(Math.round(i.startpris || 0).toLocaleString("da-DK"))} kr</small><span class="ut-score">${esc(i.score?.total ?? "–")}</span></button></li>`).join("")}</ul>`;
+    }
+    case "bizbeslut": {
+      const B = (state.biz || []).filter((x) => x?.slags === "projekt").flatMap((p) => (p.beslutninger || []).filter((d) => d.status === "foreslaaet").map((d) => ({ ...d, p: p.navn }))).slice(0, big ? 6 : 2);
+      return B.length ? `<ul>${B.map((d) => `<li>${I("check", 14)}<span>${esc(d.tekst)} <small>${esc(d.p)}</small></span></li>`).join("")}</ul>` : `<p class="muted">Ingen beslutninger venter.</p>`;
+    }
     case "historik": {
       const l = ((U().log || {})[cur] || []).slice(0, big ? 8 : 3);
-      return l.length ? `<ul class="ut-log">${l.map((x) => `<li><span>${x.ikon}</span>${esc(x.tekst)} <small>${esc(tid(x.ts))}</small></li>`).join("")}</ul>` : `<p class="muted">Det du laver her, bliver husket her.</p>`;
+      return l.length ? `<ul class="ut-log">${l.map((x) => `<li><span class="ut-li-ic">${I(x.ikon, 13)}</span><span>${esc(x.tekst)}</span><small>${esc(tid(x.ts))}</small></li>`).join("")}</ul>` : `<p class="muted">Det du laver her, bliver husket her.</p>`;
     }
     case "overblik": {
       const u = getU(cur), tr = state.settings.trader || {};
-      const ins = M.insights({ navn: u.navn, tekst: u.tekst, egen: !u.indbygget, tools: u.tiles.filter((x) => x.kind === "tool" || x.kind === "calc").map((x) => x.ref),
+      let ins = M.insights({ navn: u.navn, tekst: u.tekst, egen: !u.indbygget, tools: u.tiles.filter((x) => x.kind === "tool" || x.kind === "calc").map((x) => x.ref),
         cases: state.cases, alerts: tr.alerts, paper: paperValue(tr.paper || newPaper()), tasks: state.tasks, results: (U().results || {})[cur] || {},
-        watch: state.settings.firmaWatch, today, noter: u.tiles.filter((x) => x.ref === "note").map((x) => x.tekst), labels: Object.fromEntries(cat().list.map((c) => [c.id, c.label])) }).slice(0, big ? 5 : 2);
-      return `<ul class="ut-ins">${ins.map((x, i) => `<li><button class="ut-insb" ${x.open ? `data-open="${esc(x.open)}"` : x.report ? `data-u="report"` : `data-askidx="${i}"`} ${x.ask ? `data-asktxt="${esc(x.ask)}"` : ""}><span>${x.ikon}</span>${esc(x.tekst)}</button></li>`).join("")}</ul>`;
+        watch: state.settings.firmaWatch, today, noter: u.tiles.filter((x) => x.ref === "note").map((x) => x.tekst), labels: Object.fromEntries(cat().list.map((c) => [c.id, c.label])) });
+      if (isBiz(u)) { const BM = bizMods(); ins.unshift(...M.bizInsights(state.biz, { TRIN: BM?.TRIN || [], kontrol: BM?.kontrol })); ins.sort((a, b) => b.prio - a.prio); }
+      ins.splice(big ? 5 : 2);
+      return `<ul class="ut-ins">${ins.map((x, i) => `<li><button class="ut-insb" ${x.solve ? `data-solve="${esc(x.solve)}"` : x.biz ? `data-biz="${esc(x.biz)}"` : x.open ? `data-open="${esc(x.open)}"` : x.report ? `data-u="report"` : `data-askidx="${i}"`} ${x.ask ? `data-asktxt="${esc(x.ask)}"` : ""} data-tone="${x.tone || ""}"><span class="ut-insic">${I(x.ikon, 15)}</span><span class="ut-instx">${esc(x.tekst)}</span><span class="ut-inschev">${I("chevright", 14)}</span></button></li>`).join("")}</ul>`;
     }
     case "note": return editing ? `<p class="muted">${esc(t.tekst || "Note")}</p>` : `<textarea data-note="${esc(t.id)}" placeholder="Skriv en note …">${esc(t.tekst || "")}</textarea>`;
     default: return "";
@@ -208,7 +244,9 @@ function renderCalc(id, host, onResult) {
   if (M.INLINE_CALC.includes(id)) {
     const orig = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = function () {};     // beregnerkortet må ikke rulle universet
-    try { inlineCalc(id, host, onResult); } catch (e) { host.innerHTML = `<p class="muted">Beregneren kunne ikke åbnes: ${esc(e.message || e)}</p>`; }
+    // Problemer (røde mærker som "Over krav" / "mangler 2 m²") følger med resultatet, så Jarvis kan løse dem
+    const withProblems = (txt) => setTimeout(() => { const bad = host.querySelector(".badge.bad"); onResult(bad ? `${txt} – PROBLEM: ${bad.textContent.trim()}` : txt); }, 0);
+    try { inlineCalc(id, host, withProblems); } catch (e) { host.innerHTML = `<p class="muted">Beregneren kunne ikke åbnes: ${esc(e.message || e)}</p>`; }
     finally { Element.prototype.scrollIntoView = orig; }
     return;
   }
@@ -220,6 +258,21 @@ function renderCalc(id, host, onResult) {
     : `<label>${esc(lab)}<input data-k="${k}" type="text" inputmode="decimal" value="${esc(String(dflt))}"/></label>`;
   host.innerHTML = `<div class="uc-form">${spec.fields.map(field).join("")}</div><div class="uc-res" aria-live="polite"></div>`;
   const res = host.querySelector(".uc-res");
+  host.dataset.calcform = id;
+  // Fælles mål: felter med samme navn deler værdi på tværs af beregnerne i universet
+  const sh = shared();
+  host.querySelectorAll("input[data-k]").forEach((el) => {
+    const k = el.dataset.k;
+    if (M.SHARED_KEYS.includes(k)) { el.closest("label")?.classList.add("linkable"); if (sh[k] != null) { el.value = String(sh[k]).replace(".", ","); el.closest("label")?.classList.add("linked"); } }
+  });
+  host.addEventListener("input", (e) => {
+    const el = e.target; if (!el.dataset?.k || el._sync || !M.SHARED_KEYS.includes(el.dataset.k)) return;
+    const v = M.sharedFrom({ [el.dataset.k]: el.value });
+    if (!Object.keys(v).length) return;
+    setShared(v);
+    el.closest("label")?.classList.add("linked");
+    syncShared(v, host);
+  });
   const calc = async () => {
     const a = {};
     host.querySelectorAll("[data-k]").forEach((el) => { const v = el.type === "checkbox" ? el.checked : el.value.trim(); if (v !== "") a[el.dataset.k] = v; });
@@ -235,8 +288,9 @@ function resultFor(id) {
     if (!txt) return;
     lastOut[id] = txt;
     M.noteResult(U(), cur, id, txt); persist(true);
-    clearTimeout(resultFor["_l" + id]); resultFor["_l" + id] = setTimeout(() => { log("🧮", `${label(id)}: ${String(txt).slice(0, 90)}`); refreshWidget("historik"); }, 2500);
-    clearTimeout(resultFor._t); resultFor._t = setTimeout(() => refreshWidget("resultater"), 300);
+    const fr = M.sharedFromResult(id, txt); if (Object.keys(fr).length) { setShared(fr); syncShared(fr, null); }
+    clearTimeout(resultFor["_l" + id]); resultFor["_l" + id] = setTimeout(() => { log("calc", `${label(id)}: ${String(txt).slice(0, 90)}`); refreshWidget("historik"); }, 2500);
+    clearTimeout(resultFor._t); resultFor._t = setTimeout(() => { refreshWidget("resultater"); refreshWidget("overblik"); }, 300);
   };
 }
 function mountCalcs(scope) { scope?.querySelectorAll("[data-calc]").forEach((el) => renderCalc(el.dataset.calc, el, resultFor(el.dataset.calc))); }
@@ -256,11 +310,12 @@ function renderWins() {
   host.querySelectorAll(".uw").forEach((el) => { if (!have.has(el.dataset.win)) el.remove(); });
   for (const w of wins) {
     let el = host.querySelector(`.uw[data-win="${CSS.escape(w.ref)}"]`);
+    if (!el && w.ref.startsWith("__")) continue;
     if (!el) {
       el = document.createElement("div");
       el.className = "uw"; el.dataset.win = w.ref; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", label(w.ref));
-      el.innerHTML = `<div class="uw-h"><span>⚡ ${esc(label(w.ref))}</span><button data-pin="${esc(w.ref)}" title="Fastgør som felt i universet">📌 Fastgør</button><button data-wx="${esc(w.ref)}" aria-label="Luk">✕</button></div>
-        <div class="uw-b"></div><div class="uw-f"><button class="btn ghost sm" data-send="${esc(w.ref)}">💬 Spørg Jarvis om resultatet</button></div>`;
+      el.innerHTML = `<div class="uw-h"><span class="uw-t"><span class="ut-hic">${I("calc", 14)}</span>${esc(label(w.ref))}</span><button data-pin="${esc(w.ref)}" title="Fastgør som felt i universet">${I("pushpin", 14)}<span>Fastgør</span></button><button data-wx="${esc(w.ref)}" aria-label="Luk">${I("close", 14)}</button></div>
+        <div class="uw-b"></div><div class="uw-f"><button class="btn ghost sm" data-send="${esc(w.ref)}">${I("chat", 15)}<span>Spørg Jarvis om resultatet</span></button></div>`;
       host.append(el);
       renderCalc(w.ref, el.querySelector(".uw-b"), resultFor(w.ref));
     }
@@ -276,6 +331,8 @@ function pressStart(e) {
   if (head && !e.target.closest("button") && !isPhone()) return dragWin(e, head.closest(".uw"));
   const rs = e.target.closest("[data-rs]");
   if (rs) return dragSize(e, rs);
+  const grip = e.target.closest(".ut-grip");
+  if (grip && editing && freeOn(getU(cur))) return dragFree(e, grip.closest(".ut"));
   const tileEl = e.target.closest("#univTiles > .ut");
   if (!editing && tileEl && !e.target.closest("input,textarea,select,.ut-calc-b")) longPress(e, tileEl);
 }
@@ -302,7 +359,7 @@ function dragSize(e, handle) {
     h = Math.max(1, Math.min(M.MAX, Math.round((h0 * rowH + ev.clientY - sy) / rowH)));
     set();
   };
-  const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); el.classList.remove("resizing"); if (w !== w0 || h !== h0) setTiles(M.setSize(tiles(), t.id, w, h)); };
+  const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); el.classList.remove("resizing"); if (w !== w0 || h !== h0) { const nt = M.setSize(tiles(), t.id, w, h); setTiles(freeOn(getU(cur)) ? M.settle(nt, t.id, cols()) : nt); } };
   addEventListener("pointermove", mv); addEventListener("pointerup", up);
 }
 function longPress(e, el) {
@@ -331,8 +388,9 @@ function paletteHtml(u) {
   for (const i of list) if (!i.id.startsWith("univ:") && !have.has(i.id)) (groups.get(i.cat) || groups.set(i.cat, []).get(i.cat)).push(i);
   const calcs = [...M.INLINE_CALC, ...M.FORM_CALC].filter((c) => !pinned.has(c) && (cat().byId.has(c) || CALC_FORMS[c] || c === "tag"));
   return `<div class="univ-pal"><div class="univ-pal-h"><b>＋ Tilføj</b><input id="univFind" type="search" placeholder="Søg i alle værktøjer …" autocomplete="off"/></div>
-    <div class="univ-pal-g" data-g><div class="sheet-cat">Live-felter</div><div class="univ-pal-row">${Object.entries(M.WIDGETS).map(([k, [n, h]]) => `<button class="chip" data-addw="${k}" title="${esc(h)}" data-txt="${esc((n + " " + h).toLowerCase())}">${esc(n)}</button>`).join("")}<button class="chip" data-u="addask" data-txt="spørg jarvis">💬 Spørg-felt</button><button class="chip" data-u="addlink" data-txt="link hjemmeside">🔗 Link</button></div></div>
-    <div class="univ-pal-g" data-g><div class="sheet-cat">⚡ Beregnere der regner direkte på fladen</div><div class="univ-pal-row">${calcs.map((c) => `<button class="chip" data-addcalc="${esc(c)}" data-txt="${esc(label(c).toLowerCase())}">⚡ ${esc(label(c))}</button>`).join("")}</div></div>
+    <div class="univ-pal-g" data-g><div class="sheet-cat">Live-felter</div><div class="univ-pal-row">${Object.entries(M.WIDGETS).map(([k, [n, h]]) => `<button class="chip" data-addw="${k}" title="${esc(h)}" data-txt="${esc((n + " " + h).toLowerCase())}">${esc(n)}</button>`).join("")}<button class="chip" data-u="addask" data-txt="spørg jarvis">${I("chat", 13)}Spørg-felt</button><button class="chip" data-u="addlink" data-txt="link hjemmeside">${I("link", 13)}Link</button></div></div>
+    <div class="univ-pal-g" data-g><div class="sheet-cat">Forretningsmotoren</div><div class="univ-pal-row">${Object.entries(M.BIZ_ACTIONS).filter(([k]) => !u.tiles.some((t) => t.kind === "biz" && t.ref === k)).map(([k, a]) => `<button class="chip" data-addbiz="${k}" data-txt="${esc((a.navn + " " + a.hint + " forretning").toLowerCase())}">${I(a.ikon, 13)}${esc(a.navn)}</button>`).join("")}</div></div>
+    <div class="univ-pal-g" data-g><div class="sheet-cat">Beregnere der regner direkte på fladen</div><div class="univ-pal-row">${calcs.map((c) => `<button class="chip" data-addcalc="${esc(c)}" data-txt="${esc(label(c).toLowerCase())}">${I("calc", 13)}${esc(label(c))}</button>`).join("")}</div></div>
     ${[...groups].map(([c, items]) => `<div class="univ-pal-g" data-g><div class="sheet-cat">${esc(c)}</div><div class="univ-pal-row">${items.map((i) => `<button class="chip" data-add="${esc(i.id)}" data-txt="${esc((i.label + " " + i.hint).toLowerCase())}">${esc(i.label)}</button>`).join("")}</div></div>`).join("")}</div>`;
 }
 function filterPalette(q) {
@@ -354,7 +412,7 @@ function backPill(back) {
     const b = document.createElement("button");
     b.id = "univBack"; b.className = "univ-back"; b.type = "button";
     const u = getU(back);
-    b.innerHTML = `<span>◂</span> ${esc(u?.ikon || "")} ${esc(u?.navn || "Universet")}`;
+    b.innerHTML = `${I("back", 15)}${I(u?.ikon, 15)}<span>${esc(u?.navn || "Universet")}</span>`;
     b.onclick = () => { b.remove(); openUnivers(back); };
     document.body.append(b);
   }, 50);
@@ -362,7 +420,7 @@ function backPill(back) {
 function leave() { const back = cur; closeUnivers(); backPill(back); }
 
 function openFromUniverse(toolId) {
-  M.noteUsed(U(), cur, toolId); log(M.isCalc(toolId) ? "⚡" : "↗", `Åbnede ${label(toolId)}`); persist(true);
+  M.noteUsed(U(), cur, toolId); log(M.isCalc(toolId) ? "calc" : "arrow", `Åbnede ${label(toolId)}`); persist(true);
   if (M.isCalc(toolId)) return openWin(toolId);
   if (split()) {
     deps.openTool?.(toolId);
@@ -396,18 +454,27 @@ function command(text) {
   if (cmd.op === "open") { openFromUniverse(cmd.ref); return true; }
   if (cmd.op === "edit") { editing = true; render(); return true; }
   if (cmd.op === "report") { report(); return true; }
+  if (cmd.op === "solve") { solve(cmd.text); return true; }
   if (cmd.op === "goto") { const g = M.findUniverse(U(), cmd.text, cat().list); if (!g) { toast(`Fandt intet univers, der hedder "${cmd.text}"`); return true; } openUnivers(g.id); return true; }
-  if (cmd.op === "unknown") { toast(`Fandt ikke "${cmd.text}" – søg i ✎ Indret → ＋ Tilføj`); return true; }
+  if (cmd.op === "unknown") { toast(`Fandt ikke "${cmd.text}" – søg under Indret → Tilføj`); return true; }
   const r = M.applyCommand(tiles(), cmd);
   if (!r) return false;
-  setTiles(r.tiles); toast(r.msg); flash(cmd.ref || cmd.widget); log("⌘", `${r.msg}: ${cmd.ref ? label(cmd.ref) : (M.WIDGETS[cmd.widget] || [cmd.widget])[0]}`);
+  let nt = r.tiles;
+  if (freeOn(getU(cur))) { const hit = nt.find((x) => cmd.widget ? x.ref === cmd.widget && x.kind === "widget" : x.ref === cmd.ref && x.kind !== "widget"); if (hit && (cmd.op === "first" || /bigger|smaller|huge/.test(cmd.op))) nt = cmd.op === "first" ? M.moveTo(nt, hit.id, 0, 0, cols()) : M.settle(nt, hit.id, cols()); }
+  setTiles(nt); toast(r.msg); flash(cmd.ref || cmd.widget); log("edit", `${r.msg}: ${cmd.ref ? label(cmd.ref) : (M.WIDGETS[cmd.widget] || [cmd.widget])[0]}`);
   return true;
 }
 
 function submit(e) {
   e.preventDefault();
-  if (e.target.id === "univChat") { const i = $("#univAsk"), v = i.value.trim(); if (!v) return; i.value = ""; if (!command(v)) askWithContext(v); }
+  if (e.target.id === "univChat") {
+    const i = $("#univAsk"), v = i.value.trim(); if (!v) return; i.value = ""; liveFilter("");
+    if (command(v)) return;
+    const ex = M.exactTool(v, tileTexts()); if (ex) return openFromUniverse(ex.open);
+    askWithContext(v);
+  }
   if (e.target.id === "univNew") createNew(e.target);
+  if (e.target.dataset.bizform) { const ref = e.target.dataset.bizform, a = M.BIZ_ACTIONS[ref], v = e.target.q.value.trim(); if (!v && !a.valgfri) { e.target.q.focus(); return; } wins = wins.filter((w) => w.ref !== "__biz"); $("#univWins .uw-bizw")?.remove(); log(a.ikon, `${a.navn}${v ? `: ${v.slice(0, 80)}` : ""}`); ask(M.bizPrompt(ref, v)); }
 }
 
 function click(e) {
@@ -418,24 +485,38 @@ function click(e) {
   if (d.tpl) return createFromTemplate(d.tpl);
   if (d.win) return openWin(d.win);
   if (d.wx) { wins = wins.filter((w) => w.ref !== d.wx); return renderWins(); }
-  if (d.pin) { log("📌", `Fastgjorde ${label(d.pin)}`); wins = wins.filter((w) => w.ref !== d.pin); setTiles(M.addTile(tiles(), "calc", d.pin)); toast("Fastgjort – beregneren regner nu direkte på fladen"); flash(d.pin); return; }
+  if (d.pin) { log("pushpin", `Fastgjorde ${label(d.pin)}`); wins = wins.filter((w) => w.ref !== d.pin); setTiles(M.addTile(tiles(), "calc", d.pin)); toast("Fastgjort – beregneren regner nu direkte på fladen"); flash(d.pin); return; }
   if (d.send) { const txt = lastOut[d.send] || ((U().results || {})[cur] || {})[d.send]?.text; if (!txt) return toast("Regn noget først"); return ask(`Min beregning (${label(d.send)}): ${txt}\nHvad betyder det for mig, og hvad skal jeg være opmærksom på?`); }
+  if (d.solve && !editing) return solve(d.solve);
+  if (d.biz && !editing) return bizAction(d.biz);
+  if (d.bizeks) { const f = t.closest("form"); if (f) { f.q.value = d.bizeks; f.q.focus(); } return; }
+  if (d.addbiz) { setTiles(M.addTile(tiles(), "biz", d.addbiz)); toast("Tilføjet"); return; }
+  if (d.solvepin) return pinSolved();
+  if (d.solvesum) return sumSolved();
+  if (d.solveask) return askWithContext(d.solveask);
   if (d.asktxt && !editing && !d.open) return ask(d.asktxt);
   if (d.open && !editing) return openFromUniverse(d.open);
   if (d.ask && !editing) return ask(d.ask);
-  if (d.size) return setTiles(M.resizeTile(tiles(), d.size));
+  if (d.size) { const nt = M.resizeTile(tiles(), d.size); return setTiles(freeOn(getU(cur)) ? M.settle(nt, d.size, cols()) : nt); }
   if (d.rm) return setTiles(M.removeTile(tiles(), d.rm));
   if (d.add) { setTiles(M.addTile(tiles(), "tool", d.add)); toast("Tilføjet"); return; }
   if (d.addcalc) { setTiles(M.addTile(tiles(), "calc", d.addcalc)); toast("Beregneren er lagt på fladen"); return; }
   if (d.addw) return setTiles(M.addTile(tiles(), "widget", d.addw, d.addw === "note" ? { tekst: "" } : {}));
   if (d.pick) { t.classList.toggle("on"); return; }
+  if (d.ikon) { const f = $("#univNew"); if (f) { f.ikon.value = d.ikon; f.querySelectorAll(".univ-icopt").forEach((b) => { const on = b === t; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); }); } return; }
+  if (d.farve) { const c = (U().custom || []).find((x) => x.id === cur); if (c) c.farve = d.farve; else (U().farver ||= {})[cur] = d.farve; persist(); changed(); return render(); }
   switch (d.u) {
     case "close": return closeUnivers();
     case "edit": editing = !editing; palette = ""; return render();
     case "chat": U().chat = !split(); persist(true); applySplit(); return render();
     case "reset": if (confirmIt("Nulstil universet til standard?")) { M.resetUniverse(U(), cur); persist(); render(); } return;
-    case "addlink": { const url = promptIt("Adresse (https://…)"); if (!url) return; const lt = M.linkTile(/^https?:/i.test(url) ? url : "https://" + url); if (!lt) return toast("Det er ikke en gyldig adresse"); setTiles([...tiles(), lt]); log("🔗", `Link: ${lt.titel}`); return; }
+    case "addlink": { const url = promptIt("Adresse (https://…)"); if (!url) return; const lt = M.linkTile(/^https?:/i.test(url) ? url : "https://" + url); if (!lt) return toast("Det er ikke en gyldig adresse"); setTiles([...tiles(), lt]); log("link", `Link: ${lt.titel}`); return; }
     case "report": return report();
+    case "fri": { const f = (U().fri ||= {}); f[cur] = !f[cur]; if (f[cur]) M.setTiles(U(), cur, M.settle(tiles(), tiles()[0]?.id, cols())); persist(); toast(f[cur] ? "Fri placering: træk felterne hvorhen du vil" : "Felterne lægger sig automatisk igen"); return render(); }
+    case "share": return share();
+    case "solve": { const q = promptIt("Hvad skal løses? Fx “Jeg skal bygge et anneks på 6 x 4 m med 35 graders tag”"); if (q && q.trim()) solve(q.trim()); return; }
+    case "taet": { const d = (U().taet ||= {}); d[cur] = !d[cur]; persist(); return render(); }
+    case "import": return $("#univImport")?.click();
     case "addask": { const q = promptIt("Hvad skal feltet spørge Jarvis om?"); if (q && q.trim()) setTiles(M.addTile(tiles(), "ask", q.trim().slice(0, 200))); return; }
     case "rename": { const c = U().custom.find((x) => x.id === cur); const n = c && promptIt("Nyt navn", c.navn); if (n && n.trim()) { c.navn = n.trim().slice(0, 40); persist(); changed(); render(); } return; }
     case "delete": if (confirmIt("Slet dette univers? Værktøjerne forsvinder ikke – kun samlingen.")) { M.removeUniverse(U(), cur); persist(); changed(); openUnivers("raad"); } return;
@@ -460,20 +541,24 @@ function openNew() {
   r.style.setProperty("--u", "#B388FF");
   $("#univWins").innerHTML = "";
   $("#univMain").innerHTML = `
-  <header class="univ-top"><button class="univ-x" data-u="close" aria-label="Luk">✕</button>
-    <div class="univ-core" aria-hidden="true"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19" class="c1"/><circle cx="22" cy="22" r="14" class="c2"/><circle cx="22" cy="22" r="8" class="c3"/></svg><span>✦</span></div>
+  <header class="univ-top"><button class="univ-x" data-u="close" aria-label="Luk">${I("close", 18)}</button>
+    <div class="univ-core" aria-hidden="true">${I("plus", 22)}</div>
     <div class="univ-title"><b>Nyt univers</b><small>Saml de værktøjer, du skal bruge til et projekt</small></div></header>
   <h4 class="univ-h">Start fra en skabelon</h4>
-  <div class="univ-tpls">${M.TEMPLATES.map((t) => `<button class="univ-tpl" data-tpl="${t.id}" style="--c:${t.farve}"><span class="univ-ic">${t.ikon}</span><b>${esc(t.navn)}</b><small>${esc(t.tekst)}</small></button>`).join("")}</div>
+  <div class="univ-tpls">${M.TEMPLATES.map((t) => `<button class="univ-tpl" data-tpl="${t.id}" style="--c:${t.farve}"><span class="ut-icon">${I(t.ikon, 22)}</span><b>${esc(t.navn)}</b><small>${esc(t.tekst)}</small></button>`).join("")}</div>
   <h4 class="univ-h">… eller beskriv dit projekt</h4>
   <form class="univ-new" id="univNew">
     <label class="wide">Hvad skal du lave? <input name="tekst" maxlength="160" placeholder="Fx bygge et anneks på 25 m² og finde en håndværker"/></label>
     <label>Navn <input name="navn" maxlength="40" placeholder="Fx Anneks 2027"/></label>
-    <label>Ikon <input name="ikon" maxlength="4" value="✦" style="width:70px"/></label>
-    <div class="univ-new-act"><button class="btn sm" type="button" data-u="design">✨ Lad Jarvis designe det</button><button class="btn ghost sm" type="button" data-u="suggest">Foreslå værktøjer</button></div>
+    <input type="hidden" name="ikon" value="spark"/>
+    <div class="univ-icons" role="radiogroup" aria-label="Ikon">${M.UNIV_ICONS.map((n, i) => `<button type="button" class="univ-icopt ${i === 0 ? "on" : ""}" data-ikon="${n}" role="radio" aria-checked="${i === 0}" aria-label="${n}">${I(n, 18)}</button>`).join("")}</div>
+    <div class="univ-new-act"><button class="btn sm" type="button" data-u="design">${I("spark", 15)}<span>Lad Jarvis designe det</span></button><button class="btn ghost sm" type="button" data-u="suggest">Foreslå værktøjer</button></div>
     <details class="univ-picks"><summary>Vælg værktøjerne selv</summary>${[...groups].map(([c, items]) => `<div class="sheet-cat">${esc(c)}</div><div class="univ-pal-row">${items.map((i) => `<button type="button" class="chip" data-pick="${esc(i.id)}">${esc(i.label)}</button>`).join("")}</div>`).join("")}</details>
     <button class="btn" type="submit">Lav universet</button>
-  </form>`;
+  </form>
+  <h4 class="univ-h">… eller hent et univers, nogen har delt med dig</h4>
+  <button class="btn ghost sm" type="button" data-u="import">${I("download", 15)}<span>Importér univers</span></button><input type="file" id="univImport" accept=".json,application/json" hidden/>`;
+  $("#univImport").onchange = (e) => importFile(e.target.files?.[0]);
 }
 
 function createFromTemplate(id) {
@@ -509,7 +594,7 @@ async function designWithJarvis(btn) {
     d = { tools, store: null, widgets: null, navn: "", ikon: "", tekst: "" };
   }
   try {
-    const c = M.newUniverse(U(), { navn: f.navn.value.trim() || d.navn || f.tekst.value.trim().slice(0, 30) || "Mit univers", ikon: (f.ikon.value !== "✦" && f.ikon.value) || d.ikon || "✦", tekst: f.tekst.value.trim() || d.tekst, tools: d.tools, widgets: d.widgets, store: d.store && Object.keys(d.store).length ? d.store : null });
+    const c = M.newUniverse(U(), { navn: f.navn.value.trim() || d.navn || f.tekst.value.trim().slice(0, 30) || "Mit univers", ikon: (f.ikon.value !== "spark" && f.ikon.value) || d.ikon || "spark", tekst: f.tekst.value.trim() || d.tekst, tools: d.tools, widgets: d.widgets, store: d.store && Object.keys(d.store).length ? d.store : null });
     persist(); changed(); openUnivers(c.id); toast("Jarvis har designet dit univers – indret videre som du vil");
   } catch (e) { toast(e.message); }
 }
@@ -518,7 +603,7 @@ function createNew(f) {
   const tools = [...f.querySelectorAll("[data-pick].on")].map((b) => b.dataset.pick);
   try {
     const auto = tools.length ? tools : M.suggestTools(`${f.navn.value} ${f.tekst.value}`, cat().list);
-    const c = M.newUniverse(U(), { navn: f.navn.value.trim() || f.tekst.value.trim().slice(0, 30), ikon: f.ikon.value || "✦", tekst: f.tekst.value, tools: auto });
+    const c = M.newUniverse(U(), { navn: f.navn.value.trim() || f.tekst.value.trim().slice(0, 30), ikon: f.ikon.value || "spark", tekst: f.tekst.value, tools: auto });
     persist(); changed();
     openUnivers(c.id);
   } catch (err) { toast(err.message); }
@@ -535,9 +620,16 @@ export function universFromChat(a, d = {}) {
     const tools = (Array.isArray(a.vaerktoejer) ? a.vaerktoejer : []).map(String).filter((t) => valid.has(t));
     const tpl = M.TEMPLATES.find((t) => t.id === a.skabelon);
     const c = tpl && !tools.length ? M.fromTemplate(U(), tpl.id)
-      : M.newUniverse(U(), { navn: a.navn, ikon: a.ikon || "✦", tekst: a.beskrivelse || "", tools: tools.length ? tools : M.suggestTools(`${a.navn} ${a.beskrivelse || ""}`, list) });
+      : M.newUniverse(U(), { navn: a.navn, ikon: a.ikon || "spark", tekst: a.beskrivelse || "", tools: tools.length ? tools : M.suggestTools(`${a.navn} ${a.beskrivelse || ""}`, list) });
     persist(); changed();
     return { ok: true, text: `Universet "${c.navn}" er lavet med ${c.tiles.filter((t) => t.kind === "tool").length} værktøjer og ${c.tiles.filter((t) => t.kind === "widget").length} live-felter.`, html: `<button class="chip" data-mk="univ:${esc(c.id)}">Åbn ${esc(c.navn)}</button>`, univ: c.id };
+  }
+  if (a.tool === "univers_solve") {
+    const q = String(a.problem || a.opgave || "").trim();
+    if (!q) return { ok: false, text: "Hvad skal løses?" };
+    const u = (a.navn && M.findUniverse(U(), a.navn, list)) || (U().last && getU(U().last) ? { id: U().last } : null) || { id: M.guessCalcs(q).length ? "beregn" : "raad" };
+    pendingSolve = q;
+    return { ok: true, text: `Jeg løser det i universet ${M.getUniverse(U(), u.id, list)?.navn || ""} – beregningerne kommer frem der.`, univ: u.id };
   }
   if (a.tool === "univers_edit") {
     const u = a.navn ? M.findUniverse(U(), a.navn, list) : (U().last && getU(U().last) ? { id: U().last } : null);
@@ -644,13 +736,13 @@ function context() {
   return { navn: u.navn, tekst: u.indbygget ? "" : u.tekst, noter: u.tiles.filter((t) => t.ref === "note").map((t) => t.tekst || ""), resultater: res, frister };
 }
 function askWithContext(q) {
-  log("💬", q.slice(0, 120));
+  log("chat", q.slice(0, 120));
   const c = context();
   ask(M.universePrompt(q, c));
 }
 function report() {
   const c = context();
-  log("📄", "Bad Jarvis om en rapport");
+  log("file", "Bad Jarvis om en rapport");
   ask(M.reportPrompt({ ...c, frister: getU(cur).tiles.some((t) => t.ref === "frister" || ["jura", "minesager"].includes(t.ref)) ? c.frister : [] }));
 }
 
@@ -674,4 +766,216 @@ function kurserBody(t) {
   const big = M.dims(t).h > 1, n = big ? 8 : 3;
   return `<ul class="ut-q">${Q.list.slice(0, n).map((q) => { const p = +q.aendring_pct || 0, up = p >= 0, sp = Array.isArray(q.spark) && q.spark.length > 2 && big ? `<svg viewBox="0 0 60 18" class="ut-spark ${up ? "pos" : "neg"}"><path d="${sparkPath(q.spark, 60, 18)}"/></svg>` : "";
     return `<li><b>${esc(q.navn || q.symbol)}</b>${sp}<span>${Number(q.kurs).toLocaleString("da-DK", { maximumFractionDigits: 2 })}</span><em class="${up ? "pos" : "neg"}">${up ? "+" : ""}${p.toFixed(2)}%</em></li>`; }).join("")}</ul>`;
+}
+
+// ---------------- Fri placering ----------------
+const cols = () => { const r = $("#univ"); const v = r ? parseInt(getComputedStyle(r).getPropertyValue("--cols")) : 0; return v || 6; };
+const freeOn = (u) => !!u?.fri && !isPhone() && cols() >= 6;
+function dragFree(e, el) {
+  e.preventDefault(); e.stopPropagation();
+  const grid = $("#univTiles"), cs = getComputedStyle(grid), n = cols();
+  const colW = parseFloat(cs.gridTemplateColumns.split(" ")[0]) + parseFloat(cs.columnGap || 12), rowH = parseFloat(cs.gridAutoRows) + parseFloat(cs.rowGap || 12);
+  const r0 = el.getBoundingClientRect(), dx = e.clientX - r0.left, dy = e.clientY - r0.top;
+  const t = tiles().find((x) => x.id === el.dataset.id); if (!t) return;
+  const { w } = M.dims(t), h = M.dims(t).h;
+  const ghost = document.createElement("div"); ghost.className = "ut-ghost"; grid.append(ghost);
+  Object.assign(el.style, { position: "fixed", left: r0.left + "px", top: r0.top + "px", width: r0.width + "px", height: r0.height + "px", zIndex: 80, pointerEvents: "none" });
+  el.classList.add("dragging");
+  let tx = 0, ty = 0;
+  const mv = (ev) => {
+    el.style.left = ev.clientX - dx + "px"; el.style.top = ev.clientY - dy + "px";
+    const g = grid.getBoundingClientRect();
+    tx = Math.max(0, Math.min(n - Math.min(w, n), Math.round((ev.clientX - dx - g.left) / colW)));
+    ty = Math.max(0, Math.round((ev.clientY - dy - g.top) / rowH));
+    ghost.style.gridColumn = `${tx + 1} / span ${Math.min(w, n)}`; ghost.style.gridRow = `${ty + 1} / span ${h}`;
+    if (ev.clientY > innerHeight - 90) $("#univ").scrollBy(0, 12); else if (ev.clientY < 90) $("#univ").scrollBy(0, -12);
+  };
+  const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); ghost.remove(); setTiles(M.moveTo(tiles(), t.id, tx, ty, n)); };
+  addEventListener("pointermove", mv); addEventListener("pointerup", up);
+  mv(e);
+}
+
+// ---------------- Del og importér ----------------
+async function share() {
+  const u = getU(cur), data = JSON.stringify(M.exportUniverse(u), null, 1);
+  const name = `Univers ${u.navn.replace(/[^\p{L}\p{N} _-]/gu, "").trim() || "Jarvis"}.json`;
+  try {
+    const file = new File([data], name, { type: "application/json" });
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: u.navn, text: `Mit univers fra Jarvis: ${u.navn}` }); return; }
+  } catch (e) { if (e?.name === "AbortError") return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type: "application/json" })); a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast("Universet er gemt som fil – send den til den, der skal have det");
+}
+async function importFile(f) {
+  if (!f) return;
+  try { const c = M.importUniverse(U(), await f.text(), cat().list); persist(); changed(); openUnivers(c.id); toast(`${c.navn} er hentet ind`); }
+  catch (e) { toast(e.message); }
+}
+
+// Ikoner til live-felter og værktøjer
+const W_ICON = { overblik: "spark", frister: "clock", sager: "folder", firmaer: "building", alarmer: "bell", papir: "target", resultater: "calc", opgaver: "check", seneste: "repeat", kurser: "trend", historik: "clock", note: "edit" };
+/** Ikonnavnet fra Mere-menuens knap (data-ic), ellers et passende standardikon. */
+function iconOf(it) {
+  const m = /data-ic="([^"]+)"/.exec(it?.html || "");
+  if (m && hasIcon(m[1])) return m[1];
+  if (M.isCalc(it?.id)) return "calc";
+  return "grid";
+}
+
+// ---------------- Find mens du skriver ----------------
+function tileTexts() {
+  const { byId } = cat();
+  return tiles().map((t) => {
+    const it = byId.get(t.ref);
+    const navn = t.kind === "widget" ? (M.WIDGETS[t.ref] || [t.ref])[0] : t.kind === "link" ? (t.titel || t.ref) : t.kind === "ask" ? t.ref : (it?.label || label(t.ref));
+    return { id: t.id, navn, tekst: `${navn} ${it?.hint || ""} ${t.ref}`, open: t.kind === "tool" || t.kind === "calc" ? t.ref : null };
+  });
+}
+function liveFilter(q) {
+  const grid = $("#univTiles"); if (!grid) return;
+  const ids = M.parseCommand(q, cat().list) ? null : M.filterTiles(q, tileTexts());
+  grid.classList.toggle("filtering", !!ids);
+  const set = new Set(ids || []);
+  grid.querySelectorAll(":scope > .ut").forEach((el) => el.classList.toggle("match", !!ids && set.has(el.dataset.id)));
+  const hint = $("#univMain .univ-hint");
+  if (hint) hint.textContent = ids ? (ids.length ? `${ids.length} felt${ids.length > 1 ? "er" : ""} passer – Enter åbner, hvis navnet passer præcist, ellers spørger du Jarvis` : "Ingen felter passer – Enter spørger Jarvis") : "Hold fingeren på et felt for at indrette · beregnere regner direkte her · skriv fx \"tilføj beton\" eller \"gør firmatjek større\"";
+}
+
+// ---------------- Fælles mål ----------------
+function shared() { return ((U().vaerdier || {})[cur]) || {}; }
+function setShared(v) { const all = (U().vaerdier ||= {}); all[cur] = { ...(all[cur] || {}), ...v }; persist(true); }
+/** Send nye fælles værdier til de andre åbne beregnere (felter og vinduer) – de regner selv igen. */
+function syncShared(v, from) {
+  document.querySelectorAll("#univ [data-calcform]").forEach((host) => {
+    if (host === from) return;
+    let changed = false;
+    for (const [k, val] of Object.entries(v)) {
+      const el = host.querySelector(`input[data-k="${k}"]`); if (!el) continue;
+      const txt = String(val).replace(".", ",");
+      if (el.value === txt) continue;
+      el._sync = true; el.value = txt; el.closest("label")?.classList.add("linked", "pulse"); changed = true;
+      setTimeout(() => { el._sync = false; el.closest("label")?.classList.remove("pulse"); }, 900);
+    }
+    if (changed) host.dispatchEvent(new Event("change", { bubbles: false }));
+  });
+}
+
+// ---------------- Løs et problem ----------------
+let solved = null, pendingSolve = null;
+function availableCalcs() { return Object.keys(calcTools).filter((k) => M.isCalc(k)); }
+async function solve(problem) {
+  const u = getU(cur); if (!u) return;
+  log("spark", `Løs: ${problem.slice(0, 100)}`);
+  wins = wins.filter((w) => w.ref !== "__solve");
+  const host = $("#univWins"); host.querySelector(".uw-solve")?.remove();
+  const el = document.createElement("div");
+  el.className = "uw uw-solve"; el.dataset.win = "__solve"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Jarvis løser");
+  el.innerHTML = `<div class="uw-h"><span class="uw-t"><span class="ut-hic">${I("spark", 14)}</span>Jarvis løser det</span><button data-wx="__solve" aria-label="Luk">${I("close", 14)}</button></div>
+    <div class="uw-b"><p class="sv-q">${esc(problem)}</p><div class="sv-think"><span class="sv-dots"><i></i><i></i><i></i></span>Jarvis tænker og vælger værktøjer …</div><ol class="sv-steps"></ol><div class="sv-end"></div></div>`;
+  host.append(el);
+  if (!isPhone()) { el.style.left = Math.max(12, (innerWidth - (split() ? parseInt(getComputedStyle(document.body).getPropertyValue("--uc-w")) || 0 : 0)) / 2 - 260) + "px"; el.style.top = "90px"; }
+  wins.push({ ref: "__solve", x: parseInt(el.style.left) || 40, y: 90, z: ++zTop }); el.style.zIndex = 20 + zTop;
+
+  // Forretningsuniverset: problemet går til den rette del af forretningsmotoren (genkenderen fra biz-vil.js)
+  if (isBiz(u) && !/^Løs problemet med/.test(problem)) {
+    let route = null;
+    try { const V = await import("./biz-vil.js"); const conv = state.conversations.find((c) => c.id === state.settings.currentConv); route = M.bizRoute(problem, V.vilForretning, V.tilstand(state, conv?.messages || [])); } catch { route = M.bizRoute(problem); }
+    const a = M.BIZ_ACTIONS[route.tool] || null;
+    el.querySelector(".sv-think").innerHTML = `${I(a?.ikon || "rocket", 15)} <span><b>${esc(a?.navn || route.tool.replace(/^biz_/, "").replace("_", " "))}</b> – ${esc(route.hvorfor)}. Svaret kommer i chatten${split() ? " ved siden af" : ""}.</span>`;
+    setTimeout(() => ask(route.tekst), 700);
+    return;
+  }
+  // Et problem i et resultat uden AI: Jarvis i chatten får det hele med og foreslår løsningen
+  if (/^Løs problemet med/.test(problem) && !aiReady()) { el.querySelector(".sv-think").innerHTML = `${I("chat", 15)} Jeg sender problemet til Jarvis med alt fra universet …`; setTimeout(() => askWithContext(problem), 500); return; }
+  const ctx = context(), calcs = availableCalcs(), toolsHere = u.tiles.filter((t) => t.kind === "tool").map((t) => t.ref);
+  let plan = null;
+  if (aiReady()) {
+    try {
+      const descs = Object.fromEntries(calcs.map((k) => [k, calcTools[k].desc]));
+      const out = await Promise.race([generate(M.planMessages(problem, { ...ctx, shared: shared() }, descs, toolsHere), { temperature: 0.2, max_tokens: 900 }), new Promise((_, rej) => setTimeout(() => rej(new Error("tid")), 30000))]);
+      plan = M.parsePlan(out, calcs, toolsHere);
+    } catch {}
+  }
+  if (!plan || !plan.trin.length) { const rp = M.rulePlan(problem, { available: calcs, shared: shared() }); plan = plan ? { ...plan, trin: rp.trin } : rp; }
+  const think = el.querySelector(".sv-think"), list = el.querySelector(".sv-steps"), end = el.querySelector(".sv-end");
+  if (!plan.trin.length) {
+    think.innerHTML = `${I("bulb", 15)} Det kan ikke regnes her – jeg spørger Jarvis i chatten med alt fra universet.`;
+    setTimeout(() => askWithContext(problem), 600);
+    return;
+  }
+  think.innerHTML = `${I("compass", 15)} ${esc(plan.forstaaelse || `Jeg regner ${plan.trin.length} ting ud${plan.kilde === "regler" ? " ud fra dine tal" : ""}.`)}`;
+  const done = [];
+  for (const st of plan.trin) {
+    const li = document.createElement("li"); li.className = "sv-step run";
+    li.innerHTML = `<span class="sv-ic">${I("calc", 15)}</span><div><b>${esc(label(st.tool))}</b><small>${esc(st.hvorfor || "")}</small><div class="sv-res">Regner …</div></div>`;
+    list.append(li);
+    await new Promise((r) => setTimeout(r, 260));
+    try {
+      const txt = String(await calcTools[st.tool].run(st.params));
+      const bad = M.PROBLEM_RE.test(txt);
+      li.className = `sv-step ${bad ? "bad" : "ok"}`;
+      li.querySelector(".sv-ic").innerHTML = I(bad ? "shield" : "check", 15);
+      li.querySelector(".sv-res").innerHTML = `${esc(txt)}${st.antaget?.length ? `<em>Antaget: ${esc(st.antaget.join(", "))}</em>` : ""}`;
+      M.noteResult(U(), cur, st.tool, bad ? `${txt} – PROBLEM` : txt);
+      setShared(M.sharedFrom(st.params)); const fr = M.sharedFromResult(st.tool, txt); if (Object.keys(fr).length) setShared(fr);
+      done.push({ ...st, txt, bad });
+    } catch (e) {
+      li.className = "sv-step bad"; li.querySelector(".sv-ic").innerHTML = I("info", 15);
+      li.querySelector(".sv-res").textContent = `Kunne ikke regne: ${e.message || e}`;
+    }
+  }
+  persist(); refreshWidget("resultater"); refreshWidget("overblik"); refreshWidget("historik");
+  solved = { problem, done, plan };
+  const probs = done.filter((d) => d.bad);
+  end.innerHTML = `${probs.length ? `<p class="sv-warn">${I("shield", 15)} ${probs.length} problem${probs.length > 1 ? "er" : ""} fundet – tryk "Spørg Jarvis om resten", så foreslår han en løsning.</p>` : ""}
+    ${(plan.spoerg || []).length ? `<div class="sv-ask"><b>Jarvis mangler at vide:</b><ul>${plan.spoerg.map((q) => `<li>${esc(q)}</li>`).join("")}</ul></div>` : ""}
+    ${(plan.forslag || []).length ? `<div class="ut-chips">${plan.forslag.map((f) => `<button class="chip" data-open="${esc(f.tool)}" title="${esc(f.hvorfor)}">${I("arrow", 13)}${esc(label(f.tool))}</button>`).join("")}</div>` : ""}
+    <div class="sv-act"><button class="btn sm" data-solvepin="1">${I("pushpin", 15)}<span>Fastgør beregnerne</span></button>
+    <button class="btn ghost sm" data-solvesum="1">${I("file", 15)}<span>Saml til overslag</span></button>
+    <button class="btn ghost sm" data-solveask="${esc(`${problem}\n\nDet har jeg regnet ud i universet:\n${done.map((d) => `- ${label(d.tool)}: ${d.txt}`).join("\n")}\n\nHvad mangler, er der problemer, og hvad er næste skridt?`)}">${I("chat", 15)}<span>Spørg Jarvis om resten</span></button></div>`;
+}
+function pinSolved() {
+  if (!solved) return;
+  let t = tiles();
+  for (const d of solved.done) t = M.addTile(t, "calc", d.tool);
+  wins = wins.filter((w) => w.ref !== "__solve"); $("#univWins .uw-solve")?.remove();
+  setTiles(t); toast("Beregnerne ligger på fladen med de samme tal – ret ét mål, så følger de andre med");
+  log("pushpin", `Fastgjorde ${solved.done.length} beregnere`);
+}
+function sumSolved() {
+  if (!solved) return;
+  ask(M.reportPrompt({ ...context(), resultater: solved.done.map((d) => [label(d.tool), d.txt]) }).replace("status, beregninger med tal", "status, et overslag med priser, beregninger med tal"));
+}
+
+// ---------------- Forretning (business developer) ----------------
+const isBiz = (u) => !!u && (u.id === "biz" || (u.tiles || []).filter((t) => t.kind === "biz").length >= 3);
+let BIZM = null;
+const bizMods = () => BIZM;
+async function loadBiz() {
+  try { const [L, P] = await Promise.all([import("./biz-labs.js"), import("./biz-projekt.js")]); BIZM = { TRIN: L.TRIN, kontrol: P.kontrol, STATUS: P.STATUS }; } catch { BIZM = { TRIN: [], kontrol: null, STATUS: {} }; }
+  return BIZM;
+}
+function bizAction(ref) {
+  const a = M.BIZ_ACTIONS[ref]; if (!a) return;
+  M.noteUsed(U(), cur, "biz:" + ref); persist(true);
+  if (!a.input) { log(a.ikon, a.navn); return ask(a.prompt()); }
+  wins = wins.filter((w) => w.ref !== "__biz"); $("#univWins .uw-bizw")?.remove();
+  const el = document.createElement("div");
+  el.className = "uw uw-bizw"; el.dataset.win = "__biz"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", a.navn);
+  el.innerHTML = `<div class="uw-h"><span class="uw-t"><span class="ut-hic">${I(a.ikon, 14)}</span>${esc(a.navn)}</span><button data-wx="__biz" aria-label="Luk">${I("close", 14)}</button></div>
+    <form class="uw-b biz-form" data-bizform="${esc(ref)}"><p class="muted">${esc(a.hint)}</p>
+      <label class="univ-ask"><span class="univ-chat-ic" aria-hidden="true">${I(a.ikon, 16)}</span><input name="q" placeholder="${esc(a.input)}" autocomplete="off"/></label>
+      ${(a.eks || []).length ? `<div class="ut-chips">${a.eks.map((x) => `<button type="button" class="chip" data-bizeks="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}
+      <button class="btn sm" type="submit">${I("send", 15)}<span>Send til forretningsmotoren</span></button></form>`;
+  $("#univWins").append(el);
+  if (!isPhone()) { el.style.left = Math.max(12, innerWidth / 2 - (split() ? 420 : 210)) + "px"; el.style.top = "120px"; }
+  wins.push({ ref: "__biz", x: parseInt(el.style.left) || 40, y: 120, z: ++zTop }); el.style.zIndex = 20 + zTop;
+  setTimeout(() => el.querySelector("input")?.focus(), 50);
+}
+
+/** Fra Mere → Forretning: åbn forretningsuniverset og start handlingen (vindue med eksempler, eller direkte til chatten). */
+export function openBiz(ref, d = {}) {
+  openUnivers("biz", d);
+  if (M.BIZ_ACTIONS[ref]) setTimeout(() => bizAction(ref), 120);
 }
