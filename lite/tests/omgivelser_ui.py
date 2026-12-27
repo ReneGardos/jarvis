@@ -33,7 +33,7 @@ async def run(browser, name, w, h, touch):
     aabn = lambda: page.evaluate("document.querySelector('.v3d-lay.omg').open || document.querySelector('.v3d-lay.omg > summary').click()")
 
     # Panelet: inden for skærmen og med store nok trykflader
-    await press(".v3d-lay.omg > summary"); await page.wait_for_timeout(200); await press("[data-omg-v='frit']"); await page.wait_for_timeout(900)
+    await aabn(); await page.wait_for_timeout(200); await press("[data-omg-v='frit']"); await page.wait_for_timeout(900)
     r = await page.evaluate("(() => { const r = document.querySelector('#omgMenu').getBoundingClientRect(); return { ok: r.left >= -1 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight, smaa: [...document.querySelectorAll('#omgMenu button')].filter(b => b.getBoundingClientRect().height < 40).length, bred: document.querySelector('#omgMenu').scrollWidth <= document.querySelector('#omgMenu').clientWidth + 1 }; })()")
     assert r["ok"] and not r["smaa"] and r["bred"], (name, "panel", r)
     if SHOTS: await page.screenshot(path=str(SHOTS / f"{name}-panel.png"))
