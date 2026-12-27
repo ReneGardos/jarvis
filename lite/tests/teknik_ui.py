@@ -181,7 +181,9 @@ async def run(p, name, size):
     if SHOTS:
         SHOTS.mkdir(parents=True, exist_ok=True)
         await page.screenshot(path=str(SHOTS / f"{name}-0-menu.png"))
-    # menuen glider op; vent, til den ligger stille (en langsom maskine er ikke færdig efter 400 ms)
+    # menuen glider op; vent, til den ligger stille (en langsom maskine er ikke færdig efter 400 ms).
+    # Mere er blevet længere (universer), så punktet rulles frem først.
+    await page.evaluate("document.querySelector('#sheet [data-tool=teknikfejl]').scrollIntoView({ block: 'center' })")
     await page.wait_for_function("(() => { const r = document.querySelector('#sheet [data-tool=teknikfejl]').getBoundingClientRect(); return r.height && r.bottom < innerHeight; })()", timeout=10000)
     await page.click("#sheet [data-tool=teknikfejl]")
     await page.wait_for_function("document.querySelector('.tk [data-send]')?.textContent === 'Find fejlen'")
