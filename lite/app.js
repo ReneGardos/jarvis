@@ -2719,7 +2719,7 @@ document.addEventListener("click", (e) => {
   const qs = new URLSearchParams(location.search);
   const shared = [qs.get("share_text"), qs.get("share_url")].filter(Boolean).join("\n").trim();
   const wantsVoice = !/[#?&]bolig=/.test(location.hash + location.search) && /voice/i.test(location.hash + location.search);
-  const hashView = (location.hash.match(/^#(feedback|marketing|lab|reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|telefon|skaerm|chat|agents|apps|company|forbind|status|indbakke|invest|infrastruktur|stab|bills)$/) || [])[1]
+  const hashView = (location.hash.match(/^#(feedback|marketing|lab|reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|telefon|skaerm|chat|agents|apps|company|forbind|status|indbakke|stab|bills|invest|infrastruktur)$/) || [])[1]
     || (/^#teknik=\d+$/.test(location.hash) && (await import("./teknik-ui.js")).fromHash(location.hash) ? "teknik" : undefined)
     || (PREVIEW && RENDER[location.hash.slice(1)] ? location.hash.slice(1) : undefined);
   // Bolig: ?bolig=… (bogmærket/iPhone-genvejen på Boligsiden, Boliga m.fl.) eller delt tekst der ligner en boligannonce → boliganalyse i chatten
