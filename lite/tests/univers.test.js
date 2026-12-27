@@ -322,3 +322,18 @@ test("Forretning: projektets cockpit – trin, huller med handling og beslutning
   assert.deepEqual(c.beslut, [{ tekst: "Pris 499" }]); assert.equal(c.score, 30);
   assert.equal(M.projectCockpit(null), null);
 });
+
+test("Forretning: sammenlign projekter med motorens regnekerne", async () => {
+  const { regn } = await import("../biz-regn.js");
+  const liste = [
+    { id: "a", slags: "projekt", navn: "Vinduer", antagelser: { model: "abonnement", pris: 499, nye_kunder_md: 10, churn_pct_md: 3, cac: 400, faste_md: 6000 } },
+    { id: "b", slags: "projekt", navn: "Webshop", antagelser: { model: "engangs", pris: 300, nye_kunder_md: 40, cac: 150, faste_md: 20000, startinvestering: 200000, egenkapital: 50000 } },
+    { id: "c", slags: "projekt", navn: "Uden budget" }];
+  const c = M.compareProjects(liste, { regn, kontrol: (p) => ({ score: p.id === "a" ? 60 : 40 }) });
+  assert.deepEqual(c.rows.map((r) => r.navn), ["Vinduer", "Webshop"]);
+  assert.equal(c.best.kontrol, "a");
+  assert.ok(c.rows[1].kapitalbehov > 0, "webshoppen mangler penge");
+  assert.equal(c.best.kapitalbehov, "a");
+  assert.equal(c.foerer.id, "a");
+  assert.equal(M.compareProjects([liste[0]], { regn }).foerer, null);
+});
