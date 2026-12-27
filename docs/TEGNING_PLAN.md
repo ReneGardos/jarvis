@@ -101,6 +101,12 @@ Rækkefølgen er valgt, så hvert trin kan gå live for sig, og så det dyreste 
 - `lite/afstand-ord.js`: de samme ting med ord. `lite/afstand-ui.js`: værktøjet, panelet og gennemgangen.
 - Mangler: låse på skrå og buede vægge, låse på tværs af etager, rum med fast areal. Ændringer uden om editoren (chat, forslag i Design) holdes ikke på stedet, men foreslås rettet.
 
+### Fase 1d – Vælg, funktioner og vægsamlinger ✅
+- `lite/cad-valg.js`: `iFlade` (ramme og lasso), `langsStreg`, `iRummet`, `vaeglinje`, med filter (`HVAD`). `lite/cad-funktion.js`: `flyt`, `kopi`, `drej`, `spejl`, `straek`, `parallel`, `ens` → `{ m, valgt, tekst }`. Ny funktion: en post i `FUNK`, i `regn()` og i `felter` i `cad-valg-ui.js`.
+- `lite/cad-samling.js`: `samlTo`, `klip`, `forlaeng`, `del`, `hjoerne`, `fejl`, `retAlle`, `samlNy`. Al ændring af en vægs ender går gennem `saetEnder`, så åbninger (også på øvre etager) bliver på deres plads.
+- `lite/cad-valg-ui.js` har skærmen; editoren kalder den gennem `VA`. Forhåndsvisningen er `VA.vis().m` og gemmes først ved Udfør.
+- Mangler: samling af buede vægge, lag i væggen der flettes i T-samlinger (kernen helt igennem), og valg af det, der ligger under noget andet.
+
 ### Fase 2 – Lag og redigering som de store
 - Ét lagsystem: hvert lag har navn, farve, stregtykkelse, stregtype, vis, lås, frys og "udskrives ikke".
 - Lagtilstande (gemte sæt): Myndighed, Arbejdstegning, Indretning, El, VVS, Konstruktion – ét tryk.
