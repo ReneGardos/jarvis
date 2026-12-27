@@ -1147,7 +1147,8 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     draw(); clearTimeout(settle);
     settle = setTimeout(() => {
       const r = svg.getBoundingClientRect(); if (!r.width || !host.isConnected) return;
-      if (fitted && (Math.abs(r.width - fitted[0]) > 8 || Math.abs(r.height - fitted[1]) > 8)) { fit(); draw(); }
+      const v = svg.viewBox.baseVal, skaev = !fitted && v?.height && Math.abs(r.width / r.height - v.width / v.height) > 0.05;   // drejet, før den første måling nåede at falde til ro
+      if (skaev || (fitted && (Math.abs(r.width - fitted[0]) > 8 || Math.abs(r.height - fitted[1]) > 8))) { fit(); draw(); }
       fitted = [r.width, r.height];
     }, 140);
   }).observe(svg);
