@@ -17,6 +17,8 @@ MAAL = """() => { const q = s => document.querySelector(s), r = q('.cd-menu.on')
 FRI = """() => { const a = document.querySelector('#planEditor .cd-btn').getBoundingClientRect(); return ['.pe-toolbar', '.pe-naeste:not([hidden])', '#planEditor .pe-show'].filter(s => { const e = document.querySelector(s); if (!e) return false; const b = e.getBoundingClientRect();
   return b.width && a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1; }); }"""
 
+Y = "document.querySelector('#planEditor .cd-hint').getBoundingClientRect().top"
+
 
 async def run(b, navn, w, h, touch, mindst):
     c = await b.new_context(viewport={"width": w, "height": h}, service_workers="block", has_touch=touch, is_mobile=touch)
@@ -35,7 +37,7 @@ async def run(b, navn, w, h, touch, mindst):
     for x in (a, m): assert x["inde"] and x["side"] <= 0 and x["liste"] >= mindst and not x["smaa"], (navn, x)
     # 2) Kategori, drej og sæt flere
     await tryk(".cd-kat [data-kat='Borde']"); await p.wait_for_timeout(300); assert await p.get_attribute(".cd-kat [data-kat='Borde']", "aria-selected") == "true"
-    await p.fill(".cd-soeg", "sofabord"); await tryk(".cd-it"); await p.wait_for_selector("#planEditor .cd-hint:not([hidden])"); assert not await p.locator(".cd-menu.on").count(); await tryk("#planEditor [data-h='rot']"); await tryk("#planEditor [data-h='mange']"); await shot("klar")
+    await p.fill(".cd-soeg", "sofabord"); await tryk(".cd-it"); await p.wait_for_selector("#planEditor .cd-hint:not([hidden])"); assert not await p.locator(".cd-menu.on").count(); y0 = await p.evaluate(Y); await p.wait_for_timeout(250); assert abs(await p.evaluate(Y) - y0) < 2, (navn, "linjen hopper, når tastaturet går væk"); await tryk("#planEditor [data-h='rot']"); await tryk("#planEditor [data-h='mange']"); await shot("klar")
     r = await p.evaluate("() => { const r = document.querySelector('.pe-roomfill, .pe-room').ownerSVGElement.getBoundingClientRect(); return [...document.querySelectorAll('.pe-room')].map(e => e.getBoundingClientRect()).sort((a, b) => b.width * b.height - a.width * a.height).slice(0, 1).map(q => [q.left + q.width * .3, q.left + q.width * .7, q.top + q.height * .4])[0]; }")
     await pkt(r[0], r[2]); await p.wait_for_function("import('./core.js').then(m => m.state.settings.cadModel.items.length === 1)"); await p.wait_for_timeout(500)
     await pkt(r[1], r[2]); await p.wait_for_function("import('./core.js').then(m => m.state.settings.cadModel.items.length === 2)"); assert all(t["rot"] in (90, 270) for t in await p.evaluate(ITEMS)), (navn, await p.evaluate(ITEMS))
