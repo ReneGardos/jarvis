@@ -54,7 +54,7 @@ export const CATALOG = {
   trappe:     { navn: "Trappe (lige)", w: 900, d: 3000, h: 2600, kat: "Bygning", color: 0xc9a77a },
 };
 // Møblerne fra kataloget kan slås op som alle andre (navn og mål), men tælles ikke med i de gamle lister
-for (const k of KATALOG) Object.defineProperty(CATALOG, k.type, { value: { navn: k.navn, w: k.w, d: k.d, h: k.h, kat: k.kat, color: 0xcfc6b8, fam: k.fam }, enumerable: false });
+for (const k of KATALOG) Object.defineProperty(CATALOG, k.type, { value: { navn: k.navn, w: k.w, d: k.d, h: k.h, kat: k.kat, color: 0xcfc6b8, fam: k.fam, frit: k.frit }, enumerable: false });
 export const KATEGORIER = ["Sove", "Stue", "Køkken", "Bad", "Kontor", "Bygning", "Tagetage"];
 
 const uid = () => Math.random().toString(36).slice(2, 9);

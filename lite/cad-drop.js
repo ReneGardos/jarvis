@@ -4,6 +4,7 @@
 import { KATALOG, KATEGORIER as MKAT, erFam } from "./moebel-katalog.js";
 import { CATALOG, KATEGORIER, addItem, moveItem, rotateItem, removeItem } from "./cad-items.js";
 import { validateModel } from "./cad.js";
+import { FAM } from "./familier.js";
 import { detectRooms } from "./cad-plan.js";
 
 const clone = (m) => JSON.parse(JSON.stringify(m));
@@ -18,11 +19,15 @@ export const AABNINGER = {
 };
 // Møbler, der står frit i rummet (alt andet stiller sig op ad en væg, hvis det slippes tæt på en)
 const FRIT = /^(spisebord|rundbord|koekkenoe|sofabord|lænestol|taeppe|plante|gulvlampe|pendel|badekarfrit|trappe|loftslem)/;
-const FRIFAM = /fam:(?:ovalbord|koekkenoe|moedebord|spil|koeretoej|udebord|udesofa|leg|drivhus|sauna|spa|haengekoeje|groenplante|gyngestol|loungebord|laenestol|puf|bord|dyr|motion|traening|musik|friplads|gulvtaeppe|loftslampe|pergola|kar|stol|babyting):/, fritstaaende = (type) => FRIT.test(type) || FRIFAM.test(type);
+/** Møblerne fra kataloget slås op i CATALOG som alle andre (moebel-katalog.js). */
+const opslagT = (type) => CATALOG[type];
+/** Hænger på væggen eller i loftet: må gerne være over andre ting. */
+const haenger = (fam) => !!fam && FAM[fam]?.gulv?.({ w: 1, d: 1, h: 1 }, { type: 0 })?.length === 0;
+const erLag = (type, t) => LAG.test(type) || haenger(t?.fam || opslagT(type)?.fam);
 const MAGNET = 400;   // så tæt på væggen (mm fra møblets kant) griber den fat
 const ROT = { n: 0, w: 90, s: 180, e: 270 };
 
-const RAEKKE = ["Siddemøbler", "Borde", "Sove", "Opbevaring", "Køkken", "Bad", "Lamper", "Tekstiler", "Pynt og planter", "Kontor", "Børn", "Fritid", "Bryggers", "Have og terrasse", "Garage", "Rumdelere", "Stue", "Tilgængelighed"], RAEK = (n) => { const i = RAEKKE.indexOf(n); return i < 0 ? 50 : i; };
+const RAEKKE = ["Siddemøbler", "Borde", "Sove", "Opbevaring", "Køkken", "Bad", "Lamper", "Tekstiler", "Pynt og planter", "Pejs, bar og spil", "Fritid", "Sauna og spa", "Kontor", "Børn", "Bryggers", "Have og terrasse", "Garage", "Rumdelere", "Stue", "Tilgængelighed"], RAEK = (n) => { const i = RAEKKE.indexOf(n); return i < 0 ? 50 : i; };
 /** Menuen: [{ navn, ting: [{ type, navn, w, d, slags: "moebel" | "aabning" }] }] – møbler efter kategori, derefter døre og vinduer. */
 export function dropMenu() {
   const kats = [...new Set([...KATEGORIER, ...Object.values(CATALOG).map((c) => c.kat)])];
@@ -36,7 +41,7 @@ export function dropMenu() {
   return out;
 }
 export const erAabning = (type) => !!AABNINGER[type];
-export const navnAf = (type) => (type === "skillevaeg" ? "Skillevæg" : type === "kortvaeg" ? "Kort væg" : null) || AABNINGER[type]?.navn || CATALOG[type]?.navn || type;
+export const navnAf = (type) => (type === "skillevaeg" ? "Skillevæg" : type === "kortvaeg" ? "Kort væg" : null) || AABNINGER[type]?.navn || opslagT(type)?.navn || type;
 
 export const lodret = (w) => Math.abs(w.x1 - w.x2) <= 5, vandret = (w) => Math.abs(w.y1 - w.y2) <= 5;
 /** Nærmeste lige væg til et punkt: { w, i, v (lodret), k (væggens linje), t (plads langs væggen), dist, a, b } – eller null. */
@@ -52,7 +57,7 @@ export function naermesteVaeg(m, [x, y], { kun = null, max = Infinity } = {}) {
  * { x, y, rot, vedVaeg }
  */
 export function snapMoebel(m, type, [x, y], rot = 0, maal = null) {
-  const c = CATALOG[type] && { ...CATALOG[type], ...(maal || {}) }; if (!c || fritstaaende(type)) return { x: Math.round(x / 50) * 50, y: Math.round(y / 50) * 50, rot, vedVaeg: false };
+  const o0 = opslagT(type), c = o0 && { ...o0, ...(maal || {}) }; if (!c || c.frit || FRIT.test(type)) return { x: Math.round(x / 50) * 50, y: Math.round(y / 50) * 50, rot, vedVaeg: false };
   const n = naermesteVaeg(m, [x, y], { max: c.d / 2 + MAGNET }); if (!n || n.t !== (n.v ? y : x)) return { x: Math.round(x / 50) * 50, y: Math.round(y / 50) * 50, rot, vedVaeg: false };
   const half = (n.w.thickness || (n.w.type === "int" ? 108 : 300)) / 2 + 20, side = n.v ? (x >= n.k ? "w" : "e") : y >= n.k ? "s" : "n";   // hvilken side af rummet væggen er
   const off = half + c.d / 2, lim = (t) => Math.max(n.a + c.w / 2 + 60, Math.min(n.b - c.w / 2 - 60, t));
@@ -78,16 +83,18 @@ export function slip(m, type, pt, { rot = 0, snap = true } = {}) {
     return { m: n2, id: null, vaeg: n.i, pos: Math.round(pos), tekst: `${A.navn} sat i ${n.w.type === "int" ? "indervæggen" : "ydervæggen"}.` }; }
   if (type === "skillevaeg") return skillevaeg(m, pt);
   if (type === "kortvaeg") return kortVaeg(m, pt);
-  const c = CATALOG[type]; if (!c) return { fejl: "Ukendt element." };
-  const s0 = snap ? plads(m, type, pt, rot) : { x: pt[0], y: pt[1], rot }, s = snap ? fri(m, type, s0) : s0, n2 = addItem(m, type, [s.x, s.y], { rot: s.rot });
+  const c = opslagT(type); if (!c) return { fejl: "Ukendt element." };
+  const s0 = snap ? plads(m, type, pt, rot) : { x: pt[0], y: pt[1], rot }, s = snap ? fri(m, type, s0) : s0, n2 = laegInd(m, type, s);
   return { m: n2, id: n2.items[n2.items.length - 1].id, tekst: `${c.navn} sat ind${s.vedVaeg ? " op ad væggen" : ""}${s.rykket ? " – rykket lidt, så det ikke står oven i noget" : s.ovenI ? " – det står oven i noget andet, træk det fri" : ""}.` };
 }
+/** Et møbel fra kataloget eller en familie i færdig størrelse. */
+const laegInd = (m, type, s) => addItem(m, type, [s.x, s.y], { rot: s.rot });
 /** Flyt et møbel hen, hvor det slippes (stiller sig op ad en væg, hvis den er tæt på). { m, tekst } eller { fejl }. */
 export function flyt(m, id, pt, { snap = true } = {}) {
   const t = (m.items || []).find((x) => x.id === id); if (!t) return { fejl: "Møblet findes ikke længere." };
   const s0 = snap ? plads(m, t.type, pt, t.rot || 0, { w: t.w, d: t.d }, id) : { x: pt[0], y: pt[1], rot: t.rot || 0 }, s = snap ? fri(m, t.type, s0, id, { w: t.w, d: t.d }) : s0; let n = moveItem(m, id, [s.x, s.y]);
   if (s.vedVaeg && s.rot !== (t.rot || 0)) { const i = n.items.findIndex((x) => x.id === id); n.items[i].rot = s.rot; }
-  return { m: n, tekst: `${navnAf(t.type)} flyttet${s.vedVaeg ? " op ad væggen" : ""}${s.rykket ? " – rykket lidt, så det ikke står oven i noget" : ""}.` };
+  return { m: n, tekst: `${t.navn || navnAf(t.type)} flyttet${s.vedVaeg ? " op ad væggen" : ""}${s.rykket ? " – rykket lidt, så det ikke står oven i noget" : ""}.` };
 }
 export const drej = (m, id) => ((m.items || []).some((x) => x.id === id) ? { m: rotateItem(m, id, 90) } : { fejl: "Møblet findes ikke længere." });
 export const slet = (m, id) => ((m.items || []).some((x) => x.id === id) ? { m: removeItem(m, id) } : { fejl: "Møblet findes ikke længere." });
@@ -107,7 +114,7 @@ export const boks = (t, x = t.x, y = t.y, rot = t.rot || 0) => { const a = (rot 
  * Returnerer stedet med rykket: true – eller ovenI: true, hvis der ikke er en fri plads i nærheden.
  */
 export function fri(m, type, s, uden = null, maal = null) {
-  const c = CATALOG[type]; if (!c || LAG.test(type)) return s; const me = { w: maal?.w || c.w, d: maal?.d || c.d }, andre = (m.items || []).filter((t) => t.id !== uden && CATALOG[t.type] && !LAG.test(t.type)).map((t) => boks({ ...t, w: t.w || CATALOG[t.type].w, d: t.d || CATALOG[t.type].d }));
+  const c = opslagT(type); if (!c || erLag(type, uden && (m.items || []).find((t) => t.id === uden))) return s; const me = { w: maal?.w || c.w, d: maal?.d || c.d }, andre = (m.items || []).filter((t) => t.id !== uden && CATALOG[t.type] && !erLag(t.type, t)).map((t) => boks({ ...t, w: t.w || CATALOG[t.type].w, d: t.d || CATALOG[t.type].d }));
   const W = (m.walls || []).filter((w) => lodret(w) || vandret(w)), gennemVaeg = (a) => W.some((w) => (lodret(w) ? w.x1 > a[0] + 30 && w.x1 < a[2] - 30 && Math.min(w.y1, w.y2) < a[3] - 30 && Math.max(w.y1, w.y2) > a[1] + 30 : w.y1 > a[1] + 30 && w.y1 < a[3] - 30 && Math.min(w.x1, w.x2) < a[2] - 30 && Math.max(w.x1, w.x2) > a[0] + 30));
   const ramt = (x, y, flyttet = true) => { const a = boks(me, x, y, s.rot); return (flyttet && gennemVaeg(a)) || andre.some((b) => a[0] < b[2] - 40 && a[2] > b[0] + 40 && a[1] < b[3] - 40 && a[3] > b[1] + 40); };
   if (!ramt(s.x, s.y, false)) return s;
@@ -127,9 +134,9 @@ export const moebelHjoerner = (t) => { const a = ((t.rot || 0) * Math.PI) / 180;
  * Som snapMoebel, plus linjer: [{ a, b }] (til at tegne) og note ("midt i rummet", "på linje med sofa" …).
  */
 export function plads(m, type, pt, rot = 0, maal = null, uden = null) {
-  const s = snapMoebel(m, type, pt, rot, maal), c = CATALOG[type]; if (!c) return s;
-  const mm = { w: maal?.w || c.w, d: maal?.d || c.d }, laast = s.vedVaeg ? (s.rot % 180 === 90 ? 0 : 1) : -1, P = [s.x, s.y], raa = [laast === 0 ? s.x : pt[0], laast === 1 ? s.y : pt[1]], b0 = boks(mm, raa[0], raa[1], s.rot), lag = LAG.test(type), valg = [null, null];
-  const andre = (m.items || []).filter((t) => t.id !== uden && CATALOG[t.type] && (lag || !LAG.test(t.type)) && Math.hypot(t.x - raa[0], t.y - raa[1]) < 6000 && !vaegImellem(m, raa, [t.x, t.y])).map((t) => ({ navn: CATALOG[t.type].navn.toLowerCase(), b: boks({ ...t, w: t.w || CATALOG[t.type].w, d: t.d || CATALOG[t.type].d }) }));
+  const s = snapMoebel(m, type, pt, rot, maal), c = opslagT(type); if (!c) return s;
+  const mm = { w: maal?.w || c.w, d: maal?.d || c.d }, laast = s.vedVaeg ? (s.rot % 180 === 90 ? 0 : 1) : -1, P = [s.x, s.y], raa = [laast === 0 ? s.x : pt[0], laast === 1 ? s.y : pt[1]], b0 = boks(mm, raa[0], raa[1], s.rot), lag = erLag(type, uden && (m.items || []).find((t) => t.id === uden)), valg = [null, null];
+  const andre = (m.items || []).filter((t) => t.id !== uden && CATALOG[t.type] && (lag || !erLag(t.type, t)) && Math.hypot(t.x - raa[0], t.y - raa[1]) < 6000 && !vaegImellem(m, raa, [t.x, t.y])).map((t) => ({ navn: (t.navn || CATALOG[t.type].navn).toLowerCase(), b: boks({ ...t, w: t.w || CATALOG[t.type].w, d: t.d || CATALOG[t.type].d }) }));
   const A = Object.fromEntries(afstande(m, b0, uden).map((q) => [q.side, q]));
   for (const k of [0, 1]) { if (k === laast) continue; const h = (b0[k + 2] - b0[k]) / 2, bud = [], til = (v, note, prio, o = null) => { const d = Math.abs(v - raa[k]); if (d <= HJAELP) bud.push({ v, note, o, d: d + prio }); };
     const f = A[k ? "n" : "e"], g = A[k ? "s" : "w"]; if (f && g) til(raa[k] + (f.mm - g.mm) / 2, f.mod === "væg" && g.mod === "væg" ? "midt mellem væggene" : "lige langt til begge sider", 0);
@@ -239,9 +246,9 @@ export function forhaandsvis(m, type, pt, { id = null, rot = 0 } = {}) {
     return { slags: "aabning", w, o, m: r.m, hjoerner: firkant(w.x1 + ux * r.pos, w.y1 + uy * r.pos, ux, uy, o.width, tykkelse(w) + 60), maal: vaegMaal(w, r.pos, o.width), status: "ok" }; }
   if (type === "skillevaeg" || type === "kortvaeg") { const r = slip(m, type, pt); if (r.fejl) return r; const w = r.m.walls[r.vaeg], L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1) || 1, ux = (w.x2 - w.x1) / L, uy = (w.y2 - w.y1) / L, x = (w.x1 + w.x2) / 2, y = (w.y1 + w.y2) / 2, t = tykkelse(w);
     return { slags: "vaeg", w, m: r.m, hjoerner: firkant(x, y, ux, uy, L, t), maal: afstande(m, lodret(w) ? [x - t / 2, y - 50, x + t / 2, y + 50] : [x - 50, y - t / 2, x + 50, y + t / 2]).filter((q) => (lodret(w) ? "ew" : "ns").includes(q.side)), status: "ok" }; }
-  const c = CATALOG[type], t = id ? (m.items || []).find((q) => q.id === id) : null; if (!c || !pt) return { fejl: "Slip det inde på tegningen." };
+  const c = opslagT(type), t = id ? (m.items || []).find((q) => q.id === id) : null; if (!c || !pt) return { fejl: "Slip det inde på tegningen." };
   const mm = { w: t?.w || c.w, d: t?.d || c.d }, s = plads(m, type, pt, t ? t.rot || 0 : rot, mm, id), optaget = fri(m, type, s, id, mm) !== s, b = boks(mm, s.x, s.y, s.rot);
-  const n = id ? moveItem(m, id, [s.x, s.y]) : addItem(m, type, [s.x, s.y], { rot: s.rot }); if (id) n.items.find((q) => q.id === id).rot = s.rot;
+  const n = id ? moveItem(m, id, [s.x, s.y]) : laegInd(m, type, s); if (id) n.items.find((q) => q.id === id).rot = s.rot;
   return { slags: "moebel", ...s, ...mm, m: n, hjoerner: moebelHjoerner({ ...mm, x: s.x, y: s.y, rot: s.rot }), maal: afstande(m, b, id), status: optaget ? "optaget" : "ok" };
 }
 /** Forhåndsvisning af en dør eller et vindue, der trækkes langs sin væg. */

@@ -1,6 +1,7 @@
 // Indretning og overflader: gulve (planker, sildeben, klinker …), vægge (maling, fliser), stil (dansk design m.fl.),
 // møblering i en stil, fri plads omkring møblerne (hvor trangt bliver det?) og mængder af gulv og fliser.
 // Alt i mm og i rigtige mål. Gemmes i m.finish = { stil, rum: { "<rumnavn>": { gulv, vaeg } } }. Rene funktioner – testes i node.
+import { MERE_GULVE, MERE_STILE, MERE_VAEGGE, stilOrd } from "./stilarter.js";
 import { forskyd } from "./fri-form.js";
 import { CATALOG, addItem, autoFurnish, itemBox } from "./cad-items.js";
 import { detectRooms } from "./cad-plan.js";
@@ -28,6 +29,7 @@ export const GULVE = {
   hvidmalet: { navn: "Hvidmalede brædder", art: "planke", b: 120, l: 3600, farve: 0xf1efe9, ord: /hvidmalede? (?:gulv|brædder|planker)/ },
   tegl:      { navn: "Gule tegl i forbandt", art: "klinke", b: 108, l: 228, farve: 0xc9a56b, fuge: 0xb7a58c, forbandt: true, ord: /tegl(?:gulv|sten)|murstensgulv/ },
   taeppe:    { navn: "Tæppe, uld", art: "plan", b: 0, l: 0, farve: 0xb9b2a6, ru: 1, ord: /væg.til.væg|gulvtæppe|tæppe på gulv/ },
+  ...MERE_GULVE,
 };
 
 /** Vægge: maling (farve) eller fliser (b × h i mm). */
@@ -47,6 +49,7 @@ export const VAEGGE = {
   flise_groen:{ navn: "Fliser 10 × 10, flaskegrøn", art: "flise", b: 100, h: 100, farve: 0x4f7663, fuge: 0xd8d8d2, blank: true, ord: /grønne fliser|flaskegrøn/ },
   mikrocement:{ navn: "Mikrocement, grå", art: "maling", farve: 0xa6a5a1, ord: /mikrocement|betonlook/ },
   panel:     { navn: "Egelameller", art: "lamel", b: 40, farve: 0xb98f62, ord: /lameller|træpanel|akustikpanel/ },
+  ...MERE_VAEGGE,
 };
 
 /** Stilarter: standardgulv og -væg pr. rumtype + farver til møblerne. */
@@ -75,6 +78,7 @@ export const STILE = {
   retro:   { navn: "Dansk 60'er", tekst: "Teaktoner, sildeben, okker og mosgrøn med hvide vægge. Som arkitekternes egne huse.", tags: ["nordisk"],
     gulv: { bo: "sildeben", vaad: "klinke3060", brygg: "klinke3060", gang: "sildeben", ude: "klinke_sand", tek: "beton" }, vaeg: { bo: "hvid", vaad: "flise_groen", brygg: "hvid", gang: "hvid", ude: "hvid", tek: "hvid" }, loft: { bo: "fyr", gang: "fyr" },
     pal: { trae: 0x9a6236, stof: 0x7c7f4e, stof2: 0x91945f, front: 0x9a6236, plade: 0xf1f1ee, metal: 0x2b2a27, tekstil: 0xe9dfc8, taeppe: 0xb98a3c } },
+  ...MERE_STILE,
 };
 export const STD_STIL = "dansk";
 
@@ -115,7 +119,7 @@ export function setFinish(m, names, patch) {
 /** Skift stil. Egne valg pr. rum bliver stående, medmindre nulstil = true. */
 export function setStil(m, stil, nulstil = false) {
   if (!STILE[stil]) throw new Error("Den stil kender jeg ikke.");
-  const n = clone(m); n.finish = { ...(n.finish || {}), stil, rum: nulstil ? {} : { ...(n.finish?.rum || {}) } }; return n;
+  const n = clone(m); if (stil !== stilOf(m) && n.finish?.bland) delete n.finish.bland; n.finish = { ...(n.finish || {}), stil, rum: nulstil ? {} : { ...(n.finish?.rum || {}) } }; return n;
 }
 /** Når et rum skifter navn, følger overfladerne med. */
 export function renameFinish(m, fra, til) { const f = m.finish?.rum; if (f?.[fra] && fra !== til) { f[til] = f[fra]; delete f[fra]; } return m; }
@@ -336,13 +340,13 @@ export function roomsInText(text, names) {
  */
 export function finishOps(text, m) {
   const t = lc(text), names = roomsOf(m).map((r) => r.name), ops = [];
-  const stil = /japandi|japansk/.test(t) ? "japandi" : /sommerhusstil|nordisk sommerhus|kyststil|strandhus/.test(t) ? "kyst" : /retro|60.?er|tres(?:ser|er)/.test(t) ? "retro" : /nordisk.{0,14}(?:træ|trold)|(?:trold ?t[eæ]?[kg]t?|træ).{0,24}(?:nordisk|stil|design)|nordisk (?:stil|design)/.test(t) ? "trae" : /dansk design|dansk stil|skandinavisk/.test(t) ? "dansk" : /nordisk|lys stil|lyst og/.test(t) ? "lys" : /mørk (og|stil)|moderne og mørk|mørkt og/.test(t) ? "moerk" : /klassisk/.test(t) ? "klassisk" : null;
+  const stil = stilOrd(t) ? stilOrd(t) : /japandi|japansk/.test(t) ? "japandi" : /sommerhusstil|nordisk sommerhus|kyststil|strandhus/.test(t) ? "kyst" : /retro|60.?er|tres(?:ser|er)/.test(t) ? "retro" : /nordisk.{0,14}(?:træ|trold)|(?:trold ?t[eæ]?[kg]t?|træ).{0,24}(?:nordisk|stil|design)|nordisk (?:stil|design)/.test(t) ? "trae" : /dansk design|dansk stil|skandinavisk/.test(t) ? "dansk" : /nordisk|lys stil|lyst og/.test(t) ? "lys" : /mørk (og|stil)|moderne og mørk|mørkt og/.test(t) ? "moerk" : /klassisk/.test(t) ? "klassisk" : null;
   const rum = roomsInText(t, names), where = rum.length ? rum : ["*"];
   const vilIndret = /indret|møbl[eé]r|sæt møbler/.test(t);
   if (stil) ops.push({ op: "stil", stil });
   for (const del of t.split(/\s+og\s+|,|\.\s/)) {
     const dr = roomsInText(del, names), w = dr.length ? dr : where, lo = loftOrd(del); if (lo) { for (const r of w) ops.push({ op: "loft", rum: r, materiale: lo }); continue; }
-    const paaVaeg = /væg|mal(e|et|es)?\b|farve/.test(del) && !/gulv/.test(del);
+    const paaVaeg = /væg|mal(e|et|es)?\b|farve|mursten|paneler|kalkpuds/.test(del) && !/gulv/.test(del);
     const g = paaVaeg ? null : find(GULVE, del), v = paaVaeg || /fliser/.test(del) ? find(VAEGGE, del) : null;
     if (g && !(paaVaeg && v)) for (const r of w) ops.push({ op: "gulv", rum: r, materiale: g });
     if (v && (paaVaeg || !g)) for (const r of w) ops.push({ op: "vaeg", rum: r, materiale: v });

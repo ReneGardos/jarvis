@@ -176,14 +176,16 @@
 - **Tagetage (1½ plan):** sig, om loftet bruges til beboelse. Arealet regnes efter 1,5 m-reglen, tæller med i bebyggelsesprocenten og får sit eget ark med ståhøjder.
 - **Rettet:** en højde på 8,54 m blev rundet ned og godkendt som 8,5 m, og valmtage blev regnet som sadeltage i højder, snit og rumfang.
 
-## Tegning – Møbellag, flere forslag og et stort møbelkatalog
+## Tegning – Møbellag, flere forslag, 22 stilarter og 384 ting at sætte ind
 - **Møbellag:** Lag → Møbellag, eller Design → Indretning. Hvert møbel ligger på et lag (fast inventar, møbler, opbevaring, lamper, tekstiler, pynt, fritid, have og garage). Skjul, lås, vis kun ét, eller farv planen efter lag. Lav dine egne, fx "Skal købes". Skjulte lag er heller ikke med i 3D, på ark og på fotobilleder.
 - **Låste møbler** kan ikke flyttes ved en fejl og bliver stående, når Jarvis indretter om.
 - **Forslag A, B, C:** gem op til seks indretninger af samme hus og skift imellem dem med ét tryk, også på 1. sal.
-- **Møbelkatalog med søgning:** ＋ Indsæt → søg blandt over 330 ting. 43 nye slags møbler, bl.a. loftslamper, billedvægge, planter, pejs, gyngestol, højskabsvæg, køleskabe, walk-in brus, badekar, mødebord, poolbord, hjemmebiograf, flygel, udekøkken, spa, sauna, drivhus, legeplads, værksted, biler og cykler. Alle har valgbare mål.
+- **＋ Indsæt med søgning:** 384 ting i kategorier. Nyt er bl.a. pejse, hjemmebar, billard, sauna, spabad, himmelseng, lamper, billeder, planter, højskabsvæg, walk-in brus, mødebord, hjemmebiograf, flygel, udekøkken, pergola, drivhus, legeplads, værksted, biler og cykler.
 - **Byt ud:** tryk på et møbel, og vælg noget andet af samme slags. Plads, retning og farve følger med.
-- **Flere stilarter og opstillinger:** industriel, landlig, hotel og farverig, 17 nye gulve og vægge, og 34 nye opstillinger til bl.a. bibliotek, spa-bad, spillerum, have og garage.
-- **Skriv eller sig:** "skjul lamperne", "lås møblerne", "nyt forslag", "vis forslag B", "sæt et poolbord i stuen", "indret huset industrielt".
+- **14 nye stilarter:** rå industri, New Yorker, landkøkken, middelhav, boheme, minimalistisk, art deco, engelsk herregård, wabi-sabi, alpehytte, farveglad, roligt hotel, skovhus og blød pastel. Find dem under Lyst, Mørkt, Roligt og flere, eller tryk "✦ Overrask mig".
+- **Bland din egen stil:** vælg selv blandt 22 køkkenfarver, 8 slags træ og 30 betræk.
+- **Nye gulve, vægge, lofter og bordplader** og 65 flere hele opstillinger, bl.a. bibliotek, billardrum, vinrum, walk-in brus, pergola og garage.
+- **Skriv eller sig:** "skjul lamperne", "vis forslag B", "sæt en pejs i stuen", "sæt et drivhus i haven", "indret huset i art deco".
 
 ## Tegning – Indretning: hele huset med ét tryk, nordisk stil, Troldtekt og nemmere ruminddeling
 - **Indret hele huset:** Design → Indretning. Vælg stil, og hvem der bor her (voksne, børn, baby, hund, hjemmekontor), og tryk én gang. Jarvis giver hvert rum en opgave, vælger møbler, sørger for at man kan komme frem til døre og senge, og viser flere bud.

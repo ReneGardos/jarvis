@@ -1,11 +1,12 @@
 // Fyld et område: træk et felt på planen eller i 3D, og få et helt køkken, en stue, en skabsvæg … tilpasset feltet.
 // Rene funktioner (ingen DOM) – testes i node. Tingene er de samme parametriske ting som under Egne komponenter (familier.js) og kataloget (cad-items.js).
 import { CATALOG } from "./cad-items.js";
-import { FAM, MATERIALER, nyFam, valgAf } from "./familier.js";
+import { FAM, MATERIALER, nyFam, traeAf, valgAf } from "./familier.js";
 import { STOFFER, sofaGulv } from "./siddemoebler.js";
 import { nordiskeOpstillinger } from "./opstillinger-nordisk.js";
 import { flereOpstillinger } from "./opstillinger-flere.js";
 import { laast } from "./moebel-lag.js";
+import { mereOpstillinger } from "./opstillinger-mere.js";
 import { detectRooms } from "./cad-plan.js";
 
 export const klem = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -15,7 +16,10 @@ const LOEST = /^(taeppe|pendel|loftslem|gulvlampe|trappe)$/;
 /** Udseender: farve på fronter, bordplade (nr. i familier.TOP) og frontstil. */
 export const UDSEENDER = [
   { id: "hvid", navn: "Hvid", farve: "hvid", top: 2, stil: 0, greb: 0, stof: 0 }, { id: "eg", navn: "Eg", farve: "eg", top: 3, stil: 0, greb: 0, stof: 1 }, { id: "sort", navn: "Sort", farve: "sort", top: 4, stil: 0, greb: 0, stof: 2 },
-  { id: "groen", navn: "Grøn shaker", farve: "groen", top: 3, stil: 1, greb: 2, stof: 5 }, { id: "blaa", navn: "Blå shaker", farve: "blaa", top: 2, stil: 1, greb: 3, stof: 6 }, { id: "valnoed", navn: "Valnød, lameller", farve: "valnoed", top: 4, stil: 3, greb: 0, stof: 12 }];
+  { id: "groen", navn: "Grøn shaker", farve: "groen", top: 3, stil: 1, greb: 2, stof: 5 }, { id: "blaa", navn: "Blå shaker", farve: "blaa", top: 2, stil: 1, greb: 3, stof: 6 }, { id: "valnoed", navn: "Valnød, lameller", farve: "valnoed", top: 4, stil: 3, greb: 0, stof: 12 },
+  { id: "lyseg", navn: "Lys eg", farve: "lyseg", top: 6, stil: 0, greb: 0, stof: 16 }, { id: "roeget", navn: "Røget eg", farve: "roeget", top: 8, stil: 0, greb: 0, stof: 26 }, { id: "teak", navn: "Teak", farve: "teak", top: 1, stil: 0, greb: 0, stof: 8 }, { id: "mahogni", navn: "Mahogni, fyldninger", farve: "mahogni", top: 9, stil: 2, greb: 2, stof: 11 }, { id: "fyr", navn: "Fyr", farve: "fyr", top: 4, stil: 1, greb: 3, stof: 26 },
+  { id: "kashmir", navn: "Kashmir", farve: "kashmir", top: 6, stil: 0, greb: 0, stof: 25 }, { id: "sand", navn: "Sand", farve: "sand", top: 8, stil: 0, greb: 0, stof: 0 }, { id: "salvie", navn: "Salvie, shaker", farve: "salvie", top: 2, stil: 1, greb: 2, stof: 18 }, { id: "skov", navn: "Mørkegrøn, shaker", farve: "skov", top: 6, stil: 1, greb: 2, stof: 19 }, { id: "lyseblaa", navn: "Lyseblå", farve: "lyseblaa", top: 7, stil: 0, greb: 1, stof: 20 },
+  { id: "okker", navn: "Okker", farve: "okker", top: 7, stil: 0, greb: 1, stof: 22 }, { id: "terra", navn: "Terrakotta", farve: "terra", top: 8, stil: 0, greb: 0, stof: 21 }, { id: "rosa", navn: "Støvet rosa", farve: "rosa", top: 7, stil: 0, greb: 1, stof: 10 }, { id: "bordeaux", navn: "Bordeaux, fyldninger", farve: "bordeaux", top: 6, stil: 2, greb: 2, stof: 11 }, { id: "moka", navn: "Mokka", farve: "moka", top: 8, stil: 0, greb: 0, stof: 28 }, { id: "koks", navn: "Koksgrå", farve: "koks", top: 4, stil: 0, greb: 0, stof: 26 }];
 
 // ---------------- Byggeklodser. Feltet er W × D: u går fra venstre mod højre langs bagvæggen, v fra bagvæggen ud i rummet. rot = drejning i forhold til bagvæggen ----------------
 const kat = (type, u, v, rot = 0, x = {}) => ({ type, w: CATALOG[type].w, d: CATALOG[type].d, u, v, rot, ...x });
@@ -30,7 +34,7 @@ const oe = (u, v, w, d, U, x = {}, rot = 0) => fam("koekkenoe", u, v, { w: Math.
 // Køleskab og ovn i højskabe i den ende af rækken, hvor der ikke er vindue
 const hoeje = (W, U, c, n = 2) => { const b = 600 * n, h = c.H, vV = !c.vindue(0, b), venstre = c.vend ? !(!c.vindue(W - b, W)) : vV, u0 = venstre ? 0 : W - b; return { L: [fam("skab", u0 + b / 2, 300, { w: b, d: 600, h }, { laager: n, hylder: 4, sokkel: 150 }, U)], fra: venstre ? b : 0, til: venstre ? W : W - b }; };
 const spis = (u, v, W, D, U) => { const lang = Math.max(W, D), kort = Math.min(W, D), rot = W >= D ? 0 : 90, type = lang >= 3600 && kort >= 2300 ? "spisebord8" : lang >= 2900 && kort >= 2000 ? "spisebord" : lang >= 2100 && kort >= 1900 ? "spisebord4" : "rundbord", c = CATALOG[type]; void U; return [kat(type, u, v, rot), ...(c.w >= 1800 ? [kat("pendel", u - (rot ? 0 : c.w / 4), v - (rot ? c.w / 4 : 0)), kat("pendel", u + (rot ? 0 : c.w / 4), v + (rot ? c.w / 4 : 0))] : [kat("pendel", u, v)])]; };
-const traeF = (U) => ({ ...U, farve: ["hvid", "groen", "blaa", "graa"].includes(U.farve) ? "eg" : U.farve });
+const traeF = (U) => ({ ...U, farve: traeAf(U.farve) });
 /** Sofa. x: form (0 lige, 1 chaiselong, 2 hjørne, 3 U, 4 daybed, 5 slået ud) og de andre valg fra siddemoebler.js. */
 const sofa = (u, v, w, U, x = {}, rot = 0, d = 950, h = 800) => fam("loungesofa", u, v, { w: Math.round(w), d: Math.round(d), h }, { pladser: klem(Math.round((w - 200) / 780), 1, 6), form: 0, ...x }, traeF(U), rot);
 const stolA = (type, u, v, rot, U, x = {}, maal = {}) => { const S = [[800, 820, 800], [780, 850, 1080], [850, 850, 720], [700, 780, 780], [700, 1600, 850], [750, 780, 850]][type]; return fam("laenestol", u, v, { w: S[0], d: S[1], h: S[2], ...maal }, { type, ...x }, traeF(U), rot); };
@@ -121,7 +125,7 @@ export const OPSTILLINGER = [
   { id: "u-koek", kat: "Terrasse", navn: "Udekøkken", min: [1800, 700], byg: (W, D, U) => langs("koekken", 0, Math.min(W, 4000), 650, 910, (w) => ({ modul: moduler(w), skuffer: 1, vask: 1, kog: 1, ovn: 0, overskabe: 0, top: 4 }), { ...U, stil: 3 }) },
   { id: "u-bed", kat: "Terrasse", navn: "Højbede på række", min: [900, 700], fri: true, byg: (W, D, U) => { void U; const n = klem(Math.round(W / 1500), 1, 4), b = (W - (n - 1) * 300) / n; return Array.from({ length: n }, (_, i) => fam("hoejbed", (b + 300) * i + b / 2, D / 2, { w: Math.round(Math.min(b, 2400)), d: Math.round(klem(D - 100, 500, 1200)), h: 450 }, {}, { farve: "eg" })); } },
 ];
-OPSTILLINGER.push(...nordiskeOpstillinger({ fam, kat, sofa, stolA, bordL, stole, taeppe, seng, skabe, puf, klem }), ...flereOpstillinger({ fam, kat, sofa, stolA, bordL, stole, taeppe, seng, skabe, reoler, koek, oe, puf, klem }));
+OPSTILLINGER.push(...nordiskeOpstillinger({ fam, kat, sofa, stolA, bordL, stole, taeppe, seng, skabe, puf, klem, traeAf }), ...mereOpstillinger({ fam, kat, sofa, stolA, bordL, stole, taeppe, seng, skabe, klem, traeAf, koek, oe, barstole, reoler }), ...flereOpstillinger({ fam, kat, sofa, stolA, bordL, stole, taeppe, seng, skabe, reoler, koek, oe, puf, klem }));
 export const KATS = [...new Set(OPSTILLINGER.map((o) => o.kat))];
 const opst = (id) => OPSTILLINGER.find((o) => o.id === id);
 
@@ -155,7 +159,8 @@ const ind = (f, rot, x, y) => (rot === 0 ? [x - f.x0, f.y1 - y] : rot === 90 ? [
 const udad = (f, rot, u, v) => (rot === 0 ? [f.x0 + u, f.y1 - v] : rot === 90 ? [f.x0 + v, f.y0 + u] : rot === 180 ? [f.x1 - u, f.y0 + v] : [f.x1 - v, f.y1 - u]);
 const kasse = (t) => { const q = (((Math.round((t.rot || 0) / 90) * 90) % 180) + 180) % 180 === 90, w = (q ? t.d : t.w) / 2, d = (q ? t.w : t.d) / 2; return { x0: t.x - w, x1: t.x + w, y0: t.y - d, y1: t.y + d }; };
 /** Det gulv, tingen fylder: en eller to kasser (vinkelkøkken, hjørnesofa og chaiselong er L-formede og må gerne have noget stående i vinklen). */
-export function kasser(t) { const L = t.fam === "vinkelkoekken" ? [600, 600, -1] : t.fam === "hjoernebaenk" ? [480, 480, t.p?.side ? -1 : 1] : t.type === "hjoernesofa" ? [900, 900, 1] : t.fam === "sofa" && t.p?.chaise ? [950, t.w / 3, 1] : null, so = t.fam === "loungesofa"; if (!L && !so) return [kasse(t)];
+export function kasser(t) { const G0 = t.fam && FAM[t.fam]?.gulv?.(t, valgAf(t)); if (G0) { const a = ((t.rot || 0) * Math.PI) / 180; return G0.map(([u, v, w, d]) => kasse({ x: t.x + u * Math.cos(a) + v * Math.sin(a), y: t.y + u * Math.sin(a) - v * Math.cos(a), w, d, rot: t.rot })); }
+  const L = t.fam === "vinkelkoekken" ? [600, 600, -1] : t.fam === "hjoernebaenk" ? [480, 480, t.p?.side ? -1 : 1] : t.type === "hjoernesofa" ? [900, 900, 1] : t.fam === "sofa" && t.p?.chaise ? [950, t.w / 3, 1] : null, so = t.fam === "loungesofa"; if (!L && !so) return [kasse(t)];
   const a = ((t.rot || 0) * Math.PI) / 180, del = (u, v, w, h) => kasse({ x: t.x + u * Math.cos(a) + v * Math.sin(a), y: t.y + u * Math.sin(a) - v * Math.cos(a), w, d: h, rot: t.rot }); if (so) return sofaGulv(t, valgAf(t)).map((q) => del(q.x, q.y, q.w, q.d)); const [d, b, s] = L; return [del(0, -t.d / 2 + d / 2, t.w, d), del(s * (t.w / 2 - b / 2), 0, b, t.d)]; }
 /** Det frie gulv foran døre (så bredt som døren, 85 cm ud på begge sider) og vinduernes plads i væggen. */
 function spaerret(m) { const doere = [], vinduer = [];
