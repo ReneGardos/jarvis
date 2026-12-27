@@ -13,7 +13,9 @@ SAMTALER = [
     ["Hvordan slår jeg en større konkurrent på erhvervsrengøring?"],
     ["Hvad ville Warren Buffett sige til at låne penge til en ny varevogn til 250.000 kr.?"],
     ["Hvad er meningen med livet?"],
-    ["Hvad er 15 % af 2.400?"],
+    ["Bør jeg sætte prisen op på vinduespolering?"],
+    ["En kunde klager over rengøringen, hvad gør jeg?"],
+    ["Hvordan kan jeg lære min søn at tro på sig selv?"],
 ]
 
 class Stille(http.server.SimpleHTTPRequestHandler):

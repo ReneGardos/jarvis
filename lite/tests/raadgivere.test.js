@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { KATEGORIER, PERSONER } from "../knowledge/raadgivere.js";
-import { udenFalskeCitater, vilHaveGjort, beloeb, ydelse, regnestykke, EMNER, domFra, tidligerePrompt, tidligereValg, bedsteUdsagn, emnerI, hentUdsagn, naevnte, nyligBrugt, raadKilder, raadPrompt, skalVejes, trinFor, udsagnFra, vaelg, vaelgVidere, vejPrompt } from "../raadgivere.js";
+import { udenTeknik, udenFalskeCitater, vilHaveGjort, beloeb, ydelse, regnestykke, EMNER, domFra, tidligerePrompt, tidligereValg, bedsteUdsagn, emnerI, hentUdsagn, naevnte, nyligBrugt, raadKilder, raadPrompt, skalVejes, trinFor, udsagnFra, vaelg, vaelgVidere, vejPrompt } from "../raadgivere.js";
 
 const ids = (t, o) => vaelg(t, o).valg.map((x) => x.p.id);
 
@@ -158,4 +158,11 @@ test("et råd får ikke værktøjskassen med, medmindre der bedes om en handling
   for (const t of ["Hvordan slår jeg en større konkurrent på erhvervsrengøring?", "Jeg har lige mistet en stor kunde", "Skal jeg ansætte en mand mere nu?"]) assert.equal(vilHaveGjort(t), false, t);
   for (const t of ["Hvordan får jeg flere kunder? Opret en opgave om det", "Bør jeg hæve prisen, og mind mig om det på mandag"]) assert.equal(vilHaveGjort(t), true, t);
   const p = raadPrompt(vaelg("Hvordan får jeg flere kunder?")); assert.match(p, /Højst 140 ord/); assert.match(p, /Citater er forbudt/);
+});
+
+test("byggeregler og teknisk profil holdes ude af et forretningsråd", () => {
+  const u = (t) => udenTeknik(vaelg(t), t);
+  assert.equal(u("Hvordan får jeg flere kunder til mit rengøringsfirma?"), true); assert.equal(u("Skal jeg ansætte en mand mere nu?"), true);
+  assert.equal(u("Jeg har en idé til et SaaS produkt, hvad gør jeg"), false); assert.equal(u("Bør jeg automatisere min vagtplan?"), false);
+  assert.equal(udsagnFra("* Quem mihi dabis qui aliquod pretium tempori ponat\n** Epistulae morales, brev 1").length, 0);
 });

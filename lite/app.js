@@ -973,7 +973,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   const askFull = [ask, user.seen].filter(Boolean).join("\n");
   // Ren dokumentanalyse (ingen tekst skrevet): søg ikke vidensbasen på "Analysér dokumentet" – det giver tilfældige træf og koster tokens
   const hist = history.map((h) => (h.role === "assistant" ? { ...h, content: compactArtifacts(h.content) } : h));
-  const { messages, sources } = buildContext(agent, files?.length && !String(text || "").trim() ? "" : askFull, hist, extra);
+  const { messages, sources } = buildContext(agent, files?.length && !String(text || "").trim() ? "" : askFull, hist, extra, { raad: !!raadTekst && Raad.udenTeknik(raad, text) });
   if (messages[messages.length - 1].content !== askFull) messages[messages.length - 1].content = askFull;
   if (docs.length) {
     // Korte dokumenter sendes helt; lange: begyndelsen + de dele, der passer til spørgsmålet
