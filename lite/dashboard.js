@@ -32,6 +32,8 @@ import { md } from "./md.js";
 import { parseLink, WIDGET_KINDS, widgetFrom } from "./chat-actions.js";
 import { thumbSVG } from "./cad-projects.js";
 import { areaChart, computeKpis, donut, fitCharts, icon, inboxList, kpiStrip, monthly } from "./dash-pro.js";
+import { getUniverse, insights, listUniverses } from "./univers.js";
+import { ic, hasIcon } from "./icons.js";
 import { runWidgetAsk, widgetAsk } from "./widget-chat.js";
 import { mail as srvMail } from "./account.js";
 import { dashOwner, isPrimaryViewer, myWidgets } from "./who.js";
@@ -58,6 +60,7 @@ export const WIDGETS = {
   business: "Firma",
   chats: "Samtaler",
   server: "Server-opgaver",
+  universer: "Universer",
 };
 const DEFAULT_ORDER = Object.keys(WIDGETS);
 
@@ -172,6 +175,13 @@ export function layout(device = curDevice()) {
   if (order !== l.order) {
     l.order = order;
     state.settings.dashCardsSeen = { ...(state.settings.dashCardsSeen || {}), [device]: [...new Set([...seen, "quick", "kpis"])] };
+    saveLayout(l, device);
+  }
+  const seen3 = state.settings.dashCardsSeen?.[device] || [];
+  order = placeNewCards(l.order, ["universer"], seen3, "today");
+  if (order !== l.order) {
+    l.order = order;
+    state.settings.dashCardsSeen = { ...(state.settings.dashCardsSeen || {}), [device]: [...new Set([...seen3, "universer"])] };
     saveLayout(l, device);
   }
   const seen2 = state.settings.dashCardsSeen?.[device] || [];
@@ -359,7 +369,24 @@ function editBar(l) {
 }
 
 const QUICK_LINKS = [["chat", "chat", "Ny chat"], ["live", "pulse", "Live"], ["tegning", "ruler", "Tegning"], ["bolig", "home", "Ejendom"], ["print3d", "box", "3D-print"], ["tasks", "check", "Opgaver"], ["code", "code", "Webstudie"], ["grafik", "image", "Design"], ["mail", "mail", "Mail"]];
+/** Kortet "Universer" på forsiden: hvert univers med det vigtigste lige nu fra Jarvis' overblik. */
+function universerCard() {
+  const store = state.settings.universer || {}, today = dayKey(new Date());
+  const rows = listUniverses(store).slice(0, 6).map((x) => {
+    const u = getUniverse(store, x.id) || x;
+    const tools = (u.tiles || []).filter((t) => t.kind === "tool" || t.kind === "calc").map((t) => t.ref);
+    const top = insights({ navn: u.navn, tekst: u.tekst, egen: !u.indbygget, tools, cases: state.cases, alerts: state.settings.trader?.alerts, tasks: state.tasks,
+      results: (store.results || {})[x.id] || {}, watch: state.settings.firmaWatch, today, paper: {} })[0];
+    return `<button type="button" class="dash-univ" data-go="univ:${esc(x.id)}" style="--u:${esc(u.farve || x.farve)}">
+      <span class="dash-univ-ic">${ic(hasIcon(u.ikon) ? u.ikon : "spark", 18)}</span>
+      <span class="dash-univ-tx"><b>${esc(u.navn)}</b><small${top?.tone ? ` class="t-${top.tone}"` : ""}>${esc(top?.tekst || u.tekst || "")}</small></span>
+      <span class="dash-univ-go">${ic("chevright", 16)}</span></button>`;
+  });
+  return `<div class="dash-univs">${rows.join("")}</div><button class="linkbtn" data-go="univ:ny">Nyt univers</button>`;
+}
+
 const BODY = {
+  universer: () => universerCard(),
   quick: () => `<nav class="dash-quick in-card" aria-label="Genveje">${QUICK_LINKS.map(([g, ic, l]) => `<button type="button" data-go="${g}">${icon(ic)}<span>${l}</span></button>`).join("")}</nav>`,
   kpis: () => kpiStrip(computeKpis(state, new Date()), { mailUnread: isConnected() ? null : "off" }),
   today(d) {
