@@ -654,7 +654,8 @@ export function isStale(checked, now = new Date(), months = 6) {
   return d < lim;
 }
 
-export function activeUser() { const id = state.settings.activeUser; return id ? (state.users || []).find((u) => u.id === id) || null : null; }
+// Er man logget ind, er det kontoen, der bestemmer, hvem man er. En gammel lokal profil på telefonen tæller ikke (den slog før delingen fra).
+export function activeUser() { const id = state.settings.activeUser; return id && !serverUser()?.role ? (state.users || []).find((u) => u.id === id) || null : null; }
 // ---------------- Adgang ----------------
 // Logget ind på serveren: rollen og de funktioner ejeren har givet bestemmer (samme nøgler som serverens FEATURES).
 // Ikke logget ind (gammel lokal tilstand): de lokale profiler med PIN bestemmer som før.

@@ -1,0 +1,27 @@
+/* Siden Opgaver */
+.op { max-width: 720px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.op h2 { margin: 0; } .op > h3, .op-venter h3 { margin: 10px 0 0; font-size: 17px; font-weight: 600; letter-spacing: -.01em; text-transform: none; color: var(--text); }
+#opVenter:empty { display: none; }
+.op-venter { display: grid; gap: 10px; } .op-venter h3 { margin: 0; display: flex; align-items: center; gap: 8px; }
+.op-venter h3 span { min-width: 24px; padding: 2px 8px; border-radius: 99px; background: var(--warn); color: #1d1400; font-size: 13px; text-align: center; font-variant-numeric: tabular-nums; }
+.op-ja { display: grid; gap: 12px; padding: 16px; border-radius: var(--radius); background: color-mix(in srgb, var(--warn) 9%, var(--panel)); }
+.op-ja p { margin: 0; font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.op-ja-b { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .op-ja-b .btn { min-height: 46px; margin: 0; width: 100%; }
+.op-ny { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; border-radius: var(--radius); background: var(--panel); }
+.op-ny input { min-height: 50px; min-width: 0; max-width: 100%; margin: 0; font-size: 16px; color-scheme: dark; -webkit-appearance: none; appearance: none; }
+.op-ny input[type="datetime-local"] { display: block; margin-top: 10px; text-align: left; } .op-ny ::-webkit-date-and-time-value { text-align: left; min-height: 1.4em; }
+.op-ny:not(.aaben) fieldset { display: none; } .op-ny:not(.aaben) { gap: 10px; }
+.op-ny fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } .op-ny legend { padding: 0; margin-bottom: 8px; font-size: 14px; color: var(--text-dim); }
+.op-valg { display: flex; flex-wrap: wrap; gap: 8px; } .op-valg.lige { display: grid; grid-template-columns: repeat(3, 1fr); }
+.op-valg button { min-height: 44px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 12px; background: none; color: var(--text); font-size: 15px; cursor: pointer; }
+.op-valg button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.op-ny > .btn { min-height: 50px; width: 100%; margin: 0; font-size: 16px; }
+.op-liste { list-style: none; margin: 0; padding: 0 4px 0 0; border-radius: var(--radius); background: var(--panel); }
+.op-l { display: flex; align-items: center; gap: 2px; min-height: 60px; padding: 6px 0; } .op-l + .op-l { border-top: 1px solid var(--line); }
+.op-tjek { flex: none; display: grid; place-items: center; width: 48px; min-height: 48px; margin: 0; cursor: pointer; } .op-tjek input { color-scheme: dark; width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+.op-t { flex: 1; min-width: 0; display: grid; gap: 2px; } .op-t b { font-weight: 500; font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; } .op-t small { font-size: 13.5px; color: var(--text-dim); }
+.op-t .hoej { color: var(--warn); } .op-t .sen { color: var(--bad); } .op-l.faerdig b { color: var(--muted); text-decoration: line-through; font-weight: 400; }
+.op-i { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.op-tom { margin: 0; padding: 18px 16px; border-radius: var(--radius); background: var(--panel); color: var(--text-dim); }
+.op-faerdige summary { padding: 12px 0; font-size: 16px; color: var(--text-dim); cursor: pointer; }
+.op-note { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); }

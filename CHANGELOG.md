@@ -1,5 +1,21 @@
 # Changelog
 
+## App v493 – Ryddet op på telefonen
+- **Kun din konto bestemmer, hvem du er:** brugervælgeren er væk fra Samtaler. En gammel lokal profil kan ikke længere slå deling mellem dine enheder fra. Andre brugere styrer du under Mere → Brugere.
+- **Bordet:** forslagene ligger pænt under hinanden og ryger ikke ind under knapperne.
+- **Lærred:** en gemt video spiller igen, når du åbner siden. Rigtige ikoner i stedet for emojis.
+- **Animationer:** forhåndsvisning, knapper og skabeloner kan ses samtidig. Kun de felter, skabelonen bruger, vises.
+- **Intelligence Center:** skriv, vælg hvor der søges, og tryk Undersøg. Resten ligger under Flere valg. Din tekst forsvinder ikke længere, når du skifter kilde.
+- **Samtaler:** uddraget viser ikke længere "[kode]".
+
+
+## App v492 – Beskeder man kan læse, og en ny side til opgaver
+- **Notifikationer på dansk:** ingen koder, værktøjsnavne eller stjerner. Beskeden begynder med det vigtigste og siger, hvilken agent der venter på dig.
+- **Én besked i stedet for to:** når en agent venter på dit ja, får du kun beskeden om det.
+- **Tryk på beskeden** åbner den rigtige side, også når appen allerede er åben.
+- **Opgaver:** det, der venter på dit ja, står øverst med Godkend og Afvis. Ny opgave har hurtige valg til frist og prioritet, og felterne overlapper ikke længere på telefonen.
+- **Færre godkendelser:** agenterne gentager ikke længere deres svar på tavlen, hvor det i forvejen bliver lagt.
+
 ## App v491 – Tegning: afstande til alting, låse der holder, og Jarvis går planen igennem
 - **Afstand og lås** (Plan → Mål): tryk på to ting – væg, dør, vindue, møbel, skel eller udhus – og se afstanden. Skriv et nyt mål, så flytter Jarvis den, der er lettest at flytte. Vælg selv kant eller midte, og hvem der flytter sig.
 - **Låse:** hold et mål fast, hold mindst så meget plads, hold to ting på linje, lige langt mellem flere, samme bredde – eller lad en ting blive stående. Flytter du den ene, følger den anden med. Kan det ikke lade sig gøre, sker der ikke noget, og Jarvis siger hvorfor.

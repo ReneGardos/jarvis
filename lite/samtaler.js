@@ -54,7 +54,7 @@ export function snippet(c, max = 110) {
     if (!(m.role === "assistant" || m.role === "user") || typeof m.content !== "string") continue;
     const raw = m.content.trim();
     if (!raw || /^[{[]/.test(raw) || /^<\w/.test(raw)) continue;
-    const t = plain(raw); if (t.replace(/[^\p{L}]/gu, "").length < 3) continue;
+    const t = plain(raw.replace(/```[\s\S]*?(```|$)/g, " ")); if (t.replace(/[^\p{L}]/gu, "").length < 3) continue;
     return (m.role === "user" ? "Du: " : "") + t.slice(0, max);
   }
   return "";

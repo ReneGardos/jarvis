@@ -120,7 +120,8 @@ async def _task_create(ctx: ToolContext, a: dict):
 
 
 @reg("task_update", "Ændr eller afslut en opgave.", {"id": "opgave-id", "status": "todo|doing|done", "title": "", "due": "",
-     "priority": ""}, Risk.MODIFY, summary=lambda a: f"Opdatér opgave #{a.get('id')}: {a}")
+     "priority": ""}, Risk.MODIFY, summary=lambda a: f"Ret opgave #{a.get('id')}" + "".join(
+         f", {navn}: {a[k]}" for k, navn in (("title", "titel"), ("status", "status"), ("due", "frist"), ("priority", "prioritet")) if a.get(k)))
 async def _task_update(ctx: ToolContext, a: dict):
     from app.db.models import Task
     t = await ctx.db.get(Task, int(a["id"]))
