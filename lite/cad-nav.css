@@ -189,7 +189,8 @@ body .cad-app.ws .nv-r h4 { margin: 14px 6px 8px; font: 600 13px var(--ui) !impo
 .pe-ghost { fill: rgba(53,211,154,.10); stroke: #35d39a; stroke-linecap: round; pointer-events: none; }
 .pe-spor { stroke: #40e0ff; pointer-events: none; } .pe-pen { fill: none; stroke: #40e0ff; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .ws.lys .pe-ghost { stroke: #0b8a5d; fill: rgba(11,138,93,.09); } .ws.lys :is(.pe-spor, .pe-pen) { stroke: #0a6f90; }
-.ws:has(.pe-props:not(:empty):not(:has(.vt-tegn)), .pe-fly:not([hidden]), .pe-show[open]) .pe-naeste { display: none; }   /* et åbent panel eller en menu har pladsen */
+.ws:has(.pe-fly:not([hidden]), .pe-show[open]) .pe-naeste { display: none; }   /* en åben menu har pladsen */
+@media (max-width: 700px) { .ws:has(.pe-props .pe-panel:not(.vt-tegn)) .pe-naeste { display: none; } }   /* på telefon har et åbent panel pladsen (:has må ikke stå inde i :has) */
 .ws .pe-svg[data-tool="pen"] ~ .pe-touch { cursor: crosshair; }
 @media (max-width: 700px) {
   .pe-naeste { bottom: 84px; left: 72px; right: 76px; max-width: none; }   /* mellem 3D-knappen og ＋ */

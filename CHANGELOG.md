@@ -1,6 +1,6 @@
 # Changelog
 
-## App v492 – Ryddet op på telefonen
+## App v493 – Ryddet op på telefonen
 - **Kun din konto bestemmer, hvem du er:** brugervælgeren er væk fra Samtaler. En gammel lokal profil kan ikke længere slå deling mellem dine enheder fra. Andre brugere styrer du under Mere → Brugere.
 - **Bordet:** forslagene ligger pænt under hinanden og ryger ikke ind under knapperne.
 - **Lærred:** en gemt video spiller igen, når du åbner siden. Rigtige ikoner i stedet for emojis.
@@ -8,12 +8,20 @@
 - **Intelligence Center:** skriv, vælg hvor der søges, og tryk Undersøg. Resten ligger under Flere valg. Din tekst forsvinder ikke længere, når du skifter kilde.
 - **Samtaler:** uddraget viser ikke længere "[kode]".
 
-## App v491 – Beskeder man kan læse, og en ny side til opgaver
+
+## App v492 – Beskeder man kan læse, og en ny side til opgaver
 - **Notifikationer på dansk:** ingen koder, værktøjsnavne eller stjerner. Beskeden begynder med det vigtigste og siger, hvilken agent der venter på dig.
 - **Én besked i stedet for to:** når en agent venter på dit ja, får du kun beskeden om det.
 - **Tryk på beskeden** åbner den rigtige side, også når appen allerede er åben.
 - **Opgaver:** det, der venter på dit ja, står øverst med Godkend og Afvis. Ny opgave har hurtige valg til frist og prioritet, og felterne overlapper ikke længere på telefonen.
 - **Færre godkendelser:** agenterne gentager ikke længere deres svar på tavlen, hvor det i forvejen bliver lagt.
+
+## App v491 – Tegning: afstande til alting, låse der holder, og Jarvis går planen igennem
+- **Afstand og lås** (Plan → Mål): tryk på to ting – væg, dør, vindue, møbel, skel eller udhus – og se afstanden. Skriv et nyt mål, så flytter Jarvis den, der er lettest at flytte. Vælg selv kant eller midte, og hvem der flytter sig.
+- **Låse:** hold et mål fast, hold mindst så meget plads, hold to ting på linje, lige langt mellem flere, samme bredde – eller lad en ting blive stående. Flytter du den ene, følger den anden med. Kan det ikke lade sig gøre, sker der ikke noget, og Jarvis siger hvorfor.
+- **Afstande ved alt, du vælger:** et felt og en lås ud for hver nabo. For døre og vinduer måles der til den rigtige vægflade i rummet, ikke til enden af ydervæggen.
+- **Jarvis går planen igennem:** skæve vægge, smalle gange, døre der slår ind i noget, døre uden plads til karm, vinduer i forskellig højde eller næsten midt i. Se før og efter, fjern fluebenet ved det, du ikke vil have, og ret resten på én gang.
+- **Med ord:** "hvor langt er der fra sofaen til væggen mod syd", "sæt vinduet i stuen 90 cm fra væggen mod øst", "hold mindst 80 cm mellem spisebordet og væggen mod nord", "fordel vinduerne i stuen jævnt", "gå planen igennem".
 
 ## App v490 – Stabschefen (JARVIS 4.0)
 - **Lige nu:** ét bedste næste skridt med grunden, der passer til tiden før næste aftale. Skriv "jeg har 20 minutter". Start måler tiden, og næste gang ved Jarvis, hvor lang tid sådan en opgave tager. Om aftenen siger han, at det kan vente, når det kan det.
