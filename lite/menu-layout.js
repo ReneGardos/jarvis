@@ -2,6 +2,7 @@
 // egne genveje (side, link eller "spørg Jarvis …") og valg af knapper i bundlinjen. Standardmenuen læses fra index.html.
 import { $, $$, esc, save, state, toast } from "./core.js";
 import { webCard } from "./web-card.js";
+import { SAMLET, listUniverses } from "./univers.js";
 
 let DEFAULTS = null;            // [{cat, items:[{tool, html}]}] – læst én gang fra den oprindelige menu
 let editing = false;
@@ -17,6 +18,16 @@ export function readDefaults(sheet) {
     else if (cur) for (const b of el.querySelectorAll("button[data-tool]")) cur.items.push({ tool: b.dataset.tool, html: b.innerHTML });
   }
   return out;
+}
+
+/** Alle værktøjer i Mere som katalog til universerne: [{id, label, hint, cat, html}]. */
+export function catalogItems() {
+  if (!DEFAULTS) { const sh = typeof document !== "undefined" && document.getElementById("sheet"); if (sh) DEFAULTS = readDefaults(sh); }
+  return (DEFAULTS || []).flatMap((c) => c.items.map((i) => {
+    const hint = (/<small>(.*?)<\/small>/s.exec(i.html) || [])[1] || "";
+    const label = i.html.replace(/<small>.*?<\/small>/s, "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").trim();
+    return { id: i.tool, label, hint: hint.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&"), cat: c.cat, html: i.html };
+  }));
 }
 
 /** Brugerens indretning lagt ovenpå standarden. Ren funktion.
@@ -107,6 +118,7 @@ export function initMenu({ openTool, go, icon }) {
   if ([pinWebstudio(L()), pinTeknik(L()), pinLabs(L())].some(Boolean)) save("settings");
   renderSheet({ openTool, go, icon });
   renderDock({ icon });
+  if (!initMenu._u) { initMenu._u = true; document.addEventListener("jarvis-universer-changed", () => renderSheet({ openTool, go, icon })); }
 }
 
 function body() { return $("#sheet .sheet-panel"); }
@@ -120,9 +132,13 @@ export function renderSheet(deps) {
   const btn = (i) => i.custom
     ? `<button data-tool="${esc(i.tool)}" data-custom="1" draggable="${editing}"><span data-ic="${i.custom.kind === "url" ? "globe" : i.custom.kind === "ask" ? "chat" : "spark"}"></span>${esc(i.custom.label)}<small>${esc(i.custom.sub || { page: "Side", url: "Link", ask: "Spørg Jarvis", tool: "Værktøj" }[i.custom.kind])}</small>${editing ? `<span class="m-x" data-del="${esc(i.tool)}" role="button" aria-label="Slet ${esc(i.custom.label)}">✕</span>` : ""}</button>`
     : `<button data-tool="${esc(i.tool)}" draggable="${editing}">${i.html}${editing ? `<span class="m-x" data-hide="${esc(i.tool)}" role="button" aria-label="Skjul">✕</span>` : ""}</button>`;
+  // Universer øverst: Hjælp og tjek + Investering og alle beregnere bor nu i hver sit univers (knapperne findes stadig til søgning)
+  const unis = editing ? "" : `<div class="sheet-cat">Universer</div><div class="sheet-grid univ-cat" data-cat="Universer">${listUniverses(state.settings.universer || {}).map((u) =>
+    `<button data-tool="univ:${esc(u.id)}" style="--u:${esc(u.farve)}"><span class="univ-ic">${esc(u.ikon)}</span>${esc(u.navn)}<small>${esc(u.tekst)}</small></button>`).join("")}<button data-tool="univ:ny"><span class="univ-ic">＋</span>Nyt univers<small>Saml værktøjerne til et projekt</small></button></div>`;
+  const samlet = (c) => !editing && SAMLET.includes(c.cat) ? " sheet-samlet" : "";
   const html = `${editing ? "" : webCard()}<div class="menu-edit-bar"><button class="btn ${editing ? "" : "ghost"} sm" id="menuEdit" type="button">${editing ? "Færdig" : "Tilpas menu"}</button>
       ${editing ? `<button class="btn ghost sm" id="menuReset" type="button">Nulstil</button><span class="muted">Træk for at flytte · ✕ skjuler</span>` : ""}</div>
-    ${cats.map((c) => `<div class="sheet-cat">${esc(c.cat)}</div><div class="sheet-grid ${editing ? "editing" : ""}" data-cat="${esc(c.cat)}">${c.items.map(btn).join("")}</div>`).join("")}
+    ${unis}${cats.map((c) => `<div class="sheet-cat${samlet(c)}">${esc(c.cat)}${editing || samlet(c) || c.cat === "Mine genveje" ? "" : `<button class="cat-univ" type="button" data-univcat="${esc(c.cat)}" aria-label="Åbn ${esc(c.cat)} som univers" title="Åbn som univers"></button>`}</div><div class="sheet-grid ${editing ? "editing" : ""}${samlet(c)}" data-cat="${esc(c.cat)}">${c.items.map(btn).join("")}</div>`).join("")}
     ${editing ? hiddenHtml(lay) + newHtml() + dockHtml(lay) : ""}`;
   panel.insertAdjacentHTML("beforeend", html);
   deps.icon?.(panel);
@@ -146,7 +162,7 @@ function newHtml() {
 function dockHtml(lay) {
   const cur = lay.dock || DOCK_DEFAULT;
   return `<div class="menu-new card"><b>Bundlinjen</b><p class="muted" style="font-size:12px;margin:2px 0 6px">Vælg 3 knapper ud over mikrofonen og "Mere".</p>
-    <div class="row" style="gap:6px;flex-wrap:wrap">${Object.entries(DOCK_CHOICES).map(([k, [, l]]) => `<label class="chip-check"><input type="checkbox" data-dock="${k}" ${cur.includes(k) ? "checked" : ""}/> ${l}</label>`).join("")}</div></div>`;
+    <div class="row" style="gap:6px;flex-wrap:wrap">${[...Object.entries(DOCK_CHOICES).map(([k, [, l]]) => [k, l]), ...listUniverses(state.settings.universer || {}).map((u) => ["univ:" + u.id, `${u.ikon} ${u.navn}`])].map(([k, l]) => `<label class="chip-check"><input type="checkbox" data-dock="${esc(k)}" ${cur.includes(k) ? "checked" : ""}/> ${esc(l)}</label>`).join("")}</div></div>`;
 }
 
 function wire(deps) {
@@ -232,9 +248,12 @@ export function runCustom(id, { go, openTool }) {
 
 export function renderDock({ icon } = {}) {
   const nav = $("#tabs"); if (!nav) return;
-  const pick = (L().dock || DOCK_DEFAULT).filter((k) => DOCK_CHOICES[k]).slice(0, 3);
+  // universer kan ligge i docken ("univ:<id>" – se univers-ui.js)
+  const uni = (k) => String(k).startsWith("univ:") ? listUniverses(state.settings.universer || {}).find((u) => "univ:" + u.id === k) : null;
+  const pick = (L().dock || DOCK_DEFAULT).filter((k) => DOCK_CHOICES[k] || uni(k)).slice(0, 3);
   while (pick.length < 3) { const n = DOCK_DEFAULT.find((k) => !pick.includes(k)) || Object.keys(DOCK_CHOICES).find((k) => !pick.includes(k)); pick.push(n); }
-  const b = (k) => `<button data-tab="${k}"><span class="ic" data-ic="${DOCK_CHOICES[k][0]}"></span><label>${DOCK_CHOICES[k][1]}</label></button>`;
+  const b = (k) => { const u = uni(k); return u ? `<button data-tab="${esc(k)}" class="dock-univ"><span class="ic dock-uic">${esc(u.ikon)}</span><label>${esc(u.navn.split(/[ ,]/)[0])}</label></button>`
+    : `<button data-tab="${k}"><span class="ic" data-ic="${DOCK_CHOICES[k][0]}"></span><label>${DOCK_CHOICES[k][1]}</label></button>`; };
   nav.innerHTML = `${b(pick[0])}${b(pick[1])}<button class="fab" data-tab="voice" aria-label="Stemme"><span class="ic" data-ic="mic"></span></button>${b(pick[2])}<button data-tab="menu"><span class="ic" data-ic="more"></span><label>Mere</label></button>`;
   icon?.(nav);
 }
