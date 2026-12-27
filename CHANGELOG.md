@@ -19,6 +19,38 @@
 - **Kommentarer** på filer, tegninger og opgaver, så alle i projektet kan skrive om den samme ting.
 - **Telefon:** en linje øverst hopper direkte til indhold, opgaver, budget, samtaler og noter.
 
+## Universer, fortsat – Forretning (business developer), Jarvis løser selv, nyt design uden emojis
+- **Nyt design:** alle emojis er skiftet ud med Jarvis' egne streg-ikoner i universets farve, så det ser ens ud på alle enheder.
+  - Rolige glasfelter med tynde kanter og ikonet i en lille farvet firkant.
+  - Store felter har stort ikon og titel nederst, brede felter har ikonet til venstre.
+  - Jarvis' overblik viser farvede markører: rød for frister om under tre dage, gul for snart, grøn for færdigt.
+  - Nye ikonknapper til Chat, Dock, Indret, mikrofon og send.
+  - Når du laver et nyt univers, vælger du ikon fra en ikonvælger i stedet for at skrive en emoji.
+- **Forretning i Mere:** på telefon og iPad har Forretning sin egen del under Mere → Værktøjer: Business developer (hele universet), Byg en startup, Find idéer, Fortsæt projektet, Markedsanalyse, Konkurrenter, Budget og prognose, Hvad hvis, Krigsrum, Planlæg et forsøg, Strategi, Tjen mere og Mine projekter. Hver knap åbner universet med handlingen klar.
+- **Forretning – din business developer:** et nyt univers øverst, bygget på forretningsmotoren fra masterprompten "Ultimate Business Intelligence & Autonomous Venture Development Engine". Alt kører stadig i den almindelige chat.
+  - **Felter:** Byg en startup (ni trin), Find idéer med point, Fortsæt projektet, Markedsanalyse, Konkurrenter, Test en idé, Budget og prognose, Hvad hvis, Er firmaet rentabelt?, Planlæg et forsøg.
+  - **Laboratorier:** Krigsrum, Strategi, Tjen mere, Automatisering, Nyt produkt, Opkøb, Leverandører og Offentlige udbud.
+  - **Videre:** Forretningsplan, Mine projekter, Portefølje, Firma, SUCCESS MARKETING, Find kunder og Venter på dig.
+  - Hver handling åbner et lille felt med eksempler, og sætningen sendes, så forretningsmotoren genkender den.
+  - **Live-felter:** Forretningsprojekter (status, trin x/9 og kvalitetskontrol), Seneste idéer med point og Beslutninger, der venter.
+  - **Jarvis' overblik tænker selv over projekterne:** huller fra kvalitetskontrollen (fx ingen kilder eller ikke regnet på økonomien) står øverst med den handling, der lukker dem. Derefter næste trin og beslutninger, der venter.
+  - **Løs** sender problemet til den rette del af motoren: en beslutning går til krigsrummet, markedet til markedsanalysen, økonomi til budgettet og idéer til idélisten.
+- **Jarvis løser det selv:** tryk **Løs** eller skriv "løs: …" og beskriv opgaven, fx "Jeg skal bygge et anneks på 6 x 4 m med 35 graders tag og 12 cm betonplade".
+  - Jarvis forstår opgaven, vælger selv beregnerne og regner dem ét trin ad gangen med dine tal.
+  - Mangler der et tal, vælger han et fornuftigt standardvalg og skriver, hvad han har antaget.
+  - Han finder problemer i resultaterne og foreslår næste skridt og andre værktøjer.
+  - Bagefter kan du fastgøre alle beregnerne, samle dem til et overslag eller spørge Jarvis om resten.
+  - Uden AI bruger han tallene fra din tekst.
+  - Du kan også bede om det i chatten.
+- **Beregnerne arbejder sammen (fælles mål):** længde, bredde, højde, areal, hældning, lån og rente deles mellem beregnerne i et univers. Ret længden i Beton, så følger Tag og Gulv med og regner igen. U-værdien fra U-værdi-beregneren bliver brugt som "U efter" i Varmetab.
+- **Jarvis opdager problemer:** når et resultat ikke holder, fx en U-værdi over BR18-kravet eller for lidt dagslys, står det øverst i Jarvis' overblik med "lad Jarvis løse det".
+- **Find mens du skriver:** skriv i kommandolinjen, så lyser de felter op, der passer, og resten dæmpes. Står der præcis navnet på et værktøj, fx "Trappe", åbner Enter det.
+- **Tæt eller luftig:** under Indret kan du vælge en tæt visning med flere og mindre felter, fx 4 kolonner på telefonen og 8-10 på computeren.
+- **Universer på forsiden:** et nyt kort på Hjem viser dine universer med det vigtigste lige nu fra Jarvis' overblik. Ét tryk åbner universet.
+- **▦ Fri placering** (computer og iPad): under ✎ Indret kan felterne placeres præcis, hvor du vil på fladen, også med huller imellem, ligesom ikonerne på et skrivebord. Lægger du et felt oven på andre, rykker de ned. Pladserne huskes for hver skærmbredde.
+- **Egne farver:** vælg en farve til hvert univers, også de indbyggede.
+- **⇪ Del og ⇩ importér:** send et univers som fil til en anden, eller hent et ind under *Nyt univers*. Felter, noter og links kommer med, men ikke dine beregninger og din historik.
+
 ## App v480 – Universer: holografiske arbejdsflader til alt – Jura, tjek og penge, Beregnere, alle områder og dine egne
 - **Universer øverst i Mere:** Hjælp og tjek og Investering er samlet i *Jura, tjek og penge*, og alle beregnere i *Beregnere*. Hvert område i Mere har også **◎ Univers**, så det kan åbnes som en arbejdsflade.
 - **Beregnerne regner inde i universet:** tryk på en beregner med ⚡, så åbner den som et vindue på fladen. På computer og iPad kan vinduet trækkes rundt. 📌 Fastgør lægger beregneren fast på fladen, hvor den regner live. Resultaterne samles i feltet *Mine beregninger*, hvor du kan spørge Jarvis om dem.
