@@ -5,7 +5,7 @@ const T = (k, navn, min, max, std, x = {}) => ({ k, navn, min, max, std, ...x })
 import { siddemoebler, STOFFER } from "./siddemoebler.js";
 import { nordisk } from "./moebler-nordisk.js";
 import { flereMoebler } from "./moebler-flere.js";
-export const MATERIALER = { hvid: ["Hvid", 0xf3f3f0], eg: ["Eg", 0xb98f62], valnoed: ["Valnød", 0x6b4a32], sort: ["Sort", 0x2a2d31], graa: ["Grå", 0x9aa1a8], groen: ["Støvet grøn", 0x7d8f80], blaa: ["Mørkeblå", 0x33475b], staal: ["Stål", 0xb9bfc4], sten: ["Sten", 0x5a5e63], ask: ["Lys ask", 0xdcc39a], teak: ["Teak", 0x9a6236], roeget: ["Røget eg", 0x5a4130], sand: ["Sand", 0xd8ccb6], terrakotta: ["Terrakotta", 0xb9775a], okker: ["Okker", 0xc4923a], lyseblaa: ["Lyseblå", 0xa9c3d1], moerkegroen: ["Mørkegrøn", 0x3d5446], bordeaux: ["Bordeaux", 0x6b2f38], messing: ["Messing", 0xb08d4a] };
+export const MATERIALER = { hvid: ["Hvid", 0xf3f3f0], eg: ["Eg", 0xb98f62], valnoed: ["Valnød", 0x6b4a32], sort: ["Sort", 0x2a2d31], graa: ["Grå", 0x9aa1a8], groen: ["Støvet grøn", 0x7d8f80], blaa: ["Mørkeblå", 0x33475b], staal: ["Stål", 0xb9bfc4], sten: ["Sten", 0x5a5e63] };
 const PL = 18, K = (x, y, z, w, d, h, m = "krop", s = "") => ({ x, y, z, w, d, h, m, s });   // s: "laage" | "skuffe" | "plade" – tegnes på forsiden og i planen
 const fordel = (w, n) => Array.from({ length: n }, (_, i) => [-w / 2 + (w * (i + 0.5)) / n, w / n]);
 const korpus = (w, d, h, z0, ryg = true) => [K(-w / 2 + PL / 2, 0, z0, PL, d, h), K(w / 2 - PL / 2, 0, z0, PL, d, h), K(0, 0, z0, w, d, PL), K(0, 0, z0 + h - PL, w, d, PL), ...(ryg ? [K(0, -d / 2 + 5, z0, w, 10, h)] : [])];

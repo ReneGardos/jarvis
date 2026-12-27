@@ -25,11 +25,8 @@ export const GULVE = {
   beton:     { navn: "Poleret beton", art: "beton", b: 0, l: 0, farve: 0xa9abac, ord: /beton/ },
   linoleum:  { navn: "Linoleum, grågrøn", art: "plan", b: 0, l: 0, farve: 0x9aa79b, ord: /linoleum|vinyl/ },
   chevron:   { navn: "Franske sildeben, lys eg", art: "sildeben", b: 90, l: 600, farve: 0xdcc39d, ord: /franske? sildeben|chevron/ },
-  valnoed:   { navn: "Valnøddeplanker", art: "planke", b: 160, l: 1900, farve: 0x6f4b33, ord: /valnødde?(?:planker|gulv|parket)?/ },
   hvidmalet: { navn: "Hvidmalede brædder", art: "planke", b: 120, l: 3600, farve: 0xf1efe9, ord: /hvidmalede? (?:gulv|brædder|planker)/ },
   tegl:      { navn: "Gule tegl i forbandt", art: "klinke", b: 108, l: 228, farve: 0xc9a56b, fuge: 0xb7a58c, forbandt: true, ord: /tegl(?:gulv|sten)|murstensgulv/ },
-  marmor:    { navn: "Marmor 60 × 60, hvid", art: "klinke", b: 600, l: 600, farve: 0xe9e7e2, fuge: 0xc9c6c0, ord: /marmor/ },
-  skifer:    { navn: "Skifer 30 × 60, sort", art: "klinke", b: 300, l: 600, farve: 0x3a3e43, fuge: 0x24272b, ord: /skifer/ },
   taeppe:    { navn: "Tæppe, uld", art: "plan", b: 0, l: 0, farve: 0xb9b2a6, ru: 1, ord: /væg.til.væg|gulvtæppe|tæppe på gulv/ },
 };
 
@@ -49,17 +46,6 @@ export const VAEGGE = {
   flise3060: { navn: "Fliser 30 × 60, sand", art: "flise", b: 600, h: 300, farve: 0xdccfb9, fuge: 0xa99e8c, ord: /sandfarvede fliser|beige fliser/ },
   flise_groen:{ navn: "Fliser 10 × 10, flaskegrøn", art: "flise", b: 100, h: 100, farve: 0x4f7663, fuge: 0xd8d8d2, blank: true, ord: /grønne fliser|flaskegrøn/ },
   mikrocement:{ navn: "Mikrocement, grå", art: "maling", farve: 0xa6a5a1, ord: /mikrocement|betonlook/ },
-  okker:     { navn: "Okker", art: "maling", farve: 0xc9a051, ord: /okker|karry/ },
-  salvie:    { navn: "Lys salvie", art: "maling", farve: 0xc3ccb8, ord: /salvie/ },
-  skovgroen: { navn: "Dyb skovgrøn", art: "maling", farve: 0x3f5548, ord: /skovgrøn|mørkegrøn|flaskegrønne vægge/ },
-  bordeaux:  { navn: "Bordeaux", art: "maling", farve: 0x6d3239, ord: /bordeaux|vinrød/ },
-  himmel:    { navn: "Lyseblå", art: "maling", farve: 0xc7d8e2, ord: /lyseblå|himmelblå/ },
-  sortm:     { navn: "Sort", art: "maling", farve: 0x2a2c2f, ord: /sorte? vægge/ },
-  flise_sort:{ navn: "Fliser 10 × 20, sorte", art: "flise", b: 200, h: 100, farve: 0x2e3135, fuge: 0x6b6f73, forbandt: true, blank: true, ord: /sorte fliser/ },
-  flise_blaa:{ navn: "Fliser 10 × 10, blå", art: "flise", b: 100, h: 100, farve: 0x4b6f8f, fuge: 0xd8d8d2, blank: true, ord: /blå fliser/ },
-  flise_rosa:{ navn: "Fliser 10 × 10, rosa", art: "flise", b: 100, h: 100, farve: 0xd9b3a8, fuge: 0xe9e4dc, blank: true, ord: /rosa fliser/ },
-  panelhvid: { navn: "Hvidt brædderpanel", art: "lamel", b: 95, farve: 0xf1efe9, ord: /brædde(?:r)?panel|hvidt panel|brystpanel/ },
-  panelvalnoed:{ navn: "Valnøddelameller", art: "lamel", b: 40, farve: 0x6b4a32, ord: /valnøddelameller|mørke lameller/ },
   panel:     { navn: "Egelameller", art: "lamel", b: 40, farve: 0xb98f62, ord: /lameller|træpanel|akustikpanel/ },
 };
 
@@ -89,18 +75,6 @@ export const STILE = {
   retro:   { navn: "Dansk 60'er", tekst: "Teaktoner, sildeben, okker og mosgrøn med hvide vægge. Som arkitekternes egne huse.", tags: ["nordisk"],
     gulv: { bo: "sildeben", vaad: "klinke3060", brygg: "klinke3060", gang: "sildeben", ude: "klinke_sand", tek: "beton" }, vaeg: { bo: "hvid", vaad: "flise_groen", brygg: "hvid", gang: "hvid", ude: "hvid", tek: "hvid" }, loft: { bo: "fyr", gang: "fyr" },
     pal: { trae: 0x9a6236, stof: 0x7c7f4e, stof2: 0x91945f, front: 0x9a6236, plade: 0xf1f1ee, metal: 0x2b2a27, tekstil: 0xe9dfc8, taeppe: 0xb98a3c } },
-  industri: { navn: "Industriel", tekst: "Poleret beton, sort stål, cognacfarvet læder og rå træ.",
-    gulv: { bo: "beton", vaad: "klinke_sort", brygg: "beton", gang: "beton", ude: "klinke_sort", tek: "beton" }, vaeg: { bo: "graa", vaad: "flise_sort", brygg: "graa", gang: "graa", ude: "graa", tek: "hvid" }, loft: { bo: "bjaelker" },
-    pal: { trae: 0x8a6440, stof: 0x8a5a3a, stof2: 0x9c6b48, front: 0x2f3338, plade: 0x55595e, metal: 0x17191c, tekstil: 0xcfc8ba, taeppe: 0x77736c } },
-  landlig: { navn: "Landlig", tekst: "Hvidmalede brædder, brædderpanel, salviegrøn og hør. Hyggeligt og robust.",
-    gulv: { bo: "hvidmalet", vaad: "tern", brygg: "tegl", gang: "tegl", ude: "tegl", tek: "beton" }, vaeg: { bo: "varmhvid", vaad: "panelhvid", brygg: "panelhvid", gang: "salvie", ude: "varmhvid", tek: "hvid" }, loft: { bo: "bjaelker", gang: "braedder" },
-    pal: { trae: 0xb98f62, stof: 0x9aa890, stof2: 0xb0bca6, front: 0xe9e6da, plade: 0x9a7048, metal: 0x6d675c, tekstil: 0xf1ebdd, taeppe: 0xcdbf9f } },
-  hotel:   { navn: "Hotel", tekst: "Franske sildeben, skovgrøn velour, marmor, valnød og messing.",
-    gulv: { bo: "chevron", vaad: "marmor", brygg: "marmor", gang: "marmor", ude: "klinke_sand", tek: "beton" }, vaeg: { bo: "varmhvid", vaad: "flise_hvid", brygg: "varmhvid", gang: "skovgroen", ude: "varmhvid", tek: "hvid" },
-    pal: { trae: 0x6b4a32, stof: 0x3f5548, stof2: 0x55705f, front: 0x3f5548, plade: 0xeceae5, metal: 0xb08d4a, tekstil: 0xeae2d2, taeppe: 0xbfb39c } },
-  farver:  { navn: "Farverig", tekst: "Lys eg med okker, rosa og blå. Til dem, der er trætte af hvidt.",
-    gulv: { bo: "eg_lys", vaad: "terrazzo", brygg: "terrazzo", gang: "terrazzo", ude: "klinke_sand", tek: "beton" }, vaeg: { bo: "himmel", vaad: "flise_rosa", brygg: "okker", gang: "okker", ude: "varmhvid", tek: "hvid" },
-    pal: { trae: 0xd2ad78, stof: 0xc4923a, stof2: 0xd6ac62, front: 0x7fa0b5, plade: 0xf1efea, metal: 0x2b2a27, tekstil: 0xe9b9ab, taeppe: 0xd98f6a } },
 };
 export const STD_STIL = "dansk";
 
@@ -362,7 +336,7 @@ export function roomsInText(text, names) {
  */
 export function finishOps(text, m) {
   const t = lc(text), names = roomsOf(m).map((r) => r.name), ops = [];
-  const stil = /japandi|japansk/.test(t) ? "japandi" : /industri(?:el|elt|stil)|loftstil|råt look/.test(t) ? "industri" : /landlig|landstil|bondehus|country/.test(t) ? "landlig" : /hotel(?:stil|agtig|let)?/.test(t) ? "hotel" : /farverig|farveglad/.test(t) ? "farver" : /sommerhusstil|nordisk sommerhus|kyststil|strandhus/.test(t) ? "kyst" : /retro|60.?er|tres(?:ser|er)/.test(t) ? "retro" : /nordisk.{0,14}(?:træ|trold)|(?:trold ?t[eæ]?[kg]t?|træ).{0,24}(?:nordisk|stil|design)|nordisk (?:stil|design)/.test(t) ? "trae" : /dansk design|dansk stil|skandinavisk/.test(t) ? "dansk" : /nordisk|lys stil|lyst og/.test(t) ? "lys" : /mørk (og|stil)|moderne og mørk|mørkt og/.test(t) ? "moerk" : /klassisk/.test(t) ? "klassisk" : null;
+  const stil = /japandi|japansk/.test(t) ? "japandi" : /sommerhusstil|nordisk sommerhus|kyststil|strandhus/.test(t) ? "kyst" : /retro|60.?er|tres(?:ser|er)/.test(t) ? "retro" : /nordisk.{0,14}(?:træ|trold)|(?:trold ?t[eæ]?[kg]t?|træ).{0,24}(?:nordisk|stil|design)|nordisk (?:stil|design)/.test(t) ? "trae" : /dansk design|dansk stil|skandinavisk/.test(t) ? "dansk" : /nordisk|lys stil|lyst og/.test(t) ? "lys" : /mørk (og|stil)|moderne og mørk|mørkt og/.test(t) ? "moerk" : /klassisk/.test(t) ? "klassisk" : null;
   const rum = roomsInText(t, names), where = rum.length ? rum : ["*"];
   const vilIndret = /indret|møbl[eé]r|sæt møbler/.test(t);
   if (stil) ops.push({ op: "stil", stil });
