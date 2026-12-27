@@ -20,6 +20,7 @@ export const FELT = {
   marketing_fast_md: { navn: "Fast markedsføring", enhed: "kr/md.", std: 5000, max: 1e9 },
   loen_md: { navn: "Løn", enhed: "kr/md.", std: 0, max: 1e10 },
   faste_md: { navn: "Faste omkostninger", enhed: "kr/md.", std: 6000, max: 1e10 },
+  momsfri_pct: { navn: "Faste omkostninger uden moms", enhed: "% af de faste", std: 0, max: 100, pct: true },
   startinvestering: { navn: "Startinvestering", enhed: "kr", std: 50000, max: 1e11 },
   egenkapital: { navn: "Egne penge", enhed: "kr", std: 100000, max: 1e11 },
   laan: { navn: "Lån", enhed: "kr", std: 0, max: 1e11 },
@@ -27,6 +28,8 @@ export const FELT = {
   loebetid_md: { navn: "Lånets løbetid", enhed: "md.", std: 60, max: 480, min: 1 },
   skat_pct: { navn: "Selskabsskat", enhed: "%", std: SKAT.pct, max: 80, pct: true },
   afskriv_aar: { navn: "Afskrivning af startinvestering", enhed: "år", std: 0, max: 50 },
+  moms_pct: { navn: "Moms i kassen", enhed: "%", std: 0, max: 50, pct: true },
+  moms_periode_md: { navn: "Momsperiode", enhed: "md.", std: 3, max: 6, min: 1 },
   debitor_dage: { navn: "Kundernes betalingsfrist", enhed: "dage", std: 0, max: 365 },
   lager_dage: { navn: "Dage på lager", enhed: "dage", std: 0, max: 720 },
   kreditor_dage: { navn: "Frist hos leverandører", enhed: "dage", std: 0, max: 365 },
@@ -55,9 +58,10 @@ const produkt = (p) => ({ navn: String(p.navn || "Nyt produkt").slice(0, 80), pr
 /** Kendte felter med fornuftige grænser. nul: felter, der ikke er oplyst, bliver 0 i stedet for standardtal (når brugeren selv giver tallene). */
 export function rens(a = {}, { nul = false } = {}) {
   const ud = { model: /^(eng|salg|one)/i.test(a.model || "") ? "engangs" : "abonnement" };
+  ud.laantype = /annu/i.test(a.laantype || "") ? "annuitet" : "serie";
   for (const k of FELTER) {
     const v = a[k] === "" || a[k] == null ? null : laesTal(a[k]);
-    ud[k] = klem(k, v ?? (nul && !["loebetid_md", "skat_pct", "max_nye_kunder_md"].includes(k) ? 0 : nul && k === "max_nye_kunder_md" ? FELT[k].max : FELT[k].std));
+    ud[k] = klem(k, v ?? (nul && !["loebetid_md", "skat_pct", "moms_periode_md", "max_nye_kunder_md"].includes(k) ? 0 : nul && k === "max_nye_kunder_md" ? FELT[k].max : FELT[k].std));
   }
   ud.loen_efter_md = (Array.isArray(a.loen_efter_md) ? a.loen_efter_md : []).filter((x) => x && typeof x === "object").slice(0, 12).map((x) => ({ maaned: Math.max(1, r0(laesTal(x.maaned) || 1)), beloeb: Math.max(0, laesTal(x.beloeb) || 0) }));
   ud.produkter = (Array.isArray(a.produkter) ? a.produkter : []).filter((x) => x && typeof x === "object").slice(0, 8).map(produkt);
@@ -68,7 +72,9 @@ export function rens(a = {}, { nul = false } = {}) {
 export function regn(antagelser, { maaneder = 36 } = {}) {
   const a = rens(antagelser), n = Math.max(1, Math.min(120, r0(maaneder))), abo = a.model === "abonnement", rk = [];
   let kunder = a.start_kunder, kasse = a.egenkapital + a.laan - a.startinvestering, rest = a.laan, akk = 0, top = 0, nwcFoer = 0, fri = -a.startinvestering, tilbage = null, lav = kasse, lavMd = 0;
-  const pk = a.produkter.map(() => 0);
+  const pk = a.produkter.map(() => 0), rmd = a.rente_pct / 1200, annu = rmd ? a.laan * rmd / (1 - (1 + rmd) ** -a.loebetid_md) : a.laan / a.loebetid_md;
+  // Moms flytter kun penge i kassen: den lægges på salg og køb (ikke løn) og betales to måneder efter perioden. Købsmoms af startinvesteringen kommer retur dér.
+  const mp = a.moms_pct / 100, per = Math.max(1, r0(a.moms_periode_md)), forfald = new Map(); let skyldig = -a.startinvestering * mp; kasse -= a.startinvestering * mp; fri -= a.startinvestering * mp; lav = kasse;
   for (let m = 1; m <= n; m++) {
     const aar = Math.floor((m - 1) / 12), fp = (1 + a.prisstigning_pct_aar / 100) ** aar, fl = (1 + a.loenstigning_pct_aar / 100) ** aar, fo = (1 + a.omkostningsstigning_pct_aar / 100) ** aar;
     const nye = Math.min(a.nye_kunder_md * (1 + a.vaekst_pct_md / 100) ** (m - 1), a.max_nye_kunder_md);
@@ -76,14 +82,15 @@ export function regn(antagelser, { maaneder = 36 } = {}) {
     let oms = kunder * a.pris * fp, vare = oms * a.vareforbrug_pct / 100, inv = 0; const abOms = abo ? oms : 0; let gentag = abOms;
     a.produkter.forEach((p, i) => { if (m < p.start_md) return; if (m === p.start_md) inv += p.investering; pk[i] = p.abonnement ? pk[i] * (1 - p.churn_pct / 100) + p.nye_md : p.nye_md; const o = pk[i] * p.pris * fp; oms += o; vare += o * p.variabel_pct / 100; if (p.abonnement) gentag += o; });
     const db = oms - vare, marketing = (nye * a.cac + a.marketing_fast_md) * fo, loen = (a.loen_md + a.loen_efter_md.reduce((s, x) => s + (m >= x.maaned ? x.beloeb : 0), 0)) * fl, faste = a.faste_md * fo;
-    const ebitda = db - marketing - loen - faste, afskr = a.afskriv_aar > 0 && m <= a.afskriv_aar * 12 ? a.startinvestering / (a.afskriv_aar * 12) : 0, rente = rest * a.rente_pct / 1200, afdrag = Math.min(rest, a.laan / a.loebetid_md);
+    const ebitda = db - marketing - loen - faste, afskr = a.afskriv_aar > 0 && m <= a.afskriv_aar * 12 ? a.startinvestering / (a.afskriv_aar * 12) : 0, rente = rest * a.rente_pct / 1200, afdrag = Math.min(rest, a.laantype === "annuitet" ? annu - rente : a.laan / a.loebetid_md);
     rest -= afdrag; akk += ebitda - afskr - rente;
     const skat = Math.max(0, akk - Math.max(top, 0)) * a.skat_pct / 100; top = Math.max(top, akk);        // underskud trækkes fra, før der betales skat; samme krone beskattes kun én gang
     const nwc = (oms * a.debitor_dage + vare * a.lager_dage - vare * a.kreditor_dage) / 30, dN = nwc - nwcFoer; nwcFoer = nwc;
-    kasse += ebitda - skat - rente - afdrag - dN - inv; fri += ebitda - skat - dN - inv;
+    const momsNu = (oms - vare - marketing - faste * (1 - a.momsfri_pct / 100) - inv) * mp; skyldig += momsNu; if (m % per === 0) { forfald.set(m + 2, skyldig); skyldig = 0; } const momsKasse = momsNu - (forfald.get(m) || 0);
+    kasse += ebitda - skat - rente - afdrag - dN - inv + momsKasse; fri += ebitda - skat - dN - inv + momsKasse;
     if (tilbage === null && fri >= 0) tilbage = m; if (tilbage !== null && fri < 0) tilbage = null;
     if (kasse < lav) { lav = kasse; lavMd = m; }
-    rk.push({ maaned: m, nye, kunder, omsaetning: oms, gentagen: gentag, vareforbrug: vare, daekningsbidrag: db, marketing, loen, faste, ebitda, afskrivning: afskr, renter: rente, skat, resultat: ebitda - afskr - rente - skat, afdrag, arbejdskapital: dN, investering: inv, likviditet: kasse });
+    rk.push({ maaned: m, nye, kunder, omsaetning: oms, gentagen: gentag, vareforbrug: vare, daekningsbidrag: db, marketing, loen, faste, ebitda, afskrivning: afskr, renter: rente, skat, resultat: ebitda - afskr - rente - skat, afdrag, arbejdskapital: dN, investering: inv, moms: momsKasse, likviditet: kasse });
   }
   const sum = (k, f = 0, t = n) => rk.slice(f, t).reduce((s, x) => s + x[k], 0), gm = 1 - a.vareforbrug_pct / 100, bidrag = a.pris * gm, faste = a.loen_md + a.faste_md + a.marketing_fast_md;
   const ltv = abo && a.churn_pct_md > 0 ? bidrag / (a.churn_pct_md / 100) : abo ? null : bidrag, be = rk.find((x) => x.ebitda > 0)?.maaned ?? null;
@@ -102,7 +109,7 @@ export function regn(antagelser, { maaneder = 36 } = {}) {
 export function stempel({ maaneder = 36, scenarie = "forventet", kilder = {}, nu = Date.now(), antagelser = {} } = {}) {
   const sat = FELTER.filter((k) => !kilder[k] || ["standard", "skoen", "nul"].includes(kilder[k].slags)), kendt = FELTER.filter((k) => kilder[k] && ["bruger", "kilde", "forsoeg"].includes(kilder[k].slags));
   return { valuta: VALUTA, periode: `${maaneder} måneder fra start`, maaneder, scenarie, tid: new Date(nu).toISOString(), kendt: kendt.length, skoen: sat.length,
-    metode: "Månedsmodel ekskl. moms: kunder × pris − direkte omkostninger − markedsføring − løn − faste omkostninger. Skat beregnes af overskud efter tidligere underskud, afskrivning og renter. Lånet afdrages med lige store beløb.",
+    metode: `Månedsmodel ekskl. moms: kunder × pris − direkte omkostninger − markedsføring − løn − faste omkostninger. Skat beregnes af overskud efter tidligere underskud, afskrivning og renter. ${antagelser.laantype === "annuitet" ? "Lånet er et annuitetslån med fast ydelse." : "Lånet afdrages med lige store beløb."} ${antagelser.moms_pct ? `Moms på ${String(antagelser.moms_pct).replace(".", ",")} % er med i kassen og betales to måneder efter hver periode på ${antagelser.moms_periode_md} måneder; tjek dine egne frister hos Skattestyrelsen.` : "Moms er ikke med i kassen."}`,
     skat: `${String(antagelser.skat_pct ?? SKAT.pct).replace(".", ",")} % (antagelse, ikke en påstand om gældende lov)`,
     usikkerhed: kendt.length >= 8 ? "middel" : "høj" };
 }
@@ -137,6 +144,7 @@ export function risiko(antagelser, { maaneder = 36, antal = 400, fro = 7 } = {})
 
 // ---------------- "Hvad hvis" med almindelige ord ----------------
 const ORD = [
+  ["momsfri_pct", /momsfri\w*/i],
   ["prisstigning_pct_aar", /prisstigning(?:en)? (?:om året|pr\.? år|årligt)|inflation/i],
   ["loenstigning_pct_aar", /lønstigning(?:en)?/i],
   ["cac", /\bcac\b|anskaffelsespris|pris(?:en)? (?:for at få|pr\.? ny) (?:en )?(?:ny )?kunde|(?:koster|kost) (?:\S+ ){0,4}at få en (?:ny )?kunde|acquisition cost/i],
@@ -157,11 +165,20 @@ const ORD = [
   ["faste_md", /faste (?:omkostninger|udgifter)|fixed costs?|husleje\w*/i],
   ["egenkapital", /egenkapital\w*|start ?budget\w*|budget(?:tet)?(?![\p{L}])|start ?kapital\w*|egne penge|startup budget|kapital(?:en)?(?![\p{L}])/iu],
   ["startinvestering", /start ?investering\w*|investering(?:en)?(?![\p{L}])|opstartsomkostning\w*|initial investment/iu],
+  ["moms_periode_md", /momsperiode\w*/i],
   ["pris", /pris(?:en|er|erne)?(?![\p{L}])|prices?|timepris\w*|abonnement(?:et)?(?: til| koster)/iu],
 ];
 const TAL = "(-?\\d[\\d.,]*(?:\\s\\d{3})*\\s*(?:mio\\.?|mia\\.?|k(?![\\p{L}])|tusind)?)", OP = /stig|hæv|øg|op(?![\p{L}])|mere|højere|flere|vokse|increas|rais|higher/iu, NED = /fald|sænk|ned(?![\p{L}])|mindre|lavere|færre|reducer|billigere|decreas|lower|drop/iu;
 /** Perioden i måneder ("over 36 måneder", "3 år", "60 months"), ellers null. */
 export function periode(t) { const m = String(t).match(/(?:over|for|i|næste|på)?\s*(\d{1,3})\s*(måned\w*|md\.?|months?|år(?![\p{L}])|years?)/iu); if (!m) return null; const n = /^(å|y)/i.test(m[2]) ? +m[1] * 12 : +m[1]; return n >= 6 && n <= 120 ? n : null; }
+const VAL = { EUR: "€|euro(?:s)?|eur", USD: "\\$|dollars?|usd", GBP: "£|pund|gbp", SEK: "svenske? kr(?:oner)?\\.?|sek", NOK: "norske? kr(?:oner)?\\.?|nok" };
+/** Beløb i fremmed valuta: hvilke valutaer nævnes, og teksten regnet om til kroner. kurs(v) = kroner pr. enhed. Ukendt kurs → null. */
+export const valutaer = (t) => Object.keys(VAL).filter((v) => new RegExp(`(?:\\d\\s*(?:${VAL[v]})(?![\\p{L}])|(?:${VAL[v]})\\s*\\d)`, "iu").test(t));
+export function tilKroner(tekst, kurs) {
+  let t = String(tekst), linjer = [];
+  for (const v of valutaer(t)) { const k = kurs(v); if (!(k > 0)) return null; const om = (hel, n) => { const x = laesTal(n); if (x == null) return hel; const kr = Math.round(x * k * 100) / 100; linjer.push(`${talTekst(x)} ${v} = ${talTekst(kr)} kr (kurs ${talTekst(k)})`); return `${String(kr).replace(".", ",")} kr`; }; t = t.replace(new RegExp(`(\\d[\\d.,]*)\\s*(?:${VAL[v]})(?![\\p{L}])`, "giu"), om).replace(new RegExp(`(?:${VAL[v]})\\s*(\\d[\\d.,]*\\d|\\d)`, "giu"), om); }
+  return { tekst: t, linjer };
+}
 /** Læs ændringer i en sætning. → { patch, linjer: [tekst], maaneder, antaget: [tekst] }. Forstår den intet, er patch tom. */
 export function aendringer(tekst, nu = {}) {
   const a = rens(nu), patch = {}, linjer = [], antaget = [], t = String(tekst || "");
@@ -185,6 +202,8 @@ export function aendringer(tekst, nu = {}) {
     patch[k] = ny; if (x === null && f.pct && pct && /\bmed\b/i.test(ren) && (op || ned)) antaget.push(`${f.navn}: “med ${pct[1].trim()} %” er læst som procentpoint.`);
     linjer.push(`${f.navn}: ${talTekst(gl)} → ${talTekst(ny)} ${f.enhed}`);
   }
+  if (/annuitet/i.test(t)) { patch.laantype = "annuitet"; linjer.push("Lånet: annuitet med fast ydelse"); } else if (/serielån|lige store afdrag/i.test(t)) { patch.laantype = "serie"; linjer.push("Lånet: lige store afdrag"); }
+  { const m = t.match(/(\d+(?:[.,]\d+)?)\s*%\s*moms(?![\p{L}])/iu); if (m || /(?:med|regn|medregn|tag|with)\b.{0,12}(?<!inkl\. )(?<!ekskl\. )(?:moms|vat)(?![\p{L}])/iu.test(t)) { patch.moms_pct = m ? laesTal(m[1]) : 25; linjer.push(`Moms i kassen: ${talTekst(patch.moms_pct)} %`); } else if (/uden moms i kassen|fjern momsen/i.test(t)) { patch.moms_pct = 0; linjer.push("Moms i kassen: slået fra"); } }
   if (/engangssalg|one.?time/i.test(t)) patch.model = "engangs"; else if (/abonnement(?:smodel)?(?: i stedet)|subscription model/i.test(t)) patch.model = "abonnement";
   return { patch, linjer, maaneder, antaget };
 }
@@ -203,6 +222,14 @@ export function vaerdi(t = {}) {
 export function autoRoi(t = {}) {
   const v = (k, d = 0) => laesTal(t[k]) ?? d, timer = v("timer_uge") * 46 * Math.min(1, v("andel_pct", 60) / 100), spar = timer * v("timeloen", 250), drift = v("drift_md") * 12, pris = v("pris"), netto = spar - drift;
   return { timer_aar: r0(timer), besparelse_aar: r0(spar), drift_aar: r0(drift), netto_aar: r0(netto), tilbagebetalt_md: netto > 0 ? r1(pris / (netto / 12)) : null, netto_3aar: r0(netto * 3 - pris), pris: r0(pris), andel_pct: v("andel_pct", 60), timeloen: v("timeloen", 250) };
+}
+/** Kiloprisen for hvert materiale læst ud af teksten: "stål 25 kr/kg og aluminium 60 kr pr. kg". Én pris uden navn gælder alt. */
+export function kiloPriser(t) { return [...String(t).matchAll(/([\p{L}]{3,})?\s*(?:er|til|på|koster|:|=)?\s*(\d[\d.,]*)\s*(?:kr\.?|kroner)?\s*(?:\/|pr\.?\s*|per\s*|i )(?:kg|kilo(?:et)?)(?![\p{L}])/giu)].map((m) => ({ ord: /^(?:til|koster|med|pris|kiloprisen|prisen|og)$/i.test(m[1] || "") ? "" : (m[1] || "").toLowerCase(), pris: laesTal(m[2]) })).filter((x) => x.pris > 0); }
+/** Styklisten fra Jarvis Labs → materialer efter vægt og en liste over det, der skal købes. Priser gættes aldrig: det, der mangler, står i mangler. */
+export function fraStykliste(liste, priser = [], { koeb = null, spild_pct = 10 } = {}) {
+  const m = new Map(), indkoeb = [], mangler = []; for (const r of liste) { if (r.slags !== "Fremstilles") { indkoeb.push({ navn: r.navn, antal: r.antal }); continue; } const x = m.get(r.mat) || { mat: r.mat, kg: 0, uden: 0 }; if (r.samlet == null) x.uden += r.antal; else x.kg += r.samlet; m.set(r.mat, x); }
+  const en = priser.length === 1 && !priser[0].ord ? priser[0].pris : null, mat = [...m.values()].map((x) => { const p = priser.find((q) => q.ord && (x.mat.toLowerCase().includes(q.ord) || (q.ord === "stål" && /^s\d{3}|stål|c45|42crmo/i.test(x.mat)) || (/^alu/.test(q.ord) && /alu|en aw/i.test(x.mat))))?.pris ?? en, kg = x.kg * (1 + spild_pct / 100); if (p == null) mangler.push(`kiloprisen på ${x.mat}`); if (x.uden) mangler.push(`vægten på ${x.uden} dele i ${x.mat}`); return { mat: x.mat, kg: Math.round(kg * 1000) / 1000, pris: p, beloeb: p == null ? null : kg * p }; });
+  if (indkoeb.length && koeb == null) mangler.push(`prisen på ${indkoeb.reduce((s, x) => s + x.antal, 0)} indkøbte dele`); return { mat, indkoeb, mangler, spild_pct, koeb, materialer: mat.reduce((s, x) => s + (x.beloeb || 0), 0) + (koeb || 0) };
 }
 /** Et fysisk produkts økonomi pr. stk. og break-even i antal. */
 export function produktkalkule(t = {}) {
@@ -228,7 +255,7 @@ export function regneark(navn, antagelser, kilder = {}, { maaneder = 36 } = {}) 
   return [
     { navn: "Antagelser", bredder: [40, 16, 16, 24, 60], frys: 3, rows: [T(navn), [], h("Antagelse", "Værdi", "Enhed", "Grundlag", "Kilde"), ...FELTER.map((k) => [FELT[k].navn, R.antagelser[k], FELT[k].enhed, K[kilder[k]?.slags] || K.standard, kilder[k]?.url || kilder[k]?.note || ""]), [], ["Metode", S.metode], ["Skat", S.skat], ["Regnet", S.tid], ["Valuta", S.valuta]] },
     { navn: "Pr. år", bredder: [8, 16, 18, 16, 14, 18, 14, 16], frys: 1, rows: [h("År", "Omsætning", "Dækningsbidrag", "EBITDA", "Skat", "Efter skat", "Kunder", "Likviditet"), ...R.resume.aar.map((y) => [y.aar, kr(y.omsaetning), kr(y.daekningsbidrag), kr(y.ebitda), kr(y.skat), kr(y.resultat_efter_skat), y.kunder_ultimo, kr(y.likviditet)])] },
-    { navn: "Pr. måned", bredder: [8, ...Array(17).fill(14)], frys: 1, rows: [h("Måned", "Nye", "Kunder", "Omsætning", "Heraf gentagen", "Vareforbrug", "Dækningsbidrag", "Marketing", "Løn", "Faste", "EBITDA", "Afskrivning", "Renter", "Skat", "Resultat", "Afdrag", "Arbejdskapital", "Investering", "Likviditet"), ...R.maaneder.map((x) => Object.values(x))] },
+    { navn: "Pr. måned", bredder: [8, ...Array(18).fill(14)], frys: 1, rows: [h("Måned", "Nye", "Kunder", "Omsætning", "Heraf gentagen", "Vareforbrug", "Dækningsbidrag", "Marketing", "Løn", "Faste", "EBITDA", "Afskrivning", "Renter", "Skat", "Resultat", "Afdrag", "Arbejdskapital", "Investering", "Moms", "Likviditet"), ...R.maaneder.map((x) => Object.values(x))] },
     { navn: "Scenarier", bredder: [18, 18, 18, 16, 16], frys: 1, rows: [h("Scenarie", "Omsætning", "Resultat", "Break-even md.", "Kapitalbehov"), ...scenarier(R.antagelser, { maaneder }).map((s) => [s.navn, kr(s.omsaetning), kr(s.resultat), s.break_even_maaned ?? "ikke i perioden", kr(s.kapitalbehov)])] },
   ];
 }

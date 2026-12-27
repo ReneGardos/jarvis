@@ -80,7 +80,7 @@ export async function undersoeg(a, deps) {
     const j = await M.spoergJson(d, `Du er ${AGENTER[type === "leverandoerer" ? "indkoeb" : "marked"].navn}. Brug kun kilderne.`, `Undersøg: ${emne} (${type}), ${land(a)}.\n\n${M.VAERKTOEJ.kilder(c)}\n\nForm: {"kort":"2-3 sætninger","paastande":[{"tekst":"tal eller fakta","kilde":[1],"citat":"…"}],"konkurrenter":[{"navn":"${type === "leverandoerer" ? "leverandør" : "firma"}, der står i kilderne","pris":"som i kilden","styrker":"…","svagheder":"…"}],"segmenter":["kundegruppe"],"tendenser":["…"],"huller":["hul i markedet"],"mangler":["det, kilderne ikke svarer på"]}`, 2200);
     const fund = S.vurderAlle(j.paastande, c.kilder), l = (k) => M.rensSvar(j, { [k]: ["x"] })[k] || []; return { kort: tx(j.kort, 600), fund, konkurrenter: S.rensKonkurrenter(j.konkurrenter, c.kilder), segmenter: l("segmenter"), tendenser: l("tendenser"), huller: l("huller"), mangler: l("mangler"), bevis: S.bevisScore(fund) }; } }], ctx, d);
   if (r.trin.svar.status !== "klar") return { ok: false, text: `Undersøgelsen blev ikke færdig: ${foersteFejl({ trin: { x: r.trin.svar } })}.` };
-  const x = { id: uid(), slags: "research", type, emne: a.emne ? emne : p?.navn || emne, ...r.trin.svar.res, kilder: ctx.kilder, createdAt: Date.now() }; alle().unshift(x);
+  const x = { id: uid(), slags: "research", type, emne: a.emne ? emne : p?.navn || emne, interesse: type === "marked" ? await interesse(emne) : null, ...r.trin.svar.res, kilder: ctx.kilder, createdAt: Date.now() }; alle().unshift(x);
   if (p && !a.emne) { P.laegKilder(p, x.kilder); P.laegFund(p, P.flytNumre(x.fund, x.kilder, p.kilder)); laegKonk(p, P.flytNumre(x.konkurrenter, x.kilder, p.kilder)); P.notér(p, `Undersøgt: ${type}`); } gem();
   return { ok: true, lead: "", text: `${x.kort} ${x.konkurrenter.length ? `Fundet: ${x.konkurrenter.map((k) => `${k.navn}${k.pris ? ` (${k.pris})` : ""}`).join(", ")}.` : ""} Beviser: ${S.sikkerhed(x.bevis)}, ${x.kilder.length} kilder.`, html: H.researchHtml({ ...x, koersel: d.k }) };
 }
@@ -127,22 +127,23 @@ export async function startup(a, deps) {
 const EKS = "Skriv fx “regn på en virksomhed med pris 499 kr, 20 nye kunder om måneden, faste omkostninger 6.000 kr og løn 30.000 kr”.";
 export async function beregn(a, deps = {}) {
   if (a.firma) { const f = P.firmaTal(state, a.firma === true ? null : a.firma); if (!f || (!f.oms && !f.udg)) return { ok: false, text: `Der er ingen fakturaer eller udgifter i Firma for de seneste seks måneder, så jeg kan ikke se, om ${f?.navn || "firmaet"} tjener penge. Skriv tallene her, eller læg dem ind i Firma.` }; return { ok: true, lead: "", text: `${f.navn}, seks måneder: omsætning ${H.kr(f.oms)}, udgifter ${H.kr(f.udg)}, ${f.resultat >= 0 ? "overskud" : "underskud"} ${H.kr(Math.abs(f.resultat))}. Kun det, der står i Firma, er talt med.`, html: H.firmaHtml(f) }; }
-  const t = String(a.tekst || ""), md = R.PERIODER.includes(Number(a.maaneder)) ? Number(a.maaneder) : R.periode(t) || 36; let p = projekt(a.projekt || "");
+  const kv = await kroner(String(a.tekst || ""), deps); if (kv.fejl) return { ok: false, text: kv.fejl };
+  const t = kv.tekst, md = R.PERIODER.includes(Number(a.maaneder)) ? Number(a.maaneder) : R.periode(t) || 36; let p = projekt(a.projekt || "");
   const nul = R.rens({}, { nul: true }), l = R.aendringer(t, nul), egne = { ...l.patch, ...(a.antagelser && typeof a.antagelser === "object" ? Object.fromEntries(Object.entries(a.antagelser).filter(([k, v]) => v !== "" && v != null && (R.FELT[k] || ["model", "loen_efter_md", "produkter"].includes(k)))) : {}) };
   if (!Object.keys(egne).length) { if (!p?.antagelser) return { ok: false, text: `Jeg mangler tal at regne på. ${EKS}` }; aktiver(p); return { ok: true, lead: "", text: tekst(p, md), html: H.simHtml(p, md) }; }
   if (egne.pris == null && !p?.antagelser) return { ok: false, text: `Hvad skal kunden betale? ${EKS}` };
   if (!p || (p.antagelser && !a.projekt)) { p = P.nytProjekt({ navn: tx(a.navn, 80) || `Budget ${new Date().toLocaleDateString("da-DK")}`, ide: t }); alle().unshift(p); }
-  P.saetAntagelser(p, egne, { slags: "bruger", nul: true }); aktiver(p); gem(); void deps; return { ok: true, lead: "", text: tekst(p, md), html: H.simHtml(p, md) };
+  P.saetAntagelser(p, egne, { slags: "bruger", nul: true }); aktiver(p); gem(); return { ok: true, lead: kv.linjer.join(". "), text: `${kv.linjer.length ? `${kv.linjer.join(". ")}. ` : ""}${tekst(p, md)}`, html: H.simHtml(p, md) };
 }
 function tekst(p, md) { const r = R.regn(p.antagelser, { maaneder: md }).resume, s = R.stempel({ maaneder: md, kilder: p.grundlag, antagelser: p.antagelser }); return `${p.navn}, ${md} måneder ekskl. moms: omsætning ${H.kr(r.omsaetning)}, resultat efter skat ${H.kr(r.resultat)}, overskud fra ${r.break_even_maaned ? `måned ${r.break_even_maaned}` : "ingen måned i perioden"}, ${r.kapitalbehov ? `der mangler ${H.kr(r.kapitalbehov)}` : "pengene rækker"}. Usikkerhed: ${s.usikkerhed}. Regnet af kode.`; }
-export async function hvadHvis(a) {
-  const p = projekt(a.projekt || ""), t = String(a.tekst || ""); if (!p?.antagelser) return { ok: false, text: `Der er ikke noget budget at ændre endnu. ${EKS}` };
+export async function hvadHvis(a, deps = {}) {
+  const p = projekt(a.projekt || ""), kv = p?.antagelser ? await kroner(String(a.tekst || ""), deps) : { tekst: "", linjer: [] }; if (kv.fejl) return { ok: false, text: kv.fejl }; const t = kv.tekst; if (!p?.antagelser) return { ok: false, text: `Der er ikke noget budget at ændre endnu. ${EKS}` };
   if (/kvalitetskontrol/i.test(t)) return vis(p);
-  const l = R.aendringer(t, p.antagelser), patch = { ...l.patch, ...(a.aendringer && typeof a.aendringer === "object" ? Object.fromEntries(Object.entries(a.aendringer).filter(([k, v]) => (R.FELT[k] || k === "model") && v != null && v !== "")) : {}) }, md = [12, 36, 60].includes(Number(a.maaneder)) ? Number(a.maaneder) : l.maaneder || 36, linjer = [...l.linjer];
+  const l = R.aendringer(t, p.antagelser), patch = { ...l.patch, ...(a.aendringer && typeof a.aendringer === "object" ? Object.fromEntries(Object.entries(a.aendringer).filter(([k, v]) => (R.FELT[k] || k === "model" || k === "laantype") && v != null && v !== "")) : {}) }, md = [12, 36, 60].includes(Number(a.maaneder)) ? Number(a.maaneder) : l.maaneder || 36, linjer = [...kv.linjer, ...l.linjer];
   if (a.produkt && R.laesTal(a.produkt.pris) && R.laesTal(a.produkt.nye_md)) { patch.produkter = [...L(p.antagelser.produkter), a.produkt]; linjer.push(`Nyt salg: ${tx(a.produkt.navn, 60) || "nyt produkt"}`); }
   for (const [k, v] of Object.entries(patch)) if (R.FELT[k] && l.patch[k] == null) linjer.push(`${R.FELT[k].navn}: ${R.talTekst(p.antagelser[k])} → ${R.talTekst(R.laesTal(v))} ${R.FELT[k].enhed}`);
   aktiver(p); if (!Object.keys(patch).length) { if (l.maaneder || /beregn|regn|prognose|forecast/i.test(t)) return { ok: true, lead: "", text: tekst(p, md), html: H.simHtml(p, md) }; return { ok: false, text: /udland|international|expand|nyt produkt|new product/i.test(t) ? "Det kan jeg regne med, når jeg kender tallene: pris, nye kunder om måneden, direkte omkostninger i procent, hvilken måned det starter, og hvad det koster at komme i gang. Fx “nyt marked: pris 599, 10 nye kunder om måneden fra måned 7, investering 80.000”." : "Hvad skal ændres? Fx “hvad hvis prisen stiger med 10 %” eller “sæt lønnen til 35.000”." }; }
-  const gemt = a.gem === true || (!/hvad hvis|what if|hvad sker/i.test(t) && /\b(?:sæt|skift|ret|ændr|brug|change|set|målt)/i.test(t)), foer = R.regn(p.antagelser, { maaneder: md }).resume, ny = R.regn({ ...p.antagelser, ...patch }, { maaneder: md }).resume, html = gemt ? null : H.whatifHtml(p, { patch, linjer, antaget: l.antaget, maaneder: md });
+  const gemt = a.gem === true || (!/hvad hvis|what if|hvad sker/i.test(t) && /\b(?:sæt|skift|ret|ændr|brug|regn med|tag|medregn|change|set|målt)/i.test(t)), foer = R.regn(p.antagelser, { maaneder: md }).resume, ny = R.regn({ ...p.antagelser, ...patch }, { maaneder: md }).resume, html = gemt ? null : H.whatifHtml(p, { patch, linjer, antaget: l.antaget, maaneder: md });
   if (gemt) { P.saetAntagelser(p, patch, { slags: /målt|measured/i.test(t) ? "forsoeg" : "bruger" }); p.kvalitet = P.kontrol(p); gem(); }
   return { ok: true, lead: "", text: `${linjer.join(". ")}. Resultat på ${md} måneder: ${H.kr(foer.resultat)} → ${H.kr(ny.resultat)}. ${ny.kapitalbehov ? `Der mangler ${H.kr(ny.kapitalbehov)}.` : "Pengene rækker."}${gemt ? " Gemt i budgettet." : " Ikke gemt."}`, html: html || H.simHtml(p, md) };
 }
@@ -191,6 +192,18 @@ export async function lab(a, deps) {
   return { ok: true, lead: "", text: `${x.vurdering} ${Object.entries(x.data).slice(0, 3).map(([q, v]) => `${q}: ${[v].flat().slice(0, 3).join("; ")}`).join(". ")}${tal.vaerdi ? ` Værdi efter multipel: ${tal.vaerdi.multipel.map(H.kr).join(" / ")}.` : ""}${tal.auto ? ` Sparer ${H.kr(tal.auto.netto_aar)} om året.` : ""}`, html: H.labHtml({ ...x, koersel: d.k }) };
 }
 
+/** Kostprisen på en konstruktion fra Jarvis Labs. Vægte og antal kommer fra styklisten, priserne fra brugeren. */
+export async function kostpris(a, deps = {}) {
+  const t = tx(a.tekst || deps.userText, 600), l = L(state.lab), n = S.norm(a.navn || ""), p0 = projekt(a.projekt || "", { fraPlan: false }), ligner = (x, y) => y && (S.norm(x.navn).includes(y) || y.includes(S.norm(x.navn))), k = (n && l.find((x) => ligner(x, n))) || l.find((x) => S.norm(x.navn).length > 3 && S.norm(t).includes(S.norm(x.navn))) || (!n && p0 && (l.find((x) => x.id === p0.labId) || l.find((x) => ligner(x, S.norm(p0.navn))))) || (!n && [...l].sort((x, y) => y.updatedAt - x.updatedAt)[0]) || null;
+  if (!k) return { ok: false, text: n ? `Jeg kender ikke konstruktionen “${tx(a.navn, 60)}” i Jarvis Labs.` : "Der er ingen konstruktion i Jarvis Labs endnu. Skriv “lav det tekniske design”, så laver jeg den først." };
+  const [{ byg }, { param }] = await Promise.all([import("./lab-modeller.js"), import("./lab-projekt.js")]), s = byg(k.type, param(k)), T = { ...talFra(t), ...(a.tal && typeof a.tal === "object" ? a.tal : {}) }, foer = p0?.labId === k.id ? p0.kalkule?.ind || {} : {};
+  const kg = R.kiloPriser(t), priser = kg.length ? kg : L(foer.priser), kb = t.match(/(?:indkøbte dele|indkøb|købedele|lejer og skruer|skruer)\D{0,12}(\d[\d.,]*)\s*kr/i), sp = t.match(/spild\D{0,8}(\d+)\s*%|(\d+)\s*%\s*spild/i), salg = t.match(/(?:salgspris\w*|sælges? (?:den |det |dem )?(?:for|til))\D{0,10}(\d[\d.,]*)/i);
+  const ind = { ...foer, priser, koeb: kb ? R.laesTal(kb[1]) : R.laesTal(T.koeb) ?? foer.koeb ?? null, spild_pct: sp ? +(sp[1] || sp[2]) : foer.spild_pct ?? 10, minutter: T.minutter ?? foer.minutter ?? null, timeloen: T.timeloen ?? foer.timeloen ?? null, pris: salg ? R.laesTal(salg[1]) : R.laesTal(T.salgspris) ?? foer.pris ?? null, vaerktoej: T.vaerktoej ?? foer.vaerktoej ?? 0 };
+  const m = R.fraStykliste(s.stykliste, priser, ind), mangler = [...m.mangler]; if (ind.minutter == null) mangler.push("arbejdstiden i minutter pr. stk."); if (ind.pris == null) mangler.push("salgsprisen"); const u = R.produktkalkule({ materialer: m.materialer, minutter: ind.minutter || 0, ...(ind.timeloen ? { timeloen: ind.timeloen } : {}), pris: ind.pris || 0, vaerktoej: ind.vaerktoej || 0 });
+  if (p0 && (p0.labId === k.id || ligner(k, S.norm(p0.navn)) || a.projekt)) { p0.labId = k.id; p0.kalkule = { t: Date.now(), ind, kostpris: u.kostpris, mangler }; P.notér(p0, `Kostpris fra Labs (${k.navn}, rev. ${k.ver[k.cur].rev}): ${H.kr(u.kostpris)}${mangler.length ? ", ikke komplet" : ""}`); gem(); }
+  return { ok: true, lead: "", text: `${k.navn}: ${mangler.length ? "foreløbig " : ""}kostpris ${H.kr(u.kostpris)} pr. stk.${ind.pris ? `, ${H.kr(u.bidrag)} tilbage pr. salg` : ""}.${mangler.length ? ` Mangler: ${mangler.join(", ")}.` : ""}`, html: H.kostprisHtml({ navn: k.navn, rev: k.ver[k.cur].rev, m, u, ind, mangler }) };
+}
+
 // ---------------- Forsøg ----------------
 /** "14 tilmeldinger af 200 besøgende" → { ja, besoeg }, også med udgave B. */
 export function resultatFra(t) { const m = [...String(t).matchAll(/(\d[\d.]*)\s*(?:\p{L}+\s*){0,3}(?:af|ud af|of|out of)\s*(\d[\d.]*)/giu)].map((x) => [R.laesTal(x[1]), R.laesTal(x[2])]); return m.length ? { ja: m[0][0], besoeg: m[0][1], ...(m[1] ? { ja_b: m[1][0], besoeg_b: m[1][1] } : {}) } : null; }
@@ -216,6 +229,7 @@ export async function projektTool(a) {
 }
 /** Kræver et tryk på Udfør: bekræft eller afvis en beslutning, afvis et projekt, eller slet det. */
 export async function besluttet(a) {
+  if (a.handling === "slettefrist") { const m = Math.max(0, Math.min(120, Math.round(Number(a.maaneder) || 0))); state.settings.bizSlet = m; save("settings"); const n = ryd(); return { ok: true, text: m ? `Undersøgelser, idélister, analyser og afviste projekter slettes nu selv efter ${m} måneder.${n ? ` ${n} gamle er slettet.` : ""} Aktive projekter bliver.` : "Forretningsdata slettes ikke længere af sig selv." }; }
   const p = projekt(a.projekt || "", { fraPlan: false }); if (!p) return { ok: false, text: "Hvilket projekt gælder det?" };
   if (a.handling === "slet") { state.biz = alle().filter((x) => x.id !== p.id && x.id !== p.fraIde?.split(":")[0]); if (state.settings.bizAktiv === p.id) { state.settings.bizAktiv = null; save("settings"); } gem(); return { ok: true, text: `${p.navn} er slettet med kilder, tal og beslutninger. Dokumenter, du har lavet ud fra projektet, ligger stadig under Dokumenter.` }; }
   if (a.handling === "afvis_projekt") { p.status = "afvist"; P.notér(p, `Projektet er afvist${a.tekst ? `: ${tx(a.tekst, 200)}` : ""}`); gem(); return { ok: true, text: `${p.navn} er afvist og foreslås ikke igen.` }; }
@@ -240,8 +254,46 @@ export async function send(a, deps) {
 export async function portefoelje(a, deps = {}) { if (deps.isOwner && !deps.isOwner()) return { ok: false, text: "Kun ejeren kan se alle firmaer samlet." }; const r = P.portefoelje(state); return { ok: true, lead: "", text: `${r.firmaer.map((f) => `${f.navn}: ${H.kr(f.oms)} i omsætning, ${H.kr(f.resultat)} tilbage`).join("; ") || "Ingen firmaer"}. ${r.projekter.length} projekter. ${r.fund.slice(0, 5).map((f) => f.tekst).join(" ")}`, html: H.portefoeljeHtml(r) }; }
 export async function soegViden(a) { const r = P.spoerg(state, a.q || ""); return { ok: true, lead: "", text: `${r.overskrift}: ${r.punkter.slice(0, 10).map((p) => `${p.tekst} (${p.note})`).join("; ") || "intet gemt endnu"}`, html: H.svarHtml(r) }; }
 
-const RUN = { biz_ideas: ideer, biz_compare: sammenlign, biz_research: undersoeg, biz_start: startup, biz_calc: beregn, biz_whatif: hvadHvis, biz_warroom: krigsrum, biz_lab: lab, biz_experiment: forsoeg, biz_project: projektTool, biz_decide: besluttet, biz_send: send, biz_portfolio: portefoelje, biz_search: soegViden };
-export async function runBiz(a, deps) { if (serverAccess("firma") === false) return { ok: false, text: "Du har ikke adgang til forretningsdelen. Spørg ejeren." }; return RUN[a.tool](a, deps); }
+/** Slettefristen, brugeren selv har valgt (0 = aldrig). Aktive projekter røres ikke. → antal slettede */
+export function ryd(nu = Date.now()) { const m = Number(state.settings.bizSlet) || 0; if (!m) return 0; const g = nu - m * 30.44 * 864e5, foer = alle().length; state.biz = alle().filter((x) => (x.slags === "projekt" ? !(x.status === "afvist" && x.updatedAt < g) : !(x.createdAt < g))); if (state.biz.length < foer) save("biz"); return foer - state.biz.length; }
+// ---------------- Valuta, udbud, interesse og n8n ----------------
+const KURS = { EUR: "EURDKK=X", USD: "DKK=X", GBP: "GBPDKK=X", SEK: "SEKDKK=X", NOK: "NOKDKK=X" };
+/** Beløb i fremmed valuta regnes om med dagens kurs fra Jarvis' kurstjeneste. Kan kursen ikke hentes, spørges der – der gættes aldrig. */
+async function kroner(t, deps) {
+  const v = R.valutaer(t); if (!v.length) return { tekst: t, linjer: [] }; const egen = String(t).match(/kurs\D{0,6}(\d+[.,]?\d*)/i), k = {}; let ren = t;
+  if (egen && v.length === 1) { k[v[0]] = R.laesTal(egen[1]) / (R.laesTal(egen[1]) > 50 ? 100 : 1); ren = t.replace(egen[0], ""); }
+  else if (deps.isConnected?.()) try { const q = await deps.api.get(`/api/markets/quotes?symbols=${encodeURIComponent(v.map((x) => KURS[x]).join(","))}`); const F = (await import("./invest.js")).fxRates(L(q?.kurser)); for (const x of v) k[x] = F[x]; } catch { /* spørg i stedet */ }
+  return R.tilKroner(ren, (x) => k[x]) || { fejl: `Jeg kunne ikke hente kursen på ${v.filter((x) => !(k[x] > 0)).join(" og ")}. Skriv den med, fx “kurs 7,46”.` };
+}
+/** Åbne offentlige udbud fra TED. Ingen AI: titel, køber og frist vises, som de står. */
+export async function udbud(a, deps) {
+  const emne = tx(a.emne, 120); if (emne.length < 3) return { ok: false, text: "Hvad skal udbuddene handle om? Fx “find offentlige udbud om rengøring”." }; if (!deps.isConnected?.()) return { ok: false, text: "Log ind under Konto, så søger jeg i EU's udbudsdatabase." };
+  let r; try { r = await deps.api.post("/api/intel/search", { query: `offentlige udbud ${emne}`, depth: "quick", providers: ["ted"], categories: ["osint"] }, { timeoutMs: 45000 }); } catch (e) { return { ok: false, text: `Udbudsdatabasen svarede ikke: ${tx(e.message, 160)}` }; }
+  const nu = new Date().toISOString().slice(0, 10), l = L(r?.results).filter((x) => x.provider === "ted").map((x) => ({ titel: tx(x.title, 200), url: x.url, koeber: tx(x.meta?.buyer || (x.snippet || "").match(/Køber: ([^.]+)/)?.[1], 120), frist: x.meta?.deadline || (x.snippet || "").match(/tilbud: (\d{4}-\d\d-\d\d)/)?.[1] || "", udgivet: x.published || "" })).filter((x) => !x.frist || x.frist >= nu).sort((x, y) => (x.frist || "9").localeCompare(y.frist || "9"));
+  const nede = L(r?.providers).find((p) => p.id === "ted" && (p.error || p.state === "error")); if (!l.length && nede) return { ok: false, text: `Udbudsdatabasen svarede ikke: ${tx(nede.error || nede.info, 160)}` };
+  if (l.length) { alle().unshift({ id: uid(), slags: "research", type: "udbud", emne: `Udbud: ${emne}`, kort: `${l.length} åbne udbud`, fund: [], konkurrenter: [], kilder: S.rensKilder(l.map((x) => ({ title: x.titel, url: x.url, snippet: `${x.koeber} ${x.frist}`, published: x.udgivet, verification: "primary" }))), createdAt: Date.now() }); gem(); }
+  return { ok: true, lead: "", text: l.length ? `${l.length} åbne udbud: ${l.slice(0, 5).map((x) => `${x.titel} (${x.koeber || "ukendt køber"}${x.frist ? `, frist ${x.frist}` : ""})`).join("; ")}.` : `Der er ingen åbne udbud om ${emne} i TED lige nu.`, html: H.udbudHtml(emne, l) };
+}
+/** Besøg på Wikipedia-artiklen om emnet, måned for måned. Et svagt tegn på interesse – ikke søgninger og ikke salg. null, hvis der ingen passende artikel er. */
+export async function interesse(emne, nu = new Date()) {
+  try {
+    const ord = S.norm(emne).split(" ").filter((w) => w.length > 4), G = await import("./research.js"), w = (await G.wikipedia(emne)).find((x) => ord.some((o) => S.norm(x.title).includes(o.slice(0, Math.max(5, o.length - 2))))); if (!w) return null;
+    // Slutdatoen skal være månedens sidste dag: med den første tæller den sidste måned kun ét døgn (set mod det rigtige API)
+    const sprog = w.url.match(/\/\/(\w+)\.wikipedia/)?.[1] || "da", d = (n, dag = 1) => { const x = new Date(Date.UTC(nu.getUTCFullYear(), nu.getUTCMonth() - n, dag)); return `${x.getUTCFullYear()}${String(x.getUTCMonth() + 1).padStart(2, "0")}${String(x.getUTCDate()).padStart(2, "0")}00`; };
+    const r = await fetch(`https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/${sprog}.wikipedia.org/all-access/user/${encodeURIComponent(w.title.replace(/ /g, "_"))}/monthly/${d(24)}/${d(0, 0)}`); if (!r.ok) return null;
+    const m = L((await r.json()).items).map((x) => ({ md: String(x.timestamp).slice(0, 6), n: Number(x.views) || 0 })); if (m.length < 24) return null; const s = (q) => q.reduce((x, y) => x + y.n, 0), foer = s(m.slice(-24, -12)), nyt = s(m.slice(-12)); if (foer < 600) return null;      // for få besøg til at sige noget
+    return { titel: w.title, url: w.url, sprog, m, aendring_pct: Math.round((nyt / foer - 1) * 100), pr_md: Math.round(nyt / 12) };
+  } catch { return null; }
+}
+/** Et forløb til n8n som fil. AI'en vælger trinene, koden bygger filen, og intet startes. */
+export async function n8nForloeb(a, deps) {
+  const opg = tx(a.opgave || deps.userText, 900); if (opg.length < 10) return { ok: false, text: "Hvad skal forløbet gøre?" }; const N = await import("./biz-n8n.js"), d = vaerk(deps);
+  const r = await arbejd("n8n-forløb", [{ id: "plan", navn: "Bygger forløbet", tid: 90000, run: async () => { const j = await M.spoergJson(d, "Du omsætter en arbejdsgang til et enkelt n8n-forløb. Brug kun trin fra listen. Skriv {feltnavn}, hvor data skal ind. Opfind aldrig webadresser eller mailadresser; lad feltet stå tomt.", `Arbejdsgang: ${opg}\n\nStart: ${Object.entries(N.START).map(([k, v]) => `${k} (${v})`).join(", ")}\nTrin: ${Object.entries(N.TRINTYPER).map(([k, v]) => `${k} (${v})`).join(", ")}\n\nForm: {"navn":"…","formaal":"én sætning","start":"webhook|dagligt|ugentligt","kl":7,"trin":[{"type":"hent|send|hvis|saet|mail|vent","navn":"kort","url":"","felt":"","vaerdi":"","til":"","emne":"","tekst":"","timer":24}]}`, 1400), f = N.rensForloeb(j); if (!f.trin.length) throw new Error("AI'en gav ingen brugbare trin"); return f; } }], { d }, d);
+  if (r.trin.plan.status !== "klar") return { ok: false, text: `Forløbet blev ikke færdigt: ${foersteFejl(r)}.` }; const f = r.trin.plan.res, x = { id: uid(), slags: "forloeb", emne: f.navn, forloeb: f, createdAt: Date.now() }; alle().unshift(x); gem();
+  return { ok: true, lead: "", text: `${f.navn}: ${N.START[f.start]}, derefter ${f.trin.map((t) => t.navn.toLowerCase()).join(", ")}. Filen er klar til n8n, og intet er startet.`, html: H.forloebHtml(x, N) };
+}
+const RUN = { biz_ideas: ideer, biz_compare: sammenlign, biz_research: undersoeg, biz_start: startup, biz_calc: beregn, biz_whatif: hvadHvis, biz_warroom: krigsrum, biz_lab: lab, biz_experiment: forsoeg, biz_unit: kostpris, biz_tenders: udbud, biz_flow: n8nForloeb, biz_project: projektTool, biz_decide: besluttet, biz_send: send, biz_portfolio: portefoelje, biz_search: soegViden };
+export async function runBiz(a, deps) { if (serverAccess("firma") === false) return { ok: false, text: "Du har ikke adgang til forretningsdelen. Spørg ejeren." }; ryd(); return RUN[a.tool](a, deps); }
 
 // ---------------- Knapper, skydere og graf i kortene ----------------
 const kortet = (el) => { const k = el.closest("[data-bzsim]"); return k ? { k, p: projekter().find((x) => x.id === k.dataset.bzsim), md: +k.dataset.md || 36 } : {}; };
@@ -249,6 +301,7 @@ const skydere = (k) => Object.fromEntries([...k.querySelectorAll("[data-bzk]")].
 export function traek(inp) { const { k, p, md } = kortet(inp); if (!p) return; const f = R.FELT[inp.dataset.bzk]; inp.previousElementSibling.textContent = `${R.talTekst(+inp.value)} ${f.enhed}`; const patch = Object.fromEntries(Object.entries(skydere(k)).filter(([q, v]) => v !== p.antagelser[q])); cancelAnimationFrame(k._raf); k._raf = requestAnimationFrame(() => { const ud = k.querySelector("[data-bzud]"), aab = [...ud.querySelectorAll("details")].map((x) => x.open); ud.innerHTML = H.oekonomiHtml(p, { maaneder: md, antagelser: R.rens({ ...p.antagelser, ...patch }), patch: Object.keys(patch).length ? patch : null, foer: Object.keys(patch).length ? R.regn(p.antagelser, { maaneder: md }).resume : null }); [...ud.querySelectorAll("details")].forEach((x, i) => { x.open = !!aab[i]; }); }); }
 export async function klik(b) {
   const [h, v = ""] = b.dataset.bz.split(":"), { k, p, md } = kortet(b); if (h === "stop") { stopNu(); b.disabled = true; b.textContent = "Stopper …"; return; }
+  if (h === "n8n") { const x = alle().find((q) => q.id === v); if (!x) return void (b.textContent = "Forløbet er slettet"); const [N, C] = await Promise.all([import("./biz-n8n.js"), import("./core.js")]); return C.download(`${x.emne.replace(/[^\p{L}\p{N} _-]/gu, "").trim() || "forloeb"}.json`, JSON.stringify(N.tilN8n(x.forloeb), null, 2), "application/json"); }
   if (h === "aabn") { const x = projekter().find((q) => q.id === v); if (!x) return void (b.textContent = "Slettet"); return void dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Vis forretningsprojektet ${x.navn}` })); }
   if (!p) { b.textContent = "Projektet er slettet"; b.disabled = true; return; }
   const tegn = (m = md) => { k.outerHTML = H.simHtml(p, m); };
