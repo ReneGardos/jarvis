@@ -58,7 +58,7 @@ function maal(m, r, f, ting, nr, udeladt, vin) {
   if (sofa && vin.length) { if (vin.some((v) => mod(sofa, v) > 800)) { p += 9; fordi.push("udsyn fra sofaen til vinduet"); } const bag = vin.filter((v) => mod(sofa, v) < -100 && v.sill < 600); if (bag.length) { p -= 14; fejl.push("sofaen står foran et lavt vindue eller en havedør"); } }
   if (seng) { const D = doereTil(m, r); if (D.some((d) => { const [a, b] = FREM[rot4(seng)]; return Math.abs((d.x - seng.x) * b - (d.y - seng.y) * a) < 450 && mod(seng, d) > 0; })) p -= 6; else if (D.length) { p += 5; fordi.push("sengen står ikke lige ud for døren"); } if (vin.some((v) => mod(seng, v) < -700 && v.sill < 700)) p -= 8; }
   if (bord && kontor && vedVindue(bord)) { p += 8; fordi.push("dagslys ved skrivebordet"); }
-  const hoej = T.filter((t) => (t.h || CATALOG[t.type]?.h || 0) > 1300 && t.fam !== "gardin"); if (hoej.some((t) => boks(t).some((q) => vin.some((v) => v.x > q.x0 - 200 && v.x < q.x1 + 200 && v.y > q.y0 - 200 && v.y < q.y1 + 200)))) { p -= 35; fejl.push("noget højt står foran et vindue"); }
+  const hoej = T.filter((t) => (t.h || CATALOG[t.type]?.h || 0) > 1300 && !/^(gardin|lampe|loftlampe|groent)$/.test(t.fam || "") && !/plante|lampe|pendel/.test(t.type)); if (hoej.some((t) => boks(t).some((q) => vin.some((v) => v.x > q.x0 - 200 && v.x < q.x1 + 200 && v.y > q.y0 - 200 && v.y < q.y1 + 200)))) { p -= 35; fejl.push("noget højt står foran et vindue"); }
   return { p: Math.round(p), hvorfor: fordi, fejl, gang: g }; }
 
 /** Hvor godt virker det, der står i rummet nu? Samme mål som buddene: udsyn, dagslys, fri vej, fyld. → { p, hvorfor, fejl } */

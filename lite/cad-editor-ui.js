@@ -217,10 +217,16 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   const roligt = matchMedia("(prefers-reduced-motion: reduce)").matches; let glidId = 0;
   const stopGlid = () => { if (glidId) { cancelAnimationFrame(glidId); glidId = 0; temp = null; } };
   const glid = (fra, til) => { stopGlid(); temp = null; if (roligt || !DYN.mellem(fra, til, 0)) return draw(); const t0 = performance.now(), skridt = (nu) => { const k = Math.min(1, (nu - t0) / 180); if (k >= 1 || !host.isConnected) { glidId = 0; temp = null; return draw(); } temp = DYN.mellem(fra, til, 1 - (1 - k) ** 3); draw(); glidId = requestAnimationFrame(skridt); }; temp = fra; glidId = requestAnimationFrame(skridt); };
+  // Møblerne følger med, når vægge, døre og vinduer flyttes (indret-levende.js). Hentes først, når tegningen er åbnet
+  let LEV = null, levTid = 0; if (!get()?._loft) import("./indret-levende.js").then((Q) => { LEV = Q; }).catch((e) => console.warn("levende indretning", e));
+  const foelg = (a, b, hurtig = false) => { if (!LEV || !b || a.walls === b.walls || a._loft || state.settings.cadFoelg === false) return null; try { return LEV.foelgMed(a, b, { hurtig }); } catch (e) { console.warn("følg med", e); return null; } };
+  /** Mens man trækker: vis møblerne på vej. Er telefonen langsom, regnes der sjældnere, og møblerne bliver, hvor de sidst var. */
+  const foelgLive = (m) => { if (!drag || !temp) return; drag.raa = temp; const t0 = performance.now(); if (drag.lev && t0 - drag.lev.t < levTid * 3) { temp = { ...temp, items: drag.lev.items }; return; } const q = foelg(m, temp, true); levTid = performance.now() - t0; if (q) temp = q.m; drag.lev = { t: performance.now(), items: temp.items }; };
   const commit = (fn, msg) => {
     try {
-      const foer = get(), n = fn(foer);
+      const foer = get(); let n = fn(foer);
       if (n === foer) { temp = null; return true; }
+      const lev = foelg(foer, n); if (lev) { n = lev.m; if (lev.om.length || lev.vaek.length || lev.trangt.length) setTimeout(() => toast(lev.tekst), 60); else if (msg && lev.flyttet) msg = `${msg}. ${lev.tekst}`; }
       const fra = model(); hist.push(n); set(n); glid(fra, n);
       sidste = NS.aendring(foer, n); aiForslag = []; planNaeste();
       if (n._removed) toast(`${n._removed} åbning(er) passede ikke længere og blev fjernet`);
@@ -914,6 +920,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   // Det, der trækkes, følger med – højst én gang pr. billede. Kommer fingeren ud til kanten, ruller planen med.
   function flytMed(ev) {
       const m = get(), raw = toModel(ev), p = snapped(raw), ved = { x: ev.clientX, y: ev.clientY };
+      if (drag) drag.raa = null;
       { const r = svg.getBoundingClientRect(), k = 26, sx = ev.clientX < r.left + k ? -1 : ev.clientX > r.right - k ? 1 : 0, sy = ev.clientY < r.top + k ? -1 : ev.clientY > r.bottom - k ? 1 : 0; cancelAnimationFrame(rul); rul = 0;
         if (sx || sy) rul = requestAnimationFrame(() => { rul = 0; if (!drag?.moved) return; const st = 5 * pxToMm(); vb = { ...vb, x: vb.x + sx * st, y: vb.y + sy * st }; flytMed(sidstEv); }); }
       try {
@@ -944,6 +951,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
         else if (drag.kind === "site") { temp = moveSiteElement(m, drag.id, [raw[0] + drag.off[0], raw[1] + drag.off[1]]); flash("Flytter – slip for at lægge den"); }
         else if (drag.kind === "item") { const it = m.items.find((x) => x.id === drag.id), f = DR.forhaandsvis(m, it.type, [raw[0] + drag.off[0], raw[1] + drag.off[1]], { id: drag.id }); if (!f.fejl) { temp = f.m; onDrag?.(f, { ...ved, t: f.status === "optaget" ? "Her står noget" : f.note || (f.vedVaeg ? "op ad væggen" : "") }); } }
       } catch (e) { flash(e.message); }
+      if (drag?.kind === "open" || (drag?.kind === "grip" && drag.which === "m")) foelgLive(m);
       draw();
   }
   /** Zoomet langt ud dækker væggenes brede trykflader små møbler. Står fingeren inde i et møbel og ikke på selve væggen, gælder møblet. */
@@ -977,7 +985,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       if (d.kind === "pan") { // planen glider lidt videre, når man slipper i fart
         if (!roligt && fart && ev.timeStamp - fart.t < 60 && Math.hypot(fart.vx, fart.vy) > 0.25) { let f = fart, t0 = performance.now(); const sk = (nu) => { const dt = Math.min(40, nu - t0); t0 = nu; const st = pxToMm(); vb = { ...vb, x: vb.x - f.vx * dt * st, y: vb.y - f.vy * dt * st }; const g = Math.exp(-dt / 160); f = { vx: f.vx * g, vy: f.vy * g }; draw(); svaev = Math.hypot(f.vx, f.vy) > 0.03 && host.isConnected ? requestAnimationFrame(sk) : 0; }; svaev = requestAnimationFrame(sk); }
         return; }
-      if (temp) { const n = temp; if (d.kind === "open") { const o = n.walls[d.i].openings[d.j]; n.walls[d.i].openings.sort((a, b) => a.pos - b.pos); selected = { open: { i: d.i, j: n.walls[d.i].openings.indexOf(o) } }; }
+      if (temp) { const n = d.raa || temp; if (d.kind === "open") { const o = n.walls[d.i].openings[d.j]; n.walls[d.i].openings.sort((a, b) => a.pos - b.pos); selected = { open: { i: d.i, j: n.walls[d.i].openings.indexOf(o) } }; }
         if (d.kind === "grip") selected = { wall: d.ny ?? d.i }; commit(() => n); if (!glidId) draw(); } else draw();
       return;
     }

@@ -7,6 +7,7 @@ import { UDSEENDER } from "./omraade.js";
 import { STILGRUPPER } from "./stilarter.js";
 import * as SM from "./indret-smart.js";
 import { glem, husk, smag, smagStil } from "./indret-smart-ui.js";
+import { save, state } from "./core.js";
 import * as F from "./finishes.js";
 import * as A from "./indret-auto.js";
 import * as D from "./del-rum.js";
@@ -50,6 +51,7 @@ export function renderIndret(host, m, api) {
     <div class="in-card"><h4>Hvem bor her?</h4><div class="in-hjem">${tal("baby", "Baby")}${tal("barn", "Børn")}${tal("teen", "Teenagere")}</div><div class="in-chips">${chip("data-hjt", "kontor", hjem.kontor, "Hjemmekontor")}${chip("data-hjt", "motion", hjem.motion, "Motion")}${chip("data-hjt", "dyr", hjem.dyr, "Hund eller kat")}</div></div>
     <button type="button" class="in-stort" data-a="indret">${moebler ? "Indret hele huset om" : "Indret hele huset for mig"}</button>
     <div class="in-acts"><button type="button" data-a="3d">Se det i 3D</button><button type="button" data-a="walk">Gå rundt i huset</button><button type="button" data-a="talk">Sig det med tale</button><button type="button" data-a="ryd"${moebler ? "" : " disabled"}>Ryd møblerne</button></div>
+    <label class="in-foelg"><input type="checkbox" data-foelg${state.settings.cadFoelg === false ? "" : " checked"}> <span>Møblerne følger med, når du flytter vægge, døre og vinduer</span></label>
     ${st.svar ? `<div class="in-svar" role="status"><b>${esc(st.svar.tekst)}</b>${st.svar.mangler?.length ? `<br>Der er ikke værelser nok til: ${esc(st.svar.mangler.map((k) => A.SLAGSNAVN[k]).join(", "))}. Vælg et stort rum herunder, og tryk på det under "Del".` : ""}<ul>${st.svar.rum.map((x) => `<li><b>${esc(x.navn)}</b>: ${esc(x.opst.toLowerCase())}${x.hvorfor?.length ? `<br><small>${esc(x.hvorfor.join(", "))}</small>` : ""}${x.fejl?.length ? `<br><small style="color:var(--warn, #b25c00)">Obs: ${esc(x.fejl.join(", "))}</small>` : ""}</li>`).join("")}</ul></div>` : ""}
     <figure class="in-plan">${plan.replace(/<g font-family/g, `<g pointer-events="none" font-family`)}</figure>
     <div class="in-leg"><span><i style="background:#ff5d5d"></i>Trangt</span><span><i style="background:#ffb020"></i>Smalt</span><span>Tryk på et rum for at ændre det.</span></div>
@@ -101,5 +103,5 @@ export function renderIndret(host, m, api) {
     if (d.a === "ryd") { st.svar = null; return set({ ...m, items: (m.items || []).filter((t) => t.type === "trappe") }, "Møblerne er fjernet. Fortryd under Plan."); }
     if (d.a === "3d") return api.setPane?.("3d"); if (d.a === "walk") return api.walk?.(); if (d.a === "talk") return api.talk?.(); };
   const fe = host.querySelector("[data-oenske]"); if (fe) fe.oninput = () => { st.oenske = fe.value; };
-  host.onchange = (e) => { const s = e.target; if (s.dataset.brug != null) return set(A.medBrug(m, r.name, s.value)); if (s.dataset.k) return set(F.setFinish(m, [r.name], { [s.dataset.k]: s.value })); };
+  host.onchange = (e) => { const s = e.target; if (s.dataset.foelg != null) { state.settings.cadFoelg = s.checked; save("settings"); return; } if (s.dataset.brug != null) return set(A.medBrug(m, r.name, s.value)); if (s.dataset.k) return set(F.setFinish(m, [r.name], { [s.dataset.k]: s.value })); };
 }

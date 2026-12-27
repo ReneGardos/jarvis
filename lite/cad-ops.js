@@ -457,6 +457,7 @@ export function looksLikeEdit(text, m) {
   const names = [...new Set((m.labels || []).map((l) => String(l.text || "").toLowerCase()).filter((n) => n.length > 2))];
   if (SKUR_RE.test(t) && names.some((n) => t.includes(n))) return true;   // "depotet er et skur", "stue/alrum er ikke en del af huset"
   if (lignerVaeg(t, names)) return true;
+  if ((m.items || []).length && (/(?:bedre|bedste) plads til |byt (?:om )?plads på /.test(t.toLowerCase()) || (/mere (?:gulv)?plads i /i.test(t) && names.some((n) => t.toLowerCase().includes(n.replace(/e$/, "")))))) return true;   // indret-levende.js
   const thing = /tagetage|tagvindue|ovenlys|kvist|1½|karnap|hjørnet mod|buet|del af huset|del af boligen|gulv|klinker|fliser|parket|sildeben|planker|vægfarve|dansk design|nordisk|japandi|trold ?t[eæ]?[kg]t?|lameller|loftet|sommerhusstil|rumdeler|indret|grunden|skel|udhus|skur|garage|carport|anneks|spejlvend|væg|vindue|dør|taget|tagtype|sadeltag|valmtag|fladt tag|etage|udestue|tilbygning|terrasse|indkørsel|trappe|møbl|sofa|seng|skab|reol|kommode|skuffem|køkkenrække|køkkenø|vinkelkøkken|vaskem|brændeovn|pejseovn|højbed|plantekasse|natbord|tv-møbel|tv-bord|bænk|skænk|spisebord|skrivebord|badekar|bruser|pejs|kamin|hjemmebar|bardisk|barvogn|vinreol|billard|bordtennis|sauna|spabad|vildmarksbad|køleskab|lampe|lysekrone|billede|maleri|spejl|palme|oliventræ|vitrine|spisekammer|stol|akvarium|pergola|drivhus|trampolin|hængekøje|legetårn|klatrevæg|akustik|ventilator|bredere|smallere|større|mindre|rummet|på tegningen|i tegningen/i.test(t) || names.some((n) => t.includes(n) || t.includes(n.replace(/e$/, "")));
   return verb && thing;
 }
@@ -474,6 +475,8 @@ export async function editWithAI(generate, m, text) {
   try { const S = await import("./skraa-ord.js"), r = S.skraaFraTekst(text, m); if (r) return r; } catch (e) { console.warn("skrå:", e); }
   // "Indret hele huset i eg", "lav stuen om til U-sofa i petrol", "lav et soveværelse på 12 m² mod nordvest"
   // Et helt ønske ("indret et hyggeligt hjem til to børn og en hund"), "hvad mangler der i stuen", "gør stuen bedre"
+  // "flyt sofaen hen under vinduet", "vend sengen mod døren", "find en bedre plads til reolen", "giv mere plads i stuen"
+  try { const L = await import("./indret-levende.js"), r = L.udfoerLevende(text, m); if (r) return { m, ...r }; } catch (e) { console.warn("levende:", e); }
   try { const Q = await import("./indret-smart.js"), r = Q.udfoerSmart(text, m); if (r) return { m, ...r }; } catch (e) { console.warn("smart:", e); }
   try { const O = await import("./omraade-ord.js"), r = O.udfoerOmraade(text, m); if (r) return { m, ...r }; } catch (e) { console.warn("område:", e); }
   try { const K = await import("./komponent-ord.js"), r = K.udfoerKomponent(text, m); if (r) return r; } catch (e) { console.warn("komponent:", e); }

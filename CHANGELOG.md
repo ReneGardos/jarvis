@@ -187,6 +187,14 @@
 - **Tagetage (1½ plan):** sig, om loftet bruges til beboelse. Arealet regnes efter 1,5 m-reglen, tæller med i bebyggelsesprocenten og får sit eget ark med ståhøjder.
 - **Rettet:** en højde på 8,54 m blev rundet ned og godkendt som 8,5 m, og valmtage blev regnet som sadeltage i højder, snit og rumfang.
 
+## Tegning – møblerne lever med, når du ændrer huset
+- **Flyt en væg, en dør eller et vindue:** møblerne følger med, mens du trækker. Sofaen bliver ved sin væg, stolene ved bordet, gardinet ved vinduet, og et skab fra væg til væg bliver længere eller kortere. Ét tryk på Fortryd tager det hele tilbage. Kan slås fra under Design → Indretning.
+- **Er der ikke plads længere:** Jarvis skubber tingen langs væggen, vælger en mindre bredde eller prøver en anden opstilling, hvis han selv har møbleret rummet. Dine egne møbler fjerner han aldrig.
+- **Flyt med ord:** "flyt sofaen hen til vinduet", "vend lænestolen mod sofaen", "ryk sengen 30 cm til højre", "byt plads på sofaen og reolen", "gør sofaen større". Sofabord og tæppe følger med sofaen.
+- **⌖ Bedste plads:** Jarvis prøver tingen langs alle vægge og vælger det sted, der er bedst for rummet. Også med ord: "find en bedre plads til sofaen".
+- **"Giv mere plads i stuen":** Jarvis tager det væk, der betyder mindst.
+- **Rummets karakter ved den valgte ting:** du ser med det samme, om det blev bedre (▲) eller dårligere (▼), og hvad der er galt.
+
 ## Tegning – Jarvis tænker med i indretningen
 - **Skriv, hvordan I vil bo:** "Et roligt hjem til to børn og en hund, mørkegrønt køkken, og vi elsker film". Tryk "✦ Byg mit hjem", så vælger Jarvis stil, farver og møbler til hele huset og fortæller, hvad han forstod.
 - **Karakter til hvert rum (0-100):** ud fra lys, plads, opbevaring og om man kan komme frem. Tryk på et rum for at se, hvad der mangler.

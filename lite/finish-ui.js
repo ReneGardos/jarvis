@@ -23,6 +23,7 @@ export const CSS = `
 .in-prik { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; } .in-prik button { width: 44px; height: 44px; padding: 5px; border-radius: 50%; border: 2px solid transparent; background: none; cursor: pointer; } .in-prik i { display: block; width: 100%; height: 100%; border-radius: 50%; border: 1px solid rgba(128, 128, 128, .45); } .in-prik button[aria-pressed="true"] { border-color: var(--accent); }
 .in-acts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
 .in-acts button { padding: 11px 8px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font: 650 14px Inter, system-ui, sans-serif; cursor: pointer; }
+.in-foelg { display: flex; gap: 10px; align-items: center; min-height: 44px; margin: 0 2px 12px; font: 500 14px/1.35 Inter, system-ui, sans-serif; color: var(--text); cursor: pointer; } .in-foelg input { width: 22px; height: 22px; flex: 0 0 auto; accent-color: var(--accent); }
 .in-acts button.pri { background: var(--accent); color: #04121a; border-color: transparent; }
 .in-plan { margin: 0 0 6px; padding: 6px; border-radius: 14px; background: #f4f2ed; border: 1px solid var(--line); } .in-plan svg { display: block; width: 100%; height: auto; max-height: 62vh; }
 .in-it { fill: #fff; fill-opacity: .92; stroke: #3a3f46; } .in-it .soft { fill: #e3e8ec; }
