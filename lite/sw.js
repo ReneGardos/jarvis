@@ -43,7 +43,7 @@ async function previewFetch(p) {
   return new Response(await r.arrayBuffer(), { headers: { "content-type": type, "cache-control": "no-store" } });
 }
 // Møbellag og møbelkatalog. Egen liste, så samtidige ændringer ikke støder sammen.
-const SHELL_MOEBEL = ["moebler-flere.js", "moebel-katalog.js", "moebel-lag.js", "moebel-lag-ui.js", "opstillinger-flere.js"];
+const SHELL_MOEBEL = ["moebler-flere.js", "moebel-katalog.js", "moebel-lag.js", "moebel-lag-ui.js", "opstillinger-flere.js", "cad-valg.js", "cad-valg-ui.js", "cad-funktion.js", "cad-samling.js"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL_MOEBEL))));
 
 async function shellFetch(e) {
