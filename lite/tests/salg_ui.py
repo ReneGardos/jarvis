@@ -53,7 +53,9 @@ async def run(p, name, viewport):
     for t in TOOLS:
         b = page.locator(f'#sheet button[data-tool="{t}"]')
         assert await b.count() == 1, t
-        assert await b.is_visible(), f"{t} er skjult"
+        # Investering ligger samlet i sit univers og ses først i menuen, når man søger (univers_ui.py prøver søgningen)
+        samlet = await b.evaluate("b => !!b.closest('.sheet-grid')?.matches('[data-cat=\"Investering\"]')")
+        assert await b.is_visible() != samlet, f"{t} er {'synlig' if samlet else 'skjult'}"
     assert await page.locator("#sheet .sheet-cat", has_text="Salg og marked").is_visible()
     if SHOTS:
         await page.locator('#sheet button[data-tool="venter"]').scroll_into_view_if_needed()

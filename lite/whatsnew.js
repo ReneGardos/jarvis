@@ -3,6 +3,9 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
+  { id: 38, v: "v489", title: "Labs: fra 3D-model til fræseprogram", text: "Åbn Fremstilling i et projekt. Jarvis siger, hvordan hver del laves, skriver programmet til fræseren og prøvekører det i 3D. Du kan også belaste modellen og se, hvad der giver efter først.", go: "lab" },
+  { id: 37, v: "v487", title: "Forretning: sammenlign dine projekter", text: "Se dine forretningsprojekter side om side – point, hvornår de giver overskud, hvad der mangler og kassen efter 3 år – og skift mellem forsigtigt, forventet og optimistisk budget.", go: "univ:biz" },
+  { id: 36, v: "v486", title: "Find rundt med tilbage, frem og Gå til", text: "Jarvis Labs og alle universer har fået pile øverst, der går den vej, du kom. Tryk på navnet øverst for at hoppe direkte til en side, en del, et projekt eller et andet univers.", go: "lab" },
   { id: 35, v: "v485", title: "Forretning: skru på budgettet", text: "I Forretning kan du nu trække i pris, kunder og løn og se break-even og kassen ændre sig med det samme. Tryk på et projekt for at se trinene og de huller, Jarvis har fundet – med en knap til at lukke hvert hul.", go: "univ:biz" },
   { id: 34, v: "v483", title: "Forretning: din business developer", text: "Under Mere har Forretning fået sin egen del: byg en startup, find idéer, markedsanalyse, budget, krigsrum og mere – med overblik over dine projekter. Universerne har fået nyt design, Løs-knap og beregnere der arbejder sammen.", go: "univ:biz" },
   { id: 33, v: "v481", title: "Projekter: Jarvis læser filerne for dig", text: "Læg tilbud og aftaler i projektet, så finder Jarvis prisen og fristerne og kan sammenligne dem. Se alt på en tidslinje, giv opgaver til hinanden, skriv kommentarer på filerne, og se PDF og billeder uden at forlade projektet.", go: "chat" },
