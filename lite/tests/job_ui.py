@@ -105,6 +105,7 @@ async def setup(browser, viewport, server=False):
     await page.route("**/api/chat", chat)
     await page.goto(BASE + "index.html")
     await page.wait_for_selector("[data-tab=chat]", state="attached", timeout=90000)
+    await page.wait_for_selector("#view > *", timeout=90000)   # opstarten har vist forsiden; før det kan den tegne chatten om under testen
     return ctx, page, st
 
 
