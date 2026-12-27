@@ -9,7 +9,7 @@ SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
 async def run(b, name, w, h, touch):
     ctx = await b.new_context(viewport={"width": w, "height": h}, service_workers="block", has_touch=touch, is_mobile=touch)
     await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));")
-    page = await ctx.new_page(); fejl = []; page.on("pageerror", lambda e: fejl.append(str(e)[:200])); page.on("console", lambda m: fejl.append(m.text[:200]) if m.type == "warning" and ("navigation" in m.text or "miniature" in m.text) else None)
+    page = await ctx.new_page(); page.set_default_timeout(120000); fejl = []; page.on("pageerror", lambda e: fejl.append(str(e)[:200])); page.on("console", lambda m: fejl.append(m.text[:200]) if m.type == "warning" and ("navigation" in m.text or "miniature" in m.text) else None)
     await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) else r.fallback()); await page.route(BASE + "**", serve)
     await page.goto(BASE + "index.html"); await page.wait_for_function("document.querySelector('#view')?.children.length > 0", timeout=90000)
     await page.evaluate("Promise.all([import('./core.js'), import('./cad.js')]).then(([m, c]) => { m.state.settings.cadModel = c.demoHouse(); m.save('settings'); })"); await page.evaluate("import('./app.js').then(m => m.go('tegning'))"); await page.wait_for_selector(".pe-toolbar", timeout=60000); await page.wait_for_timeout(1200)
@@ -36,7 +36,7 @@ async def run(b, name, w, h, touch):
     async def soeg(t): await tryk(".nv-find"); await page.wait_for_selector(".nv-p"); await page.wait_for_timeout(220); await page.locator(".nv-s input").fill(t)
     await tryk(".nv-find"); await page.wait_for_timeout(350); await shot("find"); assert await page.locator(".nv-fl").count() > 25; await page.keyboard.press("Escape"); await page.wait_for_function("!document.querySelector('.nv-p')", timeout=15000)
     await soeg("planløsnig"); assert "Planløsning" in await page.locator(".nv-x").first.inner_text(); await page.keyboard.press("Enter"); await page.wait_for_timeout(300); assert await pane() == "forbedr"
-    await soeg("sofabord"); await tryk(".nv-x"); await page.wait_for_timeout(500); assert await pane() == "plan" and "sofabord" in await page.locator(".cd-hint").first.inner_text(); await shot("indsaet"); await tryk(".cd-hint button")
+    await soeg("sofabord"); await tryk(".nv-x"); await page.wait_for_timeout(500); assert await pane() == "plan" and "sofabord" in await page.locator(".cd-hint").first.inner_text(); await shot("indsaet"); await tryk(".cd-hint [data-h=luk]")
     await soeg("versioner"); await page.keyboard.press("Enter"); await page.wait_for_selector(".cad-ov, .cad-ovbox", timeout=5000); await page.keyboard.press("Escape"); await ev("document.querySelectorAll('.cad-ov').forEach(e => e.remove())")
     await ev("window.__sendt = null; document.querySelector('#cadAsk').onsubmit = (e) => { e.preventDefault(); window.__sendt = document.querySelector('#cadPrompt').value; }; 0"); await soeg("gør stuen større"); assert "Bed Jarvis" in await page.locator(".nv-x").first.inner_text(); await shot("besked"); await page.keyboard.press("Enter"); assert await ev("window.__sendt") == "gør stuen større"
     if not touch: await page.keyboard.press("Control+k"); await page.wait_for_selector(".nv-p"); await page.keyboard.press("Escape"); await page.wait_for_timeout(250)

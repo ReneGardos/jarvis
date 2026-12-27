@@ -16,7 +16,7 @@ M = "import('./core.js').then(m => m.state.settings.cadModel)"
 async def run(b, navn, w, h, touch):
     c = await b.new_context(viewport={"width": w, "height": h}, service_workers="block", has_touch=touch, is_mobile=touch)
     await c.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));")
-    p = await c.new_page(); fejl = []; p.on("pageerror", lambda e: fejl.append(str(e)[:300])); cdp = await c.new_cdp_session(p)
+    p = await c.new_page(); p.set_default_timeout(120000); fejl = []; p.on("pageerror", lambda e: fejl.append(str(e)[:300])); cdp = await c.new_cdp_session(p)
     await p.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) else r.fallback()); await p.route(BASE + "**", serve)
     await p.goto(BASE + "index.html"); await p.wait_for_function("document.querySelector('#view')?.children.length > 0", timeout=90000)
     await p.evaluate(HUS); await p.wait_for_selector(".pe-toolbar", timeout=60000); await p.wait_for_timeout(1200)

@@ -100,7 +100,7 @@ const PROMPT = {
   dim: "Mållinje – angiv første punkt (gemmes på tegningen):", area: "Areal: tryk på hjørnerne – tryk på første punkt eller skriv C for at lukke.", erase: "Tryk på det, der skal slettes.",
 };
 
-export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = null, onDraw = null, onAdresse = null }) {
+export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = null, onDraw = null, onAdresse = null, onMoebler = null }) {
   let tool = "select", start = null, chainStart = null, cursor = null, snapKind = null, selected = null, measureLine = null, vb = null;
   let temp = null, firstWall = null, areaPts = [], areaDone = null;                                   // midlertidig model under træk (gemmes først når du slipper)
   const layers = { ark: !!state.settings.cadVis?.ark, photo: !!state.settings.cadVis?.foto, dims: true, text: true, openings: true, grid: true, build: true, rooms: true, items: true, axes: true, tags: true, vt: true };
@@ -109,7 +109,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   const typeNu = (del, m = get()) => tegnType[del] || VT.typeAf(m, m.vstd?.[del]) || null, brugT = (del, m) => typeNu(del, m) || VR.standardType(m, del);
   const vaelgT = (o) => VU.aabnValg({ m: get(), gemte: state.settings.cadVtyper || [], gem: (l) => { state.settings.cadVtyper = l; save("settings"); }, generate: aiReady() ? generate : null, toast, ...o });
   const vaelgTil = (ids) => { const m = get(), w = m.walls[ids[0]], del = w.type === "int" ? "int" : "ext"; if (ids.some((i) => (m.walls[i].type === "int") !== (del === "int"))) return toast("Vælg enten ydervægge eller indervægge, ikke begge dele"); if (m._level && del === "ext") return toast("Ydervæggene er fælles for alle etager. Ret dem i stueplanet."); vaelgT({ del, ids, nu: VR.vaegensType(m, w), brug: (t, x) => { let n; try { VU.brugType(get(), del, ids, t, x, (q) => { n = q; }); } catch (e) { toast(e.message); return false; } return commit(() => n, t ? `${t.navn} er sat på` : "Følger huset igen"); } }); };
-  let placeType = null, placeRot = 0, flere = new Set(), ramme = null, trin = 100;
+  let placeRot = 0, flere = new Set(), ramme = null, trin = 100;
   let kaede = null, skPts = [], naeste = {}, komp = null, foersteDet = null; const FRI = { linje: "linje", frekt: "rekt", cirkel: "cirkel", note: "note", skrav: "skravering", fyld: "skravering", bue: "bue", vinkel: "vinkel", sky: "sky" };   // det frit tegnede: linjen under arbejde, skraveringens punkter, stil for det næste
   const kompListe = () => state.settings.cadKomp || [], gemKomp = (l) => { state.settings.cadKomp = l; save("settings"); };
   let roomsCache = { key: "", rooms: [] };
@@ -190,8 +190,9 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       if (!etHus && (b.w > hb.w * 2.2 || b.d > hb.d * 2.2)) b = { minX: hb.minX - hb.w * 0.18, minY: hb.minY - hb.d * 0.18, w: hb.w * 1.36, d: hb.d * 1.36 }; }
     // Plads til målkæder og akser (faste px) og til øerne med værktøjer, så intet ligger under en knap
     const r = svg.getBoundingClientRect(), W = r.width || 800, H = r.height || 600, big = W >= 700, enkel = svg.closest(".ws")?.dataset.vis === "enkel", dimX = focusBox || ark || enkel ? (enkel ? (big ? 40 : 16) : 30) : m.walls?.length ? (big ? 108 : 92) : 30, dimY = focusBox || ark || enkel ? (enkel ? 20 : 34) : m.walls?.length ? (big ? 122 : 100) : 30;   // i fokus fylder huset skærmen – målkæderne må gerne gå ud over kanten
-    const L = big ? 84 : 0, T = big ? 50 : 62, B = big ? 66 : tool === "afst" ? H * 0.47 : 76;   // på telefon ligger målene i et panel under planen
-    const k = Math.max(b.w / Math.max(80, W - L - 2 * dimX), b.d / Math.max(80, H - T - B - 2 * dimY));
+    const lav = big && H < 420;   // telefon på tværs: huset får højden, og de yderste målkæder ligger uden for kanten
+    const L = lav ? 150 : big ? 84 : 0, T = lav ? 14 : big ? 50 : 62, B = big ? 66 : tool === "afst" ? H * 0.47 : 76;   // på telefon ligger målene i et panel under planen
+    const k = Math.max(b.w / Math.max(80, W - L - 2 * dimX), b.d / Math.max(80, H - T - B - 2 * (lav ? 18 : dimY)));
     const w = W * k, h = H * k;
     vb = { x: b.minX + b.w / 2 - w / 2 - (L / 2) * k, y: -(b.minY + b.d / 2) - h / 2 - ((T - B) / 2) * k, w, h };
   };
@@ -227,10 +228,16 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   const roligt = matchMedia("(prefers-reduced-motion: reduce)").matches; let glidId = 0;
   const stopGlid = () => { if (glidId) { cancelAnimationFrame(glidId); glidId = 0; temp = null; } };
   const glid = (fra, til) => { stopGlid(); temp = null; if (roligt || !DYN.mellem(fra, til, 0)) return draw(); const t0 = performance.now(), skridt = (nu) => { const k = Math.min(1, (nu - t0) / 180); if (k >= 1 || !host.isConnected) { glidId = 0; temp = null; return draw(); } temp = DYN.mellem(fra, til, 1 - (1 - k) ** 3); draw(); glidId = requestAnimationFrame(skridt); }; temp = fra; glidId = requestAnimationFrame(skridt); };
+  // Møblerne følger med, når vægge, døre og vinduer flyttes (indret-levende.js). Hentes først, når tegningen er åbnet
+  let LEV = null, levTid = 0; if (!get()?._loft) import("./indret-levende.js").then((Q) => { LEV = Q; }).catch((e) => console.warn("levende indretning", e));
+  const foelg = (a, b, hurtig = false) => { if (!LEV || !b || a.walls === b.walls || a._loft || state.settings.cadFoelg === false) return null; try { return LEV.foelgMed(a, b, { hurtig }); } catch (e) { console.warn("følg med", e); return null; } };
+  /** Mens man trækker: vis møblerne på vej. Er telefonen langsom, regnes der sjældnere, og møblerne bliver, hvor de sidst var. */
+  const foelgLive = (m) => { if (!drag || !temp) return; drag.raa = temp; const t0 = performance.now(); if (drag.lev && t0 - drag.lev.t < levTid * 3) { temp = { ...temp, items: drag.lev.items }; return; } const q = foelg(m, temp, true); levTid = performance.now() - t0; if (q) temp = q.m; drag.lev = { t: performance.now(), items: temp.items }; };
   const commit = (fn, msg) => {
     try {
       const foer = get(); let n = fn(foer), laast = "";
       if (n === foer) { temp = null; return true; }
+      const lev = foelg(foer, n); if (lev) { n = lev.m; if (lev.om.length || lev.vaek.length || lev.trangt.length) setTimeout(() => toast(lev.tekst), 60); else if (msg && lev.flyttet) msg = `${msg}. ${lev.tekst}`; }
       if (n.bindinger?.length) { const h = hold(foer, n); if (h.fejl) throw new Error("🔒 " + h.fejl); if (h.m !== n) { laast = h.tekst; if (h.m.walls.length !== n.walls.length && selected?.wall != null) selected = null; n = h.m; } }   // låsene holdes, før ændringen gemmes
       const fra = model(); hist.push(n); set(n); glid(fra, n);
       sidste = NS.aendring(foer, n); sidstSat = null; aiForslag = []; planNaeste();
@@ -713,6 +720,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       box.querySelector("[data-ostyle]").onchange = (ev) => commit((mm) => { const n = JSON.parse(JSON.stringify(mm)); n.walls[i].openings[j].style = ev.target.value; return n; }, "Type ændret");
     } else if (selected?.item && (m.items || []).some((t) => t.id === selected.item)) {
       const t = m.items.find((x) => x.id === selected.item), c = IT.CATALOG[t.type] || { navn: t.type };
+      if (!get()._loft) import("./indret-smart-ui.js").then((Q) => { const p = box.querySelector(".pe-panel"); if (selected?.item !== t.id || !p || p.querySelector(".sm-r")) return; const el = Q.raekke({ get, set: (n) => commit(() => n), toast }, t.id, { efter: () => draw() }); if (el) p.querySelector(".row").after(el); }).catch((e) => console.warn("forslag", e));
       const mere = () => MLU.tingValg(box, m, t, (fn, msg) => { if (commit(fn, msg)) { if (ML.laast(get(), get().items.find((q) => q.id === t.id) || {})) selected = null; draw(); } }, toast);
       if (t.fam) { DUI.famPanel(box, m, t, { styk: () => import("./skema-ui.js").then((U) => { U.vaelgSkema("styk"); host.closest(".cad-app")?.querySelector('[data-pane="skema"]')?.click(); }), ret: (p, alle) => { let r; if (commit((mm) => (r = FAM.retIModel(mm, t.id, p, alle)).m) && r.antal > 1) toast(`${r.antal} rettet`); draw(); }, drej: () => commit((mm) => DYN.drej90(mm, t.id).m), kopi: () => kopier(), slet: () => { if (commit((mm) => IT.removeItem(mm, t.id))) { selected = null; draw(); } },
         gem: () => { try { const k = DET.komponentAf(get(), new Set(["i:" + t.id]), t.navn); k.ting[0].rot = 0; k.w = t.w; k.d = t.d; gemKomp([k, ...kompListe()].slice(0, 60)); toast(`"${k.navn}" er gemt under Indret → Egne komponenter`); } catch (e) { toast(e.message); } } }); return mere(); }
@@ -729,14 +737,6 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       box.innerHTML = `<div class="pe-panel vt-tegn">${VU.knap(brugT(del, m), 'data-tv')}${tool === "rect" ? seg("Vægge", firDel, [["ext", "Ydervægge"], ["int", "Indervægge"]], "fd") + seg("Målene gælder", firLinje, [["midte", "Midten"], ["ude", "Udvendigt"], ["inde", "Indvendigt"]], "fl") : ""}</div>`;
       box.querySelector("[data-tv]").onclick = () => vaelgT({ del, tegn: true, nu: brugT(del, get()), brug: (t) => { tegnType[del] = t; draw(); } });
       box.querySelectorAll("[data-fd]").forEach((b) => (b.onclick = () => { firDel = b.dataset.fd; draw(); })); box.querySelectorAll("[data-fl]").forEach((b) => (b.onclick = () => { firLinje = b.dataset.fl; draw(); }));
-    } else if (tool === "item") {
-      box.innerHTML = `<div class="pe-panel"><button type="button" class="pe-x" data-close aria-label="Luk">✕</button><div class="row"><b class="grow">Møbler og inventar</b><button class="btn sub sm" data-p="auto" type="button">Møblér automatisk</button></div>
-        ${(get()._loft ? ["Tagetage", ...IT.KATEGORIER.filter((k) => k !== "Tagetage")] : IT.KATEGORIER.filter((k) => k !== "Tagetage")).map((k) => `<div class="pe-sub">${k}</div><div class="pe-palette">${Object.entries(IT.CATALOG).filter(([, c]) => c.kat === k).map(([key, c]) => `<button type="button" class="pe-pal ${placeType === key ? "on" : ""}" data-pal="${key}"><svg viewBox="${-c.w / 2 - 80} ${-c.d / 2 - 80} ${c.w + 160} ${c.d + 160}" aria-hidden="true">${IT.symbolSVG({ id: "p", type: key, x: 0, y: 0, w: c.w, d: c.d, rot: 0 }, { sw: Math.max(c.w, c.d) / 40, cls: "pal-sym" })}</svg><span>${esc(c.navn)}</span></button>`).join("")}</div>`).join("")}</div>`;
-      box.querySelector("[data-p=auto]").onclick = () => get()._loft ? commit((mm) => IT.autoFurnish(mm, detectRooms(mm)), "Møbleret – træk møblerne på plads") : import("./indret-auto.js").then((A) => commit((mm) => { const R = FIN.roomsOf(mm); return A.indretHus(mm, { behold: R.filter((r) => A.egneI(mm, r)).map((r) => r.name) }).m; }, "Møbleret. Træk møblerne på plads, eller skift dem under Design → Indretning"));
-      box.querySelectorAll("[data-pal]").forEach((b) => {
-        b.onclick = () => { placeType = b.dataset.pal; setPrompt(`${IT.CATALOG[placeType].navn}: tryk i planen for at placere (R drejer, Esc stopper)`); draw(); };
-        b.addEventListener("pointerdown", (ev) => palDrag(ev, b.dataset.pal));
-      });
     } else if (selected?.label != null && m.labels?.[selected.label]) {
       const k = selected.label;
       box.innerHTML = `<div class="pe-panel"><button type="button" class="pe-x" data-close aria-label="Luk">✕</button><div class="row"><label class="grow">Tekst<input data-t value="${esc(m.labels[k].text)}" maxlength="60"></label>
@@ -815,11 +815,6 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       if (areaPts.length >= 3 && Math.hypot(p[0] - areaPts[0][0], p[1] - areaPts[0][1]) < 30 * pxToMm()) return closeArea();
       if (areaDone) { areaDone = null; areaPts = []; }
       areaPts.push(p); draw(); return;
-    }
-    if (tool === "item") {
-      if (!placeType) return toast("Vælg et møbel i listen under planen");
-      commit((mm) => IT.addItem(mm, placeType, p, { rot: placeRot }));
-      return;
     }
     if (tool === "label") {
       const t = prompt("Rummets navn (fx Stue, Bad, Værelse 1):");
@@ -944,6 +939,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   // Det, der trækkes, følger med – højst én gang pr. billede. Kommer fingeren ud til kanten, ruller planen med.
   function flytMed(ev) {
       const m = get(), raw = toModel(ev), p = snapped(raw), ved = { x: ev.clientX, y: ev.clientY };
+      if (drag) drag.raa = null;
       { const r = svg.getBoundingClientRect(), k = 26, sx = ev.clientX < r.left + k ? -1 : ev.clientX > r.right - k ? 1 : 0, sy = ev.clientY < r.top + k ? -1 : ev.clientY > r.bottom - k ? 1 : 0; cancelAnimationFrame(rul); rul = 0;
         if (sx || sy) rul = requestAnimationFrame(() => { rul = 0; if (!drag?.moved) return; const st = 5 * pxToMm(); vb = { ...vb, x: vb.x + sx * st, y: vb.y + sy * st }; flytMed(sidstEv); }); }
       try {
@@ -975,6 +971,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
         else if (drag.kind === "site") { temp = moveSiteElement(m, drag.id, [raw[0] + drag.off[0], raw[1] + drag.off[1]]); flash("Flytter – slip for at lægge den"); }
         else if (drag.kind === "item") { const it = m.items.find((x) => x.id === drag.id), f = DR.forhaandsvis(m, it.type, [raw[0] + drag.off[0], raw[1] + drag.off[1]], { id: drag.id }); if (!f.fejl) { temp = f.m; onDrag?.(f, { ...ved, t: f.status === "optaget" ? "Her står noget" : f.note || (f.vedVaeg ? "op ad væggen" : "") }); } }
       } catch (e) { flash(e.message); }
+      if (drag?.kind === "open" || (drag?.kind === "grip" && drag.which === "m")) foelgLive(m);
       draw();
   }
   /** Zoomet langt ud dækker væggenes brede trykflader små møbler. Står fingeren inde i et møbel og ikke på selve væggen, gælder møblet. */
@@ -1008,7 +1005,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       if (d.kind === "pan") { // planen glider lidt videre, når man slipper i fart
         if (!roligt && fart && ev.timeStamp - fart.t < 60 && Math.hypot(fart.vx, fart.vy) > 0.25) { let f = fart, t0 = performance.now(); const sk = (nu) => { const dt = Math.min(40, nu - t0); t0 = nu; const st = pxToMm(); vb = { ...vb, x: vb.x - f.vx * dt * st, y: vb.y - f.vy * dt * st }; const g = Math.exp(-dt / 160); f = { vx: f.vx * g, vy: f.vy * g }; draw(); svaev = Math.hypot(f.vx, f.vy) > 0.03 && host.isConnected ? requestAnimationFrame(sk) : 0; }; svaev = requestAnimationFrame(sk); }
         return; }
-      if (temp) { const n = temp; if (d.kind === "open") { const o = n.walls[d.i].openings[d.j]; n.walls[d.i].openings.sort((a, b) => a.pos - b.pos); selected = { open: { i: d.i, j: n.walls[d.i].openings.indexOf(o) } }; }
+      if (temp) { const n = d.raa || temp; if (d.kind === "open") { const o = n.walls[d.i].openings[d.j]; n.walls[d.i].openings.sort((a, b) => a.pos - b.pos); selected = { open: { i: d.i, j: n.walls[d.i].openings.indexOf(o) } }; }
         if (d.kind === "grip") selected = { wall: d.ny ?? d.i }; commit(() => n); if (!glidId) draw(); } else draw();
       return;
     }
@@ -1076,11 +1073,11 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     }
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "a" && (tool === "select" || tool === "multi") && host.getBoundingClientRect().height) { ev.preventDefault(); setTool("multi"); flere = FL.alle(get(), "alt"); return draw(); }
     if (ev.key === "Tab" && start && layers.naeste && alleForslag().length && host.getBoundingClientRect().height) { ev.preventDefault(); return brugForslag(alleForslag()[0].id); }   // som autofuldførelse: Tab bruger forslaget, mens man tegner
-    if (ev.key === "Escape") { start = null; chainStart = null; kaede = null; skPts = []; measureLine = null; selected = null; placeType = null; setPrompt(); draw(); return; }
+    if (ev.key === "Escape") { start = null; chainStart = null; kaede = null; skPts = []; measureLine = null; selected = null; setPrompt(); draw(); return; }
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") { ev.preventDefault(); act(ev.shiftKey ? "redo" : "undo"); return; }
     if (ev.key === "F3") { ev.preventDefault(); toggle("snap"); return; }
     if (ev.key === "F8") { ev.preventDefault(); toggle("ortho"); return; }
-    if ((ev.key === "r" || ev.key === "R") && !ev.ctrlKey && !ev.metaKey && (selected?.item || (tool === "item" && placeType) || (tool === "komp" && komp))) {
+    if ((ev.key === "r" || ev.key === "R") && !ev.ctrlKey && !ev.metaKey && (selected?.item || (tool === "komp" && komp))) {
       ev.preventDefault();
       if (selected?.item) commit((mm) => DYN.drej90(mm, selected.item).m); else { placeRot = (placeRot + 90) % 360; flash(`Drejning ${placeRot}°`); setTimeout(() => flash(""), 700); }
       return;
@@ -1102,33 +1099,13 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   };
   document.addEventListener("keydown", onKey);
 
-  // Træk et møbel fra listen ind i planen (mus og finger)
-  function palDrag(ev, type) {
-    if (ev.button > 0) return;
-    const c = IT.CATALOG[type], x0 = ev.clientX, y0 = ev.clientY; let ghost = null, moved = false;
-    const move = (e) => {
-      if (!moved && Math.hypot(e.clientX - x0, e.clientY - y0) < 8) return;
-      if (!moved) { moved = true; ghost = document.createElement("div"); ghost.className = "pe-ghost"; ghost.textContent = c.navn; document.body.appendChild(ghost); }
-      e.preventDefault(); ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
-    };
-    const upH = (e) => {
-      removeEventListener("pointermove", move); removeEventListener("pointerup", upH);
-      if (!moved) return; ghost?.remove();
-      const r = svg.getBoundingClientRect();
-      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
-        const p = toModel(e), q = [Math.round(p[0] / 50) * 50, Math.round(p[1] / 50) * 50];
-        if (commit((mm) => IT.addItem(mm, type, q, { rot: placeRot }), `${c.navn} placeret`)) { const its = get().items; selected = { item: its[its.length - 1].id }; draw(); }
-      }
-    };
-    addEventListener("pointermove", move, { passive: false }); addEventListener("pointerup", upH);
-  }
-
   const lastIn = GROUPS.map((g) => g[1][0]);
   let sidstVaeg = "ext";   // skrå og buede vægge bliver samme slags som den, man sidst tegnede
   function setTool(t) {
+    if (t === "item") { setTool("select"); return onMoebler?.(); }   // Møbler åbner den samme vælger som ＋ (cad-drop-ui.js)
     if (t === "ext" || t === "int") sidstVaeg = t;
     skriver()?.blur(); if (t === "komp") komp = null; const valgt = t; skraa = t === "skraa"; if (skraa) { t = sidstVaeg; toast(`Skrå ${t === "int" ? "indervæg" : "ydervæg"}: tryk start og slut. Den låser hver 15°`); }
-    const foerT = tool; if (t !== "afst") AF.ryd(); tool = t; start = null; chainStart = null; measureLine = null; firstWall = null; areaPts = []; areaDone = null; kaede = null; skPts = []; foersteDet = null; flash(""); if (tool !== "select") selected = null; if (t !== "multi") { flere = new Set(); ramme = null; } else fuld = false; if (t !== "item") placeType = null;
+    const foerT = tool; if (t !== "afst") AF.ryd(); tool = t; start = null; chainStart = null; measureLine = null; firstWall = null; areaPts = []; areaDone = null; kaede = null; skPts = []; foersteDet = null; flash(""); if (tool !== "select") selected = null; if (t !== "multi") { flere = new Set(); ramme = null; } else fuld = false;
     host.querySelectorAll("[data-tool]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.tool === valgt)));
     const gi = GROUPS.findIndex((g) => g[1].includes(t)); lastIn[gi] = t;
     host.querySelectorAll(".pe-gb").forEach((x) => x.setAttribute("aria-pressed", String(+x.dataset.g === gi)));
@@ -1161,14 +1138,14 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   host.querySelectorAll("[data-tool].pe-tb").forEach((b) => (b.onclick = () => { closeFly(); setTool(b.dataset.tool); }));
   host.querySelectorAll(".pe-gb").forEach((b) => (b.onclick = () => {
     const fly = b.nextElementSibling, was = !fly.hidden, gi = +b.dataset.g; closeFly();
-    if (!GROUPS[gi][1].includes(tool)) setTool(lastIn[gi]);
+    if (!GROUPS[gi][1].includes(tool) && lastIn[gi] !== "item") setTool(lastIn[gi]);
     if (!was) { fly.hidden = false; b.setAttribute("aria-expanded", "true"); }
   }));
   flade.addEventListener("pointerdown", () => { closeFly(); const d = host.querySelector(".pe-show[open]"); if (d) d.open = false; }, true);
   host.querySelector("[data-done]").onclick = () => { if (tool === "skrav" && skPts.length >= 3) return lukSkrav(); if (tool === "linje" && start) { start = null; kaede = null; setPrompt(); return draw(); } setTool("select"); };
   host.querySelector(".pe-show").addEventListener("toggle", (e) => { if (e.target.open) { lagMenu(); visLagvis(); } });
   // Luk-knap i egenskabspanelet (samme sted på alle skærme)
-  $(".pe-props", host).addEventListener("click", (e) => { if (e.target.closest("[data-close]")) { if (tool === "item" || tool === "komp" || tool === "afst" || FRI[tool]) setTool("select"); else { flere.clear(); selected = null; draw(); } } });
+  $(".pe-props", host).addEventListener("click", (e) => { if (e.target.closest("[data-close]")) { if (tool === "komp" || tool === "afst" || FRI[tool]) setTool("select"); else { flere.clear(); selected = null; draw(); } } });
   host.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => act(b.dataset.act)));
   host.querySelectorAll("[data-tg]").forEach((b) => (b.onclick = () => toggle(b.dataset.tg)));
   // Kommandolinjen: altid synlig på computer, slås til på mobil (sparer plads og undgår tastaturet)
@@ -1197,7 +1174,9 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     external(m) { if (m !== hist.present) hist.push(m); fit(); selected = null; temp = null; draw(); },
     /** Skift til en anden tegning (fx en anden etage): fortryd-historikken starter forfra, så man ikke kan fortryde sig over i den forrige. */
     load(m) { hist = new E.History(m); selected = null; temp = null; forslag = []; aiForslag = []; nsFokus = null; fit(); draw(); planNaeste(); },   // en anden etage: forslagene til den forrige passer ikke her
-    redraw: draw,
+    redraw: draw, vaerktoej: setTool,
+    /** Møblér tagetagen, som har skråvægge og derfor sine egne regler. */
+    moeblerLoft() { commit((mm) => IT.autoFurnish(mm, detectRooms(mm)), "Møbleret. Træk møblerne på plads"); },
     fit() { fit(); draw(); },
     /** Til træk og slip udefra (cad-drop-ui.js): tegnefladen, punktet under en skærmposition (mm) og valg af et møbel. */
     surface: flade,
