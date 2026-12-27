@@ -500,18 +500,19 @@ export function identity(st = state) {
 }
 export const IDENTITY_LINE = "Du er Jarvis, René Rasmus Nielsens personlige AI.";
 
-export function buildContext(agentKey, userText, history, extra = "") {
+/** raad: et råd om firma, penge eller livet – så sendes hverken byggeregler eller hele den tekniske profil med, for de trækker svaret skævt. */
+export function buildContext(agentKey, userText, history, extra = "", { raad = false } = {}) {
   const a = AGENTS[agentKey] || AGENTS.konstruktor;
   const now = new Date();
   const parts = [a.system.replace(IDENTITY_LINE, identity()), `I dag er ${now.toLocaleDateString("da-DK", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}, kl. ${now.toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" })}.`];
   const p = state.settings.profile || {};
   if (p.navn || p.firma || p.om) parts.push("Om brugeren (brug det aktivt, tiltal personen personligt):\n" +
-    [p.navn && `Navn: ${p.navn}`, p.firma && `Firma/fag: ${p.firma}`, p.om && p.om].filter(Boolean).join("\n"));
+    [p.navn && `Navn: ${p.navn}`, p.firma && `Firma/fag: ${raad ? p.firma.split("·")[0].trim() : p.firma}`, !raad && p.om].filter(Boolean).join("\n"));
   const mems = searchMemories(userText, 6);
   if (mems.length) parts.push("Det du husker om brugeren (antagelser er ikke bekræftet – brug dem varsomt):\n" + mems.map(contextLine).join("\n"));
   let sources = [];
   if (a.useKnowledge) {
-    sources = searchKnowledge(userText + " " + history.slice(-2).map((m) => m.content).join(" ").slice(0, 400), 5);
+    sources = searchKnowledge(userText + " " + history.slice(-2).map((m) => m.content).join(" ").slice(0, 400), 5).filter((s) => !raad || !/BR18|Tømrer:|U-værdi|DS\/EN/.test(s.title));
     if (sources.length) parts.push("Vidensbase (brugerens egen viden og rettelser har forrang). Henvis til titlen når du bruger den:\n" +
       sources.map((s, i) => `[${i + 1}] ${s.title}${s.kind === "correction" ? " (BRUGERENS RETTELSE – følg denne)" : ""}\n${s.text.slice(0, 900)}`).join("\n\n"));
   }

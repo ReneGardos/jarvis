@@ -1,5 +1,12 @@
 # Changelog
 
+## App v482 – Bedre råd i chatten, målt mod den rigtige AI
+- **Ingen opdigtede citater:** Jarvis kunne finde på at skrive "Buffett ville sige: …" i citationstegn. Det er nu spærret i koden. Spørger du, hvad nogen har sagt, indsætter appen selv et ægte udsagn med kilde.
+- **Husker for alvor:** fortæller du, at du har ansat en mand, begynder han med det, I talte om, og siger, om du fulgte det.
+- **Lån regnes i appen,** og regnestykket står under svaret. AI'en fandt på sine egne tal.
+- **Kortere svar** i almindelige sætninger, uden tabeller. Han foreslår ikke længere software eller opretter projekter, når du bare vil have et råd.
+- Byggeregler blandes ikke ind i forretningsråd.
+
 ## App v481 – Projekter: Jarvis læser filerne og finder det vigtige
 - **Beløb og frister fra filerne:** læg et tilbud, en regning eller en aftale i projektet, så foreslår Jarvis prisen til budgettet og fristen som opgave. Du trykker for at tilføje, og det kan fortrydes.
 - **Kontakter:** telefonnumre og mails fra filerne samles ét sted, klar til at ringe op eller skrive til.

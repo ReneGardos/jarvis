@@ -1,0 +1,22 @@
+name: Råd live
+# Prøver chattens råd mod den rigtige, gratis AI. Kun i hånden.
+on:
+  workflow_dispatch:
+    inputs:
+      kun: { description: "Kun samtaler, hvor første spørgsmål rummer dette (adskil med |)", type: string, default: "" }
+permissions:
+  contents: read
+concurrency:
+  group: raad-live
+  cancel-in-progress: true
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install playwright && python -m playwright install --with-deps chromium
+      - run: python -u lite/tests/raad_live.py
+        env: { KUN: "${{ inputs.kun }}" }
