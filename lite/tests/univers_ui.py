@@ -274,6 +274,7 @@ async def run(b, name, vp):
 
     # 6c) Forretning – business developer: projekter, overblik fra kvalitetskontrollen, handlinger og Løs til forretningsmotoren
     await page.evaluate("""() => import('./core.js').then(({state}) => { state.biz = [{ id: 'p1', slags: 'projekt', navn: 'Vinduer', ide: 'vinduespudsning til erhverv', status: 'undersoeges', trin: { ide: { status: 'klar' } }, kilder: [], fund: [], risici: [], beslutninger: [{ id: 'd1', status: 'foreslaaet', tekst: 'Pris 499 kr om måneden' }], antagelser: { model: 'abonnement', pris: 499, nye_kunder_md: 10, churn_pct_md: 3, cac: 400, loen_md: 0, faste_md: 6000 }, updatedAt: Date.now() },
+      { id: 'p2', slags: 'projekt', navn: 'Webshop', ide: 'webshop med tøj', status: 'ide', trin: {}, kilder: [], fund: [], risici: [], beslutninger: [], antagelser: { model: 'engangs', pris: 300, nye_kunder_md: 40, cac: 150, faste_md: 20000, startinvestering: 200000, egenkapital: 50000 }, updatedAt: Date.now() - 86400000 },
       { id: 'i1', slags: 'ideer', createdAt: Date.now(), ideer: [{ navn: 'Vinduespudsning som abonnement', startpris: 25000, score: { total: 78 } }] }]; })""")
     await page.click("#univ [data-univ=biz]"); await page.wait_for_timeout(400)
     assert await page.locator("#univ .univ-title b").inner_text() == "Forretning"
@@ -293,6 +294,17 @@ async def run(b, name, vp):
     assert k0 != k1, (k0, k1)
     await page.evaluate("document.querySelector('#univ .ut-widget[data-ref=bizokonomi]').scrollIntoView({block: 'center'})")
     await shot(page, f"{name}-6c2-okonomi")
+    # scenarie og sammenligning
+    kp = await page.inner_text("#univ .ut-widget[data-ref=bizokonomi] .ok-kpi")
+    await page.click("#univ [data-okscen=forsigtig]"); await page.wait_for_timeout(200)
+    assert await page.inner_text("#univ .ut-widget[data-ref=bizokonomi] .ok-kpi") != kp
+    await page.click("#univ [data-okscen=forventet]"); await page.wait_for_timeout(200)
+    await page.evaluate("const e = document.querySelector(`#univ [data-okk='pris']`); e.value = 990; e.dispatchEvent(new Event('input', { bubbles: true }))")
+    assert await page.locator("#univ .ut-widget[data-ref=bizokonomi] select[data-okproj] option").count() == 2
+    cmp = await page.inner_text("#univ .ut-widget[data-ref=bizsammenlign]")
+    assert "Webshop" in cmp and "Vinduer" in cmp and "står stærkest" in cmp, cmp
+    await page.evaluate("document.querySelector('#univ .ut-widget[data-ref=bizsammenlign]').scrollIntoView({block: 'center'})")
+    await shot(page, f"{name}-6c4-sammenlign")
     await page.click("#univ [data-okgem]")
     await page.wait_for_timeout(300)
     await page.wait_for_function("(document.querySelector('#chat')?.textContent || '').includes('Hvad hvis prisen er 990 kr')", timeout=15000)

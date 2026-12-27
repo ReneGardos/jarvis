@@ -1,6 +1,6 @@
 # Changelog
 
-## App v487 – Jarvis Labs: Fremstilling, belastningsprøve og nyt design
+## App v488 – Jarvis Labs: Fremstilling, belastningsprøve og nyt design
 - **Ny side, Fremstilling:** Jarvis siger for hver del, hvordan den bedst laves: laserskæres, fræses, drejes, saves, bukkes eller printes, og hvorfor.
 - **Fræseprogram:** for plader og blokke vælger Jarvis fræser og bor, lægger banen og skriver G-kode til en bordfræser (GRBL) eller et CNC-center (ISO). Små broer holder delen fast til sidst.
 - **Prøvekørsel i 3D:** se fræseren skære delen ud af emnet, spol frem og tilbage, og tryk på et trin. Programmet køres først i computeren og sammenlignes med delen. Skærer det for dybt, udleveres det ikke.
@@ -11,6 +11,10 @@
 - **Jarvis ser:** hver konstruktion har et overblik med tal og det vigtigste først: for svage dele, dele der ikke passer, om den vælter, om den er for tung at løfte, og om den er stærkere end nødvendigt. De fleste kan løses med ét tryk.
 - **Vælter den?** Labs regner ud, hvor langt den kan vippes, og hvor stort et skub øverst den tåler, når den står frit på et gulv.
 - **Nyt design:** forsiden begynder med "Hvad skal vi bygge?", dine projekter ligger højere oppe, 3D fylder mere på telefonen, og den lange Viden-side er delt op i grupper.
+
+## App v487 – Forretning: scenarier, projektvalg og sammenligning
+- **Økonomi live:** vælg projekt øverst (det bliver også det aktive projekt i chatten), og skift mellem Forsigtig, Forventet og Optimistisk med forretningsmotorens egne scenarier.
+- **Sammenlign projekter:** projekterne med budget står side om side med point fra kvalitetskontrollen, hvornår de giver overskud, hvor mange penge der mangler, og kassen efter 3 år. Det bedste tal i hver kolonne er markeret, og Jarvis siger, hvilket projekt der står stærkest. Tryk på et navn for at åbne projektets cockpit, eller spørg krigsrummet, hvilket I skal satse på.
 
 ## App v486 – Navigatoren: tilbage, frem og "Gå til" i Jarvis Labs og alle universer
 - **Tilbage og frem:** pile øverst går den vej, du selv kom: projekt, side, del, beregner og univers. Telefonens egen tilbage-knap og strøg fra kanten gør det samme.

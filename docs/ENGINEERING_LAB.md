@@ -168,12 +168,12 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 - Et nyt rum: kald `Nav.saetRum(k, { giver, op })`, meld steder med `her`, og lav `visSted(s)`, der åbner et sted igen.
 - Test: `nav.test.js` og `navigator_ui.py` (telefon, iPad, computer). Ikke prøvet på rigtig iPhone.
 
-## Overblik, belastning og levende byggeri (v487)
+## Overblik, belastning og levende byggeri (v488)
 - `lab-indsigt.js`: `balance(s)` (tyngdepunkt mod omridset af det, der rører gulvet), `maalere`, `indsigter` (sorteret efter alvor) og `lastFarve`. Alt er regnet; ingen AI.
 - `udnytVed` i `lab-stress.js` giver udnyttelsen ved f gange lasten. `view.belast` farver delene, `view.ind` lader dem falde på plads.
 - `konstruer` kalder `deps.delvis(model)` undervejs. En fejl dér stopper ikke byggeriet.
 
-## Fremstilling (v487)
+## Fremstilling (v488)
 - `lab-cam.js` er rene funktioner: `metode(del)`, `raad(del)`, `program(del, valg)`, `proevekoer(P)`, `lavProgram` (program + prøvekørsel, siger nej ved mere end 0,05 mm for dybt eller et hurtigt træk nede i emnet) og `gkode(P)`. `lab-cam-ui.js` er siden og 3D-prøvekørslen. Regnes i `lab-arbejder.js` (`slags: "cam"`).
 - **Banen** er kurver, hvor afstanden til materialet er præcis fræserens radius + 0,006 mm. Afstanden regnes på de rigtige linjer og buer (`naer`); gitteret bruges kun til at finde kurverne. En kurve, der løber ud af gitteret, er åben og må ikke lukkes med en streg.
 - **Rækkefølge:** lommer oppefra og ned, bor, store huller, og til sidst skæres delen fri. Der dykkes skråt langs banen, aldrig lige ned med en pindfræser.
