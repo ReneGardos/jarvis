@@ -22,6 +22,7 @@
 @container ws (min-width: 700px) { .ws.tc-on .ws-stage { margin-right: 372px; } .ws.tc-on[data-mode] .cad-ask { display: none !important; } }
 @container ws (min-width: 700px) and (max-width: 999px) { .ws .tc { width: 320px; } .ws.tc-on .ws-stage { margin-right: 320px; } }
 @container ws (min-width: 700px) and (max-width: 1199px) { .ws.tc-on .pe-props { display: none; } }   /* feltet med mål ville dække det valgte */
+@container ws (min-width: 700px) and (max-width: 819px) { .ws .ws-chatb { width: 44px; height: 44px; padding: 0; justify-content: center; } .ws .ws-chatb span { display: none; } }   /* iPad mini på højkant: kun ikonet */
 @container ws (max-width: 699px) {
   .ws .ws-chatb { width: 44px; height: 44px; padding: 0; justify-content: center; background: none; } .ws .ws-chatb span { display: none; }
   .ws .tc { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 50cqh; border: 0; border-top: 1px solid var(--line-strong); border-radius: 22px 22px 0 0; box-shadow: 0 -14px 44px rgba(10,18,28,.24); z-index: 40; animation-name: tcop; padding-bottom: var(--tast, 0px); max-height: calc(100cqh - 60px); box-sizing: content-box; }
