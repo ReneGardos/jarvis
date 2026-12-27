@@ -961,3 +961,63 @@ class UserContact(Base):
     email: Mapped[str] = mapped_column(String(255), index=True)
     status: Mapped[str] = mapped_column(String(10), default="invited")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# ---------- JARVIS 4.0: personlig intelligens (app/personal) ----------
+class Recommendation(Owned, Base, TimestampMixin):
+    """Noget, Jarvis har fundet, med begrundelse og kilder. Samme nøgle = samme sag; fingerprint skifter, når sagen ændrer sig."""
+    __tablename__ = "recommendations"
+    __table_args__ = (UniqueConstraint("user_id", "key", name="uq_recommendation_user_key"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(180))
+    kind: Mapped[str] = mapped_column(String(40))
+    source: Mapped[str] = mapped_column(String(20))                       # mail / kalender / app / agenter / faerdigheder
+    priority: Mapped[str] = mapped_column(String(10), default="low")      # urgent / important / low
+    status: Mapped[str] = mapped_column(String(12), default="open", index=True)  # open/snoozed/accepted/rejected/done/resolved
+    fingerprint: Mapped[str] = mapped_column(String(24), default="")
+    data: Mapped[dict] = mapped_column(JSON, default=dict)                # titel, fund, hvorfor, forslag, gevinst, kilder, handling
+    snooze_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"), nullable=True)
+
+
+class AssistantSkill(Owned, Base, TimestampMixin):
+    """En lært fremgangsmåde. Selve indholdet ligger i versionerne (app/personal/skills.py har reglerne)."""
+    __tablename__ = "assistant_skills"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    description: Mapped[str] = mapped_column(String(300), default="")
+    status: Mapped[str] = mapped_column(String(12), default="draft", index=True)  # draft / tested / active / paused
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    auto: Mapped[bool] = mapped_column(Boolean, default=False)            # kør selv, når hændelsen sker (kun ufarlige værktøjer)
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AssistantSkillVersion(Owned, Base):
+    __tablename__ = "assistant_skill_versions"
+    __table_args__ = (UniqueConstraint("skill_id", "version", name="uq_skill_version"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    skill_id: Mapped[int] = mapped_column(ForeignKey("assistant_skills.id", ondelete="CASCADE"), index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    definition: Mapped[dict] = mapped_column(JSON, default=dict)
+    note: Mapped[str] = mapped_column(String(300), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SkillExecution(Owned, Base):
+    """Én kørsel. (skill_id, event_key) er unik, så den samme mail aldrig starter en færdighed to gange."""
+    __tablename__ = "skill_executions"
+    __table_args__ = (UniqueConstraint("skill_id", "event_key", name="uq_skill_event"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    skill_id: Mapped[int] = mapped_column(ForeignKey("assistant_skills.id", ondelete="CASCADE"), index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"), nullable=True)
+    event_key: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    event: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    test: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(12), default="running", index=True)  # offered / running / ok / failed / skipped
+    reasons: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
