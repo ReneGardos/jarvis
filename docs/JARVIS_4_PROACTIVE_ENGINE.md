@@ -37,6 +37,12 @@ En sag har en fast nøgle og et aftryk af situationen. Uændret aftryk betyder i
 
 `planner.peak_of` finder de tre timer, hvor de lange opgaver plejer at blive lavet. Det kræver mindst otte målte, og at halvdelen ligger der. Ellers foretrækkes formiddagen.
 
+## Familiens uge og nye udgaver af dokumenter
+
+`family.py` gør en fast ugentlig aktivitet til aftaler. Kun når brugeren selv kører, er tiden optaget i planen, i advarslerne og når planen lægges i kalenderen. Der skrives ikke noget i den rigtige kalender.
+
+`versions.py` finder to udgaver på navnet og på, at mindst 40 % af linjerne i den korteste er ens. En ny udgave fra den seneste måned giver en anbefaling med beløb og datoer først. Scannede sider uden tekst kan ikke sammenlignes.
+
 ## Køretid
 
 Slået fra, til brugeren skriver, hvor han kører fra. Først da slås adresser fra kalenderen op hos den korttjeneste, Jarvis i forvejen bruger (`property.geocode`). Hvert sted slås op én gang, højst fire pr. gang. Tiden er et skøn fra luftlinjen (`places.py`), ikke en rute med trafik.

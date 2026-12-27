@@ -1,6 +1,7 @@
 // Stabschefen: teksterne, kortene og de sætninger, han forstår uden AI. Rene funktioner. Siden og knapperne ligger i stab-ui.js.
 // Alt indhold kommer fra serveren (/api/personal), hvor hver ting har kilde, sikkerhed og begrundelse.
 import { esc } from "./core.js";
+import { tolkAktivitet } from "./stab-fam.js";
 import { arbejdeHtml, delOp, saldoHtml, sagHtml, venterHtml, vilNu } from "./stab-nu.js";
 
 const PRI = { urgent: ["Haster", "hot"], important: ["Vigtigt", "warm"], low: ["Når der er tid", "cool"] };
@@ -36,6 +37,11 @@ export function vilStab(text) {
   if (!t || t.length > 600 || raw.includes("```")) return null;
   for (const [re, a] of REGLER) if (re.test(t)) return { ...a };
   const nu = vilNu(t, raw); if (nu) return nu;
+  if (/^(?:læs|fortæl) (?:mig )?(?:min |dagens )?plan(?:en)?(?: for i dag)?(?: op| højt)$|^læs (?:min )?plan(?:en)? op for mig$/.test(t)) return { tool: "stab_plan", dage: 1, hoejt: true };
+  if (/^(?:læs (?:min )?dag(?:en)? (?:op|højt)|(?:giv mig (?:en |min )?|min )?(?:morgen)?briefing|brief mig)$/.test(t)) return { tool: "stab_brief" };
+  if (/^(?:vis )?familiens (?:uge|kalender|plan)$|^hvad skal familien(?: denne uge| i dag)?$/.test(t)) return { tool: "stab_familie" };
+  const akt = tolkAktivitet(raw); if (akt) return { tool: "stab_familie", ...akt };
+  const ny = /^(?:hvad er (?:der )?(?:ændret|nyt|anderledes) i|hvad har de ændret i|sammenlign (?:de to )?udgaver(?:ne)? af|find ændringerne i) (?:den nye |min |vores )?(.{3,80})$/.exec(t); if (ny && !/tegning|projekt|jarvis|appen/.test(ny[1])) return { tool: "stab_aendret", q: ny[1].trim() };
   let m = LAER.exec(raw.replace(/^\s*(?:hej\s+)?jarvis[,:]?\s+/i, ""));
   if (m) return { tool: "stab_laer", tekst: (m[1] || m[2]).trim() };
   m = KOEB.exec(rens(raw)); if (m) return { tool: "stab_indkoeb", tilfoej: m[1] };
@@ -44,7 +50,7 @@ export function vilStab(text) {
   if (m && !/^hvad ved du om/.test(t)) return { tool: "stab_slaaop", q: m[1].trim() };
   return null;
 }
-export const SIG = { stab_luk: "Dagen i dag:", stab_nu: "Lige nu:", stab_raad: "Jeg regner på de regninger og den saldo, jeg kender.", stab_venter: "Du venter på:", stab_plan: "Jeg ser, hvor der er plads i kalenderen.", stab_indkoeb: "Indkøbslisten:", stab_overblik: "Jeg gennemgår mail, kalender, regninger, firma og agenterne.", stab_oekonomi: "Jeg regner på det, der er registreret.", stab_rapport: "Her er rapporten.",
+export const SIG = { stab_brief: "Her er din dag.", stab_familie: "Familiens uge:", stab_aendret: "Jeg sammenligner de to seneste udgaver.", stab_luk: "Dagen i dag:", stab_nu: "Lige nu:", stab_raad: "Jeg regner på de regninger og den saldo, jeg kender.", stab_venter: "Du venter på:", stab_plan: "Jeg ser, hvor der er plads i kalenderen.", stab_indkoeb: "Indkøbslisten:", stab_overblik: "Jeg gennemgår mail, kalender, regninger, firma og agenterne.", stab_oekonomi: "Jeg regner på det, der er registreret.", stab_rapport: "Her er rapporten.",
   stab_slaaop: "Jeg finder det, der hænger sammen.", stab_laer: "Jeg gør det til en færdighed, du kan prøve af." };
 
 // ---------------- Anbefalinger ----------------
@@ -129,7 +135,7 @@ export function planHtml(p, { kort = false } = {}) {
     ? `<li class="ny"><label><input type="checkbox" checked data-blok data-id="${esc(x.id)}" data-titel="${esc(x.title)}" data-fra="${esc(x.start)}" data-til="${esc(x.end)}"/><time>${kl(x.start)}–${kl(x.end)}</time><span><b>${esc(x.title)}${x.parts > 1 ? ` (${x.part} af ${x.parts})` : ""}</b><small${x.late ? ' class="st-nu"' : ""}>${esc(x.why)}${x.late ? ". Kan først nås efter fristen" : ""}${x.guess ? (x.basis === "lignende" ? ". Tiden er, som lignende opgaver plejer" : ". Varigheden er et skøn") : ""}</small></span></label>${x.minutes && x.part === 1 && !kort ? `<select data-min data-id="${esc(x.id)}" aria-label="Hvor lang tid tager ${esc(x.title)}?">${[...new Set([15, 30, 45, 60, 90, 120, 180, 240, 360, 480, +x.minutes])].sort((a, b) => a - b).map((n) => `<option value="${n}"${n === +x.minutes ? " selected" : ""}>${n < 60 ? `${n} min` : `${String(n / 60 % 1 ? (n / 60).toFixed(1) : n / 60).replace(".", ",")} t`}</option>`).join("")}</select>` : ""}</li>`
     : `<li><i aria-hidden="true"></i><time>${kl(x.start)}–${kl(x.end)}</time><span><b>${esc(x.title)}</b><small>Aftale${x.location ? `, ${esc(x.location)}` : ""}</small></span></li>`)).join("")}</ul>`).join("") : `<p class="st-tom">Der er ingen opgaver at lægge ind.</p>`}
     ${p.unplaced.length ? `<h3>Ikke plads til</h3><ul class="st-e">${p.unplaced.slice(0, 8).map((u) => `<li>${esc(u.title)}<small>${esc(u.why)}. Mangler ${+u.minutes} min.${u.late ? " Fristen ryger, hvis intet andet flyttes." : ""}</small></li>`).join("")}</ul>` : ""}
-    ${p.booked?.length ? `<p class="st-n">Står allerede i kalenderen: ${esc(p.booked.map((b) => b.title).join(", "))}.</p>` : ""}${p.blocks.length ? `<div class="st-a"><button class="btn sm" type="button" data-stab="kalender">Læg i kalenderen</button>${kort ? "" : `<button class="btn sub sm" type="button" data-stab="omlaeg">Lav den om uden det fravalgte</button>`}</div><p class="st-n">Aftaler, der allerede står der, bliver ikke rørt.</p>` : ""}${mangler(p.missing)}
+    ${p.booked?.length ? `<p class="st-n">Står allerede i kalenderen: ${esc(p.booked.map((b) => b.title).join(", "))}.</p>` : ""}${p.blocks.length ? `<div class="st-a"><button class="btn sm" type="button" data-stab="kalender">Læg i kalenderen</button><button class="btn sub sm" type="button" data-stab="laes" data-hvad="plan">Læs op</button>${kort ? "" : `<button class="btn sub sm" type="button" data-stab="omlaeg">Lav den om uden det fravalgte</button>`}</div><p class="st-n">Aftaler, der allerede står der, bliver ikke rørt.</p>` : ""}${mangler(p.missing)}
     ${!kort && p.timeline?.length ? `<h3>De næste to uger</h3><ul class="st-j">${p.timeline.map((t) => `<li><button type="button" data-stab="aabn" data-go="${esc(t.go)}"><b>${esc(t.title)}</b><small>${esc(t.kind)}, ${dato(t.date)}${t.time ? ` kl. ${esc(t.time)}` : ""}${t.sub ? `, ${esc(t.sub)}` : ""}</small></button></li>`).join("")}</ul>` : ""}</div>`;
 }
 export const planTekst = (p) => (p.blocks.length ? `${p.blocks.slice(0, 5).map((b) => `Klokken ${kl(b.start)}: ${b.title}.`).join(" ")}${p.unplaced.length ? ` Der er ikke plads til ${flere(p.unplaced.length, "ting", "ting")}.` : ""}` : "Der er ingen opgaver at lægge ind.");

@@ -295,6 +295,25 @@ def documents(found: list[dict]) -> list[dict]:
     return out
 
 
+def new_versions(docs: list[dict], today: date) -> list[dict]:
+    """En ny udgave af et dokument, der er lagt ind den seneste måned: hvad er ændret siden den forrige?"""
+    from app.personal import versions as V
+    out = []
+    for old, new in V.pairs(docs):
+        d = F.day(new.get("at"))
+        if not d or (today - d).days > 30:
+            continue
+        cs = V.changes(old["text"], new["text"])
+        if not cs:
+            continue
+        big = [c for c in cs if c["kind"] in ("beloeb", "dato")]
+        out.append(rec("dokument_aendret", str(new["id"]), f"{plural(len(cs), 'ændring', 'ændringer')} i {str(new['name'])[:90]}", area=RISK if big else DUTY, priority=IMPORTANT if big else LOW, source="dokumenter", untrusted=True,
+                       found=f"Sammenlignet med {str(old['name'])[:90]}." + (f" {plural(len(big), 'ændring handler', 'ændringer handler')} om beløb eller datoer." if big else ""),
+                       why="En ændring i en aftale kan være let at overse.", advice="Læs ændringerne, før du siger ja til den nye udgave. Jeg er ikke advokat.", benefit="Du ved, hvad du siger ja til.",
+                       evidence=[ev(V.as_text(c), V.NAMES[c["kind"]], f"dokument:{new['id']}", C.EXTERNAL) for c in cs[:8]], action=go("docs", "Åbn dokumenter"), stamp=f"{old['id']}|{new['id']}"))
+    return out
+
+
 def home(docs: dict, today: date) -> list[dict]:
     """Faste pligter i hjemmet og rejser, der nærmer sig, med noget, der mangler på listen."""
     out, rows = [], [x for x in docs.get("hjem") or [] if isinstance(x, dict)]
@@ -374,10 +393,10 @@ def low_balance(docs: dict, balance: dict | None, today: date) -> list[dict]:
                 evidence=[ev(f"{p['hvem']}: {F.kr(-p['beloeb'])}, {p['dato']}" + (" (forventet)" if p["slags"] == "forventet" else ""), "Regninger", "", C.USER) for p in flow["poster"] if p["beloeb"] < 0][:8], action=go("stab", "Se økonomien"), stamp=f"{low['dato']}|{round(low['saldo'], -2)}")]
 
 
-def all_insights(docs: dict, *, mails=(), events=(), me=(), jobs=(), approvals=(), deadlines=(), hours: dict | None = None, trip=None, balance: dict | None = None, graph: C.Graph, now: datetime, timezone_name: str = "Europe/Copenhagen", frist: int = 8) -> list[dict]:
+def all_insights(docs: dict, *, mails=(), events=(), me=(), jobs=(), approvals=(), deadlines=(), files=(), hours: dict | None = None, trip=None, balance: dict | None = None, graph: C.Graph, now: datetime, timezone_name: str = "Europe/Copenhagen", frist: int = 8) -> list[dict]:
     tz = ZoneInfo(timezone_name)
     today = now.astimezone(tz).date()
-    found = [*unanswered(mails, {C.addr(x) for x in me}, graph, now, tz), *calendar(events, graph, now, tz, trip), *money(docs, today), *business(docs, today, frist), *documents(list(deadlines)), *home(docs, today),
+    found = [*unanswered(mails, {C.addr(x) for x in me}, graph, now, tz), *calendar(events, graph, now, tz, trip), *money(docs, today), *business(docs, today, frist), *documents(list(deadlines)), *new_versions(list(files), today), *home(docs, today),
              *waiting(docs, mails, now, tz), *pressure(docs, events, now, tz, hours), *low_balance(docs, balance, today), *own_work(docs, list(jobs), list(approvals), now, tz)]
     uniq = {r["key"]: r for r in found}
     return sorted(uniq.values(), key=lambda r: (RANK[r["priority"]], r["kind"]))

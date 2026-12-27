@@ -22,6 +22,7 @@ from app.personal import budget as B
 from app.personal import cases as CS
 from app.personal import context as C
 from app.personal import deadlines as D
+from app.personal import family as FA
 from app.personal import finance as F
 from app.personal import focus as FO
 from app.personal import insights as I
@@ -30,6 +31,7 @@ from app.personal import places as PLC
 from app.personal import planner as PL
 from app.personal import reports as R
 from app.personal import skills as K
+from app.personal import versions as V
 
 log = logging.getLogger("jarvis.personal")
 COLLECTIONS = ("tasks", "bills", "projects", "leads", "ansog", "business.customers", "business.employees", "business.jobs", "business.invoices", "business.quotes", "business.expenses", "hjem")
@@ -86,7 +88,9 @@ async def load(db, uid: int, now: datetime, *, net: bool = True, mail: bool = Tr
     s["jobs"] = [{"id": j.id, "goal": j.goal, "status": j.status, "error": j.error, "finished_at": j.finished_at.isoformat() if j.finished_at else None} for j in jobs]
     s["approvals"] = [{"id": a.id, "summary": a.summary, "tool": a.tool, "agent": a.agent, "created_at": a.created_at.isoformat()}
                       for a in (await db.scalars(select(Approval).where(Approval.status == "pending").limit(50))).all()]
-    s["deadlines"] = D.upcoming(await _documents(db), now.astimezone(tz()).date())
+    s["files"] = await _documents(db)
+    s["deadlines"] = D.upcoming(s["files"], now.astimezone(tz()).date())
+    s["family"] = FA.expand(s["docs"].get("hjem"), now.astimezone(tz()).date(), 14, tz())
     if net:
         from app.services import hub
         if mail:
@@ -100,6 +104,7 @@ async def load(db, uid: int, now: datetime, *, net: bool = True, mail: bool = Tr
         except Exception as e:  # noqa: BLE001
             log.info("Kalender er ikke med for bruger %s: %s", uid, e)
             s["missing"].append(SOURCES["kalender"])
+    s["events"] = [*s["events"], *[e for e in s["family"] if e["busy"]]]          # kører brugeren selv, er tiden optaget
     return s
 
 
@@ -118,12 +123,12 @@ async def _mails(db, uid: int, s: dict) -> None:
 
 async def _documents(db) -> list[dict]:
     """De 80 nyeste dokumenter med tekst. Er teksten delt i stykker, bruges de første 40 af hvert."""
-    docs = (await db.execute(select(Document.id, Document.filename, Document.text_preview).order_by(Document.id.desc()).limit(80))).all()
+    docs = (await db.execute(select(Document.id, Document.filename, Document.text_preview, Document.sha256, Document.created_at).order_by(Document.id.desc()).limit(80))).all()
     parts: dict[int, list[str]] = {}
     if docs:
         for did, text in (await db.execute(select(DocumentChunk.document_id, DocumentChunk.content).where(DocumentChunk.document_id.in_([d.id for d in docs]), DocumentChunk.idx < 40).order_by(DocumentChunk.document_id, DocumentChunk.idx))).all():
             parts.setdefault(did, []).append(text)
-    return [{"id": d.id, "name": d.filename, "text": "\n".join(parts.get(d.id) or [d.text_preview or ""])} for d in docs]
+    return [{"id": d.id, "sha": d.sha256, "at": d.created_at.date().isoformat() if d.created_at else None, "name": d.filename, "text": "\n".join(parts.get(d.id) or [d.text_preview or ""])} for d in docs]
 
 
 async def _answers(db, uid: int, now: datetime, since: str | None) -> dict[str, dict]:
@@ -205,7 +210,7 @@ async def refresh(db, uid: int, now: datetime | None = None, keep: dict | None =
         keep.update(s=s, st=st)
     await settle_runs(db, now)
     graph = graph_of(s, st["unlinked"])
-    found = I.all_insights(s["docs"], hours=st["hours"], trip=_trip(st), balance=st["balance"], mails=s["mails"], events=s["events"], me=s["me"], jobs=s["jobs"], approvals=s["approvals"], deadlines=s["deadlines"], graph=graph, now=now,
+    found = I.all_insights(s["docs"], hours=st["hours"], trip=_trip(st), balance=st["balance"], mails=s["mails"], events=s["events"], me=s["me"], jobs=s["jobs"], approvals=s["approvals"], deadlines=s["deadlines"], files=s["files"], graph=graph, now=now,
                            timezone_name=get_settings().timezone, frist=int(prefs.get("invoice_frist") or 8))
     found += await _skill_insights(db)
     started = await _run_events(db, s, st["level"], now)
@@ -394,7 +399,7 @@ async def day_plan(db, uid: int, days: int = 1, minutes: dict | None = None, ski
     s = await load(db, uid, now, mail=False)
     st["hours"]["travel"] = await _travel(db, uid, st, s["events"])
     p = PL.plan(s["docs"].get("tasks") or [], s["events"], now, tz(), days=days, hours=st["hours"], minutes=minutes, skip=skip)
-    return {**p, "timeline": PL.timeline(s["docs"], s["events"], now, tz(), deadlines=s["deadlines"]), "missing": [m for m in s["missing"] if m == "kalender"]}
+    return {**p, "timeline": PL.timeline(s["docs"], [*s["events"], *[e for e in s["family"] if not e["busy"]]], now, tz(), deadlines=s["deadlines"]), "missing": [m for m in s["missing"] if m == "kalender"]}
 
 
 async def commit_plan(db, uid: int, blocks: list[dict]) -> dict:
@@ -405,6 +410,8 @@ async def commit_plan(db, uid: int, blocks: list[dict]) -> dict:
     ag = await hub.agenda(db, uid, days=8)
     if ag.get("caldav_error") or any(c.get("error") for c in ag["calendars"]):
         raise NotAllowed("Kalenderen svarer ikke lige nu, så jeg kan ikke se, om der er plads. Prøv igen om lidt.")
+    fam = (await db.scalar(select(SyncDoc.data).where(SyncDoc.collection == "hjem"))) or []
+    ag["events"] = [*ag["events"], *[e for e in FA.expand(fam, now.astimezone(tz()).date(), 9, tz()) if e["busy"]]]
     want, seen = [], {(C.norm(e.get("title")), I.when(e.get("start"), tz())) for e in ag["events"]}
     for b in blocks[:20]:
         a, z = I.when(b["start"], tz()), I.when(b["end"], tz())
@@ -601,7 +608,7 @@ async def _run_events(db, s: dict, level: int, now: datetime) -> dict:
     out: dict = {"ran": 0, "offers": []}
     active = (await db.scalars(select(AssistantSkill).where(AssistantSkill.status == "active"))).all()
     if active and level > 0:
-        soon = [e for e in s["events"] if (d := I.when(e.get("start"), tz())) and now < d <= now + timedelta(hours=24)]
+        soon = [e for e in s["events"] if e.get("source") != "familie" and (d := I.when(e.get("start"), tz())) and now < d <= now + timedelta(hours=24)]
         evs = K.events_from(mails=s["mails"], bills=s["docs"].get("bills") or [], events=soon, now_iso=now.isoformat())
         risks, started = {k: v["risk"] for k, v in skill_tools().items()}, 0
         for sk in active:
@@ -678,6 +685,22 @@ async def context(db, uid: int, q: str = "", node: str = "", net: bool = True) -
     res = C.neighbourhood(g, hits[0]["id"]) if hits else {"node": None, "items": []}
     return {**res, "others": [{"id": h["id"], "label": h["label"], "type": h["type"]} for h in hits[1:]], "missing": s["missing"], "external": any(x["certainty"] == C.EXTERNAL for x in res["items"]),
             "types": C.TYPES, "certainty": C.CERTAINTY, "text": C.describe(res)}
+
+
+async def changed(db, q: str) -> dict:
+    """Hvad er ændret mellem de to seneste udgaver af et dokument, brugeren nævner?"""
+    words = [w for w in C.norm(q).split() if len(w) > 2]
+    docs = await _documents(db)
+    # "lejekontrakten" skal finde "Lejekontrakt": de første bogstaver er nok
+    hit = lambda d: all(w in C.norm(d["name"]) or (len(w) > 5 and re.sub(r"(?:erne|ene|en|et|n|t)$", "", w) in C.norm(d["name"])) for w in words)  # noqa: E731
+    found = [p for p in V.pairs(docs) if not words or hit(p[0]) or hit(p[1])]
+    if not found:
+        return {"old": None, "new": None, "changes": [], "text": "Jeg kan ikke finde to udgaver af det dokument. De skal ligge under Dokumenter med samme navn, fx Lejekontrakt og Lejekontrakt v2."}
+    old, new = found[0]
+    cs = V.changes(old["text"], new["text"])
+    n = sum(1 for c in cs if c["kind"] in ("beloeb", "dato"))
+    return {"old": old["name"], "new": new["name"], "changes": cs[:40], "more": max(0, len(cs) - 40), "names": V.NAMES,
+            "text": f"{I.plural(len(cs), 'ændring', 'ændringer')} fra {old['name']} til {new['name']}." + (f" {n} handler om beløb eller datoer." if n else "") if cs else f"Teksten i {new['name']} er den samme som i {old['name']}."}
 
 
 async def unlink(db, uid: int, link: str, undo: bool = False) -> dict:

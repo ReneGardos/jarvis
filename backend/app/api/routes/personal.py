@@ -131,6 +131,11 @@ async def context(q: str = "", node: str = "", user: User = Depends(current_user
     return await P.context(db, user.id, q[:120], node[:200])
 
 
+@router.get("/documents/changes", summary="Hvad er ændret mellem de to seneste udgaver af et dokument")
+async def document_changes(q: str = "", db: AsyncSession = Depends(get_db)):
+    return await P.changed(db, q[:120])
+
+
 class LinkIn(BaseModel):
     link: str = Field(min_length=3, max_length=400)
     undo: bool = False

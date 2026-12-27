@@ -580,3 +580,38 @@ def test_best_hours_are_learned_and_used_only_with_enough_evidence():
     assert PL.peak_of(done(14, 7), CPH) is None and PL.peak_of(done(14, 9), CPH) == (12, 15)
     t = [*done(14, 9), {"id": "l", "title": "Strategi", "minutter": 90, "due": "2026-12-17"}]
     assert PL.plan(t, [], NOW, CPH)["blocks"][0]["start"][11:16] == "12:30" and PL.plan(t[-1:], [], NOW, CPH)["blocks"][0]["start"][11:16] == "10:15"
+
+
+# ------------------------------------------------------------------ femte del: familiens uge og dokumentudgaver
+from app.personal import family as FA  # noqa: E402
+from app.personal import versions as V  # noqa: E402
+
+FAM = [{"id": "f", "type": "aktivitet", "navn": "Emma", "hvad": "Fodbold", "dag": 1, "fra": "15:00", "til": "16:30", "koer": True, "aflyst": ["2026-12-21"]}, {"id": "g", "type": "aktivitet", "navn": "Noah", "hvad": "Spejder", "dag": 2, "fra": "18:00"}]
+
+
+def test_family_week_blocks_time_only_when_the_user_drives():
+    e = FA.expand([*FAM, {"type": "aktivitet", "dag": "x", "fra": "25:99"}, {"type": "rejse"}], TODAY, 15, CPH)
+    assert [(x["title"], x["start"][:16], x["busy"]) for x in e] == [("Emma: Fodbold", "2026-12-14T15:00", True), ("Noah: Spejder", "2026-12-15T18:00", False), ("Noah: Spejder", "2026-12-22T18:00", False), ("Emma: Fodbold", "2026-12-28T15:00", True)]
+    t = [{"id": "a", "title": "Rapport", "minutter": 240, "due": "2026-12-14"}]
+    busy = PL.plan(t, [x for x in e if x["busy"]], NOW, CPH)["blocks"]
+    assert busy and all(not (b["start"] < e[0]["end"] and b["end"] > e[0]["start"]) for b in busy)
+    r = kinds(insights(docs(tasks=[]), events=[x for x in e if x["busy"]] + [at(14, "15:30", "16:00", "Kundemøde")]))["aftale_konflikt"]
+    assert "Emma: Fodbold" in r["found"]
+    summer = FA.expand([FAM[0]], date(2026, 3, 23), 14, CPH)                                                      # sommertid: klokken bliver den samme
+    assert [x["start"][11:22] for x in summer] == ["15:00:00+01", "15:00:00+02"]
+
+
+OLD = "Lejekontrakt\nHuslejen er 8.000 kr. om måneden.\nLejemålet udløber 31.12.2027.\nHusdyr er tilladt.\nOpsigelse sker skriftligt.\nDepositum er tre måneders leje."
+NEW = "Lejekontrakt\nHuslejen er 9.500 kr. om måneden.\nLejemålet udløber 30.6.2027.\nOpsigelse sker skriftligt.\nDepositum er tre måneders leje.\nLejer betaler selv for renovation."
+
+
+def test_document_versions_show_money_and_dates_first():
+    assert V.stem("Lejekontrakt v2.pdf") == V.stem("Lejekontrakt (1).pdf") == V.stem("Lejekontrakt_2026-12-01_endelig.docx") == "lejekontrakt" and V.stem("Faktura 1001.pdf") != V.stem("Faktura 1002.pdf")
+    c = V.changes(OLD, NEW)
+    assert [x["kind"] for x in c] == ["beloeb", "dato", "tekst", "tekst"] and "8.000" in c[0]["before"] and "9.500" in c[0]["after"]
+    assert {(bool(x["before"]), bool(x["after"])) for x in c[2:]} == {(True, False), (False, True)} and V.changes(OLD, OLD) == []
+    a, b = {"id": 1, "name": "Lejekontrakt.pdf", "text": OLD, "sha": "a", "at": "2026-10-01"}, {"id": 2, "name": "Lejekontrakt v2.pdf", "text": NEW, "sha": "b", "at": "2026-12-12"}
+    r = kinds(insights(files=[b, a]))["dokument_aendret"]
+    assert r["priority"] == "important" and r["untrusted"] and "4 ændringer" in r["title"] and "9.500" in r["evidence"][0]["label"]
+    other = {**b, "text": "Noget helt andet.\nIngen af linjerne ligner."}
+    assert V.pairs([other, a]) == [] and "dokument_aendret" not in kinds(insights(files=[{**b, "at": "2026-10-20"}, a])) and V.pairs([{**b, "sha": "a"}, a]) == []

@@ -48,6 +48,7 @@ class Server:
             return {"headline": "Én aftale resten af dagen, 5 t ledig arbejdstid. Det, der har frist nu, tager 1 t 30 min, så det kan nås.", "window": m, "until": {"title": "Tandlæge", "start": "2026-12-28T10:30:00+01:00", "travel": True}, "on": None, "calm": False, "text": "Skriv tilbud til Holm.", "missing": [],
                     "best": {"type": "opgave", "id": "t1", "title": "Skriv tilbud til Holm", "minutes": 90, "basis": "lignende", "score": 60, "why": ["Fristen er overskredet"]}, "others": [{"type": "anbefaling", "id": 2, "title": "Nordic Kontor venter på svar", "minutes": 2, "basis": "skoen", "score": 40, "why": ["Nogen venter på dig", "Du skal kun sige ja"]}],
                     "load": [{"date": f"2026-12-{28 + n}", "free": 300 - 60 * n, "busy": 60, "due": [90, 0, 400, 30][n]} for n in range(4)], "short": {"date": "2026-12-30", "minutes": 100, "tasks": [], "guessed": 1}, "evening": True, "fix": {"solved": True, "moves": [{"id": "t2", "title": "Ryd op i arkivet", "minutes": 100, "from": "2026-12-30", "to": "2027-01-04"}]}}
+        if p.startswith("/api/personal/documents/changes"): return {"old": "Lejekontrakt.pdf", "new": "Lejekontrakt v2.pdf", "text": "2 ændringer fra Lejekontrakt.pdf til Lejekontrakt v2.pdf. 1 handler om beløb eller datoer.", "names": {"beloeb": "Beløb"}, "more": 0, "changes": [{"kind": "beloeb", "before": "Huslejen er 8.000 kr. om måneden", "after": "Huslejen er 9.500 kr. om måneden"}, {"kind": "tekst", "before": "Husdyr er tilladt", "after": ""}]}
         if p == "/api/personal/close": return {"done": [{"id": "t1", "title": "Skriv tilbud til Holm", "minutes": 25}], "minutes": 25, "left": [{"id": "t3", "title": "Årsregnskab", "minutes": 240, "to": "2026-12-29", "room": True}], "first": {"title": "Tandlæge", "start": "2026-12-28T10:30:00+01:00"}, "missing": []}
         if p == "/api/personal/case":
             for i in b["ids"]: self.vaek[i] = "accept"
@@ -165,6 +166,9 @@ async def run(p, name, viewport):
     await page.locator(".st-ret summary", has_text="fast pligt").click(); await page.fill('[data-nyt=fast] [name=navn]', "Skift filter"); await page.fill('[data-nyt=fast] [name=sidst]', "2026-01-01"); await page.click('[data-nyt=fast] [type=submit]'); await page.wait_for_selector("[data-hj=gjort]"); assert "Skulle være gjort" in await page.inner_text("#stUd")
     await page.locator(".st-ret summary", has_text="rejse").click(); await page.fill('[data-nyt=rejse] [name=navn]', "Rom"); await page.fill('[data-nyt=rejse] [name=fra]', "2030-01-02"); await page.click('[data-nyt=rejse] [type=submit]'); await page.wait_for_selector("[data-hj=pak]"); await billede("hjem")
     await page.click("[data-hj=gjort]"); assert "Næste gang" in await page.inner_text("#stUd")
+    # Familiens uge: tilføj, aflys én gang, og skift hvem der kører
+    await page.locator(".st-ret summary", has_text="fast aktivitet").click(); await page.fill('[data-nyt=aktivitet] [name=hvem]', "Emma"); await page.fill('[data-nyt=aktivitet] [name=hvad]', "fodbold"); await page.fill('[data-nyt=aktivitet] [name=fra]', "17:00"); await page.fill('[data-nyt=aktivitet] [name=til]', "18:00"); await page.check('[data-nyt=aktivitet] [name=koer]'); await page.click('[data-nyt=aktivitet] [type=submit]')
+    await page.wait_for_selector("[data-hj=aflys]"); assert "Emma: Fodbold" in await page.inner_text("#stUd") and "Du kører." in await page.inner_text(".st-fam"); await billede("familie"); await page.click("[data-hj=aflys]"); assert "Aflyst" in await page.inner_text(".st-fam"); await page.click("[data-hj=koer]"); assert await page.get_attribute("[data-hj=koer]", "aria-pressed") == "false"
     # Slå op: gæt kan skilles ad og fortrydes
     await fane("Slå op"); await page.fill("#stSoeg input", "nordic"); await page.press("#stSoeg input", "Enter"); await page.wait_for_selector(".st-c li"); await billede("opslag")
     assert await page.locator("[data-stab=skil]").count() == 1; await page.click("[data-stab=skil]"); await page.wait_for_function("[...document.querySelectorAll('.st-c li')].filter((l) => l.offsetParent).length === 1")
@@ -186,11 +190,15 @@ async def run(p, name, viewport):
     assert S.skills[0]["definition"]["trin"] == ["Find beløbet", "Læg den i Regninger"] and S.skills[0]["definition"]["vaerktoejer"] == ["bill_add"]
     await fane("Regler"); await page.wait_for_selector("[name=stLv]"); await page.locator(".st-lv").nth(1).click(); await page.fill("#stTil", "07:00"); await page.wait_for_timeout(300)
     assert S.level == 1 and any((b or {}).get("quiet", {}).get("to") == "07:00" for m, p, b in S.kald if p.endswith("/settings")); await page.fill("#stBase input", "Danmarksgade 31, Ikast"); await page.click("#stBase button"); await page.wait_for_timeout(200); assert any((b or {}).get("base") == "Danmarksgade 31, Ikast" for m, p, b in S.kald if p.endswith("/settings")); await billede("regler")
+    # Læs op: samme stemme som resten af appen, og et tryk mere stopper
+    await fane("Overblik"); await page.wait_for_selector("[data-stab=laes]"); await page.evaluate("window.SAGT = []; speechSynthesis.speak = (u) => SAGT.push(u.text); 0"); await page.click("[data-stab=laes]"); await page.wait_for_function("window.SAGT.length === 1"); assert "bedste næste skridt er" in (await page.evaluate("SAGT[0]"))
     # Chatten: sætningen giver kortet uden AI, og knappen på det virker
     S.vaek.clear(); await page.evaluate("import('./app.js').then((A) => A.go('chat'))"); await page.wait_for_selector("#input"); await page.fill("#input", "Hvem mangler jeg at svare?"); await page.press("#input", "Enter")
     await page.wait_for_selector("#chat .st-r"); assert await page.locator("#chat .st-r").count() == 1 and "Nordic Kontor venter på svar" in await page.inner_text("#chat"); await page.wait_for_timeout(500)
     if OUT: await page.screenshot(path=str(OUT / f"stab-chat-{name}.png"))
     await page.click("#chat [data-stab=done]"); await page.wait_for_function("document.querySelector('#chat').innerText.includes('Der er ikke mere lige nu')"); assert S.vaek == {2: "done"}
+    await page.fill("#input", "Hvad er ændret i lejekontrakten?"); await page.press("#input", "Enter"); await page.wait_for_selector("#chat .st-diff"); assert "9.500" in await page.inner_text("#chat .st-diff ins"); await page.wait_for_timeout(500)
+    if OUT: await page.screenshot(path=str(OUT / f"stab-aendret-{name}.png"))
     assert not errors, errors; await b.close(); print("ok", name)
 
 

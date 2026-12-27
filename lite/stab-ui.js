@@ -3,6 +3,7 @@ import { esc, toast } from "./core.js";
 import { api, isConnected } from "./account.js";
 import { anbefalingerHtml, FANER, faerdighedHtml, oekonomiHtml, oekonomiTekst, opslagHtml, planHtml, planTekst, overblikHtml, overblikTekst, rapportHtml, reglerHtml, tid, udkastHtml } from "./stab.js";
 import { hjemHtml, HJEM_NYT, koebHtml, laegPaa } from "./hjem.js";
+import { aendretHtml, briefTekst, familieHtml, skiftAflyst, tilfoejAktivitet } from "./stab-fam.js";
 import { save, state } from "./core.js";
 import { snack } from "./widget-ui.js";
 import { arbejdeHtml, flytTil, friskNu, lukHtml, lukTekst, nuHtml, nuTekst, raadHtml, sigt, tilfoejVent, ur, venterHtml } from "./stab-nu.js";
@@ -18,6 +19,11 @@ export const visFane = (f) => { if (FANER.some(([id]) => id === f)) S.fane = f; 
 /** Værktøjerne stab_*. deps.api har get og post (samme som de andre værktøjer). */
 export async function koerStab(a, deps) {
   if (a.tool === "stab_indkoeb") { const l = (state.settings.hjem ||= []), nye = a.tilfoej ? laegPaa(l, String(a.tilfoej)) : []; if (nye.length) save("settings"); const n = l.filter((x) => x.type === "indkoeb" && !x.done).length; return { ok: true, lead: nye.length ? `Skrevet på: ${nye.join(", ")}.` : a.tilfoej ? "Det står der allerede." : "", text: nye.length ? `Skrevet på: ${nye.join(", ")}.` : `Der er ${n} ting på listen.`, html: `<div class="st" data-hjem>${koebHtml(l)}</div>` }; }
+  if (a.tool === "stab_familie") {
+    const l = (state.settings.hjem ||= []), x = a.hvem ? tilfoejAktivitet(l, a) : null; if (x) save("settings");
+    const text = x ? `${x.navn}: ${x.hvad} står nu i familiens uge.${x.koer ? " Planen holder tiden fri." : ""}` : "";
+    return { ok: true, lead: text, text: text || "Familiens uge", html: `<div class="st" data-hjem="familie">${familieHtml(l)}</div>` };
+  }
   if (a.tool === "stab_venter") {
     const l = (state.settings.hjem ||= []), x = a.hvem ? tilfoejVent(l, a) : null; if (x) save("settings"); const n = l.filter((y) => y.type === "venter" && !y.done).length;
     const text = x ? `Jeg holder øje med ${x.navn} og minder dig om det ${new Date(`${x.dato}T12:00`).toLocaleDateString("da-DK", { day: "numeric", month: "long" })}.` : n ? `Du venter på ${n} ${n === 1 ? "svar" : "svar"}.` : "Du har ikke skrevet, at du venter på nogen.";
@@ -27,9 +33,11 @@ export async function koerStab(a, deps) {
   switch (a.tool) {
     case "stab_overblik": { const o = await send("/refresh", {}); return { ok: true, lead: overblikTekst(o, a.kun), text: overblikTekst(o, a.kun), html: `<div class="st">${anbefalingerHtml(o.recommendations, { kun: a.kun || "", max: 6 })}${o.missing?.length ? `<p class="st-n">Ikke med lige nu: ${esc(o.missing.join(" og "))}.</p>` : ""}</div>`, openPage: "stab" }; }
     case "stab_nu": { const v = friskNu(await get(`/now${+a.minutter ? `?minutes=${+a.minutter}` : ""}`), state.tasks); return { ok: true, lead: "", text: nuTekst(v), html: `<div class="st">${nuHtml(v, state.tasks)}</div>`, openPage: "stab" }; }
+    case "stab_brief": { const [v, o] = await Promise.all([get("/now"), get("/overview")]), t = briefTekst(friskNu(v, state.tasks), o); laes(t); return { ok: true, lead: "", text: t, html: `<div class="st"><p>${esc(t)}</p><div class="st-a"><button class="btn sub sm" type="button" data-stab="laes" data-hvad="kort">Læs op</button></div></div>`, openPage: "stab" }; }
+    case "stab_aendret": { const r = await get(`/documents/changes?q=${encodeURIComponent(String(a.q || "").slice(0, 120))}`); return { ok: true, lead: "", text: r.text, html: aendretHtml(r) }; }
     case "stab_luk": { const c = await get("/close"); return { ok: true, lead: "", text: lukTekst(c), html: `<div class="st">${lukHtml(c, state.tasks)}</div>`, openPage: "stab" }; }
     case "stab_raad": { const r = await get(`/finance/afford?amount=${encodeURIComponent(+a.beloeb || 0)}&date=${encodeURIComponent(a.dato || "")}`); return { ok: true, lead: "", text: r.tekst, html: raadHtml(r) }; }
-    case "stab_plan": { const p = await get(`/plan?days=${Math.max(1, Math.min(7, +a.dage || 1))}`); return { ok: true, lead: "", text: planTekst(p), html: planHtml(p, { kort: true }), openPage: "stab" }; }
+    case "stab_plan": { const p = await get(`/plan?days=${Math.max(1, Math.min(7, +a.dage || 1))}`); S.plan = p; if (a.hoejt) laes(planTekst(p)); return { ok: true, lead: "", text: planTekst(p), html: planHtml(p, { kort: true }), openPage: "stab" }; }
     case "stab_oekonomi": { const o = await get("/finance"); return { ok: true, lead: oekonomiTekst(o), text: oekonomiTekst(o), html: oekonomiHtml(o) }; }
     case "stab_rapport": { const r = await get(`/report?kind=${{ uge: "uge", maaned: "maaned", måned: "maaned" }[a.periode] || "dag"}`); return { ok: true, lead: "", text: r.text, html: rapportHtml(r) }; }
     case "stab_slaaop": { const c = await get(`/context?q=${encodeURIComponent(String(a.q || "").slice(0, 120))}`); return { ok: true, lead: "", text: c.text, html: opslagHtml(c) }; }
@@ -38,6 +46,13 @@ export async function koerStab(a, deps) {
   }
 }
 
+/** Læs op med den stemme, appen allerede bruger. Er tale-siden åben, læser den selv svaret, og så siges det ikke to gange. */
+let taler = false;
+async function laes(t) {
+  if (!t || document.body?.dataset.tab === "voice") return; const A = await import("./app.js");
+  if (taler) { A.stopSpeaking(); taler = false; return; }
+  taler = true; const u = A.speakText(t), slut = () => { taler = false; }; if (u) { u.onend = slut; u.onerror = slut; } setTimeout(slut, 90000);
+}
 // ---------------- Knapperne (virker både på siden og på kort i gamle samtaler) ----------------
 const SVAR = { snooze: "Lagt til i morgen", done: "Klaret", reject: "Så hører du ikke mere om det, medmindre det ændrer sig" };
 /** Start opgaven uden at vente på den. Lukkes appen, tager hjerteslaget den. */
@@ -62,6 +77,7 @@ export async function klik(b, go) {
   try {
     if (["accept", "snooze", "done", "reject"].includes(k)) return await svar(kort, k);
     if (k.startsWith("nu")) return await nuKlik(b, k, go);
+    if (k === "laes") return await laes(b.dataset.hvad === "plan" ? planTekst(S.plan || { blocks: [], unplaced: [] }) : b.dataset.hvad === "kort" ? b.closest(".st").querySelector("p").textContent : briefTekst(friskNu(S.nu || {}, state.tasks, S.fra), S.o || {}));
     if (k === "en") { S.en = !S.en; return enAdGangen(); }
     if (k === "sag") { const ids = b.dataset.ids.split(",").map(Number), r = await post("/case", { ids }); toast("Jarvis skriver ét samlet udkast"); start(r.job_id); const s = b.closest("[data-sag]"); if (S.root?.isConnected) return await tegn(); s?.remove(); return; }
     if (k === "omlaeg") { const fra = [...b.closest("[data-plan]").querySelectorAll("[data-blok]:not(:checked)")]; if (!fra.length) return toast("Fjern hakket ved det, der skal vente"); fra.forEach((x) => S.skip.add(x.dataset.id)); return await tegn(); }
@@ -167,7 +183,7 @@ async function tegn({ ny = false } = {}) {
       if (!ud.querySelector("#stSoeg")) ud.innerHTML = `<form id="stSoeg" class="st-soeg"><input type="search" name="q" aria-label="Hvem eller hvad" placeholder="Et navn, et firma eller en sag" value="${esc(S.q)}"/><button class="btn sm" type="submit">Slå op</button></form><div id="stSvar"><p class="st-tom">Se alt, der hænger sammen: mails, aftaler, tilbud, fakturaer og opgaver, med kilde på hver ting.</p></div>`;
       if (S.q || S.node) { const u = ud.querySelector("#stSvar"); u.innerHTML = vent; const c = await api(`${P}/context?q=${encodeURIComponent(S.q)}&node=${encodeURIComponent(S.node)}`); S.node = ""; if (her()) u.innerHTML = opslagHtml(c); }
     } else if (fane === "hjem") ud.innerHTML = `<div class="st" data-hjem="alt">${hjemHtml(state.settings.hjem || [])}</div>`;
-    else if (fane === "plan") { ud.innerHTML = `<div class="segment sm" role="group" aria-label="Hvor langt frem">${[[1, "I dag"], [7, "Ugen"]].map(([n, t]) => `<button type="button" data-dage="${n}" class="${S.dage === n ? "on" : ""}" aria-pressed="${S.dage === n}">${t}</button>`).join("")}</div><div>${vent}</div>`; const n = S.dage, x = await post("/plan", { days: n, minutes: S.min, skip: [...S.skip] }); if (her() && n === S.dage) ud.lastElementChild.innerHTML = (S.skip.size ? `<p class="st-n">${S.skip.size} ting er valgt fra. <button type="button" class="st-link" data-alle>Tag dem med igen</button></p>` : "") + planHtml(x); }
+    else if (fane === "plan") { ud.innerHTML = `<div class="segment sm" role="group" aria-label="Hvor langt frem">${[[1, "I dag"], [7, "Ugen"]].map(([n, t]) => `<button type="button" data-dage="${n}" class="${S.dage === n ? "on" : ""}" aria-pressed="${S.dage === n}">${t}</button>`).join("")}</div><div>${vent}</div>`; const n = S.dage, x = await post("/plan", { days: n, minutes: S.min, skip: [...S.skip] }); S.plan = x; if (her() && n === S.dage) ud.lastElementChild.innerHTML = (S.skip.size ? `<p class="st-n">${S.skip.size} ting er valgt fra. <button type="button" class="st-link" data-alle>Tag dem med igen</button></p>` : "") + planHtml(x); }
     else if (fane === "oekonomi") { const o = await api(`${P}/finance`); if (her()) ud.innerHTML = oekonomiHtml(o); }
     else if (fane === "rapport") {
       ud.innerHTML = `<div class="segment sm" id="stP" role="group" aria-label="Periode">${[["dag", "I dag"], ["uge", "Ugen"], ["maaned", "Måneden"]].map(([k, n]) => `<button type="button" data-p="${k}" class="${S.periode === k ? "on" : ""}" aria-pressed="${S.periode === k}">${n}</button>`).join("")}</div><div>${vent}</div>`;
@@ -234,7 +250,7 @@ export function renderStab(mount, { go }) {
 }
 
 // ---------------- Hjem (indkøb, faste pligter, rejser). Virker også uden server, og på kortet i chatten ----------------
-const hjemTegn = (root) => { root.innerHTML = root.dataset.hjem === "venter" ? venterHtml(state.settings.hjem || []) : root.dataset.hjem === "alt" ? hjemHtml(state.settings.hjem || []) : koebHtml(state.settings.hjem || []); };
+const hjemTegn = (root) => { root.innerHTML = root.dataset.hjem === "familie" ? familieHtml(state.settings.hjem || []) : root.dataset.hjem === "venter" ? venterHtml(state.settings.hjem || []) : root.dataset.hjem === "alt" ? hjemHtml(state.settings.hjem || []) : koebHtml(state.settings.hjem || []); };
 if (typeof document !== "undefined") {
   const paa = (e) => { const f = e.target.closest?.("[data-kurve]"); if (f) { const r = f.querySelector("svg").getBoundingClientRect(); sigt(f, (e.clientX - r.left) / r.width); } };
   document.addEventListener("pointermove", paa, { passive: true }); document.addEventListener("pointerdown", paa, { passive: true });
@@ -250,6 +266,8 @@ if (typeof document !== "undefined") {
     if (k === "ryd") state.settings.hjem = l.filter((y) => !(y.type === "indkoeb" && y.done));
     else if (!x) return hjemTegn(root);
     else if (k === "hak") { x.done = !x.done; x.updatedAt = Date.now(); }
+    else if (k === "aflys") skiftAflyst(x, b.dataset.dato);
+    else if (k === "koer") { x.koer = !x.koer; x.updatedAt = Date.now(); }
     else if (k === "svaret") { x.done = true; x.updatedAt = Date.now(); }
     else if (k === "gjort") { x.sidst = new Date().toLocaleDateString("sv-SE"); x.updatedAt = Date.now(); }
     else if (k === "pak") { const p = x.liste[+b.dataset.n]; if (p) p.done = !p.done; x.updatedAt = Date.now(); }

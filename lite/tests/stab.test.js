@@ -82,7 +82,7 @@ test("chatværktøjerne kalder serveren og giver et kort med tekst til oplæsnin
 
 test("siden ligger i menuen og i offline-listen, og knapperne virker i gamle samtaler", () => {
   const f = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
-  assert.match(f("index.html"), /data-tool="stab"/); assert.match(f("index.html"), /stab\.css/); assert.match(f("sw.js"), /"stab\.js", "stab-nu\.js", "stab-ui\.js", "stab\.css"/); assert.match(f("app.js"), /closest\?\.\("\[data-stab\]"\)/);
+  assert.match(f("index.html"), /data-tool="stab"/); assert.match(f("index.html"), /stab\.css/); assert.match(f("sw.js"), /"stab\.js", "stab-nu\.js", "stab-fam\.js", "stab-ui\.js", "stab\.css"/); assert.match(f("app.js"), /closest\?\.\("\[data-stab\]"\)/);
 });
 
 test("planen viser opgaver, der kan vælges fra, mellem aftaler, der står fast", () => {
@@ -148,4 +148,23 @@ test("ur, luk dagen, flytning og agenternes svar", async () => {
   assert.equal(f.length, 2); assert.equal(ts[0].due, "2026-12-30"); assert.equal(new Date(ts[1].due).getHours(), 14); assert.equal(new Date(ts[1].due).getDate(), 31);
   const a = N.arbejdeHtml({ working: [], done: [{ id: 1, goal: "G", answer: x, finished_at: "2026-12-27T10:00:00Z" }] }); assert.ok(!a.includes(x) && a.includes('data-job="1"'));
   assert.ok(N.nuHtml({ headline: "", best: null, others: [], text: "", fix: { solved: true, moves: [{ id: "a", title: x, to: "2026-12-30" }] }, evening: true }).match(/nufix[\s\S]*nuluk/));
+});
+
+test("familiens uge: sætningen forstås, gentages ikke og kan aflyses én gang", async () => {
+  const F = await import("../stab-fam.js"), v = vilStab("Emma har fodbold hver tirsdag kl. 17-18.30, og jeg kører");
+  assert.deepEqual(v, { tool: "stab_familie", hvem: "Emma", hvad: "fodbold", dag: 2, fra: "17:00", til: "18:30", koer: true });
+  assert.deepEqual([vilStab("Noah går til spejder hver torsdag kl 18").koer, vilStab("jeg har yoga hver onsdag 19.15 til 20").hvem], [false, "Mig"]);
+  for (const t of ["Emma har fødselsdag på tirsdag", "firmaet har underskud hver måned", "vi har møde hver mandag", "bussen kører hver time"]) assert.notEqual(vilStab(t)?.tool, "stab_familie", t);
+  const l = [], nu = new Date("2026-12-27T10:00"), x = F.tilfoejAktivitet(l, v); F.tilfoejAktivitet(l, { ...v, hvem: "emma", fra: "16:00" }); assert.equal(l.length, 1); assert.equal(x.fra, "16:00"); assert.equal(F.tilfoejAktivitet(l, { ...v, fra: "99" }), null);
+  const d = F.naesteGang(x, nu); assert.equal(d, "2026-12-29"); assert.equal(F.skiftAflyst(x, d, nu), true); assert.ok(F.familieHtml(l, nu).includes("Aflyst 29. dec")); assert.equal(F.skiftAflyst(x, d, nu), false);
+  F.tilfoejAktivitet(l, { ...v, hvem: "<i>x" }); assert.ok(!F.familieHtml(l, nu).includes("<i>x"));
+});
+
+test("oplæsning og dokumentudgaver", async () => {
+  const F = await import("../stab-fam.js");
+  for (const [t, tool] of [["læs min plan op", "stab_plan"], ["Giv mig en briefing", "stab_brief"], ["læs dagen op", "stab_brief"], ["hvad er ændret i lejekontrakten?", "stab_aendret"], ["familiens uge", "stab_familie"]]) assert.equal(vilStab(t)?.tool, tool, t);
+  assert.equal(vilStab("læs min plan op").hoejt, true); assert.notEqual(vilStab("hvad er ændret i tegningen")?.tool, "stab_aendret"); assert.equal(vilStab("læs artiklen op"), null);
+  const b = F.briefTekst({ headline: "To aftaler.", best: { title: "Moms", why: ["Frist i dag"] }, others: [], fix: { solved: true, moves: [{ title: "Arkiv" }] } }, { recommendations: [{ title: "Moms", priority: "urgent" }, { title: "Holm venter", priority: "important" }, { title: "Lav", priority: "low" }], missing: ["mail"] });
+  assert.ok(b.includes("skridt er: Moms. Frist i dag.") && b.includes("Holm venter") && !b.includes("Lav.") && b.includes("flytter Arkiv") && b.includes("ikke læse mail"), b);
+  const h = F.aendretHtml({ text: "2 ændringer", names: { beloeb: "Beløb" }, changes: [{ kind: "beloeb", before: "<i>8.000", after: "9.500" }, { kind: "tekst", before: "", after: "Ny" }] }); assert.ok(h.includes("Beløb ændret") && h.includes("Tilføjet") && !h.includes("<i>8"));
 });

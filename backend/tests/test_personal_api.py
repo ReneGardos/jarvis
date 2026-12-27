@@ -477,3 +477,50 @@ def test_travel_needs_the_users_own_address_and_looks_up_each_place_once(users, 
             assert (await c.put(f"{U}/settings", json={"base": ""}, headers=a)).json()["base"] == ""
             assert (await c.get(f"{U}/now", headers=a)).json()["window"] in (149, 150)
     run(scenario())
+
+
+# ------------------------------------------------------------------ familiens uge og dokumentudgaver
+def test_family_time_is_kept_free_and_never_overwritten(users, monkeypatch):
+    _, a, b = users
+    from app.services import hub
+
+    async def create(db, uid, **kw):
+        raise AssertionError("Der må ikke skrives oven i familiens tid")
+    monkeypatch.setattr(hub, "create_calendar_event", create)
+
+    async def scenario():
+        async with client() as c:
+            d = datetime.now(P_TZ()).date() + timedelta(days=1)
+            await put(c, a, "hjem", [{"id": "f", "type": "aktivitet", "navn": "Emma", "hvad": "Fodbold", "dag": d.isoweekday(), "fra": "10:00", "til": "12:00", "koer": True}])
+            p = (await c.get(f"{U}/plan?days=2", headers=a)).json()
+            assert [e["title"] for e in p["events"]] == ["Emma: Fodbold"] and any(t["title"] == "Emma: Fodbold" for t in p["timeline"])
+            at = lambda h: datetime(d.year, d.month, d.day, h, tzinfo=P_TZ()).isoformat()  # noqa: E731
+            r = await c.post(f"{U}/plan/commit", json={"blocks": [{"title": "Rapport", "start": at(11), "end": at(12)}]}, headers=a)
+            assert r.status_code == 409
+            assert (await c.get(f"{U}/plan?days=2", headers=b)).json()["events"] == []
+    run(scenario())
+
+
+def test_new_document_version_is_compared_for_its_owner_only(users):
+    _, a, b = users
+
+    async def scenario():
+        from app.db.models import Document, DocumentChunk
+        from app.db.tenant import user_session
+        text = "Lejekontrakt\nHuslejen er {} kr. om måneden.\nHusdyr er tilladt.\nOpsigelse sker skriftligt."
+        async with client() as c:
+            me = (await c.get("/api/auth/me", headers=a)).json()["id"]
+            async with user_session(SessionLocal, me) as db:
+                for n, (name, rent) in enumerate((("Lejekontrakt.pdf", "8.000"), ("Lejekontrakt v2.pdf", "9.500"))):
+                    d = Document(filename=name, path=str(n), mime="application/pdf", size=1, sha256=str(n) * 64, tags=[], status="ready")
+                    db.add(d)
+                    await db.flush()
+                    db.add(DocumentChunk(document_id=d.id, idx=0, content=text.format(rent)))
+                await db.commit()
+            r = (await c.get(f"{U}/documents/changes?q=lejekontrakten", headers=a)).json()
+            assert r["new"] == "Lejekontrakt v2.pdf" and len(r["changes"]) == 1 and "9.500" in r["changes"][0]["after"]
+            assert (await c.get(f"{U}/documents/changes?q=forsikring", headers=a)).json()["changes"] == []
+            assert (await c.get(f"{U}/documents/changes?q=lejekontrakten", headers=b)).json()["changes"] == []
+            o = (await c.post(f"{U}/refresh?force=true", headers=a)).json()
+            assert next(x for x in o["recommendations"] if x["kind"] == "dokument_aendret")["priority"] == "important"
+    run(scenario())

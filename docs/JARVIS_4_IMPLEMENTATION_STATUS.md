@@ -25,8 +25,8 @@ Grundlag: "JARVIS 4.0 – Ultimate Personal Assistant" (25 afsnit). Koden er gen
 | 6.3 Økonomi | Regninger, bankforbindelse (Enable Banking) | Faste betalinger, dubletter, prisstigninger, forventede regninger, prognose, saldo efter regninger, usædvanlige udgifter, kategorier og budget (`budget.py`), saldo 60 dage frem og "har jeg råd" (`finance.cashflow`, `afford`) |
 | 6.4 Karriere | Findes: `ansog-run.js`, siden Jobsøgning | Ansøgninger, der venter, bliver til anbefalinger |
 | 6.5 Forretning | Findes: Firma, SUCCESS MARKETING, forretningsmotoren | Rykkere, opfølgning på tilbud, kunder, der er blevet stille |
-| 6.6 Hjem | Opgaver, Home Assistant via Mac'en | Indkøbsliste, faste pligter, rejser med pakkeliste (`lite/hjem.js`) |
-| 6.7 Dokumenter | Findes | Frister fra dokumenter, også beregnet ud fra opsigelsesvarsel (`deadlines.py`) |
+| 6.6 Hjem | Opgaver, Home Assistant via Mac'en | Indkøbsliste, faste pligter, rejser med pakkeliste og familiens faste uge (`lite/hjem.js`, `stab-fam.js`, `family.py`) |
+| 6.7 Dokumenter | Findes | Frister fra dokumenter, også beregnet ud fra opsigelsesvarsel (`deadlines.py`), og forskellen på to udgaver (`versions.py`) |
 | 6.8 Research | Findes: Intelligence Engine | Uændret |
 | 7 Proaktiv | Faste påmindelser, agent-signaler | Anbefalinger, der gemmes, begrundes, kan afvises, ikke gentages og lærer af svarene (`learning.py`), samles til sager (`cases.py`) og giver ét næste skridt (`focus.py`) |
 | 8 Udførelse | Findes: `orchestration/` | Bruges uændret. Nye grænser pr. opgave: `tools` i loggen. Et større mål startes fra siden, og flere forberedelser med ét ja |
@@ -37,8 +37,8 @@ Grundlag: "JARVIS 4.0 – Ultimate Personal Assistant" (25 afsnit). Koden er gen
 
 ## Ikke lavet
 
-- **6.6:** familiekalender og egentlig rejseplanlægning (fly, hotel).
-- **6.7:** sammenligning af dokumentversioner. Frister læses kun i dokumenter, der ligger på serveren, og kun fra tekst (ikke scannede billeder).
+- **6.6:** egentlig rejseplanlægning (fly, hotel). Familiens uge deles ikke med andre brugere endnu.
+- **6.7:** frister og ændringer læses kun i dokumenter, der ligger på serveren, og kun fra tekst (ikke scannede billeder).
 - **13 Flere enheder og 14 Tale:** ingen ændringer. Anbefalinger, svar og færdigheder ligger på serveren og er derfor ens på alle enheder. Vækkeord findes ikke.
 - **Løbende hændelser:** nye mails findes ved gennemgangen (højst en gang i timen i baggrunden), ikke i det øjeblik de kommer.
 - **Køretid** er et skøn fra luftlinjen og kræver, at brugeren skriver sin adresse. Trafik er ikke med. Uden adresse regnes med en halv time.
@@ -59,4 +59,4 @@ Grundlag: "JARVIS 4.0 – Ultimate Personal Assistant" (25 afsnit). Koden er gen
 1. Flet #513. Mailene kommer så fra mail-assistenten, og "venter på svar" bør bygge på samme sortering.
 2. Hyppigere hjerteslag. Se `JARVIS_4_PROACTIVE_ENGINE.md`.
 3. Prøv en uge med rigtige data, og ret de regler, der rammer ved siden af.
-4. Familiekalender og tale: "læs min plan op".
+4. Del familiens uge med en anden bruger, og flere enheder i samme samtale.

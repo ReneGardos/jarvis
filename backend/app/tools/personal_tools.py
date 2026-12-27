@@ -66,6 +66,16 @@ def register(reg) -> None:
         r = await P.afford(ctx.db, _uid(ctx), float(str(a.get("beloeb") or 0).replace(",", ".")), str(a.get("dato") or ""))
         return {"svar": r["tekst"], "usikkert": r["usikkert"]}
 
+    @reg("document_changes", "Hvad er ændret mellem de to seneste udgaver af et dokument: beløb, datoer og tekst, ordret før og nu.", {"q": "dokumentets navn"}, Risk.READ)
+    async def _changes(ctx: ToolContext, a: dict):
+        from app.personal import service as P
+        from app.personal import versions as V
+        r = await P.changed(ctx.db, str(a.get("q") or "")[:120])
+        if not r["changes"]:
+            return {"svar": r["text"]}
+        ctx.tainted = True                                                   # dokumentets tekst er skrevet af andre
+        return {"aendringer": wrap_untrusted("\n".join([r["text"], *[V.as_text(c) for c in r["changes"][:25]]]), "dokument")[0]}
+
     @reg("personal_report", "Dags-, uge- eller månedsrapport ud fra opgaver, kalender, regninger, firma og agenternes arbejde.", {"periode": "dag|uge|maaned"}, Risk.READ)
     async def _report(ctx: ToolContext, a: dict):
         from app.personal import service as P
