@@ -578,3 +578,17 @@ async def web_search(q: str, lang: str = "da"):
             return {"answer": "", "sources": hits}
         except Exception:  # noqa: BLE001
             raise HTTPException(502, f"Søgningen virkede ikke lige nu: {str(e)[:200]}") from None
+
+
+@router.get("/search/page")
+async def read_page(url: str):
+    """Læs teksten på én offentlig side (eller PDF), så mål og data kan findes i selve kilden. Interne adresser afvises af web.fetch."""
+    from app.tools import web
+    url = url.strip()
+    if len(url) > 2000 or not url.lower().startswith(("https://", "http://")):
+        raise HTTPException(400, "Adressen er ugyldig")
+    try:
+        p = await web.fetch(url, 60000, "never")
+    except Exception as e:  # noqa: BLE001 – en side, der ikke kan læses, må ikke stoppe opslaget
+        raise HTTPException(502, f"Siden kunne ikke læses: {str(e)[:160]}") from None
+    return {"url": p["url"], "title": p["title"], "text": p["text"]}
