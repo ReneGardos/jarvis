@@ -3,6 +3,7 @@
 import { esc, toast } from "./core.js";
 import { edgeMap, snapMark, snapTap, fitRing, nudgeRing, moveCorner, moveSide, inRing, ringArea, ringMid } from "./luft-snap.js";
 import { TYPER, autoValg, kortBygninger, udsnit, maal, m2 } from "./luft-model.js";
+import { glemFotos, pixels, uskarpt } from "./luft-foto.js";
 
 const dk = (v, n = 0) => Number(v).toLocaleString("da-DK", { maximumFractionDigits: n, minimumFractionDigits: n });
 const FARVE = { Hus: "#38c6f4", Garage: "#ffb347", Carport: "#ffb347", Anneks: "#c792ea", Drivhus: "#7bd88f" }, farve = (t) => FARVE[t] || "#ffd866";
@@ -20,7 +21,7 @@ export function openLuft({ api, autoHouse, trace = null, adresse = "", harTegnin
       <div class="lf-world" id="lfWorld" hidden><img id="lfImg" alt="Luftfoto af grunden" draggable="false"><svg id="lfSvg" aria-hidden="true"></svg></div>
       <div class="lf-zoom" id="lfZoom" hidden><button type="button" data-z="in" aria-label="Zoom ind">＋</button><button type="button" data-z="ud" aria-label="Zoom ud">－</button><button type="button" data-z="alt" aria-label="Vis hele fotoet">⤢</button><button type="button" data-a="fortryd" aria-label="Fortryd">↶</button></div>
       <div class="lf-kilde" id="lfKilde"></div><div class="lf-vent" id="lfVent" hidden><i></i><span></span></div></div>
-    <footer class="lf-panel" id="lfPanel" hidden>
+    <footer class="lf-panel" id="lfPanel" hidden><div class="lf-skarp" id="lfSkarp" hidden></div>
       <div class="lf-seg" role="tablist" aria-label="Hvordan skal bygningerne findes?"><button type="button" role="tab" data-m="auto">✨ Find selv</button><button type="button" role="tab" data-m="vaelg">☝️ Jeg vælger</button><button type="button" role="tab" data-m="grund">▱ Grunden</button></div>
       <p class="lf-hint" id="lfHint" aria-live="polite"></p><div class="lf-list" id="lfList"></div><div class="lf-valgt" id="lfValgt"></div>
       <div class="lf-sw"><button type="button" role="switch" data-sw="ark"><i></i><span>Tegn på grunden<small>Arket er grunden – ikke uendeligt</small></span></button><button type="button" role="switch" data-sw="foto"><i></i><span>Luftfoto under tegningen<small>Kan slås til og fra under Lag</small></span></button></div>
@@ -57,6 +58,20 @@ export function openLuft({ api, autoHouse, trace = null, adresse = "", harTegnin
   }
   const nær = (a, b) => { const p = ringMid(a), q = ringMid(b); return Math.hypot(p[0] - q[0], p[1] - q[1]) < 1.5 && Math.abs(ringArea(a) - ringArea(b)) < 0.25 * ringArea(b); };
   const HINT = { auto: "Jarvis finder huset og bygningerne på grunden. Tryk på en bygning for at rette den.", vaelg: "Tryk på et tag – eller træk en kasse om bygningen, så retter Jarvis den ind. Vælg gerne flere. To fingre zoomer.", grund: "" };
+  // Kun reservefotoet: sig hvorfor, og tag imod nøglen her. grund: mangler | afvist | fejl
+  let noegleAaben = false;
+  function skarpt() {
+    const boks = $("#lfSkarp"), g = air?.grund || (d?.noegle === false ? "mangler" : "fejl"); boks.hidden = !uskarpt(air); if (boks.hidden) { boks.innerHTML = ""; return; }
+    const T = { mangler: ["Fotoet er uskarpt: kun satellit", "Statens luftfoto (GeoDanmark) er langt skarpere og gratis, men kræver en nøgle."], afvist: ["Nøglen til det skarpe foto blev afvist", "En ny nøgle virker først efter ca. 15 minutter. Ellers er den forkert eller udløbet."], fejl: ["Fotoet er uskarpt: kun satellit", "Statens skarpe luftfoto svarede ikke. Prøv igen om lidt."] }[g] || [];
+    boks.innerHTML = `<div class="lf-skarptop"><span><b>${T[0]}</b><small>${T[1]}</small></span>${g === "mangler" ? "" : `<button type="button" class="lf-chip" data-sk="igen">Prøv igen</button>`}${g === "fejl" ? "" : `<button type="button" class="lf-chip${g === "mangler" ? " gul" : ""}" data-sk="aabn" aria-expanded="${noegleAaben}">${g === "mangler" ? "Få det skarpt" : "Ny nøgle"}</button>`}</div>
+      ${noegleAaben && g !== "fejl" ? `<ol><li>Åbn <a href="https://datafordeler.dk" target="_blank" rel="noopener">datafordeler.dk</a>, gå til Datafordeler Administration, og log ind med MitID (privat er nok).</li><li>Opret et IT-system. Tryk <b>Opret</b> under API-Keys, og kopiér nøglen. Den vises kun én gang.</li><li>Sæt den ind her:</li></ol><form id="lfNoegle" autocomplete="off"><input id="lfNoegleInd" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Nøglen fra Datafordeleren" aria-label="Nøglen fra Datafordeleren"><button type="submit" class="lf-btn pri">Gem og hent</button></form>` : ""}`;
+  }
+  async function gemNoegle() {
+    const v = $("#lfNoegleInd").value.trim(), knap = $("#lfNoegle button"); if (v.length < 12 || /\s/.test(v)) return toast("Det ligner ikke en hel nøgle. Kopiér den igen.");
+    knap.disabled = true;
+    try { await api("/api/secrets", { method: "PUT", body: { name: "datafordeler_api_key", value: v } }); } catch (e) { knap.disabled = false; return toast(e.status === 403 ? "Kun ejeren af Jarvis kan gemme nøglen." : "⚠️ Nøglen blev ikke gemt: " + (e.message || e)); }
+    noegleAaben = false; await glemFotos(); await hentAdresse($("#lfAdr").value.trim()); if (!uskarpt(air)) toast("✓ Nøglen virker. Fotoet er nu statens skarpe luftfoto.");
+  }
   function panel() {
     el.querySelectorAll("[data-m]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.m === mode)));
     const kendt = grund?.length > 2, gh = kladde ? (kladde.length < 3 ? `Tryk på grundens hjørner ét for ét (${kladde.length} sat).` : "Tryk på det første hjørne eller “Luk grunden”, når du er rundt.") : kendt ? `${grundKilde === "matrikel" ? "Skellet er hentet fra matriklen" : "Grunden, som du har tegnet"}: ${dk(m2(grund))} m². Træk i hjørnerne for at rette.` : "Skellet kunne ikke hentes. Tegn grunden selv: tryk på hjørnerne på fotoet.";
@@ -75,9 +90,9 @@ export function openLuft({ api, autoHouse, trace = null, adresse = "", harTegnin
     const n = ++opgave; travl = true; vent("Finder adressen og kortet …"); $(".lf-go").disabled = true;
     try {
       const nd = await api(`/api/property/dossier?adresse=${encodeURIComponent(a)}`, { timeoutMs: 60000 }); if (n !== opgave) return; if (!nd?.adresse?.x) throw new Error("Adressen blev fundet, men uden en placering på kortet");
-      vent("Henter luftfotoet …"); const u = udsnit(nd), na = await api(`/api/property/luftfoto?x=${u.x}&y=${u.y}&r=${u.r}&size=1152`, { timeoutMs: 40000 }); if (n !== opgave) return; if (!na?.bbox || !na.data) throw new Error("Luftfotoet kunne ikke hentes");
+      vent("Henter luftfotoet …"); const u = udsnit(nd), na = await api(`/api/property/luftfoto?x=${u.x}&y=${u.y}&r=${u.r}&size=${pixels(u.r)}`, { timeoutMs: 40000 }); if (n !== opgave) return; if (!na?.bbox || !na.data) throw new Error("Luftfotoet kunne ikke hentes");
       await saetFoto(na, u); d = nd; d._air = na; valgte = []; sel = -1; hist = []; hint = ""; kladde = null; grund = d.matrikel?.omrids?.length > 2 ? d.matrikel.omrids.map((p) => [...p]) : null; grundKilde = grund ? "matrikel" : ""; kort = kortBygninger(d);
-      $("#lfTom").hidden = true; world.hidden = $("#lfZoom").hidden = $("#lfPanel").hidden = false; $("#lfKilde").textContent = na.kilde || ""; $("#lfAdr").value = d.adresse.adresse || a; $("#lfAdr").blur();
+      $("#lfTom").hidden = true; world.hidden = $("#lfZoom").hidden = $("#lfPanel").hidden = false; $("#lfKilde").textContent = na.kilde || ""; skarpt(); $("#lfAdr").value = d.adresse.adresse || a; $("#lfAdr").blur();
       await new Promise((ok) => requestAnimationFrame(ok)); visPkt(grund ? grund.map(tilPx) : [tilPx([d.adresse.x - 18, d.adresse.y - 18]), tilPx([d.adresse.x + 18, d.adresse.y + 18])], 0.86); travl = false; $(".lf-go").disabled = false; await saetMode("auto");
     } catch (e) { if (n === opgave) { $("#lfTom").hidden = !!air; const t = "⚠️ " + (e.message || e); if (air) toast(t); else $("#lfTom").innerHTML = `<b>Det lykkedes ikke</b><span>${esc(t)}</span>`; } }
     finally { if (n === opgave) { travl = false; vent(""); $(".lf-go").disabled = false; if (air) alt(); } }
@@ -168,6 +183,7 @@ export function openLuft({ api, autoHouse, trace = null, adresse = "", harTegnin
     if (q.a === "luk") return luk(); if (q.a === "fortryd") return fortryd();
     if (q.z) { const r = stage.getBoundingClientRect(); return q.z === "alt" ? helt() : zoomVed(q.z === "in" ? 1.5 : 1 / 1.5, r.left + r.width / 2, r.top + r.height / 2); }
     if (travl) return; if (q.m) return saetMode(q.m);
+    if (q.sk === "aabn") { noegleAaben = !noegleAaben; skarpt(); return $("#lfNoegleInd")?.scrollIntoView({ block: "nearest" }); } if (q.sk === "igen") { await glemFotos(); return hentAdresse($("#lfAdr").value.trim()); }
     if (q.i != null) { sel = +q.i === sel ? -1 : +q.i; hint = ""; return alt(); }
     if (q.r === "fjern") { husk(); valgte.splice(sel, 1); sel = -1; hint = ""; return alt(); }
     if (q.r === "ret") return arbejd("Retter ind …", () => { const v = valgte[sel], r = v.ring.map(tilPx), n = fitRing(img.E, r, 1.6 / mpp); husk(); valgte[sel] = { ...v, ring: n.map(tilUtm), kilde: "foto" }; const flyt = Math.max(...n.map((p, i) => Math.hypot(p[0] - r[i][0], p[1] - r[i][1]))) * mpp; hint = flyt < 0.15 ? "Den ligger allerede på tagets kant." : `Rettet ind efter taget (op til ${dk(flyt, 1)} m).`; });
@@ -177,6 +193,7 @@ export function openLuft({ api, autoHouse, trace = null, adresse = "", harTegnin
     if (q.go) { travl = true; panel(); vent(q.go === "hus" ? "Tegner huset og måler taget …" : "Lægger grunden klar …"); try { await onDone({ slags: q.go, d, valgte, grund, foto, air, vis: { ...V, ark: V.ark && grund?.length > 2 } }); luk(); } catch (err) { travl = false; vent(""); hint = "⚠️ " + (err.message || err); alt(); } }
   });
   el.addEventListener("change", (e) => { if (e.target.matches("[data-type]") && valgte[sel]) { husk(); valgte[sel] = { ...valgte[sel], type: e.target.value }; alt(); } });
+  el.addEventListener("submit", (e) => { if (e.target.id === "lfNoegle") { e.preventDefault(); gemNoegle(); } });
   $("#lfForm").onsubmit = (e) => { e.preventDefault(); const a = $("#lfAdr").value.trim(); if (a.length < 4) return toast("Skriv en adresse"); hentAdresse(a); };
   import("./addr-suggest.js").then((A) => A.attachAddressSuggest($("#lfAdr"), { onPick: () => $("#lfForm").requestSubmit() })).catch(() => {});
   let sidst = [stage.clientWidth, stage.clientHeight]; const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => { const w = stage.clientWidth, h = stage.clientHeight; if (!air || (w === sidst[0] && h === sidst[1])) { sidst = [w, h]; return; } pan = [pan[0] + (w - sidst[0]) / 2, pan[1] + (h - sidst[1]) / 2]; sidst = [w, h]; stil(); }) : null; ro?.observe(stage);

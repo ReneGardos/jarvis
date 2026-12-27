@@ -146,7 +146,7 @@ def test_stitch_tiles_and_aerial_fallback(monkeypatch):
     import sys, types
     monkeypatch.setitem(sys.modules, "httpx", types.SimpleNamespace(AsyncClient=Client))
     out = asyncio.run(D.aerial(509579.35, 6222184.2, 40, 768))
-    assert out["data"].startswith("data:image/jpeg;base64,") and "fliser" in out["kilde"] and out["bbox"][0] == 509539.35
+    assert out["data"].startswith("data:image/jpeg;base64,") and "fliser" in out["kilde"] and out["skarp"] is False and out["bbox"][0] == 509539.35
     img = Image.open(io.BytesIO(__import__("base64").b64decode(out["data"].split(",")[1])))
     assert img.size == (768, 768)
 
