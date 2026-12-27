@@ -186,6 +186,7 @@ import { SUGGEST } from "./forslag.js";
 import { gatherSources, sourcesPrompt, cvr, wikipedia, splitSuggestions } from "./research.js";
 import { renderFunctionSheet, inlineCalc, runCalcTools, calcToolInstructions, GUIDED, GUIDED_HELP, guidedPrompt, guidedLabel } from "./functions.js";
 import { ic, AGENT_ICON } from "./icons.js";
+import { universeLabel } from "./univers.js";
 import { ARTIFACT_RULE, addVersion, compactArtifacts, latestArtifactCtx, priorVersions, showVersion, wantsArtifact } from "./artifacts.js";
 import { needsWeb, webQuery, wantsAnalysis, RUN_RULE, findRun, runMarkdown, resultPrompt } from "./smart.js";
 import { runCode, decorateAnalysis } from "./analysis-ui.js";
@@ -244,6 +245,7 @@ document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-
 // En side, der åbnes, mens appen stadig starter op, bliver startsiden (ellers blev den overskrevet af forsiden).
 let booted = false, earlyTab = null;
 export function go(t) {
+  if (String(t).startsWith("univ:") && typeof openTool === "function") return openTool(t);   // universerne er en skærm ovenpå, ikke en side
   if (!booted && !go._boot) earlyTab = t;      // navigation under opstarten vinder over startsiden
   if (serverAccess(t) === false) { toast("Du har ikke adgang til denne del. Spørg ejeren."); t = "home"; }
   // Beregnere og guidede værktøjer er ikke sider – åbn dem som i menuen (fx fra et link eller en genvej)
@@ -302,6 +304,8 @@ function enterView(t) {
 // "Agenter" i docken åbner Agent-HQ (agent-firmaet) for ejeren; de detaljerede visninger (Team, Manager …) ligger derinde
 $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (!b) return; if (b.dataset.tab === "voice") voiceTap(); else if (b.dataset.tab === "menu") toggleSheet(); else if (b.dataset.tab === "agents") go("company"); else go(b.dataset.tab); });
 $("#sheet").addEventListener("click", (e) => {
+  const uc = e.target.closest("[data-univcat]");   // ◎ ved en kategori: åbn området som et univers
+  if (uc) { toggleSheet(false); return openTool("univ:cat:" + uc.dataset.univcat); }
   const b = e.target.closest("button[data-tool]");
   if (b && b.dataset.custom) { toggleSheet(false); import("./menu-layout.js").then((M) => M.runCustom(b.dataset.tool, { go, openTool })); return; }
   if (b) { toggleSheet(false); if (b.dataset.kind) startKind(b.dataset.kind); return openTool(b.dataset.tool); }
@@ -317,6 +321,7 @@ $("#sheet").addEventListener("click", (e) => {
     head.insertAdjacentHTML("afterend", `<input id="sheetSearch" class="sheet-search" type="search" placeholder="Søg i funktioner…" aria-label="Søg i funktioner" autocomplete="off"/>`);
     $("#sheetSearch").addEventListener("input", (e) => {
       const q = e.target.value.trim().toLowerCase();
+      $("#sheet")?.classList.toggle("searching", !!q);   // ved søgning vises også værktøjerne, der bor i universerne
       $$("#sheet .sheet-grid button[data-tool]").forEach((b) => { b.hidden = !!q && !b.textContent.toLowerCase().includes(q); });
       const wc = $("#sheet .web-card"); if (wc) wc.hidden = !webMatches(q);
       $$("#sheet .sheet-cat").forEach((c) => { const g = c.nextElementSibling; c.hidden = !!q && g && ![...g.querySelectorAll("button[data-tool]")].some((b) => !b.hidden); if (g) g.hidden = c.hidden; });
@@ -397,6 +402,8 @@ export const ASK_TOOLS = { venter: "Hvad venter på mig", leads: "Find kunder: "
   skycomputer: "Brug skycomputeren til at: ", hjemmet: "Vis hjemmet: kameraer, døre og alarm" };
 const LAB_IND = { labny: "ny", labskitse: "skitse", labstyrke: "styrke", labopt: "optimer", labtegn: "tegninger", labregn: "regnelab", labmat: "materialer", labhold: "leder" };
 function openTool(id) {
+  // Universer: små verdener med de værktøjer, der hører sammen (univers.js / univers-ui.js)
+  if (String(id).startsWith("univ:")) return import("./univers-ui.js").then((U) => U.openUnivers(id.slice(5), { openTool, go, icon: paintIcons }));
   // Teknik har sin egen del i menuen: tre indgange til samme side
   if (/^teknik(fejl|viden)?$/.test(id)) return import("./teknik-ui.js").then((Tk) => { Tk.openTeknik("home", 0, id.slice(6)); go("teknik"); });
   // Jarvis Labs har sin egen del i menuen: flere indgange til samme afdeling
@@ -1958,8 +1965,9 @@ function bubble(m, i, conv) {
       + (m.files?.length ? `<div class="msg-files">${m.files.map((f) => `<span class="att file">${ic("file", 14)}<span>${esc(f.name)}</span>${f.text ? `<small>${esc(fileSize(f))}</small>` : ""}</span>`).join("")}</div>` : "")
       + (fraNavn ? `<b class="msg-fra">${esc(fraNavn)}</b>` : "") + `<span class="utext"></span>`
       + (canEdit ? `<button class="msg-edit" data-uedit type="button" aria-label="Redigér beskeden">${ic("edit", 13)} Redigér</button>` : "");
-    el.querySelector(".utext").textContent = guidedLabel(m.content) || m.content;
-    if (isLongText(guidedLabel(m.content) || m.content)) {             // lang indsat tekst foldes sammen, så samtalen er til at overskue
+    const shown = guidedLabel(m.content) || universeLabel(m.content) || m.content;   // spørgsmål fra et univers: kun spørgsmålet + "◉ Navn"
+    el.querySelector(".utext").textContent = shown;
+    if (isLongText(shown)) {             // lang indsat tekst foldes sammen, så samtalen er til at overskue
       const ut = el.querySelector(".utext"); ut.classList.add("clamp");
       const more = document.createElement("button"); more.type = "button"; more.className = "umore"; more.textContent = "Vis hele beskeden"; more.setAttribute("aria-expanded", "false");
       more.addEventListener("click", () => { const open = ut.classList.toggle("clamp") === false; more.textContent = open ? "Vis mindre" : "Vis hele beskeden"; more.setAttribute("aria-expanded", String(open)); });
