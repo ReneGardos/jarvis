@@ -1,11 +1,35 @@
 # Changelog
 
-## App v477 – Fra adresse: skarpt luftfoto
+<<<<<<< HEAD
+## App v478 – Fra adresse: skarpt luftfoto
 - **Uskarpt foto forklares:** uden nøgle til statens luftfoto bruges et satellitfoto. Nu siger vinduet det og viser, hvordan man får det skarpt. Nøglen (gratis) sættes ind på stedet, og fotoet hentes igen med det samme.
+- **Jarvis leder selv:** kan statens foto ikke hentes, prøver han årgangene i det åbne luftfotoarkiv og bruger en skarpere, hvis den findes. Årgangen står ved fotoet.
 - **Uden nøgle:** tag et skærmbillede af et skarpt kort, læg det oven på satellitfotoet med fingrene, og tegn efter det. Fotoet ligger kun på den enhed, man bruger.
 - **Ekstra vej:** svarer Datafordelerens korttjeneste ikke, hentes de samme skarpe fotos som fliser.
 - **3D:** et strøg hen over et møbel flytter det heller ikke, når billedet hakker flere gange i træk.
 - **Rettet:** en nøgle indsat med mellemrum virkede ikke, når den erstattede en gammel. Nøglen kunne stå i en fejltekst i kildetjekket.
+=======
+## App v477 – Jarvis Labs: en hel ingeniørafdeling bag hver ting
+- **Overingeniøren** gennemgår alt, Jarvis selv finder på: krav, svageste steder, kritik og fremstilling. Han vælger lasttilfældene, og Labs regner bøjning, udknækning, aksler, bolte, tryk, lejer og vælt med kendte formler. Et mål, der ikke findes på delen i modellen, afvises.
+- **Holder den ikke, bliver den forstærket** og regnet igen, før du får den. Du kan se, hvad der blev rettet.
+- **Flere løsninger:** Jarvis overvejer to-tre måder at løse opgaven på og forklarer sit valg.
+- **Rigtige normdele** i frie konstruktioner: boltsamlinger med skiver og møtrik, skruer, kuglelejer og tandhjul.
+- **Næste skridt:** tre forslag, der udføres med ét tryk, og eksempler at begynde med.
+- **Moduler:** har en ting mange dele, deler Jarvis den op og bygger ét modul ad gangen i samme koordinatsystem. Det giver plads til op til 160 dele i stedet for 60. Er noget galt, bygges kun det modul om, som fejlen handler om.
+- **Bevægelse:** hjul, rotorer, aksler og vinger i Jarvis' egne konstruktioner kan dreje. Tryk på Kør i 3D.
+- En del, der hænger i luften, bliver altid rettet eller nævnt; før kunne én enkelt slippe igennem.
+- **Beregningerne følger med:** retter du en del med skyder, pile eller ord, regnes den om med det samme, så du ser, om den stadig holder.
+- **Svejsning og udmattelse:** Labs regner kantsømme (EN 1993-1-8) og ting, der rystes eller belastes igen og igen (EN 1993-1-9). Det gælder S235, S275 og S355.
+- **Næste skridt retter kun det, der skal ændres,** i stedet for at bygge hele tingen om. Normdele kan også rettes direkte.
+- En del, der måtte flyttes langt for at hænge sammen, bliver bygget om af Jarvis i stedet for bare at blive rykket på plads.
+- **Ser efter:** når Jarvis har bygget en ting, tegner han den fra fire sider, ser på billedet og vurderer, om den ligner. Gør den ikke, retter han og ser igen, højst tre gange. Vurderingen står i fanen Viden.
+- **Gør den bedre:** en knap i Viden, der lader Jarvis arbejde videre på modellen med det, han selv fandt forkert. Det bliver en ny revision, som kan fortrydes.
+- Kan AI'en ikke se billeder, bruges den gamle kontrol alene.
+- **Prøvestand:** Labs viser, hvor mange gange lasten tingen kan tåle, og hvad der giver efter først. Den prøves også med det, den ikke er tegnet efter: 25 % mere last, last fra siden og dobbelt levetid.
+- **Find mål, der holder / Gør den lettere:** koden finder selv de mindste standardmål, der klarer prøverne. Ingen AI og ingen gæt.
+- **Det valgte Jarvis for dig:** han bygger med det samme og viser bagefter de vigtigste valg. Tryk på et andet svar, så retter han modellen.
+- **Jarvis lærer:** skriv "husk, at …" i chatten, så følger han det altid. Han lægger mærke til materialer og dele, du retter to gange, og husker de fejl, han selv har rettet. Se og slet det hele i biblioteket. Det følger med til dine andre enheder.
+>>>>>>> origin/main
 
 ## App v476 – Forretningsmotoren: Jarvis som forretningsrådgiver i chatten
 - **Skriv det bare:** "find en forretning, jeg kan starte for 10.000 kr", "undersøg markedet for tagrenderens", "skal vi købe et rengøringsfirma?". Jarvis vælger selv værktøjet, og alt vises i samtalen.

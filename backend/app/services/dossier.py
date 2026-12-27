@@ -676,6 +676,66 @@ async def _stitch_tiles(c, bb3857: list[float], size: int, hent=None, z: int = 1
     return out.getvalue()
 
 
+ARKIV = "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery"
+ARKIV_LISTE = "https://s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json"
+ARKIV_TID = 9.0   # sekunder i alt; ellers beholdes det foto, vi har
+_arkiv: dict[str, Any] = {"liste": [], "valg": {}}
+
+
+def skarphed(im) -> float:
+    """Hvor meget af billedets kontrast der ligger i de fineste detaljer. Et forstørret, uskarpt foto ligger tæt på 0. Ren funktion."""
+    from PIL import ImageChops, ImageFilter, ImageStat
+    g = im.convert("L")
+    v = ImageStat.Stat(g).var[0]
+    return 0.0 if v < 1 else ImageStat.Stat(ImageChops.difference(g, g.filter(ImageFilter.GaussianBlur(1.5)))).sum2[0] / (g.width * g.height) / v
+
+
+async def arkiv_udgaver(c, col: int, row: int, z: int = 19) -> list[tuple[str, str]]:
+    """De udgaver i Esris åbne arkiv, hvor fotoet på netop dette sted er forskelligt: [(nummer, dato)], nyeste først."""
+    if not _arkiv["liste"]:
+        r = await c.get(ARKIV_LISTE); r.raise_for_status()
+        d = [(k, (re.search(r"\d{4}-\d{2}-\d{2}", str(v.get("itemTitle"))) or [""])[0]) for k, v in r.json().items()]
+        _arkiv["liste"] = sorted((q for q in d if q[1]), key=lambda q: q[1], reverse=True)
+    liste, ud, i = _arkiv["liste"], [], 0
+    while i < len(liste) and len(ud) < 8:
+        r = await c.get(f"{ARKIV}/MapServer/tilemap/{liste[i][0]}/{z}/{row}/{col}"); r.raise_for_status(); d = r.json()
+        if not (d.get("data") or [0])[0]:
+            break
+        nr = str((d.get("select") or [liste[i][0]])[0])   # flisen stammer fra denne (ældre) udgave
+        j = next((n for n, q in enumerate(liste) if q[0] == nr), i)
+        if j < i:
+            break
+        ud.append(liste[j]); i = j + 1
+    return ud
+
+
+async def _arkiv_foto(c, bbm: list[float], size: int) -> tuple[bytes, str] | None:
+    """Er en anden årgang i arkivet tydeligt skarpere her end den nyeste, så hent den: (jpeg, dato). Ellers None."""
+    import asyncio
+    import io
+    import math
+    from PIL import Image
+    world = 2 * math.pi * 6378137.0; t = world / 2 ** 19
+    col, row = int(((bbm[0] + bbm[2]) / 2 + world / 2) / t), int((world / 2 - (bbm[1] + bbm[3]) / 2) / t)
+    flise = lambda nr: lambda z, r, k: (f"{ARKIV}/WMTS/1.0.0/default028mm/MapServer/tile/{nr}/{z}/{r}/{k}", None)  # noqa: E731
+    if (col, row) not in _arkiv["valg"]:
+        ud = await arkiv_udgaver(c, col, row)
+
+        async def maal(q):
+            try:
+                r = await c.get(flise(q[0])(19, row, col)[0]); r.raise_for_status()
+                return skarphed(Image.open(io.BytesIO(r.content)).convert("RGB"))
+            except Exception:  # noqa: BLE001 – en udgave uden foto her tæller ikke
+                return 0.0
+        tal = await asyncio.gather(*(maal(q) for q in ud))
+        b = max(range(len(ud)), key=tal.__getitem__) if ud else 0
+        if len(_arkiv["valg"]) > 500:
+            _arkiv["valg"].clear()
+        _arkiv["valg"][(col, row)] = ud[b] if ud and b and tal[b] > 1.5 * max(tal[0], 1e-6) else None
+    v = _arkiv["valg"][(col, row)]
+    return (await _stitch_tiles(c, bbm, size, flise(v[0])), v[1]) if v else None
+
+
 async def aerial(x: float, y: float, r: float = 40, size: int = 768, db=None) -> dict:
     """Luftfoto (ortofoto) over grunden. bbox er altid UTM32, så bygningsomrids kan lægges præcist ovenpå.
     Prøver Esri-eksport i UTM32, så i Web Mercator (begge værter), og til sidst sammensatte fliser."""
@@ -699,6 +759,13 @@ async def aerial(x: float, y: float, r: float = 40, size: int = 768, db=None) ->
         except Exception as e:  # noqa: BLE001
             grund = getattr(e, "grund", "fejl"); errs.append(f"GeoDanmark: {geodk.skjul(e)[:60]}")
     async with httpx.AsyncClient(timeout=20, follow_redirects=True) as c:
+        try:   # statens foto kom ikke: en ældre årgang i det åbne arkiv kan være skarpere end den nyeste
+            fundet = await asyncio.wait_for(_arkiv_foto(c, bbm, size), ARKIV_TID)
+            if fundet:
+                return {"skarp": False, "grund": grund, "arkiv": fundet[1], "bbox": bb, "size": size, "m_pr_px": round(2 * r / size, 4),
+                        "data": "data:image/jpeg;base64," + base64.b64encode(fundet[0]).decode(), "kilde": f"Luftfoto: Esri World Imagery, udgave {fundet[1]} (Maxar, Earthstar Geographics, SDFI)"}
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"arkiv: {type(e).__name__}")
         for host, p in tries:
             try:
                 res = await c.get(host + ESRI_PATH + "/export", params={**p, "size": f"{size},{size}", "format": "jpg", "f": "image"}, headers={"User-Agent": UA})

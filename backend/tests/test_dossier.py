@@ -225,3 +225,41 @@ def test_boligsiden_bygninger_uden_bbr():
     # hus i to plan: det samlede areal er ikke grundplanen
     assert parse_boligsiden_buildings({"buildings": [{"buildingName": "Villa", "totalArea": 180, "housingArea": 180, "numberOfFloors": 2}]})[0]["bebygget_m2"] is None
     assert parse_boligsiden_buildings({}) == [] and parse_boligsiden_buildings({"buildings": "x"}) == []
+
+
+def test_arkiv_vaelger_den_skarpeste_aargang(monkeypatch):
+    """Nyeste årgang er uskarp, en ældre er skarp: den ældre bruges, med årgang i kilden. Er ingen tydeligt skarpere, beholdes den nyeste."""
+    import asyncio, io, sys, types
+    from PIL import Image, ImageFilter
+    from app.services import dossier as D
+    skarp = Image.effect_noise((256, 256), 70).convert("RGB"); slor = skarp.filter(ImageFilter.GaussianBlur(4))
+    jpg = lambda im: (lambda b: (im.save(b, "JPEG", quality=92), b.getvalue())[1])(io.BytesIO())
+    assert D.skarphed(skarp) > 5 * D.skarphed(slor) and D.skarphed(Image.new("RGB", (64, 64), (9, 9, 9))) == 0
+    foto = {"30": jpg(slor), "20": jpg(skarp), "10": jpg(slor)}; kald = []
+
+    class Res:
+        def __init__(self, content=b"", js=None, ok=True): self.content, self.js, self.ok, self.headers = content, js, ok, {"content-type": "image/jpeg"}
+        def json(self): return self.js
+        def raise_for_status(self):
+            if not self.ok: raise RuntimeError("fejl")
+
+    class Client:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def get(self, url, params=None, headers=None):
+            kald.append(url)
+            if "waybackconfig" in url:
+                return Res(js={n: {"itemTitle": f"World Imagery (Wayback 20{y}-05-01)"} for n, y in (("40", 26), ("30", 25), ("20", 22), ("10", 18))})
+            if "/tilemap/" in url:   # udgave 40 har ikke nyt foto her: flisen kommer fra 30
+                nr = url.split("/tilemap/")[1].split("/")[0]; return Res(js={"data": [1], "select": [30]} if nr == "40" else {"data": [1]})
+            if "/WMTS/" in url:
+                return Res(foto[url.split("/tile/")[1].split("/")[0]])
+            return Res(jpg(slor))
+    monkeypatch.setitem(sys.modules, "httpx", types.SimpleNamespace(AsyncClient=Client))
+    monkeypatch.setattr(D, "_arkiv", {"liste": [], "valg": {}})
+    ud = asyncio.run(D.aerial(509579.35, 6222184.2, 40, 512))
+    assert ud["arkiv"] == "2022-05-01" and "2022-05-01" in ud["kilde"] and ud["skarp"] is False and sum("/tilemap/" in u for u in kald) == 3
+    foto["20"] = foto["30"]; monkeypatch.setattr(D, "_arkiv", {"liste": [], "valg": {}})
+    ud = asyncio.run(D.aerial(509579.35, 6222184.2, 40, 512))
+    assert "arkiv" not in ud and ud["kilde"].startswith("Luftfoto: Esri World Imagery (")
