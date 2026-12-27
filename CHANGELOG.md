@@ -1,12 +1,47 @@
 # Changelog
 
-## App v468 – Indretning: hele huset med ét tryk, nordisk stil, Troldtekt og nemmere ruminddeling
-- **Indret hele huset:** Design → Indretning. Vælg stil, og hvem der bor her (voksne, børn, baby, hund, hjemmekontor), og tryk én gang. Jarvis giver hvert rum en opgave, vælger møbler, sørger for at man kan komme frem til døre og senge, og viser flere bud.
-- **Forslag til hvert rum:** tryk på et rum og bladr i forslag med små tegninger. Skift, hvad rummet bruges til, uden at flytte en væg.
-- **Fire nordiske stilarter mere:** lyst træ, japandi, kyst og nordisk retro, i alt otte. Stilen følger med på gulv, vægge, loft og møbler.
-- **Lofter:** Troldtekt i natur, hvid, grå og sort, trælameller, brædder, fyr og synlige bjælker. De ses i 3D og på fotobilleder og kommer med i materialelisten. Jarvis siger til, hvis lofthøjden kommer under 2,3 m.
-- **Flere møbler:** 19 nye slags, bl.a. ovalt bord, vægreol, tv-væg, entrémøbel, børneseng, tremmeseng, hævebord, vasketårn, gardiner, lamper, spejle, rumdeler, klaver, udemøbler og motion. Og cirka 20 flere færdige opstillinger.
-- **Nemmere ruminddeling:** del et rum med en væg, skil af med en reol eller lameller uden at bygge, eller læg to rum sammen. Hvert forslag vises som en lille tegning først. Du kan også skrive eller sige det: "del stuen", "læg køkken og stue sammen", "Troldtekt i stuen".
+## App v471 – Chatten tænker sig om: den læser det, den finder, og svarer dig
+- **Rigtige svar efter en søgning:** før viste Jarvis bare det, den fandt. Nu læser den det, svarer på dit spørgsmål og siger, hvad den selv ville vælge. Det fundne ligger foldet sammen, så du kan tjekke det.
+- **Slår selv mere op,** når det første ikke er nok (højst tre opslag). Mail, SMS og andet privat kan aldrig få Jarvis til at søge videre.
+- **Siger ikke nej til det, den kan:** spørger du fx om Chromecast, enheder derhjemme eller en PDF, viser den vejen med en knap.
+- **Skriv videre, mens Jarvis svarer:** beskeden venter i skrivefeltet og sendes, når svaret er færdigt.
+- **Bedre forslag under svaret:** de er nu altid noget, du kan sige. Før kunne de være spørgsmål til dig, som forvirrede Jarvis, når du trykkede.
+- **“I nærheden af mig”** bruger din by, hvis du giver lov. Ellers spørger Jarvis, hvilken by det gælder.
+- **Ingen opdigtede billeder og filer:** lover AI'en et billede, bliver det lavet rigtigt.
+- **Færre ikoner under svaret:** Kopiér, Læs op, Nyt svar og Tilpas. Resten ligger med tekst bag “…”.
+
+
+## Bedre gratis billeder: Nano Banana via Puter + FLUX via Cloudflare (app v469) – 27. december 2026
+
+- Pollinations' gratis adresse er blevet svag (dec. 2026: modellen sana, højst 768 px, logo i billedet, 1 pr. 45 sek.)
+  → bruges nu kun som sidste udvej og kaldes "gratis prøve".
+- **Nano Banana 2 gratis**: "Forbind Puter" på Billeder-siden → billeder laves og redigeres med Googles Nano Banana 2 på
+  René's egen gratis Puter-konto (Puters månedlige gratis kvote). Puters script hentes kun, når kontoen er forbundet.
+- **Cloudflare Workers AI** (nyt `api/image-free.js`, udgives automatisk – gratis): FLUX.1 schnell / Leonardo Lucid Origin,
+  10.000 gratis neurons pr. døgn. Kræver `CF_ACCOUNT_ID` + `CF_AI_TOKEN` på `jarvis-ai` (vejledning `docs/BILLEDER.md`).
+- Rækkefølge: Nano Banana → Cloudflare → AI Horde → Pollinations. Redigering: Nano Banana → AI Horde (img2img).
+- Chatten foreslår at forbinde Puter, når billedet ikke kom fra Nano Banana.
+## App v470 – Rådgivere: Jarvis tænker med over 100 store forretningsfolk og tænkere
+- **Tankegange, ikke efterligninger:** hver af de 106 personer har en tankegang i trin og nogle hovedtanker. Jarvis bruger trinnene på din egen sag og svarer som sig selv.
+- **I chatten:** beder du om et råd, vælger Jarvis de tre tankegange, der passer bedst. Spørger du videre, holder han fast i dem.
+- **Store valg:** gælder det job, lån, ansættelse, køb eller "Spørg rådgiverne: …", gennemtænker Jarvis sagen først (fakta, antagelser, for og imod, hvad der kan gå galt) og svarer bagefter. Se det under "Sådan blev det vejet".
+- **Spørg om en bestemt:** "Hvad ville Warren Buffett sige til …" henter også udsagn med kilde fra Wikiquote. Udsagn uden kilde bruges ikke.
+- **Ny side, Mere → Rådgivere:** søg på navn, bog eller emne, og vælg favoritter. Kan slås fra under Indstillinger → Chatten.
+
+## App v468 – Projekter: find folk, træk filer rundt, og skriv sammen
+- **Folk:** vælg dem, du vil have med, på en liste, og inviter flere på én gang. Som administrator ser du alle brugere. Andre ser dem, de er forbundet med eller deler projekt med. Bliv forbundet med et link, en QR-kode eller en e-mail.
+- **Træk og slip:** træk filer, tegninger, samtaler og mapper rundt med mus eller finger (hold et øjeblik). Mapperne ligger klar nederst, mens du trækker, og alt kan fortrydes. Vælg flere, og flyt dem samlet. Filer fra computeren kan slippes direkte på en mappe.
+- **Find i alt:** skriv i feltet øverst, så leder Jarvis i navne, indhold, opgaver, budget, noter og samtaler og viser stedet i teksten. Tryk Enter for at spørge i stedet.
+- **Jarvis tænker med:** foreslår, hvilken mappe løse ting hører til i, viser frister og nyt fra de andre og foreslår spørgsmål til projektet.
+- **Nyt udseende:** plantegninger og billeder vises på listen, hver filtype har sin farve, og du kan skifte mellem liste og kort.
+- **Tale og chat:** "find kontrakten i projektet", "ryd op i projektet", "vis mine folk".
+- **Rettet:** projekter med navne som "Sommerhus" kan nu oprettes med ord.
+- **Fælles samtaler:** alle i projektet kan skrive med i de samme samtaler, ikke kun læse dem. Man ser, hvem der har skrevet hvad, og skriver to på én gang, kommer begge beskeder med.
+- **Sikkerhed:** handlinger i beskeder, som en anden har skrevet eller fået, udføres og tilbydes aldrig på din konto.
+- **Teknik og investeringer** i et projekt opdaterer sig selv, når du ændrer dem.
+- **CAD-filer** (STEP, STL, OBJ, DXF, IFC, FreeCAD op til 3 MB) får mål og dele læst ud som tekst, så alle og Jarvis kan bruge dem.
+- Stopper du delingen, beholder du også de andres samtaler i projektet.
+
 ## App v467 – Tegning: tagetagen med rum, trappe, tagvinduer og kviste
 - **Tagetagen har sin egen plan.** Er loftet i brug, står "Tagetage" ved siden af etagerne. Tegn vægge og rum som på de andre etager. En blå linje viser, hvor der er 1,5 m til taget, og en grøn, hvor der er 2,3 m under skråvæggen.
 - **Lav forslag til rum:** Jarvis sætter skunkvægge, trappe, gang, bad og værelser, og vinduer nok til dagslys og redning. Skriv "indret tagetagen", eller brug knappen i Byggeansøgning.
@@ -35,6 +70,7 @@
 - **Måltegningen** har fået en isometrisk visning og en tabel med data, og den vises som lysende streger på skærmen. PDF og DXF er stadig sort på hvidt.
 - **Flere detaljer:** op til 16 dele og 36 oplysninger pr. ting (før 12 og 26).
 - **Mere robust:** afviser billed-AI'en et kald, venter Jarvis kort og prøver én gang til.
+
 ## v457 – Plantegninger med dobbeltstregede vægge
 - **Byggesagstegninger:** vægge tegnet som to tynde streger, med eller uden skravering, bliver nu læst og målt lige så præcist som fyldte vægge. Før blev huset forkert.
 - **Målkæder og møbler** tæt på en væg bliver ikke længere forvekslet med væggen.
@@ -45,6 +81,14 @@
 - **Din arbejdsliste:** Alt står samlet efter side. Fejl og det, flest har meldt, står øverst, og ens meldinger er lagt sammen. Du kan skrive en note, svare, markere som i gang eller løst, kopiere hele listen eller lade Jarvis bygge et forslag.
 - **Folk uden login:** Lav et link under Feedback og del det. De kan kun sende, ikke se noget. Du kan slukke linket igen.
 - **Besked:** Du får besked, når andre melder noget. De får besked, når du svarer eller har løst det, og kan se deres egne meldinger.
+
+## Tegning – Indretning: hele huset med ét tryk, nordisk stil, Troldtekt og nemmere ruminddeling
+- **Indret hele huset:** Design → Indretning. Vælg stil, og hvem der bor her (voksne, børn, baby, hund, hjemmekontor), og tryk én gang. Jarvis giver hvert rum en opgave, vælger møbler, sørger for at man kan komme frem til døre og senge, og viser flere bud.
+- **Forslag til hvert rum:** tryk på et rum og bladr i forslag med små tegninger. Skift, hvad rummet bruges til, uden at flytte en væg.
+- **Fire nordiske stilarter mere:** lyst træ, japandi, kyst og nordisk retro, i alt otte. Stilen følger med på gulv, vægge, loft og møbler.
+- **Lofter:** Troldtekt i natur, hvid, grå og sort, trælameller, brædder, fyr og synlige bjælker. De ses i 3D og på fotobilleder og kommer med i materialelisten. Jarvis siger til, hvis lofthøjden kommer under 2,3 m.
+- **Flere møbler:** 19 nye slags, bl.a. ovalt bord, vægreol, tv-væg, entrémøbel, børneseng, tremmeseng, hævebord, vasketårn, gardiner, lamper, spejle, rumdeler, klaver, udemøbler og motion. Og cirka 20 flere færdige opstillinger.
+- **Nemmere ruminddeling:** del et rum med en væg, skil af med en reol eller lameller uden at bygge, eller læg to rum sammen. Hvert forslag vises som en lille tegning først. Du kan også skrive eller sige det: "del stuen", "læg køkken og stue sammen", "Troldtekt i stuen".
 
 ## Tegning – Vælg et område, og Jarvis fylder det ud
 - **Fyld et område:** tryk ＋ Indsæt → "Vælg et område, og fyld det ud". Træk et felt, tegn rundt om et sted, eller tryk i et rum – med finger, Apple Pencil eller mus, i Plan og i 3D. Feltet griber selv fat i væggene.

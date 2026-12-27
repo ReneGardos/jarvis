@@ -16,7 +16,7 @@ from app.api.deps import current_user
 from app.db.models import ProjectFile, ProjectFilePart, SharedItem, SharedMember, SharedProject, User
 from app.db.session import SessionLocal, get_db
 from app.db.tenant import user_session
-from app.services import accounts
+from app.services import accounts, contacts
 from app.services import sharing as S
 from app.services.audit import audit
 
@@ -87,7 +87,8 @@ async def stop_sharing(pid: str, user: User = Depends(current_user), db: AsyncSe
 
 # ---------------- Deltagere ----------------
 class MemberIn(BaseModel):
-    email: str = Field(min_length=3, max_length=255)
+    email: str = Field(default="", max_length=255)
+    user_id: int | None = None            # valgt på listen over folk, man er forbundet med
     role: str = "editor"
 
 
@@ -97,14 +98,14 @@ async def members(pid: str, user: User = Depends(current_user), db: AsyncSession
     return {"members": await _members(db, await db.get(SharedProject, pid))}
 
 
-async def _tell(uid: int, who: str, name: str) -> None:
-    """Besked på den inviteredes egne enheder. Må aldrig få invitationen til at fejle."""
+async def _push(uid: int, title: str, text: str) -> None:
+    """Besked på en brugers egne enheder. Må aldrig få kaldet til at fejle."""
     try:
         from app.services import webpush
         async with user_session(SessionLocal, uid) as udb:
-            await webpush.send_to_user(udb, "Invitation til et projekt", f"{who} vil dele {name} med dig", "/jarvis/", "projekt")
+            await webpush.send_to_user(udb, title, text, "/jarvis/", "projekt")
     except Exception as e:  # noqa: BLE001
-        log.warning("besked om invitation: %s", type(e).__name__)
+        log.warning("besked: %s", type(e).__name__)
 
 
 @router.post("/{pid}/members", summary="Inviter en person på mail. Personen skal selv sige ja i Jarvis.")
@@ -112,6 +113,11 @@ async def invite(pid: str, body: MemberIn, user: User = Depends(current_user), d
     await _need(db, pid, user, owner=True)
     if body.role not in S.ROLES:
         raise HTTPException(400, "Ukendt rolle")
+    if body.user_id is not None:
+        person = next((x for x in await contacts.people(db, user) if x["user_id"] == body.user_id), None)
+        if person is None:
+            raise HTTPException(404, "Du er ikke forbundet med personen")
+        body.email = person["email"]
     try:
         email = accounts.normalize_email(body.email)
     except ValueError as e:
@@ -133,7 +139,7 @@ async def invite(pid: str, body: MemberIn, user: User = Depends(current_user), d
     p = await db.get(SharedProject, pid)
     await audit(db, f"user:{user.id}", "project.invited", email, details={"project": pid, "role": body.role}, user_id=user.id)
     if fresh and u and u.status == "active":
-        await _tell(u.id, _name(user), p.name)
+        await _push(u.id, "Invitation til et projekt", f"{_name(user)} vil dele {p.name} med dig")
     # Om mailen har en konto, siges kun til en administrator – ellers kunne enhver afprøve, hvem der bruger Jarvis
     admin = (user.role or "user") in ("super_admin", "org_admin")
     return {"members": await _members(db, p), **({"account": u is not None} if admin else {})}
