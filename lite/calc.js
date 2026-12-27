@@ -206,6 +206,14 @@ export function flooring({ areal_m2, laengde_m, bredde_m, spild_pct = 10, pakke_
   return { areal_m2: round(areal, 2), medSpild_m2: round(medSpild, 2), spild_pct: num(spild_pct, 10), pakker: num(pakke_m2) > 0 ? Math.ceil(medSpild / num(pakke_m2)) : null };
 }
 
+/** Maling og gulv (hurtig genvej): m² og 10 % spild ud fra længde og bredde. */
+export function paintAndFloor({ laengde_m, bredde_m }) {
+  const L = need(laengde_m, "længde"), B = need(bredde_m, "bredde");
+  const areal = L * B;
+  const medSpild = areal * 1.10;
+  return { areal_m2: round(areal, 2), medSpild_m2: round(medSpild, 2), spild_pct: 10 };
+}
+
 /** Træterrasse: brædder (løbende meter), strøer og skruer. Brædderne lægges på langs af længden. */
 export function deck({ laengde_m, bredde_m, braedt_mm = 120, fuge_mm = 5, stroe_cc_mm = 500, spild_pct = 5 }) {
   const L = need(laengde_m, "længde"), B = need(bredde_m, "bredde");

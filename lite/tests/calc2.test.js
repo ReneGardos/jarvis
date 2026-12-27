@@ -1,7 +1,14 @@
 // De nye beregnere regner rigtigt (kendte facitter) og afviser manglende værdier.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { concrete, paint, flooring, deck, slope, heatLoss, vat, hourlyRate, loan, GRADDAGE } from "../calc.js";
+import { concrete, paint, flooring, paintAndFloor, deck, slope, heatLoss, vat, hourlyRate, loan, GRADDAGE } from "../calc.js";
+
+test("maling og gulv genvej: 5×4 m = 20 m² + 10 % spild", () => {
+  const r = paintAndFloor({ laengde_m: 5, bredde_m: 4 });
+  assert.equal(r.areal_m2, 20);
+  assert.equal(r.medSpild_m2, 22);
+  assert.throws(() => paintAndFloor({ laengde_m: 5 }), /bredde/);
+});
 
 test("beton: plade 6×4×0,1 m = 2,4 m³ (+5 % spild), sække", () => {
   const r = concrete({ laengde_m: 6, bredde_m: 4, tykkelse_m: 0.1 });
