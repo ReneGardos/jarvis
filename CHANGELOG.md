@@ -84,6 +84,7 @@
 - **Næste skridt:** "hvad er det vigtigste i mine forretningsprojekter?" giver ét klart skridt pr. projekt og hvorfor. Uden AI.
 - **Gamle tal:** tal i budgettet, der er over et år gamle, bliver nævnt i kvalitetskontrollen.
 - **Dine data:** "hent alle mine forretningsdata" giver en fil, og "slet alle mine forretningsdata" sletter det hele efter et tryk på Udfør. Firma røres ikke.
+- Rettet: hverdagssætninger som "hvad skal jeg gøre nu?" og "fortsæt med historien" starter ikke længere forretningsmotoren.
 - Rettet: udbud viser ikke længere afgjorte udbud, og den sidste måned i "Interesse over tid" tæller hele måneden.
 
 ## Forretningsmotoren 3: udbud, valuta, interesse over tid og n8n-forløb
