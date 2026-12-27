@@ -26,6 +26,10 @@ test("sikkerhed: ingen tal til dem, der ikke skal have dem", () => {
   assert.deepEqual(R.indsigter(krop([[25, 70], [15, 70], [8, 70], [1, 70]]), { ...P, saerligt: ["spis"] }, { idag: I }), []);
   assert.ok(Math.abs(R.dagsmaal({ ...P, vaegt: 55, maal: "fedttab" }).delta) < 10);                 // BMI 18: aldrig et underskud
   assert.match(R.kontekst([{ ...P, ai: true, saerligt: ["spis"] }], I), /ingen tal/); assert.equal(R.kontekst([{ ...P, ai: false }], I), "");
+  const gravid = R.kontekst([{ ...P, ai: true, saerligt: ["gravid"] }], I); assert.match(gravid, /ingen tal/); assert.doesNotMatch(gravid, /70 kg|175 cm|33 år/);
+  const h = [{ ...P, ai: true }]; assert.match(R.chatKontekst(h, "Analyser mit træningsprogram", { privat: true }), /Health & Performance/);
+  for (const flags of [{ privat: false }, { privat: true, small: true }, { privat: true, vedhaeftning: true }]) assert.equal(R.chatKontekst(h, "Analyser min træning", flags), "");
+  assert.equal(R.chatKontekst(h, "Hej, hvordan går det?", { privat: true }), "");
 });
 test("vægtens retning, målt forbrug og forslag, der skal godkendes", () => {
   assert.equal(R.vaegtTrend(krop([[3, 70], [1, 71]]), I).nok, false);

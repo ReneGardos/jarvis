@@ -17,6 +17,7 @@ import { DOC_RULE, OLD_OFFICE, STORE_MAX, csvWithStats, isDocument, pickExcerpts
 import { isVideo, videoAudio, videoText, videoToSheet } from "./media.js";
 import { DOCX_MIME, changeSummary, cleanEdited, docxFromText, editPrompt, editedName, isEditRequest, splitForEdit } from "./docwrite.js";
 import { ownAiConfig } from "./own-ai.js";
+import { chatKontekst as sundhedChatKontekst } from "./sundhed-regn.js";
 import * as IH from "./image-help.js";
 import {
   $, $$, AGENTS, applyAction, buildContext, download, esc, exportAll, extractMemories, generate, importAll, inProject, learnFromResearch, llm, loadAll,
@@ -879,6 +880,8 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   const small = !spurgt && !image && !files?.length && !research && !art && isSmallTalk(text, history, { strict: convFiles.length > 0 });
   const docs = small ? [] : convFiles, ask = String(text || "").trim() || (files?.some((f) => f.kind === "video") ? "Analysér videoen: hvad sker der hvornår, og hvad er vigtigt at lægge mærke til?" : files?.length ? "Analysér dokumentet." : "");
   let extra = [small ? "" : chatExtras(conv), summaryExtra(conv, history)].filter(Boolean).join("\n\n"), webSources = [];
+  const privatSamtale = !conv.temp && !state.folders?.find((f) => f.id === conv.folder)?.delt;
+  extra = [extra, sundhedChatKontekst(state.health, ask, { small, privat: privatSamtale, vedhaeftning: !!image || !!files?.length })].filter(Boolean).join("\n\n");
   // Tidligere samtaler: spørger du til noget, I har talt om – eller er det samme projekt eller adresse – får Jarvis de uddrag, der passer
   const past = small && !Husk.wantsPast(text) || image || files?.length || conv.temp || state.settings.recall === false ? { asked: false, hits: [] } : Husk.recall(state.conversations, text, { cur: conv.id });
   if (past.asked) status("Leder i jeres tidligere samtaler…");

@@ -200,8 +200,13 @@ export function indsigter(H, p, { idag = dag(), EX = {} } = {}) {
 /** Kort opsummering til chatten. Bruges kun, når brugeren har sagt ja til det (profil.ai). */
 export function kontekst(H, idag = dag()) {
   const p = profilAf(H); if (!p?.ai) return ""; const g = graenser(p); if (g.lukket === "spis") return "Brugeren har oplyst en spiseforstyrrelse. Giv ingen tal, mål eller planer for mad, vægt eller træning. Henvis venligt til egen læge.";
+  if (g.lukket) return "Brugeren har oplyst en særlig situation, hvor sundhedsråd kræver faglig vejledning. Giv ingen tal, mål eller planer for mad, vægt eller træning. Henvis venligt til egen læge eller jordemoder.";
   const m = dagsmaal(p), t = vaegtTrend(H, idag), u = ugeTraening(H, idag), r = restitution(H, idag), i = indtag(H, idag);
   return ["Brugerens Health & Performance-data (brug dem, og gæt ikke på mere):", `Profil: ${[p.alder && `${p.alder} år`, p.hoejde && `${p.hoejde} cm`, p.vaegt && `${tal(p.vaegt, 1)} kg`, MAAL[p.maal]?.navn].filter(Boolean).join(", ")}.`, m && `Mål i snit pr. dag: ${m.kcal} kcal, ${m.protein} g protein, ${m.kulhydrat} g kulhydrat, ${m.fedt} g fedt.`, i[0] && `I dag spist: ${tal(i[0])} kcal, ${tal(i[1])} g protein.`, t.nok && `Vægt: ${t.nu} kg, ${tal(t.kgUge, 2)} kg/uge.`, `Trænet ${u.antal} gange i denne uge.`, r && `Restitution (skøn): ${r.score}/100.`, (p.undgaa || []).length && `Spiser ikke: ${p.undgaa.join(", ")}.`, (p.allergier || []).length && `Allergier: ${p.allergier.join(", ")}.`, g.raad.join(" "), "Du er ikke læge eller autoriseret diætist. Sygdom, medicin og symptomer hører til hos lægen."].filter(Boolean).join("\n");
+}
+const SUNDHEDSSPOERGSMAAL = /\b(?:health|(?:sundhed|kost|ernæring|madplan|træning|træne|styrke|søvn|restitution|vægt|krop|tilskud|kreatin|protein|kalori)[\p{L}]*)\b/iu;
+export function chatKontekst(H, tekst, { small = false, privat = false, vedhaeftning = false } = {}) {
+  return !small && privat && !vedhaeftning && SUNDHEDSSPOERGSMAAL.test(String(tekst || "")) ? kontekst(H) : "";
 }
 /** Profil-forslag fra det, brugeren allerede har fortalt Jarvis (fri tekst). */
 export function profilFraTekst(txt = "") {
