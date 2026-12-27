@@ -93,10 +93,14 @@ export function skarp(THREE, renderer, scene, cam, { sun, hemi, optaget = () => 
 export function fotoLys(THREE, renderer, on = true) {
   const K = THREE.ShaderChunk, tom = "vec3 CustomToneMapping( vec3 color ) { return color; }";
   if (K.tonemapping_pars_fragment.includes(tom)) K.tonemapping_pars_fragment = K.tonemapping_pars_fragment.replace(tom, `vec3 CustomToneMapping( vec3 color ) {
-    vec3 c = pow( clamp( AgXToneMapping( color ), 0.0, 1.0 ), vec3( 1.0 / 2.2 ) );
-    c = clamp( ( c - 0.045 ) * 1.13, 0.0, 1.0 ); c = mix( c, c * c * ( 3.0 - 2.0 * c ), 0.42 );
-    c = max( mix( vec3( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) ), c, 1.34 ), 0.0 );
-    return pow( min( c, 1.0 ), vec3( 2.2 ) ); }`);
-  const kan = on && !K.tonemapping_pars_fragment.includes(tom) && K.tonemapping_pars_fragment.includes("AgXToneMapping");
+    // AgX, kontrast og mætning regnet sammen: én log2 og ingen pow, fordi det køres for hvert eneste punkt på skærmen
+    vec3 c = mat3( vec3( 0.544812, 0.140419, 0.088817 ), vec3( 0.373797, 0.754108, 0.178860 ), vec3( 0.081381, 0.105397, 0.732315 ) ) * ( color * toneMappingExposure );
+    c = clamp( log2( max( c, 1e-10 ) ) * 0.060606 + 0.755996, 0.0, 1.0 );
+    vec3 q = c * c; c = ( ( 15.5 * q - 40.14 * c + 31.96 ) * q - 6.868 * c + 0.4298 ) * q + 0.1191 * c - 0.00232;
+    c = mat3( vec3( 1.46668, -0.23302, -0.23302 ), vec3( -0.41905, 1.28065, -0.41905 ), vec3( -0.04763, -0.04763, 1.65206 ) ) * c;
+    c = clamp( ( c - 0.045 ) * 1.13, 0.0, 1.0 ); c = c * ( 0.58 + c * ( 1.26 - 0.84 * c ) );
+    c = c * c * ( 0.74 + 0.26 * c );   // = c^2,2
+    return max( mat3( vec3( 1.6605, -0.1246, -0.0182 ), vec3( -0.5876, 1.1329, -0.1006 ), vec3( -0.0728, -0.0083, 1.1187 ) ) * c, 0.0 ); }`);
+  const kan = on && !K.tonemapping_pars_fragment.includes(tom);
   renderer.toneMapping = kan ? THREE.CustomToneMapping : THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = kan ? 1.5 : 0.92;
 }
