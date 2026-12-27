@@ -125,6 +125,9 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 - Ikke regnet for udstødning: tab i katalysator og potter, lyd, udslip, trykbølger, styrke og vibration. Portafstand og plads under bilen er skøn.
 - `lab-bibliotek.js`: `state.labBib` (synkroniseres). `find` genkender tingen på de bærende ord; `praecis` = brug direkte uden AI. Ellers er den gamle model udgangspunkt, og kilder under 180 dage bruges igen. Resultater under 50 point gemmes ikke.
 - Chat: `vilLab` giver `fri` for "byg/konstruer en …" og for ordene i `TEKNIK`. `IKKE` holder huse, apps, tekster, mad og figurer ude.
+- `seEfter` (v463): `fireSider` i `lab-ui.js` tegner fire sider på ét JPEG-ark, og AI'en svarer med `ser`, `ligner` (0-100) og `fejl`. Point = 40 % kontrol + 60 % øjemål. Færdig ved ligner ≥ 75 og kontrol ≥ 80.
+- Moduler: planen giver `moduler` med `boks`. Hvert modul bygges i sit eget AI-kald og får at vide, hvilke færdige dele der ligger omkring. `omModul` vælger højst to moduler at rette pr. runde. `roterer` { akse, om, fart } på en del giver `komp.dreje` med akse `n`.
+- `lab-ingenioer.js` (v464): `REGLER` er formlerne, `ING_PROMPT` beder om lasttilfælde uden resultater, `regnAlle` afviser beregninger, hvis tværsnit ikke findes på delen (3 %). Beregningerne gemmes i `model.regn` og vises som almindelige kort. Højst én forstærkning pr. bygning. Normdele i en fri model: `NORM`/`normDele` i `lab-roer.js`.
 
 ## Ret en fri konstruktion direkte (v464)
 
@@ -144,3 +147,8 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 - Feltet "Ret" bruger samme samtale.
 - Stilling: `vend: [x, y, z]` i grader om verdens akser, oven på `akse` og `drej`. Rør (`streng`, `bukketroer`) drejes i deres punkter. `drejDel`, `drejAlt`, `spejlDel`, `modsat`, `ring`, `saetNed`, `centrer` i `lab-ret.js`.
 - Ikke prøvet: rigtig AI, rigtig mikrofon og et rigtigt billede.
+
+## Prøvestand og læring (v477)
+- `lab-stress.js`: `stresstest(model)` regner hver beregning igen med skjulte prøver og finder, hvor mange gange lasten kan vokse. `dimensioner(model, { let, kontrol })` finder de mindste standardmål, der består; en ændring, som giver løse dele eller nye sammenstød, bruges ikke.
+- `lab-laering.js`: `state.labLaert` (synkroniseres). Regler kommer kun fra brugerens egne ord, vaner bruges først efter to ens rettelser, og erfaringer gælder kun den samme slags ting. `huskTekst` lægges i plan, byg og ret.
+- `viden.spoerg`: valg, Jarvis traf for brugeren. Han venter ikke på svar.
