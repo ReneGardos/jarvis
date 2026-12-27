@@ -59,7 +59,7 @@ async def run(p, name, viewport):
     await page.click("[data-appr='8'] [data-svar='nej']")
     await page.wait_for_function("document.querySelectorAll('.op-ja').length === 0")
     assert calls == ["/api/approvals/7/approve", "/api/approvals/8/reject"], calls
-    assert "Du har ingen åbne opgaver" in await page.inner_text(".op")
+    assert "Du har ingen åbne opgaver" in await page.inner_text(".opg")
     # Opret: teksten overlever, at man vælger frist og prioritet
     await page.fill("#tTitle", "Ring til Hansen om tilbuddet")
     await page.click("[data-frist='egen']"); await page.click("[data-prio='1']")

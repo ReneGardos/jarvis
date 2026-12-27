@@ -31,11 +31,11 @@ import { devices as serverDevices } from "./account.js";
 import { md } from "./md.js";
 import { parseLink, WIDGET_KINDS, widgetFrom } from "./chat-actions.js";
 import { thumbSVG } from "./cad-projects.js";
-import { areaChart, computeKpis, donut, fitCharts, icon, inboxList, kpiStrip, monthly } from "./dash-pro.js";
+import { areaChart, computeKpis, donut, fitCharts, icon, kpiStrip, monthly } from "./dash-pro.js";
 import { getUniverse, insights, listUniverses } from "./univers.js";
 import { ic, hasIcon } from "./icons.js";
 import { runWidgetAsk, widgetAsk } from "./widget-chat.js";
-import { mail as srvMail } from "./account.js";
+import { billFrom, brief, briefCardHtml, briefError, loadBrief, onBrief, wantMail } from "./mail-brief.js";
 import { dashOwner, isPrimaryViewer, myWidgets } from "./who.js";
 import { buildMyDashboard, ctxFor, dropCache, hydrateLib, libBody, openCatalog, openConfig, quickAdd, refreshWidget, snack } from "./widget-ui.js";
 import { cardTarget, openCardPage } from "./card-page.js";
@@ -52,7 +52,7 @@ export const WIDGETS = {
   quick: "Genveje",
   kpis: "Nøgletal",
   today: "I dag",
-  inbox: "Indbakke",
+  inbox: "Mail-assistent",
   money: "Omsætning",
   invoices: "Fakturaer",
   agents: "Agenter",
@@ -320,7 +320,7 @@ export function renderDashboard(mount, { go }) {
   hydrateLib(host, go);
   if (sugg.length) wireSuggestions(host, sugg, () => renderDashboard(host, { go }));
   if (!editing && !l.hidden.includes("server") && isConnected()) loadServer();
-  if (!editing && isConnected()) loadInbox(!l.hidden.includes("inbox"));
+  if (!editing && isConnected()) loadInbox();
   requestAnimationFrame(() => { fitCharts(host); packGrid(); });
   watchPack();
   if (!chartObs && typeof ResizeObserver !== "undefined") { let t; chartObs = new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => host?.isConnected && fitCharts(host), 120); }); }
@@ -437,8 +437,8 @@ const BODY = {
       <button class="linkbtn" data-go="firma">Åbn Firma</button>`;
   },
   inbox() {
-    if (!isConnected()) return empty("Se dine nyeste mails her. Kræver at du er logget ind og har forbundet din mail.", "Forbind mail", "mail");
-    return `<div id="dashInbox"><ul class="inbox skel">${"<li><span class=\"av\"></span><span class=\"ib-main\"><span class=\"sk w60\"></span><span class=\"sk w90\"></span></span></li>".repeat(3)}</ul></div>`;
+    if (!isConnected()) return empty("Jarvis holder øje med din mail og finder det, der kræver dig. Log ind og forbind din mail.", "Forbind mail", "mail");
+    return `<div id="dashInbox">${briefCardHtml(brief(), { error: briefError() })}</div>`;
   },
   money() {
     const m = monthly(state.business, new Date(), 6);
@@ -483,25 +483,40 @@ function empty(text, cta, target) {
   return `<div class="dash-empty compact"><p>${esc(text)}</p><button class="btn sub sm" data-go="${target}">${esc(cta)}</button></div>`;
 }
 
-let inboxCache = null, chartObs = null;
-async function loadInbox(showCard) {
-  const kpi = host.querySelector(".kpi-mail .kpi-value"), kpiSub = host.querySelector(".kpi-mail .kpi-sub");
-  const el = $("#dashInbox");
-  if (inboxCache && el) el.innerHTML = inboxList(inboxCache);
-  try {
-    const list = await srvMail.inbox("", false);
-    inboxCache = Array.isArray(list) ? list : list?.messages || [];
-    const unread = inboxCache.filter((m) => m.unread).length;
-    if (kpi) kpi.textContent = String(unread);
-    if (kpiSub) kpiSub.textContent = unread ? "i indbakken" : "Alt er læst";
-    if (showCard && el?.isConnected) { el.innerHTML = inboxList(inboxCache); el.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => nav(b.dataset.go))); }
-  } catch (e) {
-    const off = /forbind|ikke forbundet|not connected|404/i.test(e.message || "");
+let chartObs = null, briefOff = null;
+/** Mail-assistenten: kortet og tallet "Ulæst mail" kommer fra samme gennemgang som "Din dag" (mail-brief.js). */
+function paintBrief(b, { thinking = false } = {}) {
+  const kpi = host?.querySelector(".kpi-mail .kpi-value"), kpiSub = host?.querySelector(".kpi-mail .kpi-sub");
+  if (b) {
+    if (kpi) kpi.textContent = String(b.unread);
+    if (kpiSub) kpiSub.textContent = b.needs_reply ? `${b.needs_reply} venter på svar` : b.unread ? "intet haster" : "Alt er læst";
+  } else if (briefError()) {
     if (kpi) kpi.textContent = "–";
-    if (kpiSub) kpiSub.textContent = off ? "Mail ikke forbundet" : "Kunne ikke hente";
-    if (el?.isConnected) { el.innerHTML = empty(off ? "Forbind din mail, så ser du de nyeste her." : "Kunne ikke hente mail: " + e.message, off ? "Forbind mail" : "Åbn mail", "mail");
-      el.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => nav(b.dataset.go))); }
+    if (kpiSub) kpiSub.textContent = /forbund|404/i.test(briefError()) ? "Mail ikke forbundet" : "Kunne ikke hente";
   }
+  const el = $("#dashInbox"); if (!el?.isConnected) return;
+  el.innerHTML = briefCardHtml(b, { error: briefError(), thinking, bills: state.bills });
+  el.querySelectorAll("[data-go]").forEach((x) => (x.onclick = () => nav(x.dataset.go)));
+  el.querySelectorAll("[data-mail]").forEach((x) => (x.onclick = () => {
+    const i = (brief()?.items || []).find((m) => m.uid === x.dataset.mail);
+    if (x.dataset.do === "bill" && billFrom(i)) {           // ét tryk: regningen ligger i Regninger med beløb og forfald – du betaler selv
+      import("./bills.js").then(({ addBill, makeBill }) => {
+        const r = addBill(state.bills || [], { ...makeBill(billFrom(i)), mail: i.uid });
+        state.bills = r.list; save("bills"); paintBrief(brief());
+        toast(r.duplicate ? "Regningen lå der allerede" : `Lagt i Regninger: ${i.from_name} · ${Math.round(i.amount).toLocaleString("da-DK")} kr.${i.due ? ` · forfald ${i.due.slice(8, 10)}/${i.due.slice(5, 7)}` : ""}`, 4500);
+      }).catch((e) => toast(e.message || "Kunne ikke lægge regningen ind"));
+      return;
+    }
+    wantMail(x.dataset.mail, { act: x.dataset.do || "read", draft: i?.draft || "" }); nav("mail");
+  }));
+  const r = el.querySelector("[data-mb=refresh]");
+  if (r) r.onclick = () => { paintBrief(brief(), { thinking: true }); loadBrief({ force: true, ai: true }); };
+}
+async function loadInbox() {
+  briefOff ||= onBrief((b) => paintBrief(b));
+  if (brief()) paintBrief(brief(), { thinking: true });
+  await loadBrief({ ai: true });
+  paintBrief(brief());
 }
 
 async function loadServer() {

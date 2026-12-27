@@ -1,6 +1,6 @@
 # Changelog
 
-## App v492 – Beskeder man kan læse, og en ny side til opgaver
+## App v493 – Beskeder man kan læse, og en ny side til opgaver
 - **Notifikationer på dansk:** ingen koder, værktøjsnavne eller stjerner. Beskeden begynder med det vigtigste og siger, hvilken agent der venter på dig.
 - **Én besked i stedet for to:** når en agent venter på dit ja, får du kun beskeden om det.
 - **Tryk på beskeden** åbner den rigtige side, også når appen allerede er åben.

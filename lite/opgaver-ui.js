@@ -25,7 +25,7 @@ export function renderOpgaver(host, { state, save, uid, esc, ic, toast, emailsIn
     const aabne = state.tasks.filter((t) => !t.done).sort((a, b) => (a.priority - b.priority) || ((a.due || "9") > (b.due || "9") ? 1 : -1));
     const faerdige = state.tasks.filter((t) => t.done).slice(0, 20);
     const chip = (v, navn) => `<button type="button" data-frist="${v}" aria-pressed="${frist === v}">${navn}</button>`;
-    host.innerHTML = `<div class="op"><h2>Opgaver</h2><div id="opVenter">${venterHTML()}</div>
+    host.innerHTML = `<div class="opg"><h2>Opgaver</h2><div id="opVenter">${venterHTML()}</div>
       <form class="op-ny${aaben ? " aaben" : ""}" id="opNy"><input id="tTitle" placeholder="Hvad skal gøres?" aria-label="Ny opgave" enterkeyhint="done" autocomplete="off" value="${esc(tekst)}" />
         <fieldset><legend>Frist</legend><div class="op-valg">${chip("", "Ingen")}${chip("idag", "I dag")}${chip("imorgen", "I morgen")}${chip("uge", "Om en uge")}${chip("egen", "Vælg tid")}</div>
           ${frist === "egen" ? `<input type="datetime-local" id="tDue" aria-label="Dato og tid" value="${esc(egen)}" />` : ""}</fieldset>
