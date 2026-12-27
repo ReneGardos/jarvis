@@ -1,5 +1,7 @@
 # JARVIS 3.0 Ultimate – status
 
+> JARVIS 4.0 (Stabschefen) har sin egen status: `JARVIS_4_IMPLEMENTATION_STATUS.md`.
+
 *Opdateres efter hver fase, så næste arbejdsgang kan fortsætte uden at gentage noget. Sidst opdateret 11. december 2026.*
 
 - **Gren:** `feature/jarvis-3.0-upgrade` (fra `main` `f7c11fc`). **Backup:** `backup/pre-jarvis-3.0-ultimate`.
