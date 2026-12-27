@@ -174,6 +174,7 @@ import { wantsBoard } from "./bord.js";
 import { maalKind } from "./maal.js";
 import { findObjekt, objektFraTekst } from "./objekt.js";
 import { manglerNavne, vilLab } from "./lab-vil.js";
+import { SIG as BIZ_SIG, tilstand as bizTilstand, vilForretning } from "./biz-vil.js";
 import { wish } from "./say.js";
 import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceLive, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
 import { Talk } from "./day-ui.js";
@@ -651,6 +652,15 @@ export function tilLab(text) {
   if (v.fri) return { tekst: "Jeg har åbnet Jarvis Labs. Først finder jeg ud af, hvordan tingen er bygget, og så konstruerer jeg den del for del. Under Tegninger ligger bagefter samling, emneliste, opskæring, indkøb, samletrin og et ark pr. del. Styrken er ikke regnet, så få en fagperson til at se det igennem, før du bygger." };
   const m = manglerNavne(v.type, v.param); return { tekst: m.length ? `Jeg har åbnet Jarvis Labs. Jeg mangler ${m.join(", ").replace(/, ([^,]*)$/, " og $1")} – felterne er udfyldt med et forslag, du kan rette.` : "Jeg har konstrueret den i Jarvis Labs med 3D-model, tegninger, beregninger og stykliste. Tallene er foreløbige og skal kontrolleres af en fagperson, før noget bygges." };
 }
+/** En forretningsopgave → svaret med værktøjet, der skal køre, eller null. Mangler emnet i en ny samtale, spørger Jarvis, og næste besked er svaret. */
+export function tilForretning(text, conv) {
+  if (serverAccess("firma") === false) return null;
+  const vent = conv.bizSpoerg; delete conv.bizSpoerg;
+  let a = vilForretning(text, bizTilstand(state, conv.messages));
+  if (!a && vent && text.trim().length > 2 && text.length < 1500 && !/^\s*(?:nej|stop|glem|annull|tak)(?![\p{L}])|\?\s*$/iu.test(text)) a = { ...vent.saa, [vent.felt]: text.trim() };
+  if (!a) return null; if (a.mangler) { conv.bizSpoerg = { saa: a.saa, felt: a.felt }; return a.mangler; }
+  return `${BIZ_SIG[a.tool] || "Jeg går i gang."}\n\`\`\`json\n${JSON.stringify(a)}\n\`\`\``;
+}
 export async function tegnObjekt(text) {
   const r = await objektFraTekst(text); if (!r) throw new Error("Det forstod jeg ikke som noget, der skal tegnes.");
   state.settings.cadModel = r.m; state.settings.cadProjectId = null; state.settings.cadPane = "plan"; save("settings");
@@ -1071,6 +1081,11 @@ const BOLIG_SHARE = /boligsiden\.dk|boliga\.dk|home\.dk|edc\.dk|nybolig\.dk|esta
 // Knapper i ejendomskort i chatten (også efter genindlæsning, hvor modulet ikke er hentet endnu)
 document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-mk]"); if (!b) return; e.preventDefault(); import("./forretning.js").then((F) => F.marketClick(b)).catch((err) => toast(err.message || "Det lykkedes ikke")); });
 document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-es-chat]"); if (!b) return; e.preventDefault(); import("./estates-chat.js").then((E) => E.chatClick(b, { generate })).catch((err) => toast(err.message || "Det lykkedes ikke")); });
+// Forretningsmotorens kort: knapper, skydere og grafen (biz-run.js hentes først, når de bruges)
+const bizKort = (e, r, f) => { const x = e.target.closest?.(r); if (x) import("./biz-run.js").then((B) => f(B, x)).catch((err) => toast(err.message || "Det lykkedes ikke")); };
+document.addEventListener("click", (e) => bizKort(e, "[data-bz]", (B, x) => B.klik(x)));
+document.addEventListener("input", (e) => bizKort(e, "[data-bzk]", (B, x) => B.traek(x)));
+for (const t of ["pointermove", "pointerdown"]) document.addEventListener(t, (e) => { const px = e.clientX; bizKort(e, "[data-bzgraf]", (B, x) => B.peg(x, px)); }, { passive: true });
 addEventListener("jarvis:ask", (e) => { askQueue = String(e.detail || "").slice(0, 8000); if (askQueue) go("chat"); });
 function renderChat() {
   if (freshOpen) { freshOpen = false; const c0 = state.conversations.find((x) => x.id === state.settings.currentConv); if (!c0 || (!c0.messages?.length && !c0.temp)) jumpToLatest(c0); }
@@ -1482,6 +1497,13 @@ function renderChat() {
       if (ft) { input.value = ""; grow(); conv.messages.push({ role: "user", content: text, ts: Date.now() }, { role: "assistant", content: ft.say, ts: Date.now(), instant: true, done: true }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50); save("conversations"); if (ft.ingen) { draw(); toBottom(true); return; } TV.wire({ go }); return void TV.aabnTegning(ft.id, ft.pane); } }
     const lab = !caseAsk && !omPlan && !img && !files.length ? tilLab(wish(text)) : null;
     if (lab) { input.value = ""; grow(); conv.messages.push({ role: "user", content: text, ts: Date.now() }, { role: "assistant", content: lab.tekst, ts: Date.now(), instant: true, done: true }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50); save("conversations"); return go("lab"); }
+    // "Find en forretning, jeg kan starte for 10.000 kr", "hvad hvis prisen stiger 10 %" → forretningsmotoren (biz-vil.js) vælger værktøjet, og kortet kører i samtalen
+    const biz = !caseAsk && !omPlan && !img && !files.length ? tilForretning(text, conv) : null;
+    if (biz) {
+      input.value = ""; grow();
+      conv.messages.push({ role: "user", content: text, ts: Date.now() }, { role: "assistant", content: biz, ts: Date.now(), instant: true, done: true }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
+      save("conversations"); draw(); toBottom(true); return;
+    }
     // "Tegn et badeværelse på 2,4 x 2,5 m", "tegn en lejlighed på 75 m²", "lav et skur på 3 x 4 m" → Tegning, i de rigtige mål og uden AI
     if (!caseAsk && !omPlan && !img && !files.length && findObjekt(wish(text)) && /^\s*(?:kan|vil|må|jeg|prøv|hey|jarvis|så|nu|tegn|lav|design|byg|opret|skits|konstru|start)/i.test(text)) {
       input.value = ""; grow();
@@ -1754,7 +1776,7 @@ async function runCtl(m, j, actions, el, conv = null) {
   const userText = at > 0 ? String(msgs.slice(0, at).reverse().find((x) => x.role === "user")?.content || "") : "";
   try {
     const prevUser = at > 0 ? msgs.slice(Math.max(0, at - 8), at).reverse().find((x) => x.role === "user" && typeof x.image === "string") : null;
-    const progress = (txt) => { const c = (el.isConnected ? el : document).querySelector(`[data-ctl="${j}"]`); if (!c) return; let s = c.querySelector(".ctl-prog"); if (!s) { s = document.createElement("div"); s.className = "ctl-prog muted"; c.appendChild(s); } s.textContent = txt; };
+    const progress = (txt, o) => { const c = (el.isConnected ? el : document).querySelector(`[data-ctl="${j}"]`); if (!c) return; let s = c.querySelector(".ctl-prog"); if (!s) { s = document.createElement("div"); s.className = "ctl-prog muted"; c.appendChild(s); } s.textContent = txt; if (o?.stop && !c.querySelector("[data-bz=stop]")) s.insertAdjacentHTML("afterend", `<button type="button" class="btn sub sm" data-bz="stop">Stop</button>`); };
     r = await runControl(actions[j], { ...ctlDeps(), userText, ...ringDeps(conv, m), progress, photos: () => (typeof prevUser?.image === "string" && prevUser.image.startsWith("data:image/") ? [prevUser.image] : []),
       files: () => msgs.slice(0, at).reverse().find((x) => x.role === "user" && x.files?.length)?.files || [] });
   } catch (e) { r = { ok: false, text: e.message || String(e) }; }

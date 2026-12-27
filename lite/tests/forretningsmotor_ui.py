@@ -1,0 +1,97 @@
+"""Browsertest: forretningsmotoren i den almindelige chat, på telefon og computer. Falsk AI, falsk søgning, intet netværk.
+Idéer → ændret budget → udvikl nr. 1 → hvad hvis → graf, skydere og periode → krigsrum → genindlæsning og fortsæt.
+Kør:  python lite/tests/forretningsmotor_ui.py [mappe-til-skærmbilleder]"""
+import asyncio, json, mimetypes, os, pathlib, re, sys
+from playwright.async_api import async_playwright
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
+BASE = "http://jarvis.test/"
+H = {"content-type": "text/event-stream", "access-control-allow-origin": "*"}
+KRIT = ["efterspoergsel", "problem", "konkurrence", "indtjening", "enkelhed", "hurtig", "teknik", "skalering", "automatisering", "regler"]
+KILDER = [{"title": "Tagrenderens: priser i Danmark", "url": "https://priser.dk/tagrender", "snippet": "Rens af tagrender koster typisk 1.200 kr pr. gang. Tagrens Midt tager 995 kr for et parcelhus.", "verification": "single"},
+          {"title": "Husejernes vaner", "url": "https://hus.dk/vaner", "snippet": "Rens af tagrender koster i snit 1.200 kr, og hver tredje husejer glemmer det.", "verification": "single", "published": "2026-05-01"}]
+
+
+def ai(body):
+    m = body.get("messages") or []
+    s, b = m[0].get("content", "") if m else "", m[-1].get("content", "") if m else ""
+    if '"ideer":[' in b:
+        def ide(navn, pris, n, tekst): return {"navn": navn, "beskrivelse": tekst, "kunde": "Husejere i Midtjylland", "problem": "De glemmer det", "model": "abonnement", "indtaegt": "249 kr pr. måned", "startpris": pris, "foerste_skridt": "Ring til ti husejere", "risiko": "Vejret", "point": {k: n for k in KRIT}, "fund": [{"tekst": "Rens af tagrender koster 1.200 kr", "kilde": [1, 2], "citat": "Rens af tagrender koster"}]}
+        return {"ideer": [ide("Tagrenderens på abonnement", 7000, 8, "Fast rens to gange om året, så ejeren ikke skal huske det."), ide("Vinterklar have", 9000, 6, "Haven gøres klar til vinter for en fast pris."), ide("Mobil bilpleje til firmaer", 45000, 7, "Biler gøres rene på firmaets egen parkeringsplads.")]}
+    if '"svar":"Ja|' in b: return {"svar": "Ja", "begrundelse": "Prisen passer med markedet, men efterspørgslen er ikke bevist.", "betingelser": ["Ti husejere skal betale forud"], "alternativer": ["Sælg det gennem ejendomsmæglere"], "skridt": ["Ring til ti husejere"]}
+    if '"holdning"' in b: return {"holdning": "imod" if "Risikoansvarlig" in s else "for", "vurdering": "Det kan lade sig gøre med en lille start.", "paastande": [{"tekst": "Tagrens Midt tager 995 kr", "kilde": [1], "citat": "Tagrens Midt tager 995 kr"}], "antagelser": ["Folk vil have en fast aftale"], "risici": [{"tekst": "Fald fra stige", "type": "drift", "alvor": 5, "sands": 3, "modtraek": "Brug udstyr fra jorden"}], "mangler": ["Hvor mange der siger ja"], "alternativ": "Start med erhverv"}
+    if "Trin: " in b:
+        form = json.loads(re.sub(r":0-9|1-5", ":1", b[b.index("Form: ") + 6:]))
+        ud = {k: (["Første punkt", "Andet punkt"] if isinstance(v, list) else "En kort og klar sætning.") for k, v in form.items() if k not in ("paastande", "konkurrenter", "antagelser", "milepaele", "risici", "model", "beslutning")}
+        if "antagelser" in form: ud |= {"model": "abonnement", "antagelser": {"pris": 249, "nye_kunder_md": 8, "vaekst_pct_md": 3, "churn_pct_md": 2, "vareforbrug_pct": 15, "cac": 250, "marketing_fast_md": 1000, "loen_md": 0, "faste_md": 2500, "startinvestering": 7000}}
+        if "konkurrenter" in form: ud |= {"konkurrenter": [{"navn": "Tagrens Midt", "pris": "995 kr", "styrker": "Kendt", "svagheder": "Ingen fast aftale"}, {"navn": "Findes Ikke ApS"}], "paastande": [{"tekst": "Rens koster 1.200 kr", "kilde": [1, 2], "citat": "Rens af tagrender koster"}]}
+        if "milepaele" in form: ud |= {"milepaele": [{"tekst": "Ti betalende kunder", "uge": 4}]}
+        return ud | {"risici": [{"tekst": "Regnvejr aflyser arbejdet", "type": "drift", "alvor": 3, "sands": 4, "modtraek": "Hold en dag fri om ugen"}], "beslutning": "Start i Viborg"}
+    return None
+
+
+async def serve(route):
+    path = route.request.url[len(BASE):].split("?")[0].split("#")[0] or "index.html"
+    f = ROOT / path
+    if not f.is_file(): return await route.fulfill(status=404, body="")
+    ct = "text/javascript" if f.suffix == ".js" else (mimetypes.guess_type(str(f))[0] or "application/octet-stream")
+    await route.fulfill(status=200, body=f.read_bytes(), headers={"content-type": ct})
+
+
+async def run(b, name, vp):
+    ctx = await b.new_context(viewport=vp, service_workers="block", has_touch=name == "telefon")
+    await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));localStorage.setItem('jarvis_device_account','1');")
+    page = await ctx.new_page(); errs = []; page.on("pageerror", lambda e: errs.append(str(e))); kald = {"ai": 0, "soeg": 0}
+
+    async def chat(route):
+        r = ai(json.loads(route.request.post_data or "{}")); kald["ai"] += r is not None
+        await route.fulfill(status=200, headers=H, body="data: " + json.dumps({"text": json.dumps(r) if r else '{"memories":[]}'}) + "\n\ndata: [DONE]\n\n")
+
+    async def server(route):
+        u = route.request.url; ud = {}
+        if "/api/intel/search" in u: kald["soeg"] += 1; ud = {"results": KILDER}
+        elif "/api/sync" in u: return await route.abort()
+        await route.fulfill(status=200, headers={"content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-headers": "*"}, body=json.dumps(ud))
+
+    await page.route("**/*", lambda r: r.abort() if not (r.request.url.startswith(BASE) or "/api/" in r.request.url) else r.fallback())
+    await page.route("**/api/**", server); await page.route("**/api/chat", chat); await page.route(BASE + "**", serve)
+    await page.goto(BASE + "index.html"); await page.wait_for_selector("[data-tab=chat]", state="attached", timeout=90000); await page.wait_for_timeout(1500)
+    await page.evaluate("import('./app.js').then((m) => m.go('chat'))"); await page.wait_for_selector("#composer")
+
+    async def send(t):
+        await page.wait_for_function("!document.querySelector('#composer')?.classList.contains('sending')", timeout=60000)
+        await page.evaluate("(t) => { const i = document.querySelector('#input'); i.value = t; i.dispatchEvent(new Event('input')); document.querySelector('#composer').requestSubmit(); }", t)
+
+    async def kort(n):   # vent på kort nr. n i samtalen
+        await page.wait_for_function("(n) => document.querySelectorAll('#chat .ec.bz').length >= n", arg=n, timeout=60000); return page.locator("#chat .ec.bz").nth(n - 1)
+
+    async def foto(k, navn):
+        if SHOTS: await k.scroll_into_view_if_needed(); await k.screenshot(path=str(SHOTS / f"{navn}-{name}.png"))
+
+    async def bredde(hvor): assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), f"siden er for bred: {hvor}"
+
+    await send("Find en forretning, jeg kan starte for 10.000 kr"); k = await kort(1); t = await k.inner_text()
+    assert "Tagrenderens på abonnement" in t and "Koster mere at starte" in t and "2 kilder" in t, t
+    assert t.index("Tagrenderens") < t.index("Mobil bilpleje"), "for dyre idéer står sidst"; await k.locator("details").first.evaluate("d => d.open = true"); assert "Bekræftet" in await k.inner_text(), await k.inner_text(); await foto(k, "1-ideer"); await bredde("idéer")
+    foer = kald["ai"]; await send("Sammenlign de første tre idéer"); k = await kort(2); await foto(k, "2-sammenlign"); await bredde("sammenligning"); assert kald["ai"] == foer, "sammenligning bruger ikke AI"
+    await send("Udvikl idé nummer 1"); k = await kort(3); t = await k.inner_text(); assert "4 af 9 trin" in t and "kvalitetskontrol" in t.lower(), t
+    await page.wait_for_timeout(600); await k.locator("summary", has_text="Undersøgelse").click(); t = await k.inner_text(); assert "Tagrens Midt" in t and "Findes Ikke" not in t, t; await foto(k, "3-projekt"); await bredde("projekt")
+    foer = kald["ai"]; await send("Beregn budgettet over 36 måneder"); k = await kort(4); t = await k.inner_text(); assert "Penge i kassen" in t and "Forsigtig" in t and "det betyder mest" in t.lower(), t; await foto(k, "4-budget"); await bredde("budget"); assert kald["ai"] == foer, "budgettet bruger ikke AI"
+    svg = k.locator(".bz-graf svg"); await svg.evaluate("e => e.scrollIntoView({ block: 'center', behavior: 'instant' })"); await page.wait_for_timeout(400); bb = await svg.bounding_box(); assert await page.evaluate("([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-bzgraf]')", [bb['x'] + bb['width'] * .6, bb['y'] + 60]), 'grafen er dækket'; await page.mouse.move(bb["x"] + bb["width"] * .6, bb["y"] + 60); await page.wait_for_function("document.querySelector('.bz-tip').textContent.startsWith('Måned')", timeout=8000)
+    await k.locator("summary", has_text="Prøv dig frem").click(); gl = await k.locator(".ec-kpis .big b").inner_text(); await k.locator("[data-bzk=pris]").evaluate("i => { i.value = 500; i.dispatchEvent(new Event('input', { bubbles: true })); }"); await page.wait_for_function("(g) => { const x = document.querySelectorAll('#chat .ec.bz')[3].querySelector('.ec-kpis .big b'); return x && x.textContent !== g; }", arg=gl, timeout=8000)
+    assert "+" in await k.locator(".ec-kpis .big small").inner_text(); await foto(k, "5-skydere"); await k.locator("[data-bz=gem]").click(); await page.wait_for_function("import('./core.js').then(({ state }) => state.biz.find((x) => x.slags === 'projekt').antagelser.pris === 500)", timeout=8000)
+    await page.locator("#chat .ec.bz").nth(3).locator("[data-bz='md:60']").click(); await page.wait_for_function("document.querySelectorAll('#chat .ec.bz')[3].textContent.includes('60 måneder')", timeout=8000)
+    await send("Hvad hvis prisen falder med 20 %?"); k = await kort(5); t = await k.inner_text(); assert "500 → 400" in t and "Brug ændringen" in t, t; await foto(k, "6-hvadhvis")
+    await send("Krigsrum: Skal vi gå videre med Tagrenderens på abonnement?"); k = await kort(6); t = await k.inner_text(); assert "uenige" in t and "Ja, hvis" in t and "Risikoansvarlig" in t, t; await foto(k, "7-krigsrum"); await bredde("krigsrum")
+    await page.wait_for_timeout(700); await page.reload(); await page.wait_for_selector("[data-tab=chat]", state="attached", timeout=90000); await page.wait_for_timeout(1500); await page.evaluate("import('./app.js').then((m) => m.go('chat'))"); await page.wait_for_selector("#composer")
+    n = await page.locator("#chat .ec.bz").count(); await send("Fortsæt projektet"); k = await kort(n + 1); assert "7 af 9 trin" in await k.inner_text(), await k.inner_text()
+    assert not errs, errs; print(f"{name}: OK ({kald['ai']} AI-kald, {kald['soeg']} søgninger)"); await ctx.close()
+
+
+async def main():
+    if SHOTS: SHOTS.mkdir(parents=True, exist_ok=True)
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path=os.environ.get("CHROME") or None)
+        await run(b, "telefon", {"width": 390, "height": 844}); await run(b, "computer", {"width": 1366, "height": 900}); await b.close()
+
+asyncio.run(main())

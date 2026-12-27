@@ -1,5 +1,16 @@
 # Changelog
 
+## App v466 – Forretningsmotoren: Jarvis som forretningsrådgiver i chatten
+- **Skriv det bare:** "find en forretning, jeg kan starte for 10.000 kr", "undersøg markedet for tagrenderens", "skal vi købe et rengøringsfirma?". Jarvis vælger selv værktøjet, og alt vises i samtalen.
+- **Idéer med point:** 12 kriterier, du kan vægte om. Startpris og beviser regnes af koden. Sammenlign, ændr beløbet, og udvikl den, du vælger.
+- **Fra idé til virksomhed i ni trin:** hvert trin gemmes, så "fortsæt projektet" virker dagen efter.
+- **Budget, der regner rigtigt:** 12, 36 eller 60 måneder, tre scenarier, det der betyder mest, og 400 udfald. Skriv "hvad hvis churn når 8 %", eller træk i skyderne. Hent som Excel.
+- **Krigsrum:** økonomi, marked, risiko og de relevante roller svarer hver for sig. Uenighed vises, og svage beviser giver aldrig et klart ja.
+- **Intet opdigtet:** påstande uden ordret citat bliver til skøn, og firmaer, der ikke står i kilderne, fjernes.
+- **Videre herfra:** til Jarvis Labs, Webstudiet, SUCCESS MARKETING, salgslisten, Dokumenter og Opgaver. Det kræver et tryk på Udfør.
+- Også: opkøbsværdi, automatisering, produktkalkule, forsøg med statistik, egne firmaers rentabilitet og et samlet overblik.
+- Beskrivelse: `docs/FORRETNINGSMOTOR.md`. Tests: `forretningsmotor.test.js` og `forretningsmotor_ui.py`.
+
 ## App v464 – Jarvis Labs: ret direkte, mens du står i 3D
 - **Tryk på en del og ret den:** skydere og felter til alle mål, materiale, navn, antal og placering. Modellen bygges om, mens du trækker.
 - **Træk i 3D:** pile flytter delen, klodser gør den større. Naboerne følger med, så bordpladen løftes, når benene bliver længere.

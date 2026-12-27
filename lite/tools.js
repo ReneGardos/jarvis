@@ -154,6 +154,11 @@ export function createTools({ buildProject, backendUrl = () => state.settings.ba
       udeståendeInklMoms: Math.round(unpaid.reduce((s, i) => s + invTotal(i).total, 0)),
     };
   });
+  // Forretningsmotoren: koden regner, agenten læser kun
+  add("business_budget", ["business"], RISK.READ, "Regn et budget (omsætning, resultat, likviditet, break-even, scenarier). Brug den til ALLE forretningstal.", { antagelser: '{"model":"abonnement|engangs","pris":0,"nye_kunder_md":0,"vaekst_pct_md":0,"churn_pct_md":0,"vareforbrug_pct":0,"cac":0,"marketing_fast_md":0,"loen_md":0,"faste_md":0,"startinvestering":0,"egenkapital":0}', maaneder: "12, 36 eller 60" },
+    async ({ antagelser, maaneder }) => { const R = await import("./biz-regn.js"), a = typeof antagelser === "string" ? JSON.parse(antagelser) : antagelser; if (!a || R.laesTal(a.pris) == null) throw new Error("antagelser skal mindst have en pris"); const m = R.PERIODER.includes(+maaneder) ? +maaneder : 36, x = R.rens(a, { nul: true }); return { ...R.stempel({ maaneder: m, antagelser: x }), resultat: R.regn(x, { maaneder: m }).resume, scenarier: R.scenarier(x, { maaneder: m }).map((s) => ({ navn: s.navn, resultat: s.resultat, kapitalbehov: s.kapitalbehov })) }; });
+  add("business_projects", ["business", "writer"], RISK.READ, "Læs forretningsprojekterne: status, økonomi, beslutninger og fund.", { navn: "valgfrit projektnavn" },
+    async ({ navn }) => { const P = await import("./biz-projekt.js"), l = (state.biz || []).filter((x) => x?.slags === "projekt"); if (navn) { const p = P.findProjekt(l, S(navn, 90)); if (!p) throw new Error("projektet findes ikke"); return P.resume(p, 3500); } return l.slice(0, 15).map((p) => ({ navn: p.navn, status: P.STATUS[p.status], trin: `${P.fremdrift(p)}/9` })); });
   add("customer_create", ["business"], RISK.WRITE_LOCAL, "Opret en kunde.", { navn: "navn", kontakt: "valgfri", tlf: "valgfri", email: "valgfri", adresse: "valgfri" }, async (a) => {
     const navn = S(a.navn, 120); if (!navn) throw new Error("navn mangler");
     const dup = findCustomer(navn); if (dup && fold(dup.navn) === fold(navn)) return { findesAllerede: true, id: dup.id, navn: dup.navn };

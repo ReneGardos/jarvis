@@ -8,7 +8,7 @@
 ## Mapper, budget og skabeloner
 - `folder.mapper: [{ id, navn }]`, `folder.plads: { "slags:id": mappe-id }` (også `samtale:<id>`), `folder.budget: [{ id, tekst, beloeb, betalt }]`. Alle tre deles som en del af projektets oplysninger (`info`), og rettes de to steder, lægges de sammen.
 - Skabeloner: `mapper` på typen i `TYPES` i `lite/samtaler.js` (`startMapper`). "Tomt projekt" (`andet`) har ingen.
-- Flere slags ting: regning, ejendom, møde, juridisk sag og forretningsplan står i `SLAGS`. Serveren tager imod enhver slags, der passer på `KIND`.
+- Flere slags ting: regning, ejendom, møde, juridisk sag forretningsplan og forretningsprojekt står i `SLAGS`. Serveren tager imod enhver slags, der passer på `KIND`.
 
 - En mappe kan have `over` (mappens forælder); `traeMapper` tåler ukendte og cirkulære værdier.
 - `state.udsnit` (`projekt-kilder.js`) rummer ting uden egen liste: boligsag, animation, felt fra Bordet, investeringer, Teknik. Er de åbnet fra projektet, skrives rettelser tilbage (`P.aabenNu`, og `ps` på Bordets felter). En anden adresse i Bolig og marked bryder linket.

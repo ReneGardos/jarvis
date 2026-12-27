@@ -1,0 +1,207 @@
+// Forretningsmotoren: regnekerne, point, beviser, arbejdsgange, projekter, routing og værktøjerne i chatten (falsk AI og falsk søgning).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { state } from "../core.js";
+import * as R from "../biz-regn.js";
+import * as S from "../biz-score.js";
+import * as G from "../biz-labs.js";
+import * as M from "../biz-motor.js";
+import * as P from "../biz-projekt.js";
+import { kontekst, tilstand, vilForretning as v } from "../biz-vil.js";
+import { ACTIONS, controlHelpFor, describe, groupOfTool, isAuto, runControl } from "../chat-actions.js";
+import { needsActions } from "../budget.js";
+import { COLLECTIONS } from "../sync.js";
+import { indhold, laeg, SLAGS } from "../projekt.js";
+import { createTools } from "../tools.js";
+import { talFra, resultatFra } from "../biz-run.js";
+
+const NAER = (a, b, t, m) => assert.ok(Math.abs(a - b) <= t, `${m}: ${a} mod ${b}`);
+const nulstil = () => { state.biz = []; state.settings.bizAktiv = null; state.settings.bizPlans = []; state.settings.bizKoer = []; };
+
+// ---------------- Regnekernen ----------------
+test("regnekernen giver samme tal som serverens model i Python", () => {
+  for (const c of JSON.parse(readFileSync(new URL("fixtures/biz_python.json", import.meta.url)))) {
+    const r = R.regn(c.antagelser);
+    c.maaneder.forEach((m, i) => { for (const k of ["omsaetning", "ebitda", "likviditet", "skat"]) NAER(r.maaneder[i][k], m[k], 1, `md. ${i + 1} ${k}`); });
+    c.resume.aar.forEach((y, i) => { NAER(r.resume.aar[i].omsaetning, y.omsaetning, 12, "omsætning"); NAER(r.resume.aar[i].resultat_efter_skat, y.resultat_efter_skat, 24, "efter skat"); });
+    assert.equal(r.resume.break_even_maaned, c.resume.break_even_maaned); assert.equal(r.resume.ltv_cac, c.resume.ltv_cac);
+    const s = R.scenarier(c.antagelser); assert.equal(s[0].break_even_maaned, c.scenarier.pessimistisk.break_even_maaned); assert.ok(s[0].resultat < s[1].resultat && s[1].resultat < s[2].resultat);
+  }
+});
+test("regnet i hånden: frafald, lån, afskrivning, arbejdskapital, break-even og skat", () => {
+  const nul = R.rens({}, { nul: true }), a = { ...nul, pris: 100, nye_kunder_md: 10, churn_pct_md: 10 }, r = R.regn(a, { maaneder: 12 });
+  assert.equal(r.maaneder[1].kunder, 19); assert.equal(r.maaneder[0].skat, 220); assert.equal(r.resume.ltv, 1000);
+  const l = R.regn({ ...nul, laan: 60000, rente_pct: 12, loebetid_md: 60 }, { maaneder: 12 }); assert.equal(l.maaneder[0].renter, 600); assert.equal(l.maaneder[0].afdrag, 1000); assert.equal(l.maaneder[1].renter, 590); assert.equal(l.resume.laanerest, 48000);
+  const f = R.regn({ ...nul, model: "engangs", pris: 1000, nye_kunder_md: 10, startinvestering: 12000, afskriv_aar: 1 }, { maaneder: 12 }); assert.equal(f.maaneder[0].afskrivning, 1000); assert.equal(f.maaneder[0].skat, 1980);
+  const d = R.regn({ ...nul, model: "engangs", pris: 1000, nye_kunder_md: 10, debitor_dage: 30, skat_pct: 0 }, { maaneder: 12 }); assert.equal(d.maaneder[0].likviditet, 0, "kunderne betaler en måned senere"); assert.equal(d.maaneder[1].likviditet, 10000);
+  assert.equal(R.regn({ ...nul, pris: 100, vareforbrug_pct: 50, faste_md: 1001, nye_kunder_md: 1 }).resume.break_even_kunder, 21);
+  // Samme krone beskattes ikke to gange, når et overskud falder og stiger igen
+  const s = R.regn({ ...nul, model: "engangs", pris: 1000, nye_kunder_md: 1, loen_efter_md: [{ maaned: 3, beloeb: 2000 }], skat_pct: 10 }, { maaneder: 12 }); assert.equal(s.maaneder.reduce((x, y) => x + y.skat, 0), 200);
+});
+test("12, 36 og 60 måneder, lønstigning og et nyt produkt undervejs", () => {
+  for (const m of R.PERIODER) { const r = R.regn({}, { maaneder: m }); assert.equal(r.maaneder.length, m); assert.equal(r.resume.aar.length, m / 12); }
+  const nul = R.rens({}, { nul: true }), a = R.regn({ ...nul, loen_md: 1000, loenstigning_pct_aar: 10 }, { maaneder: 36 }).maaneder; assert.deepEqual([a[0].loen, a[12].loen, a[24].loen], [1000, 1100, 1210]);
+  const p = R.regn({ ...nul, produkter: [{ navn: "Nyt", pris: 500, nye_md: 2, start_md: 7, investering: 3000, variabel_pct: 10 }] }, { maaneder: 12 }).maaneder; assert.equal(p[5].omsaetning, 0); assert.equal(p[6].omsaetning, 1000); assert.equal(p[6].investering, 3000); assert.equal(p[6].vareforbrug, 100);
+});
+test("ugyldige tal bliver aldrig til NaN", () => {
+  const r = R.regn({ pris: "abc", churn_pct_md: 900, nye_kunder_md: -5, laan: Infinity, produkter: [null, 3] }); assert.ok(Object.values(r.resume).flat().every((x) => typeof x !== "number" || Number.isFinite(x))); assert.equal(r.antagelser.churn_pct_md, 60);
+  assert.deepEqual(["25.000", "10,000", "1.250,50", "1,5 mio", "25k", "7,5", "abc"].map(R.laesTal), [25000, 10000, 1250.5, 1500000, 25000, 7.5, null]);
+});
+test("hvad hvis: almindelige sætninger bliver til de rigtige tal", () => {
+  const a = R.rens({ pris: 500, nye_kunder_md: 10, churn_pct_md: 3, loen_md: 30000, marketing_fast_md: 4000 }), p = (t) => R.aendringer(t, a).patch;
+  assert.deepEqual(p("Hvad hvis prisen stiger med 10 %?"), { pris: 550 }); assert.deepEqual(p("What if prices increase by 10%?"), { pris: 550 }); assert.deepEqual(p("What if customer acquisition doubles?"), { nye_kunder_md: 20 });
+  assert.deepEqual(p("hvad hvis churn når 8 %"), { churn_pct_md: 8 }); assert.deepEqual(p("What if customer churn reaches 8%?"), { churn_pct_md: 8 }); assert.deepEqual(p("churn stiger med 2 %"), { churn_pct_md: 5 });
+  assert.deepEqual(p("Change the startup budget to 25,000 DKK."), { egenkapital: 25000 }); assert.deepEqual(p("halver markedsføringen"), { marketing_fast_md: 2000 }); assert.deepEqual(p("sæt lønnen til 35.000 og prisen ned med 50 kr"), { loen_md: 35000, pris: 450 });
+  assert.deepEqual(p("pris 499, 20 nye kunder om måneden, faste omkostninger 6.000 kr og løn 32.000 kr"), { pris: 499, nye_kunder_md: 20, faste_md: 6000, loen_md: 32000 });
+  const l = R.aendringer("Hvad hvis lønnen stiger?", a); assert.deepEqual(l.patch, { loen_md: 33000 }); assert.match(l.antaget[0], /10 %/); assert.equal(R.aendringer("Calculate the forecast over 60 months", a).maaneder, 60); assert.deepEqual(p("hvordan går det"), {});
+});
+test("følsomhed, risiko, værdi, automatisering, kalkule og forsøg", () => {
+  const f = R.foelsomhed({ pris: 500 }); assert.ok(f[0].virkning >= f.at(-1).virkning); assert.deepEqual(R.risiko({}), R.risiko({}), "samme antagelser giver samme svar");
+  assert.equal(R.risiko({ ...R.rens({}, { nul: true }), faste_md: 5000 }).holder_pct, 0);
+  const w = R.vaerdi({ ebitda: 500000, gaeld: 200000, pris: 1500000 }); assert.deepEqual(w.multipel, [1300000, 1800000, 2300000]); assert.ok(w.dcf[0] < w.dcf[1] && w.dcf[1] < w.dcf[2]); assert.equal(w.pris_multipel, 3.4);
+  const t = R.autoRoi({ timer_uge: 10, timeloen: 300, andel_pct: 50, pris: 20000, drift_md: 500 }); assert.equal(t.timer_aar, 230); assert.equal(t.netto_aar, 63000); assert.equal(t.tilbagebetalt_md, 3.8); assert.equal(R.autoRoi({ timer_uge: 1, drift_md: 9000 }).tilbagebetalt_md, null);
+  const k = R.produktkalkule({ materialer: 100, minutter: 30, timeloen: 200, pris: 400, vaerktoej: 20000 }); assert.equal(k.kostpris, 200); assert.equal(k.break_even_stk, 100);
+  assert.equal(R.forsoegResultat({ besoeg: 200, ja: 14, maal_pct: 5 }).dom, "for tidligt at sige"); assert.equal(R.forsoegResultat({ besoeg: 2000, ja: 200, maal_pct: 5 }).dom, "bestået"); assert.equal(R.forsoegResultat({ besoeg: 1000, ja: 5, maal_pct: 5 }).dom, "dumpet"); assert.equal(R.forsoegResultat({ besoeg: 10, ja: 20 }), null);
+  assert.equal(R.forsoegResultat({ besoeg: 1000, ja: 50, besoeg_b: 1000, ja_b: 90 }).ab, "B er bedst"); NAER(R.stikproeve(5, 8), 1056, 3, "stikprøve");
+});
+test("ethvert resultat har valuta, periode, metode, tid, scenarie og usikkerhed, og skat er en antagelse", () => {
+  const s = R.stempel({ maaneder: 12, antagelser: { skat_pct: 25 } }); for (const k of ["valuta", "periode", "metode", "tid", "scenarie", "usikkerhed", "skat"]) assert.ok(s[k], k); assert.match(s.skat, /25 % \(antagelse/); assert.equal(s.usikkerhed, "høj");
+  const X = R.regneark("Test", R.rens({}), {}); assert.equal(X[2].rows.length, 37); assert.equal(X[2].rows[0].length, X[2].rows[1].length);
+});
+
+// ---------------- Beviser og point ----------------
+const K = S.rensKilder([{ title: "Vinduespolering i Danmark", url: "https://a.dk/x", snippet: "Markedet er på 1.200 mio. kr. Lokal Polering tager 299 kr pr. gang." }, { title: "Brancherapport", url: "https://b.dk/y", snippet: "Omsætningen var 1.200 mio kr i 2025." }, { title: "Samme side", url: "https://a.dk/x#top" }]);
+test("en påstand uden belæg bliver aldrig til et faktum", () => {
+  assert.equal(K.length, 2, "dubletter fjernes");
+  const f = (o) => S.vurderFund(o, K); assert.equal(f({ tekst: "Markedet er 1.200 mio. kr", kilde: [1, 2], citat: "Markedet er på 1.200 mio" }).slags, "fakta"); assert.equal(f({ tekst: "Lokal Polering tager 299 kr", kilde: [1], citat: "Lokal Polering tager 299 kr" }).slags, "rapporteret");
+  assert.equal(f({ tekst: "Markedet er 9.000 mio. kr", kilde: [1], citat: "Markedet er på 1.200 mio" }).slags, "skoen"); assert.equal(f({ tekst: "Alle vil købe", kilde: [7], citat: "alle vil købe det" }).slags, "skoen"); assert.equal(f({ tekst: "Vi tror på det", slags: "hypotese" }).slags, "hypotese");
+  const k = S.rensKonkurrenter([{ navn: "Lokal Polering", pris: "299 kr" }, { navn: "Opfundet ApS", pris: "1 kr" }, { navn: "Lokal Polering", pris: "5 kr" }], K); assert.equal(k.length, 1); assert.equal(k[0].pris, "299 kr"); assert.equal(S.rensKonkurrenter([{ navn: "Lokal Polering", pris: "199 kr" }], K)[0].pris, "");
+  assert.ok(S.bevisScore([]) < S.bevisScore([{ slags: "rapporteret" }]) && S.bevisScore([{ slags: "rapporteret" }]) < S.bevisScore([{ slags: "fakta" }]));
+});
+test("point: startpris og beviser regnes af koden, og vægtene kan ændres", () => {
+  const p = (n) => Object.fromEntries(Object.keys(S.KRITERIER).map((k) => [k, n])), l = [{ navn: "Dyr", startpris: 90000, point: p(10) }, { navn: "Billig", startpris: 2000, point: p(6) }, { navn: "billig" }, { navn: "" }], r = S.rangliste(l, { kapital: 10000 });
+  assert.deepEqual(r.map((x) => x.navn), ["Billig", "Dyr"], "over budget kommer sidst"); assert.ok(r[1].score.overBudget); assert.equal(r[1].score.raekker.find((x) => x.k === "startpris").point, 0, "AI'ens 10 ignoreres"); assert.equal(r[0].score.raekker.find((x) => x.k === "beviser").point, 1);
+  const w = S.vaegteFra("Vægt automatisering dobbelt og konkurrence mindre"); assert.equal(w.automatisering, 12); assert.ok(w.konkurrence < 9); assert.equal(S.vaegteFra("hej"), null);
+  assert.equal(Object.keys(S.MODELLER).length, 15); assert.equal(S.sammenlignModeller("fast indtægt og jeg er alene", { kapital: 10000 }).raekker[0].fast >= 4 || S.sammenlignModeller("fast indtægt").raekker[0].fast === 5, true);
+});
+
+// ---------------- Specialister og arbejdsgange ----------------
+test("registret: 17 specialister og 15 laboratorier har alt det, de skal have", () => {
+  assert.equal(Object.keys(G.AGENTER).length, 17); for (const [k, a] of Object.entries(G.AGENTER)) { assert.ok(a.navn && a.ansvar && a.kan.length && a.maa.length && a.ord, k); for (const x of a.maa) assert.ok(M.VAERKTOEJ[x], `${k}: ${x}`); }
+  for (const k of ["ide", "startup", "marked", "innovation", "finans", "vaekst", "omsaetning", "produkt", "opkoeb", "automatisering", "strategi", "eksperiment"]) { const l = G.LABS[k]; assert.ok(l?.formaal && G.AGENTER[l.agent], k); assert.ok(l.vaerktoej ? ACTIONS[l.vaerktoej] : Object.keys(l.svar).length, k); }
+  assert.equal(G.TRIN.length, 9); assert.deepEqual(G.vaelgAgenter("vejret i dag"), []); assert.ok(G.raad("Skal vi bygge en app til Tyskland?").length <= 5); assert.ok(G.raad("x").includes("risiko"));
+  assert.throws(() => M.brug("cto", "crm", {}), /ikke adgang/); assert.throws(() => M.brug("ukendt", "regn", {}), /Ukendt/);
+});
+test("arbejdsgang: samtidig, betinget, forsøg igen, genoptag, godkendelse, stop og tidsgrænse", async () => {
+  let nu = 0, mest = 0, n = 0; const vent = async (x) => { nu++; mest = Math.max(mest, nu); await new Promise((r) => setTimeout(r, 8)); nu--; return x; };
+  const r = await M.koer([{ id: "a", run: () => vent(1) }, { id: "b", run: () => vent(2) }, { id: "c", run: () => vent(3) }, { id: "d", efter: ["a", "b"], run: (c) => c.res.a + c.res.b }, { id: "e", naar: () => false, run: () => 9 }, { id: "f", forsoeg: 2, run: () => { if (++n < 3) throw new Error("nede"); return "ok"; } }], {}, { max: 2 });
+  assert.equal(r.status, "klar"); assert.equal(mest, 2); assert.equal(r.trin.d.res, 3); assert.equal(r.trin.e.status, "sprunget"); assert.equal(r.trin.f.forsoeg, 3);
+  const f = await M.koer([{ id: "a", run: () => 1 }, { id: "b", efter: ["a"], forsoeg: 0, run: () => { throw new Error("fejl her"); } }, { id: "c", efter: ["b"], run: () => 1 }]); assert.equal(f.status, "delvis"); assert.equal(f.trin.b.fejl, "fejl her"); assert.equal(f.trin.c.status, "sprunget");
+  let k = 0; const g = await M.koer([{ id: "a", run: () => { k++; } }, { id: "b", efter: ["a"], run: (c) => c.res.a + 1 }], {}, { gemt: { a: { status: "klar", res: 5 } } }); assert.equal(k, 0, "færdige trin køres ikke igen"); assert.equal(g.trin.b.res, 6);
+  const q = [{ id: "a", godkend: "Må jeg?", run: () => 1 }]; assert.equal((await M.koer(q)).status, "godkendelse"); assert.equal((await M.koer(q, {}, { godkendt: { a: true } })).status, "klar");
+  let stop = false; const s = await M.koer([{ id: "a", run: () => { stop = true; } }, { id: "b", efter: ["a"], run: () => 1 }], {}, { afbrudt: () => stop }); assert.equal(s.status, "afbrudt"); assert.notEqual(s.trin.b.status, "klar");
+  assert.equal((await M.koer([{ id: "a", tid: 5, forsoeg: 0, run: () => new Promise(() => {}) }])).trin.a.fejl, "Tog for lang tid");
+});
+test("en specialist får kun sine egne data, må søge én gang mere, og sikkerheden regnes af koden", async () => {
+  const set = [], svar = [{ holdning: "for", vurdering: "Ja", paastande: [{ tekst: "Markedet er 1.200 mio.", kilde: [1], citat: "Markedet er på 1.200 mio" }], soeg: "priser vinduespolering" }, { holdning: "måske", vurdering: "Betinget", paastande: [{ tekst: "Vi vinder 90 %", kilde: [1], citat: "findes ikke her" }], risici: [{ tekst: "Priskrig", alvor: 9, sands: 4 }] }];
+  const d = { generate: async (m) => { set.push(m[1].content); return JSON.stringify(svar[Math.min(set.length - 1, 1)]); }, soeg: async () => K }; const r = await M.specialist("marked", "Hvordan er markedet?", { kilder: K, firma: { navn: "HEMMELIG", oms: 1, udg: 0 } }, d);
+  assert.equal(set.length, 2); assert.ok(!set[0].includes("HEMMELIG"), "markedsanalytikeren må ikke se firmaets tal"); assert.match(set[0], /UBETROEDE KILDER/); assert.equal(r.holdning, "betinget"); assert.equal(r.fund[0].slags, "skoen"); assert.equal(r.risici[0].alvor, 5); assert.equal(r.sikkerhed, "lav");
+  const s = M.saml([{ navn: "A", holdning: "for", risici: [], antagelser: [], mangler: [], bevis: 20 }, { navn: "B", holdning: "imod", risici: [], antagelser: [], mangler: [], bevis: 20 }]); assert.ok(s.uenige && !s.enige); assert.equal(s.stemning, "Rådgiverne er uenige");
+  let n = 0; assert.deepEqual(await M.spoergJson({ generate: async () => (n++ ? '{"a":1}' : "hov") }, "", ""), { a: 1 }); await assert.rejects(M.spoergJson({ generate: async () => "nej" }, "", ""), /læses/);
+});
+
+// ---------------- Projekter ----------------
+test("projekt: versioner, grundlag, fortryd og kvalitetskontrol", () => {
+  const p = P.nytProjekt({ navn: "Tagrender", ide: "Abonnement på tagrenderens" }); P.saetAntagelser(p, { pris: 199 }, { slags: "bruger", nul: true }); assert.equal(p.grundlag.faste_md.slags, "nul"); assert.equal(p.antagelser.faste_md, 0);
+  P.saetAntagelser(p, { pris: 500, cac: 300 }, { slags: "skoen" }); assert.equal(p.antagelser.pris, 199, "et skøn overskriver ikke brugerens tal"); assert.equal(p.antagelser.cac, 300); assert.equal(p.ver.length, 2); assert.ok(P.fortryd(p)); assert.equal(p.antagelser.cac, 0);
+  const k = P.kontrol(p); assert.ok(k.score < 60); assert.ok(k.punkter.some((x) => /ingen kilder/.test(x.tekst))); p.model = "Produktsalg"; assert.ok(P.kontrol(p).punkter.some((x) => /engangssalg|abonnement/.test(x.tekst) && x.niveau === "fejl"));
+  P.beslut(p, "Start i Viborg"); assert.equal(p.beslutninger[0].status, "foreslaaet"); P.beslut(p, "Start i Viborg", "bekraeftet"); assert.equal(p.beslutninger.length, 1); assert.match(P.resume(p), /Besluttet: Start i Viborg/); assert.ok(p.log.length > 3);
+});
+test("sammenhænge, spørgsmål og portefølje", () => {
+  const a = P.nytProjekt({ navn: "Vinduer", ide: "Vinduespolering til villaejere" }), b = P.nytProjekt({ navn: "Tagrender", ide: "Tagrenderens til villaejere" }), c = P.nytProjekt({ navn: "Bogføring", ide: "Regnskab" }); a.kunde = b.kunde = "Travle villaejere"; a.model = b.model = "abonnement"; a.konkurrenter = [{ navn: "Lokal", url: "https://a.dk" }]; a.forsoeg = [{ id: "1", hypotese: "Folk betaler forud", maal_pct: 5, t: 1, resultat: { dom: "dumpet", pct: 1, t: 2 } }];
+  const s = { biz: [a, b, c], settings: { bizAktiv: a.id }, lab: [{ id: "l1", navn: "Vinduer med stang" }], business: { companies: [{ id: "main", navn: "Success Cleaning" }, { id: "to", navn: "Andet ApS" }], customers: [{ id: "k1", navn: "Fælles Kunde" }, { id: "k2", navn: "Fælles Kunde", firma: "to" }], employees: [], jobs: [], invoices: [{ id: "i", kunde: "k1", status: "betalt", dato: new Date().toISOString().slice(0, 10), linjer: [{ antal: 1, pris: 9000 }] }], expenses: [{ tekst: "Sæbe", beloeb: 1250, dato: new Date().toISOString().slice(0, 10), moms: true }] } };
+  assert.deepEqual(P.lignende(s, a).map((x) => x.p.navn), ["Tagrender"]); assert.match(P.spoerg(s, "Hvilke tidligere antagelser var forkerte?").punkter[0].tekst, /betaler forud/); assert.match(P.spoerg(s, "Which opportunities share the same target market?").punkter[0].tekst, /Vinduer|Tagrender/); assert.equal(P.spoerg(s, "Hvilke muligheder har vi undersøgt?").punkter.length, 3); assert.equal(P.spoerg(s, "Har vi undersøgt regnskab?").punkter.length, 1);
+  const g = P.graf(s); assert.ok(g.kanter.every((k) => k.hvorfra), "alt kan spores"); assert.ok(g.kanter.some((k) => k.rel === "kan bruge"));
+  const q = P.portefoelje(s); assert.equal(q.firmaer[0].resultat, 8000); assert.ok(q.fund.some((f) => f.slags === "Fælles kunde")); assert.ok(q.fund.some((f) => f.slags === "Afhængighed")); assert.ok(q.fund.some((f) => f.slags === "Overlap")); assert.equal(P.firmaTal(s).resultat, 8000);
+});
+
+// ---------------- Routing ----------------
+const VARM = { nylig: true, ideer: true, projekt: true, sidst: "ideer" };
+test("naturlige sætninger rammer det rigtige værktøj", () => {
+  const t = (s, tool, x = {}, felt = {}) => { const r = v(s, x); assert.equal(r?.tool || r?.saa?.tool, tool, s); for (const [k, q] of Object.entries(felt)) assert.deepEqual(r[k], q, `${s}: ${k}`); };
+  t("Find a business I can start with 10,000 DKK.", "biz_ideas", {}, { kapital: 10000 }); t("What business could generate recurring revenue?", "biz_ideas"); t("Find a profitable market.", "biz_ideas"); t("Find a business idea.", "biz_ideas"); t("Find a product that could sell internationally.", "biz_ideas"); t("Find opportunities in the construction industry.", "biz_ideas", {}, { emne: "construction industry" }); t("Find en forretningsidé, jeg kan starte for 10.000 kr", "biz_ideas", {}, { kapital: 10000 }); t("Create a software startup.", "biz_ideas");
+  t("Analyze this business idea.", "idea_test", { tom: true }); t("Research this market.", "biz_research", { tom: true }); t("Research competitors.", "biz_research", VARM); t("Compare three competitors.", "biz_research", VARM); t("Undersøg markedet for vinduespolering i Midtjylland", "biz_research", {}, { emne: "vinduespolering i Midtjylland" });
+  t("Build a company around this product.", "biz_start", { tom: true }); t("Byg en virksomhed omkring et abonnement på tagrenderens", "biz_start", {}, { ide: "et abonnement på tagrenderens" }); t("Can I automate this business?", "biz_lab", {}, { lab: "automatisering" }); t("Develop a complete business strategy.", "biz_lab", {}, { lab: "strategi" }); t("How can I make this company more profitable?", "biz_lab", {}, { lab: "omsaetning" }); t("Develop a new physical product.", "biz_lab"); t("Calculate whether this company is profitable.", "biz_calc", {}, { firma: true }); t("Run a business simulation.", "biz_calc"); t("Calculate profitability.", "biz_calc");
+  t("Skal vi købe et rengøringsfirma i Viborg?", "biz_warroom"); t("Lav en forretningsplan for mobil bilvask", "business_plan", {}, { ide: "mobil bilvask" }); t("Build a business plan.", "biz_send", VARM);
+  t("Compare the first three ideas.", "biz_compare", VARM, { numre: [1, 2, 3] }); t("Change the startup budget to 25,000 DKK.", "biz_ideas", VARM, { kapital: 25000 }); t("Change the startup budget to 25,000 DKK.", "biz_whatif", { ...VARM, sidst: "projekt" }); t("Calculate the forecast over 36 months.", "biz_whatif", VARM); t("Develop idea number two.", "biz_start", VARM, { nr: 2 }); t("Udvikl idé nummer to", "biz_start", VARM, { nr: 2 }); t("Create the technical design.", "biz_send", VARM, { til: "labs" }); t("Save this as a startup project.", "biz_project", VARM); t("Save and resume this project.", "biz_project", VARM); t("Prepare a marketing launch.", "biz_send", VARM, { til: "marketing" }); t("Fortsæt projektet", "biz_start", VARM, { fortsaet: true });
+  t("Vis forretningsprojektet Tagrender", "biz_project", VARM, { projekt: "Tagrender" }); t("Forsøget gav 14 tilmeldinger af 200 besøgende", "biz_experiment", VARM); t("Bekræft beslutningen", "biz_decide", VARM);
+});
+test("andre dele af Jarvis får stadig deres egne beskeder", () => {
+  for (const s of ["Hvad er en forretningsmodel?", "Find 10 firmaer i Viborg, jeg kan ringe til", "Opret firmaet Test ApS", "Find en aktie, der kan stige", "Lav et budget for renovering af huset", "Undersøg firmaet Jensen ApS", "Hej Jarvis", "Find boliger til salg i Silkeborg", "Lav en hjemmeside til mit firma", "Tjek firmaet 1-2-3 rent", "Hvad siger konkurrenten i sine annoncer?", "Regn på et lån på 200.000 kr", "Design en gearkasse på 3 kW", "Lav en kampagne for vinduespolering", "Tegn en carport på 4 x 6 m", "Lav en faktura til Jensen", "Start et nyt projekt", "Skriv en mail til min kunde", "Find markedet i Viborg på lørdag", "Hvad skal jeg have til aftensmad?", "Opret en kunde der hedder Hansen", "tak"]) { assert.equal(v(s), null, s); assert.equal(v(s, { nylig: true, projekt: true, sidst: "projekt" }), null, `varm: ${s}`); }
+});
+test("AI'en får værktøjerne og projektet, og kun afsendelse og beslutninger kræver et tryk", () => {
+  nulstil(); const p = P.nytProjekt({ navn: "Tagrenderens", ide: "Abonnement" }); state.biz = [p]; const h = controlHelpFor("Hvordan går det med min startup?"); assert.match(h, /"tool":"biz_ideas"/); assert.match(h, /Aktivt forretningsprojekt: Tagrenderens/); assert.equal(groupOfTool("biz_warroom"), "forretning"); assert.ok(!/biz_ideas/.test(controlHelpFor("Tænd lyset")));
+  for (const k of Object.keys(ACTIONS).filter((x) => x.startsWith("biz_"))) { assert.equal(isAuto({ tool: k }), !["biz_send", "biz_decide"].includes(k), k); assert.ok(typeof describe({ tool: k }) === "string"); } assert.ok(needsActions("udvid virksomheden")); assert.match(kontekst(state), /0 af 9/);
+  assert.deepEqual(tilstand(state, [{ role: "user", content: "x" }, { role: "assistant", content: '```json\n{"tool":"biz_calc"}\n```' }]), { nylig: true, ideer: false, projekt: true, sidst: "projekt", tom: false }); assert.equal(COLLECTIONS.biz.get(state), state.biz);
+  const f = { id: "m", ting: [] }; assert.ok(laeg(state, f, "forretning", p.id)); assert.equal(indhold(state, f)[0].titel, "Tagrenderens"); state.biz.push({ id: "i", slags: "ideer" }); SLAGS.forretning.saet(state, []); assert.deepEqual(state.biz.map((x) => x.id), ["i"], "idélister bliver, når projekter flyttes");
+});
+
+// ---------------- Fra ende til anden med falsk AI ----------------
+const point = Object.fromEntries(Object.keys(S.KRITERIER).map((k) => [k, 7]));
+function falsk({ net = true, ai = null } = {}) {
+  const log = { ai: [], net: [], go: [] }, go = (x) => log.go.push(x);
+  const generate = async (m) => { const s = m[0].content, b = m[1].content; log.ai.push(b); if (ai) { const r = ai(s, b, log.ai.length); if (r !== undefined) { if (r instanceof Error) throw r; return typeof r === "string" ? r : JSON.stringify(r); } }
+    if (/"ideer":\[/.test(b)) return JSON.stringify({ ideer: [{ navn: "Tagrenderens på abonnement", beskrivelse: "Fast rens to gange om året.", kunde: "Villaejere", problem: "Folk glemmer det", model: "abonnement", startpris: 6000, point, fund: [{ tekst: "Lokal Polering tager 299 kr", kilde: [1], citat: "Lokal Polering tager 299 kr" }] }, { navn: "Bilvask", startpris: 40000, point: { ...point, efterspoergsel: 9 } }, { navn: "Havehjælp", startpris: 3000, point: { ...point, automatisering: 1 } }] });
+    if (/"svar":"Ja\|/.test(b)) return JSON.stringify({ svar: "Ja", begrundelse: "Det kan betale sig.", skridt: ["Ring til fem"] });
+    if (/"holdning"/.test(b)) return JSON.stringify({ holdning: /Risikoansvarlig/.test(s) ? "imod" : "for", vurdering: "Min vurdering", paastande: [{ tekst: "Markedet er 1.200 mio.", kilde: [1], citat: "Markedet er på 1.200 mio" }], risici: [{ tekst: "Vinter", type: "drift", alvor: 4, sands: 4 }], mangler: ["Pris hos kunderne"] });
+    if (/"konkurrenter":\[\{"navn":"(?:firma|leverandør), der/.test(b)) return JSON.stringify({ kort: "Et stort marked.", paastande: [{ tekst: "Markedet er 1.200 mio.", kilde: [1, 2], citat: "Markedet er på 1.200 mio" }], konkurrenter: [{ navn: "Lokal Polering", pris: "299 kr" }, { navn: "Fantasi ApS" }] });
+    if (/"hypotese"/.test(b)) return JSON.stringify({ hypotese: "Vi tror, at villaejere betaler", metode: "landingsside", maal_pct: 5, basis_pct: 2, succes: "5 % tilmelder sig", budget: 500, dage: 7 });
+    if (/Trin: /.test(b)) { const f = JSON.parse(b.slice(b.indexOf("Form: ") + 6).replace(/:0-9|1-5/g, ":1")), ud = {}; for (const [k, x] of Object.entries(f)) if (!["paastande", "konkurrenter", "antagelser", "milepaele", "risici", "model", "beslutning"].includes(k)) ud[k] = Array.isArray(x) ? ["Punkt et", "Punkt to"] : "En sætning."; return JSON.stringify({ ...ud, ...(f.antagelser ? { model: "abonnement", antagelser: { pris: 249, nye_kunder_md: 12, churn_pct_md: 2, cac: 200, faste_md: 2000, startinvestering: 6000 } } : {}), ...(f.milepaele ? { milepaele: [{ tekst: "Ti kunder", uge: 4 }] } : {}), ...(f.konkurrenter ? { konkurrenter: [{ navn: "Lokal Polering" }] } : {}), risici: [{ tekst: "Få henvendelser", type: "marked", alvor: 3, sands: 3 }], beslutning: "Vælg område" }); }
+    const f = JSON.parse(b.slice(b.indexOf("Form: ") + 6)); return JSON.stringify(Object.fromEntries(Object.entries(f).filter(([k]) => !["paastande", "risici", "mangler"].includes(k)).map(([k, x]) => [k, Array.isArray(x) ? ["Punkt"] : "Tekst"]))); };
+  return { log, deps: { go, generate, isConnected: () => net, isOwner: () => true, userText: "", progress: () => {}, applyAction: (a) => { state.tasks.push({ id: String(state.tasks.length), title: a.title, due: a.due }); }, api: { post: async (p, body) => { log.net.push([p, body]); return { results: K.map((k) => ({ title: k.title, url: k.url, snippet: k.text })) }; }, search: async () => ({ sources: [] }), get: async () => ({}) } } };
+}
+test("fra idé til projekt: find, sammenlign, ændr budget, udvikl, regn, fortsæt og genoptag", async () => {
+  nulstil(); state.tasks = []; const { deps, log } = falsk();
+  let r = await runControl({ tool: "biz_ideas", krav: "noget med hus", emne: "tagrender test1", kapital: 10000 }, deps); assert.ok(r.ok, r.text); assert.match(r.html, /over|Koster mere/); assert.equal(log.net[0][0], "/api/intel/search"); const b = state.biz[0]; assert.equal(b.ideer.at(-1).navn, "Bilvask");
+  const foer = log.ai.length; r = await runControl({ tool: "biz_ideas", kapital: 60000 }, deps); assert.equal(log.ai.length, foer, "ændret beløb koster ikke et AI-kald"); assert.ok(!state.biz[0].ideer.some((i) => i.score.overBudget));
+  r = await runControl({ tool: "biz_ideas", vaegte_tekst: "vægt automatisering dobbelt" }, deps); assert.equal(state.biz[0].vaegte.automatisering, 12); r = await runControl({ tool: "biz_compare", numre: [1, 2, 3] }, deps); assert.match(r.html, /<table/); assert.equal((await runControl({ tool: "biz_compare", numre: [1, 9] }, deps)).ok, false);
+  const nr = state.biz.find((x) => x.slags === "ideer").ideer.findIndex((i) => /Tagrender/.test(i.navn)) + 1; r = await runControl({ tool: "biz_start", nr }, deps); assert.ok(r.ok, r.text); const p = state.biz.find((x) => x.slags === "projekt"); assert.equal(P.fremdrift(p), 4); assert.equal(p.status, "udvikles"); assert.equal(p.antagelser.pris, 249); assert.equal(p.grundlag.pris.slags, "skoen"); assert.equal(p.antagelser.egenkapital, 60000); assert.equal(p.konkurrenter.length, 1); assert.ok(p.trin.oekonomi.data.resultat); assert.ok(p.kvalitet.score < 100);
+  await runControl({ tool: "biz_start", nr }, deps); assert.equal(state.biz.filter((x) => x.slags === "projekt").length, 1, "samme idé giver ikke to projekter"); assert.equal(P.fremdrift(p), 7);
+  state.biz = JSON.parse(JSON.stringify(state.biz)); await runControl({ tool: "biz_start", fortsaet: true }, deps); const q = state.biz.find((x) => x.slags === "projekt"); assert.equal(P.fremdrift(q), 9, "fortsætter efter genstart"); assert.equal(q.milepaele[0].tekst, "Ti kunder");
+  r = await runControl({ tool: "biz_whatif", tekst: "Hvad hvis prisen stiger med 10 %?" }, deps); assert.match(r.text, /Ikke gemt/); assert.equal(q.antagelser.pris, 249); r = await runControl({ tool: "biz_whatif", tekst: "Sæt prisen til 299 kr" }, deps); assert.equal(q.antagelser.pris, 299); assert.equal(q.grundlag.pris.slags, "bruger"); assert.match(r.html, /data-bzgraf/);
+  assert.equal((await runControl({ tool: "biz_whatif", tekst: "What if the company expands internationally?" }, deps)).ok, false, "spørger efter tal i stedet for at gætte"); r = await runControl({ tool: "biz_send", til: "opgaver" }, deps); assert.equal(state.tasks.length, 1); await runControl({ tool: "biz_send", til: "opgaver" }, deps); assert.equal(state.tasks.length, 1);
+  r = await runControl({ tool: "biz_send", til: "labs" }, deps); assert.deepEqual(log.go, ["lab"]); assert.ok(deps.go._lab.fri && /Tagrenderens/.test(deps.go._lab.tekst)); assert.match(q.log[0].tekst, /Jarvis Labs/);
+  await runControl({ tool: "biz_decide", handling: "bekraeft" }, deps); assert.equal(q.beslutninger[0].status, "bekraeftet"); r = await runControl({ tool: "biz_search", q: "Hvilke muligheder har vi undersøgt?" }, deps); assert.match(r.text, /Tagrenderens/); assert.ok(state.settings.bizKoer.length >= 3 && state.settings.bizKoer[0].kald > 0);
+  await runControl({ tool: "biz_decide", handling: "slet" }, deps); assert.equal(state.biz.filter((x) => x.slags === "projekt").length, 0);
+});
+test("et trin, der fejler, ødelægger ikke de andre, og det kan prøves igen", async () => {
+  nulstil(); let nede = true; const { deps } = falsk({ ai: (s, b) => (/Trin: Forretningsmodel/.test(b) && nede ? new Error("AI'en er optaget") : undefined) });
+  let r = await runControl({ tool: "biz_start", ide: "Et firma der renser solceller for landmænd", kapital: 30000 }, deps); const p = state.biz[0]; assert.ok(r.ok); assert.equal(p.trin.research.status, "klar"); assert.equal(p.trin.model.status, "fejl"); assert.match(r.html, /AI&#39;en er optaget|AI'en er optaget/); assert.ok(!p.trin.oekonomi || p.trin.oekonomi.status !== "klar");
+  nede = false; r = await runControl({ tool: "biz_start", fortsaet: true }, deps); assert.equal(p.trin.model.status, "klar"); assert.equal(p.trin.oekonomi.status, "klar");
+});
+test("krigsrum: uenighed skjules ikke, og et klart ja kræver beviser", async () => {
+  nulstil(); const { deps } = falsk(), r = await runControl({ tool: "biz_warroom", beslutning: "Skal vi starte tagrenderens i Viborg?" }, deps); assert.ok(r.ok, r.text); assert.match(r.html, /Rådgiverne er uenige/); assert.match(r.text, /^Ja, hvis/); assert.match(r.html, /ændret til et ja med betingelser/); const p = state.biz[0]; assert.equal(p.beslutninger[0].status, "foreslaaet"); assert.ok(p.rapporter[0].folk.length >= 3); assert.ok(p.risici.length);
+  const h = falsk({ ai: (s) => (/Økonomichef/.test(s) ? new Error("nede") : undefined) }), q = await runControl({ tool: "biz_warroom", beslutning: "Skal vi åbne en ny afdeling?" }, h.deps); assert.ok(q.ok, "de andre svarer stadig"); assert.match(q.html, /noget fejlede/);
+});
+test("undersøgelse, laboratorier, forsøg, budget og portefølje", async () => {
+  nulstil(); state.business = { companies: [], customers: [], employees: [], jobs: [], invoices: [] }; const { deps } = falsk();
+  let r = await runControl({ tool: "biz_research", emne: "vinduespolering test2", type: "konkurrenter" }, deps); assert.ok(r.ok, r.text); assert.match(r.html, /Lokal Polering/); assert.ok(!/Fantasi/.test(r.html), "opfundne firmaer vises ikke");
+  r = await runControl({ tool: "biz_lab", lab: "opkoeb", opgave: "Vurdér et rengøringsfirma med overskud på 500.000 kr og prisen 2 mio" }, deps); assert.ok(r.ok, r.text); assert.match(r.html, /2\.000\.000 kr/); assert.match(r.html, /Regnskaber for tre år/); r = await runControl({ tool: "biz_lab", lab: "automatisering", opgave: "Vi bruger 10 timer om ugen på fakturaer, og løsningen koster 20.000 kr" }, deps); assert.match(r.html, /Sparet pr\. år/);
+  for (const lab of ["innovation", "vaekst", "omsaetning", "produkt", "strategi", "risiko", "indkoeb", "eksport"]) { r = await runControl({ tool: "biz_lab", lab, opgave: `Arbejd med ${lab} for et lille firma` }, deps); assert.ok(r.ok, `${lab}: ${r.text}`); assert.match(r.html, /class="ec bz"/); }
+  r = await runControl({ tool: "biz_calc", tekst: "Regn på en virksomhed med pris 499 kr, 20 nye kunder om måneden og løn 30.000 kr" }, deps); assert.ok(r.ok, r.text); assert.match(r.html, /Ikke oplyst og sat til 0/); assert.match(r.html, /data-bzk="pris"/);
+  r = await runControl({ tool: "biz_experiment", tekst: "test om folk vil betale" }, deps); assert.match(r.html, /landingsside/); r = await runControl({ tool: "biz_experiment", tekst: "Forsøget gav 14 tilmeldinger af 200 besøgende" }, deps); assert.match(r.text, /for tidligt/);
+  assert.equal((await runControl({ tool: "biz_calc", firma: true }, deps)).ok, false); r = await runControl({ tool: "biz_portfolio" }, deps); assert.ok(r.ok); assert.equal((await runControl({ tool: "biz_portfolio" }, { ...deps, isOwner: () => false })).ok, false);
+  assert.deepEqual(talFra("Overskud 500.000 kr, omsætning 3 mio og prisen er 2 mio"), { ebitda: 500000, omsaetning: 3000000, pris: 2000000 }); assert.deepEqual(resultatFra("A gav 10 af 100 og B gav 20 af 100"), { ja: 10, besoeg: 100, ja_b: 20, besoeg_b: 100 });
+});
+test("uden login og uden kilder siger Jarvis det, og en forretningsplan kan regnes videre på", async () => {
+  nulstil(); const f0 = globalThis.fetch; globalThis.fetch = async () => { throw new Error("intet net"); };
+  try { const { deps } = falsk({ net: false }), r = await runControl({ tool: "biz_ideas", emne: "helt andet emne test3" }, deps); assert.ok(r.ok, r.text); assert.match(r.html, /Ingen kilder/); assert.ok(state.biz[0].ideer.every((i) => i.score.sikkerhed === "lav")); assert.equal((await runControl({ tool: "biz_research", emne: "ukendt emne test4" }, deps)).ok, false); } finally { globalThis.fetch = f0; }
+  nulstil(); state.settings.bizPlans = [{ id: "pl", navn: "Plan A", plan: { navn: "Plan A", risici: ["Vinter"] }, antagelser: { pris: 199, nye_kunder_md: 20 }, created: Date.now() }]; const r = await runControl({ tool: "biz_whatif", tekst: "hvad hvis prisen stiger 10 %" }, falsk().deps); assert.ok(r.ok, r.text); assert.equal(state.biz[0].planId, "pl"); assert.equal(state.biz[0].grundlag.pris.slags, "skoen");
+});
+test("tekst fra AI og kilder kan ikke køre kode i kortet", async () => {
+  nulstil(); const ond = '<img src=x onerror=alert(1)>', { deps } = falsk({ ai: (s, b) => (/"ideer":\[/.test(b) ? { ideer: [{ navn: ond, beskrivelse: ond, startpris: 1, point, kunde: ond }] } : undefined) }); const r = await runControl({ tool: "biz_ideas", emne: "xss test5" }, deps); assert.ok(r.ok); assert.ok(!r.html.includes("<img")); const q = await runControl({ tool: "biz_start", nr: 1, kun_gem: true }, deps); assert.ok(!q.html.includes("<img")); const w = await runControl({ tool: "biz_calc", tekst: "pris 100 og 5 nye kunder om måneden", navn: ond }, deps); assert.ok(!w.html.includes("<img"));
+});
+test("manageren har budget og projekter som værktøjer til virksomhedsagenten", async () => {
+  const T = createTools({ backendUrl: () => "" }), b = T.find((t) => t.name === "business_budget"); assert.deepEqual(b.agents, ["business"]); const r = await b.run({ antagelser: '{"pris":100,"nye_kunder_md":10}', maaneder: 12 }); assert.equal(r.valuta, "DKK"); assert.equal(r.resultat.aar.length, 1); await assert.rejects(b.run({ antagelser: {} }), /pris/); assert.ok(T.some((t) => t.name === "business_projects"));
+});
