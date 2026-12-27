@@ -1,6 +1,6 @@
 # Changelog
 
-## App v465 – Projekter: find folk, træk filer rundt, og skriv sammen
+## App v467 – Projekter: find folk, træk filer rundt, og skriv sammen
 - **Folk:** vælg dem, du vil have med, på en liste, og inviter flere på én gang. Som administrator ser du alle brugere. Andre ser dem, de er forbundet med eller deler projekt med. Bliv forbundet med et link, en QR-kode eller en e-mail.
 - **Træk og slip:** træk filer, tegninger, samtaler og mapper rundt med mus eller finger (hold et øjeblik). Mapperne ligger klar nederst, mens du trækker, og alt kan fortrydes. Vælg flere, og flyt dem samlet. Filer fra computeren kan slippes direkte på en mappe.
 - **Find i alt:** skriv i feltet øverst, så leder Jarvis i navne, indhold, opgaver, budget, noter og samtaler og viser stedet i teksten. Tryk Enter for at spørge i stedet.
@@ -13,6 +13,13 @@
 - **Teknik og investeringer** i et projekt opdaterer sig selv, når du ændrer dem.
 - **CAD-filer** (STEP, STL, OBJ, DXF, IFC, FreeCAD op til 3 MB) får mål og dele læst ud som tekst, så alle og Jarvis kan bruge dem.
 - Stopper du delingen, beholder du også de andres samtaler i projektet.
+
+## App v465 – Jarvis Labs: en makker, du kan skrive med, og vend og drej alt
+- **Chat, der svæver over arbejdet:** skriv, tal eller vis et billede, og Jarvis retter modellen, mens du ser på. Flyt vinduet, gør det større, fold det sammen til en boble, eller fjern det helt og hent det igen øverst.
+- **Arbejd videre imens:** du kan ændre modellen og skrive flere ting i træk. Jarvis lægger sine rettelser oven på dine.
+- **Hvert svar har Fortryd** og knapper til de dele, der blev ændret. Er noget uklart, spørger Jarvis og giver svar at vælge imellem.
+- **Styr visningen med ord:** "vis den bagfra", "skil den ad", "skjul grillristen", "vis tegningerne".
+- **Vend og drej:** ringe i 3D drejer den valgte del om alle tre akser. Knapper til 90°, på hovedet, spejl, kopi på modsat side, i ring, sæt ned og midt på – også for hele tingen.
 
 ## App v464 – Jarvis Labs: ret direkte, mens du står i 3D
 - **Tryk på en del og ret den:** skydere og felter til alle mål, materiale, navn, antal og placering. Modellen bygges om, mens du trækker.

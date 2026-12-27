@@ -221,7 +221,7 @@ const RENDER = { feedback: () => onPage(import("./meld-ui.js"), (M) => M.renderF
   system: () => onPage(import("./system-ui.js"), (S) => S.renderSystem(view(), { go })),
   infrastruktur: () => onPage(import("./infra-home.js"), (I) => I.renderInfra(view(), { go })),
   command: () => onPage(import("./command-ui.js"), (C) => C.renderCommand(view(), { go })),
-  lab: () => { const ind = go._lab; go._lab = null; return onPage(import("./lab-ui.js"), (Lb) => Lb.renderLab(view(), { go, ind })); },
+  lab: () => { const ind = go._lab; go._lab = null; return onPage(import("./lab-ui.js"), (Lb) => Lb.renderLab(view(), { go, ind, transcribe: transcribeAudio })); },
   marketing: () => { const where = go._mk; go._mk = null; return onPage(import("./marketing-ui.js"), (Mk) => Mk.renderMarketing(view(), { go, where })); },
   forbindelser: () => onPage(Promise.all([import("./connections-ui.js"), import("./forbind-ui.js")]), ([C, FB]) => { view().innerHTML = `<h2>Forbindelser</h2>${FB.guideCardHTML()}<div id="connSlot"></div>
     <div class="card conn-more"><h3 style="margin-top:0">Flere forbindelser</h3>

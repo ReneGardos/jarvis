@@ -247,6 +247,9 @@ export const RETNING = { "z": ID, "-z": [[1, 0, 0], [0, -1, 0], [0, 0, -1]], "x"
 export const ret = (M, v) => [M[0][0] * v[0] + M[1][0] * v[1] + M[2][0] * v[2], M[0][1] * v[0] + M[1][1] * v[1] + M[2][1] * v[2], M[0][2] * v[0] + M[1][2] * v[1] + M[2][2] * v[2]];
 export const gange = (A, B) => B.map((v) => ret(A, v));
 export const flyt = (M, at, p) => add(ret(M, p), at);
+/** Vinkler om x, y og z i grader ↔ matrix. Først drejes om x, så y, så z – alle om verdens akser. */
+export const vendM = (v) => { let M = ID; for (const j of [0, 1, 2]) if (v?.[j]) M = gange(drejOm(ID[j], (v[j] * Math.PI) / 180), M); return M; };
+export const vendAf = (M) => { const g = (x) => { const v = Math.round((x * 180e3) / Math.PI) / 1e3; return Math.abs(v) < 1e-3 ? 0 : v === -180 ? 180 : v; }, s = -M[0][2], y = Math.asin(Math.max(-1, Math.min(1, s))); return Math.abs(s) > 1 - 1e-9 ? [g(Math.atan2(-M[2][1], M[1][1])), g(y), 0] : [g(Math.atan2(M[1][2], M[2][2])), g(y), g(Math.atan2(M[0][1], M[0][0]))]; };
 export const drejOm = (n, v) => { const c = cos(v), s = sin(v), [x, y, z] = norm(n), k = 1 - c; return [[c + x * x * k, y * x * k + z * s, z * x * k - y * s], [x * y * k - z * s, c + y * y * k, z * y * k + x * s], [x * z * k + y * s, y * z * k - x * s, c + z * z * k]]; };
 /** Samme legeme et andet sted i delen (fx kuglerne i et leje). */
 export function flytLegeme(L, M, at) {
