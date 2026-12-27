@@ -202,3 +202,76 @@ def test_human_time():
     now = datetime.now(DK)
     assert J.human_time((now + timedelta(minutes=5)).isoformat()).startswith(("i dag", "i morgen"))
     assert J.human_time("x") == ""
+
+
+def test_rank_candidates():
+    s = {**S, "niveau": "Nyuddannet"}
+    c = [{"url": "https://firma.dk/om", "title": "Om os", "snippet": "Vi laver ting"},
+         {"url": "https://www.jobindex.dk/jobannonce/9/lager", "title": "Lagermedarbejder i Aarhus", "snippet": "truckcertifikat og plukning"},
+         {"url": "https://www.jobindex.dk/jobannonce/8/chef", "title": "Senior lagerchef", "snippet": "Aarhus"}]
+    r = J.rank_candidates(c, s)
+    assert r[0]["title"] == "Lagermedarbejder i Aarhus" and r[-1]["title"] in ("Om os", "Senior lagerchef")
+    assert r[0]["score"] > r[1]["score"]
+
+
+def test_lessons_text():
+    old = J.now_ms() - 20 * 86400000
+    log = [{"status": "samtale", "type": "job", "titel": "Lager", "virksomhed": "Coop", "at": old, "noter": {"vinkel": "Sikkerhed først", "styrker": ["truck"]}},
+           {"status": "afslag", "type": "job", "at": old}, {"status": "sendt", "type": "job", "at": old},
+           {"status": "sendt", "type": "job", "at": J.now_ms()}]          # for ny til at tælle
+    t = J.lessons_text(log)
+    assert "1 af 3 gav samtale" in t and "Sikkerhed først" in t and "truck" in t
+    assert J.lessons_text(log[:2]) == ""
+
+
+def test_week_summary():
+    now = datetime.now(timezone.utc)
+    log = [{"status": "samtale", "at": J.now_ms()}, {"status": "sendt", "at": J.now_ms()}, {"status": "planlagt", "at": J.now_ms()}]
+    t = J.week_summary(log, now)
+    assert "2 sendt" in t and "1 samtaler" in t and "1 planlagt" in t
+    assert J.week_summary([], now) == ""
+
+
+def test_lessons_reach_the_prompt_and_related_titles():
+    calls = []
+    tools = fake_tools(calls)
+    seen = {}
+    orig = tools.llm
+
+    async def spy(messages, tier, json_mode):
+        if "skriver for" in messages[0]["content"]:
+            seen["user"] = messages[1]["content"]
+        return await orig(messages, tier, json_mode)
+    tools.llm = spy
+    old = J.now_ms() - 20 * 86400000
+    log = [{"id": f"x{i}", "status": "samtale" if i == 0 else "afslag", "type": "job", "at": old, "virksomhed": f"F{i}", "titel": "T",
+            "noter": {"vinkel": "Konkrete resultater"}} for i in range(3)]
+    now = dk(2027, 1, 12, 14).astimezone(timezone.utc)
+    meta = {}
+    asyncio.run(J.find_and_write(None, 1, {**S, "uopfordret": False}, log, antal=1, tools=tools, now=now, mail_ok=True, auto_ok=True, meta=meta))
+    assert "Konkrete resultater" in seen["user"] and meta["laering"] is True and meta["fundet"] >= 1
+
+    async def none(q):
+        return []
+
+    async def related(messages, tier, json_mode):
+        return json.dumps({"titler": ["Lagerassistent", "lagermedarbejder", "Truckfører", "Pakkeriarbejder"], "hvorfor": "Truck og lager"})
+    meta = {}
+    out = asyncio.run(J.find_and_write(None, 1, S, [], antal=1, tools=J.Tools(related, none, tools.page), now=now, mail_ok=True, auto_ok=True, meta=meta))
+    assert out == [] and meta["forslag"] == ["Lagerassistent", "Truckfører", "Pakkeriarbejder"] and meta["fundet"] == 0
+
+
+def test_follow_through_prepares_interview():
+    async def llm(messages, tier, json_mode):
+        if json_mode:
+            return json.dumps({"tekst": "Tak for invitationen. Jeg kommer gerne. Med venlig hilsen Mette Jensen 12345678"})
+        return "```markdown\n## Om Coop\nDanmarks største …\n## Sandsynlige spørgsmål\n- Fortæl om dig selv\n```"
+    tools = J.Tools(llm, None, lambda url, c=False: _page_about())
+    e = {"id": "a", "status": "samtale", "titel": "Lager", "virksomhed": "Coop", "svar": {"emne": "Invitation", "fra": "lone@coop.dk", "uid": "gmail1|abc"},
+         "noter": {"hjemmeside": "https://coop.dk/om"}}
+    out = asyncio.run(J.follow_through(None, 1, S, e, tools))
+    assert out["forberedelse"].startswith("## Om Coop") and out["fulgt"] and "```" not in out["forberedelse"]
+
+
+async def _page_about():
+    return {"url": "https://coop.dk/om", "text": "Coop er en forbrugerejet virksomhed. " * 5, "emails": []}

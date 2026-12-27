@@ -67,7 +67,7 @@ async def setup(browser, viewport, server=False):
                 return await route.fulfill(status=404, headers=h, body='{"detail":"Not Found"}')
             if path == "/api/jobagent/run":
                 st["runs"].append(body)
-                out = {"entries": [SERVER_ENTRY]}
+                out = {"entries": [SERVER_ENTRY], "forslag": ["Truckfører"], "hvorfor": "Truck og lager"}
             elif path == "/api/jobagent/tick":
                 st["ticks"] += 1
                 out = {"changed": [], "sendt": 0, "svar": 0, "opf": 0, "nye": 0}
@@ -164,6 +164,10 @@ async def server_flow(browser):
     assert not wide, "siden må ikke kunne scrolles vandret på en telefon"
     if SHOTS:
         await page.screenshot(path=str(SHOTS / "job_server.png"), full_page=True)
+    await page.click("[data-forslag='Truckfører']")
+    await page.wait_for_timeout(300)
+    s = await page.evaluate("import('./core.js').then((m) => m.state.settings.jobsoeg)")
+    assert "Truckfører" in s["stillinger"] and "Truckfører" not in (s.get("forslag") or []), s
     await page.click("[data-stop=s1]")
     await page.wait_for_function("!document.querySelector('[data-stop]')", timeout=10000)
     state = await page.evaluate("import('./core.js').then((m) => m.state.ansog[0].status)")

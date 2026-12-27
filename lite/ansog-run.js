@@ -157,7 +157,10 @@ export async function runAgent(deps = {}, { antal = 0, q = "" } = {}) {
     E.status("");
     const done = (srv.entries || []).filter((x) => x && x.id);
     done.forEach(addLog);
-    if (!done.length) return { ok: true, openPage: "job", text: "Jeg fandt ingen nye opslag, du ikke allerede har søgt eller fravalgt. Prøv flere stillinger eller et større område under Jobsøgning." };
+    if (srv.forslag?.length) { state.settings.jobsoeg = { ...(state.settings.jobsoeg || {}), forslag: srv.forslag }; save("settings"); }
+    if (!done.length) return { ok: true, openPage: "job", text: srv.forslag?.length
+      ? `Jeg fandt ingen nye opslag. Ud fra dit CV kunne du også søge: ${srv.forslag.join(", ")}${srv.hvorfor ? ` (${srv.hvorfor})` : ""}. Tilføj dem under Jobsøgning med ét tryk.`
+      : "Jeg fandt ingen nye opslag, du ikke allerede har søgt eller fravalgt. Prøv flere stillinger eller et større område under Jobsøgning." };
     return { ok: true, text: summary(done), html: logHtml(done) };
   }
   const ctx = { mailOk: await mailReady(E), autoOk: s.auto ? await autoAllowed(E) : false, left: A.remaining(s, jobLog()), deps };
@@ -278,6 +281,8 @@ export function logHtml(list, { open = false, link = true } = {}) {
     ${e.url ? `<p><a href="${esc(e.url)}" target="_blank" rel="noopener">Åbn ${e.type === "uopfordret" ? "virksomheden" : "opslaget"}</a></p>` : ""}
     ${thoughtsHtml(e.noter)}
     ${e.tekst ? `<div class="job-text">${nl(e.tekst)}</div>` : ""}
+    ${e.svarudkast ? `<p class="muted">✉ Jeg har lagt et svarudkast i din mail – læs det igennem og tryk Send dér.</p>` : ""}
+    ${e.forberedelse ? `<details class="job-cv job-prep"${e.status === "samtale" ? " open" : ""}><summary>Forbered samtalen</summary><div class="job-text">${md(e.forberedelse)}</div></details>` : ""}
     ${e.cvTekst ? `<details class="job-cv"><summary>CV tilpasset til dette job</summary><div class="job-text">${nl(e.cvTekst)}</div></details>` : ""}</details>`).join("")}${link ? `<p><button class="btn ghost" data-go-page="job">Se alle under Jobsøgning</button></p>` : ""}</div>`;
 }
 
@@ -300,6 +305,35 @@ export async function sendNow(id, deps = {}) {
   return r?.entry;
 }
 
+/** Forbered en samtale: brug den gemte forberedelse eller bed serveren lave én. */
+export async function interview(deps = {}, { id = "", virksomhed = "" } = {}) {
+  const E = env(deps), log = jobLog();
+  const v = A.norm(virksomhed);
+  const e = log.find((x) => x.id === id) || (v && log.find((x) => A.norm(x.virksomhed).includes(v) && A.SENT_LIKE.includes(x.status)))
+    || log.find((x) => x.status === "samtale");
+  if (!e) return { ok: false, text: "Hvilken samtale skal jeg forberede dig til? Skriv virksomhedens navn." };
+  if (!e.forberedelse) {
+    if (!E.connected() || !E.server) return { ok: false, text: OFFLINE };
+    E.status(`Forbereder samtalen hos ${e.virksomhed || "virksomheden"} …`);
+    try { const r = await E.server("/api/jobagent/prep", { id: e.id }, 120000); if (r?.entry) addLog(r.entry); }
+    catch (err) { E.status(""); return { ok: false, text: err?.message || String(err) }; }
+    E.status("");
+  }
+  const cur = jobLog().find((x) => x.id === e.id) || e;
+  return { ok: !!cur.forberedelse, text: cur.forberedelse ? `Forberedelse til samtalen hos ${cur.virksomhed || "virksomheden"}` : "Forberedelsen blev ikke færdig – prøv igen om lidt.",
+    html: cur.forberedelse ? `<div class="jura-card">${md(cur.forberedelse)}</div>` : "" };
+}
+
+/** Hvad virker? Svarprocent og den læring, jobagenten bruger i nye ansøgninger. */
+export async function insight(deps = {}) {
+  const E = env(deps), sum = A.logSummary(jobLog());
+  let laering = "";
+  if (E.connected() && E.get) { try { laering = (await E.get("/api/jobagent/indsigt"))?.laering || ""; } catch {} }
+  const rate = sum.sendt ? Math.round((sum.samtale / sum.sendt) * 100) : 0;
+  return { ok: true, text: `${sum.sendt} sendt · ${sum.svar} svar · ${sum.samtale} samtaler (${rate} %)`,
+    html: `<div class="jura-card">${laering ? md(laering.replace(/^Erfaring fra brugerens/, "Erfaring fra dine")) : `<p class="muted">Jeg lærer, når der er sendt mindst 3 ansøgninger, og der er gået 10 dage – eller der er kommet svar.</p>`}</div>` };
+}
+
 /** Stop en planlagt ansøgning (den bliver liggende som klar). */
 export function cancelPlanned(id) {
   const e = jobLog().find((x) => x.id === id);
@@ -316,6 +350,8 @@ export async function runJob(a, deps = {}) {
     case "job_apply": return applyUrl(deps, { url: a.url || "", type: a.type });
     case "jobagent_run": return runAgent(deps, { antal: +a.antal || 0, q: a.q || "" });
     case "ansog_write": return writeAny(deps, a);
+    case "job_interview": return interview(deps, { id: a.id || "", virksomhed: a.virksomhed || a.q || "" });
+    case "job_insight": return insight(deps);
     case "job_log": {
       const st = A.STATUS[a.status] ? a.status : "";
       const list = jobLog().filter((x) => !st || x.status === st).slice(0, 15);

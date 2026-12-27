@@ -38,6 +38,7 @@ export function settingsOf(raw = {}, profile = {}) {
   s.tidspunkt = r.tidspunkt === "straks" ? "straks" : "bedst";
   s.opfDage = Math.max(3, Math.min(20, Math.round(+r.opfDage || DEFAULTS.opfDage)));
   for (const k of ["stillinger", "byer", "fravalg"]) s[k] = uniq(arr(r[k])).slice(0, 30);
+  s.forslag = uniq(arr(r.forslag)).filter((x) => !s.stillinger.some((y) => norm(y) === norm(x)) && !s.fravalg.some((y) => norm(y) === norm(x))).slice(0, 6);
   s.omraader = uniq(arr(r.omraader)).filter((x) => REGIONS.includes(x));
   s.typer = r.typer === undefined ? DEFAULTS.typer : uniq(arr(r.typer)).filter((x) => JOB_TYPES.includes(x));
   s.max = Math.max(1, Math.min(30, Math.round(+r.max || DEFAULTS.max)));

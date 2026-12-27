@@ -215,3 +215,40 @@ test("CV-tilpasning bruges i bilaget", async () => {
   assert.equal(b[1].content_b64, "QUJD");
   state.ansogFiles = {};
 });
+
+test("forslag til stillinger, samtaleforberedelse og indsigt", async () => {
+  const R = await import("../ansog-run.js");
+  assert.deepEqual(A.settingsOf({ stillinger: ["Lager"], fravalg: ["Chauffør"], forslag: ["lager", "Truckfører", "chauffør", "Pakkeri"] }).forslag, ["Truckfører", "Pakkeri"]);
+  state.settings.jobsoeg = { ...S }; state.ansog = [];
+  const calls = [];
+  const deps = { isConnected: () => true, onStatus: () => {}, api: {
+    get: async (p) => { calls.push(p); return { laering: "Erfaring fra brugerens tidligere ansøgninger: 1 af 3 gav samtale." }; },
+    jobagent: async (path, body) => {
+      calls.push(path);
+      if (path === "/api/jobagent/run") return { entries: [], forslag: ["Truckfører", "Lagerassistent"], hvorfor: "Truck og lager" };
+      if (path === "/api/jobagent/prep") return { entry: { ...state.ansog[0], forberedelse: "## Sandsynlige spørgsmål\n- Fortæl om dig selv" } };
+      return {};
+    } } };
+  const r = await R.runJob({ tool: "jobagent_run" }, deps);
+  assert.match(r.text, /Truckfører, Lagerassistent/);
+  assert.deepEqual(state.settings.jobsoeg.forslag, ["Truckfører", "Lagerassistent"]);
+  state.ansog = [{ id: "s9", status: "samtale", titel: "Lager", virksomhed: "Coop Aarhus", svarudkast: "kladde" }];
+  const p = await R.runJob({ tool: "job_interview", virksomhed: "coop" }, deps);
+  assert.equal(p.ok, true); assert.match(p.html, /Sandsynlige spørgsmål/);
+  assert.ok(calls.includes("/api/jobagent/prep"));
+  assert.match(R.logHtml(state.ansog), /Forbered samtalen/); assert.match(R.logHtml(state.ansog), /svarudkast i din mail/);
+  // Gemt forberedelse → ingen nyt serverkald
+  const before = calls.length;
+  await R.runJob({ tool: "job_interview", id: "s9" }, deps);
+  assert.equal(calls.length, before);
+  const i = await R.runJob({ tool: "job_insight" }, deps);
+  assert.match(i.html, /Erfaring fra dine tidligere ansøgninger/);
+});
+
+test("chatten får samtale- og indsigtsværktøjerne", () => {
+  for (const t of ["forbered mig til samtalen hos Coop", "hvad virker i mine ansøgninger", "hjælp mig med en jobsamtale i morgen"]) {
+    assert.ok(needsActions(t), t);
+    assert.match(controlHelpFor(t), /job_interview/, t);
+  }
+  assert.doesNotMatch(controlHelpFor("start en ny samtale om vejret"), /job_interview/);
+});

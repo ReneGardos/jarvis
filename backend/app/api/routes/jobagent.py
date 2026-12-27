@@ -49,9 +49,11 @@ async def run(body: RunIn, db: AsyncSession = Depends(get_db), user: User = Depe
     if not s["aktiv"]:
         raise HTTPException(400, "Jobagenten er sat på pause under Jobsøgning")
     antal = max(1, min(body.antal or s["max"], s["max"]))
-    out = await J.find_and_write(db, user.id, s, logl, antal=antal, q=body.q, budget_s=230, files=files)
+    meta: dict = {}
+    out = await J.find_and_write(db, user.id, s, logl, antal=antal, q=body.q, budget_s=230, files=files, meta=meta)
     await J.save_entries(db, out)
-    return {"entries": out}
+    return {"entries": out, "forslag": meta.get("forslag", []), "hvorfor": meta.get("hvorfor", ""), "fundet": meta.get("fundet", 0),
+            "laering": meta.get("laering", False)}
 
 
 @router.post("/apply")
@@ -94,6 +96,32 @@ async def send_now(body: IdIn, db: AsyncSession = Depends(get_db), user: User = 
         raise HTTPException(400, str(ex)) from None
     await J.save_entries(db, [done])
     return {"entry": done}
+
+
+@router.post("/prep")
+async def prep(body: IdIn, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    """Forbered en samtale for en ansøgning (gemmes på ansøgningen)."""
+    s, logl, _ = await _ctx(db, None)
+    e = next((x for x in logl if str(x.get("id")) == body.id), None)
+    if not e:
+        raise HTTPException(404, "Ansøgningen findes ikke")
+    try:
+        text = await J.prepare_interview(J._tools_for(db), s, e)
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(502, f"AI'en svarede ikke: {str(ex)[:160]}") from None
+    e = {**e, "forberedelse": text}
+    await J.save_entries(db, [e])
+    return {"entry": e}
+
+
+@router.get("/indsigt")
+async def insight(db: AsyncSession = Depends(get_db)):
+    """Hvad virker? Svarprocent, samtaler og den læring, jobagenten bruger i nye ansøgninger."""
+    _, logl, _ = await _ctx(db, None)
+    sent = [x for x in logl if x.get("status") in J.SENT_LIKE]
+    return {"sendt": len(sent), "samtaler": sum(1 for x in sent if x.get("status") == "samtale"),
+            "afslag": sum(1 for x in sent if x.get("status") == "afslag"), "svar": sum(1 for x in sent if x.get("status") != "sendt"),
+            "laering": J.lessons_text(logl)}
 
 
 @router.get("/status")

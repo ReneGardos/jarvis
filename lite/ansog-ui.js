@@ -2,7 +2,7 @@
 // CV og om Jarvis må sende selv – og ser alle ansøgninger (sendt, klar, kræver dig). Selve arbejdet sker i ansog-run.js.
 import { $, $$, esc, save, state, toast } from "./core.js";
 import * as A from "./ansog.js";
-import { cancelPlanned, entryMail, jobLog, jobSettings, jobTick, logHtml, recordSent, runAgent } from "./ansog-run.js";
+import { cancelPlanned, entryMail, insight, interview, jobLog, jobSettings, jobTick, logHtml, recordSent, runAgent } from "./ansog-run.js";
 import { mail as srvMail, isConnected } from "./account.js";
 import { openComposer } from "./email-ui.js";
 
@@ -51,6 +51,7 @@ export function renderJob(mount) {
     </div>
     <div class="card"><h3 style="margin-top:0">Hvad skal der søges?</h3>
       <p class="muted">Stillinger eller fagområder</p>${tags("stillinger", s.stillinger, "fx kundeservice, lagermedarbejder")}
+      ${s.forslag.length ? `<p class="muted">Forslag fra Jarvis ud fra dit CV</p><div class="chips">${s.forslag.map((t) => `<button type="button" class="chip" data-forslag="${esc(t)}">+ ${esc(t)}</button>`).join("")}</div>` : ""}
       <p class="muted">Områder</p>${checks("omraader", A.REGIONS, s.omraader)}
       <p class="muted">Byer (valgfrit)</p>${tags("byer", s.byer, "fx Aarhus, Vejle")}
       <p class="muted">Ansættelse</p>${checks("typer", A.JOB_TYPES, s.typer)}
@@ -78,7 +79,8 @@ export function renderJob(mount) {
       <label class="job-field">Andet Jarvis skal vide (valgfrit)<textarea id="jobNoter" rows="3" placeholder="fx har kørekort B, kan starte med det samme">${esc(s.noter)}</textarea></label>
       <p class="muted" id="jobSaved"></p>
     </div>
-    ${answers.length ? `<h3>Svar fra virksomheder (${answers.length})</h3>${logHtml(answers, { link: false })}` : ""}
+    ${answers.length ? `<h3>Svar fra virksomheder (${answers.length})</h3>${answers.map((e) => `<div class="job-wait">${logHtml([e], { link: false })}${e.status === "samtale" && !e.forberedelse ? `<div class="row" style="margin:-6px 0 12px"><button class="btn sm" data-prep="${esc(e.id)}" type="button">Forbered samtalen</button></div>` : ""}</div>`).join("")}` : ""}
+    ${sum.sendt >= 3 ? `<details class="card job-insight" id="jobInsight"><summary><b>Hvad virker?</b> <span class="muted">${sum.samtale} samtaler af ${sum.sendt} sendt</span></summary><div id="jobInsightBody" class="muted">Henter …</div></details>` : ""}
     <h3>Planlagt (${plan.length})</h3>
     ${plan.length ? plan.map((e) => `<div class="job-wait" data-id="${esc(e.id)}">${logHtml([e], { link: false })}<div class="row" style="margin:-6px 0 12px">
       <button class="btn sm" data-send="${esc(e.id)}" type="button">Send nu</button>
@@ -175,6 +177,20 @@ function wire(mount) {
     const e = jobLog().find((x) => x.id === b.dataset.skip); if (!e) return;
     e.status = "sprunget"; e.grund = "Droppet af dig"; e.updatedAt = Date.now(); save("ansog"); redraw();
   }));
+  $$("[data-forslag]", mount).forEach((b) => b.addEventListener("click", () => {
+    const t = b.dataset.forslag, cur = jobSettings();
+    upd({ stillinger: [...new Set([...cur.stillinger, t])], forslag: cur.forslag.filter((x) => x !== t) }, true);
+    toast(`${t} er tilføjet`);
+  }));
+  $$("[data-prep]", mount).forEach((b) => b.addEventListener("click", async () => {
+    b.disabled = true; b.textContent = "Forbereder …";
+    const r = await interview({}, { id: b.dataset.prep }); toast(r.text); redraw();
+  }));
+  $("#jobInsight", mount)?.addEventListener("toggle", async (ev) => {
+    if (!ev.target.open || ev.target.dataset.done) return;
+    ev.target.dataset.done = "1";
+    const r = await insight(); const el = $("#jobInsightBody", mount); if (el) el.innerHTML = `<p>${esc(r.text)}</p>${r.html}`;
+  });
   $$("[data-stop]", mount).forEach((b) => b.addEventListener("click", () => { cancelPlanned(b.dataset.stop); toast("Stoppet – den ligger under Venter på dig"); redraw(); }));
   status("");
   // Siden er åben: bed serveren sende det, der skal sendes nu, og tjekke svar (højst hvert 2. minut)

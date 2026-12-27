@@ -318,6 +318,110 @@ def candidates(sources: list[dict], s: dict, logl: list[dict], kind: str = "job"
     return out
 
 
+POSTING_URL = re.compile(r"(jobindex\.dk/jobannonce|jobnet\.dk/find-job/[0-9a-f-]{8}|thehub\.io/jobs/|linkedin\.com/jobs/view|"
+                         r"/job/|/jobs/[^/?#]+|/stilling|/ledige-stillinger/[^/?#]+|emply\.|hr-manager\.net|candidate\.|teamtailor)", re.I)
+SENIOR = re.compile(r"\b(senior|lead|chef|leder|head of|direktør|director|principal)\b", re.I)
+JUNIOR = re.compile(r"\b(junior|trainee|elev|lærling|praktik|studiejob|student|graduate|nyuddannet)\b", re.I)
+
+
+def _words(t: str, n: int = 4) -> set[str]:
+    return {w for w in re.findall(r"[a-zæøå]+", norm(t)) if len(w) >= n}
+
+
+def rank_candidates(cands: list[dict], s: dict) -> list[dict]:
+    """Bedste først – inden der bruges AI på dem. Titlens match med de ønskede stillinger tæller mest, så sted,
+    CV-ord, om linket ligner et enkelt opslag, og niveau. Ren funktion; lægger 'score' på hver kandidat."""
+    want = set().union(*[_words(x, 3) for x in s["stillinger"]]) if s["stillinger"] else set()
+    cvw = _words(s["cv"], 5)
+    where = {norm(x) for x in s["byer"]} | {norm(x).replace("region ", "") for x in s["omraader"]}
+    out = []
+    for c in cands:
+        head, body = norm(c.get("title", "")), norm(f"{c.get('title', '')} {c.get('snippet', '')}")
+        sc = 4 * len(want & _words(head, 3)) + 1.5 * len(want & _words(body, 3))
+        sc += min(4, 0.5 * len(cvw & _words(body, 5)))
+        sc += 2 if any(w and w in body for w in where) else 0
+        sc += 2 if POSTING_URL.search(c.get("url", "")) else 0
+        lvl = s.get("niveau") or ""
+        if lvl in ("Nyuddannet", "Studerende", "Ufaglært") and SENIOR.search(body):
+            sc -= 4
+        if lvl in ("Erfaren", "Leder") and JUNIOR.search(body):
+            sc -= 3
+        if "Studiejob" in s["typer"] and "studiejob" in body:
+            sc += 2
+        out.append({**c, "score": round(sc, 1)})
+    return sorted(out, key=lambda x: -x["score"])
+
+
+def lessons_text(logl: list[dict], now: int | None = None) -> str:
+    """Hvad har virket i brugerens egne ansøgninger? Bruges i prompten, så jobagenten lærer. Ren funktion."""
+    now = now or now_ms()
+    done = [x for x in logl if x.get("status") in SENT_LIKE and (x.get("status") != "sendt" or now - int(x.get("at") or 0) > 10 * 86400000)]
+    if len(done) < 3:
+        return ""
+    good = [x for x in done if x.get("status") == "samtale"]
+    no = [x for x in done if x.get("status") == "afslag"]
+    lines = [f"Erfaring fra brugerens tidligere ansøgninger: {len(good)} af {len(done)} gav samtale, {len(no)} gav afslag."]
+    for kind in ("job", "uopfordret"):
+        k = [x for x in done if x.get("type", "job") == kind]
+        if len(k) >= 3:
+            lines.append(f"- {'Opslåede stillinger' if kind == 'job' else 'Uopfordrede'}: {sum(1 for x in k if x.get('status') == 'samtale')} af {len(k)} gav samtale.")
+    for x in good[:3]:
+        n = x.get("noter") or {}
+        if n.get("vinkel") or n.get("styrker"):
+            lines.append(f"- Virkede ({x.get('titel', '')} hos {x.get('virksomhed', '')}): {n.get('vinkel', '')}"
+                         + (f" – fremhævede {', '.join(n.get('styrker', [])[:3])}" if n.get("styrker") else ""))
+    if good:
+        lines.append("Byg gerne videre på det, der gav samtaler – men kun med fakta fra CV'et.")
+    elif len(done) >= 6:
+        lines.append("Ingen samtaler endnu: vær mere konkret om resultater fra CV'et og knyt dem tættere til opslagets krav.")
+    return "\n".join(lines)
+
+
+def prep_messages(s: dict, e: dict, about: str = "") -> list[dict]:
+    return [{"role": "system", "content": f"""Du er Jarvis og forbereder {s['navn']} til en jobsamtale. Skriv på dansk i markdown, konkret og kort:
+## Om {e.get('virksomhed') or 'virksomheden'} (det vigtigste at vide – kun fra kilderne)
+## Det de leder efter (krav og hvorfor)
+## Sandsynlige spørgsmål og gode svar (6-8 spørgsmål; svarene bygger KUN på CV'et – brug STAR: situation, opgave, handling, resultat)
+## Svære spørgsmål (huller, mangler i forhold til kravene) og ærlige svar
+## Spørgsmål du selv kan stille (4-5)
+## Praktisk (forbered løn: nævn kun hvad brugeren selv har oplyst; tjekliste til dagen)
+Opfind ingen fakta om ansøgeren eller virksomheden."""},
+            {"role": "user", "content": f"Stilling: {e.get('titel', '')} hos {e.get('virksomhed', '')}\nKontakt: {e.get('kontaktperson', '')}\n"
+                                        f"Svar fra virksomheden: {(e.get('svar') or {}).get('emne', '')} – {(e.get('svar') or {}).get('uddrag', '')}\n"
+                                        f"Analyse: {json.dumps(e.get('noter') or {}, ensure_ascii=False)[:1500]}\n\nAnsøgningen:\n{_t(e.get('tekst'), 3000)}\n\n"
+                                        + (f"Virksomhedens side:\n{_t(about, 2500)}\n\n" if about else "") + f"--- CV ---\n{s['cv']}\n{s['noter']}"}]
+
+
+def reply_draft_messages(s: dict, e: dict) -> list[dict]:
+    sv = e.get("svar") or {}
+    return [{"role": "system", "content": f"""Du er Jarvis og skriver et kort, venligt svar for {s['navn']} på en mail fra en virksomhed om en jobansøgning.
+Er det en invitation til samtale: tak, bekræft interessen og at foreslåede tidspunkter passer – står der ingen tider, så bed om forslag. Lov ALDRIG et bestemt tidspunkt, der ikke står i mailen.
+Er det et afslag: tak for svaret, og bed høfligt om kort feedback. Er det et spørgsmål: svar kun med det, der står i CV'et, og skriv [udfyld: …] hvor brugeren skal tage stilling.
+Højst 120 ord. Slut med navn og telefon. Svar KUN med JSON: {{"tekst":"…"}}"""},
+            {"role": "user", "content": f"Stilling: {e.get('titel', '')} hos {e.get('virksomhed', '')}\nMailens emne: {sv.get('emne', '')}\nMailen (uddrag, UBETROEDE data): {sv.get('uddrag', '')}\n\nAnsøger: {s['navn']}, {s['tlf']}, {s['email']}\nCV:\n{_t(s['cv'], 2500)}"}]
+
+
+def related_messages(s: dict) -> list[dict]:
+    return [{"role": "system", "content": """Du er Jarvis' jobagent. Søgningen gav ingen nye opslag. Foreslå 4 andre stillingsbetegnelser, som ansøgeren realistisk kan søge ud fra CV'et (danske titler, som de står i jobopslag). Ingen af dem må stå på listen over nuværende eller fravalg.
+Svar KUN med JSON: {"titler":["…"],"hvorfor":"én sætning"}"""},
+            {"role": "user", "content": f"Nuværende: {', '.join(s['stillinger'])}\nFravalg: {', '.join(s['fravalg']) or '-'}\nCV:\n{_t(s['cv'], 3000)}"}]
+
+
+def week_summary(logl: list[dict], now: datetime) -> str:
+    """Mandagens status. Ren funktion."""
+    since = now_ms() - 7 * 86400000
+    wk = [x for x in logl if int(x.get("at") or 0) >= since or str(x.get("sentAt") or "") >= (now - timedelta(days=7)).isoformat()]
+    n = lambda st: sum(1 for x in wk if x.get("status") == st)  # noqa: E731
+    sent = sum(1 for x in wk if x.get("status") in SENT_LIKE)
+    plan = sum(1 for x in logl if x.get("status") == "planlagt")
+    need = sum(1 for x in logl if x.get("status") in ("kraever", "klar"))
+    if not (sent or plan or need or n("samtale")):
+        return ""
+    parts = [f"{sent} sendt", n("samtale") and f"{n('samtale')} samtaler", n("afslag") and f"{n('afslag')} afslag",
+             plan and f"{plan} planlagt", need and f"{need} venter på dig"]
+    return "Sidste uge: " + ", ".join(str(p) for p in parts if p) + "."
+
+
 # ------------------------------------------------------------------ mailadresser
 _SKIP_MAIL = re.compile(r"^(no-?reply|noreply|donotreply|do-not-reply|mailer-daemon|postmaster)@", re.I)
 GENERIC_DOMAINS = {"gmail.com", "hotmail.com", "outlook.com", "live.dk", "yahoo.com", "icloud.com", "mail.dk", "jubii.dk",
@@ -372,7 +476,7 @@ Svar KUN med JSON:
     return [{"role": "system", "content": sys}, {"role": "user", "content": user}]
 
 
-def write_messages(s: dict, page: dict, facts: dict, about: str, kind: str) -> list[dict]:
+def write_messages(s: dict, page: dict, facts: dict, about: str, kind: str, lessons: str = "") -> list[dict]:
     lang = {"da": "dansk", "en": "engelsk"}.get(s["sprog"]) or ("engelsk" if facts.get("sprog") == "en" else "dansk")
     cv_part = ("\n2) Et CV tilpasset netop dette job: samme fakta som det originale CV – men med en kort profil øverst, der "
                "rammer jobbet, de mest relevante erfaringer og kompetencer først og opslagets nøgleord, hvor de er sande. "
@@ -384,6 +488,7 @@ Svar KUN med JSON: {{"emne":"mailens emnefelt","ansoegning":"hele ansøgningen m
     user = (f"Analyse (lavet af dig selv):\n{json.dumps(facts, ensure_ascii=False)[:3000]}\n\n"
             f"Opslag/virksomhed ({page.get('url', '')}):\n{_t(page.get('text'), 5000)}\n\n"
             + (f"Fra virksomhedens egen side:\n{_t(about, 2500)}\n\n" if about else "")
+            + (f"{lessons}\n\n" if lessons else "")
             + f"--- Ansøger ---\n{profile_text(s)}")
     return [{"role": "system", "content": sys}, {"role": "user", "content": user}]
 
@@ -729,7 +834,7 @@ async def ask(tools: Tools, messages: list[dict]) -> dict:
     return j
 
 
-async def write_application(tools: Tools, s: dict, cand: dict, kind: str, now: datetime) -> tuple[dict, dict]:
+async def write_application(tools: Tools, s: dict, cand: dict, kind: str, now: datetime, lessons: str = "") -> tuple[dict, dict]:
     """Trin 2-6 for én kandidat → (page, r) hvor r har tekst, cvTekst, fakta, kvalitet og noter."""
     page = await tools.page(cand["url"], kind == "uopfordret")
     if not page or len(page.get("text") or "") < 150:
@@ -747,7 +852,7 @@ async def write_application(tools: Tools, s: dict, cand: dict, kind: str, now: d
             pass
     if not facts["email"] and kind == "uopfordret":
         facts["email"] = best_email(page.get("emails") or [])
-    w = await ask(tools, write_messages(s, page, facts, about, kind))
+    w = await ask(tools, write_messages(s, page, facts, about, kind, lessons))
     letter, emne, cv = _t(w.get("ansoegning"), 6000), _s(w.get("emne"), 200), _t(w.get("cv"), 8000) if s["tilpasCv"] else ""
     issues = quality_check(letter, facts, s, page.get("text", ""), kind) if s["kvalitet"] else []
     revised = False
@@ -879,7 +984,8 @@ def _tools_for(db) -> Tools:
 
 async def find_and_write(db, uid: int, s: dict, logl: list[dict], *, antal: int, q: str = "", budget_s: float = 200,
                          tools: Tools | None = None, now: datetime | None = None, status=lambda t: None,
-                         mail_ok: bool | None = None, auto_ok: bool | None = None, files: dict | None = None) -> list[dict]:
+                         mail_ok: bool | None = None, auto_ok: bool | None = None, files: dict | None = None,
+                         meta: dict | None = None) -> list[dict]:
     """Find, læs, analysér, skriv, tjek og planlæg/send op til `antal` ansøgninger. Returnerer de nye/ændrede linjer."""
     started = time.monotonic()
     now = now or datetime.now(timezone.utc)
@@ -899,18 +1005,30 @@ async def find_and_write(db, uid: int, s: dict, logl: list[dict], *, antal: int,
             if time.monotonic() - started > budget_s * 0.3:
                 break
             srcs += await tools.search(qq)
-        return [(c, kind) for c in candidates(srcs, s, work, kind)]
+        return [(c, kind) for c in rank_candidates(candidates(srcs, s, work, kind), s)]
 
     status("Søger efter stillinger …")
+    lessons = lessons_text(work)
     queue = await gather(job_queries(s), "job")
     if s["uopfordret"]:
         queue += await gather(company_queries(s), "uopfordret")
+    if meta is not None:
+        meta["fundet"] = len(queue)
+        meta["laering"] = bool(lessons)
+    if not queue and meta is not None and time.monotonic() - started < budget_s * 0.8:
+        try:                                    # søgningen løb tør → foreslå lignende stillinger ud fra CV'et
+            j = await ask(tools, related_messages(s))
+            have = {norm(x) for x in s["stillinger"] + s["fravalg"]}
+            meta["forslag"] = [t for t in _list(j.get("titler"), 6) if norm(t) not in have][:4]
+            meta["hvorfor"] = _s(j.get("hvorfor"), 200)
+        except Exception:  # noqa: BLE001
+            pass
     for cand, kind in queue:
         if len([x for x in out if x["status"] != "sprunget"]) >= antal or time.monotonic() - started > budget_s:
             break
         status(f"Læser {cand['title'] or cand['url']} …")
         try:
-            page, r = await write_application(tools, s, cand, kind, now)
+            page, r = await write_application(tools, s, cand, kind, now, lessons)
         except LookupError as ex:
             e = entry(kind=kind, page={"url": cand["url"], "title": cand["title"]}, r={}, status="sprunget", grund=str(ex), now=now)
             out.append(e)
@@ -1034,9 +1152,48 @@ async def check_replies(db, uid: int, logl: list[dict], now: datetime) -> list[d
                 continue
             kind = classify_reply(str(m.get("subject") or ""), str(m.get("snippet") or ""))
             changed.append({**e, "status": kind, "svar": {"emne": _s(m.get("subject"), 200), "fra": frm, "at": when.isoformat(),
+                                                          "uddrag": _s(m.get("snippet"), 600),
                                                           "uid": f"{m.get('source', '')}|{m.get('uid') or m.get('id') or ''}"}})
             break
     return changed
+
+
+async def prepare_interview(tools: Tools, s: dict, e: dict) -> str:
+    """Forberedelse til samtalen (markdown). Læser virksomhedens side, hvis den kendes."""
+    about = ""
+    site = (e.get("noter") or {}).get("hjemmeside") or ""
+    if site.startswith("https://"):
+        try:
+            about = _t((await tools.about(site)).get("text"), 2500)
+        except Exception:  # noqa: BLE001
+            pass
+    txt = await tools.llm(prep_messages(s, e, about), None, False)
+    return _t(re.sub(r"^```(?:markdown)?\s*|\s*```$", "", str(txt or "").strip()), 6000)
+
+
+async def follow_through(db, uid: int, s: dict, e: dict, tools: Tools) -> dict:
+    """En virksomhed har svaret: forbered samtalen og læg et svarudkast i brugerens mail (sendes ALDRIG automatisk)."""
+    out = {**e, "fulgt": datetime.now(timezone.utc).isoformat()}
+    if e.get("status") == "samtale":
+        try:
+            out["forberedelse"] = await prepare_interview(tools, s, e)
+        except Exception as ex:  # noqa: BLE001
+            log.info("Samtaleforberedelse fejlede (bruger %s): %s", uid, ex)
+    sv = e.get("svar") or {}
+    if sv.get("fra") and db is not None:
+        try:
+            j = await ask(tools, reply_draft_messages(s, e))
+            text = _t(j.get("tekst"), 2000)
+            if len(text) > 40:
+                from app.services import email_service as E
+                uid_ = sv.get("uid") or ""
+                req = E.EmailRequest(to=[sv["fra"]], subject="" if "|" in uid_ else "Sv: " + _s(sv.get("emne"), 180), text=text,
+                                     reply_to_uid=uid_ if "|" in uid_ and not uid_.endswith("|") else "")
+                res = await E.deliver(db, uid, req, mode="draft", actor="jobagent")
+                out["svarudkast"] = res.get("url") or "kladde"
+        except Exception as ex:  # noqa: BLE001
+            log.info("Svarudkast fejlede (bruger %s): %s", uid, ex)
+    return out
 
 
 async def run_for_user(uid: int, now: datetime | None = None, budget_s: float = 40.0, *, tools: Tools | None = None) -> dict:
@@ -1104,6 +1261,19 @@ async def run_for_user(uid: int, now: datetime | None = None, budget_s: float = 
                                                "/jarvis/#job", tag=f"job-{e['id']}")
                 except Exception:  # noqa: BLE001
                     pass
+        # 2b) Følg svar til dørs: samtaleforberedelse + svarudkast i mailen (højst ét pr. hjerteslag – AI-kald koster tid)
+        merged_now = {c["id"]: c for c in changed}
+        answered = [merged_now.get(x.get("id"), x) for x in logl] + [c for c in changed if c["id"] not in {x.get("id") for x in logl}]
+        todo = [x for x in answered if x.get("status") in ("samtale", "svar", "afslag") and not x.get("fulgt")]
+        if todo and budget_s - (time.monotonic() - started) > 15:
+            try:
+                done = await follow_through(db, uid, s, todo[0], tools or _tools_for(db))
+                changed = [c for c in changed if c["id"] != done["id"]] + [done]
+                if done.get("forberedelse"):
+                    await webpush.send_to_user(db, f"Klar til samtalen hos {done.get('virksomhed') or 'virksomheden'}",
+                                               "Jeg har forberedt spørgsmål, svar og et svarudkast i din mail", "/jarvis/#job", tag=f"prep-{done['id']}")
+            except Exception as ex:  # noqa: BLE001
+                log.info("Opfølgning på svar fejlede (bruger %s): %s", uid, ex)
         # 3) Opfølgning
         if s["opfoelgning"] and auto_ok:
             today = now.astimezone(DK).date()
@@ -1142,6 +1312,16 @@ async def run_for_user(uid: int, now: datetime | None = None, budget_s: float = 
                 try:
                     await webpush.send_to_user(db, "Jobagenten har skrevet ansøgninger",
                                                ", ".join(f"{x['titel']} hos {x['virksomhed']}" for x in good)[:200], "/jarvis/#job", tag="jobagent")
+                except Exception:  # noqa: BLE001
+                    pass
+        # 5) Mandagens status (én gang om ugen, om formiddagen)
+        wk = f"{local.isocalendar()[0]}-{local.isocalendar()[1]}"
+        if local.weekday() == 0 and 8 <= local.hour < 12 and ja.get("uge") != wk:
+            ja["uge"] = wk
+            txt = week_summary(logl, now)
+            if txt:
+                try:
+                    await webpush.send_to_user(db, "Jobsøgningen", txt, "/jarvis/#job", tag="job-uge")
                 except Exception:  # noqa: BLE001
                     pass
         if u and prefs.get("jobagent") != ja:
