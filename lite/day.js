@@ -18,7 +18,9 @@ const pæn = (t) => String(t || "").replace(/\b\d{4}-\d\d-\d\d\b/g, dato);
 const naar = (n) => (n === 0 ? "i dag" : n === 1 ? "i morgen" : n > 1 ? `om ${n} dage` : n === -1 ? "i går" : `for ${-n} dage siden`);
 const kl = (t) => { const m = /^(\d{1,2})[:.](\d{2})/.exec(String(t || "")); return m ? `kl. ${+m[1]}.${m[2]}` : ""; };
 
-export const KINDS = { opgave: "Opgaver", kalender: "Kalender", mail: "Mail", besoeg: "Vagter", ejendom: "Ejendomme", faktura: "Fakturaer", regning: "Regninger", tilbud: "Tilbud", lead: "Leads", agent: "Agenter", alarm: "Kursalarmer", maal: "Mål" };
+export const KINDS = { opgave: "Opgaver", kalender: "Kalender", mail: "Mail", besoeg: "Vagter", ejendom: "Ejendomme", faktura: "Fakturaer", regning: "Regninger", tilbud: "Tilbud", lead: "Leads", agent: "Agenter", alarm: "Kursalarmer", maal: "Mål", raad: "Stabschefen" };
+
+const RAAD = new Set(["aftale_konflikt", "aftale_transport", "aftale_forbered", "mail_ubesvaret", "regning_dobbelt", "dokument_frist", "faerdighed_klar", "opgave_fejlet", "rejse_mangler", "ansoegning_mangler", "venter_svar", "uge_presset", "saldo_lav", "dokument_aendret"]);
 
 /**
  * Hele dagen. s = appens tilstand, srv = { events, mails, mailItems, approvals } fra serveren (valgfri).
@@ -75,6 +77,9 @@ export function buildDay(s, now = new Date(), srv = {}) {
     for (const x of srv.mailItems) add("mail", x.key, x.score, x.title, x.sub, x.why,
       { label: x.act === "reply" ? "Svar" : x.act === "bill" ? "Se regningen" : "Læs mailen", go: "mail", mail: x.key, do: x.act }, { rolig: x.score < 75 });
   } else for (const m of (srv.mails || []).filter((x) => x.unread)) { const k = kendt.get(String(m.from || "").toLowerCase()); if (k) add("mail", m.uid || m.subject, 83, `${k} har skrevet`, m.subject || "Uden emne", `Ulæst mail fra ${m.from}`, { label: "Læs mailen", go: "indbakke" }, { rolig: true }); }
+
+  // Stabschefen: kun det, dagen ikke allerede viser (regninger, fakturaer og opgaver står der i forvejen)
+  for (const r of (srv.raad || []).filter((x) => RAAD.has(x.kind) && x.priority !== "low").slice(0, 4)) add("raad", r.id, r.priority === "urgent" ? 89 : 66, r.title, r.advice || "", "Stabschefen", { label: "Se hvorfor", go: "stab" });
 
   for (const c of (s.settings?.customWidgets || []).filter((x) => x.kind === "lib" && x.type === "goal")) {
     const g = goalProgress(s, c.cfg || {}, now); if (g.value >= g.target || g.onTrack) continue;
