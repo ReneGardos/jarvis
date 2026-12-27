@@ -10,11 +10,16 @@ export const gaa = (side) => dispatchEvent(new CustomEvent("jarvis:go", { detail
 export const spoerg = (tekst) => dispatchEvent(new CustomEvent("jarvis:ask", { detail: tekst }));
 export const kr = (n) => (Math.round(Number(n) || 0)).toLocaleString("da-DK") + " kr";
 export const kk = (n) => { const v = Math.round(Number(n) || 0); return Math.abs(v) >= 1e6 ? `${(v / 1e6).toFixed(2).replace(".", ",")} mio` : v.toLocaleString("da-DK") + " kr"; };
-export const pct = (n) => `${String(n).replace(".", ",")} %`;
+export const pct = (n) => `${String(n).replace(".", ",").replace("-", "−")} %`;
 
 /** Kort beløb til små felter: 18.700 → "19.000 kr", 1.240.000 → "1,24 mio". */
 export const ca = (n) => { const v = Math.round((Number(n) || 0) / 1000) * 1000; return kk(v); };
 export const FLUEBEN = `<svg class="tegn" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3.2 8.6l3.1 3.1 6.5-7.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+/** Mappen til banken: lægges i Dokumenter og åbnes, så den kan rettes, printes eller gemmes som PDF. */
+export async function lavBankmappe(adresse) {
+  const p = alle().find((x) => sammeEjd(x.adresse, adresse)); if (!p) return toast("Skriv en adresse på casen først"); const [B, D] = await Promise.all([import("./ejd-bank.js"), import("./docs-ui.js")]), s = p.sager.find((x) => !x.afsluttet);
+  const d = D.saveDoc(B.bankmappe(p, { estates: state.estates || [], ctx: s ? ctxFor(p, s) : {}, navn: state.settings.profile?.navn || "" })); D.openDoc(d.id);
+}
 /** Gem den åbne købscase i listen, så den ikke forsvinder, når der kommer en ny. */
 export function husk() { const f = state.boligcases || [], n = gemCase(f, state.settings.bolig || {}); if (n !== f) { state.boligcases = n; save("boligcases"); } return n; }
 

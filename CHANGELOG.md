@@ -1,6 +1,13 @@
 # Changelog
 
 ## App v488 – Ejendomscenter: Jarvis finder den bedste plan, og alle ejendomme er samlet
+- **Skriv en adresse, så udfylder Jarvis resten:** areal, byggeår, grund, byggeret, naboernes priser og udbudspris, hvis den er til salg. Hvert tal viser sin kilde. Vælg så køb, "jeg ejer den" eller "jeg vil bygge". Feltet forstår også annoncer og spørgsmål.
+- **Hvad hvis du køber?** Skriv, hvor mange penge du har, og slå casene til og fra. Så ser du, om pengene rækker, og hvilken måned der er strammest.
+- **Sammenlign casene** side om side med risiko, egne penge og gevinst pr. måned.
+- **Mappe til banken:** casen eller byggesagen som et færdigt dokument, der kan rettes, printes og gemmes som PDF.
+- **Budget fra handlingsplanen** direkte ind i byggesagen, post for post.
+- **Din dag** på forsiden viser nu også det vigtigste fra ejendommene.
+- **Rettet:** skyderen for tilbygning stod midt på, når tallet var 0.
 - **Ejendomscenter:** friværdi, det vigtigste nu på tværs, hver ejendom fra køb til drift, pengene måned for måned det næste år og alle datoer. Findes under Mere → Byggeri og bolig, eller sig "åbn ejendomscenter".
 - **Jarvis' plan i købscasen:** finder selv den bedste vej og det højeste bud. Læg den ind med ét tryk, og fortryd, hvis du ikke er enig.
 - **Det flytter mest:** hvad hvert greb er værd i kroner.

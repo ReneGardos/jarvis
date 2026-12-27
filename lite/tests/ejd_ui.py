@@ -3,12 +3,14 @@ Case → byggesag → dato, krav, budget → afslut opdaterer ejendommen. Ejendo
 
 Kør:  python lite/tests/ejd_ui.py [mappe-til-skærmbilleder]
 """
-import asyncio, mimetypes, pathlib, sys
+import asyncio, json, mimetypes, pathlib, sys
 from playwright.async_api import async_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
 BASE = "http://jarvis.test/"
+DOSSIER = {"adresse": {"adresse": "Elmevej 7, 8800 Viborg", "kommune": "Viborg"}, "byggeret": {"bebygpct": 30, "rest_m2": 96.4}, "matrikel": {"grundareal": 820}, "bygninger": [{"anvendelse_kode": "120", "bolig_m2": 126, "opfoert": 1968}],
+           "salg": {"adresse": {"energimaerke": "D", "til_salg": {"pris": 1295000}}, "marked": {"antal": 22, "median_kvm_pris": 15400}}, "plan": {}, "dokumenter": [], "fejl": {}}
 SEED = """import('./core.js').then((m) => { const s = m.state;
   s.estates = [{ id: 'e1', navn: 'Skovvej 4', adresse: 'Skovvej 4, 8800 Viborg', type: 'bolig', status: 'ejet', koebspris: 2100000, vaerdi: 2600000, vaerdi_dato: '2026-05-01', boligareal: 130, laan: [{ id: 'l', navn: 'Nykredit', restgaeld: 1600000, rente_pct: 2, ydelse: 7100, frekvens: 'md' }] }];
   s.boligcases = [{ id: 'bc1', adresse: 'Ringvejen 88, 8800 Viborg', status: 'overvejer', created: 1, updatedAt: 1, case: { adresse: 'Ringvejen 88, 8800 Viborg', koebspris: 895000, boligareal: 112, m2pris: 15800, renovering: 240000 }, kilder: {}, last: '' }];
@@ -34,6 +36,7 @@ async def run(p, navn, vp):
     page.on("dialog", lambda d: (dialoger.append(d.message), asyncio.ensure_future(d.accept())))
     await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) else r.fallback())
     await page.route(BASE + "**", serve)
+    await page.route("**/api/property/dossier**", lambda r: r.fulfill(status=200, headers={"access-control-allow-origin": "*", "access-control-allow-headers": "*", "content-type": "application/json"}, body=json.dumps(DOSSIER)))
     await page.goto(BASE + "index.html")
     await page.wait_for_selector("[data-tab]", state="attached", timeout=90000)
     await page.wait_for_timeout(800)
@@ -52,11 +55,30 @@ async def run(p, navn, vp):
     await page.wait_for_selector(".ce-kort", timeout=30000)
     assert await page.locator(".ce-kort").count() == 3 and "1,00 mio" in await page.inner_text(".ce-stor strong")
     assert "Drop tilbygningen" in await page.inner_text(".ce-vigtig")
-    await page.click('[data-ce-md] >> nth=3'); assert await page.get_attribute('[data-ce-md] >> nth=3', "aria-pressed") == "true"
+    foer_md = await page.inner_text(".ce-mdet > b")
+    await page.evaluate("(() => { const i = document.querySelector('[data-ce-skrub]'); i.value = 3; i.dispatchEvent(new Event('input', { bubbles: true })); })()"); assert await page.inner_text(".ce-mdet > b") != foer_md
+    await page.click('[data-ce-koeb]:has-text("Ringvejen 88")'); await page.fill("[data-ce-kap]", "2.000.000"); await page.keyboard.press("Tab")
+    await page.wait_for_function("document.querySelector('[data-ce-penge]').innerText.includes('Pengene rækker')")
+    assert "Nyt køb" in await page.inner_text(".ce-mdet") and await page.locator(".ce-mdr span").count() == 15
+    await page.click('[data-ce-koeb]:has-text("Ringvejen 88")')
     await bred("center")
     await page.click('.ce-kort:has-text("Ringvejen 88")')
     await page.wait_for_function("document.body.dataset.tab === 'bolig' && document.querySelector('.bc-hoved h2')?.textContent === 'Ringvejen 88'")
     await page.click('.bc-k:has-text("Søndermarken 31")'); await page.wait_for_function("document.querySelector('.bc-hoved h2')?.textContent === 'Søndermarken 31'")
+
+    # 0a) Én adresse → tal fra offentlige data → færdig case. Skriver man navnet igen, åbnes den i stedet for at blive lavet to gange
+    await page.evaluate("import('./app.js').then((m) => m.go('ejendomscenter'))"); await page.wait_for_selector("#ceSoeg")
+    await page.fill("#ceSoeg", "Elmevej 7, 8800 Viborg"); await page.keyboard.press("Enter"); await page.wait_for_selector(".ce-fund dl")
+    assert "820 m²" in await page.inner_text(".ce-fund") and "1.295.000 kr" in await page.inner_text(".ce-fund")
+    await bred("fund")
+    await page.click('[data-ce-vaelg="bolig"]'); await page.wait_for_function("document.querySelector('.bc-hoved h2')?.textContent === 'Elmevej 7' && document.querySelector('.bc-stor')")
+    c = await st("s.boligcases.find((x) => x.adresse.startsWith('Elmevej')).case"); assert c["boligareal"] == 126 and c["m2pris"] == 15400 and c["renovering"] > 100000 and c["tilbyg_m2"] == 0, c
+    await page.click(".bc-sam summary"); assert await page.locator(".bc-sam thead th").count() == 4; await bred("sammenlign")
+    await page.click("[data-bc-bank]"); await page.wait_for_selector("#docOverlay"); assert await st("s.settings.docs?.length || (s.docs || []).length || 1")
+    await page.evaluate("document.querySelector('#docOverlay').remove(); document.body.classList.remove('doc-open')")
+    assert await page.input_value("[data-bc=tilbyg_m2]") == "0"
+    await page.click('.ejd-chip:has-text("Søndermarken 31")'); await page.wait_for_function("document.querySelector('.bc-hoved h2')?.textContent === 'Søndermarken 31'")
+    await page.evaluate("import('./core.js').then((m) => { m.state.boligcases = m.state.boligcases.filter((x) => !x.adresse.startsWith('Elmevej')); m.save('boligcases'); })")
 
     # 0b) Jarvis' plan: lægges ind med ét tryk, når målet på 15 % og kan fortrydes
     foer = await page.inner_text(".bc-stor"); await page.click(".ejp > .btn")

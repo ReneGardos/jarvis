@@ -16,7 +16,7 @@ export const maksTilbyg = (c = {}) => (c.byggeret_rest_m2 != null && c.byggeret_
 export function strategier(c0 = {}) {
   const c = ren(c0), nu = prov(c); if (!nu) return []; const m = num(c.tilbyg_m2), maks = maksTilbyg(c), reno = num(c.renovering), L = [];
   const add = (id, navn, hvad, aendring) => { const n = { ...c, ...aendring }, deal = prov(n); if (deal) L.push({ id, navn, hvad, aendring, deal, bud: maxBid(n, MAAL) }); };
-  add("nu", "Som du har skrevet", [m && `${Math.round(m)} m² til`, reno && "sat i stand"].filter(Boolean).join(", ") || "Uden byggeri", {});
+  add("nu", "Som du har skrevet", [m && `${Math.round(m)} m² til`, reno && (m ? "sat i stand" : "Sat i stand")].filter(Boolean).join(", ") || "Uden byggeri", {});
   if (m) add("uden", "Uden tilbygning", reno ? "Kun sat i stand" : "Som huset står", { tilbyg_m2: 0 });
   if (maks > m) add("fuld", "Brug hele byggeretten", `${maks} m² til`, { tilbyg_m2: maks });
   return L.sort((a, b) => b.deal.fortjeneste - a.deal.fortjeneste);
@@ -82,9 +82,17 @@ export function ejerplan(p) {
 
 // ---------------- På tværs ----------------
 const md = (iso) => String(iso).slice(0, 7), naesteMd = (m, k = 1) => { const [y, q] = m.split("-").map(Number), d = new Date(Date.UTC(y, q - 1 + k, 1)); return d.toISOString().slice(0, 7); };
+/** Pengestrømmen, hvis casen købes: egne penge ved overtagelsen, byggeriet i første halvdel, renter og drift undervejs, resten efter lånet ved salget. */
+export function koebsstroem(c0 = {}, today = iDag(), start = 2) {
+  const d = prov(ren(c0)); if (!d) return null; const i = d.input, n = Math.max(1, Math.round(i.maaneder)), byg = Math.max(1, Math.ceil(n / 2)), m0 = naesteMd(md(today), start), ud = [];
+  ud.push({ md: m0, kr: -(i.koebspris - d.laan + d.koebOmk), tekst: "Udbetaling og handel" });
+  for (let k = 0; k < n; k++) { const m = naesteMd(m0, k); if (k < byg && d.byggeri) ud.push({ md: m, kr: -d.byggeri / byg, tekst: "Byggeri" }); ud.push({ md: m, kr: -((d.laan * i.rente_pct) / 1200 + i.ejerudgift_md), tekst: "Renter og drift" }); }
+  ud.push({ md: naesteMd(m0, n), kr: d.salgspris - d.salgOmk - d.laan, tekst: "Salg, efter lånet er indfriet" }); return ud;
+}
 /** Penge ind og ud pr. måned det næste år: leje, drift, ydelser og det, byggesagerne mangler at koste. */
-export function likviditet(L = [], ctxFor = () => ({}), today = iDag(), antal = 12) {
-  const M = Array.from({ length: antal }, (_, k) => ({ md: naesteMd(md(today), k), ind: 0, drift: 0, laan: 0, byg: 0, poster: [] })), find = (m) => M.find((x) => x.md === m);
+export function likviditet(L = [], ctxFor = () => ({}), today = iDag(), { antal: a0 = 12, kapital = 0, koeb = [] } = {}) {
+  const stroem = koeb.map((x) => ({ x, s: koebsstroem(x.case, today) })).filter((q) => q.s), sidst = stroem.map((q) => q.s.at(-1).md).sort().at(-1); let antal = a0; while (sidst && antal < 24 && naesteMd(md(today), antal - 1) < sidst) antal++;
+  const M = Array.from({ length: antal }, (_, k) => ({ md: naesteMd(md(today), k), ind: 0, drift: 0, laan: 0, byg: 0, koeb: 0, salg: 0, poster: [] })), find = (m) => M.find((x) => x.md === m);
   const laeg = (m, felt, v, tekst) => { const x = find(m); if (!x || !v) return; x[felt] += v; if (tekst) x.poster.push({ tekst, kr: Math.round(v), felt }); };
   const fast = (post, felt, belob, navn, til) => {      // kendt dato og sjælden betaling lægges i sin måned; ellers fordeles den
     const n = FREQ[post.frekvens] ?? 12, v = num(belob); if (!v) return;
@@ -105,9 +113,10 @@ export function likviditet(L = [], ctxFor = () => ({}), today = iDag(), antal = 
       for (const m of mdr) laeg(m, "byg", rest / mdr.length, `Byggeri, ${p.navn}`);
     }
   }
-  let sum = 0; for (const x of M) { x.netto = Math.round(x.ind - x.drift - x.laan - x.byg); sum += x.netto; x.sum = sum; for (const k of ["ind", "drift", "laan", "byg"]) x[k] = Math.round(x[k]); }
+  for (const { x, s } of stroem) for (const q of s) laeg(q.md, q.kr < 0 ? "koeb" : "salg", Math.abs(q.kr), `${q.tekst}, ${kortNavn(x.adresse)}`);
+  let sum = Math.round(num(kapital)); for (const x of M) { x.netto = Math.round(x.ind + x.salg - x.drift - x.laan - x.byg - x.koeb); sum += x.netto; x.sum = sum; for (const k of ["ind", "drift", "laan", "byg", "koeb", "salg"]) x[k] = Math.round(x[k]); }
   const lav = M.reduce((a, x) => (x.sum < a.sum ? x : a), M[0]), tot = (k) => M.reduce((a, x) => a + x[k], 0);
-  return { mdr: M, lavest: lav && lav.sum < 0 ? { md: lav.md, kr: lav.sum } : null, slut: sum, ind: tot("ind"), ud: tot("drift") + tot("laan") + tot("byg"), byg: tot("byg"), tom: !M.some((x) => x.ind || x.drift || x.laan || x.byg) };
+  return { mdr: M, lavest: lav && lav.sum < 0 ? { md: lav.md, kr: lav.sum } : null, bund: lav ? { md: lav.md, kr: lav.sum } : null, kapital: Math.round(num(kapital)), slut: sum, ind: tot("ind") + tot("salg"), ud: tot("drift") + tot("laan") + tot("byg") + tot("koeb"), byg: tot("byg"), tom: !M.some((x) => x.ind || x.drift || x.laan || x.byg || x.koeb) };
 }
 /** Alle datoer det næste år, på tværs: { dato, dage, tekst, p, slags }. */
 export function kalender(L = [], ctxFor = () => ({}), today = iDag(), dage = 365) {
@@ -132,6 +141,17 @@ export function vigtigst(L = [], ctxFor = () => ({}), today = iDag()) {
   }
   for (const f of kalender(L, ctxFor, today, 75)) if (f.slags !== "slut") add(f.p, { tekst: f.tekst, detalje: f.dage < 0 ? `${-f.dage} dage over tiden` : f.dage === 0 ? "I dag" : `Om ${f.dage} ${f.dage === 1 ? "dag" : "dage"}`, point: f.dage < 0 ? 80 : (f.slags === "sag" ? 40 : 58) - f.dage * 0.35 + (f.slags === "vigtig" ? 12 : 0), ...f.maal, tone: f.dage < 0 ? "fare" : f.slags !== "sag" && f.dage <= 21 ? "varsel" : "info", ikon: "calendar" });
   const set = new Set(); return ud.sort((a, b) => b.point - a.point).filter((x) => { const k = `${x.p.key}|${x.tekst}`; return set.has(k) ? false : set.add(k); });
+}
+/** Cases side om side: { raekker: [{ navn, vaerdier, bedst }] }. bedst = kolonnen, der vinder rækken. */
+export function sammenlign(cases = []) {
+  const K = cases.map((x) => ({ x, r: regnCase(x.case) })).filter((q) => q.r.deal).map((q) => ({ ...q, d: q.r.deal, ris: risiko(q.x.case) })); if (K.length < 2) return null;
+  const R = (navn, f, hoej = true, enhed = "kr") => { const v = K.map(f), g = v.filter((x) => x != null), top = g.length ? (hoej ? Math.max(...g) : Math.min(...g)) : null; return { navn, enhed, vaerdier: v, bedst: new Set(g).size > 1 ? v.indexOf(top) : -1 }; };
+  return { cases: K.map((q) => q.x), raekker: [R("Gevinst", (q) => q.d.fortjeneste), R("Margin", (q) => q.d.margin, true, "%"), R("Gevinst pr. måned", (q) => Math.round(q.d.fortjeneste / q.d.input.maaneder)), R("Af egne penge", (q) => q.d.afkast_egenkapital, true, "%"), R("Egne penge", (q) => q.d.egenkapital, false), R("Risiko for tab", (q) => q.ris.tab_pct, false, "%"), { ...R("Byd højst", (q) => q.r.bud || null), bedst: -1 }, R("Under udbudspris", (q) => (q.r.bud == null ? null : Math.max(0, Math.round((1 - q.r.bud / q.d.input.koebspris) * 1000) / 10)), false, "%")] };
+}
+/** Til "Din dag": det, der ikke allerede ligger som opgave. */
+export function tilDagen(L = [], ctxFor, tasks = [], today = iDag()) {
+  const har = new Set(tasks.map((t) => String(t.title || "").toLowerCase()));
+  return vigtigst(L, ctxFor, today).filter((x) => x.point >= 48 && !har.has(`${x.p.navn}: ${x.tekst}`.toLowerCase()) && !har.has(`${kortNavn(x.p.adresse)}: ${x.tekst}`.toLowerCase())).slice(0, 4).map((x) => ({ id: `${x.p.key}:${x.tekst}`.slice(0, 120), navn: x.p.navn, tekst: x.tekst, detalje: x.detalje || "", score: x.point >= 80 ? 86 : x.point >= 60 ? 66 : 42, sent: x.tone === "fare" && x.point >= 80, key: x.p.key, side: x.side, maal: x.id, fane: x.fane }));
 }
 /** De store tal øverst. */
 export function noegletal(L = []) {

@@ -7,8 +7,9 @@ import { attachAddressSuggest } from "./addr-suggest.js";
 import { num } from "./estates.js";
 import { ARBEJDER, FASER, SERVICEMAAL, budgetStatus, dageTil, iDag, kraeverTilladelse, logfoer, normSag, plusDage, saetDato, saetKrav, sagStatus, startBudget, tidsplan, tilbudStatus, vaelgTilbud, vaerdiAf } from "./byggesag.js";
 import { adrKey, ejendomEfterSag, kortNavn, laaneluft, m2prisFor, sammeEjd } from "./ejd.js";
+import { budgetFraPlan, planTil } from "./ejd-hent.js";
 import { husFor } from "./ejd-hus.js";
-import { FLUEBEN, aktiv, aktivNoegle, alle, ctxFor, ejdLinje, gaa, gemSag, kk, kr, saetAktiv, spoerg } from "./ejd-ui.js";
+import { FLUEBEN, aktiv, aktivNoegle, alle, ctxFor, ejdLinje, gaa, gemSag, kk, kr, lavBankmappe, saetAktiv, spoerg } from "./ejd-ui.js";
 
 let aaben = null, fane = "overblik", ny = null, koerer = null, sidst = null;
 export function aabnSag(id, f = "overblik") { saetAktiv(""); aaben = id; fane = f; ny = null; }
@@ -73,7 +74,7 @@ function sagHTML(sag, p) {
       ${b.over > 0 ? `<p class="bs-adv">${kr(b.over)} over på enkelte poster. ${b.buffer_tilbage > 0 ? `Der er ${kr(b.buffer_tilbage)} tilbage til det uforudsete.` : "Pengene til det uforudsete er brugt."}</p>` : ""}
       <div class="bs-bud"><div class="h"><span>Post</span><span>Budget</span><span>Brugt</span><span></span></div>${b.linjer.map((x) => `<div class="${x.brugt > x.budget && x.brugt ? "over" : ""}"><input data-bs-b="${x.id}:tekst" value="${esc(x.tekst)}" aria-label="Post"/><input data-bs-b="${x.id}:budget" inputmode="numeric" value="${x.budget ? x.budget.toLocaleString("da-DK") : ""}" placeholder="Budget" aria-label="Budget for ${esc(x.tekst)}"/><input data-bs-b="${x.id}:brugt" inputmode="numeric" value="${x.brugt ? x.brugt.toLocaleString("da-DK") : ""}" placeholder="Brugt" aria-label="Brugt på ${esc(x.tekst)}"/><button type="button" class="es-del" data-bs-bslet="${x.id}" aria-label="Slet posten">${ic("close", 14)}</button></div>`).join("")}</div>
       ${b.mangler.length ? `<p class="muted es-small">Mangler pris: ${esc(b.mangler.join(", ").toLowerCase())}.</p>` : ""}` : `<p>Der er intet budget endnu.</p>`}
-      <div class="row"><button type="button" class="btn sub sm" data-bs-bny>${ic("plus", 15)} Tilføj post</button>${b.linjer.length ? "" : `<button type="button" class="btn sm" data-bs-bstart>Lav et første budget</button>`}</div></div>
+      <div class="row"><button type="button" class="btn sub sm" data-bs-bny>${ic("plus", 15)} Tilføj post</button>${b.linjer.length ? "" : `<button type="button" class="btn sm" data-bs-bstart>Lav et første budget</button>`}${(() => { const q = b.brugt ? null : planTil(s, p); return q?.plan?.ok ? `<button type="button" class="btn sub sm" data-bs-bplan>${ic("wrench", 15)} ${q.gemt ? "Hent fra handlingsplanen" : "Regn ud fra huset"} (${kk(q.plan.budget.total)})</button>` : ""; })()}</div></div>
     ${tilbudHTML(s)}
     ${v ? `<div class="card bs-vaerdi"><h3>Kan det betale sig?</h3><div class="bs-pen"><span><small>Koster</small><b>${kr(v.pris)}</b></span><span><small>Værd ved salg</small><b>${kr(v.vaerdi)}</b></span><span><small>Forskel</small><b class="${v.forskel < 0 ? "neg" : "pos"}">${v.forskel > 0 ? "+" : ""}${kr(v.forskel)}</b></span></div><p class="muted es-small">Overslag: ${Math.round(s.m2)} m² × ${kr(v.m2pris)} (${esc(m2.kilde)}). Du får også glæden af pladsen, og den står ikke i regnestykket.</p></div>` : ""}
     ${b.ventet && luft.ialt ? `<div class="card"><h3>Hvor kan pengene komme fra?</h3><p>Dine ejendomme kan højst belånes med ca. <b>${kr(luft.ialt)}</b> mere. ${luft.ialt >= b.ventet ? "Det dækker byggeriet." : `Der mangler ca. ${kr(b.ventet - luft.ialt)}.`}</p><ul class="bs-luft">${luft.rows.slice(0, 4).map((x) => `<li>${esc(x.navn)}<b>${kr(x.luft)}</b></li>`).join("")}</ul><p class="muted es-small">Realkreditloftet minus gælden i Mine ejendomme. Banken ser også på din økonomi og afgør det.</p></div>` : ""}`;
@@ -93,7 +94,7 @@ function sagHTML(sag, p) {
     ${spor(st)}
     <div class="seg bs-faner" role="tablist">${[["overblik", "Overblik"], ["okonomi", "Økonomi"], ["tid", "Tidsplan"], ["sag", "Sagen"]].map(([k, l]) => `<button type="button" role="tab" data-bs-fane="${k}" aria-selected="${k === fane}">${l}</button>`).join("")}</div>
     <div class="bs-krop">${{ overblik, okonomi, tid, sag: folk }[fane]}</div>
-    <div class="bs-bund"><button type="button" class="btn sub" data-bs-spoerg>${ic("chat", 17)} Spørg Jarvis om sagen</button></div>`;
+    <div class="bs-bund"><button type="button" class="btn sub" data-bs-spoerg>${ic("chat", 17)} Spørg Jarvis om sagen</button><button type="button" class="btn sub" data-bs-bank>${ic("file", 17)} Mappe til banken</button></div>`;
 }
 
 /** Afslut: vis, hvad der sker med ejendommen, og gør det først efter ja. */
@@ -165,6 +166,8 @@ export function renderByggesag(host) {
     else if ("bsTegn" in d || "bsSaet" in d) { const p = postAf(nu()); if (!p?.tegning) return hent(); if (!p.tegning.aktiv) { state.settings.cadModel = p.tegning.model; state.settings.cadProjectId = p.tegning.id; } if ("bsSaet" in d) state.settings.cadPane = "ansoeg"; save("settings"); gaa("tegning"); }
     else if ("bsBstart" in d) { fane = "okonomi"; ret((s) => logfoer({ ...s, budget: startBudget(s) }, "Første budget er lavet")); }
     else if (d.bsTvaelg) ret((s) => vaelgTilbud(s, d.bsTvaelg)); else if (d.bsTslet) ret((s) => ({ ...s, tilbud: s.tilbud.filter((x) => x.id !== d.bsTslet) }));
+    else if ("bsBplan" in d) ret((s) => { const q = planTil(s, postAf(s)); return logfoer({ ...s, budget: budgetFraPlan(q.plan) }, q.gemt ? "Budget hentet fra handlingsplanen" : "Budget regnet ud fra husets størrelse og alder"); });
+    else if ("bsBank" in d) lavBankmappe(nu().adresse);
     else if ("bsBny" in d) ret((s) => ({ ...s, budget: [...s.budget, { id: uid(), tekst: "Ny post", budget: 0, brugt: 0 }] }));
     else if (d.bsBslet) ret((s) => ({ ...s, budget: s.budget.filter((x) => x.id !== d.bsBslet) })); else if (d.bsFslet) ret((s) => ({ ...s, folk: s.folk.filter((x) => x.id !== d.bsFslet) }));
     else if ("bsOpg" in d) { const s = nu(); let n = 0; for (const f of tidsplan(s, ctxFor(postAf(s), s)).frister) { const title = `${kortNavn(s.adresse) || s.navn}: ${f.tekst}`, dag = f.slags === "vigtig" ? plusDage(f.dato, -30) : f.dato, due = dageTil(dag) < 0 ? iDag() : dag; if ((state.tasks || []).some((t) => t.title === title)) continue; (state.tasks ||= []).unshift({ id: uid(), title, due: new Date(`${due}T09:00:00`).toISOString(), priority: f.slags === "vigtig" ? 1 : 2, done: false, createdAt: Date.now() }); n++; } save("tasks"); toast(n ? `${n} lagt i Opgaver` : "De står allerede i Opgaver"); }
