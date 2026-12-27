@@ -1,6 +1,6 @@
 # Changelog
 
-## App v492 – Jobagenten tænker selv: undersøger, tilpasser CV, sender på det rigtige tidspunkt og følger op
+## App v493 – Jobagenten tænker selv: undersøger, tilpasser CV, sender på det rigtige tidspunkt og følger op
 - **Jarvis arbejder i trin for hvert job:** læser opslaget, finder krav, nøgleord, kontaktperson, frist og "løbende samtaler", læser virksomhedens egen side, skriver en personlig ansøgning og **et CV tilpasset netop det job** (samme fakta, ny vægtning).
 - **Selvkontrol:** for kort/lang, mangler virksomhedens navn eller opslagets ord, floskler, pladsholdere – og tal eller årstal, der ikke står i dit CV. Jarvis retter selv; finder den på noget, sendes ansøgningen ikke automatisk.
 - **Rigtige tidspunkter:** hverdagsmorgener (ikke helligdage), senest dagen før fristen, straks ved løbende samtaler, spredt ud. Sendes af serveren, også når appen er lukket. Ny boks *Planlagt* med Send nu og Stop.
