@@ -1,30 +1,16 @@
 # Changelog
 
-## App v483 – Forretningsmotoren 4: Jarvis følger op og retter sine egne analyser
-- **Budget mod virkelighed:** "hvordan går det i forhold til budgettet?" holder projektets budget op mod fakturaer og udgifter i Firma, måned for måned. Den måned, I er midt i, tæller ikke med i summen.
-- **Hold øje med udbud:** "hold øje med udbud om rengøring" kigger én gang om dagen, når appen er åben, og viser kun de nye. Stop det med "stop med at holde øje med udbud om rengøring".
-- **Venter på dig** viser også milepæle over tiden, forsøg uden resultat, beslutninger uden svar og nye udbud. Skriv "milepælen første kunde er nået", når den er klaret.
-- **Luk hullerne i analysen:** Jarvis finder selv de svage steder, søger kun efter dem og viser pointene før og efter. Tal fra nettet vises med citat og sættes først ind i budgettet, når du trykker.
-- **Lærer af de rigtige tal:** rammer budgettet langt ved siden af, trækker det ned i kvalitetskontrollen og står under "hvilke antagelser var forkerte".
-- **Næste skridt:** "hvad er det vigtigste i mine forretningsprojekter?" giver ét klart skridt pr. projekt og hvorfor. Uden AI.
-- **Gamle tal:** tal i budgettet, der er over et år gamle, bliver nævnt i kvalitetskontrollen.
-- **Dine data:** "hent alle mine forretningsdata" giver en fil, og "slet alle mine forretningsdata" sletter det hele efter et tryk på Udfør. Firma røres ikke.
-- Rettet: udbud viser ikke længere afgjorte udbud, og den sidste måned i "Interesse over tid" tæller hele måneden.
-
-## App v482 – Forretningsmotoren 3: udbud, valuta, interesse over tid og n8n-forløb
-- **Offentlige udbud:** "find offentlige udbud om rengøring" søger i TED, EU's officielle database, med køber og frist. Mindre danske udbud står kun på udbud.dk.
-- **Fremmed valuta:** "sæt prisen til 50 euro" regnes om med kursen fra Jarvis' kurstjeneste. Kan den ikke hentes, spørger Jarvis.
-- **Interesse over tid:** en markedsundersøgelse viser, om flere læser om emnet på Wikipedia end sidste år.
-- **n8n-forløb:** "lav et n8n-forløb, der sender en velkomstmail" giver en fil til n8n. Den er slået fra, og intet startes.
-- **Momsfri udgifter:** "40 % af de faste omkostninger er momsfri".
-- Ny kilde i Intelligence Engine: `ted` (gratis, uden nøgle).
-
-## App v481 – Forretningsmotoren 2: moms, kostpris fra Labs og tale
-- **Moms i kassen:** "regn med moms i kassen" viser, hvornår momsen skal betales. Resultatet ændres ikke, kun likviditeten.
-- **Annuitetslån:** "skift til annuitetslån" giver fast ydelse.
-- **Kostpris fra Jarvis Labs:** "kostpris med stål 25 kr/kg, indkøbte dele 300 kr, 90 minutter og salgspris 2.400 kr". Vægt og antal hentes fra styklisten. Priser, der mangler, bliver nævnt og ikke gættet.
-- **Tale:** forretningsopgaver virker nu også, når du taler. Sletning og afsendelse kræver stadig et tryk.
-- **Slettefrist:** "slet forretningsdata automatisk efter 12 måneder". Aktive projekter bliver.
+## App v481 – Projekter: Jarvis læser filerne og finder det vigtige
+- **Beløb og frister fra filerne:** læg et tilbud, en regning eller en aftale i projektet, så foreslår Jarvis prisen til budgettet og fristen som opgave. Du trykker for at tilføje, og det kan fortrydes.
+- **Kontakter:** telefonnumre og mails fra filerne samles ét sted, klar til at ringe op eller skrive til.
+- **Overblik:** ét tryk, eller "hvad er status på projektet", viser hvor projektet står, hvad der mangler, og de næste skridt. Hvert skridt kan blive til en opgave.
+- **Se filen med det samme:** PDF og billeder vises inde i projektet. Bladr mellem filerne, og zoom ved at trykke. Fra en søgning er ordet markeret.
+- **Egen rækkefølge:** træk en ting op eller ned mellem de andre. Alle i projektet ser den samme rækkefølge.
+- **Sammenlign tilbud:** vælg to til fire filer, og få pris, indhold, tid og forbehold side om side. Kan gemmes i projektet. Også med ord: "sammenlign tilbuddene i projektet".
+- **Tidslinje:** alle frister og ubetalte regninger på én linje.
+- **Opgaver til hinanden:** giv en opgave en frist og en person, også med ord: "giv opgaven ring til kommunen til Lars". Han får besked på projektsiden.
+- **Kommentarer** på filer, tegninger og opgaver, så alle i projektet kan skrive om den samme ting.
+- **Telefon:** en linje øverst hopper direkte til indhold, opgaver, budget, samtaler og noter.
 
 ## App v480 – Universer: holografiske arbejdsflader til alt – Jura, tjek og penge, Beregnere, alle områder og dine egne
 - **Universer øverst i Mere:** Hjælp og tjek og Investering er samlet i *Jura, tjek og penge*, og alle beregnere i *Beregnere*. Hvert område i Mere har også **◎ Univers**, så det kan åbnes som en arbejdsflade.
@@ -88,6 +74,32 @@
 - **Find mål, der holder / Gør den lettere:** koden finder selv de mindste standardmål, der klarer prøverne. Ingen AI og ingen gæt.
 - **Det valgte Jarvis for dig:** han bygger med det samme og viser bagefter de vigtigste valg. Tryk på et andet svar, så retter han modellen.
 - **Jarvis lærer:** skriv "husk, at …" i chatten, så følger han det altid. Han lægger mærke til materialer og dele, du retter to gange, og husker de fejl, han selv har rettet. Se og slet det hele i biblioteket. Det følger med til dine andre enheder.
+
+## Forretningsmotoren 4: Jarvis følger op og retter sine egne analyser
+- **Budget mod virkelighed:** "hvordan går det i forhold til budgettet?" holder projektets budget op mod fakturaer og udgifter i Firma, måned for måned. Den måned, I er midt i, tæller ikke med i summen.
+- **Hold øje med udbud:** "hold øje med udbud om rengøring" kigger én gang om dagen, når appen er åben, og viser kun de nye. Stop det med "stop med at holde øje med udbud om rengøring".
+- **Venter på dig** viser også milepæle over tiden, forsøg uden resultat, beslutninger uden svar og nye udbud. Skriv "milepælen første kunde er nået", når den er klaret.
+- **Luk hullerne i analysen:** Jarvis finder selv de svage steder, søger kun efter dem og viser pointene før og efter. Tal fra nettet vises med citat og sættes først ind i budgettet, når du trykker.
+- **Lærer af de rigtige tal:** rammer budgettet langt ved siden af, trækker det ned i kvalitetskontrollen og står under "hvilke antagelser var forkerte".
+- **Næste skridt:** "hvad er det vigtigste i mine forretningsprojekter?" giver ét klart skridt pr. projekt og hvorfor. Uden AI.
+- **Gamle tal:** tal i budgettet, der er over et år gamle, bliver nævnt i kvalitetskontrollen.
+- **Dine data:** "hent alle mine forretningsdata" giver en fil, og "slet alle mine forretningsdata" sletter det hele efter et tryk på Udfør. Firma røres ikke.
+- Rettet: udbud viser ikke længere afgjorte udbud, og den sidste måned i "Interesse over tid" tæller hele måneden.
+
+## Forretningsmotoren 3: udbud, valuta, interesse over tid og n8n-forløb
+- **Offentlige udbud:** "find offentlige udbud om rengøring" søger i TED, EU's officielle database, med køber og frist. Mindre danske udbud står kun på udbud.dk.
+- **Fremmed valuta:** "sæt prisen til 50 euro" regnes om med kursen fra Jarvis' kurstjeneste. Kan den ikke hentes, spørger Jarvis.
+- **Interesse over tid:** en markedsundersøgelse viser, om flere læser om emnet på Wikipedia end sidste år.
+- **n8n-forløb:** "lav et n8n-forløb, der sender en velkomstmail" giver en fil til n8n. Den er slået fra, og intet startes.
+- **Momsfri udgifter:** "40 % af de faste omkostninger er momsfri".
+- Ny kilde i Intelligence Engine: `ted` (gratis, uden nøgle).
+
+## Forretningsmotoren 2: moms, kostpris fra Labs og tale
+- **Moms i kassen:** "regn med moms i kassen" viser, hvornår momsen skal betales. Resultatet ændres ikke, kun likviditeten.
+- **Annuitetslån:** "skift til annuitetslån" giver fast ydelse.
+- **Kostpris fra Jarvis Labs:** "kostpris med stål 25 kr/kg, indkøbte dele 300 kr, 90 minutter og salgspris 2.400 kr". Vægt og antal hentes fra styklisten. Priser, der mangler, bliver nævnt og ikke gættet.
+- **Tale:** forretningsopgaver virker nu også, når du taler. Sletning og afsendelse kræver stadig et tryk.
+- **Slettefrist:** "slet forretningsdata automatisk efter 12 måneder". Aktive projekter bliver.
 
 ## App v476 – Forretningsmotoren: Jarvis som forretningsrådgiver i chatten
 - **Skriv det bare:** "find en forretning, jeg kan starte for 10.000 kr", "undersøg markedet for tagrenderens", "skal vi købe et rengøringsfirma?". Jarvis vælger selv værktøjet, og alt vises i samtalen.

@@ -58,6 +58,36 @@ async def main():
             await p.click("#pjVis"); assert await p.locator("#pvFiles.pj-kort").count() == 1; await p.evaluate("scrollTo(0,0)"); await T.billede(p, f"kort-{navn}")
             # Med ord
             await T.sig(p, "Find kontrakten i projektet Danmarksgade"); await p.wait_for_timeout(500); assert "Entreprisekontrakt" in await p.inner_text("#pjFund")
+            # Rækkefølge: træk en fil hen over en anden i samme mappe
+            await p.evaluate(aabn); await p.wait_for_selector("#pvFiles li")
+            if await p.locator("#pvFiles.pj-kort").count(): await p.click("#pjVis")
+            nr = lambda: p.evaluate("[...document.querySelectorAll('[data-mappe=a] li')].map((x) => x.dataset.traek)"); foer = await nr(); assert len(foer) == 3
+            await p.evaluate(MIDT, f"li[data-traek='{foer[2]}']"); x, y = await midt(p, f"li[data-traek='{foer[2]}']"); X, Y = await midt(p, f"li[data-traek='{foer[0]}']")
+            await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x, y - 20, steps=3); await p.mouse.move(X, Y - 15, steps=6); assert await p.locator(".pj-foer").count() == 1; await T.billede(p, f"raekke-{navn}"); await p.mouse.up()
+            assert await nr() == [foer[2], foer[0], foer[1]]; await p.click(".pj-fort button"); assert await nr() == foer
+            # Jarvis finder beløb og frist i en ny fil; kontakten kan ringes op
+            await p.set_input_files("#pvFile", [{"name": "Tilbud på vinduer.txt", "mimeType": "text/plain", "buffer": "Samlet pris inkl. moms 46.500 kr.\nTilbuddet er gyldigt til 15. januar 2031.\nTlf. 20 30 40 50".encode()}])
+            await p.wait_for_selector(".pj-fundet"); assert "46.500 kr." in await p.inner_text(".pj-fundet") and "15. januar 2031" in await p.inner_text(".pj-fundet"); await p.evaluate(MIDT, ".pj-fundet"); await T.billede(p, f"fundet-{navn}")
+            await p.click("#pjFundAlle"); assert "71.500" in await p.inner_text("#pjBudget") and "Svar på: Tilbud på vinduer" in await p.inner_text("#pjTodo") and await p.locator(".pj-fundet").count() == 0
+            assert await p.get_attribute("#pjKon a", "href") == "tel:+4520304050"
+            # Overblik: AI-svaret vises, og et næste skridt bliver til en opgave
+            await p.evaluate("import('./projekt-ui.js').then((m) => m.proevGenerate(async (m2) => { globalThis.sendt = m2[1].content; return JSON.stringify({ status: 'Tilbuddene er hentet.', mangler: ['Byggetilladelse <img src=x onerror=alert(1)>'], naeste: ['Ring til kommunen'] }); }))")
+            await p.click("#pjOb"); await p.wait_for_selector("[data-obopg]"); assert "46.500" in await p.evaluate("sendt") and await p.locator("#pjOverblik img").count() == 0; await p.evaluate("scrollTo(0,0)"); await T.billede(p, f"overblik-{navn}")
+            await p.click("[data-obopg]"); assert "Ring til kommunen" in await p.inner_text("#pjTodo") and await p.locator("[data-obopg]").count() == 0
+            # Fremviser: bladr mellem filerne i mappen, og gå til det fundne ord
+            await p.click("[data-mappe=a] [data-aabn^=fil]"); await p.wait_for_selector(".pd-blad"); t0 = await p.inner_text("#pjDlg h2"); await p.click("[data-blad='1']"); await p.wait_for_timeout(200); assert await p.inner_text("#pjDlg h2") != t0; await p.click("#pjDlg [data-luk]")
+            await p.fill("#pjQ", "stillads"); await p.click("#pjFund [data-fund=ting]"); assert await p.inner_text(".pd-tekst mark") == "stillads"; await T.billede(p, f"fremviser-{navn}"); await p.click("#pjDlg [data-luk]")
+            # Tidslinjen viser opgaverne; et tryk åbner opgaven, og fristen kan flyttes
+            await p.fill("#pjQ", ""); await p.wait_for_selector("#pjTid [data-tid]"); assert await p.locator("#pjTid [data-tid]").count() == 2 and "over" in await p.inner_text("#pjTid .sent")
+            await p.evaluate(MIDT, "#pjTid"); await T.billede(p, f"tid-{navn}"); await p.click("#pjTid [data-tid='opgave:t1']"); await p.fill("#opD", "2031-02-01"); await p.fill(".pd-kf textarea", "Husk mål <b>x</b>"); await p.press(".pd-kf textarea", "Enter"); await p.wait_for_selector(".pd-kl li"); assert await p.locator(".pd-kl b").count() == 0
+            await T.billede(p, f"opgave-{navn}"); await p.click("#opF [type=submit]"); await p.wait_for_function("!document.querySelector('#pjTid .sent')"); assert (await T.hent(p, "s.tasks.find((t) => t.id === 't1').due"))[:10] == "2031-02-01"
+            # Fjern en opgave, og fortryd
+            await p.click("[data-opgmenu=t1]"); await p.click("#opX"); assert not await T.hent(p, "s.tasks.some((t) => t.id === 't1')"); await p.click(".pj-fort button"); assert await T.hent(p, "s.tasks.some((t) => t.id === 't1')")
+            # Sammenlign to tilbud, og gem svaret i projektet
+            await p.evaluate("import('./projekt-ui.js').then((m) => m.proevGenerate(async (x) => { globalThis.sendt = x[1].content; return JSON.stringify({ raekker: [{ emne: 'Stillads', v: ['Er med', 'Står der ikke'] }], forskel: 'Kun det ene har stillads med.', spoerg: ['Er moms med?'] }); }))")
+            await p.evaluate("import('./core.js').then((c) => { c.state.knowledge.find((k) => k.id === 'k1').text = 'Samlet pris 88.000 kr. inkl. moms og stillads'; c.save('knowledge'); })"); await p.evaluate(aabn); await p.click("[data-sammentilbud]"); await p.wait_for_selector(".pd-sam td"); x = await p.inner_text(".pd-sam"); assert "88.000 kr." in x and "46.500 kr." in x and "Er med" in x; await T.billede(p, f"sammenlign-{navn}")
+            n = await p.locator("#pvFiles li").count(); await p.click("#pdGemS"); await p.wait_for_function(f"document.querySelectorAll('#pvFiles li').length === {n + 1}")
+            if navn == "telefon": await p.evaluate("scrollTo(0,0)"); await p.click("[data-hop=pjBudget]"); await p.wait_for_timeout(900); y = (await p.locator("#pjBudget").bounding_box())["y"]; assert 60 < y < 500, y; await T.billede(p, "hop")
             assert not p.fejl, p.fejl; assert await p.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"); await p.context.close()
         await b.close()
     print("OK: træk, slip, fortryd, find og oprydning i projekter")
