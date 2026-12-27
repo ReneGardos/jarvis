@@ -152,3 +152,9 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 - `lab-stress.js`: `stresstest(model)` regner hver beregning igen med skjulte prøver og finder, hvor mange gange lasten kan vokse. `dimensioner(model, { let, kontrol })` finder de mindste standardmål, der består; en ændring, som giver løse dele eller nye sammenstød, bruges ikke.
 - `lab-laering.js`: `state.labLaert` (synkroniseres). Regler kommer kun fra brugerens egne ord, vaner bruges først efter to ens rettelser, og erfaringer gælder kun den samme slags ting. `huskTekst` lægges i plan, byg og ret.
 - `viden.spoerg`: valg, Jarvis traf for brugeren. Han venter ikke på svar.
+
+## Udstødning til to rækker (v482)
+`raekker: 2` i skabelonen `udstoedning` (`toRaekker` i `lab-roer.js`). Portene sidder langs x og vender ud til siderne; det forreste rør ligger nederst i samleren. Afstanden mellem rækkerne (`bred`) er et skøn og skal måles. Trykfaldet før Y-stykket regnes med hele gasmængden i én side og er derfor lidt for højt.
+
+## Huller i beregningerne (v482)
+`hulSvaek` i `lab-ingenioer.js` finder det snit, hvor der er boret mest væk, og regner modstanden der, som om hullet sad, hvor delen er hårdest belastet. Gælder `kasse` og `plade` uden godstykkelse. Nedbøjningen regnes med hele tværsnittet. Spidsspændingen ved hulkanten er ikke med; den ses i 3D-styrke.
