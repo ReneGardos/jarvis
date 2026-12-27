@@ -457,6 +457,7 @@ export function looksLikeEdit(text, m) {
   const names = [...new Set((m.labels || []).map((l) => String(l.text || "").toLowerCase()).filter((n) => n.length > 2))];
   if (SKUR_RE.test(t) && names.some((n) => t.includes(n))) return true;   // "depotet er et skur", "stue/alrum er ikke en del af huset"
   if (lignerVaeg(t, names)) return true;
+  if (/(?:gå|tænk)\s+(?:hele\s+)?(?:planen|plantegningen|tegningen)\s+igennem|skæve mål|^løsn .*(?:lås|binding)|^(?:hold|lås|løsn|fordel|stil|hvor langt|hvad er afstanden)\b.*(?:væg|vindue|dør|sofa|seng|bord|skab|møbl|skel)/.test(t)) return true;
   const thing = /tagetage|tagvindue|ovenlys|kvist|1½|karnap|hjørnet mod|buet|del af huset|del af boligen|gulv|klinker|fliser|parket|sildeben|planker|vægfarve|dansk design|nordisk|japandi|trold ?t[eæ]?[kg]t?|lameller|loftet|sommerhusstil|rumdeler|indret|grunden|skel|udhus|skur|garage|carport|anneks|spejlvend|væg|vindue|dør|taget|tagtype|sadeltag|valmtag|fladt tag|etage|udestue|tilbygning|terrasse|indkørsel|trappe|møbl|sofa|seng|skab|reol|kommode|skuffem|køkkenrække|køkkenø|vinkelkøkken|vaskem|brændeovn|pejseovn|højbed|plantekasse|natbord|tv-møbel|tv-bord|bænk|skænk|spisebord|skrivebord|badekar|bruser|bredere|smallere|større|mindre|rummet|på tegningen|i tegningen/i.test(t) || names.some((n) => t.includes(n) || t.includes(n.replace(/e$/, "")));
   return verb && thing;
 }
@@ -472,6 +473,8 @@ export async function editWithAI(generate, m, text) {
   try { const v = vaegOps(text, { rum: namedRooms(m).map((r) => r.navn) }); if (v.length) { const o = applyOps(m, v); return { m: o.m, changed: o.changed, tekst: [...o.gjort.map((t) => "✓ " + t), ...o.fejl.map((t) => "⚠️ " + t)].join("\n") }; } } catch (e) { console.warn("vægtype", e); }
   // "sæt et skab på 120 cm med 3 låger ind i entréen" – komponenter med valgbare mål
   try { const S = await import("./skraa-ord.js"), r = S.skraaFraTekst(text, m); if (r) return r; } catch (e) { console.warn("skrå:", e); }
+  // "sæt vinduet i stuen 90 cm fra væggen mod øst", "hvor langt er der fra sofaen til væggen mod syd", "gå planen igennem"
+  try { const A = await import("./afstand-ord.js"), r = A.udfoerAfstand(text, m); if (r?.gennem) { const g = (await import("./plantaenk.js")).gennemgaa(m); return g.trin.length ? { m: g.m, changed: true, tekst: g.trin.map((t) => "✓ " + t.tekst).join("\n") } : { m, changed: false, tekst: "Jeg har gået planen igennem og fandt ingen skæve mål." }; } if (r) return { m: r.m, changed: r.changed, tekst: r.tekst }; } catch (e) { console.warn("afstand:", e); }
   // "Indret hele huset i eg", "lav stuen om til U-sofa i petrol", "lav et soveværelse på 12 m² mod nordvest"
   try { const O = await import("./omraade-ord.js"), r = O.udfoerOmraade(text, m); if (r) return { m, ...r }; } catch (e) { console.warn("område:", e); }
   try { const K = await import("./komponent-ord.js"), r = K.udfoerKomponent(text, m); if (r) return r; } catch (e) { console.warn("komponent:", e); }
