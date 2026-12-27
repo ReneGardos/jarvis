@@ -1,7 +1,12 @@
 # Changelog
 
-## App v485 – Stabschefen (JARVIS 4.0)
+## App v487 – Stabschefen (JARVIS 4.0)
 - **Lige nu:** ét bedste næste skridt med grunden, der passer til tiden før næste aftale. Skriv "jeg har 20 minutter". Start måler tiden, og næste gang ved Jarvis, hvor lang tid sådan en opgave tager. Om aftenen siger han, at det kan vente, når det kan det.
+- **Går ugen ikke op, kommer løsningen med:** Jarvis finder det mindste, der skal flyttes, for at den gør, og du flytter det med ét tryk. Det mindst vigtige først, og kun til en dag med plads.
+- **Luk dagen:** se, hvad du klarede, og giv resten en dag, hvor der er plads. Skriv "luk dagen".
+- **Overblikket følger selv med:** uret på den opgave, du er i gang med, agenternes trin og det næste skridt opdateres, mens siden er åben. Agenternes svar kan læses direkte.
+- **Køretid:** skriv under Regler, hvor du kører fra, så regner planen med den rigtige tid til dine aftaler.
+- **Din bedste tid:** når nok opgaver er målt, lægges de lange dér, hvor du plejer at få dem lavet.
 - **Samlede sager:** en ubetalt faktura, en ubesvaret mail og et møde med samme kunde står sammen, og "Løs det samlet" giver ét udkast.
 - **Går ugen op?** Jarvis holder arbejdet med frist op mod den ledige tid i to uger og siger til, før det brænder på.
 - **Pengene fremad:** saldoen dag for dag i 60 dage og det laveste punkt. "Har jeg råd til 5.000 kr den 15/1?" Fra banken eller en saldo, du selv skriver.
@@ -21,6 +26,23 @@
 - **Færdigheder:** beskriv noget, du gør igen og igen. Jarvis laver trinene, du prøver den, og først derefter kan den slås til. Den må kun bruge de værktøjer, der står på dens liste.
 - **Regler:** vælg, hvor meget Jarvis må selv, og hvornår han skal vente med beskeder. Sletning kræver altid dit ja, og Jarvis kan hverken betale eller røre sikkerheden.
 - **I chatten uden ventetid på AI:** "organisér min dag", "hvad har jeg glemt", "hvem mangler jeg at svare", "gennemgå min økonomi", "hvad skal jeg nå denne uge".
+
+## App v486 – Navigatoren: tilbage, frem og "Gå til" i Jarvis Labs og alle universer
+- **Tilbage og frem:** pile øverst går den vej, du selv kom: projekt, side, del, beregner og univers. Telefonens egen tilbage-knap og strøg fra kanten gør det samme.
+- **Du lander, hvor du slap:** den valgte del, kameraet i 3D og hvor langt du havde rullet, huskes.
+- **Gå til:** tryk på projektets navn eller søgeknappen (Ctrl + K), og hop til en side, en del, et projekt eller et andet univers.
+- **Toppen bliver stående,** når du ruller, med vejen hertil på computeren: Jarvis › Jarvis Labs › Gearkasse › 3D-model › Bagdæksel.
+- **Når du laver en del:** Forrige og Næste del og "Alle dele" i delens panel. Nederst på projektets sider står det forrige og næste skridt, fra 3D-model til filer.
+- **Universer:** tilbage lukker et beregnervindue, før det forlader universet. Jarvis Labs ligger i rækken af universer.
+- Går du fra Labs til fx Tegning, er der en knap tilbage til projektet.
+- **Tastatur:** Alt + pil er tilbage og frem. Shift + pil skifter univers (før Alt + pil).
+- **Rettet:** kommandolinjen i universerne rullede med op og var for smal på computeren. En løs firkant nederst i Labs er væk.
+
+## App v485 – Forretning: Økonomi live og projektets cockpit
+- **Økonomi live** i universet Forretning viser budgettet for det aktive projekt: break-even, kapitalbehov, kassen efter 3 år, LTV/CAC og en kurve over kassen måned for måned.
+- Træk i skyderne for pris, nye kunder, kunder der stopper, pris for at få en kunde og løn, så regnes det hele om med det samme med forretningsmotorens egen regnekerne.
+- **Gem i projektet** sender ændringen som "Hvad hvis …" til forretningsmotoren, så den kommer med i projektets budget. **Krigsrum om økonomien** er ét tryk væk.
+- **Projektets cockpit:** tryk på et projekt, så åbner et vindue med de ni trin (klar, næste og resten), point fra kvalitetskontrollen, hullerne Jarvis har fundet med en "Luk hullet"-knap ved hvert, og beslutninger der venter. Derudover genveje til chatten, budget og krigsrum.
 
 ## App v484 – Fra adresse: Jarvis finder det hele, og din tegning lægges på det rigtige hus
 - **Din plan passer på huset:** Jarvis prøver alle fire retninger og sammenligner med husets form og kanterne på fotoet. Du ser planen oven på taget, kan flytte og dreje den og trykker "Det passer".

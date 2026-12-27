@@ -15,6 +15,12 @@ from app.db.session import SessionLocal  # noqa: E402
 from app.db.tenant import system_session  # noqa: E402
 
 U = "/api/personal"
+
+
+def P_TZ():  # noqa: N802
+    from app.personal import service
+    return service.tz()
+
 BOX: dict = {}
 
 
@@ -421,4 +427,53 @@ def test_afford_needs_a_balance_and_is_never_shared(users):
             await c.put(f"{U}/settings", json={"balance": 1000}, headers=a)
             o = (await c.post(f"{U}/refresh?force=true", headers=a)).json()
             assert any(r["kind"] == "saldo_lav" for r in o["recommendations"])
+    run(scenario())
+
+
+# ------------------------------------------------------------------ luk dagen, løsning på en presset uge og køretid
+def test_close_and_fix_and_answers_belong_to_the_user(users):
+    _, a, b = users
+
+    async def scenario():
+        async with client() as c:
+            today = datetime.now(timezone.utc).astimezone(P_TZ()).date().isoformat()
+            await put(c, a, "tasks", [{"id": "x", "title": "Regnskab", "due": today, "minutter": 900, "priority": 3}, {"id": "k", "title": "Klaret", "done": True, "doneAt": datetime.now(timezone.utc).timestamp() * 1000, "brugt": 30}])
+            r = (await c.get(f"{U}/close", headers=a)).json()
+            assert [x["id"] for x in r["done"]] == ["k"] and r["minutes"] == 30 and r["left"][0]["id"] == "x" and r["left"][0]["to"] > today
+            assert (await c.get(f"{U}/close", headers=b)).json()["done"] == []
+            o = (await c.post(f"{U}/refresh?force=true", headers=a)).json()
+            assert o["now"]["short"] and [m["id"] for m in o["now"]["fix"]["moves"]] == ["x"] and any(x["kind"] == "uge_presset" for x in o["recommendations"])
+            t = (await c.get("/api/sync/tasks", headers=a)).json()["data"]
+            assert next(x for x in t if x["id"] == "x")["due"] == today                                              # et forslag flytter ikke noget
+    run(scenario())
+
+
+def test_travel_needs_the_users_own_address_and_looks_up_each_place_once(users, monkeypatch):
+    _, a, b = users
+    from app.services import property as geo
+    asked = []
+
+    async def geocode(q):
+        asked.append(q)
+        if "findes ikke" in q:
+            raise LookupError(q)
+        return {"lat": 55.40, "lon": 10.40, "adresse": q} if "Odense" in q else {"lat": 55.68, "lon": 12.57, "adresse": q}
+    monkeypatch.setattr(geo, "geocode", geocode)
+
+    async def scenario():
+        async with client() as c:
+            soon = datetime.now(timezone.utc) + timedelta(hours=3)
+            BOX["events"] = [{"id": "m", "source": "g1", "title": "Møde", "location": "Vestergade 1, København", "start": soon.isoformat(), "end": (soon + timedelta(hours=1)).isoformat()}]
+            assert (await c.get(f"{U}/now", headers=a)).json()["window"] in (149, 150) and asked == []               # uden adresse slås intet op
+            assert (await c.put(f"{U}/settings", json={"base": "findes ikke"}, headers=a)).status_code == 400
+            r = await c.put(f"{U}/settings", json={"base": "Algade 1, Odense"}, headers=a)
+            assert r.json()["base"] == "Algade 1, Odense"
+            asked.clear()
+            w = (await c.get(f"{U}/now", headers=a)).json()["window"]
+            assert w < 90 and asked == ["Vestergade 1, København"]
+            await c.get(f"{U}/now", headers=a)
+            await c.get(f"{U}/now", headers=b)
+            assert len(asked) == 1 and (await c.get(f"{U}/overview", headers=b)).json()["base"] == ""
+            assert (await c.put(f"{U}/settings", json={"base": ""}, headers=a)).json()["base"] == ""
+            assert (await c.get(f"{U}/now", headers=a)).json()["window"] in (149, 150)
     run(scenario())

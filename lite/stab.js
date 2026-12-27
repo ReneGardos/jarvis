@@ -1,7 +1,7 @@
 // Stabschefen: teksterne, kortene og de sætninger, han forstår uden AI. Rene funktioner. Siden og knapperne ligger i stab-ui.js.
 // Alt indhold kommer fra serveren (/api/personal), hvor hver ting har kilde, sikkerhed og begrundelse.
 import { esc } from "./core.js";
-import { delOp, saldoHtml, sagHtml, venterHtml, vilNu } from "./stab-nu.js";
+import { arbejdeHtml, delOp, saldoHtml, sagHtml, venterHtml, vilNu } from "./stab-nu.js";
 
 const PRI = { urgent: ["Haster", "hot"], important: ["Vigtigt", "warm"], low: ["Når der er tid", "cool"] };
 export const NATUR = { inferred: "Jarvis har sluttet sig til det", prediction: "Forudsigelse" };
@@ -44,7 +44,7 @@ export function vilStab(text) {
   if (m && !/^hvad ved du om/.test(t)) return { tool: "stab_slaaop", q: m[1].trim() };
   return null;
 }
-export const SIG = { stab_nu: "Lige nu:", stab_raad: "Jeg regner på de regninger og den saldo, jeg kender.", stab_venter: "Du venter på:", stab_plan: "Jeg ser, hvor der er plads i kalenderen.", stab_indkoeb: "Indkøbslisten:", stab_overblik: "Jeg gennemgår mail, kalender, regninger, firma og agenterne.", stab_oekonomi: "Jeg regner på det, der er registreret.", stab_rapport: "Her er rapporten.",
+export const SIG = { stab_luk: "Dagen i dag:", stab_nu: "Lige nu:", stab_raad: "Jeg regner på de regninger og den saldo, jeg kender.", stab_venter: "Du venter på:", stab_plan: "Jeg ser, hvor der er plads i kalenderen.", stab_indkoeb: "Indkøbslisten:", stab_overblik: "Jeg gennemgår mail, kalender, regninger, firma og agenterne.", stab_oekonomi: "Jeg regner på det, der er registreret.", stab_rapport: "Her er rapporten.",
   stab_slaaop: "Jeg finder det, der hænger sammen.", stab_laer: "Jeg gør det til en færdighed, du kan prøve af." };
 
 // ---------------- Anbefalinger ----------------
@@ -68,19 +68,16 @@ export function anbefalingerHtml(list, { kun = "", max = 30 } = {}) {
   if (!xs.length) return `<p class="st-tom">${kun === "mail" ? "Jeg kan ikke finde nogen, der venter på svar fra dig." : "Der er ikke noget, du skal tage stilling til."}</p>`;
   return `<div class="st-l">${xs.slice(0, max).map((r, i) => anbefalingHtml(r, { aaben: i === 0 })).join("")}</div>${xs.length > max ? `<p class="st-n">Og ${xs.length - max} til på siden Stabschef.</p>` : ""}`;
 }
-const JOBSTATUS = { queued: "I kø", running: "Arbejder", reviewing: "Kontrollerer", retrying: "Prøver igen", waiting_steps: "Arbejder", waiting_approval: "Venter på dit ja", paused: "På pause" };
 export const mangler = (m) => (m?.length ? `<p class="st-n">Ikke med lige nu: ${esc(m.join(" og "))}. <button type="button" class="st-link" data-stab="aabn" data-go="forbindelser">Se forbindelser</button></p>` : "");
 /** hjem = appens egen samling (det, du venter på). */
 export function overblikHtml(o, hjem = []) {
-  const arb = o.working || [], klar = o.done || [];
   const klarbar = (o.recommendations || []).filter((r) => r.action?.type === "job").slice(0, 8);
   const { sager, loese } = delOp(o);
   return `<div class="st" data-stab-side><div id="stNu"></div>
     ${(o.recommendations || []).length > 1 ? `<h3>Kræver dig</h3><p class="st-alt"><button class="btn sub sm" type="button" data-stab="en">Tag dem én ad gangen</button>${klarbar.length > 1 ? `<button class="btn sub sm" type="button" data-stab="alt" data-ids="${klarbar.map((r) => +r.id).join(",")}">Gør ${klarbar.length} klar på én gang</button><small>Udkast og undersøgelser. Der bliver ikke sendt noget.</small>` : ""}</p>` : ""}${sager.map((c) => sagHtml(c, anbefalingHtml)).join("")}<section>${sager.length && !loese.length ? "" : `${sager.length ? "<h3>Resten</h3>" : ""}${anbefalingerHtml(loese)}`}${mangler(o.missing)}${o.snoozed ? `<p class="st-n">${flere(o.snoozed, "ting er", "ting er")} lagt til senere.</p>` : ""}</section>
     <div class="st" data-hjem="venter">${venterHtml(hjem)}</div>
     <section><h3>Et større mål</h3><p class="st-n">Skriv, hvad du vil opnå. Jarvis deler det op i trin og går i gang.</p><form id="stMaal" class="st-soeg"><input name="maal" maxlength="2000" aria-label="Et større mål" placeholder="Hvad vil du gerne opnå?"/><button class="btn sm" type="submit">Gå i gang</button></form></section>
-    ${arb.length ? `<section><h3>Jarvis arbejder på</h3><ul class="st-j">${arb.map((j) => `<li><button type="button" data-stab="aabn" data-go="${j.status === "waiting_approval" ? "agents" : "live"}"><b>${esc(j.goal)}</b><small>${JOBSTATUS[j.status] || esc(j.status)}${j.steps ? `. ${+j.steps_done} af ${+j.steps} trin` : ""}</small>${j.steps ? `<progress max="${+j.steps}" value="${+j.steps_done}"></progress>` : ""}</button></li>`).join("")}</ul></section>` : ""}
-    ${klar.length ? `<section><h3>Klaret det seneste døgn</h3><ul class="st-j">${klar.map((j) => `<li><button type="button" data-stab="aabn" data-go="live"><b>${esc(j.goal)}</b><small>${tid(j.finished_at)}</small></button></li>`).join("")}</ul></section>` : ""}</div>`;
+    <div id="stArb">${arbejdeHtml(o)}</div></div>`;
 }
 /** Teksten til samtalen (og det, der læses op). */
 export function overblikTekst(o, kun = "") {
@@ -163,7 +160,8 @@ export function reglerHtml(o) {
   const q = o.quiet || {};
   return `<div class="st"><fieldset><legend>Hvor meget må Jarvis selv</legend>${o.levels.map((l) => `<label class="st-lv"><input type="radio" name="stLv" value="${+l.id}"${l.id === o.level ? " checked" : ""}/><span><b>${esc(l.navn)}</b><small>${esc(l.tekst)}</small></span></label>`).join("")}</fieldset>
     <h3>Det her ligger fast</h3><ul class="st-e">${o.fixed.map((f) => `<li><b>${esc(f.navn)}</b><small>${esc(f.tekst)}</small></li>`).join("")}</ul>
-    ${o.hours ? `<fieldset><legend>Din dag</legend><div class="st-tid"><label>Fra<input type="time" id="stDagFra" value="${esc(o.hours.from)}"/></label><label>Til<input type="time" id="stDagTil" value="${esc(o.hours.to)}"/></label></div><label class="st-check"><input type="checkbox" id="stWe"${o.hours.weekend ? " checked" : ""}/> Læg også opgaver i weekenden</label></fieldset>` : ""}
+    ${o.hours ? `<fieldset><legend>Din dag</legend><div class="st-tid"><label>Fra<input type="time" id="stDagFra" value="${esc(o.hours.from)}"/></label><label>Til<input type="time" id="stDagTil" value="${esc(o.hours.to)}"/></label></div><label class="st-check"><input type="checkbox" id="stWe"${o.hours.weekend ? " checked" : ""}/> Læg også opgaver i weekenden</label></fieldset>
+    <fieldset><legend>Køretid</legend><form id="stBase" class="st-soeg"><input name="base" maxlength="160" autocomplete="street-address" aria-label="Hvor kører du fra?" placeholder="Vej, nummer og by" value="${esc(o.base || "")}"/><button class="btn sm" type="submit">Gem</button></form><p class="st-n">Skriv, hvor du kører fra, så regner planen med den rigtige tid til dine aftaler. Så bliver adresserne fra din kalender slået op hos en korttjeneste. Lad feltet stå tomt for at slå det fra. Uden adresse regnes med en halv time.</p></fieldset>` : ""}
     <h3>Det, Jarvis har lært</h3><p class="st-n">${o.hidden?.length ? `${flere(o.hidden.length, "slags anbefaling er", "slags anbefalinger er")} skjult, fordi du har sagt nej tak igen og igen.` : "Siger du nej tak til den samme slags mange gange, kommer den længere ned. Det, der haster, bliver ikke skjult."}</p><button class="btn sub sm" type="button" data-stab="glem">Glem mine svar, og begynd forfra</button>
     <fieldset><legend>Stilletid</legend><label class="st-check"><input type="checkbox" id="stQ"${q.on ? " checked" : ""}/> Vent med beskeder om natten</label>
       <div class="st-tid"><label>Fra<input type="time" id="stFra" value="${esc(q.from)}"/></label><label>Til<input type="time" id="stTil" value="${esc(q.to)}"/></label></div>

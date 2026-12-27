@@ -31,6 +31,16 @@ En sag har en fast nøgle og et aftryk af situationen. Uændret aftryk betyder i
 
 `focus.py` vælger én ting ud fra frist, vigtighed, om nogen venter, penge og tiden til næste aftale. Uden for arbejdstiden vises kun det, der ikke kan vente. `cases.py` samler fund om samme kunde, lead eller ansøgning, men kun over sikre forbindelser. Et navn i en tekst er et gæt og samler ikke.
 
+## Når ugen ikke går op, og når dagen slutter
+
+`planner.rebalance` prøver flytninger af, det mindst vigtige først, og regner kapaciteten igennem efter hver. Kun en flytning, der hjælper, foreslås. Intet flyttes uden et tryk. `planner.closing` finder en dag med plads til det, der ikke blev nået.
+
+`planner.peak_of` finder de tre timer, hvor de lange opgaver plejer at blive lavet. Det kræver mindst otte målte, og at halvdelen ligger der. Ellers foretrækkes formiddagen.
+
+## Køretid
+
+Slået fra, til brugeren skriver, hvor han kører fra. Først da slås adresser fra kalenderen op hos den korttjeneste, Jarvis i forvejen bruger (`property.geocode`). Hvert sted slås op én gang, højst fire pr. gang. Tiden er et skøn fra luftlinjen (`places.py`), ikke en rute med trafik.
+
 ## Den lærer af svarene (`learning.py`)
 
 Tre gange nej tak til samme slags, og mindst tre gange så mange nej som ja, flytter den ned. Seks nej uden et eneste ja skjuler den. Det, der haster, bliver aldrig skjult, og det gør pligter med penge eller frister heller ikke. Kun rækkefølgen kan læres, aldrig rettigheder. "Glem mine svar" under Regler begynder forfra.

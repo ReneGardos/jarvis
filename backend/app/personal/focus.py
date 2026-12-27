@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from app.personal import planner as PL
-from app.personal.insights import ONLINE, _timed
+from app.personal.insights import _timed
 
 MAX_WINDOW = 240
 CALM_BELOW = 45                                # uden for arbejdstiden skal det mindst være så vigtigt
@@ -22,14 +22,13 @@ def hm(n: int) -> str:
     return " ".join(x for x in (f"{h} t" if h else "", f"{m} min" if m or not h else "") if x)
 
 
-def window(events, now: datetime, tz) -> tuple[int, dict | None, dict | None]:
+def window(events, now: datetime, tz, hours: dict | None = None) -> tuple[int, dict | None, dict | None]:
     """→ (minutter til næste aftale, næste aftale, den aftale, der er i gang)."""
     timed = _timed(events, tz)
     on = next((x for s, e, x in timed if s <= now < e), None)
     for s, e, x in timed:
         if s > now:
-            place = str(x.get("location") or "")
-            go = s - timedelta(minutes=PL.TRAVEL) if place and not ONLINE.search(place) else s
+            go = s - timedelta(minutes=PL.travel_of(str(x.get("location") or ""), hours))
             left = max(0, int((go - now).total_seconds() // 60))
             return min(left, MAX_WINDOW), ({"title": str(x.get("title") or "Aftale")[:120], "start": s.astimezone(tz).isoformat(), "travel": go != s} if left <= MAX_WINDOW else None), on
     return MAX_WINDOW, None, on
@@ -66,7 +65,7 @@ def _rec(r: dict) -> dict:
 def best(tasks: list[dict], recs: list[dict], events, now: datetime, tz, *, minutes: int | None = None, hours: dict | None = None) -> dict:
     """→ {window, until, on, calm, best, others, text}"""
     h, local = {**PL.DEFAULT, **(hours or {})}, now.astimezone(tz)
-    free, until, on = window(events, now, tz)
+    free, until, on = window(events, now, tz, h)
     room = min(minutes, MAX_WINDOW) if minutes else free
     cands = [_task(t) for t in PL.open_tasks(tasks, _timed(events, tz), now, tz)[0]] + [_rec(r) for r in recs if r["kind"] not in SKIP]
     out = []

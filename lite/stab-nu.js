@@ -31,6 +31,8 @@ export function vilNu(t, raw) {
   let m = /^jeg har (?:kun |lige )?(?:(\d{1,3}) ?(min(?:utter)?|timer?)|(et kvarter|en halv time|tre kvarter|en time|halvanden time|to timer))(?: (?:nu|fri|ledig|til overs|til rådighed))?(?:,? hvad (?:kan|skal) jeg (?:nå|lave|gøre))?$/.exec(t);
   if (m) return { tool: "stab_nu", minutter: m[3] ? TAL[m[3]] : +m[1] * (m[2][0] === "t" ? 60 : 1) };
   if (/^(?:jeg er bagud(?: i dag)?|jeg når det ikke(?: i dag)?|læg (?:min )?dag(?:en)? om|lav (?:min )?(?:plan|dag)(?:en)? om)$/.test(t)) return { tool: "stab_plan", dage: 1 };
+  if (/^(?:luk|afslut|rund) (?:min )?(?:arbejds)?dag(?:en)?(?: af)?$|^hvad (?:nåede|fik) jeg (?:lavet |nået )?i dag$/.test(t)) return { tool: "stab_luk" };
+  if (/^(?:få|hvordan får jeg) (?:min )?uge(?:n)? til at (?:gå op|hænge sammen)$/.test(t)) return { tool: "stab_nu" };
   m = RAAD.exec(t); if (m && (m[3] || m[2].replace(/\D/g, "").length >= 3)) { const b = +m[2].replace(/\./g, "").replace(",", "."); if (b > 0) return { tool: "stab_raad", beloeb: b, dato: tolkDato(m[4]) }; }
   if (/^(?:hvad|hvem) venter jeg på$/.test(t)) return { tool: "stab_venter" };
   m = VENT.exec(String(raw || t).trim().replace(/^\s*(?:hej\s+)?jarvis[,:]?\s+/i, "").replace(/[.!?]+\s*$/, "")); if (m) return { tool: "stab_venter", hvem: m[1].trim(), om: (m[2] || "").trim(), dato: tolkDato(m[3]) };
@@ -43,22 +45,50 @@ export function friskNu(v, tasks = [], fra = new Set()) {
   const klar = new Set(tasks.filter((t) => t.done).map((t) => String(t.id))), xs = [v.best, ...(v.others || [])].filter((x) => x && !(x.type === "opgave" && klar.has(String(x.id))) && !fra.has(`${x.type}:${x.id}`));
   return { ...v, best: xs[0] || null, others: xs.slice(1), text: v.best && !xs.length ? "Der er ikke mere lige nu." : v.text };
 }
+/** Uret på den opgave, der er i gang: "12 min af 45", og når tiden er gået, hvor meget den er over. */
+export function ur(startet, minutter, nu = Date.now()) { const g = Math.max(0, Math.floor((nu - startet) / 60000)); return !minutter ? varighed(g) : g <= minutter ? `${varighed(g)} af ${varighed(minutter)}` : `${varighed(g - minutter)} over tiden`; }
 const tidsnote = (x) => `${varighed(x.minutes)}${x.basis === "skoen" ? ", et skøn" : x.basis === "lignende" ? ", som lignende opgaver plejer" : ""}`;
 export function nuHtml(v, tasks = []) {
   const b = v.best, t = b?.type === "opgave" ? tasks.find((x) => String(x.id) === String(b.id)) : null, i = t?.startet;
   const til = v.until ? `Du har ${varighed(v.window)}, til ${v.until.travel ? "du skal af sted til " : ""}“${esc(v.until.title)}” kl. ${kl(v.until.start)}.` : "";
   return `<div class="st-nuk" data-nu><p class="st-hl">${esc(v.headline || "")}${til ? ` ${til}` : ""}</p>
-    ${b ? `<div class="st-best" data-type="${esc(b.type)}" data-id="${esc(b.id)}"><p class="st-k">${i ? `I gang siden ${kl(i)}` : "Bedste næste skridt"}</p><h3>${esc(b.title)}</h3><p class="st-n">${tidsnote(b)}. ${esc((b.why || []).join(". "))}${b.why?.length ? "." : ""}</p>
+    ${b ? `<div class="st-best" data-type="${esc(b.type)}" data-id="${esc(b.id)}"><p class="st-k">${i ? `I gang: <span data-ur="${+i}" data-af="${+b.minutes}">${ur(i, b.minutes)}</span>` : "Bedste næste skridt"}</p><h3>${esc(b.title)}</h3><p class="st-n">${tidsnote(b)}. ${esc((b.why || []).join(". "))}${b.why?.length ? "." : ""}</p>
       <div class="st-a">${b.type === "opgave" ? (i ? `<button class="btn" type="button" data-stab="nuklar">Klaret</button><button class="btn sub" type="button" data-stab="nustop">Stop</button>` : `<button class="btn" type="button" data-stab="nustart">Start</button><button class="btn sub" type="button" data-stab="nuklar">Klaret</button>`) : `<button class="btn" type="button" data-stab="nuvis">Se den</button>`}${i ? "" : `<button class="btn ghost" type="button" data-stab="nuandet">Noget andet</button>`}</div></div>`
       : `<p class="st-rolig">${esc(v.text)}</p>`}
     <div class="st-tidv" role="group" aria-label="Hvor lang tid har du?"><span>Har du tid?</span>${[10, 30, 60].map((n) => `<button type="button" class="btn sub sm" data-stab="nutid" data-min="${n}">${n} min</button>`).join("")}</div>
-    ${v.load?.length ? ugeHtml(v) : ""}</div>`;
+    ${v.fix?.moves?.length ? `<div class="st-fix"><p>${v.fix.solved ? "Så går ugen op:" : "Det her hjælper på ugen:"}</p><ul class="st-e">${v.fix.moves.map((m) => `<li>Flyt ${esc(m.title)} til ${dagnavn(m.to)}</li>`).join("")}</ul><button class="btn sub sm" type="button" data-stab="nufix">Flyt ${v.fix.moves.length === 1 ? "den" : `de ${v.fix.moves.length}`}</button></div>` : ""}
+    ${v.load?.length ? ugeHtml(v) : ""}${v.evening ? `<button class="btn sub sm" type="button" data-stab="nuluk">Luk dagen</button>` : ""}</div>`;
 }
 export const nuTekst = (v) => [v.headline, v.best ? `${v.best.title}. ${(v.best.why || [])[0] || ""}`.trim().replace(/([^.])$/, "$1.") : v.text].filter(Boolean).join(" ");
 /** Ugen: arbejdet med frist mod den ledige tid, dag for dag. Tallene står ved siden af, så farven ikke bærer det alene. */
 export function ugeHtml(v) {
   const max = Math.max(60, ...v.load.map((d) => Math.max(d.free, d.due))), s = v.short;
   return `<details class="st-ret st-uge"><summary>${s ? `Det går ikke op: ${varighed(s.minutes)} for lidt inden ${dag(s.date)}. Se ugen` : "Ugen går op. Se den"}</summary><ul>${v.load.map((d) => `<li class="${d.due > d.free ? "for" : ""}"><span>${UGE[D(d.date).getDay()].slice(0, 3)} ${D(d.date).getDate()}.</span><i style="--l:${(d.free / max * 100).toFixed(1)}%;--b:${(d.due / max * 100).toFixed(1)}%" aria-hidden="true"></i><small>${d.due ? `${varighed(d.due)} med frist` : "Ingen frister"}, ${varighed(d.free)} ledig</small></li>`).join("")}</ul></details>`;
+}
+
+const dagnavn = (d) => D(d).toLocaleDateString("da-DK", { weekday: "long", day: "numeric", month: "long" });
+/** Luk dagen: det klarede, og resten med en dag, hvor der er plads. Hver ting kan vælges fra. */
+export function lukHtml(c, tasks = []) {
+  const klar = new Set(tasks.filter((t) => t.done).map((t) => String(t.id))), left = c.left.filter((x) => !klar.has(String(x.id)));
+  return `<div class="st-nuk" data-luk><h3>Luk dagen</h3><p class="st-hl">${c.done.length ? `Du klarede ${c.done.length} ${c.done.length === 1 ? "ting" : "ting"}${c.minutes ? ` og brugte ${varighed(c.minutes)} på det, du tog tid på` : ""}.` : "Der er ikke sat hak ved noget i dag."}</p>
+    ${c.done.length ? `<ul class="st-e">${c.done.slice(0, 12).map((x) => `<li>${esc(x.title)}${x.minutes ? ` <small>${varighed(x.minutes)}</small>` : ""}</li>`).join("")}</ul>` : ""}
+    ${left.length ? `<h4>Det, der ikke blev nået</h4><ul class="st-luk">${left.map((x) => `<li><label><input type="checkbox" checked data-flyt="${esc(x.id)}"/><span><b>${esc(x.title)}</b><small>${x.room ? `Der er plads ${dagnavn(x.to)}` : "Ugen er fuld. Flyttes til i morgen"}</small></span></label><input type="date" value="${esc(x.to)}" aria-label="Ny dato til ${esc(x.title)}"/></li>`).join("")}</ul><div class="st-a"><button class="btn sm" type="button" data-stab="nuflyt">Flyt det valgte</button></div>` : `<p class="st-n">Intet med frist ligger tilbage.</p>`}
+    ${c.first ? `<p class="st-n">I morgen begynder med ${esc(c.first.title)} kl. ${kl(c.first.start)}.</p>` : ""}${c.missing?.length ? `<p class="st-n">Kalenderen svarede ikke, så datoerne er uden dine aftaler.</p>` : ""}</div>`;
+}
+export const lukTekst = (c) => `Du klarede ${c.done.length} ting i dag. ${c.left.length ? `${c.left.length} blev ikke nået, og jeg har fundet en dag til ${c.left.length === 1 ? "den" : "dem"}.` : "Intet med frist ligger tilbage."}${c.first ? ` I morgen begynder med ${c.first.title}.` : ""}`;
+/** Giv opgaver nye datoer. En frist med klokkeslæt beholder sin form. → det gamle, så det kan fortrydes. */
+export function flytTil(tasks, moves, now = Date.now()) {
+  const foer = [];
+  for (const m of moves) { const t = tasks.find((x) => String(x.id) === String(m.id)); if (!t || !/^\d{4}-\d\d-\d\d$/.test(m.to || "")) continue;
+    foer.push([t, t.due]); t.due = String(t.due || "").length > 10 ? new Date(`${m.to}T${new Date(t.due).toTimeString().slice(0, 5)}`).toISOString() : m.to; t.updatedAt = now; }
+  return foer;
+}
+/** Det, agenterne arbejder på og har klaret. Tegnes for sig, så det kan følge med, mens resten står stille. */
+const JOB = { queued: "I kø", running: "Arbejder", reviewing: "Kontrollerer", retrying: "Prøver igen", waiting_steps: "Arbejder", waiting_approval: "Venter på dit ja", paused: "På pause" };
+export function arbejdeHtml(o) {
+  const arb = o.working || [], klar = o.done || [];
+  return `${arb.length ? `<section><h3>Jarvis arbejder på</h3><ul class="st-j">${arb.map((j) => `<li><button type="button" data-stab="aabn" data-go="${j.status === "waiting_approval" ? "agents" : "live"}"><b>${esc(j.goal)}</b><small>${JOB[j.status] || esc(j.status)}${j.steps ? `. ${+j.steps_done} af ${+j.steps} trin` : ""}</small>${j.steps ? `<progress max="${+j.steps}" value="${+j.steps_done}"></progress>` : ""}</button></li>`).join("")}</ul></section>` : ""}
+    ${klar.length ? `<section><h3>Klaret det seneste døgn</h3>${klar.map((j) => `<details class="st-r t-off" data-job="${+j.id}"><summary><i aria-hidden="true"></i><span><b>${esc(j.goal)}</b><small>${new Date(j.finished_at).toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</small></span></summary><div class="st-b"><p>${j.answer ? `${esc(j.answer)}${j.answer.length >= 400 ? " …" : ""}` : "Der er ikke skrevet et svar."}</p><div class="st-a"><button class="btn sub sm" type="button" data-stab="aabn" data-go="live">Se det hele</button></div></div></details>`).join("")}</section>` : ""}`;
 }
 
 // ---------------- Sager ----------------

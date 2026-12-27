@@ -24,6 +24,7 @@ Niveauet gælder det, Stabschefen sætter i gang. Agenterne i firmaet har stadig
 
 - **Ét ja til flere ting:** gælder kun forberedelser. Hver opgave får sine egne grænser, og alt, der skal sendes, kræver stadig sit eget ja.
 - **Samlede sager:** én opgave arver alle grænser. Er bare ét af fundene skrevet af andre, er hele opgaven mærket ubetroet, og andres tekst står kun som data.
+- **Adresser:** aftalers adresser sendes kun til en korttjeneste, når brugeren selv har slået køretid til. Titler og deltagere sendes ikke. Tømmes feltet, slettes de huskede steder.
 - **Saldo:** en saldo, brugeren skriver, ligger i brugerens egne indstillinger. Selve beløbet skrives ikke i revisionssporet.
 - **Planen i kalenderen:** skrives kun efter et tryk, aldrig oven i en aftale, og to tryk giver ikke dubletter.
 

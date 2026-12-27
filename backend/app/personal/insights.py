@@ -114,7 +114,7 @@ def _timed(events, tz) -> list[tuple[datetime, datetime, dict]]:
     return sorted(out, key=lambda x: x[0])
 
 
-def calendar(events, g: C.Graph, now: datetime, tz) -> list[dict]:
+def calendar(events, g: C.Graph, now: datetime, tz, trip=None) -> list[dict]:
     out, xs = [], _timed(events, tz)
     kl = lambda d: d.astimezone(tz).strftime("%H.%M")  # noqa: E731
     for i, (a, b, e) in enumerate(xs):
@@ -135,12 +135,14 @@ def calendar(events, g: C.Graph, now: datetime, tz) -> list[dict]:
                                action={**ask_agent(f"To aftaler overlapper (se dem under data). De starter {a.astimezone(tz).isoformat()} og {a2.astimezone(tz).isoformat()}. "
                                                    "Find tre ledige tider med calendar_free_slots, vurder hvilken der er lettest at flytte, og skriv en kort besked, jeg kan sende. Ret ikke noget i kalenderen.", "planning"),
                                        "label": "Find andre tider"}))
-            elif a2 - b < timedelta(minutes=30):
+            elif a2 - b < timedelta(hours=3):
                 s1, s2 = str(e.get("location") or ""), str(e2.get("location") or "")
-                if s1 and s2 and C.norm(s1) != C.norm(s2) and not ONLINE.search(s1) and not ONLINE.search(s2):
+                two = s1 and s2 and C.norm(s1) != C.norm(s2) and not ONLINE.search(s1) and not ONLINE.search(s2)
+                need = trip(s1, s2) if two and trip else None                # kendes køretiden ikke, bruges en halv time som grænse
+                if two and a2 - b < timedelta(minutes=need if need is not None else 30):
                     out.append(rec("aftale_transport", ":".join(refs), f"Kort tid mellem to steder {dag}", area=RISK, nature=PREDICTION, priority=IMPORTANT, source="kalender",
                                    untrusted=True, evidence=facts, stamp=stamp, found=f"Du slutter kl. {kl(b)} på {s1[:60]} og skal være på {s2[:60]} kl. {kl(a2)}.",
-                                   why="Der er under en halv time til transport. Jeg kender ikke køretiden.", advice="Tjek ruten, eller gå lidt før.", benefit="Du kommer ikke for sent.",
+                                   why=f"Turen tager cirka {need} minutter, og du har {int((a2 - b).total_seconds() // 60)}. Det er et skøn." if need else "Der er under en halv time til transport. Jeg kender ikke køretiden.", advice="Tjek ruten, eller gå lidt før.", benefit="Du kommer ikke for sent.",
                                    action=go("indbakke", "Se kalenderen")))
         if timedelta(0) < a - now < timedelta(hours=48):                # aftale snart med en, der ligger noget åbent på
             nid = f"aftale:{e.get('source')}|{e.get('id')}"
@@ -333,6 +335,13 @@ def waiting(docs: dict, mails, now: datetime, tz) -> list[dict]:
     return out[:8]
 
 
+def _moves_text(r: dict | None) -> str:
+    if not r or not r["moves"]:
+        return "Se planen, og vælg, hvad der skal vente eller droppes."
+    m = " og ".join(f"“{x['title'][:60]}” til {dk(date.fromisoformat(x['to']))}" for x in r["moves"][:3])
+    return f"Flyt {m}" + (", så går det op." if r["solved"] else ". Det hjælper, men løser ikke det hele.") + " Du kan gøre det med ét tryk under Lige nu."
+
+
 def pressure(docs: dict, events, now: datetime, tz, hours: dict | None = None) -> list[dict]:
     """Går de næste to uger op? Siges, mens der stadig er tid til at flytte noget."""
     from app.personal import planner as PL
@@ -346,7 +355,7 @@ def pressure(docs: dict, events, now: datetime, tz, hours: dict | None = None) -
     dag = "i dag" if d == today else "i morgen" if (d - today).days == 1 else dk(d)
     return [rec("uge_presset", "alle", f"Du mangler {timer} {'' if d == today else 'inden '}{dag}".replace("  ", " "), area=RISK, nature=PREDICTION, priority=URGENT if (d - today).days <= 1 else IMPORTANT, source="kalender",
                 found=f"Det, der har frist senest {dag}, tager længere tid, end der er ledig i kalenderen." + (f" {plural(s['guessed'], 'varighed er', 'varigheder er')} et skøn." if s["guessed"] else ""),
-                why="Noget når ikke at blive færdigt, medmindre du flytter eller dropper det.", advice="Se planen, og vælg, hvad der skal vente. De længste opgaver står øverst.", benefit="Du bestemmer selv, hvad der må vente.",
+                why="Noget når ikke at blive færdigt, medmindre du flytter eller dropper det.", advice=_moves_text(PL.rebalance(docs.get("tasks") or [], events, now, tz, hours=hours)), benefit="Du bestemmer selv, hvad der må vente.",
                 evidence=[ev(f"{t['title']}: {t['minutes']} min.", "Opgaver", f"opgave:{t['id']}", C.USER) for t in s["tasks"][:8]], action=go("stab", "Se planen"), stamp=f"{s['date']}|{n:g}|{(d - today).days <= 1}")]
 
 
@@ -365,10 +374,10 @@ def low_balance(docs: dict, balance: dict | None, today: date) -> list[dict]:
                 evidence=[ev(f"{p['hvem']}: {F.kr(-p['beloeb'])}, {p['dato']}" + (" (forventet)" if p["slags"] == "forventet" else ""), "Regninger", "", C.USER) for p in flow["poster"] if p["beloeb"] < 0][:8], action=go("stab", "Se økonomien"), stamp=f"{low['dato']}|{round(low['saldo'], -2)}")]
 
 
-def all_insights(docs: dict, *, mails=(), events=(), me=(), jobs=(), approvals=(), deadlines=(), hours: dict | None = None, balance: dict | None = None, graph: C.Graph, now: datetime, timezone_name: str = "Europe/Copenhagen", frist: int = 8) -> list[dict]:
+def all_insights(docs: dict, *, mails=(), events=(), me=(), jobs=(), approvals=(), deadlines=(), hours: dict | None = None, trip=None, balance: dict | None = None, graph: C.Graph, now: datetime, timezone_name: str = "Europe/Copenhagen", frist: int = 8) -> list[dict]:
     tz = ZoneInfo(timezone_name)
     today = now.astimezone(tz).date()
-    found = [*unanswered(mails, {C.addr(x) for x in me}, graph, now, tz), *calendar(events, graph, now, tz), *money(docs, today), *business(docs, today, frist), *documents(list(deadlines)), *home(docs, today),
+    found = [*unanswered(mails, {C.addr(x) for x in me}, graph, now, tz), *calendar(events, graph, now, tz, trip), *money(docs, today), *business(docs, today, frist), *documents(list(deadlines)), *home(docs, today),
              *waiting(docs, mails, now, tz), *pressure(docs, events, now, tz, hours), *low_balance(docs, balance, today), *own_work(docs, list(jobs), list(approvals), now, tz)]
     uniq = {r["key"]: r for r in found}
     return sorted(uniq.values(), key=lambda r: (RANK[r["priority"]], r["kind"]))

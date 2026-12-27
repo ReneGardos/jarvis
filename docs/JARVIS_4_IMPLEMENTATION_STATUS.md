@@ -41,7 +41,7 @@ Grundlag: "JARVIS 4.0 – Ultimate Personal Assistant" (25 afsnit). Koden er gen
 - **6.7:** sammenligning af dokumentversioner. Frister læses kun i dokumenter, der ligger på serveren, og kun fra tekst (ikke scannede billeder).
 - **13 Flere enheder og 14 Tale:** ingen ændringer. Anbefalinger, svar og færdigheder ligger på serveren og er derfor ens på alle enheder. Vækkeord findes ikke.
 - **Løbende hændelser:** nye mails findes ved gennemgangen (højst en gang i timen i baggrunden), ikke i det øjeblik de kommer.
-- **Planlæggeren** kender ikke køretider. Den regner med en halv time før og efter en aftale et andet sted.
+- **Køretid** er et skøn fra luftlinjen og kræver, at brugeren skriver sin adresse. Trafik er ikke med. Uden adresse regnes med en halv time.
 - **Økonomi:** brugeren kan ikke selv flytte en butik til en anden kategori i appen endnu.
 
 ## Prøvet, og ikke prøvet

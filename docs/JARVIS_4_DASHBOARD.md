@@ -17,4 +17,5 @@
 - "Arbejder på" viser rigtige opgaver fra opgavemotoren. Der er ingen pynt, der ligner aktivitet.
 - Kortene i chatten bruger de samme knapper, og de virker også i gamle samtaler.
 - Alt, der kommer fra mails og kalendere, bliver vist som tekst og aldrig som HTML (prøvet i `stab.test.js`).
+- Mens siden er åben, opdateres uret hvert tiende sekund, agenternes arbejde hvert tiende sekund (kun når de arbejder) og "lige nu" hvert tredje minut. Er siden skjult, sker der ikke noget. Åbnes siden igen, vises det sidste med det samme.
 - Forsiden: op til fire af de vigtigste anbefalinger er med i Din dag. Det, den viser i forvejen (regninger, fakturaer, opgaver), gentages ikke.

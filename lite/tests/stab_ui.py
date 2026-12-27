@@ -16,14 +16,14 @@ def rec(i, title, **kw):
 
 class Server:
     def __init__(self):
-        self.kald = []
+        self.kald, self.trin = [], 1
         self.recs = [rec(1, "To aftaler på samme tid 29/12", priority="urgent", area="risiko", source="kalender"), rec(2, "Nordic Kontor venter på svar", source="mail", approval=True),
                      rec(3, "Er regningen fra VVS Fyn kommet to gange?", nature="inferred", action={"type": "open", "go": "bills", "label": "Sammenlign dem"}), rec(4, "Norlys plejer at komme nu", nature="prediction", priority="low")]
         self.vaek, self.level, self.skills = {}, 2, []
 
     def overview(self):
         aabne = [r for r in self.recs if r["id"] not in self.vaek]
-        return {"recommendations": aabne, "cases": [{"id": "kunde:k", "label": "Nordic Kontor", "type": "kunde", "ids": [2, 5], "prepare": 2, "priority": "important"}] if {2, 5} <= {r["id"] for r in aabne} else [], "hours": {"from": "08:00", "to": "17:00", "weekend": False}, "hidden": ["kunde_stille"], "working": [{"id": 10, "goal": "Find et nyt lokale", "status": "waiting_steps", "steps": 4, "steps_done": 1}, {"id": 9, "goal": "Undersøg priser på vinduer", "status": "waiting_approval"}], "done": [{"id": 8, "goal": "Mødebrief til Holm", "status": "succeeded", "finished_at": "2026-12-27T08:00:00Z"}],
+        return {"recommendations": aabne, "cases": [{"id": "kunde:k", "label": "Nordic Kontor", "type": "kunde", "ids": [2, 5], "prepare": 2, "priority": "important"}] if {2, 5} <= {r["id"] for r in aabne} else [], "hours": {"from": "08:00", "to": "17:00", "weekend": False}, "hidden": ["kunde_stille"], "base": "", "working": [{"id": 10, "goal": "Find et nyt lokale", "status": "waiting_steps", "steps": 4, "steps_done": self.trin}, {"id": 9, "goal": "Undersøg priser på vinduer", "status": "waiting_approval"}], "done": [{"id": 8, "goal": "Mødebrief til Holm", "status": "succeeded", "finished_at": "2026-12-27T08:00:00Z"}],
                 "level": self.level, "levels": [{"id": 0, "navn": "Se og fortælle", "tekst": "Han sætter ikke noget i gang."}, {"id": 1, "navn": "Forberede", "tekst": "Udkast og planer."}, {"id": 2, "navn": "Klare det ufarlige selv", "tekst": "Små ting, der kan laves om."}],
                 "fixed": [{"navn": "Altid dig selv", "tekst": "Betaling og sletning."}], "quiet": {"on": True, "from": "22:00", "to": "06:00"}, "at": "2026-12-27T10:14:00Z", "missing": ["kalender"], "snoozed": 1}
 
@@ -47,7 +47,8 @@ class Server:
             m = int(p.split("=")[1]) if "=" in p else 95
             return {"headline": "Én aftale resten af dagen, 5 t ledig arbejdstid. Det, der har frist nu, tager 1 t 30 min, så det kan nås.", "window": m, "until": {"title": "Tandlæge", "start": "2026-12-28T10:30:00+01:00", "travel": True}, "on": None, "calm": False, "text": "Skriv tilbud til Holm.", "missing": [],
                     "best": {"type": "opgave", "id": "t1", "title": "Skriv tilbud til Holm", "minutes": 90, "basis": "lignende", "score": 60, "why": ["Fristen er overskredet"]}, "others": [{"type": "anbefaling", "id": 2, "title": "Nordic Kontor venter på svar", "minutes": 2, "basis": "skoen", "score": 40, "why": ["Nogen venter på dig", "Du skal kun sige ja"]}],
-                    "load": [{"date": f"2026-12-{28 + n}", "free": 300 - 60 * n, "busy": 60, "due": [90, 0, 400, 30][n]} for n in range(4)], "short": {"date": "2026-12-30", "minutes": 100, "tasks": [], "guessed": 1}}
+                    "load": [{"date": f"2026-12-{28 + n}", "free": 300 - 60 * n, "busy": 60, "due": [90, 0, 400, 30][n]} for n in range(4)], "short": {"date": "2026-12-30", "minutes": 100, "tasks": [], "guessed": 1}, "evening": True, "fix": {"solved": True, "moves": [{"id": "t2", "title": "Ryd op i arkivet", "minutes": 100, "from": "2026-12-30", "to": "2027-01-04"}]}}
+        if p == "/api/personal/close": return {"done": [{"id": "t1", "title": "Skriv tilbud til Holm", "minutes": 25}], "minutes": 25, "left": [{"id": "t3", "title": "Årsregnskab", "minutes": 240, "to": "2026-12-29", "room": True}], "first": {"title": "Tandlæge", "start": "2026-12-28T10:30:00+01:00"}, "missing": []}
         if p == "/api/personal/case":
             for i in b["ids"]: self.vaek[i] = "accept"
             return {"job_id": 77, "ids": b["ids"]}
@@ -113,17 +114,24 @@ async def run(p, name, viewport):
         if OUT: await page.wait_for_timeout(350); await page.screenshot(path=str(OUT / f"stab-{n}-{name}.png"), full_page=True)
     fane = lambda t: page.locator("#stF button", has_text=t).click()
     # Overblik: vigtigst først, første foldet ud, kilde og manglende kilde vises
-    await page.wait_for_function("document.querySelectorAll('.st-r').length === 4 && /Sidst gennemgået/.test(document.querySelector('#stNaar').innerText)")
+    await page.wait_for_function("document.querySelectorAll('.st-r[data-rid]').length === 4 && /Sidst gennemgået/.test(document.querySelector('#stNaar').innerText)")
     t = await page.inner_text("#stUd")
     for x in ("To aftaler på samme tid", "Bygger på", "Mail fra anna@nordic.dk", "Ikke med lige nu: kalender", "1 ting er lagt til senere", "Venter på dit ja", "Forudsigelse"): assert x in t, (x, t)
     await billede("overblik")
     # Lige nu: start, klaret (med målt tid), noget andet, og ugen der ikke går op
-    await page.evaluate("import('./core.js').then((C) => { C.state.tasks.push({ id: 't1', title: 'Skriv tilbud til Holm', due: '2026-12-26' }); })")
+    await page.evaluate("import('./core.js').then((C) => { C.state.tasks.push({ id: 't1', title: 'Skriv tilbud til Holm', due: '2026-12-26' }, { id: 't2', title: 'Ryd op i arkivet', due: '2026-12-30' }, { id: 't3', title: 'Årsregnskab', due: '2026-12-27' }); })")
     await page.wait_for_selector(".st-best"); await page.click(".st-uge summary"); n = await page.inner_text("[data-nu]"); assert "som lignende opgaver plejer" in n and "af sted til" in n and "Det går ikke op" in n, n
     await page.click("[data-stab=nustart]"); await page.wait_for_selector("[data-stab=nustop]"); await page.evaluate("import('./core.js').then((C) => { C.state.tasks.find((t) => t.id === 't1').startet -= 25 * 60000; })"); await page.click("[data-stab=nuklar]")
     await page.wait_for_function("document.querySelector('.st-best')?.innerText.includes('Nordic Kontor')"); assert await page.evaluate("import('./core.js').then((C) => { const t = C.state.tasks.find((t) => t.id === 't1'); return [t.done, t.brugt, t.startet ?? null]; })") == [True, 25, None]
     await page.click("[data-stab=nuvis]"); await page.wait_for_selector('.st-r[data-rid="2"][open]'); await page.locator('.st-r[data-rid="2"] > summary').click()
     await page.click("[data-stab=nuandet]"); await page.wait_for_function("document.querySelector('[data-nu]').innerText.includes('Der er ikke mere lige nu')"); await page.click("[data-min='30']"); await page.wait_for_selector(".st-best"); assert any(p.endswith("/now?minutes=30") for _, p, _ in S.kald)
+    # Ugen går ikke op: flyt med ét tryk, og fortryd
+    due = "import('./core.js').then((C) => ['t2', 't3'].map((i) => C.state.tasks.find((t) => t.id === i).due))"
+    await page.click("[data-stab=nufix]"); await page.wait_for_function("document.querySelector('#wlSnack')?.innerText.includes('1 opgave er flyttet')"); assert await page.evaluate(due) == ["2027-01-04", "2026-12-27"]
+    # Luk dagen: resten får en dag med plads
+    await page.wait_for_selector("[data-stab=nuluk]"); await page.click("[data-stab=nuluk]"); await page.wait_for_selector("[data-luk]"); await billede("luk"); await page.click("[data-stab=nuflyt]"); await page.wait_for_function("document.querySelector('[data-luk]')?.innerText.includes('Dagen er lukket')"); assert await page.evaluate(due) == ["2027-01-04", "2026-12-29"]
+    # Agenternes arbejde følger med af sig selv
+    S.trin = 3; await page.wait_for_function("document.querySelector('#stArb').innerText.includes('3 af 4 trin')", timeout=25000); S.trin = 1; await page.locator("[data-job] > summary").first.click(); assert "Se det hele" in await page.inner_text("#stArb")
     # Du venter på
     await page.locator("[data-hjem=venter] summary").click(); await page.fill("[data-nyt=venter] [name=hvem]", "Anna"); await page.fill("[data-nyt=venter] [name=dato]", "2026-01-05"); await page.click("[data-nyt=venter] [type=submit]"); await page.wait_for_selector("[data-hj=svaret]"); assert "Tid til at følge op" in await page.inner_text("[data-hjem=venter]"); await page.click("[data-hj=svaret]"); assert not await page.locator("[data-hj=svaret]").count()
     # Én ad gangen: kun ét kort, svar går til det næste
@@ -134,8 +142,8 @@ async def run(p, name, viewport):
     S.recs.append(rec(5, "Nordic Kontor skylder 2.500 kr.")); await page.click("#stNy"); await page.wait_for_selector("[data-stab=sag]"); await billede("sag"); await page.click("[data-stab=sag]"); await page.wait_for_function("!document.querySelector('[data-stab=sag]')"); assert [b for m, p, b in S.kald if p.endswith("/case")] == [{"ids": [2, 5]}]
     S.recs.pop(); S.vaek.clear(); await page.click("#stNy"); await page.wait_for_function("document.querySelectorAll('.st-r[data-rid]').length === 4")
     # Nej tak + fortryd
-    await page.locator('.st-r[data-rid="1"] [data-stab=reject]').click(); await page.wait_for_function("document.querySelectorAll('.st-r').length === 3")
-    await page.click("#wlSnack button"); await page.wait_for_function("document.querySelectorAll('.st-r').length === 4")
+    await page.locator('.st-r[data-rid="1"] [data-stab=reject]').click(); await page.wait_for_function("document.querySelectorAll('.st-r[data-rid]').length === 3")
+    await page.click("#wlSnack button"); await page.wait_for_function("document.querySelectorAll('.st-r[data-rid]').length === 4")
     # Ja med en besked og en valgt agent: opgaven startes, og kortet siger det
     k = page.locator('.st-r[data-rid="2"]'); await k.locator("summary").first.click(); await k.locator(".st-ret summary").click(); await k.locator("[data-note]").fill("Skriv, at vi kommer torsdag"); await k.locator("[data-agent]").select_option("secretary")
     await k.locator("[data-stab=accept]").click(); await page.wait_for_function("document.querySelector('.st-r[data-rid=\"2\"]')?.innerText.includes('Sat i gang') || !document.querySelector('.st-r[data-rid=\"2\"]')")
@@ -177,7 +185,7 @@ async def run(p, name, viewport):
     await page.click("[data-stab=ret]"); await page.wait_for_selector("#stRet"); await page.fill("#stRet [name=trin]", "Find beløbet\n\nLæg den i Regninger"); await billede("ret"); await page.click("#stRet [type=submit]"); await page.wait_for_function("document.querySelector('[data-sid]')?.innerText.includes('Version 2')")
     assert S.skills[0]["definition"]["trin"] == ["Find beløbet", "Læg den i Regninger"] and S.skills[0]["definition"]["vaerktoejer"] == ["bill_add"]
     await fane("Regler"); await page.wait_for_selector("[name=stLv]"); await page.locator(".st-lv").nth(1).click(); await page.fill("#stTil", "07:00"); await page.wait_for_timeout(300)
-    assert S.level == 1 and any((b or {}).get("quiet", {}).get("to") == "07:00" for m, p, b in S.kald if p.endswith("/settings")); await billede("regler")
+    assert S.level == 1 and any((b or {}).get("quiet", {}).get("to") == "07:00" for m, p, b in S.kald if p.endswith("/settings")); await page.fill("#stBase input", "Danmarksgade 31, Ikast"); await page.click("#stBase button"); await page.wait_for_timeout(200); assert any((b or {}).get("base") == "Danmarksgade 31, Ikast" for m, p, b in S.kald if p.endswith("/settings")); await billede("regler")
     # Chatten: sætningen giver kortet uden AI, og knappen på det virker
     S.vaek.clear(); await page.evaluate("import('./app.js').then((A) => A.go('chat'))"); await page.wait_for_selector("#input"); await page.fill("#input", "Hvem mangler jeg at svare?"); await page.press("#input", "Enter")
     await page.wait_for_selector("#chat .st-r"); assert await page.locator("#chat .st-r").count() == 1 and "Nordic Kontor venter på svar" in await page.inner_text("#chat"); await page.wait_for_timeout(500)

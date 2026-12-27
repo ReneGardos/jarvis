@@ -5,7 +5,7 @@ en frokost. Varigheden står på opgaven eller i titlen ("30 min"); ellers bruge
 from __future__ import annotations
 
 import re
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from statistics import median
 
 from app.personal.context import norm
@@ -38,6 +38,25 @@ def _clock(v: str, fallback: str) -> time:
         return time.fromisoformat(fallback)
 
 
+def travel_of(place: str, h: dict | None) -> int:
+    """Minutter til stedet: brugerens egen køretid, hvis adressen er kendt, ellers et fast skøn."""
+    if not place or ONLINE.search(place):
+        return 0
+    return int(((h or {}).get("travel") or {}).get(norm(place), TRAVEL))
+
+
+def peak_of(tasks: list[dict], tz) -> tuple[int, int] | None:
+    """De tre timer, hvor brugeren plejer at få de lange opgaver lavet. Kræver mindst otte målte, og at halvdelen ligger der."""
+    starts = []
+    for t in tasks or []:
+        if isinstance(t, dict) and t.get("done") and isinstance(t.get("doneAt"), (int, float)) and isinstance(t.get("brugt"), (int, float)) and t["brugt"] >= 40:
+            starts.append(datetime.fromtimestamp(t["doneAt"] / 1000 - t["brugt"] * 60, tz).hour)
+    if len(starts) < 8:
+        return None
+    a = max(range(5, 21), key=lambda h: (sum(1 for s in starts if h <= s < h + 3), -h))
+    return (a, a + 3) if sum(1 for s in starts if a <= s < a + 3) * 2 >= len(starts) else None
+
+
 def _gaps(day, events, hours: dict, now: datetime, tz) -> list[list[datetime]]:
     """Ledige tidsrum den dag, når aftaler, transport og frokost er trukket fra."""
     a = datetime.combine(day, _clock(hours["from"], DEFAULT["from"]), tz)
@@ -48,9 +67,8 @@ def _gaps(day, events, hours: dict, now: datetime, tz) -> list[list[datetime]]:
     busy = []
     for s, e, x in events:
         s, e = s.astimezone(tz), e.astimezone(tz)
-        place = str(x.get("location") or "")
-        if place and not ONLINE.search(place):
-            s, e = s - timedelta(minutes=TRAVEL), e + timedelta(minutes=TRAVEL)
+        go = timedelta(minutes=travel_of(str(x.get("location") or ""), hours))
+        s, e = s - go, e + go
         busy.append((s, e))
     noon = datetime.combine(day, time(12), tz)
     if a < noon and not any(s < noon + timedelta(minutes=30) and e > noon for s, e in busy):
@@ -158,7 +176,7 @@ def reason(t: dict) -> str:
     return why + (". Den blev ikke klaret, da den stod i kalenderen" if t["missed"] else "")
 
 
-def _pick(spans: list[list], want: int, need: int, urgent: bool, last_day) -> list | None:
+def _pick(spans: list[list], want: int, need: int, urgent: bool, last_day, peak=None) -> list | None:
     """Det bedste hul: den første dag, der har plads. Små ting i små huller, så de store står frie. Lange ting helst om formiddagen."""
     fits = [g for g in spans if (g[1] - g[0]).total_seconds() / 60 >= want and (last_day is None or g[0].date() <= last_day)]
     if not fits:
@@ -169,11 +187,12 @@ def _pick(spans: list[list], want: int, need: int, urgent: bool, last_day) -> li
     if want <= 30:
         return min(day, key=lambda g: ((g[1] - g[0]).total_seconds(), g[0]))
     if need >= 60:
-        return next((g for g in day if g[0].hour < 12), day[0])
+        a, b = peak or (0, 12)
+        return next((g for g in day if g[0].hour < b and g[1].hour + (g[1].minute > 0) > a), day[0])
     return day[0]
 
 
-def _place(todo: list[dict], base: list[list], room: dict) -> tuple[list[dict], list[dict]]:
+def _place(todo: list[dict], base: list[list], room: dict, peak=None) -> tuple[list[dict], list[dict]]:
     spans, used, blocks, unplaced = [list(g) for g in base], {}, [], []
     for t in todo:
         need, part = t["need"], 0
@@ -181,7 +200,7 @@ def _place(todo: list[dict], base: list[list], room: dict) -> tuple[list[dict], 
             want, late = min(need, CHUNK), False
             pool = spans if t["due"] else [g for g in spans if used.get(g[0].date(), 0) + want <= AIR * room[g[0].date()]]
             cut = t["due"] if t["left"] is not None and t["left"] >= 0 else None
-            g = _pick(pool, want, t["need"], t["left"] is not None and t["left"] <= 0, cut)
+            g = _pick(pool, want, t["need"], t["left"] is not None and t["left"] <= 0, cut, peak)
             if not g and t["need"] > CHUNK // 2:              # en stor opgave må deles i mindre stykker
                 g = _pick(pool, 30, t["need"], False, cut)
                 want = min(want, int((g[1] - g[0]).total_seconds() // 60)) if g else want
@@ -218,7 +237,8 @@ def plan(tasks: list[dict], events, now: datetime, tz, *, days: int = 1, hours: 
     left = lambda t: 999 if t["left"] is None else t["left"]  # noqa: E731
     # To rækkefølger prøves: efter vigtighed og rent efter frist. Den, der bryder færrest frister, vinder.
     orders = (sorted(todo, key=lambda t: ((0 if left(t) < 0 else 30 if t["left"] is None else 1 + left(t)) + 2 * t["pri"], left(t))), sorted(todo, key=lambda t: (left(t), t["pri"])))
-    tries = [_place(o, base, room) for o in orders]
+    peak = peak_of(tasks, tz)
+    tries = [_place(o, base, room, peak) for o in orders]
 
     def broken(r) -> int:
         blocks, un = r
@@ -232,7 +252,7 @@ def plan(tasks: list[dict], events, now: datetime, tz, *, days: int = 1, hours: 
         u["late"] = u.pop("left") is not None and next(t["left"] for t in todo if t["id"] == u["id"]) <= (last - today).days
     shown = [{"id": str(x.get("id")), "title": str(x.get("title") or "Aftale")[:160], "start": s.astimezone(tz).isoformat(), "end": e.astimezone(tz).isoformat(), "location": str(x.get("location") or "")[:120]}
              for s, e, x in timed if e > now and today <= s.astimezone(tz).date() <= last]
-    return {"blocks": blocks, "events": shown, "unplaced": unplaced, "booked": booked, "guessed": sum(1 for t in todo if t["basis"] == "skoen"), "hours": h, "days": days}
+    return {"blocks": blocks, "events": shown, "unplaced": unplaced, "booked": booked, "guessed": sum(1 for t in todo if t["basis"] == "skoen"), "hours": {k: h[k] for k in DEFAULT}, "peak": list(peak) if peak else None, "days": days}
 
 
 def capacity(tasks: list[dict], events, now: datetime, tz, *, days: int = 14, hours: dict | None = None) -> dict:
@@ -254,6 +274,59 @@ def capacity(tasks: list[dict], events, now: datetime, tz, *, days: int = 14, ho
             short = {"date": d.isoformat(), "minutes": need_sum - free_sum, "guessed": sum(1 for t in before if t["basis"] != "sat"),
                      "tasks": [{"id": t["id"], "title": t["title"], "minutes": t["need"]} for t in sorted(before, key=lambda t: -t["need"])]}
     return {"days": rows, "short": short}
+
+
+def rebalance(tasks: list[dict], events, now: datetime, tz, *, days: int = 14, hours: dict | None = None, most: int = 4) -> dict | None:
+    """Ugen går ikke op: hvad er det mindste, der skal flyttes, for at den gør? Det mindst vigtige først, og kun til en dag med plads.
+    → {"moves": [{id, title, minutes, from, to}], "solved": bool} eller None, hvis den går op i forvejen."""
+    rows = [dict(t) for t in tasks or [] if isinstance(t, dict)]
+    cap = capacity(rows, events, now, tz, days=days, hours=hours)
+    if not cap["short"]:
+        return None
+    moves, today, timed = [], now.astimezone(tz).date(), _timed(events, tz)
+    while cap["short"] and len(moves) < most:
+        s, last = cap["short"], date.fromisoformat(cap["short"]["date"])
+        done = {m["id"] for m in moves}
+        todo = [t for t in open_tasks(rows, timed, now, tz)[0] if t["due"] and t["due"] <= last and t["id"] not in done]
+        best = None
+        # Mindst vigtigt først. Blandt dem den mindste, der løser det alene, ellers den største.
+        for t in sorted(todo, key=lambda t: (-t["pri"], t["need"] < s["minutes"], t["need"] if t["need"] >= s["minutes"] else -t["need"])):
+            row = next(r for r in rows if str(r.get("id")) == t["id"])
+            old = row.get("due")
+            for n in range(max(1, (last - today).days + 1), days):
+                d = today + timedelta(days=n)
+                if not cap["days"][n]["free"]:
+                    continue
+                row["due"] = d.isoformat()
+                after = capacity(rows, events, now, tz, days=days, hours=hours)
+                if not after["short"] or after["short"]["date"] > s["date"] or (after["short"]["date"] == s["date"] and after["short"]["minutes"] < s["minutes"]):
+                    # hellere en dag, hvor det hele går op, end bare den næste
+                    if best is None or (best[2]["short"] and not after["short"]):
+                        best = (t, d, after)
+                    if not after["short"]:
+                        break
+            row["due"] = old
+            if best:
+                break
+        if not best:
+            break
+        t, d, cap = best
+        next(r for r in rows if str(r.get("id")) == t["id"])["due"] = d.isoformat()
+        moves.append({"id": t["id"], "title": t["title"], "minutes": t["need"], "from": t["due"].isoformat(), "to": d.isoformat()})
+    return {"moves": moves, "solved": not cap["short"]} if moves else {"moves": [], "solved": False}
+
+
+def closing(tasks: list[dict], events, now: datetime, tz, hours: dict | None = None) -> dict:
+    """Luk dagen: hvad blev klaret, hvad blev ikke, og hvornår er der plads til det? → {done, minutes, left, first}"""
+    today = now.astimezone(tz).date()
+    done = [t for t in tasks or [] if isinstance(t, dict) and t.get("done") and isinstance(t.get("doneAt"), (int, float)) and datetime.fromtimestamp(t["doneAt"] / 1000, tz).date() == today]
+    dawn = datetime.combine(today + timedelta(days=1), time.min, tz)
+    p = plan(tasks, events, dawn, tz, days=7, hours=hours)
+    days = {b["id"]: b["start"][:10] for b in reversed(p["blocks"])}
+    left = [t for t in open_tasks(tasks, _timed(events, tz), now, tz)[0] if t["due"] and t["due"] <= today]
+    first = min((x for x in p["events"] if x["start"][:10] == dawn.date().isoformat()), key=lambda x: x["start"], default=None)
+    return {"done": [{"id": str(t.get("id")), "title": _title(t), "minutes": t.get("brugt")} for t in done], "minutes": sum(int(t["brugt"]) for t in done if isinstance(t.get("brugt"), (int, float))),
+            "left": [{"id": t["id"], "title": t["title"], "minutes": t["need"], "to": days.get(t["id"]) or (today + timedelta(days=1)).isoformat(), "room": t["id"] in days} for t in left], "first": first}
 
 
 def clashes(blocks: list[dict], events, tz) -> list[str]:

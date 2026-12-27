@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -25,6 +26,7 @@ from app.personal import finance as F
 from app.personal import focus as FO
 from app.personal import insights as I
 from app.personal import learning as L
+from app.personal import places as PLC
 from app.personal import planner as PL
 from app.personal import reports as R
 from app.personal import skills as K
@@ -54,7 +56,7 @@ def settings_of(prefs: dict | None) -> dict:
     p = (prefs or {}).get("personal") or {}
     level = p.get("level")
     return {"level": level if level in K.LEVELS else 2, "quiet": A.quiet_of(prefs), "unlinked": list(p.get("unlinked") or []), "at": p.get("at"), "missing": list(p.get("missing") or []),
-            "hours": {**PL.DEFAULT, **(p.get("hours") or {})}, "budget": B.clean_limits(p.get("budget")), "categories": dict(p.get("categories") or {}), "balance": p.get("balance"), "learn_from": p.get("learn_from"), "hidden": list(p.get("hidden") or [])}
+            "hours": {**PL.DEFAULT, **(p.get("hours") or {})}, "budget": B.clean_limits(p.get("budget")), "categories": dict(p.get("categories") or {}), "balance": p.get("balance"), "base": p.get("base"), "places": dict(p.get("places") or {}), "learn_from": p.get("learn_from"), "hidden": list(p.get("hidden") or [])}
 
 
 async def patch_settings(db, uid: int, **kv) -> dict:
@@ -146,15 +148,64 @@ def _fill(row: Recommendation, r: dict, now: datetime) -> None:
     row.data = {k: v for k, v in r.items() if k not in ("key", "kind", "source", "priority", "fingerprint")}
 
 
-async def refresh(db, uid: int, now: datetime | None = None) -> dict:
+async def _travel(db, uid: int, st: dict, events) -> dict:
+    """Køretid til aftalernes steder. Kun hvis brugeren har skrevet, hvor han kører fra: først da slås adresser op hos en korttjeneste.
+    Et sted slås op én gang og huskes. Et sted, der ikke findes, huskes også, så det ikke prøves igen og igen."""
+    base = (st["base"] or {}).get("at")
+    if not base:
+        return {}
+    from app.services import property as geo
+    places, new = st["places"], {}
+    want = {C.norm(x.get("location")): str(x.get("location")) for x in events or () if x.get("location") and not I.ONLINE.search(str(x["location"]))}
+    for k, text in list(want.items()):
+        if k in places or len(new) >= 4 or not re.search(r"[A-Za-zÆØÅæøå]{3}", text):     # højst fire opslag pr. gang
+            continue
+        try:
+            r = await asyncio.wait_for(geo.geocode(text[:120]), 6)
+            new[k] = [round(float(r["lat"]), 5), round(float(r["lon"]), 5)]
+        except Exception as e:  # noqa: BLE001 – uden et svar bruges det faste skøn
+            log.info("Stedet blev ikke fundet: %s", type(e).__name__)
+            new[k] = None
+    if new:
+        places = {**places, **new}
+        await patch_settings(db, uid, places=dict(list(places.items())[-150:]))
+    st["places"] = places
+    return {k: PLC.minutes(base, places[k]) for k in want if places.get(k)}
+
+
+def _trip(st: dict):
+    """→ funktion (sted, sted) → minutter, eller None når et af stederne er ukendt."""
+    if not (st["base"] or {}).get("at"):
+        return None
+    pl = st["places"]
+    return lambda a, b: PLC.minutes(pl[C.norm(a)], pl[C.norm(b)]) if pl.get(C.norm(a)) and pl.get(C.norm(b)) else None
+
+
+async def set_base(db, uid: int, address: str) -> dict:
+    """Hvor brugeren kører fra. Tom = slå køretider fra og glem alle steder."""
+    if not address.strip():
+        return await patch_settings(db, uid, base=None, places={})
+    from app.services import property as geo
+    try:
+        r = await asyncio.wait_for(geo.geocode(address.strip()[:120]), 12)
+        at = [round(float(r["lat"]), 5), round(float(r["lon"]), 5)]
+    except Exception:  # noqa: BLE001
+        raise ValueError("Jeg kunne ikke finde adressen. Skriv vej, nummer og by.") from None
+    return await patch_settings(db, uid, base={"tekst": str(r.get("adresse") or address)[:160], "at": at})
+
+
+async def refresh(db, uid: int, now: datetime | None = None, keep: dict | None = None) -> dict:
     """Én gennemgang: hent, find, sammenlign med sidst, start færdigheder. → {found, new, resolved, missing, skills}"""
     now = now or _now()
     prefs = await prefs_of(db, uid)
     st = settings_of(prefs)
     s = await load(db, uid, now)
+    st["hours"]["travel"] = await _travel(db, uid, st, s["events"])
+    if keep is not None:
+        keep.update(s=s, st=st)
     await settle_runs(db, now)
     graph = graph_of(s, st["unlinked"])
-    found = I.all_insights(s["docs"], hours=st["hours"], balance=st["balance"], mails=s["mails"], events=s["events"], me=s["me"], jobs=s["jobs"], approvals=s["approvals"], deadlines=s["deadlines"], graph=graph, now=now,
+    found = I.all_insights(s["docs"], hours=st["hours"], trip=_trip(st), balance=st["balance"], mails=s["mails"], events=s["events"], me=s["me"], jobs=s["jobs"], approvals=s["approvals"], deadlines=s["deadlines"], graph=graph, now=now,
                            timezone_name=get_settings().timezone, frist=int(prefs.get("invoice_frist") or 8))
     found += await _skill_insights(db)
     started = await _run_events(db, s, st["level"], now)
@@ -312,15 +363,36 @@ async def now_view(db, uid: int, minutes: int | None = None) -> dict:
     """Lige nu: dagen i to sætninger, det bedste næste skridt, og om de næste to uger går op."""
     now, st = _now(), settings_of(await prefs_of(db, uid))
     s = await load(db, uid, now, mail=False)
+    st["hours"]["travel"] = await _travel(db, uid, st, s["events"])
+    return await _now_of(db, s, st, now, minutes)
+
+
+async def _now_of(db, s: dict, st: dict, now: datetime, minutes: int | None = None) -> dict:
     tasks = s["docs"].get("tasks") or []
     cap = PL.capacity(tasks, s["events"], now, tz(), hours=st["hours"])
     return {**FO.best(tasks, await listing(db), s["events"], now, tz(), minutes=minutes, hours=st["hours"]), "headline": FO.headline(cap, s["events"], now, tz()), "load": cap["days"][:7], "short": cap["short"],
+            "fix": PL.rebalance(tasks, s["events"], now, tz(), hours=st["hours"]) if cap["short"] else None, "evening": _evening(now, st["hours"]),
             "missing": [m for m in s["missing"] if m == "kalender"]}
+
+
+def _evening(now: datetime, h: dict) -> bool:
+    """Er arbejdsdagen ved at være slut? Så giver det mening at lukke den."""
+    local = now.astimezone(tz())
+    end = datetime.combine(local.date(), PL._clock(h["to"], PL.DEFAULT["to"]), tz())
+    return local >= end - timedelta(minutes=60)
+
+
+async def close_day(db, uid: int) -> dict:
+    now, st = _now(), settings_of(await prefs_of(db, uid))
+    s = await load(db, uid, now, mail=False)
+    st["hours"]["travel"] = await _travel(db, uid, st, s["events"])
+    return {**PL.closing(s["docs"].get("tasks") or [], s["events"], now, tz(), st["hours"]), "missing": [m for m in s["missing"] if m == "kalender"]}
 
 
 async def day_plan(db, uid: int, days: int = 1, minutes: dict | None = None, skip=()) -> dict:
     now, st = _now(), settings_of(await prefs_of(db, uid))
     s = await load(db, uid, now, mail=False)
+    st["hours"]["travel"] = await _travel(db, uid, st, s["events"])
     p = PL.plan(s["docs"].get("tasks") or [], s["events"], now, tz(), days=days, hours=st["hours"], minutes=minutes, skip=skip)
     return {**p, "timeline": PL.timeline(s["docs"], s["events"], now, tz(), deadlines=s["deadlines"]), "missing": [m for m in s["missing"] if m == "kalender"]}
 
@@ -582,9 +654,9 @@ async def overview(db, uid: int) -> dict:
     jobs = (await db.scalars(select(Job).where((Job.status.not_in(tuple(S.TERMINAL))) | (Job.finished_at > now - timedelta(hours=24))).order_by(Job.id.desc()).limit(30))).all()
     def row(j: Job) -> dict:
         steps = [x for x in j.steps or [] if isinstance(x, dict) and x.get("task")] if j.agent == "plan" else []
-        return {"id": j.id, "goal": _title(j.goal), "agent": j.agent, "status": j.status, "finished_at": j.finished_at, "steps": len(steps), "steps_done": sum(1 for x in steps if x.get("status") in ("done", "succeeded", "skipped", "replaced"))}
+        return {"id": j.id, "answer": " ".join(str(j.result or "").split())[:400] if j.status == S.SUCCEEDED else "", "goal": _title(j.goal), "agent": j.agent, "status": j.status, "finished_at": j.finished_at, "steps": len(steps), "steps_done": sum(1 for x in steps if x.get("status") in ("done", "succeeded", "skipped", "replaced"))}
     return {"recommendations": recs, "cases": CS.group(recs, I.RANK), "working": [row(j) for j in jobs if j.status not in S.TERMINAL], "done": [row(j) for j in jobs if j.status == S.SUCCEEDED], "level": st["level"],
-            "levels": [{"id": k, "navn": v[0], "tekst": v[1]} for k, v in K.LEVELS.items()], "fixed": [{"navn": a, "tekst": b} for a, b in K.FIXED], "quiet": st["quiet"], "hours": st["hours"], "hidden": st["hidden"], "at": st["at"], "missing": st["missing"],
+            "levels": [{"id": k, "navn": v[0], "tekst": v[1]} for k, v in K.LEVELS.items()], "fixed": [{"navn": a, "tekst": b} for a, b in K.FIXED], "quiet": st["quiet"], "hours": st["hours"], "base": (st["base"] or {}).get("tekst") or "", "hidden": st["hidden"], "at": st["at"], "missing": st["missing"],
             "snoozed": int(await db.scalar(select(func.count(Recommendation.id)).where(Recommendation.status == "snoozed")) or 0)}
 
 

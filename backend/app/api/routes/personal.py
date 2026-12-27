@@ -41,8 +41,10 @@ async def refresh(force: bool = False, user: User = Depends(current_user), db: A
     at = I.when(P.settings_of(await P.prefs_of(db, user.id))["at"], timezone.utc)
     if not force and at and P._now() - at < P.REFRESH_MIN:
         return {"skipped": True, **await P.overview(db, user.id)}
-    res = await P.refresh(db, user.id)
-    return {"refreshed": res, **await P.overview(db, user.id)}
+    keep: dict = {}
+    res = await P.refresh(db, user.id, keep=keep)
+    out = {"refreshed": res, **await P.overview(db, user.id)}
+    return {**out, "now": await P._now_of(db, keep["s"], keep["st"], P._now())}          # samme data, så appen ikke henter kalenderen to gange
 
 
 @router.get("/recommendations")
@@ -78,6 +80,11 @@ async def plan_with(body: PlanIn, user: User = Depends(current_user), db: AsyncS
 @router.get("/now", summary="Hvad er det bedste at gøre lige nu, og går ugen op")
 async def now(minutes: int | None = None, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     return await P.now_view(db, user.id, max(5, min(minutes, 600)) if minutes else None)
+
+
+@router.get("/close", summary="Luk dagen: hvad blev klaret, og hvornår er der plads til resten")
+async def close(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    return await P.close_day(db, user.id)
 
 
 class CaseIn(BaseModel):
@@ -171,6 +178,7 @@ class SettingsIn(BaseModel):
     hours: HoursIn | None = None
     budget: dict[str, float] | None = Field(None, max_length=30)
     learn_reset: bool = False
+    base: str | None = Field(None, max_length=160)
     balance: float | None = Field(None, gt=-100_000_000, lt=100_000_000)
     level: Literal[0, 1, 2] | None = None
     quiet: QuietIn | None = None
@@ -193,11 +201,13 @@ async def put_settings(body: SettingsIn, user: User = Depends(current_user), db:
         kv["balance"] = {"amount": round(body.balance, 2), "at": P._now().astimezone(P.tz()).date().isoformat()}
     if body.learn_reset:
         kv.update(learn_from=P._now().isoformat(), hidden=[])
-    if not kv:
+    if not kv and body.base is None:
         raise HTTPException(400, "Intet at gemme")
+    if body.base is not None:
+        await _safe(P.set_base(db, user.id, body.base))
     st = await P.patch_settings(db, user.id, **kv)
     await audit(db, "user", "personal.settings", details={k: v for k, v in kv.items() if k != "balance"} or {"balance": "ændret"})
-    return {"level": st["level"], "quiet": st["quiet"], "hours": st["hours"], "budget": st["budget"]}
+    return {"level": st["level"], "quiet": st["quiet"], "hours": st["hours"], "budget": st["budget"], "base": (st["base"] or {}).get("tekst") or ""}
 
 
 # ---------------- Færdigheder ----------------

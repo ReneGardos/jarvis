@@ -22,6 +22,7 @@ export const WIDGETS = {
   bizprojekter: ["Forretningsprojekter", "Status, trin og kvalitetskontrol", 2, 2],
   bizideer: ["Seneste idéer", "Idéer med point", 2, 2],
   bizbeslut: ["Beslutninger", "Foreslåede beslutninger, der venter på dig", 2, 1],
+  bizokonomi: ["Økonomi live", "Budgettet for det aktive projekt – skru på tallene", 2, 4],
   frister: ["Næste frister", "Frister i dine juridiske sager", 2, 1],
   sager: ["Mine sager", "Åbne juridiske sager", 2, 1],
   firmaer: ["Overvågede firmaer", "Firmaer Jarvis holder øje med", 2, 1],
@@ -72,7 +73,7 @@ export const BUILTIN = {
       ["Videre", ["biz:plan", "biz:projekter", "biz:portefolje", "firma", "marketing", "leads", "venter"]],
     ],
     store: { "biz:startup": [2, 2], "biz:ideer": [2, 1], "biz:krigsrum": [2, 1] },
-    widgets: ["overblik", "bizprojekter", "bizideer", "bizbeslut"],
+    widgets: ["overblik", "bizokonomi", "bizprojekter", "bizideer", "bizbeslut"],
   },
   raad: {
     navn: "Jura, tjek og penge", ikon: "scale", farve: "#E8B84A", tekst: "Juridisk hjælp, svindel- og firmatjek, investering og trading",
@@ -703,7 +704,7 @@ export function bizInsights(liste = [], { TRIN = [], kontrol = null, nu = Date.n
         const k = kontrol(p, nu);
         for (const x of (k.punkter || []).filter((x) => x.niveau === "fejl" || x.niveau === "advarsel").slice(0, 2)) {
           const fix = BIZ_FIX.find(([re]) => re.test(x.tekst));
-          out.push({ ikon: x.niveau === "fejl" ? "shield" : "info", tone: x.niveau === "fejl" ? "fare" : "varsel", tekst: `${p.navn}: ${x.tekst}`, ask: fix ? fix[1](p) : `Fortsæt projektet ${p.navn}`, prio: x.niveau === "fejl" ? 90 : 70 });
+          out.push({ ikon: x.niveau === "fejl" ? "shield" : "info", tone: x.niveau === "fejl" ? "fare" : "varsel", tekst: `${p.navn}: ${x.tekst.length > 90 ? x.tekst.slice(0, 88).replace(/[\s,]+\S*$/, "") + " …" : x.tekst}`, ask: fix ? fix[1](p) : `Fortsæt projektet ${p.navn}`, prio: x.niveau === "fejl" ? 90 : 70 });
         }
       } catch {}
     }
@@ -737,4 +738,51 @@ export function bizRoute(problem, genkend = null, ctx = {}) {
   if (/strategi|retning|fokus/.test(n)) return via("strategi", "Strategi-laboratoriet lægger retningen");
   if (/start(e|er)? (en |et |mit |min )?(virksomhed|firma|forretning)|vil starte|ny forretning/.test(n)) return via("startup", "Startup-byggeren tager det trin for trin");
   return { tekst: `Krigsrum: ${t}`, tool: "krigsrum", hvorfor: "Ingen enkelt del passer – specialisterne ser på det hele" };
+}
+
+/** Det aktive forretningsprojekt (det valgte, ellers det senest ændrede). */
+export function activeProject(liste = [], aktivId = null) {
+  const P = (Array.isArray(liste) ? liste : []).filter((x) => x?.slags === "projekt");
+  return P.find((x) => x.id === aktivId) || [...P].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0] || null;
+}
+/** Skyderne i "Økonomi live". */
+export const BIZ_SLIDERS = [
+  ["pris", "Pris pr. kunde", "kr", (v) => Math.max(1000, v * 2.5), 10],
+  ["nye_kunder_md", "Nye kunder/md.", "stk.", (v) => Math.max(50, v * 3), 1],
+  ["churn_pct_md", "Stopper pr. md.", "%", () => 30, 0.5],
+  ["cac", "Pris for en kunde", "kr", (v) => Math.max(2000, v * 3), 25],
+  ["loen_md", "Løn pr. md.", "kr", (v) => Math.max(60000, v * 2), 1000],
+];
+const kr0 = (n) => Math.round(n).toLocaleString("da-DK");
+/** Ændringer som en sætning forretningsmotoren forstår ("hvad hvis …" → biz_whatif). Ren funktion. */
+export function whatIfText(base = {}, patch = {}) {
+  const led = [];
+  for (const [k, v] of Object.entries(patch)) {
+    if (base[k] != null && Math.abs(+base[k] - +v) < 1e-9) continue;
+    const n = Number(v), t = Number.isInteger(n) ? kr0(n) : String(Math.round(n * 10) / 10).replace(".", ",");
+    if (k === "pris") led.push(`prisen er ${t} kr`);
+    else if (k === "nye_kunder_md") led.push(`vi får ${t} nye kunder om måneden`);
+    else if (k === "churn_pct_md") led.push(`${t} % af kunderne stopper hver måned`);
+    else if (k === "cac") led.push(`det koster ${t} kr at få en kunde`);
+    else if (k === "loen_md") led.push(`lønnen er ${t} kr om måneden`);
+  }
+  return led.length ? `Hvad hvis ${led.join(" og ")}` : "";
+}
+/** Likviditet som linje til et lille SVG (w×h). Ren funktion. */
+export function cashPath(values = [], w = 240, h = 64) {
+  const v = values.filter((x) => Number.isFinite(x));
+  if (v.length < 2) return { d: "", zero: null };
+  const lo = Math.min(0, ...v), hi = Math.max(0, ...v), span = hi - lo || 1, y = (x) => (h - 3 - ((x - lo) / span) * (h - 6)).toFixed(1);
+  return { d: v.map((x, i) => `${i ? "L" : "M"}${((i / (v.length - 1)) * w).toFixed(1)},${y(x)}`).join(""), zero: +y(0) };
+}
+
+/** Projektets cockpit: trin, huller med den handling der lukker dem, og beslutninger. Ren funktion (TRIN/kontrol sprøjtes ind). */
+export function projectCockpit(p, { TRIN = [], kontrol = null, nu = Date.now() } = {}) {
+  if (!p) return null;
+  let k = null; try { k = typeof kontrol === "function" ? kontrol(p, nu) : null; } catch {}
+  const naeste = TRIN.find((t) => p.trin?.[t.id]?.status !== "klar");
+  const trin = TRIN.map((t) => ({ id: t.id, navn: t.navn, klar: p.trin?.[t.id]?.status === "klar", naeste: naeste?.id === t.id }));
+  const huller = (k?.punkter || []).filter((x) => x.niveau !== "ok").map((x) => { const fix = BIZ_FIX.find(([re]) => re.test(x.tekst)); return { niveau: x.niveau, tekst: x.tekst, ask: fix ? fix[1](p) : `Fortsæt projektet ${p.navn}` }; });
+  const beslut = (p.beslutninger || []).filter((b) => b.status === "foreslaaet").map((b) => ({ tekst: b.tekst }));
+  return { navn: p.navn, status: p.status || "", score: k?.score ?? null, trin, klar: trin.filter((t) => t.klar).length, naeste: naeste?.navn || null, huller, beslut };
 }

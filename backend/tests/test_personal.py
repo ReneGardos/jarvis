@@ -531,3 +531,52 @@ def test_waiting_for_others_is_followed_up_or_closed_by_their_mail():
     assert r["action"]["type"] == "open" and r["untrusted"] and r["title"] == "Anna har skrevet"
     assert "venter_svar" not in kinds(insights({"hjem": [{**w, "dato": "2026-12-20"}]}, mails=[mail(frm="anna@ukendt.dk", days=9)]))
     assert "venter_svar" not in kinds(insights({"hjem": [{**w, "done": True}]}))
+
+
+# ------------------------------------------------------------------ fjerde del: køretid, løsning på en presset uge, luk dagen og bedste tid
+from app.personal import places as PLC  # noqa: E402
+
+ODENSE, KBH = (55.4038, 10.4024), (55.6761, 12.5683)
+
+
+def test_travel_time_moves_the_gaps_and_the_warning():
+    assert PLC.minutes(ODENSE, ODENSE) == 0 and 100 <= PLC.minutes(ODENSE, KBH) <= 170 and PLC.minutes(ODENSE, (55.41, 10.41)) <= 15
+    ev = [at(14, "13:00", "14:00", "Kunde", location="Københavnsvej 1")]
+    t = [{"id": "a", "title": "Rapport", "minutter": 60, "due": "2026-12-14"}]
+    far = PL.plan(t, ev, NOW, CPH, hours={"travel": {"københavnsvej 1": 150}})
+    assert far["blocks"] == [] and "travel" not in far["hours"] and PL.plan(t, ev, NOW, CPH)["blocks"]
+    assert FO.window(ev, NOW, CPH, {"travel": {"københavnsvej 1": 150}})[0] == 30
+    two = [at(15, "10:00", "11:00", "A", location="Odense C"), at(15, "12:00", "13:00", "B", location="København K")]
+    r = kinds(insights(docs(tasks=[]), events=two, trip=lambda a, b: 130))["aftale_transport"]
+    assert "cirka 130 minutter, og du har 60" in r["why"]
+    assert "aftale_transport" not in kinds(insights(docs(tasks=[]), events=two)) and "aftale_transport" not in kinds(insights(docs(tasks=[]), events=two, trip=lambda a, b: 45))
+
+
+def test_rebalance_moves_the_least_important_and_the_result_really_fits():
+    t = [{"id": "v", "title": "Vigtig", "due": "2026-12-14", "priority": 1, "minutter": 240}, {"id": "u", "title": "Uvigtig", "due": "2026-12-14", "priority": 3, "minutter": 240}]
+    before = [dict(x) for x in t]
+    r = PL.rebalance(t, [], NOW, CPH)
+    assert r["solved"] and [m["id"] for m in r["moves"]] == ["u"] and r["moves"][0]["to"] == "2026-12-15" and t == before     # originalen røres ikke
+    t[1]["due"] = r["moves"][0]["to"]
+    assert PL.capacity(t, [], NOW, CPH)["short"] is None and PL.rebalance(t, [], NOW, CPH) is None
+    busy = [at(d, "08:00", "17:00") for d in range(14, 32)]
+    r = PL.rebalance([{"id": "a", "title": "A", "due": "2026-12-14", "minutter": 60}], busy, NOW, CPH, days=5)
+    assert r == {"moves": [], "solved": False}
+    assert "Flyt “Uvigtig” til 15/12, så går det op" in kinds(insights({"tasks": before}))["uge_presset"]["advice"]
+
+
+def test_closing_the_day_finds_a_day_with_room():
+    ms = NOW.timestamp() * 1000
+    t = [{"id": "d", "title": "Gjort", "done": True, "doneAt": ms, "brugt": 50}, {"id": "g", "title": "I går", "done": True, "doneAt": ms - 864e5}, {"id": "a", "title": "Moms", "due": "2026-12-14", "minutter": 120}, {"id": "s", "title": "Senere", "due": "2026-12-20"}]
+    ev = [at(15, "08:00", "17:00", "Kursus")]
+    c = PL.closing(t, ev, NOW, CPH)
+    assert [x["id"] for x in c["done"]] == ["d"] and c["minutes"] == 50 and c["first"]["title"] == "Kursus"
+    assert c["left"] == [{"id": "a", "title": "Moms", "minutes": 120, "to": "2026-12-16", "room": True}]
+
+
+def test_best_hours_are_learned_and_used_only_with_enough_evidence():
+    def done(h, n):
+        return [{"id": f"{h}{i}", "title": f"x{i}", "done": True, "brugt": 60, "doneAt": datetime(2026, 12, 1 + i, h + 1, 0, tzinfo=CPH).timestamp() * 1000} for i in range(n)]
+    assert PL.peak_of(done(14, 7), CPH) is None and PL.peak_of(done(14, 9), CPH) == (12, 15)
+    t = [*done(14, 9), {"id": "l", "title": "Strategi", "minutter": 90, "due": "2026-12-17"}]
+    assert PL.plan(t, [], NOW, CPH)["blocks"][0]["start"][11:16] == "12:30" and PL.plan(t[-1:], [], NOW, CPH)["blocks"][0]["start"][11:16] == "10:15"

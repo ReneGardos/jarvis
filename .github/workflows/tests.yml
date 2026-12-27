@@ -196,6 +196,8 @@ jobs:
         run: python lite/tests/tjek_smart_ui.py
       - name: Universer (samlet Jura/tjek/penge og beregnere, beregnere i universet, indret, områder, eget univers, chatten)
         run: python lite/tests/univers_ui.py
+      - name: Navigatoren (tilbage, frem og Gå til i Labs og universer; telefon, iPad og computer)
+        run: python lite/tests/navigator_ui.py
       - name: Forretningsmotoren i chatten (idéer, startup, budget, hvad hvis, krigsrum, fortsæt)
         run: python lite/tests/forretningsmotor_ui.py
       - name: Rådgiverne (tanker med i svaret, udsagn med kilde)

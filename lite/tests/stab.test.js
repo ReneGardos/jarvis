@@ -137,3 +137,15 @@ test("sager, saldokurve og det, du venter på", async () => {
   const l = []; assert.equal(N.tilfoejVent(l, { hvem: " " }), null); const x = N.tilfoejVent(l, { hvem: "anna", om: "pris" }, new Date("2026-12-27T10:00")); assert.deepEqual([x.navn, x.dato], ["Anna", "2027-01-01"]);
   assert.ok(N.venterHtml(l, new Date("2027-01-02T10:00")).includes("Tid til at følge op")); state.settings.hjem = []; const k = await koerStab({ tool: "stab_venter", hvem: "Holm", dato: "2027-01-08" }, {}); assert.ok(k.ok && /8\. januar/.test(k.text) && k.html.includes("Holm")); assert.match((await koerStab({ tool: "stab_venter" }, {})).text, /1 svar/);
 });
+
+test("ur, luk dagen, flytning og agenternes svar", async () => {
+  const N = await import("../stab-nu.js"), x = "<b onclick=x>", nu = Date.now();
+  assert.equal(N.ur(nu - 12 * 6e4, 45, nu), "12 min af 45 min"); assert.equal(N.ur(nu - 50 * 6e4, 45, nu), "5 min over tiden");
+  for (const t of ["Luk dagen", "afslut min dag", "hvad nåede jeg i dag?"]) assert.equal(vilStab(t)?.tool, "stab_luk", t); assert.equal(vilStab("luk døren"), null);
+  const c = { done: [{ id: "d", title: x, minutes: 50 }], minutes: 50, left: [{ id: "a", title: "Moms", minutes: 60, to: "2026-12-30", room: true }, { id: "b", title: "Klar", to: "2026-12-29", room: true }], first: { title: "Kursus", start: "2026-12-28T08:00:00+01:00" } };
+  const h = N.lukHtml(c, [{ id: "b", done: true }]); assert.ok(!h.includes(x) && h.includes("onsdag 30. december") && (h.match(/data-flyt/g) || []).length === 1 && h.includes("Kursus")); assert.match(N.lukTekst(c), /fundet en dag til dem/);
+  const ts = [{ id: "a", due: "2026-12-27" }, { id: "k", due: new Date("2026-12-27T14:30").toISOString() }], f = N.flytTil(ts, [{ id: "a", to: "2026-12-30" }, { id: "k", to: "2026-12-31" }, { id: "væk", to: "2026-12-31" }, { id: "a", to: "nu" }]);
+  assert.equal(f.length, 2); assert.equal(ts[0].due, "2026-12-30"); assert.equal(new Date(ts[1].due).getHours(), 14); assert.equal(new Date(ts[1].due).getDate(), 31);
+  const a = N.arbejdeHtml({ working: [], done: [{ id: 1, goal: "G", answer: x, finished_at: "2026-12-27T10:00:00Z" }] }); assert.ok(!a.includes(x) && a.includes('data-job="1"'));
+  assert.ok(N.nuHtml({ headline: "", best: null, others: [], text: "", fix: { solved: true, moves: [{ id: "a", title: x, to: "2026-12-30" }] }, evening: true }).match(/nufix[\s\S]*nuluk/));
+});
