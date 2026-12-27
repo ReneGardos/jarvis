@@ -16,6 +16,10 @@
 - **Ser efter:** når Jarvis har bygget en ting, tegner han den fra fire sider, ser på billedet og vurderer, om den ligner. Gør den ikke, retter han og ser igen, højst tre gange. Vurderingen står i fanen Viden.
 - **Gør den bedre:** en knap i Viden, der lader Jarvis arbejde videre på modellen med det, han selv fandt forkert. Det bliver en ny revision, som kan fortrydes.
 - Kan AI'en ikke se billeder, bruges den gamle kontrol alene.
+- **Prøvestand:** Labs viser, hvor mange gange lasten tingen kan tåle, og hvad der giver efter først. Den prøves også med det, den ikke er tegnet efter: 25 % mere last, last fra siden og dobbelt levetid.
+- **Find mål, der holder / Gør den lettere:** koden finder selv de mindste standardmål, der klarer prøverne. Ingen AI og ingen gæt.
+- **Det valgte Jarvis for dig:** han bygger med det samme og viser bagefter de vigtigste valg. Tryk på et andet svar, så retter han modellen.
+- **Jarvis lærer:** skriv "husk, at …" i chatten, så følger han det altid. Han lægger mærke til materialer og dele, du retter to gange, og husker de fejl, han selv har rettet. Se og slet det hele i biblioteket. Det følger med til dine andre enheder.
 
 ## App v465 – Jarvis Labs: en makker, du kan skrive med, og vend og drej alt
 - **Chat, der svæver over arbejdet:** skriv, tal eller vis et billede, og Jarvis retter modellen, mens du ser på. Flyt vinduet, gør det større, fold det sammen til en boble, eller fjern det helt og hent det igen øverst.
