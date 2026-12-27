@@ -1,5 +1,16 @@
 # Changelog
 
+
+## Bedre gratis billeder: Nano Banana via Puter + FLUX via Cloudflare (app v469) – 27. december 2026
+
+- Pollinations' gratis adresse er blevet svag (dec. 2026: modellen sana, højst 768 px, logo i billedet, 1 pr. 45 sek.)
+  → bruges nu kun som sidste udvej og kaldes "gratis prøve".
+- **Nano Banana 2 gratis**: "Forbind Puter" på Billeder-siden → billeder laves og redigeres med Googles Nano Banana 2 på
+  René's egen gratis Puter-konto (Puters månedlige gratis kvote). Puters script hentes kun, når kontoen er forbundet.
+- **Cloudflare Workers AI** (nyt `api/image-free.js`, udgives automatisk – gratis): FLUX.1 schnell / Leonardo Lucid Origin,
+  10.000 gratis neurons pr. døgn. Kræver `CF_ACCOUNT_ID` + `CF_AI_TOKEN` på `jarvis-ai` (vejledning `docs/BILLEDER.md`).
+- Rækkefølge: Nano Banana → Cloudflare → AI Horde → Pollinations. Redigering: Nano Banana → AI Horde (img2img).
+- Chatten foreslår at forbinde Puter, når billedet ikke kom fra Nano Banana.
 ## App v468 – Projekter: find folk, træk filer rundt, og skriv sammen
 - **Folk:** vælg dem, du vil have med, på en liste, og inviter flere på én gang. Som administrator ser du alle brugere. Andre ser dem, de er forbundet med eller deler projekt med. Bliv forbundet med et link, en QR-kode eller en e-mail.
 - **Træk og slip:** træk filer, tegninger, samtaler og mapper rundt med mus eller finger (hold et øjeblik). Mapperne ligger klar nederst, mens du trækker, og alt kan fortrydes. Vælg flere, og flyt dem samlet. Filer fra computeren kan slippes direkte på en mappe.
