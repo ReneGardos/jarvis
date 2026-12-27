@@ -3,7 +3,7 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
-  { id: 30, v: "v474", title: "Jarvis har fået en forretningshjerne", text: "Skriv \"find en forretning, jeg kan starte for 10.000 kr\" i chatten. Jarvis søger, giver idéerne point, udvikler den, du vælger, regner budget og scenarier, lader flere rådgivere udfordre den og husker det hele til næste gang.", go: "chat" },
+  { id: 30, v: "v475", title: "Jarvis har fået en forretningshjerne", text: "Skriv \"find en forretning, jeg kan starte for 10.000 kr\" i chatten. Jarvis søger, giver idéerne point, udvikler den, du vælger, regner budget og scenarier, lader flere rådgivere udfordre den og husker det hele til næste gang.", go: "chat" },
   { id: 29, v: "v473", title: "3D-modellerne lever", text: "Skriv \"få den til at løbe\", så løber hunden på pladen. Frys den midt i springet, og print den sådan. Eller sig \"gør den leddelt\", så kan den vrikkes efter printet.", go: "print3d" },
   { id: 28, v: "v473", title: "3D ud fra billeder og nettet", text: "Tag billeder af en ting, så bygger Jarvis den i 3D. Eller skriv \"lav en holder til min iPhone 16 Pro\", så finder han selv målene på nettet. Spørg også, om printet kan holde til vægten.", go: "print3d" },
   { id: 27, v: "v470", title: "Jarvis tænker med de store", text: "Beder du om et råd, regner Jarvis din sag igennem med tankegangen fra over 100 store forretningsfolk og tænkere. Ved store valg vejer han sagen for og imod, før han svarer. Skriv: Spørg rådgiverne, og så dit spørgsmål.", go: "raadgivere" },
