@@ -178,6 +178,8 @@ jobs:
         run: python lite/tests/aktie_chat_ui.py
       - name: Synkronisering – tomt lager sletter intet, gendan fra sikkerhedskopi
         run: python lite/tests/sync_ui.py
+      - name: Købscase, byggesag og Mine ejendomme arbejder sammen (telefon + computer)
+        run: python lite/tests/ejd_ui.py
   # Browsertestene er delt i tre job, der kører samtidig: samlet ramte de grænsen på 30 minutter
   lite-ui:
     runs-on: ubuntu-latest

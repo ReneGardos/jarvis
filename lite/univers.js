@@ -208,7 +208,7 @@ const SYN = [
   [/jura|lov|klage|kontrakt|aftale|sag|advokat|tvist|udlejer|lejer/, ["jura", "lovopslag", "aftaletjek", "klagebrev", "minesager"]],
   [/firma|leverand|h[aå]ndv|svindel|fup|tjek/, ["firmatjek", "svindel", "aftaletjek"]],
   [/invest|aktie|krypto|trading|trader|opspar|pension|portef/, ["investbud", "invest", "aktier", "kursalarm", "traderscan", "tidsmaskine", "papirkonto"]],
-  [/bolig|ejendom|købe hus|kobe hus|udlejning|lejlighed/, ["bolig", "ejendomme", "laan", "byggesag"]],
+  [/bolig|ejendom|købe hus|kobe hus|udlejning|lejlighed/, ["ejendomscenter", "bolig", "ejendomme", "laan", "byggesag"]],
   [/virksomhed|kunde|faktura|salg|marketing|startup/, ["firma", "company", "timepris", "moms"]],
   [/ingeni|maskine|3d|print|konstruk|gear/, ["labny", "labskitse", "labstyrke", "print3d"]],
 ];
