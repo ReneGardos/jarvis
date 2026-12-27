@@ -1,12 +1,18 @@
 # Changelog
 
-## App v467 – Indretning: hele huset med ét tryk, nordisk stil, Troldtekt og nemmere ruminddeling
+## App v468 – Indretning: hele huset med ét tryk, nordisk stil, Troldtekt og nemmere ruminddeling
 - **Indret hele huset:** Design → Indretning. Vælg stil, og hvem der bor her (voksne, børn, baby, hund, hjemmekontor), og tryk én gang. Jarvis giver hvert rum en opgave, vælger møbler, sørger for at man kan komme frem til døre og senge, og viser flere bud.
 - **Forslag til hvert rum:** tryk på et rum og bladr i forslag med små tegninger. Skift, hvad rummet bruges til, uden at flytte en væg.
 - **Fire nordiske stilarter mere:** lyst træ, japandi, kyst og nordisk retro, i alt otte. Stilen følger med på gulv, vægge, loft og møbler.
 - **Lofter:** Troldtekt i natur, hvid, grå og sort, trælameller, brædder, fyr og synlige bjælker. De ses i 3D og på fotobilleder og kommer med i materialelisten. Jarvis siger til, hvis lofthøjden kommer under 2,3 m.
 - **Flere møbler:** 19 nye slags, bl.a. ovalt bord, vægreol, tv-væg, entrémøbel, børneseng, tremmeseng, hævebord, vasketårn, gardiner, lamper, spejle, rumdeler, klaver, udemøbler og motion. Og cirka 20 flere færdige opstillinger.
 - **Nemmere ruminddeling:** del et rum med en væg, skil af med en reol eller lameller uden at bygge, eller læg to rum sammen. Hvert forslag vises som en lille tegning først. Du kan også skrive eller sige det: "del stuen", "læg køkken og stue sammen", "Troldtekt i stuen".
+## App v467 – Tegning: tagetagen med rum, trappe, tagvinduer og kviste
+- **Tagetagen har sin egen plan.** Er loftet i brug, står "Tagetage" ved siden af etagerne. Tegn vægge og rum som på de andre etager. En blå linje viser, hvor der er 1,5 m til taget, og en grøn, hvor der er 2,3 m under skråvæggen.
+- **Lav forslag til rum:** Jarvis sætter skunkvægge, trappe, gang, bad og værelser, og vinduer nok til dagslys og redning. Skriv "indret tagetagen", eller brug knappen i Byggeansøgning.
+- **Tagvinduer og kviste:** "sæt to tagvinduer i badet mod syd" eller "lav en kvist på værelse 1". De ses på facader, i 3D og i vinduesskemaet, og kvisten regnes med i areal og højde.
+- **Kontrol:** ståhøjde i hvert rum, redningsåbninger, dagslys og plads over trappen.
+
 ## App v465 – Jarvis Labs: en makker, du kan skrive med, og vend og drej alt
 - **Chat, der svæver over arbejdet:** skriv, tal eller vis et billede, og Jarvis retter modellen, mens du ser på. Flyt vinduet, gør det større, fold det sammen til en boble, eller fjern det helt og hent det igen øverst.
 - **Arbejd videre imens:** du kan ændre modellen og skrive flere ting i træk. Jarvis lægger sine rettelser oven på dine.

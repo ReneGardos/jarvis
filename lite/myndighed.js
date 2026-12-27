@@ -6,9 +6,10 @@ import { outerBox, outerCorners } from "./cad-plan.js";
 import { outwardSign, roofThickness } from "./cad-build.js";
 import { REM, roofOH, tagTop } from "./roof3d.js";
 import { designOf, DOORS, windowPanes, WINDOWS } from "./design.js";
-import { levelName, levelView } from "./levels.js";
+import { antalPlaner, levelName, levelView } from "./levels.js";
+import { tagRedning } from "./loft.js";
 import { byggeret, facadeTerraen, kantTyper, koteTekst, TERRAEN, terraen } from "./terraen.js";
-import { iBrug, tagetage } from "./tagetage.js";
+import { iBrug, tagdele, tagetage } from "./tagetage.js";
 import { iPoly, iRum, omrids, polyAreal, rumAf } from "./inst-grund.js";
 
 export { TERRAEN };
@@ -33,6 +34,7 @@ export function hoejdeTjek(m0) {
   const X = akse(b.minX - OH, b.maxX + OH, T?.xs || []), Y = akse(b.minY - OH, b.maxY + OH, T?.ys || []), afst = (p, med) => { if (!iPoly(g, p)) return 0; let d = Infinity; g.forEach((a, i) => { if (med(kant[i])) d = Math.min(d, segAfst(p, a, g[(i + 1) % g.length])); }); return d; };
   let hoej = -Infinity; const tjek = (p, z) => { const h = z - TR.z(...p); hoej = Math.max(hoej, h); if (!g) return; const d = afst(p, (k) => k.type !== "vej"), mg = d * REGLER.skraa - h, ds = afst(p, (k) => k.type !== "vej" || !k.valgt); if (Number.isFinite(mg) && (ud.margin == null || mg < ud.margin)) { ud.margin = mg; ud.punkt = { x: p[0], y: p[1], h, d, graense: d * REGLER.skraa }; } if (Number.isFinite(ds)) ud.streng = Math.min(ud.streng ?? Infinity, ds * REGLER.skraa - h); };
   if (T) for (const x of X) for (const y of Y) { const z = T.z(x, y); if (z != null) tjek([x, y], z); } else for (const c of outerCorners(m)) tjek(c, maks);
+  if (T && m0.levels?.tag) for (const d of tagdele(m0)) if (d.type === "kvist" && !d.fejl) { for (const c of [[d.x0, d.y0], [d.x1, d.y0], [d.x1, d.y1], [d.x0, d.y1]]) tjek(c, d.top); }   // kvistens tag regnes med
   if (TR.maalt && hoej > 0) ud.maks = hoej; ud.facade = Math.min(facadeH, ud.maks); return ud;
 }
 /** Vandret afstand fra huset til skel til venstre og højre på en facade (mm, null = ukendt), og hvad der er på den anden side (nabo, vej eller sti). */
@@ -88,6 +90,7 @@ export function rumTjek(m, k = 0) {
       const ude = [x - g.nx * s * t, y - g.ny * s * t], nabo = rum.find((z) => z !== r && iRum(z.r, ude[0], ude[1], 60));   // åbning mellem hus og tilbygning: den fører ikke ud i det fri
       if (nabo) { if (r) r.nabo = nabo; if (dor && (o.open || o.width >= 1100)) { if (r) r.aabentTil = nabo; nabo.aabentTil = r; } continue; }
       const e = { wi, oi, x, y, nx: -g.nx * s, ny: -g.ny * s, dor, fri: dor ? o.width - 100 : 0, red: !!red?.ok, o }; ud.push(e); if (r) { r.glas += glas / 1e6; r.vinduer.push(e); if (dor) r.udgang = true; } } }
+  if (mv._loft) for (const d of tagdele(mv)) { const R = tagRedning(d), x = (d.x0 + d.x1) / 2, y = (d.y0 + d.y1) / 2, r = rum.find((z) => iRum(z.r, x - d.dir[0] * (d.type === "kvist" ? 300 : 0), y - d.dir[1] * (d.type === "kvist" ? 300 : 0), 60)) || rum.find((z) => iRum(z.r, x, y, 400)); if (d.fejl) continue; const e = { x, y, nx: d.dir[0], ny: d.dir[1], dor: false, fri: 0, red: R.ok, tag: d.type, o: d }; ud.push(e); if (r) { r.glas += R.glas || 0; r.vinduer.push(e); } }   // tagvinduer og kviste
   for (const r of rum) { r.glas = Math.round(r.glas * 100) / 100; r.pct = r.areal ? r1((r.glas / r.areal) * 100) : 0; r.redning = r.vinduer.some((v) => v.red); r.aabent = false; }
   for (const r of rum) { if (r.aabentTil && !r.vinduer.length && r.aabentTil.vinduer.length) r.aabent = r.aabentTil.navn; delete r.nabo; delete r.aabentTil; }
   // Et køkken uden egne vinduer, der er åbent mod stuen, regnes sammen med det rum
@@ -98,7 +101,7 @@ export function rumTjek(m, k = 0) {
 export function myndighedsTjek(m) {
   const U = [], add = (id, gruppe, level, title, text) => U.push({ id, gruppe, level, title, text }), n = floorsOf(m), H = hoejdeTjek(m), navne = (L) => L.map((r) => r.navn).join(", ");
   if (H.margin != null) add("skraa", "Byggeret", H.margin < 0 ? "bad" : H.streng < 0 ? "warn" : "ok", "Skråt højdegrænseplan", H.margin >= 0 && H.streng < 0 ? `Overholdt, hvis skellet ved adressen er mod vej. Er det mod en nabo, er taget ${mt(-H.streng)} m for højt. Vælg, hvad der er på den anden side, under Skel, terræn, tagetage og lokalplan.` : H.margin >= 0 ? `Hele taget er kontrolleret punkt for punkt. Tættest på grænsen er der ${mt(H.margin)} m at give af.` : `Taget er ${mt(-H.margin)} m for højt ${mt(H.punkt.d)} m fra naboskel eller sti, hvor det højst må være ${mt(H.punkt.graense)} m. Flyt huset, sænk taget, eller søg om en helhedsvurdering.`);
-  const alle = Array.from({ length: n }, (_, k) => rumTjek(m, k)), R = alle.flatMap((t) => t.rum), uden = R.filter((r) => r.ophold && r.kind !== "koekken" && !r.redning && !r.aabent), mork = R.filter((r) => r.ophold && r.pct < REGLER.dagslys && !r.aabent);
+  const alle = Array.from({ length: m.levels?.tag?.walls?.length ? antalPlaner(m) : n }, (_, k) => rumTjek(m, k)), R = alle.flatMap((t) => t.rum), uden = R.filter((r) => r.ophold && r.kind !== "koekken" && !r.redning && !r.aabent), mork = R.filter((r) => r.ophold && r.pct < REGLER.dagslys && !r.aabent);
   add("redning", "Brand, lys og adgang", uden.length ? "bad" : "ok", "Redningsåbninger", uden.length ? `${navne(uden)} mangler en redningsåbning til det fri. Den skal være mindst 0,5 m bred og 0,6 m høj, tilsammen 1,5 m, og højst 1,2 m over gulvet.` : "Alle opholds- og soverum har en redningsåbning eller en dør til det fri.");
   add("dagslys", "Brand, lys og adgang", mork.length ? "warn" : "ok", "Dagslys", mork.length ? `${mork.map((r) => `${r.navn} (${String(r.pct).replace(".", ",")} %)`).join(", ")} har mindre glas end 10 % af gulvet. Sæt større vinduer i, eller dokumentér dagslyset med en beregning.` : "Glasarealet er mindst 10 % af gulvet i alle opholdsrum.");
   const rh = m.wallHeight || 2600; add("rumhoejde", "Brand, lys og adgang", rh >= REGLER.rumhoejde ? "ok" : "warn", "Rumhøjde", `${mt(rh)} m. Vejledende mindst 2,30 m i opholdsrum.`);

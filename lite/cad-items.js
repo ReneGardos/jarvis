@@ -48,9 +48,11 @@ export const CATALOG = {
   badekarfrit:{ navn: "Fritstående badekar", w: 1700, d: 800, h: 580, kat: "Bad", color: 0xfafafa },
   haandklaede:{ navn: "Håndklædetørrer", w: 500, d: 100, h: 1200, kat: "Bad", color: 0xc3c8cc },
   egen:       { navn: "Egen ting", w: 600, d: 600, h: 900, kat: "Egne", color: 0xb9bec6 },
+  tagvindue:  { navn: "Tagvindue 78 × 118", w: 780, d: 835, h: 60, kat: "Tagetage", color: 0x8fb8d8 },   // d er målt vandret; vinduet følger tagets hældning
+  kvist:      { navn: "Kvist", w: 1600, d: 1600, h: 2300, kat: "Tagetage", color: 0xe8e2d6 },
   trappe:     { navn: "Trappe (lige)", w: 900, d: 3000, h: 2600, kat: "Bygning", color: 0xc9a77a },
 };
-export const KATEGORIER = ["Sove", "Stue", "Køkken", "Bad", "Kontor", "Bygning"];
+export const KATEGORIER = ["Sove", "Stue", "Køkken", "Bad", "Kontor", "Bygning", "Tagetage"];
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 const r1 = (v) => Math.round(v);
@@ -141,6 +143,8 @@ export function symbolSVG(t, { sw = 14, cls = "it" } = {}) {
     case "garderobe": { s.push(R(-hw, -hd, w, d)); for (let x = -hw + 300; x < hw; x += 300) s.push(Lp(x, -hd + 40, x, hd - 40)); s.push(Lp(-hw, 0, hw, 0)); break; }
     case "reol": { s.push(R(-hw, -hd, w, d)); s.push(Lp(-hw, 0, hw, 0)); break; }
     case "skrivebord": s.push(R(-hw, -hd, w, d), R(-300, -hd + 140, 600, 40, 10), R(-215, -20, 430, 130, 15, "soft")); stol(0, hd + 190, 180); break;
+    case "tagvindue": s.push(R(-hw, -hd, w, d), R(-hw + 60, -hd + 60, w - 120, d - 120, 0, "soft"), Lp(-hw + 60, -hd + 60, hw - 60, hd - 60), Lp(hw - 60, -hd + 60, -hw + 60, hd - 60)); break;
+    case "kvist": s.push(R(-hw, -hd, w, d), R(-hw + 100, -hd + 100, w - 200, d - 200), Lp(-hw + 200, hd - 60, hw - 200, hd - 60)); break;
     case "trappe": {
       s.push(R(-hw, -hd, w, d));
       const n = Math.max(3, Math.round(d / 250));

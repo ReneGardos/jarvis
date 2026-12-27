@@ -9,6 +9,7 @@ import { LOFTE, loftOrd } from "./lofte.js";
 import { brugBud, egneI, indretHus, rumForslag } from "./indret-auto.js";
 import { levelView } from "./levels.js";
 import { saetTagetage, tagetage } from "./tagetage.js";
+import { foreslaaLoft, saetPaaTag } from "./loft.js";
 import { skiftEtager } from "./nyetage.js";
 import { komponer } from "./vinduer.js";
 import { iSkabelon } from "./drej-hus.js";
@@ -334,6 +335,8 @@ export function applyOp(model, op) {
       const ny = { ...site, udhuse: us.map((u) => ({ ...u, pts: (u.pts || []).map(T) })) }; if (site.grundPts?.length) ny.grundPts = site.grundPts.map(T); if (site.addrPt) ny.addrPt = T(site.addrPt); if (site.terraen) ny.terraen = site.terraen.map(([x, y, z]) => [...T([x, y]), z]); delete ny.frame; delete ny.fotoFrame;
       m.site = ny; return { m, tekst: tekst + " Nord følger ikke længere kortet." };
     }
+    if (kind === "indrettagetage") { const r = foreslaaLoft(m); if (r.fejl) throw new Error(r.fejl); return { m: r.m, tekst: r.tekst }; }
+    if (kind === "paatag") { const r = saetPaaTag(m, { type: /kvist/.test(op.type || "") ? "kvist" : "tagvindue", rum: op.rum || "", antal: op.antal, side: String(op.side || "").toLowerCase() }); if (r.fejl) throw new Error(r.fejl); return r; }
     if (kind === "tagetage") {
       const v = norm(op.brug || op.status || "ny"), brug = /nej|ingen|fjern|ikke|slet/.test(v) ? "" : /findes|eksister|allerede/.test(v) ? "findes" : "ny", ny = saetTagetage(m, brug), T = brug ? tagetage(ny) : null; m.roof = ny.roof; if (brug && !T) throw new Error("Taget er for lavt til en tagetage. Vælg sadeltag med stejlere hældning, fx 45°.");
       return { m, tekst: brug ? `Tagetagen regnes nu med: ${String(T.areal).replace(".", ",")} m² efter 1,5 m-reglen, og ${String(T.staa).replace(".", ",")} m² har mindst 2,3 m under skråvæggen.` : "Tagetagen regnes ikke længere med." };
@@ -413,6 +416,8 @@ Møbeltyper: ${Object.keys(CATALOG).join(", ")}
 {"op":"fjern_udhus","navn":"Skur 2"}   {"op":"omdoeb_udhus","navn":"Udhus","til":"Carport"}   // bygninger på grunden (ikke rum i huset)
 {"op":"tag","type":"saddeltag|valmtag|fladt|ensidig","haeldning":30}
 {"op":"tagetage","brug":"ny|findes|nej"}   // loftet bruges til beboelse (1½-plan) – regnes med i arealet
+{"op":"indret_tagetage"}   // forslag til rum, trappe, bad og vinduer i tagetagen
+{"op":"paa_tag","type":"tagvindue|kvist","rum":"Værelse 1","antal":2,"side":"nord|syd|øst|vest"}
 {"op":"etager","antal":2,"vaer":3,"bad":1}   // ny etage med trappe og egne rum; vaer og bad kan udelades   {"op":"vaeghoejde","mm":2500}
 {"op":"udearealer"}   // tegn haven: terrasse, indkørsel, sti, bede og træer.   {"op":"udemateriale","hvad":"terrasse|indkoersel|sti","materiale":"laerk|haardttrae|fliser|skifer|tegl|sten|grus|asfalt"}
 {"op":"facade_arkitekt"}   // gør facaden flottere: større vinduer i opholdsrum, vinduer på linje og over hinanden
@@ -452,7 +457,7 @@ export function looksLikeEdit(text, m) {
   const names = [...new Set((m.labels || []).map((l) => String(l.text || "").toLowerCase()).filter((n) => n.length > 2))];
   if (SKUR_RE.test(t) && names.some((n) => t.includes(n))) return true;   // "depotet er et skur", "stue/alrum er ikke en del af huset"
   if (lignerVaeg(t, names)) return true;
-  const thing = /tagetage|1½|karnap|hjørnet mod|buet|del af huset|del af boligen|gulv|klinker|fliser|parket|sildeben|planker|vægfarve|dansk design|nordisk|japandi|trold ?t[eæ]?[kg]t?|lameller|loftet|sommerhusstil|rumdeler|indret|grunden|skel|udhus|skur|garage|carport|anneks|spejlvend|væg|vindue|dør|taget|tagtype|sadeltag|valmtag|fladt tag|etage|udestue|tilbygning|terrasse|indkørsel|trappe|møbl|sofa|seng|skab|reol|kommode|skuffem|køkkenrække|køkkenø|vinkelkøkken|vaskem|brændeovn|pejseovn|højbed|plantekasse|natbord|tv-møbel|tv-bord|bænk|skænk|spisebord|skrivebord|badekar|bruser|bredere|smallere|større|mindre|rummet|på tegningen|i tegningen/i.test(t) || names.some((n) => t.includes(n) || t.includes(n.replace(/e$/, "")));
+  const thing = /tagetage|tagvindue|ovenlys|kvist|1½|karnap|hjørnet mod|buet|del af huset|del af boligen|gulv|klinker|fliser|parket|sildeben|planker|vægfarve|dansk design|nordisk|japandi|trold ?t[eæ]?[kg]t?|lameller|loftet|sommerhusstil|rumdeler|indret|grunden|skel|udhus|skur|garage|carport|anneks|spejlvend|væg|vindue|dør|taget|tagtype|sadeltag|valmtag|fladt tag|etage|udestue|tilbygning|terrasse|indkørsel|trappe|møbl|sofa|seng|skab|reol|kommode|skuffem|køkkenrække|køkkenø|vinkelkøkken|vaskem|brændeovn|pejseovn|højbed|plantekasse|natbord|tv-møbel|tv-bord|bænk|skænk|spisebord|skrivebord|badekar|bruser|bredere|smallere|større|mindre|rummet|på tegningen|i tegningen/i.test(t) || names.some((n) => t.includes(n) || t.includes(n.replace(/e$/, "")));
   return verb && thing;
 }
 /** Ret tegningen ud fra en sætning: AI'en oversætter til små ændringer, som udføres her. Returnerer { m, changed, tekst }. */
