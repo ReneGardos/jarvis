@@ -1,5 +1,10 @@
 # Changelog
 
+## App v476 – Rådgiverne er en del af chatten
+- **Ingen side og intet at vælge:** Mere → Rådgivere, indstillingen og navneknapperne under svarene er væk. Tankegangene ligger bare i chatten.
+- **Også uden at spørge om råd:** fortæller du, hvad du står med ("jeg har lige mistet en stor kunde"), tænker Jarvis med. Almindelige opgaver og opslag er uændrede.
+- "Sådan blev det vejet" kan stadig foldes ud under store valg.
+
 ## App v475 – 3D: et strøg flytter ikke møblet, når telefonen hakker
 - **Rettet:** hakkede billedet, mens man drejede huset med fingeren på et møbel, kunne møblet rykke med. Nu ventes der på næste billede, før der gribes fat.
 

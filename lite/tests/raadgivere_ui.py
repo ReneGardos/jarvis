@@ -1,5 +1,5 @@
-"""Browsertest: rådgiverne. Et råd-spørgsmål sendes MED tankerne og viser, hvem der er tænkt med; en nævnt person henter udsagn fra Wikiquote;
-siden Rådgivere kan søge, vælge favorit og sende et spørgsmål til chatten. Falsk AI og falsk Wikiquote – ingen netværk.
+"""Browsertest: rådgiverne. Et råd-spørgsmål sendes MED tankerne; en nævnt person henter udsagn fra Wikiquote;
+fortæller man bare noget, tænker Jarvis stille med. Der er ingen side eller knapper. Falsk AI og falsk Wikiquote – ingen netværk.
 Kør:  python lite/tests/raadgivere_ui.py [mappe-til-skærmbilleder]"""
 import asyncio, json, mimetypes, os, pathlib, sys
 from playwright.async_api import async_playwright
@@ -55,13 +55,12 @@ async def run(b, name, vp):
     await send(page, "Hvordan får jeg flere kunder til mit rengøringsfirma?")
     assert seen["sys"], "intet kald til AI'en"
     assert "Tænk sagen igennem med disse" in seen["sys"][-1][0], "tankerne kom ikke med"
-    assert await page.locator("[data-raad]").count() == 3, "der skal stå, hvem der er tænkt med"
+    assert await page.locator("[data-raad], [data-tool=raadgivere]").count() == 0, "rådgiverne skal ikke være noget, man går ind i"
     assert "bygningskonstruktør og tømrer" not in seen["sys"][-1][0], "forretningsråd skal ikke komme fra bygningskonstruktøren"
     if SHOTS: await page.screenshot(path=str(SHOTS / f"raad-chat-{name}.png"))
 
-    foer = await page.locator("#chat .msg.bot").last.locator("[data-raad]").all_inner_texts()
     await send(page, "Hvad så med vinteren?")
-    assert "Samtalen fortsætter" in seen["sys"][-1][0] and await page.locator("#chat .msg.bot").last.locator("[data-raad]").all_inner_texts() == foer, "opfølgning mistede tankegangene"
+    assert "Samtalen fortsætter" in seen["sys"][-1][0], "opfølgning mistede tankegangene"
     n0 = len(seen["sys"]); await send(page, "Skal jeg låne penge til at udvide firmaet?")
     assert len(seen["sys"]) == n0 + 2 and "overvejelse før et svar" in seen["sys"][-2][0] and "Dine egne noter" in seen["sys"][-1][0], "store valg skal vejes før svaret"
     await page.locator(".vejet summary").click()
@@ -73,20 +72,11 @@ async def run(b, name, vp):
     await send(page, "Tak")
     assert "Tænk sagen igennem med disse" not in seen["sys"][-1][0], "småsnak skal ikke have rådgivere med"
 
-    await page.locator("[data-raad=buffett]").last.click(); await page.wait_for_selector(".rg-p[data-p=buffett][open]")
-    if SHOTS: await page.wait_for_timeout(500); await page.screenshot(path=str(SHOTS / f"raad-person-{name}.png"))
-    await page.locator("[data-p=buffett] [data-fav]").click()
-    await page.locator("#rgK [data-k=fav]").click(); assert await page.locator(".rg-p").count() == 1
-    await page.locator("#rgK [data-k='']").click(); await page.fill("#rgS", "forhandling"); assert await page.locator("[data-p=voss]").count() == 1
-    await page.fill("#rgS", ""); assert await page.locator(".rg-p").count() >= 100
-    await page.evaluate("scrollTo(0,0)")
-    if SHOTS: await page.screenshot(path=str(SHOTS / f"raad-side-{name}.png"))
+    await send(page, "Jeg har lige mistet en stor kunde")
+    assert "Brugeren fortæller, hvad han står med" in seen["sys"][-1][0], "Jarvis skal tænke med, også når der ikke bedes om råd"
+    n = len(seen["sys"]); await send(page, "Spørg rådgiverne: skal jeg ansætte nu eller vente?")
+    assert any("Vis kort, hvad hver tankegang" in x[0] for x in seen["sys"][n:]), "spørgsmålet til dem alle nåede ikke frem"
     over = await page.evaluate("document.documentElement.scrollWidth - innerWidth"); assert over <= 1, f"siden er {over}px for bred"
-    n = len(seen["sys"]); await page.fill("#rgQ", "Skal jeg ansætte nu eller vente?"); await page.locator("#rgAlle button").click()
-    for _ in range(60):
-        if len(seen["sys"]) > n + 1: break
-        await page.wait_for_timeout(150)
-    assert len(seen["sys"]) > n and any("Vis kort, hvad hver tankegang" in x[0] for x in seen["sys"][n:]), "spørgsmålet til dem alle nåede ikke frem"
     assert not errs, errs
     await ctx.close(); print("ok", name)
 

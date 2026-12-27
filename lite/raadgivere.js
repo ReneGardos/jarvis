@@ -84,6 +84,9 @@ const TRAEF = [
   [/sige (?:mit )?job op|opsige mit job|fortryd/iu, "bezos", 2], [/sige (?:mit )?job op|risiko|satse/iu, "taleb", 0], [/vred|skrive? (?:en )?(?:sur|vred)/iu, "lincoln", 1],
   [/annonce|overskrift|reklame/iu, "ogilvy", 0], [/reklame|tilbudsavis|radio/iu, "larslarsen", 0], [/anlægsbudget|hvor lang tid tager|tidsplan|budgettet holder/iu, "kahneman", 0],
 ];
+// Han fortæller om sin egen situation … men beder ikke om en opgave, der bare skal udføres
+const FORTAELLER = /(?<!\p{L})(?:jeg|vi|min|mit|mine|vores|kunden|kunderne|medarbejderen|konkurrenten|firmaet|forretningen)(?!\p{L})/iu;
+const OPGAVE = /^(?:hej |ok |okay )?(?:jarvis[, ]+)?(?:kan du |vil du |prøv at |jeg vil (?:gerne )?have |jeg skal bruge )?(?:lav|skriv|find|vis|åbn|opret|send|ring|slet|gem|mind|læg|hent|tegn|ret|søg|udregn|beregn|regn|oversæt|book|tilføj|husk|start|stop|tænd|sluk|print|byg|giv mig (?:en|et|alle) (?:liste|oversigt|tabel))\p{L}{0,2}(?!\p{L})|^(?:hvor|hvornår|hvem|hvad (?:er|hedder|koster)|hvilken?|hvilke|hvor mange|har jeg|er der)(?!\p{L})/iu;
 const hash = (s) => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 /** Hvor godt en tanke passer: emnerne vejer mest, og ord, der går igen, tæller lidt med. */
 function point(tanke, vaegt, ord) {
@@ -94,15 +97,17 @@ function point(tanke, vaegt, ord) {
 /**
  * Vælg rådgivere til en besked.
  *  navn  = der spørges til bestemte personer · raad = "spørg rådgiverne" · auto = et spørgsmål, hvor deres tanker hjælper
- *  favoritter løftes frem, og dem, der lige har været brugt (brugt), træder et skridt tilbage.
- * @returns { slags: ""|"navn"|"raad"|"auto", emner: [id], valg: [{ p, tanker }] }
+ *  med   = brugeren fortæller, hvad han står med, uden at bede om råd: to tankegange, som Jarvis bruger stille
+ *  Dem, der lige har været brugt (brugt), træder et skridt tilbage.
+ * @returns { slags: ""|"navn"|"raad"|"auto"|"med", emner: [id], valg: [{ p, tanker }] }
  */
-export function vaelg(text, { favoritter = [], brugt = [], auto = true } = {}) {
+export function vaelg(text, { brugt = [], auto = true } = {}) {
   const t = String(text || ""), intet = { slags: "", emner: [], valg: [] };
   if (!t.trim() || t.length > 4000 || KRISE.test(t)) return intet;
-  const hvem = naevnte(t), slags = hvem.length ? "navn" : RAADET.test(t) ? "raad" : auto && RAADSOEG.test(t) && !PRAKTISK.test(t) ? "auto" : "";
+  const hvem = naevnte(t), slags = hvem.length ? "navn" : RAADET.test(t) ? "raad" : !auto || PRAKTISK.test(t) ? "" : RAADSOEG.test(t) ? "auto" : FORTAELLER.test(t) && !OPGAVE.test(t) ? "med" : "";
   if (!slags) return intet;
   const fundne = emnerI(t), emner = fundne.map((e) => e.id);
+  if (slags === "med" && !emner.some((e) => e !== "beslut")) return intet;
   if (slags === "auto" && (!emner.length || (emner.length === 1 && emner[0] === "beslut" && t.length < 45))) return intet;   // "Skal jeg tage jakke på?" kræver ikke Aristoteles
   // Et sjældent emne (familie, forhandling) siger mere om spørgsmålet end et bredt (beslutninger, ledelse)
   const vaegt = new Map(fundne.map((e, i) => [e.id, (Math.max(0.6, 2.2 - i * 0.3) + Math.min(1, (e.n - 1) * 0.3)) * SJAELDEN.get(e.id)])), ord = new Set(tokenize(t).filter((w) => w.length > 3));
@@ -110,8 +115,8 @@ export function vaelg(text, { favoritter = [], brugt = [], auto = true } = {}) {
   const rang = (p) => p.tanker.map((k, i) => ({ ...k, n: point(k, vaegt, ord) + (traef.some(([, id, nr]) => id === p.id && nr === i) ? 3 : 0) })).sort((a, b) => b.n - a.n);
   if (slags === "navn") return { slags, emner, valg: hvem.map((p) => ({ p, tanker: rang(p).slice(0, hvem.length > 1 ? 3 : 5).map(({ emner: e, t: x }) => ({ emner: e, t: x })) })) };
   if (!emner.length) for (const e of ["beslut", "strategi", "fejl"]) vaegt.set(e, 1);
-  const antal = slags === "raad" ? 5 : 3, fav = new Set(favoritter), nylig = new Set(brugt);
-  const kand = PERSONER.map((p) => { const b = rang(p)[0]; return { p, k: b, n: b.n <= 0 ? 0 : b.n + (fav.has(p.id) ? 1 : 0) - (nylig.has(p.id) ? 1.2 : 0) + (hash(p.id + t) % 100) / 250 }; }).filter((x) => x.n > 0.8).sort((a, b) => b.n - a.n);
+  const antal = slags === "raad" ? 5 : slags === "med" ? 2 : 3, nylig = new Set(brugt);
+  const kand = PERSONER.map((p) => { const b = rang(p)[0]; return { p, k: b, n: b.n <= 0 ? 0 : b.n - (nylig.has(p.id) ? 1.2 : 0) + (hash(p.id + t) % 100) / 250 }; }).filter((x) => x.n > 0.8).sort((a, b) => b.n - a.n);
   const valg = [], kat = {};
   for (const runde of [1, 99]) for (const x of kand) {                    // først forskellige slags mennesker, så de næstbedste
     if (valg.length >= antal) break;
@@ -143,6 +148,8 @@ export function raadPrompt(v, udsagn = [], vejet = "") {
       ? "Vis kort, hvad hver tankegang fører til i netop denne sag, og hvor de trækker i hver sin retning. Slut med din egen klare anbefaling, hvad der ville få dig til at skifte mening, og ét næste skridt."
       : v.slags === "videre"
         ? "Samtalen fortsætter. Hold fast i de samme tankegange, brug det nye, brugeren siger, og sig det, hvis det ændrer din anbefaling."
+        : v.slags === "med"
+          ? "Brugeren fortæller, hvad han står med. Svar naturligt og menneskeligt på det først. Brug tankegangene til at se det vigtigste i situationen, og giv højst ét konkret forslag eller stil ét godt spørgsmål. Hold det kort, og nævn ingen navne."
         : "Giv en klar anbefaling først, så grunden, og så et næste skridt, der kan gøres nu. Nævn kun et navn, hvis det gør rådet tydeligere.";
   return `Tænk sagen igennem med disse tankegange, før du svarer. De er opsummeret med vores ord og er IKKE citater:\n${linjer.join("\n")}\n\n`
     + `${brug} Du er Jarvis og svarer med din egen stemme: brug metoden, men spil ikke personen, og skriv ikke i personens navn. Brug sagens egne tal og fakta frem for almindelige råd, sig ærligt, hvis idéen er dårlig, og nævn den oplysning, der betyder mest, hvis den mangler. Passer en tankegang ikke, så lad den ligge. Opfind ikke udsagn, tal eller historier.`
@@ -206,10 +213,4 @@ export async function hentUdsagn(v, { fetchFn = globalThis.fetch, ms = 4000 } = 
     } catch { return []; }
   }));
   return ud.flat();
-}
-
-/** Søg i samlingen til siden Rådgivere: navn, værk, emne eller ord i en tanke. */
-export function soeg(q = "", kat = "", favoritter = []) {
-  const ws = norm(q).split(" ").filter(Boolean), fav = new Set(favoritter);
-  return PERSONER.filter((p) => (!kat || (kat === "fav" ? fav.has(p.id) : p.kat === kat)) && (!ws.length || (() => { const h = norm([p.navn, p.hvem, ...p.vaerker, ...trinFor(p.id), ...p.tanker.flatMap((k) => [k.t, ...k.emner.map(emneNavn)])].join(" ")); return ws.every((w) => h.includes(w)); })()));
 }
