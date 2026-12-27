@@ -1,9 +1,17 @@
 # Changelog
 
-## App v474 – Jarvis Labs: Jarvis ser på det, han har bygget
+## App v475 – Jarvis Labs: Jarvis ser på det, han har bygget
 - **Ser efter:** når Jarvis har bygget en ting, tegner han den fra fire sider, ser på billedet og vurderer, om den ligner. Gør den ikke, retter han og ser igen, højst tre gange. Vurderingen står i fanen Viden.
 - **Gør den bedre:** en knap i Viden, der lader Jarvis arbejde videre på modellen med det, han selv fandt forkert. Det bliver en ny revision, som kan fortrydes.
 - Kan AI'en ikke se billeder, bruges den gamle kontrol alene.
+
+## App v474 – Tegning: færdige rum indvendigt, og taget er tæt på vinkelhuse
+- **Rettet:** på huse med to gavle på samme linje kom der tagrender op ad gavlen og nedløb midt på muren. En tagfod er nu altid vandret.
+- **Rettet:** tagstenene skæres til i skotrender, ved grater og på skæve gavle. Før var der sorte huller.
+- **Væggene passer sammen:** alle rum har færdige vægge, også på ydervæggenes inderside, som før var rå grå. Uden tag ses væggene med én samlet overkant uden synlige lag.
+- **Loft:** hvidt loft med lister, og spots i køkken, bad, bryggers, entré og gang (pynt – står ikke på tegningerne).
+- **Gulve:** trægulve har årer, knaster og forskel fra bræt til bræt. Øvre etager får deres egne gulve og vægge.
+- **Lys:** dagslyset kommer ind ad vinduerne, og der er bløde skygger i hjørner, under møbler og under tagudhæng.
 
 ## v473 – 3D-værksted: modellerne lever
 

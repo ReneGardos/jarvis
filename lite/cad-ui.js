@@ -1,12 +1,13 @@
 // Tegne-fane: AI-beskrivelse → bygningsmodel → 2D-plan + 3D-visning + eksport (DXF/IFC/OBJ) + BR18-tjek.
 import { forskyd, gering } from "./fri-form.js";
+import { loftDele, vaegkrone } from "./rum-3d.js";
 import { vaelgSnit } from "./snitvalg.js";
 import { samlGruppe, samlScene, varmOp } from "./scene-saml.js";
 import { $, aiReady, download, esc, generate, llm, save, saveProject, state, toast, uid } from "./core.js";
 import { roofPlan, roofReport, roofReportSVG, tagLoeft } from "./roof3d.js";
 import { auditModel, pushVersion } from "./cad-audit.js";
 import { sunPosition, sunDir, northOf, latLonOfUtm, compass, dateOfDay, dayOfYear, rasterHeights, sunHours } from "./sun.js";
-import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA, section, sectionDXF, toDXF, toDXF3D, toOBJ, toSTEP, toSTL, validateModel, wallGeom, stacked, floorsOf } from "./cad.js";
+import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA, section, sectionDXF, toDXF, toDXF3D, toOBJ, toSTEP, toSTL, validateModel, wallGeom, stacked, floorsOf, DECK } from "./cad.js";
 import { tagflader } from "./tagetage.js";
 import { antalPlaner, harLoft, levelView, mergeLevel, planNavn } from "./levels.js";
 import { TRACE_PROMPT, parseTrace, traceToModel, traceSummary } from "./plan-trace.js";
@@ -1576,7 +1577,7 @@ async function draw3d(m, quick = false) {
   // Er kun møbler flyttet, sat ind eller slettet, bliver huset stående, og møblerne glider på plads
   omgMenu?.paint(); const noegle = noegleUdenMoebler(udenTing(m), `|${curLevel() || ""}`);
   if (view3d?.noegle === noegle && host.contains(view3d.renderer.domElement) && host.clientWidth) { view3d.moebler(m); return; }
-  m = stacked(m);
+  { const plan = m; m = stacked(m); if (m !== plan) planAf.set(m, plan); }
   let THREE;
   try { THREE = await import(THREE_URL); } catch { return no3d(host, m); }
   if (!host.isConnected || quick && !view3d) return;
@@ -1585,7 +1586,9 @@ async function draw3d(m, quick = false) {
   try { build3d(THREE, host, m, quick); if (view3d && !quick) view3d.noegle = noegle; } finally { try { old?.free(); } catch {} }
   await view3d?.klar;
 }
+const planAf = new WeakMap();   // hele huset → planen, det blev stablet af
 function build3d(THREE, host, m, quick) {
+  const mPlan = planAf.get(m) || m, Hf = (m._stacked ? m.floorHeight : m.wallHeight) || 2600;   // mPlan = planen etage for etage, m = hele huset
   const W = host.clientWidth || 600, H = host.clientHeight || 420;
   if (!gl3d) {
     try { gl3d = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); gl3d.debug.checkShaderErrors = false; } catch { return no3d(host, m); }
@@ -1698,7 +1701,8 @@ function build3d(THREE, host, m, quick) {
     for (const [k, pos] of Object.entries(byKind)) if (k[0] === "#") wallObjs.push(...addMesh(geomFrom(pos), mat(hexN(VMAT[k.slice(1)].farve), { roughness: 0.9 })));
     else wallObjs.push(...addMesh(geomFrom(pos), (KIND[k] === facade ? facadeMat : mat)(KIND[k], { roughness: k === "insulation" ? 1 : 0.92 }), false)); // facaden får struktur fra materialet – ikke streger ved hver panelsamling
   } else wallObjs.push(...addMesh(geomFrom(facesToPos(meshExt, "wall")), facadeMat(facade, { roughness: 0.95 })));
-  if (int.length) wallObjs.push(...addMesh(geomFrom(facesToPos(mesh3d({ ...m, walls: int, slab: false }), "wall")), mat(MAT.int)));
+  if (int.length) wallObjs.push(...addMesh(geomFrom(facesToPos(mesh3d({ ...m, walls: int, slab: false }), "wall")), mat(MAT.int), false));   // ingen streger ved samlingerne
+  scene.add(vaegkrone(THREE, stacked(m).walls, H0, mat(0x43464a, { roughness: 0.9 })));
   // Nye vægge (tilbygning) med rød fase-signatur ovenpå
   const nyW = m.walls.filter((w) => w.phase === "ny"), phaseObjs = [];
   if (nyW.length) try {
@@ -1707,6 +1711,7 @@ function build3d(THREE, host, m, quick) {
     o.renderOrder = 3; scene.add(o); phaseObjs.push(o);
     const e = new THREE.LineSegments(new THREE.EdgesGeometry(g, 25), new THREE.LineBasicMaterial({ color: 0xb42318, clippingPlanes: clips })); scene.add(e); phaseObjs.push(e);
   } catch {}
+  const RUM = [];   // rum i stueetagen: lister og spots under loftet (rum-3d.js)
   // Sokkel og gulve pr. rum
   for (const part of m.annex || m.roofParts ? roofGroups(m) : [m]) {
     // soklen følger husets rigtige form: én blok pr. del (ikke en plade i det tomme hjørne af et L-hus)
@@ -1719,25 +1724,26 @@ function build3d(THREE, host, m, quick) {
   }
   try {
     // Gulv og vægge pr. rum i de valgte overflader (finishes.js): planker, sildeben og klinker i rigtigt mål, maling og fliser på væggene
-    const stdV = FIN.STILE[FIN.stilOf(m)].vaeg.bo;
-    for (const r of FIN.numbered(detectRooms(m, 100))) {
-      const f = FIN.finishOf(m, r.name);
+    for (let e = 0; e < floorsOf(m); e++) { const mv = mPlan._stacked ? m : levelView(mPlan, e), dz = e * (Hf + DECK); if (e && mPlan._stacked) break;   // alle etager får færdige vægge og gulve
+    for (const r of FIN.numbered(detectRooms(mv, 100))) {
+      const f = FIN.finishOf(m, r.name); if (!e) RUM.push({ navn: r.name, type: f.type, b: r.rects?.length === 1 ? r.rects[0] : r.bbox, skins: FIN.wallSkins(mv, r, Hf) });
       const gm = floorMat(THREE, f.G, { clippingPlanes: clips });
-      if (r.poly) { const fl = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(forskyd(r.poly, 50).map((p) => new THREE.Vector2(p[0], p[1])))), gm); fl.rotation.x = -Math.PI / 2; fl.position.y = 6; fl.receiveShadow = true; fl.userData.rum = r.name; scene.add(fl); }
-      else for (const q of r.rects?.length ? r.rects : [r.bbox]) { const fl = new THREE.Mesh(new THREE.PlaneGeometry(q.x1 - q.x0 + 100, q.y1 - q.y0 + 100), gm); fl.rotation.x = -Math.PI / 2; fl.position.set((q.x0 + q.x1) / 2, 6, -(q.y0 + q.y1) / 2); fl.receiveShadow = true; fl.userData.rum = r.name; scene.add(fl); }
-      if (f.vaeg === "hvid" && stdV === "hvid" && !f.valgt) continue;
-      for (const k of FIN.wallSkins(m, r)) {
+      const Q = r.rects?.length ? r.rects : [r.bbox];
+      if (e) { for (const d of deckPlates(m).filter((d) => d.k === e)) for (const c of d.rects) for (const q of Q) { const x0 = Math.max(c.x0, q.x0 - 50), x1 = Math.min(c.x1, q.x1 + 50), y0 = Math.max(c.y0, q.y0 - 50), y1 = Math.min(c.y1, q.y1 + 50); if (x1 - x0 < 30 || y1 - y0 < 30) continue; const fl = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), gm); fl.rotation.x = -Math.PI / 2; fl.position.set((x0 + x1) / 2, dz + 10, -(y0 + y1) / 2); fl.receiveShadow = true; fl.userData.rum = r.name; scene.add(fl); } }   // øvre etage: kun hvor der er dæk (hul ved trappen)
+      else if (r.poly) { const fl = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(forskyd(r.poly, 50).map((p) => new THREE.Vector2(p[0], p[1])))), gm); fl.rotation.x = -Math.PI / 2; fl.position.y = 6; fl.receiveShadow = true; fl.userData.rum = r.name; scene.add(fl); }
+      else for (const q of Q) { const fl = new THREE.Mesh(new THREE.PlaneGeometry(q.x1 - q.x0 + 100, q.y1 - q.y0 + 100), gm); fl.rotation.x = -Math.PI / 2; fl.position.set((q.x0 + q.x1) / 2, 6, -(q.y0 + q.y1) / 2); fl.receiveShadow = true; fl.userData.rum = r.name; scene.add(fl); }
+      for (const k of FIN.wallSkins(mv, r, Hf)) {
         const ns = k.side === "n" || k.side === "s", sk = new THREE.Mesh(new THREE.PlaneGeometry(k.b - k.a, k.z1 - k.z0), wallMat(THREE, f.V, { clippingPlanes: clips }, ns));
         if (k.side === "skraa") { const c = (k.a + k.b) / 2; sk.position.set(k.p[0] + k.u[0] * c, (k.z0 + k.z1) / 2, -(k.p[1] + k.u[1] * c)); sk.rotation.y = Math.atan2(k.n[0], -k.n[1]); }
         else if (ns) sk.position.set((k.a + k.b) / 2, (k.z0 + k.z1) / 2, -k.fast); else { sk.rotation.y = Math.PI / 2; sk.position.set(k.fast, (k.z0 + k.z1) / 2, -(k.a + k.b) / 2); }
-        sk.receiveShadow = true; sk.userData.rum = r.name; scene.add(sk);
+        sk.position.y += dz; sk.receiveShadow = true; sk.userData.rum = r.name; scene.add(sk);
       }
-    }
-  } catch { addMesh(geomFrom(facesToPos(meshExt, "slab")), mat(MAT.slab), false); }
+    } }
+  } catch (e) { console.warn("rum:", e); addMesh(geomFrom(facesToPos(meshExt, "slab")), mat(MAT.slab), false); }
   // Etagedæk mellem etagerne – med hul dér, hvor trappen kommer op – og trægulv ovenpå
   try {
     for (const d of deckPlates(m)) for (const r of d.rects) {
-      const w0 = r.x1 - r.x0, d0 = r.y1 - r.y0, dk0 = new THREE.Mesh(new THREE.BoxGeometry(w0, d.z1 - d.z0, d0), mat(0xdcd7cb, { roughness: 0.85 })); dk0.position.set((r.x0 + r.x1) / 2, (d.z0 + d.z1) / 2, -(r.y0 + r.y1) / 2); dk0.castShadow = dk0.receiveShadow = true; scene.add(dk0);
+      const w0 = r.x1 - r.x0, d0 = r.y1 - r.y0, dk0 = new THREE.Mesh(new THREE.BoxGeometry(w0, d.z1 - d.z0, d0), mat(0xf6f4ef, { roughness: 0.95, emissive: 0xf7f3ea, emissiveIntensity: 0.12 })); dk0.position.set((r.x0 + r.x1) / 2, (d.z0 + d.z1) / 2, -(r.y0 + r.y1) / 2); dk0.castShadow = dk0.receiveShadow = true; scene.add(dk0);
       const fl = new THREE.Mesh(new THREE.PlaneGeometry(w0, d0), wood(THREE, { clippingPlanes: clips })); fl.rotation.x = -Math.PI / 2; fl.position.set((r.x0 + r.x1) / 2, d.z1 + 5, -(r.y0 + r.y1) / 2); fl.receiveShadow = true; scene.add(fl);
     }
   } catch (e) { console.warn("etagedæk", e); }
@@ -1780,9 +1786,9 @@ function build3d(THREE, host, m, quick) {
       const rl = m.build ? layersOf(m.build, "roof") : [];
       const tR = rflat ? Math.max(250, thicknessOf(rl)) : Math.max(220, rl.filter((l) => l.vent || l.rafter).reduce((t, l) => t + l.d, 0));
       const top = [], under = [], side = [], kant = new Map(), loeft = roofPlan(rmod)?.fri && !rflat ? tagLoeft(me, tR) : null; let sten = false;
-      const strå = coverOf(m).pattern === "thatch", vk = (z) => z.map((w) => Math.round(w / 5)).join(), delt = new Map(), ryg = new Set();   // ved rygningen mødes de to tagflader i én spids
+      const strå = coverOf(m).pattern === "thatch", vk = (z) => z.map((w) => Math.round(w / 5)).join(), delt = new Map(), ryg = new Set(), FL = (me.groups.roof || []).map((fi) => me.faces[fi].v.map((i) => me.vertices[i])), ind = (a, b, fk) => { const M = [0, 1, 2].map((i) => (a[i] + b[i]) / 2); return FL.some((P, x) => x !== fk && P.some((c, i) => { const d = P[(i + 1) % P.length], e = [0, 1, 2].map((q) => d[q] - c[q]), l = Math.hypot(...e); if (l < 5) return false; const t = Math.max(0, Math.min(1, [0, 1, 2].reduce((s, q) => s + (M[q] - c[q]) * e[q], 0) / (l * l))); return Math.hypot(...[0, 1, 2].map((q) => c[q] + e[q] * t - M[q])) < 9; })); };   // ved rygningen mødes de to tagflader i én spids
       for (const fi of me.groups.roof || []) { const p = me.faces[fi].v.map((i) => me.vertices[i]); p.forEach((a, k) => { const c = p[(k + 1) % p.length], A = vk(a), C = vk(c); if (A === C || Math.abs(a[2] - c[2]) > 5) return; const id = [A, C].sort().join("|"); if (delt.has(id)) { ryg.add(A); ryg.add(C); } delt.set(id, 1); }); }
-      for (const fi of me.groups.roof || []) {
+      for (const [fk, fi] of (me.groups.roof || []).entries()) {
         let p = me.faces[fi].v.map((i) => me.vertices[i]);
         p = p.filter((q, k) => p.findIndex((z) => z[0] === q[0] && z[1] === q[1] && z[2] === q[2]) === k);
         if (p.length < 3) continue;
@@ -1791,11 +1797,11 @@ function build3d(THREE, host, m, quick) {
         const q = p.map((a) => (loeft ? loeft.op(a, n) : ryg.has(vk(a)) && n[2] > 0.3 ? [a[0], a[1], a[2] + tR / n[2]] : [a[0] + n[0] * tR, a[1] + n[1] * tR, a[2] + n[2] * tR]));
         const push = (arr, A, B, C) => { for (const z of [A, B, C]) arr.push(z[0], z[2], -z[1]); };
         for (let k = 1; k < p.length - 1; k++) { push(top, q[0], q[k], q[k + 1]); push(under, p[0], p[k], p[k + 1]); }
-        for (let k = 0; k < p.length; k++) { const a1 = p[k], a2 = p[(k + 1) % p.length], b1 = q[k], b2 = q[(k + 1) % p.length]; if (!loeft?.delt(a1, a2)) { push(side, a1, a2, b2); push(side, a1, b2, b1); } const id = [a1, a2].map((z) => z.map((w) => Math.round(w / 5)).join()).sort().join("|"), mid = p.reduce((s, z) => [s[0] + z[0] / p.length, s[1] + z[1] / p.length], [0, 0]); if (kant.has(id)) kant.set(id, null); else kant.set(id, { a: b1, b: b2, mid }); }
+        for (let k = 0; k < p.length; k++) { const a1 = p[k], a2 = p[(k + 1) % p.length], b1 = q[k], b2 = q[(k + 1) % p.length], inde = ind(a1, a2, fk); if (!loeft?.delt(a1, a2) && !(inde && ryg.has(vk(a1)) && ryg.has(vk(a2)))) { push(side, a1, a2, b2); push(side, a1, b2, b1); } const id = [a1, a2].map((z) => z.map((w) => Math.round(w / 5)).join()).sort().join("|"), mid = p.reduce((s, z) => [s[0] + z[0] / p.length, s[1] + z[1] / p.length], [0, 0]); if (kant.has(id) || inde) kant.set(id, null); else kant.set(id, { a: b1, b: b2, mid }); }
       }
-      roofParts.push(...addMesh(geomFrom(top), (coverOf(m).pattern === "pv" || rflat ? mat : (c, o) => roofMat(c, o, coverOf(m).pattern === "seam", strå))(coverC, { roughness: coverOf(m).pattern === "seam" || coverOf(m).pattern === "pv" ? 0.45 : 0.85, metalness: coverOf(m).pattern === "seam" ? 0.35 : 0 })));
+      const fladen = addMesh(geomFrom(top), (coverOf(m).pattern === "pv" || rflat ? mat : (c, o) => roofMat(c, o, coverOf(m).pattern === "seam", strå))(coverC, { roughness: coverOf(m).pattern === "seam" || coverOf(m).pattern === "pv" ? 0.45 : 0.85, metalness: coverOf(m).pattern === "seam" ? 0.35 : 0 })); roofParts.push(...fladen);
       { const cp = coverOf(m), slags = { tile: /tegl/i.test(cp.navn) ? "vinge" : "beton", slate: "skifer", wave: "boelge" }[cp.pattern];   // rigtige sten, én for én
-        if (slags && !rflat && !quick && OMG.stil === "virkelig") try { const o = tagsten(THREE, top, { farve: coverC, slags, clips, blank: /glaser/i.test(cp.navn), fin: !roer }); if (o) { sten = true; roofParts[0].material.color.multiplyScalar(0.35); scene.add(o); roofParts.push(o); } } catch (e) { console.warn("tagsten", e); } }
+        if (slags && !rflat && !quick && OMG.stil === "virkelig") try { const o = tagsten(THREE, top, { farve: coverC, slags, clips, blank: /glaser/i.test(cp.navn), fin: !roer }); if (o) { sten = true; fladen[0].material.color.multiplyScalar(0.35); for (const q of o) { scene.add(q); roofParts.push(q); } } } catch (e) { console.warn("tagsten", e); } }
       roofParts.push(...addMesh(geomFrom(under), mat(0xe8e2d6), false));
       roofParts.push(...addMesh(geomFrom(side), strå ? mat(0x6f5f45, { roughness: 1 }) : mat(rflat && (rmod.roof?.overhang ?? 400) <= 60 ? facadeOf(m).color : 0xf4f1ea), false));
       // Tagrender, nedløbsrør og rygningssten (fra tagplanen)
@@ -2056,8 +2062,10 @@ function build3d(THREE, host, m, quick) {
   // ny dato → soltimerne regnes igen (kort pause, så skyderen ikke hakker)
   onDay = () => { if (heat) { clearTimeout(heatT); heatT = setTimeout(() => runHeat().catch(() => {}), 400); } }; void sunSet0;
   // Loft (kun synligt når du går rundt indenfor)
-  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.d), mat(0xf7f6f2, { roughness: 1, emissive: 0xf7f3ea, emissiveIntensity: 0.3 }));
-  ceiling.rotation.x = Math.PI / 2; ceiling.position.set(cx, (m.wallHeight || 2600) - 5, cz); ceiling.visible = false; scene.add(ceiling);
+  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.d), mat(0xf7f6f2, { roughness: 1, emissive: 0xf7f3ea, emissiveIntensity: 0.12 }));
+  ceiling.rotation.x = Math.PI / 2; ceiling.position.set(cx, Hf - 5, cz); if (floorsOf(m) > 1) ceiling.material.visible = false;   // dækket er loftet, og der skal være hul ved trappen
+   ceiling.visible = false; scene.add(ceiling);
+  try { const L = loftDele(THREE, RUM, Hf - 5, mat); ceiling.updateMatrix(); L.applyMatrix4(ceiling.matrix.clone().invert()); ceiling.add(L); } catch (e) { console.warn("loft:", e); }   // følger loftet: ses kun indefra
   const inner = inner0 = new THREE.AmbientLight(0xfff4e6, 0); scene.add(inner);   // lys indenfor, når man går rundt
   let tagVar = null; const lens = (inside) => { if (inside !== !!tagVar) { if (inside) { tagVar = roofParts.map((o) => o.visible); roofParts.forEach((o) => (o.visible = false)); } else { roofParts.forEach((o, i) => (o.visible = tagVar[i])); tagVar = null; } ceiling.castShadow = inside; }   // indenfor skærmer loftet for solen, og udhænget over en vinkel stikker ikke ind i rummet
     glassM.opacity = inside ? 0.12 : glassM.userData.o ?? glassM.opacity; inner.intensity = inside ? 1.9 : 0; cam.fov = inside ? 66 : FOV; cam.updateProjectionMatrix(); };

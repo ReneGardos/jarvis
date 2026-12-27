@@ -24,3 +24,13 @@ test("tagsten: hver sten ligger på sin egen tagflade, rækkerne starter ved tag
   assert.equal(stenPladser([0, 0, 0, 9000, 0, 0, 9000, 0, 9000]).length, 0);   // et fladt tag får ingen
   assert.ok(stenPladser(T, { max: 100 }).reduce((s, p) => s + p.L.length, 0) <= 100);
 });
+
+test("tagsten skæres til i skotrender og ved skrå gavle, så hele taget er dækket", () => {
+  // Et knækket tag: to flader mødes i en skrå skotrende
+  const t = Math.tan(Math.PI / 6), z = (x, y) => Math.max(0, 0) + t * Math.min(4000, y), T = [];
+  const A = [[0, 0], [4000, 0], [8000, 4000], [0, 4000]], P = A.map(([x, y]) => [x, z(x, y), -y]); T.push(...P[0], ...P[1], ...P[2], ...P[0], ...P[2], ...P[3]);
+  const B = [[4000, 0], [4000, -4000], [8000, -4000], [8000, 4000]].map(([x, y]) => [x, t * (x - 4000), -y]); T.push(...B[0], ...B[1], ...B[2], ...B[0], ...B[2], ...B[3]);
+  const R = stenPladser(T); assert.equal(R.length, 2);
+  for (const r of R) { assert.ok(r.S.length > 5, "der skal være tilskårne sten"); assert.ok(r.Z.some((q) => q.f.some((f) => f.slags === 1)), "skotrenden findes"); assert.ok(r.Z.some((q) => q.f.some((f) => f.slags === 0)), "fladens egen diagonal er ikke en kant"); }
+  const n = R.reduce((s, r) => s + r.L.length + r.S.length, 0), m2 = (6 * 4 + 6 * 4) / Math.cos(Math.PI / 6); assert.ok(n > (m2 / 0.102) * 0.95 && n < (m2 / 0.102) * 1.35, `${n} sten`);
+});
