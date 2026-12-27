@@ -2,7 +2,7 @@
 // waiting.js henter opfoelgning() ved opstart, så filen må ikke hente andre.
 const L = (v) => (Array.isArray(v) ? v : []), DAG = 864e5, dagIso = (d) => new Date(d).toISOString().slice(0, 10);
 /** Punkter til "Venter på dig": overskredne milepæle, forsøg uden resultat, beslutninger uden svar og nye udbud. Højst ét af hver slags pr. projekt. */
-export function opfoelgning(biz, vagter, nu = new Date()) {
+export function opfoelgning(biz, vagter, nu = new Date(), uge = null) {
   const ud = [], i = dagIso(nu);
   for (const p of L(biz).filter((x) => x?.slags === "projekt" && !["afvist", "pause"].includes(x.status))) {
     const sig = `vis forretningsprojektet ${p.navn}`, m = L(p.milepaele).filter((x) => !x.klar && x.dato && x.dato < i).sort((a, b) => a.dato.localeCompare(b.dato));
@@ -14,6 +14,7 @@ export function opfoelgning(biz, vagter, nu = new Date()) {
   }
   for (const v of L(vagter)) { const n = L(v.nye).filter((x) => !x.frist || x.frist >= i); if (!n.length) continue; const t = n.map((x) => x.frist).filter(Boolean).sort()[0];
     ud.push({ type: "forretning", vigtig: t && Date.parse(t) - nu < 4 * DAG ? 3 : 2, titel: `${n.length} ${n.length > 1 ? "nye udbud" : "nyt udbud"} om ${v.emne}`, sub: t ? `Første frist ${t}` : n[0].titel, sig: `vis nye udbud om ${v.emne}` }); }
+  if (uge?.ny?.navn) ud.push({ type: "forretning", vigtig: 1, titel: `Ny forretningsidé: ${uge.ny.navn}`, sub: `${uge.ny.point} af 100 point`, sig: "vis ugens forretningsidé" });
   return ud;
 }
 

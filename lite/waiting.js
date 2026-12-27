@@ -33,7 +33,7 @@ export function waitingItems(s, now = new Date()) {
     out.push({ type: "tilbud", vigtig: 1, titel: `Tilbud ${q.nr} til ${navn(q.kunde)} er en kladde`, sub: "Send det eller slet det", side: "company" });
   for (const i of (s.invoices || []).filter((x) => x.status === "kladde"))
     out.push({ type: "faktura", vigtig: 1, titel: `Faktura ${i.nr} til ${navn(i.kunde)} er en kladde`, sub: "Send den", side: "company" });
-  out.push(...opfoelgning(s.biz, s.bizVagt, now));
+  out.push(...opfoelgning(s.biz, s.bizVagt, now, s.bizUge));
   return out.sort((a, b) => b.vigtig - a.vigtig);
 }
 
@@ -62,7 +62,7 @@ export function waitingHtml(items, w) {
 /** Saml data fra appens tilstand (aktivt firma). */
 export function snapshot(st = state) {
   const all = F.ensureFirms(st.business ||= {}, st.settings), fm = F.activeFirm(all, st.settings), v = F.scope(all, fm.id);
-  return { leads: st.settings.leads, trader: st.settings.trader, quotes: v.quotes || [], invoices: v.invoices || [], customers: v.customers || [], frist: fm.frist || 8, ...(serverAccess("firma") === false ? {} : { biz: st.biz, bizVagt: st.settings.bizVagt }) };
+  return { leads: st.settings.leads, trader: st.settings.trader, quotes: v.quotes || [], invoices: v.invoices || [], customers: v.customers || [], frist: fm.frist || 8, ...(serverAccess("firma") === false ? {} : { biz: st.biz, bizVagt: st.settings.bizVagt, bizUge: st.settings.bizUge }) };
 }
 
 export async function waitingTool(a = {}, deps = {}) {

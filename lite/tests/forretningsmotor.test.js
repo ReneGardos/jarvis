@@ -17,6 +17,7 @@ import { createTools } from "../tools.js";
 import { talFra, resultatFra } from "../biz-run.js";
 import { faktisk, opfoelgning, startMaaned } from "../biz-opfoelg.js";
 import { tjek } from "../biz-vagt.js";
+import * as T from "../biz-test.js";
 import { huller, mineData, rensForslag } from "../biz-huller.js";
 import { snapshot, waitingItems } from "../waiting.js";
 
@@ -352,4 +353,29 @@ test("hverdagssætninger starter ikke forretningsmotoren, heller ikke lige efter
   const ude = ["Hvad skal jeg gøre nu?", "Hvad er det vigtigste ved et godt tilbud?", "Vis det vigtigste fra min mail", "Hvad er det vigtigste i projektet Badeværelset?", "Hvad er det næste skridt i min byggesag?", "Er badeværelsesprojektet foran budgettet?", "Lav et budget for ferien i forhold til sidste år", "Hold øje med tilbud på maling", "Luk hullerne i lagen på tegningen", "Slet ikke alle mine forretningsdata", "Hvordan sletter jeg alle mine forretningsdata?", "Hvilke forretningsdata skal jeg bruge til banken?", "Regn moms af 1000 kr", "Fortsæt med historien", "Skal jeg sælge min bil til en virksomhed?", "Skal vi sælge vores gamle støvsugere til et firma?", "Slet alle mine data"];
   for (const s of ude) for (const c of [{}, { projekt: true }, { projekt: true, nylig: true, sidst: "projekt" }]) assert.equal(v(s, c), null, `${s} ${JSON.stringify(c)}`); assert.equal(v("Hvad hvis kunden ikke betaler regningen?", { projekt: true }), null);
   const P1 = { projekt: true, nylig: true, sidst: "projekt" }; for (const [s, k] of [["Fortsæt", "biz_start"], ["Fortsæt med projektet", "biz_start"], ["Fortsæt projektet Glas", "biz_start"], ["Hvad er næste skridt?", "biz_next"], ["Regn med moms i kassen", "biz_whatif"], ["Gør analysen bedre", "biz_improve"], ["Slet alle mine forretningsdata", "biz_decide"], ["Hvilke forretningsdata har du gemt?", "biz_data"], ["Skal vi købe et rengøringsfirma?", "biz_warroom"], ["Skal vi sælge firmaet?", "biz_warroom"], ["Hvad hvis prisen stiger med 10 %?", "biz_whatif"], ["Lav et budget for et rengøringsfirma", "biz_calc"]]) assert.equal(v(s, P1)?.tool, k, s);
+});
+// ---------------- Nemt at prøve idéer (trin 5) ----------------
+test("testen af en idé: penge vejer tungere end ord, og for få svar giver ingen dom", () => {
+  const d = (id, n, ja) => T.dom(id, { n, ja })?.d;
+  assert.equal(d("samtaler", 5, 5), "bestået"); assert.equal(d("samtaler", 4, 4), "for tidligt"); assert.equal(d("samtaler", 10, 2), "dumpet"); assert.equal(d("side", 50, 20), "for tidligt"); assert.equal(d("side", 400, 40), "bestået"); assert.equal(d("side", 400, 4), "dumpet"); assert.equal(d("forsalg", 5, 3), "bestået"); assert.equal(d("forsalg", 20, 0), "dumpet"); assert.equal(d("forsalg", 5, 0), "for tidligt"); assert.equal(d("side", 5, 9), undefined); assert.equal(d("side", 0, 0), undefined);
+  assert.equal(T.samlet({}).naeste, "samtaler"); assert.equal(T.samlet({ samtaler: { n: 8, ja: 6 } }).naeste, "side"); assert.equal(T.samlet({ samtaler: { n: 10, ja: 1 }, forsalg: { n: 5, ja: 3 } }).d, "ok", "betaling slår samtaler"); assert.equal(T.samlet({ samtaler: { n: 8, ja: 8 }, forsalg: { n: 25, ja: 0 } }).d, "bad", "pæne ord hjælper ikke, når ingen betaler");
+  assert.deepEqual(T.resultat("Jeg har talt med 8, og 5 havde problemet"), { id: "samtaler", n: 8, ja: 5 }); assert.deepEqual(T.resultat("3 af 12 betalte"), { id: "forsalg", n: 12, ja: 3 }); assert.deepEqual(T.resultat("1.200 besøgte siden og 84 skrev sig op"), { id: "side", n: 1200, ja: 84 }); assert.equal(T.resultat("det gik godt"), null);
+  const p = { navn: "Rene Spande", ide: "Vask af skraldespande.", problem: "Spanden lugter.", pris: 99 }; assert.match(T.spoergsmaal(p)[0], /spanden lugter\?$/); assert.ok(!T.spoergsmaal(p).some((q) => /Rene Spande/.test(q)), "spørgsmålene sælger ikke idéen"); assert.match(T.forsalgTekst(p), /99 kr/); assert.match(T.forsalgTekst(p), /pengene tilbage/); assert.match(T.sideOpgave(p), /ikke er klar endnu/);
+});
+test("fra idéliste til test i chatten, og resultatet gemmes på projektet", async () => {
+  nulstil(); const { deps, log } = falsk(); await runControl({ tool: "biz_ideas", krav: "noget med hus", emne: "tagrender test5" }, deps); const foer = log.ai.length;
+  let r = await runControl({ tool: "biz_test", nr: 1 }, deps); assert.ok(r.ok, r.text); assert.match(r.html, /Tal med kunder/); const n = () => state.biz.filter((x) => x.slags === "projekt"); assert.equal(n().length, 1); await runControl({ tool: "biz_test", nr: 1 }, deps); assert.equal(n().length, 1, "samme idé giver ikke to projekter");
+  r = await runControl({ tool: "biz_test", tekst: "Jeg har talt med 8, og 6 havde problemet" }, deps); assert.deepEqual([n()[0].test.samtaler.n, n()[0].test.samtaler.ja], [8, 6]); assert.match(r.text, /vis en side/); assert.equal(log.ai.length, foer, "testen bruger ikke AI"); assert.equal((await runControl({ tool: "biz_test", nr: 9 }, deps)).ok, false);
+  r = await runControl({ tool: "biz_test", ide: "<img src=x onerror=alert(1)> vask af spande" }, deps); assert.ok(!/<img/.test(r.html)); assert.match((await runControl({ tool: "biz_guide" }, deps)).html, /Test min egen idé/);
+});
+test("en ny idé hver uge: kun når der er bedt om det, højst én gang om ugen, og den kan stoppes", async () => {
+  nulstil(); state.settings.bizUge = null; const U = await import("../biz-uge.js"), B = await import("../biz-run.js"), { deps, log } = falsk(), D = 864e5; assert.equal(await B.lavUgens(deps), ""); assert.equal(log.ai.length, 0);
+  let r = await runControl({ tool: "biz_weekly", handling: "start", krav: "rengøring test6" }, deps); assert.ok(r.ok, r.text); const T0 = Date.now(), k = log.ai.length; assert.equal(await U.tjek(deps, { ideer: B.ideer }, T0 + D), ""); assert.equal(log.ai.length, k);
+  assert.equal(await U.tjek({ ...deps, isConnected: () => false }, { ideer: B.ideer }, T0 + 8 * D), ""); const navn = await U.tjek(deps, { ideer: B.ideer }, T0 + 8 * D); assert.match(navn, /Tagrenderens/); const w = waitingItems(snapshot(state)).find((x) => /Ny forretningsidé/.test(x.titel)); assert.equal(v(w.sig).handling, "vis");
+  assert.match((await runControl(v(w.sig), deps)).html, /Tagrenderens/); assert.ok(!waitingItems(snapshot(state)).some((x) => /Ny forretningsidé/.test(x.titel))); await runControl({ tool: "biz_weekly", handling: "stop" }, deps); assert.equal(await U.tjek(deps, { ideer: B.ideer }, T0 + 30 * D), "");
+});
+test("nye sætninger: test, ugens idé og start", () => {
+  const I = { ideer: true, nylig: true }, P1 = { projekt: true, nylig: true };
+  for (const [s, k, c] of [["Test idé nummer 2", "biz_test", I], ["Test idéen hos kunder", "biz_test", P1], ["Test idéen: vask af skraldespande på abonnement", "biz_test", {}], ["Test en ny forretningsidé", "biz_test", {}], ["Jeg har talt med 8, og 6 havde problemet", "biz_test", P1], ["3 af 12 betalte", "biz_test", P1], ["Giv mig en ny forretningsidé hver uge", "biz_weekly", {}], ["Stop de ugentlige idéer", "biz_weekly", {}], ["Hjælp mig i gang med en forretning", "biz_guide", {}], ["Hvor begynder jeg med eget firma?", "biz_guide", {}], ["Lav en landingsside til at teste idéen", "biz_send", P1], ["Undersøg markedet for tagrenderens", "biz_research", {}]]) assert.equal(v(s, c)?.tool, k, s);
+  for (const s of ["Giv mig idéer til aftensmad hver uge", "Jeg har talt med 2 kunder i dag", "Test min mikrofon", "Test idéen om en ny farve i stuen", "3 af 12 fakturaer er betalt"]) for (const c of [{}, P1]) assert.ok(!["biz_test", "biz_weekly", "biz_guide"].includes(v(s, c)?.tool), `${s} → ${v(s, c)?.tool}`);
 });
