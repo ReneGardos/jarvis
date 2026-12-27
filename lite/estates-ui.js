@@ -6,6 +6,11 @@ let FIND = null, redraw = null;
 const findReady = import("./estates-find.js").then((m) => { FIND = m; redraw?.(); return m; }).catch(() => null);
 import { CATS, FREQ_TXT, LOAN_TYPES, STATUS, TAX, TYPES, addItem, taxPortfolio, taxYear, estateSummary, insights, matchBills, nextDue, normalizeEstate, perYear, portfolio, num, rateShock, rentStatus, reportCsv, saleCalc, setPayment, setValue, yearReport } from "./estates.js";
 
+import { ic } from "./icons.js";
+import { budgetStatus, sagStatus } from "./byggesag.js";
+import { laaneluft, m2prisFor, sammeEjd } from "./ejd.js";
+import { aabnStation, aktiv, aktivNoegle, alle, ctxFor, ejdLinje, gaa, saetAktiv } from "./ejd-ui.js";
+
 const kr = (n) => (Math.round(Number(n) || 0)).toLocaleString("da-DK") + " kr";
 const kk = (n) => { const v = Math.round(Number(n) || 0); return Math.abs(v) >= 1e6 ? `${(v / 1e6).toFixed(2).replace(".", ",")} mio` : v.toLocaleString("da-DK") + " kr"; };
 const pct = (n) => (n == null ? "–" : `${String(n).replace(".", ",")} %`);
@@ -19,11 +24,12 @@ const bg = { running: false, res: {} };            // baggrundstjek: resultater 
 const WEEK = 7 * 864e5;
 const fundOf = (id) => (state.settings?.esAuto?.fund || {})[id] || 0;
 /** Fra chatten: åbn ejendommen og start "Find alt automatisk" (estate_find). */
-export function requestAutoFind(id) { pendingAuto = id; openId = id; tab = "overblik"; }
+let bedt = false;      // en bestemt ejendom er åbnet udefra: den vinder over den, der er valgt i ejendomslinjen
+export function requestAutoFind(id) { bedt = true; pendingAuto = id; openId = id; tab = "overblik"; }
 /** Fra chatten: åbn en bestemt ejendom. */
-export function openEstate(id, t = "overblik") { openId = id; tab = t; pendingAuto = null; }
+export function openEstate(id, t = "overblik") { bedt = true; openId = id; tab = t; pendingAuto = null; }
 /** Fra chatten: vis fund, chatten allerede har hentet, så brugeren kan vælge til og fra. */
-export function showFind(id, res) { openId = id; tab = "overblik"; pendingAuto = null; auto = { id, running: false, progress: "", res }; bg.res[id] = res; }
+export function showFind(id, res) { bedt = true; openId = id; tab = "overblik"; pendingAuto = null; auto = { id, running: false, progress: "", res }; bg.res[id] = res; }
 
 function sparkSVG(vals) {
   if (vals.length < 2) return "";
@@ -130,6 +136,16 @@ function chartHTML(h, titel = "Værdi over tid", stigning = null) {
     <div class="es-spark-lab"><span>${dkDate(h[0].dato)} · ${kk(v[0])}</span><span>${dkDate(h.at(-1).dato)} · ${kk(v.at(-1))}</span></div>
     ${koeb ? `<p class="muted es-small"><i class="dot k"></i> Store prikker = køb af en ny ejendom (springet er købet, ikke værdistigning). Værdistigningen er nuværende værdi minus købspris for hver ejendom.</p>`
       : yrs >= 1 ? `<p class="muted es-small">Svarer til ca. ${aar.toFixed(1).replace(".", ",")} % om året.</p>` : ""}</div>`;
+}
+
+/** Byggeri på ejendommen: byggesager, plads til mere og luft i belåningen. */
+function byggeriHTML(e) {
+  const p = alle().find((x) => x.ejendom?.id === e.id); if (!p || e.status === "solgt") return "";
+  const by = p.mappe?.byggeret, luft = laaneluft([e]).ialt, m2 = m2prisFor(p), rest = by?.rest_m2, aabne = p.sager.filter((x) => !x.afsluttet);
+  return `<div class="card es-byg"><h3>Byggeri</h3>${p.sager.map((x) => { const st = sagStatus(x, ctxFor(p, x)), b = budgetStatus(x); return `<button type="button" class="es-m" data-es-sag="${esc(x.id)}"><span class="es-m-ic">${ic("layers", 17)}</span><span><strong>${esc(x.navn)}${x.m2 ? `, ${Math.round(x.m2)} m²` : ""}</strong><small>${st.faerdig ? "Færdig" : `${esc(st.faseNavn)}, ${st.pct} %. Næste: ${esc(st.naeste?.titel || "")}`}${b.budget ? ` · ender på ${kr(b.ventet)}` : ""}</small></span></button>`; }).join("")}
+    ${!p.sager.length ? `<p class="es-small">${rest != null ? rest > 5 ? `Der er plads til ca. <b>${Math.round(rest)} m²</b> mere på grunden${m2 ? `, omkring ${kk(rest * m2.m2pris)} værd ved salg` : ""}.` : "Grunden er stort set fuldt bebygget." : "Hent ejendommens data, så siger Jarvis, hvor meget der må bygges til."}</p>` : ""}
+    ${luft > 0 ? `<p class="es-small">Kan højst belånes med ca. <b>${kk(luft)}</b> mere. Banken afgør det.</p>` : ""}
+    <div class="row">${aabne.length ? "" : `<button type="button" class="btn sub sm" data-es-nysag>Start en byggesag</button>`}${rest == null ? `<button type="button" class="btn sub sm" data-es-do="mappe">Hent ejendommens data</button>` : ""}</div></div>`;
 }
 
 function addFormHTML() {
@@ -327,7 +343,7 @@ function detailHTML(e) {
         ${Object.entries(r.drift).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="es-bar"><span>${esc(CATS[k].split(" (")[0])}</span><i style="width:${(v / max * 100).toFixed(0)}%"></i><b>${kr(v)}</b></div>`).join("") || `<p class="muted">Ingen driftsudgifter endnu.</p>`}
         ${r.renterAar ? `<div class="es-bar"><span>Renter og bidrag</span><i class="renter" style="width:${Math.min(100, r.renterAar / max * 100).toFixed(0)}%"></i><b>${kr(r.renterAar)}</b></div>` : ""}
         <p class="es-total">Drift ${kr(r.driftAar)} + lån ${kr(r.ydelseAar)} (heraf afdrag ${kr(r.afdragAar)}) = <b>${kr(r.driftAar + r.ydelseAar)} om året</b>${r.engang ? ` · engangsudgifter i alt ${kr(r.engang)}` : ""}</p></div>
-      ${dueHTML(r.frister, false, e.navn)}
+      ${byggeriHTML(e)}${dueHTML(r.frister, false, e.navn)}
       <div class="es-two"><div class="card"><h3>Værdi</h3>${sparkSVG(e.vaerdier)}
           <div class="es-add"><input id="esVal" inputmode="numeric" placeholder="Ny værdi, fx 2.450.000" value=""><button class="btn sm" id="esValSave" type="button">Gem værdi</button>
           ${e.adresse && e.boligareal ? `<button class="btn sub sm" id="esValMarket" type="button">Hent markedsværdi</button>` : ""}</div>
@@ -405,12 +421,17 @@ const ASK = {
 };
 
 export function renderEstates(host) {
+  if (bedt) bedt = false; else { const a = aktiv(); if (a) openId = a.ejendom?.id || null; }   // samme ejendom som på de andre sider
   state.estates = list().map(normalizeEstate);
   const draw = () => {
     if (!host.isConnected && redraw === draw) { redraw = null; return; }
     const e = openId && list().find((x) => x.id === openId);
     if (e && bg.res[e.id] && fundOf(e.id) && auto.id !== e.id) auto = { id: e.id, running: false, progress: "", res: bg.res[e.id] };   // vis baggrundsfund
-    host.innerHTML = `<div class="es-wrap">${e ? detailHTML(e) : overviewHTML()}</div>`;
+    if (e) { const p = alle().find((x) => x.ejendom?.id === e.id); if (p && p.key !== aktivNoegle()) saetAktiv(p.key); }
+    host.innerHTML = `<div class="ejd-linje"></div><div class="es-wrap">${e ? detailHTML(e) : overviewHTML()}</div>`;
+    ejdLinje(host.querySelector(".ejd-linje"), "ejendomme", { onVaelg: (p) => { if (p && !p.ejendom) return aabnStation(p.sager.length ? "byggesag" : "bolig", p); openId = p?.ejendom.id || null; tab = "overblik"; draw(); } });
+    $$("[data-es-sag]", host).forEach((b) => (b.onclick = () => import("./byggesag-ui.js").then((B) => { B.aabnSag(b.dataset.esSag); gaa("byggesag"); })));
+    const ns = $("[data-es-nysag]", host); if (ns) ns.onclick = () => aabnStation("byggesag", alle().find((x) => x.ejendom?.id === openId));
     wire(e);
     if (!e && list().length && !bg.running && Date.now() - (state.settings?.esAuto?.at || 0) > WEEK) setTimeout(runBg, 400);
   };
@@ -508,7 +529,7 @@ export function renderEstates(host) {
       toast([u.length && `${u.length} udgift(er)`, l.length && `${l.length} lån`, nye.length && `${nye.length} lejeindtægt(er)`, bet.length && `${bet.length} lejebetaling(er)`, ch.length && `${ch.length} nye beløb`].filter(Boolean).join(", ") + " lagt ind" + (errs.length ? ` – ${errs.length} sprunget over: ${errs[0]}` : "") + (l.some((c) => !c.restgaeld) ? ". Udfyld restgælden, hvor den mangler" : ""), 6000);
     };
     const ac = $("#esAutoClear", host); if (ac) ac.onclick = () => { delete bg.res[e.id]; setFund(e.id, 0); auto = { id: null, running: false, progress: "", res: null }; draw(); };
-    $("#esBack", host).onclick = () => { openId = null; openDet.clear(); draw(); };
+    $("#esBack", host).onclick = () => { openId = null; saetAktiv(""); openDet.clear(); draw(); };
     $$("[data-es-tab]", host).forEach((b) => (b.onclick = () => { tab = b.dataset.esTab; draw(); }));
     { const tb = $(".es-tabs", host), on = $("[data-es-tab][aria-selected=true]", host); if (tb && on) tb.scrollLeft = on.offsetLeft - (tb.clientWidth - on.offsetWidth) / 2; }
     const sv = $("#esSave", host);

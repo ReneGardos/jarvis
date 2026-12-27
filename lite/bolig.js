@@ -339,7 +339,7 @@ export function renderBolig(host) {
   const sagTxt = c.adresse || s.adresse || (c.koebspris ? `${kr(c.koebspris)}, ${c.boligareal || "?"} m²` : "");
   const blm = state.settings.boligMode || "kort";
   host.dataset.blmode = blm;
-  host.innerHTML = `<div class="seg cad-seg bl-mode" role="tablist" aria-label="Vælg værktøj"><button type="button" data-blm="kort" aria-selected="${blm === "kort"}">Kort</button><button type="button" data-blm="mappe" aria-selected="${blm === "mappe"}">Ejendomsmappe</button><button type="button" data-blm="case" aria-selected="${blm === "case"}">Købscase</button></div><div id="blKort"></div><div id="blDossier"></div><div class="card bl-ask"><h3 style="margin-top:0">Analysér en bolig</h3>
+  host.innerHTML = `<div class="ejd-linje" id="blLinje"></div><div class="seg cad-seg bl-mode" role="tablist" aria-label="Vælg værktøj"><button type="button" data-blm="kort" aria-selected="${blm === "kort"}">Kort</button><button type="button" data-blm="mappe" aria-selected="${blm === "mappe"}">Ejendomsmappe</button><button type="button" data-blm="case" aria-selected="${blm === "case"}">Købscase</button></div><div id="blKort"></div><div id="blBord"></div><div id="blDossier"></div><div class="card bl-ask"><h3 style="margin-top:0">Analysér en bolig</h3>
       <p class="muted" style="font-size:12.5px">Indsæt annoncen, en adresse – eller skriv frit (“Vestergade 12, 8800 Viborg, 1,9 mio, 128 m², vil bygge 30 m² til”). Jarvis slår lokalplan og marked op, regner casen og finder dit maks. bud. Du kan også bare skrive det i chatten.</p>
       <textarea id="blAsk" rows="4" placeholder="Annonce, adresse eller spørgsmål…"></textarea>
       <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn sm" id="blAskGo" type="button">Analysér</button>
@@ -401,6 +401,14 @@ export function renderBolig(host) {
       syncCaseInputs();
     } catch (err) { out("#blAskOut").innerHTML = `<p class="muted">⚠️ ${esc(err.message)}</p>`; } finally { done(); }
   };
+  Promise.all([import("./ejd-ui.js"), import("./bolig-case-ui.js"), import("./ejd.js")]).then(([U, B, J]) => {
+    const l = $("#blLinje"), h = $("#blBord"); if (!l || !h) return; U.husk();
+    // Er casen ny siden sidst (fx regnet i chatten), følger linjen casen. Ellers følger casen den ejendom, der er valgt på de andre sider.
+    const her = s.case?.adresse || s.adresse || "", ny = her && s.vist !== her, p = U.aktiv(); if (!ny && p?.bolig && !J.sammeEjd(p.adresse, her)) { U.aabnCase(p.bolig); s.vist = s.adresse; return renderBolig(host); }
+    s.vist = her; if (her && (ny || p)) U.saetAktiv(U.alle().find((q) => J.sammeEjd(q.adresse, her))?.key || "");
+    U.ejdLinje(l, "bolig", { onVaelg: (q) => { if (q?.bolig) U.aabnCase(q.bolig); if (q && !q.bolig) return U.aabnStation("bolig", q); renderBolig(host); } });
+    B.renderCase(h, { omtegn: () => renderBolig(host) });
+  }).catch((e) => console.warn("købscase:", e));
   let kortOk = false;
   const kort = () => { if (kortOk || host.dataset.blmode !== "kort") return; kortOk = true; import("./bolig-kort.js").then((K) => { const h = $("#blKort"); if (h) K.renderKort(h); }).catch((e) => toast(e.message)); };
   host.querySelectorAll("[data-blm]").forEach((x) => (x.onclick = () => { state.settings.boligMode = host.dataset.blmode = x.dataset.blm; save("settings"); host.querySelectorAll("[data-blm]").forEach((y) => y.setAttribute("aria-selected", String(y === x))); kort(); }));
