@@ -158,3 +158,27 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 
 ## Huller i beregningerne (v482)
 `hulSvaek` i `lab-ingenioer.js` finder det snit, hvor der er boret mest væk, og regner modstanden der, som om hullet sad, hvor delen er hårdest belastet. Gælder `kasse` og `plade` uden godstykkelse. Nedbøjningen regnes med hele tværsnittet. Spidsspændingen ved hulkanten er ikke med; den ses i 3D-styrke.
+
+## Navigatoren (v486) – gælder også universerne
+
+- `lite/nav.js` er reglerne (rene funktioner), `lite/nav-ui.js` knapperne, "Gå til" og browserens historik, `lite/nav.css` udseendet.
+- Et sted er `{ k: "side", t }`, `{ k: "lab", sek, pid?, del? }` eller `{ k: "univ", id, win? }`. Siden kalder `Nav.her(sted)`, **når den har tegnet sig**. Samme sted to gange er ét trin. Skift fra del til del er ikke et nyt trin.
+- Hvert trin er en post i browserens historik (`history.state.jnav`). Brug derfor aldrig `history.pushState` uden at tage `...history.state` med. Et kort, der lukker sig selv (`cardPage`), ventes der på.
+- `Nav.uden(f)` skifter side bagved uden at lave et trin (chatten ved siden af et univers).
+- Et nyt rum: kald `Nav.saetRum(k, { giver, op })`, meld steder med `her`, og lav `visSted(s)`, der åbner et sted igen.
+- Test: `nav.test.js` og `navigator_ui.py` (telefon, iPad, computer). Ikke prøvet på rigtig iPhone.
+
+## Overblik, belastning og levende byggeri (v489)
+- `lab-indsigt.js`: `balance(s)` (tyngdepunkt mod omridset af det, der rører gulvet), `maalere`, `indsigter` (sorteret efter alvor) og `lastFarve`. Alt er regnet; ingen AI.
+- `udnytVed` i `lab-stress.js` giver udnyttelsen ved f gange lasten. `view.belast` farver delene, `view.ind` lader dem falde på plads.
+- `konstruer` kalder `deps.delvis(model)` undervejs. En fejl dér stopper ikke byggeriet.
+
+## Fremstilling (v489)
+- `lab-cam.js` er rene funktioner: `metode(del)`, `raad(del)`, `program(del, valg)`, `proevekoer(P)`, `lavProgram` (program + prøvekørsel, siger nej ved mere end 0,05 mm for dybt eller et hurtigt træk nede i emnet) og `gkode(P)`. `lab-cam-ui.js` er siden og 3D-prøvekørslen. Regnes i `lab-arbejder.js` (`slags: "cam"`).
+- **Banen** er kurver, hvor afstanden til materialet er præcis fræserens radius + 0,006 mm. Afstanden regnes på de rigtige linjer og buer (`naer`); gitteret bruges kun til at finde kurverne. En kurve, der løber ud af gitteret, er åben og må ikke lukkes med en streg.
+- **Rækkefølge:** lommer oppefra og ned, bor, store huller, og til sidst skæres delen fri. Der dykkes skråt langs banen, aldrig lige ned med en pindfræser.
+- **Nulpunkt:** delens nederste venstre hjørne, Z0 på toppen.
+- `SKAER` er forsigtige startværdier uden kilde. Det står på siden. Skriv ikke, at de er fra en norm.
+- **Afvises med en grund:** begge sider, skrå flader over 3 mm, over 60 mm høj, over 1.200 mm, tandhjul.
+- **Mangler:** 3-akset overfladebane, to opspændinger, tværhuller, drejebænk, fræsning med G2/G3, spændejern i prøvekørslen. Koden er ikke prøvet på en rigtig maskine.
+- Test: `labcam.test.js` (læser G-koden igen) og `fremstil_ui.py`.

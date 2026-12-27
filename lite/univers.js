@@ -23,6 +23,7 @@ export const WIDGETS = {
   bizideer: ["Seneste idéer", "Idéer med point", 2, 2],
   bizbeslut: ["Beslutninger", "Foreslåede beslutninger, der venter på dig", 2, 1],
   bizokonomi: ["Økonomi live", "Budgettet for det aktive projekt – skru på tallene", 2, 4],
+  bizsammenlign: ["Sammenlign projekter", "Projekterne side om side: kontrol, break-even, kapitalbehov", 2, 2],
   frister: ["Næste frister", "Frister i dine juridiske sager", 2, 1],
   sager: ["Mine sager", "Åbne juridiske sager", 2, 1],
   firmaer: ["Overvågede firmaer", "Firmaer Jarvis holder øje med", 2, 1],
@@ -77,7 +78,7 @@ export const BUILTIN = {
       ["Videre", ["biz:plan", "biz:projekter", "biz:portefolje", "firma", "marketing", "leads", "venter"]],
     ],
     store: { "biz:startup": [2, 2], "biz:ideer": [2, 1], "biz:krigsrum": [2, 1] },
-    widgets: ["overblik", "bizokonomi", "bizprojekter", "bizideer", "bizbeslut"],
+    widgets: ["overblik", "bizokonomi", "bizprojekter", "bizsammenlign", "bizideer", "bizbeslut"],
   },
   raad: {
     navn: "Jura, tjek og penge", ikon: "scale", farve: "#E8B84A", tekst: "Juridisk hjælp, svindel- og firmatjek, investering og trading",
@@ -211,7 +212,7 @@ const SYN = [
   [/jura|lov|klage|kontrakt|aftale|sag|advokat|tvist|udlejer|lejer/, ["jura", "lovopslag", "aftaletjek", "klagebrev", "minesager"]],
   [/firma|leverand|h[aå]ndv|svindel|fup|tjek/, ["firmatjek", "svindel", "aftaletjek"]],
   [/invest|aktie|krypto|trading|trader|opspar|pension|portef/, ["investbud", "invest", "aktier", "kursalarm", "traderscan", "tidsmaskine", "papirkonto"]],
-  [/bolig|ejendom|købe hus|kobe hus|udlejning|lejlighed/, ["bolig", "ejendomme", "laan", "byggesag"]],
+  [/bolig|ejendom|købe hus|kobe hus|udlejning|lejlighed/, ["ejendomscenter", "bolig", "ejendomme", "laan", "byggesag"]],
   [/virksomhed|kunde|faktura|salg|marketing|startup/, ["firma", "company", "timepris", "moms"]],
   [/ingeni|maskine|3d|print|konstruk|gear/, ["labny", "labskitse", "labstyrke", "print3d"]],
 ];
@@ -789,4 +790,20 @@ export function projectCockpit(p, { TRIN = [], kontrol = null, nu = Date.now() }
   const huller = (k?.punkter || []).filter((x) => x.niveau !== "ok").map((x) => { const fix = BIZ_FIX.find(([re]) => re.test(x.tekst)); return { niveau: x.niveau, tekst: x.tekst, ask: fix ? fix[1](p) : `Fortsæt projektet ${p.navn}` }; });
   const beslut = (p.beslutninger || []).filter((b) => b.status === "foreslaaet").map((b) => ({ tekst: b.tekst }));
   return { navn: p.navn, status: p.status || "", score: k?.score ?? null, trin, klar: trin.filter((t) => t.klar).length, naeste: naeste?.navn || null, huller, beslut };
+}
+
+/** Projekterne side om side (kun dem med budget). deps: { regn, kontrol }. Ren funktion. */
+export function compareProjects(liste = [], { regn = null, kontrol = null, maaneder = 36 } = {}) {
+  const P = (Array.isArray(liste) ? liste : []).filter((x) => x?.slags === "projekt" && x.antagelser && !["afvist"].includes(x.status));
+  const rows = P.map((p) => {
+    let r = null, k = null;
+    try { r = typeof regn === "function" ? regn(p.antagelser, { maaneder }).resume : null; } catch {}
+    try { k = typeof kontrol === "function" ? kontrol(p).score : null; } catch {}
+    return { id: p.id, navn: p.navn, kontrol: k, break_even: r?.break_even_maaned ?? null, kapitalbehov: r?.kapitalbehov ?? null, kasse: r?.likviditet_slut ?? null };
+  });
+  const best = {};
+  const pick = (key, lavt) => { const v = rows.filter((x) => x[key] != null); if (v.length < 2) return; best[key] = v.reduce((a, b) => (lavt ? b[key] < a[key] : b[key] > a[key]) ? b : a).id; };
+  pick("kontrol", false); pick("break_even", true); pick("kapitalbehov", true); pick("kasse", false);
+  const point = Object.fromEntries(rows.map((r) => [r.id, Object.values(best).filter((x) => x === r.id).length]));
+  return { rows, best, foerer: rows.length >= 2 ? [...rows].sort((a, b) => point[b.id] - point[a.id])[0] : null };
 }
