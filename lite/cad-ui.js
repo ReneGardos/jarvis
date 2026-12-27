@@ -28,6 +28,7 @@ import { mountNav } from "./cad-nav.js";
 import { noegleUdenMoebler } from "./cad-drop.js";
 import { deckPlates, upperItems, stairDir, stairRise, stairSteps } from "./levels.js";
 import { siteParts, addSiteElement, removeSiteElement, UDEMAT } from "./site-elements.js";
+import { naboForm } from "./nabohuse.js";
 import { havebord, havemoebler, udeplan } from "./udeareal.js";
 import { duplicateProject, importBuilt, newId, openProjectsSheet, projectName, removeProject, thumbSVG, upsertProject } from "./cad-projects.js";
 import { addExtension, annexModel, buildGuide, mainModel, removeExtension, roofGroups } from "./ejendom.js";
@@ -86,16 +87,18 @@ const dkm = (v) => String(v).replace(".", ",");
 async function fraAdresse(adresse = "") {
   const [U, { api }, H, E, A] = await Promise.all([import("./luft-ui.js"), import("./account.js"), import("./house-auto.js"), import("./ejendom.js"), import("./aerial.js")]);
   const cur = getModel(), frist = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("tog for lang tid")), ms))]);
-  U.openLuft({ api, adresse: adresse || cur.site?.adresse || "", harTegning: !!cur.walls?.length, objekt: cur.walls?.length && cur.meta?.objekt?.slags === "ude" ? cur.meta.objekt.navn || "bygningen" : "", vis: { ark: state.settings.cadVis?.ark ?? true, foto: state.settings.cadVis?.foto ?? true },
+  U.openLuft({ api, tegning: cur.walls?.length && !cur.meta?.objekt ? cur : null, adresse: adresse || cur.site?.adresse || "", harTegning: !!cur.walls?.length, objekt: cur.walls?.length && cur.meta?.objekt?.slags === "ude" ? cur.meta.objekt.navn || "bygningen" : "", vis: { ark: state.settings.cadVis?.ark ?? true, foto: state.settings.cadVis?.foto ?? true },
     autoHouse: (d) => frist(H.autoHouseSmart(d, { api }), 30000), trace: aiReady() ? (d) => frist(A.traceFromAerial(d, { api, generate, aiOk: true }), 45000) : null,
-    onDone: async ({ slags, d, valgte, grund, foto, air, vis }) => {
+    onDone: async ({ slags, d, valgte, grund, grundKilde, foto, air, vis, plads, ude = [], tag = null }) => {
       const L = await import("./luft-model.js"), F = await import("./luft-foto.js"), { d: n, noter } = L.dossierMed({ ...d, _air: air }, valgte, grund); let m, tekst, valg = false, noteliste = [...noter];
       if (slags === "hus") {
         try { await frist(H.measureAll(n, E.houseFromDossier), 20000); } catch (e) { console.warn("tagmåling:", e); }
         const r = E.houseFromDossier(n); m = r.model; noteliste.push(...r.notes); const b = bounds(m), t = m.walls.find((w) => w.type !== "int")?.thickness || 0; tekst = `Huset på ${m.site?.adresse || "adressen"} er tegnet: ${dkm(((b.w + t) / 1000).toFixed(1))} × ${dkm(((b.d + t) / 1000).toFixed(1))} m${m.site?.udhuse?.length ? ` og ${m.site.udhuse.length} bygning${m.site.udhuse.length > 1 ? "er" : ""} på grunden` : ""}.`;
       } else if (slags === "grund") { m = L.grundModel(d, valgte, grund, cur); if (!m) throw new Error("Vælg en bygning, eller tegn grunden først"); tekst = `Grunden er klar at tegne på${m.site.grund ? ` (${m.site.grund} m²)` : ""}. Vælg Væg og begynd.`; }
-      else { const { attachSite } = await import("./site-attach.js"), r = attachSite(cur, n); if (r.fejl) throw new Error(r.fejl); m = r.m; tekst = r.tekst; valg = !!r.valg; noteliste.push(...r.noter); }
-      m = { ...m, site: { ...(m.site || {}), foto } }; try { const R = L.andreBygninger(d, valgte, grund); let g = null; if (R.length) try { g = (await import("./dsm.js")).decodeHeights(await frist(H.naboHoejder(d, api), 12000)); } catch (e) { console.warn("nabohøjder:", e); } m = (await import("./naboer.js")).medNaboer(m, R, g); } catch (e) { console.warn("naboer", e); } await F.gemFoto(foto, air);
+      else { const { attachSite } = await import("./site-attach.js"), r = attachSite(cur, n, plads); if (r.fejl) throw new Error(r.fejl); m = r.m; tekst = r.tekst; valg = !!r.valg; noteliste.push(...r.noter); }
+      m = { ...m, site: { ...(m.site || {}), foto } }; if (m.site.grundPts?.length > 2) { m.site.grundKilde = grundKilde || "tegnet"; if (grundKilde === "skoen") { m.site.grund = d.matrikel?.grundareal || d.salg?.adresse?.grundareal || null; noteliste.unshift("Grunden er et skøn, ikke skellet. Ret hjørnerne i Fra adresse, eller sæt Datafordeler-nøglen ind, så hentes det rigtige skel."); } } else delete m.site.grundKilde;
+      { const U = await import("./luft-ting.js"), r = U.udeTilTegning(m, ude, valgte); m = r.m; if (m.site.udeFraFoto && slags !== "grund") m = { ...m, omg: { ...m.omg, v: "luft" } }; if (r.antal) noteliste.push(`Fundet på fotoet og lagt ind: ${U.opregn(ude)}. Det er et skøn. Tryk på en ting i Plan eller 3D for at flytte, rette eller slette den.`); }
+      if (tag && slags !== "grund" && (tag.selv || slags === "hus" || !m.design?.cover)) m = { ...m, design: { ...(m.design || {}), cover: tag.cover }, ...(tag.form ? { roof: { ...(m.roof || {}), type: tag.form } } : {}) }; try { const R = L.andreBygninger(d, valgte, grund); let g = null; if (R.length) try { g = (await import("./dsm.js")).decodeHeights(await frist(H.naboHoejder(d, api), 12000)); } catch (e) { console.warn("nabohøjder:", e); } m = (await import("./naboer.js")).medNaboer(m, R, g); } catch (e) { console.warn("naboer", e); } await F.gemFoto(foto, air);
       if (slags !== "om") { autosave(true); state.settings.cadProjectId = newId(); model = null; }   // den tegning, man havde, bliver liggende under Alle projekter
       state.settings.cadVis = vis; const ej = (state.settings.ejendom ||= {}); { const { _air, _dhm, ...let_ } = n; void _air; void _dhm; ej.last = let_; ej.adresse = d.adresse?.adresse || ej.adresse; }
       setModel(m); autosave(true); editor?.vis(vis); refresh(); setPane("plan"); paintProjChip(); toast("✓ " + tekst);
@@ -1886,6 +1889,10 @@ function build3d(THREE, host, m, quick) {
   // Udhuse, garager og carporte fra luftfoto/kort – enkle klodser med fladt tag
   for (const u of m.site?.udhuse || []) {
     try {
+      // Garage, anneks og udhus med mur og tag (målt farve på fotoet). Carport, overdækning og drivhus er åbne eller af glas
+      if (!/carport|overdækning|drivhus/i.test(u.type || "")) { const X = u.pts.map((p) => p[0]), Y = u.pts.map((p) => p[1]), F = naboForm({ ring: u.pts, midt: [(Math.min(...X) + Math.max(...X)) / 2, (Math.min(...Y) + Math.max(...Y)) / 2], m2: u.areal || 30, b: { type: /garage|skur|udhus/i.test(u.type || "") ? "garage" : "yes", tag: u.tag || "", ...(u.hus ? { etager: 1 } : {}) } }), co = Math.cos(F.a), si = Math.sin(F.a);
+        const net = (tri, mt) => { const P = []; for (let i = 0; i < tri.length; i += 3) P.push(F.c[0] + tri[i] * co - tri[i + 1] * si, tri[i + 2] - 150, -(F.c[1] + tri[i] * si + tri[i + 1] * co)); const o = new THREE.Mesh(geomFrom(P), mt); o.castShadow = o.receiveShadow = true; o.userData.udhus = true; scene.add(o); };
+        net(F.vaeg, F.lille ? mat(0x8a7560, { roughness: 0.9, side: THREE.DoubleSide }) : facadeMat(facade, { roughness: 0.95, side: THREE.DoubleSide })); net(F.tag, mat(hexN(u.farve || "#5b5f66"), { roughness: 0.85, side: THREE.DoubleSide })); continue; }
       const shape = new THREE.Shape(u.pts.map(([x, y]) => new THREE.Vector2(x, y)));
       const open = /carport|overdækning/i.test(u.type), hh = u.hus ? 3000 : /garage/i.test(u.type) ? 2500 : open ? 2300 : 2200;
       const g = new THREE.ExtrudeGeometry(shape, { depth: open ? 150 : hh, bevelEnabled: false });
@@ -1924,7 +1931,7 @@ function build3d(THREE, host, m, quick) {
   try {
     const gadd = (o) => { if (OBJ.erInde(m) || !medHave) return o; o.receiveShadow = true; scene.add(o); gardenObjs.push(o); return o; };
     const gp = m.site?.grundPts;
-    if (gp?.length > 2 && medHave) {
+    if (gp?.length > 2 && medHave && !m.site.udeFraFoto) {
       const lawn = new THREE.ShapeGeometry(new THREE.Shape(gp.map(([x, y]) => new THREE.Vector2(x, y)))); lawn.rotateX(-Math.PI / 2);
       if (OMG.grund) lawn.dispose(); else gadd(new THREE.Mesh(lawn, grass(THREE))).position.y = -150;
       const gcx = gp.reduce((a, p) => a + p[0], 0) / gp.length, gcy = gp.reduce((a, p) => a + p[1], 0) / gp.length, ap = m.site.addrPt;

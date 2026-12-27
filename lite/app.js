@@ -186,6 +186,7 @@ import { SUGGEST } from "./forslag.js";
 import { gatherSources, sourcesPrompt, cvr, wikipedia, splitSuggestions } from "./research.js";
 import { renderFunctionSheet, inlineCalc, runCalcTools, calcToolInstructions, GUIDED, GUIDED_HELP, guidedPrompt, guidedLabel } from "./functions.js";
 import { ic, AGENT_ICON } from "./icons.js";
+import * as Nav from "./nav-ui.js";
 import { universeLabel } from "./univers.js";
 import { ARTIFACT_RULE, addVersion, compactArtifacts, latestArtifactCtx, priorVersions, showVersion, wantsArtifact } from "./artifacts.js";
 import { needsWeb, webQuery, wantsAnalysis, RUN_RULE, findRun, runMarkdown, resultPrompt } from "./smart.js";
@@ -403,6 +404,8 @@ export const ASK_TOOLS = { venter: "Hvad venter på mig", leads: "Find kunder: "
 const LAB_IND = { labny: "ny", labskitse: "skitse", labstyrke: "styrke", labopt: "optimer", labtegn: "tegninger", labregn: "regnelab", labmat: "materialer", labhold: "leder" };
 function openTool(id) {
   // Universer: små verdener med de værktøjer, der hører sammen (univers.js / univers-ui.js)
+  // Forretning i menuen: åbn business developer-universet med handlingen klar (kun spørgsmålet mangler)
+  if (String(id).startsWith("biz:")) return import("./univers-ui.js").then((U) => U.openBiz(id.slice(4), { openTool, go, icon: paintIcons }));
   if (String(id).startsWith("univ:")) return import("./univers-ui.js").then((U) => U.openUnivers(id.slice(5), { openTool, go, icon: paintIcons }));
   // Teknik har sin egen del i menuen: tre indgange til samme side
   if (/^teknik(fejl|viden)?$/.test(id)) return import("./teknik-ui.js").then((Tk) => { Tk.openTeknik("home", 0, id.slice(6)); go("teknik"); });
@@ -2764,6 +2767,7 @@ document.addEventListener("click", (e) => {
   else if (shared) { prefillReply(shared); history.replaceState(null, "", location.pathname); }
   // Første gang på telefonen: start i "Kom i gang" (mail, Digital Post, bank, kalender, beskeder) – kun én gang.
   const firstRun = !hashView && !shared && !wantsVoice && !state.settings.forbind?.seen && isMobile();
+  Nav.init({ go, openTool, icon: paintIcons });
   go._boot = true;
   if (!boligTxt) try { go(shared ? "reply" : wantsVoice ? "voice" : tvCode ? "skaerm" : hashView || earlyTab || (firstRun ? "forbind" : "home")); } catch (e) { go._boot = false; showFatal("Kunne ikke starte: " + e.message); return; }
   go._boot = false; booted = true;
@@ -2792,7 +2796,7 @@ document.addEventListener("click", (e) => {
       saveHooks.add((key) => { if (key === "tasks") syncReminders(state.tasks); });
     }
   } catch (e) { console.warn("native:", e); }
-  try { const M = await import("./menu-layout.js"); M.initMenu({ openTool, go, icon: (root) => { paintIcons(root); applySheetPermissions(); document.dispatchEvent(new Event("jarvis-menu-changed")); } }); } catch (e) { console.warn("menu:", e); }
+  try { const M = await import("./menu-layout.js"); M.initMenu({ openTool, go, icon: (root) => { paintIcons(root); applySheetPermissions(); document.dispatchEvent(new Event("jarvis-menu-changed")); } }); Nav.saetKatalog(M.catalogItems); } catch (e) { console.warn("menu:", e); }
   try { paintIcons(); } catch {}
   try { const K = await import("./cores.js"); K.initCores({ go, voiceTap }); } catch (e) { console.warn("kerne:", e); }
   try { const S = await import("./shell.js"); S.initShell({ go, openTool, icon: (n) => ic(n, 18) }); S.markRail(tab); } catch (e) { console.warn("shell:", e); }

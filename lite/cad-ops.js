@@ -2,6 +2,7 @@
 // og de udføres her på den rigtige model. Før skulle AI'en skrive HELE huset om for hver ændring –
 // det går galt på rigtige huse (40 vægge kan ikke være i svaret), og resten af tegningen blev ødelagt.
 // Rene funktioner (ingen DOM).
+import { flytFoto } from "./site-attach.js";
 import { detectRooms } from "./cad-plan.js";
 import { CATALOG, addItem, autoFurnish } from "./cad-items.js";
 import * as F from "./finishes.js";
@@ -334,6 +335,7 @@ export function applyOp(model, op) {
         T = ([x, y]) => { let dx = x - cx, dy = y - cy; for (let n = 0; n < k; n++) [dx, dy] = [-dy, dx]; return [Math.round(cx + dx), Math.round(cy + dy)]; }; tekst = `Grund og udhuse er drejet ${k * 90}° om huset.`; }
       else { const lodret = /nord|syd|op|ned|lodret|y/i.test(op.akse || op.retning || ""); T = ([x, y]) => (lodret ? [x, Math.round(2 * cy - y)] : [Math.round(2 * cx - x), y]); tekst = `Grund og udhuse er spejlvendt ${lodret ? "nord-syd" : "øst-vest"}.`; }
       const ny = { ...site, udhuse: us.map((u) => ({ ...u, pts: (u.pts || []).map(T) })) }; if (site.grundPts?.length) ny.grundPts = site.grundPts.map(T); if (site.addrPt) ny.addrPt = T(site.addrPt); if (site.terraen) ny.terraen = site.terraen.map(([x, y, z]) => [...T([x, y]), z]); delete ny.frame; delete ny.fotoFrame;
+      const FF = flytFoto(m, T, kind === "drejgrund" ? Math.round((+op.grader || 90) / 90) * 90 : 0, kind === "spejlgrund"); if (FF.elementer) ny.elementer = FF.elementer; if (FF.omg) m.omg = FF.omg;
       m.site = ny; return { m, tekst: tekst + " Nord følger ikke længere kortet." };
     }
     if (kind === "indrettagetage") { const r = foreslaaLoft(m); if (r.fejl) throw new Error(r.fejl); return { m: r.m, tekst: r.tekst }; }

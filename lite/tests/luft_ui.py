@@ -72,7 +72,7 @@ async def run(browser, name, w, h, touch):
     # Billedpixel → skærm
     paa = lambda p: page.evaluate("([x, y]) => { const r = document.querySelector('#lfImg').getBoundingClientRect(); return [r.left + x / 768 * r.width, r.top + y / 768 * r.height]; }", p)
     # Overlap mellem den valgte bygning og facit
-    traef = lambda i: page.evaluate("""async (f) => { const S = await import('./luft-snap.js'); const e = document.querySelector('.lf-byg.on'); if (!e) return 0; return S.overlap(e.getAttribute('points').split(' ').map(q => q.split(',').map(Number)), f); }""", foto["f"][i])
+    traef = lambda i: page.evaluate("""async (f) => { const S = await import('./luft-snap.js'); const e = document.querySelector('.lf-byg.on:not(.lf-ude)'); if (!e) return 0; return S.overlap(e.getAttribute('points').split(' ').map(q => q.split(',').map(Number)), f); }""", foto["f"][i])
 
     async def drag(a, b, knap="left"):
         await page.mouse.move(*a); await page.mouse.down(button=knap)
@@ -95,21 +95,21 @@ async def run(browser, name, w, h, touch):
     for _ in range(await page.locator(".lf-chip[data-i]").count()):
         if not await page.locator("[data-r='fjern']").count(): await press(".lf-chip[data-i]")
         await press("[data-r='fjern']")
-    assert await page.locator(".lf-byg").count() == 0
+    assert await page.locator(".lf-byg:not(.lf-ude)").count() == 0
     await press(".lf-zoom [data-z='alt']"); f0 = foto["f"][0]; xs, ys = [p[0] for p in f0], [p[1] for p in f0]
     await drag(await paa([min(xs) - 14, min(ys) - 11]), await paa([max(xs) + 12, max(ys) + 15]))
     t = await traef(0); assert t > 0.9, f"{name}: markeringen blev ikke rettet ind ({t:.2f}): {await page.inner_text('#lfHint')}"
-    assert "144" in await page.inner_text(".lf-chip.on") or abs(float((await page.inner_text(".lf-chip.on")).split("·")[1].split()[0].replace(",", ".")) - 144) < 8, await page.inner_text(".lf-chip.on")
+    assert "144" in await page.inner_text(".lf-chip.on[data-i]") or abs(float((await page.inner_text(".lf-chip.on[data-i]")).split("·")[1].split()[0].replace(",", ".")) - 144) < 8, await page.inner_text(".lf-chip.on[data-i]")
     await shot("2-markeret")
     # … et tryk på garagens tag vælger den også, og typen kan ændres
     c = await paa([sum(p[k] for p in foto["f"][1]) / 4 for k in (0, 1)])
     await (page.touchscreen.tap(*c) if touch else page.mouse.click(*c)); await page.wait_for_timeout(200); await page.wait_for_function("document.querySelector('#lfVent').hidden")
-    t = await traef(1); assert t > 0.88 and await page.locator(".lf-byg").count() == 2, f"{name}: tryk på garagen ({t:.2f})"
-    await page.select_option("[data-type]", "Carport"); assert "Carport" in await page.inner_text(".lf-chip.on")
+    t = await traef(1); assert t > 0.88 and await page.locator(".lf-byg:not(.lf-ude)").count() == 2, f"{name}: tryk på garagen ({t:.2f})"
+    await page.select_option("[data-type]", "Carport"); assert "Carport" in await page.inner_text(".lf-chip.on[data-i]")
     # … træk et hjørne skævt, fortryd bringer det tilbage
     pt = await page.evaluate("(() => { const r = document.querySelectorAll('.lf-pt')[2].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()"); foer_pts = await page.get_attribute(".lf-byg.on", "points")
     await drag(pt, [pt[0] + 34, pt[1] + 30]); assert await page.get_attribute(".lf-byg.on", "points") != foer_pts, f"{name}: hjørnet flyttede sig ikke"
-    await press("[data-a='fortryd']"); assert await page.locator(".lf-byg").count() == 2
+    await press("[data-a='fortryd']"); assert await page.locator(".lf-byg:not(.lf-ude)").count() == 2
     await shot("3-to-bygninger")
 
     # 3) Tegn huset → ny tegning i rigtige mål; den gamle ligger under projekter
@@ -143,6 +143,7 @@ async def run(browser, name, w, h, touch):
 
     # 5) Uden skel: tegn grunden i hånden, og få en tom tegning på den
     skel["on"] = False; await aabn(); await press(".lf-seg [data-m='grund']"); await page.wait_for_timeout(200)
+    assert "skøn" in (await page.inner_text("#lfHint")).lower() and await page.locator("polygon.lf-grund").count() == 1, f"{name}: Jarvis foreslog ikke en grund"; await press("[data-g='ny']"); await page.wait_for_timeout(150)
     assert "tegn" in (await page.inner_text("#lfHint")).lower() or "tryk" in (await page.inner_text("#lfHint")).lower()
     for q in ([190, 190], [520, 190], [520, 590], [190, 590]):
         p = await paa(q); await (page.touchscreen.tap(*p) if touch else page.mouse.click(*p)); await page.wait_for_timeout(90)
@@ -160,7 +161,7 @@ async def run(browser, name, w, h, touch):
     assert await model("m.meta?.objekt?.type") == "carport", await model("m.meta")
     await aabn(); assert "carport" in (await page.inner_text("[data-go='om']")).lower(); await press("[data-go='om']"); await page.wait_for_selector("#luftOv", state="detached", timeout=20000); await page.wait_for_selector("[data-side='vest']")
     for side in ("vest", "oest"):
-        await press(f"[data-side='{side}']"); await page.wait_for_timeout(300)
+        await press(f"[data-side='{side}']"); await page.wait_for_selector(f"[data-side='{side}'][aria-pressed='true']", timeout=30000); await page.wait_for_timeout(200)
         q = await model("({ h: m.site.udhuse.find(u => u.hus).pts.map(p => p[0]), w: m.walls.map(w => w.x1), foto: !!m.site.foto, a: m.site.adresse })")
         assert (min(q["h"]) > max(q["w"]) if side == "vest" else max(q["h"]) < min(q["w"])) and q["foto"] and q["a"], f"{name}: carport {side}: {q}"
     await press("#cadSheetOv [data-x]"); await page.wait_for_timeout(500); await shot("8-carport")
@@ -214,4 +215,4 @@ async def main():
         for n in kun: await run(browser, n, *SIZES[n])
         await browser.close()
 
-asyncio.run(main())
+if __name__ == "__main__": asyncio.run(main())
