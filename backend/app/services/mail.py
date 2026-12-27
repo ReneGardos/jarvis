@@ -120,7 +120,7 @@ def summary(msg: email.message.Message, uid: str, flags: str = "") -> dict:
     except Exception:  # noqa: BLE001
         when = None
     return {"uid": str(uid), "from_name": name, "from": addr, "subject": dec(msg.get("Subject")) or "(intet emne)",
-            "date": when, "message_id": (msg.get("Message-ID") or "").strip(), "unread": "\\Seen" not in flags}
+            "date": when, "message_id": (msg.get("Message-ID") or "").strip(), "unread": "\\Seen" not in flags, "answered": "\\Answered" in flags}
 
 
 BILAG_MAX = 3            # højst så mange bilag læses pr. mail
