@@ -175,7 +175,9 @@ export function attach3d(v, ctx) {
   v.box.__cd = { skaerm };
   const sigte = () => [[ray.ray.origin.x, -ray.ray.origin.z, ray.ray.origin.y], [ray.ray.direction.x, -ray.ray.direction.z, ray.ray.direction.y]];
   /** Følg fingeren, til den slippes. flyt(x, y) højst én gang pr. billede; slut(x, y, afbrudt). */
-  const foelg = (e, flyt, slut) => { const g = pr(flyt); const mv = (ev) => { if (ev.pointerId !== e.pointerId) return; ev.preventDefault(); g(ev.clientX, ev.clientY); }, op = (ev) => { if (ev.pointerId !== e.pointerId) return; removeEventListener("pointermove", mv, true); removeEventListener("pointerup", op); removeEventListener("pointercancel", op); g.stop(); hud(null); slut(ev.clientX, ev.clientY, ev.type === "pointercancel"); };
+  const foelg = (e, flyt, slut) => { const g = pr(flyt); const mv = (ev) => { if (ev.pointerId !== e.pointerId) return; ev.preventDefault(); g(ev.clientX, ev.clientY); }, op = (ev) => { if (ev.pointerId !== e.pointerId) return; removeEventListener("pointermove", mv, true); removeEventListener("pointerup", op); removeEventListener("pointercancel", op); removeEventListener("pointerdown", to, true); g.stop(); hud(null); slut(ev.clientX, ev.clientY, ev.type === "pointercancel"); };
+    // En finger mere: slip det grebne uden at flytte det, og lad to fingre zoome
+    const to = (ev) => { if (ev.pointerId === e.pointerId || ev.pointerType !== "touch" || ev.target !== cv) return; op({ pointerId: e.pointerId, clientX: 0, clientY: 0, type: "pointercancel" }); ev.stopImmediatePropagation(); setTimeout(() => v.overtag?.(), 0); }; addEventListener("pointerdown", to, true);
     addEventListener("pointermove", mv, { passive: false, capture: true }); addEventListener("pointerup", op); addEventListener("pointercancel", op); };   // capture: før spærringen herunder
   // Mens noget trækkes, må kameraet ikke dreje med
   cv.addEventListener("pointermove", (e) => { if (laast) e.stopImmediatePropagation(); }, { ...sig, capture: true });
@@ -188,22 +190,30 @@ export function attach3d(v, ctx) {
         if (tung) { rum = r.rum; t0 = performance.now(); } sidst = til; visV(r.m.walls[r.i ?? i]); if (r.moebler) v.proev(r.m);
         hud(Y.vaegVisning(r.m, r.i ?? i), skaerm, { x, y, t: rum.length ? rum.slice(0, 2).map((q) => `${q.navn} ${m2(q.efter)}`).join(" · ") : r.d ? `${r.d > 0 ? "+" : "−"}${cm(Math.abs(r.d))}` : "Væg" }); },
       (x, y, afbrudt) => { laast = false; if (afbrudt || !sidst) { v.proev(ctx.get()); return root.paint(); } const r = D.flytVaeg(ctx.get(), i, sidst); if (r.fejl) { ctx.toast("⚠️ " + r.fejl); return root.paint(); } if (!r.d) return root.paint(); S.selV = r.i; ctx.set(r.m); ctx.toast(`✓ ${r.tekst}${r.rum.length ? " " + r.rum.slice(0, 2).map((q) => `${q.navn}: ${m2(q.foer)} → ${m2(q.efter)}`).join(" · ") : ""}`); }); };
+  const fingre = new Set(); for (const [n, f] of [["pointerdown", (e) => fingre.add(e.pointerId)], ["pointerup", (e) => fingre.delete(e.pointerId)], ["pointercancel", (e) => fingre.delete(e.pointerId)]]) addEventListener(n, f, { ...sig, capture: true }); const alleFingre = () => fingre.size;
+  /** Hold 260 ms: start(e). Kort tryk: tryk(). Et strøg gør ingen af delene. */
+  const holdFoerst = (e, start, tryk) => { const x0 = e.clientX, y0 = e.clientY; let xy = e, ur = 0; const mv = (ev) => { if (ev.pointerId !== e.pointerId) return; xy = ev; if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) slip(); }, op = (ev) => { if (ev.pointerId !== e.pointerId) return; slip(); if (ev.type === "pointerup") tryk(); }, slip = () => { clearTimeout(ur); removeEventListener("pointermove", mv); removeEventListener("pointerup", op); removeEventListener("pointercancel", op); };
+      addEventListener("pointermove", mv); addEventListener("pointerup", op); addEventListener("pointercancel", op); ur = setTimeout(() => { slip(); if (alleFingre() > 1) return; v.stop?.(); try { navigator.vibrate?.(12); } catch {} start(xy); }, 260); };
   // Træk i et møbel, en dør, et vindue eller en indervæg. Et tryk vælger (Drej / Slet).
   cv.addEventListener("pointerdown", (e) => {
-    if (S.armed || S.flere || v.busy() || laast || e.button > 0 || !e.isPrimary || !aim(e.clientX, e.clientY)) return; const o = itemAt(e.clientX, e.clientY);
+    if (e.omgTing || v.dobbelt?.(e) || S.armed || S.flere || v.busy() || laast || e.button > 0 || !e.isPrimary || !aim(e.clientX, e.clientY)) return; const o = itemAt(e.clientX, e.clientY);
     if (!o) { const tag = { tag: document.querySelector('.v3d-laymenu [data-v="roof"]')?.getAttribute("aria-pressed") === "true" }; aim(e.clientX, e.clientY); const a = D.aabningISigte(ctx.get(), ...sigte(), tag), i = a ? null : D.vaegISigte(ctx.get(), ...sigte(), tag); if (!a && i == null) { // et tryk på gulvet i et rum viser rummets mål
         const p = tag.tag ? null : pointAt(e.clientX, e.clientY); if (!p) return; const op = (ev) => { if (ev.pointerId !== e.pointerId) return; removeEventListener("pointerup", op); removeEventListener("pointercancel", op); if (ev.type !== "pointerup" || Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > 8) return; const r = Y.rumVed(ctx.get(), p); if (r || S.sel3d || S.selOp || S.selV != null || S.selRum) vaelg(r ? { selRum: p } : {}); }; addEventListener("pointerup", op); addEventListener("pointercancel", op); return; }
       const er = !a && ctx.get().walls[i].type !== "int" ? false : a ? S.selOp?.i === a.i && S.selOp?.j === a.j : S.selV === i, start = (ev) => (a ? traekAabning(ev, a) : traekVaeg(ev, i));
       if (er || (a && e.pointerType === "mouse")) { e.stopImmediatePropagation(); e.preventDefault(); return start(e); }
       // Ellers: hold et øjeblik, så griber man fat. Et strøg drejer stadig huset, og et kort tryk vælger.
-      const x0 = e.clientX, y0 = e.clientY; let xy = e, ur = 0; const mv = (ev) => { if (ev.pointerId !== e.pointerId) return; xy = ev; if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) slip(); }, op = (ev) => { if (ev.pointerId !== e.pointerId) return; slip(); if (ev.type === "pointerup") vaelg(a ? { selOp: { i: a.i, j: a.j } } : { selV: i }); }, slip = () => { clearTimeout(ur); removeEventListener("pointermove", mv); removeEventListener("pointerup", op); removeEventListener("pointercancel", op); };
-      addEventListener("pointermove", mv); addEventListener("pointerup", op); addEventListener("pointercancel", op); ur = setTimeout(() => { slip(); v.stop?.(); try { navigator.vibrate?.(12); } catch {} start(xy); }, 260); return; }
-    const p0 = pointAt(e.clientX, e.clientY); if (!p0) return; e.stopImmediatePropagation(); e.preventDefault();
-    const id = o.userData.itemId, t = (ctx.get().items || []).find((q) => q.id === id); if (!t) return; const off = [t.x - p0[0], t.y - p0[1]], navn = D.navnAf(t.type); let sidst = null; laas();
+      return holdFoerst(e, start, () => vaelg(a ? { selOp: { i: a.i, j: a.j } } : { selV: i })); }
+    const id = o.userData.itemId;
+    // Med en finger drejer et strøg altid kameraet, også når det starter på et møbel. Hold et øjeblik, eller tryk først på møblet, så kan det trækkes
+    if (e.pointerType === "touch" && S.sel3d !== id) return holdFoerst(e, (ev) => traekMoebel(ev, o), () => vaelg({ sel3d: id }));
+    e.stopImmediatePropagation(); e.preventDefault(); traekMoebel(e, o);
+  }, { ...sig, capture: true });
+  const traekMoebel = (e, o) => {
+    const p0 = pointAt(e.clientX, e.clientY); if (!p0) return; const id = o.userData.itemId, t = (ctx.get().items || []).find((q) => q.id === id); if (!t) return; const off = [t.x - p0[0], t.y - p0[1]], navn = D.navnAf(t.type); let sidst = null; laas();
     foelg(e, (x, y) => { if (!sidst && Math.hypot(x - e.clientX, y - e.clientY) < 6) return; const p = pointAt(x, y); if (!p) return; const f = D.forhaandsvis(ctx.get(), t.type, [p[0] + off[0], p[1] + off[1]], { id }); if (f.fejl) return; sidst = [p[0] + off[0], p[1] + off[1]]; o.position.set(f.x, o.position.y, -f.y); o.rotation.y = (f.rot * Math.PI) / 180; v.render(); hud(f, skaerm, { x, y, t: kortTekst(navn, f) }); },
       (x, y, afbrudt) => { laast = false; if (!sidst) { if (!afbrudt) vaelg({ sel3d: id }); return; } const tilbage = () => { o.position.set(t.x, o.position.y, -t.y); o.rotation.y = ((t.rot || 0) * Math.PI) / 180; v.render(); }; if (afbrudt) return tilbage();
         const r = D.flyt(ctx.get(), id, sidst); if (r.fejl) { tilbage(); return ctx.toast("⚠️ " + r.fejl); } if (/rykket/.test(r.tekst)) ctx.toast(r.tekst); S.selOp = S.selV = S.selRum = null; S.sel3d = id; ctx.set(r.m); root.paint(); });
-  }, { ...sig, capture: true });
+  };
   v.signal.addEventListener("abort", () => { hud(null); root?.off(); });
-  return { pointAt, itemAt, paint: () => root?.paint(), fulgt: () => { if (!laast) root?.greb?.tegn(); } };
+  return { pointAt, itemAt, laast: () => laast, optaget: () => !!(S.armed || S.flere), paint: () => root?.paint(), fulgt: () => { if (!laast) root?.greb?.tegn(); } };
 }
