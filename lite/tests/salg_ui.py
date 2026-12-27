@@ -8,7 +8,6 @@ from playwright.async_api import async_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
 BASE = "http://jarvis.test/"
-INVEST = {"traderscan", "tidsmaskine", "papirkonto", "kursalarm"}
 TOOLS = ["venter", "leads", "mineleads", "annoncer", "annonceom", "konvertering", "traderscan", "tidsmaskine", "papirkonto", "kursalarm"]
 SEED = """
 import('./core.js').then(({ state, save }) => {
@@ -54,9 +53,9 @@ async def run(p, name, viewport):
     for t in TOOLS:
         b = page.locator(f'#sheet button[data-tool="{t}"]')
         assert await b.count() == 1, t
-        if t in INVEST:          # Investering bor i universet "Jura, tjek og penge" (univers.js SAMLET), ikke direkte i Mere
-            continue
-        assert await b.is_visible(), f"{t} er skjult"
+        # Investering ligger samlet i sit univers og ses først i menuen, når man søger (univers_ui.py prøver søgningen)
+        samlet = await b.evaluate("b => !!b.closest('.sheet-grid')?.matches('[data-cat=\"Investering\"]')")
+        assert await b.is_visible() != samlet, f"{t} er {'synlig' if samlet else 'skjult'}"
     assert await page.locator("#sheet .sheet-cat", has_text="Salg og marked").is_visible()
     if SHOTS:
         await page.locator('#sheet button[data-tool="venter"]').scroll_into_view_if_needed()

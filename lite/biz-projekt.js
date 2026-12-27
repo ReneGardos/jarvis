@@ -93,7 +93,8 @@ export function spoerg(s, q) {
   if (/(?:vores|egen|eksisterende|existing).{0,20}(?:teknologi|teknik|technology)/i.test(t)) return { overskrift: "Det, du allerede har, og hvor det kan bruges", punkter: G.kanter.filter((k) => ["kan bruge", "teknologi"].includes(k.rel)).map((k) => ({ tekst: G.knuder.find((n) => n.id === k.b).navn, note: `${G.knuder.find((n) => n.id === k.a).navn} (${k.hvorfra})` })) };
   if (/beslut|decision/i.test(t)) return { overskrift: "Beslutninger", punkter: P.flatMap((p) => L(p.beslutninger).map((b) => ({ tekst: b.tekst, note: `${p.navn} · ${BESLUT[b.status]} · ${new Date(b.t).toLocaleDateString("da-DK")}`, ...fra(p) }))) };
   const o = [...ord(t.replace(/hvilke|muligheder|undersøgt|tidligere|projekter|forretning\w*|previously|researched|opportunities|which|business/gi, " "))], ide = L(s.biz).filter((x) => x?.slags === "ideer").flatMap((b) => b.ideer.map((i) => ({ tekst: i.navn, note: `Idé · ${i.score.total}/100 · ${new Date(b.createdAt).toLocaleDateString("da-DK")}`, soeg: `${i.navn} ${i.beskrivelse} ${b.emne}` })));
-  const alle = [...P.map((p) => ({ tekst: p.navn, note: `${STATUS[p.status]} · trin ${fremdrift(p)}/9 · ${p.kilder.length} kilder`, soeg: `${p.navn} ${p.ide} ${L(p.fund).map((f) => f.tekst).join(" ")}`, ...fra(p) })), ...ide];
+  const und = L(s.biz).filter((x) => x?.slags === "research").map((x) => ({ tekst: x.emne, note: `Undersøgt ${new Date(x.createdAt).toLocaleDateString("da-DK")} · ${L(x.kilder).length} kilder`, soeg: `${x.emne} ${x.kort || ""}` }));
+  const alle = [...P.map((p) => ({ tekst: p.navn, note: `${STATUS[p.status]} · trin ${fremdrift(p)}/9 · ${p.kilder.length} kilder`, soeg: `${p.navn} ${p.ide} ${L(p.fund).map((f) => f.tekst).join(" ")}`, ...fra(p) })), ...ide, ...und];
   return { overskrift: "Det har vi undersøgt", punkter: alle.filter((x) => !o.length || o.some((w) => norm(x.soeg).includes(w))).map(({ soeg, ...x }) => x).slice(0, 20) };
 }
 
