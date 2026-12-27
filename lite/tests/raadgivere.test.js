@@ -1,0 +1,112 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { KATEGORIER, PERSONER } from "../knowledge/raadgivere.js";
+import { EMNER, bedsteUdsagn, emnerI, hentUdsagn, naevnte, nyligBrugt, raadKilder, raadPrompt, skalVejes, soeg, trinFor, udsagnFra, vaelg, vaelgVidere, vejPrompt } from "../raadgivere.js";
+
+const ids = (t, o) => vaelg(t, o).valg.map((x) => x.p.id);
+
+test("samlingen: mindst 100 unikke, alle med værk, tanker, gyldige emner og https-links", () => {
+  assert.ok(PERSONER.length >= 100); assert.equal(new Set(PERSONER.map((p) => p.id)).size, PERSONER.length); assert.equal(new Set(PERSONER.map((p) => p.navn)).size, PERSONER.length);
+  const E = new Set(EMNER.map((e) => e[0])), K = new Set(KATEGORIER.map((k) => k[0])), brugt = new Set();
+  for (const p of PERSONER) {
+    assert.ok(p.vaerker.length && p.tanker.length && K.has(p.kat), p.id);
+    for (const k of p.tanker) { assert.ok(k.t.length > 30 && k.t.length < 260, `${p.id}: ${k.t.length}`); assert.ok(!/["“”»«]/.test(k.t), "tanker må ikke ligne citater: " + p.id); for (const e of k.emner) { assert.ok(E.has(e), `${p.id}: ${e}`); brugt.add(e); } }
+    for (const u of [p.wiki, p.laes].filter(Boolean)) assert.match(u, /^https:\/\//);
+  }
+  for (const e of E) assert.ok(brugt.has(e), "emne uden tanker: " + e);
+});
+
+test("navne: spørgsmål til personen genkendes, bilmærker og kunder gør ikke", () => {
+  for (const [t, id] of [["Hvad ville Buffett gøre?", "buffett"], ["Hvad siger Ford om spild", "ford"], ["Spørg Munger", "munger"], ["hvad ville Marcus Aurelius sige", "aurelius"], ["Tænk som Steve Jobs", "jobs"], ["Hvad mente A.P. Møller om det", "apmoller"], ["hvad ville Søren Kierkegaard sige", "kierkegaard"], ["Hvad ville Lars Larsen gøre med min reklame", "larslarsen"], ["Hvad er Sun Tzus vigtigste råd", "suntzu"]])
+    assert.deepEqual(naevnte(t).map((p) => p.id), [id], t);
+  for (const t of ["Min Ford er i stykker", "Skriv et tilbud til Lars Larsen", "Hvad koster en Tesla", "Find en Dyson støvsuger", "Lav en app til kunder", "Hvilke jobs er der i Viborg"]) assert.deepEqual(naevnte(t), [], t);
+  assert.deepEqual(naevnte("Hvad ville Dale Carnegie sige?").map((p) => p.id), ["dcarnegie"]);
+});
+
+test("råd: hvornår de er med, og hvornår de holder sig væk", () => {
+  for (const t of ["Hvordan får jeg flere kunder til mit rengøringsfirma?", "Skal jeg ansætte min første medarbejder nu, eller skal jeg vente?", "Jeg er stresset og kan ikke nå det hele", "Bør jeg sætte prisen op?", "Hvordan kan jeg lære min søn at tro på sig selv?"]) { const v = vaelg(t); assert.equal(v.slags, "auto", t); assert.equal(v.valg.length, 3, t); }
+  for (const t of ["Hej", "Tegn et hus på 120 m²", "Hvad er kravet til U-værdi i BR18?", "Skal jeg tage jakke på?", "Hvordan kan jeg rette denne kode?", "Hvornår er mit næste møde?", "Vis mine opgaver", "Hvordan får jeg flere kunder, jeg vil ikke leve mere"]) assert.equal(vaelg(t).slags, "", t);
+  assert.equal(vaelg("Hvordan får jeg flere kunder?", { auto: false }).slags, "");
+  assert.equal(vaelg("Hvad ville Munger sige?", { auto: false }).slags, "navn");
+  const r = vaelg("Spørg rådgiverne: skal jeg låne penge til at udvide?"); assert.equal(r.slags, "raad"); assert.equal(r.valg.length, 5); assert.ok(new Set(r.valg.map((x) => x.p.kat)).size >= 2);
+  assert.equal(vaelg("Spørg rådgiverne").valg.length, 5);
+});
+
+test("valget passer til emnet, favoritter løftes, og de samme går ikke igen hver gang", () => {
+  const t = "Hvordan kan jeg forhandle en bedre pris hjem?", v = vaelg(t);
+  assert.equal(emnerI(t).some((e) => e.id === "forhandling"), true);
+  assert.ok(v.valg.some((x) => ["voss", "fisher", "mandela", "covey", "suntzu"].includes(x.p.id)));
+  const t2 = "Hvordan får jeg flere kunder til mit firma?", a = ids(t2), b = ids(t2, { brugt: a });
+  assert.notDeepEqual(a, b);
+  assert.ok(ids(t2, { favoritter: ["larslarsen"] }).includes("larslarsen"));
+  assert.deepEqual(nyligBrugt([{ raad: raadKilder(v) }, { role: "user" }]), v.valg.map((x) => x.p.id));
+});
+
+test("de rigtige rammes i typiske spørgsmål", () => {
+  for (const [t, id] of [["Hvordan kan jeg lære min søn at tro på sig selv?", "dweck"], ["Hvordan får jeg firmaet til at køre uden mig?", "gerber"], ["Bør jeg sætte prisen op på vinduespolering?", "buffett"], ["Er det en god idé at købe aktier for lånte penge?", "buffett"],
+    ["Hvordan holder jeg fast i at træne om morgenen?", "clear"], ["Skal jeg ansætte min første medarbejder nu, eller skal jeg vente?", "kelleher"], ["Jeg er stresset og kan ikke nå det hele", "covey"], ["Spørg rådgiverne: skal jeg sige mit job op og starte eget firma?", "bezos"]]) assert.ok(ids(t).includes(id), `${t} → ${ids(t)}`);
+});
+
+test("teksten til AI'en er kort og siger, at det ikke er citater", () => {
+  const p = raadPrompt(vaelg("Hvordan får jeg flere kunder til mit firma?"));
+  assert.ok(p.length < 2300, String(p.length)); assert.match(p, /IKKE citater/); assert.match(p, /spil ikke personen/); assert.equal(raadPrompt({ valg: [] }), "");
+  assert.match(raadPrompt(vaelg("Hvad ville Henry Ford sige om spild?")), /antisemitiske/);
+});
+
+const WIKI = `'''X''' var en investor.
+== Quotes ==
+* Price is what you [[pay]]; the '''value''' of a stock is what you get in the end.
+** Letter to shareholders (2008)<ref>x</ref>
+* This one has no source at all, so it must never be shown.
+* Risk comes from not knowing what you're doing in the market.
+** Variant: something else
+=== 1990s ===
+* We simply attempt to be careful when others are not, in every market.
+** ''Annual letter'', 1986
+== Misattributed ==
+* A famous line that somebody else actually said about investing money.
+** Some book, 1950
+=== Under misattributed ===
+* Also wrong line about the stock market, which is long enough.
+** Other book, 1951
+== Quotes about X ==
+* He is the greatest investor who has ever lived, by far.
+** Friend, 1999`;
+test("Wikiquote: kun udsagn med kilde og aldrig de tvivlsomme", async () => {
+  const u = udsagnFra(WIKI);
+  assert.deepEqual(u.map((x) => x.kilde), ["Letter to shareholders (2008)", "Annual letter, 1986"]); assert.match(u[0].t, /^Price is what you pay; the value of a stock/);
+  assert.equal(bedsteUdsagn(u, ["invest"]).length, 2); assert.equal(bedsteUdsagn(u, ["familie"]).length, 0);
+  const v = vaelg("Hvad ville Warren Buffett sige om aktier?"); let url = "";
+  const h = await hentUdsagn(v, { fetchFn: async (x) => { url = String(x); return { ok: true, json: async () => ({ parse: { wikitext: WIKI } }) }; } });
+  assert.match(url, /page=Warren\+Buffett.*origin=/); assert.equal(h[0].navn, "Warren Buffett"); assert.match(raadPrompt(v, h), /Letter to shareholders/);
+  assert.deepEqual(await hentUdsagn(vaelg("Hvad ville Munger sige om aktier?"), { fetchFn: async () => { throw new Error("offline"); } }), []);
+});
+
+test("søgning på siden: navn, bog, emne og kategori", () => {
+  assert.equal(soeg("buffett")[0].id, "buffett"); assert.ok(soeg("forhandling").some((p) => p.id === "voss")); assert.ok(soeg("walden").some((p) => p.id === "thoreau"));
+  assert.ok(soeg("", "dansk").length >= 8); assert.deepEqual(soeg("", "fav", ["munger"]).map((p) => p.id), ["munger"]); assert.equal(soeg("xyzxyz").length, 0);
+});
+
+test("tankegange: alle har 3-4 trin, og de sendes med til AI'en", () => {
+  for (const p of PERSONER) { const s = trinFor(p.id); assert.ok(s.length >= 3 && s.length <= 4, p.id); for (const x of s) assert.ok(x.length < 110 && !/["“”]/.test(x), p.id); }
+  assert.match(raadPrompt(vaelg("Hvad ville Munger sige om min plan?")), /1\) Vend det om/);
+});
+
+test("opfølgning holder fast i de samme tankegange, men ikke ved tak eller en ny opgave", () => {
+  const v = vaelg("Hvordan får jeg flere kunder til mit firma?"), m = [{ role: "user" }, { role: "assistant", raad: raadKilder(v) }];
+  const n = vaelgVidere("Hvad så med timerne om vinteren?", m); assert.equal(n.slags, "videre"); assert.deepEqual(n.valg.map((x) => x.p.id), v.valg.map((x) => x.p.id)); assert.match(raadPrompt(n), /Samtalen fortsætter/);
+  for (const t of ["Tak", "ok tak for det", "Vis mine opgaver", "Hvad er kravet i BR18?", "Hvad hvis jeg ikke vil leve mere?"]) assert.equal(vaelgVidere(t, m).slags, "", t);
+  assert.equal(vaelgVidere("Hvad så?", [{ role: "assistant", content: "x" }]).slags, "");
+});
+
+test("store valg vejes først; små gør ikke", () => {
+  const vejes = (t, o) => skalVejes(vaelg(t), t, o);
+  for (const t of ["Skal jeg sige mit job op og starte eget firma?", "Skal jeg ansætte min første medarbejder nu?", "Bør jeg låne penge til at udvide?", "Spørg rådgiverne: hvad gør jeg?"]) assert.equal(vejes(t), true, t);
+  assert.equal(vejes("Hvordan holder jeg fast i at træne om morgenen?"), false); assert.equal(vejes("Hvordan holder jeg fast i at træne om morgenen?", { grundigt: true }), true); assert.equal(vejes("Tegn et hus"), false);
+  const p = vejPrompt(vaelg("Bør jeg låne penge til at udvide?"), "Bør jeg låne penge til at udvide?", { om: "Success Cleaning" }); assert.match(p[0].content, /Taler imod:/); assert.match(p[1].content, /Success Cleaning/); assert.ok(p[0].content.length + p[1].content.length < 2600);
+});
+
+test("i krise kommer der ingen visdomsord", () => {
+  for (const t of ["Hvordan kommer jeg videre, jeg vil ikke leve mere", "Hvad skal jeg gøre, jeg har ikke lyst til at leve", "Jeg føler at familien er bedre uden mig, hvad gør jeg", "Jeg vil bare dø, hvad skal jeg gøre med mit liv", "Bør jeg gøre en ende på det hele?", "Hvad ville Seneca sige, jeg orker ikke mere"]) assert.equal(vaelg(t).slags, "", t);
+  for (const t of ["Hvordan får jeg flere kunder, jeg kan ikke leve af det endnu", "Bør jeg droppe kunder, der ikke vil leve op til aftalen?"]) assert.equal(vaelg(t).slags, "auto", t);
+});
