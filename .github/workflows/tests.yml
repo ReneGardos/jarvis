@@ -77,7 +77,7 @@ jobs:
   # Stemmen i Tegning: find sidste byggetegning, ret tegningen live, hop til sider og dele (falsk mikrofon)
   tale-tegning:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -88,6 +88,10 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Gør det, jeg siger
         run: python lite/tests/gor_det_ui.py
+      - name: Tegning – vælg et område med finger eller mus, og få det fyldt ud
+        run: python lite/tests/omraade_ui.py
+      - name: Tegning – indret hele huset, Troldtekt, del og læg rum sammen
+        run: python lite/tests/indret_ui.py
   # Filerne kontrolleres af de rigtige programmer: IfcOpenShell (BIM), ezdxf (CAD), openpyxl (Excel) og pypdf
   arkitekt:
     runs-on: ubuntu-latest
@@ -173,7 +177,7 @@ jobs:
   # Browsertestene er delt i tre job, der kører samtidig: samlet ramte de grænsen på 30 minutter
   lite-ui:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45   # tager op til 28-30 minutter, når GitHubs maskiner er langsomme
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -246,7 +250,7 @@ jobs:
 
   lite-ui-2:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45   # tager op til 28-30 minutter, når GitHubs maskiner er langsomme
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

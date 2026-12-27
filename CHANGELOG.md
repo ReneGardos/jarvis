@@ -176,6 +176,33 @@
 - **Tagetage (1½ plan):** sig, om loftet bruges til beboelse. Arealet regnes efter 1,5 m-reglen, tæller med i bebyggelsesprocenten og får sit eget ark med ståhøjder.
 - **Rettet:** en højde på 8,54 m blev rundet ned og godkendt som 8,5 m, og valmtage blev regnet som sadeltage i højder, snit og rumfang.
 
+## Tegning – Indretning: hele huset med ét tryk, nordisk stil, Troldtekt og nemmere ruminddeling
+- **Indret hele huset:** Design → Indretning. Vælg stil, og hvem der bor her (voksne, børn, baby, hund, hjemmekontor), og tryk én gang. Jarvis giver hvert rum en opgave, vælger møbler, sørger for at man kan komme frem til døre og senge, og viser flere bud.
+- **Forslag til hvert rum:** tryk på et rum og bladr i forslag med små tegninger. Skift, hvad rummet bruges til, uden at flytte en væg.
+- **Fire nordiske stilarter mere:** lyst træ, japandi, kyst og nordisk retro, i alt otte. Stilen følger med på gulv, vægge, loft og møbler.
+- **Lofter:** Troldtekt i natur, hvid, grå og sort, trælameller, brædder, fyr og synlige bjælker. De ses i 3D og på fotobilleder og kommer med i materialelisten. Jarvis siger til, hvis lofthøjden kommer under 2,3 m.
+- **Flere møbler:** 19 nye slags, bl.a. ovalt bord, vægreol, tv-væg, entrémøbel, børneseng, tremmeseng, hævebord, vasketårn, gardiner, lamper, spejle, rumdeler, klaver, udemøbler og motion. Og cirka 20 flere færdige opstillinger.
+- **Nemmere ruminddeling:** del et rum med en væg, skil af med en reol eller lameller uden at bygge, eller læg to rum sammen. Hvert forslag vises som en lille tegning først. Du kan også skrive eller sige det: "del stuen", "læg køkken og stue sammen", "Troldtekt i stuen".
+
+## Tegning – Indret hele huset, og styr rummene med ord
+- **Hele huset i ét tryk:** tryk ＋ Indsæt → "✦ Indret hele huset". Jarvis møblerer alle rum og holder dørene fri. Har et rum intet navn, gætter han et ud fra størrelsen. Bagefter kan du bede om et andet forslag eller skifte stil, udseende og betræk. Møbler, du selv har sat, bliver stående. Knappen i Design → Indretning bruger samme motor.
+- **Skriv eller sig det:** "indret hele huset i eg", "lav stuen om til U-sofa i petrol", "sæt et vinkelkøkken med ø i køkkenet", "gør sofaen rust", "vis et andet forslag til soveværelset". Det virker uden AI.
+- **Nye rum med ord:** "lav et soveværelse på 14 m² mod nordvest". Væggene rettes ind efter husets døre og vinduer, så målet kan afvige lidt. Det rigtige mål står i svaret.
+- **Smalle bade og små wc'er** har fået deres egne opstillinger.
+- **Fortryd:** uanset hvor mange forslag du ser, er hele valget ét tryk på Fortryd.
+
+## Tegning – Vælg et område, og Jarvis fylder det ud
+- **Fyld et område:** tryk ＋ Indsæt → "Vælg et område, og fyld det ud". Træk et felt, tegn rundt om et sted, eller tryk i et rum – med finger, Apple Pencil eller mus, i Plan og i 3D. Feltet griber selv fat i væggene.
+- **Flere sofaer:** lige, chaiselong, hjørnesofa, U-sofa, daybed og sovesofa i frie mål, med valg af armlæn, polstring, ben og pyntepuder. Dertil seks lænestole, spisebords-, bar- og kontorstole, pufer og sofaborde. 16 slags betræk i uld, velour, bouclé og læder.
+- **Skriv det:** "U-sofa i petrol" eller "vinkelkøkken med ø i eg". ✦ Nyt forslag viser det næste, der passer.
+- **60 færdige opstillinger:** 21 til stue og salon, 11 køkkener (med barstole ved øen, når der er plads), 9 med skabe og reoler, 5 til terrassen og resten til spiseplads, soveværelse, bad og kontor. De tilpasser sig feltet, viger for døre, og høje skabe stilles ikke foran et vindue. Seks udseender.
+- **Skift med det samme:** prøv en anden opstilling, en anden væg, spejl den, eller træk i feltets hjørner.
+- **Lav et rum:** træk cirka, hvor stuen eller soveværelset skal være. Jarvis retter feltet ind efter huset, sætter vægge, dør, vindue og navn og møblerer rummet. Han gætter selv, hvilket rum huset mangler.
+
+## Tegning – Plantegninger med dobbeltstregede vægge
+- **Byggesagstegninger:** vægge tegnet som to tynde streger, med eller uden skravering, bliver nu læst og målt lige så præcist som fyldte vægge. Før blev huset forkert.
+- **Målkæder og møbler** tæt på en væg bliver ikke længere forvekslet med væggen.
+
 ## App v457 – Tegning: lagvisninger, forslag der lærer, og skrå vægge i frihånd
 - **Skrå vægge i frihånd og forslag:** med "Kun vandret og lodret" slået fra beholder en skrå frihåndsstreg sin vinkel, "Luk rummet" lukker med én væg lige hjem, og dagslysforslaget tæller vinduer i skrå vægge. Et skrevet mål som `@4000<37` bruges præcist.
 - **Lagvisninger** (Lag → Visning): Alt, Myndighed, Arbejde, Indretning og Rent sætter lagene med ét tryk. Gem dine egne med "＋ Gem" (fx El-plan). Det valgte huskes.
