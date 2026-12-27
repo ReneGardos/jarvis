@@ -10,14 +10,13 @@
 .bd-tips { width: min(100%, 440px); gap: 0; }
 .bd-tips button { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 10px 6px; border: 0; border-radius: 0; background: none; text-align: left; font-size: 15px; line-height: 1.35; color: #d8efff; }
 .bd-tips button + button { border-top: 1px solid rgba(79, 195, 247, .18); } .bd-tips svg { flex: none; color: #6fd0fa; }
-.bd-dock button, .sk-bar button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; } .bd-dock button[hidden], .sk-bar button[hidden] { display: none; }
+.bd-dock > .sk-mic, .bd-dock > [data-bd], .sk-bar button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; } 
+.bd-dock > [hidden], .sk-bar button[hidden] { display: none; }
 @media (max-width: 760px) {
   .bd-empty { position: relative; inset: auto; padding: 22px 12px 12px; gap: 12px; } .bd-core { width: 56px; height: 56px; } .bd-empty h2 { font-size: 20px; }
   .bd-dock input { min-height: 44px; }
   .bd-dock { bottom: calc(110px + env(safe-area-inset-bottom)); }
 }
-
-@media (min-width: 761px) { .bd-dock { margin-bottom: 104px; } }
 
 /* Lærred */
 .sk-top h2 { font-size: 20px; flex: 1 1 100%; } .sk-modes { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; max-width: 420px; border-radius: 12px; } .sk-modes button { min-height: 40px; border-radius: 9px; font-size: 15px; }
