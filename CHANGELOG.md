@@ -1,6 +1,6 @@
 # Changelog
 
-## v472 – 3D-værksted: modellerne lever
+## v473 – 3D-værksted: modellerne lever
 
 - **Få liv i modellen:** "få den til at løbe", "lad den flyve", "gør den levende", eller tryk på løberen under modellen. Dyr går, løber og logrer, fugle slår vingerne ud og flyver, fisk svømmer, mennesker vinker og danser, biler kører. Alt andet kan danse og hoppe. Skelettet findes ud fra delene, så det virker også på det, Jarvis selv bygger.
 - **Frys og print:** stop midt i et spring, og print den sådan, med farver. "Lav en hund, der løber" virker også.
@@ -9,7 +9,7 @@
 - Et tryk på modellen stopper bevægelsen. Bevæger telefonen sig roligere efter dine indstillinger, hilser figurerne ikke af sig selv.
 - Kode: `lite/print3d-liv.js`, og leddene i `lite/form3d.js`.
 
-## v472 – 3D-værksted: fra billeder, nettet og ingeniøren
+## v473 – 3D-værksted: fra billeder, nettet og ingeniøren
 
 - **Op til 6 billeder af den samme ting:** sig, hvilken side hvert billede viser. Jarvis ser på dem alle, bygger tingen og sammenligner bagefter sin model med billederne. Du får at vide, hvor godt omridset passer.
 - **Nøjagtig form uden AI:** "Skær ud efter omridset" finder tingen på billederne og skærer formen ud fra alle sider på én gang, med farverne fra billedet. Ét billede kan pustes op til en figur, eller dybden kan regnes ud på din enhed. Runding, farver og detaljer justeres under Mål.
@@ -21,6 +21,15 @@
 - Server: `GET /api/search/page` læser teksten på én offentlig side.
 - Kode: `lite/print3d-foto.js`, `lite/print3d-viden.js`, `lite/print3d-styrke.js`, `lite/print3d-byg.js`.
 
+## App v472 – Tegning: 3D styres rigtigt med fingrene
+- **Huset følger fingeren:** det sted, du rører ved, bliver under fingeren, når du zoomer, flytter og vrider. Tæt på drejer kameraet om det, du rører ved, i stedet for husets midte.
+- **To fingre:** flyt, zoom og vrid i samme greb. Sætter eller løfter du en finger undervejs, hopper huset ikke.
+- **Et strøg flytter ikke længere møbler ved et uheld.** Hold et øjeblik på et møbel, eller tryk først på det, så kan du trække det. Sætter du en finger mere på, slippes møblet, og du zoomer.
+- **Dobbelttryk** går tættere på stedet. Dobbelttryk igen viser hele huset.
+- **Gå ind:** tryk på gulvet, og du går derhen. Træk i billedet for at se dig om, og hold på pilene for at blive ved.
+- **Mere flydende:** går billedet for langsomt, tegnes det grovere, mens du drejer, og bliver skarpt, når du slipper. Knapperne træder tilbage imens.
+- **iPhone og iPad:** siden selv zoomer og ruller ikke længere med, når du bruger 3D.
+- **Mus:** hjulet zoomer ind mod det, du peger på.
 ## App v471 – Chatten tænker sig om: den læser det, den finder, og svarer dig
 - **Rigtige svar efter en søgning:** før viste Jarvis bare det, den fandt. Nu læser den det, svarer på dit spørgsmål og siger, hvad den selv ville vælge. Det fundne ligger foldet sammen, så du kan tjekke det.
 - **Slår selv mere op,** når det første ikke er nok (højst tre opslag). Mail, SMS og andet privat kan aldrig få Jarvis til at søge videre.

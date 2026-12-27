@@ -3,8 +3,8 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
-  { id: 29, v: "v472", title: "3D-modellerne lever", text: "Skriv \"få den til at løbe\", så løber hunden på pladen. Frys den midt i springet, og print den sådan. Eller sig \"gør den leddelt\", så kan den vrikkes efter printet.", go: "print3d" },
-  { id: 28, v: "v472", title: "3D ud fra billeder og nettet", text: "Tag billeder af en ting, så bygger Jarvis den i 3D. Eller skriv \"lav en holder til min iPhone 16 Pro\", så finder han selv målene på nettet. Spørg også, om printet kan holde til vægten.", go: "print3d" },
+  { id: 29, v: "v473", title: "3D-modellerne lever", text: "Skriv \"få den til at løbe\", så løber hunden på pladen. Frys den midt i springet, og print den sådan. Eller sig \"gør den leddelt\", så kan den vrikkes efter printet.", go: "print3d" },
+  { id: 28, v: "v473", title: "3D ud fra billeder og nettet", text: "Tag billeder af en ting, så bygger Jarvis den i 3D. Eller skriv \"lav en holder til min iPhone 16 Pro\", så finder han selv målene på nettet. Spørg også, om printet kan holde til vægten.", go: "print3d" },
   { id: 27, v: "v470", title: "Jarvis tænker med de store", text: "Beder du om et råd, regner Jarvis din sag igennem med tankegangen fra over 100 store forretningsfolk og tænkere. Ved store valg vejer han sagen for og imod, før han svarer. Skriv: Spørg rådgiverne, og så dit spørgsmål.", go: "raadgivere" },
   { id: 26, v: "v468", title: "Projekter: træk, find og del", text: "Træk filer mellem mapper, søg i alt indhold fra ét felt, og lad Jarvis lægge løse ting på plads. Vælg folk på en liste, eller bliv forbundet med et link eller en QR-kode, og skriv sammen i de samme samtaler.", go: "chat" },
   { id: 25, v: "v465", title: "Labs: skriv med Jarvis, mens du bygger", text: "En chat svæver over 3D-modellen. Skriv, tal eller vis et billede, og se ændringen med det samme. Flyt den, fold den sammen, eller fjern den. Og drej delene med ringene i 3D.", go: "lab" },
