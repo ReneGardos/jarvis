@@ -1,7 +1,7 @@
 // Flere opstillinger til "Fyld et område" og til den automatiske indretning, bygget af de nordiske møbler. Kaldes af omraade.js med dens byggeklodser.
 // Feltet er W × D: u fra venstre mod højre langs bagvæggen, v fra bagvæggen ud i rummet (som i omraade.js).
-export function nordiskeOpstillinger({ fam, kat, sofa, stolA, bordL, stole, taeppe, seng, skabe, puf, klem }) {
-  const S = (T) => ({ side: "Stue og salon", spis: "Spiseplads", sove: "Soveværelse", skab: "Skabe og reoler", kon: "Kontor", ude: "Terrasse" })[T], trae = (U) => ({ ...U, farve: ["hvid", "groen", "blaa", "graa"].includes(U.farve) ? "eg" : U.farve });
+export function nordiskeOpstillinger({ fam, kat, sofa, stolA, bordL, stole, taeppe, seng, skabe, puf, klem, traeAf }) {
+  const S = (T) => ({ side: "Stue og salon", spis: "Spiseplads", sove: "Soveværelse", skab: "Skabe og reoler", kon: "Kontor", ude: "Terrasse" })[T], trae = (U) => ({ ...U, farve: traeAf(U.farve) });
   const skrivebord = (u, v, w, U, rot = 0) => [fam("haevebord", u, v, { w: Math.round(w), d: 750, h: 740 }, { skaerme: w >= 1700 ? 2 : 1 }, trae(U), rot)];
   return [
     { id: "s-lamel", kat: S("side"), navn: "Sofa og lamelvæg med tv", min: [2800, 3300], byg: (W, D, U) => { const w = klem(W - 700, 2000, 2900), l = klem(W - 300, 2000, 4200); return [taeppe(W / 2, 1450, klem(w + 200, 2000, 3000), 1700), sofa(W / 2, 475, w, U), bordL(W / 2, 1480, 1200, 800, U, 1), fam("tvvaeg", W / 2, D - 215, { w: Math.round(l), d: 420, h: 2300 }, { skuffer: klem(Math.round(l / 800), 2, 5) }, trae(U), 180), ...(W - w >= 1150 ? [fam("lampe", W / 2 - w / 2 - 290, 330, { w: 550, d: 550, h: 1500 }, { type: 1 }, { farve: "sort" })] : [])]; } },
