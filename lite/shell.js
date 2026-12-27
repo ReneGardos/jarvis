@@ -20,7 +20,7 @@ export function readSheet(root) {
   const out = [];
   let cur = null;
   for (const el of root.querySelectorAll(".sheet-cat, .sheet-grid")) {
-    if (el.classList.contains("sheet-cat")) { cur = { title: el.textContent.trim(), items: [] }; out.push(cur); continue; }
+    if (el.classList.contains("sheet-cat")) { cur = el.classList.contains("sheet-samlet") ? null : { title: el.textContent.trim(), items: [] }; if (cur) out.push(cur); continue; }
     if (!cur) continue;
     for (const b of el.querySelectorAll("button[data-tool]")) {
       if (b.hidden || b.classList.contains("hidden")) continue;

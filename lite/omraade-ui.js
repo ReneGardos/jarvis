@@ -1,5 +1,6 @@
 // Vælg et område med finger, Pencil eller mus – i Plan og 3D – og få det fyldt ud: et køkken, en stue, skabe … eller et helt nyt rum.
 // Regnearbejdet ligger i omraade.js og omraade-rum.js. Her er kun markeringen, hologram-feltet og panelet med forslag.
+import { MATERIALER } from "./familier.js";
 import * as O from "./omraade.js";
 import * as R from "./omraade-rum.js";
 import { symbolSVG } from "./cad-items.js";
@@ -7,7 +8,7 @@ import { STOFFER } from "./siddemoebler.js";
 import { indretHus } from "./omraade-ord.js";
 import { STILE, stilOf } from "./finishes.js";
 
-const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]), m1 = (mm) => (mm / 1000).toFixed(2).replace(".", ","), FARVE = { hvid: "#f3f3f0", eg: "#b98f62", sort: "#2a2d31", groen: "#7d8f80", blaa: "#33475b", valnoed: "#6b4a32" };
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]), m1 = (mm) => (mm / 1000).toFixed(2).replace(".", ","), FARVE = Object.fromEntries(Object.entries(MATERIALER).map(([k, q]) => [k, "#" + q[1].toString(16).padStart(6, "0")]));
 const CSS = `
 .om-lag { position: fixed; z-index: 9990; cursor: crosshair; touch-action: none !important; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overflow: hidden; }
 .om-lag svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
