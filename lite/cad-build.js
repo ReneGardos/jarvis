@@ -9,7 +9,7 @@ import { personSVG, traeOpstalt, udeplan } from "./udeareal.js";
 import { lagAf as typeLag, lagU, typeAf, typeMaterialer, typeTykkelse } from "./vaegtyper.js";
 import { medNoter } from "./detalje.js";
 import { terraen } from "./terraen.js";
-import { iBrug } from "./tagetage.js";
+import { hoejdeI, iBrug } from "./tagetage.js";
 import { vaegEnder } from "./cad-plan.js";
 
 // kind styrer signaturen: insulation (zigzag), masonry (skrå skravering), concrete (prikker), wood, board, membrane, tile, air, clad
@@ -546,8 +546,10 @@ function snitRaa(m, { title = "Snit A-A", axis = null, frac = 0.5, detail = 0, m
   }
 
   // Tagetage i brug: gulv, og det plan 1,5 m over gulvet, som arealet måles i
-  const tagE = iBrug(mFull) && !flat ? H + DECK : null; if (tagE != null) { const TT = tagTop(mFull), hz1 = (u) => TT?.z(...(s.axis === "x" ? [s.pos, u + s.h0] : [u + s.h0, s.pos])) ?? -1e6, U = []; for (let u = outL; u <= outR; u += 20) if (hz1(u) >= tagE + 1500) U.push(u); rect(inL, tagE, inR, tagE - 22, { kind: "wood" });
-    if (U.length) { const a = U[0], b = U.at(-1), z = tagE + 1500; line(a, z, b, z, "#1f5fa8", 14, "120 60"); for (const u of [a, b]) line(u, z - 90, u, z + 90, "#1f5fa8", 14); P.push(`<text x="${((a + b) / 2).toFixed(0)}" y="${(Y(z) - 50).toFixed(0)}" font-size="${(110 * tq).toFixed(0)}" text-anchor="middle" fill="#1f5fa8">1,5 m over gulv: ${dk((b - a) / 1000, 2)} m</text><text x="${((a + b) / 2).toFixed(0)}" y="${(Y(tagE) - 420).toFixed(0)}" font-size="${(150 * tq).toFixed(0)}" text-anchor="middle" fill="#333">Tagetage</text>`); } }
+  const iLoft = !!mFull.levels?.tag?.walls?.length, tagE = iBrug(mFull) && !flat ? H + DECK : null; if (tagE != null) { const TT = tagTop(mFull), hz1 = (u) => TT?.z(...(s.axis === "x" ? [s.pos, u + s.h0] : [u + s.h0, s.pos])) ?? -1e6, U = []; for (let u = outL; u <= outR; u += 20) if (hz1(u) >= tagE + 1500) U.push(u); rect(inL, tagE, inR, tagE - 22, { kind: "wood" });
+    if (U.length) { const a = U[0], b = U.at(-1), z = tagE + 1500; line(a, z, b, z, "#1f5fa8", 14, "120 60"); for (const u of [a, b]) line(u, z - 90, u, z + 90, "#1f5fa8", 14); P.push(`<text x="${((a + b) / 2).toFixed(0)}" y="${(Y(z) - 50).toFixed(0)}" font-size="${(110 * tq).toFixed(0)}" text-anchor="middle" fill="#1f5fa8">1,5 m over gulv: ${dk((b - a) / 1000, 2)} m</text><text x="${((a + b) / 2).toFixed(0)}" y="${(Y(tagE) - 420).toFixed(0)}" font-size="${(150 * tq).toFixed(0)}" text-anchor="middle" fill="#333">${iLoft ? "" : "Tagetage"}</text>`); }
+    // Skillevægge i tagetagen, skåret op til skråvæggen
+    if (iLoft) { const HI = hoejdeI(mFull); for (const w of mFull.levels.tag.walls) { const X = s.axis === "x", a = X ? w.x1 : w.y1, e = X ? w.x2 : w.y2; if (Math.abs(a - e) < 5 || Math.min(a, e) > s.pos || Math.max(a, e) < s.pos) continue; const c = X ? w.y1 : w.x1, u = c - s.h0, t = (w.thickness || 100) / 2, z = (q) => Math.max(0, HI(...(X ? [s.pos, c + q] : [c + q, s.pos]))), h = Math.min(z(-t), z(t)); if (h > 100) rect(u - t, tagE, u + t, tagE + h, { kind: "board" }); } } }
   // Koter (højdemærker) og rumhøjde. Ligger to koter tæt, flyttes teksterne fra hinanden med en lille henvisning
   const md0 = (FL.length ? exR : outR) + (flat ? 300 : oh) + 330, md1 = md0 + 380 * Math.max(1, tq * 0.8), kx = Math.max(exR + 900, md1 + 330 * Math.max(1, tq * 0.8)), fk = 120 * tq, fhS = m._stacked && m.floorHeight ? m.floorHeight : 0, nS = fhS ? Math.round((H + DECK) / (fhS + DECK)) : 1;
   const fbZ = frost(exR) - 250, kotes = [[fbZ, "UK fundament"], [gz, "Terræn"], [0, nS > 1 ? "Gulv, stue" : "Gulv"], ...Array.from({ length: nS - 1 }, (_, k) => [(k + 1) * (fhS + DECK), `Gulv, ${k + 1}. sal`]), [H, "Rem"], ...(tagE != null ? [[tagE, "Gulv, tagetage"]] : []), ...(top > H + 200 ? [[top, flat ? "Tag" : along ? "Tag i snittet" : "Kip"]] : [])];
