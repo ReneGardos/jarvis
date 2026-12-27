@@ -3505,6 +3505,7 @@ body.doc-open { overflow: hidden; }
 /* ======================================================= */
 .pe-grund { fill: rgba(92, 184, 92, .05); stroke: #e0574f; }
 .pe-udhus { fill: rgba(168, 161, 150, .25); stroke: #a8a196; }
+.pe-udhus, [data-ting] { cursor: pointer; } .pe-udhus.sel { stroke: #38c6f4; fill: rgba(56,198,244,.22); } .pe-ting-haek { fill: #55763f; fill-opacity: .75; stroke: #37502a; } .pe-ting-busk { fill: #8fae5f; fill-opacity: .7; stroke: #55703a; } .pe-ting-hegn { fill: #8a6d4c; stroke: #5d4830; } .pe-ting-sten, .pe-ting-bil, .pe-ting-baenk { fill: #9aa3ad; fill-opacity: .6; stroke: #5d6670; } .pe-ude-valgt { fill: none; stroke: #38c6f4; }
 .pe-udhus-t { fill: #a8a196; pointer-events: none; }
 
 /* ---------- Luftfoto ---------- */
@@ -7946,3 +7947,32 @@ body.univ-open .toast { z-index: 95; bottom: calc(92px + env(safe-area-inset-bot
 .biz-form .univ-ask input { width: 100%; box-sizing: border-box; background: rgba(0,0,0,.25); border: 1px solid rgba(255,255,255,.12); border-radius: 12px; color: var(--text); padding: 12px 14px 12px 42px; font: inherit; }
 .biz-form .univ-ask input:focus { outline: none; border-color: var(--u); }
 .biz-form .btn { justify-self: start; }
+/* Økonomi live */
+.ok-w { display: grid; gap: 10px; }
+.ok-navn { font-size: 14px; }
+.ok-kpi { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.ok-kpi span { display: grid; gap: 1px; padding: 7px 9px; border-radius: 10px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.06); }
+.ok-kpi small { font-size: 10.5px; color: var(--muted); letter-spacing: .03em; }
+.ok-kpi b { font-size: 14px; font-variant-numeric: tabular-nums; } .ok-kpi b.pos { color: #4ade80; } .ok-kpi b.neg { color: #f87171; }
+.ok-chart { width: 100%; height: 64px; margin-top: 8px; display: block; } .ok-chart path { fill: none; stroke: var(--u); stroke-width: 2; } .ok-chart line { stroke: rgba(255,255,255,.18); stroke-dasharray: 3 3; }
+.ok-cap { display: block; font-size: 10.5px; color: var(--muted); }
+.ok-sl { display: grid; gap: 8px; }
+.ok-sl label { display: grid; gap: 3px; font-size: 12px; color: var(--text-dim); }
+.ok-sl label span { display: flex; justify-content: space-between; } .ok-sl em { font-style: normal; color: var(--text); font-variant-numeric: tabular-nums; }
+.ok-sl input[type=range] { width: 100%; accent-color: var(--u); }
+.ok-save:disabled { opacity: .45; }
+/* Projektets cockpit */
+.uw-cockpit { width: min(500px, calc(100vw - 24px)); max-height: min(80vh, 760px); }
+.ck-top { display: flex; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-dim); margin-bottom: 10px; }
+.ck-top span { padding: 3px 9px; border-radius: 999px; background: rgba(255,255,255,.05); }
+.ck-score.pos { color: #4ade80; } .ck-score.mid { color: #fbbf24; } .ck-score.neg { color: #f87171; }
+.ck-trin { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; }
+.ck-trin li { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding: 5px 8px; border-radius: 9px; }
+.ck-trin li.klar { color: var(--text); } .ck-trin li.klar svg { color: #4ade80; }
+.ck-trin li.naeste { color: var(--text); background: color-mix(in srgb, var(--u) 10%, transparent); } .ck-trin li.naeste svg { color: var(--u); }
+.ck-trin li .chip { margin-left: auto; font-size: 11.5px; }
+.uw-cockpit h5 { margin: 10px 0 6px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.ck-huller { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.ck-huller li { display: flex; gap: 8px; align-items: center; justify-content: space-between; font-size: 13px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.06); }
+.ck-huller li span { display: flex; gap: 8px; align-items: flex-start; } .ck-huller li.fejl svg { color: #f87171; } .ck-huller li.advarsel svg { color: #fbbf24; }
+.ck-huller .chip { flex: none; font-size: 11.5px; }

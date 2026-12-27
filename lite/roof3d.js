@@ -74,8 +74,10 @@ export function roofPlan(m) {
     if (monoHouse || run < 2400 || width < 2600 || width > 1.4 * (parts[att?.[1].to ?? 0][runAxis === "x" ? "d" : "w"] || Infinity) && run < width * 0.6) { p.kind = "mono"; p.axis = runAxis === "x" ? "y" : "x"; p.lowSide = side.replace("0", "#").replace("1", "0").replace("#", "1"); }
     else { p.kind = type === "hip" ? "hip" : "gable"; p.axis = runAxis; }
   }
+  // En fløj, der er bredere end huset er dybt, bliver højere end hovedtaget, og dens gavl ville stå frit ude over tagfladen
+  const hoejere = (p) => { if (!p.attach || p.kind === "mono" || p.kind === "flat") return false; const q = parts[p.joins[p.attach]?.to]; return !!q && q.i === 0 && q.axis !== p.axis && (p.axis === "x" ? p.d : p.w) > (q.axis === "x" ? q.d : q.w) + 300; };
   // En fløj på en fløj (Z-, S- og trappeform): to tagflader i hver sin højde ville stikke forbi hinanden. Så lægges taget som én samlet form, hvor alle flader mødes
-  if (/gable|hip/.test(type) && !m.roofParts?.length && !m.roof?.ridgeAxis && parts.some((p) => p.i > 0 && Object.values(p.joins).filter((j) => j.to !== p.i).length > 1)) { const F = friPlan(m, true); if (F) return F; }
+  if (/gable|hip/.test(type) && !m.roofParts?.length && !m.roof?.ridgeAxis && parts.some((p) => p.i > 0 && (Object.values(p.joins).filter((j) => j.to !== p.i).length > 1 || hoejere(p)))) { const F = friPlan(m, true); if (F) return F; }
   // Målte rygninger (luftfoto/brugerens valg) vinder over reglen
   const ov = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
   for (const r of m.roofParts || []) {

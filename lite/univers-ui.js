@@ -41,7 +41,7 @@ export function openUnivers(id, d = {}) {
   U().last = id; persist(true);
   applySplit();
   render();
-  if (isBiz(u) && !bizMods()) loadBiz().then(() => { refreshWidget("overblik"); refreshWidget("bizprojekter"); });
+  if (isBiz(u) && !bizMods()) loadBiz().then(() => { refreshWidget("overblik"); refreshWidget("bizprojekter"); refreshWidget("bizokonomi"); });
   if (pendingSolve) { const q = pendingSolve; pendingSolve = null; setTimeout(() => solve(q), 250); }
 }
 
@@ -65,7 +65,7 @@ function root() {
     document.body.append(r);
     r.addEventListener("click", click);
     r.addEventListener("submit", submit);
-    r.addEventListener("input", (e) => { if (e.target.id === "univFind") filterPalette(e.target.value); if (e.target.dataset.note) noteChange(e.target); if (e.target.id === "univAsk") liveFilter(e.target.value); });
+    r.addEventListener("input", (e) => { if (e.target.dataset.okk) return okonomiSlide(e.target); if (e.target.id === "univFind") filterPalette(e.target.value); if (e.target.dataset.note) noteChange(e.target); if (e.target.id === "univAsk") liveFilter(e.target.value); });
     r.addEventListener("pointerdown", pressStart);
     r.addEventListener("dragover", (e) => { if (cur && [...(e.dataTransfer?.types || [])].some((t) => /uri-list|text\/plain/.test(t))) { e.preventDefault(); r.classList.add("dropping"); } });
     r.addEventListener("dragleave", (e) => { if (e.target === r || !r.contains(e.relatedTarget)) r.classList.remove("dropping"); });
@@ -204,13 +204,14 @@ function widgetBody(t) {
       if (!P.length) return `<p class="muted">Ingen forretningsprojekter endnu.</p><div class="ut-chips"><button class="chip" data-biz="startup">${I("rocket", 13)}Byg en startup</button><button class="chip" data-biz="ideer">${I("bulb", 13)}Find idéer</button></div>`;
       const BM = bizMods(), nT = BM?.TRIN?.length || 9;
       return `<ul class="ut-biz">${P.map((p) => { const klar = BM ? BM.TRIN.filter((x) => p.trin?.[x.id]?.status === "klar").length : Object.values(p.trin || {}).filter((x) => x.status === "klar").length; let sc = null; try { sc = BM?.kontrol ? BM.kontrol(p).score : null; } catch {}
-        return `<li><button class="ut-bizrow" data-asktxt="${esc(`Vis forretningsprojektet ${p.navn}`)}"><b>${esc(p.navn)}</b><small>${esc((BM?.STATUS || {})[p.status] || p.status || "")}${sc != null ? ` · kontrol ${sc}/100` : ""}</small><span class="ut-bar"><i style="width:${Math.round(klar / nT * 100)}%"></i></span><em>${klar}/${nT} trin</em></button></li>`; }).join("")}</ul>`;
+        return `<li><button class="ut-bizrow" data-cockpit="${esc(p.id || p.navn)}"><b>${esc(p.navn)}</b><small>${esc((BM?.STATUS || {})[p.status] || p.status || "")}${sc != null ? ` · kontrol ${sc}/100` : ""}</small><span class="ut-bar"><i style="width:${Math.round(klar / nT * 100)}%"></i></span><em>${klar}/${nT} trin</em></button></li>`; }).join("")}</ul>`;
     }
     case "bizideer": {
       const b = (state.biz || []).filter((x) => x?.slags === "ideer").sort((a, b2) => b2.createdAt - a.createdAt)[0];
       if (!b?.ideer?.length) return `<p class="muted">Ingen idéer endnu.</p><button class="chip" data-biz="ideer">${I("bulb", 13)}Find idéer med point</button>`;
       return `<ul class="ut-biz">${b.ideer.slice(0, big ? 5 : 3).map((i) => `<li><button class="ut-bizrow" data-asktxt="${esc(`Byg en startup: ${i.navn}`)}"><b>${esc(i.navn)}</b><small>Start ca. ${esc(Math.round(i.startpris || 0).toLocaleString("da-DK"))} kr</small><span class="ut-score">${esc(i.score?.total ?? "–")}</span></button></li>`).join("")}</ul>`;
     }
+    case "bizokonomi": return okonomiBody(t);
     case "bizbeslut": {
       const B = (state.biz || []).filter((x) => x?.slags === "projekt").flatMap((p) => (p.beslutninger || []).filter((d) => d.status === "foreslaaet").map((d) => ({ ...d, p: p.navn }))).slice(0, big ? 6 : 2);
       return B.length ? `<ul>${B.map((d) => `<li>${I("check", 14)}<span>${esc(d.tekst)} <small>${esc(d.p)}</small></span></li>`).join("")}</ul>` : `<p class="muted">Ingen beslutninger venter.</p>`;
@@ -492,6 +493,9 @@ function click(e) {
   if (d.bizeks) { const f = t.closest("form"); if (f) { f.q.value = d.bizeks; f.q.focus(); } return; }
   if (d.addbiz) { setTiles(M.addTile(tiles(), "biz", d.addbiz)); toast("Tilføjet"); return; }
   if (d.solvepin) return pinSolved();
+  if (d.okgem) return okonomiSave();
+  if (d.cockpit && !editing) return openCockpit(d.cockpit);
+  if (d.oknul) { okPatch = {}; return refreshWidget("bizokonomi"); }
   if (d.solvesum) return sumSolved();
   if (d.solveask) return askWithContext(d.solveask);
   if (d.asktxt && !editing && !d.open) return ask(d.asktxt);
@@ -953,7 +957,7 @@ const isBiz = (u) => !!u && (u.id === "biz" || (u.tiles || []).filter((t) => t.k
 let BIZM = null;
 const bizMods = () => BIZM;
 async function loadBiz() {
-  try { const [L, P] = await Promise.all([import("./biz-labs.js"), import("./biz-projekt.js")]); BIZM = { TRIN: L.TRIN, kontrol: P.kontrol, STATUS: P.STATUS }; } catch { BIZM = { TRIN: [], kontrol: null, STATUS: {} }; }
+  try { const [L, P, Rg] = await Promise.all([import("./biz-labs.js"), import("./biz-projekt.js"), import("./biz-regn.js")]); BIZM = { TRIN: L.TRIN, kontrol: P.kontrol, STATUS: P.STATUS, regn: Rg.regn, rens: Rg.rens }; } catch { BIZM = { TRIN: [], kontrol: null, STATUS: {} }; }
   return BIZM;
 }
 function bizAction(ref) {
@@ -978,4 +982,68 @@ function bizAction(ref) {
 export function openBiz(ref, d = {}) {
   openUnivers("biz", d);
   if (M.BIZ_ACTIONS[ref]) setTimeout(() => bizAction(ref), 120);
+}
+
+// ---------------- Økonomi live (forretningsprojektets budget med skydere) ----------------
+let okPatch = {};
+function okBase() {
+  const p = M.activeProject(state.biz, state.settings.bizAktiv), BM = bizMods();
+  if (!p || !p.antagelser || !BM?.regn) return null;
+  return { p, a: BM.rens ? BM.rens(p.antagelser) : p.antagelser };
+}
+function okCalc(base) { const BM = bizMods(); return BM.regn({ ...base.a, ...okPatch }, { maaneder: 36 }); }
+const kr = (n) => n == null ? "–" : `${Math.round(n).toLocaleString("da-DK")} kr`;
+function okKpis(r) {
+  const s = r.resume;
+  return `<div class="ok-kpi"><span><small>Break-even</small><b>${s.break_even_maaned ? `md. ${s.break_even_maaned}` : "ikke inden 36 md."}</b></span>
+    <span><small>Kapitalbehov</small><b class="${s.kapitalbehov > 0 ? "neg" : "pos"}">${kr(s.kapitalbehov)}</b></span>
+    <span><small>Kassen efter 3 år</small><b class="${s.likviditet_slut < 0 ? "neg" : "pos"}">${kr(s.likviditet_slut)}</b></span>
+    <span><small>LTV/CAC</small><b class="${s.ltv_cac != null && s.ltv_cac < 1 ? "neg" : ""}">${s.ltv_cac ?? "–"}</b></span></div>`;
+}
+function okChart(r) {
+  const { d, zero } = M.cashPath(r.maaneder.map((x) => x.likviditet), 240, 64);
+  return `<svg class="ok-chart" viewBox="0 0 240 64" preserveAspectRatio="none" aria-label="Kassebeholdning over 36 måneder">${zero != null ? `<line x1="0" x2="240" y1="${zero}" y2="${zero}"/>` : ""}<path d="${d}"/></svg><small class="ok-cap">Kassen måned for måned, 36 måneder</small>`;
+}
+function okonomiBody(t) {
+  const base = okBase();
+  if (!bizMods()) return `<p class="muted">Henter budgettet …</p>`;
+  if (!base) return `<p class="muted">Intet budget endnu. Regn på et projekt, så kan du skrue på tallene her.</p><div class="ut-chips"><button class="chip" data-biz="budget">${I("calc", 13)}Lav et budget</button><button class="chip" data-biz="startup">${I("rocket", 13)}Byg en startup</button></div>`;
+  const r = okCalc(base), v = { ...base.a, ...okPatch };
+  return `<div class="ok-w" data-okw><b class="ok-navn">${esc(base.p.navn)}</b><div class="ok-live">${okKpis(r)}${okChart(r)}</div>
+    <div class="ok-sl">${M.BIZ_SLIDERS.map(([k, navn, enh, max, step]) => `<label><span>${esc(navn)}<em data-okv="${k}">${(+v[k]).toLocaleString("da-DK")} ${enh}</em></span><input type="range" data-okk="${k}" min="0" max="${max(+base.a[k] || 0)}" step="${step}" value="${+v[k] || 0}"/></label>`).join("")}</div>
+    <div class="ut-chips"><button class="chip ok-save" data-okgem="1" ${Object.keys(okPatch).length ? "" : "disabled"}>${I("check", 13)}Gem i projektet</button><button class="chip" data-oknul="1">${I("repeat", 13)}Nulstil</button><button class="chip" data-asktxt="${esc(`Krigsrum: Hvordan får vi økonomien i ${base.p.navn} til at hænge bedre sammen?`)}">${I("people", 13)}Krigsrum om økonomien</button></div></div>`;
+}
+function okonomiSlide(el) {
+  const base = okBase(); if (!base) return;
+  okPatch[el.dataset.okk] = +el.value;
+  if (Math.abs(+base.a[el.dataset.okk] - +el.value) < 1e-9) delete okPatch[el.dataset.okk];
+  const w = el.closest("[data-okw]"), r = okCalc(base);
+  w.querySelector(".ok-live").innerHTML = okKpis(r) + okChart(r);
+  const sl = M.BIZ_SLIDERS.find((x) => x[0] === el.dataset.okk);
+  w.querySelector(`[data-okv="${el.dataset.okk}"]`).textContent = `${(+el.value).toLocaleString("da-DK")} ${sl[2]}`;
+  w.querySelector(".ok-save").disabled = !Object.keys(okPatch).length;
+}
+function okonomiSave() {
+  const base = okBase(); if (!base) return;
+  const txt = M.whatIfText(base.a, okPatch); if (!txt) return;
+  log("calc", `Økonomi: ${txt.slice(10, 100)}`); okPatch = {};
+  ask(txt);
+}
+
+// ---------------- Projektets cockpit ----------------
+function openCockpit(idOrName) {
+  const p = (state.biz || []).find((x) => x?.slags === "projekt" && (x.id === idOrName || x.navn === idOrName)); if (!p) return;
+  const BM = bizMods() || {}, c = M.projectCockpit(p, { TRIN: BM.TRIN || [], kontrol: BM.kontrol });
+  wins = wins.filter((w) => w.ref !== "__cockpit"); $("#univWins .uw-cockpit")?.remove();
+  const el = document.createElement("div");
+  el.className = "uw uw-cockpit"; el.dataset.win = "__cockpit"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", c.navn);
+  el.innerHTML = `<div class="uw-h"><span class="uw-t"><span class="ut-hic">${I("rocket", 14)}</span>${esc(c.navn)}</span><button data-wx="__cockpit" aria-label="Luk">${I("close", 14)}</button></div>
+    <div class="uw-b"><div class="ck-top"><span>${esc((BM.STATUS || {})[c.status] || c.status)}</span>${c.score != null ? `<span class="ck-score ${c.score < 50 ? "neg" : c.score < 75 ? "mid" : "pos"}">Kontrol ${c.score}/100</span>` : ""}<span>${c.klar}/${c.trin.length || 9} trin</span></div>
+      <ol class="ck-trin">${c.trin.map((t) => `<li class="${t.klar ? "klar" : t.naeste ? "naeste" : ""}">${I(t.klar ? "check" : t.naeste ? "arrow" : "clock", 13)}<span>${esc(t.navn)}</span>${t.naeste ? `<button class="chip" data-asktxt="${esc(`Fortsæt projektet ${c.navn}`)}">Tag næste trin</button>` : ""}</li>`).join("")}</ol>
+      ${c.huller.length ? `<h5>Huller, Jarvis har fundet</h5><ul class="ck-huller">${c.huller.map((h) => `<li class="${h.niveau}"><span>${I(h.niveau === "fejl" ? "shield" : "info", 14)}${esc(h.tekst)}</span><button class="chip" data-asktxt="${esc(h.ask)}">Luk hullet</button></li>`).join("")}</ul>` : `<p class="muted">Ingen huller fundet.</p>`}
+      ${c.beslut.length ? `<h5>Beslutninger, der venter</h5><ul class="ck-huller">${c.beslut.map((b) => `<li><span>${I("check", 14)}${esc(b.tekst)}</span><button class="chip" data-asktxt="${esc(`Vis forretningsprojektet ${c.navn}`)}">Tag stilling</button></li>`).join("")}</ul>` : ""}
+      <div class="sv-act"><button class="btn sm" data-asktxt="${esc(`Vis forretningsprojektet ${c.navn}`)}">${I("chat", 15)}<span>Åbn i chatten</span></button><button class="btn ghost sm" data-asktxt="${esc(`Lav et budget over 36 måneder for projektet ${c.navn}`)}">${I("calc", 15)}<span>Budget</span></button><button class="btn ghost sm" data-asktxt="${esc(`Krigsrum: Hvad er det vigtigste vi skal gøre nu med ${c.navn}?`)}">${I("people", 15)}<span>Krigsrum</span></button></div></div>`;
+  $("#univWins").append(el);
+  if (!isPhone()) { el.style.left = Math.max(12, innerWidth / 2 - (split() ? 460 : 250)) + "px"; el.style.top = "90px"; }
+  wins.push({ ref: "__cockpit", x: parseInt(el.style.left) || 40, y: 90, z: ++zTop }); el.style.zIndex = 20 + zTop;
 }

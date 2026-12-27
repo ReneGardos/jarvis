@@ -8,6 +8,7 @@ import * as BV from "./bue-vaeg.js";
 import { $, aiReady, esc, generate, save, state, toast } from "./core.js";
 import { arkRamme, holdPaaArk, fotoMatrix } from "./luft-model.js";
 import { fotoNu, hentFoto } from "./luft-foto.js";
+import * as UP from "./ude-plan.js";
 import { siteParts, sitePartsSVG, moveSiteElement, removeSiteById } from "./site-elements.js";
 import { bounds, plan2d, wallGeom } from "./cad.js";
 import * as E from "./cad-edit.js";
@@ -181,8 +182,8 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       // Ligger udhusene langt væk, ville huset blive bittelille på en telefon. Så vises huset stort (med lidt luft), og man zoomer selv ud til resten.
       if (!etHus && (b.w > hb.w * 2.2 || b.d > hb.d * 2.2)) b = { minX: hb.minX - hb.w * 0.18, minY: hb.minY - hb.d * 0.18, w: hb.w * 1.36, d: hb.d * 1.36 }; }
     // Plads til målkæder og akser (faste px) og til øerne med værktøjer, så intet ligger under en knap
-    const r = svg.getBoundingClientRect(), W = r.width || 800, H = r.height || 600, big = W >= 700, enkel = svg.closest(".ws")?.dataset.vis === "enkel", dimX = focusBox || ark || enkel ? (enkel ? (big ? 40 : 16) : 30) : m.walls?.length ? (big ? 108 : 92) : 30, dimY = focusBox || ark || enkel ? (enkel ? 20 : 34) : m.walls?.length ? (big ? 122 : 100) : 30;   // i fokus fylder huset skærmen – målkæderne må gerne gå ud over kanten
-    const L = big ? 84 : 0, T = big ? 50 : 62, B = big ? 66 : 76;
+    const chat = svg.closest(".ws")?.classList.contains("tc-on"), r = svg.getBoundingClientRect(), W = r.width || 800, H = r.height || 600, big = W >= 700, lille = chat && !big && H < 340, enkel = lille || svg.closest(".ws")?.dataset.vis === "enkel", dimX = focusBox || ark || enkel ? (enkel ? (big ? 40 : 16) : 30) : m.walls?.length ? (big ? 108 : 92) : 30, dimY = focusBox || ark || enkel ? (enkel ? 20 : 34) : m.walls?.length ? (big ? 122 : 100) : 30;   // i fokus fylder huset skærmen – målkæderne må gerne gå ud over kanten
+    const L = big ? 84 : 0, T = lille ? 0 : big ? 50 : 62, B = lille ? 14 : big ? 66 : 76;   // chatten er åben på telefon: ingen værktøjer at gøre plads til
     const k = Math.max(b.w / Math.max(80, W - L - 2 * dimX), b.d / Math.max(80, H - T - B - 2 * dimY));
     const w = W * k, h = H * k;
     vb = { x: b.minX + b.w / 2 - w / 2 - (L / 2) * k, y: -(b.minY + b.d / 2) - h / 2 - ((T - B) / 2) * k, w, h };
@@ -239,11 +240,11 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     const KC = { spildevand: "#c08850", regnvand: "#4fa3e0", faelles: "#a57bd8", draen: "#4fc08a" };
     for (const l of m.site?.kloak?.ledninger || []) out += `<polyline class="pe-kloak" points="${pts(l.pts)}" stroke="${KC[l.type] || KC.spildevand}" stroke-width="${2.2 * s}"${l.type === "regnvand" ? ` stroke-dasharray="${8 * s} ${5 * s}"` : l.type === "draen" ? ` stroke-dasharray="${2 * s} ${4 * s}"` : ""}/>`;
     for (const b of m.site?.kloak?.broende || []) out += `<circle class="pe-well" cx="${b.x}" cy="${-b.y}" r="${6 * s}" stroke-width="${1.6 * s}"/>`;
-    for (const u of m.site?.udhuse || []) {
+    for (const [i, u] of (m.site?.udhuse || []).entries()) {
       const cx = u.pts.reduce((a, p) => a + p[0], 0) / u.pts.length, cy = u.pts.reduce((a, p) => a + p[1], 0) / u.pts.length;
-      out += `<polygon class="pe-udhus" points="${pts(u.pts)}" stroke-width="${1.6 * s}"/><text class="pe-udhus-t" x="${cx}" y="${-cy}" font-size="${11 * s}" text-anchor="middle">${String(u.type).replace(/[<&>]/g, "")}</text>`;
+      out += `<polygon class="pe-udhus${selected?.udhus === i ? " sel" : ""}" data-udhus="${i}" points="${pts(u.pts)}" stroke-width="${1.6 * s}"/><text class="pe-udhus-t" x="${cx}" y="${-cy}" font-size="${11 * s}" text-anchor="middle">${String(u.type).replace(/[<&>]/g, "")}</text>`;
     }
-    out += `<g class="pe-site-el">${sitePartsSVG(m, { fs: 11 * s, stroke: 1.4 * s, sel: selected?.site, halo: false })}</g>`;   // terrasse og indkørsel
+    out += `<g class="pe-site-el">${sitePartsSVG(m, { fs: 11 * s, stroke: 1.4 * s, sel: selected?.site, halo: false })}</g><g class="pe-ting">${layers.items === false ? "" : UP.tingSVG(m, s, selected?.ting)}</g>`;   // terrasse, indkørsel, træer og hæk
     return out;
   }
   function wallPolys(m) {
@@ -623,6 +624,11 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     if (tool === "komp" && box.querySelector(".pe-panel")?.dataset.komp === `${kompListe().map((k) => k.id)}|${komp?.id || ""}`) return;   // behold det, man er ved at skrive
     if (tool === "komp") return DUI.komponentPanel(box, { liste: kompListe, gem: gemKomp, valgt: komp, toast, vaelg: (k) => { komp = k; placeRot = 0; setPrompt(`${k.navn}: tryk på planen, hvor den skal stå (R drejer).`); draw(); } });
     if (FRI[tool] && tool !== "note" && host.clientWidth >= 700) return DUI.naestePanel(box, m, naeste, FRI[tool], (p) => { naeste = { ...naeste, ...p }; });
+    if (selected?.ting || selected?.site || selected?.udhus != null) {   // det, der står på grunden
+      const sel = selected, h = UP.udePanel(m, sel); if (!h) { selected = null; return propsIndhold(); } box.innerHTML = h; box.querySelector("[data-close]").onclick = () => { selected = null; draw(); };
+      box.querySelectorAll("[data-ude]").forEach((q) => (q.onchange = () => commit((mm) => UP.retUde(mm, sel, q.dataset.ude, q.type === "number" ? Math.max(500, Math.min(60000, +q.value || 1000)) : q.value), "Rettet")));
+      box.querySelectorAll("[data-udek]").forEach((q) => (q.onclick = () => { const k = q.dataset.udek; if (k === "slet") { selected = null; return commit((mm) => (sel.site ? removeSiteById(mm, sel.site) : UP.sletUde(mm, sel)), "Slettet"); } commit((mm) => UP.retUde(mm, sel, k, k === "drej" ? 15 : 0), "Rettet"); })); return;
+    }
     if (selected?.wall != null && m.walls[selected.wall]) {
       if (m.walls[selected.wall].bue) return buePanel(box, m, m.walls[selected.wall].bue.id);
       const i = selected.wall, w = m.walls[i];
@@ -831,6 +837,9 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     if (tool === "select" && detEl && !opEl && !labelEl && !wallEl) { selected = { det: detEl.dataset.det }; draw(); visValgt(); return; }
     if (tool === "select" && itemEl && !opEl) { selected = { item: itemEl.dataset.item }; draw(); visValgt(); return; }
     const siteEl = t.closest?.("[data-site]");
+    const udeV = ((q, u) => (q ? { ting: q.dataset.ting } : u ? { udhus: +u.dataset.udhus } : null))(t.closest?.("[data-ting]"), t.closest?.("[data-udhus]"));
+    if (tool === "erase" && udeV && !itemEl) { selected = null; return commit((mm) => UP.sletUde(mm, udeV), "Fjernet fra grunden"); }
+    if (tool === "select" && (udeV || siteEl) && !wallEl && !opEl && !labelEl) { selected = udeV || { site: siteEl.dataset.site }; draw(); visValgt(); return; }
     if (tool === "erase" && siteEl && !itemEl) return commit((mm) => removeSiteById(mm, siteEl.dataset.site), "Fjernet fra grunden");
     if (tool === "erase" && itemEl) return commit((mm) => IT.removeItem(mm, itemEl.dataset.item), "Møbel slettet");
     if (tool === "select") {
@@ -876,6 +885,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     else if (tool === "select" && labelEl) drag = { ...base, kind: "label", k: +labelEl.dataset.label };
     else if (tool === "select" && t.closest?.("[data-item]") && !wallEl) { const id = t.closest("[data-item]").dataset.item, it = get().items.find((x) => x.id === id); selected = { item: id }; drag = { ...base, kind: "item", id, off: [it.x - raw[0], it.y - raw[1]] }; }
     else if (tool === "select" && t.closest?.("[data-site]") && !wallEl) { const id = t.closest("[data-site]").dataset.site, e = siteParts(get()).find((x) => x.id === id); selected = { site: id }; drag = { ...base, kind: "site", id, off: [(e.x0 + e.x1) / 2 - raw[0], (e.y0 + e.y1) / 2 - raw[1]] }; }
+    else if (tool === "select" && !wallEl && ((selected?.ting && t.closest?.("[data-ting]")?.dataset.ting === selected.ting) || (selected?.udhus != null && +t.closest?.("[data-udhus]")?.dataset.udhus === selected.udhus))) { const c = UP.stedAf(get(), selected); drag = { ...base, kind: "ude", sel: selected, off: [c[0] - raw[0], c[1] - raw[1]] }; }
     else if (tool === "select" && wallEl && (selected?.wall === +wallEl.dataset.wall || ev.pointerType === "mouse")) drag = { ...base, kind: "grip", which: "m", i: +wallEl.dataset.wall };
     // Frihånd: værktøjet Frihånd, eller en rigtig pen på et tomt sted (fingeren flytter stadig planen)
     else if (tool === "pen" || (layers.pen && ev.pointerType === "pen" && tool === "select" && !grip && !dg && !opEl && !labelEl && !wallEl && !detEl && !t.closest?.("[data-item],[data-site]"))) drag = { ...base, kind: "pen", pts: [raw] };
@@ -945,6 +955,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
           const f = DR.forhaandsvisAabning(m, drag.i, drag.j, raw); if (f.fejl) return; selected = { open: { i: drag.i, j: drag.j } };
           temp = { ...m, walls: m.walls.map((w, i) => (i === drag.i ? { ...w, openings: w.openings.map((o, j) => (j === drag.j ? f.o : o)) } : w)) }; onDrag?.(f);
         } else if (drag.kind === "label") temp = E.moveLabel(m, drag.k, p);
+        else if (drag.kind === "ude") { temp = UP.flytUde(m, drag.sel, [raw[0] + drag.off[0], raw[1] + drag.off[1]]); flash("Flytter – slip for at lægge det"); }
         else if (drag.kind === "site") { temp = moveSiteElement(m, drag.id, [raw[0] + drag.off[0], raw[1] + drag.off[1]]); flash("Flytter – slip for at lægge den"); }
         else if (drag.kind === "item") { const it = m.items.find((x) => x.id === drag.id), f = DR.forhaandsvis(m, it.type, [raw[0] + drag.off[0], raw[1] + drag.off[1]], { id: drag.id }); if (!f.fejl) { temp = f.m; onDrag?.(f, { ...ved, t: f.status === "optaget" ? "Her står noget" : f.note || (f.vedVaeg ? "op ad væggen" : "") }); } }
       } catch (e) { flash(e.message); }
@@ -1060,6 +1071,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "d" && selected?.item) { ev.preventDefault(); return kopier(); }
     // Piletaster skubber det valgte møbel 5 cm (med Shift 1 cm)
     if (/^Arrow/.test(ev.key) && selected?.item && host.getBoundingClientRect().height) { ev.preventDefault(); const st = ev.shiftKey ? 10 : 50, t = get().items.find((x) => x.id === selected.item); if (t) commit((mm) => IT.moveItem(mm, t.id, [t.x + ({ ArrowLeft: -st, ArrowRight: st }[ev.key] || 0), t.y + ({ ArrowUp: st, ArrowDown: -st }[ev.key] || 0)])); return; }
+    if ((ev.key === "Delete" || ev.key === "Backspace") && (selected?.ting || selected?.udhus != null || selected?.site)) { ev.preventDefault(); const q = selected; selected = null; return commit((mm) => (q.site ? removeSiteById(mm, q.site) : UP.sletUde(mm, q)), "Slettet"); }
     if ((ev.key === "Delete" || ev.key === "Backspace") && selected?.item) { ev.preventDefault(); commit((mm) => IT.removeItem(mm, selected.item), "Møbel slettet"); selected = null; draw(); return; }
     if ((ev.key === "Delete" || ev.key === "Backspace") && selected) {
       ev.preventDefault();
@@ -1179,6 +1191,8 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     /** Læg en ændring udefra ind som ét fortrydeligt trin – uden at zoome planen tilbage. */
     apply(m, behold = false) { if (!behold) selected = null; return commit(() => m); },
     select(v) { selected = v; draw(); },
+    /** Det valgte, som chatten forstår det. */
+    chatValg() { const v = selected; return v?.open ? { aabning: [v.open.i, v.open.j] } : v?.wall != null ? { vaeg: v.wall } : v?.item ? { moebel: v.item } : null; },
     valgteVaegge() { return tool === "multi" ? [...flere].filter((k) => k[0] === "w").map((k) => +k.slice(1)) : selected?.wall != null ? [selected.wall] : []; },
     undo() { act("undo"); }, canUndo: () => hist.canUndo,
     screenAt(x, y) { const p = svg.createSVGPoint(); p.x = x; p.y = -y; const q = p.matrixTransform(svg.getScreenCTM()); return [q.x, q.y]; },

@@ -6,6 +6,7 @@ import { mountGreb } from "./cad-greb-ui.js";
 import { flere3d } from "./flere3d.js";
 import { CATALOG, symbolSVG } from "./cad-items.js";
 import * as OM from "./omraade-ui.js";
+import { IKON as CHATIKON, iVaeg, saet as saetAabning } from "./tegning-chat.js";
 import { erFam, soeg, tingAf } from "./moebel-katalog.js";
 
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -24,6 +25,7 @@ const CSS = `
 .cd-hint, .cd-bar { position: absolute; left: 50%; transform: translateX(-50%); z-index: 13; display: flex; align-items: center; gap: 6px; max-width: calc(100% - 20px); padding: 6px 6px 6px 14px; border-radius: 999px; background: rgba(13, 22, 32, .95); border: 1px solid #40e0ff; color: #e9eef5; font: 600 13px Inter, system-ui, sans-serif; box-shadow: 0 8px 24px rgba(0, 0, 0, .4); }
 .cd-hint { top: 62px; } .cd-bar { bottom: 92px; } .cd-hint span, .cd-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .cd-hint button, .cd-bar button { flex: 0 0 auto; min-height: 40px; min-width: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .25); background: none; color: inherit; font: inherit; cursor: pointer; } .cd-bar button.ok { background: #40e0ff; color: #04121a; border-color: #40e0ff; } .cd-bar button.slet { color: #ffb3b3; }
+.cd-bar .cd-spoerg { display: grid; place-items: center; padding: 0; width: 42px; border-color: transparent; background: rgba(64,224,255,.16); } .cd-spoerg svg { width: 21px; height: 21px; }
 .cd-hint[hidden], .cd-bar[hidden], .cd-undo[hidden] { display: none; }
 .cd-undo { position: absolute; left: 124px; top: 10px; z-index: 13; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .25); background: rgba(13, 22, 32, .92); color: #e9eef5; font-size: 20px; line-height: 1; cursor: pointer; }
 .cd-hud { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 9998; pointer-events: none; } .cd-hud text { font: 700 13px Inter, system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; fill: #fff; } .cd-hud .b { font-size: 13.5px; fill: #04121a; }
@@ -31,11 +33,16 @@ const CSS = `
 @media (max-width: 700px) { body:has(#plProeve) .cd-btn { top: 64px; } body:has(#plProeve) .cd-btn.k3d, body:has(#plProeve) .cd-undo { top: 120px; } body:has(#plProeve) .cd-menu, body:has(#plProeve) .cd-hint { top: 116px; } .cd-btn span { display: none; } .cd-btn { padding: 0 10px; } }`;
 
 // Fælles tilstand for Plan og 3D: hvad der er valgt i menuen, og hvilket møbel der sidst blev sat ind i 3D
-const S = { kat: 0, q: "", armed: null, sel3d: null, selOp: null, selV: null, selRum: null, flere: null, roots: new Map() };
+const S = { kat: 0, q: "", armed: null, sel3d: null, selOp: null, selV: null, selRum: null, selTag: false, flere: null, roots: new Map() };
 const thumb = (t) => (t.slags === "vaeg" ? `<svg viewBox="0 0 100 44" aria-hidden="true"><rect x="8" y="6" width="84" height="32" fill="none" stroke="#9aa7b8" stroke-width="3"/><line x1="50" y1="6" x2="50" y2="${t.type === "kortvaeg" ? 24 : 38}" stroke="#4ade80" stroke-width="5"/></svg>` : t.slags === "aabning"
   ? `<svg viewBox="0 0 100 44" aria-hidden="true"><line x1="6" y1="30" x2="94" y2="30" stroke="#9aa7b8" stroke-width="7"/><line x1="${50 - Math.min(38, t.w / 60)}" y1="30" x2="${50 + Math.min(38, t.w / 60)}" y2="30" stroke="${D.AABNINGER[t.type].o.type === "door" ? "#fbbf24" : "#40c8ff"}" stroke-width="7"/>${D.AABNINGER[t.type].o.type === "door" ? `<path d="M${50 - Math.min(38, t.w / 60)} 30 A 22 22 0 0 1 ${50 - Math.min(38, t.w / 60) + 22} 8" fill="none" stroke="#cfd8e3" stroke-width="1.5"/>` : ""}</svg>`
   : `<svg viewBox="${-t.w / 2 - 80} ${-t.d / 2 - 80} ${t.w + 160} ${t.d + 160}" aria-hidden="true">${symbolSVG({ id: "p", type: t.type, w: t.w, d: t.d, ...(erFam(t.type) ? tingAf(t.type) : {}), x: 0, y: 0, rot: 0 }, { sw: Math.max(t.w, t.d) / 40, cls: "pal-sym" })}</svg>`);
 const maal = (t) => (t.type === "kortvaeg" ? "150 cm" : t.slags === "vaeg" ? "væg til væg" : t.slags === "aabning" ? `${t.w / 10} cm` : `${t.w / 10} × ${t.d / 10}`);
+
+/** Det valgte i 3D, som chatten forstår det – og omvendt. */
+export const valgt3d = () => { const m = S.roots.get("3d")?.ctx.get(); return !m ? null : S.selTag ? { tag: true } : S.selOp ? { aabning: [S.selOp.i, S.selOp.j] } : S.selV != null ? { vaeg: S.selV } : S.sel3d ? { moebel: S.sel3d } : S.selRum ? ((r) => (r ? { rum: r.navn } : null))(Y.rumVed(m, S.selRum)) : null; };
+export function vaelg3d(v) { S.selTag = !!v?.tag; S.selOp = v?.aabning ? { i: v.aabning[0], j: v.aabning[1] } : null; S.selV = v?.vaeg ?? null; S.sel3d = v?.moebel || null; S.selRum = null; S.roots.get("3d")?.paint(); }
+const spoerg = () => dispatchEvent(new CustomEvent("jarvis:tegning-chat"));
 
 // ---------------- Det, der følger med fingeren: aftryk på gulvet, mål til vægge og møbler, og en kort tekst ----------------
 const cm = (mm) => (mm >= 1000 ? `${(mm / 1000).toFixed(2).replace(".", ",")} m` : `${Math.round(mm / 10)} cm`), m2 = (v) => `${v.toFixed(1).replace(".", ",")} m²`;
@@ -81,7 +88,7 @@ export function mountDrop(box, ctx) {
   const M = D.dropMenu(), ac = new AbortController(), sig = { signal: ac.signal }, mk = (cls, tag = "div") => { const e = document.createElement(tag); e.className = cls + (ctx.kind === "3d" ? " k3d" : ""); box.appendChild(e); return e; };
   const btn = mk("cd-btn", "button"); btn.type = "button"; btn.setAttribute("aria-expanded", "false"); btn.setAttribute("aria-label", "Indsæt møbler, døre og vinduer"); btn.innerHTML = `<b>+</b><span>Indsæt</span>`;
   const menu = mk("cd-menu"), hint = mk("cd-hint"), bar = mk("cd-bar"), fortryd = ctx.kind === "3d" && ctx.undo ? mk("cd-undo", "button") : null; hint.hidden = bar.hidden = true;
-  if (fortryd) { fortryd.type = "button"; fortryd.textContent = "↶"; fortryd.setAttribute("aria-label", "Fortryd"); fortryd.onclick = () => { S.sel3d = S.selOp = S.selV = S.selRum = null; ctx.undo(); paint(); }; }
+  if (fortryd) { fortryd.type = "button"; fortryd.textContent = "↶"; fortryd.setAttribute("aria-label", "Fortryd"); fortryd.onclick = () => { S.sel3d = S.selOp = S.selV = S.selRum = null; S.selTag = false; ctx.undo(); paint(); }; }
   const open = (on) => { menu.classList.toggle("on", on); btn.setAttribute("aria-expanded", String(on)); if (on) { fill(); ctx.aabnet?.(); } };
   const alt = M.flatMap((x) => x.ting), find = () => { const F = soeg(S.q), set = new Set(F.map((x) => x.type)), q = S.q.toLowerCase().trim(); return [...F, ...alt.filter((t) => !set.has(t.type) && !erFam(t.type) && t.navn.toLowerCase().includes(q))]; };
   const kort = (t) => `<button type="button" class="cd-it${S.armed === t.type ? " on" : ""}" data-t="${esc(t.type)}">${thumb(t)}<span>${esc(t.navn)}</span><small>${esc(t.str || maal(t))}</small></button>`;
@@ -120,17 +127,26 @@ export function mountDrop(box, ctx) {
     ctx.surface.addEventListener("pointermove", (e) => { if (S.armed && e.pointerType === "mouse" && !e.buttons) sv(e.clientX, e.clientY); }, sig); ctx.surface.addEventListener("pointerleave", () => { if (S.armed) ryd(); }, sig); ctx.surface.addEventListener("pointerdown", () => { if (S.armed) ryd(); }, { ...sig, capture: true }); }
   // "＋" på det valgte i 3D: vælg flere
   const paint = () => { if (ctx.kind === "3d" && S.flere && box.isConnected) { if (fortryd) fortryd.hidden = !ctx.canUndo(); hint.hidden = true; S.sel3d = S.selOp = S.selV = S.selRum = null; ctx.mark?.(); ctx.flere?.bar(bar); ctx.flere?.mark(); return; } paint1();
-    if (ctx.kind === "3d" && ctx.flere && !bar.hidden && !S.selRum && box.isConnected) { const b = document.createElement("button"); b.type = "button"; b.textContent = "＋"; b.setAttribute("aria-label", "Vælg flere"); b.dataset.a = "flere"; b.onclick = () => ctx.flere.start(ctx.valgtNoegle()); bar.insertBefore(b, bar.querySelector(".slet") || bar.lastElementChild); } };
+    if (ctx.kind === "3d" && !bar.hidden && box.isConnected) { const c = document.createElement("button"); c.type = "button"; c.className = "cd-spoerg"; c.innerHTML = CHATIKON; c.setAttribute("aria-label", "Skriv til Jarvis om det valgte"); c.dataset.a = "chat"; c.onclick = spoerg; bar.insertBefore(c, bar.lastElementChild); }
+    if (ctx.kind === "3d" && ctx.flere && !bar.hidden && !S.selRum && !S.selTag && box.isConnected) { const b = document.createElement("button"); b.type = "button"; b.textContent = "＋"; b.setAttribute("aria-label", "Vælg flere"); b.dataset.a = "flere"; b.onclick = () => ctx.flere.start(ctx.valgtNoegle()); bar.insertBefore(b, bar.querySelector(".slet") || bar.lastElementChild); } };
   const paint1 = () => { if (!box.isConnected) return; if (fortryd) fortryd.hidden = !ctx.canUndo();
     hint.hidden = !S.armed; if (S.armed) { hint.innerHTML = `<span>Tryk dér, hvor ${esc(D.navnAf(S.armed).toLowerCase())} skal ${D.erAabning(S.armed) ? "sidde" : "stå"}</span><button type="button" aria-label="Annullér">✕</button>`; hint.querySelector("button").onclick = disarm; }
     const vg = ctx.kind === "3d" && S.selV != null ? ctx.get().walls?.[S.selV] : null;
+    if (S.selTag && ctx.kind === "3d") { ctx.mark?.(); const r = ctx.get().roof || {}, T = ["gable", "hip", "mono", "flat"], N = { gable: "Saddeltag", hip: "Valmtag", mono: "Ensidigt", flat: "Fladt tag" }, nu = N[r.type] ? r.type : "gable", p = Math.round(r.pitch ?? 25), flad = nu === "flat"; bar.hidden = false;
+      bar.innerHTML = `<span>${flad ? "Taget" : `Tag ${p}°`}</span>${flad ? "" : `<button type="button" data-a="ned" aria-label="Lavere tag">−</button><button type="button" data-a="op" aria-label="Stejlere tag">+</button>`}<button type="button" data-a="form" aria-label="Skift tagform">${N[nu]}</button><button type="button" class="ok" data-a="ok" aria-label="Færdig">✓</button>`;
+      const saet = (d) => { const m = ctx.get(); ctx.set({ ...m, roof: { ...m.roof, ...d } }); paint(); }, k = (a, f) => { const b = bar.querySelector(`[data-a="${a}"]`); if (b) b.onclick = f; };
+      k("ned", () => saet({ pitch: Math.max(5, p - 5) })); k("op", () => saet({ pitch: Math.min(60, p + 5) })); k("form", () => { const t = T[(T.indexOf(nu) + 1) % T.length]; saet({ type: t, pitch: t === "flat" ? r.pitch : t === "mono" ? Math.min(p, 15) : Math.max(p, 20) }); }); k("ok", () => { S.selTag = false; paint(); }); return; }
+    if (vg && vg.type !== "int") { ctx.mark?.(); bar.hidden = false; const saet = (type) => { const r = iVaeg(ctx.get(), S.selV, type, S.selVp); if (r.fejl) return ctx.toast("⚠️ " + r.fejl); S.selV = null; S.selOp = { i: r.valg.aabning[0], j: r.valg.aabning[1] }; ctx.set(r.m); ctx.toast("✓ " + r.tekst); paint(); };
+      bar.innerHTML = `<span>Ydervæg ${cm(Math.hypot(vg.x2 - vg.x1, vg.y2 - vg.y1))}</span><button type="button" data-a="vindue">+ Vindue</button><button type="button" data-a="doer">+ Dør</button><button type="button" class="ok" data-a="ok" aria-label="Færdig">✓</button>`;
+      bar.querySelector('[data-a="vindue"]').onclick = () => saet("vindue"); bar.querySelector('[data-a="doer"]').onclick = () => saet("terrassedoer"); bar.querySelector('[data-a="ok"]').onclick = () => { S.selV = null; paint(); }; return; }
     if (vg) { ctx.mark?.(); bar.hidden = false; bar.innerHTML = `<span>Væg ${cm(Math.hypot(vg.x2 - vg.x1, vg.y2 - vg.y1))} · træk den</span><button type="button" class="slet" data-a="slet">Slet</button><button type="button" class="ok" data-a="ok" aria-label="Færdig">✓</button>`;
       bar.querySelector('[data-a="slet"]').onclick = () => { const r = D.sletVaeg(ctx.get(), S.selV); S.selV = null; if (r.m) { ctx.set(r.m); ctx.toast(r.tekst); } paint(); };
       bar.querySelector('[data-a="ok"]').onclick = () => { S.selV = null; paint(); }; return; }
     const rum = ctx.kind === "3d" && S.selRum ? Y.rumVed(ctx.get(), S.selRum) : null;
     if (rum) { ctx.mark?.(); bar.hidden = false; bar.innerHTML = `<span>${esc(rum.navn)} ${m2(rum.areal)} · tryk på et mål</span><button type="button" class="ok" data-a="ok" aria-label="Færdig">✓</button>`; bar.querySelector('[data-a="ok"]').onclick = () => { S.selRum = null; paint(); }; return; }
     const op = ctx.kind === "3d" && S.selOp ? ctx.get().walls?.[S.selOp.i]?.openings?.[S.selOp.j] : null; ctx.mark?.();
-    if (op) { bar.hidden = false; bar.innerHTML = `<span>${op.type === "door" ? "Dør" : "Vindue"} ${Math.round(op.width / 10)} cm · træk for at flytte</span><button type="button" class="slet" data-a="slet">Slet</button><button type="button" class="ok" data-a="ok" aria-label="Færdig">✓</button>`;
+    if (op) { bar.hidden = false; bar.innerHTML = `<span>${op.type === "door" ? "Dør" : "Vindue"} ${Math.round(op.width / 10)} cm</span><button type="button" data-a="smal" aria-label="Smallere">−</button><button type="button" data-a="bred" aria-label="Bredere">+</button><button type="button" class="slet" data-a="slet">Slet</button><button type="button" class="ok" data-a="ok" aria-label="Færdig">✓</button>`;
+      for (const [a, d] of [["smal", -100], ["bred", 100]]) bar.querySelector(`[data-a="${a}"]`).onclick = () => { const r = saetAabning(ctx.get(), { aabning: [S.selOp.i, S.selOp.j] }, { width: op.width + d }, ""); if (r.fejl) return ctx.toast("⚠️ " + r.fejl); ctx.set(r.m); paint(); };
       bar.querySelector('[data-a="slet"]').onclick = () => { const r = D.sletAabning(ctx.get(), S.selOp.i, S.selOp.j); S.selOp = null; if (r.m) { ctx.set(r.m); ctx.toast(r.tekst); } paint(); };
       bar.querySelector('[data-a="ok"]').onclick = () => { S.selOp = null; paint(); }; return; }
     const t = ctx.kind === "3d" && S.sel3d ? (ctx.get().items || []).find((x) => x.id === S.sel3d) : null; bar.hidden = !t;
@@ -177,6 +193,9 @@ export function attach3d(v, ctx) {
   const laeg = (m, tekst, r) => { if (S.selV != null && r?.i != null) S.selV = r.i; ctx.set(m); if (tekst) ctx.toast("✓ " + tekst); root.paint(); };
   let laast = false, root = null; const laas = () => { laast = true; root?.greb?.tegn(null); };   // mens noget trækkes, viser kun hud-laget mål
   const valgtNoegle = () => (S.sel3d ? "i:" + S.sel3d : S.selOp ? `o${S.selOp.i}:${S.selOp.j}` : S.selV != null ? "w" + S.selV : "");
+  /** Huset set udefra med tag på: er det taget eller en ydervæg, man trykker på? → { tag } | { i, pos } | null */
+  const udefra = (cx, cy) => { if (!aim(cx, cy)) return null; const syn = (L) => ray.intersectObjects((L || []).filter((o) => o.visible), true).find((h) => h.object.visible)?.distance ?? Infinity, t = syn(v.tagObjs?.()), w = syn((v.wallObjs || []).filter((o) => o.isMesh)); if (t === Infinity && w === Infinity) return null; if (t < w) return { tag: true };
+    const q = ray.ray.at(w, hit), n = D.naermesteVaeg(ctx.get(), [q.x, -q.z], { kun: "ext", max: 700 }); if (!n) return null; const i = n.i ?? ctx.get().walls.indexOf(n.w), W = ctx.get().walls[i]; if (!W) return null; const L = Math.hypot(W.x2 - W.x1, W.y2 - W.y1) || 1; return { i, pos: ((q.x - W.x1) * (W.x2 - W.x1) + (-q.z - W.y1) * (W.y2 - W.y1)) / L }; };
   const taget = () => document.querySelector('.v3d-laymenu [data-v="roof"]')?.getAttribute("aria-pressed") === "true";
   const noegleVed = (e) => { const o = itemAt(e.clientX, e.clientY); if (o) return "i:" + o.userData.itemId; if (!aim(e.clientX, e.clientY)) return ""; const tag = { tag: taget() }, a = D.aabningISigte(ctx.get(), ...sigte(), tag); if (a) return `o${a.i}:${a.j}`; const i = D.vaegISigte(ctx.get(), ...sigte(), tag); return i == null ? "" : "w" + i; };
   const flere = flere3d(v, { S, get: ctx.get, set: ctx.set, toast: ctx.toast, noegleVed, valgtNoegle, pointAt, laas: (on) => { if (on) { laas(); v.stop?.(); } else laast = false; }, optaget: () => v.busy() || laast, tag: tagAf, foelg: (...a) => foelg(...a), hud: (...a) => hud(...a), paint: () => root?.paint() });
@@ -191,7 +210,7 @@ export function attach3d(v, ctx) {
     addEventListener("pointermove", mv, { passive: false, capture: true }); addEventListener("pointerup", op); addEventListener("pointercancel", op); };   // capture: før spærringen herunder
   // Mens noget trækkes, må kameraet ikke dreje med
   cv.addEventListener("pointermove", (e) => { if (laast) e.stopImmediatePropagation(); }, { ...sig, capture: true });
-  const vaelg = (d) => { S.sel3d = S.selOp = S.selV = S.selRum = null; Object.assign(S, d); root.paint(); };
+  const vaelg = (d) => { S.sel3d = S.selOp = S.selV = S.selRum = null; S.selTag = false; Object.assign(S, d); root.paint(); };
   const traekAabning = (e, a) => { laas(); const navn = a.o.type === "door" ? "Dør" : "Vindue"; let sidst = null, roert = false; vaelg({ selOp: { i: a.i, j: a.j } });
     foelg(e, (x, y) => { if (!roert && Math.hypot(x - e.clientX, y - e.clientY) < 5) return; roert = true; if (!aim(x, y)) return; const p = D.punktPaaVaeg(ctx.get(), a.i, ...sigte()); if (!p) return; const f = D.forhaandsvisAabning(ctx.get(), a.i, a.j, p); if (!f.fejl) { sidst = p; visOp(f.w, f.o); } hud(f, skaerm, { x, y, t: kortTekst(navn, f), nej: !!f.fejl }); },
       (x, y, afbrudt) => { laast = false; if (afbrudt || !sidst) return root.paint(); const r = D.flytAabning(ctx.get(), a.i, a.j, sidst); if (r.fejl) { ctx.toast("⚠️ " + r.fejl); return root.paint(); } S.selOp = null; ctx.set(r.m); ctx.toast("✓ " + r.tekst); }); };
@@ -210,7 +229,8 @@ export function attach3d(v, ctx) {
   cv.addEventListener("pointerdown", (e) => {
     if (e.omgTing || v.dobbelt?.(e) || S.armed || S.flere || v.busy() || laast || e.button > 0 || !e.isPrimary || !aim(e.clientX, e.clientY)) return; const o = itemAt(e.clientX, e.clientY);
     if (!o) { const tag = { tag: document.querySelector('.v3d-laymenu [data-v="roof"]')?.getAttribute("aria-pressed") === "true" }; aim(e.clientX, e.clientY); const a = D.aabningISigte(ctx.get(), ...sigte(), tag), i = a ? null : D.vaegISigte(ctx.get(), ...sigte(), tag); if (!a && i == null) { // et tryk på gulvet i et rum viser rummets mål
-        const p = tag.tag ? null : pointAt(e.clientX, e.clientY); if (!p) return; const op = (ev) => { if (ev.pointerId !== e.pointerId) return; removeEventListener("pointerup", op); removeEventListener("pointercancel", op); if (ev.type !== "pointerup" || Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > 8) return; const r = Y.rumVed(ctx.get(), p); if (r || S.sel3d || S.selOp || S.selV != null || S.selRum) vaelg(r ? { selRum: p } : {}); }; addEventListener("pointerup", op); addEventListener("pointercancel", op); return; }
+        if (tag.tag) { const u = udefra(e.clientX, e.clientY); if (!u) return; const op = (ev) => { if (ev.pointerId !== e.pointerId) return; removeEventListener("pointerup", op); removeEventListener("pointercancel", op); if (ev.type !== "pointerup" || Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > 8 || v.busy() || ctx.optaget3d?.()) return; S.selVp = u.pos ?? null; vaelg(u.tag ? { selTag: true } : { selV: u.i }); }; addEventListener("pointerup", op); addEventListener("pointercancel", op); return; }
+        const p = pointAt(e.clientX, e.clientY); if (!p) return; const op = (ev) => { if (ev.pointerId !== e.pointerId) return; removeEventListener("pointerup", op); removeEventListener("pointercancel", op); if (ev.type !== "pointerup" || Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > 8) return; const r = Y.rumVed(ctx.get(), p); if (r || S.sel3d || S.selOp || S.selV != null || S.selRum) vaelg(r ? { selRum: p } : {}); }; addEventListener("pointerup", op); addEventListener("pointercancel", op); return; }
       const er = !a && ctx.get().walls[i].type !== "int" ? false : a ? S.selOp?.i === a.i && S.selOp?.j === a.j : S.selV === i, start = (ev) => (a ? traekAabning(ev, a) : traekVaeg(ev, i));
       if (er || (a && e.pointerType === "mouse")) { e.stopImmediatePropagation(); e.preventDefault(); return start(e); }
       // Ellers: hold et øjeblik, så griber man fat. Et strøg drejer stadig huset, og et kort tryk vælger.
