@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { KATEGORIER, PERSONER } from "../knowledge/raadgivere.js";
-import { EMNER, domFra, tidligerePrompt, tidligereValg, bedsteUdsagn, emnerI, hentUdsagn, naevnte, nyligBrugt, raadKilder, raadPrompt, skalVejes, trinFor, udsagnFra, vaelg, vaelgVidere, vejPrompt } from "../raadgivere.js";
+import { udenFalskeCitater, vilHaveGjort, beloeb, ydelse, regnestykke, EMNER, domFra, tidligerePrompt, tidligereValg, bedsteUdsagn, emnerI, hentUdsagn, naevnte, nyligBrugt, raadKilder, raadPrompt, skalVejes, trinFor, udsagnFra, vaelg, vaelgVidere, vejPrompt } from "../raadgivere.js";
 
 const ids = (t, o) => vaelg(t, o).valg.map((x) => x.p.id);
 
@@ -120,7 +120,7 @@ test("beslutningsdagbog: samme slags valg findes igen, andre gør ikke, og priva
   assert.equal(tidligereValg([{ ...c[0], temp: true }], "Skal jeg ansætte?").length, 0); assert.equal(tidligereValg(c, "Skal jeg ansætte?", { cur: "a" }).length, 0);
   assert.equal(tidligereValg([samtale("b", "Skal jeg ansætte?", { fremmed: true })], "Skal jeg ansætte?").length, 0);
   const p = tidligerePrompt(tidligereValg(c, "Jeg har ansat en mand")); assert.match(p, /1\. december 2026.*Vent til marts.*vinteren bliver stille/s); assert.ok(p.length < 1300); assert.equal(tidligerePrompt([]), "");
-  assert.match(raadPrompt(vaelg("Jeg har ansat en mand"), [], "", tidligereValg(c, "Jeg har ansat en mand")), /sig ærligt, hvis du tog fejl/);
+  assert.match(raadPrompt(vaelg("Jeg har ansat en mand"), [], "", tidligereValg(c, "Jeg har ansat en mand")), /BEGYND svaret med det: nævn, at I talte om det 1\. december 2026/);
 });
 
 test("flere forretningsfolk: rammer service, opkøb og software, og almindelige navne forveksles ikke", () => {
@@ -136,4 +136,26 @@ test("tænkere og hærførere kommer, når de passer, og ikke ellers", () => {
   for (const t of ["Hvad siger den store kunde", "Hvad siger Andersen om tilbuddet", "Hvad siger du om en kant på bordet", "Hvad siger Ørsted om elprisen", "Ring til Hannibal", "Tilbud til Niels Juel", "Bestil bord på Hotel Wellington"]) assert.deepEqual(naevnte(t), [], t);
   for (const t of ["Hvordan opretter jeg en kunde?", "Hvordan bager jeg et brød?"]) assert.equal(vaelg(t).slags, "", t);
   for (const id of ["alexander", "caesar", "djengis", "napoleon"]) assert.ok(PERSONER.find((p) => p.id === id).obs, "forbehold mangler: " + id);
+});
+
+test("opdigtede citater bliver til almindelig tekst, ægte med kilde bliver stående", () => {
+  const v = vaelg("Hvad ville Warren Buffett sige om gæld?"), falsk = 'Buffett ville sige: "Jeg vil aldrig låne penge til at købe et aktiv, der mister værdi."';
+  const r = udenFalskeCitater(falsk, v); assert.ok(!/["“”]/.test(r), r); assert.match(r, /^Buffetts tankegang peger på det her: Jeg vil/);
+  assert.ok(!/["“”]/.test(udenFalskeCitater("**Warren Buffett** siger: **“Køb aldrig noget, du ikke forstår.”**", v)));
+  const u = [{ navn: "Warren Buffett", t: "Price is what you pay; value is what you get", kilde: "Letter (2008)" }];
+  const aegte = 'Buffett skrev: "Price is what you pay; value is what you get" (Letter, 2008).'; assert.equal(udenFalskeCitater(aegte, v, u), aegte);
+  const andet = 'Kunden sagde: "Det er for dyrt til os."'; assert.equal(udenFalskeCitater(andet, v), andet);
+});
+
+test("lån regnes i appen, ikke af AI'en", () => {
+  assert.deepEqual(beloeb("en varevogn til 250.000 kr. eller 1,5 mio kr"), [250000, 1500000]); assert.deepEqual(beloeb("vi er 2 mand i 2026"), []);
+  assert.equal(Math.round(ydelse(250000, 5, 5)), 4718); assert.equal(ydelse(60000, 0, 5), 1000);
+  const r = regnestykke("Skal jeg låne penge til en ny varevogn til 250.000 kr.?"); assert.match(r, /4\.718 kr\. om måneden/); assert.match(r, /4\.167 kr\. om måneden/);
+  assert.equal(regnestykke("En varevogn koster 250.000 kr."), "");
+});
+
+test("et råd får ikke værktøjskassen med, medmindre der bedes om en handling", () => {
+  for (const t of ["Hvordan slår jeg en større konkurrent på erhvervsrengøring?", "Jeg har lige mistet en stor kunde", "Skal jeg ansætte en mand mere nu?"]) assert.equal(vilHaveGjort(t), false, t);
+  for (const t of ["Hvordan får jeg flere kunder? Opret en opgave om det", "Bør jeg hæve prisen, og mind mig om det på mandag"]) assert.equal(vilHaveGjort(t), true, t);
+  const p = raadPrompt(vaelg("Hvordan får jeg flere kunder?")); assert.match(p, /Højst 140 ord/); assert.match(p, /Citater er forbudt/);
 });

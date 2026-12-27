@@ -32,8 +32,14 @@ async def main():
             if u.startswith("http://localhost:8123/") or "jarvis-ai" in u or "wikiquote.org" in u: return await route.continue_()
             await route.fulfill(status=404, headers={"access-control-allow-origin": "*", "access-control-allow-headers": "*"}, body="{}")
         await page.route("**/*", vej)
-        page.on("response", lambda r: print(f"   [{r.status}] {r.url.split('?')[0][-60:]}") if r.status >= 400 and ("jarvis-ai" in r.url or "wikiquote" in r.url) else None)
+        async def fejl(r):
+            if r.status >= 400 and ("jarvis-ai" in r.url or "wikiquote" in r.url):
+                try: t = (await r.text())[:300]
+                except Exception: t = ""
+                n = len(r.request.post_data or ""); print(f"   [{r.status}] {r.url.split('?')[0][-50:]} · sendt {n} tegn · {t}")
+        page.on("response", fejl)
         await page.goto("http://localhost:8123/#chat"); await page.wait_for_selector("#input", timeout=30000); await page.wait_for_timeout(4000)
+        print("UDSAGN MED KILDE:", await page.evaluate("""import('./raadgivere.js').then(async (R) => { const ud = []; for (const t of ['Hvad ville Warren Buffett sige om gæld og penge?', 'Hvad ville Seneca sige om tid?', 'Hvad ville Peter Drucker sige om ledelse?', 'Hvad ville Napoleon sige om strategi?']) { const v = R.vaelg(t), u = await R.hentUdsagn(v, { ms: 15000 }); ud.push(v.valg[0].p.navn + ': ' + u.length + ' ' + (u[0] ? u[0].t.slice(0, 60) + ' (' + u[0].kilde.slice(0, 50) + ')' : '')); } return ud.join(' | '); })"""))
         for n, spm in enumerate(SAMTALER):
             if n:
                 await page.evaluate("document.getElementById('histBtn')?.click()"); await page.wait_for_selector("#drawer:not(.hidden)", timeout=8000)
@@ -45,7 +51,7 @@ async def main():
                 for _ in range(150):
                     await page.wait_for_timeout(1000)
                     svar = await page.evaluate("""(t) => import('./core.js').then(({ state }) => { for (const c of state.conversations) { const i = (c.messages || []).findLastIndex((m) => m.role === 'user' && m.content === t); if (i < 0) continue; const m = c.messages[i + 1];
-                        if (!m || (!m.done && !m.error)) return null; return { svar: m.content, fejl: m.error?.msg || '', vejet: m.vejet || '', raad: (m.raad || []).map((r) => r.navn), agent: m.agent, model: m.model || m.meta?.model || '', kilder: (m.webSources || []).map((s) => s.title) }; } return null; })""", t)
+                        if (!m || (!m.done && !m.error)) return null; return { svar: m.content, fejl: m.error?.msg || '', vejet: m.vejet || '', raad: (m.raad || []).map((r) => r.navn), agent: m.agent, model: m.model || m.meta?.model || '', kilder: (m.sources || []).map((s) => s.title) }; } return null; })""", t)
                     if svar: break
                 print(f"\n=================== {t}   ({time.time() - t0:.0f} s)")
                 if not svar: print("INTET SVAR inden for 150 s"); continue

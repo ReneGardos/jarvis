@@ -845,7 +845,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   const art = !voice && wantsArtifact(text, history);
   const convFiles = convDocs(conv);
   // Rådgiverne: beder du om et råd – eller spørger til en bestemt person – får Jarvis de tanker fra store forretningsfolk og tænkere, der passer
-  let raad = { slags: "", emner: [], valg: [] }, Raad = null;
+  let raad = { slags: "", emner: [], valg: [] }, Raad = null, raadTekst = "", raadUdsagn = [];
   if (!image && !files?.length && !research && !art) try { Raad = await import("./raadgivere.js"); raad = Raad.vaelg(text, { brugt: Raad.nyligBrugt(conv.messages) }); if (!raad.slags || raad.slags === "med") { const v = Raad.vaelgVidere(text, conv.messages.slice(0, -2)); if (v.slags) raad = v; } } catch {}
   // Et råd om firma, penge eller livet skal ikke komme fra bygningskonstruktøren
   if (raad.valg.length && agent === "konstruktor" && canAgent("personal") && !raad.emner.includes("byg")) bot.agent = agent = "personal";
@@ -862,17 +862,18 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     if (raad.slags === "navn") status(`Finder, hvad ${raad.valg[0].p.navn} har sagt…`);
     const udsagn = await Raad.hentUdsagn(raad);
     // Har I vejet det samme før, bygger Jarvis videre på det. Aldrig i en fælles eller midlertidig samtale: der skal private valg ikke ind
+    const regnet = Raad.regnestykke(text);
     const privat = !conv.temp && !state.folders?.find((f) => f.id === conv.folder)?.delt;
     const tidligere = privat && state.settings.recall !== false ? Raad.tidligereValg(state.conversations, text, { cur: conv.id }) : [];
     // Store valg: tænk sagen igennem i en omgang for sig, og skriv så svaret ud fra noterne. Går den omgang galt, svares der bare uden
     if (!voice && aiMode() !== "local" && Raad.skalVejes(raad, text, { grundigt: !!state.settings.deepThink })) {
       status("Vejer sagen for og imod…");
       const pr = state.settings.profile || {};
-      try { bot.vejet = String(await generate(Raad.vejPrompt(raad, text, { om: [...(privat ? searchMemories(text, 6).map((m) => String(m.content).slice(0, 160)) : []), pr.firma, pr.om].filter(Boolean).join(". "), foer: history, tidligere }), { temperature: 0.3, max_tokens: 900, effort: "low" }) || "").trim().slice(0, 4000); }
+      try { bot.vejet = String(await generate(Raad.vejPrompt(raad, text, { om: [...(privat ? searchMemories(text, 6).map((m) => String(m.content).slice(0, 160)) : []), pr.firma, pr.om].filter(Boolean).join(". "), foer: history, tidligere, regnet }), { temperature: 0.3, max_tokens: 900, effort: "low" }) || "").trim().slice(0, 4000); }
       catch (e) { if (e?.code === "stopped") { finishBot(bot, e); liveBot = null; save("conversations"); return bot.content; } }
       if (!bot.vejet) delete bot.vejet;
     }
-    extra = [extra, Raad.raadPrompt(raad, udsagn, bot.vejet, tidligere)].filter(Boolean).join("\n\n");
+    raadTekst = Raad.raadPrompt(raad, udsagn, bot.vejet, tidligere, regnet, Raad.vilHaveGjort(text)); raadUdsagn = udsagn;
     bot.raad = Raad.raadKilder(raad);
     webSources.push(...udsagn.filter((u, i) => udsagn.findIndex((x) => x.url === u.url) === i).map((u) => ({ title: `Wikiquote: ${u.navn}`, url: u.url, text: "" })));
   }
@@ -967,7 +968,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   const artCtx = small ? "" : latestArtifactCtx(history, text, { force: art });
   // Analyse-værktøj: modellen må skrive ```js-kør, som køres i en sandkasse – resultatet sendes tilbage, før det endelige svar
   const anal = !small && !voice && state.settings.analysis !== false && wantsAnalysis(text, docs);
-  extra = [extra, anal ? RUN_RULE : "", art || artCtx ? ARTIFACT_RULE : "", artCtx, small || !(image || files?.length || needsActions(text, history)) ? "" : controlHelpFor(image ? text + " (vedhæftet billede)" : text, history.map((h) => String(h.content || "").slice(0, 300))), docs.length ? DOC_RULE : "", small ? "" : trainLessons(groupsFor(text, history.map((h) => String(h.content || "").slice(0, 300)))), voice ? VOICE_RULE : SUGGEST_RULE].filter(Boolean).join("\n\n");
+  extra = [extra, anal ? RUN_RULE : "", art || artCtx ? ARTIFACT_RULE : "", artCtx, small || (raadTekst && !Raad.vilHaveGjort(text)) || !(image || files?.length || needsActions(text, history)) ? "" : controlHelpFor(image ? text + " (vedhæftet billede)" : text, history.map((h) => String(h.content || "").slice(0, 300))), docs.length ? DOC_RULE : "", small ? "" : trainLessons(groupsFor(text, history.map((h) => String(h.content || "").slice(0, 300)))), voice ? VOICE_RULE : SUGGEST_RULE, raadTekst].filter(Boolean).join("\n\n");
   const max_tokens = Math.max(helpIntent ? 2400 : 0, art ? 4096 : 0, pickMaxTokens(text, { voice, deep: !!state.settings.deepThink || !!research, files: (files?.length || 0) + (image ? 1 : 0) }));
   const askFull = [ask, user.seen].filter(Boolean).join("\n");
   // Ren dokumentanalyse (ingen tekst skrevet): søg ikke vidensbasen på "Analysér dokumentet" – det giver tilfældige træf og koster tokens
@@ -1007,6 +1008,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     err = e;
     if (image && e.code !== "stopped") e.message = e.code === "busy" ? e.message : "Jeg kunne ikke se på billedet lige nu. Prøv igen om et minut.";
   }
+  if (raadTekst && bot.content) bot.content = Raad.udenFalskeCitater(bot.content, raad, raadUdsagn);   // aldrig et opdigtet citat fra en rigtig person
   finishBot(bot, err);
   if (!bot.stopped) trainNote({ g: "chat", f: voice ? "tale" : image ? "billede" : files?.length ? "dokument" : "svar", ok: !bot.error, err: bot.error?.msg, ms: Date.now() - bot.ts, q: bot.error ? text : "" });
   // Sikkerhedsnet: AI'en må aldrig bede om mål fra Google Earth – Jarvis finder selv huset. Start sagskortet i stedet.
