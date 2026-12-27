@@ -44,6 +44,8 @@ async def run(b, name, vp):
         seen.append({"last": last, "univ": "univers_open" in sysm})
         if last.startswith("Hjælp mig med: Firmatjek"):
             return await route.fulfill(status=200, headers=h, body=sse([{"text": "Hvad er firmaets navn eller CVR-nummer?"}]))
+        if last.startswith("Regn mit anneks"):
+            return await route.fulfill(status=200, headers=h, body=sse([{"text": 'Jeg regner det ud.\n```json\n{"tool":"univers_solve","problem":"Anneks på 5 x 4 m med 30 grader tag","navn":"Beregnere"}\n```'}]))
         if last.startswith("Fjern moms"):
             return await route.fulfill(status=200, headers=h, body=sse([{"text": 'Det gør jeg.\n```json\n{"tool":"univers_edit","navn":"Beregnere","fjern":["moms"],"stor":["beton"]}\n```'}]))
         if last.startswith("Åbn beregnere"):
@@ -66,10 +68,23 @@ async def run(b, name, vp):
       return { cats, raad: !!document.querySelector('#sheet [data-tool="univ:raad"]'), beregn: !!document.querySelector('#sheet [data-tool="univ:beregn"]'), areas: document.querySelectorAll('#sheet [data-univcat]').length }; }""")
     assert info["raad"] and info["beregn"] and info["areas"] >= 5, info
     assert "Universer" in info["cats"] and not any(c in info["cats"] for c in ["Hjælp og tjek", "Investering", "Beregnere"]), info["cats"]
+    assert "Forretning" in info["cats"] and info["cats"].index("Forretning") < info["cats"].index("Universer"), info["cats"]
+    assert await page.locator("#sheet .biz-cat button[data-tool^='biz:']").count() >= 10
+    assert await page.locator("#sheet .biz-cat button[data-tool='univ:biz']").count() == 1
+    assert await page.locator("#sheet .univ-cat:not(.biz-cat) [data-tool='univ:biz']").count() == 0
     await shot(page, f"{name}-1-mere")
     await page.fill("#sheetSearch", "beton"); await page.wait_for_timeout(200)
     assert await page.evaluate("!!document.querySelector('#sheet [data-tool=beton]')?.offsetParent"), "søgning finder ikke beregneren"
     await page.fill("#sheetSearch", "")
+
+    # 1b) Mere → Forretning → Krigsrum åbner business developer-universet med handlingen klar
+    await page.evaluate("document.querySelector(`#sheet [data-tool='biz:krigsrum']`).click()")
+    await page.wait_for_selector("#univ .uw-bizw input[name=q]", timeout=10000)
+    assert await page.locator("#univ .univ-title b").inner_text() == "Forretning"
+    assert "Krigsrum" in await page.inner_text("#univ .uw-bizw .uw-t")
+    await shot(page, f"{name}-1b-mere-forretning")
+    await page.click("#univ [data-u=close]")
+    await page.evaluate("document.querySelector('#sheet').classList.remove('hidden')"); await page.wait_for_timeout(300)
 
     # 2) Universet Jura, tjek og penge
     await page.evaluate("document.querySelector(`#sheet [data-tool='univ:raad']`).click()")
@@ -155,14 +170,42 @@ async def run(b, name, vp):
     else:
         await page.click("#univ .univ-title"); await page.keyboard.press("/")
         assert await page.evaluate("document.activeElement.id") == "univAsk"
-        await page.keyboard.press("Escape"); await page.keyboard.press("Alt+2"); await page.wait_for_timeout(200)
+        await page.keyboard.press("Escape"); await page.keyboard.press("Alt+3"); await page.wait_for_timeout(200)
         assert await page.locator("#univ .univ-title b").inner_text() == "Beregnere"
-        await page.keyboard.press("Alt+1"); await page.wait_for_timeout(200)
+        await page.keyboard.press("Alt+2"); await page.wait_for_timeout(200)
         assert await page.locator("#univ .univ-title b").inner_text() == "Jura, tjek og penge"
     # stemme: tryk 🎙, tal, tryk igen → kommandoen udføres
     await page.click("#univ [data-u=mic]"); await page.wait_for_timeout(1200); await page.click("#univ [data-u=mic]")
     await page.wait_for_function("document.querySelector('#univ .ut[data-ref=aftaletjek]')?.className.includes('w2')", timeout=10000)
     await shot(page, f"{name}-4b-overblik")
+
+    # 4c) fri placering (computer/iPad), farve, del og importér
+    await page.click("#univ [data-u=edit]")
+    if vp["width"] >= 768:
+        await page.click("#univ [data-u=fri]"); await page.wait_for_selector("#univTiles.free")
+        await page.evaluate("document.querySelector('#univTiles > .ut[data-ref=lovopslag]').scrollIntoView({block: 'center'})"); await page.wait_for_timeout(100)
+        g = await page.locator("#univ .ut[data-ref=lovopslag] .ut-grip").bounding_box()
+        grid = await page.locator("#univTiles").bounding_box()
+        tx = grid["x"] + grid["width"] - 40; ty = g["y"] + 10
+        await page.mouse.move(g["x"] + 10, g["y"] + 10); await page.mouse.down()
+        for i in range(1, 15): await page.mouse.move(g["x"] + 10 + (tx - g["x"] - 10) * i / 14, ty); await page.wait_for_timeout(16)
+        await page.mouse.up(); await page.wait_for_timeout(300)
+        st = await page.get_attribute("#univ .ut[data-ref=lovopslag]", "style")
+        ncols = await page.evaluate("parseInt(getComputedStyle(document.querySelector('#univ')).getPropertyValue('--cols'))")
+        assert f"grid-column:{ncols}/span1" in st.replace(" ", ""), (st, ncols)
+        pos = await page.evaluate(f"import('./core.js').then(({{state}}) => state.settings.universer.layout.raad.find((t) => t.ref === 'lovopslag').p['{ncols}'])")
+        assert pos[0] == ncols - 1, pos
+    await page.click("#univ [data-farve='#4ADE80']"); await page.wait_for_timeout(150)
+    assert (await page.evaluate("document.querySelector('#univ').style.getPropertyValue('--u')")).strip() == "#4ADE80"
+    async with page.expect_download() as dl: await page.click("#univ [data-u=share]")
+    path = await (await dl.value).path()
+    await shot(page, f"{name}-4c-fri")
+    await page.click("#univ [data-u=edit]")
+    await page.click("#univ [data-univ=ny]"); await page.wait_for_selector("#univImport", state="attached")
+    await page.set_input_files("#univImport", path); await page.wait_for_selector("#univ .ut")
+    assert (await page.locator("#univ .univ-title b").inner_text()).startswith("Jura, tjek og penge"), await page.locator("#univ .univ-title b").inner_text()
+    assert await page.locator("#univ .ut-tool[data-ref=firmatjek]").count() == 1
+    await page.click("#univ [data-univ=raad]"); await page.wait_for_timeout(200)
 
     # 5) Et værktøj i chatten: computer = chatten ved siden af; telefon/iPad = chatten + "◂ Universet"
     await page.click("#univ [data-open=firmatjek]")
@@ -191,7 +234,90 @@ async def run(b, name, vp):
     # U-værdi (den store beregner) regner også i et vindue
     await page.click("#univ [data-open=uvaerdi]"); await page.wait_for_selector("#univ .uw[data-win=uvaerdi] .uw-b *", timeout=5000)
     await page.click("#univ .uw [data-wx=uvaerdi]")
+    # find mens du skriver + Enter åbner ved præcist navn
+    await page.fill("#univAsk", "gulv"); await page.wait_for_timeout(150)
+    assert await page.locator("#univTiles.filtering > .ut.match").count() >= 1
+    assert await page.locator("#univTiles > .ut.match[data-ref=gulv]").count() == 1
+    await shot(page, f"{name}-6a-find")
+    await page.fill("#univAsk", "Trappe"); await page.press("#univAsk", "Enter")
+    await page.wait_for_selector("#univ .uw[data-win=trappe]", timeout=5000)
+    assert await page.locator("#univTiles.filtering").count() == 0
+    await page.click("#univ .uw [data-wx=trappe]")
+    # tæt visning
+    await page.click("#univ [data-u=edit]"); cols0 = await page.evaluate("getComputedStyle(document.querySelector('#univ')).getPropertyValue('--cols')")
+    await page.click("#univ [data-u=taet]"); await page.wait_for_timeout(150)
+    cols1 = await page.evaluate("getComputedStyle(document.querySelector('#univ')).getPropertyValue('--cols')")
+    assert int(cols1) > int(cols0), (cols0, cols1)
+    await page.click("#univ [data-u=edit]")
     await shot(page, f"{name}-6-beregnere")
+
+    # 6b) Selvtænkende: "løs: …" → Jarvis vælger og regner beregnerne selv; fastgør → fælles mål følges ad
+    await page.fill("#univAsk", "løs: Jeg skal bygge et anneks på 6 x 4 m med 35 grader tag og 12 cm betonplade"); await page.press("#univAsk", "Enter")
+    await page.wait_for_selector("#univ .uw-solve .sv-act", timeout=40000)
+    steps = await page.evaluate("[...document.querySelectorAll('#univ .uw-solve .sv-step')].map((x) => x.className + ' | ' + x.textContent)")
+    assert len(steps) == 3 and all(" ok " in x + " " or "sv-step ok" in x for x in steps), steps
+    assert "0,12" in steps[0] or "2,9" in steps[0] or "m³" in steps[0], steps[0]
+    await shot(page, f"{name}-6b-los")
+    await page.click("#univ [data-solvepin]"); await page.wait_for_timeout(400)
+    for t in ["beton", "tag", "gulv"]: assert await page.locator(f"#univ .ut-calc[data-ref={t}]").count() == 1, t
+    assert await page.input_value("#univ .ut-calc[data-ref=gulv] [data-k=laengde_m]") == "6"
+    await page.evaluate("document.querySelector('#univ .ut-calc[data-ref=beton]').scrollIntoView({block: 'center'})")
+    await page.fill("#univ .ut-calc[data-ref=beton] [data-k=laengde_m]", "8"); await page.wait_for_timeout(400)
+    assert await page.input_value("#univ .ut-calc[data-ref=gulv] [data-k=laengde_m]") == "8", "fælles mål følger ikke med"
+    assert await page.input_value("#univ .ut-calc[data-ref=tag] [data-k=laengde_m]") == "8"
+    # et problem i et resultat (U-værdi over kravet) → overblikket tilbyder at løse det
+    await page.click("#univ [data-open=uvaerdi]"); await page.wait_for_selector("#univ .uw[data-win=uvaerdi] [data-k=iso]", timeout=5000)
+    await page.fill("#univ .uw[data-win=uvaerdi] [data-k=iso]", "50"); await page.dispatch_event("#univ .uw[data-win=uvaerdi] [data-k=iso]", "input"); await page.wait_for_timeout(700)
+    await page.click("#univ .uw [data-wx=uvaerdi]")
+    await page.wait_for_function("!!document.querySelector('#univ .ut-widget[data-ref=overblik] [data-solve]')", timeout=5000)
+    assert "U-værdi" in await page.inner_text("#univ .ut-widget[data-ref=overblik]")
+
+    # 6c) Forretning – business developer: projekter, overblik fra kvalitetskontrollen, handlinger og Løs til forretningsmotoren
+    await page.evaluate("""() => import('./core.js').then(({state}) => { state.biz = [{ id: 'p1', slags: 'projekt', navn: 'Vinduer', ide: 'vinduespudsning til erhverv', status: 'undersoeges', trin: { ide: { status: 'klar' } }, kilder: [], fund: [], risici: [], beslutninger: [{ id: 'd1', status: 'foreslaaet', tekst: 'Pris 499 kr om måneden' }], antagelser: { model: 'abonnement', pris: 499, nye_kunder_md: 10, churn_pct_md: 3, cac: 400, loen_md: 0, faste_md: 6000 }, updatedAt: Date.now() },
+      { id: 'i1', slags: 'ideer', createdAt: Date.now(), ideer: [{ navn: 'Vinduespudsning som abonnement', startpris: 25000, score: { total: 78 } }] }]; })""")
+    await page.click("#univ [data-univ=biz]"); await page.wait_for_timeout(400)
+    assert await page.locator("#univ .univ-title b").inner_text() == "Forretning"
+    assert await page.locator("#univTiles > .ut [data-biz]").count() >= 15
+    await page.wait_for_function("(document.querySelector('#univ .ut-widget[data-ref=overblik]')?.textContent || '').includes('Vinduer: Der er ingen kilder')", timeout=8000)
+    proj = await page.inner_text("#univ .ut-widget[data-ref=bizprojekter]")
+    assert "Vinduer" in proj and "1/9 trin" in proj and "kontrol" in proj, proj
+    assert "78" in await page.inner_text("#univ .ut-widget[data-ref=bizideer]")
+    assert "Pris 499 kr" in await page.inner_text("#univ .ut-widget[data-ref=bizbeslut]")
+    await shot(page, f"{name}-6c-forretning")
+    # Økonomi live: skru på prisen → tallene regnes om med det samme; Gem sender "Hvad hvis …" til forretningsmotoren
+    await page.wait_for_selector("#univ .ut-widget[data-ref=bizokonomi] .ok-kpi", timeout=8000)
+    k0 = await page.inner_text("#univ .ut-widget[data-ref=bizokonomi] .ok-kpi")
+    await page.evaluate("const e = document.querySelector(`#univ [data-okk='pris']`); e.value = 990; e.dispatchEvent(new Event('input', { bubbles: true }))")
+    await page.wait_for_timeout(200)
+    k1 = await page.inner_text("#univ .ut-widget[data-ref=bizokonomi] .ok-kpi")
+    assert k0 != k1, (k0, k1)
+    await page.evaluate("document.querySelector('#univ .ut-widget[data-ref=bizokonomi]').scrollIntoView({block: 'center'})")
+    await shot(page, f"{name}-6c2-okonomi")
+    await page.click("#univ [data-okgem]")
+    await page.wait_for_timeout(300)
+    await page.wait_for_function("(document.querySelector('#chat')?.textContent || '').includes('Hvad hvis prisen er 990 kr')", timeout=15000)
+    if not split: await page.click("#univBack"); await page.wait_for_selector("#univ .ut")
+    # projektets cockpit: trin, huller med "Luk hullet"
+    await page.evaluate("document.querySelector('#univ [data-cockpit]').scrollIntoView({block: 'center'})")
+    await page.click("#univ [data-cockpit]"); await page.wait_for_selector("#univ .uw-cockpit .ck-trin li", timeout=5000)
+    assert await page.locator("#univ .uw-cockpit .ck-trin li.klar").count() == 1
+    assert await page.locator("#univ .uw-cockpit .ck-trin li.naeste").count() == 1
+    await shot(page, f"{name}-6c3-cockpit")
+    await page.click("#univ .uw-cockpit .ck-huller li >> nth=0 >> button")
+    await page.wait_for_function("(document.querySelector('#chat')?.textContent || '').includes('Undersøg markedet for vinduespudsning til erhverv')", timeout=15000)
+    if not split: await page.click("#univBack"); await page.wait_for_selector("#univ .ut")
+    else: await page.click("#univ .uw-cockpit [data-wx]")
+    await page.click("#univTiles > .ut [data-biz=ideer]")
+    await page.wait_for_selector("#univ .uw-bizw input[name=q]")
+    await page.click("#univ .uw-bizw [data-bizeks='rengøring']")
+    await shot(page, f"{name}-6d-forretning-handling")
+    await page.click("#univ .uw-bizw [type=submit]")
+    await page.wait_for_function("(document.querySelector('#chat')?.textContent || '').includes('Find forretningsidéer inden for rengøring')", timeout=15000)
+    if not split: await page.click("#univBack"); await page.wait_for_selector("#univ .ut")
+    await page.fill("#univAsk", "løs: Skal vi købe konkurrenten?"); await page.press("#univAsk", "Enter")
+    await page.wait_for_function("(document.querySelector('#chat')?.textContent || '').includes('Krigsrum: Skal vi købe konkurrenten?')", timeout=15000)
+    if not split: await page.click("#univBack"); await page.wait_for_selector("#univ .ut")
+    await page.click("#univ [data-univ=beregn]"); await page.wait_for_timeout(200)
 
     # 7) Område fra Mere som univers
     await page.click("#univ [data-u=close]")
@@ -217,7 +343,7 @@ async def run(b, name, vp):
     assert "firmatjek" in got, got
     await page.fill("#univ textarea[data-note]", "Byggestart i april"); await page.wait_for_timeout(600)
     await page.fill("#univAsk", "Hvad skal jeg huske på?"); await page.press("#univAsk", "Enter")
-    await page.wait_for_function("(document.querySelector('#chat')?.textContent || '').includes('◉ Anneks 2027')", timeout=15000)
+    await page.wait_for_function("(document.querySelector('#chat')?.textContent || '').includes('·  Anneks 2027')", timeout=15000)
     for _ in range(50):
         sent = [x for x in seen if x["last"].startswith("Hvad skal jeg huske på?")]
         if sent: break
@@ -233,7 +359,17 @@ async def run(b, name, vp):
     if not split: await page.click("#univBack"); await page.wait_for_selector("#univ .ut")
     await shot(page, f"{name}-9-eget")
     await page.click("#univ [data-u=close]")
-    assert await page.evaluate("document.querySelectorAll(`#sheet [data-tool^='univ:u']`).length") == 2, "nye universer mangler i Mere"
+    assert await page.evaluate("document.querySelectorAll(`#sheet [data-tool^='univ:u']`).length") == 3, "nye universer mangler i Mere"
+
+    # 8b) Forsiden har kortet Universer
+    await page.evaluate("import('./app.js').then((m) => m.go('home'))"); await page.wait_for_timeout(600)
+    await page.wait_for_selector(".dash-univ", timeout=10000)
+    assert await page.locator(".dash-univ").count() >= 3
+    await shot(page, f"{name}-8b-forside")
+    await page.locator(".dash-univ[data-go='univ:raad']").scroll_into_view_if_needed()
+    await page.click(".dash-univ[data-go='univ:raad']"); await page.wait_for_selector("#univ .ut")
+    assert await page.locator("#univ .univ-title b").inner_text() == "Jura, tjek og penge"
+    await page.click("#univ [data-u=close]")
 
     # 9) Chatten kender universerne: åbner dem og retter dem
     await page.evaluate("import('./app.js').then((m) => m.go('chat'))"); await page.wait_for_timeout(300)
@@ -244,6 +380,11 @@ async def run(b, name, vp):
     assert await page.locator("#univ .univ-title b").inner_text() == "Beregnere"
     assert await page.locator("#univ [data-open=moms]").count() == 0
     assert any(s["univ"] for s in seen if "univers" in s["last"].lower()), seen
+    await page.click("#univ [data-u=close]")
+    await page.evaluate("import('./app.js').then((m) => m.go('chat'))"); await page.wait_for_timeout(300)
+    await send(page, "Regn mit anneks ud")
+    await page.wait_for_selector("#univ .uw-solve .sv-act", timeout=30000)
+    assert await page.locator("#univ .uw-solve .sv-step.ok").count() >= 2
     await page.click("#univ [data-u=close]")
     assert not errs, errs
     print(name, "OK")
