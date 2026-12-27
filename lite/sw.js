@@ -92,7 +92,7 @@ self.addEventListener("notificationclick", (e) => {
   }));
 });
 // Huset i Tegning: billeder, udearealer, ingeniør og analyse. Egen liste, så samtidige ændringer ikke rammer den samme linje.
-const SHELL_STAB = ["hjem.js", "stab.js", "stab-ui.js", "stab.css"];
+const SHELL_STAB = ["hjem.js", "stab.js", "stab-nu.js", "stab-ui.js", "stab.css"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL_STAB))));
 const SHELL_HUS = ["foto-detaljer.js", "foto-stil.js", "foto-rum.js", "vinduer.js", "udeareal.js", "ingenioer.js", "ingenioer-ui.js", "find-bedste.js"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL_HUS))));

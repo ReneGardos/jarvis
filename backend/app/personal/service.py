@@ -18,9 +18,11 @@ from app.db.session import SessionLocal
 from app.db.tenant import system_session, user_session
 from app.personal import attention as A
 from app.personal import budget as B
+from app.personal import cases as CS
 from app.personal import context as C
 from app.personal import deadlines as D
 from app.personal import finance as F
+from app.personal import focus as FO
 from app.personal import insights as I
 from app.personal import learning as L
 from app.personal import planner as PL
@@ -52,7 +54,7 @@ def settings_of(prefs: dict | None) -> dict:
     p = (prefs or {}).get("personal") or {}
     level = p.get("level")
     return {"level": level if level in K.LEVELS else 2, "quiet": A.quiet_of(prefs), "unlinked": list(p.get("unlinked") or []), "at": p.get("at"), "missing": list(p.get("missing") or []),
-            "hours": {**PL.DEFAULT, **(p.get("hours") or {})}, "budget": B.clean_limits(p.get("budget")), "categories": dict(p.get("categories") or {}), "learn_from": p.get("learn_from"), "hidden": list(p.get("hidden") or [])}
+            "hours": {**PL.DEFAULT, **(p.get("hours") or {})}, "budget": B.clean_limits(p.get("budget")), "categories": dict(p.get("categories") or {}), "balance": p.get("balance"), "learn_from": p.get("learn_from"), "hidden": list(p.get("hidden") or [])}
 
 
 async def patch_settings(db, uid: int, **kv) -> dict:
@@ -70,7 +72,7 @@ async def prefs_of(db, uid: int) -> dict:
 
 
 # ------------------------------------------------------------------ kilder
-async def load(db, uid: int, now: datetime, *, net: bool = True) -> dict:
+async def load(db, uid: int, now: datetime, *, net: bool = True, mail: bool = True) -> dict:
     """→ {docs, mails, events, me, memories, jobs, approvals, ok, missing}. ok = de kilder, der svarede helt."""
     rows = (await db.scalars(select(SyncDoc).where(SyncDoc.collection.in_(COLLECTIONS)))).all()
     s: dict = {"docs": {r.collection: [x for x in (r.data or []) if isinstance(x, dict)] for r in rows}, "mails": [], "events": [], "me": [], "ok": {"app", "agenter", "faerdigheder", "dokumenter"}, "missing": []}
@@ -85,15 +87,8 @@ async def load(db, uid: int, now: datetime, *, net: bool = True) -> dict:
     s["deadlines"] = D.upcoming(await _documents(db), now.astimezone(tz()).date())
     if net:
         from app.services import hub
-        try:
-            box = await hub.inbox(db, uid, limit=50)
-            s["mails"], s["me"] = box["messages"], [a.get("account") for a in box["accounts"] if "@" in str(a.get("account") or "")]
-            if any(a.get("error") for a in box["accounts"]):
-                raise ValueError("en konto svarede ikke")
-            s["ok"].add("mail")
-        except Exception as e:  # noqa: BLE001 – en mailkonto, der ikke svarer, må ikke stoppe resten
-            log.info("Mail er ikke med for bruger %s: %s", uid, e)
-            s["missing"].append(SOURCES["mail"])
+        if mail:
+            await _mails(db, uid, s)
         try:
             ag = await hub.agenda(db, uid, days=14)
             s["events"] = ag["events"]
@@ -104,6 +99,19 @@ async def load(db, uid: int, now: datetime, *, net: bool = True) -> dict:
             log.info("Kalender er ikke med for bruger %s: %s", uid, e)
             s["missing"].append(SOURCES["kalender"])
     return s
+
+
+async def _mails(db, uid: int, s: dict) -> None:
+    from app.services import hub
+    try:
+        box = await hub.inbox(db, uid, limit=50)
+        s["mails"], s["me"] = box["messages"], [a.get("account") for a in box["accounts"] if "@" in str(a.get("account") or "")]
+        if any(a.get("error") for a in box["accounts"]):
+            raise ValueError("en konto svarede ikke")
+        s["ok"].add("mail")
+    except Exception as e:  # noqa: BLE001 – en mailkonto, der ikke svarer, må ikke stoppe resten
+        log.info("Mail er ikke med for bruger %s: %s", uid, e)
+        s["missing"].append(SOURCES["mail"])
 
 
 async def _documents(db) -> list[dict]:
@@ -145,12 +153,14 @@ async def refresh(db, uid: int, now: datetime | None = None) -> dict:
     st = settings_of(prefs)
     s = await load(db, uid, now)
     await settle_runs(db, now)
-    found = I.all_insights(s["docs"], mails=s["mails"], events=s["events"], me=s["me"], jobs=s["jobs"], approvals=s["approvals"], deadlines=s["deadlines"], graph=graph_of(s, st["unlinked"]), now=now,
+    graph = graph_of(s, st["unlinked"])
+    found = I.all_insights(s["docs"], hours=st["hours"], balance=st["balance"], mails=s["mails"], events=s["events"], me=s["me"], jobs=s["jobs"], approvals=s["approvals"], deadlines=s["deadlines"], graph=graph, now=now,
                            timezone_name=get_settings().timezone, frist=int(prefs.get("invoice_frist") or 8))
     found += await _skill_insights(db)
     started = await _run_events(db, s, st["level"], now)
     found += started["offers"]
     found, hidden = L.adjust(found, await _answers(db, uid, now, st["learn_from"]))
+    found = CS.tag(found, graph)
     rows = {r.key: r for r in (await db.scalars(select(Recommendation))).all()}
     res = A.reconcile({k: {"status": r.status, "fingerprint": r.fingerprint, "source": r.source, "snooze_until": r.snooze_until, "last_seen": r.last_seen} for k, r in rows.items()},
                       found, s["ok"], now)
@@ -272,11 +282,46 @@ async def decide_many(db, uid: int, ids: list[int]) -> dict:
     return {"jobs": jobs, "skipped": skipped}
 
 
+async def solve_case(db, uid: int, ids: list[int], note: str = "") -> dict:
+    """Løs en hel sag: de fund, der hører til samme kunde eller person, bliver til én opgave med ét samlet udkast."""
+    rows = (await db.scalars(select(Recommendation).where(Recommendation.id.in_(ids[:8])).order_by(Recommendation.id).with_for_update())).all()
+    rows = [r for r in rows if r.status == "open" and ((r.data or {}).get("action") or {}).get("type") == "job"]
+    sag = {((r.data or {}).get("case") or {}).get("id") for r in rows}
+    if len(rows) < 2 or len(sag) != 1 or None in sag:
+        raise NotAllowed("Sagen har ændret sig. Gennemgå igen, og prøv så.")
+    level = settings_of(await prefs_of(db, uid))["level"]
+    if level == 0:
+        raise NotAllowed("Jarvis må kun se og fortælle. Vælg “Forberede” under Regler, hvis han skal lave udkast.")
+    from app.core.injection import wrap_untrusted
+    facts = "\n".join(x for r in rows for x in (str(r.data.get("title")), str(r.data.get("found")), *[f"- {e.get('label')}" for e in r.data.get("evidence") or []]))
+    dirty = any(r.data.get("untrusted") for r in rows)
+    goal = f"{CS.goal(rows[0].data['case']['label'], [r.data['action']['goal'] for r in rows])}\n\nData:\n" + (wrap_untrusted(facts, "mail og kalender")[0] if dirty else facts)
+    if note.strip():
+        goal += f"\n\nBrugeren tilføjer: {note.strip()[:1000]}"
+    j = await _new_job(db, "assistant", goal, note=f"samlet sag fra Stabschefen ({len(rows)} anbefalinger)", cap=K.cap_for(level), tainted=dirty)
+    from app.services.audit import audit
+    for r in rows:
+        r.job_id, r.status, r.decided_at = j.id, "accepted", _now()
+        await audit(db, "user", "recommendation.accept", target=r.key, decision="accepted", details={"job_id": j.id, "case": True}, commit=False)
+    await db.commit()
+    return {"job_id": j.id, "ids": [r.id for r in rows]}
+
+
 # ------------------------------------------------------------------ plan
-async def day_plan(db, uid: int, days: int = 1) -> dict:
+async def now_view(db, uid: int, minutes: int | None = None) -> dict:
+    """Lige nu: dagen i to sætninger, det bedste næste skridt, og om de næste to uger går op."""
     now, st = _now(), settings_of(await prefs_of(db, uid))
-    s = await load(db, uid, now)
-    p = PL.plan(s["docs"].get("tasks") or [], s["events"], now, tz(), days=days, hours=st["hours"])
+    s = await load(db, uid, now, mail=False)
+    tasks = s["docs"].get("tasks") or []
+    cap = PL.capacity(tasks, s["events"], now, tz(), hours=st["hours"])
+    return {**FO.best(tasks, await listing(db), s["events"], now, tz(), minutes=minutes, hours=st["hours"]), "headline": FO.headline(cap, s["events"], now, tz()), "load": cap["days"][:7], "short": cap["short"],
+            "missing": [m for m in s["missing"] if m == "kalender"]}
+
+
+async def day_plan(db, uid: int, days: int = 1, minutes: dict | None = None, skip=()) -> dict:
+    now, st = _now(), settings_of(await prefs_of(db, uid))
+    s = await load(db, uid, now, mail=False)
+    p = PL.plan(s["docs"].get("tasks") or [], s["events"], now, tz(), days=days, hours=st["hours"], minutes=minutes, skip=skip)
     return {**p, "timeline": PL.timeline(s["docs"], s["events"], now, tz(), deadlines=s["deadlines"]), "missing": [m for m in s["missing"] if m == "kalender"]}
 
 
@@ -538,7 +583,7 @@ async def overview(db, uid: int) -> dict:
     def row(j: Job) -> dict:
         steps = [x for x in j.steps or [] if isinstance(x, dict) and x.get("task")] if j.agent == "plan" else []
         return {"id": j.id, "goal": _title(j.goal), "agent": j.agent, "status": j.status, "finished_at": j.finished_at, "steps": len(steps), "steps_done": sum(1 for x in steps if x.get("status") in ("done", "succeeded", "skipped", "replaced"))}
-    return {"recommendations": recs, "working": [row(j) for j in jobs if j.status not in S.TERMINAL], "done": [row(j) for j in jobs if j.status == S.SUCCEEDED], "level": st["level"],
+    return {"recommendations": recs, "cases": CS.group(recs, I.RANK), "working": [row(j) for j in jobs if j.status not in S.TERMINAL], "done": [row(j) for j in jobs if j.status == S.SUCCEEDED], "level": st["level"],
             "levels": [{"id": k, "navn": v[0], "tekst": v[1]} for k, v in K.LEVELS.items()], "fixed": [{"navn": a, "tekst": b} for a, b in K.FIXED], "quiet": st["quiet"], "hours": st["hours"], "hidden": st["hidden"], "at": st["at"], "missing": st["missing"],
             "snoozed": int(await db.scalar(select(func.count(Recommendation.id)).where(Recommendation.status == "snoozed")) or 0)}
 
@@ -600,7 +645,29 @@ async def finances(db, uid: int) -> dict:
     else:
         spent = [{"tekst": b.get("kreditor"), "beloeb": b.get("beloeb"), "dato": b.get("forfald")} for b in docs.get("bills") or [] if isinstance(b, dict) and b.get("status") == "betalt"]
     o = F.overview(docs, today, bank, err, B.month(spent, today, st["budget"], st["categories"]))
-    return {**o, "budget": st["budget"], "budget_navne": B.NAMES, "budget_kilde": "bank" if bank else "regninger"}
+    flow = _flow(docs, bank, st["balance"], today)
+    return {**o, "flow": flow, "balance": st["balance"], "budget": st["budget"], "budget_navne": B.NAMES, "budget_kilde": "bank" if bank else "regninger"}
+
+
+def _flow(docs: dict, bank: dict | None, balance: dict | None, today) -> dict | None:
+    """Saldoen fremad. Fra banken, ellers fra den saldo, brugeren selv har skrevet. Uden en saldo gættes der ikke."""
+    bills = docs.get("bills") or []
+    if bank:
+        return {**F.cashflow(bills, today, bank["saldo"], fixed=bank.get("faste") or [], income=bank.get("ind_faste") or [], daily=bank.get("dagligt")), "kilde": "bank", "fra": today.isoformat()}
+    at = F.day((balance or {}).get("at"))
+    return {**F.cashflow(bills, today, F.num(balance.get("amount"))), "kilde": "dig", "fra": at.isoformat()} if at else None
+
+
+async def afford(db, uid: int, amount: float, on: str = "") -> dict:
+    today = _now().astimezone(tz()).date()
+    when_ = F.day(on) or today
+    if not 0 < amount < 100_000_000 or not today <= when_ <= today + timedelta(days=60):
+        raise ValueError("Skriv et beløb og en dato inden for de næste 60 dage")
+    flow = (await finances(db, uid))["flow"]
+    if not flow:
+        return {"svar": "ukendt", "beloeb": amount, "dato": when_.isoformat(), "tekst": "Jeg kender ikke din saldo. Skriv den under Økonomi, eller forbind banken, så kan jeg regne på det.", "usikkert": []}
+    old = (today - F.day(flow["fra"])).days
+    return {**F.afford(flow, amount, when_), "flow": {"lavest": flow["lavest"], "kilde": flow["kilde"]}, "usikkert": [*flow["usikkert"], *([f"Saldoen er {old} dage gammel."] if old >= 3 else [])]}
 
 
 async def report(db, uid: int, kind: str, net: bool = True) -> dict:

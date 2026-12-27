@@ -3,7 +3,7 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
-  { id: 40, v: "v482", title: "Jarvis har fået en stabschef", text: "Han gennemgår mail, kalender, regninger og firma og siger, hvad du bør se på, hvorfor, og hvor han ved det fra. Skriv \"hvad har jeg glemt\" eller \"gennemgå min økonomi\". Han lægger også en plan for din dag, passer indkøb og faste pligter og lærer ting, du gør igen og igen.", go: "stab" },
+  { id: 40, v: "v482", title: "Jarvis har fået en stabschef", text: "Han siger, hvad der er det bedste at gøre lige nu, og hvorfor. Han samler det, der handler om samme kunde, lægger dagen, advarer, når ugen ikke går op, og regner ud, om der er penge til det. Skriv \"hvad skal jeg gøre nu\", \"jeg har 20 minutter\" eller \"har jeg råd til 5.000 kr\".", go: "stab" },
   { id: 33, v: "v481", title: "Projekter: Jarvis læser filerne for dig", text: "Læg tilbud og aftaler i projektet, så finder Jarvis prisen og fristerne og kan sammenligne dem. Se alt på en tidslinje, giv opgaver til hinanden, skriv kommentarer på filerne, og se PDF og billeder uden at forlade projektet.", go: "chat" },
   { id: 32, v: "v479", title: "Chatten tænker bedre med", text: "Skriv bare, hvad du står med. Jarvis tænker selv sagen igennem med metoder fra over 230 store forretningsfolk, tænkere og hærførere. Du skal ikke åbne eller vælge noget.", go: "chat" },
   { id: 31, v: "v477", title: "Labs: en overingeniør ser på alt", text: "Jarvis overvejer flere løsninger, bygger store ting modul for modul, ser på resultatet og regner, om det holder. Er noget for svagt, bliver det forstærket. Se, hvor meget den kan tåle, og skriv \"husk, at …\", så lærer han det.", go: "lab" },

@@ -64,6 +64,32 @@ async def plan(days: int = 1, user: User = Depends(current_user), db: AsyncSessi
     return await P.day_plan(db, user.id, max(1, min(days, 7)))
 
 
+class PlanIn(BaseModel):
+    days: int = Field(1, ge=1, le=7)
+    minutes: dict[str, int] = Field(default_factory=dict, max_length=200)
+    skip: list[str] = Field(default_factory=list, max_length=200)
+
+
+@router.post("/plan", summary="Planen med dine egne tider, og uden det, der ikke skal med. Gemmer ikke noget")
+async def plan_with(body: PlanIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    return await P.day_plan(db, user.id, body.days, {k: v for k, v in body.minutes.items() if 5 <= v <= 960}, set(body.skip))
+
+
+@router.get("/now", summary="Hvad er det bedste at gøre lige nu, og går ugen op")
+async def now(minutes: int | None = None, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    return await P.now_view(db, user.id, max(5, min(minutes, 600)) if minutes else None)
+
+
+class CaseIn(BaseModel):
+    ids: list[int] = Field(min_length=2, max_length=8)
+    note: str = Field("", max_length=1000)
+
+
+@router.post("/case", summary="Løs en hel sag med ét samlet udkast. Der bliver ikke sendt noget")
+async def case(body: CaseIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    return await _safe(P.solve_case(db, user.id, body.ids, body.note))
+
+
 class BlockIn(BaseModel):
     title: str = Field(min_length=1, max_length=160)
     start: str = Field(max_length=40)
@@ -116,6 +142,11 @@ async def finance(user: User = Depends(current_user), db: AsyncSession = Depends
     return await P.finances(db, user.id)
 
 
+@router.get("/finance/afford", summary="Er der plads til et køb? Regnet på kendte regninger og saldo")
+async def afford(amount: float, date: str = "", user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    return await _safe(P.afford(db, user.id, amount, date[:10]))
+
+
 @router.get("/report")
 async def report(kind: Literal["dag", "uge", "maaned"] = "dag", user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     return await P.report(db, user.id, kind)
@@ -140,6 +171,7 @@ class SettingsIn(BaseModel):
     hours: HoursIn | None = None
     budget: dict[str, float] | None = Field(None, max_length=30)
     learn_reset: bool = False
+    balance: float | None = Field(None, gt=-100_000_000, lt=100_000_000)
     level: Literal[0, 1, 2] | None = None
     quiet: QuietIn | None = None
 
@@ -157,12 +189,14 @@ async def put_settings(body: SettingsIn, user: User = Depends(current_user), db:
         kv["hours"] = {"from": body.hours.from_, "to": body.hours.to, "weekend": body.hours.weekend}
     if body.budget is not None:
         kv["budget"] = P.B.clean_limits(body.budget)
+    if body.balance is not None:
+        kv["balance"] = {"amount": round(body.balance, 2), "at": P._now().astimezone(P.tz()).date().isoformat()}
     if body.learn_reset:
         kv.update(learn_from=P._now().isoformat(), hidden=[])
     if not kv:
         raise HTTPException(400, "Intet at gemme")
     st = await P.patch_settings(db, user.id, **kv)
-    await audit(db, "user", "personal.settings", details=kv)
+    await audit(db, "user", "personal.settings", details={k: v for k, v in kv.items() if k != "balance"} or {"balance": "ændret"})
     return {"level": st["level"], "quiet": st["quiet"], "hours": st["hours"], "budget": st["budget"]}
 
 

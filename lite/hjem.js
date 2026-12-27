@@ -1,6 +1,7 @@
 // Hjem og hverdag: indkøbsliste, faste pligter og rejser med pakkeliste. Rene funktioner. Ligger i settings.hjem og synkroniseres.
 // En post: { id, type: "indkoeb" | "fast" | "rejse", navn, … }. Serveren minder om pligter og rejser (backend/app/personal/insights.py: home).
 import { esc, uid } from "./core.js";
+import { tilfoejVent } from "./stab-nu.js";
 
 const navn = (v, n = 80) => String(v || "").replace(/\s+/g, " ").trim().slice(0, n);
 const stort = (s) => s[0].toUpperCase() + s.slice(1);
@@ -26,6 +27,7 @@ export function naeste(x, now = new Date()) {
 }
 /** Formularerne på siden. Returnerer false, hvis noget mangler. */
 export const HJEM_NYT = {
+  venter: (l, f) => !!tilfoejVent(l, { hvem: f.get("hvem"), om: f.get("om"), dato: f.get("dato") }),
   indkoeb: (l, f) => (navn(f.get("navn")) ? (laegPaa(l, f.get("navn")), true) : false),
   fast: (l, f) => { const n = navn(f.get("navn")), d = Math.round(+f.get("antal") * +f.get("enhed")); if (!n || !(d >= 1 && d <= 3700)) return false; l.push({ id: uid(), type: "fast", navn: n, dage: d, sidst: f.get("sidst") || new Date().toLocaleDateString("sv-SE"), createdAt: Date.now() }); return true; },
   rejse: (l, f) => { const n = navn(f.get("navn")); if (!n || !/^\d{4}-\d\d-\d\d$/.test(f.get("fra") || "")) return false; l.push({ id: uid(), type: "rejse", navn: n, fra: f.get("fra"), liste: PAKKE.map((p) => ({ navn: p, done: false })), createdAt: Date.now() }); return true; },

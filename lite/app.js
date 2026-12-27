@@ -682,7 +682,7 @@ export function tilForretning(text, conv) {
   return `${BIZ_SIG[a.tool] || "Jeg går i gang."}\n\`\`\`json\n${JSON.stringify(a)}\n\`\`\``;
 }
 /** Indkøbslisten ligger i appen og virker altid. Resten af Stabschefen kræver login og adgang til agenterne. */
-const stabMaa = (a) => (a && (a.tool === "stab_indkoeb" || (isConnected() && serverAccess("agents") !== false)) ? a : null);
+const stabMaa = (a) => (a && (a.tool === "stab_indkoeb" || a.tool === "stab_venter" || (isConnected() && serverAccess("agents") !== false)) ? a : null);
 export async function tegnObjekt(text) {
   const r = await objektFraTekst(text); if (!r) throw new Error("Det forstod jeg ikke som noget, der skal tegnes.");
   state.settings.cadModel = r.m; state.settings.cadProjectId = null; state.settings.cadPane = "plan"; save("settings");

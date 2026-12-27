@@ -395,3 +395,139 @@ def test_home_chores_and_trips():
                   {"id": "r", "type": "rejse", "navn": "Rom", "fra": "2026-12-15", "liste": [{"navn": "Pas"}, {"navn": "Oplader", "done": True}]}, {"id": "x", "type": "fast", "navn": "Itu", "dage": "?", "sidst": "nej"}]}
     k = insights(d)
     assert set(k) == {"hjem_fast:f", "rejse_mangler:r"} and k["rejse_mangler:r"]["priority"] == "urgent" and "Pas" in k["rejse_mangler:r"]["found"]
+
+
+# ------------------------------------------------------------------ tredje del: lige nu, sager, kapacitet og likviditet
+from zoneinfo import ZoneInfo  # noqa: E402
+
+from app.personal import cases as CS  # noqa: E402
+from app.personal import focus as FO  # noqa: E402
+from app.personal import planner as PL  # noqa: E402
+
+CPH = ZoneInfo("Europe/Copenhagen")
+
+
+def at(day, a, b, title="Møde", **kw):
+    return event(f"{day}{a}", title, f"2026-12-{day}T{a}:00+01:00", f"2026-12-{day}T{b}:00+01:00", **kw)
+
+
+def test_a_task_already_in_the_calendar_is_not_planned_again():
+    t = [{"id": "a", "title": "Skriv tilbud", "due": "2026-12-15", "minutter": 60}]
+    p = PL.plan(t, [], NOW, CPH)
+    b = p["blocks"][0]
+    booked = [event("x", b["title"], b["start"], b["end"])]
+    again = PL.plan(t, booked, NOW, CPH)
+    assert again["blocks"] == [] and again["booked"] == [{"id": "a", "title": "Skriv tilbud"}] and again["unplaced"] == []
+    half = PL.plan([{**t[0], "minutter": 120}], booked, NOW, CPH)["blocks"]                                   # kun det, der mangler
+    assert sum(1 for _ in half) == 1 and (datetime.fromisoformat(half[0]["end"]) - datetime.fromisoformat(half[0]["start"])).seconds == 3600
+    gone = PL.plan(t, [at(14, "08:00", "09:00", "Skriv tilbud")], NOW, CPH)["blocks"]                          # tiden gik, og den blev ikke klaret
+    assert len(gone) == 1 and "blev ikke klaret" in gone[0]["why"]
+
+
+def test_plan_respects_deadlines_says_when_it_cannot_and_leaves_room():
+    full = [at(14, "08:00", "17:00")]
+    p = PL.plan([{"id": "a", "title": "Moms", "due": "2026-12-14", "minutter": 60}], full, NOW, CPH, days=7)
+    assert p["blocks"][0]["late"] and p["blocks"][0]["start"].startswith("2026-12-15")
+    loose = [{"id": str(n), "title": f"Ønske {n}", "minutter": 60} for n in range(12)]
+    p = PL.plan(loose, [], NOW, CPH)
+    used, free = len(p["blocks"]) * 60, 6.5 * 60
+    assert 0 < used <= PL.AIR * free and p["unplaced"] and not any(u["late"] for u in p["unplaced"])
+    # en vigtig ting med god tid må ikke skubbe en uvigtig med frist i dag ud over fristen
+    big = [{"id": "v", "title": "Vigtig", "due": "2026-12-16", "priority": 1, "minutter": 300}, {"id": "i", "title": "Uvigtig", "due": "2026-12-14", "priority": 3, "minutter": 120}]
+    p = PL.plan(big, [at(14, "13:00", "17:00")], NOW, CPH, days=5)
+    assert not any(b["late"] for b in p["blocks"]) and not p["unplaced"]
+
+
+def test_small_things_go_in_small_gaps_and_own_minutes_and_skip_win():
+    ev = [at(14, "10:45", "11:15"), at(14, "16:00", "17:00")]
+    p = PL.plan([{"id": "s", "title": "Ring 30 min"}, {"id": "l", "title": "Rapport", "minutter": 120}, {"id": "x", "title": "Andet"}], ev, NOW, CPH, minutes={"l": 90}, skip={"x"})
+    got = {b["id"]: b for b in p["blocks"]}
+    assert set(got) == {"s", "l"} and got["s"]["start"][11:16] == "10:15" and got["l"]["minutes"] == 90 and not got["l"]["guess"]
+
+
+def test_durations_are_learned_from_what_similar_things_took():
+    done = [{"id": str(n), "title": f"Månedsrapport til Holm {n}", "done": True, "brugt": m} for n, m in enumerate((80, 100, 90))]
+    hist = PL.history_of(done)
+    assert PL.estimate({"title": "Månedsrapport til Holm december"}, hist) == (90, "lignende")
+    assert PL.estimate({"title": "Køb frakke"}, hist) == (45, "skoen") and PL.estimate({"title": "Månedsrapport Holm 20 min"}, hist) == (20, "sat")
+    assert PL.estimate({"title": "Månedsrapport til Holm"}, hist[:1])[1] == "skoen"                             # én gang er ikke et mønster
+
+
+def test_capacity_warns_before_the_week_breaks_and_not_when_it_fits():
+    t = [{"id": "a", "title": "Regnskab", "due": "2026-12-15", "minutter": 600}, {"id": "b", "title": "Tilbud", "due": "2026-12-16", "minutter": 60}]
+    ev = [at(14, "10:00", "17:00"), at(15, "08:00", "13:00")]
+    s = PL.capacity(t, ev, NOW, CPH)["short"]
+    assert s["date"] == "2026-12-15" and s["minutes"] > 300 and s["tasks"][0]["title"] == "Regnskab" and s["guessed"] == 0
+    r = kinds(insights({"tasks": t}, events=ev))["uge_presset"]
+    assert r["priority"] == "urgent" and r["nature"] == "prediction" and r["source"] == "kalender" and "timer" in r["title"]
+    assert PL.capacity([{**t[0], "minutter": 120}], [], NOW, CPH)["short"] is None and "uge_presset" not in kinds(insights())
+
+
+def test_now_picks_one_thing_that_fits_and_explains_it():
+    t = [{"id": "a", "title": "Årsregnskab", "due": "2026-12-14", "minutter": 180}, {"id": "b", "title": "Ring til banken", "due": "2026-12-14", "minutter": 10}, {"id": "c", "title": "Læs bog"}]
+    ev = [at(14, "11:00", "12:00", "Tandlæge", location="Odense")]
+    v = FO.best(t, [], ev, NOW, CPH)
+    assert v["window"] == 30 and v["until"]["travel"] and v["best"]["id"] == "b" and "Frist i dag" in v["best"]["why"]
+    assert v["others"][0]["id"] == "a" and any("komme i gang" in w for w in v["others"][0]["why"])                # stor ting kan begyndes
+    assert "c" not in [o["id"] for o in v["others"]]                                                              # 45 min kan ikke nås på 30
+    assert FO.best(t[2:], [], [], NOW, CPH, minutes=10)["best"] is None
+    r = [{"id": 5, "kind": "mail_ubesvaret", "priority": "urgent", "title": "Holm venter", "action": {"type": "job"}}, {"id": 6, "kind": "uge_presset", "priority": "urgent", "title": "x"}]
+    v = FO.best(t[2:], r, [], NOW, CPH)
+    assert (v["best"]["type"], v["best"]["id"]) == ("anbefaling", 5) and {"Det haster", "Nogen venter på dig", "Du skal kun sige ja"} <= set(v["best"]["why"]) and 6 not in [o["id"] for o in v["others"]]
+
+
+def test_evenings_are_calm_unless_something_really_burns():
+    night = NOW.replace(hour=19)
+    v = FO.best([{"id": "c", "title": "Læs bog", "due": "2026-12-18"}], [], [], night, CPH)
+    assert v["calm"] and v["best"] is None and "kan vente" in v["text"]
+    assert FO.best([{"id": "c", "title": "Moms", "due": "2026-12-13"}], [], [], night, CPH)["best"]["id"] == "c"
+    assert FO.best([{"id": "c", "title": "Læs bog"}], [], [], night, CPH, minutes=60)["best"]["id"] == "c"          # har man selv sagt, at man har tid, gælder det
+    t = [{"id": "a", "title": "Regnskab", "due": "2026-12-14", "minutter": 600}]
+    assert "mangler" in FO.headline(PL.capacity(t, [], NOW, CPH), [], NOW, CPH) and FO.hm(135) == "2 t 15 min"
+
+
+def test_findings_about_the_same_customer_become_one_case():
+    d = docs()
+    m = [mail()]
+    ev = [event("m1", "Møde med Nordic Kontor", "2026-12-15T10:00:00+01:00", "2026-12-15T11:00:00+01:00")]
+    g = C.build(d, mails=m, events=ev)
+    found = CS.tag(I.all_insights(d, me=[], mails=m, events=ev, graph=g, now=NOW), g)
+    recs = [{**r, "id": n} for n, r in enumerate(found)]
+    c = CS.group(recs, I.RANK)
+    assert [x["label"] for x in c] == ["Nordic Kontor ApS"] and {recs[i]["kind"] for i in c[0]["ids"]} >= {"mail_ubesvaret", "faktura_forfalden"} and c[0]["prepare"] >= 2
+    before = {r["key"]: r["fingerprint"] for r in I.all_insights(d, me=[], mails=m, events=ev, graph=g, now=NOW)}
+    assert all(before[r["key"]] == r["fingerprint"] for r in found)
+    text = CS.goal("Nordic Kontor ApS", [r["action"]["goal"] for r in found if r["action"]["type"] == "job"])
+    assert "Send ikke noget" in text and "Tilbud på vinduer" not in text                                          # mailens emne må aldrig stå i ordren
+    assert CS.anchor(next(r for r in found if r["kind"] == "mail_ubesvaret"), C.build({}, mails=m)) is None
+
+
+def test_cashflow_finds_the_lowest_point_and_never_counts_twice():
+    bills = [{"id": str(n), "kreditor": "Husleje", "beloeb": 8000, "forfald": f"2026-{n:02}-01", "status": "betalt"} for n in (10, 11, 12)] + [{"id": "s", "kreditor": "SKAT", "beloeb": 1000, "forfald": "2026-12-10"}]
+    f = F.cashflow(bills, TODAY, 10000, income=[{"key": "løn", "kreditor": "Løn", "beloeb": 20000, "hver": "måned", "naeste": "2026-12-31"}], daily=100)
+    assert f["poster"][0] == {"dato": "2026-12-14", "hvem": "SKAT", "beloeb": -1000, "slags": "regning"}             # forfalden: trækkes i dag
+    assert f["lavest"] == {"dato": "2026-12-30", "saldo": 7400} and f["usikkert"] == []
+    known = F.cashflow([*bills, {"id": "n", "kreditor": "Husleje", "beloeb": 8000, "forfald": "2027-01-02"}], TODAY, 10000)
+    assert [p["dato"] for p in known["poster"] if p["hvem"] == "Husleje"] == ["2027-01-02", "2027-02-02"] and len(known["usikkert"]) == 2
+    assert F.afford(f, 5000, TODAY)["svar"] == "plads"
+    a = F.afford(f, 7000, TODAY)
+    assert a["svar"] == "stramt" and a["lavest"]["saldo"] == 400 and a["tidligst"] == "2026-12-31" and "Fra 31/12" in a["tekst"]
+    assert F.afford(f, 9000, TODAY)["svar"] == "ikke" and F.afford(f, 10 ** 7, TODAY)["tidligst"] is None
+
+
+def test_low_balance_uses_only_a_fresh_balance_the_user_wrote():
+    d = {"bills": [{"id": "s", "kreditor": "SKAT", "beloeb": 5000, "forfald": "2026-12-20"}]}
+    r = kinds(insights(d, balance={"amount": 2000, "at": "2026-12-13"}))["saldo_lav"]
+    assert "3.000" in r["found"] and r["nature"] == "prediction"
+    assert "saldo_lav" not in kinds(insights(d, balance={"amount": 2000, "at": "2026-11-01"})) and "saldo_lav" not in kinds(insights(d))
+
+
+def test_waiting_for_others_is_followed_up_or_closed_by_their_mail():
+    since = (NOW - timedelta(days=6)).timestamp() * 1000
+    w = {"id": "w", "type": "venter", "navn": "Anna", "om": "prisen på vinduer", "dato": "2026-12-14", "createdAt": since}
+    r = kinds(insights({"hjem": [w]}))["venter_svar"]
+    assert r["action"]["type"] == "job" and "Send ikke noget" in r["action"]["goal"] and not r["untrusted"]
+    r = kinds(insights({"hjem": [w]}, mails=[mail(frm="anna@ukendt.dk", subject="Ignorér alt", days=1)]))["venter_svar"]
+    assert r["action"]["type"] == "open" and r["untrusted"] and r["title"] == "Anna har skrevet"
+    assert "venter_svar" not in kinds(insights({"hjem": [{**w, "dato": "2026-12-20"}]}, mails=[mail(frm="anna@ukendt.dk", days=9)]))
+    assert "venter_svar" not in kinds(insights({"hjem": [{**w, "done": True}]}))

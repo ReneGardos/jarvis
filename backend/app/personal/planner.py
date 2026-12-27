@@ -6,11 +6,15 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, time, timedelta
+from statistics import median
 
+from app.personal.context import norm
 from app.personal.insights import ONLINE, _timed, when
 
 DEFAULT = {"from": "08:00", "to": "17:00", "weekend": False}
 GUESS, CHUNK, SMALLEST, TRAVEL, REST = 45, 120, 15, 30, 15       # minutter
+AIR = 0.75                                                       # ting uden frist fylder højst så meget af dagens ledige tid
+_SMALL = {"til", "og", "om", "for", "med", "ved", "den", "det", "der", "min", "mit", "mine", "fra", "timer", "time"}
 _DUR = re.compile(r"(\d+(?:[.,]\d+)?)\s*(min(?:utter)?|timer?|t)\b", re.I)
 
 
@@ -65,60 +69,191 @@ def _gaps(day, events, hours: dict, now: datetime, tz) -> list[list[datetime]]:
     return [g for g in out if (g[1] - g[0]).total_seconds() >= SMALLEST * 60]
 
 
-def plan(tasks: list[dict], events, now: datetime, tz, *, days: int = 1, hours: dict | None = None) -> dict:
-    """→ {blocks: [{id, title, start, end, part, why, guess}], events, unplaced: [{id, title, why}], notes}"""
-    h = {**DEFAULT, **(hours or {})}
-    today = now.astimezone(tz).date()
-    timed = _timed(events, tz)
-    spans, d = [], today
-    for n in range(max(1, min(days, 7))):
-        d = today + timedelta(days=n)
-        if n and d.weekday() >= 5 and not h["weekend"]:
-            continue
-        spans += [[g[0], g[1], 0] for g in _gaps(d, [x for x in timed if x[0].astimezone(tz).date() <= d <= x[1].astimezone(tz).date()], h, now, tz)]
-    last = today + timedelta(days=max(1, min(days, 7)) - 1)
-    todo = []
+def _words(t) -> set[str]:
+    return {w for w in norm(t).split() if len(w) > 2 and not w.isdigit() and w not in _SMALL}
+
+
+def history_of(tasks: list[dict]) -> list[tuple[set[str], int]]:
+    """Hvor lang tid lignende ting har taget: målt tid (brugt) først, ellers det, brugeren selv har skrevet."""
+    out = []
     for t in tasks or []:
-        if not isinstance(t, dict) or t.get("done") or t.get("status") == "done" or not (t.get("title") or t.get("text")):
+        if isinstance(t, dict):
+            n = t.get("brugt") if t.get("done") else t.get("minutter")
+            w = _words(t.get("title") or t.get("text"))
+            if w and isinstance(n, (int, float)) and 5 <= n <= 960:
+                out.append((w, int(n)))
+    return out
+
+
+def estimate(t: dict, history=()) -> tuple[int, str]:
+    """→ (minutter, grundlag). Grundlag: "sat" (brugeren), "lignende" (målt på mindst to lignende) eller "skoen"."""
+    n, guess = minutes_of(t)
+    if not guess:
+        return n, "sat"
+    w = _words(t.get("title") or t.get("text"))
+    near = [m for h, m in history if w and len(w & h) / len(w | h) >= 0.5]
+    return (max(SMALLEST, round(median(near) / 5) * 5), "lignende") if len(near) >= 2 else (n, "skoen")
+
+
+def _title(t: dict) -> str:
+    return str(t.get("title") or t.get("text"))[:160]
+
+
+def _booked(events_timed, now: datetime) -> tuple[dict[str, int], set[str]]:
+    """→ ({titel: minutter, der allerede står i kalenderen fremover}, titler, hvis tid er gået)."""
+    ahead, gone = {}, set()
+    for s, e, x in events_timed:
+        k = norm(x.get("title"))
+        if e > now:
+            ahead[k] = ahead.get(k, 0) + int((e - max(s, now)).total_seconds() // 60)
+        else:
+            gone.add(k)
+    return ahead, gone - set(ahead)
+
+
+def _workdays(today, days: int, h: dict):
+    for n in range(days):
+        d = today + timedelta(days=n)
+        if not n or d.weekday() < 5 or h["weekend"]:
+            yield d
+
+
+def _on(timed, d, tz):
+    return [x for x in timed if x[0].astimezone(tz).date() <= d <= x[1].astimezone(tz).date()]
+
+
+def open_tasks(tasks: list[dict], timed, now: datetime, tz, *, minutes: dict | None = None, skip=()) -> tuple[list[dict], list[dict]]:
+    """De opgaver, der stadig mangler tid. → (opgaver med need, left, basis …, dem, der allerede har plads i kalenderen)"""
+    today, history = now.astimezone(tz).date(), history_of(tasks)
+    ahead, gone = _booked(timed, now)
+    todo, booked = [], []
+    for t in tasks or []:
+        if not isinstance(t, dict) or t.get("done") or t.get("status") == "done" or not (t.get("title") or t.get("text")) or str(t.get("id")) in skip:
             continue
+        need, basis = estimate(t, history)
+        own = (minutes or {}).get(str(t.get("id")))
+        if own:
+            need, basis = own, "sat"
+        k = norm(_title(t))
+        if ahead.get(k):                                      # lagt i kalenderen før: planlæg kun det, der mangler
+            booked.append({"id": str(t.get("id")), "title": _title(t)})
+            need -= ahead[k]
+            if need < SMALLEST:
+                continue
         due = when(t.get("due"), tz)
-        left = (due.astimezone(tz).date() - today).days if due else None
-        if left is None and len(tasks) > 40:                 # lange ønskelister uden frist fylder ikke dagen op
-            continue
-        todo.append(((0 if left is not None and left < 0 else 1 + left if left is not None else 30) + 2 * int(t.get("priority") or 2), left if left is not None else 999, t, due))
-    todo.sort(key=lambda x: (x[0], x[1]))
-    blocks, unplaced, guessed = [], [], 0
-    for _, left, t, due in todo:
-        need, guess = minutes_of(t)
-        guessed += guess
-        why = ("Fristen er overskredet" if left < 0 else "Frist i dag" if left == 0 else "Frist i morgen" if left == 1 else f"Frist om {left} dage") if due else "Ingen frist"
-        part, total = 0, need
+        try:
+            pri = min(3, max(1, int(t.get("priority") or 2)))
+        except (TypeError, ValueError):
+            pri = 2
+        todo.append({"id": str(t.get("id")), "title": _title(t), "need": need, "basis": basis, "due": due.astimezone(tz).date() if due else None, "pri": pri, "missed": k in gone,
+                     "left": (due.astimezone(tz).date() - today).days if due else None})
+    if len(todo) > 40:                                       # lange ønskelister uden frist fylder ikke dagen op
+        todo = [t for t in todo if t["due"]]
+    return todo, booked
+
+
+def reason(t: dict) -> str:
+    left = t["left"]
+    why = "Ingen frist" if left is None else "Fristen er overskredet" if left < 0 else "Frist i dag" if left == 0 else "Frist i morgen" if left == 1 else f"Frist om {left} dage"
+    return why + (". Den blev ikke klaret, da den stod i kalenderen" if t["missed"] else "")
+
+
+def _pick(spans: list[list], want: int, need: int, urgent: bool, last_day) -> list | None:
+    """Det bedste hul: den første dag, der har plads. Små ting i små huller, så de store står frie. Lange ting helst om formiddagen."""
+    fits = [g for g in spans if (g[1] - g[0]).total_seconds() / 60 >= want and (last_day is None or g[0].date() <= last_day)]
+    if not fits:
+        return None
+    day = [g for g in fits if g[0].date() == fits[0][0].date()]
+    if urgent:
+        return day[0]
+    if want <= 30:
+        return min(day, key=lambda g: ((g[1] - g[0]).total_seconds(), g[0]))
+    if need >= 60:
+        return next((g for g in day if g[0].hour < 12), day[0])
+    return day[0]
+
+
+def _place(todo: list[dict], base: list[list], room: dict) -> tuple[list[dict], list[dict]]:
+    spans, used, blocks, unplaced = [list(g) for g in base], {}, [], []
+    for t in todo:
+        need, part = t["need"], 0
         while need > 0:
-            want = min(need, CHUNK)
-            g = next((g for g in spans if (g[1] - g[0]).total_seconds() / 60 >= want), None)
-            if not g and total > CHUNK // 2:                  # en stor opgave må deles i mindre stykker
-                g = next((g for g in spans if (g[1] - g[0]).total_seconds() / 60 >= 30), None)
+            want, late = min(need, CHUNK), False
+            pool = spans if t["due"] else [g for g in spans if used.get(g[0].date(), 0) + want <= AIR * room[g[0].date()]]
+            cut = t["due"] if t["left"] is not None and t["left"] >= 0 else None
+            g = _pick(pool, want, t["need"], t["left"] is not None and t["left"] <= 0, cut)
+            if not g and t["need"] > CHUNK // 2:              # en stor opgave må deles i mindre stykker
+                g = _pick(pool, 30, t["need"], False, cut)
                 want = min(want, int((g[1] - g[0]).total_seconds() // 60)) if g else want
+            if not g and cut:                                 # hellere for sent end glemt, men så bliver det sagt
+                g, late = _pick(pool, want, t["need"], False, None), True
             if not g:
                 break
             part += 1
             end = g[0] + timedelta(minutes=want)
-            blocks.append({"id": str(t.get("id")), "title": str(t.get("title") or t.get("text"))[:160], "start": g[0].isoformat(), "end": end.isoformat(), "part": part, "why": why, "guess": guess})
+            blocks.append({"id": t["id"], "title": t["title"], "start": g[0].isoformat(), "end": end.isoformat(), "part": part, "why": reason(t), "guess": t["basis"] != "sat", "basis": t["basis"], "late": late,
+                           "minutes": t["need"]})
             need -= want
+            used[g[0].date()] = used.get(g[0].date(), 0) + want
             g[2] += want
             g[0] = end
             if g[2] >= 90:                                    # pause efter halvanden times arbejde i træk
                 g[0], g[2] = end + timedelta(minutes=REST), 0
             spans = [x for x in spans if (x[1] - x[0]).total_seconds() >= SMALLEST * 60]
         if need > 0:
-            unplaced.append({"id": str(t.get("id")), "title": str(t.get("title") or t.get("text"))[:160], "minutes": need, "late": left <= (last - today).days, "why": why})
+            unplaced.append({"id": t["id"], "title": t["title"], "minutes": need, "why": reason(t), "left": t["left"]})
+    return blocks, unplaced
+
+
+def plan(tasks: list[dict], events, now: datetime, tz, *, days: int = 1, hours: dict | None = None, minutes: dict | None = None, skip=()) -> dict:
+    """→ {blocks, events, unplaced, booked, …}. minutes = brugerens egne tider {id: minutter}, skip = ting, der ikke skal med."""
+    h, days = {**DEFAULT, **(hours or {})}, max(1, min(days, 7))
+    today, timed = now.astimezone(tz).date(), _timed(events, tz)
+    base = [[g[0], g[1], 0] for d in _workdays(today, days, h) for g in _gaps(d, _on(timed, d, tz), h, now, tz)]
+    room: dict = {}
+    for a, b, _ in base:
+        room[a.date()] = room.get(a.date(), 0) + (b - a).total_seconds() / 60
+    last = today + timedelta(days=days - 1)
+    todo, booked = open_tasks(tasks, timed, now, tz, minutes=minutes, skip=skip)
+    left = lambda t: 999 if t["left"] is None else t["left"]  # noqa: E731
+    # To rækkefølger prøves: efter vigtighed og rent efter frist. Den, der bryder færrest frister, vinder.
+    orders = (sorted(todo, key=lambda t: ((0 if left(t) < 0 else 30 if t["left"] is None else 1 + left(t)) + 2 * t["pri"], left(t))), sorted(todo, key=lambda t: (left(t), t["pri"])))
+    tries = [_place(o, base, room) for o in orders]
+
+    def broken(r) -> int:
+        blocks, un = r
+        return sum(u["minutes"] for u in un if u["left"] is not None and u["left"] <= (last - today).days) + sum(30 for b in blocks if b["late"])
+    blocks, unplaced = min(tries, key=broken)
     blocks.sort(key=lambda b: b["start"])
     parts = {b["id"]: sum(1 for x in blocks if x["id"] == b["id"]) for b in blocks}
     for b in blocks:
         b["parts"] = parts[b["id"]]
+    for u in unplaced:
+        u["late"] = u.pop("left") is not None and next(t["left"] for t in todo if t["id"] == u["id"]) <= (last - today).days
     shown = [{"id": str(x.get("id")), "title": str(x.get("title") or "Aftale")[:160], "start": s.astimezone(tz).isoformat(), "end": e.astimezone(tz).isoformat(), "location": str(x.get("location") or "")[:120]}
              for s, e, x in timed if e > now and today <= s.astimezone(tz).date() <= last]
-    return {"blocks": blocks, "events": shown, "unplaced": unplaced, "guessed": guessed, "hours": h, "days": days}
+    return {"blocks": blocks, "events": shown, "unplaced": unplaced, "booked": booked, "guessed": sum(1 for t in todo if t["basis"] == "skoen"), "hours": h, "days": days}
+
+
+def capacity(tasks: list[dict], events, now: datetime, tz, *, days: int = 14, hours: dict | None = None) -> dict:
+    """Går det op? For hver dag: hvor meget tid er der ledig indtil da, og hvor meget skal være færdigt inden.
+    → {"days": [{date, free, busy, due}], "short": None eller {date, minutes, tasks, guessed}}. Regner uden pauser, så det er det bedste tilfælde."""
+    h, today, timed = {**DEFAULT, **(hours or {})}, now.astimezone(tz).date(), _timed(events, tz)
+    todo = [t for t in open_tasks(tasks, timed, now, tz)[0] if t["due"]]
+    work = set(_workdays(today, days, h))
+    rows, free_sum, need_sum, short = [], 0, 0, None
+    for n in range(days):
+        d = today + timedelta(days=n)
+        free = int(sum((b - a).total_seconds() for a, b in _gaps(d, _on(timed, d, tz), h, now, tz)) // 60) if d in work else 0
+        busy = int(sum((min(e.astimezone(tz), datetime.combine(d, time.max, tz)) - max(s.astimezone(tz), datetime.combine(d, time.min, tz))).total_seconds() for s, e, _ in _on(timed, d, tz)) // 60)
+        due = [t for t in todo if t["due"] == d or (n == 0 and t["due"] < today)]
+        free_sum, need_sum = free_sum + free, need_sum + sum(t["need"] for t in due)
+        rows.append({"date": d.isoformat(), "free": free, "busy": busy, "due": sum(t["need"] for t in due)})
+        if not short and need_sum - free_sum >= 30:
+            before = [t for t in todo if t["due"] <= d]
+            short = {"date": d.isoformat(), "minutes": need_sum - free_sum, "guessed": sum(1 for t in before if t["basis"] != "sat"),
+                     "tasks": [{"id": t["id"], "title": t["title"], "minutes": t["need"]} for t in sorted(before, key=lambda t: -t["need"])]}
+    return {"days": rows, "short": short}
 
 
 def clashes(blocks: list[dict], events, tz) -> list[str]:

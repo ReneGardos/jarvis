@@ -5,9 +5,10 @@ import { anbefalingerHtml, FANER, faerdighedHtml, oekonomiHtml, oekonomiTekst, o
 import { hjemHtml, HJEM_NYT, koebHtml, laegPaa } from "./hjem.js";
 import { save, state } from "./core.js";
 import { snack } from "./widget-ui.js";
+import { friskNu, nuHtml, nuTekst, raadHtml, sigt, tilfoejVent, venterHtml } from "./stab-nu.js";
 
 const P = "/api/personal";
-const S = { fane: "overblik", root: null, go: null, o: null, q: "", node: "", periode: "dag", dage: 1, ret: null };
+const S = { fane: "overblik", root: null, go: null, o: null, q: "", node: "", periode: "dag", dage: 1, ret: null, nu: null, fra: new Set(), tid: 0, min: {}, skip: new Set(), en: false };
 const post = (p, body = {}, timeoutMs = 90000) => api(P + p, { method: "POST", body, timeoutMs });
 const fejl = (e) => (e?.status === 404 && /not found/i.test(e.message || "") ? "Serveren er ikke opdateret til Stabschefen endnu." : e?.message || "Det lykkedes ikke. Prøv igen.");
 /** Åbn siden på en bestemt fane. */
@@ -17,9 +18,16 @@ export const visFane = (f) => { if (FANER.some(([id]) => id === f)) S.fane = f; 
 /** Værktøjerne stab_*. deps.api har get og post (samme som de andre værktøjer). */
 export async function koerStab(a, deps) {
   if (a.tool === "stab_indkoeb") { const l = (state.settings.hjem ||= []), nye = a.tilfoej ? laegPaa(l, String(a.tilfoej)) : []; if (nye.length) save("settings"); const n = l.filter((x) => x.type === "indkoeb" && !x.done).length; return { ok: true, lead: nye.length ? `Skrevet på: ${nye.join(", ")}.` : a.tilfoej ? "Det står der allerede." : "", text: nye.length ? `Skrevet på: ${nye.join(", ")}.` : `Der er ${n} ting på listen.`, html: `<div class="st" data-hjem>${koebHtml(l)}</div>` }; }
+  if (a.tool === "stab_venter") {
+    const l = (state.settings.hjem ||= []), x = a.hvem ? tilfoejVent(l, a) : null; if (x) save("settings"); const n = l.filter((y) => y.type === "venter" && !y.done).length;
+    const text = x ? `Jeg holder øje med ${x.navn} og minder dig om det ${new Date(`${x.dato}T12:00`).toLocaleDateString("da-DK", { day: "numeric", month: "long" })}.` : n ? `Du venter på ${n} ${n === 1 ? "svar" : "svar"}.` : "Du har ikke skrevet, at du venter på nogen.";
+    return { ok: true, lead: text, text, html: `<div class="st" data-hjem="venter">${venterHtml(l)}</div>` };
+  }
   const get = (p) => deps.api.get(P + p), send = (p, b) => deps.api.post(P + p, b);
   switch (a.tool) {
     case "stab_overblik": { const o = await send("/refresh", {}); return { ok: true, lead: overblikTekst(o, a.kun), text: overblikTekst(o, a.kun), html: `<div class="st">${anbefalingerHtml(o.recommendations, { kun: a.kun || "", max: 6 })}${o.missing?.length ? `<p class="st-n">Ikke med lige nu: ${esc(o.missing.join(" og "))}.</p>` : ""}</div>`, openPage: "stab" }; }
+    case "stab_nu": { const v = friskNu(await get(`/now${+a.minutter ? `?minutes=${+a.minutter}` : ""}`), state.tasks); return { ok: true, lead: "", text: nuTekst(v), html: `<div class="st">${nuHtml(v, state.tasks)}</div>`, openPage: "stab" }; }
+    case "stab_raad": { const r = await get(`/finance/afford?amount=${encodeURIComponent(+a.beloeb || 0)}&date=${encodeURIComponent(a.dato || "")}`); return { ok: true, lead: "", text: r.tekst, html: raadHtml(r) }; }
     case "stab_plan": { const p = await get(`/plan?days=${Math.max(1, Math.min(7, +a.dage || 1))}`); return { ok: true, lead: "", text: planTekst(p), html: planHtml(p, { kort: true }), openPage: "stab" }; }
     case "stab_oekonomi": { const o = await get("/finance"); return { ok: true, lead: oekonomiTekst(o), text: oekonomiTekst(o), html: oekonomiHtml(o) }; }
     case "stab_rapport": { const r = await get(`/report?kind=${{ uge: "uge", maaned: "maaned", måned: "maaned" }[a.periode] || "dag"}`); return { ok: true, lead: "", text: r.text, html: rapportHtml(r) }; }
@@ -40,9 +48,9 @@ async function svar(kort, what) {
   const vaek = () => { kort.remove(); if (liste && !liste.querySelector(".st-r")) liste.innerHTML = `<p class="st-tom">Der er ikke mere lige nu.</p>`; else { const n = liste?.querySelector(".st-r"); if (n && !liste.querySelector(".st-r[open]")) n.open = true; } };
   if (what === "accept") {
     kort.querySelector(".st-b").innerHTML = `<p>Sat i gang. Du får besked, når der er noget at se på.</p><div class="st-a"><button class="btn sub sm" type="button" data-stab="aabn" data-go="live">Følg med</button></div>`;
-    kort.classList.add("er-i-gang"); return start(r.job_id);
+    kort.classList.add("er-i-gang"); if (S.en) enAdGangen(); return start(r.job_id);
   }
-  vaek();
+  vaek(); if (S.en) enAdGangen();
   snack(SVAR[what], [["Fortryd", async () => { try { await post(`/recommendations/${id}`, { what: "open" }); if (S.root?.isConnected) return tegn(); if (liste) { liste.querySelector(".st-tom")?.remove(); liste.insertBefore(kort, plads?.parentNode === liste ? plads : null); } } catch (e) { toast(fejl(e)); } }]]);
 }
 /** Ét sted for alle klik. app.js kalder den, så knapperne også virker i samtaler fra i går. */
@@ -52,6 +60,10 @@ export async function klik(b, go) {
   b.disabled = true;
   try {
     if (["accept", "snooze", "done", "reject"].includes(k)) return await svar(kort, k);
+    if (k.startsWith("nu")) return await nuKlik(b, k, go);
+    if (k === "en") { S.en = !S.en; return enAdGangen(); }
+    if (k === "sag") { const ids = b.dataset.ids.split(",").map(Number), r = await post("/case", { ids }); toast("Jarvis skriver ét samlet udkast"); start(r.job_id); const s = b.closest("[data-sag]"); if (S.root?.isConnected) return await tegn(); s?.remove(); return; }
+    if (k === "omlaeg") { const fra = [...b.closest("[data-plan]").querySelectorAll("[data-blok]:not(:checked)")]; if (!fra.length) return toast("Fjern hakket ved det, der skal vente"); fra.forEach((x) => S.skip.add(x.dataset.id)); return await tegn(); }
     if (k === "alt") {
       const r = await post("/prepare", { ids: b.dataset.ids.split(",").map(Number) }); toast(r.jobs.length ? `${r.jobs.length} ting er sat i gang` : "Der var ikke noget at gøre klar");
       (async () => { for (const j of r.jobs) await start(j.job_id); })(); return await tegn();   // én ad gangen: den gratis AI har et loft pr. minut
@@ -78,6 +90,34 @@ export async function klik(b, go) {
   } catch (e) { toast(fejl(e)); } finally { b.disabled = false; }
 }
 
+// ---------------- Lige nu ----------------
+const nuTegn = () => document.querySelectorAll("[data-nu]").forEach((r) => { if (S.nu) r.outerHTML = nuHtml(friskNu(S.nu, state.tasks, S.fra), state.tasks); });
+async function hentNu() {
+  const m = S.tid, v = await api(`${P}/now${m ? `?minutes=${m}` : ""}`, { timeoutMs: 30000 }); if (m !== S.tid) return; S.nu = v;
+  const u = S.root?.querySelector("#stNu"); if (u && !u.firstElementChild) u.innerHTML = nuHtml(friskNu(v, state.tasks, S.fra), state.tasks); else nuTegn();
+}
+/** Start måler tiden. Klaret gemmer, hvor længe det tog, og det bruges næste gang noget lignende skal planlægges. */
+async function nuKlik(b, k, go) {
+  if (k === "nutid") { S.tid = +b.dataset.min; S.fra.clear(); return await hentNu(); }
+  const x = b.closest(".st-best"), id = x.dataset.id, t = state.tasks.find((y) => String(y.id) === id);
+  if (k === "nuandet") { S.fra.add(`${x.dataset.type}:${id}`); if (!S.nu) await hentNu(); return nuTegn(); }
+  if (k === "nuvis") { const r = S.root?.isConnected && S.root.querySelector(`[data-rid="${CSS.escape(id)}"]`); if (!r) { S.fane = "overblik"; return go("stab"); } r.open = true; r.scrollIntoView({ block: "center" }); return r.querySelector("summary").focus({ preventScroll: true }); }
+  if (!t) return toast("Opgaven er ikke hentet til den her enhed endnu. Synkronisér, og prøv igen.");
+  const foer = { ...t };
+  if (k === "nustart") { state.tasks.forEach((y) => { if (y.startet) { delete y.startet; y.updatedAt = Date.now(); } }); t.startet = Date.now(); }
+  if (k === "nustop") delete t.startet;
+  if (k === "nuklar") { const m = t.startet ? Math.round((Date.now() - t.startet) / 60000) : 0; if (m >= 5 && m <= 600) t.brugt = m; delete t.startet; t.done = true; t.doneAt = Date.now(); }
+  t.updatedAt = Date.now(); save("tasks"); if (!S.nu) await hentNu(); nuTegn();
+  if (k === "nuklar") snack(t.brugt ? `Klaret på ${t.brugt} min` : "Klaret", [["Fortryd", () => { Object.keys(t).forEach((y) => delete t[y]); Object.assign(t, foer, { updatedAt: Date.now() }); save("tasks"); nuTegn(); }]]);
+}
+/** Én ad gangen: samme kort, men kun det første vises, og til sidst går det videre til planen. */
+function enAdGangen() {
+  const r = S.root?.querySelector("[data-stab-side]"); if (!r) return; const xs = [...r.querySelectorAll(".st-r[data-rid]:not(.er-i-gang)")];
+  r.classList.toggle("st-en", S.en); r.querySelector(".st-trin")?.remove(); r.querySelectorAll(".st-her").forEach((x) => x.classList.remove("st-her")); if (!S.en) return;
+  const n = xs.length; r.insertAdjacentHTML("afterbegin", `<div class="st-trin"><p role="status">${n ? `${n} ${n === 1 ? "ting" : "ting"} tilbage` : "Du er igennem det hele."}</p><button class="btn sub sm" type="button" data-stab="en">${n ? "Vis alle" : "Luk"}</button>${n ? "" : `<button class="btn sm" type="button" data-f="plan">Læg dagen</button>`}</div>`);
+  if (n) { xs[0].classList.add("st-her"); xs[0].open = true; }
+}
+
 // ---------------- Siden ----------------
 const vent = `<p class="st-tom" role="status">Henter …</p>`;
 async function tegn({ ny = false } = {}) {
@@ -89,17 +129,17 @@ async function tegn({ ny = false } = {}) {
     if (fane === "overblik" || fane === "regler") {
       if (fane === "overblik") {   // vis straks det, der allerede er fundet, og gennemgå så igen
         S.o = await api(`${P}/overview`, { timeoutMs: 20000 }); if (!her()) return;
-        ud.innerHTML = overblikHtml(S.o); naar(true);
+        ud.innerHTML = overblikHtml(S.o, state.settings.hjem || []); if (S.nu) { ud.querySelector("#stNu").innerHTML = "<div data-nu></div>"; nuTegn(); } hentNu().catch(() => {}); if (S.en) enAdGangen(); naar(true);
         const o = await post(`/refresh${ny ? "?force=true" : ""}`); if (!her()) return;
-        const i_gang = ud.querySelector("textarea[data-note]:focus") || [...ud.querySelectorAll("textarea[data-note]")].some((t) => t.value);   // skriv ikke hen over en besked, der er ved at blive skrevet
-        S.o = o; if (!i_gang) ud.innerHTML = overblikHtml(o); return naar(false);
+        const i_gang = ud.querySelector("textarea[data-note]:focus, [data-hjem] input:focus, #stMaal input:focus") || [...ud.querySelectorAll("textarea[data-note]")].some((t) => t.value);   // skriv ikke hen over en besked, der er ved at blive skrevet
+        S.o = o; if (!i_gang) { const aabne = new Set([...ud.querySelectorAll(".st-r[open]")].map((x) => x.dataset.rid)); ud.innerHTML = overblikHtml(o, state.settings.hjem || []); if (aabne.size) ud.querySelectorAll(".st-r[data-rid]").forEach((x) => { x.open = aabne.has(x.dataset.rid); }); if (S.nu) { ud.querySelector("#stNu").innerHTML = "<div data-nu></div>"; nuTegn(); } if (S.en) enAdGangen(); } return naar(false);
       }
       S.o = await api(`${P}/overview`, { timeoutMs: 20000 }); if (her()) ud.innerHTML = reglerHtml(S.o);
     } else if (fane === "opslag") {
       if (!ud.querySelector("#stSoeg")) ud.innerHTML = `<form id="stSoeg" class="st-soeg"><input type="search" name="q" aria-label="Hvem eller hvad" placeholder="Et navn, et firma eller en sag" value="${esc(S.q)}"/><button class="btn sm" type="submit">Slå op</button></form><div id="stSvar"><p class="st-tom">Se alt, der hænger sammen: mails, aftaler, tilbud, fakturaer og opgaver, med kilde på hver ting.</p></div>`;
       if (S.q || S.node) { const u = ud.querySelector("#stSvar"); u.innerHTML = vent; const c = await api(`${P}/context?q=${encodeURIComponent(S.q)}&node=${encodeURIComponent(S.node)}`); S.node = ""; if (her()) u.innerHTML = opslagHtml(c); }
     } else if (fane === "hjem") ud.innerHTML = `<div class="st" data-hjem="alt">${hjemHtml(state.settings.hjem || [])}</div>`;
-    else if (fane === "plan") { ud.innerHTML = `<div class="segment sm" role="group" aria-label="Hvor langt frem">${[[1, "I dag"], [7, "Ugen"]].map(([n, t]) => `<button type="button" data-dage="${n}" class="${S.dage === n ? "on" : ""}" aria-pressed="${S.dage === n}">${t}</button>`).join("")}</div><div>${vent}</div>`; const n = S.dage, x = await api(`${P}/plan?days=${n}`); if (her() && n === S.dage) ud.lastElementChild.innerHTML = planHtml(x); }
+    else if (fane === "plan") { ud.innerHTML = `<div class="segment sm" role="group" aria-label="Hvor langt frem">${[[1, "I dag"], [7, "Ugen"]].map(([n, t]) => `<button type="button" data-dage="${n}" class="${S.dage === n ? "on" : ""}" aria-pressed="${S.dage === n}">${t}</button>`).join("")}</div><div>${vent}</div>`; const n = S.dage, x = await post("/plan", { days: n, minutes: S.min, skip: [...S.skip] }); if (her() && n === S.dage) ud.lastElementChild.innerHTML = (S.skip.size ? `<p class="st-n">${S.skip.size} ting er valgt fra. <button type="button" class="st-link" data-alle>Tag dem med igen</button></p>` : "") + planHtml(x); }
     else if (fane === "oekonomi") { const o = await api(`${P}/finance`); if (her()) ud.innerHTML = oekonomiHtml(o); }
     else if (fane === "rapport") {
       ud.innerHTML = `<div class="segment sm" id="stP" role="group" aria-label="Periode">${[["dag", "I dag"], ["uge", "Ugen"], ["maaned", "Måneden"]].map(([k, n]) => `<button type="button" data-p="${k}" class="${S.periode === k ? "on" : ""}" aria-pressed="${S.periode === k}">${n}</button>`).join("")}</div><div>${vent}</div>`;
@@ -129,9 +169,10 @@ export function renderStab(mount, { go }) {
   const side = mount.querySelector(".st-side");
   mount.querySelector("#stNy").onclick = () => { S.fane = "overblik"; tegn({ ny: true }); };
   side.addEventListener("click", (e) => {
-    const f = e.target.closest("[data-f]"); if (f && f.closest("#stF")) { S.fane = f.dataset.f; S.ret = null; f.scrollIntoView({ inline: "center", block: "nearest" }); return tegn(); }
+    const f = e.target.closest("button[data-f]"); if (f) { S.fane = f.dataset.f; S.en = false; S.ret = null; f.scrollIntoView({ inline: "center", block: "nearest" }); return tegn(); }
     const p = e.target.closest("[data-p]"); if (p) { S.periode = p.dataset.p; return tegn(); }
     const dg = e.target.closest("[data-dage]"); if (dg) { S.dage = +dg.dataset.dage; return tegn(); }
+    if (e.target.closest("[data-alle]")) { S.skip.clear(); return tegn(); }
     if (e.target.closest("[data-igen]")) return tegn(); if (e.target.closest("[data-fortryd]")) { S.ret = null; tegn(); }
   });
   side.addEventListener("submit", async (e) => {
@@ -142,6 +183,8 @@ export function renderStab(mount, { go }) {
     try {
       if (F.id === "stLaer") { const t = F.querySelector("textarea").value.trim(); if (t.length < 8) return toast("Beskriv det med en hel sætning"); const u = side.querySelector("#stUdkast"); u.innerHTML = `<p class="st-tom" role="status">Laver et udkast …</p>`; try { u.innerHTML = udkastHtml(await post("/skills/draft", { text: t })); } catch (x) { u.innerHTML = `<p class="st-tom">${esc(fejl(x))}</p>`; } }
       if (F.id === "stMaal") { const g = F.maal.value.trim(); if (g.length < 5) return toast("Skriv målet som en hel sætning"); const j = await api("/api/plans", { method: "POST", body: { goal: g }, timeoutMs: 280000 }); F.reset(); toast("Jarvis er i gang. Følg trinene her på siden."); const id = j.job?.id || j.id; if (id) api(`/api/jobs/${id}/advance`, { method: "POST", body: {}, timeoutMs: 280000 }).catch(() => {}); await tegn(); }
+      if (F.id === "stSaldo") { await api(`${P}/settings`, { method: "PUT", body: { balance: +F.saldo.value } }); toast("Saldoen er gemt"); await tegn(); }
+      if (F.id === "stRaad") side.querySelector("#stRaadSvar").innerHTML = raadHtml(await api(`${P}/finance/afford?amount=${+F.beloeb.value}&date=${F.dato.value}`, { timeoutMs: 40000 }));
       if (F.id === "stBud") { await api(`${P}/settings`, { method: "PUT", body: { budget: Object.fromEntries([...new FormData(F)].filter(([, v]) => +v > 0).map(([k, v]) => [k, +v])) } }); toast("Budgettet er gemt"); await tegn(); }
       if (F.id === "stRet") { const d = S.ret.definition, vt = [...F.querySelectorAll("[name=vt]:checked")].map((x) => x.value);
         await api(`${P}/skills/${S.ret.id}`, { method: "PUT", body: { navn: F.navn.value, beskrivelse: F.beskrivelse.value, definition: { ...d, trin: F.trin.value.split("\n").map((x) => x.trim()).filter(Boolean), vaerktoejer: vt, kontrol: d.kontrol.filter((k) => k.type !== "vaerktoej" || vt.includes(k.vaerdi)) } } });
@@ -151,6 +194,7 @@ export function renderStab(mount, { go }) {
   side.addEventListener("change", async (e) => {
     const t = e.target;
     try {
+      if (t.matches("select[data-min]")) { S.min[t.dataset.id] = +t.value; const o = state.tasks.find((x) => String(x.id) === t.dataset.id); if (o) { o.minutter = +t.value; o.updatedAt = Date.now(); save("tasks"); } return await tegn(); }
       if (t.name === "stLv") { await api(`${P}/settings`, { method: "PUT", body: { level: +t.value } }); return toast("Gemt"); }
       if (["stDagFra", "stDagTil", "stWe"].includes(t.id)) { const v = (i) => side.querySelector(i); if (!v("#stDagFra").value || !v("#stDagTil").value) return; await api(`${P}/settings`, { method: "PUT", body: { hours: { from: v("#stDagFra").value, to: v("#stDagTil").value, weekend: v("#stWe").checked } } }); return toast("Gemt"); }
       if (["stQ", "stFra", "stTil"].includes(t.id)) { const v = (i) => side.querySelector(i); if (!v("#stFra").value || !v("#stTil").value) return; await api(`${P}/settings`, { method: "PUT", body: { quiet: { on: v("#stQ").checked, from: v("#stFra").value, to: v("#stTil").value } } }); return toast("Gemt"); }
@@ -161,8 +205,11 @@ export function renderStab(mount, { go }) {
 }
 
 // ---------------- Hjem (indkøb, faste pligter, rejser). Virker også uden server, og på kortet i chatten ----------------
-const hjemTegn = (root) => { root.innerHTML = root.dataset.hjem === "alt" ? hjemHtml(state.settings.hjem || []) : koebHtml(state.settings.hjem || []); };
+const hjemTegn = (root) => { root.innerHTML = root.dataset.hjem === "venter" ? venterHtml(state.settings.hjem || []) : root.dataset.hjem === "alt" ? hjemHtml(state.settings.hjem || []) : koebHtml(state.settings.hjem || []); };
 if (typeof document !== "undefined") {
+  const paa = (e) => { const f = e.target.closest?.("[data-kurve]"); if (f) { const r = f.querySelector("svg").getBoundingClientRect(); sigt(f, (e.clientX - r.left) / r.width); } };
+  document.addEventListener("pointermove", paa, { passive: true }); document.addEventListener("pointerdown", paa, { passive: true });
+  document.addEventListener("keydown", (e) => { const f = e.target.closest?.("[data-kurve]"), d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (f && d) { e.preventDefault(); const n = JSON.parse(f.dataset.kurve).length - 1; sigt(f, (+(f.dataset.n || 0) + d) / n); } });
   document.addEventListener("submit", (e) => {
     const root = e.target.closest?.("[data-hjem]"); if (!root) return; e.preventDefault();
     const l = (state.settings.hjem ||= []), ok = HJEM_NYT[e.target.dataset.nyt]?.(l, new FormData(e.target)); if (ok === false) return toast("Udfyld felterne først");
@@ -174,10 +221,11 @@ if (typeof document !== "undefined") {
     if (k === "ryd") state.settings.hjem = l.filter((y) => !(y.type === "indkoeb" && y.done));
     else if (!x) return hjemTegn(root);
     else if (k === "hak") { x.done = !x.done; x.updatedAt = Date.now(); }
+    else if (k === "svaret") { x.done = true; x.updatedAt = Date.now(); }
     else if (k === "gjort") { x.sidst = new Date().toLocaleDateString("sv-SE"); x.updatedAt = Date.now(); }
     else if (k === "pak") { const p = x.liste[+b.dataset.n]; if (p) p.done = !p.done; x.updatedAt = Date.now(); }
     else if (k === "slet") l.splice(i, 1);
     save("settings"); hjemTegn(root);
-    if (["slet", "ryd", "gjort"].includes(k)) snack(k === "gjort" ? "Klaret" : "Fjernet", [["Fortryd", () => { state.settings.hjem = JSON.parse(foer); save("settings"); if (root.isConnected) hjemTegn(root); }]]);
+    if (["slet", "ryd", "gjort", "svaret"].includes(k)) snack(k === "gjort" || k === "svaret" ? "Klaret" : "Fjernet", [["Fortryd", () => { state.settings.hjem = JSON.parse(foer); save("settings"); if (root.isConnected) hjemTegn(root); }]]);
   });
 }

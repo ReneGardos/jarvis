@@ -25,9 +25,13 @@ Kun `service.py` bruger database og net. Resten er rene funktioner, som kan prø
 | `POST /context/unlink` | `{link, undo}`: de to hører ikke sammen |
 | `GET /finance`, `GET /report?kind=dag\|uge\|maaned` | Økonomi og rapporter |
 | `GET /plan?days=1-7` | Forslag til dagen eller ugen og en tidslinje. Gemmer ikke noget |
+| `POST /plan` | Samme, med `{days, minutes: {id: min}, skip: [id]}` |
+| `GET /now?minutes=` | Bedste næste skridt, dagens overskrift og kapacitet for ugen |
+| `POST /case` | `{ids, note}`: en sag løses af én opgave med ét samlet udkast |
+| `GET /finance/afford?amount=&date=` | Er der plads til et køb? Regnestykke på kendte tal |
 | `POST /plan/commit` | Læg valgte blokke i kalenderen. Læser kalenderen igen først |
 | `POST /prepare` | `{ids}`: gør op til otte anbefalinger klar med ét ja |
-| `PUT /settings` | `{level: 0, 1 eller 2, quiet, hours: {from, to, weekend}, budget, learn_reset}` |
+| `PUT /settings` | `{level: 0, 1 eller 2, quiet, hours: {from, to, weekend}, budget, balance, learn_reset}` |
 | `GET, POST /skills`, `POST /skills/draft`, `GET, PUT, PATCH, DELETE /skills/{id}`, `POST /skills/{id}/run` | Færdigheder |
 
 ## Tabeller (migration 0028)

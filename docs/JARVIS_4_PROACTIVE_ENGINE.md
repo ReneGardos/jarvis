@@ -21,13 +21,23 @@ Hver anbefaling har fund, grund, forslag, gevinst, kilder, og om noget kræver e
 
 En sag har en fast nøgle og et aftryk af situationen. Uændret aftryk betyder ingen ny besked, også efter "nej tak". Ændrer sagen sig, kommer den igen. En kilde, der ikke svarer, lukker aldrig en sag, og den nævnes ved navn.
 
+## Kapacitet, saldo og det, man venter på
+
+- `uge_presset`: arbejdet med frist holdes op mod den ledige tid dag for dag i to uger (`planner.capacity`). Der regnes uden pauser, så advarslen er forsigtig.
+- `saldo_lav`: kun ud fra en saldo, brugeren selv har skrevet for højst 14 dage siden. Bankens saldo hentes ikke i baggrunden, fordi bankerne tillader få opslag.
+- `venter_svar`: brugeren har skrevet, at han venter på nogen. Kommer der en mail fra et navn, der passer, siges det (sluttet). Ellers foreslås en opfølgning på dagen.
+
+## Lige nu og sager
+
+`focus.py` vælger én ting ud fra frist, vigtighed, om nogen venter, penge og tiden til næste aftale. Uden for arbejdstiden vises kun det, der ikke kan vente. `cases.py` samler fund om samme kunde, lead eller ansøgning, men kun over sikre forbindelser. Et navn i en tekst er et gæt og samler ikke.
+
 ## Den lærer af svarene (`learning.py`)
 
 Tre gange nej tak til samme slags, og mindst tre gange så mange nej som ja, flytter den ned. Seks nej uden et eneste ja skjuler den. Det, der haster, bliver aldrig skjult, og det gør pligter med penge eller frister heller ikke. Kun rækkefølgen kan læres, aldrig rettigheder. "Glem mine svar" under Regler begynder forfra.
 
 ## Planlæggeren (`planner.py`)
 
-Mest presserende opgave først, i det første hul, der er stort nok. Aftaler flyttes aldrig. Der holdes tid til transport, frokost og pause efter halvanden time. Opgaver over to timer kan deles. Mangler varigheden, bruges 45 minutter, og det bliver sagt. Skriv fx "30 min" i titlen. Det, der ikke er plads til, vises. Før noget skrives i kalenderen, læses den igen, og passer planen ikke længere, skrives der ikke noget.
+Mest presserende opgave først, i det første hul, der er stort nok. Aftaler flyttes aldrig. Der holdes tid til transport, frokost og pause efter halvanden time. Opgaver over to timer kan deles. Har mindst to lignende opgaver en målt eller valgt tid, bruges den. Ellers bruges 45 minutter, og det bliver sagt. Skriv fx "30 min" i titlen. Det, der ikke er plads til, vises, og kan en frist ikke nås, står det på opgaven. Det, der allerede står i kalenderen, planlægges ikke igen. Ting uden frist fylder højst tre fjerdedele af dagens ledige tid. Før noget skrives i kalenderen, læses den igen, og passer planen ikke længere, skrives der ikke noget.
 
 ## Beskeder
 

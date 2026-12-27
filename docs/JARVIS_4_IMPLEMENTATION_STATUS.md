@@ -21,14 +21,14 @@ Grundlag: "JARVIS 4.0 – Ultimate Personal Assistant" (25 afsnit). Koden er gen
 | 4 Kontekst og graf | Minder, men intet, der forbandt mail, kunde, tilbud og opgave | `personal/context.py`: beregnes ved opslag, kilde og sikkerhed på hver forbindelse, brugeren kan skille ad |
 | 5 Stabschef | "Jarvis-agent" uden overblik | Agenten `assistant` er stabschefen med fire nye læseværktøjer |
 | 6.1 Sekretær | Indbakke, kladder | Ubesvarede mails. **Sortering af mails ligger i PR #513** |
-| 6.2 Kalender | Samlet kalender, ledige tider | Konflikter, mødeforberedelse og en planlægger, der lægger opgaver i hullerne (`planner.py`) |
-| 6.3 Økonomi | Regninger, bankforbindelse (Enable Banking) | Faste betalinger, dubletter, prisstigninger, forventede regninger, prognose, saldo efter regninger, usædvanlige udgifter, kategorier og budget (`budget.py`) |
+| 6.2 Kalender | Samlet kalender, ledige tider | Konflikter, mødeforberedelse og en planlægger, der lægger opgaver i hullerne og advarer, når to uger ikke går op (`planner.py`) |
+| 6.3 Økonomi | Regninger, bankforbindelse (Enable Banking) | Faste betalinger, dubletter, prisstigninger, forventede regninger, prognose, saldo efter regninger, usædvanlige udgifter, kategorier og budget (`budget.py`), saldo 60 dage frem og "har jeg råd" (`finance.cashflow`, `afford`) |
 | 6.4 Karriere | Findes: `ansog-run.js`, siden Jobsøgning | Ansøgninger, der venter, bliver til anbefalinger |
 | 6.5 Forretning | Findes: Firma, SUCCESS MARKETING, forretningsmotoren | Rykkere, opfølgning på tilbud, kunder, der er blevet stille |
 | 6.6 Hjem | Opgaver, Home Assistant via Mac'en | Indkøbsliste, faste pligter, rejser med pakkeliste (`lite/hjem.js`) |
 | 6.7 Dokumenter | Findes | Frister fra dokumenter, også beregnet ud fra opsigelsesvarsel (`deadlines.py`) |
 | 6.8 Research | Findes: Intelligence Engine | Uændret |
-| 7 Proaktiv | Faste påmindelser, agent-signaler | Anbefalinger, der gemmes, begrundes, kan afvises, ikke gentages og lærer af svarene (`learning.py`) |
+| 7 Proaktiv | Faste påmindelser, agent-signaler | Anbefalinger, der gemmes, begrundes, kan afvises, ikke gentages og lærer af svarene (`learning.py`), samles til sager (`cases.py`) og giver ét næste skridt (`focus.py`) |
 | 8 Udførelse | Findes: `orchestration/` | Bruges uændret. Nye grænser pr. opgave: `tools` i loggen. Et større mål startes fra siden, og flere forberedelser med ét ja |
 | 9 Færdigheder | Kun hukommelse om tidligere løsninger | `personal/skills.py`: versioner, prøve, kontrol, hændelser, statistik |
 | 11 Dashboard | "Din dag" på forsiden | Siden **Stabschef**, kort i chatten, tidslinje, og de vigtigste anbefalinger i Din dag |

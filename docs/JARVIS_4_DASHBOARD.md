@@ -4,10 +4,10 @@
 
 | Fane | Indhold |
 |---|---|
-| Overblik | Et felt til større mål, "gør det klar på én gang", anbefalinger, vigtigst først og den første foldet ud. Hvad Jarvis arbejder på, og hvad der er klaret |
+| Overblik | Lige nu (ét skridt, start og klaret med målt tid, ugens kapacitet), samlede sager, én ad gangen, det du venter på, et felt til større mål, "gør det klar på én gang", anbefalinger, vigtigst først og den første foldet ud. Hvad Jarvis arbejder på, og hvad der er klaret |
 | Plan | Dagen eller ugen, vælg fra, læg i kalenderen, og en tidslinje for to uger |
 | Slå op | Alt, der hænger sammen med et navn |
-| Økonomi | Saldo, forfaldne, kommende og faste betalinger, prognose, forbrug og budget, firma |
+| Økonomi | Saldo, forfaldne, kommende og faste betalinger, prognose, saldoen 60 dage frem, "har jeg råd", forbrug og budget, firma |
 | Hjem | Indkøb, faste pligter, rejser. Virker også uden login |
 | Rapport | I dag, ugen, måneden |
 | Færdigheder | Lær, prøv, slå til, ret |

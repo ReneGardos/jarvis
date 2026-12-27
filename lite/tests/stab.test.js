@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { anbefalingerHtml, anbefalingHtml, faerdighedHtml, oekonomiHtml, oekonomiTekst, opslagHtml, overblikHtml, overblikTekst, rapportHtml, reglerHtml, udkastHtml, vilStab as v } from "../stab.js";
+import { anbefalingerHtml, anbefalingHtml, faerdighedHtml, oekonomiHtml, oekonomiTekst, opslagHtml, overblikHtml, overblikTekst, rapportHtml, reglerHtml, udkastHtml, vilStab as v, vilStab } from "../stab.js";
 import { ACTIONS, controlHelpFor, describe, groupOfTool, isAuto, parseControl } from "../chat-actions.js";
 import { vilForretning } from "../biz-vil.js";
 import { parse } from "../commands.js";
@@ -82,7 +82,7 @@ test("chatværktøjerne kalder serveren og giver et kort med tekst til oplæsnin
 
 test("siden ligger i menuen og i offline-listen, og knapperne virker i gamle samtaler", () => {
   const f = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
-  assert.match(f("index.html"), /data-tool="stab"/); assert.match(f("index.html"), /stab\.css/); assert.match(f("sw.js"), /"stab\.js", "stab-ui\.js", "stab\.css"/); assert.match(f("app.js"), /closest\?\.\("\[data-stab\]"\)/);
+  assert.match(f("index.html"), /data-tool="stab"/); assert.match(f("index.html"), /stab\.css/); assert.match(f("sw.js"), /"stab\.js", "stab-nu\.js", "stab-ui\.js", "stab\.css"/); assert.match(f("app.js"), /closest\?\.\("\[data-stab\]"\)/);
 });
 
 test("planen viser opgaver, der kan vælges fra, mellem aftaler, der står fast", () => {
@@ -105,4 +105,35 @@ test("hjem: indkøb uden gentagelser, faste pligter og rejser", async () => {
 test("forsiden får det vigtigste fra Stabschefen, men ikke det, den viser i forvejen", () => {
   const r = (id, kind, priority) => ({ id, kind, priority, title: `T${id}`, advice: "Gør noget" }), d = buildDay({ settings: {}, business: {} }, new Date("2026-12-27T10:00"), { raad: [r(1, "aftale_konflikt", "urgent"), r(2, "regning_forfalden", "urgent"), r(3, "dokument_frist", "important"), r(4, "mail_ubesvaret", "low")] });
   assert.deepEqual(d.nu.map((x) => x.title), ["T1", "T3"]); assert.equal(d.nu[0].act.go, "stab");
+});
+
+test("lige nu, råd og venter forstås uden AI, og almindelige spørgsmål går fri", async () => {
+  const N = await import("../stab-nu.js"), nu = new Date("2026-12-27T10:00");   // søndag
+  for (const [t, tool] of [["Hvad skal jeg gøre nu?", "stab_nu"], ["Jarvis, hvad er det vigtigste lige nu?", "stab_nu"], ["Jeg har en halv time", "stab_nu"], ["jeg er bagud", "stab_plan"], ["Hvem venter jeg på?", "stab_venter"]]) assert.equal(vilStab(t)?.tool, tool, t);
+  assert.equal(vilStab("Jeg har 20 minutter, hvad kan jeg nå?").minutter, 20); assert.equal(vilStab("jeg har 2 timer").minutter, 120);
+  assert.deepEqual(vilStab("Har jeg råd til en cykel til 5.499,50 kr?"), { tool: "stab_raad", beloeb: 5499.5, dato: "" }); assert.equal(vilStab("har jeg råd til 12.000 kr den 5/1").dato.slice(5), "01-05");
+  const v = vilStab("Jeg venter på svar fra Anna Holm om prisen på vinduer inden fredag"); assert.deepEqual([v.tool, v.hvem, v.om], ["stab_venter", "Anna Holm", "prisen på vinduer"]); assert.match(v.dato, /^\d{4}-\d\d-\d\d$/);
+  assert.equal(vilStab("jeg venter på svar fra SKAT").hvem, "SKAT");
+  for (const t of ["har jeg råd til 2 børn", "har jeg råd til at købe hus", "jeg har 3 timer til Berlin", "jeg har 5 æbler", "hvad er det vigtigste i en kontrakt", "jeg venter på bussen", "hvad skal jeg gøre nu hvor min bil er gået i stykker"]) assert.equal(vilStab(t), null, t);
+  assert.equal(N.tolkDato("fredag", nu), "2027-01-01"); assert.equal(N.tolkDato("søndag", nu), "2027-01-03"); assert.equal(N.tolkDato("5/1", nu), "2027-01-05"); assert.equal(N.tolkDato("om 2 uger", nu), "2027-01-10"); assert.equal(N.tolkDato("31/2", nu), ""); assert.equal(N.tolkDato("snart", nu), "");
+});
+
+test("lige nu viser ét skridt, springer det klarede over og siger, hvad tiden bygger på", async () => {
+  const N = await import("../stab-nu.js"), x = "<b onclick=x>";
+  const v = { headline: "2 aftaler.", window: 45, until: { title: x, start: "2026-12-28T11:00:00+01:00", travel: true }, calm: false, text: "A.", best: { type: "opgave", id: "a", title: x, minutes: 90, basis: "lignende", why: ["Frist i dag"] }, others: [{ type: "anbefaling", id: 4, title: "Holm", minutes: 2, basis: "skoen", why: [] }],
+    load: [{ date: "2026-12-28", free: 60, busy: 0, due: 90 }], short: { date: "2026-12-28", minutes: 30 } };
+  let h = N.nuHtml(v, [{ id: "a" }]); assert.ok(!h.includes(x) && h.includes("1 t 30 min, som lignende opgaver plejer") && h.includes("du skal af sted til") && h.includes("nustart") && h.includes("30 min for lidt") && h.includes("1 t 30 min med frist, 1 t ledig"));
+  assert.ok(N.nuHtml(v, [{ id: "a", startet: Date.now() }]).includes("nustop"));
+  const f = N.friskNu(v, [{ id: "a", done: true }]); assert.equal(f.best.id, 4); assert.ok(N.nuHtml(f).includes("nuvis"));
+  h = N.nuHtml(N.friskNu(v, [{ id: "a", done: true }], new Set(["anbefaling:4"]))); assert.ok(h.includes("Der er ikke mere lige nu"));
+  assert.ok(N.nuHtml(N.friskNu({ ...v, best: null, others: [], calm: true, text: "Det kan vente." })).includes("Det kan vente.")); assert.match(N.nuTekst(v), /Frist i dag\.$/);
+});
+
+test("sager, saldokurve og det, du venter på", async () => {
+  const N = await import("../stab-nu.js"), r = (id) => ({ id, title: `T${id}`, priority: "low", action: { type: "job" } }), o = { recommendations: [r(1), r(2), r(3)], cases: [{ id: "kunde:k", label: "<i>Holm", ids: [1, 3] }, { id: "kunde:x", label: "X", ids: [2, 9] }], missing: [] };
+  const d = N.delOp(o); assert.deepEqual([d.sager.length, d.loese.map((x) => x.id)], [1, [2]]); const h = overblikHtml(o, []); assert.equal((h.match(/data-rid=/g) || []).length, 3); assert.ok(h.includes('data-ids="1,3"') && !h.includes("<i>Holm"));
+  const dage = [...Array(61)].map((_, n) => ({ dato: new Date(Date.UTC(2026, 11, 27 + n)).toISOString().slice(0, 10), saldo: n < 10 ? 5000 : -300 })), flow = { dage, lavest: { dato: dage[10].dato, saldo: -300 }, poster: [{ dato: dage[10].dato, hvem: "SKAT", beloeb: -5300, slags: "regning" }], usikkert: ["Jeg kender ingen fast indkomst."], kilde: "dig", fra: "2026-12-27", dagligt: null };
+  const s = N.saldoHtml({ flow }); assert.ok(s.includes("mangle 300") && s.includes("−5.300") && s.includes("ingen fast indkomst") && !/NaN|undefined/.test(s)); assert.ok(N.saldoHtml({ flow: null }).includes("stSaldo"));
+  const l = []; assert.equal(N.tilfoejVent(l, { hvem: " " }), null); const x = N.tilfoejVent(l, { hvem: "anna", om: "pris" }, new Date("2026-12-27T10:00")); assert.deepEqual([x.navn, x.dato], ["Anna", "2027-01-01"]);
+  assert.ok(N.venterHtml(l, new Date("2027-01-02T10:00")).includes("Tid til at følge op")); state.settings.hjem = []; const k = await koerStab({ tool: "stab_venter", hvem: "Holm", dato: "2027-01-08" }, {}); assert.ok(k.ok && /8\. januar/.test(k.text) && k.html.includes("Holm")); assert.match((await koerStab({ tool: "stab_venter" }, {})).text, /1 svar/);
 });

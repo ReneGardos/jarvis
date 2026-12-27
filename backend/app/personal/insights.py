@@ -310,10 +310,65 @@ def home(docs: dict, today: date) -> list[dict]:
     return out
 
 
-def all_insights(docs: dict, *, mails=(), events=(), me=(), jobs=(), approvals=(), deadlines=(), graph: C.Graph, now: datetime, timezone_name: str = "Europe/Copenhagen", frist: int = 8) -> list[dict]:
+def waiting(docs: dict, mails, now: datetime, tz) -> list[dict]:
+    """Det, brugeren venter på fra andre. Har de skrevet, siges det. Ellers foreslås en opfølgning, når dagen er der."""
+    out, today = [], now.astimezone(tz).date()
+    for x in docs.get("hjem") or []:
+        if not isinstance(x, dict) or x.get("type") != "venter" or x.get("done") or not x.get("navn"):
+            continue
+        navn, om, since = str(x["navn"])[:80], str(x.get("om") or "").strip()[:160], F.num(x.get("createdAt")) / 1000
+        key = C.norm(navn)
+        came = next((m for m in mails or () if len(key) >= 3 and re.search(rf"(?<!\w){re.escape(key)}(?!\w)", C.norm(f"{m.get('from_name') or ''} {m.get('from') or ''}"))
+                     and (d := when(m.get("date"), tz)) and d.timestamp() > since), None)
+        sag = f"{navn}, {om}" if om else navn
+        if came:
+            out.append(rec("venter_svar", f"kom:{x.get('id')}", f"{navn} har skrevet", area=DUTY, nature=INFERRED, priority=IMPORTANT, source="mail", untrusted=True, found=f"Du venter på {sag}. Der er kommet en mail: “{str(came.get('subject') or 'Uden emne')[:120]}”.",
+                           why="Det kan være svaret.", advice="Læs den, og sæt hak ved det, du ventede på.", benefit="Sagen kan komme videre.", evidence=[ev(f"Mail fra {came.get('from')}", f"Mail ({came.get('account') or 'indbakke'})", f"mail:{came.get('source')}|{came.get('uid')}", C.EXTERNAL)],
+                           action=go("indbakke", "Læs mailen"), stamp=str(came.get("uid"))))
+        elif (d := F.day(x.get("dato"))) and d <= today:
+            out.append(rec("venter_svar", str(x.get("id")), f"Du venter stadig på {navn}", area=RISK, priority=IMPORTANT if (today - d).days < 14 else LOW, source="app", approval=True, found=(f"Det handler om: {om}. " if om else "") + f"Du ville følge op {dk(d)}.",
+                           why="Uden en opfølgning går sagen let i stå.", advice="Jeg skriver en kort, venlig opfølgning som udkast.", benefit="Du får et svar, eller ved, at du skal videre.", evidence=[ev(sag, "Du venter på", f"hjem:{x.get('id')}", C.USER)],
+                           action={**ask_agent(f"Jeg venter på svar fra {navn}" + (f" om {om}" if om else "") + ". Find den seneste mail med mail_inbox eller context_lookup, og skriv en kort, venlig opfølgning som udkast med mail_draft. Findes adressen ikke, så vis teksten. Send ikke noget."), "label": "Skriv en opfølgning"},
+                           stamp=str(x.get("dato"))))
+    return out[:8]
+
+
+def pressure(docs: dict, events, now: datetime, tz, hours: dict | None = None) -> list[dict]:
+    """Går de næste to uger op? Siges, mens der stadig er tid til at flytte noget."""
+    from app.personal import planner as PL
+    cap = PL.capacity(docs.get("tasks") or [], events, now, tz, hours=hours)
+    s = cap["short"]
+    if not s:
+        return []
+    d, today = date.fromisoformat(s["date"]), now.astimezone(tz).date()
+    n = round(s["minutes"] / 60 * 2) / 2
+    timer = f"{n:g}".replace(".", ",") + (" time" if n == 1 else " timer") if n >= 1 else f"{s['minutes']} minutter"
+    dag = "i dag" if d == today else "i morgen" if (d - today).days == 1 else dk(d)
+    return [rec("uge_presset", "alle", f"Du mangler {timer} {'' if d == today else 'inden '}{dag}".replace("  ", " "), area=RISK, nature=PREDICTION, priority=URGENT if (d - today).days <= 1 else IMPORTANT, source="kalender",
+                found=f"Det, der har frist senest {dag}, tager længere tid, end der er ledig i kalenderen." + (f" {plural(s['guessed'], 'varighed er', 'varigheder er')} et skøn." if s["guessed"] else ""),
+                why="Noget når ikke at blive færdigt, medmindre du flytter eller dropper det.", advice="Se planen, og vælg, hvad der skal vente. De længste opgaver står øverst.", benefit="Du bestemmer selv, hvad der må vente.",
+                evidence=[ev(f"{t['title']}: {t['minutes']} min.", "Opgaver", f"opgave:{t['id']}", C.USER) for t in s["tasks"][:8]], action=go("stab", "Se planen"), stamp=f"{s['date']}|{n:g}|{(d - today).days <= 1}")]
+
+
+def low_balance(docs: dict, balance: dict | None, today: date) -> list[dict]:
+    """Ud fra den saldo, brugeren selv har skrevet. Er den over to uger gammel, siges der ikke noget."""
+    at = F.day((balance or {}).get("at"))
+    if not at or (today - at).days > 14:
+        return []
+    flow = F.cashflow(docs.get("bills") or [], today, F.num(balance.get("amount")), days=45)
+    low = flow["lavest"]
+    if low["saldo"] >= 0:
+        return []
+    d = F.day(low["dato"])
+    return [rec("saldo_lav", "privat", f"Pengene slipper op omkring {dk(d)}", area=RISK, nature=PREDICTION, priority=URGENT if (d - today).days <= 5 else IMPORTANT, source="app", found=f"Med de regninger, jeg kender, mangler der {F.kr(-low['saldo'])}. Saldoen er den, du skrev {dk(at)}.",
+                why="En regning, der ikke kan betales, giver gebyr.", advice="Se kurven under Økonomi, og flyt eller aftal en ny frist i god tid.", benefit="Du når at handle, før det koster.",
+                evidence=[ev(f"{p['hvem']}: {F.kr(-p['beloeb'])}, {p['dato']}" + (" (forventet)" if p["slags"] == "forventet" else ""), "Regninger", "", C.USER) for p in flow["poster"] if p["beloeb"] < 0][:8], action=go("stab", "Se økonomien"), stamp=f"{low['dato']}|{round(low['saldo'], -2)}")]
+
+
+def all_insights(docs: dict, *, mails=(), events=(), me=(), jobs=(), approvals=(), deadlines=(), hours: dict | None = None, balance: dict | None = None, graph: C.Graph, now: datetime, timezone_name: str = "Europe/Copenhagen", frist: int = 8) -> list[dict]:
     tz = ZoneInfo(timezone_name)
     today = now.astimezone(tz).date()
     found = [*unanswered(mails, {C.addr(x) for x in me}, graph, now, tz), *calendar(events, graph, now, tz), *money(docs, today), *business(docs, today, frist), *documents(list(deadlines)), *home(docs, today),
-             *own_work(docs, list(jobs), list(approvals), now, tz)]
+             *waiting(docs, mails, now, tz), *pressure(docs, events, now, tz, hours), *low_balance(docs, balance, today), *own_work(docs, list(jobs), list(approvals), now, tz)]
     uniq = {r["key"]: r for r in found}
     return sorted(uniq.values(), key=lambda r: (RANK[r["priority"]], r["kind"]))

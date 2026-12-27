@@ -6,7 +6,7 @@ from __future__ import annotations
 DOWN = {"important": "low"}
 MIN_DOWN, MIN_HIDE = 3, 6
 # Pligter med penge eller andres tid på spil kan flyttes ned, men ikke skjules
-NEVER_HIDE = {"regning_forfalden", "godkendelse_venter", "opgave_fejlet", "dokument_frist", "aftale_konflikt"}
+NEVER_HIDE = {"regning_forfalden", "godkendelse_venter", "opgave_fejlet", "dokument_frist", "aftale_konflikt", "saldo_lav"}
 
 
 def tally(log: list[tuple[str, str]]) -> dict[str, dict]:

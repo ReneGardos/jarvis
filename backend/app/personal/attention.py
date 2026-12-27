@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 QUIET_DEFAULT = {"on": True, "from": "22:00", "to": "06:00"}
 MAX_PUSH_DAY = 4
 # Kun det her giver en notifikation. Regninger, aftaler og frister har allerede deres egne påmindelser (proactive.py).
-PUSH_KINDS = {"aftale_konflikt", "godkendelse_venter", "opgave_fejlet", "regning_dobbelt", "aftale_forbered", "dokument_frist", "rejse_mangler"}
+PUSH_KINDS = {"aftale_konflikt", "godkendelse_venter", "opgave_fejlet", "regning_dobbelt", "aftale_forbered", "dokument_frist", "rejse_mangler", "venter_svar", "uge_presset", "saldo_lav"}
 HIDDEN = {"rejected", "done", "accepted"}
 KEEP_DAYS = 90
 

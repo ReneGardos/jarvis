@@ -93,9 +93,13 @@ def from_bank(accounts: list[dict], rows: list[dict], today: date) -> dict:
     seen = {name_key(who(r)) for r in out if (today - day(r["dato"])).days > 14}
     odd = [{"hvem": who(r) or "Ukendt", "beloeb": -num(r["beloeb"]), "dato": r["dato"]} for r in out
            if (today - day(r["dato"])).days <= 14 and -num(r["beloeb"]) >= max(1000, 4 * normal) and name_key(who(r)) not in known | seen] if len(out) >= 20 else []
+    income = recurring([{"id": n, "kreditor": who(r), "beloeb": num(r["beloeb"]), "forfald": r["dato"]} for n, r in enumerate(dkk) if num(r["beloeb"]) > 0])
+    loose = [r for r in out if name_key(who(r)) not in known and -num(r["beloeb"]) < max(1000, 4 * normal)]
+    span = max(1, (today - min((day(r["dato"]) for r in out), default=today)).days)
     konti = [{"konto": a.get("konto"), "saldo": num(a.get("saldo")), "valuta": a.get("valuta") or "DKK", "dato": a.get("dato")} for a in accounts]
     return {"konti": konti, "saldo": round(sum(k["saldo"] for k in konti if k["valuta"] == "DKK"), 2), "ind": round(sum(num(r["beloeb"]) for r in month if num(r["beloeb"]) > 0), 2),
-            "ud": round(-sum(num(r["beloeb"]) for r in month if num(r["beloeb"]) < 0), 2), "faste": fixed, "usaedvanlige": odd[:5]}
+            "ud": round(-sum(num(r["beloeb"]) for r in month if num(r["beloeb"]) < 0), 2), "faste": fixed, "usaedvanlige": odd[:5],
+            "ind_faste": income, "dagligt": round(-sum(num(r["beloeb"]) for r in loose) / span, 2) if span >= 28 else None}
 
 
 def overview(docs: dict, today: date, bank: dict | None = None, bank_error: str = "", spend: list[dict] | None = None) -> dict:
@@ -135,6 +139,63 @@ def overview(docs: dict, today: date, bank: dict | None = None, bank_error: str 
     return out
 
 
+def cashflow(bills: list[dict], today: date, start: float, *, fixed=(), income=(), daily: float | None = None, days: int = 60) -> dict:
+    """Saldoen dag for dag, ud fra kendte regninger, faste betalinger og fast indkomst. → {start, dage, lavest, poster, dagligt}
+    dagligt er det almindelige småforbrug målt i banken. Kendes det ikke, er kurven for pæn, og det siger `usikkert`."""
+    end, posts = today + timedelta(days=days), []
+
+    def add(d: date, who, amount: float, kind: str) -> None:
+        posts.append({"dato": max(d, today).isoformat(), "hvem": str(who or "Ukendt")[:80], "beloeb": round(amount, 2), "slags": kind})
+    known = [b for b in bills or [] if isinstance(b, dict) and day(b.get("forfald"))]
+    for b in known:
+        if b.get("status") != "betalt" and day(b["forfald"]) <= end:
+            add(day(b["forfald"]), b.get("kreditor"), -num(b.get("beloeb")), "regning")
+    own = recurring(known)
+    seen = {s["key"] for s in own}
+    for s in [*own, *[f for f in fixed if f["key"] not in seen]]:
+        have = [day(b["forfald"]) for b in known if name_key(b.get("kreditor")) == s["key"]]
+        for d in _dates(s, end + timedelta(days=1)):
+            if d >= today - timedelta(days=5) and not any(abs((h - d).days) <= 10 for h in have):      # står den allerede som regning, tælles den ikke to gange
+                add(d, s["kreditor"], -s["beloeb"], "forventet")
+    for s in income:
+        for d in _dates(s, end + timedelta(days=1)):
+            if d > today:
+                add(d, s["kreditor"], s["beloeb"], "indkomst")
+    posts.sort(key=lambda p: (p["dato"], p["beloeb"]))
+    curve, bal = [], float(start)
+    for n in range(days + 1):
+        d = (today + timedelta(days=n)).isoformat()
+        bal += sum(p["beloeb"] for p in posts if p["dato"] == d) - (num(daily) if n else 0)
+        curve.append({"dato": d, "saldo": round(bal)})
+    low = min(curve, key=lambda c: c["saldo"])
+    unsure = [*([] if daily is not None else ["Dagligt forbrug er ikke regnet med."]), *([] if income else ["Jeg kender ingen fast indkomst."])]
+    return {"start": round(float(start)), "dage": curve, "lavest": low, "poster": posts, "dagligt": round(daily) if daily is not None else None, "usikkert": unsure}
+
+
+def afford(flow: dict, amount: float, on: date, buffer: float = 1000) -> dict:
+    """Hvad sker der med saldoen, hvis der bruges `amount` den dag? → {svar: "plads"|"stramt"|"ikke", lavest, tidligst, tekst}"""
+    after = [c for c in flow["dage"] if c["dato"] >= on.isoformat()] or flow["dage"][-1:]
+    low = min(after, key=lambda c: c["saldo"])
+    rest = low["saldo"] - amount
+    svar = "plads" if rest >= buffer else "stramt" if rest >= 0 else "ikke"
+    later = None
+    if svar != "plads":
+        floor = float("inf")
+        for c in reversed(flow["dage"]):                      # den første dag, hvor der er plads hele vejen frem
+            floor = min(floor, c["saldo"])
+            if floor - amount < buffer:
+                break
+            later = c["dato"]
+    d = day(low["dato"])
+    text = {"plads": f"Ja, det ser ud til at gå. Når {kr(amount)} er brugt, er det laveste, din saldo kommer ned på, {kr(rest)}, omkring {d.day}/{d.month}.",
+            "stramt": f"Det bliver stramt. Når {kr(amount)} er brugt, er der kun {kr(rest)} tilbage omkring {d.day}/{d.month}.",
+            "ikke": f"Nej, ikke uden at gå i minus. Du kommer til at mangle {kr(-rest)} omkring {d.day}/{d.month}."}[svar]
+    if later and later > on.isoformat():
+        x = day(later)
+        text += f" Fra {x.day}/{x.month} er der bedre plads."
+    return {"svar": svar, "beloeb": amount, "dato": on.isoformat(), "lavest": {"dato": low["dato"], "saldo": round(rest)}, "tidligst": later, "tekst": text, "usikkert": flow["usikkert"]}
+
+
 def _dates(s: dict, until: date) -> list[date]:
     step = next(c[3] for c in CADENCES if c[0] == s["hver"])
     d, out = day(s["naeste"]), []
@@ -158,5 +219,8 @@ def as_text(o: dict) -> str:
     if o.get("firma"):
         f = o["firma"]
         lines.append(f"Firma denne måned: faktureret {kr(f['faktureret'])} inkl. moms, tilgode {kr(f['tilgode'])}, udgifter {kr(f['udgifter'])}")
+    if o.get("flow"):
+        w = o["flow"]["lavest"]
+        lines.append(f"Laveste saldo de næste 60 dage: {kr(w['saldo'])} den {w['dato']} (forudsigelse). {' '.join(o['flow']['usikkert'])}")
     lines += [f"{c['navn']}: {kr(c['brugt'])} brugt" + (f" af {kr(c['graense'])}" if c["graense"] else "") for c in o.get("kategorier") or []]
     return "\n".join([*lines, *[f"Mangler: {m}" for m in o["mangler"]]])

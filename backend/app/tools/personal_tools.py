@@ -49,6 +49,23 @@ def register(reg) -> None:
         text = "\n".join([*lines, *[f"Ikke plads til: {u['title']}" for u in p["unplaced"]]]) or "Ingen opgaver at lægge ind."
         return {"plan": wrap_untrusted(text, "kalender")[0] if p["events"] else text, "ikke_med": p["missing"]}
 
+    @reg("what_now", "Det bedste at gøre lige nu ud fra frister, hvem der venter, og tiden til næste aftale. Siger også, om de næste to uger går op.", {"minutter": "hvor lang tid brugeren har (valgfri)"}, Risk.READ)
+    async def _now(ctx: ToolContext, a: dict):
+        from app.personal import service as P
+        n = str(a.get("minutter") or "")
+        v = await P.now_view(ctx.db, _uid(ctx), max(5, min(int(n), 600)) if n.isdigit() else None)
+        lines = [v["headline"], v["text"], *[f"Alternativt: {o['title']} ({', '.join(o['why'])})" for o in v["others"]]]
+        if v["short"]:
+            lines.append(f"Der mangler {v['short']['minutes']} minutter inden {v['short']['date']}.")
+        ctx.tainted = True                                                   # titler på aftaler og anbefalinger kan komme udefra
+        return {"lige_nu": wrap_untrusted("\n".join(lines), "kalender og anbefalinger")[0], "ikke_med": v["missing"]}
+
+    @reg("can_afford", "Er der plads til et køb? Regner saldoen frem med kendte regninger, faste betalinger og indkomst. Det er et regnestykke, ikke rådgivning.", {"beloeb": "kroner", "dato": "ÅÅÅÅ-MM-DD (valgfri)"}, Risk.READ)
+    async def _afford(ctx: ToolContext, a: dict):
+        from app.personal import service as P
+        r = await P.afford(ctx.db, _uid(ctx), float(str(a.get("beloeb") or 0).replace(",", ".")), str(a.get("dato") or ""))
+        return {"svar": r["tekst"], "usikkert": r["usikkert"]}
+
     @reg("personal_report", "Dags-, uge- eller månedsrapport ud fra opgaver, kalender, regninger, firma og agenternes arbejde.", {"periode": "dag|uge|maaned"}, Risk.READ)
     async def _report(ctx: ToolContext, a: dict):
         from app.personal import service as P

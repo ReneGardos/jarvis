@@ -1,6 +1,7 @@
 // Stabschefen: teksterne, kortene og de sætninger, han forstår uden AI. Rene funktioner. Siden og knapperne ligger i stab-ui.js.
 // Alt indhold kommer fra serveren (/api/personal), hvor hver ting har kilde, sikkerhed og begrundelse.
 import { esc } from "./core.js";
+import { delOp, saldoHtml, sagHtml, venterHtml, vilNu } from "./stab-nu.js";
 
 const PRI = { urgent: ["Haster", "hot"], important: ["Vigtigt", "warm"], low: ["Når der er tid", "cool"] };
 export const NATUR = { inferred: "Jarvis har sluttet sig til det", prediction: "Forudsigelse" };
@@ -34,6 +35,7 @@ export function vilStab(text) {
   const raw = String(text || "").trim(), t = rens(raw);
   if (!t || t.length > 600 || raw.includes("```")) return null;
   for (const [re, a] of REGLER) if (re.test(t)) return { ...a };
+  const nu = vilNu(t, raw); if (nu) return nu;
   let m = LAER.exec(raw.replace(/^\s*(?:hej\s+)?jarvis[,:]?\s+/i, ""));
   if (m) return { tool: "stab_laer", tekst: (m[1] || m[2]).trim() };
   m = KOEB.exec(rens(raw)); if (m) return { tool: "stab_indkoeb", tilfoej: m[1] };
@@ -42,7 +44,7 @@ export function vilStab(text) {
   if (m && !/^hvad ved du om/.test(t)) return { tool: "stab_slaaop", q: m[1].trim() };
   return null;
 }
-export const SIG = { stab_plan: "Jeg ser, hvor der er plads i kalenderen.", stab_indkoeb: "Indkøbslisten:", stab_overblik: "Jeg gennemgår mail, kalender, regninger, firma og agenterne.", stab_oekonomi: "Jeg regner på det, der er registreret.", stab_rapport: "Her er rapporten.",
+export const SIG = { stab_nu: "Lige nu:", stab_raad: "Jeg regner på de regninger og den saldo, jeg kender.", stab_venter: "Du venter på:", stab_plan: "Jeg ser, hvor der er plads i kalenderen.", stab_indkoeb: "Indkøbslisten:", stab_overblik: "Jeg gennemgår mail, kalender, regninger, firma og agenterne.", stab_oekonomi: "Jeg regner på det, der er registreret.", stab_rapport: "Her er rapporten.",
   stab_slaaop: "Jeg finder det, der hænger sammen.", stab_laer: "Jeg gør det til en færdighed, du kan prøve af." };
 
 // ---------------- Anbefalinger ----------------
@@ -68,11 +70,15 @@ export function anbefalingerHtml(list, { kun = "", max = 30 } = {}) {
 }
 const JOBSTATUS = { queued: "I kø", running: "Arbejder", reviewing: "Kontrollerer", retrying: "Prøver igen", waiting_steps: "Arbejder", waiting_approval: "Venter på dit ja", paused: "På pause" };
 export const mangler = (m) => (m?.length ? `<p class="st-n">Ikke med lige nu: ${esc(m.join(" og "))}. <button type="button" class="st-link" data-stab="aabn" data-go="forbindelser">Se forbindelser</button></p>` : "");
-export function overblikHtml(o) {
+/** hjem = appens egen samling (det, du venter på). */
+export function overblikHtml(o, hjem = []) {
   const arb = o.working || [], klar = o.done || [];
   const klarbar = (o.recommendations || []).filter((r) => r.action?.type === "job").slice(0, 8);
-  return `<div class="st" data-stab-side><form id="stMaal" class="st-soeg"><input name="maal" maxlength="2000" aria-label="Et større mål" placeholder="Hvad vil du gerne opnå?"/><button class="btn sm" type="submit">Gå i gang</button></form>
-    ${klarbar.length > 1 ? `<p class="st-alt"><button class="btn sub sm" type="button" data-stab="alt" data-ids="${klarbar.map((r) => +r.id).join(",")}">Gør ${klarbar.length} ting klar på én gang</button><small>Udkast og undersøgelser. Der bliver ikke sendt noget.</small></p>` : ""}<section>${anbefalingerHtml(o.recommendations || [])}${mangler(o.missing)}${o.snoozed ? `<p class="st-n">${flere(o.snoozed, "ting er", "ting er")} lagt til senere.</p>` : ""}</section>
+  const { sager, loese } = delOp(o);
+  return `<div class="st" data-stab-side><div id="stNu"></div>
+    ${(o.recommendations || []).length > 1 ? `<h3>Kræver dig</h3><p class="st-alt"><button class="btn sub sm" type="button" data-stab="en">Tag dem én ad gangen</button>${klarbar.length > 1 ? `<button class="btn sub sm" type="button" data-stab="alt" data-ids="${klarbar.map((r) => +r.id).join(",")}">Gør ${klarbar.length} klar på én gang</button><small>Udkast og undersøgelser. Der bliver ikke sendt noget.</small>` : ""}</p>` : ""}${sager.map((c) => sagHtml(c, anbefalingHtml)).join("")}<section>${sager.length && !loese.length ? "" : `${sager.length ? "<h3>Resten</h3>" : ""}${anbefalingerHtml(loese)}`}${mangler(o.missing)}${o.snoozed ? `<p class="st-n">${flere(o.snoozed, "ting er", "ting er")} lagt til senere.</p>` : ""}</section>
+    <div class="st" data-hjem="venter">${venterHtml(hjem)}</div>
+    <section><h3>Et større mål</h3><p class="st-n">Skriv, hvad du vil opnå. Jarvis deler det op i trin og går i gang.</p><form id="stMaal" class="st-soeg"><input name="maal" maxlength="2000" aria-label="Et større mål" placeholder="Hvad vil du gerne opnå?"/><button class="btn sm" type="submit">Gå i gang</button></form></section>
     ${arb.length ? `<section><h3>Jarvis arbejder på</h3><ul class="st-j">${arb.map((j) => `<li><button type="button" data-stab="aabn" data-go="${j.status === "waiting_approval" ? "agents" : "live"}"><b>${esc(j.goal)}</b><small>${JOBSTATUS[j.status] || esc(j.status)}${j.steps ? `. ${+j.steps_done} af ${+j.steps} trin` : ""}</small>${j.steps ? `<progress max="${+j.steps}" value="${+j.steps_done}"></progress>` : ""}</button></li>`).join("")}</ul></section>` : ""}
     ${klar.length ? `<section><h3>Klaret det seneste døgn</h3><ul class="st-j">${klar.map((j) => `<li><button type="button" data-stab="aabn" data-go="live"><b>${esc(j.goal)}</b><small>${tid(j.finished_at)}</small></button></li>`).join("")}</ul></section>` : ""}</div>`;
 }
@@ -101,6 +107,7 @@ export function oekonomiHtml(o) {
   return `<div class="st">${b ? `<dl class="st-tal"><div><dt>Saldo</dt><dd>${kr(b.saldo)}</dd></div><div${b.efter_regninger < 0 ? ' class="hot"' : ""}><dt>Efter regninger</dt><dd>${kr(b.efter_regninger)}</dd></div><div><dt>Ud denne måned</dt><dd>${kr(b.ud)}</dd></div></dl><p class="st-n">Ind denne måned: ${kr(b.ind)}. “Efter regninger” er saldoen minus de regninger, Jarvis kender de næste 30 dage.</p>
       ${b.usaedvanlige.length ? `<h3>Usædvanligt</h3><ul class="st-p">${b.usaedvanlige.map((x) => `<li><span>${esc(x.hvem)}<small>${dato(x.dato)}. Større end normalt, og et nyt sted</small></span><b>${kr(x.beloeb)}</b></li>`).join("")}</ul>` : ""}
       ${b.faste.length ? `<h3>Faste betalinger i banken</h3><ul class="st-p">${b.faste.map((s) => `<li><span>${esc(s.kreditor)}<small>Hver ${esc(s.hver)}</small></span><b>${kr(s.beloeb)}</b></li>`).join("")}</ul>` : ""}<h3>Regninger</h3>` : ""}<dl class="st-tal"><div${p.forfaldne.length ? ' class="hot"' : ""}><dt>Forfaldne</dt><dd>${kr(sum(p.forfaldne))}</dd></div><div><dt>Næste 30 dage</dt><dd>${kr(sum(p.naeste_30_dage))}</dd></div><div><dt>Fast om måneden</dt><dd>${kr(p.faste_pr_maaned)}</dd></div></dl>
+    ${saldoHtml(o)}
     ${p.forfaldne.length ? `<h3>Forfaldne</h3>${li(p.forfaldne)}` : ""}${p.naeste_30_dage.length ? `<h3>Næste 30 dage</h3>${li(p.naeste_30_dage)}` : ""}
     ${p.faste.length ? `<h3>Faste betalinger</h3><ul class="st-p">${p.faste.map((s) => `<li><span>${esc(s.kreditor)}<small>Hver ${esc(s.hver)}. Næste cirka ${dato(s.naeste)}, en forudsigelse</small></span><b>${kr(s.beloeb)}</b></li>`).join("")}</ul>` : ""}
     ${o.budget_navne ? `<h3>Forbrug denne måned</h3>${o.kategorier?.length ? `<ul class="st-p st-bud">${o.kategorier.map((c) => `<li class="${c.tone === "over" ? "hot" : c.tone === "taet" ? "warm" : ""}"><span>${esc(c.navn)}<small>${c.graense ? `Grænse ${kr(c.graense)}${c.tone === "over" ? ", overskredet" : ""}` : "Ingen grænse"}${c.takt ? `<br>Ender på cirka ${kr(c.takt)}, en forudsigelse` : ""}</small></span><b>${kr(c.brugt)}</b>${c.graense ? `<progress max="${+c.graense}" value="${Math.min(+c.brugt, +c.graense)}"></progress>` : ""}</li>`).join("")}</ul>` : `<p class="st-n">Intet forbrug registreret endnu.</p>`}
@@ -122,10 +129,10 @@ const ugedag = (v) => { const s = D(v).toLocaleDateString("da-DK", { weekday: "l
 export function planHtml(p, { kort = false } = {}) {
   const alt = [...p.blocks.map((b) => ({ ...b, ny: true })), ...p.events].sort((a, b) => Date.parse(a.start) - Date.parse(b.start)), dage = [...new Set(alt.map((x) => new Date(x.start).toDateString()))];
   return `<div class="st" data-plan>${alt.length ? dage.map((d) => `<h3>${esc(ugedag(new Date(d)))}</h3><ul class="st-pl">${alt.filter((x) => new Date(x.start).toDateString() === d).map((x) => (x.ny
-    ? `<li class="ny"><label><input type="checkbox" checked data-blok data-titel="${esc(x.title)}" data-fra="${esc(x.start)}" data-til="${esc(x.end)}"/><time>${kl(x.start)}–${kl(x.end)}</time><span><b>${esc(x.title)}${x.parts > 1 ? ` (${x.part} af ${x.parts})` : ""}</b><small>${esc(x.why)}${x.guess ? ". Varigheden er et skøn" : ""}</small></span></label></li>`
+    ? `<li class="ny"><label><input type="checkbox" checked data-blok data-id="${esc(x.id)}" data-titel="${esc(x.title)}" data-fra="${esc(x.start)}" data-til="${esc(x.end)}"/><time>${kl(x.start)}–${kl(x.end)}</time><span><b>${esc(x.title)}${x.parts > 1 ? ` (${x.part} af ${x.parts})` : ""}</b><small${x.late ? ' class="st-nu"' : ""}>${esc(x.why)}${x.late ? ". Kan først nås efter fristen" : ""}${x.guess ? (x.basis === "lignende" ? ". Tiden er, som lignende opgaver plejer" : ". Varigheden er et skøn") : ""}</small></span></label>${x.minutes && x.part === 1 && !kort ? `<select data-min data-id="${esc(x.id)}" aria-label="Hvor lang tid tager ${esc(x.title)}?">${[...new Set([15, 30, 45, 60, 90, 120, 180, 240, 360, 480, +x.minutes])].sort((a, b) => a - b).map((n) => `<option value="${n}"${n === +x.minutes ? " selected" : ""}>${n < 60 ? `${n} min` : `${String(n / 60 % 1 ? (n / 60).toFixed(1) : n / 60).replace(".", ",")} t`}</option>`).join("")}</select>` : ""}</li>`
     : `<li><i aria-hidden="true"></i><time>${kl(x.start)}–${kl(x.end)}</time><span><b>${esc(x.title)}</b><small>Aftale${x.location ? `, ${esc(x.location)}` : ""}</small></span></li>`)).join("")}</ul>`).join("") : `<p class="st-tom">Der er ingen opgaver at lægge ind.</p>`}
     ${p.unplaced.length ? `<h3>Ikke plads til</h3><ul class="st-e">${p.unplaced.slice(0, 8).map((u) => `<li>${esc(u.title)}<small>${esc(u.why)}. Mangler ${+u.minutes} min.${u.late ? " Fristen ryger, hvis intet andet flyttes." : ""}</small></li>`).join("")}</ul>` : ""}
-    ${p.blocks.length ? `<div class="st-a"><button class="btn sm" type="button" data-stab="kalender">Læg i kalenderen</button></div><p class="st-n">Aftaler, der allerede står der, bliver ikke rørt.</p>` : ""}${mangler(p.missing)}
+    ${p.booked?.length ? `<p class="st-n">Står allerede i kalenderen: ${esc(p.booked.map((b) => b.title).join(", "))}.</p>` : ""}${p.blocks.length ? `<div class="st-a"><button class="btn sm" type="button" data-stab="kalender">Læg i kalenderen</button>${kort ? "" : `<button class="btn sub sm" type="button" data-stab="omlaeg">Lav den om uden det fravalgte</button>`}</div><p class="st-n">Aftaler, der allerede står der, bliver ikke rørt.</p>` : ""}${mangler(p.missing)}
     ${!kort && p.timeline?.length ? `<h3>De næste to uger</h3><ul class="st-j">${p.timeline.map((t) => `<li><button type="button" data-stab="aabn" data-go="${esc(t.go)}"><b>${esc(t.title)}</b><small>${esc(t.kind)}, ${dato(t.date)}${t.time ? ` kl. ${esc(t.time)}` : ""}${t.sub ? `, ${esc(t.sub)}` : ""}</small></button></li>`).join("")}</ul>` : ""}</div>`;
 }
 export const planTekst = (p) => (p.blocks.length ? `${p.blocks.slice(0, 5).map((b) => `Klokken ${kl(b.start)}: ${b.title}.`).join(" ")}${p.unplaced.length ? ` Der er ikke plads til ${flere(p.unplaced.length, "ting", "ting")}.` : ""}` : "Der er ingen opgaver at lægge ind.");
