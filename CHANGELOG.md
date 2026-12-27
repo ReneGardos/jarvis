@@ -1,6 +1,6 @@
 # Changelog
 
-## App v478 – Forretningsmotoren 3: udbud, valuta, interesse over tid og n8n-forløb
+## App v479 – Forretningsmotoren 3: udbud, valuta, interesse over tid og n8n-forløb
 - **Offentlige udbud:** "find offentlige udbud om rengøring" søger i TED, EU's officielle database, med køber og frist. Mindre danske udbud står kun på udbud.dk.
 - **Fremmed valuta:** "sæt prisen til 50 euro" regnes om med kursen fra Jarvis' kurstjeneste. Kan den ikke hentes, spørger Jarvis.
 - **Interesse over tid:** en markedsundersøgelse viser, om flere læser om emnet på Wikipedia end sidste år.
@@ -8,12 +8,33 @@
 - **Momsfri udgifter:** "40 % af de faste omkostninger er momsfri".
 - Ny kilde i Intelligence Engine: `ted` (gratis, uden nøgle).
 
-## App v477 – Forretningsmotoren 2: moms, kostpris fra Labs og tale
+## App v478 – Forretningsmotoren 2: moms, kostpris fra Labs og tale
 - **Moms i kassen:** "regn med moms i kassen" viser, hvornår momsen skal betales. Resultatet ændres ikke, kun likviditeten.
 - **Annuitetslån:** "skift til annuitetslån" giver fast ydelse.
 - **Kostpris fra Jarvis Labs:** "kostpris med stål 25 kr/kg, indkøbte dele 300 kr, 90 minutter og salgspris 2.400 kr". Vægt og antal hentes fra styklisten. Priser, der mangler, bliver nævnt og ikke gættet.
 - **Tale:** forretningsopgaver virker nu også, når du taler. Sletning og afsendelse kræver stadig et tryk.
 - **Slettefrist:** "slet forretningsdata automatisk efter 12 måneder". Aktive projekter bliver.
+
+## App v477 – Jarvis Labs: en hel ingeniørafdeling bag hver ting
+- **Overingeniøren** gennemgår alt, Jarvis selv finder på: krav, svageste steder, kritik og fremstilling. Han vælger lasttilfældene, og Labs regner bøjning, udknækning, aksler, bolte, tryk, lejer og vælt med kendte formler. Et mål, der ikke findes på delen i modellen, afvises.
+- **Holder den ikke, bliver den forstærket** og regnet igen, før du får den. Du kan se, hvad der blev rettet.
+- **Flere løsninger:** Jarvis overvejer to-tre måder at løse opgaven på og forklarer sit valg.
+- **Rigtige normdele** i frie konstruktioner: boltsamlinger med skiver og møtrik, skruer, kuglelejer og tandhjul.
+- **Næste skridt:** tre forslag, der udføres med ét tryk, og eksempler at begynde med.
+- **Moduler:** har en ting mange dele, deler Jarvis den op og bygger ét modul ad gangen i samme koordinatsystem. Det giver plads til op til 160 dele i stedet for 60. Er noget galt, bygges kun det modul om, som fejlen handler om.
+- **Bevægelse:** hjul, rotorer, aksler og vinger i Jarvis' egne konstruktioner kan dreje. Tryk på Kør i 3D.
+- En del, der hænger i luften, bliver altid rettet eller nævnt; før kunne én enkelt slippe igennem.
+- **Beregningerne følger med:** retter du en del med skyder, pile eller ord, regnes den om med det samme, så du ser, om den stadig holder.
+- **Svejsning og udmattelse:** Labs regner kantsømme (EN 1993-1-8) og ting, der rystes eller belastes igen og igen (EN 1993-1-9). Det gælder S235, S275 og S355.
+- **Næste skridt retter kun det, der skal ændres,** i stedet for at bygge hele tingen om. Normdele kan også rettes direkte.
+- En del, der måtte flyttes langt for at hænge sammen, bliver bygget om af Jarvis i stedet for bare at blive rykket på plads.
+- **Ser efter:** når Jarvis har bygget en ting, tegner han den fra fire sider, ser på billedet og vurderer, om den ligner. Gør den ikke, retter han og ser igen, højst tre gange. Vurderingen står i fanen Viden.
+- **Gør den bedre:** en knap i Viden, der lader Jarvis arbejde videre på modellen med det, han selv fandt forkert. Det bliver en ny revision, som kan fortrydes.
+- Kan AI'en ikke se billeder, bruges den gamle kontrol alene.
+- **Prøvestand:** Labs viser, hvor mange gange lasten tingen kan tåle, og hvad der giver efter først. Den prøves også med det, den ikke er tegnet efter: 25 % mere last, last fra siden og dobbelt levetid.
+- **Find mål, der holder / Gør den lettere:** koden finder selv de mindste standardmål, der klarer prøverne. Ingen AI og ingen gæt.
+- **Det valgte Jarvis for dig:** han bygger med det samme og viser bagefter de vigtigste valg. Tryk på et andet svar, så retter han modellen.
+- **Jarvis lærer:** skriv "husk, at …" i chatten, så følger han det altid. Han lægger mærke til materialer og dele, du retter to gange, og husker de fejl, han selv har rettet. Se og slet det hele i biblioteket. Det følger med til dine andre enheder.
 
 ## App v476 – Forretningsmotoren: Jarvis som forretningsrådgiver i chatten
 - **Skriv det bare:** "find en forretning, jeg kan starte for 10.000 kr", "undersøg markedet for tagrenderens", "skal vi købe et rengøringsfirma?". Jarvis vælger selv værktøjet, og alt vises i samtalen.
