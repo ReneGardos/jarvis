@@ -46,7 +46,7 @@ async def run(b, name, vp):
             return await route.fulfill(status=200, headers=h, body=sse([{"text": "Hvad er firmaets navn eller CVR-nummer?"}]))
         if last.startswith("Fjern moms"):
             return await route.fulfill(status=200, headers=h, body=sse([{"text": 'Det gør jeg.\n```json\n{"tool":"univers_edit","navn":"Beregnere","fjern":["moms"],"stor":["beton"]}\n```'}]))
-        if "univers" in last.lower():
+        if last.startswith("Åbn beregnere"):
             return await route.fulfill(status=200, headers=h, body=sse([{"text": 'Åbner det.\n```json\n{"tool":"univers_open","navn":"Beregnere"}\n```'}]))
         return await route.fulfill(status=200, headers=h, body=sse([{"text": "OK"}]))
 
