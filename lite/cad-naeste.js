@@ -9,7 +9,7 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const dk = (v, n = 1) => v.toFixed(n).replace(".", ",");
 const OPHOLD = /stue|alrum|værelse|vaerelse|køkken|koekken|kontor|spise|sove|opholds/i;
 const UNAVNGIVET = /^Rum( \d+)?$/;
-const UDEN_DOER_OK = /terrasse|carport|overdæk|altan/i;
+const UDEN_DOER_OK = /terrasse|carport|overdæk|altan|skunk/i;
 
 /** Hvad skete der lige? Sammenlign tegningen før og efter. { slags: "vaeg", i } | { slags: "aabning", i, j } | null */
 export function aendring(fra, til) {
@@ -117,6 +117,7 @@ export function naesteSkridt(m, k = {}) {
     }
     const ude = outerSides(m, r), ophold = OPHOLD.test(r.navn) || (UNAVNGIVET.test(r.navn) && r.area >= 7);
     if (ophold && ude.length) {
+      if (m._loft) continue;   // i tagetagen kommer lyset fra tagvinduer og kviste
       const glas = Math.max(roomGlass(m, r), glasVed(m, r)), krav = r.area * 0.1;
       if (glas < krav - 0.05) {
         const bredde = Math.max(600, Math.min(2400, Math.ceil(((krav - glas) / 1.2) * 10) * 100)), sider = [...ude].sort((x, y) => (y === "syd") - (x === "syd")), side = sider.find((sd) => !applyOp(m, { op: "vindue", rum: r.navn, side: sd, bredde }).fejl), op = { op: "vindue", rum: r.navn, side, bredde };   // helst mod syd, ellers den første side med plads
@@ -127,7 +128,7 @@ export function naesteSkridt(m, k = {}) {
   // Sidst: et navngivet rum helt uden møbler kan indrettes efter sin type
   for (const r of rum) {
     if (ud.length >= maks) break;
-    if (UNAVNGIVET.test(r.navn) || UDEN_DOER_OK.test(r.navn) || /gang|entr|trappe|depot/i.test(r.navn) || r.area < 4) continue;
+    if (UNAVNGIVET.test(r.navn) || UDEN_DOER_OK.test(r.navn) || /gang|entr|trappe|depot|skunk/i.test(r.navn) || r.area < 4) continue;
     const tomt = !(m.items || []).some((t) => t.x > r.bbox.x0 && t.x < r.bbox.x1 && t.y > r.bbox.y0 && t.y < r.bbox.y1);
     if (!tomt) continue;
     const op = { op: "indret", rum: r.navn }; let t; try { t = applyOp(m, op); } catch { continue; }

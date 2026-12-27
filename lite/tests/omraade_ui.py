@@ -54,6 +54,7 @@ async def run(b, navn, w, h, touch):
     # Hele huset: ét tryk, andet forslag, andet udseende, Fjern – og med ord
     await tryk(".cd-btn"); await tryk("[data-om=hus]"); await p.wait_for_timeout(500); t = await tekst(); assert "indrettet" in t, (navn, t); await shot("hus"); m = await model(); assert len(m["items"]) > 0
     u = await p.evaluate("(() => { const b = document.querySelector('.om-pan').getBoundingClientRect(); return b.left < -1 || b.right > innerWidth + 1 || b.bottom > innerHeight + 1 || [...document.querySelectorAll('.om-pan button')].some(q => q.getBoundingClientRect().height < 43); })()"); assert not u, (navn, "panelet skal kunne være der")
+    await p.evaluate("document.querySelector('.om-pan [data-stil=japandi]').click()"); await p.wait_for_timeout(400); assert (await model())["finish"]["stil"] == "japandi", (navn, "stilen følger med")
     await tryk(".om-pan [data-a=husnyt]"); await p.wait_for_timeout(400); m2 = await model(); assert [i["id"] for i in m2["items"]] != [i["id"] for i in m["items"]]; await tryk(".om-pan [data-a=fjern]"); await p.wait_for_timeout(300); assert len((await model())["items"]) == n0 and await p.locator(".om-pan").count() == 0, (navn, "Fjern giver huset tilbage")
     r = await p.evaluate("import('./cad-ops.js').then(async o => { const m = (await import('./core.js')).state.settings.cadModel; return (await o.editWithAI(() => { throw new Error('AI'); }, m, 'indret soveværelset i valnød')).tekst; })"); assert r.startswith("✓ Soveværelse"), (navn, r)
     # 3) Samme i 3D

@@ -178,6 +178,13 @@ def materiale(navn, d):
         L.new(c, bc)
         b.inputs["Roughness"].default_value = 0.08 if d.get("blank") else 0.4
         L.new(bump(h, 0.7, 0.002 if art != "v_lamel" else 0.02), nor)
+    elif art in ("l_traebeton", "l_lamel"):
+        l, bb = (d.get("l") or 1.2, d.get("b") or 0.6) if art == "l_traebeton" else (8.0, d.get("b") or 0.04)
+        c, h = sten(l, bb, 0.004 if art == "l_traebeton" else 0.007, lin(farve, 0.95), lin(farve, 1.05), lin(d.get("fuge") or farve, 1.0 if art == "l_traebeton" else 0.08), 0.0)
+        g = stoej(140 if art == "l_traebeton" else 5, 8, straek=(1, 1, 1) if art == "l_traebeton" else (1.0, 22, 1))
+        L.new(bland(g, c, lin(farve, 0.6 if art == "l_traebeton" else 0.75)), bc)
+        b.inputs["Roughness"].default_value = 0.98 if art == "l_traebeton" else 0.65
+        L.new(bump(g, 0.7 if art == "l_traebeton" else 0.2, 0.004, bump(h, 1.0, 0.006)), nor)
     elif art == "port":
         c, h = sten(50.0, 0.5, 0.006, lin(farve), lin(farve, 1.05), lin(farve, 0.4))
         L.new(c, bc); L.new(bump(h, 1.0, 0.01), nor)

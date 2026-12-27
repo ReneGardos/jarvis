@@ -53,6 +53,7 @@ const haengsler = (h) => (h <= 900 ? 2 : h <= 1600 ? 3 : h <= 2000 ? 4 : 5);
 /** Én komponent → { emner: plader med skæremål, dele: beslag og færdige dele, note }. */
 export function styk(t) {
   const F = FAM[t?.fam]; if (!F) return null; const u = { ...t, w: t.w || F.maal.w[2], d: t.d || F.maal.d[2], h: t.h || F.maal.h[2] }, p = valgAf(u), M = MATERIALER[p.farve][0], D = dele(u);
+  if (F.koeb) { const ord = F.valg.filter((v) => v.ord).map((v) => v.ord[p[v.k]].toLowerCase()); return { emner: [], dele: [P([F.navn, ...ord].join(", "), 1, mm(u.w, u.d, u.h))], note: "Købes færdig eller laves efter mål.", farve: M, stil: "" }; }   // møbler, man køber, skæres ikke op
   const B = BYG[t.fam] ? BYG[t.fam](u, p, M) : koekken(u, p, D), emner = [...B.emner], ting = [...B.dele];
   let greb = 0, haeng = 0, udtraek = 0; const kasser = [], skinne = Math.min(550, Math.floor((u.d - 50) / 50) * 50);
   for (const q of D) { const skuffe = q.s === "skuffe" || (t.fam === "seng" && q.m === "front"), laage = q.s === "laage"; if ((!skuffe && !laage) || q.m === "rude") continue; const b = Math.max(q.w, q.d), skyde = t.fam === "skydeskab", tyk = r(q.t0 || Math.min(q.w, q.d)), glas = q.m === "glas", b1 = r(q.b0 || b), h1 = q.h0 || q.h;

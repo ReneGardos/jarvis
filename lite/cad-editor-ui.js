@@ -1,6 +1,7 @@
 // Tegneflade som i AutoCAD: værktøjer, kommandolinje (længder, @dx,dy, @L<vinkel), objektsnap (ende, midte, nærmeste),
 // ortho, greb til at flytte og strække vægge, træk døre/vinduer langs væggen, flyt tekster, knib-zoom og panorering
 // med fingrene, fuld skærm og konstruktionslag (isolering, mur). Al geometri ligger i cad-edit.js (testet).
+import { hoejdekanter, tagetage } from "./tagetage.js";
 import { forskyd, gering, skraaMaal } from "./fri-form.js";
 import * as SO from "./skraa-ord.js";
 import * as BV from "./bue-vaeg.js";
@@ -417,7 +418,7 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     svg.style.setProperty("--s", s);
     svg.innerHTML = `<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" class="pe-bg"/>${photoLayer(m)}${grid}${udenfor(m)}
       ${siteSVG(m, s)}${roomFill}<g class="pe-skygge" pointer-events="none" transform="translate(70 80)">${walls.replace(/class="[^"]*"/g, "")}</g>${m.detalje?.length ? DET.detaljeSVG(m, { s, del: "flader", valgt: selected?.det }) : ""}${layers.items && m.nedefra?.length ? `<g class="pe-ned" pointer-events="none" opacity=".6" stroke-dasharray="${6 * s} ${4 * s}">${m.nedefra.map((t) => IT.symbolSVG({ ...t, id: "" }, { sw: 1.3 * s, cls: "pe-item" }).replace(/ data-item="[^"]*"/, "")).join("")}</g>` : ""}${layers.items ? (m.items || []).map((t) => IT.symbolSVG(t, { sw: 1.3 * s, cls: "pe-item" + (selected?.item === t.id ? " sel" : "") })).join("") : ""}${selected?.rum ? rumMark(m) : ""}${walls}${lay}${layers.openings ? poly(L.openings, "pe-open") + poly(L.windows, "pe-win") + poly(L.doors, "pe-door") : ""}
-      ${addonSvg}${axes}${dims}${udims}${secs}${vtMrk}${tagsSvg}${labels}${fitSVG}${areaSvg}${fw}${m.detalje?.length ? DET.detaljeSVG(m, { s, del: "streger", valgt: selected?.det, hit: true }) : ""}${hits}${opHits}${grips}${preview}${mark}${naesteSVG(s)}${flereSVG(m, s)}${focusMark ? focusMark(s) : ""}`;
+      ${loftLinjer(m, s)}${addonSvg}${axes}${dims}${udims}${secs}${vtMrk}${tagsSvg}${labels}${fitSVG}${areaSvg}${fw}${m.detalje?.length ? DET.detaljeSVG(m, { s, del: "streger", valgt: selected?.det, hit: true }) : ""}${hits}${opHits}${grips}${preview}${mark}${naesteSVG(s)}${flereSVG(m, s)}${focusMark ? focusMark(s) : ""}`;
     const xy = $(".pe-xy", host);
     if (xy) xy.textContent = cursor ? `X ${Math.round(cursor[0])}  Y ${Math.round(cursor[1])}` : "";
     if (!temp || !drag) props();
@@ -454,6 +455,8 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
   // ---------------- næste skridt, sporing og frihånd ----------------
   const tegnVaeg = (mm, a, b, type, fri = false) => (typeNu(type, mm) || type === "int" ? VR.tegnVaeg(mm, a, b, type, typeNu(type, mm), fri) : E.addWall(mm, a, b, type, mm.walls?.find((w) => w.type !== "int")?.thickness, fri));
   const tegnRum = (mm, a, b, type) => VR.tegnFirkant(mm, a, b, type, typeNu(type, mm), "midte", mm.walls?.find((w) => (w.type === "int") === (type === "int"))?.thickness);
+  /** Tagetagen: linjerne for 1,5 m til tagets yderside (blå) og 2,3 m under skråvæggen (grøn). Regnes kun om, når tag eller kviste ændres. */
+  let loftNoegle = "", loftKant = []; function loftLinjer(m, s) { if (!m._loft) return ""; const n = JSON.stringify([m.roof, m.wallHeight, m._floors, m.build, (m.items || []).filter((t) => t.type === "kvist"), m.walls.filter((w) => w.type !== "int").map((w) => [w.x1, w.y1, w.x2, w.y2])]); if (n !== loftNoegle) { loftNoegle = n; try { loftKant = hoejdekanter(tagetage(m)); } catch { loftKant = []; } } return `<g pointer-events="none" stroke-width="${1.6 * s}" stroke-dasharray="${8 * s} ${5 * s}">${loftKant.map(([a, b, c]) => `<line x1="${a[0]}" y1="${-a[1]}" x2="${b[0]}" y2="${-b[1]}" stroke="${c === "#1f5fa8" ? "#5aa9ff" : "#46c27a"}"/>`).join("")}</g>`; }
   const NS_TOOLS = ["select", "ext", "int", "rect", "window", "door", "pen"]; let nsFokus = null;
   const alleForslag = () => [...forslag, ...aiForslag].filter((f) => !skjulte.has(f.id)).slice(0, 4);
   /** Regn forslagene ud. Mens man tegner vægge, sker det med det samme; ellers lidt efter, så tegningen ikke hakker. */
@@ -702,8 +705,8 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       box.querySelectorAll("[data-fd]").forEach((b) => (b.onclick = () => { firDel = b.dataset.fd; draw(); })); box.querySelectorAll("[data-fl]").forEach((b) => (b.onclick = () => { firLinje = b.dataset.fl; draw(); }));
     } else if (tool === "item") {
       box.innerHTML = `<div class="pe-panel"><button type="button" class="pe-x" data-close aria-label="Luk">✕</button><div class="row"><b class="grow">Møbler og inventar</b><button class="btn sub sm" data-p="auto" type="button">Møblér automatisk</button></div>
-        ${IT.KATEGORIER.map((k) => `<div class="pe-sub">${k}</div><div class="pe-palette">${Object.entries(IT.CATALOG).filter(([, c]) => c.kat === k).map(([key, c]) => `<button type="button" class="pe-pal ${placeType === key ? "on" : ""}" data-pal="${key}"><svg viewBox="${-c.w / 2 - 80} ${-c.d / 2 - 80} ${c.w + 160} ${c.d + 160}" aria-hidden="true">${IT.symbolSVG({ id: "p", type: key, x: 0, y: 0, w: c.w, d: c.d, rot: 0 }, { sw: Math.max(c.w, c.d) / 40, cls: "pal-sym" })}</svg><span>${esc(c.navn)}</span></button>`).join("")}</div>`).join("")}</div>`;
-      box.querySelector("[data-p=auto]").onclick = () => commit((mm) => IT.autoFurnish(mm, detectRooms(mm)), "Møbleret – træk møblerne på plads");
+        ${(get()._loft ? ["Tagetage", ...IT.KATEGORIER.filter((k) => k !== "Tagetage")] : IT.KATEGORIER.filter((k) => k !== "Tagetage")).map((k) => `<div class="pe-sub">${k}</div><div class="pe-palette">${Object.entries(IT.CATALOG).filter(([, c]) => c.kat === k).map(([key, c]) => `<button type="button" class="pe-pal ${placeType === key ? "on" : ""}" data-pal="${key}"><svg viewBox="${-c.w / 2 - 80} ${-c.d / 2 - 80} ${c.w + 160} ${c.d + 160}" aria-hidden="true">${IT.symbolSVG({ id: "p", type: key, x: 0, y: 0, w: c.w, d: c.d, rot: 0 }, { sw: Math.max(c.w, c.d) / 40, cls: "pal-sym" })}</svg><span>${esc(c.navn)}</span></button>`).join("")}</div>`).join("")}</div>`;
+      box.querySelector("[data-p=auto]").onclick = () => get()._loft ? commit((mm) => IT.autoFurnish(mm, detectRooms(mm)), "Møbleret – træk møblerne på plads") : import("./indret-auto.js").then((A) => commit((mm) => { const R = FIN.roomsOf(mm); return A.indretHus(mm, { behold: R.filter((r) => A.egneI(mm, r)).map((r) => r.name) }).m; }, "Møbleret. Træk møblerne på plads, eller skift dem under Design → Indretning"));
       box.querySelectorAll("[data-pal]").forEach((b) => {
         b.onclick = () => { placeType = b.dataset.pal; setPrompt(`${IT.CATALOG[placeType].navn}: tryk i planen for at placere (R drejer, Esc stopper)`); draw(); };
         b.addEventListener("pointerdown", (ev) => palDrag(ev, b.dataset.pal));
