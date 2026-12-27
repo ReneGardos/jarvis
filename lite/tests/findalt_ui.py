@@ -71,7 +71,11 @@ async def run(p, name, viewport):
     await page.wait_for_timeout(2500)   # sider, der henter fra serveren, tegner færdig, før vi går videre
 
     # 3) Spørge-genvejene lægger teksten i chatten (dem med ': ' venter på resten; de andre sendes)
-    for t in ["lovopslag", "dokument", "byggesag", "aktier", "skycomputer"]:
+    # Byggesag er en side med dine sager, ikke længere kun et spørgsmål til chatten
+    await open_menu(page)
+    await page.evaluate("document.querySelector('#sheet button[data-tool=\"byggesag\"]').click()")
+    await page.wait_for_selector(".bs", timeout=20000)
+    for t in ["lovopslag", "dokument", "aktier", "skycomputer"]:
         await page.evaluate("import('./app.js').then((m) => m.go('home'))")
         await open_menu(page)
         await page.evaluate(f"document.querySelector('#sheet button[data-tool=\"{t}\"]').click()")
