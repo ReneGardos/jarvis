@@ -32,3 +32,9 @@
 .bz-blok { display: block; } #chat .bz .ec-list b.bz-lang { white-space: normal; text-align: right; font-weight: 500; max-width: 62%; }
 .bz .ec-kpis em { font-style: normal; font-weight: 600; } .bz .ec-kpis em.pos { color: var(--ok, #2fb67c); } .bz .ec-kpis em.neg { color: var(--err, #ff6b70); }
 @media (min-width: 620px) { .bz .ec-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Chatten slår listetegn fra på li, så de sættes på selve punktet her */
+#chat .bz .bz-ul > li { display: list-item; list-style: disc outside; padding-left: 0; }
+#chat .bz .bz-ol > li { display: list-item; list-style: decimal outside; padding-left: 0; }
+#chat .bz .bz-ul > li::before { content: none; }
+#chat .bz .bz-ul > li::marker { content: "•  "; } #chat .bz .bz-ol > li::marker { content: counter(list-item) ". "; }
