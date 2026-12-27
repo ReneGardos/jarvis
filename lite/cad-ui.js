@@ -35,6 +35,7 @@ import { FACADE_GLSL, krop, kasser3d, proOf, shaderData, detaljeFarve } from "./
 import { finishPlan } from "./finish-ui.js";
 import { skarp } from "./cad-skarp.js";
 import { have } from "./cad-have.js";
+import { mountKamera } from "./cad-kamera.js";
 import { aabninger, haengBilleder, samler } from "./cad-detaljer.js";
 import { indgang, braet, rende, rygning, plaeneblomster, tagsten, antalTuer, graesstraa, hegnILandskabet, jordMaske, markKode, spejling } from "./natur.js";
 import { omgOf, udenTing, grundOf, iFlade } from "./omgivelser.js";
@@ -519,6 +520,7 @@ function setPane(p, silent = false) {
   document.querySelectorAll(".cad-pane").forEach((s) => (s.hidden = s.dataset.p !== p && !((p === "build" || splitOn() || pipOn()) && s.dataset.p === "3d")));
   if (p === "plan") editor?.fit();
   if (!silent) renderPane(getModel());
+  if (p === "3d" && !silent) hjaelp3d("drej");
 }
 /** Plantegningen som færdigt ark (hvidt papir med titelfelt). */
 function renderArk(m) { const h = $("#cadArk"); if (!h) return; try { h.innerHTML = m.walls?.length ? planSheet(m) : `<div class="empty">Ingen vægge endnu.</div>`; } catch (e) { h.innerHTML = `<div class="empty">Arket kunne ikke tegnes: ${esc(e.message)}</div>`; } }
@@ -1563,6 +1565,9 @@ const omgS = { type: null, id: null }; let omgMenu = null;   // den ting i omgiv
 /** Gem en ændring af omgivelserne som et almindeligt trin (kan fortrydes), og tegn 3D om. */
 function saetOmg3d(n) { if (editor?.apply(n, true)) { clearTimeout(slowTimer); return draw3d(getModel()); } }
 const camMem = { key: null };        // kameraet huskes, så huset ikke springer tilbage, hver gang man ændrer noget
+/** Første gang på en skærm med fingre: én linje om, hvordan man styrer. */
+const HJAELP3D = { drej: "Én finger drejer. To fingre flytter, zoomer og vrider. Dobbelttryk går tættere på.", gaa: "Træk for at se dig om. Tryk på gulvet for at gå derhen." };
+function hjaelp3d(k) { if (!matchMedia("(pointer: coarse)").matches) return; try { if (localStorage.getItem("jarvis_3d_hjaelp_" + k)) return; localStorage.setItem("jarvis_3d_hjaelp_" + k, "1"); } catch { return; } document.querySelector(".v3d-hjaelp")?.remove(); const el = document.createElement("p"); el.className = "v3d-hjaelp"; el.setAttribute("role", "status"); el.textContent = HJAELP3D[k]; $("#v3dWrap")?.append(el); setTimeout(() => el.remove(), 7000); }   // ligger kun i 3D og kan ikke trykkes på, så den aldrig dækker en knap
 /** Til test og fremvisning. */
 export const v3d = () => view3d;
 async function draw3d(m, quick = false) {
@@ -2075,7 +2080,7 @@ function build3d(THREE, host, m, quick) {
     cam.position.set(tx + Math.cos(az) * Math.cos(el) * dist, ty + Math.sin(el) * dist, tz + Math.sin(az) * Math.cos(el) * dist);
     cam.lookAt(tx, ty, tz); render(true);
   };
-  const ptrs = new Map(); let last = null, vel = [0, 0], anim = 0;
+  let anim = 0;
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, stop = () => { cancelAnimationFrame(anim); anim = 0; };
   /** Glid blødt til en ny vinkel i stedet for at springe. */
   const flyTo = (to) => {
@@ -2086,33 +2091,22 @@ function build3d(THREE, host, m, quick) {
       az = v("az"); el = v("el"); dist = v("dist"); tx = v("tx"); ty = v("ty"); tz = v("tz"); update(); anim = k < 1 ? requestAnimationFrame(tick) : 0;
     }; anim = requestAnimationFrame(tick);
   };
-  /** Huset drejer lidt videre, når man slipper. */
-  const coast = () => { stop(); if (calm || walk) return; const tick = () => { vel = vel.map((x) => x * 0.92); if (Math.hypot(...vel) < 0.12) { anim = 0; return; } az += vel[0] * 0.007; el += vel[1] * 0.007; update(); anim = requestAnimationFrame(tick); }; anim = requestAnimationFrame(tick); };
-  const cv = renderer.domElement; cv.style.touchAction = "none";
-  cv.addEventListener("contextmenu", (e) => e.preventDefault(), on);
-  cv.addEventListener("pointerdown", (e) => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button }); last = null; vel = [0, 0]; stop(); }, on);
-  cv.addEventListener("pointermove", (e) => {
-    if (!ptrs.has(e.pointerId)) return;
-    const prev = ptrs.get(e.pointerId); ptrs.set(e.pointerId, { ...prev, x: e.clientX, y: e.clientY });
-    const pts = [...ptrs.values()];
-    if (pts.length === 1) {
-      const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
-      if (walk) { yaw += dx * 0.006; pitch -= dy * 0.006; }
-      else if (prev.b === 2 || e.shiftKey) pan(dx, dy); else { az += dx * 0.007; el += dy * 0.007; vel = [vel[0] * 0.5 + dx * 0.5, vel[1] * 0.5 + dy * 0.5]; }
-      update();
-    } else if (pts.length === 2) {
-      const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), c = [(pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2];
-      if (last && walk) step((d - last.d) * 12, 0);
-      else if (last) { dist = Math.max(R * 0.25, Math.min(R * 8, dist * last.d / Math.max(10, d))); pan(c[0] - last.c[0], c[1] - last.c[1]); }
-      last = { d, c }; vel = [0, 0]; update();
-    }
-  }, on);
-  const pan = (dx, dy) => {
-    const k = dist / 900, rx = -Math.sin(az), rz = Math.cos(az);
-    tx -= rx * dx * k; tz -= rz * dx * k; ty += dy * k * Math.cos(el);
-  };
-  const end = (e) => { ptrs.delete(e.pointerId); last = null; if (!ptrs.size && Math.hypot(...vel) > 1) coast(); };
-  cv.addEventListener("dblclick", (e) => { const h = hitAt(e); if (h && !measuring && !walk) flyTo({ tx: h.point.x, ty: Math.max(0, h.point.y), tz: h.point.z, dist: Math.max(R * 0.35, dist * 0.55) }); }, on);
+  const cv = renderer.domElement;
+  const gaa = (fw, side) => { const lx = b.w / 2 + 15000, lz = b.d / 2 + 15000; wx = Math.max(cx - lx, Math.min(cx + lx, wx + Math.cos(yaw) * fw - Math.sin(yaw) * side)); wz = Math.max(cz - lz, Math.min(cz + lz, wz + Math.sin(yaw) * fw + Math.cos(yaw) * side)); };
+  // Går billedet for langsomt, mens man drejer, tegnes det grovere, til man slipper. Så følger huset fingeren
+  const fint = Math.min(devicePixelRatio, 2); let groft = renderer.userGroft || fint, snit = 0, foer = 0, bevaeger = false;
+  const skarphed = (q) => { if (Math.abs(renderer.getPixelRatio() - q) > 0.01) renderer.setPixelRatio(q); };
+  const kamera = mountKamera({ cv, cam, signal: off.signal, rolig: calm, min: 1200, max: () => fitD * 4, hele: () => fitD, graenser: { x0: b.minX - R * 1.4, x1: b.maxX + R * 1.4, z0: -b.maxY - R * 1.4, z1: -b.minY + R * 1.4, hoej: (m.wallHeight || 2600) * 3.5 + R * 0.3 },
+    hent: () => ({ az, el, dist, tx, ty, tz }),
+    saet(s) { ({ az, el, dist, tx, ty, tz } = s); if (bevaeger) { const t = performance.now(), d = t - foer; foer = t; if (d < 250) { snit = snit ? snit * 0.8 + d * 0.2 : d; if (snit > 27 && groft > 0.75) { groft = Math.max(0.75, groft * 0.8); renderer.userGroft = groft; snit = 0; skarphed(groft); } } } update(); },
+    greb(x, y) { const h = hitAt({ clientX: x, clientY: y }); return h && h.distance < Math.max(dist * 2.6, 9000) ? [h.point.x, h.point.y, h.point.z] : null; },
+    stop: () => { stop(); fin?.stop(); }, busy: (kunMaal) => measuring || (!kunMaal && (!!omgS?.type || !!traek?.optaget())), laast: () => !!traek?.laast(), walk: () => walk,
+    kig(a, p) { yaw += a; pitch += p; update(); }, gaa(f, s) { gaa(f, s); update(); },
+    /** Tryk på gulvet: gå derhen. Tryk på en væg eller et møbel: gå hen foran det. */
+    gaaTil(x, y) { const h = hitAt({ clientX: x, clientY: y }); if (!h) return; const dx = h.point.x - wx, dz = h.point.z - wz, L = Math.hypot(dx, dz), gulv = h.point.y < 250, D = Math.min(12000, gulv ? L : L - 900); if (D < 250) return; stop(); const x0 = wx, z0 = wz, t0 = performance.now(), T = calm ? 1 : Math.min(1100, 260 + D * 0.16), tick = (n) => { const k = Math.min(1, (n - t0) / T), e = k * k * (3 - 2 * k); wx = x0 + (dx / L) * D * e; wz = z0 + (dz / L) * D * e; update(); anim = k < 1 ? requestAnimationFrame(tick) : 0; }; anim = requestAnimationFrame(tick); },
+    /** Dobbelttryk: tættere på det, man trykker på. Er man allerede tæt på, ses hele huset igen. */
+    naermere(x, y) { if (dist < fitD * 0.62) return flyTo({ dist: fitD, tx: cx, ty: ty0, tz: cz }); const h = hitAt({ clientX: x, clientY: y }); if (h) flyTo({ tx: h.point.x, ty: Math.max(0, h.point.y), tz: h.point.z, dist: Math.max(1800, dist * 0.42) }); },
+    rolige(on) { if (on === !bevaeger) return; bevaeger = !on; snit = foer = 0; if (!on) { host.classList.add("v3d-i-gang"); skarphed(groft); return; } host.classList.remove("v3d-i-gang"); if (renderer.getPixelRatio() !== fint) { skarphed(fint); update(); } } });
   // Mål i 3D: tryk på to punkter (fanger flader); afstanden vises som en etiket
   let measuring = false, mPts = [], downAt = null;
   const measG = new THREE.Group(); scene.add(measG);
@@ -2129,10 +2123,10 @@ function build3d(THREE, host, m, quick) {
     return ray.intersectObjects(scene.children.filter((o) => (o.isMesh || o.isGroup) && o !== measG && o.visible && o !== ground && !o.userData.deco), true).find((h) => h.object.isMesh && !h.object.userData.deco) || ray.intersectObject(ground)[0];
   };
   // Ting i omgivelserne: sæt ind, vælg, flyt (omgivelser-ui.js). Skal ligge før møblerne, så et træ kan gribes
-  let tingUI = null; if (omg) try { tingUI = mountTing({ THREE, cv, cam, scene, box: $("#v3dWrap"), omg, foran: () => [...wallObjs, ...roofParts], render, busy: () => measuring || walk, stop: () => { stop(); vel = [0, 0]; }, signal: off.signal }, { get: getModel, set: saetOmg3d, toast }, omgS); } catch (e) { console.warn("omgivelser i 3D", e); }
+  let tingUI = null; if (omg) try { tingUI = mountTing({ THREE, cv, cam, scene, box: $("#v3dWrap"), omg, foran: () => [...wallObjs, ...roofParts], render, busy: () => measuring || walk, dobbelt: (e) => kamera.dobbelt(e), stop: () => { stop(); kamera.stop(); }, signal: off.signal }, { get: getModel, set: saetOmg3d, toast }, omgS); } catch (e) { console.warn("omgivelser i 3D", e); }
   // Træk og slip i 3D: sæt møbler, døre og vinduer ind fra menuen, og flyt møbler ved at trække i dem (cad-drop-ui.js)
   let traek = null;
-  try { if (!curLevel()) traek = attach3d({ THREE, cv, cam, scene, box: $("#v3dWrap"), itemObjs, wallObjs, lavMoebel, render, proev: (n) => view3d?.moebler(n), busy: () => measuring || walk || !!omgS.type, stop: () => { stop(); vel = [0, 0]; }, sePaaGulvet: () => { if (!walk && el < 1.1) flyTo({ el: 1.2 }); }, signal: off.signal },
+  try { if (!curLevel()) traek = attach3d({ THREE, cv, cam, scene, box: $("#v3dWrap"), itemObjs, wallObjs, lavMoebel, render, proev: (n) => view3d?.moebler(n), busy: () => measuring || walk || !!omgS.type, dobbelt: (e) => kamera.dobbelt(e), stop: () => { stop(); kamera.stop(); }, sePaaGulvet: () => { if (!walk && el < 1.1) flyTo({ el: 1.2 }); }, signal: off.signal, overtag: () => kamera.overtag() },
     { get: getModel, set: (n) => { if (editor?.apply(n)) { clearTimeout(slowTimer); draw3d(getModel()); } }, toast, undo: () => { editor.undo(); clearTimeout(slowTimer); draw3d(getModel()); }, canUndo: () => !!editor?.canUndo() }); } catch (e) { console.warn("træk og slip i 3D", e); }
   fulgt = traek?.fulgt || null;
   cv.addEventListener("click", (e) => {
@@ -2164,9 +2158,9 @@ function build3d(THREE, host, m, quick) {
     }
     render();
   }, on);
-  cv.addEventListener("pointerup", end, on); cv.addEventListener("pointercancel", end, on);
-  const step = (fw, side) => { wx += Math.cos(yaw) * fw - Math.sin(yaw) * side; wz += Math.sin(yaw) * fw + Math.cos(yaw) * side; update(); };
-  cv.addEventListener("wheel", (e) => { e.preventDefault(); stop(); if (walk) return step(-e.deltaY * 4, 0); dist = Math.max(R * 0.25, Math.min(R * 8, dist * (1 + e.deltaY * 0.0012))); update(); }, { passive: false, signal: off.signal });
+  // Hold på pilene for at blive ved med at gå eller dreje
+  { const pad = $("#v3dWrap .v3d-pad"); let r1 = 0, lang = false; const slut = () => { cancelAnimationFrame(r1); r1 = 0; }; pad?.addEventListener("pointerdown", (e) => { const k = e.target.closest("[data-v]")?.dataset.v; if (!k || !walk) return; const t0 = performance.now(); let foer1 = t0; lang = false; slut(); stop(); const tick = (n) => { const dt = Math.min(50, n - foer1); foer1 = n; if (n - t0 > 220) { lang = true; if (k === "fw" || k === "bw") gaa((k === "fw" ? 1 : -1) * dt * 1.9, 0); else yaw += (k === "tr" ? 1 : -1) * dt * 0.0013; update(); } r1 = requestAnimationFrame(tick); }; r1 = requestAnimationFrame(tick); }, on);
+    for (const n of ["pointerup", "pointercancel", "blur"]) addEventListener(n, slut, on); pad?.addEventListener("contextmenu", (e) => e.preventDefault(), on); pad?.addEventListener("click", (e) => { if (lang) { e.stopPropagation(); e.preventDefault(); lang = false; } }, { ...on, capture: true }); }
   const tilpas = () => { const w2 = host.clientWidth, h2 = host.clientHeight; if (!w2 || !h2) return; renderer.setSize(w2, h2); cam.aspect = w2 / h2; cam.updateProjectionMatrix(); const f2 = fitFor(w2 / h2); dist *= f2 / fitD; fitD = f2; update(); }, ro = new ResizeObserver(tilpas);
   ro.observe(host);
   const top = (m.wallHeight || 2600) + Math.tan(((m.roof?.pitch ?? 30) * Math.PI) / 180) * Math.min(b.w, b.d) / 2 + 600;
@@ -2247,15 +2241,16 @@ function build3d(THREE, host, m, quick) {
           wx = lb ? lb.x : r ? (r.x0 + r.x1) / 2 : cx; wz = -(lb ? lb.y : r ? (r.y0 + r.y1) / 2 : -cz);
           const eye = new THREE.Vector3(wx, 1300, wz), solid = wallObjs.filter((o) => o.isMesh), free = Array.from({ length: 24 }, (_, k) => { const a = (k * Math.PI) / 12; ray.set(eye, new THREE.Vector3(Math.cos(a), 0, Math.sin(a))); return Math.min(20000, ray.intersectObjects(solid, false)[0]?.distance ?? 0); });
           const sum = free.map((v, k) => v + free[(k + 1) % 24] + free[(k + 23) % 24]), best = sum.indexOf(Math.max(...sum)); yaw = (best * Math.PI) / 12;
+          hjaelp3d("gaa");
           const back = Math.max(0, free[(best + 12) % 24] - 500); wx -= Math.cos(yaw) * back; wz -= Math.sin(yaw) * back;   // træd baglæns til væggen, så man ser mest
         }
       }
-      if (v === "fw") step(600, 0); if (v === "bw") step(-600, 0); if (v === "tl") { yaw -= 0.35; } if (v === "tr") { yaw += 0.35; }
+      if (v === "fw") gaa(600, 0); if (v === "bw") gaa(-600, 0); if (v === "tl") { yaw -= 0.35; } if (v === "tr") { yaw += 0.35; }
       if (v === "full") { const wrap = $("#v3dWrap"); const on = !wrap.classList.contains("v3d-full"); wrap.classList.toggle("v3d-full", on); document.body.classList.toggle("pe-lock", on); }
       update();
     },
     /** Det færdige arkitektbillede med det samme. */
-    klar, skarp: (n) => { varmer = false; stop(); fin?.fuld(n); }, get fin() { return fin; }, scene, THREE,
+    klar, skarp: (n) => { varmer = false; stop(); fin?.fuld(n); }, get fin() { return fin; }, kam: () => ({ az, el, dist, tx, ty, tz, wx, wz, yaw, pitch, walk }), hele: () => fitD, scene, THREE,
     /** Et færdigt billede fra et sted i huset til et andet (mm i tegningen). Til test og fremvisning. */
     fra(p, q, n = 36, inde = false) { varmer = false; stop(); const w0 = walk; walk = inde; lens(inde); ceiling.visible = inde; cam.position.set(p[0], p[2], -p[1]); cam.lookAt(q[0], q[2], -q[1]); cam.updateMatrixWorld(); renderer.render(scene, cam); fin?.fuld(n); walk = w0; },
     release: () => { off.abort(); stop(); ro.disconnect(); fin?.luk(); fin = null; clearTimeout(spejlT); spejl?.luk(); },
