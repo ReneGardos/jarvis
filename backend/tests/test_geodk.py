@@ -38,3 +38,52 @@ def test_merge_sources_borrows_house_number_from_osm():
     osm = [{"ring": [[1, 1], [13, 1], [13, 8], [1, 8]], "areal": 84, "osm_type": "house", "husnr": "31", "vej": "danmarksgade", "etager": 1, "tagform": None}]
     m = D.merge_sources(gdk, osm)
     assert m[0]["husnr"] == "31" and m[0]["osm_type"] == "house" and m[0]["areal"] == 126
+
+
+def test_ortho_grund_og_fliser(monkeypatch):
+    """Uden nøgle: mangler. 401: afvist (og fliserne prøves ikke). Svarer WMS ikke, hentes fotoet som fliser. Nøglen står aldrig i en fejltekst."""
+    import asyncio
+    import sys
+    import types
+    import pytest
+    from PIL import Image
+    t = io.BytesIO(); Image.effect_noise((256, 256), 60).convert("RGB").save(t, "JPEG"); kald, svar = [], {"wms": 200}
+
+    class HTTPError(Exception):
+        pass
+
+    class HTTPStatusError(HTTPError):
+        pass
+
+    class Res:
+        def __init__(self, status):
+            self.status_code, self.content, self.headers = status, t.getvalue(), {"content-type": "image/jpeg" if status == 200 else "text/xml"}
+        def raise_for_status(self):
+            assert self.status_code == 200
+
+    class Client:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def get(self, url, params=None, headers=None):
+            kald.append((url, params)); return Res(200 if "wmts" in url else svar["wms"])
+    monkeypatch.setitem(sys.modules, "httpx", types.SimpleNamespace(AsyncClient=Client, HTTPError=HTTPError, HTTPStatusError=HTTPStatusError))
+    noegle = {"v": ""}
+
+    async def api_key(db): return noegle["v"]
+    monkeypatch.setattr(G, "api_key", api_key)
+    bb, lat_lon = D.aerial_bbox(509579.35, 6222184.2, 40), D.utm32_to_wgs84(509579.35, 6222184.2)
+    mx, my = D.merc(*lat_lon); bbm = [mx - 71, my - 71, mx + 71, my + 71]
+    with pytest.raises(G.OrtoFejl) as e:
+        asyncio.run(G.ortho(None, bb, 512, bbm))
+    assert e.value.grund == "mangler" and not kald
+    noegle["v"] = " hemmelig123 "
+    assert asyncio.run(G.ortho(None, bb, 512, bbm)) == t.getvalue() and kald[0][1]["apikey"] == "hemmelig123"
+    svar["wms"], kald[:] = 401, []
+    with pytest.raises(G.OrtoFejl) as e:
+        asyncio.run(G.ortho(None, bb, 512, bbm))
+    assert e.value.grund == "afvist" and len(kald) == 1 and "hemmelig" not in str(e.value)
+    svar["wms"], kald[:] = 500, []
+    im = Image.open(io.BytesIO(asyncio.run(G.ortho(None, bb, 512, bbm))))
+    assert im.size == (512, 512) and 4 < len(kald) <= 37 and kald[1][1]["tilematrix"] == "20"
+    assert G.skjul("fejl for url 'https://x.dk/WMS?apikey=hemmelig123&SERVICE=WMS'") == "fejl for url 'https://x.dk/WMS?apikey=…&SERVICE=WMS'"
