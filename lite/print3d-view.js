@@ -2,6 +2,7 @@
 // og afspilning lag for lag. mountStage(box, { pick, moved, tilt }) → styring af scenen. Tegner kun, når noget ændrer sig.
 import { normals } from "./form3d-view.js";
 import { fyldStreger, lagStreger } from "./print3d-core.js";
+import { stilling } from "./print3d-liv.js";
 
 const THREE_URL = "./vendor/three.module.min.js"; // r160, MIT – ligger i appen, så 3D virker uden net
 const lin = (h) => [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
@@ -50,6 +51,7 @@ export async function mountStage(box, on = {}) {
     mesh.geometry.attributes.color.needsUpdate = true; wake();
   };
   function set(m, { grow = false, fit = false } = {}) {
+    S.liv = null; livBen = null;
     wipe(body); wipe(ghost); mesh = bag = null; const før = S.m; S.m = m; if (!m) { wipe(maal); labels.innerHTML = ""; wipe(spor); hoved = null; wake(); return; }
     const n = m.tri.length, P = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const v = m.tri[i] * 3; P[i * 3] = m.pos[v]; P[i * 3 + 1] = m.pos[v + 2]; P[i * 3 + 2] = -m.pos[v + 1]; } base = P.slice();
     const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(P, 3)); g.setAttribute("normal", new T.BufferAttribute(normals(m), 3)); g.setAttribute("color", new T.BufferAttribute(new Float32Array(n * 3), 3));
@@ -60,6 +62,24 @@ export async function mountStage(box, on = {}) {
     mesh = new T.Mesh(g, mat); mesh.castShadow = mesh.receiveShadow = true; body.add(mesh); mal();
     const [a, b, c] = m.size, big = Math.max(a, b, c); sun.position.set(big * 0.9, c + big * 1.7, big * 1.2); sun.target.position.set(0, c / 2, 0); Object.assign(sun.shadow.camera, { left: -big * 1.3, right: big * 1.3, top: big * 1.3, bottom: -big * 1.3, near: 1, far: big * 6 }); sun.shadow.camera.updateProjectionMatrix();
     dims(); if (S.z !== null) lag(Math.min(S.z, c)); if (!før || fit || Math.abs(Math.max(...før.size) / big - 1) > 0.35) ramme(!før); if (grow && !calm) S.grow = performance.now(); wake();
+  }
+  // ---------- Liv: modellen bevæger sig med et skelet (print3d-liv.js), regnet på skærmkortet ----------
+  let livBen = null; const ENS = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+  /** Begynd at bevæge modellen, eller skift bevægelse. R = skelettet til det net, der vises. */
+  function liv(R, vane) {
+    if (!mesh || !S.m) return; if (S.liv?.R === R) { S.liv.fra = S.liv.U; S.liv.skift = performance.now(); S.liv.vane = vane; S.liv.slut = false; S.liv.t0 = performance.now(); return wake(); } const g = mesh.geometry, mt = mesh.material; g.setAttribute("skinIndex", new T.BufferAttribute(R.i4, 4)); g.setAttribute("skinWeight", new T.BufferAttribute(R.w4, 4)); body.remove(mesh); mesh = new T.SkinnedMesh(g, mt); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mt.needsUpdate = true;
+    livBen = R.B.map(() => new T.Bone()); mesh.bind(new T.Skeleton(livBen, livBen.map(() => new T.Matrix4())), new T.Matrix4()); body.add(mesh); const nu = performance.now(); S.liv = { R, vane, t0: nu, skift: nu, fra: R.B.map(() => ENS), U: null }; S.spin = false; wake();
+  }
+  /** Tilbage til den stille model, blødt eller med det samme. */
+  function livStop(straks = false) { if (!S.liv) return; if (!straks && !calm) { S.liv.fra = S.liv.U; S.liv.skift = performance.now(); S.liv.slut = true; return wake(); } S.liv = null; livBen = null; if (!mesh?.isSkinnedMesh) return; const g = mesh.geometry, mt = mesh.material; mesh.skeleton.dispose(); body.remove(mesh); g.deleteAttribute("skinIndex"); g.deleteAttribute("skinWeight"); mt.needsUpdate = true; mesh = new T.Mesh(g, mt); mesh.castShadow = mesh.receiveShadow = true; body.add(mesh); wake(); }
+  function livTrin(now) {
+    const q = S.liv, k = Math.min(1, (now - q.skift) / 380), e = k * k * (3 - 2 * k); if (q.slut && k >= 1) { livStop(true); on.livSlut?.(); return; } const ny = q.slut ? null : stilling(q.R, q.vane, (now - q.t0) / 1000); q.U = q.R.B.map((_, i) => { const a = q.fra?.[i] || ENS, b = ny ? ny[i] : ENS; return e >= 1 ? b : a.map((v, j) => v + (b[j] - v) * e); });
+    q.U.forEach((m, i) => livBen[i].matrixWorld.set(m[0], m[2], -m[1], m[3], m[8], m[10], -m[9], m[11], -m[4], -m[6], m[5], -m[7], 0, 0, 0, 1));
+  }
+  /** Film modellen en hel omgang rundt, og giv en videofil. */
+  async function film(sek = 6) {
+    if (!el.captureStream || typeof MediaRecorder === "undefined") throw new Error("Din browser kan ikke optage video."); const type = ["video/mp4;codecs=avc1.42E01E", "video/mp4", "video/webm;codecs=vp9", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t)); if (!type) throw new Error("Din browser kan ikke optage video."); const rec = new MediaRecorder(el.captureStream(30), { mimeType: type, videoBitsPerSecond: 9e6 }), D = [], før = [S.yaw, S.pitch, S.dims]; rec.ondataavailable = (e) => { if (e.data.size) D.push(e.data); };
+    scene.background = new T.Color(0x14181d); S.to = null; S.film = { fra: performance.now(), sek, yaw: S.yaw }; const slut = new Promise((ok) => { rec.onstop = ok; }); rec.start(250); wake(); await new Promise((ok) => setTimeout(ok, sek * 1000)); rec.stop(); S.film = null; await slut; scene.background = null; [S.yaw, S.pitch] = før; wake(); if (!D.length) throw new Error("Optagelsen blev tom. Prøv igen."); return new Blob(D, { type: type.split(";")[0] });
   }
   const geoAf = (m) => { const n = m.tri.length, P = new Float32Array(n * 3), C = new Float32Array(n * 3), q = new Map(); for (let i = 0; i < n; i++) { const v = m.tri[i] * 3; P[i * 3] = m.pos[v]; P[i * 3 + 1] = m.pos[v + 2]; P[i * 3 + 2] = -m.pos[v + 1]; const h = m.col[Math.floor(i / 3)]; let c = q.get(h); if (!c) q.set(h, (c = lin(h))); const s = m.skygge ? m.skygge[m.tri[i]] : 1; C[i * 3] = c[0] * s; C[i * 3 + 1] = c[1] * s; C[i * 3 + 2] = c[2] * s; } const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(P, 3)); g.setAttribute("normal", new T.BufferAttribute(normals(m), 3)); g.setAttribute("color", new T.BufferAttribute(C, 3)); return g; };
   /** Billede af et net fra flere sider på én gang (til AI'ens egen gennemgang) eller ét lille billede. Rører ikke scenen på skærmen. */
@@ -107,7 +127,7 @@ export async function mountStage(box, on = {}) {
   const hitAt = (x, y) => { if (!mesh) return null; const h = rayAt(x, y).intersectObject(mesh).find((q) => q.point.y <= clip.constant + 0.01); return h ? { idx: S.m.own[h.faceIndex], p: h.point, n: h.face.normal, f: h.faceIndex } : null; };
   el.addEventListener("pointerdown", (e) => {
     pts.set(e.pointerId, [e.clientX, e.clientY]); try { el.setPointerCapture(e.pointerId); } catch {} S.spin = false; S.to = null; knib = 0; midt = null; if (pts.size > 1) { slip(false); if (strog) strogSlut(false); ned = null; return; }
-    const h = hitAt(e.clientX, e.clientY); ned = { x: e.clientX, y: e.clientY, yaw: S.yaw, pitch: S.pitch, h, flyttet: false };
+    const h = S.liv ? null : hitAt(e.clientX, e.clientY); ned = { x: e.clientX, y: e.clientY, yaw: S.yaw, pitch: S.pitch, h, flyttet: false };
     const pen = on.pen?.(); if (pen && h) { ned = null; return strogStart(h, pen); }
     if (h && S.valgt.has(h.idx) && S.mode === "farver" && S.z === null && on.moved) { // en valgt del: træk den i stedet for at dreje
       const n = Math.abs(S.pitch) > 0.62 ? new T.Vector3(0, 1, 0) : Math.abs(Math.cos(S.yaw)) >= Math.abs(Math.sin(S.yaw)) ? new T.Vector3(0, 0, 1) : new T.Vector3(1, 0, 0); traek = { plan: new T.Plane().setFromNormalAndCoplanarPoint(n, h.p), fra: h.p.clone(), v: [0, 0, 0], side: Math.sign(h.p.x) || 1 }; }
@@ -124,7 +144,7 @@ export async function mountStage(box, on = {}) {
   function vis() { // delen følger fingeren med det samme; nettet regnes først om, når den slippes
     const A = mesh.geometry.attributes.position, P = A.array, v = traek.v, m = S.m, sp = on.spejl?.() || ""; for (let i = 0; i < m.own.length; i++) if (S.valgt.has(m.own[i])) { const o = i * 9, over = sp === "x" && (base[o] + base[o + 3] + base[o + 6]) * traek.side < 0 ? -1 : 1; for (let k = 0; k < 3; k++) { P[o + k * 3] = base[o + k * 3] + v[0] * over; P[o + k * 3 + 1] = base[o + k * 3 + 1] + v[2]; P[o + k * 3 + 2] = base[o + k * 3 + 2] - v[1]; } } A.needsUpdate = true; on.moving?.(v); wake(); }
   function slip(ok) { const t = traek; traek = null; if (!t || !mesh) return; if (ok && t.v.some(Boolean)) on.moved(t.v, t.side); else { mesh.geometry.attributes.position.array.set(base); mesh.geometry.attributes.position.needsUpdate = true; } on.moving?.(null); wake(); }
-  const op = (e) => { if (!pts.delete(e.pointerId)) return; if (strog && !pts.size) return strogSlut(e.type === "pointerup"); const n = ned; knib = 0; midt = null; if (pts.size) return; ned = null; const vil = n && !n.flyttet && e.type === "pointerup"; if (traek) slip(!vil && e.type === "pointerup"); if (vil) { const nu = performance.now(); if (nu - sidst < 320 && !n.h) { ramme(); } sidst = nu; if (S.mode === "farver" && S.z === null) on.pick?.(n.h ? n.h.idx : -1); } };
+  const op = (e) => { if (!pts.delete(e.pointerId)) return; if (strog && !pts.size) return strogSlut(e.type === "pointerup"); const n = ned; knib = 0; midt = null; if (pts.size) return; ned = null; const vil = n && !n.flyttet && e.type === "pointerup"; if (traek) slip(!vil && e.type === "pointerup"); if (vil && S.liv) { livStop(true); on.livSlut?.(); n.h = hitAt(e.clientX, e.clientY); } if (vil) { const nu = performance.now(); if (nu - sidst < 320 && !n.h) { ramme(); } sidst = nu; if (S.mode === "farver" && S.z === null) on.pick?.(n.h ? n.h.idx : -1); } };
   el.addEventListener("pointerup", op); el.addEventListener("pointercancel", op); el.addEventListener("contextmenu", (e) => e.preventDefault());
   el.addEventListener("wheel", (e) => { e.preventDefault(); S.spin = false; S.zoom = Math.max(0.3, Math.min(9, S.zoom * Math.exp(-e.deltaY * 0.0014))); wake(); }, { passive: false });
   el.addEventListener("keydown", (e) => { const k = { ArrowLeft: [0.12, 0], ArrowRight: [-0.12, 0], ArrowUp: [0, 0.1], ArrowDown: [0, -0.1] }[e.key]; if (k) { S.yaw += k[0]; S.pitch = Math.max(-1.45, Math.min(1.5, S.pitch + k[1])); } else if (e.key === "+" || e.key === "-") S.zoom = Math.max(0.3, Math.min(9, S.zoom * (e.key === "+" ? 1.12 : 0.89))); else return; e.preventDefault(); S.spin = false; wake(); });
@@ -133,14 +153,15 @@ export async function mountStage(box, on = {}) {
     S.raf = 0; if (S.dead) return; if (!box.isConnected) return stop(); const dt = S.last ? Math.min(50, now - S.last) : 16; S.last = now; let mere = false; const e = 1 - Math.exp(-dt / 110);
     if (S.to) { let d = S.to[0] - S.yaw; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI; S.yaw += d * e; S.pitch += (S.to[1] - S.pitch) * e; if (Math.abs(d) + Math.abs(S.to[1] - S.pitch) < 0.003) S.to = null; else mere = true; }
     if (S.goal) { S.ty += (S.goal.ty - S.ty) * e; S.base += (S.goal.base - S.base) * e; if (Math.abs(S.goal.base - S.base) < 0.4) S.goal = null; else mere = true; }
+    if (S.liv) { livTrin(now); if (S.liv) mere = true; } if (S.film) { S.yaw = S.film.yaw + ((now - S.film.fra) / 1000 / S.film.sek) * Math.PI * 2; mere = true; }
     if (S.spin && !calm) { S.yaw += dt * 0.00022; mere = true; }
     if (S.grow) { const g = (now - S.grow) / 900; if (g >= 1) { S.grow = 0; if (S.z === null) clip.constant = 1e6; } else { if (S.z === null) clip.constant = (S.m?.size[2] || 0) * (1 - (1 - g) ** 2); mere = true; } }
     if (S.play && S.m) { const h = S.m.size[2], z = S.z + (h * dt) / 9000; if (z >= h) { S.play = 0; lag(null); S.z = null; on.lag?.(h, true); } else { lag(z); on.lag?.(z, false); mere = true; } }
     if (hoved && vej?.length > 3) { if (S.play && !calm) { const i = Math.floor((now * 0.24) % (vej.length / 2)) * 2; hoved.position.x = vej[i]; hoved.position.z = -vej[i + 1]; } }
     const H0 = box.clientHeight || 1, lodret = on.luft?.() || [0, 0], W0 = box.clientWidth || 1; S.luft = (S.luft ?? (lodret[1] - lodret[0]) / 2) + ((lodret[1] - lodret[0]) / 2 - (S.luft ?? (lodret[1] - lodret[0]) / 2)) * e; if (Math.abs((lodret[1] - lodret[0]) / 2 - S.luft) > 0.5) mere = true; cam.setViewOffset(W0, H0, 0, S.luft, W0, H0);
     const dist = S.base / S.zoom, c = Math.cos(S.pitch), sx = Math.cos(S.yaw), sz = -Math.sin(S.yaw), tx = S.pan[0] * sx, tz = S.pan[0] * sz, ty = S.ty + S.pan[1]; cam.near = Math.max(0.5, dist / 60); cam.far = dist * 6 + 1500; cam.updateProjectionMatrix(); cam.position.set(tx + Math.sin(S.yaw) * c * dist, ty + Math.sin(S.pitch) * dist, tz + Math.cos(S.yaw) * c * dist); cam.lookAt(tx, ty, tz);
-    plate.visible = S.pitch > -0.03; maal.visible = !S.play; R.render(scene, cam);
-    const W = box.clientWidth, H = box.clientHeight, v = new T.Vector3(); for (const [p, d] of mærker) { v.copy(p).project(cam); d.style.transform = `translate(${((v.x + 1) / 2) * W}px, ${((1 - v.y) / 2) * H}px) translate(-50%, -50%)`; d.style.opacity = v.z < 1 && !S.play && !S.valgt.size ? 1 : 0; }
+    plate.visible = S.pitch > -0.03; maal.visible = !S.play && !S.liv && !S.film; R.render(scene, cam);
+    const W = box.clientWidth, H = box.clientHeight, v = new T.Vector3(); for (const [p, d] of mærker) { v.copy(p).project(cam); d.style.transform = `translate(${((v.x + 1) / 2) * W}px, ${((1 - v.y) / 2) * H}px) translate(-50%, -50%)`; d.style.opacity = v.z < 1 && !S.play && !S.liv && !S.film && !S.valgt.size ? 1 : 0; }
     if (mere) wake();
   }
   const fit = () => { const w = box.clientWidth, h = box.clientHeight; if (!w || !h) return; R.setSize(w, h, false); cam.aspect = w / h; if (S.zoom === 1 && S.hw !== w + "," + h) { S.hw = w + "," + h; if (S.goal) S.goal.base = afstand(S.m?.size); else S.base = afstand(S.m?.size); } if (S.raf) cancelAnimationFrame(S.raf); S.raf = 0; loop(performance.now()); };
@@ -152,5 +173,5 @@ export async function mountStage(box, on = {}) {
   /** Skærmbilledet, som man ser det, uden mål og markering. */
   const billede = (type = "image/png") => { const v = [S.valgt, S.mode, maal.visible]; S.valgt = new Set(); S.mode = "farver"; mal(); maal.visible = false; scene.background = new T.Color(0x14181d); R.render(scene, cam); const u = el.toDataURL(type, 0.92); scene.background = null; [S.valgt, S.mode, maal.visible] = v; mal(); return u; };
   fit();
-  return { el, state: S, bed, set, lag, spil, ramme, spøg, stop, billede, vælg: (ids) => { S.valgt = new Set(ids); mal(); }, mode: (m) => { S.mode = m; mal(); }, maal: (paa) => { S.dims = paa; dims(); wake(); }, vend: (v) => { S.spin = false; S.to = VIEWS[v] ? [...VIEWS[v]] : null; if (calm && S.to) { [S.yaw, S.pitch] = S.to; S.to = null; } S.pan = [0, 0]; wake(); }, lagH: (h, f) => { S.lagH = h; S.infill = f; }, ark, look: (l) => { S.look = l; }, tynd: (t, uden) => { S.tynd = t; S.uden = uden; if (S.mode === "støtte") mal(); }, spin: (p) => { S.spin = p; wake(); } };
+  return { liv, livStop, film, stilling: () => S.liv?.U || null, el, state: S, bed, set, lag, spil, ramme, spøg, stop, billede, vælg: (ids) => { S.valgt = new Set(ids); mal(); }, mode: (m) => { S.mode = m; mal(); }, maal: (paa) => { S.dims = paa; dims(); wake(); }, vend: (v) => { S.spin = false; S.to = VIEWS[v] ? [...VIEWS[v]] : null; if (calm && S.to) { [S.yaw, S.pitch] = S.to; S.to = null; } S.pan = [0, 0]; wake(); }, lagH: (h, f) => { S.lagH = h; S.infill = f; }, ark, look: (l) => { S.look = l; }, tynd: (t, uden) => { S.tynd = t; S.uden = uden; if (S.mode === "støtte") mal(); }, spin: (p) => { S.spin = p; wake(); } };
 }
