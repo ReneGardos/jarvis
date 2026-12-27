@@ -16,7 +16,6 @@
 - **Samtalen i kalenderen:** står dato og klokkeslæt i invitationen, lægger Jarvis samtalen i din kalender med forberedelsen.
 - **Frist-påmindelser** på telefonen for ansøgninger, der venter på dig, dagen før og på dagen.
 
-
 ## App v483 – Universer: Forretning (business developer), Jarvis løser selv, nyt design uden emojis
 - **Nyt design:** alle emojis er skiftet ud med Jarvis' egne streg-ikoner i universets farve, så det ser ens ud på alle enheder.
   - Rolige glasfelter med tynde kanter og ikonet i en lille farvet firkant.
