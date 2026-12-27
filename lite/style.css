@@ -7588,3 +7588,18 @@ details.bk-case.bk-tab { opacity: .92; }
 .tjek-sig { margin: 8px 0; font-size: 13.5px; } .tjek-sig ul { margin: 6px 0; padding-left: 18px; }
 .tjek-next { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .tjek-next .chip { font-size: 13px; white-space: normal; max-width: none; text-align: left; height: auto; line-height: 1.35; padding-top: 7px; padding-bottom: 7px; overflow: visible; text-overflow: clip; }
+
+/* Rådgivere */
+.rg { max-width: 760px; margin: 0 auto; display: grid; gap: 12px; } .rg h1, .rg p { margin: 0; } .rg .segment { margin: 0; }
+.rg-alle { display: grid; gap: 10px; } .rg-alle textarea, .rg #rgS { width: 100%; box-sizing: border-box; } .rg-alle .btn { justify-self: start; min-height: 44px; }
+.rg-auto { display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--text); font-size: 14.5px; } .rg-auto input { width: 20px; height: 20px; flex: none; margin: 0; }
+#rgL { display: grid; gap: 8px; } .rg .card { margin: 0; } .rg-p { padding: 0 16px; scroll-margin-top: 80px; } .rg-p[open] { padding-bottom: 16px; }
+.rg-p summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; cursor: pointer; list-style: none; } .rg-p summary::-webkit-details-marker { display: none; }
+.rg-p summary::after { content: "›"; font-size: 20px; color: var(--muted); } .rg-p[open] summary::after { transform: rotate(90deg); }
+.rg-p summary b { display: block; font-weight: 600; } .rg-p small { display: block; color: var(--muted); font-size: 13px; }
+.rg-t { margin: 4px 0 12px; padding-left: 20px; display: grid; gap: 12px; line-height: 1.5; } .rg-v { font-size: 13.5px; color: var(--text-dim); margin-bottom: 6px !important; }
+.rg-l { display: flex; flex-wrap: wrap; gap: 0 18px; } .rg-l a { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; }
+.rg-ask { display: flex; gap: 8px; margin: 4px 0 10px; } .rg-ask input { flex: 1; min-width: 0; } .rg-ask .btn, .rg-p > .btn { min-height: 44px; }
+.rg-h { font-size: 14px; } ol.rg-t { gap: 6px; } .vejet { margin-top: 12px; }
+.ie-puter { font-size: 12.5px; margin: 8px 0 2px; line-height: 1.45; }
+.ie-puter .btn { margin-left: 4px; }
