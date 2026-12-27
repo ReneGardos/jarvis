@@ -3,6 +3,7 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
+  { id: 38, v: "v487", title: "Forsiden er delt i stationer", text: "Kortene er delt i Overblik, Penge, Agenter og Indbakke, så forsiden er kort. Dine mest brugte steder står forrest – også i menuen og i søgningen, som nu finder alle værktøjer. Og agenter med lav risiko kan godkendes ved kernen.", go: "dag" },
   { id: 37, v: "v487", title: "Forretning: sammenlign dine projekter", text: "Se dine forretningsprojekter side om side – point, hvornår de giver overskud, hvad der mangler og kassen efter 3 år – og skift mellem forsigtigt, forventet og optimistisk budget.", go: "univ:biz" },
   { id: 36, v: "v486", title: "Find rundt med tilbage, frem og Gå til", text: "Jarvis Labs og alle universer har fået pile øverst, der går den vej, du kom. Tryk på navnet øverst for at hoppe direkte til en side, en del, et projekt eller et andet univers.", go: "lab" },
   { id: 35, v: "v485", title: "Forretning: skru på budgettet", text: "I Forretning kan du nu trække i pris, kunder og løn og se break-even og kassen ændre sig med det samme. Tryk på et projekt for at se trinene og de huller, Jarvis har fundet – med en knap til at lukke hvert hul.", go: "univ:biz" },

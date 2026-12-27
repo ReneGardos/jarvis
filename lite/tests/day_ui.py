@@ -10,7 +10,7 @@ NOW = datetime.datetime.now()
 AFTALE = (NOW + datetime.timedelta(minutes=5)).astimezone()
 SVAR = {"/api/hub/agenda": {"calendars": [{"account": "iCloud"}], "events": [{"id": "e1", "title": "Møde med revisor", "start": AFTALE.isoformat(), "end": (AFTALE + datetime.timedelta(hours=1)).isoformat(), "account": "iCloud"}]},
         "/api/hub/inbox": {"accounts": [{"account": "x"}], "messages": [{"uid": "9", "from": "info@holm.dk", "from_name": "Holm", "subject": "Kan I komme fredag?", "unread": True}]},
-        "/api/approvals": [{"id": 1, "status": "pending", "summary": "sende et opslag", "agent": "Marketing", "risk": 3}]}
+        "/api/approvals": [{"id": 1, "status": "pending", "summary": "sende et opslag", "agent": "Marketing", "risk": 3}, {"id": 2, "status": "pending", "summary": "rykke Holm for svar", "agent": "Salg", "risk": 1, "reason": "Tilbuddet er 8 dage gammelt"}]}
 SEED = """async () => { const C = await import('./core.js'), s = C.state, d = (n) => { const x = new Date(); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`; };
   s.settings.profile = { ...(s.settings.profile || {}), navn: 'René' }; s.settings.kcHome = false; s.settings.wlStarted = true; s.settings.newsSeen = 9999; s.settings.forbind = { ...(s.settings.forbind || {}), dismissed: true, seen: true };
   s.tasks = [{ id: 't1', title: 'Ring til Nordic Kontor', due: d(-1) }, { id: 't2', title: 'Send tilbud', due: d(0) }, { id: 't3', title: 'Bestil sæbe', due: d(3) }];
@@ -41,14 +41,14 @@ async def run(p, name, viewport):
     await page.evaluate(SEED)
     H = "#rxHome "
     await page.wait_for_function("document.querySelector('#rxHome [data-rx=body]')?.innerText.includes('Marketing')")     # serverens svar er med
-    assert await page.locator(H + ".rx-seg").count() == 7 and await page.locator(H + ".rx-row").count() == 3, await page.inner_text(H)
+    assert await page.locator(H + ".rx-seg").count() == 8 and await page.locator(H + ".rx-row").count() == 3, await page.inner_text(H)
     await page.wait_for_timeout(1500)
     bred = await page.evaluate("document.documentElement.scrollWidth > innerWidth"); assert not bred
     smaa = await page.evaluate("[...document.querySelectorAll('#rxHome button')].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 38).map((b) => b.innerText)"); assert not smaa, smaa
     if OUT: await page.screenshot(path=str(OUT / f"dag-forside-{name}.png"))
     # Cockpit: målere med rigtige tal ved kernen, Jarvis' forslag med ét tryk, og svar lige på forsiden
     maal = await page.evaluate("[...document.querySelectorAll('#rxHome .ck-g')].map((g) => g.innerText.replace(/\\s+/g, ' ').trim())")
-    assert maal == ["3 Opgaver 1 over frist", "1 Mail ulæste", "1 Agenter venter på dig", "1 Vagter denne uge"], maal
+    assert maal == ["3 Opgaver 1 over frist", "1 Mail ulæste", "2 Agenter venter på dig", "1 Vagter denne uge"], maal
     klemt = await page.evaluate("[...document.querySelectorAll('#rxHome .ck-g :is(b, span)')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.innerText)"); assert not klemt, klemt
     await page.locator(H + '.rx-row[data-pick="besoeg:j1"]').click(); assert "Maria er fri" in await page.inner_text(H + ".rx-focus"); await page.click(H + ".rx-focus [data-do=assign]")
     assert await page.evaluate("import('./core.js').then(m => m.state.business.jobs[0].medarbejder)") == "e1"; assert "Maria er sat på vagten" in await page.inner_text("#wlSnack")
@@ -65,6 +65,29 @@ async def run(p, name, viewport):
     assert await page.inner_text(H + ".ck-say") == "Jeg lytter – tal bare" and await page.get_attribute("#rxHome", "data-say") == "listening"
     await page.evaluate("window.__live = { on: false }; document.dispatchEvent(new Event('voice-live'))"); await page.click("#rxTalk [data-talk=clear]"); assert not await page.locator("#rxTalk .ck-talk").count()
     k = await page.locator(H + ".rx-orb canvas").bounding_box(); await page.mouse.click(k["x"] + k["width"] / 2, k["y"] + k["height"] / 2); assert await page.evaluate("window.__tap") == 1, "et tryk på kernen starter samtalen"
+    # Agenten med lav risiko kan besvares ved kernen; den med høj risiko sender dig hen for at se detaljerne
+    kald = []; page.on("request", lambda r: kald.append(r.url.split("/api/")[-1]) if r.method == "POST" and "/api/approvals/" in r.url else None)
+    await page.evaluate("document.querySelector('#rxHome .rx-hit[data-pick^=\"agent:Agenten Salg\"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))")
+    t = await page.inner_text(H + ".rx-focus"); assert "Tilbuddet er 8 dage gammelt" in t and "Godkend" in t and "Afvis" in t, t
+    await page.click(H + ".rx-focus [data-do=approve]"); await page.wait_for_function("!document.querySelector('#rxHome .rx-hit[data-pick^=\"agent:Agenten Salg\"]')")
+    await page.wait_for_function("[...document.querySelectorAll('.toast, #toast, [role=status]')].some((e) => e.innerText.includes('Godkendt'))"); assert kald == ["approvals/2/approve"], kald
+    assert await page.evaluate("[...document.querySelectorAll('#rxHome .ck-g')].some((g) => g.innerText.includes('1') && g.innerText.includes('Agenter'))"), "måleren skal følge med"
+    await page.evaluate("document.querySelector('#rxHome .rx-hit[data-pick^=\"agent:Agenten Marketing\"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))")
+    assert not await page.locator(H + ".rx-focus [data-do=approve]").count() and "Tag stilling" in await page.inner_text(H + ".rx-focus")
+    # Dine steder og stationer: forsiden er kort, og søgningen finder værktøjerne
+    await page.evaluate("""import('./core.js').then(async (C) => { const n = Date.now(), e = (v, h) => ({ t: n - h * 3600e3, k: 'view', v }); C.state.activity = [e('tegning', 1), e('tegning', 5), e('bills', 2), e('bills', 30), e('invest', 3)]; C.save('activity'); (await import('./dashboard.js')).refreshDashboard(); })""")
+    await page.wait_for_function("document.querySelector('#dashHome .dash-quick button')?.innerText.trim() === 'Tegning'")
+    q = await page.evaluate("[...document.querySelectorAll('#dashHome .dash-quick button')].map((b) => b.dataset.go + (b.classList.contains('mit') ? '*' : ''))")
+    assert q[:3] == ["tegning*", "bills*", "chat"] and q.count("tegning") == 0 and "live" in q, q
+    faner = await page.evaluate("[...document.querySelectorAll('.dash-sta [data-sta]')].map((b) => b.dataset.sta)")
+    if faner:
+        alle = lambda: page.evaluate("[...document.querySelectorAll('#dashGrid .dash-panel')].map((p) => p.dataset.w)")
+        assert faner[-1] == "alt" and len(await alle()) < int(await page.inner_text(".dash-sta [data-sta=alt] small")) + 1
+        await page.click(".dash-sta [data-sta=alt]"); assert len(await alle()) == int(await page.inner_text(".dash-sta [data-sta=alt] small")); await page.click(f".dash-sta [data-sta={faner[0]}]")
+        assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "fanerne må ikke gøre siden bredere"
+    await page.click("#cmdBtn"); await page.fill("#cmdkInput", "u-værdi"); await page.wait_for_selector("#cmdkResults [data-tool]")
+    assert not await page.evaluate("/\\p{Extended_Pictographic}/u.test(document.querySelector('#cmdkResults').innerText)"), "ingen emojis i søgningen"
+    await page.fill("#cmdkInput", ""); await page.wait_for_function("document.querySelector('#cmdkResults .cmdk-group')?.innerText === 'Dine steder'"); await page.keyboard.press("Escape"); await page.evaluate("document.querySelector('#cmdk').classList.add('hidden'); scrollTo(0, 0)")
     # Vælg med listen: den store tekst, segmentet og lyset følger med
     foer = await page.inner_text(H + ".rx-focus h2"); await page.locator(H + ".rx-row", has_text="Norlys").click()
     assert "Norlys" in await page.inner_text(H + ".rx-focus h2") != foer; assert await page.get_attribute("#rxHome", "data-tone") == "hot"
