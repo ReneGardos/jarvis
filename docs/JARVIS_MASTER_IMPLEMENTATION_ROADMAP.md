@@ -1,5 +1,7 @@
 # JARVIS 3.0 Ultimate – køreplan
 
+> Næste trin for JARVIS 4.0 står i `JARVIS_4_IMPLEMENTATION_STATUS.md`.
+
 *11. december 2026. Rækkefølgen følger specifikationens prioritetsliste (afsnit 45). Status er sat ud fra kode og tests – ikke ud fra
 hensigter. Løbende fremdrift står i `JARVIS_IMPLEMENTATION_STATUS.md`.*
 

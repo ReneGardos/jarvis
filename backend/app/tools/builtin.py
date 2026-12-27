@@ -491,6 +491,12 @@ from app.tools.engineering import register as register_engineering  # noqa: E402
 register_engineering(reg)
 
 
+# ---------------- Stabschefen (app/personal) ----------------
+from app.tools.personal_tools import register as register_personal  # noqa: E402
+
+register_personal(reg)
+
+
 # SUCCESS MARKETING: medarbejdernes værktøjer (app/marketing/tools.py)
 from app.marketing.tools import register as register_marketing  # noqa: E402
 
