@@ -166,6 +166,8 @@ async def _board_read(ctx: ToolContext, a: dict):
 
 
 def register_company_tools(registry) -> None:
+    from app.services.beskeder import action_text
+
     def add(name, desc, params, risk, fn, taints=False, summary=None, auto_ok=None):
         registry.register(Tool(name, desc, params, risk, fn, taints, summary, auto_ok))
 
@@ -173,7 +175,8 @@ def register_company_tools(registry) -> None:
         "tilbage med det samme – brug det når en anden afdeling ved mere (fx bogholderen om tal, kundeservice om en kunde).",
         {"spørgsmål": '[{"agent":"navn eller post","opgave":"hvad de skal finde ud af/gøre"}] (højst 4)'}, Risk.READ, _team_ask)
     add("board_post", "Skriv på firmaets fælles tavle: resultater, beslutninger, problemer eller spørgsmål til René. Alle agenter og René ser den.",
-        {"tekst": "kort og konkret", "type": "result|decision|question|problem|note"}, Risk.WRITE_LOCAL, _board_post)
+        {"tekst": "kort og konkret", "type": "result|decision|question|problem|note"}, Risk.WRITE_LOCAL, _board_post,
+        summary=lambda a: action_text("board_post", a))
     add("board_read", "Læs firmaets fælles tavle (hvad kollegerne har gjort og besluttet).", {"antal": "standard 15", "søg": "valgfrit ord"},
         Risk.READ, _board_read, taints=True)
     add("company_status", "Se hele agent-virksomheden: afdelinger, autonomi, åbne opgaver og ubesatte poster.", {}, Risk.READ, _company_status)

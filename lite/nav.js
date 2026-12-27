@@ -2,7 +2,7 @@
 // Et sted er { k: "side", t } · { k: "lab", sek, pid?, del? } · { k: "univ", id, win? }. nav-ui.js viser knapperne og taler med browseren.
 export const MAKS = 80;
 /** Stedet som tekst. To besøg samme sted har samme nøgle. */
-export const noegle = (s) => (!s ? "" : s.k === "lab" ? `lab:${s.sek}:${s.pid || ""}${s.del ? `#${s.del}` : ""}` : s.k === "univ" ? `univ:${s.id}${s.win ? `#${s.win}` : ""}` : `side:${s.t}`);
+export const noegle = (s) => (!s ? "" : s.k === "lab" ? `lab:${s.sek}:${s.pid || ""}${s.del ? `#${s.del}` : ""}` : s.k === "sundhed" ? `sundhed:${s.side}` : s.k === "univ" ? `univ:${s.id}${s.win ? `#${s.win}` : ""}` : `side:${s.t}`);
 /** Siden uden det, der er åbnet oven på den (en valgt del, et vindue). */
 export const grund = (s) => noegle(s).split("#")[0];
 const lag = (s) => noegle(s).includes("#");
