@@ -5,6 +5,7 @@
 // Tegningen gemmes på enheden (localStorage "jarvis_sketch"), så den er der, når du kommer tilbage.
 import { wish } from "./say.js";
 import { esc, generate } from "./core.js";
+import { ic } from "./icons.js";
 import { register } from "./live-voice.js";
 import { expandLib, LIB_NAMES, quickColor, quickCopy, quickDraw, quickOrder } from "./sketch-lib.js";
 import { BACK_NAMES, quickBack } from "./sketch-back.js";
@@ -73,18 +74,18 @@ export function renderSketch(view, d = {}) {
       <div class="sk-heard" id="skHeard" aria-live="polite"></div>
     </div>
     <div class="sk-bar">
-      <button type="button" class="sk-mic" id="skMic" aria-label="Tal til Jarvis">🎤 <span>Tal</span></button>
+      <button type="button" class="sk-mic" id="skMic" aria-label="Tal til Jarvis">${ic("mic", 20)}<span>Tal</span></button>
       <span class="sk-status" id="skStatus" role="status"></span>
       <span class="sk-spacer"></span>
-      <button type="button" data-sk="multi" title="Vælg flere ting (eller hold Shift nede)">☑︎</button>
-      <button type="button" data-sk="pen" title="Tegn selv med fingeren">✏️</button>
-      <button type="button" data-sk="undo" title="Fortryd">↶</button>
-      <button type="button" data-sk="clear" title="Start forfra">🗑</button>
+      <button type="button" data-sk="multi" title="Vælg flere ting (eller hold Shift nede)" aria-label="Vælg flere">${ic("select", 20)}</button>
+      <button type="button" data-sk="pen" title="Tegn selv med fingeren" aria-label="Tegn selv">${ic("edit", 20)}</button>
+      <button type="button" data-sk="undo" title="Fortryd" aria-label="Fortryd">${ic("undo", 20)}</button>
+      <button type="button" data-sk="clear" title="Start forfra" aria-label="Start forfra">${ic("trash", 20)}</button>
       <button type="button" data-sk="share" title="Del filmen eller gem den i Fotos" hidden>Del film</button>
-      <button type="button" data-sk="save" title="Gem">⬇︎</button>
+      <button type="button" data-sk="save" title="Gem" aria-label="Gem">${ic("download", 20)}</button>
     </div>
-    <form class="sk-say" id="skForm"><input id="skInput" autocomplete="off" placeholder="Sig eller skriv: tegn en raket · giv den røde finner · lav den om til 3D · lav en video"><button type="submit">Tegn</button></form>
-    <p class="sk-hint muted">Tal bare løs – Jarvis lytter hele tiden og tegner videre for hver sætning. Sig “3D” eller “video” for at skifte.</p>
+    <form class="sk-say" id="skForm"><input id="skInput" autocomplete="off" aria-label="Hvad skal jeg tegne?" placeholder="Hvad skal jeg tegne?"><button type="submit">Tegn</button></form>
+    <p class="sk-hint muted">Tryk på Tal, og sig fx “tegn en raket”, “gør den rød” eller “lad den lette”.</p>
   </section>`;
   root = view.querySelector(".skx");
   root.querySelector("#skMic").onclick = () => deps.voiceTap();
@@ -102,7 +103,9 @@ export function renderSketch(view, d = {}) {
   root.querySelector('[data-sk="pen"]').onclick = (e) => { pen.on = !pen.on; e.currentTarget.classList.toggle("on", pen.on); setStatus(pen.on ? "Tegn med fingeren" : ""); };
   wirePen(root.querySelector("#skCanvas"));
   showHeard(lastHeard); setStatus(statusText); micState();
-  showMode(S().mode || "2d", { silent: true });
+  // En gemt video spiller, når man kommer tilbage. Uden tegning er der ingen film at vise (før stod der bare en tom, mørk flade).
+  const tom = !S().scene.shapes.length, mode = tom ? "2d" : S().mode || "2d";
+  showMode(mode, { silent: true }); if (mode === "video") playVideo();
   return root;
 }
 

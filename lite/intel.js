@@ -10,13 +10,13 @@ export const VERIFY = { primary: ["Primær kilde", "ok"], corroborated: ["Omtalt
 export const CLAIM = { verified: ["Efterprøvet", "ok"], single: ["Én kilde", "warn"], unchecked: ["Ikke efterprøvet", "warn"], weak: ["Svag", "warn"], unsupported: ["Uden belæg", "bad"] };
 // De 12 sektioner fra planen: forudindstillinger + faner
 export const PRESETS = [
-  { id: "global", label: "Global søgning", cats: null, depth: "standard" },
-  { id: "deep", label: "Deep Research", cats: null, depth: "deep" },
+  { id: "global", label: "Alt", cats: null, depth: "standard" },
+  { id: "deep", label: "Grundig research", cats: null, depth: "deep" },
   { id: "academic", label: "Forskning", cats: ["academic", "knowledge"], depth: "standard" },
   { id: "archive", label: "Historiske arkiver", cats: ["archive", "web"], depth: "standard" },
-  { id: "osint", label: "OSINT", cats: ["osint", "web", "knowledge"], depth: "standard" },
+  { id: "osint", label: "Åbne kilder (OSINT)", cats: ["osint", "web", "knowledge"], depth: "standard" },
   { id: "github", label: "GitHub", cats: ["github", "web"], depth: "standard" },
-  { id: "darkweb", label: "Dark web (Ahmia)", cats: ["darkweb"], depth: "quick" },
+  { id: "darkweb", label: "Dark web", cats: ["darkweb"], depth: "quick" },
 ];
 const TABS = [["search", "Søg"], ["reports", "Rapporter"], ["knowledge", "Viden & graf"], ["github", "GitHub"], ["providers", "Kilder & API"], ["security", "Sikkerhed"]];
 
@@ -111,7 +111,7 @@ export async function renderIntel(mount) {
   }
   mount.innerHTML = `<div class="intel">
     <div class="intel-hero"><div class="intel-scan" aria-hidden="true"></div><div><h2>Intelligence Center</h2>
-      <p class="muted">Søg på tværs af ${Object.keys(CATS).length} slags kilder. Jarvis vælger selv de relevante, kontrollerer dem og gemmer viden til senere.</p></div></div>
+      <p class="muted">Jarvis finder kilderne, tjekker dem og skriver svaret.</p></div></div>
     <nav class="intel-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" data-itab="${k}" class="chip ${ui.tab === k ? "on" : ""}">${l}</button>`).join("")}</nav>
     <section id="intelBody"></section></div>`;
   $$("[data-itab]", mount).forEach((b) => b.onclick = () => { ui.tab = b.dataset.itab; renderIntel(mount); });
@@ -123,16 +123,17 @@ export async function renderIntel(mount) {
 }
 
 function tabSearch(el, api, mount) {
-  el.innerHTML = `<div class="card">
-    <div class="intel-presets">${PRESETS.map((p) => `<button type="button" class="chip ${ui.preset === p.id ? "on" : ""}" data-preset="${p.id}">${esc(p.label)}</button>`).join("")}</div>
-    <textarea id="iq" rows="3" placeholder="Fx: Undersøg de nyeste open source AI-agent-frameworks – licenser, afhængigheder og hvad der passer til Jarvis"></textarea>
-    <div class="intel-opts">
-      <div class="intel-cats"><span class="muted">Kilder:</span> <button type="button" class="chip ${ui.cats ? "" : "on"}" data-cat="auto">Automatisk</button>
+  const kilder = ui.cats ? ui.cats.map((k) => CATS[k] || k).join(", ") : "vælges automatisk";
+  el.innerHTML = `<div class="card intel-ask">
+    <textarea id="iq" rows="3" aria-label="Hvad skal Jarvis undersøge?" placeholder="Hvad skal Jarvis undersøge?">${esc(ui.q || "")}</textarea>
+    <div class="intel-presets" role="group" aria-label="Hvor skal der søges?">${PRESETS.map((p) => `<button type="button" class="chip ${ui.preset === p.id ? "on" : ""}" aria-pressed="${ui.preset === p.id}" data-preset="${p.id}">${esc(p.label)}</button>`).join("")}</div>
+    <button class="btn" id="igo" type="button">Undersøg</button>
+    <details class="intel-mere" id="imere" ${ui.mere ? "open" : ""}><summary><b>Flere valg</b><small>Kilder: ${esc(kilder)} · ${esc(DEPTHS[ui.depth] || ui.depth)}</small></summary>
+      <div class="intel-cats" role="group" aria-label="Kilder"><button type="button" class="chip ${ui.cats ? "" : "on"}" data-cat="auto">Automatisk</button>
         ${Object.entries(CATS).map(([k, l]) => `<button type="button" class="chip ${ui.cats?.includes(k) ? "on" : ""}" data-cat="${k}">${l}</button>`).join("")}</div>
-      <label>Dybde <select id="idepth">${Object.entries(DEPTHS).map(([k, l]) => `<option value="${k}" ${ui.depth === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-      <label class="row" style="gap:6px"><input type="checkbox" id="isave" ${ui.save ? "checked" : ""}/> Gem i vidensbasen</label>
-      <button class="btn" id="igo" type="button">Undersøg</button>
-    </div>
+      <label>Hvor grundigt?<select id="idepth">${Object.entries(DEPTHS).map(([k, l]) => `<option value="${k}" ${ui.depth === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label class="intel-gem"><input type="checkbox" id="isave" ${ui.save ? "checked" : ""}/> Gem svaret i vidensbasen</label>
+    </details>
     ${ui.cats?.includes("darkweb") ? `<p class="isrc-warn">Dark web: Jarvis søger kun i Ahmias offentlige, filtrerede indeks og viser titel, adresse og uddrag. Ingen onion-sider hentes, intet downloades, og ulovlige markedspladser filtreres fra. Alle onion-kilder er ubekræftede.</p>` : ""}
   </div>
   <div id="ilive"></div><div id="iout">${ui.last ? resultHtml(ui.last) + exportBar(ui.last) : ""}</div>`;
@@ -143,7 +144,10 @@ function tabSearch(el, api, mount) {
     else { const s = new Set(ui.cats || []); s.has(k) ? s.delete(k) : s.add(k); ui.cats = s.size ? [...s] : null; }
     ui.preset = ""; tabSearch(el, api, mount);
   });
-  $("#idepth", el).onchange = (e) => { ui.depth = e.target.value; };
+  $("#iq", el).oninput = (e) => { ui.q = e.target.value; };      // teksten overlever, at man skifter kilde
+  $("#imere", el).ontoggle = (e) => { ui.mere = e.target.open; };
+  const pr = $(".intel-presets", el); pr.scrollLeft = Math.max(0, (pr.querySelector(".on")?.offsetLeft || 0) - pr.offsetLeft - 40);
+  $("#idepth", el).onchange = (e) => { ui.depth = e.target.value; tabSearch(el, api, mount); };
   $("#isave", el).onchange = (e) => { ui.save = e.target.checked; };
   bindExport(el);
   $("#igo", el).onclick = () => runLive(el, $("#iq", el).value.trim());

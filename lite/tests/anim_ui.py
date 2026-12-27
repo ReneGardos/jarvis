@@ -42,11 +42,12 @@ async def run(p, name, viewport):
 
     # Egen tekst gemmes og tegnes; skift af skabelon bevarer teksten
     await page.fill('#animForm [name="titel"]', "Min egen titel")
-    await page.fill('#animForm [name="tal"]', "10 20 15 40")
+    assert not await page.locator('#animForm [name="tal"]').is_visible()          # Overskrift bruger ikke tal
     assert await page.evaluate("import('./core.js').then((m) => m.state.settings.anim.data.titel)") == "Min egen titel"
     await page.locator('#animGrid [data-anim="graf"]').click()
     await page.wait_for_function("document.querySelector('#animName')?.textContent === 'Graf der tegner sig'", timeout=15000)
     assert await page.input_value('#animForm [name="titel"]') == "Min egen titel"
+    await page.fill('#animForm [name="tal"]', "10 20 15 40")
     assert await page.locator('#animGrid [data-anim="graf"]').get_attribute("aria-pressed") == "true"
     await page.wait_for_function(f"{INK} > 2", timeout=15000)
     for b in ["#animPlay", "#animRec", "#animPng"]:

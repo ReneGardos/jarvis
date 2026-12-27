@@ -1,5 +1,13 @@
 # Changelog
 
+## App v491 – Ryddet op på telefonen
+- **Kun din konto bestemmer, hvem du er:** brugervælgeren er væk fra Samtaler. En gammel lokal profil kan ikke længere slå deling mellem dine enheder fra. Andre brugere styrer du under Mere → Brugere.
+- **Bordet:** forslagene ligger pænt under hinanden og ryger ikke ind under knapperne.
+- **Lærred:** en gemt video spiller igen, når du åbner siden. Rigtige ikoner i stedet for emojis.
+- **Animationer:** forhåndsvisning, knapper og skabeloner kan ses samtidig. Kun de felter, skabelonen bruger, vises.
+- **Intelligence Center:** skriv, vælg hvor der søges, og tryk Undersøg. Resten ligger under Flere valg. Din tekst forsvinder ikke længere, når du skifter kilde.
+- **Samtaler:** uddraget viser ikke længere "[kode]".
+
 ## App v490 – Beskeder man kan læse, og en ny side til opgaver
 - **Notifikationer på dansk:** ingen koder, værktøjsnavne eller stjerner. Beskeden begynder med det vigtigste og siger, hvilken agent der venter på dig.
 - **Én besked i stedet for to:** når en agent venter på dit ja, får du kun beskeden om det.

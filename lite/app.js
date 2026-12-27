@@ -24,7 +24,7 @@ import {
   canTool, canAgent, allowedAgents, activeUser, isOwner, userLabel, saveHooks, serverAccess,
   isStale, PREVIEW, storage, searchMemories,
 } from "./core.js";
-import { renderUsers, trySwitch } from "./users.js";
+import { renderUsers } from "./users.js";
 import { briefCardHTML } from "./brief.js";
 import { openDashMenu, renderDashboard } from "./dashboard.js";
 import { renderAgents } from "./agents-ui.js";
@@ -117,7 +117,6 @@ function syncLineHTML() {
   let cls = "ok", txt;
   if (PREVIEW) return "";
   if (!isConnected()) { cls = "warn"; txt = "Ikke logget ind – samtalerne deles ikke med dine andre enheder. Tryk for at logge ind."; }
-  else if (activeUser()) { cls = "warn"; txt = "Deles ikke, mens en anden bruger er valgt nedenfor."; }
   else if (syncStatus.running) txt = "Henter samtaler fra dine andre enheder …";
   else if (syncStatus.error) { cls = "warn"; txt = `Kunne ikke dele samtalerne: ${String(syncStatus.error).replace(/[.\s]+$/, "")}. Tryk for at prøve igen.`; }
   else if (syncStatus.skipped?.includes("conversations")) { cls = "warn"; txt = "Samtalerne er for store til at blive delt lige nu."; }
@@ -454,11 +453,7 @@ Samtaler.initMenu({
   ask: (folder, text) => { askQueue = String(text).slice(0, 8000); newChat(folder); }, tab: () => tab, rerenderChat: () => renderChatAgain(), syncLine: () => syncLineHTML(), generate,
   busyId: () => (sending ? chatUI.conv?.id : null),
   onOpen: () => { if (isConnected() && !syncStatus.running && Date.now() - (syncStatus.last || 0) > 15000) syncNow().catch(() => {}); },
-  usersHTML: () => (state.users.length || activeUser() ? `<div class="dw-foot"><label>${ic("user", 15)}<select id="dwUser" aria-label="Aktiv bruger">
-    <option value="">${esc((state.settings.profile?.navn || "Ejer").split(" ")[0])} (ejer)</option>
-    ${state.users.map((u) => `<option value="${u.id}" ${state.settings.activeUser === u.id ? "selected" : ""}>${esc(u.name)}${u.admin ? " (admin)" : ""}</option>`).join("")}</select></label></div>` : ""),
   wireFoot: () => {
-    $("#dwUser") && ($("#dwUser").onchange = (e) => trySwitch(e.target.value || null));
     $("#dwSync") && ($("#dwSync").onclick = async () => {
       if (!isConnected()) { try { const G = await import("./login-gate.js"); await G.showLoginGate(); location.reload(); } catch {} return; }
       $("#dwSync").classList.add("busy"); await syncNow({ opened: false }); renderDrawer();

@@ -1,11 +1,13 @@
 // Siden "Animationer": vælg en af de 30 skabeloner, skriv din egen tekst og dine tal, se den spille – og gem som video eller billede.
 // Alt sker på enheden (canvas). Video optages med browserens egen optager; findes den ikke, kan du stadig gemme et billede.
 import { $, esc, generate, save, state, toast } from "./core.js";
+import { ic } from "./icons.js";
 import { ANIMS, W, H, byId, drawFrame, norm } from "./anim.js";
 import { animVoicePrompt, applyAnimVoice, quickAnim } from "./anim-voice.js";
 import { queue as voiceQueue, register as registerVoice } from "./live-voice.js";
 
 const S = () => (state.settings.anim ||= { id: "overskrift", data: {} });
+let alle = false;      // alle skabeloner i et gitter, ellers en række at stryge i
 let raf = 0, started = 0, lastView = null;
 
 // Stemmen: når siden er åben, ændrer hver sætning animationen med det samme ("skriv Sommerudsalg som titel", "skift til klaptavle").
@@ -77,26 +79,32 @@ const thumb = (a, on) => `<button class="anim-th${on ? " on" : ""}" data-anim="$
 export function renderAnim(view) {
   lastView = view;
   const s = S(), a = byId(s.id) || ANIMS[0], d = s.data || {};
-  view.innerHTML = `<h2>Animationer</h2>
-    <p class="muted" style="margin-top:-6px">30 skabeloner. Vælg én, skriv din egen tekst, og gem den som video til Reels, Shorts eller en præsentation.</p>
-    <p class="muted anim-said" id="animSaid" aria-live="polite" style="font-size:12.5px;min-height:1.2em">🎤 Tryk på kuglen og sig fx “titlen skal være Sommerudsalg”, “tilføj gratis fragt” eller “skift til klaptavle”.</p>
+  // Kun de felter, skabelonen bruger (eller som allerede har indhold), så der ikke er tomme felter uden virkning
+  const har = (k) => k in a.eks || !!String([].concat(d[k] || []).join("")).trim();
+  const strimmel = view.querySelector("#animGrid"), rul = strimmel?.scrollLeft || 0;
+  view.innerHTML = `<div class="anim-side"><h2>Animationer</h2>
+    <p class="muted anim-said" id="animSaid" aria-live="polite">Vælg en skabelon, skriv din tekst, og gem den som video. Du kan også sige det til mikrofonen.</p>
     <div class="anim-wrap">
       <div class="anim-stage card"><canvas id="animCv" width="${W}" height="${H}" aria-label="Forhåndsvisning af ${esc(a.navn)}"></canvas>
-        <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" id="animPlay" type="button">Afspil igen</button><button class="btn sm" id="animRec" type="button">Gem video</button><button class="btn sub sm" id="animPng" type="button">Gem billede</button></div></div>
-      <form class="card anim-form" id="animForm"><h3 style="margin-top:0" id="animName">${esc(a.navn)}</h3>
+        <div class="anim-knap"><button class="btn" id="animRec" type="button">Gem video</button><button class="btn sub" id="animPng" type="button">Gem billede</button><button class="btn sub" id="animPlay" type="button" aria-label="Afspil igen">${ic("refresh", 20)}</button></div></div>
+      <section class="anim-valg${alle ? " alle" : ""}"><div class="anim-vh"><h3>Skabeloner</h3><button class="anim-alle" id="animAlle" type="button" aria-expanded="${alle}">${alle ? "Vis færre" : `Se alle ${ANIMS.length}`}</button></div>
+        <div class="anim-grid" id="animGrid">${ANIMS.map((x) => thumb(x, x.id === a.id)).join("")}</div></section>
+      <form class="card anim-form" id="animForm"><h3 id="animName">${esc(a.navn)}</h3>
         <label>Titel<input name="titel" value="${esc(d.titel || "")}" placeholder="${esc(a.eks.titel || "")}" maxlength="60" autocomplete="off"></label>
-        <label>Undertekst<input name="under" value="${esc(d.under || "")}" placeholder="${esc(a.eks.under || "")}" maxlength="80" autocomplete="off"></label>
-        <label>Punkter (ét pr. linje, højst 6)<textarea name="punkter" rows="4" placeholder="${esc((a.eks.punkter || []).join("\n"))}">${esc([].concat(d.punkter || []).join("\n"))}</textarea></label>
-        <label>Tal (adskilt med mellemrum)<input name="tal" value="${esc([].concat(d.tal || []).join(" "))}" placeholder="${esc((a.eks.tal || []).join(" "))}" inputmode="decimal" autocomplete="off"></label>
-        <p class="muted" style="font-size:12px;margin:6px 0 0">Tomme felter bruger eksemplet. Ikke alle skabeloner bruger alle felter.</p></form>
-    </div>
-    <h3>Vælg skabelon</h3><div class="anim-grid" id="animGrid">${ANIMS.map((x) => thumb(x, x.id === a.id)).join("")}</div>`;
+        <label ${har("under") ? "" : "hidden"}>Undertekst<input name="under" value="${esc(d.under || "")}" placeholder="${esc(a.eks.under || "")}" maxlength="80" autocomplete="off"></label>
+        <label ${har("punkter") ? "" : "hidden"}>Punkter, ét pr. linje (højst 6)<textarea name="punkter" rows="4" placeholder="${esc((a.eks.punkter || []).join("\n"))}">${esc([].concat(d.punkter || []).join("\n"))}</textarea></label>
+        <label ${har("tal") ? "" : "hidden"}>Tal, med mellemrum imellem<input name="tal" value="${esc([].concat(d.tal || []).join(" "))}" placeholder="${esc((a.eks.tal || []).join(" "))}" inputmode="decimal" autocomplete="off"></label>
+        <p class="muted anim-tip">Lader du et felt stå tomt, bruges eksemplet.</p></form>
+    </div></div>`;
+  const grid = $("#animGrid", view), valgt = grid.querySelector(".on");
+  grid.scrollLeft = strimmel ? rul : Math.max(0, (valgt?.offsetLeft || 0) - grid.offsetLeft - 60);
+  $("#animAlle", view).onclick = () => { alle = !alle; renderAnim(view); };
   const cv = $("#animCv", view), form = $("#animForm", view);
   view.querySelectorAll("[data-th]").forEach((t) => { const c = t.getContext("2d"); c.setTransform(1 / 3, 0, 0, 1 / 3, 0, 0); drawFrame(c, t.dataset.th, 1, {}); });
   const read = () => { const f = new FormData(form); s.data = { titel: f.get("titel").trim(), under: f.get("under").trim(), punkter: String(f.get("punkter")).split("\n").map((x) => x.trim()).filter(Boolean), tal: String(f.get("tal")).trim() }; save("settings"); };
   form.addEventListener("input", () => { read(); play(cv); });
   form.addEventListener("submit", (e) => e.preventDefault());
-  $("#animGrid", view).addEventListener("click", (e) => { const b = e.target.closest("[data-anim]"); if (!b) return; s.id = b.dataset.anim; save("settings"); renderAnim(view); view.querySelector("#animCv")?.scrollIntoView({ block: "center", behavior: "smooth" }); });
+  $("#animGrid", view).addEventListener("click", (e) => { const b = e.target.closest("[data-anim]"); if (!b) return; s.id = b.dataset.anim; alle = false; save("settings"); renderAnim(view); view.querySelector("#animCv")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); });
   $("#animPlay", view).onclick = () => play(cv);
   $("#animRec", view).onclick = (e) => record(cv, e.currentTarget);
   $("#animPng", view).onclick = () => { cancelAnimationFrame(raf); drawFrame(cv.getContext("2d"), s.id, 1, s.data); cv.toBlob((b) => { if (b) download(b, fileName(byId(s.id), "png")); play(cv); }, "image/png"); };

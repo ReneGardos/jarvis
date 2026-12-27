@@ -83,7 +83,7 @@ export function render() {
     <div class="dw-list" id="dwList">${q ? searchHTML(q, all, folders, dr, cur) : ui.tab === "projekter" ? projectsHTML(folders, cur) : listHTML(ui.tab === "arkiv" ? arch : live, dr, cur)}</div>
     ${sel ? selBar() : ""}
     <div class="dw-undo hidden" id="dwUndo" role="status"><span></span><button type="button">Fortryd</button></div>
-    ${D.syncLine?.() || ""}${D.usersHTML?.() || ""}`;
+    ${D.syncLine?.() || ""}`;
   $("#dwList").scrollTop = at;
   wire(el);
 }
