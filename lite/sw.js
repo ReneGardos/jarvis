@@ -50,7 +50,7 @@ async function shellFetch(e) {
 }
 
 // Tegningens ark. Står midt i filen, langt fra CACHE og de andre lister, så samtidige ændringer ikke støder sammen.
-const SHELL_ARK = ["detaljer.js", "br18-tjek.js", "planer.js", "svg-dxf.js"];
+const SHELL_ARK = ["siddemoebler.js", "omraade.js", "omraade-rum.js", "omraade-ui.js", "indret-auto.js", "indret-ui.js", "del-rum.js", "lofte.js", "moebler-nordisk.js", "opstillinger-nordisk.js", "omraade-ord.js", "detaljer.js", "br18-tjek.js", "planer.js", "svg-dxf.js"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL_ARK))));
 
 self.addEventListener("fetch", (e) => {
@@ -88,5 +88,5 @@ self.addEventListener("notificationclick", (e) => {
   }));
 });
 // Huset i Tegning: billeder, udearealer, ingeniør og analyse. Egen liste, så samtidige ændringer ikke rammer den samme linje.
-const SHELL_HUS = ["foto-detaljer.js", "foto-stil.js", "foto-rum.js", "vinduer.js", "udeareal.js", "ingenioer.js", "ingenioer-ui.js"];
+const SHELL_HUS = ["foto-detaljer.js", "foto-stil.js", "foto-rum.js", "vinduer.js", "udeareal.js", "ingenioer.js", "ingenioer-ui.js", "find-bedste.js"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL_HUS))));

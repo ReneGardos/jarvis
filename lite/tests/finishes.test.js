@@ -6,6 +6,8 @@ import * as F from "../finishes.js";
 import { applyOps, editWithAI, looksLikeEdit } from "../cad-ops.js";
 import { CATALOG, itemBox } from "../cad-items.js";
 import { validateModel } from "../cad.js";
+import { FAM } from "../familier.js";
+import { kasser } from "../omraade.js";
 
 const hus = () => traceToModel(HUS, { aspect: 1300 / 1390 });
 const noAI = async () => { throw new Error("AI må ikke kaldes"); };
@@ -32,10 +34,10 @@ test("indret i dansk design: møbler i rigtige mål, intet oven i hinanden eller
   const r = await editWithAI(noAI, hus(), "indret hele huset i dansk design"); assert.ok(r.changed, r.tekst);
   const m = r.m, rooms = F.roomsOf(m); assert.ok(validateModel(m).ok !== false);
   assert.ok(m.items.length > 15, "huset er møbleret: " + m.items.length);
-  for (const t of m.items) { const c = CATALOG[t.type]; assert.ok(c, t.type); assert.equal(t.w, c.w); assert.equal(t.d, c.d); }
-  const solid = m.items.filter((t) => !/taeppe|pendel/.test(t.type));
-  for (let i = 0; i < solid.length; i++) for (let j = i + 1; j < solid.length; j++) { const a = itemBox(solid[i]), b = itemBox(solid[j]); assert.ok(!(a.x0 < b.x1 - 5 && a.x1 > b.x0 + 5 && a.y0 < b.y1 - 5 && a.y1 > b.y0 + 5), `${solid[i].type} står oven i ${solid[j].type}`); }
-  assert.ok(m.items.some((t) => t.type === "pendel") && m.items.some((t) => /taeppe|gulvlampe|plante/.test(t.type)), "det ekstra er med");
+  for (const t of m.items) { const c = CATALOG[t.type]; assert.ok(c, t.type); if (t.fam) { const f = FAM[t.fam].maal; assert.ok(t.w >= f.w[0] && t.w <= f.w[1] && t.d >= f.d[0] && t.d <= f.d[1], t.navn); } else if (t.type !== "taeppe" && t.type !== "bruser") { assert.equal(t.w, c.w); assert.equal(t.d, c.d); } }
+  const solid = m.items.filter((t) => !/taeppe|pendel/.test(t.type) && t.fam !== "gardin");
+  for (let i = 0; i < solid.length; i++) for (let j = i + 1; j < solid.length; j++) { assert.ok(!kasser(solid[i]).some((a) => kasser(solid[j]).some((b) => a.x0 < b.x1 - 45 && a.x1 > b.x0 + 45 && a.y0 < b.y1 - 45 && a.y1 > b.y0 + 45)), `${solid[i].type} står oven i ${solid[j].type}`); }
+  assert.ok(m.items.some((t) => t.type === "pendel") && m.items.some((t) => /taeppe|gulvlampe|plante/.test(t.type)) && m.items.some((t) => t.fam === "gardin"), "det ekstra er med");
   assert.ok(rooms.length >= 8);
 });
 

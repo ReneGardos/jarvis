@@ -111,8 +111,11 @@ async def run(browser, name, w, h, touch):
     await page.evaluate("(() => { const v = document.querySelector('#v3dVejr'); v.value = 'sky'; v.onchange(); })()"); await page.wait_for_timeout(1200); await shot("overskyet")
     await page.evaluate("(() => { const v = document.querySelector('#v3dVejr'); v.value = ''; v.onchange(); const h = document.querySelector('#v3dHour'); h.value = 23.5; h.oninput(); })()"); await page.wait_for_timeout(1200); await shot("nat")
     # 5) IFC ind igen, og siden genindlæst
-    await page.locator(".ws-modes [data-mode='plan']").click(); await page.set_input_files("#cadPhotoFile", str(files["ifc"]))
-    await page.wait_for_function("document.querySelector('#cadMsg').textContent.includes('vægge')", timeout=20000)
+    await page.locator(".ws-modes [data-mode='plan']").click()
+    # Husk beskeden, når den kommer: lige efter 3D kan maskinen være så travl, at den er væk igen, før der bliver set efter
+    await page.evaluate("""() => { window.__ifc = ''; new MutationObserver(() => { const t = document.querySelector('#cadMsg')?.textContent || ''; if (/^✓.*vægge.*læst fra/.test(t)) window.__ifc = t; }).observe(document.body, { childList: true, subtree: true, characterData: true }); }""")
+    await page.set_input_files("#cadPhotoFile", str(files["ifc"]))
+    await page.wait_for_function("window.__ifc", timeout=90000)
     ind = await page.evaluate("import('./core.js').then(m => m.state.settings.cadModel.projekt.navn)"); assert ind == "Hus på Ærø"
     m1 = await page.evaluate(ORD); await page.wait_for_timeout(1500); await aabn(); assert await page.evaluate(ORD) == m1, "projektet skal være ens efter genindlæsning"
     # 6) hus i to etager: egen plan ovenpå, trappe i 3D
