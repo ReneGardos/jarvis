@@ -1,5 +1,12 @@
 # Changelog
 
+## App v482 – Rettelser, der ikke forsvinder, huller i styrken og V-motorer
+- **Synkronisering:** rettede du noget, lige mens appen hentede eller sendte ændringer til en anden enhed, kunne rettelsen forsvinde. Nu lægges den oven på det hentede og sendes med det samme bagefter. Gælder alle lister i Jarvis.
+- **Labs, V-motor og boxer:** udstødningen kan bygges til to rækker med 2, 4, 6 eller 8 cylindre: en manifold på hver side og et Y-stykke, der samler dem. Skriv "udstødning til en V8 på 5,0 l", eller nævn bilen, så aflæser Jarvis motorformen i kilderne.
+- Er der ikke plads til bukkene, siger Labs, hvor stort målet mindst skal være.
+- **Huller svækker nu delen i beregningen.** Før blev de kun nævnt som en antagelse, så en del med store huller kunne se stærkere ud, end den er. Det gælder bøjning, tryk og gentaget last på plader og firkantede dele.
+- **Se den svageste i 3D-styrke:** en genvej fra prøvestanden.
+
 ## App v481 – Projekter: Jarvis læser filerne og finder det vigtige
 - **Beløb og frister fra filerne:** læg et tilbud, en regning eller en aftale i projektet, så foreslår Jarvis prisen til budgettet og fristen som opgave. Du trykker for at tilføje, og det kan fortrydes.
 - **Kontakter:** telefonnumre og mails fra filerne samles ét sted, klar til at ringe op eller skrive til.

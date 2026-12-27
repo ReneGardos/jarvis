@@ -32,6 +32,8 @@ function klar(p, x, b, del) {
   const id = JSON.stringify([p.id, p.type, x]); if (S?.id === id && (!del || S.del === del)) return S; const s = b.s, D = delvalg(s); if (!D.length) return (S = { id, tom: true });
   const d = D.find((q) => q.k === (del || S?.del)) || D.sort((a, c) => (c.d.masse || 0) - (a.d.masse || 0))[0], k = s.komp.find((q) => q.del === d.k), L = d.d.legemer[0]; S = { id, del: d.k, k, L, d: d.d, mat: d.d.mat, fin: false, egen: false, tyngde: false, res: null, fejl: "", ...forslag(p, x, s, k, L) }; visning = ""; mode = "fast"; return S;
 }
+/** Vælg en del efter navn, så siden åbner med den. → true, når delen kan regnes. */
+export function vaelg(p, x, b, navn) { const n = String(navn).toLowerCase(), q = delvalg(b.s).find((e) => e.d.navn.toLowerCase() === n) || delvalg(b.s).find((e) => b.s.komp.some((k) => k.del === e.k && k.navn.toLowerCase() === n)); if (!q) return false; klar(p, x, b, q.k); return true; }
 /** Den ene del som sin egen lille samling til fremviseren. */
 export function visDel(p, x, b) { const q = klar(p, x, b); if (q.tom) return null; const k = q.k; return { navn: q.d.navn, type: "del", dele: { [q.del]: q.d }, komp: [{ ...k, id: "del", pos: 1 }], lo: k.lo, hi: k.hi, regn: [] }; }
 const RETN = { ned: ["Nedad", [0, 0, -1]], op: ["Opad", [0, 0, 1]], ind: ["Tryk ind mod fladen", null], ud: ["Træk ud fra fladen", null], xp: ["Mod højre (X)", [1, 0, 0]], xm: ["Mod venstre (−X)", [-1, 0, 0]], yp: ["Bagud (Y)", [0, 1, 0]], ym: ["Fremad (−Y)", [0, -1, 0]] };

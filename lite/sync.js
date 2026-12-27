@@ -249,22 +249,23 @@ export async function syncAll(deps) {
     if (ok) state.settings.syncMark = { ...(marks || {}), [userKey]: mine.mark };      // ved læsefejl gemmes mærket ikke, så næste start også er forsigtig
   }
   const nytMaerke = state.settings.syncMark !== marks;
-  const touched = new Set();
+  const touched = new Set(); let igen = false;
   status.errors = {}; status.counts = {};
   try {
     for (const [name, c] of Object.entries(COLLECTIONS)) {
      // Én samling, der fejler, må ikke stoppe resten (før stoppede fx en fejl i opgaverne delingen af samtalerne)
      try {
-      const all = (c.get(state) || []).filter(Boolean);
-      const temps = all.filter((x) => x.temp);           // midlertidige chats synkroniseres aldrig
-      const local = all.filter((x) => !x.temp);
+      const laes = () => (c.get(state) || []).filter(Boolean), uden = (l) => l.filter((x) => !x.temp);   // midlertidige chats synkroniseres aldrig
       let remote = await api(`/api/sync/${name}`);
       for (let attempt = 0; attempt < 3; attempt++) {
+        const local = uden(laes());                      // læses her og ikke før hentningen: ellers forsvandt det, man rettede imens
         const m = merge3(local, remote.data || [], mine.base[name] || {}, c.kind, c.combine, c.kind === "conversation" ? isDeletedConv : undefined);
         status.conflicts += m.conflicts;
         const changedRemote = hash(strip(m.items)) !== hash(strip(remote.data || []));
-        const changedLocal = hash(strip(m.items)) !== hash(strip(local));
+        const foer = hash(strip(local)), changedLocal = hash(strip(m.items)) !== foer;
+        let ud = m.items;
         if (changedRemote) {
+          const sidst = {}; for (const x of local) sidst[idOf(x)] = hash(strip(x));
           try {
             const r = await api(`/api/sync/${name}`, { method: "PUT", body: { base_rev: remote.rev, data: strip(m.items) } });
             remote = { rev: r.rev, data: m.items };
@@ -273,8 +274,11 @@ export async function syncAll(deps) {
             if (e.status === 413) { status.skipped.push(name); break; }
             throw e;
           }
+          // Er der rettet noget her, mens det blev sendt? Så lægges rettelsen oven på det flettede og sendes i næste omgang
+          const nu = uden(laes());
+          if (hash(strip(nu)) !== foer) { ud = merge3(nu, m.items, sidst, c.kind, c.combine, c.kind === "conversation" ? isDeletedConv : undefined).items; igen = true; }
         }
-        if (changedLocal) { c.set(state, [...temps, ...m.items]); touched.add(c.key); }
+        if (changedLocal) { c.set(state, [...laes().filter((x) => x.temp), ...ud]); touched.add(c.key); }
         mine.base[name] = m.base;
         status.counts[name] = m.items.length;
         break;
@@ -299,6 +303,7 @@ export async function syncAll(deps) {
   } finally {
     status.running = false; emit();
   }
+  if (igen) scheduleSync(deps, 1500);
   return status;
 }
 
