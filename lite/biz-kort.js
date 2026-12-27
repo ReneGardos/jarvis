@@ -5,6 +5,7 @@ import { AKSE, KLASSE, KRITERIER, RISIKOTYPER, sikkerhed } from "./biz-score.js"
 import { AGENTER, DD, LABS, TRIN } from "./biz-labs.js";
 import { BESLUT, fremdrift, STATUS } from "./biz-projekt.js";
 import { asksHtml } from "./tjek-smart.js";
+import { sideHtml } from "./biz-side.js";
 const L = (v) => (Array.isArray(v) ? v : []);
 export const kr = (n) => (n == null ? "–" : `${Math.round(n).toLocaleString("da-DK")} kr`);
 const kort = (n) => { const a = Math.abs(n); return a >= 1e6 ? `${(n / 1e6).toLocaleString("da-DK", { maximumFractionDigits: 1 })} mio.` : a >= 1e3 ? `${Math.round(n / 1e3).toLocaleString("da-DK")} t.` : String(Math.round(n)); };
@@ -139,11 +140,11 @@ export const naesteHtml = (l) => `<div class="ec bz">${hoved("Det vigtigste nu",
 export function testHtml(p, T) {
   const s = T.samlet(p.test), pris = p.antagelser?.pris, naeste = s.naeste || (s.d === "ok" ? "" : "forsalg"), ind = {
     samtaler: `<p>Spørg til det, de har gjort. Fortæl ikke om idéen først, for så svarer de pænt.</p><ol class="bz-ol" data-kopi>${T.spoergsmaal(p).map((q) => `<li>${esc(q)}</li>`).join("")}</ol>${knap("Kopiér spørgsmålene", 'data-bz="kopi"')}`,
-    side: `<p>En simpel side med pris og en knap til at skrive sig op. Den skal sige, at det ikke er klar endnu.</p>${spoerg([["Byg siden i Webstudiet", "Lav en landingsside til at teste idéen"]])}`,
+    side: `${sideHtml(p)}${p.testside ? "" : spoerg([["Hellere en stor side? Byg den i Webstudiet", "Lav en landingsside til at teste idéen"]])}`,
     forsalg: `<p>Send det selv til dem, du har talt med. Tag kun imod penge, du kan betale tilbage.</p><p class="bz-brev" data-kopi>${esc(T.forsalgTekst({ ...p, pris })).replace(/\n/g, "<br>")}</p>${knap("Kopiér teksten", 'data-bz="kopi"')}` };
   return `<div class="ec bz">${hoved("Test idéen", p.navn)}<p class="mk-verdict">${pille(s.t, s.d)}<span>${esc(s.h)}</span></p>
     ${T.TRIN.map((t, i) => { const r = p.test?.[t.id], d = T.dom(t.id, r); return `<details class="bz-mere bz-test" data-trin="${t.id}" ${t.id === naeste ? "open" : ""}><summary><b>${i + 1}. ${esc(t.navn)}</b> <small class="muted">${esc(t.styrke)}</small>${d ? ` ${pille(d.d, d.d === "bestået" ? "ok" : d.d === "dumpet" ? "bad" : "tjek")}` : ""}</summary>${ind[t.id]}
-      <div class="bz-felter"><label><span>${esc(t.af.charAt(0).toUpperCase() + t.af.slice(1))}</span><input type="number" inputmode="numeric" min="0" value="${r?.n ?? ""}" placeholder="antal"></label><label><span>${esc(t.ja.charAt(0).toUpperCase() + t.ja.slice(1))}</span><input type="number" inputmode="numeric" min="0" value="${r?.ja ?? ""}" placeholder="antal"></label>${knap("Gem", `data-bz="test:${esc(p.id)}"`, "")}</div><p class="ec-note" data-svar>${esc(d?.t || t.viser)}</p></details>`; }).join("")}
+      <div class="bz-felter"><label><span>${esc(t.af.charAt(0).toUpperCase() + t.af.slice(1))}</span><input type="number" inputmode="numeric" min="0" value="${r?.n ?? ""}" placeholder="antal"></label><label><span>${esc(t.ja.charAt(0).toUpperCase() + t.ja.slice(1))}</span><input type="number" inputmode="numeric" min="0" value="${r?.ja ?? ""}" placeholder="antal"></label>${knap("Gem", `data-bz="test:${esc(p.id)}"`, "")}</div><p class="ec-note" data-svar>${esc(d?.t || t.viser)}${t.id === "side" && r?.auto ? " Tallene er talt af siden." : ""}</p></details>`; }).join("")}
     <p class="ec-note">Grænserne er tommelfingerregler. Jarvis sender ikke noget for dig.</p>${s.d === "ok" ? spoerg([["Udvikl idéen", `Fortsæt projektet ${p.navn}`], ["Regn på økonomien", "Beregn budgettet over 36 måneder"]]) : ""}</div>`;
 }
 /** Markedsradaren: ét kort pr. emne med målt vækst, kurve og kilde. */

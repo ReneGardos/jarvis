@@ -99,6 +99,7 @@ Sletning: "slet forretningsprojektet …".
 
 - **Radaren** sammenligner 12 måneder med de 12 før og de seneste tre med de samme tre året før. "Vokser hurtigt" kræver 25 % og 15 %. Trækker én måned det hele, er det en nyhed og tæller ikke som vækst. Wikipedia viser interesse, ikke salg.
 - **Testen:** samtaler består ved mindst fem, der selv har prøvet at løse problemet; siden ved 5 % (95 % sikkerhed, mindst 100 besøgende); forsalg ved tre betalinger. Det er tommelfingerregler. Forsalg slår de andre to, også når de siger noget andet (`samlet`).
+- **Testsiden** (`biz-side.js`, serveren `services/testsider.py`, ruter `/api/testsider` for ejeren og `/t/{id}` for alle): gemt i `settings` som `biztest:{id}`, højst 10 sider og 500 tilmeldinger. Ingen scripts på siden (streng CSP), `noindex`. Et besøg tælles én gang om dagen pr. person ud fra et fingeraftryk med dagens tilfældige tal, som smides væk næste dag. Projektet gemmer kun antal. Sletning af projektet lukker siden først.
 - **Fravalgt:** Google Trends' danske liste er mest kendte personer, vejr og ulykker, og deres API kræver ansøgning. Danmarks Statistiks API svarede ikke 27/12, så brancher i vækst er ikke bygget.
 
 ## Pris

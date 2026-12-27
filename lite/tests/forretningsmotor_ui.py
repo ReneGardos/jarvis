@@ -52,6 +52,9 @@ async def run(b, name, vp):
 
     async def server(route):
         u = route.request.url; ud = {}
+        if "/api/testsider" in u:
+            m = route.request.method; kald["side"] = kald.get("side", []) + [(m, route.request.post_data or "")]
+            return await route.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*"}, body=json.dumps({"id": "abcdefghjkmn", "url": "https://jarvis.test/t/abcdefghjkmn", "besoeg": 400, "tilmeldte": 40, "mails": ["anna@eksempel.dk"], "ok": True}))
         if "/api/intel/search" in u: kald["soeg"] += 1; ud = {"results": [{"provider": "ted", "title": "Danmark – Rengøring af skoler", "url": "https://ted.europa.eu/da/notice/-/detail/2-2026", "meta": {"buyer": "Viborg Kommune", "deadline": "2999-02-01"}}] if '"ted"' in (route.request.post_data or "") else KILDER}
         elif "/api/sync" in u: return await route.abort()
         await route.fulfill(status=200, headers={"content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-headers": "*"}, body=json.dumps(ud))
@@ -120,6 +123,12 @@ async def run(b, name, vp):
     await k.locator(".bz-vk", has_text="Test min egen idé").click(); await page.wait_for_function("/Skriv idéen i én sætning/.test(document.querySelector('#chat').textContent)", timeout=15000)
     await send("Test idéen hos kunder: vask af skraldespande på abonnement"); k = await kort(n + 9); assert "Tal med kunder" in await k.inner_text(); await foto(k, "16-test"); await bredde("test")
     f = k.locator("[data-trin=samtaler] input"); await f.nth(0).fill("8"); await f.nth(1).fill("6"); await k.locator("[data-trin=samtaler] [data-bz^='test:']").click(); await page.wait_for_function("[...document.querySelectorAll('#chat .ec.bz')].at(-1).textContent.includes('Næste: vis en side')", timeout=8000); k = page.locator("#chat .ec.bz").last; assert await k.locator("[data-trin=side][open]").count() == 1; await foto(k, "17-test-efter"); assert kald["ai"] == foer, "testen bruger ikke AI"
+    # Testsiden på nettet: intet sendes før trykket, tallene kommer ind af sig selv, og lukning kræver to tryk
+    sk = page.locator("#chat .ec.bz").last; await sk.locator("[data-bz^='sideform:']").click(); sf = sk.locator(".bz-sideform"); await sf.locator("[data-sf=afsender]").fill("Rent Glas"); await sf.locator("[data-sf=mail]").fill("kontakt@eksempel.dk"); await foto(sk, "19-sideform"); await bredde("sideform"); assert not kald.get("side"), "siden må ikke lægges ud før trykket"
+    await sf.locator("[data-bz^='sidelav:']").click(); await page.wait_for_function("document.querySelectorAll('#chat .ec.bz')[document.querySelectorAll('#chat .ec.bz').length - 1].textContent.includes('jarvis.test/t/')", timeout=8000); assert [m for m, _ in kald["side"] if m != "OPTIONS"] == ["POST"], kald["side"]
+    sk = page.locator("#chat .ec.bz").last; await sk.locator("[data-bz^='sidetal:']").click(); await page.wait_for_function("document.querySelector('#chat').textContent.includes('Skrevet op (1)')", timeout=8000); sk = page.locator("#chat .ec.bz").last; assert await sk.locator("[data-trin=side] input").first.input_value() == "400"; await foto(sk, "20-side"); await bredde("side"); assert not await page.evaluate("import('./core.js').then(({ state }) => JSON.stringify(state.biz).includes('anna@'))"), "mails må ikke gemmes i projektet"
+    await sk.locator("summary", has_text="Skrevet op").click(); await sk.locator("[data-bz^='sideslet:']").click(); await page.wait_for_function("!document.querySelector('#chat').textContent.includes('anna@eksempel.dk')", timeout=8000); assert "anna@eksempel.dk" in [d for m, d in kald["side"] if m == "POST"][-1]
+    await sk.locator("[data-bz^='sideluk:']").click(); assert not any(m == "DELETE" for m, _ in kald["side"]); await sk.locator("[data-bz^='sideluk:']").click(); await page.wait_for_function("!document.querySelector('#chat').textContent.includes('jarvis.test/t/')", timeout=8000); assert any(m == "DELETE" for m, _ in kald["side"])
     await page.evaluate("import('./app.js').then((m) => { m.go('home'); m.go('chat'); })"); await page.wait_for_timeout(1200); await send("Hvad boomer i markedet lige nu?"); k = await kort(n + 10); t = await k.inner_text(); assert "Tagrenderens" in t and "Ikke målt" in t, t; await foto(k, "18-radar"); await bredde("radar")
     assert not errs, errs; print(f"{name}: OK ({kald['ai']} AI-kald, {kald['soeg']} søgninger)"); await ctx.close()
 

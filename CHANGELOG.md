@@ -128,6 +128,11 @@
 - **Det valgte Jarvis for dig:** han bygger med det samme og viser bagefter de vigtigste valg. Tryk på et andet svar, så retter han modellen.
 - **Jarvis lærer:** skriv "husk, at …" i chatten, så følger han det altid. Han lægger mærke til materialer og dele, du retter to gange, og husker de fejl, han selv har rettet. Se og slet det hele i biblioteket. Det følger med til dine andre enheder.
 
+## Forretningsmotoren 6: en testside, der tæller selv
+- **Testside på nettet:** i "Test idéen" laver du en lille side med overskrift, fordele og pris. Den tæller besøg og tager imod tilmeldinger, og tallene går ind i testen. Du får besked ved hver tilmelding.
+- Siden siger, at det ikke er klar endnu, og hvem der står bag. Den lægges først ud, når du trykker, og kan lukkes igen. Så slettes tilmeldingerne.
+- Besøg tælles uden cookies. Mailadresser vises kun for dig og gives aldrig til AI.
+
 ## Forretningsmotoren 5: hvad vokser, test hos kunder og en ny idé hver uge
 - **Markedsradar:** "hvad boomer i markedet lige nu?" finder emner i friske kilder og måler bagefter, om flere læser om dem end for et år siden. Radaren gives med, når du beder om idéer.
 - **Test hos kunder:** "test idé nummer 1" giver tre trin: samtaler, en side og forsalg. Spørgsmål og tekst er klar til at kopiere, og du skriver to tal pr. trin. Betaling vejer tungere end pæne ord.
