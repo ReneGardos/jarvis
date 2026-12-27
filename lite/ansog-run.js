@@ -278,7 +278,7 @@ export function logHtml(list, { open = false, link = true } = {}) {
   const badge = (st) => `<span class="job-st job-${esc(st)}">${esc(A.STATUS[st] || st)}</span>`;
   return `<div class="jura-card job-log">${list.map((e) => `<details${open ? " open" : ""}><summary>${badge(e.status)} <b>${esc(e.titel || "Stilling")}</b>${e.virksomhed ? ` · ${esc(e.virksomhed)}` : ""}${e.match != null ? ` · <span class="muted">${e.match}/100</span>` : ""}${e.status === "planlagt" && e.sendAt ? ` · <span class="muted">${esc(A.whenText(e.sendAt))}</span>` : ""}</summary>
     ${e.svar?.emne ? `<p><b>Svar:</b> ${esc(e.svar.emne)}${e.svar.fra ? ` <span class="muted">fra ${esc(e.svar.fra)}</span>` : ""}</p>` : ""}
-    ${e.grund ? `<p class="muted">${esc(e.grund)}</p>` : ""}${e.email ? `<p>Til: ${esc(e.email)}${e.kontaktperson ? ` (${esc(e.kontaktperson)})` : ""}${e.frist ? ` · frist ${esc(e.frist)}` : ""}</p>` : ""}${e.opfoelgning ? `<p class="muted">Opfølgning sendt ${esc(A.whenText(e.opfoelgning))}</p>` : ""}
+    ${e.grund ? `<p class="muted">${esc(e.grund)}</p>` : ""}${e.email ? `<p>Til: ${esc(e.email)}${e.kontaktperson ? ` (${esc(e.kontaktperson)})` : ""}${e.sted ? ` · ${esc(e.sted)}` : ""}${e.frist ? ` · frist ${esc(e.frist)}` : ""}</p>` : ""}${e.opfoelgning ? `<p class="muted">Opfølgning sendt ${esc(A.whenText(e.opfoelgning))}</p>` : ""}
     ${e.url ? `<p><a href="${esc(e.url)}" target="_blank" rel="noopener">Åbn ${e.type === "uopfordret" ? "virksomheden" : "opslaget"}</a></p>` : ""}
     ${e.kvittering && e.status === "sendt" ? `<p class="muted">Virksomheden har kvitteret for, at den er modtaget.</p>` : ""}
     ${thoughtsHtml(e.noter)}

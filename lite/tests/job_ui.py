@@ -186,6 +186,15 @@ async def server_flow(browser):
     await page.wait_for_function("!document.querySelector('[data-stop]')", timeout=10000)
     state = await page.evaluate("import('./core.js').then((m) => m.state.ansog[0].status)")
     assert state == "klar" and st.get("stop") == "s1", (state, st.get("stop"))
+    # Formularpakken: to PDF'er, og "Jeg har sendt den" flytter den til sendt med tidspunkt (så svar kan genkendes)
+    got = []
+    page.on("download", lambda d: got.append(d.suggested_filename))
+    await page.click("[data-pdf=s1]")
+    await page.wait_for_timeout(2500)
+    assert sorted(got) == ["Ansøgning Mette Jensen.pdf", "CV Mette Jensen.pdf"], got
+    await page.click("[data-done=s1]")
+    e = await page.evaluate("import('./core.js').then((m) => m.state.ansog[0])")
+    assert e["status"] == "sendt" and e["sentAt"] and not st["sent"], e
     assert not st["errors"], st["errors"]
     await ctx.close()
     print("OK: jobagenten på serveren (planlagt, overvejelser, Stop)")

@@ -1,6 +1,6 @@
 // Siden "Jobsøgning": her indstiller brugeren selv alt – stillinger, områder, antal pr. dag, uopfordrede, fravalg,
 // CV og om Jarvis må sende selv – og ser alle ansøgninger (sendt, klar, kræver dig). Selve arbejdet sker i ansog-run.js.
-import { $, $$, esc, save, state, toast } from "./core.js";
+import { $, $$, download, esc, save, state, toast } from "./core.js";
 import * as A from "./ansog.js";
 import { entryMail, insight, interview, jobLog, jobSettings, jobTick, logHtml, mergeCv, readCv, recordSent, runAgent, stopPlanned } from "./ansog-run.js";
 import { mail as srvMail, isConnected } from "./account.js";
@@ -99,6 +99,8 @@ export function renderJob(mount) {
       ${e.email ? `<button class="btn sm" data-send="${esc(e.id)}" type="button">Send nu til ${esc(e.email)}</button>` : ""}
       ${e.tekst ? `<button class="btn sub sm" data-copy="${esc(e.id)}" type="button">Kopiér ansøgningen</button>` : ""}
       ${e.url ? `<a class="btn ghost sm" href="${esc(e.url)}" target="_blank" rel="noopener">Åbn opslaget</a>` : ""}
+      ${e.tekst ? `<button class="btn sub sm" data-pdf="${esc(e.id)}" type="button">Hent ansøgning og CV (PDF)</button>
+      <button class="btn ghost sm" data-done="${esc(e.id)}" type="button">Jeg har sendt den</button>` : ""}
       <button class="btn ghost sm" data-skip="${esc(e.id)}" type="button">Drop</button></div></div>`).join("") : `<p class="muted">Intet venter på dig.</p>`}
     <h3>Seneste</h3>
     ${rest.length ? logHtml(rest, { link: false }) : `<p class="muted">Ingen ansøgninger endnu.</p>`}`;
@@ -208,6 +210,16 @@ function wire(mount) {
   $$("[data-copy]", mount).forEach((b) => b.addEventListener("click", async () => {
     const e = jobLog().find((x) => x.id === b.dataset.copy); if (!e) return;
     try { await navigator.clipboard.writeText(e.tekst); toast("Ansøgningen er kopieret"); } catch { toast("Kunne ikke kopiere"); }
+  }));
+  // Til formularer: hent de samme PDF'er, som ellers var sendt med mailen
+  $$("[data-pdf]", mount).forEach((b) => b.addEventListener("click", () => {
+    const e = jobLog().find((x) => x.id === b.dataset.pdf); if (!e) return;
+    entryMail(e).attachments.forEach((f, i) => setTimeout(() =>
+      download(f.filename, Uint8Array.from(atob(f.content_b64), (c) => c.charCodeAt(0)), f.mime), i * 700));   // én ad gangen – ellers tager telefonen kun den første
+  }));
+  $$("[data-done]", mount).forEach((b) => b.addEventListener("click", () => {
+    const e = jobLog().find((x) => x.id === b.dataset.done); if (!e) return;
+    recordSent(e, {}); toast("Noteret som sendt – jeg holder øje med svar"); redraw();
   }));
   $$("[data-skip]", mount).forEach((b) => b.addEventListener("click", () => {
     const e = jobLog().find((x) => x.id === b.dataset.skip); if (!e) return;
