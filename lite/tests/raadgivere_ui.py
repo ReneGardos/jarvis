@@ -45,7 +45,7 @@ async def run(b, name, vp):
             s = "\n".join(x["content"] for x in m if x.get("role") == "system" and isinstance(x.get("content"), str))
             if body.get("json"): return await route.fulfill(status=200, headers={**h, "content-type": "text/event-stream"}, body=sse([{"text": '{"memories":[]}'}]))
             if "overvejelse før et svar" in s:
-                seen["sys"].append((s, "")); return await route.fulfill(status=200, headers={**h, "content-type": "text/event-stream"}, body=sse([{"text": "Det egentlige spørgsmål: Er der kunder nok til udvidelsen?\nTaler for: Du siger nej til opgaver i dag.\nTaler imod: Lånet skal betales, også om vinteren."}, {"done": {"finish": "stop"}}]))
+                seen["sys"].append((s, m[-1]["content"])); return await route.fulfill(status=200, headers={**h, "content-type": "text/event-stream"}, body=sse([{"text": "Det egentlige spørgsmål: Er der kunder nok til udvidelsen?\nTaler for: Du siger nej til opgaver i dag.\nTaler imod: Lånet skal betales, også om vinteren."}, {"done": {"finish": "stop"}}]))
             if body.get("tier") != "fast": seen["sys"].append((s, m[-1]["content"]))
             return await route.fulfill(status=200, headers={**h, "content-type": "text/event-stream"}, body=sse([{"text": "Ring til fem kunder i morgen. Det er Paul Grahams pointe om at hente kunderne én for én."}, {"done": {"finish": "stop"}}]))
         await route.fulfill(status=404, headers={**h, "content-type": "application/json"}, body="{}")
@@ -77,6 +77,22 @@ async def run(b, name, vp):
     n = len(seen["sys"]); await send(page, "Spørg rådgiverne: skal jeg ansætte nu eller vente?")
     assert any("Vis kort, hvad hver tankegang" in x[0] for x in seen["sys"][n:]), "spørgsmålet til dem alle nåede ikke frem"
     over = await page.evaluate("document.documentElement.scrollWidth - innerWidth"); assert over <= 1, f"siden er {over}px for bred"
+    # Ny samtale: det tidligere valg huskes, men kun når det er samme slags sag
+    await page.evaluate("document.getElementById('histBtn')?.click()"); await page.wait_for_selector("#drawer:not(.hidden)", timeout=5000)
+    await page.click("#drawer >> text=Ny samtale"); await page.wait_for_timeout(900)
+    assert await page.locator("#chat .msg").count() == 0, "der skulle være startet en ny samtale"
+    await page.evaluate("import('./core.js').then(({ state }) => { state.memories.unshift({ id: 'mx', content: 'Vil altid udvide forsigtigt og uden gæld', createdAt: Date.now() }); })")
+    await send(page, "Jeg har lånt penge til at udvide")
+    assert "I har vejet noget lignende før" in seen["sys"][-1][0] and "Skal jeg låne penge til at udvide firmaet?" in seen["sys"][-1][0], "det tidligere valg blev ikke husket"
+    await send(page, "Min medarbejder kommer for sent hver dag")
+    assert "I har vejet noget lignende før" not in seen["sys"][-1][0], "en anden sag må ikke blandes ind"
+    # Store valg vejes med det, Jarvis ved – men aldrig i et projekt, der deles med andre
+    await send(page, "Skal jeg låne penge til at udvide mere?")
+    assert any("uden gæld" in x[1] for x in seen["sys"] if "overvejelse før et svar" in x[0]), "minderne kom ikke med i vejningen"
+    await page.evaluate("import('./core.js').then(({ state }) => { state.folders.push({ id: 'fx', name: 'Delt', delt: { id: 9 } }); [...state.conversations].filter((c) => c.messages?.length).forEach((c) => { if (c.messages.some((m) => m.content?.includes('udvide mere'))) c.folder = 'fx'; }); })")
+    n = len(seen["sys"]); await send(page, "Skal jeg låne penge til at udvide igen?")
+    assert len(seen["sys"]) > n and not any("I har vejet noget lignende før" in x[0] + x[1] for x in seen["sys"][n:]), "private valg kom med i et delt projekt"
+    assert not any("uden gæld" in x[1] for x in seen["sys"][n:] if "overvejelse før et svar" in x[0]), "private minder kom med i et delt projekt"
     assert not errs, errs
     await ctx.close(); print("ok", name)
 

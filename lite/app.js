@@ -22,7 +22,7 @@ import {
   $, $$, AGENTS, applyAction, buildContext, download, esc, exportAll, extractMemories, generate, importAll, inProject, learnFromResearch, llm, loadAll,
   aiMode, aiReady, isMobile, loadModel, modelCatalog, parseActions, progress, recommendedModel, save, smallerModel, state, stopGenerating, stripActions, toast, uid, webgpuInfo, STT_API, friendlyError,
   canTool, canAgent, allowedAgents, activeUser, isOwner, userLabel, saveHooks, serverAccess,
-  isStale, PREVIEW, storage,
+  isStale, PREVIEW, storage, searchMemories,
 } from "./core.js";
 import { renderUsers, trySwitch } from "./users.js";
 import { briefCardHTML } from "./brief.js";
@@ -844,15 +844,18 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   if (raad.valg.length && !small && !past.asked) {
     if (raad.slags === "navn") status(`Finder, hvad ${raad.valg[0].p.navn} har sagt…`);
     const udsagn = await Raad.hentUdsagn(raad);
+    // Har I vejet det samme før, bygger Jarvis videre på det. Aldrig i en fælles eller midlertidig samtale: der skal private valg ikke ind
+    const privat = !conv.temp && !state.folders?.find((f) => f.id === conv.folder)?.delt;
+    const tidligere = privat && state.settings.recall !== false ? Raad.tidligereValg(state.conversations, text, { cur: conv.id }) : [];
     // Store valg: tænk sagen igennem i en omgang for sig, og skriv så svaret ud fra noterne. Går den omgang galt, svares der bare uden
     if (!voice && aiMode() !== "local" && Raad.skalVejes(raad, text, { grundigt: !!state.settings.deepThink })) {
       status("Vejer sagen for og imod…");
       const pr = state.settings.profile || {};
-      try { bot.vejet = String(await generate(Raad.vejPrompt(raad, text, { om: [pr.firma, pr.om].filter(Boolean).join(". "), foer: history }), { temperature: 0.3, max_tokens: 900, effort: "low" }) || "").trim().slice(0, 4000); }
+      try { bot.vejet = String(await generate(Raad.vejPrompt(raad, text, { om: [...(privat ? searchMemories(text, 6).map((m) => String(m.content).slice(0, 160)) : []), pr.firma, pr.om].filter(Boolean).join(". "), foer: history, tidligere }), { temperature: 0.3, max_tokens: 900, effort: "low" }) || "").trim().slice(0, 4000); }
       catch (e) { if (e?.code === "stopped") { finishBot(bot, e); liveBot = null; save("conversations"); return bot.content; } }
       if (!bot.vejet) delete bot.vejet;
     }
-    extra = [extra, Raad.raadPrompt(raad, udsagn, bot.vejet)].filter(Boolean).join("\n\n");
+    extra = [extra, Raad.raadPrompt(raad, udsagn, bot.vejet, tidligere)].filter(Boolean).join("\n\n");
     bot.raad = Raad.raadKilder(raad);
     webSources.push(...udsagn.filter((u, i) => udsagn.findIndex((x) => x.url === u.url) === i).map((u) => ({ title: `Wikiquote: ${u.navn}`, url: u.url, text: "" })));
   }

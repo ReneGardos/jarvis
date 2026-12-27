@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { KATEGORIER, PERSONER } from "../knowledge/raadgivere.js";
-import { EMNER, bedsteUdsagn, emnerI, hentUdsagn, naevnte, nyligBrugt, raadKilder, raadPrompt, skalVejes, trinFor, udsagnFra, vaelg, vaelgVidere, vejPrompt } from "../raadgivere.js";
+import { EMNER, domFra, tidligerePrompt, tidligereValg, bedsteUdsagn, emnerI, hentUdsagn, naevnte, nyligBrugt, raadKilder, raadPrompt, skalVejes, trinFor, udsagnFra, vaelg, vaelgVidere, vejPrompt } from "../raadgivere.js";
 
 const ids = (t, o) => vaelg(t, o).valg.map((x) => x.p.id);
 
@@ -108,4 +108,17 @@ test("i krise kommer der ingen visdomsord", () => {
 test("fortæller du bare, hvad du står med, tænker Jarvis stille med – men ikke ved opgaver og opslag", () => {
   for (const t of ["Jeg har lige mistet en stor kunde", "Min medarbejder kommer for sent hver dag", "Vi har travlt, og jeg kan ikke finde tid til familien"]) { const v = vaelg(t); assert.equal(v.slags, "med", t); assert.equal(v.valg.length, 2, t); assert.match(raadPrompt(v), /nævn ingen navne/); }
   for (const t of ["Skriv en mail til min kunde", "Kan du finde mine kunder i Viborg", "Hvad er min økonomi i dag", "Hvornår kommer min medarbejder", "Lav et tilbud til kunden", "Ring til min kunde", "Mind mig om at sende en faktura til kunden", "Jeg er ked af det og vil ikke leve mere, og firmaet går dårligt", "Tegn mit hus"]) assert.equal(vaelg(t).slags, "", t);
+});
+
+const NOTER = "Det egentlige spørgsmål: Er der nok arbejde?\nTaler imod: Løn hver måned.\nDet kan gå galt, hvis: vinteren bliver stille.\nBilligste måde at prøve det på: Vikar i to måneder.\n**Foreløbig dom, og hvor sikker den er:** Vent til marts, og prøv en vikar først. Ret sikker.";
+const samtale = (id, spm, x = {}) => ({ id, messages: [{ role: "user", content: spm, ts: 1 }, { role: "assistant", content: "svar", ts: Date.UTC(2026, 11, 1), vejet: NOTER, ...x }] });
+test("beslutningsdagbog: samme slags valg findes igen, andre gør ikke, og private regler holder", () => {
+  assert.equal(domFra(NOTER), "Vent til marts, og prøv en vikar først. Ret sikker.");
+  const c = [samtale("a", "Skal jeg ansætte en mand mere?")];
+  for (const t of ["Jeg har ansat en mand", "Bør jeg ansætte en medarbejder til?", "Jeg ansatte ham, og det gik godt"]) assert.equal(tidligereValg(c, t).length, 1, t);
+  for (const t of ["Skal jeg købe et hus?", "Hvordan får jeg flere kunder?", "Bør jeg låne penge?"]) assert.equal(tidligereValg(c, t).length, 0, t);
+  assert.equal(tidligereValg([{ ...c[0], temp: true }], "Skal jeg ansætte?").length, 0); assert.equal(tidligereValg(c, "Skal jeg ansætte?", { cur: "a" }).length, 0);
+  assert.equal(tidligereValg([samtale("b", "Skal jeg ansætte?", { fremmed: true })], "Skal jeg ansætte?").length, 0);
+  const p = tidligerePrompt(tidligereValg(c, "Jeg har ansat en mand")); assert.match(p, /1\. december 2026.*Vent til marts.*vinteren bliver stille/s); assert.ok(p.length < 1300); assert.equal(tidligerePrompt([]), "");
+  assert.match(raadPrompt(vaelg("Jeg har ansat en mand"), [], "", tidligereValg(c, "Jeg har ansat en mand")), /sig ærligt, hvis du tog fejl/);
 });
