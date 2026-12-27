@@ -53,6 +53,9 @@ export function settingsOf(raw = {}, profile = {}) {
   s.adresse = str(r.adresse, 160);
   s.cv = text(r.cv, 12000);
   s.noter = text(r.noter, 2000);
+  // Fakta, opslag ofte beder om – bruges kun, når opslaget spørger (serveren: resolve_needs)
+  for (const k of ["loen", "koerekort", "start"]) s[k] = str(r[k], 120);
+  s.referencer = text(r.referencer, 800);
   return s;
 }
 

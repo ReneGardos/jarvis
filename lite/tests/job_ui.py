@@ -68,6 +68,10 @@ async def setup(browser, viewport, server=False):
             if path == "/api/jobagent/run":
                 st["runs"].append(body)
                 out = {"entries": [SERVER_ENTRY], "forslag": ["Truckfører"], "hvorfor": "Truck og lager"}
+            elif path == "/api/jobagent/cv":
+                st["cv"] = body.get("filename")
+                out = {"navn": "Mette Jensen", "email": "mette@mail.dk", "tlf": "12345678", "cv": "# Erfaring\n- 2019-2024 Lagermedarbejder, PostNord, Aarhus\n- Truckcertifikat B og plukning med håndscanner",
+                       "stillinger": ["Lagermedarbejder", "Lagerassistent"], "niveau": "Erfaren", "koerekort": "B"}
             elif path == "/api/jobagent/tick":
                 st["ticks"] += 1
                 out = {"changed": [], "sendt": 0, "svar": 0, "opf": 0, "nye": 0}
@@ -145,6 +149,13 @@ async def server_flow(browser):
       cv: 'Uddannet logistikassistent. Fem års erfaring fra PostNords lager i Aarhus med truckcertifikat B, plukning og oplæring af nye kolleger.' }; m.state.ansog = []; })""")
     await page.evaluate("import('./app.js').then((m) => m.go('job'))")
     await page.wait_for_selector("#jobSelv", state="attached", timeout=60000)
+    # Læs CV fra en fil: tomme felter udfyldes, eget navn og CV bevares, forslag vises
+    await page.set_input_files("#jobCvRead", files=[{"name": "Mit CV.pdf", "mimeType": "application/pdf", "buffer": b"%PDF-1.4 test"}])
+    await page.wait_for_function("document.querySelector('#jobCvMsg')?.textContent.includes('udfyldt i forvejen')", timeout=30000)
+    s = await page.evaluate("import('./core.js').then((m) => m.state.settings.jobsoeg)")
+    assert st.get("cv") == "Mit CV.pdf" and s["koerekort"] == "B" and s["tlf"] == "12345678" and "PostNord" in s["cv"] and "Lagerassistent" in s.get("forslag", []), s
+    await page.fill("#jobLoenF", "32.000 kr. pr. måned")
+    await page.wait_for_timeout(700)
     await page.click("label.job-sw:has(#jobSelv)")
     await page.select_option("#jobTid", "straks")
     await page.wait_for_timeout(300)

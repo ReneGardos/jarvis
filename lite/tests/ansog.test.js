@@ -252,3 +252,22 @@ test("chatten får samtale- og indsigtsværktøjerne", () => {
   }
   assert.doesNotMatch(controlHelpFor("start en ny samtale om vejret"), /job_interview/);
 });
+
+test("CV fra fil udfylder kun tomme felter, og fakta til opslagskrav gemmes", async () => {
+  const R = await import("../ansog-run.js");
+  const r = { navn: "Mette Jensen", email: "mette@mail.dk", tlf: "12345678", cv: "# Erfaring\n- 2019-2024 Lagermedarbejder, PostNord".padEnd(120, "."), stillinger: ["Lagermedarbejder", "Truckfører"], niveau: "Erfaren", koerekort: "B" };
+  const m = R.mergeCv({ navn: "René", stillinger: ["lagermedarbejder"] }, r);
+  assert.equal(m.navn, "René"); assert.equal(m.email, "mette@mail.dk"); assert.equal(m.koerekort, "B"); assert.match(m.cv, /PostNord/);
+  assert.deepEqual(m.forslag, ["Truckfører"]);
+  const keep = R.mergeCv({ cv: "x".repeat(200) }, r);
+  assert.equal(keep.cv, "x".repeat(200));
+  assert.match(R.mergeCv({ cv: "x".repeat(200) }, r, { replace: true }).cv, /PostNord/);
+  const s = A.settingsOf({ loen: "32.000 kr.", koerekort: "B", start: "straks", referencer: "Lone Holm" });
+  assert.equal(s.loen, "32.000 kr."); assert.equal(s.koerekort, "B"); assert.equal(s.start, "straks"); assert.equal(s.referencer, "Lone Holm");
+  const html = R.logHtml([{ id: "k", status: "samtale", titel: "Lager", kalender: new Date(Date.now() + 86400000).toISOString(), noter: { oplyst: ["Lønforventning"] } }]);
+  assert.match(html, /ligger i din kalender i morgen/); assert.match(html, /Oplyst fordi opslaget bad om det: Lønforventning/);
+  // Læs CV via serveren
+  const calls = [];
+  const out = await R.readCv("cv.pdf", "QUJD", { isConnected: () => true, api: { jobagent: async (p, b) => { calls.push([p, b]); return r; } } });
+  assert.equal(out.navn, "Mette Jensen"); assert.equal(calls[0][0], "/api/jobagent/cv"); assert.equal(calls[0][1].filename, "cv.pdf");
+});

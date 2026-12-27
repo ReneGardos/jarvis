@@ -124,6 +124,29 @@ async def insight(db: AsyncSession = Depends(get_db)):
             "laering": J.lessons_text(logl)}
 
 
+class CvIn(BaseModel):
+    filename: str = Field(default="cv.pdf", max_length=200)
+    content_b64: str = Field(min_length=20, max_length=4_000_000)
+
+
+@router.post("/cv")
+async def read_cv(body: CvIn, db: AsyncSession = Depends(get_db)):
+    """Læs et CV (PDF/Word): ryddet tekst, kontaktoplysninger der står i filen, og forslag til stillinger."""
+    import base64
+    try:
+        data = base64.b64decode(body.content_b64, validate=True)
+        text = J.cv_text_from_file(body.filename, data)
+    except ValueError as ex:
+        raise HTTPException(400, str(ex)) from None
+    except Exception:  # noqa: BLE001
+        raise HTTPException(400, "Filen kunne ikke læses") from None
+    try:
+        raw = await J.ask(J._tools_for(db), J.cv_messages(text))
+    except Exception:  # noqa: BLE001 – uden AI får man stadig teksten
+        raw = {}
+    return J.normalize_cv(raw, text)
+
+
 @router.get("/status")
 async def status(db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     s, logl, _ = await _ctx(db, None)

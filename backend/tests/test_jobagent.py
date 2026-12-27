@@ -275,3 +275,76 @@ def test_follow_through_prepares_interview():
 
 async def _page_about():
     return {"url": "https://coop.dk/om", "text": "Coop er en forbrugerejet virksomhed. " * 5, "emails": []}
+
+
+def test_resolve_needs_with_profile_facts():
+    s = J.settings_of({**S, "loen": "32.000 kr. pr. måned", "koerekort": "B", "start": "1. februar"})
+    left, facts = J.resolve_needs(["Lønforventning", "Kørekort", "Eksamensbevis", "Hvornår kan du starte"], s)
+    assert left == ["Eksamensbevis"] and facts == {"Lønforventning": "32.000 kr. pr. måned", "Kørekort": "B", "Kan starte": "1. februar"}
+    left, facts = J.resolve_needs(["Lønforventning"], S)          # intet i profilen → stadig mangler
+    assert left == ["Lønforventning"] and facts == {}
+
+
+def test_asked_facts_reach_letter_and_unblock_decide():
+    s = J.settings_of({**S, "loen": "32000 kr. pr. måned"})
+    analyse = {**ANALYSE, "skal_bruge": ["Lønforventning"]}
+    seen = {}
+    letter = LETTER.replace("Med venlig hilsen", "Min lønforventning er 32000 kr. pr. måned.\n\nMed venlig hilsen")
+
+    async def llm(messages, tier, json_mode):
+        sys = messages[0]["content"]
+        if "analyserer" in sys:
+            return json.dumps(analyse)
+        if "skriver for" in sys:
+            seen["user"] = messages[1]["content"]
+        return json.dumps({"emne": "Ansøgning", "ansoegning": letter, "cv": ""})
+    t = fake_tools([])
+    page, r = asyncio.run(J.write_application(J.Tools(llm, t.search, t.page), s, {"url": "https://www.jobindex.dk/jobannonce/1/lager"}, "job",
+                                              datetime(2027, 1, 12, 8, tzinfo=timezone.utc)))
+    assert "Lønforventning: 32000 kr. pr. måned" in seen["user"]
+    assert r["skalBruge"] == [] and r["opdigtet"] == [] and r["noter"]["oplyst"] == ["Lønforventning"]
+    assert J.decide(s, r, mail_ok=True, left=1, today="2027-01-12")[0] == "send"
+
+
+def test_meeting_time_only_when_in_the_mail():
+    now = datetime(2027, 1, 12, 9, tzinfo=timezone.utc)
+    sn = "Vi vil gerne invitere dig til samtale torsdag den 14. januar kl. 10.30 hos os i Aarhus"
+    t = J.meeting_time("2027-01-14T10:30", sn, now)
+    assert t and t.astimezone(J.DK).hour == 10 and t.astimezone(J.DK).minute == 30
+    assert J.meeting_time("2027-01-14T13:00", sn, now) is None           # klokkeslættet står ikke i mailen
+    assert J.meeting_time("2027-01-15T10:30", sn, now) is None           # dagen står ikke
+    assert J.meeting_time("2026-01-14T10:30", sn, now) is None           # fortid
+    assert J.meeting_time("", sn, now) is None
+    assert J.meeting_time("2027-01-14T14:00", "samtale den 14/1 kl. 14", now)
+
+
+def test_deadline_reminders():
+    log = [{"id": "a", "status": "kraever", "frist": "2027-01-13"}, {"id": "b", "status": "klar", "frist": "2027-01-20"},
+           {"id": "c", "status": "kraever", "frist": "2027-01-12", "paamindet": "x"}, {"id": "d", "status": "sendt", "frist": "2027-01-12"}]
+    assert [e["id"] for e in J.deadline_reminders(log, date(2027, 1, 12))] == ["a"]
+
+
+def test_cv_from_files():
+    import io
+    from docx import Document
+    d = Document()
+    for line in ["Mette Jensen", "mette@mail.dk · 12 34 56 78", "Erfaring", "2019-2024 Lagermedarbejder, PostNord, Aarhus", "Kørekort B"]:
+        d.add_paragraph(line)
+    buf = io.BytesIO()
+    d.save(buf)
+    text = J.cv_text_from_file("cv.docx", buf.getvalue())
+    assert "PostNord" in text
+    pdf = J.text_pdf("CV – Mette Jensen", "mette@mail.dk", "2019-2024 Lagermedarbejder hos PostNord i Aarhus\nTruckcertifikat B\n" * 3)
+    assert "PostNord" in J.cv_text_from_file("cv.pdf", pdf)
+    try:
+        J.cv_text_from_file("cv.exe", b"MZ....")
+        raise AssertionError("skulle afvise")
+    except ValueError:
+        pass
+    raw = {"navn": "Mette Jensen", "email": "mette@mail.dk", "tlf": "12345678", "linkedin": "https://linkedin.com/in/opdigtet",
+           "cv": "# Erfaring\n- 2019-2024 Lagermedarbejder, PostNord, Aarhus 010190-1234", "stillinger": ["Lagermedarbejder", "Truckfører"],
+           "niveau": "Erfaren", "koerekort": "B"}
+    n = J.normalize_cv(raw, text + "\n010190-1234")
+    assert n["email"] == "mette@mail.dk" and n["tlf"] == "12345678" and n["linkedin"] == "" and "010190-1234" not in n["cv"]
+    assert n["stillinger"] == ["Lagermedarbejder", "Truckfører"] and n["koerekort"] == "B"
+    assert J.normalize_cv({"email": "fake@x.dk", "tlf": "99999999"}, text)["email"] == ""

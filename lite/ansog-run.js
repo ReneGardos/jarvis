@@ -282,6 +282,8 @@ export function logHtml(list, { open = false, link = true } = {}) {
     ${thoughtsHtml(e.noter)}
     ${e.tekst ? `<div class="job-text">${nl(e.tekst)}</div>` : ""}
     ${e.svarudkast ? `<p class="muted">✉ Jeg har lagt et svarudkast i din mail – læs det igennem og tryk Send dér.</p>` : ""}
+    ${e.kalender ? `<p class="muted">📅 Samtalen ligger i din kalender ${esc(A.whenText(e.kalender))}.</p>` : ""}
+    ${e.noter?.oplyst?.length ? `<p class="muted">Oplyst fordi opslaget bad om det: ${esc(e.noter.oplyst.join(", "))}</p>` : ""}
     ${e.forberedelse ? `<details class="job-cv job-prep"${e.status === "samtale" ? " open" : ""}><summary>Forbered samtalen</summary><div class="job-text">${md(e.forberedelse)}</div></details>` : ""}
     ${e.cvTekst ? `<details class="job-cv"><summary>CV tilpasset til dette job</summary><div class="job-text">${nl(e.cvTekst)}</div></details>` : ""}</details>`).join("")}${link ? `<p><button class="btn ghost" data-go-page="job">Se alle under Jobsøgning</button></p>` : ""}</div>`;
 }
@@ -332,6 +334,24 @@ export async function insight(deps = {}) {
   const rate = sum.sendt ? Math.round((sum.samtale / sum.sendt) * 100) : 0;
   return { ok: true, text: `${sum.sendt} sendt · ${sum.svar} svar · ${sum.samtale} samtaler (${rate} %)`,
     html: `<div class="jura-card">${laering ? md(laering.replace(/^Erfaring fra brugerens/, "Erfaring fra dine")) : `<p class="muted">Jeg lærer, når der er sendt mindst 3 ansøgninger, og der er gået 10 dage – eller der er kommet svar.</p>`}</div>` };
+}
+
+/** Læs et CV (PDF/Word) på serveren → ryddet tekst, kontaktoplysninger og forslag til stillinger. */
+export async function readCv(filename, b64, deps = {}) {
+  const E = env(deps);
+  if (!E.connected() || !E.server) throw new Error(OFFLINE);
+  return E.server("/api/jobagent/cv", { filename, content_b64: b64 }, 90000);
+}
+
+/** Udfyld tomme felter fra et læst CV (overskriver aldrig det, brugeren selv har skrevet – undtagen med replace). Ren funktion. */
+export function mergeCv(raw = {}, r = {}, { replace = false } = {}) {
+  const out = { ...raw };
+  for (const k of ["navn", "email", "tlf", "adresse", "linkedin", "koerekort"]) if (r[k] && !String(out[k] || "").trim()) out[k] = r[k];
+  if (r.cv && (replace || String(out.cv || "").trim().length < 80)) out.cv = r.cv;
+  if (r.niveau && !out.niveau) out.niveau = r.niveau;
+  const have = new Set([...(out.stillinger || []), ...(out.forslag || [])].map((x) => A.norm(x)));
+  if (r.stillinger?.length) out.forslag = [...(out.forslag || []), ...r.stillinger.filter((x) => !have.has(A.norm(x)))].slice(0, 6);
+  return out;
 }
 
 /** Stop en planlagt ansøgning (den bliver liggende som klar). */

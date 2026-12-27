@@ -11,6 +11,10 @@
 - **Når en virksomhed svarer:** samtaleforberedelse (om virksomheden, sandsynlige spørgsmål med svar ud fra dit CV, svære spørgsmål, dine egne spørgsmål) og et svarudkast i din mail – sendes aldrig af sig selv. "Forbered mig til samtalen hos …" i chatten.
 - **Løber søgningen tør,** foreslår Jarvis lignende stillinger ud fra dit CV – tilføj dem med ét tryk.
 - **Mandagsstatus** på telefonen: sendt, samtaler, afslag, planlagt og det, der venter på dig.
+- **Læs mit CV:** upload dit CV som PDF eller Word – Jarvis udfylder CV-tekst, kontaktoplysninger og kørekort og foreslår stillinger (CPR fjernes altid, og kun oplysninger, der står i filen, bruges).
+- **Dine fakta til opslagskrav:** lønforventning, kørekort, startdato og referencer. Beder et opslag om dem, skrives de med, og ansøgningen kan sendes i stedet for at vente på dig.
+- **Samtalen i kalenderen:** står dato og klokkeslæt i invitationen, lægger Jarvis samtalen i din kalender med forberedelsen.
+- **Frist-påmindelser** på telefonen for ansøgninger, der venter på dig, dagen før og på dagen.
 
 
 ## App v483 – Universer: Forretning (business developer), Jarvis løser selv, nyt design uden emojis

@@ -2,7 +2,7 @@
 // CV og om Jarvis må sende selv – og ser alle ansøgninger (sendt, klar, kræver dig). Selve arbejdet sker i ansog-run.js.
 import { $, $$, esc, save, state, toast } from "./core.js";
 import * as A from "./ansog.js";
-import { cancelPlanned, entryMail, insight, interview, jobLog, jobSettings, jobTick, logHtml, recordSent, runAgent } from "./ansog-run.js";
+import { cancelPlanned, entryMail, insight, interview, jobLog, jobSettings, jobTick, logHtml, mergeCv, readCv, recordSent, runAgent } from "./ansog-run.js";
 import { mail as srvMail, isConnected } from "./account.js";
 import { openComposer } from "./email-ui.js";
 
@@ -74,8 +74,17 @@ export function renderJob(mount) {
         <label class="job-field">LinkedIn (valgfri)<input id="jobLi" value="${esc(s.linkedin)}" placeholder="https://linkedin.com/in/…"></label>
       </div>
       <label class="job-field">CV (tekst – uddannelse, job, kompetencer, resultater)<textarea id="jobCv" rows="9" placeholder="Indsæt dit CV her">${esc(s.cv)}</textarea></label>
+      <div class="row"><label class="btn" style="flex:0 0 auto">Læs mit CV (PDF eller Word)<input type="file" id="jobCvRead" accept="application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden></label>
+        <span class="muted" id="jobCvMsg">Jarvis udfylder selv CV-teksten, kontaktoplysninger og foreslår stillinger.</span></div>
       <div class="row"><label class="btn sub" style="flex:0 0 auto">${files.cvPdf ? "Skift CV-PDF" : "Vedhæft dit CV som PDF"}<input type="file" id="jobCvFile" accept="application/pdf" hidden></label>
         ${files.cvPdf ? `<span class="muted">${esc(files.cvName || "CV.pdf")} sendes med <button class="btn ghost sm" id="jobCvDel" type="button">Fjern</button></span>` : `<span class="muted">Uden PDF laver Jarvis selv en ud fra teksten.</span>`}</div>
+      <p class="muted" style="margin-bottom:0">Det opslag ofte spørger om – bruges kun, når opslaget beder om det:</p>
+      <div class="row">
+        <label class="job-field">Lønforventning<input id="jobLoenF" value="${esc(s.loen)}" placeholder="fx 32.000 kr. pr. måned"></label>
+        <label class="job-field">Kørekort<input id="jobKort" value="${esc(s.koerekort)}" placeholder="fx B"></label>
+        <label class="job-field">Kan starte<input id="jobStart" value="${esc(s.start)}" placeholder="fx 1. februar / straks"></label>
+      </div>
+      <label class="job-field">Referencer (valgfrit)<textarea id="jobRef" rows="2" placeholder="fx Lone Holm, lagerchef, PostNord, 12 34 56 78 – eller: gives gerne på forespørgsel">${esc(s.referencer)}</textarea></label>
       <label class="job-field">Andet Jarvis skal vide (valgfrit)<textarea id="jobNoter" rows="3" placeholder="fx har kørekort B, kan starte med det samme">${esc(s.noter)}</textarea></label>
       <p class="muted" id="jobSaved"></p>
     </div>
@@ -112,7 +121,7 @@ function wire(mount) {
   bind("jobOpf", "opfoelgning", "change", (el) => el.checked); bind("jobTid", "tidspunkt");
   bind("jobAktiv", "aktiv", "change", (el) => el.checked); bind("jobAuto", "auto", "change", (el) => el.checked); bind("jobUopf", "uopfordret", "change", (el) => el.checked);
   for (const [id, key] of [["jobNiveau", "niveau"], ["jobSprog", "sprog"]]) bind(id, key);
-  for (const [id, key] of [["jobLoen", "minLoen"], ["jobNavn", "navn"], ["jobEmail", "email"], ["jobTlf", "tlf"], ["jobAdr", "adresse"], ["jobLi", "linkedin"], ["jobCv", "cv"], ["jobNoter", "noter"]]) bind(id, key, "input");
+  for (const [id, key] of [["jobLoen", "minLoen"], ["jobNavn", "navn"], ["jobEmail", "email"], ["jobTlf", "tlf"], ["jobAdr", "adresse"], ["jobLi", "linkedin"], ["jobCv", "cv"], ["jobNoter", "noter"], ["jobLoenF", "loen"], ["jobKort", "koerekort"], ["jobStart", "start"], ["jobRef", "referencer"]]) bind(id, key, "input");
   for (const [id, key, out] of [["jobMax", "max", "jobMaxOut"], ["jobMatch", "minMatch", "jobMatchOut"], ["jobOpfDage", "opfDage", "jobOpfOut"]]) {
     const el = $("#" + id, mount); if (!el) continue;
     el.addEventListener("input", () => { $("#" + out, mount).textContent = el.value; });
@@ -133,6 +142,28 @@ function wire(mount) {
     if (f.size > 3 * 1024 * 1024) return toast("CV'et må højst fylde 3 MB");
     const rd = new FileReader();
     rd.onload = () => { state.ansogFiles = { ...(state.ansogFiles || {}), cvPdf: String(rd.result).split(",")[1] || "", cvName: f.name.replace(/[^\p{L}\p{N} ._-]/gu, "").slice(0, 80) || "CV.pdf" }; save("ansogFiles"); toast("CV'et sendes med som PDF"); redraw(); };
+    rd.readAsDataURL(f);
+  });
+  $("#jobCvRead", mount)?.addEventListener("change", (e) => {
+    const f = e.target.files?.[0]; if (!f) return;
+    if (f.size > 2.8 * 1024 * 1024) return toast("CV'et må højst fylde 2,8 MB");
+    const msg = $("#jobCvMsg", mount); if (msg) msg.textContent = "Læser dit CV …";
+    const rd = new FileReader();
+    rd.onload = async () => {
+      const b64 = String(rd.result).split(",")[1] || "";
+      try {
+        const r = await readCv(f.name, b64);
+        const before = state.settings.jobsoeg || {};
+        const had = String(before.cv || "").trim().length >= 80;
+        store(mergeCv(before, r));
+        if (/\.pdf$/i.test(f.name) && !state.ansogFiles?.cvPdf) { state.ansogFiles = { ...(state.ansogFiles || {}), cvPdf: b64, cvName: f.name.replace(/[^\p{L}\p{N} ._-]/gu, "").slice(0, 80) || "CV.pdf" }; save("ansogFiles"); }
+        redraw();
+        const m2 = $("#jobCvMsg", mount);
+        if (had && m2) { m2.innerHTML = `Dit CV var udfyldt i forvejen. <button class="btn ghost sm" type="button" id="jobCvReplace">Brug teksten fra filen</button>`;
+          $("#jobCvReplace", mount)?.addEventListener("click", () => { store(mergeCv(state.settings.jobsoeg || {}, r, { replace: true })); redraw(); toast("CV-teksten er skiftet"); }); }
+        else toast(r.stillinger?.length ? `CV'et er læst – se forslagene til stillinger` : "CV'et er læst");
+      } catch (err) { const m3 = $("#jobCvMsg", mount); if (m3) m3.textContent = err.message || String(err); }
+    };
     rd.readAsDataURL(f);
   });
   $("#jobCvDel", mount)?.addEventListener("click", () => { state.ansogFiles = { ...(state.ansogFiles || {}), cvPdf: "", cvName: "" }; save("ansogFiles"); redraw(); });
