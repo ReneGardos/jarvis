@@ -23,10 +23,20 @@
 ## Sikkerhed
 - Adgang afgøres kun i `role_in` og `file_for` i `sharing.py`. Tabellerne er med vilje ikke `Owned`.
 - Inviterede ser navnet på projektet, men intet indhold, før de selv siger ja. Kun en administrator får at vide, om en mail har en konto.
-- Samtaler i et fælles projekt deles af sig selv og følger med, når der skrives videre (`aendret` i `deling.js`). `conv.privat` ("Kun mig") holder en samtale ude. De andre kan læse den og fortsætte i deres egen kopi.
+- Samtaler i et fælles projekt deles af sig selv. Åbner en deltager en andens samtale, får den samme id og `faelles: true`, og beskeder flettes trevejs (`fletSamtale`, nøgle = tid + rolle). `conv.privat` ("Kun mig") trækker den tilbage; den, der selv har skrevet i den, beholder sin kopi.
+- **Beskeder fra andre har `fremmed: true`.** `bubble` i `app.js` må aldrig vise eller køre handlinger fra dem, og `historyOf` skriver til AI'en, hvem der har skrevet dem. Kopieres beskeder fra andre, skal det ske gennem `D.fremmed`. Afsenderen (`af`) sættes af appen og er ikke kontrolleret af serveren.
 - Indhold over ca. 1,8 MB sendes som en fil i dele (`$stor`), og nettet bag en hentet 3D-fil følger med som `bilag`. Serveren sletter filer, en ting ikke længere peger på (`file_refs`).
 - Hjemmesiders kode og billeder sendes ordret (de vises kun i en lukket ramme). Versionerne (`checkpoints`) bliver på enheden.
 - Indhold fra andre renses (`ind`/`rens`), kan ikke overskrive ting uden for projektet og gives til AI'en som data. Filer fra andre åbnes aldrig som side, kun som billede eller download.
+
+## Folk: find og bliv forbundet
+- `GET /api/contacts` giver dem, man kan vælge: en administrator ser brugerne (ejeren alle, en organisations-administrator sin egen organisation). Alle andre ser kun dem, de er forbundet med, og dem, de deler projekt med.
+- Man bliver forbundet med et link eller en QR-kode (`#folk=<kode>`, 7 dage, kan bruges af flere) eller ved at spørge på mail. Et link forbinder først, når modtageren selv siger ja. Den, der spørger på mail, får samme svar, uanset om mailen har en konto, og ser ikke et nej.
+- En forbindelse giver ingen adgang til noget. Den, der inviteres til et projekt, skal stadig selv sige ja. Tabellen er `user_contacts` (migration 0027), reglerne ligger i `app/services/contacts.py`.
+
+## Find, træk og ryd op
+- `projekt-find.js` (ingen AI, ingen DOM): `soeg` leder i navne, indhold, opgaver, budget, noter og samtaler. `foreslaa` finder mappen, en løs ting hører til i. `overblik` viser frister og nyt fra de andre siden sidste besøg. Intet flyttes uden et tryk, og det kan fortrydes.
+- `projekt-traek.js`: mus trækker med det samme, finger og pen efter et kort hold, så siden stadig kan rulle. Mapperne ligger i en bakke nederst, mens man trækker. Mappe-menuen (tre prikker) gør det samme for tastatur og skærmlæser.
 
 ## Tale og chat
 `lite/projekt-ord.js` (ren funktion) forstår sætningerne, `udfoer` i `lite/projekt-ui.js` gør det. AI'ens værktøj `project` går samme vej og kræver altid et tryk.

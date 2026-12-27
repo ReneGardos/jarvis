@@ -1,6 +1,6 @@
 # Changelog
 
-## App v467 – Forretningsmotoren: Jarvis som forretningsrådgiver i chatten
+## App v468 – Forretningsmotoren: Jarvis som forretningsrådgiver i chatten
 - **Skriv det bare:** "find en forretning, jeg kan starte for 10.000 kr", "undersøg markedet for tagrenderens", "skal vi købe et rengøringsfirma?". Jarvis vælger selv værktøjet, og alt vises i samtalen.
 - **Idéer med point:** 12 kriterier, du kan vægte om. Startpris og beviser regnes af koden. Sammenlign, ændr beløbet, og udvikl den, du vælger.
 - **Fra idé til virksomhed i ni trin:** hvert trin gemmes, så "fortsæt projektet" virker dagen efter.
@@ -10,6 +10,26 @@
 - **Videre herfra:** til Jarvis Labs, Webstudiet, SUCCESS MARKETING, salgslisten, Dokumenter og Opgaver. Det kræver et tryk på Udfør.
 - Også: opkøbsværdi, automatisering, produktkalkule, forsøg med statistik, egne firmaers rentabilitet og et samlet overblik.
 - Beskrivelse: `docs/FORRETNINGSMOTOR.md`. Tests: `forretningsmotor.test.js` og `forretningsmotor_ui.py`.
+
+## App v468 – Projekter: find folk, træk filer rundt, og skriv sammen
+- **Folk:** vælg dem, du vil have med, på en liste, og inviter flere på én gang. Som administrator ser du alle brugere. Andre ser dem, de er forbundet med eller deler projekt med. Bliv forbundet med et link, en QR-kode eller en e-mail.
+- **Træk og slip:** træk filer, tegninger, samtaler og mapper rundt med mus eller finger (hold et øjeblik). Mapperne ligger klar nederst, mens du trækker, og alt kan fortrydes. Vælg flere, og flyt dem samlet. Filer fra computeren kan slippes direkte på en mappe.
+- **Find i alt:** skriv i feltet øverst, så leder Jarvis i navne, indhold, opgaver, budget, noter og samtaler og viser stedet i teksten. Tryk Enter for at spørge i stedet.
+- **Jarvis tænker med:** foreslår, hvilken mappe løse ting hører til i, viser frister og nyt fra de andre og foreslår spørgsmål til projektet.
+- **Nyt udseende:** plantegninger og billeder vises på listen, hver filtype har sin farve, og du kan skifte mellem liste og kort.
+- **Tale og chat:** "find kontrakten i projektet", "ryd op i projektet", "vis mine folk".
+- **Rettet:** projekter med navne som "Sommerhus" kan nu oprettes med ord.
+- **Fælles samtaler:** alle i projektet kan skrive med i de samme samtaler, ikke kun læse dem. Man ser, hvem der har skrevet hvad, og skriver to på én gang, kommer begge beskeder med.
+- **Sikkerhed:** handlinger i beskeder, som en anden har skrevet eller fået, udføres og tilbydes aldrig på din konto.
+- **Teknik og investeringer** i et projekt opdaterer sig selv, når du ændrer dem.
+- **CAD-filer** (STEP, STL, OBJ, DXF, IFC, FreeCAD op til 3 MB) får mål og dele læst ud som tekst, så alle og Jarvis kan bruge dem.
+- Stopper du delingen, beholder du også de andres samtaler i projektet.
+
+## App v467 – Tegning: tagetagen med rum, trappe, tagvinduer og kviste
+- **Tagetagen har sin egen plan.** Er loftet i brug, står "Tagetage" ved siden af etagerne. Tegn vægge og rum som på de andre etager. En blå linje viser, hvor der er 1,5 m til taget, og en grøn, hvor der er 2,3 m under skråvæggen.
+- **Lav forslag til rum:** Jarvis sætter skunkvægge, trappe, gang, bad og værelser, og vinduer nok til dagslys og redning. Skriv "indret tagetagen", eller brug knappen i Byggeansøgning.
+- **Tagvinduer og kviste:** "sæt to tagvinduer i badet mod syd" eller "lav en kvist på værelse 1". De ses på facader, i 3D og i vinduesskemaet, og kvisten regnes med i areal og højde.
+- **Kontrol:** ståhøjde i hvert rum, redningsåbninger, dagslys og plads over trappen.
 
 ## App v465 – Jarvis Labs: en makker, du kan skrive med, og vend og drej alt
 - **Chat, der svæver over arbejdet:** skriv, tal eller vis et billede, og Jarvis retter modellen, mens du ser på. Flyt vinduet, gør det større, fold det sammen til en boble, eller fjern det helt og hent det igen øverst.
