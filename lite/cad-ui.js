@@ -8,7 +8,8 @@ import { roofPlan, roofReport, roofReportSVG, tagLoeft } from "./roof3d.js";
 import { auditModel, pushVersion } from "./cad-audit.js";
 import { sunPosition, sunDir, northOf, latLonOfUtm, compass, dateOfDay, dayOfYear, rasterHeights, sunHours } from "./sun.js";
 import { bounds, demoHouse, estimate, facade, facadeDXF, mesh3d, plan2d, SCHEMA, section, sectionDXF, toDXF, toDXF3D, toOBJ, toSTEP, toSTL, validateModel, wallGeom, stacked, floorsOf, DECK } from "./cad.js";
-import { levelView, mergeLevel, levelName } from "./levels.js";
+import { tagflader } from "./tagetage.js";
+import { antalPlaner, harLoft, levelView, mergeLevel, planNavn } from "./levels.js";
 import { TRACE_PROMPT, parseTrace, traceToModel, traceSummary } from "./plan-trace.js";
 import { OPS_PROMPT, describeModel, parseOps, applyOps, namedRooms } from "./cad-ops.js";
 import { renderImprove as renderImproveUI } from "./plan-improve-ui.js";
@@ -535,7 +536,7 @@ function renderTakeoff(m) {
   $("#takeReset").onclick = () => { const n = { ...getModel() }; delete n.prices; setModel(n); renderTakeoff(getModel()); };
   $("#takeCsv").onclick = () => download("materialer-og-pris.csv", [["Post", "Mængde", "Enhed", "Pris pr. enhed", "Beløb"], ...t.rows.map((r) => [r.post, String(r.mængde).replace(".", ","), r.enhed, r.pris, r.beløb]), ["I alt ekskl. moms", "", "", "", t.total]].map((r) => r.join(";")).join("\n"), "text/csv");
 }
-const saetCtx = { get: () => getModel(), setModel: (x) => setModel(x), toast, download, openViewer, shot: () => { const c = view3d?.renderer?.domElement; if (!c?.width) return null; const k = document.createElement("canvas"); k.width = c.width; k.height = c.height; k.getContext("2d").drawImage(c, 0, 0); return k.toDataURL("image/jpeg", 0.92); } };
+const saetCtx = { visPlan: (k) => { level = k; setPane("plan"); paintLevels(); editor?.load(levelView(getModel(), curLevel())); }, get: () => getModel(), setModel: (x) => setModel(x), toast, download, openViewer, shot: () => { const c = view3d?.renderer?.domElement; if (!c?.width) return null; const k = document.createElement("canvas"); k.width = c.width; k.height = c.height; k.getContext("2d").drawImage(c, 0, 0); return k.toDataURL("image/jpeg", 0.92); } };
 /** Fotostudiet på den vinkel, 3D-visningen har lige nu. */
 async function foto3d() {
   if (!view3d?.kamera) return; const egen = view3d.kamera(), [V, U] = await Promise.all([import("./foto-vis.js"), import("./arkitekt-ui.js")]), p = getModel().projekt || {};
@@ -1044,12 +1045,12 @@ function renderRooms(m) {
 }
 
 let level = 0;
-const curLevel = () => Math.min(level, floorsOf(getModel()) - 1);
+const curLevel = () => Math.min(level, antalPlaner(getModel()) - 1);
 function paintLevels() {
-  const el = $("#lvlSw"); if (!el) return; const n = floorsOf(getModel()), k = curLevel();
+  const el = $("#lvlSw"); if (!el) return; const n = antalPlaner(getModel()), k = curLevel();
   el.hidden = n < 2;
-  el.innerHTML = n < 2 ? "" : Array.from({ length: n }, (_, i) => `<button type="button" role="tab" data-lvl="${i}" aria-selected="${i === k}">${levelName(i)}</button>`).reverse().join("");
-  el.querySelectorAll("[data-lvl]").forEach((b) => (b.onclick = () => { level = +b.dataset.lvl; paintLevels(); editor?.load(levelView(getModel(), curLevel())); if (level) toast(`${levelName(level)}: indervægge, rum og vinduer rettes for sig. Ydervæggene følger stueplanet.`); }));
+  el.innerHTML = n < 2 ? "" : Array.from({ length: n }, (_, i) => `<button type="button" role="tab" data-lvl="${i}" aria-selected="${i === k}">${planNavn(getModel(), i)}</button>`).reverse().join("");
+  el.querySelectorAll("[data-lvl]").forEach((b) => (b.onclick = () => { level = +b.dataset.lvl; paintLevels(); editor?.load(levelView(getModel(), curLevel())); if (level) toast(level >= floorsOf(getModel()) ? "Tagetage: blå linje = 1,5 m til taget, grøn = 2,3 m under skråvæggen. Tagvinduer og kviste ligger under Indret." : `${planNavn(getModel(), level)}: indervægge, rum og vinduer rettes for sig. Ydervæggene følger stueplanet.`); }));
 }
 let startLukket = false;
 /** Helt tom tegning: vælg mellem en adresse og et tomt ark. */
@@ -1356,6 +1357,8 @@ async function aiEdit() {
   if (/^(?:er der|vis|hvad er|hvor meget|hvor mange|analys|tjek|beregn|regn|lav en? (?:analyse|modeltjek)|sammenlign|få)\b.*(?:dagslys|soltimer|\bsol\b|klima|co2|co₂|lca|modeltjek|kollision|fejl i (?:modellen|huset)|modellen|analyse|variant)|^analys/iu.test(instruction)) { const U = await import("./analyse-ui.js"); U.visFane(U.faneFraTekst(instruction) || "overblik"); $("#cadPrompt").value = ""; setPane("analyse"); $("#cadMsg").textContent = ""; return; }
   if (/ingeniør|statik|bæreevne|bærende|dimensioner|(?:regn|tjek) (?:på )?(?:huset|konstruktionen|bjælk)|(?:kan|må) (?:jeg |man |vi )?(?:godt )?(?:fjerne |vælte )?(?:den |en )?væg\p{L}* (?:fjernes|væltes|rives)|(?:kan|må) (?:jeg|man|vi) (?:godt )?(?:fjerne|vælte|rive) .*væg|hvor (?:stor|tyk|høj) .*(?:bjælke|spær|fundament)|engineer|load.?bearing/iu.test(instruction)) { $("#cadPrompt").value = ""; setPane("ing"); $("#cadMsg").textContent = ""; return; }
   // "sæt en karnap på stuen mod syd", "skær hjørnet mod sydøst af med 2 m"
+  // "indret tagetagen", "sæt to tagvinduer i badet", "lav en kvist på værelse 1"
+  if (cur.walls?.length) try { const L = await import("./loft.js"), op = L.loftFraTekst(instruction); if (op) { const r = op.op === "paa_tag" ? L.saetPaaTag(cur, op) : L.foreslaaLoft(cur); $("#cadPrompt").value = ""; if (r.m) { setModel(r.m); refresh(); if (op.op !== "paa_tag") { level = floorsOf(r.m); paintLevels(); editor?.load(levelView(r.m, curLevel())); } } return ($("#cadMsg").textContent = r.fejl || `✓ ${r.tekst}`); } } catch (e) { console.warn("loft", e); }
   if (cur.walls?.length) try { const Q = await import("./skraa-ord.js"), K = curLevel(), r = Q.skraaFraTekst(instruction, levelView(cur, K)); if (r) { $("#cadPrompt").value = ""; if (r.changed) { if (editor) { editor.apply(r.m, true); refresh(true); } else { setModel(K ? mergeLevel(cur, K, r.m) : r.m); refresh(); } } return ($("#cadMsg").textContent = r.tekst); } } catch (e) { console.warn("komponent-ord", e); }
   // Komponenter med valgbare mål: "sæt et skab på 120 cm med 3 låger ind i entréen", "gør reolen 80 cm bred", "alle skabe skal være i eg"
   if (cur.walls?.length) try { const Q = await import("./komponent-ord.js"), K = curLevel(), r = Q.udfoerKomponent(instruction, levelView(cur, K)); if (r) { $("#cadPrompt").value = ""; if (r.changed) { if (editor) { editor.apply(r.m, true); refresh(true); } else { setModel(K ? mergeLevel(cur, K, r.m) : r.m); refresh(); } } return ($("#cadMsg").textContent = r.tekst); } } catch (e) { console.warn("komponent-ord", e); }
@@ -1881,6 +1884,9 @@ function build3d(THREE, host, m, quick) {
       if (open) for (const [x, y] of u.pts) { const post = new THREE.Mesh(new THREE.BoxGeometry(100, hh, 100), mat(0x6d6a66)); post.position.set(x, hh / 2, -y); scene.add(post); }
     } catch {}
   }
+  // Tagvinduer, kviste og gavlvinduer i tagetagen
+  if (harLoft(m)) try { const G = new Map(), hex = { ramme: frameC, facade, tag: coverC, stern: 0xf4f1ea }; for (const f of tagflader(m)) { if (!G.has(f.art)) G.set(f.art, []); const L = G.get(f.art); for (let i = 2; i < f.pts.length; i++) for (const p of [f.pts[0], f.pts[i - 1], f.pts[i]]) L.push(p[0], p[2], -p[1]); }
+    for (const [art, pos] of G) roofParts.push(...addMesh(geomFrom(pos), art === "glas" ? mat(0x8fb8d8, { roughness: 0.05, metalness: 0.3, side: THREE.DoubleSide }) : mat(hex[art], { roughness: 0.8, side: THREE.DoubleSide }), false)); } catch (e) { console.warn("tagetage i 3D:", e); }
   // Tilvalg: solceller, ovenlys, skorsten, terrasse, overdækning, carport m.m.
   try {
     const ao = new THREE.Group(), hexC = (h) => parseInt(h.slice(1), 16);
