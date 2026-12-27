@@ -1,6 +1,6 @@
 # Changelog
 
-## App v468 – Forretningsmotoren: Jarvis som forretningsrådgiver i chatten
+## App v469 – Forretningsmotoren: Jarvis som forretningsrådgiver i chatten
 - **Skriv det bare:** "find en forretning, jeg kan starte for 10.000 kr", "undersøg markedet for tagrenderens", "skal vi købe et rengøringsfirma?". Jarvis vælger selv værktøjet, og alt vises i samtalen.
 - **Idéer med point:** 12 kriterier, du kan vægte om. Startpris og beviser regnes af koden. Sammenlign, ændr beløbet, og udvikl den, du vælger.
 - **Fra idé til virksomhed i ni trin:** hvert trin gemmes, så "fortsæt projektet" virker dagen efter.

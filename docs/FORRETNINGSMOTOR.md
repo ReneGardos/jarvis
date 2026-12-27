@@ -1,6 +1,6 @@
 # Forretningsmotoren (Business Intelligence Engine)
 
-Jarvis' forretningsdel i den almindelige chat. Ingen egen side, intet menupunkt og ingen ny backend. Bygget 27. december 2026 (v468) ud fra Renés
+Jarvis' forretningsdel i den almindelige chat. Ingen egen side, intet menupunkt og ingen ny backend. Bygget 27. december 2026 (v469) ud fra Renés
 masterprompt "JARVIS – Ultimate Business Intelligence & Autonomous Venture Development Engine". Backup af main før arbejdet: `backup/foer-forretningsmotor-2026-12-27`.
 
 ## Sådan hænger den sammen
