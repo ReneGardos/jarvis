@@ -1,6 +1,6 @@
 # Changelog
 
-## App v487 – Stabschefen (JARVIS 4.0)
+## App v488 – Stabschefen (JARVIS 4.0)
 - **Lige nu:** ét bedste næste skridt med grunden, der passer til tiden før næste aftale. Skriv "jeg har 20 minutter". Start måler tiden, og næste gang ved Jarvis, hvor lang tid sådan en opgave tager. Om aftenen siger han, at det kan vente, når det kan det.
 - **Går ugen ikke op, kommer løsningen med:** Jarvis finder det mindste, der skal flyttes, for at den gør, og du flytter det med ét tryk. Det mindst vigtige først, og kun til en dag med plads.
 - **Luk dagen:** se, hvad du klarede, og giv resten en dag, hvor der er plads. Skriv "luk dagen".
@@ -26,6 +26,10 @@
 - **Færdigheder:** beskriv noget, du gør igen og igen. Jarvis laver trinene, du prøver den, og først derefter kan den slås til. Den må kun bruge de værktøjer, der står på dens liste.
 - **Regler:** vælg, hvor meget Jarvis må selv, og hvornår han skal vente med beskeder. Sletning kræver altid dit ja, og Jarvis kan hverken betale eller røre sikkerheden.
 - **I chatten uden ventetid på AI:** "organisér min dag", "hvad har jeg glemt", "hvem mangler jeg at svare", "gennemgå min økonomi", "hvad skal jeg nå denne uge".
+
+## App v487 – Forretning: scenarier, projektvalg og sammenligning
+- **Økonomi live:** vælg projekt øverst (det bliver også det aktive projekt i chatten), og skift mellem Forsigtig, Forventet og Optimistisk med forretningsmotorens egne scenarier.
+- **Sammenlign projekter:** projekterne med budget står side om side med point fra kvalitetskontrollen, hvornår de giver overskud, hvor mange penge der mangler, og kassen efter 3 år. Det bedste tal i hver kolonne er markeret, og Jarvis siger, hvilket projekt der står stærkest. Tryk på et navn for at åbne projektets cockpit, eller spørg krigsrummet, hvilket I skal satse på.
 
 ## App v486 – Navigatoren: tilbage, frem og "Gå til" i Jarvis Labs og alle universer
 - **Tilbage og frem:** pile øverst går den vej, du selv kom: projekt, side, del, beregner og univers. Telefonens egen tilbage-knap og strøg fra kanten gør det samme.

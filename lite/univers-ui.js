@@ -43,7 +43,7 @@ export function openUnivers(id, d = {}, win = null) {
   applySplit();
   render();
   if (skift) { const r = $("#univ"); r.scrollTop = 0; r.classList.remove("rullet"); }
-  if (isBiz(u) && !bizMods()) loadBiz().then(() => { refreshWidget("overblik"); refreshWidget("bizprojekter"); refreshWidget("bizokonomi"); });
+  if (isBiz(u) && !bizMods()) loadBiz().then(() => { refreshWidget("overblik"); refreshWidget("bizprojekter"); refreshWidget("bizokonomi"); refreshWidget("bizsammenlign"); });
   if (pendingSolve) { const q = pendingSolve; pendingSolve = null; setTimeout(() => solve(q), 250); }
 }
 
@@ -91,7 +91,8 @@ function root() {
     document.body.append(r);
     r.addEventListener("click", click);
     r.addEventListener("submit", submit);
-    r.addEventListener("input", (e) => { if (e.target.dataset.okk) return okonomiSlide(e.target); if (e.target.id === "univFind") filterPalette(e.target.value); if (e.target.dataset.note) noteChange(e.target); if (e.target.id === "univAsk") liveFilter(e.target.value); });
+    r.addEventListener("change", (e) => { if (e.target.dataset.okproj != null) { state.settings.bizAktiv = e.target.value; save("settings"); okPatch = {}; refreshWidget("bizokonomi"); } });
+  r.addEventListener("input", (e) => { if (e.target.dataset.okk) return okonomiSlide(e.target); if (e.target.id === "univFind") filterPalette(e.target.value); if (e.target.dataset.note) noteChange(e.target); if (e.target.id === "univAsk") liveFilter(e.target.value); });
     r.addEventListener("pointerdown", pressStart);
     r.addEventListener("dragover", (e) => { if (cur && [...(e.dataTransfer?.types || [])].some((t) => /uri-list|text\/plain/.test(t))) { e.preventDefault(); r.classList.add("dropping"); } });
     r.addEventListener("dragleave", (e) => { if (e.target === r || !r.contains(e.relatedTarget)) r.classList.remove("dropping"); });
@@ -238,6 +239,16 @@ function widgetBody(t) {
       return `<ul class="ut-biz">${b.ideer.slice(0, big ? 5 : 3).map((i) => `<li><button class="ut-bizrow" data-asktxt="${esc(`Byg en startup: ${i.navn}`)}"><b>${esc(i.navn)}</b><small>Start ca. ${esc(Math.round(i.startpris || 0).toLocaleString("da-DK"))} kr</small><span class="ut-score">${esc(i.score?.total ?? "–")}</span></button></li>`).join("")}</ul>`;
     }
     case "bizokonomi": return okonomiBody(t);
+    case "bizsammenlign": {
+      const BM = bizMods(); if (!BM) return `<p class="muted">Henter …</p>`;
+      const c = M.compareProjects(state.biz, { regn: BM.regn, kontrol: BM.kontrol });
+      if (c.rows.length < 2) return `<p class="muted">Når du har to eller flere projekter med budget, står de her side om side.</p><button class="chip" data-biz="startup">${I("rocket", 13)}Byg en startup</button>`;
+      const kr = (n) => { const a = Math.abs(n), sg = n < 0 ? "-" : ""; return a >= 1e6 ? `${sg}${(a / 1e6).toLocaleString("da-DK", { maximumFractionDigits: 1 })} mio` : a >= 1e4 ? `${sg}${Math.round(a / 1e3)} t.` : `${sg}${Math.round(a).toLocaleString("da-DK")} kr`; };
+      const cell = (r, k, txt) => `<td class="${c.best[k] === r.id ? "best" : ""}">${txt}</td>`;
+      return `<table class="cmp"><thead><tr><th></th><th>Point</th><th>Overskud</th><th>Mangler</th><th>Kasse 3 år</th></tr></thead><tbody>${c.rows.map((r) => `<tr><th><button class="linkbtn" data-cockpit="${esc(r.id)}">${esc(r.navn)}</button></th>${cell(r, "kontrol", r.kontrol ?? "–")}${cell(r, "break_even", r.break_even ? `md. ${r.break_even}` : "–")}${cell(r, "kapitalbehov", r.kapitalbehov != null ? kr(r.kapitalbehov) : "–")}${cell(r, "kasse", r.kasse != null ? kr(r.kasse) : "–")}</tr>`).join("")}</tbody></table>
+        ${c.foerer ? `<p class="cmp-lead">${I("trend", 13)} ${esc(c.foerer.navn)} står stærkest på tallene.</p>` : ""}
+        <button class="chip" data-asktxt="${esc(`Krigsrum: Hvilket af mine projekter skal vi satse på – ${c.rows.map((r) => r.navn).join(", ")}?`)}">${I("people", 13)}Krigsrum: hvilket skal vi satse på?</button>`;
+    }
     case "bizbeslut": {
       const B = (state.biz || []).filter((x) => x?.slags === "projekt").flatMap((p) => (p.beslutninger || []).filter((d) => d.status === "foreslaaet").map((d) => ({ ...d, p: p.navn }))).slice(0, big ? 6 : 2);
       return B.length ? `<ul>${B.map((d) => `<li>${I("check", 14)}<span>${esc(d.tekst)} <small>${esc(d.p)}</small></span></li>`).join("")}</ul>` : `<p class="muted">Ingen beslutninger venter.</p>`;
@@ -512,7 +523,8 @@ function click(e) {
   if (d.solvepin) return pinSolved();
   if (d.okgem) return okonomiSave();
   if (d.cockpit && !editing) return openCockpit(d.cockpit);
-  if (d.oknul) { okPatch = {}; return refreshWidget("bizokonomi"); }
+  if (d.oknul) { okPatch = {}; okScen = "forventet"; return refreshWidget("bizokonomi"); }
+  if (d.okscen) { okScen = d.okscen; return refreshWidget("bizokonomi"); }
   if (d.solvesum) return sumSolved();
   if (d.solveask) return askWithContext(d.solveask);
   if (d.asktxt && !editing && !d.open) return ask(d.asktxt);
@@ -976,7 +988,7 @@ const isBiz = (u) => !!u && (u.id === "biz" || (u.tiles || []).filter((t) => t.k
 let BIZM = null;
 const bizMods = () => BIZM;
 async function loadBiz() {
-  try { const [L, P, Rg] = await Promise.all([import("./biz-labs.js"), import("./biz-projekt.js"), import("./biz-regn.js")]); BIZM = { TRIN: L.TRIN, kontrol: P.kontrol, STATUS: P.STATUS, regn: Rg.regn, rens: Rg.rens }; } catch { BIZM = { TRIN: [], kontrol: null, STATUS: {} }; }
+  try { const [L, P, Rg] = await Promise.all([import("./biz-labs.js"), import("./biz-projekt.js"), import("./biz-regn.js")]); BIZM = { TRIN: L.TRIN, kontrol: P.kontrol, STATUS: P.STATUS, regn: Rg.regn, rens: Rg.rens, medFaktor: Rg.medFaktor, SCENARIER: Rg.SCENARIER }; } catch { BIZM = { TRIN: [], kontrol: null, STATUS: {} }; }
   return BIZM;
 }
 function bizAction(ref) {
@@ -1010,7 +1022,8 @@ function okBase() {
   if (!p || !p.antagelser || !BM?.regn) return null;
   return { p, a: BM.rens ? BM.rens(p.antagelser) : p.antagelser };
 }
-function okCalc(base) { const BM = bizMods(); return BM.regn({ ...base.a, ...okPatch }, { maaneder: 36 }); }
+let okScen = "forventet";
+function okCalc(base) { const BM = bizMods(), a = { ...base.a, ...okPatch }, f = BM.SCENARIER?.[okScen]?.f; return BM.regn(f && BM.medFaktor ? BM.medFaktor(a, f) : a, { maaneder: 36 }); }
 const kr = (n) => n == null ? "–" : `${Math.round(n).toLocaleString("da-DK")} kr`;
 function okKpis(r) {
   const s = r.resume;
@@ -1028,7 +1041,10 @@ function okonomiBody(t) {
   if (!bizMods()) return `<p class="muted">Henter budgettet …</p>`;
   if (!base) return `<p class="muted">Intet budget endnu. Regn på et projekt, så kan du skrue på tallene her.</p><div class="ut-chips"><button class="chip" data-biz="budget">${I("calc", 13)}Lav et budget</button><button class="chip" data-biz="startup">${I("rocket", 13)}Byg en startup</button></div>`;
   const r = okCalc(base), v = { ...base.a, ...okPatch };
-  return `<div class="ok-w" data-okw><b class="ok-navn">${esc(base.p.navn)}</b><div class="ok-live">${okKpis(r)}${okChart(r)}</div>
+  const P = (state.biz || []).filter((x) => x?.slags === "projekt" && x.antagelser);
+  const vaelg = P.length > 1 ? `<select class="ok-proj" data-okproj aria-label="Projekt">${P.map((p) => `<option value="${esc(p.id)}" ${p.id === base.p.id ? "selected" : ""}>${esc(p.navn)}</option>`).join("")}</select>` : `<b class="ok-navn">${esc(base.p.navn)}</b>`;
+  const scen = `<div class="ok-scen" role="group" aria-label="Scenarie">${Object.entries(bizMods().SCENARIER || {}).map(([id, x]) => `<button class="${id === okScen ? "on" : ""}" data-okscen="${id}">${esc(x.navn)}</button>`).join("")}</div>`;
+  return `<div class="ok-w" data-okw>${vaelg}${scen}<div class="ok-live">${okKpis(r)}${okChart(r)}</div>
     <div class="ok-sl">${M.BIZ_SLIDERS.map(([k, navn, enh, max, step]) => `<label><span>${esc(navn)}<em data-okv="${k}">${(+v[k]).toLocaleString("da-DK")} ${enh}</em></span><input type="range" data-okk="${k}" min="0" max="${max(+base.a[k] || 0)}" step="${step}" value="${+v[k] || 0}"/></label>`).join("")}</div>
     <div class="ut-chips"><button class="chip ok-save" data-okgem="1" ${Object.keys(okPatch).length ? "" : "disabled"}>${I("check", 13)}Gem i projektet</button><button class="chip" data-oknul="1">${I("repeat", 13)}Nulstil</button><button class="chip" data-asktxt="${esc(`Krigsrum: Hvordan får vi økonomien i ${base.p.navn} til at hænge bedre sammen?`)}">${I("people", 13)}Krigsrum om økonomien</button></div></div>`;
 }
