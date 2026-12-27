@@ -1,7 +1,7 @@
 # Health & Performance
 
 Et modul i JARVIS (ikke en egen app). Ligger under Mere og i sidemenuen, åbnes med `#sundhed` eller `#sundhed=<side>`.
-Alt, der kan regnes, regnes med faste regler i appen. AI bruges kun til at læse billeder, til frie spørgsmål og til én dansk sætning pr. studie.
+Alt, der kan regnes, regnes med faste regler i appen. AI bruges til at læse billeder, frie spørgsmål og én dansk sætning pr. studie. Når brugeren har slået sundhedsdata til i profilen, kan Big AI bruge et kort sundhedsresumé i private, ikke-midlertidige chats om sundhed. Det sendes ikke i fælles chats eller uden samtykke.
 
 ## Filer
 | Fil | Hvad |
@@ -28,6 +28,7 @@ Health Orchestrator = `sundhed-vil.js` og `sundhed-chat.js`. Nutrition og Meal P
 
 ## Regler for videre arbejde
 - `graenser(p)` afgør, om der må regnes. Spørg den, før du viser tal om mad, vægt eller træning.
+- Sundhedskontekst må kun føjes til private chats efter profilens eksplicitte AI-samtykke. Ingen sundhedskontekst i delte eller midlertidige samtaler; særlige situationer må ikke give AI'en tal eller planer.
 - En ny plan må aldrig erstatte en gammel uden et ja: brug `foreslaa` og `godkend`.
 - Et studie må aldrig ændre en plan. Tilskud må aldrig foreslås i højere dosis.
 - En ny påstand om et tilskud kræver en kilde i `SRC`, som er læst.

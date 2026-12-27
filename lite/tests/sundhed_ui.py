@@ -94,6 +94,7 @@ async def run(p, name, size):
         await page.screenshot(path=str(SHOTS / f"{name}-0-mere.png"))
     await page.click("#sheet [data-tool=sundhed]")
     await page.wait_for_selector("#shRod .sh-kort")
+    assert await page.locator("#shStart").count() == 1
     await shot("1-start")
     # Profil: forkerte tal afvises, rigtige giver et overblik
     await page.click("[data-do='side:profil']")
@@ -106,9 +107,11 @@ async def run(p, name, size):
     await page.fill("[name=hoejde]", "175")
     await page.fill("[name=vaegt]", "70")
     await page.fill("[name=undgaa]", "fisk, hytteost")
+    await page.check("[name=ai]")
     await shot("2-profil")
     await page.click(".sh-gem")
     await page.wait_for_selector(".sh-ms")
+    assert await page.locator("#shAi").get_by_role("button", name="Spørg Big AI").count() == 1
     assert ("PUT", "/api/sundhed/status") in kald
     # Madplan, skift, indkøb
     await side("madplan")
