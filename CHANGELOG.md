@@ -1,6 +1,6 @@
 # Changelog
 
-## App v484 – Navigatoren: tilbage, frem og "Gå til" i Jarvis Labs og alle universer
+## App v485 – Navigatoren: tilbage, frem og "Gå til" i Jarvis Labs og alle universer
 - **Tilbage og frem:** pile øverst går den vej, du selv kom: projekt, side, del, beregner og univers. Telefonens egen tilbage-knap og strøg fra kanten gør det samme.
 - **Du lander, hvor du slap:** den valgte del, kameraet i 3D og hvor langt du havde rullet, huskes.
 - **Gå til:** tryk på projektets navn eller søgeknappen (Ctrl + K), og hop til en side, en del, et projekt eller et andet univers.
@@ -10,6 +10,14 @@
 - Går du fra Labs til fx Tegning, er der en knap tilbage til projektet.
 - **Tastatur:** Alt + pil er tilbage og frem. Shift + pil skifter univers (før Alt + pil).
 - **Rettet:** kommandolinjen i universerne rullede med op og var for smal på computeren. En løs firkant nederst i Labs er væk.
+
+## App v484 – Fra adresse: Jarvis finder det hele, og din tegning lægges på det rigtige hus
+- **Din plan passer på huset:** Jarvis prøver alle fire retninger og sammenligner med husets form og kanterne på fotoet. Du ser planen oven på taget, kan flytte og dreje den og trykker "Det passer".
+- **Finder selv:** garage og udhuse, træer, buske, hæk i skel, terrasse, indkørsel og tagets farve. Slå det fra, der er forkert, eller tryk på en ting og ret den.
+- **Sæt selv ind:** under "Jeg vælger" kan du sætte træ, busk, hæk, terrasse, indkørsel og sti ind med et tryk eller et træk.
+- **Grunden:** uden skel foreslår Jarvis en grund. Den er mærket som skøn, også på situationsplan og i byggeansøgningen. Træk i sider og hjørner, og tryk for at sætte et hjørne til eller fjerne et. En lup viser det, fingeren dækker.
+- **Rettet:** fejltryk gav spidser og kryds i grunden, og en grund tegnet i hånden blev kaldt matriklens skel.
+- **I Plan og 3D:** bygninger, træer, hæk og belægning kan vælges, flyttes, rettes og slettes i Plan. Garage og anneks har rigtigt tag i 3D, og luftfotoet ligger på jorden.
 
 ## App v483 – Universer: Forretning (business developer), Jarvis løser selv, nyt design uden emojis
 - **Nyt design:** alle emojis er skiftet ud med Jarvis' egne streg-ikoner i universets farve, så det ser ens ud på alle enheder.

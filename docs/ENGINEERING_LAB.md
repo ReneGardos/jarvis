@@ -159,7 +159,7 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 ## Huller i beregningerne (v482)
 `hulSvaek` i `lab-ingenioer.js` finder det snit, hvor der er boret mest væk, og regner modstanden der, som om hullet sad, hvor delen er hårdest belastet. Gælder `kasse` og `plade` uden godstykkelse. Nedbøjningen regnes med hele tværsnittet. Spidsspændingen ved hulkanten er ikke med; den ses i 3D-styrke.
 
-## Navigatoren (v484) – gælder også universerne
+## Navigatoren (v485) – gælder også universerne
 
 - `lite/nav.js` er reglerne (rene funktioner), `lite/nav-ui.js` knapperne, "Gå til" og browserens historik, `lite/nav.css` udseendet.
 - Et sted er `{ k: "side", t }`, `{ k: "lab", sek, pid?, del? }` eller `{ k: "univ", id, win? }`. Siden kalder `Nav.her(sted)`, **når den har tegnet sig**. Samme sted to gange er ét trin. Skift fra del til del er ikke et nyt trin.

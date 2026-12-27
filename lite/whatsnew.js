@@ -3,6 +3,7 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
+  { id: 35, v: "v485", title: "Find rundt med tilbage, frem og Gå til", text: "Jarvis Labs og alle universer har fået pile øverst, der går den vej, du kom. Tryk på navnet øverst for at hoppe direkte til en side, en del, et projekt eller et andet univers.", go: "lab" },
   { id: 34, v: "v483", title: "Forretning: din business developer", text: "Under Mere har Forretning fået sin egen del: byg en startup, find idéer, markedsanalyse, budget, krigsrum og mere – med overblik over dine projekter. Universerne har fået nyt design, Løs-knap og beregnere der arbejder sammen.", go: "univ:biz" },
   { id: 33, v: "v481", title: "Projekter: Jarvis læser filerne for dig", text: "Læg tilbud og aftaler i projektet, så finder Jarvis prisen og fristerne og kan sammenligne dem. Se alt på en tidslinje, giv opgaver til hinanden, skriv kommentarer på filerne, og se PDF og billeder uden at forlade projektet.", go: "chat" },
   { id: 32, v: "v479", title: "Chatten tænker bedre med", text: "Skriv bare, hvad du står med. Jarvis tænker selv sagen igennem med metoder fra over 230 store forretningsfolk, tænkere og hærførere. Du skal ikke åbne eller vælge noget.", go: "chat" },
