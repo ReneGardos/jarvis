@@ -1008,7 +1008,7 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
     err = e;
     if (image && e.code !== "stopped") e.message = e.code === "busy" ? e.message : "Jeg kunne ikke se på billedet lige nu. Prøv igen om et minut.";
   }
-  if (raadTekst && bot.content) { bot.content = Raad.udenFalskeCitater(bot.content, raad); if (!err && raad.slags === "navn" && Raad.vilHaveCitat(text)) bot.content = Raad.medRegnestykke(bot.content, Raad.citatLinje(raadUdsagn[0]) || "Jeg fandt ikke et udsagn om det med en sikker kilde, så det her er tankegangen og ikke et citat."); if (raadRegnet && !err) bot.content = Raad.medRegnestykke(bot.content, raadRegnet); }   // aldrig et opdigtet citat fra en rigtig person
+  if (raadTekst && bot.content) { bot.content = Raad.udenFalskeCitater(bot.content, raad); if (!err && raad.slags === "navn" && Raad.vilHaveCitat(text)) bot.content = Raad.medRegnestykke(bot.content, Raad.citatLinje(Raad.passendeUdsagn(raadUdsagn, text)) || "Jeg fandt ikke et udsagn om det med en sikker kilde, så det her er tankegangen og ikke et citat."); if (raadRegnet && !err) bot.content = Raad.medRegnestykke(bot.content, raadRegnet); }   // aldrig et opdigtet citat fra en rigtig person
   finishBot(bot, err);
   if (!bot.stopped) trainNote({ g: "chat", f: voice ? "tale" : image ? "billede" : files?.length ? "dokument" : "svar", ok: !bot.error, err: bot.error?.msg, ms: Date.now() - bot.ts, q: bot.error ? text : "" });
   // Sikkerhedsnet: AI'en må aldrig bede om mål fra Google Earth – Jarvis finder selv huset. Start sagskortet i stedet.

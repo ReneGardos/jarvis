@@ -1,11 +1,9 @@
 name: Råd live
-# Prøver chattens råd mod den rigtige, gratis AI. Kun i hånden, eller når selve prøven ændres på sin egen gren.
+# Prøver chattens råd mod den rigtige, gratis AI. Kun i hånden.
 on:
   workflow_dispatch:
     inputs:
       kun: { description: "Kun samtaler, hvor første spørgsmål rummer dette (adskil med |)", type: string, default: "" }
-  push:
-    branches: ["feat/raadgivere-maaling"]
 permissions:
   contents: read
 concurrency:
@@ -21,4 +19,4 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install playwright && python -m playwright install --with-deps chromium
       - run: python -u lite/tests/raad_live.py
-        env: { KUN: "${{ inputs.kun || 'Buffett|mistet en stor|ansætte|ansat' }}" }
+        env: { KUN: "${{ inputs.kun }}" }

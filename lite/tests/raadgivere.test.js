@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { KATEGORIER, PERSONER } from "../knowledge/raadgivere.js";
-import { citatLinje, vilHaveCitat, medRegnestykke, udenTeknik, udenFalskeCitater, vilHaveGjort, beloeb, ydelse, regnestykke, EMNER, domFra, tidligerePrompt, tidligereValg, bedsteUdsagn, emnerI, hentUdsagn, naevnte, nyligBrugt, raadKilder, raadPrompt, skalVejes, trinFor, udsagnFra, vaelg, vaelgVidere, vejPrompt } from "../raadgivere.js";
+import { passendeUdsagn, citatLinje, vilHaveCitat, medRegnestykke, udenTeknik, udenFalskeCitater, vilHaveGjort, beloeb, ydelse, regnestykke, EMNER, domFra, tidligerePrompt, tidligereValg, bedsteUdsagn, emnerI, hentUdsagn, naevnte, nyligBrugt, raadKilder, raadPrompt, skalVejes, trinFor, udsagnFra, vaelg, vaelgVidere, vejPrompt } from "../raadgivere.js";
 
 const ids = (t, o) => vaelg(t, o).valg.map((x) => x.p.id);
 
@@ -169,4 +169,9 @@ test("byggeregler og teknisk profil holdes ude af et forretningsråd", () => {
   assert.equal(u("Hvordan får jeg flere kunder til mit rengøringsfirma?"), true); assert.equal(u("Skal jeg ansætte en mand mere nu?"), true);
   assert.equal(u("Jeg har en idé til et SaaS produkt, hvad gør jeg"), false); assert.equal(u("Bør jeg automatisere min vagtplan?"), false);
   assert.equal(udsagnFra("* Quem mihi dabis qui aliquod pretium tempori ponat\n** Epistulae morales, brev 1").length, 0);
+});
+
+test("et ægte udsagn skal handle om emnet", () => {
+  const l = [{ t: "The stock market moves money to the patient" }, { t: "Leverage is the only way a smart person can go broke" }];
+  assert.equal(passendeUdsagn(l, "Hvad har Buffett sagt om at låne penge?"), l[1]); assert.equal(passendeUdsagn(l, "Hvad har Buffett sagt om aktier?"), l[0]); assert.equal(passendeUdsagn([l[0]], "Hvad har han sagt om gæld?"), undefined);
 });

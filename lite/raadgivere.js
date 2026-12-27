@@ -205,6 +205,8 @@ export function udenFalskeCitater(svar, v) {
 }
 /** Beder brugeren om noget, personen faktisk har sagt? Så indsætter APPEN et ægte udsagn med kilde. */
 export const vilHaveCitat = (text) => /(?<!\p{L})(?:citat\p{L}*|har [^.?!\n]{0,40}sagt|sagde|udtal\p{L}*|skrev|skrevet)(?!\p{L})/iu.test(String(text || ""));
+/** Udsagnet skal handle om det, der spørges til: spørges der om lån, er en linje om aktier ikke svaret. */
+export const passendeUdsagn = (l, text) => l.filter((u) => !/(?<!\p{L})(?:lån\p{L}*|gæld\p{L}*)/iu.test(String(text)) || /debt|borrow|loan|leverage|owe/i.test(u.t))[0];
 export const citatLinje = (u) => (u ? `**${u.navn} har sagt:** "${u.t}" (kilde: ${u.kilde}, via Wikiquote)` : "");
 
 
