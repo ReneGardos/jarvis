@@ -1498,7 +1498,7 @@ function renderChat() {
     const lab = !caseAsk && !omPlan && !img && !files.length ? tilLab(wish(text)) : null;
     if (lab) { input.value = ""; grow(); conv.messages.push({ role: "user", content: text, ts: Date.now() }, { role: "assistant", content: lab.tekst, ts: Date.now(), instant: true, done: true }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50); save("conversations"); return go("lab"); }
     // "Find en forretning, jeg kan starte for 10.000 kr", "hvad hvis prisen stiger 10 %" → forretningsmotoren (biz-vil.js) vælger værktøjet, og kortet kører i samtalen
-    const biz = !caseAsk && !omPlan && !img && !files.length ? tilForretning(text, conv) : null;
+    const biz = agent !== "manager" && !caseAsk && !omPlan && !img && !files.length ? tilForretning(text, conv) : null;
     if (biz) {
       input.value = ""; grow();
       conv.messages.push({ role: "user", content: text, ts: Date.now() }, { role: "assistant", content: biz, ts: Date.now(), instant: true, done: true }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);

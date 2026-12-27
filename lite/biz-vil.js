@@ -6,6 +6,8 @@ const start = (r) => new RegExp(`^\\s*${HEJ}(?:${r})`, "iu"), har = (r, t) => r.
 const ANDET = /aktie|krypto|bitcoin|portefølje(?:n)? (?:på|i) aktier|\bbtc\b|lejlighed|ejendom|villa|sommerhus|boligmarked|\bhuset?\b|plantegning|widget|på forsiden|forsidekort|animation|billede af|jobansøg|ansøgning|opskrift|faktura|vagtplan|wikipedia|vejret/i;
 const FORR = "[\\p{L}]*firma(?:et|er|erne)?|forretning\\w*|virksomhed\\w*|firma(?:et|er|erne)?|business(?:es)?|compan(?:y|ies)|startups?|selskab\\w*|butik\\w*|bureau\\w*|webshop\\w*|saas|markedsplads\\w*|marketplace";
 const F = new RegExp(`(?<![\\p{L}])(?:${FORR})(?![\\p{L}])`, "iu");
+/** "Undersøg priserne, og skriv derefter et notat til kunden" er flere opgaver: den hører til planlæggeren (route.js), som laver dem alle. */
+const FLERE = /(?<![\p{L}])(?:derefter|bagefter|dernæst|and then)(?![\p{L}])|(?:,|(?<![\p{L}])(?:og|and|samt))\s+(?:så\s+|then\s+)?(?:skriv|lav|send|opret|ring|book|udarbejd|mail|tilføj|byg|write|create|make|send|build|call|draft|prepare)(?![\p{L}])/iu;
 export const talOrd = { første: 1, first: 1, en: 1, et: 1, one: 1, to: 2, anden: 2, andet: 2, two: 2, second: 2, tre: 3, tredje: 3, three: 3, third: 3, fire: 4, fjerde: 4, four: 4, fem: 5, femte: 5, five: 5, seks: 6, sjette: 6, six: 6 };
 const N = (x) => (/^\d+$/.test(x || "") ? +x : talOrd[String(x || "").toLowerCase()] || null);
 const NR = "(\\d{1,2}|første|første|anden|andet|tredje|fjerde|femte|sjette|to|tre|fire|fem|seks|en|et|one|two|three|four|five|six|first|second|third)";
@@ -41,7 +43,7 @@ export function vilForretning(tekst, { nylig = false, ideer = false, projekt = f
   }
   if (/hvad hvis|what if|hvad sker der,? hvis/i.test(t) && (nylig || projekt) && /pris|kunde|løn|churn|frafald|vækst|omkostning|marketing|markedsføring|budget|lån|rente|skat|wage|price|customer|acquisition|cost|growth|international|udland|nyt produkt|new product|lager|husleje|investering|salg/i.test(t) && !har(ANDET, t.replace(/huslejen?/gi, ""))) return { tool: "biz_whatif", tekst: t };
   if ((nylig || projekt) && /(?:beregn|regn|vis|lav|calculate|show).{0,40}(?:forecast|prognose|budget\w*|over|for)\s.{0,20}\d+\s*(?:måned|md|month|år|year)/i.test(t) && !/lån|bolig|rente på/i.test(t)) return { tool: "biz_whatif", tekst: t };
-  if (har(ANDET, t)) return null;
+  if (har(ANDET, t) || FLERE.test(t)) return null;
   // ---- Nye opgaver ----
   { let m; if ((m = t.match(/^(?:vis|åbn|open|show)\s+(?:forretningsprojektet|business project)\s+(.{2,90}?)[.?!]*$/i))) return { tool: "biz_project", handling: "vis", projekt: m[1] };
     if ((m = t.match(/^(?:slet|delete)\s+(?:forretningsprojektet|business project)\s+(.{2,90}?)[.?!]*$/i))) return { tool: "biz_decide", handling: "slet", projekt: m[1] };
