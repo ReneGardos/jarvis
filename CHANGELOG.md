@@ -1,5 +1,14 @@
 # Changelog
 
+## App v494 – Health & Performance
+- **Eget modul** øverst under Mere og i sidemenuen: overblik, mad, træning, krop og viden.
+- **Mad:** kaloriebehov efter dagens træning og arbejde, ugeplan med opskrifter i gram, dagbog, stregkode, foto (skøn, du retter), egne opskrifter, budget og indkøbsliste.
+- **Træning:** program efter mål, dage, tid, udstyr og skader, 59 øvelser med figur, live pas med pauseur, rekorder og forslag til næste vægt.
+- **Krop:** vægt, mål, billeder (kun på enheden), søvn, restitution som skøn og dine egne sammenhænge.
+- **Viden:** kosttilskud med evidens og kilder, tjek af overlap og doser, og forskning fra PubMed med vurdering af hvert studie. Kan holde øje hver dag og lave rapport hver uge.
+- **I chatten:** "lav en kostplan", "jeg vejer 70 kg", "analyser min træning", "jeg har kun 30 minutter" virker uden AI.
+- **Sikkerhed:** data krypteres på serveren, nye planer kræver dit ja, og modulet viser ingen tal ved spiseforstyrrelse, graviditet eller alder under 18.
+
 ## App v493 – Tegning: én møbelvælger, og plads på alle skærme
 - **＋ og Møbler er nu det samme:** "Møbler" i værktøjerne åbnede en gammel, kort liste. Nu åbner den samme vælger som ＋: søgning, alle kategorier, "Indret hele huset", "Fyld et område", "Lav et rum" og dine egne komponenter.
 - **Plads til listen:** på telefon er vælgeren et ark i næsten hele skærmens højde, og på tværs ligger den i siden. Før kunne man på en lille telefon slet ikke se møblerne.

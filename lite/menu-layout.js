@@ -8,6 +8,7 @@ import { hasIcon } from "./icons.js";
 let DEFAULTS = null;            // [{cat, items:[{tool, html}]}] – læst én gang fra den oprindelige menu
 let editing = false;
 
+const SUND = "Health & Performance";     // eget modul: står øverst i Mere
 const L = () => (state.settings.menuLayout ||= { order: {}, hidden: [], catOrder: [], custom: [], dock: null });
 
 /** Læs standardmenuen fra DOM'en (kategorier + knapper). */
@@ -110,7 +111,7 @@ export function makeShortcut({ label, sub = "", kind, value }) {
 export const DOCK_DEFAULT = ["home", "chat", "agents"];
 export const DOCK_CHOICES = { home: ["home", "Hjem"], chat: ["chat", "Chat"], agents: ["bot", "Agenter"], tasks: ["calendar", "Opgaver"], firma: ["spray", "Firma"],
   tegning: ["cube", "Tegning"], bolig: ["home", "Bolig"], ejendomme: ["building", "Ejendomme"], know: ["book", "Viden"], mail: ["send", "Mail"], routines: ["repeat", "Rutiner"],
-  company: ["briefcase", "HQ"], code: ["code", "Webstudie"], bills: ["tag", "Regninger"], job: ["send", "Job"], telefon: ["headset", "Telefon"], teknik: ["gear", "Teknik"], lab: ["cube", "Labs"] };
+  company: ["briefcase", "HQ"], code: ["code", "Webstudie"], bills: ["tag", "Regninger"], job: ["send", "Job"], telefon: ["headset", "Telefon"], teknik: ["gear", "Teknik"], sundhed: ["heart", "Sundhed"], lab: ["cube", "Labs"] };
 
 // ---------------- DOM ----------------
 export function initMenu({ openTool, go, icon }) {
@@ -145,9 +146,10 @@ export function renderSheet(deps) {
   const unis = editing ? "" : `<div class="sheet-cat">Universer</div><div class="sheet-grid univ-cat" data-cat="Universer">${listUniverses(state.settings.universer || {}).filter((u) => u.id !== "biz").map((u) =>
     `<button data-tool="univ:${esc(u.id)}" style="--u:${esc(u.farve)}"><span data-ic="${esc(hasIcon(u.ikon) ? u.ikon : "spark")}"></span>${esc(u.navn)}<small>${esc(u.tekst)}</small></button>`).join("")}<button data-tool="univ:ny"><span data-ic="plus"></span>Nyt univers<small>Saml værktøjerne til et projekt</small></button></div>`;
   const samlet = (c) => !editing && SAMLET.includes(c.cat) ? " sheet-samlet" : "";
+  const vis = (c) => `<div class="sheet-cat${samlet(c)}">${esc(c.cat)}${editing || samlet(c) || c.cat === "Mine genveje" ? "" : `<button class="cat-univ" type="button" data-univcat="${esc(c.cat)}" aria-label="Åbn ${esc(c.cat)} som univers" title="Åbn som univers"></button>`}</div><div class="sheet-grid ${editing ? "editing" : ""}${samlet(c)}" data-cat="${esc(c.cat)}">${c.items.map(btn).join("")}</div>`;
   const html = `${editing ? "" : webCard()}<div class="menu-edit-bar"><button class="btn ${editing ? "" : "ghost"} sm" id="menuEdit" type="button">${editing ? "Færdig" : "Tilpas menu"}</button>
       ${editing ? `<button class="btn ghost sm" id="menuReset" type="button">Nulstil</button><span class="muted">Træk for at flytte · ✕ skjuler</span>` : ""}</div>
-    ${biz}${unis}${cats.map((c) => `<div class="sheet-cat${samlet(c)}">${esc(c.cat)}${editing || samlet(c) || c.cat === "Mine genveje" ? "" : `<button class="cat-univ" type="button" data-univcat="${esc(c.cat)}" aria-label="Åbn ${esc(c.cat)} som univers" title="Åbn som univers"></button>`}</div><div class="sheet-grid ${editing ? "editing" : ""}${samlet(c)}" data-cat="${esc(c.cat)}">${c.items.map(btn).join("")}</div>`).join("")}
+    ${editing ? "" : cats.filter((c) => c.cat === SUND).map(vis).join("")}${biz}${unis}${cats.filter((c) => editing || c.cat !== SUND).map(vis).join("")}
     ${editing ? hiddenHtml(lay) + newHtml() + dockHtml(lay) : ""}`;
   panel.insertAdjacentHTML("beforeend", html);
   deps.icon?.(panel);
