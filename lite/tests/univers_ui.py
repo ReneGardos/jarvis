@@ -273,7 +273,7 @@ async def run(b, name, vp):
     assert "U-værdi" in await page.inner_text("#univ .ut-widget[data-ref=overblik]")
 
     # 6c) Forretning – business developer: projekter, overblik fra kvalitetskontrollen, handlinger og Løs til forretningsmotoren
-    await page.evaluate("""() => import('./core.js').then(({state}) => { state.biz = [{ id: 'p1', slags: 'projekt', navn: 'Vinduer', ide: 'vinduespudsning til erhverv', status: 'undersoeges', trin: { ide: { status: 'klar' } }, kilder: [], fund: [], risici: [], beslutninger: [{ id: 'd1', status: 'foreslaaet', tekst: 'Pris 499 kr om måneden' }], updatedAt: Date.now() },
+    await page.evaluate("""() => import('./core.js').then(({state}) => { state.biz = [{ id: 'p1', slags: 'projekt', navn: 'Vinduer', ide: 'vinduespudsning til erhverv', status: 'undersoeges', trin: { ide: { status: 'klar' } }, kilder: [], fund: [], risici: [], beslutninger: [{ id: 'd1', status: 'foreslaaet', tekst: 'Pris 499 kr om måneden' }], antagelser: { model: 'abonnement', pris: 499, nye_kunder_md: 10, churn_pct_md: 3, cac: 400, loen_md: 0, faste_md: 6000 }, updatedAt: Date.now() },
       { id: 'i1', slags: 'ideer', createdAt: Date.now(), ideer: [{ navn: 'Vinduespudsning som abonnement', startpris: 25000, score: { total: 78 } }] }]; })""")
     await page.click("#univ [data-univ=biz]"); await page.wait_for_timeout(400)
     assert await page.locator("#univ .univ-title b").inner_text() == "Forretning"
@@ -284,6 +284,29 @@ async def run(b, name, vp):
     assert "78" in await page.inner_text("#univ .ut-widget[data-ref=bizideer]")
     assert "Pris 499 kr" in await page.inner_text("#univ .ut-widget[data-ref=bizbeslut]")
     await shot(page, f"{name}-6c-forretning")
+    # Økonomi live: skru på prisen → tallene regnes om med det samme; Gem sender "Hvad hvis …" til forretningsmotoren
+    await page.wait_for_selector("#univ .ut-widget[data-ref=bizokonomi] .ok-kpi", timeout=8000)
+    k0 = await page.inner_text("#univ .ut-widget[data-ref=bizokonomi] .ok-kpi")
+    await page.evaluate("const e = document.querySelector(`#univ [data-okk='pris']`); e.value = 990; e.dispatchEvent(new Event('input', { bubbles: true }))")
+    await page.wait_for_timeout(200)
+    k1 = await page.inner_text("#univ .ut-widget[data-ref=bizokonomi] .ok-kpi")
+    assert k0 != k1, (k0, k1)
+    await page.evaluate("document.querySelector('#univ .ut-widget[data-ref=bizokonomi]').scrollIntoView({block: 'center'})")
+    await shot(page, f"{name}-6c2-okonomi")
+    await page.click("#univ [data-okgem]")
+    await page.wait_for_timeout(300)
+    await page.wait_for_function("(document.querySelector('#chat')?.textContent || '').includes('Hvad hvis prisen er 990 kr')", timeout=15000)
+    if not split: await page.click("#univBack"); await page.wait_for_selector("#univ .ut")
+    # projektets cockpit: trin, huller med "Luk hullet"
+    await page.evaluate("document.querySelector('#univ [data-cockpit]').scrollIntoView({block: 'center'})")
+    await page.click("#univ [data-cockpit]"); await page.wait_for_selector("#univ .uw-cockpit .ck-trin li", timeout=5000)
+    assert await page.locator("#univ .uw-cockpit .ck-trin li.klar").count() == 1
+    assert await page.locator("#univ .uw-cockpit .ck-trin li.naeste").count() == 1
+    await shot(page, f"{name}-6c3-cockpit")
+    await page.click("#univ .uw-cockpit .ck-huller li >> nth=0 >> button")
+    await page.wait_for_function("(document.querySelector('#chat')?.textContent || '').includes('Undersøg markedet for vinduespudsning til erhverv')", timeout=15000)
+    if not split: await page.click("#univBack"); await page.wait_for_selector("#univ .ut")
+    else: await page.click("#univ .uw-cockpit [data-wx]")
     await page.click("#univTiles > .ut [data-biz=ideer]")
     await page.wait_for_selector("#univ .uw-bizw input[name=q]")
     await page.click("#univ .uw-bizw [data-bizeks='rengøring']")

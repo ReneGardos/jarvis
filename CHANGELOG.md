@@ -1,6 +1,6 @@
 # Changelog
 
-## App v484 – Jobagenten tænker selv: undersøger, tilpasser CV, sender på det rigtige tidspunkt og følger op
+## App v486 – Jobagenten tænker selv: undersøger, tilpasser CV, sender på det rigtige tidspunkt og følger op
 - **Jarvis arbejder i trin for hvert job:** læser opslaget, finder krav, nøgleord, kontaktperson, frist og "løbende samtaler", læser virksomhedens egen side, skriver en personlig ansøgning og **et CV tilpasset netop det job** (samme fakta, ny vægtning).
 - **Selvkontrol:** for kort/lang, mangler virksomhedens navn eller opslagets ord, floskler, pladsholdere – og tal eller årstal, der ikke står i dit CV. Jarvis retter selv; finder den på noget, sendes ansøgningen ikke automatisk.
 - **Rigtige tidspunkter:** hverdagsmorgener (ikke helligdage), senest dagen før fristen, straks ved løbende samtaler, spredt ud. Sendes af serveren, også når appen er lukket. Ny boks *Planlagt* med Send nu og Stop.
@@ -19,6 +19,20 @@
 - **Faktakontrol af alle påstande, ikke kun tal:** et særskilt AI-kald holder ansøgning og CV op mod dine egne oplysninger. Står noget ikke i dit CV, rettes det – ellers venter ansøgningen på dig. Kan kontrollen ikke gennemføres, sendes der ikke automatisk.
 - **Kør selv arbejder hele dagen:** søger om morgenen og skriver derefter én ansøgning ad gangen op til dit antal. Dårlige match koster kun ét AI-kald og læses ikke igen de næste 30 dage.
 - **Autosvar tælles ikke som svar:** "tak for din ansøgning, vi indkalder løbende til samtaler" vises som kvittering, ikke som en samtale.
+
+## App v485 – Forretning: Økonomi live og projektets cockpit
+- **Økonomi live** i universet Forretning viser budgettet for det aktive projekt: break-even, kapitalbehov, kassen efter 3 år, LTV/CAC og en kurve over kassen måned for måned.
+- Træk i skyderne for pris, nye kunder, kunder der stopper, pris for at få en kunde og løn, så regnes det hele om med det samme med forretningsmotorens egen regnekerne.
+- **Gem i projektet** sender ændringen som "Hvad hvis …" til forretningsmotoren, så den kommer med i projektets budget. **Krigsrum om økonomien** er ét tryk væk.
+- **Projektets cockpit:** tryk på et projekt, så åbner et vindue med de ni trin (klar, næste og resten), point fra kvalitetskontrollen, hullerne Jarvis har fundet med en "Luk hullet"-knap ved hvert, og beslutninger der venter. Derudover genveje til chatten, budget og krigsrum.
+
+## App v484 – Fra adresse: Jarvis finder det hele, og din tegning lægges på det rigtige hus
+- **Din plan passer på huset:** Jarvis prøver alle fire retninger og sammenligner med husets form og kanterne på fotoet. Du ser planen oven på taget, kan flytte og dreje den og trykker "Det passer".
+- **Finder selv:** garage og udhuse, træer, buske, hæk i skel, terrasse, indkørsel og tagets farve. Slå det fra, der er forkert, eller tryk på en ting og ret den.
+- **Sæt selv ind:** under "Jeg vælger" kan du sætte træ, busk, hæk, terrasse, indkørsel og sti ind med et tryk eller et træk.
+- **Grunden:** uden skel foreslår Jarvis en grund. Den er mærket som skøn, også på situationsplan og i byggeansøgningen. Træk i sider og hjørner, og tryk for at sætte et hjørne til eller fjerne et. En lup viser det, fingeren dækker.
+- **Rettet:** fejltryk gav spidser og kryds i grunden, og en grund tegnet i hånden blev kaldt matriklens skel.
+- **I Plan og 3D:** bygninger, træer, hæk og belægning kan vælges, flyttes, rettes og slettes i Plan. Garage og anneks har rigtigt tag i 3D, og luftfotoet ligger på jorden.
 
 ## App v483 – Universer: Forretning (business developer), Jarvis løser selv, nyt design uden emojis
 - **Nyt design:** alle emojis er skiftet ud med Jarvis' egne streg-ikoner i universets farve, så det ser ens ud på alle enheder.
