@@ -192,7 +192,7 @@ jobs:
         run: python lite/tests/tjek_smart_ui.py
       - name: Forretningsmotoren i chatten (idéer, startup, budget, hvad hvis, krigsrum, fortsæt)
         run: python lite/tests/forretningsmotor_ui.py
-      - name: Rådgiverne (tanker med i svaret, udsagn med kilde, siden Rådgivere)
+      - name: Rådgiverne (tanker med i svaret, udsagn med kilde)
         run: python lite/tests/raadgivere_ui.py
       - name: Samtaler fra telefonen dukker op på iPad'en med det samme (synkronisering i chatten)
         run: python lite/tests/sync_chat_ui.py
