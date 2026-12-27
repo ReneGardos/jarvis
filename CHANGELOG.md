@@ -1,12 +1,31 @@
 # Changelog
 
-## App v470 – Tegning: færdige rum indvendigt, og taget er tæt på vinkelhuse
+## App v473 – Tegning: færdige rum indvendigt, og taget er tæt på vinkelhuse
 - **Rettet:** på huse med to gavle på samme linje kom der tagrender op ad gavlen og nedløb midt på muren. En tagfod er nu altid vandret.
 - **Rettet:** tagstenene skæres til i skotrender, ved grater og på skæve gavle. Før var der sorte huller.
 - **Væggene passer sammen:** alle rum har færdige vægge, også på ydervæggenes inderside, som før var rå grå. Uden tag ses væggene med én samlet overkant uden synlige lag.
 - **Loft:** hvidt loft med lister, og spots i køkken, bad, bryggers, entré og gang (pynt – står ikke på tegningerne).
 - **Gulve:** trægulve har årer, knaster og forskel fra bræt til bræt. Øvre etager får deres egne gulve og vægge.
 - **Lys:** dagslyset kommer ind ad vinduerne, og der er bløde skygger i hjørner, under møbler og under tagudhæng.
+
+## App v472 – Tegning: 3D styres rigtigt med fingrene
+- **Huset følger fingeren:** det sted, du rører ved, bliver under fingeren, når du zoomer, flytter og vrider. Tæt på drejer kameraet om det, du rører ved, i stedet for husets midte.
+- **To fingre:** flyt, zoom og vrid i samme greb. Sætter eller løfter du en finger undervejs, hopper huset ikke.
+- **Et strøg flytter ikke længere møbler ved et uheld.** Hold et øjeblik på et møbel, eller tryk først på det, så kan du trække det. Sætter du en finger mere på, slippes møblet, og du zoomer.
+- **Dobbelttryk** går tættere på stedet. Dobbelttryk igen viser hele huset.
+- **Gå ind:** tryk på gulvet, og du går derhen. Træk i billedet for at se dig om, og hold på pilene for at blive ved.
+- **Mere flydende:** går billedet for langsomt, tegnes det grovere, mens du drejer, og bliver skarpt, når du slipper. Knapperne træder tilbage imens.
+- **iPhone og iPad:** siden selv zoomer og ruller ikke længere med, når du bruger 3D.
+- **Mus:** hjulet zoomer ind mod det, du peger på.
+## App v471 – Chatten tænker sig om: den læser det, den finder, og svarer dig
+- **Rigtige svar efter en søgning:** før viste Jarvis bare det, den fandt. Nu læser den det, svarer på dit spørgsmål og siger, hvad den selv ville vælge. Det fundne ligger foldet sammen, så du kan tjekke det.
+- **Slår selv mere op,** når det første ikke er nok (højst tre opslag). Mail, SMS og andet privat kan aldrig få Jarvis til at søge videre.
+- **Siger ikke nej til det, den kan:** spørger du fx om Chromecast, enheder derhjemme eller en PDF, viser den vejen med en knap.
+- **Skriv videre, mens Jarvis svarer:** beskeden venter i skrivefeltet og sendes, når svaret er færdigt.
+- **Bedre forslag under svaret:** de er nu altid noget, du kan sige. Før kunne de være spørgsmål til dig, som forvirrede Jarvis, når du trykkede.
+- **“I nærheden af mig”** bruger din by, hvis du giver lov. Ellers spørger Jarvis, hvilken by det gælder.
+- **Ingen opdigtede billeder og filer:** lover AI'en et billede, bliver det lavet rigtigt.
+- **Færre ikoner under svaret:** Kopiér, Læs op, Nyt svar og Tilpas. Resten ligger med tekst bag “…”.
 
 
 ## Bedre gratis billeder: Nano Banana via Puter + FLUX via Cloudflare (app v469) – 27. december 2026
@@ -19,6 +38,13 @@
   10.000 gratis neurons pr. døgn. Kræver `CF_ACCOUNT_ID` + `CF_AI_TOKEN` på `jarvis-ai` (vejledning `docs/BILLEDER.md`).
 - Rækkefølge: Nano Banana → Cloudflare → AI Horde → Pollinations. Redigering: Nano Banana → AI Horde (img2img).
 - Chatten foreslår at forbinde Puter, når billedet ikke kom fra Nano Banana.
+## App v470 – Rådgivere: Jarvis tænker med over 100 store forretningsfolk og tænkere
+- **Tankegange, ikke efterligninger:** hver af de 106 personer har en tankegang i trin og nogle hovedtanker. Jarvis bruger trinnene på din egen sag og svarer som sig selv.
+- **I chatten:** beder du om et råd, vælger Jarvis de tre tankegange, der passer bedst. Spørger du videre, holder han fast i dem.
+- **Store valg:** gælder det job, lån, ansættelse, køb eller "Spørg rådgiverne: …", gennemtænker Jarvis sagen først (fakta, antagelser, for og imod, hvad der kan gå galt) og svarer bagefter. Se det under "Sådan blev det vejet".
+- **Spørg om en bestemt:** "Hvad ville Warren Buffett sige til …" henter også udsagn med kilde fra Wikiquote. Udsagn uden kilde bruges ikke.
+- **Ny side, Mere → Rådgivere:** søg på navn, bog eller emne, og vælg favoritter. Kan slås fra under Indstillinger → Chatten.
+
 ## App v468 – Projekter: find folk, træk filer rundt, og skriv sammen
 - **Folk:** vælg dem, du vil have med, på en liste, og inviter flere på én gang. Som administrator ser du alle brugere. Andre ser dem, de er forbundet med eller deler projekt med. Bliv forbundet med et link, en QR-kode eller en e-mail.
 - **Træk og slip:** træk filer, tegninger, samtaler og mapper rundt med mus eller finger (hold et øjeblik). Mapperne ligger klar nederst, mens du trækker, og alt kan fortrydes. Vælg flere, og flyt dem samlet. Filer fra computeren kan slippes direkte på en mappe.

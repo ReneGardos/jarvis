@@ -61,6 +61,19 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Tegning – omgivelser og nabohuse i 3D (telefon, iPad og computer)
         run: python lite/tests/omgivelser_ui.py
+  kamera3d-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25   # rigtige berøringer på 3D tegnet i software er langsomt
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Playwright + Chromium
+        run: |
+          pip install playwright==1.49.1
+          python -m playwright install --with-deps chromium
+      - name: Tegning – 3D med fingre (drej, knib, vrid, dobbelttryk, træk møbel, gå ind)
+        run: python lite/tests/kamera3d_ui.py
   # Stemmen i Tegning: find sidste byggetegning, ret tegningen live, hop til sider og dele (falsk mikrofon)
   tale-tegning:
     runs-on: ubuntu-latest
@@ -173,6 +186,8 @@ jobs:
         run: python lite/tests/chat_ui.py
       - name: Firmatjek og svindeltjek tænker selv (svar på Jarvis' spørgsmål, CVR uden nummer, egne faresignaler)
         run: python lite/tests/tjek_smart_ui.py
+      - name: Rådgiverne (tanker med i svaret, udsagn med kilde, siden Rådgivere)
+        run: python lite/tests/raadgivere_ui.py
       - name: Samtaler fra telefonen dukker op på iPad'en med det samme (synkronisering i chatten)
         run: python lite/tests/sync_chat_ui.py
       - name: Samtalemenuen (uddrag, filter, søgning, omdøb, vælg flere, fortryd, eksport)
@@ -185,6 +200,8 @@ jobs:
         run: python lite/tests/husk_ui.py
       - name: Feedback (meld fra alle sider, ejerens samlede liste, åbent link)
         run: python lite/tests/meld_ui.py
+      - name: Chatten læser det, den finder, og svarer (flere opslag, ærlighed om evner, besked i kø)
+        run: python lite/tests/tanke_ui.py
       - name: Browsertest – gratis billeder i chat og Billeder
         run: python lite/tests/imagegen_ui.py
       - name: Dokumenter i chatten (Word/Excel læses, analyseres, opfølgning henter de relevante dele)

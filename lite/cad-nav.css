@@ -207,3 +207,8 @@ body .cad-app.ws .nv-r h4 { margin: 14px 6px 8px; font: 600 13px var(--ui) !impo
 .pe-lv .pe-lvny { background: none; border-style: dashed; color: var(--accent-ink); }
 /* Buet væg: ingen streger mellem de plane stykker */
 .pe-wallfill.bue:not(.layered) { stroke: none; }
+/* Mens man drejer huset, træder knapperne tilbage, så fingrene ikke rammer dem */
+.ws #v3dWrap :is(.v3d-views, .v3d-bar, .cd-btn, .v3d-pad) { transition: opacity .18s; } .ws #v3dWrap:has(.v3d-i-gang) :is(.v3d-views, .v3d-bar, .cd-btn) { opacity: .28; pointer-events: none; }
+.ws #v3dWrap, .ws #v3dWrap canvas, .ws .v3d-pad button { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } .ws .v3d-pad button { touch-action: none; }
+.ws .v3d-hjaelp { position: absolute; z-index: 8; left: 50%; bottom: calc(150px + var(--safe-b)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 40px); margin: 0; padding: 10px 14px; border-radius: 14px; background: var(--island); color: var(--text); font: 550 14px/1.35 var(--ui); text-align: center; pointer-events: none; box-shadow: 0 8px 26px rgba(4,8,14,.28); transition: opacity .25s; } .ws #v3dWrap:has(.v3d-i-gang) .v3d-hjaelp { opacity: 0; }
+.ws[data-pip][data-mode="plan"] .v3d-hjaelp { display: none; }
