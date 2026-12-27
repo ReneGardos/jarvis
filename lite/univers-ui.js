@@ -12,6 +12,7 @@ import { sparkPath } from "./invest.js";
 import { inlineCalc, calcTools, CALC_FORMS, GUIDED } from "./functions.js";
 import * as M from "./univers.js";
 import { ic, hasIcon } from "./icons.js";
+import * as Nav from "./nav-ui.js";
 
 /** Streg-ikon (ingen emojis). Ukendte navne – fx gamle emoji-ikoner – bliver til "spark". */
 const I = (name, size = 18) => ic(hasIcon(name) ? name : "spark", size);
@@ -29,18 +30,19 @@ const TAG_SPEC = { title: "Tag (sadeltag)", fields: [["laengde_m", "Husets læng
 const label = (id) => cat().byId.get(id)?.label || (CALC_FORMS[id]?.title) || (GUIDED[id]?.[0]) || id;
 
 /** Åbn et univers ("raad", "beregn", "cat:<område>", eget id eller "ny"). */
-export function openUnivers(id, d = {}) {
+export function openUnivers(id, d = {}, win = null) {
   deps = { ...deps, ...d };
   CAT = null;
-  $("#univBack")?.remove();
-  if (id === "ny") return openNew();
+    if (id === "ny") return openNew();
   const u = getU(id);
   if (!u) { toast("Universet findes ikke længere"); return; }
-  if (cur !== id) wins = [];
+  const skift = cur !== id || !$("#univ"); if (skift) wins = [];
+  if (win) wins = [{ ref: win, x: 80, y: 120, z: ++zTop }];
   cur = id; editing = false; palette = "";
   U().last = id; persist(true);
   applySplit();
   render();
+  if (skift) { const r = $("#univ"); r.scrollTop = 0; r.classList.remove("rullet"); }
   if (isBiz(u) && !bizMods()) loadBiz().then(() => { refreshWidget("overblik"); refreshWidget("bizprojekter"); refreshWidget("bizokonomi"); });
   if (pendingSolve) { const q = pendingSolve; pendingSolve = null; setTimeout(() => solve(q), 250); }
 }
@@ -53,8 +55,32 @@ export function closeUnivers() {
 function applySplit() {
   const on = wide() && U().chat !== false;
   document.body.classList.toggle("univ-split", on);
-  if (on && document.body.dataset.tab !== "chat") deps.go?.("chat");
+  if (on && document.body.dataset.tab !== "chat") Nav.uden(() => deps.go?.("chat"));
 }
+/** Hvor man står, til tilbage og frem. Et åbent beregnervindue er sit eget skridt, så tilbage lukker det først. */
+function meldSted() {
+  const u = cur && $("#univ") ? getU(cur) : null; if (!u) return;
+  const w = wins.filter((x) => !x.ref.startsWith("__")).sort((a, b) => b.z - a.z)[0];
+  Nav.her({ k: "univ", id: cur, ...(w ? { win: w.ref } : {}), navn: u.navn, ikon: u.ikon });
+}
+/** Åbn et sted fra historikken: universet og det vindue, der var fremme. */
+export function visSted(s, d = {}) {
+  deps = { ...deps, ...d }; CAT = null;
+  if (s.id === "ny") return openNew();
+  if (!getU(s.id)) { toast("Universet findes ikke længere"); closeUnivers(); return deps.go?.("home"); }
+  if (cur !== s.id || !$("#univ")) return openUnivers(s.id, {}, s.win);
+  if (editing) { editing = false; render(); }
+  if (!s.win) wins = []; else if (!wins.some((w) => w.ref === s.win)) wins.push({ ref: s.win, x: 80, y: 120, z: ++zTop });
+  renderWins();
+}
+/** Luk-knappen og Esc: tilbage til siden bagved. */
+function luk() { closeUnivers(); Nav.lukket(); }
+const navRaekke = (navn) => `<div class="univ-nav">${Nav.knapper()}${Nav.krummer([{ t: "Jarvis", a: 'data-u="close"' }, { t: "Universer", a: 'data-nav="hop"' }, { t: navn }])}${Nav.gaaTilKnap()}<button class="jn-b" type="button" data-u="close" aria-label="Luk universet">${I("close", 19)}</button></div>`;
+/** Universets egne steder i "Gå til": felterne på fladen. */
+const giver = () => (cur ? [{ navn: getU(cur)?.navn || "Universet", vis: 6, punkter: tiles().filter((t) => t.kind === "tool" || t.kind === "calc" || t.kind === "biz").map((t) => {
+  const it = cat().byId.get(t.ref), b = t.kind === "biz" ? M.BIZ_ACTIONS[t.ref] : null; if (!it && !b && t.kind !== "calc") return null;
+  return { t: b ? b.navn : label(t.ref), u: b ? b.hint : it?.hint || (M.isCalc(t.ref) ? "Beregner" : ""), ikon: b ? b.ikon : it ? iconOf(it) : "calc", gor: () => (b ? bizAction(t.ref) : openFromUniverse(t.ref)) }; }).filter(Boolean) }] : []);
+Nav.saetRum("univ", { giver, op: () => { luk(); return true; } });
 
 function root() {
   let r = $("#univ");
@@ -78,12 +104,13 @@ function root() {
       setTiles([...tiles(), lt]); log("link", `Link: ${lt.titel}`); toast("Linket er lagt i universet"); flash(lt.ref);
     });
     r.addEventListener("pointermove", tilt);
+    r.addEventListener("scroll", () => { r.classList.toggle("rullet", r.scrollTop > 64); Nav.universRul(r.scrollTop); }, { passive: true });
     if (!root._rs) { root._rs = true; addEventListener("resize", () => { if ($("#univ") && cur) { const was = split(); applySplit(); if (was !== split()) render(); } }); }
     if (!root._kb) { root._kb = true; document.addEventListener("keydown", keys); }
     let sx = 0, sy = 0, st = 0;
     r.addEventListener("touchstart", (e) => { const p = e.touches[0]; sx = p.clientX; sy = p.clientY; st = Date.now(); }, { passive: true });
     r.addEventListener("touchend", (e) => {
-      if (editing || !cur || e.target.closest(".uw, .univ-switch, .univ-chat, input, textarea, select, .ut-calc-b, .univ-pal")) return;
+      if (editing || !cur || sx < 28 || e.target.closest(".uw, .univ-switch, .univ-chat, input, textarea, select, .ut-calc-b, .univ-pal")) return;
       const p = e.changedTouches[0], dx = p.clientX - sx, dy = p.clientY - sy;
       if (Math.abs(dx) > 90 && Math.abs(dy) < 50 && Date.now() - st < 600) swipe(dx < 0 ? 1 : -1);
     }, { passive: true });
@@ -100,9 +127,8 @@ function render() {
   r.style.setProperty("--u", u.farve || "#38D4FF");
   r.classList.toggle("dense", !!(U().taet || {})[cur]);
   const fri = freeOn(u), boxes = fri ? new Map(M.placeAll(u.tiles, cols()).map((b) => [b.id, b])) : null;
-  $("#univMain").innerHTML = `
+  $("#univMain").innerHTML = `${navRaekke(u.navn)}
   <header class="univ-top">
-    <button class="univ-x" data-u="close" aria-label="Luk universet">${I("close", 18)}</button>
     <div class="univ-core" aria-hidden="true">${I(u.ikon, 22)}</div>
     <div class="univ-title"><b>${esc(u.navn)}</b><small>${esc(u.tekst || "")}</small><em>${nTools} værktøjer · ${nLive} live${u.indbygget ? "" : " · dit eget"}</em></div>
     ${wide() ? `<button class="btn ghost sm univ-chatbtn ${split() ? "on" : ""}" data-u="chat" aria-pressed="${split()}" title="Vis chatten ved siden af">${I("chat", 16)}<span>Chat</span></button>` : ""}
@@ -110,7 +136,7 @@ function render() {
     <button class="btn ghost sm univ-dockbtn ${inDock(cur) ? "on" : ""}" data-u="dock" title="${inDock(cur) ? "Fjern fra docken" : "Læg universet i docken"}" aria-pressed="${inDock(cur)}">${I("pushpin", 16)}<span>Dock</span></button>
     <button class="btn ${editing ? "" : "ghost"} sm univ-editbtn" data-u="edit">${editing ? `${I("check", 16)}<span>Færdig</span>` : `${I("edit", 16)}<span>Indret</span>`}</button>
   </header>
-  <nav class="univ-switch" aria-label="Universer">${all.map((x) => `<button class="${x.id === cur ? "on" : ""}" data-univ="${esc(x.id)}" style="--c:${esc(x.farve)}">${I(x.ikon, 15)}<span>${esc(x.navn)}</span></button>`).join("")}<button data-univ="ny" class="nyt">${I("plus", 15)}<span>Nyt univers</span></button><span class="univ-sep">Områder</span>${areas.map((a) => `<button class="area ${"cat:" + a === cur ? "on" : ""}" data-univ="cat:${esc(a)}">${I(M.areaIkon(a), 14)}<span>${esc(a)}</span></button>`).join("")}</nav>
+  <nav class="univ-switch" aria-label="Universer">${all.map((x) => `<button class="${x.id === cur ? "on" : ""}" data-univ="${esc(x.id)}" style="--c:${esc(x.farve)}">${I(x.ikon, 15)}<span>${esc(x.navn)}</span></button>`).join("")}<button data-u="labs" style="--c:#4CC3F0">${I("cube", 15)}<span>Jarvis Labs</span></button><button data-univ="ny" class="nyt">${I("plus", 15)}<span>Nyt univers</span></button><span class="univ-sep">Områder</span>${areas.map((a) => `<button class="area ${"cat:" + a === cur ? "on" : ""}" data-univ="cat:${esc(a)}">${I(M.areaIkon(a), 14)}<span>${esc(a)}</span></button>`).join("")}</nav>
   ${editing ? editBar(u) : ""}
   <div class="univ-tiles ${editing ? "editing" : ""} ${fri ? "free" : ""}" id="univTiles">${u.tiles.map((t) => tileHtml(t, byId, boxes)).join("") || `<p class="muted univ-empty">Tomt univers. Tryk Indret og tilføj værktøjer – eller skriv "tilføj beton" nederst.</p>`}</div>
   ${editing ? paletteHtml(u) : `<p class="univ-hint muted">Hold fingeren på et felt for at indrette · beregnere regner direkte her · skriv fx "tilføj beton" eller "gør firmatjek større"</p>`}
@@ -323,6 +349,7 @@ function renderWins() {
     if (!isPhone()) { el.style.left = Math.max(8, Math.min(innerWidth - 300, w.x)) + "px"; el.style.top = Math.max(8, Math.min(innerHeight - 120, w.y)) + "px"; }
     el.style.zIndex = 20 + w.z;
   }
+  meldSted();
 }
 
 // ---------------- Træk: vinduer, størrelse, langt tryk ----------------
@@ -407,17 +434,7 @@ function noteChange(el) {
 }
 
 // ---------------- Værktøjer og chat ----------------
-function backPill(back) {
-  setTimeout(() => {
-    $("#univBack")?.remove();
-    const b = document.createElement("button");
-    b.id = "univBack"; b.className = "univ-back"; b.type = "button";
-    const u = getU(back);
-    b.innerHTML = `${I("back", 15)}${I(u?.ikon, 15)}<span>${esc(u?.navn || "Universet")}</span>`;
-    b.onclick = () => { b.remove(); openUnivers(back); };
-    document.body.append(b);
-  }, 50);
-}
+function backPill(back) { const u = getU(back); if (u) Nav.pille({ k: "univ", id: back, navn: u.navn, ikon: u.ikon }); }
 function leave() { const back = cur; closeUnivers(); backPill(back); }
 
 function openFromUniverse(toolId) {
@@ -510,7 +527,8 @@ function click(e) {
   if (d.ikon) { const f = $("#univNew"); if (f) { f.ikon.value = d.ikon; f.querySelectorAll(".univ-icopt").forEach((b) => { const on = b === t; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); }); } return; }
   if (d.farve) { const c = (U().custom || []).find((x) => x.id === cur); if (c) c.farve = d.farve; else (U().farver ||= {})[cur] = d.farve; persist(); changed(); return render(); }
   switch (d.u) {
-    case "close": return closeUnivers();
+    case "close": return luk();
+    case "labs": closeUnivers(); return deps.go?.("lab");
     case "edit": editing = !editing; palette = ""; return render();
     case "chat": U().chat = !split(); persist(true); applySplit(); return render();
     case "reset": if (confirmIt("Nulstil universet til standard?")) { M.resetUniverse(U(), cur); persist(); render(); } return;
@@ -544,8 +562,8 @@ function openNew() {
   for (const i of list) if (!i.id.startsWith("univ:")) (groups.get(i.cat) || groups.set(i.cat, []).get(i.cat)).push(i);
   r.style.setProperty("--u", "#B388FF");
   $("#univWins").innerHTML = "";
-  $("#univMain").innerHTML = `
-  <header class="univ-top"><button class="univ-x" data-u="close" aria-label="Luk">${I("close", 18)}</button>
+  $("#univMain").innerHTML = `${navRaekke("Nyt univers")}
+  <header class="univ-top">
     <div class="univ-core" aria-hidden="true">${I("plus", 22)}</div>
     <div class="univ-title"><b>Nyt univers</b><small>Saml de værktøjer, du skal bruge til et projekt</small></div></header>
   <h4 class="univ-h">Start fra en skabelon</h4>
@@ -562,6 +580,7 @@ function openNew() {
   </form>
   <h4 class="univ-h">… eller hent et univers, nogen har delt med dig</h4>
   <button class="btn ghost sm" type="button" data-u="import">${I("download", 15)}<span>Importér univers</span></button><input type="file" id="univImport" accept=".json,application/json" hidden/>`;
+  r.scrollTop = 0; Nav.her({ k: "univ", id: "ny", navn: "Nyt univers", ikon: "plus" });
   $("#univImport").onchange = (e) => importFile(e.target.files?.[0]);
 }
 
@@ -667,15 +686,15 @@ function keys(e) {
   if (!$("#univ") || !cur) return;
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "") || document.activeElement?.isContentEditable;
   if (e.key === "Escape") {
-    if (wins.length) { wins.pop(); renderWins(); } else if (editing) { editing = false; render(); } else if (!typing) closeUnivers(); else document.activeElement.blur();
+    if (wins.length) { wins.pop(); renderWins(); } else if (editing) { editing = false; render(); } else if (!typing) luk(); else document.activeElement.blur();
     e.preventDefault(); return;
   }
   if (typing || e.metaKey || e.ctrlKey) return;
   if (e.key === "/") { e.preventDefault(); $("#univAsk")?.focus(); return; }
   if (e.key === "e" || e.key === "E") { editing = !editing; render(); return; }
   if (e.altKey && /^[1-9]$/.test(e.key)) { const u = M.listUniverses(U())[+e.key - 1]; if (u) { e.preventDefault(); openUnivers(u.id); } return; }
-  if (e.key === "ArrowRight" && e.altKey) return swipe(1);
-  if (e.key === "ArrowLeft" && e.altKey) return swipe(-1);
+  if (e.key === "ArrowRight" && e.shiftKey) return swipe(1);   // Alt + pil er tilbage og frem (nav-ui.js)
+  if (e.key === "ArrowLeft" && e.shiftKey) return swipe(-1);
 }
 
 // ---------------- Docken ----------------
