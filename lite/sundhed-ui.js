@@ -16,7 +16,7 @@ const NAVN = { ...Object.fromEntries(GRUPPER.flatMap((g) => g[2])), profil: "Din
 /** Sider, der er lukket, når profilen gør det uforsvarligt at regne. */
 const FOELSOM = new Set(["kost", "madplan", "indkoeb", "scanner", "traening", "pas", "krop", "udvikling"]);
 export const S = { side: "overblik", dag: null, madDag: null, scan: null, sted: null, tid: null };
-let rod = null, go = () => {};
+let rod = null, go = () => {}, intelCache = null, intelAt = 0, intelPending = false;
 const main = () => $(".sh-main", rod);
 export function renderSundhed(host, d = {}) {
   go = d.go || go; if (d.side && NAVN[d.side]) S.side = d.side; S.dag ||= R.dag(); if (S.tid !== R.dag()) { S.dag = R.dag(); S.tid = R.dag(); S.madDag = null; }
@@ -34,7 +34,7 @@ export function tegn() {
   else if (!p && !["overblik", "profil", "indstil", "oevelser", "forskning", "tilskud", "krop", "ro", "spoerg"].includes(S.side)) m.innerHTML = kort("Lav din profil først", `<p>Jarvis skal kende alder, højde, vægt og mål for at kunne regne.</p>${knap("side:profil", "Lav profil", "")}`);
   else m.innerHTML = (SIDER[S.side] || U2.SIDER[S.side])();
   m.className = `sh-main${S.side === "overblik" ? " sh-overblik" : ""}${S.side === "profil" ? " sh-profil" : ""}`;
-  koblGraf(m); U2.efter?.(m, S.side); if (S.side === "krop") visFotos();
+  koblGraf(m); U2.efter?.(m, S.side); if (S.side === "krop") visFotos(); if (S.side === "overblik") hentIntelligence(m);
 }
 
 // ---------------- hændelser ----------------
@@ -55,6 +55,25 @@ const raad = (l) => l.map((x) => `<div class="sh-ind a${x.alvor}"><b>${esc(x.tit
 const indsigter = () => { const sk = D.hent("skjult")?.til || {}; return R.indsigter(D.H(), D.P(), { EX: OEVELSER }).filter((x) => !(sk[x.id] >= R.dag())); };
 DO.skjul = ([id]) => { D.gem({ id: "skjult", slags: "skjult", til: { ...(D.hent("skjult")?.til || {}), [id]: R.plusDage(R.dag(), 6) } }); tegn(); };
 DO.godkend = ([f, v]) => { D.gem({ id: "profil", [f]: +v }); DO.skjul(["vaegt"]); toast("Målet er ændret. Madplanen følger med, når du laver den næste."); };
+async function hentIntelligence(host, force = false) {
+  const target = $("#shIntel", host); if (!target || intelPending) return;
+  if (!isConnected()) { target.innerHTML = '<p class="muted">Log ind for at samle dine registreringer fra alle enheder.</p>'; return; }
+  if (!force && intelCache && Date.now() - intelAt < 300000) { tegnIntelligence(target, intelCache); return; }
+  intelPending = true; target.innerHTML = '<p class="muted">Samler ugens registreringer …</p>';
+  try { intelCache = await api("/api/sundhed/analyse"); intelAt = Date.now(); if (target.isConnected) tegnIntelligence(target, intelCache); }
+  catch (e) { if (target.isConnected) target.innerHTML = `<p class="muted">${esc(e.status === 404 ? "Health Intelligence kræver en opdateret server." : e.message || "Overblikket kunne ikke hentes.")}</p><div class="sh-kn"><button class="btn sub sm" type="button" data-do="refreshintelligence">Prøv igen</button></div>`; }
+  finally { intelPending = false; }
+}
+function tegnIntelligence(target, data) {
+  const metrics = data?.metrics || {}, coverage = data?.coverage || {}, observations = data?.observations || [];
+  const labels = [];
+  if (metrics.average_sleep_hours != null) labels.push(`Søvn: ${t(metrics.average_sleep_hours, 1)} timer i snit`);
+  if (metrics.training_sessions != null) labels.push(`Træning: ${t(metrics.training_sessions)} pas`);
+  if (metrics.average_logged_protein_g != null) labels.push(`Registreret protein: ${t(metrics.average_logged_protein_g, 1)} g/dag`);
+  const coverageText = `Søvn ${coverage.sleep_days || 0}/7 dage · ${coverage.training_sessions || 0} træningspas · ${coverage.food_days || 0}/7 maddage`;
+  target.innerHTML = `<p>${esc(data?.message || "Ingen data endnu.")}</p>${labels.length ? `<div class="sh-ts">${labels.map((x) => tal1(x.split(":")[0], x.split(":").slice(1).join(":").trim())).join("")}</div>` : ""}${observations.length ? `<ul class="sh-li">${observations.map((x) => `<li><span><b>${esc(x.title)}</b><small>${esc(x.detail)}</small></span></li>`).join("")}</ul>` : ""}<p class="muted">${esc(coverageText)}</p><div class="sh-kn"><button class="btn sub sm" type="button" data-do="refreshintelligence">Opdatér overblik</button></div>`;
+}
+DO.refreshintelligence = async () => { intelCache = null; intelAt = 0; await hentIntelligence(main(), true); };
 const madMaalere = (p, dato) => { const n = R.indtag(D.H(), dato), m = R.dagsmaal(p, R.ugedag(dato)); if (!m) return ""; const v = D.hent(`v:${dato}`)?.ml || 0; return `<div class="sh-ms">${maaler("Kalorier", n[0], m.kcal, "kcal")}${maaler("Protein", n[1], m.protein, "g")}${maaler("Kulhydrat", n[2], m.kulhydrat, "g")}${maaler("Fedt", n[3], m.fedt, "g")}${maaler("Fibre", n[4], m.fiber, "g")}${maaler("Væske", v / 1000, m.vaeske, "l", 1)}</div>`; };
 const dagsStatus = (h, p, dato, m, pas, gjort, r, sv) => {
   const maelt = R.indtag(h, dato), mad = m && maelt[0] ? Math.max(20, Math.min(100, maelt[0] / m.kcal * 100)) : 25;
