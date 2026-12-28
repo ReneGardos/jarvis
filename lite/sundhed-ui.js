@@ -65,13 +65,13 @@ async function hentIntelligence(host, force = false) {
   finally { intelPending = false; }
 }
 function tegnIntelligence(target, data) {
-  const metrics = data?.metrics || {}, coverage = data?.coverage || {}, observations = data?.observations || [];
+  const metrics = data?.metrics || {}, coverage = data?.coverage || {}, observations = data?.observations || [], actions = data?.next_actions || [];
   const labels = [];
   if (metrics.average_sleep_hours != null) labels.push(`Søvn: ${t(metrics.average_sleep_hours, 1)} timer i snit`);
   if (metrics.training_sessions != null) labels.push(`Træning: ${t(metrics.training_sessions)} pas`);
   if (metrics.average_logged_protein_g != null) labels.push(`Registreret protein: ${t(metrics.average_logged_protein_g, 1)} g/dag`);
   const coverageText = `Søvn ${coverage.sleep_days || 0}/7 dage · ${coverage.training_sessions || 0} træningspas · ${coverage.food_days || 0}/7 maddage`;
-  target.innerHTML = `<p>${esc(data?.message || "Ingen data endnu.")}</p>${labels.length ? `<div class="sh-ts">${labels.map((x) => tal1(x.split(":")[0], x.split(":").slice(1).join(":").trim())).join("")}</div>` : ""}${observations.length ? `<ul class="sh-li">${observations.map((x) => `<li><span><b>${esc(x.title)}</b><small>${esc(x.detail)}</small></span></li>`).join("")}</ul>` : ""}<p class="muted">${esc(coverageText)}</p><div class="sh-kn"><button class="btn sub sm" type="button" data-do="refreshintelligence">Opdatér overblik</button></div>`;
+  target.innerHTML = `<p>${esc(data?.message || "Ingen data endnu.")}</p>${labels.length ? `<div class="sh-ts">${labels.map((x) => tal1(x.split(":")[0], x.split(":").slice(1).join(":").trim())).join("")}</div>` : ""}${observations.length ? `<ul class="sh-li">${observations.map((x) => `<li><span><b>${esc(x.title)}</b><small>${esc(x.detail)}</small></span></li>`).join("")}</ul>` : ""}${actions.length ? `<h4>Næste bedste skridt</h4><div class="sh-kn">${actions.map((x) => knap(`side:${x.page}`, esc(x.title), "sub sm")).join("")}</div><ul class="sh-li">${actions.map((x) => `<li><span><small>${esc(x.detail)}</small></span></li>`).join("")}</ul>` : ""}<p class="muted">${esc(coverageText)}</p><div class="sh-kn"><button class="btn sub sm" type="button" data-do="refreshintelligence">Opdatér overblik</button></div>`;
 }
 DO.refreshintelligence = async () => { intelCache = null; intelAt = 0; await hentIntelligence(main(), true); };
 const madMaalere = (p, dato) => { const n = R.indtag(D.H(), dato), m = R.dagsmaal(p, R.ugedag(dato)); if (!m) return ""; const v = D.hent(`v:${dato}`)?.ml || 0; return `<div class="sh-ms">${maaler("Kalorier", n[0], m.kcal, "kcal")}${maaler("Protein", n[1], m.protein, "g")}${maaler("Kulhydrat", n[2], m.kulhydrat, "g")}${maaler("Fedt", n[3], m.fedt, "g")}${maaler("Fibre", n[4], m.fiber, "g")}${maaler("Væske", v / 1000, m.vaeske, "l", 1)}</div>`; };
