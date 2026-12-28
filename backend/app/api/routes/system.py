@@ -355,7 +355,7 @@ async def put_secret(body: SecretIn, db: AsyncSession = Depends(get_db)):
     vault = SecretVault(get_settings().master_key)
     s = await db.scalar(select(Secret).where(Secret.name == body.name))
     if s:
-        s.ciphertext = vault.encrypt(body.value)
+        s.ciphertext = vault.encrypt(body.value.strip())
     else:
         db.add(Secret(name=body.name, ciphertext=vault.encrypt(body.value.strip())))
     # Modeller der bruger nøglen slås til, og den cachede tilgængelighed nulstilles

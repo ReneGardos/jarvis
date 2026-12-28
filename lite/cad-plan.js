@@ -8,6 +8,8 @@ import { bounds, plan2d, wallGeom, stacked, annexRects } from "./cad.js";
 import { planLayers, roofThickness } from "./cad-build.js";
 import { maerker } from "./vaegtype-ret.js";
 import { symbolSVG } from "./cad-items.js";
+import { synlige as synligeMoebler } from "./moebel-lag.js";
+import { hoejdekanter, tagetage, tagflader } from "./tagetage.js";
 import { facadeTerraen, terraen } from "./terraen.js";
 import { sitePartsSVG, siteParts, udePattern, UDEMAT } from "./site-elements.js";
 import { bedSVG, moebelSVG, personSVG, traeOpstalt, traeSVG, udeplan } from "./udeareal.js";
@@ -213,7 +215,9 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
   for (const r of rooms) if (r.poly) parts.push(`<polygon points="${forskyd(r.poly, 25).map(P).join(" ")}" fill="${roomTint(r.name)}"/>`); else parts.push(`<rect x="${(r.bbox.x0 - 25).toFixed(0)}" y="${Y(r.bbox.y1 + 25).toFixed(0)}" width="${(r.bbox.x1 - r.bbox.x0 + 50).toFixed(0)}" height="${(r.bbox.y1 - r.bbox.y0 + 50).toFixed(0)}" fill="${roomTint(r.name)}"/>`);
   if (m.detalje?.length) parts.push(detaljeSVG(m, { papir: true, maalestok: scale * Math.max(0.9, k), del: "flader" }));
   // Møbler og inventar
-  if (m.items?.length) parts.push(`<g fill="none" stroke="#7a7f87">${m.items.map((t) => symbolSVG(t, { sw: lw * 0.75, cls: "sh-item" })).join("")}</g>`);
+  if (m.items?.length) parts.push(`<g fill="none" stroke="#7a7f87">${synligeMoebler(m).map((t) => symbolSVG(t, { sw: lw * 0.75, cls: "sh-item" })).join("")}</g>`);
+  // Tagetagen: linjerne, hvor der er 1,5 m til tagets yderside og 2,3 m under skråvæggen
+  if (m._loft) parts.push(`<g class="hoejde15" stroke-width="${lw * 1.1}" stroke-dasharray="${lw * 10} ${lw * 4}">${hoejdekanter(tagetage(m)).map(([a, b, c]) => `<line x1="${a[0].toFixed(0)}" y1="${Y(a[1]).toFixed(0)}" x2="${b[0].toFixed(0)}" y2="${Y(b[1]).toFixed(0)}" stroke="${c}"/>`).join("")}</g>`);
   // Trappen nedefra: hullet i dækket, stiplet
   if (m.nedefra?.length) parts.push(`<g fill="none" stroke="#7a7f87" stroke-dasharray="${lw * 4} ${lw * 2.5}">${m.nedefra.map((t) => symbolSVG(t, { sw: lw * 0.75, cls: "sh-item" })).join("")}</g>`);
   // Vægge (massive stykker mellem åbninger). Først alle kanter, så alle flader: hvor to vægge mødes, forsvinder stregen mellem dem, som på en rigtig plan.
@@ -248,7 +252,7 @@ export function sheetSVG(m, { title = "Plantegning", project = "Jarvis-projekt",
   // Rumtekster
   // Rumstempler: nummer, navn, areal og rumhøjde i en ramme
   const stempler = rooms.map((r, k) => {
-    const lille = r.area < 4.5, tal = `${String(k + 1).padStart(2, "0")} · ${dk(r.area)} m²`, rh = `RH ${dk((m.wallHeight || 2600) / 1000, 2)}`, rb = Math.max(900, r.bbox.x1 - r.bbox.x0 - 80), bred = (L, f1, f2) => Math.max(String(r.name).length * f1 * 0.62, ...L.map((t) => t.length * f2 * 0.56)) + fs * 0.6;
+    const lille = r.area < 4.5, tal = `${String(k + 1).padStart(2, "0")} · ${dk(r.area)} m²`, rh = m._loft ? "skråvæg" : `RH ${dk((m.wallHeight || 2600) / 1000, 2)}`, rb = Math.max(900, r.bbox.x1 - r.bbox.x0 - 80), bred = (L, f1, f2) => Math.max(String(r.name).length * f1 * 0.62, ...L.map((t) => t.length * f2 * 0.56)) + fs * 0.6;
     let f1 = lille ? fs * 0.8 : fs, f2 = fs * 0.7, L = [`${tal} · ${rh}`]; if (ark && bred(L, f1, f2) > rb) { L = [tal, rh]; while (bred(L, f1, f2) > rb && f1 > fs * 0.62) { f1 *= 0.94; f2 = Math.max(fs * 0.58, f2 * 0.96); if (f1 <= fs * 0.62) break; } }   // smalt rum: teksten på flere linjer
     const bw = bred(L, f1, f2), bh = f1 * 1.45 + L.length * f2 * 1.3 + fs * 0.12, y0 = Y(r.ly) - f1 * 1.05; return { r, L, f1, f2, bw, bh, x0: r.lx - bw / 2, y0 };
   });
@@ -429,7 +433,7 @@ function facadeRaa(m, side, { title, projekt = false, ren = false, nat = false }
   }
   // Gavle, tagflader og tagrender fra 3D-modellen
   const mesh = mesh3d(m), tv = roofThickness(m).v, tR = tv || 260;   // tagets tykkelse ligger oven på spærenes underside
-  const friT = harSkraa(m) && mesh.marks?.facet?.length ? mesh.marks.facet : null;   // skrå huse: hele tagflader, ikke trekanterne de er bygget af
+  const friT = (harSkraa(m) || mesh.roofFri) && mesh.marks?.facet?.length ? mesh.marks.facet : null;   // skrå huse: hele tagflader, ikke trekanterne de er bygget af
   for (const [g0, fis] of Object.entries(mesh.groups)) for (const fi of g0 === "roof" && friT ? friT.keys() : fis) {
     if (g0 !== "roof" && g0 !== "wall") continue;
     let q = g0 === "roof" && friT ? friT[fi].pts : mesh.faces[fi].v.map((k) => mesh.vertices[k]); q = q.filter((p, k) => q.findIndex((z) => z[0] === p[0] && z[1] === p[1] && z[2] === p[2]) === k);
@@ -483,6 +487,8 @@ function facadeRaa(m, side, { title, projekt = false, ren = false, nat = false }
   if (!TR.maalt) P.push(`<rect x="${minU - tu}" y="${Y(-150)}" width="${maxU - minU + 2 * tu}" height="${projekt ? 130 : 900}" fill="#e9e3d4"/><line x1="${minU - tu}" y1="${Y(-150)}" x2="${maxU + tu}" y2="${Y(-150)}" stroke="#5b4b33" stroke-width="22"/>`);
   minU += luft; maxU -= luft;
   // Bagfra og frem
+  // Tagvinduer, kviste og gavlvinduer i tagetagen
+  { const FARVE = { ramme: frameC, glas: "#bcd7ea", facade: wallFill, tag: roofFill, stern: frameC }; for (const f of tagflader(m00)) { if (f.n[0] * V.dir[0] + f.n[1] * V.dir[1] > -0.02) continue; const pr = f.pts.map(proj); if (areaOf(pr) < 1e4) continue; const dd = f.pts.reduce((a, p) => a + depth(p), 0) / f.pts.length; items.push({ d: dd - (f.gavl ? 60 : 400) - (f.art === "glas" ? 6 : f.art === "ramme" ? 4 : 0), draw: () => P.push(`<polygon points="${pts(pr)}" fill="${FARVE[f.art]}" stroke="#1d1d1d" stroke-width="${f.art === "glas" ? 9 : 14}"/>`) }); } }
   items.sort((x, y) => y.d - x.d).forEach((it) => it.draw());
   if (TR.maalt) { const a = minU - tu, c = maxU + tu, bd = Math.min(zt(a), zt(c), -150) - (projekt ? 130 : 750); P.push(`<polygon points="${pts([[a, zt(a)], [c, zt(c)], [c, bd], [a, bd]])}" fill="#e9e3d4"/><line x1="${a.toFixed(0)}" y1="${Y(zt(a)).toFixed(0)}" x2="${c.toFixed(0)}" y2="${Y(zt(c)).toFixed(0)}" stroke="#5b4b33" stroke-width="22"/>`); }
   if (flat && !mesh.groups.roof?.length) P.push(`<rect x="${minU - 300}" y="${Y(H + 400)}" width="${maxU - minU + 600}" height="400" fill="${roofFill}" stroke="#1d1d1d" stroke-width="18"/>`);

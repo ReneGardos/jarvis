@@ -72,7 +72,7 @@ body .cad-app.ws .nv-r h4 { margin: 14px 6px 8px; font: 600 13px var(--ui) !impo
 @container ws (max-width: 699px) {
   .ws .nv-find span, .ws .nv-find kbd, .nv-find svg:first-child { display: none; } .nv-find svg + svg { display: block; width: 21px; height: 21px; } .ws .cad-more > summary.nv-find { width: 46px; padding: 0; justify-content: center; }
   body .ws .cd-btn, body .ws .cd-btn.k3d, body:has(#plProeve) .ws .cd-btn.k3d { left: auto; right: 10px; top: auto; bottom: 84px; width: 54px; height: 54px; padding: 0; justify-content: center; border-radius: 18px; } .ws .cd-btn b { background: none; font-size: 30px; font-weight: 400; } .ws .cd-btn span { display: none; }
-  body .ws .cd-menu, body .ws .cd-menu.k3d { top: auto; bottom: 84px; left: 10px; right: 10px; width: auto; max-height: min(420px, calc(100% - 160px)); z-index: 24; } body .ws .cd-undo { left: 10px; top: 66px; }
+  body .ws .cd-undo { left: 10px; top: 66px; }
   .ws #planEditor:has(.pe-props:not(:empty)) .cd-btn, .ws #planEditor:has(.pe-tip:not([hidden])) .cd-btn, .ws #planEditor:has(.pe-fly:not([hidden])) .cd-btn, .ws .v3d:has(.cd-bar:not([hidden])) .cd-btn, .ws .v3d:has(.v3d-lay[open]) .cd-btn { display: none; }
   .ws[data-side] .ws-adr { display: none; } .ws-end { gap: 0; } .ws .lvl-sw { left: 72px; }
   body:not(.cad-max) .ws-modes { position: relative; left: auto; right: auto; top: auto; bottom: auto; }
@@ -189,7 +189,8 @@ body .cad-app.ws .nv-r h4 { margin: 14px 6px 8px; font: 600 13px var(--ui) !impo
 .pe-ghost { fill: rgba(53,211,154,.10); stroke: #35d39a; stroke-linecap: round; pointer-events: none; }
 .pe-spor { stroke: #40e0ff; pointer-events: none; } .pe-pen { fill: none; stroke: #40e0ff; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .ws.lys .pe-ghost { stroke: #0b8a5d; fill: rgba(11,138,93,.09); } .ws.lys :is(.pe-spor, .pe-pen) { stroke: #0a6f90; }
-.ws:has(.pe-props:not(:empty):not(:has(.vt-tegn)), .pe-fly:not([hidden]), .pe-show[open]) .pe-naeste { display: none; }   /* et åbent panel eller en menu har pladsen */
+.ws:has(.pe-fly:not([hidden]), .pe-show[open]) .pe-naeste { display: none; }   /* en åben menu har pladsen */
+@media (max-width: 700px) { .ws:has(.pe-props .pe-panel:not(.vt-tegn)) .pe-naeste { display: none; } }   /* på telefon har et åbent panel pladsen (:has må ikke stå inde i :has) */
 .ws .pe-svg[data-tool="pen"] ~ .pe-touch { cursor: crosshair; }
 @media (max-width: 700px) {
   .pe-naeste { bottom: 84px; left: 72px; right: 76px; max-width: none; }   /* mellem 3D-knappen og ＋ */
@@ -207,3 +208,27 @@ body .cad-app.ws .nv-r h4 { margin: 14px 6px 8px; font: 600 13px var(--ui) !impo
 .pe-lv .pe-lvny { background: none; border-style: dashed; color: var(--accent-ink); }
 /* Buet væg: ingen streger mellem de plane stykker */
 .pe-wallfill.bue:not(.layered) { stroke: none; }
+/* Mens man drejer huset, træder knapperne tilbage, så fingrene ikke rammer dem */
+.ws #v3dWrap :is(.v3d-views, .v3d-bar, .cd-btn, .v3d-pad) { transition: opacity .18s; } .ws #v3dWrap:has(.v3d-i-gang) :is(.v3d-views, .v3d-bar, .cd-btn) { opacity: .28; pointer-events: none; }
+.ws #v3dWrap, .ws #v3dWrap canvas, .ws .v3d-pad button { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } .ws .v3d-pad button { touch-action: none; }
+.ws .v3d-hjaelp { position: absolute; z-index: 8; left: 50%; bottom: calc(150px + var(--safe-b)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 40px); margin: 0; padding: 10px 14px; border-radius: 14px; background: var(--island); color: var(--text); font: 550 14px/1.35 var(--ui); text-align: center; pointer-events: none; box-shadow: 0 8px 26px rgba(4,8,14,.28); transition: opacity .25s; } .ws #v3dWrap:has(.v3d-i-gang) .v3d-hjaelp { opacity: 0; }
+.ws[data-pip][data-mode="plan"] .v3d-hjaelp { display: none; }
+
+/* Telefon på tværs: ＋ i hjørnet ved tommelfingeren (den lå oven på værktøjerne), ét forslag ad gangen, og en lavere topbjælke, så tegningen får pladsen */
+@media (max-height: 520px) and (min-width: 600px) { body[data-tab="tegning"] header.top { min-height: 0; padding-top: max(2px, env(safe-area-inset-top, 0px)); padding-bottom: 2px; } }
+@container ws (min-width: 700px) and (max-height: 520px) {
+  body .ws .cd-btn, body .ws .cd-btn.k3d, body:has(#plProeve) .ws .cd-btn.k3d { left: auto; right: calc(12px + var(--sa-right)); top: auto; bottom: calc(12px + var(--safe-b)); width: 54px; height: 54px; padding: 0; justify-content: center; border-radius: 18px; } .ws .cd-btn b { background: none; font-size: 30px; font-weight: 400; } .ws .cd-btn span { display: none; }
+  .ws #planEditor:has(.pe-props:not(:empty)) .cd-btn { display: none; }
+  body .ws :is(.cd-hint, .cd-hint.k3d) { top: auto; bottom: calc(14px + var(--safe-b)); left: calc(50% + 70px); max-width: calc(100% - 180px); } body .ws .cd-undo { left: calc(150px + var(--sa-left)); top: 10px; }
+  .ws .pe-canvas > .pv { display: none; } .ws .pe-showmenu > .pv { display: flex; }
+  .pe-naeste { left: calc(262px + var(--sa-left)); right: 80px; bottom: calc(12px + var(--safe-b)); max-width: none; } .pe-naeste :is(.pe-nsh, small) { display: none; } .pe-ns { max-width: calc(100% - 46px); }
+}
+/* 3D-billedet i hjørnet må ikke ligge oven på forslagene og deres kryds */
+@container ws (min-width: 700px) and (max-width: 1099px) and (min-height: 521px) { .ws[data-pip][data-mode="plan"] .pe-naeste { left: 90px; right: calc(156px + 24px); max-width: none; } }
+@container ws (min-width: 1000px) and (max-width: 1099px) and (min-height: 521px) { .ws[data-pip][data-mode="plan"] .pe-naeste { right: calc(226px + 24px); } }
+/* Under Design styrer man ikke huset med fingrene på samme måde: vejledningen lå oven på knapperne */
+.ws[data-mode="design"] .v3d-hjaelp { display: none; }
+/* Mens en ting sættes ind på en lille skærm, står linjen forneden dér, hvor forslagene ellers er, så huset er frit */
+.ws :is(#planEditor, .v3d):has(.cd-hint:not([hidden])) .pe-naeste { display: none; }
+@container ws (max-width: 699px) { body .ws :is(.cd-hint, .cd-hint.k3d) { top: auto; bottom: 88px; width: max-content; } .ws :is(#planEditor, .v3d):has(.cd-hint:not([hidden])) .cd-btn, .ws[data-mode="plan"]:has(#planEditor .cd-hint:not([hidden])) :is(.pip-paa, .cad-pane[data-p="3d"]) { display: none !important; } }
+@container ws (min-width: 700px) and (max-height: 520px) { .ws :is(#planEditor, .v3d):has(.cd-hint:not([hidden])) .cd-btn { display: none; } }

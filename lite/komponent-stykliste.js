@@ -1,7 +1,8 @@
 // Stykliste for komponenterne (familier.js): hvad hver ting består af, med rigtige skæremål, og en opskæringsplan på standardplader.
 // Tegningens kasser går ind over hinanden i hjørnerne; her er samlingerne trukket fra: top og bund ligger mellem siderne, bagpladen ligger mellem alle fire.
-import { FAM, MATERIALER, STIL, TOP, dele, valgAf } from "./familier.js";
+import { FAM, MATERIALER, STIL, TOP, TRAESORTER, dele, valgAf } from "./familier.js";
 import { itemsOn } from "./levels.js";
+import { BORDE, FORMER, SMAA, STOFFER, STOLE } from "./siddemoebler.js";
 
 export const PL = 18, RYG = 10, PLADE = [2440, 1220], SNIT = 4;   // mm: korpus, bagplade, standardplade, savsnit
 export const BIRK = "Birkefinér";
@@ -29,6 +30,9 @@ const BYG = {
   hoejbed: (t, p, M) => ({ emner: [E("Bræt, langside", 2 * p.braedder, t.w, t.h / p.braedder - 4, p.tyk, M), E("Bræt, ende", 2 * p.braedder, t.d - 2 * p.tyk, t.h / p.braedder - 4, p.tyk, M)], dele: [P("Jord", 1, `${r(((t.w - 2 * p.tyk) * (t.d - 2 * p.tyk) * (t.h - 70)) / 1e6)} liter`)] }),
   seng: (t, p, M) => ({ emner: [E("Hovedgærde", 1, t.w, t.h, 60, M)], dele: [P("Sengeramme", 1, mm(t.w, t.d - 60)), P("Madras", 1, mm(t.w - 60, t.d - 100, 250)), P("Dyne", 1, mm(t.w - 20, (t.d - 60) * 0.64)), P("Pude", p.puder)] }),
   sofa: (t, p) => ({ emner: [], dele: [P("Sofa, samlet", 1, mm(t.w, t.d, t.h)), P("Sædepude", p.pladser)] }),
+  loungesofa: (t, p) => ({ emner: [], dele: [P(`Sofa, ${FORMER[p.form].toLowerCase()}, ${STOFFER[p.stof][0].toLowerCase()}`, 1, mm(t.w, t.d, t.h)), ...(p.pynt && p.form < 4 ? [P("Pyntepude 40 × 40 cm", p.pynt)] : [])] }),
+  laenestol: (t, p) => ({ emner: [], dele: [P(`${STOLE[p.type]}, ${STOFFER[p.stof][0].toLowerCase()}`, 1, mm(t.w, t.d, t.h))] }), stol: (t, p) => ({ emner: [], dele: [P(`${SMAA[p.type]}, ${STOFFER[p.stof][0].toLowerCase()}`, 1, mm(t.w, t.d, t.h))] }), puf: (t, p) => ({ emner: [], dele: [P(`Puf, ${STOFFER[p.stof][0].toLowerCase()}`, 1, mm(t.w, t.d, t.h))] }),
+  loungebord: (t, p) => ({ emner: [], dele: [P(`Sofabord, ${BORDE[p.form].toLowerCase()}, plade i ${TOP[p.top][0].toLowerCase()}`, 1, mm(t.w, t.d, t.h))] }),
   ovn: (t, p) => ({ emner: [], dele: [P("Brændeovn", 1, mm(t.w, t.d, t.h)), ...(p.roer ? [P("Røgrør", 1, mm(Math.max(0, p.loft - t.h)))] : []), ...(p.plade ? [P("Gulvplade", 1, mm(t.w + 300, t.d + 500))] : [])] }),
   vaskemoebel: (t, p) => ({ emner: [], dele: [P("Underskab", 1, mm(t.w, t.d - PL, Math.max(150, t.h - 20 - p.haeng))), P("Vaskeplade", 1, mm(t.w, t.d, 20)), P("Vask", p.vaske), P("Armatur", p.vaske), ...(p.spejl ? [P("Spejl", 1, mm(t.w - 40, 750))] : [])] }),
 };
@@ -49,6 +53,7 @@ const haengsler = (h) => (h <= 900 ? 2 : h <= 1600 ? 3 : h <= 2000 ? 4 : 5);
 /** Én komponent → { emner: plader med skæremål, dele: beslag og færdige dele, note }. */
 export function styk(t) {
   const F = FAM[t?.fam]; if (!F) return null; const u = { ...t, w: t.w || F.maal.w[2], d: t.d || F.maal.d[2], h: t.h || F.maal.h[2] }, p = valgAf(u), M = MATERIALER[p.farve][0], D = dele(u);
+  if (F.koeb) { const ord = F.valg.filter((v) => v.ord).map((v) => v.ord[p[v.k]].toLowerCase()); return { emner: [], dele: [P([F.navn, ...ord].join(", "), 1, mm(u.w, u.d, u.h))], note: "Købes færdig eller laves efter mål.", farve: M, stil: "" }; }   // møbler, man køber, skæres ikke op
   const B = BYG[t.fam] ? BYG[t.fam](u, p, M) : koekken(u, p, D), emner = [...B.emner], ting = [...B.dele];
   let greb = 0, haeng = 0, udtraek = 0; const kasser = [], skinne = Math.min(550, Math.floor((u.d - 50) / 50) * 50);
   for (const q of D) { const skuffe = q.s === "skuffe" || (t.fam === "seng" && q.m === "front"), laage = q.s === "laage"; if ((!skuffe && !laage) || q.m === "rude") continue; const b = Math.max(q.w, q.d), skyde = t.fam === "skydeskab", tyk = r(q.t0 || Math.min(q.w, q.d)), glas = q.m === "glas", b1 = r(q.b0 || b), h1 = q.h0 || q.h;
@@ -70,7 +75,7 @@ export function stykliste(m) {
 }
 /** Kantbånd i meter: forkanten på korpusdele, alle fire kanter på fronter. Kun plader på 18 mm. */
 export const kantbaand = (emner) => r(emner.filter((q) => q.t === PL && q.kant).reduce((s, q) => s + q.antal * (q.kant === 4 ? 2 * (q.l + q.b) : q.l), 0) / 100) / 10;
-const TRAE = new Set([MATERIALER.eg[0], MATERIALER.valnoed[0], BIRK]);
+const TRAE = new Set([...TRAESORTER.map((k) => MATERIALER[k][0]), BIRK]);
 /** Opskæringsplan: emnerne lagt på standardplader i baner på langs, med savsnit imellem. Træfiner drejes aldrig, ensfarvet må gerne. */
 export function opskaering(emner, [L, B] = PLADE, snit = SNIT) {
   const G = new Map(); for (const q of emner) { if (q.t > 22 || q.mat === "Spejl") continue; const k = `${q.mat}|${q.t}`; (G.get(k) || G.set(k, []).get(k)).push(q); }

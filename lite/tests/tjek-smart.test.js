@@ -76,3 +76,53 @@ test("den rigtige sag findes til et brev: ordmatch, ellers den nyeste ved \"sage
   assert.equal(T.relevantCase(cases, "Skriv et brev til kommunen om vejarbejde", now), null, "intet match → ingen sag");
   assert.equal(T.relevantCase([], "sagen"), null);
 });
+
+test("firmanavne, egen hjemmeside, CVR fra serveren og anmeldelsesscore findes i søgeresultater", () => {
+  assert.deepEqual(T.namesInText("1-2-3 Rent ApS – Erhvervsrengøring i Silkeborg | Kontakt 1-2-3 Rent ApS"), ["1-2-3 Rent ApS"]);
+  assert.equal(T.officialSite([{ url: "https://www.krak.dk/x" }, { url: "https://www.123rent.dk/kontakt" }, { url: "https://dk.trustpilot.com/review/123rent.dk" }], "1-2-3 rent"), "123rent.dk");
+  assert.equal(T.officialSite([{ url: "https://www.facebook.com/x" }], "1-2-3 rent"), "");
+  const r = T.ratingFromHits([{ title: "123 Rent anmeldelser", snippet: "TrustScore 4,6 af 5 · 212 anmeldelser", url: "https://dk.trustpilot.com/x" }]);
+  assert.deepEqual([r.score, r.antal, r.kilde], [4.6, 212, "Trustpilot"]);
+  assert.equal(T.ratingFromHits([{ title: "Intet her", snippet: "" }]), null);
+  const c = T.cvrFromIntel([{ provider: "cvr", title: "1-2-3 Rent ApS (CVR 12345678)", snippet: "Anpartsselskab · Rengøring · Vej 1, 8600 Silkeborg · start 01/02 - 2004", url: "u", meta: { cvr: 12345678, owners: ["A"] } }, { provider: "web", title: "x" }]);
+  assert.equal(c.length, 1); assert.equal(c[0].navn, "1-2-3 Rent ApS"); assert.equal(c[0].startdato, "01/02 - 2004"); assert.equal(c[0].status, "aktiv");
+  assert.ok(T.nameVariants("1-2-3 rent").includes("123 rent"));
+  const t = T.trustScore({ status: "aktiv", startdato: "2004" }, { now: new Date("2026-12-26"), rating: { score: 4.6, antal: 212, kilde: "Trustpilot" } });
+  assert.ok(t.grunde.some((g) => /Trustpilot 4,6\/5/.test(g.tekst)));
+});
+
+test("overvågning: hvornår der tjekkes, og hvad der har ændret sig", () => {
+  const now = Date.parse("2026-12-26T12:00:00Z");
+  assert.deepEqual(T.watchDue([{ cvr: "1", tjekket: now - 3600e3 }, { cvr: "2", tjekket: now - 25 * 3600e3 }, { cvr: "3" }], now).map((w) => w.cvr), ["2", "3"]);
+  const old = T.watchSnap({ navn: "A ApS", status: "aktiv", adresse: "Vej 1", ejere: ["Ole"] });
+  assert.deepEqual(T.watchChanges(old, old), []);
+  const ch = T.watchChanges(old, T.watchSnap({ navn: "A ApS", status: "aktiv", konkurs: true, adresse: "Vej 2", ejere: ["Ole"] }));
+  assert.deepEqual(ch.map((c) => c.felt), ["Status", "Adresse"]);
+  assert.equal(ch[0].alvorlig, true); assert.equal(ch[0].nu, "konkurs");
+  assert.match(T.nextAsks("firma", { navn: "A", cvr: "1" })[0][0], /Overvåg A/);
+  assert.ok(!T.nextAsks("firma", { navn: "A", cvr: "1", overvaaget: true }).some(([l]) => /Overvåg/.test(l)));
+});
+
+test("faresignaler på selve siden, linket fører til", () => {
+  const f = T.pageSignals({ title: "PostNord – Spor din pakke", text: "Betal toldgebyr kr. 19,00. Indtast kortnummer og CVV" }, "postnord-dk.top");
+  assert.ok(f.some((x) => /kortoplysninger/.test(x.tekst)));
+  assert.ok(f.some((x) => /udgiver sig for at være postnord/.test(x.tekst)));
+  assert.deepEqual(T.pageSignals({ title: "PostNord – Spor din pakke", text: "Følg din forsendelse" }, "postnord.dk"), [], "den rigtige side er ikke et faresignal");
+});
+
+
+test("firmarapport: beløb, økonomi-afsnit, graf og samlet vurdering", () => {
+  assert.equal(T.kr(2400000), "2,4 mio. kr"); assert.equal(T.kr(-150000), "−150.000 kr"); assert.equal(T.kr(null), "–");
+  const oek = { aar: [{ aar: "2025", bruttofortjeneste: 2400000, resultat: -150000, egenkapital: 300000, ansatte: 7, pdf: "http://x/a.pdf" }, { aar: "2024", bruttofortjeneste: 2000000, resultat: 50000, egenkapital: 450000 }],
+    analyse: { flag: ["Underskud i seneste regnskab"], plus: ["Vækst på 20 % på et år"], solvens: 20, vaekst: 20, noegle: "bruttofortjeneste" } };
+  const h = T.econHtml(oek);
+  assert.match(h, /2,4 mio\. kr/); assert.match(h, /−150\.000 kr/); assert.match(h, /<svg class="tjek-econ"/); assert.match(h, /årsrapporten for 2025/); assert.match(h, /Underskud/);
+  assert.match(T.econHtml({ aar: [], analyse: { flag: ["Ingen offentliggjorte regnskabstal fundet"] } }), /Enkeltmandsvirksomheder/);
+  assert.equal(T.econHtml(null), "");
+  const t = T.trustScore({ status: "aktiv", startdato: "2004" }, { now: new Date("2026-12-26"), oekonomi: { flag: ["Negativ egenkapital – firmaet skylder mere, end det ejer"], plus: [] } });
+  assert.ok(t.grunde.some((g) => /Negativ egenkapital/.test(g.tekst) && g.effekt < 0));
+  const m = T.verdictMessages({ navn: "A ApS", cvr: { navn: "A ApS", cvr: "1" }, oekonomi: oek, rating: { score: 4.5, kilde: "Trustpilot" }, hits: [{ title: "x", snippet: "y" }] });
+  assert.match(m[0].content, /due diligence/); assert.match(m[1].content, /Årsrapporter/); assert.match(m[1].content, /4\.5\/5/);
+  const v = T.normalizeVerdict({ konklusion: "Ser solidt ud.", dom: "trygt", styrker: ["Overskud"], svagheder: [], raad: ["Betal efter levering"], laver: "Rengøring i Silkeborg" });
+  assert.match(T.verdictHtml(v), /Trygt at handle med/); assert.equal(T.normalizeVerdict({ dom: "hmm" }).dom, "uklar"); assert.equal(T.verdictHtml(T.normalizeVerdict({})), "");
+});

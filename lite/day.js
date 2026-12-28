@@ -18,10 +18,13 @@ const pæn = (t) => String(t || "").replace(/\b\d{4}-\d\d-\d\d\b/g, dato);
 const naar = (n) => (n === 0 ? "i dag" : n === 1 ? "i morgen" : n > 1 ? `om ${n} dage` : n === -1 ? "i går" : `for ${-n} dage siden`);
 const kl = (t) => { const m = /^(\d{1,2})[:.](\d{2})/.exec(String(t || "")); return m ? `kl. ${+m[1]}.${m[2]}` : ""; };
 
-export const KINDS = { opgave: "Opgaver", kalender: "Kalender", mail: "Mail", besoeg: "Vagter", faktura: "Fakturaer", regning: "Regninger", tilbud: "Tilbud", lead: "Leads", agent: "Agenter", alarm: "Kursalarmer", maal: "Mål" };
+export const KINDS = { opgave: "Opgaver", kalender: "Kalender", mail: "Mail", besoeg: "Vagter", ejendom: "Ejendomme", faktura: "Fakturaer", regning: "Regninger", tilbud: "Tilbud", lead: "Leads", agent: "Agenter", alarm: "Kursalarmer", maal: "Mål", raad: "Stabschefen" };
+
+const RAAD = new Set(["aftale_konflikt", "aftale_transport", "aftale_forbered", "mail_ubesvaret", "regning_dobbelt", "dokument_frist", "faerdighed_klar", "opgave_fejlet", "rejse_mangler", "ansoegning_mangler", "venter_svar", "uge_presset", "saldo_lav", "dokument_aendret"]);
 
 /**
- * Hele dagen. s = appens tilstand, srv = { events, mails, approvals } fra serveren (valgfri).
+ * Hele dagen. s = appens tilstand, srv = { events, mails, mailItems, approvals } fra serveren (valgfri).
+ * mailItems = mail-assistentens vigtige mails (mail-brief.js dayItems) – erstatter den simple "kendt afsender"-regel.
  * → { nu: [...], frem: [...], klaret: [titler], skjult: antal, mindre: [typer] }. Ren funktion.
  */
 export function buildDay(s, now = new Date(), srv = {}) {
@@ -59,7 +62,11 @@ export function buildDay(s, now = new Date(), srv = {}) {
   const forf = venter.filter((i) => i.type === "faktura" && i.vigtig === 3);
   if (forf.length > 1) { venter = venter.filter((i) => !forf.includes(i)); add("faktura", "forfaldne", 82, `${forf.length} fakturaer er forfaldne`, forf.slice(0, 2).map((i) => i.titel.replace(/^Faktura (.*) er forfalden$/, "$1")).join(" · "), "Fakturaer i Firma",
     { label: "Skriv rykkere", ask: `Skriv en kort, venlig rykker til hver af de her forfaldne fakturaer. Vis mig udkastene – send ikke noget:\n${forf.map((i) => `- ${i.titel} (${i.sub})`).join("\n")}` }, { late: true, alt: { label: "Se fakturaerne", go: "company" } }); }
+  // Agenternes spørgsmål kan besvares lige her: Godkend eller Afvis. Høj risiko skal ses igennem først – dér er der ikke ét tryk.
+  const sag = new Map((srv.approvals || []).map((g) => [`Agenten ${g.agent || "Jarvis"} vil: ${String(g.summary || g.tool || "udføre en handling").slice(0, 90)}`, g]));
   for (const i of venter) {
+    const g = i.type === "agent" ? sag.get(i.titel) : null;
+    if (g && g.id != null && !(g.risk >= 3)) { add("agent", i.titel, S[i.vigtig] + 12, i.titel, g.reason ? String(g.reason).slice(0, 90) : "Sker først, når du siger ja", "Agenterne venter på dit ja", { label: "Godkend", approve: g.id }, { deny: g.id, alt: { label: "Se detaljerne", go: "agents" } }); continue; }
     const sig = /^send mailen til /.test(i.sig || "") ? i.sig.replace(/^send mailen til /, "vis lead ") : i.sig;   // et tryk her må aldrig sende noget
     add(i.type, i.titel, S[i.vigtig] + (i.type === "agent" ? 12 : 0), i.titel, i.sub || "", i.type === "agent" ? "Agenterne venter på dit ja" : `${KINDS[i.type]} i Jarvis`, sig ? { label: i.type === "lead" ? "Vis leadet" : "Vis", ask: sig } : { label: { agent: "Tag stilling", tilbud: "Se tilbuddet", faktura: "Se fakturaen" }[i.type] || "Åbn", go: SIDE[i.type] || "company" }, { late: i.type === "faktura" && i.vigtig === 3, rolig: i.type === "lead" });
   }
@@ -69,13 +76,22 @@ export function buildDay(s, now = new Date(), srv = {}) {
       add("kalender", `${e.id || e.title}:${g.key}`, n === 0 ? (e.now ? 95 : e.allDay ? 58 : 84) : snart ? 84 : 41 - n, e.title || "Aftale", [e.now ? "Lige nu" : n === 0 ? (e.allDay ? "Hele dagen" : `I dag kl. ${e.time}`) : `${g.label}${e.allDay ? "" : ` kl. ${e.time}`}`, e.location].filter(Boolean).join(" · "), e.account ? `Kalender: ${e.account}` : "Din kalender", { label: "Se kalenderen", go: "indbakke" }, { rolig: !e.now }); } }
 
   const kendt = new Map([...(b.customers || []).map((c) => [c.email || c.mail, c.navn]), ...(s.settings?.leads?.list || []).map((l) => [l.email || l.mail, l.navn])].filter(([m]) => m).map(([m, v]) => [String(m).toLowerCase(), v]));
-  for (const m of (srv.mails || []).filter((x) => x.unread)) { const k = kendt.get(String(m.from || "").toLowerCase()); if (k) add("mail", m.uid || m.subject, 83, `${k} har skrevet`, m.subject || "Uden emne", `Ulæst mail fra ${m.from}`, { label: "Læs mailen", go: "indbakke" }, { rolig: true }); }
+  if (Array.isArray(srv.mailItems)) {
+    // Mail-assistenten har allerede gået alle konti igennem (svar, regninger, frister, sikkerhed, kunder)
+    for (const x of srv.mailItems) add("mail", x.key, x.score, x.title, x.sub, x.why,
+      { label: x.act === "reply" ? "Svar" : x.act === "bill" ? "Se regningen" : "Læs mailen", go: "mail", mail: x.key, do: x.act }, { rolig: x.score < 75 });
+  } else for (const m of (srv.mails || []).filter((x) => x.unread)) { const k = kendt.get(String(m.from || "").toLowerCase()); if (k) add("mail", m.uid || m.subject, 83, `${k} har skrevet`, m.subject || "Uden emne", `Ulæst mail fra ${m.from}`, { label: "Læs mailen", go: "indbakke" }, { rolig: true }); }
+
+  // Stabschefen: kun det, dagen ikke allerede viser (regninger, fakturaer og opgaver står der i forvejen)
+  for (const r of (srv.raad || []).filter((x) => RAAD.has(x.kind) && x.priority !== "low").slice(0, 4)) add("raad", r.id, r.priority === "urgent" ? 89 : 66, r.title, r.advice || "", "Stabschefen", { label: "Se hvorfor", go: "stab" });
 
   for (const c of (s.settings?.customWidgets || []).filter((x) => x.kind === "lib" && x.type === "goal")) {
     const g = goalProgress(s, c.cfg || {}, now); if (g.value >= g.target || g.onTrack) continue;
     const f = (v) => (g.money ? kr(v) : Math.round(v).toLocaleString("da-DK"));
     add("maal", c.id, 34, `${f(g.target - g.value)} fra målet`, `${f(g.value)} af ${f(g.target)} · ${g.label}`, "Dit Mål-kort på forsiden", { label: "Hjælp mig", ask: `Jeg er bagud med mit mål: ${f(g.value)} af ${f(g.target)} (${g.label}). Giv mig de tre bedste ting, jeg kan gøre denne uge.` });
   }
+
+  for (const x of srv.ejendom || []) add("ejendom", x.id, x.score, `${x.navn}: ${x.tekst}`, x.detalje, "Ejendomscenter", { label: "Åbn", go: "ejendomscenter", ejd: x }, { late: x.sent });
 
   const skjul = mem.skjul || {}, synlig = out.filter((x) => !(skjul[x.key] > today)).sort((x, y) => y.score - x.score);
   const base = (x) => x.score - 12 * Math.max(-2, Math.min(2, w[x.kind] || 0));   // tommelfingeren flytter rækkefølgen, ikke hvad der haster
@@ -126,8 +142,8 @@ export function ringHtml(day, cur) {
 /** Den ene ting, der står stort: hvad, hvornår, ét tydeligt svar – og resten bag ⋯. */
 export function focusHtml(x, dir = "") {
   return `<article class="rx-focus t-${toneOf(x)} ${dir}" data-dk="${esc(x.key)}" aria-live="polite"><h2>${esc(x.title)}</h2><p>${esc(x.sub)}</p>
-    <div class="rx-acts"><button type="button" class="rx-do" data-do="${x.act.done ? "done" : x.act.assign ? "assign" : "act"}">${esc(x.act.label)}</button>
-      <button type="button" class="rx-alt" data-do="${x.task ? "move" : "hide"}">${x.task ? "I morgen" : "Ikke i dag"}</button>
+    <div class="rx-acts"><button type="button" class="rx-do" data-do="${x.act.done ? "done" : x.act.assign ? "assign" : x.act.approve != null ? "approve" : "act"}">${esc(x.act.label)}</button>
+      <button type="button" class="rx-alt" data-do="${x.deny != null ? "deny" : x.task ? "move" : "hide"}">${x.deny != null ? "Afvis" : x.task ? "I morgen" : "Ikke i dag"}</button>
       <button type="button" class="rx-dots" data-do="more" aria-label="Flere valg" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div>
     <div class="rx-more" hidden><p>Kommer fra: ${esc(x.why)}</p>${x.alt ? `<button type="button" data-do="alt">${esc(x.alt.label)}</button>` : ""}${x.task ? `<button type="button" data-do="tasks">Åbn opgaver</button>` : ""}<button type="button" data-do="up">Nyttigt</button><button type="button" data-do="down">Vis mindre af det her</button></div></article>`;
 }

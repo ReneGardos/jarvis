@@ -36,8 +36,8 @@ export function trekanter(P) {
 }
 
 /** Ydervæggenes lukkede omrids i alle vinkler (midterlinjer, mod uret) → { pts, t: vægtykkelse pr. kant } eller null, når væggene ikke danner én ren løkke. */
-export function friLoop(m) {
-  if (!harSkraa(m)) return null; const W = m.walls.filter(erYder); if (W.length < 3) return null; const k10 = (v) => Math.round(v / 10) * 10, key = (p) => `${k10(p[0])},${k10(p[1])}`, adj = new Map();
+export function friLoop(m, tving = false) {   // tving: også retvinklede huse
+  if (!tving && !harSkraa(m)) return null; const W = m.walls.filter(erYder); if (W.length < 3) return null; const k10 = (v) => Math.round(v / 10) * 10, key = (p) => `${k10(p[0])},${k10(p[1])}`, adj = new Map();
   W.forEach((w, i) => { for (const p of [[w.x1, w.y1], [w.x2, w.y2]]) (adj.get(key(p)) || adj.set(key(p), []).get(key(p))).push(i); }); if ([...adj.values()].some((q) => q.length !== 2)) return null;
   const brugt = new Set(), pts = [], t = []; let i = 0, at = [W[0].x1, W[0].y1];
   for (let n = 0; n < W.length; n++) { const w = W[i]; brugt.add(i); pts.push(at); t.push(w.thickness || 300); at = key([w.x1, w.y1]) === key(at) ? [w.x2, w.y2] : [w.x1, w.y1]; const j = adj.get(key(at)).find((q) => !brugt.has(q)); if (j == null) break; i = j; }
@@ -88,8 +88,8 @@ function gavlkanter(P) {
  * Taget på et hus med skrå vægge. base = højden ved tagkanten, OH = udhæng fra væggens midterlinje.
  * → { flader: [{ kant, pts: [[x, y, z]] }], gavle: Set(kanter), kant: omridset med udhæng, z(x, y) } eller null.
  */
-export function friTag(m, base, OH) {
-  const L = friLoop(m); if (!L) return null; const type = m.roof?.type || "flat", K = udhaeng(L.pts, OH); if (polyAreal(K) <= 0 || enkelFejl(K)) return null; const tan = Math.tan(((m.roof?.pitch ?? 30) * Math.PI) / 180), n = K.length, U = K.map((p, i) => enhed(p, K[(i + 1) % n])), N = U.map(venstre); let flader, gavle = new Set(), zAf;
+export function friTag(m, base, OH, tving = false) {
+  const L = friLoop(m, tving); if (!L) return null; const type = m.roof?.type || "flat", K = udhaeng(L.pts, OH); if (polyAreal(K) <= 0 || enkelFejl(K)) return null; const tan = Math.tan(((m.roof?.pitch ?? 30) * Math.PI) / 180), n = K.length, U = K.map((p, i) => enhed(p, K[(i + 1) % n])), N = U.map(venstre); let flader, gavle = new Set(), zAf;
   const fladt = () => { flader = [{ kant: 0, pts: K.map((p) => [r1(p[0]), r1(p[1]), base]) }]; zAf = () => base; };
   if (type === "flat") fladt();
   else if (type === "mono" || type === "shed" || type === "pult") { const X = K.map((p) => p[0]), Y = K.map((p) => p[1]), b = Math.max(...X) - Math.min(...X), d = Math.max(...Y) - Math.min(...Y), q = (m.roof?.ridgeAxis ? m.roof.ridgeAxis === "x" : b >= d) ? 1 : 0, lav = Math.min(...(q ? Y : X)); zAf = (_, p) => base + tan * (p[q] - lav); flader = [{ kant: 0, pts: K.map((p) => [r1(p[0]), r1(p[1]), r1(zAf(null, p))]) }]; }
@@ -104,7 +104,8 @@ export function tagKanter(T) {
   const refl = K.map((p, i) => kryds(enhed(K[(i + n - 1) % n], p), enhed(p, K[(i + 1) % n])) < 0), set = new Set();
   S.forEach((s, i) => { if (set.has(i)) return; const j = S.findIndex((q, z) => z !== i && !set.has(z) && q.fi !== s.fi && ((taet(q.a, s.b) && taet(q.b, s.a)) || (taet(q.a, s.a) && taet(q.b, s.b)))); set.add(i);
     if (j >= 0) { set.add(j); if (glat(s.f, S[j].f)) return; const dz = Math.abs(s.a[2] - s.b[2]) / afst(s.a, s.b), hj = K.findIndex((p) => taet(p, s.a) || taet(p, s.b)); add(hj >= 0 && refl[hj] ? "valley" : dz < 0.02 ? "ridge" : "hip", { a: s.a, b: s.b }); return; }
-    const u = enhed(s.a, s.b), k = K.findIndex((p, z) => { const v = enhed(p, K[(z + 1) % n]); return Math.abs(kryds(v, u)) < 0.01 && Math.abs(kryds(v, minus(s.a, p))) < 12; }), o = k >= 0 ? venstre(enhed(K[k], K[(k + 1) % n])).map((v) => -v) : [0, 0]; add(T.type === "flat" ? "kant" : T.gavle.has(k) || (/mono|shed|pult/.test(T.type) && Math.abs(s.a[2] - s.b[2]) > 5) ? "rake" : "eave", { a: s.a, b: s.b, out: o }); });
+    const u = enhed(s.a, s.b), k = K.findIndex((p, z) => { const v = enhed(p, K[(z + 1) % n]); return Math.abs(kryds(v, u)) < 0.01 && Math.abs(kryds(v, minus(s.a, p))) < 12 && pk(minus([(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2], p), v) > -12 && pk(minus([(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2], K[(z + 1) % n]), v) < 12; }), o = k >= 0 ? venstre(enhed(K[k], K[(k + 1) % n])).map((v) => -v) : [0, 0]; add(T.type === "flat" ? "kant" : T.gavle.has(k) || Math.abs(s.a[2] - s.b[2]) > Math.max(5, afst(s.a, s.b) * 0.02) ? "rake" : "eave",   // en tagfod er altid vandret; to gavle kan stå på samme linje
+      { a: s.a, b: s.b, out: o }); });
   return ud;
 }
 /** Væggen op under taget langs hver kant, i facadens plan: [[x, y, z] × 3–5]. Kun hvor taget er højere end væggen. */

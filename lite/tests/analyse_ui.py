@@ -61,7 +61,7 @@ async def run(browser, name, w, h, touch):
     TAL = "import('./core.js').then(m => (m.state.settings.cadModel.varianter || []).length)"
     async def fane(k):
         await page.locator(f".an-faner [data-fane='{k}']").click(); await page.wait_for_function("!document.querySelector('.an-krop')?.textContent.startsWith('Regner')", timeout=30000); await page.wait_for_timeout(150)
-        r = await page.evaluate("""() => { const a = document.querySelector('.an'), w = a.getBoundingClientRect().right, sm = [...a.querySelectorAll('button,select,input,summary')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 34).map(b => b.textContent.slice(0, 30)); return { ud: [...a.querySelectorAll('*')].filter(e => !e.closest('svg,.an-faner,.an-tabel') && e.getBoundingClientRect().right > w + 2).length, side: document.documentElement.scrollWidth - innerWidth, sm }; }""")
+        r = await page.evaluate("""() => { const a = document.querySelector('.an'), w = a.getBoundingClientRect().right, sm = [...a.querySelectorAll('button,select,input:not([type=checkbox]),label:has([type=checkbox]),summary')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 34).map(b => b.textContent.slice(0, 30)); return { ud: [...a.querySelectorAll('*')].filter(e => !e.closest('svg,.an-faner,.an-tabel') && e.getBoundingClientRect().right > w + 2).length, side: document.documentElement.scrollWidth - innerWidth, sm }; }""")
         assert not r["ud"] and r["side"] <= 1 and not r["sm"], (name, k, r); await shot("an-" + k)
     await skriv("Er der nok dagslys i huset?"); await page.wait_for_selector(".an-plan svg", timeout=30000)
     assert await page.locator(".an-faner [data-fane='lys']").get_attribute("aria-selected") == "true", name
@@ -84,6 +84,11 @@ async def run(browser, name, w, h, touch):
     await fane("var"); await page.fill(".an-gem input", "Første bud"); await page.locator(".an-gem button").click(); await page.wait_for_selector("[data-skift]", timeout=30000); assert await page.evaluate(TAL) == 1, name
     await skriv("taghældning 40°"); await page.wait_for_function("import('./core.js').then(m => m.state.settings.cadModel.roof.pitch === 40)", timeout=20000); assert await page.evaluate(TAL) == 1, name
     await page.evaluate("document.querySelector(\".cad-tabs [data-pane='analyse']\").click()"); await page.wait_for_selector("[data-skift]", timeout=30000); await shot("an-sammenlign"); await page.locator("[data-skift]").click(); await page.wait_for_function("import('./core.js').then(m => m.state.settings.cadModel.roof.pitch !== 40 && m.state.settings.cadModel.varianter.length === 1)", timeout=20000)
+    # 6) find den bedste løsning: spørg med ord, søg, gem én som variant, og brug den første
+    await skriv("find den bedste løsning"); await page.wait_for_selector("[data-find]", timeout=30000); await page.locator("[data-find]").click(); await page.wait_for_selector(".fb-loes", timeout=120000); await page.wait_for_timeout(200)
+    assert await page.locator("[data-fbbrug]").count() >= 1, name; assert await page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 1, name; await page.locator(".fb-svg").scroll_into_view_if_needed(); await shot("an-bedste"); await page.locator("[data-fbgem]").first.scroll_into_view_if_needed(); await shot("an-bedste2")
+    await page.locator("[data-fbgem]").first.click(); await page.wait_for_function(f"{TAL}.then(n => n === 2)", timeout=30000); await page.wait_for_selector("[data-fbbrug]", timeout=30000)
+    B = "import('./core.js').then(m => JSON.stringify([m.state.settings.cadModel.build, m.state.settings.cadModel.walls]))"; b0 = await page.evaluate(B); await page.locator("[data-fbbrug]").first.click(); await page.wait_for_function(f"b => {B}.then(x => x !== b)", arg=b0, timeout=30000); assert await page.evaluate(TAL) == 2, name
     assert not errors, (name, errors[:5]); print("OK", name, flush=True); await ctx.close()
 
 

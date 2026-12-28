@@ -1,6 +1,7 @@
 // "Din dag" på skærmen: reaktoren øverst på forsiden og siden #dag. Al logik ligger i day.js.
 import { save, state, stripActions, toast } from "./core.js";
 import { api, approvals, isConnected } from "./account.js";
+import { brief, dayItems, loadBrief, wantMail } from "./mail-brief.js";
 import { buildDay, daySpeech, gauges, gaugesHtml, hideTill, homeBodyHtml, talkHtml, moveTask, pageBodyHtml, planPrompt, rate, ringHtml, toneOf } from "./day.js";
 import { haptic } from "./native.js";
 import { mountOrb } from "./orb.js";
@@ -8,7 +9,7 @@ import * as Pulse from "./pulse.js";
 import { freshStyles } from "./update.js";
 import { snack } from "./widget-ui.js";
 
-const S = { events: null, mails: null, approvals: null, at: 0, busy: null };
+const S = { events: null, mails: null, mailItems: null, approvals: null, raad: null, at: 0, busy: null };
 /** Stemmen og chatten, sat af app.js: tap() starter eller fortsætter samtalen, live() er dens tilstand, send(tekst, { onToken }) spørger Jarvis. */
 export const Talk = { tap: null, live: null, stop: null, send: null };
 let typed = null;   // det seneste skrevne spørgsmål og svaret på det – overlever, at forsiden tegnes om
@@ -37,17 +38,29 @@ export async function askHere(text, { go } = {}) {
   mine.busy = false; show(svar); mine.pending = stripActions(svar || "").trim().length < String(svar || "").trim().length - 20; if (!mine.jarvis) mine.jarvis = "Jeg fik ikke noget svar. Prøv igen, eller åbn chatten."; paintCockpit();
 }
 const mem = () => (state.settings.dag ||= {});
-export const today = () => buildDay(state, new Date(), { events: S.events || [], mails: S.mails || [], approvals: S.approvals || [] });
+export const today = () => buildDay(state, new Date(), { events: S.events || [], mails: S.mails || [], approvals: S.approvals || [], ejendom: ejd(), raad: S.raad || [], ...(S.mailItems ? { mailItems: S.mailItems } : {}) });
+/** Ejendommene regnes først, når der er nogen, og højst hvert minut (eller når de er ændret). */
+const EJD = { navn: "", at: 0, L: [], mod: null };
+function ejd() {
+  const n = (state.estates || []).length + (state.byggesager || []).length + (state.boligcases || []).length; if (!n) return [];
+  if (!EJD.mod) { EJD.mod = "henter"; Promise.all([import("./ejd-plan.js"), import("./ejd.js"), import("./ejd-ui.js")]).then(([P, J, U]) => { EJD.mod = { P, J, U }; document.dispatchEvent(new CustomEvent("jarvis-dag-ny")); }).catch((e) => console.warn("ejendomme i dagen:", e)); return []; }
+  if (EJD.mod === "henter") return []; const stand = [state.estates, state.byggesager, state.boligcases].map((L) => `${(L || []).length}:${Math.max(0, ...(L || []).map((x) => x.updatedAt || x.updated || 0))}`).join("|") + (state.tasks || []).length;
+  if (stand !== EJD.navn || Date.now() - EJD.at > 6e4) { try { EJD.L = EJD.mod.P.tilDagen(EJD.mod.J.samlede(state), EJD.mod.U.ctxFor, state.tasks || []); } catch (e) { console.warn("ejendomme i dagen:", e); EJD.L = []; } EJD.navn = stand; EJD.at = Date.now(); }
+  return EJD.L;
+}
 
 /** Kalender, mail og agenternes spørgsmål. Hentes højst hvert 3. minut; en kilde, der fejler, siges som "ikke med". */
 export function loadDay(force = false) {
-  if (!isConnected()) { S.events = S.mails = S.approvals = null; return Promise.resolve(false); }
+  if (!isConnected()) { S.events = S.mails = S.mailItems = S.approvals = S.raad = null; return Promise.resolve(false); }
   if (S.busy) return S.busy;
   if (!force && Date.now() - S.at < 180e3) return Promise.resolve(false);
   const ask = (k, p) => p.then((v) => { S[k] = v; }, () => { S[k] = null; });
   return (S.busy = Promise.all([
     ask("events", api("/api/hub/agenda?days=4", { timeoutMs: 15000 }).then((r) => { if (!(r?.calendars || []).some((c) => !c.error) && !(r?.events || []).length) throw 0; return r.events || []; })),
-    ask("mails", api("/api/hub/inbox", { timeoutMs: 15000 }).then((r) => { if (!(r?.accounts || []).some((a) => !a.error)) throw 0; return r.messages || []; })),
+    // Samme gennemgang som dashboardets mail-kort (mail-brief.js) – så tallene altid er ens
+    loadBrief({ force }).then((b) => { if (!b || !(b.accounts || []).some((a) => !a.error)) throw 0; S.mails = b.items || []; S.mailItems = dayItems(b); S.unread = b.unread; }, () => { throw 0; })
+      .catch(() => { S.mails = S.mailItems = null; }),
+    ask("raad", api("/api/personal/overview", { timeoutMs: 15000 }).then((r) => r?.recommendations || [])),
     ask("approvals", approvals.list().then((r) => (Array.isArray(r) ? r : r?.approvals || r?.items || []).filter((x) => !x.status || x.status === "pending"))),
   ]).then(() => { S.at = Date.now(); return true; }).finally(() => { S.busy = null; }));
 }
@@ -88,8 +101,16 @@ function view(root, { go, body }) {
     if (!x) return draw();
     if (k === "more") { const m = text.querySelector(".rx-more"); m.hidden = !m.hidden; return b.setAttribute("aria-expanded", String(!m.hidden)); }
     if (k === "tasks") return go("tasks");
-    if (k === "act") return x.act.ask ? ask(x.act.ask) : go(x.act.go);
+    if (k === "act" && x.act.ejd && EJD.mod?.U) { const q = x.act.ejd, p = EJD.mod.J.samlede(state).find((i) => i.key === q.key); if (p) return void EJD.mod.U.gaaTil({ side: q.side, id: q.maal, fane: q.fane }, p); }
+    if (k === "act") { if (x.act.mail) wantMail(x.act.mail, { act: x.act.do, draft: brief()?.items?.find((i) => i.uid === x.act.mail)?.draft || "" }); return x.act.ask ? ask(x.act.ask) : go(x.act.go); }
     if (k === "alt") return x.alt.ask ? ask(x.alt.ask) : go(x.alt.go);
+    if (k === "approve" || k === "deny") {   // svar agenten her: tingen forsvinder straks, og kommer tilbage, hvis serveren ikke fik svaret
+      const id = k === "approve" ? x.act.approve : x.deny, før = S.approvals;
+      S.approvals = (S.approvals || []).filter((a) => a.id !== id); haptic(); cur = null; draw("from-r"); paintCockpit();
+      return (k === "approve" ? approvals.approve(id) : approvals.reject(id)).then(
+        (r) => toast(k === "deny" ? "Afvist" : r?.ok === false ? `Godkendt, men det fejlede: ${r.error || ""}` : "Godkendt og udført"),
+        (e) => { S.approvals = før; if (root.isConnected) { draw("from-l"); paintCockpit(); } toast(`Svaret nåede ikke frem: ${e?.message || "prøv igen"}`); });
+    }
     if (k === "assign") {   // Jarvis' forslag: sæt den ledige medarbejder på vagten. Ændrer kun vagtplanen, og kan fortrydes.
       const j = (state.business?.jobs || []).find((i) => i.id === x.act.assign.job); if (!j || j.medarbejder) return draw();
       j.medarbejder = x.act.assign.emp; save("business"); haptic(); draw("from-r");
@@ -113,7 +134,7 @@ function view(root, { go, body }) {
   text.addEventListener("touchstart", (e) => { x0 = e.target.closest(".rx-focus") ? e.touches[0].clientX : null; y0 = e.touches[0].clientY; }, { passive: true });
   text.addEventListener("touchend", (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null; if (Math.abs(dx) > 48 && Math.abs(dx) > 1.6 * Math.abs(dy)) step(dx < 0 ? 1 : -1); }, { passive: true });
   const busy = () => text.querySelector(".rx-more:not([hidden])");
-  draw();
+  draw(); document.addEventListener("jarvis-dag-ny", () => { if (root.isConnected) draw(); }, { once: true });
   return { draw, busy };
 }
 

@@ -87,6 +87,7 @@ Status: ✅ opgraderet og testet · ➖ gennemgået, kun visning/tekst, intet at
 | Agent-HQ | `lite/company-ui.js` | Betroede kontakter uden kontrol | Hver linje skal være mail eller telefon | – | ✅ | – |
 | Leads | `lite/leads.js` | Sendte, hvis der var en mail | Ugyldig mail stoppes med forklaring | ✅ (via `mail.send`) | ✅ | `leads.test.js` |
 | Jobsøgning | `lite/ansog-run.js`, `ansog-ui.js`, `ansog.js` | Kun hovedkonto talte som "mail klar"; sendte uden servertilladelse; "Send nu" uden bekræftelse | Alle konti; `standing:jobs` håndhævet af serveren; "Send nu" i skriveren; fundne adresser kontrolleres | ✅ | ✅ | `ansog.test.js`, `job_ui.py` |
+| Jobagenten på serveren | `backend/app/services/jobagent.py`, `routes/jobagent.py` | Ny afsendelsesvej (27/12) | Går gennem `email_service.deliver`; `standing:jobs` med dagsloft, eller `user` ved Send nu; svar til virksomheder kun som kladde; hver ansøgning reserveres før afsendelse | ✅ | ✅ | `test_jobagent.py`, `test_jobagent_api.py`, `test_email_service.py` |
 | Kort-søgning | `lite/osm.js` | Egen regex | Fælles kontrol | – | ✅ | eksisterende |
 | Login/konto | `lite/login-gate.js`, `account-ui.js` | `type=email` | Global kontrol (kun kontrol, ingen forslag) | – | ✅ | `email_ui.py` (login-felt), `users_ui.py` |
 | Brugere (ejer) | `lite/admin-users.js` | `type=email`, `mailto:`-velkomst | Global kontrol | – | ✅ | `users_ui.py` |

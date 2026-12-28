@@ -1,5 +1,6 @@
 // Bordet på skærmen: paneler, der kommer frem, når René siger det, kan trækkes rundt og sættes ind i hinanden.
 // Lytter med (live-voice), så mikrofonen er åben hele tiden. Al logik uden skærm ligger i bord.js.
+import { ic } from "./icons.js";
 import { INSTEAD, protest, useLearned, wish } from "./say.js";
 import { alike, learn } from "./laert.js";
 import { aiReady, esc, generate, save, state } from "./core.js";
@@ -58,9 +59,9 @@ export function renderBord(view, d = {}) {
       <div class="bd-empty"><i class="bd-core"></i><h2>Hvad skal jeg trække frem?</h2><div class="bd-tips">${["Tegn en raket", "Lav en graf med januar 10, februar 20 og marts 35", "Tegn et hus på 120 kvadratmeter med tre værelser", "Tegn en reol på 80 gange 30 gange 200 cm", "Lav en 3D-model af en dinosaur", "Saml det hele i en pdf"].map((x) => `<button type="button" data-tip="${esc(x)}">“${esc(x)}”</button>`).join("")}</div></div></div>
     <div class="bd-dock">
       <p class="bd-say" id="bdSay" role="status" aria-live="polite"></p><button type="button" class="bd-heard" id="bdHeard" hidden></button><div class="bd-next" id="bdNext"></div>
-      <button type="button" class="sk-mic" id="bdMic" aria-label="Tal til Jarvis">🎤 <span>Tal</span></button>
+      <button type="button" class="sk-mic" id="bdMic" aria-label="Tal til Jarvis">${ic("mic", 18)} <span>Tal</span></button>
       <form id="bdForm"><input id="bdInput" autocomplete="off" aria-label="Sig eller skriv" placeholder="Sig: lav en graf … · sæt den ind i pdf'en"></form>
-      <button type="button" data-bd="undo" title="Fortryd" aria-label="Fortryd">↶</button><button type="button" data-bd="tidy" title="Stil pænt op" aria-label="Stil pænt op">▦</button>
+      <button type="button" data-bd="undo" title="Fortryd" aria-label="Fortryd">${ic("undo", 19)}</button><button type="button" data-bd="tidy" title="Stil pænt op" aria-label="Stil pænt op">${ic("grid", 19)}</button>
       <button type="button" data-bd="stop" class="bd-stop" title="Stop med at lytte" aria-label="Stop med at lytte" hidden>✕</button>
     </div></section>`;
   root = view.querySelector(".bord");

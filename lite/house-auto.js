@@ -21,6 +21,8 @@ export async function fetchHeights(d, api) {
   try { d._dhm = await api(`/api/property/hoejder?x=${c[0].toFixed(1)}&y=${c[1].toFixed(1)}&r=32`, { timeoutMs: 25000 }); } catch (e) { d.dhmFejl = String(e.message || e).slice(0, 160); }
   return d._dhm || null;
 }
+/** Højderne 60 m ud til alle sider, til nabohusene. Grovere end målingen af husets eget tag. */
+export const naboHoejder = (d, api) => (d?.adresse?.x ? api(`/api/property/hoejder?x=${d.adresse.x.toFixed(1)}&y=${d.adresse.y.toFixed(1)}&r=60`, { timeoutMs: 12000 }) : null);
 /** Tagmåling: først luftfotoet (farver, bygningernes udseende), så højdemodellen, som vinder for tagform, rygning, hældning og murhøjde. */
 export async function measureAll(d, houseFn) {
   try { await measureDossier(d, houseFn); } catch (e) { console.warn("tagmåling (foto):", e); }

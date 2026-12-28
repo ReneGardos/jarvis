@@ -447,11 +447,11 @@ export function mesh3d(m) {
   if (m.slab !== false) {
     // gulvpladen følger husets form: én plade pr. del (L-, T- og U-huse får ikke et gulv i det tomme hjørne)
     if (plan?.fri) for (const [i, j, k] of trekanter(plan.poly)) { const c = addV(...plan.poly[k], 0); quad(addV(...plan.poly[i], 0), addV(...plan.poly[j], 0), c, c, "slab"); }
-    else for (const r of plan ? plan.parts : (m.annex && slabRects(m)) || [{ x0: b.minX, y0: b.minY, x1: b.maxX, y1: b.maxY }]) quad(addV(r.x0, r.y0, 0), addV(r.x1, r.y0, 0), addV(r.x1, r.y1, 0), addV(r.x0, r.y1, 0), "slab");
+    else for (const r of plan ? plan.parts : slabRects(m) || [{ x0: b.minX, y0: b.minY, x1: b.maxX, y1: b.maxY }]) quad(addV(r.x0, r.y0, 0), addV(r.x1, r.y0, 0), addV(r.x1, r.y1, 0), addV(r.x0, r.y1, 0), "slab");
   }
   const dele = roofModels(m);
-  if (!m.roof?.ingen) for (const d of dele) { const pl = dele.length > 1 ? roofPlan(d) : plan; if (pl) buildRoof(d, pl, addV, quad, lines.roof, marks); else addRoof(d, bounds(d), addV, quad); }
-  return { vertices: V, faces: F, groups, bounds: b, lines, marks, roofParts: plan?.parts.length || 1, roofPlanned: !!plan };
+  if (!m.roof?.ingen) for (const d of dele) { const pl = d === m ? plan : roofPlan(d); if (pl) buildRoof(d, pl, addV, quad, lines.roof, marks); else addRoof(d, bounds(d), addV, quad); }
+  return { vertices: V, faces: F, groups, bounds: b, lines, marks, roofParts: plan?.parts.length || 1, roofPlanned: !!plan, roofFri: !!plan?.fri };
 }
 
 function addRoof(m, b, addV, quad) {

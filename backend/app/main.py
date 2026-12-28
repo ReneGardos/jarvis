@@ -10,8 +10,8 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from app.services.devices import Blocked
-from app.api.routes import admin, ansog, hooks, apps, infra, auth, bolig, business, chat, cloudpc, company, connect, cron, devices, documents, github, intel, jobs, leadcheck, legal, mail, marketing, markets, memory, n8n, phone, planning, push, selfdev, sync, system, hub, network, turns, bench
-from app.api.routes import engineering, feedback, remote, sharing, siteforms, tv, weblinks
+from app.api.routes import admin, ansog, jobagent, hooks, apps, infra, auth, bolig, business, chat, cloudpc, company, connect, cron, devices, documents, github, intel, jobs, leadcheck, legal, mail, marketing, markets, memory, n8n, phone, planning, push, selfdev, sync, system, hub, network, turns, bench
+from app.api.routes import contacts, engineering, feedback, personal, remote, sharing, siteforms, sundhed, tv, weblinks
 from app.core.config import get_settings
 from app.db.session import SessionLocal
 
@@ -119,13 +119,17 @@ async def health():
     return status
 
 
-for r in (auth, admin, apps, selfdev, github, chat, memory, planning, documents, jobs, company, cron, sync, push, devices, mail, system, bolig, n8n, business, markets, cloudpc, legal, connect, hub, ansog, intel, leadcheck, phone, turns, bench, network):
+for r in (auth, admin, apps, selfdev, github, chat, memory, planning, documents, jobs, company, cron, sync, push, devices, mail, system, bolig, n8n, business, markets, cloudpc, legal, connect, hub, ansog, jobagent, intel, leadcheck, phone, turns, bench, network):
     app.include_router(r.router)
 app.include_router(remote.router)
 app.include_router(tv.router)
 app.include_router(engineering.router)
+app.include_router(sundhed.router)
+app.include_router(sundhed.public_router)
 app.include_router(sharing.router)
 app.include_router(sharing.files)
+app.include_router(contacts.router)
+app.include_router(personal.router)
 app.include_router(network.bridge_router)
 app.include_router(network.public_router)
 app.include_router(connect.public_router)

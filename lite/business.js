@@ -169,7 +169,7 @@ function dash(body) {
           <button class="btn sub sm" type="button" data-sub="customers">＋ Tilføj første kunde</button> <button class="btn sub sm" type="button" data-sub="invoices">＋ Lav en faktura</button>${(f.moduler || []).includes("quotes") ? ` <button class="btn sub sm" type="button" data-sub="quotes">＋ Giv et tilbud</button>` : ""}</div>`}
         ${hasCost && res ? `<h3>Resultat</h3>${blockBody(res)}` : ""}</div>
       <div class="card"><h3 style="margin-top:0">Kræver handling</h3>
-        ${sigs.length ? `<ul class="firm-todo">${sigs.slice(0, 6).map((x, i) => `<li class="sev-${x.severity}"><div><b>${esc(x.title)}</b>${x.detail ? `<small>${esc(x.detail)}</small>` : ""}</div><button class="btn ghost sm" data-fix="${i}" type="button">Klar det</button></li>`).join("")}</ul>` : `<p class="muted">Alt er på plads. 👌</p>`}
+        ${sigs.length ? `<ul class="firm-todo">${sigs.slice(0, 6).map((x, i) => `<li class="sev-${x.severity}"><div><b>${esc(x.title)}</b>${x.detail ? `<small>${esc(x.detail)}</small>` : ""}</div><button class="btn ghost sm" data-fix="${i}" type="button">Klar det</button></li>`).join("")}</ul>` : `<p class="muted">Alt er på plads.</p>`}
         <h3>Største kunder</h3>
         ${s.top.length ? `<ol class="firm-top">${s.top.map((t) => `<li><span>${esc(t.navn)}</span><b>${money(t.beloeb)}</b></li>`).join("")}</ol>` : `<p class="muted">Ingen fakturaer endnu.</p>`}</div>
     </div>

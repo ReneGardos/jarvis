@@ -7,7 +7,7 @@
 // Rettes den samme ting to steder på én gang, går intet tabt: den ene udgave gemmes som en kopi.
 import { SLAGS, aabenNu, egne, iVaerktoej, noegle } from "./projekt.js";
 import { cleanDesign } from "./grafik.js";
-import { hash } from "./sync.js";
+import { hash, markConvDeleted } from "./sync.js";
 import { normalizeDoc } from "./docs.js";
 
 const P = "/api/shared-projects", F = "/api/project-files";
@@ -41,10 +41,12 @@ export function ind(k, id, d) {
   if (k === "info") { const L = (v) => (Array.isArray(v) ? v : []), mp = L(d.mapper).filter((m) => OKID.test(m?.id) && m.navn).slice(0, 100).map((m) => ({ id: m.id, navn: sikker(tekst(m.navn, 60)), ...(OKID.test(m.over || "") ? { over: m.over } : {}) }));
     return { ...vaelg(rens(d), ["type", "color"]), name: tekst(d.name, 60), instructions: tekst(d.instructions, 20000), mapper: mp,
       plads: Object.fromEntries(Object.entries(d.plads && typeof d.plads === "object" ? d.plads : {}).filter(([a, b]) => a.length <= 120 && a !== "__proto__" && OKID.test(b)).slice(0, 3000).map(([a, b]) => [sikker(a), b])),
+      ...(d.raekke && typeof d.raekke === "object" && Object.keys(d.raekke).length ? { raekke: Object.fromEntries(Object.entries(d.raekke).filter(([a, b]) => a.length <= 120 && a !== "__proto__" && Number.isInteger(b)).slice(0, 3000).map(([a, b]) => [sikker(a), b])) } : {}),
+      ...(L(d.kommentarer).length ? { kommentarer: L(d.kommentarer).filter((q) => OKID.test(q?.id) && typeof q.key === "string" && q.tekst).slice(-400).map((q) => ({ id: q.id, key: sikker(tekst(q.key, 120)), tekst: tekst(q.tekst, 1000), af: Number.isInteger(q.af) ? q.af : 0, t: Number.isFinite(q.t) ? q.t : 0 })) } : {}),
       budget: L(d.budget).filter((b) => OKID.test(b?.id) && b.tekst).slice(0, 500).map((b) => ({ id: b.id, tekst: sikker(tekst(b.tekst, 120)), beloeb: Number.isFinite(+b.beloeb) ? +b.beloeb : 0, betalt: b.betalt === true })) }; }
-  if (k === "opgave") return { ...rens(vaelg(d, ["due", "priority", "createdAt"])), title: tekst(d.title, 200), done: d.done === true };
+  if (k === "opgave") return { ...rens(vaelg(d, ["due", "priority", "createdAt"])), title: tekst(d.title, 200), done: d.done === true, ...(Number.isInteger(d.til) && d.til > 0 ? { til: d.til } : {}) };
   if (k === "fil") return { ...rens(vaelg(d, ["fil", "size", "createdAt"])), title: tekst(d.title, 200), text: tekst(d.text, 40000), source: tekst(d.source || d.title, 200) };
-  if (k === "samtale") return { title: tekst(d.title, 120), messages: (Array.isArray(d.messages) ? d.messages : []).filter((m) => typeof m?.content === "string" && m.content.trim() && ["user", "assistant"].includes(m.role)).slice(-400).map((m) => ({ role: m.role, content: tekst(m.content, 60000), ts: +m.ts || 0 })) };
+  if (k === "samtale") return { title: tekst(d.title, 120), messages: (Array.isArray(d.messages) ? d.messages : []).filter((m) => typeof m?.content === "string" && m.content.trim() && ["user", "assistant"].includes(m.role)).slice(-400).map((m) => ({ role: m.role, content: tekst(m.after && !m.afterPriv ? `${m.content}\n\n${m.after}` : m.content, 60000), ts: +m.ts || 0, ...(m.role === "user" && Number.isInteger(m.af) ? { af: m.af } : {}) })) };
   if (k === "hjemmeside") { const { files, published, checkpoints, redo, ...r } = d; return { ...rens(r), id, files: filer(files), ...(published ? { published: filer(published) } : {}) }; }
   if (k === "dokument") return JSON.parse(JSON.stringify({ ...normalizeDoc({ ...d, id }, { now: +d.updatedAt || Date.now() }), id }));   // smider ukendt og HTML væk, men holder teksten ordret
   if (k === "design") return JSON.parse(JSON.stringify({ ...cleanDesign({ ...d, id }, +d.updatedAt || Date.now()), id }));
@@ -69,10 +71,34 @@ function skriv(s, f, k, id, data, roert) {
 /** Begge har skrevet i "Det skal Jarvis vide": behold mine linjer, og læg de andres nye linjer til. */
 export function flet(min = "", deres = "") { const har = new Set(min.split("\n").map((l) => l.trim())); return [min, ...deres.split("\n").filter((l) => l.trim() && !har.has(l.trim()))].filter(Boolean).join("\n"); }
 
+// ---------------- Fælles samtaler ----------------
+const mk = (m) => `${m.ts || 0}|${m.role}`, delbar = (m) => ["user", "assistant"].includes(m.role) && typeof m.content === "string" && !!m.content.trim();
+/** En besked fra en anden. fremmed: dens handlinger må aldrig udføres eller tilbydes her – de er skrevet på en andens konto. */
+export const fremmed = (m) => ({ role: m.role, content: m.content, ts: m.ts, ...(m.af ? { af: m.af } : {}), done: true, fremmed: true });
+/** Trevejs-fletning af beskeder. basis = det, serveren havde sidst. Egne beskeder beholder deres billeder, filer og kilder. Ren funktion. */
+export function fletSamtale(min = [], deres = [], basis = []) {
+  const R = new Map(deres.map((m) => [mk(m), m])), B = new Map(basis.map((m) => [mk(m), m])), L = new Set(min.map(mk)), fra = deres[0]?.ts || 0; let sidst = 0;
+  const ud = min.filter((m) => !(delbar(m) && B.has(mk(m)) && !R.has(mk(m)) && (m.ts || 0) >= fra)).map((m) => { const r = delbar(m) && R.get(mk(m)), b = B.get(mk(m)); if (r && b && r.content !== b.content && b.content === tekst(m.content, 60000)) m.content = r.content; sidst = m.ts || sidst; return [sidst, m]; });
+  for (const m of deres) if (!L.has(mk(m)) && !B.has(mk(m))) ud.push([m.ts, fremmed(m)]);
+  return ud.sort((a, b) => a[0] - b[0]).map(([, m]) => m);
+}
+const skrevet = (v) => (v.messages || []).some((m) => m.role === "user" && !m.fremmed);
+/** En fælles samtale er ikke delt længere: har man selv skrevet i den, beholder man sin kopi. Ellers forsvinder den. */
+function slipSamtale(s, v) { delete v.faelles; if (skrevet(v)) { v.folder = null; v.updatedAt = Date.now(); } else { s.conversations = s.conversations.filter((x) => x !== v); markConvDeleted(v.id); } }
+
 /** Én række fra serveren. Ren bortset fra state; roert samler de lagre, der skal gemmes. */
 export function modtag(s, f, row, { side = "", nyId, roert = new Set(), nyt = [] } = {}) {
   const c = boks(s, f), k = row.kind, id = String(row.id), key = noegle(k, id), gl = c.items[key];
   if (gl && row.rev <= gl.rev || (c.grav[key] || 0) >= row.rev) return;
+  if (k === "samtale") {
+    const v = (s.conversations || []).find((x) => String(x.id) === id && x.folder === f.id && !x.privat && (x.faelles || row.created_by === c.me));
+    roert.add("delte"); delete c.koe[key];
+    if (row.deleted) { delete c.items[key]; delete c.her[key]; c.grav[key] = row.rev; if (v?.faelles) { slipSamtale(s, v); roert.add("conversations"); } return; }
+    const d = ind(k, id, row.data); if (!d) return;
+    c.items[key] = { kind: k, id, title: tekst(row.title, 200), data: d, rev: row.rev, by: row.updated_by, af: row.created_by, at: row.at }; nyt.push(row);
+    if (v) { v.messages = fletSamtale(v.messages, d.messages, gl?.data?.messages); if (d.title && (!gl || gl.data.title === v.title)) v.title = d.title; v.updatedAt = Date.now(); roert.add("conversations"); }
+    return;
+  }
   const T = taget(s, f, k, id), rettet = !!T && (gl && c.her[key] ? aftryk(ud(k, T)) !== aftryk(gl.data) : (SLAGS[k]?.tid(T) || 0) > (Date.parse(row.at) || 0));
   if (row.deleted) {
     delete c.items[key]; delete c.koe[key]; delete c.her[key]; delete c.vent[key]; c.grav[key] = row.rev; roert.add("delte");
@@ -95,7 +121,7 @@ export function modtag(s, f, row, { side = "", nyId, roert = new Set(), nyt = []
   gemRk(); c.her[key] = 1; nyt.push(row);
   if (k === "info") {            // mine rettelser bliver, og de andres nye mapper, placeringer og budgetlinjer lægges til
     const saml = (min = [], deres = []) => [...min, ...deres.filter((x) => !min.some((y) => y.id === x.id))];
-    Object.assign(f, { instructions: flet(f.instructions, data.instructions), mapper: saml(f.mapper, data.mapper), budget: saml(f.budget, data.budget), plads: { ...data.plads, ...(f.plads || {}) } }); roert.add("folders"); return; }
+    Object.assign(f, { instructions: flet(f.instructions, data.instructions), mapper: saml(f.mapper, data.mapper), budget: saml(f.budget, data.budget), ...(data.kommentarer || f.kommentarer ? { kommentarer: saml(f.kommentarer, data.kommentarer) } : {}), plads: { ...data.plads, ...(f.plads || {}) }, ...(data.raekke || f.raekke ? { raekke: { ...data.raekke, ...(f.raekke || {}) } } : {}) }); roert.add("folders"); return; }
   if (SLAGS[k].laes) return;                                                             // tilbud og fakturaer rettes kun i firmaet
   if (SLAGS[k].mappe) return;                                                            // en opgave eller fil: min udgave sendes bagefter
   const S = SLAGS[k], kopi = S.omdoeb({ ...structuredClone(T), id: nyId() }, `${S.titel(T)} (min udgave)`);
@@ -107,7 +133,7 @@ export function modtag(s, f, row, { side = "", nyId, roert = new Set(), nyt = []
 }
 
 /** Det, der er lavet eller rettet her, og som serveren ikke har endnu. */
-export function aendret(s, f, slettet) {
+export function aendret(s, f, slettet, optaget) {
   const c = boks(s, f); if (c.role === "viewer") return [];
   const out = new Map(), base = (key) => c.items[key]?.rev ?? c.grav[key] ?? 0;
   const med = (k, id, x, titel) => {
@@ -121,8 +147,8 @@ export function aendret(s, f, slettet) {
   // Samtaler i projektet deles, som de er lige nu, og følger med, når der skrives videre. "Kun mig" (privat) holder en samtale ude.
   const mine = new Map((s.conversations || []).map((v) => [String(v.id), v]));
   for (const v of mine.values()) if (v.folder === f.id && !v.temp && !v.privat && v.messages?.length) {
-    const key = noegle("samtale", v.id), r = c.items[key]; if (r && r.af !== c.me) continue;
-    const data = ud("samtale", v), h = aftryk(data); if (!data.messages.length || (r && aftryk(r.data) === h) || c.fejl[key]?.h === h) continue;
+    const key = noegle("samtale", v.id), r = c.items[key]; if (v.faelles ? !r : r && r.af !== c.me) continue; if (optaget?.(v.id)) continue;      // Jarvis er midt i et svar
+    const data = ud("samtale", v); for (const m of data.messages) if (m.role === "user" && !m.af) m.af = c.me; const h = aftryk(data); if (!data.messages.length || (r && aftryk(r.data) === h) || c.fejl[key]?.h === h) continue;
     out.set(key, { kind: "samtale", id: String(v.id), title: tekst(v.title || "Samtale", 200), data, base: base(key), h });
   }
   for (const r of Object.values(c.items)) { const v = r.kind === "samtale" && r.af === c.me ? mine.get(r.id) : null; if (v ? v.folder !== f.id || v.privat : r.kind === "samtale" && r.af === c.me && slettet?.(r.id)) out.set(noegle("samtale", r.id), { kind: "samtale", id: r.id, title: r.title, base: r.rev, deleted: true }); }
@@ -134,7 +160,7 @@ const STOR = 1.8e6;
 export function pakker(L, max = 2.8e6) { const ud = []; let n = Infinity; for (const x of L) { const z = JSON.stringify(x.send || x.data || "").length * 1.1 + 300; if (n + z > max || ud.at(-1)?.length >= 100) { ud.push([]); n = 0; } ud.at(-1).push(x); n += z; } return ud; }
 
 /** Hent og send for ét projekt. → { nyt: rækker fra andre, roert: lagre, der skal gemmes } */
-export async function synkProjekt(s, f, { api, side = "", nyId, foerFil = async () => {}, foerTing = async () => {}, slettet }) {
+export async function synkProjekt(s, f, { api, side = "", nyId, foerFil = async () => {}, foerTing = async () => {}, slettet, optaget }) {
   const roert = new Set(), nyt = [], c = boks(s, f), sti = `${P}/${f.delt.id}/items`, valg = { side, nyId, roert, nyt };
   for (const [key, row] of Object.entries(c.vent)) { const [k] = key.split(":"); if (!aaben(s, k, String(row.id), side) || aftryk(ud(k, iVaerktoej(s, k, String(row.id)))) !== aftryk(c.items[key]?.data)) modtag(s, f, row, { ...valg, side: "" }); }
   for (let runde = 0; runde < 4; runde++) {
@@ -146,7 +172,7 @@ export async function synkProjekt(s, f, { api, side = "", nyId, foerFil = async 
       if (r.items.length) roert.add("delte");
       c.seq = r.seq;
     }
-    let L = aendret(s, f, slettet); if (!L.length) break;
+    let L = aendret(s, f, slettet, optaget); if (!L.length) break;
     for (const x of L) if (x.kind === "fil" && !x.deleted) { await foerFil(f, x.id); const k = iVaerktoej(s, "fil", x.id); if (k) { x.data = ud("fil", k); x.h = aftryk(x.data); } }
     for (const x of L) if (!x.deleted && x.kind === "model3d") { const b = await foerTing(f, x); if (b) x.data = { ...x.data, bilag: b }; }
     // Det, der er for stort til ét kald, sendes som en fil i dele – så kommer alt frem, uanset størrelse (op til serverens grænse pr. fil)
@@ -189,6 +215,8 @@ export function afstem(s, svar) {
 /** Adgangen er væk. Ejeren beholder projektet som sit eget; hos de andre forsvinder projektet og det, de andre har lavet. */
 export function slip(s, f, roert = new Set()) {
   const c = s.delte?.[f.delt.id], ejer = f.delt.role === "owner";
+  for (const v of (s.conversations || []).filter((x) => x.faelles && x.folder === f.id)) { if (ejer) delete v.faelles; else slipSamtale(s, v); roert.add("conversations"); }
+  if (ejer) for (const r of Object.values(c?.items || {})) if (r.kind === "samtale" && r.af !== c.me && r.data?.messages?.length && !s.conversations.some((x) => String(x.id) === r.id)) { s.conversations.push({ id: r.id, title: r.title, folder: f.id, messages: r.data.messages.map(fremmed), createdAt: r.data.messages[0].ts || Date.now() }); roert.add("conversations"); }
   if (!ejer) {
     for (const r of Object.values(c?.items || {})) { const S = SLAGS[r.kind]; if (S && r.af !== c.me && iVaerktoej(s, r.kind, r.id)) { S.saet(s, S.liste(s).filter((x) => x.id !== r.id)); roert.add(S.gem); } }
     for (const [navn, L] of [["conversations", s.conversations], ["knowledge", s.knowledge], ["tasks", s.tasks]]) for (const x of L || []) if (x.folder === f.id) { x.folder = null; x.updatedAt = Date.now(); roert.add(navn); }
@@ -196,7 +224,7 @@ export function slip(s, f, roert = new Set()) {
   } else if (c) for (const r of Object.values(c.items || {})) {       // det, de andre lagde i, bliver hos ejeren
     const S = SLAGS[r.kind]; if (!S || !r.data || iVaerktoej(s, r.kind, r.id)) continue;
     if (S.laes) { s.knowledge = [{ id: r.id, folder: f.id, kind: "file", title: r.title, text: S.tekst(r.data), category: "Projektfil", source: r.title, createdAt: Date.now() }, ...(s.knowledge || [])]; roert.add("knowledge"); continue; }
-    S.saet(s, [S.mappe ? { ...r.data, id: r.id, folder: f.id, ...(r.kind === "fil" ? { kind: "file", category: "Projektfil" } : {}) } : r.data, ...S.liste(s)]); roert.add(S.gem);
+    S.saet(s, [S.mappe ? { ...r.data, id: r.id, folder: f.id, ...(r.kind === "fil" ? { kind: "file", category: "Projektfil" } : {}) } : S.udsnit ? { ...r.data, ref: "" } : r.data, ...S.liste(s)]); roert.add(S.gem);
     if (!S.mappe) f.ting = [...(f.ting || []).filter((t) => t.id !== r.id), { k: r.kind, id: r.id, at: Date.now() }];
   }
   if (s.delte) delete s.delte[f.delt.id]; delete f.delt; roert.add("delte"); roert.add("folders");
@@ -208,14 +236,14 @@ export function iKoe(s, f, kind, id, title, data) { boks(s, f).koe[noegle(kind, 
 
 export const kald = (api) => ({
   liste: () => api(P), opret: (name) => api(P, { method: "POST", body: { name } }), stop: (id) => api(`${P}/${id}`, { method: "DELETE" }),
-  inviter: (id, email, role) => api(`${P}/${id}/members`, { method: "POST", body: { email, role } }),
+  inviter: (id, hvem, role) => api(`${P}/${id}/members`, { method: "POST", body: { ...hvem, role } }),
   rolle: (id, m, role) => api(`${P}/${id}/members/${m}`, { method: "PATCH", body: { role } }), fjern: (id, m) => api(`${P}/${id}/members/${m}`, { method: "DELETE" }),
   ja: (id) => api(`${P}/${id}/accept`, { method: "POST" }), forlad: (id) => api(`${P}/${id}/leave`, { method: "POST" }),
 });
 
 // ---------------- Originale filer ----------------
 const DEL = 2_500_000;
-const b64 = (bytes) => { let t = ""; for (let i = 0; i < bytes.length; i += 32768) t += String.fromCharCode(...bytes.subarray(i, i + 32768)); return btoa(t); };
+export const b64 = (bytes) => { let t = ""; for (let i = 0; i < bytes.length; i += 32768) t += String.fromCharCode(...bytes.subarray(i, i + 32768)); return btoa(t); };
 export async function sendFil(api, blob, name, project_id = null) {
   const r = await api(F, { method: "POST", body: { name, size: blob.size, project_id } });
   for (let n = 0; n < r.parts; n++) await api(`${F}/${r.id}/parts/${n}`, { method: "PUT", body: { data: b64(new Uint8Array(await blob.slice(n * DEL, (n + 1) * DEL).arrayBuffer())) } });
@@ -245,4 +273,10 @@ export function udpakBin(ab) {
   for (const v of steder) { if (!v) continue; v.at = at; const z = v.n * TYPER[v.t].BYTES_PER_ELEMENT; at += z + ((8 - (z % 8)) % 8); }
   const byt = (x) => { if (x && typeof x === "object") for (const k of Object.keys(x)) { const v = x[k]; if (v && typeof v === "object" && Number.isInteger(v.$b) && TYPER[v.t]) x[k] = lav(v); else byt(v); } return x; };
   return byt(o);
+}
+
+/** Det, serveren har læst i en CAD-fil (STEP, STL, DXF, IFC …), som tekst, Jarvis og de andre kan bruge. Ren funktion. */
+export function cadTekst(c) {
+  if (!c) return ""; const L = (v) => (Array.isArray(v) ? v : []), n = (x) => Number(x).toLocaleString("da-DK", { maximumFractionDigits: 2 });
+  return [`${c.format}-fil`, c.size?.length && `Ydre mål: ${c.size.map(n).join(" × ")} ${c.units || ""}`.trim(), ...L(c.facts), ...L(c.parts).slice(0, 60).map((p) => `Del: ${p.name} (${p.count} stk.)`), ...L(c.dimensions).slice(0, 60).map((d) => `Mål: ${d.text || ""} ${n(d.value)} ${d.unit || ""}`.replace(/ +/g, " ").trim()), ...L(c.texts).slice(0, 60).map((t) => `Tekst: ${t}`)].filter((x) => typeof x === "string" && x).join("\n");
 }

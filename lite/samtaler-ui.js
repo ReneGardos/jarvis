@@ -135,13 +135,13 @@ function wireTip() {
 }
 
 function projectsHTML(folders, cur) {
-  const inv = PU.invitationerHTML();
+  const inv = PU.invitationerHTML(), folk = `<button type="button" class="dw-addproj dw-folkb" data-folk>${ic("people", 17)}<span>Folk</span></button>`;
   if (!folders.length) return inv + `<div class="dw-blank dw-start"><b>Saml alt om én sag ét sted</b>
       <p>I et projekt kender Jarvis sagen på forhånd: adressen, kunden, aftalen og dine filer. Du skal ikke forklare det forfra i hver samtale.</p>
       <span class="dw-starth">Hvad handler det første om?</span>
-      <div class="dw-types">${S.TYPES.map((t) => `<button type="button" data-start="${t.id}" style="--pc:${S.colorOf({ type: t.id })}">${ic(t.icon, 18)}<span>${t.name}</span></button>`).join("")}</div></div>`;
+      <div class="dw-types">${S.TYPES.map((t) => `<button type="button" data-start="${t.id}" style="--pc:${S.colorOf({ type: t.id })}">${ic(t.icon, 18)}<span>${t.name}</span></button>`).join("")}</div></div>` + folk;
   const rows = folders.map((f) => [f, stat(f)]).sort((a, b) => (b[0].pinned ? 1 : 0) - (a[0].pinned ? 1 : 0) || b[1].last - a[1].last);
-  return inv + `<button type="button" class="dw-addproj" id="dwNewFolder">${ic("plus", 17)}<span>Nyt projekt</span></button>` + rows.map(([f, s]) => { const open = ui.open.has(f.id);
+  return inv + `<button type="button" class="dw-addproj" id="dwNewFolder">${ic("plus", 17)}<span>Nyt projekt</span></button>` + folk + rows.map(([f, s]) => { const open = ui.open.has(f.id);
     return `<section class="dw-proj ${open ? "open" : ""}" style="--pc:${S.colorOf(f)}">
       <div class="dw-folder" data-openfolder="${f.id}" role="button" tabindex="0">${tile(f)}
         <div class="dw-main"><div class="dw-line"><span class="dw-title">${esc(f.name)}</span>${f.pinned ? `<span class="dw-pin">${ic("pushpin", 12)}</span>` : ""}<span class="dw-time">${esc(S.shortTime(s.last))}</span></div>
@@ -463,27 +463,30 @@ function renderInfo(el) {
 
 // ---------------- Projektsiden ----------------
 export function openProject(id) { state.settings.openFolder = id; save("settings"); closeMenu(); D.go("project"); }
-const todoRow = (t) => `<li><label><input type="checkbox" value="${esc(t.id)}" /><span>${esc(t.title)}</span></label>${t.due ? `<small>${esc(S.shortTime(new Date(t.due).getTime()))}</small>` : ""}</li>`;
+const todoRow = (t, f) => { const h = PU.hvemHar(f, t); return `<li><label><input type="checkbox" value="${esc(t.id)}" /><span>${esc(t.title)}</span></label>${h || t.due ? `<small>${esc([h, t.due && S.shortTime(new Date(t.due).getTime())].filter(Boolean).join(", "))}</small>` : ""}<button type="button" class="dw-more" data-opgmenu="${esc(t.id)}" aria-label="Frist, person og kommentarer til ${esc(t.title)}">${ic("dots", 16)}</button></li>`; };
 export function renderProject(v) {
   const f = folder(state.settings.openFolder); if (!f) { D.go("chat"); return; }
   const s = stat(f), todo = PU.opgaver(f), aabne = todo.filter((t) => !t.done), se = f.delt?.role === "viewer", andres = PU.andresSamtalerHTML(f);
   v.innerHTML = `<div class="pj" style="--pc:${S.colorOf(f)}">
     <header class="pj-head">${tile(f, 26)}<div><h1>${esc(f.name)}</h1><p>${esc(S.typeOf(f).name)}, ${f.delt ? `${f.delt.role === "owner" ? "delt af dig" : `delt af ${esc(f.delt.ejer || "en anden")}`}${se ? ", du kan se med" : ""}` : `sidst brugt ${esc(S.shortTime(s.last))}`}</p></div><div class="pj-top"><span id="pjFolk"></span>${se ? "" : `<button type="button" class="dw-soft" id="pjEdit" aria-label="Ret projektet">${ic("edit", 16)}<span>Ret</span></button>`}</div></header>
-    <p class="pf-h pj-status" id="pjStatus" role="status"></p><form class="pj-ask" id="pjAsk"><textarea id="pjQ" rows="1" placeholder="Spørg om ${esc(f.name)}" aria-label="Spørg i projektet" enterkeyhint="send"></textarea><button type="submit" id="pvNewChat" aria-label="Start samtalen">${ic("send", 18)}</button></form>
+    <p class="pf-h pj-status" id="pjStatus" role="status"></p><form class="pj-ask" id="pjAsk"><textarea id="pjQ" rows="1" placeholder="Find eller spørg i ${esc(f.name)}" aria-label="Find eller spørg i projektet" enterkeyhint="send"></textarea><button type="submit" id="pvNewChat" aria-label="Start samtalen">${ic("send", 18)}</button></form>
+    <div id="pjFund" class="pj-fund" hidden></div><div id="pjNu"></div><div id="pjOverblik"></div>
+    <nav class="pj-hop" aria-label="Hop til">${[["pjIndhold", "Indhold"], ["pjSekO", "Opgaver"], ["pjBudget", "Budget"], ["pjSekS", "Samtaler"], ["pjSekV", "Noter"]].map(([k, l]) => `<button type="button" data-hop="${k}">${l}</button>`).join("")}</nav><section id="pjTid"></section>
     <div class="pj-cols"><div class="pj-main"><section><div id="pvMsg" class="pf-h" role="status"></div><input type="file" id="pvFile" multiple hidden /><div id="pjIndhold"></div></section>
-      <section><h2>Samtaler<span class="dw-n">${s.chats.length}</span></h2>
-        ${s.chats.length ? s.chats.map((c) => `<div class="dw-item" data-openchat="${c.id}" role="button" tabindex="0"><span class="dw-ic has-p">${ic(agentIcon(c.agent), 16)}</span><div class="dw-main"><div class="dw-line"><span class="dw-title">${esc(c.title || "Ny samtale")}</span><span class="dw-time">${esc(S.shortTime(S.lastAt(c)))}</span></div><span class="dw-snip">${esc(S.snippet(c, 160))}</span></div>${f.delt && !se ? `<button type="button" class="dw-soft pj-dels" data-delsamtale="${esc(c.id)}" aria-pressed="${PU.erDelt(f, c)}" aria-label="${PU.erDelt(f, c) ? "Delt med projektet. Tryk for kun mig" : "Kun mig. Tryk for at dele"}">${PU.erDelt(f, c) ? "Delt" : "Kun mig"}</button>` : ""}</div>`).join("") : `<p class="pj-empty">Start den første samtale. Jarvis kender allerede det, der står under "Det skal Jarvis vide".</p>`}</section>${andres ? `<section>${andres}</section>` : ""}</div>
-      <aside><section><h2>Opgaver<span class="dw-n" id="pjN">${aabne.length || ""}</span></h2>
-          <ul class="pj-todo" id="pjTodo">${aabne.map(todoRow).join("")}</ul>
+      <section id="pjSekS"><h2>Samtaler<span class="dw-n">${s.chats.length}</span></h2>
+        ${s.chats.length ? s.chats.map((c) => `<div class="dw-item" data-openchat="${c.id}" role="button" tabindex="0"><span class="dw-ic has-p">${ic(agentIcon(c.agent), 16)}</span><div class="dw-main"><div class="dw-line"><span class="dw-title">${esc(c.title || "Ny samtale")}</span><span class="dw-time">${esc(S.shortTime(S.lastAt(c)))}</span></div><span class="dw-snip">${esc(S.snippet(c, 160))}</span></div>${c.faelles ? `<span class="pj-tn">Fælles</span>` : f.delt && !se ? `<button type="button" class="dw-soft pj-dels" data-delsamtale="${esc(c.id)}" aria-pressed="${PU.erDelt(f, c)}" aria-label="${PU.erDelt(f, c) ? "Delt med projektet. Tryk for kun mig" : "Kun mig. Tryk for at dele"}">${PU.erDelt(f, c) ? "Delt" : "Kun mig"}</button>` : ""}</div>`).join("") : `<p class="pj-empty">Start den første samtale. Jarvis kender allerede det, der står under "Det skal Jarvis vide".</p>`}</section>${andres ? `<section>${andres}</section>` : ""}</div>
+      <aside><section id="pjSekO"><h2>Opgaver<span class="dw-n" id="pjN">${aabne.length || ""}</span></h2>
+          <ul class="pj-todo" id="pjTodo">${aabne.map((t) => todoRow(t, f)).join("")}</ul>
           <form id="pjAdd" ${se ? "hidden" : ""}><input id="pjT" maxlength="200" placeholder="Tilføj en opgave" aria-label="Tilføj en opgave" enterkeyhint="done" autocomplete="off" /></form></section>
-        <section id="pjBudget"></section>
-        <section><h2>Det skal Jarvis vide</h2>
+        <section id="pjBudget"></section><section id="pjKon"></section>
+        <section id="pjSekV"><h2>Det skal Jarvis vide</h2>
           <textarea id="pvCtx" rows="6" ${se ? "readonly" : ""} aria-label="Det skal Jarvis vide" placeholder="${esc(S.briefTemplate(S.typeOf(f)))}">${esc(f.instructions || "")}</textarea><p class="pf-h" id="pvSaved">${se ? "Bruges i alle dine samtaler i projektet." : `Gemmes af sig selv og bruges i alle ${f.delt ? "deltagernes" : "projektets"} samtaler.`}</p>
           ${s.chats.length && !se ? `<button type="button" class="dw-soft" id="pjFill">${ic("spark", 15)}<span>Hent nyt fra samtalerne</span></button>` : ""}</section></aside></div></div>`;
+  v.querySelector(".pj-hop").onclick = (e) => { const b = e.target.closest("[data-hop]"); if (b) document.getElementById(b.dataset.hop)?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); };
   PU.wireProjekt(v, f, () => renderProject($("#view")));
   $("#pjEdit") && ($("#pjEdit").onclick = () => editProject({ id: f.id }));
-  const q = $("#pjQ"); q.oninput = () => { q.style.height = "auto"; q.style.height = Math.min(180, q.scrollHeight) + "px"; };
-  q.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#pjAsk").requestSubmit(); } };
+  const q = $("#pjQ"); q.oninput = () => { q.style.height = "auto"; q.style.height = Math.min(180, q.scrollHeight) + "px"; PU.visFund(f.id, q.value); };
+  q.onkeydown = (e) => { if (e.key === "Escape" && q.value) { q.value = ""; q.oninput(); return; } if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#pjAsk").requestSubmit(); } };
   $("#pjAsk").onsubmit = (e) => { e.preventDefault(); const t = q.value.trim(); t ? D.ask(f.id, t) : D.newChat(f.id); };
   $("#pjAdd").onsubmit = (e) => { e.preventDefault(); const t = $("#pjT").value.trim(); if (!t) return; state.tasks.unshift({ id: uid(), title: t, due: null, priority: 2, done: false, createdAt: Date.now(), folder: f.id }); save("tasks"); store(); renderProject($("#view")); $("#pjT").focus(); };
   $("#pjTodo").onchange = (e) => { const done = e.target.checked; if (se) { e.target.checked = !done; return; } PU.saetOpgave(f, e.target.value, { done }); e.target.closest("li").classList.toggle("done", done); $("#pjN").textContent = PU.opgaver(f).filter((t) => !t.done).length || ""; };
