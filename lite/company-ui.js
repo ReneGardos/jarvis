@@ -2,6 +2,7 @@
 // Mønstre: paperclip (organisation, budget, bestyrelse), agencycli (agenter vågner selv), Claude-subagenter (team_ask).
 import { isValidEmail, normalizeEmail } from "./email-kit.js";
 import { $, $$, esc, save, state, toast } from "./core.js";
+import { approvalText } from "./opgaver.js";
 import { api, approvals, customAgents, isConnected, jobs, mode as modeApi, MODES } from "./account.js";
 import { AUTONOMY, BY_KEY, DEPARTMENTS, deptLook, monogram, groupAgents, lastLine, localSignals, sparkBars, statusLine, stepText, suggestHires, suggestions, upcoming } from "./company.js";
 import { md } from "./md.js";
@@ -410,7 +411,7 @@ function boardHtml(d) {
     <ul class="hq-board">${(d.board || []).map(boardItem).join("") || `<li class="muted">Her skriver agenterne, hvad de har gjort og besluttet. Du kan skrive beslutninger, som de læser ved næste tjek-ind.</li>`}</ul></section>`;
 }
 
-const apprItem = (x) => `<article class="ax-ap"><div class="ax-ap-t"><b>${esc(x.summary || x.tool)}</b></div>
+const apprItem = (x) => `<article class="ax-ap"><div class="ax-ap-t"><b>${esc(approvalText(x))}</b></div>
   <div class="ax-ap-row"><small>${esc(BASE_NAME[x.agent] || x.agent)} · ${since(x.created_at)}</small><div class="ax-ap-b"><button class="btn ghost sm" data-no="${x.id}" type="button">Afvis</button><button class="btn sm" data-ok="${x.id}" type="button">Godkend</button></div></div></article>`;
 
 function boardItem(p) {

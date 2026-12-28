@@ -14,6 +14,7 @@ from typing import Any
 WFS = "https://wfs.datafordeler.dk/GEODKV/GEODKV_WFS/1.0.0/WFS"
 WCS = "https://wcs.datafordeler.dk/DHMNedboer/dhm_wcs/1.0.0/WCS"
 ORTO = "https://wms.datafordeler.dk/GeoDanmarkOrto/orto_foraar/1.0.0/WMS"
+ORTO_FLISER = "https://wmts.datafordeler.dk/GeoDanmarkOrto/orto_foraar_webm/1.0.0/WMTS"
 UA = "Mozilla/5.0 (compatible; JarvisEjendom/1.0; +https://renegardos.github.io/jarvis/)"
 _cache: dict[str, Any] = {"typename": None, "t": 0.0}
 
@@ -115,15 +116,48 @@ async def heights(db, x: float, y: float, r: float = 32, n: int = 128) -> dict:
     return {"bbox": bb, "n": w, "m": h, "celle": round(2 * r / w, 3), "terraen": base, "dm": data, "kilde": "Danmarks Højdemodel (Klimadatastyrelsen)"}
 
 
-async def ortho(db, bb: list[float], size: int = 768) -> bytes:
+class OrtoFejl(RuntimeError):
+    """Statens luftfoto kom ikke. grund: mangler (ingen nøgle) | afvist (nøglen er forkert, udløbet eller for ny) | fejl."""
+
+    def __init__(self, grund: str, tekst: str):
+        super().__init__(tekst); self.grund = grund
+
+
+def skjul(e: Any) -> str:
+    """Fejlteksten uden nøglen: httpx skriver hele adressen i sine fejl, også apikey. Ren funktion."""
+    return re.sub(r"(apikey=)[^&\s'\"]+", r"\1…", str(e), flags=re.I)
+
+
+def _er_foto(res) -> bool:
+    return res.headers.get("content-type", "").startswith("image") and len(res.content) >= 2000
+
+
+async def ortho(db, bb: list[float], size: int = 768, bb3857: list[float] | None = None) -> bytes:
+    """Forårs-ortofoto over bb (UTM32). Først WMS; svarer den ikke, hentes de samme fotos som fliser (WMTS)."""
     import httpx
-    key = await api_key(db)
+    key = (await api_key(db) or "").strip()
     if not key:
-        raise RuntimeError("mangler Datafordeler API-nøgle")
+        raise OrtoFejl("mangler", "mangler Datafordeler API-nøgle")
+    status = []
     async with httpx.AsyncClient(timeout=20, headers={"User-Agent": UA}, follow_redirects=True) as c:
-        res = await c.get(ORTO, params={"apikey": key, "SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetMap", "LAYERS": "orto_foraar", "STYLES": "", "CRS": "EPSG:25832",
-                                        "BBOX": ",".join(map(str, bb)), "WIDTH": str(size), "HEIGHT": str(size), "FORMAT": "image/jpeg"})
-    res.raise_for_status()
-    if not res.headers.get("content-type", "").startswith("image") or len(res.content) < 2000:
-        raise RuntimeError("intet billede fra ortofoto-tjenesten")
-    return res.content
+        try:
+            res = await c.get(ORTO, params={"apikey": key, "SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetMap", "LAYERS": "orto_foraar", "STYLES": "", "CRS": "EPSG:25832",
+                                            "BBOX": ",".join(map(str, bb)), "WIDTH": str(size), "HEIGHT": str(size), "FORMAT": "image/jpeg"})
+            if res.status_code == 200 and _er_foto(res):
+                return res.content
+            status.append(res.status_code)
+        except httpx.HTTPError:
+            status.append(0)
+        if bb3857 and status[0] not in (401, 403):
+            from app.services.dossier import _stitch_tiles
+            try:
+                return await _stitch_tiles(c, bb3857, size, lambda z, row, col: (ORTO_FLISER, {
+                    "service": "WMTS", "request": "GetTile", "version": "1.0.0", "layer": "orto_foraar_webm", "style": "default", "format": "image/jpeg",
+                    "tilematrixset": "DFD_GoogleMapsCompatible", "tilematrix": str(z), "tilerow": str(row), "tilecol": str(col), "apikey": key}), 20)
+            except httpx.HTTPStatusError as e:
+                status.append(e.response.status_code)
+            except Exception:  # noqa: BLE001 – en flise kunne ikke læses
+                status.append(0)
+    if any(k in (401, 403) for k in status):
+        raise OrtoFejl("afvist", "Datafordeleren afviste nøglen")
+    raise OrtoFejl("fejl", "ortofoto-tjenesten svarede ikke med et billede (" + ", ".join(str(k or "ingen forbindelse") for k in status) + ")")

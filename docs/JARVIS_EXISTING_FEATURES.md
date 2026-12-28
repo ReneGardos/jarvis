@@ -18,6 +18,7 @@ tjeneste" betyder, at koden er testet mod en efterligning, men ikke mod den rigt
 | CAD og beregnere | `lite/cad*.js` (DXF R12, IFC4, glTF, plan-editor, BR18-beregnere) | Bekræftet med validatorer i testsuiten |
 | Udvikling | `lite/dev-*.js`, `routes/github.py`, `selfdev.py`, skycomputer (E2B) | Bekræftet med efterligninger; **ikke prøvet mod rigtig GitHub/E2B** |
 | Selvforbedring | `backend/app/services/selfdev.py` (gren → PR → preview → godkendelse) | Samme: kræver at René forbinder GitHub én gang |
+| Forretningsmotor | `lite/biz-*.js` (idéer, startup, budget, krigsrum, portefølje) i chatten | Testet med falsk AI. Se `FORRETNINGSMOTOR.md` |
 | Firma | `routes/company.py`, `business.py`, appens Firma og Studio | Bekræftet |
 | Sociale medier / SEO | SEO-tjek (`services/seo.py`), indholdsplaner | SEO bekræftet. Udgivelse til sociale medier findes ikke (kræver kontiernes OAuth) |
 | Billeder / video | `api/image.js`, `lite/media.js` | Billeder: ja. Video-generering: nej (kun via OpenArt-forbindelsen, som koster credits) |

@@ -216,7 +216,7 @@ async def admin_user_usage(uid: int, me: User = Depends(ADMIN)):
         sess = (await db.scalars(select(AuthSession).where(AuthSession.user_id == uid).order_by(AuthSession.created_at.desc()).limit(200))).all()
         active = [x for x in sess if not x.revoked and (x.expires_at if x.expires_at.tzinfo else x.expires_at.replace(tzinfo=timezone.utc)) > now]
         docs = (await db.scalars(select(SyncDoc).where(SyncDoc.user_id == uid))).all()
-        counts = {d.collection: len(d.data or []) for d in docs}
+        counts = {d.collection: len(d.data or []) for d in docs if d.collection.removeprefix("bak.") != "health"}   # sundhed er krypteret og vises ikke
         msgs = sum(len([m for m in (c or {}).get("messages", []) if m.get("role") == "user"])
                    for d in docs if d.collection == "conversations" for c in (d.data or []) if isinstance(c, dict))
         synced = max((d.updated_at for d in docs if d.updated_at), default=None)

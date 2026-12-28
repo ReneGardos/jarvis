@@ -5,6 +5,7 @@ import { floorsOf, plan2d, wallGeom } from "./cad.js";
 import { dimGeometry, outerBox, vaegEnder } from "./cad-plan.js";
 import { axesOf, openingSchedule } from "./cad-annot.js";
 import { CATALOG, itemBox, symbolSVG } from "./cad-items.js";
+import { synlige as synligeMoebler } from "./moebel-lag.js";
 import { clearances, finishOf, floorsSVG, furnish, GULVE, materialList, roomsOf } from "./finishes.js";
 import { elPlan, ventPlan } from "./install.js";
 import { omrids, polyAreal } from "./inst-grund.js";
@@ -82,8 +83,8 @@ export function friForDoere(m) {
 /** Indretningsplan: møblerne, som de står, eller et forslag, når huset er tomt. Med gangafstande og liste. */
 export function indretningsplan(m0, { mst = 50 } = {}) {
   const egne = (m0.items || []).filter((t) => t.type !== "trappe").length > 0; let m = m0; if (!egne) try { m = friForDoere(furnish(m0, {}).m); } catch { /* tomt hus */ }
-  const D = flade(m, mst, { navne: false }), { fs } = D, tael = new Map(); D.P.push(`<g fill="#fff" stroke="#59636d">${(m.items || []).map((t) => symbolSVG(t, { sw: D.w * 1.2, cls: "pl-it" })).join("")}</g>`);
-  for (const t of m.items || []) { if (t.type === "trappe") continue; const navn = CATALOG[t.type]?.navn || t.navn || t.type, k = `${navn}|${Math.round(t.w)}|${Math.round(t.d)}`; tael.set(k, (tael.get(k) || 0) + 1); }
+  const D = flade(m, mst, { navne: false }), { fs } = D, tael = new Map(); D.P.push(`<g fill="#fff" stroke="#59636d">${synligeMoebler(m).map((t) => symbolSVG(t, { sw: D.w * 1.2, cls: "pl-it" })).join("")}</g>`);
+  for (const t of synligeMoebler(m)) { if (t.type === "trappe") continue; const navn = t.navn || CATALOG[t.type]?.navn || t.type, k = `${navn}|${Math.round(t.w)}|${Math.round(t.d)}`; tael.set(k, (tael.get(k) || 0) + 1); }
   const C = (() => { try { return clearances(m, D.rum); } catch { return []; } })(), vis = C.filter((c) => c.status !== "ok" || (c.krav >= 900 && c.mm < 2400)).slice(0, 14); for (const c of vis) { const f = c.status === "trang" ? "#b42318" : c.status === "smal" ? "#8a5a00" : "#1d8a55", lod = c.side === "n" || c.side === "s", t = fs * 0.32; D.ln(c.a, c.b, { b: 1.2, f }); for (const p of [c.a, c.b]) D.ln(lod ? [p[0] - t, p[1]] : [p[0], p[1] - t], lod ? [p[0] + t, p[1]] : [p[0], p[1] + t], { b: 1.6, f }); D.tx((c.a[0] + c.b[0]) / 2 + (lod ? fs * 0.3 : 0), (c.a[1] + c.b[1]) / 2 + (lod ? -fs * 0.3 : fs * 0.3), Math.round(c.mm), { z: 0.8, f, a: lod ? "start" : "middle", bag: 1 }); }
   const hit = (x, y) => (m.items || []).some((t) => { const b = itemBox(t); return x > b.x0 - fs && x < b.x1 + fs && y > b.y0 - fs * 2 && y < b.y1 + fs; }); for (const r of D.rum) { const b = r.bbox; let p = [r.lx, r.ly]; if (hit(...p)) for (const fy of [0.88, 0.12, 0.7, 0.3, 0.5]) for (const fx of [0.5, 0.3, 0.7]) { const q = [b.x0 + (b.x1 - b.x0) * fx, b.y0 + (b.y1 - b.y0) * fy]; if (hit(...p) && !hit(...q)) p = q; } const s = `${D.nr.get(r.name)} ${r.name}`; D.tx(p[0], p[1], s, { z: Math.max(0.72, Math.min(1.1, (b.x1 - b.x0 - fs) / (s.length * fs * 0.58))), a: "middle", b: 1, bag: 1 }); D.tx(p[0], p[1] - fs * 1.2, `${dk(areal(r))} m²`, { z: 0.8, a: "middle", bag: 1 }); }
   const ud = doerUd(D), x = listeX(D, ud[1]); let y = D.ob.maxY - fs; y = tabel(D, x, y, egne ? "Inventar" : "Inventar, Jarvis' forslag", [{ t: "Antal", w: 12 }, { t: "Navn", w: 46 }, { t: "B × D, mm", w: 28, r: 1 }], [...tael].sort((a, b) => a[0].localeCompare(b[0], "da")).map(([k, n]) => { const [navn, w, d] = k.split("|"); return [n, navn, `${w} × ${d}`]; }));

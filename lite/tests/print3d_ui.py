@@ -73,8 +73,12 @@ async def run(p, name, viewport, touch):
     fane = lambda k: page.click(f".p3-faner [data-fane={k}]")
     async def shot(n):
         if SHOTS: await page.wait_for_timeout(1300); await page.screenshot(path=str(SHOTS / f"{name}-{n}.png"))
-    async def inden_for(sel):   # intet må ligge bag menuen eller uden for skærmen
-        r = await page.evaluate("(q) => { const e = document.querySelector(q), r = e.getBoundingClientRect(), x = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return [r.width > 0, r.left >= 0, r.right <= innerWidth + 1, r.bottom <= innerHeight, !!x && (x === e || e.contains(x))]; }", sel); assert all(r), (sel, r)
+    async def inden_for(sel):   # intet må ligge bag menuen eller uden for skærmen. En kort besked nederst må gerne nå at forsvinde først (op til 8 sekunder)
+        for _ in range(17):
+            r = await page.evaluate("(q) => { const e = document.querySelector(q), r = e.getBoundingClientRect(), x = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return [r.width > 0, r.left >= 0, r.right <= innerWidth + 1, r.bottom <= innerHeight, !!x && (x === e || e.contains(x)), x ? x.outerHTML.slice(0, 200) : 'intet']; }", sel)
+            if all(r[:5]): return
+            await page.wait_for_timeout(500)
+        raise AssertionError((sel, r))
 
     # 1 – den gamle model og den tomme plade
     await aabn(); d = await P("s.doc"); assert d["navn"] == "Gammel knage" and d["spec"]["parts"][0]["at"] == [0, 0, 30], d; assert not await P("s.wordParts")

@@ -269,6 +269,11 @@ async function pdfjs() {
   if (!_pdfjs) { _pdfjs = await import(PDFJS + "pdf.min.mjs"); _pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.mjs"; }
   return _pdfjs;
 }
+/** Vis en PDF som billeder, side for side. vis(lærred, nr, antal) kaldes, når en side er klar. bredde i pixels. */
+export async function pdfSider(buf, vis, { bredde = 900, fra = 1, til = 8 } = {}) {
+  const job = (await pdfjs()).getDocument({ data: buf }), doc = await job.promise;
+  try { for (let p = fra; p <= Math.min(til, doc.numPages); p++) { const side = await doc.getPage(p), v = side.getViewport({ scale: 1 }), vp = side.getViewport({ scale: Math.min(3, bredde / v.width) }), c = document.createElement("canvas"); c.width = vp.width; c.height = vp.height; await side.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise; if (vis(c, p, doc.numPages) === false) break; } return doc.numPages; } finally { job.destroy?.()?.catch?.(() => {}); }
+}
 /** PDF → tekst med [Side N]. Scannede sider (uden tekst) læses af vision-AI'en via ocr(dataUrl, side), hvis den er givet. */
 async function pdfText(buf, { ocr, onProgress, maxPages = 300, ocrPages = 4 } = {}) {
   const lib = await pdfjs();

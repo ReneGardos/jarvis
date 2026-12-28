@@ -55,8 +55,13 @@ export const COLLECTIONS = {
   cases: { get: (s) => s.cases, set: (s, v) => { s.cases = v; }, key: "cases" },
   ansog: { get: (s) => s.ansog, set: (s, v) => { s.ansog = v; }, key: "ansog" },
   labBib: { get: (s) => s.labBib || [], set: (s, v) => { s.labBib = v; }, key: "labBib" },
+  labLaert: { get: (s) => s.labLaert || [], set: (s, v) => { s.labLaert = v; }, key: "labLaert" },
   lab: { get: (s) => s.lab || [], set: (s, v) => { s.lab = v; }, key: "lab" },
+  biz: { get: (s) => s.biz || [], set: (s, v) => { s.biz = v; }, key: "biz" },
+  health: { get: (s) => s.health || [], set: (s, v) => { s.health = Array.isArray(v) ? v : []; }, key: "health" },
   udsnit: { get: (s) => s.udsnit || [], set: (s, v) => { s.udsnit = v; }, key: "udsnit" },
+  byggesager: { get: (s) => s.byggesager || [], set: (s, v) => { s.byggesager = v; }, key: "byggesager" },
+  boligcases: { get: (s) => s.boligcases || [], set: (s, v) => { s.boligcases = v; }, key: "boligcases" },
   estates: { get: (s) => s.estates, set: (s, v) => { s.estates = v; }, key: "estates" },
   "business.customers": { get: (s) => s.business?.customers, set: (s, v) => { s.business.customers = v; }, key: "business" },
   "business.employees": { get: (s) => s.business?.employees, set: (s, v) => { s.business.employees = v; }, key: "business" },
@@ -68,6 +73,8 @@ export const COLLECTIONS = {
   "business.expenses": { get: (s) => s.business?.expenses, set: (s, v) => { s.business.expenses = v; }, key: "business" },
   jobsoeg: { get: (s) => (s.settings.jobsoeg ? [{ id: "jobsoeg", ...s.settings.jobsoeg }] : []),
     set: (s, v) => { const p = v.find((x) => x.id === "jobsoeg"); if (p) { const { id, ...rest } = p; s.settings.jobsoeg = rest; } }, key: "settings", combine: combineDoc },
+  // Hjem: indkøb, faste pligter og rejser (Stabschef → Hjem). Serveren minder om pligter og rejser
+  hjem: { get: (s) => s.settings.hjem || [], set: (s, v) => { s.settings.hjem = Array.isArray(v) ? v : []; }, key: "settings" },
   // Kursalarmer (Trader) – så serveren kan sende en besked, også når appen er lukket
   alerts: { get: (s) => s.settings.trader?.alerts || [], set: (s, v) => { (s.settings.trader ||= {}).alerts = Array.isArray(v) ? v : []; }, key: "settings" },
   // Investering: listen og beholdningen – så serveren kan give besked om store bevægelser, når appen er lukket
@@ -247,22 +254,23 @@ export async function syncAll(deps) {
     if (ok) state.settings.syncMark = { ...(marks || {}), [userKey]: mine.mark };      // ved læsefejl gemmes mærket ikke, så næste start også er forsigtig
   }
   const nytMaerke = state.settings.syncMark !== marks;
-  const touched = new Set();
+  const touched = new Set(); let igen = false;
   status.errors = {}; status.counts = {};
   try {
     for (const [name, c] of Object.entries(COLLECTIONS)) {
      // Én samling, der fejler, må ikke stoppe resten (før stoppede fx en fejl i opgaverne delingen af samtalerne)
      try {
-      const all = (c.get(state) || []).filter(Boolean);
-      const temps = all.filter((x) => x.temp);           // midlertidige chats synkroniseres aldrig
-      const local = all.filter((x) => !x.temp);
+      const laes = () => (c.get(state) || []).filter(Boolean), uden = (l) => l.filter((x) => !x.temp);   // midlertidige chats synkroniseres aldrig
       let remote = await api(`/api/sync/${name}`);
       for (let attempt = 0; attempt < 3; attempt++) {
+        const local = uden(laes());                      // læses her og ikke før hentningen: ellers forsvandt det, man rettede imens
         const m = merge3(local, remote.data || [], mine.base[name] || {}, c.kind, c.combine, c.kind === "conversation" ? isDeletedConv : undefined);
         status.conflicts += m.conflicts;
         const changedRemote = hash(strip(m.items)) !== hash(strip(remote.data || []));
-        const changedLocal = hash(strip(m.items)) !== hash(strip(local));
+        const foer = hash(strip(local)), changedLocal = hash(strip(m.items)) !== foer;
+        let ud = m.items;
         if (changedRemote) {
+          const sidst = {}; for (const x of local) sidst[idOf(x)] = hash(strip(x));
           try {
             const r = await api(`/api/sync/${name}`, { method: "PUT", body: { base_rev: remote.rev, data: strip(m.items) } });
             remote = { rev: r.rev, data: m.items };
@@ -271,8 +279,11 @@ export async function syncAll(deps) {
             if (e.status === 413) { status.skipped.push(name); break; }
             throw e;
           }
+          // Er der rettet noget her, mens det blev sendt? Så lægges rettelsen oven på det flettede og sendes i næste omgang
+          const nu = uden(laes());
+          if (hash(strip(nu)) !== foer) { ud = merge3(nu, m.items, sidst, c.kind, c.combine, c.kind === "conversation" ? isDeletedConv : undefined).items; igen = true; }
         }
-        if (changedLocal) { c.set(state, [...temps, ...m.items]); touched.add(c.key); }
+        if (changedLocal) { c.set(state, [...laes().filter((x) => x.temp), ...ud]); touched.add(c.key); }
         mine.base[name] = m.base;
         status.counts[name] = m.items.length;
         break;
@@ -297,12 +308,13 @@ export async function syncAll(deps) {
   } finally {
     status.running = false; emit();
   }
+  if (igen) scheduleSync(deps, 1500);
   return status;
 }
 
 // ---------------- Gendan fra sikkerhedskopi (serveren gemmer den forrige udgave, når meget forsvinder på én gang) ----------------
-export const NAVNE = { udsnit: "Ting i projekter", lab: "Jarvis Labs", labBib: "Labs-bibliotek", tasks: "Opgaver", conversations: "Samtaler", cadDrawings: "Tegninger og huse", print3d: "3D-modeller", bord: "Bordet", memories: "Minder", knowledge: "Viden", projects: "Projekter", folders: "Mapper", cadProjects: "Tegninger", runs: "Agentopgaver", meetings: "Møder", bills: "Regninger", cases: "Juridiske sager",
-  ansog: "Ansøgninger", estates: "Ejendomme", alerts: "Kursalarmer", invest: "Investering", investhist: "Investering – historik", profile: "Profil", leads: "Leads", leadprofil: "Lead-indstillinger", jobsoeg: "Jobprofil", "business.customers": "Kunder", "business.employees": "Medarbejdere", "business.jobs": "Job",
+export const NAVNE = { health: "Health & Performance", hjem: "Hjem og indkøb", udsnit: "Ting i projekter", lab: "Jarvis Labs", biz: "Forretningsprojekter", labBib: "Labs-bibliotek", labLaert: "Det, Labs har lært", tasks: "Opgaver", conversations: "Samtaler", cadDrawings: "Tegninger og huse", print3d: "3D-modeller", bord: "Bordet", memories: "Minder", knowledge: "Viden", projects: "Projekter", folders: "Mapper", cadProjects: "Tegninger", runs: "Agentopgaver", meetings: "Møder", bills: "Regninger", cases: "Juridiske sager",
+  ansog: "Ansøgninger", estates: "Ejendomme", byggesager: "Byggesager", boligcases: "Købscases", alerts: "Kursalarmer", invest: "Investering", investhist: "Investering – historik", profile: "Profil", leads: "Leads", leadprofil: "Lead-indstillinger", jobsoeg: "Jobprofil", "business.customers": "Kunder", "business.employees": "Medarbejdere", "business.jobs": "Job",
   "business.invoices": "Fakturaer", "business.companies": "Firmaer", "business.quotes": "Tilbud", "business.expenses": "Udgifter" };
 
 /** Læg det manglende fra en kopi tilbage. Det, du har nu, ændres ikke. → { items, antal } (antal = det, der kommer tilbage). Ren funktion. */

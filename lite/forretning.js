@@ -5,6 +5,7 @@
 // - market_analyze: aktie/krypto med nøgletal, nyheder og et signal der er testet på historikken + logbog der scorer Jarvis' egne vurderinger
 // Serveren laver research, AI og filer; regnestykkerne er rene funktioner på serveren (testet). Ikke rådgivning.
 import { esc, save, state, uid } from "./core.js";
+import { asksHtml } from "./tjek-smart.js";
 
 const kr = (n) => (Math.round(Number(n) || 0)).toLocaleString("da-DK") + " kr";
 const pct = (n) => (n == null ? "–" : `${String(n).replace(".", ",")} %`);
@@ -52,6 +53,7 @@ function planHtml(p) {
     ${exp ? `<p style="font-size:13px;margin-bottom:2px"><b>Test før du investerer:</b></p><ol style="font-size:13px;margin-top:0">${exp}</ol>` : ""}
     <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-bizzip="${esc(p.id)}" type="button">Hent mappen (Word, Excel, PowerPoint, billeder)</button></div>
     ${(pl._kilder || []).length ? `<details><summary>${pl._kilder.length} kilder</summary><ol style="font-size:12px">${pl._kilder.map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title || s.url)}</a></li>`).join("")}</ol></details>` : ""}
+    ${asksHtml([["Prisen op 10 %", "Hvad hvis prisen stiger med 10 %?"], ["Budget og følsomhed", "Beregn budgettet over 36 måneder"], ["Udfordr planen", `Krigsrum: Skal vi gå videre med ${pl.navn || p.navn}?`]])}
     <p class="muted" style="font-size:11.5px">Tallene er overslag ud fra antagelser – test dem på rigtige kunder. Ikke juridisk eller økonomisk rådgivning.</p>`;
 }
 
@@ -83,7 +85,7 @@ export async function ideaTest(a, api) {
   const r = await api.post("/api/business/idea", { ide, land: a.land || "Danmark" }, SLOW);
   const exp = (r.eksperimenter || []).slice(0, 4).map((e) => `<li>${esc(e.test || "")}${e.succeskriterie ? ` – <i>succes: ${esc(e.succeskriterie)}</i>` : ""}${e.pris ? ` (${esc(e.pris)})` : ""}</li>`).join("");
   return { ok: true, text: `Idétest ${r.idetest.total}/100: ${r.idetest.dom}. Svageste: ${r.idetest.svageste.join(", ")}.${r.forbedret_ide ? " Skarpere version: " + r.forbedret_ide : ""}`,
-    html: `${scoreHtml(r.idetest)}${r.feedback ? `<p style="font-size:13px"><b>Feedback:</b> ${esc(r.feedback)}</p>` : ""}${r.forbedret_ide ? `<p style="font-size:13px"><b>Skarpere idé:</b> ${esc(r.forbedret_ide)}</p>` : ""}${exp ? `<p style="font-size:13px;margin-bottom:2px"><b>Test den sådan:</b></p><ol style="font-size:13px;margin-top:0">${exp}</ol>` : ""}` };
+    html: `${scoreHtml(r.idetest)}${r.feedback ? `<p style="font-size:13px"><b>Feedback:</b> ${esc(r.feedback)}</p>` : ""}${r.forbedret_ide ? `<p style="font-size:13px"><b>Skarpere idé:</b> ${esc(r.forbedret_ide)}</p>` : ""}${exp ? `<p style="font-size:13px;margin-bottom:2px"><b>Test den sådan:</b></p><ol style="font-size:13px;margin-top:0">${exp}</ol>` : ""}${asksHtml([["Udvikl idéen", `Byg en virksomhed omkring ${(r.forbedret_ide || ide).slice(0, 400)}`]])}` };
 }
 
 /** Hent ZIP-mappen for en plan. */
@@ -166,6 +168,7 @@ export async function marketClick(btn) {
   const [act, sym] = String(btn.dataset.mk || "").split(/:(.*)/s); if (!sym) return;
   if (act === "tab") { (await import("./invest-ui.js")).requestTab(sym); return void dispatchEvent(new CustomEvent("jarvis:go", { detail: "invest" })); }
   if (act === "open") { (await import("./invest-ui.js")).requestOpen(sym); return void dispatchEvent(new CustomEvent("jarvis:go", { detail: "invest" })); }
+  if (act === "univ") return void dispatchEvent(new CustomEvent("jarvis:go", { detail: `univ:${sym}` }));
   if (act === "ask") return void dispatchEvent(new CustomEvent("jarvis:ask", { detail: sym }));
   if (act === "sim") return void dispatchEvent(new CustomEvent("jarvis:ask", { detail: `Simulér en handel i ${sym} med de foreslåede niveauer (tidsmaskinen)` }));
   if (act === "watch") {

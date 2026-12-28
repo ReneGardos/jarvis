@@ -4,6 +4,7 @@
 import { download, esc, exportAll, save, state, toast } from "./core.js";
 import { chatCommand, commandOutcome, devicesCtx, friendlyError, idemKey, pickHub, registryText, resolveDevice, resultText, toServerCommand } from "./enheder.js";
 import { md } from "./md.js";
+import { approvalText } from "./opgaver.js";
 import { addBill, billSummary, kr, makeBill, payText } from "./bills.js";
 import { AUTONOMY, BY_KEY, DEPARTMENTS, localSignals } from "./company.js";
 import { importantMails, validMailUid } from "./mail-ai.js";
@@ -47,6 +48,10 @@ export const MORE_ACTIONS = {
   legal_letter: { label: "Juridisk brev", auto: true },
   case_list: { label: "Mine sager", auto: true },
   scam_check: { label: "Svindeltjek", auto: true },
+  univers_open: { label: "Åbn univers", auto: true },
+  univers_create: { label: "Nyt univers", auto: true },
+  univers_edit: { label: "Indret univers", auto: true },
+  univers_solve: { label: "Løs i univers", auto: true },
   company_check: { label: "Tjek firma", auto: true },
   company_watch: { label: "Overvåg firma", auto: true },
   job_settings: { label: "Jobsøgning", auto: true },
@@ -70,10 +75,21 @@ export const MORE_ACTIONS = {
   devices_find: { label: "Find enheder derhjemme", auto: true, server: true },
   devices_list: { label: "Vis enheder", auto: true, server: true },
   device_do: { label: "Styr enhed", auto: false, server: true },
+  // Health & Performance (sundhed-chat.js). Nye planer lægges som forslag, når der er en i forvejen.
+  health_plan: { label: "Kost- og træningsplan", auto: true }, health_log: { label: "Skriv ned", auto: true }, health_status: { label: "Sundhedsoverblik", auto: true }, health_analyse: { label: "Analyse", auto: true },
+  health_research: { label: "Forskning", auto: true, server: true }, health_indkoeb: { label: "Indkøb til madplanen", auto: true }, health_kort: { label: "Kort træning", auto: true },
+  // Stabschefen (stab-ui.js). Læser og viser. Knapperne på kortet er brugerens eget svar.
+  stab_overblik: { label: "Stabschefen", auto: true, server: true }, stab_slaaop: { label: "Hvad hænger sammen", auto: true, server: true }, stab_oekonomi: { label: "Økonomi", auto: true, server: true },
+  stab_rapport: { label: "Rapport", auto: true, server: true }, stab_laer: { label: "Ny færdighed", auto: true, server: true }, stab_plan: { label: "Plan", auto: true, server: true }, stab_indkoeb: { label: "Indkøbsliste", auto: true }, stab_nu: { label: "Lige nu", auto: true, server: true }, stab_brief: { label: "Din dag", auto: true, server: true }, stab_familie: { label: "Familiens uge", auto: true }, stab_aendret: { label: "Hvad er ændret", auto: true, server: true }, stab_luk: { label: "Luk dagen", auto: true, server: true }, stab_raad: { label: "Har jeg råd", auto: true, server: true }, stab_venter: { label: "Du venter på", auto: true },
+  // Forretningsmotoren (biz-run.js). Læser, regner og gemmer lokalt af sig selv; biz_send og biz_decide kræver et tryk.
+  biz_ideas: { label: "Forretningsidéer", auto: true }, biz_compare: { label: "Sammenligning", auto: true }, biz_research: { label: "Markedsundersøgelse", auto: true }, biz_start: { label: "Startup", auto: true },
+  biz_calc: { label: "Budget", auto: true }, biz_whatif: { label: "Hvad hvis", auto: true }, biz_warroom: { label: "Krigsrum", auto: true }, biz_lab: { label: "Forretningsanalyse", auto: true },
+  biz_experiment: { label: "Forsøg", auto: true }, biz_unit: { label: "Kostpris", auto: true }, biz_tenders: { label: "Offentlige udbud", auto: true }, biz_flow: { label: "n8n-forløb", auto: true }, biz_project: { label: "Forretningsprojekt", auto: true }, biz_portfolio: { label: "Mine forretninger samlet", auto: true }, biz_search: { label: "Det har vi undersøgt", auto: true },
+  biz_send: { label: "Send projektet videre", auto: false }, biz_decide: { label: "Beslutning", auto: false },
 };
 
-export const MORE_PAGES = { indbakke: "Indbakke", docs: "Dokumenter", dev: "Udvikling", firma: "Firma", build: "Beregnere", code: "Kode", seo: "SEO-tjek", shortcuts: "Genveje", users: "Brugere", more: "Indstillinger",
-  company: "Agent-HQ", bills: "Regninger", job: "Jobsøgning", telefon: "Telefon og call center", skaerm: "Fjernsyn", intel: "Intelligence Center", teknik: "Teknik", enheder: "Enheder" };
+export const MORE_PAGES = { stab: "Stabschef", indbakke: "Indbakke", docs: "Dokumenter", dev: "Udvikling", firma: "Firma", build: "Beregnere", code: "Kode", seo: "SEO-tjek", shortcuts: "Genveje", users: "Brugere", more: "Indstillinger",
+  company: "Agent-HQ", bills: "Regninger", job: "Jobsøgning", telefon: "Telefon og call center", skaerm: "Fjernsyn", intel: "Intelligence Center", teknik: "Teknik", sundhed: "Health & Performance", enheder: "Enheder" };
 
 export const MORE_HELP = `Billeder (gratis, laves direkte i appen – brug den ALTID når brugeren vil have et billede, foto, motiv, plakatbillede, produktbillede, baggrund eller lignende; skriv kun én kort sætning + blokken, aldrig "jeg kan ikke lave billeder"): {"tool":"image_make","prompt":"detaljeret ENGELSK fotobeskrivelse: motiv og handling, sted (danske detaljer når relevant), tid på dagen og lys, kamera og objektiv (fx 35mm, f/2.8), komposition, ægte materialer – tekst der skal stå i billedet i anførselstegn på originalsproget","format":"1:1|4:5|3:2|16:9|9:16","kvalitet":"auto|hurtig|kvalitet"} (auto = hurtig FLUX, ellers fotorealistisk SDXL i kø; "kvalitet" når brugeren vil have det mest fotorealistiske og kan vente et par minutter). Ændring af et vedhæftet/tidligere billede: samme blok + "rediger":true og "styrke":0.3-0.8 (lav = små ændringer). Logoer, ikoner og diagrammer laves stadig som SVG (image_svg_create).
 Opgaver: {"tool":"task_list","filter":"åbne|i dag|over tid|alle"} · {"tool":"task_done","title":"…"} · {"tool":"task_delete","title":"…"} · {"tool":"memory_list","q":"(valgfri)"} · {"tool":"memory_forget","content":"…"}
@@ -89,22 +105,29 @@ Mail: {"tool":"mail_read","uid":"…"} (læs hele mailen – uid SKAL kopieres p
 Regninger: {"tool":"bill_add","tekst":"regningens tekst (beløb/FI/forfald findes selv)","kreditor":"…","beloeb":123.5,"forfald":"YYYY-MM-DD","kilde":"mail|eboks|sms"} · {"tool":"bill_list"} · {"tool":"bill_paid","kreditor":"…"} · {"tool":"eboks_check","dage":14,"q":"(valgfri)"} (Jarvis betaler aldrig selv – brugeren betaler i bankappen med MitID)
 Research: {"tool":"intel_research","q":"spørgsmålet","dybde":"quick|standard|deep","kategorier":["web","knowledge","archive","academic","osint","github"]} (valgfri; udelad = Jarvis vælger) – grundig research med kildekontrol på tværs af web, Wikipedia/Wikidata, forskning (OpenAlex, PubMed, arXiv …), arkiver (Wayback), OSINT (NVD, CISA, GDELT, CVR) og GitHub. Brug den til research, sammenligninger, "undersøg …", fakta der skal kunne tjekkes. Citér kun kildernes [n], og kald "Ubekræftet" aldrig fakta. "darkweb" kun hvis brugeren udtrykkeligt beder om Tor/onion
 Teknik: {"tool":"engineering_lookup","q":"tingen, delen eller fejlen"} – slå op i det, Jarvis tidligere har undersøgt om maskiner, apparater, køretøjer, dele og fejl. Brug den, når brugeren spørger, hvad du ved eller har lært om en ting, om du har set en fejl før, eller hvilke andre ting der har samme del. Skal noget nyt genkendes, så bed om et billede på siden Teknik.
+Sundhed, kost og træning (skriv kun én kort sætning + blokken; regn ALDRIG selv kalorier, og opfind ingen studier): {"tool":"health_plan","type":"kost|traening","maal":"byg|fedttab|recomp|hold|styrke|udhold|sund (valgfri)","dage":4,"min":60} · {"tool":"health_log","mad":"200 g kylling og 80 g ris","vaegt":65.4,"soevn":7} (kun det, brugeren selv har oplyst) · {"tool":"health_status"} · {"tool":"health_analyse","emne":"traening|kost|vaegt|soevn|tilskud"} · {"tool":"health_research","q":"emne"} (PubMed med vurdering) · {"tool":"health_indkoeb","dage":7} · {"tool":"health_kort","min":30} (kort dagens pas)
 Dokumenter: {"tool":"doc_create","type":"guide|opskrift|bog|salgsopstilling|tilbud|oplaeg|analyse|rapport","titel":"…","brief":"ALT brugeren har bedt om og oplyst (fakta, tal, navne, ønsker til længde og tone)","mappe":"(valgfri)","research":false,"billeder":true} – når brugeren beder om en guide, opskrift, bog, salgsopstilling, tilbud, oplæg, analyse eller rapport: skriv KUN én kort sætning + denne blok. Skriv ALDRIG selve indholdet i chatten – værktøjet laver et færdigt dokument med opsætning og billeder, som brugeren kan åbne, printe og lægge i en mappe. research=true når der skal aktuelle fakta eller kilder til. · {"tool":"doc_list","q":"(valgfri)"}
 Læring: {"tool":"improve_method","emne":"hvad der skal gøres bedre","nu":"sådan gøres det i dag (hvis oplyst)","maal":"hvad der skal blive bedre (tid, pris, kvalitet …)"} – når brugeren beder dig finde en ny, smartere eller bedre måde at gøre noget på: du afprøver selv flere løsninger mod hinanden og kommer med en plan. · {"tool":"lesson_save","emne":"…","laering":"hvad virkede/virkede ikke, eller hvordan brugeren vil have det fremover"} – når brugeren fortæller, hvordan noget gik, eller hvordan du skal gøre fremover.
+Forretning, trin for trin (skriv kun én kort sætning + blokken; regn ALDRIG selv, og opfind ikke firmaer eller tal): {"tool":"biz_ideas","emne":"branche","kapital":10000,"krav":"brugerens ønsker"} (find og rangér idéer) · {"tool":"biz_compare","numre":[1,2,3]} eller {"tool":"biz_compare","modeller":true,"tekst":"det vigtige"} · {"tool":"biz_research","emne":"…","type":"marked|konkurrenter|leverandoerer"} · {"tool":"biz_start","nr":2} eller {"tool":"biz_start","ide":"…","kapital":0} eller {"tool":"biz_start","fortsaet":true} (udvikl en idé i ni trin) · {"tool":"biz_calc","antagelser":{"pris":499,"nye_kunder_md":20,"faste_md":6000,"loen_md":0},"maaneder":36} eller {"tool":"biz_calc","firma":true} (tjener firmaet penge?) · {"tool":"biz_whatif","tekst":"brugerens ændring","gem":false} · {"tool":"biz_warroom","beslutning":"…"} (vigtige valg: flere rådgivere hver for sig) · {"tool":"biz_lab","lab":"innovation|vaekst|omsaetning|produkt|opkoeb|automatisering|strategi|risiko|indkoeb|eksport","opgave":"alt brugeren har sagt"} · {"tool":"biz_experiment","tekst":"hvad der skal testes, eller resultatet"} · {"tool":"biz_unit","navn":"konstruktion i Labs","tekst":"priser brugeren har sagt"} (kostpris ud fra styklisten) · {"tool":"biz_tenders","emne":"branche og evt. land"} (åbne offentlige udbud) · {"tool":"biz_flow","opgave":"arbejdsgangen"} (byg et nyt n8n-forløb som fil; n8n_run starter et, der findes) · {"tool":"biz_project","handling":"liste|vis|note|milepael|status|fortryd","projekt":"navn","tekst":"…"} · {"tool":"biz_portfolio"} · {"tool":"biz_search","q":"hvad har vi undersøgt/besluttet"} · {"tool":"biz_send","til":"labs|software|marketing|crm|dokument|opgaver","opgave":"…"} · {"tool":"biz_decide","handling":"bekraeft|afvis|afvis_projekt|slet","tekst":"…"}
 Jura (retsbog, jurist og advokat-hjælp – BRUG værktøjerne i stedet for at svare om lov og ret fra hukommelsen; skriv kun én kort sætning + blokken): {"tool":"law_lookup","q":"spørgsmålet","love":"(valgfri) lejeloven,koebeloven,…"} (hvad siger loven om …) · {"tool":"case_analyze","situation":"ALT brugeren har fortalt om sagen (datoer, beløb, hvem, hvad der er sagt og skrevet)","maal":"hvad brugeren vil opnå"} (konkret sag: rettigheder, frister, muligheder, hvad modparten gør, næste skridt – frister lægges i Opgaver) · {"tool":"contract_review","fokus":"(valgfri) hvad brugeren er i tvivl om","tekst":"(kun hvis aftalen er indsat i beskeden og ikke vedhæftet)"} (gennemgå en vedhæftet/indsat kontrakt eller aftale før underskrift) · {"tool":"legal_letter","type":"klage|indsigelse|anke|juridisk_brev|gdpr_indsigt","titel":"…","brief":"ALT om sagen: modtager, datoer, beløb, krav og hvad brugeren vil opnå","love":"(valgfri)"} (færdigt brev klar til at sende – brug det i stedet for doc_create ved klager, indsigelser, anker, påkrav og indsigtsanmodninger) · {"tool":"case_list","q":"(valgfri)","luk":"(valgfri) sagen der skal lukkes"} (mine juridiske sager og frister; skriver brugeren om "sagen", så hører brevet/spørgsmålet til den seneste sag – legal_letter tager selv sagens fakta med). Tænk selv: har du nok til at begynde, så brug værktøjet med det samme i stedet for at stille flere spørgsmål – værktøjet siger selv, hvad der mangler. Hjælp med alle lovlige mål; aldrig med at bryde loven eller skade andre.
 Tjek: {"tool":"scam_check","tekst":"beskeden/annoncen (kopiér den)","nummer":"(valgfri)","url":"(valgfri)","firma":"(valgfri)"} (er det svindel? SMS, mail, annonce, webshop, opkald) · {"tool":"company_check","navn":"firmanavn eller CVR-nummer"} (er firmaet seriøst: CVR, alder, status, omtale og klager – fx før man handler med en håndværker). Et navn er nok – også med stavefejl eller uden "ApS": værktøjet finder selv CVR-nummeret, så spørg ALDRIG brugeren efter det. Svarer brugeren med et navn på dit spørgsmål, så kør værktøjet straks. · {"tool":"company_watch","cvr":"…","navn":"…"} (overvåg et firma: Jarvis tjekker CVR én gang i døgnet og siger til ved ændringer; uden cvr/navn = vis listen; "stop":"navn|alle"). Personopslag på privatpersoner og ansigtsgenkendelse laves ikke.
 Job (Jarvis søger job for brugeren og sender selv personlige ansøgninger inden for brugerens indstillinger på siden Jobsøgning – skriv kun én kort sætning + blokken, aldrig selve ansøgningen i chatten): {"tool":"jobagent_run","antal":5,"q":"(valgfri) stilling"} (find stillinger og virksomheder, skriv en personlig ansøgning til hver og send dem – brug den når brugeren vil have søgt job/sendt ansøgninger) · {"tool":"job_apply","url":"https://…","type":"job|uopfordret"} (søg ét bestemt opslag eller én virksomhed fra et link) · {"tool":"job_find","q":"stilling (valgfri)","uopfordret":false} (vis fund uden at søge) · {"tool":"job_market","q":"fag/stilling"} (undersøg jobmarkedet: efterspørgsel, løn, hvor jobbene er) · {"tool":"job_log","status":"sendt|klar|kraever|sprunget (valgfri)"} · {"tool":"job_settings"} (åbn indstillingerne: stillinger, områder, antal pr. dag, CV, send selv) ·
 Ansøgninger af alle andre slags, som brugeren selv sender: {"tool":"ansog_write","type":"job|uopfordret|praktik|uddannelse|fond|bolig|kommune|andet","modtager":"…","brief":"ALT brugeren har fortalt: hvad der søges, hvorfor, fakta og ønsker","url":"(valgfri) modtagerens side"}
 Indbakke og kalender på tværs af ALLE konti (brug disse først til mail og aftaler): {"tool":"hub_inbox","ulaeste":false,"soeg":"(valgfri)"} · {"tool":"hub_agenda","dage":2} – kører straks.
+Stabschefen (overblik på tværs af mail, kalender, regninger, firma og agenter, med kilder; skriv kun én kort sætning + blokken): {"tool":"stab_overblik"} (hvad kræver brugeren, hvad er glemt, hvem mangler svar) · {"tool":"stab_slaaop","q":"navn, firma eller sag"} (alt, der hænger sammen med det) · {"tool":"stab_oekonomi"} (forfaldne, kommende og faste betalinger) · {"tool":"stab_rapport","periode":"dag|uge|maaned"} · {"tool":"stab_plan","dage":1} (læg opgaverne i kalenderens huller, 1-7 dage) · {"tool":"stab_indkoeb","tilfoej":"mælk, brød (valgfri)"} (indkøbslisten) · {"tool":"stab_nu","minutter":20} (det bedste at gøre lige nu; minutter er valgfri) · {"tool":"stab_brief"} (læs dagen op) · {"tool":"stab_familie","hvem":"Emma","hvad":"fodbold","dag":2,"fra":"17:00","til":"18:00","koer":true} (fast ugentlig aktivitet, dag 1 er mandag; uden hvem vises ugen) · {"tool":"stab_aendret","q":"lejekontrakt"} (forskellen på de to seneste udgaver af et dokument) · {"tool":"stab_luk"} (luk dagen: hvad blev klaret, og hvornår er der plads til resten) · {"tool":"stab_raad","beloeb":5000,"dato":"ÅÅÅÅ-MM-DD (valgfri)"} (er der penge til det) · {"tool":"stab_venter","hvem":"Anna","om":"prisen","dato":"ÅÅÅÅ-MM-DD (valgfri)"} (brugeren venter på svar fra nogen; uden hvem vises listen) · {"tool":"stab_laer","tekst":"hele fremgangsmåden, som brugeren har beskrevet den"} (når brugeren vil have, at Jarvis gør noget på samme måde hver gang)
 Forbindelser (Gmail, kalender, Drive, bank, egne MCP-servere – brug dem i stedet for at gætte): {"tool":"connect_read","forbindelse":"Gmail","vaerktoej":"værktøjets navn","args":{…}} (kun læsning – kører straks) · {"tool":"connect_do","forbindelse":"…","vaerktoej":"…","args":{…}} (ændrer/opretter noget – brugeren trykker Udfør). Brug kun værktøjer fra listen over forbundne tjenester.
 Opkald: {"tool":"phone_call","sted":"navnet på stedet","by":"…","slags":"pizzeria|frisør|… (kun når brugeren ikke har nævnt et bestemt sted)","nummer":"kun hvis brugeren selv har givet det","opgave":"alt det, der skal siges i opkaldet"} – når brugeren vil have bestilt mad, bord eller tid, flyttet eller afbestilt noget, eller have ringet og spurgt. Jarvis finder selv sted og nummer og ringer af sig selv. Bed ALDRIG brugeren om et telefonnummer eller en adresse på stedet, og spørg ikke om lov. Kender du ikke byen, så udelad "by". Skriv højst én kort linje før handlingen, og sig aldrig, at du har ringet. Opgaven skal have rigtig dato (regn "fredag" om), klokkeslæt, antal, navn og ønsker. Mad: hvad og hvor mange, afhentes eller leveres (adresse), hvornår, og at der betales ved afhentning eller levering. Mangler noget af det, så spørg om det hele i ÉT kort spørgsmål først. Gæt aldrig et nummer eller en by. ALDRIG salgsopkald: dem ringer brugeren selv på siden Telefon → Call center.
 SMS: {"tool":"sms_read","antal":15,"kontakt":"(valgfri)","ulaest":true} · {"tool":"sms_send","to":"+45…","text":"…"} (via Beskeder på Mac'en)
 Mac (fuld styring): {"tool":"mac_do","opgave":"præcis hvad der skal gøres – med alle oplysninger brugeren har givet","start":"https://… (valgfri)"} – når brugeren beder Jarvis gøre noget på computeren: bruge browseren/en hjemmeside, logge ind et sted, udfylde en formular, finde noget på en side, åbne og bruge et program, skrive noget, eller køre noget i Terminal. Jarvis ser skærmen og klikker/skriver selv på brugerens Mac (med brugerens logins). MitID godkender brugeren selv på telefonen; betalinger og overførsler gør Jarvis aldrig.
+Universer (samlinger af værktøjer i fuld skærm: "Jura, tjek og penge" = Hjælp og tjek + Investering, "Beregnere" = alle beregnere, plus brugerens egne): {"tool":"univers_open","navn":"Jura, tjek og penge|Beregnere|eget navn"} når brugeren vil ind i et univers · {"tool":"univers_create","navn":"…","beskrivelse":"hvad projektet går ud på","ikon":"emoji","vaerktoejer":["firmatjek","beton"]} når brugeren vil samle værktøjer til et projekt (id'er fra menuen; udelad listen, så vælger Jarvis selv; eller "skabelon":"byg|bolig|tvist|firma|invest|reno") · {"tool":"univers_edit","navn":"(valgfri – ellers det seneste)","tilfoej":["beton"],"fjern":["traderscan"],"stor":["firmatjek"],"mindre":[],"foerst":["kursalarm"]} når brugeren vil ændre et univers (værktøjer og live-felter som "Næste frister", "Mine beregninger", "Papirkonto" kan nævnes med navn). Hvert område i Mere (fx "Byggeri og bolig") kan også åbnes som univers. {"tool":"univers_solve","problem":"hele opgaven med brugerens tal","navn":"(valgfri)"} når brugeren vil have flere ting regnet ud på én gang (fx et byggeprojekt med mål) – universet vælger selv beregnerne, regner dem, finder problemer og viser det hele. Alle værktøjerne virker stadig direkte her i chatten.
 Enheder på brugerens netværk – alle broer (hjem, kontor, sommerhus …), virker også når brugeren er ude: {"tool":"devices_find","netvaerk":"(valgfri) broens navn"} (søg nu – kører straks) · {"tool":"devices_list","filter":"online|offline|styrbare|tv|speaker|printer|camera|light|…","netvaerk":"(valgfri)"} (vis registret – kører straks; brug den til "hvad er offline", "find printere", "hvad kan du styre") · {"tool":"device_do","enhed":"enhedens navn","goer":"tænd|sluk|afspil|pause|stop|næste|forrige|lydstyrke|skru op|skru ned|lydløs|lyd til|status|radio|stream|del skærm|knap","vaerdi":"lydstyrke 0-100 · radiokanal (fx P3) · https-adresse · knap: home|back|up|down|left|right|ok"} – opfind aldrig enheder; sig først at noget er gjort, når svaret bekræfter det. Ovne, vaskemaskiner m.m. styres gennem producentens sky (LG, Bosch/Siemens, Samsung) uden computer derhjemme. Følsomme handlinger (tænde ovn/maskine, kamera, skærmdeling, computere) venter på brugerens godkendelse; låse og alarmer kan aldrig låses op/slås fra`;
 
 export const MORE_GROUPS = [
   [/jobagent_run|job_apply|job_find|job_market|job_log|job_settings|ansog_write/, "job"],   // først: linjerne nævner også mail og dokumenter
+  [/"tool":"health_/, "sundhed"],
+  [/"tool":"biz_/, "forretning"], [/"tool":"stab_/, "stab"],
   [/image_make/, "billede"],
+  [/univers_open|univers_create|univers_edit|univers_solve/, "univers"],
   [/devices_find|device_do|devices_list/, "enheder"],
   [/law_lookup|case_analyze|contract_review|legal_letter|case_list/, "jura"], [/scam_check|company_check|company_watch/, "tjek"],   // først: linjerne nævner også doc_create/company_
   [/"task_|"memory_list|"memory_forget/, "opgaver"], [/reply_draft/, "svar"], [/meeting_find/, "moede"], [/shortcut_create/, "genveje"],
@@ -116,12 +139,14 @@ export const MORE_GROUPS = [
   [/connect_read|connect_do/, "forbind"], [/mac_do/, "mac"], [/phone_call/, "telefon"],
 ];
 export const MORE_WORDS = {
+  stab: /planlæg|indkøb|købe ind|overblik|glemt|organis|priorit|mangler svar|ikke svaret|hvad skal jeg|denne uge|ugerapport|månedsrapport|økonomi|abonnement|faste udgifter|hver gang|lær (dig|at)|færdighed|hænger sammen|alt om|stabschef|styr på/i,
   billede: /billed|foto|fotograf|motiv|plakat|wallpaper|baggrundsbillede|portræt|illustration|tegn (et|en|mig)|generer|nano banana|midjourney|realistisk|visualis/i,
   telefon: /\bring\w*|opkald|telefon|bestil|\bbook|\bbord\b|afbestil|flyt min|aflys|takeaway|pizza|sushi|burger|frisør|tandlæge|restaurant|værksted/i,
   opgaver: /opgave|to.?do|påmind|husk|hukommelse|glem|deadline|færdig med/i,
   svar: /svar|besked|skriv tilbage|hvad skal jeg skrive/i,
   moede: /møde|referat|udskrift|handlingspunkt/i,
   genveje: /genvej|lynkommando|makro/i,
+  univers: /univers|samling af værktøj|saml (mine |alle )?værktøj|mit eget (rum|dashboard)|arbejdsflade/i,
   kode: /kode|program|html|css|javascript|hjemmeside|landingsside|webapp/i,
   selv: /dig selv|selv(udvikl|redig|forbedr)|din (egen )?kode|egen kode|ny funktion|byg.{0,20}ind|github\.com|implementér|ændr (på )?dig|opdater dig|udviklingsvindue/i,
   system: /tema|udseende|mørk|farve|guld|bevægelse|github|forbedring|backup|eksport|mine sider/i,
@@ -137,6 +162,7 @@ export const MORE_WORDS = {
   job: /(?<![\p{L}\p{N}])(job|stilling|ansøg|ansog|cv(?![\p{L}])|arbejdsmarked|jobmarked|ledige|karriere|uopfordret|praktikplads|elevplads|legat|fondsansøg|arbejdsgiver|rekrutter|headhunt|ansættelse|fuldtid|deltid|studiejob)/iu,
   jura: /\blov\b|loven|lovlig|ulovlig|lovgivning|paragraf|§|\bret til\b|rettighed|\bjura|juridisk|jurist|advokat|klage|\banke|indsigelse|\bfrist|bøde|p-?afgift|parkeringsafgift|udlejer|lejer\b|depositum|husleje|opsig|fyret|afsked|bortvis|kontrakt|aftale|vilkår|underskriv|inkasso|rykker|gæld|retten\b|retssag|\bdom\b|\bsag\b|sagen|politi|anmeld|erstatning|reklamation|fortryd|garanti|gdpr|persondata|indsigt|skattestyrelsen|ankestyrelsen|afgørelse|kommunen|skilsmisse|samvær|arv|testamente|påkrav|nævn/i,
   tjek: /svindel|svindl|scam|snyd|phishing|\bfup|falsk|mistænkelig|ægte\b|troværdig|seriøs|cvr|anmeldelser|trustpilot|håndværker|webshop|ukendt nummer|ringede|link i|mitid|pakke/i,
+  sundhed: /kost(?:en|plan|vane)|madplan|kalorie|protein|makro|træn|styrke|muskel|fedt(?:procent|tab)|vægttab|vejer|søvn|restitution|kosttilskud|kreatin|kondi|løbetur|fitness|sundhed/iu,
   teknik: /teknik|teknisk|maskine|apparat|motor|pumpe|gear|(?<![\p{L}])leje(r|t)?(?![\p{L}])|reservedel|delnummer|komponent|reparer|i stykker|virker ikke|fejlkode|larmer|har du (set|lært|undersøgt)|hvad ved du om|samme del/iu,
   intel: /research|undersøg|efterforsk|investig|kilde|kilder|studie|forskning|videnskab|artikel|paper|arkiv|wayback|historik|osint|cve|sårbarhed|github|framework|open.?source|sammenlign|fakta|tjek om|er det sandt|dark ?web|onion|tor\b/i,
 };
@@ -168,6 +194,8 @@ export function describeMore(a) {
     case "approval_decide": return `#${a.id} → ${/^(ja|yes|godkend)/i.test(a.svar) ? "godkend" : "afvis"}`;
     case "routine_toggle": return `${a.navn} → ${a.til === false || a.til === "false" ? "fra" : "til"}`;
     case "mail_read": return a.uid || "";
+    case "health_plan": return a.type === "traening" ? "træningsprogram" : "madplan"; case "health_log": return [a.vaegt && `${a.vaegt} kg`, a.soevn && `${a.soevn} timer`, a.mad].filter(Boolean).join(" · ").slice(0, 80);
+    case "health_analyse": return { traening: "træning", vaegt: "vægt", soevn: "søvn", tilskud: "kosttilskud", kost: "kost" }[a.emne] || ""; case "health_research": return String(a.q || "").slice(0, 100); case "health_kort": return `${a.min || 30} minutter`; case "health_indkoeb": return a.dage ? `${a.dage} dage` : "ugen"; case "health_status": return "i dag";
     case "engineering_lookup": return String(a.q || "").slice(0, 120);
     case "intel_research": return `${String(a.q || a.query || "").slice(0, 120)}${a.dybde ? ` (${a.dybde})` : ""}`;
     case "bill_add": return [a.kreditor, a.beloeb ? kr(a.beloeb) : "", a.forfald].filter(Boolean).join(" · ") || String(a.tekst || "").slice(0, 60);
@@ -181,11 +209,19 @@ export function describeMore(a) {
     case "scam_check": return String(a.url || a.nummer || a.firma || a.tekst || "").slice(0, 80);
     case "company_check": return String(a.navn || a.cvr || "");
     case "company_watch": return String(a.stop ? `stop ${a.stop}` : a.navn || a.cvr || "liste");
+    case "univers_open": case "univers_create": case "univers_edit": return String(a.navn || "");
+    case "univers_solve": return String(a.problem || "").slice(0, 60);
     case "sms_read": return a.kontakt || (a.ulaest ? "ulæste" : "seneste");
     case "sms_send": return `til ${a.to}: ${String(a.text || "").slice(0, 60)}`;
     case "phone_call": return `${a.sted || a.slags || a.nummer || a.to || ""}${a.by ? ` i ${a.by}` : ""}`;
     case "hub_inbox": return a.soeg ? `søg: ${a.soeg}` : a.ulaeste ? "ulæste" : "seneste";
     case "hub_agenda": return `${+a.dage || 2} dage`;
+    case "stab_slaaop": return String(a.q || "").slice(0, 100);
+    case "stab_rapport": return { uge: "ugen", maaned: "måneden" }[a.periode] || "i dag";
+    case "stab_laer": return String(a.tekst || "").slice(0, 100);
+    case "stab_plan": return +a.dage > 1 ? "ugen" : "i dag"; case "stab_indkoeb": return a.tilfoej || "vis";
+    case "stab_nu": return +a.minutter ? `${+a.minutter} minutter` : "næste skridt"; case "stab_raad": return `${+a.beloeb || 0} kr.`; case "stab_luk": case "stab_brief": return "i dag"; case "stab_familie": return a.hvem ? `${a.hvem}: ${a.hvad || ""}` : "vis"; case "stab_aendret": return String(a.q || "").slice(0, 80); case "stab_venter": return a.hvem || "vis";
+    case "stab_overblik": return a.kun === "mail" ? "ubesvarede mails" : "mail, kalender, regninger og agenter";
     case "mac_do": return String(a.opgave || a.task || "").slice(0, 120);
     case "devices_find": return a.netvaerk ? `på ${a.netvaerk}` : "på alle netværk";
     case "devices_list": return [a.filter, a.netvaerk].filter(Boolean).join(" · ") || "alle";
@@ -197,6 +233,20 @@ export function describeMore(a) {
     case "job_market": return a.q || "dit fag";
     case "job_log": return a.status || "alle";
     case "job_settings": return "indstillinger";
+    case "biz_ideas": return a.vaegte_tekst || [a.emne, a.kapital && kr(a.kapital)].filter(Boolean).join(" · ") || "efter dine ønsker";
+    case "biz_compare": return a.modeller ? "forretningsmodeller" : `nr. ${[].concat(a.numre || []).join(", ")}`;
+    case "biz_research": return `${{ konkurrenter: "konkurrenter", leverandoerer: "leverandører" }[a.type] || "marked"}: ${String(a.emne || "projektet").slice(0, 90)}`;
+    case "biz_start": return a.nr ? `idé nummer ${a.nr}` : String(a.ide || a.projekt || "fortsætter").slice(0, 100);
+    case "biz_calc": return a.firma ? "firmaets egne tal" : `${a.maaneder || 36} måneder`;
+    case "biz_whatif": case "biz_experiment": return String(a.tekst || "").slice(0, 100);
+    case "biz_tenders": return String(a.emne || "").slice(0, 100); case "biz_flow": return String(a.opgave || "").slice(0, 100);
+    case "biz_unit": return String(a.navn || a.tekst || "seneste konstruktion").slice(0, 100);
+    case "biz_warroom": return String(a.beslutning || "").slice(0, 120);
+    case "biz_lab": return String(a.opgave || "").slice(0, 100);
+    case "biz_project": return a.projekt || (a.handling === "liste" ? "alle" : "det aktive");
+    case "biz_portfolio": return "firmaer og projekter"; case "biz_search": return String(a.q || "").slice(0, 100);
+    case "biz_send": return `til ${{ labs: "Jarvis Labs", software: "Webstudiet", marketing: "SUCCESS MARKETING (kladder)", crm: "salgslisten", dokument: "Dokumenter", opgaver: "Opgaver" }[a.til] || a.til || "?"}`;
+    case "biz_decide": return `${{ bekraeft: "bekræft", afvis: "afvis", afvis_projekt: "afvis projektet", slet: "slet projektet for altid", slettefrist: Number(a.maaneder) ? `slet undersøgelser, idélister, analyser og afviste projekter, når de er ${a.maaneder} måneder gamle` : "slet ikke længere af sig selv" }[a.handling] || ""} ${a.projekt || a.tekst || ""}`.trim();
     case "ansog_write": return `${a.type || "ansøgning"}${a.modtager ? " til " + a.modtager : ""}`;
     default: return "";
   }
@@ -251,6 +301,9 @@ async function customByName(deps, q) {
 /** Udfør en af de nye handlinger. Returnerer { ok, text, html?, openPage? } eller null hvis ukendt. */
 export async function runMore(a, deps) {
   const api = deps.api;
+  if (a.tool.startsWith("health_")) return (await import("./sundhed-chat.js")).runSundhed(a);
+  if (a.tool.startsWith("stab_")) return (await import("./stab-ui.js")).koerStab(a, deps);
+  if (a.tool.startsWith("biz_")) return (await import("./biz-run.js")).runBiz(a, deps);
   switch (a.tool) {
     case "task_list": {
       const list = filterTasks(state.tasks, a.filter).slice(0, 15);
@@ -386,7 +439,7 @@ export async function runMore(a, deps) {
     }
     case "approvals_list": {
       const list = (await api.get("/api/approvals")).slice(0, 10);
-      return { ok: true, text: list.length ? list.map((x) => `#${x.id} ${x.summary || x.tool} (${x.agent})`).join("\n") : "Intet venter på dig." };
+      return { ok: true, text: list.length ? list.map((x) => `#${x.id} ${approvalText(x)} (${x.agent})`).join("\n") : "Intet venter på dig." };
     }
     case "approval_decide": {
       const yes = /^(ja|yes|godkend|ok)/i.test(String(a.svar || ""));
@@ -552,7 +605,8 @@ export async function runMore(a, deps) {
         const r = await G.makeImage(prompt, { aspect: fmt, mode: ["hurtig", "kvalitet"].includes(a.kvalitet) ? a.kvalitet : "auto", image: src, strength: Number(a.styrke) || 0.55, onStatus: deps.progress });
         const { saveImage } = await import("./gallery.js");
         const gal = await saveImage(r.image, { prompt, source: r.source });
-        return { ok: true, text: `${edit ? "Ændret" : "Færdigt"} på ${Math.round((Date.now() - t0) / 1000)} sek. · ${r.source}`, gal };
+        const tip = /Nano Banana/.test(r.source) || G.puterWanted() ? "" : " · Tip: forbind en gratis Puter-konto under Billeder for Nano Banana-kvalitet.";
+        return { ok: true, text: `${edit ? "Ændret" : "Færdigt"} på ${Math.round((Date.now() - t0) / 1000)} sek. · ${r.source}${tip}`, gal, openPage: tip ? "images" : undefined };
       } catch (e) {
         if (e.tried) console.warn(e.message);
         return { ok: false, text: e.tried ? "De gratis billedtjenester har travlt lige nu. Prøv igen om lidt – eller sig “tegn …”, så tegner jeg det selv på Lærredet." : `${e.message || e}. Prøv igen om et øjeblik.` };
@@ -582,6 +636,12 @@ export async function runMore(a, deps) {
       const D = await import("./docs-ui.js");
       const k = D.saveLesson({ emne: a.emne, laering: a.laering });
       return k ? { ok: true, text: "Det har jeg lært – jeg bruger det næste gang." } : { ok: false, text: "Hvad skal jeg lære af?" };
+    }
+    case "univers_open": case "univers_create": case "univers_edit": case "univers_solve": {
+      const UI = await import("./univers-ui.js");
+      const r = UI.universFromChat(a);
+      if (r.ok && r.univ) { r.openPage = `univ:${r.univ}`; if (a.tool === "univers_open" || a.tool === "univers_solve") setTimeout(() => dispatchEvent(new CustomEvent("jarvis:go", { detail: r.openPage })), 300); }
+      return r;
     }
     case "law_lookup": case "case_analyze": case "contract_review": case "legal_letter": case "case_list": case "scam_check": case "company_check": case "company_watch": {
       const J = await import("./jura-run.js");

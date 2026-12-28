@@ -57,6 +57,7 @@ export function printInfo(m, setup, spec = {}) {
   if (!c.stands) add(2, "Kan vælte", "Den rører pladen for lidt eller er for tung i den ene side.", spec.parts ? ["fod", "Sæt en fod på"] : null);
   else if (c.brim) add(1, "Høj og smal", "Slå kant (brim) til i printprogrammet, så den bliver siddende.");
   if (c.support && (spec.parts || []).some((p) => p.type === "gevind" || p.gitter === "gyroid")) c.support = false;   // gevind og gyroid bærer sig selv
+  if (spec.led) { c.support = false; add(1, "Print den uden støtte i leddene", "Støtte inde i leddene gør dem stive. Slå støtte fra, eller vælg støtte kun fra pladen. Vrik leddene løse, når den er kold."); }
   if (c.support) add(1, "Skal bruge støtte", "Noget hænger frit i luften. Se det med rødt.", spec.parts ? ["vend", "Prøv at vende den"] : null);
   if (spec.tynd?.areal > 15 && spec.tynd.del > 0.015) add(1, "Tynde vægge", "Nogle steder er væggen under 0,8 mm og kan forsvinde i printet. Se det med lilla.", spec.parts ? ["tykkere", "Gør den større"] : null);
   return { ...c, gram, sk, fits, minutes, kr, S, lag: Math.max(1, Math.round(c.size[2] / S.mm)), problemer: P, klar: !P.some((p) => p.slem > 1) };
@@ -273,5 +274,5 @@ export const erNy = (text) => { const t = clean(text); return /^(?:kan du |vil d
 export function forslag(spec, info, valgt = []) {
   if (!spec) return ["Lav en tiger", "Lav en telefonholder", "Lav en sportsvogn", "Lav en æske på 8 x 6 x 4 cm"];
   if (valgt.length) return ["Gør den større", "Gør den rød", "Flyt den 5 mm op", "Kopiér den", "Fjern den"];
-  const o = []; if (spec.parts) { if (spec.ai && spec.parts.length < 90) o.push("Gør den mere detaljeret"); if (info && !info.stands) o.push("Sæt en fod på"); if (!spec.parts.some((p) => p.type === "text")) o.push("Skriv Jarvis på den"); if (info && info.size[2] < 60 && !spec.parts.some((p) => /øsken/.test(p.name || ""))) o.push("Lav den til en nøglering"); o.push("Gør den 20 % større", "Gør den blå"); } o.push("Hvad koster den at printe?"); return o.slice(0, 5);
+  const o = []; if (spec.parts) { if (spec.ai && spec.parts.length < 90) o.push("Gør den mere detaljeret"); if (info && !info.stands) o.push("Sæt en fod på"); if (spec.figur) o.push(spec.led ? "Fjern leddene" : "Gør den leddelt"); if (!spec.parts.some((p) => p.type === "text")) o.push("Skriv Jarvis på den"); if (info && info.size[2] < 60 && !spec.parts.some((p) => /øsken/.test(p.name || ""))) o.push("Lav den til en nøglering"); o.push("Gør den 20 % større", "Gør den blå"); } o.push("Hvad koster den at printe?"); return o.slice(0, 5);
 }

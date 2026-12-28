@@ -52,9 +52,12 @@ export function projektOrd(raa, { folders = [], her = null } = {}) {
   // Nyt projekt
   if ((m = kort.match(re("^(?:opret|lav|start|begynd|nyt) (?:på )?(?:mig )?(?:et )?(?:nyt )?(?:fælles )?projekt(?:(?: der hedder| som hedder| kaldet| med navnet| ved navn|:)? (.+))?$")))) {
     const navn = rens(m[1]);
-    if (/^(?:til at|hvor|som|der|så|med (?:en|et)|på \d)/iu.test(navn) || navn.length > 60) return null;      // en opgave til Jarvis, ikke et navn
+    if (/^(?:(?:til at|hvor|som|der|så|med (?:en|et))(?=\s|$)|på \d)/iu.test(navn) || navn.length > 60) return null;      // en opgave til Jarvis, ikke et navn
     return { goer: "opret", navn: navn.replace(/^(?:for|til|om|på) /iu, "").replace(/^\p{Ll}/u, (c) => c.toUpperCase()) };
   }
+  // "Forbind mig med lars@firma.dk", "vis mine forbindelser", "hvem er jeg forbundet med?"
+  if ((m = kort.match(/^(?:forbind|connect) (?:mig )?(?:med |til )(?:(\S+@\S+\.\S+)|(.{2,40}) (?:på|i) jarvis)$/iu))) return { goer: "folk", hvem: m[1] || m[2] };
+  if (/^(?:(?:vis|åbn) (?:mig )?(?:mine |alle )?(?:forbindelser|kontakter) (?:i jarvis|på jarvis)|vis (?:mine )?folk|hvem er jeg forbundet med(?: i jarvis| på jarvis)?|vis mit (?:link|forbindelseslink|qr-kode)|(?:tilføj|find) en (?:ny )?forbindelse)$/iu.test(kort)) return { goer: "folk", hvem: "" };
   // Mapper: "lav en mappe der hedder Økonomi i projektet X", "læg tegningen i mappen Økonomi"
   if ((m = kort.match(re(`^(?:opret|lav|tilføj|ny) (?:en )?(?:ny )?(?:under)?mappen?(?:(?: der hedder| som hedder| kaldet| med navnet| til|:)? (.+?))??(?: (?:inde |ind )?(?:i|under) mappen (.+?))?(?: ${IP} ${DET}(?: (.+))?)?$`))) && m[1]) return { goer: "mappe", navn: rens(m[1]).replace(/^\p{Ll}/u, (c) => c.toUpperCase()), ...(m[2] ? { over: rens(m[2]) } : {}), ...P(m[3]) };
   if ((m = kort.match(re(`^(?:læg|put|gem|tilføj|smid|flyt|sæt) (.+?) (?:ind |over |ned )?(?:i|til|under|på) (?:mappen|undermappen) (.+?)(?: ${IP} ${DET}(?: (.+))?)?$`)))) { const h = slags(m[1]); return { goer: "laeg", hvad: h || { k: "", navn: rens(m[1]) }, mappe: rens(m[2]), ...P(m[3]) }; }
@@ -64,6 +67,14 @@ export function projektOrd(raa, { folders = [], her = null } = {}) {
     const kr = (+b[1].replace(/[. ]/g, "") + (b[2] ? +`0.${b[2]}` : 0)) * (/^t/i.test(b[3] || "") ? 1000 : /^m/i.test(b[3] || "") ? 1e6 : 1), tekst = rens(m[1].replace(b[0], " ").replace(/(?:^| )(?:til|for|på|med|kr\.?|kroner)(?= |$)/giu, " "));
     return tekst && kr ? { goer: "budget", tekst: tekst.replace(/^\p{Ll}/u, (c) => c.toUpperCase()), beloeb: kr, ...P(m[2]) } : null;
   }
+  // "Sammenlign tilbuddene i projektet", "giv opgaven ring til kommunen til Lars i projektet Danmarksgade"
+  if ((m = kort.match(re(`^sammenlign (?:de |mine |alle )?(?:tilbud|tilbuddene|priserne|tilbudene)(?: ${IP} ${DET}(?: (.+))?)?$`)))) return { goer: "sammenlign", ...P(m[1]) };
+  if ((m = kort.match(re(`^giv opgaven (.{3,150}) til (mig|\\p{L}[\\p{L} -]{0,40}?)(?: ${IP} ${DET}(?: (.+))?)?$`)))) return { goer: "giv", tekst: rens(m[1]).replace(/^\p{Ll}/u, (c) => c.toUpperCase()), hvem: rens(m[2]), ...P(m[3]) };
+  // "Giv mig et overblik over projektet", "hvad er status på projektet Danmarksgade"
+  if ((m = kort.match(re(`^(?:(?:giv|lav|vis) (?:mig )?(?:et )?(?:kort )?(?:overblik|status) (?:over|på|for)|(?:hvad er )?status på|hvordan går det med) ${DET}(?: (.+))?$`)))) return { goer: "overblik", ...P(m[1]) };
+  // "Find aftalen i projektet Danmarksgade", "ryd op i projektet"
+  if ((m = kort.match(re(`^(?:find|søg efter|led efter) (?:mig )?(.{2,80}?) ${IP} ${DET}(?: (.+))?$`)))) return { goer: "find", tekst: rens(m[1]), ...P(m[2]) };
+  if ((m = kort.match(re(`^(?:ryd op|sortér|sorter|organis[eé]r|læg (?:alt|tingene|det hele) på plads) ?(?:${IP} )?${DET}(?: (.+))?$`)))) return { goer: "ryd", ...P(m[1]) };
   // Åbn, og hvad er der
   if ((m = kort.match(re(`^(?:åbn|vis|gå til|find) (?:mig )?${DET}(?: (.+))?$`)))) return { goer: "aabn", ...P(m[1]) };
   if ((m = kort.match(re(`^(?:hvad (?:er der|ligger der|har (?:jeg|vi))|vis (?:mig )?(?:alt|indholdet)|hvad indeholder) ?(?:${IP} )?${DET}(?: (.+))?$`)))) return { goer: "vis", ...P(m[1]) };

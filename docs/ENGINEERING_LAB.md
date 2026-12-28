@@ -125,6 +125,9 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 - Ikke regnet for udstødning: tab i katalysator og potter, lyd, udslip, trykbølger, styrke og vibration. Portafstand og plads under bilen er skøn.
 - `lab-bibliotek.js`: `state.labBib` (synkroniseres). `find` genkender tingen på de bærende ord; `praecis` = brug direkte uden AI. Ellers er den gamle model udgangspunkt, og kilder under 180 dage bruges igen. Resultater under 50 point gemmes ikke.
 - Chat: `vilLab` giver `fri` for "byg/konstruer en …" og for ordene i `TEKNIK`. `IKKE` holder huse, apps, tekster, mad og figurer ude.
+- `seEfter` (v463): `fireSider` i `lab-ui.js` tegner fire sider på ét JPEG-ark, og AI'en svarer med `ser`, `ligner` (0-100) og `fejl`. Point = 40 % kontrol + 60 % øjemål. Færdig ved ligner ≥ 75 og kontrol ≥ 80.
+- Moduler: planen giver `moduler` med `boks`. Hvert modul bygges i sit eget AI-kald og får at vide, hvilke færdige dele der ligger omkring. `omModul` vælger højst to moduler at rette pr. runde. `roterer` { akse, om, fart } på en del giver `komp.dreje` med akse `n`.
+- `lab-ingenioer.js` (v464): `REGLER` er formlerne, `ING_PROMPT` beder om lasttilfælde uden resultater, `regnAlle` afviser beregninger, hvis tværsnit ikke findes på delen (3 %). Beregningerne gemmes i `model.regn` og vises som almindelige kort. Højst én forstærkning pr. bygning. Normdele i en fri model: `NORM`/`normDele` i `lab-roer.js`.
 
 ## Ret en fri konstruktion direkte (v464)
 
@@ -135,3 +138,47 @@ container kan modtage `kilde/projekt.json` eller STEP-filen og svare med resulta
 - `rensFri` køres flere gange på samme model, så en form skal kunne renses igen uden at miste noget (`labret.test.js`).
 - Bibliotekets poster har `v: UDG`. Hæv `UDG`, når gamle frie modeller skal bygges forfra.
 - Ikke prøvet med rigtig AI. Naboer følger flader, ikke skrå samlinger eller bukkede rør, der skal ende et bestemt sted.
+
+## Makkeren og vend og drej (v465)
+
+- `lab-makker.js`: øverst rene funktioner (`visning`, `svarPaa`, `ideer`, `aendrede`, `indenfor`), nederst vinduet. Det ligger ved siden af `#labRod`, så det bliver stående, når siden tegnes om. Sted og størrelse gemmes i browseren (`jarvis_lab_chat`), samtalen i projektet (`p.chat`, højst 40 beskeder, uden billeder).
+- `chatKoer` i `lab-ui.js` prøver i rækkefølge: visning, regnede svar, `retMedOrd` og til sidst AI (`MAKKER_PROMPT`). Skabeloner går gennem `retOrd` og `laesRet`.
+- Beskeder står i kø og laves på den nyeste model. AI'ens rettelser lægges oven på det, brugeren har ændret imens. Er delene skiftet, spørges der én gang til.
+- Feltet "Ret" bruger samme samtale.
+- Stilling: `vend: [x, y, z]` i grader om verdens akser, oven på `akse` og `drej`. Rør (`streng`, `bukketroer`) drejes i deres punkter. `drejDel`, `drejAlt`, `spejlDel`, `modsat`, `ring`, `saetNed`, `centrer` i `lab-ret.js`.
+- Ikke prøvet: rigtig AI, rigtig mikrofon og et rigtigt billede.
+
+## Prøvestand og læring (v477)
+- `lab-stress.js`: `stresstest(model)` regner hver beregning igen med skjulte prøver og finder, hvor mange gange lasten kan vokse. `dimensioner(model, { let, kontrol })` finder de mindste standardmål, der består; en ændring, som giver løse dele eller nye sammenstød, bruges ikke.
+- `lab-laering.js`: `state.labLaert` (synkroniseres). Regler kommer kun fra brugerens egne ord, vaner bruges først efter to ens rettelser, og erfaringer gælder kun den samme slags ting. `huskTekst` lægges i plan, byg og ret.
+- `viden.spoerg`: valg, Jarvis traf for brugeren. Han venter ikke på svar.
+
+## Udstødning til to rækker (v482)
+`raekker: 2` i skabelonen `udstoedning` (`toRaekker` i `lab-roer.js`). Portene sidder langs x og vender ud til siderne; det forreste rør ligger nederst i samleren. Afstanden mellem rækkerne (`bred`) er et skøn og skal måles. Trykfaldet før Y-stykket regnes med hele gasmængden i én side og er derfor lidt for højt.
+
+## Huller i beregningerne (v482)
+`hulSvaek` i `lab-ingenioer.js` finder det snit, hvor der er boret mest væk, og regner modstanden der, som om hullet sad, hvor delen er hårdest belastet. Gælder `kasse` og `plade` uden godstykkelse. Nedbøjningen regnes med hele tværsnittet. Spidsspændingen ved hulkanten er ikke med; den ses i 3D-styrke.
+
+## Navigatoren (v486) – gælder også universerne
+
+- `lite/nav.js` er reglerne (rene funktioner), `lite/nav-ui.js` knapperne, "Gå til" og browserens historik, `lite/nav.css` udseendet.
+- Et sted er `{ k: "side", t }`, `{ k: "lab", sek, pid?, del? }` eller `{ k: "univ", id, win? }`. Siden kalder `Nav.her(sted)`, **når den har tegnet sig**. Samme sted to gange er ét trin. Skift fra del til del er ikke et nyt trin.
+- Hvert trin er en post i browserens historik (`history.state.jnav`). Brug derfor aldrig `history.pushState` uden at tage `...history.state` med. Et kort, der lukker sig selv (`cardPage`), ventes der på.
+- `Nav.uden(f)` skifter side bagved uden at lave et trin (chatten ved siden af et univers).
+- Et nyt rum: kald `Nav.saetRum(k, { giver, op })`, meld steder med `her`, og lav `visSted(s)`, der åbner et sted igen.
+- Test: `nav.test.js` og `navigator_ui.py` (telefon, iPad, computer). Ikke prøvet på rigtig iPhone.
+
+## Overblik, belastning og levende byggeri (v489)
+- `lab-indsigt.js`: `balance(s)` (tyngdepunkt mod omridset af det, der rører gulvet), `maalere`, `indsigter` (sorteret efter alvor) og `lastFarve`. Alt er regnet; ingen AI.
+- `udnytVed` i `lab-stress.js` giver udnyttelsen ved f gange lasten. `view.belast` farver delene, `view.ind` lader dem falde på plads.
+- `konstruer` kalder `deps.delvis(model)` undervejs. En fejl dér stopper ikke byggeriet.
+
+## Fremstilling (v489)
+- `lab-cam.js` er rene funktioner: `metode(del)`, `raad(del)`, `program(del, valg)`, `proevekoer(P)`, `lavProgram` (program + prøvekørsel, siger nej ved mere end 0,05 mm for dybt eller et hurtigt træk nede i emnet) og `gkode(P)`. `lab-cam-ui.js` er siden og 3D-prøvekørslen. Regnes i `lab-arbejder.js` (`slags: "cam"`).
+- **Banen** er kurver, hvor afstanden til materialet er præcis fræserens radius + 0,006 mm. Afstanden regnes på de rigtige linjer og buer (`naer`); gitteret bruges kun til at finde kurverne. En kurve, der løber ud af gitteret, er åben og må ikke lukkes med en streg.
+- **Rækkefølge:** lommer oppefra og ned, bor, store huller, og til sidst skæres delen fri. Der dykkes skråt langs banen, aldrig lige ned med en pindfræser.
+- **Nulpunkt:** delens nederste venstre hjørne, Z0 på toppen.
+- `SKAER` er forsigtige startværdier uden kilde. Det står på siden. Skriv ikke, at de er fra en norm.
+- **Afvises med en grund:** begge sider, skrå flader over 3 mm, over 60 mm høj, over 1.200 mm, tandhjul.
+- **Mangler:** 3-akset overfladebane, to opspændinger, tværhuller, drejebænk, fræsning med G2/G3, spændejern i prøvekørslen. Koden er ikke prøvet på en rigtig maskine.
+- Test: `labcam.test.js` (læser G-koden igen) og `fremstil_ui.py`.

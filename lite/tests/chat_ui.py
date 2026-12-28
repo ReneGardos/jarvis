@@ -134,6 +134,7 @@ async def run(browser, name, viewport, mobile):
     assert await page.locator("#chat .tune").count() == 0, "Tilpas kan foldes sammen igen"
     # Gem et svar med nålen → oversigten dukker op, og et tryk hopper til svaret
     assert not await page.locator("#olBtn").is_visible(), "ingen oversigt i en kort samtale uden gemte svar"
+    await page.locator("#chat .msg.bot [data-mere]").last.click()
     await page.click("#chat .msg.bot:last-of-type [data-keep]")
     await page.wait_for_selector("#olBtn:not(.hidden)")
     await page.click("#olBtn")
