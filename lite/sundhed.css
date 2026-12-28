@@ -442,3 +442,48 @@
     grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
   }
 }
+
+/* Øvelsesanimationer og kampsportssimulationer */
+.sh-motion-card{margin:14px 0;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel2)}
+.sh-motion-head,.sh-combat-progress{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sh-motion-head b{display:block;font-size:14px}.sh-motion-head small{display:block;color:var(--muted);font-size:11px}
+.sh-motion-tag{color:var(--accent-ink);background:var(--accent-soft);padding:4px 8px;border-radius:99px;font-size:10px;font-weight:700;letter-spacing:.08em}
+.sh-motion{max-width:440px;margin:4px auto}.sh-motion svg{display:block;width:100%;max-height:190px}
+.sh-motion-floor,.sh-combat-mat{stroke:var(--line);stroke-width:2;fill:none}
+.sh-motion-ghost{opacity:.15;fill:none;stroke:var(--muted);stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
+.sh-athlete{transform-origin:150px 94px;animation:sh-motion-cycle 2.4s ease-in-out infinite alternate}
+.sh-motion-head{fill:var(--accent);stroke:var(--text);stroke-width:2}
+.sh-motion-body,.sh-motion-limb{fill:none;stroke:var(--text);stroke-width:8;stroke-linecap:round;stroke-linejoin:round}
+.sh-motion[data-move=squat] .sh-athlete,.sh-motion[data-move=kropssquat] .sh-athlete{animation-name:sh-squat-cycle}
+.sh-motion[data-move=armboej] .sh-athlete{animation-name:sh-push-cycle}
+.sh-motion[data-move=curl] .sh-motion-arm-a{animation:sh-curl-cycle 1.8s ease-in-out infinite alternate;transform-origin:116px 81px}
+.sh-motion[data-move=doedloeft] .sh-athlete,.sh-motion[data-move=rdl] .sh-athlete{animation-name:sh-hinge-cycle}
+.sh-motion[data-move=hipthrust] .sh-athlete{animation-name:sh-bridge-cycle}
+.sh-motion.paused *{animation-play-state:paused!important}
+.sh-combat{padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel2)}
+.sh-combat-scene{position:relative;overflow:hidden;border-radius:12px;background:linear-gradient(180deg,var(--panel),var(--panel2))}
+.sh-combat-scene svg{width:100%;max-height:220px;display:block}
+.sh-combat-scene text{fill:var(--muted);font-size:10px;letter-spacing:2px;font-weight:700}
+.sh-fighter{fill:none;stroke:var(--text);stroke-width:8;stroke-linecap:round;stroke-linejoin:round}
+.sh-fighter circle{fill:var(--accent);stroke:var(--text);stroke-width:2}
+.sh-fighter-a{animation:sh-fighter-a 2.2s ease-in-out infinite alternate;transform-origin:92px 110px}
+.sh-fighter-b{animation:sh-fighter-b 2.2s ease-in-out infinite alternate;transform-origin:248px 110px}
+.sh-combat-distance{stroke:var(--accent);stroke-width:2;stroke-dasharray:4 5;opacity:.7}
+.sh-combat-progress{margin:10px 0 4px;color:var(--muted);font-size:12px}
+.sh-combat h4{margin:8px 0;font-size:16px}
+.sh-combat-choices{display:grid;gap:8px;margin:12px 0}
+.sh-combat-choice{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;text-align:left;border:1px solid var(--line);border-radius:11px;padding:8px 10px;background:var(--panel);color:var(--text);cursor:pointer}
+.sh-combat-choice span{display:grid;place-items:center;width:26px;height:26px;flex:none;border-radius:8px;background:var(--panel2);font-weight:700}
+.sh-combat-choice.selected{border-color:var(--accent);background:var(--accent-soft)}
+.sh-combat-feedback{margin:12px 0;padding:12px;border-radius:10px;border:1px solid var(--line)}
+.sh-combat-feedback.good{border-color:var(--accent-line);background:var(--accent-soft)}
+.sh-combat-feedback p{margin:4px 0 0}
+@keyframes sh-motion-cycle{from{transform:translateY(0)}to{transform:translateY(-5px)}}
+@keyframes sh-squat-cycle{from{transform:translateY(0) scaleY(1)}to{transform:translateY(15px) scaleY(.88)}}
+@keyframes sh-push-cycle{from{transform:translateY(0) rotate(0)}to{transform:translateY(8px) rotate(5deg)}}
+@keyframes sh-curl-cycle{from{transform:rotate(0)}to{transform:rotate(-48deg)}}
+@keyframes sh-hinge-cycle{from{transform:rotate(0)}to{transform:rotate(24deg)}}
+@keyframes sh-bridge-cycle{from{transform:translateY(5px)}to{transform:translateY(-9px)}}
+@keyframes sh-fighter-a{from{transform:translateX(0)}to{transform:translateX(8px)}}
+@keyframes sh-fighter-b{from{transform:translateX(0)}to{transform:translateX(-8px)}}
+@media(prefers-reduced-motion:reduce){.sh-motion *,.sh-combat *{animation:none!important}}

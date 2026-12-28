@@ -45,6 +45,8 @@ async def run(p, name, size):
             if u.endswith("/status"):
                 status.update(d)
                 body = status
+            elif u.endswith("/analyse"):
+                body = {"status": "ready", "period_days": 7, "coverage": {"sleep_days": 4, "training_sessions": 4, "food_days": 3}, "metrics": {"average_sleep_hours": 5.5, "training_sessions": 4, "average_logged_protein_g": 120}, "observations": [{"id": "training_sleep_overlap", "title": "Træning og søvn bør ses samlet", "detail": "Test observation.", "source": "test", "confidence": "descriptive"}], "message": "Testoverblik."}
             elif u.endswith("/forskning"):
                 body = {"q": d["q"], "soegt": "Kreatin", "bred": False, "samlet": "1 af 1 fandt en sikker effekt.", "studier": [STUDIE]}
             elif u.endswith("/feed"):
@@ -94,6 +96,8 @@ async def run(p, name, size):
         await page.screenshot(path=str(SHOTS / f"{name}-0-mere.png"))
     await page.click("#sheet [data-tool=sundhed]")
     await page.wait_for_selector("#shRod .sh-kort")
+    await page.wait_for_selector("#shIntel")
+    await page.wait_for_function("document.querySelector('#shIntel')?.textContent.includes('Testoverblik.')")
     assert await page.locator("#shStart").count() == 1
     await shot("1-start")
     # Profil: forkerte tal afvises, rigtige giver et overblik
@@ -168,7 +172,16 @@ async def run(p, name, size):
     # Øvelse med figur
     await js("{ const U = await import('./sundhed-ui.js'); U.DO.oevelse(['baenkpres']); }")
     await page.wait_for_selector(".sf")
+    await page.wait_for_selector(".sh-motion")
     await shot("9-oevelse")
+    await side("kampsport")
+    await page.wait_for_selector(".sh-combat-scene")
+    await page.click("[data-do='kampmode:mma']")
+    await page.wait_for_selector("text=Forsvar mod nedtagning")
+    await page.locator("[data-do^=kampvalg]").first.click()
+    await page.wait_for_selector(".sh-combat-feedback.good")
+    await page.click("[data-do=kampnaeste]")
+    await page.wait_for_selector("text=Rejs dig fra gulvet")
     # Krop, søvn, udvikling
     await js("{ const D = await import('./sundhed-data.js'), R = await import('./sundhed-regn.js'); for (const [d, v] of [[24, 70], [17, 70.1], [9, 70], [3, 70.1]]) D.maal('krop', R.plusDage(R.dag(), -d), { vaegt: v }); for (const d of [0, 1, 2]) D.maal('soevn', R.plusDage(R.dag(), -d), { timer: 5.5, energi: 2, traethed: 4 }); }")
     await side("krop")

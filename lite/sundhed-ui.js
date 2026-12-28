@@ -11,12 +11,12 @@ import { ERF, TMAAL } from "./sundhed-program.js";
 import { I, advar, felt, flere, graf, knap, koblGraf, kort, maaler, skala, soejler, tal1, tom, valg } from "./sundhed-dele.js";
 import * as U2 from "./sundhed-ui2.js";
 const t = R.tal, FOTO = "sundhedFoto";
-export const GRUPPER = [["Overblik", "grid", [["overblik", "Overblik"]]], ["Mad", "book", [["kost", "Dagbog"], ["madplan", "Madplan"], ["indkoeb", "Indkøb"], ["scanner", "Scan mad"]]], ["Træning", "bolt", [["traening", "Program"], ["pas", "Dagens pas"], ["oevelser", "Øvelser"]]], ["Krop", "user", [["krop", "Mål og billeder"], ["ro", "Søvn og ro"], ["udvikling", "Udvikling"]]], ["Viden", "bulb", [["spoerg", "Spørg"], ["forskning", "Forskning"], ["tilskud", "Kosttilskud"]]]];
+export const GRUPPER = [["Overblik", "grid", [["overblik", "Overblik"]]], ["Mad", "book", [["kost", "Dagbog"], ["madplan", "Madplan"], ["indkoeb", "Indkøb"], ["scanner", "Scan mad"]]], ["Træning", "bolt", [["traening", "Program"], ["pas", "Dagens pas"], ["oevelser", "Øvelser"], ["kampsport", "Boksning & MMA"]]], ["Krop", "user", [["krop", "Mål og billeder"], ["ro", "Søvn og ro"], ["udvikling", "Udvikling"]]], ["Viden", "bulb", [["spoerg", "Spørg"], ["forskning", "Forskning"], ["tilskud", "Kosttilskud"]]]];
 const NAVN = { ...Object.fromEntries(GRUPPER.flatMap((g) => g[2])), profil: "Din profil", indstil: "Indstillinger" }, IKON = { ...Object.fromEntries(GRUPPER.flatMap((g) => g[2].map((x) => [x[0], g[1]]))), profil: "user", indstil: "gear" };
 /** Sider, der er lukket, når profilen gør det uforsvarligt at regne. */
-const FOELSOM = new Set(["kost", "madplan", "indkoeb", "scanner", "traening", "pas", "krop", "udvikling"]);
+const FOELSOM = new Set(["kost", "madplan", "indkoeb", "scanner", "traening", "pas", "krop", "udvikling", "kampsport"]);
 export const S = { side: "overblik", dag: null, madDag: null, scan: null, sted: null, tid: null };
-let rod = null, go = () => {};
+let rod = null, go = () => {}, intelCache = null, intelAt = 0, intelPending = false;
 const main = () => $(".sh-main", rod);
 export function renderSundhed(host, d = {}) {
   go = d.go || go; if (d.side && NAVN[d.side]) S.side = d.side; S.dag ||= R.dag(); if (S.tid !== R.dag()) { S.dag = R.dag(); S.tid = R.dag(); S.madDag = null; }
@@ -34,7 +34,7 @@ export function tegn() {
   else if (!p && !["overblik", "profil", "indstil", "oevelser", "forskning", "tilskud", "krop", "ro", "spoerg"].includes(S.side)) m.innerHTML = kort("Lav din profil først", `<p>Jarvis skal kende alder, højde, vægt og mål for at kunne regne.</p>${knap("side:profil", "Lav profil", "")}`);
   else m.innerHTML = (SIDER[S.side] || U2.SIDER[S.side])();
   m.className = `sh-main${S.side === "overblik" ? " sh-overblik" : ""}${S.side === "profil" ? " sh-profil" : ""}`;
-  koblGraf(m); U2.efter?.(m, S.side); if (S.side === "krop") visFotos();
+  koblGraf(m); U2.efter?.(m, S.side); if (S.side === "krop") visFotos(); if (S.side === "overblik") hentIntelligence(m);
 }
 
 // ---------------- hændelser ----------------
@@ -55,6 +55,25 @@ const raad = (l) => l.map((x) => `<div class="sh-ind a${x.alvor}"><b>${esc(x.tit
 const indsigter = () => { const sk = D.hent("skjult")?.til || {}; return R.indsigter(D.H(), D.P(), { EX: OEVELSER }).filter((x) => !(sk[x.id] >= R.dag())); };
 DO.skjul = ([id]) => { D.gem({ id: "skjult", slags: "skjult", til: { ...(D.hent("skjult")?.til || {}), [id]: R.plusDage(R.dag(), 6) } }); tegn(); };
 DO.godkend = ([f, v]) => { D.gem({ id: "profil", [f]: +v }); DO.skjul(["vaegt"]); toast("Målet er ændret. Madplanen følger med, når du laver den næste."); };
+async function hentIntelligence(host, force = false) {
+  const target = $("#shIntel", host); if (!target || intelPending) return;
+  if (!isConnected()) { target.innerHTML = '<p class="muted">Log ind for at samle dine registreringer fra alle enheder.</p>'; return; }
+  if (!force && intelCache && Date.now() - intelAt < 300000) { tegnIntelligence(target, intelCache); return; }
+  intelPending = true; target.innerHTML = '<p class="muted">Samler ugens registreringer …</p>';
+  try { intelCache = await api("/api/sundhed/analyse"); intelAt = Date.now(); if (target.isConnected) tegnIntelligence(target, intelCache); }
+  catch (e) { if (target.isConnected) target.innerHTML = `<p class="muted">${esc(e.status === 404 ? "Health Intelligence kræver en opdateret server." : e.message || "Overblikket kunne ikke hentes.")}</p><div class="sh-kn"><button class="btn sub sm" type="button" data-do="refreshintelligence">Prøv igen</button></div>`; }
+  finally { intelPending = false; }
+}
+function tegnIntelligence(target, data) {
+  const metrics = data?.metrics || {}, coverage = data?.coverage || {}, observations = data?.observations || [], actions = data?.next_actions || [];
+  const labels = [];
+  if (metrics.average_sleep_hours != null) labels.push(`Søvn: ${t(metrics.average_sleep_hours, 1)} timer i snit`);
+  if (metrics.training_sessions != null) labels.push(`Træning: ${t(metrics.training_sessions)} pas`);
+  if (metrics.average_logged_protein_g != null) labels.push(`Registreret protein: ${t(metrics.average_logged_protein_g, 1)} g/dag`);
+  const coverageText = `Søvn ${coverage.sleep_days || 0}/7 dage · ${coverage.training_sessions || 0} træningspas · ${coverage.food_days || 0}/7 maddage`;
+  target.innerHTML = `<p>${esc(data?.message || "Ingen data endnu.")}</p>${labels.length ? `<div class="sh-ts">${labels.map((x) => tal1(x.split(":")[0], x.split(":").slice(1).join(":").trim())).join("")}</div>` : ""}${observations.length ? `<ul class="sh-li">${observations.map((x) => `<li><span><b>${esc(x.title)}</b><small>${esc(x.detail)}</small></span></li>`).join("")}</ul>` : ""}${actions.length ? `<h4>Næste bedste skridt</h4><div class="sh-kn">${actions.map((x) => knap(`side:${x.page}`, esc(x.title), "sub sm")).join("")}</div><ul class="sh-li">${actions.map((x) => `<li><span><small>${esc(x.detail)}</small></span></li>`).join("")}</ul>` : ""}<p class="muted">${esc(coverageText)}</p><div class="sh-kn"><button class="btn sub sm" type="button" data-do="refreshintelligence">Opdatér overblik</button></div>`;
+}
+DO.refreshintelligence = async () => { intelCache = null; intelAt = 0; await hentIntelligence(main(), true); };
 const madMaalere = (p, dato) => { const n = R.indtag(D.H(), dato), m = R.dagsmaal(p, R.ugedag(dato)); if (!m) return ""; const v = D.hent(`v:${dato}`)?.ml || 0; return `<div class="sh-ms">${maaler("Kalorier", n[0], m.kcal, "kcal")}${maaler("Protein", n[1], m.protein, "g")}${maaler("Kulhydrat", n[2], m.kulhydrat, "g")}${maaler("Fedt", n[3], m.fedt, "g")}${maaler("Fibre", n[4], m.fiber, "g")}${maaler("Væske", v / 1000, m.vaeske, "l", 1)}</div>`; };
 const dagsStatus = (h, p, dato, m, pas, gjort, r, sv) => {
   const maelt = R.indtag(h, dato), mad = m && maelt[0] ? Math.max(20, Math.min(100, maelt[0] / m.kcal * 100)) : 25;
@@ -81,6 +100,7 @@ SIDER.overblik = () => {
   const status = dagsStatus(h, p, i, m, pas, gjort, r, sv);
   const statusKort = kort("Dagens status", `<div class="sh-status"><div class="sh-status-score" style="--score:${status.score}"><strong>${status.score}</strong><span>/ 100</span></div><div class="sh-status-copy"><b>${esc(status.ord)}</b><p>Samlet signal fra mad, træning, søvn og restitution.</p></div></div><div class="sh-status-grid">${status.items.map(([navn, v, tekst]) => `<div><span>${esc(navn)}</span><i><u style="width:${Math.round(v)}%"></u></i><b>${esc(tekst)}</b></div>`).join("")}</div>`, { side: `<small>${R.visDato(i)}</small>` });
   return `${ai}${mg.length ? advar(`Profilen mangler ${mg.join(", ")}.`) + knap("side:profil", "Udfyld", "sm") : ""}${raad(ind)}${g.raad.map((x) => advar(x)).join("")}
+  ${kort("Health Intelligence · ugens overblik", `<div id="shIntel"><p class="muted">${isConnected() ? "Samler ugens registreringer …" : "Log ind for at samle dine registreringer fra alle enheder."}</p></div>`)}
   ${statusKort}
   ${m ? kort("Mad i dag", madMaalere(p, i) + `<div class="sh-kn">${knap("side:kost", "Skriv mad ned", "", "plus")}${pd ? knap("side:madplan", "Dagens madplan") : knap("side:madplan", "Lav madplan")}</div>`, { side: `<small>${R.af(h, "mad").filter((x) => x.dato === i).length} registreret</small>` }) : ""}
   ${kort("Træning", `${gjort ? `<p><b>${esc(gjort.navn)}</b> er klaret. ${t(gjort.min)} min., ${t(R.pasVolumen(gjort))} kg løftet.</p>` : pas ? `<p><b>${esc(pas.navn)}</b>, ca. ${pas.min} min.</p>` : `<p>${D.hent("program") ? "Hviledag i dag." : "Du har ikke et program endnu."}</p>`}<div class="sh-ts">${tal1("Denne uge", `${u.antal} pas`, `${u.minutter} min.`)}${tal1("Sæt", t(u.saet))}${tal1("Løftet", `${t(u.volumen)} kg`)}${tal1("Belastning", sb.forhold ? `${t(sb.forhold * 100)} %` : "–", sb.forhold ? "af det normale" : "kræver 4 uger")}</div><div class="sh-kn">${!gjort && pas ? knap(`startpas:${pas.id}`, "Start passet", "", "play") : ""}${knap("side:traening", D.hent("program") ? "Se programmet" : "Lav et program")}</div>`)}
