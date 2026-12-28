@@ -56,20 +56,17 @@ const indsigter = () => { const sk = D.hent("skjult")?.til || {}; return R.indsi
 DO.skjul = ([id]) => { D.gem({ id: "skjult", slags: "skjult", til: { ...(D.hent("skjult")?.til || {}), [id]: R.plusDage(R.dag(), 6) } }); tegn(); };
 DO.godkend = ([f, v]) => { D.gem({ id: "profil", [f]: +v }); DO.skjul(["vaegt"]); toast("Målet er ændret. Madplanen følger med, når du laver den næste."); };
 const madMaalere = (p, dato) => { const n = R.indtag(D.H(), dato), m = R.dagsmaal(p, R.ugedag(dato)); if (!m) return ""; const v = D.hent(`v:${dato}`)?.ml || 0; return `<div class="sh-ms">${maaler("Kalorier", n[0], m.kcal, "kcal")}${maaler("Protein", n[1], m.protein, "g")}${maaler("Kulhydrat", n[2], m.kulhydrat, "g")}${maaler("Fedt", n[3], m.fedt, "g")}${maaler("Fibre", n[4], m.fiber, "g")}${maaler("Væske", v / 1000, m.vaeske, "l", 1)}</div>`; };
-const dagsStatus = (h, p, dato, m, pas, gjort, r, sv) => {
-  const maelt = R.indtag(h, dato), mad = m && maelt[0] ? Math.max(20, Math.min(100, maelt[0] / m.kcal * 100)) : 25;
-  const traening = gjort ? 100 : pas ? 65 : 40;
-  const soevn = sv?.v ? Math.max(20, Math.min(100, sv.v / 8 * 100)) : 25;
-  const restitution = r?.score ?? 25;
-  const score = Math.round((mad + traening + soevn + restitution) / 4);
-  const ord = score >= 82 ? "Stærkt forløb" : score >= 62 ? "Godt på vej" : score >= 42 ? "Nogle gange mangler" : "Fortsæt med det, der hjælper";
+const dagsStatus = (h, dato, m, pas, gjort, r) => {
+  const maelt = R.indtag(h, dato), madLog = R.af(h, "mad").some((x) => x.dato === dato);
+  const soevn = R.af(h, "soevn").find((x) => x.dato === dato && x.timer != null), soevnLog = !!soevn;
+  const count = [madLog, !!gjort, soevnLog].filter(Boolean).length;
   const items = [
-    ["Mad", mad, m ? `${maelt[0] ? `${t(maelt[0])} kcal` : "Ingen registrering"}` : "Profil mangler"],
-    ["Træning", traening, gjort ? "Passet er klaret" : pas ? pas.navn : "Hvile eller et valgfrit pas"],
-    ["Søvn", soevn, sv?.v ? `${t(sv.v, 1)} timer` : "Ikke registreret"],
-    ["Restitution", restitution, r ? r.ord : "Ikke vurderet"]
+    { navn: "Mad", registreret: madLog, vaerdi: madLog ? `${t(maelt[0])} kcal${m ? ` · mål ${t(m.kcal)}` : ""}` : "Ikke registreret", fremgang: m && madLog ? Math.min(100, maelt[0] / m.kcal * 100) : null },
+    { navn: "Træning", registreret: !!gjort, vaerdi: gjort ? `${esc(gjort.navn)} · gennemført` : pas ? `${esc(pas.navn)} · planlagt` : D.hent("program") ? "Hviledag · ingen registrering" : "Ikke registreret", fremgang: gjort ? 100 : null },
+    { navn: "Søvn", registreret: soevnLog, vaerdi: soevnLog ? `${t(soevn.timer, 1)} timer · ${R.visDato(dato)}` : "Ikke registreret i dag", fremgang: null },
+    { navn: "Restitution", registreret: !!r, vaerdi: r ? `${r.score}/100 · skøn` : "Ikke vurderet", fremgang: r?.score ?? null }
   ];
-  return { score, ord, items };
+  return { count, items };
 };
 SIDER.overblik = () => {
   const p = D.P(), h = D.H(), i = R.dag(); if (!p) return `${kort("Din personlige sundhedsoversigt", `<p>Bygget til dig: Jarvis kan samle træning, mad, søvn og udvikling i ét overblik. Start med en profil, så bliver planer og indsigter tilpasset dine mål.</p><div class="sh-kn">${knap("side:profil", "Opret min profil", "")}${knap("chat:Hvilke vaner giver mest effekt for trivsel og træning?", "Spørg Big AI", "sub")}</div>`, { id: "shStart" })}${kort("Udforsk Health & Performance", `<div class="sh-kn">${knap("side:oevelser", "Øvelser", "sub")}${knap("side:tilskud", "Kosttilskud", "sub")}${knap("side:forskning", "Forskning", "sub")}</div>`)}`;
@@ -78,8 +75,8 @@ SIDER.overblik = () => {
   const ai = p.ai
     ? kort("Big AI · din personlige coach", `<p>Jarvis kan sætte dine egne data i sammenhæng og hjælpe dig med næste skridt. Rådet er vejledende – ikke en diagnose.</p><div class="sh-kn">${knap("chat:Giv mig ét personligt råd ud fra mine seneste sundhedsdata om kost, træning og søvn. Forklar også, hvad du er usikker på.", "Spørg Big AI", "")}${knap("side:spoerg", "Stil et andet spørgsmål", "sub")}</div>`, { id: "shAi" })
     : kort("Få personlig AI-coaching", `<p>Slå deling af sundhedsdata med Jarvis-AI til i din profil for at få svar, der tager dine egne tal med. Du kan stadig bruge alle beregninger og planer uden AI.</p>${knap("side:profil", "Gennemgå AI-tilladelse", "sub")}`, { id: "shAi" });
-  const status = dagsStatus(h, p, i, m, pas, gjort, r, sv);
-  const statusKort = kort("Dagens status", `<div class="sh-status"><div class="sh-status-score" style="--score:${status.score}"><strong>${status.score}</strong><span>/ 100</span></div><div class="sh-status-copy"><b>${esc(status.ord)}</b><p>Samlet signal fra mad, træning, søvn og restitution.</p></div></div><div class="sh-status-grid">${status.items.map(([navn, v, tekst]) => `<div><span>${esc(navn)}</span><i><u style="width:${Math.round(v)}%"></u></i><b>${esc(tekst)}</b></div>`).join("")}</div>`, { side: `<small>${R.visDato(i)}</small>` });
+  const status = dagsStatus(h, i, m, pas, gjort, r);
+  const statusKort = kort("Dagens signaler", `<div class="sh-status"><div class="sh-status-score"><strong>${status.count}</strong><span>af 3 områder logget</span></div><div class="sh-status-copy"><b>Et overblik over dine registreringer</b><p>Dette viser datadækning, ikke en sundhedsvurdering. Restitution er et skøn ud fra dine indtastninger.</p></div></div><div class="sh-status-grid">${status.items.map((x) => `<div class="${x.registreret ? "registreret" : ""}"><span>${esc(x.navn)}</span>${x.fremgang != null ? `<i aria-hidden="true"><u style="width:${Math.round(x.fremgang)}%"></u></i>` : ""}<b>${x.vaerdi}</b></div>`).join("")}</div>`, { side: `<small>${R.visDato(i)}</small>` });
   return `${ai}${mg.length ? advar(`Profilen mangler ${mg.join(", ")}.`) + knap("side:profil", "Udfyld", "sm") : ""}${raad(ind)}${g.raad.map((x) => advar(x)).join("")}
   ${statusKort}
   ${m ? kort("Mad i dag", madMaalere(p, i) + `<div class="sh-kn">${knap("side:kost", "Skriv mad ned", "", "plus")}${pd ? knap("side:madplan", "Dagens madplan") : knap("side:madplan", "Lav madplan")}</div>`, { side: `<small>${R.af(h, "mad").filter((x) => x.dato === i).length} registreret</small>` }) : ""}

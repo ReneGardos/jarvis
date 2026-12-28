@@ -307,9 +307,8 @@
   place-content: center;
   text-align: center;
   border-radius: 50%;
-  background:
-    radial-gradient(circle at center, var(--panel) 58%, transparent 60%),
-    conic-gradient(var(--accent) calc(var(--score) * 1%), var(--panel3) 0);
+  background: var(--panel2);
+  border: 1px solid var(--accent-line);
   box-shadow: 0 10px 30px rgba(82, 194, 232, .10);
 }
 .sh-status-score strong {
@@ -351,6 +350,9 @@
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--panel2);
+}
+.sh-status-grid > div.registreret {
+  border-color: color-mix(in srgb, var(--accent) 25%, var(--line));
 }
 .sh-status-grid span {
   color: var(--muted);
