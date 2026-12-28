@@ -38,6 +38,13 @@ export function parseMaal(text, { hus = false } = {}) {
 }
 const has = (x) => !!(x.list.length || x.w || x.d || x.h || x.one || x.m2);
 
+/** Omregn millimeter til meter. Ren funktion. */
+export function mmTilMeter(mm) {
+  const n = parseFloat(mm);
+  if (isNaN(n)) return 0;
+  return n / 1000;
+}
+
 // ---------- Ting ----------
 const FARVER = { eg: "#c39a63", egetræ: "#c39a63", fyr: "#e0bd85", fyrretræ: "#e0bd85", birk: "#ead2a4", bøg: "#d9ae7c", valnød: "#6f4c33", nød: "#6f4c33", træ: "#d2aa72", hvid: "#f0efeb", hvidt: "#f0efeb", sort: "#2f3236", grå: "#9298a0", gråt: "#9298a0", blå: "#3f73b5", blåt: "#3f73b5", grøn: "#4f8a5b", grønt: "#4f8a5b", rød: "#b84a40", rødt: "#b84a40", stål: "#aab2ba", beton: "#b3b3ae" };
 const PLADE = 18, box = (n, w, d, h, x, y, z, farve) => ({ type: "box", n, size: [w, d, h], at: [x, y, z], ...(farve ? { farve } : {}) });

@@ -11,6 +11,12 @@ test("mål, som de siges", () => {
   assert.deepEqual(L("80 gange 30 gange 200"), [800, 300, 2000]); assert.deepEqual(L("120 x 60 cm"), [1200, 600]); assert.deepEqual(L("fire gange fem meter", { hus: true }), [4000, 5000]); assert.deepEqual(L("2 meter gange 90 centimeter"), [2000, 900]); assert.deepEqual(L("to en halv gange tre meter", { hus: true }), [2500, 3000]); assert.deepEqual(L("4,5 × 3,2 m", { hus: true }), [4500, 3200]);
   const x = M.parseMaal("1,2 meter bred og 2,1 meter høj"); assert.deepEqual([x.w, x.h], [1200, 2100]); assert.equal(M.parseMaal("dybden skal være 40").d, 400); assert.equal(M.parseMaal("et hus på hundrede tyve kvadratmeter", { hus: true }).m2 > 0, true); assert.equal(M.parseMaal("120 kvadratmeter").m2, 120);
 });
+test("milimeter til meter omregning", () => {
+  assert.equal(M.mmTilMeter(1500), 1.5);
+  assert.equal(M.mmTilMeter("2500"), 2.5);
+  assert.equal(M.mmTilMeter(0), 0);
+  assert.equal(M.mmTilMeter("ugyldig"), 0);
+});
 test("hvornår er det rigtige mål – og hvornår en almindelig tegning?", () => {
   for (const [t, k] of [["tegn et hus på 120 kvadratmeter med tre værelser", "hus"], ["design et hus", "hus"], ["tegn et rum på 4 gange 5 meter", "skal"], ["byg en carport på 6 gange 4 meter", "skal"], ["tegn en reol på 80 gange 30 gange 200", "ting"], ["lav et skrivebord", "ting"], ["byg et hundehus på 100 x 70 x 80 cm", "ting"],
     ["tegn et hus", ""], ["tegn en raket", ""], ["tegn en stol", ""], ["lav en graf med a 1 og b 2", ""], ["lav en flyer", ""], ["lav en plantegning for Skovvej 4", ""], ["lav en faktura på 500 kr", ""], ["lav et billede af et hus på 100 m2", ""]]) assert.equal(M.maalKind(t), k, t);
@@ -38,7 +44,39 @@ test("ret huset med ord, uden AI", () => {
   const c = M.husFromWords("byg et skur på 3 x 2 m").m; assert.equal(M.husMaal(M.runHus(c, M.husOps("gør det 4 meter bredt", c)).m).w, 4000); assert.equal(M.husOps("hvad er klokken", m), null); assert.equal(M.husOps("tegn en raket", m), null);
 });
 test("på bordet: hus, facade, hologram, tag af, stykliste", () => {
-  const h = M.husFromWords("tegn et hus på 100 m2"); let b = newPanel(emptyBoard(), { kind: "hus", title: "Hus", model: h.m }).board; const it = (t) => boardIntent(t, b)?.[0];
-  assert.deepEqual(it("vis det som hologram"), { op: "holo", id: "p1" }); assert.equal(it("vis facaden mod nord").side, "nord"); assert.equal(it("tag taget af").tag, false); assert.equal(it("vis det i 3d").mode, "3d"); assert.equal(it("gem det som dxf").as, "dxf"); assert.equal(it("gør den større"), undefined);
-  b = newPanel(b, { kind: "ting", title: "Reol", spec: M.tingFromWords("en reol") }).board; assert.deepEqual(it("lav en stykliste"), { op: "cut", id: "p2" }); assert.equal(boardIntent("tegn en reol på 80 gange 200", b)[0].kind, "ting"); assert.equal(boardIntent("vis mit hus i 3d", emptyBoard())[0].mine, true);
+  const h = M.husFromWords(
+    "tegn et hus på 100 m2"
+  );
+  let b = newPanel(emptyBoard(), {
+    kind: "hus",
+    title: "Hus",
+    model: h.m,
+  }).board;
+  const it = (t) => boardIntent(t, b)?.[0];
+  assert.deepEqual(it("vis det som hologram"), {
+    op: "holo",
+    id: "p1",
+  });
+  assert.equal(it("vis facaden mod nord").side, "nord");
+  assert.equal(it("tag taget af").tag, false);
+  assert.equal(it("vis det i 3d").mode, "3d");
+  assert.equal(it("gem det som dxf").as, "dxf");
+  assert.equal(it("gør den større"), undefined);
+  b = newPanel(b, {
+    kind: "ting",
+    title: "Reol",
+    spec: M.tingFromWords("en reol"),
+  }).board;
+  assert.deepEqual(it("lav en stykliste"), {
+    op: "cut",
+    id: "p2",
+  });
+  assert.equal(
+    boardIntent("tegn en reol på 80 gange 200", b)[0].kind,
+    "ting"
+  );
+  assert.equal(
+    boardIntent("vis mit hus i 3d", emptyBoard())[0].mine,
+    true
+  );
 });
