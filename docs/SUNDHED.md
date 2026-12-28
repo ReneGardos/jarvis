@@ -34,6 +34,9 @@ Health Orchestrator = `sundhed-vil.js` og `sundhed-chat.js`. Nutrition og Meal P
 - En ny påstand om et tilskud kræver en kilde i `SRC`, som er læst.
 - Ny sætning i genkenderen: tilføj også en, der ikke må ramme, i `sundhed.test.js`.
 
+## Health Intelligence (ugeoverblik)
+`GET /api/sundhed/analyse` samler de seneste syv dages registrerede søvn-, trænings- og kostdata. Modulet `backend/app/sundhed/intelligence.py` er deterministisk og forklarligt: det returnerer datadækning, observationer, kilde og sikkerhedstype. Det diagnosticerer ikke, foreskriver ikke behandling og ændrer aldrig kost- eller træningsplaner. Det skjuler målinger ved manglende profil eller sikkerhedsbegrænsninger (under 18, graviditet/amning eller spiseforstyrrelseshistorik). Manglende data bliver ikke gættet.
+
 ## Baggrund
 Hjerteslaget (`automation.tick`) kalder `sundhed.service.run_all`: højst én gang i døgnet pr. bruger, kun når brugeren har slået det til. Uge- og månedsrapport efter 7 og 30 dage. Hvor præcist det sker, afhænger af, hvor tit hjerteslaget kører.
 
