@@ -8,9 +8,10 @@ import * as T from "./sundhed-program.js";
 import * as TS from "./sundhed-tilskud.js";
 import { MUSKLER, OEVELSER, UDSTYR, alternativerTil, figur, soegOevelse, videoLink } from "./sundhed-oevelser.js";
 import { studie } from "./sundhed-chat.js";
+import { bevaegelse, kampHTML } from "./sundhed-bevaegelse.js";
 import { I, advar, felt, graf, knap, kort, soejler, tal1, tom, valg } from "./sundhed-dele.js";
 const t = R.tal; let U = {};
-export const S2 = { oev: "", q: "", tils: "", prod: [], forsk: null, stat: null, feed: null, rap: null, svar: null };
+export const S2 = { oev: "", q: "", tils: "", prod: [], forsk: null, stat: null, feed: null, rap: null, svar: null, kampMode: "boksning", kampRunde: 0, kampValg: -1, motionPaused: false };
 export const kobl = (d) => { U = d; };
 export const nulstil = () => { stopUr(); Object.assign(S2, { oev: "", q: "", tils: "", prod: [], forsk: null, stat: null, feed: null, rap: null }); };
 export const DO = {}, FORM = {}, AENDR = {}, SKRIV = {}, SIDER = {};
@@ -65,8 +66,20 @@ DO.gempas = ([rpe]) => { const a = A(), dato = R.dag(new Date(a.start)), p = { i
 DO.slutluk = () => { S2.slut = null; U.vis("overblik"); };
 
 // ---------------- øvelser ----------------
+SIDER.kampsport = () => {
+  const modeButtons = '<div class="sh-kn"><button type="button" class="btn '+(S2.kampMode === "boksning" ? "" : "sub")+'" data-do="kampmode:boksning">Boksning</button><button type="button" class="btn '+(S2.kampMode === "mma" ? "" : "sub")+'" data-do="kampmode:mma">MMA</button></div>';
+  const intro = kort("Boksning og MMA", "<p>Øv teknik, bevægelse og beslutninger i korte, guidede simulationer. Vælg disciplin:</p>"+modeButtons);
+  const sim = kort("Træningssimulation", kampHTML(S2.kampMode, S2.kampRunde, S2.kampValg));
+  const library = kort("Teknikbibliotek", '<p>Start med grundteknikker og byg gradvist videre. Øvelserne har trinvis forklaring og bevægelsesanimation, hvor en illustrativ bevægelse er tilgængelig.</p><div class="sh-kn">'+knap("side:oevelser", "Åbn øvelsesbibliotek")+"</div>");
+  return intro+sim+library;
+};
+DO.kampmode = ([mode]) => { S2.kampMode = mode === "mma" ? "mma" : "boksning"; S2.kampRunde = 0; S2.kampValg = -1; U.tegn(); };
+DO.kampvalg = ([choice]) => { S2.kampValg = Number(choice); U.tegn(); };
+DO.kampnaeste = () => { S2.kampRunde = S2.kampRunde >= 2 ? 0 : S2.kampRunde + 1; S2.kampValg = -1; U.tegn(); };
+DO.kampnulstil = () => { S2.kampRunde = 0; S2.kampValg = -1; U.tegn(); };
+DO.motiontoggle = () => { S2.motionPaused = !S2.motionPaused; const el = document.querySelector(".sh-motion"); if (el) el.classList.toggle("paused", S2.motionPaused); const b = document.querySelector("[data-do=motiontoggle]"); if (b) b.textContent = S2.motionPaused ? "Start animation" : "Pause animation"; };
 SIDER.oevelser = () => { if (S2.oev && OEVELSER[S2.oev]) { const e = OEVELSER[S2.oev], h = R.historik(D.H(), e.id), r = R.rekorder(D.H())[e.id], p = D.P() || {};
-  return `${knap("oevluk", "Alle øvelser", "ghost sm", "back")}${kort(e.navn, `<p>${[...e.prim, ...e.sek].map((m, i) => (i < e.prim.length ? `<b>${MUSKLER[m]}</b>` : MUSKLER[m])).join(", ")} · ${e.niveau}</p><div class="sh-fig">${figur(Object.fromEntries([...e.sek.map((m) => [m, 0.4]), ...e.prim.map((m) => [m, 1])]))}<div><h4>Sådan gør du</h4><ol>${e.trin.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></div></div><h4>Typiske fejl</h4><ul>${e.fejl.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${advar(e.sikker)}${(p.skader || []).some((s) => e.b.includes(s)) ? advar("Øvelsen belaster et led, du har bedt om at skåne. Vælg hellere en af dem nedenfor.", "vigtig") : ""}<div class="sh-kn"><a class="btn sub" href="${videoLink(e)}" target="_blank" rel="noopener">Find video på YouTube</a></div>`)}
+  return `${knap("oevluk", "Alle øvelser", "ghost sm", "back")}${kort(e.navn, `<p>${[...e.prim, ...e.sek].map((m, i) => (i < e.prim.length ? `<b>${MUSKLER[m]}</b>` : MUSKLER[m])).join(", ")} · ${e.niveau}</p>${bevaegelse(e)}<div class="sh-fig">${figur(Object.fromEntries([...e.sek.map((m) => [m, 0.4]), ...e.prim.map((m) => [m, 1])]))}<div><h4>Sådan gør du</h4><ol>${e.trin.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></div></div><h4>Typiske fejl</h4><ul>${e.fejl.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${advar(e.sikker)}${(p.skader || []).some((s) => e.b.includes(s)) ? advar("Øvelsen belaster et led, du har bedt om at skåne. Vælg hellere en af dem nedenfor.", "vigtig") : ""}<div class="sh-kn"><a class="btn sub" href="${videoLink(e)}" target="_blank" rel="noopener">Find video på YouTube</a></div>`)}
   ${h.length ? kort("Din historik", `${r?.kg ? `<div class="sh-ts">${tal1("Tungest", `${t(r.kg, 1)} kg × ${r.kgReps}`)}${tal1("Beregnet 1RM", `${t(r.e1rm, 1)} kg`)}</div>` : ""}${graf(h.map((x) => ({ x: x.dato, y: x.bedst || x.reps })), { navn: e.navn, enhed: r?.kg ? "kg (beregnet 1RM)" : "gentagelser", d: r?.kg ? 1 : 0 })}`) : ""}${kort("I stedet for", `<div class="sh-kn">${alternativerTil(e.id, { udstyr: p.udstyr || "center", skader: p.skader }).map((x) => knap(`oevelse:${x.id}`, x.navn, "sub sm")).join("") || "<p>Ingen gode alternativer med dit udstyr.</p>"}</div>`)}`; }
   return `${kort("Øvelser", `<label class="sh-f"><span>Søg på navn eller muskel</span><input type="search" data-input="oevsoeg" value="${esc(S2.q)}" autocomplete="off"></label>`)}<div id="shOev">${oevListe()}</div>`; };
 const oevListe = () => { const l = soegOevelse(S2.q, ""), g = {}; for (const e of l) (g[e.slags === "mob" ? "Mobilitet" : MUSKLER[e.prim[0]]] ||= []).push(e); return Object.entries(g).map(([n, x]) => kort(n, x.map((e) => `<button type="button" class="sh-r sh-rb" data-do="oevelse:${e.id}"><div><b>${esc(e.navn)}</b><small>${e.niveau} · ${[...e.prim, ...e.sek].map((m) => MUSKLER[m].toLowerCase()).join(", ")}</small></div>${I("chevright", 18)}</button>`).join(""))).join("") || tom("Ingen øvelser passer."); };
