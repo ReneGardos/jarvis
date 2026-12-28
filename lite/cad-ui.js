@@ -20,13 +20,15 @@ import { doorCheck, removeGuessedDoors } from "./holo-info.js";
 import { heatLoss, applyBuild, buildSummary, CONSTRUCTIONS, detailSectionSVG, layersOf, outwardSign, PRICES, roofThickness, takeoff, thicknessOf, vaegLag } from "./cad-build.js";
 import { detectRooms, facadeProSVG, sheetSVG, skelDistances } from "./cad-plan.js";
 import { CATALOG as ITEMS } from "./cad-items.js";
-import { mountDrop, attach3d, planHud, planTegnet, goerKlar } from "./cad-drop-ui.js";
+import * as MLAGF from "./moebel-lag.js";
+import { mountDrop, attach3d, planHud, planTegnet, goerKlar, aabnMenu } from "./cad-drop-ui.js";
 import { dropMenu } from "./cad-drop.js";
 import { modernScore } from "./plan-improve.js";
 import { mountNav } from "./cad-nav.js";
 import { noegleUdenMoebler } from "./cad-drop.js";
 import { deckPlates, upperItems, stairDir, stairRise, stairSteps } from "./levels.js";
 import { siteParts, addSiteElement, removeSiteElement, UDEMAT } from "./site-elements.js";
+import { naboForm } from "./nabohuse.js";
 import { havebord, havemoebler, udeplan } from "./udeareal.js";
 import { duplicateProject, importBuilt, newId, openProjectsSheet, projectName, removeProject, thumbSVG, upsertProject } from "./cad-projects.js";
 import { addExtension, annexModel, buildGuide, mainModel, removeExtension, roofGroups } from "./ejendom.js";
@@ -42,7 +44,8 @@ import { indgang, braet, rende, rygning, plaeneblomster, tagsten, antalTuer, gra
 import { omgOf, udenTing, grundOf, iFlade } from "./omgivelser.js";
 import { bygOmgivelser, giStil, papir } from "./omgivelser-3d.js";
 import { mountMenu, mountTing } from "./omgivelser-ui.js";
-import { envFor, floorMat, furniture, grass, loev, medRelief, paving, rullesten, skyDome, tree, udeFlade, vinduerBag, wallMat, wood } from "./cad-3d-parts.js";
+import { BJAELKE_H, LOFTE, bjaelker, loftMat } from "./lofte.js";
+import { envFor, floorMat, furniture, grass, loev, medRelief, painted, paving, rullesten, skyDome, tree, udeFlade, vinduerBag, wallMat, wood } from "./cad-3d-parts.js";
 import * as FIN from "./finishes.js";
 import * as OBJ from "./objekt.js";
 import * as VR from "./vaegtype-ret.js";
@@ -84,16 +87,18 @@ const dkm = (v) => String(v).replace(".", ",");
 async function fraAdresse(adresse = "") {
   const [U, { api }, H, E, A] = await Promise.all([import("./luft-ui.js"), import("./account.js"), import("./house-auto.js"), import("./ejendom.js"), import("./aerial.js")]);
   const cur = getModel(), frist = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("tog for lang tid")), ms))]);
-  U.openLuft({ api, adresse: adresse || cur.site?.adresse || "", harTegning: !!cur.walls?.length, objekt: cur.walls?.length && cur.meta?.objekt?.slags === "ude" ? cur.meta.objekt.navn || "bygningen" : "", vis: { ark: state.settings.cadVis?.ark ?? true, foto: state.settings.cadVis?.foto ?? true },
+  U.openLuft({ api, tegning: cur.walls?.length && !cur.meta?.objekt ? cur : null, adresse: adresse || cur.site?.adresse || "", harTegning: !!cur.walls?.length, objekt: cur.walls?.length && cur.meta?.objekt?.slags === "ude" ? cur.meta.objekt.navn || "bygningen" : "", vis: { ark: state.settings.cadVis?.ark ?? true, foto: state.settings.cadVis?.foto ?? true },
     autoHouse: (d) => frist(H.autoHouseSmart(d, { api }), 30000), trace: aiReady() ? (d) => frist(A.traceFromAerial(d, { api, generate, aiOk: true }), 45000) : null,
-    onDone: async ({ slags, d, valgte, grund, foto, air, vis }) => {
+    onDone: async ({ slags, d, valgte, grund, grundKilde, foto, air, vis, plads, ude = [], tag = null }) => {
       const L = await import("./luft-model.js"), F = await import("./luft-foto.js"), { d: n, noter } = L.dossierMed({ ...d, _air: air }, valgte, grund); let m, tekst, valg = false, noteliste = [...noter];
       if (slags === "hus") {
         try { await frist(H.measureAll(n, E.houseFromDossier), 20000); } catch (e) { console.warn("tagmåling:", e); }
         const r = E.houseFromDossier(n); m = r.model; noteliste.push(...r.notes); const b = bounds(m), t = m.walls.find((w) => w.type !== "int")?.thickness || 0; tekst = `Huset på ${m.site?.adresse || "adressen"} er tegnet: ${dkm(((b.w + t) / 1000).toFixed(1))} × ${dkm(((b.d + t) / 1000).toFixed(1))} m${m.site?.udhuse?.length ? ` og ${m.site.udhuse.length} bygning${m.site.udhuse.length > 1 ? "er" : ""} på grunden` : ""}.`;
       } else if (slags === "grund") { m = L.grundModel(d, valgte, grund, cur); if (!m) throw new Error("Vælg en bygning, eller tegn grunden først"); tekst = `Grunden er klar at tegne på${m.site.grund ? ` (${m.site.grund} m²)` : ""}. Vælg Væg og begynd.`; }
-      else { const { attachSite } = await import("./site-attach.js"), r = attachSite(cur, n); if (r.fejl) throw new Error(r.fejl); m = r.m; tekst = r.tekst; valg = !!r.valg; noteliste.push(...r.noter); }
-      m = { ...m, site: { ...(m.site || {}), foto } }; try { m = (await import("./naboer.js")).medNaboer(m, L.andreBygninger(d, valgte, grund)); } catch (e) { console.warn("naboer", e); } await F.gemFoto(foto, air);
+      else { const { attachSite } = await import("./site-attach.js"), r = attachSite(cur, n, plads); if (r.fejl) throw new Error(r.fejl); m = r.m; tekst = r.tekst; valg = !!r.valg; noteliste.push(...r.noter); }
+      m = { ...m, site: { ...(m.site || {}), foto } }; if (m.site.grundPts?.length > 2) { m.site.grundKilde = grundKilde || "tegnet"; if (grundKilde === "skoen") { m.site.grund = d.matrikel?.grundareal || d.salg?.adresse?.grundareal || null; noteliste.unshift("Grunden er et skøn, ikke skellet. Ret hjørnerne i Fra adresse, eller sæt Datafordeler-nøglen ind, så hentes det rigtige skel."); } } else delete m.site.grundKilde;
+      { const U = await import("./luft-ting.js"), r = U.udeTilTegning(m, ude, valgte); m = r.m; if (m.site.udeFraFoto && slags !== "grund") m = { ...m, omg: { ...m.omg, v: "luft" } }; if (r.antal) noteliste.push(`Fundet på fotoet og lagt ind: ${U.opregn(ude)}. Det er et skøn. Tryk på en ting i Plan eller 3D for at flytte, rette eller slette den.`); }
+      if (tag && slags !== "grund" && (tag.selv || slags === "hus" || !m.design?.cover)) m = { ...m, design: { ...(m.design || {}), cover: tag.cover }, ...(tag.form ? { roof: { ...(m.roof || {}), type: tag.form } } : {}) }; try { const R = L.andreBygninger(d, valgte, grund); let g = null; if (R.length) try { g = (await import("./dsm.js")).decodeHeights(await frist(H.naboHoejder(d, api), 12000)); } catch (e) { console.warn("nabohøjder:", e); } m = (await import("./naboer.js")).medNaboer(m, R, g); } catch (e) { console.warn("naboer", e); } await F.gemFoto(foto, air);
       if (slags !== "om") { autosave(true); state.settings.cadProjectId = newId(); model = null; }   // den tegning, man havde, bliver liggende under Alle projekter
       state.settings.cadVis = vis; const ej = (state.settings.ejendom ||= {}); { const { _air, _dhm, ...let_ } = n; void _air; void _dhm; ej.last = let_; ej.adresse = d.adresse?.adresse || ej.adresse; }
       setModel(m); autosave(true); editor?.vis(vis); refresh(); setPane("plan"); paintProjChip(); toast("✓ " + tekst);
@@ -456,10 +461,10 @@ export function renderDrawing(host) {
     } catch (err) { toast("⚠️ " + err.message); }
   });
   // Planen viser én etage ad gangen; rettelser på en øvre etage gemmes i dens egen plan
-  editor = mountPlanEditor($("#planEditor"), { get: () => levelView(getModel(), curLevel()), set: (m) => { const k = curLevel(); setModel(k ? mergeLevel(getModel(), k, m) : m); refresh(true); }, onDrag: planHud, onDraw: planTegnet, sections: () => planSections(getModel()), onAdresse: () => fraAdresse() });
+  editor = mountPlanEditor($("#planEditor"), { get: () => levelView(getModel(), curLevel()), set: (m) => { const k = curLevel(); setModel(k ? mergeLevel(getModel(), k, m) : m); refresh(true); }, onDrag: planHud, onDraw: planTegnet, sections: () => planSections(getModel()), onAdresse: () => fraAdresse(), onMoebler: () => aabnMenu("plan") });
   // Træk og slip i Plan: samme menu som i 3D
   try { const lvlSet = (n) => editor.apply(n);
-    mountDrop($("#planEditor"), { kind: "plan", get: () => levelView(getModel(), curLevel()), set: lvlSet, toast, pointAt: (x, y) => editor.pointAt(x, y), surface: editor.surface, skaerm: (x, y) => editor.screenAt(x, y), vis: (f) => editor.preview(f?.m || null), undo: () => editor.undo(), proev: (m) => editor.preview(m), laeg: (m, tekst, r) => { if (editor.apply(m, true)) { if (r?.i != null && r.d) editor.select({ wall: r.i }); if (tekst) toast(tekst); } }, placed: (id) => setTimeout(() => editor?.selectItem?.(id), 60) }); } catch (e) { console.warn("træk og slip i Plan", e); }
+    mountDrop($("#planEditor"), { kind: "plan", egne: () => editor.vaerktoej("komp"), loft: () => editor.moeblerLoft(), get: () => levelView(getModel(), curLevel()), set: lvlSet, toast, pointAt: (x, y) => editor.pointAt(x, y), surface: editor.surface, skaerm: (x, y) => editor.screenAt(x, y), vis: (f) => editor.preview(f?.m || null), undo: () => editor.undo(), proev: (m) => editor.preview(m), laeg: (m, tekst, r) => { if (editor.apply(m, true)) { if (r?.i != null && r.d) editor.select({ wall: r.i }); if (r?.sat) { const k = r.sat.ka; editor.select(k[0] === "w" ? { wall: +k.slice(1) } : k[0] === "o" ? { open: { i: +k.slice(1).split(":")[0], j: +k.split(":")[1] } } : { item: k.slice(2) }); editor.sat(r.sat); } if (tekst) toast(tekst); } }, placed: (id) => setTimeout(() => editor?.selectItem?.(id), 60) }); } catch (e) { console.warn("træk og slip i Plan", e); }
   paintLevels();
   setPane(pane, true);
   // Navigation: søgefelt, oversigter og bjælke (cad-nav.js)
@@ -1356,12 +1361,16 @@ async function aiEdit() {
   // "Drej huset 90 grader", "spejlvend huset", "vend stuen mod syd" – uden AI
   if (cur.walls?.length && !curLevel()) { const H = await import("./drej-hus.js"), d = H.drejFraTekst(instruction); if (d) { const r = d.mod ? H.vendMod(cur, d.mod) : H.drejHus(cur, d.grader, d); $("#cadPrompt").value = ""; if (r.fejl) return ($("#cadMsg").textContent = r.fejl); if (r.m !== cur) { setModel(r.m); refresh(); } return ($("#cadMsg").textContent = "✓ " + r.tekst); } }
   // "Er der nok dagslys?", "vis soltimer", "hvad er klimaaftrykket", "tjek modellen for fejl" → Analyse
-  if (/^(?:er der|vis|hvad er|hvor meget|hvor mange|analys|tjek|beregn|regn|lav en? (?:analyse|modeltjek)|sammenlign|få)\b.*(?:dagslys|soltimer|\bsol\b|klima|co2|co₂|lca|modeltjek|kollision|fejl i (?:modellen|huset)|modellen|analyse|variant)|^analys/iu.test(instruction)) { const U = await import("./analyse-ui.js"); U.visFane(U.faneFraTekst(instruction) || "overblik"); $("#cadPrompt").value = ""; setPane("analyse"); $("#cadMsg").textContent = ""; return; }
+  if (/^(?:er der|vis|hvad er|hvor meget|hvor mange|analys|tjek|beregn|regn|lav en? (?:analyse|modeltjek)|sammenlign|få)\b.*(?:dagslys|soltimer|\bsol\b|klima|co2|co₂|lca|modeltjek|kollision|fejl i (?:modellen|huset)|modellen|analyse|variant)|^analys|^(?:find|vis|lav|foreslå)\b.*(?:bedste|optimale) (?:løsning|hus|udgave)|^optim[eé]r (?:huset|bygningen|løsningen)/iu.test(instruction)) { const U = await import("./analyse-ui.js"); U.visFane(U.faneFraTekst(instruction) || "overblik"); $("#cadPrompt").value = ""; setPane("analyse"); $("#cadMsg").textContent = ""; return; }
   if (/ingeniør|statik|bæreevne|bærende|dimensioner|(?:regn|tjek) (?:på )?(?:huset|konstruktionen|bjælk)|(?:kan|må) (?:jeg |man |vi )?(?:godt )?(?:fjerne |vælte )?(?:den |en )?væg\p{L}* (?:fjernes|væltes|rives)|(?:kan|må) (?:jeg|man|vi) (?:godt )?(?:fjerne|vælte|rive) .*væg|hvor (?:stor|tyk|høj) .*(?:bjælke|spær|fundament)|engineer|load.?bearing/iu.test(instruction)) { $("#cadPrompt").value = ""; setPane("ing"); $("#cadMsg").textContent = ""; return; }
   // "sæt en karnap på stuen mod syd", "skær hjørnet mod sydøst af med 2 m"
   // "indret tagetagen", "sæt to tagvinduer i badet", "lav en kvist på værelse 1"
   if (cur.walls?.length) try { const L = await import("./loft.js"), op = L.loftFraTekst(instruction); if (op) { const r = op.op === "paa_tag" ? L.saetPaaTag(cur, op) : L.foreslaaLoft(cur); $("#cadPrompt").value = ""; if (r.m) { setModel(r.m); refresh(); if (op.op !== "paa_tag") { level = floorsOf(r.m); paintLevels(); editor?.load(levelView(r.m, curLevel())); } } return ($("#cadMsg").textContent = r.fejl || `✓ ${r.tekst}`); } } catch (e) { console.warn("loft", e); }
   if (cur.walls?.length) try { const Q = await import("./skraa-ord.js"), K = curLevel(), r = Q.skraaFraTekst(instruction, levelView(cur, K)); if (r) { $("#cadPrompt").value = ""; if (r.changed) { if (editor) { editor.apply(r.m, true); refresh(true); } else { setModel(K ? mergeLevel(cur, K, r.m) : r.m); refresh(); } } return ($("#cadMsg").textContent = r.tekst); } } catch (e) { console.warn("komponent-ord", e); }
+  // Afstande og låse: "sæt vinduet 90 cm fra væggen mod øst", "hold 80 cm mellem bordet og væggen", "gå planen igennem"
+  if (cur.walls?.length) try { const Q = await import("./afstand-ord.js"), K = curLevel(), r = Q.udfoerAfstand(instruction, levelView(cur, K), { valgt: editor?.valgt?.() || null }); if (r) { $("#cadPrompt").value = ""; if (r.gennem) { if (pane !== "plan") setPane("plan"); $("#cadMsg").textContent = ""; await editor?.gennemgang(); return; } if (r.changed) { if (editor) { if (!editor.apply(r.m, true)) return; refresh(true); } else { setModel(K ? mergeLevel(cur, K, r.m) : r.m); refresh(); } } if (pane === "plan" && r.valg?.length === 2) editor?.visAfstand(r.valg); return ($("#cadMsg").textContent = r.tekst); } } catch (e) { console.warn("afstand-ord", e); }
+  // Hele opstillinger og rum: "indret hele huset i eg", "lav stuen om til U-sofa i petrol", "lav et bad på 2 x 3 m mod nordøst"
+  if (cur.walls?.length) try { const Q = await import("./omraade-ord.js"), SM = await import("./indret-smart.js"), LE = await import("./indret-levende.js"), K = curLevel(), lv = levelView(cur, K), r = LE.udfoerLevende(instruction, lv) || SM.udfoerSmart(instruction, lv, { smag: state.settings.cadSmag }) || Q.udfoerOmraade(instruction, lv); if (r) { $("#cadPrompt").value = ""; if (r.changed) { if (editor) { editor.apply(r.m, true); refresh(true); } else { setModel(K ? mergeLevel(cur, K, r.m) : r.m); refresh(); } } return ($("#cadMsg").textContent = r.tekst); } } catch (e) { console.warn("omraade-ord", e); }
   // Komponenter med valgbare mål: "sæt et skab på 120 cm med 3 låger ind i entréen", "gør reolen 80 cm bred", "alle skabe skal være i eg"
   if (cur.walls?.length) try { const Q = await import("./komponent-ord.js"), K = curLevel(), r = Q.udfoerKomponent(instruction, levelView(cur, K)); if (r) { $("#cadPrompt").value = ""; if (r.changed) { if (editor) { editor.apply(r.m, true); refresh(true); } else { setModel(K ? mergeLevel(cur, K, r.m) : r.m); refresh(); } } return ($("#cadMsg").textContent = r.tekst); } } catch (e) { console.warn("komponent-ord", e); }
   try {   // tydelige ændringer (dansk eller engelsk) udføres uden AI
@@ -1748,11 +1757,11 @@ function build3d(THREE, host, m, quick) {
     }
   } catch (e) { console.warn("etagedæk", e); }
   // Møbler og inventar (cad-3d-parts.js) – på alle etager; trappen når op til næste gulv
-  const lavMoebel = (t) => { const c = ITEMS[t.type], w = t.w || c.w, d = t.d || c.d, o = furniture(THREE, { ...t, w, d, vinduer: t.type === "koekken" && !t.floor ? vinduerBag(m.walls, t, d) : null }, { ...c }, mat, FIN.palOf(m)); try { samlGruppe(THREE, o); } catch {} o.userData.form = `${t.type}|${w}|${d}${t.type === "egen" ? `|${t.h}|${t.fam || ""}|${JSON.stringify(t.p || "")}` : ""}`; return o; };
-  for (const t of [...(m.items || []).map((x) => ({ ...x, floor: 0, z: x.z || 0 })), ...upperItems(m)]) {
+  const lavMoebel = (t) => { const c = ITEMS[t.type], w = t.w || c.w, d = t.d || c.d, o = furniture(THREE, { ...t, w, d, vinduer: t.type === "koekken" && !t.floor ? vinduerBag(m.walls, t, d) : null }, { ...c }, mat, FIN.palOf(m)); try { samlGruppe(THREE, o); } catch {} o.userData.form = `${t.type}|${w}|${d}${t.fam || t.type === "egen" ? `|${t.h}|${t.fam || ""}|${JSON.stringify(t.p || "")}` : ""}`; return o; };
+  for (const t of [...MLAGF.synlige(m).map((x) => ({ ...x, floor: 0, z: x.z || 0 })), ...MLAGF.synlige(m, upperItems(m))]) {
     const c = ITEMS[t.type]; if (!c) continue;
     const q = ((t.rot || 0) % 180) === 90, h = t.type === "trappe" ? 1200 : t.h || c.h, tw = t.w || c.w, td = t.d || c.d;
-    if (t.type !== "trappe") { const o = lavMoebel(t); o.position.set(t.x, t.z + 8, -t.y); o.rotation.y = ((t.rot || 0) * Math.PI) / 180; if (!t.floor && t.id) o.userData.itemId = t.id; scene.add(o); itemObjs.push(o); continue; }
+    if (t.type !== "trappe") { const o = lavMoebel(t); o.position.set(t.x, t.z + 8, -t.y); o.rotation.y = ((t.rot || 0) * Math.PI) / 180; if (!t.floor && t.id) { o.userData.itemId = t.id; o.userData.laast = MLAGF.laast(m, t); } scene.add(o); itemObjs.push(o); continue; }
     const [vx, vy] = stairDir(t), sg = vx + vy, n = stairSteps(stairRise(m, t.floor)), rise = stairRise(m, t.floor) / n, sm = mat(0xb08a5e, { roughness: 0.7 });
     for (let i = 0; i < n; i++) { const st = new THREE.Mesh(new THREE.BoxGeometry(q ? td / n : tw, 40, q ? tw : td / n), sm); const along = sg * (-td / 2 + (i + 0.5) * td / n); st.position.set(t.x + (q ? along : 0), t.z + rise * (i + 1) - 20, -t.y - (q ? 0 : along)); st.castShadow = st.receiveShadow = true; scene.add(st); }
     // Vanger langs trappen, så den læses som én trappe og ikke løse brædder
@@ -1880,6 +1889,10 @@ function build3d(THREE, host, m, quick) {
   // Udhuse, garager og carporte fra luftfoto/kort – enkle klodser med fladt tag
   for (const u of m.site?.udhuse || []) {
     try {
+      // Garage, anneks og udhus med mur og tag (målt farve på fotoet). Carport, overdækning og drivhus er åbne eller af glas
+      if (!/carport|overdækning|drivhus/i.test(u.type || "")) { const X = u.pts.map((p) => p[0]), Y = u.pts.map((p) => p[1]), F = naboForm({ ring: u.pts, midt: [(Math.min(...X) + Math.max(...X)) / 2, (Math.min(...Y) + Math.max(...Y)) / 2], m2: u.areal || 30, b: { type: /garage|skur|udhus/i.test(u.type || "") ? "garage" : "yes", tag: u.tag || "", ...(u.hus ? { etager: 1 } : {}) } }), co = Math.cos(F.a), si = Math.sin(F.a);
+        const net = (tri, mt) => { const P = []; for (let i = 0; i < tri.length; i += 3) P.push(F.c[0] + tri[i] * co - tri[i + 1] * si, tri[i + 2] - 150, -(F.c[1] + tri[i] * si + tri[i + 1] * co)); const o = new THREE.Mesh(geomFrom(P), mt); o.castShadow = o.receiveShadow = true; o.userData.udhus = true; scene.add(o); };
+        net(F.vaeg, F.lille ? mat(0x8a7560, { roughness: 0.9, side: THREE.DoubleSide }) : facadeMat(facade, { roughness: 0.95, side: THREE.DoubleSide })); net(F.tag, mat(hexN(u.farve || "#5b5f66"), { roughness: 0.85, side: THREE.DoubleSide })); continue; }
       const shape = new THREE.Shape(u.pts.map(([x, y]) => new THREE.Vector2(x, y)));
       const open = /carport|overdækning/i.test(u.type), hh = u.hus ? 3000 : /garage/i.test(u.type) ? 2500 : open ? 2300 : 2200;
       const g = new THREE.ExtrudeGeometry(shape, { depth: open ? 150 : hh, bevelEnabled: false });
@@ -1918,7 +1931,7 @@ function build3d(THREE, host, m, quick) {
   try {
     const gadd = (o) => { if (OBJ.erInde(m) || !medHave) return o; o.receiveShadow = true; scene.add(o); gardenObjs.push(o); return o; };
     const gp = m.site?.grundPts;
-    if (gp?.length > 2 && medHave) {
+    if (gp?.length > 2 && medHave && !m.site.udeFraFoto) {
       const lawn = new THREE.ShapeGeometry(new THREE.Shape(gp.map(([x, y]) => new THREE.Vector2(x, y)))); lawn.rotateX(-Math.PI / 2);
       if (OMG.grund) lawn.dispose(); else gadd(new THREE.Mesh(lawn, grass(THREE))).position.y = -150;
       const gcx = gp.reduce((a, p) => a + p[0], 0) / gp.length, gcy = gp.reduce((a, p) => a + p[1], 0) / gp.length, ap = m.site.addrPt;
@@ -2064,8 +2077,12 @@ function build3d(THREE, host, m, quick) {
   // Loft (kun synligt når du går rundt indenfor)
   const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.d), mat(0xf7f6f2, { roughness: 1, emissive: 0xf7f3ea, emissiveIntensity: 0.12 }));
   ceiling.rotation.x = Math.PI / 2; ceiling.position.set(cx, Hf - 5, cz); if (floorsOf(m) > 1) ceiling.material.visible = false;   // dækket er loftet, og der skal være hul ved trappen
-   ceiling.visible = false; scene.add(ceiling);
-  try { const L = loftDele(THREE, RUM, Hf - 5, mat); ceiling.updateMatrix(); L.applyMatrix4(ceiling.matrix.clone().invert()); ceiling.add(L); } catch (e) { console.warn("loft:", e); }   // følger loftet: ses kun indefra
+  ceiling.visible = false; scene.add(ceiling);
+  try { const L = loftDele(THREE, RUM, Hf - 5, mat, (r) => { const q = FIN.finishOf(m, r.navn).L; return q?.fald ? q.fald + 4 : 0; }); ceiling.updateMatrix(); L.applyMatrix4(ceiling.matrix.clone().invert()); ceiling.add(L); } catch (e) { console.warn("loft:", e); }   // følger loftet: ses kun indefra
+  // Rummenes egne lofter: Troldtekt, lameller, brædder og bjælker (lofte.js). De hænger under det hvide loft og vises sammen med det
+  try { for (const r of FIN.numbered(detectRooms(m, 100))) { const L = FIN.finishOf(m, r.name).L; if (L.art === "plan" && L.farve === LOFTE.gips.farve) continue; const lm = loftMat(THREE, L, { painted, floorMat }), y = Hf - 8 - (L.fald || 0), saet = (o) => { o.receiveShadow = true; o.userData.rum = r.name; scene.add(o); ceiling.attach(o); };
+    if (r.poly) { const o = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(forskyd(r.poly, 10).map((p) => new THREE.Vector2(p[0], p[1])))), lm); o.rotation.x = -Math.PI / 2; o.position.y = y; saet(o); continue; }
+    for (const q of r.rects?.length ? r.rects : [r.bbox]) { const o = new THREE.Mesh(new THREE.PlaneGeometry(q.x1 - q.x0 + 20, q.y1 - q.y0 + 20), lm); o.rotation.x = Math.PI / 2; o.position.set((q.x0 + q.x1) / 2, y, -(q.y0 + q.y1) / 2); saet(o); if (L.art === "bjaelker") for (const j of bjaelker(q)) { const k = new THREE.Mesh(new THREE.BoxGeometry(j.x1 - j.x0, BJAELKE_H, j.y1 - j.y0), mat(L.farve2, { roughness: 0.75 })); k.position.set((j.x0 + j.x1) / 2, y - BJAELKE_H / 2, -(j.y0 + j.y1) / 2); saet(k); } } } } catch (e) { console.warn("lofter", e); }
   const inner = inner0 = new THREE.AmbientLight(0xfff4e6, 0); scene.add(inner);   // lys indenfor, når man går rundt
   let tagVar = null; const lens = (inside) => { if (inside !== !!tagVar) { if (inside) { tagVar = roofParts.map((o) => o.visible); roofParts.forEach((o) => (o.visible = false)); } else { roofParts.forEach((o, i) => (o.visible = tagVar[i])); tagVar = null; } ceiling.castShadow = inside; }   // indenfor skærmer loftet for solen, og udhænget over en vinkel stikker ikke ind i rummet
     glassM.opacity = inside ? 0.12 : glassM.userData.o ?? glassM.opacity; inner.intensity = inside ? 1.9 : 0; cam.fov = inside ? 66 : FOV; cam.updateProjectionMatrix(); };
@@ -2130,7 +2147,7 @@ function build3d(THREE, host, m, quick) {
   // Træk og slip i 3D: sæt møbler, døre og vinduer ind fra menuen, og flyt møbler ved at trække i dem (cad-drop-ui.js)
   let traek = null;
   try { if (!curLevel()) traek = attach3d({ THREE, cv, cam, scene, box: $("#v3dWrap"), itemObjs, wallObjs, lavMoebel, render, proev: (n) => view3d?.moebler(n), busy: () => measuring || walk || !!omgS.type, dobbelt: (e) => kamera.dobbelt(e), stop: () => { stop(); kamera.stop(); }, sePaaGulvet: () => { if (!walk && el < 1.1) flyTo({ el: 1.2 }); }, signal: off.signal, overtag: () => kamera.overtag() },
-    { get: getModel, set: (n) => { if (editor?.apply(n)) { clearTimeout(slowTimer); draw3d(getModel()); } }, toast, undo: () => { editor.undo(); clearTimeout(slowTimer); draw3d(getModel()); }, canUndo: () => !!editor?.canUndo() }); } catch (e) { console.warn("træk og slip i 3D", e); }
+    { get: getModel, set: (n) => { if (editor?.apply(n)) { clearTimeout(slowTimer); draw3d(getModel()); } }, toast, undo: (stille) => { editor.undo(); if (stille) return; clearTimeout(slowTimer); draw3d(getModel()); }, canUndo: () => !!editor?.canUndo() }); } catch (e) { console.warn("træk og slip i 3D", e); }
   fulgt = traek?.fulgt || null;
   cv.addEventListener("click", (e) => {
     if (!measuring || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
@@ -2187,13 +2204,13 @@ function build3d(THREE, host, m, quick) {
       roofParts.forEach((o, i) => (o.visible = tag0[i])); studie(var0); if (nord) nord.visible = true; clip.constant = f0; ({ az, el, dist, tx, ty, tz } = g); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); if (W0 && H0) { renderer.setSize(W0, H0); cam.aspect = W0 / H0; cam.updateProjectionMatrix(); } update(); return ud;
   }
   view3d = {
-    renderer, ting: tingUI,
+    renderer, ting: tingUI, moebelIder: () => itemObjs.filter((o) => o.userData.itemId).map((o) => o.userData.itemId),
     /** Træk kameraet ud, så grunden (og vejen eller fotoet omkring) kan ses. */
     visSted() { if (walk) return; const P = grundOf(m), X = P.map((p) => p[0]), Y = P.map((p) => p[1]), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y), r = Math.min(60000, Math.hypot(x1 - x0, y1 - y0) / 2), ud = OMG.grund ? 0.92 : OMG.v === "have" ? 0.8 : 1.25; flyTo({ az: 0.95, el: OMG.grund ? 0.5 : 0.36, dist: Math.max(fitD, Math.min(R * 8, (fitD * r * ud) / rad)), tx: OMG.grund ? (x0 + x1) / 2 : cx, tz: OMG.grund ? -(y0 + y1) / 2 : cz, ty: 0 }); },
     /** Ret møblerne til, så de passer til tegningen – resten af huset røres ikke. */
-    moebler(n) { if (omg?.sync(n)) { applySun(); tingUI?.paint(); } const vis = document.querySelector('.v3d-laymenu [data-v="items"]')?.getAttribute("aria-pressed") !== "false", nu = new Map((n.items || []).filter((t) => ITEMS[t.type] && t.type !== "trappe" && t.id).map((t) => [t.id, t])), glid = [];
-      for (let i = itemObjs.length - 1; i >= 0; i--) { const o = itemObjs[i], id = o.userData.itemId; if (!id) continue; const t = nu.get(id), c = t && ITEMS[t.type]; if (t && o.userData.form === `${t.type}|${t.w || c.w}|${t.d || c.d}${t.type === "egen" ? `|${t.h}|${t.fam || ""}|${JSON.stringify(t.p || "")}` : ""}`) { nu.delete(id); glid.push([o, t]); continue; } scene.remove(o); o.traverse((x) => { x.geometry?.dispose?.(); }); itemObjs.splice(i, 1); }
-      for (const t of nu.values()) { const o = lavMoebel(t); giStil(THREE, o, OMG.stil, clips); o.userData.itemId = t.id; o.position.set(t.x, 8, -t.y); o.rotation.y = ((t.rot || 0) * Math.PI) / 180; o.visible = vis; scene.add(o); itemObjs.push(o); }
+    moebler(n) { if (omg?.sync(n)) { applySun(); tingUI?.paint(); } const vis = document.querySelector('.v3d-laymenu [data-v="items"]')?.getAttribute("aria-pressed") !== "false", nu = new Map(MLAGF.synlige(n).filter((t) => ITEMS[t.type] && t.type !== "trappe" && t.id).map((t) => [t.id, t])), glid = [];
+      for (let i = itemObjs.length - 1; i >= 0; i--) { const o = itemObjs[i], id = o.userData.itemId; if (!id) continue; const t = nu.get(id), c = t && ITEMS[t.type]; if (t && o.userData.form === `${t.type}|${t.w || c.w}|${t.d || c.d}${t.fam || t.type === "egen" ? `|${t.h}|${t.fam || ""}|${JSON.stringify(t.p || "")}` : ""}`) { nu.delete(id); glid.push([o, t]); o.userData.laast = MLAGF.laast(n, t); continue; } scene.remove(o); o.traverse((x) => { x.geometry?.dispose?.(); }); itemObjs.splice(i, 1); }
+      for (const t of nu.values()) { const o = lavMoebel(t); giStil(THREE, o, OMG.stil, clips); o.userData.itemId = t.id; o.userData.laast = MLAGF.laast(n, t); o.position.set(t.x, 8, -t.y); o.rotation.y = ((t.rot || 0) * Math.PI) / 180; o.visible = vis; scene.add(o); itemObjs.push(o); }
       // glid på plads (160 ms) i stedet for at springe
       const fra = glid.map(([o]) => [o.position.x, o.position.z, o.rotation.y]), maal = glid.map(([, t], i) => { let r = ((t.rot || 0) * Math.PI) / 180; while (r - fra[i][2] > Math.PI) r -= 2 * Math.PI; while (r - fra[i][2] < -Math.PI) r += 2 * Math.PI; return [t.x, -t.y, r]; }), t0 = performance.now();
       const skridt = (now) => { const k = calm ? 1 : Math.min(1, (now - t0) / 160), e = 1 - (1 - k) ** 3; glid.forEach(([o], i) => { o.position.x = fra[i][0] + (maal[i][0] - fra[i][0]) * e; o.position.z = fra[i][1] + (maal[i][1] - fra[i][1]) * e; o.rotation.y = fra[i][2] + (maal[i][2] - fra[i][2]) * e; }); render(); if (k < 1 && !off.signal.aborted) requestAnimationFrame(skridt); };

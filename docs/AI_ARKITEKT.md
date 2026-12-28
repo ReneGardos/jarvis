@@ -76,6 +76,8 @@ Test: `lite/tests/arkitekt.test.js` (accepttest 1–12), `lite/tests/arkitekt_ui
 - Dagslys: CIE-overskyet himmel gennem hvert felt i ruderne, skygge fra vægge, udhæng og egne fløje, og reflekteret lys efter BRE's gennemsnitsformel. Nabohuse og møbler er ikke med.
 - Klima: BR18 bilag 2 tabel 7 (A1–A3, C3–C4), udskiftning efter levetid, og drift med tabel 8.1. Lag uden tal i tabellen er markeret som skøn. Energien er et overslag og ikke Be18.
 - Varianter ligger i `m.varianter` (højst fire) med hele modellen, så man kan skifte tilbage.
+- `lite/find-bedste.js`: `findBedste(m, maa)` er en generator (retning × vinduesbredde × materialer). Punkterne er overslag, hvor materialernes virkning lægges til; de tre bedste pr. mål regnes på det færdige hus med `noegle`. Vægtene i `MAAL` er eget valg. Overophedning er ikke regnet med.
+- `maalHoejde(g, ring)` i `naboer.js` måler nabohuset i højdemodellen (70 %-fraktilen af taget).
 - `lite/naboer.js`: `medNaboer(m, ringe)` lægger kortets andre bygninger (højst 40 inden for 60 m) i `m.site.naboer`; `nabohuse(m)` giver dem og dem fra `m.omg.ting` med højde. Højden er et skøn (`m.analyse.nabohoejde`), for kortet kender den ikke. Gamle tegninger får først naboer, når adressen hentes igen.
 - `lite/drej-hus.js`: `drejHus(m, grader, { spejl })`, `vendMod(m, "s")`, `kanDrejes`. Nye huse vendes, så stue og have ligger mod syd. `m.meta.retning` husker, hvordan huset er spejlet og drejet, og `iSkabelon(m, f)` vender det midlertidigt tilbage, så reglerne for garage, 1. sal og indretning virker i alle retninger.
 - Omgivelser (`m.analyse.omgivelser`) sætter højden af horisonten hele vejen rundt.

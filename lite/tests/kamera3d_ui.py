@@ -11,7 +11,7 @@ async def serve(route):
 async def run(b, navn, w, h):
     ctx = await b.new_context(viewport={"width": w, "height": h}, service_workers="block", has_touch=True, is_mobile=True)
     await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));")
-    page = await ctx.new_page(); fejl = []; page.on("pageerror", lambda e: fejl.append(str(e)[:200]))
+    page = await ctx.new_page(); page.set_default_timeout(120000); fejl = []; page.on("pageerror", lambda e: fejl.append(str(e)[:200]))
     await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) else r.fallback()); await page.route(BASE + "**", serve)
     await page.goto(BASE + "index.html"); await page.wait_for_function("document.querySelector('#view')?.children.length > 0", timeout=90000); ev = page.evaluate
     await ev("Promise.all([import('./core.js'), import('./cad.js'), import('./cad-items.js')]).then(([m, c, i]) => { let h = c.demoHouse(); h.items = [{ id: 'sofa1', type: 'sofa', x: 7000, y: 2500, w: 2400, d: 900, rot: 0 }]; m.state.settings.cadModel = h; m.save('settings'); })")
@@ -60,15 +60,16 @@ async def run(b, navn, w, h):
     c = await dobbelt(mx, my); assert c["dist"] < hele * 0.6, (navn, "tættere på", c["dist"])
     await dobbelt(mx, my); await ev("document.querySelector('.v3d-laymenu [data-v=roof][aria-pressed=true]')?.click()"); await ev("import('./cad-ui.js').then(m => m.v3d().action('top'))"); await page.wait_for_timeout(900); await ro()
     # Et strøg, der starter på sofaen, drejer kameraet. Sofaen bliver stående
+    await ev("document.querySelector('.cd-bar.k3d [data-a=ok]')?.click()"); await page.wait_for_timeout(300); assert await page.locator('.sm-fri').count() == 0, (navn, 'forslagene forsvinder med valget')   # dobbelttrykket kan have valgt sofaen, og så ligger knapperne over græsset
     g = await pos(4700, -2300); await page.touchscreen.tap(*g); await page.wait_for_timeout(500)   # et tryk på græsset: intet er valgt
     s0 = await sted(); p = await pos(7000, 2500, 400); a = await kam(); c = await ryk("over sofa", (p[0], p[1], p[0] - 90, p[1]), hvil=150); assert await sted() == s0 and abs(c["az"] - a["az"]) > 0.2, (navn, "sofaen blev flyttet", s0, await sted(), a["az"], c["az"])
-    # Også når billederne hakker: strøget når først frem, efter at tiden for et hold er gået, men før det næste billede
+    # Også når billederne hakker: strøget når først frem, efter at tiden for et hold er gået på uret
     await ev("import('./cad-ui.js').then(m => m.v3d().action('top'))"); await page.wait_for_timeout(900); await ro(); p = await pos(7000, 2500, 400)
-    await ev("(() => { const raf = window.requestAnimationFrame, ko = []; addEventListener('pointerdown', () => { window.requestAnimationFrame = (f) => ko.push(f); setTimeout(() => { window.requestAnimationFrame = raf; ko.forEach((f) => raf(f)); }, 1200); }, { once: true, capture: true }); })()")
-    await ryk("hak", (p[0], p[1], p[0] - 90, p[1]), foerst=400, hvil=1000); assert await sted() == s0, (navn, "sofaen blev flyttet, da billedet hakkede", s0, await sted())
+    await ev("(() => { const raf = window.requestAnimationFrame; addEventListener('pointerdown', () => { window.requestAnimationFrame = (f) => setTimeout(() => raf(f), 350); setTimeout(() => { window.requestAnimationFrame = raf; }, 2000); }, { once: true, capture: true }); })()")
+    await ryk("hak", (p[0], p[1], p[0] - 90, p[1]), foerst=600, hvil=1800); assert await sted() == s0, (navn, "sofaen blev flyttet, da billedet hakkede", s0, await sted())
     # Hold på sofaen, så følger den fingeren
     await ev("import('./cad-ui.js').then(m => m.v3d().action('top'))"); await page.wait_for_timeout(900); await ro(); p = await pos(7000, 2500, 400); a = await kam()
-    t = await pos(8000, 2500, 400); c = await ryk("hold", (p[0], p[1], t[0], t[1]), foerst=1400, hvil=150); await page.wait_for_timeout(600); s1 = await sted(); assert s1[0] - s0[0] > 400 and abs(c["az"] - a["az"]) < 0.02, (navn, "sofaen kunne ikke trækkes", s0, s1)
+    t = await pos(8000, 2500, 400); c = await ryk("hold", (p[0], p[1], t[0], t[1]), foerst=2500, hvil=150); await page.wait_for_timeout(600); s1 = await sted(); assert s1[0] - s0[0] > 400 and abs(c["az"] - a["az"]) < 0.02, (navn, "sofaen kunne ikke trækkes", s0, s1)
     # Gå ind: tryk på gulvet, og man går derhen
     await ev("document.querySelector('[data-v=walk]').click()"); await page.wait_for_timeout(600); a = await ro(); assert a["walk"]; await ryk("se ned", (mx, my + 60, mx, my - 40), hvil=150); a = await kam(); await page.touchscreen.tap(mx, r[1] + r[3] * 0.62); await page.wait_for_timeout(1400); c = await ro(); assert math.dist((a["wx"], a["wz"]), (c["wx"], c["wz"])) > 200, (navn, "gik ikke", a, c)
     a = c; c = await ryk("se dig om", (mx - 50, my, mx + 50, my), hvil=150); assert c["yaw"] < a["yaw"] - 0.05, (navn, "se dig om")

@@ -7,6 +7,7 @@ import { MATERIALER } from "./lab-mat.js";
 const { abs, max, min, round, sqrt, hypot, PI } = Math, kopi = (o) => JSON.parse(JSON.stringify(o)), r1 = (v) => round(v * 10) / 10;
 const LED = { lige: "Lige rør", roer: "Bukket rør", kegle: "Overgang", potte: "Potte", flex: "Flexstykke", flange: "Flange", ophaeng: "Ophæng" };
 export const FORMER = { kasse: "Kasse", kar: "Kar eller skål", cylinder: "Rund stang", roer: "Rør", plade: "Plade", kegle: "Kegle", profil: "Stålprofil", drejet: "Drejet", beholder: "Beholder", baelg: "Bælg", bukketroer: "Bukket rør", streng: "Rørføring" };
+export const NORMNAVN = { skrue: "Skrue", bolt: "Bolt", moetrik: "Møtrik", skive: "Skive", boltsamling: "Boltsamling", leje: "Kugleleje", tandhjul: "Tandhjul" };
 
 // ---------------- Felter ----------------
 const omfang = (P, j) => { const v = P.map((q) => q[j]); return [min(...v), max(...v)]; };
@@ -26,6 +27,7 @@ const FELTER = {
   drejet: [F("dm", "Diameter", 1, 10000), F("hh", "Højde", 0.5, 10000)], beholder: [F("w", "Bredde", 5, 5000), F("h2", "Højde", 5, 5000), F("L", "Længde", 5, 10000), F("t", "Godstykkelse", 0.3, 50, 0.1), F("hul", "Hul i enderne Ø", 0, 5000)],
   baelg: [F("d", "Diameter", 8, 1000), F("L", "Længde", 50, 2000)], bukketroer: [F("d", "Diameter", 1, 3000), F("t", "Godstykkelse (0 = massiv)", 0, 500, 0.1), F("R", "Bukkeradius", 1, 10000)], streng: [F("d", "Rørdiameter", 3, 2000), F("t", "Godstykkelse", 0.3, 500, 0.1), F("R", "Bukkeradius", 2, 10000)],
 };
+Object.assign(FELTER, { skrue: [F("l", "Længde", 8, 200, 5)], bolt: [F("l", "Længde", 8, 200, 5)], boltsamling: [F("m", "Bolt M", 6, 20, 2, ""), F("greb", "Tykkelse, der spændes", 1, 300)], tandhjul: [F("m", "Modul", 0.5, 20, 0.25), F("z", "Tænder", 12, 160, 1, "stk"), F("b", "Bredde", 1, 500), F("bore", "Hul", 0, 500)] });
 const LEDFELT = { lige: [F("L", "Længde", 5, 20000)], flex: [F("L", "Længde", 60, 20000)], kegle: [F("L", "Længde", 5, 20000), F("d2", "Diameter efter", 3, 2000)], potte: [F("L", "Længde", 5, 20000), F("w", "Bredde", 10, 5000), F("h", "Højde", 10, 5000)] };
 const hentSti = (o, k) => k.split(".").reduce((a, q) => a?.[q], o), saetSti = (o, k, v) => { const p = k.split("."), s = p.pop(); p.reduce((a, q) => a[q], o)[s] = v; };
 const hent = (d, k) => (VIRT[k] ? VIRT[k].hent(d) : hentSti(d, k)), saet = (d, k, v) => (VIRT[k] ? VIRT[k].saet(d, v) : saetSti(d, k, v));
@@ -37,14 +39,14 @@ export function felter(model, i, led = -1) {
 }
 export function saetFelt(model, i, k, v) { const m = kopi(model), d = m.dele[i]; if (!d || !Number.isFinite(Number(v))) return model; const f = [...felter(m, i, k.startsWith("led.") ? Number(k.split(".")[1]) : -1).maal, ...felter(m, i).sted].find((q) => q.k === k); if (!f) return model; saet(d, k, min(f.max, max(f.min, Number(v)))); return rensFri(m); }
 export const saetMat = (model, i, m) => { if (!MATERIALER[m]) return model; const n = kopi(model); n.dele[i].mat = m; return rensFri(n); };
-export const saetNavn = (model, i, navn) => { const n = kopi(model); if (String(navn).trim()) n.dele[i].navn = String(navn).trim(); return rensFri(n); };
+export const saetNavn = (model, i, navn) => { const n = kopi(model); if (String(navn).trim()) { const g = n.dele[i].navn, ny = String(navn).trim(); n.dele[i].navn = ny; for (const q of n.regn || []) if (q.for === g) q.for = ny; } return rensFri(n); };
 export const slet = (model, I) => { const S = new Set([].concat(I)), n = kopi(model); n.dele = n.dele.filter((_, i) => !S.has(i)); if (!n.dele.length) throw new Error("Der skal være mindst én del tilbage."); return rensFri(n); };
 /** Kopien lægges ved siden af, så man kan se den. */
-export function kopier(model, i) { const n = kopi(model), d = kopi(n.dele[i]), s = byg("fri", { model }), K = s.komp.filter((k) => k.src?.[0] === i), b = K.length ? max(...K.map((k) => k.hi[0])) - min(...K.map((k) => k.lo[0])) : 100; if (n.dele.length >= 60) throw new Error("Der kan højst være 60 slags dele."); d.at = [r1(d.at[0] + b + 10), d.at[1], d.at[2]]; n.dele.splice(i + 1, 0, d); return rensFri(n); }
+export function kopier(model, i) { const n = kopi(model), d = kopi(n.dele[i]), s = byg("fri", { model }), K = s.komp.filter((k) => k.src?.[0] === i), b = K.length ? max(...K.map((k) => k.hi[0])) - min(...K.map((k) => k.lo[0])) : 100; if (n.dele.length >= 160) throw new Error("Der kan højst være 160 slags dele."); d.at = [r1(d.at[0] + b + 10), d.at[1], d.at[2]]; n.dele.splice(i + 1, 0, d); return rensFri(n); }
 /** En ny del oven på det, der er der, i en størrelse der passer til resten. */
 export function nyDel(model, form = "kasse") {
   const n = kopi(model), s = byg("fri", { model }), str = max(...s.hi.map((v, i) => v - s.lo[i])), a = max(10, round(str / 5 / 5) * 5), G = { kasse: { maal: [a, a, a / 2] }, kar: { maal: [a * 1.5, a, a / 2], t: 2, r: a / 8, kant: 0, hul: 0 }, cylinder: { d: a / 2, h: a }, roer: { d: a / 2, t: 2, h: a }, plade: { punkter: [[-a / 2, -a / 2], [a / 2, -a / 2], [a / 2, a / 2], [-a / 2, a / 2]], h: 5 }, kegle: { d: a, d2: a / 2, h: a, t: 0 } }[form] || null;
-  if (!G) return model; if (n.dele.length >= 60) throw new Error("Der kan højst være 60 slags dele."); n.dele.push({ navn: FORMER[form], form, mat: n.dele.at(-1)?.mat || "s235", at: [r1((s.lo[0] + s.hi[0]) / 2), r1((s.lo[1] + s.hi[1]) / 2), r1(s.hi[2])], ...G }); return rensFri(n);
+  if (!G) return model; if (n.dele.length >= 160) throw new Error("Der kan højst være 160 slags dele."); n.dele.push({ navn: FORMER[form], form, mat: n.dele.at(-1)?.mat || "s235", at: [r1((s.lo[0] + s.hi[0]) / 2), r1((s.lo[1] + s.hi[1]) / 2), r1(s.hi[2])], ...G }); return rensFri(n);
 }
 
 // ---------------- Træk i 3D ----------------
@@ -81,7 +83,7 @@ export function centrer(model, I, akser = [0, 1]) { const L = [].concat(I), { s,
 const egenAkse = (d, j) => { const W = [0, 1, 2].map((l) => ret(retning(d), [0, 1, 2].map((q) => (q === l ? 1 : 0)))[j]), l = [0, 1, 2].sort((a, b) => abs(W[b]) - abs(W[a]))[0]; return [l, Math.sign(W[l]) || 1]; };
 const AKSE = { kasse: ["maal.0", "maal.1", "maal.2"], kar: ["maal.0", "maal.1", "maal.2"], cylinder: ["d", "d", "h"], roer: ["d", "d", "h"], kegle: ["d", "d", "h"], profil: [null, null, "h"], plade: ["bx", "by", "h"], drejet: ["dm", "dm", "hh"], beholder: ["w", "h2", "L"], baelg: ["d", "d", "L"] };
 export const kanStraekkes = (d, j) => !!AKSE[d?.form]?.[egenAkse(d, j)[0]];
-export function flytDel(model, I, v) { const n = kopi(model); for (const i of [].concat(I)) n.dele[i].at = n.dele[i].at.map((x, j) => r1(x + (v[j] || 0))); return rensFri(n); }
+export function flytDel(model, I, v) { const n = kopi(model); for (const i of [].concat(I)) { const d = n.dele[i]; d.at = d.at.map((x, j) => r1(x + (v[j] || 0))); if (d.roterer) d.roterer.om = d.roterer.om.map((x, j) => r1(x + (v[j] || 0))); } return rensFri(n); }
 /**
  * Når del i har skiftet størrelse eller sted, rykker de dele med, der sad an mod den flade, der flyttede sig – og dem, der sidder på dem.
  * Gøres benene længere, løftes bordpladen; gøres kummen bredere, følger hanen med.
@@ -91,7 +93,7 @@ export function folgMed(foer, efter, i) {
   const boks = (s, q) => { const K = s.komp.filter((k) => k.src[0] === q); return K.length ? K : null; }, om = (K) => [[0, 1, 2].map((j) => min(...K.map((k) => k.lo[j]))), [0, 1, 2].map((j) => max(...K.map((k) => k.hi[j])))], KA = foer.dele.map((_, q) => boks(a, q)), A = KA.map((K) => K && om(K)), Bi = boks(b, i); if (!A[i] || !Bi) return efter; const B = om(Bi), tol = max(3, hypot(...a.hi.map((v, j) => v - a.lo[j])) * 0.008);
   const roer = (p, q) => KA[p].some((x) => KA[q].some((y) => [0, 1, 2].every((j) => x.lo[j] <= y.hi[j] + tol && y.lo[j] <= x.hi[j] + tol))), R = foer.dele.map(() => [0, 0, 0]);
   for (const j of [0, 1, 2]) { const op = B[1][j] - A[i][1][j], ned = B[0][j] - A[i][0][j]; for (const [dl, uden] of [[op, (q) => A[q][0][j] >= A[i][1][j] - tol], [ned, (q) => A[q][1][j] <= A[i][0][j] + tol]]) { if (abs(dl) < 0.05) continue; const set = new Set(), koe = [i]; while (koe.length) { const p = koe.pop(); foer.dele.forEach((_, q) => { if (q !== i && !set.has(q) && A[q] && uden(q) && roer(p, q)) { set.add(q); koe.push(q); } }); } for (const q of set) R[q][j] += dl; } }
-  if (!R.some((v) => v.some(Boolean))) return efter; const n = kopi(efter); n.dele.forEach((d, q) => { if (q !== i) d.at = d.at.map((v, j) => r1(v + R[q][j])); }); return rensFri(n);
+  if (!R.some((v) => v.some(Boolean))) return efter; const n = kopi(efter); n.dele.forEach((d, q) => { if (q === i) return; d.at = d.at.map((v, j) => r1(v + R[q][j])); if (d.roterer) d.roterer.om = d.roterer.om.map((v, j) => r1(v + R[q][j])); }); return rensFri(n);
 }
 /** Trækker delens side i retning j, så den modsatte side bliver stående. */
 export function straek(model, i, j, mm) {
@@ -101,7 +103,7 @@ export function straek(model, i, j, mm) {
 /** Gør hele tingen større eller mindre langs x, y og z. Godstykkelser, huller og rørdiametre bliver, som de er. */
 export function skaler(model, f) {
   const n = kopi(model), g = Math.cbrt(f[0] * f[1] * f[2]); for (const d of n.dele) {
-    d.at = d.at.map((v, j) => r1(v * f[j])); d.trin = (d.trin || [0, 0, 0]).map((v, j) => r1(v * f[j])); if (d.form === "bukketroer") { d.punkter = d.punkter.map((q) => [...q.slice(0, 3).map((v, j) => v * f[j]), ...q.slice(3)]); continue; } if (d.form === "streng") { for (const q of d.led) { if (q.L && q.slags !== "flex") q.L = r1(q.L * g); if (q.punkter) q.punkter = q.punkter.map((p) => p.map((v, j) => v * f[j])); } continue; }
+    d.at = d.at.map((v, j) => r1(v * f[j])); d.trin = (d.trin || [0, 0, 0]).map((v, j) => r1(v * f[j])); if (d.roterer) d.roterer.om = d.roterer.om.map((v, j) => r1(v * f[j])); if (NORMNAVN[d.form]) { if (d.ringD) d.ringD = r1(d.ringD * g); continue; } if (d.form === "bukketroer") { d.punkter = d.punkter.map((q) => [...q.slice(0, 3).map((v, j) => v * f[j]), ...q.slice(3)]); continue; } if (d.form === "streng") { for (const q of d.led) { if (q.L && q.slags !== "flex") q.L = r1(q.L * g); if (q.punkter) q.punkter = q.punkter.map((p) => p.map((v, j) => v * f[j])); } continue; }
     const lf = [1, 1, 1]; for (const j of [0, 1, 2]) lf[egenAkse(d, j)[0]] = f[j]; const A = AKSE[d.form]; if (A[0] === A[1] && A[0]) { const q = sqrt(lf[0] * lf[1]); if (d.form === "kegle") d.d2 *= q; saet(d, A[0], r1(hent(d, A[0]) * q)); } else for (const l of [0, 1]) if (A[l]) saet(d, A[l], r1(hent(d, A[l]) * lf[l])); if (A[2] && !(d.form === "plade" && hent(d, "h") < 40)) saet(d, A[2], r1(hent(d, A[2]) * lf[2]));
     if (d.form !== "plade") for (const h of d.huller || []) { h.x = r1(h.x * lf[0]); h.y = r1(h.y * lf[1]); }
   } return rensFri(n);
@@ -163,21 +165,21 @@ export const tilAI = (model, valgt = -1) => JSON.stringify({ navn: model.navn, .
 export function brugRet(model, raw) {
   const t = String(raw || ""), a = t.indexOf("{"), b = t.lastIndexOf("}"); let o; try { o = JSON.parse(t.slice(a, b + 1)); } catch { return null; } const L = (x) => (Array.isArray(x) ? x : []), n = kopi(model), svar = String(o.svar ?? "").replace(/[<>]/g, "").slice(0, 300); let aendret = 0;
   for (const q of L(o.ret).slice(0, 60)) { const d = n.dele[Number(q?.nr) - 1]; if (!d) continue; const { nr: _n, ...f } = q; if (f.form && f.form !== d.form) { const { navn, mat, at, akse, drej, vend, antal, trin, gruppe } = d; n.dele[Number(q.nr) - 1] = { navn, mat, at, akse, drej, vend, antal, trin, gruppe, ...f }; } else { if (f.retning) delete d.dir; Object.assign(d, f); } aendret++; }
-  const S = new Set(L(o.slet).map((x) => Number(x) - 1).filter((i) => n.dele[i])); if (S.size) { n.dele = n.dele.filter((_, i) => !S.has(i)); aendret++; } const N2 = L(o.nye).slice(0, max(0, 60 - n.dele.length)); if (N2.length) { n.dele.push(...N2); aendret++; } if (Array.isArray(o.beslag)) { n.beslag = o.beslag; aendret++; }
+  const S = new Set(L(o.slet).map((x) => Number(x) - 1).filter((i) => n.dele[i])); if (S.size) { n.dele = n.dele.filter((_, i) => !S.has(i)); aendret++; } const N2 = L(o.nye).slice(0, max(0, 160 - n.dele.length)); if (N2.length) { n.dele.push(...N2); aendret++; } if (Array.isArray(o.beslag)) { n.beslag = o.beslag; aendret++; }
   const ud = rensFri(n); return aendret && ud.dele.length && JSON.stringify(ud) !== JSON.stringify(rensFri(model)) ? { model: ud, svar } : { model: null, svar };
 }
 
 // ---------------- Oprydning: dobbelte og svævende dele ----------------
 /** Fjerner dele, der ligger oven i en anden, og rykker svævende dele hen, så de rører. → { model, noter, fjernet } */
 export function reparer(model) {
-  let m = rensFri(model), noter = [], fjernet = []; const V = (k, q = k) => [0, 1, 2].reduce((v, j) => v * max(0, min(k.hi[j], q.hi[j]) - max(k.lo[j], q.lo[j])), 1);
+  let m = rensFri(model), noter = [], fjernet = [], langt = []; const V = (k, q = k) => [0, 1, 2].reduce((v, j) => v * max(0, min(k.hi[j], q.hi[j]) - max(k.lo[j], q.lo[j])), 1);
   try {
     for (let runde = 0; runde < 12 && m.dele.length > 1; runde++) { const s = byg("fri", { model: m }), K = s.komp; if (K.length > 90) break; let vaek = -1; for (const { a, b } of kollisioner(s)) { const [l, st] = V(K[a]) <= V(K[b]) ? [K[a], K[b]] : [K[b], K[a]], d = m.dele[l.src?.[0]]; if (!d || l.src[0] === st.src?.[0] || d.form === "streng" || d.antal > 1) continue; const like = [0, 1, 2].filter((j) => l.hi[j] - l.lo[j] >= 0.7 * (st.hi[j] - st.lo[j])).length; if (like >= 2 && V(l, st) >= 0.8 * V(l)) { vaek = l.src[0]; noter.push(`"${d.navn}" lå oven i "${st.navn}" og er fjernet.`); fjernet.push(d.navn); break; } } if (vaek < 0) break; m = slet(m, vaek); }
     for (let runde = 0; runde < 12; runde++) {
       const s = byg("fri", { model: m }), K = s.komp, diag = hypot(...s.hi.map((v, i) => v - s.lo[i])), tol = max(1.5, diag * 0.002), led = K.map((_, i) => i), find = (i) => (led[i] === i ? i : (led[i] = find(led[i]))), gab = (p, q) => [0, 1, 2].map((j) => (q.lo[j] > p.hi[j] ? q.lo[j] - p.hi[j] : p.lo[j] > q.hi[j] ? q.hi[j] - p.lo[j] : 0));
       for (let a = 0; a < K.length; a++) for (let b = 0; b < a; b++) if (K[a].src[0] === K[b].src[0] || gab(K[a], K[b]).every((g) => abs(g) <= tol)) led[find(a)] = find(b);   // kopier af samme del flyttes samlet
       const G = new Map(); K.forEach((k, i) => { const r = find(i); (G.get(r) || G.set(r, []).get(r)).push(k); }); const oe = [...G.values()].sort((a, b) => b.length - a.length || b.reduce((v, k) => v + V(k), 0) - a.reduce((v, k) => v + V(k), 0)); if (oe.length < 2) break;
-      let bedst = null; for (const g of oe.slice(1)) for (const p of g) for (const q of oe[0]) { const v = gab(p, q), l = hypot(...v); if (!bedst || l < bedst.l) bedst = { l, v, g, q }; } if (!bedst || bedst.l > diag * 0.6) break; m = flytDel(m, [...new Set(bedst.g.map((k) => k.src[0]))], bedst.v); noter.push(`"${bedst.g[0].navn}" svævede og er rykket ${round(bedst.l)} mm hen til "${bedst.q.navn}".`);
+      let bedst = null; for (const g of oe.slice(1)) for (const p of g) for (const q of oe[0]) { const v = gab(p, q), l = hypot(...v); if (!bedst || l < bedst.l) bedst = { l, v, g, q }; } if (!bedst || bedst.l > diag * 0.6) break; m = flytDel(m, [...new Set(bedst.g.map((k) => k.src[0]))], bedst.v); if (bedst.l > diag * 0.12) langt.push(`"${bedst.g[0].navn}" hænger i luften ved (${bedst.g[0].lo.map(round).join(", ")}), ${round(bedst.l)} mm fra resten. Flyt den, så den rører naboen.`); noter.push(`"${bedst.g[0].navn}" svævede og er rykket ${round(bedst.l)} mm hen til "${bedst.q.navn}".`);
     }
-  } catch { /* kan den ikke bygges, siger kontrollen det */ } return { model: m, noter: noter.slice(0, 12), fjernet };
+  } catch { /* kan den ikke bygges, siger kontrollen det */ } return { model: m, noter: noter.slice(0, 12), fjernet, langt: langt.slice(0, 5) };
 }

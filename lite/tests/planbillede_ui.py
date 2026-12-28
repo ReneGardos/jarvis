@@ -50,7 +50,7 @@ async def run(browser, navn, w, h, touch):
     t0 = await page.evaluate("performance.now()")
     await page.set_input_files("#cadPhotoFile", {"name": "plantegning.png", "mimeType": "image/png", "buffer": png})
     # 1) Væggene står der, før AI'en har svaret: rummene har numre
-    await page.wait_for_function("document.querySelector('#cadMsg')?.textContent.includes('Læser rumnavne')", timeout=20000)
+    await page.wait_for_function("document.querySelector('#cadMsg')?.textContent.includes('Læser rumnavne')", timeout=90000)   # 3D ved siden af planen tegnes uden grafikkort og kan holde siden optaget i 10-20 sekunder
     t1 = await page.evaluate("performance.now()"); u = await page.evaluate(M)
     assert u and len(u["walls"]) >= 9 and any(l["text"].startswith("Rum ") for l in u["labels"]), (navn, "udkast", u and len(u["walls"]))
     assert st["kald"] == 1, (navn, "AI'en er spurgt, mens væggene blev målt", st)

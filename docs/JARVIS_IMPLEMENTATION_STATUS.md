@@ -1,5 +1,7 @@
 # JARVIS 3.0 Ultimate – status
 
+> JARVIS 4.0 (Stabschefen) har sin egen status: `JARVIS_4_IMPLEMENTATION_STATUS.md`.
+
 *Opdateres efter hver fase, så næste arbejdsgang kan fortsætte uden at gentage noget. Sidst opdateret 11. december 2026.*
 
 - **Gren:** `feature/jarvis-3.0-upgrade` (fra `main` `f7c11fc`). **Backup:** `backup/pre-jarvis-3.0-ultimate`.
@@ -329,6 +331,10 @@ hver i sin egen PR med test, merget efter grøn CI. Audit: projektdokumentet `ja
 (GitHub nedprioriterer gratis planlagte kørsler). Alt i baggrunden (planer, uddelegerede opgaver, rutiner, oprydning) venter
 derfor i timevis. Gratis løsning: en ekstern cron-tjeneste (fx cron-job.org) der kalder `/api/cron/tick` hvert 5.–15. minut med headeren `Authorization: Bearer <CRON_SECRET>` –
 kræver at René opretter kontoen og sætter `CRON_SECRET` (mindst 24 tegn) på Vercel.
+
+## Forretningsmotoren (v476)
+
+Idéer, startup-bygger, budget, krigsrum og portefølje i chatten. Status punkt for punkt: `docs/FORRETNINGSMOTOR.md`.
 
 ## SUCCESS MARKETING (v394)
 

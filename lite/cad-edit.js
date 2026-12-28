@@ -254,6 +254,8 @@ export function parseCommand(input, { start = null, dir = [1, 0] } = {}) {
   if (["tr", "trim", "skær"].includes(t)) return { kind: "tool", tool: "trim" };
   if (["fi", "fillet", "hjørne", "hj"].includes(t)) return { kind: "tool", tool: "fillet" };
   if (["dim", "md", "mållinje", "dli"].includes(t)) return { kind: "tool", tool: "dim" };
+  if (["af", "afst", "afstand", "lås", "gc", "con"].includes(t)) return { kind: "tool", tool: "afst" };
+  if (["gå igennem", "gennemgå", "audit", "ret selv"].includes(t)) return { kind: "gennem" };
   if (["aa", "area", "areal"].includes(t)) return { kind: "tool", tool: "area" };
   if (["dimclear", "slet mål", "dc"].includes(t)) return { kind: "dimclear" };
   if ((mm = t.match(/^(?:ex|extend|forlæng)(?:\s+(1|2))?$/))) return { kind: "edit", op: "extend", end: mm[1] ? +mm[1] : 2 };

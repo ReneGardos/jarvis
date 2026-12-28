@@ -1,0 +1,40 @@
+/* Forretningsmotorens kort i chatten. Bygger på .ec (aktiekortet). Seriefarverne er kontrolleret for farveblindhed på mørk bund. */
+.bz { --s1: #338ced; --s2: #e76624; --s3: #00a888; min-width: 0; }
+.bz p { margin: 0; } .bz .ec-sec > p { line-height: 1.5; }
+.bz .ec-h b { min-width: 0; overflow-wrap: anywhere; } .bz .ec-h span { flex: 0 1 auto; text-align: right; }
+#chat .bz ul, #chat .bz ol { margin: 0; } #chat .bz .bz-ul { padding-left: 18px; list-style: disc; }
+#chat .bz .bz-ol { padding-left: 20px; list-style: decimal; } .bz .bz-ol li { margin: 3px 0; line-height: 1.45; } #chat .bz .bz-ol > li::before { content: none; }
+.bz .chip.on { background: color-mix(in srgb, var(--s1) 32%, transparent); color: var(--text); } .bz .bz-ul li { margin: 3px 0; line-height: 1.45; }
+#chat .bz .bz-ideer, #chat .bz .bz-fund, #chat .bz .bz-soejl, #chat .bz .ec-list { list-style: none; padding: 0; } #chat .bz .bz-fund li, #chat .bz .bz-ideer > li, #chat .bz .ec-list li { padding-left: 0; }
+#chat .bz :is(.bz-fund, .bz-soejl, .ec-list, .bz-ideer) > li::before { content: none; }
+.bz [data-bzud] { display: grid; gap: 16px; }
+.bz-ideer > li { padding: 12px 0; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); display: grid; gap: 5px; } .bz-ideer > li:first-child { border-top: 0; padding-top: 0; }
+.bz-ih { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; } .bz-pt { font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; } .bz-pt small { font-size: 11px; font-weight: 500; color: var(--muted); }
+.bz-meta { color: var(--muted); font-size: 13px; }
+.bz-adv { font-size: 13px; padding: 8px 11px; border-radius: 10px; background: color-mix(in srgb, #f0b429 13%, transparent); }
+.bz-fund li { padding: 6px 0; line-height: 1.45; } .bz-mod { display: block; color: var(--muted); margin-top: 2px; }
+.bz-k { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; margin-right: 3px; border-radius: 999px; background: color-mix(in srgb, var(--text) 10%, transparent); white-space: nowrap; }
+.bz-k.fakta, .bz-k.bekraeftet { background: color-mix(in srgb, #2fb67c 24%, transparent); } .bz-k.rapporteret { background: color-mix(in srgb, #338ced 24%, transparent); } .bz-k.r2 { background: color-mix(in srgb, #f0b429 24%, transparent); } .bz-k.r3, .bz-k.afvist { background: color-mix(in srgb, #e5484d 26%, transparent); }
+.bz-mere > summary { cursor: pointer; padding: 9px 0; min-height: 40px; box-sizing: border-box; font-size: 13.5px; } .bz-mere[open] > :not(summary) { margin-bottom: 8px; } .bz-mere > .ec-sec { margin-top: 8px; }
+.bz-soejl li { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 26px; gap: 10px; align-items: center; padding: 3px 0; font-size: 13px; } .bz-soejl.bred li { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 62px; }
+.bz-soejl i { height: 7px; border-radius: 4px; background: color-mix(in srgb, var(--text) 9%, transparent); overflow: hidden; } .bz-soejl s { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--s1); } .bz-soejl b { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.bz-rul { overflow-x: auto; -webkit-overflow-scrolling: touch; } #chat .bz .bz-tab { display: table; width: 100%; border-collapse: collapse; font-size: 13px; }
+.bz-tab th, .bz-tab td { padding: 8px 10px 8px 0; text-align: left; vertical-align: top; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); min-width: 74px; font-variant-numeric: tabular-nums; } .bz-tab tbody th { font-weight: 500; } .bz-tab thead th { color: var(--muted); font-weight: 600; }
+.bz-tab td.pos { color: var(--ok, #2fb67c); } .bz-tab td.neg { color: var(--err, #ff6b70); }
+.bz-graf { margin: 0; touch-action: pan-y; } .bz-graf figcaption { font-size: 12.5px; color: var(--muted); } .bz-graf svg { width: 100%; max-width: 560px; height: auto; display: block; }
+.bz-graf text { font-size: 9.5px; fill: var(--muted); } .bz-graf polyline { fill: none; stroke-width: 2; stroke-linejoin: round; } .bz-graf .gitter { stroke: color-mix(in srgb, var(--text) 9%, transparent); } .bz-graf .nul { stroke: color-mix(in srgb, var(--text) 38%, transparent); } .bz-graf .sigte { stroke: color-mix(in srgb, var(--text) 45%, transparent); }
+.bz-graf .s1 { stroke: var(--s1); } .bz-graf .s2 { stroke: var(--s2); stroke-dasharray: 5 3; } .bz-graf .s3 { stroke: var(--s3); stroke-dasharray: 2 2.5; }
+.bz-legende { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; margin: 6px 0 4px; } .bz-legende i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; } .bz-legende .s1 { background: var(--s1); } .bz-legende .s2 { background: var(--s2); } .bz-legende .s3 { background: var(--s3); }
+.bz-tip { display: block; min-height: 34px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bz-skyd { display: grid; gap: 12px; } .bz-skyd label { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; font-size: 13.5px; } .bz-skyd input { grid-column: 1 / -1; width: 100%; min-height: 32px; accent-color: var(--s1); }
+.bz .ec-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; } .bz .ec-acts .btn, .bz .chip { min-height: 40px; }
+.bz-trin { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; } .bz-trin i { height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--text) 13%, transparent); } .bz-trin .klar { background: var(--ok, #2fb67c); } .bz-trin .fejl { background: #f0b429; }
+.bz-blok { display: block; } #chat .bz .ec-list b.bz-lang { white-space: normal; text-align: right; font-weight: 500; max-width: 62%; }
+.bz .ec-kpis em { font-style: normal; font-weight: 600; } .bz .ec-kpis em.pos { color: var(--ok, #2fb67c); } .bz .ec-kpis em.neg { color: var(--err, #ff6b70); }
+@media (min-width: 620px) { .bz .ec-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Chatten slår listetegn fra på li, så de sættes på selve punktet her */
+#chat .bz .bz-ul > li { display: list-item; list-style: disc outside; padding-left: 0; }
+#chat .bz .bz-ol > li { display: list-item; list-style: decimal outside; padding-left: 0; }
+#chat .bz .bz-ul > li::before { content: none; }
+#chat .bz .bz-ul > li::marker { content: "•  "; } #chat .bz .bz-ol > li::marker { content: counter(list-item) ". "; }

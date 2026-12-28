@@ -40,7 +40,7 @@ OVERLAP = """() => { const els = ['.ws-top', '.ws-modes', '.ws-sub', '.pe-toolba
 async def run(browser, name, w, h, touch):
     ctx = await browser.new_context(viewport={"width": w, "height": h}, service_workers="block", has_touch=touch, is_mobile=touch)
     await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));")
-    page = await ctx.new_page(); errors = []
+    page = await ctx.new_page(); page.set_default_timeout(120000); errors = []
     page.on("pageerror", lambda e: errors.append(str(e)[:200]))
     page.on("console", lambda m: errors.append(m.text[:200]) if m.type == "error" and "ERR_" not in m.text and "404" not in m.text else None)
     await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(BASE) else r.fallback())
@@ -166,12 +166,12 @@ async def run(browser, name, w, h, touch):
 
     # Drej skærmen: planen tilpasses, og intet overlapper
     await mode("plan"); await page.set_viewport_size({"width": h, "height": w}); await page.wait_for_timeout(800)
-    for _ in range(100):  # vent på omtegningen (langsom maskine)
+    for _ in range(150):  # vent på omtegningen: 3D-billedet ved siden af planen tegnes også om, og uden grafikkort tager det mange sekunder
         fit = await page.evaluate("(() => { const s = document.querySelector('.pe-svg'), r = s.getBoundingClientRect(), v = s.viewBox.baseVal; return Math.abs(r.width / r.height - v.width / v.height); })()")
         if fit < 0.05: break
         await page.wait_for_timeout(200)
     assert fit < 0.05, (name, "planen blev ikke tilpasset", fit)
-    for _ in range(25):  # menu, dok og fladen flytter sig efter drejningen; på en langsom maskine sker det ikke i samme billede
+    for _ in range(150):  # menu, dok og fladen flytter sig efter drejningen; på en travl maskine kan det tage mere end 5 sekunder
         if not await page.evaluate(OVERLAP): break
         await page.wait_for_timeout(200)
     assert not (o := await page.evaluate(OVERLAP)), (name, "drejet", o)

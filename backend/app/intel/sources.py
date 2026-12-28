@@ -23,14 +23,14 @@ BASE_RELIABILITY = {
     "crossref": 0.9, "pubmed": 0.9, "europepmc": 0.88, "doaj": 0.85, "openalex": 0.85, "semanticscholar": 0.85,
     "core": 0.75, "arxiv": 0.7, "zenodo": 0.6,
     "nvd": 0.95, "cisa_kev": 0.95, "cisa_advisories": 0.95, "mitre_attack": 0.9,
-    "wikidata": 0.75, "wikipedia": 0.7, "osm": 0.8, "cvr": 0.9, "datagov": 0.85, "eudata": 0.85,
+    "wikidata": 0.75, "wikipedia": 0.7, "osm": 0.8, "cvr": 0.9, "datagov": 0.85, "eudata": 0.85, "ted": 0.95,
     "wayback": 0.7, "internet_archive": 0.45, "commoncrawl": 0.5,
     "github": 0.6, "github_code": 0.55,
     "gdelt": 0.5, "rss": 0.5, "web": 0.5, "marginalia": 0.4, "wiby": 0.35,
     "ahmia": 0.15,
 }
 PRIMARY_PROVIDERS = {"crossref", "pubmed", "europepmc", "doaj", "nvd", "cisa_kev", "cisa_advisories", "mitre_attack", "cvr",
-                     "datagov", "eudata"}
+                     "datagov", "eudata", "ted"}
 _TRACKING = re.compile(r"^(utm_|fbclid|gclid|mc_|ref$|ref_src|igshid)")
 
 

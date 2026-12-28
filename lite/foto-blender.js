@@ -1,6 +1,6 @@
 // Fotorealistiske billeder: huset pakkes med materialer, møbler, lys og kameraer i ét Python-script, som Blender (gratis) kører på en Mac eller pc.
 // Alt kommer fra den samme model som tegningerne, så billedet har husets rigtige mål. Selve billedet regnes af Blenders strålemotor, Cycles.
-import { MATERIALER } from "./familier.js";
+import { MATERIALER, TRAESORTER } from "./familier.js";
 import { yderdoere } from "./udeareal.js";
 import { floorsOf, plateSolids, stacked, wallBoxes, wallGeom, DECK } from "./cad.js";
 import { outwardSign } from "./cad-build.js";
@@ -8,6 +8,8 @@ import { detectRooms } from "./cad-plan.js";
 import { CATALOG } from "./cad-items.js";
 import { coverOf, designOf, DOORS, facadeOf, rammeFarve } from "./design.js";
 import { flader, gavlFlade, harPro, krop, kasser3d, proOf, zoner } from "./design-pro.js";
+import { BJAELKE_H, bjaelker, LOFTE } from "./lofte.js";
+import { synlige as synligeMoebler } from "./moebel-lag.js";
 import { finishOf, GULVE, numbered, palOf, wallSkins } from "./finishes.js";
 import { bede, DETALJE_MAT, gardiner, murstik, tagdetaljer, udelampe } from "./foto-detaljer.js";
 import { grundTing, skjult, trapper } from "./foto-grund.js";
@@ -70,15 +72,16 @@ export async function fotoScene(m0, { billeder = ["gade", "have", "aften", "stue
       const fi = finishOf(m0, r.name), garage = /garage|carport/i.test(r.name), g = garage ? GULVE.beton : k ? GULVE.eg : fi.G, gm = M(`gulv_${g.navn}`, { art: "g_" + g.art, farve: hx(g.farve), farve2: g.farve2 ? hx(g.farve2) : undefined, fuge: g.fuge ? hx(g.fuge) : undefined, b: (g.b || 0) / 1000, l: (g.l || 0) / 1000, forbandt: !!g.forbandt }), Q = r.rects?.length ? r.rects : [r.bbox];
       // Gulv og loft får hul, hvor trappen kommer op
       const hul = (kk) => (kk > 0 && kk < n ? stairHoles(m0, kk) : []), e = 60, R4 = (hs) => hs.reduce((l, h) => l.flatMap((q) => cut(q, h)), Q.map((q) => ({ x0: q.x0 - e, y0: q.y0 - e, x1: q.x1 + e, y1: q.y1 + e })));
-      for (const q of R4(hul(k))) add(gm, box(q.x0, q.y0, z - 40, q.x1, q.y1, z)); for (const q of R4(hul(k + 1))) add(M("loft", { art: "maling", farve: "#f8f7f3" }), box(q.x0, q.y0, z + H - 2, q.x1, q.y1, z + H + 30));
+      for (const q of R4(hul(k))) add(gm, box(q.x0, q.y0, z - 40, q.x1, q.y1, z)); const LO = !k && !garage ? fi.L : LOFTE.gips, zl = z + H - 2 - (LO.fald || 0), lm = LO === LOFTE.gips ? M("loft", { art: "maling", farve: "#f8f7f3" }) : M(`loft_${LO.navn}`, { art: { traebeton: "l_traebeton", lamel: "l_lamel", planke: "g_planke", bjaelker: "maling" }[LO.art], farve: hx(LO.farve), fuge: LO.fuge ? hx(LO.fuge) : undefined, b: (LO.b || 0) / 1000, l: (LO.l || 0) / 1000 });
+      for (const q of R4(hul(k + 1))) { add(lm, box(q.x0, q.y0, zl, q.x1, q.y1, z + H + 30)); if (LO.art === "bjaelker") for (const j of bjaelker({ x0: q.x0 + e, y0: q.y0 + e, x1: q.x1 - e, y1: q.y1 - e })) add(M("loftbjaelke", { art: "moebeltrae", farve: hx(LO.farve2) }), box(j.x0, j.y0, zl - BJAELKE_H, j.x1, j.y1, zl - 1)); }
       if (!k && !garage) { const V = fi.V, vm = M(`vaeg_${V.navn}`, { art: "v_" + V.art, farve: hx(V.farve), fuge: V.fuge ? hx(V.fuge) : undefined, b: (V.b || 0) / 1000, l: (V.h || 0) / 1000, forbandt: !!V.forbandt, blank: !!V.blank }); let S = []; try { S = wallSkins(mv, r, H); } catch {} if (!/^(?:flise|klinke)/.test(V.art)) for (const s of S) if (s.side !== "skraa" && s.z0 === 0 && s.z1 > 400) { const [navn, q] = fodliste(s, z); add(M(navn, RUM_MAT[navn]), q); } for (const s of S) { if (s.side === "skraa") { const q = (d, k, z) => [s.p[0] + s.u[0] * d + s.n[0] * k, s.p[1] + s.u[1] * d + s.n[1] * k, z], z1 = s.z1 - 3, H8 = [q(s.a, -8, s.z0), q(s.b, -8, s.z0), q(s.b, -3, s.z0), q(s.a, -3, s.z0), q(s.a, -8, z1), q(s.b, -8, z1), q(s.b, -3, z1), q(s.a, -3, z1)]; add(vm, { pts: H8, faces: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]] }); continue; } const v = s.side === "e" || s.side === "w", d = s.side === "n" || s.side === "e" ? 5 : -5; add(vm, v ? box(Math.min(s.fast, s.fast + d), s.a, s.z0, Math.max(s.fast, s.fast + d), s.b, s.z1 - 3) : box(s.a, Math.min(s.fast, s.fast + d), s.z0, s.b, Math.max(s.fast, s.fast + d), s.z1 - 1)); } }
       const q = [...Q].sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0))[0]; lamper.push({ x: r4((q.x0 + q.x1) / 2000), y: r4((q.y0 + q.y1) / 2000), z: r4((z + H - 60) / 1000), w: r4(Math.max(0.4, (q.x1 - q.x0) / 2200)), d: r4(Math.max(0.4, (q.y1 - q.y0) / 2200)), areal: r4(r.area) }); rum.push({ ...r, k, z, q });
     }
   }
   for (const d of deckPlates(m0)) for (const r of d.rects) add(hvid, box(r.x0, r.y0, d.z0 + 35, r.x1, r.y1, d.z1 - 45));
   // Møbler: de samme former som i 3D-visningen
-  const [THREE, P3] = await Promise.all([import("./vendor/three.module.min.js"), import("./cad-3d-parts.js")]), pal = palOf(m0), mm = (hex, o = {}) => ({ hex: hx(hex), o }), traeH = new Set([pal.trae ?? 0xb98f62, MATERIALER.eg[1], MATERIALER.valnoed[1]].map(hx));   // også valnød er træ med årer
-  for (let k = 0; k < n; k++) for (const it of itemsOn(m0, k)) {
+  const [THREE, P3] = await Promise.all([import("./vendor/three.module.min.js"), import("./cad-3d-parts.js")]), pal = palOf(m0), mm = (hex, o = {}) => ({ hex: hx(hex), o }), traeH = new Set([pal.trae ?? 0xb98f62, ...TRAESORTER.map((k) => MATERIALER[k][1])].map(hx));   // også valnød er træ med årer
+  for (let k = 0; k < n; k++) for (const it of synligeMoebler(m0, itemsOn(m0, k))) {
     const c = CATALOG[it.type]; if (!c || it.type === "trappe") continue; const q = (it.rot || 0) % 180 === 90; void q; let g; try { g = P3.furniture(THREE, { ...it, w: it.w || c.w, d: it.d || c.d, vinduer: it.type === "koekken" ? P3.vinduerBag((k ? levelView(m0, k) : m0).walls, it, it.d || c.d) : null }, { ...c, h: c.h || 800 }, mm, pal); } catch { continue; } g.position.set(it.x, k * step + 8, -it.y); g.rotation.y = ((it.rot || 0) * Math.PI) / 180; g.children.forEach((o, i) => o.scale.multiplyScalar(1 - (i % 9) * 0.0012)); g.updateMatrixWorld(true);
     g.traverse((o) => { if (!o.isMesh) return; const X = o.material || {}, e = X.o || {}, lyser = e.emissive != null, navn = M(`m_${X.hex}_${e.roughness ?? 0.8}_${e.metalness ?? 0}_${e.opacity ?? 1}${lyser ? "_l" : ""}`, { art: lyser ? "skaerm" : e.transparent ? "glas" : (e.metalness || 0) > 0.4 ? "metal" : traeH.has(X.hex) ? "moebeltrae" : (e.roughness ?? 0.8) >= 0.9 ? "stof" : "lak", farve: X.hex, ru: e.roughness ?? 0.8 }), A = o.geometry.attributes.position, I = o.geometry.index, v = new THREE.Vector3(), pts = [], key = new Map(), id = []; for (let i = 0; i < A.count; i++) { v.fromBufferAttribute(A, i).applyMatrix4(o.matrixWorld); const p = [v.x, -v.z, v.y], kk = p.map((x) => x.toFixed(1)).join(); if (!key.has(kk)) { key.set(kk, pts.length); pts.push(p); } id.push(key.get(kk)); } const T = []; for (let i = 0; i < (I ? I.count : A.count); i += 3) { const f = [0, 1, 2].map((j) => id[I ? I.getX(i + j) : i + j]); if (new Set(f).size === 3) T.push(f); } add(navn, { pts, faces: T }); });
   }
