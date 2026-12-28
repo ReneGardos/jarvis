@@ -1,5 +1,14 @@
 # Changelog
 
+## App v494 – Tegning: chat med Jarvis overalt, tag kun over bygninger og et 3D, der er til at læse
+- **Chat med Jarvis på alle flader:** tryk på **Jarvis** øverst i Tegning (eller på chat-ikonet i linjen "Ret"). På iPad og computer står chatten ved siden af tegningen, på telefon under den, så du ser ændringen ske.
+- **Skriv, som du taler:** flere ændringer i samme besked, spørgsmål om huset og opfølgninger som "gør det lidt større". Hver ændring kan fortrydes med ét tryk, og samtalen gemmes i projektet.
+- **"Gør den bredere":** tryk på et vindue, en dør, en væg, et møbel eller taget, og skriv, hvad der skal ske med det. Chatten viser, hvad du har valgt.
+- **Ret direkte i 3D:** tryk på taget og skift hældning og form. Tryk på en ydervæg og sæt vindue eller terrassedør i, dér hvor du trykkede. Vinduer og døre gøres bredere og smallere med − og +.
+- **Tag kun, hvor der er bygning:** hus, carport og tilbygning får hver sit tag og gulv, også når en væg mangler eller står forskudt. Z- og vinkelhuse med brede fløje får ét samlet tag, hvor fladerne mødes rigtigt.
+- **Nemmere at læse:** tages taget af, viser hvert rum navn og areal, og gavlene spærrer ikke længere for udsigten ind.
+- **Mere som et fotografi:** nyt lys, hvor farverne holder i stærk sol, og skygger ikke bliver sorte.
+
 ## App v494 – Jobagenten tænker selv: undersøger, tilpasser CV, sender på det rigtige tidspunkt og følger op
 - **Jarvis arbejder i trin for hvert job:** læser opslaget, finder krav, nøgleord, kontaktperson, frist og "løbende samtaler", læser virksomhedens egen side, skriver en personlig ansøgning og **et CV tilpasset netop det job** (samme fakta, ny vægtning).
 - **Selvkontrol:** for kort/lang, mangler virksomhedens navn eller opslagets ord, floskler, pladsholdere – og tal eller årstal, der ikke står i dit CV. Jarvis retter selv; finder den på noget, sendes ansøgningen ikke automatisk.

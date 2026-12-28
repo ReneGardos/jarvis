@@ -196,9 +196,9 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
       // Ligger udhusene langt væk, ville huset blive bittelille på en telefon. Så vises huset stort (med lidt luft), og man zoomer selv ud til resten.
       if (!etHus && (b.w > hb.w * 2.2 || b.d > hb.d * 2.2)) b = { minX: hb.minX - hb.w * 0.18, minY: hb.minY - hb.d * 0.18, w: hb.w * 1.36, d: hb.d * 1.36 }; }
     // Plads til målkæder og akser (faste px) og til øerne med værktøjer, så intet ligger under en knap
-    const r = svg.getBoundingClientRect(), W = r.width || 800, H = r.height || 600, big = W >= 700, enkel = svg.closest(".ws")?.dataset.vis === "enkel", dimX = focusBox || ark || enkel ? (enkel ? (big ? 40 : 16) : 30) : m.walls?.length ? (big ? 108 : 92) : 30, dimY = focusBox || ark || enkel ? (enkel ? 20 : 34) : m.walls?.length ? (big ? 122 : 100) : 30;   // i fokus fylder huset skærmen – målkæderne må gerne gå ud over kanten
+    const chat = svg.closest(".ws")?.classList.contains("tc-on"), r = svg.getBoundingClientRect(), W = r.width || 800, H = r.height || 600, big = W >= 700, lille = chat && !big && H < 340, enkel = lille || svg.closest(".ws")?.dataset.vis === "enkel", dimX = focusBox || ark || enkel ? (enkel ? (big ? 40 : 16) : 30) : m.walls?.length ? (big ? 108 : 92) : 30, dimY = focusBox || ark || enkel ? (enkel ? 20 : 34) : m.walls?.length ? (big ? 122 : 100) : 30;   // i fokus fylder huset skærmen – målkæderne må gerne gå ud over kanten
     const lav = big && H < 420;   // telefon på tværs: huset får højden, og de yderste målkæder ligger uden for kanten
-    const L = lav ? 150 : big ? 84 : 0, T = lav ? 14 : big ? 50 : tool === "multi" ? 122 : 62, B = big ? 66 : tool === "afst" ? H * 0.47 : tool === "multi" ? 176 : 76;   // på telefon ligger målene i et panel under planen
+    const L = lav ? 150 : big ? 84 : 0, T = lille ? 0 : lav ? 14 : big ? 50 : tool === "multi" ? 122 : 62, B = lille ? 14 : big ? 66 : tool === "afst" ? H * 0.47 : tool === "multi" ? 176 : 76;   // på telefon ligger målene i et panel under planen
     const k = Math.max(b.w / Math.max(80, W - L - 2 * dimX), b.d / Math.max(80, H - T - B - 2 * (lav ? 18 : dimY)));
     const w = W * k, h = H * k;
     vb = { x: b.minX + b.w / 2 - w / 2 - (L / 2) * k, y: -(b.minY + b.d / 2) - h / 2 - ((T - B) / 2) * k, w, h };
@@ -1204,6 +1204,8 @@ export function mountPlanEditor(host, { get, set, sections = () => [], onDrag = 
     /** Læg en ændring udefra ind som ét fortrydeligt trin – uden at zoome planen tilbage. */
     apply(m, behold = false) { if (!behold) selected = null; return commit(() => m); },
     select(v) { selected = v; draw(); },
+    /** Det valgte, som chatten forstår det. */
+    chatValg() { const v = selected; return v?.open ? { aabning: [v.open.i, v.open.j] } : v?.wall != null ? { vaeg: v.wall } : v?.item ? { moebel: v.item } : null; },
     valgteVaegge() { return tool === "multi" ? [...flere].filter((k) => k[0] === "w").map((k) => +k.slice(1)) : selected?.wall != null ? [selected.wall] : []; },
     /** Jarvis går planen igennem og viser rettelserne (fra tale og skrivefeltet). */
     gennemgang() { return AF.gennemgang(); }, valgt: () => noegle(selected) || null, visAfstand(k) { if (!k?.length) return; if (k.length === 2) { setTool("afst"); AF.start(k[0]); AF.til(k[1]); } draw(); },
