@@ -102,7 +102,7 @@ self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) 
 const SHELL_SUNDHED = ["sundhed-regn.js", "sundhed-mad.js", "sundhed-opskrifter.js", "sundhed-kostplan.js", "sundhed-oevelser.js", "sundhed-program.js", "sundhed-tilskud.js", "sundhed-data.js", "sundhed-vil.js", "sundhed-chat.js", "sundhed-dele.js", "sundhed-ui.js", "sundhed-ui2.js", "sundhed.css"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL_SUNDHED))));
 // Forretningsmotorens nyere filer. Egen liste til sidst, så den ikke støder sammen med andres ændringer.
-const SHELL_BIZ = ["biz-n8n.js"];
+const SHELL_BIZ = ["biz-n8n.js", "biz-opfoelg.js", "biz-vagt.js", "biz-huller.js"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL_BIZ))));
 // Opgaver og godkendelser. Egen liste af samme grund.
 const SHELL_OPG = ["opgaver.js", "opgaver-ui.js", "opgaver.css"];

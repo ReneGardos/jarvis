@@ -34,6 +34,11 @@ besked i chatten ─ tilForretning (app.js) ─ biz-vil.js vælger værktøjet u
 | `biz_calc`, `biz_whatif` | Budget over 12, 36 eller 60 måneder; `firma:true` = tallene i Firma | nej |
 | `biz_unit` | Kostpris på en konstruktion fra Jarvis Labs: vægt og antal fra styklisten, priser fra brugeren | nej |
 | `biz_tenders` | Åbne offentlige udbud fra TED, uden AI | nej |
+| `biz_watch` | Holder øje med udbud (`biz-vagt.js`), når brugeren beder om det; højst én søgning pr. emne om dagen, højst fem emner | nej |
+| `biz_actual` | Budget mod fakturaer og udgifter i Firma (`biz-opfoelg.js`: `faktisk`), uden AI | nej |
+| `biz_next` | Det vigtigste næste skridt i hvert projekt (`naeste` i `biz-projekt.js`), faste regler uden AI | nej |
+| `biz_improve` | Lukker huller i projektets analyse (`biz-huller.js`): kontrollen vælger søgningerne, ét AI-kald læser kilderne | nej |
+| `biz_data` | Viser og henter alt, motoren har gemt. Sletning: `biz_decide` med `slet_alt` | nej |
 | `biz_flow` | Et nyt n8n-forløb som fil (`biz-n8n.js`), slået fra og uden adgangskoder | nej |
 | `biz_warroom` | Krigsrummet: tre til fem specialister hver for sig, derefter en samlet anbefaling | nej |
 | `biz_lab` | Innovation, vækst, omsætning, produkt, opkøb, automatisering, strategi, risiko, indkøb, eksport | nej |
@@ -77,9 +82,18 @@ Posterne har `slags`: `projekt`, `ideer`, `research` eller `analyse`. Højst 200
 Et projekt kan lægges i et fælles projekt (`forretning` i `projekt.js`). De seneste 30 kørsler ligger i `settings.bizKoer`: trin, tid, fejl, AI-kald og tokens.
 Sletning: "slet forretningsprojektet …".
 
+## Opfølgning
+
+- `biz-opfoelg.js` er ren kode uden net. `opfoelgning()` giver punkter til "Venter på dig" (`waiting.js`), så forsiden, "Din dag" og chatten viser det samme.
+- `faktisk()` sammenligner kun hele måneder. Måned 1 er den, brugeren siger (`projekt.startet`), ellers måneden med det første bilag, og kortet siger, at den er antaget. Hele firmaets tal tæller med, for bilag er ikke mærket med et forretningsprojekt.
+- Udbudsvagten ligger i `settings.bizVagt` (`emne`, `kendt`, `nye`, `sidst`). Efter en fejl ventes en time, og intet kendt udbud mistes.
+
+- **Huller:** et tal til budgettet foreslås kun, når citatet står ordret i kilden, tallet står i citatet, og citatet handler om feltet med den rigtige enhed og periode (`rensForslag`). Det sættes først ind ved et tryk. Brugerens egne tal søges der ikke efter.
+- **Vurderinger:** `vurder()` gemmer pointene, når de ændrer sig (`projekt.vurderinger`, højst 30). Mindst to målte måneder med 25 % afvigelse i omsætningen (`projekt.maalt`) trækker 10 point.
+
 ## Pris
 
-Gratis-AI'en eller egen server. Et krigsrum er fire til seks AI-kald, fire startup-trin er tre. Søgninger huskes i seks timer. Intet kører i baggrunden.
+Gratis-AI'en eller egen server. Et krigsrum er fire til seks AI-kald, fire startup-trin er tre. Søgninger huskes i seks timer. Kun udbudsvagten søger af sig selv: når brugeren har bedt om den, højst én gang om dagen pr. emne, mens appen er åben, og uden AI.
 
 ## Status mod masterprompten
 
@@ -98,9 +112,9 @@ Gratis-AI'en eller egen server. Et krigsrum er fire til seks AI-kald, fire start
 | 16 Integration | 🟡 | Labs, Webstudiet, SUCCESS MARKETING, leads, Dokumenter og Opgaver. Kostprisen hentes fra Labs' stykliste. n8n-forløb laves som fil, som brugeren selv lægger ind |
 | 17 Portefølje | ✅ | |
 | 19 Arbejdsgange | ✅ | Kørsler stopper, hvis appen lukkes; færdige trin er gemt |
-| 20 Kvalitetskontrol | ✅ | `kontrol` i `biz-projekt.js` |
+| 20 Kvalitetskontrol | ✅ | `kontrol` og `vurder` i `biz-projekt.js`; hullerne lukkes med `biz_improve` |
 | 21–22 Chat og hukommelse | ✅ | |
-| 23–24 Godkendelse og GDPR | 🟡 | Udsendelse går gennem de eksisterende spærringer. Slettefrist (`settings.bizSlet`), når brugeren vælger den; den virker, når motoren bruges |
+| 23–24 Godkendelse og GDPR | 🟡 | Udsendelse går gennem de eksisterende spærringer. Slettefrist (`settings.bizSlet`), når brugeren vælger den; den virker, når motoren bruges. Alle forretningsdata kan hentes og slettes. Kort i gamle samtaler følger samtalen |
 | 25 Kilder | 🟡 | Genbruger Intelligence Engine (34 kilder) |
 | 30 Drift | ✅ | "Sådan gik det" på kortet og `bizKoer` |
 

@@ -2700,6 +2700,8 @@ document.addEventListener("click", (e) => {
     if (Array.isArray(turns) && applyServerTurns(state.conversations, turns, { skip: liveBot })) { save("conversations"); try { if (document.querySelector("#chat") && !liveBot) renderChatAgain(); } catch {} }
   }).catch(() => {});
   if (!PREVIEW) try { startTraining({ isBusy: () => !!liveBot || caseRuns.size > 0, isConnected, api: serverApi }); } catch (e) { console.warn("træning:", e); }
+  // Udbud, brugeren har bedt Jarvis holde øje med: højst én søgning pr. emne om dagen (biz-vagt.js)
+  if (!PREVIEW) { const vagt = () => { if (state.settings.bizVagt?.length && isConnected() && document.visibilityState === "visible") import("./biz-vagt.js").then((V) => V.tjek({ api: serverApi, isConnected })).then((n) => n && toast(`${n} ${n > 1 ? "nye udbud" : "nyt udbud"}. Skriv “hvad venter på mig”.`, 7000)).catch(() => {}); }; setTimeout(vagt, 12000); document.addEventListener("visibilitychange", vagt); }
   // Holo-temaet slås til én gang (René bad om HUD-stilen); kan altid skiftes under Indstillinger → Udseende.
   // Studio (dec. 2026) er det nye udseende. Skiftes én gang; et andet tema kan vælges under Indstillinger → Udseende
   if (!state.settings.studioIntro) { const had = state.settings.holoIntro && state.settings.theme && state.settings.theme !== "holo"; state.settings.studioIntro = state.settings.holoIntro = true; if (!had) state.settings.theme = "studio"; save("settings"); }

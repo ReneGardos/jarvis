@@ -19,6 +19,7 @@ const naar = (n) => (n === 0 ? "i dag" : n === 1 ? "i morgen" : n > 1 ? `om ${n}
 const kl = (t) => { const m = /^(\d{1,2})[:.](\d{2})/.exec(String(t || "")); return m ? `kl. ${+m[1]}.${m[2]}` : ""; };
 
 export const KINDS = { opgave: "Opgaver", kalender: "Kalender", mail: "Mail", besoeg: "Vagter", ejendom: "Ejendomme", faktura: "Fakturaer", regning: "Regninger", tilbud: "Tilbud", lead: "Leads", agent: "Agenter", alarm: "Kursalarmer", maal: "Mål", raad: "Stabschefen" };
+KINDS.forretning = "Forretning";   // egen linje, så den ikke støder sammen med andres nye typer
 
 const RAAD = new Set(["aftale_konflikt", "aftale_transport", "aftale_forbered", "mail_ubesvaret", "regning_dobbelt", "dokument_frist", "faerdighed_klar", "opgave_fejlet", "rejse_mangler", "ansoegning_mangler", "venter_svar", "uge_presset", "saldo_lav", "dokument_aendret"]);
 
