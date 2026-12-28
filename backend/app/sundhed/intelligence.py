@@ -1,0 +1,100 @@
+"""Health Intelligence: deterministic, explainable weekly synthesis of user-entered health data.
+
+This module deliberately does not diagnose, prescribe, change plans, or call an LLM.
+It only reports observations with explicit data coverage.
+"""
+from __future__ import annotations
+
+from datetime import date, timedelta
+from statistics import mean
+
+
+def _day(row: dict) -> date | None:
+    try:
+        return date.fromisoformat(str(row.get("dato") or "")[:10])
+    except (TypeError, ValueError):
+        return None
+
+
+def _number(value) -> float | None:
+    try:
+        n = float(str(value).replace(",", "."))
+        return n if n == n and abs(n) != float("inf") else None
+    except (TypeError, ValueError):
+        return None
+
+
+def analyze(items: list[dict] | None, today: date) -> dict:
+    """Summarize the last 7 days without inferring missing values or exposing restricted metrics."""
+    rows = [x for x in (items or []) if isinstance(x, dict)]
+    profile = next((x for x in rows if x.get("id") == "profil"), None)
+    if not profile:
+        return {"status": "insufficient_data", "period_days": 7, "coverage": {}, "metrics": {}, "observations": [],
+                "message": "Udfyld din profil for at få et samlet overblik."}
+
+    special = set(profile.get("saerligt") or [])
+    age = _number(profile.get("alder"))
+    if age is not None and age < 18 or special.intersection({"spis", "gravid"}):
+        return {"status": "restricted", "period_days": 7, "coverage": {}, "metrics": {}, "observations": [],
+                "message": "Et samlet præstationsoverblik er ikke tilgængeligt med de nuværende sikkerhedsindstillinger."}
+
+    start = today - timedelta(days=6)
+    recent = [x for x in rows if (d := _day(x)) is not None and start <= d <= today]
+    sleep_rows = [x for x in recent if x.get("slags") == "soevn" and _number(x.get("timer")) is not None]
+    workout_rows = [x for x in recent if x.get("slags") == "traening"]
+    food_rows = [x for x in recent if x.get("slags") == "mad" and isinstance(x.get("n"), list) and len(x["n"]) >= 2]
+
+    metrics = {}
+    coverage = {
+        "sleep_days": len({ _day(x) for x in sleep_rows }),
+        "training_sessions": len(workout_rows),
+        "food_entries": len(food_rows),
+        "food_days": len({_day(x) for x in food_rows}),
+    }
+    observations = []
+
+    if coverage["sleep_days"] >= 3:
+        avg_sleep = round(mean(_number(x["timer"]) for x in sleep_rows), 1)
+        metrics["average_sleep_hours"] = avg_sleep
+        if avg_sleep < 6.5:
+            observations.append({
+                "id": "sleep_below_reference", "title": "Søvnen har været kort",
+                "detail": f"Registreret gennemsnit: {avg_sleep} timer på {coverage['sleep_days']} dage.",
+                "source": "user_logged_sleep", "confidence": "descriptive",
+            })
+
+    if coverage["training_sessions"]:
+        metrics["training_sessions"] = coverage["training_sessions"]
+        if coverage["training_sessions"] >= 4 and coverage["sleep_days"] >= 3 and metrics.get("average_sleep_hours", 99) < 6.5:
+            observations.append({
+                "id": "training_sleep_overlap", "title": "Træning og søvn bør ses samlet",
+                "detail": "Der er registreret mindst fire træningspas og kort gennemsnitlig søvn i samme uge. Overvej selv at vurdere belastning og restitution.",
+                "source": "user_logged_training_and_sleep", "confidence": "descriptive",
+            })
+
+    if coverage["food_days"] >= 3:
+        protein_by_day = {}
+        for row in food_rows:
+            d = _day(row)
+            protein = _number(row["n"][1])
+            if d is not None and protein is not None and protein >= 0:
+                protein_by_day[d] = protein_by_day.get(d, 0.0) + protein
+        if len(protein_by_day) >= 3:
+            metrics["average_logged_protein_g"] = round(mean(protein_by_day.values()), 1)
+            metrics["protein_logged_days"] = len(protein_by_day)
+
+    if not observations and not metrics:
+        message = "Der er endnu ikke nok registreringer til et samlet ugeoverblik."
+    else:
+        message = "Overblikket beskriver registrerede data – ikke en diagnose eller en automatisk ændring af din plan."
+
+    return {
+        "status": "ready" if metrics else "insufficient_data",
+        "period_days": 7,
+        "from": start.isoformat(),
+        "to": today.isoformat(),
+        "coverage": coverage,
+        "metrics": metrics,
+        "observations": observations,
+        "message": message,
+    }
