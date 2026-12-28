@@ -31,11 +31,11 @@ import { devices as serverDevices } from "./account.js";
 import { md } from "./md.js";
 import { parseLink, WIDGET_KINDS, widgetFrom } from "./chat-actions.js";
 import { thumbSVG } from "./cad-projects.js";
-import { areaChart, computeKpis, donut, fitCharts, icon, inboxList, kpiStrip, monthly } from "./dash-pro.js";
+import { areaChart, computeKpis, donut, fitCharts, icon, kpiStrip, monthly } from "./dash-pro.js";
 import { getUniverse, insights, listUniverses } from "./univers.js";
 import { ic, hasIcon } from "./icons.js";
 import { runWidgetAsk, widgetAsk } from "./widget-chat.js";
-import { mail as srvMail } from "./account.js";
+import { billFrom, brief, briefCardHtml, briefError, loadBrief, onBrief, wantMail } from "./mail-brief.js";
 import { dashOwner, isPrimaryViewer, myWidgets } from "./who.js";
 import { buildMyDashboard, ctxFor, dropCache, hydrateLib, libBody, openCatalog, openConfig, quickAdd, refreshWidget, snack } from "./widget-ui.js";
 import { cardTarget, openCardPage } from "./card-page.js";
@@ -45,6 +45,8 @@ import { panelLayout } from "./command.js";
 import { askHere, mountDayHome, Talk } from "./day-ui.js";
 import { runningVersion } from "./update.js";
 import { LIB } from "./widget-lib.js";
+import { topPlaces } from "./patterns.js";
+import { catalogItems } from "./menu-layout.js";
 import { HEIGHTS, defaultSize } from "./dash-layout.js";
 import { COLS, DEVICES, PREVIEW_WIDTH, clampSize, deviceOf, dragFree, freeFromRects, freeHeight, normalize, reorder, store, symmetric, toggleIn } from "./dash-layout.js";
 
@@ -52,7 +54,7 @@ export const WIDGETS = {
   quick: "Genveje",
   kpis: "Nøgletal",
   today: "I dag",
-  inbox: "Indbakke",
+  inbox: "Mail-assistent",
   money: "Omsætning",
   invoices: "Fakturaer",
   agents: "Agenter",
@@ -262,6 +264,10 @@ export function renderDashboard(mount, { go }) {
   const wlHTML = !state.settings.wlStarted && !myWidgets(state.settings.customWidgets).some((w) => w.kind === "lib") ? nudgeHTML({ label: "Gør forsiden din", title: "Lad Jarvis bygge den", closeId: "wlNo", closeLabel: "Ikke nu",
     body: `<p>Jarvis kan selv finde vejret der hvor du er, elprisen i dit område, dit GitHub-projekt og dine tal – og lægge det på her.</p><button class="btn sm" id="wlBuild" type="button">Byg min forside</button><button class="btn ghost sm" id="wlPick" type="button">Vælg selv</button>` }) : "";
   const promo = homeCardHTML() || newsCardHTML(state.settings.newsSeen, 1) || wlHTML;
+  // Stationer: kun i den symmetriske visning og ikke under redigering (der skal alle kort kunne ses og flyttes)
+  const shown = l.order.filter((k) => !l.hidden.includes(k) && !shownInControl(k) && (editing || !isEmptyCard(k, d)));
+  const catOf = (k) => LIB[customOf(k)?.type]?.cat || "";
+  const sta = editing || l.mode !== "grid" ? { cur: "alt", tabs: [] } : stationTabs(shown, state.settings.dashStation?.[curDevice()], catOf, { penge: kpis.unpaid.overdue > 0, agenter: Pulse.pulse.waiting > 0 });
   host.innerHTML = `
     ${editing ? `<section class="dash-head has-hud pro">
           <div class="dash-hud" id="dashHud" aria-hidden="false"></div>
@@ -303,8 +309,10 @@ export function renderDashboard(mount, { go }) {
 
     ${editing ? editBar(l) : ""}
     <div class="dash-stage ${editing ? "editing" : ""}" ${editing && editDevice && PREVIEW_WIDTH[editDevice] ? `style="max-width:${PREVIEW_WIDTH[editDevice]}px"` : ""}>
+    ${sta.tabs.length && shown.includes("quick") ? panel("quick", d, l) : ""}
+    ${sta.tabs.length ? `<nav class="dash-sta" role="tablist" aria-label="Vælg, hvilke kort du ser">${sta.tabs.map((t) => `<button type="button" role="tab" data-sta="${t.id}" aria-selected="${t.id === sta.cur}">${esc(t.label)}${t.dot ? `<i aria-label="kræver noget"></i>` : ""}<small>${t.n}</small></button>`).join("")}</nav>` : ""}
       <div class="dash-grid ${l.mode === "free" ? "free" : "packed"}" id="dashGrid" data-cols="${COLS[curDevice()]}">
-        ${l.order.filter((k) => !l.hidden.includes(k) && !shownInControl(k) && (editing || !isEmptyCard(k, d))).map((k) => panel(k, d, l)).join("")}
+        ${shown.filter((k) => (!sta.tabs.length || k !== "quick") && (sta.cur === "alt" || !stationOf(k, catOf(k)) || stationOf(k, catOf(k)) === sta.cur)).map((k) => panel(k, d, l)).join("")}
         ${l.mode === "grid" ? `<button type="button" class="dash-add-tile" id="dashAddTile"><b>+ Tilføj kort</b><span>Vejr, nyheder, grafer, mail, mål – eller skriv hvad du vil se</span></button>` : ""}</div></div>
     ${!editing && sugg.length ? `<section class="dash-sugg" aria-label="Forslag"><h2>Jarvis har lagt mærke til</h2>${suggestionCards(sugg.slice(0, 2))}</section>` : ""}
       ${editing ? `<div class="dash-dock" role="toolbar" aria-label="Redigér forsiden"><button type="button" class="btn sub" data-addcard>+ Tilføj</button><button type="button" class="dash-done btn" id="dashDone">✓ Færdig</button></div>` : ""}
@@ -320,7 +328,7 @@ export function renderDashboard(mount, { go }) {
   hydrateLib(host, go);
   if (sugg.length) wireSuggestions(host, sugg, () => renderDashboard(host, { go }));
   if (!editing && !l.hidden.includes("server") && isConnected()) loadServer();
-  if (!editing && isConnected()) loadInbox(!l.hidden.includes("inbox"));
+  if (!editing && isConnected()) loadInbox();
   requestAnimationFrame(() => { fitCharts(host); packGrid(); });
   watchPack();
   if (!chartObs && typeof ResizeObserver !== "undefined") { let t; chartObs = new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => host?.isConnected && fitCharts(host), 120); }); }
@@ -369,6 +377,41 @@ function editBar(l) {
 }
 
 const QUICK_LINKS = [["chat", "chat", "Ny chat"], ["live", "pulse", "Live"], ["tegning", "ruler", "Tegning"], ["bolig", "home", "Ejendom"], ["print3d", "box", "3D-print"], ["tasks", "check", "Opgaver"], ["code", "code", "Webstudie"], ["grafik", "image", "Design"], ["mail", "mail", "Mail"]];
+/** Navn og ikon på et sted i Jarvis (en side eller et værktøj fra menuen), eller null hvis det ikke kendes. */
+const PLACES = { agents: ["bot", "Agenter"], firma: ["spray", "Firma"], indbakke: ["mail", "Indbakke"], dag: ["calendar", "Din dag"], bills: ["file", "Regninger"], know: ["book", "Viden"], command: ["pulse", "Kontrolcenter"], voice: ["mic", "Tale"], company: ["bot", "Agenter"] };
+function placeInfo(key) {
+  const q = QUICK_LINKS.find((x) => x[0] === key); if (q) return [q[1], q[2]];
+  if (PLACES[key]) return PLACES[key];
+  let i = null; try { i = catalogItems().find((x) => x.id === key); } catch {}
+  return i ? [(/data-ic="([a-z0-9-]+)"/.exec(i.html) || [])[1] || "spark", i.label] : null;
+}
+/**
+ * Genvejene på forsiden: dine egne mest brugte steder først (højst fire), derefter de faste. Intet står to gange.
+ * info(key) → [ikon, navn] eller null. → [[sted, ikon, navn, erDit]]. Ren funktion.
+ */
+export function quickLinks(events, info, now = Date.now()) {
+  const mine = topPlaces(events, { now, n: 8 }).map((p) => [p.key, info(p.key)]).filter(([, i]) => i).slice(0, 4).map(([k, i]) => [k, i[0], i[1], true]);
+  return [...mine, ...QUICK_LINKS.filter((q) => !mine.some((m) => m[0] === q[0])).map((q) => [...q, false])];
+}
+
+// ---------------- Stationer: forsiden viser én gruppe kort ad gangen i stedet for én lang side ----------------
+export const STATIONS = [["nu", "Overblik"], ["penge", "Penge"], ["agenter", "Agenter"], ["post", "Indbakke"], ["mine", "Mine kort"]];
+const STATION_OF = { today: "nu", chats: "nu", universer: "nu", kpis: "penge", money: "penge", invoices: "penge", business: "penge", agents: "agenter", runs: "agenter", server: "agenter", inbox: "post" };
+/** Hvilken station et kort hører til. Genveje (quick) står altid fremme (null). cat = kortets kategori for egne kort. Ren funktion. */
+export const stationOf = (key, cat = "") => (key === "quick" ? null : STATION_OF[key] || (cat === "ana" || cat === "salg" ? "penge" : "mine"));
+/**
+ * Fanerne over kortene: kun stationer med kort i, og "Alt" til sidst. Færre end to stationer → ingen faner.
+ * keys = de kort, der vises; catOf(key) = kategori for egne kort; dots = { station: true } for dem, der kræver noget.
+ * → { cur, tabs: [{ id, label, n, dot }] }. Ren funktion.
+ */
+export function stationTabs(keys, want, catOf = () => "", dots = {}) {
+  const n = {}; for (const k of keys) { const s = stationOf(k, catOf(k)); if (s) n[s] = (n[s] || 0) + 1; }
+  const tabs = STATIONS.filter(([id]) => n[id]).map(([id, label]) => ({ id, label, n: n[id], dot: !!dots[id] }));
+  if (tabs.length < 2) return { cur: "alt", tabs: [] };
+  tabs.push({ id: "alt", label: "Alt", n: keys.filter((k) => k !== "quick").length, dot: false });
+  return { cur: tabs.some((t) => t.id === want) ? want : tabs[0].id, tabs };
+}
+
 /** Kortet "Universer" på forsiden: hvert univers med det vigtigste lige nu fra Jarvis' overblik. */
 function universerCard() {
   const store = state.settings.universer || {}, today = dayKey(new Date());
@@ -387,7 +430,7 @@ function universerCard() {
 
 const BODY = {
   universer: () => universerCard(),
-  quick: () => `<nav class="dash-quick in-card" aria-label="Genveje">${QUICK_LINKS.map(([g, ic, l]) => `<button type="button" data-go="${g}">${icon(ic)}<span>${l}</span></button>`).join("")}</nav>`,
+  quick: () => `<nav class="dash-quick in-card" aria-label="Genveje">${quickLinks(state.activity || [], placeInfo).map(([g, ic, l, mit]) => `<button type="button" data-go="${esc(g)}"${mit ? ' class="mit" title="Et af dine mest brugte steder"' : ""}>${icon(ic)}<span>${esc(l)}</span></button>`).join("")}</nav>`,
   kpis: () => kpiStrip(computeKpis(state, new Date()), { mailUnread: isConnected() ? null : "off" }),
   today(d) {
     if (!d.openCount) return empty("Ingen åbne opgaver.", "Tilføj opgave", "tasks");
@@ -437,8 +480,8 @@ const BODY = {
       <button class="linkbtn" data-go="firma">Åbn Firma</button>`;
   },
   inbox() {
-    if (!isConnected()) return empty("Se dine nyeste mails her. Kræver at du er logget ind og har forbundet din mail.", "Forbind mail", "mail");
-    return `<div id="dashInbox"><ul class="inbox skel">${"<li><span class=\"av\"></span><span class=\"ib-main\"><span class=\"sk w60\"></span><span class=\"sk w90\"></span></span></li>".repeat(3)}</ul></div>`;
+    if (!isConnected()) return empty("Jarvis holder øje med din mail og finder det, der kræver dig. Log ind og forbind din mail.", "Forbind mail", "mail");
+    return `<div id="dashInbox">${briefCardHtml(brief(), { error: briefError() })}</div>`;
   },
   money() {
     const m = monthly(state.business, new Date(), 6);
@@ -483,25 +526,40 @@ function empty(text, cta, target) {
   return `<div class="dash-empty compact"><p>${esc(text)}</p><button class="btn sub sm" data-go="${target}">${esc(cta)}</button></div>`;
 }
 
-let inboxCache = null, chartObs = null;
-async function loadInbox(showCard) {
-  const kpi = host.querySelector(".kpi-mail .kpi-value"), kpiSub = host.querySelector(".kpi-mail .kpi-sub");
-  const el = $("#dashInbox");
-  if (inboxCache && el) el.innerHTML = inboxList(inboxCache);
-  try {
-    const list = await srvMail.inbox("", false);
-    inboxCache = Array.isArray(list) ? list : list?.messages || [];
-    const unread = inboxCache.filter((m) => m.unread).length;
-    if (kpi) kpi.textContent = String(unread);
-    if (kpiSub) kpiSub.textContent = unread ? "i indbakken" : "Alt er læst";
-    if (showCard && el?.isConnected) { el.innerHTML = inboxList(inboxCache); el.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => nav(b.dataset.go))); }
-  } catch (e) {
-    const off = /forbind|ikke forbundet|not connected|404/i.test(e.message || "");
+let chartObs = null, briefOff = null;
+/** Mail-assistenten: kortet og tallet "Ulæst mail" kommer fra samme gennemgang som "Din dag" (mail-brief.js). */
+function paintBrief(b, { thinking = false } = {}) {
+  const kpi = host?.querySelector(".kpi-mail .kpi-value"), kpiSub = host?.querySelector(".kpi-mail .kpi-sub");
+  if (b) {
+    if (kpi) kpi.textContent = String(b.unread);
+    if (kpiSub) kpiSub.textContent = b.needs_reply ? `${b.needs_reply} venter på svar` : b.unread ? "intet haster" : "Alt er læst";
+  } else if (briefError()) {
     if (kpi) kpi.textContent = "–";
-    if (kpiSub) kpiSub.textContent = off ? "Mail ikke forbundet" : "Kunne ikke hente";
-    if (el?.isConnected) { el.innerHTML = empty(off ? "Forbind din mail, så ser du de nyeste her." : "Kunne ikke hente mail: " + e.message, off ? "Forbind mail" : "Åbn mail", "mail");
-      el.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => nav(b.dataset.go))); }
+    if (kpiSub) kpiSub.textContent = /forbund|404/i.test(briefError()) ? "Mail ikke forbundet" : "Kunne ikke hente";
   }
+  const el = $("#dashInbox"); if (!el?.isConnected) return;
+  el.innerHTML = briefCardHtml(b, { error: briefError(), thinking, bills: state.bills });
+  el.querySelectorAll("[data-go]").forEach((x) => (x.onclick = () => nav(x.dataset.go)));
+  el.querySelectorAll("[data-mail]").forEach((x) => (x.onclick = () => {
+    const i = (brief()?.items || []).find((m) => m.uid === x.dataset.mail);
+    if (x.dataset.do === "bill" && billFrom(i)) {           // ét tryk: regningen ligger i Regninger med beløb og forfald – du betaler selv
+      import("./bills.js").then(({ addBill, makeBill }) => {
+        const r = addBill(state.bills || [], { ...makeBill(billFrom(i)), mail: i.uid });
+        state.bills = r.list; save("bills"); paintBrief(brief());
+        toast(r.duplicate ? "Regningen lå der allerede" : `Lagt i Regninger: ${i.from_name} · ${Math.round(i.amount).toLocaleString("da-DK")} kr.${i.due ? ` · forfald ${i.due.slice(8, 10)}/${i.due.slice(5, 7)}` : ""}`, 4500);
+      }).catch((e) => toast(e.message || "Kunne ikke lægge regningen ind"));
+      return;
+    }
+    wantMail(x.dataset.mail, { act: x.dataset.do || "read", draft: i?.draft || "" }); nav("mail");
+  }));
+  const r = el.querySelector("[data-mb=refresh]");
+  if (r) r.onclick = () => { paintBrief(brief(), { thinking: true }); loadBrief({ force: true, ai: true }); };
+}
+async function loadInbox() {
+  briefOff ||= onBrief((b) => paintBrief(b));
+  if (brief()) paintBrief(brief(), { thinking: true });
+  await loadBrief({ ai: true });
+  paintBrief(brief());
 }
 
 async function loadServer() {
@@ -550,6 +608,7 @@ function wire(l) {
     nav("chat");
     setTimeout(() => { const i = $("#input"); if (!i) return; i.value = text; i.dispatchEvent(new Event("input")); document.getElementById("composer")?.requestSubmit(); }, 150);
   });
+  $$("[data-sta]", host).forEach((b) => (b.onclick = () => { (state.settings.dashStation ||= {})[curDevice()] = b.dataset.sta; save("settings"); haptic("light"); const y = scrollY; redraw(); scrollTo(0, y); }));
   $("#dashAddTile")?.addEventListener("click", () => openForside(nav));
   $("#holoGo")?.addEventListener("click", openRoom);
   $("#kcGo")?.addEventListener("click", () => nav("command"));

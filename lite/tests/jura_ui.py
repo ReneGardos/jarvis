@@ -53,7 +53,7 @@ async def run(browser, name, viewport, mobile):
         last = str((msgs[-1] if msgs else {}).get("content", ""))
         if "juridisk rådgiver" in sys_txt and "omraade" in sys_txt:
             return await route.fulfill(status=200, headers=h, body=sse([{"text": json.dumps(ANALYSE)}]))
-        if "svindel" in sys_txt and "risiko" in sys_txt:
+        if "vurdere, om en besked" in sys_txt:     # selve svindeltjekket (jura.js) – ikke chattens systemtekst, der også nævner svindel og risiko
             return await route.fulfill(status=200, headers=h, body=sse([{"text": json.dumps(SCAM)}]))
         if body.get("json"):
             return await route.fulfill(status=200, headers=h, body=sse([{"text": '{"memories":[]}'}]))
@@ -88,15 +88,16 @@ async def run(browser, name, viewport, mobile):
                 raise
 
     async def send(text):
-        for attempt in range(4):                 # skrivefeltet kan blive udskiftet, mens vi skriver
+        for attempt in range(5):                 # skrivefeltet kan blive udskiftet, mens vi skriver – send kun igen, hvis beskeden ikke er i samtalen
             try:
                 await page.fill("#input", text, timeout=5000)
-                break
+                await page.evaluate("document.querySelector('#composer').requestSubmit()")
+                await page.wait_for_function("(t) => document.querySelector('#chat')?.innerText.includes(t)", arg=text, timeout=4000)
+                return
             except Exception:
-                if attempt == 3:
+                if attempt == 4:
                     raise
                 await page.wait_for_timeout(500)
-        await page.evaluate("document.querySelector('#composer').requestSubmit()")
 
     await send("Min udlejer vil ikke betale mit depositum tilbage. Hvad kan jeg gøre?")
     try:

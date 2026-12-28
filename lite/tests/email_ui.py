@@ -128,6 +128,8 @@ async def run(p, name, viewport, launch):
     await go("mail")
     await page.wait_for_selector("#mxNew", timeout=60000)
     await page.wait_for_function("document.querySelectorAll('.mx-row').length >= 3", timeout=20000)
+    await page.wait_for_timeout(600)       # siden kan lige tegne listen én gang til (forsidens kort/mail-assistenten henter også)
+    await page.wait_for_function("document.querySelectorAll('.mx-row').length === 3", timeout=20000)
     n_rows = await page.locator(".mx-row").count()
     assert n_rows == 3, n_rows
     if SHOTS:

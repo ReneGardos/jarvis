@@ -79,7 +79,7 @@ export function renderAnim(view) {
   const s = S(), a = byId(s.id) || ANIMS[0], d = s.data || {};
   view.innerHTML = `<h2>Animationer</h2>
     <p class="muted" style="margin-top:-6px">30 skabeloner. Vælg én, skriv din egen tekst, og gem den som video til Reels, Shorts eller en præsentation.</p>
-    <p class="muted anim-said" id="animSaid" aria-live="polite" style="font-size:12.5px;min-height:1.2em">🎤 Tryk på kuglen og sig fx “titlen skal være Sommerudsalg”, “tilføj gratis fragt” eller “skift til klaptavle”.</p>
+    <p class="muted anim-said" id="animSaid" aria-live="polite" style="font-size:12.5px;min-height:1.2em">Tryk på kuglen og sig fx “titlen skal være Sommerudsalg”, “tilføj gratis fragt” eller “skift til klaptavle”.</p>
     <div class="anim-wrap">
       <div class="anim-stage card"><canvas id="animCv" width="${W}" height="${H}" aria-label="Forhåndsvisning af ${esc(a.navn)}"></canvas>
         <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" id="animPlay" type="button">Afspil igen</button><button class="btn sm" id="animRec" type="button">Gem video</button><button class="btn sub sm" id="animPng" type="button">Gem billede</button></div></div>

@@ -28,6 +28,7 @@ export function init(d) {
 export function uden(f) { ro++; try { return f(); } finally { ro--; } }
 function side(t) {
   if (ro) return;
+  if (t === "sundhed") { frys = true; return; }   // Health & Performance melder selv sine undersider
   if (t === "lab") { frys = true; return; }   // afdelingen melder selv, hvilken side og hvilket projekt
   if (t === "chat" && document.body.classList.contains("univ-split") && document.getElementById("univ")) return;
   if (t === "home") pillevaek();
@@ -71,8 +72,8 @@ export const frem = () => skridt(1);
 export function lukTil(s) { const f = H.l[H.pos - 1]; return !!f && N.noegle(f.s) === N.noegle(s) && skridt(-1); }
 /** Universet er lukket: man står på siden nedenunder. Kom man derfra, er det ét skridt tilbage og ikke et nyt. */
 export function lukket() {
-  const t = document.body.dataset.tab, f = H.l[H.pos - 1]?.s; if (f && (t === "lab" ? f.k === "lab" : f.k === "side" && f.t === t)) return skridt(-1);
-  if (t === "lab") return import("./lab-ui.js").then((L) => L.meldSted()); side(t);
+  const t = document.body.dataset.tab, f = H.l[H.pos - 1]?.s; if (f && (t === "sundhed" ? f.k === "sundhed" : t === "lab" ? f.k === "lab" : f.k === "side" && f.t === t)) return skridt(-1);
+  if (t === "lab") return import("./lab-ui.js").then((L) => L.meldSted()); if (t === "sundhed") return import("./sundhed-ui.js").then((U) => her({ k: "sundhed", side: U.S.side, navn: "Health & Performance", ikon: "heart" })); side(t);
 }
 
 /** Åbn et sted igen, præcis som det var. */
@@ -82,6 +83,7 @@ export function aabn(s, y = 0, somNyt = false) {
   const u = document.getElementById("univ"); if (u) return import("./univers-ui.js").then((U) => { U.closeUnivers(); videre(s, y, somNyt); }); videre(s, y, somNyt);
 }
 function videre(s, y, somNyt) {
+  if (s.k === "sundhed") { if (document.body.dataset.tab === "sundhed" && document.getElementById("shRod")) return import("./sundhed-ui.js").then((U) => U.visSted(s)); go._sh = s.side; return go("sundhed"); }
   if (s.k === "lab") { if (document.body.dataset.tab === "lab" && document.getElementById("labRod")) return import("./lab-ui.js").then((L) => L.visSted(s)); go._lab = { sted: s }; return go("lab"); }
   if (document.body.dataset.tab !== s.t || somNyt) return go(s.t); stille = 0; frys = false; y0 = 0; rulTil(y);
 }
@@ -111,7 +113,7 @@ export function pille(s) {
 
 // ---------------- Gå til ----------------
 async function grupper() {
-  const M = await import("./univers.js"), kat = KAT?.() || [], C = state.settings.universer || { custom: [], layout: {}, recent: {} }, punkt = (s) => ({ t: s.navn || N.noegle(s), u: { lab: "Jarvis Labs", univ: "Univers", side: "Side" }[s.k], ikon: s.ikon, gor: () => aabn(s, 0, true) });
+  const M = await import("./univers.js"), kat = KAT?.() || [], C = state.settings.universer || { custom: [], layout: {}, recent: {} }, punkt = (s) => ({ t: s.navn || N.noegle(s), u: { lab: "Jarvis Labs", univ: "Univers", side: "Side", sundhed: "Health & Performance" }[s.k], ikon: s.ikon, gor: () => aabn(s, 0, true) });
   const egne = rumNu()?.giver?.() || [];
   return [{ navn: "Du var lige ved", punkter: N.seneste(H).map(punkt), vis: 4 }, ...egne,
     { navn: "Universer", vis: 8, punkter: [...(document.body.dataset.tab === "lab" && !document.getElementById("univ") ? [] : [{ t: "Jarvis Labs", u: "Konstruér, regn og tegn", ikon: "cube", ord: "ingeniør ingeniørafdeling", gor: () => aabn({ k: "lab", sek: "oversigt" }, 0, true) }]), ...M.listUniverses(C).map((u) => ({ t: u.navn, u: u.tekst, ikon: u.ikon, gor: () => aabn({ k: "univ", id: u.id }, 0, true) })), ...M.listAreas(kat).map((a) => ({ t: a, u: "Område", ikon: M.areaIkon(a), gor: () => aabn({ k: "univ", id: `cat:${a}` }, 0, true) }))] },
