@@ -380,6 +380,11 @@ async def tick(budget_s: float = 75.0, max_automations: int = 20) -> dict:
                 out["company"] = await company_wake()       # agenterne vågner selv af signaler (proaktivt)
             except Exception as e:  # noqa: BLE001
                 out["company"] = f"fejl: {type(e).__name__}"
+            try:   # Jobagenten: send planlagte ansøgninger på det rigtige tidspunkt, registrér svar, følg op, find nye
+                from app.services.jobagent import run_all as jobagent_run
+                out["jobagent"] = await jobagent_run(budget_s=max(5.0, min(40.0, budget_s * 0.5 - (time.monotonic() - started))))
+            except Exception as e:  # noqa: BLE001
+                out["jobagent"] = f"fejl: {type(e).__name__}"
             try:   # Health & Performance: nye studier om brugerens emner én gang om dagen, rapport hver uge og hver måned
                 from app.sundhed.service import run_all as sundhed_run
                 out["sundhed"] = await sundhed_run()

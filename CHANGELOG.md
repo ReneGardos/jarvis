@@ -1,5 +1,27 @@
 # Changelog
 
+## App v494 – Jobagenten tænker selv: undersøger, tilpasser CV, sender på det rigtige tidspunkt og følger op
+- **Jarvis arbejder i trin for hvert job:** læser opslaget, finder krav, nøgleord, kontaktperson, frist og "løbende samtaler", læser virksomhedens egen side, skriver en personlig ansøgning og **et CV tilpasset netop det job** (samme fakta, ny vægtning).
+- **Selvkontrol:** for kort/lang, mangler virksomhedens navn eller opslagets ord, floskler, pladsholdere – og tal eller årstal, der ikke står i dit CV. Jarvis retter selv; finder den på noget, sendes ansøgningen ikke automatisk.
+- **Rigtige tidspunkter:** hverdagsmorgener (ikke helligdage), senest dagen før fristen, straks ved løbende samtaler, spredt ud. Sendes af serveren, også når appen er lukket. Ny boks *Planlagt* med Send nu og Stop.
+- **Kør selv hver hverdagsmorgen** (valgfrit), **opfølgning** efter 7 hverdage uden svar, og **svar i indbakken** registreres (samtale, afslag, svar) med besked på telefonen.
+- Under hver ansøgning: *Sådan tænkte jeg* (vinkel, det der matcher, det du ikke dækker, selvkontrol) og det tilpassede CV.
+- **Prioriterer selv:** de opslag, der passer bedst på titel, sted, CV og niveau, læses først – før der bruges AI på dem.
+- **Lærer af resultaterne:** hvad der gav samtaler (vinkel og styrker), bruges i de næste ansøgninger. Se *Hvad virker?* på siden eller spørg "hvad virker i mine ansøgninger".
+- **Når en virksomhed svarer:** samtaleforberedelse (om virksomheden, sandsynlige spørgsmål med svar ud fra dit CV, svære spørgsmål, dine egne spørgsmål) og et svarudkast i din mail – sendes aldrig af sig selv. "Forbered mig til samtalen hos …" i chatten.
+- **Løber søgningen tør,** foreslår Jarvis lignende stillinger ud fra dit CV – tilføj dem med ét tryk.
+- **Mandagsstatus** på telefonen: sendt, samtaler, afslag, planlagt og det, der venter på dig.
+- **Læs mit CV:** upload dit CV som PDF eller Word – Jarvis udfylder CV-tekst, kontaktoplysninger og kørekort og foreslår stillinger (CPR fjernes altid, og kun oplysninger, der står i filen, bruges).
+- **Dine fakta til opslagskrav:** lønforventning, kørekort, startdato og referencer. Beder et opslag om dem, skrives de med, og ansøgningen kan sendes i stedet for at vente på dig.
+- **Samtalen i kalenderen:** står dato og klokkeslæt i invitationen, lægger Jarvis samtalen i din kalender med forberedelsen.
+- **Frist-påmindelser** på telefonen for ansøgninger, der venter på dig, dagen før og på dagen.
+- **Aldrig to gange:** en ansøgning reserveres og gemmes, før mailen går. Ryger forbindelsen midt i, sendes den ikke igen – du får besked om at se i Sendt-mappen. Stop og Send nu afgøres af serveren.
+- **Faktakontrol af alle påstande, ikke kun tal:** et særskilt AI-kald holder ansøgning og CV op mod dine egne oplysninger. Står noget ikke i dit CV, rettes det – ellers venter ansøgningen på dig. Kan kontrollen ikke gennemføres, sendes der ikke automatisk.
+- **Kør selv arbejder hele dagen:** søger om morgenen og skriver derefter én ansøgning ad gangen op til dit antal. Dårlige match koster kun ét AI-kald og læses ikke igen de næste 30 dage.
+- **Autosvar tælles ikke som svar:** "tak for din ansøgning, vi indkalder løbende til samtaler" vises som kvittering, ikke som en samtale.
+- **Flere og friskere job:** Jarvis læser Jobindex' åbne feed med de nyeste opslag, før den søger på nettet – kun hvis portalens regler (robots.txt) tillader det.
+- **Stedet tæller:** ligger jobbet uden for dine områder og rimelig pendlerafstand, springes det over. Sender du selv et link, gælder grænsen ikke.
+- **Job med formular:** hent ansøgning og CV som PDF med ét tryk, og tryk *Jeg har sendt den*, så holder Jarvis øje med svar og søger den ikke igen.
 ## Firmatjek er en rigtig firmarapport · finder firmaet, overvåger det og ser anmeldelser · svindeltjek læser selve siden
 
 - **Firmarapport med regnskaber (nyt):** Jarvis henter firmaets offentliggjorte årsrapporter fra Erhvervsstyrelsen (op til 5 år) og læser nøgletallene. Det er bruttofortjeneste eller omsætning, resultat, egenkapital, aktiver og ansatte.

@@ -149,6 +149,6 @@ export function mountValg(ctx) {
     return P.length ? `<g pointer-events="none">${P.join("")}</g>` : "";
   }
   return { bjaelke, traek, slip, iRumVed, start, slut, udfoer, panel, knapper, bind, fkTraek, fkTryk, over, kommando, vaegTryk, vaegPanel, svg, fk: () => Z.fk, vis: () => Z.vis, nye: () => (Z.nye ? V.saml(ctx.valgt(), Z.nye, Z.til) : null), maade: (k) => { if (k) Z.maade = k; return Z.maade; }, foerste: (i, p) => { Z.foerste = { i, p }; }, omr: () => Z.omr, tvang: () => Z.tvang,   // metoden er lige valgt: det næste træk vælger, også oven på noget, der allerede er valgt
-   
+
     afbryd: () => { Z.spor = Z.nye = null; }, ryd: () => { slut(); Z.spor = Z.nye = Z.omr = Z.foerste = null; Z.aaben = Z.tvang = false; Z.til = "til"; }, prompt: (t) => VAEG[t] };
 }

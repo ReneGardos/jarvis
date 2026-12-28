@@ -8195,3 +8195,13 @@ table.cmp thead th { white-space: normal; line-height: 1.2; vertical-align: bott
 .mx-tag.vigtig.c-sikkerhed { color: var(--bad); border-color: rgba(240, 107, 126, .5); background: rgba(240, 107, 126, .08); }
 .mail-mini-why { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
 .mb-act.done { border-color: rgba(79, 209, 161, .45); background: rgba(79, 209, 161, .1); color: var(--ok); }
+
+/* Jobagenten: overvejelser og tilpasset CV */
+.job-think { background: var(--panel2); border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-size: 14px; }
+.job-think ul { margin: 4px 0 6px 18px; padding: 0; } .job-think p { margin: 4px 0; }
+.job-cv { margin-top: 8px; } .job-cv > summary { cursor: pointer; font-size: 14px; color: var(--accent); }
+.job-st.job-planlagt { background: var(--accent-soft); color: var(--accent-ink); }
+.job-st.job-samtale { background: rgba(80, 200, 140, .28); color: var(--ok, #4cc38a); }
+.job-st.job-afslag { background: var(--panel3); color: var(--muted, #9aa); }
+.job-st.job-svar { background: rgba(80, 160, 240, .18); }
+.hq-kpi.good b { color: var(--ok, #4cc38a); }

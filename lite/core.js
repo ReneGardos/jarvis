@@ -99,7 +99,7 @@ export const state = {
   activity: [],    // Lokal aktivitetslog til mønstergenkendelse (synkroniseres ikke)
   docs: [],        // Dokumenter Jarvis har lavet (guides, opskrifter, bøger, tilbud, analyser …) – se docs.js
   ansog: [],      // Jobsøgning: ansøgninger (sendt, klar, kræver dig) – se ansog.js
-  ansogFiles: {}, // CV som PDF til ansøgninger (bliver på enheden, synkroniseres ikke)
+  ansogFiles: {}, // CV som PDF til ansøgninger (synkroniseres som "ansogfiler", så jobagenten på serveren kan vedhæfte den)
   cases: [],      // Juridiske sager (situation, regler, frister) – se jura.js
   labLaert: [],   // Jarvis Labs: regler, vaner og fejl, Jarvis har lært – se lab-laering.js
   labBib: [],     // Jarvis Labs: ting, Jarvis har undersøgt og kan bygge igen – se lab-bibliotek.js
