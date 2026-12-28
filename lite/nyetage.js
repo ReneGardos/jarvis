@@ -1,5 +1,6 @@
 // Ny etage på et hus, der allerede er tegnet. Stueplanet bliver stående: Jarvis finder en plads til trappen, hvor døre og gangveje
 // stadig er fri, og lægger 1. sal rundt om den med gang, bad og værelser. Rene funktioner (mm).
+import { iSkabelon } from "./drej-hus.js";
 import { annexRects, annexSeams, isAnnexWall, stacked, validateModel } from "./cad.js";
 import { buildRoof, extLoop, roofPlan } from "./roof3d.js";
 import { CATALOG, itemBox } from "./cad-items.js";
@@ -158,7 +159,8 @@ function byg(m, K, R, H, vend, harSove, lav, onsk) {
  * Læg en ny 1. sal på huset med egen plan og trappe. oensker = { vaer, bad, kontor }; 0 værelser = Jarvis vælger antallet.
  * → { m, note: [...] } eller { fejl: "hvorfor ikke" }. Den gamle model ændres ikke.
  */
-export function nyEtage(m0, oensker = {}) {
+export const nyEtage = (m, oensker = {}) => iSkabelon(m, (x) => nyEtageRaa(x, oensker));
+function nyEtageRaa(m0, oensker = {}) {
   const onsk = { vaer: Math.max(0, Math.min(8, Math.round(+oensker.vaer || 0))), bad: oensker.bad == null ? 1 : Math.max(0, Math.min(2, Math.round(+oensker.bad))), kontor: Math.max(0, Math.min(2, Math.round(+oensker.kontor || 0))) }, note = [];
   if (m0.levels?.[1]?.walls) return { fejl: "Jeg kan kun lave planen til 1. sal, ikke til en etage mere" }; let m = { ...m0, floors: 1 };
   // Garagen er kun i ét plan
@@ -186,7 +188,8 @@ const BAERER = "Om fundament, vægge og dæk kan bære en etage mere, skal en in
  * Skift antal etager. Den gamle plan af 1. sal og dens trappe gemmes, når huset sættes ned til ét plan, og kommer tilbage igen.
  * oensker = { vaer, bad, kontor, nyplan } → { m, tekst }.
  */
-export function skiftEtager(m0, antal, oensker = {}) {
+export const skiftEtager = (m, antal, oensker = {}) => iSkabelon(m, (x) => etagerRaa(x, antal, oensker));
+function etagerRaa(m0, antal, oensker = {}) {
   if (oensker.vaer || oensker.kontor || oensker.bad != null) oensker = { ...oensker, nyplan: true };   // nye ønsker: læg planen igen
   const foer = Math.max(1, m0.floors || 1), n = Math.max(1, Math.min(3, Math.round(+antal || 1))); let m = { ...m0, floors: n }; const lv = m0.levels?.[1];
   if (n === 1) {
@@ -196,7 +199,7 @@ export function skiftEtager(m0, antal, oensker = {}) {
   if (n === 2 && lv?.walls && !oensker.nyplan) { if (foer > 2) return { m, tekst: "Huset har nu 2 etager." }; if (foer === 2) return { m, tekst: "Huset har allerede 2 etager. Skriv “lav en ny plan til 1. sal”, hvis rummene ovenpå skal lægges om." };
     const g = (m.walls || []).filter((w) => w.gar === "ny"), F = m.walls.find((w) => w.gar === "faelles"), har = (m.items || []).some((t) => t.type === "trappe"), { trappe, floeje, ...rest } = lv; m = { ...m, levels: { ...m.levels, 1: rest }, items: [...(m.items || []), ...(har ? [] : trappe || [])] };
     if (g.length && F && !m.roofParts?.some((r) => r.gar)) m = { ...m, roofParts: [...(m.roofParts || []), garRect(g, F)] }; if (floeje?.length) m = { ...m, roofParts: [...(m.roofParts || []), ...floeje] }; if (krop({ ...m, floors: 1 })) return { m, tekst: "Huset har nu 2 etager igen med den plan, 1. sal havde før." }; m = { ...m0, floors: n }; }   // huset er ændret imens: læg planen igen
-  if (n === 2) { const { 1: _, ...andre } = m0.levels || {}, uden = { ...m0, floors: 1, levels: andre, ...(oensker.nyplan ? { items: (m0.items || []).filter((t) => t.type !== "trappe") } : {}) }, r = nyEtage(uden, oensker); if (r.m) return { m: r.m, ny: true, tekst: `${foer > 1 ? "1. sal har fået sin egen plan" : "Huset har fået en 1. sal"} med egne rum. ${r.note.join(". ")}. ${BAERER}` };
+  if (n === 2) { const { 1: _, ...andre } = m0.levels || {}, uden = { ...m0, floors: 1, levels: andre, ...(oensker.nyplan ? { items: (m0.items || []).filter((t) => t.type !== "trappe") } : {}) }, r = nyEtageRaa(uden, oensker); if (r.m) return { m: r.m, ny: true, tekst: `${foer > 1 ? "1. sal har fået sin egen plan" : "Huset har fået en 1. sal"} med egne rum. ${r.note.join(". ")}. ${BAERER}` };
     if (foer === 2) return { fejl: `${r.fejl}.` }; return { m, tekst: `Huset har nu 2 etager, men 1. sal er kun en kopi af stueplanen uden trappe. ${r.fejl}. ${BAERER}` }; }
   return { m, tekst: foer === 3 ? "Huset har allerede 3 etager." : `Huset har nu 3 etager. Jarvis kan ikke lave planen til 2. sal endnu, så den er en kopi af stueplanen. ${BAERER}` };
 }

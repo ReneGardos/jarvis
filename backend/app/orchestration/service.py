@@ -161,6 +161,16 @@ def delegation_limits(log: list | None) -> tuple[str, bool]:
     return cap, tainted
 
 
+def allowed_tools(log: list | None) -> set[str] | None:
+    """De værktøjer, en færdighed har lov til at bruge (posten "tools" i opgavens log). None = ingen særlig grænse.
+    Er der flere poster, gælder kun det, de alle tillader. Ren funktion."""
+    out: set[str] | None = None
+    for x in log or []:
+        if isinstance(x, dict) and isinstance(x.get("tools"), list):
+            out = set(x["tools"]) if out is None else out & set(x["tools"])
+    return out
+
+
 async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
     """Kører et job i kø til ende (eller til det venter på godkendelse). Kontrol-sessionen gemmer tilstanden;
     hvert forsøg får sin egen arbejds-session, så en timeout midt i et databasekald ikke ødelægger jobbets tilstand."""
@@ -226,6 +236,10 @@ async def run_job(user_id: int, job_id: int, feedback: str = "") -> Job:
                     from dataclasses import replace as _replace
                     from app.core.policy import stricter
                     policy = _replace(policy, autonomy=stricter(custom_autonomy if custom else policy.autonomy, cap or "auto"))
+                only = allowed_tools(r.log)
+                if only is not None:                       # en færdighed: alt andet end dens egne værktøjer er lukket
+                    from dataclasses import replace as _replace
+                    policy = _replace(policy, disabled_tools=set(policy.disabled_tools) | {t for t in tools.tools if t not in only})
                 ctx = ToolContext(actor="agent", agent=r.agent, policy=policy, db=work, tainted=tainted,
                                   request_approval=approval_requester(work), audit=auditor(work))
                 memory_block = mk.context if mk else ""

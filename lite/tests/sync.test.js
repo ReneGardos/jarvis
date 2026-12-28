@@ -94,7 +94,7 @@ test("motor: to enheder synkroniserer via en falsk server, inkl. 409 og sletning
   await syncAll(deps(ipad, "ipad"));
   await syncAll(deps(phone, "phone"));
   assert.deepEqual(phone.tasks.map((t) => t.id), ["fra-andet"]);
-  assert.equal(Object.keys(COLLECTIONS).length, 31);           // + 3D-modeller · + Engineering Lab · + jobsøgning · kursalarmer · tegninger og huse · Bordet;           // 4.4: + regninger · 5.1: + firmaer, tilbud, udgifter · 6.1: + juridiske sager · ejendomme
+  assert.equal(Object.keys(COLLECTIONS).length, 39);           // + sundhed · + hjem · + forretningsprojekter · + Labs-bibliotek · + 3D-modeller · + Engineering Lab · + jobsøgning · kursalarmer · tegninger og huse · Bordet;           // 4.4: + regninger · 5.1: + firmaer, tilbud, udgifter · 6.1: + juridiske sager · ejendomme
   assert.ok(!server.users && !server.settings);         // lokale profiler og indstillinger sendes ikke
 });
 
@@ -214,4 +214,21 @@ test("Bordet og tegningerne følger med til den anden enhed, og én fejlende sam
   assert.deepEqual(ipad.settings.cadProjects.map((p) => p.name), ["Hus på 120 m²"]);
   assert.deepEqual(JSON.parse(lsIpad.getItem("jarvis_bord")).panels.map((p) => p.title), ["Omsætning"]);
   assert.ok(!saved.includes("bord"), "Bordet gemmer sig selv – ikke via save()");
+});
+
+test("det, man retter, mens der synkroniseres, forsvinder ikke (under hentning og under afsendelse)", async () => {
+  const kopi = (x) => JSON.parse(JSON.stringify(x));
+  for (const hvornaar of ["GET", "PUT"]) {
+    const srv = { rev: 1, data: [{ id: "a", title: "A", updatedAt: 1 }, { id: "b", title: "B", updatedAt: 1 }] }, d = {}; let paa = null;
+    const st = { settings: {}, tasks: [], conversations: [], memories: [], knowledge: [], projects: [], folders: [], cadProjects: [], runs: [], meetings: [], business: { customers: [], employees: [], jobs: [], invoices: [] } };
+    const api = async (p, o = {}) => { const m = o.method || "GET"; if (!p.endsWith("/tasks")) return { rev: 1, data: m === "GET" ? [] : o.body?.data }; if (m === "GET") { const r = kopi(srv); if (paa && hvornaar === "GET") { paa(); paa = null; } return r; } srv.rev++; srv.data = kopi(o.body.data); const r = { rev: srv.rev }; if (paa && hvornaar === "PUT") { paa(); paa = null; } return r; };
+    const koer = async () => { globalThis.localStorage = { getItem: (k) => d[k] ?? null, setItem: (k, v) => { d[k] = v; }, removeItem: (k) => { delete d[k]; } }; return syncAll({ api, state: st, save() {}, isConnected: () => true, userKey: "race" + hvornaar }); };
+    await koer(); assert.equal(st.tasks.length, 2);
+    srv.rev++; srv.data = [{ id: "a", title: "A fra iPad", updatedAt: 5 }, { id: "b", title: "B", updatedAt: 1 }, { id: "c", title: "C", updatedAt: 5 }];   // en anden enhed har rettet
+    if (hvornaar === "PUT") st.tasks = [...st.tasks, { id: "x", title: "X", updatedAt: 6 }];                                                               // så der er noget at sende
+    paa = () => { st.tasks = st.tasks.map((t) => (t.id === "b" ? { ...t, title: "B rettet nu", updatedAt: 9 } : t)).concat({ id: "ny", title: "Ny opgave", updatedAt: 9 }); };
+    await koer(); const T = Object.fromEntries(st.tasks.map((t) => [t.id, t.title]));
+    assert.equal(T.b, "B rettet nu", hvornaar); assert.equal(T.ny, "Ny opgave", hvornaar); assert.equal(T.a, "A fra iPad", hvornaar); assert.equal(T.c, "C", hvornaar);
+    await koer(); const S = Object.fromEntries(srv.data.map((t) => [t.id, t.title])); assert.deepEqual(S, Object.fromEntries(st.tasks.map((t) => [t.id, t.title])), hvornaar); assert.equal(S.b, "B rettet nu");
+  }
 });

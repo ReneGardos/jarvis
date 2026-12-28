@@ -20,12 +20,19 @@
   <link rel="stylesheet" href="studio.css" />
   <link rel="stylesheet" href="cad.css" />
   <link rel="stylesheet" href="lab.css" />
+  <link rel="stylesheet" href="nav.css" />
+  <link rel="stylesheet" href="biz.css" />
+  <link rel="stylesheet" href="stab.css" />
   <link rel="stylesheet" href="cad-nav.css" />
   <link rel="stylesheet" href="cad-lys.css" id="cadLys" media="not all" />
   <link rel="stylesheet" href="styring.css" />
+  <link rel="stylesheet" href="skaerm.css" />
   <link rel="stylesheet" href="marketing.css" />
   <link rel="stylesheet" href="teknik.css" />
   <link rel="stylesheet" href="samtaler.css" />
+  <link rel="stylesheet" href="sundhed.css" />
+  <link rel="stylesheet" href="meld.css" />
+  <link rel="stylesheet" href="opgaver.css" />
   <link rel="stylesheet" href="print3d.css" />
   <link rel="stylesheet" href="sider.css" />
 </head>
@@ -34,6 +41,7 @@
     <button id="histBtn" class="iconbtn" data-ic="menu" aria-label="Samtaler"></button>
     <div class="orb" id="orb"></div>
     <div class="brand">Jarvis <span id="agentLabel" class="muted"></span></div>
+    <button id="tvBtn" class="iconbtn" data-ic="tv" aria-label="Vis på fjernsynet" title="Vis på fjernsynet" hidden></button>
     <button id="cmdBtn" class="iconbtn" data-ic="search" aria-label="Søg"></button>
     <button id="dashMenuBtn" class="iconbtn" data-ic="grid" aria-label="Tilpas forsiden" aria-haspopup="dialog"></button>
     <button id="modelBtn" class="chip" title="AI-model">Ingen model</button>
@@ -56,9 +64,21 @@
       <div class="sheet-grip"></div>
       <div class="sheet-head"><h3 style="margin:0">Værktøjer</h3><button class="iconbtn" id="sheetClose" aria-label="Luk">✕</button></div>
 
+      <div class="sheet-cat">Health &amp; Performance</div>
+      <div class="sheet-grid">
+        <button data-tool="sundhed"><span data-ic="heart"></span>Health &amp; Performance<small>Dit overblik i dag</small></button>
+        <button data-tool="sundkost"><span data-ic="book"></span>Maddagbog<small>Skriv, søg eller scan mad</small></button>
+        <button data-tool="sundplan"><span data-ic="calendar"></span>Madplan<small>Ugen, opskrifter og indkøb</small></button>
+        <button data-tool="sundtraen"><span data-ic="bolt"></span>Træning<small>Program efter dit mål</small></button>
+        <button data-tool="sundpas"><span data-ic="play"></span>Dagens pas<small>Sæt, vægte og pauseur</small></button>
+        <button data-tool="sundkrop"><span data-ic="ruler"></span>Mål og billeder<small>Vægt, mål og udvikling</small></button>
+        <button data-tool="sundtils"><span data-ic="layers"></span>Kosttilskud<small>Dokumentation og overlap</small></button>
+        <button data-tool="sundforsk"><span data-ic="search"></span>Forskning<small>Nye studier, vurderet</small></button>
+      </div>
+
       <div class="sheet-cat">Web og apps</div>
       <div class="sheet-grid">
-        <button data-tool="code"><span data-ic="code"></span>Webstudie<small>Byg hjemmesider og apps: chat, kode og preview</small></button>
+        <button data-tool="code"><span data-ic="code"></span>Webstudie<small>Hjemmesider, apps, spil og programmer</small></button>
         <button data-tool="apps"><span data-ic="globe"></span>Apps<small>Byg, udgiv og ret i GitHub</small></button>
         <button data-tool="pages"><span data-ic="book"></span>Mine sider<small>Sider Jarvis har lavet</small></button>
         <button data-tool="seo"><span data-ic="search"></span>SEO-tjek<small>Find fejl på en hjemmeside</small></button>
@@ -71,9 +91,24 @@
         <button data-tool="teknikviden"><span data-ic="book"></span>Mine ting<small>Det, Jarvis husker</small></button>
       </div>
 
+      <div class="sheet-cat">Ingeniørafdeling</div>
+      <div class="sheet-grid">
+        <button data-tool="lab"><span data-ic="cube"></span>Jarvis Labs<small>Din ingeniørafdeling</small></button>
+        <button data-tool="labny"><span data-ic="plus"></span>Ny konstruktion<small>Beskriv den, så bygges den i 3D</small></button>
+        <button data-tool="labskitse"><span data-ic="edit"></span>Tegn en del<small>Skitse, der bliver til 3D</small></button>
+        <button data-tool="labstyrke"><span data-ic="bolt"></span>3D-styrke<small>Farvekort over spænding</small></button>
+        <button data-tool="labopt"><span data-ic="spark"></span>Optimering<small>Den letteste, der holder</small></button>
+        <button data-tool="labtegn"><span data-ic="ruler"></span>Tekniske tegninger<small>Samling, snit og dele</small></button>
+        <button data-tool="labregn"><span data-ic="chart"></span>Regnelab<small>Bjælke, bolt, svejsning, rør</small></button>
+        <button data-tool="labmat"><span data-ic="layers"></span>Materialelab<small>Styrke, vægt og kilder</small></button>
+        <button data-tool="labhold"><span data-ic="people"></span>Ingeniørholdet<small>Spørg en specialist</small></button>
+        <button data-tool="print3d"><span data-ic="box"></span>3D-print<small>Byg med ord</small></button>
+      </div>
+
       <div class="sheet-cat">Dig</div>
       <div class="sheet-grid">
         <button data-tool="voice"><span data-ic="mic"></span>Tale og stemme<small>Vælg stemme, klon din egen, test</small></button>
+        <button data-tool="stab"><span data-ic="compass"></span>Stabschef<small>Det, Jarvis har fundet til dig</small></button>
         <button data-tool="dag"><span data-ic="calendar"></span>Din dag<small>Det vigtigste nu, med næste skridt</small></button>
         <button data-tool="status"><span data-ic="grid"></span>Status<small>Dagen, mail, Digital Post, regninger</small></button>
         <button data-tool="indbakke"><span data-ic="mail"></span>Indbakke<small>Alle mailkonti og kalendere samlet</small></button>
@@ -99,12 +134,11 @@
 
       <div class="sheet-cat">Byggeri og bolig</div>
       <div class="sheet-grid">
+        <button data-tool="ejendomscenter"><span data-ic="grid"></span>Ejendomscenter<small>Alt samlet: det vigtigste nu, penge og frister</small></button>
         <button data-tool="tegning"><span data-ic="cube"></span>Tegning<small>CAD 2D/3D</small></button>
-        <button data-tool="lab"><span data-ic="gear"></span>Engineering Lab<small>Maskiner, stål og træ: 3D, beregning, tegninger</small></button>
-        <button data-tool="byggesag"><span data-ic="layers"></span>Byggesag<small>Tegninger og ansøgning ud fra en adresse</small></button>
-        <button data-tool="bolig"><span data-ic="home"></span>Bolig &amp; marked<small>Ejendomsmappe, købscases, lokalplan</small></button>
+        <button data-tool="byggesag"><span data-ic="layers"></span>Byggesag<small>Fra idé til ibrugtagning: tilladelse, frister, budget</small></button>
+        <button data-tool="bolig"><span data-ic="home"></span>Bolig &amp; marked<small>Find, regn og sammenlign købscases</small></button>
         <button data-tool="ejendomme"><span data-ic="building"></span>Mine ejendomme<small>Værdi, lån, drift, leje, vedligehold</small></button>
-        <button data-tool="print3d"><span data-ic="box"></span>3D-print<small>Byg med ord</small></button>
         <button data-tool="know"><span data-ic="book"></span>Viden<small>BR18 & dokumenter</small></button>
       </div>
 
@@ -184,6 +218,7 @@
         <button data-tool="routines"><span data-ic="repeat"></span>Rutiner<small>Automatik, egne agenter, vaner</small></button>
         <button data-tool="shortcuts"><span data-ic="bolt"></span>Genveje<small>Lynkommandoer uden AI</small></button>
         <button data-tool="computer"><span data-ic="cpu"></span>Computer<small>Styr din Mac med Jarvis</small></button>
+        <button data-tool="skaerm"><span data-ic="tv"></span>Fjernsyn<small>Vis Jarvis på fjernsynet, styr fra telefonen</small></button>
         <button data-tool="enheder"><span data-ic="volume"></span>Enheder<small>TV, radio og højttalere derhjemme</small></button>
         <button data-tool="skycomputer"><span data-ic="globe"></span>Skycomputer<small>En browser i skyen, Jarvis styrer</small></button>
         <button data-tool="hjemmet"><span data-ic="home"></span>Hjemmet<small>Kameraer, døre, alarm og temperatur</small></button>
@@ -196,6 +231,7 @@
         <button data-tool="more"><span data-ic="gear"></span>Indstillinger<small>Konti, AI-hjerne, stemme, udseende og backup</small></button>
         <button data-tool="forbindelser"><span data-ic="key"></span>Forbindelser<small>Mail, konti, GitHub og Mac + app-version</small></button>
         <button data-tool="forbind"><span data-ic="bolt"></span>Bank, kalender og flere<small>Kom i gang: mail, post, bank, kalender, SMS</small></button>
+        <button data-tool="feedback"><span data-ic="edit"></span>Feedback<small>Meld en fejl eller et ønske, og se, hvad der skal forbedres</small></button>
         <button data-tool="account"><span data-ic="user"></span>Konto<small>Login, nøgler og notifikationer</small></button>
         <button data-tool="users"><span data-ic="people"></span>Brugere<small>Konti, adgang og data</small></button>
       </div>

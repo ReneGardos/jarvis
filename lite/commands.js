@@ -7,13 +7,15 @@
 //    gemmes værktøjskaldene. Samme forespørgsel igen kører kaldene direkte uden AI. Kun sikre, lokale handlinger
 //    læres (opret/gem på enheden) – aldrig noget der sender, sletter eller køber.
 
+import { parseFeedback } from "./meld.js";
 const VIEWS = {
-  dag: "dag", "min dag": "dag", "din dag": "dag", dagen: "dag", hjem: "home", forside: "home", overblik: "home", chat: "chat", samtale: "chat", opgaver: "tasks", opgave: "tasks",
-  "engineering lab": "lab", ingeniørlab: "lab", tegning: "tegning", tegninger: "tegning", cad: "tegning", kode: "code", kodeværksted: "code", webstudie: "code", webstudiet: "code", hjemmeside: "code", hjemmesider: "code", viden: "know",
+  stabschef: "stab", stabschefen: "stab", færdigheder: "stab", dag: "dag", "min dag": "dag", "din dag": "dag", dagen: "dag", hjem: "home", forside: "home", overblik: "home", chat: "chat", samtale: "chat", opgaver: "tasks", opgave: "tasks",
+  "engineering lab": "lab", ingeniørlab: "lab", "jarvis labs": "lab", labs: "lab", ingeniørafdelingen: "lab", ingeniørafdeling: "lab", tegning: "tegning", tegninger: "tegning", cad: "tegning", kode: "code", kodeværksted: "code", webstudie: "code", webstudiet: "code", hjemmeside: "code", hjemmesider: "code", viden: "know",
   vidensbase: "know", firma: "firma", administration: "firma", agenter: "agents", agent: "agents", konto: "account",
   seo: "seo", "seo-tjek": "seo", billeder: "images", billedredigering: "images", billedstudie: "images", fotos: "images", møde: "meeting", møder: "meeting", genveje: "shortcuts", stemme: "voice", tale: "voice",
+  fjernsyn: "skaerm", fjernsynet: "skaerm", tv: "skaerm", "stor skærm": "skaerm", cast: "skaerm", skærmdeling: "skaerm",
   telefon: "telefon", telefonen: "telefon", "call center": "telefon", callcenter: "telefon", ringeliste: "telefon",
-  jobsøgning: "job", job: "job", youtube: "youtube", "youtube-studie": "youtube", youtubestudie: "youtube", ansøgninger: "job", teknik: "teknik", teknisk: "teknik", reservedele: "teknik", research: "intel", intelligence: "intel", indbakke: "indbakke", forbindelser: "forbindelser", live: "live", kontrolcenter: "command", "command center": "command", kommandocenter: "command", system: "system", systemstatus: "system", "system-status": "system", "live-overblik": "live", dokumenter: "docs", ejendomme: "ejendomme", "mine ejendomme": "ejendomme", bolig: "bolig", animationer: "animationer", regninger: "bills", rutiner: "routines", computer: "computer", indstillinger: "more", brugere: "users", status: "status",
+  jobsøgning: "job", job: "job", youtube: "youtube", "youtube-studie": "youtube", youtubestudie: "youtube", ansøgninger: "job", teknik: "teknik", sundhed: "sundhed", træning: "sundhed", kost: "sundhed", madplan: "sundhed", teknisk: "teknik", reservedele: "teknik", research: "intel", intelligence: "intel", indbakke: "indbakke", forbindelser: "forbindelser", live: "live", kontrolcenter: "command", "command center": "command", kommandocenter: "command", system: "system", systemstatus: "system", "system-status": "system", "live-overblik": "live", dokumenter: "docs", ejendomme: "ejendomme", "mine ejendomme": "ejendomme", byggesag: "byggesag", ejendomscenter: "ejendomscenter", ejendomscenteret: "ejendomscenter", byggesager: "byggesag", bolig: "bolig", animationer: "animationer", regninger: "bills", rutiner: "routines", computer: "computer", indstillinger: "more", brugere: "users", status: "status",
   home: "home", tasks: "tasks", knowledge: "know", agents: "agents", account: "account", meeting: "meeting",
 };
 const DAYS = ["søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"];
@@ -84,6 +86,7 @@ export function parse(text, { shortcuts = [], now = new Date() } = {}) {
   // Egne/lærte genveje først (præcis udløser)
   const sc = shortcuts.find((x) => x.trigger && norm(x.trigger) === t);
   if (sc) return { type: "shortcut", shortcut: sc };
+  const fb = parseFeedback(raw); if (fb) return { type: "feedback", ...fb };
   let m;
   if ((m = t.match(/^(?:åbn|vis|gå til|skift til|open|show)\s+(?:min\s+|mine\s+|siden\s+)?([\wæøå-]+)$/))) {
     const v = VIEWS[m[1]];
@@ -151,6 +154,11 @@ export async function execute(cmd, deps) {
     case "open":
       go(cmd.view);
       return { reply: "Åbner." };
+    case "feedback":
+      if (!deps.feedback) return { reply: "Feedback kan sendes fra chatten eller menuen." };
+      if (!cmd.text) { await deps.feedback(""); return { reply: "Skriv det i feltet, så sender jeg det videre." }; }
+      try { await deps.feedback(cmd.text, cmd.kind); return { reply: "Tak. Din feedback er sendt og står på listen over det, der skal forbedres." }; }
+      catch (e) { return { reply: `Din feedback blev ikke sendt: ${e.message || e}. Prøv igen om lidt.` }; }
     case "task": {
       const t = { id: uid(), title: cmd.title, due: cmd.due ? cmd.due.toISOString() : null, priority: 2, done: false, createdAt: Date.now(), ...(deps.inProject?.() || {}) };
       state.tasks.unshift(t); save("tasks");

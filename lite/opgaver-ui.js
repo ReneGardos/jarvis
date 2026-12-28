@@ -1,79 +1,81 @@
-// Siden Opgaver: skriv, vælg frist og vigtighed med ét tryk, og se dem delt op efter, hvornår de skal være færdige.
-import { esc, save, state, uid } from "./core.js";
-import { ic } from "./icons.js";
+// Siden Opgaver: det, der venter på dit ja, øverst, og dine egne opgaver under.
+import { approvals, isConnected } from "./account.js";
+import { approvalText, fristTekst, hurtigFrist, PRIO, prioNavn } from "./opgaver.js";
 
-export const VIGTIG = { 1: "Vigtig", 2: "Normal", 3: "Kan vente" };
+export function renderOpgaver(host, { state, save, uid, esc, ic, toast, emailsInText, openComposer, download, ics, isActive }) {
+  let venter = [], svarer = new Set(), prio = 2, frist = "", egen = "", tekst = "", aaben = false;
+  const lokal = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
-/** Opgaverne delt op: over tid, i dag, i morgen, senere, uden frist. Tomme grupper udelades. Ren funktion. */
-export function grupper(tasks, now = new Date()) {
-  const dag = (n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n), g = { "Over tid": [], "I dag": [], "I morgen": [], Senere: [], "Uden frist": [] };
-  for (const t of tasks.filter((x) => !x.done)) {
-    const d = t.due ? new Date(t.due) : null;
-    g[!d ? "Uden frist" : d < now ? "Over tid" : d < dag(1) ? "I dag" : d < dag(2) ? "I morgen" : "Senere"].push(t);
-  }
-  for (const l of Object.values(g)) l.sort((a, b) => (a.due || "9").localeCompare(b.due || "9") || a.priority - b.priority);
-  return Object.entries(g).filter(([, l]) => l.length);
-}
+  const kort = (a) => `<article class="op-ja" data-appr="${esc(a.id)}"><p>${esc(approvalText(a))}</p>
+    <div class="op-ja-b"><button class="btn sub" type="button" data-svar="nej" ${svarer.has(a.id) ? "disabled" : ""}>Afvis</button><button class="btn" type="button" data-svar="ja" ${svarer.has(a.id) ? "disabled" : ""}>Godkend</button></div></article>`;
+  const venterHTML = () => (venter.length ? `<section class="op-venter"><h3>Venter på dit ja <span>${venter.length}</span></h3>${venter.map(kort).join("")}</section>` : "");
 
-/** Frist fra en genvej: i dag kl. 17 (er klokken over 16: om en time, dog højst 23.59), i morgen kl. 9, mandag kl. 9. Ren funktion. */
-export function genvejsfrist(k, now = new Date()) {
-  const d = new Date(now);
-  if (k === "idag") { if (d.getHours() < 16) d.setHours(17, 0, 0, 0); else { const slut = new Date(d); slut.setHours(23, 59, 0, 0); d.setTime(Math.min(d.getTime() + 3600e3, slut.getTime())); } }
-  else if (k === "imorgen") { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); }
-  else if (k === "uge") { d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); d.setHours(9, 0, 0, 0); }
-  else return "";
-  const p = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;   // det, et datetime-local-felt forstår
-}
-
-const naar = (iso, now = new Date()) => { const d = new Date(iso), kl = d.toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" }); return d.toDateString() === now.toDateString() ? kl : `${d.toLocaleDateString("da-DK", { weekday: "short", day: "numeric", month: "short" })} ${kl}`; };
-
-/** deps: { mailsI(tekst) → adresser, skrivMail(opgave), kalender(opgave) } */
-export function renderOpgaver(mount, deps) {
-  let ny = { titel: "", frist: "", vigtig: 2, genvej: "", valgt: false }, visUdfoert = false;
   const linje = (t) => {
-    const sen = !t.done && t.due && new Date(t.due) < new Date(), m = !t.done && deps.mailsI(t.title);
-    return `<li class="op-l${t.done ? " faerdig" : ""}" data-id="${esc(t.id)}"><label class="op-c"><input type="checkbox" ${t.done ? "checked" : ""} aria-label="Færdig: ${esc(t.title)}"/></label>
-      <div class="op-t"><b>${esc(t.title)}</b>${t.due || t.priority !== 2 ? `<small>${t.due ? `<span class="${sen ? "bad-t" : ""}">${naar(t.due)}</span>` : ""}${t.priority !== 2 ? `<span class="pill ${t.priority === 1 ? "warn" : ""}">${VIGTIG[t.priority] || ""}</span>` : ""}</small>` : ""}</div>
-      ${m?.length ? `<button type="button" class="iconbtn" data-mailto aria-label="Skriv mail til ${esc(m.join(", "))}">${ic("mail", 19)}</button>` : ""}
-      ${t.due && !t.done ? `<button type="button" class="iconbtn" data-ics aria-label="Læg i telefonens kalender">${ic("calendar", 19)}</button>` : ""}
-      <button type="button" class="iconbtn" data-del aria-label="Slet">${ic("trash", 19)}</button></li>`;
+    const sen = !t.done && t.due && new Date(t.due) < new Date(), post = !t.done ? emailsInText(t.title) : [];
+    const under = [+t.priority !== 2 && !t.done ? `<span class="${+t.priority === 1 ? "hoej" : ""}">${prioNavn(t.priority)} prioritet</span>` : "",
+      t.due ? `<span class="${sen ? "sen" : ""}">${sen ? "Overskredet: " : ""}${esc(fristTekst(t.due))}</span>` : ""].filter(Boolean).join(" · ");
+    return `<li class="op-l${t.done ? " faerdig" : ""}" data-id="${esc(t.id)}"><label class="op-tjek"><input type="checkbox" ${t.done ? "checked" : ""} aria-label="Udført: ${esc(t.title)}" /></label>
+      <div class="op-t"><b>${esc(t.title)}</b>${under ? `<small>${under}</small>` : ""}</div>
+      ${post.length ? `<button class="op-i" type="button" data-mailto aria-label="Skriv mail til ${esc(post.join(", "))}">${ic("mail", 18)}</button>` : ""}
+      ${t.due && !t.done ? `<button class="op-i" type="button" data-ics aria-label="Læg i kalender">${ic("calendar", 18)}</button>` : ""}
+      <button class="op-i" type="button" data-del aria-label="Slet opgaven">${ic("trash", 18)}</button></li>`;
   };
+
   const draw = () => {
-    const g = grupper(state.tasks), udfoert = state.tasks.filter((t) => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 20), n = g.reduce((s, [, l]) => s + l.length, 0);
-    mount.innerHTML = `<header class="side-top"><h2>Opgaver</h2><p class="muted">${n ? `${n} ${n === 1 ? "åben" : "åbne"}` : "Ingen åbne opgaver"}</p></header>
-      <form class="card op-ny" id="opNy"><div class="op-f"><input id="tTitle" placeholder="Hvad skal gøres?" aria-label="Ny opgave" autocomplete="off" value="${esc(ny.titel)}"/><button class="btn" id="tAdd" type="submit">Tilføj</button></div>
-        <div class="op-valg" role="group" aria-label="Frist">${[["idag", "I dag"], ["imorgen", "I morgen"], ["uge", "Mandag"]].map(([k, l]) => `<button type="button" class="chip" data-frist="${k}" aria-pressed="${ny.genvej === k}">${l}</button>`).join("")}
-          <button type="button" class="chip" data-frist="valgt" aria-pressed="${ny.genvej === "valgt"}">${ic("calendar", 16)} Vælg tid</button>
-          <span class="op-skil" aria-hidden="true"></span><button type="button" class="chip" data-vigtig aria-pressed="${ny.vigtig === 1}">Vigtig</button><button type="button" class="chip" data-vent aria-pressed="${ny.vigtig === 3}">Kan vente</button></div>
-        <label class="op-tid" ${ny.genvej ? "" : "hidden"}>Frist og påmindelse<input type="datetime-local" id="tDue" value="${esc(ny.frist)}"/></label></form>
-      ${g.map(([navn, l]) => `<section class="op-g"><h3 class="${navn === "Over tid" ? "bad-t" : ""}">${navn} <span>${l.length}</span></h3><ul class="card op-liste">${l.map(linje).join("")}</ul></section>`).join("")
-        || `<div class="side-tom">${ic("check", 30)}<b>Alt er klaret</b><p>Skriv en opgave herover, eller sig “husk at …” til Jarvis.</p></div>`}
-      ${udfoert.length ? `<details class="op-g" id="opUdf" ${visUdfoert ? "open" : ""}><summary>Udført <span>${udfoert.length}</span></summary><ul class="card op-liste">${udfoert.map(linje).join("")}</ul></details>` : ""}
-      <p class="muted side-note">Påmindelser vises, mens appen er åben. Skal telefonen minde dig om det, også når appen er lukket, så læg opgaven i kalenderen med kalenderknappen.</p>`;
-    const $ = (s) => mount.querySelector(s), husk = () => { ny.titel = $("#tTitle").value; ny.frist = $("#tDue").value; };
-    $("#opUdf")?.addEventListener("toggle", (e) => { visUdfoert = e.target.open; });
-    $("#opNy").onclick = (e) => {
-      const f = e.target.closest("[data-frist]"), v = e.target.closest("[data-vigtig]"), w = e.target.closest("[data-vent]"); if (!f && !v && !w) return;
-      husk();
-      if (f) { const k = f.dataset.frist; if (ny.genvej === k) { ny.genvej = ""; ny.frist = ""; } else { ny.genvej = k; ny.frist = genvejsfrist(k) || ny.frist; } }
-      if (v) ny.vigtig = ny.vigtig === 1 ? 2 : 1;
-      if (w) ny.vigtig = ny.vigtig === 3 ? 2 : 3;
-      draw(); if (f && ny.genvej === "valgt") mount.querySelector("#tDue").focus();
-    };
-    $("#opNy").onsubmit = (e) => {
-      e.preventDefault(); husk(); const title = ny.titel.trim(); if (!title) return $("#tTitle").focus();
-      state.tasks.unshift({ id: uid(), title, priority: ny.vigtig, due: ny.frist ? new Date(ny.frist).toISOString() : null, done: false, createdAt: Date.now() });
-      save("tasks"); ny = { titel: "", frist: "", vigtig: 2, genvej: "" }; draw();
-      if (globalThis.Notification?.permission === "default") Notification.requestPermission();
-    };
+    const aabne = state.tasks.filter((t) => !t.done).sort((a, b) => (a.priority - b.priority) || ((a.due || "9") > (b.due || "9") ? 1 : -1));
+    const faerdige = state.tasks.filter((t) => t.done).slice(0, 20);
+    const chip = (v, navn) => `<button type="button" data-frist="${v}" aria-pressed="${frist === v}">${navn}</button>`;
+    host.innerHTML = `<div class="opg"><h2>Opgaver</h2><div id="opVenter">${venterHTML()}</div>
+      <form class="op-ny${aaben ? " aaben" : ""}" id="opNy"><input id="tTitle" placeholder="Hvad skal gøres?" aria-label="Ny opgave" enterkeyhint="done" autocomplete="off" value="${esc(tekst)}" />
+        <fieldset><legend>Frist</legend><div class="op-valg">${chip("", "Ingen")}${chip("idag", "I dag")}${chip("imorgen", "I morgen")}${chip("uge", "Om en uge")}${chip("egen", "Vælg tid")}</div>
+          ${frist === "egen" ? `<input type="datetime-local" id="tDue" aria-label="Dato og tid" value="${esc(egen)}" />` : ""}</fieldset>
+        <fieldset><legend>Prioritet</legend><div class="op-valg lige">${PRIO.map(([n, navn]) => `<button type="button" data-prio="${n}" aria-pressed="${prio === n}">${navn}</button>`).join("")}</div></fieldset>
+        <button class="btn" id="tAdd" type="submit">Tilføj opgave</button></form>
+      <h3>Dine opgaver</h3>${aabne.length ? `<ul class="op-liste">${aabne.map(linje).join("")}</ul>` : `<p class="op-tom">Du har ingen åbne opgaver.</p>`}
+      ${faerdige.length ? `<details class="op-faerdige"><summary>Udført (${faerdige.length})</summary><ul class="op-liste">${faerdige.map(linje).join("")}</ul></details>` : ""}
+      <p class="op-note">Opgaver med frist giver en påmindelse. Er appen lukket, kræver det, at notifikationer er slået til under Konto, og den kan komme op til en halv time senere.</p></div>`;
   };
-  mount.onclick = (e) => {
-    const id = e.target.closest("[data-id]")?.dataset.id, t = state.tasks.find((x) => x.id === id); if (!t) return;
+
+  const tegnVenter = () => { const el = host.querySelector("#opVenter"); if (el) el.innerHTML = venterHTML(); };
+  const hent = async () => {
+    if (!isConnected()) return;
+    try {
+      const r = await approvals.list(); if (!isActive()) return;
+      venter = (Array.isArray(r) ? r : []).filter((a) => !a.status || a.status === "pending"); tegnVenter();
+    } catch (e) { console.warn("godkendelser:", e); }
+  };
+  const svar = async (id, ja) => {
+    if (svarer.has(id)) return;
+    svarer.add(id); tegnVenter();
+    try {
+      if (ja) { const r = await approvals.approve(id); toast(r?.ok === false ? "Godkendt, men det lykkedes ikke: " + (r.error || "ukendt fejl") : "Godkendt og udført"); }
+      else { await approvals.reject(id); toast("Afvist"); }
+      venter = venter.filter((a) => a.id !== id);
+    } catch (e) { toast(e.message || "Det lykkedes ikke. Prøv igen."); }
+    svarer.delete(id); if (isActive()) tegnVenter();
+  };
+
+  draw(); hent();
+  host.addEventListener("focusin", (e) => { if (e.target.id === "tTitle" && !aaben) { aaben = true; host.querySelector("#opNy").classList.add("aaben"); } });   // frist og prioritet vises først, når man skriver
+  host.oninput = (e) => { if (e.target.id === "tTitle") tekst = e.target.value; if (e.target.id === "tDue") egen = e.target.value; };
+  host.onsubmit = (e) => {
+    e.preventDefault();
+    const title = tekst.trim(); if (!title) { host.querySelector("#tTitle").focus(); return; }
+    if (frist === "egen" && !egen) { toast("Vælg dato og tid"); return; }
+    const d = frist === "egen" ? new Date(egen) : hurtigFrist(frist);
+    state.tasks.unshift({ id: uid(), title, priority: prio, due: d ? d.toISOString() : null, done: false, createdAt: Date.now() });
+    save("tasks"); tekst = egen = frist = ""; prio = 2; aaben = false; draw();
+    try { if (d && Notification.permission === "default") Notification.requestPermission(); } catch { /* ingen notifikationer her */ }
+  };
+  host.onclick = (e) => {
+    const b = e.target.closest("button"), ap = e.target.closest("[data-appr]");
+    if (ap && b?.dataset.svar) { const a = venter.find((x) => String(x.id) === ap.dataset.appr); if (a) svar(a.id, b.dataset.svar === "ja"); return; }
+    if (b?.dataset.frist !== undefined) { frist = b.dataset.frist; if (frist === "egen" && !egen) egen = lokal(hurtigFrist("imorgen")); draw(); return; }
+    if (b?.dataset.prio) { prio = +b.dataset.prio; draw(); return; }
+    const t = state.tasks.find((x) => x.id === e.target.closest("[data-id]")?.dataset.id); if (!t) return;
     if (e.target.matches("input[type=checkbox]")) { t.done = e.target.checked; t.doneAt = Date.now(); save("tasks"); draw(); }
-    else if (e.target.closest("[data-del]")) { state.tasks = state.tasks.filter((x) => x.id !== id); save("tasks"); draw(); }
-    else if (e.target.closest("[data-ics]")) deps.kalender(t);
-    else if (e.target.closest("[data-mailto]")) deps.skrivMail(t);
+    else if (b?.matches("[data-del]")) { state.tasks = state.tasks.filter((x) => x.id !== t.id); save("tasks"); draw(); }
+    else if (b?.matches("[data-ics]")) download(`${t.title.slice(0, 30)}.ics`, ics(t), "text/calendar");
+    else if (b?.matches("[data-mailto]")) openComposer({ to: emailsInText(t.title), subject: t.title.replace(/\S+@\S+/g, "").replace(/\s+/g, " ").trim().slice(0, 120) });
   };
-  draw();
 }

@@ -7,7 +7,7 @@
 
 Kør:  python lite/tests/luft_ui.py [mappe-til-skærmbilleder]
 """
-import asyncio, json, mimetypes, pathlib, sys
+import math, re, base64, asyncio, json, mimetypes, pathlib, sys
 from urllib.parse import urlparse, parse_qs
 from playwright.async_api import async_playwright
 
@@ -36,8 +36,8 @@ async def serve(route):
 async def run(browser, name, w, h, touch):
     ctx = await browser.new_context(viewport={"width": w, "height": h}, service_workers="block", has_touch=touch, is_mobile=touch)
     await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));")
-    page = await ctx.new_page(); errors, foto, skel = [], {}, {"on": True}
-    page.on("pageerror", lambda e: errors.append(str(e)[:200]))
+    page = await ctx.new_page(); errors, foto, skel, noegle = [], {}, {"on": True}, {"grund": "", "gemt": None}
+    page.on("framenavigated", lambda f: print(name, "siden blev genindlæst:", f.url[:120], flush=True) if f == page.main_frame else None); page.on("pageerror", lambda e: errors.append(str(e)[:200]))
     page.on("console", lambda m: errors.append(m.text[:200]) if m.type == "error" and "ERR_" not in m.text and "404" not in m.text and "Failed to load" not in m.text else None)
 
     async def net(route):
@@ -47,7 +47,10 @@ async def run(browser, name, w, h, touch):
         if u.path.endswith("/api/property/dossier"):
             return await route.fulfill(status=200, headers=cors, body=json.dumps(dossier(skel["on"])))
         if u.path.endswith("/api/property/luftfoto"):
-            return await route.fulfill(status=200, headers=cors, body=json.dumps({"bbox": [X - 40, Y - 40, X + 40, Y + 40], "size": 768, "m_pr_px": round(80 / 768, 4), "data": foto["d"], "kilde": "Luftfoto: tegnet til test"}))
+            return await route.fulfill(status=200, headers=cors, body=json.dumps({"bbox": [X - 40, Y - 40, X + 40, Y + 40], "size": 768, "m_pr_px": round(80 / 768, 4), "data": foto["d"], "kilde": "Luftfoto: tegnet til test", "skarp": not noegle["grund"], "grund": noegle["grund"]}))
+        if u.path.endswith("/api/secrets") and route.request.method == "PUT":
+            noegle["gemt"] = json.loads(route.request.post_data); noegle["grund"] = "" if noegle["gemt"]["value"] == "rigtig-noegle-1234" else "afvist"
+            return await route.fulfill(status=200, headers=cors, body="{}")
         await route.abort()
     await page.route("**/*", net); await page.route(BASE + "**", serve)
     await page.goto(BASE + "index.html")
@@ -69,7 +72,7 @@ async def run(browser, name, w, h, touch):
     # Billedpixel → skærm
     paa = lambda p: page.evaluate("([x, y]) => { const r = document.querySelector('#lfImg').getBoundingClientRect(); return [r.left + x / 768 * r.width, r.top + y / 768 * r.height]; }", p)
     # Overlap mellem den valgte bygning og facit
-    traef = lambda i: page.evaluate("""async (f) => { const S = await import('./luft-snap.js'); const e = document.querySelector('.lf-byg.on'); if (!e) return 0; return S.overlap(e.getAttribute('points').split(' ').map(q => q.split(',').map(Number)), f); }""", foto["f"][i])
+    traef = lambda i: page.evaluate("""async (f) => { const S = await import('./luft-snap.js'); const e = document.querySelector('.lf-byg.on:not(.lf-ude)'); if (!e) return 0; return S.overlap(e.getAttribute('points').split(' ').map(q => q.split(',').map(Number)), f); }""", foto["f"][i])
 
     async def drag(a, b, knap="left"):
         await page.mouse.move(*a); await page.mouse.down(button=knap)
@@ -92,21 +95,24 @@ async def run(browser, name, w, h, touch):
     for _ in range(await page.locator(".lf-chip[data-i]").count()):
         if not await page.locator("[data-r='fjern']").count(): await press(".lf-chip[data-i]")
         await press("[data-r='fjern']")
-    assert await page.locator(".lf-byg").count() == 0
+    assert await page.locator(".lf-byg:not(.lf-ude)").count() == 0
     await press(".lf-zoom [data-z='alt']"); f0 = foto["f"][0]; xs, ys = [p[0] for p in f0], [p[1] for p in f0]
     await drag(await paa([min(xs) - 14, min(ys) - 11]), await paa([max(xs) + 12, max(ys) + 15]))
     t = await traef(0); assert t > 0.9, f"{name}: markeringen blev ikke rettet ind ({t:.2f}): {await page.inner_text('#lfHint')}"
-    assert "144" in await page.inner_text(".lf-chip.on") or abs(float((await page.inner_text(".lf-chip.on")).split("·")[1].split()[0].replace(",", ".")) - 144) < 8, await page.inner_text(".lf-chip.on")
+    assert "144" in await page.inner_text(".lf-chip.on[data-i]") or abs(float((await page.inner_text(".lf-chip.on[data-i]")).split("·")[1].split()[0].replace(",", ".")) - 144) < 8, await page.inner_text(".lf-chip.on[data-i]")
     await shot("2-markeret")
     # … et tryk på garagens tag vælger den også, og typen kan ændres
     c = await paa([sum(p[k] for p in foto["f"][1]) / 4 for k in (0, 1)])
     await (page.touchscreen.tap(*c) if touch else page.mouse.click(*c)); await page.wait_for_timeout(200); await page.wait_for_function("document.querySelector('#lfVent').hidden")
-    t = await traef(1); assert t > 0.88 and await page.locator(".lf-byg").count() == 2, f"{name}: tryk på garagen ({t:.2f})"
-    await page.select_option("[data-type]", "Carport"); assert "Carport" in await page.inner_text(".lf-chip.on")
+    for _ in range(40):   # en langsom maskine er ikke begyndt at regne efter 200 ms: vent, til garagen er med
+        if await page.locator(".lf-byg:not(.lf-ude)").count() == 2 and await traef(1) > 0.88: break
+        await page.wait_for_timeout(250)
+    t = await traef(1); assert t > 0.88 and await page.locator(".lf-byg:not(.lf-ude)").count() == 2, f"{name}: tryk på garagen ({t:.2f})"
+    await page.select_option("[data-type]", "Carport"); assert "Carport" in await page.inner_text(".lf-chip.on[data-i]")
     # … træk et hjørne skævt, fortryd bringer det tilbage
     pt = await page.evaluate("(() => { const r = document.querySelectorAll('.lf-pt')[2].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()"); foer_pts = await page.get_attribute(".lf-byg.on", "points")
     await drag(pt, [pt[0] + 34, pt[1] + 30]); assert await page.get_attribute(".lf-byg.on", "points") != foer_pts, f"{name}: hjørnet flyttede sig ikke"
-    await press("[data-a='fortryd']"); assert await page.locator(".lf-byg").count() == 2
+    await press("[data-a='fortryd']"); assert await page.locator(".lf-byg:not(.lf-ude)").count() == 2
     await shot("3-to-bygninger")
 
     # 3) Tegn huset → ny tegning i rigtige mål; den gamle ligger under projekter
@@ -140,6 +146,7 @@ async def run(browser, name, w, h, touch):
 
     # 5) Uden skel: tegn grunden i hånden, og få en tom tegning på den
     skel["on"] = False; await aabn(); await press(".lf-seg [data-m='grund']"); await page.wait_for_timeout(200)
+    assert "skøn" in (await page.inner_text("#lfHint")).lower() and await page.locator("polygon.lf-grund").count() == 1, f"{name}: Jarvis foreslog ikke en grund"; await press("[data-g='ny']"); await page.wait_for_timeout(150)
     assert "tegn" in (await page.inner_text("#lfHint")).lower() or "tryk" in (await page.inner_text("#lfHint")).lower()
     for q in ([190, 190], [520, 190], [520, 590], [190, 590]):
         p = await paa(q); await (page.touchscreen.tap(*p) if touch else page.mouse.click(*p)); await page.wait_for_timeout(90)
@@ -157,10 +164,48 @@ async def run(browser, name, w, h, touch):
     assert await model("m.meta?.objekt?.type") == "carport", await model("m.meta")
     await aabn(); assert "carport" in (await page.inner_text("[data-go='om']")).lower(); await press("[data-go='om']"); await page.wait_for_selector("#luftOv", state="detached", timeout=20000); await page.wait_for_selector("[data-side='vest']")
     for side in ("vest", "oest"):
-        await press(f"[data-side='{side}']"); await page.wait_for_timeout(300)
+        await press(f"[data-side='{side}']"); await page.wait_for_selector(f"[data-side='{side}'][aria-pressed='true']", timeout=30000); await page.wait_for_timeout(200)
         q = await model("({ h: m.site.udhuse.find(u => u.hus).pts.map(p => p[0]), w: m.walls.map(w => w.x1), foto: !!m.site.foto, a: m.site.adresse })")
         assert (min(q["h"]) > max(q["w"]) if side == "vest" else max(q["h"]) < min(q["w"])) and q["foto"] and q["a"], f"{name}: carport {side}: {q}"
     await press("#cadSheetOv [data-x]"); await page.wait_for_timeout(500); await shot("8-carport")
+    async def aabn_igen():
+        await press(".lf-go"); await page.wait_for_function("document.querySelector('#lfVent').hidden && !document.querySelector('.lf-go').disabled && !document.querySelector('#lfSkarp').hidden", timeout=60000)
+    # 7) Kun reservefotoet: vinduet siger hvorfor, og nøglen sættes ind på stedet
+    noegle["grund"] = "mangler"; await aabn(); assert await page.locator("#lfSkarp").is_visible() and "satellit" in await page.inner_text("#lfSkarp"); await shot("9-uskarpt")
+    # 8) Uden nøgle: et skærmbillede (her: midten af samme foto, klippet ud) lægges på plads og giver huset de rigtige mål
+    await press("[data-sk='eget']"); await page.wait_for_timeout(200); await shot("12-eget")
+    b = await page.locator("#lfEget").bounding_box(); assert b["y"] + b["height"] <= h, f"{name}: Vælg skærmbillede er uden for skærmen {b}"
+    klip = await page.evaluate("async (d) => { const i = new Image(); i.src = d; await i.decode(); const c = document.createElement('canvas'); c.width = 900; c.height = 900; c.getContext('2d').drawImage(i, 154, 154, 460, 460, 0, 0, 900, 900); return c.toDataURL('image/png').split(',')[1]; }", foto["d"])
+    await page.set_input_files("#lfEgetFil", {"name": "skaerm.png", "mimeType": "image/png", "buffer": base64.b64decode(klip)}); await page.wait_for_selector(".lf-eget")
+    firk = lambda q: page.evaluate("(q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }", q)
+    f0, e0 = await firk("#lfImg"), await firk(".lf-eget"); maal = [f0[0] + 154 / 768 * f0[2], f0[1] + 154 / 768 * f0[3], 460 / 768 * f0[2]]
+    # størrelsen med hjulet eller to fingre, derefter flyt med én finger
+    st = await firk("#lfStage"); mx, my = st[0] + st[2] / 2, st[1] + st[3] / 2; fak = maal[2] / e0[2]
+    if touch:
+        cdp = await ctx.new_cdp_session(page); T = lambda ty, l: cdp.send("Input.dispatchTouchEvent", {"type": ty, "touchPoints": [{"x": x, "y": y, "id": i} for i, (x, y) in enumerate(l)]})
+        a0 = 60; await T("touchStart", [[mx - a0, my], [mx + a0, my]])
+        for i in range(1, 9): a1 = a0 * (1 + (fak - 1) * i / 8); await T("touchMove", [[mx - a1, my], [mx + a1, my]])
+        await T("touchEnd", [])
+    else:
+        await page.mouse.move(mx, my); await page.mouse.wheel(0, -math.log(fak) / 0.0008)
+    await page.wait_for_timeout(200); e1 = await firk(".lf-eget"); assert abs(e1[2] / maal[2] - 1) < 0.02, f"{name}: størrelsen {e1} mod {maal}"
+    dx, dy = maal[0] - e1[0], maal[1] - e1[1]
+    if touch:
+        await T("touchStart", [[mx, my]])
+        for i in range(1, 7): await T("touchMove", [[mx + dx * i / 6, my + dy * i / 6]])
+        await T("touchEnd", [])
+    else:
+        await page.mouse.move(mx, my); await page.mouse.down(); await page.mouse.move(mx + dx, my + dy, steps=6); await page.mouse.up()
+    await page.wait_for_timeout(200); e2 = await firk(".lf-eget"); assert abs(e2[0] - maal[0]) < 2 and abs(e2[1] - maal[1]) < 2, f"{name}: pladsen {e2} mod {maal}"
+    await shot("13-laeg"); await press("#lfPasser"); await page.wait_for_function("document.querySelector('#lfSkarp').hidden && document.querySelector('#lfVent').hidden && document.querySelector('.lf-maal')", timeout=60000)
+    t = await page.inner_text(".lf-maal"); tal = sorted(float(q.replace(",", ".")) for q in re.findall(r"[\d,]+", t)[:2]); assert abs(tal[1] - 16) < 0.8 and abs(tal[0] - 9) < 0.8, f"{name}: huset målt på eget billede: {t}"
+    await shot("14-eget-faerdig"); await aabn_igen()
+    await press("[data-sk='aabn']"); await page.wait_for_timeout(200); await shot("10-noegle")
+    b = await page.locator("#lfNoegle button").bounding_box(); assert b["y"] + b["height"] <= h and b["x"] + b["width"] <= w, f"{name}: Gem og hent er uden for skærmen {b}"
+    klar = lambda: page.wait_for_function("document.querySelector('#lfVent').hidden && !document.querySelector('.lf-go').disabled", timeout=60000)
+    await page.fill("#lfNoegleInd", "forkert-noegle-99"); await press("#lfNoegle button"); await page.wait_for_function("document.querySelector('#lfSkarp').textContent.includes('afvist')", timeout=60000); await klar(); await shot("11-afvist")
+    await press("[data-sk='aabn']"); await page.fill("#lfNoegleInd", " rigtig-noegle-1234 "); await press("#lfNoegle button"); await page.wait_for_function("document.querySelector('#lfSkarp').hidden", timeout=60000); await klar()
+    assert noegle["gemt"] == {"name": "datafordeler_api_key", "value": "rigtig-noegle-1234"}, f"{name}: {noegle}"
     assert not errors, f"{name}: {errors}"
     print("OK", name, f"hus {bw/1000:.1f} × {bd/1000:.1f} m, grund {sider}"); await ctx.close()
 
@@ -173,4 +218,4 @@ async def main():
         for n in kun: await run(browser, n, *SIZES[n])
         await browser.close()
 
-asyncio.run(main())
+if __name__ == "__main__": asyncio.run(main())

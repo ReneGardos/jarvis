@@ -22,7 +22,7 @@ async def serve(route):
 async def run(browser, name, w, h, touch):
     ctx = await browser.new_context(viewport={"width": w, "height": h}, service_workers="block", has_touch=touch, is_mobile=touch, accept_downloads=True)
     await ctx.add_init_script("localStorage.setItem('jarvis_backend_token','t');localStorage.setItem('jarvis_backend_user',JSON.stringify({id:1,role:'super_admin',email:'r@x'}));")
-    page = await ctx.new_page(); errors = []
+    page = await ctx.new_page(); page.set_default_timeout(120000); errors = []
     if BREMS > 1: await (await ctx.new_cdp_session(page)).send("Emulation.setCPUThrottlingRate", {"rate": BREMS})
     page.on("pageerror", lambda e: errors.append(str(e)[:300]))
     page.on("console", lambda m: errors.append(m.text[:300]) if m.type == "error" and "ERR_" not in m.text and "404" not in m.text else None)
@@ -78,6 +78,10 @@ async def run(browser, name, w, h, touch):
         from pypdf import PdfReader
         r = PdfReader(str(files["pdf"])); assert len(r.pages) == n; assert "Facade mod syd" in "".join(x.extract_text() for x in r.pages)
     except ImportError: pass
+    # Facaden flottere: før og efter vises, og Annuller ændrer intet
+    foer = await page.evaluate("import('./core.js').then(c => JSON.stringify(c.state.settings.cadModel.walls))"); await page.locator("[data-facade]").click(); await page.wait_for_timeout(700); await shot("facade")
+    if await page.locator("#arkSpoerg").count(): await page.keyboard.press("Escape"); await page.wait_for_timeout(300)
+    assert foer == await page.evaluate("import('./core.js').then(c => JSON.stringify(c.state.settings.cadModel.walls))")
     await page.locator("[data-foto='bad']").check(); assert await page.locator("[data-foto]:checked").count() == 5
     await page.locator(".as-foto summary").click()
     async with page.expect_download(timeout=60000) as d: await page.locator("[data-fotohent]").click()
@@ -107,8 +111,11 @@ async def run(browser, name, w, h, touch):
     await page.evaluate("(() => { const v = document.querySelector('#v3dVejr'); v.value = 'sky'; v.onchange(); })()"); await page.wait_for_timeout(1200); await shot("overskyet")
     await page.evaluate("(() => { const v = document.querySelector('#v3dVejr'); v.value = ''; v.onchange(); const h = document.querySelector('#v3dHour'); h.value = 23.5; h.oninput(); })()"); await page.wait_for_timeout(1200); await shot("nat")
     # 5) IFC ind igen, og siden genindlæst
-    await page.locator(".ws-modes [data-mode='plan']").click(); await page.set_input_files("#cadPhotoFile", str(files["ifc"]))
-    await page.wait_for_function("document.querySelector('#cadMsg').textContent.includes('vægge')", timeout=20000)
+    await page.locator(".ws-modes [data-mode='plan']").click()
+    # Husk beskeden, når den kommer: lige efter 3D kan maskinen være så travl, at den er væk igen, før der bliver set efter
+    await page.evaluate("""() => { window.__ifc = ''; new MutationObserver(() => { const t = document.querySelector('#cadMsg')?.textContent || ''; if (/^✓.*vægge.*læst fra/.test(t)) window.__ifc = t; }).observe(document.body, { childList: true, subtree: true, characterData: true }); }""")
+    await page.set_input_files("#cadPhotoFile", str(files["ifc"]))
+    await page.wait_for_function("window.__ifc", timeout=90000)
     ind = await page.evaluate("import('./core.js').then(m => m.state.settings.cadModel.projekt.navn)"); assert ind == "Hus på Ærø"
     m1 = await page.evaluate(ORD); await page.wait_for_timeout(1500); await aabn(); assert await page.evaluate(ORD) == m1, "projektet skal være ens efter genindlæsning"
     # 6) hus i to etager: egen plan ovenpå, trappe i 3D
@@ -128,6 +135,17 @@ async def run(browser, name, w, h, touch):
     await page.locator("text=Udfør ændringen").last.click(); await page.wait_for_function("document.querySelector('#cadMsg').textContent.includes('1. sal')", timeout=20000); await page.locator("#cadMsg").click(); await page.wait_for_timeout(500)
     await page.locator("[data-lvl='1']").click(); await page.wait_for_timeout(900); await shot("ny-etage-sal"); t = await page.inner_text("#planEditor"); assert "Gang" in t and "Bad" in t and "Køkken" not in t, (name, t[:300])
     await page.locator(".ws-modes [data-mode='3d']").click(); await page.wait_for_selector("#view3d canvas", timeout=60000); await page.wait_for_timeout(2500); await shot("ny-etage-3d")
+    # 7b) udearealer: menuen tegner haven med før/efter, og 3D og situationsplan viser den
+    await page.evaluate("""async () => { const c = await import('./core.js'), A = await import('./arkitekt-ord.js'), U = await import('./udeareal.js'); c.state.settings.cadModel = U.fjernUdearealer(A.husFraTekst('Tegn et nordisk hus på 150 m² med tre værelser og garage').m); c.save('settings'); }""")
+    await page.locator(".ws-modes [data-mode='plan']").click(); await page.wait_for_timeout(500); await page.evaluate("document.querySelector('#cadUde').click()"); await page.wait_for_selector("#arkSpoerg [data-ja]"); await shot("ude-foer-efter"); await page.locator("#arkSpoerg [data-ja]").click(); await page.wait_for_timeout(600)
+    assert await page.evaluate("import('./core.js').then(c => c.state.settings.cadModel.site.elementer.length)") >= 3
+    await shot("ude-plan"); await page.locator(".ws-modes [data-mode='3d']").click(); await page.wait_for_selector("#view3d canvas", timeout=60000); await page.wait_for_timeout(1200); await page.evaluate("(() => { const h = document.querySelector('#v3dHour'); if (h) { h.value = 14; h.oninput(); } })()"); await page.wait_for_timeout(2000); await shot("ude-3d")
+    # 7c) bygningsingeniøren: spørgsmålet åbner fanen, svarene står øverst, og valgene regner om
+    await page.evaluate("(() => { document.querySelector('#cadPrompt').value = 'Kan jeg fjerne væggen mellem stue og køkken?'; document.querySelector('#cadAsk').requestSubmit(); })()")
+    await page.wait_for_selector(".ing-del", timeout=15000); assert await page.locator(".ing-del").count() >= 8; await page.locator("[data-del='tag'] summary").click(); await shot("ingenioer")
+    foer = await page.inner_text("[data-del='fund'] summary"); await page.locator("[data-ing='jord']").select_option("bloed"); await page.wait_for_timeout(300); assert foer != await page.inner_text("[data-del='fund'] summary"); await page.locator("[data-ing='jord']").select_option("ukendt")
+    assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (name, "vandret scroll, ingeniør"); assert "ikke en statisk dokumentation" in await page.inner_text("#cadIng")
+    await page.locator(".ing-plan").first.scroll_into_view_if_needed(); await shot("ingenioer-vaegge")
     # 8) vinkelhus: 1. sal over den største del, fløjen i ét plan
     await page.evaluate("""async () => { const c = await import('./core.js'), { state, save } = c, w = (x1, y1, x2, y2, openings = []) => ({ x1, y1, x2, y2, thickness: 300, type: 'ext', openings }), v = (pos) => ({ pos, width: 1200, height: 1200, sill: 900, type: 'window' }); const { applyBuild } = await import('./cad-build.js'), { applyOps } = await import('./cad-ops.js');
       const m = applyBuild({ units: 'mm', wallHeight: 2600, walls: [w(0, 0, 13000, 0, [v(1500), { pos: 5000, width: 1000, height: 2100, sill: 0, type: 'door', front: true }, v(9000)]), w(13000, 0, 13000, 13000, [v(4000), v(10500)]), w(13000, 13000, 8000, 13000, [v(2500)]), w(8000, 13000, 8000, 8000, [v(2500)]), w(8000, 8000, 0, 8000, [v(1500), v(5500)]), w(0, 8000, 0, 0, [v(4000)]), { x1: 8000, y1: 8000, x2: 13000, y2: 8000, thickness: 108, type: 'int', openings: [{ pos: 2500, width: 900, height: 2100, sill: 0, type: 'door' }] }], labels: [{ x: 6000, y: 4000, text: 'Stue' }, { x: 10500, y: 10500, text: 'Værelse' }], items: [], roof: { type: 'gable', pitch: 30, overhang: 400 }, slab: true }, {});

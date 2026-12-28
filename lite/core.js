@@ -75,7 +75,9 @@ async function kvSet(key, val) {
   } catch { /* disk utilgængelig – data lever videre i hukommelsen */ }
 }
 
-export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders", "business", "users", "cadProjects", "runs", "meetings", "activity", "bills", "docs", "cases", "estates", "ansog", "ansogFiles", "lab"];
+/** Store ting pr. enhed (originale projektfiler) – uden for state, så de ikke læses ved start. */
+export const lagerHent = (k) => kvGet(k), lagerGem = (k, v) => kvSet(k, v);
+export const KEYS = ["settings", "conversations", "memories", "tasks", "knowledge", "feedback", "projects", "patches", "folders", "business", "users", "cadProjects", "runs", "meetings", "activity", "bills", "docs", "cases", "estates", "byggesager", "boligcases", "ansog", "ansogFiles", "lab", "labBib", "labLaert", "biz", "health", "delte", "udsnit"];
 export const state = {
   settings: { model: "", codeModel: "", lang: "da", agent: "konstruktor", autoMemory: true, autoLearn: true, voiceName: "", seedVersion: 0, whisper: "Xenova/whisper-base",
     profile: {
@@ -89,7 +91,7 @@ export const state = {
         "Træner (ca. 175 cm, senest ~65 kg; mål: muskelopbygning, lav fedtprocent). Spiser ikke fisk, laks, hytteost eller søde kartofler.",
     },
   },
-  conversations: [], memories: [], tasks: [], knowledge: [], feedback: [], projects: [], patches: [], folders: [],
+  conversations: [], memories: [], tasks: [], knowledge: [], feedback: [], projects: [], patches: [], folders: [], delte: {}, udsnit: [],
   business: { customers: [], employees: [], jobs: [], invoices: [] },
   users: [],
   cadProjects: [], // CAD "Byg projekt"-resultater (adskilt fra kodeværkstedets hjemmeside-projekter)
@@ -99,7 +101,13 @@ export const state = {
   ansog: [],      // Jobsøgning: ansøgninger (sendt, klar, kræver dig) – se ansog.js
   ansogFiles: {}, // CV som PDF til ansøgninger (bliver på enheden, synkroniseres ikke)
   cases: [],      // Juridiske sager (situation, regler, frister) – se jura.js
-  lab: [],        // Engineering Lab: konstruktioner med parametre, versioner og noter – se lab-projekt.js
+  labLaert: [],   // Jarvis Labs: regler, vaner og fejl, Jarvis har lært – se lab-laering.js
+  labBib: [],     // Jarvis Labs: ting, Jarvis har undersøgt og kan bygge igen – se lab-bibliotek.js
+  health: [],     // Health & Performance: profil, dagbog, planer, træning og mål – se docs/SUNDHED.md. Krypteres på serveren.
+  biz: [],        // Forretningsmotoren: projekter, idélister, undersøgelser og analyser – se biz-projekt.js
+  lab: [],        // Jarvis Labs: konstruktioner med parametre, versioner og noter – se lab-projekt.js
+  byggesager: [], // Byggesager: faser, krav, frister, budget og log – se byggesag.js
+  boligcases: [], // Købscases fra Bolig & marked, én pr. adresse – se ejd.js
   estates: [],    // Mine ejendomme: værdi, lån, drift, leje, vedligehold – se estates.js
   bills: [],       // Regninger (mail, e-Boks, indtastet) – betales af dig i bankappen; Jarvis minder dig om dem
   meetings: [],    // Møde-assistent: udskrift, noter, opsummering (lyd gemmes aldrig)
@@ -652,9 +660,9 @@ export function activeUser() { const id = state.settings.activeUser; return id ?
 // Logget ind på serveren: rollen og de funktioner ejeren har givet bestemmer (samme nøgler som serverens FEATURES).
 // Ikke logget ind (gammel lokal tilstand): de lokale profiler med PIN bestemmer som før.
 export const FEATURES = {
-  agents: { label: "Agenter", tools: ["agents", "company"] },
+  agents: { label: "Agenter", tools: ["agents", "company", "stab"] },
   firma: { label: "Firma, forretning og regninger", tools: ["firma", "marketing", "bills", "rengtilbud", "rengtjek"] },
-  byggeri: { label: "Byggeri og tegning", tools: ["tegning", "lab", "build", "uvaerdi", "trappe", "materialer", "dagslys", "ventilation", "co2", "project"] },
+  byggeri: { label: "Byggeri og tegning", tools: ["tegning", "lab", "labny", "labskitse", "labstyrke", "labopt", "labtegn", "labregn", "labmat", "labhold", "build", "uvaerdi", "trappe", "materialer", "dagslys", "ventilation", "co2", "project"] },
   bolig: { label: "Bolig og marked", tools: ["bolig"] },
   web: { label: "Web og kode", tools: ["code", "seo", "pages"] },
   mail: { label: "Mail, svar og jobsøgning", tools: ["mail", "reply", "job"] },

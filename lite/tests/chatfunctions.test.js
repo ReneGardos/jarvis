@@ -19,7 +19,7 @@ test("funktioner: unikke id'er, gyldige typer og tekst hvor det kræves", () => 
     if (f.kind === "ask" || f.kind === "send") assert.ok(f.text && f.text.length > 3, f.id);
     if (f.kind === "ask") assert.match(f.text, /[\s:]$/, `${f.id}: skal slutte, så man kan skrive videre`);
     if (f.kind === "calc") assert.ok(CALCS.includes(f.id), `${f.id} har ingen beregner`);
-    if (f.kind === "view") assert.ok(views.includes(f.id), `${f.id} findes ikke som side`);
+    if (f.kind === "view") assert.ok(views.includes(f.id) || new RegExp(`LAB_IND = \\{[^}]*\\b${f.id}:`).test(appSrc), `${f.id} findes ikke som side`);
     if (f.perm) assert.ok(TOOL_LABELS[f.perm], `${f.id}: ukendt rettighed ${f.perm}`);
   }
 });
@@ -46,5 +46,5 @@ test("alle beregnere i menuen kan regnes af et eksakt værktøj", () => {
   const tools = [...html.matchAll(/data-tool="([a-z0-9]+)"/g)].map((m) => m[1]);
   const viewTools = (appSrc.match(/const VIEW_TOOLS = \[([^\]]*)\]/)?.[1] || "").match(/"([a-z0-9]+)"/g)?.map((x) => x.slice(1, -1)) || [];
   const askTools = Object.keys(Function(`return ${appSrc.match(/export const ASK_TOOLS = (\{[^}]*\})/)?.[1] || "{}"}`)());
-  for (const t of tools) assert.ok(views.includes(t) || viewTools.includes(t) || askTools.includes(t) || GUIDED[t] || CALCS.includes(t) || ["agents", "more", "teknikfejl", "teknikviden"].includes(t), `Mere-menuen: ${t} fører ingen steder hen`);
+  for (const t of tools) assert.ok(views.includes(t) || viewTools.includes(t) || askTools.includes(t) || GUIDED[t] || CALCS.includes(t) || ["agents", "more", "teknikfejl", "teknikviden"].includes(t) || new RegExp(`\\b${t}: "`).test(appSrc.match(/const SUND_IND = .*/)[0]), `Mere-menuen: ${t} fører ingen steder hen`);
 });

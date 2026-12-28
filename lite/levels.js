@@ -6,17 +6,22 @@ import { itemBox } from "./cad-items.js";
 
 const clone = (x) => JSON.parse(JSON.stringify(x ?? null));
 export const levelName = (k) => (k ? `${k}. sal` : "Stue");
+/** Er loftet taget i brug? Så har det sin egen plan øverst, gemt i m.levels.tag. */
+export const harLoft = (m) => !!m?.roof?.tagetage && !!m.roof.type && m.roof.type !== "flat" && !m.roof.ingen && !m._loft;
+/** Antal planer, man kan tegne i: etagerne og tagetagen. */
+export const antalPlaner = (m) => floorsOf(m) + (harLoft(m) ? 1 : 0);
+export const planNavn = (m, k) => (k >= floorsOf(m) && harLoft(m) ? "Tagetage" : levelName(k));
 
 // Planen for én etage som en almindelig model, planeditoren kan tegne i
 export function levelView(m, k) {
-  if (!m || !k || k >= floorsOf(m)) return m;
-  const lv = m.levels?.[k] || {}, ext = (m.walls || []).filter((w) => w.type !== "int"), ints = (m.walls || []).filter((w) => w.type === "int");
+  const loft = !!k && k === floorsOf(m) && harLoft(m); if (!m || !k || (k >= floorsOf(m) && !loft)) return m;
+  const lv = (loft ? m.levels?.tag || { ext: [], walls: [], labels: [] } : m.levels?.[k]) || {}, ext = (m.walls || []).filter((w) => w.type !== "int"), ints = (m.walls || []).filter((w) => w.type === "int");
   // Udestue og garage er kun i stueplan: deres vægge er ikke med heroppe, og huset får sin egen ydervæg over deres tag
   const egne = ext.filter((w) => !isAnnexWall(m, w)), hb = bounds({ walls: egne.length ? egne : ext }), klem = (v, a, b) => Math.max(a, Math.min(b, v)), klip = (s) => ({ x1: klem(s.x1, hb.minX, hb.maxX), y1: klem(s.y1, hb.minY, hb.maxY), x2: klem(s.x2, hb.minX, hb.maxX), y2: klem(s.y2, hb.minY, hb.maxY) });
   const ax = annexRects(m), lav = (w) => ax.length > 0 && isAnnexWall(m, w, ax), tyk = ext.find((w) => !lav(w))?.thickness || 300, naht = ax.length ? annexSeams(m, ax).map(klip).map((s) => ({ ...s, type: "int", facade: true, naht: true, thickness: tyk, openings: [] })) : [];
-  const walls = [...ext.map((w, i) => (lav(w) ? null : { ...w, openings: clone(lv.ext?.[i]) || (w.openings || []).map(upperOpenings) })).filter(Boolean), ...naht, ...(lv.walls ? clone(lv.walls) : clone(ints))];
+  const walls = [...ext.map((w, i) => (lav(w) ? null : { ...w, openings: clone(lv.ext?.[i]) || (loft ? [] : (w.openings || []).map(upperOpenings)) })).filter(Boolean), ...naht, ...(lv.walls ? clone(lv.walls) : clone(ints))];
   const { levels, floors, ...rest } = m;
-  return { ...rest, walls, labels: clone(lv.labels) || clone(m.labels) || [], items: clone(lv.items) || [], detalje: clone(lv.detalje) || [], nedefra: (k > 1 ? m.levels?.[k - 1]?.items || [] : m.items || []).filter((t) => t.type === "trappe").map((t) => ({ w: 900, d: 3000, ...t })), _level: k };
+  return { ...rest, walls, labels: clone(lv.labels) || clone(m.labels) || [], items: clone(lv.items) || [], detalje: clone(lv.detalje) || [], bindinger: clone(lv.bindinger) || [], inst: m.inst?.etager?.[k], ...(loft ? { _loft: true, _floors: floorsOf(m) } : {}), nedefra: (k > 1 ? m.levels?.[k - 1]?.items || [] : m.items || []).filter((t) => t.type === "trappe").map((t) => ({ w: 900, d: 3000, ...t })), _level: k };
 }
 
 // Gem en rettet etageplan tilbage i huset. Ydervæggenes placering kan ikke flyttes fra en øvre etage – kun deres vinduer.
@@ -24,10 +29,13 @@ export function mergeLevel(m, k, edited) {
   if (!m || !k || !edited) return edited || m;
   const alle = (m.walls || []).filter((w) => w.type !== "int"), ax = annexRects(m), lav = (w) => ax.length > 0 && isAnnexWall(m, w, ax), ext = alle.filter((w) => !lav(w)), eExt = (edited.walls || []).filter((w) => w.type !== "int");
   const same = eExt.length === ext.length && eExt.every((w, i) => Math.abs(w.x1 - ext[i].x1) + Math.abs(w.y1 - ext[i].y1) + Math.abs(w.x2 - ext[i].x2) + Math.abs(w.y2 - ext[i].y2) < 2);
+  if (k === floorsOf(m) && harLoft(m)) k = "tag";
   const prev = m.levels?.[k] || {};
   const lv = { ...(prev.trappe ? { trappe: prev.trappe } : {}), ...(prev.floeje ? { floeje: prev.floeje } : {}), ext: same ? alle.map((w, i) => (lav(w) ? prev.ext?.[i] || [] : clone(eExt[ext.indexOf(w)].openings) || [])) : prev.ext, walls: clone((edited.walls || []).filter((w) => w.type === "int" && !w.naht)), labels: clone(edited.labels) || [], items: clone(edited.items) || [] };
-  if (edited.detalje?.length) lv.detalje = clone(edited.detalje);
-  return { ...m, ...(edited.vtyper ? { vtyper: [...(m.vtyper || []).filter((t) => !edited.vtyper.some((q) => q.id === t.id)), ...clone(edited.vtyper)] } : {}), ...(edited.lag ? { lag: clone(edited.lag) } : {}), ...(edited.rev ? { rev: clone(edited.rev) } : {}), levels: { ...(m.levels || {}), [k]: lv } };
+  if (edited.detalje?.length) lv.detalje = clone(edited.detalje); if (edited.bindinger?.length) lv.bindinger = clone(edited.bindinger);
+  // En lås til en ydervæg har brug for væggens mærke, og ydervæggene ligger i stueplanet
+  const maerker = same && eExt.some((w, i) => w.bid && !ext[i].bid) ? { walls: m.walls.map((w) => { const i = ext.indexOf(w); return i >= 0 && eExt[i].bid && !w.bid ? { ...w, bid: eExt[i].bid } : w; }) } : {};
+  return { ...m, ...maerker, ...(edited.vtyper ? { vtyper: [...(m.vtyper || []).filter((t) => !edited.vtyper.some((q) => q.id === t.id)), ...clone(edited.vtyper)] } : {}), ...(edited.lag ? { lag: clone(edited.lag) } : {}), ...(edited.rev ? { rev: clone(edited.rev) } : {}), ...(edited.mlag ? { mlag: clone(edited.mlag) } : {}), levels: { ...(m.levels || {}), [k]: lv } };
 }
 
 // Sæt en trappe i øvre plan samme sted som i stueplanet, så hullet i dækket passer
@@ -62,7 +70,7 @@ export function upperItems(m) {
   return out;
 }
 /** Hvor højt skal en trappe på etage k nå? Op til næste gulv, hvis der er en etage over – ellers én etagehøjde. */
-export const stairRise = (m, k = 0) => floorH(m) + (k < floorsOf(m) - 1 ? DECK : 0);
+export const stairRise = (m, k = 0) => floorH(m) + (k < antalPlaner(m) - 1 ? DECK : 0);
 
 /** Antal trin, så hvert trin er højst 20 cm. Bruges af 3D, hologram og fotobilleder, så trappen er ens overalt. */
 export const stairSteps = (hoejde) => Math.max(3, Math.ceil(hoejde / 200));

@@ -3,7 +3,7 @@
 // På telefon bruges docken som før.
 const WIDE = "(min-width: 1024px)";
 // "Agenter" er en del af Agent-HQ (samme side) – derfor kun ét punkt.
-const PRIMARY = [["home", "home", "Hjem"], ["chat", "chat", "Chat"], ["voice", "mic", "Tale"], ["company", "briefcase", "Agenter"]];
+const PRIMARY = [["home", "home", "Hjem"], ["chat", "chat", "Chat"], ["voice", "mic", "Tale"], ["company", "briefcase", "Agenter"], ["code", "code", "Webstudie"]];
 import { mountRailCore } from "./cores.js";
 import { menuFamilier } from "./menu-layout.js";
 import { forsideFor } from "./samling.js";
@@ -18,18 +18,22 @@ export function setRailHidden(on) {
   document.getElementById("railShow")?.setAttribute("aria-expanded", String(!on));
 }
 
-const FAST = new Set([...PRIMARY.map(([id]) => id), "account", "more"]);   // har allerede en fast plads øverst eller nederst
-/** Sidemenuens grupper: [{ title, items: [{ id, label, hint, ikon, under: [...] }] }]. Én linje pr. familie; resten foldes ud under den.
- *  Står familiens forside allerede fast i sidemenuen, vises de andre værktøjer direkte. Ren funktion. */
-export function railGrupper(cats, maa = () => true) {
-  const linje = (i) => ({ id: i.tool, label: i.kort || i.navn, hint: i.tip || "", ikon: i.ikon, under: [] });
-  return cats.map((c) => ({ title: c.cat, items: c.items.flatMap((f) => {
-    if (f.custom) return [];                                             // egne genveje ligger i "Mere"
-    const alle = f.alle.filter((i) => maa(i.tool)); if (!alle.length) return [];
-    const forside = f.hub ? f.id : alle[0].tool;
-    if (FAST.has(forsideFor(f))) return alle.filter((i) => !FAST.has(i.tool)).map((i) => ({ ...linje(i), label: i.navn }));
-    return [{ id: forside, label: f.navn, hint: f.linje, ikon: f.ikon, under: alle.length > 1 ? alle.map(linje).filter((i) => i.id !== forside) : [] }];
-  }) })).filter((g) => g.items.length);
+/** Grupper fra menu-arket: [{ title, items: [{ id, label, hint, icon(html) }] }]. Ren funktion over DOM-noder. */
+export function readSheet(root) {
+  const out = [];
+  let cur = null;
+  for (const el of root.querySelectorAll(".sheet-cat, .sheet-grid")) {
+    if (el.classList.contains("sheet-cat")) { cur = el.classList.contains("sheet-samlet") ? null : { title: el.textContent.trim(), items: [] }; if (cur) out.push(cur); continue; }
+    if (!cur) continue;
+    for (const b of el.querySelectorAll("button[data-tool]")) {
+      if (b.hidden || b.classList.contains("hidden")) continue;
+      const ic = b.querySelector("[data-ic], svg");
+      const hint = b.querySelector("small")?.textContent.trim() || "";
+      const label = [...b.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim() || b.textContent.replace(hint, "").trim();
+      cur.items.push({ id: b.dataset.tool, label, hint, icon: ic ? ic.outerHTML : "" });
+    }
+  }
+  return out.filter((g) => g.items.length);
 }
 
 let rail = null;
@@ -43,11 +47,12 @@ export function buildRail({ go, openTool, icon, maa }) {
   rail = document.createElement("nav");
   rail.className = "rail"; rail.setAttribute("aria-label", "Hovedmenu");
   const closed = new Set(collapsed());
-  const groups = railGrupper(menuFamilier(), maa);
-  const knap = (i, sub = "") => `<button data-rail="${esc(i.id)}" title="${esc(i.hint)}" type="button">${sub ? "" : icon(i.ikon)}<span>${esc(i.label)}</span></button>`;
+  // Webstudiet står fast øverst, når brugeren har adgang til det (kortet i Værktøjer følger adgangen)
+  const main = PRIMARY.filter(([id]) => id !== "code" || sheet.querySelector(".web-card:not(.hidden)"));
+  const groups = readSheet(sheet).filter((g) => g.items.some((i) => !PRIMARY.some(([p]) => p === i.id)));
   rail.innerHTML = `<div class="rail-brand"><button class="rail-core" type="button" aria-label="Tal med Jarvis" title="Tryk og tal med Jarvis"></button><b>Jarvis</b>
       <button class="rail-hide" type="button" aria-label="Skjul menuen" title="Skjul menuen">«</button></div>
-    <ul class="rail-main">${PRIMARY.map(([id, ic, label]) => `<li><button data-rail="${id}" data-primary type="button">${icon(ic)}<span>${label}</span></button></li>`).join("")}</ul>
+    <ul class="rail-main">${main.map(([id, ic, label]) => `<li><button data-rail="${id}" data-primary type="button">${icon(ic)}<span>${label}</span></button></li>`).join("")}</ul>
     <div class="rail-groups">${groups.map((g) => `<section class="rail-group ${closed.has(g.title) ? "closed" : ""}">
       <button class="rail-gh" type="button" aria-expanded="${!closed.has(g.title)}" data-group="${esc(g.title)}">${esc(g.title)}<span aria-hidden="true">›</span></button>
       <ul>${g.items.map((i) => `<li class="rail-fam">${knap(i)}${i.under.length ? `<button class="rail-fold" type="button" aria-expanded="false" aria-label="Vis alt i ${esc(i.label)}">${icon("chevdown")}</button><ul class="rail-under" hidden>${i.under.map((u) => `<li>${knap(u, "sub")}</li>`).join("")}</ul>` : ""}</li>`).join("")}</ul></section>`).join("")}</div>

@@ -88,13 +88,19 @@ def make_llm(db: AsyncSession, forced_model: str | None, agent_name: str = ""):
 
 def approval_requester(db: AsyncSession):
     async def request(ctx: ToolContext, tool: Tool, args: dict, reason: str) -> int:
-        summary = tool.summary(args) if tool.summary else f"{tool.name}({args})"
+        from app.services.beskeder import action_text, clip, plain
+        summary = tool.summary(args) if tool.summary else action_text(tool.name, args)
         a = Approval(agent=ctx.agent, tool=tool.name, args=args, risk=int(tool.risk), reason=reason,
                      summary=summary[:1000], conversation_id=ctx.conversation_id)
         db.add(a)
         await db.commit()
         from app.services.notify import notify
-        await notify(db, "Jarvis beder om godkendelse", summary, level="warning", link="/approvals")
+        who = ""
+        if db.info.get("custom_agent_id"):
+            from app.db.models import CustomAgent
+            me = await db.get(CustomAgent, db.info["custom_agent_id"])
+            who = me.name if me else ""
+        await notify(db, f"{who or 'Jarvis'} venter på dit ja", clip(plain(summary)), level="warning", link="/approvals")
         return a.id
     return request
 

@@ -44,7 +44,7 @@ Svar KUN med ét JSON-objekt:
 "navn":"kort navn: måleværdien ved spec, den anden del ved connection, fejlens navn ved failure – ellers tom","tekst":"oplysningen på dansk, med enhed","kilder":[{"n":1,"citat":"5-12 ORD ORDRET fra kilden, på kildens sprog"}]}],
 "ukendt":["vigtigt, som kilderne ikke svarer på"]}
 Regler:
-- Højst 12 dele og 26 fakta, korte sætninger. Vigtigst først: funktion for hver del, derefter specifikationer, typiske fejl, kontrol og reservedele.
+- Højst 16 dele og 36 fakta, korte sætninger. Vigtigst først: funktion for hver del, derefter specifikationer, typiske fejl, kontrol og reservedele.
 - "citat" skal stå ordret i kilden. Har du ingen kilde, så lad "kilder" være tom – så gemmes det som en antagelse. Opfind aldrig delnumre, mål eller specifikationer.
 - Kilder om en anden model må bruges til generel virkemåde, men ikke til delnumre eller specifikationer.
 - Materialer kun, når en kilde nævner dem."""
@@ -143,6 +143,26 @@ def parse_verdicts(text: str, idx: list[int]) -> dict[int, bool | None]:
         return {}
     val = {"ja": True, "nej": False, "delvist": None}
     return {i: val[v] for i in idx if (v := str(ans.get(str(i), "")).strip().lower()) in val}
+
+
+ANSWER_RULES = """Du er Jarvis. Brugeren har fået undersøgt en ting og stillede et spørgsmål. Svar direkte på det ud fra VIDEN.
+Svar KUN med JSON: {"svar":"2-5 korte sætninger på dansk, vigtigst først","linjer":[numrene på de linjer, svaret bygger på],"sikker":true}
+"sikker" er false, hvis viden ikke giver svaret, eller svaret bygger på en antagelse; sig det så også i svaret. Opfind aldrig delnumre, mål eller priser."""
+
+
+def answer_messages(ident: dict, lines: list[str], question: str) -> list[dict]:
+    risks = safety.risks_for(ident.get("type", ""), ident.get("name", ""), question)
+    body = "\n".join(f"[{i}] {x}" for i, x in enumerate(lines, 1)) or "(ingen)"
+    return [{"role": "system", "content": SYSTEM_GUARD + "\n\n" + ANSWER_RULES + "\n" + safety.prompt_rules(risks)},
+            {"role": "user", "content": f"TING: {subject(ident)}\nVIDEN:\n{wrap_untrusted(body, 'indsamlet viden')[0]}\n\nSPØRGSMÅL: {question[:1000]}"}]
+
+
+def parse_answer(text: str, lines: list[str]) -> dict | None:
+    j = load_json(text)
+    if not _clip(j.get("svar"), 1500):
+        return None
+    used = [n for n in j.get("linjer") or [] if isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= len(lines)] if isinstance(j.get("linjer"), list) else []
+    return {"text": _clip(j["svar"], 1500), "lines": [lines[n - 1] for n in dict.fromkeys(used)][:8], "sure": j.get("sikker") is True and bool(used)}
 
 
 ASK_RULES = """Du er Jarvis og svarer på et spørgsmål om en ting eller en del, som du tidligere har undersøgt.

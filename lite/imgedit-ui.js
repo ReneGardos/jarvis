@@ -3,7 +3,7 @@
 // det fulde billede behandles først, når du gemmer eller deler.
 import { ic } from "./icons.js";
 import { $, esc, toast, aiReady, generate } from "./core.js";
-import { makeImage, photoPrompt } from "./imagegen.js";
+import { makeImage, photoPrompt, puterWanted, connectPuter, disconnectPuter } from "./imagegen.js";
 import * as E from "./imgedit.js";
 
 const PREVIEW = 1080, MAX_SOURCE = 4096;
@@ -14,8 +14,9 @@ const SLIDERS = [
 ];
 // AI-billeder: gratis og direkte fra telefonen (imagegen.js) – ingen server, ingen nøgle, ingen betaling.
 export const AI_TIERS = [
-  ["auto", "Gratis · hurtig", "FLUX (Pollinations) · 5–20 sek. Fejler den, prøves AI Horde"],
-  ["kvalitet", "Gratis · fotorealistisk", "Juggernaut XL m.fl. (AI Horde) · 1–5 min. i kø"],
+  ["auto", "Bedste gratis", "Nano Banana, hvis Puter er forbundet – ellers FLUX (Cloudflare) eller fotorealistisk SDXL (AI Horde)"],
+  ["hurtig", "Hurtig", "Det hurtigste, der er sat op. Sidste udvej: en svag prøve fra Pollinations (768 px, logo)"],
+  ["kvalitet", "Fotorealistisk", "Nano Banana eller Leonardo (Cloudflare) – ellers Juggernaut XL via AI Horde (1–5 min. i kø)"],
 ];
 const AI_ASPECTS = ["1:1", "4:5", "3:2", "16:9", "9:16"];
 /** Nærmeste understøttede format for et billede (til redigering). */
@@ -293,6 +294,9 @@ function aiHTML() {
     </div>
     <div class="segment" id="ieAspects" style="margin:8px 0">${AI_ASPECTS.map((a) => `<button type="button" data-aspect="${a}" class="${AI.aspect === a ? "on" : ""}">${a}</button>`).join("")}</div>
     <label class="ie-check"><input type="checkbox" id="ieEnh" style="width:auto" checked> Gør beskrivelsen fotorealistisk automatisk</label>
+    <div class="ie-puter muted" id="iePuter">${puterWanted()
+      ? `🍌 Nano Banana er forbundet (din gratis Puter-konto). <button class="btn sub sm" type="button" id="iePuterOff">Fjern</button>`
+      : `🍌 <b>Nano Banana gratis:</b> forbind en gratis Puter-konto, så laves og redigeres billeder med Googles Nano Banana 2 (månedlig gratis kvote på din egen konto). <button class="btn sub sm" type="button" id="iePuterOn">Forbind Puter</button>`}</div>
     <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
       ${has ? `<button class="btn" id="ieAIEdit" type="button">Redigér med AI</button><button class="btn ghost" id="ieAINew" type="button">Nyt billede</button>` : `<button class="btn" id="ieAINew" type="button">Lav billede</button>`}
       ${AI.versions.length ? `<button class="btn ghost" id="ieAIBack" type="button">${ic("undo", 16)} Forrige version</button>` : ""}
@@ -320,6 +324,12 @@ export async function requestImage({ prompt, tier = "auto", aspect, image, enhan
 
 function wireAI(host) {
   const out = () => $("#ieAIOut", host);
+  $("#iePuterOn", host)?.addEventListener("click", async () => {
+    out().textContent = "Åbner Puter – log ind eller opret en gratis konto i vinduet …";
+    try { const ok = await connectPuter(); AI.last = ok ? "✓ Nano Banana er forbundet. Prøv at lave et billede." : "Puter blev ikke forbundet."; rerender(host); }
+    catch (e) { out().textContent = "⚠️ " + (e.message || e) + " (tillad pop op-vinduer, og prøv igen)"; }
+  });
+  $("#iePuterOff", host)?.addEventListener("click", async () => { await disconnectPuter(); AI.last = "Puter er fjernet fra denne enhed."; rerender(host); });
   host.querySelectorAll("[data-tier]").forEach((b) => (b.onclick = () => {
     AI.tier = b.dataset.tier; host.querySelectorAll("[data-tier]").forEach((x) => x.classList.toggle("on", x === b));
     $("#ieTierInfo", host).textContent = AI_TIERS.find((t) => t[0] === AI.tier)[2];

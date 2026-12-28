@@ -8,13 +8,16 @@ export const COLORS = [
 ];
 /** Projekttyper: ikon, farve, assistent og de oplysninger, Jarvis har mest brug for. */
 export const TYPES = [
-  { id: "byggesag", name: "Byggesag", icon: "ruler", color: "tegl", agent: "konstruktor", hint: "Fx Tilbygning, Danmarksgade 31", brief: ["Adresse", "Bygherre", "Opgave", "Budget", "Frist"] },
-  { id: "kunde", name: "Kunde", icon: "people", color: "himmel", agent: "", hint: "Fx Familien Hansen", brief: ["Kunde", "Kontakt", "Aftale", "Pris", "Vigtigt at huske"] },
-  { id: "ejendom", name: "Ejendom", icon: "home", color: "mos", agent: "", hint: "Fx Udlejning i Silkeborg", brief: ["Adresse", "Pris", "Leje", "Plan", "Næste skridt"] },
-  { id: "firma", name: "Firma", icon: "briefcase", color: "eg", agent: "", hint: "Fx Success Cleaning", brief: ["Firma", "Ydelser", "Kunder", "Tone og farver", "Mål"] },
-  { id: "digitalt", name: "Web og app", icon: "code", color: "blomme", agent: "developer", hint: "Fx Ny hjemmeside", brief: ["Formål", "Målgruppe", "Sider", "Stil"] },
-  { id: "andet", name: "Andet", icon: "folder", color: "skifer", agent: "", hint: "Fx Ferie 2027", brief: ["Mål", "Vigtigt at vide"] },
+  { id: "byggesag", mapper: ["Tegninger", "Beregninger", "Myndigheder", "Tilbud og økonomi", "Aftaler", "Billeder"], name: "Byggesag", icon: "ruler", color: "tegl", agent: "konstruktor", hint: "Fx Tilbygning, Danmarksgade 31", brief: ["Adresse", "Bygherre", "Opgave", "Budget", "Frist"] },
+  { id: "kunde", mapper: ["Aftaler", "Tilbud og fakturaer", "Korrespondance"], name: "Kunde", icon: "people", color: "himmel", agent: "", hint: "Fx Familien Hansen", brief: ["Kunde", "Kontakt", "Aftale", "Pris", "Vigtigt at huske"] },
+  { id: "ejendom", mapper: ["Økonomi", "Lejere og kontrakter", "Vedligehold", "Dokumenter"], name: "Ejendom", icon: "home", color: "mos", agent: "", hint: "Fx Udlejning i Silkeborg", brief: ["Adresse", "Pris", "Leje", "Plan", "Næste skridt"] },
+  { id: "firma", mapper: ["Økonomi", "Kunder", "Marketing", "Dokumenter"], name: "Firma", icon: "briefcase", color: "eg", agent: "", hint: "Fx Success Cleaning", brief: ["Firma", "Ydelser", "Kunder", "Tone og farver", "Mål"] },
+  { id: "digitalt", mapper: ["Design", "Tekster", "Billeder", "Kode", "Lancering"], name: "Web og app", icon: "code", color: "blomme", agent: "developer", hint: "Fx Ny hjemmeside", brief: ["Formål", "Målgruppe", "Sider", "Stil"] },
+  { id: "boligkoeb", name: "Boligkøb", icon: "key", color: "kobber", agent: "", hint: "Fx Vores hus i Aarhus", mapper: ["Boliger vi ser på", "Økonomi og budget", "Bank og lån", "Rapporter og papirer", "Tegninger", "Besigtigelser", "Advokat og handel"], brief: ["Område", "Budget", "Ønsker", "Skal have", "Overtagelse"] },
+  { id: "andet", name: "Tomt projekt", icon: "folder", color: "skifer", agent: "", hint: "Fx Ferie 2027", brief: [] },
 ];
+/** Mapperne, en projekttype starter med. Ren funktion. */
+export const startMapper = (type, nyId) => (TYPES.find((t) => t.id === type)?.mapper || []).map((navn) => ({ id: nyId(), navn }));
 export const typeOf = (f) => TYPES.find((t) => t.id === f?.type) || TYPES[TYPES.length - 1];
 export const colorOf = (f) => (COLORS.find((c) => c[0] === (f?.color || typeOf(f).color)) || COLORS[COLORS.length - 1])[2];
 export const briefTemplate = (t) => (t?.brief || []).map((b) => `${b}: `).join("\n");

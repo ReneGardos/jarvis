@@ -14,6 +14,9 @@ import { api, devices, isConnected, jobs as serverJobs } from "./account.js";
 import { askMarketing, commandDeps, currentConv, isMarketing, runVoiceActions, sendMessage, sigOmOpkald, speakText, stopSpeaking } from "./app.js";
 import * as Ring from "./ring.js";
 import { voiceFind } from "./voice-nav.js";
+import * as Projekt from "./projekt-ui.js";
+import * as TV from "./tegning-voice.js";
+import { findTegning, omTegning } from "./gor-det.js";
 import * as Sketch from "./sketch-ui.js";
 import * as Live from "./live-voice.js";
 import { wantsWrite } from "./write.js";
@@ -576,18 +579,28 @@ async function pageTurn(blob, type) {
   bubble("du", full);
   pageText(full, alts);
 }
+/** Åbn det, stemmen fandt – også en bestemt del af Tegning (3D, facader, ingeniør …). */
+function openFound(f) { if (f.pane) { state.settings.cadPane = f.pane; save("settings"); } commandDeps().go(f.view); }
+TV.wire({ go: (v) => commandDeps().go(v) });
 function pageText(text, alts = []) {
   useLearned(state.settings.hoert); let alt = "";
   // to modeller har hørt sætningen: tag den udgave, siden forstår (diktat er altid ordret)
   { const p = Live.active(); if (p?.name !== "skriv" && alts.length) { const c = choose([text, ...alts], (t) => (p?.ok ? p.ok(t) : canShow(wish(t)))); if (c.text !== text) { trace("valg", { anden: true }); bubble("du", c.text); } text = c.text; alt = c.alt; } }
   if (wantsEnd(text)) { bubble("jarvis", "Selv tak."); return stopVoice(); }
   const page = Live.active();
+  if (Projekt.forstaa(wish(text))) return handle(text);   // "læg tegningen i projektet" – også når man står i Tegning eller 3D-værkstedet
+  if (page?.name === "tegning" && TV.tager(text)) { trace("page", { name: "tegning", chars: text.length }); return page.hear(text, { alt }); }   // i Tegning rettes tegningen – også "tegn et hus …"
   if (/^(?:(?:gå |hop |kom )?tilbage til |åbn |vis |gå til )(?:jarvis-?)?bordet$/.test(wish(text).toLowerCase().replace(/[.!?]+$/, "")) && page?.name !== "bord") { bubble("jarvis", "Her er bordet."); return commandDeps().go("bord"); }
   if (findObjekt(wish(text)) && /^(?:tegn|lav|design|byg|opret|skits|konstru|start)/i.test(wish(text)) && !["bord", "laerred", "skriv", "grafik", "tegning"].includes(page?.name)) return handle(text);
   if ((wantsBoard(wish(text), { voice: true }) || Sketch.wantsSketch(wish(text)) && !Sketch.bareOpen(wish(text))) && !["bord", "laerred", "skriv", "grafik"].includes(page?.name)) return handle(text);   // "lav en graf …" fra en hvilken som helst side
+  // "Find den sidste byggetegning" – fra alle sider (på Tegning klarer siden det selv)
+  { const ft = page?.name === "tegning" ? null : findTegning(text, TV.findCtx(page?.name)); if (ft) { trace("find", { kind: "tegning", ok: !ft.ingen }); bubble("jarvis", ft.say); if (!ft.ingen) TV.aabnTegning(ft.id, ft.pane); return; } }
+  // En ordre om huset, mens en anden side er åben (ikke de sider, der selv tegner): hop over i Tegning og gør det dér
+  if (page && !["tegning", "bord", "laerred", "grafik", "skriv"].includes(page.name) && !page.claims?.(text) && state.settings.cadModel?.walls?.length && omTegning(text)) { trace("page", { open: "tegning" }); TV.sigTil(text); return; }
   const found = page?.claims?.(text) ? null : voiceFind(text, state);   // "vis dokumentet" på Bordet er dokumentet på Bordet, ikke siden Dokumenter
-  if (found && found.view !== page?.name) { trace("find", { kind: found.kind, view: found.view }); try { commandDeps().go(found.view); } catch {} bubble("jarvis", found.say); return; }
-  if (!page) return handle(text);                     // siden blev lukket imens – så svarer Jarvis som normalt
+  if (found && found.view !== page?.name) { trace("find", { kind: found.kind, view: found.view }); try { openFound(found); } catch {} bubble("jarvis", found.say); return; }
+  if (!page) return handle(text);
+  if (page.wants && !page.wants(text)) return handle(text);   // et almindeligt spørgsmål ("hvad er klokken") får svar af Jarvis, ikke af siden                     // siden blev lukket imens – så svarer Jarvis som normalt
   trace("page", { name: page.name, chars: text.length });
   page.hear(text, { alt });                            // siden har sin egen kø – vi venter ikke på den
 }
@@ -610,7 +623,7 @@ async function listenNative() {
 }
 
 // Uden en side, der lytter med: fortæl talegenkendelsen, hvilke ordrer der plejer at komme. Ellers staver den "lav" som "læv".
-const COMMANDS = "Tegn en raket. Lav et billede. Lav en PDF-fil. Lav en graf. Lav en 3D-tegning. Tegn et hus på 120 kvadratmeter med tre værelser. Tegn en reol på 80 gange 30 gange 200 centimeter. Skriv et brev. Vis mine opgaver. Åbn lærredet. Åbn bordet. Send en mail til kunden om rengøring, faktura og tilbud.";
+const COMMANDS = "Tegn en raket. Lav et billede. Lav en PDF-fil. Lav en graf. Lav en 3D-tegning. Tegn et hus på 120 kvadratmeter med tre værelser. Tegn en reol på 80 gange 30 gange 200 centimeter. Skriv et brev. Vis mine opgaver. Åbn lærredet. Åbn bordet. Find den sidste byggetegning. Vis huset i 3D. Send en mail til kunden om rengøring, faktura og tilbud.";
 /** Send lyd til talegenkendelsen. Returnerer { text } eller { error }. */
 async function stt(blob, type) {
   const lang = state.settings.lang === "en" ? "en" : "da";
@@ -666,8 +679,19 @@ async function handle(text, { fixed = false, alts = [] } = {}) {
   if (wantsBriefing(text)) { await briefing(true); return next(); }
   if (await isMarketing(text, undefined, { sureOnly: true })) return marketing(text, turn);
   const order = wish(text);   // "jeg vil gerne have, at du tegner en raket" → "tegn en raket"
+  // "Læg tegningen i projektet Danmarksgade", "tilføj Lars til projektet" → uden AI, og vi lytter videre
+  { const o = Projekt.forstaa(order) || Projekt.forstaa(text); if (o) { let svar; try { svar = (await Projekt.udfoer(o)).svar; } catch (e) { console.warn("projekt:", e); svar = "Det lykkedes ikke. Prøv igen om lidt."; } trace("projekt", { goer: o.goer }); bubble("jarvis", svar); await speak(svar.replace(/\n+- /g, ", ").slice(0, 500)); return next(); } }
+  // "Find den sidste byggetegning, jeg bad om" → den åbner i Tegning
+  { const ft = findTegning(text, TV.findCtx()); if (ft) { trace("find", { kind: "tegning", ok: !ft.ingen }); if (!ft.ingen) TV.aabnTegning(ft.id, ft.pane); bubble("jarvis", ft.say); await speak(ft.say); return next(); } }
+  // "Flyt døren i stuen", "lav byggetegninger", "lav ingeniørberegninger på huset" → Tegning åbner og gør det, mens du ser på
+  if (omTegning(text)) {
+    if (state.settings.cadModel?.walls?.length) { trace("page", { open: "tegning" }); TV.sigTil(text); bubble("jarvis", "Jeg retter tegningen – bare fortæl videre."); return next(); }
+    if (/byggetegning|arkitekttegning|bygningstegning|ingeniørberegning|statik/i.test(order) && !/kvadratmeter|m2|m²|\d\s*(?:x|gange)\s*\d/i.test(order)) { const m = "Du har ingen hustegning endnu. Sig fx: tegn et hus på 140 kvadratmeter med fire værelser – så laver jeg tegningerne."; bubble("jarvis", m); await speak(m); return next(); }
+  }
   // "Design en gearkasse på tre kilowatt" → Engineering Lab
   { const lab = (await import("./app.js")).tilLab(order); if (lab) { trace("page", { open: "lab" }); try { commandDeps().go("lab"); } catch {} bubble("jarvis", lab.tekst); await speak(lab.tekst); return next(); } }
+  // "Hvad hvis prisen stiger ti procent" → forretningsmotoren; kortet ligger i chatten, og svaret læses op
+  { const A = await import("./app.js"), B = await import("./biz-vil.js"), ST = await import("./stab.js"); if (ST.vilStab(order) || B.vilForretning(order, B.tilstand(state, A.currentConv().messages)) || A.currentConv().bizSpoerg) { bubble("jarvis", "Et øjeblik …"); const svar = await A.stemmeForretning(order); if (turn !== V.turn || !V.on) return; if (svar) { trace("biz", {}); bubble("jarvis", svar); await speak(svar); return next(); } } }
   // "Tegn et badeværelse på 2 gange 3 meter" → Tegning, i de rigtige mål, og vi lytter videre
   if (findObjekt(order) && /^(?:tegn|lav|design|byg|opret|skits|konstru|start)/i.test(order)) {
     try { const svar = (await (await import("./app.js")).tegnObjekt(order)).split("\n")[0].replace(/^✓ /, ""); trace("page", { open: "tegning" }); try { commandDeps().go("tegning"); } catch {} bubble("jarvis", svar); await speak(svar); return next(); }
@@ -708,7 +732,7 @@ async function handle(text, { fixed = false, alts = [] } = {}) {
   const found = voiceFind(text, state);
   if (found) {
     trace("find", { kind: found.kind, view: found.view });
-    try { commandDeps().go(found.view); } catch {}
+    try { openFound(found); } catch {}
     bubble("jarvis", found.say);
     await speak(found.say);
     return next();

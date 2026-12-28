@@ -560,6 +560,37 @@ class RemoteInput(Owned, Base):
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+# ---------- Fjernsyn som skærm: parring med kode + postkasse mellem fjernsyn og telefon ----------
+class TvLink(Base):
+    """Et fjernsyn (eller en computer ved fjernsynet), der viser appen. Uden ejer, indtil telefonen har sagt ja til koden.
+    Kode og hemmelighed gemmes kun som SHA-256. session_id er fjernsynets eget login, som kan trækkes tilbage."""
+    __tablename__ = "tv_links"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=True)
+    status: Mapped[str] = mapped_column(String(10), default="pending", index=True)           # pending / linked / closed
+    code_hash: Mapped[str] = mapped_column(String(64), default="", index=True)
+    secret_hash: Mapped[str] = mapped_column(String(64), default="")
+    name: Mapped[str] = mapped_column(String(60), default="")
+    phone: Mapped[str] = mapped_column(String(60), default="", server_default="")            # enheden, der sagde ja
+    session_id: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    ip: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))                    # kodens udløb
+    linked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class TvMsg(Base):
+    """Post mellem fjernsyn og telefon (slettes, når den er hentet). UNLOGGED: aldrig i Postgres' log eller backup."""
+    __tablename__ = "tv_msgs"
+    __table_args__ = {"prefixes": ["UNLOGGED"]}
+    id: Mapped[int] = mapped_column(primary_key=True)
+    link_id: Mapped[int] = mapped_column(ForeignKey("tv_links.id", ondelete="CASCADE"), index=True)
+    dest: Mapped[str] = mapped_column(String(4))                                              # tv / ctl
+    body: Mapped[dict] = mapped_column(JSON, default=dict)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 # ---------- 3.3: Personlig mail (IMAP/SMTP med app-adgangskode) ----------
 class MailAccount(Owned, Base, TimestampMixin):
     """Brugerens egen mailkonto. Adgangskoden er krypteret (Fernet) og sendes aldrig tilbage til appen eller AI'en."""
@@ -853,3 +884,140 @@ class MediaProject(Owned, Base, TimestampMixin):
 
 # SUCCESS MARKETING's tabeller ligger i deres eget modul, men hører til samme metadata (Alembic og create_all skal se dem)
 from app.marketing import models as _marketing_models  # noqa: E402,F401
+
+
+# ---------------- Fælles projekter ----------------
+# Disse tabeller er med vilje IKKE Owned: flere brugere deler dem. Adgangen afgøres derfor ét sted, i
+# app/services/sharing.py (role_in / file_for) – alle ruter skal gå gennem de to funktioner.
+class SharedProject(Base):
+    """Et projekt, som ejeren har delt med andre. seq tælles op ved hver ændring, så enhederne kan hente "alt nyt siden"."""
+    __tablename__ = "shared_projects"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    seq: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SharedMember(Base):
+    """En deltager. status "invited", til personen selv har sagt ja. user_id er tom, til mailen har en konto."""
+    __tablename__ = "shared_members"
+    __table_args__ = (UniqueConstraint("project_id", "email", name="uq_shared_member"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("shared_projects.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    email: Mapped[str] = mapped_column(String(255), index=True)
+    role: Mapped[str] = mapped_column(String(10), default="editor")       # editor / viewer
+    status: Mapped[str] = mapped_column(String(10), default="invited")    # invited / active
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SharedItem(Base):
+    """Én ting i projektet: tegning, 3D-model, beregning, dokument, fil, opgave, samtale eller projektets oplysninger.
+    Slettede rækker beholdes uden indhold, så de andre enheder får besked."""
+    __tablename__ = "shared_items"
+    __table_args__ = (UniqueConstraint("project_id", "kind", "item_id", name="uq_shared_item"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("shared_projects.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    item_id: Mapped[str] = mapped_column(String(80))
+    title: Mapped[str] = mapped_column(String(200), default="")
+    data: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    rev: Mapped[int] = mapped_column(Integer, default=0)
+    deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ProjectFile(Base):
+    """Den originale fil (PDF, DXF, STL, billede …). Uden project_id kan kun den, der lagde den op, hente den."""
+    __tablename__ = "project_files"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[str | None] = mapped_column(ForeignKey("shared_projects.id", ondelete="SET NULL"), nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    size: Mapped[int] = mapped_column(Integer)
+    parts: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ProjectFilePart(Base):
+    __tablename__ = "project_file_parts"
+    file_id: Mapped[str] = mapped_column(ForeignKey("project_files.id", ondelete="CASCADE"), primary_key=True)
+    n: Mapped[int] = mapped_column(Integer, primary_key=True)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class UserContact(Base):
+    """To brugere, der er forbundet med hinanden. user_id spurgte; other_id er tom, til mailen har en konto.
+    status: invited / active / declined (et nej vises aldrig for den, der spurgte)."""
+    __tablename__ = "user_contacts"
+    __table_args__ = (UniqueConstraint("user_id", "email", name="uq_user_contact"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    other_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    email: Mapped[str] = mapped_column(String(255), index=True)
+    status: Mapped[str] = mapped_column(String(10), default="invited")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# ---------- JARVIS 4.0: personlig intelligens (app/personal) ----------
+class Recommendation(Owned, Base, TimestampMixin):
+    """Noget, Jarvis har fundet, med begrundelse og kilder. Samme nøgle = samme sag; fingerprint skifter, når sagen ændrer sig."""
+    __tablename__ = "recommendations"
+    __table_args__ = (UniqueConstraint("user_id", "key", name="uq_recommendation_user_key"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(180))
+    kind: Mapped[str] = mapped_column(String(40))
+    source: Mapped[str] = mapped_column(String(20))                       # mail / kalender / app / agenter / faerdigheder
+    priority: Mapped[str] = mapped_column(String(10), default="low")      # urgent / important / low
+    status: Mapped[str] = mapped_column(String(12), default="open", index=True)  # open/snoozed/accepted/rejected/done/resolved
+    fingerprint: Mapped[str] = mapped_column(String(24), default="")
+    data: Mapped[dict] = mapped_column(JSON, default=dict)                # titel, fund, hvorfor, forslag, gevinst, kilder, handling
+    snooze_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"), nullable=True)
+
+
+class AssistantSkill(Owned, Base, TimestampMixin):
+    """En lært fremgangsmåde. Selve indholdet ligger i versionerne (app/personal/skills.py har reglerne)."""
+    __tablename__ = "assistant_skills"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    description: Mapped[str] = mapped_column(String(300), default="")
+    status: Mapped[str] = mapped_column(String(12), default="draft", index=True)  # draft / tested / active / paused
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    auto: Mapped[bool] = mapped_column(Boolean, default=False)            # kør selv, når hændelsen sker (kun ufarlige værktøjer)
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AssistantSkillVersion(Owned, Base):
+    __tablename__ = "assistant_skill_versions"
+    __table_args__ = (UniqueConstraint("skill_id", "version", name="uq_skill_version"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    skill_id: Mapped[int] = mapped_column(ForeignKey("assistant_skills.id", ondelete="CASCADE"), index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    definition: Mapped[dict] = mapped_column(JSON, default=dict)
+    note: Mapped[str] = mapped_column(String(300), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SkillExecution(Owned, Base):
+    """Én kørsel. (skill_id, event_key) er unik, så den samme mail aldrig starter en færdighed to gange."""
+    __tablename__ = "skill_executions"
+    __table_args__ = (UniqueConstraint("skill_id", "event_key", name="uq_skill_event"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    skill_id: Mapped[int] = mapped_column(ForeignKey("assistant_skills.id", ondelete="CASCADE"), index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"), nullable=True)
+    event_key: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    event: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    test: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(12), default="running", index=True)  # offered / running / ok / failed / skipped
+    reasons: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
