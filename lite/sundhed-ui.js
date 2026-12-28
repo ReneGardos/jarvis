@@ -20,7 +20,7 @@ let rod = null, go = () => {};
 const main = () => $(".sh-main", rod);
 export function renderSundhed(host, d = {}) {
   go = d.go || go; if (d.side && NAVN[d.side]) S.side = d.side; S.dag ||= R.dag(); if (S.tid !== R.dag()) { S.dag = R.dag(); S.tid = R.dag(); S.madDag = null; }
-  host.innerHTML = `<div class="sh" id="shRod"><header class="sh-top">${Nav.knapper()}<h2>Health &amp; Performance</h2><button type="button" class="jn-b" data-side="indstil" aria-label="Indstillinger">${I("gear", 20)}</button></header><nav class="sh-nav" aria-label="Health &amp; Performance"></nav><main class="sh-main"></main></div>`;
+  host.innerHTML = `<div class="sh" id="shRod"><header class="sh-top">${Nav.knapper()}<div class="sh-heading"><span>Performance Lab</span><h2>Health &amp; Performance</h2></div><button type="button" class="jn-b" data-side="indstil" aria-label="Indstillinger">${I("gear", 20)}</button></header><nav class="sh-nav" aria-label="Health &amp; Performance"></nav><main class="sh-main"></main></div>`;
   rod = $("#shRod", host); rod.addEventListener("click", klik); rod.addEventListener("submit", send); rod.addEventListener("change", aendret); rod.addEventListener("input", skrevet); vis(S.side, true);
 }
 export const fraHash = (h) => { const m = String(h).match(/^#sundhed(?:=([a-z]+))?$/); if (!m) return false; S.side = NAVN[m[1]] ? m[1] : "overblik"; return true; };
@@ -33,6 +33,7 @@ export function tegn() {
   const m = main(); if (lk && FOELSOM.has(S.side)) m.innerHTML = kort(NAVN[S.side], `<p>${esc(D.LUKKET[lk])}</p>${knap("side:profil", "Ret profilen")}`);
   else if (!p && !["overblik", "profil", "indstil", "oevelser", "forskning", "tilskud", "krop", "ro", "spoerg"].includes(S.side)) m.innerHTML = kort("Lav din profil først", `<p>Jarvis skal kende alder, højde, vægt og mål for at kunne regne.</p>${knap("side:profil", "Lav profil", "")}`);
   else m.innerHTML = (SIDER[S.side] || U2.SIDER[S.side])();
+  m.className = `sh-main${S.side === "overblik" ? " sh-overblik" : ""}${S.side === "profil" ? " sh-profil" : ""}`;
   koblGraf(m); U2.efter?.(m, S.side); if (S.side === "krop") visFotos();
 }
 
@@ -55,6 +56,21 @@ const indsigter = () => { const sk = D.hent("skjult")?.til || {}; return R.indsi
 DO.skjul = ([id]) => { D.gem({ id: "skjult", slags: "skjult", til: { ...(D.hent("skjult")?.til || {}), [id]: R.plusDage(R.dag(), 6) } }); tegn(); };
 DO.godkend = ([f, v]) => { D.gem({ id: "profil", [f]: +v }); DO.skjul(["vaegt"]); toast("Målet er ændret. Madplanen følger med, når du laver den næste."); };
 const madMaalere = (p, dato) => { const n = R.indtag(D.H(), dato), m = R.dagsmaal(p, R.ugedag(dato)); if (!m) return ""; const v = D.hent(`v:${dato}`)?.ml || 0; return `<div class="sh-ms">${maaler("Kalorier", n[0], m.kcal, "kcal")}${maaler("Protein", n[1], m.protein, "g")}${maaler("Kulhydrat", n[2], m.kulhydrat, "g")}${maaler("Fedt", n[3], m.fedt, "g")}${maaler("Fibre", n[4], m.fiber, "g")}${maaler("Væske", v / 1000, m.vaeske, "l", 1)}</div>`; };
+const dagsStatus = (h, p, dato, m, pas, gjort, r, sv) => {
+  const maelt = R.indtag(h, dato), mad = m && maelt[0] ? Math.max(20, Math.min(100, maelt[0] / m.kcal * 100)) : 25;
+  const traening = gjort ? 100 : pas ? 65 : 40;
+  const soevn = sv?.v ? Math.max(20, Math.min(100, sv.v / 8 * 100)) : 25;
+  const restitution = r?.score ?? 25;
+  const score = Math.round((mad + traening + soevn + restitution) / 4);
+  const ord = score >= 82 ? "Stærkt forløb" : score >= 62 ? "Godt på vej" : score >= 42 ? "Nogle gange mangler" : "Fortsæt med det, der hjælper";
+  const items = [
+    ["Mad", mad, m ? `${maelt[0] ? `${t(maelt[0])} kcal` : "Ingen registrering"}` : "Profil mangler"],
+    ["Træning", traening, gjort ? "Passet er klaret" : pas ? pas.navn : "Hvile eller et valgfrit pas"],
+    ["Søvn", soevn, sv?.v ? `${t(sv.v, 1)} timer` : "Ikke registreret"],
+    ["Restitution", restitution, r ? r.ord : "Ikke vurderet"]
+  ];
+  return { score, ord, items };
+};
 SIDER.overblik = () => {
   const p = D.P(), h = D.H(), i = R.dag(); if (!p) return `${kort("Din personlige sundhedsoversigt", `<p>Bygget til dig: Jarvis kan samle træning, mad, søvn og udvikling i ét overblik. Start med en profil, så bliver planer og indsigter tilpasset dine mål.</p><div class="sh-kn">${knap("side:profil", "Opret min profil", "")}${knap("chat:Hvilke vaner giver mest effekt for trivsel og træning?", "Spørg Big AI", "sub")}</div>`, { id: "shStart" })}${kort("Udforsk Health & Performance", `<div class="sh-kn">${knap("side:oevelser", "Øvelser", "sub")}${knap("side:tilskud", "Kosttilskud", "sub")}${knap("side:forskning", "Forskning", "sub")}</div>`)}`;
   const g = R.graenser(p); if (g.lukket) return kort("Health & Performance", `<p>${esc(D.LUKKET[g.lukket])}</p><div class="sh-kn">${knap("side:ro", "Søvn og ro")}${knap("side:profil", "Ret profilen")}</div>`);
@@ -62,7 +78,10 @@ SIDER.overblik = () => {
   const ai = p.ai
     ? kort("Big AI · din personlige coach", `<p>Jarvis kan sætte dine egne data i sammenhæng og hjælpe dig med næste skridt. Rådet er vejledende – ikke en diagnose.</p><div class="sh-kn">${knap("chat:Giv mig ét personligt råd ud fra mine seneste sundhedsdata om kost, træning og søvn. Forklar også, hvad du er usikker på.", "Spørg Big AI", "")}${knap("side:spoerg", "Stil et andet spørgsmål", "sub")}</div>`, { id: "shAi" })
     : kort("Få personlig AI-coaching", `<p>Slå deling af sundhedsdata med Jarvis-AI til i din profil for at få svar, der tager dine egne tal med. Du kan stadig bruge alle beregninger og planer uden AI.</p>${knap("side:profil", "Gennemgå AI-tilladelse", "sub")}`, { id: "shAi" });
+  const status = dagsStatus(h, p, i, m, pas, gjort, r, sv);
+  const statusKort = kort("Dagens status", `<div class="sh-status"><div class="sh-status-score" style="--score:${status.score}"><strong>${status.score}</strong><span>/ 100</span></div><div class="sh-status-copy"><b>${esc(status.ord)}</b><p>Samlet signal fra mad, træning, søvn og restitution.</p></div></div><div class="sh-status-grid">${status.items.map(([navn, v, tekst]) => `<div><span>${esc(navn)}</span><i><u style="width:${Math.round(v)}%"></u></i><b>${esc(tekst)}</b></div>`).join("")}</div>`, { side: `<small>${R.visDato(i)}</small>` });
   return `${ai}${mg.length ? advar(`Profilen mangler ${mg.join(", ")}.`) + knap("side:profil", "Udfyld", "sm") : ""}${raad(ind)}${g.raad.map((x) => advar(x)).join("")}
+  ${statusKort}
   ${m ? kort("Mad i dag", madMaalere(p, i) + `<div class="sh-kn">${knap("side:kost", "Skriv mad ned", "", "plus")}${pd ? knap("side:madplan", "Dagens madplan") : knap("side:madplan", "Lav madplan")}</div>`, { side: `<small>${R.af(h, "mad").filter((x) => x.dato === i).length} registreret</small>` }) : ""}
   ${kort("Træning", `${gjort ? `<p><b>${esc(gjort.navn)}</b> er klaret. ${t(gjort.min)} min., ${t(R.pasVolumen(gjort))} kg løftet.</p>` : pas ? `<p><b>${esc(pas.navn)}</b>, ca. ${pas.min} min.</p>` : `<p>${D.hent("program") ? "Hviledag i dag." : "Du har ikke et program endnu."}</p>`}<div class="sh-ts">${tal1("Denne uge", `${u.antal} pas`, `${u.minutter} min.`)}${tal1("Sæt", t(u.saet))}${tal1("Løftet", `${t(u.volumen)} kg`)}${tal1("Belastning", sb.forhold ? `${t(sb.forhold * 100)} %` : "–", sb.forhold ? "af det normale" : "kræver 4 uger")}</div><div class="sh-kn">${!gjort && pas ? knap(`startpas:${pas.id}`, "Start passet", "", "play") : ""}${knap("side:traening", D.hent("program") ? "Se programmet" : "Lav et program")}</div>`)}
   ${kort("Restitution", r ? `<div class="sh-ro"><b>${r.score}</b><div><strong>${r.ord}</strong><p>${r.grunde.map(esc).join(" ") || "Alt ser normalt ud."}</p></div></div><p class="muted">Et skøn ud fra det, du har skrevet. Ikke en måling.</p>` : tom("Skriv søvn og energi ned, så kan Jarvis se, om du er klar.", knap("side:ro", "Skriv søvn")))}

@@ -71,3 +71,374 @@
   .sh-alle { display: grid; gap: 2px; } .sh-alle h4 { margin: 14px 10px 4px; color: var(--muted); font-size: 12.5px; font-weight: 500; } .sh-alle h4:first-child { display: none; } .sh-alle button { text-align: left; background: none; border: 0; border-radius: 10px; min-height: 38px; padding: 0 10px; color: var(--text-dim); font-size: 14.5px; cursor: pointer; } .sh-alle button:hover { background: var(--panel); } .sh-alle button[aria-current] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
   .sh-live { top: 12px; } .sh-gem { bottom: 16px; justify-self: start; } .sh-ur { bottom: 24px; }
 }
+
+/* Health & Performance: moderne instrument-panel. */
+.sh {
+  max-width: 1180px;
+  min-width: 0;
+}
+.sh-heading {
+  min-width: 0;
+  flex: 1;
+  line-height: 1.08;
+}
+.sh-heading > span {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--accent-ink);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+.sh-heading h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 18px;
+  line-height: 1.15;
+  letter-spacing: -.025em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sh-top {
+  min-height: 44px;
+  margin-bottom: 14px;
+}
+.sh-nav {
+  padding-top: 2px;
+  border-radius: 16px;
+}
+.sh-g {
+  gap: 5px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+  border-radius: 16px;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, .12);
+}
+.sh-g button {
+  min-height: 56px;
+  border-radius: 12px;
+  transition: color .16s, background .16s;
+}
+.sh-g button[aria-current] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.sh-u {
+  margin-top: 10px;
+  padding-bottom: 2px;
+}
+.sh-u button {
+  min-height: 42px;
+  border-radius: 999px;
+  background: var(--panel);
+}
+.sh-main {
+  gap: 14px;
+}
+.sh-kort {
+  border-color: var(--line);
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, .018), transparent 48%),
+    var(--panel);
+  border-radius: 18px;
+  padding: 18px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .18), inset 0 1px rgba(255, 255, 255, .025);
+}
+.sh-kort > header {
+  align-items: center;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.sh-kort h3 {
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.sh-kort > header small {
+  color: var(--muted);
+  font-size: 11.5px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.sh #shStart,
+.sh #shAi {
+  border-color: var(--accent-line);
+  background:
+    radial-gradient(520px 180px at 100% 0, rgba(82, 194, 232, .10), transparent 62%),
+    linear-gradient(145deg, color-mix(in srgb, var(--accent-soft) 65%, var(--panel)), var(--panel) 72%);
+}
+.sh-ms,
+.sh-ts {
+  gap: 8px;
+}
+.sh-ms {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.sh-m,
+.sh-t {
+  min-width: 0;
+  min-height: 74px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--panel2);
+}
+.sh-m > span,
+.sh-t span {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12px;
+  font-weight: 500;
+}
+.sh-m b {
+  font-size: 16px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sh-m i {
+  margin-top: 5px;
+  height: 5px;
+  background: var(--panel3);
+}
+.sh-t {
+  min-height: 82px;
+  justify-content: start;
+}
+.sh-t b {
+  margin-top: 3px;
+  color: var(--text);
+  font-size: 17px;
+  line-height: 1.25;
+}
+.sh-t small {
+  line-height: 1.3;
+}
+.sh-ind,
+.sh-obs {
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--panel2);
+}
+.sh-ind.a2 {
+  border-color: color-mix(in srgb, var(--warn) 32%, var(--line));
+}
+.sh-ind.a3 {
+  border-color: color-mix(in srgb, var(--bad) 32%, var(--line));
+}
+.sh-ro > b {
+  min-width: 76px;
+  font-size: 44px;
+  letter-spacing: -.06em;
+}
+.sh-f input,
+.sh-f select,
+.sh-f textarea {
+  border-radius: 12px;
+  min-height: 48px;
+}
+.sh-flere label span,
+.sh-skala label span {
+  border-radius: 999px;
+}
+.sh-gem {
+  min-height: 48px;
+  border-radius: 14px;
+  box-shadow: 0 12px 34px rgba(82, 194, 232, .16);
+}
+.sh-uge button {
+  border-radius: 12px;
+  background: var(--panel2);
+}
+.sh-uge [aria-selected=true] {
+  color: var(--text);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+.sh-soejler i,
+.sh-m i {
+  background: var(--panel3);
+}
+.sh-r {
+  min-height: 58px;
+}
+.sh-rb {
+  border-radius: 10px;
+  border-bottom: 0;
+  margin-bottom: 3px;
+  background: transparent;
+}
+.sh-rb:hover {
+  background: var(--panel2);
+}
+.sh-live,
+.sh-ur {
+  border-radius: 16px;
+  backdrop-filter: blur(18px) saturate(1.2);
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .28);
+}
+.sh-ex {
+  transition: opacity .18s, border-color .18s;
+}
+.sh-ex.klar {
+  border-color: color-mix(in srgb, var(--ok) 30%, var(--line));
+}
+
+.sh-status {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  margin-bottom: 14px;
+}
+.sh-status-score {
+  width: 88px;
+  height: 88px;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at center, var(--panel) 58%, transparent 60%),
+    conic-gradient(var(--accent) calc(var(--score) * 1%), var(--panel3) 0);
+  box-shadow: 0 10px 30px rgba(82, 194, 232, .10);
+}
+.sh-status-score strong {
+  display: block;
+  font-size: 28px;
+  line-height: 1;
+  letter-spacing: -.05em;
+}
+.sh-status-score span {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 10.5px;
+  letter-spacing: .04em;
+}
+.sh-status-copy {
+  min-width: 0;
+}
+.sh-status-copy b {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 16px;
+}
+.sh-status-copy p {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.sh-status-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.sh-status-grid > div {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel2);
+}
+.sh-status-grid span {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.sh-status-grid i {
+  height: 5px;
+  display: block;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--panel3);
+}
+.sh-status-grid u {
+  height: 100%;
+  display: block;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.sh-status-grid b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+@media (min-width: 700px) {
+  .sh-ms {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .sh-overblik {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .sh-overblik > #shAi,
+  .sh-overblik > #shStart {
+    grid-column: 1 / -1;
+  }
+  .sh-kort {
+    margin: 0;
+  }
+  .sh-profil {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sh-profil > .sh-gem {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 1000px) {
+  .sh {
+    grid-template-columns: 210px minmax(0, 1fr);
+    column-gap: 28px;
+  }
+  .sh-heading h2 {
+    font-size: 21px;
+  }
+  .sh-nav {
+    position: sticky;
+    top: 14px;
+    margin: 0;
+    padding: 8px;
+    border: 1px solid var(--line);
+    background: color-mix(in srgb, var(--panel) 76%, transparent);
+    backdrop-filter: blur(18px) saturate(1.2);
+  }
+  .sh-alle {
+    gap: 3px;
+  }
+  .sh-alle h4 {
+    margin: 12px 10px 3px;
+  }
+  .sh-alle button {
+    min-height: 40px;
+    border-radius: 10px;
+  }
+  .sh-overblik {
+    grid-template-columns: minmax(0, 1.25fr) minmax(280px, .75fr);
+  }
+  .sh-overblik > #shAi,
+  .sh-overblik > #shStart {
+    grid-column: 1 / -1;
+  }
+  .sh-ms {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .sh-ts {
+    grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  }
+}
