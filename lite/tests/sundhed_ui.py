@@ -176,7 +176,7 @@ async def run(p, name, size):
     await shot("9-oevelse")
     await side("kampsport")
     await page.wait_for_selector(".sh-combat-scene")
-    await page.click("[data-do=kampmode\\:mma]")
+    await page.click("[data-do='kampmode:mma']")
     await page.wait_for_selector("text=Forsvar mod nedtagning")
     await page.locator("[data-do^=kampvalg]").first.click()
     await page.wait_for_selector(".sh-combat-feedback.good")
