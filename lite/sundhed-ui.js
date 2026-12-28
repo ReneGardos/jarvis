@@ -20,7 +20,7 @@ let rod = null, go = () => {};
 const main = () => $(".sh-main", rod);
 export function renderSundhed(host, d = {}) {
   go = d.go || go; if (d.side && NAVN[d.side]) S.side = d.side; S.dag ||= R.dag(); if (S.tid !== R.dag()) { S.dag = R.dag(); S.tid = R.dag(); S.madDag = null; }
-  host.innerHTML = `<div class="sh" id="shRod"><header class="sh-top">${Nav.knapper()}<h2>Health &amp; Performance</h2><button type="button" class="jn-b" data-side="indstil" aria-label="Indstillinger">${I("gear", 20)}</button></header><nav class="sh-nav" aria-label="Health &amp; Performance"></nav><main class="sh-main"></main></div>`;
+  host.innerHTML = `<div class="sh" id="shRod"><header class="sh-top">${Nav.knapper()}<div class="sh-heading"><span>Performance Lab</span><h2>Health &amp; Performance</h2></div><button type="button" class="jn-b" data-side="indstil" aria-label="Indstillinger">${I("gear", 20)}</button></header><nav class="sh-nav" aria-label="Health &amp; Performance"></nav><main class="sh-main"></main></div>`;
   rod = $("#shRod", host); rod.addEventListener("click", klik); rod.addEventListener("submit", send); rod.addEventListener("change", aendret); rod.addEventListener("input", skrevet); vis(S.side, true);
 }
 export const fraHash = (h) => { const m = String(h).match(/^#sundhed(?:=([a-z]+))?$/); if (!m) return false; S.side = NAVN[m[1]] ? m[1] : "overblik"; return true; };
@@ -33,6 +33,7 @@ export function tegn() {
   const m = main(); if (lk && FOELSOM.has(S.side)) m.innerHTML = kort(NAVN[S.side], `<p>${esc(D.LUKKET[lk])}</p>${knap("side:profil", "Ret profilen")}`);
   else if (!p && !["overblik", "profil", "indstil", "oevelser", "forskning", "tilskud", "krop", "ro", "spoerg"].includes(S.side)) m.innerHTML = kort("Lav din profil først", `<p>Jarvis skal kende alder, højde, vægt og mål for at kunne regne.</p>${knap("side:profil", "Lav profil", "")}`);
   else m.innerHTML = (SIDER[S.side] || U2.SIDER[S.side])();
+  m.className = `sh-main${S.side === "overblik" ? " sh-overblik" : ""}${S.side === "profil" ? " sh-profil" : ""}`;
   koblGraf(m); U2.efter?.(m, S.side); if (S.side === "krop") visFotos();
 }
 
