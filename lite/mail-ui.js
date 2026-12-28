@@ -8,6 +8,7 @@ import { openComposer, sendChecked } from "./email-ui.js";
 import { deliveryText } from "./email-kit.js";
 import { ic } from "./icons.js";
 import * as A from "./mail-ai.js";
+import { brief as mailBrief, loadBrief, onBrief, takeWanted } from "./mail-brief.js";
 
 const HELP = {
   gmail: "Gmail kræver 2-trinsbekræftelse. Lav en app-adgangskode på myaccount.google.com/apppasswords (16 tegn) og brug den her – ikke din normale adgangskode.",
@@ -72,6 +73,7 @@ const shortDate = (iso) => {
 
 export function renderMail(mount, { go }) {
   host = mount; nav = go;
+  ui.view = "list"; ui.open = null;      // tilbage til mailsiden = indbakken (ikke en tom læserude på telefonen)
   host.innerHTML = `<div class="mx" id="mx"><div class="muted mx-loading">Henter din mail…</div></div>`;
   if (!isConnected()) {
     $("#mx").innerHTML = `<div class="card"><h2>Mail</h2><p>Mail går gennem din Jarvis-konto.</p><button class="btn sm" id="toAcc" type="button">Log ind</button></div>`;
@@ -102,6 +104,11 @@ async function load(force = false) {
   finally { loading = false; }
   if (!host?.isConnected) return;
   drawList();
+  // Mail-assistentens gennemgang giver "Vigtige" og grundene ved hver mail
+  briefOff ||= onBrief(() => { if (host?.isConnected) drawList(); });
+  loadBrief({ ai: true });
+  const w = takeWanted();
+  if (w?.uid.includes("|")) { const [src, ...rest] = w.uid.split("|"); openMail(src, rest.join("|"), { draft: w.draft, act: w.act }); }
   const a = auto();
   if (a.on && Date.now() - (a.last || 0) > AUTO_EVERY && !force) runAuto({ quiet: true });
 }
@@ -135,8 +142,11 @@ const readerEmpty = () => `<div class="mx-empty"><p class="muted">Vælg en mail 
   <div class="row" style="gap:8px;flex-wrap:wrap;justify-content:center"><button class="btn sub sm" type="button" data-ask="important">✦ Hvad er vigtigt?</button>
   <button class="btn sub sm" type="button" data-show-auto>✦ Lav svar på ulæste</button></div></div>`;
 
+let briefOff = null;
+const briefBy = () => new Map((mailBrief()?.items || []).map((i) => [i.uid, i]));
 function filtered() {
   const msgs = data?.messages || [];
+  if (ui.filter === "vigtige") { const by = briefBy(); return msgs.filter((m) => by.get(`${m.source}|${m.uid}`)?.important).sort((a, b) => by.get(`${b.source}|${b.uid}`).rank - by.get(`${a.source}|${a.uid}`).rank); }
   if (ui.filter === "ulaeste") return msgs.filter((m) => m.unread);
   if (ui.filter === "alle") return msgs;
   return msgs.filter((m) => m.source === ui.filter);
@@ -146,21 +156,22 @@ function drawList() {
   const list = $("#mxList"); if (!list) return;
   const msgs = data?.messages || [], unread = msgs.filter((m) => m.unread).length;
   const accts = (data?.accounts || []);
-  $("#mxFilters").innerHTML = [["alle", "Alle"], ["ulaeste", `Ulæste${unread ? ` <b>${unread}</b>` : ""}`], ...(accts.length > 1 ? accts.map((a) => [a.source, esc(a.account)]) : [])]
+  const by = briefBy(), nImp = msgs.filter((m) => by.get(`${m.source}|${m.uid}`)?.important).length;
+  $("#mxFilters").innerHTML = [["vigtige", `${ic("spark", 14)} Vigtige${nImp ? ` <b>${nImp}</b>` : ""}`], ["alle", "Alle"], ["ulaeste", `Ulæste${unread ? ` <b>${unread}</b>` : ""}`], ...(accts.length > 1 ? accts.map((a) => [a.source, esc(a.account)]) : [])]
     .map(([k, l]) => `<button type="button" class="chip ${ui.filter === k ? "on" : ""}" data-f="${esc(k)}">${l}</button>`).join("")
     + `<button type="button" class="chip gm-jarvis" id="mxAuto">${ic("spark", 15)} Jarvis svarer${auto().on ? ` <b class="mx-on">til</b>` : ""}</button>`;
   $$("[data-f]", host).forEach((b) => (b.onclick = () => { ui.filter = b.dataset.f; drawList(); }));
   $("#mxAuto").onclick = () => { ui.open = null; ui.view = "read"; showAuto(); };
-  const lab = $("#mxLabel"); if (lab) lab.textContent = ui.q ? `Søgeresultater for “${ui.q}”` : ui.filter === "ulaeste" ? "Ulæste" : ui.filter === "alle" ? "Indbakke" : (accts.find((a) => a.source === ui.filter)?.account || "Indbakke");
+  const lab = $("#mxLabel"); if (lab) lab.textContent = ui.q ? `Søgeresultater for “${ui.q}”` : ui.filter === "vigtige" ? (mailBrief()?.overview || mailBrief()?.headline || "Vigtige – Jarvis går indbakken igennem …") : ui.filter === "ulaeste" ? "Ulæste" : ui.filter === "alle" ? "Indbakke" : (accts.find((a) => a.source === ui.filter)?.account || "Indbakke");
   const errs = accts.filter((a) => a.error);
   const done = new Map((auto().log || []).map((x) => [x.key, x]));
   const rows = filtered();
   list.innerHTML = (errs.length ? `<li class="warnbox mx-err">${errs.map((a) => `${esc(a.account)}: ${esc(a.error)}`).join("<br>")}</li>` : "") + (data?.error ? `<li class="warnbox mx-err">${esc(data.error)}</li>` : "") +
-    (rows.map((m) => { const key = `${m.source}|${m.uid}`, d = done.get(key); return `<li><button type="button" class="mx-row ${m.unread ? "unread" : ""} ${ui.open === key ? "on" : ""}" data-open="${esc(key)}">
+    (rows.map((m) => { const key = `${m.source}|${m.uid}`, d = done.get(key), bi = by.get(key); return `<li><button type="button" class="mx-row ${m.unread ? "unread" : ""} ${ui.open === key ? "on" : ""}" data-open="${esc(key)}">
       ${avatar(A.displayName(m.from_name, m.from), m.from)}<span class="mx-r-main"><span class="mx-r-top"><b class="mx-from">${esc(A.displayName(m.from_name, m.from))}</b><time>${esc(when(m.date))}</time></span>
       <span class="mx-subj">${esc(m.subject || "(intet emne)")}${m.count > 1 ? ` <small>(${m.count})</small>` : ""}</span>
-      <span class="mx-snip">${ui.drafts?.[key]?.text ? `<em class="mx-tag kladde">Kladde</em> ` : ""}${d ? `<em class="mx-tag ${d.status}">${esc({ sendt: "Jarvis svarede", kladde: "Svarudkast klar", skip: "Intet svar nødvendigt", fejl: "Fejl" }[d.status] || "")}</em> ` : ""}${esc(m.snippet || (accts.length > 1 ? m.account : "") || "")}</span></span></button></li>`; }).join("")
-      || `<li class="muted mx-none">Ingen mails${ui.filter === "ulaeste" ? " ulæste" : ""}${ui.q ? " der matcher" : ""}.</li>`);
+      <span class="mx-snip">${bi?.important ? `<em class="mx-tag vigtig c-${esc(bi.cat)}" title="${esc((bi.reasons || []).join(" · "))}">${esc(bi.ai ? "✦ " + bi.ai : bi.reasons?.[0] || bi.cat_label)}</em> ` : ""}${ui.drafts?.[key]?.text ? `<em class="mx-tag kladde">Kladde</em> ` : ""}${d ? `<em class="mx-tag ${d.status}">${esc({ sendt: "Jarvis svarede", kladde: "Svarudkast klar", skip: "Intet svar nødvendigt", fejl: "Fejl" }[d.status] || "")}</em> ` : ""}${esc(m.snippet || (accts.length > 1 ? m.account : "") || "")}</span></span></button></li>`; }).join("")
+      || `<li class="muted mx-none">${ui.filter === "vigtige" ? (mailBrief() ? "Intet kræver dig lige nu – godt gået." : "Jarvis går indbakken igennem …") : `Ingen mails${ui.filter === "ulaeste" ? " ulæste" : ""}${ui.q ? " der matcher" : ""}.`}</li>`);
   $$("[data-open]", list).forEach((b) => (b.onclick = () => openMail(...b.dataset.open.split("|"))));
   wireReaderEmpty();
 }
@@ -176,7 +187,7 @@ function back() {
   $("#mxReader").innerHTML = readerEmpty(); wireReaderEmpty(); drawList();
 }
 
-async function openMail(source, uid) {
+async function openMail(source, uid, want = {}) {
   const key = `${source}|${uid}`;
   ui.open = key; ui.view = "read";
   $(".mx-grid", host).classList.add("reading");
@@ -395,6 +406,8 @@ async function openMail(source, uid) {
   $$("[data-act]", r).forEach((b) => (b.onclick = () => { menu.hidden = true; more.setAttribute("aria-expanded", "false"); act[b.dataset.act](); }));
   r.scrollTop = 0;
   if (drafts[key]?.text) openReply(drafts[key].mode || "reply");
+  else if (want.draft) { openReply("reply", { text: A.withSignature(want.draft, state.settings.mailSignature || "") }); toast("Jarvis har skrevet et udkast – ret det, eller tryk Send", 4500); }
+  else if (want.act === "reply") act.jarvis();
 }
 
 // ------------------------------------------------------------------ HTML-mails i en lukket ramme

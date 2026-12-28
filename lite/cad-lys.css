@@ -1,5 +1,5 @@
 /* Tegning – lyst udseende. Ligger efter cad.css og cad-nav.css: hvide flader, blækfarvet tekst, én blå farve. Papir og hus er det farverige, knapperne er rolige. */
-.ws, .lf, .vt-ov {
+.ws, .lf, .vt-ov, .cd-menu {
   --bg: #e9ecef; --panel: #ffffff; --panel2: #ffffff; --panel3: #eff2f5; --line: rgba(20,30,42,.09); --line-strong: rgba(20,30,42,.13);
   --text: #12171e; --text-dim: #36404c; --muted: #5f6a77; --accent: #0f6fa8; --accent-ink: #0b5a8a; --accent-soft: rgba(15,111,168,.1); --accent-line: rgba(15,111,168,.45);
   --ok: #1d8a4e; --warn: #9a6200; --bad: #c23329; --island: rgba(255,255,255,.94); --hvid: #ffffff; --blaek: #161c24; color-scheme: light; }
@@ -24,8 +24,8 @@
 
 /* Indsæt-menu, greb, forslag */
 .cd-menu { background: #fff !important; color: var(--text) !important; border-color: var(--line-strong) !important; box-shadow: 0 2px 6px rgba(20,30,42,.08), 0 22px 60px rgba(20,30,42,.22) !important; }
-.cd-menu header { border-color: var(--line); } .cd-menu :is(header small, .cd-it small) { color: var(--muted); } .cd-it .pal-sym { stroke: #4b5563; } .cd-it { color: var(--text); }
-.cd-menu :is(select, input) { background: #f3f5f7; color: var(--text); border-color: var(--line-strong); } .cd-it.on { border-color: var(--accent); background: var(--accent-soft); }
+.cd-menu header { border-color: var(--line); } .cd-menu :is(.cd-hj, .cd-it small) { color: var(--muted); } .cd-it .pal-sym { stroke: #4b5563; } .cd-it { color: var(--text); }
+.cd-menu .cd-rk button { border-color: var(--line-strong); } .cd-menu .cd-rk button[aria-selected="true"] { background: var(--blaek); color: #fff; } .cd-menu .cd-omr button { background: var(--accent-soft); border-color: var(--accent-line); } .cd-menu :is(select, input) { background: #f3f5f7; color: var(--text); border-color: var(--line-strong); } .cd-it.on { border-color: var(--accent); background: var(--accent-soft); }
 .ws .pl-var button span { background: rgba(20,30,42,.07); } .ws .pl-omf span, .ws .pl-tjek { background: #f3f5f7; } .ws .pl-tjek.fald { background: rgba(200,130,20,.11); }
 .ws :is(.pl-ideer, .pl-var) button[aria-selected="true"] { background: var(--accent-soft); border-color: var(--accent); box-shadow: none; } .ws .pl-plans figure { background: #fff; } .ws .pl-pris { background: #f8f9fa; }
 .ws :is(.pl-var button[aria-selected="true"] span, .pl-vis button[aria-selected="true"], .pl-plans .efter figcaption), .ws .sk-tabs button[aria-selected="true"] { background: var(--accent); color: #fff; }

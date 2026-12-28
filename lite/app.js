@@ -17,6 +17,7 @@ import { DOC_RULE, OLD_OFFICE, STORE_MAX, csvWithStats, isDocument, pickExcerpts
 import { isVideo, videoAudio, videoText, videoToSheet } from "./media.js";
 import { DOCX_MIME, changeSummary, cleanEdited, docxFromText, editPrompt, editedName, isEditRequest, splitForEdit } from "./docwrite.js";
 import { ownAiConfig } from "./own-ai.js";
+import { chatKontekst as sundhedChatKontekst } from "./sundhed-regn.js";
 import * as IH from "./image-help.js";
 import {
   $, $$, AGENTS, applyAction, buildContext, download, esc, exportAll, extractMemories, generate, importAll, inProject, learnFromResearch, llm, loadAll,
@@ -174,7 +175,9 @@ import { wantsBoard } from "./bord.js";
 import { maalKind } from "./maal.js";
 import { findObjekt, objektFraTekst } from "./objekt.js";
 import { manglerNavne, vilLab } from "./lab-vil.js";
+import { SIG as STAB_SIG, vilStab } from "./stab.js";
 import { SIG as BIZ_SIG, tilstand as bizTilstand, vilForretning } from "./biz-vil.js";
+import { SIG as SUND_SIG, vilSundhed } from "./sundhed-vil.js";
 import { wish } from "./say.js";
 import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceLive, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
 import { Talk } from "./day-ui.js";
@@ -208,6 +211,10 @@ function paintIcons(root = document) { root.querySelectorAll("[data-ic]").forEac
 let tab = "home";
 export const stopSpeaking = () => { try { speechSynthesis.cancel(); } catch {} try { stopPlayer(); } catch {} nativeStopSpeaking(); };
 import { stopPlayer } from "./mic.js";
+import * as Saml from "./samling-ui.js";
+import { renderOpgaver } from "./opgaver-ui.js";
+import { renderViden } from "./viden-ui.js";
+import { HUBS, familieFor, forsideFor } from "./samling.js";
 
 // ---------------- Navigation ----------------
 /** Sider, der hentes først når de åbnes: er man gået videre imens, startes siden ikke (den tegnede sig ellers oven på den nye). */
@@ -215,12 +222,15 @@ const onPage = (loading, start) => { const here = view(); return loading.then((m
 const RENDER = { feedback: () => onPage(import("./meld-ui.js"), (M) => M.renderFeedback(view(), { go })), images: () => renderImages(view()), animationer: () => onPage(import("./anim-ui.js"), (A) => A.renderAnim(view())), grafik: () => onPage(import("./grafik-ui.js"), (G) => G.renderGrafik(view(), { voiceTap, stopVoice, voiceOn: () => !!document.body.dataset.voice && document.body.dataset.voice !== "off" })), skriv: () => onPage(import("./write-ui.js"), (Wr) => Wr.renderWrite(view(), { go, voiceTap, stopVoice, voiceOn: () => !!document.body.dataset.voice && document.body.dataset.voice !== "off" })), bord: () => onPage(import("./bord-ui.js"), (Bd) => Bd.renderBord(view(), { go, voiceTap, stopVoice, voiceOn: () => !!document.body.dataset.voice && document.body.dataset.voice !== "off" })), laerred: () => SketchUI.renderSketch(view(), { go, voiceTap, stopVoice, voiceOn: () => !!document.body.dataset.voice && document.body.dataset.voice !== "off" }), youtube: () => onPage(import("./yt-studio-ui.js"), (Y) => Y.renderYT(view())), pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => onPage(import("./styring-ui.js"), (St) => St.renderStyring(view(), { go, voiceTap, stopVoice, voiceOn: () => !!document.body.dataset.voice && document.body.dataset.voice !== "off" })), enheder: () => onPage(import("./enheder-ui.js"), (E) => E.renderEnheder(view(), { go })), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => { const v = view(); v.classList.remove("dash-v4", "kc-view"); v.innerHTML = `<div id="kcHome"></div><div id="dashHome"></div><div id="kcBelow"></div>`; renderDashboard(v.querySelector("#dashHome"), { go }); return onPage(import("./command-ui.js"), (C) => C.renderCommand(v.querySelector("#kcHome"), { go, home: true })); }, agents: () => onPage(import("./agents-ui.js"), (A) => A.takeAdvanced() ? renderAgents(view(), { go }) : onPage(import("./company-ui.js"), (C) => C.renderCompany(view(), { go }))), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), apps: () => renderApps(view(), { go }), bolig: () => onPage(import("./bolig.js"), (B) => B.renderBolig(view())), ejendomme: () => onPage(import("./estates-ui.js"), (E) => E.renderEstates(view())), ejendomscenter: () => onPage(import("./ejd-center-ui.js"), (B) => B.renderCenter(view())), byggesag: () => onPage(import("./byggesag-ui.js"), (B) => B.renderByggesag(view())), invest: () => onPage(import("./invest-ui.js"), (V) => V.renderInvest(view())), print3d: () => onPage(import("./print3d.js"), (P) => P.renderPrint3d(view(), { voiceTap })), code: () => renderWeb(view(), { go }), web: () => renderWeb(view(), { go }), know: renderKnow, tasks: renderTasks, more: () => renderMore(_moreWant()), project: renderProjectView, firma: () => renderBusiness(view()), users: () => (isConnected() && isAdminAcc() ? onPage(import("./admin-users.js"), (T) => T.renderTeam(view(), { go })) : renderUsers(view())),
   forbind: () => onPage(import("./forbind-ui.js"), (F) => F.renderForbind(view(), { go })), indbakke: () => onPage(import("./hub-ui.js"), (H) => H.renderHub(view(), { go })), status: () => onPage(import("./forbind-ui.js"), (F) => F.renderStatus(view(), { go })),
   company: () => onPage(import("./company-ui.js"), (C) => C.renderCompany(view(), { go })), bills: () => onPage(import("./bills.js"), (B) => B.renderBills(view())),
+  ...Object.fromEntries(HUBS.map((h) => [h, () => Saml.renderHub(view(), h, { ask: ASK_TOOLS, openTool, icon: paintIcons, maa: maaBruge, state })])),
   docs: () => onPage(import("./docs-ui.js"), (D) => D.renderDocs(view())),
   job: () => onPage(import("./ansog-ui.js"), (J) => J.renderJob(view())),
   skaerm: () => onPage(import("./skaerm-ui.js"), (Sk) => Sk.renderSkaerm(view(), { go })),
   telefon: () => onPage(import("./phone-ui.js"), (P) => P.renderPhone(view(), { go, deps: ctlDeps() })),
   dev: () => onPage(import("./dev-ui.js"), (D) => D.renderDev(view(), { go })), intel: () => onPage(import("./intel.js"), (I) => I.renderIntel(view())),
   teknik: () => onPage(import("./teknik-ui.js"), (Tk) => Tk.renderTeknik(view(), { go, transcribe: transcribeAudio })),
+  sundhed: () => { const side = go._sh; go._sh = null; return onPage(import("./sundhed-ui.js"), (Sh) => Sh.renderSundhed(view(), { go, side })); },
+  stab: () => onPage(import("./stab-ui.js"), (St) => St.renderStab(view(), { go })),
   dag: () => onPage(import("./day-ui.js"), (Y) => Y.renderDay(view(), { go })),
   live: () => onPage(import("./live-ui.js"), (L) => L.renderLive(view(), { go })),
   system: () => onPage(import("./system-ui.js"), (S) => S.renderSystem(view(), { go })),
@@ -230,7 +240,6 @@ const RENDER = { feedback: () => onPage(import("./meld-ui.js"), (M) => M.renderF
   marketing: () => { const where = go._mk; go._mk = null; return onPage(import("./marketing-ui.js"), (Mk) => Mk.renderMarketing(view(), { go, where })); },
   forbindelser: () => onPage(Promise.all([import("./connections-ui.js"), import("./forbind-ui.js")]), ([C, FB]) => { view().innerHTML = `<h2>Forbindelser</h2>${FB.guideCardHTML()}<div id="connSlot"></div>
     <div class="card conn-more"><h3 style="margin-top:0">Flere forbindelser</h3>
-      <button class="btn sub" type="button" data-go-page="forbind">Bank, kalender, Digital Post og Mac – trin for trin</button>
       <button class="btn sub" type="button" data-go-page="account">Nøgler (AI, E2B, Google, bank) og notifikationer</button>
       <button class="btn sub" type="button" data-go-page="more">Egen AI-server og stemme (Indstillinger)</button>
       <button class="btn sub" type="button" data-go-page="computer">Styring – se og styr dine computere</button></div>${C.versionHTML()}`; const slot = $("#connSlot"); slot.innerHTML = C.connectionsCardHTML(); C.wireConnections(slot, { go }); C.wireVersion(view()); FB.wireHomeCard(view(), go); }) };
@@ -240,7 +249,10 @@ export function logActivity(kind, key) {
   try { state.activity = recordActivity(state.activity || [], kind, key); save("activity"); } catch {}
 }
 
+// En notifikation, mens appen allerede er åben, skifter kun #: gå til siden, og ryd #, så næste besked til samme side også virker.
+addEventListener("hashchange", () => { const m = location.hash.match(/^#(tasks|routines|marketing|telefon|enheder|infrastruktur|dev|stab|bills|invest|status)$/); if (m) { history.replaceState(null, "", location.pathname + location.search); go(m[1]); } });
 addEventListener("hashchange", () => { if (/^#teknik=\d+$/.test(location.hash)) import("./teknik-ui.js").then((Tk) => { if (Tk.fromHash(location.hash)) go("teknik"); }); });   // QR-mærkat eller notifikation, mens appen er åben
+addEventListener("hashchange", () => { if (/^#sundhed(=|$)/.test(location.hash)) import("./sundhed-ui.js").then((Sh) => { if (Sh.fraHash(location.hash)) go("sundhed"); }); });
 addEventListener("jarvis:go", (e) => { if (typeof e.detail === "string") go(e.detail); });
 document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-go-page]"); if (b) go(b.dataset.goPage); });
 // En side, der åbnes, mens appen stadig starter op, bliver startsiden (ellers blev den overskrevet af forsiden).
@@ -253,7 +265,7 @@ export function go(t) {
   if (!RENDER[t] && t !== "chat" && (GUIDED[t] || /^[a-z0-9]+$/.test(t)) && typeof openTool === "function" && !go._inTool) { go._inTool = true; try { return openTool(t); } finally { go._inTool = false; } }
   tab = t;
   document.body.dataset.tab = t;
-  const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "indbakke", "status", "forbind", "tasks", "more", "tegning", "lab", "bolig", "ejendomme", "ejendomscenter", "byggesag", "invest", "print3d", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev", "marketing", "animationer", "laerred", "skriv", "grafik", "forbindelser", "job", "telefon", "skaerm", "intel", "teknik", "images", "enheder"].includes(t) ? "menu" : t;
+  const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "indbakke", "status", "forbind", "tasks", "more", "tegning", "lab", "bolig", "ejendomme", "ejendomscenter", "byggesag", "invest", "print3d", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev", "marketing", "animationer", "laerred", "skriv", "grafik", "forbindelser", "job", "telefon", "skaerm", "intel", "teknik", "sundhed", "images", "enheder"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   // Hver side får sit eget, friske #view. Den forrige side mister dermed sin plads på skærmen (isConnected = false),
   // så dens tidsstyrede opdateringer stopper og ikke tegner sig selv oven på den nye side (Live hoppede ellers tilbage).
@@ -264,6 +276,7 @@ export function go(t) {
   if (!matchMedia("(min-width: 1100px)").matches && t !== "chat") closeStudio();
   if (t !== "chat") { try { closeArtifact(); } catch {} }
   if (t !== "code" && t !== "web") document.body.classList.remove("web-full");
+  try { Saml.visFaner(t, { sider: VIEW_TOOLS, maa: maaBruge, go }); } catch (e) { console.warn("faner:", e); }
   try {
     const r = RENDER[t]();
     // En side, der fejler EFTER man er gået videre (asynkront), må ikke lægge sin fejlboks på den nye side
@@ -308,6 +321,8 @@ $("#sheet").addEventListener("click", (e) => {
   const uc = e.target.closest("[data-univcat]");   // ◎ ved en kategori: åbn området som et univers
   if (uc) { toggleSheet(false); return openTool("univ:cat:" + uc.dataset.univcat); }
   const b = e.target.closest("button[data-tool]");
+  const o = e.target.closest("button[data-open]");
+  if (o) { toggleSheet(false); return aabnVaerktoej(o.dataset.open); }
   if (b && b.dataset.custom) { toggleSheet(false); import("./menu-layout.js").then((M) => M.runCustom(b.dataset.tool, { go, openTool })); return; }
   if (b) { toggleSheet(false); if (b.dataset.kind) startKind(b.dataset.kind); return openTool(b.dataset.tool); }
   if (e.target.closest("#sheetClose") || !e.target.closest(".sheet-panel")) toggleSheet(false);
@@ -319,7 +334,7 @@ $("#sheet").addEventListener("click", (e) => {
   document.addEventListener("focusout", () => setTimeout(() => { if (!isField(document.activeElement)) document.body.classList.remove("kb-open"); }, 80));
   const panel = $(".sheet-panel"), head = $(".sheet-head");
   if (head && !$("#sheetSearch")) {
-    head.insertAdjacentHTML("afterend", `<input id="sheetSearch" class="sheet-search" type="search" placeholder="Søg i funktioner…" aria-label="Søg i funktioner" autocomplete="off"/>`);
+    head.insertAdjacentHTML("afterend", `<input id="sheetSearch" class="sheet-search" type="search" placeholder="Søg i værktøjer" aria-label="Søg i værktøjer" enterkeyhint="go" autocomplete="off"/>`);
     $("#sheetSearch").addEventListener("input", (e) => {
       const q = e.target.value.trim().toLowerCase();
       $("#sheet")?.classList.toggle("searching", !!q);   // ved søgning vises også værktøjerne, der bor i universerne
@@ -338,9 +353,22 @@ $("#sheet").addEventListener("click", (e) => {
   });
 })();
 
+let menuKlar = null;
+/** Åbn fra menuen, og husk det under "Senest brugt". */
+function aabnVaerktoej(id) { if (!HUBS.includes(id)) import("./menu-layout.js").then((M) => M.husk(id)); return HUBS.includes(id) ? go(id) : openTool(id); }
+/** Må den aktive bruger bruge værktøjet? En oversigt må åbnes, når mindst ét af dens værktøjer må. */
+function maaBruge(id) {
+  if (HUBS.includes(id)) return familieFor(id).alle.some(maaBruge);
+  const sa = serverAccess(id); if (sa !== undefined) return sa;
+  return OWNER_ONLY.includes(id) ? isOwner() : ["dag", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting"].includes(id) || canTool(id);
+}
 function toggleSheet(open) {
   const s = $("#sheet"); const show = open ?? s.classList.contains("hidden");
-  if (show) applySheetPermissions();
+  if (show) {
+    if ($("#sheetSearch")?.value) $("#sheetSearch").value = "";
+    if (menuKlar) menuKlar();                 // friske tal på familierne og nye "Senest brugt"
+    applySheetPermissions(); $(".sheet-panel").scrollTop = 0;
+  }
   s.classList.toggle("hidden", !show);
 }
 /** Adgang ændret (login, ejeren har rettet brugerens funktioner): menu, sidemenu, dock og hilsen opdateres. */
@@ -364,7 +392,7 @@ function applySheetPermissions() {
     if (b.dataset.custom) return b.classList.remove("hidden");           // egne genveje
     const id = b.dataset.tool;
     const sa = serverAccess(id);
-    const allow = sa !== undefined ? sa : OWNER_ONLY.includes(id) ? owner : (["dag", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "company", "bills"].includes(id) ? true : canTool(id));
+    const allow = sa !== undefined ? sa : OWNER_ONLY.includes(id) ? owner : (["dag", "stab", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "company", "bills"].includes(id) ? true : canTool(id));
     b.classList.toggle("hidden", !allow);
   });
   $("#sheet .web-card")?.classList.toggle("hidden", !$("#sheet .web-card [data-tool]:not(.hidden)"));
@@ -376,7 +404,7 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["feedback", "dag", "bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "marketing", "lab", "labny", "labskitse", "labstyrke", "labopt", "labtegn", "labregn", "labmat", "labhold", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "ejendomscenter", "byggesag", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "telefon", "skaerm", "intel", "teknik", "images", "enheder"];
+const VIEW_TOOLS = ["sundhed", "stab", "feedback", "dag", "bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "marketing", "lab", "labny", "labskitse", "labstyrke", "labopt", "labtegn", "labregn", "labmat", "labhold", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "ejendomscenter", "byggesag", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "telefon", "skaerm", "intel", "teknik", "images", "enheder"];
 const OWNER_ONLY = ["more", "users", "bills", "company"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
@@ -402,6 +430,7 @@ export const ASK_TOOLS = { venter: "Hvad venter på mig", leads: "Find kunder: "
   lovopslag: "Hvad siger loven om: ", aftaletjek: "Gennemgå aftalen (vedhæft den med +): ", klagebrev: "Skriv en klage til: ", minesager: "Vis mine juridiske sager",
   skycomputer: "Brug skycomputeren til at: ", hjemmet: "Vis hjemmet: kameraer, døre og alarm" };
 const LAB_IND = { labny: "ny", labskitse: "skitse", labstyrke: "styrke", labopt: "optimer", labtegn: "tegninger", labregn: "regnelab", labmat: "materialer", labhold: "leder" };
+const SUND_IND = { sundkost: "kost", sundplan: "madplan", sundscan: "scanner", sundtraen: "traening", sundpas: "pas", sundkrop: "krop", sundtils: "tilskud", sundforsk: "forskning" };
 function openTool(id) {
   // Universer: små verdener med de værktøjer, der hører sammen (univers.js / univers-ui.js)
   // Forretning i menuen: åbn business developer-universet med handlingen klar (kun spørgsmålet mangler)
@@ -409,6 +438,8 @@ function openTool(id) {
   if (String(id).startsWith("univ:")) return import("./univers-ui.js").then((U) => U.openUnivers(id.slice(5), { openTool, go, icon: paintIcons }));
   // Teknik har sin egen del i menuen: tre indgange til samme side
   if (/^teknik(fejl|viden)?$/.test(id)) return import("./teknik-ui.js").then((Tk) => { Tk.openTeknik("home", 0, id.slice(6)); go("teknik"); });
+  // Health & Performance: flere indgange til samme modul
+  if (SUND_IND[id]) { go._sh = SUND_IND[id]; return go("sundhed"); }
   // Jarvis Labs har sin egen del i menuen: flere indgange til samme afdeling
   if (LAB_IND[id]) { go._lab = { sek: LAB_IND[id] }; return go("lab"); }
   const sa = serverAccess(id);   // logget ind: ejerens valg for brugeren afgør
@@ -416,7 +447,7 @@ function openTool(id) {
   if (ASK_TOOLS[id]) { if (sa === undefined && !canTool(id)) return toast("Du har ikke adgang til denne funktion"); document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: ASK_TOOLS[id] })); return; }
   if (sa === true) { if (VIEW_TOOLS.includes(id)) return go(id); if (GUIDED[id]) return askGuided(id); pendingCalc = id; return go("chat"); }
   if (OWNER_ONLY.includes(id) && !isOwner()) return toast("Kun ejeren har adgang til dette");
-  if (!["feedback", "dag", "more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills", "dev", "forbindelser", "live", "system", "infrastruktur", "marketing", "command", "forbind", "status", "indbakke", "job", "telefon", "skaerm", "intel", "teknik", "enheder"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
+  if (!["sundhed", "stab", "feedback", "dag", "more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills", "dev", "forbindelser", "live", "system", "infrastruktur", "marketing", "command", "forbind", "status", "indbakke", "job", "telefon", "skaerm", "intel", "teknik", "enheder"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
   if (VIEW_TOOLS.includes(id)) return go(id);
   if (GUIDED[id]) return askGuided(id);      // Jarvis spørger dig – ingen formular at udfylde
   pendingCalc = id; go("chat"); // øvrige beregnere indsættes i chatten
@@ -540,6 +571,7 @@ $("#cmdkInput")?.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); const moved = cmdSel; clearTimeout(cmdT); if (!moved) renderCmd(e.target.value); pickCmd($$("#cmdkResults .cmdk-item")[moved]); }
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCmd(); });
+document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-stab]"); if (b) import("./stab-ui.js").then((St) => St.klik(b, go)); });   // Stabschefens kort, også i gamle samtaler
 document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-past]"); if (b) openChat(b.dataset.past, +b.dataset.at || 0); });
 
 // ---------------- Projekt-visning (filer + kontekst + chats) ----------------
@@ -683,12 +715,15 @@ export function tilForretning(text, conv) {
   if (!a) return null; if (a.mangler) { conv.bizSpoerg = { saa: a.saa, felt: a.felt }; return a.mangler; }
   return `${BIZ_SIG[a.tool] || "Jeg går i gang."}\n\`\`\`json\n${JSON.stringify(a)}\n\`\`\``;
 }
-/** Samme opgave sagt højt: kortet lægges i samtalen med sit resultat, så chatten ikke kører det igen, og teksten læses op. null = ikke en forretningsopgave. */
+/** Indkøbslisten ligger i appen og virker altid. Resten af Stabschefen kræver login og adgang til agenterne. */
+const stabMaa = (a) => (a && (a.tool === "stab_indkoeb" || a.tool === "stab_venter" || a.tool === "stab_familie" || (isConnected() && serverAccess("agents") !== false)) ? a : null);
+const stabSvar = (st) => `${STAB_SIG[st.tool]}\n\`\`\`json\n${JSON.stringify(st)}\n\`\`\``;
+/** Samme opgave sagt højt (Stabschefen eller forretningsmotoren): kortet lægges i samtalen med sit resultat, så chatten ikke kører det igen, og teksten læses op. null = ingen af dem. */
 export async function stemmeForretning(text) {
-  const conv = currentConv(); if ((conv.agent || state.settings.agent) === "manager") return null; const svar = tilForretning(text, conv); if (!svar) return null;
+  const conv = currentConv(); const st = stabMaa(vilStab(text)); if (!st && (conv.agent || state.settings.agent) === "manager") return null; const svar = st ? stabSvar(st) : tilForretning(text, conv); if (!svar) return null;
   const m = { role: "assistant", content: svar, ts: Date.now(), instant: true, done: true, ctl: {} }; if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
   const a = parseControl(svar)[0]; if (!a) { conv.messages.push({ role: "user", content: text, ts: Date.now() }, m); save("conversations"); return svar; }
-  let r = null; if (isAuto(a)) { try { r = await runControl(a, { ...ctlDeps(), userText: text }); } catch (e) { r = { ok: false, text: e.message || String(e) }; } m.ctl[0] = r; }
+  let r = null; if (isAuto(a)) { try { r = await runControl(a, { ...ctlDeps(), userText: text, stemme: true }); } catch (e) { r = { ok: false, text: e.message || String(e) }; } m.ctl[0] = r; }
   conv.messages.push({ role: "user", content: text, ts: Date.now() }, m); save("conversations");
   return r ? String(r.text || "").replace(/\s+/g, " ").slice(0, 420).replace(/\s\S*$/, (x) => (String(r.text).length > 420 ? " … Resten står i chatten." : x)) : `${CTL[a.tool].label}: ${describeCtl(a)}. Åbn chatten, og tryk Udfør.`;
 }
@@ -867,6 +902,8 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   const small = !spurgt && !image && !files?.length && !research && !art && isSmallTalk(text, history, { strict: convFiles.length > 0 });
   const docs = small ? [] : convFiles, ask = String(text || "").trim() || (files?.some((f) => f.kind === "video") ? "Analysér videoen: hvad sker der hvornår, og hvad er vigtigt at lægge mærke til?" : files?.length ? "Analysér dokumentet." : "");
   let extra = [small ? "" : chatExtras(conv), summaryExtra(conv, history)].filter(Boolean).join("\n\n"), webSources = [];
+  const privatSamtale = !conv.temp && !state.folders?.find((f) => f.id === conv.folder)?.delt;
+  extra = [extra, sundhedChatKontekst(state.health, ask, { small, privat: privatSamtale, vedhaeftning: !!image || !!files?.length })].filter(Boolean).join("\n\n");
   // Tidligere samtaler: spørger du til noget, I har talt om – eller er det samme projekt eller adresse – får Jarvis de uddrag, der passer
   const past = small && !Husk.wantsPast(text) || image || files?.length || conv.temp || state.settings.recall === false ? { asked: false, hits: [] } : Husk.recall(state.conversations, text, { cur: conv.id });
   if (past.asked) status("Leder i jeres tidligere samtaler…");
@@ -1172,6 +1209,7 @@ const BOLIG_SHARE = /boligsiden\.dk|boliga\.dk|home\.dk|edc\.dk|nybolig\.dk|esta
 document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-mk]"); if (!b) return; e.preventDefault(); import("./forretning.js").then((F) => F.marketClick(b)).catch((err) => toast(err.message || "Det lykkedes ikke")); });
 document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-ejd-chat]"); if (b) { e.preventDefault(); import("./ejd-chat.js").then((E) => E.klik(b)).catch((err) => toast(err.message || "Det lykkedes ikke")); } });
 document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-es-chat]"); if (!b) return; e.preventDefault(); import("./estates-chat.js").then((E) => E.chatClick(b, { generate })).catch((err) => toast(err.message || "Det lykkedes ikke")); });
+document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-sh]"); if (b) import("./sundhed-chat.js").then((C) => C.klik(b, go)).catch((err) => toast(err.message || "Det lykkedes ikke")); });
 // Forretningsmotorens kort: knapper, skydere og grafen (biz-run.js hentes først, når de bruges)
 const bizKort = (e, r, f) => { const x = e.target.closest?.(r); if (x) import("./biz-run.js").then((B) => f(B, x)).catch((err) => toast(err.message || "Det lykkedes ikke")); };
 document.addEventListener("click", (e) => bizKort(e, "[data-bz]", (B, x) => B.klik(x)));
@@ -1616,10 +1654,19 @@ function renderChat() {
     const lab = !caseAsk && !omPlan && !img && !files.length ? tilLab(wish(text)) : null;
     if (lab) { input.value = ""; grow(); conv.messages.push({ role: "user", content: text, ts: Date.now() }, { role: "assistant", content: lab.tekst, ts: Date.now(), instant: true, done: true }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50); save("conversations"); return go("lab"); }
     // "Find en forretning, jeg kan starte for 10.000 kr", "hvad hvis prisen stiger 10 %" → forretningsmotoren (biz-vil.js) vælger værktøjet, og kortet kører i samtalen
-    const biz = agent !== "manager" && !caseAsk && !omPlan && !img && !files.length ? tilForretning(text, conv) : null;
+    // "Organisér min dag", "hvem mangler jeg at svare", "hver gang der kommer en regning fra …" → Stabschefen, uden at AI'en skal vælge værktøj
+    const st = !caseAsk && !omPlan && !img && !files.length ? stabMaa(vilStab(text)) : null;
+    const biz = st ? stabSvar(st) : agent !== "manager" && !caseAsk && !omPlan && !img && !files.length ? tilForretning(text, conv) : null;
     if (biz) {
       input.value = ""; grow();
       conv.messages.push({ role: "user", content: text, ts: Date.now() }, { role: "assistant", content: biz, ts: Date.now(), instant: true, done: true }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
+      save("conversations"); draw(); toBottom(true); return;
+    }
+    // "Lav en kostplan", "jeg vejer 65,4", "analyser min træning" → Health & Performance (sundhed-vil.js) uden AI
+    const sund = agent !== "manager" && !caseAsk && !omPlan && !img && !files.length ? vilSundhed(text) : null;
+    if (sund) {
+      input.value = ""; grow();
+      conv.messages.push({ role: "user", content: text, ts: Date.now() }, { role: "assistant", content: `${SUND_SIG[sund.tool]}\n\`\`\`json\n${JSON.stringify(sund)}\n\`\`\``, ts: Date.now(), instant: true, done: true }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
       save("conversations"); draw(); toBottom(true); return;
     }
     // "Tegn et badeværelse på 2,4 x 2,5 m", "tegn en lejlighed på 75 m²", "lav et skur på 3 x 4 m" → Tegning, i de rigtige mål og uden AI
@@ -1831,6 +1878,12 @@ const seeCamera = (url, q, cam) => generate([{ role: "system", content: "Du ser 
   { role: "user", content: [{ type: "text", text: `Kamera: ${cam || "ukendt"}. ${q ? "Brugeren spurgte: " + q : "Hvad ses der?"}` }, { type: "image_url", image_url: { url } }] }], { temperature: 0.2, max_tokens: 400 });
 /** Svar på noget, der er kørt i baggrunden: lægges i samtalen, også hvis man er gået videere. */
 const sigISamtalen = (t) => { const conv = currentConv(); conv.messages.push({ role: "assistant", content: t, ts: Date.now(), sources: [] }); save("conversations"); document.dispatchEvent(new CustomEvent("chat-redraw", { detail: { conv, bottom: true } })); toast(t.split("\n")[0], 6000); };
+// Overvågede firmaer: Jarvis tjekker selv CVR én gang i døgnet og siger til ved ændringer (firmaWatch)
+if (!PREVIEW) setTimeout(() => { if (!(state.settings.firmaWatch || []).length) return; import("./jura-run.js").then((J) => J.checkWatched(ctlDeps())).then((ae) => {
+  if (!ae?.length) return;
+  const t = ae.map((x) => `**${x.navn}** (CVR ${x.cvr}): ${x.aendringer.map((c) => `${c.felt} ${c.foer} → ${c.nu}${c.alvorlig ? " ⚠️" : ""}`).join("; ")}`).join("\n");
+  sigISamtalen(`Ændringer hos firmaer, du overvåger:\n${t}`); toast(ae.some((x) => x.aendringer.some((c) => c.alvorlig)) ? "⚠️ Vigtig ændring hos et firma, du overvåger" : "Ændring hos et firma, du overvåger");
+}).catch(() => {}); }, 30_000);
 // Daglige lead-søgninger: én gang i døgnet, lidt efter at appen er åbnet, så opstarten ikke bliver langsom
 if (!PREVIEW) setTimeout(() => { if (state.settings.leads?.jagter?.length && isConnected()) import("./leads.js").then((L) => L.koerJagter(ctlDeps())).catch(() => {}); }, 25_000);
 const ctlDeps = () => ({ sig: sigISamtalen, go, applyAction, isConnected, isOwner, confirm: (t) => confirm(t), compose: (o) => openComposer(o), generate, see: seeCamera,
@@ -2227,42 +2280,7 @@ async function quickLoad() {
 }
 
 // ---------------- Opgaver ----------------
-function renderTasks() {
-  const draw = () => {
-    const open = state.tasks.filter((t) => !t.done).sort((a, b) => (a.priority - b.priority) || ((a.due || "9") > (b.due || "9") ? 1 : -1));
-    const done = state.tasks.filter((t) => t.done).slice(0, 20);
-    view().innerHTML = `<h2>Opgaver</h2>
-      <div class="card"><div class="row">
-        <input class="grow" id="tTitle" placeholder="Ny opgave…" />
-        <select id="tPri" style="flex:0 0 80px"><option value="1">P1</option><option value="2" selected>P2</option><option value="3">P3</option></select>
-      </div><div class="row" style="margin-top:8px">
-        <label class="grow">Frist / påmindelse<input type="datetime-local" id="tDue" /></label>
-        <button class="btn" id="tAdd" style="align-self:flex-end">Tilføj</button></div></div>
-      <div class="card">${open.length ? open.map(item).join("") : `<div class="empty">Ingen åbne opgaver 🎉</div>`}</div>
-      ${done.length ? `<h3>Udført</h3><div class="card">${done.map(item).join("")}</div>` : ""}
-      <p class="muted">Påmindelser vises, mens appen er åben. Vil du have påmindelser når appen er lukket, så tryk 📅 og læg opgaven i telefonens kalender.</p>`;
-    $("#tAdd").onclick = () => {
-      const title = $("#tTitle").value.trim(); if (!title) return;
-      state.tasks.unshift({ id: uid(), title, priority: +$("#tPri").value, due: $("#tDue").value ? new Date($("#tDue").value).toISOString() : null, done: false, createdAt: Date.now() });
-      save("tasks"); draw();
-      if (Notification?.permission === "default") Notification.requestPermission();
-    };
-    view().onclick = (e) => {
-      const id = e.target.closest("[data-id]")?.dataset.id; const t = state.tasks.find((x) => x.id === id); if (!t) return;
-      if (e.target.matches("input[type=checkbox]")) { t.done = e.target.checked; t.doneAt = Date.now(); save("tasks"); draw(); }
-      if (e.target.closest("[data-del]")) { state.tasks = state.tasks.filter((x) => x.id !== id); save("tasks"); draw(); }
-      if (e.target.closest("[data-ics]")) download(`${t.title.slice(0, 30)}.ics`, ics(t), "text/calendar");
-      if (e.target.closest("[data-mailto]")) openComposer({ to: emailsInText(t.title), subject: t.title.replace(/\S+@\S+/g, "").replace(/\s+/g, " ").trim().slice(0, 120) });
-    };
-  };
-  const item = (t) => `<div class="item" data-id="${t.id}"><input type="checkbox" ${t.done ? "checked" : ""} style="width:auto;margin-top:4px" />
-    <div class="body"><div style="${t.done ? "text-decoration:line-through;color:var(--muted)" : ""}">${esc(t.title)}</div>
-    <div class="sub"><span class="badge ${t.priority === 1 ? "bad" : t.priority === 2 ? "warn" : ""}">P${t.priority}</span>
-    ${t.due ? `<span style="color:${!t.done && new Date(t.due) < new Date() ? "var(--bad)" : "inherit"}">${new Date(t.due).toLocaleString("da-DK", { dateStyle: "medium", timeStyle: "short" })}</span>` : ""}</div></div>
-    ${!t.done && emailsInText(t.title).length ? `<button class="x" data-mailto title="Skriv mail til ${esc(emailsInText(t.title).join(", "))}" aria-label="Skriv mail">${ic("mail", 16)}</button>` : ""}
-    ${t.due ? `<button class="x" data-ics title="Læg i kalender">${ic("calendar", 16)}</button>` : ""}<button class="x" data-del title="Slet">✕</button></div>`;
-  draw();
-}
+function renderTasks() { return onPage(import("./opgaver-ui.js"), (O) => O.renderOpgaver(view(), { state, save, uid, esc, ic, toast, emailsInText, openComposer, download, ics, isActive: () => tab === "tasks" })); }
 
 function ics(t) {
   const d = new Date(t.due);
@@ -2287,65 +2305,7 @@ if (!PREVIEW) setInterval(() => {
 }, 30000);
 
 // ---------------- Viden (træning) ----------------
-function renderKnow() {
-  let filter = "";
-  const draw = () => {
-    const cats = [...new Set(state.knowledge.map((k) => k.category || "Andet"))];
-    const list = state.knowledge.filter((k) => !filter || (k.category || "Andet") === filter);
-    view().innerHTML = `<h2>Viden – træn din Jarvis</h2>
-      <p class="muted">Alt her bruges af agenterne, når de svarer, og deres svar henviser til kilderne. Dine egne fakta og rettelser vægtes højest.
-      Knappen ✏️ under et svar retter Jarvis, og rettelsen bruges næste gang.</p>
-      <div class="card"><h3 style="margin-top:0">Lær Jarvis noget nyt</h3>
-        <input id="kTitle" placeholder="Emne, fx 'Vores standard for terrasser'" />
-        <textarea id="kText" rows="4" style="margin-top:8px" placeholder="Skriv viden, regler, priser, egne erfaringer, arbejdsgange…"></textarea>
-        <div class="row" style="margin-top:8px"><input id="kCat" class="grow" placeholder="Kategori (fx Tilbud, Materialer, BR18)" list="cats" />
-          <datalist id="cats">${cats.map((c) => `<option value="${esc(c)}">`).join("")}</datalist>
-          <button class="btn" id="kAdd">Gem viden</button></div>
-        <div class="row" style="margin-top:10px"><label class="btn sub" style="text-align:center;white-space:normal;max-width:100%;height:auto">📄 Upload dokumenter (PDF, Word, Excel, PowerPoint, TXT, CSV)
-          <input type="file" id="kFile" multiple accept=".pdf,.docx,.xlsx,.xlsm,.pptx,.odt,.ods,.odp,.rtf,.txt,.md,.csv,.json" hidden /></label></div>
-      </div>
-      <div class="segment"><button data-f="" class="${!filter ? "on" : ""}">Alle (${state.knowledge.length})</button>
-        ${cats.map((c) => `<button data-f="${esc(c)}" class="${filter === c ? "on" : ""}">${esc(c)}</button>`).join("")}</div>
-      <div class="card">${list.map((k) => `<div class="item" data-id="${k.id}"><div class="body">
-        <div><span class="badge ${k.kind === "correction" ? "warn" : k.kind === "seed" ? "acc" : "ok"}">${{ seed: "Startviden", fact: "Egen viden", doc: "Dokument", correction: "Rettelse", lesson: "Læring", method: "Metode" }[k.kind] || k.kind}</span>
-          <b>${esc(k.title)}</b>${k.disabled ? ` <span class="badge bad">slået fra</span>` : ""}</div>
-        <div class="sub">${esc(k.text.slice(0, 220))}${k.text.length > 220 ? "…" : ""}</div>
-        ${k.source ? `<div class="sub">Kilde: ${/^https?:/.test(k.source) ? `<a href="${esc(k.source)}" target="_blank" rel="noopener">${esc(k.source)}</a>` : esc(k.source)}</div>` : ""}
-        ${k.checked ? `<div class="sub ${isStale(k.checked) ? "bad-t" : ""}">Kontrolleret ${esc(new Date(k.checked).toLocaleDateString("da-DK", { day: "numeric", month: "long", year: "numeric" }))}${isStale(k.checked) ? " – over 6 måneder siden, tjek bygningsreglementet.dk" : ""}</div>` : ""}</div>
-        <button class="x" data-edit title="Redigér">✏️</button><button class="x" data-toggle title="Slå til/fra">${k.disabled ? "▶️" : "⏸"}</button><button class="x" data-del title="Slet">✕</button></div>`).join("") || `<div class="empty">Ingen viden i denne kategori.</div>`}</div>
-      <div class="card"><h3 style="margin-top:0">Eksportér træningsdata</h3>
-        <p class="muted">Dine rettelser og 👍-svar kan eksporteres som træningsdata (JSONL). Med dem kan du senere lave rigtig finjustering (LoRA) af en model på din egen server, så den lærer dine svar direkte.</p>
-        <button class="btn sub" id="kExport">⬇️ Træningsdata (${state.feedback.length} eksempler)</button>
-        <button class="btn sub" id="kExportKb">⬇️ Vidensbase (JSON)</button></div>`;
-    $("#kAdd").onclick = () => {
-      const title = $("#kTitle").value.trim(), text = $("#kText").value.trim();
-      if (!title || !text) return toast("Skriv emne og tekst");
-      state.knowledge.unshift({ id: uid(), kind: "fact", title, text, category: $("#kCat").value.trim() || "Egen viden", source: "Dig", createdAt: Date.now() });
-      save("knowledge"); toast("✅ Jarvis har lært det"); draw();
-    };
-    $("#kFile").onchange = async (e) => {
-      for (const f of e.target.files) {
-        try {
-          const text = await fileToText(f);
-          if (!text.trim()) throw new Error("ingen tekst fundet");
-          state.knowledge.unshift({ id: uid(), kind: "doc", title: f.name, text, category: "Dokumenter", source: f.name, createdAt: Date.now() });
-          toast(`📄 ${f.name}: ${Math.round(text.length / 1000)}k tegn lært`);
-        } catch (err) { toast(`⚠️ ${f.name}: ${err.message}`, 6000); }
-      }
-      save("knowledge"); draw();
-    };
-    $("#kExport").onclick = () => download("jarvis-traening.jsonl", trainingJsonl(), "application/jsonl");
-    $("#kExportKb").onclick = () => download("jarvis-vidensbase.json", JSON.stringify(state.knowledge, null, 2), "application/json");
-    view().onclick = (e) => {
-      const f = e.target.closest("[data-f]"); if (f) { filter = f.dataset.f; draw(); return; }
-      const id = e.target.closest("[data-id]")?.dataset.id; const k = state.knowledge.find((x) => x.id === id); if (!k) return;
-      if (e.target.closest("[data-del]") && confirm("Slet denne viden?")) { state.knowledge = state.knowledge.filter((x) => x.id !== id); save("knowledge"); draw(); }
-      if (e.target.closest("[data-toggle]")) { k.disabled = !k.disabled; save("knowledge"); draw(); }
-      if (e.target.closest("[data-edit]")) { const t = prompt("Redigér teksten:", k.text); if (t !== null) { k.text = t; if (k.kind === "seed") k.kind = "fact"; save("knowledge"); draw(); } }
-    };
-  };
-  draw();
-}
+function renderKnow() { renderViden(view(), { fileToText, download, trainingJsonl }); }
 
 function trainingJsonl() {
   const sys = AGENTS.konstruktor.system;
@@ -2749,7 +2709,8 @@ document.addEventListener("click", (e) => {
   const qs = new URLSearchParams(location.search);
   const shared = [qs.get("share_text"), qs.get("share_url")].filter(Boolean).join("\n").trim();
   const wantsVoice = !/[#?&]bolig=/.test(location.hash + location.search) && /voice/i.test(location.hash + location.search);
-  const hashView = (location.hash.match(/^#(feedback|marketing|lab|reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|telefon|skaerm|chat|agents|apps|company|forbind|status|indbakke|invest|infrastruktur)$/) || [])[1]
+  const hashView = (location.hash.match(/^#(feedback|marketing|lab|reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|telefon|skaerm|chat|agents|apps|company|forbind|status|indbakke|stab|bills|invest|infrastruktur)$/) || [])[1]
+    || (/^#sundhed(=|$)/.test(location.hash) && (await import("./sundhed-ui.js")).fraHash(location.hash) ? "sundhed" : undefined)
     || (/^#teknik=\d+$/.test(location.hash) && (await import("./teknik-ui.js")).fromHash(location.hash) ? "teknik" : undefined)
     || (PREVIEW && RENDER[location.hash.slice(1)] ? location.hash.slice(1) : undefined);
   // Bolig: ?bolig=… (bogmærket/iPhone-genvejen på Boligsiden, Boliga m.fl.) eller delt tekst der ligner en boligannonce → boliganalyse i chatten
@@ -2811,7 +2772,7 @@ document.addEventListener("click", (e) => {
   try { const M = await import("./menu-layout.js"); M.initMenu({ openTool, go, icon: (root) => { paintIcons(root); applySheetPermissions(); document.dispatchEvent(new Event("jarvis-menu-changed")); } }); Nav.saetKatalog(M.catalogItems); } catch (e) { console.warn("menu:", e); }
   try { paintIcons(); } catch {}
   try { const K = await import("./cores.js"); K.initCores({ go, voiceTap }); } catch (e) { console.warn("kerne:", e); }
-  try { const S = await import("./shell.js"); S.initShell({ go, openTool, icon: (n) => ic(n, 18) }); S.markRail(tab); } catch (e) { console.warn("shell:", e); }
+  try { const S = await import("./shell.js"); S.initShell({ go, openTool: (id) => (HUBS.includes(id) ? go(id) : openTool(id)), icon: (n) => ic(n, 18), maa: maaBruge }); S.markRail(tab); } catch (e) { console.warn("shell:", e); }
   try { refreshAccess(); } catch (e) { console.warn("adgang:", e); }
   // Hent de seneste rettigheder fra serveren (ejeren kan have ændret dem) og vis velkomsten til nye brugere
   if (!PREVIEW && isConnected()) {

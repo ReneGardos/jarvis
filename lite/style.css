@@ -7724,6 +7724,30 @@ details.bk-case.bk-tab { opacity: .92; }
 .tjek-sig { margin: 8px 0; font-size: 13.5px; } .tjek-sig ul { margin: 6px 0; padding-left: 18px; }
 .tjek-next { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .tjek-next .chip { font-size: 13px; white-space: normal; max-width: none; text-align: left; height: auto; line-height: 1.35; padding-top: 7px; padding-bottom: 7px; overflow: visible; text-overflow: clip; }
+
+/* Firmarapport (firmatjek): vurdering, økonomi fra årsrapporterne, CVR og omdømme */
+.tjek-rapport .tjek-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.tjek-rapport .tjek-navn { display: block; font-size: 17px; }
+.tjek-rapport .tjek-head .muted { font-size: 12.5px; }
+.tjek-sek { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); }
+.tjek-sek h4 { margin: 0 0 6px; font-size: 14px; }
+.tjek-sek > summary { cursor: pointer; list-style: none; } .tjek-sek > summary::-webkit-details-marker { display: none; }
+.tjek-sek > summary h4 { display: inline; margin: 0; } .tjek-sek > summary::after { content: " ▾"; color: var(--muted); }
+.tjek-sek[open] > summary { margin-bottom: 8px; }
+.tjek-dom.trygt, .tjek-dom.ok { border-color: rgba(124, 227, 139, .45); } .tjek-dom.forsigtig { border-color: rgba(255, 213, 79, .5); } .tjek-dom.undgå { border-color: rgba(255, 138, 101, .6); }
+.tjek-konkl { margin: 0 0 6px; }
+.tjek-plus { color: #9be8a8; padding-left: 18px; margin: 4px 0; } .tjek-flag { color: #ffab91; padding-left: 18px; margin: 4px 0; }
+.tjek-plus li, .tjek-flag li { margin: 2px 0; }
+.tjek-noegle { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; margin-bottom: 6px; } .tjek-noegle b { font-size: 15px; }
+.tjek-econ { width: 100%; max-width: 420px; height: auto; display: block; margin: 4px 0; }
+.tjek-econ .ax { stroke: var(--line-strong); stroke-width: 1; } .tjek-econ text { fill: var(--muted); font-size: 10px; }
+.tjek-econ .top { fill: #38A8D8; } .tjek-econ .res { fill: #7CE38B; } .tjek-econ .neg { fill: #FF8A65; }
+.tjek-legend { font-size: 11.5px; color: var(--muted); display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.tjek-legend span { width: 10px; height: 10px; border-radius: 2px; display: inline-block; } .tjek-legend .top { background: #38A8D8; } .tjek-legend .res { background: #7CE38B; margin-left: 8px; }
+.tjek-tabel { overflow-x: auto; } .tjek-tabel table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tjek-tabel th, .tjek-tabel td { padding: 5px 6px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tjek-tabel th:first-child, .tjek-tabel td:first-child { text-align: left; } .tjek-tabel td.neg { color: #ffab91; }
+.tjek-kilde { font-size: 11.5px; margin: 4px 0 0; }
 /* Chatten: svaret efter et opslag, det fundne foldet sammen, og beskeden der venter */
 #chat .found { margin-top: 10px; font-size: 13.5px; color: var(--muted); }
 #chat .found summary { display: flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; list-style: none; }
@@ -8129,3 +8153,45 @@ table.cmp .linkbtn { padding: 0; font-size: 12.5px; }
 table.cmp { table-layout: fixed; } table.cmp th:first-child { width: 30%; }
 table.cmp thead th { white-space: normal; line-height: 1.2; vertical-align: bottom; }
 @media (max-width: 599px) { table.cmp th, table.cmp td { padding: 5px 3px; font-size: 11.5px; } table.cmp thead th { font-size: 9.5px; } }
+
+/* ===================== Mail-assistenten (forsiden): én gennemgang af alle konti ===================== */
+.mb { display: flex; flex-direction: column; gap: 10px; }
+.mb-head { display: flex; gap: 9px; align-items: flex-start; margin: 0; font-size: 14px; line-height: 1.4; color: var(--text); }
+.mb-spark { color: var(--accent); font-size: 15px; line-height: 1.3; flex: none; }
+.mb-pulse { flex: none; width: 10px; height: 10px; margin-top: 5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 0 var(--accent-soft); animation: mbPulse 1.4s ease-out infinite; }
+@keyframes mbPulse { 0% { box-shadow: 0 0 0 0 var(--accent-line); } 100% { box-shadow: 0 0 0 10px transparent; } }
+@media (prefers-reduced-motion: reduce) { .mb-pulse { animation: none; } }
+.mb-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mb-chip { font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--text-dim); background: var(--panel2); }
+.mb-chip b { color: var(--text); font-weight: 650; }
+.mb-chip.t-hot { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-ink); }
+.mb-chip.t-warn { border-color: rgba(245, 185, 80, .5); color: #f5c467; }
+.mb-chip.t-bad { border-color: rgba(240, 107, 126, .5); color: var(--bad); }
+.mb-chip.mute { opacity: .75; }
+.mb-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.mb-item { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 10px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); position: relative; }
+.mb-item::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--line-strong); }
+.mb-item.t-hot::before { background: var(--accent); } .mb-item.t-warn::before { background: #f5b950; } .mb-item.t-bad::before { background: var(--bad); }
+.mb-open { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: flex-start; background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mb-ic { flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: var(--panel3); color: var(--text-dim); }
+.mb-item.t-hot .mb-ic { background: var(--accent-soft); color: var(--accent-ink); }
+.mb-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mb-top { display: flex; justify-content: space-between; gap: 8px; } .mb-top b { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mb-top time { flex: none; font-size: 12px; color: var(--muted); }
+.mb-subj, .mb-why { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.mb-why { font-size: 12px; color: var(--muted); } .mb-why em { font-style: normal; color: var(--accent-ink); }
+.mb-item.unread .mb-subj { font-weight: 600; }
+.mb-act { flex: none; font: 600 12px/1 inherit; padding: 8px 11px; border-radius: 999px; border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--accent-ink); cursor: pointer; white-space: nowrap; }
+.mb-act:hover { background: var(--accent); color: var(--on-accent); }
+.mb-calm { margin: 0; font-size: 13px; color: var(--text-dim); }
+.mb-warn { margin: 0; font-size: 12px; color: var(--bad); }
+.mb-foot { display: flex; justify-content: space-between; gap: 8px; }
+.mb-empty p { margin: 0 0 8px; font-size: 13px; color: var(--text-dim); }
+.mb-list.skel li { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 12px; background: var(--panel2); }
+@media (max-width: 420px) { .mb-act { padding: 8px 9px; font-size: 11.5px; } .mb-ic { display: none; } }
+/* Mailsiden: grunden ved vigtige mails, og chatten */
+.mx-tag.vigtig { color: var(--accent-ink); border-color: var(--accent-line); background: var(--accent-soft); }
+.mx-tag.vigtig.c-regning { color: #f5c467; border-color: rgba(245, 185, 80, .5); background: rgba(245, 185, 80, .08); }
+.mx-tag.vigtig.c-sikkerhed { color: var(--bad); border-color: rgba(240, 107, 126, .5); background: rgba(240, 107, 126, .08); }
+.mail-mini-why { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+.mb-act.done { border-color: rgba(79, 209, 161, .45); background: rgba(79, 209, 161, .1); color: var(--ok); }

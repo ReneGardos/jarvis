@@ -253,7 +253,7 @@ function paint(force = false) {
   pending = false;
   if (!isConnected()) { root.innerHTML = `<div class="card"><h3>Investering</h3><p>Log ind på serveren for at se kurser, nyheder og din beholdning.</p><button type="button" class="btn sm" data-act="login">Åbn Konto</button></div>`; return; }
   const ms = marketStatus(), gamle = [...D.over, ...D.kurser].filter((q) => q.lukkekurs).length;
-  const head = `<div class="iv-head"><div><h2>Investering</h2><p class="muted iv-small"><span id="ivStatus"></span> · opdaterer selv hvert minut${D.realtid ? " · USA i realtid" : ""}</p></div>
+  const head = `<div class="iv-head"><div><h2>Investering</h2><p class="muted iv-small"><span id="ivStatus"></span> Opdaterer selv hvert minut${D.realtid ? " · USA i realtid" : ""}</p></div>
     <button type="button" class="btn sub sm" data-act="refresh" aria-label="Opdater nu">↻</button></div>
     <div class="iv-chips">${ms.map((m) => `<span class="iv-chip ${m.aaben ? "on" : ""}">${esc(m.navn)} ${m.aaben ? "åben" : "lukket"}</span>`).join("")}</div>
     ${D.fejl ? `<p class="iv-note">${esc(D.fejl)}</p>` : ""}${gamle ? `<p class="iv-note">Kilden til dagens kurser svarer ikke for ${gamle} papir${gamle > 1 ? "er" : ""} – de viser seneste lukkekurs (mærket "lukkekurs").</p>` : ""}`;

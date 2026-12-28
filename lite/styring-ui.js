@@ -1,4 +1,5 @@
 // Styring: ét kontrolcenter for alle dine computere – samme data, opgaver og skærm på telefon, tablet og computer.
+import { ic } from "./icons.js";
 import { $, $$, esc, toast } from "./core.js";
 import { ApiError, api, approvals, devices, isConnected, jobs } from "./account.js";
 import { ago, mountPanel } from "./computer-ui.js";
@@ -52,7 +53,7 @@ export function renderStyring(view, d) {
           <button data-cc="full" type="button" id="ccFull">Fuld skærm</button><button data-cc="unlive" type="button">Luk</button></div>
         <div class="sty-kb" id="ccKeys" hidden><form id="ccType"><input id="ccText" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" placeholder="Skriv på computeren …" aria-label="Skriv på computeren"><button class="btn sm" type="submit">Skriv</button></form>
           <div class="sty-keyrow">${[["return", "Enter"], ["backspace", "⌫"], ["tab", "Tab"], ["esc", "Esc"], ["left", "←"], ["up", "↑"], ["down", "↓"], ["right", "→"], ["cmd+c", "Kopiér"], ["cmd+v", "Sæt ind"], ["cmd+z", "Fortryd"], ["cmd+a", "Markér alt"], ["cmd+s", "Gem"], ["alt+tab", "Skift app"]].map(([k, l]) => `<button type="button" data-cc="key:${k}">${l}</button>`).join("")}</div></div>
-        <form class="sty-cmd" id="ccCmd"><button type="button" class="sty-mic" id="ccMic" data-cc="mic" aria-label="Tal til computeren">🎤</button><input id="ccInput" autocomplete="off" maxlength="2000" placeholder="Hvad skal computeren gøre?" aria-label="Hvad skal computeren gøre?"><button class="btn sm" type="submit">Udfør</button></form>
+        <form class="sty-cmd" id="ccCmd"><button type="button" class="sty-mic" id="ccMic" data-cc="mic" aria-label="Tal til computeren">${ic("mic", 19)}</button><input id="ccInput" autocomplete="off" maxlength="2000" placeholder="Hvad skal computeren gøre?" aria-label="Hvad skal computeren gøre?"><button class="btn sm" type="submit">Udfør</button></form>
         <p class="sty-say" id="ccSay" role="status" aria-live="polite"></p>
       </div>
       <div class="sty-col sty-side">
@@ -172,7 +173,7 @@ async function files(p) {
   const r = a.result; path = r.path;
   const full = (n) => esc(join(r.path, n)), can = (d.capabilities || []).includes("file_op");
   put("#ccFiles", `<div class="sty-crumb">${(r.folders || []).map((f) => `<button type="button" data-cc="dir:${esc(f)}" class="${r.path.startsWith(f) ? "on" : ""}">${esc(f.split(/[\\/]/).at(-1))}</button>`).join("")}</div><small class="sty-path">${esc(r.path)}</small>
-    <ul class="sty-files">${r.parent ? `<li><button type="button" class="sty-f" data-cc="dir:${esc(r.parent)}">← Op</button></li>` : ""}${r.items.map((x) => `<li><button type="button" class="sty-f" data-cc="${x.dir ? "dir" : can ? "get" : "none"}:${full(x.name)}">${x.dir ? "📁" : "📄"} ${esc(x.name)}<small>${x.dir ? "" : size(x.size)}</small></button>${can ? `<button type="button" aria-label="Omdøb ${esc(x.name)}" data-cc="ren:${full(x.name)}">✎</button><button type="button" aria-label="Smid ${esc(x.name)} ud" data-cc="del:${full(x.name)}">🗑</button>` : ""}</li>`).join("") || "<li class='sty-none'>Tom mappe</li>"}</ul>
+    <ul class="sty-files">${r.parent ? `<li><button type="button" class="sty-f" data-cc="dir:${esc(r.parent)}">← Op</button></li>` : ""}${r.items.map((x) => `<li><button type="button" class="sty-f" data-cc="${x.dir ? "dir" : can ? "get" : "none"}:${full(x.name)}">${x.dir ? ic("folder", 18) : ic("file", 18)} ${esc(x.name)}<small>${x.dir ? "" : size(x.size)}</small></button>${can ? `<button type="button" aria-label="Omdøb ${esc(x.name)}" data-cc="ren:${full(x.name)}">✎</button><button type="button" aria-label="Smid ${esc(x.name)} ud" data-cc="del:${full(x.name)}">🗑</button>` : ""}</li>`).join("") || "<li class='sty-none'>Tom mappe</li>"}</ul>
     ${can ? `<div class="row"><label class="btn sub sm">Læg fil her<input type="file" id="ccUp" hidden></label><button class="btn sub sm" data-cc="mkdir" type="button">Ny mappe</button></div><small class="muted">Højst 1 MB pr. fil.</small>` : ""}`);
   const up = $("#ccUp"); if (up) up.onchange = () => upload(up.files[0]);
 }
