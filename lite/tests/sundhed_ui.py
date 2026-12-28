@@ -45,6 +45,8 @@ async def run(p, name, size):
             if u.endswith("/status"):
                 status.update(d)
                 body = status
+            elif u.endswith("/analyse"):
+                body = {"status": "ready", "period_days": 7, "coverage": {"sleep_days": 4, "training_sessions": 4, "food_days": 3}, "metrics": {"average_sleep_hours": 5.5, "training_sessions": 4, "average_logged_protein_g": 120}, "observations": [{"id": "training_sleep_overlap", "title": "Træning og søvn bør ses samlet", "detail": "Test observation.", "source": "test", "confidence": "descriptive"}], "message": "Testoverblik."}
             elif u.endswith("/forskning"):
                 body = {"q": d["q"], "soegt": "Kreatin", "bred": False, "samlet": "1 af 1 fandt en sikker effekt.", "studier": [STUDIE]}
             elif u.endswith("/feed"):
@@ -94,6 +96,8 @@ async def run(p, name, size):
         await page.screenshot(path=str(SHOTS / f"{name}-0-mere.png"))
     await page.click("#sheet [data-tool=sundhed]")
     await page.wait_for_selector("#shRod .sh-kort")
+    await page.wait_for_selector("#shIntel")
+    await page.wait_for_function("document.querySelector('#shIntel')?.textContent.includes('Testoverblik.')")
     assert await page.locator("#shStart").count() == 1
     await shot("1-start")
     # Profil: forkerte tal afvises, rigtige giver et overblik
