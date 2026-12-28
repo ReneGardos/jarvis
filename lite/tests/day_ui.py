@@ -10,6 +10,11 @@ NOW = datetime.datetime.now()
 AFTALE = (NOW + datetime.timedelta(minutes=5)).astimezone()
 SVAR = {"/api/hub/agenda": {"calendars": [{"account": "iCloud"}], "events": [{"id": "e1", "title": "Møde med revisor", "start": AFTALE.isoformat(), "end": (AFTALE + datetime.timedelta(hours=1)).isoformat(), "account": "iCloud"}]},
         "/api/hub/inbox": {"accounts": [{"account": "x"}], "messages": [{"uid": "9", "from": "info@holm.dk", "from_name": "Holm", "subject": "Kan I komme fredag?", "unread": True}]},
+        "/api/hub/triage": {"accounts": [{"account": "x"}], "unread": 1, "needs_reply": 1, "bills": 0, "noise": 0, "counts": {"svar": 1}, "headline": "1 venter på dit svar",
+                            "items": [{"uid": "x|9", "from": "info@holm.dk", "from_name": "Holm", "subject": "Kan I komme fredag?", "unread": True, "cat": "svar", "cat_label": "Kræver svar",
+                                       "score": 100, "rank": 104, "important": True, "reasons": ["Fra Holm", "Stiller et spørgsmål"], "action": {"label": "Svar med Jarvis", "kind": "reply"}}],
+                            "important": [{"uid": "x|9", "from": "info@holm.dk", "from_name": "Holm", "subject": "Kan I komme fredag?", "unread": True, "cat": "svar", "cat_label": "Kræver svar",
+                                           "score": 100, "rank": 104, "important": True, "reasons": ["Fra Holm", "Stiller et spørgsmål"], "action": {"label": "Svar med Jarvis", "kind": "reply"}}]},
         "/api/approvals": [{"id": 1, "status": "pending", "summary": "sende et opslag", "agent": "Marketing", "risk": 3}, {"id": 2, "status": "pending", "summary": "rykke Holm for svar", "agent": "Salg", "risk": 1, "reason": "Tilbuddet er 8 dage gammelt"}]}
 SEED = """async () => { const C = await import('./core.js'), s = C.state, d = (n) => { const x = new Date(); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`; };
   s.settings.profile = { ...(s.settings.profile || {}), navn: 'René' }; s.settings.kcHome = false; s.settings.wlStarted = true; s.settings.newsSeen = 9999; s.settings.forbind = { ...(s.settings.forbind || {}), dismissed: true, seen: true };
@@ -98,7 +103,7 @@ async def run(p, name, viewport):
         assert await page.inner_text(H + ".rx-focus h2") != nu
     await page.locator(H + "[data-do=all]").click(); await page.wait_for_selector(".rx-page")
     t = await page.inner_text(".rx-page")
-    for x in ("Ring til Nordic Kontor", "Norlys: 1.240 kr.", "Holm har skrevet", "Møde med revisor", "Bestil sæbe", "Længere fremme", "kalender, mail, agenter"): assert x in t, (x, t)
+    for x in ("Ring til Nordic Kontor", "Norlys: 1.240 kr.", "Holm venter på svar", "Møde med revisor", "Bestil sæbe", "Længere fremme", "kalender, mail, agenter"): assert x in t, (x, t)
     if OUT: await page.wait_for_timeout(700); await page.screenshot(path=str(OUT / f"dag-side-{name}.png"), full_page=True)
     vaelg = lambda k: page.locator(f'.rx-row[data-pick="{k}"]').click()
     await vaelg("opgave:t1"); await page.click(".rx-dots"); assert "Kommer fra: Din opgaveliste" in await page.inner_text(".rx-more")

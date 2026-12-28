@@ -109,6 +109,19 @@ def test_second_scan_one_email_path():
     assert _hits(r"messages/send|/sendMail|/drafts\"|create_draft", "backend/app", "*.py") == {"backend/app/services/email_service.py"}
     # SMTP-afsendelse af brugerens konti og deliver() bruges kun af den fælles tjeneste, mail-ruten og agent-værktøjerne
     assert _hits(r"\bM\.send\(|\bM\.save_draft\(", "backend/app", "*.py") == {"backend/app/services/email_service.py"}
-    assert _hits(r"\bE\.deliver\(", "backend/app", "*.py") == {"backend/app/api/routes/mail.py", "backend/app/tools/builtin.py"}
+    assert _hits(r"\bE\.deliver\(", "backend/app", "*.py") == {"backend/app/api/routes/mail.py", "backend/app/tools/builtin.py",
+                                                                   "backend/app/services/jobagent.py"}      # jobsøgning, se testen nedenfor
     # appen: kun account.js kalder /api/mail/send og /api/mail/draft
     assert _hits(r"[\"'`]/api/mail/(send|draft)", "lite", "*.js") == {"lite/account.js"}
+
+
+def test_jobagent_only_sends_with_the_job_permission():
+    """Jobagenten sender selv, men kun med brugerens stående tilladelse til jobsøgning – eller når brugeren selv trykker Send."""
+    src = (ROOT / "backend/app/services/jobagent.py").read_text()
+    assert set(re.findall(r"basis(?:: str)?\s*=\s*[\"']([^\"']+)[\"']", src)) == {"standing:jobs"}
+    assert len(re.findall(r"\bE\.deliver\(", src)) == len(re.findall(r"E\.deliver\(db, uid, req, mode=\"(?:send|draft)\"", src)) == 3
+    route = (ROOT / "backend/app/api/routes/jobagent.py").read_text()
+    assert re.findall(r"basis\s*=\s*[\"']([^\"']+)[\"']", route) == ["user"] and "if not body.confirm" in route
+    with pytest.raises(E.EmailPermissionError):
+        E.check_basis("send", "standing:jobs", granted={})
+    assert E.check_basis("send", "standing:jobs", granted={"jobs": {"enabled": True}}) == "standing:jobs"

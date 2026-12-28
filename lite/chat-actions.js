@@ -14,6 +14,7 @@ import { LIB, WIDGET_SPEC_HELP, cleanCfg } from "./widget-lib.js";
 import { dashOwner } from "./who.js";
 import { normalizeProgram, planSVG, planText, programToModel, PROGRAM_PROMPT } from "./plan.js";
 import { kontekst as bizKontekst } from "./biz-vil.js";
+import { kontekst as sundKontekst } from "./sundhed-regn.js";
 import { connectCtx, homeDevicesCtx, describeMore, MORE_ACTIONS, MORE_GROUPS, MORE_HELP, MORE_PAGES, MORE_WORDS, runMore } from "./chat-more.js";
 
 export const PAGES = { bolig: "Bolig & marked", ejendomme: "Mine ejendomme", tegning: "Tegning", home: "Overblik", chat: "Chat", tasks: "Opgaver", agents: "Agenter", routines: "Rutiner", mail: "Mail",
@@ -248,7 +249,7 @@ export function controlHelpFor(text = "", recent = []) {
     const act = firms.find((c) => c.id === state.settings?.activeFirm) || firms.find((c) => c.id === "main") || firms[0];
     lines.push(`Brugerens firmaer: ${firms.map((c) => c.navn + (c === act ? " (aktivt)" : "")).join(", ")}. Firma-handlinger lægges i det aktive firma – nævner brugeren et andet firma, så brug firma_skift først.`);
   }
-  const sag = [want.has("bolig") ? boligCtx() : "", want.has("forretning") ? [bizKontekst(state), bizCtx()].filter(Boolean).join("\n") : "", want.has("ejendom") ? [estatesCtx(), byggesagCtx()].filter(Boolean).join("\n") : "", want.has("forbind") ? connectCtx(conns) : "", want.has("enheder") ? homeDevicesCtx(home) : ""].filter(Boolean).join("\n");
+  const sag = [want.has("bolig") ? boligCtx() : "", want.has("forretning") ? [bizKontekst(state), bizCtx()].filter(Boolean).join("\n") : "", want.has("sundhed") ? sundKontekst(state.health || []) : "", want.has("ejendom") ? [estatesCtx(), byggesagCtx()].filter(Boolean).join("\n") : "", want.has("forbind") ? connectCtx(conns) : "", want.has("enheder") ? homeDevicesCtx(home) : ""].filter(Boolean).join("\n");
   return lines.join("\n") + (sag ? "\n" + sag : "") + (skipped.length ? `\n(Flere værktøjer findes til: ${skipped.join(", ")} – de vises når brugeren taler om dem.)` : "");
 }
 
@@ -459,6 +460,17 @@ export async function runControl(a, deps) {
     case "mail_check": {
       const list = await api.mail.inbox(String(a.query || ""), !!a.unread);
       if (a.important === true || a.important === "true") {
+        // Mail-assistenten på serveren: kategori, grunde, beløb og frist for hver vigtig mail (samme som forsiden)
+        try {
+          const { loadBrief } = await import("./mail-brief.js");
+          const b = await loadBrief({ force: true });
+          if (b?.items) {
+            const imp = b.important || [];
+            return { ok: true, mails: imp.slice(0, 8).map((i) => ({ ...i, snippet: [i.ai || (i.reasons || []).join(" · "), i.snippet].filter(Boolean).join(" — ") })),
+              text: b.headline,
+              lead: `${b.headline}\n` + imp.slice(0, 8).map((i) => `${i.from_name}: ${i.subject} [${i.cat_label}; ${(i.reasons || []).join(", ")}${i.amount ? `; ${Math.round(i.amount)} kr.` : ""}${i.due ? `; frist ${i.due}` : ""}] uid=${i.uid}`).join("\n") };
+          }
+        } catch {}
         const imp = importantMails(list), auto = list.length - imp.length;
         return { ok: true, mails: imp.slice(0, 8),
           text: imp.length ? `${imp.length} vigtige${auto ? ` (${auto} automatiske sorteret fra: notifikationer, nyhedsbreve)` : ""}`
@@ -805,7 +817,7 @@ export function ctlNote(actions = [], ctl = {}, max = 700) {
 /** HTML for et resultat (mails som knapper til svar-assistenten). */
 export function resultHtml(r) {
   if (!r) return "";
-  const mails = (r.mails || []).map((m) => `<button class="mail-mini" data-mail="${esc(m.uid)}" type="button"><b>${esc(m.from_name || m.from)}</b> · ${esc(m.subject)}</button>`).join("");
+  const mails = (r.mails || []).map((m) => `<button class="mail-mini ${m.cat ? `c-${esc(m.cat)}` : ""}" data-mail="${esc(m.uid)}" type="button"><b>${esc(m.from_name || m.from)}</b> · ${esc(m.subject)}${m.cat_label ? `<small class="mail-mini-why">${esc(m.ai ? "✦ " + m.ai : [m.cat_label, ...(m.reasons || [])].slice(0, 3).join(" · "))}</small>` : ""}</button>`).join("");
   let plan = "";
   if (r.plan) {
     try {

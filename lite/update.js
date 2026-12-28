@@ -5,7 +5,7 @@ const KEY = "jarvis_shell_v";
 
 export const versionOf = (swText) => { const m = /jarvis-lite-v(\d+)/.exec(swText || ""); return m ? +m[1] : null; };
 export function shellOf(swText) {
-  try { return [...String(swText || "").matchAll(/const SHELL(?:_MERE)? = (\[[^\]]*\])/g)].flatMap((m) => JSON.parse(m[1])).filter((f) => typeof f === "string" && !/\.(png|webmanifest)$/.test(f)); } catch { return []; }
+  try { return [...String(swText || "").matchAll(/const SHELL(?:_[A-Z]+)? = (\[[^\]]*\])/g)].flatMap((m) => JSON.parse(m[1])).filter((f) => typeof f === "string" && !/\.(png|webmanifest)$/.test(f)); } catch { return []; }
 }
 /** Hvad skal der ske? stored: versionen enheden sidst hentede · net: den udgivne · native: iPhone-appen (ingen service worker). Ren funktion. */
 export function decide(stored, net, { native = false, triedFor = null } = {}) {
