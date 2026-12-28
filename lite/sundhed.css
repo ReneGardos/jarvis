@@ -292,6 +292,92 @@
   border-color: color-mix(in srgb, var(--ok) 30%, var(--line));
 }
 
+.sh-status {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  margin-bottom: 14px;
+}
+.sh-status-score {
+  width: 88px;
+  height: 88px;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at center, var(--panel) 58%, transparent 60%),
+    conic-gradient(var(--accent) calc(var(--score) * 1%), var(--panel3) 0);
+  box-shadow: 0 10px 30px rgba(82, 194, 232, .10);
+}
+.sh-status-score strong {
+  display: block;
+  font-size: 28px;
+  line-height: 1;
+  letter-spacing: -.05em;
+}
+.sh-status-score span {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 10.5px;
+  letter-spacing: .04em;
+}
+.sh-status-copy {
+  min-width: 0;
+}
+.sh-status-copy b {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 16px;
+}
+.sh-status-copy p {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.sh-status-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.sh-status-grid > div {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel2);
+}
+.sh-status-grid span {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.sh-status-grid i {
+  height: 5px;
+  display: block;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--panel3);
+}
+.sh-status-grid u {
+  height: 100%;
+  display: block;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.sh-status-grid b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 @media (min-width: 700px) {
   .sh-ms {
     grid-template-columns: repeat(3, minmax(0, 1fr));
