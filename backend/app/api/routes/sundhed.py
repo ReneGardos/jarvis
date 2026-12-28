@@ -13,6 +13,7 @@ from app.db.models import IntelReport, User
 from app.db.session import SessionLocal, get_db
 from app.db.tenant import user_session
 from app.intel import store as S
+from app.sundhed import intelligence as I
 from app.sundhed import research as R
 from app.sundhed import service as H
 
@@ -37,6 +38,12 @@ def _limit(uid: int, key: str, n: int, per: float) -> None:
     from app.core.ratelimit import DEFAULT_WINDOW
     if DEFAULT_WINDOW.hit(f"sundhed-{key}:{uid}", ((n, per),)) > 0:
         raise HTTPException(429, "Det er mange søgninger på kort tid. Vent lidt.")
+
+
+@router.get("/analyse")
+async def analyze(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Forklarligt ugeoverblik over brugerens egne, krypterede registreringer."""
+    return I.analyze(await H.items(db), H.today())
 
 
 @router.get("/status")
