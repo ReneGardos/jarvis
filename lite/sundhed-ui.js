@@ -11,10 +11,10 @@ import { ERF, TMAAL } from "./sundhed-program.js";
 import { I, advar, felt, flere, graf, knap, koblGraf, kort, maaler, skala, soejler, tal1, tom, valg } from "./sundhed-dele.js";
 import * as U2 from "./sundhed-ui2.js";
 const t = R.tal, FOTO = "sundhedFoto";
-export const GRUPPER = [["Overblik", "grid", [["overblik", "Overblik"]]], ["Mad", "book", [["kost", "Dagbog"], ["madplan", "Madplan"], ["indkoeb", "Indkøb"], ["scanner", "Scan mad"]]], ["Træning", "bolt", [["traening", "Program"], ["pas", "Dagens pas"], ["oevelser", "Øvelser"]]], ["Krop", "user", [["krop", "Mål og billeder"], ["ro", "Søvn og ro"], ["udvikling", "Udvikling"]]], ["Viden", "bulb", [["spoerg", "Spørg"], ["forskning", "Forskning"], ["tilskud", "Kosttilskud"]]]];
+export const GRUPPER = [["Overblik", "grid", [["overblik", "Overblik"]]], ["Mad", "book", [["kost", "Dagbog"], ["madplan", "Madplan"], ["indkoeb", "Indkøb"], ["scanner", "Scan mad"]]], ["Træning", "bolt", [["traening", "Program"], ["pas", "Dagens pas"], ["oevelser", "Øvelser"], ["kampsport", "Boksning & MMA"]]], ["Krop", "user", [["krop", "Mål og billeder"], ["ro", "Søvn og ro"], ["udvikling", "Udvikling"]]], ["Viden", "bulb", [["spoerg", "Spørg"], ["forskning", "Forskning"], ["tilskud", "Kosttilskud"]]]];
 const NAVN = { ...Object.fromEntries(GRUPPER.flatMap((g) => g[2])), profil: "Din profil", indstil: "Indstillinger" }, IKON = { ...Object.fromEntries(GRUPPER.flatMap((g) => g[2].map((x) => [x[0], g[1]]))), profil: "user", indstil: "gear" };
 /** Sider, der er lukket, når profilen gør det uforsvarligt at regne. */
-const FOELSOM = new Set(["kost", "madplan", "indkoeb", "scanner", "traening", "pas", "krop", "udvikling"]);
+const FOELSOM = new Set(["kost", "madplan", "indkoeb", "scanner", "traening", "pas", "krop", "udvikling", "kampsport"]);
 export const S = { side: "overblik", dag: null, madDag: null, scan: null, sted: null, tid: null };
 let rod = null, go = () => {}, intelCache = null, intelAt = 0, intelPending = false;
 const main = () => $(".sh-main", rod);
