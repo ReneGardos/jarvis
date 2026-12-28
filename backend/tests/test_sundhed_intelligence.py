@@ -58,3 +58,14 @@ def test_future_and_old_records_are_excluded():
     result = analyze(data, TODAY)
     assert result["coverage"]["sleep_days"] == 1
     assert "average_sleep_hours" not in result["metrics"]
+
+
+def test_week_over_week_comparison_requires_two_weeks_of_sleep_data():
+    profile = {"id": "profil", "alder": 30}
+    data = [profile]
+    data += [row("soevn", d, timer=7.5) for d in (7, 8, 9, 10)]
+    data += [row("soevn", d, timer=6.0) for d in (0, 1, 2, 3)]
+    result = analyze(data, TODAY)
+    assert result["metrics"]["previous_average_sleep_hours"] == 7.5
+    assert result["metrics"]["sleep_change_hours"] == -1.5
+    assert any(x["id"] == "sleep_week_comparison" for x in result["observations"])
