@@ -40,6 +40,8 @@ def analyze(items: list[dict] | None, today: date) -> dict:
 
     start = today - timedelta(days=6)
     recent = [x for x in rows if (d := _day(x)) is not None and start <= d <= today]
+    previous_start = start - timedelta(days=7)
+    previous = [x for x in rows if (d := _day(x)) is not None and previous_start <= d < start]
     sleep_rows = [x for x in recent if x.get("slags") == "soevn" and _number(x.get("timer")) is not None]
     workout_rows = [x for x in recent if x.get("slags") == "traening"]
     food_rows = [x for x in recent if x.get("slags") == "mad" and isinstance(x.get("n"), list) and len(x["n"]) >= 2]
@@ -53,6 +55,33 @@ def analyze(items: list[dict] | None, today: date) -> dict:
     }
     observations = []
 
+    # Compare only two complete, separate weeks with enough logged data.
+    previous_sleep = [x for x in previous if x.get("slags") == "soevn" and _number(x.get("timer")) is not None]
+    previous_sleep_days = len({_day(x) for x in previous_sleep})
+    if coverage["sleep_days"] >= 3 and previous_sleep_days >= 3:
+        old_sleep = round(mean(_number(x["timer"]) for x in previous_sleep), 1)
+        new_sleep = round(mean(_number(x["timer"]) for x in sleep_rows), 1)
+        metrics["previous_average_sleep_hours"] = old_sleep
+        metrics["sleep_change_hours"] = round(new_sleep - old_sleep, 1)
+        if abs(new_sleep - old_sleep) >= 0.5:
+            direction = "mere" if new_sleep > old_sleep else "mindre"
+            observations.append({
+                "id": "sleep_week_comparison", "title": "Du har registreret " + direction + " søvn end ugen før",
+                "detail": f"Gennemsnittet ændrede sig fra {old_sleep} til {new_sleep} timer pr. nat.",
+                "source": "user_logged_sleep_two_weeks", "confidence": "descriptive",
+            })
+
+    previous_workouts = [x for x in previous if x.get("slags") == "traening"]
+    if coverage["training_sessions"] > 0 and previous_workouts:
+        metrics["previous_training_sessions"] = len(previous_workouts)
+        metrics["training_change_sessions"] = coverage["training_sessions"] - len(previous_workouts)
+        if abs(metrics["training_change_sessions"]) >= 2:
+            direction = "flere" if metrics["training_change_sessions"] > 0 else "færre"
+            observations.append({
+                "id": "training_week_comparison", "title": "Du har registreret " + direction + " træningspas",
+                "detail": f"{coverage['training_sessions']} pas denne uge mod {len(previous_workouts)} ugen før.",
+                "source": "user_logged_training_two_weeks", "confidence": "descriptive",
+            })
     if coverage["sleep_days"] >= 3:
         avg_sleep = round(mean(_number(x["timer"]) for x in sleep_rows), 1)
         metrics["average_sleep_hours"] = avg_sleep
