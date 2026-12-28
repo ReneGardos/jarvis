@@ -7458,6 +7458,14 @@ button.iv-chip { background: none; font: inherit; font-size: 12px; padding: 5px 
 .bord.busy .bd-dock .bd-say::after { content: ""; display: inline-block; width: 9px; height: 9px; margin-left: 8px; border-radius: 50%; background: #4fc3f7; box-shadow: 0 0 12px #4fc3f7; animation: bdCore .8s ease-in-out infinite; }
 .bd-next { grid-column: 1 / -1; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; } .bd-next:empty { display: none; } .bd-dock .bd-next button { flex: none; padding: 7px 13px; border-radius: 999px; font-size: 14px; background: rgba(79,195,247,.10); border-color: rgba(79,195,247,.35); color: #bfe6fb; }
 .bd-dock .bd-stop[hidden] { display: none; }
+/* Lyn-omregner */
+.maal-card { max-width: 600px; margin: 20px auto; padding: 24px; }
+.maal-row { margin-top: 16px; }
+.maal-label { display: block; font-weight: 600; margin-bottom: 8px; }
+.maal-input { width: 100%; padding: 12px; font-size: 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
+.maal-output-box { margin-top: 24px; text-align: center; padding: 20px; background: var(--line); border-radius: 12px; }
+.maal-output-title { font-size: 14px; text-transform: uppercase; letter-spacing: 1px; }
+.maal-output-val { font-size: 48px; font-weight: 700; color: var(--accent); margin-top: 8px; }
 @media (max-width: 760px) { .bd-panel.out { display: none; } .bd-panel[data-kind="dok"].tom .bd-body { aspect-ratio: 10 / 7; } }
 @media (min-width: 761px) and (max-width: 1099px) { .bd-stage { height: calc(100dvh - 370px); } .bd-dock { margin-bottom: 110px; } }
 .bd-dock .bd-heard { grid-column: 1 / -1; justify-self: start; max-width: 100%; border: 0; background: none; padding: 0; text-align: left; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; } .bd-heard u { color: #8fd3ff; margin-left: 4px; text-underline-offset: 3px; } .bd-dock .bd-heard[hidden] { display: none; }
