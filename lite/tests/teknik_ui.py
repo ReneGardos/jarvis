@@ -176,7 +176,7 @@ async def run(p, name, size):
     # Egen del i menuen: tre indgange, der åbner hver sin visning, også når man lige har stået et andet sted i Teknik
     await page.evaluate("document.querySelector('#tabs button[data-tab=menu]').click()")
     await page.wait_for_selector("#sheet:not(.hidden) [data-tool=teknikfejl]")
-    assert await page.evaluate("[...document.querySelectorAll('#sheet [data-cat=\"Teknik og reparation\"] button')].map(b => b.dataset.tool).join()") == "teknik,teknikfejl,teknikviden"
+    assert await page.evaluate("[...document.querySelectorAll('#sheet [data-fam=\"f-teknik\"] button[data-tool]')].map(b => b.dataset.tool).join()") == "teknik,teknikfejl,teknikviden"
     await page.wait_for_timeout(400)
     if SHOTS:
         SHOTS.mkdir(parents=True, exist_ok=True)

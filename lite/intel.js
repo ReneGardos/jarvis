@@ -110,9 +110,9 @@ export async function renderIntel(mount) {
     return;
   }
   mount.innerHTML = `<div class="intel">
-    <div class="intel-hero"><div class="intel-scan" aria-hidden="true"></div><div><h2>Intelligence Center</h2>
+    <div class="intel-hero"><div class="intel-scan" aria-hidden="true"></div><div><h2>Research</h2>
       <p class="muted">Søg på tværs af ${Object.keys(CATS).length} slags kilder. Jarvis vælger selv de relevante, kontrollerer dem og gemmer viden til senere.</p></div></div>
-    <nav class="intel-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" data-itab="${k}" class="chip ${ui.tab === k ? "on" : ""}">${l}</button>`).join("")}</nav>
+    <nav class="segment intel-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" data-itab="${k}" class="${ui.tab === k ? "on" : ""}">${l}</button>`).join("")}</nav>
     <section id="intelBody"></section></div>`;
   $$("[data-itab]", mount).forEach((b) => b.onclick = () => { ui.tab = b.dataset.itab; renderIntel(mount); });
   const body = $("#intelBody", mount);
@@ -126,16 +126,16 @@ function tabSearch(el, api, mount) {
   el.innerHTML = `<div class="card">
     <div class="intel-presets">${PRESETS.map((p) => `<button type="button" class="chip ${ui.preset === p.id ? "on" : ""}" data-preset="${p.id}">${esc(p.label)}</button>`).join("")}</div>
     <textarea id="iq" rows="3" placeholder="Fx: Undersøg de nyeste open source AI-agent-frameworks – licenser, afhængigheder og hvad der passer til Jarvis"></textarea>
-    <div class="intel-opts">
-      <div class="intel-cats"><span class="muted">Kilder:</span> <button type="button" class="chip ${ui.cats ? "" : "on"}" data-cat="auto">Automatisk</button>
+    <details class="intel-opts" ${ui.optsOpen ? "open" : ""}><summary>Kilder og dybde <span class="muted">${ui.cats ? `${ui.cats.length} valgt` : "Automatisk"}, ${esc(DEPTHS[ui.depth])}</span></summary>
+      <div class="intel-cats"> <button type="button" class="chip ${ui.cats ? "" : "on"}" data-cat="auto">Automatisk</button>
         ${Object.entries(CATS).map(([k, l]) => `<button type="button" class="chip ${ui.cats?.includes(k) ? "on" : ""}" data-cat="${k}">${l}</button>`).join("")}</div>
       <label>Dybde <select id="idepth">${Object.entries(DEPTHS).map(([k, l]) => `<option value="${k}" ${ui.depth === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-      <label class="row" style="gap:6px"><input type="checkbox" id="isave" ${ui.save ? "checked" : ""}/> Gem i vidensbasen</label>
-      <button class="btn" id="igo" type="button">Undersøg</button>
-    </div>
+      <label class="row" style="gap:6px"><input type="checkbox" id="isave" ${ui.save ? "checked" : ""}/> Gem i vidensbasen</label></details>
+    <button class="btn intel-go" id="igo" type="button">Undersøg</button>
     ${ui.cats?.includes("darkweb") ? `<p class="isrc-warn">Dark web: Jarvis søger kun i Ahmias offentlige, filtrerede indeks og viser titel, adresse og uddrag. Ingen onion-sider hentes, intet downloades, og ulovlige markedspladser filtreres fra. Alle onion-kilder er ubekræftede.</p>` : ""}
   </div>
   <div id="ilive"></div><div id="iout">${ui.last ? resultHtml(ui.last) + exportBar(ui.last) : ""}</div>`;
+  $(".intel-opts", el).ontoggle = (e) => { ui.optsOpen = e.target.open; };
   $$("[data-preset]", el).forEach((b) => b.onclick = () => { const p = PRESETS.find((x) => x.id === b.dataset.preset); ui = { ...ui, preset: p.id, cats: p.cats, depth: p.depth }; tabSearch(el, api, mount); });
   $$("[data-cat]", el).forEach((b) => b.onclick = () => {
     const k = b.dataset.cat;

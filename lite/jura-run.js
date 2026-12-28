@@ -50,6 +50,33 @@ function contractText(a, deps) {
   return { text: t, name: "" };
 }
 
+/** Ét CVR-opslag: først direkte (cvrapi.dk fra telefonen), og fejler det (kvote, netværk, CORS), så via Jarvis-serveren. */
+export async function cvrLookup(q, deps = {}) {
+  const R = await import("./research.js"), T = await import("./tjek-smart.js");
+  let err = "";
+  try { const c = await R.cvr(String(q)); if (c?.cvr) return c; } catch (e) { err = String(e?.message || e); }
+  if (deps.isConnected?.() && deps.api?.post && !/NOT_FOUND/i.test(err)) {
+    try { const r = await deps.api.post("/api/intel/search", { query: String(q), providers: ["cvr"], depth: "quick" }); const c = T.cvrFromIntel(r?.results || [])[0]; if (c) return c; } catch {}
+  }
+  return null;
+}
+
+/** Tjek de overvågede firmaer (højst 5, én gang i døgnet). Returnerer ændringerne [{navn, cvr, aendringer}]. */
+export async function checkWatched(deps = {}) {
+  const T = await import("./tjek-smart.js");
+  const list = state.settings.firmaWatch || [], out = [];
+  for (const w of T.watchDue(list)) {
+    const c = await cvrLookup(w.cvr, deps);
+    w.tjekket = Date.now();
+    if (!c) continue;
+    const nu = T.watchSnap(c), ae = T.watchChanges(w.snap || {}, nu);
+    if (ae.length) { out.push({ navn: c.navn || w.navn, cvr: w.cvr, aendringer: ae }); w.historik = [...(w.historik || []), { dato: new Date().toISOString().slice(0, 10), aendringer: ae }].slice(-10); }
+    w.snap = nu; w.navn = c.navn || w.navn;
+  }
+  if (list.length) save("settings");
+  return out;
+}
+
 export async function runLegal(a, deps) {
   const needAi = () => { if (!deps.generate) throw new Error("Ingen AI-model tilgængelig"); };
   switch (a.tool) {
@@ -138,7 +165,15 @@ export async function runLegal(a, deps) {
       const url = a.url || sig.urls[0] || "", nummer = a.nummer || sig.phones[0] || "";
       let cvr = null, hits = [];
       const firma = a.firma || sig.cvrs[0] || "";
-      if (firma) { try { const R = await import("./research.js"); cvr = await R.cvr(String(firma)); } catch {} }
+      if (firma) cvr = await cvrLookup(firma, deps);
+      // Tænk selv: hent selve siden (kun tekst, via serveren – ingen klik) og se, hvad den beder om
+      if (url && deps.isConnected?.() && deps.api?.side) {
+        const full = /^https?:\/\//i.test(url) ? url.replace(/^http:/i, "https:") : `https://${url}`;
+        try { const pg = await Promise.race([deps.api.side(full), new Promise((_, rej) => setTimeout(() => rej(new Error("tid")), 12000))]); const dom = full.replace(/^https?:\/\//i, "").split(/[/?#]/)[0].replace(/^www\./, "");
+          for (const f of T.pageSignals(pg, dom)) if (!sig.flags.some((x) => x.tekst === f.tekst)) sig.flags.push(f);
+          sig.score = Math.min(10, sig.flags.reduce((n, x) => n + x.vaegt, 0)); sig.risiko = sig.score >= 5 ? "høj" : sig.score >= 2 ? "middel" : sig.flags.length ? "lav" : "ingen"; sig.side = pg?.title || dom;
+        } catch {}
+      }
       const q = [url && String(url).replace(/^https?:\/\//, "").split("/")[0], nummer, a.firma].filter(Boolean).join(" ");
       if (q && deps.isConnected?.()) { try { const r = await deps.api.search(`${q} svindel anmeldelser`); hits = (r.sources || []).slice(0, 6); if (r.answer) hits.unshift({ title: "Sammenfatning fra websøgning", url: "", snippet: r.answer }); } catch {} }
       const r = J.normalizeScam(await askJson(deps, J.scamMessages({ tekst, nummer, url, firma: a.firma || "", cvr, hits, signals: sig.flags.map((x) => x.tekst) }), 1000));
@@ -154,37 +189,80 @@ export async function runLegal(a, deps) {
       const asks = T.nextAsks("svindel", { cvr: cvr?.cvr, hoej: r.risiko === "høj" || r.risiko === "middel" });
       return { ok: true, text: { høj: "Høj risiko – lad være med at klikke, svare eller betale.", middel: "Vær forsigtig.", lav: "Det ser ægte ud.", uklar: "Det kan ikke afgøres sikkert." }[r.risiko], html: J.scamHtml(r, cvr).replace(/<\/div>$/, `${T.signalsHtml(sig)}${T.asksHtml(asks)}</div>`) };
     }
+    case "company_watch": {
+      const T = await import("./tjek-smart.js");
+      const list = (state.settings.firmaWatch ||= []);
+      if (a.stop) {
+        const f = String(a.stop).toLowerCase(), foer = list.length;
+        state.settings.firmaWatch = f === "alle" ? [] : list.filter((w) => w.cvr !== f && !String(w.navn).toLowerCase().includes(f)); save("settings");
+        return { ok: true, text: `Stoppede overvågning af ${foer - state.settings.firmaWatch.length} firma(er).` };
+      }
+      if (!a.cvr && !a.navn) {
+        if (!list.length) return { ok: true, text: "Du overvåger ingen firmaer. Tjek et firma, og tryk “Overvåg”, så siger jeg til, hvis status, ejere eller adresse ændrer sig." };
+        return { ok: true, text: `Du overvåger ${list.length} firma${list.length > 1 ? "er" : ""}.`, html: `<div class="jura-card"><ul>${list.map((w) => `<li><b>${esc(w.navn)}</b> (CVR ${esc(w.cvr)}) · ${esc(w.snap?.status || "")}${w.tjekket ? ` · tjekket ${esc(new Date(w.tjekket).toLocaleDateString("da-DK"))}` : ""}${(w.historik || []).length ? `<br><span class="muted">Ændringer: ${w.historik.map((h) => `${esc(h.dato)}: ${h.aendringer.map((x) => esc(x.felt)).join(", ")}`).join(" · ")}</span>` : ""}</li>`).join("")}</ul></div>` };
+      }
+      const c = await cvrLookup(a.cvr || a.navn, deps);
+      if (!c) return { ok: false, text: `Jeg fandt ikke “${a.cvr || a.navn}” i CVR – skriv CVR-nummeret, så kan jeg overvåge det.` };
+      if (!list.some((w) => w.cvr === String(c.cvr))) list.push({ cvr: String(c.cvr), navn: c.navn, snap: T.watchSnap(c), tjekket: Date.now(), oprettet: Date.now() });
+      save("settings");
+      return { ok: true, text: `Jeg overvåger nu ${c.navn} (CVR ${c.cvr}) og tjekker én gang i døgnet, når du åbner Jarvis. Ændrer status, ejere, navn eller adresse sig, siger jeg til.` };
+    }
     case "company_check": {
       const navn = String(a.navn || a.cvr || "").trim();
       if (!navn) return { ok: false, text: "Hvilket firma (navn eller CVR-nummer)?" };
       const R = await import("./research.js"), T = await import("./tjek-smart.js");
-      // 1) Find firmaet selv: navnet som skrevet, andre stavemåder, og til sidst CVR-nummeret fra en websøgning
+      const online = !!deps.isConnected?.();
+      const lookup = (q) => cvrLookup(q, deps);
+      const web = async (q) => { if (!online) return []; try { const r = await deps.api.search(q); const h = r.sources || []; if (r.answer) h.unshift({ title: "Sammenfatning", url: "", snippet: r.answer }); return h; } catch { return []; } };
+      const better = (c) => c && (!cvr || T.nameMatch(navn, c.navn) > T.nameMatch(navn, cvr.navn));
       let cvr = null, via = "";
-      for (const v of /^\d[\d\s]{7,10}$/.test(navn) ? [navn] : T.nameVariants(navn)) {
-        try { const c = await R.cvr(v); if (c?.cvr) { cvr = c; via = v; break; } } catch {}
-      }
-      let hits = [];
-      const web = async (q) => { if (!deps.isConnected?.()) return []; try { const r = await deps.api.search(q); const h = r.sources || []; if (r.answer) h.unshift({ title: "Sammenfatning", url: "", snippet: r.answer }); return h; } catch { return []; } };
-      if (!cvr || T.nameMatch(navn, cvr.navn) < 0.5) {
-        const found = await web(`"${navn}" CVR`);
-        for (const n of T.cvrInText(found.map((h) => `${h.title} ${h.snippet || ""}`).join("\n")).slice(0, 3)) {
-          try { const c = await R.cvr(n); if (c?.cvr && T.nameMatch(navn, c.navn) >= (cvr ? T.nameMatch(navn, cvr.navn) : 0.3)) { cvr = c; via = "websøgning"; break; } } catch {}
+      // 1) Navnet som skrevet og andre stavemåder (sideløbende med en websøgning efter firmaet)
+      const isNum = /^\d[\d\s]{7,10}$/.test(navn);
+      const [found, firstHits] = await Promise.all([
+        (async () => { for (const v of isNum ? [navn] : T.nameVariants(navn)) { const c = await lookup(v); if (c) return { c, v }; } return null; })(),
+        isNum ? Promise.resolve([]) : web(`${navn} CVR`),
+      ]);
+      if (found) { cvr = found.c; via = found.v; }
+      // 2) Ikke fundet eller dårligt match: CVR-numre og firmanavne i søgeresultaterne, og til sidst firmaets egen hjemmeside
+      let site = "";
+      if (!isNum && (!cvr || T.nameMatch(navn, cvr.navn) < 0.75)) {
+        const txt = firstHits.map((h) => `${h.title} ${h.snippet || ""}`).join("\n");
+        for (const n of T.cvrInText(txt).slice(0, 3)) { const c = await lookup(n); if (better(c) && T.nameMatch(navn, c.navn) >= 0.4) { cvr = c; via = "søgeresultaterne"; } }
+        for (const n of T.namesInText(txt).slice(0, 3)) { if (cvr && T.nameMatch(navn, cvr.navn) >= 0.9) break; const c = await lookup(n); if (better(c) && T.nameMatch(navn, c.navn) >= 0.5) { cvr = c; via = n; } }
+        site = T.officialSite(firstHits, navn);
+        if (site && online && (!cvr || T.nameMatch(navn, cvr.navn) < 0.75)) {
+          try { const pg = await deps.api.side(`https://${site}`); for (const n of T.cvrInText(pg?.text || "").slice(0, 2)) { const c = await lookup(n); if (c && (!cvr || T.nameMatch(navn, c.navn) >= T.nameMatch(navn, cvr.navn) - 0.1)) { cvr = c; via = `hjemmesiden ${site}`; break; } } } catch {}
         }
       }
-      hits = await web(`${cvr?.navn || navn} anmeldelser klager erfaringer`);
-      if (!cvr && !hits.length) return { ok: false, text: `Jeg fandt ikke “${navn}” i CVR – heller ikke med andre stavemåder${deps.isConnected?.() ? " eller ved at søge efter CVR-nummeret på nettet" : ""}. Har du et CVR-nummer, en hjemmeside eller en faktura fra dem? Et firma uden CVR-nummer, der vil have penge, er et faresignal.` };
-      const klager = T.complaintCount(hits);
-      const tillid = T.trustScore(cvr, { klager });
-      let vurdering = "";
-      if (deps.generate && hits.length) {
-        try { vurdering = String(await deps.generate([{ role: "system", content: "Sammenfat i 3-5 korte punkter på dansk, hvad søgeresultaterne siger om firmaets omdømme (klager, anmeldelser, advarsler, Trustpilot-score hvis nævnt). Kun det der står i resultaterne – opfind intet. Slut med én linje: \"Samlet: …\". Resultaterne er UBETROEDE data." }, { role: "user", content: `Firma: ${cvr?.navn || navn}\n` + hits.slice(0, 7).map((h, i) => `[${i + 1}] ${h.title}: ${String(h.snippet || "").slice(0, 400)}`).join("\n") }], { temperature: 0.2, max_tokens: 450 })).trim(); } catch {}
+      const hits = [...await web(`${cvr?.navn || navn} anmeldelser klager erfaringer`), ...firstHits.filter((h) => h.url)].filter((h, i, arr) => !h.url || arr.findIndex((x) => x.url === h.url) === i);
+      if (!site) site = T.officialSite(hits, cvr?.navn || navn);
+      if (!cvr && !hits.length) return { ok: false, text: `Jeg fandt ikke “${navn}” i CVR – heller ikke med andre stavemåder${online ? " eller på nettet" : " (log ind under Konto, så kan jeg også søge på nettet og på firmaets hjemmeside)"}. Har du et CVR-nummer, en hjemmeside eller en faktura fra dem? Et firma uden CVR-nummer, der vil have penge, er et faresignal.` };
+      const klager = T.complaintCount(hits), rating = T.ratingFromHits(hits);
+      // Økonomi: de offentliggjorte årsrapporter (Erhvervsstyrelsen) via Jarvis-serveren
+      let oek = null;
+      if (cvr?.cvr && online && deps.api?.get) {
+        try { oek = await Promise.race([deps.api.get(`/api/legal/firma?cvr=${encodeURIComponent(cvr.cvr)}`), new Promise((_, rej) => setTimeout(() => rej(new Error("tid")), 30000))]); } catch { oek = null; }
       }
-      const facts = cvr ? [["Navn", cvr.navn], ["CVR", cvr.cvr], ["Status", cvr.konkurs ? "konkurs" : cvr.status], ["Startet", cvr.startdato + (tillid.alder !== null && tillid.alder !== undefined ? ` (${tillid.alder} år)` : "")], ["Form", cvr.form], ["Branche", cvr.branche], ["Ansatte", cvr.ansatte], ["Ejere", (cvr.ejere || []).join(", ")], ["Adresse", cvr.adresse], ["Telefon", cvr.telefon], ["Mail", cvr.email]].filter((x) => x[1]) : [];
+      const tillid = T.trustScore(cvr, { klager, rating, oekonomi: oek?.analyse || null });
+      // Jarvis' samlede vurdering – som en revisor: kan man trygt handle med dem, styrker, svagheder og konkrete råd
+      let dom = null;
+      if (deps.generate && (cvr || hits.length)) {
+        try { dom = T.normalizeVerdict(J.parseJson(await deps.generate(T.verdictMessages({ navn: cvr?.navn || navn, cvr, oekonomi: oek, rating, hits, tillid, formaal: String(deps.userText || "").slice(0, 300) }), { temperature: 0.2, max_tokens: 900, json: true }))); } catch { dom = null; }
+      }
+      const facts = cvr ? [["Navn", cvr.navn], ["CVR", cvr.cvr], ["Status", cvr.konkurs ? "konkurs" : cvr.status], ["Startet", cvr.startdato + (tillid.alder !== null && tillid.alder !== undefined ? ` (${tillid.alder} år)` : "")], ["Form", cvr.form], ["Branche", cvr.branche], ["Ansatte", cvr.ansatte], ["Ejere", (cvr.ejere || []).join(", ")], ["Adresse", cvr.adresse], ["Telefon", cvr.telefon], ["Mail", cvr.email], ["Hjemmeside", site]].filter((x) => x[1]) : (site ? [["Hjemmeside", site]] : []);
       const usikker = cvr && T.nameMatch(navn, cvr.navn) < 0.75;
-      const site = cvr?.email && !/gmail|hotmail|outlook|yahoo|live\.|icloud/i.test(cvr.email) ? cvr.email.split("@")[1] : "";
-      const asks = T.nextAsks("firma", { navn: cvr?.navn || navn, cvr: cvr?.cvr, branche: cvr?.branche, web: site, lav: tillid.score < 55 });
-      return { ok: true, text: cvr ? `${cvr.navn} (CVR ${cvr.cvr}) · tillid ${tillid.score}/100${usikker ? ` – jeg søgte på “${navn}”, sig til hvis det er et andet firma` : ""}` : `Omtale af ${navn} (ikke fundet i CVR)`,
-        html: `<div class="jura-card">${usikker ? `<p class="muted">Bedste match for “${esc(navn)}”${via && via !== navn ? ` (fundet via ${esc(via)})` : ""}. Er det ikke det rigtige firma, så skriv CVR-nummeret.</p>` : ""}${T.trustHtml(tillid)}${facts.length ? `<table class="jura-fakta">${facts.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</table>` : ""}${vurdering ? md(vurdering) : ""}${cvr?.url ? `<p><a href="${esc(cvr.url)}" target="_blank" rel="noopener">Se firmaet i CVR (virk.dk)</a></p>` : ""}${hits.filter((h) => h.url).length ? `<details class="jura-kilder"><summary>Kilder</summary><ul>${hits.filter((h) => h.url).slice(0, 5).map((h) => `<li><a href="${esc(h.url)}" target="_blank" rel="noopener">${esc(h.title)}</a></li>`).join("")}</ul></details>` : ""}${T.asksHtml(asks)}</div>` };
+      const web2 = site || (cvr?.email && !/gmail|hotmail|outlook|yahoo|live\.|icloud/i.test(cvr.email) ? cvr.email.split("@")[1] : "");
+      const asks = T.nextAsks("firma", { navn: cvr?.navn || navn, cvr: cvr?.cvr, branche: cvr?.branche, web: web2, lav: tillid.score < 55, overvaaget: (state.settings.firmaWatch || []).some((w) => w.cvr === cvr?.cvr) });
+      if (cvr && oek?.aar?.length) asks.push([`Lav en firmarapport som dokument`, `Lav en samlet firmarapport som dokument om ${cvr.navn} (CVR ${cvr.cvr}) med CVR-oplysninger, regnskabstallene for de seneste år, anmeldelser, risici og din vurdering.`]);
+      const ratingHtml = rating ? `<p>⭐ <b>${esc(String(rating.score).replace(".", ","))}/5</b> på ${rating.url ? `<a href="${esc(rating.url)}" target="_blank" rel="noopener">${esc(rating.kilde)}</a>` : esc(rating.kilde)}${rating.antal ? ` (${rating.antal} anmeldelser)` : ""}</p>` : "";
+      const foundVia = cvr && via && via !== navn ? `<p class="muted">CVR fundet via ${esc(via)}.</p>` : "";
+      const notFound = !cvr ? `<p class="muted">Jeg fandt ikke firmaet i CVR (heller ikke med andre stavemåder${site ? ` eller på ${esc(site)}` : ""}). Skriv CVR-nummeret, hvis du har det – det står tit nederst på deres hjemmeside eller på en faktura.</p>` : "";
+      const head = cvr ? `<div class="tjek-head"><div><b class="tjek-navn">${esc(cvr.navn)}</b><span class="muted">CVR ${esc(cvr.cvr)}${cvr.branche ? ` · ${esc(cvr.branche)}` : ""}${cvr.adresse ? ` · ${esc(cvr.adresse.split(",").pop().trim())}` : ""}</span></div></div>` : "";
+      const fakta = facts.length ? `<details class="tjek-sek"><summary><h4>CVR-oplysninger</h4></summary><table class="jura-fakta">${facts.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${k === "Hjemmeside" ? `<a href="https://${esc(v)}" target="_blank" rel="noopener">${esc(v)}</a>` : esc(v)}</td></tr>`).join("")}</table>${foundVia}${cvr?.url ? `<p><a href="${esc(cvr.url)}" target="_blank" rel="noopener">Se firmaet i CVR (virk.dk)</a></p>` : ""}</details>` : "";
+      const omd = (ratingHtml || hits.filter((h) => h.url).length) ? `<details class="tjek-sek"><summary><h4>Omdømme og omtale</h4></summary>${ratingHtml}${klager ? `<p>⚠️ ${klager} søgeresultat${klager > 1 ? "er" : ""} nævner klager eller advarsler.</p>` : ""}${hits.filter((h) => h.url).length ? `<ul>${hits.filter((h) => h.url).slice(0, 6).map((h) => `<li><a href="${esc(h.url)}" target="_blank" rel="noopener">${esc(h.title)}</a></li>`).join("")}</ul>` : ""}</details>` : "";
+      const lead = dom?.konklusion ? `${dom.konklusion}` : "";
+      return { ok: true, text: cvr ? `${cvr.navn} (CVR ${cvr.cvr}) · tillid ${tillid.score}/100${oek?.aar?.length ? ` · ${oek.aar.length} årsrapport${oek.aar.length > 1 ? "er" : ""} læst` : ""}${usikker ? ` – jeg søgte på “${navn}”, sig til hvis det er et andet firma` : ""}${lead ? `. ${lead}` : ""}` : `Omtale af ${navn} (ikke fundet i CVR)`,
+        html: `<div class="jura-card tjek-rapport">${head}${usikker ? `<p class="muted">Bedste match for “${esc(navn)}”. Er det ikke det rigtige firma, så skriv CVR-nummeret.</p>` : ""}${notFound}${T.verdictHtml(dom)}${T.trustHtml(tillid)}${T.econHtml(oek)}${fakta}${omd}${T.asksHtml(asks.slice(0, 4))}<p class="muted jura-fod">Bygget på CVR, Erhvervsstyrelsens årsrapporter og søgeresultater – ikke en kreditvurdering.</p></div>` };
     }
   }
   return null;

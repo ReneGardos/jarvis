@@ -22,6 +22,24 @@
 - **Flere og friskere job:** Jarvis læser Jobindex' åbne feed med de nyeste opslag, før den søger på nettet – kun hvis portalens regler (robots.txt) tillader det.
 - **Stedet tæller:** ligger jobbet uden for dine områder og rimelig pendlerafstand, springes det over. Sender du selv et link, gælder grænsen ikke.
 - **Job med formular:** hent ansøgning og CV som PDF med ét tryk, og tryk *Jeg har sendt den*, så holder Jarvis øje med svar og søger den ikke igen.
+## Firmatjek er en rigtig firmarapport · finder firmaet, overvåger det og ser anmeldelser · svindeltjek læser selve siden
+
+- **Firmarapport med regnskaber (nyt):** Jarvis henter firmaets offentliggjorte årsrapporter fra Erhvervsstyrelsen (op til 5 år) og læser nøgletallene. Det er bruttofortjeneste eller omsætning, resultat, egenkapital, aktiver og ansatte.
+  - Du får en graf over årene, soliditet og vækst, og et link til seneste årsrapport som PDF.
+  - Faresignaler vises tydeligt: negativ egenkapital, underskud to år i træk, faldende egenkapital, lav soliditet og manglende nye regnskaber.
+- **Min vurdering:** øverst skriver Jarvis en samlet vurdering som en revisor ud fra CVR, regnskaber, anmeldelser og omtale. Kan man trygt handle med dem, hvad laver de, styrker, svagheder og konkrete råd (fx betalingsvilkår). Regnskabet tæller også med i tillidsscoren.
+- Kortet er delt op i afsnit (vurdering, tillid, økonomi, CVR-oplysninger, omdømme). Der er en knap til at lave hele rapporten som dokument.
+
+- **Rettet: Firmatjek fandt ikke firmaet i CVR**, selvom nettet kendte det (René: "1-2-3 rent" → "ikke fundet i CVR"):
+  - Fejler CVR-opslaget fra telefonen (kvote, netværk), spørger Jarvis i stedet via sin server.
+  - Han prøver også "123 rent" og firmanavne med ApS/A/S fra søgeresultaterne.
+  - Til sidst finder han firmaets egen hjemmeside og læser CVR-nummeret der.
+  - Kortet siger, hvor CVR-nummeret blev fundet.
+- **Anmeldelser:** Trustpilot- og anmeldelsesscore fra søgeresultaterne vises på kortet og tæller med i tillidsscoren. Firmaets hjemmeside vises med link.
+- **Overvåg et firma (nyt):** tryk "Overvåg" på et firmatjek. Jarvis tjekker så CVR én gang i døgnet og siger til i chatten, hvis status (fx konkurs/ophørt), ejere, navn eller adresse ændrer sig. Du kan også sige "hvilke firmaer overvåger du?" eller "stop overvågning af …".
+- **Svindeltjek læser selve siden:** er der et link i beskeden, henter Jarvis sidens tekst via serveren (uden at du klikker). Han ser selv, om siden beder om kortoplysninger, MitID eller et lille pakkegebyr, eller udgiver sig for at være et kendt firma på et forkert domæne.
+- Svindeltjek slår også et CVR-nummer op via serveren, hvis opslaget fra telefonen fejler.
+- Tests: flere i `tests/tjek-smart.test.js`. `tjek_smart_ui.py` har et nyt forløb, hvor CVR-opslaget fejler som på telefonen, plus overvågning og svindelside.
 ## App v495 – Beskeder man kan læse, og en ny side til opgaver
 - **Notifikationer på dansk:** ingen koder, værktøjsnavne eller stjerner. Beskeden begynder med det vigtigste og siger, hvilken agent der venter på dig.
 - **Én besked i stedet for to:** når en agent venter på dit ja, får du kun beskeden om det.
@@ -431,7 +449,6 @@
 - **Hvert svar har Fortryd** og knapper til de dele, der blev ændret. Er noget uklart, spørger Jarvis og giver svar at vælge imellem.
 - **Styr visningen med ord:** "vis den bagfra", "skil den ad", "skjul grillristen", "vis tegningerne".
 - **Vend og drej:** ringe i 3D drejer den valgte del om alle tre akser. Knapper til 90°, på hovedet, spejl, kopi på modsat side, i ring, sæt ned og midt på – også for hele tingen.
-
 ## App v464 – Jarvis Labs: ret direkte, mens du står i 3D
 - **Tryk på en del og ret den:** skydere og felter til alle mål, materiale, navn, antal og placering. Modellen bygges om, mens du trækker.
 - **Træk i 3D:** pile flytter delen, klodser gør den større. Naboerne følger med, så bordpladen løftes, når benene bliver længere.

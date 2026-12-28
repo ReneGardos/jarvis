@@ -7724,6 +7724,30 @@ details.bk-case.bk-tab { opacity: .92; }
 .tjek-sig { margin: 8px 0; font-size: 13.5px; } .tjek-sig ul { margin: 6px 0; padding-left: 18px; }
 .tjek-next { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .tjek-next .chip { font-size: 13px; white-space: normal; max-width: none; text-align: left; height: auto; line-height: 1.35; padding-top: 7px; padding-bottom: 7px; overflow: visible; text-overflow: clip; }
+
+/* Firmarapport (firmatjek): vurdering, økonomi fra årsrapporterne, CVR og omdømme */
+.tjek-rapport .tjek-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.tjek-rapport .tjek-navn { display: block; font-size: 17px; }
+.tjek-rapport .tjek-head .muted { font-size: 12.5px; }
+.tjek-sek { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); }
+.tjek-sek h4 { margin: 0 0 6px; font-size: 14px; }
+.tjek-sek > summary { cursor: pointer; list-style: none; } .tjek-sek > summary::-webkit-details-marker { display: none; }
+.tjek-sek > summary h4 { display: inline; margin: 0; } .tjek-sek > summary::after { content: " ▾"; color: var(--muted); }
+.tjek-sek[open] > summary { margin-bottom: 8px; }
+.tjek-dom.trygt, .tjek-dom.ok { border-color: rgba(124, 227, 139, .45); } .tjek-dom.forsigtig { border-color: rgba(255, 213, 79, .5); } .tjek-dom.undgå { border-color: rgba(255, 138, 101, .6); }
+.tjek-konkl { margin: 0 0 6px; }
+.tjek-plus { color: #9be8a8; padding-left: 18px; margin: 4px 0; } .tjek-flag { color: #ffab91; padding-left: 18px; margin: 4px 0; }
+.tjek-plus li, .tjek-flag li { margin: 2px 0; }
+.tjek-noegle { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; margin-bottom: 6px; } .tjek-noegle b { font-size: 15px; }
+.tjek-econ { width: 100%; max-width: 420px; height: auto; display: block; margin: 4px 0; }
+.tjek-econ .ax { stroke: var(--line-strong); stroke-width: 1; } .tjek-econ text { fill: var(--muted); font-size: 10px; }
+.tjek-econ .top { fill: #38A8D8; } .tjek-econ .res { fill: #7CE38B; } .tjek-econ .neg { fill: #FF8A65; }
+.tjek-legend { font-size: 11.5px; color: var(--muted); display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.tjek-legend span { width: 10px; height: 10px; border-radius: 2px; display: inline-block; } .tjek-legend .top { background: #38A8D8; } .tjek-legend .res { background: #7CE38B; margin-left: 8px; }
+.tjek-tabel { overflow-x: auto; } .tjek-tabel table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tjek-tabel th, .tjek-tabel td { padding: 5px 6px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tjek-tabel th:first-child, .tjek-tabel td:first-child { text-align: left; } .tjek-tabel td.neg { color: #ffab91; }
+.tjek-kilde { font-size: 11.5px; margin: 4px 0 0; }
 /* Chatten: svaret efter et opslag, det fundne foldet sammen, og beskeden der venter */
 #chat .found { margin-top: 10px; font-size: 13.5px; color: var(--muted); }
 #chat .found summary { display: flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; list-style: none; }
