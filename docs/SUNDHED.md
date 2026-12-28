@@ -10,6 +10,7 @@ Alt, der kan regnes, regnes med faste regler i appen. AI bruges til at læse bil
 | `lite/sundhed-mad.js` | 104 fødevarer, søgning, tolkning af tekst, stregkode (Open Food Facts), billedprompt |
 | `lite/sundhed-opskrifter.js`, `sundhed-kostplan.js` | Opskrifter, bytter og ugeplan, skift, flyt, indkøb |
 | `lite/sundhed-oevelser.js`, `sundhed-program.js` | Øvelser, figur, programmer, korte pas, næste vægt |
+| `lite/sundhed-bevaegelse.js` | Pædagogiske 2D-øvelsesanimationer og regelbaserede boksning/MMA-simulationer |
 | `lite/sundhed-tilskud.js` | Kosttilskud med kilder, analyse af listen, produkttjek |
 | `lite/sundhed-data.js` | Fælles adgang til `state.health` for side og chat |
 | `lite/sundhed-vil.js`, `sundhed-chat.js` | Genkender og værktøjerne `health_*` |
@@ -46,3 +47,7 @@ Hjerteslaget (`automation.tick`) kalder `sundhed.service.run_all`: højst én ga
 - AI-analyse af kropsbilleder er fravalgt. Billederne ligger side om side med vægten.
 - Cochrane søges gennem PubMed. EFSA, WHO, NIH og danske myndigheder følges som sider, der er ændret eller ej.
 - Butikspriser og opskriftsbilleder. Priserne er skøn, som kan rettes.
+
+
+## Bevægelse, boksning og MMA
+Øvelsesdetaljer kan vise en langsom 2D-bevægelsesillustration med pauseknap. Siden `kampsport` ligger under Træning og indeholder separate boksning- og MMA-drills med valgbaserede situationer og trænerfeedback. Simulationerne er regelbaserede læringsøvelser – ikke en AI-modstander, videoanalyse eller biomekanisk vurdering. Videre fase: riggede 3D-figurer, flere teknikker/kombinationer, kamerabaseret feedback med eksplicit samtykke og en AI-coach, der forklarer teknik uden at diagnosticere skader.
