@@ -17,6 +17,7 @@ import { DOC_RULE, OLD_OFFICE, STORE_MAX, csvWithStats, isDocument, pickExcerpts
 import { isVideo, videoAudio, videoText, videoToSheet } from "./media.js";
 import { DOCX_MIME, changeSummary, cleanEdited, docxFromText, editPrompt, editedName, isEditRequest, splitForEdit } from "./docwrite.js";
 import { ownAiConfig } from "./own-ai.js";
+import { chatKontekst as sundhedChatKontekst } from "./sundhed-regn.js";
 import * as IH from "./image-help.js";
 import {
   $, $$, AGENTS, applyAction, buildContext, download, esc, exportAll, extractMemories, generate, importAll, inProject, learnFromResearch, llm, loadAll,
@@ -176,6 +177,7 @@ import { findObjekt, objektFraTekst } from "./objekt.js";
 import { manglerNavne, vilLab } from "./lab-vil.js";
 import { SIG as STAB_SIG, vilStab } from "./stab.js";
 import { SIG as BIZ_SIG, tilstand as bizTilstand, vilForretning } from "./biz-vil.js";
+import { SIG as SUND_SIG, vilSundhed } from "./sundhed-vil.js";
 import { wish } from "./say.js";
 import { loadServerVoices, renderVoice, sayAloud, setVoiceChoice, stopVoice, tryVoice, voiceLive, voiceOptionsHtml, voicePageChanged, voiceTap } from "./voice.js";
 import { Talk } from "./day-ui.js";
@@ -222,6 +224,7 @@ const RENDER = { feedback: () => onPage(import("./meld-ui.js"), (M) => M.renderF
   telefon: () => onPage(import("./phone-ui.js"), (P) => P.renderPhone(view(), { go, deps: ctlDeps() })),
   dev: () => onPage(import("./dev-ui.js"), (D) => D.renderDev(view(), { go })), intel: () => onPage(import("./intel.js"), (I) => I.renderIntel(view())),
   teknik: () => onPage(import("./teknik-ui.js"), (Tk) => Tk.renderTeknik(view(), { go, transcribe: transcribeAudio })),
+  sundhed: () => { const side = go._sh; go._sh = null; return onPage(import("./sundhed-ui.js"), (Sh) => Sh.renderSundhed(view(), { go, side })); },
   stab: () => onPage(import("./stab-ui.js"), (St) => St.renderStab(view(), { go })),
   dag: () => onPage(import("./day-ui.js"), (Y) => Y.renderDay(view(), { go })),
   live: () => onPage(import("./live-ui.js"), (L) => L.renderLive(view(), { go })),
@@ -242,7 +245,10 @@ export function logActivity(kind, key) {
   try { state.activity = recordActivity(state.activity || [], kind, key); save("activity"); } catch {}
 }
 
+// En notifikation, mens appen allerede er åben, skifter kun #: gå til siden, og ryd #, så næste besked til samme side også virker.
+addEventListener("hashchange", () => { const m = location.hash.match(/^#(tasks|routines|marketing|telefon|enheder|infrastruktur|dev|stab|bills|invest|status)$/); if (m) { history.replaceState(null, "", location.pathname + location.search); go(m[1]); } });
 addEventListener("hashchange", () => { if (/^#teknik=\d+$/.test(location.hash)) import("./teknik-ui.js").then((Tk) => { if (Tk.fromHash(location.hash)) go("teknik"); }); });   // QR-mærkat eller notifikation, mens appen er åben
+addEventListener("hashchange", () => { if (/^#sundhed(=|$)/.test(location.hash)) import("./sundhed-ui.js").then((Sh) => { if (Sh.fraHash(location.hash)) go("sundhed"); }); });
 addEventListener("jarvis:go", (e) => { if (typeof e.detail === "string") go(e.detail); });
 document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-go-page]"); if (b) go(b.dataset.goPage); });
 // En side, der åbnes, mens appen stadig starter op, bliver startsiden (ellers blev den overskrevet af forsiden).
@@ -255,7 +261,7 @@ export function go(t) {
   if (!RENDER[t] && t !== "chat" && (GUIDED[t] || /^[a-z0-9]+$/.test(t)) && typeof openTool === "function" && !go._inTool) { go._inTool = true; try { return openTool(t); } finally { go._inTool = false; } }
   tab = t;
   document.body.dataset.tab = t;
-  const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "indbakke", "status", "forbind", "tasks", "more", "tegning", "lab", "bolig", "ejendomme", "ejendomscenter", "byggesag", "invest", "print3d", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev", "marketing", "animationer", "laerred", "skriv", "grafik", "forbindelser", "job", "telefon", "skaerm", "intel", "teknik", "images", "enheder"].includes(t) ? "menu" : t;
+  const dockActive = t === "company" ? "agents" : $(`#tabs [data-tab="${t}"]`) ? t : ["know", "indbakke", "status", "forbind", "tasks", "more", "tegning", "lab", "bolig", "ejendomme", "ejendomscenter", "byggesag", "invest", "print3d", "apps", "code", "build", "firma", "project", "users", "account", "seo", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "bills", "dev", "marketing", "animationer", "laerred", "skriv", "grafik", "forbindelser", "job", "telefon", "skaerm", "intel", "teknik", "sundhed", "images", "enheder"].includes(t) ? "menu" : t;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === dockActive));
   // Hver side får sit eget, friske #view. Den forrige side mister dermed sin plads på skærmen (isConnected = false),
   // så dens tidsstyrede opdateringer stopper og ikke tegner sig selv oven på den nye side (Live hoppede ellers tilbage).
@@ -378,7 +384,7 @@ function applySheetPermissions() {
   });
 }
 // Åbner et værktøj fra Værktøjer-menuen: enten en visning (tab) eller en byggeberegner i chatten.
-const VIEW_TOOLS = ["stab", "feedback", "dag", "bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "marketing", "lab", "labny", "labskitse", "labstyrke", "labopt", "labtegn", "labregn", "labmat", "labhold", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "ejendomscenter", "byggesag", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "telefon", "skaerm", "intel", "teknik", "images", "enheder"];
+const VIEW_TOOLS = ["sundhed", "stab", "feedback", "dag", "bord", "grafik", "skriv", "laerred", "animationer", "youtube", "live", "system", "infrastruktur", "marketing", "lab", "labny", "labskitse", "labstyrke", "labopt", "labtegn", "labregn", "labmat", "labhold", "command", "forbindelser", "forbind", "status", "indbakke", "dev", "company", "bills", "docs", "apps", "bolig", "ejendomme", "ejendomscenter", "byggesag", "invest", "print3d", "pages", "mail", "computer", "reply", "routines", "improve", "home", "chat", "voice", "tegning", "code", "know", "tasks", "firma", "more", "build", "project", "users", "agents", "account", "seo", "shortcuts", "meeting", "job", "telefon", "skaerm", "intel", "teknik", "images", "enheder"];
 const OWNER_ONLY = ["more", "users", "bills", "company"]; // kun ejer/admin
 let pendingCalc = null;
 let briefDone = false; // proaktiv brief vises én gang pr. åbning
@@ -404,6 +410,7 @@ export const ASK_TOOLS = { venter: "Hvad venter på mig", leads: "Find kunder: "
   lovopslag: "Hvad siger loven om: ", aftaletjek: "Gennemgå aftalen (vedhæft den med +): ", klagebrev: "Skriv en klage til: ", minesager: "Vis mine juridiske sager",
   skycomputer: "Brug skycomputeren til at: ", hjemmet: "Vis hjemmet: kameraer, døre og alarm" };
 const LAB_IND = { labny: "ny", labskitse: "skitse", labstyrke: "styrke", labopt: "optimer", labtegn: "tegninger", labregn: "regnelab", labmat: "materialer", labhold: "leder" };
+const SUND_IND = { sundkost: "kost", sundplan: "madplan", sundscan: "scanner", sundtraen: "traening", sundpas: "pas", sundkrop: "krop", sundtils: "tilskud", sundforsk: "forskning" };
 function openTool(id) {
   // Universer: små verdener med de værktøjer, der hører sammen (univers.js / univers-ui.js)
   // Forretning i menuen: åbn business developer-universet med handlingen klar (kun spørgsmålet mangler)
@@ -411,6 +418,8 @@ function openTool(id) {
   if (String(id).startsWith("univ:")) return import("./univers-ui.js").then((U) => U.openUnivers(id.slice(5), { openTool, go, icon: paintIcons }));
   // Teknik har sin egen del i menuen: tre indgange til samme side
   if (/^teknik(fejl|viden)?$/.test(id)) return import("./teknik-ui.js").then((Tk) => { Tk.openTeknik("home", 0, id.slice(6)); go("teknik"); });
+  // Health & Performance: flere indgange til samme modul
+  if (SUND_IND[id]) { go._sh = SUND_IND[id]; return go("sundhed"); }
   // Jarvis Labs har sin egen del i menuen: flere indgange til samme afdeling
   if (LAB_IND[id]) { go._lab = { sek: LAB_IND[id] }; return go("lab"); }
   const sa = serverAccess(id);   // logget ind: ejerens valg for brugeren afgør
@@ -418,7 +427,7 @@ function openTool(id) {
   if (ASK_TOOLS[id]) { if (sa === undefined && !canTool(id)) return toast("Du har ikke adgang til denne funktion"); document.dispatchEvent(new CustomEvent("jarvis-ask", { detail: ASK_TOOLS[id] })); return; }
   if (sa === true) { if (VIEW_TOOLS.includes(id)) return go(id); if (GUIDED[id]) return askGuided(id); pendingCalc = id; return go("chat"); }
   if (OWNER_ONLY.includes(id) && !isOwner()) return toast("Kun ejeren har adgang til dette");
-  if (!["stab", "feedback", "dag", "more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills", "dev", "forbindelser", "live", "system", "infrastruktur", "marketing", "command", "forbind", "status", "indbakke", "job", "telefon", "skaerm", "intel", "teknik", "enheder"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
+  if (!["sundhed", "stab", "feedback", "dag", "more", "users", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting", "reply", "routines", "improve", "computer", "mail", "pages", "apps", "company", "bills", "dev", "forbindelser", "live", "system", "infrastruktur", "marketing", "command", "forbind", "status", "indbakke", "job", "telefon", "skaerm", "intel", "teknik", "enheder"].includes(id) && !canTool(id)) return toast("Du har ikke adgang til denne funktion");
   if (VIEW_TOOLS.includes(id)) return go(id);
   if (GUIDED[id]) return askGuided(id);      // Jarvis spørger dig – ingen formular at udfylde
   pendingCalc = id; go("chat"); // øvrige beregnere indsættes i chatten
@@ -873,6 +882,8 @@ export async function sendMessage(text, { conv = currentConv(), onToken, onStatu
   const small = !spurgt && !image && !files?.length && !research && !art && isSmallTalk(text, history, { strict: convFiles.length > 0 });
   const docs = small ? [] : convFiles, ask = String(text || "").trim() || (files?.some((f) => f.kind === "video") ? "Analysér videoen: hvad sker der hvornår, og hvad er vigtigt at lægge mærke til?" : files?.length ? "Analysér dokumentet." : "");
   let extra = [small ? "" : chatExtras(conv), summaryExtra(conv, history)].filter(Boolean).join("\n\n"), webSources = [];
+  const privatSamtale = !conv.temp && !state.folders?.find((f) => f.id === conv.folder)?.delt;
+  extra = [extra, sundhedChatKontekst(state.health, ask, { small, privat: privatSamtale, vedhaeftning: !!image || !!files?.length })].filter(Boolean).join("\n\n");
   // Tidligere samtaler: spørger du til noget, I har talt om – eller er det samme projekt eller adresse – får Jarvis de uddrag, der passer
   const past = small && !Husk.wantsPast(text) || image || files?.length || conv.temp || state.settings.recall === false ? { asked: false, hits: [] } : Husk.recall(state.conversations, text, { cur: conv.id });
   if (past.asked) status("Leder i jeres tidligere samtaler…");
@@ -1178,6 +1189,7 @@ const BOLIG_SHARE = /boligsiden\.dk|boliga\.dk|home\.dk|edc\.dk|nybolig\.dk|esta
 document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-mk]"); if (!b) return; e.preventDefault(); import("./forretning.js").then((F) => F.marketClick(b)).catch((err) => toast(err.message || "Det lykkedes ikke")); });
 document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-ejd-chat]"); if (b) { e.preventDefault(); import("./ejd-chat.js").then((E) => E.klik(b)).catch((err) => toast(err.message || "Det lykkedes ikke")); } });
 document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-es-chat]"); if (!b) return; e.preventDefault(); import("./estates-chat.js").then((E) => E.chatClick(b, { generate })).catch((err) => toast(err.message || "Det lykkedes ikke")); });
+document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-sh]"); if (b) import("./sundhed-chat.js").then((C) => C.klik(b, go)).catch((err) => toast(err.message || "Det lykkedes ikke")); });
 // Forretningsmotorens kort: knapper, skydere og grafen (biz-run.js hentes først, når de bruges)
 const bizKort = (e, r, f) => { const x = e.target.closest?.(r); if (x) import("./biz-run.js").then((B) => f(B, x)).catch((err) => toast(err.message || "Det lykkedes ikke")); };
 document.addEventListener("click", (e) => bizKort(e, "[data-bz]", (B, x) => B.klik(x)));
@@ -1628,6 +1640,13 @@ function renderChat() {
     if (biz) {
       input.value = ""; grow();
       conv.messages.push({ role: "user", content: text, ts: Date.now() }, { role: "assistant", content: biz, ts: Date.now(), instant: true, done: true }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
+      save("conversations"); draw(); toBottom(true); return;
+    }
+    // "Lav en kostplan", "jeg vejer 65,4", "analyser min træning" → Health & Performance (sundhed-vil.js) uden AI
+    const sund = agent !== "manager" && !caseAsk && !omPlan && !img && !files.length ? vilSundhed(text) : null;
+    if (sund) {
+      input.value = ""; grow();
+      conv.messages.push({ role: "user", content: text, ts: Date.now() }, { role: "assistant", content: `${SUND_SIG[sund.tool]}\n\`\`\`json\n${JSON.stringify(sund)}\n\`\`\``, ts: Date.now(), instant: true, done: true }); if (conv.title === "Ny samtale") conv.title = text.slice(0, 50);
       save("conversations"); draw(); toBottom(true); return;
     }
     // "Tegn et badeværelse på 2,4 x 2,5 m", "tegn en lejlighed på 75 m²", "lav et skur på 3 x 4 m" → Tegning, i de rigtige mål og uden AI
@@ -2235,42 +2254,7 @@ async function quickLoad() {
 }
 
 // ---------------- Opgaver ----------------
-function renderTasks() {
-  const draw = () => {
-    const open = state.tasks.filter((t) => !t.done).sort((a, b) => (a.priority - b.priority) || ((a.due || "9") > (b.due || "9") ? 1 : -1));
-    const done = state.tasks.filter((t) => t.done).slice(0, 20);
-    view().innerHTML = `<h2>Opgaver</h2>
-      <div class="card"><div class="row">
-        <input class="grow" id="tTitle" placeholder="Ny opgave…" />
-        <select id="tPri" style="flex:0 0 80px"><option value="1">P1</option><option value="2" selected>P2</option><option value="3">P3</option></select>
-      </div><div class="row" style="margin-top:8px">
-        <label class="grow">Frist / påmindelse<input type="datetime-local" id="tDue" /></label>
-        <button class="btn" id="tAdd" style="align-self:flex-end">Tilføj</button></div></div>
-      <div class="card">${open.length ? open.map(item).join("") : `<div class="empty">Ingen åbne opgaver 🎉</div>`}</div>
-      ${done.length ? `<h3>Udført</h3><div class="card">${done.map(item).join("")}</div>` : ""}
-      <p class="muted">Påmindelser vises, mens appen er åben. Vil du have påmindelser når appen er lukket, så tryk 📅 og læg opgaven i telefonens kalender.</p>`;
-    $("#tAdd").onclick = () => {
-      const title = $("#tTitle").value.trim(); if (!title) return;
-      state.tasks.unshift({ id: uid(), title, priority: +$("#tPri").value, due: $("#tDue").value ? new Date($("#tDue").value).toISOString() : null, done: false, createdAt: Date.now() });
-      save("tasks"); draw();
-      if (Notification?.permission === "default") Notification.requestPermission();
-    };
-    view().onclick = (e) => {
-      const id = e.target.closest("[data-id]")?.dataset.id; const t = state.tasks.find((x) => x.id === id); if (!t) return;
-      if (e.target.matches("input[type=checkbox]")) { t.done = e.target.checked; t.doneAt = Date.now(); save("tasks"); draw(); }
-      if (e.target.closest("[data-del]")) { state.tasks = state.tasks.filter((x) => x.id !== id); save("tasks"); draw(); }
-      if (e.target.closest("[data-ics]")) download(`${t.title.slice(0, 30)}.ics`, ics(t), "text/calendar");
-      if (e.target.closest("[data-mailto]")) openComposer({ to: emailsInText(t.title), subject: t.title.replace(/\S+@\S+/g, "").replace(/\s+/g, " ").trim().slice(0, 120) });
-    };
-  };
-  const item = (t) => `<div class="item" data-id="${t.id}"><input type="checkbox" ${t.done ? "checked" : ""} style="width:auto;margin-top:4px" />
-    <div class="body"><div style="${t.done ? "text-decoration:line-through;color:var(--muted)" : ""}">${esc(t.title)}</div>
-    <div class="sub"><span class="badge ${t.priority === 1 ? "bad" : t.priority === 2 ? "warn" : ""}">P${t.priority}</span>
-    ${t.due ? `<span style="color:${!t.done && new Date(t.due) < new Date() ? "var(--bad)" : "inherit"}">${new Date(t.due).toLocaleString("da-DK", { dateStyle: "medium", timeStyle: "short" })}</span>` : ""}</div></div>
-    ${!t.done && emailsInText(t.title).length ? `<button class="x" data-mailto title="Skriv mail til ${esc(emailsInText(t.title).join(", "))}" aria-label="Skriv mail">${ic("mail", 16)}</button>` : ""}
-    ${t.due ? `<button class="x" data-ics title="Læg i kalender">${ic("calendar", 16)}</button>` : ""}<button class="x" data-del title="Slet">✕</button></div>`;
-  draw();
-}
+function renderTasks() { return onPage(import("./opgaver-ui.js"), (O) => O.renderOpgaver(view(), { state, save, uid, esc, ic, toast, emailsInText, openComposer, download, ics, isActive: () => tab === "tasks" })); }
 
 function ics(t) {
   const d = new Date(t.due);
@@ -2757,7 +2741,8 @@ document.addEventListener("click", (e) => {
   const qs = new URLSearchParams(location.search);
   const shared = [qs.get("share_text"), qs.get("share_url")].filter(Boolean).join("\n").trim();
   const wantsVoice = !/[#?&]bolig=/.test(location.hash + location.search) && /voice/i.test(location.hash + location.search);
-  const hashView = (location.hash.match(/^#(feedback|marketing|lab|reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|telefon|skaerm|chat|agents|apps|company|forbind|status|indbakke|invest|infrastruktur)$/) || [])[1]
+  const hashView = (location.hash.match(/^#(feedback|marketing|lab|reply|tasks|meeting|routines|improve|dev|live|system|command|forbindelser|computer|enheder|telefon|skaerm|chat|agents|apps|company|forbind|status|indbakke|stab|bills|invest|infrastruktur)$/) || [])[1]
+    || (/^#sundhed(=|$)/.test(location.hash) && (await import("./sundhed-ui.js")).fraHash(location.hash) ? "sundhed" : undefined)
     || (/^#teknik=\d+$/.test(location.hash) && (await import("./teknik-ui.js")).fromHash(location.hash) ? "teknik" : undefined)
     || (PREVIEW && RENDER[location.hash.slice(1)] ? location.hash.slice(1) : undefined);
   // Bolig: ?bolig=… (bogmærket/iPhone-genvejen på Boligsiden, Boliga m.fl.) eller delt tekst der ligner en boligannonce → boliganalyse i chatten
