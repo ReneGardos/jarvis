@@ -8,11 +8,12 @@ import { md } from "./md.js";
 import { KITS, baseContent, contentMessages, kitOrder, mergeContent } from "./web-kits.js";
 import { KINDS, startFor } from "./web-play.js";
 import { makeImage } from "./imagegen.js";
-import { apps, backendUrl, cachedUser, isConnected, platform, siteforms } from "./account.js";
+import { apps, backendUrl, cachedUser, isConnected, platform, siteforms, weblinks } from "./account.js";
+import { qrSvg } from "./qr.js";
 import { FORM_FILE, connectForms, connectedTo, countForms } from "./web-form.js";
 import { TEMPLATES, kindOf, addCheckpoint, canPatch, changesBetween, deployTarget, extractCode, fileMessages, fixRequest, githubTokenUrl, langOf, newProject,
   normPath, parsePlan, planMessages, quickTarget, redo, restoreCheckpoint, slug, undo, VERCEL_TOKEN_URL } from "./web-core.js";
-import { buildDoc, navTarget, needsTransform } from "./web-preview.js";
+import { buildDoc, navTarget, needsBuild, needsTransform, publishFiles } from "./web-preview.js";
 import { mountEditor } from "./web-editor.js";
 import { FONTS, RADII, THEMES, applyTheme, canTheme, themeState } from "./web-theme.js";
 import { SECTIONS, SECTIONS_FILE, insertSection } from "./web-sections.js";
@@ -1116,7 +1117,8 @@ async function openPublish() {
     return;
   }
   const setupBox = document.createElement("div"); setupBox.className = "web-setup";
-  body.innerHTML = ""; body.appendChild(setupBox);
+  body.innerHTML = `<section class="wlink" id="wsLink"></section><details class="wlink-more"${p.repo ? " open" : ""}><summary>Udgiv for alvor på GitHub</summary><p class="muted">Til den færdige side: egen adresse, Google kan finde den, og programmer husker det, man skriver. Kræver en gratis GitHub-nøgle.</p></details>`;
+  drawLink(p, body.querySelector("#wsLink")); const more = body.querySelector(".wlink-more"); more.append(setupBox);
   await drawSetup(setupBox, (st) => {
     const target = deployTarget(p.files, { vercel: !!st.vercel?.ok });
     const changes = p.repo ? changesBetween(p.published || {}, p.files) : [];
@@ -1133,13 +1135,13 @@ async function openPublish() {
            <p class="muted" id="wsAddr"></p>
            <button class="btn" id="wsDoCreate" type="button">${ic("globe", 15)} Opret repo og udgiv</button>
            <p class="muted">Jarvis opretter et ${target === "vercel" ? "privat repo og udgiver på Vercel" : "offentligt repo og udgiver gratis på GitHub Pages"}. Ændringer, du laver senere, udgives med ét tryk.</p>`;
-    body.appendChild(box);
+    more.appendChild(box);
     const addr = () => { const s = slug($("#wsRepo")?.value || ""); const el = $("#wsAddr"); if (el) el.textContent = target === "vercel" ? `Adresse: https://${s}.vercel.app` : `Adresse: https://${(st.github.login || "dig").toLowerCase()}.github.io/${s}/`; };
     $("#wsRepo")?.addEventListener("input", addr); addr();
     $("#wsDoCreate")?.addEventListener("click", async (e) => {
       const b = e.target; b.disabled = true; b.textContent = "Opretter repo og udgiver… (op til et minut)";
       try {
-        const r = await apps.create($("#wsRepo").value.trim() || p.name, p.name, p.files);
+        const r = await apps.create($("#wsRepo").value.trim() || p.name, p.name, publishFiles(p.files));
         p.repo = r.repo; p.live = r.live || ""; p.published = { ...p.files }; touch(p);
         box.innerHTML = resultHTML(r);
         pollDeploy(p, box);
@@ -1148,8 +1150,8 @@ async function openPublish() {
     });
     $("#wsDoPush")?.addEventListener("click", async (e) => {
       const b = e.target; b.disabled = true; b.textContent = "Udgiver…";
-      const ch = changesBetween(p.published || {}, p.files);
-      const files = Object.fromEntries(ch.filter((c) => c.kind !== "slettet").map((c) => [c.path, p.files[c.path]]));
+      const now = publishFiles(p.files), ch = changesBetween(publishFiles(p.published || {}), now);
+      const files = Object.fromEntries(ch.filter((c) => c.kind !== "slettet").map((c) => [c.path, now[c.path]]));
       const del = ch.filter((c) => c.kind === "slettet").map((c) => c.path);
       try {
         const r = await apps.push(p.repo, files, del, $("#wsMsg").value.trim() || `Opdateret fra Webstudiet (${ch.length} filer)`);
@@ -1160,6 +1162,39 @@ async function openPublish() {
     });
   });
 }
+/** Det hurtige link: siden ligger på Jarvis-serveren i en lukket boks (se backend/app/services/weblinks.py). */
+const LINK_FILES = /\.(html?|css|m?js|json|webmanifest|svg|txt|xml|md|csv|png|jpe?g|gif|webp|avif|ico|mp4|webm|mp3|wav|pdf|woff2?|glb)$/i;
+export const linkFiles = (files) => Object.fromEntries(Object.entries(publishFiles(files)).filter(([k, v]) => LINK_FILES.test(k) && !/^\.|\/\.|^readme/i.test(k) && typeof v === "string"));
+function drawLink(p, box) {
+  const l = p.link, ch = l ? changesBetween(l.files || {}, fingerprints(p.files)).length : 0, forms = countForms(p.files) && p.files["form.js"] == null;
+  box.innerHTML = `<h4>${l ? "Siden ligger på et link" : "Få et link med det samme"}</h4>
+    ${l ? `<a class="wlink-url" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.url.replace(/^https?:\/\//, ""))}</a><div class="wlink-qr">${qrSvg(l.url, 168)}<p class="muted">Peg et kamera på koden for at åbne siden på en anden telefon.</p></div>
+      <div class="wlink-row"><button class="btn sub" data-l="copy" type="button">${ic("copy", 15)} Kopiér</button>${navigator.share ? `<button class="btn sub" data-l="share" type="button">${ic("send", 15)} Del</button>` : ""}<a class="btn sub" href="${esc(l.url)}" target="_blank" rel="noopener">${ic("globe", 15)} Åbn</a></div>
+      <button class="btn" data-l="save" type="button"${ch ? "" : " disabled"}>${ch ? "Opdatér linket" : "Linket er opdateret"}</button>`
+    : `<p>Alle med linket kan se siden. Du skal ikke have en konto noget sted.</p><button class="btn" data-l="save" type="button">${ic("globe", 15)} Lav linket</button>`}
+    ${forms ? `<p class="muted">Formularen sender som mail. Vil du have beskeder i Jarvis, så slå “Beskeder fra siden” til under Mere, og opdatér linket.</p>` : ""}
+    ${p.type === "app" || p.type === "program" ? `<p class="muted">På linket husker programmet ikke det, man skriver, når siden lukkes. Det gør det, når du udgiver for alvor.</p>` : ""}
+    ${l ? `<button class="btn ghost sm" data-l="del" type="button">Luk linket</button>` : ""}`;
+  box.onclick = async (e) => {
+    const b = e.target.closest("button[data-l]"), a = b?.dataset.l; if (!a) return;
+    if (a === "copy") { try { await navigator.clipboard.writeText(l.url); toast("Linket er kopieret"); } catch { toast("Kunne ikke kopiere. Hold fingeren på linket i stedet"); } return; }
+    if (a === "share") { try { await navigator.share({ title: p.name, url: l.url }); } catch { /* fortrudt */ } return; }
+    if (a === "del") {
+      if (!confirm("Luk linket? Siden kan så ikke ses mere. Projektet bliver her.")) return; b.disabled = true;
+      try { await weblinks.remove(l.slug); } catch (err) { if (err.status !== 404) { b.disabled = false; return toast(err.message, 8000); } }
+      delete p.link; touch(p); toast("Linket er lukket"); return drawLink(p, box);
+    }
+    const old = b.innerHTML, files = linkFiles(p.files), prints = fingerprints(p.files); b.disabled = true; b.innerHTML = `<span class="spin"></span> Lægger siden op…`;
+    try {
+      if (needsBuild(p.files).length) throw new Error("Projektet er skrevet i React eller TypeScript og kan ikke ligge på et link. Bed Jarvis skrive det om til almindelig JavaScript, eller udgiv det på Vercel.");
+      if (p.mangler?.length) throw new Error("Nogle billeder findes kun på den enhed, hvor du satte dem ind. Åbn projektet dér, eller vælg billederne igen.");
+      let r; try { r = l ? await weblinks.update(l.slug, p.name, files) : await weblinks.create(p.name, files); } catch (err) { if (l && err.status === 404) r = await weblinks.create(p.name, files); else throw err; }   // lukket fra en anden enhed
+      p.link = { slug: r.slug, url: r.url, files: prints }; touch(p); drawLink(p, box); toast(l ? "Linket er opdateret" : "Siden kan nu ses på linket");
+    } catch (err) { b.disabled = false; b.innerHTML = old; toast(err.message, 9000); }
+  };
+}
+/** Korte aftryk af filerne, så vi kan se, om noget er ændret, uden at gemme alt to gange. */
+const fingerprints = (files) => Object.fromEntries(Object.entries(linkFiles(files)).map(([k, v]) => { let h = 5381; for (let i = 0; i < v.length; i++) h = (h * 33 ^ v.charCodeAt(i)) >>> 0; return [k, `${v.length}.${h.toString(36)}`]; }));
 function resultHTML(r) {
   return `<p>✓ Repoet <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.repo)}</a> er oprettet med ${r.files?.length || 0} filer.</p>
     ${r.live ? `<p>Adresse: <a href="${esc(r.live)}" target="_blank" rel="noopener">${esc(r.live)}</a></p>` : ""}${r.note ? `<p class="muted">${esc(r.note)}</p>` : ""}`;

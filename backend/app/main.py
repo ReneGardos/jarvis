@@ -11,7 +11,7 @@ from sqlalchemy import text
 
 from app.services.devices import Blocked
 from app.api.routes import admin, ansog, jobagent, hooks, apps, infra, auth, bolig, business, chat, cloudpc, company, connect, cron, devices, documents, github, intel, jobs, leadcheck, legal, mail, marketing, markets, memory, n8n, phone, planning, push, selfdev, sync, system, hub, network, turns, bench
-from app.api.routes import contacts, engineering, feedback, personal, remote, sharing, siteforms, sundhed, tv
+from app.api.routes import contacts, engineering, feedback, personal, remote, sharing, siteforms, sundhed, tv, weblinks
 from app.core.config import get_settings
 from app.db.session import SessionLocal
 
@@ -137,6 +137,8 @@ app.include_router(phone.public_router)
 app.include_router(hooks.router)
 app.include_router(siteforms.router)
 app.include_router(siteforms.public_router)
+app.include_router(weblinks.router)
+app.include_router(weblinks.public_router)
 app.include_router(feedback.router)
 app.include_router(feedback.public_router)
 app.include_router(infra.router)

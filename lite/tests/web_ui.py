@@ -242,7 +242,7 @@ async def run(browser, name, viewport, mobile):
 
     # 7) Udgiv: opret repo → Live
     await page.click("#wsPub")
-    await page.wait_for_selector("#wsDoCreate")
+    await page.click(".wlink-more > summary"); await page.wait_for_selector("#wsDoCreate")
     await page.fill("#wsRepo", "klikker")
     assert "renegardos.github.io/klikker" in await page.inner_text("#wsAddr")
     await page.click("#wsDoCreate")

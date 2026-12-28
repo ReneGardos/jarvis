@@ -3,6 +3,7 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
+  { id: 42, v: "v465", title: "Del din hjemmeside med et link", text: "Tryk Udgiv i Webstudiet, så ligger siden på et link, du kan sende til andre. Du behøver ingen konto noget sted.", go: "code" },
   { id: 41, v: "v494", title: "Health & Performance", text: "Kost, madplaner, træning, vægt, søvn og kosttilskud samlet ét sted under Mere. Du kan også skrive det i chatten, fx \"lav en kostplan\" eller \"jeg vejer 65,4\". Nye planer er forslag, som du selv godkender.", go: "sundhed" },
   { id: 40, v: "v490", title: "Jarvis har fået en stabschef", text: "Han siger, hvad der er det bedste at gøre lige nu, og hvorfor. Han samler det, der handler om samme kunde, lægger dagen, advarer, når ugen ikke går op, og regner ud, om der er penge til det. Skriv \"hvad skal jeg gøre nu\", \"jeg har 20 minutter\" eller \"har jeg råd til 5.000 kr\".", go: "stab" },
   { id: 39, v: "v489", title: "Forsiden er delt i stationer", text: "Kortene er delt i Overblik, Penge, Agenter og Indbakke, så forsiden er kort. Dine mest brugte steder står forrest – også i menuen og i søgningen, som nu finder alle værktøjer. Og agenter med lav risiko kan godkendes ved kernen.", go: "dag" },

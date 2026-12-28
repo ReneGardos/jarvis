@@ -298,6 +298,12 @@ export const apps = {
 };
 
 // Beskeder fra kontaktformularer på dine udgivne hjemmesider
+/** Et projekt fra Webstudiet på et link (uden GitHub). Kun ejeren kan lave og lukke dem; alle med linket kan se siden. */
+export const weblinks = {
+  create: (name, files) => api("/api/weblinks", { method: "POST", body: { name, files } }),
+  update: (id, name, files) => api(`/api/weblinks/${encodeURIComponent(id)}`, { method: "PUT", body: { name, files } }),
+  remove: (id) => api(`/api/weblinks/${encodeURIComponent(id)}`, { method: "DELETE" }),
+};
 export const siteforms = {
   list: () => api("/api/siteforms"),
   create: (name) => api("/api/siteforms", { method: "POST", body: { name } }),

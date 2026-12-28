@@ -120,6 +120,38 @@ async def main():
         await g.click('#wsMenu'); await g.click('[data-a=goods]'); await g.wait_for_selector('.wmk-v'); a=g.locator('.wmk-v').first; await a.locator('[data-k=navn]').fill('Bivokslys'); await a.locator('[data-k=pris]').fill('1250'); await a.locator('input[type=file]').set_input_files(str(ROOT/'webthumbs'/'quiz.webp')); await a.locator('.wmk-pic img').wait_for(); assert await a.locator('[data-k=navn]').input_value()=='Bivokslys'; await shot('varer'); await g.click('.wmk [data-save]'); html=await F('index.html'); assert '<h3>Bivokslys</h3>' in html and '1.250 kr.' in html and 'src="img/quiz.webp"' in html
         await sig('tilføj en prisberegner'); assert 'id="beregner"' in await F('index.html'); await g.click('#wsMenu'); await g.click('[data-a=priv]'); assert 'Lys og Voks har ansvaret' in await F('privatliv.html'); await g.wait_for_timeout(700); await shot('privat')
         assert not e,e; print(nm,'udenkode OK'); await x.close()
+
+      if ok('link'):   # link med ét tryk: rigtig sandkasse-header fra serverens egen kode, og alt skal virke inde i den
+        sys.path.insert(0,str(ROOT.parent/'backend')); from app.services import weblinks as wl; import json
+        x=await b.new_context(viewport={'width':w,'height':h},has_touch=nm=='m',service_workers='block'); await x.add_init_script("if (location.hostname === 'jarvis.test') {"+LOGIN_TOP+"}"); S={}
+        async def srv(r):
+          u=r.request.url
+          if '/api/weblinks' in u:
+            H={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'*'}
+            if r.request.method=='OPTIONS': return await r.fulfill(status=204,headers=H)
+            if r.request.method=='DELETE': S.clear(); return await r.fulfill(status=200,json={'ok':True},headers=H)
+            d=json.loads(r.request.post_data); S.clear(); S.update(wl.check_files(d['files'])); return await r.fulfill(status=200,json={'slug':'side','name':d['name'],'url':'http://link.test/s/side/'},headers=H)
+          if u.startswith('http://link.test/s/side/'):
+            for q in wl.candidates(u[24:].split('?')[0].split('#')[0]):
+              if q in S: body,kind=wl.render(q,S[q]); return await r.fulfill(status=200,body=body,headers={'content-type':kind,'content-security-policy':wl.SANDBOX,'access-control-allow-origin':'*'})
+            return await r.fulfill(status=404,body='')
+          return await (serve(r) if u.startswith(BASE) else r.abort())
+        await x.route('**/*',srv); g=await x.new_page(); e=[]; g.on('pageerror',lambda q:e.append(str(q))); g.on('dialog',lambda d:asyncio.ensure_future(d.accept()))
+        await g.goto(BASE+'index.html'); await g.wait_for_function("document.querySelector('#view')?.children.length>0"); await g.evaluate("import('./app.js').then(m=>m.go('code'))"); await g.wait_for_selector('.web-home')
+        await g.click('.web-home [data-kind=spil]'); await g.click('#wsGal [data-tpl=quiz]'); await g.wait_for_selector('#wsPub'); await g.click('#wsPub'); await g.click('#wsLink [data-l=save]'); await g.wait_for_selector('.wlink-url'); assert await g.locator('#wsLink [data-l=save]').is_disabled() and 'index.html' in S
+        if OUT: await g.wait_for_timeout(2600); await g.screenshot(path=f'{OUT}/{nm}-link.png')
+        await g.click('.web-sheet .btn.ghost[data-close]'); await g.click('#wsTune'); await g.click('.tune [data-go=quiz]'); await g.locator('.wmk-q textarea').first.fill('Nyt spørgsmål?'); await g.click('.wmk [data-save]'); await g.click('#wsPub'); assert await g.locator('#wsLink [data-l=save]').is_enabled(); await g.click('#wsLink [data-l=save]'); await g.wait_for_function("document.querySelector('#wsLink [data-l=save]')?.disabled && !document.querySelector('#wsLink .spin')"); assert 'Nyt spørgsmål?' in S['spoergsmaal.js']
+        await g.click('#wsLink [data-l=del]'); await g.wait_for_function("!document.querySelector('.wlink-url')"); assert not S and not e,e
+        ALL="""async()=>{const c=await import('./web-core.js'),k=await import('./web-compose.js'),K=await import('./web-kits.js'),P=await import('./web-play.js'),f=await import('./web-fx.js'),u=await import('./web-ui.js');const o={};for(const t of [...Object.keys(P.PLAY_TEMPLATES),'pwa','mobilapp','premium'])o[t]=u.linkFiles(c.newProject('x',t).files);const s=k.composeSite(K.baseContent({name:'X',about:'butik'}),'solid',['bestil','booking','beregner','opgaver']);f.ensureFx(s);o.side=u.linkFiles(s);return o}"""
+        for t,files in (await g.evaluate(ALL)).items():
+          S.clear(); S.update(wl.check_files(files)); q=await x.new_page(); er=[]; q.on('pageerror',lambda z:er.append(str(z))); await q.goto('http://link.test/s/side/'); await q.wait_for_timeout(700)
+          assert await q.evaluate("window.origin")=='null'
+          if await q.locator('#spil').count() and t!='loeb3d': await q.click('#spil'); await q.wait_for_timeout(400)
+          if t=='timer': await q.fill('#opg','A'); await q.click('#knap'); await q.wait_for_timeout(200); assert await q.inner_text('#knap')=='Stop'
+          if t=='budget': await q.click('#plus'); await q.wait_for_timeout(400); await q.fill('#bel','50'); await q.click('#f .hoved'); await q.wait_for_timeout(300); assert await q.inner_text('.ring strong')=='50'
+          if t=='side': await q.locator('[data-laeg]').first.click(); assert await q.input_value('[name=i_alt]')=='100 kr.'
+          er=[z for z in er if 'esm.sh' not in z and 'fetch dynamically' not in z]; assert not er,(t,er); await q.close()
+        print(nm,'link OK'); await x.close()
       await c.close()
     await b.close()
 asyncio.run(main())

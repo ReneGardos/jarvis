@@ -1,5 +1,10 @@
 # Changelog
 
+## App v465 – Del en hjemmeside, app eller et spil med et link
+- **Udgiv → "Lav linket":** siden ligger med det samme på Jarvis-serveren på `/s/navn/`, uden GitHub-nøgle. Kopiér, del eller scan QR-koden. Opdateres eller lukkes med ét tryk.
+- **Lukket boks:** hvert svar har `Content-Security-Policy: sandbox` uden `allow-same-origin`, så koden på siden ikke kan nå Jarvis eller dit login. Derfor husker programmer ikke noget på linket; det gør de, når de udgives på GitHub.
+- **Rettet:** projekter med pakker (fx 3D-spillet med `three`) virkede i Webstudiet, men ville være døde, når de blev udgivet. Nu får siden en import map.
+- API: `/api/weblinks` (kun ejer) og offentlig `GET /s/{navn}/…`. Ingen migration.
 ## App v494 – Tegning: chat med Jarvis overalt, tag kun over bygninger og et 3D, der er til at læse
 - **Chat med Jarvis på alle flader:** tryk på **Jarvis** øverst i Tegning (eller på chat-ikonet i linjen "Ret"). På iPad og computer står chatten ved siden af tegningen, på telefon under den, så du ser ændringen ske.
 - **Skriv, som du taler:** flere ændringer i samme besked, spørgsmål om huset og opfølgninger som "gør det lidt større". Hver ændring kan fortrydes med ét tryk, og samtalen gemmes i projektet.

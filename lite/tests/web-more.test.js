@@ -6,6 +6,7 @@ import { insertSection } from "../web-sections.js";
 import { connectForms, countForms } from "../web-form.js";
 import { newProject } from "../web-core.js";
 import { tags } from "../web-edit.js";
+import { needsBuild, publishFiles } from "../web-preview.js";
 import { blankLevel, knobs, paint, parseQuiz, readLevels, readQuiz, setKnob, solve, writeLevels, writeQuiz } from "../web-knobs.js";
 import { PRIVACY, addPrivacy, applyKnobs, composeSite, priceText, quickCommand, readGoods, suggestExtras, writeGoods } from "../web-compose.js";
 import { KITS, baseContent, buildSite } from "../web-kits.js";
@@ -81,4 +82,12 @@ test("nye udgangspunkter findes ud fra idéen", () => {
   for (const [k, i, t] of [["spil", "en quiz til kunderne", "quiz"], ["spil", "vendespil til børnene", "vendespil"], ["spil", "et rumskib der skyder", "rumskib"], ["spil", "en gravemaskine samler sten", "platform"], ["spil", "bryd mursten", "murbryder"],
     ["program", "registrere arbejdstid", "timer"], ["program", "kartotek over kunder", "kunder"], ["program", "tilbud til kunder", "tilbud"], ["program", "hvor meget maling skal jeg bruge", "materialer"], ["app", "holde styr på mit forbrug", "budget"]]) assert.equal(startFor(k, i), t, i);
   assert.equal(Object.keys(KITS).length, 8);
+});
+
+test("udgivelse: pakker som three får en liste, browseren forstår, og alt andet er uændret", () => {
+  const f = newProject("x", "loeb3d").files, u = publishFiles(f), h = u["index.html"]; assert.ok(h.indexOf("importmap") > h.indexOf("<head") && h.indexOf("importmap") < h.search(/<script[^>]*type="module"/));
+  assert.deepEqual(JSON.parse(/importmap">(.*?)<\/script>/.exec(h)[1]), { imports: { three: "https://esm.sh/three" } }); assert.equal(u["game.js"], f["game.js"]); assert.doesNotMatch(f["index.html"], /importmap/); assert.deepEqual(publishFiles(u), u);
+  for (const t of ["rumskib", "platform", "timer", "budget", "premium"]) { const g = newProject("x", t).files; assert.deepEqual(publishFiles(g), g, t); }
+  const v = { "index.html": '<script type="module" src="a.js"></script>', "a.js": 'import x from "three/addons/x.js"; await import("chart.js"); import "./b.js"; import "https://x.dk/y.js";' }; assert.match(publishFiles(v)["index.html"], /^<script type="importmap">\{"imports":\{"chart\.js":"https:\/\/esm\.sh\/chart\.js","three\/addons\/x\.js"/);
+  assert.equal(publishFiles({ ...v, "package.json": "{}" })["index.html"], v["index.html"]); assert.deepEqual(needsBuild({ "a.tsx": "", "b.d.ts": "", "c.js": "" }), ["a.tsx"]);
 });
