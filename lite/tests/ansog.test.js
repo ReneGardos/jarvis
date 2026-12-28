@@ -157,3 +157,123 @@ test("hele turen fra chatten: finder, skriver, sender og logger (falsk server og
   state.settings.jobsoeg = { ...S, aktiv: false };
   assert.equal((await R.runJob({ tool: "jobagent_run" }, deps)).ok, false);
 });
+
+test("selvkørende indstillinger, planlagte og tidspunkter", () => {
+  const d = A.settingsOf({});
+  assert.equal(d.selvKoer, false); assert.equal(d.tidspunkt, "bedst"); assert.equal(d.opfoelgning, true); assert.equal(d.tilpasCv, true); assert.equal(d.opfDage, 7);
+  assert.equal(A.settingsOf({ opfDage: 99, tidspunkt: "nu" }).opfDage, 20);
+  assert.equal(A.settingsOf({ tidspunkt: "nu" }).tidspunkt, "bedst");
+  const now = new Date("2027-01-12T10:00:00");
+  assert.equal(A.whenText("2027-01-12T08:05:00", now), "i dag kl. 8.05");
+  assert.equal(A.whenText("2027-01-13T07:55:00", now), "i morgen kl. 7.55");
+  assert.equal(A.whenText("2027-01-15T07:55:00", now), "fredag kl. 7.55");
+  const log = [{ status: "planlagt", sendAt: "2027-01-14T08:00:00Z" }, { status: "planlagt", sendAt: "2027-01-13T08:00:00Z" }, { status: "samtale", dato: "2027-01-12" }];
+  assert.equal(A.planned(log)[0].sendAt, "2027-01-13T08:00:00Z");
+  const sum = A.logSummary(log, now);
+  assert.equal(sum.planlagt, 2); assert.equal(sum.samtale, 1); assert.equal(sum.sendt, 1); assert.equal(sum.idag, 1);
+});
+
+test("chatten bruger jobagenten på serveren, når den findes (planlagt + tilpasset CV + overvejelser)", async () => {
+  const R = await import("../ansog-run.js");
+  state.settings.jobsoeg = { ...S }; state.ansog = [];
+  const calls = [];
+  const planned = { id: "s1", status: "planlagt", sendAt: new Date(Date.now() + 86400000).toISOString(), titel: "Lagermedarbejder", virksomhed: "Coop", email: "job@coop.dk",
+    tekst: "Kære Lone\n\nTekst", cvTekst: "# Profil\nTruck", match: 88, noter: { vinkel: "Erfaren og sikker", styrker: ["truckcertifikat B"], kvalitet: 92, rettet: true } };
+  const deps = { isConnected: () => true, onStatus: () => {}, api: { jobagent: async (path, body) => {
+    calls.push([path, body]);
+    if (path === "/api/jobagent/run") return { entries: [planned] };
+    if (path === "/api/jobagent/tick") return { changed: [{ ...planned, status: "samtale", svar: { emne: "Invitation til samtale", fra: "lone@coop.dk" } }] };
+    return {};
+  } } };
+  const r = await R.runJob({ tool: "jobagent_run", antal: 2, q: "lager" }, deps);
+  assert.equal(r.ok, true);
+  assert.equal(calls[0][0], "/api/jobagent/run"); assert.equal(calls[0][1].antal, 2); assert.equal(calls[0][1].q, "lager");
+  assert.match(r.text, /1 planlagt \(første i morgen kl\./);
+  assert.match(r.html, /Sådan tænkte jeg/); assert.match(r.html, /CV tilpasset til dette job/); assert.match(r.html, /rettet én gang/);
+  assert.equal(state.ansog[0].status, "planlagt");
+  await R.jobTick(deps);
+  assert.equal(state.ansog[0].status, "samtale");
+  assert.match(R.logHtml(state.ansog), /Invitation til samtale/);
+  // Stop en planlagt
+  state.ansog = [planned];
+  const srv = (out) => ({ isConnected: () => true, api: { jobagent: async (p, b) => { assert.equal(p, "/api/jobagent/stop"); assert.equal(b.id, "s1"); if (out instanceof Error) throw out; return out; } } });
+  await assert.rejects(R.stopPlanned("s1", srv(new Error("net"))));
+  assert.equal(state.ansog[0].status, "planlagt", "uden svar fra serveren må den ikke se stoppet ud");
+  assert.equal((await R.stopPlanned("s1", srv({ stoppet: false, entry: { ...planned, status: "sendt" } }))).stoppet, false);
+  assert.equal(state.ansog[0].status, "sendt");
+  state.ansog = [planned];
+  await R.stopPlanned("s1", srv({ stoppet: true, entry: { ...planned, status: "klar" } }));
+  assert.equal(state.ansog[0].status, "klar");
+  // Ældre server (404) → appens egen kæde
+  const old = { ...deps, api: { ...deps.api, jobagent: async () => { const e = new Error("x"); e.status = 404; throw e; },
+    search: async () => ({ sources: [] }), mail: { account: async () => ({ connected: true }) } } };
+  state.ansog = [];
+  const r2 = await R.runJob({ tool: "jobagent_run" }, old);
+  assert.equal(r2.ok, true); assert.match(r2.text, /ingen nye opslag/i);
+});
+
+test("CV-tilpasning bruges i bilaget", async () => {
+  const R = await import("../ansog-run.js");
+  state.settings.jobsoeg = { ...S }; state.ansogFiles = { cvPdf: "QUJD", cvName: "Mit.pdf" };
+  const a = R.attachments(A.settingsOf(S), { titel: "Lager", tekst: "x".repeat(300), cvTekst: "# Profil\nTruck" });
+  assert.equal(a.length, 2); assert.notEqual(a[1].content_b64, "QUJD");
+  const b = R.attachments(A.settingsOf(S), { titel: "Lager", tekst: "x".repeat(300) });
+  assert.equal(b[1].content_b64, "QUJD");
+  state.ansogFiles = {};
+});
+
+test("forslag til stillinger, samtaleforberedelse og indsigt", async () => {
+  const R = await import("../ansog-run.js");
+  assert.deepEqual(A.settingsOf({ stillinger: ["Lager"], fravalg: ["Chauffør"], forslag: ["lager", "Truckfører", "chauffør", "Pakkeri"] }).forslag, ["Truckfører", "Pakkeri"]);
+  state.settings.jobsoeg = { ...S }; state.ansog = [];
+  const calls = [];
+  const deps = { isConnected: () => true, onStatus: () => {}, api: {
+    get: async (p) => { calls.push(p); return { laering: "Erfaring fra brugerens tidligere ansøgninger: 1 af 3 gav samtale." }; },
+    jobagent: async (path, body) => {
+      calls.push(path);
+      if (path === "/api/jobagent/run") return { entries: [], forslag: ["Truckfører", "Lagerassistent"], hvorfor: "Truck og lager" };
+      if (path === "/api/jobagent/prep") return { entry: { ...state.ansog[0], forberedelse: "## Sandsynlige spørgsmål\n- Fortæl om dig selv" } };
+      return {};
+    } } };
+  const r = await R.runJob({ tool: "jobagent_run" }, deps);
+  assert.match(r.text, /Truckfører, Lagerassistent/);
+  assert.deepEqual(state.settings.jobsoeg.forslag, ["Truckfører", "Lagerassistent"]);
+  state.ansog = [{ id: "s9", status: "samtale", titel: "Lager", virksomhed: "Coop Aarhus", svarudkast: "kladde" }];
+  const p = await R.runJob({ tool: "job_interview", virksomhed: "coop" }, deps);
+  assert.equal(p.ok, true); assert.match(p.html, /Sandsynlige spørgsmål/);
+  assert.ok(calls.includes("/api/jobagent/prep"));
+  assert.match(R.logHtml(state.ansog), /Forbered samtalen/); assert.match(R.logHtml(state.ansog), /svarudkast i din mail/);
+  // Gemt forberedelse → ingen nyt serverkald
+  const before = calls.length;
+  await R.runJob({ tool: "job_interview", id: "s9" }, deps);
+  assert.equal(calls.length, before);
+  const i = await R.runJob({ tool: "job_insight" }, deps);
+  assert.match(i.html, /Erfaring fra dine tidligere ansøgninger/);
+});
+
+test("chatten får samtale- og indsigtsværktøjerne", () => {
+  for (const t of ["forbered mig til samtalen hos Coop", "hvad virker i mine ansøgninger", "hjælp mig med en jobsamtale i morgen"]) {
+    assert.ok(needsActions(t), t);
+    assert.match(controlHelpFor(t), /job_interview/, t);
+  }
+  assert.doesNotMatch(controlHelpFor("start en ny samtale om vejret"), /job_interview/);
+});
+
+test("CV fra fil udfylder kun tomme felter, og fakta til opslagskrav gemmes", async () => {
+  const R = await import("../ansog-run.js");
+  const r = { navn: "Mette Jensen", email: "mette@mail.dk", tlf: "12345678", cv: "# Erfaring\n- 2019-2024 Lagermedarbejder, PostNord".padEnd(120, "."), stillinger: ["Lagermedarbejder", "Truckfører"], niveau: "Erfaren", koerekort: "B" };
+  const m = R.mergeCv({ navn: "René", stillinger: ["lagermedarbejder"] }, r);
+  assert.equal(m.navn, "René"); assert.equal(m.email, "mette@mail.dk"); assert.equal(m.koerekort, "B"); assert.match(m.cv, /PostNord/);
+  assert.deepEqual(m.forslag, ["Truckfører"]);
+  const keep = R.mergeCv({ cv: "x".repeat(200) }, r);
+  assert.equal(keep.cv, "x".repeat(200));
+  assert.match(R.mergeCv({ cv: "x".repeat(200) }, r, { replace: true }).cv, /PostNord/);
+  const s = A.settingsOf({ loen: "32.000 kr.", koerekort: "B", start: "straks", referencer: "Lone Holm" });
+  assert.equal(s.loen, "32.000 kr."); assert.equal(s.koerekort, "B"); assert.equal(s.start, "straks"); assert.equal(s.referencer, "Lone Holm");
+  const html = R.logHtml([{ id: "k", status: "samtale", titel: "Lager", kalender: new Date(Date.now() + 86400000).toISOString(), noter: { oplyst: ["Lønforventning"] } }]);
+  assert.match(html, /ligger i din kalender i morgen/); assert.match(html, /Oplyst fordi opslaget bad om det: Lønforventning/);
+  // Læs CV via serveren
+  const calls = [];
+  const out = await R.readCv("cv.pdf", "QUJD", { isConnected: () => true, api: { jobagent: async (p, b) => { calls.push([p, b]); return r; } } });
+  assert.equal(out.navn, "Mette Jensen"); assert.equal(calls[0][0], "/api/jobagent/cv"); assert.equal(calls[0][1].filename, "cv.pdf");
+});

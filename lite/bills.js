@@ -94,7 +94,7 @@ export function renderBills(mount) {
       <div class="row" style="margin-top:8px"><button class="btn" id="billAdd" type="button">Find og tilføj</button>
         <button class="btn sub" id="billAsk" type="button">Bed Jarvis tjekke mail og e-Boks</button>
         <a class="btn ghost" href="https://www.e-boks.dk/privat" target="_blank" rel="noopener">Åbn e-Boks</a></div></div>
-    <div class="bill-list">${s.open.map(row).join("") || `<p class="muted">Ingen ubetalte regninger. 🎉</p>`}</div>
+    <div class="bill-list">${s.open.map(row).join("") || `<p class="muted">Ingen ubetalte regninger.</p>`}</div>
     ${paid.length ? `<details class="card"><summary>Betalt (${paid.length})</summary><div class="bill-list">${paid.map(row).join("")}</div></details>` : ""}`;
   const redraw = () => renderBills(mount);
   $("#billAdd", mount).onclick = () => {

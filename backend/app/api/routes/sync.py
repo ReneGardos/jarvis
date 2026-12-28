@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import current_user
 from app.db.models import SyncDoc, User
 from app.db.session import get_db
+from app.sundhed.seal import SealError, seal, unseal
 
 router = APIRouter(prefix="/api/sync", tags=["sync"], dependencies=[Depends(current_user)])
 
@@ -48,14 +49,22 @@ async def _backup(db: AsyncSession, col: str, old: list, size: int) -> None:
     name = (BAK + col)[:40]
     b = await db.scalar(select(SyncDoc).where(SyncDoc.collection == name))
     if b is None:
-        db.add(SyncDoc(collection=name, rev=1, data=old, bytes=size))
-    elif len(old) >= len(b.data or []) or b.updated_at < now - timedelta(days=7):      # tømmes en samling i flere hug, beholdes den fyldigste kopi
-        b.data, b.rev, b.bytes, b.updated_at = old, b.rev + 1, size, now
+        db.add(SyncDoc(collection=name, rev=1, data=seal(col, old), bytes=size))
+    elif len(old) >= len(_open(col, b.data)) or b.updated_at < now - timedelta(days=7):      # tømmes en samling i flere hug, beholdes den fyldigste kopi
+        b.data, b.rev, b.bytes, b.updated_at = seal(col, old), b.rev + 1, size, now
 
 
 class PutIn(BaseModel):
     base_rev: int
     data: list
+
+
+def _open(col: str, data: list | None) -> list:
+    """Følsomme samlinger ligger krypteret (app/sundhed/seal.py). Kan de ikke låses op, svares der med en fejl – aldrig med en tom liste."""
+    try:
+        return unseal(col, data)
+    except SealError as e:
+        raise HTTPException(503, str(e)) from e
 
 
 def _check(col: str) -> None:
@@ -73,7 +82,7 @@ async def manifest(db: AsyncSession = Depends(get_db)):
 async def get_collection(col: str, db: AsyncSession = Depends(get_db)):
     _check(col)
     d = await db.scalar(select(SyncDoc).where(SyncDoc.collection == col))
-    return {"rev": d.rev if d else 0, "data": d.data if d else []}
+    return {"rev": d.rev if d else 0, "data": _open(col, d.data) if d else []}
 
 
 @router.put("/{col}")
@@ -92,13 +101,14 @@ async def put_collection(col: str, body: PutIn, request: Request, user: User = D
     current = d.rev if d else 0
     if body.base_rev != current:
         return JSONResponse(status_code=409, content={"detail": "Ændret på en anden enhed", "rev": current,
-                                                      "data": d.data if d else []})
+                                                      "data": _open(col, d.data) if d else []})
     if d is None:
         d = SyncDoc(collection=col, rev=0, data=[])
         db.add(d)
-    if big_loss(d.data, body.data):
-        await _backup(db, col, d.data, d.bytes)
-    d.data, d.rev, d.bytes = body.data, current + 1, size
+    old = _open(col, d.data)
+    if big_loss(old, body.data):
+        await _backup(db, col, old, d.bytes)
+    d.data, d.rev, d.bytes = seal(col, body.data), current + 1, size
     await db.commit()
     return {"rev": d.rev}
 

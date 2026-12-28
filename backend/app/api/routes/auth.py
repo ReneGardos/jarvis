@@ -399,7 +399,14 @@ async def collect_user_data(db: AsyncSession, user: User) -> dict:
 
 @router.get("/export", summary="Alle dine data som JSON (dataportabilitet, GDPR art. 20)")
 async def export_my_data(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    return await collect_user_data(db, user)
+    from app.sundhed.seal import SealError, unseal
+    out = await collect_user_data(db, user)
+    for r in out["data"].get("sync_docs", []):          # brugerens egne sundhedsdata låses op i brugerens egen eksport – aldrig i ejerens visning
+        try:
+            r["data"] = unseal(r.get("collection") or "", r.get("data"))
+        except SealError:
+            pass
+    return out
 
 
 @router.get("/data-access", summary="Hvornår ejeren har set dine data")

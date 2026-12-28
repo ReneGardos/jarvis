@@ -9,6 +9,71 @@
 - **Nemmere at læse:** tages taget af, viser hvert rum navn og areal, og gavlene spærrer ikke længere for udsigten ind.
 - **Mere som et fotografi:** nyt lys, hvor farverne holder i stærk sol, og skygger ikke bliver sorte.
 
+## App v494 – Jobagenten tænker selv: undersøger, tilpasser CV, sender på det rigtige tidspunkt og følger op
+- **Jarvis arbejder i trin for hvert job:** læser opslaget, finder krav, nøgleord, kontaktperson, frist og "løbende samtaler", læser virksomhedens egen side, skriver en personlig ansøgning og **et CV tilpasset netop det job** (samme fakta, ny vægtning).
+- **Selvkontrol:** for kort/lang, mangler virksomhedens navn eller opslagets ord, floskler, pladsholdere – og tal eller årstal, der ikke står i dit CV. Jarvis retter selv; finder den på noget, sendes ansøgningen ikke automatisk.
+- **Rigtige tidspunkter:** hverdagsmorgener (ikke helligdage), senest dagen før fristen, straks ved løbende samtaler, spredt ud. Sendes af serveren, også når appen er lukket. Ny boks *Planlagt* med Send nu og Stop.
+- **Kør selv hver hverdagsmorgen** (valgfrit), **opfølgning** efter 7 hverdage uden svar, og **svar i indbakken** registreres (samtale, afslag, svar) med besked på telefonen.
+- Under hver ansøgning: *Sådan tænkte jeg* (vinkel, det der matcher, det du ikke dækker, selvkontrol) og det tilpassede CV.
+- **Prioriterer selv:** de opslag, der passer bedst på titel, sted, CV og niveau, læses først – før der bruges AI på dem.
+- **Lærer af resultaterne:** hvad der gav samtaler (vinkel og styrker), bruges i de næste ansøgninger. Se *Hvad virker?* på siden eller spørg "hvad virker i mine ansøgninger".
+- **Når en virksomhed svarer:** samtaleforberedelse (om virksomheden, sandsynlige spørgsmål med svar ud fra dit CV, svære spørgsmål, dine egne spørgsmål) og et svarudkast i din mail – sendes aldrig af sig selv. "Forbered mig til samtalen hos …" i chatten.
+- **Løber søgningen tør,** foreslår Jarvis lignende stillinger ud fra dit CV – tilføj dem med ét tryk.
+- **Mandagsstatus** på telefonen: sendt, samtaler, afslag, planlagt og det, der venter på dig.
+- **Læs mit CV:** upload dit CV som PDF eller Word – Jarvis udfylder CV-tekst, kontaktoplysninger og kørekort og foreslår stillinger (CPR fjernes altid, og kun oplysninger, der står i filen, bruges).
+- **Dine fakta til opslagskrav:** lønforventning, kørekort, startdato og referencer. Beder et opslag om dem, skrives de med, og ansøgningen kan sendes i stedet for at vente på dig.
+- **Samtalen i kalenderen:** står dato og klokkeslæt i invitationen, lægger Jarvis samtalen i din kalender med forberedelsen.
+- **Frist-påmindelser** på telefonen for ansøgninger, der venter på dig, dagen før og på dagen.
+- **Aldrig to gange:** en ansøgning reserveres og gemmes, før mailen går. Ryger forbindelsen midt i, sendes den ikke igen – du får besked om at se i Sendt-mappen. Stop og Send nu afgøres af serveren.
+- **Faktakontrol af alle påstande, ikke kun tal:** et særskilt AI-kald holder ansøgning og CV op mod dine egne oplysninger. Står noget ikke i dit CV, rettes det – ellers venter ansøgningen på dig. Kan kontrollen ikke gennemføres, sendes der ikke automatisk.
+- **Kør selv arbejder hele dagen:** søger om morgenen og skriver derefter én ansøgning ad gangen op til dit antal. Dårlige match koster kun ét AI-kald og læses ikke igen de næste 30 dage.
+- **Autosvar tælles ikke som svar:** "tak for din ansøgning, vi indkalder løbende til samtaler" vises som kvittering, ikke som en samtale.
+- **Flere og friskere job:** Jarvis læser Jobindex' åbne feed med de nyeste opslag, før den søger på nettet – kun hvis portalens regler (robots.txt) tillader det.
+- **Stedet tæller:** ligger jobbet uden for dine områder og rimelig pendlerafstand, springes det over. Sender du selv et link, gælder grænsen ikke.
+- **Job med formular:** hent ansøgning og CV som PDF med ét tryk, og tryk *Jeg har sendt den*, så holder Jarvis øje med svar og søger den ikke igen.
+## Firmatjek er en rigtig firmarapport · finder firmaet, overvåger det og ser anmeldelser · svindeltjek læser selve siden
+
+- **Firmarapport med regnskaber (nyt):** Jarvis henter firmaets offentliggjorte årsrapporter fra Erhvervsstyrelsen (op til 5 år) og læser nøgletallene. Det er bruttofortjeneste eller omsætning, resultat, egenkapital, aktiver og ansatte.
+  - Du får en graf over årene, soliditet og vækst, og et link til seneste årsrapport som PDF.
+  - Faresignaler vises tydeligt: negativ egenkapital, underskud to år i træk, faldende egenkapital, lav soliditet og manglende nye regnskaber.
+- **Min vurdering:** øverst skriver Jarvis en samlet vurdering som en revisor ud fra CVR, regnskaber, anmeldelser og omtale. Kan man trygt handle med dem, hvad laver de, styrker, svagheder og konkrete råd (fx betalingsvilkår). Regnskabet tæller også med i tillidsscoren.
+- Kortet er delt op i afsnit (vurdering, tillid, økonomi, CVR-oplysninger, omdømme). Der er en knap til at lave hele rapporten som dokument.
+
+- **Rettet: Firmatjek fandt ikke firmaet i CVR**, selvom nettet kendte det (René: "1-2-3 rent" → "ikke fundet i CVR"):
+  - Fejler CVR-opslaget fra telefonen (kvote, netværk), spørger Jarvis i stedet via sin server.
+  - Han prøver også "123 rent" og firmanavne med ApS/A/S fra søgeresultaterne.
+  - Til sidst finder han firmaets egen hjemmeside og læser CVR-nummeret der.
+  - Kortet siger, hvor CVR-nummeret blev fundet.
+- **Anmeldelser:** Trustpilot- og anmeldelsesscore fra søgeresultaterne vises på kortet og tæller med i tillidsscoren. Firmaets hjemmeside vises med link.
+- **Overvåg et firma (nyt):** tryk "Overvåg" på et firmatjek. Jarvis tjekker så CVR én gang i døgnet og siger til i chatten, hvis status (fx konkurs/ophørt), ejere, navn eller adresse ændrer sig. Du kan også sige "hvilke firmaer overvåger du?" eller "stop overvågning af …".
+- **Svindeltjek læser selve siden:** er der et link i beskeden, henter Jarvis sidens tekst via serveren (uden at du klikker). Han ser selv, om siden beder om kortoplysninger, MitID eller et lille pakkegebyr, eller udgiver sig for at være et kendt firma på et forkert domæne.
+- Svindeltjek slår også et CVR-nummer op via serveren, hvis opslaget fra telefonen fejler.
+- Tests: flere i `tests/tjek-smart.test.js`. `tjek_smart_ui.py` har et nyt forløb, hvor CVR-opslaget fejler som på telefonen, plus overvågning og svindelside.
+## App v495 – Beskeder man kan læse, og en ny side til opgaver
+- **Notifikationer på dansk:** ingen koder, værktøjsnavne eller stjerner. Beskeden begynder med det vigtigste og siger, hvilken agent der venter på dig.
+- **Én besked i stedet for to:** når en agent venter på dit ja, får du kun beskeden om det.
+- **Tryk på beskeden** åbner den rigtige side, også når appen allerede er åben.
+- **Opgaver:** det, der venter på dit ja, står øverst med Godkend og Afvis. Ny opgave har hurtige valg til frist og prioritet, og felterne overlapper ikke længere på telefonen.
+- **Færre godkendelser:** agenterne gentager ikke længere deres svar på tavlen, hvor det i forvejen bliver lagt.
+
+## App v495 – Tegning: vælg som i AutoCAD, og vægge der mødes rigtigt
+- **Vælg, hvordan du vælger:** ramme, lasso, en streg hen over tingene eller et helt rum. Vælg også, hvad der må komme med: ydervægge, indervægge, døre, vinduer, møbler eller streger. Mens du trækker, kan du se, hvad der bliver valgt. Mod højre tager kun det, der er helt inde, mod venstre alt det, du rører.
+- **Vælg så funktionen:** flyt, kopiér (også i række), drej, spejl, stræk, parallel, gør ens, eller saml vægge. Resultatet vises på planen, før du trykker Udfør. Målet kan trækkes, trykkes eller skrives.
+- **Stræk:** træk en ramme om enden af huset, og gør det en meter længere. Vinduer og møbler uden for rammen bliver stående.
+- **Vægge (Ret):** Saml to vægge finder selv ud af, om det er et hjørne, en T-samling eller én lang væg. Trim fjerner netop det stykke, du trykker på, også midt i en væg. Forlæng virker nu på vægge. Hjørner kan være skarpe, runde eller skårne. Del en væg, hvor du trykker.
+- **Ret alle samlinger:** Jarvis finder huller, vægge der stikker forbi, åbne hjørner og vægge oven i hinanden, og retter dem på én gang.
+- **Nye vægge samler sig selv:** en væg, der næsten når en anden, går selv det sidste stykke. Slås fra under Lag.
+- **Computer:** træk på et tomt sted for at vælge, midterste museknap eller mellemrum flytter planen. Kommandoer: M, CO, RO, MI, ST, O, MATCH, J, BR, LA og F.
+
+## App v494 – Health & Performance
+- **Eget modul** øverst under Mere og i sidemenuen: overblik, mad, træning, krop og viden.
+- **Mad:** kaloriebehov efter dagens træning og arbejde, ugeplan med opskrifter i gram, dagbog, stregkode, foto (skøn, du retter), egne opskrifter, budget og indkøbsliste.
+- **Træning:** program efter mål, dage, tid, udstyr og skader, 59 øvelser med figur, live pas med pauseur, rekorder og forslag til næste vægt.
+- **Krop:** vægt, mål, billeder (kun på enheden), søvn, restitution som skøn og dine egne sammenhænge.
+- **Viden:** kosttilskud med evidens og kilder, tjek af overlap og doser, og forskning fra PubMed med vurdering af hvert studie. Kan holde øje hver dag og lave rapport hver uge.
+- **I chatten:** "lav en kostplan", "jeg vejer 70 kg", "analyser min træning", "jeg har kun 30 minutter" virker uden AI.
+- **Sikkerhed:** data krypteres på serveren, nye planer kræver dit ja, og modulet viser ingen tal ved spiseforstyrrelse, graviditet eller alder under 18.
+
 ## App v493 – Tegning: én møbelvælger, og plads på alle skærme
 - **＋ og Møbler er nu det samme:** "Møbler" i værktøjerne åbnede en gammel, kort liste. Nu åbner den samme vælger som ＋: søgning, alle kategorier, "Indret hele huset", "Fyld et område", "Lav et rum" og dine egne komponenter.
 - **Plads til listen:** på telefon er vælgeren et ark i næsten hele skærmens højde, og på tværs ligger den i siden. Før kunne man på en lille telefon slet ikke se møblerne.
@@ -393,7 +458,6 @@
 - **Hvert svar har Fortryd** og knapper til de dele, der blev ændret. Er noget uklart, spørger Jarvis og giver svar at vælge imellem.
 - **Styr visningen med ord:** "vis den bagfra", "skil den ad", "skjul grillristen", "vis tegningerne".
 - **Vend og drej:** ringe i 3D drejer den valgte del om alle tre akser. Knapper til 90°, på hovedet, spejl, kopi på modsat side, i ring, sæt ned og midt på – også for hele tingen.
-
 ## App v464 – Jarvis Labs: ret direkte, mens du står i 3D
 - **Tryk på en del og ret den:** skydere og felter til alle mål, materiale, navn, antal og placering. Modellen bygges om, mens du trækker.
 - **Træk i 3D:** pile flytter delen, klodser gør den større. Naboerne følger med, så bordpladen løftes, når benene bliver længere.

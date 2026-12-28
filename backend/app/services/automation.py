@@ -104,6 +104,7 @@ async def run_automation(automation_id: int, payload=None) -> None:
         await db.commit()
         try:
             cfg = a.config or {}
+            push_text = ""
             from app.services.webhooks import payload_text
             incoming = payload_text(payload)
             extra = ""
@@ -158,7 +159,13 @@ async def run_automation(automation_id: int, payload=None) -> None:
                 db.add(job)
                 await db.commit()
                 done = await jobs.run_job(owner, job.id)
-                out = done.result if done.status == "succeeded" else f"Opgave #{done.id}: {done.status}. {done.error or done.result}"
+                from app.services.beskeder import job_text
+                if done.status == "waiting_approval":      # godkendelsen har selv sendt en besked; to om det samme er støj
+                    _skip(run, a, "Venter på dit ja")
+                    await db.commit()
+                    return
+                push_text = job_text(done.status, done.result, done.error)
+                out = done.result if done.status == "succeeded" else push_text
             elif a.kind == "marketing":
                 from app.marketing.schedule import run_slot
                 res = await run_slot(owner, int(cfg.get("mk_business") or 0), str(cfg.get("slot") or ""))
@@ -198,7 +205,7 @@ async def run_automation(automation_id: int, payload=None) -> None:
                 out = "".join(parts)
             else:
                 raise ValueError(f"Ukendt type {a.kind}")
-            await notify(db, a.name, out[:3500], link="/automations",
+            await notify(db, a.name, (push_text or out)[:3500], link="/automations",
                          channels=tuple(cfg.get("channels", ["dashboard", "push"])))
             run.status, run.output = "ok", out
         except Exception as e:
@@ -373,6 +380,16 @@ async def tick(budget_s: float = 75.0, max_automations: int = 20) -> dict:
                 out["company"] = await company_wake()       # agenterne vågner selv af signaler (proaktivt)
             except Exception as e:  # noqa: BLE001
                 out["company"] = f"fejl: {type(e).__name__}"
+            try:   # Jobagenten: send planlagte ansøgninger på det rigtige tidspunkt, registrér svar, følg op, find nye
+                from app.services.jobagent import run_all as jobagent_run
+                out["jobagent"] = await jobagent_run(budget_s=max(5.0, min(40.0, budget_s * 0.5 - (time.monotonic() - started))))
+            except Exception as e:  # noqa: BLE001
+                out["jobagent"] = f"fejl: {type(e).__name__}"
+            try:   # Health & Performance: nye studier om brugerens emner én gang om dagen, rapport hver uge og hver måned
+                from app.sundhed.service import run_all as sundhed_run
+                out["sundhed"] = await sundhed_run()
+            except Exception as e:  # noqa: BLE001
+                out["sundhed"] = f"fejl: {type(e).__name__}"
             try:   # Intelligence Engine: slet rapporter/kilder, hvis opbevaringstid er udløbet (alle brugere)
                 from sqlalchemy import delete as _del
 
