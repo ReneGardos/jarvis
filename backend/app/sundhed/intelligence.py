@@ -29,13 +29,13 @@ def analyze(items: list[dict] | None, today: date) -> dict:
     rows = [x for x in (items or []) if isinstance(x, dict)]
     profile = next((x for x in rows if x.get("id") == "profil"), None)
     if not profile:
-        return {"status": "insufficient_data", "period_days": 7, "coverage": {}, "metrics": {}, "observations": [],
-                "message": "Udfyld din profil for at få et samlet overblik."}
+        return {"status": "insufficient_data", "period_days": 7, "coverage": {}, "metrics": {}, "observations": [], "next_actions": [{"id": "profile", "title": "Udfyld din profil", "detail": "Så kan Jarvis tilpasse beregninger og planer.", "page": "profil"}],
+                "message": "Start med ét trin. Jarvis guider dig videre herfra."}
 
     special = set(profile.get("saerligt") or [])
     age = _number(profile.get("alder"))
     if age is not None and age < 18 or special.intersection({"spis", "gravid"}):
-        return {"status": "restricted", "period_days": 7, "coverage": {}, "metrics": {}, "observations": [],
+        return {"status": "restricted", "period_days": 7, "coverage": {}, "metrics": {}, "observations": [], "next_actions": [],
                 "message": "Et samlet præstationsoverblik er ikke tilgængeligt med de nuværende sikkerhedsindstillinger."}
 
     start = today - timedelta(days=6)
@@ -83,6 +83,17 @@ def analyze(items: list[dict] | None, today: date) -> dict:
             metrics["average_logged_protein_g"] = round(mean(protein_by_day.values()), 1)
             metrics["protein_logged_days"] = len(protein_by_day)
 
+    next_actions = []
+    if coverage["sleep_days"] < 3:
+        next_actions.append({"id": "sleep", "title": "Registrér søvn", "detail": "Et par flere registreringer gør ugeoverblikket mere brugbart.", "page": "ro"})
+    if coverage["training_sessions"] == 0:
+        next_actions.append({"id": "training", "title": "Registrér træning", "detail": "Log et pas eller markér dagen som hvile.", "page": "traening"})
+    if coverage["food_days"] < 3:
+        next_actions.append({"id": "food", "title": "Skriv et måltid ned", "detail": "Registreret mad giver et bedre billede af dine vaner.", "page": "kost"})
+    if not next_actions:
+        next_actions.append({"id": "progress", "title": "Se din udvikling", "detail": "Sammenlign dine registreringer over tid.", "page": "udvikling"})
+    next_actions = next_actions[:3]
+
     if not observations and not metrics:
         message = "Der er endnu ikke nok registreringer til et samlet ugeoverblik."
     else:
@@ -96,5 +107,6 @@ def analyze(items: list[dict] | None, today: date) -> dict:
         "coverage": coverage,
         "metrics": metrics,
         "observations": observations,
+        "next_actions": next_actions,
         "message": message,
     }
