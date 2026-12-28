@@ -104,6 +104,13 @@ function view(root, { go, body }) {
     if (k === "act" && x.act.ejd && EJD.mod?.U) { const q = x.act.ejd, p = EJD.mod.J.samlede(state).find((i) => i.key === q.key); if (p) return void EJD.mod.U.gaaTil({ side: q.side, id: q.maal, fane: q.fane }, p); }
     if (k === "act") { if (x.act.mail) wantMail(x.act.mail, { act: x.act.do, draft: brief()?.items?.find((i) => i.uid === x.act.mail)?.draft || "" }); return x.act.ask ? ask(x.act.ask) : go(x.act.go); }
     if (k === "alt") return x.alt.ask ? ask(x.alt.ask) : go(x.alt.go);
+    if (k === "approve" || k === "deny") {   // svar agenten her: tingen forsvinder straks, og kommer tilbage, hvis serveren ikke fik svaret
+      const id = k === "approve" ? x.act.approve : x.deny, før = S.approvals;
+      S.approvals = (S.approvals || []).filter((a) => a.id !== id); haptic(); cur = null; draw("from-r"); paintCockpit();
+      return (k === "approve" ? approvals.approve(id) : approvals.reject(id)).then(
+        (r) => toast(k === "deny" ? "Afvist" : r?.ok === false ? `Godkendt, men det fejlede: ${r.error || ""}` : "Godkendt og udført"),
+        (e) => { S.approvals = før; if (root.isConnected) { draw("from-l"); paintCockpit(); } toast(`Svaret nåede ikke frem: ${e?.message || "prøv igen"}`); });
+    }
     if (k === "assign") {   // Jarvis' forslag: sæt den ledige medarbejder på vagten. Ændrer kun vagtplanen, og kan fortrydes.
       const j = (state.business?.jobs || []).find((i) => i.id === x.act.assign.job); if (!j || j.medarbejder) return draw();
       j.medarbejder = x.act.assign.emp; save("business"); haptic(); draw("from-r");

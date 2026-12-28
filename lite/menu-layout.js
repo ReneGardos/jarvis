@@ -4,6 +4,7 @@ import { $, $$, esc, save, state, toast } from "./core.js";
 import { webCard } from "./web-card.js";
 import { SAMLET, listUniverses } from "./univers.js";
 import { hasIcon } from "./icons.js";
+import { topPlaces } from "./patterns.js";
 
 let DEFAULTS = null;            // [{cat, items:[{tool, html}]}] – læst én gang fra den oprindelige menu
 let editing = false;
@@ -182,8 +183,11 @@ export function renderSheet(deps) {
   const unis = editing ? "" : `<div class="sheet-cat">Universer</div><div class="sheet-grid univ-cat" data-cat="Universer">${listUniverses(state.settings.universer || {}).filter((u) => u.id !== "biz").map((u) =>
     `<button data-tool="univ:${esc(u.id)}" style="--u:${esc(u.farve)}"><span data-ic="${esc(hasIcon(u.ikon) ? u.ikon : "spark")}"></span>${esc(u.navn)}<small>${esc(u.tekst)}</small></button>`).join("")}<button data-tool="univ:ny"><span data-ic="plus"></span>Nyt univers<small>Saml værktøjerne til et projekt</small></button></div>`;
   const samlet = (c) => !editing && SAMLET.includes(c.cat) ? " sheet-samlet" : "";
+  // Dine steder: de værktøjer, du selv bruger mest, øverst – først når der er mindst tre, så menuen ikke flytter sig for ingenting
+  const brugt = editing ? [] : topPlaces(state.activity || [], { n: 6 }).map((p) => all.flatMap((c) => c.items).find((i) => i.tool === p.key && !i.custom)).filter(Boolean);
+  const steder = brugt.length >= 3 ? `<div class="sheet-grid sheet-mine" data-cat="Dine steder" aria-label="Dine mest brugte steder">${brugt.map((i) => `<button data-tool="${esc(i.tool)}">${i.html.replace(/<small>.*?<\/small>/s, "")}</button>`).join("")}</div>` : "";
   const vis = (c) => `<div class="sheet-cat${samlet(c)}">${esc(c.cat)}${editing || samlet(c) || c.cat === "Mine genveje" ? "" : `<button class="cat-univ" type="button" data-univcat="${esc(c.cat)}" aria-label="Åbn ${esc(c.cat)} som univers" title="Åbn som univers"></button>`}</div><div class="sheet-grid ${editing ? "editing" : ""}${samlet(c)}" data-cat="${esc(c.cat)}">${c.items.map(btn).join("")}</div>`;
-  const html = `${editing ? "" : webCard()}<div class="menu-edit-bar"><button class="btn ${editing ? "" : "ghost"} sm" id="menuEdit" type="button">${editing ? "Færdig" : "Tilpas menu"}</button>
+  const html = `${steder}${editing ? "" : webCard()}<div class="menu-edit-bar"><button class="btn ${editing ? "" : "ghost"} sm" id="menuEdit" type="button">${editing ? "Færdig" : "Tilpas menu"}</button>
       ${editing ? `<button class="btn ghost sm" id="menuReset" type="button">Nulstil</button><span class="muted">Træk for at flytte · ✕ skjuler</span>` : ""}</div>
     ${editing ? "" : cats.filter((c) => c.cat === SUND).map(vis).join("")}${biz}${unis}${cats.filter((c) => editing || c.cat !== SUND).map(vis).join("")}
     ${editing ? hiddenHtml(lay) + newHtml() + dockHtml(lay) : ""}`;

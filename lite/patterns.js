@@ -122,3 +122,19 @@ export function insights(events = [], now = Date.now(), windowDays = 28) {
   return { events: recent.length, activeDays: new Set(recent.map((e) => dayKey(e.t))).size,
     peakHour: recent.length ? peak : null, top, hours };
 }
+
+/**
+ * De steder, du bruger mest og senest. events = aktivitetsloggen ({ t, k: "view"|"tool", v: sted }).
+ * Nye besøg vejer tungest; ét enkelt besøg tæller ikke, så rækkefølgen ikke hopper rundt.
+ * → [{ key, n, last, score }]. Ren funktion.
+ */
+export function topPlaces(events = [], { now = Date.now(), n = 6, skip = ["home"], days = 30 } = {}) {
+  const m = new Map();
+  for (const e of events || []) {
+    if ((e.k !== "view" && e.k !== "tool") || skip.includes(e.v)) continue;
+    const age = (now - e.t) / 864e5; if (!(age >= 0 && age <= days)) continue;
+    const x = m.get(e.v) || { key: e.v, n: 0, last: 0, score: 0 };
+    x.n++; x.last = Math.max(x.last, e.t); x.score += age < 1 ? 4 : age < 3 ? 2.5 : age < 7 ? 1.5 : 1; m.set(e.v, x);
+  }
+  return [...m.values()].filter((x) => x.n >= 2).sort((a, b) => b.score - a.score || b.last - a.last).slice(0, n);
+}

@@ -54,7 +54,8 @@ import * as Ring from "./ring.js";
 import { groupOfTool, groupsFor, CONTROL_HELP, controlHelpFor, describe as describeCtl, isAuto, parseControl, rerouteProperty, resultHtml, ctlNote, runControl, ACTIONS as CTL } from "./chat-actions.js";
 import { renderPages } from "./pages-ui.js";
 import { apps as srvApps, api as srvApi, automations as srvAutomations, customAgents as srvCustomAgents, jobs as srvJobs, mode as srvMode, mail as srvMail, devices as srvDevices, network as srvNetwork } from "./account.js";
-import { record as recordActivity } from "./patterns.js";
+import { record as recordActivity, topPlaces } from "./patterns.js";
+let Menu = null;   // menu-layout.js, når menuen er læst ind (giver kataloget over alle værktøjer)
 import { installNativeInbox, isNative, nativeSpeak, nativeStopSpeaking, syncReminders } from "./native.js";
 import { api as serverApi, cachedUser, isConnected, isAdmin as isAdminAcc } from "./account.js";
 
@@ -258,7 +259,7 @@ document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-
 // En side, der åbnes, mens appen stadig starter op, bliver startsiden (ellers blev den overskrevet af forsiden).
 let booted = false, earlyTab = null;
 export function go(t) {
-  if (String(t).startsWith("univ:") && typeof openTool === "function") return openTool(t);   // universerne er en skærm ovenpå, ikke en side
+  if (/^(univ|biz):/.test(String(t)) && typeof openTool === "function") return openTool(t);   // universerne er en skærm ovenpå, ikke en side
   if (!booted && !go._boot) earlyTab = t;      // navigation under opstarten vinder over startsiden
   if (serverAccess(t) === false) { toast("Du har ikke adgang til denne del. Spørg ejeren."); t = "home"; }
   // Beregnere og guidede værktøjer er ikke sider – åbn dem som i menuen (fx fra et link eller en genvej)
@@ -432,6 +433,7 @@ export const ASK_TOOLS = { venter: "Hvad venter på mig", leads: "Find kunder: "
 const LAB_IND = { labny: "ny", labskitse: "skitse", labstyrke: "styrke", labopt: "optimer", labtegn: "tegninger", labregn: "regnelab", labmat: "materialer", labhold: "leder" };
 const SUND_IND = { sundkost: "kost", sundplan: "madplan", sundscan: "scanner", sundtraen: "traening", sundpas: "pas", sundkrop: "krop", sundtils: "tilskud", sundforsk: "forskning" };
 function openTool(id) {
+  logActivity("tool", id);   // så Jarvis kan lægge dine mest brugte værktøjer forrest
   // Universer: små verdener med de værktøjer, der hører sammen (univers.js / univers-ui.js)
   // Forretning i menuen: åbn business developer-universet med handlingen klar (kun spørgsmålet mangler)
   if (String(id).startsWith("biz:")) return import("./univers-ui.js").then((U) => U.openBiz(id.slice(4), { openTool, go, icon: paintIcons }));
@@ -538,11 +540,17 @@ function renderCmd(raw) {
   const row = (attr, icon, title, sub = "", right = "") => `<div class="cmdk-item" ${attr} role="option"><span class="cmdk-ic">${ic(icon, 17)}</span><span class="cmdk-t"><b>${title}</b>${sub ? `<small>${sub}</small>` : ""}</span>${right ? `<time>${esc(right)}</time>` : ""}</div>`;
   const sec = (t, items) => items.length ? `<div class="cmdk-group">${t}</div>${items.join("")}` : "";
   const chat = (c) => row(`data-conv="${c.id}"`, "chat", hit(c.title || "Ny samtale"), "", shortTime(convTime(c)));
-  const acts = sec(S ? "Gå til" : "Handlinger", cmdActs.map((a, i) => `<div class="cmdk-item" data-act="${i}" role="option"><span class="cmdk-ic">${a.icon}</span><span class="cmdk-t"><b>${hit(a.label)}</b></span></div>`));
+  const acts = sec(S ? "Gå til" : "Handlinger", cmdActs.map((a, i) => `<div class="cmdk-item" data-act="${i}" role="option"><span class="cmdk-ic">${ic("compass", 17)}</span><span class="cmdk-t"><b>${hit(a.label)}</b></span></div>`));
+  // Alt i menuen kan findes her – og før man skriver, står de steder, man selv bruger mest, øverst
+  const kat = Menu?.catalogItems() || [], ikon = (i) => (/data-ic="([a-z0-9-]+)"/.exec(i.html) || [])[1] || "spark";
+  const mine = !S ? topPlaces(state.activity || [], { n: 5 }).map((p) => kat.find((i) => i.id === p.key)).filter(Boolean) : [];
+  const tools = S ? kat.filter((i) => `${i.label} ${i.hint} ${i.cat}`.toLowerCase().includes(q)).slice(0, 8) : [];
+  const tool = (i) => row(`data-tool="${esc(i.id)}"`, ikon(i), hit(i.label), esc(i.hint || i.cat));
   const found = S && ["titles", "messages", "folders", "files", "tasks", "docs", "memories"].some((k) => S[k].length);
   $("#cmdkResults").innerHTML = !S
-    ? sec("Seneste samtaler", state.conversations.filter((c) => c.messages?.length && !c.temp && !c.archived).sort((a, b) => convTime(b) - convTime(a)).slice(0, 4).map(chat)) + acts
+    ? sec("Dine steder", mine.map(tool)) + sec("Seneste samtaler", state.conversations.filter((c) => c.messages?.length && !c.temp && !c.archived).sort((a, b) => convTime(b) - convTime(a)).slice(0, 4).map(chat)) + acts
     : row("data-ask", "spark", `Spørg Jarvis: ${esc(text)}`, Husk.wantsPast(text) || found ? "Svarer med jeres tidligere samtaler" : "")
+      + sec("Værktøjer", tools.map(tool))
       + sec("Samtaler", S.titles.map(chat))
       + sec("I beskederne", S.messages.map((m) => row(`data-conv="${m.conv}" data-at="${m.ts}"`, m.role === "user" ? "user" : "reply", hit(Husk.around(m.body, text)), `${m.role === "user" ? "Du" : "Jarvis"} i ${esc(m.title)}`, shortTime(m.ts))))
       + sec("Projekter", S.folders.map((f) => row(`data-folder="${f.id}"`, "folder", hit(f.name))))
@@ -558,6 +566,7 @@ function pickCmd(x) {
   if (!x) return; const text = $("#cmdkInput").value.trim(), d = x.dataset; closeCmd();
   if ("ask" in d) { askQueue = text.slice(0, 8000); newChat(null); }
   else if (d.act) cmdActs[+d.act]?.run();
+  else if (d.tool) go(d.tool);
   else if (d.conv) openChat(d.conv, +d.at || 0);
   else if (d.folder) (state.folders || []).some((f) => f.id === d.folder) ? openProject(d.folder) : go("chat");
   else if (d.page) go(d.page);
@@ -2769,7 +2778,7 @@ document.addEventListener("click", (e) => {
       saveHooks.add((key) => { if (key === "tasks") syncReminders(state.tasks); });
     }
   } catch (e) { console.warn("native:", e); }
-  try { const M = await import("./menu-layout.js"); M.initMenu({ openTool, go, icon: (root) => { paintIcons(root); applySheetPermissions(); document.dispatchEvent(new Event("jarvis-menu-changed")); } }); Nav.saetKatalog(M.catalogItems); } catch (e) { console.warn("menu:", e); }
+  try { const M = await import("./menu-layout.js"); Menu = M; M.initMenu({ openTool, go, icon: (root) => { paintIcons(root); applySheetPermissions(); document.dispatchEvent(new Event("jarvis-menu-changed")); } }); Nav.saetKatalog(M.catalogItems); } catch (e) { console.warn("menu:", e); }
   try { paintIcons(); } catch {}
   try { const K = await import("./cores.js"); K.initCores({ go, voiceTap }); } catch (e) { console.warn("kerne:", e); }
   try { const S = await import("./shell.js"); S.initShell({ go, openTool: (id) => (HUBS.includes(id) ? go(id) : openTool(id)), icon: (n) => ic(n, 18), maa: maaBruge }); S.markRail(tab); } catch (e) { console.warn("shell:", e); }

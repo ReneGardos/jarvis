@@ -1075,6 +1075,14 @@
 - Skrivefeltet på forsiden er stort nok til, at iPhone ikke zoomer ind på siden.
 - Kuglen skifter farve med det samme, når "Reducer bevægelse" er slået til, og den tegnes ikke forfra, hver gang adresselinjen glider væk.
 
+## Forsiden i stationer, dine steder og svar til agenter ved kernen
+
+- **Stationer:** kortene er delt i Overblik, Penge, Agenter, Indbakke og Mine kort. Du ser én ad gangen, og "Alt" viser dem alle. En rød prik viser, hvor noget kræver dig. Forsiden er blevet omkring halvt så lang.
+- **Dine steder:** Jarvis lægger mærke til, hvad du bruger, og stiller dine mest brugte sider og værktøjer forrest i genvejene, øverst i menuen og i søgningen. Gemmes kun på enheden og kan slås fra under Rutiner.
+- **Søgningen finder alt:** alle værktøjer i menuen kan nu findes og åbnes fra søgningen øverst. Emojis er skiftet ud med streg-ikoner.
+- **Svar agenten ved kernen:** venter en agent på dit ja til noget med lav risiko, kan du godkende eller afvise direkte på forsiden. Høj risiko skal stadig ses igennem først.
+- Gælder telefon, iPad og computer.
+
 ## Forsiden er et cockpit
 
 - **Kernen i 3D:** ringene ligger i hver sin vinkel og drejer om en lysende midte. Træk med fingeren for at dreje den.

@@ -62,7 +62,11 @@ export function buildDay(s, now = new Date(), srv = {}) {
   const forf = venter.filter((i) => i.type === "faktura" && i.vigtig === 3);
   if (forf.length > 1) { venter = venter.filter((i) => !forf.includes(i)); add("faktura", "forfaldne", 82, `${forf.length} fakturaer er forfaldne`, forf.slice(0, 2).map((i) => i.titel.replace(/^Faktura (.*) er forfalden$/, "$1")).join(" · "), "Fakturaer i Firma",
     { label: "Skriv rykkere", ask: `Skriv en kort, venlig rykker til hver af de her forfaldne fakturaer. Vis mig udkastene – send ikke noget:\n${forf.map((i) => `- ${i.titel} (${i.sub})`).join("\n")}` }, { late: true, alt: { label: "Se fakturaerne", go: "company" } }); }
+  // Agenternes spørgsmål kan besvares lige her: Godkend eller Afvis. Høj risiko skal ses igennem først – dér er der ikke ét tryk.
+  const sag = new Map((srv.approvals || []).map((g) => [`Agenten ${g.agent || "Jarvis"} vil: ${String(g.summary || g.tool || "udføre en handling").slice(0, 90)}`, g]));
   for (const i of venter) {
+    const g = i.type === "agent" ? sag.get(i.titel) : null;
+    if (g && g.id != null && !(g.risk >= 3)) { add("agent", i.titel, S[i.vigtig] + 12, i.titel, g.reason ? String(g.reason).slice(0, 90) : "Sker først, når du siger ja", "Agenterne venter på dit ja", { label: "Godkend", approve: g.id }, { deny: g.id, alt: { label: "Se detaljerne", go: "agents" } }); continue; }
     const sig = /^send mailen til /.test(i.sig || "") ? i.sig.replace(/^send mailen til /, "vis lead ") : i.sig;   // et tryk her må aldrig sende noget
     add(i.type, i.titel, S[i.vigtig] + (i.type === "agent" ? 12 : 0), i.titel, i.sub || "", i.type === "agent" ? "Agenterne venter på dit ja" : `${KINDS[i.type]} i Jarvis`, sig ? { label: i.type === "lead" ? "Vis leadet" : "Vis", ask: sig } : { label: { agent: "Tag stilling", tilbud: "Se tilbuddet", faktura: "Se fakturaen" }[i.type] || "Åbn", go: SIDE[i.type] || "company" }, { late: i.type === "faktura" && i.vigtig === 3, rolig: i.type === "lead" });
   }
@@ -138,8 +142,8 @@ export function ringHtml(day, cur) {
 /** Den ene ting, der står stort: hvad, hvornår, ét tydeligt svar – og resten bag ⋯. */
 export function focusHtml(x, dir = "") {
   return `<article class="rx-focus t-${toneOf(x)} ${dir}" data-dk="${esc(x.key)}" aria-live="polite"><h2>${esc(x.title)}</h2><p>${esc(x.sub)}</p>
-    <div class="rx-acts"><button type="button" class="rx-do" data-do="${x.act.done ? "done" : x.act.assign ? "assign" : "act"}">${esc(x.act.label)}</button>
-      <button type="button" class="rx-alt" data-do="${x.task ? "move" : "hide"}">${x.task ? "I morgen" : "Ikke i dag"}</button>
+    <div class="rx-acts"><button type="button" class="rx-do" data-do="${x.act.done ? "done" : x.act.assign ? "assign" : x.act.approve != null ? "approve" : "act"}">${esc(x.act.label)}</button>
+      <button type="button" class="rx-alt" data-do="${x.deny != null ? "deny" : x.task ? "move" : "hide"}">${x.deny != null ? "Afvis" : x.task ? "I morgen" : "Ikke i dag"}</button>
       <button type="button" class="rx-dots" data-do="more" aria-label="Flere valg" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div>
     <div class="rx-more" hidden><p>Kommer fra: ${esc(x.why)}</p>${x.alt ? `<button type="button" data-do="alt">${esc(x.alt.label)}</button>` : ""}${x.task ? `<button type="button" data-do="tasks">Åbn opgaver</button>` : ""}<button type="button" data-do="up">Nyttigt</button><button type="button" data-do="down">Vis mindre af det her</button></div></article>`;
 }
