@@ -211,6 +211,10 @@ function paintIcons(root = document) { root.querySelectorAll("[data-ic]").forEac
 let tab = "home";
 export const stopSpeaking = () => { try { speechSynthesis.cancel(); } catch {} try { stopPlayer(); } catch {} nativeStopSpeaking(); };
 import { stopPlayer } from "./mic.js";
+import * as Saml from "./samling-ui.js";
+import { renderOpgaver } from "./opgaver-ui.js";
+import { renderViden } from "./viden-ui.js";
+import { HUBS, familieFor, forsideFor } from "./samling.js";
 
 // ---------------- Navigation ----------------
 /** Sider, der hentes først når de åbnes: er man gået videre imens, startes siden ikke (den tegnede sig ellers oven på den nye). */
@@ -218,6 +222,7 @@ const onPage = (loading, start) => { const here = view(); return loading.then((m
 const RENDER = { feedback: () => onPage(import("./meld-ui.js"), (M) => M.renderFeedback(view(), { go })), images: () => renderImages(view()), animationer: () => onPage(import("./anim-ui.js"), (A) => A.renderAnim(view())), grafik: () => onPage(import("./grafik-ui.js"), (G) => G.renderGrafik(view(), { voiceTap, stopVoice, voiceOn: () => !!document.body.dataset.voice && document.body.dataset.voice !== "off" })), skriv: () => onPage(import("./write-ui.js"), (Wr) => Wr.renderWrite(view(), { go, voiceTap, stopVoice, voiceOn: () => !!document.body.dataset.voice && document.body.dataset.voice !== "off" })), bord: () => onPage(import("./bord-ui.js"), (Bd) => Bd.renderBord(view(), { go, voiceTap, stopVoice, voiceOn: () => !!document.body.dataset.voice && document.body.dataset.voice !== "off" })), laerred: () => SketchUI.renderSketch(view(), { go, voiceTap, stopVoice, voiceOn: () => !!document.body.dataset.voice && document.body.dataset.voice !== "off" }), youtube: () => onPage(import("./yt-studio-ui.js"), (Y) => Y.renderYT(view())), pages: () => renderPages(view(), { go }), mail: () => renderMail(view(), { go }), computer: () => onPage(import("./styring-ui.js"), (St) => St.renderStyring(view(), { go, voiceTap, stopVoice, voiceOn: () => !!document.body.dataset.voice && document.body.dataset.voice !== "off" })), enheder: () => onPage(import("./enheder-ui.js"), (E) => E.renderEnheder(view(), { go })), reply: () => renderReply(view()), routines: () => renderRoutines(view(), { go }), improve: () => renderImprove(view(), { go }), shortcuts: () => renderShortcuts(view(), { go }), meeting: () => renderMeeting(view(), { go }), seo: () => renderSeo(view(), { go }), home: () => { const v = view(); v.classList.remove("dash-v4", "kc-view"); v.innerHTML = `<div id="kcHome"></div><div id="dashHome"></div><div id="kcBelow"></div>`; renderDashboard(v.querySelector("#dashHome"), { go }); return onPage(import("./command-ui.js"), (C) => C.renderCommand(v.querySelector("#kcHome"), { go, home: true })); }, agents: () => onPage(import("./agents-ui.js"), (A) => A.takeAdvanced() ? renderAgents(view(), { go }) : onPage(import("./company-ui.js"), (C) => C.renderCompany(view(), { go }))), account: () => renderAccount(view(), { go }), chat: renderChat, voice: renderVoice, build: renderBuild, tegning: () => renderDrawing(view()), apps: () => renderApps(view(), { go }), bolig: () => onPage(import("./bolig.js"), (B) => B.renderBolig(view())), ejendomme: () => onPage(import("./estates-ui.js"), (E) => E.renderEstates(view())), ejendomscenter: () => onPage(import("./ejd-center-ui.js"), (B) => B.renderCenter(view())), byggesag: () => onPage(import("./byggesag-ui.js"), (B) => B.renderByggesag(view())), invest: () => onPage(import("./invest-ui.js"), (V) => V.renderInvest(view())), print3d: () => onPage(import("./print3d.js"), (P) => P.renderPrint3d(view(), { voiceTap })), code: () => renderWeb(view(), { go }), web: () => renderWeb(view(), { go }), know: renderKnow, tasks: renderTasks, more: () => renderMore(_moreWant()), project: renderProjectView, firma: () => renderBusiness(view()), users: () => (isConnected() && isAdminAcc() ? onPage(import("./admin-users.js"), (T) => T.renderTeam(view(), { go })) : renderUsers(view())),
   forbind: () => onPage(import("./forbind-ui.js"), (F) => F.renderForbind(view(), { go })), indbakke: () => onPage(import("./hub-ui.js"), (H) => H.renderHub(view(), { go })), status: () => onPage(import("./forbind-ui.js"), (F) => F.renderStatus(view(), { go })),
   company: () => onPage(import("./company-ui.js"), (C) => C.renderCompany(view(), { go })), bills: () => onPage(import("./bills.js"), (B) => B.renderBills(view())),
+  ...Object.fromEntries(HUBS.map((h) => [h, () => Saml.renderHub(view(), h, { ask: ASK_TOOLS, openTool, icon: paintIcons, maa: maaBruge, state })])),
   docs: () => onPage(import("./docs-ui.js"), (D) => D.renderDocs(view())),
   job: () => onPage(import("./ansog-ui.js"), (J) => J.renderJob(view())),
   skaerm: () => onPage(import("./skaerm-ui.js"), (Sk) => Sk.renderSkaerm(view(), { go })),
@@ -235,7 +240,6 @@ const RENDER = { feedback: () => onPage(import("./meld-ui.js"), (M) => M.renderF
   marketing: () => { const where = go._mk; go._mk = null; return onPage(import("./marketing-ui.js"), (Mk) => Mk.renderMarketing(view(), { go, where })); },
   forbindelser: () => onPage(Promise.all([import("./connections-ui.js"), import("./forbind-ui.js")]), ([C, FB]) => { view().innerHTML = `<h2>Forbindelser</h2>${FB.guideCardHTML()}<div id="connSlot"></div>
     <div class="card conn-more"><h3 style="margin-top:0">Flere forbindelser</h3>
-      <button class="btn sub" type="button" data-go-page="forbind">Bank, kalender, Digital Post og Mac – trin for trin</button>
       <button class="btn sub" type="button" data-go-page="account">Nøgler (AI, E2B, Google, bank) og notifikationer</button>
       <button class="btn sub" type="button" data-go-page="more">Egen AI-server og stemme (Indstillinger)</button>
       <button class="btn sub" type="button" data-go-page="computer">Styring – se og styr dine computere</button></div>${C.versionHTML()}`; const slot = $("#connSlot"); slot.innerHTML = C.connectionsCardHTML(); C.wireConnections(slot, { go }); C.wireVersion(view()); FB.wireHomeCard(view(), go); }) };
@@ -272,6 +276,7 @@ export function go(t) {
   if (!matchMedia("(min-width: 1100px)").matches && t !== "chat") closeStudio();
   if (t !== "chat") { try { closeArtifact(); } catch {} }
   if (t !== "code" && t !== "web") document.body.classList.remove("web-full");
+  try { Saml.visFaner(t, { sider: VIEW_TOOLS, maa: maaBruge, go }); } catch (e) { console.warn("faner:", e); }
   try {
     const r = RENDER[t]();
     // En side, der fejler EFTER man er gået videre (asynkront), må ikke lægge sin fejlboks på den nye side
@@ -316,6 +321,8 @@ $("#sheet").addEventListener("click", (e) => {
   const uc = e.target.closest("[data-univcat]");   // ◎ ved en kategori: åbn området som et univers
   if (uc) { toggleSheet(false); return openTool("univ:cat:" + uc.dataset.univcat); }
   const b = e.target.closest("button[data-tool]");
+  const o = e.target.closest("button[data-open]");
+  if (o) { toggleSheet(false); return aabnVaerktoej(o.dataset.open); }
   if (b && b.dataset.custom) { toggleSheet(false); import("./menu-layout.js").then((M) => M.runCustom(b.dataset.tool, { go, openTool })); return; }
   if (b) { toggleSheet(false); if (b.dataset.kind) startKind(b.dataset.kind); return openTool(b.dataset.tool); }
   if (e.target.closest("#sheetClose") || !e.target.closest(".sheet-panel")) toggleSheet(false);
@@ -327,7 +334,7 @@ $("#sheet").addEventListener("click", (e) => {
   document.addEventListener("focusout", () => setTimeout(() => { if (!isField(document.activeElement)) document.body.classList.remove("kb-open"); }, 80));
   const panel = $(".sheet-panel"), head = $(".sheet-head");
   if (head && !$("#sheetSearch")) {
-    head.insertAdjacentHTML("afterend", `<input id="sheetSearch" class="sheet-search" type="search" placeholder="Søg i funktioner…" aria-label="Søg i funktioner" autocomplete="off"/>`);
+    head.insertAdjacentHTML("afterend", `<input id="sheetSearch" class="sheet-search" type="search" placeholder="Søg i værktøjer" aria-label="Søg i værktøjer" enterkeyhint="go" autocomplete="off"/>`);
     $("#sheetSearch").addEventListener("input", (e) => {
       const q = e.target.value.trim().toLowerCase();
       $("#sheet")?.classList.toggle("searching", !!q);   // ved søgning vises også værktøjerne, der bor i universerne
@@ -346,9 +353,22 @@ $("#sheet").addEventListener("click", (e) => {
   });
 })();
 
+let menuKlar = null;
+/** Åbn fra menuen, og husk det under "Senest brugt". */
+function aabnVaerktoej(id) { if (!HUBS.includes(id)) import("./menu-layout.js").then((M) => M.husk(id)); return HUBS.includes(id) ? go(id) : openTool(id); }
+/** Må den aktive bruger bruge værktøjet? En oversigt må åbnes, når mindst ét af dens værktøjer må. */
+function maaBruge(id) {
+  if (HUBS.includes(id)) return familieFor(id).alle.some(maaBruge);
+  const sa = serverAccess(id); if (sa !== undefined) return sa;
+  return OWNER_ONLY.includes(id) ? isOwner() : ["dag", "chat", "voice", "project", "home", "agents", "account", "shortcuts", "meeting"].includes(id) || canTool(id);
+}
 function toggleSheet(open) {
   const s = $("#sheet"); const show = open ?? s.classList.contains("hidden");
-  if (show) applySheetPermissions();
+  if (show) {
+    if ($("#sheetSearch")?.value) $("#sheetSearch").value = "";
+    if (menuKlar) menuKlar();                 // friske tal på familierne og nye "Senest brugt"
+    applySheetPermissions(); $(".sheet-panel").scrollTop = 0;
+  }
   s.classList.toggle("hidden", !show);
 }
 /** Adgang ændret (login, ejeren har rettet brugerens funktioner): menu, sidemenu, dock og hilsen opdateres. */
@@ -2285,65 +2305,7 @@ if (!PREVIEW) setInterval(() => {
 }, 30000);
 
 // ---------------- Viden (træning) ----------------
-function renderKnow() {
-  let filter = "";
-  const draw = () => {
-    const cats = [...new Set(state.knowledge.map((k) => k.category || "Andet"))];
-    const list = state.knowledge.filter((k) => !filter || (k.category || "Andet") === filter);
-    view().innerHTML = `<h2>Viden – træn din Jarvis</h2>
-      <p class="muted">Alt her bruges af agenterne, når de svarer, og deres svar henviser til kilderne. Dine egne fakta og rettelser vægtes højest.
-      Knappen ✏️ under et svar retter Jarvis, og rettelsen bruges næste gang.</p>
-      <div class="card"><h3 style="margin-top:0">Lær Jarvis noget nyt</h3>
-        <input id="kTitle" placeholder="Emne, fx 'Vores standard for terrasser'" />
-        <textarea id="kText" rows="4" style="margin-top:8px" placeholder="Skriv viden, regler, priser, egne erfaringer, arbejdsgange…"></textarea>
-        <div class="row" style="margin-top:8px"><input id="kCat" class="grow" placeholder="Kategori (fx Tilbud, Materialer, BR18)" list="cats" />
-          <datalist id="cats">${cats.map((c) => `<option value="${esc(c)}">`).join("")}</datalist>
-          <button class="btn" id="kAdd">Gem viden</button></div>
-        <div class="row" style="margin-top:10px"><label class="btn sub" style="text-align:center;white-space:normal;max-width:100%;height:auto">📄 Upload dokumenter (PDF, Word, Excel, PowerPoint, TXT, CSV)
-          <input type="file" id="kFile" multiple accept=".pdf,.docx,.xlsx,.xlsm,.pptx,.odt,.ods,.odp,.rtf,.txt,.md,.csv,.json" hidden /></label></div>
-      </div>
-      <div class="segment"><button data-f="" class="${!filter ? "on" : ""}">Alle (${state.knowledge.length})</button>
-        ${cats.map((c) => `<button data-f="${esc(c)}" class="${filter === c ? "on" : ""}">${esc(c)}</button>`).join("")}</div>
-      <div class="card">${list.map((k) => `<div class="item" data-id="${k.id}"><div class="body">
-        <div><span class="badge ${k.kind === "correction" ? "warn" : k.kind === "seed" ? "acc" : "ok"}">${{ seed: "Startviden", fact: "Egen viden", doc: "Dokument", correction: "Rettelse", lesson: "Læring", method: "Metode" }[k.kind] || k.kind}</span>
-          <b>${esc(k.title)}</b>${k.disabled ? ` <span class="badge bad">slået fra</span>` : ""}</div>
-        <div class="sub">${esc(k.text.slice(0, 220))}${k.text.length > 220 ? "…" : ""}</div>
-        ${k.source ? `<div class="sub">Kilde: ${/^https?:/.test(k.source) ? `<a href="${esc(k.source)}" target="_blank" rel="noopener">${esc(k.source)}</a>` : esc(k.source)}</div>` : ""}
-        ${k.checked ? `<div class="sub ${isStale(k.checked) ? "bad-t" : ""}">Kontrolleret ${esc(new Date(k.checked).toLocaleDateString("da-DK", { day: "numeric", month: "long", year: "numeric" }))}${isStale(k.checked) ? " – over 6 måneder siden, tjek bygningsreglementet.dk" : ""}</div>` : ""}</div>
-        <button class="x" data-edit title="Redigér">✏️</button><button class="x" data-toggle title="Slå til/fra">${k.disabled ? "▶️" : "⏸"}</button><button class="x" data-del title="Slet">✕</button></div>`).join("") || `<div class="empty">Ingen viden i denne kategori.</div>`}</div>
-      <div class="card"><h3 style="margin-top:0">Eksportér træningsdata</h3>
-        <p class="muted">Dine rettelser og 👍-svar kan eksporteres som træningsdata (JSONL). Med dem kan du senere lave rigtig finjustering (LoRA) af en model på din egen server, så den lærer dine svar direkte.</p>
-        <button class="btn sub" id="kExport">⬇️ Træningsdata (${state.feedback.length} eksempler)</button>
-        <button class="btn sub" id="kExportKb">⬇️ Vidensbase (JSON)</button></div>`;
-    $("#kAdd").onclick = () => {
-      const title = $("#kTitle").value.trim(), text = $("#kText").value.trim();
-      if (!title || !text) return toast("Skriv emne og tekst");
-      state.knowledge.unshift({ id: uid(), kind: "fact", title, text, category: $("#kCat").value.trim() || "Egen viden", source: "Dig", createdAt: Date.now() });
-      save("knowledge"); toast("✅ Jarvis har lært det"); draw();
-    };
-    $("#kFile").onchange = async (e) => {
-      for (const f of e.target.files) {
-        try {
-          const text = await fileToText(f);
-          if (!text.trim()) throw new Error("ingen tekst fundet");
-          state.knowledge.unshift({ id: uid(), kind: "doc", title: f.name, text, category: "Dokumenter", source: f.name, createdAt: Date.now() });
-          toast(`📄 ${f.name}: ${Math.round(text.length / 1000)}k tegn lært`);
-        } catch (err) { toast(`⚠️ ${f.name}: ${err.message}`, 6000); }
-      }
-      save("knowledge"); draw();
-    };
-    $("#kExport").onclick = () => download("jarvis-traening.jsonl", trainingJsonl(), "application/jsonl");
-    $("#kExportKb").onclick = () => download("jarvis-vidensbase.json", JSON.stringify(state.knowledge, null, 2), "application/json");
-    view().onclick = (e) => {
-      const f = e.target.closest("[data-f]"); if (f) { filter = f.dataset.f; draw(); return; }
-      const id = e.target.closest("[data-id]")?.dataset.id; const k = state.knowledge.find((x) => x.id === id); if (!k) return;
-      if (e.target.closest("[data-del]") && confirm("Slet denne viden?")) { state.knowledge = state.knowledge.filter((x) => x.id !== id); save("knowledge"); draw(); }
-      if (e.target.closest("[data-toggle]")) { k.disabled = !k.disabled; save("knowledge"); draw(); }
-      if (e.target.closest("[data-edit]")) { const t = prompt("Redigér teksten:", k.text); if (t !== null) { k.text = t; if (k.kind === "seed") k.kind = "fact"; save("knowledge"); draw(); } }
-    };
-  };
-  draw();
-}
+function renderKnow() { renderViden(view(), { fileToText, download, trainingJsonl }); }
 
 function trainingJsonl() {
   const sys = AGENTS.konstruktor.system;
@@ -2810,7 +2772,7 @@ document.addEventListener("click", (e) => {
   try { const M = await import("./menu-layout.js"); M.initMenu({ openTool, go, icon: (root) => { paintIcons(root); applySheetPermissions(); document.dispatchEvent(new Event("jarvis-menu-changed")); } }); Nav.saetKatalog(M.catalogItems); } catch (e) { console.warn("menu:", e); }
   try { paintIcons(); } catch {}
   try { const K = await import("./cores.js"); K.initCores({ go, voiceTap }); } catch (e) { console.warn("kerne:", e); }
-  try { const S = await import("./shell.js"); S.initShell({ go, openTool, icon: (n) => ic(n, 18) }); S.markRail(tab); } catch (e) { console.warn("shell:", e); }
+  try { const S = await import("./shell.js"); S.initShell({ go, openTool: (id) => (HUBS.includes(id) ? go(id) : openTool(id)), icon: (n) => ic(n, 18), maa: maaBruge }); S.markRail(tab); } catch (e) { console.warn("shell:", e); }
   try { refreshAccess(); } catch (e) { console.warn("adgang:", e); }
   // Hent de seneste rettigheder fra serveren (ejeren kan have ændret dem) og vis velkomsten til nye brugere
   if (!PREVIEW && isConnected()) {
