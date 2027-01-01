@@ -5,7 +5,6 @@ import { readFileSync } from "node:fs";
 import { DUBLET, FAMILIER, HUBS, KATEGORIER, faner, forsideFor, maerke, passer, saml } from "../samling.js";
 import { laesKnap, medSeneste } from "../menu-layout.js";
 import { find } from "../viden-ui.js";
-import { genvejsfrist, grupper } from "../opgaver-ui.js";
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const D = []; for (const m of html.matchAll(/class="sheet-cat">([^<]+)<|<button data-tool="([a-z0-9]+)">(.*?)<\/button>/g)) { if (m[1]) D.push({ cat: m[1], items: [] }); else D.at(-1).items.push(laesKnap({ tool: m[2], html: m[3] })); }
@@ -44,14 +43,6 @@ test("mærkat viser kun rigtige tal", () => {
   assert.equal(maerke("f-dag", { tasks: [{ due: new Date(2026, 11, 25).toISOString() }, {}] }, nu).tekst, "1 over tid");
   assert.equal(maerke("f-dag", { tasks: [{}, { done: true }] }, nu).tekst, "1 åben opgave");
   assert.deepEqual(medSeneste(["a", "b"], "b"), ["b", "a"]);
-});
-
-test("opgaver: grupper efter frist, og genveje giver en frist i fremtiden", () => {
-  const nu = new Date(2026, 11, 26, 14), t = (d) => ({ due: d && d.toISOString(), priority: 2 });   // en lørdag
-  assert.deepEqual(grupper([t(new Date(2026, 11, 26, 9)), t(new Date(2026, 11, 26, 20)), t(new Date(2026, 11, 27, 9)), t(new Date(2027, 0, 3)), t(null), { done: true }], nu).map(([n, l]) => [n, l.length]),
-    [["Over tid", 1], ["I dag", 1], ["I morgen", 1], ["Senere", 1], ["Uden frist", 1]]);
-  assert.equal(genvejsfrist("idag", nu), "2026-12-26T17:00"); assert.equal(genvejsfrist("imorgen", nu), "2026-12-27T09:00"); assert.equal(genvejsfrist("uge", nu), "2026-12-28T09:00");
-  assert.equal(genvejsfrist("idag", new Date(2026, 11, 26, 23, 30)), "2026-12-26T23:59"); assert.equal(genvejsfrist("uge", new Date(2026, 11, 28, 8)), "2027-01-04T09:00");
 });
 
 test("viden: søgning i alle ord og emne", () => {

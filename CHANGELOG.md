@@ -1,5 +1,12 @@
 # Changelog
 
+## App v496 – Jarvis husker dit login
+- **Ikke længere login hver dag:** et login udløb altid efter 12 timer, også når Jarvis var i brug. Nu gælder det i 90 dage og fornys af sig selv, når appen åbnes (højst én gang i døgnet).
+- **Stadig sikkert:** "Log ud", "Log ud overalt", ny adgangskode og en spærret konto stopper login med det samme. Et udløbet login kan ikke fornys, og et fjernsyn beholder sine 30 dage.
+- **Rettet:** et sent svar på et gammelt login kan ikke længere logge et nyt ud.
+- **Rettet:** sidemenuen på computer var væk, og menuen gav en fejl ved start, fordi en fletning (#471) kun kom halvt med. Fillisten havde også en dublet og manglede `sundhed-bevaegelse.js`, så nye versioner ikke kunne udgives.
+- API: `POST /api/auth/renew`. `JWT_TTL_MINUTES` er nu 129600 som standard. Ingen migration.
+
 ## App v465 – Del en hjemmeside, app eller et spil med et link
 - **Udgiv → "Lav linket":** siden ligger med det samme på Jarvis-serveren på `/s/navn/`, uden GitHub-nøgle. Kopiér, del eller scan QR-koden. Opdateres eller lukkes med ét tryk.
 - **Lukket boks:** hvert svar har `Content-Security-Policy: sandbox` uden `allow-same-origin`, så koden på siden ikke kan nå Jarvis eller dit login. Derfor husker programmer ikke noget på linket; det gør de, når de udgives på GitHub.

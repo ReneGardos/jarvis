@@ -86,7 +86,7 @@ export async function api(path, { method = "GET", body, base = backendUrl(), tok
   } finally { if (t) clearTimeout(t); }
   let data = null;
   try { data = await res.json(); } catch {}
-  if (res.status === 401 && tok) forget();          // udløbet/ugyldigt token: log ud lokalt
+  if (res.status === 401 && tok && tok === token()) forget(); // udløbet/ugyldigt: log ud lokalt. Et sent svar på et gammelt token må ikke logge det nye ud
   if (!res.ok) throw new ApiError(res.status, data);
   return data;
 }
@@ -127,6 +127,23 @@ export async function wipeDevice() {
 }
 export async function register(email, password, displayName, opts = {}) {
   return api("/api/auth/register", { method: "POST", body: { email, password, display_name: displayName || "" }, tok: null, ...opts });
+}
+/** Skal login fornyes? Højst én gang i døgnet – og straks, hvis der er under en uge tilbage. Ren funktion. */
+export function renewDue(tok, now = Date.now()) {
+  try {
+    const p = JSON.parse(atob(String(tok).split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    const s = now / 1000;
+    return p.exp > s && (s - p.iat > 86400 || p.exp - s < 7 * 86400);
+  } catch { return false; }
+}
+let renewing = null;
+/** Holder dig logget ind: bytter tokenet til et nyt, mens det gamle stadig gælder. Fejler stille (offline, ældre server). */
+export function keepLogin(opts = {}) {
+  const old = token();
+  if (IN_PREVIEW || !renewDue(old)) return Promise.resolve(false);
+  return renewing ||= api("/api/auth/renew", { method: "POST", tok: old, timeoutMs: 20000, ...opts })
+    .then((r) => { if (!r?.access_token || token() !== old) return false; remember(r.access_token); return true; })   // logget ud imens: bliv ude
+    .catch(() => false).finally(() => { renewing = null; });
 }
 export async function refreshMe() { const u = await api("/api/auth/me"); remember(null, u); return u; }
 /** Gemmer egne præferencer på serveren (fx at velkomsten er set). Fletter med de eksisterende. */

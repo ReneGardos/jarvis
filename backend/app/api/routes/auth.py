@@ -74,6 +74,27 @@ async def _start_session(user: User, request: Request, response: Response, db: A
     return {"access_token": token, "token_type": "bearer", "user": _me(user)}
 
 
+@router.post("/renew", summary="Forny login, mens det stadig gælder")
+async def renew(request: Request, response: Response, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Samme session med ny udløbstid, så man kun skal logge ind igen efter lang tid uden brug. En session, der er
+    udløbet eller logget ud, er allerede afvist i current_user. Et fjernsyn beholder sin egen, kortere frist."""
+    s = get_settings()
+    token = request.headers.get("authorization", "").removeprefix("Bearer ") or request.cookies.get("jarvis_token", "")
+    sid = decode_token(token, s.jwt_secret).session_id
+    done = await db.execute(update(AuthSession).where(
+        AuthSession.id == sid, AuthSession.revoked.is_(False), AuthSession.user_agent.not_like("Fjernsyn:%"),
+    ).values(expires_at=datetime.now(timezone.utc) + timedelta(minutes=s.jwt_ttl_minutes)))
+    await db.commit()
+    if not done.rowcount:
+        return {"renewed": False}
+    new = create_token(user.id, sid, s.jwt_secret, s.jwt_ttl_minutes)
+    if request.cookies.get("jarvis_token"):
+        cross = s.cross_site_cookies
+        response.set_cookie("jarvis_token", new, httponly=True, secure=cross or request.url.scheme == "https",
+                            samesite="none" if cross else "strict", max_age=s.jwt_ttl_minutes * 60)
+    return {"renewed": True, "access_token": new, "token_type": "bearer"}
+
+
 @router.post("/logout")
 async def logout(request: Request, response: Response, user: User = Depends(current_user),
                  db: AsyncSession = Depends(get_db)):

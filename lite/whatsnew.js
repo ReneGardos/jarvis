@@ -3,6 +3,7 @@
 import { esc } from "./core.js";
 
 export const NEWS = [
+  { id: 43, v: "v496", title: "Jarvis husker dit login", text: "Du skal ikke længere logge ind hver dag. Login fornys af sig selv, når du bruger Jarvis, og udløber først efter 90 dage uden brug.", go: "account" },
   { id: 42, v: "v465", title: "Del din hjemmeside med et link", text: "Tryk Udgiv i Webstudiet, så ligger siden på et link, du kan sende til andre. Du behøver ingen konto noget sted.", go: "code" },
   { id: 41, v: "v494", title: "Health & Performance", text: "Kost, madplaner, træning, vægt, søvn og kosttilskud samlet ét sted under Mere. Du kan også skrive det i chatten, fx \"lav en kostplan\" eller \"jeg vejer 65,4\". Nye planer er forslag, som du selv godkender.", go: "sundhed" },
   { id: 40, v: "v490", title: "Jarvis har fået en stabschef", text: "Han siger, hvad der er det bedste at gøre lige nu, og hvorfor. Han samler det, der handler om samme kunde, lægger dagen, advarer, når ugen ikke går op, og regner ud, om der er penge til det. Skriv \"hvad skal jeg gøre nu\", \"jeg har 20 minutter\" eller \"har jeg råd til 5.000 kr\".", go: "stab" },
