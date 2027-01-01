@@ -5,6 +5,7 @@ import { webCard } from "./web-card.js";
 import { SAMLET, listUniverses } from "./univers.js";
 import { hasIcon } from "./icons.js";
 import { topPlaces } from "./patterns.js";
+import { forsideFor, maerke, passer, saml } from "./samling.js";
 
 let DEFAULTS = null;            // [{cat, items:[{tool, html}]}] – læst én gang fra den oprindelige menu
 let editing = false;
@@ -128,7 +129,7 @@ export function husk(tool) { try { localStorage.setItem(SENEST, JSON.stringify(m
 
 export function initMenu({ openTool, go, icon }) {
   const sheet = $("#sheet"); if (!sheet) return;
-  DEFAULTS ||= readDefaults(sheet);
+  DEFAULTS ||= readDefaults(sheet).map((c) => ({ cat: c.cat, items: c.items.map(laesKnap) }));   // navn, tip og ikon med, så familierne kan samles
   if ([pinWebstudio(L()), pinTeknik(L()), pinLabs(L())].some(Boolean)) save("settings");
   renderSheet({ openTool, go, icon });
   renderDock({ icon });

@@ -179,3 +179,9 @@ export function showLoginGate() {
 if (typeof window !== "undefined") window.addEventListener("jarvis:loggedout", () => {
   if (needsLogin()) showLoginGate().then(() => location.reload());   // genindlæs, så alt på skærmen hører til den nye session
 });
+
+// Forny login, når appen åbnes eller hentes frem igen, så man ikke skal logge ind hver dag.
+if (typeof window !== "undefined" && typeof document !== "undefined") {
+  acc.keepLogin();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) acc.keepLogin(); });
+}

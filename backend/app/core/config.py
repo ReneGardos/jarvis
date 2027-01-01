@@ -63,7 +63,7 @@ class Settings(BaseModel):
 
     master_key: str = Field(default_factory=lambda: _env("JARVIS_MASTER_KEY"))
     jwt_secret: str = Field(default_factory=lambda: _env("JWT_SECRET"))
-    jwt_ttl_minutes: int = Field(default_factory=lambda: int(_env("JWT_TTL_MINUTES", "720")))
+    jwt_ttl_minutes: int = Field(default_factory=lambda: int(_env("JWT_TTL_MINUTES", "129600")))   # 90 dage; fornys ved brug (/api/auth/renew)
     admin_email: str = Field(default_factory=lambda: _env("ADMIN_EMAIL"))
     admin_password: str = Field(default_factory=lambda: _env("ADMIN_PASSWORD"))
     # Nødnøgle til ejeren: sæt ADMIN_PASSWORD til en ny adgangskode og ADMIN_PASSWORD_RESET=1, udrul, log ind,
